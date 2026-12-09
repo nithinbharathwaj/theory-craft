@@ -115,7 +115,7 @@ all in place.
 - **Delivery:** two PRs to stay within size M: (1) the skeleton, configuration and `deps-check`;
   (2) `doc-examples`. `CONTRIBUTING.md` lands in a separate docs PR.
 
-### M0-02 · `ci` workflow ∥
+### M0-02 · `ci` workflow ∥ · **Done** (#4)
 
 - **Deps:** impl M0-01. **Size:** S.
 - **Scope:** `.github/workflows/ci.yml` (`pull_request`; `permissions: contents: read`; no secrets):
