@@ -1,4 +1,4 @@
-//! The canonical nested decoder (crosscheck §3.1 to §3.3).
+//! The canonical nested decoder (crosscheck §3.1 to §3.3 and §3.6).
 //!
 //! Decoding has two steps: `serde_json` parses the bytes into a [`Json`] tree that keeps every
 //! object entry (so duplicates stay visible) and stops descending below [`MAX_DEPTH`], then
@@ -23,6 +23,11 @@ use crate::canon::{
 /// [`Error::CanonSyntax`] if the bytes are not JSON, [`Error::NonCanonical`] if they break a
 /// rule of the canonical form, and [`Error::IntKeyOutOfRange`] for a key `#k` with `|k| > 2^53`.
 pub fn decode(bytes: &[u8]) -> Result<CanonValue, Error> {
+    value(parse(bytes)?, &TypedPath::default())
+}
+
+/// Parses JSON bytes into a [`Json`] tree, without applying any canonical rule.
+pub(super) fn parse(bytes: &[u8]) -> Result<Json, Error> {
     let syntax = |error: serde_json::Error| Error::CanonSyntax {
         line: error.line(),
         column: error.column(),
@@ -34,11 +39,11 @@ pub fn decode(bytes: &[u8]) -> Result<CanonValue, Error> {
         .deserialize(&mut deserializer)
         .map_err(syntax)?;
     deserializer.end().map_err(syntax)?;
-    value(json, &TypedPath::default())
+    Ok(json)
 }
 
 /// A parsed JSON value whose objects keep every entry in input order.
-enum Json {
+pub(super) enum Json {
     Null,
     Bool(bool),
     Number(f64),
@@ -49,7 +54,8 @@ enum Json {
     TooDeep,
 }
 
-fn value(json: Json, path: &TypedPath) -> Result<CanonValue, Error> {
+/// Applies the rules of the canonical nested form to a value parsed at `path`.
+pub(super) fn value(json: Json, path: &TypedPath) -> Result<CanonValue, Error> {
     match json {
         Json::Null => Err(NonCanonicalKind::Null.at(path)),
         Json::TooDeep => Err(NonCanonicalKind::TooDeep.at(path)),

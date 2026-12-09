@@ -214,8 +214,22 @@ This form is used for outputs, checkpoints and comparisons.
 - The result is an object that maps a **typed path** to a leaf.
 - A path is the concatenation of `/`-prefixed encoded keys, for example `/MainHand/PhysicalMin`,
   `/SkillDPS/#1/dps`, `/a~1b` (string key `a/b`) and `/~21` (string key `#1`).
-- Paths are sorted by byte order.
+- Paths are sorted by the UTF-8 bytes of the path (the §3.2-encoded keys joined with `/`), before
+  JSON string escaping, as keys are in §3.3.
 - An empty table appears as a leaf `{"$t":"empty"}`.
+- The root is always a non-empty table, because outputs always are. A leaf or an empty table at
+  the root has no flattened form: encoding fails closed, and a decoder rejects a document that is
+  not a non-empty JSON object.
+- A leaf is never a non-empty array or object. A decoder rejects:
+  - a path that is not `/` followed by keys encoded as in §3.2 (the empty path included);
+  - a path whose nested table would break the depth limit of §3.6: `k` keys nest `k` levels, and
+    a leaf that is a marker object adds one more, so a path allows at most 127 keys, or 126 with a
+    marker leaf. Flattened and nested decoding therefore accept exactly the same tables;
+  - a path that runs through a leaf, or a leaf at a path that other paths run through (`/a` and
+    `/a/b` together, even when `/a` is `{"$t":"empty"}`);
+  - the same path twice.
+- Decoding rebuilds the nested table in its canonical shape: a table whose paths give it exactly
+  the keys `1..n` is an array.
 
 The encoding is reversible and collision-free. Tests in `canon` cover each collision case in both
 directions, Lua → Rust → Lua: `"1"` vs `1`, `"#1"`, `"a/b"`, `"~"`, `"$f"`, `{}` nested at depth,
@@ -234,6 +248,31 @@ mixed array and hash tables, `-0`, and keys near 2^53.
 - Canon never makes `pairs()` order observable **in our encoding**. PoB's own *computation* can still
   depend on `pairs()` order (for example full parser ties). Such results are captured by the rule in
   §8.4, not hidden.
+
+### 3.6 Decoding and limits
+
+These rules bind both decoders (`tc_core::canon` and `canon.lua`):
+
+- **Accepted spelling.** A decoder accepts any valid JSON spelling of a canonical value: any
+  whitespace, any key order, any JSON spelling of a number (parsed correctly rounded to the nearest
+  double, ties to even) and any JSON string escape (`\/`, `\uXXXX`). Re-encoding gives the
+  canonical bytes, so a byte comparison detects a non-canonical file.
+- **Rejected structure** (fail closed):
+  - input that is not JSON: a syntax error, invalid UTF-8, a lone surrogate escape, a number
+    outside the double range or trailing data;
+  - `null`, `[]` and `{}`;
+  - an object whose keys are exactly `#1..#n` (that table is an array);
+  - a key that the §3.2 encoder cannot produce: a raw `/`, a `~` not followed by `0` or `1` (or by
+    `2` or `3` in first position), a leading `$`, or a `#k` that is not plain decimal;
+  - `#k` with `|k| > 2^53`;
+  - two keys that decode to the same table key;
+  - an object with a `$`-prefixed key that is not exactly one marker of §3.1 (`$fn` needs exactly
+    the two string fields `$fn` and `key`).
+- **Depth limit.** Depth counts JSON containers: the top-level array or object is level 1, and
+  every array or object inside it adds a level, marker objects (`$f`, `$t`, `$fn`) included. A
+  decoder rejects any container deeper than level 127 (`tc_core::canon::MAX_DEPTH`) as too deep,
+  not as a syntax error. Encoders do not check depth, so a deeper table encodes but does not
+  decode; no PoB data comes near it.
 
 ## 4. L4 scenario fixture (`fixtures/L4/<id>.toml`)
 
