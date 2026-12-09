@@ -1,0 +1,15 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "pob-lock.v1: harness/pob.lock.toml, the PoB pin (docs/design/crosscheck.md §2)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema", "repo", "commit", "image", "harness_version", "tree_version"],
+  "properties": {
+    "schema": { "const": "pob-lock.v1" },
+    "repo": { "type": "string", "pattern": "^https://\\S+$" },
+    "commit": { "type": "string", "pattern": "^[0-9a-f]{40}$" },
+    "image": { "type": "string", "pattern": "^[a-z0-9./_-]+@sha256:[0-9a-f]{64}$" },
+    "harness_version": { "type": "integer", "minimum": 1 },
+    "tree_version": { "type": "string", "pattern": "^[0-9]+_[0-9]+$" }
+  }
+}
