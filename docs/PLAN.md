@@ -346,7 +346,7 @@ all in place.
     protected inventory once this task is merged (design note §14.5);
   - the tolerance note (confirmation or amendment) is attached to ADR-0003 §4.
 
-### M0-16 · `tc-build`: hardened codes and XML ∥ · **Done** (#5, #6, #TBD)
+### M0-16 · `tc-build`: hardened codes and XML ∥ · **Done** (#5, #6, #8)
 
 - **Deps:** impl M0-01. **Size:** M.
 - **Scope:** `crates/build/src/{code,xml,limits}.rs` and a fuzz target:
