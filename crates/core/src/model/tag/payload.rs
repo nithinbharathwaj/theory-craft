@@ -3,8 +3,8 @@
 //! Each payload models PoB's meaning, not its keys: an either/or pair is one enum, a genuine
 //! option is an `Option`, and a switch is a `bool` that PoB writes as `true` or leaves out.
 
-// Behaviour reference: ModStore.lua getActor (lines 73-80), ModStoreClass:EvalMod (Condition
-// :742, ActorCondition :773) @ 0ed218c5
+// Behaviour reference: ModStore.lua getActor (lines 73-80), ModStoreClass:EvalMod (Multiplier
+// :496, MultiplierThreshold :574, Condition :742, ActorCondition :773) @ 0ed218c5
 
 use crate::model::tag::TagKind;
 use crate::model::tag::fields::{Misfit, Reader, Writer, required};
@@ -68,6 +68,35 @@ pub enum OneOrList<T> {
 /// The conditions or multipliers a tag reads.
 pub type VarSet = OneOrList<VarId>;
 
+/// A number, or the multiplier that supplies it (`limit` or `limitVar`, for example).
+#[derive(Clone, Debug, PartialEq)]
+pub enum Amount {
+    /// A fixed number.
+    Value(f64),
+    /// The value of a multiplier.
+    Var(VarId),
+}
+
+/// How a limit applies.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum LimitMode {
+    /// Caps the multiplier before it scales the value.
+    Cap,
+    /// Caps the scaled value from above (`limitTotal`).
+    Total,
+    /// Caps the scaled value from below (`limitNegTotal`).
+    NegTotal,
+}
+
+/// A tag's limit: its amount and how it applies.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Limit {
+    /// `limit` or `limitVar`.
+    pub amount: Amount,
+    /// Whether it caps the multiplier or the total.
+    pub mode: LimitMode,
+}
+
 /// `Condition`: the mod applies while a condition holds (any of a list), or, with `neg`, while
 /// it does not.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -88,6 +117,45 @@ pub struct ActorConditionTag {
     pub vars: Option<VarSet>,
     /// `neg`: inverts the match.
     pub neg: bool,
+}
+
+/// `Multiplier`: scales the value by a multiplier, rounded down after division.
+#[derive(Clone, Debug, PartialEq)]
+pub struct MultiplierTag {
+    /// `actor` whose multipliers are read.
+    pub actor: Option<ActorLink>,
+    /// `limitActor` whose multiplier supplies `limitVar`.
+    pub limit_actor: Option<ActorLink>,
+    /// `var` or `varList`, summed.
+    pub vars: VarSet,
+    /// `div`. Independent of `div_var`, because PoB writes the divisor back into the tag.
+    pub div: Option<f64>,
+    /// `divVar`: the multiplier that supplies `div`.
+    pub div_var: Option<VarId>,
+    /// `limit` or `limitVar`, with its mode.
+    pub limit: Option<Limit>,
+    /// `invert`: uses the reciprocal of a non-zero multiplier.
+    pub invert: bool,
+    /// `base`: added after scaling.
+    pub base: Option<f64>,
+}
+
+/// `MultiplierThreshold`: the mod applies while a multiplier is at least (or, with `upper`, at
+/// most) a threshold.
+#[derive(Clone, Debug, PartialEq)]
+pub struct MultiplierThresholdTag {
+    /// `actor` whose multipliers are read.
+    pub actor: Option<ActorLink>,
+    /// `thresholdActor` whose multiplier supplies `thresholdVar`.
+    pub threshold_actor: Option<ActorLink>,
+    /// `var` or `varList`, summed.
+    pub vars: VarSet,
+    /// `threshold` or `thresholdVar`.
+    pub threshold: Amount,
+    /// `upper`: the threshold is a maximum.
+    pub upper: bool,
+    /// `equals`: the multiplier must equal the threshold.
+    pub equals: bool,
 }
 
 impl ConditionTag {
@@ -124,6 +192,58 @@ impl ActorConditionTag {
     }
 }
 
+impl MultiplierTag {
+    fn read(fields: &mut Reader) -> Result<Self, Misfit> {
+        Ok(Self {
+            actor: fields.actor("actor")?,
+            limit_actor: fields.actor("limitActor")?,
+            vars: required(fields.vars()?, "var")?,
+            div: fields.number("div")?,
+            div_var: fields.name("divVar", VarId::from_pob)?,
+            limit: fields.limit()?,
+            invert: fields.switch("invert")?,
+            base: fields.number("base")?,
+        })
+    }
+
+    fn write(&self) -> LuaTable {
+        let mut fields = Writer::new("Multiplier");
+        fields.actor("actor", self.actor);
+        fields.actor("limitActor", self.limit_actor);
+        fields.vars(Some(&self.vars));
+        fields.number("div", self.div);
+        fields.name("divVar", self.div_var.as_ref().map(VarId::pob_name));
+        fields.limit(self.limit.as_ref());
+        fields.switch("invert", self.invert);
+        fields.number("base", self.base);
+        fields.finish()
+    }
+}
+
+impl MultiplierThresholdTag {
+    fn read(fields: &mut Reader) -> Result<Self, Misfit> {
+        Ok(Self {
+            actor: fields.actor("actor")?,
+            threshold_actor: fields.actor("thresholdActor")?,
+            vars: required(fields.vars()?, "var")?,
+            threshold: required(fields.amount("threshold", "thresholdVar")?, "threshold")?,
+            upper: fields.switch("upper")?,
+            equals: fields.switch("equals")?,
+        })
+    }
+
+    fn write(&self) -> LuaTable {
+        let mut fields = Writer::new("MultiplierThreshold");
+        fields.actor("actor", self.actor);
+        fields.actor("thresholdActor", self.threshold_actor);
+        fields.vars(Some(&self.vars));
+        fields.amount("threshold", "thresholdVar", Some(&self.threshold));
+        fields.switch("upper", self.upper);
+        fields.switch("equals", self.equals);
+        fields.finish()
+    }
+}
+
 /// Reads `table` as a payload with `read`, which must use every field.
 fn exact<T>(table: &LuaTable, read: fn(&mut Reader) -> Result<T, Misfit>) -> Result<T, Misfit> {
     let mut fields = Reader::new(table.clone());
@@ -138,6 +258,9 @@ pub(super) fn decode(kind: &str, table: &LuaTable) -> Option<Result<TagKind, Mis
     Some(match kind {
         "Condition" => exact(table, ConditionTag::read).map(TagKind::Condition),
         "ActorCondition" => exact(table, ActorConditionTag::read).map(TagKind::ActorCondition),
+        "Multiplier" => exact(table, MultiplierTag::read).map(|t| TagKind::Multiplier(Box::new(t))),
+        "MultiplierThreshold" => exact(table, MultiplierThresholdTag::read)
+            .map(|t| TagKind::MultiplierThreshold(Box::new(t))),
         _ => return None,
     })
 }
@@ -147,6 +270,8 @@ pub(super) fn encode(kind: &TagKind) -> LuaTable {
     match kind {
         TagKind::Condition(tag) => tag.write(),
         TagKind::ActorCondition(tag) => tag.write(),
+        TagKind::Multiplier(tag) => tag.write(),
+        TagKind::MultiplierThreshold(tag) => tag.write(),
         TagKind::Unknown(raw) => raw.table.clone(),
     }
 }

@@ -4,7 +4,7 @@
 //! A read fails with the name of the first field that does not fit: a wrong Lua type, a switch
 //! that is not `true`, both halves of an either/or pair, or a field the payload does not have.
 
-use crate::model::tag::payload::{ActorLink, OneOrList};
+use crate::model::tag::payload::{ActorLink, Amount, Limit, LimitMode, OneOrList};
 use crate::model::{LuaTable, ModValue, TableKey, VarId};
 
 /// The first field of a tag table that does not fit the typed payload.
@@ -26,6 +26,14 @@ impl Reader {
 
     fn take(&mut self, name: &str) -> Option<ModValue> {
         self.0.remove(&key(name))
+    }
+
+    pub(super) fn number(&mut self, name: &str) -> Result<Option<f64>, Misfit> {
+        match self.take(name) {
+            None => Ok(None),
+            Some(ModValue::Number(x)) => Ok(Some(x)),
+            Some(_) => Err(name.into()),
+        }
     }
 
     pub(super) fn name<T>(&mut self, name: &str, make: fn(&str) -> T) -> Result<Option<T>, Misfit> {
@@ -77,6 +85,35 @@ impl Reader {
         self.one_or_list("var", "varList", VarId::from_pob)
     }
 
+    /// A number in `value` or a multiplier in `var`, never both.
+    pub(super) fn amount(&mut self, value: &str, var: &str) -> Result<Option<Amount>, Misfit> {
+        match (self.number(value)?, self.name(var, VarId::from_pob)?) {
+            (Some(_), Some(_)) => Err(var.into()),
+            (Some(x), None) => Ok(Some(Amount::Value(x))),
+            (None, Some(v)) => Ok(Some(Amount::Var(v))),
+            (None, None) => Ok(None),
+        }
+    }
+
+    /// `limit` or `limitVar`, with at most one of `limitTotal` and `limitNegTotal`.
+    pub(super) fn limit(&mut self) -> Result<Option<Limit>, Misfit> {
+        let amount = self.amount("limit", "limitVar")?;
+        let total = self.switch("limitTotal")?;
+        let neg_total = self.switch("limitNegTotal")?;
+        let mode = match (total, neg_total) {
+            (false, false) => LimitMode::Cap,
+            (true, false) => LimitMode::Total,
+            (false, true) => LimitMode::NegTotal,
+            (true, true) => return Err("limitNegTotal".into()),
+        };
+        match amount {
+            Some(amount) => Ok(Some(Limit { amount, mode })),
+            None if mode == LimitMode::Cap => Ok(None),
+            None if total => Err("limitTotal".into()),
+            None => Err("limitNegTotal".into()),
+        }
+    }
+
     /// Fails with the first field nothing read.
     pub(super) fn finish(self) -> Result<(), Misfit> {
         match self.0.iter().next() {
@@ -118,6 +155,12 @@ impl Writer {
         Self(table)
     }
 
+    pub(super) fn number(&mut self, name: &'static str, value: Option<f64>) {
+        if let Some(x) = value {
+            self.0.insert_field(name, ModValue::Number(x));
+        }
+    }
+
     pub(super) fn name(&mut self, name: &'static str, value: Option<&str>) {
         if let Some(s) = value {
             self.0.insert_field(name, ModValue::Str(s.into()));
@@ -154,6 +197,26 @@ impl Writer {
 
     pub(super) fn vars(&mut self, vars: Option<&OneOrList<VarId>>) {
         self.one_or_list("var", "varList", vars, VarId::pob_name);
+    }
+
+    pub(super) fn amount(
+        &mut self,
+        value: &'static str,
+        var: &'static str,
+        amount: Option<&Amount>,
+    ) {
+        match amount {
+            None => {}
+            Some(Amount::Value(x)) => self.number(value, Some(*x)),
+            Some(Amount::Var(v)) => self.name(var, Some(v.pob_name())),
+        }
+    }
+
+    pub(super) fn limit(&mut self, limit: Option<&Limit>) {
+        let Some(limit) = limit else { return };
+        self.amount("limit", "limitVar", Some(&limit.amount));
+        self.switch("limitTotal", limit.mode == LimitMode::Total);
+        self.switch("limitNegTotal", limit.mode == LimitMode::NegTotal);
     }
 
     pub(super) fn finish(self) -> LuaTable {

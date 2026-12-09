@@ -17,6 +17,8 @@ fn label(kind: &TagKind) -> String {
     let typed = match kind {
         TagKind::Condition(_) => "Condition",
         TagKind::ActorCondition(_) => "ActorCondition",
+        TagKind::Multiplier(_) => "Multiplier",
+        TagKind::MultiplierThreshold(_) => "MultiplierThreshold",
         TagKind::Unknown(raw) => match &raw.reason {
             Fallback::UnrecognisedType => "UnrecognisedType",
             Fallback::Deferred => "Deferred",
@@ -58,7 +60,12 @@ fn corpus_round_trips_byte_for_byte() {
     }
     let all: BTreeSet<_> = ModKind::ALL.iter().map(|kind| kind.pob_name()).collect();
     assert_eq!(kinds, all, "the corpus covers every mod kind");
-    let typed = ["Condition", "ActorCondition"];
+    let typed = [
+        "Condition",
+        "ActorCondition",
+        "Multiplier",
+        "MultiplierThreshold",
+    ];
     for kind in typed {
         assert!(seen.contains(kind), "the corpus covers typed {kind}");
     }

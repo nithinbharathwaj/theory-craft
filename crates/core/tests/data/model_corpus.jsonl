@@ -115,8 +115,8 @@
 {"expect":"Deferred","mod":{"#1":{"neg":true,"type":"Limit","var":"X"},"flags":0,"keywordFlags":0,"name":"Life","type":"BASE","value":10}}
 {"expect":"Deferred","mod":{"#1":{"neg":true,"type":"ModFlagOr","var":"X"},"flags":0,"keywordFlags":0,"name":"Life","type":"BASE","value":10}}
 {"expect":"Deferred","mod":{"#1":{"neg":true,"type":"MonsterTag","var":"X"},"flags":0,"keywordFlags":0,"name":"Life","type":"BASE","value":10}}
-{"expect":"Deferred","mod":{"#1":{"neg":true,"type":"Multiplier","var":"X"},"flags":0,"keywordFlags":0,"name":"Life","type":"BASE","value":10}}
-{"expect":"Deferred","mod":{"#1":{"neg":true,"type":"MultiplierThreshold","var":"X"},"flags":0,"keywordFlags":0,"name":"Life","type":"BASE","value":10}}
+{"expect":"UnexpectedShape:neg","mod":{"#1":{"neg":true,"type":"Multiplier","var":"X"},"flags":0,"keywordFlags":0,"name":"Life","type":"BASE","value":10}}
+{"expect":"UnexpectedShape:threshold","mod":{"#1":{"neg":true,"type":"MultiplierThreshold","var":"X"},"flags":0,"keywordFlags":0,"name":"Life","type":"BASE","value":10}}
 {"expect":"Deferred","mod":{"#1":{"neg":true,"type":"PerStat","var":"X"},"flags":0,"keywordFlags":0,"name":"Life","type":"BASE","value":10}}
 {"expect":"Deferred","mod":{"#1":{"neg":true,"type":"PercentStat","var":"X"},"flags":0,"keywordFlags":0,"name":"Life","type":"BASE","value":10}}
 {"expect":"Deferred","mod":{"#1":{"neg":true,"type":"SkillId","var":"X"},"flags":0,"keywordFlags":0,"name":"Life","type":"BASE","value":10}}
@@ -127,7 +127,7 @@
 {"expect":"Deferred","mod":{"#1":{"neg":true,"type":"SlotNumber","var":"X"},"flags":0,"keywordFlags":0,"name":"Life","type":"BASE","value":10}}
 {"expect":"Deferred","mod":{"#1":{"neg":true,"type":"SocketedIn","var":"X"},"flags":0,"keywordFlags":0,"name":"Life","type":"BASE","value":10}}
 {"expect":"Deferred","mod":{"#1":{"neg":true,"type":"StatThreshold","var":"X"},"flags":0,"keywordFlags":0,"name":"Life","type":"BASE","value":10}}
-{"expect":"Deferred,Condition,Deferred","mod":{"#1":{"skillType":3,"type":"SkillType"},"#2":{"type":"Condition","varList":["A","B"]},"#3":{"limit":5,"type":"Multiplier","var":"C"},"flags":0,"keywordFlags":0,"name":"Life","type":"BASE","value":10}}
+{"expect":"Deferred,Condition,Multiplier","mod":{"#1":{"skillType":3,"type":"SkillType"},"#2":{"type":"Condition","varList":["A","B"]},"#3":{"limit":5,"type":"Multiplier","var":"C"},"flags":0,"keywordFlags":0,"name":"Life","type":"BASE","value":10}}
 {"expect":"UnrecognisedType","mod":{"#1":{"f":{"$fn":"Data/Skills.lua:1","key":"f"},"nested":{"a":[1,{"~3f":2}],"b":{"$t":"empty"}},"type":"NotATag","x":{"$f":"-inf"}},"flags":0,"keywordFlags":0,"name":"Life","type":"BASE","value":10}}
 {"expect":"UnrecognisedType","mod":{"#1":{"var":"X"},"flags":0,"keywordFlags":0,"name":"Life","type":"BASE","value":10}}
 {"expect":"UnrecognisedType","mod":{"#1":{"$t":"empty"},"flags":0,"keywordFlags":0,"name":"Life","type":"BASE","value":10}}
@@ -150,7 +150,16 @@
 {"expect":"ActorCondition","mod":{"#1":{"actor":"parent","type":"ActorCondition"},"flags":0,"keywordFlags":0,"name":"Life","type":"BASE","value":10}}
 {"expect":"ActorCondition","mod":{"#1":{"actor":"partyMembers","type":"ActorCondition","var":"X"},"flags":0,"keywordFlags":0,"name":"Life","type":"BASE","value":10}}
 {"expect":"UnexpectedShape:actor","mod":{"#1":{"actor":"nobody","type":"ActorCondition","var":"X"},"flags":0,"keywordFlags":0,"name":"Life","type":"BASE","value":10}}
-{"expect":"Condition,Deferred,Deferred","mod":{"#1":{"type":"Condition","var":"A"},"#2":{"neg":true,"type":"Multiplier","var":"B"},"#3":{"skillName":"Fireball","type":"SkillName"},"flags":0,"keywordFlags":0,"name":"Life","type":"BASE","value":10}}
+{"expect":"Multiplier","mod":{"#1":{"actor":"player","base":1.5,"div":2,"divVar":"D","invert":true,"limit":5,"limitActor":"parent","limitTotal":true,"type":"Multiplier","var":"PowerCharge"},"flags":0,"keywordFlags":0,"name":"Life","type":"BASE","value":10}}
+{"expect":"Multiplier","mod":{"#1":{"actor":"minion","limitNegTotal":true,"limitVar":"L","type":"Multiplier","varList":["A","B"]},"flags":0,"keywordFlags":0,"name":"Life","type":"BASE","value":10}}
+{"expect":"UnexpectedShape:limitTotal","mod":{"#1":{"limitTotal":true,"type":"Multiplier","var":"X"},"flags":0,"keywordFlags":0,"name":"Life","type":"BASE","value":10}}
+{"expect":"UnexpectedShape:limitNegTotal","mod":{"#1":{"limitNegTotal":true,"type":"Multiplier","var":"X"},"flags":0,"keywordFlags":0,"name":"Life","type":"BASE","value":10}}
+{"expect":"UnexpectedShape:limitVar","mod":{"#1":{"limit":1,"limitVar":"L","type":"Multiplier","var":"X"},"flags":0,"keywordFlags":0,"name":"Life","type":"BASE","value":10}}
+{"expect":"UnexpectedShape:limitNegTotal","mod":{"#1":{"limit":1,"limitNegTotal":true,"limitTotal":true,"type":"Multiplier","var":"X"},"flags":0,"keywordFlags":0,"name":"Life","type":"BASE","value":10}}
+{"expect":"MultiplierThreshold","mod":{"#1":{"actor":"enemy","equals":true,"threshold":3,"thresholdActor":"parent","type":"MultiplierThreshold","upper":true,"var":"X"},"flags":0,"keywordFlags":0,"name":"Life","type":"BASE","value":10}}
+{"expect":"MultiplierThreshold","mod":{"#1":{"thresholdVar":"T","type":"MultiplierThreshold","varList":["A","B"]},"flags":0,"keywordFlags":0,"name":"Life","type":"BASE","value":10}}
+{"expect":"UnexpectedShape:thresholdVar","mod":{"#1":{"threshold":1,"thresholdVar":"T","type":"MultiplierThreshold","var":"X"},"flags":0,"keywordFlags":0,"name":"Life","type":"BASE","value":10}}
+{"expect":"Condition,UnexpectedShape:neg,Deferred","mod":{"#1":{"type":"Condition","var":"A"},"#2":{"neg":true,"type":"Multiplier","var":"B"},"#3":{"skillName":"Fireball","type":"SkillName"},"flags":0,"keywordFlags":0,"name":"Life","type":"BASE","value":10}}
 {"expect":"Deferred","mod":{"#1":{"div":2,"globalLimit":50,"globalLimitKey":"K","stat":"Str","type":"PerStat","unscalable":true},"flags":0,"keywordFlags":0,"name":"Life","type":"BASE","value":10}}
 {"expect":"UnexpectedShape:varList","mod":{"#1":{"type":"Condition","varList":{"#2":"A"}},"flags":0,"keywordFlags":0,"name":"Life","type":"BASE","value":10}}
 {"expect":"UnexpectedShape:#1","mod":{"#1":{"#1":"x","type":"Condition","var":"A"},"flags":0,"keywordFlags":0,"name":"Life","type":"BASE","value":10}}

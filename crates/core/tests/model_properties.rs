@@ -12,9 +12,9 @@ use proptest::prelude::*;
 use proptest::test_runner::{Config, RngSeed};
 use tc_core::canon::{self, CanonKey, CanonValue, IntKey};
 use tc_core::model::{
-    ActorConditionTag, ActorLink, ConditionTag, Fallback, FnRef, GlobalLimit, KeywordFlags,
-    LuaTable, ModFlags, ModKind, ModName, ModValue, Modifier, OneOrList, RawTag, Source, StatId,
-    TableKey, Tag, TagKind, VarId,
+    ActorConditionTag, ActorLink, Amount, ConditionTag, Fallback, FnRef, GlobalLimit, KeywordFlags,
+    Limit, LimitMode, LuaTable, ModFlags, ModKind, ModName, ModValue, Modifier, MultiplierTag,
+    MultiplierThresholdTag, OneOrList, RawTag, Source, StatId, TableKey, Tag, TagKind, VarId,
 };
 
 const TWO_53: u64 = 1 << 53;
@@ -102,15 +102,72 @@ fn one_or_list<T: Clone + std::fmt::Debug>(
     ]
 }
 
+fn amount() -> impl Strategy<Value = Amount> {
+    prop_oneof![
+        number().prop_map(Amount::Value),
+        var().prop_map(Amount::Var)
+    ]
+}
+
+/// A limit in one of `modes`.
+fn limit(modes: Vec<LimitMode>) -> impl Strategy<Value = Option<Limit>> {
+    let mode = prop::sample::select(modes);
+    proptest::option::of((amount(), mode).prop_map(|(amount, mode)| Limit { amount, mode }))
+}
+
 /// Every typed kind, with every field drawn independently.
 fn typed_kind() -> impl Strategy<Value = TagKind> {
     let switch = any::<bool>;
+    let base = || proptest::option::of(number());
     let condition = (one_or_list(var()), switch())
         .prop_map(|(vars, neg)| TagKind::Condition(ConditionTag { vars, neg }));
     let actor_condition = (actor(), proptest::option::of(one_or_list(var())), switch()).prop_map(
         |(actor, vars, neg)| TagKind::ActorCondition(ActorConditionTag { actor, vars, neg }),
     );
-    prop_oneof![condition, actor_condition]
+    let all_modes = vec![LimitMode::Cap, LimitMode::Total, LimitMode::NegTotal];
+    let multiplier = (
+        (actor(), actor(), one_or_list(var())),
+        (
+            base(),
+            proptest::option::of(var()),
+            limit(all_modes),
+            switch(),
+            base(),
+        ),
+    )
+        .prop_map(
+            |((actor, limit_actor, vars), (div, div_var, limit, invert, base))| {
+                TagKind::Multiplier(Box::new(MultiplierTag {
+                    actor,
+                    limit_actor,
+                    vars,
+                    div,
+                    div_var,
+                    limit,
+                    invert,
+                    base,
+                }))
+            },
+        );
+    let threshold = (
+        actor(),
+        actor(),
+        one_or_list(var()),
+        amount(),
+        switch(),
+        switch(),
+    )
+        .prop_map(|(actor, threshold_actor, vars, threshold, upper, equals)| {
+            TagKind::MultiplierThreshold(Box::new(MultiplierThresholdTag {
+                actor,
+                threshold_actor,
+                vars,
+                threshold,
+                upper,
+                equals,
+            }))
+        });
+    prop_oneof![condition, actor_condition, multiplier, threshold]
 }
 
 /// A raw tag as decoding leaves it: a deferred or unrecognised type, the reason matching it.
@@ -168,10 +225,33 @@ fn modifier_with(values: impl Strategy<Value = ModValue>) -> impl Strategy<Value
 }
 
 /// The tag types with a typed payload.
-const TYPED_TAGS: &[&str] = &["Condition", "ActorCondition"];
+const TYPED_TAGS: &[&str] = &[
+    "Condition",
+    "ActorCondition",
+    "Multiplier",
+    "MultiplierThreshold",
+];
 
 /// The field names of the typed payloads.
-const PAYLOAD_FIELDS: &[&str] = &["varList", "actor", "neg"];
+const PAYLOAD_FIELDS: &[&str] = &[
+    "varList",
+    "actor",
+    "neg",
+    "limitActor",
+    "div",
+    "divVar",
+    "limit",
+    "limitVar",
+    "limitTotal",
+    "limitNegTotal",
+    "invert",
+    "base",
+    "thresholdActor",
+    "threshold",
+    "thresholdVar",
+    "upper",
+    "equals",
+];
 
 /// Strings a payload field may hold.
 const PAYLOAD_STRINGS: &[&str] = &["enemy", "parent", "A"];
@@ -243,13 +323,13 @@ fn tag_shaped() -> impl Strategy<Value = CanonValue> {
         1 => Just(CanonKey::Int(IntKey::try_from(1).unwrap())),
         9 => prop::sample::select(names).prop_map(|k| CanonKey::Str(k.into())),
     ];
-    // Most tags name their vars, so more of them fit a payload.
-    let var = proptest::option::weighted(0.7, prop::sample::select(PAYLOAD_STRINGS));
+    // Most tags name what they read, so more of them fit a payload.
+    let read = proptest::option::weighted(0.7, prop::sample::select(PAYLOAD_STRINGS));
     let fields = btree_map(key, field_value(), 0..3);
-    (kind, var, fields).prop_map(|(kind, var, mut fields)| {
+    (kind, read, fields).prop_map(|(kind, read, mut fields)| {
         fields.insert(CanonKey::Str("type".into()), CanonValue::Str(kind.into()));
-        if let Some(var) = var {
-            fields.insert(CanonKey::Str("var".into()), CanonValue::Str(var.into()));
+        if let Some(read) = read {
+            fields.insert(CanonKey::Str("var".into()), CanonValue::Str(read.into()));
         }
         CanonValue::Object(fields)
     })
