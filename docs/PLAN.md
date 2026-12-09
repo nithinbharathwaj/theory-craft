@@ -44,7 +44,7 @@ Decisions live in [`docs/adr/`](adr/README.md), and coding and extension rules i
   applicable keys and modes (design note §6). Slices are created by fixture tasks, and changing them
   needs an inventory approval bound to the head SHA (design note §14.3).
 - **Verification** for every Rust task:
-  - `cargo fmt --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace && cargo xtask deps-check`;
+  - `cargo fmt --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace && cargo deny check && cargo xtask deps-check && cargo xtask doc-examples`;
   - plus the task's own command.
 - **Crosscheck proof.** The protected gate selects, runs and scores the records. The task's slice
   records must be `PASS` in the `proposed` run, with no regressions in the `regression` run.
