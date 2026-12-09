@@ -1,10 +1,11 @@
--- Batch smoke test: boots PoB and prints one JSON object to stdout.
--- Minimal hand-written JSON until lib/emit.lua (M0-20) replaces this line.
+-- Batch smoke test: boots PoB and emits one JSON file.
 
 require("boot")
+local emit = require("lib.emit")
 
-io.stdout:write(string.format(
+emit.file(".cache/harness/hello/hello.json", string.format(
 	'{"script":"hello","ok":true,"jit":"%s","tree_version":"%s"}\n',
 	jit.version,
 	latestTreeVersion
 ))
+emit.finish()
