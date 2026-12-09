@@ -10,6 +10,11 @@ This document gives the exact formats behind [ADR-0003](../adr/0003-crosscheck-d
     and the example must validate; a missing schema is a failure, never a skip. Owners not yet
     listed are skipped. Each owning task adds itself to `landed.toml` with its schema, so its own
     acceptance fails if the schema is missing.
+  - `landed.toml` has one field, `owners = ["M0-04", ...]`. Unknown fields are rejected.
+  - Schema `<schema>` is the file `tests/crosscheck/schema/<schema>.json`.
+  - A `toml` block is converted to JSON, then validated. A `json` block may hold several documents
+    (JSON Lines); each one is validated.
+  - A listed owner that owns no example is an error (it is usually a typo).
   - The final gate (PLAN M3-22) makes the check strict: every owner must be listed.
   - Unmarked blocks (directory trees, argv listings, single illustrative lines) are illustrative.
 
