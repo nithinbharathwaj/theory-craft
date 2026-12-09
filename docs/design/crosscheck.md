@@ -1,0 +1,1033 @@
+# Crosscheck: schemas, protocols and trust model
+
+This document gives the exact formats behind [ADR-0003](../adr/0003-crosscheck-differential-suite.md).
+
+- Schema files live in `tests/crosscheck/schema/`, and each one carries a version number.
+- **Normative examples.** A fenced block preceded by a marker line
+  `<!-- example: id=<id> schema=<schema> owner=<task> -->` is a complete, machine-readable example.
+  - The validator, `cargo xtask doc-examples` (PLAN M0-01), extracts every marked example. For
+    each owner listed in `tests/crosscheck/schema/landed.toml`, the example's schema **must exist**
+    and the example must validate; a missing schema is a failure, never a skip. Owners not yet
+    listed are skipped. Each owning task adds itself to `landed.toml` with its schema, so its own
+    acceptance fails if the schema is missing.
+  - The final gate (PLAN M3-22) makes the check strict: every owner must be listed.
+  - Unmarked blocks (directory trees, argv listings, single illustrative lines) are illustrative.
+
+| Example id | Schema | Owner |
+|---|---|---|
+| `pin` | `pob-lock.v1` | M0-04 |
+| `fixture-l4` | `fixture-l4.v1` | M0-10 |
+| `golden-build` | `golden-build.v1` | M0-10 |
+| `slice` | `slice.v1` | M0-07 |
+| `trace` | `trace.v1` | M0-12 |
+| `capture-points` | `capture-points.v1` | M0-13 |
+| `dispatch` | `dispatch.v1` | M0-13 |
+| `checkpoint-map` | `checkpoint-map.v1` | M1-15 |
+| `numerics` | `l0-numerics.v1` | M0-14 |
+| `moddb` | `l0-moddb.v1` | M1-06 |
+| `tolerance` | `tolerance.v1` | M0-07 |
+| `oracle-requests` | `oracle-request.v1` (one per line) | M2-33 |
+| `l6-ops` | `l6-ops.v1` | M3-20 |
+| `replay` | `replay.v1` | M3-21 |
+
+## 1. Directory layout
+
+```
+harness/
+  pob.lock.toml                 # §2
+  scripts.toml                  # allowlist: script name → argument schema, batch|live (§2)
+  producers.toml                # every artefact producer and the files it writes (§10)
+  lua/boot.lua                  # dofile HeadlessWrapper, assert no promptMsg, route print() to stderr
+  lua/lib/canon.lua             # canonical encoding (§3)
+  lua/lib/trace.lua             # output proxy, call recorder, capture points (§7)
+  lua/lib/emit.lua              # framed output stream to stdout (§2)
+  lua/oracle.lua                # live JSON-lines server (§11)
+  lua/golden.lua lua/scenario.lua
+  lua/gen_numerics.lua gen_l0.lua gen_l1.lua gen_l1_synth.lua gen_l2.lua gen_l3.lua
+  lua/dump_data.lua dump_parser.lua dump_meta.lua
+tests/crosscheck/
+  fixtures/L4/<id>.toml                 # editable scenario inputs
+  fixtures/L5/<id>.xml                  # sanitised, approved builds (§13)
+  fixtures/replay/<id>.toml             # promoted L6 repros (§12)
+  fixtures-inventory/fixtures.toml      # every fixture id, level, status (active|retired + reason)
+  fixtures-inventory/slices/<name>.toml # pinned fixtures, keys, absent keys or L0 record ids per acceptance test (§6)
+  fixtures-inventory/instances/<id>.toml # expected capture-instance keys per fixture (§7.5)
+  golden/MANIFEST.json                  # LOCKED: pin, digest, harness version, sha256 per file
+  golden/L0/{numerics,helpers,moddb,luapat}.jsonl
+  golden/L1/{parse,synthetic}.jsonl
+  golden/L2/nodes.jsonl
+  golden/L3/items.jsonl
+  golden/L4/<id>/{build.xml,golden.json,mods.json,trace.json}
+  golden/L5/<id>/{golden.json,mods.json,trace.json}
+  baseline/<mode>/<level>.tsv           # ratchet records (§9)
+  meta/writers.toml                     # all observed writers per key, from traces (§7)
+  meta/dispatch.toml                    # PoB dispatch contract, from traces (§7)
+  meta/capture_points.toml              # PoB capture points: call boundaries and line anchors (§7)
+  meta/checkpoint_map.toml              # PoB capture points ⇄ our checkpoints/stages, many-to-many (§7)
+  meta/stages.static.toml               # static scan helper, freshness only
+  meta/headline_keys.toml  meta/parser_sections.toml
+  meta/mechanic_discovery.toml          # generated, pin-specific discovery manifest (PLAN M5-01)
+  meta/mechanics.toml                   # every discovered entry → supported | deferred | non-mechanic
+  selftest/                             # synthetic expected/actual corpus for the gate self-test (§14)
+  numerics-exceptions.toml  tolerance.toml  known-divergences.toml   # LOCKED
+  schema/*.json  schema/landed.toml     # landed.toml: example owners whose schemas must exist (preamble)
+```
+
+**Locked paths.** Changes need an **inventory approval** bound to the exact head SHA (§14.3),
+checked by the guard in the protected gate:
+
+- `golden/**`
+- `fixtures-inventory/**`
+- `meta/capture_points.toml`, `meta/checkpoint_map.toml`, `meta/mechanics.toml`
+- `selftest/**`, `schema/**` (including `schema/landed.toml`)
+- `crates/crosscheck/src/driver/kinds.toml`
+- `tolerance.toml`, `known-divergences.toml`, `numerics-exceptions.toml`
+- `harness/pob.lock.toml`, `harness/scripts.toml`, `harness/producers.toml`
+
+## 2. Pin and container invocation
+
+<!-- example: id=pin schema=pob-lock.v1 owner=M0-04 -->
+```toml
+schema = "pob-lock.v1"
+repo = "https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2"
+commit = "0ed218c5477844352ee8b1465ae895a64245a6e1"
+image = "ghcr.io/pathofbuildingcommunity/pathofbuilding-tests@sha256:171dc3da232b8c874882e4ae3b3aa4a6e130a6c9450a31904b312435a6bf5daf"
+harness_version = 1
+tree_version = "0_5"
+```
+
+`xtask harness run <script> [args…]` builds the argv **as a vector**. There is no `sh -c` and no
+string interpolation. There are two shapes, chosen by the script's `kind` in `scripts.toml`.
+
+**Common part:**
+
+```
+docker run --rm --network none --read-only --tmpfs /tmp:rw,size=512m,mode=1777
+  --memory 3g --pids-limit 256 --cpus 2 --security-opt no-new-privileges --cap-drop ALL --user 65534:65534
+  -e HOME=/tmp -e CI= -e LUA_PATH=../runtime/lua/?.lua;../runtime/lua/?/init.lua;/harness/lua/?.lua;;
+  -v <pob-checkout>/src:/pob/src:ro -v <pob-checkout>/runtime/lua:/pob/runtime/lua:ro
+  -v <repo>/harness/lua:/harness/lua:ro -v <staged-in>:/in:ro
+  -w /pob/src
+```
+
+**Batch** (`kind = "batch"`): common part, then `<image> luajit /harness/lua/<script>.lua <arg>…`.
+stdin is `/dev/null`, so a startup `io.read` fails fast.
+
+**Live** (`kind = "live"`, only `oracle`): common part, then `-i <image> luajit /harness/lua/oracle.lua`.
+stdin stays open and carries only JSON lines (§11).
+
+**No writable host mount.** Outputs are not written to a host directory:
+
+- batch scripts write artefacts through `lib/emit.lua`, which streams framed records to stdout:
+  one JSON line per file, `{"path":"<relative>","sha256":"…","b64":"…"}`, then a final
+  `{"end":true,"files":n}`;
+- the host reads stdout with a **byte cap** (default 2 GiB per run, 64 MiB per file), rejects paths
+  that are absolute, contain `..` or fall outside the script's declared output prefixes, verifies
+  each sha256, and writes the files itself, as the invoking user;
+- logs go to stderr, capped at 16 MiB.
+
+This removes both the unbounded output directory and the UID 65534 ownership problem. The
+remaining UID requirement is that the read-only mounts are world-readable; the runner checks this
+before starting and fails with a clear message.
+
+**Argument rules.**
+
+- `<script>` must be a key in `harness/scripts.toml`.
+- Each argument is validated against that script's schema:
+  - an ID matches `^[a-z0-9][a-z0-9._-]{0,63}$`;
+  - a path is relative under `/in`;
+  - an integer is within the stated bounds.
+
+**Run environment.**
+
+- Input files are staged into a fresh temporary directory mounted read-only at `/in`.
+- The host enforces a wall-clock timeout (default 600 s for batch; 30 s per request for live) and
+  kills the container when it expires or when a byte cap is hit.
+- No credentials, tokens or repository checkout are mounted.
+
+**Smoke tests.** M0-04: a batch `hello` round trip and a live `hello` request/response, both under
+the full flag set above. M0-20 (which introduces the framed reader): an oversized file, an oversized
+run, a `../` path, an absolute path and a sha256 mismatch are rejected.
+
+## 3. Canonical encoding (`canon.lua` ⇄ `tc_crosscheck::canon`)
+
+### 3.1 Leaf values
+
+| Lua value | Encoding |
+|---|---|
+| finite number other than 0 | JSON number, `%.17g` |
+| `+0` | `0` |
+| `-0` | `{"$f":"-0"}` |
+| `+inf`, `-inf`, NaN | `{"$f":"inf"}`, `{"$f":"-inf"}`, `{"$f":"nan"}`. NaN payload and sign are **not** preserved and are not contractual |
+| boolean, string | JSON boolean, string. Strings are passed through byte-for-byte; invalid UTF-8 is an error |
+| empty table | `{"$t":"empty"}`. Lua cannot tell an empty array from an empty object, so there is exactly one explicit shape |
+| function | `{"$fn":"<file relative to PoB src/>:<linedefined>","key":"<stable key>"}` |
+
+### 3.2 Table keys
+
+- A string key is encoded with escapes, applied in this order:
+  1. `~` becomes `~0`;
+  2. `/` becomes `~1`;
+  3. a leading `#` becomes `~2`;
+  4. a leading `$` becomes `~3`.
+- An integer key `k` (with `|k| <= 2^53`) is encoded as `#k`.
+- Any other key type is an **encoding error** (fail closed): a non-integer number, a boolean or a
+  table.
+
+### 3.3 Nested form
+
+This form is used for data, mods and `mods.json`.
+
+- A table whose keys are exactly `1..n` (`n ≥ 1`) is a JSON array, in index order.
+- Any other non-empty table is a JSON object with encoded keys, sorted by byte order.
+
+### 3.4 Flattened form
+
+This form is used for outputs, checkpoints and comparisons.
+
+- The result is an object that maps a **typed path** to a leaf.
+- A path is the concatenation of `/`-prefixed encoded keys, for example `/MainHand/PhysicalMin`,
+  `/SkillDPS/#1/dps`, `/a~1b` (string key `a/b`) and `/~21` (string key `#1`).
+- Paths are sorted by byte order.
+- An empty table appears as a leaf `{"$t":"empty"}`.
+
+The encoding is reversible and collision-free. Tests in `canon` cover each collision case in both
+directions, Lua → Rust → Lua: `"1"` vs `1`, `"#1"`, `"a/b"`, `"~"`, `"$f"`, `{}` nested at depth,
+mixed array and hash tables, `-0`, and keys near 2^53.
+
+### 3.5 No `pairs()` order
+
+- A list emitted from a hash table, such as a set of names, is built from **sorted keys**.
+- Mod lists in `mods.json` are sorted by their **complete canonical nested encoding**: name, type,
+  value, flags, keywordFlags, source and the full tag list. Sorting compares bytes of the encoded
+  form.
+- A sequence whose order is semantically significant (the 1..n arrays of PoB, tag lists in a mod,
+  call sequences) is **never re-sorted**.
+- If such a sequence is unstable across runs, the reproducibility check (§10) reports it. It goes
+  to an investigation task and is never blessed by sorting.
+- Canon never makes `pairs()` order observable **in our encoding**. PoB's own *computation* can still
+  depend on `pairs()` order (for example full parser ties). Such results are captured by the rule in
+  §8.4, not hidden.
+
+## 4. L4 scenario fixture (`fixtures/L4/<id>.toml`)
+
+<!-- example: id=fixture-l4 schema=fixture-l4.v1 owner=M0-10 -->
+```toml
+schema = "fixture-l4.v1"
+id = "life-inc-from-tree-warrior-l50"
+description = "Base life at level 50 plus one increased-maximum-Life small node"
+mechanics = ["life.base", "life.inc"]
+attribution = ""
+
+[character]
+class = "Warrior"
+ascendancy = ""
+level = 50
+
+[tree]
+nodes = [12345]
+
+[config]
+custom_mods = "+50 to maximum Life\n"
+
+[config.input]
+enemyIsBoss = "None"
+
+[[items]]
+raw = "Rarity: RARE\nTest Chest\nGarment\n+30 to maximum Life\n"
+
+[[skills]]
+paste = "Fireball 20/0  1"
+main = true
+```
+
+## 5. Build golden files
+
+### 5.1 `golden.json` (schema `golden-build.v1`)
+
+<!-- example: id=golden-build schema=golden-build.v1 owner=M0-10 -->
+```json
+{
+  "schema": "golden-build.v1",
+  "pob": {"commit": "0ed218c5477844352ee8b1465ae895a64245a6e1", "image": "sha256:171dc3da232b8c874882e4ae3b3aa4a6e130a6c9450a31904b312435a6bf5daf", "harness_version": 1, "tree_version": "0_5"},
+  "input": {"id": "two-skill-fullDPS-l90", "level": "L4", "sha256": "0000000000000000000000000000000000000000000000000000000000000000"},
+  "main_skill": {"group": 1, "skill_id": "FireballPlayer", "part": null},
+  "actors": {
+    "player": {"output": {
+      "/ChaosInoculation": false,
+      "/FireResist": -50,
+      "/Life": 1234,
+      "/MainHand/PhysicalMin": 2.5,
+      "/SkillDPS/#1/count": 1, "/SkillDPS/#1/dps": 812.5, "/SkillDPS/#1/name": "Fireball",
+      "/SkillDPS/#2/count": 1, "/SkillDPS/#2/dps": 0, "/SkillDPS/#2/name": "Best Ignite DPS", "/SkillDPS/#2/source": ""
+    }},
+    "minion": null
+  }
+}
+```
+
+- Outputs are in flattened form (§3.4). A collection such as `SkillDPS` appears as `#n` entries in
+  PoB's insertion order. A field PoB did not set is **absent**, which differs from `0`: entry `#1`
+  above has no `source`, entry `#2` has `dps = 0`.
+- Collection identity, ordering and **closure** are declared in `crates/core/stats/outputs.toml`
+  (ADR-0001 §2). A prefix declared `closed = true` (for example `/SkillDPS`, `/MainHand`) admits no
+  path PoB does not produce; an open prefix only produces advisory differences for extra paths.
+- **Projection tests** are forward tests: entries are identified **independently of the golden**,
+  from the fixture's declared expectations (for example
+  `[[expect_collection.SkillDPS]] group = 1, skill_id = "FireballPlayer"` in PoB's insertion order),
+  built as typed values, and projected; the resulting paths, order and identifying fields (`name`,
+  `count`) must equal the oracle's at each index. A round trip alone is not enough, because it can
+  hide reciprocal indexing errors and cannot recover identity that the output omits.
+
+### 5.2 `mods.json` (schema `golden-mods.v1`)
+
+- Per actor, it holds the **layered** modDB right after `calcs.initEnv`: each DB with its parent
+  link, and each name's mods in **insertion order**. Order is significant here and is not sorted.
+- It also holds the sorted multiset view (§3.5) as a separate field.
+- The multiset comparison is a **check**, not proof of equivalent ModDB state. ModDB semantics are
+  proven at L0 (§8.2).
+
+### 5.3 `trace.json`
+
+Defined in §7.
+
+## 6. Applicability and slices (`fixtures-inventory/slices/<name>.toml`)
+
+Each acceptance test that claims parity names a slice. A slice pins:
+
+- the fixtures, or for L0–L3 the **record ids**;
+- the actors;
+- the applicable assertions: required-present keys, exact keys and **required-absent** keys.
+
+<!-- example: id=slice schema=slice.v1 owner=M0-07 -->
+```toml
+schema = "slice.v1"
+name = "M1-19"
+mode = ["oracle"]
+fixtures = ["life-inc-from-tree-warrior-l50", "empty-warrior-l1"]
+actors = ["player"]
+keys = ["/Life", "/Mana", "/Spirit", "/LifeUnreserved", "/ManaUnreserved"]
+exact_keys = ["/ChaosInoculation"]
+absent_keys = ["/Minion"]
+setup_mods = true
+```
+
+An L0 subset is a slice with `records` instead of `fixtures`:
+
+```toml
+schema = "slice.v1"
+name = "L0-M1"
+mode = ["oracle"]
+level = "L0"
+records = ["moddb#000001", "moddb#000002", "moddbt#limit-001"]
+```
+
+- Keys are explicit typed paths. Globs are expanded when the slice is created; the file stores the
+  expansion.
+- `exact_keys` are discrete outputs: bools, strings, counts, flags. They are compared exactly.
+- `absent_keys` must be absent in **both** PoB and our output for every listed fixture. The slice
+  generator checks that PoB omits them; a key PoB writes cannot be listed. An absent key that names
+  a table (`/Minion`) means that no path under it may exist.
+- A milestone's applicable set is the union of its slices.
+
+## 7. Runtime trace, capture points, writer map, checkpoint map
+
+### 7.1 How the trace is captured
+
+`trace.lua` instruments the pinned PoB, in trace runs only:
+
+- **Output proxy.** `env.player.output`, `env.enemy.output`, minion outputs and nested output
+  tables (`MainHand`, `OffHand`, `Minion`) are replaced by proxies. Each proxy stores into a shadow
+  table and records every write as `(path, value-class, writer = short_src:currentline + function name, call_seq, instance)`.
+  - PoB's calc modules do not `pairs()`/`next()` over `output` and do not use `rawget`/`rawset`
+    (checked at the pin). `xtask stages scan` re-checks this on each pin bump.
+- **Calls.** The entry points reached through the `calcs` table are wrapped: `calcs.initEnv`,
+  `calcs.perform`, `calcs.defence`, `calcs.buildDefenceEstimations`, `calcs.triggers` and
+  `calcs.offence`. At the pin, `calcs.perform` calls the others through the table
+  (`CalcPerform.lua:3451–3517`), and FullDPS runs `initEnv` + `perform` once per skill from
+  `Calcs.lua`. Each call is recorded with its actor, skill, mode and pass.
+- **Capture points** (`meta/capture_points.toml`) define where state is snapshotted. There are two
+  kinds:
+  - `call` points: entry or exit of a wrapped call. These are reliable and are the only kind used
+    in M1 and M2.
+  - `line` points: a `debug.sethook` line hook at a pinned `file:line`, guarded by a **fingerprint**
+    (sha256 of the source lines `line-2..line+2`). A fingerprint mismatch at a pin bump disables
+    the point and fails `--check`. Line points read named locals through `debug.getlocal`; a local
+    that cannot be found is an error, never a silent empty value. Introduced in M3-01.
+
+<!-- example: id=capture-points schema=capture-points.v1 owner=M0-13 -->
+```toml
+schema = "capture-points.v1"
+
+[[point]]
+id = "defence.exit"
+kind = "call"
+fn = "calcs.defence"
+when = "exit"
+state = ["output"]
+
+[[point]]
+id = "offence.before_conversion"
+kind = "line"
+file = "Modules/CalcOffence.lua"
+line = 2600
+fingerprint = "0000000000000000000000000000000000000000000000000000000000000000"
+when = "entry"
+locals = ["skillModList", "skillCfg"]
+state = ["output", "modDB", "conditions", "multipliers", "skill"]
+```
+
+- **Instances.** Every capture is an **instance** keyed by
+  `(point, actor, skill, hand, pass, occurrence)`. `occurrence` counts repeats of the same key within
+  one fixture run (for example the two attribute evaluations). Instances are matched per fixture, by
+  key, never by global relative order.
+- **Validity.** A trace run's final outputs must equal the untraced `golden.json` byte for byte.
+  This checks that instrumentation did not change the answer; it does **not** prove that the trace
+  is complete. Completeness is checked separately: every capture point a slice depends on must
+  produce at least one instance on that slice's fixtures, and the validation fixtures (§7.5) must
+  produce the expected instance keys.
+
+### 7.2 `trace.json` (schema `trace.v1`)
+
+<!-- example: id=trace schema=trace.v1 owner=M0-12 -->
+```json
+{
+  "schema": "trace.v1",
+  "input": {"id": "life-inc-from-tree-warrior-l50", "sha256": "0000000000000000000000000000000000000000000000000000000000000000"},
+  "calls": [
+    {"seq": 1, "fn": "calcs.initEnv", "actor": null, "skill": null, "mode": "MAIN", "pass": "main", "depth": 0},
+    {"seq": 2, "fn": "calcs.perform", "actor": null, "skill": null, "mode": "MAIN", "pass": "main", "depth": 0},
+    {"seq": 3, "fn": "calcs.defence", "actor": "player", "skill": null, "mode": "MAIN", "pass": "main", "depth": 1}
+  ],
+  "writes": [
+    {"call_seq": 3, "actor": "player", "path": "/Life", "writer": "Modules/CalcDefence.lua:96", "function": "doActorLifeManaSpirit", "instance": "defence.exit|player|-|-|main|1"}
+  ],
+  "captures": [
+    {"point": "defence.exit", "actor": "player", "skill": null, "hand": null, "pass": "main", "occurrence": 1, "output": {"/Life": 1234}}
+  ]
+}
+```
+
+### 7.3 Generated files and the checkpoint map
+
+- **`meta/writers.toml`** is generated from all L4 traces. It records every observed writer per
+  key, in first-write order, and it is never reduced to one writer.
+- **`meta/dispatch.toml`** records PoB's observed call order, repeated passes and actor contexts for
+  representative fixtures. It describes **PoB**; our engine is not required to copy it.
+
+<!-- example: id=dispatch schema=dispatch.v1 owner=M0-13 -->
+```toml
+schema = "dispatch.v1"
+fixtures = ["empty-warrior-l1"]
+
+[[call]]
+fn = "calcs.initEnv"
+pass = "main"
+
+[[call]]
+fn = "calcs.perform"
+pass = "main"
+
+[[call]]
+fn = "calcs.defence"
+actor = "player"
+pass = "main"
+```
+
+- **`meta/checkpoint_map.toml`** maps PoB capture points to our checkpoints and stages, many-to-many.
+  Each row says how instance keys correspond, and whether the boundary is reliable:
+
+<!-- example: id=checkpoint-map schema=checkpoint-map.v1 owner=M1-15 -->
+```toml
+schema = "checkpoint-map.v1"
+
+[[map]]
+pob = { point = "initEnv.exit", actor = "player", pass = "main" }
+ours = { checkpoint = "SetupModDb", actor = "player", pass = "main" }
+stages = ["setup.character", "setup.tree", "setup.custom_mods"]
+boundary = "reliable"
+
+[[map]]
+pob = { point = "defence.exit", actor = "player", pass = "main" }
+ours = { checkpoint = "AfterDefence", actor = "player", pass = "main" }
+stages = ["perform.attributes", "defence.pools", "defence.resists", "defence.base_defences"]
+boundary = "coupled"
+```
+
+- `boundary = "reliable"`: the PoB point and our checkpoint observe the same state; values are
+  compared instance by instance.
+- `boundary = "coupled"`: there is no reliable PoB boundary between the listed stages. The block is
+  tested as one unit at the nearest reliable point, and a divergence is reported with **candidate
+  stages**, never as a first-divergence attribution.
+- A test asserts that, for every mapped row, each PoB instance on the validation fixtures has a
+  matching instance from our engine with the same key.
+- **Attribution.** The report walks the reliable mapped instances of the failing fixture in the
+  schedule's order and names the **first instance whose applicable values diverge**, with its
+  `stages`. Otherwise it reports candidate stages: our stages whose declared `writes` include the
+  key's family, plus PoB's writers from `writers.toml`.
+- **`meta/stages.static.toml`** comes from the static `output.X =` scan. It is only a freshness
+  helper and lists keys never seen in any trace.
+
+### 7.4 Injected inputs (trace v2, introduced with M3-01)
+
+- At line capture points that a slice declares as injection points, `trace.v2` also captures the
+  **state** the following block reads, per instance:
+  - modDB layers, with parent links and insertion order;
+  - conditions, multipliers and stats;
+  - for the instance's skill: flags, cfg, data, skill-modList layers and weapon data per hand;
+  - the named locals listed by the point.
+- Each injected slice declares an **entry** point and an **exit** point and the instance key it
+  uses: `(actor, skill, hand, pass, occurrence)` plus the required state. The slice is invalid if
+  either point lacks an instance for any of its fixtures.
+- `tc_engine::testkit::ctx_from_checkpoint` builds a `StageCtx` from the entry state; the block runs;
+  its outputs and intermediate totals are compared with the exit capture.
+- Where no reliable entry or exit exists, the slice tests the coupled block (§7.3).
+- End-to-end claims are reserved for integration tasks.
+
+### 7.5 Validation fixtures for capture points and passes
+
+Before a capture point or a pass rule is used by any slice, it is validated on non-empty, traced
+fixtures that include repeated passes. Each fixture **pins its expected instance keys** in
+`fixtures-inventory/instances/<fixture>.toml`, written from the fixture's design (which actors,
+skills, hands and passes must appear) and not copied from a trace. A capture implementation passes
+only if it produces exactly those keys. The fixtures are:
+
+- two-skill FullDPS (two `initEnv`/`perform` rounds);
+- dual wield (main hand and off hand instances);
+- player with a minion, and enemy actor instances.
+
+**Pass entry state and reset/restore rules** (what is rebuilt, reused or restored between skills,
+hands and actors) are derived from these traces and written into the design note of the pass
+construct. A pass abstraction is not treated as reusable until all three fixture kinds pass.
+
+## 8. L0 to L3 oracle lines (JSONL, one object per line, sorted by `id`)
+
+### 8.1 Numerics and helpers (schema `l0-numerics.v1`)
+
+Arguments and results are **typed tuples**, because Lua functions take and return several values
+of different types:
+
+| Type tag | Value |
+|---|---|
+| `f64` | 16-hex-digit bit string |
+| `str` | string, byte for byte |
+| `bool` | JSON boolean |
+| `nil` | no value field |
+
+<!-- example: id=numerics schema=l0-numerics.v1 owner=M0-14 -->
+```json
+{"id": "modf#000001", "fn": "math.modf", "args": [{"t": "f64", "v": "4004000000000000"}], "results": [{"t": "f64", "v": "4000000000000000", "class": "finite"}, {"t": "f64", "v": "3fe0000000000000", "class": "finite"}]}
+```
+
+Further lines in the same file, for example:
+
+```json
+{"id": "tonumber#000007", "fn": "tonumber", "args": [{"t": "str", "v": "abc"}], "results": [{"t": "nil"}]}
+{"id": "pow#000001", "fn": "math.pow", "args": [{"t": "f64", "v": "3ff0000000000000"}, {"t": "f64", "v": "4000000000000000"}], "results": [{"t": "f64", "v": "3ff0000000000000", "class": "finite"}]}
+```
+
+- `class` on an `f64` result is one of `finite`, `zero`, `inf`, `nan`.
+- The number of results is part of the contract (`modf` returns two; `tonumber("abc")` returns
+  `nil`).
+
+**Contract (exact primitive tier).**
+
+- Finite and zero results are bit-exact. This includes the sign of zero.
+- Infinite results match in sign.
+- A NaN result matches if the actual result is NaN. Payload and sign are not contractual.
+- Non-`f64` results are exact.
+- Approved finite exceptions live in `numerics-exceptions.toml`. Each entry gives a `fn`, a measured
+  `max_ulps`, a corpus range and the issue that approved it.
+
+### 8.2 ModDB (schema `l0-moddb.v1`)
+
+<!-- example: id=moddb schema=l0-moddb.v1 owner=M1-06 -->
+```json
+{
+  "id": "moddb#000001",
+  "actors": {
+    "player": {"links": {"enemy": "enemy", "minion": "minion1"}, "stats": {"Life": "4059000000000000"}, "conditions": {"FullLife": true}, "multipliers": {"PowerCharge": "4008000000000000"}},
+    "enemy": {"links": {"enemy": "player"}, "stats": {}, "conditions": {"Shocked": true}, "multipliers": {}},
+    "minion1": {"links": {"parent": "player", "enemy": "enemy"}, "stats": {}, "conditions": {}, "multipliers": {}}
+  },
+  "dbs": {"player.base": {"actor": "player", "parent": null}, "player.skill": {"actor": "player", "parent": "player.base"}, "enemy.base": {"actor": "enemy", "parent": null}, "minion1.base": {"actor": "minion1", "parent": null}},
+  "ops": [
+    {"op": "NewMod", "db": "player.base", "mod": {"name": "Damage", "type": "INC", "value": "4034000000000000", "flags": "0000000000000000", "keywordFlags": "0000000000000000", "source": "Tree:1", "tags": [{"type": "ActorCondition", "actor": "enemy", "var": "Shocked"}]}},
+    {"op": "ReplaceMod", "db": "player.base", "mod": {"name": "Damage", "type": "INC", "value": "403e000000000000", "flags": "0000000000000000", "keywordFlags": "0000000000000000", "source": "Tree:1", "tags": [{"type": "ActorCondition", "actor": "enemy", "var": "Shocked"}]}, "result": true},
+    {"op": "query", "db": "player.skill", "fn": "Sum", "type": "INC", "cfg": {"flags": "0000000000000004", "keywordFlags": "0000000000000000", "source": null, "skillName": null, "slotName": null, "skillTypes": []}, "names": ["Damage"], "result": {"t": "f64", "v": "403e000000000000"}},
+    {"op": "query", "db": "minion1.base", "fn": "GetCondition", "names": ["FullLife"], "actor_lookup": "parent", "result": {"t": "bool", "v": true}}
+  ]
+}
+```
+
+- **Actors and links.** Each actor has named `links` (`enemy`, `parent`, `minion`). An
+  actor-qualified tag (`ActorCondition`, actor-scoped `Multiplier`, `PerStat`, `StatThreshold`)
+  resolves its actor as PoB's `getActor` does: `player` through `player`, then `parent.player`, then
+  `enemy.player`; any other name through the link of that name. A missing link makes the tag not
+  match, as in PoB. Several links may point to the same actor (aliasing).
+- Ops are applied in order. Mutations: `NewMod`, `ReplaceMod`, `ConvertMod`, `ScaleAddMod`,
+  `AddList`, `AddDB`, `SetCondition`, `SetMultiplier`, `SetStat`.
+- Queries: `Sum`, `More`, `Flag`, `Override`, `List`, `Tabulate`, `Max`, `HasMod`, `GetCondition`,
+  `GetMultiplier`, `GetStat`, `EvalMod`, `CalcVal`, `CalcMod`. A query may set `actor_lookup` to
+  route through a link first.
+- Every op that returns something records `result` as a typed value (§8.1), extended with
+  structured values for collection results, in PoB's order:
+  - `List` → `{"t": "list", "v": [<value>, …]}`, each element a typed value or a canonical nested
+    table (§3.3);
+  - `Tabulate` → `{"t": "tabulate", "v": [{"value": <typed>, "mod": <canonical mod>}, …]}`;
+  - `Override` → a typed value or `{"t": "nil"}`; `Flag`, `HasMod`, `GetCondition` → `bool`.
+- **Targeted fixtures** (`golden/L0/moddb_targeted.jsonl`, ids `moddbt#…`) cover:
+  - OVERRIDE precedence;
+  - ReplaceMod falling back to the parent;
+  - parent lookup with `noMod`;
+  - cross-actor routing: `ActorCondition` on `enemy` and `parent`, missing links, aliased links;
+  - `limit` and `limitTotal`; `globalLimit` interactions (M2 subset);
+  - adversarial FP insertion sequences (for example `[1e16, 1, -1e16]`) against PoB's own traversal
+    order.
+- **Subsets.** The M1 subset is the slice `L0-M1` (§6), listed by record id. It excludes tags and
+  interactions scheduled for M2 (`globalLimit` and the M2-06 tags). The M2 subset is all records.
+
+### 8.3 Other levels
+
+| File | Line shape |
+|---|---|
+| `L0/luapat.jsonl` | `{"id":"…","pattern":"…","subject":"…","init":1,"result":{"start":1,"end":13,"caps":["20"]}}`. `result` is `null` on no match, or `{"error":"too complex"}` |
+| `L1/parse.jsonl` | `{"id":"<sha1 of line>","line":"…","origin":["modcache","tree","unique","itemmod","gem","fixture"],"mods":[…]|null,"extra":"…"|null,"special_pattern":"…"|null,"form":"…"|null}` |
+| `L1/synthetic.jsonl` | Same shape as `parse.jsonl`, plus `"case":"ambiguous|retry_order1|retry_order2|unmatched_suffix|no_match|tie_index|tie_end|tie_patlen|tie_full"` and `"candidates":[{"pattern":"…","start":1,"end":9}]` |
+| `L2/nodes.jsonl` | `{"id":"node:12345","stats":["…"],"mods":[…],"unparsed":["…"]}` |
+| `L3/items.jsonl` | `{"id":"unique:The Anvil#v3","raw":"…","parsed":{…},"lines":[{"line":"…","range":0.5,"mods":[…],"extra":null}],"armourData":{…},"weaponData":{…}}` |
+
+### 8.4 Synthetic L1 lines and parser ties
+
+- Synthetic lines exist to exercise `scan`. A line that is a key of PoB's `ModCache.lua` would be
+  answered from the cache instead, so `gen_l1_synth.lua` **asserts the synthetic corpus is disjoint
+  from the ModCache keys** at the pin and fails otherwise. The same check runs in the generator's
+  test.
+- `tie_full` marks lines where two candidates tie on index, end index and pattern length. PoB then
+  depends on `pairs()` order over `specialModList`.
+- **Tie capture rule.** For each `tie_full` line, the generator records the full candidate set and
+  PoB's chosen result in every run of the reproducibility check (§10, at least 3 fresh processes):
+  - if the chosen result is identical in every run, the line is an ordinary golden marked
+    `"order_dependent": true`. It is compared and counted like any other line, because users see that
+    result;
+  - if it differs between runs, the line gets a `known-divergences.toml` entry listing the observed
+    results. Our result must be one of them (status `DIVERGENCE` if so, `FAIL` otherwise), and it is
+    never counted as a pass.
+
+## 9. Comparison, records, inventory, ratchet
+
+### 9.1 Two tiers
+
+- **Exact primitive tier** (L0 numerics, helpers, ModDB, luapat): the contracts in §8 apply. There
+  is no ULP bound apart from approved numerics exceptions.
+- **Release-gate tier** (L1–L6 outputs, applicable keys of a slice): the rule in §9.2.
+
+### 9.2 Numeric comparison (release-gate tier)
+
+For expected `e` and actual `a`:
+
+1. NaN matches only NaN. An infinity matches only the same infinity.
+2. Otherwise the value **passes iff** one of these holds:
+   - `a` and `e` are bit-equal; or
+   - `ulp_distance(a, e) ≤ N` **and** zero-ness agrees (both zero or both non-zero) **and**, for
+     non-zero values, the signs agree. `N` is 4 by default. `ulp_distance` is measured on the
+     monotone integer mapping of the bits; the sign of zero is ignored;
+   - **only through a per-key override** that sets `rel`: `|a − e| ≤ rel · max(|a|, |e|)`, with
+     zero-ness and sign still required to agree.
+3. There is no absolute tolerance.
+
+### 9.3 Other values and presence
+
+- Bools, strings and `exact_keys` are exact.
+- **Required-present.** A `keys`/`exact_keys` path missing from our output is a non-pass
+  (`MISSING`).
+- **Required-absent.** An `absent_keys` path present in our output is a non-pass (`PRESENT`).
+- **Extra presence under a closed prefix.** A path we produce under a prefix declared `closed` in
+  `outputs.toml` that PoB does not produce is a non-pass. Under an open prefix it is advisory.
+- Outside the applicable set: differences are **advisory**, a truthy extra key is a **warning**, and
+  none of this enters the ratchet.
+
+### 9.4 `tolerance.toml` (LOCKED)
+
+<!-- example: id=tolerance schema=tolerance.v1 owner=M0-07 -->
+```toml
+schema = "tolerance.v1"
+
+[default]
+ulps = 4
+
+[[override]]
+keys = ["/TotalEHP", "/*MaximumHitTaken"]
+levels = ["L4", "L5"]
+ulps = 64
+reason = "iterative solver in buildDefenceEstimations; measured max 41 ulps over L4 at 0ed218c5"
+issue = "#123"
+
+[[override]]
+keys = ["/Speed"]
+levels = ["L5"]
+rel = 1e-12
+reason = "measured max relative difference 3e-13 over L5 at 0ed218c5"
+issue = "#124"
+
+[exclude]
+keys = ["/*WarningList/*"]
+```
+
+- `[default]` accepts only `ulps`. `rel` is accepted only in an `[[override]]`. `abs` does not exist.
+- **Inheritance.** An override sets only the fields it lists; `ulps` inherits from `[default]`.
+- **Precedence.** The most specific matching glob wins. Specificity is ordered by, in turn:
+  1. fewer `*` wildcards;
+  2. more literal characters;
+  3. a `levels` restriction over none.
+- **Errors.** These are configuration errors:
+  - two matching overrides with equal specificity;
+  - a key that matches both `exclude` and an override;
+  - an override without `reason` or `issue`;
+  - an unknown field.
+
+### 9.5 Records
+
+A record is keyed by **(mode, level, item, actor, assertion)**:
+
+- `mode` is one of `oracle`, `parser`, `injected` or `production`.
+- `assertion` is a typed path, `setup-mods`, `parse`, `result`, `dispatch` or `trace-valid`.
+
+The baseline files are TSV. The header line (`mode level item actor assertion status`) is followed
+by one record per line, for example:
+
+```
+oracle	L4	life-inc-from-tree-warrior-l50	player	/Life	PASS
+```
+
+The status is one of `PASS`, `FAIL`, `MISSING`, `PRESENT`, `SKIP`, `EXCLUDED`, `DIVERGENCE` or
+`ERROR` (the candidate crashed, timed out or broke the protocol for that item).
+
+### 9.6 Inventory and the two named runs
+
+- The **inventory** is the set of records implied by `fixtures-inventory/` (fixtures and slices)
+  together with the L0 to L3 golden ids. Each inventory item carries the sha256 of its input.
+- The gate (§14) performs two named runs, both with the candidate engine and both scored by the
+  **BASE comparator and BASE schema versions**:
+
+| Run | Inputs, data, goldens, inventory | Purpose |
+|---|---|---|
+| `regression` | **BASE** | Did the candidate engine break anything that passed? |
+| `proposed` | the PR's, after schema validation | What will the new baseline be? |
+
+- **Regression rule** (on the `regression` run only): a BASE `PASS` record that is now `FAIL`,
+  `MISSING`, `PRESENT`, `SKIP`, `EXCLUDED`, `DIVERGENCE`, `ERROR` or absent. Any regression needs a
+  **regression approval** bound to the head SHA and the regression set hash (§14.3).
+- **Baseline rule** (on the `proposed` run): the PR's committed `baseline/**` must equal the
+  `proposed` run's records exactly.
+- **Inventory changes** are differences between BASE and PR inventory: added, retired or changed
+  fixtures, slices, exclusions and goldens. They need an **inventory approval** (§14.3). They are listed, with
+  their `proposed`-run status, and never count as improvements.
+- **Same-id input change.** A fixture whose id is unchanged but whose input sha256 changed is an
+  inventory change. Its `regression` record uses the BASE input; its `proposed` record uses the new
+  input. Both are reported.
+- **Approvals are independent.** An inventory approval covers inventory changes only. It never
+  approves a regression in the `regression` run; that always needs a regression approval as well.
+- When the PR changes no inputs, data, goldens or inventory, the two runs are identical and the gate
+  runs once.
+- **Pin bumps.** A `pob-bump` PR may not change engine code (guard). Its `regression` run is
+  therefore expected to be unchanged. Its `proposed` run (new data and goldens) is reported as
+  **new-pin expectation changes**, separately.
+
+### 9.7 Parser mode and fallback
+
+- `parser` mode builds the engine **without** the `oracle-fallback` feature, and uses a cold
+  parser: no cache seeded from oracle data.
+- A self-test injects an oracle-only line and asserts that its record is `FAIL` in parser mode.
+- `production` mode (fallback on) is reported only as **fallback usage per level**: the number of
+  lines resolved by fallback, by L1/L3/L4/L5. It is never a pass metric.
+- For any fixture-level "fully matching" metric, these make the fixture non-pass:
+  - a line our parser leaves with an `extra` remainder when PoB parsed it fully;
+  - an unsupported-mechanic diagnostic.
+
+## 10. Reproducibility check
+
+**Producer manifest.** `harness/producers.toml` lists every producer of a committed artefact:
+container scripts **and** host-side generators (for example `golden/MANIFEST.json`, `trace
+aggregate` → `meta/writers.toml` and `meta/dispatch.toml`, `datagen` normalisation). Each entry names
+its output prefixes and the task that introduced it:
+
+```toml
+schema = "producers.v1"
+
+[[producer]]
+name = "selftest-producer"
+kind = "container"
+script = "selftest_producer"
+outputs = ["target/repro-selftest/"]
+since = "M0-11"
+
+[[producer]]
+name = "golden"
+kind = "container"
+script = "golden"
+outputs = ["golden/L4/", "golden/L5/"]
+since = "M0-10"
+
+[[producer]]
+name = "golden-manifest"
+kind = "host"
+command = "crosscheck manifest"
+outputs = ["golden/MANIFEST.json"]
+since = "M0-10"
+```
+
+- A test fails if a `batch` script in `scripts.toml`, or an `xtask` command marked `produces`, writes
+  under `tests/crosscheck/` or `data/` and is not in the manifest.
+- **Order of proof.** M0-11 builds the checker against a synthetic producer (one deterministic, one
+  planted nondeterministic) and gives the first real proof on `golden`. Every later producer task
+  takes M0-11 as a dependency and passes `repro` for its own outputs. The **final gate** per
+  milestone (M0-18, and the exit criteria of later milestones) runs `repro` over all producers at
+  once, host producers included.
+- Host producers are re-run on each run's container outputs and compared byte for byte.
+
+`cargo xtask crosscheck repro --runs 3 [--producer <name>…]`:
+
+1. regenerates the selected artefacts (default: all producers);
+2. in a fresh container (a fresh LuaJIT process) per run, on the oracle platform (`linux/amd64`,
+   the pinned image);
+3. with a different temporary checkout path per run;
+4. and requires byte-identical output.
+
+**Instability.** Any byte difference produces `target/crosscheck/unstable.json`, naming the file,
+the path and the differing values. That artefact is **not committed**, and an investigation task is
+opened. LuaJIT may vary string-hash or table layout between processes, so do not assume otherwise.
+
+## 11. Live oracle protocol (`harness/lua/oracle.lua`)
+
+The protocol is JSON lines over stdin/stdout, using the live argv (§2, with `-i`). Logs go to stderr.
+Each request is one `oracle-request.v1` object:
+
+<!-- example: id=oracle-requests schema=oracle-request.v1 owner=M2-33 -->
+```json
+{"request_id": 1, "op": "hello"}
+{"request_id": 2, "op": "parse", "line": "20% increased maximum Life"}
+{"request_id": 3, "op": "node", "node_id": 12345}
+{"request_id": 4, "op": "item", "raw": "Rarity: RARE\nTest Chest\nGarment\n"}
+{"request_id": 5, "op": "build", "xml": "<PathOfBuilding2/>", "ops": [{"op": "alloc", "node_id": 123}]}
+{"request_id": 6, "op": "scenario", "scenario": {"schema": "fixture-l4.v1", "id": "live-scenario-1", "description": "Level 1 Warrior, no tree", "mechanics": [], "attribution": "", "character": {"class": "Warrior", "ascendancy": "", "level": 1}, "tree": {"nodes": []}, "config": {"custom_mods": "", "input": {}}, "items": [], "skills": []}}
+```
+
+**Responses** echo the `request_id`:
+
+- success: `{"request_id":n,"ok":true,…}`;
+- failure: `{"request_id":n,"ok":false,"error":"…"}`. The server keeps running after a failure.
+
+**Limits.**
+
+- One request is at most 4 MB, and one response at most 32 MB.
+- The client restarts the container on EOF, after a 30 s per-request timeout, and when the
+  container hits its resource limits.
+- The runner calls `newBuild()` before each build request.
+
+## 12. Perturbation (L6), minimisation, replay fixtures
+
+### 12.1 Ops and generators
+
+Both sides apply the same op list:
+
+- the Lua side through the PoB API;
+- the Rust side through `tc_build::ops` (owned by M3-20; tree pathing for multi-node allocation is
+  `tc_build::pathing`, owned by M4-04).
+
+<!-- example: id=l6-ops schema=l6-ops.v1 owner=M3-20 -->
+```json
+[{"op": "alloc", "node_id": 123}, {"op": "dealloc", "node_id": 456}, {"op": "add_mod", "line": "+20 to Strength"}, {"op": "set_config", "key": "enemyIsBoss", "value": "Pinnacle"}, {"op": "set_level", "level": 72}, {"op": "remove_item", "slot": "Helmet"}]
+```
+
+Generators are seeded, and each draws its candidates from data:
+
+- `alloc` picks a node adjacent to the current allocation;
+- `add_mod` picks a line that passes L1 in parser mode;
+- `set_config` picks from the config options seen in fixtures.
+
+### 12.2 Minimisation
+
+- A divergence is identified by its **failure signature**: `(actor, assertion, mode, mismatch kind)`.
+  The mismatch kind is one of `value`, `zero-ness`, `sign`, `missing`, `presence`, `type`,
+  `nan-class` or `setup-mods`.
+- ddmin shrinks the op list while the **same signature** still reproduces.
+- The reduced case is then re-run on **both** engines from scratch, to confirm it.
+
+### 12.3 Replay fixtures
+
+<!-- example: id=replay schema=replay.v1 owner=M3-21 -->
+```toml
+schema = "replay.v1"
+id = "replay-3f2a9c1e"
+ops = [{ op = "alloc", node_id = 123 }]
+publishable = true
+
+[base]
+level = "L4"
+id = "life-inc-from-tree-warrior-l50"
+sha256 = "0000000000000000000000000000000000000000000000000000000000000000"
+
+[signature]
+actor = "player"
+assertion = "/Life"
+mode = "parser"
+kind = "value"
+```
+
+- Promotion (`xtask crosscheck promote`, maintainer only) checks two things:
+  - the base hash matches an approved fixture in `fixtures-inventory/fixtures.toml`;
+  - for an L5 base, the fixture's consent covers derived repros (`consent.derived_repros = true`).
+  
+  If the consent does not cover it, the repro stays private and is **never** committed.
+- Goldens for replay fixtures are regenerated by the harness.
+
+## 13. L5 publication (allowlist)
+
+- `crates/build/src/publish_allowlist.toml` (versioned) lists the XML elements and attributes that
+  may be published. The sanitiser keeps only allowlisted content. Any unknown element or attribute
+  makes it **fail closed** with an error naming it; nothing is dropped silently.
+- `xtask fixture add-build` prints the **exact sanitised XML** and its sha256. The contributor
+  approves that exact text in the submission thread, and so does the maintainer. Only then is it
+  committed.
+- Consent records and raw submissions are kept **outside the repository**, by the maintainer.
+- A fixture's metadata carries only an opaque consent id, plus `derived_repros = true|false`.
+
+## 14. CI trust model
+
+Two workflows share the work. Only the second one decides parity.
+
+### 14.1 `ci` (`pull_request`; `permissions: contents: read`; no secrets)
+
+Ordinary checks on PR code: fmt, clippy, tests, deny, deps-check, coverage, the WASM build and the
+web checks. It is a required check for code health. It does **not** produce crosscheck results that
+anyone trusts.
+
+### 14.2 `crosscheck-gate` (`pull_request_target`; the default branch's workflow definition)
+
+`pull_request_target` always runs the workflow file from the default branch, so a PR cannot edit
+the gate that judges it. PR code runs in exactly two places: compiled in `build-candidate`, and
+executed inside a sandbox container in `collect`. Neither can reach the plan, the driver, other
+inputs or the artifact channel. Jobs, in order:
+
+1. **`plan`** (BASE code only; `contents: read`). Checks out the **BASE** SHA and builds `xtask`
+   from it. Records the run identity: repository, PR number, **head SHA**, **base SHA**, run id and
+   run attempt. Reads PR-head files (inventory, slices, goldens, tolerance, baseline, data) with
+   `git show`, as data, and validates schemas and size limits. Runs the guard (protected paths and
+   approvals §14.3, PR size, `pob-bump` scope). **Selects the items and modes** for both named runs
+   (§9.6), restricted to the protected inventory (§14.5). Stages their inputs and data directories.
+   Uploads `plan.json` (identity, selection, sha256 of every staged file) and the staged inputs.
+2. **`build-candidate`** (PR code; `permissions: {}`; no secrets; `persist-credentials: false`;
+   cache namespace `untrusted-…` that no other job restores). Checks out the **head SHA**, deletes
+   every expected-result path (`tests/crosscheck/golden/**`, `baseline/**`, `selftest/**`) **before
+   building**, and builds one static binary, `tc` (`--target x86_64-unknown-linux-musl`). Uploads it
+   as the artifact `candidate-bin`. It never downloads `plan.json`, the inputs or the driver.
+3. **`collect`** (BASE code; `permissions: {}`; no secrets). Builds the driver from BASE, downloads
+   `plan.json`, the staged inputs and `candidate-bin` from **this run id and attempt**, and verifies
+   the staged files against `plan.json`. Runs the candidate as:
+
+   ```
+   docker run --rm -i --network none --read-only --tmpfs /tmp:rw,size=256m,mode=1777
+     --memory 4g --pids-limit 64 --cpus 2 --cap-drop ALL --security-opt no-new-privileges
+     --user 65534:65534
+     -v <candidate-bin>:/tc:ro -v <run-inputs>:/in:ro
+     <pinned static base image@sha256> /tc eval --protocol 1
+   ```
+
+   with only that run's prescribed inputs and data mounted, and no `-e` flags, so no runner
+   environment variables reach the candidate. The driver talks to the candidate over
+   **framed stdin/stdout** (eval protocol v1: one request per selected item, one length-prefixed
+   response per request). The driver owns framing, the per-item timeout (30 s), the per-run timeout,
+   and byte caps (4 MiB per response, 512 MiB per run); a violation, crash or malformed frame is an
+   `ERROR` record for that item (non-pass). The candidate has no writable mount and no network. The
+   driver writes `results.json` (identity from `plan.json`, `candidate-bin` sha256, one result per
+   item) and uploads it. The upload happens **outside** the container, so candidate code has no
+   access to the artifact channel.
+4. **`evaluate`** (BASE code; `statuses: write`, `pull-requests: write`). Downloads `plan.json` and
+   `results.json` from this run id and attempt. Verifies:
+   - `results.json` refers to **exactly** this `plan.json` (its sha256) and covers exactly its
+     selection: no missing, extra or duplicate items;
+   - the plan's head SHA and base SHA still equal the PR's current head and base (re-queried); if
+     either moved, the evaluation is **stale**: no status is published and a fresh run is expected;
+   - schemas and size limits.
+
+   Then it **recomputes every record** with the BASE comparator, applies the regression and baseline
+   rules (§9.6), checks approvals (§14.3), writes `report.md` (with the BASE SHA and comparator build
+   hash), publishes the commit status `crosscheck/gate` for the exact head SHA, and posts the sticky
+   comment.
+
+**Required checks:** `ci` and the commit status `crosscheck/gate`.
+
+### 14.3 Approvals bound to commits
+
+Approvals are commit statuses, not labels, so they bind to an exact SHA.
+
+- A maintainer approves with a PR comment `/crosscheck approve inventory <head-sha>` or
+  `/crosscheck approve regression <head-sha> <set-hash>`. The BASE-code workflow
+  `crosscheck-approve.yml` (`issue_comment`) checks that the commenter has `maintain` or `admin`
+  permission and that `<head-sha>` is the PR's current head, then sets the status
+  `crosscheck/approval-inventory` or `crosscheck/approval-regression` **on that SHA**. Its
+  description records the base SHA at approval time and, for regressions, the hash of the approved
+  regression record set (shown in the gate report).
+- **Pushes invalidate.** A new push creates a new head SHA, which has no approval status.
+- **Base updates re-run.** The gate re-runs when the base moves (branch protection requires branches
+  to be up to date). An inventory approval on an unchanged head stays valid; a regression approval
+  stays valid only if the re-run produces **the same** regression set hash.
+- Approvals never cover each other: an inventory approval never approves a regression.
+
+### 14.4 Bootstrap profile and negative probes
+
+- The required gate must pass on a healthy PR. In M0 its protected inventory holds only the
+  **positive** self-test corpus: synthetic items that the stub candidate (`tc eval`, kind
+  `selftest`) answers correctly.
+- **Negative probes** run in a separate job, `gate-selftest` (BASE code; nightly, on every change to
+  gate code on `main`, and on demand). It drives the same `plan`/`collect`/`evaluate` code over
+  controlled probes whose expected outcome is **rejected**:
+  - **5-ULP probe:** a probe candidate off by 5 ULPs on one key → record FAIL;
+  - **malformed-artifact probe:** truncated, extra-item, duplicate-item and wrong-plan-hash
+    `results.json` → rejected by validation;
+  - **stale probe:** a plan whose head or base no longer matches → no status;
+  - **comparator-swap probe:** a synthetic PR head whose comparator source accepts everything, with
+    the path guard **satisfied** (a valid approval status on that synthetic SHA) so it reaches
+    evaluation → still FAIL, because the BASE comparator ran; the report shows the BASE comparator
+    hash.
+
+  `gate-selftest` passes only if every probe is rejected as expected. It must be green before branch
+  protection requires the gate (PLAN M0-17), and a failure opens an issue.
+
+### 14.5 Eval kinds and the protected inventory
+
+The gate selects only items whose **eval kind** BASE's driver supports (`driver/kinds.toml`, a
+protected path). An item joins the protected inventory when both hold:
+
+1. its eval kind is merged into BASE; and
+2. its producer has passed `repro` (§10).
+
+Until then the producing task proves its records with a separate, non-gating acceptance check
+(`cargo xtask crosscheck run --kind <k>` in `ci`), and the gate does not select them.
+
+| Eval kind | Joins the protected inventory |
+|---|---|
+| `selftest` | M0-19 |
+| `l0-numerics` | after M0-15 |
+| `l0-helpers` | after M1-05 |
+| `l0-moddb` (`L0-M1`, then all) | after M1-09, then after M2-06 |
+| `l4-oracle` (setup-mods, outputs) | after M1-21 |
+| `l1-parser`, `l2-parser` | after M2-07, M2-34 |
+| `l3` | after M2-29 |
+| `injected` | after M3-02 |
+| `l4-parser`, `l5` | after M3-16, M3-19 |
+
+### 14.6 Residual limit and consequences
+
+**Residual limit, stated plainly.** The candidate is arbitrary PR code. Inside its sandbox it can
+still return fabricated values (for example expected numbers copied into source under another
+name). No black-box parity gate prevents that. **Code review of every PR remains mandatory.** The
+gate guarantees that the judge, the selection, the expected values, result collection and result
+identity are not under the PR's control.
+
+- Changes to the comparator, guard, schemas, driver, eval kinds or workflows take effect only
+  **after** merge, and `gate-selftest` re-proves them.
+- Live, pin-bump and drift jobs follow the same split: a credential-free job runs the oracle, and a
+  separate BASE-code job validates identity and artefacts, then opens a PR or issue, or pushes to
+  `scoreboard`.

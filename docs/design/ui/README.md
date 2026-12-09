@@ -1,0 +1,24 @@
+# theory-craft UI design system
+
+The spec behind every frontend task. Implementations reference these files, and changes to the look
+start here.
+
+| File | What it decides |
+|---|---|
+| [tokens.json](tokens.json) | Every colour, type, spacing, radius, elevation, effect, motion, z-index and breakpoint value (machine-readable) |
+| [tokens.md](tokens.md) | Why the tokens are what they are, and how to use them |
+| [typography.md](typography.md) | Fonts, licences, loading, type roles, numerals |
+| [components.md](components.md) | Core components and their states |
+| [tree-style.md](tree-style.md) | The passive tree in asset and fallback modes: states, edges, glow, LOD, performance |
+| [a11y-contrast.md](a11y-contrast.md) | WCAG 2.2 contrast of every token pair (generated) and the colour rules |
+| [scripts/contrast.mjs](scripts/contrast.mjs) | The contrast check |
+| [screens/](screens/) | [Shell](screens/shell.md), [Import](screens/import.md), [Stats sidebar](screens/stats-sidebar.md), [Tree](screens/tree.md), [Calcs](screens/calcs.md), [Items](screens/items.md), [Skills](screens/skills.md), [Config](screens/config.md), [About](screens/about.md) |
+
+**Ground rules**
+
+- The look is dark, gothic and warm, executed in a modern and crisp way.
+- Game art is the primary look when the asset package is present. The procedural fallback must look
+  finished on its own, because it is what tests and most contributors see.
+- Nothing carries meaning by colour alone, and every text pair passes AA.
+- No PoE2 logo, no ads, no accounts, no payments. There is one "Support the project" link.
+- "Path of Exile 2" appears only descriptively, and the GGG credit and disclaimer live on About.

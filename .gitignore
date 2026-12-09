@@ -1,0 +1,9 @@
+# Private working material (never commit)
+.private/
+.claude/
+CLAUDE.md
+
+# Build output and caches
+target/
+.cache/
+node_modules/
