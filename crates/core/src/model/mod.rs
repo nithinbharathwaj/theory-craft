@@ -16,7 +16,10 @@ pub use flags::{KeywordFlags, ModFlags};
 pub use mod_name::{ModName, OutputName, StatId, VarId};
 pub use modifier::{ModKind, Modifier};
 pub use source::Source;
-pub use tag::{Fallback, GlobalLimit, RawTag, Tag, TagKind};
+pub use tag::{
+    ActorConditionTag, ActorLink, ConditionTag, Fallback, GlobalLimit, OneOrList, RawTag, Tag,
+    TagKind, VarSet,
+};
 pub use value::{FnRef, LuaTable, ModValue, TableKey};
 
 use crate::Error;

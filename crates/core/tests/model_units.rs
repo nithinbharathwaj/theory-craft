@@ -8,8 +8,9 @@ use std::collections::BTreeMap;
 use bitflags::Flags;
 use tc_core::canon::{CanonKey, CanonValue, IntKey};
 use tc_core::model::{
-    Fallback, GlobalLimit, KeywordFlags, LuaTable, ModFlags, ModKind, ModName, ModValue, Modifier,
-    Source, StatId, TableKey, Tag, TagKind, VarId,
+    ActorConditionTag, ActorLink, ConditionTag, Fallback, GlobalLimit, KeywordFlags, LuaTable,
+    ModFlags, ModKind, ModName, ModValue, Modifier, OneOrList, Source, StatId, TableKey, Tag,
+    TagKind, VarId,
 };
 use tc_core::{Error, ModProblem, ModSource, ParseResult, RequestBudget};
 
@@ -349,7 +350,7 @@ fn only_a_nested_mod_can_hold_key_mod() {
 #[test]
 fn shared_tag_fields_move_into_the_tag() {
     let tag = object(vec![
-        (key("type"), CanonValue::Str("PerStat".into())),
+        (key("type"), CanonValue::Str("GlobalEffect".into())),
         (key("globalLimit"), CanonValue::Number(100.0)),
         (key("globalLimitKey"), CanonValue::Str("K".into())),
         (key("unscalable"), CanonValue::Bool(true)),
@@ -364,7 +365,9 @@ fn shared_tag_fields_move_into_the_tag() {
     };
     assert_eq!(tag.global_limit, Some(limit));
     assert!(tag.unscalable);
-    let TagKind::Unknown(raw) = &tag.kind;
+    let TagKind::Unknown(raw) = &tag.kind else {
+        panic!("a deferred kind stays raw");
+    };
     assert_eq!(raw.reason, Fallback::Deferred);
     assert_eq!(raw.table.len(), 1, "only `type` stays raw");
     assert_eq!(CanonValue::from(&modifier), CanonValue::Object(table));
@@ -404,4 +407,60 @@ fn mod_source_is_usable_as_a_shared_trait_object() {
 fn tag_and_modifier_sizes_are_pinned() {
     assert_eq!(size_of::<Tag>(), 88);
     assert_eq!(size_of::<Modifier>(), 120);
+}
+
+#[test]
+fn actor_links_are_pobs_actor_strings() {
+    for link in ActorLink::ALL {
+        assert_eq!(ActorLink::from_pob(link.pob_name()), Some(link));
+    }
+    assert_eq!(ActorLink::from_pob("Enemy"), None);
+}
+
+fn text(s: &str) -> CanonValue {
+    CanonValue::Str(s.into())
+}
+
+fn texts(items: &[&str]) -> CanonValue {
+    CanonValue::Array(items.iter().copied().map(text).collect())
+}
+
+/// The kind of a tag decoded from `fields`, after checking that the mod round-trips.
+fn tag_kind(fields: Vec<(&str, CanonValue)>) -> TagKind {
+    let tag = fields.into_iter().map(|(name, v)| (key(name), v)).collect();
+    let mut table = life();
+    table.insert(int(1), CanonValue::Object(tag));
+    let modifier = decode(table.clone()).unwrap();
+    assert_eq!(CanonValue::from(&modifier), CanonValue::Object(table));
+    modifier.tags[0].kind.clone()
+}
+
+#[test]
+fn condition_payloads_hold_each_field() {
+    let kind = tag_kind(vec![
+        ("type", text("Condition")),
+        ("var", text("FullLife")),
+        ("neg", CanonValue::Bool(true)),
+    ]);
+    let want = ConditionTag {
+        vars: OneOrList::One(VarId::from_pob("FullLife")),
+        neg: true,
+    };
+    assert_eq!(kind, TagKind::Condition(want));
+
+    let kind = tag_kind(vec![
+        ("type", text("ActorCondition")),
+        ("actor", text("enemy")),
+        ("varList", texts(&["Shocked", "Chilled"])),
+        ("neg", CanonValue::Bool(true)),
+    ]);
+    let want = ActorConditionTag {
+        actor: Some(ActorLink::Enemy),
+        vars: Some(OneOrList::List(vec![
+            VarId::from_pob("Shocked"),
+            VarId::from_pob("Chilled"),
+        ])),
+        neg: true,
+    };
+    assert_eq!(kind, TagKind::ActorCondition(want));
 }
