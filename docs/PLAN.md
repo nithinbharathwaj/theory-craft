@@ -346,21 +346,31 @@ all in place.
     protected inventory once this task is merged (design note §14.5);
   - the tolerance note (confirmation or amendment) is attached to ADR-0003 §4.
 
-### M0-16 · `tc-build`: hardened codes and XML ∥
+### M0-16 · `tc-build`: hardened codes and XML ∥ · **Done** (#5, #6, #TBD)
 
 - **Deps:** impl M0-01. **Size:** M.
 - **Scope:** `crates/build/src/{code,xml,limits}.rs` and a fuzz target:
   - base64url;
   - **streaming** inflate that enforces the output cap (16 MB) while inflating;
   - a 2 MB input cap;
-  - a quick-xml reader that rejects DTDs and external entities;
-  - caps on depth (64), elements (200,000), attribute size (64 KB) and text size (1 MB);
+  - an XML reader that accepts and keeps exactly what PoB2's reader (`runtime/lua/xml.lua`)
+    does, so it never interprets DTDs or external entities;
+  - caps on depth (64), elements (200,000), field size (64 KB), text size (1 MB) and tree memory
+    (32 MB);
   - a typed `BuildError`. (Request-wide budget threading is M1-28.)
 - **Acceptance:**
   - proptest round-trip;
   - a decompression bomb, a deep-nesting bomb, an entity bomb and oversized fields are each
     rejected **before** memory exceeds the cap (allocation-counting test), on native and on WASM;
   - malformed input never panics.
+- **Note:** cargo-fuzz targets need nightly; they land with the nightly `fuzz` job (ADR-0005 §3);
+  seeded never-panic proptests cover this until then.
+- **Known divergence:** invalid UTF-8 in a kept attribute value or text node is rejected
+  (`InvalidUtf8`), where PoB2 keeps the raw bytes. PoB2 always writes UTF-8, so real builds never
+  contain it; invalid bytes in parts PoB2 discards are accepted.
+- **Follow-ups** (not part of this task):
+  - A committed XML differential eval kind (PoB `ParseXML` vs `tc_build::parse`) joins the
+    crosscheck suite once M0-19 lands kinds.toml.
 
 ### M0-17 · Branch protection and project setup (maintainer)
 
@@ -428,6 +438,16 @@ all in place.
 - **Acceptance:** tests for an approval on an older SHA (rejected), by a non-maintainer (ignored), a
   new push (invalidates), a base update with an unchanged regression set (still valid) and with a
   changed set (invalid), and an inventory approval presented for a regression (rejected).
+
+### M0-22 · Nightly fuzz job
+
+- **Deps:** impl M0-02, M0-16. **Size:** S.
+- **Scope:**
+  - a nightly `fuzz` workflow (ADR-0005 §3); the nightly toolchain is used only by that job;
+  - cargo-fuzz targets for `tc-build` code and XML decoding, 10 minutes per target;
+  - crashes are filed as issues.
+- **Acceptance:** the job runs nightly for 10 minutes per target, and a planted panic in a target
+  produces an issue.
 
 **Parallelism:** after M0-01, four chains can run in parallel:
 
