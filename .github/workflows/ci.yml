@@ -83,12 +83,21 @@ jobs:
         with:
           save-if: ${{ github.ref == 'refs/heads/main' }}
       # tc-wasm and the WASM-reachable crates (docs/standards/rust.md). The size budget and
-      # wasm-bindgen-test join once tc-wasm produces a .wasm module.
+      # tc-wasm's wasm-bindgen tests join once tc-wasm produces a .wasm module.
       - name: Release build for wasm32-unknown-unknown
         run: >-
           cargo build --locked --release --target wasm32-unknown-unknown
           -p tc-core -p tc-moddb -p tc-luapat -p tc-data -p tc-modparser
           -p tc-build -p tc-item -p tc-engine -p tc-wasm
+      # tc-build's local limit tests on WASM, in Node (PLAN M0 exit criterion 6). The runner
+      # version must match wasm-bindgen in Cargo.lock.
+      - uses: taiki-e/install-action@ddbdb3c12fbe943b2930a6348dda5ca57d70454f # v2.90.18
+        with:
+          tool: wasm-bindgen@0.2.130
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - run: cargo test --locked -p tc-build --target wasm32-unknown-unknown
 
   coverage:
     name: coverage
