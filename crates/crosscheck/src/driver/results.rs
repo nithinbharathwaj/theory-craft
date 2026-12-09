@@ -15,8 +15,7 @@ use crate::{Error, Mismatch};
 pub const RESULTS_CAP: u64 = 640 << 20;
 
 /// What `collect` observed: one outcome per planned item.
-// TODO(M0-03c): evaluate must compare `candidate_sha256` with the digest of the `candidate-bin`
-// artifact, and every download goes by artifact id taken from job outputs, never by name.
+// TODO(M0-03c): every download goes by artifact id taken from job outputs, never by name.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Results {
@@ -62,7 +61,6 @@ pub enum Outcome {
     /// The candidate crashed, timed out, broke the protocol or reported an error.
     Error {
         /// Why, as an [`excerpt`].
-        // TODO(M0-03c): the report writer HTML-escapes this as well before it reaches a comment.
         reason: String,
     },
 }
