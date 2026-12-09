@@ -1,15 +1,19 @@
 //! The BASE-side driver of the `crosscheck-gate` workflow (docs/design/crosscheck.md §14.2).
 //!
 //! `plan` writes a [`plan::Plan`] bound to a [`identity::RunIdentity`], selecting only
-//! [`kinds`] BASE supports; `collect` stages its inputs with [`staging::stage_verified`] and
-//! writes [`results::Results`]; `evaluate` checks those with [`results::verify`]. Everything read
-//! from an artifact or from the candidate is untrusted data: it is size-capped and validated
-//! before use. The serde types are the schemas of `plan.json` and `results.json`.
+//! [`kinds`] BASE supports; `collect` stages its inputs with [`staging::stage_verified`],
+//! runs the candidate in the [`sandbox`] over [`protocol`] v1 and writes [`results::Results`];
+//! `evaluate` checks those with [`results::verify`]. Everything read from an artifact or from the
+//! candidate is untrusted data: it is size-capped and validated before use. The serde types are
+//! the schemas of `plan.json` and `results.json`.
 
 pub mod identity;
 pub mod kinds;
+pub mod log;
 pub mod plan;
+pub mod protocol;
 pub mod results;
+pub mod sandbox;
 pub mod staging;
 
 use serde::de::DeserializeOwned;
