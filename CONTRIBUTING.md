@@ -33,14 +33,14 @@ cargo xtask doc-examples
 typos
 ```
 
-Add the task's own acceptance command from [docs/PLAN.md](docs/PLAN.md). CI (from PLAN M0-02) will run the same checks
-([ADR-0005](docs/adr/0005-repo-ci-quality-gates.md)).
+Add the task's own acceptance command from [docs/PLAN.md](docs/PLAN.md). The `ci` workflow runs the same checks, plus
+the WASM build and coverage floors ([ADR-0005](docs/adr/0005-repo-ci-quality-gates.md)).
 
 ## Rules
 
-**Not yet available.** `cargo xtask crosscheck` (including `regen` and `--update-baseline`), the CI
-workflow, the PR-size guard, the crosscheck gate and `/crosscheck approve` arrive with PLAN tasks
-M0-02 onward. Until then a maintainer checks these rules in review.
+**Not yet available.** `cargo xtask crosscheck` (including `regen` and `--update-baseline`), the
+PR-size guard, the crosscheck gate and `/crosscheck approve` arrive with PLAN tasks
+M0-03 onward. Until then a maintainer checks these rules in review.
 
 1. **One task, stage, handler group or screen per PR.** Start the title with the task ID, for
    example `M0-01: workspace skeleton`. Keep the PR under about 600 changed lines, excluding
