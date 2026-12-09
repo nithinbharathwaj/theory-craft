@@ -83,16 +83,13 @@ tests/crosscheck/
   schema/*.json  schema/landed.toml     # landed.toml: example owners whose schemas must exist (preamble)
 ```
 
-**Locked paths.** Changes need an **inventory approval** bound to the exact head SHA (§14.3),
-checked by the guard in the protected gate:
-
-- `golden/**`
-- `fixtures-inventory/**`
-- `meta/capture_points.toml`, `meta/checkpoint_map.toml`, `meta/mechanics.toml`
-- `selftest/**`, `schema/**` (including `schema/landed.toml`)
-- `crates/crosscheck/src/driver/kinds.toml`
-- `tolerance.toml`, `known-divergences.toml`, `numerics-exceptions.toml`
-- `harness/pob.lock.toml`, `harness/scripts.toml`, `harness/producers.toml`
+**Locked paths.** The locked (protected) paths are exactly the CODEOWNERS paths listed in
+[ADR-0005 §3](../adr/0005-repo-ci-quality-gates.md); that list is the only definition. Under
+`tests/crosscheck/` it covers `golden/`, `fixtures-inventory/`, `meta/`, `selftest/`, `schema/`
+and the three policy files. Changes need an **inventory approval** bound to the exact head SHA
+(§14.3), checked by the guard (`cargo xtask guard`) in the protected gate. The guard also treats
+an ancestor of a locked path (for example a file named `harness`) as locked, and rejects any
+added or changed symlink or submodule.
 
 ## 2. Pin and container invocation
 
