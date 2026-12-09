@@ -422,7 +422,7 @@ all in place.
   fabricate answers inside its sandbox. That residual limit is covered by mandatory code review
   (design note §14.6).
 
-### M0-20 · Framed output stream
+### M0-20 · Framed output stream · **Done** (#35, #36, #37, #38)
 
 - **Deps:** impl M0-04. **Size:** S.
 - **Scope:** `harness/lua/lib/emit.lua` (framed records to stdout) and the host reader in
