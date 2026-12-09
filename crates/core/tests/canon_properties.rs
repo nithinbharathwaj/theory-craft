@@ -1,0 +1,94 @@
+//! Property tests for the canon codec: round trips, and no panic on arbitrary input (native only).
+
+#![cfg(not(target_arch = "wasm32"))]
+// Tests may unwrap (docs/standards/rust.md); clippy does not see helpers as tests.
+#![allow(clippy::unwrap_used)]
+
+use proptest::collection::{btree_map, vec};
+use proptest::prelude::*;
+use proptest::test_runner::{Config, RngSeed};
+use tc_core::canon::{self, CanonKey, CanonValue, IntKey};
+
+const TWO_53: i64 = 1 << 53;
+
+fn config() -> Config {
+    Config {
+        cases: 1000,
+        rng_seed: RngSeed::Fixed(0xca_7011),
+        failure_persistence: None,
+        ..Config::default()
+    }
+}
+
+fn int_key(range: std::ops::RangeInclusive<i64>) -> impl Strategy<Value = CanonKey> {
+    range.prop_map(|k| CanonKey::Int(IntKey::try_from(k).unwrap()))
+}
+
+/// Keys biased towards escapes, small indexes (so tables are sometimes sequences) and ±2^53.
+fn key() -> impl Strategy<Value = CanonKey> {
+    prop_oneof![
+        int_key(-1..=4),
+        int_key(-TWO_53..=TWO_53),
+        Just(CanonKey::Int(IntKey::try_from(TWO_53).unwrap())),
+        "[~/#$01a-c\u{e9}\u{0}\t\u{1b}]{0,4}".prop_map(CanonKey::Str),
+    ]
+}
+
+fn leaf() -> impl Strategy<Value = CanonValue> {
+    let text = "(?s).{0,6}";
+    prop_oneof![
+        proptest::num::f64::ANY.prop_map(CanonValue::Number),
+        any::<bool>().prop_map(CanonValue::Bool),
+        text.prop_map(CanonValue::Str),
+        Just(CanonValue::Empty),
+        (text, text).prop_map(|(site, key)| CanonValue::Function { site, key }),
+    ]
+}
+
+fn value() -> impl Strategy<Value = CanonValue> {
+    leaf().prop_recursive(4, 64, 6, |inner| {
+        prop_oneof![
+            vec(inner.clone(), 0..6).prop_map(CanonValue::Array),
+            btree_map(key(), inner, 0..6).prop_map(CanonValue::Object),
+        ]
+    })
+}
+
+proptest! {
+    #![proptest_config(config())]
+
+    #[test]
+    fn encode_then_decode_reencodes_identically(value in value()) {
+        let bytes = canon::encode(&value);
+        let decoded = canon::decode(bytes.as_bytes()).unwrap();
+        prop_assert_eq!(canon::encode(&decoded), bytes);
+    }
+
+    #[test]
+    fn finite_number_decodes_to_same_bits(bits in any::<u64>()) {
+        let x = f64::from_bits(bits);
+        prop_assume!(x.is_finite());
+        let decoded = canon::decode(canon::encode(&CanonValue::Number(x)).as_bytes());
+        let CanonValue::Number(back) = decoded.unwrap() else {
+            return Err(TestCaseError::fail("not a number"));
+        };
+        prop_assert_eq!(back.to_bits(), bits);
+    }
+
+    #[test]
+    fn decode_arbitrary_bytes_never_panics(bytes in vec(any::<u8>(), 0..256)) {
+        let _ = canon::decode(&bytes);
+    }
+
+    #[test]
+    fn decode_corrupted_encoding_never_panics(
+        value in value(),
+        at in any::<usize>(),
+        byte in any::<u8>(),
+    ) {
+        let mut bytes = canon::encode(&value).into_bytes();
+        let len = bytes.len();
+        bytes[at % len] = byte;
+        let _ = canon::decode(&bytes);
+    }
+}

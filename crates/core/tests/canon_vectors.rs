@@ -1,6 +1,7 @@
 //! Golden byte vectors for the canonical nested form (crosscheck §3.1 to §3.3).
 //!
-//! Every vector is a value and the exact bytes it encodes to.
+//! Every vector is checked in both directions: the value encodes to exactly these bytes, the bytes
+//! decode to the value, and decode followed by encode gives the bytes back.
 //!
 //! The `%.17g` strings were confirmed with LuaJIT's `string.format("%.17g", x)` in the pinned
 //! harness image.
@@ -107,6 +108,13 @@ fn table<const N: usize>(entries: [(CanonKey, CanonValue); N]) -> CanonValue {
 
 fn assert_vector(name: &str, value: &CanonValue, bytes: &str) {
     assert_eq!(canon::encode(value), bytes, "encode: {name}");
+    let decoded = canon::decode(bytes.as_bytes()).unwrap();
+    assert_eq!(
+        format!("{decoded:?}"),
+        format!("{value:?}"),
+        "decode: {name}"
+    );
+    assert_eq!(canon::encode(&decoded), bytes, "round trip: {name}");
 }
 
 #[test]
