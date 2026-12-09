@@ -180,18 +180,23 @@ all in place.
   - unsupported keys raising errors;
   - hash tables built in different insertion orders giving identical bytes.
 
-### M0-06 · Canon codec (`tc_core::canon`) and round-trip collision suite
+### M0-06 · Canon codec (`tc_core::canon`) and round-trip collision suite ∥
 
-- **Deps:** impl M0-05. **Size:** M.
+- **Deps:** impl M0-01; gate M0-05. **Size:** M. The codec is written from design note §3, not
+  from `canon.lua`; only the cross-language round trips need M0-05.
 - **Scope:** `crates/core/src/canon/`: `CanonValue` (design note §3.3), `decode(&[u8])` (with
   `serde_json`'s `float_roundtrip` enabled here), `encode` with an exact `%.17g` emulation, key
   escapes, markers, and the flattened typed paths (§3.4). Pure and WASM-safe; `tc-core` gains
   `serde` and `serde_json` and still depends on no `tc-` crate. `tc-crosscheck`, `tc-data`,
   `tc-datagen` and the engine projection use it (design note 0001 §9).
-- **Acceptance:** Lua → Rust → Lua and Rust → Lua → Rust round-trips are byte-identical for these
-  cases: `"1"` vs `1`, `"#1"`, `"a/b"`, `"~"`, `"$f"`, nested `{}`, mixed tables, `-0`, ±2^53;
-  `%.17g` output equals Lua's on the numerics corpus edge cases; a hard correctly-rounded parse
-  case is pinned; the codec builds for wasm32.
+- **Acceptance:**
+  - Rust-only, runnable at merge: golden byte vectors written from design note §3 for every leaf
+    kind, marker, escape and key type; `%.17g` golden strings for `0.1`, `1/3`, `1e21`, `1e-7`,
+    subnormals, ±2^53 and `f64::MAX`; a hard correctly-rounded parse case; decode → encode is the
+    identity on every vector; the codec builds for wasm32;
+  - gate (M0-05): Lua → Rust → Lua and Rust → Lua → Rust round-trips are byte-identical for `"1"`
+    vs `1`, `"#1"`, `"a/b"`, `"~"`, `"$f"`, nested `{}`, mixed tables, `-0`, ±2^53, and for the
+    golden vectors above. A difference is fixed in whichever side departs from §3.
 
 ### M0-07 · Comparator, presence rules and tolerance
 
@@ -475,7 +480,7 @@ M0-16 is independent.
 
 ### M1-02 · Domain model and `ModSource` trait ∥
 
-- **Deps:** impl M0-01, M0-06; gate M1-01. **Size:** M (three PRs, design note 0001 §7).
+- **Deps:** impl M0-01, M0-06; gate M1-01. **Size:** M per PR; three PRs (design note 0001 §7), recorded as `· **Done** (#a, #b, #c)`.
 - **Scope:** `crates/core/src/model/{modifier,mod_name,tag,flags,source,value}.rs`,
   `crates/core/src/modsource.rs` and the `RequestBudget` seam (ADR-0001 §2 and §8; design note
   0001). Conversions to and from `tc_core::canon::CanonValue`; internal types never derive serde.
