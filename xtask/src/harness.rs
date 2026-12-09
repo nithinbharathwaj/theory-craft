@@ -13,6 +13,7 @@ use std::fs;
 use std::io;
 use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
+use std::process::ExitStatus;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use anyhow::{Context, Result, bail, ensure};
@@ -72,14 +73,20 @@ pub fn run(root: &Path, script: &str, args: &[&str]) -> Result<()> {
         Ok(outputs)
     };
     let (status, outputs) = container.run_to_end(timeout, STDERR_CAP, read)?;
+    for path in write_outputs(script, status, outputs)? {
+        println!("{path}");
+    }
+    Ok(())
+}
+
+/// Commits a batch run's accepted outputs only if the script exited successfully; otherwise
+/// they are discarded.
+fn write_outputs(script: &str, status: ExitStatus, outputs: Outputs) -> Result<Vec<String>> {
     ensure!(
         status.success(),
         "{script} exited with {status}; nothing was written"
     );
-    for path in outputs.commit()? {
-        println!("{path}");
-    }
-    Ok(())
+    outputs.commit()
 }
 
 /// Runs PoB's busted suite at the pin and reports the pass count.
@@ -307,6 +314,21 @@ mod tests {
     fn printable_drops_zero_width_and_bidi_format_characters() {
         let raw = "a\u{200B}b\u{200F}c\u{202A}d\u{202E}e\u{2066}f\u{2069}g\u{2070}\u{2010}";
         assert_eq!(printable(raw.as_bytes()), "abcdefg\u{2070}\u{2010}");
+    }
+
+    #[test]
+    fn write_outputs_after_a_failed_run_writes_and_keeps_nothing() {
+        use std::io::Write;
+        use std::os::unix::process::ExitStatusExt;
+
+        let root = TempDir::new().unwrap();
+        let mut outputs = Outputs::create(root.path()).unwrap();
+        outputs.file("out/a.txt").unwrap().write_all(b"x").unwrap();
+        let err = write_outputs("s", ExitStatus::from_raw(256), outputs).unwrap_err();
+        assert!(err.to_string().contains("nothing was written"), "{err}");
+        assert!(!root.path().join("out").exists());
+        let staged = fs::read_dir(root.path().join(".cache/staged")).unwrap();
+        assert_eq!(staged.count(), 0);
     }
 
     #[test]

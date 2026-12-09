@@ -162,20 +162,26 @@ end <count>\n
 
 - `<len>` and `<count>` are decimals without sign or leading zeros; `<sha256>` is 64 lowercase
   hex digits of the content.
-- `<path>` is relative to the repository root, at most 512 bytes, and made of `/`-separated
-  components over `[A-Za-z0-9._-]` that are not empty, `.`, `..` or `.git`. It must lie under one of
-  the directories the script declares in `outputs` in `scripts.toml`, which follow the same rule.
+- `<path>` is relative to the repository root, at most 512 bytes and 16 components. Components are
+  separated by `/`, at most 255 bytes over `[A-Za-z0-9._-]`, and not empty, `.`, `..` or `.git` in
+  any case. It must lie under one of the directories the script declares in `outputs` in
+  `scripts.toml`, which follow the same rules.
+- The file name is `<stem>.<ext>` with `<ext>` one of `json`, `txt`, `bin`, `toml`, `csv`,
+  `jsonl` or `lua`, so no output can be a file git reads (`HEAD`, `config`, `objects/…`).
 - Each path appears once, and no path is a directory of another.
 - `end` is the last record: `<count>` equals the number of `file` records, and EOF follows it.
 
-The host reads the stream with **byte caps** of 64 MiB per file and 2 GiB per run, headers
-included. Each file is staged, while its sha256 is checked, as a new file (`create_new`,
+The host reads the stream with **caps** of 64 MiB per file, and 2 GiB (headers included) and
+10,000 files per run. Each file is staged, while its sha256 is checked, as a new file (`create_new`,
 `O_NOFOLLOW`) in a fresh mode-0700 directory under `.cache/staged`. A violation, a truncated stream
 or a missing end record kills the container. On any of them, or when the script fails, every
 staged file is discarded and nothing is written. Only after the run exits successfully does the
 host check every destination (no directory on the way may be a symlink, and an existing
-destination must be a regular file) and then rename each staged file into place, replacing the old
-file atomically. `harness run` prints the written paths, one per line.
+destination must be a regular file). It then creates the missing directories and moves each
+staged file to a hidden `.tc-<pid>-<n>` in its destination directory; if any move fails, the moved
+files and the created directories are removed and nothing has changed. Finally each hidden file is
+renamed to its name in the same directory, replacing the old file atomically. SIGINT and SIGTERM
+wait until the commit is done. `harness run` prints the written paths, one per line.
 
 This removes both the unbounded output directory and the UID 65534 ownership problem. The
 remaining UID requirement is that the read-only mounts are world-readable; the runner checks this
@@ -201,10 +207,12 @@ before starting and fails with a clear message.
 - The host enforces a wall-clock timeout (default 600 s for batch; 30 s per request for live,
   armed before the request is written) and removes the container when it expires, when a byte
   cap is hit, or on SIGINT/SIGTERM, which also removes the staged directories.
-- Byte caps: stderr 16 MiB; batch stdout is the framed stream above; the selftest's stdout 64 MiB;
-  in live mode the §11 limits of 4 MB per request and 32 MB per response, and 1 GiB of oracle
-  output per session. Each live response must be one JSON object whose `request_id` equals the
-  request's; anything else kills the container.
+- Byte caps: stderr 16 MiB; batch stdout is the framed stream above; the selftest's stdout
+  64 MiB; in live mode the §11 limits of 4 MB per request and 32 MB per response, and 1 GiB of
+  oracle output per session. Each live response must be one JSON object whose `request_id` equals
+  the request's; anything else kills the container.
+- Container stderr, and selftest output quoted in an error, reach the terminal without control
+  characters other than newline and tab.
 - No credentials, tokens or repository checkout are mounted.
 
 **Smoke tests.** M0-04: a batch `hello` round trip and a live `hello` request/response, both under
