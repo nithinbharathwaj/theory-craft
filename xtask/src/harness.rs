@@ -3,12 +3,14 @@
 
 mod argv;
 mod container;
+mod frame;
+mod output;
 mod relay;
 pub mod scripts;
 mod staging;
 
 use std::fs;
-use std::io::{self, IsTerminal, Write};
+use std::io;
 use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -18,19 +20,22 @@ use anyhow::{Context, Result, bail, ensure};
 use crate::pob::{self, PobLock};
 use argv::{Invocation, Mounts, create_argv, volumes};
 use container::{BATCH_TIMEOUT, Container, IN_CONTAINER_GRACE, STDERR_CAP, read_capped};
+use frame::OUTPUT_CAPS;
+use output::Outputs;
 use relay::LIVE_LIMITS;
 use scripts::{Allowlist, Kind};
 use staging::StagedInput;
 
 /// Path arguments are files under this directory of the repository.
 const INPUT_ROOT: &str = "tests/crosscheck/fixtures";
-/// The stdout cap of a batch run or the selftest. Batch stdout is provisional until the framed
-/// reader of M0-20 replaces it.
-const STDOUT_CAP: u64 = 64 << 20;
+/// The selftest's stdout cap; busted prints one line per test.
+const SELFTEST_STDOUT_CAP: u64 = 64 << 20;
 /// Shortens the batch timeout (seconds, at most the default); used by the Docker smoke tests.
 const TIMEOUT_ENV: &str = "TC_HARNESS_TIMEOUT_SECS";
 
-/// Runs `script` from `harness/scripts.toml` with validated `args`.
+/// Runs `script` from `harness/scripts.toml` with validated `args`. A batch script's framed
+/// output files are written under the repository root once the run has succeeded, and their
+/// paths are printed one per line.
 pub fn run(root: &Path, script: &str, args: &[&str]) -> Result<()> {
     let root = &root
         .canonicalize()
@@ -59,15 +64,21 @@ pub fn run(root: &Path, script: &str, args: &[&str]) -> Result<()> {
     if entry.kind == Kind::Live {
         return container.relay(LIVE_LIMITS);
     }
-    let read = |stdout| read_capped(stdout, STDOUT_CAP);
-    let (status, stdout) = container.run_to_end(timeout, STDERR_CAP, read)?;
-    let mut out = io::stdout();
-    if out.is_terminal() {
-        out.write_all(printable(&stdout).as_bytes())?;
-    } else {
-        out.write_all(&stdout)?;
+    let mut outputs = Outputs::create(root)?;
+    let prefixes = entry.outputs().to_vec();
+    let read = move |stdout| {
+        frame::read(stdout, &prefixes, OUTPUT_CAPS, &mut outputs)
+            .context("output stream rejected; nothing was written")?;
+        Ok(outputs)
+    };
+    let (status, outputs) = container.run_to_end(timeout, STDERR_CAP, read)?;
+    ensure!(
+        status.success(),
+        "{script} exited with {status}; nothing was written"
+    );
+    for path in outputs.commit()? {
+        println!("{path}");
     }
-    ensure!(status.success(), "{script} exited with {status}");
     Ok(())
 }
 
@@ -80,7 +91,7 @@ pub fn selftest(root: &Path) -> Result<()> {
     let staged = StagedInput::create(root)?;
     let limit = BATCH_TIMEOUT + IN_CONTAINER_GRACE;
     let container = prepare(root, &staged, &Invocation::Selftest, limit)?;
-    let read = |stdout| read_capped(stdout, STDOUT_CAP);
+    let read = |stdout| read_capped(stdout, SELFTEST_STDOUT_CAP);
     let (status, stdout) = container.run_to_end(BATCH_TIMEOUT, STDERR_CAP, read)?;
     let stdout = printable(&stdout);
     let line = stdout
