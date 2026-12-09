@@ -7,7 +7,10 @@ use std::collections::BTreeMap;
 
 use bitflags::Flags;
 use tc_core::canon::{CanonKey, CanonValue};
-use tc_core::model::{KeywordFlags, ModFlags, ModKind, ModName, Modifier, Source, StatId, VarId};
+use tc_core::model::{
+    KeywordFlags, LuaTable, ModFlags, ModKind, ModName, ModValue, Modifier, Source, StatId,
+    TableKey, VarId,
+};
 use tc_core::{Error, ModProblem};
 
 const TWO_53: f64 = 9_007_199_254_740_992.0;
@@ -274,6 +277,55 @@ fn table_shape_errors_are_reported_at_their_paths() {
             ..
         })
     ));
+}
+
+#[test]
+fn a_nested_mod_is_decoded_strictly() {
+    let mut inner = life();
+    inner.insert(key("flags"), CanonValue::Number(-1.0));
+    let mut table = life();
+    let value = object(vec![(key("mod"), CanonValue::Object(inner))]);
+    table.insert(key("value"), CanonValue::Object(value));
+    let error = decode(table).unwrap_err();
+    assert_eq!(
+        error.to_string(),
+        "invalid mod at path \"/value/mod/flags\": flags are not an integer in [0, 2^53]"
+    );
+
+    let mut table = life();
+    let value = object(vec![(key("mod"), CanonValue::Number(5.0))]);
+    table.insert(key("value"), CanonValue::Object(value));
+    assert_eq!(failure(table), ("/value/mod".into(), ModProblem::WrongType));
+
+    let mut table = life();
+    let value = object(vec![(key("mod"), CanonValue::Object(life()))]);
+    table.insert(key("value"), CanonValue::Object(value));
+    let modifier = decode(table.clone()).unwrap();
+    assert_eq!(CanonValue::from(&modifier), CanonValue::Object(table));
+    let ModValue::Table(value) = modifier.value else {
+        panic!("not a table");
+    };
+    assert_eq!(value.nested_mod().map(|m| m.kind), Some(ModKind::Base));
+    assert_eq!(value.len(), 1);
+}
+
+#[test]
+fn only_a_nested_mod_can_hold_key_mod() {
+    let mut table = LuaTable::new();
+    let reserved = TableKey::Str("mod".into());
+    assert_eq!(
+        table.insert(reserved.clone(), ModValue::Bool(true)),
+        Err(ModValue::Bool(true))
+    );
+    assert!(table.is_empty());
+    assert_eq!(table.get(&reserved), None);
+
+    let inner = decode(life()).unwrap();
+    assert_eq!(table.set_nested_mod(Some(inner.clone())), None);
+    assert_eq!(table.nested_mod(), Some(&inner));
+    assert_eq!(table.iter().count(), 0, "iter leaves the nested mod out");
+    assert_eq!(table.set_nested_mod(None), Some(inner));
+    assert!(table.is_empty());
 }
 
 #[test]
