@@ -42,6 +42,15 @@ fn batch_hello_prints_json() -> Result<()> {
 
 #[test]
 #[ignore = "needs Docker and `cargo xtask pob fetch`"]
+fn test_canon_passes_every_case() -> Result<()> {
+    let stdout = stdout_of(&["harness", "run", "test_canon"], "")?;
+    let value: serde_json::Value = serde_json::from_str(&stdout)?;
+    assert_eq!(value["ok"], true, "{stdout}");
+    Ok(())
+}
+
+#[test]
+#[ignore = "needs Docker and `cargo xtask pob fetch`"]
 fn live_hello_gets_its_response() -> Result<()> {
     let requests = "{\"request_id\":7,\"op\":\"hello\"}\n{\"request_id\":8,\"op\":\"nope\"}\n";
     let stdout = stdout_of(&["harness", "run", "oracle"], requests)?;
