@@ -17,6 +17,8 @@ pub mod sandbox;
 pub mod session;
 pub mod staging;
 
+use std::io::Read;
+
 use serde::de::DeserializeOwned;
 use sha2::{Digest, Sha256};
 
@@ -54,6 +56,24 @@ pub fn sha256_hex(bytes: &[u8]) -> String {
         .iter()
         .map(|byte| format!("{byte:02x}"))
         .collect()
+}
+
+/// Reads `reader` to its end, but never more than `cap + 1` bytes, and fails with
+/// [`Error::TooLarge`] if it holds more than `cap`.
+pub fn read_capped(what: &'static str, reader: impl Read, cap: u64) -> Result<Vec<u8>, Error> {
+    let mut bytes = Vec::new();
+    reader
+        .take(cap.saturating_add(1))
+        .read_to_end(&mut bytes)
+        .map_err(|e| Error::io(format!("reading {what}"), e))?;
+    if bytes.len() as u64 > cap {
+        return Err(Error::TooLarge {
+            what,
+            len: cap.saturating_add(1),
+            cap,
+        });
+    }
+    Ok(bytes)
 }
 
 /// Parses `bytes` as JSON into `T` after checking them against `cap`.
@@ -149,6 +169,23 @@ mod tests {
         for bad in ["/etc/passwd", "a/../b", "..", "a//b", "a/", "a\\b"] {
             assert!(check_rel_path("path", bad).is_err(), "{bad}");
         }
+    }
+
+    #[test]
+    fn read_capped_accepts_the_cap_and_rejects_one_byte_more() {
+        assert_eq!(read_capped("doc", &b"1234"[..], 4).unwrap(), b"1234");
+        let err = read_capped("doc", &b"12345"[..], 4).unwrap_err();
+        assert!(matches!(
+            err,
+            Error::TooLarge {
+                what: "doc",
+                len: 5,
+                cap: 4
+            }
+        ));
+        let endless = std::io::repeat(7);
+        let err = read_capped("doc", endless, 8).unwrap_err();
+        assert!(matches!(err, Error::TooLarge { len: 9, .. }));
     }
 
     #[test]

@@ -3,7 +3,6 @@
 
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::process::Command;
 
 use anyhow::{Context, Result, bail, ensure};
 use serde::Deserialize;
@@ -159,25 +158,10 @@ pub fn verify(dir: &Path, commit: &str) -> Result<()> {
     Ok(())
 }
 
-/// Runs git in `dir` with fsmonitor and hooks disabled, so the checkout runs no code of its own,
-/// and without the variables that would point it at another repository.
+/// Runs git in `dir`, hardened by [`crate::git::command`].
 fn git(dir: &Path, args: &[&str]) -> Result<String> {
-    let output = Command::new("git")
-        .args([
-            "-c",
-            "core.fsmonitor=false",
-            "-c",
-            "core.hooksPath=/dev/null",
-            "-C",
-        ])
-        .arg(dir)
+    let output = crate::git::command(dir)
         .args(args)
-        .env("GIT_TERMINAL_PROMPT", "0")
-        .env_remove("GIT_DIR")
-        .env_remove("GIT_WORK_TREE")
-        .env_remove("GIT_INDEX_FILE")
-        .env_remove("GIT_OBJECT_DIRECTORY")
-        .env_remove("GIT_ALTERNATE_OBJECT_DIRECTORIES")
         .output()
         .context("running git")?;
     if !output.status.success() {

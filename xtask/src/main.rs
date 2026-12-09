@@ -6,7 +6,7 @@ use anyhow::{Context, Result, bail};
 use xtask::{coverage_check, deps_check, doc_examples, harness, pob};
 
 const USAGE: &str = "usage: cargo xtask <deps-check | doc-examples | coverage-check <summary.json> \
-                     | pob fetch | harness run <script> [args…] | harness selftest>";
+                     | pob fetch | harness run <script> [args…] | harness selftest | gate plan ...>";
 
 fn main() -> Result<()> {
     let root = workspace_root()?;
@@ -23,6 +23,8 @@ fn main() -> Result<()> {
         ["pob", "fetch"] => pob::fetch(&root),
         ["harness", "run", script, rest @ ..] => harness::run(&root, script, rest),
         ["harness", "selftest"] => harness::selftest(&root),
+        #[cfg(unix)]
+        ["gate", rest @ ..] => xtask::gate::run(&root, rest),
         _ => bail!("{USAGE}"),
     }
 }

@@ -1,11 +1,10 @@
 //! Stages a plan's inputs for the candidate from a downloaded, untrusted artifact.
 
 use std::fs::{self, File};
-use std::io::Read;
 use std::path::Path;
 
 use super::plan::Plan;
-use super::{excerpt, sha256_hex};
+use super::{excerpt, read_capped, sha256_hex};
 use crate::{Error, Mismatch};
 
 /// The largest staged input file accepted.
@@ -51,18 +50,7 @@ fn read_regular(root: &Path, rel: &str) -> Result<Vec<u8>, Error> {
     }
     let file =
         File::open(&path).map_err(|e| Error::io(format!("opening {}", path.display()), e))?;
-    let mut bytes = Vec::new();
-    file.take(STAGED_FILE_CAP + 1)
-        .read_to_end(&mut bytes)
-        .map_err(|e| Error::io(format!("reading {}", path.display()), e))?;
-    if bytes.len() as u64 > STAGED_FILE_CAP {
-        return Err(Error::TooLarge {
-            what: "staged file",
-            len: STAGED_FILE_CAP + 1,
-            cap: STAGED_FILE_CAP,
-        });
-    }
-    Ok(bytes)
+    read_capped("staged file", file, STAGED_FILE_CAP)
 }
 
 #[cfg(test)]
