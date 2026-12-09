@@ -115,7 +115,7 @@ all in place.
 - **Delivery:** two PRs to stay within size M: (1) the skeleton, configuration and `deps-check`;
   (2) `doc-examples`. `CONTRIBUTING.md` lands in a separate docs PR.
 
-### M0-02 · `ci` workflow ∥
+### M0-02 · `ci` workflow ∥ · **Done** (#4)
 
 - **Deps:** impl M0-01. **Size:** S.
 - **Scope:** `.github/workflows/ci.yml` (`pull_request`; `permissions: contents: read`; no secrets):
@@ -148,6 +148,15 @@ all in place.
     `build-candidate` downloads nothing, and no job with permissions checks out PR code.
   - a PR that lowers a floored crate's line coverage by more than 0.5 pp against BASE fails the
     gate.
+- **Delivery:** three parts.
+  - (a) the driver library in `crates/crosscheck/src/driver/`, as four stacked PRs: identity and
+    kinds; plan, results and staging; protocol, sandbox and log; session.
+  - (b) `tc eval --protocol 1`, the `xtask gate plan | collect | evaluate` subcommands, the report
+    writer (every candidate reason rendered in a code span) and `xtask guard`.
+  - (c) the workflow, the workflow lint, the coverage drop rule and the doc updates. Part c also
+    owns two obligations:
+    - `evaluate` compares `candidate_sha256` with the digest of the `candidate-bin` artifact;
+    - every artifact is downloaded by artifact id taken from job outputs, never by name.
 
 ### M0-04 · PoB pin, sparse fetch, hardened runner ∥
 
