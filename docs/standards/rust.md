@@ -7,11 +7,7 @@ the way it is. [`architecture.md`](architecture.md) explains where code goes.
 
 - The toolchain is Rust 1.100.1, set in `rust-toolchain.toml`, with edition 2024. Lints are
   configured once, in `[workspace.lints]`.
-- These must pass:
-  - `cargo fmt --check`
-  - `cargo clippy --workspace --all-targets -- -D warnings`
-  - `cargo deny check`
-  - `cargo xtask deps-check`
+- The checks every PR must pass are in [CONTRIBUTING.md](../../CONTRIBUTING.md#verify-before-you-open-a-pr).
 - Clippy denies `unwrap_used`, `expect_used`, `panic`, `todo`, `unimplemented` and `dbg_macro`.
 - In the WASM-reachable crates (`core`, `moddb`, `luapat`, `data`, `modparser`, `build`, `item`,
   `engine`), clippy also denies `indexing_slicing`.
