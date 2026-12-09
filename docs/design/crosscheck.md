@@ -15,6 +15,11 @@ This document gives the exact formats behind [ADR-0003](../adr/0003-crosscheck-d
   - A `toml` block is converted to JSON, then validated. A `json` block may hold several documents
     (JSON Lines); each one is validated.
   - A listed owner that owns no example is an error (it is usually a typo).
+  - The marked examples must match the example index table below exactly (id, schema, owner). The
+    validator finds the table by its header row `| Example id | Schema | Owner |`; keep it unchanged.
+  - Any line starting with `<!--` followed by `example` (any case) must be a valid marker. A
+    malformed one is an error and is never ignored.
+  - JSON Schema `format` keywords are enforced.
   - The final gate (PLAN M3-22) makes the check strict: every owner must be listed.
   - Unmarked blocks (directory trees, argv listings, single illustrative lines) are illustrative.
 
