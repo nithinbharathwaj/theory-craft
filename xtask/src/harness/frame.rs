@@ -4,6 +4,7 @@
 
 use std::collections::BTreeSet;
 use std::io::{self, BufRead, BufReader, Read, Write};
+use std::ops::Bound;
 
 use anyhow::{Context, Result, bail, ensure};
 use sha2::{Digest, Sha256};
@@ -17,18 +18,28 @@ pub(crate) struct Caps {
     pub(crate) file: u64,
     /// The whole stream, record headers included.
     pub(crate) run: u64,
+    /// The number of files.
+    pub(crate) files: usize,
 }
 
-/// The caps of every batch run: 64 MiB per file, 2 GiB per run.
+/// The caps of every batch run: 64 MiB per file, 2 GiB and 10,000 files per run.
 pub(crate) const OUTPUT_CAPS: Caps = Caps {
     file: 64 << 20,
     run: 2 << 30,
+    files: 10_000,
 };
 
 /// The longest record header, newline included.
 const MAX_HEADER: u64 = 1024;
 /// The longest output path, in bytes.
 const MAX_PATH: usize = 512;
+/// The longest path component, in bytes.
+const MAX_COMPONENT: usize = 255;
+/// The most components in a path.
+const MAX_DEPTH: usize = 16;
+/// The extensions an output file may have, so no output can be a file git reads (`HEAD`,
+/// `config`, `objects/…`).
+const EXTENSIONS: &[&str] = &["json", "txt", "bin", "toml", "csv", "jsonl", "lua"];
 
 /// One record header.
 #[derive(Debug)]
@@ -52,15 +63,15 @@ pub(crate) fn read(
     outputs: &mut Outputs,
 ) -> Result<()> {
     let mut src = BufReader::new(src).take(caps.run);
-    let mut claimed = Claimed::default();
+    let mut claimed = BTreeSet::new();
     loop {
         let line = next_header(&mut src, caps.run)?;
         match parse_header(&line)? {
             Header::End { count } => {
                 ensure!(
-                    count == claimed.files,
+                    usize::try_from(count) == Ok(claimed.len()),
                     "end record counts {count} files, the stream has {}",
-                    claimed.files
+                    claimed.len()
                 );
                 let mut probe = [0_u8; 1];
                 ensure!(
@@ -70,14 +81,19 @@ pub(crate) fn read(
                 return Ok(());
             }
             Header::File { len, sha256, path } => {
-                check_path(path)?;
+                check_output_path(path)?;
                 ensure!(
                     prefixes.iter().any(|prefix| is_under(path, prefix)),
                     "{path} is outside the script's declared outputs"
                 );
                 ensure!(len <= caps.file, "{path} exceeds {} bytes", caps.file);
                 ensure!(len <= src.limit(), "the run exceeds {} bytes", caps.run);
-                claimed.claim(path)?;
+                ensure!(
+                    claimed.len() < caps.files,
+                    "the run has more than {} files",
+                    caps.files
+                );
+                claim(&mut claimed, path)?;
                 let file = outputs.file(path)?;
                 receive(&mut src, len, sha256, path, file)?;
             }
@@ -163,46 +179,47 @@ impl<W: Write> Write for Hashing<W> {
     }
 }
 
-/// The paths of a stream so far, and the directories they imply.
-#[derive(Default)]
-struct Claimed {
-    files: u64,
-    paths: BTreeSet<String>,
-    dirs: BTreeSet<String>,
-}
-
-impl Claimed {
-    /// A path may appear once and may not also be a directory of another path.
-    fn claim(&mut self, path: &str) -> Result<()> {
-        ensure!(!self.paths.contains(path), "{path} appears twice");
+/// Adds `path` to the paths so far. A path may appear once and may be neither a directory of
+/// another path nor lie under one.
+fn claim(claimed: &mut BTreeSet<String>, path: &str) -> Result<()> {
+    let below = format!("{path}/");
+    let under = claimed
+        .range::<str, _>((Bound::Included(below.as_str()), Bound::Unbounded))
+        .next();
+    ensure!(
+        !under.is_some_and(|other| other.starts_with(&below)),
+        "{path} is also a directory of another output"
+    );
+    for (at, _) in path.match_indices('/') {
+        let parent = &path[..at];
         ensure!(
-            !self.dirs.contains(path),
-            "{path} is also a directory of another output"
+            !claimed.contains(parent),
+            "{path} lies under the output file {parent}"
         );
-        let parents = path.match_indices('/').map(|(at, _)| &path[..at]);
-        for parent in parents {
-            ensure!(
-                !self.paths.contains(parent),
-                "{path} lies under the output file {parent}"
-            );
-            self.dirs.insert(parent.to_owned());
-        }
-        self.paths.insert(path.to_owned());
-        self.files += 1;
-        Ok(())
     }
+    ensure!(claimed.insert(path.to_owned()), "{path} appears twice");
+    Ok(())
 }
 
-/// An output path, or an output prefix in `harness/scripts.toml`, is relative, at most
-/// [`MAX_PATH`] bytes, and made of `/`-separated components over `[A-Za-z0-9._-]` that are not
-/// `.`, `..` or `.git`.
+/// An output prefix in `harness/scripts.toml`, and every output path, is relative, at most
+/// [`MAX_PATH`] bytes and [`MAX_DEPTH`] components, and made of `/`-separated components of at
+/// most [`MAX_COMPONENT`] bytes over `[A-Za-z0-9._-]` that are not `.`, `..` or `.git` in any
+/// case.
 pub(crate) fn check_path(path: &str) -> Result<()> {
     ensure!(!path.starts_with('/'), "{path:?} is an absolute path");
     ensure!(path.len() <= MAX_PATH, "a path exceeds {MAX_PATH} bytes");
+    ensure!(
+        path.split('/').count() <= MAX_DEPTH,
+        "{path:?} has more than {MAX_DEPTH} components"
+    );
     for part in path.split('/') {
         ensure!(
-            !matches!(part, "" | "." | ".." | ".git"),
+            !matches!(part, "" | "." | "..") && !part.eq_ignore_ascii_case(".git"),
             "{path:?} has an empty, `.`, `..` or `.git` component"
+        );
+        ensure!(
+            part.len() <= MAX_COMPONENT,
+            "{path:?} has a component over {MAX_COMPONENT} bytes"
         );
         ensure!(
             part.bytes()
@@ -210,6 +227,21 @@ pub(crate) fn check_path(path: &str) -> Result<()> {
             "{path:?} has a character outside [A-Za-z0-9._-]"
         );
     }
+    Ok(())
+}
+
+/// An output path also names a file `<stem>.<extension>` with an extension from [`EXTENSIONS`].
+fn check_output_path(path: &str) -> Result<()> {
+    check_path(path)?;
+    let name = path.rsplit('/').next().unwrap_or(path);
+    let typed = name
+        .rsplit_once('.')
+        .is_some_and(|(stem, ext)| !stem.is_empty() && EXTENSIONS.contains(&ext));
+    ensure!(
+        typed,
+        "{path:?} does not end in .{}",
+        EXTENSIONS.join(", .")
+    );
     Ok(())
 }
 
@@ -242,7 +274,13 @@ mod tests {
 
     use super::*;
 
-    const CAPS: Caps = Caps { file: 8, run: 256 };
+    const CAPS: Caps = Caps {
+        file: 8,
+        run: 320,
+        files: 10,
+    };
+    /// Room for long paths and headers.
+    const WIDE: Caps = Caps { run: 4096, ..CAPS };
 
     fn sha(bytes: &[u8]) -> String {
         Sha256::digest(bytes)
@@ -296,29 +334,22 @@ mod tests {
         let stream = [
             file("out/a.txt", b"hello\n"),
             file("out/bin/all.bin", &binary),
-            file("out/empty", b""),
+            file("out/empty.json", b""),
             end(3),
         ]
         .concat();
         let caps = Caps {
             file: 256,
             run: 1024,
+            files: 3,
         };
         let (root, result) = run(&stream, caps);
-        assert_eq!(
-            result.unwrap(),
-            ["out/a.txt", "out/bin/all.bin", "out/empty"]
-        );
-        assert_eq!(fs::read(root.path().join("out/a.txt")).unwrap(), b"hello\n");
-        assert_eq!(
-            fs::read(root.path().join("out/bin/all.bin")).unwrap(),
-            binary
-        );
-        assert_eq!(fs::read(root.path().join("out/empty")).unwrap(), b"");
-        assert_eq!(
-            files(root.path()),
-            ["out/a.txt", "out/bin/all.bin", "out/empty"]
-        );
+        let paths = ["out/a.txt", "out/bin/all.bin", "out/empty.json"];
+        assert_eq!(result.unwrap(), paths);
+        assert_eq!(fs::read(root.path().join(paths[0])).unwrap(), b"hello\n");
+        assert_eq!(fs::read(root.path().join(paths[1])).unwrap(), binary);
+        assert_eq!(fs::read(root.path().join(paths[2])).unwrap(), b"");
+        assert_eq!(files(root.path()), paths);
     }
 
     #[test]
@@ -330,18 +361,29 @@ mod tests {
 
     #[test]
     fn read_file_and_run_exactly_at_their_caps_are_accepted() {
-        let stream = [file("out/a", b"12345678"), end(1)].concat();
+        let stream = [file("out/a.txt", b"12345678"), end(1)].concat();
         let exact = Caps {
             file: 8,
             run: u64::try_from(stream.len()).unwrap(),
+            files: 1,
         };
         assert!(run(&stream, exact).1.is_ok());
+    }
+
+    /// 4 + 255 + 1 + 252 bytes: the longest path, with a component of the longest length.
+    #[test]
+    fn read_path_and_component_at_their_limits_are_accepted() {
+        let path = format!("out/{}/{}.txt", "a".repeat(255), "b".repeat(248));
+        assert_eq!(path.len(), 512);
+        let deep = format!("out/{}x.txt", "d/".repeat(14));
+        let stream = [file(&path, b"x"), file(&deep, b"x"), end(2)].concat();
+        assert_eq!(run(&stream, WIDE).1.unwrap(), [path, deep]);
     }
 
     /// Reads a valid file followed by `bad`, so the rejection must also discard what came
     /// before it, and checks the error and that nothing remains.
     fn assert_rejected(bad: &[u8], caps: Caps, expected: &str) {
-        let stream = [file("out/ok", b"ok"), bad.to_vec()].concat();
+        let stream = [file("out/ok.txt", b"ok"), bad.to_vec()].concat();
         let (root, result) = run(&stream, caps);
         let err = format!("{:#}", result.unwrap_err());
         assert!(err.contains(expected), "{expected}: {err}");
@@ -352,32 +394,30 @@ mod tests {
     fn read_stream_over_a_cap_is_rejected_and_leaves_nothing() {
         let sha = sha(b"x");
         let four: Vec<u8> = (0..4)
-            .flat_map(|n| file(&format!("out/{n}"), b"12345678"))
+            .flat_map(|n| file(&format!("out/{n}.bin"), b"12345678"))
             .collect();
-        assert_rejected(
-            &file("out/big", b"123456789"),
-            CAPS,
-            "out/big exceeds 8 bytes",
-        );
-        assert_rejected(&four, CAPS, "the run exceeds 256 bytes");
-        let long_header = format!("file 1 {sha} out/{}", "x".repeat(300));
-        assert_rejected(long_header.as_bytes(), CAPS, "the run exceeds 256 bytes");
-        let wide = Caps { file: 8, run: 4096 };
+        assert_rejected(&file("out/big.bin", b"123456789"), CAPS, "exceeds 8 bytes");
+        assert_rejected(&four, CAPS, "the run exceeds 320 bytes");
+        let long_header = format!("file 1 {sha} out/{}", "x".repeat(400));
+        assert_rejected(long_header.as_bytes(), CAPS, "the run exceeds 320 bytes");
         let long_count = format!("end {}\n", "1".repeat(2000));
-        assert_rejected(long_count.as_bytes(), wide, "header exceeds 1024 bytes");
+        assert_rejected(long_count.as_bytes(), WIDE, "header exceeds 1024 bytes");
+        let one = Caps { files: 1, ..CAPS };
+        assert_rejected(&file("out/b.txt", b"x"), one, "more than 1 files");
     }
 
     #[test]
     fn read_path_outside_the_declared_outputs_is_rejected_and_leaves_nothing() {
         let rows = [
-            ("out/../x", "`..`"),
-            ("/out/x", "absolute"),
-            ("other/x", "outside the script's declared outputs"),
-            ("outx/y", "outside the script's declared outputs"),
-            ("out", "outside the script's declared outputs"),
-            ("out/a\\b", "outside [A-Za-z0-9._-]"),
-            ("out/.git/x", "`.git`"),
-            ("out//x", "empty"),
+            ("out/../x.txt", "`..`"),
+            ("out/./x.txt", "`..`"),
+            ("/out/x.txt", "absolute"),
+            ("other/x.txt", "outside the script's declared outputs"),
+            ("outx/y.txt", "outside the script's declared outputs"),
+            ("out/a\\b.txt", "outside [A-Za-z0-9._-]"),
+            ("out/.git/x.txt", "`.git`"),
+            ("out/.GIT/x.txt", "`.git`"),
+            ("out//x.txt", "empty"),
         ];
         for (path, expected) in rows {
             assert_rejected(&file(path, b"x"), CAPS, expected);
@@ -385,11 +425,37 @@ mod tests {
     }
 
     #[test]
+    fn read_path_over_a_size_limit_is_rejected_and_leaves_nothing() {
+        let long = format!("out/{}/{}.txt", "a".repeat(255), "b".repeat(249));
+        assert_eq!(long.len(), 513);
+        assert_rejected(&file(&long, b"x"), WIDE, "exceeds 512 bytes");
+        let component = format!("out/{}.txt", "a".repeat(252));
+        assert_rejected(&file(&component, b"x"), WIDE, "component over 255 bytes");
+        let deep = format!("out/{}x.txt", "d/".repeat(15));
+        assert_rejected(&file(&deep, b"x"), WIDE, "more than 16 components");
+    }
+
+    /// No output may be a file git reads, as in a bare repository: `HEAD`, `config`, objects.
+    #[test]
+    fn read_path_without_an_allowed_extension_is_rejected_and_leaves_nothing() {
+        for path in [
+            "out/evil/HEAD",
+            "out/evil/config",
+            "out/noext",
+            "out/.json",
+            "out/x.sh",
+        ] {
+            assert_rejected(&file(path, b"x"), CAPS, "does not end in .json");
+        }
+    }
+
+    #[test]
     fn read_duplicate_or_overlapping_paths_are_rejected_and_leave_nothing() {
-        assert_rejected(&file("out/ok", b"ok"), CAPS, "out/ok appears twice");
-        assert_rejected(&file("out/ok/x", b"x"), CAPS, "lies under the output file");
-        let dir_then_file = [file("out/d/x", b"x"), file("out/d", b"x")].concat();
-        assert_rejected(&dir_then_file, CAPS, "out/d is also a directory");
+        assert_rejected(&file("out/ok.txt", b"ok"), CAPS, "out/ok.txt appears twice");
+        let under = file("out/ok.txt/x.txt", b"x");
+        assert_rejected(&under, CAPS, "lies under the output file out/ok.txt");
+        let dir_then_file = [file("out/d.txt/x.txt", b"x"), file("out/d.txt", b"x")].concat();
+        assert_rejected(&dir_then_file, CAPS, "out/d.txt is also a directory");
     }
 
     #[test]
@@ -397,12 +463,12 @@ mod tests {
         let sha = sha(b"x");
         let rows: [(Vec<u8>, &str); 6] = [
             (
-                format!("file 1 {sha} out/x\ny").into_bytes(),
-                "out/x: sha256 is",
+                format!("file 1 {sha} out/x.txt\ny").into_bytes(),
+                "out/x.txt: sha256 is",
             ),
             (
-                format!("file 2 {sha} out/x\nx").into_bytes(),
-                "truncated inside out/x",
+                format!("file 2 {sha} out/x.txt\nx").into_bytes(),
+                "truncated inside out/x.txt",
             ),
             (Vec::new(), "ends without an end record"),
             (b"end 1".to_vec(), "truncated inside a record header"),
@@ -419,13 +485,13 @@ mod tests {
 
     #[test]
     fn read_malformed_header_is_rejected_and_leaves_nothing() {
-        let upper = format!("file 1 {} out/x\nx", sha(b"x").to_uppercase());
+        let upper = format!("file 1 {} out/x.txt\nx", sha(b"x").to_uppercase());
         let rows: [&[u8]; 6] = [
             b"end 01\n",
             b"end -1\n",
             b"end  1\n",
             b"dir out\n",
-            b"file 1 abc out/x\nx",
+            b"file 1 abc out/x.txt\nx",
             upper.as_bytes(),
         ];
         for bad in rows {

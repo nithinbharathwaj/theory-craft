@@ -9,6 +9,7 @@ use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result, bail, ensure};
 
+use super::container::with_staged;
 use super::staging::StagedDir;
 
 /// Staged output files; dropping them without [`Outputs::commit`] leaves nothing behind.
@@ -42,22 +43,72 @@ impl Outputs {
     }
 
     /// Moves every staged file to its path under the root, replacing a regular file there, and
-    /// returns the paths. Every destination is checked before the first file moves: no directory
-    /// on the way may be a symlink, and no destination may be anything but a regular file.
+    /// returns the paths. Every destination is checked first: no directory on the way may be a
+    /// symlink, and no destination may be anything but a regular file. Then each file moves to a
+    /// hidden name in its destination directory; if any move fails, those files and the
+    /// directories created for them are removed and nothing has changed. Only then are they
+    /// renamed within their directories to their final names. A signal waits for all of it.
     pub(crate) fn commit(self) -> Result<Vec<String>> {
         for path in &self.paths {
             check_destination(&self.root, path)?;
         }
+        with_staged(|_| {
+            let mut created = Vec::new();
+            let mut moved = Vec::new();
+            if let Err(err) = self.move_beside(&mut created, &mut moved) {
+                for (hidden, _) in &moved {
+                    let _ = fs::remove_file(hidden);
+                }
+                for dir in created.iter().rev() {
+                    let _ = fs::remove_dir(dir);
+                }
+                return Err(err);
+            }
+            rename_all(&moved, &self.paths)
+        })?;
+        Ok(self.paths)
+    }
+
+    /// Moves each staged file to a hidden sibling of its destination, recording the directories
+    /// created and the `(hidden, destination)` pairs moved.
+    fn move_beside(
+        &self,
+        created: &mut Vec<PathBuf>,
+        moved: &mut Vec<(PathBuf, PathBuf)>,
+    ) -> Result<()> {
+        let pid = std::process::id();
         for (index, path) in self.paths.iter().enumerate() {
             let staged = self.staged.path().join(index.to_string());
             File::open(&staged)
                 .and_then(|file| file.sync_all())
                 .with_context(|| format!("syncing {}", staged.display()))?;
-            let dest = create_parents(&self.root, path)?;
-            fs::rename(&staged, &dest).with_context(|| format!("writing {}", dest.display()))?;
+            let dest = create_parents(&self.root, path, created)?;
+            let hidden = dest.with_file_name(format!(".tc-{pid}-{index}"));
+            fs::rename(&staged, &hidden)
+                .with_context(|| format!("moving {path} into {}", hidden.display()))?;
+            moved.push((hidden, dest));
         }
-        Ok(self.paths)
+        Ok(())
     }
+}
+
+/// Renames each hidden file to its destination. On a failure the remaining hidden files are
+/// removed, and the error names the paths already written.
+fn rename_all(moved: &[(PathBuf, PathBuf)], paths: &[String]) -> Result<()> {
+    for (index, (hidden, dest)) in moved.iter().enumerate() {
+        if let Err(err) = fs::rename(hidden, dest) {
+            for (left, _) in moved.iter().skip(index) {
+                let _ = fs::remove_file(left);
+            }
+            let written = paths.iter().take(index).cloned().collect::<Vec<_>>();
+            bail!(
+                "writing {}: {err}; already written: [{}]",
+                dest.display(),
+                written.join(", ")
+            );
+        }
+    }
+    Ok(())
 }
 
 /// Fails if a directory on the way to `root/path` exists but is not a real directory, or if the
@@ -82,18 +133,17 @@ fn check_destination(root: &Path, path: &str) -> Result<()> {
     Ok(())
 }
 
-/// Creates the missing directories of `root/path` without following symlinks and returns the
-/// destination.
-fn create_parents(root: &Path, path: &str) -> Result<PathBuf> {
+/// Creates the missing directories of `root/path` without following symlinks, recording them in
+/// `created`, and returns the destination.
+fn create_parents(root: &Path, path: &str, created: &mut Vec<PathBuf>) -> Result<PathBuf> {
     let mut at = root.to_path_buf();
     let (dirs, name) = path.rsplit_once('/').unwrap_or(("", path));
     for part in dirs.split('/').filter(|part| !part.is_empty()) {
         at.push(part);
         match fs::create_dir(&at) {
-            Err(err) if err.kind() != io::ErrorKind::AlreadyExists => {
-                return Err(err).with_context(|| format!("creating {}", at.display()));
-            }
-            _ => {}
+            Ok(()) => created.push(at.clone()),
+            Err(err) if err.kind() == io::ErrorKind::AlreadyExists => {}
+            Err(err) => return Err(err).with_context(|| format!("creating {}", at.display())),
         }
         let meta = fs::symlink_metadata(&at)?;
         ensure!(meta.is_dir(), "{} is not a directory", at.display());
@@ -104,7 +154,7 @@ fn create_parents(root: &Path, path: &str) -> Result<PathBuf> {
 #[cfg(test)]
 mod tests {
     use std::io::Write;
-    use std::os::unix::fs::symlink;
+    use std::os::unix::fs::{PermissionsExt, symlink};
 
     use tempfile::TempDir;
 
@@ -162,5 +212,26 @@ mod tests {
             assert!(!root.path().join("first").exists(), "{path}");
             assert!(!root.path().join("real/x").exists(), "{path}");
         }
+    }
+
+    /// A move that fails half-way through (here EACCES) leaves the root as it was, including
+    /// the directory created for the first file.
+    #[test]
+    fn commit_failing_on_a_read_only_directory_changes_nothing() {
+        let (root, result) = commit(&[("new/a.txt", b"1"), ("ro/b.txt", b"2")], |root| {
+            fs::create_dir(root.join("ro")).unwrap();
+            fs::set_permissions(root.join("ro"), fs::Permissions::from_mode(0o555)).unwrap();
+        });
+        let err = format!("{:#}", result.unwrap_err());
+        assert!(err.contains("moving ro/b.txt"), "{err}");
+        let mut left: Vec<_> = fs::read_dir(root.path())
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name())
+            .collect();
+        left.sort();
+        assert_eq!(left, [".cache", "ro"]);
+        assert_eq!(fs::read_dir(root.path().join("ro")).unwrap().count(), 0);
+        let staged = fs::read_dir(root.path().join(".cache/staged")).unwrap();
+        assert_eq!(staged.count(), 0);
     }
 }
