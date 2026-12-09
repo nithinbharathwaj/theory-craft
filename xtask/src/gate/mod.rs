@@ -5,7 +5,9 @@
 //! only inside the sandbox.
 
 pub mod collect;
+pub mod github;
 pub mod plan;
+pub mod report;
 
 use std::fs::File;
 use std::io::Read;
