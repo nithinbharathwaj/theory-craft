@@ -1,10 +1,15 @@
 //! Mod tags: the fields PoB reads on every tag, and the tag's kind.
 //!
-//! No kind has a typed payload yet: every tag is kept raw, with the reason it is raw. The kinds
-//! that M1 evaluates get typed payloads under the rules of design note 0001 §2.
+//! The kinds that M1 evaluates decode into typed payloads when they fit exactly; every
+//! other tag is kept raw, with the reason it is raw (design note 0001 §2).
 
 // Behaviour reference: ModStore.lua ModStoreClass:EvalMod (global limits, lines 1071-1082),
 // ModStoreClass:ScaleAddMod (unscalable, lines 84-88) @ 0ed218c5
+
+mod fields;
+mod payload;
+
+pub use payload::{ActorConditionTag, ActorLink, ConditionTag, OneOrList, VarSet};
 
 use crate::canon::CanonValue;
 use crate::model::value::{decode_table, encode_table};
@@ -69,6 +74,10 @@ pub struct GlobalLimit {
 /// A tag's type and payload.
 #[derive(Clone, Debug, PartialEq)]
 pub enum TagKind {
+    /// `Condition`.
+    Condition(ConditionTag),
+    /// `ActorCondition`.
+    ActorCondition(ActorConditionTag),
     /// A tag kept as its raw table, with why it is not typed.
     Unknown(RawTag),
 }
@@ -102,23 +111,24 @@ impl Tag {
         let mut table = decode_table(value)?;
         let (global_limit, limit_fault) = take_global_limit(&mut table);
         let (unscalable, unscalable_fault) = take_unscalable(&mut table);
-        let reason = match limit_fault.or(unscalable_fault) {
-            Some(field) => Fallback::UnexpectedShape {
-                field: field.into(),
-            },
-            None if is_pob_tag_type(&table) => Fallback::Deferred,
-            None => Fallback::UnrecognisedType,
+        let kind = match limit_fault.or(unscalable_fault) {
+            Some(field) => raw(
+                table,
+                Fallback::UnexpectedShape {
+                    field: field.into(),
+                },
+            ),
+            None => classify(table),
         };
         Ok(Self {
-            kind: TagKind::Unknown(RawTag { table, reason }),
+            kind,
             global_limit,
             unscalable,
         })
     }
 
     pub(crate) fn encode(&self) -> CanonValue {
-        let TagKind::Unknown(raw) = &self.kind;
-        let mut table = raw.table.clone();
+        let mut table = payload::encode(&self.kind);
         if let Some(limit) = &self.global_limit {
             table.insert_field(GLOBAL_LIMIT, ModValue::Number(limit.limit));
             table.insert_field(GLOBAL_LIMIT_KEY, ModValue::Str(limit.key.clone()));
@@ -134,8 +144,21 @@ fn key(name: &str) -> TableKey {
     TableKey::Str(name.into())
 }
 
-fn is_pob_tag_type(table: &LuaTable) -> bool {
-    matches!(table.get(&key(TYPE)), Some(ModValue::Str(kind)) if POB_TAG_TYPES.contains(&&**kind))
+fn raw(table: LuaTable, reason: Fallback) -> TagKind {
+    TagKind::Unknown(RawTag { table, reason })
+}
+
+/// The typed kind of a tag table without shared fields, or the raw table and why it is raw.
+fn classify(table: LuaTable) -> TagKind {
+    let Some(ModValue::Str(kind)) = table.get(&key(TYPE)) else {
+        return raw(table, Fallback::UnrecognisedType);
+    };
+    match payload::decode(kind, &table) {
+        Some(Ok(typed)) => typed,
+        Some(Err(field)) => raw(table, Fallback::UnexpectedShape { field }),
+        None if POB_TAG_TYPES.contains(&&**kind) => raw(table, Fallback::Deferred),
+        None => raw(table, Fallback::UnrecognisedType),
+    }
 }
 
 /// Moves a well-formed `globalLimit` pair out of `table`; a malformed one stays and is named.

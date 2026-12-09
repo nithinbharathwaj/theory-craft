@@ -1,0 +1,162 @@
+//! Reading a tag table into a typed payload field by field, exactly or not at all, and writing
+//! it back.
+//!
+//! A read fails with the name of the first field that does not fit: a wrong Lua type, a switch
+//! that is not `true`, both halves of an either/or pair, or a field the payload does not have.
+
+use crate::model::tag::payload::{ActorLink, OneOrList};
+use crate::model::{LuaTable, ModValue, TableKey, VarId};
+
+/// The first field of a tag table that does not fit the typed payload.
+pub(super) type Misfit = Box<str>;
+
+fn key(name: &str) -> TableKey {
+    TableKey::Str(name.into())
+}
+
+/// The fields of a tag table not read yet.
+pub(super) struct Reader(LuaTable);
+
+impl Reader {
+    /// A reader over a tag table without its `type`.
+    pub(super) fn new(mut table: LuaTable) -> Self {
+        table.remove(&key("type"));
+        Self(table)
+    }
+
+    fn take(&mut self, name: &str) -> Option<ModValue> {
+        self.0.remove(&key(name))
+    }
+
+    pub(super) fn name<T>(&mut self, name: &str, make: fn(&str) -> T) -> Result<Option<T>, Misfit> {
+        match self.take(name) {
+            None => Ok(None),
+            Some(ModValue::Str(s)) => Ok(Some(make(&s))),
+            Some(_) => Err(name.into()),
+        }
+    }
+
+    /// A switch is absent (`false`) or `true`; PoB reads anything else as a Lua truth value,
+    /// which the payload cannot hold.
+    pub(super) fn switch(&mut self, name: &str) -> Result<bool, Misfit> {
+        match self.take(name) {
+            None => Ok(false),
+            Some(ModValue::Bool(true)) => Ok(true),
+            Some(_) => Err(name.into()),
+        }
+    }
+
+    pub(super) fn actor(&mut self, name: &str) -> Result<Option<ActorLink>, Misfit> {
+        match self.name(name, ActorLink::from_pob)? {
+            None => Ok(None),
+            Some(Some(actor)) => Ok(Some(actor)),
+            Some(None) => Err(name.into()),
+        }
+    }
+
+    /// `one` or `list` (a sequence of strings), never both.
+    pub(super) fn one_or_list<T>(
+        &mut self,
+        one: &str,
+        list: &str,
+        make: fn(&str) -> T,
+    ) -> Result<Option<OneOrList<T>>, Misfit> {
+        let single = self.name(one, make)?;
+        let items = match self.take(list) {
+            None => None,
+            Some(ModValue::Table(table)) => Some(strings(&table, make).ok_or(list)?),
+            Some(_) => return Err(list.into()),
+        };
+        match (single, items) {
+            (Some(_), Some(_)) => Err(list.into()),
+            (single, items) => Ok(single.map(OneOrList::One).or(items.map(OneOrList::List))),
+        }
+    }
+
+    pub(super) fn vars(&mut self) -> Result<Option<OneOrList<VarId>>, Misfit> {
+        self.one_or_list("var", "varList", VarId::from_pob)
+    }
+
+    /// Fails with the first field nothing read.
+    pub(super) fn finish(self) -> Result<(), Misfit> {
+        match self.0.iter().next() {
+            Some((TableKey::Str(name), _)) => Err(name.clone()),
+            Some((TableKey::Int(k), _)) => Err(format!("#{}", k.get()).into()),
+            None if self.0.nested_mod().is_some() => Err("mod".into()),
+            None => Ok(()),
+        }
+    }
+}
+
+/// A sequence of strings: keys exactly `1..n`, every value a string, and no nested mod.
+fn strings<T>(table: &LuaTable, make: fn(&str) -> T) -> Option<Vec<T>> {
+    if table.nested_mod().is_some() {
+        return None;
+    }
+    table
+        .iter()
+        .zip(1..)
+        .map(|((key, value), index)| match (key, value) {
+            (TableKey::Int(k), ModValue::Str(s)) if k.get() == index => Some(make(s)),
+            _ => None,
+        })
+        .collect()
+}
+
+/// A missing required field.
+pub(super) fn required<T>(value: Option<T>, name: &str) -> Result<T, Misfit> {
+    value.ok_or_else(|| name.into())
+}
+
+/// A tag table being written; the inverse of [`Reader`].
+pub(super) struct Writer(LuaTable);
+
+impl Writer {
+    pub(super) fn new(kind: &str) -> Self {
+        let mut table = LuaTable::new();
+        table.insert_field("type", ModValue::Str(kind.into()));
+        Self(table)
+    }
+
+    pub(super) fn name(&mut self, name: &'static str, value: Option<&str>) {
+        if let Some(s) = value {
+            self.0.insert_field(name, ModValue::Str(s.into()));
+        }
+    }
+
+    pub(super) fn switch(&mut self, name: &'static str, on: bool) {
+        if on {
+            self.0.insert_field(name, ModValue::Bool(true));
+        }
+    }
+
+    pub(super) fn actor(&mut self, name: &'static str, actor: Option<ActorLink>) {
+        self.name(name, actor.map(ActorLink::pob_name));
+    }
+
+    pub(super) fn one_or_list<T>(
+        &mut self,
+        one: &'static str,
+        list: &'static str,
+        value: Option<&OneOrList<T>>,
+        name: fn(&T) -> &str,
+    ) {
+        match value {
+            None => {}
+            Some(OneOrList::One(item)) => self.name(one, Some(name(item))),
+            Some(OneOrList::List(items)) => {
+                let names = items.iter().map(|item| ModValue::Str(name(item).into()));
+                let table = LuaTable::sequence(names);
+                self.0.insert_field(list, ModValue::Table(table));
+            }
+        }
+    }
+
+    pub(super) fn vars(&mut self, vars: Option<&OneOrList<VarId>>) {
+        self.one_or_list("var", "varList", vars, VarId::pob_name);
+    }
+
+    pub(super) fn finish(self) -> LuaTable {
+        self.0
+    }
+}

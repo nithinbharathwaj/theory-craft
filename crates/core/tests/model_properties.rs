@@ -12,8 +12,9 @@ use proptest::prelude::*;
 use proptest::test_runner::{Config, RngSeed};
 use tc_core::canon::{self, CanonKey, CanonValue, IntKey};
 use tc_core::model::{
-    Fallback, FnRef, GlobalLimit, KeywordFlags, LuaTable, ModFlags, ModKind, ModName, ModValue,
-    Modifier, RawTag, Source, StatId, TableKey, Tag, TagKind, VarId,
+    ActorConditionTag, ActorLink, ConditionTag, Fallback, FnRef, GlobalLimit, KeywordFlags,
+    LuaTable, ModFlags, ModKind, ModName, ModValue, Modifier, OneOrList, RawTag, Source, StatId,
+    TableKey, Tag, TagKind, VarId,
 };
 
 const TWO_53: u64 = 1 << 53;
@@ -84,13 +85,38 @@ fn name() -> impl Strategy<Value = ModName> {
     ]
 }
 
-/// A raw tag as decoding leaves it: shared fields moved out, the reason matching its `type`.
-fn tag() -> impl Strategy<Value = Tag> {
-    let kind = prop::sample::select(vec!["Condition", "PerStat", "SkillType", "Bogus"]);
-    let limit = proptest::option::of(
-        (number(), text()).prop_map(|(limit, key)| GlobalLimit { limit, key }),
+fn var() -> impl Strategy<Value = VarId> + Clone {
+    "[A-Za-z]{0,4}".prop_map(|v| VarId::from_pob(&v))
+}
+
+fn actor() -> impl Strategy<Value = Option<ActorLink>> {
+    proptest::option::of(prop::sample::select(ActorLink::ALL.to_vec()))
+}
+
+fn one_or_list<T: Clone + std::fmt::Debug>(
+    item: impl Strategy<Value = T> + Clone,
+) -> impl Strategy<Value = OneOrList<T>> {
+    prop_oneof![
+        item.clone().prop_map(OneOrList::One),
+        vec(item, 0..3).prop_map(OneOrList::List),
+    ]
+}
+
+/// Every typed kind, with every field drawn independently.
+fn typed_kind() -> impl Strategy<Value = TagKind> {
+    let switch = any::<bool>;
+    let condition = (one_or_list(var()), switch())
+        .prop_map(|(vars, neg)| TagKind::Condition(ConditionTag { vars, neg }));
+    let actor_condition = (actor(), proptest::option::of(one_or_list(var())), switch()).prop_map(
+        |(actor, vars, neg)| TagKind::ActorCondition(ActorConditionTag { actor, vars, neg }),
     );
-    (kind, text(), limit, any::<bool>()).prop_map(|(kind, var, global_limit, unscalable)| {
+    prop_oneof![condition, actor_condition]
+}
+
+/// A raw tag as decoding leaves it: a deferred or unrecognised type, the reason matching it.
+fn raw_kind() -> impl Strategy<Value = TagKind> {
+    let kind = prop::sample::select(vec!["SkillType", "GlobalEffect", "Bogus"]);
+    (kind, text()).prop_map(|(kind, var)| {
         let mut table = LuaTable::new();
         let typ = ModValue::Str(kind.into());
         table.insert(TableKey::Str("type".into()), typ).unwrap();
@@ -102,11 +128,20 @@ fn tag() -> impl Strategy<Value = Tag> {
         } else {
             Fallback::Deferred
         };
-        Tag {
-            kind: TagKind::Unknown(RawTag { table, reason }),
-            global_limit,
-            unscalable,
-        }
+        TagKind::Unknown(RawTag { table, reason })
+    })
+}
+
+/// A tag as decoding leaves it: shared fields moved out, the kind typed where it fits.
+fn tag() -> impl Strategy<Value = Tag> {
+    let limit = proptest::option::of(
+        (number(), text()).prop_map(|(limit, key)| GlobalLimit { limit, key }),
+    );
+    let kind = prop_oneof![raw_kind(), typed_kind()];
+    (kind, limit, any::<bool>()).prop_map(|(kind, global_limit, unscalable)| Tag {
+        kind,
+        global_limit,
+        unscalable,
     })
 }
 
@@ -132,13 +167,26 @@ fn modifier_with(values: impl Strategy<Value = ModValue>) -> impl Strategy<Value
     )
 }
 
-/// Any canon value, biased to the keys and leaves a mod table has.
+/// The tag types with a typed payload.
+const TYPED_TAGS: &[&str] = &["Condition", "ActorCondition"];
+
+/// The field names of the typed payloads.
+const PAYLOAD_FIELDS: &[&str] = &["varList", "actor", "neg"];
+
+/// Strings a payload field may hold.
+const PAYLOAD_STRINGS: &[&str] = &["enemy", "parent", "A"];
+
+/// Any canon value, biased to the keys and leaves a mod table and its tags have.
 fn canon_value() -> impl Strategy<Value = CanonValue> {
+    let strings = ["BASE", "Flag", "Condition:X", "K", ""]
+        .iter()
+        .chain(TYPED_TAGS)
+        .chain(PAYLOAD_STRINGS);
     let leaf = prop_oneof![
         proptest::num::f64::ANY.prop_map(CanonValue::Number),
         prop::sample::select(vec![0.0, 1.0, 9_007_199_254_740_992.0]).prop_map(CanonValue::Number),
         any::<bool>().prop_map(CanonValue::Bool),
-        prop::sample::select(vec!["BASE", "Flag", "Condition", "Condition:X", "K", ""])
+        prop::sample::select(strings.copied().collect::<Vec<_>>())
             .prop_map(|s| CanonValue::Str(s.into())),
         Just(CanonValue::Empty),
     ];
@@ -164,10 +212,47 @@ fn canon_key() -> impl Strategy<Value = CanonKey> {
         "unscalable",
         "var",
     ];
+    let names: Vec<_> = names.iter().chain(PAYLOAD_FIELDS).copied().collect();
     prop_oneof![
         (1_i64..4).prop_map(|k| CanonKey::Int(IntKey::try_from(k).unwrap())),
-        prop::sample::select(names.to_vec()).prop_map(|k| CanonKey::Str(k.into())),
+        prop::sample::select(names).prop_map(|k| CanonKey::Str(k.into())),
     ]
+}
+
+/// A value a payload field may hold, or anything else.
+fn field_value() -> impl Strategy<Value = CanonValue> {
+    let string = prop::sample::select(PAYLOAD_STRINGS).prop_map(|s| CanonValue::Str(s.into()));
+    prop_oneof![
+        4 => string.clone(),
+        3 => Just(CanonValue::Bool(true)),
+        1 => prop::sample::select(vec![0.0, 2.0, -1.5]).prop_map(CanonValue::Number),
+        2 => vec(string, 0..3).prop_map(CanonValue::Array),
+        1 => canon_value(),
+    ]
+}
+
+/// A tag table of a typed kind, its keys drawn from the payload fields.
+fn tag_shaped() -> impl Strategy<Value = CanonValue> {
+    let kind = prop::sample::select(TYPED_TAGS);
+    let names = ["globalLimit", "globalLimitKey", "unscalable"]
+        .iter()
+        .chain(PAYLOAD_FIELDS)
+        .copied()
+        .collect::<Vec<_>>();
+    let key = prop_oneof![
+        1 => Just(CanonKey::Int(IntKey::try_from(1).unwrap())),
+        9 => prop::sample::select(names).prop_map(|k| CanonKey::Str(k.into())),
+    ];
+    // Most tags name their vars, so more of them fit a payload.
+    let var = proptest::option::weighted(0.7, prop::sample::select(PAYLOAD_STRINGS));
+    let fields = btree_map(key, field_value(), 0..3);
+    (kind, var, fields).prop_map(|(kind, var, mut fields)| {
+        fields.insert(CanonKey::Str("type".into()), CanonValue::Str(kind.into()));
+        if let Some(var) = var {
+            fields.insert(CanonKey::Str("var".into()), CanonValue::Str(var.into()));
+        }
+        CanonValue::Object(fields)
+    })
 }
 
 fn mod_shaped() -> impl Strategy<Value = CanonValue> {
@@ -181,9 +266,17 @@ fn mod_shaped() -> impl Strategy<Value = CanonValue> {
             CanonValue::Number(0.0),
         ),
     ]);
-    btree_map(canon_key(), canon_value(), 0..5).prop_map(move |changes| {
+    let changes = prop_oneof![
+        Just(BTreeMap::new()),
+        btree_map(canon_key(), canon_value(), 1..5),
+    ];
+    let tag = proptest::option::weighted(0.8, tag_shaped());
+    (changes, tag).prop_map(move |(changes, tag)| {
         let mut table = base.clone();
         table.extend(changes);
+        if let Some(tag) = tag {
+            table.insert(CanonKey::Int(IntKey::try_from(1).unwrap()), tag);
+        }
         CanonValue::Object(table)
     })
 }

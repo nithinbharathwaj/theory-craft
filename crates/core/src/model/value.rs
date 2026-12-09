@@ -94,6 +94,19 @@ impl LuaTable {
         self.entries.remove(key)
     }
 
+    /// A sequence: `items` at keys `1..n`. A table cannot hold 2^53 items, so every index is a
+    /// valid key.
+    pub(crate) fn sequence(items: impl IntoIterator<Item = ModValue>) -> Self {
+        let entries = (1..)
+            .zip(items)
+            .filter_map(|(index, item)| Some((TableKey::Int(IntKey::try_from(index).ok()?), item)))
+            .collect();
+        Self {
+            entries,
+            nested_mod: None,
+        }
+    }
+
     /// The entries in key order, without the nested mod.
     pub fn iter(&self) -> impl Iterator<Item = (&TableKey, &ModValue)> {
         self.entries.iter()
