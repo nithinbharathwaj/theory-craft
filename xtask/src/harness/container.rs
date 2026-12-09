@@ -2,7 +2,7 @@
 //! -a` under a host deadline and byte caps, and removal on exit, timeout, cap or signal.
 
 use std::fs;
-use std::io::{self, Read, Write};
+use std::io::{self, BufRead, BufReader, Read, Write};
 use std::path::PathBuf;
 use std::process::{Child, ChildStderr, ChildStdin, ChildStdout, Command, ExitStatus, Stdio};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
@@ -12,8 +12,8 @@ use std::time::{Duration, Instant};
 use anyhow::{Context, Result, anyhow, bail, ensure};
 
 use super::argv::{OWNER_LABEL, start_argv};
-use super::owner_is_dead;
 use super::relay::{Limits, forward};
+use super::{owner_is_dead, printable};
 
 /// Host deadline for a batch run or selftest.
 pub(crate) const BATCH_TIMEOUT: Duration = Duration::from_secs(600);
@@ -31,13 +31,13 @@ type Client = Arc<Mutex<Option<Child>>>;
 
 /// What a SIGINT or SIGTERM cleans up. There is one run per process, so this is process-wide.
 struct Cleanup {
-    staged: Option<PathBuf>,
+    staged: Vec<PathBuf>,
     container: Option<String>,
     client: Option<Client>,
 }
 
 static CLEANUP: Mutex<Cleanup> = Mutex::new(Cleanup {
-    staged: None,
+    staged: Vec::new(),
     container: None,
     client: None,
 });
@@ -66,15 +66,15 @@ fn on_signal() {
     if let Some(name) = cleanup.container.take() {
         remove_container(&name);
     }
-    if let Some(dir) = cleanup.staged.take() {
+    for dir in cleanup.staged.drain(..) {
         let _ = fs::remove_dir_all(dir);
     }
     std::process::exit(130);
 }
 
-/// Runs `f` on the staged directory's cleanup slot under the cleanup lock, so a signal sees the
+/// Runs `f` on the staged directories to clean up, under the cleanup lock, so a signal sees a
 /// directory either not yet created or registered.
-pub(crate) fn with_staged<T>(f: impl FnOnce(&mut Option<PathBuf>) -> T) -> T {
+pub(crate) fn with_staged<T>(f: impl FnOnce(&mut Vec<PathBuf>) -> T) -> T {
     f(&mut lock(&CLEANUP).staged)
 }
 
@@ -187,10 +187,10 @@ impl Container {
         })
     }
 
-    /// Copies stderr to ours; past `cap` bytes the run is killed.
+    /// Copies stderr to ours without control characters; past `cap` bytes the run is killed.
     fn stderr(&self, src: ChildStderr, cap: u64) -> JoinHandle<Result<()>> {
         self.reading(src, move |src| {
-            let within = copy_capped(src, &mut io::stderr(), cap);
+            let within = copy_printable(src, &mut io::stderr(), cap);
             ensure!(!matches!(within, Ok(false)), "stderr exceeds {cap} bytes");
             Ok(())
         })
@@ -315,6 +315,27 @@ pub(crate) fn read_capped(src: impl Read, cap: u64) -> Result<Vec<u8>> {
     Ok(out)
 }
 
+/// Copies at most `cap` bytes through [`printable`], in pieces of at most a line or 64 KiB;
+/// returns `false` if `src` had more.
+fn copy_printable(src: impl Read, dst: &mut impl Write, cap: u64) -> io::Result<bool> {
+    let mut src = BufReader::new(src);
+    let mut left = cap;
+    let mut piece = Vec::new();
+    loop {
+        piece.clear();
+        let limit = left.saturating_add(1).min(64 << 10);
+        let n = (&mut src).take(limit).read_until(b'\n', &mut piece)?;
+        let Some(rest) = u64::try_from(n).ok().and_then(|n| left.checked_sub(n)) else {
+            return Ok(false);
+        };
+        if n == 0 {
+            return Ok(true);
+        }
+        left = rest;
+        dst.write_all(printable(&piece).as_bytes())?;
+    }
+}
+
 /// Copies at most `cap` bytes; returns `false` if `src` had more.
 fn copy_capped(mut src: impl Read, dst: &mut impl Write, cap: u64) -> io::Result<bool> {
     io::copy(&mut (&mut src).take(cap), dst)?;
@@ -373,6 +394,16 @@ mod tests {
             "{err}"
         );
         assert!(started.elapsed() < Duration::from_secs(10));
+    }
+
+    #[test]
+    fn copy_printable_strips_escapes_and_reports_overflow() {
+        let raw = b"a\x1b[31mb\x1b]52;c;ZXZpbA==\x07c\r\n\td\n";
+        let mut out = Vec::new();
+        assert!(copy_printable(&raw[..], &mut out, 64).unwrap());
+        assert_eq!(out, b"a[31mb]52;c;ZXZpbA==c\n\td\n");
+        assert!(copy_printable(&b"abc"[..], &mut Vec::new(), 3).unwrap());
+        assert!(!copy_printable(&b"abcd"[..], &mut Vec::new(), 3).unwrap());
     }
 
     #[test]
