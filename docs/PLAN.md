@@ -158,7 +158,7 @@ all in place.
     - `evaluate` compares `candidate_sha256` with the digest of the `candidate-bin` artifact;
     - every artifact is downloaded by artifact id taken from job outputs, never by name.
 
-### M0-04 · PoB pin, sparse fetch, hardened runner ∥
+### M0-04 · PoB pin, sparse fetch, hardened runner ∥ · **Done** (#16, #17, #18)
 
 - **Deps:** impl M0-01. **Size:** M.
 - **Scope:**
