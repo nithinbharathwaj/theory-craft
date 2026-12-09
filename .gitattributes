@@ -1,0 +1,10 @@
+* text=auto eol=lf
+
+# Generated and committed; excluded from the PR size limit (ADR-0005 §3).
+/data/**                        linguist-generated
+/tests/crosscheck/golden/**     linguist-generated
+/tests/crosscheck/baseline/**   linguist-generated
+*.snap                          linguist-generated
+**/__screenshots__/**           linguist-generated
+Cargo.lock                      linguist-generated
+pnpm-lock.yaml                  linguist-generated
