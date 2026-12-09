@@ -1,0 +1,66 @@
+# Lint levels live in [workspace.lints] in Cargo.toml; this file only configures lints.
+too-many-lines-threshold = 80
+
+# Tests may `unwrap`, `expect`, `panic!` and index (docs/standards/rust.md).
+allow-unwrap-in-tests = true
+allow-expect-in-tests = true
+allow-panic-in-tests = true
+allow-indexing-slicing-in-tests = true
+
+# Transcendental and power functions go through libm (f64 and f32 alike). Only
+# `tc-core::calc::pob_math` may call these, under a local
+# `#[allow(clippy::disallowed_methods)]` (ADR-0001 §9).
+disallowed-methods = [
+  { path = "f64::powf", reason = "use tc-core::calc::pob_math (ADR-0001 §9)" },
+  { path = "f64::powi", reason = "use tc-core::calc::pob_math (ADR-0001 §9)" },
+  { path = "f64::exp", reason = "use tc-core::calc::pob_math (ADR-0001 §9)" },
+  { path = "f64::exp2", reason = "use tc-core::calc::pob_math (ADR-0001 §9)" },
+  { path = "f64::exp_m1", reason = "use tc-core::calc::pob_math (ADR-0001 §9)" },
+  { path = "f64::ln", reason = "use tc-core::calc::pob_math (ADR-0001 §9)" },
+  { path = "f64::ln_1p", reason = "use tc-core::calc::pob_math (ADR-0001 §9)" },
+  { path = "f64::log", reason = "use tc-core::calc::pob_math (ADR-0001 §9)" },
+  { path = "f64::log2", reason = "use tc-core::calc::pob_math (ADR-0001 §9)" },
+  { path = "f64::log10", reason = "use tc-core::calc::pob_math (ADR-0001 §9)" },
+  { path = "f64::cbrt", reason = "use tc-core::calc::pob_math (ADR-0001 §9)" },
+  { path = "f64::hypot", reason = "use tc-core::calc::pob_math (ADR-0001 §9)" },
+  { path = "f64::sin", reason = "use tc-core::calc::pob_math (ADR-0001 §9)" },
+  { path = "f64::cos", reason = "use tc-core::calc::pob_math (ADR-0001 §9)" },
+  { path = "f64::tan", reason = "use tc-core::calc::pob_math (ADR-0001 §9)" },
+  { path = "f64::sin_cos", reason = "use tc-core::calc::pob_math (ADR-0001 §9)" },
+  { path = "f64::asin", reason = "use tc-core::calc::pob_math (ADR-0001 §9)" },
+  { path = "f64::acos", reason = "use tc-core::calc::pob_math (ADR-0001 §9)" },
+  { path = "f64::atan", reason = "use tc-core::calc::pob_math (ADR-0001 §9)" },
+  { path = "f64::atan2", reason = "use tc-core::calc::pob_math (ADR-0001 §9)" },
+  { path = "f64::sinh", reason = "use tc-core::calc::pob_math (ADR-0001 §9)" },
+  { path = "f64::cosh", reason = "use tc-core::calc::pob_math (ADR-0001 §9)" },
+  { path = "f64::tanh", reason = "use tc-core::calc::pob_math (ADR-0001 §9)" },
+  { path = "f64::asinh", reason = "use tc-core::calc::pob_math (ADR-0001 §9)" },
+  { path = "f64::acosh", reason = "use tc-core::calc::pob_math (ADR-0001 §9)" },
+  { path = "f64::atanh", reason = "use tc-core::calc::pob_math (ADR-0001 §9)" },
+  { path = "f32::powf", reason = "use tc-core::calc::pob_math (ADR-0001 §9)" },
+  { path = "f32::powi", reason = "use tc-core::calc::pob_math (ADR-0001 §9)" },
+  { path = "f32::exp", reason = "use tc-core::calc::pob_math (ADR-0001 §9)" },
+  { path = "f32::exp2", reason = "use tc-core::calc::pob_math (ADR-0001 §9)" },
+  { path = "f32::exp_m1", reason = "use tc-core::calc::pob_math (ADR-0001 §9)" },
+  { path = "f32::ln", reason = "use tc-core::calc::pob_math (ADR-0001 §9)" },
+  { path = "f32::ln_1p", reason = "use tc-core::calc::pob_math (ADR-0001 §9)" },
+  { path = "f32::log", reason = "use tc-core::calc::pob_math (ADR-0001 §9)" },
+  { path = "f32::log2", reason = "use tc-core::calc::pob_math (ADR-0001 §9)" },
+  { path = "f32::log10", reason = "use tc-core::calc::pob_math (ADR-0001 §9)" },
+  { path = "f32::cbrt", reason = "use tc-core::calc::pob_math (ADR-0001 §9)" },
+  { path = "f32::hypot", reason = "use tc-core::calc::pob_math (ADR-0001 §9)" },
+  { path = "f32::sin", reason = "use tc-core::calc::pob_math (ADR-0001 §9)" },
+  { path = "f32::cos", reason = "use tc-core::calc::pob_math (ADR-0001 §9)" },
+  { path = "f32::tan", reason = "use tc-core::calc::pob_math (ADR-0001 §9)" },
+  { path = "f32::sin_cos", reason = "use tc-core::calc::pob_math (ADR-0001 §9)" },
+  { path = "f32::asin", reason = "use tc-core::calc::pob_math (ADR-0001 §9)" },
+  { path = "f32::acos", reason = "use tc-core::calc::pob_math (ADR-0001 §9)" },
+  { path = "f32::atan", reason = "use tc-core::calc::pob_math (ADR-0001 §9)" },
+  { path = "f32::atan2", reason = "use tc-core::calc::pob_math (ADR-0001 §9)" },
+  { path = "f32::sinh", reason = "use tc-core::calc::pob_math (ADR-0001 §9)" },
+  { path = "f32::cosh", reason = "use tc-core::calc::pob_math (ADR-0001 §9)" },
+  { path = "f32::tanh", reason = "use tc-core::calc::pob_math (ADR-0001 §9)" },
+  { path = "f32::asinh", reason = "use tc-core::calc::pob_math (ADR-0001 §9)" },
+  { path = "f32::acosh", reason = "use tc-core::calc::pob_math (ADR-0001 §9)" },
+  { path = "f32::atanh", reason = "use tc-core::calc::pob_math (ADR-0001 §9)" },
+]

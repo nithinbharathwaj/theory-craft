@@ -1,0 +1,12 @@
+[package]
+name = "tc-cli"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+tc-modparser.workspace = true
+
+[lints]
+workspace = true

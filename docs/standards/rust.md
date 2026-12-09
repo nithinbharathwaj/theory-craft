@@ -18,7 +18,7 @@ the way it is. [`architecture.md`](architecture.md) explains where code goes.
 - Clippy warns on `cast_possible_truncation`, `float_cmp`, `needless_pass_by_value`,
   `redundant_clone`, `large_enum_variant` and `too_many_lines` (threshold 80).
 - Two exceptions apply:
-  - Tests may `unwrap` and `expect`.
+  - Tests may `unwrap`, `expect`, `panic!` and index.
   - A proven invariant may use `expect`, with an `// INVARIANT:` comment that states why it holds.
 
 ## Module boundaries and naming

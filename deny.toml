@@ -1,0 +1,35 @@
+# cargo-deny policy (ADR-0005 §1 and §2).
+
+[graph]
+all-features = true
+
+[advisories]
+yanked = "deny"
+
+# Permissive licences only, plus OFL for fonts (ADR-0005 §2).
+[licenses]
+allow = [
+  "MIT",
+  "MIT-0",
+  "Apache-2.0",
+  "Apache-2.0 WITH LLVM-exception",
+  "BSD-2-Clause",
+  "BSD-3-Clause",
+  "ISC",
+  "Zlib",
+  "Unicode-3.0",
+  "OFL-1.1",
+]
+confidence-threshold = 0.9
+unused-allowed-license = "allow"
+
+[bans]
+multiple-versions = "warn"
+wildcards = "deny"
+allow-wildcard-paths = true
+# Only the composition roots may depend on the parser; tc-engine and tc-item never may.
+deny = [{ name = "tc-modparser", wrappers = ["tc-wasm", "tc-cli", "tc-crosscheck"] }]
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
