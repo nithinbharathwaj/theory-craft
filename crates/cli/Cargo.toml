@@ -5,8 +5,14 @@ edition.workspace = true
 license.workspace = true
 publish = false
 
+[[bin]]
+name = "tc"
+path = "src/main.rs"
+
 [dependencies]
+tc-crosscheck.workspace = true
 tc-modparser.workspace = true
+serde_json.workspace = true
 
 [lints]
 workspace = true
