@@ -182,21 +182,21 @@ all in place.
 
 ### M0-06 · Canon codec (`tc_core::canon`) and round-trip collision suite ∥
 
-- **Deps:** impl M0-01; gate M0-05. **Size:** M. The codec is written from design note §3, not
+- **Deps:** impl M0-01; gate M0-05. **Size:** M. The codec is written from crosscheck.md §3, not
   from `canon.lua`; only the cross-language round trips need M0-05.
-- **Scope:** `crates/core/src/canon/`: `CanonValue` (design note §3.3), `decode(&[u8])` (with
+- **Scope:** `crates/core/src/canon/`: `CanonValue` (crosscheck.md §3.3), `decode(&[u8])` (with
   `serde_json`'s `float_roundtrip` enabled here), `encode` with an exact `%.17g` emulation, key
-  escapes, markers, and the flattened typed paths (§3.4). Pure and WASM-safe; `tc-core` gains
-  `serde` and `serde_json` and still depends on no `tc-` crate. `tc-crosscheck`, `tc-data`,
-  `tc-datagen` and the engine projection use it (design note 0001 §9).
+  escapes, markers, and the flattened typed paths (crosscheck.md §3.4). Pure and WASM-safe;
+  `tc-core` gains `serde` and `serde_json` and still depends on no `tc-` crate. `tc-crosscheck`, `tc-data`,
+  `tc-datagen` and the engine projection use it (design note 0001 §8).
 - **Acceptance:**
-  - Rust-only, runnable at merge: golden byte vectors written from design note §3 for every leaf
+  - Rust-only, runnable at merge: golden byte vectors written from crosscheck.md §3 for every leaf
     kind, marker, escape and key type; `%.17g` golden strings for `0.1`, `1/3`, `1e21`, `1e-7`,
     subnormals, ±2^53 and `f64::MAX`; a hard correctly-rounded parse case; decode → encode is the
     identity on every vector; the codec builds for wasm32;
   - gate (M0-05): Lua → Rust → Lua and Rust → Lua → Rust round-trips are byte-identical for `"1"`
     vs `1`, `"#1"`, `"a/b"`, `"~"`, `"$f"`, nested `{}`, mixed tables, `-0`, ±2^53, and for the
-    golden vectors above. A difference is fixed in whichever side departs from §3.
+    golden vectors above. A difference is fixed in whichever side departs from crosscheck.md §3.
 
 ### M0-07 · Comparator, presence rules and tolerance
 
@@ -432,7 +432,8 @@ all in place.
 **Parallelism:** after M0-01, four chains can run in parallel:
 
 - M0-02 → M0-03 → M0-21 → M0-19 → M0-17 (gate);
-- M0-04 → M0-20, M0-05 → M0-06 → M0-07 → M0-08 → M0-09 (crosscheck);
+- M0-04 → M0-20; M0-05 (gates M0-06); M0-06 → M0-07 → M0-08 → M0-09; M0-06 can start right after
+  M0-01 (crosscheck);
 - M0-20 → M0-11; M0-10 → M0-12 → M0-13; then M0-18 (harness);
 - M0-14 → M0-15 (numerics).
 
@@ -500,7 +501,8 @@ M0-16 is independent.
     optional fields and nested shapes;
   - `xtask codegen`, which generates `StatId`, `VarId`, `OutStat`, the collection types and the
     projection table (all `@generated`);
-  - interning for runtime names.
+  - interning for runtime names;
+  - resolve `OutputName` (tag stat names) to `OutStat` (design note 0001 §8, Q3).
 - **Acceptance:**
   - every applicable key in the M1 slices is producible;
   - every collection and table prefix is declared `closed` or open;
@@ -579,6 +581,8 @@ M0-16 is independent.
 - **Acceptance:**
   - loading from bytes takes under 200 ms natively;
   - counts equal the manifest;
+  - datagen converts every mod through `tc_core` `Modifier` ⇄ `CanonValue` and fails on any byte
+    difference (design note 0001 §6);
   - `data-drift` is green.
 
 ### M1-11 · Build model v0 ∥
@@ -904,7 +908,7 @@ where PoB has no reliable boundary, then end to end. Multi-skill FullDPS is not 
 | M3-20 | L6 ops and generators | M2-33, M1-11 / — | **Owns `tc_build::ops`** (Rust; `alloc` requires an adjacent node, so no pathing) and op application in `oracle.lua`; seeded generators | Both engines apply identical ops to the same base (state equality test); owns example `l6-ops` | M |
 | M3-21 | Signature minimiser, replay fixtures, promotion | M3-20 / — | Failure signature; ddmin; re-verify on both engines; `replay.v1`; promote with hash and consent checks | A planted bug minimises to one op with the same signature; an L5-derived repro without consent is refused; owns example `replay` | M |
 | M3-22 | Strict all-examples gate | M3-21, M3-20, M2-33, M1-15, M1-06 / — | Switch `cargo xtask doc-examples` to strict mode: every owner must be in `landed.toml`, every marked example must validate | Strict check green; a planted invalid example and an unlisted owner each fail it | S |
-| M3-23 | Trace v2: state capture (Lua) | M3-01 / M3-17 | Decides the representation of gapped tag lists if captured runtime mods contain them (design note 0001 §9). At injection points: modDB layers, conditions, multipliers, stats, the instance's skill flags, cfg, data, skill modList and weapon data per hand, and the point's named locals; `schema/trace.v2.json` | Valid; traced output equals untraced; on every M3-17 fixture, each injection point captures state for exactly the pinned instance keys | M |
+| M3-23 | Trace v2: state capture (Lua) | M3-01 / M3-17 | Decides the representation of gapped tag lists if captured runtime mods contain them (design note 0001 §8). At injection points: modDB layers, conditions, multipliers, stats, the instance's skill flags, cfg, data, skill modList and weapon data per hand, and the point's named locals; `schema/trace.v2.json` | Valid; traced output equals untraced; on every M3-17 fixture, each injection point captures state for exactly the pinned instance keys | M |
 | M3-24 | Offence slices (capture-dependent) | M3-17, M3-08 / M3-01, M3-23 | Slices `M3-04`…`M3-16`: setup and end-to-end slices, and injected slices with their entry and exit capture points, instance keys, required-present and required-absent keys; coupled-block declarations from the M3-08 design note | Every injected slice's entry and exit points produce exactly the pinned instance keys on every listed fixture; schemas validate | M |
 
 ---

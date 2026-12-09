@@ -78,7 +78,8 @@ the way it is. [`architecture.md`](architecture.md) explains where code goes.
 ## Performance
 
 - Allocate nothing per modifier or per stat in hot paths, which means `ModDb` queries and stage
-  `run` functions. Use `SmallVec`, interning and preallocated stores.
+  `run` functions. Use boxed slices, interning and preallocated stores; `SmallVec` only with a
+  criterion result that shows a gain (ADR-0001 §2).
 - Never clone a `ModDb` or `StatStore` per stage. Pass borrows.
 - Hot code (ModDb queries, `Scaler`, the parser scan, full `calculate`) has criterion benches. A
   PR that touches hot code shows the bench delta in its description.
