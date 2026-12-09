@@ -7,3 +7,15 @@ publish = false
 
 [lints]
 workspace = true
+
+[dependencies]
+base64 = "0.22"
+# Pure-Rust backend (miniz_oxide), so the crate builds for wasm32-unknown-unknown.
+flate2 = { version = "1.1", default-features = false, features = ["rust_backend"] }
+thiserror = "2"
+
+[target.'cfg(not(target_arch = "wasm32"))'.dev-dependencies]
+proptest = { version = "1", default-features = false, features = ["std"] }
+
+[target.'cfg(target_arch = "wasm32")'.dev-dependencies]
+wasm-bindgen-test = "0.3.80"
