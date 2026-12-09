@@ -12,6 +12,7 @@ jsonschema.workspace = true
 libc.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+tc-crosscheck.workspace = true
 toml.workspace = true
 
 [dev-dependencies]
