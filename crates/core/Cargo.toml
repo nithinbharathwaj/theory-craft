@@ -9,6 +9,7 @@ publish = false
 workspace = true
 
 [dependencies]
+bitflags = { version = "2", default-features = false }
 serde = { workspace = true }
 # float_roundtrip: a canon number must decode to the exact double it encodes. unbounded_depth:
 # canon::decode enforces its own MAX_DEPTH and reports it as NonCanonicalKind::TooDeep.

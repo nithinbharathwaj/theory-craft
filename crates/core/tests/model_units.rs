@@ -1,0 +1,169 @@
+//! Unit cases for the modifier model: vocabularies, names and sources.
+
+use bitflags::Flags;
+use tc_core::model::{KeywordFlags, ModFlags, ModKind, ModName, Source, StatId, VarId};
+
+#[test]
+fn mod_kinds_are_pobs_exact_type_strings() {
+    for kind in ModKind::ALL {
+        assert_eq!(ModKind::from_pob(kind.pob_name()), Some(kind));
+    }
+    assert_eq!(ModKind::from_pob("Flag"), Some(ModKind::ItemDisableFlag));
+    assert_eq!(ModKind::from_pob("Base"), None);
+    assert_eq!(ModKind::from_pob("flag"), None);
+}
+
+/// PoB `ModFlag`, copied from `Data/Global.lua` (lines 231-266) @ 0ed218c5.
+const POB_MOD_FLAGS: [(&str, u64); 33] = [
+    ("ATTACK", 0x0000000000000001),
+    ("SPELL", 0x0000000000000002),
+    ("HIT", 0x0000000000000004),
+    ("DOT", 0x0000000000000008),
+    ("CAST", 0x0000000000000010),
+    ("THORNS", 0x0000000000000020),
+    ("MELEE", 0x0000000000000100),
+    ("AREA", 0x0000000000000200),
+    ("PROJECTILE", 0x0000000000000400),
+    ("SOURCE_MASK", 0x0000000000000600),
+    ("AILMENT", 0x0000000000000800),
+    ("MELEE_HIT", 0x0000000000001000),
+    ("WEAPON", 0x0000000000002000),
+    ("AXE", 0x0000000000010000),
+    ("BOW", 0x0000000000020000),
+    ("CLAW", 0x0000000000040000),
+    ("DAGGER", 0x0000000000080000),
+    ("MACE", 0x0000000000100000),
+    ("STAFF", 0x0000000000200000),
+    ("SWORD", 0x0000000000400000),
+    ("WAND", 0x0000000000800000),
+    ("UNARMED", 0x0000000001000000),
+    ("FISHING", 0x0000000002000000),
+    ("CROSSBOW", 0x0000000004000000),
+    ("FLAIL", 0x0000000008000000),
+    ("SPEAR", 0x0000000010000000),
+    ("WARSTAFF", 0x0000000020000000),
+    ("TALISMAN", 0x0000000040000000),
+    ("WEAPON_MELEE", 0x0000000100000000),
+    ("WEAPON_RANGED", 0x0000000200000000),
+    ("WEAPON_1H", 0x0000000400000000),
+    ("WEAPON_2H", 0x0000000800000000),
+    ("WEAPON_MASK", 0x0000000F5FFF0000),
+];
+
+/// PoB `KeywordFlag`, copied from `Data/Global.lua` (lines 268-303) @ 0ed218c5.
+const POB_KEYWORD_FLAGS: [(&str, u64); 30] = [
+    ("AURA", 0x00000001),
+    ("CURSE", 0x00000002),
+    ("WARCRY", 0x00000004),
+    ("MOVEMENT", 0x00000008),
+    ("PHYSICAL", 0x00000010),
+    ("FIRE", 0x00000020),
+    ("COLD", 0x00000040),
+    ("LIGHTNING", 0x00000080),
+    ("CHAOS", 0x00000100),
+    ("VAAL", 0x00000200),
+    ("BOW", 0x00000400),
+    ("ARROW", 0x00000800),
+    ("TRAP", 0x00001000),
+    ("MINE", 0x00002000),
+    ("TOTEM", 0x00004000),
+    ("MINION", 0x00008000),
+    ("ATTACK", 0x00010000),
+    ("SPELL", 0x00020000),
+    ("HIT", 0x00040000),
+    ("AILMENT", 0x00080000),
+    ("BRAND", 0x00100000),
+    ("POISON", 0x00200000),
+    ("BLEED", 0x00400000),
+    ("IGNITE", 0x00800000),
+    ("PHYSICAL_DOT", 0x01000000),
+    ("LIGHTNING_DOT", 0x02000000),
+    ("COLD_DOT", 0x04000000),
+    ("FIRE_DOT", 0x08000000),
+    ("CHAOS_DOT", 0x10000000),
+    ("MATCH_ALL", 0x40000000),
+];
+
+/// Each named constant has PoB's value, and every constant is in PoB's table.
+fn assert_flags_match<F: Flags<Bits = u64>>(pob: &[(&str, u64)]) {
+    assert_eq!(F::FLAGS.len(), pob.len(), "one constant per PoB flag");
+    for &(name, bits) in pob {
+        assert_eq!(
+            F::from_name(name).map(|flag| flag.bits()),
+            Some(bits),
+            "{name}"
+        );
+    }
+}
+
+#[test]
+fn flag_constants_are_pobs_values() {
+    assert_flags_match::<ModFlags>(&POB_MOD_FLAGS);
+    assert_flags_match::<KeywordFlags>(&POB_KEYWORD_FLAGS);
+}
+
+#[test]
+fn flag_masks_are_the_union_of_their_members() {
+    assert_eq!(ModFlags::SOURCE_MASK, ModFlags::AREA | ModFlags::PROJECTILE);
+    // PoB's mask leaves out WARSTAFF.
+    let weapon_types = ModFlags::AXE
+        | ModFlags::BOW
+        | ModFlags::CLAW
+        | ModFlags::DAGGER
+        | ModFlags::MACE
+        | ModFlags::STAFF
+        | ModFlags::SWORD
+        | ModFlags::WAND
+        | ModFlags::UNARMED
+        | ModFlags::FISHING
+        | ModFlags::CROSSBOW
+        | ModFlags::FLAIL
+        | ModFlags::SPEAR
+        | ModFlags::TALISMAN;
+    let weapon_classes = ModFlags::WEAPON_MELEE
+        | ModFlags::WEAPON_RANGED
+        | ModFlags::WEAPON_1H
+        | ModFlags::WEAPON_2H;
+    assert_eq!(ModFlags::WEAPON_MASK, weapon_types | weapon_classes);
+}
+
+#[test]
+fn unknown_flag_bits_are_kept() {
+    assert_eq!(ModFlags::from_bits_retain(0x80).bits(), 0x80);
+}
+
+#[test]
+fn source_category_is_the_first_run_without_colons() {
+    let category = |source: &str| Source::new(source).category().map(str::to_owned);
+    assert_eq!(category("Tree:1"), Some("Tree".into()));
+    assert_eq!(category("Base"), Some("Base".into()));
+    assert_eq!(category(":x"), Some("x".into()));
+    assert_eq!(category("a::b"), Some("a".into()));
+    assert_eq!(category(""), None);
+    assert_eq!(category("::"), None);
+}
+
+#[test]
+fn mod_name_splits_only_the_two_pob_prefixes() {
+    let var = VarId::from_pob;
+    assert_eq!(
+        ModName::from_pob("Condition:X"),
+        ModName::Condition(var("X"))
+    );
+    assert_eq!(
+        ModName::from_pob("Multiplier:X"),
+        ModName::Multiplier(var("X"))
+    );
+    assert_eq!(ModName::from_pob("Condition:"), ModName::Condition(var("")));
+    let stat = ModName::from_pob("ConditionX");
+    assert_eq!(stat, ModName::Stat(StatId::from_pob("ConditionX")));
+    for name in [
+        "Condition:X",
+        "Multiplier:X",
+        "Condition:",
+        "ConditionX",
+        "Life",
+    ] {
+        assert_eq!(ModName::from_pob(name).to_pob(), name);
+    }
+}
