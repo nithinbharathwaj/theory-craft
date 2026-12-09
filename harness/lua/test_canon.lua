@@ -7,36 +7,7 @@
 -- checked against tc_core::canon, except for the Lua-only rows (invalid UTF-8, unsupported Lua
 -- types, mod sort order).
 --
--- API that lib/canon.lua provides (`require("lib.canon")`):
---
---   canon.encode(v) -> string
---     The nested form (§3.1 to §3.3). Numbers, booleans and strings are leaves. -0, +inf, -inf and
---     NaN are plain Lua numbers that encode as their `$f` markers. A table is an array, an object or
---     {"$t":"empty"} according to its keys alone. Raises an error for:
---       - a key that is neither a string nor an integer-valued number with |k| <= 2^53;
---       - invalid UTF-8 in any string or key;
---       - any other value type: a raw function, a coroutine or a userdata.
---   canon.encode_flat(t) -> string
---     The flattened form (§3.4). Raises every error encode raises, and also an error unless t is a
---     non-empty table that is not a marker. It does not check depth (§3.6).
---   canon.fn(site, key) -> marker
---     The value that encodes as {"$fn":site,"key":key}. `site` is "<file relative to PoB
---     src/>:<linedefined>" and `key` is the stable key (ADR-0002, embedded functions). A marker
---     is a leaf in both forms. A raw function value is an error, because its stable key cannot be
---     derived from it; the caller converts it to a marker. A marker is recognised by identity (a
---     private metatable or a weak-keyed registry), never by its keys: a plain table with the
---     keys "$fn" and "key", "$f" or "$t" is an ordinary table whose keys are escaped (§3.2).
---   canon.is_fn(v) -> boolean
---     True exactly for a marker made by canon.fn or returned by decode.
---   canon.decode(s) -> value
---   canon.decode_flat(s) -> table
---     The inverses of encode and encode_flat. `$f` markers become numbers, {"$t":"empty"} becomes
---     a new {}, `$fn` becomes a canon.fn marker and `#k` keys become number keys. Both raise an
---     error on any input that §3.4 or §3.6 rejects.
---   canon.sort_mods(mods) -> array
---     Returns a new array of the elements of the array `mods`, sorted ascending by the bytes of
---     canon.encode(element) (§3.5). `mods` is not changed. Elements with equal encodings may come
---     in any order. Raises an error if an element cannot be encoded.
+-- This file pins the API documented in lib/canon.lua (`require("lib.canon")`).
 --
 -- Requiring lib.canon creates no globals.
 
@@ -353,6 +324,14 @@ do
 		expect_error(category, row[1], encode(row[2]))
 	end
 	expect_error(category, "flat: boolean key", encode_flat({ a = { [true] = 1 } }))
+	-- derived: §3.6, a table that contains itself at any depth is an encoding error
+	local cyclic = { b = { 1 } }
+	cyclic.a = cyclic
+	expect_error(category, "table that contains itself", encode(cyclic))
+	expect_error(category, "flat: table that contains itself", encode_flat(cyclic))
+	local shared = { 1 }
+	expect_bytes(category, "a table under two parents is not a cycle", encode({ a = shared, b = shared }),
+		[==[{"a":[1],"b":[1]}]==])
 end
 
 -- Function markers are recognised by identity, never by their keys ------------------------------
@@ -674,6 +653,11 @@ do
 		{ "raw e acute", '"\195\169"', '"\195\169"' },
 		{ "escaped e acute becomes raw", [==["\u00e9"]==], '"\195\169"' },
 		{ "uppercase hex escape becomes lowercase", [==["\u001F"]==], [==["\u001f"]==] },
+		-- canon_decode.rs, decode_any_json_spelling_reencodes_canonically: underflow (§3.6)
+		{ "underflow to zero", "1e-400", "0" },
+		{ "negative underflow to negative zero", "-1e-400", [==[{"$f":"-0"}]==] },
+		{ "zero with a huge exponent", "0e9999999", "0" },
+		{ "huge negative exponent", "-1e-9999999", [==[{"$f":"-0"}]==] },
 	}
 	for _, row in ipairs(spellings) do
 		local json = row[2]
@@ -698,6 +682,8 @@ do
 		{ "unterminated object", "{" },
 		{ "trailing data", "1 2" },
 		{ "number beyond f64", "1e400" },
+		{ "huge exponent", "1e9999999" },
+		{ "huge exponent inside an array", "[1,1e9999999,3]" },
 		{ "invalid utf-8", '"\255"' },
 		{ "lone surrogate escape", [==["\ud800"]==] },
 		-- derived: strict RFC 8259 JSON, which LuaJIT's tonumber does not enforce

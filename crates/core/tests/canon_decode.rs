@@ -57,6 +57,14 @@ fn decode_any_json_spelling_reencodes_canonically() {
             r#"{ "b": 1.0, "a": [1E0, -0, "A\/"] }"#,
             r#"{"a":[1,{"$f":"-0"},"A/"],"b":1}"#,
         ),
+        ("underflow to zero", "1e-400", "0"),
+        (
+            "negative underflow to negative zero",
+            "-1e-400",
+            r#"{"$f":"-0"}"#,
+        ),
+        ("zero with a huge exponent", "0e9999999", "0"),
+        ("huge negative exponent", "-1e-9999999", r#"{"$f":"-0"}"#),
     ];
     for (name, json, canonical) in cases {
         let value = canon::decode(json.as_bytes()).unwrap();
@@ -66,10 +74,12 @@ fn decode_any_json_spelling_reencodes_canonically() {
 
 #[test]
 fn decode_invalid_json_fails_with_syntax_error() {
-    let cases: [(&str, Vec<u8>); 5] = [
+    let cases: [(&str, Vec<u8>); 7] = [
         ("unterminated object", b"{".to_vec()),
         ("trailing data", b"1 2".to_vec()),
         ("number beyond f64", b"1e400".to_vec()),
+        ("huge exponent", b"1e9999999".to_vec()),
+        ("huge exponent inside an array", b"[1,1e9999999,3]".to_vec()),
         ("invalid utf-8", b"\"\xff\"".to_vec()),
         ("lone surrogate escape", br#""\ud800""#.to_vec()),
     ];
