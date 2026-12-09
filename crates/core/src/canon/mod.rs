@@ -24,9 +24,29 @@
 //! Decoding is correctly rounded, so every encoded number decodes to the double it came from.
 //! Decoding accepts any JSON spelling of a number, any whitespace and any key order, and rejects
 //! every structure the encoder never produces ([`NonCanonicalKind`]).
+//!
+//! The flattened form (§3.4) writes a table as one object from [`TypedPath`] to leaf, with
+//! [`encode_flat`] and [`decode_flat`]:
+//!
+//! ```
+//! use std::collections::BTreeMap;
+//! use tc_core::canon::{self, CanonKey, CanonValue};
+//!
+//! let dps = (CanonKey::Str("dps".into()), CanonValue::Number(2.5));
+//! let skill = CanonValue::Object(BTreeMap::from([dps]));
+//! let table = CanonValue::Object(BTreeMap::from([
+//!     (CanonKey::Str("SkillDPS".into()), CanonValue::Array(vec![skill])),
+//!     (CanonKey::Str("a/b".into()), CanonValue::Empty),
+//! ]));
+//! let flat = canon::encode_flat(&table)?;
+//! assert_eq!(flat, r##"{"/SkillDPS/#1/dps":2.5,"/a~1b":{"$t":"empty"}}"##);
+//! assert_eq!(canon::decode_flat(flat.as_bytes())?, table);
+//! # Ok::<(), tc_core::Error>(())
+//! ```
 
 mod decode;
 mod encode;
+mod flat;
 mod key;
 mod number;
 mod path;
@@ -35,10 +55,11 @@ use std::collections::BTreeMap;
 
 pub use decode::decode;
 pub use encode::encode;
+pub use flat::{decode_flat, encode_flat, flatten};
 pub use key::{CanonKey, IntKey};
 pub use path::TypedPath;
 
-/// How deeply arrays and objects may nest in decoded input (crosscheck §3). The outermost
+/// How deeply arrays and objects may nest in decoded input (crosscheck §3.6). The outermost
 /// container is level 1, and every array or object counts, marker objects included.
 pub const MAX_DEPTH: usize = 127;
 
@@ -98,6 +119,15 @@ pub enum NonCanonicalKind {
     /// An array or object nested deeper than [`MAX_DEPTH`].
     #[error("nested deeper than {MAX_DEPTH} levels")]
     TooDeep,
+    /// A flattened-form key that is not `/` followed by encoded keys.
+    #[error("malformed typed path")]
+    InvalidPath,
+    /// A typed path that runs through a leaf, or a leaf at a path that other paths run through.
+    #[error("path is both a leaf and a table")]
+    PathConflict,
+    /// A non-empty array or object as a flattened-form leaf.
+    #[error("table where a leaf belongs")]
+    TableAsLeaf,
 }
 
 impl NonCanonicalKind {

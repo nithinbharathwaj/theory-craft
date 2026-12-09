@@ -54,6 +54,10 @@ fn value() -> impl Strategy<Value = CanonValue> {
     })
 }
 
+fn table() -> impl Strategy<Value = CanonValue> {
+    btree_map(key(), value(), 1..6).prop_map(CanonValue::Object)
+}
+
 proptest! {
     #![proptest_config(config())]
 
@@ -78,6 +82,7 @@ proptest! {
     #[test]
     fn decode_arbitrary_bytes_never_panics(bytes in vec(any::<u8>(), 0..256)) {
         let _ = canon::decode(&bytes);
+        let _ = canon::decode_flat(&bytes);
     }
 
     #[test]
@@ -90,5 +95,25 @@ proptest! {
         let len = bytes.len();
         bytes[at % len] = byte;
         let _ = canon::decode(&bytes);
+    }
+
+    #[test]
+    fn flat_encode_then_decode_restores_the_table(table in table()) {
+        let flat = canon::encode_flat(&table).unwrap();
+        let decoded = canon::decode_flat(flat.as_bytes()).unwrap();
+        prop_assert_eq!(canon::encode(&decoded), canon::encode(&table));
+        prop_assert_eq!(canon::encode_flat(&decoded).unwrap(), flat);
+    }
+
+    #[test]
+    fn decode_flat_corrupted_encoding_never_panics(
+        table in table(),
+        at in any::<usize>(),
+        byte in any::<u8>(),
+    ) {
+        let mut bytes = canon::encode_flat(&table).unwrap().into_bytes();
+        let len = bytes.len();
+        bytes[at % len] = byte;
+        let _ = canon::decode_flat(&bytes);
     }
 }
