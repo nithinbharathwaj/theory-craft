@@ -7,7 +7,7 @@ use xtask::{coverage_check, deps_check, doc_examples, harness, pob};
 
 const USAGE: &str = "usage: cargo xtask <deps-check | doc-examples | coverage-check <summary.json> \
                      | pob fetch | harness run <script> [args…] | harness selftest \
-                     | gate <plan | collect> ...>";
+                     | gate <plan | collect | evaluate> ...>";
 
 fn main() -> Result<()> {
     let root = workspace_root()?;
