@@ -112,6 +112,8 @@ all in place.
   - `doc-examples` fails for a listed owner whose schema is missing or whose example is invalid, and
     skips unlisted owners;
   - `cargo build -p tc-core --target wasm32-unknown-unknown` succeeds.
+- **Delivery:** two PRs to stay within size M: (1) the skeleton, configuration and `deps-check`;
+  (2) `doc-examples`. `CONTRIBUTING.md` lands in a separate docs PR.
 
 ### M0-02 · `ci` workflow ∥
 

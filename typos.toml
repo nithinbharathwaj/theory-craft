@@ -1,0 +1,11 @@
+[files]
+extend-exclude = ["Cargo.lock", "pnpm-lock.yaml", "data/", "tests/crosscheck/golden/"]
+
+# Domain terms (game items, rendering).
+[default.extend-words]
+LOD = "LOD"
+implicits = "implicits"
+explicits = "explicits"
+
+[default.extend-identifiers]
+PNGs = "PNGs"

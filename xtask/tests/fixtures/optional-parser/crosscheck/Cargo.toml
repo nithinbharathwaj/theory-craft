@@ -1,0 +1,8 @@
+[package]
+name = "tc-crosscheck"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+tc-modparser = { path = "../modparser" }

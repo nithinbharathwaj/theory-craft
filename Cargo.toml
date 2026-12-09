@@ -1,0 +1,32 @@
+[workspace]
+resolver = "3"
+members = ["crates/*", "xtask"]
+
+[workspace.package]
+version = "0.0.0"
+edition = "2024"
+license = "MIT"
+
+[workspace.dependencies]
+tc-modparser = { path = "crates/modparser" }
+
+anyhow = "1"
+
+# Lint levels per docs/standards/rust.md. `indexing_slicing` is denied in the WASM-reachable
+# crates by a crate-level attribute, because a crate cannot extend the workspace lint table.
+[workspace.lints.rust]
+missing_docs = "warn"
+
+[workspace.lints.clippy]
+unwrap_used = "deny"
+expect_used = "deny"
+panic = "deny"
+todo = "deny"
+unimplemented = "deny"
+dbg_macro = "deny"
+cast_possible_truncation = "warn"
+float_cmp = "warn"
+needless_pass_by_value = "warn"
+redundant_clone = "warn"
+large_enum_variant = "warn"
+too_many_lines = "warn"
