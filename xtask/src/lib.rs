@@ -3,3 +3,7 @@
 pub mod coverage_check;
 pub mod deps_check;
 pub mod doc_examples;
+pub mod flags;
+#[cfg(unix)]
+pub mod gate;
+pub mod git;
