@@ -1,0 +1,136 @@
+# Ordinary checks on PR code (ADR-0005 §3; docs/design/crosscheck.md §14.1).
+# Untrusted: read-only token, no secrets, and nothing here is trusted as a crosscheck result.
+
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  token-is-read-only:
+    name: token is read-only
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Dry run - creating a branch with the job token must fail with 403
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ref="refs/heads/ci-token-probe-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          api="$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/git"
+          auth=(-H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json")
+          status=$(curl -sS -o response.json -w '%{http_code}' -X POST "${auth[@]}" \
+            "$api/refs" -d "{\"ref\":\"$ref\",\"sha\":\"$GITHUB_SHA\"}")
+          message=$(jq -r '.message // empty' response.json)
+          # A 403 can also mean rate limiting, so the message must name the missing permission.
+          if [ "$status" = 403 ] && [ "$message" = "Resource not accessible by integration" ]; then
+            echo "Write refused as expected: $status $message"
+            exit 0
+          fi
+          echo "::error::Expected 403 'Resource not accessible by integration', got $status: $message"
+          if [ "$status" = 201 ]; then
+            curl -sS -X DELETE "${auth[@]}" "$api/$ref"
+          fi
+          exit 1
+
+  rust:
+    name: rust
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install the toolchain from rust-toolchain.toml
+        run: rustup toolchain install --no-self-update
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - uses: taiki-e/install-action@ddbdb3c12fbe943b2930a6348dda5ca57d70454f # v2.90.18
+        with:
+          tool: cargo-deny@0.22.3,typos@1.53.0
+      - run: cargo fmt --all --check
+      - run: typos
+      - run: cargo clippy --locked --workspace --all-targets -- -D warnings
+      - run: cargo test --locked --workspace
+      - run: cargo deny --locked check
+      - run: cargo xtask deps-check
+      - run: cargo xtask doc-examples
+
+  wasm-check:
+    name: wasm-check
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install the toolchain from rust-toolchain.toml
+        run: rustup toolchain install --no-self-update
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      # tc-wasm and the WASM-reachable crates (docs/standards/rust.md). The size budget and
+      # wasm-bindgen-test join once tc-wasm produces a .wasm module.
+      - name: Release build for wasm32-unknown-unknown
+        run: >-
+          cargo build --locked --release --target wasm32-unknown-unknown
+          -p tc-core -p tc-moddb -p tc-luapat -p tc-data -p tc-modparser
+          -p tc-build -p tc-item -p tc-engine -p tc-wasm
+
+  coverage:
+    name: coverage
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install the toolchain from rust-toolchain.toml, plus llvm-tools
+        run: |
+          rustup toolchain install --no-self-update
+          rustup component add llvm-tools
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - uses: taiki-e/install-action@ddbdb3c12fbe943b2930a6348dda5ca57d70454f # v2.90.18
+        with:
+          tool: cargo-llvm-cov@0.9.4
+      # xtask stays in the run (llvm-cov fails when no object has coverage data, as with stub
+      # crates only); coverage-check ignores everything outside crates/.
+      - name: Measure line coverage
+        run: >-
+          cargo llvm-cov --locked --workspace
+          --json --summary-only --output-path target/llvm-cov-summary.json
+      # Floors live in xtask/src/coverage_check.rs; a crate with no executable code passes.
+      - name: Apply the per-crate floors
+        run: cargo xtask coverage-check target/llvm-cov-summary.json
+
+  # The single check that branch protection requires (ADR-0005 §3).
+  ci:
+    name: ci
+    if: always()
+    needs: [token-is-read-only, rust, wasm-check, coverage]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: All jobs passed
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "Job results: $RESULTS"
+          for result in $RESULTS; do
+            [ "$result" = success ] || exit 1
+          done
