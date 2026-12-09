@@ -180,12 +180,18 @@ all in place.
   - unsupported keys raising errors;
   - hash tables built in different insertion orders giving identical bytes.
 
-### M0-06 · Canon reader and round-trip collision suite
+### M0-06 · Canon codec (`tc_core::canon`) and round-trip collision suite
 
-- **Deps:** impl M0-05. **Size:** S.
-- **Scope:** `crates/crosscheck/src/canon.rs` (decode and encode).
+- **Deps:** impl M0-05. **Size:** M.
+- **Scope:** `crates/core/src/canon/`: `CanonValue` (design note §3.3), `decode(&[u8])` (with
+  `serde_json`'s `float_roundtrip` enabled here), `encode` with an exact `%.17g` emulation, key
+  escapes, markers, and the flattened typed paths (§3.4). Pure and WASM-safe; `tc-core` gains
+  `serde` and `serde_json` and still depends on no `tc-` crate. `tc-crosscheck`, `tc-data`,
+  `tc-datagen` and the engine projection use it (design note 0001 §9).
 - **Acceptance:** Lua → Rust → Lua and Rust → Lua → Rust round-trips are byte-identical for these
-  cases: `"1"` vs `1`, `"#1"`, `"a/b"`, `"~"`, `"$f"`, nested `{}`, mixed tables, `-0`, ±2^53.
+  cases: `"1"` vs `1`, `"#1"`, `"a/b"`, `"~"`, `"$f"`, nested `{}`, mixed tables, `-0`, ±2^53;
+  `%.17g` output equals Lua's on the numerics corpus edge cases; a hard correctly-rounded parse
+  case is pinned; the codec builds for wasm32.
 
 ### M0-07 · Comparator, presence rules and tolerance
 
@@ -469,13 +475,16 @@ M0-16 is independent.
 
 ### M1-02 · Domain model and `ModSource` trait ∥
 
-- **Deps:** impl M0-01; gate M1-01. **Size:** M.
-- **Scope:** `crates/core/src/model/{modifier,mod_name,tag,flags,source,value}.rs` and
-  `crates/core/src/modsource.rs` (ADR-0001 §2 and §8). The serde boundary types are separate from
-  the internal types.
+- **Deps:** impl M0-01, M0-06; gate M1-01. **Size:** M (three PRs, design note 0001 §7).
+- **Scope:** `crates/core/src/model/{modifier,mod_name,tag,flags,source,value}.rs`,
+  `crates/core/src/modsource.rs` and the `RequestBudget` seam (ADR-0001 §2 and §8; design note
+  0001). Conversions to and from `tc_core::canon::CanonValue`; internal types never derive serde.
+  Typed tag payloads for the 7 M1 kinds only; the other 20 decode as `Unknown` (`Deferred`).
 - **Acceptance:**
-  - every mod in the M1-01 dump converts to the internal model and back to canon byte-identically;
-  - `Unknown` tags round-trip.
+  - every mod in the M1-01 dump converts to the internal model and back to canon byte-identically,
+    with no `UnexpectedShape` fallback for a typed kind (`xtask model-roundtrip`);
+  - `Unknown` tags (`UnrecognisedType`, `Deferred`, `UnexpectedShape`) round-trip byte-identically;
+  - the flag constants equal the dump's `ModFlag` and `KeywordFlag` tables, both ways.
 
 ### M1-03 · Stat ids, `OutStat`, collections and projection codegen
 
@@ -530,7 +539,8 @@ M0-16 is independent.
 
 - **Deps:** impl M1-02; gate M1-06. **Size:** M.
 - **Scope:** `crates/moddb`: storage, parent chain, mutations and every query, untagged, with the
-  traversal order documented in one place.
+  traversal order documented in one place; the per-entry `converted` state that `ConvertMod` reads
+  (PoB `ModDB.lua:92`, `:100`), written at the capture boundary.
 - **Acceptance:**
   - the untagged records of `L0-M1` are at 100%;
   - the order-independence property test uses **bounded generators** (values `k/2^10`,
@@ -808,7 +818,7 @@ tags, and live mode.
 | M2-03 | L1 generator v1 (Lua) | M1-12 / — | **Reads PoB directly in the harness**: ModCache, uniques and rares DBs, `data.itemMods` `tradeHashes` at 0.5, gem lines. Does not depend on M2-26 | At least 10,000 lines; deterministic | M |
 | M2-04 | L1 synthetic and tie cases (Lua) | M2-03 / — | Uses PoB's own `scan` upvalue to enumerate candidates: ambiguous, retry orders 1 and 2, unmatched suffix, no match, ties on index, end and pattern length; corpus **asserted disjoint from the `ModCache.lua` keys**; `tie_full` lines handled by the tie capture rule (design note §8.4) | Every case class has at least 50 lines; disjointness test; every `tie_full` line is either `order_dependent` (stable over 3 runs) or a known divergence listing observed results; `repro` stable | M |
 | M2-05 | Parser table dump and data types | M1-10 / — | `dump_parser.lua` (upvalues of `parseMod`); datagen `parser/*.json`, with function keys | Counts equal Lua's (`specialModList` 2,542) | M |
-| M2-06 | ModDb C: remaining tags | M1-08 / M1-06 (extended) | SkillType, SkillName, SkillId, SkillPart, SlotName, SocketedIn, ItemCondition, GemTag, MonsterTag, DistanceRamp, Limit, BaseFlag, ModFlagOr, KeywordFlagAnd, `globalLimit` interactions; extend the L0 generator | **All** L0 ModDB records (not only `L0-M1`) at 100% | M |
+| M2-06 | ModDb C: remaining tags | M1-08, M2-35 / M1-06 (extended) | SkillType, SkillName, SkillId, SkillPart, SlotName, SocketedIn, ItemCondition, GemTag, MonsterTag, DistanceRamp, Limit, BaseFlag, ModFlagOr, KeywordFlagAnd, `globalLimit` interactions; extend the L0 generator | **All** L0 ModDB records (not only `L0-M1`) at 100% | M |
 | M2-07 | Parser rule engine and driver | M2-01, M2-05, M1-28 / M2-03, M2-04 | Design note. Declarative rules from the tables; `scan` selection rules; order-1/order-2 retry; **cold path** (no oracle-seeded cache); cache tested separately; `RustModParser` charging lines and scan steps before the work and reserving before growth; parser-mode wiring in the roots | Static-rule L1 lines pass; synthetic tie, retry and no-match cases pass; cache-equivalence property; fallback-compiled-out self-test (an oracle-only line FAILs); aggregate work and peak-memory budget tests with thousands of valid lines on native and WASM; line coverage of at least 90% for the driver and `scan` | M |
 | M2-08 | Handler framework and combinators | M2-07 / M2-03 | Design note. `SpecialHandler` registry grouped by domain; binding to PoB pattern keys; combinator library (`per`, `while_`, `convert`, `gain_as`, `flag`, `extra_skill`, …); a test listing unbound function keys | Combinator unit tests; registry coverage report | M |
 | M2-09 | Forms A | M2-07 / M2-03 | INC, RED, MORE, LESS, BASE, FLAG, OVERRIDE, CHANCE; preFlag, skill name, modTag ×2, name, modFlag | Slice `M2-09` (L1 lines by form) ≥ 95% | M |
@@ -819,12 +829,13 @@ tags, and live mode.
 | M2-26 | Data dump v1 | M1-10 / — | Bases, uniques, rares, item mods, runes, gems, skills, SkillStatMap; `$fn` keys | Deterministic; manifest counts | M |
 | M2-27 | L3 generator (Lua) | M2-26 / — | Uniques and rares DBs plus fixture items, every variant | Deterministic | S |
 | M2-28 | Item parser A | M2-26 / M2-27 | `tc-item`: text → `Item` (header, rarity, base, quality, sockets, runes, variants, prefixes, ranges); untrusted-input limits | L3 parsed fields ≥ 95%; fuzz | M |
-| M2-29 | Item parser B | M2-28 / M2-27 (+ M2-07 for parser mode) | Ranges, local mods, armour and weapon data; mod lines through `&dyn ModSource` | L3 100% oracle mode, ≥ 90% parser mode | M |
-| M2-30 | Setup stage: gear | M2-29, M1-17 / M2-32 | Design note. Slot assignment, item mods, item spirit | Slice `M2-30` (setup records) 100% | M |
+| M2-29 | Item parser B | M2-28 / M2-27 (+ M2-07 for parser mode) | Ranges, local mods, armour and weapon data; mod lines through `&dyn ModSource`; typed `Global` tag payload | L3 100% oracle mode, ≥ 90% parser mode | M |
+| M2-30 | Setup stage: gear | M2-29, M1-17 / M2-32 | Design note. Slot assignment, item mods, item spirit; `Modifier` gains the optional `source_slot`/`source_slot_num` (read by PoB, `CalcSetup.lua:1519`, `:2191`); typed `DisablesItem`, `InSlot` and `SlotNumber` tag payloads | Slice `M2-30` (setup records) 100% | M |
 | M2-31 | Gear-dependent defence stages | M2-30 / M2-32 | Armour, evasion, ES, ward from gear; block and spell block; reuses `Scaler` | Slice `M2-31` 100%. **Key list:** `/Armour`, `/Evasion`, `/EnergyShield`, `/Ward`, `/BlockChance`, `/SpellBlockChance`, `/BlockChanceMax`, `/SpellBlockChanceMax`, plus any further keys listed in `slices/M2-31.toml`. **Excluded:** damage-taken conversion, mitigation and EHP (M5) | M |
 | M2-32 | Gear fixtures and slices | M0-10 / — | At least 30 L4 fixtures, including attributed ports from `TestDefence`, `TestItemMods` and `TestItemParse`; slices `M2-30`, `M2-31`, `M2-09`, `M2-10` and the group slices | `repro` stable | M |
 | M2-33 | Live mode v1 | M1-21 / — | `oracle.lua` server (with `request_id`) on the live argv (`-i`); Rust client (restart, timeout, size limits); credential-free nightly job (`permissions: {}`); BASE-code reporting job that validates run identity and artefacts | Verifies all goldens; a container kill is recovered; drift issue filed by the reporting job only; owns example `oracle-requests` | M |
 | M2-34 | Passive node stage | M2-07 / M1-12 | Node stat combination (behaviour reference `PassiveTree.lua` `ProcessStats`, lines 467–546) | L2 parser mode ≥ 95% | M |
+| M2-35 | Typed payloads for the 14 `EvalMod` tag kinds of M2-06 | M1-02 / M1-01 | SkillType, SkillName, SkillId, SkillPart, SlotName, SocketedIn, ItemCondition, GemTag, MonsterTag, DistanceRamp, Limit, BaseFlag, ModFlagOr, KeywordFlagAnd: payloads under design note 0001's rules (exact or fall back); hand-corpus lines move from `Deferred` to typed | `xtask model-roundtrip` on the dump shows no `UnexpectedShape` fallback for these kinds; unit and property tests as in note 0001 §6 | M |
 
 **Handler groups.** Domains, with their PoB behaviour reference. The `specialModList` line numbers
 are at the pin and are informative; the authority is `meta/parser_sections.toml`.
@@ -868,7 +879,7 @@ where PoB has no reliable boundary, then end to end. Multi-skill FullDPS is not 
 |---|---|---|---|---|---|
 | M3-01 | Line capture points (Lua) | M0-13, M0-11 / M3-17 | `line` capture points in `capture_points.toml`: `debug.sethook` at pinned `file:line`, source fingerprint, named locals via `debug.getlocal` (missing local is an error), instance keys with hand and occurrence; `--check` disables a point on fingerprint mismatch | On the pass-validation fixtures, every offence point produces **exactly the pinned** instance keys from `fixtures-inventory/instances/` (main and off hand, both skills, minion and enemy); fingerprint-mismatch test; traced output equals untraced | M |
 | M3-02 | Injected `StageCtx` testkit | M3-23, M1-14 / M3-17 | `tc_engine::testkit::ctx_from_checkpoint`; `injected` crosscheck mode with entry and exit points per slice | Round-trip test on 3 fixtures: injected state re-projected equals the entry capture; a slice whose entry or exit point lacks an instance is rejected; eval kind `injected` added to `kinds.toml` | M |
-| M3-03 | Skill data types and embedded-function registry | M2-26 / — | `tc-data` skills, gems and stat maps; registry keyed by `$fn` | Every `$fn` is implemented or listed in `known-unported.toml` | M |
+| M3-03 | Skill data types and embedded-function registry | M2-26 / — | `tc-data` skills, gems and stat maps (stat-map templates as their own type with an optional value, never a nil-valued `Modifier`); registry keyed by `$fn` | Every `$fn` is implemented or listed in `known-unported.toml` | M |
 | M3-04 | Setup: skill groups and gem resolution | M3-03, M1-17 / M3-24 | Design note. Skill-setup stages (behaviour reference: `CalcSetup.lua` skill section, `getGemModList`, `processGrantedEffect`) | Slice `M3-04` setup records 100% | M |
 | M3-05 | Setup: supports | M3-04 / M3-24 | Support application (behaviour reference: `applyGemMods`, `addBestSupport`) | Slice `M3-05` 100% | M |
 | M3-06 | Active skill A | M3-04 / M3-24 | Typed `Skill` construction, weapon flags, skill cfg (behaviour reference: `CalcActiveSkill.lua` `createActiveSkill`, `getWeaponFlags`) | Skill identity and flags equal `main_skill` and trace v2 state | M |
@@ -888,7 +899,7 @@ where PoB has no reliable boundary, then end to end. Multi-skill FullDPS is not 
 | M3-20 | L6 ops and generators | M2-33, M1-11 / — | **Owns `tc_build::ops`** (Rust; `alloc` requires an adjacent node, so no pathing) and op application in `oracle.lua`; seeded generators | Both engines apply identical ops to the same base (state equality test); owns example `l6-ops` | M |
 | M3-21 | Signature minimiser, replay fixtures, promotion | M3-20 / — | Failure signature; ddmin; re-verify on both engines; `replay.v1`; promote with hash and consent checks | A planted bug minimises to one op with the same signature; an L5-derived repro without consent is refused; owns example `replay` | M |
 | M3-22 | Strict all-examples gate | M3-21, M3-20, M2-33, M1-15, M1-06 / — | Switch `cargo xtask doc-examples` to strict mode: every owner must be in `landed.toml`, every marked example must validate | Strict check green; a planted invalid example and an unlisted owner each fail it | S |
-| M3-23 | Trace v2: state capture (Lua) | M3-01 / M3-17 | At injection points: modDB layers, conditions, multipliers, stats, the instance's skill flags, cfg, data, skill modList and weapon data per hand, and the point's named locals; `schema/trace.v2.json` | Valid; traced output equals untraced; on every M3-17 fixture, each injection point captures state for exactly the pinned instance keys | M |
+| M3-23 | Trace v2: state capture (Lua) | M3-01 / M3-17 | Decides the representation of gapped tag lists if captured runtime mods contain them (design note 0001 §9). At injection points: modDB layers, conditions, multipliers, stats, the instance's skill flags, cfg, data, skill modList and weapon data per hand, and the point's named locals; `schema/trace.v2.json` | Valid; traced output equals untraced; on every M3-17 fixture, each injection point captures state for exactly the pinned instance keys | M |
 | M3-24 | Offence slices (capture-dependent) | M3-17, M3-08 / M3-01, M3-23 | Slices `M3-04`…`M3-16`: setup and end-to-end slices, and injected slices with their entry and exit capture points, instance keys, required-present and required-absent keys; coupled-block declarations from the M3-08 design note | Every injected slice's entry and exit points produce exactly the pinned instance keys on every listed fixture; schemas validate | M |
 
 ---
@@ -950,7 +961,7 @@ its slice, created by M5-27.
 | ID | Title | Deps (impl / gate) | Size |
 |---|---|---|---|
 | M5-01 | Mechanic discovery manifest and checker: `xtask mechanics discover` extracts a pin-specific manifest (ConfigOptions variables, SkillTypes, mod names produced at L1, `Flag`/`Condition`/`Multiplier` names read in `Calc*.lua`, output writers, parser sections) into `meta/mechanic_discovery.toml`; the checker requires every entry to be mapped to supported, reviewed deferral or justified non-mechanic, and verifies positive/control pairs differ in PoB | M0-13, M2-05 / — | M |
-| M5-02 | Buffs and auras stages | M3-16 / M5-27 | M |
+| M5-02 | Buffs and auras stages, with typed `GlobalEffect` and `IgnoreCond` tag payloads | M3-16 / M5-27 | M |
 | M5-03 | Curses and debuffs stages | M5-02 / M5-27 | M |
 | M5-04 | Charges and misc stages | M1-18 / M5-27 | M |
 | M5-05 | Reservation stage (full) | M3-07 / M5-27 | M |

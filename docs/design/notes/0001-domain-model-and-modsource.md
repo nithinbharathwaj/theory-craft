@@ -1,6 +1,7 @@
 # 0001 · Domain model and `ModSource` (M1-02)
 
-- Status: proposed (phase 1: design only; no production code until this note is approved)
+- Status: approved with changes (architect review, 2026-12-09; see §9, which overrides earlier
+  sections where they differ)
 - Task: PLAN M1-02 (consumed by M1-03, M1-07, M1-08, M1-10, M1-13)
 - Binding: ADR-0001 §2 and §8, ADR-0005 §1, `docs/standards/{rust,architecture}.md`,
   `docs/design/crosscheck.md` §3
@@ -24,6 +25,8 @@ Vocabularies (each list is complete at the pin; the reviewer can check them agai
   helpers (`Global.lua:123`, `HIGH_MASK_53`).
 - **`KeywordFlag` (30 bits).** `Global.lua:270-306`, including `MatchAll = 0x40000000` (`:306`),
   whose semantics are in `MatchKeywordFlags` (`Global.lua:317`).
+- **Mod names with a prefix.** Only `Condition:` and `Multiplier:` (`ModStore.lua:21-28`); `PerStat`
+  is a tag type, not a mod-name prefix.
 - **Tag types (27).** The 25 in `ModTools.lua:23` plus `Condition` (`ModTools.lua:26`) and
   `PerStat` (`ModTools.lua:32`). 21 are evaluated in `ModStoreClass:EvalMod`
   (`ModStore.lua:490-1084`): Multiplier `:496`, MultiplierThreshold `:574`, PerStat `:605`,
@@ -58,7 +61,8 @@ Vocabularies (each list is complete at the pin; the reviewer can check them agai
   order and must not reach a result (rust.md, "State and determinism").
 - **`ModFlags`, `KeywordFlags`**: `u64` bitflags (crate `bitflags` 2, no default features) with
   PoB's names and exact values, including both masks. Unknown bits are kept (`from_bits_retain`),
-  never dropped. The constants are written by hand because code refers to them by name. A test
+  never dropped. Note that `WeaponMask = 0x0000000F5FFF0000` deliberately excludes the `Warstaff`
+  bit (`0x20000000`); the constant is copied, never "fixed". The constants are written by hand because code refers to them by name. A test
   checks them, both ways, against the `ModFlag` and `KeywordFlag` tables in the M1-01 dump (§6).
 - **`Source`**: a newtype over the PoB string, with `category() -> Option<&str>` returning the first
   maximal run of non-`:` characters, as `[^:]+` does (so `":x"` gives `x`, and `""` gives `None`).
@@ -76,16 +80,18 @@ Vocabularies (each list is complete at the pin; the reviewer can check them agai
     `-0`, `±inf` and NaN are values like any other, and no normalisation happens here.
 - **`Tag`**: `struct Tag { kind: TagKind, global_limit: Option<GlobalLimit>, unscalable: bool }`.
   The fields that PoB reads on every tag sit beside the kind instead of being repeated in 27
-  payloads (open question Q2). `TagKind` has one variant per PoB tag type, each with a typed
-  payload, plus `Unknown(RawTag)`.
+  payloads (§9, Q2). They are decoded from **every** tag, `Unknown` included, because PoB applies
+  them whatever the type (`ModStore.lua:84-88`, `:1071-1082`); they are removed from the raw table
+  and re-inserted on encode. `TagKind` has a typed variant for each kind M1 evaluates (the 7 below)
+  plus `Unknown(RawTag)`; the other 20 kinds are typed by the task that first consumes them (§9).
 - **`RawTag { table: LuaTable, reason: Fallback }`** keeps the whole tag table, `type` included,
-  so it round-trips byte for byte. `Fallback` is either `UnrecognisedType` or
-  `UnexpectedShape { field }`. The reason is never encoded; M1-08 uses it to word the diagnostic
+  so it round-trips byte for byte. `Fallback` is `UnrecognisedType`, `Deferred` (a PoB tag type
+  whose payload is not modelled yet; see §9) or `UnexpectedShape { field }`. The reason is never encoded; M1-08 uses it to word the diagnostic
   that ADR-0001 §2 requires.
-- **`Modifier { name, kind, value, flags, keyword_flags, source: Option<Source>, tags:
-  SmallVec<[Tag; 2]> }`**, as in ADR-0001 §2. Tags keep their `1..n` order. A unit test pins
-  `size_of::<Tag>()`, and any payload larger than that budget is boxed (clippy
-  `large_enum_variant`).
+- **`Modifier { name, kind, value, flags, keyword_flags, source: Option<Source>, tags: Box<[Tag]> }`**
+  (ADR-0001 §2 as amended). Tags keep their `1..n` order and are immutable after construction; a mod
+  without tags allocates nothing. A unit test pins `size_of::<Tag>()` and `size_of::<Modifier>()`,
+  and any payload larger than the tag budget is boxed (clippy `large_enum_variant`).
 
 **Typed payloads are exact, or they fall back.** A payload models PoB's semantic states, not its
 keys:
@@ -119,40 +125,41 @@ M1 payloads (fields from the EvalMod lines above; this is what M1-08 needs):
 | `PercentStat` | `actor`, `stats`, `percent: Option<Amount>`, `floor`, `limit`, `base` |
 | `StatThreshold` | `stats`, `threshold: StatAmount` (`threshold \| thresholdStat`), `threshold_percent: Option<Amount>`, `upper` |
 
-The other 20 kinds follow the same rules. Their fields come from their EvalMod branch or from the
-consumer cited in §1, for example `SkillName { names: NameSet, include_transfigured, summon_skill }`,
+The other 20 kinds are **not typed in M1-02** (§9): they decode to `Unknown` with reason
+`Deferred`, losslessly, and their owning tasks type them under the same rules. Their fields will come
+from their EvalMod branch or from the consumer cited in §1, for example `SkillName { names: NameSet, include_transfigured, summon_skill }`,
 `ModFlagOr { flags: ModFlags }`, `KeywordFlagAnd { flags: KeywordFlags }`, and `GlobalEffect
 { effect_type, effect_name, … }`. Stat names in tags (`stat`, `statList`, `thresholdStat`) are PoB
 *output* names read through `GetStat`. They get a separate opaque `OutputName`, not `StatId`, which
-names mod stats (Q3).
+names mod stats; the M1 payloads `PerStat`, `PercentStat` and `StatThreshold` are its consumers, and
+M1-03 resolves it to `OutStat` (§9, Q3).
 
-## 3. Serde boundary and byte-identical canon
+## 3. Canon boundary and byte-identical round trip
 
-**Boundary type.** `model/wire.rs` defines `CanonValue`, the decoded nested form of
-crosscheck.md §3.3:
+**Boundary type.** The canon codec is `tc_core::canon` (owned by M0-06; §9, Q1): `CanonValue`, the
+decoded nested form of crosscheck.md §3.3, with `canon::decode(&[u8])` and `canon::encode(&CanonValue)`:
 
 - `Number(f64)`, `Bool`, `Str`, `Array(Vec<_>)`, `Object(BTreeMap<CanonKey, _>)`, `Empty`
   (`{"$t":"empty"}`) and `Function { site, key }`;
 - the markers `{"$f":"-0"|"inf"|"-inf"|"nan"}` decode to the matching `Number`;
 - keys are unescaped (`~0 ~1 ~2 ~3`), and `#k` becomes `CanonKey::Int(k)`.
 
-It implements `serde::Deserialize`, so `tc-data` reads mods from bytes with no extra step. The
-internal types never derive serde. The conversions are `TryFrom<&CanonValue> for Modifier`, which
-fails closed, and `From<&Modifier> for CanonValue`, which cannot fail. Both live in `wire.rs` and
-`modifier.rs`, so the format is in one place.
+M1-02 does not define the codec. It adds the model conversions, `TryFrom<&CanonValue> for Modifier`,
+which fails closed, and `From<&Modifier> for CanonValue`, which cannot fail, in `model/modifier.rs`
+and `model/tag.rs`. The internal types never derive serde.
 
 **Why the bytes are identical.** Bytes → `CanonValue` → `Modifier` → `CanonValue` → bytes is the
 identity, because each step holds an invariant:
 
 1. **Key order.** The model stores no object-key order. The canon encoder sorts encoded keys by
    bytes (§3.3), so encoding is a function of the tree alone. The only order that matters is
-   sequence order: tags (`#1..#n`) and arrays, which the model keeps in `SmallVec`/`Vec` index
+   sequence order: tags (`#1..#n`) and arrays, which the model keeps in boxed-slice/`Vec` index
    order, and which is never re-sorted (§3.5). An array comes back as an array because its keys are
    exactly `1..n`; a table with gaps comes back as an object with `#k` keys.
 2. **Numbers.** Values are carried as `f64` bit patterns, and the canon encoder formats them with
-   `%.17g`, which identifies every finite double uniquely. Decoding must be correctly rounded: Rust
-   `str::parse::<f64>` is, but `serde_json` is not by default, so `tc-data` turns on its
-   `float_roundtrip` feature, and a test pins a known hard case. `-0` and the non-finite values go
+   `%.17g`, which identifies every finite double uniquely. Decoding must be correctly rounded:
+   `tc_core::canon` enables `serde_json`'s `float_roundtrip` itself, so no caller can forget it, and
+   M0-06 pins a known hard case. `-0` and the non-finite values go
    through the markers. A NaN payload is not contractual and always encodes as `"nan"`.
 3. **Flags.** Decoding accepts only integers in `[0, 2^53]`; they convert to `u64` and back to
    `f64` exactly.
@@ -160,17 +167,17 @@ identity, because each step holds an invariant:
    is closed: anything else fails with `Error::InvalidMod { path, problem }`, where `path` is the
    canon path, for example `/#2/value/mod/flags` (it is a data path, not user data).
 
-The **byte** encoder is M0-06's `tc_crosscheck::canon`. `tc-core` never formats canon bytes, so
-the byte-level test lives in `tc-crosscheck` (a normal dependency on `tc-core`, which ADR-0005
-allows). Inside `tc-core`, tests compare trees, with `f64` compared by bits. Given a deterministic
-encoder, that is the same check (Q1).
+The byte encoder is `tc_core::canon::encode` (M0-06), so the byte-level round trip is a `tc-core`
+integration test and needs no other crate.
 
 **Fails closed at the pin** (these are not dump mods; see Q5):
 
 - **tags with gaps.** `NewMod(…, ModFlag.Attack, nil, {tag})` stores the tag at `[2]` with `[1]`
   nil (`CalcPerform.lua:1371`), and EvalMod's `ipairs` never sees it;
-- **runtime annotations.** `converted` (`ModDB.lua:100`) and `sourceSlot` (`Item.lua:2572`);
-- **a nil `value`.** This occurs in stat-map templates (`SkillStatMap.lua:1366`).
+- **runtime annotations.** `converted` (`ModDB.lua:100`, read at `:92`) and `sourceSlot`
+  (`Item.lua:2572`, read at `CalcSetup.lua:2191`). Both are read by PoB, so they are semantic, not
+  noise; §9 (Q5) assigns them;
+- **a nil `value`.** This occurs in stat-map templates (`SkillStatMap.lua:1366`), which are not mods.
 
 ## 4. `ModSource` (`crates/core/src/modsource.rs`)
 
@@ -209,25 +216,19 @@ crates/core/src/
   lib.rs            re-exports; Error
   model/mod.rs      Modifier, ModKind re-exports
   model/modifier.rs Modifier, ModKind, canon conversions for the mod table
+  canon/            CanonValue, decode, encode, typed paths   (M0-06, not this task)
   model/mod_name.rs ModName, StatId, VarId (opaque until M1-03), OutputName
-  model/tag.rs      Tag, TagKind, payloads, RawTag, Fallback, ActorLink, VarSet, Amount, …
+  model/tag.rs      Tag, TagKind, M1 payloads, RawTag, Fallback, ActorLink, VarSet, Amount, …
   model/flags.rs    ModFlags, KeywordFlags
   model/source.rs   Source
   model/value.rs    ModValue, LuaTable, TableKey, FnRef
-  model/wire.rs     CanonValue, CanonKey, Deserialize   (boundary; beyond the PLAN list, see §3)
   modsource.rs      ModSource, ParseResult
   budget.rs         RequestBudget placeholder           (seam, §4)
 ```
 
-New `tc-core` dependencies:
-
-- `serde` (no derive; a hand-written `Deserialize` for the markers);
-- `thiserror` (the crate error);
-- `smallvec` (ADR-0001 §2);
-- `bitflags` 2 (flag operations and `Debug` without hand-written boilerplate).
-
-All four are MIT or Apache, no-std capable, and WASM-safe. `proptest` and `serde_json` are
-dev-dependencies only.
+New `tc-core` dependencies from M1-02: `thiserror` (the crate error) and `bitflags` 2 (flag
+operations and `Debug`). `serde` and `serde_json` (with `float_roundtrip`) arrive with M0-06's
+codec. **No `smallvec`** (§9). All are MIT or Apache and WASM-safe. `proptest` is a dev-dependency.
 
 ## 6. Test plan
 
@@ -252,18 +253,19 @@ dev-dependencies only.
 - `size_of::<Tag>()` is pinned.
 
 **Byte-level hand corpus.** This stands in until the dump exists, and stays afterwards. The file
-`crates/crosscheck/tests/data/model_corpus.jsonl` holds one canon-encoded mod per line. It covers:
+`crates/core/tests/data/model_corpus.jsonl` holds one canon-encoded mod per line. It covers:
 
 - every `ModKind`, every flag bit and both masks;
 - `source` absent and present;
 - every value leaf and marker, including a nested mod and a `$fn`;
-- each of the 27 tag types with all their fields;
+- each of the 7 typed tag kinds with all their fields, and each of the 20 deferred kinds as
+  `Deferred`;
 - multiple tags in order;
 - an `Unknown` type;
 - a known type with an extra field.
 
-The test in `crates/crosscheck/tests/model_roundtrip.rs` decodes each line with
-`tc_crosscheck::canon`, converts it to the model and back, re-encodes it and asserts byte equality.
+The test in `crates/core/tests/model_roundtrip.rs` decodes each line with `tc_core::canon`,
+converts it to the model and back, re-encodes it and asserts byte equality.
 It also asserts the expected `Unknown` and fallback count per line. The corpus checks itself: a
 line that is not canonical cannot pass.
 
@@ -273,33 +275,31 @@ does the following:
 
 - finds every mod table at the JSON paths that M1-01's output schema declares;
 - runs the same function as the corpus test;
-- fails on zero mods, on any byte difference, and on any **known-type** fallback;
+- fails on zero mods, on any byte difference, and on any `UnexpectedShape` fallback of a typed kind
+  (`Deferred` is counted, not failed);
 - prints the count per `ModKind` and `TagKind`, so the vocabulary coverage is visible.
 
 It also checks the dump's `ModFlag` and `KeywordFlag` tables against `flags.rs`. The last M1-02 PR
 (or M1-01's, whichever lands second) runs it in the harness and pastes the output. M1-10 then calls
-the same function inside `datagen`, so every `data regen` and the nightly `data-drift` job keep
-enforcing it.
+the same public `tc-core` API inside `datagen` (the conversion it performs anyway), so every `data
+regen` and the nightly `data-drift` job keep enforcing it; no helper is shared between xtask and
+datagen.
 
 **`Unknown` round-trip.** The corpus and the properties include `UnrecognisedType` tags (with
 nested tables, arrays and markers in their fields) and `UnexpectedShape` tags of every known kind.
 Each must come back byte-identical and keep its `Fallback` reason.
 
-## 7. PR split (each about 550 changed lines, tests included)
+## 7. PR split (each at most about 550 changed lines, tests included)
 
-1. **M1-02a, core model.** Adds:
-   - `wire`, `value`, `flags`, `source`, `mod_name`, `modifier`, `error`;
-   - `Tag` with only `Unknown` and the shared fields;
-   - `modsource` and `budget`;
-   - unit tests and the property tests at tree level.
-
-   This unblocks M1-07 and M1-10.
+1. **M1-02a, core model.** `value`, `flags`, `source`, `mod_name` (with `OutputName`), `modifier`,
+   `error`; `Tag` with the shared fields and `Unknown` only; `modsource` and `budget`; unit tests and
+   tree-level property tests. Unblocks M1-07 and M1-10.
 2. **M1-02b, M1 tags.** The 7 M1 payloads with `ActorLink`, `VarSet`, `StatSet`, `Amount`,
-   `LimitMode`, the fallback rules and their tests. This unblocks M1-08.
-3. **M1-02c, remaining tags and acceptance.** The other 20 payloads, the hand corpus and its
-   byte-level test (needs M0-06), and `xtask model-roundtrip` with the flag-table check.
+   `LimitMode`, the fallback rules (including `Deferred`) and their tests. Unblocks M1-08.
+3. **M1-02c, acceptance.** The hand corpus and its byte-level test, and `xtask model-roundtrip`
+   with the flag-table check, run against the M1-01 dump.
 
-## 8. Open questions for the architect
+## 8. Open questions for the architect (answered in §9)
 
 - **Q1 · Canon tree ownership.** This note puts `CanonValue` in `tc-core`, and M0-06's codec
   should decode and encode that type rather than a second tree. Should the codec itself move into
@@ -318,3 +318,65 @@ Each must come back byte-identical and keep its `Fallback` reason.
   `sourceSlot` in the model?
 - **Q6 · `ModSource` bounds.** Is `Send + Sync` with `&mut RequestBudget` right, or should the
   budget be a shared handle?
+
+## 9. Review decisions (architect, 2026-12-09)
+
+Verdict: **approved with changes.** The vocabulary citations were spot-checked at `0ed218c5` and are
+correct: the 11 mod types (`ModTools.lua:20-21`, `:50`; dispatch in `ModStore.lua:182-195`
+`Combine`), the 33 `ModFlag` names (31 bits, masks at `:243` and `:268`), the 30 `KeywordFlag`
+names (`MatchAll` at `:306`, `MatchKeywordFlags` at `:317`), the 25 + 2 tag types, and the 21
+`EvalMod` branches (line numbers as cited). The gapped-tag case (`createMod` treats a `nil`
+keyword-flags argument as the first tag, `ModTools.lua:57-73`) is confirmed. The changes below are
+already applied to §§1–7.
+
+- **Q1 · Canon codec: in `tc-core`, as its own module, owned by M0-06.** `tc_core::canon` holds
+  `CanonValue`, decode, encode (with an exact `%.17g` emulation) and the flattened typed paths of
+  crosscheck.md §3. It has four consumers: `tc-data` (decode), `tc-engine` projection (paths, M1-15),
+  `tc-crosscheck` (both) and `tc-datagen` (encode), and engine-side crates may not depend on
+  `tc-crosscheck`. It is a module, not `model/wire.rs`, because the format is broader than mods. It
+  is not a new crate, which would break the "tc-core depends on no `tc-` crate" rule for no gain.
+  `tc_core::canon` enables `serde_json/float_roundtrip` itself. **M0-06 becomes an implementation
+  dependency of M1-02**, not only a gate dependency, because M1-02's conversions compile against
+  `CanonValue`; one module has one owner. M0-06 grows to size M. (Overrules "gate dep" and
+  "`wire.rs`".)
+- **Q2 · Tag is a struct.** `Tag { kind: TagKind, global_limit, unscalable }`, because PoB reads
+  those fields on every tag whatever its type. The shared fields are decoded from `Unknown` tags too
+  (§2). ADR-0001 §2 is amended.
+- **Q3 · Opaque ids now; `OutputName` kept.** `StatId` and `VarId` are opaque, string-backed and not
+  `Ord`; M1-03 swaps the representation. `OutputName` **is** needed now: its consumers are the M1 tag
+  payloads `PerStat`, `PercentStat` and `StatThreshold`, which name output stats, not mod stats.
+  Reusing `StatId` would merge two namespaces. M1-03 resolves `OutputName` to `OutStat`. (Overrules
+  "no `OutputName`": the consumer exists.)
+- **Q4 · Flags hand-written, checked against the dump both ways.** No codegen.
+- **Q5 · Fail closed now; owners assigned.**
+  - `sourceSlot` (and `sourceSlotNum`, `CalcSetup.lua:1519`) are read by PoB (`CalcSetup.lua:2191`),
+    so they become an optional typed field on `Modifier`, added by **M2-30** (gear setup), the first
+    task whose setup mods carry them.
+  - `converted` is **ModDb entry state**, not a property of the mod: **M1-07** stores it per entry
+    (it changes what `ConvertMod` matches, `ModDB.lua:92`) and writes it at the capture boundary
+    (L0 results, `mods.json`).
+  - Gapped tags occur only in mods that calc code builds at runtime; **M3-23** (state capture) decides
+    their representation if captured state contains them. Until then they fail closed.
+  - A `nil` value occurs only in stat-map templates, which are not mods; **M3-03** models templates
+    as their own type with an optional value. `Modifier` never gets a nil value.
+- **Q6 · `&mut RequestBudget`** with a `Send + Sync` trait and `&self`. Each request owns its budget;
+  parallel callers (M6) use one budget per request. No shared handle.
+- **PR split: right, with a smaller third PR.** The 3-PR split stands, but only the 7 M1 tag kinds
+  are typed in M1-02. Typing the other 20 now would be machinery ahead of need. They decode to
+  `Unknown { reason: Deferred }`, losslessly, and are typed by their consumers: the 14 `EvalMod`
+  kinds in the new task **M2-35** (before M2-06); `DisablesItem`, `InSlot` and `SlotNumber` in
+  **M2-30**; `Global` in **M2-29**; `GlobalEffect` and `IgnoreCond` in **M5-02**.
+- **Dependencies.** `thiserror` and `bitflags` are justified. **`smallvec` is dropped**: tags are
+  built once at setup and never grow, a `Box<[Tag]>` costs nothing for the common tag-less mod, and
+  two inline `Tag`s would make every `Modifier` larger on the ModDb hot path. It can return only with
+  a criterion result from M1-07's bench. ADR-0001 §2 is amended accordingly. `serde`/`serde_json`
+  belong to M0-06's codec.
+- **`xtask model-roundtrip` is the right home.** It needs the uncommitted raw dump and runs in the
+  harness context, which is dev tooling (`anyhow`). M1-10's `datagen` performs the same conversion
+  through the public API anyway; no shared helper crate is created.
+- **Machinery ahead of need, otherwise:** the empty `RequestBudget` seam is acceptable (it keeps the
+  `ModSource` signature stable across M1-13 and M1-14 and has no behaviour). `Source` stays a
+  newtype; typed sources wait for the rule of three. Nothing else to cut.
+- **Correction to ADR-0001 §2:** `ModName` lists `PerStat(StatId)`, but `PerStat` is a tag type, not
+  a mod-name prefix. `ModName` is `Stat | Condition | Multiplier`. ADR-0001 §2 is amended.
+

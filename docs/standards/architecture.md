@@ -7,7 +7,7 @@ and gates). Reviewers check every PR against the boundaries and recipes below.
 
 | Crate | Owns | Must not |
 |---|---|---|
-| `tc-core` | Typed domain model (`StatId`, `ModName`, `Modifier`, `Tag`, flags, `OutStat`, collections), `ModSource` trait, `RequestBudget`, pure `calc` blocks (`pob_math`, `Scaler`, `ConversionMatrix`, `DamageTypeMap`, pools) | depend on any other `tc-` crate, or query a `ModDb` |
+| `tc-core` | Typed domain model (`StatId`, `ModName`, `Modifier`, `Tag`, flags, `OutStat`, collections), the canon codec (`tc_core::canon`), `ModSource` trait, `RequestBudget`, pure `calc` blocks (`pob_math`, `Scaler`, `ConversionMatrix`, `DamageTypeMap`, pools) | depend on any other `tc-` crate, or query a `ModDb` |
 | `tc-moddb` | ModDB storage and exact query semantics, actor links and routing, ModDB-backed calc adapters (`calc_val`, `calc_mod`) | know about stages, skills or the UI |
 | `tc-luapat` | Lua 5.1 pattern matching behind `PatternMatcher` | be used outside `tc-modparser` |
 | `tc-data` | Typed game data loaded from bytes; `OracleModSource` | calculate anything |
