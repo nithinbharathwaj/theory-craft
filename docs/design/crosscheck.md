@@ -169,9 +169,20 @@ run, a `../` path, an absolute path and a sha256 mismatch are rejected.
 | `+0` | `0` |
 | `-0` | `{"$f":"-0"}` |
 | `+inf`, `-inf`, NaN | `{"$f":"inf"}`, `{"$f":"-inf"}`, `{"$f":"nan"}`. NaN payload and sign are **not** preserved and are not contractual |
-| boolean, string | JSON boolean, string. Strings are passed through byte-for-byte; invalid UTF-8 is an error |
+| boolean, string | JSON boolean, string. Strings are written byte-for-byte except for the escapes below; invalid UTF-8 is an error |
 | empty table | `{"$t":"empty"}`. Lua cannot tell an empty array from an empty object, so there is exactly one explicit shape |
 | function | `{"$fn":"<file relative to PoB src/>:<linedefined>","key":"<stable key>"}` |
+
+These byte rules are binding on both sides:
+
+- **Compact output.** No whitespace anywhere: no space after `:` or `,`, and no newline.
+- **String escapes** (RFC 8785 §3.2.2.2). They apply to every JSON string, including encoded keys,
+  typed paths and the strings inside `$fn`:
+  - `"` becomes `\"` and `\` becomes `\\`;
+  - U+0008, U+0009, U+000A, U+000C and U+000D become `\b`, `\t`, `\n`, `\f` and `\r`;
+  - every other character from U+0000 to U+001F becomes `\u00xx`, with lowercase hex (`\u001b`);
+  - every other character is written raw, including `/`, U+007F, U+2028, U+2029 and all
+    non-ASCII text.
 
 ### 3.2 Table keys
 
@@ -180,7 +191,10 @@ run, a `../` path, an absolute path and a sha256 mismatch are rejected.
   2. `/` becomes `~1`;
   3. a leading `#` becomes `~2`;
   4. a leading `$` becomes `~3`.
-- An integer key `k` (with `|k| <= 2^53`) is encoded as `#k`.
+- An integer key `k` (with `|k| <= 2^53`) is encoded as `#k`, where `k` is plain decimal: an
+  optional `-`, then digits with no leading zero and no `+`. Zero is `#0`; a key of `-0` is the same
+  table slot and is also written `#0`. `#-0`, `#01` and `#+1` are never produced, and the decoder
+  rejects them.
 - Any other key type is an **encoding error** (fail closed): a non-integer number, a boolean or a
   table.
 
@@ -189,7 +203,9 @@ run, a `../` path, an absolute path and a sha256 mismatch are rejected.
 This form is used for data, mods and `mods.json`.
 
 - A table whose keys are exactly `1..n` (`n ≥ 1`) is a JSON array, in index order.
-- Any other non-empty table is a JSON object with encoded keys, sorted by byte order.
+- Any other non-empty table is a JSON object with encoded keys, sorted by the UTF-8 bytes of the
+  §3.2-encoded key, before JSON string escaping. For example, the key U+0001 (written `\u0001`)
+  sorts before a tab (written `\t`), and `a"` (written `a\"`) sorts before `a#`.
 
 ### 3.4 Flattened form
 
