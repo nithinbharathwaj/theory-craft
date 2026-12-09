@@ -13,6 +13,7 @@ outputs = [".cache/harness/hello"]
 [scripts.test_canon]
 kind = "batch"
 args = []
+outputs = [".cache/harness/test_canon"]
 
 [scripts.oracle]
 kind = "live"
