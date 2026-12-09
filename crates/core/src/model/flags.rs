@@ -1,0 +1,149 @@
+//! `ModFlags` and `KeywordFlags` with PoB's exact bit values.
+//!
+//! The constants are written by hand because code names them; the M1-01 dump check compares
+//! them with PoB's tables in both directions (design note 0001 §6). Unknown bits are kept.
+
+// Behaviour reference: Data/Global.lua ModFlag, KeywordFlag (lines 231-306) @ 0ed218c5
+
+bitflags::bitflags! {
+    /// What a mod applies to: damage modes, sources and weapon types (PoB `ModFlag`).
+    #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+    pub struct ModFlags: u64 {
+        /// PoB `ModFlag.Attack`.
+        const ATTACK = 0x0000_0000_0000_0001;
+        /// PoB `ModFlag.Spell`.
+        const SPELL = 0x0000_0000_0000_0002;
+        /// PoB `ModFlag.Hit`.
+        const HIT = 0x0000_0000_0000_0004;
+        /// PoB `ModFlag.Dot`.
+        const DOT = 0x0000_0000_0000_0008;
+        /// PoB `ModFlag.Cast`.
+        const CAST = 0x0000_0000_0000_0010;
+        /// PoB `ModFlag.Thorns`.
+        const THORNS = 0x0000_0000_0000_0020;
+        /// PoB `ModFlag.Melee`.
+        const MELEE = 0x0000_0000_0000_0100;
+        /// PoB `ModFlag.Area`.
+        const AREA = 0x0000_0000_0000_0200;
+        /// PoB `ModFlag.Projectile`.
+        const PROJECTILE = 0x0000_0000_0000_0400;
+        /// PoB `ModFlag.SourceMask`.
+        const SOURCE_MASK = 0x0000_0000_0000_0600;
+        /// PoB `ModFlag.Ailment`.
+        const AILMENT = 0x0000_0000_0000_0800;
+        /// PoB `ModFlag.MeleeHit`.
+        const MELEE_HIT = 0x0000_0000_0000_1000;
+        /// PoB `ModFlag.Weapon`.
+        const WEAPON = 0x0000_0000_0000_2000;
+        /// PoB `ModFlag.Axe`.
+        const AXE = 0x0000_0000_0001_0000;
+        /// PoB `ModFlag.Bow`.
+        const BOW = 0x0000_0000_0002_0000;
+        /// PoB `ModFlag.Claw`.
+        const CLAW = 0x0000_0000_0004_0000;
+        /// PoB `ModFlag.Dagger`.
+        const DAGGER = 0x0000_0000_0008_0000;
+        /// PoB `ModFlag.Mace`.
+        const MACE = 0x0000_0000_0010_0000;
+        /// PoB `ModFlag.Staff`.
+        const STAFF = 0x0000_0000_0020_0000;
+        /// PoB `ModFlag.Sword`.
+        const SWORD = 0x0000_0000_0040_0000;
+        /// PoB `ModFlag.Wand`.
+        const WAND = 0x0000_0000_0080_0000;
+        /// PoB `ModFlag.Unarmed`.
+        const UNARMED = 0x0000_0000_0100_0000;
+        /// PoB `ModFlag.Fishing`.
+        const FISHING = 0x0000_0000_0200_0000;
+        /// PoB `ModFlag.Crossbow`.
+        const CROSSBOW = 0x0000_0000_0400_0000;
+        /// PoB `ModFlag.Flail`.
+        const FLAIL = 0x0000_0000_0800_0000;
+        /// PoB `ModFlag.Spear`.
+        const SPEAR = 0x0000_0000_1000_0000;
+        /// PoB `ModFlag.Warstaff`.
+        const WARSTAFF = 0x0000_0000_2000_0000;
+        /// PoB `ModFlag.Talisman`.
+        const TALISMAN = 0x0000_0000_4000_0000;
+        /// PoB `ModFlag.WeaponMelee`.
+        const WEAPON_MELEE = 0x0000_0001_0000_0000;
+        /// PoB `ModFlag.WeaponRanged`.
+        const WEAPON_RANGED = 0x0000_0002_0000_0000;
+        /// PoB `ModFlag.Weapon1H`.
+        const WEAPON_1H = 0x0000_0004_0000_0000;
+        /// PoB `ModFlag.Weapon2H`.
+        const WEAPON_2H = 0x0000_0008_0000_0000;
+        // PoB's mask leaves out WARSTAFF (0x20000000); copied as is, never "fixed".
+        /// PoB `ModFlag.WeaponMask`.
+        const WEAPON_MASK = 0x0000_000F_5FFF_0000;
+    }
+}
+
+bitflags::bitflags! {
+    /// Skill keywords and effect types a mod applies to (PoB `KeywordFlag`).
+    ///
+    /// A mod matches any of its keywords, or all of them when it has `MATCH_ALL`.
+    #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+    pub struct KeywordFlags: u64 {
+        /// PoB `KeywordFlag.Aura`.
+        const AURA = 0x0000_0001;
+        /// PoB `KeywordFlag.Curse`.
+        const CURSE = 0x0000_0002;
+        /// PoB `KeywordFlag.Warcry`.
+        const WARCRY = 0x0000_0004;
+        /// PoB `KeywordFlag.Movement`.
+        const MOVEMENT = 0x0000_0008;
+        /// PoB `KeywordFlag.Physical`.
+        const PHYSICAL = 0x0000_0010;
+        /// PoB `KeywordFlag.Fire`.
+        const FIRE = 0x0000_0020;
+        /// PoB `KeywordFlag.Cold`.
+        const COLD = 0x0000_0040;
+        /// PoB `KeywordFlag.Lightning`.
+        const LIGHTNING = 0x0000_0080;
+        /// PoB `KeywordFlag.Chaos`.
+        const CHAOS = 0x0000_0100;
+        /// PoB `KeywordFlag.Vaal`.
+        const VAAL = 0x0000_0200;
+        /// PoB `KeywordFlag.Bow`.
+        const BOW = 0x0000_0400;
+        /// PoB `KeywordFlag.Arrow`.
+        const ARROW = 0x0000_0800;
+        /// PoB `KeywordFlag.Trap`.
+        const TRAP = 0x0000_1000;
+        /// PoB `KeywordFlag.Mine`.
+        const MINE = 0x0000_2000;
+        /// PoB `KeywordFlag.Totem`.
+        const TOTEM = 0x0000_4000;
+        /// PoB `KeywordFlag.Minion`.
+        const MINION = 0x0000_8000;
+        /// PoB `KeywordFlag.Attack`.
+        const ATTACK = 0x0001_0000;
+        /// PoB `KeywordFlag.Spell`.
+        const SPELL = 0x0002_0000;
+        /// PoB `KeywordFlag.Hit`.
+        const HIT = 0x0004_0000;
+        /// PoB `KeywordFlag.Ailment`.
+        const AILMENT = 0x0008_0000;
+        /// PoB `KeywordFlag.Brand`.
+        const BRAND = 0x0010_0000;
+        /// PoB `KeywordFlag.Poison`.
+        const POISON = 0x0020_0000;
+        /// PoB `KeywordFlag.Bleed`.
+        const BLEED = 0x0040_0000;
+        /// PoB `KeywordFlag.Ignite`.
+        const IGNITE = 0x0080_0000;
+        /// PoB `KeywordFlag.PhysicalDot`.
+        const PHYSICAL_DOT = 0x0100_0000;
+        /// PoB `KeywordFlag.LightningDot`.
+        const LIGHTNING_DOT = 0x0200_0000;
+        /// PoB `KeywordFlag.ColdDot`.
+        const COLD_DOT = 0x0400_0000;
+        /// PoB `KeywordFlag.FireDot`.
+        const FIRE_DOT = 0x0800_0000;
+        /// PoB `KeywordFlag.ChaosDot`.
+        const CHAOS_DOT = 0x1000_0000;
+        /// PoB `KeywordFlag.MatchAll`.
+        const MATCH_ALL = 0x4000_0000;
+    }
+}
