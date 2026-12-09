@@ -1,6 +1,7 @@
 -- Self-test for lib/canon.lua, the canonical encoding of docs/design/crosscheck.md §3.
 -- Run it with `cargo xtask harness run test_canon`. A failing case prints its name and a byte diff
--- to stderr, and the script exits 1. If every case passes, it prints one JSON line to stdout.
+-- to stderr, and the script exits 1. If every case passes, it emits one JSON line as
+-- .cache/harness/test_canon/result.json through lib/emit.lua.
 --
 -- Expected bytes are copied from the Rust goldens; each table names its source test in
 -- crates/core/tests/. Rows marked "derived" are not in the Rust suite. They follow §3 and were
@@ -783,4 +784,9 @@ io.stderr:write(string.format("test_canon: %d cases, %d failed\n", run_total, fa
 if failed_total > 0 then
 	os.exit(1)
 end
-io.stdout:write(string.format('{"script":"test_canon","ok":true,"cases":%d}\n', run_total))
+local emit = require("lib.emit")
+emit.file(
+	".cache/harness/test_canon/result.json",
+	string.format('{"script":"test_canon","ok":true,"cases":%d}\n', run_total)
+)
+emit.finish()

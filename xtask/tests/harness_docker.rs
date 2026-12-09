@@ -63,9 +63,10 @@ fn batch_hello_writes_json() -> Result<()> {
 #[test]
 #[ignore = "needs Docker and `cargo xtask pob fetch`"]
 fn test_canon_passes_every_case() -> Result<()> {
-    let stdout = stdout_of(&["harness", "run", "test_canon"], "")?;
-    let value: serde_json::Value = serde_json::from_str(&stdout)?;
-    assert_eq!(value["ok"], true, "{stdout}");
+    let dir = emitted("test_canon", &["result.json"])?;
+    let text = fs::read_to_string(dir.join("result.json"))?;
+    let value: serde_json::Value = serde_json::from_str(&text)?;
+    assert_eq!(value["ok"], true, "{text}");
     Ok(())
 }
 
