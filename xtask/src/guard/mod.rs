@@ -1,6 +1,270 @@
 //! `cargo xtask guard`: the path and size rules the `plan` job enforces on a PR
 //! (ADR-0005 §3; docs/design/crosscheck.md §14.2).
+//!
+//! - A change to a protected path (the CODEOWNERS paths of ADR-0005 §3) needs an inventory
+//!   approval bound to the exact head SHA.
+//! - No symlink or submodule may be added or changed anywhere: either could later reach protected
+//!   content through a path that matches no rule.
+//! - Binary changes are allowed only for screenshots (images under `__screenshots__/`) and the
+//!   root `data/`, since git counts no lines for them.
+//! - The PR may change at most 1,000 lines outside generated paths, and gets a warning above 600.
+//! - A pin bump (a change to `harness/pob.lock.toml`) may change only the pin, `data/` and
+//!   `tests/crosscheck/`, so it cannot change engine code.
+//!
+//! Paths are PR-controlled text: they are printed only as excerpts, after fixed text.
 
 mod diff;
 
+use std::path::Path;
+
+use anyhow::{Result, bail};
+use tc_crosscheck::driver::excerpt;
+
 pub use diff::{Change, Lines, changes};
+
+use crate::flags::Flags;
+use crate::git;
+
+/// Above this many changed lines the guard warns.
+pub const WARN_LINES: u64 = 600;
+/// Above this many changed lines the guard fails.
+pub const MAX_LINES: u64 = 1000;
+
+/// The pin whose change makes a PR a pin bump.
+const PIN: &str = "harness/pob.lock.toml";
+
+/// A path rule: a directory prefix ending in `/`, or one exact path.
+#[derive(Debug, Clone, Copy)]
+enum Pattern {
+    Under(&'static str),
+    Exactly(&'static str),
+}
+
+impl Pattern {
+    fn text(self) -> &'static str {
+        match self {
+            Self::Under(text) | Self::Exactly(text) => text,
+        }
+    }
+
+    fn matches(self, path: &str) -> bool {
+        match self {
+            Self::Under(prefix) => path.starts_with(prefix),
+            Self::Exactly(exact) => path == exact,
+        }
+    }
+}
+
+/// The protected paths: exactly the CODEOWNERS list of ADR-0005 §3.
+const PROTECTED: &[Pattern] = &[
+    Pattern::Under(".github/"),
+    Pattern::Under("xtask/src/guard/"),
+    Pattern::Under("xtask/src/gate/"),
+    Pattern::Exactly("xtask/src/main.rs"),
+    Pattern::Exactly("xtask/src/git.rs"),
+    Pattern::Exactly("xtask/src/flags.rs"),
+    Pattern::Exactly("xtask/src/process.rs"),
+    Pattern::Exactly("xtask/Cargo.toml"),
+    Pattern::Exactly("crates/crosscheck/src/lib.rs"),
+    Pattern::Exactly("crates/crosscheck/Cargo.toml"),
+    Pattern::Exactly("crates/crosscheck/src/compare.rs"),
+    Pattern::Exactly("crates/crosscheck/src/tolerance.rs"),
+    Pattern::Exactly("crates/crosscheck/src/baseline.rs"),
+    Pattern::Under("crates/crosscheck/src/driver/"),
+    Pattern::Exactly("crates/cli/src/eval.rs"),
+    Pattern::Under("tests/crosscheck/schema/"),
+    Pattern::Under("tests/crosscheck/meta/"),
+    Pattern::Under("tests/crosscheck/fixtures-inventory/"),
+    Pattern::Under("tests/crosscheck/golden/"),
+    Pattern::Under("tests/crosscheck/selftest/"),
+    Pattern::Exactly("tests/crosscheck/tolerance.toml"),
+    Pattern::Exactly("tests/crosscheck/known-divergences.toml"),
+    Pattern::Exactly("tests/crosscheck/numerics-exceptions.toml"),
+    Pattern::Exactly(PIN),
+    Pattern::Exactly("harness/scripts.toml"),
+    Pattern::Exactly("harness/producers.toml"),
+    Pattern::Under("docs/standards/"),
+];
+
+/// Generated directories excluded from the size count (ADR-0005 §3); `*.snap`,
+/// `__screenshots__/` at any depth and lockfiles are excluded by [`is_generated`].
+const GENERATED: &[Pattern] = &[
+    Pattern::Under("data/"),
+    Pattern::Under("tests/crosscheck/golden/"),
+    Pattern::Under("tests/crosscheck/baseline/"),
+];
+
+/// What a pin bump may change.
+const PIN_BUMP_SCOPE: &[Pattern] = &[
+    Pattern::Exactly(PIN),
+    Pattern::Under("data/"),
+    Pattern::Under("tests/crosscheck/"),
+];
+
+/// Extensions of the images a binary change may have.
+const IMAGE_EXTENSIONS: &[&str] = &["png", "jpg", "jpeg", "gif", "webp", "avif", "ico"];
+
+/// The guard's findings for one PR.
+#[derive(Debug, Default, PartialEq, Eq)]
+pub struct Assessment {
+    /// Changed protected paths.
+    pub protected: Vec<String>,
+    /// Paths that are now a symlink or a submodule.
+    pub links: Vec<String>,
+    /// Binary changes outside the binary allowlist.
+    pub binaries: Vec<String>,
+    /// Changed lines outside generated paths.
+    pub lines: u64,
+    /// Paths a pin bump changed outside its scope.
+    pub outside_pin_bump: Vec<String>,
+}
+
+impl Assessment {
+    /// Applies the rules to `changes`.
+    #[must_use]
+    pub fn of(changes: &[Change]) -> Self {
+        let any = |patterns: &[Pattern], path: &str| patterns.iter().any(|p| p.matches(path));
+        let pin_bump = changes.iter().any(|change| change.path == PIN);
+        let paths = |keep: &dyn Fn(&Change) -> bool| -> Vec<String> {
+            changes
+                .iter()
+                .filter(|change| keep(change))
+                .map(|change| change.path.clone())
+                .collect()
+        };
+        Self {
+            protected: paths(&|change| is_protected(&change.path)),
+            links: paths(&|change| change.link),
+            binaries: paths(&|change| {
+                change.lines == Lines::Binary && !is_allowed_binary(&change.path)
+            }),
+            lines: changes
+                .iter()
+                .filter(|change| !is_generated(&change.path))
+                .map(|change| match change.lines {
+                    Lines::Text(lines) => lines,
+                    Lines::Binary => 0,
+                })
+                .fold(0, u64::saturating_add),
+            outside_pin_bump: paths(&|change| pin_bump && !any(PIN_BUMP_SCOPE, &change.path)),
+        }
+    }
+
+    /// The findings as log lines, each marked [`Severity::Warning`] or [`Severity::Error`].
+    /// `inventory_approved` says whether the protected-path changes are approved.
+    #[must_use]
+    pub fn findings(&self, inventory_approved: bool) -> Vec<(Severity, String)> {
+        let mut found = Vec::new();
+        let mut each = |paths: &[String], what: &str| {
+            for path in paths {
+                found.push((Severity::Error, format!("{what}: {}", excerpt(path))));
+            }
+        };
+        if !inventory_approved {
+            each(
+                &self.protected,
+                "protected path changed without an inventory approval",
+            );
+        }
+        each(&self.links, "symlink or submodule added or changed");
+        each(
+            &self.binaries,
+            "binary change outside screenshots and data/",
+        );
+        each(
+            &self.outside_pin_bump,
+            "pin bump changes a path outside its scope",
+        );
+        let lines = self.lines;
+        if lines > MAX_LINES {
+            let text = format!("{lines} changed lines, over the limit of {MAX_LINES}");
+            found.push((Severity::Error, text));
+        } else if lines > WARN_LINES {
+            let text = format!("{lines} changed lines, over {WARN_LINES}");
+            found.push((Severity::Warning, text));
+        }
+        found
+    }
+}
+
+/// How serious a finding is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Severity {
+    /// Reported; the guard still passes.
+    Warning,
+    /// The guard fails.
+    Error,
+}
+
+/// Whether `path` is protected, or is an ancestor of a protected path: a file, symlink or
+/// submodule at `harness` would otherwise stand in for the protected `harness/` entries.
+fn is_protected(path: &str) -> bool {
+    let ancestor = format!("{path}/");
+    PROTECTED
+        .iter()
+        .any(|p| p.matches(path) || p.text().starts_with(&ancestor))
+}
+
+/// The last component of `path`.
+fn file_name(path: &str) -> &str {
+    path.rsplit('/').next().unwrap_or(path)
+}
+
+/// Whether `path` is a screenshot: an image file under a `__screenshots__` directory. Anything
+/// else there is ordinary content.
+fn is_screenshot(path: &str) -> bool {
+    let extension = file_name(path)
+        .rsplit_once('.')
+        .map(|(_, ext)| ext.to_ascii_lowercase());
+    path.split('/').any(|part| part == "__screenshots__")
+        && extension.is_some_and(|ext| IMAGE_EXTENSIONS.contains(&ext.as_str()))
+}
+
+/// Whether `path` is generated and so excluded from the size count.
+fn is_generated(path: &str) -> bool {
+    GENERATED.iter().any(|p| p.matches(path))
+        || path.ends_with(".snap")
+        || is_screenshot(path)
+        || matches!(file_name(path), "Cargo.lock" | "pnpm-lock.yaml")
+}
+
+/// Whether a binary change at `path` is allowed: data under the root `data/`, or a screenshot.
+/// An image extension alone is not enough, since `include!` compiles any file.
+fn is_allowed_binary(path: &str) -> bool {
+    path.starts_with("data/") || is_screenshot(path)
+}
+
+/// Whether a maintainer approved the inventory change at exactly `head_sha`. Approval statuses
+/// arrive with PLAN M0-21; until then there is never one.
+fn inventory_approved(_head_sha: &str) -> bool {
+    false
+}
+
+/// `cargo xtask guard --base <sha> --head <sha>`: diffs `base...head` in `root` and fails on any
+/// error finding.
+pub fn run(root: &Path, args: &[&str]) -> Result<()> {
+    let flags = Flags::parse(args, &["base", "head"])?;
+    let base = git::commit(root, flags.get("base")?)?;
+    let head = git::commit(root, flags.get("head")?)?;
+    let assessment = Assessment::of(&changes(root, &base, &head)?);
+    let findings = assessment.findings(inventory_approved(&head));
+    for (severity, text) in &findings {
+        let label = match severity {
+            Severity::Warning => "warning",
+            Severity::Error => "error",
+        };
+        println!("guard: {label}: {text}");
+    }
+    let errors = findings
+        .iter()
+        .filter(|(s, _)| *s == Severity::Error)
+        .count();
+    if errors > 0 {
+        bail!("guard: {errors} error(s)");
+    }
+    println!("guard: ok, {} changed lines", assessment.lines);
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests;

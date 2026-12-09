@@ -106,7 +106,7 @@ gate protects the judge, the selection, the expected values, result collection a
 
 **PR size.** The guard warns above 600 changed lines and fails above 1,000, excluding generated
 paths (`data/**`, `tests/crosscheck/golden/**`, `tests/crosscheck/baseline/**`, `*.snap`,
-`__screenshots__/**`, lockfiles).
+images under `__screenshots__/`, lockfiles).
 
 **Nightly:**
 
@@ -116,15 +116,25 @@ paths (`data/**`, `tests/crosscheck/golden/**`, `tests/crosscheck/baseline/**`, 
 - `bench`;
 - `fuzz` (`build`, `item`, `luapat`, 10 minutes each).
 
-**CODEOWNERS**, one pattern per line (GitHub CODEOWNERS has no brace alternation):
+**CODEOWNERS**, one pattern per line (GitHub CODEOWNERS has no brace alternation). The code that
+dispatches, runs or publishes the judge is protected like the judge itself:
 
 ```
 /.github/                                          @nithinbharathwaj
 /xtask/src/guard/                                  @nithinbharathwaj
+/xtask/src/gate/                                   @nithinbharathwaj
+/xtask/src/main.rs                                 @nithinbharathwaj
+/xtask/src/git.rs                                  @nithinbharathwaj
+/xtask/src/flags.rs                                @nithinbharathwaj
+/xtask/src/process.rs                              @nithinbharathwaj
+/xtask/Cargo.toml                                  @nithinbharathwaj
+/crates/crosscheck/src/lib.rs                      @nithinbharathwaj
+/crates/crosscheck/Cargo.toml                      @nithinbharathwaj
 /crates/crosscheck/src/compare.rs                  @nithinbharathwaj
 /crates/crosscheck/src/tolerance.rs                @nithinbharathwaj
 /crates/crosscheck/src/baseline.rs                 @nithinbharathwaj
 /crates/crosscheck/src/driver/                     @nithinbharathwaj
+/crates/cli/src/eval.rs                            @nithinbharathwaj
 /tests/crosscheck/schema/                          @nithinbharathwaj
 /tests/crosscheck/meta/                            @nithinbharathwaj
 /tests/crosscheck/fixtures-inventory/              @nithinbharathwaj

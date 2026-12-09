@@ -58,9 +58,10 @@ M0-03 onward. Until then a maintainer checks these rules in review.
    Name the PoB location that defines the behaviour in a behaviour reference comment (format in
    [ADR-0001 §11](docs/adr/0001-pob-exact-results-clean-room-architecture.md)). Never copy PoB data
    into Rust literals; use `tc-data`.
-4. **Locked paths change only with approval.** The paths in
-   [crosscheck §1](docs/design/crosscheck.md) change only with a maintainer's inventory approval
-   of the exact head SHA ([§14.3](docs/design/crosscheck.md)); a new push invalidates it. Never
+4. **Locked paths change only with approval.** The CODEOWNERS paths in
+   [ADR-0005 §3](docs/adr/0005-repo-ci-quality-gates.md) change only with a maintainer's
+   inventory approval of the exact head SHA ([crosscheck §14.3](docs/design/crosscheck.md)); a new
+   push invalidates it. Symlinks and submodules are not accepted anywhere. Never
    edit goldens by hand: they come only from `cargo xtask crosscheck regen`, and baselines change
    only through `cargo xtask crosscheck --update-baseline`. Owning tasks legitimately add schemas,
    `landed.toml` entries and slices.
