@@ -19,6 +19,8 @@ and gates). Reviewers check every PR against the boundaries and recipes below.
 
 The rules are enforced by `cargo xtask deps-check` and the `deny.toml` bans.
 
+Dependency rules apply to normal and build edges (all features, all targets); dev edges are checked by `cargo deny` bans only, so tests may use `tc-crosscheck` helpers.
+
 ## Engine shape
 
 - **Stages** implement `Stage` (ADR-0001 §5) and declare the output families they write (checked in

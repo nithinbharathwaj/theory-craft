@@ -1,0 +1,8 @@
+[package]
+name = "tc-engine"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+tc-crosscheck = { path = "../crosscheck", optional = true }

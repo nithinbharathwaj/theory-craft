@@ -1,0 +1,4 @@
+# deps-check fixture: tc-engine reaches tc-modparser only through an optional feature.
+[workspace]
+resolver = "3"
+members = ["engine", "crosscheck", "modparser"]

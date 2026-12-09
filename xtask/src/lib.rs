@@ -1,0 +1,3 @@
+//! Repository checks behind `cargo xtask`; a library so integration tests can drive them.
+
+pub mod deps_check;
