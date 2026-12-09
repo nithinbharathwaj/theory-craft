@@ -6,8 +6,12 @@
 
 #![deny(clippy::indexing_slicing)]
 
+mod budget;
 pub mod canon;
 mod error;
 pub mod model;
+mod modsource;
 
+pub use budget::RequestBudget;
 pub use error::{Error, ModProblem};
+pub use modsource::{ModSource, ParseResult};

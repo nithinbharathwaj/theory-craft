@@ -60,6 +60,9 @@ pub enum ModProblem {
     /// Flags that are not an integer in `[0, 2^53]`.
     #[error("flags are not an integer in [0, 2^53]")]
     InvalidFlags,
+    /// Tags whose integer keys are not exactly `1..n`.
+    #[error("tags are not numbered 1..n")]
+    GappedTags,
     /// A table key outside `[-2^53, 2^53]`.
     #[error("table key is outside ±2^53")]
     KeyOutOfRange,
