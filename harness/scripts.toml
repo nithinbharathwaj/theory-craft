@@ -7,6 +7,10 @@
 kind = "batch"
 args = []
 
+[scripts.test_canon]
+kind = "batch"
+args = []
+
 [scripts.oracle]
 kind = "live"
 args = []
