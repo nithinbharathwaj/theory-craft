@@ -2,7 +2,8 @@
 
 - Status: Proposed
 - Date: 2026-12-09 (rewritten in review round 2, then §1, §2 and §4–§7 revised in round 3;
-  supersedes the earlier "mirror PoB's structure" draft)
+  §2 amended by the review of design note 0001; supersedes the earlier "mirror PoB's structure"
+  draft)
 - Upstream pin: PathOfBuilding-PoE2 `0ed218c5477844352ee8b1465ae895a64245a6e1`
 
 ## Context
@@ -57,15 +58,24 @@ We therefore claim "the same results as PoB on every gated slice, within the sta
 ### 2. Typed domain model (`tc-core`)
 
 - **Stat identifiers.**
-  - Mod names are a typed `ModName`:
-    `Stat(StatId) | Multiplier(VarId) | Condition(VarId) | PerStat(StatId) | …`.
+  - Mod names are a typed `ModName`: `Stat(StatId) | Condition(VarId) | Multiplier(VarId)`. The
+    last two are PoB's `Condition:<var>` and `Multiplier:<var>` mod names (`ModStore.lua:21-28`).
+    (`PerStat` is a tag type, not a mod name.)
   - `StatId` and `VarId` are interned `u32` ids. Ids that code refers to are a generated enum
     (`xtask codegen`); names that appear only at runtime are interned.
   - Internal code never compares or indexes by raw strings.
 - **Modifiers.** A modifier is typed:
-  `Modifier { name, kind: ModKind, value: ModValue, flags: ModFlags (u64), keyword_flags: KeywordFlags (u64), source: Source, tags: SmallVec<[Tag; 2]> }`.
-  - `Tag` is an enum with one variant per PoB tag type, plus `Unknown(RawTag)`, which loads and
-    produces a diagnostic.
+  `Modifier { name, kind: ModKind, value: ModValue, flags: ModFlags (u64), keyword_flags: KeywordFlags (u64), source: Option<Source>, tags: Box<[Tag]> }`.
+  Tags are immutable after construction, so a boxed slice suffices and a tag-less mod allocates
+  nothing. (`SmallVec` returns only with a benchmark that shows a gain.)
+  - `Tag` is a **struct**: `Tag { kind: TagKind, global_limit, unscalable }`. The two fields beside
+    the kind are the ones PoB reads on every tag whatever its type (`ModStore.lua:84-88`,
+    `:1071-1082`).
+  - `TagKind` is an enum with a typed variant per PoB tag type, added by the task that first
+    consumes it, plus `Unknown(RawTag)`, which keeps the whole tag losslessly, records why it was not
+    typed (unrecognised type, deferred kind, unexpected shape), and produces a diagnostic when
+    evaluated.
+  - The canon codec these types convert to and from is `tc_core::canon` (design note 0001).
 - **Domain types.** `Actor` (player, minion, enemy), `Skill`, `Item`, `DamageType`, `Element`,
   `Pool`, `Hand` and so on.
 - **Calculated results.** These live in a typed `StatStore`, keyed by `OutStat`, a generated enum

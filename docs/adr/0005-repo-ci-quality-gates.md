@@ -22,7 +22,7 @@ prefix.
 theory-craft/
 ├─ Cargo.toml  rust-toolchain.toml (1.100.1 + wasm32-unknown-unknown)  deny.toml  clippy.toml  .gitignore
 ├─ crates/
-│  ├─ core/        tc-core       domain model (StatId, ModName, Modifier, Tag, OutStat), ModSource trait, RequestBudget, pure calc blocks (pob_math, Scaler, ConversionMatrix, pools)
+│  ├─ core/        tc-core       domain model (StatId, ModName, Modifier, Tag, OutStat), canon codec, ModSource trait, RequestBudget, pure calc blocks (pob_math, Scaler, ConversionMatrix, pools)
 │  ├─ moddb/       tc-moddb      ModDb with PoB-exact semantics, actor links; calc adapters (calc_val, calc_mod)
 │  ├─ luapat/      tc-luapat     Lua 5.1 pattern matcher behind PatternMatcher (budgeted)
 │  ├─ data/        tc-data       typed game data from bytes; OracleModSource

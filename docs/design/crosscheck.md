@@ -159,7 +159,7 @@ before starting and fails with a clear message.
 the full flag set above. M0-20 (which introduces the framed reader): an oversized file, an oversized
 run, a `../` path, an absolute path and a sha256 mismatch are rejected.
 
-## 3. Canonical encoding (`canon.lua` ⇄ `tc_crosscheck::canon`)
+## 3. Canonical encoding (`canon.lua` ⇄ `tc_core::canon`)
 
 ### 3.1 Leaf values
 
