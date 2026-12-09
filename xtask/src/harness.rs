@@ -17,13 +17,16 @@ use anyhow::{Context, Result, bail, ensure};
 
 use crate::pob::{self, PobLock};
 use argv::{Invocation, Mounts, create_argv, volumes};
-use container::{BATCH_CAPS, BATCH_TIMEOUT, Container, IN_CONTAINER_GRACE};
+use container::{BATCH_TIMEOUT, Container, IN_CONTAINER_GRACE, STDERR_CAP, read_capped};
 use relay::LIVE_LIMITS;
 use scripts::{Allowlist, Kind};
 use staging::StagedInput;
 
 /// Path arguments are files under this directory of the repository.
 const INPUT_ROOT: &str = "tests/crosscheck/fixtures";
+/// The stdout cap of a batch run or the selftest. Batch stdout is provisional until the framed
+/// reader of M0-20 replaces it.
+const STDOUT_CAP: u64 = 64 << 20;
 /// Shortens the batch timeout (seconds, at most the default); used by the Docker smoke tests.
 const TIMEOUT_ENV: &str = "TC_HARNESS_TIMEOUT_SECS";
 
@@ -56,7 +59,8 @@ pub fn run(root: &Path, script: &str, args: &[&str]) -> Result<()> {
     if entry.kind == Kind::Live {
         return container.relay(LIVE_LIMITS);
     }
-    let (status, stdout) = container.run_to_end(timeout, BATCH_CAPS)?;
+    let read = |stdout| read_capped(stdout, STDOUT_CAP);
+    let (status, stdout) = container.run_to_end(timeout, STDERR_CAP, read)?;
     let mut out = io::stdout();
     if out.is_terminal() {
         out.write_all(printable(&stdout).as_bytes())?;
@@ -76,7 +80,8 @@ pub fn selftest(root: &Path) -> Result<()> {
     let staged = StagedInput::create(root)?;
     let limit = BATCH_TIMEOUT + IN_CONTAINER_GRACE;
     let container = prepare(root, &staged, &Invocation::Selftest, limit)?;
-    let (status, stdout) = container.run_to_end(BATCH_TIMEOUT, BATCH_CAPS)?;
+    let read = |stdout| read_capped(stdout, STDOUT_CAP);
+    let (status, stdout) = container.run_to_end(BATCH_TIMEOUT, STDERR_CAP, read)?;
     let stdout = String::from_utf8_lossy(&stdout);
     let line = stdout
         .lines()
