@@ -176,7 +176,7 @@ all in place.
   - argv snapshot tests for both shapes confirm there is no `sh -c`.
   - Owns example `pin`.
 
-### M0-05 · Canonical encoder (`canon.lua`)
+### M0-05 · Canonical encoder (`canon.lua`) · **Done** (#33, #34)
 
 - **Deps:** impl M0-04. **Size:** M.
 - **Scope:** `harness/lua/lib/canon.lua` and `harness/lua/test_canon.lua`, implementing design note
