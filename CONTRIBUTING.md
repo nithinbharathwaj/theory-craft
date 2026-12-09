@@ -11,7 +11,13 @@ Thanks for helping. Start with [docs/PLAN.md](docs/PLAN.md) to find a task, and 
 
 1. Install [rustup](https://rustup.rs). It reads `rust-toolchain.toml` and installs the pinned
    toolchain and the `wasm32-unknown-unknown` target on first use.
-2. Install Docker only if you work on the harness or live crosscheck. Everything else runs without it.
+2. Install the check tools: `cargo install --locked cargo-deny typos-cli`.
+3. Install Docker only if you work on the harness or live crosscheck. Everything else runs without it.
+
+## Claim a task
+
+Open an issue titled with the task ID (for example `M0-07: comparator`) before you start, after
+checking that none exists. Finished tasks are marked **Done** in [docs/PLAN.md](docs/PLAN.md).
 
 ## Verify before you open a PR
 
@@ -24,12 +30,17 @@ cargo test --workspace
 cargo deny check
 cargo xtask deps-check
 cargo xtask doc-examples
+typos
 ```
 
-Add the task's own acceptance command from [docs/PLAN.md](docs/PLAN.md). CI runs the same checks
+Add the task's own acceptance command from [docs/PLAN.md](docs/PLAN.md). CI (from PLAN M0-02) will run the same checks
 ([ADR-0005](docs/adr/0005-repo-ci-quality-gates.md)).
 
 ## Rules
+
+**Not yet available.** `cargo xtask crosscheck` (including `regen` and `--update-baseline`), the CI
+workflow, the PR-size guard, the crosscheck gate and `/crosscheck approve` arrive with PLAN tasks
+M0-02 onward. Until then a maintainer checks these rules in review.
 
 1. **One task, stage, handler group or screen per PR.** Start the title with the task ID, for
    example `M0-01: workspace skeleton`. Keep the PR under about 600 changed lines, excluding
@@ -40,13 +51,12 @@ Add the task's own acceptance command from [docs/PLAN.md](docs/PLAN.md). CI runs
    Name the PoB location that defines the behaviour in a behaviour reference comment (format in
    [ADR-0001 §11](docs/adr/0001-pob-exact-results-clean-room-architecture.md)). Never copy PoB data
    into Rust literals; use `tc-data`.
-4. **Never edit locked paths by hand:** goldens, slices, inventory, tolerances, the PoB pin and
-   the other paths listed in [crosscheck §1](docs/design/crosscheck.md). Goldens come only from
-   `cargo xtask crosscheck regen`. Committed baselines change only through
-   `cargo xtask crosscheck --update-baseline`. A maintainer must approve changes to locked paths
-   with `/crosscheck approve inventory <head-sha>`, and approves regressions with
-   `/crosscheck approve regression <head-sha> <set-hash>`. A new push invalidates the approval
-   ([§14.3](docs/design/crosscheck.md)).
+4. **Locked paths change only with approval.** The paths in
+   [crosscheck §1](docs/design/crosscheck.md) change only with a maintainer's inventory approval
+   of the exact head SHA ([§14.3](docs/design/crosscheck.md)); a new push invalidates it. Never
+   edit goldens by hand: they come only from `cargo xtask crosscheck regen`, and baselines change
+   only through `cargo xtask crosscheck --update-baseline`. Owning tasks legitimately add schemas,
+   `landed.toml` entries and slices.
 5. **Parity must not regress.** Your PR must show that the task's records pass and that no
    previously passing record fails ([ADR-0003](docs/adr/0003-crosscheck-differential-suite.md)).
    The gate does not replace review; every PR is reviewed.

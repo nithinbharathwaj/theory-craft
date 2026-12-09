@@ -44,7 +44,7 @@ Decisions live in [`docs/adr/`](adr/README.md), and coding and extension rules i
   applicable keys and modes (design note §6). Slices are created by fixture tasks, and changing them
   needs an inventory approval bound to the head SHA (design note §14.3).
 - **Verification** for every Rust task:
-  - `cargo fmt --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace && cargo deny check && cargo xtask deps-check && cargo xtask doc-examples`;
+  - the command block in [CONTRIBUTING.md](../CONTRIBUTING.md#verify-before-you-open-a-pr);
   - plus the task's own command.
 - **Crosscheck proof.** The protected gate selects, runs and scores the records. The task's slice
   records must be `PASS` in the `proposed` run, with no regressions in the `regression` run.
@@ -90,7 +90,7 @@ all in place.
 7. Every normative example owned by an M0 task validates, and each M0 owner is in
    `schema/landed.toml`.
 
-### M0-01 · Repo skeleton, licence, toolchain, shared checks
+### M0-01 · Repo skeleton, licence, toolchain, shared checks · **Done** (#1, #2)
 
 - **Deps:** impl none; gate none. **Size:** M.
 - **Scope:**
@@ -1015,20 +1015,9 @@ its slice, created by M5-27.
 
 ---
 
-## Contributor rules (also in CONTRIBUTING.md)
+## Contributor rules
 
-1. Make one task, stage, handler group or screen per PR. The title starts with the task ID.
-2. Follow [`docs/standards/`](standards/). A new stage, mechanic family, handler group or screen
-   starts with a short design note.
-3. Implement behaviour, not translations. Name the PoB location that defines it in a behaviour
-   reference comment. Never copy PoB data into Rust literals: use `tc-data`.
-4. Never edit goldens, slices, inventory, tolerances or the pin by hand. Goldens come only from
-   `cargo xtask crosscheck regen`, and inventory changes need a maintainer approval of the exact
-   head SHA (`/crosscheck approve inventory <sha>`).
-5. Results must not regress. The protected gate enforces this against BASE. The gate does not
-   replace review: every PR is reviewed.
-6. Unparsed mods and unsupported mechanics surface as diagnostics. They count as non-pass.
-7. Keep PRs under about 600 changed lines, excluding generated files.
+See [CONTRIBUTING.md](../CONTRIBUTING.md).
 
 ## Pin-bump playbook
 
