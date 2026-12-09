@@ -1,0 +1,6 @@
+schema = "pob-lock.v1"
+repo = "https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2"
+commit = "0ed218c5477844352ee8b1465ae895a64245a6e1"
+image = "ghcr.io/pathofbuildingcommunity/pathofbuilding-tests@sha256:171dc3da232b8c874882e4ae3b3aa4a6e130a6c9450a31904b312435a6bf5daf"
+harness_version = 1
+tree_version = "0_5"
