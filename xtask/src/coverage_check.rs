@@ -3,6 +3,9 @@
 //!
 //! A floored crate with no instrumented lines (a stub with no executable code) is reported as
 //! "no code" and passes. Its floor applies from the first PR that adds executable code.
+//!
+//! Not enforced here yet: the 90% floor for the `modparser` driver and scan (PLAN M2-07), and the
+//! 0.5 pp maximum drop versus base, which needs a trusted BASE baseline (PLAN M0-03).
 
 use std::collections::BTreeMap;
 use std::fs;

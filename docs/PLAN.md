@@ -136,6 +136,8 @@ all in place.
     protocol v1 framing (length-prefixed, per-item and per-run timeouts, byte caps, `ERROR`
     records), the sandbox argv, exact-plan and stale head/base verification, `kinds.toml`;
   - `xtask guard`: protected paths, PR size, `pob-bump` scope (approval checks are M0-21).
+  - the coverage drop rule (ADR-0005 §3): no floored crate drops more than 0.5 pp, computed
+    against BASE coverage in the trusted gate.
 - **Acceptance:**
   - driver unit tests: oversized, truncated and malformed frames, a hung candidate, and a crashing
     candidate each yield `ERROR` records; the sandbox argv snapshot has no network, no writable
@@ -144,6 +146,8 @@ all in place.
     moved head or base are rejected;
   - a workflow lint test: `build-candidate` and `collect` have no permissions and no secrets,
     `build-candidate` downloads nothing, and no job with permissions checks out PR code.
+  - a PR that lowers a floored crate's line coverage by more than 0.5 pp against BASE fails the
+    gate.
 
 ### M0-04 · PoB pin, sparse fetch, hardened runner ∥
 
@@ -805,7 +809,7 @@ tags, and live mode.
 | M2-04 | L1 synthetic and tie cases (Lua) | M2-03 / — | Uses PoB's own `scan` upvalue to enumerate candidates: ambiguous, retry orders 1 and 2, unmatched suffix, no match, ties on index, end and pattern length; corpus **asserted disjoint from the `ModCache.lua` keys**; `tie_full` lines handled by the tie capture rule (design note §8.4) | Every case class has at least 50 lines; disjointness test; every `tie_full` line is either `order_dependent` (stable over 3 runs) or a known divergence listing observed results; `repro` stable | M |
 | M2-05 | Parser table dump and data types | M1-10 / — | `dump_parser.lua` (upvalues of `parseMod`); datagen `parser/*.json`, with function keys | Counts equal Lua's (`specialModList` 2,542) | M |
 | M2-06 | ModDb C: remaining tags | M1-08 / M1-06 (extended) | SkillType, SkillName, SkillId, SkillPart, SlotName, SocketedIn, ItemCondition, GemTag, MonsterTag, DistanceRamp, Limit, BaseFlag, ModFlagOr, KeywordFlagAnd, `globalLimit` interactions; extend the L0 generator | **All** L0 ModDB records (not only `L0-M1`) at 100% | M |
-| M2-07 | Parser rule engine and driver | M2-01, M2-05, M1-28 / M2-03, M2-04 | Design note. Declarative rules from the tables; `scan` selection rules; order-1/order-2 retry; **cold path** (no oracle-seeded cache); cache tested separately; `RustModParser` charging lines and scan steps before the work and reserving before growth; parser-mode wiring in the roots | Static-rule L1 lines pass; synthetic tie, retry and no-match cases pass; cache-equivalence property; fallback-compiled-out self-test (an oracle-only line FAILs); aggregate work and peak-memory budget tests with thousands of valid lines on native and WASM | M |
+| M2-07 | Parser rule engine and driver | M2-01, M2-05, M1-28 / M2-03, M2-04 | Design note. Declarative rules from the tables; `scan` selection rules; order-1/order-2 retry; **cold path** (no oracle-seeded cache); cache tested separately; `RustModParser` charging lines and scan steps before the work and reserving before growth; parser-mode wiring in the roots | Static-rule L1 lines pass; synthetic tie, retry and no-match cases pass; cache-equivalence property; fallback-compiled-out self-test (an oracle-only line FAILs); aggregate work and peak-memory budget tests with thousands of valid lines on native and WASM; line coverage of at least 90% for the driver and `scan` | M |
 | M2-08 | Handler framework and combinators | M2-07 / M2-03 | Design note. `SpecialHandler` registry grouped by domain; binding to PoB pattern keys; combinator library (`per`, `while_`, `convert`, `gain_as`, `flag`, `extra_skill`, …); a test listing unbound function keys | Combinator unit tests; registry coverage report | M |
 | M2-09 | Forms A | M2-07 / M2-03 | INC, RED, MORE, LESS, BASE, FLAG, OVERRIDE, CHANCE; preFlag, skill name, modTag ×2, name, modFlag | Slice `M2-09` (L1 lines by form) ≥ 95% | M |
 | M2-10 | Forms B | M2-09 / M2-03 | DMG*, REGEN/DEGEN*, PEN, COST, GAIN/LOSE, GRANTS/REMOVES, DOUBLED, IMMUNE, suffixes, function-valued modTag and preFlag | Slice `M2-10` ≥ 95% | M |
