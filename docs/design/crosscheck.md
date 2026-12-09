@@ -165,9 +165,9 @@ end <count>\n
 - `<path>` is relative to the repository root, at most 512 bytes and 16 components. Components are
   separated by `/`, at most 255 bytes over `[A-Za-z0-9._-]`, and not empty, `.`, `..` or `.git` in
   any case. It must lie under one of the directories the script declares in `outputs` in
-  `scripts.toml`, which follow the same rules.
-- The file name is `<stem>.<ext>` with `<ext>` one of `json`, `txt`, `bin`, `toml`, `csv`,
-  `jsonl` or `lua`, so no output can be a file git reads (`HEAD`, `config`, `objects/…`).
+  `scripts.toml`, which follow the same rules and must lie under `.cache/harness/`.
+- The file name is `<stem>.<ext>` with `<ext>` one of `json`, `txt`, `bin`, `toml`, `csv` or
+  `jsonl`, so no output can be a file git reads (`HEAD`, `config`, `objects/…`).
 - Each path appears once, and no path is a directory of another.
 - `end` is the last record: `<count>` equals the number of `file` records, and EOF follows it.
 
@@ -181,7 +181,8 @@ destination must be a regular file). It then creates the missing directories and
 staged file to a hidden `.tc-<pid>-<n>` in its destination directory; if any move fails, the moved
 files and the created directories are removed and nothing has changed. Finally each hidden file is
 renamed to its name in the same directory, replacing the old file atomically. SIGINT and SIGTERM
-wait until the commit is done. `harness run` prints the written paths, one per line.
+wait until the commit is done. Hidden files left by a commit killed with SIGKILL are removed, under
+the script's output directories, at the start of its next run once their process is gone. `harness run` prints the written paths, one per line.
 
 This removes both the unbounded output directory and the UID 65534 ownership problem. The
 remaining UID requirement is that the read-only mounts are world-readable; the runner checks this

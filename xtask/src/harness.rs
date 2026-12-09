@@ -65,8 +65,9 @@ pub fn run(root: &Path, script: &str, args: &[&str]) -> Result<()> {
     if entry.kind == Kind::Live {
         return container.relay(LIVE_LIMITS);
     }
-    let mut outputs = Outputs::create(root)?;
     let prefixes = entry.outputs().to_vec();
+    output::remove_stale(root, &prefixes)?;
+    let mut outputs = Outputs::create(root)?;
     let read = move |stdout| {
         frame::read(stdout, &prefixes, OUTPUT_CAPS, &mut outputs)
             .context("output stream rejected; nothing was written")?;

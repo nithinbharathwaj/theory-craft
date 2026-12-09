@@ -25,10 +25,14 @@ pub struct Script {
     args: Vec<ArgSpec>,
     /// Live only: the in-container limit on a whole session, in seconds.
     session_secs: Option<u64>,
-    /// Batch only: the directories, relative to the repository root, the script may write under.
+    /// Batch only: the directories under `.cache/harness/`, relative to the repository root, that
+    /// the script may write under.
     #[serde(default)]
     outputs: Vec<String>,
 }
+
+/// Every output directory lies under this directory of the repository.
+const OUTPUT_ROOT: &str = ".cache/harness/";
 
 /// The session limit of a live script that sets none.
 const DEFAULT_SESSION: Duration = Duration::from_secs(3600);
@@ -96,6 +100,10 @@ impl Allowlist {
             );
             for prefix in &script.outputs {
                 check_path(prefix).with_context(|| format!("{name}: outputs"))?;
+                ensure!(
+                    prefix.starts_with(OUTPUT_ROOT),
+                    "{name}: output {prefix:?} is not under {OUTPUT_ROOT}"
+                );
             }
         }
         Ok(allowlist)
@@ -242,15 +250,18 @@ mod tests {
     }
 
     #[test]
-    fn outputs_are_batch_only_and_plain_relative_paths() {
-        let ok = "[scripts.b]\nkind = \"batch\"\nargs = []\noutputs = [\"a/b\"]\n";
+    fn outputs_are_batch_only_and_lie_under_the_harness_cache() {
+        let ok = "[scripts.b]\nkind = \"batch\"\nargs = []\noutputs = [\".cache/harness/b\"]\n";
         let ok = Allowlist::parse(ok).unwrap();
-        assert_eq!(ok.scripts["b"].outputs(), ["a/b"]);
+        assert_eq!(ok.scripts["b"].outputs(), [".cache/harness/b"]);
         for bad in [
-            "kind = \"live\"\noutputs = [\"a\"]",
-            "kind = \"batch\"\noutputs = [\"/a\"]",
-            "kind = \"batch\"\noutputs = [\"a/../b\"]",
-            "kind = \"batch\"\noutputs = [\"a/\"]",
+            "kind = \"live\"\noutputs = [\".cache/harness/a\"]",
+            "kind = \"batch\"\noutputs = [\"/.cache/harness/a\"]",
+            "kind = \"batch\"\noutputs = [\".cache/harness/../b\"]",
+            "kind = \"batch\"\noutputs = [\".cache/harness/a/\"]",
+            "kind = \"batch\"\noutputs = [\".cache/harness\"]",
+            "kind = \"batch\"\noutputs = [\".cache/staged/a\"]",
+            "kind = \"batch\"\noutputs = [\"tests/crosscheck/golden\"]",
         ] {
             let text = format!("[scripts.o]\nargs = []\n{bad}\n");
             assert!(Allowlist::parse(&text).is_err(), "{bad}");
