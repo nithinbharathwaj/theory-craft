@@ -1,6 +1,7 @@
 //! The input directory mounted read-only at `/in`. It lives under the repository's
 //! `.cache/staged`, so it is reachable by the container user, and path arguments are copied
-//! into it from `tests/crosscheck/fixtures`.
+//! into it from `tests/crosscheck/fixtures`. Output files are staged next to it before they
+//! move into place.
 
 use std::fs::{self, File, OpenOptions};
 use std::io;
@@ -13,21 +14,22 @@ use super::container::with_staged;
 use super::scripts::Arg;
 use super::{owner_is_dead, unique_name};
 
-/// A fresh, world-readable directory, removed on drop and on SIGINT/SIGTERM.
-pub(crate) struct StagedInput(PathBuf);
+/// A fresh directory under the repository's `.cache/staged`, removed on drop and on
+/// SIGINT/SIGTERM.
+pub(crate) struct StagedDir(PathBuf);
 
-impl StagedInput {
-    /// Creates `<root>/.cache/staged/in-<pid>-<nanos>`, first removing directories left by
-    /// processes that are gone.
-    pub(crate) fn create(root: &Path) -> Result<Self> {
+impl StagedDir {
+    /// Creates `<root>/.cache/staged/<kind>-<pid>-<nanos>` with `mode`, first removing
+    /// directories left by processes that are gone.
+    fn create(root: &Path, kind: &str, mode: u32) -> Result<Self> {
         let parent = root.join(".cache/staged");
         fs::create_dir_all(&parent).with_context(|| format!("creating {}", parent.display()))?;
         remove_stale(&parent)?;
-        let dir = parent.join(unique_name("in"));
-        with_staged(|slot| {
+        let dir = parent.join(unique_name(kind));
+        with_staged(|dirs| {
             fs::create_dir(&dir).with_context(|| format!("creating {}", dir.display()))?;
-            *slot = Some(dir.clone());
-            fs::set_permissions(&dir, fs::Permissions::from_mode(0o755))
+            dirs.push(dir.clone());
+            fs::set_permissions(&dir, fs::Permissions::from_mode(mode))
                 .with_context(|| format!("setting permissions on {}", dir.display()))?;
             Ok(Self(dir))
         })
@@ -36,26 +38,41 @@ impl StagedInput {
     pub(crate) fn path(&self) -> &Path {
         &self.0
     }
+}
+
+impl Drop for StagedDir {
+    fn drop(&mut self) {
+        with_staged(|dirs| {
+            let _ = fs::remove_dir_all(&self.0);
+            dirs.retain(|dir| *dir != self.0);
+        });
+    }
+}
+
+/// The world-readable input directory mounted at `/in`.
+pub(crate) struct StagedInput(StagedDir);
+
+impl StagedInput {
+    /// Creates `<root>/.cache/staged/in-<pid>-<nanos>`.
+    pub(crate) fn create(root: &Path) -> Result<Self> {
+        StagedDir::create(root, "in", 0o755).map(Self)
+    }
+
+    pub(crate) fn path(&self) -> &Path {
+        self.0.path()
+    }
 
     /// Copies an input file from under `input_root` into the staged directory.
     pub(crate) fn stage(&self, input_root: &Path, arg: Arg) -> Result<String> {
         match arg {
             Arg::Value(value) => Ok(value),
-            Arg::Input(rel) => stage_input(input_root, &rel, &self.0),
+            Arg::Input(rel) => stage_input(input_root, &rel, self.path()),
         }
     }
 }
 
-impl Drop for StagedInput {
-    fn drop(&mut self) {
-        with_staged(|slot| {
-            let _ = fs::remove_dir_all(&self.0);
-            *slot = None;
-        });
-    }
-}
-
-/// Removes `in-<pid>-<nanos>` directories whose process is gone, e.g. killed with SIGKILL.
+/// Removes `in-<pid>-<nanos>` and `out-<pid>-<nanos>` directories whose process is gone, e.g.
+/// killed with SIGKILL.
 fn remove_stale(parent: &Path) -> Result<()> {
     let entries = fs::read_dir(parent).with_context(|| format!("listing {}", parent.display()))?;
     for entry in entries {
@@ -66,6 +83,7 @@ fn remove_stale(parent: &Path) -> Result<()> {
             .unwrap_or("");
         let pid = name
             .strip_prefix("in-")
+            .or_else(|| name.strip_prefix("out-"))
             .and_then(|rest| rest.split('-').next());
         if let Some(pid) = pid
             && owner_is_dead(pid)
@@ -124,13 +142,15 @@ mod tests {
         let root = TempDir::new().unwrap();
         let parent = root.path().join(".cache/staged");
         let stale = parent.join(format!("in-{}-1", i32::MAX));
+        let stale_out = parent.join(format!("out-{}-1", i32::MAX));
         let alive = parent.join(format!("in-{}-1", std::process::id()));
         fs::create_dir_all(&stale).unwrap();
+        fs::create_dir_all(&stale_out).unwrap();
         fs::create_dir_all(&alive).unwrap();
         let staged = StagedInput::create(root.path()).unwrap();
         let mode = fs::metadata(staged.path()).unwrap().permissions().mode();
         assert_eq!(mode & 0o777, 0o755);
-        assert!(!stale.exists() && alive.exists());
+        assert!(!stale.exists() && !stale_out.exists() && alive.exists());
         let dir = staged.path().to_path_buf();
         drop(staged);
         assert!(!dir.exists());

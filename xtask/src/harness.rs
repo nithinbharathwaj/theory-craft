@@ -82,7 +82,7 @@ pub fn selftest(root: &Path) -> Result<()> {
     let container = prepare(root, &staged, &Invocation::Selftest, limit)?;
     let read = |stdout| read_capped(stdout, STDOUT_CAP);
     let (status, stdout) = container.run_to_end(BATCH_TIMEOUT, STDERR_CAP, read)?;
-    let stdout = String::from_utf8_lossy(&stdout);
+    let stdout = printable(&stdout);
     let line = stdout
         .lines()
         .rev()
@@ -193,11 +193,16 @@ fn owner_is_dead(pid: &str) -> bool {
     result == -1 && io::Error::last_os_error().raw_os_error() == Some(libc::ESRCH)
 }
 
-/// Batch stdout for a terminal: control characters other than newline and tab are dropped.
+/// Container output for a terminal or an error message: control characters other than newline
+/// and tab are dropped, and so are the zero-width and bidirectional format characters that can
+/// hide or reorder text.
 fn printable(bytes: &[u8]) -> String {
     String::from_utf8_lossy(bytes)
         .chars()
-        .filter(|c| !c.is_control() || matches!(c, '\n' | '\t'))
+        .filter(|c| {
+            let hidden = matches!(c, '\u{200B}'..='\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}');
+            !hidden && (!c.is_control() || matches!(c, '\n' | '\t'))
+        })
         .collect()
 }
 
@@ -283,8 +288,14 @@ mod tests {
 
     #[test]
     fn printable_drops_control_characters_but_newline_and_tab() {
-        let raw = "a\u{1b}[31mb\u{9b}c\r\n\td\u{7}".as_bytes();
-        assert_eq!(printable(raw), "a[31mbc\n\td");
+        let raw = "a\u{1b}[31mb\u{9b}c\r\n\td\u{7}\u{1b}]52;c;eA==\u{7}".as_bytes();
+        assert_eq!(printable(raw), "a[31mbc\n\td]52;c;eA==");
+    }
+
+    #[test]
+    fn printable_drops_zero_width_and_bidi_format_characters() {
+        let raw = "a\u{200B}b\u{200F}c\u{202A}d\u{202E}e\u{2066}f\u{2069}g\u{2070}\u{2010}";
+        assert_eq!(printable(raw.as_bytes()), "abcdefg\u{2070}\u{2010}");
     }
 
     #[test]
