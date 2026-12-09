@@ -10,6 +10,7 @@ use std::path::{Path, PathBuf};
 use anyhow::{Context, Result, bail, ensure};
 
 use super::container::with_staged;
+use super::owner_is_dead;
 use super::staging::StagedDir;
 
 /// Staged output files; dropping them without [`Outputs::commit`] leaves nothing behind.
@@ -90,6 +91,40 @@ impl Outputs {
         }
         Ok(())
     }
+}
+
+/// Removes the hidden `.tc-<pid>-<n>` files that a commit killed with SIGKILL left under the
+/// `prefixes` of `root`, if their process is gone. Symlinks are neither followed nor removed.
+pub(crate) fn remove_stale(root: &Path, prefixes: &[String]) -> Result<()> {
+    for prefix in prefixes {
+        let dir = root.join(prefix);
+        if fs::symlink_metadata(&dir).is_ok_and(|meta| meta.is_dir()) {
+            remove_stale_in(&dir)?;
+        }
+    }
+    Ok(())
+}
+
+fn remove_stale_in(dir: &Path) -> Result<()> {
+    let entries = fs::read_dir(dir).with_context(|| format!("listing {}", dir.display()))?;
+    for entry in entries {
+        let entry = entry?;
+        let path = entry.path();
+        let kind = entry.file_type()?;
+        if kind.is_dir() {
+            remove_stale_in(&path)?;
+            continue;
+        }
+        let name = entry.file_name();
+        let pid = name
+            .to_str()
+            .and_then(|name| name.strip_prefix(".tc-"))
+            .and_then(|rest| rest.split('-').next());
+        if kind.is_file() && pid.is_some_and(owner_is_dead) {
+            fs::remove_file(&path).with_context(|| format!("removing {}", path.display()))?;
+        }
+    }
+    Ok(())
 }
 
 /// Renames each hidden file to its destination. On a failure the remaining hidden files are
@@ -233,5 +268,29 @@ mod tests {
         assert_eq!(fs::read_dir(root.path().join("ro")).unwrap().count(), 0);
         let staged = fs::read_dir(root.path().join(".cache/staged")).unwrap();
         assert_eq!(staged.count(), 0);
+    }
+
+    #[test]
+    fn remove_stale_removes_hidden_files_of_dead_processes_only() {
+        let root = TempDir::new().unwrap();
+        let prefix = root.path().join("p");
+        fs::create_dir_all(prefix.join("d")).unwrap();
+        let dead = i32::MAX;
+        let alive = std::process::id();
+        let names = [
+            format!(".tc-{dead}-0"),
+            format!("d/.tc-{dead}-1"),
+            format!(".tc-{alive}-0"),
+            "a.txt".to_owned(),
+        ];
+        for name in &names {
+            fs::write(prefix.join(name), "").unwrap();
+        }
+        symlink(prefix.join("a.txt"), prefix.join(format!(".tc-{dead}-2"))).unwrap();
+        remove_stale(root.path(), &["p".to_owned(), "missing".to_owned()]).unwrap();
+        let exists = |name: &str| fs::symlink_metadata(prefix.join(name)).is_ok();
+        assert!(!exists(&names[0]) && !exists(&names[1]));
+        assert!(exists(&names[2]) && exists(&names[3]));
+        assert!(exists(&format!(".tc-{dead}-2")));
     }
 }

@@ -39,7 +39,7 @@ const MAX_COMPONENT: usize = 255;
 const MAX_DEPTH: usize = 16;
 /// The extensions an output file may have, so no output can be a file git reads (`HEAD`,
 /// `config`, `objects/…`).
-const EXTENSIONS: &[&str] = &["json", "txt", "bin", "toml", "csv", "jsonl", "lua"];
+const EXTENSIONS: &[&str] = &["json", "txt", "bin", "toml", "csv", "jsonl"];
 
 /// One record header.
 #[derive(Debug)]
@@ -444,6 +444,7 @@ mod tests {
             "out/noext",
             "out/.json",
             "out/x.sh",
+            "out/x.lua",
         ] {
             assert_rejected(&file(path, b"x"), CAPS, "does not end in .json");
         }
