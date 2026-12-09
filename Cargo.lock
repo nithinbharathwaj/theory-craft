@@ -1324,6 +1324,7 @@ dependencies = [
  "libc",
  "serde",
  "serde_json",
+ "tc-crosscheck",
  "tempfile",
  "toml",
 ]
