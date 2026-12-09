@@ -72,6 +72,19 @@ fn test_canon_passes_every_case() -> Result<()> {
 
 #[test]
 #[ignore = "needs Docker and `cargo xtask pob fetch`"]
+fn framed_output_reproduces_text_binary_and_empty_files() -> Result<()> {
+    let dir = emitted("emit_test", &["a.txt", "bin/bytes.bin", "empty.txt"])?;
+    assert_eq!(fs::read(dir.join("a.txt"))?, b"framed output\n");
+    assert_eq!(
+        fs::read(dir.join("bin/bytes.bin"))?,
+        (0..=255).collect::<Vec<u8>>()
+    );
+    assert_eq!(fs::read(dir.join("empty.txt"))?, b"");
+    Ok(())
+}
+
+#[test]
+#[ignore = "needs Docker and `cargo xtask pob fetch`"]
 fn live_hello_gets_its_response() -> Result<()> {
     let requests = "{\"request_id\":7,\"op\":\"hello\"}\n{\"request_id\":8,\"op\":\"nope\"}\n";
     let stdout = stdout_of(&["harness", "run", "oracle"], requests)?;
