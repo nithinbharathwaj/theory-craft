@@ -5,7 +5,6 @@ use std::fs;
 use std::io::{self, Read, Write};
 use std::path::PathBuf;
 use std::process::{Child, ChildStderr, ChildStdin, ChildStdout, Command, ExitStatus, Stdio};
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
@@ -26,19 +25,6 @@ const EXIT_TIMEOUT: Duration = Duration::from_secs(10);
 const REMOVE_TIMEOUT: Duration = Duration::from_secs(5);
 /// The stderr cap of every run.
 pub(crate) const STDERR_CAP: u64 = 16 << 20;
-
-/// Byte caps on a batch run's output; exceeding either kills the run.
-#[derive(Debug, Clone, Copy)]
-pub(crate) struct Caps {
-    pub(crate) stdout: u64,
-    pub(crate) stderr: u64,
-}
-
-/// The stdout cap is provisional until the framed reader of M0-20 replaces it.
-pub(crate) const BATCH_CAPS: Caps = Caps {
-    stdout: 64 << 20,
-    stderr: STDERR_CAP,
-};
 
 /// The `docker start` client, shared so that a kill or a signal can reach it.
 type Client = Arc<Mutex<Option<Child>>>;
@@ -184,54 +170,54 @@ impl Container {
         Ok(pipes)
     }
 
-    /// Copies `src` to `dst` on a thread and returns `dst`; past `cap` bytes it sets `over_cap`
-    /// and kills the run.
-    fn capped<W: Write + Send + 'static>(
+    /// Runs `read` on `src` on its own thread; if it fails, the run is killed.
+    fn reading<R: Send + 'static, T: Send + 'static>(
         &self,
-        src: impl Read + Send + 'static,
-        mut dst: W,
-        cap: u64,
-        over_cap: &Arc<AtomicBool>,
-    ) -> JoinHandle<W> {
+        src: R,
+        read: impl FnOnce(R) -> Result<T> + Send + 'static,
+    ) -> JoinHandle<Result<T>> {
         let (client, name, remove) = (Arc::clone(&self.client), self.name.clone(), self.remove);
-        let over_cap = Arc::clone(over_cap);
         thread::spawn(move || {
-            if copy_capped(src, &mut dst, cap).is_ok_and(|within| !within) {
-                over_cap.store(true, Ordering::SeqCst);
+            let result = read(src);
+            if result.is_err() {
                 stop(&client);
                 remove(&name);
             }
-            dst
+            result
         })
     }
 
-    /// Batch: stdin is `/dev/null`; returns the exit status and stdout.
-    pub(crate) fn run_to_end(
+    /// Copies stderr to ours; past `cap` bytes the run is killed.
+    fn stderr(&self, src: ChildStderr, cap: u64) -> JoinHandle<Result<()>> {
+        self.reading(src, move |src| {
+            let within = copy_capped(src, &mut io::stderr(), cap);
+            ensure!(!matches!(within, Ok(false)), "stderr exceeds {cap} bytes");
+            Ok(())
+        })
+    }
+
+    /// Batch: stdin is `/dev/null`. `read_stdout` consumes stdout on its own thread, and its
+    /// failure kills the run. Returns the exit status and what `read_stdout` returned.
+    pub(crate) fn run_to_end<T: Send + 'static>(
         &self,
         timeout: Duration,
-        caps: Caps,
-    ) -> Result<(ExitStatus, Vec<u8>)> {
+        stderr_cap: u64,
+        read_stdout: impl FnOnce(ChildStdout) -> Result<T> + Send + 'static,
+    ) -> Result<(ExitStatus, T)> {
         let (_, stdout, stderr) = self.spawn(Stdio::null())?;
-        let over_cap = Arc::new(AtomicBool::new(false));
-        let errors = self.capped(stderr, io::stderr(), caps.stderr, &over_cap);
-        let output = self.capped(stdout, Vec::new(), caps.stdout, &over_cap);
+        let errors = self.stderr(stderr, stderr_cap);
+        let output = self.reading(stdout, read_stdout);
         let status = self.wait_until(Instant::now() + timeout);
-        let stdout = output.join().unwrap_or_default();
-        let _ = errors.join();
-        ensure!(
-            !over_cap.load(Ordering::SeqCst),
-            "output cap exceeded (stdout {}, stderr {} bytes); container killed",
-            caps.stdout,
-            caps.stderr
-        );
-        Ok((status?, stdout))
+        let output = joined(output);
+        joined(errors).context("container killed")?;
+        let status = status?;
+        Ok((status, output.context("container killed")?))
     }
 
     /// Live: relays JSON lines between our stdin/stdout and the container (§11).
     pub(crate) fn relay(&self, limits: Limits) -> Result<()> {
         let (input, output, stderr) = self.spawn(Stdio::piped())?;
-        let over_cap = Arc::new(AtomicBool::new(false));
-        let errors = self.capped(stderr, io::stderr(), STDERR_CAP, &over_cap);
+        let errors = self.stderr(stderr, STDERR_CAP);
         let input = input.context("no stdin pipe")?;
         let relayed = forward(io::stdin().lock(), input, output, &mut io::stdout(), limits);
         if let Err(err) = relayed {
@@ -239,11 +225,7 @@ impl Container {
             return Err(err.context("live run failed; container killed"));
         }
         let status = self.wait_until(Instant::now() + EXIT_TIMEOUT)?;
-        let _ = errors.join();
-        ensure!(
-            !over_cap.load(Ordering::SeqCst),
-            "stderr cap exceeded; container killed"
-        );
+        joined(errors).context("container killed")?;
         ensure!(status.success(), "oracle exited with {status}");
         Ok(())
     }
@@ -316,6 +298,23 @@ fn docker(args: &[&str]) -> bool {
         .is_ok_and(|status| status.success())
 }
 
+/// The result of a reader thread.
+fn joined<T>(handle: JoinHandle<Result<T>>) -> Result<T> {
+    handle
+        .join()
+        .unwrap_or_else(|_| Err(anyhow!("an output reader panicked")))
+}
+
+/// Reads all of `src`, failing past `cap` bytes.
+pub(crate) fn read_capped(src: impl Read, cap: u64) -> Result<Vec<u8>> {
+    let mut out = Vec::new();
+    ensure!(
+        copy_capped(src, &mut out, cap)?,
+        "stdout exceeds {cap} bytes"
+    );
+    Ok(out)
+}
+
 /// Copies at most `cap` bytes; returns `false` if `src` had more.
 fn copy_capped(mut src: impl Read, dst: &mut impl Write, cap: u64) -> io::Result<bool> {
     io::copy(&mut (&mut src).take(cap), dst)?;
@@ -337,31 +336,30 @@ mod tests {
         }
     }
 
-    fn caps(stdout: u64, stderr: u64) -> Caps {
-        Caps { stdout, stderr }
+    /// A batch run of `fake(script)` whose stdout is read with `read_capped`.
+    fn run(script: &str, timeout: Duration, stdout: u64, stderr: u64) -> Result<Vec<u8>> {
+        let read = move |src| read_capped(src, stdout);
+        let (status, stdout) = fake(script).run_to_end(timeout, stderr, read)?;
+        assert!(status.success());
+        Ok(stdout)
     }
 
     #[test]
     fn a_run_within_its_caps_returns_stdout() {
-        let (status, stdout) = fake("printf ok")
-            .run_to_end(Duration::from_secs(10), caps(2, 0))
-            .unwrap();
-        assert!(status.success());
+        let stdout = run("printf ok", Duration::from_secs(10), 2, 0).unwrap();
         assert_eq!(stdout, b"ok");
     }
 
     /// The producers never stop, so the run only ends because a cap killed it.
     #[test]
     fn exceeding_either_cap_kills_and_fails_the_run() {
-        for (script, caps) in [("exec yes", caps(10, 0)), ("exec yes >&2", caps(10, 0))] {
+        for (script, why) in [
+            ("exec yes", "stdout exceeds 10 bytes"),
+            ("exec yes >&2", "stderr exceeds 0 bytes"),
+        ] {
             let started = Instant::now();
-            let err = fake(script)
-                .run_to_end(Duration::from_secs(30), caps)
-                .unwrap_err();
-            assert!(
-                err.to_string().contains("output cap exceeded"),
-                "{script}: {err}"
-            );
+            let err = run(script, Duration::from_secs(30), 10, 0).unwrap_err();
+            assert!(format!("{err:#}").contains(why), "{script}: {err:#}");
             assert!(started.elapsed() < Duration::from_secs(10), "{script}");
         }
     }
@@ -369,9 +367,7 @@ mod tests {
     #[test]
     fn a_run_past_its_deadline_is_killed() {
         let started = Instant::now();
-        let err = fake("exec sleep 30")
-            .run_to_end(Duration::from_millis(200), caps(10, 10))
-            .unwrap_err();
+        let err = run("exec sleep 30", Duration::from_millis(200), 10, 10).unwrap_err();
         assert!(
             err.to_string().contains("timed out and was killed"),
             "{err}"
