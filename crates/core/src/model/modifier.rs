@@ -6,10 +6,10 @@
 use std::collections::BTreeMap;
 
 use crate::Error;
-use crate::canon::{CanonKey, CanonValue};
+use crate::canon::{CanonKey, CanonValue, IntKey};
 use crate::error::ModProblem;
 use crate::model::flags::{decode_bits, encode_bits};
-use crate::model::{Fault, KeywordFlags, ModFlags, ModName, ModValue, Source, field};
+use crate::model::{Fault, KeywordFlags, ModFlags, ModName, ModValue, Source, Tag, field};
 
 const NAME: &str = "name";
 const TYPE: &str = "type";
@@ -104,6 +104,8 @@ pub struct Modifier {
     pub keyword_flags: KeywordFlags,
     /// Where it comes from, if set.
     pub source: Option<Source>,
+    /// Its tags, in PoB's order.
+    pub tags: Box<[Tag]>,
 }
 
 impl TryFrom<&CanonValue> for Modifier {
@@ -114,7 +116,8 @@ impl TryFrom<&CanonValue> for Modifier {
     /// # Errors
     ///
     /// [`Error::InvalidMod`] with the path of the first problem: a missing, unexpected or
-    /// wrongly typed field, an unknown mod type, or flags outside `[0, 2^53]`.
+    /// wrongly typed field, an unknown mod type, flags outside `[0, 2^53]`, or tags not
+    /// numbered `1..n`.
     fn try_from(value: &CanonValue) -> Result<Self, Error> {
         Self::decode(value).map_err(Fault::into_error)
     }
@@ -135,6 +138,13 @@ impl From<&Modifier> for CanonValue {
         if let Some(source) = &modifier.source {
             table.insert(field(SOURCE), Self::Str(source.as_str().to_owned()));
         }
+        // A mod cannot hold 2^53 tags, so every index is a valid key.
+        let tags = (1..).zip(&modifier.tags).filter_map(|(index, tag)| {
+            IntKey::try_from(index)
+                .ok()
+                .map(|key| (CanonKey::Int(key), tag.encode()))
+        });
+        table.extend(tags);
         Self::Object(table)
     }
 }
@@ -148,6 +158,7 @@ struct Fields {
     flags: Option<u64>,
     keyword_flags: Option<u64>,
     source: Option<Source>,
+    tags: Vec<Tag>,
 }
 
 impl Modifier {
@@ -156,9 +167,10 @@ impl Modifier {
             return Err(Fault::new(ModProblem::WrongType));
         };
         let mut fields = Fields::default();
+        let mut next_tag = 1;
         for (key, item) in entries {
             fields
-                .read(key, item)
+                .read(key, item, &mut next_tag)
                 .map_err(|fault| fault.within(key.clone()))?;
         }
         let missing = |name: &str| Fault::new(ModProblem::MissingField).within(field(name));
@@ -171,17 +183,25 @@ impl Modifier {
                 fields.keyword_flags.ok_or_else(|| missing(KEYWORD_FLAGS))?,
             ),
             source: fields.source,
+            tags: fields.tags.into_boxed_slice(),
         })
     }
 }
 
 impl Fields {
-    /// Reads one key of the mod table.
-    fn read(&mut self, key: &CanonKey, item: &CanonValue) -> Result<(), Fault> {
-        let CanonKey::Str(name) = key else {
-            return Err(Fault::new(ModProblem::UnexpectedField));
+    /// Reads one key of the mod table. Integer keys come first, in order, so tags must be
+    /// exactly `1..n`.
+    fn read(&mut self, key: &CanonKey, item: &CanonValue, next_tag: &mut i64) -> Result<(), Fault> {
+        let name = match key {
+            CanonKey::Int(index) if index.get() == *next_tag => {
+                self.tags.push(Tag::decode(item)?);
+                *next_tag += 1;
+                return Ok(());
+            }
+            CanonKey::Int(_) => return Err(Fault::new(ModProblem::GappedTags)),
+            CanonKey::Str(name) => name.as_str(),
         };
-        match name.as_str() {
+        match name {
             NAME => self.name = Some(ModName::from_pob(string(item)?)),
             TYPE => {
                 let kind = ModKind::from_pob(string(item)?);
