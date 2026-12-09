@@ -245,5 +245,8 @@ The vocabularies in §1 were checked at `0ed218c5` (types, flag tables, 25 + 2 t
   every `Modifier` on the ModDb hot path. It returns only with a criterion result (rust.md).
 - **Where does the dump check live?** In `xtask model-roundtrip`: it needs the uncommitted raw dump
   and is dev tooling. Datagen runs the same public conversion, so no shared helper crate.
+- **Canon API as landed (M0-06).** `canon::encode` returns `String`, because every value it can
+  hold is encodable (crosscheck.md §3.1 escapes control characters), and `CanonKey::Int` holds an
+  `IntKey`, an integer already checked to be within ±2^53.
 - **Is anything else ahead of need?** No. The empty `RequestBudget` keeps the `ModSource` signature
   stable and has no behaviour; `Source` stays a newtype until typed sources meet the rule of three.
