@@ -5,6 +5,14 @@
 
 // Behaviour reference: Data/Global.lua ModFlag, KeywordFlag (lines 231-306) @ 0ed218c5
 
+use crate::canon::CanonValue;
+use crate::error::ModProblem;
+use crate::model::Fault;
+
+/// `2^53`: PoB's 64-bit flag helpers keep 53 bits (`HIGH_MASK_53`), so every flag value is an
+/// exact `f64`.
+const MAX_FLAGS: u64 = 1 << 53;
+
 bitflags::bitflags! {
     /// What a mod applies to: damage modes, sources and weapon types (PoB `ModFlag`).
     #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -146,4 +154,27 @@ bitflags::bitflags! {
         /// PoB `KeywordFlag.MatchAll`.
         const MATCH_ALL = 0x4000_0000;
     }
+}
+
+/// Decodes a flags number: an integer in `[0, 2^53]`, and not `-0`.
+pub(crate) fn decode_bits(value: &CanonValue) -> Result<u64, Fault> {
+    let CanonValue::Number(x) = *value else {
+        return Err(Fault::new(ModProblem::WrongType));
+    };
+    // 2^53 is an exact f64, so the bound check is exact. `-0` passes it but would re-encode as
+    // `0`, so its sign is checked too.
+    let in_range = (0.0..=MAX_FLAGS as f64).contains(&x) && x.is_sign_positive();
+    if !in_range || x.fract() != 0.0 {
+        return Err(Fault::new(ModProblem::InvalidFlags));
+    }
+    #[expect(
+        clippy::cast_possible_truncation,
+        reason = "x is an integer in [0, 2^53], checked above, so the cast is exact"
+    )]
+    Ok(x as u64)
+}
+
+/// Encodes flag bits as a canon number. Bits above 2^53 cannot come from PoB.
+pub(crate) fn encode_bits(bits: u64) -> CanonValue {
+    CanonValue::Number(bits as f64)
 }
