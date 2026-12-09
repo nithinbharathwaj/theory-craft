@@ -1,7 +1,22 @@
-//! PoB's mod kinds.
+//! The modifier and its mod kinds, with the canon conversions of the mod table.
 
-// Behaviour reference: ModTools.lua (mod types, lines 21 and 50), ModStore.lua
+// Behaviour reference: ModTools.lua modLib.createMod (lines 57-91), ModStore.lua
 // ModStoreClass:Combine (lines 182-195) @ 0ed218c5
+
+use std::collections::BTreeMap;
+
+use crate::Error;
+use crate::canon::{CanonKey, CanonValue};
+use crate::error::ModProblem;
+use crate::model::flags::{decode_bits, encode_bits};
+use crate::model::{Fault, KeywordFlags, ModFlags, ModName, ModValue, Source, field};
+
+const NAME: &str = "name";
+const TYPE: &str = "type";
+const VALUE: &str = "value";
+const FLAGS: &str = "flags";
+const KEYWORD_FLAGS: &str = "keywordFlags";
+const SOURCE: &str = "source";
 
 /// How a mod combines with others of the same name: PoB's mod `type`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -68,5 +83,123 @@ impl ModKind {
             Self::Dummy => "DUMMY",
             Self::ItemDisableFlag => "Flag",
         }
+    }
+}
+
+/// A PoB modifier.
+///
+/// It converts losslessly to and from the canon nested form: decoding with
+/// [`TryFrom<&CanonValue>`] and encoding with [`From<&Modifier>`] gives back the same bytes.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Modifier {
+    /// What the mod modifies.
+    pub name: ModName,
+    /// How it combines.
+    pub kind: ModKind,
+    /// Its value.
+    pub value: ModValue,
+    /// What it applies to.
+    pub flags: ModFlags,
+    /// Which skill keywords it applies to.
+    pub keyword_flags: KeywordFlags,
+    /// Where it comes from, if set.
+    pub source: Option<Source>,
+}
+
+impl TryFrom<&CanonValue> for Modifier {
+    type Error = Error;
+
+    /// Decodes a canon mod table.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::InvalidMod`] with the path of the first problem: a missing, unexpected or
+    /// wrongly typed field, an unknown mod type, or flags outside `[0, 2^53]`.
+    fn try_from(value: &CanonValue) -> Result<Self, Error> {
+        Self::decode(value).map_err(Fault::into_error)
+    }
+}
+
+impl From<&Modifier> for CanonValue {
+    fn from(modifier: &Modifier) -> Self {
+        let mut table = BTreeMap::from([
+            (field(NAME), Self::Str(modifier.name.to_pob())),
+            (field(TYPE), Self::Str(modifier.kind.pob_name().to_owned())),
+            (field(VALUE), modifier.value.encode()),
+            (field(FLAGS), encode_bits(modifier.flags.bits())),
+            (
+                field(KEYWORD_FLAGS),
+                encode_bits(modifier.keyword_flags.bits()),
+            ),
+        ]);
+        if let Some(source) = &modifier.source {
+            table.insert(field(SOURCE), Self::Str(source.as_str().to_owned()));
+        }
+        Self::Object(table)
+    }
+}
+
+/// The fields of a mod table, filled while reading its keys.
+#[derive(Default)]
+struct Fields {
+    name: Option<ModName>,
+    kind: Option<ModKind>,
+    value: Option<ModValue>,
+    flags: Option<u64>,
+    keyword_flags: Option<u64>,
+    source: Option<Source>,
+}
+
+impl Modifier {
+    pub(crate) fn decode(value: &CanonValue) -> Result<Self, Fault> {
+        let CanonValue::Object(entries) = value else {
+            return Err(Fault::new(ModProblem::WrongType));
+        };
+        let mut fields = Fields::default();
+        for (key, item) in entries {
+            fields
+                .read(key, item)
+                .map_err(|fault| fault.within(key.clone()))?;
+        }
+        let missing = |name: &str| Fault::new(ModProblem::MissingField).within(field(name));
+        Ok(Self {
+            name: fields.name.ok_or_else(|| missing(NAME))?,
+            kind: fields.kind.ok_or_else(|| missing(TYPE))?,
+            value: fields.value.ok_or_else(|| missing(VALUE))?,
+            flags: ModFlags::from_bits_retain(fields.flags.ok_or_else(|| missing(FLAGS))?),
+            keyword_flags: KeywordFlags::from_bits_retain(
+                fields.keyword_flags.ok_or_else(|| missing(KEYWORD_FLAGS))?,
+            ),
+            source: fields.source,
+        })
+    }
+}
+
+impl Fields {
+    /// Reads one key of the mod table.
+    fn read(&mut self, key: &CanonKey, item: &CanonValue) -> Result<(), Fault> {
+        let CanonKey::Str(name) = key else {
+            return Err(Fault::new(ModProblem::UnexpectedField));
+        };
+        match name.as_str() {
+            NAME => self.name = Some(ModName::from_pob(string(item)?)),
+            TYPE => {
+                let kind = ModKind::from_pob(string(item)?);
+                self.kind = Some(kind.ok_or(Fault::new(ModProblem::UnknownModKind))?);
+            }
+            VALUE => self.value = Some(ModValue::decode(item)?),
+            FLAGS => self.flags = Some(decode_bits(item)?),
+            KEYWORD_FLAGS => self.keyword_flags = Some(decode_bits(item)?),
+            SOURCE => self.source = Some(Source::new(string(item)?)),
+            _ => return Err(Fault::new(ModProblem::UnexpectedField)),
+        }
+        Ok(())
+    }
+}
+
+fn string(value: &CanonValue) -> Result<&str, Fault> {
+    match value {
+        CanonValue::Str(s) => Ok(s),
+        _ => Err(Fault::new(ModProblem::WrongType)),
     }
 }

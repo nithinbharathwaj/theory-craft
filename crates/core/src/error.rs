@@ -31,4 +31,36 @@ pub enum Error {
     /// requires a non-empty table at the root, so both directions fail closed.
     #[error("flattened form needs a non-empty table at the root")]
     FlatRoot,
+    /// A canon table does not describe a PoB mod (design note 0001 §3).
+    #[error("invalid mod at path \"{path}\": {problem}")]
+    InvalidMod {
+        /// Where in the mod table the problem is, for example `/#2/value/mod/flags`.
+        path: TypedPath,
+        /// What is wrong there.
+        problem: ModProblem,
+    },
+}
+
+/// What makes a canon table an invalid mod. The decoder fails closed on each.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
+#[non_exhaustive]
+pub enum ModProblem {
+    /// A mod field that must be present is absent.
+    #[error("missing field")]
+    MissingField,
+    /// A key that a mod table does not have.
+    #[error("unexpected field")]
+    UnexpectedField,
+    /// A field holds the wrong kind of Lua value.
+    #[error("wrong value type")]
+    WrongType,
+    /// A `type` outside PoB's mod types.
+    #[error("unknown mod type")]
+    UnknownModKind,
+    /// Flags that are not an integer in `[0, 2^53]`.
+    #[error("flags are not an integer in [0, 2^53]")]
+    InvalidFlags,
+    /// A table key outside `[-2^53, 2^53]`.
+    #[error("table key is outside ±2^53")]
+    KeyOutOfRange,
 }

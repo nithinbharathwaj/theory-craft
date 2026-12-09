@@ -1,7 +1,46 @@
-//! Unit cases for the modifier model: vocabularies, names and sources.
+//! Unit cases for the modifier model: vocabularies, names, sources and every decode failure.
+
+// Tests may unwrap and panic (docs/standards/rust.md); clippy does not see helpers as tests.
+#![allow(clippy::unwrap_used, clippy::panic)]
+
+use std::collections::BTreeMap;
 
 use bitflags::Flags;
-use tc_core::model::{KeywordFlags, ModFlags, ModKind, ModName, Source, StatId, VarId};
+use tc_core::canon::{CanonKey, CanonValue};
+use tc_core::model::{KeywordFlags, ModFlags, ModKind, ModName, Modifier, Source, StatId, VarId};
+use tc_core::{Error, ModProblem};
+
+const TWO_53: f64 = 9_007_199_254_740_992.0;
+
+fn key(name: &str) -> CanonKey {
+    CanonKey::Str(name.to_owned())
+}
+
+fn object(entries: Vec<(CanonKey, CanonValue)>) -> BTreeMap<CanonKey, CanonValue> {
+    entries.into_iter().collect()
+}
+
+/// A valid `Life` BASE mod table, to break one field at a time.
+fn life() -> BTreeMap<CanonKey, CanonValue> {
+    object(vec![
+        (key("name"), CanonValue::Str("Life".into())),
+        (key("type"), CanonValue::Str("BASE".into())),
+        (key("value"), CanonValue::Number(10.0)),
+        (key("flags"), CanonValue::Number(0.0)),
+        (key("keywordFlags"), CanonValue::Number(0.0)),
+    ])
+}
+
+fn decode(table: BTreeMap<CanonKey, CanonValue>) -> Result<Modifier, Error> {
+    Modifier::try_from(&CanonValue::Object(table))
+}
+
+fn failure(table: BTreeMap<CanonKey, CanonValue>) -> (String, ModProblem) {
+    match decode(table) {
+        Err(Error::InvalidMod { path, problem }) => (path.as_str().to_owned(), problem),
+        other => panic!("expected InvalidMod, got {other:?}"),
+    }
+}
 
 #[test]
 fn mod_kinds_are_pobs_exact_type_strings() {
@@ -11,6 +50,9 @@ fn mod_kinds_are_pobs_exact_type_strings() {
     assert_eq!(ModKind::from_pob("Flag"), Some(ModKind::ItemDisableFlag));
     assert_eq!(ModKind::from_pob("Base"), None);
     assert_eq!(ModKind::from_pob("flag"), None);
+    let mut table = life();
+    table.insert(key("type"), CanonValue::Str("flag".into()));
+    assert_eq!(failure(table), ("/type".into(), ModProblem::UnknownModKind));
 }
 
 /// PoB `ModFlag`, copied from `Data/Global.lua` (lines 231-266) @ 0ed218c5.
@@ -133,6 +175,37 @@ fn unknown_flag_bits_are_kept() {
 }
 
 #[test]
+fn flags_decode_integers_up_to_2_pow_53_and_keep_unknown_bits() {
+    let mut table = life();
+    table.insert(key("flags"), CanonValue::Number(TWO_53));
+    table.insert(key("keywordFlags"), CanonValue::Number(128.0 + 1.0));
+    let modifier = decode(table).unwrap();
+    assert_eq!(modifier.flags.bits(), 1 << 53);
+    assert_eq!(modifier.keyword_flags, KeywordFlags::from_bits_retain(0x81));
+}
+
+#[test]
+fn flags_outside_integers_in_range_are_rejected() {
+    for field in ["flags", "keywordFlags"] {
+        for bad in [TWO_53 + 2.0, -1.0, -0.0, 0.5, f64::NAN, f64::INFINITY] {
+            let mut table = life();
+            table.insert(key(field), CanonValue::Number(bad));
+            assert_eq!(
+                failure(table),
+                (format!("/{field}"), ModProblem::InvalidFlags),
+                "{field} = {bad}"
+            );
+        }
+    }
+    let mut table = life();
+    table.insert(key("keywordFlags"), CanonValue::Str("0".into()));
+    assert_eq!(
+        failure(table),
+        ("/keywordFlags".into(), ModProblem::WrongType)
+    );
+}
+
+#[test]
 fn source_category_is_the_first_run_without_colons() {
     let category = |source: &str| Source::new(source).category().map(str::to_owned);
     assert_eq!(category("Tree:1"), Some("Tree".into()));
@@ -166,4 +239,48 @@ fn mod_name_splits_only_the_two_pob_prefixes() {
     ] {
         assert_eq!(ModName::from_pob(name).to_pob(), name);
     }
+}
+
+#[test]
+fn each_missing_field_is_reported_at_its_path() {
+    for name in ["name", "type", "value", "flags", "keywordFlags"] {
+        let mut table = life();
+        table.remove(&key(name));
+        assert_eq!(
+            failure(table),
+            (format!("/{name}"), ModProblem::MissingField)
+        );
+    }
+}
+
+#[test]
+fn table_shape_errors_are_reported_at_their_paths() {
+    let mut table = life();
+    table.insert(key("converted"), CanonValue::Bool(true));
+    assert_eq!(
+        failure(table),
+        ("/converted".into(), ModProblem::UnexpectedField)
+    );
+
+    let mut table = life();
+    table.insert(key("name"), CanonValue::Bool(true));
+    assert_eq!(failure(table), ("/name".into(), ModProblem::WrongType));
+
+    let not_a_table = Modifier::try_from(&CanonValue::Array(vec![CanonValue::Bool(true)]));
+    assert!(matches!(
+        not_a_table,
+        Err(Error::InvalidMod {
+            problem: ModProblem::WrongType,
+            ..
+        })
+    ));
+}
+
+#[test]
+fn a_sequence_value_comes_back_as_an_array() {
+    let mut table = life();
+    let items = vec![CanonValue::Number(1.0), CanonValue::Str("a".into())];
+    table.insert(key("value"), CanonValue::Array(items));
+    let modifier = decode(table.clone()).unwrap();
+    assert_eq!(CanonValue::from(&modifier), CanonValue::Object(table));
 }
