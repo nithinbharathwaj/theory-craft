@@ -82,6 +82,18 @@ impl LuaTable {
         Ok(self.entries.insert(key, value))
     }
 
+    /// Sets a named field. `name` is a field name of the crate, never `mod`.
+    pub(crate) fn insert_field(&mut self, name: &'static str, value: ModValue) {
+        if name != MOD_KEY {
+            self.entries.insert(TableKey::Str(name.into()), value);
+        }
+    }
+
+    /// Removes the value at `key`, other than the nested mod.
+    pub(crate) fn remove(&mut self, key: &TableKey) -> Option<ModValue> {
+        self.entries.remove(key)
+    }
+
     /// The entries in key order, without the nested mod.
     pub fn iter(&self) -> impl Iterator<Item = (&TableKey, &ModValue)> {
         self.entries.iter()

@@ -6,17 +6,21 @@
 use std::collections::BTreeMap;
 
 use bitflags::Flags;
-use tc_core::canon::{CanonKey, CanonValue};
+use tc_core::canon::{CanonKey, CanonValue, IntKey};
 use tc_core::model::{
-    KeywordFlags, LuaTable, ModFlags, ModKind, ModName, ModValue, Modifier, Source, StatId,
-    TableKey, VarId,
+    Fallback, GlobalLimit, KeywordFlags, LuaTable, ModFlags, ModKind, ModName, ModValue, Modifier,
+    Source, StatId, TableKey, Tag, TagKind, VarId,
 };
-use tc_core::{Error, ModProblem};
+use tc_core::{Error, ModProblem, ModSource, ParseResult, RequestBudget};
 
 const TWO_53: f64 = 9_007_199_254_740_992.0;
 
 fn key(name: &str) -> CanonKey {
     CanonKey::Str(name.to_owned())
+}
+
+fn int(index: i64) -> CanonKey {
+    CanonKey::Int(IntKey::try_from(index).unwrap())
 }
 
 fn object(entries: Vec<(CanonKey, CanonValue)>) -> BTreeMap<CanonKey, CanonValue> {
@@ -265,6 +269,20 @@ fn table_shape_errors_are_reported_at_their_paths() {
         ("/converted".into(), ModProblem::UnexpectedField)
     );
 
+    let tag = || {
+        CanonValue::Object(object(vec![(
+            key("type"),
+            CanonValue::Str("Global".into()),
+        )]))
+    };
+    let mut table = life();
+    table.extend([(int(1), tag()), (int(3), tag())]);
+    assert_eq!(failure(table), ("/#3".into(), ModProblem::GappedTags));
+
+    let mut table = life();
+    table.insert(int(1), CanonValue::Number(1.0));
+    assert_eq!(failure(table), ("/#1".into(), ModProblem::WrongType));
+
     let mut table = life();
     table.insert(key("name"), CanonValue::Bool(true));
     assert_eq!(failure(table), ("/name".into(), ModProblem::WrongType));
@@ -329,10 +347,61 @@ fn only_a_nested_mod_can_hold_key_mod() {
 }
 
 #[test]
+fn shared_tag_fields_move_into_the_tag() {
+    let tag = object(vec![
+        (key("type"), CanonValue::Str("PerStat".into())),
+        (key("globalLimit"), CanonValue::Number(100.0)),
+        (key("globalLimitKey"), CanonValue::Str("K".into())),
+        (key("unscalable"), CanonValue::Bool(true)),
+    ]);
+    let mut table = life();
+    table.insert(int(1), CanonValue::Object(tag));
+    let modifier = decode(table.clone()).unwrap();
+    let tag = &modifier.tags[0];
+    let limit = GlobalLimit {
+        limit: 100.0,
+        key: "K".into(),
+    };
+    assert_eq!(tag.global_limit, Some(limit));
+    assert!(tag.unscalable);
+    let TagKind::Unknown(raw) = &tag.kind;
+    assert_eq!(raw.reason, Fallback::Deferred);
+    assert_eq!(raw.table.len(), 1, "only `type` stays raw");
+    assert_eq!(CanonValue::from(&modifier), CanonValue::Object(table));
+}
+
+#[test]
 fn a_sequence_value_comes_back_as_an_array() {
     let mut table = life();
     let items = vec![CanonValue::Number(1.0), CanonValue::Str("a".into())];
     table.insert(key("value"), CanonValue::Array(items));
     let modifier = decode(table.clone()).unwrap();
     assert_eq!(CanonValue::from(&modifier), CanonValue::Object(table));
+}
+
+struct NoLines;
+
+impl ModSource for NoLines {
+    fn parse(&self, line: &str, _: &mut RequestBudget) -> Result<Option<ParseResult>, Error> {
+        Ok((line == "known").then_some(ParseResult {
+            mods: None,
+            extra: Some(line.into()),
+        }))
+    }
+}
+
+#[test]
+fn mod_source_is_usable_as_a_shared_trait_object() {
+    let source: &(dyn ModSource + Send + Sync) = &NoLines;
+    let mut budget = RequestBudget::default();
+    assert_eq!(source.parse("other", &mut budget).unwrap(), None);
+    let parsed = source.parse("known", &mut budget).unwrap().unwrap();
+    assert_eq!(parsed.extra.as_deref(), Some("known"));
+}
+
+#[test]
+#[cfg(target_pointer_width = "64")]
+fn tag_and_modifier_sizes_are_pinned() {
+    assert_eq!(size_of::<Tag>(), 88);
+    assert_eq!(size_of::<Modifier>(), 120);
 }

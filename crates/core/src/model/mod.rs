@@ -9,12 +9,14 @@ mod flags;
 mod mod_name;
 mod modifier;
 mod source;
+mod tag;
 mod value;
 
 pub use flags::{KeywordFlags, ModFlags};
 pub use mod_name::{ModName, OutputName, StatId, VarId};
 pub use modifier::{ModKind, Modifier};
 pub use source::Source;
+pub use tag::{Fallback, GlobalLimit, RawTag, Tag, TagKind};
 pub use value::{FnRef, LuaTable, ModValue, TableKey};
 
 use crate::Error;
