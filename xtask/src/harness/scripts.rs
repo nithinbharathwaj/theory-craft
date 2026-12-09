@@ -7,6 +7,8 @@ use std::time::Duration;
 use anyhow::{Context, Result, bail, ensure};
 use serde::Deserialize;
 
+use super::frame::check_path;
+
 /// The allowlist, keyed by script name.
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -23,6 +25,9 @@ pub struct Script {
     args: Vec<ArgSpec>,
     /// Live only: the in-container limit on a whole session, in seconds.
     session_secs: Option<u64>,
+    /// Batch only: the directories, relative to the repository root, the script may write under.
+    #[serde(default)]
+    outputs: Vec<String>,
 }
 
 /// The session limit of a live script that sets none.
@@ -33,6 +38,12 @@ impl Script {
     pub fn session_cap(&self) -> Duration {
         self.session_secs
             .map_or(DEFAULT_SESSION, Duration::from_secs)
+    }
+
+    /// The directories, relative to the repository root, that the script's output paths must
+    /// lie under.
+    pub fn outputs(&self) -> &[String] {
+        &self.outputs
     }
 }
 
@@ -78,6 +89,13 @@ impl Allowlist {
                     )
                 }
                 _ => {}
+            }
+            ensure!(
+                script.kind == Kind::Batch || script.outputs.is_empty(),
+                "{name}: outputs are for batch scripts"
+            );
+            for prefix in &script.outputs {
+                check_path(prefix).with_context(|| format!("{name}: outputs"))?;
             }
         }
         Ok(allowlist)
@@ -220,6 +238,22 @@ mod tests {
             "kind = \"live\"\nsession_secs = 0",
         ] {
             assert!(Allowlist::parse(&format!("[scripts.o]\nargs = []\n{bad}\n")).is_err());
+        }
+    }
+
+    #[test]
+    fn outputs_are_batch_only_and_plain_relative_paths() {
+        let ok = "[scripts.b]\nkind = \"batch\"\nargs = []\noutputs = [\"a/b\"]\n";
+        let ok = Allowlist::parse(ok).unwrap();
+        assert_eq!(ok.scripts["b"].outputs(), ["a/b"]);
+        for bad in [
+            "kind = \"live\"\noutputs = [\"a\"]",
+            "kind = \"batch\"\noutputs = [\"/a\"]",
+            "kind = \"batch\"\noutputs = [\"a/../b\"]",
+            "kind = \"batch\"\noutputs = [\"a/\"]",
+        ] {
+            let text = format!("[scripts.o]\nargs = []\n{bad}\n");
+            assert!(Allowlist::parse(&text).is_err(), "{bad}");
         }
     }
 

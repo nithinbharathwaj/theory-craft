@@ -2,7 +2,9 @@
 //! pinned checkout, so they are ignored by default. Run them with
 //! `cargo xtask pob fetch && cargo test -p xtask --test harness_docker -- --ignored`.
 
+use std::fs;
 use std::io::Write;
+use std::path::PathBuf;
 use std::process::{Command, Output, Stdio};
 use std::thread;
 use std::time::Duration;
@@ -30,11 +32,29 @@ fn stdout_of(args: &[&str], stdin: &str) -> Result<String> {
     Ok(String::from_utf8(output.stdout)?)
 }
 
+/// Runs the batch `script` after removing its output directory, checks that stdout lists
+/// exactly `paths`, and returns the output directory.
+fn emitted(script: &str, paths: &[&str]) -> Result<PathBuf> {
+    let repo = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .parent()
+        .context("no repository root")?
+        .to_path_buf();
+    let dir = repo.join(".cache/harness").join(script);
+    if dir.exists() {
+        fs::remove_dir_all(&dir)?;
+    }
+    let stdout = stdout_of(&["harness", "run", script], "")?;
+    let prefix = format!(".cache/harness/{script}/");
+    let expected: Vec<String> = paths.iter().map(|path| format!("{prefix}{path}")).collect();
+    assert_eq!(stdout.lines().collect::<Vec<_>>(), expected);
+    Ok(dir)
+}
+
 #[test]
 #[ignore = "needs Docker and `cargo xtask pob fetch`"]
-fn batch_hello_prints_json() -> Result<()> {
-    let stdout = stdout_of(&["harness", "run", "hello"], "")?;
-    let value: serde_json::Value = serde_json::from_str(&stdout)?;
+fn batch_hello_writes_json() -> Result<()> {
+    let dir = emitted("hello", &["hello.json"])?;
+    let value: serde_json::Value = serde_json::from_slice(&fs::read(dir.join("hello.json"))?)?;
     assert_eq!(value["ok"], true);
     assert_eq!(value["tree_version"], "0_5");
     Ok(())

@@ -35,6 +35,11 @@ impl StagedDir {
         })
     }
 
+    /// A private directory for a run's output files, on the repository's filesystem.
+    pub(crate) fn output(root: &Path) -> Result<Self> {
+        Self::create(root, "out", 0o700)
+    }
+
     pub(crate) fn path(&self) -> &Path {
         &self.0
     }

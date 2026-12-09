@@ -147,15 +147,35 @@ must report 1035/1035 at the pin.
 30 s, so it fires only if the host died. For live, `<session>` is the script's `session_secs` in
 `scripts.toml` (default 3600), the longest a session may last.
 
-**No writable host mount.** Outputs are not written to a host directory:
+**No writable host mount.** Outputs are not written to a host directory. A batch script writes
+its files through `lib/emit.lua`, which streams them to stdout as framed records, and the host
+writes them itself, as the invoking user. Logs go to stderr, capped at 16 MiB.
 
-- batch scripts write artefacts through `lib/emit.lua`, which streams framed records to stdout:
-  one JSON line per file, `{"path":"<relative>","sha256":"…","b64":"…"}`, then a final
-  `{"end":true,"files":n}`;
-- the host reads stdout with a **byte cap** (default 2 GiB per run, 64 MiB per file), rejects paths
-  that are absolute, contain `..` or fall outside the script's declared output prefixes, verifies
-  each sha256, and writes the files itself, as the invoking user;
-- logs go to stderr, capped at 16 MiB.
+The stream is a sequence of records, each starting with a header line of ASCII fields separated by
+single spaces and ended by `\n`, at most 1024 bytes:
+
+```
+file <len> <sha256> <path>\n<len raw bytes>
+…
+end <count>\n
+```
+
+- `<len>` and `<count>` are decimals without sign or leading zeros; `<sha256>` is 64 lowercase
+  hex digits of the content.
+- `<path>` is relative to the repository root, at most 512 bytes, and made of `/`-separated
+  components over `[A-Za-z0-9._-]` that are not empty, `.`, `..` or `.git`. It must lie under one of
+  the directories the script declares in `outputs` in `scripts.toml`, which follow the same rule.
+- Each path appears once, and no path is a directory of another.
+- `end` is the last record: `<count>` equals the number of `file` records, and EOF follows it.
+
+The host reads the stream with **byte caps** of 64 MiB per file and 2 GiB per run, headers
+included. Each file is staged, while its sha256 is checked, as a new file (`create_new`,
+`O_NOFOLLOW`) in a fresh mode-0700 directory under `.cache/staged`. A violation, a truncated stream
+or a missing end record kills the container. On any of them, or when the script fails, every
+staged file is discarded and nothing is written. Only after the run exits successfully does the
+host check every destination (no directory on the way may be a symlink, and an existing
+destination must be a regular file) and then rename each staged file into place, replacing the old
+file atomically. `harness run` prints the written paths, one per line.
 
 This removes both the unbounded output directory and the UID 65534 ownership problem. The
 remaining UID requirement is that the read-only mounts are world-readable; the runner checks this
@@ -180,17 +200,18 @@ before starting and fails with a clear message.
   symlink.
 - The host enforces a wall-clock timeout (default 600 s for batch; 30 s per request for live,
   armed before the request is written) and removes the container when it expires, when a byte
-  cap is hit, or on SIGINT/SIGTERM, which also removes the staged directory.
-- Byte caps: stderr 16 MiB; in live mode the §11 limits of 4 MB per request and 32 MB per
-  response, and 1 GiB of oracle output per session. Batch stdout is capped at 64 MiB until M0-20
-  replaces that cap with the framed reader's. Each live response must be one JSON object whose
-  `request_id` equals the request's; anything else kills the container.
-- Batch stdout written to a terminal has control characters other than newline and tab removed.
+  cap is hit, or on SIGINT/SIGTERM, which also removes the staged directories.
+- Byte caps: stderr 16 MiB; batch stdout is the framed stream above; the selftest's stdout 64 MiB;
+  in live mode the §11 limits of 4 MB per request and 32 MB per response, and 1 GiB of oracle
+  output per session. Each live response must be one JSON object whose `request_id` equals the
+  request's; anything else kills the container.
 - No credentials, tokens or repository checkout are mounted.
 
 **Smoke tests.** M0-04: a batch `hello` round trip and a live `hello` request/response, both under
-the full flag set above. M0-20 (which introduces the framed reader): an oversized file, an oversized
-run, a `../` path, an absolute path and a sha256 mismatch are rejected.
+the full flag set above. M0-20: `hello` writes its JSON through the framed stream. The rejections
+(an oversized file or run, a `../`, absolute or undeclared path, a sha256 mismatch, a truncated
+stream or missing end record, duplicate paths) are unit tests of the host reader against byte
+fixtures, each checking that nothing is written.
 
 ## 3. Canonical encoding (`canon.lua` ⇄ `tc_core::canon`)
 

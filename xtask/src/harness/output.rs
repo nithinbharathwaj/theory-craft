@@ -1,0 +1,166 @@
+//! The files of a framed stream (docs/design/crosscheck.md §2): staged in a private directory
+//! while the stream is read, then moved into place under the output root by the host, as the
+//! invoking user, only once the whole stream and the run have been accepted.
+
+use std::fs::{self, File, OpenOptions};
+use std::io;
+use std::os::unix::fs::OpenOptionsExt;
+use std::path::{Path, PathBuf};
+
+use anyhow::{Context, Result, bail, ensure};
+
+use super::staging::StagedDir;
+
+/// Staged output files; dropping them without [`Outputs::commit`] leaves nothing behind.
+pub(crate) struct Outputs {
+    root: PathBuf,
+    staged: StagedDir,
+    paths: Vec<String>,
+}
+
+impl Outputs {
+    /// Starts staging outputs that [`Outputs::commit`] moves under `root`.
+    pub(crate) fn create(root: &Path) -> Result<Self> {
+        Ok(Self {
+            root: root.to_path_buf(),
+            staged: StagedDir::output(root)?,
+            paths: Vec::new(),
+        })
+    }
+
+    /// A new, empty staged file for the output `path`, which the caller has validated.
+    pub(crate) fn file(&mut self, path: &str) -> Result<File> {
+        let staged = self.staged.path().join(self.paths.len().to_string());
+        let file = OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .custom_flags(libc::O_NOFOLLOW)
+            .open(&staged)
+            .with_context(|| format!("creating {}", staged.display()))?;
+        self.paths.push(path.to_owned());
+        Ok(file)
+    }
+
+    /// Moves every staged file to its path under the root, replacing a regular file there, and
+    /// returns the paths. Every destination is checked before the first file moves: no directory
+    /// on the way may be a symlink, and no destination may be anything but a regular file.
+    pub(crate) fn commit(self) -> Result<Vec<String>> {
+        for path in &self.paths {
+            check_destination(&self.root, path)?;
+        }
+        for (index, path) in self.paths.iter().enumerate() {
+            let staged = self.staged.path().join(index.to_string());
+            File::open(&staged)
+                .and_then(|file| file.sync_all())
+                .with_context(|| format!("syncing {}", staged.display()))?;
+            let dest = create_parents(&self.root, path)?;
+            fs::rename(&staged, &dest).with_context(|| format!("writing {}", dest.display()))?;
+        }
+        Ok(self.paths)
+    }
+}
+
+/// Fails if a directory on the way to `root/path` exists but is not a real directory, or if the
+/// destination exists but is not a regular file. Missing directories are fine.
+fn check_destination(root: &Path, path: &str) -> Result<()> {
+    let mut at = root.to_path_buf();
+    let mut parts = path.split('/').peekable();
+    while let Some(part) = parts.next() {
+        at.push(part);
+        let last = parts.peek().is_none();
+        let meta = match fs::symlink_metadata(&at) {
+            Ok(meta) => meta,
+            Err(err) if err.kind() == io::ErrorKind::NotFound => return Ok(()),
+            Err(err) => return Err(err).with_context(|| format!("checking {}", at.display())),
+        };
+        match (last, meta.is_file(), meta.is_dir()) {
+            (true, true, _) | (false, _, true) => {}
+            (true, ..) => bail!("{} exists and is not a regular file", at.display()),
+            (false, ..) => bail!("{} exists and is not a directory", at.display()),
+        }
+    }
+    Ok(())
+}
+
+/// Creates the missing directories of `root/path` without following symlinks and returns the
+/// destination.
+fn create_parents(root: &Path, path: &str) -> Result<PathBuf> {
+    let mut at = root.to_path_buf();
+    let (dirs, name) = path.rsplit_once('/').unwrap_or(("", path));
+    for part in dirs.split('/').filter(|part| !part.is_empty()) {
+        at.push(part);
+        match fs::create_dir(&at) {
+            Err(err) if err.kind() != io::ErrorKind::AlreadyExists => {
+                return Err(err).with_context(|| format!("creating {}", at.display()));
+            }
+            _ => {}
+        }
+        let meta = fs::symlink_metadata(&at)?;
+        ensure!(meta.is_dir(), "{} is not a directory", at.display());
+    }
+    Ok(at.join(name))
+}
+
+#[cfg(test)]
+mod tests {
+    use std::io::Write;
+    use std::os::unix::fs::symlink;
+
+    use tempfile::TempDir;
+
+    use super::*;
+
+    /// Stages `files` under a fresh root, after `setup` has prepared it, and commits them.
+    fn commit(
+        files: &[(&str, &[u8])],
+        setup: impl FnOnce(&Path),
+    ) -> (TempDir, Result<Vec<String>>) {
+        let root = TempDir::new().unwrap();
+        setup(root.path());
+        let mut outputs = Outputs::create(root.path()).unwrap();
+        for (path, bytes) in files {
+            outputs.file(path).unwrap().write_all(bytes).unwrap();
+        }
+        let result = outputs.commit();
+        (root, result)
+    }
+
+    #[test]
+    fn commit_replaces_an_existing_file_and_removes_the_staging_directory() {
+        let (root, result) = commit(&[("a/b", b"new")], |root| {
+            fs::create_dir(root.join("a")).unwrap();
+            fs::write(root.join("a/b"), "old").unwrap();
+        });
+        assert_eq!(result.unwrap(), ["a/b"]);
+        assert_eq!(fs::read(root.path().join("a/b")).unwrap(), b"new");
+        let staged = fs::read_dir(root.path().join(".cache/staged")).unwrap();
+        assert_eq!(staged.count(), 0);
+    }
+
+    /// The first file is valid, so nothing may move before every destination is checked.
+    #[test]
+    fn commit_refuses_symlinks_and_non_files_and_moves_nothing() {
+        fn linked_dir(root: &Path) {
+            fs::create_dir(root.join("real")).unwrap();
+            symlink(root.join("real"), root.join("link")).unwrap();
+        }
+        type Setup = fn(&Path);
+        let rows: [(&str, Setup, &str); 4] = [
+            ("link/x", linked_dir, "link exists and is not a directory"),
+            ("link", linked_dir, "link exists and is not a regular file"),
+            ("real", linked_dir, "real exists and is not a regular file"),
+            (
+                "file/x",
+                |root| fs::write(root.join("file"), "").unwrap(),
+                "file exists and is not a directory",
+            ),
+        ];
+        for (path, setup, expected) in rows {
+            let (root, result) = commit(&[("first", b"1"), (path, b"2")], setup);
+            let err = format!("{:#}", result.unwrap_err());
+            assert!(err.contains(expected), "{path}: {err}");
+            assert!(!root.path().join("first").exists(), "{path}");
+            assert!(!root.path().join("real/x").exists(), "{path}");
+        }
+    }
+}
