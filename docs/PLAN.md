@@ -508,9 +508,9 @@ M0-16 is independent.
   - the node count is 4,914;
   - every class is present.
 
-### M1-02 · Domain model and `ModSource` trait ∥ · PRs a, b done (#TBD); PR c open
+### M1-02 · Domain model and `ModSource` trait ∥ · PRs a, b done (#26–#32); PR c open
 
-- **Deps:** impl M0-01, M0-06; gate M1-01. **Size:** M per PR; three PRs (design note 0001 §7), recorded as `· **Done** (#a, #b, #c)`.
+- **Deps:** impl M0-01, M0-06; gate M1-01. **Size:** M per PR; split as design note 0001 §7 records; marked **Done** with every PR number once PR c lands.
 - **Scope:** `crates/core/src/model/{modifier,mod_name,tag,flags,source,value}.rs`,
   `crates/core/src/modsource.rs` and the `RequestBudget` seam (ADR-0001 §2 and §8; design note
   0001). Conversions to and from `tc_core::canon::CanonValue`; internal types never derive serde.
