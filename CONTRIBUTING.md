@@ -33,6 +33,13 @@ cargo xtask doc-examples
 typos
 ```
 
+When touching `harness/` or the `xtask` harness code (`xtask/src/pob.rs`, `xtask/src/harness*`),
+also run the Docker smoke tests:
+
+```sh
+cargo xtask pob fetch && cargo test -p xtask --test harness_docker -- --ignored
+```
+
 Add the task's own acceptance command from [docs/PLAN.md](docs/PLAN.md). The `ci` workflow runs the same checks, plus
 the WASM build and coverage floors ([ADR-0005](docs/adr/0005-repo-ci-quality-gates.md)).
 

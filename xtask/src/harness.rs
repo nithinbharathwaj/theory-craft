@@ -1,8 +1,9 @@
-//! `cargo xtask harness run`: runs allowlisted PoB scripts in the pinned, hardened
+//! `cargo xtask harness run|selftest`: runs allowlisted PoB scripts in the pinned, hardened
 //! container (docs/design/crosscheck.md §2). Running it needs Docker and `cargo xtask pob fetch`.
 
 mod argv;
 mod container;
+mod relay;
 pub mod scripts;
 mod staging;
 
@@ -17,8 +18,14 @@ use anyhow::{Context, Result, bail, ensure};
 use crate::pob::{self, PobLock};
 use argv::{Invocation, Mounts, create_argv, volumes};
 use container::{BATCH_CAPS, BATCH_TIMEOUT, Container, IN_CONTAINER_GRACE};
-use scripts::{Allowlist, Arg, Kind};
+use relay::LIVE_LIMITS;
+use scripts::{Allowlist, Kind};
 use staging::StagedInput;
+
+/// Path arguments are files under this directory of the repository.
+const INPUT_ROOT: &str = "tests/crosscheck/fixtures";
+/// Shortens the batch timeout (seconds, at most the default); used by the Docker smoke tests.
+const TIMEOUT_ENV: &str = "TC_HARNESS_TIMEOUT_SECS";
 
 /// Runs `script` from `harness/scripts.toml` with validated `args`.
 pub fn run(root: &Path, script: &str, args: &[&str]) -> Result<()> {
@@ -29,26 +36,26 @@ pub fn run(root: &Path, script: &str, args: &[&str]) -> Result<()> {
     let text = fs::read_to_string(&path).with_context(|| format!("reading {}", path.display()))?;
     let allowlist = Allowlist::parse(&text)?;
     let (entry, args) = allowlist.resolve(script, args)?;
-    ensure!(
-        entry.kind == Kind::Batch,
-        "live scripts are not supported yet"
-    );
-    let args = args
-        .into_iter()
-        .map(|arg| match arg {
-            Arg::Value(value) => Ok(value),
-            Arg::Input(path) => bail!("{}: path arguments are not staged yet", path.display()),
-        })
-        .collect::<Result<Vec<_>>>()?;
     container::install_signal_handler()?;
     let staged = StagedInput::create(root)?;
+    let args = args
+        .into_iter()
+        .map(|arg| staged.stage(&root.join(INPUT_ROOT), arg))
+        .collect::<Result<Vec<_>>>()?;
     let invocation = Invocation::Script {
         kind: entry.kind,
         name: script,
         args: &args,
     };
-    let timeout = BATCH_TIMEOUT;
-    let container = prepare(root, &staged, &invocation, timeout + IN_CONTAINER_GRACE)?;
+    let timeout = batch_timeout()?;
+    let limit = match entry.kind {
+        Kind::Batch => timeout + IN_CONTAINER_GRACE,
+        Kind::Live => entry.session_cap(),
+    };
+    let container = prepare(root, &staged, &invocation, limit)?;
+    if entry.kind == Kind::Live {
+        return container.relay(LIVE_LIMITS);
+    }
     let (status, stdout) = container.run_to_end(timeout, BATCH_CAPS)?;
     let mut out = io::stdout();
     if out.is_terminal() {
@@ -58,6 +65,77 @@ pub fn run(root: &Path, script: &str, args: &[&str]) -> Result<()> {
     }
     ensure!(status.success(), "{script} exited with {status}");
     Ok(())
+}
+
+/// Runs PoB's busted suite at the pin and reports the pass count.
+pub fn selftest(root: &Path) -> Result<()> {
+    let root = &root
+        .canonicalize()
+        .context("resolving the repository root")?;
+    container::install_signal_handler()?;
+    let staged = StagedInput::create(root)?;
+    let limit = BATCH_TIMEOUT + IN_CONTAINER_GRACE;
+    let container = prepare(root, &staged, &Invocation::Selftest, limit)?;
+    let (status, stdout) = container.run_to_end(BATCH_TIMEOUT, BATCH_CAPS)?;
+    let stdout = String::from_utf8_lossy(&stdout);
+    let line = stdout
+        .lines()
+        .rev()
+        .find(|line| line.contains(" successes / "));
+    let Some(counts) = line.and_then(busted_counts) else {
+        bail!("no busted summary in the output:\n{stdout}");
+    };
+    let [passed, failed, errors, pending] = counts;
+    let total = passed + failed + errors + pending;
+    println!(
+        "selftest: {passed}/{total} passed ({failed} failed, {errors} errors, {pending} pending)"
+    );
+    judge(status.success(), counts)
+        .with_context(|| format!("busted exited with {status}:\n{stdout}"))
+}
+
+/// The selftest passes only if busted exited successfully and ran at least one test, and every
+/// test passed. `counts` are successes, failures, errors and pending.
+fn judge(status_ok: bool, counts: [u64; 4]) -> Result<()> {
+    let total: u64 = counts.iter().sum();
+    ensure!(status_ok, "busted failed");
+    ensure!(total > 0, "busted ran no tests");
+    ensure!(
+        counts[0] == total,
+        "{} of {total} tests did not pass",
+        total - counts[0]
+    );
+    Ok(())
+}
+
+/// Parses `N successes / N failures / N errors / N pending : T seconds`.
+fn busted_counts(line: &str) -> Option<[u64; 4]> {
+    let mut counts = line
+        .split(':')
+        .next()?
+        .split('/')
+        .map(|part| part.split_whitespace().next().and_then(|n| n.parse().ok()));
+    Some([
+        counts.next()??,
+        counts.next()??,
+        counts.next()??,
+        counts.next()??,
+    ])
+}
+
+fn batch_timeout() -> Result<Duration> {
+    let Ok(text) = std::env::var(TIMEOUT_ENV) else {
+        return Ok(BATCH_TIMEOUT);
+    };
+    let secs: u64 = text
+        .parse()
+        .with_context(|| format!("{TIMEOUT_ENV}={text:?}"))?;
+    ensure!(
+        (1..=BATCH_TIMEOUT.as_secs()).contains(&secs),
+        "{TIMEOUT_ENV} must be 1..={}",
+        BATCH_TIMEOUT.as_secs()
+    );
+    Ok(Duration::from_secs(secs))
 }
 
 /// Verifies the checkout and mounts, then creates the container for `invocation`, which kills
@@ -81,13 +159,14 @@ fn prepare(
         harness_lua: utf8(&root.join("harness/lua"))?,
         staged_in: utf8(staged.path())?,
     };
-    for (host, _) in volumes(&mounts) {
+    for (host, _) in volumes(&mounts, invocation) {
         check_mount(Path::new(&host))?;
     }
     let name = unique_name("tc-harness");
     let owner = std::process::id();
     let argv = create_argv(&lock.image, &name, owner, &mounts, invocation, limit)?;
     container::ensure_image(&lock.image)?;
+    container::remove_stale()?;
     Container::create(name, &argv, invocation.interactive())
 }
 
@@ -96,6 +175,17 @@ fn unique_name(prefix: &str) -> String {
         .duration_since(UNIX_EPOCH)
         .map_or(0, |d| d.as_nanos());
     format!("{prefix}-{}-{nanos}", std::process::id())
+}
+
+/// Whether `pid` names a process that no longer exists. Anything that is not a positive pid is
+/// not known to be dead.
+fn owner_is_dead(pid: &str) -> bool {
+    let Some(pid) = pid.parse::<libc::pid_t>().ok().filter(|pid| *pid > 0) else {
+        return false;
+    };
+    // SAFETY: signal 0 sends nothing; `kill` only checks that the positive `pid` exists.
+    let result = unsafe { libc::kill(pid, 0) };
+    result == -1 && io::Error::last_os_error().raw_os_error() == Some(libc::ESRCH)
 }
 
 /// Batch stdout for a terminal: control characters other than newline and tab are dropped.
@@ -154,6 +244,37 @@ mod tests {
     use tempfile::TempDir;
 
     use super::*;
+
+    #[test]
+    fn parses_busted_summary() {
+        let line = "1035 successes / 0 failures / 1 errors / 2 pending : 111.2 seconds";
+        assert_eq!(busted_counts(line), Some([1035, 0, 1, 2]));
+        assert_eq!(busted_counts("1035 successes"), None);
+    }
+
+    #[test]
+    fn judge_needs_a_clean_exit_and_every_test_passing() {
+        assert!(judge(true, [1035, 0, 0, 0]).is_ok());
+        let failing = [
+            (true, [1034, 1, 0, 0], "did not pass"),
+            (true, [1034, 0, 1, 0], "did not pass"),
+            (false, [1035, 0, 0, 0], "busted failed"),
+            (true, [0, 0, 0, 0], "ran no tests"),
+        ];
+        for (status_ok, counts, why) in failing {
+            let err = judge(status_ok, counts).unwrap_err().to_string();
+            assert!(err.contains(why), "{counts:?}: {err}");
+        }
+    }
+
+    #[test]
+    fn owner_is_dead_only_for_a_missing_positive_pid() {
+        assert!(!owner_is_dead(&std::process::id().to_string()));
+        assert!(owner_is_dead(&i32::MAX.to_string()));
+        for not_a_pid in ["0", "-1", "x", "", "4294967295"] {
+            assert!(!owner_is_dead(not_a_pid), "{not_a_pid:?}");
+        }
+    }
 
     #[test]
     fn printable_drops_control_characters_but_newline_and_tab() {
