@@ -9,4 +9,11 @@ publish = false
 workspace = true
 
 [dependencies]
+serde = { workspace = true }
+# float_roundtrip: a canon number must decode to the exact double it encodes. unbounded_depth:
+# canon::decode enforces its own MAX_DEPTH and reports it as NonCanonicalKind::TooDeep.
+serde_json = { workspace = true, features = ["float_roundtrip", "unbounded_depth"] }
 thiserror = "2"
+
+[target.'cfg(not(target_arch = "wasm32"))'.dev-dependencies]
+proptest = { version = "1", default-features = false, features = ["std"] }

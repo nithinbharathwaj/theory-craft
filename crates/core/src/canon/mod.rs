@@ -1,8 +1,8 @@
 //! The canonical encoding of Lua values shared with the harness's `canon.lua`
 //! (`docs/design/crosscheck.md` §3).
 //!
-//! [`CanonValue`] is the nested form (§3.3), and [`encode`] writes the exact bytes the format
-//! defines:
+//! [`CanonValue`] is the nested form (§3.3). [`encode`] writes the exact bytes the format
+//! defines, and [`decode`] reads them back:
 //!
 //! ```
 //! use std::collections::BTreeMap;
@@ -17,9 +17,15 @@
 //!     canon::encode(&table),
 //!     r##"{"#1":0.10000000000000001,"a~1b":{"$t":"empty"},"~21":{"$f":"-0"}}"##,
 //! );
+//! assert_eq!(canon::decode(canon::encode(&table).as_bytes())?, table);
 //! # Ok::<(), tc_core::Error>(())
 //! ```
+//!
+//! Decoding is correctly rounded, so every encoded number decodes to the double it came from.
+//! Decoding accepts any JSON spelling of a number, any whitespace and any key order, and rejects
+//! every structure the encoder never produces ([`NonCanonicalKind`]).
 
+mod decode;
 mod encode;
 mod key;
 mod number;
@@ -27,16 +33,22 @@ mod path;
 
 use std::collections::BTreeMap;
 
+pub use decode::decode;
 pub use encode::encode;
 pub use key::{CanonKey, IntKey};
 pub use path::TypedPath;
+
+/// How deeply arrays and objects may nest in decoded input (crosscheck §3). The outermost
+/// container is level 1, and every array or object counts, marker objects included.
+pub const MAX_DEPTH: usize = 127;
 
 /// A Lua value in the canonical nested form.
 ///
 /// A Lua table is an [`Array`](Self::Array), an [`Object`](Self::Object) or
 /// [`Empty`](Self::Empty). The encoder chooses the shape from the keys, as §3.3 defines: a
 /// non-empty array, or an object whose keys are exactly `1..n`, encodes as a JSON array, and an
-/// empty array or object encodes as `{"$t":"empty"}`.
+/// empty array or object encodes as `{"$t":"empty"}`. [`decode`] only produces the canonical
+/// shape.
 #[derive(Clone, Debug, PartialEq)]
 pub enum CanonValue {
     /// A number. `-0`, the infinities and NaN encode as `$f` markers. A NaN's payload and sign are
@@ -59,6 +71,43 @@ pub enum CanonValue {
         /// The function's stable key.
         key: String,
     },
+}
+
+/// The rule of the canonical form that a decoded input breaks.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
+#[non_exhaustive]
+pub enum NonCanonicalKind {
+    /// A JSON `null`; Lua `nil` has no encoding.
+    #[error("null has no encoding")]
+    Null,
+    /// An empty JSON array or object; the empty table is `{"$t":"empty"}`.
+    #[error("empty array or object")]
+    EmptyContainer,
+    /// An object whose keys are exactly `#1..#n`; that table is a JSON array.
+    #[error("object with the keys of an array")]
+    ArrayAsObject,
+    /// An object key that is not an encoded string key or `#k`.
+    #[error("malformed key")]
+    InvalidKey,
+    /// Two object keys that decode to the same table key.
+    #[error("duplicate key")]
+    DuplicateKey,
+    /// An object with a `$`-prefixed key that is not exactly one of the markers.
+    #[error("malformed marker")]
+    InvalidMarker,
+    /// An array or object nested deeper than [`MAX_DEPTH`].
+    #[error("nested deeper than {MAX_DEPTH} levels")]
+    TooDeep,
+}
+
+impl NonCanonicalKind {
+    /// This problem, found at `path`.
+    pub(crate) fn at(self, path: &TypedPath) -> crate::Error {
+        crate::Error::NonCanonical {
+            path: path.clone(),
+            problem: self,
+        }
+    }
 }
 
 /// Whether a table's keys are exactly `1..n` with `n ≥ 1`, which makes it an array (§3.3).
