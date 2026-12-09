@@ -3,15 +3,23 @@
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result, bail};
-use xtask::{deps_check, doc_examples};
+use xtask::{coverage_check, deps_check, doc_examples};
 
-const USAGE: &str = "usage: cargo xtask <deps-check | doc-examples>";
+const USAGE: &str =
+    "usage: cargo xtask <deps-check | doc-examples | coverage-check <summary.json>>";
 
 fn main() -> Result<()> {
     let root = workspace_root()?;
-    match std::env::args().nth(1).as_deref() {
-        Some("deps-check") => deps_check::run(&root),
-        Some("doc-examples") => doc_examples::run(&root),
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    match args
+        .iter()
+        .map(String::as_str)
+        .collect::<Vec<_>>()
+        .as_slice()
+    {
+        ["deps-check"] => deps_check::run(&root),
+        ["doc-examples"] => doc_examples::run(&root),
+        ["coverage-check", report] => coverage_check::run(&root, Path::new(report)),
         _ => bail!("{USAGE}"),
     }
 }
