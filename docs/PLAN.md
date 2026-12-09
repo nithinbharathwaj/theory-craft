@@ -1,0 +1,1062 @@
+# theory-craft: roadmap
+
+theory-craft is an open-source build planner for Path of Exile 2. A single Rust calculation engine
+runs in the browser (as WASM in a Web Worker) and later on the desktop (Tauri). The engine has its
+own clean architecture and produces **the same results as Path of Building PoE2 (PoB2)**. The
+**crosscheck** suite enforces this.
+
+- Upstream pin: PoB2 `0ed218c5477844352ee8b1465ae895a64245a6e1` (2026-12-09).
+- Harness image: `ghcr.io/pathofbuildingcommunity/pathofbuilding-tests@sha256:171dc3da…5daf`.
+- Toolchain: Rust 1.100.1 with `wasm32-unknown-unknown`.
+
+Decisions live in [`docs/adr/`](adr/README.md), and coding and extension rules in
+[`docs/standards/`](standards/).
+
+## What changed from the original plan, and why
+
+| Original | Now | Why |
+|---|---|---|
+| M0 skeleton included Tauri, Engine stubs and a web worker | M0 is foundations: repo, trusted CI, a hardened harness, crosscheck plumbing, numerics, build codes | The risk is correctness and gate integrity |
+| M1 was data and the tree UI | M1 is a **vertical slice**: domain model, explicit schedule, attributes, pools and resists equal to PoB, native and WASM, plus a deployed, themed page | It proves every layer end to end |
+| (first revision) a dependency-derived stage graph from M1 | An explicit, reviewed schedule until M6; derived scheduling and incremental recalculation only with full effect declarations and an equivalence test | Output declarations do not capture state mutations |
+| The engine was a port of PoB modules | **Clean-room architecture with PoB-exact results** (ADR-0001) | Maintainability and extensibility; parity is enforced by crosscheck and checkpoints |
+| Compare breakdowns; tolerance 1e-4 | Exact L0 primitives; outputs on pinned slices: bit-equal or at most 4 ULPs, discrete values exact, required present and absent keys | Breakdowns are display strings, and epsilons hide real differences |
+| Build codes as golden inputs | PoB-written XML from scenarios built through PoB's API | Readable, and free of personal data |
+| A few hundred real build codes | Consenting contributors, an allowlist sanitiser, exact-text approval | Privacy |
+| Patch day is new data only | New data, plus behaviour changes found through traces and checkpoints | PoB changes code too |
+| Tauri early | Tauri in M6 | No correctness value before then |
+
+## Conventions
+
+- **Task ID** is `M<milestone>-<nn>`.
+- **Deps** come in two kinds:
+  - **impl**: what must exist before coding can start;
+  - **gate**: what must exist for the acceptance test to be runnable and passable, such as fixtures,
+    slices or oracle data.
+- **Size**:
+  - S is up to about 200 changed lines;
+  - M is up to about 600.
+  
+  Generated files are excluded (ADR-0005). Any task that grows beyond M is split before starting.
+- **∥** marks tasks that can run in parallel once their implementation dependencies are met.
+- **Slices.** Every parity acceptance test names a pinned slice,
+  `tests/crosscheck/fixtures-inventory/slices/<task-id>.toml`, which lists the fixtures, actors,
+  applicable keys and modes (design note §6). Slices are created by fixture tasks, and changing them
+  needs an inventory approval bound to the head SHA (design note §14.3).
+- **Verification** for every Rust task:
+  - `cargo fmt --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace && cargo xtask deps-check`;
+  - plus the task's own command.
+- **Crosscheck proof.** The protected gate selects, runs and scores the records. The task's slice
+  records must be `PASS` in the `proposed` run, with no regressions in the `regression` run.
+- **Normative examples.** A task that owns an example in `docs/design/crosscheck.md` adds its schema
+  and lists itself in `tests/crosscheck/schema/landed.toml`; `cargo xtask doc-examples` (from M0-01)
+  then fails if the schema is missing or the example is invalid. M3-22 makes the check strict.
+- **Producers.** A task that adds a producer (container script or host command) registers it in
+  `harness/producers.toml`, takes M0-11 as a dependency, and passes `repro` for its outputs.
+- **Protected inventory.** A task's records join the required gate only when its eval kind is in
+  BASE's `kinds.toml` and its producer passed `repro` (design note §14.5). Until then the task proves
+  them with `cargo xtask crosscheck run --kind <k>` in `ci`.
+- **Budgets.** Engine-side code charges the request budget before every input-dependent loop and
+  reserves before every input-dependent allocation growth (ADR-0001 §6).
+- **Design notes.** A task that adds a stage, mechanic family, parser handler group or UI screen
+  begins with a design note (`docs/standards/architecture.md`).
+- **Behaviour references.** Stage and handler tasks name the PoB location that defines the
+  behaviour. The task implements that behaviour; it does not translate the code.
+
+---
+
+## M0: Foundations
+
+**Goal.** The protected crosscheck gate, the pinned and hardened harness, the crosscheck plumbing
+(canon, comparator, two-run ratchet, trace), numerics conformance and safe build-code handling are
+all in place.
+
+**Exit criteria:**
+
+1. `crosscheck-gate` passes on healthy PRs with the positive self-test corpus, `gate-selftest`
+   rejects every negative probe (5-ULP, malformed artefact, stale identity, comparator swap with the
+   guard satisfied), and approvals are bound to head SHAs. **Then** branch protection requires `ci`
+   and `crosscheck/gate`.
+2. `cargo xtask harness run hello` (batch) and a live `hello` round trip both work under the full
+   hardening flags, and the framed reader rejects oversized and out-of-prefix output. `selftest`
+   reports 1035/1035.
+3. The final reproducibility gate (M0-18) passes for **every** producer in `harness/producers.toml`,
+   container and host producers alike: 3 fresh containers, 2 checkout paths, byte-identical.
+4. The canon round-trip collision suite passes in both directions, Lua → Rust → Lua.
+5. Numerics conformance reports every inventoried function and operator with typed result tuples.
+   The default tolerance in ADR-0003 §4 is confirmed, or amended with measured data.
+6. Line coverage is at least 90% for `tc-crosscheck` and `tc-build`. `tc-build`'s local limit tests
+   pass on native and WASM.
+7. Every normative example owned by an M0 task validates, and each M0 owner is in
+   `schema/landed.toml`.
+
+### M0-01 · Repo skeleton, licence, toolchain, shared checks
+
+- **Deps:** impl none; gate none. **Size:** M.
+- **Scope:**
+  - `Cargo.toml` (workspace, edition 2024, `[workspace.lints]` per `docs/standards/rust.md`);
+  - `rust-toolchain.toml`;
+  - a stub for every crate listed in ADR-0005, plus `xtask`;
+  - `LICENSE`, `NOTICE`, `README.md` (description, GGG credit, disclaimer, short credits) and
+    `CONTRIBUTING.md` (the contributor rules below);
+  - `.gitignore` (`.private/`, `.claude/`, `CLAUDE.md`, `target/`, `.cache/`, `node_modules/`);
+  - `.gitattributes` (`linguist-generated` for generated paths);
+  - `deny.toml` (licences, and the `tc-modparser` ban with wrappers);
+  - `clippy.toml`, `typos.toml`, `.editorconfig`;
+  - **`cargo xtask deps-check`** (the `cargo tree` assertions of ADR-0005 §1);
+  - **`cargo xtask doc-examples`**, the normative-example validator (design note preamble), with an
+    empty `tests/crosscheck/schema/landed.toml`.
+- **Acceptance:**
+  - build, clippy, test, deny and deps-check pass; a planted `tc-engine → tc-modparser` edge fails
+    deps-check;
+  - `doc-examples` fails for a listed owner whose schema is missing or whose example is invalid, and
+    skips unlisted owners;
+  - `cargo build -p tc-core --target wasm32-unknown-unknown` succeeds.
+
+### M0-02 · `ci` workflow ∥
+
+- **Deps:** impl M0-01. **Size:** S.
+- **Scope:** `.github/workflows/ci.yml` (`pull_request`; `permissions: contents: read`; no secrets):
+  rust, wasm-check and coverage jobs.
+- **Acceptance:** it runs on a test PR, and a write attempt with the job token in a dry-run step
+  fails.
+
+### M0-03 · `crosscheck-gate` workflow and isolated candidate execution
+
+- **Deps:** impl M0-02. **Size:** M.
+- **Scope** (design note §14.2):
+  - `.github/workflows/crosscheck-gate.yml` (`pull_request_target`) with jobs `plan` (BASE code),
+    `build-candidate` (PR code, `permissions: {}`, expected-result paths deleted before building, a
+    static `tc` binary uploaded as `candidate-bin`, `untrusted-` cache namespace), `collect` (BASE
+    code, `permissions: {}`, candidate run in the sandbox container with only prescribed inputs) and
+    `evaluate` (BASE code; status `crosscheck/gate`, sticky comment);
+  - `crates/crosscheck/src/driver/`: run identity, `plan.json` and `results.json` schemas, eval
+    protocol v1 framing (length-prefixed, per-item and per-run timeouts, byte caps, `ERROR`
+    records), the sandbox argv, exact-plan and stale head/base verification, `kinds.toml`;
+  - `xtask guard`: protected paths, PR size, `pob-bump` scope (approval checks are M0-21).
+- **Acceptance:**
+  - driver unit tests: oversized, truncated and malformed frames, a hung candidate, and a crashing
+    candidate each yield `ERROR` records; the sandbox argv snapshot has no network, no writable
+    mount and no `-e`;
+  - `evaluate` tests: results for a different plan hash, missing, extra and duplicate items, and a
+    moved head or base are rejected;
+  - a workflow lint test: `build-candidate` and `collect` have no permissions and no secrets,
+    `build-candidate` downloads nothing, and no job with permissions checks out PR code.
+
+### M0-04 · PoB pin, sparse fetch, hardened runner ∥
+
+- **Deps:** impl M0-01. **Size:** M.
+- **Scope:**
+  - `harness/pob.lock.toml` and `harness/scripts.toml` (allowlist with argument schemas and
+    `kind = batch|live`);
+  - `xtask pob fetch` (partial, sparse clone; verifies the commit);
+  - `xtask harness run`: argv vectors only; the **batch** and **live** (`-i`) shapes of design note
+    §2; minimal read-only mounts; the hardening flags; host timeouts; the world-readable mount check;
+  - `harness/lua/boot.lua`, `hello.lua`, and `hello` support in `oracle.lua`'s request loop;
+  - `xtask harness selftest` (busted).
+- **Acceptance:**
+  - batch `hello` prints JSON, a live `hello` request gets its response, and `selftest` reports
+    1035/1035, all under the hardening flags (output-rejection smoke tests are in M0-20);
+  - unit tests reject a script that is not on the allowlist, and invalid IDs, paths and integers;
+  - argv snapshot tests for both shapes confirm there is no `sh -c`.
+  - Owns example `pin`.
+
+### M0-05 · Canonical encoder (`canon.lua`)
+
+- **Deps:** impl M0-04. **Size:** M.
+- **Scope:** `harness/lua/lib/canon.lua` and `harness/lua/test_canon.lua`, implementing design note
+  §3: typed keys and escapes, markers (`-0`, `inf`, `nan`, `empty`, `fn`), nested and flattened
+  forms, sorted keys, fail-closed key types, and the full-canonical mod-list sort.
+- **Acceptance:** the in-container self-test passes, covering:
+  - every leaf kind;
+  - every escape;
+  - integer versus string keys;
+  - unsupported keys raising errors;
+  - hash tables built in different insertion orders giving identical bytes.
+
+### M0-06 · Canon reader and round-trip collision suite
+
+- **Deps:** impl M0-05. **Size:** S.
+- **Scope:** `crates/crosscheck/src/canon.rs` (decode and encode).
+- **Acceptance:** Lua → Rust → Lua and Rust → Lua → Rust round-trips are byte-identical for these
+  cases: `"1"` vs `1`, `"#1"`, `"a/b"`, `"~"`, `"$f"`, nested `{}`, mixed tables, `-0`, ±2^53.
+
+### M0-07 · Comparator, presence rules and tolerance
+
+- **Deps:** impl M0-06. **Size:** M.
+- **Scope:** `crates/crosscheck/src/{compare,tolerance}.rs`, and
+  `schema/{tolerance,slice}.v1.json`. The rules are in design note §9:
+  - the two tiers;
+  - the release-gate rule: bit-equal, or ≤ N ULPs with zero-ness and sign agreeing, or a per-key
+    `rel` override; **no `abs`**;
+  - NaN and infinities; exact discrete values;
+  - required-present (`MISSING`), required-absent (`PRESENT`), and extra paths under applicable
+    collections;
+  - advisory comparison outside the applicable set;
+  - override inheritance, precedence and configuration errors (including `rel` in `[default]` and
+    unknown fields).
+- **Acceptance:** at least 60 table-driven cases, covering zero crossings, ±0, 4 versus 5 ULPs,
+  `rel` overrides at the boundary, present-zero versus missing, a required-absent key that appears, a
+  required-absent table prefix, an extra path under a closed versus an open prefix, and glob
+  specificity ties raising errors. Owns examples `slice` and `tolerance` (adds itself to
+  `landed.toml`).
+
+### M0-08 · Records, inventory, two-run ratchet
+
+- **Deps:** impl M0-07. **Size:** M.
+- **Scope:** `crates/crosscheck/src/{records,inventory,baseline}.rs`:
+  - keyed records and the TSV baseline;
+  - inventory items with input sha256;
+  - the `regression` and `proposed` runs (design note §9.6): run selection from BASE and PR
+    inventories, the regression rule, the baseline-equality rule;
+  - same-id input changes; independent inventory and regression approvals (inputs to M0-21);
+  - the `ERROR` status;
+  - the pin-bump report grouping.
+- **Acceptance:** unit tests for each regression class, an approved inventory change (listed, never
+  counted as improvement), a same-id input change (both records reported), an inventory approval
+  that does **not** approve a regression, the regression-set hash, a stale committed baseline, and the single-run shortcut when
+  nothing changed.
+
+### M0-09 · Report, to-do list, attribution, scoreboard
+
+- **Deps:** impl M0-08. **Size:** M.
+- **Scope:** `crates/crosscheck/src/{report,todo,attribution,score}.rs`:
+  - attribution by **instance matching** per fixture through `checkpoint_map.toml`: first diverging
+    `reliable` instance; candidate stages for `coupled` rows and unmapped keys;
+  - report JSON and markdown (BASE SHA and comparator hash in the header);
+  - `todo.jsonl`; `score.json`.
+- **Acceptance:** insta snapshots from synthetic records and capture instances; the first diverging
+  instance is named correctly in three scenarios, including a repeated pass (occurrence 2); a
+  `coupled` row reports candidate stages.
+
+### M0-10 · Golden writer and scenario builder
+
+- **Deps:** impl M0-05, M0-20. **Size:** M.
+- **Scope:**
+  - `harness/lua/golden.lua` and `scenario.lua`, writing through `lib/emit.lua`;
+  - dynamic collections (`SkillDPS` and similar) kept in PoB's insertion order, with missing fields
+    absent;
+  - `schema/{fixture-l4,golden-build,golden-mods}.v1.json`;
+  - `xtask` fixture TOML → JSON conversion with validation;
+  - `cargo xtask crosscheck regen --level L4`;
+  - `golden/MANIFEST.json`; `fixtures-inventory/fixtures.toml`;
+  - the `golden` (container) and `golden-manifest` (host) entries in `harness/producers.toml`.
+  
+  Reproducibility of these outputs is first proven in M0-11.
+- **Acceptance:** `empty-warrior-l1` and `empty-sorceress-l90` produce `build.xml`, `golden.json`
+  and a layered `mods.json`, all valid against their schemas. Owns examples `fixture-l4` and
+  `golden-build`.
+
+### M0-11 · Reproducibility checker and producer manifest
+
+- **Deps:** impl M0-20; gate M0-10. **Size:** M.
+- **Scope:** `harness/producers.toml` (schema and checker: every artefact-writing batch script and
+  host `xtask` producer is listed); `harness/lua/selftest_producer.lua` with a deterministic and a
+  planted-nondeterministic mode; `cargo xtask crosscheck repro --runs N [--producer …]` with fresh
+  containers, different checkout paths and host producers re-run per run; `unstable.json` on any
+  difference.
+- **Acceptance:**
+  - the deterministic synthetic producer passes with N = 3, and the planted one is detected with its
+    path and values;
+  - an unlisted artefact-writing script or host command fails the manifest check;
+  - **first real proof:** `repro --producer golden --producer golden-manifest` passes with N = 3.
+
+### M0-12 · Runtime trace and call capture points (Lua)
+
+- **Deps:** impl M0-10; gate M0-11. **Size:** M.
+- **Scope:** `harness/lua/lib/trace.lua` (design note §7.1–7.2):
+  - output proxies, including nested tables;
+  - write records with writer, line, call and instance;
+  - entry-point wrappers through the `calcs` table, with actor, skill and pass;
+  - `call` capture points (entry and exit) producing **instances** keyed by
+    `(point, actor, skill, hand, pass, occurrence)`;
+  - the traced-equals-untraced validity check, and the completeness check;
+  - `schema/trace.v1.json`; the `trace` entry in `producers.toml`.
+- **Acceptance:**
+  - the traces for both empty fixtures are valid and complete, and their outputs equal the untraced
+    goldens byte for byte;
+  - a planted write via an alias is still recorded;
+  - `repro --producer trace` passes. Owns example `trace`.
+
+### M0-13 · Capture points, writer map, dispatch contract, metadata
+
+- **Deps:** impl M0-12; gate M0-11. **Size:** M.
+- **Scope:**
+  - `meta/capture_points.toml` (schema `capture-points.v1`; `call` points for `initEnv`, `perform`,
+    `defence`, `buildDefenceEstimations`, `triggers`, `offence`);
+  - `xtask trace aggregate`, which writes `meta/writers.toml` (all writers) and `meta/dispatch.toml`;
+  - `xtask stages scan`, which writes `meta/stages.static.toml` (and re-checks for
+    `pairs`/`rawget` over `output`);
+  - `dump_meta.lua`, which writes `meta/headline_keys.toml`; `xtask parser-sections`;
+  - a `--check` freshness mode;
+  - host-producer entries in `producers.toml` for `writers.toml`, `dispatch.toml`,
+    `stages.static.toml` and `headline_keys.toml`.
+- **Acceptance:** `repro` passes for these producers; `dispatch.toml` lists the observed call order
+  for the empty fixtures; `--check` exits non-zero on drift; the scan reports zero `pairs`/`rawget` over `output`. Owns examples
+  `capture-points` and `dispatch`.
+
+### M0-14 · Numerics A: inventory and corpus (Lua)
+
+- **Deps:** impl M0-05, M0-20; gate M0-11. **Size:** M.
+- **Scope:**
+  - `xtask numerics-scan`. It resolves local aliases (`local m_floor = math.floor` and similar, and
+    `bit.*` aliases) across `Modules/Calc*.lua`, the ModStore, ModDB and ModList classes,
+    `Modules/Common.lua` and `Data/Global.lua` (the `AND64`/`OR64` family). It fails if the corpus
+    misses an inventoried function or operator.
+  - `harness/lua/gen_numerics.lua`: at least 10,000 seeded cases per function or operator, with
+    **typed argument and result tuples** (design note §8.1: `modf` returns two values; `tonumber`
+    takes strings and may return `nil`). The edge cases include ±0, subnormals, ±inf, NaN, `.5`
+    boundaries and 2^53.
+  - the `gen_numerics` entry in `producers.toml`.
+- **Acceptance:** the inventory is checked in at `meta/numerics_inventory.toml`;
+  `repro --producer gen_numerics` passes. Owns example `numerics`.
+
+### M0-15 · Numerics B: Lua primitives in Rust and conformance
+
+- **Deps:** impl M0-14, M0-06. **Size:** M.
+- **Scope:**
+  - `crates/core/src/calc/pob_math/lua.rs`: `floor`, `ceil`, `modf`, `abs`, `min`/`max` with Lua's
+    NaN behaviour, `sqrt`, trig, `rad`, `pow` and `^`, Lua `%`, `tonumber` (string and number
+    inputs, `None` for non-numeric), and the 53-bit flag operations;
+  - the L0 numerics runner over typed tuples;
+  - `numerics-exceptions.toml` (empty, or with measured entries).
+- **Acceptance:**
+  - finite and zero cases are bit-exact, apart from approved exceptions that carry measured ULP
+    bounds; result counts and `nil` results match;
+  - the infinite and NaN classes match;
+  - this holds on native **and** on wasm32;
+  - the eval kind `l0-numerics` is added to the driver's `kinds.toml`, so the records join the
+    protected inventory once this task is merged (design note §14.5);
+  - the tolerance note (confirmation or amendment) is attached to ADR-0003 §4.
+
+### M0-16 · `tc-build`: hardened codes and XML ∥
+
+- **Deps:** impl M0-01. **Size:** M.
+- **Scope:** `crates/build/src/{code,xml,limits}.rs` and a fuzz target:
+  - base64url;
+  - **streaming** inflate that enforces the output cap (16 MB) while inflating;
+  - a 2 MB input cap;
+  - a quick-xml reader that rejects DTDs and external entities;
+  - caps on depth (64), elements (200,000), attribute size (64 KB) and text size (1 MB);
+  - a typed `BuildError`. (Request-wide budget threading is M1-28.)
+- **Acceptance:**
+  - proptest round-trip;
+  - a decompression bomb, a deep-nesting bomb, an entity bomb and oversized fields are each
+    rejected **before** memory exceeds the cap (allocation-counting test), on native and on WASM;
+  - malformed input never panics.
+
+### M0-17 · Branch protection and project setup (maintainer)
+
+- **Deps:** impl M0-19, M0-21. **Size:** S.
+- **Scope:**
+  - **after** M0-19 and M0-21 are green: branch protection requiring `ci` and `crosscheck/gate`,
+    with "require branches to be up to date";
+  - labels;
+  - GitHub Pages enabled;
+  - a discussion opened with the PoB Community team.
+- **Acceptance:** the settings match `docs/maintainers.md`.
+
+### M0-18 · M0 reproducibility gate
+
+- **Deps:** impl M0-11; gate M0-12, M0-13, M0-14 (every M0 producer). **Size:** S.
+- **Scope:** run `repro --runs 3` over **all** producers in `producers.toml` at once, container and
+  host producers alike, in CI (nightly and on harness changes), and record the result in the M0 exit
+  checklist.
+- **Acceptance:** all M0 producers are byte-identical across 3 fresh containers and 2 checkout
+  paths; the job fails if `producers.toml` lists a producer whose outputs are missing.
+
+### M0-19 · Gate bootstrap: positive corpus and `gate-selftest` probes
+
+- **Deps:** impl M0-03, M0-08, M0-21. **Size:** M.
+- **Scope:**
+  - `tests/crosscheck/selftest/` (LOCKED): a **positive** synthetic corpus, and `tc eval --protocol 1`
+    kind `selftest`, which answers it correctly. The positive corpus is the only protected inventory
+    until real eval kinds land (design note §14.5), so the required gate passes on healthy PRs;
+  - `.github/workflows/gate-selftest.yml` (BASE code; nightly, on gate changes on `main`, on demand)
+    driving the real `plan`/`collect`/`evaluate` code over the negative probes of §14.4: 5-ULP
+    candidate, malformed artefacts, stale head and base, and the comparator-swap PR head with a valid
+    approval on its synthetic SHA so it reaches evaluation. Each probe's expected outcome is
+    "rejected"; the job passes only if all are.
+- **Acceptance:**
+  - a healthy test PR gets `crosscheck/gate` = success;
+  - `gate-selftest` is green, and turning any probe's expected outcome around makes it red;
+  - the comparator-swap probe's report shows the BASE comparator hash.
+- **What this proves:** that the judge is BASE code and that mixed-up, replayed, stale or malformed
+  results are rejected. It is **not** tamper-proofing: the candidate is PR code and can still
+  fabricate answers inside its sandbox. That residual limit is covered by mandatory code review
+  (design note §14.6).
+
+### M0-20 · Framed output stream
+
+- **Deps:** impl M0-04. **Size:** S.
+- **Scope:** `harness/lua/lib/emit.lua` (framed records to stdout) and the host reader in
+  `xtask harness run`: byte caps per run and per file, path validation against the script's declared
+  output prefixes, sha256 verification, files written by the host as the invoking user; stderr cap.
+- **Acceptance:** an oversized file, an oversized run, a `../` path, an absolute path and a sha256
+  mismatch are each rejected; a normal run reproduces the files exactly.
+
+### M0-21 · Approvals bound to commits, CODEOWNERS
+
+- **Deps:** impl M0-03, M0-08. **Size:** M.
+- **Scope** (design note §14.3):
+  - `.github/workflows/crosscheck-approve.yml` (`issue_comment`, BASE code): parses
+    `/crosscheck approve inventory <sha>` and `/crosscheck approve regression <sha> <set-hash>`,
+    checks `maintain`/`admin` permission and that `<sha>` is the current head, and sets the
+    approval status on that SHA (base SHA and set hash in its description);
+  - the guard and `evaluate` read approval statuses for the exact head SHA; a regression approval
+    is valid only for the same regression-set hash;
+  - `.github/CODEOWNERS` (one pattern per path, ADR-0005 §3);
+  - `docs/maintainers.md`: bootstrap order, branch protection ("require branches to be up to date"),
+    the approval commands, the second-maintainer switch.
+- **Acceptance:** tests for an approval on an older SHA (rejected), by a non-maintainer (ignored), a
+  new push (invalidates), a base update with an unchanged regression set (still valid) and with a
+  changed set (invalid), and an inventory approval presented for a regression (rejected).
+
+**Parallelism:** after M0-01, four chains can run in parallel:
+
+- M0-02 → M0-03 → M0-21 → M0-19 → M0-17 (gate);
+- M0-04 → M0-20, M0-05 → M0-06 → M0-07 → M0-08 → M0-09 (crosscheck);
+- M0-20 → M0-11; M0-10 → M0-12 → M0-13; then M0-18 (harness);
+- M0-14 → M0-15 (numerics).
+
+M0-16 is independent.
+
+---
+
+## M1: Vertical slice "character basics"
+
+**Goal.** The slice delivers four things:
+
+- a typed domain model, explicit state stores and an explicit, reviewed schedule;
+- ModDB with exact semantics, including cross-actor routing;
+- the attribute, pool, resistance and base-defence stages, equal to PoB on the M1 slices, native
+  and WASM;
+- a themed page on GitHub Pages that calculates imported builds whose lines are covered by the
+  bundled oracle parse table.
+
+**Exit criteria:**
+
+1. Every slice in `fixtures-inventory/slices/M1-*.toml` is 100% PASS in `oracle` mode, on native,
+   and **every M1 slice fixture** is equal on native and WASM. A named smoke subset of 5 fixtures
+   also runs on every web build.
+2. The `SetupModDb` checkpoint instances and the setup-mods records PASS for all M1 fixtures.
+3. L0 numerics and L0 helpers are at 100%; L0 ModDB is at 100% on the slice `L0-M1` (by record id;
+   `globalLimit` and the M2-06 tags are excluded until M2).
+4. The projection round-trips real oracle outputs, including a multi-entry `SkillDPS`, missing
+   versus zero fields and nested tables.
+5. Request-budget exhaustion tests pass in aggregate on native and WASM (M1-28).
+6. The deployed Pages site calculates a custom-mod fixture from the deployed bundle and matches its
+   golden. An unsupported line shows a diagnostic, and the UI states its limited import support.
+7. The design system is merged, and its contrast check passes. M1 visual regression runs in
+   **fallback mode**; the asset-mode gate turns on in M4.
+8. `repro` passes for every producer in `producers.toml`.
+
+### M1-01 · Data dump v0 (Lua)
+
+- **Deps:** impl M0-05, M0-20; gate M0-11. **Size:** M.
+- **Scope:** `harness/lua/dump_data.lua` (registered in `producers.toml`): constants, enums, tree `0_5` nodes (stats, PoB-parsed
+  mods, connections, geometry and PoB-computed x/y), classes and `highPrecisionMods`.
+- **Acceptance:**
+  - `repro` is stable;
+  - the node count is 4,914;
+  - every class is present.
+
+### M1-02 · Domain model and `ModSource` trait ∥
+
+- **Deps:** impl M0-01; gate M1-01. **Size:** M.
+- **Scope:** `crates/core/src/model/{modifier,mod_name,tag,flags,source,value}.rs` and
+  `crates/core/src/modsource.rs` (ADR-0001 §2 and §8). The serde boundary types are separate from
+  the internal types.
+- **Acceptance:**
+  - every mod in the M1-01 dump converts to the internal model and back to canon byte-identically;
+  - `Unknown` tags round-trip.
+
+### M1-03 · Stat ids, `OutStat`, collections and projection codegen
+
+- **Deps:** impl M1-02, M0-13; gate M1-16. **Size:** M.
+- **Scope:**
+  - `crates/core/stats/outputs.toml`: scalar families with PoB name templates, and **typed
+    collections** (`SkillDPS` first) with element identity, ordering rule (PoB insertion order),
+    optional fields and nested shapes;
+  - `xtask codegen`, which generates `StatId`, `VarId`, `OutStat`, the collection types and the
+    projection table (all `@generated`);
+  - interning for runtime names.
+- **Acceptance:**
+  - every applicable key in the M1 slices is producible;
+  - every collection and table prefix is declared `closed` or open;
+  - **forward projection tests** against real oracle outputs: entries are built from the fixture's
+    independently declared identities (`expect_collection`, not from the golden), projected, and
+    compared with the golden path by path, index by index, including the identifying fields; the
+    fixtures include a two-skill build (≥ 2 `SkillDPS` entries), a field that is missing in one
+    entry and zero in another, and nested `MainHand` tables; a planted index swap is detected;
+  - `codegen --check` exits clean.
+
+### M1-04 · L0 helpers corpus and runner
+
+- **Deps:** impl M0-14. **Size:** S.
+- **Scope:** add the `Common.lua` helpers (`round`, `floor`, `roundSymmetric`, `floorSymmetric`,
+  `floor_b`) to the numerics generator (hex form), plus the L0 runner wiring.
+- **Acceptance:** the corpus is deterministic, and the runner prints the helper scores.
+
+### M1-05 · `pob_math` helpers
+
+- **Deps:** impl M1-04, M0-15. **Size:** S.
+- **Scope:** `crates/core/src/calc/pob_math/helpers.rs`.
+- **Acceptance:** L0 helpers are at 100% on native and on WASM; eval kind `l0-helpers` added to
+  `kinds.toml`.
+
+### M1-06 · L0 ModDB state and operations corpus ∥
+
+- **Deps:** impl M0-05, M0-20; gate M0-11. **Size:** M.
+- **Scope:**
+  - `schema/l0-moddb.v1.json`, including **actors with named links** (`enemy`, `parent`, `minion`)
+    and `actor_lookup` on queries (design note §8.2);
+  - `gen_l0.lua`: named actors and links, parent DBs, ordered layers, full `QueryCfg`, mutations,
+    and intermediate results; queries include `CalcVal`/`CalcMod`;
+  - targeted fixtures: precedence, replace, parent lookup, limits, **cross-actor routing**
+    (`ActorCondition` on `enemy` and `parent`, missing links, aliased links), `globalLimit` (tagged
+    for M2), and adversarial FP sequences;
+  - the slice `L0-M1` listing the M1 record ids; the `gen_l0` entry in `producers.toml`.
+- **Acceptance:** at least 3,000 generated cases plus the targeted set; `repro --producer gen_l0`
+  passes; every record is in `L0-M1` or tagged for M2. Owns example `moddb`.
+
+### M1-07 · ModDb A: storage and untagged queries
+
+- **Deps:** impl M1-02; gate M1-06. **Size:** M.
+- **Scope:** `crates/moddb`: storage, parent chain, mutations and every query, untagged, with the
+  traversal order documented in one place.
+- **Acceptance:**
+  - the untagged records of `L0-M1` are at 100%;
+  - the order-independence property test uses **bounded generators** (values `k/2^10`,
+    `|k| ≤ 2^30`, at most 64 terms) so that every partial sum in every order is exact;
+  - a criterion bench exists.
+
+### M1-08 · ModDb B: tag evaluation (M1 tags)
+
+- **Deps:** impl M1-07; gate M1-06. **Size:** M.
+- **Scope:** Condition, ActorCondition, Multiplier (limit, limitTotal, div, base, actor),
+  MultiplierThreshold, PerStat, PercentStat and StatThreshold, with actor routing through explicit
+  links as PoB's `getActor` does. An unknown tag produces a diagnostic.
+- **Acceptance:** `L0-M1` is at 100% **except** the `CalcVal`/`CalcMod` records, which are gated in
+  M1-09; this includes the cross-actor targeted fixtures.
+
+### M1-09 · `Scaler` (core) and ModDB calc adapters (moddb)
+
+- **Deps:** impl M1-07, M1-05; gate M1-06. **Size:** S.
+- **Scope:** pure `crates/core/src/calc/scaler.rs`, holding the order-sensitive rule (ADR-0001 §4)
+  and taking ordered inputs; `crates/moddb/src/calc.rs` with the ModDB-backed `calc_val`/`calc_mod`
+  adapters. `tc-core` gains no dependency.
+- **Acceptance:** the L0 `CalcVal`/`CalcMod` records in `L0-M1` are at 100%, so all of `L0-M1`
+  passes; eval kind `l0-moddb` added to `kinds.toml`; deps-check confirms `tc-core` depends on no
+  `tc-` crate; a bench exists.
+
+### M1-10 · Data pipeline v0
+
+- **Deps:** impl M1-01, M1-02. **Size:** M.
+- **Scope:** `crates/datagen` and `crates/data`; `data/pob-0ed218c5/` with content-addressed file
+  names and a manifest; `cargo xtask data regen`; the `data-drift` job.
+- **Acceptance:**
+  - loading from bytes takes under 200 ms natively;
+  - counts equal the manifest;
+  - `data-drift` is green.
+
+### M1-11 · Build model v0 ∥
+
+- **Deps:** impl M0-16; gate M1-16. **Size:** S.
+- **Scope:** `crates/build/src/model.rs`. An unsupported tree version gives an error diagnostic.
+- **Acceptance:** every M1 `build.xml` parses, with field assertions on 3 of them.
+
+### M1-12 · L1/L2 generators v0 (Lua)
+
+- **Deps:** impl M0-10, M1-01; gate M1-16, M0-11. **Size:** S.
+- **Scope:** `gen_l1.lua` (tree `0_5` node stat lines plus M1 fixture custom mods, with
+  `special_pattern` and form) and `gen_l2.lua`.
+- **Acceptance:** deterministic under `repro`.
+
+### M1-13 · Oracle parse table bundle and `OracleModSource`
+
+- **Deps:** impl M1-10, M1-12; gate M1-16. **Size:** M.
+- **Scope:**
+  - datagen emits `data/…/oracle/parse.<hash>.json` (exact line → `ParseResult`, including
+    `extra`);
+  - `tc-data::OracleModSource`;
+  - wiring in the `tc-cli` and `tc-crosscheck` roots (WASM in M1-23);
+  - an unsupported line produces a diagnostic.
+- **Acceptance:**
+  - every M1 line resolves;
+  - an unknown line gives a diagnostic;
+  - deps-check passes.
+
+### M1-14 · Engine core: state stores and explicit schedule
+
+- **Deps:** impl M1-03, M1-07. **Size:** M.
+- **Scope:** starts with a design note. `crates/engine/src/`:
+  - state stores: `ModDb` per actor instance, conditions, multipliers, `SkillState`, `StatStore`;
+    `ActorRef` with explicit `enemy`/`parent`/`minion` links;
+  - the `Stage` trait (`id`, `writes`, `run`) with undeclared writes rejected in test builds;
+  - `Schedule`: an ordered list of invocations with scoped ids
+    `(stage, actor, skill, hand, pass, occurrence)` and explicit `PassBegin`/`PassEnd` steps;
+  - `RequestBudget` in `tc-core`: `charge_iter` before input-dependent loops, `reserve_bytes` before
+    allocation growth, and budgeted container wrappers; charged by schedule steps, ModDb
+    evaluations, and loops inside setup and stages;
+  - `CalcError` and diagnostics.
+  
+  No dependency-derived ordering and no dirty tracking (ADR-0001 §5, deferred to M6).
+- **Acceptance:** unit tests with toy stages: the schedule runs in its written order, repeated
+  passes produce distinct occurrences, an undeclared write fails, budget exhaustion returns
+  `BudgetExceeded`, and actor links resolve aliases to the same instance; a determinism test.
+
+### M1-15 · Projection runtime, checkpoint instances, checkpoint map
+
+- **Deps:** impl M1-14, M0-13. **Size:** M.
+- **Scope:**
+  - `crates/engine/src/projection/` (generated table plus the runtime, including collections);
+  - checkpoint instances emitted by the schedule;
+  - `meta/checkpoint_map.toml` v1 for the M1 `call` capture points, each row marked `reliable` or
+    `coupled` (attributes are `coupled` with the defence stages in M1: PoB exposes no reliable
+    boundary between the two attribute evaluations);
+  - the instance-matching test.
+- **Acceptance:** projection snapshot tests; for every mapped row, every PoB instance on the M1
+  validation fixtures has a matching engine instance with the same key. Owns example
+  `checkpoint-map`.
+
+### M1-16 · M1 fixtures and slices
+
+- **Deps:** impl M0-10. **Size:** M.
+- **Scope:**
+  - at least 20 L4 fixtures: each class at levels 1, 50 and 90; flat, increased and more life;
+    Str → life; Int → mana; resist nodes; max and chaos resist; flat and increased ES, armour and
+    evasion; 5 real tree nodes; 3 custom-mod fixtures;
+  - two projection-test fixtures (a two-skill build, and one with nested hand tables), each with
+    hand-written `expect_collection` identities;
+  - slices `M1-17`, `M1-18`, `M1-19`, `M1-20` and `M1-23`, with explicit present, exact and absent
+    keys;
+  - `meta/mechanics.toml` entries.
+  
+  A maintainer regenerates the goldens and traces.
+- **Acceptance:** `repro` is stable, and the schemas validate.
+
+### M1-17 · Setup stages: character, tree, custom mods
+
+- **Deps:** impl M1-14, M1-10, M1-11, M1-13; gate M1-16. **Size:** M.
+- **Scope:** starts with a design note. Stages for the base character mods, class attributes,
+  per-level life and mana, tree-node mods and custom mods through `ModSource`.
+  - Behaviour reference: `CalcSetup.lua` `calcs.initModDB`, `initEnv` (about lines 975–995),
+    `buildModListForNodeList`.
+- **Acceptance:** slice `M1-17` (`SetupModDb` checkpoint and setup-mods records) is 100%.
+
+### M1-18 · Attribute stage
+
+- **Deps:** impl M1-17, M1-09; gate M1-16. **Size:** M.
+- **Scope:** the attribute stage, including PoB's double evaluation as an explicit repeated pass,
+  and the attribute-derived conditions and mods.
+  - Behaviour reference: `CalcPerform.lua` `calculateAttributes`, `doActorAttribsConditions`
+    (lines 233–530).
+- **Acceptance:** slice `M1-18` is 100%. Attribution for attribute keys is by candidate stages (the
+  `coupled` row), not by an intermediate checkpoint.
+
+### M1-19 · Pool stage: life, mana, spirit ∥
+
+- **Deps:** impl M1-18; gate M1-16. **Size:** S.
+- **Scope:** a pool stage built on the shared pool block (reusable later for minions).
+  - Behaviour reference: `CalcDefence.lua` `calcs.doActorLifeManaSpirit`, and the no-reservation
+    path of `doActorLifeManaSpiritReservation`.
+- **Acceptance:** slice `M1-19` is 100%.
+
+### M1-20 · Resistance and base-defence stages ∥
+
+- **Deps:** impl M1-18; gate M1-16. **Size:** M.
+- **Scope:** resistance and base-defence stages, using `Scaler`.
+  - Behaviour reference: the resistance and defence sections of `CalcDefence.lua` `calcs.defence`.
+- **Acceptance:** slice `M1-20` is 100%, and the `AfterDefence` instances match for the M1 keys.
+
+### M1-21 · Crosscheck gate on the real engine
+
+- **Deps:** impl M0-19, M0-09, M1-15. **Size:** M.
+- **Scope:**
+  - `tc eval --protocol 1` request kinds for `l4-oracle` (setup mods and outputs), with the data
+    directory chosen per request so the driver can pass BASE or PR data;
+  - eval kind `l4-oracle` added to `kinds.toml`; `plan` selection over the real inventory for both
+    named runs;
+  - the nightly scoreboard append by the BASE-code job.
+- **Acceptance:**
+  - a test PR that flips a PASS to FAIL is rejected;
+  - a test PR whose engine tries to read golden files at build or run time gets no benefit, because
+    they were deleted before the build;
+  - a test PR adding a fixture with an inventory approval on its head SHA shows it under inventory
+    changes, and its committed baseline must match the `proposed` run.
+
+### M1-22 · `tc-cli`
+
+- **Deps:** impl M1-21. **Size:** S.
+- **Scope:** `tc calc <xml|code|fixture-id>` and `tc diff <fixture-id>`, which shows the first
+  diverging reliable checkpoint instance or the candidate stages, and the behaviour references.
+- **Acceptance:** an insta snapshot test.
+
+### M1-23 · `tc-wasm`
+
+- **Deps:** impl M1-19, M1-20, M1-13; gate M1-16. **Size:** M.
+- **Scope:** `crates/wasm`, with an `OracleModSource` root, a panic hook, error mapping
+  (`BuildError`, `CalcError`) and a size budget.
+- **Acceptance:**
+  - **every M1 slice fixture** gives the same result on native and WASM (wasm-bindgen-test);
+  - the smoke subset `M1-23-smoke` is named;
+  - gzip size is under 3 MB;
+  - the bounded-resource tests pass in WASM.
+
+### M1-24 · Design system and screen specs ∥
+
+- **Deps:** none (may start during M0). **Size:** M.
+- **Scope:** `docs/design/ui/` (largely delivered):
+  - tokens, type (Cinzel, Source Sans 3 and Source Code Pro as Adobe's unmodified files, Cormorant
+    Garamond), Lucide icons, components;
+  - `tree-style.md`, asset mode primary, procedural fallback second;
+  - dark theme only, with Windows `forced-colors` support;
+  - screen specs, including the Import screen's limited-import notice and About (GGG credit,
+    disclaimer, support link);
+  - **the contrast check**, `docs/design/ui/scripts/contrast.mjs`, which is part of this task.
+- **Acceptance:** maintainer sign-off, and `node docs/design/ui/scripts/contrast.mjs` passes
+  (319/319 pairs at the time of writing).
+
+### M1-25 · Web scaffold, tokens, engine client
+
+- **Deps:** impl M1-23, M1-24. **Size:** M.
+- **Scope:** `apps/web`, following `docs/standards/typescript.md`:
+  - Vite, React 19, TypeScript `strict`, pnpm;
+  - tokens build, and `pnpm tokens:contrast` wired to the existing contrast script;
+  - the engine client in a Worker (Comlink; typed error mapping; respawn);
+  - base-path-aware data URLs.
+- **Acceptance:** Vitest covers the engine client (calc, error, timeout and respawn paths), and
+  `pnpm -r typecheck lint test` is green.
+
+### M1-26 · Import page and stats sidebar (slice)
+
+- **Deps:** impl M1-25. **Size:** M.
+- **Scope:**
+  - Import (code or XML);
+  - the stats sidebar (M1 keys, `displayStats` formats);
+  - diagnostics;
+  - a **visible "limited import support" notice** (M1 supports builds whose lines are in the
+    bundled oracle table);
+  - the About page.
+- **Acceptance:**
+  - Playwright e2e on `M1-23-smoke` matches the goldens;
+  - screenshots in **fallback** mode (the asset-mode gate starts in M4-03);
+  - axe, and a `forced-colors` emulation pass.
+
+### M1-27 · Pages deploy and deployed-site smoke test
+
+- **Deps:** impl M1-26, M0-17. **Size:** S.
+- **Scope:** a deploy workflow from `main` to GitHub Pages (base path, content-addressed data), and
+  a post-deploy Playwright smoke test against the live URL.
+- **Acceptance:** on the deployed site, a custom-mod fixture code calculates and matches its golden,
+  and an unsupported line shows a diagnostic.
+
+### M1-28 · Request budget threading and aggregate exhaustion tests
+
+- **Deps:** impl M1-23, M1-13, M0-16. **Size:** M.
+- **Scope:** thread the one `RequestBudget` through import (`tc-build` inflate and XML counters),
+  `OracleModSource` lookups, setup, the schedule, stage-internal loops and projection (collection
+  entries, output paths), charging before loops and reserving before growth; map exhaustion to typed
+  errors at the WASM boundary.
+- **Acceptance:** on native **and** WASM:
+  - **work:** a request made of many individually valid inputs (for example 10,000 custom-mod
+    lines, or a build with every node allocated and many items) exhausts the shared budget and
+    returns `BudgetExceeded { stage, counter }` before the work happens;
+  - **memory:** under a counting allocator, peak allocation for the same requests stays below the
+    memory limit plus a fixed overhead, and exhaustion is reported before the growth;
+  - each counter has a test that it is charged;
+  - normal M1 fixtures use less than 10% of the default budget.
+
+**Parallelism:**
+
+- M1-24 starts early.
+- First wave: M1-01, M1-04, M1-06, M1-11 and M1-16.
+- The model and DB chain (M1-02 → M1-07 → M1-08, M1-09) runs alongside the data chain
+  (M1-10 → M1-12 → M1-13).
+- M1-19 and M1-20 can run in parallel.
+- M1-28 follows M1-23.
+
+---
+
+## M2: Parser, items, gear, live mode
+
+**Goal.** Deliver the Rust parser (rule engine plus handler groups on combinators), verified cold at
+L1, including the synthetic cases. Also: items at L3, gear in setup and defence, the remaining ModDB
+tags, and live mode.
+
+**Exit criteria:**
+
+1. L1 parser mode (cold, no fallback) is at least **93%** overall. Each handler group's slice is at
+   least 90%, and the synthetic cases are at least 95%.
+2. L3 is at least 90% for uniques in parser mode, and 100% in oracle mode.
+3. L0 ModDB (all records, including `globalLimit`) and L0 luapat are at 100%. Parser budget tests
+   pass in aggregate on native and WASM.
+4. Slice `M2-31` (gear defence keys) is 100% in **both** `oracle` and `parser` modes.
+5. Nightly live mode reproduces every golden and files the drift report through the trusted job.
+
+| ID | Title | Deps (impl / gate) | Scope | Acceptance | Size |
+|---|---|---|---|---|---|
+| M2-01 | `tc-luapat` with budgets | M0-01 / M2-02 | Lua 5.1 matcher behind `PatternMatcher`; depth limit 200 ("too complex", as LuaJIT); steps charged to the request budget; typed `PatError` | L0 luapat 100%; depth and step-charge tests on native and WASM; 10-minute fuzz | M |
+| M2-02 | L0 luapat corpus (Lua) | M0-05 / — | Patterns from the ModParser upvalues (read from PoB directly) × the line corpus; error cases | Deterministic | S |
+| M2-03 | L1 generator v1 (Lua) | M1-12 / — | **Reads PoB directly in the harness**: ModCache, uniques and rares DBs, `data.itemMods` `tradeHashes` at 0.5, gem lines. Does not depend on M2-26 | At least 10,000 lines; deterministic | M |
+| M2-04 | L1 synthetic and tie cases (Lua) | M2-03 / — | Uses PoB's own `scan` upvalue to enumerate candidates: ambiguous, retry orders 1 and 2, unmatched suffix, no match, ties on index, end and pattern length; corpus **asserted disjoint from the `ModCache.lua` keys**; `tie_full` lines handled by the tie capture rule (design note §8.4) | Every case class has at least 50 lines; disjointness test; every `tie_full` line is either `order_dependent` (stable over 3 runs) or a known divergence listing observed results; `repro` stable | M |
+| M2-05 | Parser table dump and data types | M1-10 / — | `dump_parser.lua` (upvalues of `parseMod`); datagen `parser/*.json`, with function keys | Counts equal Lua's (`specialModList` 2,542) | M |
+| M2-06 | ModDb C: remaining tags | M1-08 / M1-06 (extended) | SkillType, SkillName, SkillId, SkillPart, SlotName, SocketedIn, ItemCondition, GemTag, MonsterTag, DistanceRamp, Limit, BaseFlag, ModFlagOr, KeywordFlagAnd, `globalLimit` interactions; extend the L0 generator | **All** L0 ModDB records (not only `L0-M1`) at 100% | M |
+| M2-07 | Parser rule engine and driver | M2-01, M2-05, M1-28 / M2-03, M2-04 | Design note. Declarative rules from the tables; `scan` selection rules; order-1/order-2 retry; **cold path** (no oracle-seeded cache); cache tested separately; `RustModParser` charging lines and scan steps before the work and reserving before growth; parser-mode wiring in the roots | Static-rule L1 lines pass; synthetic tie, retry and no-match cases pass; cache-equivalence property; fallback-compiled-out self-test (an oracle-only line FAILs); aggregate work and peak-memory budget tests with thousands of valid lines on native and WASM | M |
+| M2-08 | Handler framework and combinators | M2-07 / M2-03 | Design note. `SpecialHandler` registry grouped by domain; binding to PoB pattern keys; combinator library (`per`, `while_`, `convert`, `gain_as`, `flag`, `extra_skill`, …); a test listing unbound function keys | Combinator unit tests; registry coverage report | M |
+| M2-09 | Forms A | M2-07 / M2-03 | INC, RED, MORE, LESS, BASE, FLAG, OVERRIDE, CHANCE; preFlag, skill name, modTag ×2, name, modFlag | Slice `M2-09` (L1 lines by form) ≥ 95% | M |
+| M2-10 | Forms B | M2-09 / M2-03 | DMG*, REGEN/DEGEN*, PEN, COST, GAIN/LOSE, GRANTS/REMOVES, DOUBLED, IMMUNE, suffixes, function-valued modTag and preFlag | Slice `M2-10` ≥ 95% | M |
+| M2-11 … M2-23 | Handler groups (13), ∥ | M2-08 / M2-03, M2-04 | One domain group per task, built on combinators. The behaviour reference is the PoB section (table below) | The group's slice (L1 by `special_pattern`) ≥ 90%; gaps listed | M each |
+| M2-24 | Parser closure wave A | M2-11…M2-23 / M2-03 | Residual L1 failures ranked by `todo.jsonl`, across groups; prefer combinator generalisation | L1 parser mode overall ≥ 92% | M |
+| M2-25 | Parser closure wave B | M2-24 / M2-04 | Generalisation fixes driven by synthetic-case failures | L1 ≥ 93%; synthetic ≥ 95% | M |
+| M2-26 | Data dump v1 | M1-10 / — | Bases, uniques, rares, item mods, runes, gems, skills, SkillStatMap; `$fn` keys | Deterministic; manifest counts | M |
+| M2-27 | L3 generator (Lua) | M2-26 / — | Uniques and rares DBs plus fixture items, every variant | Deterministic | S |
+| M2-28 | Item parser A | M2-26 / M2-27 | `tc-item`: text → `Item` (header, rarity, base, quality, sockets, runes, variants, prefixes, ranges); untrusted-input limits | L3 parsed fields ≥ 95%; fuzz | M |
+| M2-29 | Item parser B | M2-28 / M2-27 (+ M2-07 for parser mode) | Ranges, local mods, armour and weapon data; mod lines through `&dyn ModSource` | L3 100% oracle mode, ≥ 90% parser mode | M |
+| M2-30 | Setup stage: gear | M2-29, M1-17 / M2-32 | Design note. Slot assignment, item mods, item spirit | Slice `M2-30` (setup records) 100% | M |
+| M2-31 | Gear-dependent defence stages | M2-30 / M2-32 | Armour, evasion, ES, ward from gear; block and spell block; reuses `Scaler` | Slice `M2-31` 100%. **Key list:** `/Armour`, `/Evasion`, `/EnergyShield`, `/Ward`, `/BlockChance`, `/SpellBlockChance`, `/BlockChanceMax`, `/SpellBlockChanceMax`, plus any further keys listed in `slices/M2-31.toml`. **Excluded:** damage-taken conversion, mitigation and EHP (M5) | M |
+| M2-32 | Gear fixtures and slices | M0-10 / — | At least 30 L4 fixtures, including attributed ports from `TestDefence`, `TestItemMods` and `TestItemParse`; slices `M2-30`, `M2-31`, `M2-09`, `M2-10` and the group slices | `repro` stable | M |
+| M2-33 | Live mode v1 | M1-21 / — | `oracle.lua` server (with `request_id`) on the live argv (`-i`); Rust client (restart, timeout, size limits); credential-free nightly job (`permissions: {}`); BASE-code reporting job that validates run identity and artefacts | Verifies all goldens; a container kill is recovered; drift issue filed by the reporting job only; owns example `oracle-requests` | M |
+| M2-34 | Passive node stage | M2-07 / M1-12 | Node stat combination (behaviour reference `PassiveTree.lua` `ProcessStats`, lines 467–546) | L2 parser mode ≥ 95% | M |
+
+**Handler groups.** Domains, with their PoB behaviour reference. The `specialModList` line numbers
+are at the pin and are informative; the authority is `meta/parser_sections.toml`.
+
+| ID | Domain | PoB sections |
+|---|---|---|
+| M2-11 | Explosions, keystones | 2283–2655 |
+| M2-12 | Masteries, exerted, empowered, ancestral, leech | 2656–2777 |
+| M2-13 | Ascendancies I | 2778–3061 |
+| M2-14 | Ascendancies II | 3062–3379 |
+| M2-15 | Ascendancies III | 3380–3463 |
+| M2-16 | Item-local and skill or gem modifiers | 3464–3609 |
+| M2-17 | Extra skills and supports, conversion, crit | 3610–3794 |
+| M2-18 | Generic and elemental ailments | 3795–4072 |
+| M2-19 | Bleed, impale, poison, suppression, deflection | 4073–4223 |
+| M2-20 | Buffs and debuffs | 4224–4648 |
+| M2-21 | Traps, mines, hazards, totems, minions | 4649–4871 |
+| M2-22 | Projectiles, strikes, leech and gain-on-hit, defences | 4872–5322 |
+| M2-23 | Remaining (knockback, culling, …) | 5323–6328 |
+
+---
+
+## M3: Offence slice
+
+**Goal.** Hit-based DPS for one self-cast spell and one weapon attack with one support. Each block
+is first verified against injected PoB state at validated capture points, or as a coupled block
+where PoB has no reliable boundary, then end to end. Multi-skill FullDPS is not claimed in M3.
+
+**Exit criteria:**
+
+1. Each offence slice (`M3-09` to `M3-15`) is 100% in `injected` mode, at the entry and exit capture
+   points it declares, or as part of the coupled block its design note names.
+2. Slice `M3-16` (end to end, at least 40 fixtures) is 100% in both `oracle` and `parser` modes.
+3. 10 L5 builds are tracked. The headline score is reported, not gated.
+4. Nightly L6 runs at least 200 variants, with signature-preserving minimisation.
+5. Every line capture point used by an M3 slice is validated on the pass-validation fixtures
+   (two-skill FullDPS, dual wield, player/minion/enemy).
+6. The strict all-examples gate (M3-22) passes.
+
+| ID | Title | Deps (impl / gate) | Scope | Acceptance | Size |
+|---|---|---|---|---|---|
+| M3-01 | Line capture points (Lua) | M0-13, M0-11 / M3-17 | `line` capture points in `capture_points.toml`: `debug.sethook` at pinned `file:line`, source fingerprint, named locals via `debug.getlocal` (missing local is an error), instance keys with hand and occurrence; `--check` disables a point on fingerprint mismatch | On the pass-validation fixtures, every offence point produces **exactly the pinned** instance keys from `fixtures-inventory/instances/` (main and off hand, both skills, minion and enemy); fingerprint-mismatch test; traced output equals untraced | M |
+| M3-02 | Injected `StageCtx` testkit | M3-23, M1-14 / M3-17 | `tc_engine::testkit::ctx_from_checkpoint`; `injected` crosscheck mode with entry and exit points per slice | Round-trip test on 3 fixtures: injected state re-projected equals the entry capture; a slice whose entry or exit point lacks an instance is rejected; eval kind `injected` added to `kinds.toml` | M |
+| M3-03 | Skill data types and embedded-function registry | M2-26 / — | `tc-data` skills, gems and stat maps; registry keyed by `$fn` | Every `$fn` is implemented or listed in `known-unported.toml` | M |
+| M3-04 | Setup: skill groups and gem resolution | M3-03, M1-17 / M3-24 | Design note. Skill-setup stages (behaviour reference: `CalcSetup.lua` skill section, `getGemModList`, `processGrantedEffect`) | Slice `M3-04` setup records 100% | M |
+| M3-05 | Setup: supports | M3-04 / M3-24 | Support application (behaviour reference: `applyGemMods`, `addBestSupport`) | Slice `M3-05` 100% | M |
+| M3-06 | Active skill A | M3-04 / M3-24 | Typed `Skill` construction, weapon flags, skill cfg (behaviour reference: `CalcActiveSkill.lua` `createActiveSkill`, `getWeaponFlags`) | Skill identity and flags equal `main_skill` and trace v2 state | M |
+| M3-07 | Active skill B | M3-06 / M3-24 | Skill mod list and stat-map application (behaviour reference: `buildActiveSkillModList`) | Skill-modList layers equal trace v2 | M |
+| M3-08 | Offence family framework | M1-14, M1-09 / M3-01, M3-17 | Design note. Offence schedule entries; `DamageTypeMap`; `ConversionMatrix` taking **ordered** inputs (conversion, gain-as, accumulation and rounding order as traced); the hand-pass construct with **entry state and reset/restore rules derived from the pass-validation traces**; the list of coupled blocks (which offence computations stay in one block) | Unit tests for the blocks with intermediate totals at PoB's rounding points; a test that the hand-pass entry state equals the captured entry state on the dual-wield fixture | M |
+| M3-09 | Offence: skill data, area, duration, cooldown ∥ | M3-08 / M3-02, M3-24 | Stages (behaviour reference: the matching sections of `calcs.offence` and `calcSkillDuration`/`calcSkillCooldown`) | Slice `M3-09` 100% injected | M |
+| M3-10 | Offence: costs ∥ | M3-08 / M3-02, M3-24 | Stage ("Calculate costs") | Slice `M3-10` 100% injected | M |
+| M3-11 | Offence: conversion ∥ | M3-08 / M3-02, M3-24 | Conversion block on `ConversionMatrix` (behaviour reference: `processDamageConversion`, `calcConvertedDamage`, `calcGainedDamage`). If the design note finds no reliable boundary between conversion and hit damage, this task delivers the block's unit tests and M3-12 owns the coupled slice | Slice `M3-11` 100% injected, or unit tests plus the coupled-block declaration | M |
+| M3-12 | Offence: hit damage | M3-11 / M3-02, M3-24 | Hit-damage block (behaviour reference: `calcDamage`, damage passes), coupled with conversion where required | Slice `M3-12` 100% injected (as a coupled block where declared) | M |
+| M3-13 | Offence: crit ∥ | M3-08 / M3-02, M3-24 | Stage | Slice `M3-13` 100% injected | S |
+| M3-14 | Offence: speed and hit chance ∥ | M3-08 / M3-02, M3-24 | Stage (behaviour reference: speed sections, `calcs.hitChance`) | Slice `M3-14` 100% injected | M |
+| M3-15 | Offence: DPS combine | M3-12, M3-13, M3-14 / M3-02, M3-24 | Stage: average hit and damage, dual-wield combination, total DPS, the single-skill `SkillDPS` entry | Slice `M3-15` 100% injected, including required-absent keys | M |
+| M3-16 | Offence integration (end to end) | M3-05, M3-07, M3-09…M3-15 / M3-24 | Pipeline wiring from setup to offence; checkpoint-map rows | Slice `M3-16` 100% in `oracle` and `parser` modes | M |
+| M3-17 | Offence fixtures (raw) | M0-10 / M0-12 | At least 40 fixtures with goldens and v1 traces, including ports from `TestOffence`, `TestAttacks` and `TestSkills`, **plus the pass-validation fixtures**: two-skill FullDPS, dual wield, player with minion and enemy; **hand-written expected instance keys** per fixture in `fixtures-inventory/instances/` (from the fixture design, not from a trace). No slices | `repro` stable; every fixture has an instance file | M |
+| M3-18 | Publication allowlist and approval flow | M0-16 / — | `publish_allowlist.toml` (versioned); fail-closed sanitiser; `xtask fixture add-build` prints the exact XML and sha256; opaque consent id and `derived_repros` metadata | Unknown attribute or element is rejected; snapshot of the approval output; no consent data in the repo (guard check) | M |
+| M3-19 | L5 intake (maintainer) | M3-18 / — | 10 approved builds | Goldens generated; headline score reported | S |
+| M3-20 | L6 ops and generators | M2-33, M1-11 / — | **Owns `tc_build::ops`** (Rust; `alloc` requires an adjacent node, so no pathing) and op application in `oracle.lua`; seeded generators | Both engines apply identical ops to the same base (state equality test); owns example `l6-ops` | M |
+| M3-21 | Signature minimiser, replay fixtures, promotion | M3-20 / — | Failure signature; ddmin; re-verify on both engines; `replay.v1`; promote with hash and consent checks | A planted bug minimises to one op with the same signature; an L5-derived repro without consent is refused; owns example `replay` | M |
+| M3-22 | Strict all-examples gate | M3-21, M3-20, M2-33, M1-15, M1-06 / — | Switch `cargo xtask doc-examples` to strict mode: every owner must be in `landed.toml`, every marked example must validate | Strict check green; a planted invalid example and an unlisted owner each fail it | S |
+| M3-23 | Trace v2: state capture (Lua) | M3-01 / M3-17 | At injection points: modDB layers, conditions, multipliers, stats, the instance's skill flags, cfg, data, skill modList and weapon data per hand, and the point's named locals; `schema/trace.v2.json` | Valid; traced output equals untraced; on every M3-17 fixture, each injection point captures state for exactly the pinned instance keys | M |
+| M3-24 | Offence slices (capture-dependent) | M3-17, M3-08 / M3-01, M3-23 | Slices `M3-04`…`M3-16`: setup and end-to-end slices, and injected slices with their entry and exit capture points, instance keys, required-present and required-absent keys; coupled-block declarations from the M3-08 design note | Every injected slice's entry and exit points produce exactly the pinned instance keys on every listed fixture; schemas validate | M |
+
+---
+
+## M4: Web app MVP
+
+M4 can start after M1. It runs alongside M2 and M3, and uses fixture `CalcResult`s where the engine
+is not ready yet. Each screen starts with a design note that references the design-system spec.
+
+**Exit criteria:**
+
+1. Playwright covers import → tree → allocate → stats update, with screenshots in fallback mode
+   **and**, from M4-03, in asset mode (the asset visual gate is required from here on).
+2. Hover delta p95 is under 50 ms on the M3 slice (engine bench).
+3. The tree's median frame time is at most 33 ms in the CI Chromium trace, and a manual 60 fps check
+   is recorded.
+4. axe is clean, a `forced-colors` emulation pass is clean, and the keyboard paths for import, tree
+   search and the sidebar work.
+
+| ID | Title | Deps (impl / gate) | Scope | Acceptance | Size |
+|---|---|---|---|---|---|
+| M4-01 | Asset package pipeline | M1-10 / — | `tc-datagen assets` (zstd → DDS → BC1/BC7 → WebP, content-addressed names, `assets-manifest.json`, `NOTICE-ASSETS.md`) over `TreeData/0_5`, `Data/Skills` gem icons **and PoB's `src/Assets/*.png`** (item card headers, separators, slot icons `icon_<slot>.png`, tooltip art); release workflow; `assets.lock.json` and `pnpm assets:fetch` (sha256); base-path URLs | Reproducible sha256; fetch verifies; manifest lists every `src/Assets` image used by the UI spec; fallback when absent | M |
+| M4-02 | Tree geometry | M1-10 / — | Group, orbit and index → x/y; edges and arcs; exposed through WASM | Equal to PoB-computed x/y for every node | M |
+| M4-03 | Tree renderer | M4-02, M1-25, M4-01 / — | Design note. PixiJS scene, culling, inertial pan and zoom, sprites (asset mode, primary) and glyphs (fallback), path glow. **Masteries as in PoB:** static group-centre art (371 `isOnlyImage` nodes), and each notable's `activeEffectImage` drawn at the notable's position at 15% opacity, 100% when allocated or on the hovered path (261 notables) | Screenshots in both modes, and the asset visual gate switched on as required; frame-time budget; screenshots of a notable's effect unallocated, allocated and on a hovered path | M |
+| M4-04 | Tree pathing (Rust) | M3-20, M1-11 / M2-33 | Design note. `tc_build::pathing`: PoB-equivalent shortest-path allocation and deallocation (dependent nodes), producing `tc_build::ops` lists; exposed through WASM | A live check agrees with PoB on 500 seeded allocations and deallocations | M |
+| M4-05 | Stats sidebar (full) | M1-26 / — | `displayStats` formats, conditions and overcap; diagnostics | Formatter table tests; screenshots | M |
+| M4-06 | Calcs panel (breakdowns) | M1-15 / — | Engine `explain(stat)` from ModDb `tabulate` with sources, plus UI | Engine unit tests; e2e on 3 stats | M |
+| M4-07 | Hover deltas | M4-10 / — | Engine `diff`: full recalculation against a cached base (incremental recalculation is M6), plus motion | p95 under 50 ms; e2e | M |
+| M4-08 | Local builds and export | M0-16 / — | IndexedDB library; export code | Round-trip e2e; the exported code loads in PoB (live check) | M |
+| M4-09 | Shell polish | M4-05 / — | Routing, keyboard navigation, PWA, About (credit, disclaimer, support link), `forced-colors` refinements | axe; `forced-colors` pass; screenshots; offline reload | M |
+| M4-10 | Tree interaction (UI) | M4-03, M4-04 / — | Allocate and deallocate through `tc_build::pathing`; search; ascendancy selection | e2e allocate/deallocate flows match the live-checked paths; screenshots | M |
+
+---
+
+## M5: Mechanics breadth, build editing, fallback removal
+
+**Exit criteria:**
+
+1. **Mechanic coverage.** Every entry of the committed, pin-specific discovery manifest
+   (`meta/mechanic_discovery.toml`) is mapped in `meta/mechanics.toml` to exactly one of:
+   **supported**, **reviewed deferral** (issue and reason), or **justified non-mechanic**. The checker
+   fails on any unmapped entry. Every supported mechanic has a **positive** and a **control**
+   assertion; PoB's values are verified to differ between the two variants, and our engine matches
+   PoB on both.
+2. L5 has at least 50 builds. At least 80% fully match their applicable headline keys, with no
+   partial-parse or unsupported diagnostics.
+3. L1 parser mode is at least 98%. L4 has at least 300 fixtures.
+4. **Fallback removal (its own item):**
+   - production fallback usage is 0 across the L3, L4 and L5 inventory;
+   - L1 is at least 99.5%;
+   - `oracle-fallback` is off by default, and the oracle parse table is dropped from the web bundle.
+
+The **control** variant is the same fixture with the mechanic's input removed; the harness generates
+it. A pair whose PoB values do not differ on the asserted key is rejected as non-discriminating.
+
+**Tasks.** Every stage task starts with a design note and names its behaviour reference. Its gate is
+its slice, created by M5-27.
+
+| ID | Title | Deps (impl / gate) | Size |
+|---|---|---|---|
+| M5-01 | Mechanic discovery manifest and checker: `xtask mechanics discover` extracts a pin-specific manifest (ConfigOptions variables, SkillTypes, mod names produced at L1, `Flag`/`Condition`/`Multiplier` names read in `Calc*.lua`, output writers, parser sections) into `meta/mechanic_discovery.toml`; the checker requires every entry to be mapped to supported, reviewed deferral or justified non-mechanic, and verifies positive/control pairs differ in PoB | M0-13, M2-05 / — | M |
+| M5-02 | Buffs and auras stages | M3-16 / M5-27 | M |
+| M5-03 | Curses and debuffs stages | M5-02 / M5-27 | M |
+| M5-04 | Charges and misc stages | M1-18 / M5-27 | M |
+| M5-05 | Reservation stage (full) | M3-07 / M5-27 | M |
+| M5-06 | Block, deflect, mitigation, damage-taken conversion stages | M2-31 / M5-27 | M |
+| M5-07 | EHP A (pool reduction, taken-from-hit) | M5-06 / M5-27 | M |
+| M5-08 | EHP B (estimations, hits to die) | M5-07 / M5-27 | M |
+| M5-09 | Leech stage | M3-16 / M5-27 | M |
+| M5-10 | Ignite stage(s) | M3-16 / M5-27 | M |
+| M5-11 | Bleed stage(s) | M3-16 / M5-27 | M |
+| M5-12 | Poison stage(s) | M3-16 / M5-27 | M |
+| M5-13 | Non-damaging ailments and thresholds | M3-16 / M5-27 | M |
+| M5-14 | Skill DoT stage | M3-16 / M5-27 | M |
+| M5-15 | Minions A (minion actor, modDB, skills), reusing the pool and defence blocks | M3-07 / M5-27 | M |
+| M5-16 | Minions B (minion defence and offence passes) | M5-15 / M5-27 | M |
+| M5-17 | Triggers A (meta gems, energy) | M3-16 / M5-27 | M |
+| M5-18 | Triggers B (other trigger handlers) | M5-17 / M5-27 | M |
+| M5-19 | Totems, traps, mines, warcries | M3-16 / M5-27 | M |
+| M5-20 | Radius jewels plus data v2 | M2-26 / M5-27 | M |
+| M5-21 | Keystones, masteries, weapon sets | M1-17 / M5-27 | M |
+| M5-22 | Config options A: declarative option data from `ConfigOptions.lua` | M2-26 / — | M |
+| M5-23 | Config options B: option → conditions and mods stage | M5-22 / M5-27 | M |
+| M5-24 | Items screen (paste, craft); item cards use PoB's `src/Assets` headers and separators, and **slot silhouettes** stand in for item art (PoB exports none) | M4-09, M2-29, M4-01 / — | M |
+| M5-25 | Skills screen | M4-09, M3-07 / — | M |
+| M5-26 | Config screen (driven by M5-22) | M4-09, M5-22 / — | M |
+| M5-27 | Fixture and slice waves (repeatable), including generated control variants, verified to differ in PoB | M0-10, M5-01 / — | M |
+| M5-28 | L5 growth to 50 (maintainer) | M3-19 / — | S |
+| M5-29 | Parser closure wave C (L1 ≥ 98%) | M2-25 / — | M |
+| M5-30 | Parser closure wave D (L1 ≥ 99.5%) | M5-29 / — | M |
+| M5-31 | Fallback removal | M5-30 / M5-27, M5-28 | S |
+| M5-32 | FullDPS multi-skill pass: the reusable pass construct (per-skill `initEnv`/schedule rounds, entry state, reset/restore and accumulation order from traces), `SkillDPS` with several entries, best-ailment entries | M3-16 / M3-17, M5-27 | M |
+
+---
+
+## M6: Optimiser and desktop
+
+**Exit criteria:**
+
+1. `calculate` median is at most 5 ms on L5 (native).
+2. If incremental recalculation ships, it is enabled only after the property test "partial
+   recalculation ≡ full recalculation" passes on every slice and on seeded L6 variants; otherwise
+   hover deltas stay on full recalculation.
+3. The optimiser improves its target on 10 benchmark builds, reproducibly from a seed.
+4. A pool of 4 web workers gives at least 3x the throughput of 1.
+5. Tauri builds, unsigned, for Windows, macOS and Linux.
+
+| ID | Title | Deps (impl / gate) | Size |
+|---|---|---|---|
+| M6-01 | Effect declarations (ADR-0001 amendment): every stage declares output reads and writes **and** non-output effects (mods, conditions, multipliers, skill state); a derived order is computed and must equal the explicit schedule on every fixture | M5 / — | M |
+| M6-08 | Dirty-stage invalidation from M6-01 declarations, with the "partial ≡ full" property test over all slices and seeded L6 variants | M6-01 / — | M |
+| M6-02 | `tc-optimizer` (greedy and beam search over tree points, constraints, "not guaranteed optimal" messaging) | M5 / — | M |
+| M6-03 | Web worker pool and `Engine.optimize` with progress | M6-02 / — | M |
+| M6-04 | `apps/desktop` Tauri shell, `TauriEngine`, file open and save | M4-09 / — | M |
+| M6-05 | Native `rayon` optimiser with progress events | M6-02, M6-04 / — | M |
+| M6-06 | Packaging (unsigned at first), auto-update, release CI | M6-04 / — | M |
+| M6-07 | WebKitGTK tree performance | M6-04 / — | S |
+
+## M7: Public launch
+
+| ID | Title | Deps (impl / gate) | Size |
+|---|---|---|---|
+| M7-01 | README: screenshots, parity badge, PoB and GGG credits, disclaimer, support link | M4 / — | S |
+| M7-02 | CONTRIBUTING guides: the recipes from `docs/standards/architecture.md`, adding a fixture, pin bumps | M5 / — | S |
+| M7-03 | Release deploy hardening: versioned data and assets on Pages under the base path; deployed smoke test on every release | M1-27, M4-01 / — | S |
+| M7-04 | Scoreboard page (chart of `history.jsonl`) | M1-21 / — | S |
+| M7-05 | GGG `.build` research note, then import and export | M4-08 / — | M then M |
+
+---
+
+## Contributor rules (also in CONTRIBUTING.md)
+
+1. Make one task, stage, handler group or screen per PR. The title starts with the task ID.
+2. Follow [`docs/standards/`](standards/). A new stage, mechanic family, handler group or screen
+   starts with a short design note.
+3. Implement behaviour, not translations. Name the PoB location that defines it in a behaviour
+   reference comment. Never copy PoB data into Rust literals: use `tc-data`.
+4. Never edit goldens, slices, inventory, tolerances or the pin by hand. Goldens come only from
+   `cargo xtask crosscheck regen`, and inventory changes need a maintainer approval of the exact
+   head SHA (`/crosscheck approve inventory <sha>`).
+5. Results must not regress. The protected gate enforces this against BASE. The gate does not
+   replace review: every PR is reviewed.
+6. Unparsed mods and unsupported mechanics surface as diagnostics. They count as non-pass.
+7. Keep PRs under about 600 changed lines, excluding generated files.
+
+## Pin-bump playbook
+
+1. `pob-bump(commit)` runs in a credential-free job: PoB's busted suite, data regen, golden and
+   trace regen, the capture-point fingerprint check, the mechanic discovery diff, and `repro`.
+2. A BASE-code job validates the run identity and artefacts and opens a `pob-bump` PR. The PR
+   contains no engine changes. The gate reports:
+   - the `regression` run (BASE data and goldens; unchanged by construction);
+   - the `proposed` run (new data and goldens) as **new-pin expectation changes**;
+   - inventory changes, capture points disabled by fingerprint mismatch, newly discovered unmapped
+     mechanics;
+   - writer and dispatch diffs, mapped through `checkpoint_map.toml` to our stages.
+3. Failures become tasks. Release once the headline score has recovered.
+4. Publish a new asset package. Bump `assets.lock.json`.
+
+---
+
+## Open questions for the user
+
+The following were decided on 2026-12-09 and are recorded in the ADRs:
+
+- GitHub Pages;
+- unsigned desktop builds at first;
+- the latest tree only;
+- strict tolerance (at most 4 ULPs, discrete values exact);
+- React;
+- PoB-exact results with a clean-room architecture.
+
+Still open:
+
+1. **Support link target(s).** Which of GitHub Sponsors, Ko-fi and Patreon, and under whose account?
+2. **L5 build sourcing.** Please confirm "consenting contributors only, allowlist-sanitised,
+   exact-text approval, no scraping". Can you provide the first 10 builds?
