@@ -9,6 +9,11 @@ use std::path::Path;
 use super::{check_hex, check_id};
 use crate::Error;
 
+/// The pinned static base image the candidate runs in: distroless `static-debian12`, its
+/// `linux/amd64` manifest, so the digest names exactly one image.
+pub const SANDBOX_IMAGE: &str = "gcr.io/distroless/static-debian12@sha256:\
+    6d635b323e6ab633016668144d38e368e2894bd824500369151573225078ee03";
+
 /// How to start one candidate process, and how to make sure it is gone.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Launch {
@@ -169,5 +174,10 @@ mod tests {
         }
         let err = Sandbox::new(IMAGE, ok, ok, "Bad Name").unwrap_err();
         assert!(matches!(err, Error::Invalid { .. }));
+    }
+
+    #[test]
+    fn the_pinned_sandbox_image_is_accepted() {
+        Sandbox::new(SANDBOX_IMAGE, Path::new("/w/tc"), Path::new("/w/in"), "n").unwrap();
     }
 }

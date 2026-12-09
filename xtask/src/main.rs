@@ -6,7 +6,7 @@ use anyhow::{Context, Result, bail};
 use xtask::{coverage_check, deps_check, doc_examples};
 
 const USAGE: &str = "usage: cargo xtask <deps-check | doc-examples | \
-                     coverage-check <summary.json> | gate plan ...>";
+                     coverage-check <summary.json> | gate <plan | collect> ...>";
 
 fn main() -> Result<()> {
     let root = workspace_root()?;
