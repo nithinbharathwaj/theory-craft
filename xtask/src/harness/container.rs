@@ -12,12 +12,16 @@ use std::time::{Duration, Instant};
 
 use anyhow::{Context, Result, anyhow, bail, ensure};
 
-use super::argv::start_argv;
+use super::argv::{OWNER_LABEL, start_argv};
+use super::owner_is_dead;
+use super::relay::{Limits, forward};
 
 /// Host deadline for a batch run or selftest.
 pub(crate) const BATCH_TIMEOUT: Duration = Duration::from_secs(600);
 /// The in-container limit is the host deadline plus this, so it only fires if the host is gone.
 pub(crate) const IN_CONTAINER_GRACE: Duration = Duration::from_secs(30);
+/// How long a live container may take to exit after its stdin is closed.
+const EXIT_TIMEOUT: Duration = Duration::from_secs(10);
 /// How long removal retries while `docker container inspect` still finds the container.
 const REMOVE_TIMEOUT: Duration = Duration::from_secs(5);
 /// The stderr cap of every run.
@@ -99,6 +103,29 @@ pub(crate) fn ensure_image(image: &str) -> Result<()> {
         .status()
         .context("running docker pull")?;
     ensure!(pulled.success(), "docker pull {image} failed");
+    Ok(())
+}
+
+/// Removes `tc-harness` containers whose owning process is gone, e.g. killed with SIGKILL.
+pub(crate) fn remove_stale() -> Result<()> {
+    let filter = format!("label={OWNER_LABEL}");
+    let format = format!("{{{{.Names}}}} {{{{.Label \"{OWNER_LABEL}\"}}}}");
+    let output = Command::new("docker")
+        .args(["ps", "-a", "--filter", &filter, "--format", &format])
+        .output()
+        .context("running docker ps")?;
+    ensure!(
+        output.status.success(),
+        "docker ps failed: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    for line in String::from_utf8_lossy(&output.stdout).lines() {
+        if let Some((name, owner)) = line.split_once(' ')
+            && owner_is_dead(owner)
+        {
+            remove_container(name);
+        }
+    }
     Ok(())
 }
 
@@ -198,6 +225,27 @@ impl Container {
             caps.stderr
         );
         Ok((status?, stdout))
+    }
+
+    /// Live: relays JSON lines between our stdin/stdout and the container (§11).
+    pub(crate) fn relay(&self, limits: Limits) -> Result<()> {
+        let (input, output, stderr) = self.spawn(Stdio::piped())?;
+        let over_cap = Arc::new(AtomicBool::new(false));
+        let errors = self.capped(stderr, io::stderr(), STDERR_CAP, &over_cap);
+        let input = input.context("no stdin pipe")?;
+        let relayed = forward(io::stdin().lock(), input, output, &mut io::stdout(), limits);
+        if let Err(err) = relayed {
+            self.kill();
+            return Err(err.context("live run failed; container killed"));
+        }
+        let status = self.wait_until(Instant::now() + EXIT_TIMEOUT)?;
+        let _ = errors.join();
+        ensure!(
+            !over_cap.load(Ordering::SeqCst),
+            "stderr cap exceeded; container killed"
+        );
+        ensure!(status.success(), "oracle exited with {status}");
+        Ok(())
     }
 
     /// Waits for the client to exit, killing the run at `deadline`.

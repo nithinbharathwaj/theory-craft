@@ -17,6 +17,8 @@ pub(crate) enum Invocation<'a> {
         name: &'a str,
         args: &'a [String],
     },
+    /// PoB's busted suite, with `spec/` and `.busted` also mounted and the PoB root as workdir.
+    Selftest,
 }
 
 impl Invocation<'_> {
@@ -58,15 +60,20 @@ const HARDENING: &[&str] = &[
     "-e", "HOME=/tmp", "-e", LUA_PATH,
 ];
 
-/// The read-only bind mounts, as `(host, container)` pairs.
-pub(crate) fn volumes(mounts: &Mounts) -> Vec<(String, &'static str)> {
+/// The read-only bind mounts of `invocation`, as `(host, container)` pairs.
+pub(crate) fn volumes(mounts: &Mounts, invocation: &Invocation) -> Vec<(String, &'static str)> {
     let pob = &mounts.pob;
-    vec![
+    let mut volumes = vec![
         (format!("{pob}/src"), "/pob/src"),
         (format!("{pob}/runtime/lua"), "/pob/runtime/lua"),
         (mounts.harness_lua.clone(), "/harness/lua"),
         (mounts.staged_in.clone(), "/in"),
-    ]
+    ];
+    if let Invocation::Selftest = invocation {
+        volumes.push((format!("{pob}/spec"), "/pob/spec"));
+        volumes.push((format!("{pob}/.busted"), "/pob/.busted"));
+    }
+    volumes
 }
 
 /// Builds the `docker create` argv. `name` names the container so it can be removed, `owner` is
@@ -87,7 +94,7 @@ pub(crate) fn create_argv(
     .chain(HARDENING)
     .map(|arg| (*arg).to_owned())
     .collect();
-    for (host, container) in volumes(mounts) {
+    for (host, container) in volumes(mounts, invocation) {
         ensure!(
             !host.contains([',', '"', '\n']),
             "mount source {host:?} contains ',', '\"' or a newline"
@@ -95,15 +102,25 @@ pub(crate) fn create_argv(
         let spec = format!("type=bind,source={host},target={container},readonly");
         argv.extend(["--mount".to_owned(), spec]);
     }
-    argv.extend(["-w", "/pob/src"].map(str::to_owned));
+    let workdir = match invocation {
+        Invocation::Script { .. } => "/pob/src",
+        Invocation::Selftest => "/pob",
+    };
+    argv.extend(["-w", workdir].map(str::to_owned));
     if invocation.interactive() {
         argv.push("-i".to_owned());
     }
     argv.push(image.to_owned());
     argv.extend(["timeout", "-s", "KILL", &limit.as_secs().to_string()].map(str::to_owned));
-    let Invocation::Script { name, args, .. } = invocation;
-    argv.extend(["luajit".to_owned(), format!("/harness/lua/{name}.lua")]);
-    argv.extend(args.iter().cloned());
+    match invocation {
+        Invocation::Script { name, args, .. } => {
+            argv.extend(["luajit".to_owned(), format!("/harness/lua/{name}.lua")]);
+            argv.extend(args.iter().cloned());
+        }
+        Invocation::Selftest => {
+            argv.extend(["busted", "--lua=luajit", "-o", "plainTerminal"].map(str::to_owned));
+        }
+    }
     Ok(argv)
 }
 
@@ -183,12 +200,31 @@ mod tests {
         assert_eq!(start_argv("tc-harness-1", true), start);
     }
 
+    /// Selftest mounts `spec/` and `.busted` too, runs from the PoB root and runs busted.
+    #[test]
+    fn selftest_snapshot() {
+        let mut expected = script(Kind::Batch, &[]);
+        let workdir = expected.iter().position(|a| a == "-w").unwrap();
+        #[rustfmt::skip]
+        let tail = [
+            "--mount", "type=bind,source=/repo/.cache/pob/0ed2/spec,target=/pob/spec,readonly",
+            "--mount",
+            "type=bind,source=/repo/.cache/pob/0ed2/.busted,target=/pob/.busted,readonly",
+            "-w", "/pob", IMAGE, "timeout", "-s", "KILL", "630",
+            "busted", "--lua=luajit", "-o", "plainTerminal",
+        ];
+        expected.truncate(workdir);
+        expected.extend(tail.map(str::to_owned));
+        assert_eq!(argv(&Invocation::Selftest), expected);
+    }
+
     /// The hardening properties, stated independently of the snapshots.
     #[test]
     fn hardening_holds_for_every_invocation() {
         let shapes = [
             (script(Kind::Batch, &[]), false),
             (script(Kind::Live, &[]), true),
+            (argv(&Invocation::Selftest), false),
         ];
         for (argv, live) in shapes {
             let has = |flag: &str, value: &str| argv.windows(2).any(|w| w == [flag, value]);
@@ -225,12 +261,7 @@ mod tests {
             let mut bad = mounts();
             bad.harness_lua = bad_source.into();
             let limit = Duration::from_secs(1);
-            let hello = Invocation::Script {
-                kind: Kind::Batch,
-                name: "hello",
-                args: &[],
-            };
-            let built = create_argv(IMAGE, "n", 1, &bad, &hello, limit);
+            let built = create_argv(IMAGE, "n", 1, &bad, &Invocation::Selftest, limit);
             assert!(built.is_err(), "{bad_source:?}");
         }
     }

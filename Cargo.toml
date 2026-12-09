@@ -13,6 +13,7 @@ tc-modparser = { path = "crates/modparser" }
 anyhow = "1"
 ctrlc = { version = "3", features = ["termination"] }
 jsonschema = { version = "0.65", default-features = false }
+libc = "0.2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 sha2 = "0.11"

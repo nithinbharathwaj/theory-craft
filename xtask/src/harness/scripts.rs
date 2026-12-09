@@ -2,6 +2,7 @@
 
 use std::collections::BTreeMap;
 use std::path::{Component, Path, PathBuf};
+use std::time::Duration;
 
 use anyhow::{Context, Result, bail, ensure};
 use serde::Deserialize;
@@ -20,6 +21,19 @@ pub struct Script {
     /// The container shape.
     pub kind: Kind,
     args: Vec<ArgSpec>,
+    /// Live only: the in-container limit on a whole session, in seconds.
+    session_secs: Option<u64>,
+}
+
+/// The session limit of a live script that sets none.
+const DEFAULT_SESSION: Duration = Duration::from_secs(3600);
+
+impl Script {
+    /// The in-container limit on a live session.
+    pub fn session_cap(&self) -> Duration {
+        self.session_secs
+            .map_or(DEFAULT_SESSION, Duration::from_secs)
+    }
 }
 
 /// The container shape: batch (stdin is `/dev/null`) or live (`-i`, JSON lines on stdin).
@@ -53,8 +67,18 @@ impl Allowlist {
     /// Parses the allowlist and checks that every script name is a valid id.
     pub fn parse(text: &str) -> Result<Self> {
         let allowlist: Self = toml::from_str(text).context("parsing harness/scripts.toml")?;
-        for name in allowlist.scripts.keys() {
+        for (name, script) in &allowlist.scripts {
             ensure!(is_id(name), "script name {name:?} is not a valid id");
+            match (script.kind, script.session_secs) {
+                (Kind::Batch, Some(_)) => bail!("{name}: session_secs is for live scripts"),
+                (Kind::Live, Some(secs)) => {
+                    ensure!(
+                        (1..=86_400).contains(&secs),
+                        "{name}: session_secs must be 1..=86400"
+                    )
+                }
+                _ => {}
+            }
         }
         Ok(allowlist)
     }
@@ -185,9 +209,25 @@ mod tests {
     }
 
     #[test]
+    fn session_caps_are_live_only_and_bounded() {
+        let live = Allowlist::parse("[scripts.o]\nkind = \"live\"\nargs = []\n").unwrap();
+        assert_eq!(live.scripts["o"].session_cap(), Duration::from_secs(3600));
+        let set = "[scripts.o]\nkind = \"live\"\nargs = []\nsession_secs = 60\n";
+        let set = Allowlist::parse(set).unwrap();
+        assert_eq!(set.scripts["o"].session_cap(), Duration::from_secs(60));
+        for bad in [
+            "kind = \"batch\"\nsession_secs = 60",
+            "kind = \"live\"\nsession_secs = 0",
+        ] {
+            assert!(Allowlist::parse(&format!("[scripts.o]\nargs = []\n{bad}\n")).is_err());
+        }
+    }
+
+    #[test]
     fn committed_allowlist_parses() {
         let text = include_str!("../../../harness/scripts.toml");
         let allowlist = Allowlist::parse(text).unwrap();
         assert_eq!(allowlist.resolve("hello", &[]).unwrap().0.kind, Kind::Batch);
+        assert_eq!(allowlist.resolve("oracle", &[]).unwrap().0.kind, Kind::Live);
     }
 }

@@ -1,7 +1,13 @@
 # Allowlist for `cargo xtask harness run` (docs/design/crosscheck.md §2). Each script has a kind
 # (`batch`, or `live` for `oracle` only) and an ordered argument list; every argument is one of
-# `{ name, type = "id" }`, `{ name, type = "path" }` or `{ name, type = "int", min, max }`.
+# `{ name, type = "id" }`, `{ name, type = "path" }` or `{ name, type = "int", min, max }`. A live
+# script may set `session_secs`, the in-container limit on a session (default 3600).
 
 [scripts.hello]
 kind = "batch"
 args = []
+
+[scripts.oracle]
+kind = "live"
+args = []
+session_secs = 3600
