@@ -1,6 +1,7 @@
 //! Table keys and their escapes (crosscheck §3.2).
 
 use crate::Error;
+use crate::canon::{NonCanonicalKind, TypedPath};
 
 /// The largest integer key magnitude, `2^53`: every integer up to it is an exact `f64`.
 const MAX_INT_KEY: i64 = 1 << 53;
@@ -61,4 +62,47 @@ impl CanonKey {
             }
         }
     }
+
+    /// Decodes one encoded key of the table at `table`. Only the exact output of
+    /// [`Self::encode_into`] is accepted.
+    pub(crate) fn decode(encoded: &str, table: &TypedPath) -> Result<Self, Error> {
+        let invalid = || NonCanonicalKind::InvalidKey.at(table);
+        if let Some(digits) = encoded.strip_prefix('#') {
+            return decode_int(digits).ok_or_else(invalid)?.map(Self::Int);
+        }
+        let mut key = String::with_capacity(encoded.len());
+        let mut chars = encoded.chars();
+        let mut leading = true;
+        while let Some(c) = chars.next() {
+            let decoded = match (c, leading) {
+                ('~', _) => match (chars.next(), leading) {
+                    (Some('0'), _) => '~',
+                    (Some('1'), _) => '/',
+                    (Some('2'), true) => '#',
+                    (Some('3'), true) => '$',
+                    _ => return Err(invalid()),
+                },
+                ('/', _) | ('$', true) => return Err(invalid()),
+                (c, _) => c,
+            };
+            key.push(decoded);
+            leading = false;
+        }
+        Ok(Self::Str(key))
+    }
+}
+
+/// Decodes the digits of `#k`: `0`, or an optional `-` and digits without a leading zero. `None`
+/// if the digits are malformed.
+fn decode_int(digits: &str) -> Option<Result<IntKey, Error>> {
+    let magnitude = digits.strip_prefix('-').unwrap_or(digits);
+    let canonical = match magnitude.as_bytes() {
+        [b'0'] => magnitude.len() == digits.len(),
+        [b'1'..=b'9', rest @ ..] => rest.iter().all(u8::is_ascii_digit),
+        _ => false,
+    };
+    canonical.then(|| {
+        let key: i64 = digits.parse().map_err(|_| Error::IntKeyOutOfRange)?;
+        IntKey::try_from(key)
+    })
 }
