@@ -217,10 +217,11 @@ before starting and fails with a clear message.
 - No credentials, tokens or repository checkout are mounted.
 
 **Smoke tests.** M0-04: a batch `hello` round trip and a live `hello` request/response, both under
-the full flag set above. M0-20: `hello` writes its JSON through the framed stream. The rejections
-(an oversized file or run, a `../`, absolute or undeclared path, a sha256 mismatch, a truncated
-stream or missing end record, duplicate paths) are unit tests of the host reader against byte
-fixtures, each checking that nothing is written.
+the full flag set above. M0-20: `hello` writes its JSON through the framed stream, and
+`emit_test` writes a text file, all 256 byte values and an empty file, which must be reproduced
+exactly. The rejections (an oversized file or run, a `../`, absolute or undeclared path, a sha256
+mismatch, a truncated stream or missing end record, duplicate paths) are unit tests of the host
+reader against byte fixtures, each checking that nothing is written.
 
 ## 3. Canonical encoding (`canon.lua` ⇄ `tc_core::canon`)
 
