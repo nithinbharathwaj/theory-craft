@@ -1,4 +1,5 @@
-//! `pob::verify` and `pob::fresh_partial` on a temporary git repository shaped like a PoB checkout.
+//! `pob::verify`, `pob::fresh_partial` and the re-verification in `harness run`, on temporary git
+//! repositories shaped like a PoB checkout.
 
 use std::fs;
 use std::os::unix::fs::symlink;
@@ -97,4 +98,29 @@ fn stale_partial_is_replaced_by_an_empty_directory() {
     let partial = fresh_partial(&dest).unwrap();
     assert_eq!(fs::read_dir(&partial).unwrap().count(), 0);
     assert!(!dest.exists());
+}
+
+/// `harness run` re-verifies the checkout: one dirty file fails the run before Docker is called,
+/// and the staged directory is removed.
+#[test]
+fn harness_run_refuses_a_dirty_checkout() -> Result<()> {
+    let (pob, head) = checkout(|_| {})?;
+    let repo = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+    let root = TempDir::new()?;
+    fs::create_dir_all(root.path().join("harness/lua"))?;
+    for file in ["harness/scripts.toml", "harness/pob.lock.toml"] {
+        let text = fs::read_to_string(repo.join(file))?;
+        let text = text.replace("0ed218c5477844352ee8b1465ae895a64245a6e1", &head);
+        fs::write(root.path().join(file), text)?;
+    }
+    fs::create_dir_all(root.path().join(".cache/pob"))?;
+    let checkout = root.path().join(".cache/pob").join(&head);
+    fs::rename(pob.path(), &checkout)?;
+    verify(&checkout, &head)?;
+    fs::write(checkout.join("src/Launch.lua"), "os.exit()\n")?;
+    let err = xtask::harness::run(root.path(), "hello", &[]).unwrap_err();
+    assert!(format!("{err:#}").contains("differs from"), "{err:#}");
+    let staged = fs::read_dir(root.path().join(".cache/staged"))?;
+    assert_eq!(staged.count(), 0);
+    Ok(())
 }
