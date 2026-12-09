@@ -27,4 +27,8 @@ pub enum Error {
     /// An integer table key is outside `[-2^53, 2^53]`.
     #[error("integer table key is outside ±2^53")]
     IntKeyOutOfRange,
+    /// The flattened form was given a root that is not a non-empty table. Crosscheck §3.4
+    /// requires a non-empty table at the root, so both directions fail closed.
+    #[error("flattened form needs a non-empty table at the root")]
+    FlatRoot,
 }

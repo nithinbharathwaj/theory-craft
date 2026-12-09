@@ -17,7 +17,7 @@ pub fn encode(value: &CanonValue) -> String {
     out
 }
 
-fn push_value(value: &CanonValue, out: &mut String) {
+pub(super) fn push_value(value: &CanonValue, out: &mut String) {
     match value {
         CanonValue::Number(x) => push_number(*x, out),
         CanonValue::Bool(b) => out.push_str(if *b { "true" } else { "false" }),
@@ -84,7 +84,7 @@ fn push_object(table: &BTreeMap<CanonKey, CanonValue>, out: &mut String) {
 
 /// A JSON string with the escapes of RFC 8785 §3.2.2.2: `\"`, `\\`, the five short control
 /// escapes, and lowercase `\u00xx` for the other controls. Every other character is written raw.
-fn push_string(text: &str, out: &mut String) {
+pub(super) fn push_string(text: &str, out: &mut String) {
     out.push('"');
     for c in text.chars() {
         match c {
