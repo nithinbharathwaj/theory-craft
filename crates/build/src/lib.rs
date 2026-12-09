@@ -1,15 +1,17 @@
 //! Build codes, build XML, the `Build` model, the publication allowlist and build operations.
 //!
-//! Calculates nothing. Every input is untrusted: decoding is bounded by [`Limits`] and fails with
-//! a typed [`BuildError`], never a panic.
+//! Calculates nothing. Every input is untrusted: decoding and parsing are bounded by [`Limits`]
+//! and fail with a typed [`BuildError`], never a panic.
 
 #![deny(clippy::indexing_slicing)]
 
 mod code;
 mod limits;
+mod xml;
 
 pub use code::{decode, encode};
 pub use limits::Limits;
+pub use xml::{Element, Node, parse};
 
 /// Why a build code or build XML was rejected.
 ///
@@ -31,13 +33,74 @@ pub enum BuildError {
     /// The compressed stream ends before its final block or checksum.
     #[error("build code is truncated")]
     Truncated,
-    /// The inflated XML is larger than [`Limits::max_xml_bytes`].
+    /// The XML is larger than [`Limits::max_xml_bytes`], whether inflated or given directly.
     #[error("build XML is over the {max}-byte limit")]
     XmlTooLarge {
         /// The limit.
         max: usize,
     },
-    /// Memory for the inflated XML could not be reserved.
-    #[error("out of memory while inflating the build code")]
+    /// Memory for the inflated XML or the tree could not be reserved.
+    #[error("out of memory while reading the build")]
     OutOfMemory,
+    /// An attribute value or text node that the tree keeps is not valid UTF-8. Invalid
+    /// bytes in parts PoB2 discards are accepted.
+    #[error("build XML keeps a value or text that is not valid UTF-8")]
+    InvalidUtf8,
+    /// The XML does not form a document PoB2 can read.
+    #[error("build XML is malformed")]
+    Xml(#[source] XmlFault),
+    /// Elements are nested deeper than [`Limits::max_depth`].
+    #[error("build XML nests elements deeper than {max}")]
+    TooDeep {
+        /// The limit.
+        max: usize,
+    },
+    /// The document has more than [`Limits::max_elements`] elements.
+    #[error("build XML has more than {max} elements")]
+    TooManyElements {
+        /// The limit.
+        max: usize,
+    },
+    /// An element has more than [`Limits::max_attributes`] attributes.
+    #[error("build XML element has more than {max} attributes")]
+    TooManyAttributes {
+        /// The limit.
+        max: usize,
+    },
+    /// A name or attribute value is larger than [`Limits::max_field_bytes`].
+    #[error("build XML name or attribute value is over the {max}-byte limit")]
+    FieldTooLarge {
+        /// The limit.
+        max: usize,
+    },
+    /// A text node is larger than [`Limits::max_text_bytes`].
+    #[error("build XML text node is over the {max}-byte limit")]
+    TextTooLarge {
+        /// The limit.
+        max: usize,
+    },
+    /// The parsed tree would need more than [`Limits::max_tree_bytes`].
+    #[error("build XML tree is over the {max}-byte limit")]
+    TreeTooLarge {
+        /// The limit.
+        max: usize,
+    },
+}
+
+/// Why build XML is malformed, in PoB2's XML grammar.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
+#[non_exhaustive]
+pub enum XmlFault {
+    /// An end tag appears with no element open.
+    #[error("an end tag has no open element")]
+    CloseWithoutOpen,
+    /// An end tag names a different element than the one open.
+    #[error("an end tag does not match the open element")]
+    MismatchedClose,
+    /// The document ends with elements still open.
+    #[error("an element is not closed")]
+    Unclosed,
+    /// The document's first top-level node is not an element.
+    #[error("the document has no root element")]
+    MissingRoot,
 }
