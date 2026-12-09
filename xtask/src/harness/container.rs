@@ -1,0 +1,341 @@
+//! The container's lifetime (docs/design/crosscheck.md §2): `docker create`, then `docker start
+//! -a` under a host deadline and byte caps, and removal on exit, timeout, cap or signal.
+
+use std::fs;
+use std::io::{self, Read, Write};
+use std::path::PathBuf;
+use std::process::{Child, ChildStderr, ChildStdin, ChildStdout, Command, ExitStatus, Stdio};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
+use std::thread::{self, JoinHandle};
+use std::time::{Duration, Instant};
+
+use anyhow::{Context, Result, anyhow, bail, ensure};
+
+use super::argv::start_argv;
+
+/// Host deadline for a batch run or selftest.
+pub(crate) const BATCH_TIMEOUT: Duration = Duration::from_secs(600);
+/// The in-container limit is the host deadline plus this, so it only fires if the host is gone.
+pub(crate) const IN_CONTAINER_GRACE: Duration = Duration::from_secs(30);
+/// How long removal retries while `docker container inspect` still finds the container.
+const REMOVE_TIMEOUT: Duration = Duration::from_secs(5);
+/// The stderr cap of every run.
+pub(crate) const STDERR_CAP: u64 = 16 << 20;
+
+/// Byte caps on a batch run's output; exceeding either kills the run.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Caps {
+    pub(crate) stdout: u64,
+    pub(crate) stderr: u64,
+}
+
+/// The stdout cap is provisional until the framed reader of M0-20 replaces it.
+pub(crate) const BATCH_CAPS: Caps = Caps {
+    stdout: 64 << 20,
+    stderr: STDERR_CAP,
+};
+
+/// The `docker start` client, shared so that a kill or a signal can reach it.
+type Client = Arc<Mutex<Option<Child>>>;
+
+/// What a SIGINT or SIGTERM cleans up. There is one run per process, so this is process-wide.
+struct Cleanup {
+    staged: Option<PathBuf>,
+    container: Option<String>,
+    client: Option<Client>,
+}
+
+static CLEANUP: Mutex<Cleanup> = Mutex::new(Cleanup {
+    staged: None,
+    container: None,
+    client: None,
+});
+static HANDLER: OnceLock<Result<(), String>> = OnceLock::new();
+
+fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// Installs the SIGINT/SIGTERM handler once per process. It waits out a `docker create` or a
+/// client spawn in progress, then stops the client, removes the container and the staged
+/// directory, and exits with 130.
+pub(crate) fn install_signal_handler() -> Result<()> {
+    let installed =
+        HANDLER.get_or_init(|| ctrlc::set_handler(on_signal).map_err(|e| e.to_string()));
+    installed
+        .clone()
+        .map_err(|err| anyhow!("installing the signal handler: {err}"))
+}
+
+fn on_signal() {
+    let mut cleanup = lock(&CLEANUP);
+    if let Some(client) = cleanup.client.take() {
+        stop(&client);
+    }
+    if let Some(name) = cleanup.container.take() {
+        remove_container(&name);
+    }
+    if let Some(dir) = cleanup.staged.take() {
+        let _ = fs::remove_dir_all(dir);
+    }
+    std::process::exit(130);
+}
+
+/// Runs `f` on the staged directory's cleanup slot under the cleanup lock, so a signal sees the
+/// directory either not yet created or registered.
+pub(crate) fn with_staged<T>(f: impl FnOnce(&mut Option<PathBuf>) -> T) -> T {
+    f(&mut lock(&CLEANUP).staged)
+}
+
+/// Pulls `image` unless it is present, before anything needs cleaning up.
+pub(crate) fn ensure_image(image: &str) -> Result<()> {
+    if docker(&["image", "inspect", image]) {
+        return Ok(());
+    }
+    let pulled = Command::new("docker")
+        .args(["pull", "--quiet", image])
+        .stdout(Stdio::null())
+        .status()
+        .context("running docker pull")?;
+    ensure!(pulled.success(), "docker pull {image} failed");
+    Ok(())
+}
+
+/// A created container; dropping it removes the container.
+pub(crate) struct Container {
+    name: String,
+    start: Vec<String>,
+    client: Client,
+    remove: fn(&str),
+}
+
+impl Container {
+    /// Runs `docker create` with `argv` under the cleanup lock, so a signal waits for it and
+    /// then removes the container.
+    pub(crate) fn create(name: String, argv: &[String], interactive: bool) -> Result<Self> {
+        let (program, args) = argv.split_first().context("empty argv")?;
+        let mut cleanup = lock(&CLEANUP);
+        let output = Command::new(program)
+            .args(args)
+            .stdin(Stdio::null())
+            .output()
+            .context("running docker create")?;
+        ensure!(
+            output.status.success(),
+            "docker create failed: {}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        let client = Client::default();
+        cleanup.container = Some(name.clone());
+        cleanup.client = Some(Arc::clone(&client));
+        Ok(Self {
+            start: start_argv(&name, interactive),
+            name,
+            client,
+            remove: remove_container,
+        })
+    }
+
+    /// Starts the client, holding its lock from spawn to store so a signal waits out the spawn.
+    fn spawn(&self, stdin: Stdio) -> Result<(Option<ChildStdin>, ChildStdout, ChildStderr)> {
+        let (program, args) = self.start.split_first().context("empty argv")?;
+        let mut slot = lock(&self.client);
+        let mut child = Command::new(program)
+            .args(args)
+            .stdin(stdin)
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .context("starting docker")?;
+        let pipes = (
+            child.stdin.take(),
+            child.stdout.take().context("no stdout pipe")?,
+            child.stderr.take().context("no stderr pipe")?,
+        );
+        *slot = Some(child);
+        Ok(pipes)
+    }
+
+    /// Copies `src` to `dst` on a thread and returns `dst`; past `cap` bytes it sets `over_cap`
+    /// and kills the run.
+    fn capped<W: Write + Send + 'static>(
+        &self,
+        src: impl Read + Send + 'static,
+        mut dst: W,
+        cap: u64,
+        over_cap: &Arc<AtomicBool>,
+    ) -> JoinHandle<W> {
+        let (client, name, remove) = (Arc::clone(&self.client), self.name.clone(), self.remove);
+        let over_cap = Arc::clone(over_cap);
+        thread::spawn(move || {
+            if copy_capped(src, &mut dst, cap).is_ok_and(|within| !within) {
+                over_cap.store(true, Ordering::SeqCst);
+                stop(&client);
+                remove(&name);
+            }
+            dst
+        })
+    }
+
+    /// Batch: stdin is `/dev/null`; returns the exit status and stdout.
+    pub(crate) fn run_to_end(
+        &self,
+        timeout: Duration,
+        caps: Caps,
+    ) -> Result<(ExitStatus, Vec<u8>)> {
+        let (_, stdout, stderr) = self.spawn(Stdio::null())?;
+        let over_cap = Arc::new(AtomicBool::new(false));
+        let errors = self.capped(stderr, io::stderr(), caps.stderr, &over_cap);
+        let output = self.capped(stdout, Vec::new(), caps.stdout, &over_cap);
+        let status = self.wait_until(Instant::now() + timeout);
+        let stdout = output.join().unwrap_or_default();
+        let _ = errors.join();
+        ensure!(
+            !over_cap.load(Ordering::SeqCst),
+            "output cap exceeded (stdout {}, stderr {} bytes); container killed",
+            caps.stdout,
+            caps.stderr
+        );
+        Ok((status?, stdout))
+    }
+
+    /// Waits for the client to exit, killing the run at `deadline`.
+    fn wait_until(&self, deadline: Instant) -> Result<ExitStatus> {
+        loop {
+            let exited = lock(&self.client)
+                .as_mut()
+                .context("the client was not started")?
+                .try_wait()?;
+            if let Some(status) = exited {
+                return Ok(status);
+            }
+            if Instant::now() >= deadline {
+                self.kill();
+                bail!("container {} timed out and was killed", self.name);
+            }
+            thread::sleep(Duration::from_millis(50));
+        }
+    }
+
+    /// Stops the client first, so it cannot start the container after it is removed.
+    fn kill(&self) {
+        stop(&self.client);
+        (self.remove)(&self.name);
+    }
+}
+
+impl Drop for Container {
+    fn drop(&mut self) {
+        self.kill();
+        let mut cleanup = lock(&CLEANUP);
+        if cleanup.container.as_deref() == Some(self.name.as_str()) {
+            cleanup.container = None;
+            cleanup.client = None;
+        }
+    }
+}
+
+/// Kills and reaps the client, if it was started.
+fn stop(client: &Client) {
+    if let Some(child) = lock(client).as_mut() {
+        let _ = child.kill();
+        let _ = child.wait();
+    }
+}
+
+/// `docker rm -f` until `docker container inspect` no longer finds the container: a removal can
+/// race the container's start or an `--rm` removal already in progress.
+fn remove_container(name: &str) {
+    let deadline = Instant::now() + REMOVE_TIMEOUT;
+    loop {
+        docker(&["rm", "-f", name]);
+        if !docker(&["container", "inspect", name]) || Instant::now() >= deadline {
+            return;
+        }
+        thread::sleep(Duration::from_millis(100));
+    }
+}
+
+/// Runs a quiet docker command and reports whether it succeeded.
+fn docker(args: &[&str]) -> bool {
+    Command::new("docker")
+        .args(args)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status()
+        .is_ok_and(|status| status.success())
+}
+
+/// Copies at most `cap` bytes; returns `false` if `src` had more.
+fn copy_capped(mut src: impl Read, dst: &mut impl Write, cap: u64) -> io::Result<bool> {
+    io::copy(&mut (&mut src).take(cap), dst)?;
+    let mut probe = [0_u8; 1];
+    Ok(src.read(&mut probe)? == 0)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A container whose client is `sh -c <script>` and whose removal does nothing.
+    fn fake(script: &str) -> Container {
+        Container {
+            name: "fake".into(),
+            start: ["sh", "-c", script].map(str::to_owned).to_vec(),
+            client: Client::default(),
+            remove: |_| {},
+        }
+    }
+
+    fn caps(stdout: u64, stderr: u64) -> Caps {
+        Caps { stdout, stderr }
+    }
+
+    #[test]
+    fn a_run_within_its_caps_returns_stdout() {
+        let (status, stdout) = fake("printf ok")
+            .run_to_end(Duration::from_secs(10), caps(2, 0))
+            .unwrap();
+        assert!(status.success());
+        assert_eq!(stdout, b"ok");
+    }
+
+    /// The producers never stop, so the run only ends because a cap killed it.
+    #[test]
+    fn exceeding_either_cap_kills_and_fails_the_run() {
+        for (script, caps) in [("exec yes", caps(10, 0)), ("exec yes >&2", caps(10, 0))] {
+            let started = Instant::now();
+            let err = fake(script)
+                .run_to_end(Duration::from_secs(30), caps)
+                .unwrap_err();
+            assert!(
+                err.to_string().contains("output cap exceeded"),
+                "{script}: {err}"
+            );
+            assert!(started.elapsed() < Duration::from_secs(10), "{script}");
+        }
+    }
+
+    #[test]
+    fn a_run_past_its_deadline_is_killed() {
+        let started = Instant::now();
+        let err = fake("exec sleep 30")
+            .run_to_end(Duration::from_millis(200), caps(10, 10))
+            .unwrap_err();
+        assert!(
+            err.to_string().contains("timed out and was killed"),
+            "{err}"
+        );
+        assert!(started.elapsed() < Duration::from_secs(10));
+    }
+
+    #[test]
+    fn copy_capped_reports_overflow() {
+        let mut out = Vec::new();
+        assert!(copy_capped(&b"abc"[..], &mut out, 3).unwrap());
+        assert!(!copy_capped(&b"abcd"[..], &mut Vec::new(), 3).unwrap());
+        assert_eq!(out, b"abc");
+    }
+}

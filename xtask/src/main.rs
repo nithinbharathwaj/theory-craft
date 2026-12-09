@@ -3,10 +3,10 @@
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result, bail};
-use xtask::{coverage_check, deps_check, doc_examples, pob};
+use xtask::{coverage_check, deps_check, doc_examples, harness, pob};
 
-const USAGE: &str =
-    "usage: cargo xtask <deps-check | doc-examples | coverage-check <summary.json> | pob fetch>";
+const USAGE: &str = "usage: cargo xtask <deps-check | doc-examples | coverage-check <summary.json> \
+                     | pob fetch | harness run <script> [args…]>";
 
 fn main() -> Result<()> {
     let root = workspace_root()?;
@@ -21,6 +21,7 @@ fn main() -> Result<()> {
         ["doc-examples"] => doc_examples::run(&root),
         ["coverage-check", report] => coverage_check::run(&root, Path::new(report)),
         ["pob", "fetch"] => pob::fetch(&root),
+        ["harness", "run", script, rest @ ..] => harness::run(&root, script, rest),
         _ => bail!("{USAGE}"),
     }
 }

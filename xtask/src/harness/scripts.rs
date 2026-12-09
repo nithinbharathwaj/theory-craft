@@ -183,4 +183,11 @@ mod tests {
     fn rejects_invalid_script_names_in_the_allowlist() {
         assert!(Allowlist::parse("[scripts.\"Hello\"]\nkind = \"batch\"\nargs = []").is_err());
     }
+
+    #[test]
+    fn committed_allowlist_parses() {
+        let text = include_str!("../../../harness/scripts.toml");
+        let allowlist = Allowlist::parse(text).unwrap();
+        assert_eq!(allowlist.resolve("hello", &[]).unwrap().0.kind, Kind::Batch);
+    }
 }

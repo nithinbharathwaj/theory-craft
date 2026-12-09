@@ -1,0 +1,7 @@
+# Allowlist for `cargo xtask harness run` (docs/design/crosscheck.md §2). Each script has a kind
+# (`batch`, or `live` for `oracle` only) and an ordered argument list; every argument is one of
+# `{ name, type = "id" }`, `{ name, type = "path" }` or `{ name, type = "int", min, max }`.
+
+[scripts.hello]
+kind = "batch"
+args = []
