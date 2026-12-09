@@ -19,6 +19,9 @@ fn label(kind: &TagKind) -> String {
         TagKind::ActorCondition(_) => "ActorCondition",
         TagKind::Multiplier(_) => "Multiplier",
         TagKind::MultiplierThreshold(_) => "MultiplierThreshold",
+        TagKind::PerStat(_) => "PerStat",
+        TagKind::PercentStat(_) => "PercentStat",
+        TagKind::StatThreshold(_) => "StatThreshold",
         TagKind::Unknown(raw) => match &raw.reason {
             Fallback::UnrecognisedType => "UnrecognisedType",
             Fallback::Deferred => "Deferred",
@@ -65,6 +68,9 @@ fn corpus_round_trips_byte_for_byte() {
         "ActorCondition",
         "Multiplier",
         "MultiplierThreshold",
+        "PerStat",
+        "PercentStat",
+        "StatThreshold",
     ];
     for kind in typed {
         assert!(seen.contains(kind), "the corpus covers typed {kind}");

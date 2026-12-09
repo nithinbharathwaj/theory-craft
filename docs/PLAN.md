@@ -508,7 +508,7 @@ M0-16 is independent.
   - the node count is 4,914;
   - every class is present.
 
-### M1-02 · Domain model and `ModSource` trait ∥
+### M1-02 · Domain model and `ModSource` trait ∥ · PRs a, b done (#TBD); PR c open
 
 - **Deps:** impl M0-01, M0-06; gate M1-01. **Size:** M per PR; three PRs (design note 0001 §7), recorded as `· **Done** (#a, #b, #c)`.
 - **Scope:** `crates/core/src/model/{modifier,mod_name,tag,flags,source,value}.rs`,

@@ -5,7 +5,7 @@
 //! that is not `true`, both halves of an either/or pair, or a field the payload does not have.
 
 use crate::model::tag::payload::{ActorLink, Amount, Limit, LimitMode, OneOrList};
-use crate::model::{LuaTable, ModValue, TableKey, VarId};
+use crate::model::{LuaTable, ModValue, OutputName, TableKey, VarId};
 
 /// The first field of a tag table that does not fit the typed payload.
 pub(super) type Misfit = Box<str>;
@@ -83,6 +83,10 @@ impl Reader {
 
     pub(super) fn vars(&mut self) -> Result<Option<OneOrList<VarId>>, Misfit> {
         self.one_or_list("var", "varList", VarId::from_pob)
+    }
+
+    pub(super) fn stats(&mut self) -> Result<Option<OneOrList<OutputName>>, Misfit> {
+        self.one_or_list("stat", "statList", OutputName::from_pob)
     }
 
     /// A number in `value` or a multiplier in `var`, never both.
@@ -197,6 +201,10 @@ impl Writer {
 
     pub(super) fn vars(&mut self, vars: Option<&OneOrList<VarId>>) {
         self.one_or_list("var", "varList", vars, VarId::pob_name);
+    }
+
+    pub(super) fn stats(&mut self, stats: &OneOrList<OutputName>) {
+        self.one_or_list("stat", "statList", Some(stats), OutputName::pob_name);
     }
 
     pub(super) fn amount(

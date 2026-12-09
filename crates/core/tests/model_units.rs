@@ -10,7 +10,8 @@ use tc_core::canon::{CanonKey, CanonValue, IntKey};
 use tc_core::model::{
     ActorConditionTag, ActorLink, Amount, ConditionTag, Fallback, GlobalLimit, KeywordFlags, Limit,
     LimitMode, LuaTable, ModFlags, ModKind, ModName, ModValue, Modifier, MultiplierTag,
-    MultiplierThresholdTag, OneOrList, Source, StatId, TableKey, Tag, TagKind, VarId,
+    MultiplierThresholdTag, OneOrList, OutputName, PerStatTag, PercentStatTag, Source, StatAmount,
+    StatId, StatThresholdTag, TableKey, Tag, TagKind, VarId,
 };
 use tc_core::{Error, ModProblem, ModSource, ParseResult, RequestBudget};
 
@@ -551,4 +552,87 @@ fn multiplier_threshold_payloads_hold_each_field() {
         equals: true,
     };
     assert_eq!(kind, TagKind::MultiplierThreshold(Box::new(want)));
+}
+
+#[test]
+fn stat_payloads_hold_each_field() {
+    let kind = tag_kind(vec![
+        ("type", text("PerStat")),
+        ("actor", text("parent")),
+        ("stat", text("Str")),
+        ("div", num(5.0)),
+        ("divVar", text("D")),
+        ("limit", num(10.0)),
+        ("limitTotal", ON),
+        ("base", num(2.0)),
+    ]);
+    let want = PerStatTag {
+        actor: Some(ActorLink::Parent),
+        stats: OneOrList::One(OutputName::from_pob("Str")),
+        div: Some(5.0),
+        div_var: Some(VarId::from_pob("D")),
+        limit: Some(Limit {
+            amount: Amount::Value(10.0),
+            mode: LimitMode::Total,
+        }),
+        base: Some(2.0),
+    };
+    assert_eq!(kind, TagKind::PerStat(Box::new(want)));
+
+    let kind = tag_kind(vec![
+        ("type", text("PercentStat")),
+        ("actor", text("enemy")),
+        ("statList", texts(&["Life", "Mana"])),
+        ("percent", num(10.0)),
+        ("floor", ON),
+        ("limitVar", text("L")),
+        ("base", num(1.0)),
+    ]);
+    let want = PercentStatTag {
+        actor: Some(ActorLink::Enemy),
+        stats: OneOrList::List(vec![
+            OutputName::from_pob("Life"),
+            OutputName::from_pob("Mana"),
+        ]),
+        percent: Some(Amount::Value(10.0)),
+        floor: true,
+        limit: Some(Limit {
+            amount: Amount::Var(VarId::from_pob("L")),
+            mode: LimitMode::Cap,
+        }),
+        base: Some(1.0),
+    };
+    assert_eq!(kind, TagKind::PercentStat(Box::new(want)));
+
+    let kind = tag_kind(vec![
+        ("type", text("StatThreshold")),
+        ("stat", text("Str")),
+        ("threshold", num(100.0)),
+        ("thresholdPercent", num(50.0)),
+        ("upper", ON),
+    ]);
+    let want = StatThresholdTag {
+        stats: OneOrList::One(OutputName::from_pob("Str")),
+        threshold: StatAmount::Value(100.0),
+        threshold_percent: Some(Amount::Value(50.0)),
+        upper: true,
+    };
+    assert_eq!(kind, TagKind::StatThreshold(Box::new(want)));
+
+    let kind = tag_kind(vec![
+        ("type", text("StatThreshold")),
+        ("statList", texts(&["Str", "Dex"])),
+        ("thresholdStat", text("Int")),
+        ("thresholdPercentVar", text("V")),
+    ]);
+    let want = StatThresholdTag {
+        stats: OneOrList::List(vec![
+            OutputName::from_pob("Str"),
+            OutputName::from_pob("Dex"),
+        ]),
+        threshold: StatAmount::Stat(OutputName::from_pob("Int")),
+        threshold_percent: Some(Amount::Var(VarId::from_pob("V"))),
+        upper: false,
+    };
+    assert_eq!(kind, TagKind::StatThreshold(Box::new(want)));
 }

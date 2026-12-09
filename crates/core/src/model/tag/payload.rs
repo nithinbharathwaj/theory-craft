@@ -4,11 +4,12 @@
 //! option is an `Option`, and a switch is a `bool` that PoB writes as `true` or leaves out.
 
 // Behaviour reference: ModStore.lua getActor (lines 73-80), ModStoreClass:EvalMod (Multiplier
-// :496, MultiplierThreshold :574, Condition :742, ActorCondition :773) @ 0ed218c5
+// :496, MultiplierThreshold :574, PerStat :605, PercentStat :654, StatThreshold :704,
+// Condition :742, ActorCondition :773) @ 0ed218c5
 
 use crate::model::tag::TagKind;
 use crate::model::tag::fields::{Misfit, Reader, Writer, required};
-use crate::model::{LuaTable, VarId};
+use crate::model::{LuaTable, OutputName, VarId};
 
 /// The actor a tag reads from, as PoB's `getActor` resolves it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -244,6 +245,159 @@ impl MultiplierThresholdTag {
     }
 }
 
+/// `PerStat`: scales the value by an output stat, rounded down after division.
+#[derive(Clone, Debug, PartialEq)]
+pub struct PerStatTag {
+    /// `actor` whose stats are read; an unresolved actor reads this one.
+    pub actor: Option<ActorLink>,
+    /// `stat` or `statList`, summed.
+    pub stats: StatSet,
+    /// `div`. Independent of `div_var`, because PoB writes the divisor back into the tag.
+    pub div: Option<f64>,
+    /// `divVar`: the multiplier that supplies `div`.
+    pub div_var: Option<VarId>,
+    /// `limit` or `limitVar`; never [`LimitMode::NegTotal`].
+    pub limit: Option<Limit>,
+    /// `base`: added after scaling.
+    pub base: Option<f64>,
+}
+
+/// `PercentStat`: scales the value by a percentage of an output stat, rounded up.
+#[derive(Clone, Debug, PartialEq)]
+pub struct PercentStatTag {
+    /// `actor` whose stats are read; an unresolved actor reads this one.
+    pub actor: Option<ActorLink>,
+    /// `stat` or `statList`, summed.
+    pub stats: StatSet,
+    /// `percent` or `percentVar`.
+    pub percent: Option<Amount>,
+    /// `floor`: rounds the scaled stat down first.
+    pub floor: bool,
+    /// `limit` or `limitVar`; never [`LimitMode::NegTotal`].
+    pub limit: Option<Limit>,
+    /// `base`: added after scaling.
+    pub base: Option<f64>,
+}
+
+/// `StatThreshold`: the mod applies while an output stat is at least (or, with `upper`, at
+/// most) a threshold.
+#[derive(Clone, Debug, PartialEq)]
+pub struct StatThresholdTag {
+    /// `stat` or `statList`, summed.
+    pub stats: StatSet,
+    /// `threshold` or `thresholdStat`.
+    pub threshold: StatAmount,
+    /// `thresholdPercent` or `thresholdPercentVar`: scales the threshold.
+    pub threshold_percent: Option<Amount>,
+    /// `upper`: the threshold is a maximum.
+    pub upper: bool,
+}
+
+/// The output stats a tag reads.
+pub type StatSet = OneOrList<OutputName>;
+
+/// A number, or the output stat that supplies it (`threshold` or `thresholdStat`).
+#[derive(Clone, Debug, PartialEq)]
+pub enum StatAmount {
+    /// A fixed number.
+    Value(f64),
+    /// The value of an output stat.
+    Stat(OutputName),
+}
+
+/// A limit that cannot cap from below.
+fn upper_limit(fields: &mut Reader) -> Result<Option<Limit>, Misfit> {
+    match fields.limit()? {
+        Some(Limit {
+            mode: LimitMode::NegTotal,
+            ..
+        }) => Err("limitNegTotal".into()),
+        limit => Ok(limit),
+    }
+}
+
+impl PerStatTag {
+    fn read(fields: &mut Reader) -> Result<Self, Misfit> {
+        Ok(Self {
+            actor: fields.actor("actor")?,
+            stats: required(fields.stats()?, "stat")?,
+            div: fields.number("div")?,
+            div_var: fields.name("divVar", VarId::from_pob)?,
+            limit: upper_limit(fields)?,
+            base: fields.number("base")?,
+        })
+    }
+
+    fn write(&self) -> LuaTable {
+        let mut fields = Writer::new("PerStat");
+        fields.actor("actor", self.actor);
+        fields.stats(&self.stats);
+        fields.number("div", self.div);
+        fields.name("divVar", self.div_var.as_ref().map(VarId::pob_name));
+        fields.limit(self.limit.as_ref());
+        fields.number("base", self.base);
+        fields.finish()
+    }
+}
+
+impl PercentStatTag {
+    fn read(fields: &mut Reader) -> Result<Self, Misfit> {
+        Ok(Self {
+            actor: fields.actor("actor")?,
+            stats: required(fields.stats()?, "stat")?,
+            percent: fields.amount("percent", "percentVar")?,
+            floor: fields.switch("floor")?,
+            limit: upper_limit(fields)?,
+            base: fields.number("base")?,
+        })
+    }
+
+    fn write(&self) -> LuaTable {
+        let mut fields = Writer::new("PercentStat");
+        fields.actor("actor", self.actor);
+        fields.stats(&self.stats);
+        fields.amount("percent", "percentVar", self.percent.as_ref());
+        fields.switch("floor", self.floor);
+        fields.limit(self.limit.as_ref());
+        fields.number("base", self.base);
+        fields.finish()
+    }
+}
+
+impl StatThresholdTag {
+    fn read(fields: &mut Reader) -> Result<Self, Misfit> {
+        let stats = required(fields.stats()?, "stat")?;
+        let threshold = match (
+            fields.number("threshold")?,
+            fields.name("thresholdStat", OutputName::from_pob)?,
+        ) {
+            (Some(_), Some(_)) => return Err("thresholdStat".into()),
+            (Some(x), None) => StatAmount::Value(x),
+            (None, Some(stat)) => StatAmount::Stat(stat),
+            (None, None) => return Err("threshold".into()),
+        };
+        Ok(Self {
+            stats,
+            threshold,
+            threshold_percent: fields.amount("thresholdPercent", "thresholdPercentVar")?,
+            upper: fields.switch("upper")?,
+        })
+    }
+
+    fn write(&self) -> LuaTable {
+        let mut fields = Writer::new("StatThreshold");
+        fields.stats(&self.stats);
+        match &self.threshold {
+            StatAmount::Value(x) => fields.number("threshold", Some(*x)),
+            StatAmount::Stat(stat) => fields.name("thresholdStat", Some(stat.pob_name())),
+        }
+        let percent = self.threshold_percent.as_ref();
+        fields.amount("thresholdPercent", "thresholdPercentVar", percent);
+        fields.switch("upper", self.upper);
+        fields.finish()
+    }
+}
+
 /// Reads `table` as a payload with `read`, which must use every field.
 fn exact<T>(table: &LuaTable, read: fn(&mut Reader) -> Result<T, Misfit>) -> Result<T, Misfit> {
     let mut fields = Reader::new(table.clone());
@@ -261,6 +415,13 @@ pub(super) fn decode(kind: &str, table: &LuaTable) -> Option<Result<TagKind, Mis
         "Multiplier" => exact(table, MultiplierTag::read).map(|t| TagKind::Multiplier(Box::new(t))),
         "MultiplierThreshold" => exact(table, MultiplierThresholdTag::read)
             .map(|t| TagKind::MultiplierThreshold(Box::new(t))),
+        "PerStat" => exact(table, PerStatTag::read).map(|t| TagKind::PerStat(Box::new(t))),
+        "PercentStat" => {
+            exact(table, PercentStatTag::read).map(|t| TagKind::PercentStat(Box::new(t)))
+        }
+        "StatThreshold" => {
+            exact(table, StatThresholdTag::read).map(|t| TagKind::StatThreshold(Box::new(t)))
+        }
         _ => return None,
     })
 }
@@ -272,6 +433,9 @@ pub(super) fn encode(kind: &TagKind) -> LuaTable {
         TagKind::ActorCondition(tag) => tag.write(),
         TagKind::Multiplier(tag) => tag.write(),
         TagKind::MultiplierThreshold(tag) => tag.write(),
+        TagKind::PerStat(tag) => tag.write(),
+        TagKind::PercentStat(tag) => tag.write(),
+        TagKind::StatThreshold(tag) => tag.write(),
         TagKind::Unknown(raw) => raw.table.clone(),
     }
 }
