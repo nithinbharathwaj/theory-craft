@@ -1,12 +1,18 @@
 //! The BASE-side driver of the `crosscheck-gate` workflow (docs/design/crosscheck.md §14.2).
 //!
-//! A gate run is bound to one [`identity::RunIdentity`] and selects only the [`kinds`] BASE
-//! supports. Everything read from an artifact or from the candidate is untrusted data: it is
-//! size-capped and validated before use.
+//! `plan` writes a [`plan::Plan`] bound to a [`identity::RunIdentity`], selecting only
+//! [`kinds`] BASE supports; `collect` stages its inputs with [`staging::stage_verified`] and
+//! writes [`results::Results`]; `evaluate` checks those with [`results::verify`]. Everything read
+//! from an artifact or from the candidate is untrusted data: it is size-capped and validated
+//! before use. The serde types are the schemas of `plan.json` and `results.json`.
 
 pub mod identity;
 pub mod kinds;
+pub mod plan;
+pub mod results;
+pub mod staging;
 
+use serde::de::DeserializeOwned;
 use sha2::{Digest, Sha256};
 
 use crate::Error;
@@ -44,6 +50,22 @@ pub fn sha256_hex(bytes: &[u8]) -> String {
         .collect()
 }
 
+/// Parses `bytes` as JSON into `T` after checking them against `cap`.
+pub(crate) fn parse_capped<T: DeserializeOwned>(
+    what: &'static str,
+    bytes: &[u8],
+    cap: u64,
+) -> Result<T, Error> {
+    let len = bytes.len() as u64;
+    if len > cap {
+        return Err(Error::TooLarge { what, len, cap });
+    }
+    serde_json::from_slice(bytes).map_err(|source| Error::Schema {
+        what,
+        source: source.into(),
+    })
+}
+
 /// Checks a lowercase hex digest of `len` characters (40 for a commit, 64 for a sha256).
 pub(crate) fn check_hex(field: &'static str, value: &str, len: usize) -> Result<(), Error> {
     let ok = value.len() == len
@@ -66,6 +88,19 @@ pub(crate) fn check_id(field: &'static str, value: &str) -> Result<(), Error> {
     let rest_ok = bytes
         .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || matches!(b, b'.' | b'_' | b'-'));
     if first_ok && rest_ok && value.len() <= 64 {
+        Ok(())
+    } else {
+        Err(Error::invalid(field, value))
+    }
+}
+
+/// Checks a relative path whose components are ids: no root, no `..`, no empty component.
+pub(crate) fn check_rel_path(field: &'static str, value: &str) -> Result<(), Error> {
+    let ok = value.len() <= 256
+        && value
+            .split('/')
+            .all(|part| part != ".." && check_id(field, part).is_ok());
+    if ok {
         Ok(())
     } else {
         Err(Error::invalid(field, value))
@@ -96,7 +131,7 @@ mod tests {
     }
 
     #[test]
-    fn hex_and_ids_are_validated() {
+    fn hex_ids_and_paths_are_validated() {
         assert!(check_hex("sha", &"a".repeat(40), 40).is_ok());
         assert!(check_hex("sha", &"A".repeat(40), 40).is_err());
         assert!(check_hex("sha", &"a".repeat(39), 40).is_err());
@@ -104,5 +139,18 @@ mod tests {
         for bad in ["", "-a", "A", "a/b", &"a".repeat(65)] {
             assert!(check_id("id", bad).is_err(), "{bad}");
         }
+        assert!(check_rel_path("path", "items/a.json").is_ok());
+        for bad in ["/etc/passwd", "a/../b", "..", "a//b", "a/", "a\\b"] {
+            assert!(check_rel_path("path", bad).is_err(), "{bad}");
+        }
+    }
+
+    #[test]
+    fn capped_parse_rejects_oversized_and_malformed() {
+        let err = parse_capped::<u32>("doc", b"12345", 4).unwrap_err();
+        assert!(matches!(err, Error::TooLarge { len: 5, cap: 4, .. }));
+        let err = parse_capped::<u32>("doc", b"\"x\"", 4).unwrap_err();
+        assert!(matches!(err, Error::Schema { what: "doc", .. }));
+        assert_eq!(parse_capped::<u32>("doc", b"7", 4).unwrap(), 7);
     }
 }
