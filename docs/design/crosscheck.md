@@ -284,7 +284,7 @@ mixed array and hash tables, `-0`, and keys near 2^53.
 
 ### 3.6 Decoding and limits
 
-These rules bind both decoders (`tc_core::canon` and `canon.lua`):
+These rules bind both codecs (`tc_core::canon` and `canon.lua`):
 
 - **Accepted spelling.** A decoder accepts any valid JSON spelling of a canonical value: any
   whitespace, any key order, any JSON spelling of a number (parsed correctly rounded to the nearest
@@ -306,6 +306,15 @@ These rules bind both decoders (`tc_core::canon` and `canon.lua`):
   decoder rejects any container deeper than level 127 (`tc_core::canon::MAX_DEPTH`) as too deep,
   not as a syntax error. Encoders do not check depth, so a deeper table encodes but does not
   decode; no PoB data comes near it.
+- **Underflow.** A number literal whose magnitude rounds to zero, such as `1e-400`, decodes as `0`
+  (`-0` when it is negative). Only a literal that overflows to ±inf is rejected.
+- **Cycles.** A table that contains itself at any depth is an encoding error. A table reached
+  twice through different parents is not a cycle and encodes at each occurrence.
+- **String order.** Encoders compare raw bytes when they sort keys and paths. LuaJIT's `<` on
+  strings does this; PUC Lua's `<` uses `strcoll` and does not.
+- **Error kinds.** Accepting or rejecting an input is binding on both implementations; the kind
+  of error is not. When an input breaks several rules, either implementation may report any of
+  them.
 
 ## 4. L4 scenario fixture (`fixtures/L4/<id>.toml`)
 
