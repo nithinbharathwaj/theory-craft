@@ -74,7 +74,7 @@ This summarises `docs/design/crosscheck.md` §14.
 
 | Step | Gate |
 |---|---|
-| rust | `cargo fmt --check`; `clippy -D warnings`; `cargo test --workspace`; `cargo deny check`; `cargo xtask deps-check`; `typos` |
+| rust | `cargo fmt --check`; `clippy -D warnings`; `cargo test --workspace`; `cargo deny check`; `cargo xtask deps-check`; `cargo xtask doc-examples`; `typos` |
 | wasm | release build of `tc-wasm`; size budget (gzip under 3 MB, excluding data); `wasm-bindgen-test` |
 | coverage | `cargo llvm-cov`. Floors: **90%** for core, moddb, luapat, crosscheck and build; **85%** for modparser and item, with **90%** for the `modparser` driver and scan; engine is reported, not floored. No floored crate may drop more than 0.5 pp |
 | web (from M1) | `pnpm -r typecheck lint test`; Playwright e2e and axe; screenshots in **fallback** mode from M1, and in **asset** mode once M4-03 lands |

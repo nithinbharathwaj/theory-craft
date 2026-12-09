@@ -4,7 +4,7 @@ An open-source build planner for Path of Exile 2.
 
 ## Status
 
-Early development: the workspace skeleton and project tooling are in place; see docs/PLAN.md for progress. Start with:
+Early development: the workspace skeleton and project tooling are in place; see docs/PLAN.md for the roadmap and progress (finished tasks are marked Done). Start with:
 
 - [docs/PLAN.md](docs/PLAN.md), the plan
 - [docs/adr/README.md](docs/adr/README.md), the architecture decisions
