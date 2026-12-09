@@ -7,6 +7,7 @@ pub mod flags;
 #[cfg(unix)]
 pub mod gate;
 pub mod git;
+pub mod guard;
 pub mod harness;
 pub mod pob;
 pub mod process;
