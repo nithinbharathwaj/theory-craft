@@ -17,8 +17,8 @@ pub use mod_name::{ModName, OutputName, StatId, VarId};
 pub use modifier::{ModKind, Modifier};
 pub use source::Source;
 pub use tag::{
-    ActorConditionTag, ActorLink, ConditionTag, Fallback, GlobalLimit, OneOrList, RawTag, Tag,
-    TagKind, VarSet,
+    ActorConditionTag, ActorLink, Amount, ConditionTag, Fallback, GlobalLimit, Limit, LimitMode,
+    MultiplierTag, MultiplierThresholdTag, OneOrList, RawTag, Tag, TagKind, VarSet,
 };
 pub use value::{FnRef, LuaTable, ModValue, TableKey};
 

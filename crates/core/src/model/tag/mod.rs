@@ -9,7 +9,10 @@
 mod fields;
 mod payload;
 
-pub use payload::{ActorConditionTag, ActorLink, ConditionTag, OneOrList, VarSet};
+pub use payload::{
+    ActorConditionTag, ActorLink, Amount, ConditionTag, Limit, LimitMode, MultiplierTag,
+    MultiplierThresholdTag, OneOrList, VarSet,
+};
 
 use crate::canon::CanonValue;
 use crate::model::value::{decode_table, encode_table};
@@ -78,6 +81,10 @@ pub enum TagKind {
     Condition(ConditionTag),
     /// `ActorCondition`.
     ActorCondition(ActorConditionTag),
+    /// `Multiplier`.
+    Multiplier(Box<MultiplierTag>),
+    /// `MultiplierThreshold`.
+    MultiplierThreshold(Box<MultiplierThresholdTag>),
     /// A tag kept as its raw table, with why it is not typed.
     Unknown(RawTag),
 }

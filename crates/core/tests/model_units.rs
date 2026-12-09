@@ -8,9 +8,9 @@ use std::collections::BTreeMap;
 use bitflags::Flags;
 use tc_core::canon::{CanonKey, CanonValue, IntKey};
 use tc_core::model::{
-    ActorConditionTag, ActorLink, ConditionTag, Fallback, GlobalLimit, KeywordFlags, LuaTable,
-    ModFlags, ModKind, ModName, ModValue, Modifier, OneOrList, Source, StatId, TableKey, Tag,
-    TagKind, VarId,
+    ActorConditionTag, ActorLink, Amount, ConditionTag, Fallback, GlobalLimit, KeywordFlags, Limit,
+    LimitMode, LuaTable, ModFlags, ModKind, ModName, ModValue, Modifier, MultiplierTag,
+    MultiplierThresholdTag, OneOrList, Source, StatId, TableKey, Tag, TagKind, VarId,
 };
 use tc_core::{Error, ModProblem, ModSource, ParseResult, RequestBudget};
 
@@ -463,4 +463,92 @@ fn condition_payloads_hold_each_field() {
         neg: true,
     };
     assert_eq!(kind, TagKind::ActorCondition(want));
+}
+
+fn num(x: f64) -> CanonValue {
+    CanonValue::Number(x)
+}
+
+const ON: CanonValue = CanonValue::Bool(true);
+
+#[test]
+fn multiplier_payloads_hold_each_field() {
+    let kind = tag_kind(vec![
+        ("type", text("Multiplier")),
+        ("actor", text("player")),
+        ("limitActor", text("parent")),
+        ("var", text("PowerCharge")),
+        ("div", num(2.0)),
+        ("divVar", text("D")),
+        ("limit", num(5.0)),
+        ("limitTotal", ON),
+        ("invert", ON),
+        ("base", num(1.5)),
+    ]);
+    let want = MultiplierTag {
+        actor: Some(ActorLink::Player),
+        limit_actor: Some(ActorLink::Parent),
+        vars: OneOrList::One(VarId::from_pob("PowerCharge")),
+        div: Some(2.0),
+        div_var: Some(VarId::from_pob("D")),
+        limit: Some(Limit {
+            amount: Amount::Value(5.0),
+            mode: LimitMode::Total,
+        }),
+        invert: true,
+        base: Some(1.5),
+    };
+    assert_eq!(kind, TagKind::Multiplier(Box::new(want)));
+
+    let kind = tag_kind(vec![
+        ("type", text("Multiplier")),
+        ("varList", texts(&["A", "B"])),
+        ("limitVar", text("L")),
+        ("limitNegTotal", ON),
+    ]);
+    let TagKind::Multiplier(payload) = kind else {
+        panic!("not a typed multiplier: {kind:?}");
+    };
+    let limit = Limit {
+        amount: Amount::Var(VarId::from_pob("L")),
+        mode: LimitMode::NegTotal,
+    };
+    assert_eq!(payload.limit, Some(limit));
+}
+
+#[test]
+fn multiplier_threshold_payloads_hold_each_field() {
+    let kind = tag_kind(vec![
+        ("type", text("MultiplierThreshold")),
+        ("actor", text("enemy")),
+        ("thresholdActor", text("parent")),
+        ("var", text("X")),
+        ("threshold", num(3.0)),
+        ("upper", ON),
+    ]);
+    let want = MultiplierThresholdTag {
+        actor: Some(ActorLink::Enemy),
+        threshold_actor: Some(ActorLink::Parent),
+        vars: OneOrList::One(VarId::from_pob("X")),
+        threshold: Amount::Value(3.0),
+        upper: true,
+        equals: false,
+    };
+    assert_eq!(kind, TagKind::MultiplierThreshold(Box::new(want)));
+
+    let kind = tag_kind(vec![
+        ("type", text("MultiplierThreshold")),
+        ("varList", texts(&["A", "B"])),
+        ("thresholdVar", text("T")),
+        ("equals", ON),
+    ]);
+    let want = MultiplierThresholdTag {
+        actor: None,
+        threshold_actor: None,
+        vars: OneOrList::List(vec![VarId::from_pob("A"), VarId::from_pob("B")]),
+        threshold: Amount::Var(VarId::from_pob("T")),
+        upper: false,
+        equals: true,
+    };
+    assert_eq!(kind, TagKind::MultiplierThreshold(Box::new(want)));
 }
