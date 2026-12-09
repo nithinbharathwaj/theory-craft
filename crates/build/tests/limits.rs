@@ -1,4 +1,4 @@
-//! Local limit tests for hostile build codes, on native and on WASM (Node).
+//! Local limit tests for hostile build codes and XML, on native and on WASM (Node).
 //!
 //! A counting global allocator measures the peak bytes held while each input is rejected. Every
 //! test holds `SERIAL` for its whole body, so no other test allocates during a measurement.
@@ -15,7 +15,7 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE;
-use tc_build::{BuildError, Limits, decode, encode};
+use tc_build::{BuildError, Limits, Node, XmlFault, decode, encode, parse};
 #[cfg(target_arch = "wasm32")]
 use wasm_bindgen_test::wasm_bindgen_test as test;
 
@@ -193,4 +193,258 @@ fn code_errors_carry_no_input_text() {
     for code in ["secret$", "c2VjcmV0c2VjcmV0"] {
         assert_no_input(&decode(code, &Limits::default()).unwrap_err(), "secret");
     }
+}
+
+fn parse_ok(xml: &str) -> tc_build::Element {
+    parse(xml.as_bytes(), &Limits::default()).unwrap()
+}
+
+fn parse_err(xml: &str) -> BuildError {
+    parse(xml.as_bytes(), &Limits::default()).unwrap_err()
+}
+
+fn text(content: &str) -> Node {
+    Node::Text(content.to_owned())
+}
+
+#[test]
+fn deep_nesting_bomb_is_rejected_at_the_depth_cap() {
+    let _serial = serial();
+    let xml = "<a>".repeat(100_000);
+    let (result, bytes) = peak(|| parse(xml.as_bytes(), &Limits::default()));
+    assert!(matches!(result, Err(BuildError::TooDeep { max: 64 })));
+    assert!(bytes <= 32 * KIB, "peak {bytes}");
+    let at_cap = format!("{}{}", "<a>".repeat(64), "</a>".repeat(64));
+    assert!(parse(at_cap.as_bytes(), &Limits::default()).is_ok());
+}
+
+#[test]
+fn element_bomb_memory_is_bounded_by_the_element_cap() {
+    let _serial = serial();
+    let xml = format!("<r>{}</r>", "<a/>".repeat(1_000_000));
+    let (result, bytes) = peak(|| parse(xml.as_bytes(), &Limits::default()));
+    assert!(matches!(
+        result,
+        Err(BuildError::TooManyElements { max: 200_000 })
+    ));
+    assert!(bytes <= 200_000 * 128, "peak {bytes}");
+    let limits = Limits {
+        max_elements: 1000,
+        ..Limits::default()
+    };
+    let (result, bytes) = peak(|| parse(xml.as_bytes(), &limits));
+    assert!(matches!(
+        result,
+        Err(BuildError::TooManyElements { max: 1000 })
+    ));
+    assert!(bytes <= 1000 * 128, "peak {bytes}");
+}
+
+#[test]
+fn attribute_dense_tree_stops_at_the_tree_cap() {
+    let _serial = serial();
+    let keys: Vec<String> = (0..64).map(|i| format!("k{i:02}")).collect();
+    let element = format!(
+        "<e{}/>",
+        keys.iter().map(|k| format!(" {k}=''")).collect::<String>()
+    );
+    let xml = format!("<r>{}</r>", element.repeat(37_000));
+    assert!(xml.len() < 16 * MIB);
+    let limits = Limits::default();
+    let (result, bytes) = peak(|| parse(xml.as_bytes(), &limits));
+    assert!(matches!(result, Err(BuildError::TreeTooLarge { max }) if max == 32 * MIB));
+    let bound = limits.max_tree_bytes + limits.max_xml_bytes + MIB;
+    assert!(bytes <= bound, "peak {bytes}");
+    let with_comment = format!("<!-- c -->{xml}");
+    let (result, bytes) = peak(|| parse(with_comment.as_bytes(), &limits));
+    assert!(matches!(result, Err(BuildError::TreeTooLarge { .. })));
+    assert!(bytes <= bound, "peak {bytes}");
+}
+
+#[test]
+fn discarded_top_level_elements_allocate_nothing() {
+    let _serial = serial();
+    let big = "b".repeat(2 * MIB);
+    let limits = Limits {
+        max_tree_bytes: KIB,
+        ..Limits::default()
+    };
+    for xml in [
+        format!("<a/><{big}/>"),
+        format!("<a/><{big}><{big} k='{big}'>{big}</{big}></{big}>"),
+    ] {
+        let (result, bytes) = peak(|| parse(xml.as_bytes(), &limits));
+        assert_eq!(result.unwrap().name, "a");
+        assert!(bytes <= 16 * KIB, "peak {bytes}");
+    }
+}
+
+#[test]
+fn entity_bombs_and_dtds_are_never_expanded() {
+    let _serial = serial();
+    let mut laughs = String::from("<?xml version=\"1.0\"?><!DOCTYPE lolz [<!ENTITY lol0 \"lol\">");
+    for i in 1..10 {
+        let refs = format!("&lol{};", i - 1).repeat(10);
+        laughs.push_str(&format!("<!ENTITY lol{i} \"{refs}\">"));
+    }
+    laughs.push_str("]><lolz>&lol9;</lolz>");
+    // A DTD is not a tag, so the document stops there: no root element.
+    let (result, bytes) = peak(|| parse(laughs.as_bytes(), &Limits::default()));
+    assert!(matches!(
+        result,
+        Err(BuildError::Xml(XmlFault::MissingRoot))
+    ));
+    assert!(bytes <= KIB, "peak {bytes}");
+    let external = r#"<!DOCTYPE x [<!ENTITY e SYSTEM "file:///etc/passwd">]><x>&e;</x>"#;
+    assert!(matches!(
+        parse_err(external),
+        BuildError::Xml(XmlFault::MissingRoot)
+    ));
+    // Undeclared references are removed, as PoB2 removes them.
+    assert_eq!(
+        parse_ok("<x a='&e;'>&lol9;</x>").attributes,
+        [("a".into(), String::new())]
+    );
+    assert_eq!(parse_ok("<x>&lol9;</x>").children, [text("")]);
+    // After the root, a DTD is ignored with everything else.
+    assert_eq!(parse_ok("<x/><!DOCTYPE y [<!ENTITY e \"e\">]>").name, "x");
+}
+
+#[test]
+fn oversized_fields_are_rejected_before_they_are_copied() {
+    let _serial = serial();
+    let max = 64 * KIB;
+    let value = "v".repeat(max + 1);
+    let xml = format!("<a b=\"{value}\"/>");
+    let (result, bytes) = peak(|| parse(xml.as_bytes(), &Limits::default()));
+    assert!(matches!(result, Err(BuildError::FieldTooLarge { .. })));
+    assert!(bytes <= KIB, "peak {bytes}");
+    let key = format!("<a {value}=''/>");
+    assert!(matches!(parse_err(&key), BuildError::FieldTooLarge { .. }));
+    let name = format!("<{value}/>");
+    assert!(matches!(parse_err(&name), BuildError::FieldTooLarge { .. }));
+    assert_eq!(
+        parse_ok(&format!("<a b=\"{}\"/>", &value[1..]))
+            .attributes
+            .len(),
+        1
+    );
+
+    let long = format!("<a>{}</a>", "t".repeat(MIB + 1));
+    let (result, bytes) = peak(|| parse(long.as_bytes(), &Limits::default()));
+    assert!(matches!(result, Err(BuildError::TextTooLarge { .. })));
+    assert!(bytes <= KIB, "peak {bytes}");
+    let cdata = format!("<a><![CDATA[{}]]></a>", "t".repeat(MIB + 1));
+    assert!(matches!(parse_err(&cdata), BuildError::TextTooLarge { .. }));
+
+    let attributes: String = (0..65).map(|i| format!(" a{i}=\"\"")).collect();
+    let many = format!("<a{attributes}/>");
+    assert!(matches!(
+        parse_err(&many),
+        BuildError::TooManyAttributes { max: 64 }
+    ));
+    // A repeated attribute counts once and keeps its last value.
+    let repeated = format!("<a{}/>", " b='1'".repeat(100) + " b='2'");
+    assert_eq!(parse_ok(&repeated).attributes, [("b".into(), "2".into())]);
+}
+
+#[test]
+fn malformed_xml_is_a_typed_error() {
+    let _serial = serial();
+    // Invalid UTF-8 is rejected only where the tree would keep it.
+    for kept in [
+        &b"<a>\xff</a>"[..],
+        b"<a k=\"\xe9\"/>",
+        b"<a><![CDATA[\xe9]]></a>",
+    ] {
+        let err = parse(kept, &Limits::default()).unwrap_err();
+        assert!(matches!(err, BuildError::InvalidUtf8));
+    }
+    for discarded in [
+        &b"<a/><!-- x\xe9 -->"[..],
+        b"<a><b/></a>\x80trailer",
+        b"<a/><b k='\xe9'/>",
+    ] {
+        assert!(parse(discarded, &Limits::default()).is_ok());
+    }
+    for (xml, fault) in [
+        ("", XmlFault::MissingRoot),
+        ("   ", XmlFault::MissingRoot),
+        ("x<a/>", XmlFault::MissingRoot),
+        ("<?xml?>\u{feff}<a/>", XmlFault::MissingRoot),
+        ("<a><b>", XmlFault::Unclosed),
+        ("<a><b><", XmlFault::Unclosed),
+        ("</a>", XmlFault::CloseWithoutOpen),
+        ("<a/></a>", XmlFault::CloseWithoutOpen),
+        ("<a></b>", XmlFault::MismatchedClose),
+    ] {
+        match parse_err(xml) {
+            BuildError::Xml(found) => assert_eq!(found, fault, "{xml:?}"),
+            other => panic!("{xml:?}: {other:?}"),
+        }
+    }
+}
+
+#[test]
+fn reads_what_pob_reads() {
+    let _serial = serial();
+    let xml = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<!-- c --><PathOfBuilding2>\n\t\
+        <Build level=\"9&#x30;\" note=\"a&lt;b\r\nc\td\" x=\"y<!-- gone -->z\"/>\n\t\
+        <Notes>\n x &amp; y; &\n<![CDATA[ <raw> &amp; ]]> after </Notes>\n\
+        <Odd b=1 c='2' d-e=\"3\" \u{1}=\"4\"></Odd ignored>\n</PathOfBuilding2>\ntrailing <junk";
+    let root = parse_ok(xml);
+    assert_eq!(root.name, "PathOfBuilding2");
+    let [
+        Node::Element(build),
+        Node::Element(notes),
+        Node::Element(odd),
+    ] = root.children.as_slice()
+    else {
+        panic!("{root:?}");
+    };
+    assert_eq!(
+        build.attributes,
+        [
+            ("level".into(), "9".into()),
+            ("note".into(), "a<b\r\nc\td".into()),
+            ("x".into(), "yz".into()),
+        ]
+    );
+    assert_eq!(
+        notes.children,
+        [text("x & y; &"), text(" <raw> &amp; "), text("after")]
+    );
+    assert_eq!(
+        odd.attributes,
+        [("c".into(), "2".into()), ("e".into(), "3".into())]
+    );
+    // Later top-level elements are read and discarded; control characters are kept.
+    assert_eq!(parse_ok("<a>\u{1}</a><b/>").children, [text("\u{1}")]);
+}
+
+#[test]
+fn xml_errors_carry_no_input_text() {
+    let _serial = serial();
+    for xml in [
+        "<secret></nope>",
+        "</secret>",
+        "<secret>",
+        "secret<a/>",
+        "<a>\u{0}secret\u{ff}",
+    ] {
+        assert_no_input(&parse_err(xml), "secret");
+    }
+}
+
+#[test]
+fn xml_size_cap_is_inclusive() {
+    let _serial = serial();
+    let limits = Limits {
+        max_xml_bytes: 1000,
+        ..Limits::default()
+    };
+    let xml = format!("<a>{}</a>", "x".repeat(993));
+    assert!(parse(xml.as_bytes(), &limits).is_ok());
+    let err = parse(&[b' '; 1001], &limits).unwrap_err();
+    assert!(matches!(err, BuildError::XmlTooLarge { max: 1000 }));
 }
