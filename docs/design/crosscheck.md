@@ -106,25 +106,49 @@ harness_version = 1
 tree_version = "0_5"
 ```
 
-`xtask harness run <script> [args…]` builds the argv **as a vector**. There is no `sh -c` and no
-string interpolation. There are two shapes, chosen by the script's `kind` in `scripts.toml`.
+`xtask harness run <script> [args…]` builds each argv **as a vector**. There is no `sh -c` and
+no string interpolation. A run is `docker create`, then `docker start -a <name>` (`-a -i` for
+live). There are two shapes, chosen by the script's `kind` in `scripts.toml`, plus the selftest
+shape.
 
-**Common part:**
+**Common part** of `docker create`:
 
 ```
-docker run --rm --network none --read-only --tmpfs /tmp:rw,size=512m,mode=1777
+docker create --rm --name tc-harness-<pid>-<nanos> --label tc-harness.owner=<pid> --init
+  --network none --read-only --tmpfs /tmp:rw,size=512m,mode=1777
   --memory 3g --pids-limit 256 --cpus 2 --security-opt no-new-privileges --cap-drop ALL --user 65534:65534
-  -e HOME=/tmp -e CI= -e LUA_PATH=../runtime/lua/?.lua;../runtime/lua/?/init.lua;/harness/lua/?.lua;;
-  -v <pob-checkout>/src:/pob/src:ro -v <pob-checkout>/runtime/lua:/pob/runtime/lua:ro
-  -v <repo>/harness/lua:/harness/lua:ro -v <staged-in>:/in:ro
-  -w /pob/src
+  -e HOME=/tmp -e LUA_PATH=../runtime/lua/?.lua;../runtime/lua/?/init.lua;/harness/lua/?.lua;;
+  --mount type=bind,source=<pob-checkout>/src,target=/pob/src,readonly
+  --mount type=bind,source=<pob-checkout>/runtime/lua,target=/pob/runtime/lua,readonly
+  --mount type=bind,source=<repo>/harness/lua,target=/harness/lua,readonly
+  --mount type=bind,source=<staged-in>,target=/in,readonly
 ```
 
-**Batch** (`kind = "batch"`): common part, then `<image> luajit /harness/lua/<script>.lua <arg>…`.
-stdin is `/dev/null`, so a startup `io.read` fails fast.
+- The container exists once `docker create` returns, so the host can always remove it by
+  `--name`. Killing the `docker start` client alone does not stop the container.
+- `--label` names the creating process. Before creating a container the runner removes
+  `tc-harness` containers whose owner process is gone.
+- `--mount … readonly` fails if a source is missing, where `-v` would create it.
+- `--init` makes PID 1 an init process that forwards signals and reaps children.
 
-**Live** (`kind = "live"`, only `oracle`): common part, then `-i <image> luajit /harness/lua/oracle.lua`.
-stdin stays open and carries only JSON lines (§11).
+**Batch** (`kind = "batch"`): common part, then
+`-w /pob/src <image> timeout -s KILL <limit> luajit /harness/lua/<script>.lua <arg>…`. stdin is
+`/dev/null`. That alone does not make a startup prompt fail: `io.read` returns `nil` and
+HeadlessWrapper returns half-initialised. `boot.lua` therefore replaces `io.read` while PoB starts,
+so a prompt raises an error, and asserts afterwards that there is no `promptMsg`.
+
+**Live** (`kind = "live"`, only `oracle`): common part, then
+`-w /pob/src -i <image> timeout -s KILL <session> luajit /harness/lua/oracle.lua`. stdin stays open
+and carries only JSON lines (§11). When the host goes away, stdin reaches EOF and the oracle exits.
+
+**Selftest** (`xtask harness selftest`): common part plus
+`--mount type=bind,source=<pob-checkout>/spec,target=/pob/spec,readonly` and the same for
+`.busted`, then `-w /pob <image> timeout -s KILL <limit> busted --lua=luajit -o plainTerminal`. It
+must report 1035/1035 at the pin.
+
+`timeout` is the image's BusyBox applet. For batch and selftest, `<limit>` is the host timeout plus
+30 s, so it fires only if the host died. For live, `<session>` is the script's `session_secs` in
+`scripts.toml` (default 3600), the longest a session may last.
 
 **No writable host mount.** Outputs are not written to a host directory:
 
@@ -145,14 +169,26 @@ before starting and fails with a clear message.
 - `<script>` must be a key in `harness/scripts.toml`.
 - Each argument is validated against that script's schema:
   - an ID matches `^[a-z0-9][a-z0-9._-]{0,63}$`;
-  - a path is relative under `/in`;
+  - a path is relative to `tests/crosscheck/fixtures` and is passed as `/in/<path>`;
   - an integer is within the stated bounds.
 
 **Run environment.**
 
-- Input files are staged into a fresh temporary directory mounted read-only at `/in`.
-- The host enforces a wall-clock timeout (default 600 s for batch; 30 s per request for live) and
-  kills the container when it expires or when a byte cap is hit.
+- Input files are staged into a fresh directory under `.cache/staged` in the repository, mounted
+  read-only at `/in`. A path argument must resolve inside `tests/crosscheck/fixtures` after
+  symlinks, and it is opened with `O_NOFOLLOW`. Staged directories of processes that are gone are
+  removed.
+- Before every run the host re-verifies the PoB checkout (HEAD, no modified, untracked or ignored
+  file, no symlink in a mounted path) and refuses a mount source that is or passes through a
+  symlink.
+- The host enforces a wall-clock timeout (default 600 s for batch; 30 s per request for live,
+  armed before the request is written) and removes the container when it expires, when a byte
+  cap is hit, or on SIGINT/SIGTERM, which also removes the staged directory.
+- Byte caps: stderr 16 MiB; in live mode the §11 limits of 4 MB per request and 32 MB per
+  response, and 1 GiB of oracle output per session. Batch stdout is capped at 64 MiB until M0-20
+  replaces that cap with the framed reader's. Each live response must be one JSON object whose
+  `request_id` equals the request's; anything else kills the container.
+- Batch stdout written to a terminal has control characters other than newline and tab removed.
 - No credentials, tokens or repository checkout are mounted.
 
 **Smoke tests.** M0-04: a batch `hello` round trip and a live `hello` request/response, both under
