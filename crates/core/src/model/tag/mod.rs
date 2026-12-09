@@ -1,6 +1,6 @@
 //! Mod tags: the fields PoB reads on every tag, and the tag's kind.
 //!
-//! The kinds that M1 evaluates decode into typed payloads when they fit exactly; every
+//! The seven kinds that M1 evaluates decode into typed payloads when they fit exactly; every
 //! other tag is kept raw, with the reason it is raw (design note 0001 §2).
 
 // Behaviour reference: ModStore.lua ModStoreClass:EvalMod (global limits, lines 1071-1082),
@@ -11,7 +11,8 @@ mod payload;
 
 pub use payload::{
     ActorConditionTag, ActorLink, Amount, ConditionTag, Limit, LimitMode, MultiplierTag,
-    MultiplierThresholdTag, OneOrList, VarSet,
+    MultiplierThresholdTag, OneOrList, PerStatTag, PercentStatTag, StatAmount, StatSet,
+    StatThresholdTag, VarSet,
 };
 
 use crate::canon::CanonValue;
@@ -85,6 +86,12 @@ pub enum TagKind {
     Multiplier(Box<MultiplierTag>),
     /// `MultiplierThreshold`.
     MultiplierThreshold(Box<MultiplierThresholdTag>),
+    /// `PerStat`.
+    PerStat(Box<PerStatTag>),
+    /// `PercentStat`.
+    PercentStat(Box<PercentStatTag>),
+    /// `StatThreshold`.
+    StatThreshold(Box<StatThresholdTag>),
     /// A tag kept as its raw table, with why it is not typed.
     Unknown(RawTag),
 }

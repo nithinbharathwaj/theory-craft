@@ -15,15 +15,15 @@ Each vocabulary below is complete at the pin:
 
 - **Mod types (11).** `INC MORE BASE OVERRIDE MAX CHANCE DUMMY Flag MIN` (`ModTools.lua:21`) plus
   `FLAG LIST` (`:50`). `Flag` (title case) is used only by `CanNotUse*` (`:20`,
-  `ModParser.lua:5614-5619`); `MIN` is unused. Dispatch: `ModStore.lua:182-195`.
+  `ModParser.lua:5614-5619`); `MIN` is unused. Dispatch: `Classes/ModStore.lua:182-195`.
 - **`ModFlag` (31 bits, 2 masks).** `Data/Global.lua:231-268`; `SourceMask` `:243`, `WeaponMask`
   `:268`. Values are limited to 53 bits by the 64-bit helpers (`HIGH_MASK_53`, `:123`).
 - **`KeywordFlag` (30 bits).** `Global.lua:270-306`, including `MatchAll = 0x40000000` (`:306`),
   whose semantics are in `MatchKeywordFlags` (`:317`).
-- **Mod-name prefixes.** Only `Condition:` and `Multiplier:` (`ModStore.lua:21-28`, used at `:413`,
-  `:422`). `PerStat` is a tag type, not a prefix.
+- **Mod-name prefixes.** Only `Condition:` and `Multiplier:` (`Classes/ModStore.lua:21-28`, used
+  at `:413`, `:422`). `PerStat` is a tag type, not a prefix.
 - **Tag types (27).** The 25 in `ModTools.lua:23` plus `Condition` (`:26`) and `PerStat` (`:32`).
-  21 are evaluated in `ModStoreClass:EvalMod` (`ModStore.lua:490-1084`): Multiplier `:496`,
+  21 are evaluated in `ModStoreClass:EvalMod` (`Classes/ModStore.lua:490-1084`): Multiplier `:496`,
   MultiplierThreshold `:574`, PerStat `:605`, PercentStat `:654`, StatThreshold `:704`,
   DistanceRamp `:722`, Limit `:739`, Condition `:742`, ActorCondition `:773`, ItemCondition `:800`,
   SocketedIn `:857`, SkillName `:892`, SkillId `:927`, SkillPart `:931`, SkillType `:952`, GemTag
@@ -32,8 +32,8 @@ Each vocabulary below is complete at the pin:
   (`ModParser.lua:1192`), GlobalEffect (`CalcActiveSkill.lua:73`), IgnoreCond (`Calcs.lua:641`),
   InSlot and SlotNumber (`Item.lua:2557`).
 - **Fields read on every tag**, whatever its type: `globalLimit` with `globalLimitKey`
-  (`ModStore.lua:1071-1082`) and `unscalable` (`:84-88`).
-- **Nested mods.** `value.mod` is a full mod (`ModStore.lua:93-96`, `ModTools.lua:277-283`).
+  (`Classes/ModStore.lua:1071-1082`) and `unscalable` (`:84-88`).
+- **Nested mods.** `value.mod` is a full mod (`Classes/ModStore.lua:93-96`, `ModTools.lua:277-283`).
 - **Source.** A string; queries match its category with `source:match("[^:]+")` (`ModDB.lua:144`).
 - **Parser result.** `parseMod` returns `modList` (nil or a list) and `extra` (nil or the unparsed
   remainder), retried with order 2 (`ModParser.lua:7376-7393`).
@@ -55,11 +55,12 @@ Each vocabulary below is complete at the pin:
   (`0x20000000`); the constant is copied, never "fixed".
 - **`Source`**: a newtype over the PoB string; `category() -> Option<&str>` returns the first
   maximal run of non-`:` characters, as `[^:]+` does (`":x"` gives `x`, `""` gives `None`).
-- **`ModValue`**: `Number(f64) | Bool | Str(Box<str>) | Function(FnRef) | Table(LuaTable) |
-  Mod(Box<Modifier>)`. `Mod` occurs only under key `mod` and is decoded strictly (no raw fallback).
-  `LuaTable = BTreeMap<TableKey, ModValue>`, `TableKey = Int(i64) | Str(Box<str>)`, stores LIST
-  payloads losslessly; typing them (`value.as_skill_data()`) is each consumer's job. `FnRef { site,
-  key }` carries canon's `$fn`. Floats are stored by bit pattern, never normalised.
+- **`ModValue`**: `Number(f64) | Bool | Str(Box<str>) | Function(FnRef) | Table(LuaTable)`.
+  `LuaTable` holds entries keyed by `TableKey = Int(IntKey) | Str(Box<str>)` plus a
+  `nested_mod: Option<Box<Modifier>>` slot for key `mod`, which is decoded strictly (no raw
+  fallback); `insert` refuses key `mod`, so every constructible value round-trips (§8). It stores
+  LIST payloads losslessly; typing them (`value.as_skill_data()`) is each consumer's job.
+  `FnRef { site, key }` carries canon's `$fn`. Floats are stored by bit pattern, never normalised.
 - **`Tag`**: `struct Tag { kind: TagKind, global_limit: Option<GlobalLimit>, unscalable: bool }`
   (§8, Q2). `TagKind` is a typed variant per kind that M1 evaluates (table below) plus
   `Unknown(RawTag)`.
@@ -83,23 +84,27 @@ Each vocabulary below is complete at the pin:
 3. **Encode** writes the remaining raw table or typed payload, then re-inserts the shared fields.
 
 **Typed payloads are exact, or they fall back.** An either/or pair is one enum: `var | varList` →
-`VarSet::{One, AnyOf}`, `stat | statList` → `StatSet`, `limit | limitVar` → `Amount::{Value(f64),
-Var(VarId)}`, `limitTotal | limitNegTotal` → `LimitMode::{Cap, Total, NegTotal}`. Genuine options
-are `Option`, e.g. `actor: Option<ActorLink>`, `ActorLink = Player | Parent | Enemy | Minion |
-PartyMembers` (`getActor`, `ModStore.lua:73-80`). Switches (`neg`, `upper`, `equals`, `floor`,
-`invert`) decode only from `true`. Anything else (an unknown field, a wrong type, both halves of a
-pair, a switch set to `false`) gives `UnexpectedShape` rather than a coercion, so decoding is
-lossless and the dump check (§6) can require zero `UnexpectedShape`. `div` and `divVar` are
-independent options, because EvalMod writes `tag.div` back (`ModStore.lua:527`, `:621`).
+`VarSet = OneOrList<VarId>` (`One | List`), `stat | statList` → `StatSet = OneOrList<OutputName>`,
+`limit | limitVar` → `Amount::{Value(f64), Var(VarId)}`. A limit and its switches are one
+`Limit { amount: Amount, mode: LimitMode }`, `LimitMode::{Cap, Total, NegTotal}` from
+`limitTotal | limitNegTotal`. Genuine options are `Option`, e.g. `actor: Option<ActorLink>`,
+`ActorLink = Player | Parent | Enemy | Minion | PartyMembers` (`getActor`,
+`Classes/ModStore.lua:73-80`). Switches (`neg`, `upper`, `equals`, `floor`, `invert`) decode only
+from `true`. Anything else (an unknown field, a wrong type, both halves of a pair, a switch set to
+`false`) gives `UnexpectedShape` rather than a coercion, so decoding is lossless and the dump check
+(§6) can require zero `UnexpectedShape`. `div` and `divVar` are
+independent options, because EvalMod writes `tag.div` back (`Classes/ModStore.lua:527`, `:621`).
+`PerStat` and `PercentStat` ignore `limitNegTotal` (`:626-651`, `:676-701`), so a tag that sets it
+falls back with `UnexpectedShape` instead of being typed with a switch PoB does not read.
 
 | Kind (typed in PR b) | Payload |
 |---|---|
 | `Condition` | `vars: VarSet`, `neg` |
 | `ActorCondition` | `actor: Option<ActorLink>`, `vars: Option<VarSet>` (actor-only matches `cfg.actor`, `:791`), `neg` |
-| `Multiplier` | `actor`, `limit_actor`, `vars`, `div: Option<f64>`, `div_var: Option<VarId>`, `limit: Option<(Amount, LimitMode)>`, `invert`, `base: Option<f64>` |
+| `Multiplier` | `actor`, `limit_actor`, `vars`, `div: Option<f64>`, `div_var: Option<VarId>`, `limit: Option<Limit>`, `invert`, `base: Option<f64>` |
 | `MultiplierThreshold` | `actor`, `threshold_actor`, `vars`, `threshold: Amount`, `upper`, `equals` |
-| `PerStat` | `actor`, `stats: StatSet`, `div`, `div_var`, `limit`, `base` |
-| `PercentStat` | `actor`, `stats`, `percent: Option<Amount>`, `floor`, `limit`, `base` |
+| `PerStat` | `actor`, `stats: StatSet`, `div`, `div_var`, `limit` (never `NegTotal`), `base` |
+| `PercentStat` | `actor`, `stats`, `percent: Option<Amount>`, `floor`, `limit` (never `NegTotal`), `base` |
 | `StatThreshold` | `stats`, `threshold: StatAmount` (`threshold \| thresholdStat`), `threshold_percent: Option<Amount>`, `upper` |
 
 The other 20 kinds stay `Deferred` and are typed by their consumers under the same rules (§8).
@@ -109,8 +114,8 @@ The other 20 kinds stay `Deferred` and are typed by their consumers under the sa
 The codec is `tc_core::canon` (M0-06): `CanonValue` (`Number`, `Bool`, `Str`, `Array`,
 `Object(BTreeMap<CanonKey, _>)`, `Empty`, `Function { site, key }`), the decoded nested form of
 crosscheck.md §3.3, with `decode(&[u8])` and `encode`. M1-02 adds only `TryFrom<&CanonValue> for
-Modifier` (fails closed) and `From<&Modifier> for CanonValue` (infallible), in `model/modifier.rs`
-and `model/tag.rs`. Bytes → tree → model → tree → bytes is the identity because:
+Modifier` (fails closed) and `From<&Modifier> for CanonValue` (infallible), in `model/modifier.rs`,
+`model/value.rs` and `model/tag/`. Bytes → tree → model → tree → bytes is the identity because:
 
 1. **Key order.** The model stores no object-key order; the encoder sorts keys by bytes
    (crosscheck.md §3.3). Sequence order (tags `#1..#n`, arrays) is kept and never re-sorted
@@ -118,7 +123,8 @@ and `model/tag.rs`. Bytes → tree → model → tree → bytes is the identity 
 2. **Numbers.** `f64` bit patterns are kept; the encoder writes `%.17g`, and decoding is correctly
    rounded (`float_roundtrip`, enabled inside `tc_core::canon`). `-0` and non-finite values use the
    markers; a NaN payload is not contractual and always encodes as `"nan"`.
-3. **Flags.** Only integers in `[0, 2^53]` decode; they convert to `u64` and back exactly.
+3. **Flags.** Only integers in `[0, 2^53]`, and not `-0`, decode; they convert to `u64` and back
+   exactly.
 4. **Shape.** `source` absent ⇔ `None`; raw tags keep their table. The top-level key set is closed:
    anything else is `Error::InvalidMod { path, problem }`, with a canon path such as
    `/#2/value/mod/flags` (a data path, not user data).
@@ -165,7 +171,9 @@ crates/core/src/
   model/mod.rs      re-exports
   model/modifier.rs Modifier, ModKind, canon conversions for the mod table
   model/mod_name.rs ModName, StatId, VarId (opaque until M1-03), OutputName
-  model/tag.rs      Tag, TagKind, RawTag, Fallback, M1 payloads, ActorLink, VarSet, Amount, …
+  model/tag/mod.rs  Tag, TagKind, RawTag, Fallback, the shared fields and the kind dispatch
+  model/tag/fields.rs     reading a tag table into a payload exactly, and writing it back
+  model/tag/payload.rs    M1 payloads, ActorLink, OneOrList, Amount, Limit, …
   model/flags.rs    ModFlags, KeywordFlags
   model/source.rs   Source
   model/value.rs    ModValue, LuaTable, TableKey, FnRef
@@ -179,17 +187,20 @@ dev-dependency. `serde` and `serde_json` arrive with M0-06. No `smallvec` (§8).
 ## 6. Test plan
 
 - **Unit tests**, next to each type: every `ModKind` string both ways and an unknown one rejected;
-  every flag name and value, unknown bits retained, `2^53` accepted, `2^53+2`, `-1`, `0.5` and NaN
+  every flag name and value against a table copied from `Data/Global.lua`, each mask equal to the
+  union of its members, unknown bits retained, `2^53` accepted, `2^53+2`, `-1`, `-0`, `0.5` and NaN
   rejected; `Source::category` on `"Tree:1"`, `"Base"`, `":x"`, `""`, `"a::b"`; the `ModName` split
-  on `Condition:X`, `Multiplier:X`, `Condition:`, `ConditionX`; per typed kind, one exact case with
-  every field and one fallback per rule; each malformed shared field; a strict nested `value.mod`;
-  an empty table as `Empty`; a mixed table keeping its `#k` keys.
+  on `Condition:X`, `Multiplier:X`, `Condition:`, `ConditionX`; per typed kind, the full payload of
+  a case with every field and one fallback per rule; each malformed shared field; a strict nested
+  `value.mod`, and `insert` refusing key `mod`; an empty table as `Empty`; a mixed table keeping its
+  `#k` keys.
 - **Property tests** (proptest, seeded, ≥ 1,000 cases): `from(to(m)) == m` for an arbitrary typed
-  `Modifier` (floats by bits; generators include `-0`, `±inf`, NaN, subnormals, `±2^53`); for an
-  arbitrary mod-shaped `CanonValue`, `TryFrom` either fails or re-encodes to an identical tree, and
-  never panics.
+  `Modifier`, nested mods and typed payloads included (floats by bits; generators include `-0`,
+  `±inf`, NaN, subnormals, `±2^53`); for an arbitrary mod-shaped `CanonValue`, its tags drawn from
+  the typed kinds and their field names, `TryFrom` either fails or re-encodes to an identical tree,
+  and never panics.
 - **Byte-level hand corpus**, `crates/core/tests/data/model_corpus.jsonl`, one canon mod per line,
-  tested by `crates/core/tests/model_roundtrip.rs` (decode, convert, convert back, encode, assert
+  tested by `crates/core/tests/model_corpus.rs` (decode, convert, convert back, encode, assert
   byte equality and the expected fallback reason per line). It covers every `ModKind`, flag bit and
   mask; `source` absent and present; every leaf and marker, a nested mod and a `$fn`; each typed
   kind with all fields; each deferred kind; several tags in order; an unrecognised type with nested
@@ -202,15 +213,20 @@ dev-dependency. `serde` and `serde_json` arrive with M0-06. No `smallvec` (§8).
   M1-02 PR (or M1-01's, whichever lands second) pastes its output. M1-10's datagen then performs
   the same conversion through the public API on every `data regen` and nightly `data-drift`.
 
-## 7. PR split (each at most about 550 changed lines, tests included)
+## 7. PR split (each about 600 changed lines or less, tests included)
 
-1. **PR a, core model.** `error` (if M0-06 has not created it), `value`, `flags`, `source`,
-   `mod_name` with `OutputName`, `modifier`; `Tag` with its shared fields;
-   `TagKind::Unknown(RawTag)` with the full `Fallback` enum, every known kind decoding as
-   `Deferred`; `modsource`, `budget`; unit and property tests. Unblocks M1-07 and M1-10.
-2. **PR b, M1 tags.** The 7 payloads with `ActorLink`, `VarSet`, `StatSet`, `Amount`, `LimitMode`
-   and their fallback tests. Unblocks M1-08.
-3. **PR c, acceptance.** The hand corpus and its test, and `xtask model-roundtrip`, run on the dump.
+PRs a and b landed as stacks of smaller PRs (§8):
+
+1. **PR a, core model.** a1: the vocabularies (`flags`, `source`, `mod_name` with `OutputName`,
+   `ModKind`). a2: `value` and `modifier` with their canon conversions and `InvalidMod`. a2b: the
+   nested-mod slot of `LuaTable`. a3: `Tag` with its shared fields, `TagKind::Unknown(RawTag)` with
+   the full `Fallback` enum, every known kind decoding as `Deferred`; `modsource`, `budget`; the
+   hand corpus and its test. Unit and property tests in each. Unblocks M1-07 and M1-10.
+2. **PR b, M1 tags.** b1: the tag field reader and writer, `ActorLink`, `OneOrList`, `Condition`
+   and `ActorCondition`. b2: `Amount`, `Limit`, `Multiplier` and `MultiplierThreshold`. b3:
+   `StatSet`, `StatAmount`, `PerStat`, `PercentStat` and `StatThreshold`. Each adds its corpus
+   lines, fallback tests and full-payload tests. Unblocks M1-08.
+3. **PR c, acceptance.** `xtask model-roundtrip`, run on the dump, with its output pasted.
 
 ## 8. Decisions (2026-12-09)
 
@@ -248,5 +264,15 @@ The vocabularies in §1 were checked at `0ed218c5` (types, flag tables, 25 + 2 t
 - **Canon API as landed (M0-06).** `canon::encode` returns `String`, because every value it can
   hold is encodable (crosscheck.md §3.1 escapes control characters), and `CanonKey::Int` holds an
   `IntKey`, an integer already checked to be within ±2^53.
+- **What changed from this note during implementation?** PRs a and b became seven PRs (§7), each
+  near the 600-line guard. The hand corpus and `model_corpus.rs` moved into PR a, so every PR
+  extends it, leaving only the dump check for PR c. The tag module split into
+  `tag/{mod,fields,payload}.rs` so the exact-or-fall-back field reader is shared by all payloads.
+  The one-or-list enum is the generic `OneOrList<T>` (`One | List`), with `VarSet` and `StatSet` as
+  aliases, instead of a separate `VarSet::{One, AnyOf}` and `StatSet`. A limit is the struct
+  `Limit { amount, mode }` instead of a tuple. `PerStat` and `PercentStat` fall back on
+  `limitNegTotal`, which PoB does not read for them (§2). `ModValue::Mod` is gone: a nested mod is
+  the `LuaTable` slot for key `mod`, so a mod as a top-level value, a mod under another key and a
+  non-mod under `mod` cannot be built (§2).
 - **Is anything else ahead of need?** No. The empty `RequestBudget` keeps the `ModSource` signature
   stable and has no behaviour; `Source` stays a newtype until typed sources meet the rule of three.

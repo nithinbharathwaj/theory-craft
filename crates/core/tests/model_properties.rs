@@ -14,7 +14,8 @@ use tc_core::canon::{self, CanonKey, CanonValue, IntKey};
 use tc_core::model::{
     ActorConditionTag, ActorLink, Amount, ConditionTag, Fallback, FnRef, GlobalLimit, KeywordFlags,
     Limit, LimitMode, LuaTable, ModFlags, ModKind, ModName, ModValue, Modifier, MultiplierTag,
-    MultiplierThresholdTag, OneOrList, RawTag, Source, StatId, TableKey, Tag, TagKind, VarId,
+    MultiplierThresholdTag, OneOrList, OutputName, PerStatTag, PercentStatTag, RawTag, Source,
+    StatAmount, StatId, StatThresholdTag, TableKey, Tag, TagKind, VarId,
 };
 
 const TWO_53: u64 = 1 << 53;
@@ -89,6 +90,10 @@ fn var() -> impl Strategy<Value = VarId> + Clone {
     "[A-Za-z]{0,4}".prop_map(|v| VarId::from_pob(&v))
 }
 
+fn output() -> impl Strategy<Value = OutputName> + Clone {
+    "[A-Za-z]{0,4}".prop_map(|v| OutputName::from_pob(&v))
+}
+
 fn actor() -> impl Strategy<Value = Option<ActorLink>> {
     proptest::option::of(prop::sample::select(ActorLink::ALL.to_vec()))
 }
@@ -115,8 +120,17 @@ fn limit(modes: Vec<LimitMode>) -> impl Strategy<Value = Option<Limit>> {
     proptest::option::of((amount(), mode).prop_map(|(amount, mode)| Limit { amount, mode }))
 }
 
+fn upper_limit() -> impl Strategy<Value = Option<Limit>> {
+    limit(vec![LimitMode::Cap, LimitMode::Total])
+}
+
 /// Every typed kind, with every field drawn independently.
 fn typed_kind() -> impl Strategy<Value = TagKind> {
+    prop_oneof![var_kind(), stat_kind()]
+}
+
+/// The typed kinds that read conditions and multipliers.
+fn var_kind() -> impl Strategy<Value = TagKind> {
     let switch = any::<bool>;
     let base = || proptest::option::of(number());
     let condition = (one_or_list(var()), switch())
@@ -168,6 +182,67 @@ fn typed_kind() -> impl Strategy<Value = TagKind> {
             }))
         });
     prop_oneof![condition, actor_condition, multiplier, threshold]
+}
+
+/// The typed kinds that read output stats.
+fn stat_kind() -> impl Strategy<Value = TagKind> {
+    let switch = any::<bool>;
+    let base = || proptest::option::of(number());
+    let per_stat = (
+        actor(),
+        one_or_list(output()),
+        base(),
+        proptest::option::of(var()),
+        upper_limit(),
+        base(),
+    )
+        .prop_map(|(actor, stats, div, div_var, limit, base)| {
+            TagKind::PerStat(Box::new(PerStatTag {
+                actor,
+                stats,
+                div,
+                div_var,
+                limit,
+                base,
+            }))
+        });
+    let percent_stat = (
+        actor(),
+        one_or_list(output()),
+        proptest::option::of(amount()),
+        switch(),
+        upper_limit(),
+        base(),
+    )
+        .prop_map(|(actor, stats, percent, floor, limit, base)| {
+            TagKind::PercentStat(Box::new(PercentStatTag {
+                actor,
+                stats,
+                percent,
+                floor,
+                limit,
+                base,
+            }))
+        });
+    let stat_amount = prop_oneof![
+        number().prop_map(StatAmount::Value),
+        output().prop_map(StatAmount::Stat),
+    ];
+    let stat_threshold = (
+        one_or_list(output()),
+        stat_amount,
+        proptest::option::of(amount()),
+        switch(),
+    )
+        .prop_map(|(stats, threshold, threshold_percent, upper)| {
+            TagKind::StatThreshold(Box::new(StatThresholdTag {
+                stats,
+                threshold,
+                threshold_percent,
+                upper,
+            }))
+        });
+    prop_oneof![per_stat, percent_stat, stat_threshold]
 }
 
 /// A raw tag as decoding leaves it: a deferred or unrecognised type, the reason matching it.
@@ -230,6 +305,9 @@ const TYPED_TAGS: &[&str] = &[
     "ActorCondition",
     "Multiplier",
     "MultiplierThreshold",
+    "PerStat",
+    "PercentStat",
+    "StatThreshold",
 ];
 
 /// The field names of the typed payloads.
@@ -251,6 +329,14 @@ const PAYLOAD_FIELDS: &[&str] = &[
     "thresholdVar",
     "upper",
     "equals",
+    "stat",
+    "statList",
+    "percent",
+    "percentVar",
+    "floor",
+    "thresholdStat",
+    "thresholdPercent",
+    "thresholdPercentVar",
 ];
 
 /// Strings a payload field may hold.
@@ -329,7 +415,8 @@ fn tag_shaped() -> impl Strategy<Value = CanonValue> {
     (kind, read, fields).prop_map(|(kind, read, mut fields)| {
         fields.insert(CanonKey::Str("type".into()), CanonValue::Str(kind.into()));
         if let Some(read) = read {
-            fields.insert(CanonKey::Str("var".into()), CanonValue::Str(read.into()));
+            let name = if kind.contains("Stat") { "stat" } else { "var" };
+            fields.insert(CanonKey::Str(name.into()), CanonValue::Str(read.into()));
         }
         CanonValue::Object(fields)
     })
