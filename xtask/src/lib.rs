@@ -7,6 +7,7 @@ pub mod deps_check;
 pub mod doc_examples;
 pub mod fixture;
 pub mod flags;
+pub mod freshness;
 #[cfg(unix)]
 pub mod gate;
 pub mod git;
@@ -17,6 +18,8 @@ pub mod numerics;
 pub mod pob;
 pub mod process;
 pub mod schema;
+pub mod trace_aggregate;
+mod traces;
 
 /// The sha256 of `bytes`, as 64 lowercase hex digits.
 pub fn sha256_hex(bytes: &[u8]) -> String {

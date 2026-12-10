@@ -52,6 +52,13 @@ outputs = [".cache/harness/trace/"]
 since = "M0-12"
 
 [[producer]]
+name = "trace-aggregate"
+kind = "host"
+command = "trace aggregate"
+outputs = ["tests/crosscheck/meta/writers.toml", "tests/crosscheck/meta/dispatch.toml"]
+since = "M0-13"
+
+[[producer]]
 name = "gen_l0"
 kind = "container"
 script = "gen_l0"
