@@ -1,0 +1,122 @@
+//! `calculate` and `calculate_with`: one request's schedule, from a build to the player's output
+//! and the diagnostics.
+
+// Tests may unwrap and panic (docs/standards/rust.md); clippy does not see helpers as tests.
+#![allow(clippy::unwrap_used, clippy::panic)]
+
+mod common;
+
+use tc_core::budget::{BudgetLimits, Counter, RequestBudget};
+use tc_core::canon::{CanonKey, CanonValue};
+use tc_engine::perform::PerformStages;
+use tc_engine::{
+    CalcError, DiagnosticKind, InvalidBuild, InvocationId, LineOrigin, LineProblem, OutFamily,
+    OutStat, Stage, StageCtx, StageId, calculate, calculate_with,
+};
+
+use common::{DATA, WITCH, Xml};
+
+/// A stage that sets the player's `Str` to `value`, or does nothing.
+struct Stub(&'static str, Option<f64>);
+
+impl Stage for Stub {
+    fn id(&self) -> StageId {
+        StageId::new(self.0)
+    }
+
+    fn writes(&self) -> &'static [OutFamily] {
+        &[OutFamily::Attributes]
+    }
+
+    fn run(&self, ctx: &mut StageCtx<'_>, _: &InvocationId) -> Result<(), CalcError> {
+        self.1.map_or(Ok(()), |value| {
+            ctx.set_stat(tc_engine::ActorRef::Player, OutStat::Str, value)
+        })
+    }
+}
+
+fn witch(rest: &str) -> tc_build::Build {
+    Xml {
+        spec: &format!(r#"{WITCH} nodes="""#),
+        rest,
+        ..Xml::default()
+    }
+    .build()
+}
+
+fn field<'v>(table: &'v CanonValue, key: &str) -> Option<&'v CanonValue> {
+    match table {
+        CanonValue::Object(table) => table.get(&CanonKey::Str(key.into())),
+        _ => None,
+    }
+}
+
+#[test]
+fn calculate_with_projects_the_player_output_after_the_perform_stages() {
+    let stubs = [
+        Stub("perform.attributes", None),
+        Stub("defence.pools", None),
+        Stub("defence.resists", None),
+        Stub("defence.base_defences", Some(3.0)),
+    ];
+    let perform = PerformStages {
+        attributes: &stubs[0],
+        pools: &stubs[1],
+        resistances: &stubs[2],
+        base_defences: &stubs[3],
+    };
+    let budget = &mut RequestBudget::default();
+    let result = calculate_with(&witch(""), &DATA, DATA.oracle(), perform, budget).unwrap();
+    assert_eq!(
+        field(result.output(), "Str"),
+        Some(&CanonValue::Number(3.0))
+    );
+    assert_eq!(result.diagnostics(), []);
+}
+
+#[test]
+fn calculate_line_not_in_the_source_is_a_diagnostic_of_the_result() {
+    let config = concat!(
+        r#"<Config activeConfigSet="1"><ConfigSet id="1">"#,
+        r#"<CustomModifierBlock enabled="true" title="A">unknown</CustomModifierBlock>"#,
+        r#"</ConfigSet></Config>"#,
+    );
+    let budget = &mut RequestBudget::default();
+    let result = calculate(&witch(config), &DATA, DATA.oracle(), budget).unwrap();
+    let kinds: Vec<&DiagnosticKind> = result.diagnostics().iter().map(|d| &d.kind).collect();
+    let expected = DiagnosticKind::ModLine {
+        origin: LineOrigin::Custom { block: 0 },
+        line: "unknown".into(),
+        problem: LineProblem::NotInSource,
+    };
+    assert_eq!(kinds, [&expected]);
+    assert!(field(result.output(), "Life").is_some());
+}
+
+#[test]
+fn calculate_class_not_in_the_tree_returns_invalid_build() {
+    let build = Xml {
+        spec: r#"classInternalId="3" ascendancyInternalId="" nodes="""#,
+        ..Xml::default()
+    }
+    .build();
+    let err = calculate(&build, &DATA, DATA.oracle(), &mut RequestBudget::default()).unwrap_err();
+    assert!(
+        matches!(
+            err,
+            CalcError::InvalidBuild(InvalidBuild::UnknownClass { class: 3 })
+        ),
+        "{err:?}"
+    );
+}
+
+#[test]
+fn calculate_over_the_schedule_step_budget_returns_budget_exceeded() {
+    let limits = BudgetLimits::default().with(Counter::ScheduleSteps, 1);
+    let budget = &mut RequestBudget::new(limits);
+    let err = calculate(&witch(""), &DATA, DATA.oracle(), budget).unwrap_err();
+    assert!(
+        matches!(&err, CalcError::BudgetExceeded(exceeded) if exceeded.counter == Counter::ScheduleSteps),
+        "{err:?}"
+    );
+}
