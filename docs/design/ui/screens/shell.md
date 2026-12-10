@@ -19,8 +19,10 @@ toasts and global shortcuts. Shipped in M1-25 (minimal) and finished in M4-09.
 
 | Route | Screen | Needs a build |
 |---|---|---|
-| `/` | [Import](import.md) (home, build library) | no |
-| `/b/:buildId` | Redirects to Tree. In M1, before the tree exists, it shows the sidebar plus the Diagnostics panel. | yes |
+| `/` | [Start](start.md) (home: New build or Import; recent builds from M4-08) | no |
+| `/import` | [Import](import.md) | no |
+| `/new/class`, `/new/ascendancy`, `/new/details` | [New build](new-build.md) flow (`/new` redirects to `/new/class`) | no |
+| `/b/:buildId` | Redirects to Tree. In M1, before the tree exists, it shows the [build overview](build-overview.md): the sidebar, the build header and Diagnostics. | yes |
 | `/b/:buildId/tree` | [Tree](tree.md) (default for a build) | yes |
 | `/b/:buildId/skills` | [Skills](skills.md) | yes |
 | `/b/:buildId/items` | [Items](items.md) | yes |
@@ -39,7 +41,7 @@ isn't saved in this browser."
 
 ```
 ┌──────────────────────────────────────────────────────────────────────────────────────┐
-│ theory-craft │ Lightning Deadeye ✎ · Ranger · Deadeye · Lv 92 │ Tree Skills Items Calcs Config │ ⌘K  Import  Export  ⋯ │  topbar 56
+│ [tc] theory-craft │ Lightning Deadeye ✎  Ranger · Deadeye · Level 92 │ Tree Skills Items Calcs Config │ ⌘K  + New build  Import  Export  ⋯ │  topbar 56
 ├──────────────┬───────────────────────────────────────────────────────────────────────┤
 │ STATS        │                                                                       │
 │ sidebar      │   main: route content                                                 │
@@ -52,12 +54,17 @@ isn't saved in this browser."
 └──────────────────────────────────────────────────────────────────────────────────────┘
 ```
 
-- **Top bar** (`surface.base`, with a 1px `border.subtle` bottom), from left to right:
-  - the wordmark "theory-craft" in Cinzel 20/600 `text.accent`, linking to `/`;
-  - BuildIdentity;
+- **Top bar** (`surface.base`, with a 1px `border.subtle` bottom, 24px side padding), from left to
+  right:
+  - the brand, linking to `/`: the 28px monogram tile (`accent.fill`, `radius.sm` + 2px, "tc" in
+    Cinzel 13/700 `text.onAccent`) and the wordmark "theory-craft" in `wordmark` type,
+    `text.primary`;
+  - BuildIdentity, after a 1px `border.subtle` divider;
   - the route tabs, centred in the remaining space;
-  - the actions: a palette button showing "Search" with a `Ctrl K` hint, Import (secondary), Export
-    (secondary), and an overflow menu.
+  - the actions: a palette button showing "Search" with a `Ctrl K` hint, **New build** (ghost, plus
+    icon), **Import** (ghost), Export (secondary), and an overflow menu.
+  - On Start and Import the bar holds only the brand and an "About" ghost link. On New build flow
+    routes it holds the brand and a ghost **Cancel**.
 - **The overflow menu (⋯)** holds:
   - Build library
   - Settings: game art on/off, reduce motion, number format, density
@@ -68,15 +75,18 @@ isn't saved in this browser."
 - **Sidebar:** `surface.raised` with a 1px `border.subtle` right edge. It is resizable by dragging its
   edge or with the keyboard: focus the handle, then use ←/→ in 16px steps. The width is remembered.
   `[` collapses it to a 48px rail showing the KPI icons and values.
-- **Main:** `surface.base`, with `effect.noise` and `effect.vignette` on the app backdrop.
-- **Status bar** (`surface.base`, 28px, `caption` type): it acts as the footer. It holds the single
+- **Main:** `surface.base`. Start, Import and the New build flow add `effect.backdrop`; the tree
+  canvas has `effect.vignette`. No grain anywhere in the app chrome.
+- **Status bar** (`surface.base`, 28px, `caption` type, hidden on New build flow routes, where the
+  FlowFooter takes its place): it acts as the footer. The mock engine shows as a warning Tag
+  "Mock engine". It holds the single
   persistent **"Support the project"** link (`text.muted`, underlined, external icon) at the far
   right, next to "About".
 
 ### Medium (768–1279px)
 
-- The top bar keeps the wordmark, a shortened BuildIdentity ("Lightning Deadeye · Lv 92"), the tabs
-  and the palette button. Import and Export move into the overflow menu.
+- The top bar keeps the brand, a shortened BuildIdentity ("Lightning Deadeye · Level 92"), the tabs
+  and the palette button. New build, Import and Export move into the overflow menu.
 - From 1024px up, the sidebar is docked at 280px. Below 1024px it is an overlay drawer opened by a
   "Stats" button at the left of the top bar, with a scrim; focus moves into the drawer.
 - The status bar stays.
@@ -114,7 +124,7 @@ Button, Tabs (route), BuildIdentity, Drawer and Sheet, Panel, Badge, Kbd, Menu, 
 | State | What shows |
 |---|---|
 | **App loading** (first visit, WASM and data downloading) | The top bar renders immediately. Main shows a centred skeleton plus the caption "Loading the calculation engine… 1.8 of 3.2 MB". The progress bar is a `role="progressbar"`. |
-| **No build loaded** | Route tabs are disabled with the tooltip "Import a build first". The sidebar is hidden. `/` shows Import. |
+| **No build loaded** | Route tabs are hidden. The sidebar is hidden. `/` shows Start. |
 | **Engine busy** | The status bar dot pulses, with the text "Calculating…" (static under reduced motion). If a calculation takes longer than 300ms, the sidebar header shows a 2px indeterminate bar. Previous values stay. |
 | **Engine crashed or timed out** | The worker respawns automatically. A toast (error, persistent) says "The calculation engine stopped and was restarted. Your build is safe." with the action **Show details** (Diagnostics). The sidebar shows the last good values with "Showing last good result". |
 | **Engine failed to start** (WASM unsupported or download failed) | A full-width error banner says "The calculation engine couldn't start. Check your connection and reload." with the action **Reload**. Tree and Items stay viewable; stats show "—". |
@@ -140,7 +150,8 @@ Button, Tabs (route), BuildIdentity, Drawer and Sheet, Panel, Badge, Kbd, Menu, 
 **Brand guardrails:**
 - no PoE2 logo;
 - "Path of Exile 2" appears only descriptively and never next to the wordmark;
-- the app icon and favicon are our own monogram: a gold "tc" ligature in Cinzel on `ink.950`;
+- the app icon and favicon are our own monogram: "tc" in Cinzel in `text.onAccent` on an
+  `accent.fill` rounded square (the top bar's monogram tile);
 - no ads, accounts or payment UI anywhere.
 
 ## Keyboard map (global)
@@ -150,7 +161,9 @@ Button, Tabs (route), BuildIdentity, Drawer and Sheet, Panel, Badge, Kbd, Menu, 
 | `Ctrl K` / `⌘ K` | Open command palette |
 | `/` | Focus the tree search (on Tree), otherwise open the palette |
 | `g` then `t` `s` `i` `c` `o` | Go to Tree, Skills, Items, Calcs, Config |
-| `g` then `h` / `a` | Go to Import (home) / About |
+| `g` then `h` / `a` | Go to Start (home) / About |
+| `n` | New build (from anywhere outside the flow) |
+| `i` | Import |
 | `[` | Collapse or expand the stats sidebar |
 | `Ctrl Z` / `Ctrl Shift Z` (`⌘` on macOS) | Undo / redo build edits |
 | `Ctrl S` / `⌘ S` | Save to the build library |
@@ -160,7 +173,7 @@ Button, Tabs (route), BuildIdentity, Drawer and Sheet, Panel, Badge, Kbd, Menu, 
 Single-key shortcuts are ignored while focus is in a text field, and they can be turned off in
 Settings (WCAG 2.1.4).
 
-**Tab order:** skip link → wordmark → BuildIdentity → route tabs → top bar actions → sidebar →
+**Tab order:** skip link → brand → BuildIdentity → route tabs → top bar actions → sidebar →
 main → status bar.
 
 ## Accessibility

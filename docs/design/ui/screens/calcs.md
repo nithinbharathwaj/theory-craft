@@ -23,7 +23,7 @@ we render our own structured breakdowns, never PoB's display strings.
 
 ```
 ┌ sidebar ┬──────────────────────────────────────────────────────────────────────────────┐
-│         │ CALCULATIONS (display-title)                    Mode [In combat ▾] (M5)      │
+│         │ Calculations (title-screen)                     Mode [In combat ▾] (M5)      │
 │         ├──────────────────────┬───────────────────────────────────────────────────────┤
 │         │ [⌕ Find a stat     ] │ TOTAL LIFE                                    4,812   │ kpi
 │         │ ATTRIBUTES           │ (  260 base  + 1,000 flat ) × (1 + 182% inc) × 1.15   │ formula strip
@@ -44,7 +44,7 @@ we render our own structured breakdowns, never PoB's display strings.
 - **Stat index** (left, 280px): a search Input, then the stats grouped as in the sidebar. Each entry is
   a link showing its value. The selected entry has `surface.selected` and a gold left rule.
 - **Breakdown panel** (right, flexible, at most 800px of readable width):
-  1. **Header:** the stat label in `display-panel` and the value in `kpi` type, right-aligned.
+  1. **Header:** the stat label in `title-panel` and the value in `kpi` type, right-aligned.
   2. **Formula strip:** one line of tokens, each a small box showing a number and its role ("base",
      "flat", "inc", "more"), in `value` type. The operators (×, +, =) are in `text.muted`. It wraps at
      operators. It is not a chart; it is the equation PoB users know.
