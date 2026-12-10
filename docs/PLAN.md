@@ -693,6 +693,10 @@ M0-16 is independent.
 - **Acceptance:** projection snapshot tests; for every mapped row, every PoB instance on the M1
   validation fixtures has a matching engine instance with the same key. Owns example
   `checkpoint-map`.
+- **Note (M0-13):** under trace.v1, `initEnv.exit` yields no instance, because no output exists
+  before `calcs.perform` (design note §7.1). Before a row maps `initEnv.exit` to `SetupModDb`,
+  this task must either change the instance rule (for example, instances with a null output for
+  the env actors) or add the v2 state capture of §7.4.
 
 ### M1-16 · M1 fixtures and slices · **Done** (#99–#102)
 
@@ -917,8 +921,8 @@ are at the pin and are informative; the authority is `meta/parser_sections.toml`
 | M2-19 | Bleed, impale, poison, suppression, deflection | 4073–4223 |
 | M2-20 | Buffs and debuffs | 4224–4648 |
 | M2-21 | Traps, mines, hazards, totems, minions | 4649–4871 |
-| M2-22 | Projectiles, strikes, leech and gain-on-hit, defences | 4872–5322 |
-| M2-23 | Remaining (knockback, culling, …) | 5323–6328 |
+| M2-22 | Projectiles, strikes, leech and gain-on-hit, defences | 4872–5399 |
+| M2-23 | Remaining (knockback, culling, …) | 5400–6328 |
 
 ---
 

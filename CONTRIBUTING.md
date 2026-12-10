@@ -31,6 +31,17 @@ cargo deny check
 cargo xtask deps-check
 cargo xtask doc-examples
 typos
+cargo xtask trace aggregate --check
+cargo xtask stages scan --check
+cargo xtask parser-sections --check
+```
+
+`stages scan` and `parser-sections` read PoB at the pin, so run `cargo xtask pob fetch` first.
+Two more checks read container output, so they need Docker:
+
+```sh
+cargo xtask harness run gen_numerics && cargo xtask numerics-scan --check
+cargo xtask harness run dump_meta && cargo xtask headline-keys --check
 ```
 
 When touching `harness/` or the `xtask` harness code (`xtask/src/pob.rs`, `xtask/src/harness*`),
@@ -71,8 +82,11 @@ the WASM build and coverage floors ([ADR-0005](docs/adr/0005-repo-ci-quality-gat
 
 ## Rules
 
-**Available:** `cargo xtask crosscheck regen --level L4` (goldens: the containers, then
-`crosscheck install --level L4` and `crosscheck manifest`, each of which also runs alone),
+**Available:** `cargo xtask crosscheck regen --level L4` (goldens and traces: the `golden` and
+`trace` containers, then `crosscheck install --level L4` and `crosscheck manifest`, each of which
+also runs alone), the generators of `tests/crosscheck/meta/` (`trace aggregate`, `stages scan`,
+`headline-keys` after `harness run dump_meta`, and `parser-sections`, each with `--check` to
+compare without writing),
 `crosscheck producers` (the producer manifest check) and
 `crosscheck repro --runs N [--producer <name>…]` (the reproducibility check); see
 [design note §5.4 and §10](docs/design/crosscheck.md). **Not yet available:**
