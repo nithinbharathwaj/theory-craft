@@ -7,11 +7,10 @@ use std::num::NonZeroU32;
 use tc_core::budget::{
     BudgetExceeded, BudgetedMap, BudgetedVec, Counter, REQUEST_STAGE, RequestBudget,
 };
-use tc_core::canon::CanonValue;
 
 use crate::{
-    ActorRef, CalcError, CheckpointId, CheckpointInstance, Hand, InvocationId, PassEnv, PassKind,
-    ScheduleProblem, SkillId, SkillRef, Stage, StageCtx, StageId, State,
+    ActorRef, CalcError, Capture, CheckpointId, CheckpointInstance, Hand, InvocationId, PassEnv,
+    PassKind, ScheduleProblem, SkillId, SkillRef, Stage, StageCtx, StageId, State,
 };
 
 /// What an invocation or checkpoint runs for, apart from its point and pass.
@@ -103,17 +102,6 @@ impl fmt::Debug for Step<'_> {
             Self::PassEnd => f.write_str("PassEnd"),
         }
     }
-}
-
-/// One checkpoint step as [`Schedule::run_captured`] captured it.
-#[derive(Clone, Debug, PartialEq)]
-pub struct Capture {
-    /// The checkpoint instance.
-    pub instance: CheckpointInstance,
-    /// The instance's actor's output when the step ran, as [`StatStore::project`] gives it.
-    ///
-    /// [`StatStore::project`]: crate::StatStore::project
-    pub output: CanonValue,
 }
 
 /// The envs a schedule runs on, one [`State`] each.

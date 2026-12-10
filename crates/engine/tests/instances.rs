@@ -16,8 +16,8 @@ use tc_crosscheck::attribution::{
 };
 use tc_engine::perform::{DEFAULT_MAIN_SKILL, PerformStages};
 use tc_engine::{
-    ActorRef, CalcError, Capture, Envs, InvocationId, OutFamily, OutStat, PassEnv, PassKind,
-    Schedule, Stage, StageCtx, StageId, State, Step,
+    ActorRef, CalcError, Capture, CheckpointId, Envs, InvocationId, OutFamily, OutStat, PassEnv,
+    PassKind, Schedule, Scope, Stage, StageCtx, StageId, State, Step, instances_json,
 };
 use tc_moddb::Precision;
 
@@ -174,35 +174,9 @@ fn m1_fixtures() -> BTreeSet<String> {
     fixtures
 }
 
-/// `value` as a JSON string, or `null`.
-fn json(value: Option<&str>) -> String {
-    value.map_or_else(
-        || "null".to_owned(),
-        |text| canon::encode(&CanonValue::Str(text.to_owned())),
-    )
-}
-
-/// `captures` in the instance form of docs/design/crosscheck.md §7.3, read back as instances.
+/// `captures` in the instance form the engine writes, read back as the crosscheck reads it.
 fn instances(captures: &[Capture]) -> Vec<Instance> {
-    let items: Vec<String> = captures
-        .iter()
-        .map(|Capture { instance, output }| {
-            let output = match output {
-                CanonValue::Empty => canon::encode(output),
-                table => canon::encode_flat(table).unwrap(),
-            };
-            format!(
-                r#"{{"point":{},"actor":{},"skill":{},"hand":{},"pass":{},"occurrence":{},"output":{output}}}"#,
-                json(Some(instance.checkpoint.name())),
-                json(Some(instance.actor.name())),
-                json(instance.skill.as_ref().map(|skill| skill.id().as_str())),
-                json(instance.hand.map(tc_engine::Hand::name)),
-                json(Some(instance.pass.name())),
-                instance.occurrence,
-            )
-        })
-        .collect();
-    parse_instances(format!("[{}]", items.join(",")).as_bytes()).unwrap()
+    parse_instances(instances_json(captures).unwrap().as_bytes()).unwrap()
 }
 
 /// The key on `to` that `key` on `from` corresponds to, if `key` is on `from`: the same skill,
@@ -228,16 +202,47 @@ fn every_mapped(from: &[Instance], from_side: &Side, to_side: &Side, to: &[Insta
         .count()
 }
 
-/// The stages the schedule runs before the first step of `checkpoint`.
+/// The stages the schedule runs before the first step of `checkpoint` and after the previous
+/// checkpoint of the same pass.
 fn stages_before(schedule: &Schedule<'_>, checkpoint: &str) -> Vec<String> {
-    let steps = schedule.steps().iter().take_while(|step| {
-        !matches!(step, Step::Checkpoint { instance } if instance.checkpoint.name() == checkpoint)
-    });
-    let runs = steps.filter_map(|step| match step {
-        Step::Run { id, .. } => Some(id.stage.name().to_owned()),
-        _ => None,
-    });
-    runs.collect()
+    let mut since = Vec::new();
+    for step in schedule.steps() {
+        match step {
+            Step::Run { id, .. } => since.push(id.stage.name().to_owned()),
+            Step::Checkpoint { instance } if instance.checkpoint.name() == checkpoint => {
+                return since;
+            }
+            Step::Checkpoint { .. } | Step::PassBegin { .. } => since.clear(),
+            _ => {}
+        }
+    }
+    panic!("no {checkpoint} step")
+}
+
+/// The M1 main pass as one request builds it: a setup stub and the `SetupModDb` checkpoint for
+/// the player and the enemy, then the perform steps of `stages`.
+fn m1_schedule<'s>(
+    setup: &'s Stub,
+    stages: &PerformStages<'s>,
+    main: &tc_engine::SkillRef,
+    budget: &mut RequestBudget,
+) -> Schedule<'s> {
+    let mut schedule = Schedule::new();
+    schedule
+        .begin_pass(PassKind::Main, PassEnv::Main, budget)
+        .unwrap();
+    schedule
+        .invoke(setup, Scope::actor(ActorRef::Player), budget)
+        .unwrap();
+    for actor in [ActorRef::Player, ActorRef::Enemy] {
+        let setup_mod_db = CheckpointId::new("SetupModDb");
+        schedule
+            .checkpoint(setup_mod_db, Scope::actor(actor), budget)
+            .unwrap();
+    }
+    stages.push(&mut schedule, main, budget).unwrap();
+    schedule.end_pass(budget).unwrap();
+    schedule
 }
 
 #[test]
@@ -249,7 +254,8 @@ fn every_mapped_pob_instance_on_the_m1_fixtures_has_our_instance_with_the_same_k
     assert!(!map.rows().is_empty());
     let (state, main) = state(&mut RequestBudget::default());
     let stages = stages(&STUBS);
-    let schedule = schedule(&stages, &main, &mut RequestBudget::default());
+    let setup = stub("setup.character");
+    let schedule = m1_schedule(&setup, &stages, &main, &mut RequestBudget::default());
     let mut budget = RequestBudget::default();
     let captures = schedule
         .run_captured(&mut Envs::new(state), &mut budget)
