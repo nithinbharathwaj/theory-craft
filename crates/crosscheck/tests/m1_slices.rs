@@ -16,7 +16,9 @@ use tc_crosscheck::compare::{Applicable, ClosedPrefixes, Scope, Verdict, compare
 use tc_crosscheck::data::{load_dir, mod_source};
 use tc_crosscheck::tolerance::{Level, Tolerance};
 use tc_data::GameData;
-use tc_engine::perform::{AFTER_DEFENCE, Attributes, DEFAULT_MAIN_SKILL, PerformStages, Pools};
+use tc_engine::perform::{
+    AFTER_DEFENCE, Attributes, BaseDefences, DEFAULT_MAIN_SKILL, PerformStages, Pools, Resistances,
+};
 use tc_engine::setup::{SetupStages, new_state, resolve};
 use tc_engine::{
     ActorRef, CalcError, Diagnostic, Envs, InvocationId, OutFamily, PassEnv, PassKind, Schedule,
@@ -149,10 +151,36 @@ fn golden_output(id: &str) -> CanonValue {
     canon::decode_flat(&output).unwrap()
 }
 
+/// PoB's player output at fixture `id`'s `defence.exit` capture of the main pass, which the
+/// checkpoint map maps to `AfterDefence`, as a table.
+fn pob_defence_exit(id: &str) -> CanonValue {
+    let path = repo().join(format!("tests/crosscheck/golden/L4/{id}/trace.json"));
+    let trace: serde_json::Value = serde_json::from_slice(&fs::read(path).unwrap()).unwrap();
+    let captures = trace["captures"].as_array().unwrap();
+    let exits: Vec<&serde_json::Value> = captures
+        .iter()
+        .filter(|c| c["point"] == "defence.exit" && c["actor"] == "player" && c["pass"] == "main")
+        .collect();
+    let [exit] = exits.as_slice() else {
+        panic!("{id}: {} defence.exit captures", exits.len());
+    };
+    assert_eq!(exit["occurrence"], 1, "{id}");
+    canon::decode_flat(&serde_json::to_vec(&exit["output"]).unwrap()).unwrap()
+}
+
 /// Every failed assertion and every diagnostic of slice `name`'s fixtures, run with `stages`.
 fn slice_failures(
     name: &str,
     stages: impl Fn(&'static GameData) -> [Box<dyn Stage>; 4],
+) -> Vec<String> {
+    failures_against(name, stages, golden_output)
+}
+
+/// As [`slice_failures`], comparing with `expected`'s output of each fixture.
+fn failures_against(
+    name: &str,
+    stages: impl Fn(&'static GameData) -> [Box<dyn Stage>; 4],
+    expected: impl Fn(&str) -> CanonValue,
 ) -> Vec<String> {
     let slice = slice(name);
     assert!(!slice.fixtures.is_empty(), "{name} has no fixtures");
@@ -167,7 +195,7 @@ fn slice_failures(
     let mut failures = Vec::new();
     for id in &slice.fixtures {
         let run = run(id, &stages);
-        let golden = golden_output(id);
+        let golden = expected(id);
         let actual = canon::flatten(&run.output).unwrap();
         let comparison = compare(
             &tolerance,
@@ -220,4 +248,28 @@ fn m1_19(data: &'static GameData) -> [Box<dyn Stage>; 4] {
 fn slice_m1_19_pool_keys_match_every_golden_byte_for_byte() {
     let failures = slice_failures("M1-19", m1_19);
     assert!(failures.is_empty(), "{failures:#?}");
+}
+
+/// The M1 perform stages: attributes, pools, resistances and base defences.
+fn m1_20(data: &'static GameData) -> [Box<dyn Stage>; 4] {
+    [
+        Box::new(Attributes::new(data)),
+        Box::new(Pools::new(data)),
+        Box::new(Resistances::new(data)),
+        Box::new(BaseDefences::new()),
+    ]
+}
+
+#[test]
+fn slice_m1_20_resistance_and_defence_keys_match_every_golden_byte_for_byte() {
+    let failures = slice_failures("M1-20", m1_20);
+    assert!(failures.is_empty(), "{failures:#?}");
+}
+
+#[test]
+fn after_defence_instance_matches_pob_defence_exit_on_every_m1_perform_key() {
+    for name in ["M1-18", "M1-19", "M1-20"] {
+        let failures = failures_against(name, m1_20, pob_defence_exit);
+        assert!(failures.is_empty(), "{name}: {failures:#?}");
+    }
 }
