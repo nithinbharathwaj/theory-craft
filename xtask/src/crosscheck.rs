@@ -186,6 +186,10 @@ mod tests {
         ("model-roundtrip", "reads the dump"),
         ("data check", "generates the data in memory and compares"),
         (
+            "class-art",
+            "writes only the gitignored apps/web/public/art/",
+        ),
+        (
             "headline-keys --check",
             "compares the headline keys without writing them",
         ),

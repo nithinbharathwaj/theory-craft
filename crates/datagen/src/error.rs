@@ -5,7 +5,8 @@ use std::io;
 use tc_core::canon::TypedPath;
 use tc_data::FileName;
 
-/// Why the data directory could not be generated from a dump.
+/// Why the data directory could not be generated from a dump, or the class art from the texture
+/// array.
 ///
 /// A problem in an input file is named by its path, relative to the dump directory or, for the
 /// L1 parse corpus, `gen_l1/parse.jsonl`; the one-based line; and, for a mod, its typed path in
@@ -165,4 +166,30 @@ pub enum Error {
     /// The generated directory does not load.
     #[error("generated data does not load")]
     Load(#[source] tc_data::Error),
+    /// The texture array is not a valid zstd stream.
+    #[error("decompressing the texture array")]
+    Decompress(#[source] io::Error),
+    /// The texture array's DDS header is not the pinned 35 layers of 1500×1500 BC7.
+    #[error("texture array field {field} is not as pinned")]
+    TextureHeader {
+        /// The header field, or `file length`.
+        field: &'static str,
+    },
+    /// The texture array has no such layer.
+    #[error("texture array has no layer {layer}")]
+    Layer {
+        /// The 0-based layer.
+        layer: u32,
+    },
+    /// A focal point is outside the layer.
+    #[error("focal point ({x}, {y}) is outside the layer")]
+    Focus {
+        /// Its x.
+        x: u32,
+        /// Its y.
+        y: u32,
+    },
+    /// The WebP encoder failed.
+    #[error("encoding WebP")]
+    Encode(#[source] image_webp::EncodingError),
 }
