@@ -33,6 +33,30 @@ impl fmt::Display for StageId {
     }
 }
 
+/// The name of a checkpoint, such as `AfterDefence`, as `checkpoint_map.toml` lists it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct CheckpointId(&'static str);
+
+impl CheckpointId {
+    /// The checkpoint named `name`.
+    #[must_use]
+    pub const fn new(name: &'static str) -> Self {
+        Self(name)
+    }
+
+    /// The checkpoint's name.
+    #[must_use]
+    pub const fn name(self) -> &'static str {
+        self.0
+    }
+}
+
+impl fmt::Display for CheckpointId {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(self.0)
+    }
+}
+
 /// An actor of a calculation. Two links that reach the same actor give equal refs.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 #[non_exhaustive]
@@ -130,6 +154,18 @@ impl PassKind {
     }
 }
 
+/// The env a pass runs on: one [`State`](crate::State) of the [`Envs`](crate::Envs) a schedule
+/// runs with.
+///
+/// PoB runs some passes on fresh envs while the main env stays live; only the main env exists
+/// until the pass-validation traces settle the others.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[non_exhaustive]
+pub enum PassEnv {
+    /// The env of the main calculation.
+    Main,
+}
+
 /// A skill of the state, with the id that names it in instance keys.
 ///
 /// Made by [`State::add_skill`](crate::State::add_skill). Refs to two skills with the same id are
@@ -171,15 +207,74 @@ pub struct InvocationId {
 
 impl fmt::Display for InvocationId {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(
-            f,
-            "{}|{}|{}|{}|{}|{}",
-            self.stage,
-            self.actor.name(),
-            self.skill.as_ref().map_or("-", |skill| skill.id.as_str()),
-            self.hand.map_or("-", Hand::name),
-            self.pass.name(),
-            self.occurrence
-        )
+        let Self {
+            stage,
+            actor,
+            skill,
+            hand,
+            pass,
+            occurrence,
+        } = self;
+        let key = (*actor, skill.as_ref(), *hand, *pass, *occurrence);
+        write_key(f, stage.name(), key)
     }
+}
+
+/// The scoped id of one checkpoint capture: `(checkpoint, actor, skill, hand, pass,
+/// occurrence)`.
+///
+/// Displays as a trace instance key, as [`InvocationId`] does. `occurrence` counts, from 1, the
+/// checkpoints of a schedule whose other five fields name the same key; stage invocations do
+/// not count.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub struct CheckpointInstance {
+    /// The checkpoint captured.
+    pub checkpoint: CheckpointId,
+    /// The actor it captures.
+    pub actor: ActorRef,
+    /// The skill it captures for, if any.
+    pub skill: Option<SkillRef>,
+    /// The hand it captures for, if any.
+    pub hand: Option<Hand>,
+    /// The pass it captures in.
+    pub pass: PassKind,
+    /// Which repeat of the key this is, from 1.
+    pub occurrence: NonZeroU32,
+}
+
+impl fmt::Display for CheckpointInstance {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let Self {
+            checkpoint,
+            actor,
+            skill,
+            hand,
+            pass,
+            occurrence,
+        } = self;
+        let key = (*actor, skill.as_ref(), *hand, *pass, *occurrence);
+        write_key(f, checkpoint.name(), key)
+    }
+}
+
+/// The fields of an instance key after its point.
+type KeyFields<'a> = (
+    ActorRef,
+    Option<&'a SkillRef>,
+    Option<Hand>,
+    PassKind,
+    NonZeroU32,
+);
+
+/// Writes `point|actor|skill|hand|pass|occurrence`, with `-` for no skill or hand.
+fn write_key(f: &mut fmt::Formatter<'_>, point: &str, key: KeyFields<'_>) -> fmt::Result {
+    let (actor, skill, hand, pass, occurrence) = key;
+    write!(
+        f,
+        "{point}|{}|{}|{}|{}|{occurrence}",
+        actor.name(),
+        skill.map_or("-", |skill| skill.id.as_str()),
+        hand.map_or("-", Hand::name),
+        pass.name(),
+    )
 }

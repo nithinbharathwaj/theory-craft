@@ -8,10 +8,9 @@ use tc_core::budget::{BudgetLimits, Counter, REQUEST_STAGE, RequestBudget};
 use tc_core::canon;
 use tc_core::model::{ActorLink, ModKind, ModName, Modifier, OutputName, VarId};
 use tc_engine::{
-    ActorRef, CalcError, DiagnosticKind, Hand, InvocationId, OutFamily, PassKind, Schedule,
-    ScheduleProblem, Scope, SkillId, Stage, StageCtx, StageId, State,
+    ActorRef, CalcError, CheckpointId, DiagnosticKind, Envs, Hand, InvocationId, OutFamily,
+    PassEnv, PassKind, Schedule, ScheduleProblem, Scope, SkillId, Stage, StageCtx, StageId, State,
 };
-use tc_moddb::StoreId;
 use tc_moddb::{Precision, QueryCfg};
 
 const ORDER: OutFamily = OutFamily::new("Order");
@@ -65,9 +64,19 @@ fn state(actors: &[ActorRef], budget: &mut RequestBudget) -> State {
     state
 }
 
+fn envs(actors: &[ActorRef], budget: &mut RequestBudget) -> Envs {
+    Envs::new(state(actors, budget))
+}
+
+fn main(envs: &Envs) -> &State {
+    envs.get(PassEnv::Main)
+}
+
 fn one_pass<'s>(stages: &[&'s dyn Stage], budget: &mut RequestBudget) -> Schedule<'s> {
     let mut schedule = Schedule::new();
-    schedule.begin_pass(PassKind::Main, budget).unwrap();
+    schedule
+        .begin_pass(PassKind::Main, PassEnv::Main, budget)
+        .unwrap();
     for stage in stages {
         let scope = Scope::actor(ActorRef::Player);
         schedule.invoke(*stage, scope, budget).unwrap();
@@ -76,14 +85,14 @@ fn one_pass<'s>(stages: &[&'s dyn Stage], budget: &mut RequestBudget) -> Schedul
     schedule
 }
 
-fn order(state: &State) -> Option<f64> {
-    state.stats(ActorRef::Player).unwrap().get(ORDER)
+fn order(envs: &Envs) -> Option<f64> {
+    main(envs).stats(ActorRef::Player).unwrap().get(ORDER)
 }
 
 const LIFE_MOD: &str = r#"{"flags":0,"keywordFlags":0,"name":"Life","type":"BASE","value":1}"#;
 
 /// The sum of base `Life` on `store`, run through the stage's query.
-fn sum_life(ctx: &mut StageCtx<'_>, store: StoreId) -> Result<f64, CalcError> {
+fn sum_life(ctx: &mut StageCtx<'_>, store: tc_moddb::StoreId) -> Result<f64, CalcError> {
     let life = ModName::from_pob("Life");
     let cfg = QueryCfg::default();
     ctx.query(|world, budget| world.sum(store, ModKind::Base, &cfg, &[life], budget))
@@ -98,9 +107,9 @@ fn run_executes_stages_in_written_order_not_name_order() {
     let mut budget = RequestBudget::default();
     let (c, a, b) = (digit("c", 1.0), digit("a", 2.0), digit("b", 3.0));
     let schedule = one_pass(&[&c, &a, &b, &a], &mut budget);
-    let mut state = state(&[ActorRef::Player], &mut budget);
-    schedule.run(&mut state, &mut budget).unwrap();
-    assert_eq!(order(&state), Some(1232.0));
+    let mut envs = envs(&[ActorRef::Player], &mut budget);
+    schedule.run(&mut envs, &mut budget).unwrap();
+    assert_eq!(order(&envs), Some(1232.0));
 }
 
 #[test]
@@ -113,18 +122,19 @@ fn invoke_counts_occurrences_per_key_across_passes_and_skills() {
     let stage = digit("defence", 1.0);
     let mut schedule = Schedule::new();
     for pass in [PassKind::Main, PassKind::FullDps, PassKind::Main] {
-        schedule.begin_pass(pass, &mut budget).unwrap();
+        schedule
+            .begin_pass(pass, PassEnv::Main, &mut budget)
+            .unwrap();
         let scope = Scope::actor(ActorRef::Player);
         schedule.invoke(&stage, scope, &mut budget).unwrap();
         schedule.end_pass(&mut budget).unwrap();
     }
-    schedule.begin_pass(PassKind::Main, &mut budget).unwrap();
+    let main_pass = PassEnv::Main;
+    schedule
+        .begin_pass(PassKind::Main, main_pass, &mut budget)
+        .unwrap();
     for skill in [first.unwrap(), second.unwrap()] {
-        let scope = Scope {
-            skill: Some(skill),
-            hand: Some(Hand::OffHand),
-            ..Scope::actor(ActorRef::Player)
-        };
+        let scope = Scope::in_perform(ActorRef::Player, skill).with_hand(Hand::OffHand);
         schedule.invoke(&stage, scope, &mut budget).unwrap();
     }
     schedule.end_pass(&mut budget).unwrap();
@@ -147,13 +157,13 @@ fn set_stat_of_an_undeclared_family_fails_and_writes_nothing() {
         ctx.set_stat(ActorRef::Player, ORDER, 2.0)
     });
     let schedule = one_pass(&[&stage], &mut budget);
-    let mut state = state(&[ActorRef::Player], &mut budget);
-    let err = schedule.run(&mut state, &mut budget).unwrap_err();
+    let mut envs = envs(&[ActorRef::Player], &mut budget);
+    let err = schedule.run(&mut envs, &mut budget).unwrap_err();
     assert!(matches!(
         err,
         CalcError::UndeclaredWrite { stage, family } if stage.name() == "pools" && family == ORDER
     ));
-    let stats = state.stats(ActorRef::Player).unwrap();
+    let stats = main(&envs).stats(ActorRef::Player).unwrap();
     assert_eq!(stats.iter().collect::<Vec<_>>(), [(LIFE, 1.0)]);
 }
 
@@ -162,17 +172,17 @@ fn run_over_the_step_budget_fails_before_any_stage_runs() {
     let mut budget = RequestBudget::default();
     let stage = digit("a", 1.0);
     let schedule = one_pass(&[&stage, &stage], &mut budget);
-    let mut state = state(&[ActorRef::Player], &mut budget);
+    let mut envs = envs(&[ActorRef::Player], &mut budget);
     let limits = BudgetLimits::default().with(Counter::ScheduleSteps, 3);
     let err = schedule
-        .run(&mut state, &mut RequestBudget::new(limits))
+        .run(&mut envs, &mut RequestBudget::new(limits))
         .unwrap_err();
     let CalcError::BudgetExceeded(exceeded) = err else {
         panic!("not a budget error: {err:?}");
     };
     assert_eq!(exceeded.counter, Counter::ScheduleSteps);
     assert_eq!(exceeded.stage, REQUEST_STAGE);
-    assert_eq!(order(&state), None);
+    assert_eq!(order(&envs), None);
 }
 
 #[test]
@@ -194,9 +204,9 @@ fn stage_work_over_the_budget_names_the_stage_and_counter() {
     for (stage, counter, limit) in cases {
         let mut setup = RequestBudget::default();
         let schedule = one_pass(&[stage], &mut setup);
-        let mut state = state(&[ActorRef::Player], &mut setup);
+        let mut envs = envs(&[ActorRef::Player], &mut setup);
         let mut budget = RequestBudget::new(BudgetLimits::default().with(counter, limit));
-        let err = schedule.run(&mut state, &mut budget).unwrap_err();
+        let err = schedule.run(&mut envs, &mut budget).unwrap_err();
         let CalcError::BudgetExceeded(exceeded) = err else {
             panic!("{counter}: not a budget error: {err:?}");
         };
@@ -219,8 +229,8 @@ fn query_errors_carry_the_stage() {
         Ok(())
     });
     let schedule = one_pass(&[&stage], &mut budget);
-    let mut state = state(&[ActorRef::Player], &mut budget);
-    let err = schedule.run(&mut state, &mut budget).unwrap_err();
+    let mut envs = envs(&[ActorRef::Player], &mut budget);
+    let err = schedule.run(&mut envs, &mut budget).unwrap_err();
     assert!(matches!(
         err,
         CalcError::ModDb { stage: Some(stage), source: tc_moddb::Error::TooManyNames { count: 9 } }
@@ -250,8 +260,10 @@ fn actor_condition_reads_the_aliased_actor_a_stage_wrote() {
         ctx.set_stat(ActorRef::Minion, LIFE, sum)
     });
     let schedule = one_pass(&[&stage], &mut budget);
-    schedule.run(&mut state, &mut budget).unwrap();
-    assert_eq!(state.stats(ActorRef::Minion).unwrap().get(LIFE), Some(7.0));
+    let mut envs = Envs::new(state);
+    schedule.run(&mut envs, &mut budget).unwrap();
+    let minion = main(&envs).stats(ActorRef::Minion).unwrap();
+    assert_eq!(minion.get(LIFE), Some(7.0));
 }
 
 #[test]
@@ -268,11 +280,17 @@ fn schedule_misuse_is_rejected() {
     assert_eq!(problem(outside), ScheduleProblem::RunOutsidePass);
     let unopened = schedule.end_pass(&mut budget);
     assert_eq!(problem(unopened), ScheduleProblem::EndOutsidePass);
-    schedule.begin_pass(PassKind::Main, &mut budget).unwrap();
-    let nested = schedule.begin_pass(PassKind::FullDps, &mut budget);
+    let checkpoint = CheckpointId::new("AfterDefence");
+    let outside = schedule.checkpoint(checkpoint, Scope::actor(ActorRef::Player), &mut budget);
+    assert_eq!(problem(outside), ScheduleProblem::RunOutsidePass);
+    let env = PassEnv::Main;
+    schedule
+        .begin_pass(PassKind::Main, env, &mut budget)
+        .unwrap();
+    let nested = schedule.begin_pass(PassKind::FullDps, env, &mut budget);
     assert_eq!(problem(nested), ScheduleProblem::NestedPass);
-    let mut state = state(&[ActorRef::Player], &mut budget);
-    let unclosed = schedule.run(&mut state, &mut budget);
+    let mut envs = envs(&[ActorRef::Player], &mut budget);
+    let unclosed = schedule.run(&mut envs, &mut budget);
     assert_eq!(problem(unclosed), ScheduleProblem::UnclosedPass);
     assert_eq!(schedule.steps().len(), 1);
 }
@@ -288,10 +306,12 @@ fn identical_runs_give_identical_results() {
     let (a, b) = (digit("a", 1.0), digit("b", 2.0));
     let run = || {
         let mut budget = RequestBudget::default();
-        let mut state = state(&[ActorRef::Enemy, ActorRef::Player], &mut budget);
+        let mut envs = envs(&[ActorRef::Enemy, ActorRef::Player], &mut budget);
         let mut schedule = Schedule::new();
         for pass in [PassKind::Main, PassKind::Main] {
-            schedule.begin_pass(pass, &mut budget).unwrap();
+            schedule
+                .begin_pass(pass, PassEnv::Main, &mut budget)
+                .unwrap();
             for (stage, actor) in [
                 (&b as &dyn Stage, ActorRef::Player),
                 (&report, ActorRef::Enemy),
@@ -305,8 +325,9 @@ fn identical_runs_give_identical_results() {
                 .unwrap();
             schedule.end_pass(&mut budget).unwrap();
         }
-        schedule.run(&mut state, &mut budget).unwrap();
+        schedule.run(&mut envs, &mut budget).unwrap();
         let ids: Vec<_> = schedule.invocations().map(ToString::to_string).collect();
+        let state = main(&envs);
         let stats: Vec<_> = [ActorRef::Player, ActorRef::Enemy]
             .map(|actor| state.stats(actor).unwrap().iter().collect::<Vec<_>>())
             .into();
@@ -319,6 +340,84 @@ fn identical_runs_give_identical_results() {
     assert_eq!(first.1, [vec![(ORDER, 2121.0)], vec![(LIFE, 2.0)]]);
     assert_eq!(first.2.len(), 2);
     assert_eq!(first.2[1].invocation.to_string(), "report|enemy|-|-|main|2");
+}
+
+#[test]
+fn checkpoints_count_their_own_occurrences_apart_from_stage_runs() {
+    let mut budget = RequestBudget::default();
+    let mut state = state(&[ActorRef::Player, ActorRef::Enemy], &mut budget);
+    let main_skill = SkillId::new("MeleeUnarmedPlayer").unwrap();
+    let main_skill = state
+        .add_skill(ActorRef::Player, main_skill, &mut budget)
+        .unwrap();
+    let defence = CheckpointId::new("AfterDefence");
+    let stage = digit("AfterDefence", 1.0);
+    let mut schedule = Schedule::new();
+    for _ in 0..2 {
+        schedule
+            .begin_pass(PassKind::Main, PassEnv::Main, &mut budget)
+            .unwrap();
+        let enemy = Scope::in_perform(ActorRef::Enemy, main_skill.clone());
+        schedule.invoke(&stage, enemy.clone(), &mut budget).unwrap();
+        schedule.checkpoint(defence, enemy, &mut budget).unwrap();
+        schedule.end_pass(&mut budget).unwrap();
+    }
+    let instances: Vec<_> = schedule.checkpoints().map(ToString::to_string).collect();
+    let want = [
+        "AfterDefence|enemy|MeleeUnarmedPlayer|-|main|1",
+        "AfterDefence|enemy|MeleeUnarmedPlayer|-|main|2",
+    ];
+    assert_eq!(instances, want);
+    let last_run = schedule.invocations().last().unwrap();
+    assert_eq!(
+        last_run.to_string(),
+        "AfterDefence|enemy|MeleeUnarmedPlayer|-|main|2"
+    );
+    schedule.run(&mut Envs::new(state), &mut budget).unwrap();
+}
+
+/// The steps fill their first buffer of 4 while the occurrence map still has room, so the failed
+/// invoke is the step push, after the count would have been taken.
+#[test]
+fn invoke_over_the_memory_budget_counts_no_occurrence() {
+    let mut budget = RequestBudget::default();
+    let (a, b, c) = (digit("a", 1.0), digit("b", 2.0), digit("c", 3.0));
+    let mut schedule = Schedule::new();
+    schedule
+        .begin_pass(PassKind::Main, PassEnv::Main, &mut budget)
+        .unwrap();
+    let scope = Scope::actor(ActorRef::Player);
+    for stage in [&a as &dyn Stage, &b, &c] {
+        schedule.invoke(stage, scope.clone(), &mut budget).unwrap();
+    }
+    let mut broke = RequestBudget::new(BudgetLimits::default().with(Counter::Memory, 0));
+    let err = schedule.invoke(&a, scope.clone(), &mut broke).unwrap_err();
+    assert!(
+        matches!(err, CalcError::BudgetExceeded(exceeded) if exceeded.counter == Counter::Memory)
+    );
+    schedule.invoke(&a, scope, &mut budget).unwrap();
+    let last = schedule.invocations().last().unwrap();
+    assert_eq!(last.to_string(), "a|player|-|-|main|2");
+}
+
+#[test]
+fn run_rejects_a_skill_of_another_state() {
+    let mut budget = RequestBudget::default();
+    let mut other = state(&[ActorRef::Player], &mut budget);
+    let id = SkillId::new("MeleeUnarmedPlayer").unwrap();
+    let foreign = other.add_skill(ActorRef::Player, id, &mut budget).unwrap();
+    let stage = digit("a", 1.0);
+    let mut schedule = Schedule::new();
+    schedule
+        .begin_pass(PassKind::Main, PassEnv::Main, &mut budget)
+        .unwrap();
+    let scope = Scope::in_perform(ActorRef::Player, foreign);
+    schedule.invoke(&stage, scope, &mut budget).unwrap();
+    schedule.end_pass(&mut budget).unwrap();
+    let mut envs = envs(&[ActorRef::Player], &mut budget);
+    let err = schedule.run(&mut envs, &mut budget).unwrap_err();
+    assert!(matches!(err, CalcError::UnknownSkill));
+    assert_eq!(order(&envs), None);
 }
 
 #[test]
@@ -335,9 +434,13 @@ fn query_reads_a_skill_mod_list_and_charges_each_mod_scanned() {
         ctx.set_stat(ActorRef::Player, LIFE, sum)
     });
     let schedule = one_pass(&[&stage], &mut budget);
+    let mut envs = Envs::new(state);
     let mut run = RequestBudget::default();
-    schedule.run(&mut state, &mut run).unwrap();
-    assert_eq!(state.stats(ActorRef::Player).unwrap().get(LIFE), Some(2.0));
+    schedule.run(&mut envs, &mut run).unwrap();
+    assert_eq!(
+        main(&envs).stats(ActorRef::Player).unwrap().get(LIFE),
+        Some(2.0)
+    );
     assert_eq!(run.used(Counter::ModEvals), 2);
 }
 
@@ -359,9 +462,13 @@ fn set_stat_mirrors_every_value_into_the_outputs_get_stat_reads() {
         Ok(())
     });
     let schedule = one_pass(&[&stage], &mut budget);
-    let mut state = state(&[ActorRef::Player], &mut budget);
-    schedule.run(&mut state, &mut budget).unwrap();
-    let stats: Vec<_> = state.stats(ActorRef::Player).unwrap().iter().collect();
+    let mut envs = envs(&[ActorRef::Player], &mut budget);
+    schedule.run(&mut envs, &mut budget).unwrap();
+    let stats: Vec<_> = main(&envs)
+        .stats(ActorRef::Player)
+        .unwrap()
+        .iter()
+        .collect();
     assert_eq!(stats, [(LIFE, 3.0), (ORDER, 2.0)]);
 }
 
@@ -372,9 +479,9 @@ fn query_meter_spends_only_mod_evaluations() {
     });
     let mut budget = RequestBudget::default();
     let schedule = one_pass(&[&stage], &mut budget);
-    let mut state = state(&[ActorRef::Player], &mut budget);
+    let mut envs = envs(&[ActorRef::Player], &mut budget);
     let mut run = RequestBudget::default();
-    let err = schedule.run(&mut state, &mut run).unwrap_err();
+    let err = schedule.run(&mut envs, &mut run).unwrap_err();
     assert!(matches!(
         err,
         CalcError::BudgetExceeded(exceeded)
@@ -397,13 +504,13 @@ fn add_mod_reserves_the_heap_of_the_mod_it_stores() {
     });
     let mut budget = RequestBudget::default();
     let schedule = one_pass(&[&stage], &mut budget);
-    let mut state = state(&[ActorRef::Player], &mut budget);
+    let mut envs = envs(&[ActorRef::Player], &mut budget);
     let mut run = RequestBudget::default();
-    schedule.run(&mut state, &mut run).unwrap();
+    schedule.run(&mut envs, &mut run).unwrap();
     assert!(run.used(Counter::Memory) > heap);
     let limits = BudgetLimits::default().with(Counter::Memory, heap - 1);
     let err = schedule
-        .run(&mut state, &mut RequestBudget::new(limits))
+        .run(&mut envs, &mut RequestBudget::new(limits))
         .unwrap_err();
     assert!(
         matches!(err, CalcError::BudgetExceeded(exceeded) if exceeded.counter == Counter::Memory)
