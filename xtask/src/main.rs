@@ -14,7 +14,7 @@ const USAGE: &str = "usage: cargo xtask <deps-check | doc-examples | coverage-ch
                      | harness selftest \
                      | crosscheck <regen --level L4 | install --level L4 | manifest | producers \
                        | repro --runs N [--producer <name>…] \
-                       | run --kind l0-numerics|l0-helpers [--target native|wasm32]> \
+                       | run --kind l0-numerics|l0-helpers|l0-moddb [--target native|wasm32]> \
                      | model-roundtrip [--dir <dump directory>] | data <regen | check> \
                      | trace aggregate [--check] | stages scan [--check] \
                      | headline-keys [--check] | parser-sections [--check] \

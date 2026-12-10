@@ -1172,6 +1172,7 @@ dependencies = [
  "sha2",
  "tc-core",
  "tc-data",
+ "tc-moddb",
  "tc-modparser",
  "thiserror",
  "toml",
