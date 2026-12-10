@@ -1,0 +1,57 @@
+[package]
+name = "tc-fuzz"
+version = "0.0.0"
+edition = "2024"
+license = "MIT"
+publish = false
+
+[package.metadata]
+cargo-fuzz = true
+
+# A workspace of its own, so stable builds of the main workspace never see it.
+[workspace]
+
+[features]
+planted-panic = []
+
+[dependencies]
+libfuzzer-sys = "0.4.13"
+tc-build = { path = "../crates/build" }
+
+[lints.clippy]
+unwrap_used = "deny"
+expect_used = "deny"
+panic = "deny"
+indexing_slicing = "deny"
+
+[profile.release]
+debug = 1
+
+[[bin]]
+name = "xml_parse"
+path = "fuzz_targets/xml_parse.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "build_from_xml"
+path = "fuzz_targets/build_from_xml.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "build_code"
+path = "fuzz_targets/build_code.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "planted_panic"
+path = "fuzz_targets/planted_panic.rs"
+required-features = ["planted-panic"]
+test = false
+doc = false
+bench = false
