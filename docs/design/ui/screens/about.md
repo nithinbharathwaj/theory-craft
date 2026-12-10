@@ -19,19 +19,19 @@ It carries the legal credit and the one place the project asks for support.
 ## Layout (all widths: one column, at most 68ch, centred)
 
 ```
-ABOUT THEORY-CRAFT                                         display-title
+About theory-craft                                         title-screen
 
 theory-craft is a free, open-source build planner for Path of Exile 2.        body
 theory-craft is a fan-made tool, not affiliated with or endorsed by           body, text.primary
 Grinding Gear Games.
 
-VERSION                                                    overline
+Version                                                    title-small
 App        1.4.0 (a1b2c3d)                                 definition list, code for hashes
 Data       Path of Building PoE2 0ed218c5 · tree 0_5
-Game art   Package pob-0ed218c5 · loaded  /  Not loaded (simplified graphics)
+Game art   Class art pob-0ed218c5 · loaded  /  Not loaded (simplified graphics)
 Engine     WASM · ready
 
-CREDITS                                                    overline
+Credits                                                    title-small
 Grinding Gear Games ……
 Path of Building Community ……
 Fonts ……
@@ -42,6 +42,8 @@ Support the project ↗                                      Link, caption size,
 ```
 
 There is no hero art and no logo of any kind except our own wordmark, which is already in the top bar.
+The Start page and the class and ascendancy steps carry a one-line art credit of their own (see
+[class-art.md](../class-art.md#credit-and-disclaimer)); About holds the full credit.
 
 ## Content and copy
 
@@ -58,16 +60,17 @@ There is no hero art and no logo of any kind except our own wordmark, which is a
 |---|---|
 | App | Semver plus a short commit hash (`code`) |
 | Data | "Path of Building PoE2 {sha8} · tree {version}" |
-| Game art | "Package pob-{sha8} · loaded" / "Not loaded (simplified graphics)", with a Switch "Use game art" |
+| Game art | "Class art pob-{sha8} · loaded" (M1; "Package pob-{sha8} · loaded" once the M4-01 package also loads) / "Not loaded (simplified graphics)", with a Switch "Use game art" |
 | Engine | "WASM · ready" / "· restarted {n} times this session" |
 
 Plus a "Copy version info" icon button, which copies these lines for bug reports.
 
 **Credits**
 - **Grinding Gear Games.** "Path of Exile 2 and its game art are the property of Grinding Gear Games.
-  Game art shown in theory-craft (passive tree, gem and slot images) comes from the files exported by
-  Path of Building and is used in a free fan tool. theory-craft is not affiliated with or endorsed by
-  Grinding Gear Games."
+  Game art shown in theory-craft (class and ascendancy art, passive tree, gem and slot images) comes
+  from the files published by Path of Building and is used in a free fan tool. theory-craft is not
+  affiliated with or endorsed by Grinding Gear Games." Where the class art comes from is in
+  [class-art.md](../class-art.md).
 - **Path of Building Community.** "Calculations follow Path of Building Community (PoE2), MIT
   licence, and are checked against it continuously." The link goes to its repository.
 - **Fonts.** "Cinzel, Source Sans 3, Cormorant Garamond and Source Code Pro, under the SIL Open Font

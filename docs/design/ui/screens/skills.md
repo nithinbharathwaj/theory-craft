@@ -42,7 +42,7 @@ Route `/b/:id/skills`. View in M4 (imported gems); editing in M5-25.
   - on the right, Spirit reserved or the cost in `caption`, tabular.
   - A disabled skill uses the GemChip disabled treatment and the Tag "Off".
 - **Detail** (right):
-  - The heading is the skill name in `display-panel`, with a "Main skill" toggle button (star).
+  - The heading is the skill name in `name`, with a "Main skill" toggle button (star).
   - The gems are listed as full GemChips, the active gem first, then the supports.
   - Then come options: "Enabled", "Include in Full DPS", "Count" (Number input) and the skill part
     Select where the skill has parts.
