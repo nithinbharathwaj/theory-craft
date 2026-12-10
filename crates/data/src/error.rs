@@ -60,6 +60,9 @@ pub enum Error {
         /// What is wrong there.
         problem: RecordProblem,
     },
+    /// The tree file's `treeVersion` is not the manifest's `tree_version`.
+    #[error("tree file is not of the manifest's tree version")]
+    TreeVersion,
     /// The data holds another number of items than the manifest counts.
     #[error("data has {found} {counted}; the manifest counts {listed}")]
     Count {
