@@ -262,7 +262,7 @@ fn m1_20(data: &'static GameData) -> [Box<dyn Stage>; 4] {
 
 #[test]
 fn slice_m1_20_resistance_and_defence_keys_match_every_golden_byte_for_byte() {
-    for name in ["M1-20", "M1-20-armour-defense"] {
+    for name in ["M1-20", "M1-20-armour-defense", "M1-20-no-armour-defense"] {
         let failures = slice_failures(name, m1_20);
         assert!(failures.is_empty(), "{name}: {failures:#?}");
     }
@@ -270,7 +270,13 @@ fn slice_m1_20_resistance_and_defence_keys_match_every_golden_byte_for_byte() {
 
 #[test]
 fn after_defence_instance_matches_pob_defence_exit_on_every_m1_perform_key() {
-    for name in ["M1-18", "M1-19", "M1-20", "M1-20-armour-defense"] {
+    for name in [
+        "M1-18",
+        "M1-19",
+        "M1-20",
+        "M1-20-armour-defense",
+        "M1-20-no-armour-defense",
+    ] {
         let failures = failures_against(name, m1_20, pob_defence_exit);
         assert!(failures.is_empty(), "{name}: {failures:#?}");
     }

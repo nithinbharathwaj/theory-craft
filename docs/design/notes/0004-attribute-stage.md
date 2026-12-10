@@ -167,8 +167,9 @@ Behaviour reference (PoB @ 0ed218c5): `CalcDefence.lua` `calcs.defence`, the res
 (`:1137-1200`) and the primary defences (`:1201-1476`). Done is slice `M1-20` (41 resistance
 outputs, the defences, `Gear:*`, `ArmourDefense`, the recovery cap and the evasion ratings exact;
 `CappingES` and `…ResistMax` absent) and slice `M1-20-armour-defense` (`RawArmourDefense`, which
-PoB writes only under an `ArmourDefense` mod) with no diagnostic, and the `AfterDefence` capture
-equal to PoB's `defence.exit` on the keys of those slices and of `M1-18` and `M1-19`.
+PoB writes only under an `ArmourDefense` mod, and which slice `M1-20-no-armour-defense` keeps
+absent for the other fixtures) with no diagnostic, and the `AfterDefence` capture equal to
+PoB's `defence.exit` on the keys of those slices and of `M1-18` and `M1-19`.
 
 - **Stages.** `defence.resists` (`perform::Resistances`, writes `Resistances`) and
   `defence.base_defences` (`perform::BaseDefences`, writes `Defences`) fill their slots after the
@@ -205,10 +206,10 @@ equal to PoB's `defence.exit` on the keys of those slices and of `M1-18` and `M1
   resistances run first; when gear brings it, a guard (a test, or a declared read of
   `ChaosResist` by the base-defence stage) must keep that order.
 - **Tests.** `crates/engine/tests/{resistances,base_defences}.rs` on hand-built ModDbs, through
-  the shared runner `tests/common/stage.rs`; `m1_slices.rs` runs slices `M1-20` and
-  `M1-20-armour-defense` with the four real stages, and compares the `AfterDefence` capture with
-  the `defence.exit` capture of the trace on every key of those slices and of `M1-18` and
-  `M1-19`. Two tree fixtures reach the branches the other goldens leave at 0: a Tactician with
+  the shared runner `tests/common/stage.rs`; `m1_slices.rs` runs slices `M1-20`,
+  `M1-20-armour-defense` and `M1-20-no-armour-defense` with the four real stages, and compares
+  the `AfterDefence` capture with the `defence.exit` capture of the trace on every key of those
+  slices and of `M1-18` and `M1-19`. Two tree fixtures reach the branches the other goldens leave at 0: a Tactician with
   Evasion Rating gained as Armour, Defend with 200% of Armour and totem resistances, and an
   Acolyte of Chayula with doubled Chaos Resistance (a `MORE` mod under a multiplier with a
   global limit), its raised maximum and Life converted to Energy Shield, at a level where
