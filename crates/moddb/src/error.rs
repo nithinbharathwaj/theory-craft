@@ -38,9 +38,18 @@ pub enum Error {
     /// A scaled value table names its scaled key by something other than a string.
     #[error("keyOfScaledMod is not a string")]
     ScaledKey,
-    /// A mod has tags, which this crate does not evaluate yet (PLAN M1-08).
-    #[error("tagged mods are not evaluated yet")]
+    /// `MergeMod` would have to compare two mods' tags, which needs PoB's `formatTag`.
+    #[error("comparing tagged mods is not supported")]
     TaggedMod,
+    /// A mod has a tag this crate does not evaluate.
+    #[error("tag not evaluated: {problem}")]
+    UnknownTag {
+        /// Why the tag is not evaluated.
+        problem: TagProblem,
+    },
+    /// Tag evaluation nested deeper than 32 levels, as a mod whose tags read its own name does.
+    #[error("tag evaluation nests deeper than 32 levels")]
+    TooDeep,
     /// A stat PoB derives from skill state, which this crate does not hold.
     #[error("stat needs skill state")]
     SkillStateStat,
@@ -84,4 +93,22 @@ pub enum Operation {
     /// Comparing values with 0 in `SumNegativeValues`.
     #[error("SumNegativeValues")]
     SumNegative,
+    /// Adding a value to a global limit's running total in `EvalMod`.
+    #[error("a global limit")]
+    GlobalLimit,
+}
+
+/// Why [`Error::UnknownTag`] does not evaluate a tag.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
+#[non_exhaustive]
+pub enum TagProblem {
+    /// The tag's `type` is missing or names no PoB tag type.
+    #[error("unrecognised type")]
+    UnrecognisedType,
+    /// A PoB tag type that this crate does not evaluate yet (PLAN M2-06).
+    #[error("kind not evaluated yet")]
+    Deferred,
+    /// A field of the tag does not fit its kind.
+    #[error("a field does not fit its kind")]
+    UnexpectedShape,
 }
