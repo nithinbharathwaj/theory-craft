@@ -1,12 +1,17 @@
-import { Route, Routes } from "react-router";
+import { Navigate, Route, Routes } from "react-router";
 
+import { BuildPage } from "../features/build/BuildPage.tsx";
+import { ImportPage } from "../features/import/ImportPage.tsx";
 import { Shell } from "./Shell.tsx";
+import { StatusBar } from "./StatusBar.tsx";
 
 export function App() {
   return (
-    <Shell>
+    <Shell status={<StatusBar />}>
       <Routes>
-        <Route path="/" element={<h1 className="display-hero">Plan your build</h1>} />
+        <Route path="/" element={<ImportPage />} />
+        <Route path="/b/:buildId" element={<BuildPage />} />
+        <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
     </Shell>
   );

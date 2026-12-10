@@ -1,0 +1,32 @@
+.samples {
+  position: relative;
+}
+
+.list {
+  position: absolute;
+  top: calc(100% + var(--tc-space-1));
+  left: 0;
+  z-index: var(--tc-zIndex-popover);
+  display: grid;
+  gap: var(--tc-space-1);
+  min-width: 320px;
+  padding: var(--tc-space-2);
+  background: var(--tc-color-surface-overlay);
+  border-radius: var(--tc-radius-sm);
+  box-shadow: var(--tc-elevation-3);
+}
+
+.list button {
+  width: 100%;
+  justify-content: flex-start;
+}
+
+.list[hidden] {
+  display: none;
+}
+
+@media (forced-colors: active) {
+  .list {
+    border: var(--tc-borderWidth-hairline) solid CanvasText;
+  }
+}
