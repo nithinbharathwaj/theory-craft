@@ -682,39 +682,71 @@ Further lines in the same file, for example:
 <!-- example: id=moddb schema=l0-moddb.v1 owner=M1-06 -->
 ```json
 {
-  "id": "moddb#000001",
+  "id": "moddbt#actor-001",
+  "subset": "M1",
   "actors": {
-    "player": {"links": {"enemy": "enemy", "minion": "minion1"}, "stats": {"Life": "4059000000000000"}, "conditions": {"FullLife": true}, "multipliers": {"PowerCharge": "4008000000000000"}},
-    "enemy": {"links": {"enemy": "player"}, "stats": {}, "conditions": {"Shocked": true}, "multipliers": {}},
-    "minion1": {"links": {"parent": "player", "enemy": "enemy"}, "stats": {}, "conditions": {}, "multipliers": {}}
+    "enemy": {"links": {"enemy": "player", "player": "player"}, "modDB": "enemy.base"},
+    "minion1": {"links": {"enemy": "enemy", "parent": "player"}, "modDB": "minion1.base"},
+    "player": {"links": {"enemy": "enemy", "minion": "minion1", "player": "player"}, "modDB": "player.base"}
   },
-  "dbs": {"player.base": {"actor": "player", "parent": null}, "player.skill": {"actor": "player", "parent": "player.base"}, "enemy.base": {"actor": "enemy", "parent": null}, "minion1.base": {"actor": "minion1", "parent": null}},
+  "dbs": {
+    "enemy.base": {"actor": "enemy", "class": "ModDB"},
+    "minion1.base": {"actor": "minion1", "class": "ModDB"},
+    "player.base": {"actor": "player", "class": "ModDB"},
+    "player.skill": {"actor": "player", "class": "ModList", "parent": "player.base"}
+  },
   "ops": [
-    {"op": "NewMod", "db": "player.base", "mod": {"name": "Damage", "type": "INC", "value": "4034000000000000", "flags": "0000000000000000", "keywordFlags": "0000000000000000", "source": "Tree:1", "tags": [{"type": "ActorCondition", "actor": "enemy", "var": "Shocked"}]}},
-    {"op": "ReplaceMod", "db": "player.base", "mod": {"name": "Damage", "type": "INC", "value": "403e000000000000", "flags": "0000000000000000", "keywordFlags": "0000000000000000", "source": "Tree:1", "tags": [{"type": "ActorCondition", "actor": "enemy", "var": "Shocked"}]}, "result": true},
-    {"op": "query", "db": "player.skill", "fn": "Sum", "type": "INC", "cfg": {"flags": "0000000000000004", "keywordFlags": "0000000000000000", "source": null, "skillName": null, "slotName": null, "skillTypes": []}, "names": ["Damage"], "result": {"t": "f64", "v": "403e000000000000"}},
-    {"op": "query", "db": "minion1.base", "fn": "GetCondition", "names": ["FullLife"], "actor_lookup": "parent", "result": {"t": "bool", "v": true}}
+    {"actor": "player", "op": "SetStat", "stat": "Life", "value": 100},
+    {"db": "player.base", "op": "SetCondition", "value": true, "var": "FullLife"},
+    {"db": "enemy.base", "op": "SetCondition", "value": true, "var": "Shocked"},
+    {"db": "player.base", "op": "SetMultiplier", "value": 3, "var": "PowerCharge"},
+    {"db": "player.base", "mod": {"#1": {"actor": "enemy", "type": "ActorCondition", "var": "Shocked"}, "flags": 0, "keywordFlags": 0, "name": "Damage", "source": "Tree:1", "type": "INC", "value": 20}, "op": "NewMod"},
+    {"db": "player.base", "mod": {"#1": {"actor": "enemy", "type": "ActorCondition", "var": "Shocked"}, "flags": 0, "keywordFlags": 0, "name": "Damage", "source": "Tree:1", "type": "INC", "value": 30}, "op": "ReplaceMod", "result": {"t": "bool", "v": true}},
+    {"cfg": {"flags": 4}, "db": "player.skill", "fn": "Sum", "names": ["Damage"], "op": "query", "result": {"class": "finite", "t": "f64", "v": "403e000000000000"}, "type": "INC"},
+    {"actor_lookup": "parent", "db": "minion1.base", "fn": "GetCondition", "names": ["FullLife"], "op": "query", "result": {"t": "bool", "v": true}}
   ]
 }
 ```
 
-- **Actors and links.** Each actor has named `links` (`enemy`, `parent`, `minion`). An
-  actor-qualified tag (`ActorCondition`, actor-scoped `Multiplier`, `PerStat`, `StatThreshold`)
-  resolves its actor as PoB's `getActor` does: `player` through `player`, then `parent.player`, then
-  `enemy.player`; any other name through the link of that name. A missing link makes the tag not
-  match, as in PoB. Several links may point to the same actor (aliasing).
-- Ops are applied in order. Mutations: `NewMod`, `ReplaceMod`, `ConvertMod`, `ScaleAddMod`,
-  `AddList`, `AddDB`, `SetCondition`, `SetMultiplier`, `SetStat`.
+- **Encoding.** A record is the canonical nested encoding (§3.3) of one case, so its keys are
+  sorted and nothing is `null`: an absent field is PoB's `nil`, and an empty table is
+  `{"$t":"empty"}`. Inputs (mods, cfgs, values) are canonical; results are typed (below). `seed`
+  is set on generated records; `subset` is described under **Subsets**.
+- **Actors and links.** Each actor names its `modDB` and its `links` (`player`, `parent`, `enemy`,
+  `minion`, `partyMembers`). An actor-qualified tag (`ActorCondition`, actor-scoped `Multiplier`,
+  `MultiplierThreshold`, `PerStat`, `PercentStat`) resolves its actor as PoB's `getActor` does:
+  `player` through `player`, then `parent.player`, then `enemy.player`; any other name through the
+  link of that name. A missing link makes the tag not match, as in PoB. Several links may point to
+  the same actor (aliasing).
+- **DBs.** Each DB has an `actor`, a `class` (`ModDB` or `ModList`) and an optional `parent`, which
+  has the same actor. The classes differ: a `ModList` sums without global limits, its `Sum` matches
+  `cfg.source` by category only where a `ModDB`'s also accepts the full source, and its
+  `ConvertMod` sets no `converted` mark. Conditions and multipliers belong to a DB, as
+  they do in PoB; stats belong to the actor (`actor.output`).
+- Ops are applied in order. Mutations: `NewMod`, `ReplaceMod`, `ConvertMod` (with `old_name`),
+  `ScaleAddMod` (with `scale` and `roundToNearest`), `AddList`, `AddDB` (`from` a `ModDB`),
+  `SetCondition`, `SetMultiplier` (on a DB), `SetStat` (on an actor). `ReplaceMod` and `ConvertMod`
+  record whether an existing mod matched; when none did, the mod was added to `db`.
 - Queries: `Sum`, `More`, `Flag`, `Override`, `List`, `Tabulate`, `Max`, `HasMod`, `GetCondition`,
-  `GetMultiplier`, `GetStat`, `EvalMod`, `CalcVal`, `CalcMod`. A query may set `actor_lookup` to
-  route through a link first.
-- Every op that returns something records `result` as a typed value (§8.1), extended with
-  structured values for collection results, in PoB's order:
-  - `List` → `{"t": "list", "v": [<value>, …]}`, each element a typed value or a canonical nested
-    table (§3.3);
-  - `Tabulate` → `{"t": "tabulate", "v": [{"value": <typed>, "mod": <canonical mod>}, …]}`;
-  - `Override` → a typed value or `{"t": "nil"}`; `Flag`, `HasMod`, `GetCondition` → `bool`.
-- **Targeted fixtures** (`golden/L0/moddb_targeted.jsonl`, ids `moddbt#…`) cover:
+  `GetMultiplier`, `GetStat`, `EvalMod`, `CalcVal` (`calcLib.val`), `CalcMod` (`calcLib.mod`).
+  `names` holds the mod names in argument order (one var or stat for `GetCondition`,
+  `GetMultiplier`, `GetStat` and `CalcVal`); `type` is the mod type for `Sum`, `HasMod` and
+  `Tabulate` (absent: every type); `noMod` is the third argument of `GetCondition` and
+  `GetMultiplier`; `EvalMod` evaluates its `mod`. An absent `cfg` is `nil`. A query may set
+  `actor_lookup` to run on the `modDB` of the actor that link resolves to.
+- Every op that returns something records `result` as a typed value (§8.1), extended with `str`,
+  `table` (a canonical nested table) and structured values for collections, in PoB's order:
+  - `List` → `{"t": "list", "v": [<typed>, …]}`;
+  - `Tabulate` → `{"t": "tabulate", "v": [{"value": <typed>, "mod": <canonical mod>}, …]}`. A mod
+    that `ConvertMod` marked has `"converted": true` beside it, not inside it;
+  - an empty list is `"v": {"$t":"empty"}`;
+  - results are recorded as PoB returns them: `Flag` and `Override` give `nil` when nothing
+    matched, and `GetCondition` gives `nil`, `false` or `true`.
+- Generated cases (`moddb#NNNNNN`) come from fixed seeds. A case on which PoB raises a Lua error
+  (for example a source-less mod under a `cfg.source` filter outside a `ModDB`'s `Sum`) is drawn again from
+  the next seed, so no record contains an error. The generator keeps tag evaluation finite: a mod
+  named `Condition:<v>` or `Multiplier:<v>` only reads lower-ranked vars.
+- **Targeted fixtures** (`golden/L0/moddb_targeted.jsonl`, ids `moddbt#<group>-NNN`) cover:
   - OVERRIDE precedence;
   - ReplaceMod falling back to the parent;
   - parent lookup with `noMod`;
@@ -722,8 +754,11 @@ Further lines in the same file, for example:
   - `limit` and `limitTotal`; `globalLimit` interactions (M2 subset);
   - adversarial FP insertion sequences (for example `[1e16, 1, -1e16]`) against PoB's own traversal
     order.
-- **Subsets.** The M1 subset is the slice `L0-M1` (§6), listed by record id. It excludes tags and
-  interactions scheduled for M2 (`globalLimit` and the M2-06 tags). The M2 subset is all records.
+- **Files.** `gen_l0` writes `moddb-NNNN.jsonl` (1,000 generated records each),
+  `moddb_targeted.jsonl`, the slice `L0-M1.toml` and `summary.json` under `.cache/harness/gen_l0/`.
+- **Subsets.** `subset` is `M2` when a mod in the record, nested mods included, has a tag kind
+  that M1 does not evaluate (the M2-06 tags) or a `globalLimit`; otherwise `M1`. The M1 subset is
+  the slice `L0-M1` (§6), listed by record id. The M2 subset is all records.
 
 ### 8.3 Other levels
 
