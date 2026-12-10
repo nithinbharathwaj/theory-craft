@@ -2,6 +2,9 @@ import { z } from "zod";
 
 export type BuildFormat = "code" | "xml";
 
+export const MAX_CODE_BYTES = 2 * 1024 * 1024;
+export const MAX_XML_BYTES = 16 * 1024 * 1024;
+
 export interface BuildText {
   readonly format: BuildFormat;
   readonly text: string;

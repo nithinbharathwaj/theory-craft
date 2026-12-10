@@ -1,4 +1,4 @@
-import { type DragEvent, useState } from "react";
+import { type DragEvent, useRef, useState } from "react";
 
 const ACCEPTED = /\.(xml|txt)$/i;
 
@@ -16,28 +16,36 @@ export interface FileDrop {
   };
 }
 
-export function useFileDrop(enabled: boolean, onText: (text: string) => void): FileDrop {
+export function useFileDrop(enabled: boolean, onFile: (file: File) => void): FileDrop {
   const [dragging, setDragging] = useState(false);
-  const over = (event: DragEvent) => {
-    if (!enabled || !hasFiles(event)) return;
+  const depth = useRef(0);
+  const accepts = (event: DragEvent) => {
+    if (!enabled || !hasFiles(event)) return false;
     event.preventDefault();
-    setDragging(true);
+    return true;
   };
   return {
     dragging,
     handlers: {
-      onDragEnter: over,
-      onDragOver: over,
+      onDragEnter: (event) => {
+        if (!accepts(event)) return;
+        depth.current += 1;
+        setDragging(true);
+      },
+      onDragOver: (event) => {
+        accepts(event);
+      },
       onDragLeave: () => {
-        setDragging(false);
+        depth.current = Math.max(0, depth.current - 1);
+        if (depth.current === 0) setDragging(false);
       },
       onDrop: (event) => {
+        depth.current = 0;
+        setDragging(false);
         if (!hasFiles(event)) return;
         event.preventDefault();
-        setDragging(false);
         const file = event.dataTransfer.files[0];
-        if (!enabled || file === undefined || !ACCEPTED.test(file.name)) return;
-        file.text().then(onText, () => undefined);
+        if (enabled && file !== undefined && ACCEPTED.test(file.name)) onFile(file);
       },
     },
   };
