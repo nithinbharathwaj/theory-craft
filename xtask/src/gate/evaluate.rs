@@ -1,5 +1,6 @@
 //! `cargo xtask gate evaluate`: verifies the results against the exact plan and the PR as it is
-//! now, writes `report.md` and publishes `crosscheck/gate` for the plan's head SHA
+//! now, applies the coverage drop rule against BASE (ADR-0005 §3), writes `report.md`, publishes
+//! `crosscheck/gate` for the plan's head SHA and posts the report as the sticky PR comment
 //! (docs/design/crosscheck.md §14.2, job `evaluate`).
 //!
 //! A moved head or base makes the run stale: nothing is written or published, and the job exits
@@ -15,9 +16,10 @@ use tc_crosscheck::driver::results::{RESULTS_CAP, Results, verify};
 use tc_crosscheck::driver::{excerpt, sha256_hex};
 
 use super::collect::CANDIDATE_CAP;
-use super::github::{Api, GhCli, observe, post_status};
+use super::github::{Api, GhCli, observe, post_status, upsert_comment};
 use super::read_file_capped;
 use super::report::{Verdict, render};
+use crate::coverage_check::{self, Delta};
 use crate::flags::Flags;
 
 const FLAGS: &[&str] = &[
@@ -29,6 +31,8 @@ const FLAGS: &[&str] = &[
     "plan-sha256",
     "results",
     "candidate",
+    "coverage-base",
+    "coverage-candidate",
     "report",
 ];
 
@@ -51,6 +55,12 @@ pub struct Evaluate {
     pub results: PathBuf,
     /// The downloaded `candidate-bin` binary.
     pub candidate: PathBuf,
+    /// The checkout both coverage reports were measured in: their file names are under it.
+    pub workspace: PathBuf,
+    /// The `cargo llvm-cov` summary of BASE, measured by BASE code in this run.
+    pub coverage_base: PathBuf,
+    /// The `cargo llvm-cov` summary of the PR, measured by PR code in this run.
+    pub coverage_candidate: PathBuf,
     /// Where to write `report.md`.
     pub report: PathBuf,
 }
@@ -64,9 +74,9 @@ pub enum Decision {
     Published(Verdict),
 }
 
-/// Parses the flags and evaluates through `gh`. Fails the job unless the gate passed or the run
-/// is stale.
-pub fn run(args: &[&str]) -> Result<()> {
+/// Parses the flags and evaluates through `gh`, with `root` as the coverage reports' workspace.
+/// Fails the job unless the gate passed or the run is stale.
+pub fn run(root: &Path, args: &[&str]) -> Result<()> {
     let flags = Flags::parse(args, FLAGS)?;
     let job = Evaluate {
         repository: flags.get("repository")?.to_owned(),
@@ -77,6 +87,9 @@ pub fn run(args: &[&str]) -> Result<()> {
         plan_sha256: flags.get("plan-sha256")?.to_owned(),
         results: flags.path("results")?,
         candidate: flags.path("candidate")?,
+        workspace: root.to_path_buf(),
+        coverage_base: flags.path("coverage-base")?,
+        coverage_candidate: flags.path("coverage-candidate")?,
         report: flags.path("report")?,
     };
     match evaluate(&GhCli, &job)? {
@@ -123,10 +136,11 @@ pub fn evaluate(api: &impl Api, job: &Evaluate) -> Result<Decision> {
         let unmoved = identity.head_sha == now.head_sha && identity.base_sha == now.base_sha;
         ensure!(unmoved, "{err}, and the PR has moved; publishing nothing");
     }
-    let (verdict, report) = match check(&plan_bytes, job, &now) {
-        Ok(results) => {
-            let verdict = score(&results);
-            let report = render(identity, &verdict, Some((&plan, &results)));
+    let checked = check(&plan_bytes, job, &now).and_then(|results| Ok((results, coverage(job)?)));
+    let (verdict, report) = match checked {
+        Ok((results, deltas)) => {
+            let verdict = score(&results, &deltas);
+            let report = render(identity, &verdict, Some((&plan, &results, &deltas)));
             (verdict, report)
         }
         Err(reason) => {
@@ -135,7 +149,7 @@ pub fn evaluate(api: &impl Api, job: &Evaluate) -> Result<Decision> {
             (verdict, report)
         }
     };
-    fs::write(&job.report, report).context("writing report.md")?;
+    fs::write(&job.report, &report).context("writing report.md")?;
     post_status(
         api,
         &job.repository,
@@ -143,6 +157,7 @@ pub fn evaluate(api: &impl Api, job: &Evaluate) -> Result<Decision> {
         verdict.state(),
         &verdict.description(),
     )?;
+    upsert_comment(api, &job.repository, identity.pr_number, &report)?;
     Ok(Decision::Published(verdict))
 }
 
@@ -162,12 +177,27 @@ fn check(plan_bytes: &[u8], job: &Evaluate, now: &Observed) -> Result<Results, S
     }
 }
 
+/// The floored crates' coverage deltas between the BASE and PR reports. A missing or invalid
+/// report is a rejection reason, as an excerpt.
+fn coverage(job: &Evaluate) -> Result<Vec<Delta>, String> {
+    let read = |what: &str, path: &Path| {
+        coverage_check::read(&job.workspace, path)
+            .map_err(|e| excerpt(&format!("{what} coverage report: {e:#}")))
+    };
+    let base = read("BASE", &job.coverage_base)?;
+    let candidate = read("PR", &job.coverage_candidate)?;
+    Ok(coverage_check::deltas(&base, &candidate))
+}
+
 /// No comparator is in BASE yet (PLAN M0-07), so no item can pass: an `ERROR` is a non-pass and
-/// an answer cannot be scored. Only an empty selection passes.
-fn score(results: &Results) -> Verdict {
-    match results.items.len() {
-        0 => Verdict::Pass,
-        not_passing => Verdict::Fail(not_passing),
+/// an answer cannot be scored. An empty selection passes unless a floored crate's coverage
+/// dropped.
+fn score(results: &Results, deltas: &[Delta]) -> Verdict {
+    let dropped = deltas.iter().filter(|delta| delta.dropped()).count();
+    match (results.items.len(), dropped) {
+        (0, 0) => Verdict::Pass,
+        (0, dropped) => Verdict::CoverageDropped(dropped),
+        (not_passing, _) => Verdict::Fail(not_passing),
     }
 }
 
@@ -181,6 +211,15 @@ mod tests {
     use crate::git::tests::{Scratch, scratch};
 
     const CANDIDATE: &[u8] = b"\x7fELF candidate";
+
+    /// A `cargo llvm-cov` summary with `covered` of 1,000 lines in `crates/core` under `/ws`.
+    fn coverage_report(covered: u64) -> String {
+        serde_json::json!({ "data": [{ "files": [{
+            "filename": "/ws/crates/core/src/lib.rs",
+            "summary": { "lines": { "count": 1000, "covered": covered } },
+        }] }] })
+        .to_string()
+    }
 
     /// Writes `plan` and results answering it, edited by `edit`, plus a candidate, into a scratch
     /// directory; returns it and the job for PR 7, run 100, attempt 1.
@@ -213,6 +252,8 @@ mod tests {
         )
         .unwrap();
         fs::write(dir.join("tc"), CANDIDATE).unwrap();
+        fs::write(dir.join("base.json"), coverage_report(950)).unwrap();
+        fs::write(dir.join("pr.json"), coverage_report(950)).unwrap();
         let job = Evaluate {
             repository: "owner/theory-craft".to_owned(),
             pr_number: 7,
@@ -222,6 +263,9 @@ mod tests {
             plan_sha256,
             results: dir.join("results.json"),
             candidate: dir.join("tc"),
+            workspace: PathBuf::from("/ws"),
+            coverage_base: dir.join("base.json"),
+            coverage_candidate: dir.join("pr.json"),
             report: dir.join("report.md"),
         };
         (tmp, job)
@@ -231,12 +275,13 @@ mod tests {
         FakeApi::pr(&"a".repeat(40), &"b".repeat(40))
     }
 
-    /// The single status published, as `(sha, state)`.
+    /// The statuses published, as `(sha, state)`.
     fn published(api: &FakeApi) -> Vec<(String, String)> {
         let posts = api.posts.borrow();
         let state = |fields: &[(String, String)]| fields[0].1.clone();
         posts
             .iter()
+            .filter(|(path, _)| path.contains("/statuses/"))
             .map(|(path, fields)| (path.rsplit('/').next().unwrap().to_owned(), state(fields)))
             .collect()
     }
@@ -386,5 +431,77 @@ mod tests {
         assert!(err.to_string().contains("the PR has moved"), "{err}");
         assert!(api.posts.borrow().is_empty());
         assert!(!job.report.exists());
+    }
+
+    fn empty_plan() -> Plan {
+        Plan {
+            items: vec![],
+            files: vec![],
+            ..plan()
+        }
+    }
+
+    #[test]
+    fn evaluate_coverage_drop_over_half_a_point_fails_the_gate() {
+        let (_tmp, job) = job("eval-coverage-drop", &empty_plan(), |_| ());
+        fs::write(&job.coverage_candidate, coverage_report(944)).unwrap();
+        let api = unmoved();
+        assert_eq!(
+            evaluate(&api, &job).unwrap(),
+            Decision::Published(Verdict::CoverageDropped(1))
+        );
+        assert_eq!(published(&api), [("a".repeat(40), "failure".to_owned())]);
+        let report = fs::read_to_string(&job.report).unwrap();
+        assert!(
+            report.contains("| core | 95.00% → 94.40% | DROPPED over 0.5 pp |\n"),
+            "{report}"
+        );
+    }
+
+    #[test]
+    fn evaluate_coverage_drop_of_half_a_point_passes() {
+        let (_tmp, job) = job("eval-coverage-edge", &empty_plan(), |_| ());
+        fs::write(&job.coverage_candidate, coverage_report(945)).unwrap();
+        let api = unmoved();
+        assert_eq!(
+            evaluate(&api, &job).unwrap(),
+            Decision::Published(Verdict::Pass)
+        );
+        let report = fs::read_to_string(&job.report).unwrap();
+        assert!(
+            report.contains("| core | 95.00% → 94.50% | ok |\n"),
+            "{report}"
+        );
+    }
+
+    #[test]
+    fn evaluate_missing_coverage_report_is_rejected() {
+        for side in ["base.json", "pr.json"] {
+            let (tmp, job) = job("eval-coverage-missing", &empty_plan(), |_| ());
+            fs::remove_file(tmp.path().join(side)).unwrap();
+            let api = unmoved();
+            let decision = evaluate(&api, &job).unwrap();
+            assert!(
+                matches!(&decision, Decision::Published(Verdict::Rejected(r)) if r.contains("coverage report")),
+                "{side}: {decision:?}"
+            );
+            assert_eq!(published(&api), [("a".repeat(40), "failure".to_owned())]);
+        }
+    }
+
+    #[test]
+    fn evaluate_posts_the_report_as_the_sticky_comment() {
+        let (_tmp, job) = job("eval-comment", &empty_plan(), |_| ());
+        let api = unmoved();
+        evaluate(&api, &job).unwrap();
+        let report = fs::read_to_string(&job.report).unwrap();
+        let posts = api.posts.borrow();
+        let comments: Vec<_> = posts
+            .iter()
+            .filter(|(path, _)| path == "repos/owner/theory-craft/issues/7/comments")
+            .collect();
+        assert_eq!(comments.len(), 1);
+        let body = &comments[0].1[0].1;
+        assert_eq!(body, &format!("<!-- crosscheck/gate -->\n{report}"));
     }
 }
