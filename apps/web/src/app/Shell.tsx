@@ -18,9 +18,10 @@ interface ShellProps {
 
 export function Shell({ status, children }: ShellProps) {
   const onTree = useMatch("/b/:buildId/tree") !== null;
+  const inFlow = useMatch("/new/*") !== null;
   useEffect(installBrowserPointerFx, []);
   return (
-    <div className={styles.shell}>
+    <div className={cx(styles.shell, inFlow && styles.flow)}>
       <Backdrop hidden={onTree} />
       <a className={styles.skipLink} href="#main">
         Skip to content
@@ -33,11 +34,16 @@ export function Shell({ status, children }: ShellProps) {
           <span className={styles.wordmark}>theory-craft</span>
         </Link>
         <PaletteButton />
+        {inFlow && (
+          <Link to="/" className={styles.cancel}>
+            Cancel
+          </Link>
+        )}
       </header>
       <main id="main" tabIndex={-1} className={styles.main}>
         {children}
       </main>
-      <footer className={cx(styles.statusbar, glass.glassChrome, "caption")}>
+      <footer hidden={inFlow} className={cx(styles.statusbar, glass.glassChrome, "caption")}>
         <div className={styles.status}>{status}</div>
         <nav aria-label="Project" className={styles.links}>
           <Link to="/about">About</Link>
