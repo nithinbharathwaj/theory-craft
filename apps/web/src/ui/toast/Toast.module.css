@@ -1,11 +1,12 @@
 .region {
   position: fixed;
   right: var(--tc-space-5);
-  bottom: calc(var(--tc-size-statusbar) + var(--tc-space-4));
+  bottom: calc(var(--toast-clearance, var(--tc-size-statusbar)) + var(--tc-space-4));
   z-index: var(--tc-zIndex-toast);
   width: min(360px, 100% - 32px);
   max-height: calc(
-    100dvh - var(--tc-size-topbar) - var(--tc-size-statusbar) - 2 * var(--tc-space-4)
+    100dvh - var(--tc-size-topbar) - var(--toast-clearance, var(--tc-size-statusbar)) - 2 *
+      var(--tc-space-4)
   );
   overflow-y: auto;
   overscroll-behavior: contain;
@@ -117,11 +118,8 @@
 
 @media (width < 768px) {
   .region {
-    top: calc(var(--tc-size-topbar) + var(--tc-space-2));
     right: var(--tc-space-4);
-    bottom: auto;
     left: var(--tc-space-4);
     width: auto;
-    max-height: calc(100dvh - var(--tc-size-topbar) - 2 * var(--tc-space-2));
   }
 }
