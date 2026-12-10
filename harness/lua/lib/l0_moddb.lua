@@ -1,0 +1,316 @@
+-- Replays one L0 ModDB case against PoB's ModDB and ModList classes and returns the finished
+-- record (docs/design/crosscheck.md §8.2): the case with a typed `result` on every op that returns
+-- one. Needs PoB booted (`require("boot")`). No globals, no clock and no randomness.
+--
+-- API (`require("lib.l0_moddb")`):
+--   l0.run(case) -> record | nil, err
+--     `case` is a plain table {id, actors, dbs, ops} in the §8.2 shape without results. The case is
+--     never handed to PoB: every mod and cfg is copied first, so the record keeps the inputs as
+--     written. A Lua error in any op returns nil and the message; the caller drops the case.
+--   l0.subset(case) -> "M1" | "M2"
+--     "M2" when any mod, nested mods included, has a tag outside the M1 kinds or a globalLimit.
+--   l0.clone(v) -> copy
+--     A deep copy whose 1..n part is built by a table constructor, as PoB's own lists are, so
+--     `pairs` walks it in index order. Other keys are copied in sorted order.
+--   l0.f64(x) -> typed
+--     {t = "f64", v = <16 lowercase hex digits of the bits>, class = finite|zero|inf|nan}.
+
+local ffi = require("ffi")
+
+local format, sort, unpack = string.format, table.sort, unpack
+
+local l0 = {}
+
+local bits = ffi.new("union { double d; uint32_t w[2]; }")
+
+-- Spec: crosscheck.md §8.1. An f64 is its bit pattern, so -0 and NaN survive.
+function l0.f64(x)
+	bits.d = x
+	local class = (x ~= x and "nan") or ((x == math.huge or x == -math.huge) and "inf") or (x == 0 and "zero") or "finite"
+	return { t = "f64", v = format("%08x%08x", bits.w[1], bits.w[0]), class = class }
+end
+
+local function key_less(a, b)
+	local ta, tb = type(a), type(b)
+	if ta ~= tb then
+		return ta == "number"
+	end
+	return a < b
+end
+
+function l0.clone(v)
+	if type(v) ~= "table" then
+		return v
+	end
+	local n, items = #v, {}
+	for i = 1, n do
+		items[i] = l0.clone(v[i])
+	end
+	local out = { unpack(items, 1, n) }
+	local rest = {}
+	for k in pairs(v) do
+		if not (type(k) == "number" and k >= 1 and k <= n and k == math.floor(k)) then
+			rest[#rest + 1] = k
+		end
+	end
+	sort(rest, key_less)
+	for _, k in ipairs(rest) do
+		out[k] = l0.clone(v[k])
+	end
+	return out
+end
+
+-- Tag kinds that M1 evaluates (PLAN M1-08); every other kind, and any globalLimit, is M2.
+local M1_TAGS = {
+	Condition = true, ActorCondition = true, Multiplier = true, MultiplierThreshold = true,
+	PerStat = true, PercentStat = true, StatThreshold = true,
+}
+
+local function mod_is_m2(mod)
+	for _, tag in ipairs(mod) do
+		if not M1_TAGS[tag.type] or tag.globalLimit ~= nil then
+			return true
+		end
+	end
+	return type(mod.value) == "table" and type(mod.value.mod) == "table" and mod_is_m2(mod.value.mod)
+end
+
+function l0.subset(case)
+	for _, op in ipairs(case.ops) do
+		for _, mod in ipairs(op.mods or { op.mod }) do
+			if mod_is_m2(mod) then
+				return "M2"
+			end
+		end
+	end
+	return "M1"
+end
+
+-- Results ----------------------------------------------------------------------------------------
+
+-- A mod as PoB holds it, minus the `converted` mark that ConvertMod sets on ModDB entries; the
+-- mark is returned separately.
+-- Behaviour reference: Classes/ModDB.lua ConvertModInternal @ 0ed218c5
+local function snapshot_mod(mod)
+	local copy = l0.clone(mod)
+	local converted = copy.converted
+	copy.converted = nil
+	return copy, converted
+end
+
+-- Spec: crosscheck.md §8.2. Scalars are typed tuples; a table is its canonical nested form.
+local function typed(v)
+	local kind = type(v)
+	if kind == "number" then
+		return l0.f64(v)
+	elseif kind == "boolean" then
+		return { t = "bool", v = v }
+	elseif kind == "nil" then
+		return { t = "nil" }
+	elseif kind == "string" then
+		return { t = "str", v = v }
+	elseif kind == "table" then
+		return { t = "table", v = l0.clone(v) }
+	end
+	error("l0_moddb: cannot record a " .. kind .. " result")
+end
+
+local function typed_list(list)
+	local out = {}
+	for i, v in ipairs(list) do
+		out[i] = typed(v)
+	end
+	return { t = "list", v = out }
+end
+
+local function typed_tabulate(rows)
+	local out = {}
+	for i, row in ipairs(rows) do
+		local mod, converted = snapshot_mod(row.mod)
+		out[i] = { value = typed(row.value), mod = mod, converted = converted }
+	end
+	return { t = "tabulate", v = out }
+end
+
+-- World ------------------------------------------------------------------------------------------
+
+local function sorted_keys(t)
+	local keys = {}
+	for k in pairs(t) do
+		keys[#keys + 1] = k
+	end
+	sort(keys)
+	return keys
+end
+
+-- Builds the actor tables and their DBs. A root DB gets its actor's table; a child inherits its
+-- parent's, as ModStore's constructor does.
+local function build_world(case)
+	local actors, dbs = {}, {}
+	for _, name in ipairs(sorted_keys(case.actors)) do
+		actors[name] = { output = {} }
+	end
+	for _, name in ipairs(sorted_keys(case.actors)) do
+		for _, link in ipairs(sorted_keys(case.actors[name].links or {})) do
+			actors[name][link] = assert(actors[case.actors[name].links[link]], "unknown linked actor")
+		end
+	end
+	local function make(id)
+		if dbs[id] then
+			return dbs[id]
+		end
+		local spec = assert(case.dbs[id], "unknown db " .. id)
+		local parent = spec.parent and make(spec.parent)
+		local db = new(spec.class)
+		db = db[spec.class](db, parent)
+		if parent then
+			assert(case.dbs[spec.parent].actor == spec.actor, "a child db must share its parent's actor")
+		else
+			db.actor = actors[spec.actor]
+		end
+		dbs[id] = db
+		return db
+	end
+	for _, id in ipairs(sorted_keys(case.dbs)) do
+		make(id)
+	end
+	for _, name in ipairs(sorted_keys(case.actors)) do
+		actors[name].modDB = assert(dbs[case.actors[name].modDB], "unknown modDB")
+	end
+	return actors, dbs
+end
+
+-- Spec: crosscheck.md §8.2 (actor_lookup). The same rule as the tags' actor lookup.
+-- Behaviour reference: Classes/ModStore.lua getActor @ 0ed218c5
+local function lookup(db, link)
+	local actor = db.actor
+	if link == "player" then
+		actor = actor.player or (actor.parent and actor.parent.player) or (actor.enemy and actor.enemy.player)
+	else
+		actor = actor[link]
+	end
+	return assert(actor and actor.modDB, "actor_lookup through a missing link")
+end
+
+local QUERIES = {
+	Sum = function(db, op, cfg)
+		return typed(db:Sum(op.type, cfg, unpack(op.names)))
+	end,
+	More = function(db, op, cfg)
+		return typed(db:More(cfg, unpack(op.names)))
+	end,
+	Flag = function(db, op, cfg)
+		return typed(db:Flag(cfg, unpack(op.names)))
+	end,
+	Override = function(db, op, cfg)
+		return typed(db:Override(cfg, unpack(op.names)))
+	end,
+	List = function(db, op, cfg)
+		return typed_list(db:List(cfg, unpack(op.names)))
+	end,
+	Tabulate = function(db, op, cfg)
+		return typed_tabulate(db:Tabulate(op.type, cfg, unpack(op.names)))
+	end,
+	Max = function(db, op, cfg)
+		return typed(db:Max(cfg, unpack(op.names)))
+	end,
+	HasMod = function(db, op, cfg)
+		return typed(db:HasMod(op.type, cfg, unpack(op.names)))
+	end,
+	GetCondition = function(db, op, cfg)
+		return typed(db:GetCondition(op.names[1], cfg, op.noMod))
+	end,
+	GetMultiplier = function(db, op, cfg)
+		return typed(db:GetMultiplier(op.names[1], cfg, op.noMod))
+	end,
+	GetStat = function(db, op, cfg)
+		return typed(db:GetStat(op.names[1], cfg))
+	end,
+	EvalMod = function(db, op, cfg)
+		return typed(db:EvalMod(l0.clone(op.mod), cfg))
+	end,
+	CalcVal = function(db, op, cfg)
+		return typed(calcLib.val(db, op.names[1], cfg))
+	end,
+	CalcMod = function(db, op, cfg)
+		return typed(calcLib.mod(db, cfg, unpack(op.names)))
+	end,
+}
+
+-- Each mutation returns a typed result, or nil for none. ReplaceMod and ConvertMod report whether
+-- an existing mod matched; when none did, the mod is added to `db` as PoB's wrappers do.
+-- Behaviour reference: Classes/ModStore.lua ReplaceMod, ConvertMod @ 0ed218c5
+local MUTATIONS = {
+	NewMod = function(db, op)
+		db:AddMod(l0.clone(op.mod))
+	end,
+	AddList = function(db, op)
+		db:AddList(l0.clone(op.mods))
+	end,
+	AddDB = function(db, op, dbs)
+		db:AddDB(assert(dbs[op.from], "unknown db"))
+	end,
+	ReplaceMod = function(db, op)
+		local mod = l0.clone(op.mod)
+		local replaced = db:ReplaceModInternal(mod)
+		if not replaced then
+			db:AddMod(mod)
+		end
+		return typed(replaced)
+	end,
+	ConvertMod = function(db, op)
+		local mod = l0.clone(op.mod)
+		local converted = db:ConvertModInternal(op.old_name, mod)
+		if not converted then
+			db:AddMod(mod)
+		end
+		return typed(converted)
+	end,
+	ScaleAddMod = function(db, op)
+		db:ScaleAddMod(l0.clone(op.mod), op.scale, op.roundToNearest)
+	end,
+	SetCondition = function(db, op)
+		db.conditions[op.var] = op.value
+	end,
+	SetMultiplier = function(db, op)
+		db.multipliers[op.var] = op.value
+	end,
+}
+
+local function apply(op, actors, dbs)
+	if op.op == "SetStat" then
+		assert(actors[op.actor], "unknown actor").output[op.stat] = op.value
+		return nil
+	end
+	local db = assert(dbs[op.db], "unknown db")
+	if op.op == "query" then
+		if op.actor_lookup then
+			db = lookup(db, op.actor_lookup)
+		end
+		return assert(QUERIES[op.fn], "unknown query")(db, op, op.cfg and l0.clone(op.cfg))
+	end
+	return assert(MUTATIONS[op.op], "unknown op")(db, op, dbs)
+end
+
+local function run(case)
+	local actors, dbs = build_world(case)
+	local record = l0.clone(case)
+	record.subset = l0.subset(case)
+	for i, op in ipairs(case.ops) do
+		local result = apply(op, actors, dbs)
+		if result ~= nil then
+			record.ops[i].result = result
+		end
+	end
+	return record
+end
+
+function l0.run(case)
+	local ok, record = pcall(run, case)
+	if not ok then
+		return nil, tostring(record)
+	end
+	return record
+end
+
+return l0
