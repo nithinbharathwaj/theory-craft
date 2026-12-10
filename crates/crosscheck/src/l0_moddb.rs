@@ -74,8 +74,9 @@ impl Corpus {
     /// and [`Error::Invalid`] for a record without an id, a repeated id, or a malformed
     /// precision table.
     pub fn load(root: &Path) -> Result<Self, Error> {
-        let precision = precision(&decode(&read(&root.join(PRECISION))?, "precision table")?)
-            .map_err(|reason| Error::invalid("precision table", &reason))?;
+        let table = decode(&read(&root.join(PRECISION))?, "precision table")?;
+        let precision = Precision::from_table(&table)
+            .map_err(|error| Error::invalid("precision table", &error.to_string()))?;
         let mut records = BTreeMap::new();
         for path in jsonl_paths(&root.join(CORPUS_DIR))? {
             for line in read(&path)?.lines() {
@@ -293,23 +294,6 @@ fn link(name: &str) -> Replayed<ActorLink> {
 
 fn kind(name: &str) -> Replayed<ModKind> {
     ModKind::from_pob(name).ok_or_else(|| format!("unknown mod type {name}"))
-}
-
-/// `data.highPrecisionMods` and `data.defaultHighPrecision` from the data dump.
-fn precision(table: &CanonValue) -> Replayed<Precision> {
-    let digits = |value: &CanonValue| {
-        u8::try_from(bits(value)?).map_err(|_| "precision over 255 digits".to_owned())
-    };
-    let default = digits(required(table, "defaultHighPrecision")?)?;
-    let mut precision = Precision::new(default).map_err(|error| error.to_string())?;
-    for (name, kinds) in entries(field(table, "highPrecisionMods"))? {
-        for (kind_name, value) in entries(Some(kinds))? {
-            let digits = digits(value)?;
-            (precision.set(ModName::from_pob(name), kind(kind_name)?, digits))
-                .map_err(|error| error.to_string())?;
-        }
-    }
-    Ok(precision)
 }
 
 /// Whether `op` queries `CalcVal` or `CalcMod`.
