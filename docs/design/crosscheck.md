@@ -1163,6 +1163,11 @@ round-trips:
   character below the tab, so this is also the order of the five key fields compared as bytes,
   one field after another.
 
+**Production records.** `production` is never a pass metric (§9.7), so its records never enter
+the ratchet: no baseline file holds them (`baseline/production/` does not exist, and a reader
+rejects such a file), they are never regressions or improvements, and they never enter the
+regression set or its hash (§9.6).
+
 ### 9.6 Inventory and the two named runs
 
 - The **inventory** is the set of records implied by `fixtures-inventory/` (fixtures and slices)
@@ -1189,8 +1194,18 @@ round-trips:
 - **Regression rule** (on the `regression` run only): a BASE `PASS` record that is now `FAIL`,
   `MISSING`, `PRESENT`, `SKIP`, `EXCLUDED`, `DIVERGENCE`, `ERROR` or absent. Any regression needs a
   **regression approval** bound to the head SHA and the regression set hash (§14.3).
+  - `production` records are exempt: they are never regressions (§9.5).
+  - The **regression set** is every such record with its status in the `regression` run, or
+    `ABSENT` when it is absent. Its **hash** is the lowercase hex sha256 of a TSV document: the
+    §9.5 header line, then one line per regressed record in record order, whose status field is
+    the status now or `ABSENT`. A base update that leaves the set unchanged leaves the hash
+    unchanged; any other regressed record, or another status now, changes it.
 - **Baseline rule** (on the `proposed` run): the PR's committed `baseline/**` must equal the
-  `proposed` run's records exactly.
+  `proposed` run's records exactly. Precisely, the committed baseline is one file
+  `baseline/<mode>/<level>.tsv` in the TSV form of §9.5 for each mode other than `production` and
+  level the `proposed` run has records for, and no other file (a file with only the header is not allowed). The files are
+  compared byte for byte. A missing, unexpected or differing file makes the baseline **stale**:
+  the gate fails, and no approval overrides it.
 - **Inventory changes** are differences between BASE and PR inventory: added, retired or changed
   fixtures, slices, exclusions, goldens and scoring policy. Precisely: an item or slice only the PR
   has (added) or only BASE has (retired); an item whose eval kind, input sha256 or golden sha256
