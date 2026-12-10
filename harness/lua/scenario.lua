@@ -9,21 +9,27 @@ local format = string.format
 
 local scenario = {}
 
--- Spec: crosscheck.md §4. The Lua type each kind of config option takes.
+-- Spec: crosscheck.md §4. The values each kind of config option takes, as its PoB control's
+-- input filter allows them.
+-- Behaviour reference: Classes/ConfigTab.lua ConfigTabClass:ConfigTab (EditControl filters) @ 0ed218c5
+local function is_integer(value)
+	return value == math.floor(value)
+end
 local CONFIG_TYPES = {
-	check = "boolean",
-	count = "number",
-	countAllowZero = "number",
-	integer = "number",
-	float = "number",
-	list = "list",
-	text = "string",
+	check = { lua = "boolean", what = "a boolean" },
+	count = { lua = "number", what = "a non-negative integer", ok = function(v) return v >= 0 and is_integer(v) end },
+	countAllowZero = { lua = "number", what = "an integer", ok = is_integer },
+	integer = { lua = "number", what = "an integer", ok = is_integer },
+	float = { lua = "number", what = "a non-negative number", ok = function(v) return v >= 0 end },
+	list = { list = true },
+	text = { lua = "string", what = "a string" },
 }
 
+-- A var that PoB defines more than once maps to false: one input would drive two options.
 local config_vars = {}
 for _, varData in ipairs(config_options) do
-	if varData.var and not config_vars[varData.var] then
-		config_vars[varData.var] = varData
+	if varData.var then
+		config_vars[varData.var] = config_vars[varData.var] == nil and varData or false
 	end
 end
 
@@ -51,6 +57,33 @@ local function set_level(level)
 	build.controls.characterLevel:SetText(level, true)
 end
 
+-- Spec: crosscheck.md §4. The allocated set must be exactly `listed` plus the start nodes.
+local function check_allocated(spec, listed)
+	local want = { [spec.curClass.startNodeId] = true }
+	if spec.curAscendClass.startNodeId then
+		want[spec.curAscendClass.startNodeId] = true
+	end
+	for _, id in ipairs(listed) do
+		want[id] = true
+	end
+	local extra = {}
+	for id in pairs(spec.allocNodes) do
+		if not want[id] then
+			extra[#extra + 1] = id
+		end
+		want[id] = nil
+	end
+	table.sort(extra)
+	if #extra > 0 then
+		error(format("tree nodes %s were allocated without being listed", table.concat(extra, ", ")))
+	end
+	if next(want) ~= nil then
+		error("a listed tree node is not allocated")
+	end
+end
+
+-- Spec: crosscheck.md §4. Each node must be next to the allocated tree: PoB breaks path ties by
+-- linkedId order, which varies with the per-process string seed.
 -- Behaviour reference: Classes/PassiveTreeView.lua PassiveTreeViewClass:OnFrame (left click) @ 0ed218c5
 local function allocate(nodes)
 	local spec = build.spec
@@ -58,6 +91,12 @@ local function allocate(nodes)
 		local node = spec.nodes[id]
 		if not node then
 			error(format("unknown tree node %d", id))
+		elseif node.alloc then
+			error(format("tree node %d is already allocated", id))
+		elseif not node.path then
+			error(format("tree node %d cannot be connected", id))
+		elseif #node.path ~= 1 then
+			error(format("tree node %d is not next to the allocated tree; list connecting nodes explicitly", id))
 		end
 		spec:AllocNode(node)
 		if not node.alloc then
@@ -66,23 +105,42 @@ local function allocate(nodes)
 		spec:AddUndoState()
 		build.buildFlag = true
 	end
+	check_allocated(spec, nodes)
 end
 
 local function check_config_value(name, value)
 	local varData = config_vars[name]
-	if not varData then
+	if varData == nil then
 		error(format("unknown config option %q", name))
+	elseif not varData then
+		error(format("config option %q is defined more than once in PoB", name))
 	end
 	local want = CONFIG_TYPES[varData.type]
-	if want == "list" then
+	if not want then
+		error(format("config option %q has a type fixtures do not take", name))
+	elseif want.list then
 		for _, entry in ipairs(varData.list) do
 			if entry.val == value then
 				return
 			end
 		end
 		error(format("config option %q has no value %q", name, tostring(value)))
-	elseif type(value) ~= want then
-		error(format("config option %q takes a %s", name, tostring(want)))
+	elseif type(value) ~= want.lua or (want.ok and not want.ok(value)) then
+		error(format("config option %q takes %s", name, want.what))
+	end
+end
+
+-- Spec: crosscheck.md §4. Every non-blank line must parse completely, or PoB would drop it.
+-- Behaviour reference: Classes/ConfigTab.lua ConfigTabClass:BuildModList (custom modifiers) @ 0ed218c5
+local function check_custom_mods(text)
+	for line in text:gmatch("([^\n]*)\n?") do
+		local stripped = StripEscapes(line):match("^%s*(.-)%s*$")
+		if stripped ~= "" then
+			local mods, extra = modLib.parseMod(stripped)
+			if not mods or #mods == 0 or extra then
+				error(format("custom mod line %q does not parse", stripped))
+			end
+		end
 	end
 end
 
@@ -98,21 +156,54 @@ local function configure(config)
 		check_config_value(name, config.input[name])
 		input[name] = config.input[name]
 	end
+	check_custom_mods(config.custom_mods)
 	input.customMods = config.custom_mods
+	-- Behaviour reference: Classes/ConfigTab.lua ConfigTabClass:SetActiveConfigSet @ 0ed218c5
+	build.configTab:UpdateControls()
 	build.configTab:BuildModList()
 	build.buildFlag = true
+end
+
+-- Spec: crosscheck.md §4. The item mod lines PoB adds to the build; none may be partly parsed.
+local MOD_LINES = { "enchantModLines", "runeModLines", "implicitModLines", "explicitModLines" }
+
+local function check_item(i, item)
+	if item.type == "Jewel" then
+		error(format("item %d is a jewel; fixture-l4.v1 takes no jewels", i))
+	end
+	for _, field in ipairs(MOD_LINES) do
+		for _, modLine in ipairs(item[field]) do
+			if modLine.extra then
+				error(format("item %d: mod line %q does not parse", i, modLine.line))
+			end
+		end
+	end
+end
+
+local function is_equipped(itemsTab, id)
+	for _, slot in pairs(itemsTab.slots) do
+		if slot.selItemId == id then
+			return true
+		end
+	end
+	return false
 end
 
 -- Behaviour reference: Classes/ItemsTab.lua ItemsTabClass:CreateDisplayItemFromRaw @ 0ed218c5
 local function add_items(items)
 	local itemsTab = build.itemsTab
-	for i, item in ipairs(items) do
+	for i, raw in ipairs(items) do
 		itemsTab:SetDisplayItem()
-		itemsTab:CreateDisplayItemFromRaw(item.raw)
-		if not itemsTab.displayItem then
+		itemsTab:CreateDisplayItemFromRaw(raw.raw)
+		local item = itemsTab.displayItem
+		if not item then
 			error(format("item %d has no base PoB knows", i))
 		end
+		check_item(i, item)
 		itemsTab:AddDisplayItem()
+		if not is_equipped(itemsTab, item.id) then
+			error(format("item %d is not equipped in any slot", i))
+		end
 	end
 end
 

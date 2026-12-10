@@ -2,8 +2,10 @@
 -- `cargo xtask harness run test_scenario`. A failing case prints its name to stderr and the
 -- script exits 1. If every case passes, it emits .cache/harness/test_scenario/result.json.
 --
--- Node 38646 (+20 to Armour) is next to the Warrior start, and "Titan" is a Warrior ascendancy,
--- at the pin.
+-- At the pin: node 38646 (+20 to Armour) is next to the Warrior start 47175 and node 1913 is next
+-- to 38646 only; "Titan" is a Warrior ascendancy whose start 32534 is next to 29323 (Armour),
+-- which is next to 24807 (Stone Skin). conditionEnemyExitedPresenceRecently is defined twice in
+-- PoB's config options.
 
 require("boot")
 local before = {}
@@ -47,6 +49,26 @@ local function check(name, condition, why)
 	end
 end
 
+-- Whether `modList` holds a mod named `name` of type `type` with `value` from `source`.
+local function has_mod(modList, name, type, value, source)
+	for _, mod in ipairs(modList) do
+		if mod.name == name and mod.type == type and mod.value == value and mod.source == source then
+			return true
+		end
+	end
+	return false
+end
+
+-- The ids of the allocated tree nodes, ascending.
+local function allocated()
+	local ids = {}
+	for id in pairs(build.spec.allocNodes) do
+		ids[#ids + 1] = id
+	end
+	table.sort(ids)
+	return table.concat(ids, ",")
+end
+
 local function builds(name, f, verify)
 	run = run + 1
 	local ok, err = pcall(scenario.build, f)
@@ -80,6 +102,8 @@ end), function(name)
 	check(name, build.spec.nodes[38646].alloc, "node 38646 is not allocated")
 	check(name, build.configTab.input.enemyIsBoss == "Pinnacle", "enemyIsBoss not set")
 	check(name, build.configTab.input.customMods == "+50 to maximum Life\n", "custom mods not set")
+	check(name, has_mod(build.configTab.modList, "Life", "BASE", 50, "Custom"), "no custom Life BASE 50")
+	check(name, allocated() == "32534,38646,47175", "allocated " .. allocated())
 	check(name, #build.itemsTab.itemOrderList == 1, "item count " .. #build.itemsTab.itemOrderList)
 	local group = build.skillsTab.socketGroupList[build.mainSocketGroup]
 	check(name, group and group.gemList[1].nameSpec == "Spark", "the main group is not Spark")
@@ -87,8 +111,28 @@ end), function(name)
 	check(name, skill.activeEffect.grantedEffect.name == "Spark", "the main skill is not Spark")
 end)
 
+local function enemy_mod_count(boss)
+	scenario.build(fixture(function(f)
+		f.config.input = { enemyIsBoss = boss }
+	end))
+	return #build.configTab.enemyModList
+end
+run = run + 1
+local ok, plain, pinnacle = pcall(function()
+	return enemy_mod_count("None"), enemy_mod_count("Pinnacle")
+end)
+check("enemyIsBoss reaches the enemy's mods", ok and plain ~= pinnacle, "enemy mods " .. tostring(plain) .. " and " .. tostring(pinnacle))
+
+builds("an ascendancy fixture allocates exactly its listed nodes", fixture(function(f)
+	f.character.ascendancy = "Titan"
+	f.tree.nodes = { 29323, 24807, 38646 }
+end), function(name)
+	check(name, allocated() == "24807,29323,32534,38646,47175", "allocated " .. allocated())
+end)
+
 builds("a new build forgets the previous one", fixture(), function(name)
 	check(name, build.spec.curAscendClassName == "None", "ascendancy kept")
+	check(name, allocated() == "47175", "allocated " .. allocated())
 	check(name, not build.spec.nodes[38646].alloc, "node 38646 kept")
 	check(name, #build.itemsTab.itemOrderList == 0, "items kept")
 	check(name, #build.skillsTab.socketGroupList == 0, "skills kept")
@@ -99,11 +143,20 @@ local rejected = {
 	{ "an ascendancy of another class", function(f) f.character.ascendancy = "Stormweaver" end, 'Warrior has no ascendancy "Stormweaver"' },
 	{ "an unknown node", function(f) f.tree.nodes = { 1 } end, "unknown tree node 1" },
 	{ "an unconnectable node", function(f) f.tree.nodes = { 32534 } end, "tree node 32534 cannot be connected" },
+	{ "a node not next to the tree", function(f) f.tree.nodes = { 1913 } end, "tree node 1913 is not next to the allocated tree; list connecting nodes explicitly" },
+	{ "a start node", function(f) f.tree.nodes = { 47175 } end, "tree node 47175 is already allocated" },
 	{ "an unknown config option", function(f) f.config.input = { noSuchOption = true } end, 'unknown config option "noSuchOption"' },
 	{ "a list value PoB does not offer", function(f) f.config.input = { enemyIsBoss = "Huge" } end, 'config option "enemyIsBoss" has no value "Huge"' },
 	{ "a check option that is not a boolean", function(f) f.config.input = { conditionFullLife = "yes" } end, 'config option "conditionFullLife" takes a boolean' },
-	{ "a count option that is not a number", function(f) f.config.input = { enemyLevel = "high" } end, 'config option "enemyLevel" takes a number' },
+	{ "a count option that is not a number", function(f) f.config.input = { enemyLevel = "high" } end, 'config option "enemyLevel" takes a non-negative integer' },
+	{ "a negative count", function(f) f.config.input = { enemyLevel = -1 } end, 'config option "enemyLevel" takes a non-negative integer' },
+	{ "a fractional count", function(f) f.config.input = { enemyLevel = 1.5 } end, 'config option "enemyLevel" takes a non-negative integer' },
+	{ "an option PoB defines twice", function(f) f.config.input = { conditionEnemyExitedPresenceRecently = true } end, 'config option "conditionEnemyExitedPresenceRecently" is defined more than once in PoB' },
+	{ "a custom mod line PoB cannot parse", function(f) f.config.custom_mods = "+50 to maximum Life\nfrobnicate everything\n" end, 'custom mod line "frobnicate everything" does not parse' },
 	{ "an item PoB cannot parse", function(f) f.items = { { raw = "Rarity: NORMAL\nNo Such Base" } } end, "item 1 has no base PoB knows" },
+	{ "an item mod line PoB cannot parse", function(f) f.items = { { raw = "Rarity: MAGIC\nRusted Greathelm\nfrobnicate everything" } } end, 'item 1: mod line "frobnicate everything" does not parse' },
+	{ "an item with no free slot", function(f) f.items = { { raw = "Rarity: NORMAL\nRusted Greathelm" }, { raw = "Rarity: NORMAL\nRusted Greathelm" } } end, "item 2 is not equipped in any slot" },
+	{ "a jewel", function(f) f.items = { { raw = "Rarity: NORMAL\nRuby" } } end, "item 1 is a jewel; fixture-l4.v1 takes no jewels" },
 	{ "a paste without a gem line", function(f) f.skills = { { paste = "not a gem" } } end, "skill 1: PoB read no gem" },
 	{ "an unknown gem", function(f) f.skills = { { paste = "No Such Gem 20/0  1" } } end, 'skill 1: unknown gem "No Such Gem"' },
 	{ "two main skills", function(f) f.skills = { { paste = "Spark 20/0  1", main = true }, { paste = "Fireball 20/0  1", main = true } } end, "more than one skill is main" },

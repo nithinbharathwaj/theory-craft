@@ -115,16 +115,14 @@ local function sorted_mods(list)
 	return canon.sort_mods(mods)
 end
 
--- Spec: crosscheck.md §5.2
+-- Spec: crosscheck.md §5.2. The state after initEnv, before perform: no minion ModDB yet.
 -- Behaviour reference: Modules/CalcSetup.lua calcs.initEnv @ 0ed218c5
 local function mods_json(input)
 	local env = build.calcsTab.calcs.initEnv(build, "MAIN")
 	local actors = {}
-	for _, name in ipairs({ "player", "enemy", "minion" }) do
-		if env[name] then
-			local list = layers(env[name].modDB)
-			actors[name] = { layers = list, sorted = sorted_mods(list) }
-		end
+	for _, name in ipairs({ "player", "enemy" }) do
+		local list = layers(env[name].modDB)
+		actors[name] = { layers = list, sorted = sorted_mods(list) }
 	end
 	return canon.encode({ schema = "golden-mods.v1", input = input, actors = actors })
 end
