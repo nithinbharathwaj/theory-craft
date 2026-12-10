@@ -50,7 +50,7 @@ test.describe("build overview", () => {
   });
 
   for (const width of [900, 390]) {
-    test(`at ${String(width)}px the stats follow the bento without overlapping it`, async ({
+    test(`at ${String(width)}px the stats come first as a collapsed disclosure`, async ({
       page,
     }) => {
       await page.setViewportSize({ width, height: 844 });
@@ -58,17 +58,35 @@ test.describe("build overview", () => {
 
       await expect(page.getByRole("heading", { level: 1, name: "Witch build" })).toBeInViewport();
       await expect(tile(page, "Pools")).toBeVisible();
+      const toggle = page.getByRole("button", { name: "Stats" });
+      await expect(toggle).toHaveAttribute("aria-expanded", "false");
+
+      const identity = tile(page, "Witch build");
+      await page.getByRole("link", { name: "theory-craft" }).focus();
+      const before: string[] = [];
+      for (let step = 0; step < 20; step += 1) {
+        await page.keyboard.press("Tab");
+        const focused = page.locator(":focus");
+        const name = ((await focused.textContent()) ?? "").trim();
+        if (name.includes("Edit character")) break;
+        const box = await focused.boundingBox();
+        const top = await identity.boundingBox();
+        if (box === null || top === null) throw new Error("missing focus boxes");
+        expect(box.y + box.height, `${name} is drawn above the bento`).toBeLessThanOrEqual(top.y);
+        before.push(name);
+      }
+      expect(before).toContain("Stats");
+      await expect(page.getByRole("button", { name: "Edit character" })).toBeFocused();
+
+      await toggle.click();
+      await expect(toggle).toHaveAttribute("aria-expanded", "true");
       const stats = page.getByRole("complementary", { name: "Build stats" });
-      await stats.scrollIntoViewIfNeeded();
+      await expect(stats.getByText("Total Life")).toBeVisible();
+      await identity.scrollIntoViewIfNeeded();
       const aside = await stats.boundingBox();
-      const identity = await tile(page, "Witch build").boundingBox();
-      if (aside === null || identity === null) throw new Error("missing layout boxes");
-      const overlaps =
-        aside.x < identity.x + identity.width &&
-        identity.x < aside.x + aside.width &&
-        aside.y < identity.y + identity.height &&
-        identity.y < aside.y + aside.height;
-      expect(overlaps).toBe(false);
+      const tileBox = await identity.boundingBox();
+      if (aside === null || tileBox === null) throw new Error("missing layout boxes");
+      expect(aside.y + aside.height).toBeLessThanOrEqual(tileBox.y);
       await expectAxeClean(page);
     });
   }

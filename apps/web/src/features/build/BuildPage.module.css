@@ -15,10 +15,6 @@
   .layout {
     grid-template-columns: minmax(0, 1fr);
   }
-
-  .sidebar {
-    grid-row: 2;
-  }
 }
 
 @media (max-width: 767px) {

@@ -3,7 +3,6 @@ import { Navigate, useParams } from "react-router";
 import type { CalcResult, EngineInfo } from "../../engine/contract.ts";
 import { type LoadedBuild, useBuildStore } from "../../stores/build.tsx";
 import { BentoGrid } from "../../ui/bento/BentoTile.tsx";
-import { cx } from "../../ui/cx.ts";
 import type { KpiHistory } from "../stats/kpiHistory.ts";
 import { StatsSidebar } from "../stats/StatsSidebar.tsx";
 import styles from "./BuildPage.module.css";
@@ -24,12 +23,7 @@ export function BuildOverview({ build, result, engine, history }: BuildOverviewP
   const output = result?.output;
   return (
     <div className={styles.layout}>
-      <StatsSidebar
-        className={cx(styles.sidebar)}
-        result={result}
-        mock={engine === "mock"}
-        history={history}
-      />
+      <StatsSidebar result={result} mock={engine === "mock"} history={history} />
       <div className={styles.content}>
         <BentoGrid>
           <IdentityTile build={build} />
