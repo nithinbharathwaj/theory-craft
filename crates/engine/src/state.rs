@@ -176,6 +176,12 @@ impl State {
             .ok_or(CalcError::UnknownSkill)
     }
 
+    /// Every skill of the state, in the order they were added.
+    #[must_use]
+    pub fn skills(&self) -> &[SkillState] {
+        self.skills.as_slice()
+    }
+
     /// The main ModDb of `actor`.
     ///
     /// # Errors

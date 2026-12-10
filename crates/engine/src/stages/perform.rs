@@ -8,6 +8,7 @@
 
 mod attributes;
 mod db;
+mod pools;
 
 use std::fmt;
 
@@ -16,6 +17,7 @@ use tc_core::budget::RequestBudget;
 use crate::{ActorRef, CalcError, CheckpointId, Schedule, Scope, SkillRef, Stage};
 
 pub use self::attributes::Attributes;
+pub use self::pools::Pools;
 
 /// The checkpoint after the defence stages, per actor: PoB's `calcs.defence` exit.
 pub const AFTER_DEFENCE: CheckpointId = CheckpointId::new("AfterDefence");
