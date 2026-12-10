@@ -49,7 +49,7 @@ export function StatGroupSection({
   if (rows.length === 0) return null;
   const headingId = `stats-${group.id}`;
   return (
-    <section aria-labelledby={headingId} className={styles.group}>
+    <div className={styles.group}>
       <h3 id={headingId} className={styles.groupTitle}>
         {group.title}
       </h3>
@@ -62,7 +62,7 @@ export function StatGroupSection({
           ),
         )}
       </dl>
-    </section>
+    </div>
   );
 }
 
