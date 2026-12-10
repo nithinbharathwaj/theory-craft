@@ -42,6 +42,19 @@ test.describe("new build flow", () => {
     await expect(page.getByRole("radio", { name: /^Witch\./ })).toBeChecked();
   });
 
+  for (const width of [1440, 390]) {
+    test(`at ${String(width)}px the notifications sit above the step actions`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 844 });
+      await page.goto("./new/class");
+      await expect(page.getByRole("heading", { level: 1, name: "Choose a class" })).toBeVisible();
+
+      const footer = await page.getByRole("group", { name: "Step actions" }).boundingBox();
+      const region = await page.getByRole("region", { name: "Notifications" }).boundingBox();
+      if (footer === null || region === null) throw new Error("missing layout boxes");
+      expect(region.y + region.height).toBeLessThanOrEqual(footer.y);
+    });
+  }
+
   for (const fixture of emptyFixtures().filter((f) => f.id.endsWith("-l1"))) {
     const className = (fixture.id.split("-")[1] ?? "").replace(/^./, (c) => c.toUpperCase());
     test(`a level 1 ${className} deciding later matches ${fixture.id}`, async ({ page }) => {

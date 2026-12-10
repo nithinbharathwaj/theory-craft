@@ -5,6 +5,8 @@
 }
 
 .flow {
+  --toast-clearance: var(--tc-size-flowFooter);
+
   grid-template-rows: var(--tc-size-topbar) minmax(0, 1fr);
   height: 100dvh;
   min-height: 0;

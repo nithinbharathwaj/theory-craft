@@ -81,7 +81,10 @@ describe("PaletteButton", () => {
 
   it.each([
     ["Escape", (combobox: HTMLElement) => fireEvent.keyDown(combobox, { key: "Escape" })],
-    ["the close button", () => fireEvent.click(screen.getByRole("button", { name: "Close" }))],
+    [
+      "the close button",
+      () => fireEvent.click(screen.getByRole("button", { name: "Esc to close" })),
+    ],
     [
       "a click on the scrim",
       (combobox: HTMLElement) => {
