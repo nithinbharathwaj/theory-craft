@@ -1,17 +1,15 @@
 //! Local limit tests for hostile build codes and XML, on native and on WASM (Node).
 //!
-//! A counting global allocator measures the peak bytes held while each input is rejected. Every
-//! test holds `SERIAL` for its whole body, so no other test allocates during a measurement.
+//! A counting global allocator measures the peak bytes held while each input is rejected.
 
 // Tests may unwrap and panic (docs/standards/rust.md); clippy does not see helpers, or
 // `wasm_bindgen_test` functions, as tests.
 #![allow(clippy::unwrap_used, clippy::panic)]
 
 use std::alloc::{GlobalAlloc, Layout, System};
+use std::cell::Cell;
 use std::error::Error;
 use std::io::Write as _;
-use std::sync::atomic::{AtomicUsize, Ordering::SeqCst};
-use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE;
@@ -21,56 +19,66 @@ use wasm_bindgen_test::wasm_bindgen_test as test;
 
 struct Counting;
 
-static CURRENT: AtomicUsize = AtomicUsize::new(0);
-static PEAK: AtomicUsize = AtomicUsize::new(0);
-static SERIAL: Mutex<()> = Mutex::new(());
+#[derive(Clone, Copy, Default)]
+struct Meter {
+    current: isize,
+    peak: isize,
+}
+
+thread_local! {
+    static METER: Cell<Option<Meter>> = const { Cell::new(None) };
+}
 
 #[global_allocator]
 static ALLOCATOR: Counting = Counting;
 
-fn grew(bytes: usize) {
-    let now = CURRENT.fetch_add(bytes, SeqCst) + bytes;
-    PEAK.fetch_max(now, SeqCst);
+fn record(delta: isize) {
+    let _ = METER.try_with(|meter| {
+        if let Some(Meter { current, peak }) = meter.get() {
+            let current = current.saturating_add(delta);
+            meter.set(Some(Meter {
+                current,
+                peak: peak.max(current),
+            }));
+        }
+    });
 }
 
-// SAFETY: every method forwards to `System` unchanged and only updates counters.
+fn signed(bytes: usize) -> isize {
+    isize::try_from(bytes).unwrap_or(isize::MAX)
+}
+
+// SAFETY: every method forwards to `System` unchanged and only updates a `const`-initialised,
+// drop-free thread local through `try_with`, which neither allocates nor panics.
 unsafe impl GlobalAlloc for Counting {
     unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
         let ptr = unsafe { System.alloc(layout) };
         if !ptr.is_null() {
-            grew(layout.size());
+            record(signed(layout.size()));
         }
         ptr
     }
 
     unsafe fn dealloc(&self, ptr: *mut u8, layout: Layout) {
         unsafe { System.dealloc(ptr, layout) };
-        CURRENT.fetch_sub(layout.size(), SeqCst);
+        record(-signed(layout.size()));
     }
 
     unsafe fn realloc(&self, ptr: *mut u8, layout: Layout, new_size: usize) -> *mut u8 {
         let new = unsafe { System.realloc(ptr, layout, new_size) };
         if !new.is_null() {
-            if new_size >= layout.size() {
-                grew(new_size - layout.size());
-            } else {
-                CURRENT.fetch_sub(layout.size() - new_size, SeqCst);
-            }
+            record(signed(new_size) - signed(layout.size()));
         }
         new
     }
 }
 
-fn serial() -> MutexGuard<'static, ()> {
-    SERIAL.lock().unwrap_or_else(PoisonError::into_inner)
-}
-
 /// Runs `f` and returns its result with the peak bytes allocated above the starting level.
 fn peak<T>(f: impl FnOnce() -> T) -> (T, usize) {
-    let base = CURRENT.load(SeqCst);
-    PEAK.store(base, SeqCst);
+    METER.set(Some(Meter::default()));
     let out = f();
-    (out, PEAK.load(SeqCst) - base)
+    let meter = METER.take().unwrap();
+    (out, usize::try_from(meter.peak).unwrap())
 }
 
 const KIB: usize = 1024;
@@ -109,7 +117,6 @@ fn assert_no_input(err: &BuildError, needle: &str) {
 
 #[test]
 fn decompression_bomb_stops_at_the_output_cap() {
-    let _serial = serial();
     for gzip in [false, true] {
         let code = zero_bomb(64 * MIB, gzip);
         let (result, bytes) = peak(|| decode(&code, &Limits::default()));
@@ -120,7 +127,6 @@ fn decompression_bomb_stops_at_the_output_cap() {
 
 #[test]
 fn output_cap_is_inclusive() {
-    let _serial = serial();
     let limits = Limits {
         max_xml_bytes: 64 * KIB,
         ..Limits::default()
@@ -144,7 +150,6 @@ fn output_cap_is_inclusive() {
 
 #[test]
 fn oversized_code_is_rejected_before_decoding() {
-    let _serial = serial();
     let code = "A".repeat(2 * MIB + 1);
     let (result, bytes) = peak(|| decode(&code, &Limits::default()));
     assert!(matches!(result, Err(BuildError::CodeTooLarge { len, .. }) if len == 2 * MIB + 1));
@@ -153,7 +158,6 @@ fn oversized_code_is_rejected_before_decoding() {
 
 #[test]
 fn malformed_codes_are_typed_errors() {
-    let _serial = serial();
     let limits = Limits::default();
     // Base64 decoding drops what it cannot use, as PoB2 does; the stream then fails.
     for bad in ["", "abc$def", "A", "AAAA=A", "$$$", "\u{2014}"] {
@@ -189,7 +193,6 @@ fn malformed_codes_are_typed_errors() {
 
 #[test]
 fn code_errors_carry_no_input_text() {
-    let _serial = serial();
     for code in ["secret$", "c2VjcmV0c2VjcmV0"] {
         assert_no_input(&decode(code, &Limits::default()).unwrap_err(), "secret");
     }
@@ -209,7 +212,6 @@ fn text(content: &str) -> Node {
 
 #[test]
 fn deep_nesting_bomb_is_rejected_at_the_depth_cap() {
-    let _serial = serial();
     let xml = "<a>".repeat(100_000);
     let (result, bytes) = peak(|| parse(xml.as_bytes(), &Limits::default()));
     assert!(matches!(result, Err(BuildError::TooDeep { max: 64 })));
@@ -220,7 +222,6 @@ fn deep_nesting_bomb_is_rejected_at_the_depth_cap() {
 
 #[test]
 fn element_bomb_memory_is_bounded_by_the_element_cap() {
-    let _serial = serial();
     let xml = format!("<r>{}</r>", "<a/>".repeat(1_000_000));
     let (result, bytes) = peak(|| parse(xml.as_bytes(), &Limits::default()));
     assert!(matches!(
@@ -242,7 +243,6 @@ fn element_bomb_memory_is_bounded_by_the_element_cap() {
 
 #[test]
 fn attribute_dense_tree_stops_at_the_tree_cap() {
-    let _serial = serial();
     let keys: Vec<String> = (0..64).map(|i| format!("k{i:02}")).collect();
     let element = format!(
         "<e{}/>",
@@ -263,7 +263,6 @@ fn attribute_dense_tree_stops_at_the_tree_cap() {
 
 #[test]
 fn discarded_top_level_elements_allocate_nothing() {
-    let _serial = serial();
     let big = "b".repeat(2 * MIB);
     let limits = Limits {
         max_tree_bytes: KIB,
@@ -281,7 +280,6 @@ fn discarded_top_level_elements_allocate_nothing() {
 
 #[test]
 fn entity_bombs_and_dtds_are_never_expanded() {
-    let _serial = serial();
     let mut laughs = String::from("<?xml version=\"1.0\"?><!DOCTYPE lolz [<!ENTITY lol0 \"lol\">");
     for i in 1..10 {
         let refs = format!("&lol{};", i - 1).repeat(10);
@@ -312,7 +310,6 @@ fn entity_bombs_and_dtds_are_never_expanded() {
 
 #[test]
 fn oversized_fields_are_rejected_before_they_are_copied() {
-    let _serial = serial();
     let max = 64 * KIB;
     let value = "v".repeat(max + 1);
     let xml = format!("<a b=\"{value}\"/>");
@@ -350,7 +347,6 @@ fn oversized_fields_are_rejected_before_they_are_copied() {
 
 #[test]
 fn malformed_xml_is_a_typed_error() {
-    let _serial = serial();
     // Invalid UTF-8 is rejected only where the tree would keep it.
     for kept in [
         &b"<a>\xff</a>"[..],
@@ -387,7 +383,6 @@ fn malformed_xml_is_a_typed_error() {
 
 #[test]
 fn reads_what_pob_reads() {
-    let _serial = serial();
     let xml = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<!-- c --><PathOfBuilding2>\n\t\
         <Build level=\"9&#x30;\" note=\"a&lt;b\r\nc\td\" x=\"y<!-- gone -->z\"/>\n\t\
         <Notes>\n x &amp; y; &\n<![CDATA[ <raw> &amp; ]]> after </Notes>\n\
@@ -424,7 +419,6 @@ fn reads_what_pob_reads() {
 
 #[test]
 fn xml_errors_carry_no_input_text() {
-    let _serial = serial();
     for xml in [
         "<secret></nope>",
         "</secret>",
@@ -438,7 +432,6 @@ fn xml_errors_carry_no_input_text() {
 
 #[test]
 fn xml_size_cap_is_inclusive() {
-    let _serial = serial();
     let limits = Limits {
         max_xml_bytes: 1000,
         ..Limits::default()
