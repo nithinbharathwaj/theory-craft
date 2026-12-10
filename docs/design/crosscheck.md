@@ -79,7 +79,7 @@ tests/crosscheck/
   meta/headline_keys.toml  meta/parser_sections.toml
   meta/numerics_inventory.toml          # numeric functions and operators PoB's calc path uses (§8.1)
   meta/mechanic_discovery.toml          # generated, pin-specific discovery manifest (PLAN M5-01)
-  meta/mechanics.toml                   # every discovered entry → supported | deferred | non-mechanic
+  meta/mechanics.toml                   # fixture mechanics → cases (§4); M5-01: entry → supported | deferred | non-mechanic
   selftest/                             # synthetic expected/actual corpus for the gate self-test (§14)
   numerics-exceptions.toml  tolerance.toml  known-divergences.toml   # LOCKED
   schema/*.json  schema/landed.toml     # landed.toml: example owners whose schemas must exist (preamble)
@@ -404,6 +404,10 @@ skill_id = "FireballPlayer"
   `expect_collection`. At most one skill is `main`. `full_dps` puts the skill's group in PoB's
   Full DPS (`includeInFullDPS`), which is what fills `/SkillDPS`. `ascendancy = ""` means none.
   `config.input` maps PoB config option names to their values. The file name is `<id>.toml`.
+- `mechanics` names the mechanics the fixture exercises. `meta/mechanics.toml` (schema
+  `mechanics.v1`) maps each id to its task and its cases: every fixture that names it, each with a
+  control fixture whose PoB output differs. A test checks the mapping against the goldens; PLAN
+  M5-01 extends the file with the discovery manifest.
 - `expect_collection` holds a projection test's hand-written identities (§5.1), in PoB's
   insertion order: a `SkillDPS` entry is `group` and `skill_id` (with `part` for a skill part) or,
   for a named entry, `name = "Best Ignite DPS"`; a `Hand` entry is `hand = "MainHand"` or
@@ -487,6 +491,11 @@ skill_id = "FireballPlayer"
 - Outputs are in flattened form (§3.4). A collection such as `SkillDPS` appears as `#n` entries in
   PoB's insertion order. A field PoB did not set is **absent**, which differs from `0`: entry `#1`
   above has no `source`, entry `#2` has `dps = 0`.
+- **Not encodable in harness v1:** `/ReqStrItem`, `/ReqDexItem` and `/ReqIntItem`
+  (`CalcPerform.lua:1978–1981`). PoB stores the item or gem that sets the requirement there, a
+  table that refers back to itself, so the golden writer fails on any build whose item or gem has
+  an attribute requirement. Until the writer projects them to an identity or excludes them (PLAN
+  M0-10 follow-ups), fixtures use requirement-free items and level 1 gems.
 - **Actors.** `player.output` is PoB's main player output after the build's calculation, without
   its `Minion` table. `minion` is `{"output": …}` holding that table, PoB's minion output, or
   `null` when the main skill has no minion. An output with no keys has no flattened form, so it

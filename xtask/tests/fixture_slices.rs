@@ -1,6 +1,7 @@
-//! The committed fixture slices against the committed L4 goldens (docs/design/crosscheck.md §6,
-//! PLAN M1-16): every slice obeys `slice.v1` and the loader rules, and PoB writes each of its keys
-//! and omits each absent key for every listed fixture.
+//! The committed fixture slices and `meta/mechanics.toml` against the committed L4 goldens
+//! (docs/design/crosscheck.md §6, PLAN M1-16): every slice obeys `slice.v1` and the loader rules,
+//! PoB writes each of its keys and omits each absent key for every listed fixture, and every
+//! mechanic a fixture names is mapped to cases whose fixture and control outputs differ.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
@@ -147,5 +148,48 @@ fn fixture_slices_hold_only_keys_pob_writes_or_omits_as_listed() -> Result<()> {
             }
         }
     }
+    Ok(())
+}
+
+#[test]
+fn every_fixture_mechanic_is_mapped_to_cases_that_differ_from_their_control() -> Result<()> {
+    let mechanics = toml_json(&root().join("tests/crosscheck/meta/mechanics.toml"))?;
+    Schema::load(&root(), "mechanics.v1")?.validate(&mechanics)?;
+    let mut named: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+    for entry in fs::read_dir(root().join("tests/crosscheck/fixtures/L4"))? {
+        let fixture = toml_json(&entry?.path())?;
+        let id = text(&fixture, "id")?;
+        for mechanic in strings(&fixture["mechanics"])? {
+            named.entry(mechanic).or_default().insert(id.to_owned());
+        }
+    }
+    let active = active_l4()?;
+    let mut mapped = BTreeSet::new();
+    for mechanic in mechanics["mechanic"].as_array().context("no mechanics")? {
+        let id = text(mechanic, "id")?;
+        assert!(mapped.insert(id.to_owned()), "{id} is mapped twice");
+        let cases = mechanic["cases"].as_array().context("no cases")?;
+        let fixtures = cases
+            .iter()
+            .map(|case| text(case, "fixture").map(str::to_owned))
+            .collect::<Result<BTreeSet<String>>>()?;
+        assert_eq!(fixtures.len(), cases.len(), "{id}: a fixture has two cases");
+        assert_eq!(
+            Some(&fixtures),
+            named.get(id),
+            "{id}: the cases must be exactly the fixtures that name it"
+        );
+        for case in cases {
+            let (fixture, control) = (text(case, "fixture")?, text(case, "control")?);
+            assert!(active.contains(control), "{id}: {control} is not active");
+            assert_ne!(
+                output(fixture, "player")?,
+                output(control, "player")?,
+                "{id}: {fixture} and its control {control} have the same output"
+            );
+        }
+    }
+    let unmapped: Vec<&String> = named.keys().filter(|id| !mapped.contains(*id)).collect();
+    assert!(unmapped.is_empty(), "unmapped mechanics: {unmapped:?}");
     Ok(())
 }
