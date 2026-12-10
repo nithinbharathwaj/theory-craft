@@ -4,12 +4,18 @@
 // Tests may unwrap and panic (docs/standards/rust.md); clippy does not see helpers as tests.
 #![allow(clippy::unwrap_used, clippy::panic, clippy::indexing_slicing)]
 
+use tc_core::budget::RequestBudget;
 use tc_core::canon;
 use tc_core::model::{ActorLink, ModKind, ModName, ModValue, Modifier, OutputName, VarId};
 use tc_moddb::{
     ActorId, Error, KindFilter, Operation, Precision, QueryCfg, StoreClass, StoreId, TagProblem,
     World,
 };
+
+/// An unlimited-enough budget: these tests are not about metering.
+fn budget() -> RequestBudget {
+    RequestBudget::default()
+}
 
 /// A player with a main ModDB, linked to an enemy that has no main store.
 struct Fixture {
@@ -21,11 +27,15 @@ struct Fixture {
 impl Fixture {
     fn new() -> Self {
         let mut world = World::new(Precision::new(1).unwrap());
-        let player = world.add_actor();
-        let enemy = world.add_actor();
-        let store = world.add_store(player, StoreClass::ModDb).unwrap();
+        let player = world.add_actor(&mut budget()).unwrap();
+        let enemy = world.add_actor(&mut budget()).unwrap();
+        let store = world
+            .add_store(player, StoreClass::ModDb, &mut budget())
+            .unwrap();
         world.set_mod_db(player, store).unwrap();
-        world.link(player, ActorLink::Enemy, enemy).unwrap();
+        world
+            .link(player, ActorLink::Enemy, enemy, &mut budget())
+            .unwrap();
         Self {
             world,
             player,
@@ -35,13 +45,17 @@ impl Fixture {
 
     fn multiplier(&mut self, var: &str, value: f64) -> &mut Self {
         let var = VarId::from_pob(var);
-        self.world.set_multiplier(self.store, var, value).unwrap();
+        self.world
+            .set_multiplier(self.store, var, value, &mut budget())
+            .unwrap();
         self
     }
 
     fn stat(&mut self, stat: &str, value: f64) -> &mut Self {
         let stat = OutputName::from_pob(stat);
-        self.world.set_stat(self.player, stat, value).unwrap();
+        self.world
+            .set_stat(self.player, stat, value, &mut budget())
+            .unwrap();
         self
     }
 
@@ -361,8 +375,8 @@ fn queries_fail_too_deep_on_a_tag_that_reads_its_own_mod() {
         ..condition
     };
     let (world, store) = (&mut fixture.world, fixture.store);
-    world.add_mod(store, power).unwrap();
-    world.add_mod(store, condition).unwrap();
+    world.add_mod(store, power, &mut budget()).unwrap();
+    world.add_mod(store, condition, &mut budget()).unwrap();
     let cfg = QueryCfg::default();
     let lookup = tc_moddb::ModLookup::VarsAndMods;
     let multiplier = world.multiplier(store, &VarId::from_pob("Power"), &cfg, lookup);
@@ -471,13 +485,19 @@ fn global_limit_caps_the_running_total_of_one_mod_db_level() {
     let mut sums = Vec::new();
     for class in [StoreClass::ModDb, StoreClass::ModList] {
         let mut world = World::new(Precision::new(1).unwrap());
-        let actor = world.add_actor();
-        let store = world.add_store(actor, class).unwrap();
+        let actor = world.add_actor(&mut budget()).unwrap();
+        let store = world.add_store(actor, class, &mut budget()).unwrap();
         for _ in 0..3 {
-            world.add_mod(store, base("4", &[limited])).unwrap();
+            world
+                .add_mod(store, base("4", &[limited]), &mut budget())
+                .unwrap();
         }
         world
-            .add_mod(store, tagged("OVERRIDE", "false", &[limited]))
+            .add_mod(
+                store,
+                tagged("OVERRIDE", "false", &[limited]),
+                &mut budget(),
+            )
             .unwrap();
         sums.push(world.sum(store, ModKind::Base, &cfg, &life).unwrap());
         if class == StoreClass::ModDb {

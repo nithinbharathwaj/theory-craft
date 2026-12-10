@@ -8,8 +8,14 @@
 
 use proptest::prelude::*;
 use proptest::test_runner::{Config, RngSeed};
+use tc_core::budget::RequestBudget;
 use tc_core::model::{KeywordFlags, ModFlags, ModKind, ModName, ModValue, Modifier};
 use tc_moddb::{Precision, QueryCfg, StoreClass, World};
+
+/// An unlimited-enough budget: these tests are not about metering.
+fn budget() -> RequestBudget {
+    RequestBudget::default()
+}
 
 const BOUND: i32 = 1 << 30;
 
@@ -38,15 +44,17 @@ fn life(k: i32) -> Modifier {
 /// ModDB parent.
 fn sum(ks: &[i32], split: usize, child: StoreClass) -> f64 {
     let mut world = World::new(Precision::new(1).unwrap());
-    let actor = world.add_actor();
-    let parent = world.add_store(actor, StoreClass::ModDb).unwrap();
-    let store = world.add_child_store(parent, child).unwrap();
+    let actor = world.add_actor(&mut budget()).unwrap();
+    let parent = world
+        .add_store(actor, StoreClass::ModDb, &mut budget())
+        .unwrap();
+    let store = world.add_child_store(parent, child, &mut budget()).unwrap();
     let (own, inherited) = ks.split_at(split.min(ks.len()));
     world
-        .add_list(store, own.iter().copied().map(life))
+        .add_list(store, own.iter().copied().map(life), &mut budget())
         .unwrap();
     world
-        .add_list(parent, inherited.iter().copied().map(life))
+        .add_list(parent, inherited.iter().copied().map(life), &mut budget())
         .unwrap();
     let names = [ModName::from_pob("Life")];
     world
