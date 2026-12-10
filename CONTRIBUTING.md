@@ -12,10 +12,13 @@ Thanks for helping. Start with [docs/PLAN.md](docs/PLAN.md) to find a task, and 
 1. Install [rustup](https://rustup.rs). It reads `rust-toolchain.toml` and installs the pinned
    toolchain and the `wasm32-unknown-unknown` target on first use.
 2. Install the check tools: `cargo install --locked cargo-deny typos-cli`.
-3. To see class art in the web app, run `pnpm --dir apps/web art`. It fetches the art from the
-   pinned Path of Building commit at build time. The art is gitignored and never committed
-   (Art © Grinding Gear Games, not affiliated). Without it the app runs in [fallback mode](docs/design/ui/class-art.md#how-the-app-loads-it).
-4. Install Docker only if you work on the harness or live crosscheck. Everything else runs without it.
+3. For the web app, install Node 26 or later (`engines` in `apps/web/package.json`) and pnpm, then
+   run `pnpm install` in `apps/web`.
+4. To see class art, run `pnpm --dir apps/web art` once, before `pnpm dev` or `pnpm build`
+   (restart a running dev server). It downloads the art from the pinned Path of Building commit
+   into the gitignored `apps/web/public/art/`. It is a manual step: `pnpm build` does not run it.
+   The art is never committed (Art © Grinding Gear Games, not affiliated). Without it the app runs in [fallback mode](docs/design/ui/class-art.md#how-the-app-loads-it).
+5. Install Docker only if you work on the harness or live crosscheck. Everything else runs without it.
 
 ## Claim a task
 
