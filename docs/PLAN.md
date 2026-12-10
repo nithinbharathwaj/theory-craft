@@ -717,6 +717,10 @@ M0-16 is independent.
   per-level life and mana, tree-node mods and custom mods through `ModSource`.
   - Behaviour reference: `CalcSetup.lua` `calcs.initModDB`, `initEnv` (about lines 975–995),
     `buildModListForNodeList`.
+  - Resolving the build's class ids against the tree data is part of setup. The class for the
+    active spec and for every entry of `Build::inactive_spec_classes` must exist in that spec's
+    tree. Reject the build otherwise, because PoB aborts the whole load at
+    `PassiveSpec.lua:700` (`SelectClass`).
 - **Acceptance:** slice `M1-17` (`SetupModDb` checkpoint and setup-mods records) is 100%.
 
 ### M1-18 · Attribute stage

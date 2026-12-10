@@ -15,10 +15,12 @@ use std::str::FromStr;
 use tc_core::calc::pob_math::lua::{Scalar, tonumber};
 
 pub use config::{ConfigSet, ConfigValue, CustomModBlock};
+pub use inactive::{InactiveSpecClass, LegacyId};
 
 use crate::{BuildError, Element, Limits, Node, parse};
 
 mod config;
+mod inactive;
 
 /// A build: the character level, the active passive spec and the active config set.
 #[derive(Clone, Debug, PartialEq)]
@@ -34,6 +36,9 @@ pub struct Build {
     pub skills: Option<Element>,
     /// The `Items` element as saved, if any. Not yet typed.
     pub items: Option<Element>,
+    /// For each inactive spec PoB2 selects a class for, the ids it selects. Every class id must be
+    /// checked against the tree data; see [`InactiveSpecClass`].
+    pub inactive_spec_classes: Vec<InactiveSpecClass>,
 }
 
 impl Build {
@@ -94,7 +99,7 @@ impl TryFrom<Element> for Build {
                 feature: "repeated tree section",
             });
         }
-        let passive_spec = active_spec(tree)?;
+        let (passive_spec, inactive_spec_classes) = active_spec(tree)?;
         let config = last(&root, "Config")
             .map(config::active_config_set)
             .transpose()?
@@ -115,6 +120,7 @@ impl TryFrom<Element> for Build {
             level,
             passive_spec,
             config,
+            inactive_spec_classes,
             skills,
             items,
         })
@@ -258,7 +264,7 @@ pub struct PassiveSpec {
 /// Reads the active spec. PoB2 refuses a build with any spec on a tree version it does not
 /// know, and clamps the requested spec index to the last spec.
 // Behaviour reference: src/Classes/TreeTab.lua Load, SetActiveSpec @ 0ed218c5
-fn active_spec(tree: &Element) -> Result<PassiveSpec, BuildError> {
+fn active_spec(tree: &Element) -> Result<(PassiveSpec, Vec<InactiveSpecClass>), BuildError> {
     let specs: Vec<&Element> = elements(tree).filter(|e| e.name == "Spec").collect();
     if specs
         .iter()
@@ -277,31 +283,16 @@ fn active_spec(tree: &Element) -> Result<PassiveSpec, BuildError> {
         .then(|| requested.min(f64::from(last)))
         .and_then(|requested| position(requested, specs.len()))
         .ok_or(invalid("Tree", "activeSpec"))?;
+    let mut inactive = Vec::new();
     for (n, spec) in (1..).zip(&specs) {
-        if n != index {
-            check_inactive_spec(spec)?;
+        if n != index
+            && let Some(class) = inactive::inactive_spec(spec)?
+        {
+            inactive.push(class);
         }
     }
-    specs
-        .get(index - 1)
-        .ok_or(invalid("Tree", "activeSpec"))
-        .and_then(|active| passive_spec(active))
-}
-
-/// Fails where PoB2's load of an inactive spec would abort the build: with a node list, it reads
-/// every attribute override list. Everything else in an inactive spec is skipped.
-///
-/// A class id the tree data does not know also aborts the load; that needs the tree data, so the
-/// caller checks it.
-// Behaviour reference: src/Classes/PassiveSpec.lua Load § Overrides @ 0ed218c5
-fn check_inactive_spec(spec: &Element) -> Result<(), BuildError> {
-    if attr(spec, "nodes").is_none() {
-        return Ok(());
-    }
-    for overrides in elements(spec).filter(|e| e.name == "Overrides") {
-        read_overrides(overrides, &mut BTreeMap::new())?;
-    }
-    Ok(())
+    let active = specs.get(index - 1).ok_or(invalid("Tree", "activeSpec"))?;
+    Ok((passive_spec(active)?, inactive))
 }
 
 // Behaviour reference: src/Classes/PassiveSpec.lua Load @ 0ed218c5

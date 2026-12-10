@@ -13,8 +13,8 @@ mod xml;
 pub use code::{decode, encode};
 pub use limits::Limits;
 pub use model::{
-    AscendancyId, Attribute, Build, ClassId, ConfigSet, ConfigValue, CustomModBlock, Level, NodeId,
-    PassiveSpec, TreeVersion, WeaponSet,
+    AscendancyId, Attribute, Build, ClassId, ConfigSet, ConfigValue, CustomModBlock,
+    InactiveSpecClass, LegacyId, Level, NodeId, PassiveSpec, TreeVersion, WeaponSet,
 };
 pub use xml::{Element, Node, parse};
 
