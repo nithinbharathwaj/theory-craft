@@ -78,6 +78,8 @@ fn collect(dir: &Path, prefix: &str, files: &mut BTreeMap<String, String>) -> Re
             bail!("{} is a symlink", path.display());
         } else if kind.is_dir() {
             collect(&path, &format!("{rel}/"), files)?;
+        } else if !kind.is_file() {
+            bail!("{} is not a regular file", path.display());
         } else if rel != NAME {
             let bytes = fs::read(&path).with_context(|| format!("reading {}", path.display()))?;
             files.insert(rel, crate::sha256_hex(&bytes));
@@ -89,6 +91,7 @@ fn collect(dir: &Path, prefix: &str, files: &mut BTreeMap<String, String>) -> Re
 #[cfg(test)]
 mod tests {
     use std::os::unix::fs::symlink;
+    use std::os::unix::net::UnixListener;
 
     use tempfile::TempDir;
 
@@ -130,5 +133,13 @@ mod tests {
         symlink("/etc/passwd", dir.path().join("link.json")).unwrap();
         let err = render(&lock(), dir.path()).unwrap_err();
         assert!(err.to_string().contains("is a symlink"), "{err}");
+    }
+
+    #[test]
+    fn render_rejects_a_file_that_is_not_regular() {
+        let dir = TempDir::new().unwrap();
+        let _socket = UnixListener::bind(dir.path().join("socket.json")).unwrap();
+        let err = render(&lock(), dir.path()).unwrap_err();
+        assert!(err.to_string().contains("is not a regular file"), "{err}");
     }
 }
