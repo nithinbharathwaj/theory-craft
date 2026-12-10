@@ -15,6 +15,7 @@
 mod diagnostics;
 mod error;
 mod ids;
+mod projection;
 mod schedule;
 mod stage;
 mod state;
@@ -30,4 +31,4 @@ pub use schedule::{Envs, Schedule, Scope, Step};
 pub use stage::{Stage, StageCtx};
 pub use state::{SkillState, State};
 pub use stats::StatStore;
-pub use tc_core::stats::{OutFamily, OutStat};
+pub use tc_core::stats::{HandStat, OutFamily, OutStat, SkillDpsEntry, ValueKind};

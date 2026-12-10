@@ -5,7 +5,7 @@ use tc_core::model::{Modifier, VarId};
 use tc_moddb::World;
 
 use crate::StageId;
-use tc_core::stats::{OutFamily, OutStat, ValueKind};
+use tc_core::stats::{Hand, HandStat, OutFamily, OutStat, SkillDpsEntry, ValueKind};
 
 use crate::{ActorRef, CalcError, Diagnostic, DiagnosticKind, InvocationId, State};
 
@@ -158,12 +158,97 @@ impl<'a> StageCtx<'a> {
         self.in_stage(set)
     }
 
+    /// Sets `actor`'s flag `stat`.
+    ///
+    /// # Errors
+    ///
+    /// [`CalcError::UndeclaredWrite`] when the stage does not declare `stat`'s family;
+    /// [`CalcError::WrongKind`] when `stat` is a number;
+    /// [`CalcError::BudgetExceeded`]; [`CalcError::UnknownActor`].
+    pub fn set_flag(
+        &mut self,
+        actor: ActorRef,
+        stat: OutStat,
+        value: bool,
+    ) -> Result<(), CalcError> {
+        self.check_write(stat.pob_name(), stat.family(), stat.kind(), ValueKind::Bool)?;
+        let stats = self.state.stats_mut(actor)?;
+        Ok(stats.set_flag(stat, value, self.budget)?)
+    }
+
+    /// Adds `actor`'s table of `hand`, which PoB's output holds even with no stat in it. An
+    /// existing table is kept.
+    ///
+    /// # Errors
+    ///
+    /// [`CalcError::UndeclaredWrite`] when the stage does not declare
+    /// [`OutFamily::HandOffence`], the family of the hand tables;
+    /// [`CalcError::BudgetExceeded`]; [`CalcError::UnknownActor`].
+    pub fn add_hand(&mut self, actor: ActorRef, hand: Hand) -> Result<(), CalcError> {
+        self.check_family(OutFamily::HandOffence)?;
+        Ok(self.state.stats_mut(actor)?.add_hand(hand, self.budget)?)
+    }
+
+    /// Sets `stat` in `actor`'s table of `hand`, adding the table if needed.
+    ///
+    /// # Errors
+    ///
+    /// [`CalcError::UndeclaredWrite`] when the stage does not declare `stat`'s family;
+    /// [`CalcError::WrongKind`] when `stat` is a flag;
+    /// [`CalcError::BudgetExceeded`]; [`CalcError::UnknownActor`].
+    pub fn set_hand_stat(
+        &mut self,
+        actor: ActorRef,
+        hand: Hand,
+        stat: HandStat,
+        value: f64,
+    ) -> Result<(), CalcError> {
+        self.check_write(
+            stat.pob_name(),
+            stat.family(),
+            stat.kind(),
+            ValueKind::Number,
+        )?;
+        let stats = self.state.stats_mut(actor)?;
+        Ok(stats.set_hand(hand, stat, value, self.budget)?)
+    }
+
+    /// Adds `actor`'s `SkillDPS` list, which PoB's output holds even with no entry in it. An
+    /// existing list is kept.
+    ///
+    /// # Errors
+    ///
+    /// [`CalcError::UndeclaredWrite`] when the stage does not declare the list's family;
+    /// [`CalcError::UnknownActor`].
+    pub fn add_skill_dps(&mut self, actor: ActorRef) -> Result<(), CalcError> {
+        self.check_family(SkillDpsEntry::FAMILY)?;
+        self.state.stats_mut(actor)?.add_skill_dps();
+        Ok(())
+    }
+
+    /// Appends `entry` to `actor`'s `SkillDPS` list, adding the list if needed, and reserves
+    /// the entry's own heap ([`SkillDpsEntry::heap_bytes`]) and its slot first.
+    ///
+    /// # Errors
+    ///
+    /// [`CalcError::UndeclaredWrite`] when the stage does not declare the list's family;
+    /// [`CalcError::BudgetExceeded`]; [`CalcError::UnknownActor`].
+    pub fn push_skill_dps(
+        &mut self,
+        actor: ActorRef,
+        entry: SkillDpsEntry,
+    ) -> Result<(), CalcError> {
+        self.check_family(SkillDpsEntry::FAMILY)?;
+        let stats = self.state.stats_mut(actor)?;
+        Ok(stats.push_skill_dps(entry, self.budget)?)
+    }
+
     /// Sets `actor`'s result `stat`, and the output `GetStat` tags read.
     ///
     /// # Errors
     ///
     /// [`CalcError::UndeclaredWrite`] when the stage does not declare `stat`'s family;
-    /// [`CalcError::NotANumber`] when `stat` is a flag;
+    /// [`CalcError::WrongKind`] when `stat` is a flag;
     /// [`CalcError::BudgetExceeded`]; [`CalcError::UnknownActor`].
     pub fn set_stat(
         &mut self,
@@ -171,18 +256,12 @@ impl<'a> StageCtx<'a> {
         stat: OutStat,
         value: f64,
     ) -> Result<(), CalcError> {
-        if !self.writes.contains(&stat.family()) {
-            return Err(CalcError::UndeclaredWrite {
-                stage: self.stage,
-                family: stat.family(),
-            });
-        }
-        if stat.kind() != ValueKind::Number {
-            return Err(CalcError::NotANumber {
-                stage: self.stage,
-                stat,
-            });
-        }
+        self.check_write(
+            stat.pob_name(),
+            stat.family(),
+            stat.kind(),
+            ValueKind::Number,
+        )?;
         self.state.set_stat(actor, stat, value, self.budget)
     }
 
@@ -207,5 +286,36 @@ impl<'a> StageCtx<'a> {
                 source,
             },
         })
+    }
+
+    /// Checks a write of the stat `stat`, of `family` and Lua type `kind`, as a value of type
+    /// `written`.
+    fn check_write(
+        &self,
+        stat: &'static str,
+        family: OutFamily,
+        kind: ValueKind,
+        written: ValueKind,
+    ) -> Result<(), CalcError> {
+        self.check_family(family)?;
+        if kind != written {
+            return Err(CalcError::WrongKind {
+                stage: self.stage,
+                stat,
+                expected: kind,
+            });
+        }
+        Ok(())
+    }
+
+    fn check_family(&self, family: OutFamily) -> Result<(), CalcError> {
+        if self.writes.contains(&family) {
+            Ok(())
+        } else {
+            Err(CalcError::UndeclaredWrite {
+                stage: self.stage,
+                family,
+            })
+        }
     }
 }
