@@ -36,15 +36,19 @@ Route `/import`. Shipped in M1-26 as the home screen at `/`; in the 2.0 refresh 
               (i) Early version. theory-craft calculates …    │  Banner
 ```
 
-- A centred column 720px wide, with 32px top padding, on `surface.base` with `effect.backdrop`.
-- The form sits in a Panel (`surface.raised`, `border.default`, `radius.md`, 24px padding) with no
-  header: the screen title above it names it. The early-version Banner sits under the Panel, 20px
+- A centred column 720px wide, with 40px top padding, over the aurora Backdrop (2.1).
+- The form sits in a glass Panel (2.1: `effect.glass.panel`, the gradient edge, 16px radius, 24px
+  padding) with no header: the screen title above it names it. The early-version Banner sits under the Panel, 20px
   below.
 - The code area is 200px tall, resizable vertically. Import build is `primary` `lg`; Open file and
   Try an example are `ghost` `lg`.
-- 1.x's game-art atmosphere behind the panel is dropped: Start, Import and New build share
-  `effect.backdrop` in both asset and fallback modes, so these screens look the same with or
-  without the art package.
+- 1.x's game-art atmosphere behind the panel is dropped: every screen shares the aurora
+  Backdrop in both asset and fallback modes, so these screens look the same with or without the
+  art package.
+- **2.1 states:** the code area's focus adds the focus halo and a soft ember glow; while a file
+  is dragged over it, its border is dashed `border.accent` on an opaque `accent.subtle` fill.
+  During an import, the three progress steps show a gradient-filled check badge as each one
+  finishes; "Try an example" opens a float-glass Menu of the examples with medallions.
 
 ### Narrow
 

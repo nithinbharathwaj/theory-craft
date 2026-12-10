@@ -10,11 +10,23 @@
   tree reads colours from there as `0xRRGGBB`. Every colour token is therefore an opaque `#rrggbb`.
 - **One theme.** The app is dark only. The game is dark, and one theme halves the testing.
   `forced-colors` is supported instead (see [a11y-contrast.md](a11y-contrast.md)).
-- **Version.** `$version` 2.0.0 is the refresh described below. Token names from 1.x are kept
-  wherever the role is the same, so components change by value, not by name.
+- **Version.** `$version` 2.1.0 ("Ember glass") adds an effects layer on top of the 2.0 refresh:
+  the gold-to-ember gradient, a cool arcane accent for glows, glass surfaces, an animated backdrop
+  and hover motion. 2.0 token names and values are kept (one value changes: `font.size.4xl`), so
+  2.1 is additive. See [Modern effects](#modern-effects).
 
 ## The look in one paragraph
 
+**2.1.** A dark, modern interface lit by embers. Behind everything a slow, low-contrast aurora
+(ember, arcane violet and a little gold) drifts on the canvas. Panels are tinted glass with a 1px
+edge that catches light on top; the chrome that floats over content (top bar, footer, toasts,
+palette) is frosted. The accent is a **gold-to-ember gradient** and still means "active or
+chosen". Arcane violet is the cool counterpoint and only ever glows: in the backdrop and in the
+ring that turns around a hovered card. Cards answer the pointer: they rise, a soft light follows
+the cursor, the art zooms and drifts, and a gradient ring traces the edge. Numbers count to their
+new value. All of it switches off with reduced motion, and none of it carries meaning on its own.
+
+**2.0** (still the base):
 A calm, modern dark interface with one warm accent. Surfaces are graphite with a faint warm tint,
 layered by small, even steps in lightness and separated by 1px borders and soft shadows. Ember gold
 is the only accent, and it means "this is active or chosen": the primary button, the selected card,
@@ -37,6 +49,23 @@ chamfered panels, no uppercase headings.
 | Gold ring in every popover's shadow | Neutral 1px border plus a soft shadow | Gold is kept for "active or chosen" |
 | Controls 28 / 32 / 40px | 28 / 36 / 44px | Larger default targets; the primary flow buttons meet 44px on every pointer |
 
+### What 2.1 adds, and why
+
+The maintainer's verdict on the 2.0 art mockups was "still old fashioned". 2.0 fixed the
+structure (sans headings, sentence case, flat graphite panels) but stayed static and flat. 2.1
+keeps every 2.0 decision and adds the depth and response that make a 2026 app feel alive.
+
+| 2.0 | 2.1 | Why |
+|---|---|---|
+| Flat `surface.base` page with one faint glow on Start | An animated aurora on `surface.canvas` behind every screen except the tree (`effect.aurora`) | Depth and atmosphere without texture; it moves too slowly to notice while reading |
+| Opaque `surface.raised` panels, 1px neutral border | Tinted glass panels (`effect.glass.panel`), a 1px gradient edge lit from the top (`effect.gradient.edge`) and an inner highlight | Layering reads as depth; the edge light replaces a flat grey line |
+| Opaque top bar and footer | Frosted chrome (`effect.glass.chrome`, `backdrop-filter`) | Content scrolls visibly under the bar, as in current OS and game launchers |
+| Solid gold primary | Gold-to-ember gradient with a hover sheen, a press scale and a glow | The one place the accent is loud, it should feel lit |
+| Cards in a grid never move | Cards rise 4px, light follows the pointer, the art zooms 6% and drifts, a gradient ring turns around the edge; optional 3D tilt | The class and ascendancy choice is the most "game" moment in the app |
+| Static 1px stepper connectors | Gradient connectors that fill between steps; step changes use View Transitions | Progress is felt, not just shown |
+| Values swap; meters jump | Values count up; meters tween and glow at the cap; KPI tiles grow a sparkline | Change is visible at a glance |
+| One accent | Gold-to-ember plus arcane violet for glows only | A cool counterpoint makes the warm accent read as light, not as brown |
+
 ## Colour
 
 ### Primitives
@@ -47,6 +76,8 @@ chamfered panels, no uppercase headings.
 | `gold` | 50 `#ffefd4` → 900 `#2b1f0d` | Ember gold (OKLCH hue 78): accent, selection, focus, data marks |
 | `bronze` | 200 `#e6a77a` → 900 `#26150c` | Unique items, ascendancy rings on the tree, flavour text |
 | `blood` | 300 `#f2786a`, 500, 800 | Negative state, deallocation |
+| `ember` (2.1) | 100 `#ffdac1` → 900 `#291508` | The far end of the accent gradient and the warm glows. Never text on its own; 300 to 500 carry `text.onAccent` inside the gradient |
+| `arcane` (2.1) | 200 `#d2c1ff` → 900 `#18102a` | Decoration only: the backdrop and the hover ring. Never text, state or data |
 
 The ink and gold ramps were stepped in OKLCH, so equal steps look equal, and converted to sRGB.
 Primitives are not used directly in components; use the semantic tokens below.
@@ -64,6 +95,26 @@ Primitives are not used directly in components; use the semantic tokens below.
 | `surface.selected` | `#322819` | Selected rows, selected option cards, active tab well (gold-tinted) |
 
 Depth comes from the step plus a 1px border, with a shadow only where something floats.
+
+### Glass and backdrop floors (2.1)
+
+Text never sits on a translucent colour the contrast script cannot see. Each glass surface and
+the backdrop has an **opaque floor**: the brightest it can ever be, worked out by compositing at
+its alpha over the brightest thing that can be behind it and rounding towards lighter. The
+floors are in `contrast.surfaces`, so every text role is checked on them at 4.5:1.
+
+| Token | Hex | Worst case it stands for |
+|---|---|---|
+| `backdrop.floor` | `#3d2a2a` | The canvas with all three aurora blobs at peak alpha on the same pixel, plus the noise at its peak |
+| `glass.panelFloor` | `#26201f` | `effect.glass.panel` (ink.800 at 0.78) over `backdrop.floor` |
+| `glass.panelSpotFloor` | `#342c28` | `panelFloor` with the hover spotlight at its brightest |
+| `glass.chromeFloor` | `#302f2d` | `effect.glass.chrome` (ink.850 at 0.90) over pure white: anything may scroll under the top bar |
+| `glass.floatFloor` | `#2d2b29` | `effect.glass.float` (ink.800 at 0.94) over pure white: toasts and popovers float over anything |
+
+**Opacity floors are rules, not suggestions.** Lowering a glass alpha, raising an aurora alpha
+or the noise opacity, or placing panel glass over content (instead of over the backdrop) needs a
+new floor and a passing contrast run. Panel glass is for the backdrop only; anything that floats
+over content uses chrome or float glass.
 
 ### Borders
 
@@ -128,7 +179,7 @@ See [typography.md](typography.md). Sizes use `rem` with a 16px root:
 | `font.size.xl` | 18 | Panel titles; game names on cards |
 | `font.size.2xl` | 22 | Large game names; screen titles on narrow widths |
 | `font.size.3xl` | 28 | Screen and step titles; KPI values |
-| `font.size.4xl` | 40 | The Start page title only |
+| `font.size.4xl` | 52 | The Start page title only (40 before 2.1) |
 
 Line heights: `tight` 1.15, `heading` 1.25, `snug` 1.35, `normal` 1.45, `relaxed` 1.55. Letter
 spacing: `tight` −0.02em, `snug` −0.01em, `normal` 0, `display` 0.02em (Cinzel), `wordmark` 0.04em,
@@ -194,6 +245,20 @@ spacing: `tight` −0.02em, `snug` −0.01em, `normal` 0, `display` 0.02em (Cinz
 Effects are decoration. Turning them all off (forced colours, or the low-power setting) must
 leave every state readable.
 
+### 2.1 effect tokens
+
+| Group | Tokens | Use |
+|---|---|---|
+| `effect.glass` | `panel`, `sunken`, `chrome`, `float`, `blur`, `highlight` | Glass surfaces; see [the floors](#glass-and-backdrop-floors-21) |
+| `effect.gradient` | `accent`, `accentHover`, `accentActive`, `text`, `edge`, `ringSelected`, `ringActive`, `meter`, `progress`, `sheen`, `shimmer`, `hairline` | Every gradient in the app. The hex stops are token values; a test checks that (see the delivery plan) |
+| `effect.glow` | `focus`, `accent`, `selected`, `cap`, `current` | Coloured shadows. Each decorates a state that also has a non-colour cue |
+| `effect.aurora` | `ember`, `arcane`, `gold`, `noiseOpacity` | The backdrop |
+| `effect.spotlight` | `fill`, `edge`, `art` | The pointer light on cards; reads `--mx` and `--my` |
+| `effect.hover` | `liftCard`, `liftChoice`, `artZoom`, `parallaxPx`, `tiltDeg`, `perspective` | Hover motion limits |
+| `elevation.lift` | | Hovered cards; an ember under-glow under a deep shadow |
+
+`effect.backdrop` (2.0's one faint glow) is superseded by the aurora and is no longer used.
+
 ## Motion
 
 | Token | Value | Use |
@@ -202,18 +267,31 @@ leave every state readable.
 | `duration.base` | 140ms | Tooltip and delta chip enter, check badge |
 | `duration.moderate` | 200ms | Drawers, tab indicator slide, incoming step, stepper connector |
 | `duration.slow` | 280ms | Value count-up after a committed change |
-| `duration.deliberate` | 420ms | Page fades, search pulse half-period |
+| `duration.deliberate` | 420ms | Page fades, search pulse half-period, stepper connector fill |
+| `duration.countUp` (2.1) | 640ms | Values counting up, meters tweening |
+| `duration.sheen` (2.1) | 700ms | One sheen sweep on a primary button |
+| `duration.ring` (2.1) | 4000ms | One turn of the hover ring |
+| `duration.shimmer` (2.1) | 1400ms | One skeleton shimmer pass |
+| `easing.glide` (2.1) | expo-out | Lifts, tilt return, count-ups, connector fills, view transitions |
 | `easing.standard` / `enter` / `exit` | | Default, entering, leaving |
 | `easing.emphasized` | slight overshoot | Delta chips only |
 | `motion.tree.*` | | Inertia, zoom step and animation, fly-to; see [tree-style.md](tree-style.md) |
 
-Hovered ChoiceCards (the Start page) rise 1px (`translateY(-1px)`) with `elevation.2` over
-`duration.fast`. Cards in a grid (OptionCards) never move on hover; nothing else does either.
+Hover motion (2.1): ChoiceCards rise 3px and ArtOptionCards and BentoTiles 4px, over
+`duration.slow` with `easing.glide`; see [components.md](components.md#5-effects) for each
+effect. 2.0's "cards in a grid never move" rule is replaced.
 
-**Reduced motion** (`prefers-reduced-motion: reduce`, or the in-app setting) sets every duration
-above `fast` to 0. Opacity fades stay but are capped at 90ms. There is no inertia, no overshoot, no
-pulsing, no rise on hover and no step slide. Zoom and fly-to jump. Count-ups swap instantly. Tests
-run with reduced motion on.
+**Reduced motion** (`prefers-reduced-motion: reduce`, or the in-app setting, which sets
+`data-motion="reduce"` on `<html>`) sets every duration above `fast` to 0. Opacity fades stay but
+are capped at 90ms. There is no inertia, no overshoot, no pulsing, no rise on hover and no step
+slide. Zoom and fly-to jump. Count-ups swap instantly. 2.1 adds: the aurora is still; no tilt,
+parallax, art zoom, sheen or press scale; the hover ring and the skeleton shimmer are static
+(`animation: none`, never a 0ms infinite loop); view transitions are skipped. Colour, border and
+opacity changes stay, so hover and selection are still visible. Tests run with reduced motion on.
+
+**Reduced transparency** (`prefers-reduced-transparency: reduce`, or Settings → "Reduce
+transparency", which sets `data-glass="off"`) replaces every glass surface with its opaque
+fallback and hides the aurora and the noise (`surface.base` behind everything).
 
 ## Iconography
 
@@ -234,6 +312,55 @@ run with reduced motion on.
   sticky elements.
 - Breakpoints (min-width): `sm` 480, `md` 768, `lg` 1024, `xl` 1280, `2xl` 1600. Screen specs use
   three layouts: **narrow** (below `md`), **medium** (`md` to below `xl`) and **wide** (`xl` and up).
+
+## Modern effects
+
+A short guide to the 2.1 layer. Component-level specs, with every state and the reduced-motion
+behaviour, are in [components.md](components.md#5-effects). The order they ship in is in
+[delivery-2.1.md](delivery-2.1.md).
+
+| Effect | Where | How | Off when |
+|---|---|---|---|
+| Aurora backdrop | Behind every screen but the tree canvas | 3 radial blobs, each a compositor layer, `transform` drift over 64 to 80s; static noise above | Reduced motion (still), reduced transparency or forced colours (hidden) |
+| Glass | Panels (tint), chrome and floating layers (frosted) | Translucent fill, `effect.gradient.edge` border via a masked pseudo-element, `effect.glass.highlight` | Reduced transparency, no `backdrop-filter` support (`@supports`), forced colours |
+| Spotlight | Glass cards, art cards, bento tiles | One passive `pointermove` listener, rAF-throttled, writes `--mx`/`--my` on the hovered card only | Coarse pointers (no hover); forced colours |
+| Lift, art zoom, parallax | ChoiceCard, ArtOptionCard, BentoTile (identity) | `transform` on the card and its `<img>`; the shadow is a pre-rendered pseudo-element faded with `opacity` | Reduced motion |
+| 3D tilt (optional) | ChoiceCard, ArtOptionCard | `perspective` + `rotateX/Y` from the same listener, at most 4° | Reduced motion, coarse pointer, Settings → "Tilt cards" off |
+| Hover ring | ArtOptionCard (hover, selected + hover) | `conic-gradient(from var(--tc-angle))` on a masked pseudo-element; `@property --tc-angle` animated | Reduced motion (static ring) |
+| Sheen and press | Primary button | A gradient band translated across once on hover; `scale(0.97)` on press | Reduced motion |
+| Count-up and sweep | KPI tiles, stat rows, bento figures | rAF tween with `easing.glide`; the accessible name holds the final value at once | Reduced motion (swap) |
+| Meter glow | ResistanceMeter at cap | `effect.glow.cap` on the fill | Forced colours |
+| Step and route transitions | New build steps, route changes | View Transitions API; fallback is a CSS fade-and-rise on the new content | Reduced motion (90ms fade only) |
+| Skeleton shimmer | Loading states | A gradient band translated across each block | Reduced motion (static block) |
+
+### Performance budget
+
+Target: 60fps on a mid-range laptop (integrated GPU, 1440×900, DPR 1 to 2) while hovering across
+the class grid with the aurora running. Rules:
+
+1. **Animate only `transform` and `opacity`.** The aurora, lift, tilt, parallax, art zoom, sheen,
+   shimmer and connector fills all do. Nothing animates `box-shadow`, `filter`, `width` or
+   `background-position`. The two exceptions repaint one small element: the hover ring's
+   `--tc-angle` (one card at a time) and the meter fill's `width` on a committed change.
+2. **No blur over the backdrop.** Panel glass is a tint without `backdrop-filter`: the aurora has
+   no detail to blur, and a blur over a moving layer is recomputed every frame. Only the chrome
+   strips (top bar 56px, status bar 28px, flow footer 72px) and floating layers use
+   `backdrop-filter`, at 20px.
+3. **No huge blurred layers.** The aurora blobs are radial gradients, soft by construction; no
+   `filter: blur()` on large elements. The noise is static and normally blended (a blend mode
+   over the moving aurora would repaint the viewport every frame).
+4. **One pointer listener** for every card, passive and rAF-throttled. It caches the hovered
+   card's rect on enter, writes at most four custom properties per frame on that card only, and
+   does nothing for touch or pen.
+5. **`will-change`** only on the three aurora blobs. Cards get it implicitly while transformed.
+6. **No effect libraries.** CSS (`@property`, `conic-gradient`, masks, `backdrop-filter`, View
+   Transitions) plus about 60 lines of TypeScript for the pointer handler and the count-up.
+7. The tree route hides the aurora (`display: none`), so PixiJS has the GPU to itself.
+8. Pause what cannot be seen: CSS animations stop in background tabs on their own; the count-up
+   uses rAF, which does the same.
+
+The prototype holds these rules; check them in a PR with the Performance panel (no long
+"Paint" or "Layerize" bars while hovering) before merging the effects slice.
 
 ## Changing tokens
 

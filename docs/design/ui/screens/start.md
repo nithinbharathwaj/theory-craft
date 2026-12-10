@@ -26,8 +26,9 @@ importing one. It replaces the Import screen as home; Import moves to `/import`
 ┌──────────────────────────────────────────────────────────────────────────────┐
 │ [tc] theory-craft                                                     About │ top bar 56
 ├──────────────────────────────────────────────────────────────────────────────┤
-│                        (effect.backdrop glow behind the title)                │ 72
-│           Plan your build                                    title-hero 40/48│
+│                        (aurora backdrop behind everything)                   │ 72
+│           (Free) Open-source build planner for Path of Exile 2   eyebrow pill  │
+│           Plan your build              title-hero 52/56, "your build" in gradient text│
 │           Start a new character from a class, or bring in…   lead            │ 40
 │           ┌────────────────────────────┐ ┌────────────────────────────┐      │
 │           │ (W)(D)(H)(M)(M)(R)(S)(W)   │ │ [clipboard]                │      │ ChoiceCard
@@ -46,17 +47,24 @@ importing one. It replaces the Import screen as home; Import moves to `/import`
 └──────────────────────────────────────────────────────────────────────────────┘
 ```
 
-- **Page:** `surface.base` with `effect.backdrop`. The column is `size.startMax` (880px), centred,
-  with 72px top padding, 48px bottom padding and a 40px gap between sections.
-- **Choices:** two ChoiceCards in a 2-column grid with a 16px gap. The New build card's top row is
+- **Page (2.1):** the aurora Backdrop with the glass-chrome top and status bars. The column is
+  960px (2.1; was `size.startMax` 880px), centred, with 72px top padding, 48px bottom padding and
+  a 40px gap between sections.
+- **Hero (2.1):** an eyebrow pill (a glass pill with a 1px edge: a small `effect.gradient.accent`
+  badge "Free" in `text.onAccent` 12/700, then "Open-source build planner for Path of Exile 2" in
+  13px `text.secondary`), 16px, the title in `title-hero` with "your build" in GradientText, 16px,
+  the lead at 17/26 in `text.secondary`, at most 60ch.
+- **Choices:** two ChoiceCards (glass, Spotlight, Lift, optional Tilt; see
+  [components.md](../components.md#choicecard)) in a 2-column grid with a 20px gap. The New build card's top row is
   the stack of the 8 class medallions (`size.emblem.stack`, 56px; see
   [components.md](../components.md#choicecard)): the game's own art says "pick a character" before
   any words do. Import keeps its `clipboard-paste` tile, because it is an action, not a class.
 - **Recent builds** (M4-08): a 3-column grid of BuildCards (see Data), at most 6, with "View all"
   linking to the library.
-- **Examples:** a wrapping row of example links (44px tall, `radius.md`, `surface.raised`, 1px
-  `border.default`). Each has a 32px ClassMedallion, the class in `body-strong` and "Level 50 ·
-  example" in `text.muted`. Opening one imports it, as "Try an example" did.
+- **Examples:** a wrapping row of example links: glass pills (48px tall, pill radius, the glass
+  edge and Spotlight; on hover they rise 2px with `elevation.2`, still under reduced motion). Each
+  has a 32px ClassMedallion, the class in `body-strong` and "Level {n} · {what it shows}" in
+  `text.muted` 12px. Opening one imports it, as "Try an example" did.
 - **Notice:** the info Banner "Early version" (M1 until the parser lands in M2), not dismissible.
 - **Art credit:** a `caption` line in `text.muted` under the notice, shown only when class art is
   loaded (see [class-art.md](../class-art.md#credit-and-disclaimer)).
@@ -111,7 +119,8 @@ ChoiceCard, ClassMedallion, Button, Banner, Kbd, BuildCard (M4-08); see
 
 ## Copy
 
-- Title: "Plan your build". Lead: "Start a new character from a class, or bring in a build from
+- Eyebrow: badge "Free", text "Open-source build planner for Path of Exile 2".
+- Title: "Plan your build" ("your build" in gradient text). Lead: "Start a new character from a class, or bring in a build from
   Path of Building."
 - New build card: title "New build", body "Choose a class and an ascendancy, then set a level. Three
   short steps, and you can change any of it later.", meta "Class · Ascendancy · Details", action
@@ -149,7 +158,7 @@ ChoiceCard, ClassMedallion, Button, Banner, Kbd, BuildCard (M4-08); see
 | Name | Viewport | State |
 |---|---|---|
 | `start` | 1440×900 | First visit (fallback) |
-| `start-hover-new` | 1440×900 | Pointer over New build |
+| `start-hover-new` | 1440×900 | Pointer over New build (reduced motion: spotlight and edge light, no lift) |
 | `start-focus-import` | 1440×900 | Keyboard focus on Import |
 | `start-narrow` | 390×844 | First visit |
 | `start-with-recent` | 1440×900 | Three seeded builds (M4-08) |

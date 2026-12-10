@@ -54,9 +54,9 @@ isn't saved in this browser."
 └──────────────────────────────────────────────────────────────────────────────────────┘
 ```
 
-- **Top bar** (`surface.base`, with a 1px `border.subtle` bottom, 24px side padding), from left to
-  right:
-  - the brand, linking to `/`: the 28px monogram tile (`accent.fill`, `radius.sm` + 2px, "tc" in
+- **Top bar** (2.1: `effect.glass.chrome`, frosted, sticky, with an `effect.gradient.hairline`
+  bottom edge instead of the `border.subtle` line; 24px side padding), from left to right:
+  - the brand, linking to `/`: the 30px monogram tile (2.1: `effect.gradient.accent` with a soft ember glow, 9px radius, "tc" in
     Cinzel 13/700 `text.onAccent`) and the wordmark "theory-craft" in `wordmark` type,
     `text.primary`;
   - BuildIdentity, after a 1px `border.subtle` divider;
@@ -67,7 +67,8 @@ isn't saved in this browser."
     routes it holds the brand and a ghost **Cancel**.
 - **The overflow menu (⋯)** holds:
   - Build library
-  - Settings: game art on/off, reduce motion, number format, density
+  - Settings: game art on/off, reduce motion, reduce transparency (2.1), tilt cards (2.1), number
+    format, density
   - Keyboard shortcuts
   - Diagnostics
   - About theory-craft
@@ -75,9 +76,10 @@ isn't saved in this browser."
 - **Sidebar:** `surface.raised` with a 1px `border.subtle` right edge. It is resizable by dragging its
   edge or with the keyboard: focus the handle, then use ←/→ in 16px steps. The width is remembered.
   `[` collapses it to a 48px rail showing the KPI icons and values.
-- **Main:** `surface.base`. Start, Import and the New build flow add `effect.backdrop`; the tree
-  canvas has `effect.vignette`. No grain anywhere in the app chrome.
-- **Status bar** (`surface.base`, 28px, `caption` type, hidden on New build flow routes, where the
+- **Main (2.1):** transparent over the aurora Backdrop on every route except the tree, whose
+  canvas has `effect.vignette` and hides the backdrop. Panels on it are glass. No grain in the
+  chrome; the backdrop's static noise sits under the content at 2.5%.
+- **Status bar** (2.1: `effect.glass.chrome` with a hairline top edge, 28px, `caption` type, hidden on New build flow routes, where the
   FlowFooter takes its place): it acts as the footer. The mock engine shows as a warning Tag
   "Mock engine". It holds the single
   persistent **"Support the project"** link (`text.muted`, underlined, external icon) at the far

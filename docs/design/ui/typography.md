@@ -52,7 +52,7 @@ in `apps/web/src/styles/base.css` with the same name.
 
 | Role | Size / line-height (px) | Weight | Tracking | Use |
 |---|---|---|---|---|
-| `title-hero` | 40 / 48 (28 / 36 narrow) | 700 | −0.02em | The Start page title only |
+| `title-hero` | 52 / 56 (34 / 40 narrow) | 700 | −0.025em | The Start page title only. Its highlighted words use `effect.gradient.text` (2.1) |
 | `title-screen` | 28 / 36 (22 / 28 narrow) | 600 | −0.01em | Screen and step titles, the build name in the build header |
 | `title-panel` | 18 / 24 | 600 | −0.01em | Panel titles, choice card titles (22 / 28 on Start) |
 | `title-small` | 16 / 24 | 600 | 0 | Sidebar header, dialog titles, the "Decide later" card |
