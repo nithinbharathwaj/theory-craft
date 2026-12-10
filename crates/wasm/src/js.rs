@@ -1,0 +1,109 @@
+//! The JavaScript API, on `wasm32` only: the `Engine` class a web worker loads (design note 0005
+//! §2).
+
+use std::collections::BTreeMap;
+
+use js_sys::{JSON, Map, Uint8Array};
+use tc_core::RequestBudget;
+use tc_data::{GameData, Manifest};
+use wasm_bindgen::prelude::*;
+
+use crate::{BuildInput, Error, calculate, calculation_json};
+
+#[wasm_bindgen]
+extern "C" {
+    #[wasm_bindgen(js_namespace = console, js_name = error)]
+    fn console_error(message: &str);
+}
+
+/// Runs when the module is instantiated: a panic writes its message to `console.error` before
+/// the module traps, so the worker that respawns after it can say why.
+#[wasm_bindgen(start)]
+fn start() {
+    std::panic::set_hook(Box::new(|info| {
+        console_error(&format!("tc-wasm panicked: {info}"));
+    }));
+}
+
+/// The game data of one data directory, which builds are calculated on.
+#[wasm_bindgen]
+pub struct Engine {
+    data: GameData,
+}
+
+#[wasm_bindgen]
+impl Engine {
+    /// Loads a data directory: `manifest` holds the bytes of its `manifest.json`, and `files`
+    /// maps each path the manifest lists to that file's bytes as a `Uint8Array`.
+    ///
+    /// # Errors
+    ///
+    /// Throws `{source: "data", error: {kind, message}}` when the data does not load, as
+    /// [`Error::to_json`] writes it.
+    pub fn load(
+        manifest: &[u8],
+        #[wasm_bindgen(unchecked_param_type = "Map<string, Uint8Array>")] files: &Map,
+    ) -> Result<Engine, JsValue> {
+        let listed = Manifest::parse(manifest).map_err(|error| payload(&Error::Data(error)))?;
+        let bytes: BTreeMap<String, Vec<u8>> = listed
+            .files
+            .into_iter()
+            .filter_map(|entry| {
+                let file = files.get(&JsValue::from_str(&entry.path));
+                let file = file.dyn_into::<Uint8Array>().ok()?;
+                Some((entry.path, file.to_vec()))
+            })
+            .collect();
+        GameData::load(manifest, |path| bytes.get(path).map(Vec::as_slice))
+            .map(|data| Self { data })
+            .map_err(|error| payload(&Error::Data(error)))
+    }
+
+    /// The full PoB commit the data was generated from.
+    #[wasm_bindgen(getter, js_name = pobCommit)]
+    pub fn pob_commit(&self) -> String {
+        self.data.manifest().pob_commit.clone()
+    }
+
+    /// The passive tree version of the data, such as `0_5`.
+    #[wasm_bindgen(getter, js_name = treeVersion)]
+    pub fn tree_version(&self) -> String {
+        self.data.manifest().tree_version.clone()
+    }
+
+    /// Calculates build XML: `{output, diagnostics}` as [`calculation_json`] writes it.
+    ///
+    /// # Errors
+    ///
+    /// Throws `{source: "build" | "calc", error: {kind, …}}`, as [`Error::to_json`] writes it.
+    #[wasm_bindgen(js_name = calculateXml)]
+    pub fn calculate_xml(&self, xml: &str) -> Result<JsValue, JsValue> {
+        self.calculate(BuildInput::Xml(xml))
+    }
+
+    /// Calculates a build code, as [`calculate_xml`](Self::calculate_xml) does build XML.
+    ///
+    /// # Errors
+    ///
+    /// As [`calculate_xml`](Self::calculate_xml).
+    #[wasm_bindgen(js_name = calculateCode)]
+    pub fn calculate_code(&self, code: &str) -> Result<JsValue, JsValue> {
+        self.calculate(BuildInput::Code(code))
+    }
+}
+
+impl Engine {
+    fn calculate(&self, input: BuildInput<'_>) -> Result<JsValue, JsValue> {
+        let budget = &mut RequestBudget::default();
+        match calculate(&self.data, input, budget) {
+            Ok(calculation) => JSON::parse(&calculation_json(&calculation)),
+            Err(error) => Err(payload(&error)),
+        }
+    }
+}
+
+/// `error`'s payload as a plain object. The JSON is this crate's own, so it always parses; were it
+/// not to, the parser's `SyntaxError` is thrown in its place.
+fn payload(error: &Error) -> JsValue {
+    JSON::parse(&error.to_json()).unwrap_or_else(|syntax_error| syntax_error)
+}
