@@ -1,9 +1,9 @@
 //! The ModDb queries the perform stages make on one actor's main ModDb, with PoB's `nil` cfg.
 
 use tc_core::calc::scaler::Scaler;
-use tc_core::model::{ModKind, ModName, ModValue, Numeral, VarId};
+use tc_core::model::{ModKind, ModName, ModValue, Numeral, Source, VarId};
 use tc_moddb::calc::calc_val;
-use tc_moddb::{ModLookup, QueryCfg, StoreId};
+use tc_moddb::{KindFilter, ModLookup, QueryCfg, StoreId};
 
 use crate::{ActorRef, CalcError, InvocationId, StageCtx, StageId};
 
@@ -67,6 +67,39 @@ impl Db {
         let cfg = QueryCfg::default();
         let more = ctx.query(|world, budget| world.more(self.store, &cfg, names, budget))?;
         Ok(Scaler::new(increased, more))
+    }
+
+    /// `modDB:Flag(nil, names…)`.
+    pub(super) fn flag_names(
+        self,
+        ctx: &mut StageCtx<'_>,
+        names: &[ModName],
+    ) -> Result<bool, CalcError> {
+        let cfg = QueryCfg::default();
+        ctx.query(|world, budget| world.flag(self.store, &cfg, names, budget))
+    }
+
+    /// `modDB:Max(nil, name)`: the largest value above 0, if any.
+    pub(super) fn max(self, ctx: &mut StageCtx<'_>, name: &str) -> Result<Option<f64>, CalcError> {
+        let names = [ModName::from_pob(name)];
+        let cfg = QueryCfg::default();
+        ctx.query(|world, budget| world.max(self.store, &cfg, &names, budget))
+    }
+
+    /// The source of the first mod `modDB:Tabulate(kind, nil, name)` lists, if it lists any.
+    pub(super) fn first_source(
+        self,
+        ctx: &mut StageCtx<'_>,
+        kind: ModKind,
+        name: &str,
+    ) -> Result<Option<Option<Source>>, CalcError> {
+        let names = [ModName::from_pob(name)];
+        let cfg = QueryCfg::default();
+        let kinds = KindFilter::Only(kind);
+        ctx.query(|world, budget| {
+            let rows = world.tabulate(self.store, kinds, &cfg, &names, budget)?;
+            Ok(rows.first().map(|row| row.modifier.source.clone()))
+        })
     }
 
     /// `modDB:Sum("INC", nil, name)` and `modDB:More(nil, name)`, in that order.

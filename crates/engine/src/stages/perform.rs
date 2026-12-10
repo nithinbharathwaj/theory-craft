@@ -7,6 +7,7 @@
 // (lines 2483-2494) @ 0ed218c5
 
 mod attributes;
+mod base_defences;
 mod charms;
 mod db;
 mod pools;
@@ -20,6 +21,7 @@ use tc_core::budget::RequestBudget;
 use crate::{ActorRef, CalcError, CheckpointId, Schedule, Scope, SkillRef, Stage};
 
 pub use self::attributes::Attributes;
+pub use self::base_defences::BaseDefences;
 pub use self::pools::Pools;
 pub use self::resistances::Resistances;
 
