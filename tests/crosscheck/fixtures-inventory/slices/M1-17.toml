@@ -1,0 +1,32 @@
+# Setup stages (PLAN M1-17): the setup modDB after initEnv (mods.json) for every M1
+# fixture. Setup writes no output key, so the slice asserts the setup mods and that
+# no minion output exists.
+# The keys are explicit; xtask/tests/fixture_slices.rs checks them against each listed golden.
+schema = "slice.v1"
+name = "M1-17"
+mode = ["oracle"]
+fixtures = [
+  "armour-warrior-l90", "custom-attributes-huntress-l1", "custom-defences-monk-l50",
+  "custom-mana-spirit-druid-l50", "empty-druid-l1", "empty-druid-l50",
+  "empty-druid-l90", "empty-huntress-l1", "empty-huntress-l50",
+  "empty-huntress-l90", "empty-mercenary-l1", "empty-mercenary-l50",
+  "empty-mercenary-l90", "empty-monk-l1", "empty-monk-l50",
+  "empty-monk-l90", "empty-ranger-l1", "empty-ranger-l50",
+  "empty-ranger-l90", "empty-sorceress-l1", "empty-sorceress-l50",
+  "empty-sorceress-l90", "empty-warrior-l1", "empty-warrior-l50",
+  "empty-warrior-l90", "empty-witch-l1", "empty-witch-l50",
+  "empty-witch-l90", "es-witch-l50", "evasion-huntress-l90",
+  "int-mana-sorceress-l50", "life-flat-warrior-l50", "life-inc-warrior-l50",
+  "life-more-warrior-l50", "resist-chaos-monk-l90", "resist-elemental-ranger-l50",
+  "resist-max-mercenary-l90", "resist-penalty-witch-l50", "str-life-mercenary-l50",
+  "tree-armour-evasion-mercenary-l50", "tree-armour-warrior-l50", "tree-chaos-druid-l90",
+  "tree-es-witch-l50", "tree-evasion-ranger-l50", "tree-life-witch-l90",
+  "tree-resist-sorceress-l90",
+]
+actors = ["player"]
+keys = []
+exact_keys = []
+absent_keys = [
+  "/Minion",
+]
+setup_mods = true
