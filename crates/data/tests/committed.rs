@@ -108,3 +108,42 @@ fn committed_node_mods_load_as_the_bytes_of_their_records() {
         );
     }
 }
+
+#[test]
+fn committed_config_defaults_hold_the_new_build_config() {
+    let data = load(&files());
+    let defaults = data.config_defaults();
+    assert_eq!(defaults.enemy_level, 82);
+    assert_eq!((defaults.player.len(), defaults.enemy.len()), (53, 21));
+    assert_eq!(defaults.placeholders.get("enemyLevel"), Some(&82.0));
+    assert!(!defaults.inputs.is_empty());
+}
+
+#[test]
+fn committed_ascendancies_options_and_armour_flags_have_their_ids() {
+    let data = load(&files());
+    let ascendancies = data
+        .classes()
+        .iter()
+        .flat_map(|class| class.ascendancies.iter());
+    let internal: Vec<_> = ascendancies
+        .filter_map(|a| a.internal_id.as_deref())
+        .collect();
+    assert!(internal.contains(&"Witch1"), "{internal:?}");
+    assert_eq!(count(&data, |node| node.apply_to_armour), 12);
+    let switch = data.node(NodeId::new(64299)).unwrap();
+    let druid = switch.switched_to("Druid", None).unwrap();
+    assert_eq!(druid.id, Some(NodeId::new(56845)));
+    let options_without_ids = data
+        .nodes()
+        .iter()
+        .flat_map(|node| match &node.options {
+            NodeOptions::Choices(options) => options.iter().collect::<Vec<_>>(),
+            NodeOptions::Switchable(named) => named.iter().map(|(_, option)| option).collect(),
+            _ => Vec::new(),
+        })
+        .filter(|option| option.id.is_none())
+        .count();
+    // The six Abyssal Lich options of node 59 and its kin change only the frame, and have no id.
+    assert_eq!(options_without_ids, 6);
+}

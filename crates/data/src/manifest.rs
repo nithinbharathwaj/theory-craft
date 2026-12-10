@@ -92,6 +92,8 @@ pub enum FileName {
     HighPrecisionMods,
     /// The passive tree's bounds, constants, groups and jewel slots; one record.
     Tree,
+    /// The config tab of a new build; one record.
+    ConfigDefaults,
     /// One passive tree node per line, ascending by id.
     Nodes,
     /// The oracle parse table, `oracle/parse`: PoB's answer for one mod line per line, ascending
@@ -101,12 +103,13 @@ pub enum FileName {
 
 impl FileName {
     /// Every file, in manifest order.
-    pub const ALL: [Self; 7] = [
+    pub const ALL: [Self; 8] = [
         Self::Constants,
         Self::Enums,
         Self::Classes,
         Self::HighPrecisionMods,
         Self::Tree,
+        Self::ConfigDefaults,
         Self::Nodes,
         Self::OracleParse,
     ];
@@ -120,6 +123,7 @@ impl FileName {
             Self::Classes => "classes",
             Self::HighPrecisionMods => "high_precision_mods",
             Self::Tree => "tree",
+            Self::ConfigDefaults => "config_defaults",
             Self::Nodes => "nodes",
             Self::OracleParse => "parse",
         }
@@ -135,6 +139,7 @@ impl FileName {
             | Self::Classes
             | Self::HighPrecisionMods
             | Self::Tree
+            | Self::ConfigDefaults
             | Self::Nodes => None,
         }
     }
@@ -148,7 +153,8 @@ impl FileName {
             | Self::Enums
             | Self::Classes
             | Self::HighPrecisionMods
-            | Self::Tree => "json",
+            | Self::Tree
+            | Self::ConfigDefaults => "json",
         }
     }
 }

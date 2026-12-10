@@ -66,9 +66,13 @@ impl DumpFile {
         })
     }
 
-    /// The group of mod paths that applies to this file, if its path has one.
+    /// The group of mod paths that applies to this file: its directory, or a top-level file's
+    /// stem.
     pub(crate) fn group(&self) -> Option<&str> {
-        self.path.split_once('/').map(|(group, _)| group)
+        self.path
+            .split_once('/')
+            .map(|(group, _)| group)
+            .or_else(|| self.path.strip_suffix(".json"))
     }
 
     /// The file's lines, each with its decoded record, after checking that each is canonical,

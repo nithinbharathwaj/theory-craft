@@ -39,6 +39,12 @@
       "sha256": "cc65d309901d12c91ed4963ea20f6aba85c43976859f661f2fa7dd0a1a4fc1e3"
     },
     {
+      "name": "config_defaults",
+      "path": "config_defaults.9fe5519adffdadad.json",
+      "records": 1,
+      "sha256": "9fe5519adffdadadd12bfd8de66887e55353772d40d9ce41c07a8c378ac922e1"
+    },
+    {
       "name": "nodes",
       "path": "nodes.9135c6980fff7920.jsonl",
       "records": 4914,
