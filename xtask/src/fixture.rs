@@ -212,6 +212,23 @@ config = { custom_mods = "", input = { enemyLevel = 84, boss = "None" } }
         assert_eq!(staged, expected);
     }
 
+    /// Projection identities for MINIMAL: hand tables in PoB's order.
+    const HANDS: &str = r#"expect_collection = { Hand = [{ hand = "MainHand" }, { hand = "OffHand" }] }
+"#;
+
+    #[test]
+    fn parse_accepts_hand_identities_in_pob_order() {
+        let one =
+            |hand: &str| HANDS.replace(r#"{ hand = "MainHand" }, { hand = "OffHand" }"#, hand);
+        for text in [
+            HANDS.to_owned(),
+            one(r#"{ hand = "MainHand" }"#),
+            one(r#"{ hand = "OffHand" }"#),
+        ] {
+            parse(&format!("{MINIMAL}{text}")).unwrap_or_else(|err| panic!("{text}: {err:#}"));
+        }
+    }
+
     #[test]
     fn parse_rejects_schema_violations_and_a_foreign_id() {
         let cases = [
@@ -221,6 +238,17 @@ config = { custom_mods = "", input = { enemyLevel = 84, boss = "None" } }
             (
                 "a datetime",
                 MINIMAL.replace("boss = \"None\"", "boss = 2026-12-10T00:00:00Z"),
+            ),
+            (
+                "OffHand before MainHand",
+                format!("{MINIMAL}{HANDS}").replace(
+                    r#""MainHand" }, { hand = "OffHand""#,
+                    r#""OffHand" }, { hand = "MainHand""#,
+                ),
+            ),
+            (
+                "a hand twice",
+                format!("{MINIMAL}{HANDS}").replace(r#""OffHand""#, r#""MainHand""#),
             ),
         ];
         for (case, text) in cases {

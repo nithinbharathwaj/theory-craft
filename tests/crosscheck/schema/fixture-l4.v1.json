@@ -68,7 +68,61 @@
         "required": ["paste"],
         "properties": {
           "paste": { "type": "string", "minLength": 1 },
-          "main": { "type": "boolean" }
+          "main": { "type": "boolean" },
+          "full_dps": {
+            "description": "Whether PoB counts the group in Full DPS (its includeInFullDPS). Default false.",
+            "type": "boolean"
+          }
+        }
+      }
+    },
+    "expect_collection": {
+      "description": "Projection-test identities (§5.1), written from the fixture and never from its golden: the entries PoB adds, in its insertion order.",
+      "type": "object",
+      "additionalProperties": false,
+      "minProperties": 1,
+      "properties": {
+        "SkillDPS": {
+          "description": "A skill entry is its socket group, granted effect id and optional skill part; a named entry is its name, for example \"Best Ignite DPS\".",
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "oneOf": [
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["group", "skill_id"],
+                "properties": {
+                  "group": { "type": "integer", "minimum": 1 },
+                  "skill_id": { "type": "string", "minLength": 1 },
+                  "part": { "type": "integer", "minimum": 1 }
+                }
+              },
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["name"],
+                "properties": { "name": { "type": "string", "minLength": 1 } }
+              }
+            ]
+          }
+        },
+        "Hand": {
+          "description": "The hand tables the main skill fills, /MainHand before /OffHand.",
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 2,
+          "uniqueItems": true,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["hand"],
+            "properties": { "hand": { "enum": ["MainHand", "OffHand"] } }
+          },
+          "anyOf": [
+            { "maxItems": 1 },
+            { "prefixItems": [{ "properties": { "hand": { "const": "MainHand" } } }] }
+          ]
         }
       }
     }
