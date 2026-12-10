@@ -1,0 +1,109 @@
+# Nightly fuzzing of tc-build's untrusted-input paths (PLAN M0-22; ADR-0005 §3): build codes, raw
+# XML parsing and the Build model, 10 minutes per target. The only job that uses nightly Rust,
+# pinned in fuzz/rust-toolchain.toml. A crash is filed as an issue, one per target and crash hash.
+
+name: fuzz
+
+on:
+  schedule:
+    - cron: "43 2 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: fuzz-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_FUZZ: cargo-fuzz@0.13.2
+
+jobs:
+  fuzz:
+    name: fuzz (${{ matrix.target }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [xml_parse, build_from_xml, build_code]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install the nightly toolchain from fuzz/rust-toolchain.toml
+        working-directory: fuzz
+        run: rustup toolchain install --no-self-update
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: fuzz -> target
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - uses: taiki-e/install-action@ddbdb3c12fbe943b2930a6348dda5ca57d70454f # v2.90.18
+        with:
+          tool: ${{ env.CARGO_FUZZ }}
+      # The tc-build test XML seeds the XML targets; a timeout over 10 s counts as a crash.
+      - name: Fuzz for 10 minutes
+        working-directory: fuzz
+        env:
+          TARGET: ${{ matrix.target }}
+        run: |
+          mkdir -p "corpus/$TARGET" "artifacts/$TARGET"
+          cargo fuzz run "$TARGET" "corpus/$TARGET" ../crates/build/tests/data -- \
+            -max_total_time=600 -timeout=10 2>&1 | tee "artifacts/$TARGET/fuzz.log"
+      - if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: crash-${{ matrix.target }}
+          path: fuzz/artifacts/${{ matrix.target }}/
+          retention-days: 90
+          if-no-files-found: ignore
+
+  # The filing path, end to end on a planted panic, in dry-run mode.
+  filing-selftest:
+    name: filing-selftest
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install the nightly toolchain from fuzz/rust-toolchain.toml
+        working-directory: fuzz
+        run: rustup toolchain install --no-self-update
+      - uses: taiki-e/install-action@ddbdb3c12fbe943b2930a6348dda5ca57d70454f # v2.90.18
+        with:
+          tool: ${{ env.CARGO_FUZZ }}
+      - run: .github/scripts/fuzz-issue-test.sh
+
+  report:
+    name: report
+    needs: fuzz
+    if: always() && needs.fuzz.result == 'failure' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: crash-*
+          path: crashes
+      - name: File one issue per new crash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          shopt -s nullglob
+          status=0
+          for dir in crashes/crash-*/; do
+            target=$(basename "$dir")
+            .github/scripts/fuzz-issue.sh "${target#crash-}" "$dir" || status=1
+          done
+          exit "$status"
