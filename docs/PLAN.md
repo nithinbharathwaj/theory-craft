@@ -243,7 +243,7 @@ all in place.
   that does **not** approve a regression, the regression-set hash, a stale committed baseline, and the single-run shortcut when
   nothing changed.
 
-### M0-09 · Report, to-do list, attribution, scoreboard · **Done** (#TBD)
+### M0-09 · Report, to-do list, attribution, scoreboard · **Done** (#89–#94)
 
 - **Deps:** impl M0-08. **Size:** M.
 - **Scope:** `crates/crosscheck/src/{report,todo,attribution,score}.rs`:
