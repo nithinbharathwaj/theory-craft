@@ -1,0 +1,13 @@
+# The Witch start 54447 with 44871 (+10 to maximum Energy Shield) for weapon set 1, and 30346
+# (+10 to maximum Energy Shield) for weapon set 2, next to 44871 only. A weapon set 2 node cannot
+# path through a weapon set 1 node, so the load prunes 30346. Control: empty-witch-l50.
+schema = "fixture-l4.v1"
+id = "tree-weapon-set-orphan-witch-l50"
+description = "Level 50 Witch with a weapon set 2 node that hangs off a weapon set 1 node"
+mechanics = ["tree.orphan_prune"]
+attribution = ""
+items = []
+skills = []
+character = { class = "Witch", ascendancy = "", level = 50 }
+tree = { nodes = [], raw = [{ id = 44871, weapon_set = 1 }, { id = 30346, weapon_set = 2 }] }
+config = { custom_mods = "", input = {} }

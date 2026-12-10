@@ -34,6 +34,19 @@
           "type": "array",
           "uniqueItems": true,
           "items": { "type": "integer", "minimum": 0, "maximum": 9007199254740992 }
+        },
+        "raw": {
+          "description": "Nodes the saved XML lists without pathing, after `nodes`; a load prunes the unconnected ones (§4).",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["id"],
+            "properties": {
+              "id": { "type": "integer", "minimum": 0, "maximum": 9007199254740992 },
+              "weapon_set": { "enum": [0, 1, 2] }
+            }
+          }
         }
       }
     },

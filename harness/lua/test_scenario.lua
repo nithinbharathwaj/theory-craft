@@ -177,6 +177,16 @@ builds("a new build forgets the previous one", fixture(), function(name)
 	check(name, #build.skillsTab.socketGroupList == 0, "skills kept")
 end)
 
+run = run + 1
+local loaded, xml = pcall(scenario.build_loaded, fixture(function(f)
+	f.id = "raw"
+	f.tree = { nodes = {}, raw = { { id = 38646, weapon_set = 1 }, { id = 1913 } } }
+end))
+check("raw tree nodes reach the saved XML and the load prunes the unconnected", loaded
+	and tostring(xml):find("38646", 1, true) and tostring(xml):find("1913", 1, true)
+	and allocated() == "38646,47175" and build.spec.nodes[38646].allocMode == 1,
+	loaded and ("allocated " .. allocated()) or ("raised " .. tostring(xml)))
+
 local rejected = {
 	{ "an unknown class", function(f) f.character.class = "Bard" end, 'unknown class "Bard"' },
 	{ "an ascendancy of another class", function(f) f.character.ascendancy = "Stormweaver" end, 'Warrior has no ascendancy "Stormweaver"' },

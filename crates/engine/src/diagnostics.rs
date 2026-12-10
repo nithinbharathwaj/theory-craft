@@ -31,6 +31,12 @@ pub enum DiagnosticKind {
         /// What went wrong.
         problem: LineProblem,
     },
+    /// Saved tree nodes the load deallocates, as PoB does, because no allocated path connects
+    /// them to a start node. PoB's tree shows them unallocated.
+    PrunedNodes {
+        /// The node ids, in the order PoB deallocates them.
+        nodes: Box<[u32]>,
+    },
 }
 
 impl DiagnosticKind {
@@ -39,6 +45,7 @@ impl DiagnosticKind {
         match self {
             Self::Unsupported { .. } => 0,
             Self::ModLine { line, .. } => line.len(),
+            Self::PrunedNodes { nodes } => size_of_val::<[u32]>(nodes),
         }
     }
 }

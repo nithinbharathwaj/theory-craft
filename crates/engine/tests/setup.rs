@@ -104,7 +104,12 @@ fn setup_links_each_actor_to_the_other_as_enemy_and_both_to_the_player() {
 
 #[test]
 fn setup_counts_allocated_notables_and_those_that_apply_to_armour() {
-    let envs = set_up(&witch("110,55,94,110", ""));
+    let build = Xml {
+        spec: r#"classInternalId="6" ascendancyInternalId="Warrior3" nodes="9988,110,8525,110,55""#,
+        ..Xml::default()
+    }
+    .build();
+    let envs = set_up(&build);
     let state = envs.get(PassEnv::Main);
     let count = |name, value| {
         format!(r#"[{{"flags":0,"keywordFlags":0,"name":"{name}","type":"BASE","value":{value}}}]"#)
@@ -115,7 +120,7 @@ fn setup_counts_allocated_notables_and_those_that_apply_to_armour() {
     );
     assert_eq!(
         player_mods(state, "Multiplier:AllocatedConnectedNotable"),
-        Some(count("Multiplier:AllocatedConnectedNotable", 1))
+        Some(count("Multiplier:AllocatedConnectedNotable", 2))
     );
 }
 
@@ -339,12 +344,13 @@ fn custom_mods_over_the_iteration_budget_stop_before_parsing() {
 
 #[test]
 fn tree_keystone_adds_only_its_keystone_mod() {
-    let envs = set_up(&witch("52", ""));
+    let path = "44871,56216,9485,60685,1826,39037,57710,8616,46819,61419,49512,15885,42680";
+    let envs = set_up(&witch(path, ""));
     let state = envs.get(PassEnv::Main);
     assert_eq!(unsupported(state), ["tree.keystones"]);
-    let want = r#"[{"flags":0,"keywordFlags":0,"name":"Keystone","source":"Tree52","type":"LIST","value":"Zealot's Oath"}]"#;
+    let want = r#"[{"flags":0,"keywordFlags":0,"name":"Keystone","source":"Tree42680","type":"LIST","value":"Blackflame Covenant"}]"#;
     assert_eq!(player_mods(state, "Keystone").as_deref(), Some(want));
-    assert_eq!(player_mods(state, "ZealotsOath"), None);
+    assert_eq!(player_mods(state, "FireDamageConvertToChaos"), None);
 }
 
 #[test]
@@ -393,7 +399,12 @@ fn tree_node_with_a_line_missing_from_the_source_is_dropped_and_diagnosed() {
 
 #[test]
 fn tree_reports_cluster_nodes_and_node_effects_once() {
-    let envs = set_up(&witch("70000,1739,1988,70001", ""));
+    let build = Xml {
+        spec: r#"classInternalId="10" ascendancyInternalId="Monk1" nodes="70000,36643,1739,34081,19370,57449,17356,70001""#,
+        ..Xml::default()
+    }
+    .build();
+    let envs = set_up(&build);
     let state = envs.get(PassEnv::Main);
     assert_eq!(
         unsupported(state),
@@ -402,7 +413,7 @@ fn tree_reports_cluster_nodes_and_node_effects_once() {
 }
 
 #[test]
-fn tree_with_every_node_allocated_runs_out_of_iterations_in_the_tree_stage() {
+fn tree_with_every_node_allocated_runs_out_of_iterations_while_resolving() {
     let ids: Vec<String> = DATA
         .nodes()
         .iter()
@@ -414,7 +425,32 @@ fn tree_with_every_node_allocated_runs_out_of_iterations_in_the_tree_stage() {
     let err = run(&build, limits).unwrap_err();
     assert!(
         matches!(&err, CalcError::BudgetExceeded(exceeded)
-            if exceeded.counter == Counter::Iterations && exceeded.stage == "setup.tree"),
+            if exceeded.counter == Counter::Iterations && exceeded.stage == "request"),
         "{err:?}"
     );
+}
+
+#[test]
+fn tree_prunes_saved_nodes_no_allocated_path_connects_and_reports_them() {
+    let build = Xml {
+        spec: &format!(r#"{WITCH} nodes="38646,44871,30346""#),
+        spec_children: r#"<WeaponSet1 nodes="44871"/><WeaponSet2 nodes="30346"/>"#,
+        ..Xml::default()
+    }
+    .build();
+    let envs = set_up(&build);
+    let state = envs.get(PassEnv::Main);
+    let pruned: Vec<_> = state
+        .diagnostics()
+        .iter()
+        .filter_map(|diagnostic| match &diagnostic.kind {
+            DiagnosticKind::PrunedNodes { nodes } => Some(nodes.to_vec()),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(pruned, [vec![30346, 38646]]);
+    assert_eq!(player_mods(state, "Armour"), None);
+    let energy_shield = player_mods(state, "EnergyShield").unwrap();
+    assert!(energy_shield.contains("Tree:44871"), "{energy_shield}");
+    assert!(!energy_shield.contains("Tree:30346"), "{energy_shield}");
 }

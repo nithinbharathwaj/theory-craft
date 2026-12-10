@@ -1,0 +1,15 @@
+# A Smith of Kitava Warrior with 38646 (+20 to Armour) next to the start 47175. The saved XML
+# also lists two notables no allocated node reaches: 110 Internal Layer, which counts towards
+# AllocatedConnectedNotable but hangs off the unallocated 9988, and 55 Fast Acting Toxins on the
+# main tree. Whether the load's prune leaves them in the notable counts is PoB's to say.
+# Control: empty-warrior-l50.
+schema = "fixture-l4.v1"
+id = "tree-orphan-notable-warrior-l50"
+description = "Level 50 Smith of Kitava whose saved tree lists two unconnected notables"
+mechanics = ["tree.orphan_prune"]
+attribution = ""
+items = []
+skills = []
+character = { class = "Warrior", ascendancy = "Smith of Kitava", level = 50 }
+tree = { nodes = [38646], raw = [{ id = 110 }, { id = 55 }] }
+config = { custom_mods = "", input = {} }
