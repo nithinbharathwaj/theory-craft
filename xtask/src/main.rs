@@ -3,12 +3,13 @@
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result, bail};
+use xtask::crosscheck::{self, HostProducer};
 use xtask::{coverage_check, deps_check, doc_examples, harness, model_roundtrip, numerics, pob};
 
 const USAGE: &str = "usage: cargo xtask <deps-check | doc-examples | coverage-check <summary.json> \
                      | pob fetch | numerics-scan [--check] | harness run <script> [args…] \
                      | harness selftest \
-                     | crosscheck <regen --level L4 | install --level L4 | manifest> \
+                     | crosscheck <regen --level L4 | install --level L4 | manifest | producers> \
                      | model-roundtrip [--dir <dump directory>] \
                      | gate <plan | collect | evaluate> ... \
                      | guard --base <sha> --head <sha>>";
@@ -16,20 +17,20 @@ const USAGE: &str = "usage: cargo xtask <deps-check | doc-examples | coverage-ch
 fn main() -> Result<()> {
     let root = workspace_root()?;
     let args: Vec<String> = std::env::args().skip(1).collect();
-    match args
-        .iter()
-        .map(String::as_str)
-        .collect::<Vec<_>>()
-        .as_slice()
-    {
+    let args: Vec<&str> = args.iter().map(String::as_str).collect();
+    if let Some(host) = HostProducer::find(&args) {
+        return host.run(&root);
+    }
+    match args.as_slice() {
         ["deps-check"] => deps_check::run(&root),
         ["doc-examples"] => doc_examples::run(&root),
         ["coverage-check", report] => coverage_check::run(&root, Path::new(report)),
         ["pob", "fetch"] => pob::fetch(&root),
-        ["numerics-scan", rest @ ..] => numerics::run(&root, rest),
+        ["numerics-scan", "--check"] => numerics::run(&root, &["--check"]),
         ["harness", "run", script, rest @ ..] => harness::run(&root, script, rest),
         ["harness", "selftest"] => harness::selftest(&root),
-        ["crosscheck", rest @ ..] => xtask::crosscheck::run(&root, rest),
+        ["crosscheck", "regen", rest @ ..] => crosscheck::regen(&root, rest),
+        ["crosscheck", "producers"] => crosscheck::check_producers(&root),
         ["model-roundtrip", rest @ ..] => model_roundtrip::run(&root, rest),
         ["guard", rest @ ..] => xtask::guard::run(&root, rest),
         #[cfg(unix)]

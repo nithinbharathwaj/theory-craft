@@ -1420,11 +1420,13 @@ its output prefixes, relative to the repository root, and the task that introduc
 
 ```toml
 schema = "producers.v1"
+test_scripts = ["hello", "test_canon"]
 
 [[producer]]
 name = "selftest-producer"
 kind = "container"
 script = "selftest_producer"
+args = ["stable"]
 outputs = [".cache/harness/selftest_producer/"]
 since = "M0-11"
 
@@ -1459,10 +1461,36 @@ since = "M0-10"
   `tests/crosscheck/golden/L4/`, renaming `build.xml.txt` to `build.xml` (§5.4).
 - Producers of uncommitted cache data under `.cache/harness/` that a later stage reads (for
   example `dump_data` and `gen_numerics`) are listed too.
-- A host command that writes under `tests/crosscheck/` is a host producer, for example
-  `numerics-scan` → `tests/crosscheck/meta/numerics_inventory.toml`.
-- A test fails if a `batch` script in `scripts.toml`, or an `xtask` command marked `produces`, writes
-  under `tests/crosscheck/` or `data/` and is not in the manifest.
+- A container producer's `args` are its script's fixed arguments (default none). A script whose
+  only argument is a `fixture` and that is given none runs once per active L4 fixture of
+  `fixtures-inventory/fixtures.toml`, in id order, as `golden` does.
+- `test_scripts` lists the batch scripts whose outputs only their own smoke tests read (`hello`,
+  `test_canon`, …). They are not producers and `repro` does not run them.
+- **Host commands.** The registry `HOST_PRODUCERS` in `xtask/src/crosscheck.rs` lists every host
+  command that writes under `tests/crosscheck/` or `.cache/harness/`, by its full command line after
+  `cargo xtask` (for example `numerics-scan` or `crosscheck install --level L4`), with the function
+  that runs it. `xtask`'s `main.rs` looks up the whole command line in the registry before anything
+  else and dispatches a match from there. Every other subcommand is a match arm in `main.rs`, and a
+  unit test reads those arms and requires each one to be in its `NON_WRITING` list, with the reason
+  it writes no artefact. A new subcommand fails that test until it is registered as a producer or
+  classified there, so the classification is a reviewed decision. The test also fails on any other
+  `=>` line of that `match` but `_ =>`, such as a guarded arm or a pattern split over lines, so no
+  arm escapes the scan.
+- **Composite commands.** `cargo xtask crosscheck regen --level L4` is classified `NON_WRITING`:
+  it writes nothing itself, but runs the `golden` containers and then the registered host
+  producers `crosscheck install --level L4` and `crosscheck manifest` (§5.4). `repro` runs the
+  producers, never the composite.
+- **The check** (`cargo xtask crosscheck producers`, also run by a unit test on the committed
+  files and before every `repro`) parses the manifest strictly (unknown keys, kinds or schema
+  fail) and fails unless:
+  - names are unique ids, `since` is a task id, and every output is a plain relative path inside
+    `.cache/harness/` or `tests/crosscheck/`;
+  - a container producer's script is a `batch` script of `scripts.toml` that accepts its `args`,
+    and its outputs lie under the script's;
+  - no output lies within another producer's output;
+  - every `batch` script with `outputs` is a producer's script or in `test_scripts`, not both;
+  - every registry command is exactly one `host` producer, and every `host` producer's command is
+    in the registry.
 - **Order of proof.** M0-11 builds the checker against a synthetic producer (one deterministic, one
   planted nondeterministic) and gives the first real proof on `golden`. Every later producer task
   takes M0-11 as a dependency and passes `repro` for its own outputs. The **final gate** per

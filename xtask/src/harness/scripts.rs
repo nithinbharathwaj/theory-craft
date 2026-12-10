@@ -1,6 +1,7 @@
 //! `harness/scripts.toml`: the allowlist of container scripts and their argument schemas.
 
 use std::collections::BTreeMap;
+use std::fs;
 use std::path::{Component, Path, PathBuf};
 use std::time::Duration;
 
@@ -31,6 +32,9 @@ pub struct Script {
     outputs: Vec<String>,
 }
 
+/// The allowlist, relative to the repository root.
+const PATH: &str = "harness/scripts.toml";
+
 /// Every output directory lies under this directory of the repository.
 const OUTPUT_ROOT: &str = ".cache/harness/";
 
@@ -48,6 +52,11 @@ impl Script {
     /// lie under.
     pub fn outputs(&self) -> &[String] {
         &self.outputs
+    }
+
+    /// Whether the script takes exactly one argument, an L4 fixture.
+    pub fn takes_fixture(&self) -> bool {
+        matches!(self.args.as_slice(), [ArgSpec::Fixture { .. }])
     }
 }
 
@@ -83,6 +92,26 @@ pub enum Arg {
 }
 
 impl Allowlist {
+    /// Reads and parses the allowlist of the repository at `root`.
+    pub fn load(root: &Path) -> Result<Self> {
+        let path = root.join(PATH);
+        let text =
+            fs::read_to_string(&path).with_context(|| format!("reading {}", path.display()))?;
+        Self::parse(&text)
+    }
+
+    /// The allowlisted script `name`.
+    pub fn script(&self, name: &str) -> Option<&Script> {
+        self.scripts.get(name)
+    }
+
+    /// Every allowlisted script with its name, in name order.
+    pub fn scripts(&self) -> impl Iterator<Item = (&str, &Script)> {
+        self.scripts
+            .iter()
+            .map(|(name, script)| (name.as_str(), script))
+    }
+
     /// Parses the allowlist and checks that every script name is a valid id.
     pub fn parse(text: &str) -> Result<Self> {
         let allowlist: Self = toml::from_str(text).context("parsing harness/scripts.toml")?;
@@ -115,7 +144,7 @@ impl Allowlist {
 
     /// Looks up `name` and validates `args` against its schema.
     pub fn resolve(&self, name: &str, args: &[&str]) -> Result<(&Script, Vec<Arg>)> {
-        let Some(script) = self.scripts.get(name) else {
+        let Some(script) = self.script(name) else {
             bail!("script {name:?} is not in harness/scripts.toml");
         };
         ensure!(
@@ -298,9 +327,16 @@ mod tests {
     }
 
     #[test]
+    fn takes_fixture_only_for_a_single_fixture_argument() {
+        let allowlist = Allowlist::parse(ALLOWLIST).unwrap();
+        assert!(allowlist.script("scenario").unwrap().takes_fixture());
+        assert!(!allowlist.script("golden").unwrap().takes_fixture());
+    }
+
+    #[test]
     fn committed_allowlist_parses() {
-        let text = include_str!("../../../harness/scripts.toml");
-        let allowlist = Allowlist::parse(text).unwrap();
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+        let allowlist = Allowlist::load(&root).unwrap();
         assert_eq!(allowlist.resolve("hello", &[]).unwrap().0.kind, Kind::Batch);
         assert_eq!(
             allowlist.resolve("dump_data", &[]).unwrap().0.kind,

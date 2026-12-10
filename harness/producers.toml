@@ -1,9 +1,13 @@
 # Every artefact producer: container scripts and host commands (docs/design/crosscheck.md §10).
 # Each entry names the output prefixes it writes itself, relative to the repository root, and the
 # task that introduced it. A container producer's outputs lie under its script's outputs in
-# harness/scripts.toml; host producers turn container outputs into committed files. The checker
-# and `cargo xtask crosscheck repro` arrive with PLAN M0-11.
+# harness/scripts.toml, and `args` are its script's fixed arguments; a script whose only argument
+# is a fixture runs once per active L4 fixture when given none. Host producers turn container
+# outputs into committed files. `test_scripts` are the batch scripts whose outputs only their own
+# smoke tests read. `cargo xtask crosscheck producers` checks this file, and
+# `cargo xtask crosscheck repro` re-runs the producers.
 schema = "producers.v1"
+test_scripts = ["canon_roundtrip", "emit_test", "hello", "test_canon", "test_l0", "test_scenario"]
 
 [[producer]]
 name = "dump-data"
