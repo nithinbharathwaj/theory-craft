@@ -1,11 +1,12 @@
-//! `cargo xtask crosscheck regen | install | manifest | producers`: regenerates and installs the
-//! L4 goldens and their manifest (docs/design/crosscheck.md §5.4), and checks the producer
-//! manifest (§10). `HOST_PRODUCERS` is the registry of every artefact-writing host command.
+//! `cargo xtask crosscheck regen | install | manifest | producers | repro`: regenerates and
+//! installs the L4 goldens and their manifest (docs/design/crosscheck.md §5.4), checks the
+//! producer manifest and proves that producers reproduce their outputs (§10). `HOST_PRODUCERS` is the registry of every artefact-writing host command.
 
 mod inventory;
 mod manifest;
 mod producers;
 mod regen;
+pub mod repro;
 
 use std::path::Path;
 
@@ -126,6 +127,7 @@ mod tests {
             "composite: golden containers, then two registered host producers",
         ),
         ("crosscheck producers", "checks the manifest"),
+        ("crosscheck repro", "writes only below target/crosscheck/"),
         ("model-roundtrip", "reads the dump"),
         ("guard", "reads git"),
         ("gate", "writes only the CI job files its flags name"),
