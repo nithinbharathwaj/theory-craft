@@ -56,6 +56,13 @@ When touching the data dump, `crates/datagen` or `crates/data`, also check that 
 cargo xtask harness run dump_data && cargo xtask data check
 ```
 
+When touching `tc_core::calc::pob_math` or the numerics runner, also score the numerics corpus
+(Docker generates it; every case must pass):
+
+```sh
+cargo xtask harness run gen_numerics && cargo xtask crosscheck run --kind l0-numerics
+```
+
 Add the task's own acceptance command from [docs/PLAN.md](docs/PLAN.md). The `ci` workflow runs the same checks, plus
 the WASM build and coverage floors ([ADR-0005](docs/adr/0005-repo-ci-quality-gates.md)).
 
