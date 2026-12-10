@@ -634,7 +634,7 @@ M0-16 is independent.
     difference (design note 0001 §6);
   - `data-drift` is green.
 
-### M1-11 · Build model v0 ∥
+### M1-11 · Build model v0 ∥ · **Done** (#TBD)
 
 - **Deps:** impl M0-16; gate M1-16. **Size:** S.
 - **Scope:** `crates/build/src/model.rs`. An unsupported tree version gives an error diagnostic.

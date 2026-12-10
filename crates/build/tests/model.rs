@@ -7,7 +7,8 @@
 use std::collections::BTreeMap;
 
 use tc_build::{
-    AscendancyId, Attribute, Build, BuildError, ClassId, Limits, NodeId, TreeVersion, WeaponSet,
+    AscendancyId, Attribute, Build, BuildError, ClassId, ConfigValue, Limits, NodeId, TreeVersion,
+    WeaponSet,
 };
 #[cfg(target_arch = "wasm32")]
 use wasm_bindgen_test::wasm_bindgen_test as test;
@@ -285,4 +286,223 @@ fn from_xml_later_sections_replace_earlier_ones() {
     let items = build.items.unwrap();
     assert_eq!(items.attributes, [("id".to_owned(), "b".to_owned())]);
     assert!(build.skills.is_none());
+}
+
+fn with_config(config: &str) -> Result<Build, BuildError> {
+    with_tree(SPEC, config)
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+#[test]
+fn from_xml_custom_mod_fixture_moves_legacy_text_into_default_block() {
+    let build = fixture("custom-defences-monk-l50");
+    let [block] = build.config.custom_mods.as_slice() else {
+        panic!("{:?}", build.config.custom_mods);
+    };
+    assert_eq!((block.title.as_str(), block.enabled), ("Default", true));
+    let lines: Vec<_> = block.lines().collect();
+    assert_eq!(
+        lines,
+        [
+            "+60 to Armour",
+            "20% increased Armour",
+            "10% more Armour",
+            "+80 to Evasion Rating",
+            "+40 to maximum Energy Shield",
+            "10% increased maximum Energy Shield",
+        ]
+    );
+    assert!(!build.config.inputs.contains_key("customMods"));
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+#[test]
+fn from_xml_config_fixture_reads_inputs_and_placeholders() {
+    let config = fixture("resist-penalty-witch-l50").config;
+    assert_eq!(
+        config.inputs.get("resistancePenalty"),
+        Some(&ConfigValue::Number(0.0))
+    );
+    assert_eq!(config.placeholders.get("enemyLevel"), Some(&82.0));
+}
+
+const CONFIG_ERRORS: &[(&str, &str, BuildError)] = &[
+    (
+        "non-finite number",
+        r#"<Config><ConfigSet id="1"><Input name="a" number="inf"/></ConfigSet></Config>"#,
+        BuildError::InvalidField {
+            element: "Input",
+            field: "number",
+        },
+    ),
+    (
+        "input with no value",
+        r#"<Config><ConfigSet id="1"><Input name="a"/></ConfigSet></Config>"#,
+        BuildError::MissingField {
+            element: "Input",
+            field: "value",
+        },
+    ),
+    (
+        "unreadable boolean",
+        r#"<Config><ConfigSet id="1"><Input name="a" boolean="yes"/></ConfigSet></Config>"#,
+        BuildError::InvalidField {
+            element: "Input",
+            field: "boolean",
+        },
+    ),
+    (
+        "placeholder with no value",
+        r#"<Config><ConfigSet id="1"><Placeholder name="a"/></ConfigSet></Config>"#,
+        BuildError::MissingField {
+            element: "Placeholder",
+            field: "number",
+        },
+    ),
+    (
+        "duplicate config set",
+        r#"<Config><ConfigSet id="1"/><ConfigSet id="1"/></Config>"#,
+        BuildError::InvalidField {
+            element: "ConfigSet",
+            field: "id",
+        },
+    ),
+    (
+        "active config set absent",
+        r#"<Config activeConfigSet="2"><ConfigSet id="1"/></Config>"#,
+        BuildError::InvalidField {
+            element: "Config",
+            field: "activeConfigSet",
+        },
+    ),
+    (
+        "legacy config",
+        r#"<Config><Input name="a" number="1"/></Config>"#,
+        BuildError::Unsupported {
+            feature: "config outside a config set",
+        },
+    ),
+    (
+        "element inside a block",
+        r#"<Config><ConfigSet id="1"><CustomModifierBlock><b/></CustomModifierBlock></ConfigSet></Config>"#,
+        BuildError::InvalidField {
+            element: "CustomModifierBlock",
+            field: "text",
+        },
+    ),
+    (
+        "unreadable block state",
+        r#"<Config><ConfigSet id="1"><CustomModifierBlock enabled="no"/></ConfigSet></Config>"#,
+        BuildError::InvalidField {
+            element: "CustomModifierBlock",
+            field: "enabled",
+        },
+    ),
+    (
+        "numeric legacy custom mods",
+        r#"<Config><ConfigSet id="1"><Input name="customMods" number="5"/></ConfigSet></Config>"#,
+        BuildError::InvalidField {
+            element: "Input",
+            field: "customMods",
+        },
+    ),
+];
+
+#[test]
+fn from_xml_config_errors() {
+    for (name, config, want) in CONFIG_ERRORS {
+        let got = with_config(config).unwrap_err();
+        assert_eq!(format!("{got:?}"), format!("{want:?}"), "{name}");
+    }
+}
+
+#[test]
+fn from_xml_reads_active_config_set_values() {
+    let build = with_config(
+        r#"<Config activeConfigSet="2"><ConfigSet id="1"><Input name="a" number="9"/></ConfigSet>
+        <ConfigSet id="2"><Input name="a" number="1.5e1"/><Input name="b" boolean="false"/>
+        <Placeholder name="c" string="x"/><Placeholder name="d" number="-2"/>
+        <Input name="enemyIsBoss" string="uber atziri"/><Input name="presetBossSkills" string="Uber Fire"/>
+        </ConfigSet></Config>"#,
+    )
+    .unwrap();
+    let text = |s: &str| ConfigValue::Text(s.to_owned());
+    let inputs = BTreeMap::from([
+        ("a".to_owned(), ConfigValue::Number(15.0)),
+        ("b".to_owned(), ConfigValue::Boolean(false)),
+        ("c".to_owned(), text("x")),
+        ("enemyIsBoss".to_owned(), text("Boss")),
+        ("presetBossSkills".to_owned(), text("Fire")),
+    ]);
+    assert_eq!(build.config.inputs, inputs);
+    assert_eq!(
+        build.config.placeholders,
+        BTreeMap::from([("d".to_owned(), -2.0)])
+    );
+}
+
+#[test]
+fn from_xml_enemy_is_boss_is_title_cased_and_renamed() {
+    let cases = [
+        ("SHAPER", "Pinnacle"),
+        ("sirus", "Pinnacle"),
+        ("pinnacle", "Pinnacle"),
+        ("3rd boss-x", "3Rd Boss-X"),
+    ];
+    for (saved, want) in cases {
+        let build = with_config(&format!(
+            r#"<Config><ConfigSet id="1"><Input name="enemyIsBoss" string="{saved}"/></ConfigSet></Config>"#
+        ))
+        .unwrap();
+        let got = build.config.inputs.get("enemyIsBoss");
+        assert_eq!(got, Some(&ConfigValue::Text(want.to_owned())), "{saved}");
+    }
+}
+
+#[test]
+fn from_xml_custom_mod_blocks_and_legacy_text() {
+    let blocks = |config: &str| {
+        with_config(config)
+            .unwrap()
+            .config
+            .custom_mods
+            .into_iter()
+            .map(|b| (b.title, b.enabled, b.text))
+            .collect::<Vec<_>>()
+    };
+    let block = |title: &str, enabled, text: &str| (title.to_owned(), enabled, text.to_owned());
+    assert_eq!(blocks(""), [block("Default", true, "")]);
+    assert_eq!(
+        blocks(r#"<Config><ConfigSet id="1"/></Config>"#),
+        [block("Default", true, "")]
+    );
+    assert_eq!(
+        blocks(
+            r#"<Config><ConfigSet id="1"><Input name="customMods" string="a"/>
+            <CustomModifierBlock title="T" enabled="false"> </CustomModifierBlock></ConfigSet></Config>"#
+        ),
+        [block("Default", true, "a")]
+    );
+    assert_eq!(
+        blocks(
+            r#"<Config><ConfigSet id="1"><Input name="customMods" string="a"/>
+            <CustomModifierBlock title="T" enabled="false">b</CustomModifierBlock></ConfigSet></Config>"#
+        ),
+        [block("T", false, "b")]
+    );
+    assert_eq!(
+        blocks(
+            r#"<Config><ConfigSet id="1"><Input name="customMods" string="a"/>
+            <CustomModifierBlock/><CustomModifierBlock title="U"/></ConfigSet></Config>"#
+        ),
+        [block("Default", true, ""), block("U", true, "")]
+    );
+}
+
+#[test]
+fn custom_mod_block_lines_strip_escapes_in_two_passes() {
+    let mut block = tc_build::CustomModBlock::default();
+    block.text = "^^12\n^x12345g\n\x0b ^x00ff00^1+5 to Life \t\n   ".to_owned();
+    let lines: Vec<_> = block.lines().collect();
+    assert_eq!(lines, ["^2", "^x12345g", "+5 to Life"]);
 }
