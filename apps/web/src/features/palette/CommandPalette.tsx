@@ -58,8 +58,8 @@ export function CommandPalette({ onClose, onRun }: CommandPaletteProps) {
   const items = useSources();
   const [query, setQuery] = useState("");
   const [active, setActive] = useState(0);
+  const layer = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLInputElement>(null);
-  const list = useRef<HTMLDivElement>(null);
   const listId = useId();
   const groups = searchPalette(items, query);
   const flat = groups.flatMap((group) => group.matches);
@@ -70,19 +70,21 @@ export function CommandPalette({ onClose, onRun }: CommandPaletteProps) {
 
   useEffect(() => {
     const previous = document.activeElement;
+    const behind = [...document.body.children].filter(
+      (element) => element !== layer.current && !element.hasAttribute("inert"),
+    );
+    for (const element of behind) element.setAttribute("inert", "");
     input.current?.focus();
     return () => {
+      for (const element of behind) element.removeAttribute("inert");
       if (previous instanceof HTMLElement && previous.isConnected) previous.focus();
     };
   }, []);
 
   useEffect(() => {
-    const box = list.current;
-    const option = activeId === undefined ? null : document.getElementById(activeId);
-    if (box === null || option === null) return;
-    if (option.offsetTop < box.scrollTop) box.scrollTop = option.offsetTop;
-    const bottom = option.offsetTop + option.offsetHeight;
-    if (bottom > box.scrollTop + box.clientHeight) box.scrollTop = bottom - box.clientHeight;
+    if (activeId !== undefined) {
+      document.getElementById(activeId)?.scrollIntoView({ block: "nearest" });
+    }
   }, [activeId]);
 
   const move = (step: number) => {
@@ -91,7 +93,7 @@ export function CommandPalette({ onClose, onRun }: CommandPaletteProps) {
     setActive((from + step + flat.length) % flat.length);
   };
 
-  const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
+  const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     switch (event.key) {
       case "ArrowDown":
         event.preventDefault();
@@ -118,13 +120,17 @@ export function CommandPalette({ onClose, onRun }: CommandPaletteProps) {
   };
 
   return (
-    <div className={styles.layer}>
+    <div ref={layer} className={styles.layer}>
       <div className={styles.scrim} aria-hidden="true" onClick={onClose} />
       <div
         role="dialog"
         aria-modal="true"
         aria-label="Command palette"
         className={cx(styles.dialog, glass.glassFloat)}
+        onKeyDown={onKeyDown}
+        onMouseDown={(event) => {
+          if (event.target !== input.current) event.preventDefault();
+        }}
       >
         <div className={styles.search}>
           <Search size={20} strokeWidth={1.75} aria-hidden="true" />
@@ -145,7 +151,6 @@ export function CommandPalette({ onClose, onRun }: CommandPaletteProps) {
               setQuery(event.target.value);
               setActive(0);
             }}
-            onKeyDown={onKeyDown}
           />
           <button
             type="button"
@@ -162,13 +167,7 @@ export function CommandPalette({ onClose, onRun }: CommandPaletteProps) {
             No matches for “{query.trim()}”. Try a class, an example or a command.
           </p>
         ) : (
-          <div
-            ref={list}
-            id={listId}
-            role="listbox"
-            aria-label="Results"
-            className={styles.results}
-          >
+          <div id={listId} role="listbox" aria-label="Results" className={styles.results}>
             {groups.map((group) => (
               <div key={group.name} role="group" aria-labelledby={`${listId}-${group.name}`}>
                 <div id={`${listId}-${group.name}`} role="presentation" className={styles.heading}>
@@ -185,9 +184,6 @@ export function CommandPalette({ onClose, onRun }: CommandPaletteProps) {
                       className={styles.option}
                       onPointerMove={() => {
                         if (position !== active) setActive(position);
-                      }}
-                      onMouseDown={(event) => {
-                        event.preventDefault();
                       }}
                       onClick={() => {
                         onRun(match.item);
