@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
 
 import { toCalcResult } from "./adapt.ts";
-import type { Diagnostic } from "./contract.ts";
-import type { RawDiagnostic } from "./wasmPayload.ts";
+import { statLabel } from "../features/stats/displayStats.ts";
+import { type Diagnostic, type NumericOutputKey, OutputSchema } from "./contract.ts";
+import { type RawDiagnostic, RawCalculationSchema } from "./wasmPayload.ts";
 
 const INVOCATION = "setup.tree|player|-|-|main|1";
 
@@ -41,10 +42,39 @@ describe("toCalcResult", () => {
       {
         code: "non-finite-stat",
         severity: "warning",
-        message: `Life couldn't be calculated (the result was ${label}), so it isn't shown.`,
+        message: `Total Life couldn't be calculated (the result was ${label}), so it isn't shown.`,
         source: "Engine",
       },
     ]);
+  });
+
+  it("names a resistance's missing amount by its resistance", () => {
+    const result = toCalcResult(
+      { output: { MissingFireResist: { $f: "nan" } }, diagnostics: [] },
+      0,
+    );
+
+    expect(result.diagnostics.map((d) => d.message)).toEqual([
+      "Fire Resistance couldn't be calculated (the result was not a number), so it isn't shown.",
+    ]);
+  });
+
+  it("drops nested tables, lists and strings without a diagnostic", () => {
+    const raw = RawCalculationSchema.parse({
+      output: {
+        Life: 1,
+        MainHand: { Accuracy: 336 },
+        SkillDPS: [{ name: "Spark", dps: 12.5, source: { $fn: "Modules/Calcs.lua:10", key: "k" } }],
+        Name: "x",
+      },
+      diagnostics: [],
+    });
+
+    expect(toCalcResult(raw, 0)).toEqual({
+      output: { Life: 1 },
+      diagnostics: [],
+      timings: { totalMs: 0 },
+    });
   });
 
   it("drops a non-finite stat the UI does not show without a diagnostic", () => {
@@ -60,7 +90,7 @@ describe("toCalcResult", () => {
       {
         code: "unsupported-mechanic",
         severity: "warning",
-        message: "This build uses tree.keystones, which isn't calculated yet.",
+        message: "Keystone effects aren't calculated yet.",
       },
     ],
     [
@@ -139,7 +169,25 @@ describe("toCalcResult", () => {
         message: "The engine reported a problem this version of theory-craft can't describe.",
       },
     ],
+    [
+      "a mechanic this version has no words for",
+      { kind: "Unsupported", mechanic: "future.mechanic", invocation: INVOCATION },
+      {
+        code: "unsupported-mechanic",
+        severity: "warning",
+        message: "This build uses a mechanic that isn't calculated yet.",
+      },
+    ],
   ])("maps %s", (_, raw, expected) => {
     expect(toCalcResult({ output: {}, diagnostics: [raw] }, 0).diagnostics).toEqual([expected]);
+  });
+
+  it("has a sidebar label for every numeric stat it can warn about", () => {
+    const keys = Object.keys(OutputSchema.shape).filter(
+      (key): key is NumericOutputKey =>
+        Object.hasOwn(OutputSchema.shape, key) && key !== "ChaosInoculation",
+    );
+
+    expect(keys.filter((key) => statLabel(key) === undefined)).toEqual([]);
   });
 });

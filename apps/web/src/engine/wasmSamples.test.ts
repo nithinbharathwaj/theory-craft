@@ -5,9 +5,12 @@ import { describe, expect, it } from "vitest";
 import { describeImportFailure } from "../features/import/importErrors.ts";
 import { toCalcResult } from "./adapt.ts";
 import { CalcResultSchema, type NumericOutputKey, OutputSchema } from "./contract.ts";
+import { MECHANIC_MESSAGES } from "./mechanics.ts";
 import { RawCalculationSchema, RawEngineErrorSchema } from "./wasmPayload.ts";
 
 const SAMPLES = new URL("../../../../crates/wasm/tests/samples/", import.meta.url);
+const ENGINE_SOURCE = new URL("../../../../crates/engine/src/", import.meta.url);
+const BARE_MECHANICS = ["items", "skills", "party"];
 
 const NOT_IN_AN_EMPTY_BUILD: readonly NumericOutputKey[] = ["ReqStr", "ReqDex", "ReqInt"];
 
@@ -31,6 +34,8 @@ function withField(value: unknown, path: readonly (string | number)[]): unknown 
   return copy;
 }
 
+// No sample has per-hand tables or SkillDPS until skills are calculated (M2); adapt.test.ts
+// covers those output shapes until a result sample carries them.
 describe("engine contract samples", () => {
   it("finds the samples", () => {
     expect(files).toContain("result-clean.json");
@@ -68,5 +73,22 @@ describe("engine contract samples", () => {
     const schema = name.startsWith("result-") ? RawCalculationSchema : RawEngineErrorSchema;
     expect(schema.safeParse(sample(name)).success).toBe(true);
     expect(schema.safeParse(withField(sample(name), path)).success).toBe(false);
+  });
+
+  it("has words for every Unsupported mechanic the engine reports", () => {
+    const source = readdirSync(ENGINE_SOURCE, { recursive: true, encoding: "utf8" })
+      .filter((path) => path.endsWith(".rs"))
+      .map((path) => readFileSync(new URL(path, ENGINE_SOURCE), "utf8"))
+      .join("\n");
+    const stages = new Set(Array.from(source.matchAll(/StageId::new\("([^"]+)"\)/g), (m) => m[1]));
+    const dotted = Array.from(source.matchAll(/"([a-z]+\.[a-z_]+)"/g), (m) => m[1]).filter(
+      (id) => id !== undefined && !stages.has(id) && !id.endsWith(".json"),
+    );
+    const mechanics = new Set([...BARE_MECHANICS, ...dotted]);
+
+    expect([...mechanics].filter((id) => id !== undefined && !MECHANIC_MESSAGES.has(id))).toEqual(
+      [],
+    );
+    expect([...MECHANIC_MESSAGES.keys()].filter((id) => !mechanics.has(id))).toEqual([]);
   });
 });

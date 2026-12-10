@@ -16,6 +16,8 @@
     "src/engine/wasmSamples.test.ts",
     "src/engine/wasmPayload.ts",
     "src/engine/adapt.ts",
+    "src/engine/mechanics.ts",
+    "src/features/stats/displayStats.ts",
     "src/engine/contract.ts",
     "src/engine/EngineError.ts",
     "src/features/import/importErrors.ts",

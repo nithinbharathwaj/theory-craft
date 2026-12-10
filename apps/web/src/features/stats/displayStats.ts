@@ -191,3 +191,13 @@ export function isShown(row: StatRowDef, output: Output): boolean {
   if (value === undefined) return false;
   return row.cond === undefined ? value !== 0 : row.cond(value, output);
 }
+
+export function statLabel(key: NumericOutputKey): string | undefined {
+  for (const row of M1_STAT_GROUPS.flatMap((group) => group.rows)) {
+    if (row.stat === key) return row.label;
+    if (row.kind === "resistance" && (row.overCapStat === key || row.missingStat === key)) {
+      return row.label;
+    }
+  }
+  return undefined;
+}

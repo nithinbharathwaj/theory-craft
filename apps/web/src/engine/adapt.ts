@@ -1,5 +1,19 @@
-import { type CalcResult, type Diagnostic, OutputSchema } from "./contract.ts";
-import type { FloatMarker, RawCalculation, RawDiagnostic, RawOutputValue } from "./wasmPayload.ts";
+import { statLabel } from "../features/stats/displayStats.ts";
+import {
+  type CalcResult,
+  type Diagnostic,
+  type NumericOutputKey,
+  type Output,
+  OutputSchema,
+} from "./contract.ts";
+import { mechanicMessage } from "./mechanics.ts";
+import {
+  type CanonValue,
+  type FloatMarker,
+  FloatMarkerSchema,
+  type RawCalculation,
+  type RawDiagnostic,
+} from "./wasmPayload.ts";
 
 const NOT_FINITE: Readonly<Record<Exclude<FloatMarker["$f"], "-0">, string>> = {
   inf: "infinite",
@@ -10,20 +24,25 @@ const NOT_FINITE: Readonly<Record<Exclude<FloatMarker["$f"], "-0">, string>> = {
 type Decoded =
   | { readonly kind: "value"; readonly value: number | boolean }
   | { readonly kind: "not-finite"; readonly label: string }
-  | { readonly kind: "empty" };
+  | { readonly kind: "not-scalar" };
 
-function decode(value: RawOutputValue): Decoded {
+function decode(value: CanonValue): Decoded {
   if (typeof value === "number" || typeof value === "boolean") return { kind: "value", value };
-  if ("$t" in value) return { kind: "empty" };
-  if (value.$f === "-0") return { kind: "value", value: -0 };
-  return { kind: "not-finite", label: NOT_FINITE[value.$f] };
+  const marker = FloatMarkerSchema.safeParse(value);
+  if (!marker.success) return { kind: "not-scalar" };
+  if (marker.data.$f === "-0") return { kind: "value", value: -0 };
+  return { kind: "not-finite", label: NOT_FINITE[marker.data.$f] };
 }
 
-function nonFinite(key: string, label: string): Diagnostic {
+function isOutputKey(key: string): key is keyof Output {
+  return Object.hasOwn(OutputSchema.shape, key);
+}
+
+function nonFinite(key: NumericOutputKey, label: string): Diagnostic {
   return {
     code: "non-finite-stat",
     severity: "warning",
-    message: `${key} couldn't be calculated (the result was ${label}), so it isn't shown.`,
+    message: `${statLabel(key) ?? "A stat"} couldn't be calculated (the result was ${label}), so it isn't shown.`,
     source: "Engine",
   };
 }
@@ -60,7 +79,7 @@ function toDiagnostic(raw: RawDiagnostic): Diagnostic {
       return {
         code: "unsupported-mechanic",
         severity: "warning",
-        message: `This build uses ${raw.mechanic}, which isn't calculated yet.`,
+        message: mechanicMessage(raw.mechanic),
       };
     case "ModLine":
       return unparsedMod(raw);
@@ -89,9 +108,10 @@ export function toCalcResult(raw: RawCalculation, totalMs: number): CalcResult {
   const values: [string, number | boolean][] = [];
   const notFinite: Diagnostic[] = [];
   for (const [key, value] of Object.entries(raw.output)) {
+    if (!isOutputKey(key)) continue;
     const decoded = decode(value);
     if (decoded.kind === "value") values.push([key, decoded.value]);
-    else if (decoded.kind === "not-finite" && Object.hasOwn(OutputSchema.shape, key)) {
+    else if (decoded.kind === "not-finite" && key !== "ChaosInoculation") {
       notFinite.push(nonFinite(key, decoded.label));
     }
   }

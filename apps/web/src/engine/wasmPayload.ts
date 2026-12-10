@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { BuildErrorSchema, CalcErrorSchema, DataErrorSchema } from "./contract.ts";
+import { ErrorPayloadSchema } from "./contract.ts";
 
 export const FloatMarkerSchema = z.strictObject({ $f: z.enum(["-0", "inf", "-inf", "nan"]) });
 
@@ -8,14 +8,33 @@ export type FloatMarker = z.infer<typeof FloatMarkerSchema>;
 
 const EmptyTableSchema = z.strictObject({ $t: z.literal("empty") });
 
-export const RawOutputValueSchema = z.union([
-  z.number(),
-  z.boolean(),
-  FloatMarkerSchema,
-  EmptyTableSchema,
-]);
+const FunctionSchema = z.strictObject({ $fn: z.string(), key: z.string() });
 
-export type RawOutputValue = z.infer<typeof RawOutputValueSchema>;
+export type CanonValue =
+  | number
+  | boolean
+  | string
+  | FloatMarker
+  | { readonly $t: "empty" }
+  | { readonly $fn: string; readonly key: string }
+  | readonly CanonValue[]
+  | { readonly [key: string]: CanonValue };
+
+export const CanonValueSchema: z.ZodType<CanonValue> = z.lazy(() =>
+  z.union([
+    z.number(),
+    z.boolean(),
+    z.string(),
+    FloatMarkerSchema,
+    EmptyTableSchema,
+    FunctionSchema,
+    z.array(CanonValueSchema).min(1).readonly(),
+    z
+      .record(z.string().regex(/^[^$]/), CanonValueSchema)
+      .refine((table) => Object.keys(table).length > 0)
+      .readonly(),
+  ]),
+);
 
 const id = z.number().int().nonnegative();
 
@@ -42,16 +61,12 @@ export const RawDiagnosticSchema = z.discriminatedUnion("kind", [
 export type RawDiagnostic = z.infer<typeof RawDiagnosticSchema>;
 
 export const RawCalculationSchema = z.strictObject({
-  output: z.record(z.string(), RawOutputValueSchema),
+  output: z.record(z.string(), CanonValueSchema),
   diagnostics: z.array(RawDiagnosticSchema),
 });
 
 export type RawCalculation = z.infer<typeof RawCalculationSchema>;
 
-export const RawEngineErrorSchema = z.discriminatedUnion("source", [
-  z.strictObject({ source: z.literal("data"), error: DataErrorSchema }),
-  z.strictObject({ source: z.literal("build"), error: BuildErrorSchema }),
-  z.strictObject({ source: z.literal("calc"), error: CalcErrorSchema }),
-]);
+export const RawEngineErrorSchema = ErrorPayloadSchema;
 
 export type RawEngineError = z.infer<typeof RawEngineErrorSchema>;
