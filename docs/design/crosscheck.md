@@ -187,8 +187,9 @@ files and the created directories are removed and nothing has changed. Finally e
 renamed to its name in the same directory, replacing the old file atomically. SIGINT and SIGTERM
 wait until the commit is done. Hidden files left by a commit killed with SIGKILL are removed, under
 the script's output directories, at the start of its next run once their process is gone. After the
-renames have succeeded, every other regular file under the script's output directories is removed,
-so a file the script no longer writes does not outlive the run; a failed commit removes nothing.
+renames have succeeded, every other regular file in a directory the run wrote into, or below one,
+is removed, so a file the script no longer writes does not outlive the run, while another run's
+directory (another fixture's `golden/L4/<id>/`) stays; a failed commit removes nothing.
 This never follows a symlink, skips an output directory reached through one, never touches a path
 outside the output directories, and leaves hidden `.tc-` files to the sweep above. Output file
 names may not start with `.`, so no output can be taken for such a hidden file. `harness run`

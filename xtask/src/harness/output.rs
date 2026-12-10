@@ -134,19 +134,43 @@ fn remove_stale_in(dir: &Path) -> Result<()> {
     Ok(())
 }
 
-/// Removes every regular file under the `prefixes` of `root` that is not one of `written`, so an
-/// output a script no longer writes does not outlive its run. A prefix reached through a symlink
-/// is skipped, symlinks under a prefix are neither followed nor removed, and hidden `.tc-` files
-/// are left to [`remove_stale`].
+/// Removes every regular file under the `prefixes` of `root` that is not one of `written` and
+/// lies in a directory the run wrote into, or below one, so an output a script no longer writes
+/// does not outlive its run while the outputs of other runs of the script (another fixture's
+/// directory) stay. A prefix reached through a symlink is skipped, symlinks under a prefix are
+/// neither followed nor removed, and hidden `.tc-` files are left to [`remove_stale`].
 fn remove_unwritten(root: &Path, prefixes: &[String], written: &[String]) -> Result<()> {
-    let written: BTreeSet<&str> = written.iter().map(String::as_str).collect();
+    let owned: BTreeSet<&str> = written
+        .iter()
+        .filter_map(|path| path.rsplit_once('/').map(|(dir, _)| dir))
+        .collect();
+    let scope = Scope {
+        written: written.iter().map(String::as_str).collect(),
+        owned,
+    };
     for prefix in prefixes {
         let prefix = prefix.trim_end_matches('/');
         if is_real_dir(root, prefix) {
-            remove_unwritten_in(&root.join(prefix), prefix, &written)?;
+            remove_unwritten_in(&root.join(prefix), prefix, &scope)?;
         }
     }
     Ok(())
+}
+
+/// The files a run wrote, and the directories it wrote them into.
+struct Scope<'a> {
+    written: BTreeSet<&'a str>,
+    owned: BTreeSet<&'a str>,
+}
+
+impl Scope<'_> {
+    /// Whether the run replaces the directory `rel`: it wrote into `rel` or a directory above it.
+    fn replaces(&self, rel: &str) -> bool {
+        self.owned.iter().any(|dir| {
+            rel.strip_prefix(dir)
+                .is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
+        })
+    }
 }
 
 /// Whether `root/rel` exists and neither it nor a directory on the way is a symlink.
@@ -158,7 +182,8 @@ fn is_real_dir(root: &Path, rel: &str) -> bool {
     })
 }
 
-fn remove_unwritten_in(dir: &Path, rel: &str, written: &BTreeSet<&str>) -> Result<()> {
+fn remove_unwritten_in(dir: &Path, rel: &str, scope: &Scope<'_>) -> Result<()> {
+    let replaced = scope.replaces(rel);
     let entries = fs::read_dir(dir).with_context(|| format!("listing {}", dir.display()))?;
     for entry in entries {
         let entry = entry?;
@@ -169,8 +194,12 @@ fn remove_unwritten_in(dir: &Path, rel: &str, written: &BTreeSet<&str>) -> Resul
         };
         let path = format!("{rel}/{name}");
         if kind.is_dir() {
-            remove_unwritten_in(&entry.path(), &path, written)?;
-        } else if kind.is_file() && !name.starts_with(".tc-") && !written.contains(path.as_str()) {
+            remove_unwritten_in(&entry.path(), &path, scope)?;
+        } else if replaced
+            && kind.is_file()
+            && !name.starts_with(".tc-")
+            && !scope.written.contains(path.as_str())
+        {
             fs::remove_file(entry.path()).with_context(|| {
                 format!("removing {path}, which this run did not write; its outputs are written")
             })?;
@@ -351,6 +380,37 @@ mod tests {
             fs::symlink_metadata(root.join("p/link"))
                 .unwrap()
                 .is_symlink()
+        );
+    }
+
+    #[test]
+    fn commit_keeps_files_outside_the_directories_the_run_wrote_into() {
+        let (root, result) = commit(&[("p/L4/b/new.json", b"b")], |root| {
+            fs::create_dir_all(root.join("p/L4/a")).unwrap();
+            fs::create_dir_all(root.join("p/L4/b/sub")).unwrap();
+            fs::write(root.join("p/L4/a/golden.json"), "a").unwrap();
+            fs::write(root.join("p/L4/b/old.json"), "old").unwrap();
+            fs::write(root.join("p/L4/b/sub/old.json"), "old").unwrap();
+            fs::write(root.join("p/top.json"), "top").unwrap();
+        });
+        assert_eq!(result.unwrap(), ["p/L4/b/new.json"]);
+        let root = root.path();
+        assert_eq!(fs::read(root.join("p/L4/a/golden.json")).unwrap(), b"a");
+        assert_eq!(fs::read(root.join("p/top.json")).unwrap(), b"top");
+        assert!(!root.join("p/L4/b/old.json").exists());
+        assert!(!root.join("p/L4/b/sub/old.json").exists());
+    }
+
+    #[test]
+    fn commit_into_a_directory_keeps_a_sibling_that_shares_its_name_prefix() {
+        let (root, result) = commit(&[("p/L4/b/new.json", b"b")], |root| {
+            fs::create_dir_all(root.join("p/L4/bc")).unwrap();
+            fs::write(root.join("p/L4/bc/golden.json"), "bc").unwrap();
+        });
+        assert_eq!(result.unwrap(), ["p/L4/b/new.json"]);
+        assert_eq!(
+            fs::read(root.path().join("p/L4/bc/golden.json")).unwrap(),
+            b"bc"
         );
     }
 
