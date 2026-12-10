@@ -166,49 +166,54 @@ Behaviour reference (PoB @ 0ed218c5): `CalcPerform.lua` `calcs.perform` (outputs
 (233–262, both evaluations in one call), `Calcs.lua` `calcs.buildOutput` (`SkillDPS` at 517),
 `CalcSetup.lua` 2483–2494 (the default main skill).
 
-- **Stores.** A `StatStore` holds numbers, flags in a second `BudgetedMap<OutStat, bool>`
-  (note 0001 §9), the hand tables (`BudgetedMap<Hand, BudgetedMap<HandStat, f64>>`; a table may
-  exist empty, as PoB's `OffHand = {}`) and the `SkillDPS` list (absent, or a possibly empty
+- **Stores.** A `StatStore` holds numbers, flags in a second `BudgetedMap<OutStat, bool>` (note
+  0001 §9), the hand tables (`BudgetedMap<Hand, BudgetedMap<HandStat, f64>>`; a table may exist
+  empty, as PoB's `OffHand = {}`) and the `SkillDPS` list (absent, or a possibly empty
   `BudgetedVec`). `StageCtx` adds `set_flag`, `add_hand`, `set_hand_stat`, `add_skill_dps` and
-  `push_skill_dps`. Each checks the declared family (an empty hand table holds no stat, so
-  `add_hand` needs none) and the stat's Lua type: `CalcError::WrongKind` replaces
-  `NotANumber`. Flags are not mirrored into the `World`: `GetStat` reads numbers, and no M1 tag
-  reads a flag.
+  `push_skill_dps`. Each checks the declared family (`add_hand` checks `HandOffence`, the family
+  that owns the hand tables) and the stat's Lua type: `CalcError::WrongKind` replaces
+  `NotANumber`. The engine's `Hand` is `tc_core::stats::Hand`, one type for instance keys and
+  output tables, whose names are the same `MainHand` and `OffHand`. Flags are not mirrored into
+  the `World`: `GetStat` reads numbers, and no M1 tag reads a flag.
 - **Projection** (`projection.rs`). `StatStore::project` fills `tc_core::stats::Projection` and
   returns the canon table. `Projection::set_skill_dps(&[entry], budget)` charges an iteration per
-  entry and reserves the copy (`SkillDpsEntry::heap_bytes`, generated); `to_canon(budget)`
-  charges an iteration per value and reserves an upper bound of the tree it builds (the entries
-  collected, then at most one B-tree node per five entries plus the root). The scalar and hand
-  copies are bounded by the declared stats, not by input.
+  entry and reserves the copy (`SkillDpsEntry::heap_bytes`, generated); `to_canon(budget)` charges
+  an iteration per value and reserves an upper bound of the tree it builds (the entries collected,
+  the stable sort's scratch of as many again, then at most one B-tree node per five entries plus
+  the root). The scalar and hand copies are bounded by the declared stats, not by input.
 - **Checkpoint instances.** `Schedule::run_captured` returns, in step order, a `Capture` per
   checkpoint step: its instance and the actor's projected output when the step runs, in
-  `trace.v1`'s instance form. `run` captures nothing, so a request that compares nothing pays
-  nothing. Our output is never null; PoB's is null only at `initEnv.exit`, which stays unmapped
-  until trace v2 (note 0003 §6 Q5).
-- **Q: how is instance matching tested before M1-18 to M1-20?** Options: stubs registered only
-  in the test with the right scope keys, or the M1 schedule skeleton here. **Decided: the
-  skeleton**, with its stages as slots. `PerformStages { attributes, pools, resistances,
-  base_defences }` holds `&dyn Stage`s; `push(schedule, main, budget)` appends, to the open
-  `main` pass, the four runs for the player with `Scope::in_perform(Player, main)` and then
-  `AfterDefence` for the player. The order and keys the map depends on are then production
-  code, which the test runs with stub stages and M1-18 to M1-20 fill without reordering. Stubs
-  alone would pin a schedule the engine never runs. Setup comes first in the same pass, since a
-  request builds one schedule (§3); M1-17's `SetupStages::schedule` should push into a given
-  schedule rather than build its own.
-- **Stage ids,** fixed by the map row: `perform.attributes`, `defence.pools`,
-  `defence.resists`, `defence.base_defences`.
-- **Main skill.** Perform-level instances carry the player's main skill (§4). M1 fixtures have
-  no skill, so PoB's default unarmed attack is main: `DEFAULT_MAIN_SKILL` is
-  `MeleeUnarmedPlayer` until skill setup (M3-04) chooses it.
+  `trace.v1`'s instance form. `instances_json` writes captures as the instance input of crosscheck
+  §7.3 (an empty output as `{"$t":"empty"}`, no skill or hand as `null`), which the instance test
+  and M1-21 both read. Like a snapshot, it runs after the request and charges no budget. `run`
+  captures nothing, so a request that compares nothing pays nothing. Our output is never null;
+  PoB's is null only at `initEnv.exit`, which stays unmapped until trace v2 captures state: under
+  `trace.v1` that point has no instance, so it gets no `checkpoint_map` row, and the setup state
+  is verified by the setup-mods records instead.
+- **Q: how is instance matching tested before M1-18 to M1-20?** Options: stubs registered only in
+  the test with the right scope keys, or the M1 schedule skeleton here. **Decided: the skeleton**,
+  with its stages as slots. `PerformStages { attributes, pools, resistances, base_defences }`
+  holds `&dyn Stage`s; `push(schedule, main, budget)` appends, to the open `main` pass, the four
+  runs for the player with `Scope::in_perform(Player, main)` and then `AfterDefence` for the
+  player. The order and keys the map depends on are then production code, which the test runs with
+  stub stages and M1-18 to M1-20 fill without reordering. Stubs alone would pin a schedule the
+  engine never runs. Setup comes first in the same pass, since a request builds one schedule (§3);
+  M1-17's `SetupStages::schedule` should push into a given schedule rather than build its own.
+- **Stage ids,** fixed by the map row: `perform.attributes`, `defence.pools`, `defence.resists`,
+  `defence.base_defences`.
+- **Main skill.** Perform-level instances carry the player's main skill (§4). M1 fixtures have no
+  skill, so PoB's default unarmed attack is main: `DEFAULT_MAIN_SKILL` is `MeleeUnarmedPlayer`
+  until skill setup (M3-04) chooses it.
 - **Map v1:** one row, `defence.exit|player|main` → `AfterDefence|player|main`, `coupled`, the
-  four stages. No `AfterAttributes` row: no call separates the attributes from the defence
-  stages, and `defence.entry` also holds the pools PoB writes in `perform` (line 3314), which
-  our pool stage writes after it. Unmapped: `initEnv.exit` (trace v2), `perform.exit` (holds
-  offence), the estimation, trigger and offence points (M3), and the `fulldps` and `skill`
-  passes (no such env in M1).
+  four stages. No `AfterAttributes` row: no call separates the attributes from the defence stages,
+  and `defence.entry` also holds the pools PoB writes in `perform` (line 3314), which our pool
+  stage writes after it. Unmapped: `initEnv.exit` (trace v2), `perform.exit` (holds offence), the
+  estimation, trigger and offence points (M3), and the `fulldps` and `skill` passes (no such env
+  in M1).
 - **Tests.** Projection: a snapshot of every shape; every committed L4 golden's player output,
-  restricted to the declared paths, replayed through the writers and projected back byte for
-  byte (multi-entry `SkillDPS`, a missing and a present field, both hand tables). Instances: on
-  every fixture of the M1 slices (each checked to have no skill), the skeleton runs with stub
-  stages; for every row, each PoB capture on the row's side has our instance with the same key
-  and the reverse, and the row's `stages` are the stages run before the checkpoint.
+  restricted to the declared paths, replayed through the writers and projected back byte for byte
+  (multi-entry `SkillDPS`, a missing and a present field, both hand tables). Instances: on every
+  fixture of the M1 slices (each checked to have no skill), the skeleton runs with stub stages;
+  for every row, each PoB capture on the row's side has our instance with the same key and the
+  reverse, and the row's `stages` are the stages run since the previous checkpoint of the same
+  pass.

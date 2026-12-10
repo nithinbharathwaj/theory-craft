@@ -225,15 +225,19 @@ impl CanonSize {
 }
 
 /// An upper bound of the memory a canon table of `entries` entries allocates, its keys' and
-/// values' own heap aside: the entries collected first, then std's B-tree nodes, of which there
-/// are at most one per [`NODE_MIN_ENTRIES`] entries plus the root.
+/// values' own heap aside. `BTreeMap::from_iter` collects the entries into a vector, sorts it
+/// with std's stable sort, whose scratch buffer holds at most as many entries again, and then
+/// builds the nodes while the vector is alive. Every node but the root holds at least
+/// [`NODE_MIN_ENTRIES`] entries, so there are at most `entries / NODE_MIN_ENTRIES + 1`.
 fn table_bytes(entries: usize) -> usize {
     let entry = size_of::<(CanonKey, CanonValue)>();
+    let collected = entries.saturating_mul(entry);
+    let sort_scratch = collected;
     let edges = (NODE_CAPACITY + 3).saturating_mul(size_of::<usize>());
     let node = NODE_CAPACITY.saturating_mul(entry).saturating_add(edges);
     let nodes = (entries / NODE_MIN_ENTRIES).saturating_add(1);
-    entries
-        .saturating_mul(entry)
+    collected
+        .saturating_add(sort_scratch)
         .saturating_add(nodes.saturating_mul(node))
 }
 
