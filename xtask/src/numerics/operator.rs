@@ -2,7 +2,7 @@
 
 use std::collections::BTreeMap;
 
-use super::lexer::Kind;
+use super::lexer::{Kind, Token};
 
 /// An arithmetic operator, named as the corpus names it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -50,10 +50,10 @@ impl Operator {
 
 /// Adds the operators in `tokens` to `counts`. A compound assignment (`x += 1`) counts as its
 /// operator; a `-` is unary unless the token before it ends an operand.
-pub(crate) fn count(tokens: &[Kind<'_>], counts: &mut BTreeMap<Operator, u64>) {
+pub(crate) fn count(tokens: &[Token<'_>], counts: &mut BTreeMap<Operator, u64>) {
     let mut prev = None;
     for token in tokens {
-        let operator = match *token {
+        let operator = match token.kind {
             Kind::Symbol("+" | "+=") => Some(Operator::Add),
             Kind::Symbol("-") if prev.is_some_and(ends_operand) => Some(Operator::Sub),
             Kind::Symbol("-") => Some(Operator::Unm),
@@ -67,7 +67,7 @@ pub(crate) fn count(tokens: &[Kind<'_>], counts: &mut BTreeMap<Operator, u64>) {
         if let Some(operator) = operator {
             *counts.entry(operator).or_default() += 1;
         }
-        prev = Some(*token);
+        prev = Some(token.kind);
     }
 }
 
