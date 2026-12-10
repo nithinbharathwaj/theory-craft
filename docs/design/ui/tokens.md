@@ -150,7 +150,9 @@ spacing: `tight` −0.02em, `snug` −0.01em, `normal` 0, `display` 0.02em (Cinz
   `size.startMax` 880 (Start), `size.formMax` 560 (single-column forms).
 - The shell has fixed sizes (`size.topbar`, `size.statusbar`, `size.sidebar`, `size.flowFooter`); see
   [screens/shell.md](screens/shell.md).
-- Emblems are 40 (`size.emblem.sm`), 64 (`md`) or 96px (`lg`).
+- ClassMedallions are 32 (`size.emblem.xs`), 40 (`sm`), 56 (`stack`), 64 (`md`) or 96px (`lg`).
+- ArtOptionCards keep a 5:6 aspect ratio (`size.artCard.aspect`): 228×274 at four columns in
+  `size.flowMax`.
 
 ## Radius and borders
 
@@ -181,6 +183,8 @@ spacing: `tight` −0.02em, `snug` −0.01em, `normal` 0, `display` 0.02em (Cinz
 | `elevation.3` | Tooltips, menus, popovers, with a 1px `border.default` |
 | `elevation.4` | Dialogs, command palette, sheets, with a 1px `border.default` |
 | `effect.backdrop` | One faint ember glow at the top of the Start page and the New build flow |
+| `effect.artScrim` | Behind the text block of an art card: `ink.950` from 0.92 at the bottom to 0.84 at the top of the text, fading to 0 over 48px above it. `color.art.scrimFloor` is the lightest it can be, and it is in the contrast check. |
+| `effect.artIndicator` | A 28px `ink.950` disc at 0.72 behind the radio indicator on art (`color.art.indicatorFloor` at worst) |
 | `effect.vignette` | Tree canvas only |
 | `effect.noise` | Retired from app surfaces; allowed on the tree canvas only |
 | `effect.hairlineGold` | Item card section separators in fallback mode only |
@@ -216,10 +220,10 @@ run with reduced motion on.
 - **Lucide** (ISC licence) for every UI icon, in `currentColor`: 16px at 1.5px stroke in dense
   places (rows, buttons, tags), 20px at 1.75px in toolbars and banners, 24px at 1.75px in emblems
   and empty states.
-- **Class glyphs** are Lucide icons chosen for each class's weapon or theme, or our own glyph drawn
-  on Lucide's 24px grid with the same stroke, caps and joins when Lucide has none; see
-  [components.md](components.md#classemblem). **No game art, logos or class portraits** are used
-  for classes or ascendancies.
+- **Classes and ascendancies use the game's own art**, never icons: ArtOptionCard and
+  ClassMedallion, built from Path of Building's pinned files (see [class-art.md](class-art.md)). In
+  fallback mode they show a Cinzel monogram. Lucide icons are for UI actions and states only.
+  No GGG logo is used anywhere.
 - Icons never carry meaning alone: a word, a tooltip or an `aria-label` always goes with them.
 
 ## Layers and breakpoints

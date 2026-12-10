@@ -26,7 +26,7 @@ build's identity, the stats sidebar and the diagnostics.
 ┌──────────────────────────────────────────────────────────────────────────────────────┐
 │ [tc] theory-craft │ Infernalist build  Witch · Infernalist · Level 1 │   + New build  Import │ top bar 56
 ├──────────────┬───────────────────────────────────────────────────────────────────────┤
-│ Stats    [i] │  [emblem] Infernalist build                        [✎ Edit character] │ BuildHeader
+│ Stats    [i] │  [medallion] Infernalist build                    [✎ Edit character] │ BuildHeader
 │ ┌────┬────┐  │           (Witch) (Infernalist) (Level 1)  Created just now           │
 │ │Life│ ES │  │  ┌─────────────────────────────────────────────────────────────────┐  │
 │ ├────┼────┤  │  │ (✓) Your Witch is ready                       What's supported │  │ ReadyPanel
@@ -43,10 +43,11 @@ build's identity, the stats sidebar and the diagnostics.
 
 - **Sidebar:** see [stats-sidebar.md](stats-sidebar.md).
 - **Main:** `surface.base`, 32px padding, content max width 1040px, 20px between blocks.
-- **BuildHeader:** a `md` ClassEmblem, then the build name in `title-screen` with the identity
-  Chips under it ("Witch", "Infernalist", "Level 1"; a build that decided later shows "No
-  ascendancy" in `text.muted`), then a caption ("Created just now" for new builds, "Imported just
-  now" for imports). **Edit character** (secondary, pencil icon) sits on the right.
+- **BuildHeader:** a `md` ClassMedallion (the ascendancy's art, or the class's), then the build name
+  in `title-screen` with the identity Chips under it ("Witch", "Infernalist", "Level 1"; a build
+  that decided later shows "No ascendancy" in `text.muted`), then a caption ("Created just now" for
+  new builds, "Imported just now" for imports). **Edit character** (secondary, pencil icon) sits on
+  the right.
 - **ReadyPanel** (new builds only, until the tree ships): a Panel with a 48px `status.positive`
   check emblem, the title "Your {Class} is ready" in `title-panel`, a `body` line, a ghost "What's
   supported" link, and three dashed "coming later" tiles (Passive tree, Skills, Items). It is
@@ -57,9 +58,9 @@ build's identity, the stats sidebar and the diagnostics.
 
 - **Medium:** the sidebar docks at 280px from 1024px; below, it is a drawer (see [shell.md](shell.md)).
   The ReadyPanel's tiles stack.
-- **Narrow:** the sidebar is the bottom sheet. The BuildHeader stacks: emblem and name on one row,
-  chips under, Edit character as a full-width secondary button. The ReadyPanel tiles are hidden;
-  its body text stays.
+- **Narrow:** the sidebar is the bottom sheet. The BuildHeader stacks: medallion and name on one
+  row, chips under, Edit character as a full-width secondary button. The ReadyPanel tiles are
+  hidden; its body text stays.
 
 ## Data
 
