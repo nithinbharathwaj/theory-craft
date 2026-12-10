@@ -55,8 +55,8 @@ pub fn run(root: &Path, script: &str, args: &[&str]) -> Result<()> {
         .into_iter()
         .map(|arg| staged.stage(root, &lock, arg))
         .collect::<Result<Vec<_>>>()?;
-    for name in entry.meta() {
-        staged.stage_meta(root, name)?;
+    for input in entry.meta() {
+        staged.stage_meta(root, &input.file, &input.schema)?;
     }
     let invocation = Invocation::Script {
         kind: entry.kind,

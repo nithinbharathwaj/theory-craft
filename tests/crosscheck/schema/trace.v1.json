@@ -16,6 +16,11 @@
         "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" }
       }
     },
+    "capture_points": {
+      "description": "sha256 of the capture points the trace ran with, as the host staged them (meta/capture_points.toml as compact JSON)",
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
     "calls": {
       "description": "Calls through the calcs table, in entry order",
       "type": "array",

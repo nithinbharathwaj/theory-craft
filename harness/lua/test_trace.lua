@@ -237,6 +237,10 @@ do
 			}, ",") .. ']}'
 		local got = session:encode({ id = "x", level = "L4", sha256 = ("0"):rep(64) })
 		check("a fake run encodes as pinned", got == want, "got  " .. got .. "\nwant " .. want)
+		local sha = ("1"):rep(64)
+		local with_points = session:encode({ id = "x", level = "L4", sha256 = ("0"):rep(64) }, sha)
+		local points_want = want:gsub('"},"calls":', '"},"capture_points":"' .. sha .. '","calls":', 1)
+		check("the capture points hash follows the input", with_points == points_want, with_points)
 	end
 end
 
