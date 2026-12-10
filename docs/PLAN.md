@@ -692,7 +692,7 @@ M0-16 is independent.
   passes produce distinct occurrences, an undeclared write fails, budget exhaustion returns
   `BudgetExceeded`, and actor links resolve aliases to the same instance; a determinism test.
 
-### M1-15 · Projection runtime, checkpoint instances, checkpoint map · **Done** (#TBD)
+### M1-15 · Projection runtime, checkpoint instances, checkpoint map · **Done** (#147–#149)
 
 - **Deps:** impl M1-14, M0-13. **Size:** M.
 - **Scope:**
