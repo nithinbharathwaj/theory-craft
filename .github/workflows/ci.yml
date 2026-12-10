@@ -82,8 +82,7 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           save-if: ${{ github.ref == 'refs/heads/main' }}
-      # tc-wasm and the WASM-reachable crates (docs/standards/rust.md). The size budget and
-      # tc-wasm's wasm-bindgen tests join once tc-wasm produces a .wasm module.
+      # tc-wasm and the WASM-reachable crates (docs/standards/rust.md).
       - name: Release build for wasm32-unknown-unknown
         run: >-
           cargo build --locked --release --target wasm32-unknown-unknown
@@ -98,6 +97,16 @@ jobs:
         with:
           node-version: 24
       - run: cargo test --locked -p tc-build --target wasm32-unknown-unknown
+      # tc-wasm on WASM: every M1 slice fixture against its golden, the API and its limits
+      # (PLAN M1-23).
+      - run: cargo test --locked -p tc-wasm --target wasm32-unknown-unknown
+      # The module from the release build above, before wasm-bindgen strips it, data excluded
+      # (design note 0005 §4).
+      - name: Size budget - tc_wasm.wasm gzipped is at most 3,000,000 bytes
+        run: |
+          size=$(gzip -c target/wasm32-unknown-unknown/release/tc_wasm.wasm | wc -c)
+          echo "tc_wasm.wasm gzipped: $size bytes"
+          test "$size" -le 3000000
 
   coverage:
     name: coverage
