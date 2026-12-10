@@ -869,7 +869,7 @@ M0-16 is independent.
 - **Acceptance:** on the deployed site, a custom-mod fixture code calculates and matches its golden,
   and an unsupported line shows a diagnostic.
 
-### M1-28 · Request budget threading and aggregate exhaustion tests · **Done** (#TBD)
+### M1-28 · Request budget threading and aggregate exhaustion tests · **Done** (#178–#180)
 
 - **Deps:** impl M1-23, M1-13, M0-16. **Size:** M.
 - **Scope:** thread the one `RequestBudget` through import (`tc-build` inflate and XML counters),
