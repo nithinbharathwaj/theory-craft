@@ -6,6 +6,7 @@
 // Behaviour reference: ModTools.lua modLib.createMod @ 0ed218c5
 
 mod flags;
+mod heap;
 mod mod_name;
 mod modifier;
 mod source;

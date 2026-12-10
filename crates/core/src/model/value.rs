@@ -6,6 +6,7 @@ use std::collections::BTreeMap;
 
 use crate::canon::{CanonKey, CanonValue, IntKey, is_sequence};
 use crate::error::ModProblem;
+use crate::model::heap::{self, Heap};
 use crate::model::{Fault, Modifier, field};
 
 /// The table key under which PoB nests a whole mod in a value (`value.mod`).
@@ -134,6 +135,27 @@ impl LuaTable {
     pub fn set_nested_mod(&mut self, modifier: Option<Modifier>) -> Option<Modifier> {
         let old = std::mem::replace(&mut self.nested_mod, modifier.map(Box::new));
         old.map(|boxed| *boxed)
+    }
+}
+
+impl Heap for LuaTable {
+    /// std's B-tree allocates whole nodes of 11 entries, plus 12 edges and a header in an
+    /// internal node, and every node but the root holds at least 5 entries.
+    fn heap(&self) -> usize {
+        let word = size_of::<usize>();
+        let node = 11 * (size_of::<TableKey>() + size_of::<ModValue>()) + 14 * word;
+        let len = self.entries.len();
+        let nodes = if len == 0 { 0 } else { 1 + len / 5 };
+        let entries = self
+            .entries
+            .iter()
+            .fold(nodes.saturating_mul(node), |bytes, (key, value)| {
+                heap::sum([bytes, key.heap(), value.heap()])
+            });
+        let nested = self.nested_mod.as_deref().map_or(0, |modifier| {
+            size_of::<Modifier>().saturating_add(modifier.heap())
+        });
+        entries.saturating_add(nested)
     }
 }
 

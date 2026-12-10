@@ -9,6 +9,7 @@ use crate::Error;
 use crate::canon::{CanonKey, CanonValue, IntKey};
 use crate::error::ModProblem;
 use crate::model::flags::{decode_bits, encode_bits};
+use crate::model::heap::Heap;
 use crate::model::{Fault, KeywordFlags, ModFlags, ModName, ModValue, Source, Tag, field};
 
 const NAME: &str = "name";
@@ -106,6 +107,17 @@ pub struct Modifier {
     pub source: Option<Source>,
     /// Its tags, in PoB's order.
     pub tags: Box<[Tag]>,
+}
+
+impl Modifier {
+    /// The most heap bytes the mod owns beyond its inline size: its name, tags and their
+    /// payloads, source, and string, function or table value, nested mods included. Shared
+    /// names count as the mod's own, so the bound never falls short of what building the mod
+    /// allocated.
+    #[must_use]
+    pub fn heap_bytes(&self) -> usize {
+        Heap::heap(self)
+    }
 }
 
 impl TryFrom<&CanonValue> for Modifier {
