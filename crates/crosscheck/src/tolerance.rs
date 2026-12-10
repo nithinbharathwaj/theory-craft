@@ -1,14 +1,6 @@
 //! Release-gate tolerances: the `tolerance.v1` document and the tolerance it resolves for each
 //! compared path (docs/design/crosscheck.md §9.4).
 
-#![cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "resolution is read by the comparator, which lands next"
-    )
-)]
-
 use std::cmp::Reverse;
 use std::fmt;
 use std::str::FromStr;
@@ -153,7 +145,7 @@ impl Tolerance {
     /// Loads a `tolerance.v1` document.
     ///
     /// Two overrides that tie, or an override that overlaps `[exclude]`, are found per compared
-    /// path when outputs are compared, not here.
+    /// path by [`compare`](crate::compare::compare), not here.
     ///
     /// # Errors
     ///
@@ -206,12 +198,8 @@ impl Tolerance {
         })
     }
 
-    /// Whether `path` matches `[exclude]`.
-    pub(crate) fn excludes(&self, path: &TypedPath) -> bool {
-        self.exclude.iter().any(|glob| glob.matches(path))
-    }
-
-    /// The tolerance of `path` at `level`, or `None` when `path` is excluded.
+    /// The tolerance of `path` at `level`, or `None` when `path` is excluded. An override whose
+    /// globs match an excluded path is an error at every level.
     ///
     /// Spec: crosscheck.md §9.4 (resolution and errors).
     pub(crate) fn resolve(
@@ -219,20 +207,25 @@ impl Tolerance {
         path: &TypedPath,
         level: Level,
     ) -> Result<Option<Rule>, ConfigError> {
-        let mut candidates = self.overrides.iter().filter_map(|candidate| {
+        if self.exclude.iter().any(|glob| glob.matches(path)) {
+            let overridden = self
+                .overrides
+                .iter()
+                .any(|candidate| candidate.globs.iter().any(|glob| glob.matches(path)));
+            return if overridden {
+                Err(ConfigError::new(
+                    ConfigErrorKind::ExcludedOverride,
+                    path.as_str(),
+                ))
+            } else {
+                Ok(None)
+            };
+        }
+        let candidates = self.overrides.iter().filter_map(|candidate| {
             candidate
                 .specificity(path, level)
                 .map(|rank| (rank, candidate.bound))
         });
-        if self.excludes(path) {
-            return match candidates.next() {
-                Some(_) => Err(ConfigError::new(
-                    ConfigErrorKind::ExcludedOverride,
-                    path.as_str(),
-                )),
-                None => Ok(None),
-            };
-        }
         let mut best: Option<(Specificity, Bound, bool)> = None;
         for (rank, bound) in candidates {
             best = match best {
