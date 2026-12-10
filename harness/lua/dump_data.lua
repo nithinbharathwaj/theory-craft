@@ -24,6 +24,9 @@
 require("boot")
 local canon = require("lib.canon")
 local emit = require("lib.emit")
+local pob_value = require("lib.pob_value")
+
+local plain, sorted_keys = pob_value.plain, pob_value.sorted_keys
 
 local OUT = ".cache/harness/dump_data/"
 -- Spec: crosscheck.md §2. Half the 64 MiB per-file cap, so a part never nears it.
@@ -39,49 +42,6 @@ local NODE_MOD_PATHS = {
 	"/options/*/modList/*",
 	"/options/*/mods/*/list/*",
 }
-
--- Keys of `t` in a fixed order: numbers ascending, then strings by their bytes.
-local function sorted_keys(t)
-	local keys = {}
-	for k in next, t do
-		keys[#keys + 1] = k
-	end
-	table.sort(keys, function(a, b)
-		if type(a) ~= type(b) then
-			return type(a) == "number"
-		end
-		return a < b
-	end)
-	return keys
-end
-
--- Spec: crosscheck.md §3.1. "<file relative to PoB src/>:<linedefined>".
-local function fn_site(f)
-	local info = debug.getinfo(f, "S")
-	local file = info.source:gsub("^@", ""):gsub("^/pob/src/", ""):gsub("^%./", "")
-	assert(info.what == "Lua" and not file:find("^/"), "dump_data: function outside PoB src/: " .. file)
-	return file .. ":" .. info.linedefined
-end
-
--- A copy of `v` with no metatables, each function replaced by a canon.fn marker keyed by
--- `key` and its path. A table reached twice is copied twice; a cycle is an error.
-local function plain(v, key, open)
-	local kind = type(v)
-	if kind == "function" then
-		return canon.fn(fn_site(v), key)
-	elseif kind ~= "table" then
-		return v
-	end
-	open = open or {}
-	assert(not open[v], "dump_data: cycle at " .. key)
-	open[v] = true
-	local copy = {}
-	for k, child in next, v do
-		copy[k] = plain(child, key .. "/" .. tostring(k), open)
-	end
-	open[v] = nil
-	return copy
-end
 
 -- The fields ProcessStats sets on a node or a switch node, read raw so that a switch node does
 -- not inherit its parent's through __index.
