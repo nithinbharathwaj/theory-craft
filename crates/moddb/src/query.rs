@@ -1,6 +1,7 @@
 //! Every query of a store, on untagged mods: the traversal, the filter each store applies, and
 //! the arithmetic each query folds the visited mods with.
 
+use std::borrow::Cow;
 use std::iter;
 
 use tc_core::model::{
@@ -79,14 +80,30 @@ pub enum ModLookup {
 }
 
 /// One row of [`World::tabulate`].
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Debug)]
+#[non_exhaustive]
 pub struct Tabulated<'w> {
-    /// The mod's value.
-    pub value: &'w ModValue,
+    /// The mod's value, as the evaluation step gave it.
+    pub value: Cow<'w, ModValue>,
     /// The mod.
     pub modifier: &'w Modifier,
     /// Whether a ModDB's `ConvertMod` put the mod there.
     pub converted: bool,
+}
+
+/// PoB's `globalLimits`: the table one store level of a ModDB's `Sum`, `More` or `Tabulate`
+/// hands `EvalMod`, through which `GlobalLimit` tags share a running total (PLAN M2). Untagged
+/// mods never read it, so it holds nothing yet.
+#[derive(Debug, Default)]
+pub(crate) struct GlobalLimits;
+
+/// A fresh [`GlobalLimits`] for one level of a ModDB, as PoB makes one per `SumInternal`,
+/// `MoreInternal` or `TabulateInternal` call; none for a ModList, which passes `EvalMod` none.
+fn level_limits(class: StoreClass) -> Option<GlobalLimits> {
+    match class {
+        StoreClass::ModDb => Some(GlobalLimits),
+        StoreClass::ModList => None,
+    }
 }
 
 /// How a store compares `cfg.source` with a mod's source.
@@ -143,10 +160,10 @@ impl Filter<'_> {
             KindFilter::Any => true,
             KindFilter::Only(kind) => modifier.kind == kind,
         };
-        if !kind
-            || !flags_match(self.cfg.flags.bits(), modifier.flags.bits())
-            || !keywords_match(self.cfg.keyword_flags.bits(), modifier.keyword_flags.bits())
-        {
+        if !kind || !flags_match(self.cfg.flags.bits(), modifier.flags.bits()) {
+            return Ok(false);
+        }
+        if !keywords_match(self.cfg.keyword_flags.bits(), modifier.keyword_flags.bits())? {
             return Ok(false);
         }
         let Some(filter) = self.cfg.source.as_deref() else {
@@ -167,21 +184,31 @@ impl Filter<'_> {
 /// The 53 bits PoB's 64-bit helpers keep (`HIGH_MASK_53`).
 const LOW_53_BITS: u64 = (1 << 53) - 1;
 
-/// `band(cfg, mod) == mod`, with PoB's `AND64` dropping bits from 53 up.
+/// The sign bit of LuaJIT's 32-bit `bit.band`, which `AND64` applies to each low half.
+const BIT_31: u64 = 1 << 31;
+
+/// `band(cfg, mod) == mod`, with PoB's `AND64` dropping bits from 53 up. A mod with flag bit 31
+/// never matches: `bit.band` gives that low half back negative, so the sum is never the mod's.
 fn flags_match(cfg: u64, modifier: u64) -> bool {
-    cfg & modifier & LOW_53_BITS == modifier
+    modifier & BIT_31 == 0 && cfg & modifier & LOW_53_BITS == modifier
 }
 
 /// PoB's `MatchKeywordFlags`: any of the mod's keywords, or all of them under `MatchAll`.
-fn keywords_match(cfg: u64, modifier: u64) -> bool {
+///
+/// Keyword bit 31 on either side fails closed: masking with `NOT64(MatchAll)` makes that value
+/// negative, and `AND64` then borrows from its high half.
+fn keywords_match(cfg: u64, modifier: u64) -> Result<bool, Error> {
+    if (cfg | modifier) & BIT_31 != 0 {
+        return Err(Error::KeywordBit31);
+    }
     let match_all = KeywordFlags::MATCH_ALL.bits();
     let mask = LOW_53_BITS & !match_all;
     let (cfg, wanted) = (cfg & mask, modifier & mask);
-    if modifier & match_all != 0 {
+    Ok(if modifier & match_all != 0 {
         cfg & wanted == wanted
     } else {
         wanted == 0 || cfg & wanted != 0
-    }
+    })
 }
 
 fn checked(names: &[ModName]) -> Result<&[ModName], Error> {
@@ -216,11 +243,26 @@ impl World {
             .flat_map(move |store| names.iter().flat_map(move |name| filter.visit(store, name))))
     }
 
-    /// The value a query sees for a stored mod. This is the one step that tag evaluation
-    /// (PLAN M1-08) replaces: until then a tagged mod fails closed.
-    fn evaluate<'m>(&self, modifier: &'m Modifier) -> Result<&'m ModValue, Error> {
+    /// The value a query sees for a stored mod: PoB's `context:EvalMod(mod, cfg, globalLimits)`.
+    /// `context` is the store the query was asked of, unchanged as the query walks parents, so a
+    /// parent's mod reads the queried store's conditions. `None` is PoB's `nil`; each query
+    /// treats it as PoB does at that call.
+    ///
+    /// This is the one step that tag evaluation (PLAN M1-08) replaces: until then an untagged mod
+    /// gives its stored value and a tagged mod fails closed.
+    #[expect(
+        clippy::unused_self,
+        reason = "tag evaluation (PLAN M1-08) reads the world"
+    )]
+    fn evaluate<'m>(
+        &self,
+        _context: StoreId,
+        _cfg: &QueryCfg,
+        modifier: &'m Modifier,
+        _limits: Option<&mut GlobalLimits>,
+    ) -> Result<Option<Cow<'m, ModValue>>, Error> {
         if modifier.tags.is_empty() {
-            Ok(&modifier.value)
+            Ok(Some(Cow::Borrowed(&modifier.value)))
         } else {
             Err(Error::TaggedMod)
         }
@@ -252,23 +294,33 @@ impl World {
             },
             ..Filter::new(KindFilter::Only(kind), cfg)
         };
-        self.sum_from(self.store(store)?, checked(names)?, &filter)
+        self.sum_from(store, self.store(store)?, checked(names)?, &filter)
     }
 
     fn sum_from(
         &self,
+        context: StoreId,
         store: &Store,
         names: &[ModName],
         filter: &Filter<'_>,
     ) -> Result<f64, Error> {
+        let mut limits = level_limits(store.mods.class());
         let mut own = 0.0;
         for name in names {
             for entry in filter.visit(store, name) {
-                own += arithmetic(self.evaluate(entry?.modifier)?, Operation::Sum)?;
+                let modifier = entry?.modifier;
+                own += match self.evaluate(context, filter.cfg, modifier, limits.as_mut())? {
+                    // A tagged mod adds `EvalMod(…) or 0`; an untagged mod's `false` is PoB's
+                    // arithmetic error.
+                    Some(value) if modifier.tags.is_empty() || truthy(&value) => {
+                        arithmetic(&value, Operation::Sum)?
+                    }
+                    Some(_) | None => 0.0,
+                };
             }
         }
         match self.parent(store) {
-            Some(parent) => Ok(own + self.sum_from(parent, names, filter)?),
+            Some(parent) => Ok(own + self.sum_from(context, parent, names, filter)?),
             None => Ok(own),
         }
     }
@@ -286,24 +338,33 @@ impl World {
     // MoreInternal, MoreInternalMulti; Modules/Common.lua round @ 0ed218c5
     pub fn more(&self, store: StoreId, cfg: &QueryCfg, names: &[ModName]) -> Result<f64, Error> {
         let filter = Filter::new(KindFilter::Only(ModKind::More), cfg);
-        self.more_from(self.store(store)?, checked(names)?, &filter)
+        self.more_from(store, self.store(store)?, checked(names)?, &filter)
     }
 
     fn more_from(
         &self,
+        context: StoreId,
         store: &Store,
         names: &[ModName],
         filter: &Filter<'_>,
     ) -> Result<f64, Error> {
+        let class = store.mods.class();
+        let mut limits = level_limits(class);
         let mut own = 1.0;
         let mut digits: Option<u8> = None;
         for name in names {
             let mut product = 1.0;
             for entry in filter.visit(store, name) {
                 let modifier = entry?.modifier;
-                let value = match (store.mods.class(), self.evaluate(modifier)?) {
-                    (StoreClass::ModDb, ModValue::Bool(false)) => 0.0,
-                    (_, value) => arithmetic(value, Operation::More)?,
+                let untagged = modifier.tags.is_empty();
+                let value = match self.evaluate(context, filter.cfg, modifier, limits.as_mut())? {
+                    Some(value) if truthy(&value) => arithmetic(&value, Operation::More)?,
+                    // `or 0` covers a tagged mod's nil or false and a ModDB's stored false; a
+                    // ModList's stored false is PoB's arithmetic error.
+                    Some(value) if untagged && class == StoreClass::ModList => {
+                        arithmetic(&value, Operation::More)?
+                    }
+                    Some(_) | None => 0.0,
                 };
                 product *= 1.0 + value / 100.0;
                 let mod_digits = self.precision.of(&modifier.name, ModKind::More);
@@ -321,7 +382,7 @@ impl World {
             };
         }
         match self.parent(store) {
-            Some(parent) => Ok(own * self.more_from(parent, names, filter)?),
+            Some(parent) => Ok(own * self.more_from(context, parent, names, filter)?),
             None => Ok(own),
         }
     }
@@ -345,7 +406,9 @@ impl World {
             ..Filter::new(KindFilter::Only(ModKind::Flag), cfg)
         };
         for entry in self.matching(store, names, &filter)? {
-            if truthy(self.evaluate(entry?.modifier)?) {
+            // A nil value, like false, does not set the flag.
+            let value = self.evaluate(store, cfg, entry?.modifier, None)?;
+            if value.is_some_and(|value| truthy(&value)) {
                 return Ok(true);
             }
         }
@@ -365,11 +428,13 @@ impl World {
         store: StoreId,
         cfg: &QueryCfg,
         names: &[ModName],
-    ) -> Result<Option<&ModValue>, Error> {
+    ) -> Result<Option<Cow<'_, ModValue>>, Error> {
         let filter = Filter::new(KindFilter::Only(ModKind::Override), cfg);
         for entry in self.matching(store, names, &filter)? {
-            let value = self.evaluate(entry?.modifier)?;
-            if truthy(value) {
+            // A nil value, like false, is passed over.
+            if let Some(value) = self.evaluate(store, cfg, entry?.modifier, None)?
+                && truthy(&value)
+            {
                 return Ok(Some(value));
             }
         }
@@ -388,12 +453,14 @@ impl World {
         store: StoreId,
         cfg: &QueryCfg,
         names: &[ModName],
-    ) -> Result<Vec<&ModValue>, Error> {
+    ) -> Result<Vec<Cow<'_, ModValue>>, Error> {
         let filter = Filter::new(KindFilter::Only(ModKind::List), cfg);
         let mut values = Vec::new();
         for entry in self.matching(store, names, &filter)? {
-            let value = self.evaluate(entry?.modifier)?;
-            if truthy(value) {
+            // PoB substitutes `nullValue`, an undefined global, for nil: so nil is left out.
+            if let Some(value) = self.evaluate(store, cfg, entry?.modifier, None)?
+                && truthy(&value)
+            {
                 values.push(value);
             }
         }
@@ -418,17 +485,27 @@ impl World {
         names: &[ModName],
     ) -> Result<Vec<Tabulated<'_>>, Error> {
         let filter = Filter::new(kinds, cfg);
+        let names = checked(names)?;
         let mut rows = Vec::new();
-        for entry in self.matching(store, names, &filter)? {
-            let entry = entry?;
-            let value = self.evaluate(entry.modifier)?;
-            let zero = matches!(value, ModValue::Number(x) if lua_eq(*x, 0.0));
-            if truthy(value) && (!zero || entry.modifier.kind == ModKind::Override) {
-                rows.push(Tabulated {
-                    value,
-                    modifier: entry.modifier,
-                    converted: entry.converted,
-                });
+        for level in self.chain(self.store(store)?) {
+            let mut limits = level_limits(level.mods.class());
+            for name in names {
+                for entry in filter.visit(level, name) {
+                    let entry = entry?;
+                    // A nil value, like false, is left out.
+                    let Some(value) = self.evaluate(store, cfg, entry.modifier, limits.as_mut())?
+                    else {
+                        continue;
+                    };
+                    let zero = matches!(*value, ModValue::Number(x) if lua_eq(x, 0.0));
+                    if truthy(&value) && (!zero || entry.modifier.kind == ModKind::Override) {
+                        rows.push(Tabulated {
+                            value,
+                            modifier: entry.modifier,
+                            converted: entry.converted,
+                        });
+                    }
+                }
             }
         }
         Ok(rows)
@@ -439,8 +516,8 @@ impl World {
     ///
     /// # Errors
     ///
-    /// [`Error::NotANumber`] for a tabulated value that is not a number, which PoB cannot
-    /// compare; otherwise as [`tabulate`](Self::tabulate).
+    /// [`Error::NotANumber`] when a tabulated mod evaluates again to something other than a
+    /// number, nil included, which PoB cannot compare; otherwise as [`tabulate`](Self::tabulate).
     // Behaviour reference: Classes/ModStore.lua ModStoreClass:Max @ 0ed218c5
     pub fn max(
         &self,
@@ -450,7 +527,8 @@ impl World {
     ) -> Result<Option<f64>, Error> {
         let mut max = None;
         for row in self.tabulate(store, KindFilter::Only(ModKind::Max), cfg, names)? {
-            let &ModValue::Number(value) = self.evaluate(row.modifier)? else {
+            let value = self.evaluate(store, cfg, row.modifier, None)?;
+            let Some(&ModValue::Number(value)) = value.as_deref() else {
                 return Err(Error::NotANumber {
                     operation: Operation::Max,
                 });
@@ -540,8 +618,8 @@ impl World {
         if lookup == ModLookup::VarsAndMods
             && let Some(value) = self.override_value(store, cfg, &name)?
         {
-            return match value {
-                ModValue::Number(x) => Ok(*x),
+            return match *value {
+                ModValue::Number(x) => Ok(x),
                 _ => Err(Error::NotANumber {
                     operation: Operation::Multiplier,
                 }),
@@ -593,13 +671,20 @@ impl World {
             .unwrap_or(0.0))
     }
 
-    /// The value PoB's `EvalMod` gives `modifier`: for an untagged mod, its value.
+    /// The value PoB's `store:EvalMod(modifier, cfg)` gives, with no global limits; `None` is
+    /// PoB's `nil`. An untagged mod gives its stored value.
     ///
     /// # Errors
     ///
-    /// [`Error::TaggedMod`] for a mod with tags.
+    /// [`Error::TaggedMod`] for a mod with tags; [`Error::UnknownStore`].
     // Behaviour reference: Classes/ModStore.lua ModStoreClass:EvalMod @ 0ed218c5
-    pub fn eval_mod<'m>(&self, modifier: &'m Modifier) -> Result<&'m ModValue, Error> {
-        self.evaluate(modifier)
+    pub fn eval_mod<'m>(
+        &self,
+        store: StoreId,
+        modifier: &'m Modifier,
+        cfg: &QueryCfg,
+    ) -> Result<Option<Cow<'m, ModValue>>, Error> {
+        self.store(store)?;
+        self.evaluate(store, cfg, modifier, None)
     }
 }
