@@ -434,14 +434,14 @@ fn condition_gives_true_false_or_nil_as_pob_does() {
     );
     chain
         .world
-        .set_condition(chain.stores[0], var.clone(), true, &mut budget())
+        .set_condition(chain.stores[0], var, true, &mut budget())
         .unwrap();
     assert_eq!(
         condition(&chain, &none(), ModLookup::VarsOnly),
         Ok(Some(true))
     );
     let mut overridden = none();
-    overridden.override_condition(var.clone(), false);
+    overridden.override_condition(var, false);
     assert_eq!(
         condition(&chain, &overridden, ModLookup::VarsOnly),
         Ok(Some(false))
@@ -526,7 +526,7 @@ fn stat_gives_mana_for_a_nan_unreserved_mana() {
     let db = world.add_store(actor, ModDb, &mut budget()).unwrap();
     let unreserved = OutputName::from_pob("ManaUnreserved");
     world
-        .set_stat(actor, unreserved.clone(), f64::NAN, &mut budget())
+        .set_stat(actor, unreserved, f64::NAN, &mut budget())
         .unwrap();
     let stat = |world: &World| world.stat(db, &unreserved, &none());
     assert_eq!(stat(&world), Err(Error::SkillStateStat));
