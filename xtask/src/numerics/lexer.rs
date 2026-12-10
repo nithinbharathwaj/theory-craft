@@ -3,7 +3,14 @@
 
 use anyhow::{Result, bail};
 
-/// A token. Keywords are names; the scan matches them by text.
+/// One token and the line it starts on.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct Token<'a> {
+    pub(crate) kind: Kind<'a>,
+    pub(crate) line: usize,
+}
+
+/// What a token is. Keywords are names; the scan matches them by text.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Kind<'a> {
     /// A name or keyword.
@@ -26,7 +33,7 @@ const SYMBOLS: &[&str] = &[
 
 /// Splits `src` into tokens, dropping whitespace and comments. Fails on a byte that starts no
 /// token, or on an unterminated string or comment.
-pub(crate) fn tokenize(src: &str) -> Result<Vec<Kind<'_>>> {
+pub(crate) fn tokenize(src: &str) -> Result<Vec<Token<'_>>> {
     let mut lexer = Lexer {
         src,
         pos: 0,
@@ -66,7 +73,7 @@ impl<'a> Lexer<'a> {
         self.pos = end;
     }
 
-    fn next_token(&mut self) -> Result<Option<Kind<'a>>> {
+    fn next_token(&mut self) -> Result<Option<Token<'a>>> {
         loop {
             let c = self.peek(0);
             if c.is_ascii_whitespace() {
@@ -103,7 +110,7 @@ impl<'a> Lexer<'a> {
         } else {
             bail!("line {line}: unexpected byte 0x{c:02x}");
         };
-        Ok(Some(kind))
+        Ok(Some(Token { kind, line }))
     }
 
     /// The length of the run of bytes from here that satisfy `keep`.
@@ -181,7 +188,7 @@ mod tests {
     use super::*;
 
     fn kinds(src: &str) -> Vec<Kind<'_>> {
-        tokenize(src).unwrap()
+        tokenize(src).unwrap().into_iter().map(|t| t.kind).collect()
     }
 
     #[test]
@@ -213,19 +220,18 @@ mod tests {
     }
 
     #[test]
-    fn tokenize_longest_symbol_wins() {
+    fn tokenize_longest_symbol_wins_and_lines_are_counted() {
+        let tokens = tokenize("a...\nb..c\n\n~=").unwrap();
+        let got: Vec<_> = tokens.iter().map(|t| (t.kind, t.line)).collect();
         assert_eq!(
-            kinds("a...\nb..c ~= d+=1"),
+            got,
             [
-                Kind::Name("a"),
-                Kind::Symbol("..."),
-                Kind::Name("b"),
-                Kind::Symbol(".."),
-                Kind::Name("c"),
-                Kind::Symbol("~="),
-                Kind::Name("d"),
-                Kind::Symbol("+="),
-                Kind::Number,
+                (Kind::Name("a"), 1),
+                (Kind::Symbol("..."), 1),
+                (Kind::Name("b"), 2),
+                (Kind::Symbol(".."), 2),
+                (Kind::Name("c"), 2),
+                (Kind::Symbol("~="), 4),
             ]
         );
     }
