@@ -71,7 +71,25 @@ const HOST_PRODUCERS: &[HostProducer] = &[
         command: "stages scan",
         run: stages_scan,
     },
+    HostProducer {
+        command: "headline-keys",
+        run: headline_keys,
+    },
+    HostProducer {
+        command: "parser-sections",
+        run: parser_sections,
+    },
 ];
+
+/// `cargo xtask headline-keys`: writes PoB's headline keys from the `dump_meta` output.
+fn headline_keys(root: &Path) -> Result<()> {
+    crate::headline_keys::run(root, &[])
+}
+
+/// `cargo xtask parser-sections`: writes the sections of PoB's special-mod table.
+fn parser_sections(root: &Path) -> Result<()> {
+    crate::parser_sections::run(root, &[])
+}
 
 /// `cargo xtask stages scan`: writes the static stage helper.
 fn stages_scan(root: &Path) -> Result<()> {
@@ -156,6 +174,14 @@ mod tests {
         ("crosscheck run", "reads the corpus, writes nothing"),
         ("model-roundtrip", "reads the dump"),
         ("data check", "generates the data in memory and compares"),
+        (
+            "headline-keys --check",
+            "compares the headline keys without writing them",
+        ),
+        (
+            "parser-sections --check",
+            "compares the parser sections without writing them",
+        ),
         (
             "stages scan --check",
             "compares the static stage helper without writing it",

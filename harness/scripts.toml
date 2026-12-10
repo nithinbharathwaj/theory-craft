@@ -38,6 +38,11 @@ kind = "batch"
 args = []
 outputs = [".cache/harness/dump_data"]
 
+[scripts.dump_meta]
+kind = "batch"
+args = []
+outputs = [".cache/harness/dump_meta"]
+
 [scripts.golden]
 kind = "batch"
 args = [{ name = "fixture", type = "fixture" }]

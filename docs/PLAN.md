@@ -311,7 +311,7 @@ all in place.
   - a planted write via an alias is still recorded;
   - `repro --producer trace` passes. Owns example `trace`.
 
-### M0-13 · Capture points, writer map, dispatch contract, metadata
+### M0-13 · Capture points, writer map, dispatch contract, metadata · **Done** (#TBD)
 
 - **Deps:** impl M0-12; gate M0-11. **Size:** M.
 - **Scope:**
