@@ -11,6 +11,7 @@ mod staging;
 
 pub(crate) use frame::check_path;
 pub(crate) use output::{check_destination, create_parents};
+pub(crate) use staging::meta_json;
 
 use std::fs;
 use std::io;
