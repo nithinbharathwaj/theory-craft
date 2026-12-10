@@ -1,8 +1,10 @@
 //! The oracle parse table and [`OracleModSource`], the [`ModSource`] that answers from it
 //! (ADR-0001 §8, ADR-0002 §5).
 
+use tc_core::canon::CanonKey;
 use tc_core::{ModSource, ParseResult, RequestBudget};
 
+use crate::error::RecordProblem;
 use crate::read::{At, Problem};
 
 /// PoB's own answer for every mod line in the oracle parse table, looked up by exact line.
@@ -12,6 +14,12 @@ use crate::read::{At, Problem};
 /// `mods` (`None` when PoB returned no list) and `extra`, and turning that into a diagnostic is
 /// the caller's job. Only a line the table does not hold has no answer:
 /// [`lookup`](Self::lookup) gives [`UnsupportedLine`], and [`ModSource::parse`] gives `Ok(None)`.
+///
+/// Lookup is exact, so a caller must ask for the lines PoB parsed (PLAN M1-17): custom-mod lines
+/// with colour escapes stripped as `StripEscapes` does, trimmed of Lua's ASCII `%s` set (space,
+/// `\t`, `\n`, `\v`, `\f`, `\r`) and with blank lines skipped; and tree stat lines walked as
+/// `PassiveTreeClass:ProcessStats` does, joining a line PoB does not fully parse with the
+/// following ones. A caller turns `Ok(None)` into a diagnostic, never into "no mods".
 ///
 /// ```
 /// use tc_core::{ModSource, RequestBudget};
@@ -48,6 +56,12 @@ impl OracleModSource {
     /// Reads one record of the oracle parse file: the `line`, and PoB's `mods` and `extra` for it,
     /// each absent when PoB returned nil.
     pub(crate) fn read_entry(at: &At<'_>) -> Result<(Box<str>, ParseResult), Problem> {
+        for (key, field) in at.entries()? {
+            if !matches!(key, CanonKey::Str(name) if ["extra", "line", "mods"].contains(&name.as_str()))
+            {
+                return field.fail(RecordProblem::UnexpectedField);
+            }
+        }
         let line = at.field("line")?.text()?;
         let mods = at
             .opt_field("mods")?
@@ -108,7 +122,6 @@ mod tests {
     use tc_core::model::Modifier;
 
     use super::*;
-    use crate::error::RecordProblem;
 
     const LIFE: &str = r#"{"flags":0,"keywordFlags":0,"name":"Life","type":"BASE","value":10}"#;
 
@@ -169,6 +182,7 @@ mod tests {
                 "/mods/#1 invalid mod",
             ),
             (r#"["x"]"#, " wrong value type"),
+            (r#"{"line":"x","mod":1}"#, "/mod unexpected field"),
         ];
         for (text, want) in cases {
             let Problem { path, problem } = entry(text).unwrap_err();

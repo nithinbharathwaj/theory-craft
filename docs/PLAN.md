@@ -736,6 +736,11 @@ M0-16 is independent.
     `PassiveSpec.lua:700` (`SelectClass`). An active class or ascendancy id that does not
     resolve is rejected too, never defaulted. An inactive spec on a tree `0_1`–`0_4` that
     tc-data has no data for also rejects the build.
+  - The oracle parse table answers only the exact lines PoB parsed (M1-13). The stages must
+    prepare custom-mod lines as `ConfigTab` does (strip colour escapes as `StripEscapes` does,
+    trim Lua's ASCII `%s` set: space, `\t`, `\n`, `\v`, `\f`, `\r`, and skip blank lines), replay
+    `ProcessStats`' combination walk for tree stat lines, and turn an `Ok(None)` answer into a
+    diagnostic, never into "no mods".
 - **Acceptance:** slice `M1-17` (`SetupModDb` checkpoint and setup-mods records) is 100%.
 
 ### M1-18 · Attribute stage
