@@ -21,8 +21,9 @@ is slice `M1-18`: `Str`, `Dex`, `Int`, `LowestAttribute`, `TotalAttr` and both r
 
 One stage, `perform.attributes` (`perform::Attributes`), in `PerformStages`' attributes slot:
 `perform.attributes|player|MeleeUnarmedPlayer|-|main|1`, the first perform step after setup. It
-declares `OutFamily::Attributes` and writes, in PoB's order:
+declares `OutFamily::Attributes` and `OutFamily::Charms` and writes, in PoB's order:
 
+0. `EmptyCharms`, which `calcs.perform` writes just before (§6);
 1. conditions `OffHandIsEmpty`, `Unarmed` and `Unencumbered` (§3);
 2. **two evaluations** of the attributes (`ATTRIBUTE_EVALUATIONS`): each writes `Str`, `Dex` and
    `Int` (`max(round(calcLib.val), 0)`), each before the next is read, so `PerStat` tags see it;
@@ -89,11 +90,35 @@ function. An `OVERRIDE` that is not a number or a numeral string is
 ## 6. Amendment: M1-19 (pool stage)
 
 Behaviour reference (PoB @ 0ed218c5): `CalcDefence.lua` `calcs.doActorLifeManaSpirit`
-(`:74-125`) and `calcs.doActorLifeManaSpiritReservation` (`:177-345`). PoB runs the first four
-times (`CalcPerform.lua:3314`, `CalcDefence.lua:1000`, `:1203`, `:1648`) and the second twice; on
-the M1 fixtures no mod changes between the calls, so one run gives the last call's values. When
-a later stage adds pool mods inside `calcs.defence`, the schedule runs the pool block again at
-that point (decided in review) rather than this stage growing a special case.
+(`:74-125`) and `calcs.doActorLifeManaSpiritReservation` (`:177-345`); `CalcPerform.lua`
+`calcs.perform` § `charmLimit` and `mergeCharms` (`:1775-1857`).
+
+**One evaluation.** PoB evaluates the pools four times (`CalcPerform.lua:3314`,
+`CalcDefence.lua:1000`, `:1203`, `:1648`) and the reservations twice; the outputs are the last
+call's. The stage evaluates once, after the attributes, which gives the same values only while
+the inputs of the last call equal the stage's. Three things break that, and each is reported:
+
+- a pool mod's tag reads a condition the stage sets (`FullLife`, `Low<pool>`) or an output no
+  step before it writes (a later pool's maximum, a reservation output, a resistance or defence),
+  which the last call sees from an earlier call or a later stage: `defence.pool_feedback`. A
+  pool reading an earlier pool's maximum (Mana from Life) is exact, as within each PoB call;
+- `calcs.defence`'s resource conversion (`CalcDefence.lua:1356-1461`) adds `<pool>Total` again,
+  so the last call counts `LifeTotal` and `ManaTotal` twice, and adds what armour, evasion,
+  energy shield, ward or the other pool convert to or gain as life or mana as `Extra<pool>`:
+  any such `BASE` mod reports `defence.pool_conversion`;
+- the steps between the attributes and the defences set conditions, multipliers and outputs the
+  stage's mods may read: `perform.charges_misc_buffs`, below.
+
+When a later stage adds pool mods inside `calcs.defence`, the schedule runs the pool block again
+at that point (decided in review) rather than this stage growing a special case.
+
+**Empty charm slots.** Just before the attributes, in combat (`mode_combat`, the `Combat`
+condition), PoB writes `EmptyCharms`: the `CharmLimit` override or `BASE` sum, at most 3, less
+one per charm equipped. M1 equips none (setup reports `items`), so it is the limit;
+`perform::charms` writes it (family `Charms`) as the attribute stage's first step, because no
+PoB call separates it from the attributes and the `AfterDefence` row lists the stages. A Shaman
+with Hunter's Talisman and Sacred Flow (`+40 Spirit per empty Charm slot`) has Spirit 140, as
+PoB computes in a one-off golden run of that tree.
 
 - **Stage.** `defence.pools` (`perform::Pools`) fills `PerformStages`' pools slot and declares
   `OutFamily::Pools`. It writes `LowLifePercentage` and `FullLifePercentage`, then each pool in
@@ -114,17 +139,22 @@ that point (decided in review) rather than this stage growing a special case.
   the default unarmed attack (whose data has no reservation; the others need skill setup, M3-04),
   and `defence.reserved_pool_aura` for a `GrantReserved<pool>AsAura` mod, read with `HasMod`, so
   its tags are not checked. The skill scan charges an iteration per skill first.
-- **Steps between the attributes and the defences.** PoB runs `doActorCharges`, `doActorMisc`,
-  the buffs, auras and curses, and the enemy's ailments first (`CalcPerform.lua:2946-3377`); they
-  set conditions and multipliers such as `Fortified`, the charge counts and `AffectedBy<buff>`.
+- **Steps before the defences.** PoB runs banners, warcry power, brands, totems, minions, loot,
+  flasks and charms (`CalcPerform.lua:1193-1862`), then `doActorCharges`, `doActorMisc`, the
+  buffs, auras and curses, and the enemy's ailments (`:2946-3377`); they set conditions and
+  multipliers such as `UsingFlask`, `Fortified`, the charge counts and `AffectedBy<buff>`.
   Modelling them needs skills, items and config M1 does not have, so the stage scans instead, as
   §3 does: when a mod named as one the stage reads has a `Condition`, `ActorCondition`,
   `Multiplier` or `MultiplierThreshold` tag (nested mods included) that reads one of those
   variables, or a `PerStat`, `PercentStat` or `StatThreshold` tag that reads (through
   `GetStat`) an output those steps write (the charge counts, `Rage`, the chill and shock values,
-  the attribute requirements), it reports `perform.charges_misc_buffs` once. The list, with prefix and suffix rules
-  for the names PoB builds from a buff's name, is `perform::unmodelled`, shared with the
-  resistance and base-defence stages. Each name and mod scanned charges a `ModEvals`.
-- **Tests.** Unit tests of the block (`pool.rs`) and the stage (`crates/engine/tests/pools.rs`);
+  the attribute requirements, every `…Limit`), it reports `perform.charges_misc_buffs` once. Tags
+  read multipliers also as `divVar`, `limitVar`, `thresholdVar`, `percentVar` and
+  `thresholdPercentVar`. The list, with prefix and suffix rules for the names PoB builds from a
+  buff's or a flask's name, is `perform::unmodelled`, shared with the resistance and base-defence
+  stages; its `Reads` and `any_read` are the scan the feedback check reuses. Each name and mod
+  scanned charges a `ModEvals`.
+- **Tests.** Unit tests of the block (`pool.rs`), the stage (`crates/engine/tests/pools.rs`)
+  and the charm slots (`crates/engine/tests/charms.rs`);
   slice `M1-19` through `m1_slices.rs` with the attribute and pool stages, every key exact, no
   diagnostic.
