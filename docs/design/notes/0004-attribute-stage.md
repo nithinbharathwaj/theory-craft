@@ -91,7 +91,9 @@ function. An `OVERRIDE` that is not a number or a numeral string is
 Behaviour reference (PoB @ 0ed218c5): `CalcDefence.lua` `calcs.doActorLifeManaSpirit`
 (`:74-125`) and `calcs.doActorLifeManaSpiritReservation` (`:177-345`). PoB runs the first four
 times (`CalcPerform.lua:3314`, `CalcDefence.lua:1000`, `:1203`, `:1648`) and the second twice; on
-the M1 fixtures no mod changes between the calls, so one run gives the last call's values.
+the M1 fixtures no mod changes between the calls, so one run gives the last call's values. When
+a later stage adds pool mods inside `calcs.defence`, the schedule runs the pool block again at
+that point (decided in review) rather than this stage growing a special case.
 
 - **Stage.** `defence.pools` (`perform::Pools`) fills `PerformStages`' pools slot and declares
   `OutFamily::Pools`. It writes `LowLifePercentage` and `FullLifePercentage`, then each pool in
@@ -112,6 +114,17 @@ the M1 fixtures no mod changes between the calls, so one run gives the last call
   the default unarmed attack (whose data has no reservation; the others need skill setup, M3-04),
   and `defence.reserved_pool_aura` for a `GrantReserved<pool>AsAura` mod, read with `HasMod`, so
   its tags are not checked. The skill scan charges an iteration per skill first.
+- **Steps between the attributes and the defences.** PoB runs `doActorCharges`, `doActorMisc`,
+  the buffs, auras and curses, and the enemy's ailments first (`CalcPerform.lua:2946-3377`); they
+  set conditions and multipliers such as `Fortified`, the charge counts and `AffectedBy<buff>`.
+  Modelling them needs skills, items and config M1 does not have, so the stage scans instead, as
+  §3 does: when a mod named as one the stage reads has a `Condition`, `ActorCondition`,
+  `Multiplier` or `MultiplierThreshold` tag (nested mods included) that reads one of those
+  variables, or a `PerStat`, `PercentStat` or `StatThreshold` tag that reads (through
+  `GetStat`) an output those steps write (the charge counts, `Rage`, the chill and shock values,
+  the attribute requirements), it reports `perform.charges_misc_buffs` once. The list, with prefix and suffix rules
+  for the names PoB builds from a buff's name, is `perform::unmodelled`, shared with the
+  resistance and base-defence stages. Each name and mod scanned charges a `ModEvals`.
 - **Tests.** Unit tests of the block (`pool.rs`) and the stage (`crates/engine/tests/pools.rs`);
   slice `M1-19` through `m1_slices.rs` with the attribute and pool stages, every key exact, no
   diagnostic.
