@@ -185,8 +185,9 @@ export const DataErrorSchema = z.discriminatedUnion("kind", [
 export type DataError = z.infer<typeof DataErrorSchema>;
 
 export const ErrorPayloadSchema = z.discriminatedUnion("source", [
-  z.object({ source: z.literal("build"), error: BuildErrorSchema }),
-  z.object({ source: z.literal("calc"), error: CalcErrorSchema }),
+  z.strictObject({ source: z.literal("data"), error: DataErrorSchema }),
+  z.strictObject({ source: z.literal("build"), error: BuildErrorSchema }),
+  z.strictObject({ source: z.literal("calc"), error: CalcErrorSchema }),
 ]);
 
 export type ErrorPayload = z.infer<typeof ErrorPayloadSchema>;

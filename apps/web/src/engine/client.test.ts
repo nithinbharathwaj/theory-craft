@@ -1,6 +1,7 @@
 import { expose, wrap } from "comlink";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { ENGINE_DATA_FAILED, describeImportFailure } from "../features/import/importErrors.ts";
 import type { EngineClient } from "./Engine.ts";
 import { EngineError } from "./EngineError.ts";
 import { type WorkerHandle, createEngineClient } from "./client.ts";
@@ -141,6 +142,21 @@ describe("createEngineClient", () => {
     client = createEngineClient({ spawn, timeoutMs: TIMEOUT_MS });
 
     expect((await failure(client.calculate(BUILD))).failure).toEqual({ source: "calc", error });
+  });
+
+  it("load rejects with the typed data error, which reads as the engine-start copy", async () => {
+    const error = { kind: "MissingFile", message: "constants file is missing" };
+    const { workers, spawn } = harness(
+      [answers({ ok: true, value: RESULT })],
+      [() => Promise.resolve({ ok: false, error: { source: "data", error } })],
+    );
+    client = createEngineClient({ spawn, timeoutMs: TIMEOUT_MS });
+
+    const err = await failure(client.load());
+
+    expect(err.failure).toEqual({ source: "data", error });
+    expect(describeImportFailure(err.failure, "code", "0_5")).toBe(ENGINE_DATA_FAILED);
+    expect(workers).toHaveLength(1);
   });
 
   it("calculate reports a reply outside the contract as an invalid response", async () => {
