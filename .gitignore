@@ -7,3 +7,6 @@ CLAUDE.md
 target/
 .cache/
 node_modules/
+
+# Inputs that the canon round-trip tests generate for the harness
+/tests/crosscheck/fixtures/canon_roundtrip/

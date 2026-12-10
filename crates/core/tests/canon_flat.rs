@@ -9,6 +9,9 @@ use std::collections::BTreeMap;
 use tc_core::Error;
 use tc_core::canon::{self, CanonKey, CanonValue, IntKey, MAX_DEPTH, NonCanonicalKind};
 
+#[cfg(not(target_arch = "wasm32"))]
+mod canon_lua;
+
 const TWO_53: i64 = 1 << 53;
 
 fn int(k: i64) -> CanonKey {
@@ -138,6 +141,14 @@ fn flat_vectors_encode_decode_and_round_trip_exactly() {
             "round trip: {name}"
         );
     }
+}
+
+#[test]
+#[cfg(not(target_arch = "wasm32"))]
+#[ignore = "needs Docker and `cargo xtask pob fetch`"]
+fn flat_vectors_round_trip_through_lua_byte_identically() {
+    let values = vectors().map(|(_, value, _)| value);
+    canon_lua::assert_round_trips("flat_vectors", &canon_lua::lines(&values));
 }
 
 #[test]
