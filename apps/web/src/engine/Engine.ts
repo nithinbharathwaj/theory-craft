@@ -1,7 +1,8 @@
-import type { BuildText, CalcResult, EngineInfo } from "./contract.ts";
+import type { BuildText, CalcResult, ClassInfo, EngineInfo } from "./contract.ts";
 
 export interface Engine {
   load(): Promise<EngineInfo>;
+  classes(): Promise<readonly ClassInfo[]>;
   calculate(build: BuildText): Promise<CalcResult>;
 }
 

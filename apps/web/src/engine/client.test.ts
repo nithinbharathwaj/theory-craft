@@ -5,6 +5,7 @@ import { ENGINE_DATA_FAILED, describeImportFailure } from "../features/import/im
 import type { EngineClient } from "./Engine.ts";
 import { EngineError } from "./EngineError.ts";
 import { type WorkerHandle, createEngineClient } from "./client.ts";
+import { WITCH } from "../test/fakeEngine.ts";
 import type { BuildText, CalcResult, EngineImpl, EngineInfo, Reply } from "./contract.ts";
 
 const INFO: EngineInfo = { kind: "mock", pobCommit: "0ed218c5", treeVersion: "0_5" };
@@ -54,6 +55,7 @@ function harness(behaviours: readonly Calculate[], loadBehaviours: readonly Load
         return load(worker.loads);
       },
       calculate: (build: BuildText) => worker.calculate(build),
+      classes: () => Promise.resolve({ ok: true, value: [WITCH] }),
     };
     expose(impl, port1);
     workers.push(worker);
@@ -112,6 +114,14 @@ describe("createEngineClient", () => {
 
     await expect(client.load()).resolves.toEqual(INFO);
     await expect(client.calculate(BUILD)).resolves.toEqual(RESULT);
+    expect(workers.map((w) => w.loads)).toEqual([1]);
+  });
+
+  it("classes loads the engine once and returns the parsed class list", async () => {
+    const { workers, spawn } = harness([answers({ ok: true, value: RESULT })]);
+    client = createEngineClient({ spawn, timeoutMs: TIMEOUT_MS });
+
+    await expect(client.classes()).resolves.toEqual([WITCH]);
     expect(workers.map((w) => w.loads)).toEqual([1]);
   });
 

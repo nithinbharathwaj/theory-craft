@@ -353,12 +353,15 @@ looks results up by its hash:
 The build store gains one action next to `importBuild`:
 
 ```ts
-createBuild(request: NewCharacter & { readonly name: string }): Promise<LoadedBuild>;
+createBuild(request: NewCharacter & { readonly name: string }): Promise<NewBuild | undefined>;
 ```
 
 It renders the XML, calls `engine.calculate`, and stores a `LoadedBuild` with
 `origin: "new"`, `name`, and `character: { className, ascendancyName, level }` so the build view
-can show the identity without parsing XML. Imported builds get the same `character` field once
+can show the identity without parsing XML. It resolves to `undefined` when a later import or
+create started before it finished (that one wins), and rejects with a `NewCharacterError` for a
+level outside 1 to 100 or a class or ascendancy that is not in the data; that rejection leaves
+a running engine marked ready. Imported builds get the same `character` field once
 the engine reports it (see [build-overview.md](build-overview.md#data)).
 
 ### Stats for a new build before the real engine

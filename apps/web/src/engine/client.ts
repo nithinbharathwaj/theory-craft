@@ -7,6 +7,8 @@ import {
   type BuildText,
   type CalcResult,
   CalcResultSchema,
+  type ClassInfo,
+  ClassListSchema,
   type EngineImpl,
   type EngineInfo,
   EngineInfoSchema,
@@ -124,6 +126,11 @@ export function createEngineClient({
       return restarts;
     },
     load: () => loaded(generation()),
+    async classes(): Promise<readonly ClassInfo[]> {
+      const gen = generation();
+      await loaded(gen);
+      return call(gen, (api) => api.classes(), ClassListSchema);
+    },
     async calculate(build: BuildText): Promise<CalcResult> {
       const gen = generation();
       await loaded(gen);
