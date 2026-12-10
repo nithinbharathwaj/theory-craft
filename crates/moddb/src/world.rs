@@ -7,7 +7,7 @@
 use std::mem::size_of;
 
 use tc_core::budget::{BudgetExceeded, RequestBudget, reserve_vec};
-use tc_core::model::{ActorLink, ModKind, ModName, ModValue, Modifier, OutputName, Tag, VarId};
+use tc_core::model::{ActorLink, ModKind, ModName, ModValue, Modifier, OutputName, VarId};
 
 use crate::scale::{Precision, Rounding, scaled};
 use crate::store::{Entry, Map, Mods, Store, StoreClass, bucket_for, set};
@@ -48,8 +48,9 @@ struct Actor {
 /// A child store belongs to its parent's actor, as in PoB.
 ///
 /// Every mutation that grows the world reserves the growth from the request budget first, and
-/// fails with [`Error::BudgetExceeded`] before changing anything. A mod's own heap (its tags and
-/// source) belongs to whoever built it; a mod this crate copies reserves an estimate of it.
+/// fails with [`Error::BudgetExceeded`] before changing anything. A mod's own heap
+/// ([`Modifier::heap_bytes`]) belongs to whoever built it, who reserves it; a mod this crate
+/// copies reserves it here.
 #[derive(Debug)]
 pub struct World {
     stores: Vec<Store>,
@@ -497,17 +498,9 @@ impl World {
     }
 }
 
-/// The bytes a copy of `modifier` allocates, estimated: its bucket entry, its tags and its
-/// source. Tag payloads that own tables count their inline size only.
+/// The bytes a copy of `modifier` allocates, at most: its bucket entry and its own heap.
 fn copy_bytes(modifier: &Modifier) -> usize {
-    let tags = modifier.tags.len().saturating_mul(size_of::<Tag>());
-    let source = modifier
-        .source
-        .as_ref()
-        .map_or(0, |source| source.as_str().len());
-    size_of::<Entry>()
-        .saturating_add(tags)
-        .saturating_add(source)
+    size_of::<Entry>().saturating_add(modifier.heap_bytes())
 }
 
 /// PoB's `compareModParams`: name, type, flags, keyword flags and tags, but not the source or
