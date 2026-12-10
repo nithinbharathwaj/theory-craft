@@ -6,6 +6,7 @@
 
 use std::borrow::Cow;
 
+use tc_core::budget::RequestBudget;
 use tc_core::canon;
 use tc_core::model::{
     KeywordFlags, ModFlags, ModKind, ModName, ModValue, Modifier, OutputName, VarId,
@@ -17,6 +18,11 @@ use tc_moddb::{
 };
 
 use StoreClass::{ModDb, ModList};
+
+/// An unlimited-enough budget: these tests are not about metering.
+fn budget() -> RequestBudget {
+    RequestBudget::default()
+}
 
 /// A world with one chain of stores, root first, each the parent of the next.
 struct Chain {
@@ -32,12 +38,12 @@ impl Chain {
             .set(name("Reservation"), ModKind::More, 4)
             .unwrap();
         let mut world = World::new(precision);
-        let actor = world.add_actor();
-        let mut stores = vec![world.add_store(actor, classes[0]).unwrap()];
+        let actor = world.add_actor(&mut budget()).unwrap();
+        let mut stores = vec![world.add_store(actor, classes[0], &mut budget()).unwrap()];
         for &class in &classes[1..] {
             stores.push(
                 world
-                    .add_child_store(*stores.last().unwrap(), class)
+                    .add_child_store(*stores.last().unwrap(), class, &mut budget())
                     .unwrap(),
             );
         }
@@ -52,7 +58,7 @@ impl Chain {
     /// Adds `"<name> <type> <canon value> [<source>]"` to the store at `index`.
     fn add(&mut self, index: usize, spec: &str) -> &mut Self {
         self.world
-            .add_mod(self.stores[index], new_mod(spec))
+            .add_mod(self.stores[index], new_mod(spec), &mut budget())
             .unwrap();
         self
     }
@@ -396,7 +402,7 @@ fn condition_gives_true_false_or_nil_as_pob_does() {
     );
     chain
         .world
-        .set_condition(chain.stores[0], var.clone(), true)
+        .set_condition(chain.stores[0], var.clone(), true, &mut budget())
         .unwrap();
     assert_eq!(
         condition(&chain, &none(), ModLookup::VarsOnly),
@@ -420,11 +426,21 @@ fn multiplier_adds_own_inherited_and_mod_values_unless_overridden() {
     };
     chain
         .world
-        .set_multiplier(chain.stores[1], VarId::from_pob("Frenzy"), 1.0)
+        .set_multiplier(
+            chain.stores[1],
+            VarId::from_pob("Frenzy"),
+            1.0,
+            &mut budget(),
+        )
         .unwrap();
     chain
         .world
-        .set_multiplier(chain.stores[0], VarId::from_pob("Frenzy"), 2.0)
+        .set_multiplier(
+            chain.stores[0],
+            VarId::from_pob("Frenzy"),
+            2.0,
+            &mut budget(),
+        )
         .unwrap();
     chain.add(0, "Multiplier:Frenzy BASE 4");
     assert_eq!(
@@ -446,12 +462,14 @@ fn multiplier_adds_own_inherited_and_mod_values_unless_overridden() {
 #[test]
 fn stat_reads_output_then_skill_stats_and_fails_on_skill_state_stats() {
     let mut world = World::new(Precision::new(1).unwrap());
-    let actor = world.add_actor();
-    let db = world.add_store(actor, ModDb).unwrap();
+    let actor = world.add_actor(&mut budget()).unwrap();
+    let db = world.add_store(actor, ModDb, &mut budget()).unwrap();
     let stat = |name: &str| OutputName::from_pob(name);
     let mut cfg = none();
     cfg.set_skill_stat(stat("Str"), 5.0);
-    world.set_stat(actor, stat("Life"), 80.0).unwrap();
+    world
+        .set_stat(actor, stat("Life"), 80.0, &mut budget())
+        .unwrap();
     let cases = [("Life", Ok(80.0)), ("Str", Ok(5.0)), ("Dex", Ok(0.0))];
     for (name, want) in cases
         .into_iter()
@@ -459,21 +477,25 @@ fn stat_reads_output_then_skill_stats_and_fails_on_skill_state_stats() {
     {
         assert_eq!(world.stat(db, &stat(name), &cfg), want, "{name}");
     }
-    world.set_stat(actor, stat("Mana"), 0.0).unwrap();
+    world
+        .set_stat(actor, stat("Mana"), 0.0, &mut budget())
+        .unwrap();
     assert_eq!(world.stat(db, &stat("ManaReservedPercent"), &cfg), Ok(0.0));
 }
 
 #[test]
 fn stat_gives_mana_for_a_nan_unreserved_mana() {
     let mut world = World::new(Precision::new(1).unwrap());
-    let actor = world.add_actor();
-    let db = world.add_store(actor, ModDb).unwrap();
+    let actor = world.add_actor(&mut budget()).unwrap();
+    let db = world.add_store(actor, ModDb, &mut budget()).unwrap();
     let unreserved = OutputName::from_pob("ManaUnreserved");
-    world.set_stat(actor, unreserved.clone(), f64::NAN).unwrap();
+    world
+        .set_stat(actor, unreserved.clone(), f64::NAN, &mut budget())
+        .unwrap();
     let stat = |world: &World| world.stat(db, &unreserved, &none());
     assert_eq!(stat(&world), Err(Error::SkillStateStat));
     world
-        .set_stat(actor, OutputName::from_pob("Mana"), 50.0)
+        .set_stat(actor, OutputName::from_pob("Mana"), 50.0, &mut budget())
         .unwrap();
     assert_eq!(stat(&world), Ok(50.0));
 }
@@ -483,7 +505,10 @@ fn queries_fail_closed_on_tags_and_more_than_eight_names() {
     let mut chain = Chain::new(&[ModDb]);
     let tagged = r##"{"#1":{"type":"SkillName","skillName":"X"},"flags":0,"keywordFlags":0,"name":"Life","type":"BASE","value":1}"##;
     let tagged = Modifier::try_from(&canon::decode(tagged.as_bytes()).unwrap()).unwrap();
-    chain.world.add_mod(chain.leaf(), tagged.clone()).unwrap();
+    chain
+        .world
+        .add_mod(chain.leaf(), tagged.clone(), &mut budget())
+        .unwrap();
     let has_mod = |names: &[&str]| {
         chain
             .world
@@ -548,7 +573,10 @@ fn flags_drop_bit_53_and_keywords_honour_match_all() {
         let mut modifier = new_mod("Life BASE 1");
         modifier.flags = ModFlags::from_bits_retain(mod_flags);
         modifier.keyword_flags = KeywordFlags::from_bits_retain(mod_keywords);
-        chain.world.add_mod(chain.leaf(), modifier).unwrap();
+        chain
+            .world
+            .add_mod(chain.leaf(), modifier, &mut budget())
+            .unwrap();
         let mut cfg = none();
         cfg.flags = ModFlags::from_bits_retain(cfg_flags);
         cfg.keyword_flags = KeywordFlags::from_bits_retain(cfg_keywords);

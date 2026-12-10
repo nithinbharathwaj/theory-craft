@@ -1,5 +1,7 @@
 //! The crate's error type.
 
+use tc_core::budget::BudgetExceeded;
+
 /// Why a store operation failed.
 ///
 /// Every variant is a case where PoB raises a Lua error, or where this crate cannot give PoB's
@@ -7,6 +9,9 @@
 #[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
 #[non_exhaustive]
 pub enum Error {
+    /// The request ran out of budget before the operation's work or growth.
+    #[error(transparent)]
+    BudgetExceeded(#[from] BudgetExceeded),
     /// The id names no store of this world.
     #[error("unknown store")]
     UnknownStore,

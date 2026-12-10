@@ -12,6 +12,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use tc_core::budget::RequestBudget;
 use tc_core::canon::{self, CanonKey, CanonValue};
 use tc_core::model::{
     ActorLink, KeywordFlags, ModFlags, ModKind, ModName, ModValue, Modifier, OutputName, VarId,
@@ -20,6 +21,11 @@ use tc_moddb::calc::{calc_mod, calc_val};
 use tc_moddb::{
     ActorId, KindFilter, ModLookup, Precision, QueryCfg, Rounding, StoreClass, StoreId, World,
 };
+
+/// An unlimited-enough budget: these tests are not about metering.
+fn budget() -> RequestBudget {
+    RequestBudget::default()
+}
 
 fn root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
@@ -154,7 +160,7 @@ impl Replay {
         let mut world = World::new(precision);
         let specs = field(record, "actors");
         let actors: BTreeMap<_, _> = entries(specs)
-            .map(|(name, _)| (name.to_owned(), world.add_actor()))
+            .map(|(name, _)| (name.to_owned(), world.add_actor(&mut budget()).unwrap()))
             .collect();
         for (name, spec) in entries(specs) {
             for (link, target) in entries(field(spec, "links")) {
@@ -163,7 +169,12 @@ impl Replay {
                     other => panic!("bad link {other:?}"),
                 }];
                 world
-                    .link(actors[name], ActorLink::from_pob(link).unwrap(), target)
+                    .link(
+                        actors[name],
+                        ActorLink::from_pob(link).unwrap(),
+                        target,
+                        &mut budget(),
+                    )
                     .unwrap();
             }
         }
@@ -197,9 +208,11 @@ impl Replay {
         let store = match field(spec, "parent") {
             Some(CanonValue::Str(parent)) => {
                 let (parent, _) = self.store(parent, dbs);
-                self.world.add_child_store(parent, class).unwrap()
+                self.world
+                    .add_child_store(parent, class, &mut budget())
+                    .unwrap()
             }
-            _ => self.world.add_store(actor, class).unwrap(),
+            _ => self.world.add_store(actor, class, &mut budget()).unwrap(),
         };
         self.stores.insert(id.to_owned(), (store, actor));
         (store, actor)
@@ -207,12 +220,13 @@ impl Replay {
 
     /// Applies one op and returns its typed result, if it records one.
     fn apply(&mut self, op: &CanonValue) -> Result<Option<CanonValue>, tc_moddb::Error> {
+        let budget = &mut budget();
         let op_name = text(op, "op");
         if op_name == "SetStat" {
             let stat = OutputName::from_pob(text(op, "stat"));
             let value = number(field(op, "value").unwrap());
             self.world
-                .set_stat(self.actors[text(op, "actor")], stat, value)?;
+                .set_stat(self.actors[text(op, "actor")], stat, value, budget)?;
             return Ok(None);
         }
         let (store, actor) = self.stores[text(op, "db")];
@@ -229,22 +243,27 @@ impl Replay {
                 };
                 Some(query(world, store, op)?)
             }
-            "NewMod" => world.add_mod(store, the_mod()).map(|()| None)?,
+            "NewMod" => world.add_mod(store, the_mod(), budget).map(|()| None)?,
             "AddList" => {
                 let CanonValue::Array(mods) = field(op, "mods").unwrap() else {
                     panic!("bad mods")
                 };
                 world
-                    .add_list(store, mods.iter().map(modifier))
+                    .add_list(store, mods.iter().map(modifier), budget)
                     .map(|()| None)?
             }
             "AddDB" => world
-                .add_db(store, self.stores[text(op, "from")].0)
+                .add_db(store, self.stores[text(op, "from")].0, budget)
                 .map(|()| None)?,
-            "ReplaceMod" => Some(boolean(world.replace_mod(store, the_mod())?)),
+            "ReplaceMod" => Some(boolean(world.replace_mod(store, the_mod(), budget)?)),
             "ConvertMod" => {
                 let old = ModName::from_pob(text(op, "old_name"));
-                Some(boolean(world.convert_mod(store, &old, the_mod())?))
+                Some(boolean(world.convert_mod(
+                    store,
+                    &old,
+                    the_mod(),
+                    budget,
+                )?))
             }
             "ScaleAddMod" => {
                 let scale = number(field(op, "scale").unwrap());
@@ -253,19 +272,19 @@ impl Replay {
                 } else {
                     Rounding::Truncate
                 };
-                let stored = world.scale_add_mod(store, the_mod(), scale, rounding)?;
+                let stored = world.scale_add_mod(store, the_mod(), scale, rounding, budget)?;
                 Some(typed("mod", CanonValue::from(stored)))
             }
             "SetCondition" => {
                 let value = matches!(field(op, "value"), Some(CanonValue::Bool(true)));
                 world
-                    .set_condition(store, VarId::from_pob(text(op, "var")), value)
+                    .set_condition(store, VarId::from_pob(text(op, "var")), value, budget)
                     .map(|()| None)?
             }
             "SetMultiplier" => {
                 let value = number(field(op, "value").unwrap());
                 world
-                    .set_multiplier(store, VarId::from_pob(text(op, "var")), value)
+                    .set_multiplier(store, VarId::from_pob(text(op, "var")), value, budget)
                     .map(|()| None)?
             }
             other => panic!("unknown op {other}"),

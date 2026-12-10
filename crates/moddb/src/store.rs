@@ -10,6 +10,7 @@
 use std::collections::HashMap;
 use std::hash::{BuildHasherDefault, DefaultHasher};
 
+use tc_core::budget::{BudgetExceeded, RequestBudget, reserve_map, reserve_vec};
 use tc_core::model::{ModName, Modifier, VarId};
 
 use crate::{ActorId, StoreId};
@@ -66,17 +67,24 @@ impl Mods {
     }
 
     /// Appends `modifier`: to its name's bucket, or to the list. Returns the stored mod.
-    pub(crate) fn add(&mut self, modifier: Modifier) -> &Modifier {
-        let entry = Entry {
-            modifier,
-            converted: false,
-        };
+    pub(crate) fn add(
+        &mut self,
+        modifier: Modifier,
+        budget: &mut RequestBudget,
+    ) -> Result<&Modifier, BudgetExceeded> {
         match self {
             Self::ByName(buckets) => {
-                let bucket = buckets.entry(entry.modifier.name.clone()).or_default();
-                &bucket.push_mut(entry).modifier
+                let bucket = bucket_for(buckets, &modifier.name, 1, budget)?;
+                let entry = Entry {
+                    modifier,
+                    converted: false,
+                };
+                Ok(&bucket.push_mut(entry).modifier)
             }
-            Self::Flat(list) => list.push_mut(entry.modifier),
+            Self::Flat(list) => {
+                reserve_vec(list, 1, budget)?;
+                Ok(list.push_mut(modifier))
+            }
         }
     }
 
@@ -133,24 +141,33 @@ impl Mods {
     ///
     /// A ModDB skips mods it converted before, and moves the conversion to the end of the new
     /// name's bucket, marked converted. A ModList replaces the mod in place, unmarked.
-    pub(crate) fn convert(&mut self, old: &ModName, modifier: Modifier) -> Result<(), Modifier> {
+    pub(crate) fn convert(
+        &mut self,
+        old: &ModName,
+        modifier: Modifier,
+        budget: &mut RequestBudget,
+    ) -> Result<Option<Modifier>, BudgetExceeded> {
         match self {
             Self::ByName(buckets) => {
-                let removed = buckets.get_mut(old).and_then(|bucket| {
-                    let at = bucket.iter().position(|entry| {
-                        !entry.converted && same_slot(&entry.modifier, &modifier)
-                    })?;
-                    Some(bucket.remove(at))
+                let found = buckets.get(old).and_then(|bucket| {
+                    bucket
+                        .iter()
+                        .position(|entry| !entry.converted && same_slot(&entry.modifier, &modifier))
                 });
-                if removed.is_none() {
-                    return Err(modifier);
+                let Some(at) = found else {
+                    return Ok(Some(modifier));
+                };
+                bucket_for(buckets, &modifier.name, 1, budget)?;
+                if let Some(bucket) = buckets.get_mut(old) {
+                    bucket.remove(at);
                 }
-                let bucket = buckets.entry(modifier.name.clone()).or_default();
-                bucket.push(Entry {
-                    modifier,
-                    converted: true,
-                });
-                Ok(())
+                if let Some(bucket) = buckets.get_mut(&modifier.name) {
+                    bucket.push(Entry {
+                        modifier,
+                        converted: true,
+                    });
+                }
+                Ok(None)
             }
             Self::Flat(list) => {
                 match list
@@ -159,13 +176,48 @@ impl Mods {
                 {
                     Some(slot) => {
                         *slot = modifier;
-                        Ok(())
+                        Ok(None)
                     }
-                    None => Err(modifier),
+                    None => Ok(Some(modifier)),
                 }
             }
         }
     }
+}
+
+/// The bucket of `name`, with room for `additional` more entries reserved first: a new name
+/// reserves its slot in the map and its bucket before either is added.
+pub(crate) fn bucket_for<'b>(
+    buckets: &'b mut Map<ModName, Vec<Entry>>,
+    name: &ModName,
+    additional: usize,
+    budget: &mut RequestBudget,
+) -> Result<&'b mut Vec<Entry>, BudgetExceeded> {
+    if !buckets.contains_key(name) {
+        reserve_map(buckets, 1, budget)?;
+        let mut bucket = Vec::new();
+        reserve_vec(&mut bucket, additional, budget)?;
+        buckets.insert(name.clone(), bucket);
+    }
+    let bucket = buckets.entry(name.clone()).or_default();
+    reserve_vec(bucket, additional, budget)?;
+    Ok(bucket)
+}
+
+/// Sets `key` to `value` in `map`, reserving room first for a new key only.
+pub(crate) fn set<K: Eq + std::hash::Hash, V>(
+    map: &mut Map<K, V>,
+    key: K,
+    value: V,
+    budget: &mut RequestBudget,
+) -> Result<(), BudgetExceeded> {
+    if let Some(slot) = map.get_mut(&key) {
+        *slot = value;
+        return Ok(());
+    }
+    reserve_map(map, 1, budget)?;
+    map.insert(key, value);
+    Ok(())
 }
 
 /// PoB's identity for `ReplaceMod` and `ConvertMod`, names aside: type, flags, keyword flags and

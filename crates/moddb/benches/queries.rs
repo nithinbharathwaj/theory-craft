@@ -7,8 +7,14 @@
 use std::hint::black_box;
 
 use criterion::{Criterion, criterion_group, criterion_main};
+use tc_core::budget::RequestBudget;
 use tc_core::model::{KeywordFlags, ModFlags, ModKind, ModName, ModValue, Modifier, Source};
 use tc_moddb::{KindFilter, Precision, QueryCfg, StoreClass, StoreId, World};
+
+/// An unlimited-enough budget: these tests are not about metering.
+fn budget() -> RequestBudget {
+    RequestBudget::default()
+}
 
 const NAMES: usize = 20;
 
@@ -18,9 +24,13 @@ fn name(index: usize) -> ModName {
 
 fn world() -> (World, StoreId) {
     let mut world = World::new(Precision::new(1).unwrap());
-    let actor = world.add_actor();
-    let base = world.add_store(actor, StoreClass::ModDb).unwrap();
-    let skill = world.add_child_store(base, StoreClass::ModList).unwrap();
+    let actor = world.add_actor(&mut budget()).unwrap();
+    let base = world
+        .add_store(actor, StoreClass::ModDb, &mut budget())
+        .unwrap();
+    let skill = world
+        .add_child_store(base, StoreClass::ModList, &mut budget())
+        .unwrap();
     let kinds = [ModKind::Base, ModKind::Inc, ModKind::More, ModKind::Flag];
     for index in 0..400_usize {
         let kind = kinds[index % kinds.len()];
@@ -38,7 +48,7 @@ fn world() -> (World, StoreId) {
             tags: Box::new([]),
         };
         let store = if index % 4 == 0 { skill } else { base };
-        world.add_mod(store, modifier).unwrap();
+        world.add_mod(store, modifier, &mut budget()).unwrap();
     }
     (world, skill)
 }
