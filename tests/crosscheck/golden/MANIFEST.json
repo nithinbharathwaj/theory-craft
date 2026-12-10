@@ -1,0 +1,17 @@
+{
+  "schema": "golden-manifest.v1",
+  "pob": {
+    "commit": "0ed218c5477844352ee8b1465ae895a64245a6e1",
+    "image": "sha256:171dc3da232b8c874882e4ae3b3aa4a6e130a6c9450a31904b312435a6bf5daf",
+    "harness_version": 1,
+    "tree_version": "0_5"
+  },
+  "files": {
+    "L4/empty-sorceress-l90/build.xml": "484ca61cb9dfddec5ece01525bc6bc439b3fbcfe8c6f1c7814242515962ab99c",
+    "L4/empty-sorceress-l90/golden.json": "8fdec49ccadbe13d525800a918e43a60ffe3c66748d63a9920cede49811a5fb0",
+    "L4/empty-sorceress-l90/mods.json": "5dc247a713d99be4f322cf2e46fe183b137e4efbabebdedea1aeace319f675f4",
+    "L4/empty-warrior-l1/build.xml": "9eca4ee583b67a1dc83eb4c7c236344f8746772714648b9b01b8f17316f8f4cd",
+    "L4/empty-warrior-l1/golden.json": "51b82b8831e405f1d7ea719e9b995d6ab3a0a5902282c8652ee8e85d4103b436",
+    "L4/empty-warrior-l1/mods.json": "7f08bad6ba6f63a12a8407a73ef80a992abd6d3a515128c02f35fc11b0805b3f"
+  }
+}
