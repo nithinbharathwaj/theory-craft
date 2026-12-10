@@ -13,6 +13,7 @@
 //!   file `oracle/parse.<sha256-16>.jsonl`, ascending by line, each mod round-tripped as above;
 //! - the result must load with [`tc_data::GameData::load`], whose counts must equal the dump's.
 
+pub mod assets;
 mod dump;
 mod error;
 mod mods;

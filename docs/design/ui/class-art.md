@@ -64,13 +64,17 @@ For each of the 8 classes and 23 ascendancies (31 items at this pin):
 
 | Output | Crop from the 1500×1500 layer | Exported sizes | Format | Used by |
 |---|---|---|---|---|
-| **Card** | 900×1080 (5:6) centred on the focal point, default (750, 750). The rectangle's corners are 703px from the centre, inside the 750px disc, so the crop is fully opaque. | 320×384 and 480×576 | WebP lossy, quality 76, method 6, no metadata | ArtOptionCard (class and ascendancy steps) |
-| **Medallion** | 760×760 square centred on (focal x, focal y − 90): the upper body, so a 32px medallion still reads as a figure | 96×96 and 192×192, with an anti-aliased circular alpha mask | WebP lossy, quality 80, alpha quality 90 | ClassMedallion (Start, examples, flow footer, details summary, build header) |
+| **Card** | 900×1080 (5:6) centred on the focal point, default (750, 750). The rectangle's corners are 703px from the centre, inside the 750px disc, so the crop is fully opaque. | 320×384 and 480×576 | WebP lossy, quality 76, no metadata | ArtOptionCard (class and ascendancy steps) |
+| **Medallion** | 760×760 square centred on (focal x, focal y − 90): the upper body, so a 32px medallion still reads as a figure | 96×96 and 192×192, with an anti-aliased circular alpha mask | WebP lossy, quality 80; the alpha mask is stored lossless | ClassMedallion (Start, examples, flow footer, details summary, build header) |
 
 - Resampling is Lanczos3 in sRGB. Crops never upscale: the largest export is 0.53 of the source crop.
 - **Focal points** live in the art lock file (below) as an optional `focus` map from art name to
   `[x, y]`. It is empty at this pin: the default centre frames every one of the 31 illustrations.
   A future art change that cuts a face off is fixed there, with a screenshot in the PR.
+- **Cards must stay on the disc.** A focal point can push the card rectangle past the round
+  illustration. The build then fails, naming the item and the focal point: no pixel of a card crop
+  may have an alpha below 250. BC7 leaves alpha 254 inside the illustrations; past the disc the
+  alpha falls to its anti-aliased edge and then to 0.
 - **Sizes chosen for 2× screens.** A wide class card is 228×274 CSS px, so the 480 file is its 2×
   image. A phone card is about 175×210, so 480 also covers 2.7×. The 320 file is for 1× screens.
   A 640 variant was measured (45 KB on average) and dropped: no layout needs it.
@@ -79,23 +83,25 @@ For each of the 8 classes and 23 ascendancies (31 items at this pin):
 
 | Variant | Count | Total | Smallest | Largest | Average |
 |---|---:|---:|---:|---:|---:|
-| Card 320 | 31 | 455 KB | 8.4 KB | 23.1 KB | 14.7 KB |
-| Card 480 | 31 | 881 KB | 16.2 KB | 47.7 KB | 28.4 KB |
-| Medallion 96 | 31 | 94 KB | 2.3 KB | 3.7 KB | 3.1 KB |
-| Medallion 192 | 31 | 261 KB | 6.1 KB | 11.0 KB | 8.4 KB |
-| **Shipped total** | 124 files | **1,691 KB** | | | |
+| Card 320 | 31 | 398 KB | 7.5 KB | 21.4 KB | 12.8 KB |
+| Card 480 | 31 | 755 KB | 13.2 KB | 43.2 KB | 24.4 KB |
+| Medallion 96 | 31 | 92 KB | 2.0 KB | 4.0 KB | 3.0 KB |
+| Medallion 192 | 31 | 283 KB | 5.9 KB | 13.2 KB | 9.1 KB |
+| **Shipped total** | 124 files | **1,528 KB** | | | |
 
-What a visitor downloads at 2×: the Start page's 8 medallions (192) are 64 KB; the class
-step's 8 cards (480) are 204 KB; an ascendancy step is at most 117 KB (the Witch's 4 cards).
+Measured with `image-webp`'s lossy encoder at the qualities above.
+
+What a visitor downloads at 2×: the Start page's 8 medallions (192) are 70 KB; the class
+step's 8 cards (480) are 174 KB; an ascendancy step is at most 104 KB (the Witch's 4 cards).
 
 ### Budget (the build fails above it)
 
 | Limit | Value | Now |
 |---|---:|---:|
-| All shipped art files | 2.0 MB | 1.69 MB |
-| One card 480 | 64 KB | 47.7 KB (Spirit Walker) |
-| One medallion 192 | 16 KB | 11.0 KB |
-| The 8 class cards at 480 | 300 KB | 204 KB |
+| All shipped art files | 2.0 MB | 1.53 MB |
+| One card 480 | 64 KB | 43.2 KB (Spirit Walker) |
+| One medallion 192 | 16 KB | 13.2 KB (Spirit Walker) |
+| The 8 class cards at 480 | 300 KB | 174 KB |
 
 ## The pipeline
 
@@ -151,11 +157,12 @@ network access.
 4. **Layer slice.** Array element *n* (0-based, = `ddsCoords` value − 1) starts at
    148 + *n* × 3,004,560; its mip 0 is the first 2,250,000 bytes (375 × 375 blocks × 16 bytes).
    Only mip 0 of the 31 needed layers is decoded.
-5. **BC7 → RGBA8** with a pure-Rust decoder (`bcdec_rs` or `texture2ddecoder`).
-6. **Crop and resize** (`image` with Lanczos3, or `fast_image_resize`), and the medallion's circular
-   mask, as in [What the build makes](#what-the-build-makes).
-7. **WebP** with the `webp` crate (libwebp, BSD-3-Clause; needs a C compiler, which CI runners have).
-   The pure-Rust `image-webp` only encodes lossless, which is 5 to 10 times larger for paintings.
+5. **BC7 → RGBA8** with `bcdec_rs` (pure Rust).
+6. **Crop and resize** with `image` (Lanczos3), and the medallion's circular mask, as in
+   [What the build makes](#what-the-build-makes).
+7. **WebP** with `image-webp`'s lossy encoder (pure Rust, MIT or Apache-2.0). Cards are encoded
+   without alpha; a medallion's alpha mask is stored lossless. Every crate of the step is pure
+   Rust, so no C compiler is needed.
 8. **Write** `apps/web/public/art/pob-0ed218c5/` (gitignored):
    - content-addressed names, `<slug>-card-480.<sha256 first 16 hex>.webp`;
    - `manifest.json` (below);
@@ -183,15 +190,18 @@ Check each licence when adding it.
 }
 ```
 
-**Reproducible.** The same inputs and the same `Cargo.lock` give the same bytes. The xtask prints
-each output's sha256. `cargo xtask class-art --check` rebuilds into a temporary directory and fails
-if any hash differs from the manifest, so a dependency bump that changes the output is visible.
+**Reproducible.** The same inputs and the same `Cargo.lock` give the same bytes on the same
+machine. The xtask prints each output's sha256. `cargo xtask class-art --check` rebuilds in memory
+and fails if any file differs from the built directory, so a dependency bump that changes the
+output is visible. The hashes are stable per machine but not guaranteed across platforms, because
+`image`'s Lanczos3 kernel uses f32 `sin`; `--check` therefore compares local builds only, never
+hashes committed or made elsewhere.
 
 ### Where it runs
 
 | Context | Art |
 |---|---|
-| `pnpm dev`, `pnpm test`, Vitest, the `visual:fallback` suite | Not built. The app runs in fallback mode. Contributors never need the art or a C compiler. |
+| `pnpm dev`, `pnpm test`, Vitest, the `visual:fallback` suite | Not built. The app runs in fallback mode. Contributors never need the art. |
 | `pnpm art` (`art:fetch` then `cargo xtask class-art`) | Builds it locally for anyone who wants to see it. |
 | The Pages site build in CI | Always built. A failed fetch, hash, decode or budget check fails the build: the deployed site never ships without art by accident. |
 | The `visual:assets` screenshot suite | Built, from the CI cache. |
