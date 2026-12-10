@@ -69,6 +69,11 @@ impl NodeKind {
     }
 }
 
+/// The typed paths, with `*` for any one key, at which [`Node`] reads mods from a node record.
+/// Every one must be a mod path of the dump (`docs/design/crosscheck.md` §15), so that each mod
+/// this crate loads was round-tripped when the data was generated.
+pub const NODE_MOD_PATHS: [&str; 3] = ["/keystoneMod", "/modList/*", "/options/*/modList/*"];
+
 /// A passive tree node as PoB holds it after loading the tree.
 #[derive(Clone, Debug, PartialEq)]
 #[non_exhaustive]
@@ -79,6 +84,12 @@ pub struct Node {
     pub kind: NodeKind,
     /// The node's name.
     pub name: Box<str>,
+    /// The ascendancy the node belongs to, PoB's `node.ascendancyName`; `None` for a node of the
+    /// main tree.
+    pub ascendancy: Option<Box<str>>,
+    /// Whether the node is an attribute node, PoB's `node.isAttribute`, whose stats the player
+    /// picks from [`NodeOptions::Choices`].
+    pub is_attribute: bool,
     /// The node's stat lines, PoB's `node.sd`, in order.
     pub stats: Box<[Box<str>]>,
     /// The mods of the fully parsed stat lines, PoB's `node.modList`, in PoB's insertion order.
@@ -92,6 +103,9 @@ pub struct Node {
 }
 
 /// The alternatives a node offers in place of its own stats, PoB's `node.options`.
+///
+/// A node record whose `options` is the empty table is rejected: PoB gives no node an empty
+/// options table at the pin, and neither form has a meaning for one.
 #[derive(Clone, Debug, PartialEq)]
 #[non_exhaustive]
 pub enum NodeOptions {
@@ -99,8 +113,9 @@ pub enum NodeOptions {
     None,
     /// The player picks one, such as an attribute node's Strength, Dexterity or Intelligence.
     Choices(Box<[NodeOption]>),
-    /// The stats the node has for each named ascendancy, in name order.
-    ByAscendancy(Box<[(Box<str>, NodeOption)]>),
+    /// A switchable node (PoB's `isSwitchable`): the stats it has for a character of the named
+    /// class or ascendancy, in name order. [`Node::switched_to`] applies PoB's precedence.
+    Switchable(Box<[(Box<str>, NodeOption)]>),
 }
 
 /// One alternative of [`NodeOptions`].
@@ -125,16 +140,49 @@ impl Node {
             None => None,
         };
         let NodeOption { stats, mods } = NodeOption::read(at)?;
+        let tree = at.field("tree")?;
+        let ascendancy = match tree.opt_field("ascendancyName")? {
+            Some(name) => Some(name.text()?),
+            None => None,
+        };
+        let is_attribute = match tree.opt_field("isAttribute")? {
+            Some(flag) => flag.bool()?,
+            None => false,
+        };
         Ok(Self {
             id: NodeId(at.field("id")?.u32()?),
             kind,
-            name: at.field("tree")?.field("name")?.text()?,
+            name: tree.field("name")?.text()?,
+            ascendancy,
+            is_attribute,
             stats,
             mods,
             keystone_mod,
             options: NodeOptions::read(at)?,
             linked: at.field("linkedId")?.list(|id| id.u32().map(NodeId))?,
         })
+    }
+}
+
+// Behaviour reference: Classes/PassiveSpec.lua PassiveSpec:BuildAllDependsAndPaths § switchable
+// nodes @ 0ed218c5
+impl Node {
+    /// The option a switchable node takes for a character of `class` and `ascendancy`, as PoB
+    /// replaces it: the option named by the class if there is one, else the one named by the
+    /// ascendancy. `None` when neither is named, or the node is not switchable; the node then
+    /// keeps its own stats.
+    #[must_use]
+    pub fn switched_to(&self, class: &str, ascendancy: Option<&str>) -> Option<&NodeOption> {
+        let NodeOptions::Switchable(named) = &self.options else {
+            return None;
+        };
+        let find = |wanted: &str| {
+            named
+                .iter()
+                .find(|(name, _)| &**name == wanted)
+                .map(|(_, option)| option)
+        };
+        find(class).or_else(|| ascendancy.and_then(find))
     }
 }
 
@@ -146,6 +194,9 @@ impl NodeOptions {
         let Ok(named) = options.entries() else {
             return Ok(Self::Choices(options.list(NodeOption::read)?));
         };
+        if named.is_empty() {
+            return options.fail(RecordProblem::WrongType);
+        }
         let named = named
             .iter()
             .map(|(key, option)| match key {
@@ -153,7 +204,7 @@ impl NodeOptions {
                 CanonKey::Int(_) => option.fail(RecordProblem::WrongType),
             })
             .collect::<Result<_, _>>()?;
-        Ok(Self::ByAscendancy(named))
+        Ok(Self::Switchable(named))
     }
 }
 
@@ -206,6 +257,8 @@ mod tests {
             id: NodeId::new(3),
             kind: NodeKind::Keystone,
             name: "Iron Reflexes".into(),
+            ascendancy: None,
+            is_attribute: false,
             stats: Box::new(["+10 to Life".into()]),
             mods: Box::new([modifier(LIFE)]),
             keystone_mod: Some(modifier(KEYSTONE)),
@@ -225,8 +278,39 @@ mod tests {
         assert_eq!(node.options, NodeOptions::Choices(Box::new(want)));
         let named = format!(r#""options":{{"Lich":{{"modList":{EMPTY},"sd":{EMPTY}}}}},"#);
         let node = read(&record(&named)).unwrap();
-        let want = NodeOptions::ByAscendancy(Box::new([("Lich".into(), option(&[], &[]))]));
+        let want = NodeOptions::Switchable(Box::new([("Lich".into(), option(&[], &[]))]));
         assert_eq!(node.options, want);
+    }
+
+    #[test]
+    fn read_ascendancy_attribute_node_keeps_both_fields() {
+        let tree = r#"{"ascendancyName":"Titan","isAttribute":true,"name":"Iron Reflexes"}"#;
+        let text = record("").replace(r#"{"name":"Iron Reflexes"}"#, tree);
+        let node = read(&text).unwrap();
+        assert_eq!(
+            (node.ascendancy.as_deref(), node.is_attribute),
+            (Some("Titan"), true)
+        );
+    }
+
+    #[test]
+    fn switched_to_prefers_the_class_then_the_ascendancy() {
+        let named = format!(
+            r#""options":{{"Lich":{{"modList":{EMPTY},"sd":["lich"]}},"Witch":{{"modList":{EMPTY},"sd":["witch"]}}}},"#
+        );
+        let node = read(&record(&named)).unwrap();
+        let stats = |option: Option<&NodeOption>| option.map(|option| option.stats[0].to_string());
+        assert_eq!(
+            stats(node.switched_to("Witch", Some("Lich"))).as_deref(),
+            Some("witch")
+        );
+        assert_eq!(
+            stats(node.switched_to("Sorceress", Some("Lich"))).as_deref(),
+            Some("lich")
+        );
+        assert_eq!(stats(node.switched_to("Sorceress", None)), None);
+        let choices = record(&format!(r#""options":[{{"modList":{EMPTY},"sd":["a"]}}],"#));
+        assert_eq!(read(&choices).unwrap().switched_to("a", Some("a")), None);
     }
 
     #[test]
@@ -256,6 +340,14 @@ mod tests {
             ),
             (record(r#""keystoneMod":1,"#), "/keystoneMod invalid mod"),
             (record(options), "/options/#2 wrong value type"),
+            (
+                record(&format!(r#""options":{EMPTY},"#)),
+                "/options wrong value type",
+            ),
+            (
+                record("").replace(r#"{"name":"Iron"#, r#"{"isAttribute":1,"name":"Iron"#),
+                "/tree/isAttribute wrong value type",
+            ),
         ];
         for (text, want) in cases {
             let Problem { path, problem } = read(&text).unwrap_err();
