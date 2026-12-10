@@ -207,6 +207,14 @@ cases = [
 ]
 
 [[mechanic]]
+id = "armour.defense"
+description = "Defend with a percentage of Armour (ArmourDefense)"
+task = "M1-20"
+cases = [
+  { fixture = "tree-armour-defense-tactician-l90", control = "empty-mercenary-l90" },
+]
+
+[[mechanic]]
 id = "armour.flat"
 description = "Flat Armour"
 task = "M1-20"
@@ -234,6 +242,22 @@ description = "More Armour"
 task = "M1-20"
 cases = [
   { fixture = "custom-defences-monk-l50", control = "empty-monk-l50" },
+]
+
+[[mechanic]]
+id = "defence.conversion"
+description = "Maximum Life converted to Energy Shield"
+task = "M1-20"
+cases = [
+  { fixture = "tree-chaos-doubled-chayula-l89", control = "empty-monk-l90" },
+]
+
+[[mechanic]]
+id = "defence.gain_as"
+description = "A defence gained as extra of another (Evasion Rating as extra Armour)"
+task = "M1-20"
+cases = [
+  { fixture = "tree-armour-defense-tactician-l90", control = "empty-mercenary-l90" },
 ]
 
 [[mechanic]]
@@ -288,6 +312,22 @@ cases = [
 ]
 
 [[mechanic]]
+id = "resist.chaos_max"
+description = "Maximum Chaos Resistance"
+task = "M1-20"
+cases = [
+  { fixture = "tree-chaos-doubled-chayula-l89", control = "empty-monk-l90" },
+]
+
+[[mechanic]]
+id = "resist.chaos_more"
+description = "Chaos Resistance MORE through a multiplier with a global limit"
+task = "M1-20"
+cases = [
+  { fixture = "tree-chaos-doubled-chayula-l89", control = "empty-monk-l90" },
+]
+
+[[mechanic]]
 id = "resist.elemental"
 description = "Fire, cold and lightning resistance, single and all-elemental"
 task = "M1-20"
@@ -311,4 +351,12 @@ description = "The elemental resistance penalty config option"
 task = "M1-20"
 cases = [
   { fixture = "resist-penalty-witch-l50", control = "empty-witch-l50" },
+]
+
+[[mechanic]]
+id = "resist.totem"
+description = "Totem resistances from TotemElementalResist"
+task = "M1-20"
+cases = [
+  { fixture = "tree-armour-defense-tactician-l90", control = "empty-mercenary-l90" },
 ]

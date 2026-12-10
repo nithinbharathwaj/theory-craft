@@ -207,6 +207,11 @@ level = "L4"
 status = "active"
 
 [[fixture]]
+id = "tree-armour-defense-tactician-l90"
+level = "L4"
+status = "active"
+
+[[fixture]]
 id = "tree-armour-evasion-mercenary-l50"
 level = "L4"
 status = "active"
@@ -217,12 +222,17 @@ level = "L4"
 status = "active"
 
 [[fixture]]
-id = "tree-charms-shaman-l90"
+id = "tree-chaos-doubled-chayula-l89"
 level = "L4"
 status = "active"
 
 [[fixture]]
 id = "tree-chaos-druid-l90"
+level = "L4"
+status = "active"
+
+[[fixture]]
+id = "tree-charms-shaman-l90"
 level = "L4"
 status = "active"
 
