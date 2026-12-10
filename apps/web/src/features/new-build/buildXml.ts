@@ -29,20 +29,32 @@ function attributes(pairs: readonly (readonly [string, string | number])[]): str
     .join("");
 }
 
+export class NewCharacterError extends Error {
+  override readonly name = "NewCharacterError";
+}
+
+export function checkLevel(level: number): void {
+  if (!Number.isInteger(level) || level < 1 || level > 100) {
+    throw new NewCharacterError(`level ${String(level)} is not a whole number from 1 to 100`);
+  }
+}
+
 export function resolveCharacter(
   character: NewCharacter,
   classes: readonly ClassInfo[],
 ): ResolvedCharacter {
   const { level } = character;
-  if (!Number.isInteger(level) || level < 1 || level > 100) {
-    throw new RangeError(`level ${String(level)} is not a whole number from 1 to 100`);
-  }
+  checkLevel(level);
   const found = classes.find((c) => c.id === character.classId);
-  if (found === undefined) throw new Error(`class ${String(character.classId)} is not in the data`);
+  if (found === undefined) {
+    throw new NewCharacterError(`class ${String(character.classId)} is not in the data`);
+  }
   if (character.ascendancy === null) return { class: found, ascendancy: null, level };
   const ascendancy = found.ascendancies.find((a) => a.internalId === character.ascendancy);
   if (ascendancy === undefined) {
-    throw new Error(`ascendancy ${character.ascendancy} is not one of the ${found.name}'s`);
+    throw new NewCharacterError(
+      `ascendancy ${character.ascendancy} is not one of the ${found.name}'s`,
+    );
   }
   return { class: found, ascendancy, level };
 }

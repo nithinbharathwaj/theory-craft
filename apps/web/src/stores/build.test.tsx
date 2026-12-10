@@ -2,8 +2,8 @@ import { describe, expect, it } from "vitest";
 
 import type { EngineClient } from "../engine/Engine.ts";
 import { EngineError } from "../engine/EngineError.ts";
-import type { BuildText, CalcResult } from "../engine/contract.ts";
-import { newBuildXml } from "../features/new-build/buildXml.ts";
+import type { BuildText, CalcResult, ClassInfo } from "../engine/contract.ts";
+import { NewCharacterError, newBuildXml } from "../features/new-build/buildXml.ts";
 import {
   CALC_RESULT as RESULT,
   ENGINE_INFO as INFO,
@@ -192,5 +192,68 @@ describe("createBuildStore", () => {
       store.getState().createBuild({ classId: 1, ascendancy: null, level: 1, name: "x" }),
     ).rejects.toBe(CRASHED);
     expect(store.getState()).toMatchObject({ build: undefined, engineStatus: "ready" });
+  });
+
+  it.each([
+    ["an ascendancy of another class", { classId: 1, ascendancy: "Monk1", level: 1 }],
+    ["level 0", { classId: 1, ascendancy: null, level: 0 }],
+  ])("createBuild rejects %s and leaves a ready engine ready", async (_, character) => {
+    const calculated: BuildText[] = [];
+    const engine = fakeEngine({
+      calculate: (input) => {
+        calculated.push(input);
+        return Promise.resolve(RESULT);
+      },
+    });
+    const store = createBuildStore({ engine });
+    await store.getState().startEngine();
+
+    await expect(store.getState().createBuild({ ...character, name: "x" })).rejects.toBeInstanceOf(
+      NewCharacterError,
+    );
+    expect(store.getState()).toMatchObject({ build: undefined, engineStatus: "ready" });
+    expect(calculated).toEqual([]);
+  });
+
+  it("createBuild is dropped when an import starts while it waits for the class list", async () => {
+    const classes = deferred<readonly ClassInfo[]>();
+    const engine = fakeEngine({ classes: () => classes.promise });
+    let ids = 0;
+    const store = createBuildStore({ engine, newId: () => `b${String(++ids)}` });
+    const created = store
+      .getState()
+      .createBuild({ classId: 1, ascendancy: null, level: 1, name: "x" });
+    const imported = await store.getState().importBuild(BUILD);
+
+    classes.resolve([WITCH]);
+
+    await expect(created).resolves.toBeUndefined();
+    expect(store.getState()).toMatchObject({ build: imported, engineStatus: "ready" });
+  });
+
+  it("createBuild is dropped when an import starts while it calculates", async () => {
+    const xml = deferred<CalcResult>();
+    let started: () => void = () => undefined;
+    const calculating = new Promise<void>((resolve) => {
+      started = resolve;
+    });
+    const engine = fakeEngine({
+      calculate: (input) => {
+        if (input.format === "code") return Promise.resolve(RESULT);
+        started();
+        return xml.promise;
+      },
+    });
+    const store = createBuildStore({ engine, newId: () => "b1" });
+    const created = store
+      .getState()
+      .createBuild({ classId: 1, ascendancy: null, level: 1, name: "x" });
+    await calculating;
+    const imported = await store.getState().importBuild(BUILD);
+
+    xml.resolve(RESULT);
+
+    await expect(created).resolves.toBeUndefined();
+    expect(store.getState()).toMatchObject({ build: imported, engineStatus: "ready" });
   });
 });

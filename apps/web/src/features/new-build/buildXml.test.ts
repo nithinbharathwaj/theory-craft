@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import type { ClassInfo } from "../../engine/contract.ts";
 import { WITCH } from "../../test/fakeEngine.ts";
-import { type NewCharacter, newBuildXml } from "./buildXml.ts";
+import { type NewCharacter, NewCharacterError, newBuildXml } from "./buildXml.ts";
 
 const MONK: ClassInfo = {
   id: 10,
@@ -80,7 +80,10 @@ describe("newBuildXml", () => {
       "ascendancy Monk1",
     ],
   ])("rejects %s", (_, character, message) => {
-    expect(() => newBuildXml(character, [WITCH, MONK], "0_5")).toThrow(message);
+    const render = () => newBuildXml(character, [WITCH, MONK], "0_5");
+
+    expect(render).toThrow(NewCharacterError);
+    expect(render).toThrow(message);
   });
 
   it("accepts levels 1 and 100", () => {

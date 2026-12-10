@@ -6,6 +6,8 @@ import { EngineError } from "../engine/EngineError.ts";
 import type { BuildText, CalcResult, EngineInfo } from "../engine/contract.ts";
 import {
   type NewCharacter,
+  NewCharacterError,
+  checkLevel,
   newBuildXml,
   resolveCharacter,
 } from "../features/new-build/buildXml.ts";
@@ -88,9 +90,9 @@ export function createBuildStore({
           if (err instanceof EngineError) return undefined;
           throw err;
         }
+        const engineAnswered = err instanceof EngineError || err instanceof NewCharacterError;
         set({
-          engineStatus:
-            engineInfo !== undefined && err instanceof EngineError ? "ready" : "unavailable",
+          engineStatus: engineInfo !== undefined && engineAnswered ? "ready" : "unavailable",
           restarts: engine.restarts,
           ...(engineInfo === undefined ? {} : { engineInfo }),
         });
@@ -120,8 +122,9 @@ export function createBuildStore({
             build: (result) => ({ id: newId(), origin: "import", input, result }),
           }),
         ),
-      createBuild: ({ name, ...character }) =>
-        calculate(async (info) => {
+      createBuild: async ({ name, ...character }) => {
+        checkLevel(character.level);
+        return calculate(async (info) => {
           const classes = await engine.classes();
           const resolved = resolveCharacter(character, classes);
           const input: BuildText = {
@@ -144,7 +147,8 @@ export function createBuildStore({
               character: identity,
             }),
           };
-        }),
+        });
+      },
     };
   });
 }
