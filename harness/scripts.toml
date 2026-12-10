@@ -1,7 +1,8 @@
 # Allowlist for `cargo xtask harness run` (docs/design/crosscheck.md §2). Each script has a kind
 # (`batch`, or `live` for `oracle` only) and an ordered argument list; every argument is one of
-# `{ name, type = "id" }`, `{ name, type = "path" }`, `{ name, type = "fixture" }` or
-# `{ name, type = "int", min, max }`. A live script may set `session_secs`, the in-container
+# `{ name, type = "id" }`, `{ name, type = "path" }`, `{ name, type = "fixture" }`,
+# `{ name, type = "fixtures" }` (the value `L4`: every active L4 fixture, staged as one JSON-lines
+# file) or `{ name, type = "int", min, max }`. A live script may set `session_secs`, the in-container
 # limit on a session (default 3600). A batch script lists in `outputs` the directories, relative
 # to the repository root, that its framed output files may be written under.
 
@@ -74,3 +75,13 @@ outputs = [".cache/harness/trace"]
 kind = "batch"
 args = [{ name = "fixture", type = "fixture" }]
 outputs = [".cache/harness/test_trace"]
+
+[scripts.gen_l1]
+kind = "batch"
+args = [{ name = "fixtures", type = "fixtures" }]
+outputs = [".cache/harness/gen_l1"]
+
+[scripts.gen_l2]
+kind = "batch"
+args = []
+outputs = [".cache/harness/gen_l2"]
