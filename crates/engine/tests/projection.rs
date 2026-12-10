@@ -11,10 +11,9 @@ use std::path::{Path, PathBuf};
 
 use tc_core::budget::{BudgetLimits, Counter, RequestBudget};
 use tc_core::canon::{self, CanonValue};
-use tc_core::stats::{Hand, HandStat, SkillDpsEntry, ValueKind};
 use tc_engine::{
-    ActorRef, CalcError, Envs, InvocationId, OutFamily, OutStat, PassEnv, PassKind, Schedule,
-    Scope, Stage, StageCtx, StageId, StatStore, State,
+    ActorRef, CalcError, Envs, Hand, HandStat, InvocationId, OutFamily, OutStat, PassEnv, PassKind,
+    Schedule, Scope, SkillDpsEntry, Stage, StageCtx, StageId, StatStore, State, ValueKind,
 };
 use tc_moddb::Precision;
 
@@ -106,7 +105,8 @@ fn an_empty_store_projects_the_empty_table_and_empty_collections_stay() {
     let envs = run_with(&[], &mut budget, &|_| Ok(())).unwrap();
     let projected = player(&envs).project(&mut budget).unwrap();
     assert_eq!(projected, CanonValue::Empty);
-    let envs = run_with(&[OutFamily::SkillDps], &mut budget, &|ctx| {
+    let writes = &[OutFamily::SkillDps, OutFamily::HandOffence];
+    let envs = run_with(writes, &mut budget, &|ctx| {
         ctx.add_skill_dps(ActorRef::Player)?;
         ctx.add_hand(ActorRef::Player, Hand::OffHand)?;
         ctx.add_hand(ActorRef::Player, Hand::OffHand)
@@ -122,7 +122,7 @@ fn an_empty_store_projects_the_empty_table_and_empty_collections_stay() {
 fn writers_reject_undeclared_families_and_values_of_the_wrong_lua_type() {
     let mut budget = RequestBudget::default();
     let player = ActorRef::Player;
-    let cases: [(&Body<'_>, &str); 4] = [
+    let cases: [(&Body<'_>, &str); 5] = [
         (&|ctx| ctx.set_flag(player, OutStat::Life, true), "Life"),
         (
             &|ctx| ctx.set_flag(player, OutStat::CappingES, true),
@@ -136,6 +136,7 @@ fn writers_reject_undeclared_families_and_values_of_the_wrong_lua_type() {
             &|ctx| ctx.push_skill_dps(player, entry("Spark", 1.0, None)),
             "undeclared",
         ),
+        (&|ctx| ctx.add_hand(player, Hand::OffHand), "undeclared"),
     ];
     for (body, want) in cases {
         let err = run_with(&[OutFamily::Pools], &mut budget, body).unwrap_err();
@@ -309,7 +310,8 @@ fn replay(ctx: &mut StageCtx<'_>, output: &BTreeMap<String, CanonValue>) -> Resu
 
 #[test]
 fn projection_round_trips_every_golden_player_output_through_the_typed_stores() {
-    let (mut multi_entry, mut missing_field, mut hand_stats) = (false, false, false);
+    let (mut multi_entry, mut missing_field) = (false, false);
+    let (mut main_hand, mut off_hand) = (false, false);
     for id in golden_fixtures() {
         let golden = golden_player(&id);
         let mut budget = RequestBudget::default();
@@ -334,12 +336,14 @@ fn projection_round_trips_every_golden_player_output_through_the_typed_stores() 
         multi_entry |= declared.contains_key("/SkillDPS/#2/name");
         missing_field |= declared.contains_key("/SkillDPS/#3/source")
             && !declared.contains_key("/SkillDPS/#1/source");
-        hand_stats |= declared.keys().any(|path| path.starts_with("/OffHand/"));
+        main_hand |= declared.keys().any(|path| path.starts_with("/MainHand/"));
+        off_hand |= declared.keys().any(|path| path.starts_with("/OffHand/"));
     }
     assert!(multi_entry, "no golden has a multi-entry SkillDPS");
     assert!(
         missing_field,
         "no golden has a missing and a present SkillDPS field"
     );
-    assert!(hand_stats, "no golden has stats in both hand tables");
+    assert!(main_hand, "no golden has a stat in the MainHand table");
+    assert!(off_hand, "no golden has a stat in the OffHand table");
 }

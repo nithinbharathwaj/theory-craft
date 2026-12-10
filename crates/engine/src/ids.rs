@@ -111,25 +111,9 @@ impl SkillId {
     }
 }
 
-/// A weapon hand.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub enum Hand {
-    /// The main hand.
-    MainHand,
-    /// The off hand.
-    OffHand,
-}
-
-impl Hand {
-    /// The hand's name in a trace instance key.
-    #[must_use]
-    pub const fn name(self) -> &'static str {
-        match self {
-            Self::MainHand => "MainHand",
-            Self::OffHand => "OffHand",
-        }
-    }
-}
+/// A weapon hand, both in instance keys and as a table of the output; its name in a trace
+/// instance key is its [`pob_name`](Hand::pob_name).
+pub use tc_core::stats::Hand;
 
 /// The kind of a pass: which of PoB's calculation drivers it reproduces.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -274,7 +258,7 @@ fn write_key(f: &mut fmt::Formatter<'_>, point: &str, key: KeyFields<'_>) -> fmt
         "{point}|{}|{}|{}|{}|{occurrence}",
         actor.name(),
         skill.map_or("-", |skill| skill.id.as_str()),
-        hand.map_or("-", Hand::name),
+        hand.map_or("-", Hand::pob_name),
         pass.name(),
     )
 }

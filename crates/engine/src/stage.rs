@@ -177,12 +177,15 @@ impl<'a> StageCtx<'a> {
     }
 
     /// Adds `actor`'s table of `hand`, which PoB's output holds even with no stat in it. An
-    /// existing table is kept. It adds no stat, so it needs no declared family.
+    /// existing table is kept.
     ///
     /// # Errors
     ///
+    /// [`CalcError::UndeclaredWrite`] when the stage does not declare
+    /// [`OutFamily::HandOffence`], the family of the hand tables;
     /// [`CalcError::BudgetExceeded`]; [`CalcError::UnknownActor`].
     pub fn add_hand(&mut self, actor: ActorRef, hand: Hand) -> Result<(), CalcError> {
+        self.check_family(OutFamily::HandOffence)?;
         Ok(self.state.stats_mut(actor)?.add_hand(hand, self.budget)?)
     }
 
