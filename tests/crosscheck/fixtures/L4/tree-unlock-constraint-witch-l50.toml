@@ -1,0 +1,14 @@
+# A Witch with a path to First Teachings of the Keeper (59657), and a saved tree that also lists
+# The Hollowkeeper (42078), next to 59657, and First Principle of the Hollow (49356), which no
+# allocated node reaches. 42078's unlockConstraint names 59657 and 49356, so the prune of 49356
+# deallocates 42078 although it is connected. Control: empty-witch-l50.
+schema = "fixture-l4.v1"
+id = "tree-unlock-constraint-witch-l50"
+description = "Level 50 Witch whose saved tree lists a connected node an unconnected one unlocks"
+mechanics = ["tree.unlock_constraint"]
+attribution = ""
+items = []
+skills = []
+character = { class = "Witch", ascendancy = "", level = 50 }
+tree = { nodes = [44871, 56216, 9485, 60685, 42736, 4203, 30555, 53960, 8975, 61196, 56045, 11604, 17088, 61834, 24958, 41877, 33463, 58593, 26556, 59657], raw = [{ id = 42078 }, { id = 49356 }] }
+config = { custom_mods = "", input = {} }

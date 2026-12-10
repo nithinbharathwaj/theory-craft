@@ -4,6 +4,7 @@
 // Tests may unwrap and panic (docs/standards/rust.md); clippy does not see helpers as tests.
 #![allow(clippy::unwrap_used, clippy::panic, clippy::indexing_slicing)]
 
+use std::collections::BTreeSet;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
@@ -38,6 +39,17 @@ static DATA: LazyLock<GameData> = LazyLock::new(|| {
     load_dir(&dir).unwrap()
 });
 
+/// The nodes each fixture's load prunes, as a set: PoB's order is not fixed where an
+/// ascendancy node links to the main tree. Every other fixture prunes none. The goldens confirm
+/// each: a pruned node's mods are absent from them, and every other node's are present.
+const PRUNED: [(&str, &[u32]); 5] = [
+    ("tree-orphan-notable-warrior-l50", &[55, 110]),
+    ("tree-orphan-witch-l50", &[38646]),
+    ("tree-weapon-set-orphan-witch-l50", &[30346]),
+    ("tree-unlock-constraint-witch-l50", &[42078, 49356]),
+    ("tree-weapon-set-second-prune-witch-l50", &[2254, 60685]),
+];
+
 /// The engine's and the golden's differences for fixture `id`, per actor.
 fn differences(id: &str) -> Vec<(ActorRef, Difference)> {
     let fixture = repo().join("tests/crosscheck/golden/L4").join(id);
@@ -52,12 +64,27 @@ fn differences(id: &str) -> Vec<(ActorRef, Difference)> {
     schedule.run(&mut envs, &mut budget).unwrap();
     let golden = canon::decode(&fs::read(fixture.join("mods.json")).unwrap()).unwrap();
     let state = envs.get(tc_engine::PassEnv::Main);
-    let reported: Vec<_> = state
-        .diagnostics()
-        .iter()
-        .filter(|diagnostic| !matches!(diagnostic.kind, DiagnosticKind::PrunedNodes { .. }))
-        .collect();
+    let mut pruned = BTreeSet::new();
+    let mut reported = Vec::new();
+    for diagnostic in state.diagnostics() {
+        match &diagnostic.kind {
+            DiagnosticKind::PrunedNodes { nodes } => pruned.extend(nodes.iter().copied()),
+            _ => reported.push(diagnostic),
+        }
+    }
     assert_eq!(reported, Vec::<&Diagnostic>::new(), "{id}");
+    let want = PRUNED
+        .iter()
+        .find(|(fixture, _)| *fixture == id)
+        .map_or(BTreeSet::new(), |(_, nodes)| {
+            nodes.iter().copied().collect()
+        });
+    assert_eq!(pruned, want, "{id}");
+    let golden_text = String::from_utf8(fs::read(fixture.join("mods.json")).unwrap()).unwrap();
+    for node in &pruned {
+        let source = format!("\"Tree:{node}\"");
+        assert!(!golden_text.contains(&source), "{id}: PoB kept {node}");
+    }
     [ActorRef::Player, ActorRef::Enemy]
         .into_iter()
         .flat_map(|actor| {

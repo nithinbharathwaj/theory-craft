@@ -11,15 +11,12 @@ use tc_build::{Attribute, Build, InactiveSpecClass, LegacyId, NodeId as SavedNod
 use tc_core::RequestBudget;
 use tc_core::budget::Counter;
 use tc_core::calc::pob_math::lua_table::LuaTable;
-use tc_core::model::Modifier;
+use tc_core::model::{ModName, Modifier};
 use tc_data::{Ascendancy, Class, GameData, Node, NodeId, NodeKind, NodeOptions};
 
-use super::prune::{Allocated, prune};
+use super::prune::{Allocated, BYTES_PER_NODE, prune};
 use super::tables::{TREE_CLASSES, Tables};
 use crate::{CalcError, InvalidBuild};
-
-/// The memory reserved per allocated node: the table models, the prune's maps and the order.
-const BYTES_PER_NODE: usize = 160;
 
 /// A build's passive spec, resolved against the game data.
 #[derive(Clone, Debug)]
@@ -33,6 +30,7 @@ pub struct Setup<'d> {
     allocated: Box<[AllocatedNode<'d>]>,
     pruned: Box<[u32]>,
     notables: Notables,
+    unsupported: Box<[&'static str]>,
 }
 
 /// PoB's `allocatedNotableCount` and `allocatedSmithBodyArmourNodeCount`, as the spec holds them
@@ -135,6 +133,16 @@ impl<'d> Setup<'d> {
     pub fn notables(&self) -> Notables {
         self.notables
     }
+
+    /// The prune rules the load needed that the engine does not model, as diagnostic mechanics:
+    /// `tree.allocate_from_radius` when an allocated ascendancy node lets nodes near keystones be
+    /// allocated unconnected, `tree.unlock_constraint` when a pruned node's dependents change the
+    /// table's layout mid-iteration. With either, [`pruned`](Self::pruned) and
+    /// [`allocated`](Self::allocated) may differ from PoB's.
+    #[must_use]
+    pub fn unsupported(&self) -> &[&'static str] {
+        &self.unsupported
+    }
 }
 
 /// Resolves `build`'s passive spec against `data` as PoB loads it, charging `budget` for each
@@ -156,24 +164,7 @@ pub fn resolve<'d>(
             version,
         }));
     }
-    let class = data
-        .classes()
-        .iter()
-        .find(|class| class.id == spec.class.0)
-        .ok_or(CalcError::InvalidBuild(InvalidBuild::UnknownClass {
-            class: spec.class.0,
-        }))?;
-    let ascendancy = match &spec.ascendancy {
-        None => class
-            .ascendancies
-            .iter()
-            .find(|ascendancy| ascendancy.index == 0),
-        Some(id) => class
-            .ascendancies
-            .iter()
-            .find(|ascendancy| ascendancy.internal_id.as_deref() == Some(id.0.as_str())),
-    }
-    .ok_or(CalcError::InvalidBuild(InvalidBuild::UnknownAscendancy))?;
+    let (class, ascendancy) = class_and_ascendancy(build, data)?;
     check_inactive_specs(build, data, budget)?;
 
     let resolver = Resolver {
@@ -229,7 +220,35 @@ pub fn resolve<'d>(
         allocated,
         pruned: load.pruned.into(),
         notables: load.notables,
+        unsupported: load.unsupported.into(),
     })
+}
+
+/// The active spec's class and ascendancy.
+fn class_and_ascendancy<'d>(
+    build: &Build,
+    data: &'d GameData,
+) -> Result<(&'d Class, &'d Ascendancy), CalcError> {
+    let spec = &build.passive_spec;
+    let class = data
+        .classes()
+        .iter()
+        .find(|class| class.id == spec.class.0)
+        .ok_or(CalcError::InvalidBuild(InvalidBuild::UnknownClass {
+            class: spec.class.0,
+        }))?;
+    let ascendancy = match &spec.ascendancy {
+        None => class
+            .ascendancies
+            .iter()
+            .find(|ascendancy| ascendancy.index == 0),
+        Some(id) => class
+            .ascendancies
+            .iter()
+            .find(|ascendancy| ascendancy.internal_id.as_deref() == Some(id.0.as_str())),
+    }
+    .ok_or(CalcError::InvalidBuild(InvalidBuild::UnknownAscendancy))?;
+    Ok((class, ascendancy))
 }
 
 /// What loading the spec leaves: the merge order, the pruned nodes and the notable counts.
@@ -237,6 +256,7 @@ struct Load {
     order: Vec<u32>,
     pruned: Vec<u32>,
     notables: Notables,
+    unsupported: Vec<&'static str>,
 }
 
 impl Load {
@@ -264,6 +284,7 @@ impl Load {
                 let start = matches!(node.kind, NodeKind::ClassStart | NodeKind::AscendancyStart);
                 let prune_node = Allocated {
                     start,
+                    free: node.free_allocate,
                     ascendancy: node.ascendancy.is_some(),
                     mode,
                     linked: &node.linked,
@@ -271,6 +292,17 @@ impl Load {
                 (node.id.get(), prune_node)
             })
             .collect();
+        let constrained = constrained(data, budget)?;
+        let mut unsupported = Vec::new();
+        // Behaviour reference: PassiveSpec.lua BuildAllDependsAndPaths, intuitiveLeapLikeNodes
+        // (lines 1524-1531) and the prune's exemption (lines 2010-2033) @ 0ed218c5
+        let leaps = nodes.iter().any(|allocated| {
+            let node = allocated.node;
+            node.ascendancy.is_some() && node.mods.iter().any(allocates_from_radius)
+        });
+        if leaps {
+            unsupported.push("tree.allocate_from_radius");
+        }
         let mut pruned = Vec::new();
         let mut notables = Notables::default();
         for pass in 0..2 {
@@ -288,11 +320,16 @@ impl Load {
                 }
             }
             let order: Vec<u32> = table.keys().map(i32::unsigned_abs).collect();
-            for id in prune(&order, &mut graph, budget)? {
-                table
-                    .store_nil(key(NodeId::new(id))?)
-                    .map_err(CalcError::LuaTable)?;
-                pruned.push(id);
+            for node in prune(&order, &mut graph, &constrained, budget)? {
+                let key = key(NodeId::new(node.id))?;
+                let moves = !table.has_slot(key).map_err(CalcError::LuaTable)?;
+                if moves && !unsupported.contains(&"tree.unlock_constraint") {
+                    unsupported.push("tree.unlock_constraint");
+                }
+                table.store_nil(key).map_err(CalcError::LuaTable)?;
+                if node.allocated {
+                    pruned.push(node.id);
+                }
             }
         }
         let order = table
@@ -305,8 +342,34 @@ impl Load {
             order,
             pruned,
             notables,
+            unsupported,
         })
     }
+}
+
+/// Whether `modifier` is an `AllocateFromNodeRadius` mod, Entwined Realities' rule.
+fn allocates_from_radius(modifier: &Modifier) -> bool {
+    matches!(&modifier.name, ModName::Stat(stat) if stat.pob_name() == "AllocateFromNodeRadius")
+}
+
+/// The nodes each node's prune deallocates with it, the tree's `unlockConstraint` turned
+/// around, ascending by id.
+// Behaviour reference: PassiveSpec.lua BuildAllDependsAndPaths (lines 1621-1628) @ 0ed218c5
+fn constrained(
+    data: &GameData,
+    budget: &mut RequestBudget,
+) -> Result<BTreeMap<u32, Vec<u32>>, CalcError> {
+    let mut constrained: BTreeMap<u32, Vec<u32>> = BTreeMap::new();
+    for node in data.nodes() {
+        budget.charge_iter(Counter::Iterations, node.unlock_constraint.len())?;
+        for constraint in &node.unlock_constraint {
+            constrained
+                .entry(constraint.get())
+                .or_default()
+                .push(node.id.get());
+        }
+    }
+    Ok(constrained)
 }
 
 /// The spec's node table after the load allocates `nodes`, before it prunes.

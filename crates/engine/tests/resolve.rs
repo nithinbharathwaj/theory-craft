@@ -245,3 +245,79 @@ fn resolve_charges_each_saved_node_before_reading_it() {
         "{err:?}"
     );
 }
+
+#[test]
+fn resolve_second_prune_drops_a_node_whose_path_the_first_pruned() {
+    // 44871-56216-9485 is a weapon set 1 path from the Witch start. 2254 (set 1) reaches it
+    // through 60685 (both sets), which cannot path through set 1 nodes: the first prune keeps
+    // 2254, visited before 60685, and drops 60685; the second drops 2254, counted first. The
+    // saved order is ascending, as PoB saves it.
+    let build = build(
+        &format!(r#"{WITCH} nodes="2254,9485,44871,56216,60685""#),
+        r#"<WeaponSet1 nodes="2254,9485,44871,56216"/>"#,
+        &[],
+    );
+    let setup = resolved(&build).unwrap();
+    assert_eq!(setup.pruned(), [60685, 2254]);
+    assert_eq!(setup.notables().all, 1);
+    assert_eq!(setup.unsupported(), [] as [&str; 0]);
+}
+
+/// An Oracle with the saved nodes `nodes`.
+fn oracle(nodes: &str) -> Build {
+    build(
+        &format!(r#"classInternalId="11" ascendancyInternalId="Druid1" nodes="{nodes}""#),
+        "",
+        &[],
+    )
+}
+
+#[test]
+fn resolve_with_an_allocate_from_radius_node_reports_the_prune_unsupported() {
+    // Entwined Realities (32905), through Passive Points 11335 and 47190 and The Unseen Path
+    // (5571) from the Oracle's start.
+    let setup = resolved(&oracle("11335,5571,47190,32905")).unwrap();
+    assert_eq!(setup.unsupported(), ["tree.allocate_from_radius"]);
+    let setup = resolved(&oracle("11335,5571,47190")).unwrap();
+    assert_eq!(setup.unsupported(), [] as [&str; 0]);
+}
+
+#[test]
+fn resolve_prune_that_stores_nil_for_unallocated_unlocked_nodes_reports_it_unsupported() {
+    // The Unseen Path (5571) with no path unlocks some 200 nodes, which its prune deallocates:
+    // PoB creates their keys while it iterates the table.
+    let setup = resolved(&oracle("5571")).unwrap();
+    assert_eq!(setup.pruned(), [5571]);
+    assert_eq!(setup.unsupported(), ["tree.unlock_constraint"]);
+}
+
+#[test]
+fn resolve_prune_of_a_constraint_node_deallocates_what_it_unlocks() {
+    // 42078 hangs off 59657, on a path from the Witch start, and is unlocked by 59657 and
+    // 49356; 49356 is allocated with no path, so its prune takes 42078 with it.
+    let path = "44871,56216,9485,60685,42736,4203,30555,53960,8975,61196,56045,11604,17088,61834,24958,41877,33463,58593,26556,59657";
+    let build = build(&format!(r#"{WITCH} nodes="{path},42078,49356""#), "", &[]);
+    let setup = resolved(&build).unwrap();
+    let mut pruned = setup.pruned().to_vec();
+    pruned.sort_unstable();
+    assert_eq!(pruned, [42078, 49356]);
+    assert_eq!(setup.unsupported(), [] as [&str; 0]);
+}
+
+#[test]
+fn resolve_free_node_stays_without_a_path() {
+    // Smith's Masterwork (9988) is free; a Warrior without the ascendancy keeps it.
+    let build = build(
+        r#"classInternalId="6" ascendancyInternalId="" nodes="9988""#,
+        "",
+        &[],
+    );
+    let setup = resolved(&build).unwrap();
+    assert_eq!(setup.pruned(), [] as [u32; 0]);
+    assert!(
+        setup
+            .allocated()
+            .iter()
+            .any(|node| node.node.id.get() == 9988)
+    );
+}

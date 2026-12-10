@@ -21,7 +21,8 @@ fixtures = [
   "tree-armour-evasion-mercenary-l50", "tree-armour-warrior-l50", "tree-chaos-druid-l90",
   "tree-es-witch-l50", "tree-evasion-ranger-l50", "tree-life-witch-l90",
   "tree-orphan-notable-warrior-l50", "tree-orphan-witch-l50", "tree-resist-sorceress-l90",
-  "tree-weapon-set-orphan-witch-l50",
+  "tree-unlock-constraint-witch-l50", "tree-weapon-set-orphan-witch-l50",
+  "tree-weapon-set-second-prune-witch-l50",
 ]
 actors = ["player"]
 keys = [

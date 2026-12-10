@@ -157,11 +157,27 @@ Node handling, in PoB's order:
   start through allocated nodes (`:1868-2036`): a node's search may pass only nodes it can path
   through (`CanPathThroughAllocMode`, `:897-901`: nodes for both weapon sets, or for its own
   set), and a search does not count a path that leaves an ascendancy (`FindStartFromNode`,
-  `:1109-1139`). The nodes a failed search visited are pruned with the node. `resolve` replays
-  both runs over the spec table's `pairs` order (`setup/prune.rs`), and each deallocation stores
-  nil in the table model (§3.3). The pruned ids are reported once, in deallocation order, as
-  `DiagnosticKind::PrunedNodes`. The `tree-orphan-*` and `tree-weapon-set-orphan-*` fixtures
-  check it against PoB (`tree.raw`, crosscheck.md §4).
+  `:1109-1139`). The nodes a failed search visited are pruned with the node. A node the tree
+  marks `isFreeAllocate` (8415, 9988, 28254) needs no path (`:1874`), but it ends no other node's
+  search, so it falls with a node whose only path runs through it. A node listed in another's
+  `unlockConstraint.nodes` depends on it from the start (`:1621-1628`): the node does not search
+  through it, and its prune deallocates it, connected or not. `resolve` replays both runs over
+  the spec table's `pairs` order (`setup/prune.rs`), and each deallocation stores nil in the table
+  model (§3.3). The pruned ids are reported once, in deallocation order, as
+  `DiagnosticKind::PrunedNodes`. The `tree-orphan-*`, `tree-weapon-set-*-witch-l50` and
+  `tree-unlock-constraint-witch-l50` fixtures check it against PoB (`tree.raw`, crosscheck.md
+  §4). No fixture checks a free node: none changes PoB's outputs alone without items or skills,
+  which the mechanic check needs, so unit and resolve tests cover the rule.
+- Two prune rules are not modelled, and each gets an `Unsupported` diagnostic; the pruned nodes
+  are then not PoB's. An allocated ascendancy node with an `AllocateFromNodeRadius` mod (Entwined
+  Realities, 32905) exempts nodes near keystones from the prune (`:1524-1531`, `:2010-2033`):
+  `tree.allocate_from_radius`, which M5-20 models. A prune that deallocates a node with no key in
+  the table, an unallocated node another node's constraint lists (The Unseen Path, 5571, lists
+  some 200), creates the key while PoB iterates the table, and PoB orders those nodes by
+  `pairs(self.nodes)`, which varies with the string seed: `tree.unlock_constraint`.
+- PoB's searches follow `linked` order, which varies with the string seed; the model follows
+  ascending id. The pruned set can differ only where an ascendancy node links to the main tree,
+  so the golden test compares it as a set.
 - The notable counts are the second run's, taken before its prune, so notables the first run
   pruned do not count; `tree-orphan-notable-warrior-l50` confirms it.
 - `Multiplier:AllocatedNotable` counts allocated `Notable` nodes (`:1860`).
