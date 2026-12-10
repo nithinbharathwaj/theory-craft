@@ -15,7 +15,7 @@ const NAME: &str = "MANIFEST.json";
 
 /// The pin as goldens record it.
 #[derive(Debug, Serialize)]
-struct Pin<'a> {
+pub(super) struct Pin<'a> {
     commit: &'a str,
     image: &'a str,
     harness_version: u32,
