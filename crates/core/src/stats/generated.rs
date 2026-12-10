@@ -2194,6 +2194,27 @@ impl SkillDpsEntry {
 }
 
 impl SkillDpsEntry {
+    /// PoB's key of every field, in declaration order.
+    pub const FIELDS: [&'static str; 6] = ["name", "dps", "count", "trigger", "skillPart", "source"];
+
+    /// The bytes the entry's strings hold on the heap, which a copy of it allocates again.
+    #[must_use]
+    pub fn heap_bytes(&self) -> usize {
+        let mut bytes: usize = 0;
+        let value = &self.name;
+        bytes = bytes.saturating_add(value.len());
+        if let Some(value) = &self.trigger {
+            bytes = bytes.saturating_add(value.len());
+        }
+        if let Some(value) = &self.skill_part {
+            bytes = bytes.saturating_add(value.len());
+        }
+        if let Some(value) = &self.source {
+            bytes = bytes.saturating_add(value.len());
+        }
+        bytes
+    }
+
     /// PoB's table of the entry: every field it sets, under PoB's key.
     pub(crate) fn to_canon(&self) -> CanonValue {
         let mut table = BTreeMap::new();

@@ -219,6 +219,13 @@ impl<K: Ord, V> BudgetedMap<K, V> {
         self.entries.items.get(at).map(|(_, value)| value)
     }
 
+    /// The value of `key` to change in place, if it is set.
+    #[must_use]
+    pub fn get_mut(&mut self, key: &K) -> Option<&mut V> {
+        let at = self.find(key).ok()?;
+        self.entries.items.get_mut(at).map(|(_, value)| value)
+    }
+
     /// The entries, in key order.
     pub fn iter(&self) -> impl Iterator<Item = (&K, &V)> {
         self.entries.iter().map(|(key, value)| (key, value))
@@ -318,5 +325,9 @@ mod tests {
         let entries: Vec<_> = map.iter().map(|(k, v)| (*k, *v)).collect();
         assert_eq!(entries, [(1, 10), (2, 21), (3, 30), (4, 40)]);
         assert_eq!((map.get(&4), map.get(&5)), (Some(&40), None));
+        *map.get_mut(&4).unwrap() = 41;
+        assert_eq!(map.get_mut(&5), None);
+        assert_eq!(map.get(&4), Some(&41));
+        assert_eq!(map.len(), 4);
     }
 }
