@@ -65,6 +65,10 @@ Items, skills and the party tab are not set up in M1: a non-empty `Items` or `Sk
 party mods, gets an `Unsupported` diagnostic (`items`, `skills`, `party`), and the weapon set is 1
 unless the active item set has `useSecondWeaponSet` (`SkillsTab.lua:1398-1405`, no socket group).
 
+`SetupStages::push` appends these steps to the open pass of a caller's `Schedule`, as
+`PerformStages::push` does for perform: a request has one schedule, whose occurrence counts span
+setup and perform. `SetupStages::schedule` wraps it in a pass of its own for setup alone.
+
 Code: `crates/engine/src/stages/setup/{mod,resolve,character,config,custom_mods,tree,walk}.rs`.
 The tables in `character.rs` are written out; every value PoB reads from `data.*` is read from
 `GameData` by its PoB key (architecture.md "Dependency and data rules"), and literals stay

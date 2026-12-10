@@ -16,7 +16,8 @@ use tc_core::model::{Modifier, VarId};
 use tc_core::{ModSource, ParseResult, RequestBudget};
 use tc_engine::setup::{SetupStages, new_state, resolve};
 use tc_engine::{
-    ActorRef, CalcError, DiagnosticKind, Envs, LineOrigin, LineProblem, PassEnv, State,
+    ActorRef, CalcError, CheckpointId, DiagnosticKind, Envs, LineOrigin, LineProblem, PassEnv,
+    PassKind, Schedule, ScheduleProblem, Scope, State,
 };
 use tc_moddb::Precision;
 
@@ -485,4 +486,41 @@ fn tree_prunes_saved_nodes_no_allocated_path_connects_and_reports_them() {
     let energy_shield = player_mods(state, "EnergyShield").unwrap();
     assert!(energy_shield.contains("Tree:44871"), "{energy_shield}");
     assert!(!energy_shield.contains("Tree:30346"), "{energy_shield}");
+}
+
+#[test]
+fn setup_pushes_into_the_open_pass_of_a_callers_schedule() {
+    let build = witch("", "");
+    let mut budget = RequestBudget::default();
+    let setup = resolve(&build, &DATA, &mut budget).unwrap();
+    let stages = SetupStages::new(&build, &DATA, &setup, DATA.oracle());
+    let mut schedule = Schedule::new();
+    let outside = stages.push(&mut schedule, &mut budget);
+    assert!(
+        matches!(
+            outside,
+            Err(CalcError::Schedule {
+                problem: ScheduleProblem::RunOutsidePass
+            })
+        ),
+        "{outside:?}"
+    );
+    schedule
+        .begin_pass(PassKind::Main, PassEnv::Main, &mut budget)
+        .unwrap();
+    stages.push(&mut schedule, &mut budget).unwrap();
+    let after = CheckpointId::new("AfterSetup");
+    let player = Scope::actor(ActorRef::Player);
+    schedule.checkpoint(after, player, &mut budget).unwrap();
+    schedule.end_pass(&mut budget).unwrap();
+    let instances: Vec<_> = schedule.checkpoints().map(ToString::to_string).collect();
+    let want = [
+        "SetupModDb|player|-|-|main|1",
+        "SetupModDb|enemy|-|-|main|1",
+        "AfterSetup|player|-|-|main|1",
+    ];
+    assert_eq!(instances, want);
+    let alone = stages.schedule(&mut budget).unwrap();
+    let invocations = |schedule: &Schedule<'_>| schedule.invocations().count();
+    assert_eq!(invocations(&alone), invocations(&schedule));
 }
