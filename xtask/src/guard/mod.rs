@@ -97,6 +97,7 @@ const GENERATED: &[Pattern] = &[
     Pattern::Exactly("tests/crosscheck/meta/stages.static.toml"),
     Pattern::Exactly("tests/crosscheck/meta/headline_keys.toml"),
     Pattern::Exactly("tests/crosscheck/meta/parser_sections.toml"),
+    Pattern::Exactly("crates/core/src/stats/generated.rs"),
 ];
 
 /// What a pin bump may change.

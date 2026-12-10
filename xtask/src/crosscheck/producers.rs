@@ -18,6 +18,8 @@ pub(super) const PATH: &str = "harness/producers.toml";
 const OUTPUT_ROOTS: [&str; 2] = [".cache/harness/", "tests/crosscheck/"];
 /// The committed game data, which one producer writes whole (ADR-0002 §2).
 const DATA_ROOT: &str = "data/";
+/// The committed generated code, which `cargo xtask codegen` writes whole (PLAN M1-03).
+const GENERATED_CODE: &str = crate::codegen::GENERATED;
 
 /// The manifest as written.
 #[derive(Debug, Deserialize)]
@@ -176,15 +178,16 @@ fn is_task(text: &str) -> bool {
 }
 
 /// An output is a plain relative path, ending in `/` for a directory, strictly inside one of
-/// [`OUTPUT_ROOTS`], or exactly [`DATA_ROOT`].
+/// [`OUTPUT_ROOTS`], or exactly [`DATA_ROOT`] or [`GENERATED_CODE`].
 fn check_output(output: &str) -> Result<()> {
     check_path(output.strip_suffix('/').unwrap_or(output))?;
     ensure!(
         output == DATA_ROOT
+            || output == GENERATED_CODE
             || OUTPUT_ROOTS
                 .iter()
                 .any(|root| output.len() > root.len() && output.starts_with(root)),
-        "{output:?} is not inside {}, nor exactly {DATA_ROOT}",
+        "{output:?} is not inside {}, nor exactly {DATA_ROOT} or {GENERATED_CODE}",
         OUTPUT_ROOTS.join(" or ")
     );
     Ok(())
@@ -420,6 +423,18 @@ mod tests {
     fn check_output_accepts_the_data_root_whole_only() {
         assert!(check_output("data/").is_ok());
         for output in ["data", "data/pob-0ed218c5/", "data/manifest.json"] {
+            assert!(check_output(output).is_err(), "{output}");
+        }
+    }
+
+    #[test]
+    fn check_output_accepts_the_generated_code_file_only() {
+        assert!(check_output("crates/core/src/stats/generated.rs").is_ok());
+        for output in [
+            "crates/core/src/stats/",
+            "crates/core/src/lib.rs",
+            "crates/",
+        ] {
             assert!(check_output(output).is_err(), "{output}");
         }
     }

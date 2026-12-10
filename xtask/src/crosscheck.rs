@@ -1,6 +1,7 @@
 //! `cargo xtask crosscheck regen | install | manifest | producers | repro`: regenerates and
 //! installs the L4 goldens and their manifest (docs/design/crosscheck.md §5.4), checks the
-//! producer manifest and proves that producers reproduce their outputs (§10). `HOST_PRODUCERS` is the registry of every artefact-writing host command.
+//! producer manifest and proves that producers reproduce their outputs (§10). `HOST_PRODUCERS` is
+//! the registry of every artefact-writing host command.
 
 pub(crate) mod inventory;
 mod manifest;
@@ -20,7 +21,8 @@ use crate::flags::Flags;
 /// The golden directory, relative to the repository root.
 const GOLDEN_DIR: &str = "tests/crosscheck/golden";
 
-/// A host `xtask` command that writes under `tests/crosscheck/`, `.cache/harness/` or `data/`;
+/// A host `xtask` command that writes under `tests/crosscheck/`, `.cache/harness/` or `data/`, or
+/// writes generated code;
 /// each one is a `kind = "host"` producer in `harness/producers.toml`.
 #[derive(Debug)]
 pub struct HostProducer {
@@ -79,7 +81,16 @@ const HOST_PRODUCERS: &[HostProducer] = &[
         command: "parser-sections",
         run: parser_sections,
     },
+    HostProducer {
+        command: "codegen",
+        run: codegen,
+    },
 ];
+
+/// `cargo xtask codegen`: writes the typed outputs of `tc-core` from `outputs.toml`.
+fn codegen(root: &Path) -> Result<()> {
+    crate::codegen::run(root, &[])
+}
 
 /// `cargo xtask headline-keys`: writes PoB's headline keys from the `dump_meta` output.
 fn headline_keys(root: &Path) -> Result<()> {
@@ -181,6 +192,10 @@ mod tests {
         (
             "parser-sections --check",
             "compares the parser sections without writing them",
+        ),
+        (
+            "codegen --check",
+            "compares the generated outputs code without writing it",
         ),
         (
             "stages scan --check",

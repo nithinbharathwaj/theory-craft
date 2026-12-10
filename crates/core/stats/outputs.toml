@@ -1,0 +1,57 @@
+# The typed outputs of the engine (PLAN M1-03, ADR-0001 §2, docs/design/crosscheck.md §5.1).
+# `cargo xtask codegen` generates crates/core/src/stats/generated.rs from this file, and
+# `cargo xtask codegen --check` fails when the committed file is out of date.
+#
+# A stat is named by its PoB output key. A name may hold one `{dimension}` placeholder, which
+# expands to one stat per value of the dimension, in the dimension's order.
+schema = "outputs.v1"
+
+[dimensions]
+element = ["Fire", "Cold", "Lightning", "Chaos"]
+pool = ["Life", "Mana", "Spirit"]
+
+# Scalar families. A stage declares the families it writes. `numbers` hold Lua numbers and
+# `flags` Lua booleans. A stat projects to `/<name>` of the actor's output.
+
+# Behaviour reference: CalcPerform.lua calculateAttributes, doActorAttribsConditions @ 0ed218c5
+[[family]]
+name = "Attributes"
+numbers = [
+  "Str", "Dex", "Int", "LowestAttribute", "TotalAttr", "Devotion", "Tribute",
+  "PresenceRadius", "PresenceRadiusMetres", "PresenceMod",
+  "SurroundedRadius", "SurroundedRadiusMetres", "SurroundedMod",
+]
+
+# Behaviour reference: CalcDefence.lua calcs.doActorLifeManaSpirit,
+# doActorLifeManaSpiritReservation @ 0ed218c5
+[[family]]
+name = "Pools"
+numbers = [
+  "{pool}", "{pool}Unreserved", "{pool}UnreservedPercent", "{pool}Reserved",
+  "{pool}ReservedPercent", "{pool}CancellableReservation", "{pool}UncancellableReservation",
+  "LowLifePercentage", "FullLifePercentage", "LowestOfMaximumLifeAndMaximumMana",
+]
+flags = ["{pool}HasOverride", "ChaosInoculation"]
+
+# Behaviour reference: CalcDefence.lua calcs.defence, the resistances @ 0ed218c5
+[[family]]
+name = "Resistances"
+numbers = [
+  "{element}Resist", "{element}ResistTotal", "{element}ResistOverCap", "{element}ResistOver75",
+  "{element}ResistOverTime", "Missing{element}Resist",
+  "Totem{element}Resist", "Totem{element}ResistTotal", "Totem{element}ResistOverCap",
+  "MissingTotem{element}Resist",
+  "PhysicalResist",
+]
+
+# Behaviour reference: CalcDefence.lua calcs.defence, armour, evasion, energy shield and ward
+# @ 0ed218c5
+[[family]]
+name = "Defences"
+numbers = [
+  "Gear:Armour", "Gear:Evasion", "Gear:EnergyShield", "Gear:Ward",
+  "Armour", "Evasion", "EnergyShield", "MaximumEnergyShield", "Ward",
+  "ArmourDefense", "RawArmourDefense", "EnergyShieldRecoveryCap", "LowestOfArmourAndEvasion",
+  "MeleeEvasion", "ProjectileEvasion", "SpellEvasion", "SpellProjectileEvasion",
+]
+flags = ["CappingES"]

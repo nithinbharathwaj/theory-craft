@@ -100,6 +100,8 @@ fn assessment_counts_lines_outside_generated_paths_only() {
         change("tests/crosscheck/meta/headline_keys.toml", 5000),
         change("tests/crosscheck/meta/parser_sections.toml", 5000),
         change("tests/crosscheck/meta/checkpoint_map.toml", 3),
+        change("crates/core/src/stats/generated.rs", 5000),
+        change("crates/core/src/stats/mod.rs", 4),
         change("crates/core/src/snapshots/a.snap", 5000),
         change("apps/web/__screenshots__/a.png", 5000),
         change("Cargo.lock", 5000),
@@ -110,7 +112,7 @@ fn assessment_counts_lines_outside_generated_paths_only() {
         change("snap.rs", 1),
         change("apps/web/__screenshots__/m.rs", 2000),
     ];
-    assert_eq!(Assessment::of(&changes).lines, 2023);
+    assert_eq!(Assessment::of(&changes).lines, 2027);
 }
 
 #[test]
