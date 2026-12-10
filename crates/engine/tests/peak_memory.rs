@@ -11,8 +11,8 @@ use tc_core::budget::{BudgetLimits, Counter, RequestBudget};
 use tc_core::canon;
 use tc_core::model::{Modifier, VarId};
 use tc_engine::{
-    ActorRef, CalcError, Envs, InvocationId, OutFamily, PassEnv, PassKind, Schedule, Scope, Stage,
-    StageCtx, StageId, State,
+    ActorRef, CalcError, Envs, Hand, HandStat, InvocationId, OutFamily, OutStat, PassEnv, PassKind,
+    Schedule, Scope, SkillDpsEntry, Stage, StageCtx, StageId, State,
 };
 use tc_moddb::Precision;
 
@@ -210,4 +210,92 @@ fn set_condition_loop_peaks_within_the_memory_limit() {
         ctx.set_condition(ActorRef::Player, vars[i], true)
     });
     assert_bounded(&stage, LIMIT);
+}
+
+/// A stage that writes every number of the pools and attributes, every hand stat in the main
+/// hand, and `entries` `SkillDPS` entries for the player, so the projection builds tables large
+/// enough to sort on the heap.
+struct Results {
+    entries: usize,
+}
+
+impl Stage for Results {
+    fn id(&self) -> StageId {
+        StageId::new("results")
+    }
+
+    fn writes(&self) -> &'static [OutFamily] {
+        &[
+            OutFamily::Attributes,
+            OutFamily::Pools,
+            OutFamily::HandOffence,
+            OutFamily::SkillDps,
+        ]
+    }
+
+    fn run(&self, ctx: &mut StageCtx<'_>, _: &InvocationId) -> Result<(), CalcError> {
+        let player = ActorRef::Player;
+        let families = [OutFamily::Attributes, OutFamily::Pools];
+        let numbers = OutStat::ALL.into_iter().filter(|stat| {
+            families.contains(&stat.family()) && stat.kind() == tc_engine::ValueKind::Number
+        });
+        for stat in numbers {
+            ctx.set_stat(player, stat, 82.0)?;
+        }
+        for stat in HandStat::ALL {
+            ctx.set_hand_stat(player, Hand::MainHand, stat, 1.2)?;
+        }
+        (0..self.entries).try_for_each(|n| {
+            let entry = SkillDpsEntry {
+                name: format!("Skill number {n}"),
+                dps: 1.5,
+                count: 1.0,
+                trigger: None,
+                skill_part: Some("All".to_owned()),
+                source: Some("Some source".to_owned()),
+            };
+            ctx.push_skill_dps(player, entry)
+        })
+    }
+}
+
+/// Envs whose player holds the results of `stage`, written with an unlimited budget.
+fn written(stage: &dyn Stage) -> Envs {
+    let mut budget = RequestBudget::default();
+    let mut state = State::new(Precision::new(2).unwrap());
+    state.add_actor(ActorRef::Player, &mut budget).unwrap();
+    let mut schedule = Schedule::new();
+    schedule
+        .begin_pass(PassKind::Main, PassEnv::Main, &mut budget)
+        .unwrap();
+    schedule
+        .invoke(stage, Scope::actor(ActorRef::Player), &mut budget)
+        .unwrap();
+    schedule.end_pass(&mut budget).unwrap();
+    let mut envs = Envs::new(state);
+    schedule.run(&mut envs, &mut budget).unwrap();
+    envs
+}
+
+/// Projecting reserves at least what it allocates: the `SkillDPS` copy, the table, and the
+/// sort scratch of building it. The scalar and hand copies are small and fixed.
+#[test]
+fn project_peaks_within_what_it_reserves() {
+    let envs = written(&Results { entries: 2000 });
+    let store = envs.get(PassEnv::Main).stats(ActorRef::Player).unwrap();
+    let mut budget = RequestBudget::default();
+    let start = LIVE.with(Cell::get);
+    PEAK.with(|peak| peak.set(start));
+    let projected = store.project(&mut budget).unwrap();
+    let peak = PEAK.with(Cell::get) - start;
+    drop(projected);
+    let reserved = usize::try_from(budget.used(Counter::Memory)).unwrap();
+    assert!(
+        peak <= reserved + OVERHEAD,
+        "peak {peak} over {reserved} + {OVERHEAD}"
+    );
+    assert!(
+        peak >= reserved / 8,
+        "peak {peak}: the bound {reserved} is too loose to test"
+    );
 }

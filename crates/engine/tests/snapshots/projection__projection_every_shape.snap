@@ -1,0 +1,19 @@
+---
+source: crates/engine/tests/projection.rs
+expression: lines
+---
+{"/CappingES":true,
+"/Gear:Armour":{"$f":"-0"},
+"/Life":1234,
+"/LifeHasOverride":false,
+"/MainHand/Accuracy":0,
+"/MainHand/Speed":1.2,
+"/Mana":0,
+"/OffHand":{"$t":"empty"},
+"/SkillDPS/#1/count":1,
+"/SkillDPS/#1/dps":4.5,
+"/SkillDPS/#1/name":"Fireball",
+"/SkillDPS/#2/count":1,
+"/SkillDPS/#2/dps":0,
+"/SkillDPS/#2/name":"Best Ignite DPS",
+"/SkillDPS/#2/source":"Fireball"}
