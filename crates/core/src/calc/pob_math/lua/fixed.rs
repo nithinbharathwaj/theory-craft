@@ -1,11 +1,14 @@
 //! `%.Nf` exactly as PoB's LuaJIT prints it, including its output for tiny numbers.
 //!
 //! LuaJIT converts the double to a decimal held in a ring of 64 limbs of nine digits each. The
-//! integral limbs count up from index 0 and the fractional limbs down from index 63. A number
-//! below about `2^-500` needs more fractional limbs than the ring holds, so they overwrite the
-//! integral limbs; LuaJIT then prints those as the integral part, and `%.0f` of the smallest
-//! subnormal is `906459072`. C and std print `0`. The L0 corpus pins this, so it is reproduced
-//! here with LuaJIT's own steps, which give the correctly rounded result everywhere else.
+//! integral limbs count up from index 0 and the fractional limbs down from index 63. A tiny
+//! number can need more fractional limbs than the ring holds, so they overwrite the integral
+//! limbs; LuaJIT then prints those as the integral part, and `%.0f` of the smallest subnormal is
+//! `906459072`. C and std print `0`. Whether a value is affected depends on its exponent, its
+//! mantissa and the precision: in PoB's test image every value from `2^-506` up prints correctly,
+//! the largest affected one found is `0x1.fffffffffffffp-507`, and `%.0f` of `2^-k` is still `0`
+//! up to `k = 560`. The L0 corpus pins this, so it is reproduced here with LuaJIT's own steps,
+//! which give the correctly rounded result everywhere else.
 
 // Behaviour reference: LuaJIT 2.1 lj_strfmt_num.c lj_strfmt_wfnum § %f, before the guard for
 // shifts of 512 or more in its division by 2^k (PoB test image) @ 0ed218c5
@@ -303,5 +306,22 @@ mod tests {
         assert_eq!(fixed(-f64::from_bits(1), 1), "-906459071.9");
         assert_eq!(fixed(f64::MIN_POSITIVE, 0), "906459072");
         assert_eq!(fixed(1e-150, 1), "0.0");
+    }
+
+    #[test]
+    fn fixed_tiny_number_threshold_matches_the_image() {
+        let power = |k: u64| f64::from_bits((1023 - k) << 52);
+        let below = |k: u64| f64::from_bits(((1022 - k) << 52) | ((1 << 52) - 1));
+        assert_eq!(fixed(power(506), 0), "0");
+        assert_eq!(fixed(below(506), 0), "500000000000000000");
+        assert_eq!(fixed(1.9 * power(507), 0), "0");
+        assert_eq!(
+            fixed(1.99 * power(507), 20),
+            "500000000000000000.00000000000000000000"
+        );
+        assert_eq!(fixed(below(509), 4), "437500000000000000.0000");
+        assert_eq!(fixed(power(560), 0), "0");
+        assert_eq!(fixed(power(570), 0), "625000000");
+        assert_eq!(fixed(power(600), 0), "762080414");
     }
 }

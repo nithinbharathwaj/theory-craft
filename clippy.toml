@@ -7,9 +7,9 @@ allow-expect-in-tests = true
 allow-panic-in-tests = true
 allow-indexing-slicing-in-tests = true
 
-# Transcendental and power functions go through libm (f64 and f32 alike). Only
-# `tc-core::calc::pob_math` may call these, under a local
-# `#[allow(clippy::disallowed_methods)]` (ADR-0001 §9).
+# std's transcendental and power functions (f64 and f32 alike) are not reproducible across
+# platforms. Callers go through `tc-core::calc::pob_math`, whose ports are bit-exact; only it
+# may call these, under a local `#[allow(clippy::disallowed_methods)]` (ADR-0001 §9).
 disallowed-methods = [
   { path = "f64::powf", reason = "use tc-core::calc::pob_math (ADR-0001 §9)" },
   { path = "f64::powi", reason = "use tc-core::calc::pob_math (ADR-0001 §9)" },

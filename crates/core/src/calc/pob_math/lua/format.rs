@@ -80,9 +80,11 @@ pub fn tostring(x: f64) -> String {
 
 /// `string.format(spec, x)` for one numeric conversion.
 ///
-/// `Decimal` needs `|x| < 2^63` and `UpperHex` `-2^63 <= x < 2^64`, where C defines the result;
-/// outside them the value saturates. Infinities and NaN print as `inf`, `-inf` and `nan` in the
-/// float conversions.
+/// `Decimal` truncates `x` to an `i64`; `UpperHex` first takes `2^64` off an `x` from `2^63` up.
+/// A value then outside `[-2^63, 2^63)`, NaN or an infinity truncates to the pattern
+/// `0x8000000000000000`, as x86-64's conversion yields: `-9223372036854775808` and
+/// `8000000000000000`. Infinities and NaN
+/// print as `inf`, `-inf` and `nan` in the float conversions.
 #[must_use]
 pub fn format(conversion: Conversion, x: f64) -> String {
     match conversion {
@@ -98,11 +100,15 @@ pub fn format(conversion: Conversion, x: f64) -> String {
     }
 }
 
-/// `x` truncated toward zero to an `i64`, as C's cast does on its domain.
+/// `x` truncated toward zero to an `i64`, as x86-64's `cvttsd2si` does: NaN, the infinities and
+/// values outside `[-2^63, 2^63)` give `i64::MIN`.
 fn truncated(x: f64) -> i64 {
+    if !(-9_223_372_036_854_775_808.0..9_223_372_036_854_775_808.0).contains(&x) {
+        return i64::MIN;
+    }
     #[expect(
         clippy::cast_possible_truncation,
-        reason = "C's (int64_t) cast truncates; callers pass |x| < 2^63, where it is exact"
+        reason = "x is in [-2^63, 2^63), checked above, where the cast truncates exactly as C's does"
     )]
     let value = x as i64;
     value
@@ -110,7 +116,7 @@ fn truncated(x: f64) -> i64 {
 
 // Behaviour reference: LuaJIT 2.1 lj_strfmt.c lj_strfmt_putfnum_uint @ 0ed218c5
 
-/// The 64-bit pattern `%X` prints: values from `2^63` wrap through `x - 2^64`.
+/// The 64-bit pattern `%X` prints: `x - 2^64` for an `x` from `2^63` up, else `x`, truncated.
 fn unsigned_bits(x: f64) -> u64 {
     let wrapped = if x >= 9_223_372_036_854_775_808.0 {
         x - 18_446_744_073_709_551_616.0
@@ -235,6 +241,35 @@ mod tests {
     }
 
     #[test]
+    fn integer_conversions_print_the_min_pattern_outside_their_domain() {
+        let min = "-9223372036854775808";
+        let two_63 = 9_223_372_036_854_775_808.0;
+        for x in [
+            f64::NAN,
+            f64::INFINITY,
+            f64::NEG_INFINITY,
+            two_63,
+            -two_63,
+            -2.0 * two_63,
+        ] {
+            assert_eq!(format(Conversion::Decimal, x), min, "{x}");
+        }
+        assert_eq!(format(Conversion::Decimal, -1.0e300), min);
+        let hex = Conversion::UpperHex { width: 2 };
+        for x in [
+            f64::NAN,
+            f64::INFINITY,
+            f64::NEG_INFINITY,
+            3.0 * two_63,
+            -two_63,
+            -1.0e300,
+        ] {
+            assert_eq!(format(hex, x), "8000000000000000", "{x}");
+        }
+        assert_eq!(format(hex, 2.0 * two_63), "00");
+    }
+
+    #[test]
     fn format_lays_out_each_conversion_like_c() {
         let rows: &[(Conversion, f64, &str)] = &[
             (Conversion::Decimal, -2.9, "-2"),
@@ -254,6 +289,11 @@ mod tests {
                 "FFFFFFFF",
             ),
             (Conversion::UpperHex { width: 2 }, -1.0, "FFFFFFFFFFFFFFFF"),
+            (
+                Conversion::UpperHex { width: 2 },
+                18_446_744_073_709_549_568.0,
+                "FFFFFFFFFFFFF800",
+            ),
         ];
         for (conversion, x, want) in rows {
             assert_eq!(format(*conversion, *x), *want, "{conversion:?} {x}");
