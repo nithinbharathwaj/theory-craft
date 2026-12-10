@@ -498,7 +498,7 @@ M0-16 is independent.
    **fallback mode**; the asset-mode gate turns on in M4.
 8. `repro` passes for every producer in `producers.toml`.
 
-### M1-01 · Data dump v0 (Lua)
+### M1-01 · Data dump v0 (Lua) · **Done** (#40)
 
 - **Deps:** impl M0-05, M0-20; gate M0-11. **Size:** M.
 - **Scope:** `harness/lua/dump_data.lua` (registered in `producers.toml`): constants, enums, tree `0_5` nodes (stats, PoB-parsed
