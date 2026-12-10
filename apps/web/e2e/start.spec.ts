@@ -1,7 +1,7 @@
-import AxeBuilder from "@axe-core/playwright";
 import { expect, test } from "@playwright/test";
 
 import { SMOKE_FIXTURES, readGolden } from "../scripts/fixtures.ts";
+import { expectAxeClean } from "./axe.ts";
 
 test.describe("start page", () => {
   test("offers New build and Import and passes axe", async ({ page }) => {
@@ -13,8 +13,7 @@ test.describe("start page", () => {
       /\/new\/class$/,
     );
     await expect(page.getByRole("button", { name: /^Monk Level 50/ })).toBeVisible();
-    const { violations } = await new AxeBuilder({ page }).analyze();
-    expect(violations.filter((v) => v.impact === "serious" || v.impact === "critical")).toEqual([]);
+    await expectAxeClean(page);
   });
 
   test("a pasted build code lands on Import with the format caption", async ({ page }) => {

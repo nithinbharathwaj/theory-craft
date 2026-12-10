@@ -1,18 +1,8 @@
-import AxeBuilder from "@axe-core/playwright";
 import { type Page, expect, test } from "@playwright/test";
 
 import { SMOKE_FIXTURES, UNSUPPORTED_LINE } from "../scripts/fixtures.ts";
 import { expectedRows } from "./expected.ts";
-
-async function expectNoSeriousViolations(page: Page): Promise<void> {
-  const { violations } = await new AxeBuilder({ page }).analyze();
-  const serious = violations.filter((v) => v.impact === "serious" || v.impact === "critical");
-  expect(
-    serious.flatMap((v) =>
-      v.nodes.map((n) => `${v.id}: ${n.target.join(" ")} ${n.failureSummary ?? ""}`),
-    ),
-  ).toEqual([]);
-}
+import { expectAxeClean } from "./axe.ts";
 
 function escapeRegExp(text: string): string {
   return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -23,7 +13,7 @@ async function importCode(page: Page, code: string): Promise<void> {
   await page.getByLabel("Build code or XML").fill(code);
   await expect(page.getByText("Path of Building code detected")).toBeVisible();
   await page.getByRole("button", { name: "Import build" }).click();
-  await expect(page.getByRole("heading", { name: "Build overview" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "Imported build" })).toBeVisible();
 }
 
 test.describe("import page", () => {
@@ -32,7 +22,7 @@ test.describe("import page", () => {
 
     await expect(page.getByRole("heading", { level: 1, name: "Import a build" })).toBeVisible();
     await expect(page.getByText("Early version")).toBeVisible();
-    await expectNoSeriousViolations(page);
+    await expectAxeClean(page);
   });
 
   test("an undecodable code shows the not-decodable error", async ({ page }) => {
@@ -52,11 +42,12 @@ test.describe("import page", () => {
 
     const diagnostics = page.getByRole("region", { name: "Diagnostics" });
     await expect(diagnostics).toContainText(UNSUPPORTED_LINE);
+    await diagnostics.getByRole("button", { name: "View all" }).click();
     await expect(diagnostics).toContainText("unparsed-mod");
     await expect(page.getByRole("complementary", { name: "Build stats" })).toContainText(
       "Limited support",
     );
-    await expectNoSeriousViolations(page);
+    await expectAxeClean(page);
   });
 });
 

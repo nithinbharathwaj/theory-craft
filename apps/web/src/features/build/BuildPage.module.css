@@ -7,13 +7,18 @@
 .content {
   display: grid;
   align-content: start;
-  gap: var(--tc-space-4);
-  width: min(var(--tc-size-contentMax), 100%);
-  padding: var(--tc-space-6);
+  justify-items: center;
+  padding: 28px 32px 32px;
 }
 
 @media (max-width: 1023px) {
   .layout {
     grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 767px) {
+  .content {
+    padding: var(--tc-space-4);
   }
 }
