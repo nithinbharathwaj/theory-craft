@@ -1,10 +1,17 @@
 import { z } from "zod";
 
+const FrameReporterSchema = z.object({ state: z.string() });
+
 export const TraceEventSchema = z.object({
   name: z.string(),
   ph: z.string(),
   dur: z.number().optional(),
-  args: z.object({ frame_reporter: z.object({ state: z.string() }).optional() }).optional(),
+  args: z
+    .object({
+      frame_reporter: FrameReporterSchema.optional(),
+      chrome_frame_reporter: FrameReporterSchema.optional(),
+    })
+    .optional(),
 });
 
 export type TraceEvent = z.infer<typeof TraceEventSchema>;
@@ -26,10 +33,12 @@ export interface TaskStats {
   readonly overBudget: number;
 }
 
+export type Verdict = "within budget" | "over budget" | "no frames recorded";
+
 export interface PerfSummary {
   readonly frames: FrameCounts;
   readonly tasks: Readonly<Record<BudgetedTask, TaskStats>>;
-  readonly withinBudget: boolean;
+  readonly verdict: Verdict;
 }
 
 const FRAME_STATES = {
@@ -45,7 +54,8 @@ function isFrameState(state: string): state is keyof typeof FRAME_STATES {
 function countFrames(events: readonly TraceEvent[]): FrameCounts {
   const counts = { presented: 0, partial: 0, dropped: 0 };
   for (const event of events) {
-    const state = event.args?.frame_reporter?.state;
+    const reporter = event.args?.chrome_frame_reporter ?? event.args?.frame_reporter;
+    const state = reporter?.state;
     if (event.name !== "PipelineReporter" || event.ph !== "b" || state === undefined) continue;
     if (isFrameState(state)) counts[FRAME_STATES[state]] += 1;
   }
@@ -72,9 +82,12 @@ export function summarizeTrace(events: readonly TraceEvent[], longMs: number): P
     Paint: taskStats(events, "Paint", longMs),
     Layerize: taskStats(events, "Layerize", longMs),
   };
+  const recorded = frames.presented + frames.partial + frames.dropped;
+  const withinBudget =
+    frames.dropped === 0 && BUDGETED_TASKS.every((t) => tasks[t].overBudget === 0);
   return {
     frames,
     tasks,
-    withinBudget: frames.dropped === 0 && BUDGETED_TASKS.every((t) => tasks[t].overBudget === 0),
+    verdict: recorded === 0 ? "no frames recorded" : withinBudget ? "within budget" : "over budget",
   };
 }

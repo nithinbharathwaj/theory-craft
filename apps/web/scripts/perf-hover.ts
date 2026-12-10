@@ -2,7 +2,7 @@ import { type Page, chromium } from "@playwright/test";
 import { parseArgs } from "node:util";
 import { z } from "zod";
 
-import { type TraceEvent, TraceEventSchema, summarizeTrace } from "./perfTrace.ts";
+import { type TraceEvent, TraceEventSchema, type Verdict, summarizeTrace } from "./perfTrace.ts";
 
 const TRACE_CATEGORIES = [
   "devtools.timeline",
@@ -62,6 +62,12 @@ async function hoverAcross(page: Page, cards: readonly Box[]): Promise<void> {
     await page.mouse.move(card.x + card.width / 2, card.y + card.height / 2, { steps: 12 });
   }
 }
+
+const EXIT_CODES = {
+  "within budget": 0,
+  "over budget": 1,
+  "no frames recorded": 2,
+} as const satisfies Record<Verdict, number>;
 
 const browser = await chromium.launch(
   values.browser === undefined ? {} : { executablePath: values.browser },
@@ -130,7 +136,7 @@ try {
       2,
     ),
   );
-  process.exitCode = summary.withinBudget ? 0 : 1;
+  process.exitCode = EXIT_CODES[summary.verdict];
 } finally {
   await browser.close();
 }
