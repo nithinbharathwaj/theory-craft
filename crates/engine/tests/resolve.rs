@@ -4,59 +4,28 @@
 // Tests may unwrap and panic (docs/standards/rust.md); clippy does not see helpers as tests.
 #![allow(clippy::unwrap_used, clippy::panic, clippy::indexing_slicing)]
 
-use std::collections::BTreeMap;
-use std::fs;
-use std::path::Path;
-use std::sync::LazyLock;
+mod common;
 
-use tc_build::{Build, Limits, WeaponSet};
+use tc_build::{Build, WeaponSet};
 use tc_core::RequestBudget;
 use tc_core::budget::{BudgetLimits, Counter};
-use tc_data::{GameData, Manifest, NodeId, NodeOptions};
+use tc_data::{NodeId, NodeOptions};
 use tc_engine::setup::{Setup, resolve};
 use tc_engine::{CalcError, InvalidBuild};
 
-static DATA: LazyLock<GameData> = LazyLock::new(|| {
-    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
-    let dir = fs::read_dir(&root)
-        .unwrap()
-        .map(|entry| entry.unwrap().path())
-        .find(|path| {
-            path.file_name()
-                .unwrap()
-                .to_str()
-                .unwrap()
-                .starts_with("pob-")
-        })
-        .unwrap();
-    let manifest = fs::read(dir.join("manifest.json")).unwrap();
-    let files: BTreeMap<String, Vec<u8>> = Manifest::parse(&manifest)
-        .unwrap()
-        .files
-        .into_iter()
-        .map(|entry| (entry.path.clone(), fs::read(dir.join(&entry.path)).unwrap()))
-        .collect();
-    GameData::load(&manifest, |path| files.get(path).map(Vec::as_slice)).unwrap()
-});
-
-const WITCH: &str = r#"classInternalId="1" ascendancyInternalId="""#;
+use common::{DATA, WITCH, Xml};
 
 /// A build whose active spec has the attributes `spec` and the child elements `children`, after
 /// the inactive specs `inactive`.
 fn build(spec: &str, children: &str, inactive: &[&str]) -> Build {
-    let mut specs: Vec<String> = inactive
-        .iter()
-        .map(|attrs| format!(r#"<Spec {attrs} nodes=""/>"#))
-        .collect();
-    specs.push(format!(
-        r#"<Spec treeVersion="0_5" {spec}>{children}</Spec>"#
-    ));
-    let xml = format!(
-        r#"<PathOfBuilding2><Build level="1" targetVersion="0_1"/><Tree activeSpec="{}">{}</Tree></PathOfBuilding2>"#,
-        specs.len(),
-        specs.concat()
-    );
-    Build::from_xml(xml.as_bytes(), &Limits::default()).unwrap()
+    let spec_children = children;
+    Xml {
+        spec,
+        spec_children,
+        inactive,
+        ..Xml::default()
+    }
+    .build()
 }
 
 fn resolved(build: &Build) -> Result<Setup<'static>, CalcError> {

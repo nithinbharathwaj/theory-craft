@@ -6,7 +6,7 @@
 use tc_core::model::{
     ActorConditionTag, ActorLink, Amount, ConditionTag, KeywordFlags, Limit, LimitMode, LuaTable,
     ModFlags, ModKind, ModName, ModValue, Modifier, MultiplierTag, MultiplierThresholdTag, Number,
-    OneOrList, OutputName, PercentStatTag, Source, TableKey, Tag, TagKind, VarId,
+    OneOrList, OutputName, PerStatTag, PercentStatTag, Source, TableKey, Tag, TagKind, VarId,
 };
 use tc_core::model::{Fallback, RawTag};
 
@@ -44,6 +44,11 @@ impl NewMod {
 
     pub(super) fn flags(mut self, flags: ModFlags) -> Self {
         self.0.flags = flags;
+        self
+    }
+
+    pub(super) fn keyword_flags(mut self, flags: KeywordFlags) -> Self {
+        self.0.keyword_flags = flags;
         self
     }
 
@@ -158,6 +163,11 @@ impl Multiplier {
         self
     }
 
+    pub(super) fn div(mut self, div: f64) -> Self {
+        self.0.div = Some(Number::Value(div));
+        self
+    }
+
     pub(super) fn actor(mut self, actor: ActorLink) -> Self {
         self.0.actor = Some(actor);
         self
@@ -179,6 +189,18 @@ pub(super) fn multiplier_threshold(name: &str, threshold: f64) -> TagKind {
         threshold: Amount::Value(Number::Value(threshold)),
         upper: false,
         equals: false,
+    }))
+}
+
+/// `{ type = "PerStat", stat = stat, div = div }`.
+pub(super) fn per_stat(stat: &str, div: f64) -> TagKind {
+    TagKind::PerStat(Box::new(PerStatTag {
+        actor: None,
+        stats: OneOrList::One(OutputName::from_pob(stat)),
+        div: Some(Number::Value(div)),
+        div_var: None,
+        limit: None,
+        base: None,
     }))
 }
 
