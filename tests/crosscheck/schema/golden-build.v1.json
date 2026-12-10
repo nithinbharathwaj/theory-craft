@@ -1,0 +1,88 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "golden-build.v1: golden/<level>/<id>/golden.json, PoB's outputs for one build (docs/design/crosscheck.md §5.1)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema", "pob", "input", "main_skill", "actors"],
+  "properties": {
+    "schema": { "const": "golden-build.v1" },
+    "pob": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["commit", "image", "harness_version", "tree_version"],
+      "properties": {
+        "commit": { "type": "string", "pattern": "^[0-9a-f]{40}$" },
+        "image": { "type": "string", "pattern": "^sha256:[0-9a-f]{64}$" },
+        "harness_version": { "type": "integer", "minimum": 1 },
+        "tree_version": { "type": "string", "pattern": "^[0-9]+_[0-9]+$" }
+      }
+    },
+    "input": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "level", "sha256"],
+      "properties": {
+        "id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$" },
+        "level": { "enum": ["L4", "L5"] },
+        "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" }
+      }
+    },
+    "main_skill": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["group", "skill_id", "part"],
+      "properties": {
+        "group": { "type": "integer", "minimum": 1 },
+        "skill_id": { "type": ["string", "null"], "minLength": 1 },
+        "part": { "type": ["integer", "null"], "minimum": 1 }
+      }
+    },
+    "actors": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["player", "minion"],
+      "properties": {
+        "player": { "$ref": "#/$defs/actor" },
+        "minion": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/actor" }] }
+      }
+    }
+  },
+  "$defs": {
+    "actor": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["output"],
+      "properties": { "output": { "$ref": "#/$defs/flat" } }
+    },
+    "flat": {
+      "description": "The flattened form (§3.4): typed path to leaf",
+      "type": "object",
+      "minProperties": 1,
+      "propertyNames": { "pattern": "^(/[^/]+)+$" },
+      "additionalProperties": { "$ref": "#/$defs/leaf" }
+    },
+    "leaf": {
+      "oneOf": [
+        { "type": ["number", "string", "boolean"] },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["$f"],
+          "properties": { "$f": { "enum": ["-0", "inf", "-inf", "nan"] } }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["$t"],
+          "properties": { "$t": { "const": "empty" } }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["$fn", "key"],
+          "properties": { "$fn": { "type": "string" }, "key": { "type": "string" } }
+        }
+      ]
+    }
+  }
+}

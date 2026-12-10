@@ -195,6 +195,9 @@ before starting and fails with a clear message.
 - Each argument is validated against that script's schema:
   - an ID matches `^[a-z0-9][a-z0-9._-]{0,63}$`;
   - a path is relative to `tests/crosscheck/fixtures` and is passed as `/in/<path>`;
+  - a fixture is a path, as above, to an L4 fixture named `<id>.toml`. The host validates it
+    (§4.1) and stages its JSON form instead of the file, as `/in/<path>` with `.toml` replaced
+    by `.json`;
   - an integer is within the stated bounds.
 
 **Run environment.**
@@ -380,6 +383,47 @@ paste = "Fireball 20/0  1"
 main = true
 ```
 
+- Every field above is required except `main`, which defaults to `false`; at most one skill is
+  `main`. `ascendancy = ""` means none. `config.input` maps PoB config option names to their
+  values. The file name is `<id>.toml`.
+- `scenario.lua` builds the scenario through PoB's own API, in this order, after `newBuild()`:
+  class, ascendancy, level, tree nodes (in the listed order), config, items, skills. Anything
+  PoB does not recognise is an error, never a silent skip: an unknown class, ascendancy, node,
+  config option or gem, a config value of the wrong type, an item PoB cannot parse, or a node
+  that cannot be connected.
+
+### 4.1 JSON form, input hash and inventory
+
+- **JSON form.** The host converts a fixture's TOML to JSON and validates it against
+  `fixture-l4.v1`. TOML integers must lie within ±2^53. The fixture's **canonical form** is the
+  nested canon encoding (§3.3) of that table, so an empty array or table becomes
+  `{"$t":"empty"}`.
+- **Input hash.** `input.sha256` in a fixture's goldens is the sha256 of its canonical form.
+  Comments and formatting are therefore not part of a fixture's identity.
+- **Staged file.** For a `fixture` argument (§2) the host stages the canonical encoding of
+  `{fixture = <the fixture>, pob = <pin>}`, where `<pin>` holds `commit`, `image` (the digest
+  only, `sha256:<hex>`), `harness_version` and `tree_version` from `harness/pob.lock.toml`. The
+  container cannot read the lock file, so the scripts copy `pob` from here into their goldens.
+- **Inventory.** `fixtures-inventory/fixtures.toml` lists every fixture once:
+
+  ```toml
+  schema = "fixtures.v1"
+
+  [[fixture]]
+  id = "empty-warrior-l1"
+  level = "L4"
+  status = "active"
+
+  [[fixture]]
+  id = "old-fixture-l1"
+  level = "L4"
+  status = "retired"
+  reason = "superseded by empty-warrior-l1"
+  ```
+
+  `status` is `active` or `retired`, and a retired fixture needs a `reason`. Unknown fields and
+  duplicate ids are errors.
+
 ## 5. Build golden files
 
 ### 5.1 `golden.json` (schema `golden-build.v1`)
@@ -389,7 +433,7 @@ main = true
 {
   "schema": "golden-build.v1",
   "pob": {"commit": "0ed218c5477844352ee8b1465ae895a64245a6e1", "image": "sha256:171dc3da232b8c874882e4ae3b3aa4a6e130a6c9450a31904b312435a6bf5daf", "harness_version": 1, "tree_version": "0_5"},
-  "input": {"id": "two-skill-fullDPS-l90", "level": "L4", "sha256": "0000000000000000000000000000000000000000000000000000000000000000"},
+  "input": {"id": "two-skill-fulldps-l90", "level": "L4", "sha256": "0000000000000000000000000000000000000000000000000000000000000000"},
   "main_skill": {"group": 1, "skill_id": "FireballPlayer", "part": null},
   "actors": {
     "player": {"output": {
@@ -408,6 +452,16 @@ main = true
 - Outputs are in flattened form (§3.4). A collection such as `SkillDPS` appears as `#n` entries in
   PoB's insertion order. A field PoB did not set is **absent**, which differs from `0`: entry `#1`
   above has no `source`, entry `#2` has `dps = 0`.
+- **Actors.** `player.output` is PoB's main player output after the build's calculation, without
+  its `Minion` table. `minion` is `{"output": …}` holding that table, PoB's minion output, or
+  `null` when the main skill has no minion. An output with no keys has no flattened form, so it
+  is an error (§3.4).
+- **Main skill.** `group` is the build's main socket group index, `skill_id` the granted effect id
+  of the main active skill and `part` its selected skill part; `skill_id` and `part` are `null`
+  when PoB has none.
+- **Bytes.** The file is compact JSON with no trailing newline. Members appear in the order of the
+  example, at every level. Strings and numbers are canon leaves (§3.1) and each `output` is the
+  flattened encoding (§3.4), so the same build always gives the same bytes.
 - Collection identity, ordering and **closure** are declared in `crates/core/stats/outputs.toml`
   (ADR-0001 §2). A prefix declared `closed = true` (for example `/SkillDPS`, `/MainHand`) admits no
   path PoB does not produce; an open prefix only produces advisory differences for extra paths.
@@ -425,10 +479,70 @@ main = true
 - It also holds the sorted multiset view (§3.5) as a separate field.
 - The multiset comparison is a **check**, not proof of equivalent ModDB state. ModDB semantics are
   proven at L0 (§8.2).
+- **Shape.** The file is the nested canon encoding (§3.3), with no trailing newline, of:
+
+  ```toml
+  schema = "golden-mods.v1"
+  input = { id = "empty-warrior-l1", level = "L4", sha256 = "<as in golden.json>" }
+
+  [actors.player]
+  layers = [{ mods = { Life = [{ name = "Life", type = "BASE", value = 12, flags = 0, keywordFlags = 0, source = "Base" }] } }]
+  sorted = [{ name = "Life", type = "BASE", value = 12, flags = 0, keywordFlags = 0, source = "Base" }]
+  ```
+
+  - `actors` holds `player` and `enemy`, and `minion` when `calcs.initEnv` created one. The
+    environment is a fresh `calcs.initEnv(build, "MAIN")`, built after the golden outputs.
+  - `layers[1]` is the actor's own DB and each following layer is the parent of the one before,
+    up to the DB without a parent.
+  - A layer's `mods` is the DB's table from mod name to that name's mods, in insertion order. A
+    mod is PoB's mod table as it is: its tags are its integer keys `#1..#n`, in order.
+  - `sorted` holds every mod of every layer, sorted by `canon.sort_mods`.
+  - Empty tables follow §3.1: a DB without mods has `mods = {"$t":"empty"}`, and so on.
 
 ### 5.3 `trace.json`
 
 Defined in §7.
+
+### 5.4 `build.xml`, regeneration and `MANIFEST.json`
+
+- **`build.xml`** is the XML PoB writes for the built scenario (`build:SaveDB`), byte for byte.
+  The framed stream (§2) allows no `.xml` output, so the container emits it as `build.xml.txt`
+  and the host renames it when it copies the goldens.
+- **The `golden` script** (`cargo xtask harness run golden L4/<id>.toml`, argument type
+  `fixture`) builds one fixture and emits `build.xml.txt`, `golden.json` and `mods.json` under
+  `.cache/harness/golden/L4/<id>/`. Nothing it writes is committed directly.
+- **Regeneration** (`cargo xtask crosscheck regen --level L4`) is a maintainer action:
+  1. it clears `.cache/harness/golden/` and runs `golden` once per `active` L4 fixture of
+     `fixtures-inventory/fixtures.toml`, in id order;
+  2. it validates every output: `golden.json` against `golden-build.v1` and `mods.json` against
+     `golden-mods.v1`; in both, `input` must name the fixture with the sha256 of its canonical
+     form (§4.1), and `pob` must equal the pin; `build.xml` must start with PoB's XML header;
+  3. only when every fixture passed, it copies the files to
+     `tests/crosscheck/golden/L4/<id>/` and removes the directories there of fixtures that are
+     no longer active;
+  4. it writes `golden/MANIFEST.json` (`cargo xtask crosscheck manifest` does this step alone).
+
+  Everything it writes is under locked paths (§1), so a regeneration PR needs an inventory
+  approval (§14.3). Goldens are never edited by hand.
+- **`golden/MANIFEST.json`** is JSON indented by two spaces, with a trailing newline:
+
+  ```json
+  {
+    "schema": "golden-manifest.v1",
+    "pob": {
+      "commit": "0ed218c5477844352ee8b1465ae895a64245a6e1",
+      "image": "sha256:171dc3da232b8c874882e4ae3b3aa4a6e130a6c9450a31904b312435a6bf5daf",
+      "harness_version": 1,
+      "tree_version": "0_5"
+    },
+    "files": {
+      "L4/empty-warrior-l1/build.xml": "<sha256 of the file>"
+    }
+  }
+  ```
+
+  `files` lists every regular file under `golden/` except the manifest itself, by its path
+  relative to `golden/`, in byte order. A symlink or a name that is not UTF-8 is an error.
 
 ## 6. Applicability and slices (`fixtures-inventory/slices/<name>.toml`)
 
@@ -1010,24 +1124,38 @@ schema = "producers.v1"
 name = "selftest-producer"
 kind = "container"
 script = "selftest_producer"
-outputs = ["target/repro-selftest/"]
+outputs = [".cache/harness/selftest_producer/"]
 since = "M0-11"
 
 [[producer]]
 name = "golden"
 kind = "container"
 script = "golden"
-outputs = ["golden/L4/", "golden/L5/"]
+outputs = [".cache/harness/golden/"]
+since = "M0-10"
+
+[[producer]]
+name = "golden-regen"
+kind = "host"
+command = "crosscheck regen --level L4"
+outputs = ["tests/crosscheck/golden/L4/"]
 since = "M0-10"
 
 [[producer]]
 name = "golden-manifest"
 kind = "host"
 command = "crosscheck manifest"
-outputs = ["golden/MANIFEST.json"]
+outputs = ["tests/crosscheck/golden/MANIFEST.json"]
 since = "M0-10"
 ```
 
+- `outputs` are the paths each producer **itself** writes, relative to the repository root. A
+  directory ends in `/`.
+- A container producer writes only through the framed stream (§2), so its `outputs` must lie under
+  its script's `outputs` in `scripts.toml`; a unit test checks this.
+- Host producers turn container outputs into committed paths: `golden-regen` validates the
+  `golden` outputs and copies them into `tests/crosscheck/golden/L4/`, renaming `build.xml.txt` to
+  `build.xml` (§5.4).
 - Producers of uncommitted cache data under `.cache/harness/` that a later stage reads (for
   example `dump_data`) are listed too.
 - A test fails if a `batch` script in `scripts.toml`, or an `xtask` command marked `produces`, writes

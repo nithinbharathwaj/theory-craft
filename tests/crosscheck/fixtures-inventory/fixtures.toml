@@ -1,0 +1,12 @@
+# Every crosscheck fixture, its level and status (docs/design/crosscheck.md §4.1).
+schema = "fixtures.v1"
+
+[[fixture]]
+id = "empty-sorceress-l90"
+level = "L4"
+status = "active"
+
+[[fixture]]
+id = "empty-warrior-l1"
+level = "L4"
+status = "active"
