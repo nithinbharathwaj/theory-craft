@@ -2,6 +2,7 @@
 
 use tc_core::budget::{BudgetLimits, Counter, RequestBudget};
 use tc_core::model::{Modifier, VarId};
+use tc_core::{ModSource, ParseResult};
 use tc_moddb::World;
 
 use crate::StageId;
@@ -271,11 +272,34 @@ impl<'a> StageCtx<'a> {
     ///
     /// [`CalcError::BudgetExceeded`].
     pub fn diagnose(&mut self, kind: DiagnosticKind) -> Result<(), CalcError> {
+        self.budget.reserve_bytes(kind.heap_bytes())?;
         let diagnostic = Diagnostic {
             invocation: self.invocation.clone(),
             kind,
         };
         self.state.report(diagnostic, self.budget)
+    }
+
+    /// Parses `line` with `source`, which charges the request's budget for its work.
+    ///
+    /// # Errors
+    ///
+    /// [`CalcError::BudgetExceeded`]; [`CalcError::ModSource`] with any other failure of the
+    /// source.
+    pub fn parse(
+        &mut self,
+        source: &dyn ModSource,
+        line: &str,
+    ) -> Result<Option<ParseResult>, CalcError> {
+        source
+            .parse(line, self.budget)
+            .map_err(|source| match source {
+                tc_core::Error::BudgetExceeded(exceeded) => CalcError::BudgetExceeded(exceeded),
+                source => CalcError::ModSource {
+                    stage: self.stage,
+                    source,
+                },
+            })
     }
 
     fn in_stage<T>(&self, result: Result<T, tc_moddb::Error>) -> Result<T, CalcError> {

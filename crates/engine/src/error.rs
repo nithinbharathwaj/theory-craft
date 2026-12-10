@@ -62,11 +62,58 @@ pub enum CalcError {
     /// The skill id cannot be an instance key field.
     #[error("skill id is not a valid instance key field")]
     InvalidSkillId,
+    /// The build cannot be calculated: PoB would refuse to load it, or the data has no tree for
+    /// it.
+    #[error("invalid build: {0}")]
+    InvalidBuild(InvalidBuild),
+    /// The mod source failed, other than by running out of budget.
+    #[error("mod source in {stage}")]
+    ModSource {
+        /// The stage that asked it.
+        stage: StageId,
+        /// What the source reported.
+        #[source]
+        source: tc_core::Error,
+    },
     /// The schedule's pass steps are out of order.
     #[error("schedule: {problem}")]
     Schedule {
         /// What is out of order.
         problem: ScheduleProblem,
+    },
+}
+
+/// Why a build cannot be calculated (design note 0003 §4).
+#[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
+#[non_exhaustive]
+pub enum InvalidBuild {
+    /// The game data has no tree of the active spec's version.
+    #[error("no tree data for version {version}")]
+    TreeUnavailable {
+        /// The spec's tree version.
+        version: &'static str,
+    },
+    /// The active spec's class is not a class of the tree; PoB aborts the load.
+    #[error("class {class} is not in the tree")]
+    UnknownClass {
+        /// The class's integer id.
+        class: u32,
+    },
+    /// The active spec's ascendancy is not one of its class's.
+    #[error("ascendancy is not one of the class's")]
+    UnknownAscendancy,
+    /// An inactive spec selects a class the tree does not have; PoB aborts the load.
+    #[error("inactive spec {index} selects a class that is not in the tree")]
+    InactiveSpecClass {
+        /// The spec's index among the inactive specs.
+        index: usize,
+    },
+    /// An inactive spec is on a tree version the game data does not have, so whether PoB can
+    /// load its class cannot be checked.
+    #[error("inactive spec {index} is on a tree the data does not have")]
+    InactiveSpecTree {
+        /// The spec's index among the inactive specs.
+        index: usize,
     },
 }
 
