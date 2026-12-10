@@ -9,3 +9,7 @@ explicits = "explicits"
 
 [default.extend-identifiers]
 PNGs = "PNGs"
+
+[default]
+# Build codes (base64 of zlib data, which starts "eJ") in fixtures and tests.
+extend-ignore-re = ['eJ[A-Za-z0-9+/_=-]{16,}']
