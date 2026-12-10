@@ -6,6 +6,7 @@ use std::fs;
 use std::io::Write;
 use std::path::PathBuf;
 use std::process::{Command, Output, Stdio};
+use std::sync::Mutex;
 use std::thread;
 use std::time::Duration;
 
@@ -40,6 +41,19 @@ fn repo_root() -> Result<PathBuf> {
         .context("no repository root")?
         .to_path_buf())
 }
+
+/// Held by the tests that write `.cache/harness/dump_data`, which share that directory.
+static DUMP_DATA: Mutex<()> = Mutex::new(());
+
+const DUMP_FILES: [&str; 7] = [
+    "constants.json",
+    "enums.json",
+    "classes.json",
+    "high_precision_mods.json",
+    "tree.json",
+    "nodes/part-000.jsonl",
+    "manifest.json",
+];
 
 /// Runs the batch `script` with `args` after removing its output directory, checks that stdout
 /// lists exactly `paths`, and returns the output directory.
@@ -226,16 +240,8 @@ fn check_manifest(manifest: &Value, nodes: &[Value]) -> Result<()> {
 #[test]
 #[ignore = "needs Docker and `cargo xtask pob fetch`"]
 fn dump_data_has_every_node_and_class() -> Result<()> {
-    let files = [
-        "constants.json",
-        "enums.json",
-        "classes.json",
-        "high_precision_mods.json",
-        "tree.json",
-        "nodes/part-000.jsonl",
-        "manifest.json",
-    ];
-    let dir = emitted("dump_data", &[], &files)?;
+    let _dump = DUMP_DATA.lock();
+    let dir = emitted("dump_data", &[], &DUMP_FILES)?;
     let read =
         |name: &str| -> Result<Value> { Ok(serde_json::from_slice(&fs::read(dir.join(name))?)?) };
 
@@ -278,10 +284,32 @@ fn dump_data_has_every_node_and_class() -> Result<()> {
     assert_eq!(names, expected);
     assert_eq!(manifest["counts"]["classes"], expected.len());
 
-    emitted("dump_data", &[], &files)?;
+    emitted("dump_data", &[], &DUMP_FILES)?;
     assert!(
         fs::read_to_string(dir.join("nodes/part-000.jsonl"))? == text,
         "node lines differ between two runs"
+    );
+    Ok(())
+}
+
+/// PLAN M1-02 at the pin: every mod of a fresh dump converts to the model and back to the same
+/// bytes, with no `UnexpectedShape` tag and flag tables equal to PoB's.
+#[test]
+#[ignore = "needs Docker and `cargo xtask pob fetch`"]
+fn model_roundtrip_converts_every_dumped_mod() -> Result<()> {
+    let _dump = DUMP_DATA.lock();
+    emitted("dump_data", &[], &DUMP_FILES)?;
+    let stdout = stdout_of(&["model-roundtrip"], "")?;
+    let lines: Vec<&str> = stdout.lines().collect();
+    assert_eq!(
+        lines.first().copied(),
+        Some("model-roundtrip: 13585 mods at the mod paths, 655 nested in them, 0 failures"),
+        "{stdout}"
+    );
+    assert!(lines.contains(&"  UnexpectedShape tags: 0 ()"), "{stdout}");
+    assert!(
+        lines.contains(&"  flag tables equal to PoB's both ways: 63 (KeywordFlag 30, ModFlag 33)"),
+        "{stdout}"
     );
     Ok(())
 }
