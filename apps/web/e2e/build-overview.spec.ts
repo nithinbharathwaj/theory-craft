@@ -1,10 +1,5 @@
-import AxeBuilder from "@axe-core/playwright";
 import { type Page, expect, test } from "@playwright/test";
-
-async function expectAxeClean(page: Page): Promise<void> {
-  const { violations } = await new AxeBuilder({ page }).analyze();
-  expect(violations.filter((v) => v.impact === "serious" || v.impact === "critical")).toEqual([]);
-}
+import { expectAxeClean } from "./axe.ts";
 
 async function createWitch(page: Page): Promise<void> {
   await page.goto("./new/details?class=witch&ascendancy=later&level=1");

@@ -1,8 +1,8 @@
-import AxeBuilder from "@axe-core/playwright";
 import { expect, test } from "@playwright/test";
 
 import { DISCLAIMER } from "../src/lib/project.ts";
 import { SUPPORT_URL } from "./env.ts";
+import { expectAxeClean } from "./axe.ts";
 
 test.describe("about page", () => {
   test("states the disclaimer verbatim and passes axe", async ({ page }) => {
@@ -10,8 +10,7 @@ test.describe("about page", () => {
 
     await expect(page.getByRole("heading", { level: 1, name: "About theory-craft" })).toBeVisible();
     await expect(page.getByRole("main").getByText(DISCLAIMER, { exact: true })).toBeVisible();
-    const { violations } = await new AxeBuilder({ page }).analyze();
-    expect(violations.filter((v) => v.impact === "serious" || v.impact === "critical")).toEqual([]);
+    await expectAxeClean(page);
   });
 
   test("has one support link in the page and one in the footer", async ({ page }) => {
