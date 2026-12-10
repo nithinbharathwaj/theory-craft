@@ -74,26 +74,38 @@ function urlFor(step: StepId, cls?: string, ascendancy?: string, level?: number)
   return `/new/${step}${search === "" ? "" : `?${search}`}`;
 }
 
+interface InvalidChoice {
+  readonly to: string;
+  readonly notice: keyof typeof NOTICES;
+}
+
+function invalidChoice(
+  step: StepId,
+  classes: readonly ClassInfo[],
+  params: URLSearchParams,
+): InvalidChoice | undefined {
+  const classSlug = params.get("class");
+  const cls = findClass(classes, classSlug);
+  if (cls === undefined) {
+    return step === "class" && classSlug === null
+      ? undefined
+      : { to: "/new/class", notice: "class" };
+  }
+  const ascendancySlug = params.get("ascendancy");
+  if (step === "class" || (step === "ascendancy" && ascendancySlug === null)) return undefined;
+  return findAscendancy(cls, ascendancySlug) === undefined
+    ? { to: urlFor("ascendancy", slug(cls.name)), notice: "ascendancy" }
+    : undefined;
+}
+
 export function NewBuildFlow() {
   const { step } = useParams();
   const [params] = useSearchParams();
   const { list, retry } = useClasses();
   if (!isStep(step)) return <Navigate to="/new/class" replace />;
-  if (list.status === "ready" && step !== "class") {
-    const cls = findClass(list.classes, params.get("class"));
-    if (cls === undefined) {
-      return <Navigate to="/new/class" replace state={{ notice: "class" }} />;
-    }
-    const ascendancy = findAscendancy(cls, params.get("ascendancy"));
-    if (step === "details" && ascendancy === undefined) {
-      return (
-        <Navigate
-          to={urlFor("ascendancy", slug(cls.name))}
-          replace
-          state={{ notice: "ascendancy" }}
-        />
-      );
-    }
+  const invalid = list.status === "ready" ? invalidChoice(step, list.classes, params) : undefined;
+  if (invalid !== undefined) {
+    return <Navigate to={invalid.to} replace state={{ notice: invalid.notice }} />;
   }
   return <Flow step={step} list={list} retry={retry} />;
 }
@@ -159,6 +171,7 @@ function Flow({ step, list, retry }: FlowProps) {
   if (selection.key !== selectionKey) {
     setSelection({ key: selectionKey, value: initial });
     setErrors({});
+    setFailure(undefined);
   }
   const selected = selection.key === selectionKey ? selection.value : initial;
 
@@ -185,7 +198,15 @@ function Flow({ step, list, retry }: FlowProps) {
 
   const advance = (value: string | undefined) => {
     if (list.status !== "ready") return;
-    if (value === undefined) {
+    const resolved =
+      value === undefined
+        ? undefined
+        : step === "class"
+          ? findClass(classes, value)
+          : cls === undefined
+            ? undefined
+            : findAscendancy(cls, value);
+    if (value === undefined || resolved === undefined) {
       setErrors({
         choice:
           step === "class"
@@ -263,7 +284,11 @@ function Flow({ step, list, retry }: FlowProps) {
     navigate(
       previous === "class"
         ? urlFor("class", params.get("class") ?? undefined)
-        : urlFor("ascendancy", params.get("class") ?? undefined),
+        : urlFor(
+            "ascendancy",
+            params.get("class") ?? undefined,
+            params.get("ascendancy") ?? undefined,
+          ),
     );
   };
 
