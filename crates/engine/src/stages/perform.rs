@@ -6,11 +6,15 @@
 // calcs.defence (line 3451); CalcSetup.lua calcs.initEnv § the default main skill
 // (lines 2483-2494) @ 0ed218c5
 
+mod attributes;
+
 use std::fmt;
 
 use tc_core::budget::RequestBudget;
 
 use crate::{ActorRef, CalcError, CheckpointId, Schedule, Scope, SkillRef, Stage};
+
+pub use self::attributes::Attributes;
 
 /// The checkpoint after the defence stages, per actor: PoB's `calcs.defence` exit.
 pub const AFTER_DEFENCE: CheckpointId = CheckpointId::new("AfterDefence");
