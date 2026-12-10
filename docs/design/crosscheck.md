@@ -1167,29 +1167,46 @@ round-trips:
 
 - The **inventory** is the set of records implied by `fixtures-inventory/` (fixtures and slices)
   together with the L0 to L3 golden ids. Each inventory item carries the sha256 of its input.
+  Precisely, one side's inventory holds:
+  - each **item**, keyed by level and id (a fixture id, or an L0 to L3 golden id), with its eval
+    kind, the sha256 of its input and the sha256 of its goldens;
+  - each **slice**, keyed by name, with the sha256 of its file;
+  - the **scoring policy**: the sha256 of each policy file, whole. The policy files are exactly
+    `tolerance.toml`, `numerics-exceptions.toml`, `known-divergences.toml`,
+    `crates/core/stats/outputs.toml` (closed prefixes) and `meta/dispatch.toml`. A file that
+    scoring starts to read joins this list in the same change.
 - The gate (§14) performs two named runs, both with the candidate engine and both scored by the
   **BASE comparator and BASE schema versions**:
 
-| Run | Inputs, data, goldens, inventory | Purpose |
+| Run | Inputs, data, goldens, inventory, scoring policy | Purpose |
 |---|---|---|
 | `regression` | **BASE** | Did the candidate engine break anything that passed? |
 | `proposed` | the PR's, after schema validation | What will the new baseline be? |
 
+- **Policy per run.** The `regression` run is always scored with BASE's scoring policy and the
+  `proposed` run with the PR's. A PR that loosens a tolerance therefore cannot hide a regression:
+  the loosened policy scores only the `proposed` run.
 - **Regression rule** (on the `regression` run only): a BASE `PASS` record that is now `FAIL`,
   `MISSING`, `PRESENT`, `SKIP`, `EXCLUDED`, `DIVERGENCE`, `ERROR` or absent. Any regression needs a
   **regression approval** bound to the head SHA and the regression set hash (§14.3).
 - **Baseline rule** (on the `proposed` run): the PR's committed `baseline/**` must equal the
   `proposed` run's records exactly.
 - **Inventory changes** are differences between BASE and PR inventory: added, retired or changed
-  fixtures, slices, exclusions and goldens. They need an **inventory approval** (§14.3). They are listed, with
-  their `proposed`-run status, and never count as improvements.
+  fixtures, slices, exclusions, goldens and scoring policy. Precisely: an item or slice only the PR
+  has (added) or only BASE has (retired); an item whose eval kind, input sha256 or golden sha256
+  differs, or a slice whose sha256 differs (changed); a policy file only one side has, or whose
+  sha256 differs. They need an **inventory approval** (§14.3). They are listed, with their
+  `proposed`-run status, and never
+  count as improvements.
 - **Same-id input change.** A fixture whose id is unchanged but whose input sha256 changed is an
   inventory change. Its `regression` record uses the BASE input; its `proposed` record uses the new
   input. Both are reported.
 - **Approvals are independent.** An inventory approval covers inventory changes only. It never
   approves a regression in the `regression` run; that always needs a regression approval as well.
 - When the PR changes no inputs, data, goldens or inventory, the two runs are identical and the gate
-  runs once.
+  runs once. Precisely: BASE's and the PR's inventories are equal and so are the sha256 of the game
+  data each run mounts. Otherwise both runs are selected, each from its own side's inventory; on
+  either side only items whose eval kind BASE supports are selected (§14.5).
 - **Pin bumps.** A `pob-bump` PR may not change engine code (guard). Its `regression` run is
   therefore expected to be unchanged. Its `proposed` run (new data and goldens) is reported as
   **new-pin expectation changes**, separately.
