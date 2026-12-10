@@ -4,13 +4,15 @@
 //! active config set. Skills and items stay as raw elements until they are typed.
 //!
 //! Reading gives the result PoB2's loader gives, including where it is lenient: it clamps the
-//! level and the active spec index, reads any digit runs as a node list, and skips config entries
-//! it cannot read. It fails closed, with a [`BuildError`] and never a guess, where PoB2 itself
+//! level and the active spec index, reads numbers with Lua's `tonumber`, reads any digit runs as
+//! a node list, and skips config entries it cannot read. It fails closed, with a [`BuildError`] and never a guess, where PoB2 itself
 //! fails or its result is not modelled: an unknown or unsupported passive tree version, a missing
 //! field PoB2 cannot load without, or a feature not covered yet (jewel sockets, mastery effects).
 
 use std::collections::BTreeMap;
 use std::str::FromStr;
+
+use tc_core::calc::pob_math::lua::{Scalar, tonumber};
 
 pub use config::{ConfigSet, ConfigValue, CustomModBlock};
 
@@ -148,11 +150,12 @@ impl Level {
         self.0
     }
 
-    /// Reads a saved level as PoB2 does: a missing or blank level is 1, and others are clamped to
-    /// 1 to 100. A level still fractional after clamping is not modelled.
+    /// Reads a saved level as PoB2 does: a level Lua's `tonumber` reads as nil is 1, and others
+    /// are clamped to 1 to 100. A level that is NaN, or still fractional after clamping, is not
+    /// modelled.
     // Behaviour reference: src/Modules/Build.lua Load § characterLevel @ 0ed218c5
     fn read(text: Option<&str>) -> Result<Self, BuildError> {
-        let level = lua_number(text, "Build", "level")?.unwrap_or(1.0);
+        let level = lua_number(text).unwrap_or(1.0);
         position(level.clamp(1.0, 100.0), 100)
             .and_then(|level| u8::try_from(level).ok())
             .map(Self)
@@ -268,8 +271,11 @@ fn active_spec(tree: &Element) -> Result<PassiveSpec, BuildError> {
         .ok()
         .filter(|&n| n > 0)
         .ok_or(BuildError::MissingElement { element: "Spec" })?;
-    let requested = lua_number(attr(tree, "activeSpec"), "Tree", "activeSpec")?.unwrap_or(1.0);
-    let index = position(requested.min(f64::from(last)), specs.len())
+    let requested = lua_number(attr(tree, "activeSpec")).unwrap_or(1.0);
+    // A NaN index is not modelled (and Rust's `min` would drop it).
+    let index = (!requested.is_nan())
+        .then(|| requested.min(f64::from(last)))
+        .and_then(|requested| position(requested, specs.len()))
         .ok_or(invalid("Tree", "activeSpec"))?;
     for (n, spec) in (1..).zip(&specs) {
         if n != index {
@@ -453,22 +459,10 @@ fn node_list(
         .collect()
 }
 
-/// Lua's `tonumber` on an optional attribute: `None` where Lua gives nil (no attribute, or blank
-/// text), else the number. Text outside the syntax read here is an error, not a guess.
-// TODO(M0-15): use `tc_core::calc::pob_math::lua::tonumber` once it lands, so that hex and any
-// other syntax Lua accepts read as Lua reads them instead of failing.
-fn lua_number(
-    text: Option<&str>,
-    element: &'static str,
-    field: &'static str,
-) -> Result<Option<f64>, BuildError> {
-    let Some(text) = text.filter(|t| !t.trim_matches(is_lua_space).is_empty()) else {
-        return Ok(None);
-    };
-    match text.trim_matches(is_lua_space).parse::<f64>() {
-        Ok(n) if n.is_finite() => Ok(Some(n)),
-        _ => Err(invalid(element, field)),
-    }
+/// Lua's `tonumber` on an optional attribute: `None` where Lua gives nil, including for a
+/// missing attribute.
+fn lua_number(text: Option<&str>) -> Option<f64> {
+    text.and_then(|text| tonumber(Scalar::String(text.as_bytes())))
 }
 
 /// The integer `1..=len` equal to `value`, if any: Lua's lookup of a list item by a number key.
