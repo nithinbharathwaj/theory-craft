@@ -246,9 +246,9 @@ Depends on all of the above.
 - **CI:** the `web-art` job caches the art (keyed on `art.lock.json`), runs `pnpm art`, then
   `e2e/art.spec.ts` with `TC_EXPECT_ART=1`.
 - **`pnpm perf:hover`** (in `apps/web`) records the same hover check headlessly in Chromium
-  (1440×900, 4× CPU throttle, 5s). Start a server first: `pnpm build && pnpm preview`. It reports
+  (1440×900, 4× CPU throttle, 5s). Start a server first: `TC_BASE_PATH=/theory-craft/ pnpm build && pnpm preview` (port 4173, the default `--url`; a build without `TC_BASE_PATH` serves at `/`, where the router does not match). It reports
   dropped frames and Paint and Layerize tasks over 8 ms (long tasks). Exit codes: 0 within budget,
-  1 over budget, 2 no frames recorded.
+  1 over budget, 2 no frames recorded. Any other failure (server not running, page not loaded) also exits 1, so read the output before treating 1 as over budget.
 - **Result:** headless runs report dropped frames. They come from the two backdrop-blur strips
   (top bar and status bar) under CPU compositing. The manual GPU check is still pending.
 - **Size:** about 400 lines plus baselines.
