@@ -5,10 +5,10 @@ mod base;
 mod character;
 mod config;
 mod custom_mods;
-mod new_mod;
+pub(in crate::stages) mod new_mod;
 mod prune;
 mod resolve;
-mod tables;
+pub(in crate::stages) mod tables;
 mod tree;
 mod walk;
 
