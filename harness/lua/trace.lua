@@ -1,8 +1,9 @@
--- Trace writer (docs/design/crosscheck.md §7.1, §7.2): `trace.lua /in/L4/<id>.json` builds the
--- staged fixture as golden.lua does, then recalculates it once more under lib/trace.lua, capturing
--- at the points of meta/capture_points.toml (staged by the host as /in/meta/capture_points.json),
--- and emits trace.json and the traced golden.json under .cache/harness/trace/L4/<id>/. The trace
--- records the sha256 of the staged capture points, so an install can tell a stale trace.
+-- Trace writer (docs/design/crosscheck.md §7.1, §7.2): `trace.lua /in/L4/<id>.json` builds,
+-- saves and reloads the staged fixture as golden.lua does, then recalculates the loaded build once
+-- more under lib/trace.lua, capturing at the points of meta/capture_points.toml (staged by the
+-- host as /in/meta/capture_points.json), and emits trace.json and the traced golden.json under
+-- .cache/harness/trace/L4/<id>/. The trace records the sha256 of the staged capture points, so
+-- an install can tell a stale trace.
 --
 -- It fails unless the trace is complete (every value in every traced output is explained by a
 -- recorded write) and valid (the traced golden.json equals the untraced one byte for byte).
@@ -23,7 +24,7 @@ local points_file = assert(io.open("/in/meta/capture_points.json", "rb"))
 local points_json = points_file:read("*a")
 points_file:close()
 local points = assert(canon.decode(points_json).point, "capture_points.json lists no point")
-scenario.build(staged.fixture)
+scenario.build_loaded(staged.fixture)
 local untraced = golden_build.json(staged.pob, input, build.calcsTab.mainEnv)
 
 -- The recalculation that a changed build gets, without the UI around it.
