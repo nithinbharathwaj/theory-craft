@@ -52,11 +52,17 @@ describe("createBuildStore", () => {
   });
 
   it("importBuild stores the result under a new id", async () => {
-    const store = createBuildStore({ engine: fakeEngine(), newId: () => "b1" });
+    const store = createBuildStore({ engine: fakeEngine(), newId: () => "b1", now: () => 42 });
 
     const build = await store.getState().importBuild(BUILD);
 
-    expect(build).toEqual({ id: "b1", origin: "import", input: BUILD, result: RESULT });
+    expect(build).toEqual({
+      id: "b1",
+      origin: "import",
+      input: BUILD,
+      result: RESULT,
+      createdAt: 42,
+    });
     expect(store.getState()).toMatchObject({ build, engineStatus: "ready" });
   });
 
@@ -152,7 +158,7 @@ describe("createBuildStore", () => {
         return Promise.resolve(RESULT);
       },
     });
-    const store = createBuildStore({ engine, newId: () => "n1" });
+    const store = createBuildStore({ engine, newId: () => "n1", now: () => 42 });
     const character = { classId: 1, ascendancy: "Witch1", level: 50 };
 
     const build = await store.getState().createBuild({ ...character, name: "Fire witch" });
@@ -165,6 +171,7 @@ describe("createBuildStore", () => {
       name: "Fire witch",
       input,
       result: RESULT,
+      createdAt: 42,
       character: { className: "Witch", ascendancyName: "Infernalist", level: 50 },
     });
     expect(store.getState()).toMatchObject({ build, engineStatus: "ready" });

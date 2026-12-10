@@ -19,6 +19,7 @@ interface BuildRecord {
   readonly id: string;
   readonly input: BuildText;
   readonly result: CalcResult;
+  readonly createdAt: number;
 }
 
 export interface ImportedBuild extends BuildRecord {
@@ -61,11 +62,13 @@ interface Prepared<B extends LoadedBuild> {
 export interface BuildStoreDeps {
   readonly engine: EngineClient;
   readonly newId?: () => string;
+  readonly now?: () => number;
 }
 
 export function createBuildStore({
   engine,
   newId = () => crypto.randomUUID().slice(0, 8),
+  now = Date.now,
 }: BuildStoreDeps): StoreApi<BuildState> {
   let latest = 0;
   const begin = (): (() => boolean) => {
@@ -129,7 +132,13 @@ export function createBuildStore({
         calculate(() =>
           Promise.resolve({
             input,
-            build: (result) => ({ id: newId(), origin: "import", input, result }),
+            build: (result) => ({
+              id: newId(),
+              origin: "import",
+              input,
+              result,
+              createdAt: now(),
+            }),
           }),
         ),
       classes: () => engine.classes(),
@@ -155,6 +164,7 @@ export function createBuildStore({
               name,
               input,
               result,
+              createdAt: now(),
               character: identity,
             }),
           };
