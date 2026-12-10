@@ -47,12 +47,13 @@ pub enum BuildInput<'a> {
 }
 
 /// Calculates the build `input` on `data` within `budget`, parsing mod lines with the data's
-/// oracle parse table. Decoding and parsing are bounded by [`Limits::default`].
+/// oracle parse table. Decoding and parsing are bounded by [`Limits::default`], and the one
+/// `budget` meters the whole request: import, setup, the schedule and the projection.
 ///
 /// # Errors
 ///
-/// [`Error::Build`] when the code or XML is rejected; [`Error::Calc`] when the calculation
-/// stops.
+/// [`Error::Build`] when the code or XML is rejected or exhausts the budget; [`Error::Calc`]
+/// when the calculation stops.
 pub fn calculate(
     data: &GameData,
     input: BuildInput<'_>,
@@ -60,9 +61,9 @@ pub fn calculate(
 ) -> Result<Calculation, Error> {
     let limits = Limits::default();
     let build = match input {
-        BuildInput::Xml(xml) => Build::from_xml(xml.as_bytes(), &limits),
+        BuildInput::Xml(xml) => Build::from_xml(xml.as_bytes(), &limits, budget),
         BuildInput::Code(code) => {
-            decode(code, &limits).and_then(|xml| Build::from_xml(&xml, &limits))
+            decode(code, &limits, budget).and_then(|xml| Build::from_xml(&xml, &limits, budget))
         }
     }
     .map_err(Error::Build)?;

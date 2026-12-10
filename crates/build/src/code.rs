@@ -9,6 +9,8 @@ use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE;
 use flate2::Compression;
 use flate2::read::{GzDecoder, ZlibDecoder};
+use tc_core::RequestBudget;
+use tc_core::budget::Counter;
 
 use crate::{BuildError, Limits};
 
@@ -18,28 +20,45 @@ const INFLATE_CHUNK: usize = 32 * 1024;
 /// The first two bytes of a gzip member.
 const GZIP_MAGIC: [u8; 2] = [0x1f, 0x8b];
 
-/// Decodes a build code into build XML bytes, enforcing `limits` while inflating.
+/// The stage [`decode`] names when it exhausts the request budget.
+const STAGE: &str = "import.code";
+
+/// Decodes a build code into build XML bytes, enforcing `limits` while inflating and charging
+/// `budget` as stage `import.code`.
+///
+/// The decoded bytes and every growth of the output are reserved as memory before they are
+/// allocated, and each inflated chunk is charged to [`Counter::InflateBytes`] before it is kept.
 ///
 /// # Errors
 ///
 /// [`BuildError::CodeTooLarge`], [`BuildError::Corrupt`], [`BuildError::Truncated`],
-/// [`BuildError::XmlTooLarge`] or [`BuildError::OutOfMemory`].
+/// [`BuildError::XmlTooLarge`], [`BuildError::OutOfMemory`] or [`BuildError::BudgetExceeded`].
 ///
 /// ```
+/// use tc_core::RequestBudget;
+///
 /// let code = tc_build::encode(b"<PathOfBuilding2/>");
-/// let xml = tc_build::decode(&code, &tc_build::Limits::default())?;
+/// let xml = tc_build::decode(&code, &tc_build::Limits::default(), &mut RequestBudget::default())?;
 /// assert_eq!(xml, b"<PathOfBuilding2/>");
 /// # Ok::<(), tc_build::BuildError>(())
 /// ```
 // Behaviour reference: src/Classes/ImportTab.lua importCodeHandle § base64 and Inflate @ 0ed218c5
-pub fn decode(code: &str, limits: &Limits) -> Result<Vec<u8>, BuildError> {
+pub fn decode(
+    code: &str,
+    limits: &Limits,
+    budget: &mut RequestBudget,
+) -> Result<Vec<u8>, BuildError> {
     if code.len() > limits.max_code_bytes {
         return Err(BuildError::CodeTooLarge {
             len: code.len(),
             max: limits.max_code_bytes,
         });
     }
-    inflate(&decode_base64(code), limits.max_xml_bytes)
+    let outer = budget.enter_stage(STAGE);
+    let decoded =
+        decode_base64(code, budget).and_then(|bytes| inflate(&bytes, limits.max_xml_bytes, budget));
+    budget.enter_stage(outer);
+    decoded
 }
 
 /// Encodes build XML as a build code, in the form PoB2 writes: zlib, then padded URL-safe base64.
@@ -56,10 +75,14 @@ pub fn encode(xml: &[u8]) -> String {
 }
 
 /// Decodes base64 leniently: characters outside both alphabets are skipped, and bits left over
-/// after the last whole byte are dropped. Never fails.
+/// after the last whole byte are dropped. Fails only when the output cannot be reserved.
 // Behaviour reference: runtime/lua/base64.lua decode @ 0ed218c5
-fn decode_base64(code: &str) -> Vec<u8> {
-    let mut out = Vec::with_capacity(code.len() / 4 * 3 + 2);
+fn decode_base64(code: &str, budget: &mut RequestBudget) -> Result<Vec<u8>, BuildError> {
+    let capacity = code.len() / 4 * 3 + 2;
+    budget.reserve_bytes(capacity)?;
+    let mut out = Vec::new();
+    out.try_reserve_exact(capacity)
+        .map_err(|_| BuildError::OutOfMemory)?;
     let (mut bits, mut pending) = (0u32, 0u32);
     for sextet in code.bytes().filter_map(sextet) {
         bits = (bits << 6) | u32::from(sextet);
@@ -70,7 +93,7 @@ fn decode_base64(code: &str) -> Vec<u8> {
             bits &= (1 << pending) - 1;
         }
     }
-    out
+    Ok(out)
 }
 
 /// The 6-bit value of a base64 character in either alphabet.
@@ -86,38 +109,58 @@ fn sextet(c: u8) -> Option<u8> {
 }
 
 /// Inflates a zlib or gzip stream, chosen by its header as PoB2 does, failing as soon as the
-/// output would exceed `max_out` bytes.
+/// output would exceed `max_out` bytes or `budget`.
 // Behaviour reference: src/_SimpleGraphic.def.lua Inflate @ 0ed218c5
-fn inflate(input: &[u8], max_out: usize) -> Result<Vec<u8>, BuildError> {
+fn inflate(
+    input: &[u8],
+    max_out: usize,
+    budget: &mut RequestBudget,
+) -> Result<Vec<u8>, BuildError> {
     if input.starts_with(&GZIP_MAGIC) {
-        drain_bounded(GzDecoder::new(input), max_out)
+        drain_bounded(GzDecoder::new(input), max_out, budget)
     } else {
-        drain_bounded(ZlibDecoder::new(input), max_out)
+        drain_bounded(ZlibDecoder::new(input), max_out, budget)
     }
 }
 
-/// Reads `decoder` to its end in fixed chunks, never holding more than `max_out` bytes.
-fn drain_bounded(mut decoder: impl Read, max_out: usize) -> Result<Vec<u8>, BuildError> {
+/// Reads `decoder` to its end in fixed chunks, never holding more than `max_out` bytes, and
+/// charging each chunk to [`Counter::InflateBytes`] before it is kept.
+fn drain_bounded(
+    mut decoder: impl Read,
+    max_out: usize,
+    budget: &mut RequestBudget,
+) -> Result<Vec<u8>, BuildError> {
     let mut out = Vec::new();
     let mut chunk = [0u8; INFLATE_CHUNK];
     loop {
         match decoder.read(&mut chunk) {
             Ok(0) => return Ok(out),
-            Ok(n) => append_bounded(&mut out, chunk.get(..n).unwrap_or_default(), max_out)?,
+            Ok(n) => {
+                budget.charge_iter(Counter::InflateBytes, n)?;
+                let data = chunk.get(..n).unwrap_or_default();
+                append_bounded(&mut out, data, max_out, budget)?;
+            }
             Err(e) if e.kind() == ErrorKind::UnexpectedEof => return Err(BuildError::Truncated),
             Err(_) => return Err(BuildError::Corrupt),
         }
     }
 }
 
-/// Appends `data` to `out`, growing it at most to `max_out` bytes of capacity.
-fn append_bounded(out: &mut Vec<u8>, data: &[u8], max_out: usize) -> Result<(), BuildError> {
+/// Appends `data` to `out`, growing it at most to `max_out` bytes of capacity and reserving the
+/// whole new buffer from `budget` first, since the old one lives until it is copied.
+fn append_bounded(
+    out: &mut Vec<u8>,
+    data: &[u8],
+    max_out: usize,
+    budget: &mut RequestBudget,
+) -> Result<(), BuildError> {
     let needed = out.len() + data.len();
     if needed > max_out {
         return Err(BuildError::XmlTooLarge { max: max_out });
     }
     if needed > out.capacity() {
         let target = out.capacity().saturating_mul(2).clamp(needed, max_out);
+        budget.reserve_bytes(target)?;
         out.try_reserve_exact(target - out.len())
             .map_err(|_| BuildError::OutOfMemory)?;
     }
@@ -129,17 +172,43 @@ fn append_bounded(out: &mut Vec<u8>, data: &[u8], max_out: usize) -> Result<(), 
 mod tests {
     use super::*;
 
+    use tc_core::budget::BudgetLimits;
+
+    fn decode(code: &str, limits: &Limits) -> Result<Vec<u8>, BuildError> {
+        super::decode(code, limits, &mut RequestBudget::default())
+    }
+
+    fn decode_base64(code: &str) -> Vec<u8> {
+        super::decode_base64(code, &mut RequestBudget::default()).unwrap()
+    }
+
     #[test]
     fn output_capacity_never_exceeds_the_cap() {
         let mut out = Vec::new();
+        let budget = &mut RequestBudget::default();
         for _ in 0..10 {
-            append_bounded(&mut out, &[0; 7], 70).unwrap();
+            append_bounded(&mut out, &[0; 7], 70, budget).unwrap();
             assert!(out.capacity() <= 70);
         }
         assert!(matches!(
-            append_bounded(&mut out, &[0], 70),
+            append_bounded(&mut out, &[0], 70, budget),
             Err(BuildError::XmlTooLarge { max: 70 })
         ));
+    }
+
+    #[test]
+    fn append_bounded_reserves_each_new_buffer_before_growing() {
+        let mut out = Vec::new();
+        let budget = &mut RequestBudget::new(BudgetLimits::default().with(Counter::Memory, 24));
+        append_bounded(&mut out, &[0; 8], 1000, budget).unwrap();
+        append_bounded(&mut out, &[0; 8], 1000, budget).unwrap();
+        assert_eq!(budget.used(Counter::Memory), 8 + 16);
+        let err = append_bounded(&mut out, &[0; 8], 1000, budget).unwrap_err();
+        let BuildError::BudgetExceeded(exceeded) = err else {
+            panic!("{err:?}");
+        };
+        assert_eq!(exceeded.counter, Counter::Memory);
+        assert_eq!((out.len(), out.capacity()), (16, 16));
     }
 
     #[test]

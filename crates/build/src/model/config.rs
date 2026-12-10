@@ -2,7 +2,10 @@
 
 use std::collections::BTreeMap;
 
-use super::{attr, elements, invalid, is_lua_space, lua_number, required};
+use tc_core::RequestBudget;
+use tc_core::budget::{reserve_btree_entry, reserve_vec};
+
+use super::{attr, elements, invalid, is_lua_space, lua_number, owned, required};
 use crate::{BuildError, Element, Node};
 
 /// A config set: the inputs, placeholders and custom modifier blocks.
@@ -87,7 +90,10 @@ impl CustomModBlock {
 /// Anything else inside `Config` (entries in the format before sets, or text) leaves a gap in
 /// PoB2's set order, after which it skips moving legacy custom mods; that is not modelled.
 // Behaviour reference: src/Classes/ConfigTab.lua Load § configSetOrderList, legacy migration @ 0ed218c5
-pub(super) fn active_config_set(config: &Element) -> Result<ConfigSet, BuildError> {
+pub(super) fn active_config_set(
+    config: &Element,
+    budget: &mut RequestBudget,
+) -> Result<ConfigSet, BuildError> {
     let mut sets: Vec<(f64, LoadedSet)> = Vec::new();
     for child in &config.children {
         let Node::Element(child) = child else {
@@ -102,13 +108,16 @@ pub(super) fn active_config_set(config: &Element) -> Result<ConfigSet, BuildErro
             .filter(|id| !id.is_nan())
             .ok_or(invalid("ConfigSet", "id"))?
             + 0.0;
-        let set = config_set(child)?;
+        let set = config_set(child, budget)?;
         match sets
             .iter_mut()
             .find(|(seen, _)| seen.total_cmp(&id).is_eq())
         {
             Some(slot) => slot.1 = set,
-            None => sets.push((id, set)),
+            None => {
+                reserve_vec(&mut sets, 1, budget)?;
+                sets.push((id, set));
+            }
         }
     }
     if sets.is_empty() {
@@ -150,7 +159,7 @@ fn choose_active(config: &Element, sets: Vec<(f64, LoadedSet)>) -> Result<Config
 /// Reads a config set. A block whose content is an element holds a Lua table, not text: PoB2
 /// fails building mods from it when it is enabled and the table has children.
 // Behaviour reference: src/Classes/ConfigTab.lua Load § CustomModifierBlock, BuildModList @ 0ed218c5
-fn config_set(element: &Element) -> Result<LoadedSet, BuildError> {
+fn config_set(element: &Element, budget: &mut RequestBudget) -> Result<LoadedSet, BuildError> {
     let mut set = ConfigSet {
         custom_mods: Vec::new(),
         ..ConfigSet::default()
@@ -159,14 +168,16 @@ fn config_set(element: &Element) -> Result<LoadedSet, BuildError> {
     let mut opaque = Vec::new();
     for child in elements(element) {
         if child.name == "CustomModifierBlock" {
-            let (block, table) = custom_mod_block(child);
+            let (block, table) = custom_mod_block(child, budget)?;
             if block.enabled && table.is_some_and(|e| !e.children.is_empty()) {
                 failure.get_or_insert(invalid("CustomModifierBlock", "text"));
             }
+            reserve_vec(&mut opaque, 1, budget)?;
             opaque.push(table.is_some());
+            reserve_vec(&mut set.custom_mods, 1, budget)?;
             set.custom_mods.push(block);
         } else {
-            read_entry(child, &mut set);
+            read_entry(child, &mut set, budget)?;
         }
     }
     let lone_text = matches!(opaque.as_slice(), [false]);
@@ -179,7 +190,11 @@ fn config_set(element: &Element) -> Result<LoadedSet, BuildError> {
 /// Reads an `Input` or `Placeholder` into `set`. As in PoB2, an entry with
 /// no name or no value is skipped, and one whose number Lua reads as nil removes the entry.
 // Behaviour reference: src/Classes/ConfigTab.lua Load § setInputAndPlaceholder @ 0ed218c5
-fn read_entry(entry: &Element, set: &mut ConfigSet) {
+fn read_entry(
+    entry: &Element,
+    set: &mut ConfigSet,
+    budget: &mut RequestBudget,
+) -> Result<(), BuildError> {
     let name = attr(entry, "name");
     let number = lua_number(attr(entry, "number"));
     match (entry.name.as_str(), name) {
@@ -187,53 +202,70 @@ fn read_entry(entry: &Element, set: &mut ConfigSet) {
             let value = if attr(entry, "number").is_some() {
                 number.map(ConfigValue::Number)
             } else if let Some(text) = attr(entry, "string") {
-                Some(ConfigValue::Text(input_text(name, text)))
+                Some(ConfigValue::Text(input_text(name, text, budget)?))
             } else {
                 attr(entry, "boolean").map(|text| ConfigValue::Boolean(text == "true"))
             };
-            set_or_remove(
-                &mut set.inputs,
-                name,
-                value,
-                attr(entry, "number").is_some(),
-            );
+            let clears = attr(entry, "number").is_some();
+            set_or_remove(&mut set.inputs, name, value, clears, budget)?;
         }
         ("Placeholder", Some(name)) => {
             if attr(entry, "number").is_some() {
-                set_or_remove(&mut set.placeholders, name, number, true);
+                set_or_remove(&mut set.placeholders, name, number, true, budget)?;
             } else if let Some(text) = attr(entry, "string") {
-                set.inputs
-                    .insert(name.to_owned(), ConfigValue::Text(text.to_owned()));
+                let text = ConfigValue::Text(owned(text, budget)?);
+                set_or_remove(&mut set.inputs, name, Some(text), false, budget)?;
             }
         }
         _ => {}
     }
+    Ok(())
 }
 
 /// Stores `value` under `name`; a `None` value removes the entry when `clears` (Lua assigning
 /// nil) and is skipped otherwise.
-fn set_or_remove<V>(map: &mut BTreeMap<String, V>, name: &str, value: Option<V>, clears: bool) {
+/// Reserves the entry and its name before inserting it.
+fn set_or_remove<V>(
+    map: &mut BTreeMap<String, V>,
+    name: &str,
+    value: Option<V>,
+    clears: bool,
+    budget: &mut RequestBudget,
+) -> Result<(), BuildError> {
     match value {
         Some(value) => {
-            map.insert(name.to_owned(), value);
+            reserve_btree_entry::<String, V>(budget)?;
+            map.insert(owned(name, budget)?, value);
         }
         None if clears => {
             map.remove(name);
         }
         None => {}
     }
+    Ok(())
 }
 
 /// The string PoB2 stores for an input, after its renames of older values.
-fn input_text(name: &str, text: &str) -> String {
-    match name {
+///
+/// `enemyIsBoss` holds four strings at once while it is rewritten: the title-cased text and three
+/// replacements. Each is at most 1.6 times as long as the text (`Sirus` becomes `Pinnacle`), with
+/// at most twice its length, or 8 bytes, in capacity, so 16 bytes per byte of text plus 32 are
+/// reserved for them first. Any other input reserves its copy.
+fn input_text(name: &str, text: &str, budget: &mut RequestBudget) -> Result<String, BuildError> {
+    let bytes = if name == "enemyIsBoss" {
+        text.len().saturating_mul(16).saturating_add(32)
+    } else {
+        text.len()
+    };
+    budget.reserve_bytes(bytes)?;
+    Ok(match name {
         "enemyIsBoss" => title_case(text)
             .replace("Uber Atziri", "Boss")
             .replace("Shaper", "Pinnacle")
             .replace("Sirus", "Pinnacle"),
         "presetBossSkills" => text.strip_prefix("Uber ").unwrap_or(text).to_owned(),
         _ => text.to_owned(),
-    }
+    })
 }
 
 /// ASCII-lowercases `text`, then uppercases the first letter of each run of a lowercase letter
@@ -254,18 +286,21 @@ fn title_case(text: &str) -> String {
 
 /// A block, and the element PoB2 takes as its text when its first child is one (the block's
 /// `text` is then empty).
-fn custom_mod_block(block: &Element) -> (CustomModBlock, Option<&Element>) {
+fn custom_mod_block<'e>(
+    block: &'e Element,
+    budget: &mut RequestBudget,
+) -> Result<(CustomModBlock, Option<&'e Element>), BuildError> {
     let (text, table) = match block.children.first() {
         None => (String::new(), None),
-        Some(Node::Text(text)) => (text.clone(), None),
+        Some(Node::Text(text)) => (owned(text, budget)?, None),
         Some(Node::Element(element)) => (String::new(), Some(element)),
     };
     let block = CustomModBlock {
-        title: attr(block, "title").unwrap_or("Default").to_owned(),
+        title: owned(attr(block, "title").unwrap_or("Default"), budget)?,
         enabled: attr(block, "enabled").is_none_or(|text| text == "true"),
         text,
     };
-    (block, table)
+    Ok((block, table))
 }
 
 /// Moves the legacy `customMods` input into the blocks, as PoB2 does on load: it replaces no

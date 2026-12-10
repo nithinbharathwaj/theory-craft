@@ -9,6 +9,7 @@ use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
 
 use tc_build::{Build, Limits};
+use tc_core::RequestBudget;
 use tc_data::{GameData, Manifest};
 
 /// The committed data directory, loaded once.
@@ -70,7 +71,12 @@ impl Xml<'_> {
             specs.concat(),
             self.rest
         );
-        Build::from_xml(xml.as_bytes(), &Limits::default()).unwrap()
+        Build::from_xml(
+            xml.as_bytes(),
+            &Limits::default(),
+            &mut RequestBudget::default(),
+        )
+        .unwrap()
     }
 }
 
