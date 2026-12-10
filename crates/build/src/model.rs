@@ -1,19 +1,23 @@
 //! The typed build model, read from the element tree of [`parse`](crate::parse).
 //!
-//! The model keeps what a calculation reads: the character level and the active passive spec.
-//! Skills and items stay as raw elements until they are typed.
+//! The model keeps what a calculation reads: the character level, the active passive spec and the
+//! active config set. Skills and items stay as raw elements until they are typed.
 //!
 //! Reading fails closed: a missing or unreadable field PoB2 always writes, an unsupported passive
-//! tree version, or a feature the model does not cover yet (jewel sockets, mastery effects) is a
-//! [`BuildError`], never a guess. Where PoB2 is lenient (it reads any digit runs as a node list),
-//! the model is strict.
+//! tree version, or a feature the model does not cover yet (jewel sockets, mastery effects,
+//! legacy config) is a [`BuildError`], never a guess. Where PoB2 is lenient (it reads any digit
+//! runs as a node list, or any number text Lua accepts), the model is strict.
 
 use std::collections::BTreeMap;
 use std::str::FromStr;
 
+pub use config::{ConfigSet, ConfigValue, CustomModBlock};
+
 use crate::{BuildError, Element, Limits, Node, parse};
 
-/// A build: the character level and the active passive spec.
+mod config;
+
+/// A build: the character level, the active passive spec and the active config set.
 #[derive(Clone, Debug, PartialEq)]
 #[non_exhaustive]
 pub struct Build {
@@ -21,6 +25,8 @@ pub struct Build {
     pub level: Level,
     /// The active passive spec, the one PoB2 calculates with.
     pub passive_spec: PassiveSpec,
+    /// The active config set.
+    pub config: ConfigSet,
     /// The `Skills` element as saved, if any. Not yet typed.
     pub skills: Option<Element>,
     /// The `Items` element as saved, if any. Not yet typed.
@@ -67,6 +73,10 @@ impl TryFrom<Element> for Build {
         let level = Level::read(required(build, "Build", "level")?)?;
         let tree = last(&root, "Tree").ok_or(BuildError::MissingElement { element: "Tree" })?;
         let passive_spec = active_spec(tree)?;
+        let config = last(&root, "Config")
+            .map(config::active_config_set)
+            .transpose()?
+            .unwrap_or_default();
         let (mut skills, mut items) = (None, None);
         for node in root.children {
             if let Node::Element(element) = node {
@@ -80,6 +90,7 @@ impl TryFrom<Element> for Build {
         Ok(Self {
             level,
             passive_spec,
+            config,
             skills,
             items,
         })
