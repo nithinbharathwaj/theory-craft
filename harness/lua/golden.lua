@@ -9,83 +9,7 @@ require("boot")
 local canon = require("lib.canon")
 local emit = require("lib.emit")
 local scenario = require("scenario")
-local sha2 = require("sha2")
-
-local LEVELS = { ["fixture-l4.v1"] = "L4" }
-
-local function read_all(path)
-	local file = assert(io.open(path, "rb"))
-	local text = file:read("*a")
-	file:close()
-	return text
-end
-
--- Spec: crosscheck.md §5.1. A JSON object with its members in the given order; each field is
--- { name, encoded value }.
-local function object(fields)
-	local members = {}
-	for i, field in ipairs(fields) do
-		members[i] = canon.encode(field[1]) .. ":" .. field[2]
-	end
-	return "{" .. table.concat(members, ",") .. "}"
-end
-
--- A canon leaf, or null for nil.
-local function leaf(value)
-	if value == nil then
-		return "null"
-	end
-	return canon.encode(value)
-end
-
-local function actor(output)
-	if output == nil then
-		return "null"
-	end
-	return object({ { "output", canon.encode_flat(output) } })
-end
-
--- The player's output without its Minion table, which golden.json holds as the minion actor.
-local function player_output(output)
-	local player = {}
-	for key, value in pairs(output) do
-		if key ~= "Minion" then
-			player[key] = value
-		end
-	end
-	return player
-end
-
--- Spec: crosscheck.md §5.1
-local function golden_json(pob, input)
-	local env = build.calcsTab.mainEnv
-	local output = build.calcsTab.mainOutput
-	local main_skill = env.player.mainSkill
-	local effect = main_skill and main_skill.activeEffect
-	return object({
-		{ "schema", leaf("golden-build.v1") },
-		{ "pob", object({
-			{ "commit", leaf(pob.commit) },
-			{ "image", leaf(pob.image) },
-			{ "harness_version", leaf(pob.harness_version) },
-			{ "tree_version", leaf(pob.tree_version) },
-		}) },
-		{ "input", object({
-			{ "id", leaf(input.id) },
-			{ "level", leaf(input.level) },
-			{ "sha256", leaf(input.sha256) },
-		}) },
-		{ "main_skill", object({
-			{ "group", leaf(build.mainSocketGroup) },
-			{ "skill_id", leaf(effect and effect.grantedEffect.id) },
-			{ "part", leaf(main_skill and main_skill.skillPart) },
-		}) },
-		{ "actors", object({
-			{ "player", actor(player_output(output)) },
-			{ "minion", actor(output.Minion) },
-		}) },
-	})
-end
+local golden_build = require("lib.golden_build")
 
 -- The DB and each parent in turn, up to the DB without one.
 local function layers(db)
@@ -127,17 +51,15 @@ local function mods_json(input)
 	return canon.encode({ schema = "golden-mods.v1", input = input, actors = actors })
 end
 
-local staged = canon.decode(read_all(assert(staged_path, "usage: golden.lua /in/L4/<id>.json")))
+local staged, input = golden_build.load(assert(staged_path, "usage: golden.lua /in/L4/<id>.json"))
 local fixture = staged.fixture
-local level = LEVELS[fixture.schema] or error("unsupported fixture schema " .. tostring(fixture.schema))
-local input = { id = fixture.id, level = level, sha256 = sha2.sha256(canon.encode(fixture)) }
 
 scenario.build(fixture)
 local xml = build:SaveDB(fixture.id) or error("PoB could not write the build XML")
-local golden = golden_json(staged.pob, input)
+local golden = golden_build.json(staged.pob, input, build.calcsTab.mainEnv)
 local mods = mods_json(input)
 
-local dir = ".cache/harness/golden/" .. level .. "/" .. fixture.id .. "/"
+local dir = ".cache/harness/golden/" .. input.level .. "/" .. fixture.id .. "/"
 emit.file(dir .. "build.xml.txt", xml)
 emit.file(dir .. "golden.json", golden)
 emit.file(dir .. "mods.json", mods)

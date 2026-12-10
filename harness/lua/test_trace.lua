@@ -1,0 +1,467 @@
+-- Self-test for lib/trace.lua (docs/design/crosscheck.md §7.1). Run it with
+-- `cargo xtask harness run test_trace L4/empty-warrior-l1.toml`. It builds the fixture, then
+-- traces calcs.buildOutput with planted writes. A failing case prints its name to stderr and the
+-- script exits 1. If every case passes, it emits .cache/harness/test_trace/result.json.
+--
+-- At the pin the empty Warrior's main skill is MeleeUnarmedPlayer, an attack, so calcs.offence
+-- creates output.MainHand.
+
+local staged_path = arg[1]
+
+require("boot")
+local before = {}
+for name in pairs(_G) do
+	before[name] = true
+end
+local trace = require("lib.trace")
+local canon = require("lib.canon")
+local golden_build = require("lib.golden_build")
+local scenario = require("scenario")
+
+local run, failed = 0, 0
+
+local function check(name, condition, why)
+	run = run + 1
+	if not condition then
+		failed = failed + 1
+		io.stderr:write("FAIL ", name, ": ", tostring(why), "\n")
+	end
+end
+
+local new_globals = {}
+for name in pairs(_G) do
+	if not before[name] then
+		new_globals[#new_globals + 1] = tostring(name)
+	end
+end
+check("requiring lib.trace creates no globals", #new_globals == 0, table.concat(new_globals, ", "))
+
+-- A fake calcs table with PoB's shapes. buildOutput runs the main perform, which creates the
+-- outputs and the main minion's output under the player's Minion and calls defence for the
+-- minion; then calcFullDPS runs perform twice for one skill and buildActiveSkill once more; then
+-- buildOutput writes one more key. `edit(fake)` may replace functions.
+local function line()
+	return debug.getinfo(2, "l").currentline
+end
+
+local function skill(id)
+	return { activeEffect = { grantedEffect = { id = id } } }
+end
+
+local at = {}
+local function make_fake(edit)
+	local fake = {}
+	function fake.buildOutput(build, mode)
+		local env = fake.initEnv(build, mode)
+		fake.perform(env)
+		fake.calcFullDPS(build, "CALCULATOR")
+		env.player.output.Total = 1; at.total = line()
+		return env
+	end
+	function fake.calcFullDPS(build, mode)
+		local env
+		for _ = 1, 2 do
+			env = fake.initEnv(build, mode)
+			fake.perform(env)
+		end
+		fake.buildActiveSkill(env, mode, env.player.mainSkill)
+	end
+	function fake.buildActiveSkill(env, mode, active)
+		local skillEnv = fake.initEnv(env.build, mode)
+		skillEnv.player.mainSkill = active
+		fake.perform(skillEnv)
+	end
+	function fake.initEnv(_, mode)
+		return { mode = mode, player = { mainSkill = skill("A") }, enemy = {} }
+	end
+	function fake.perform(env)
+		env.player.output = {}
+		env.enemy.output = {}
+		local output = env.player.output
+		output.Mana = 3; at.mana = line()
+		output.Life = 9; at.life1 = line()
+		output.Life = 10; at.life2 = line()
+		if env.mode == "MAIN" then
+			output.Minion = {}; at.minion = line()
+			env.minion = { mainSkill = skill("B") }
+			env.minion.output = output.Minion
+			env.minion.output.Life = 5; at.minion_life = line()
+			fake.defence(env, env.minion)
+		end
+	end
+	function fake.defence(_, actor)
+		actor.output.Armour = 1; at.armour = line()
+	end
+	for _, fn in ipairs({ "buildDefenceEstimations", "triggers", "offence" }) do
+		fake[fn] = function() end
+	end
+	if edit then
+		edit(fake)
+	end
+	return fake
+end
+
+-- Runs fake.buildOutput under a trace; returns the session and env, or nil and the error.
+local function run_fake(fake)
+	local session = trace.new(fake, trace.CALL_POINTS)
+	local ok, env = pcall(function()
+		session:install()
+		local env = fake.buildOutput(nil, "MAIN")
+		session:uninstall()
+		session:check_complete()
+		return env
+	end)
+	if session.recording then
+		pcall(session.uninstall, session)
+	end
+	if not ok then
+		return nil, env
+	end
+	return session, env
+end
+
+do
+	local fake = make_fake()
+	local defined = {
+		perform = debug.getinfo(fake.perform, "S").linedefined,
+		defence = debug.getinfo(fake.defence, "S").linedefined,
+		buildOutput = debug.getinfo(fake.buildOutput, "S").linedefined,
+	}
+	local session, env = run_fake(fake)
+	check("a fake run traces completely", session, env)
+	if session then
+		check("the minion output is plain and shared after uninstall",
+			not trace.is_proxy(env.minion.output) and rawequal(env.minion.output, env.player.output.Minion),
+			"the minion output is still a proxy")
+		local function q(v)
+			return v == nil and "null" or '"' .. v .. '"'
+		end
+		local function call(seq, fn, actor, skill_id, mode, pass, depth)
+			return string.format('{"seq":%d,"fn":"calcs.%s","actor":%s,"skill":%s,"mode":"%s","pass":"%s","depth":%d}',
+				seq, fn, q(actor), q(skill_id), mode, pass, depth)
+		end
+		local function write(seq, actor, path, class, where, fn, instance)
+			return string.format('{"call_seq":%d,"actor":"%s","path":"%s","class":"%s","writer":'
+				.. '"/harness/lua/test_trace.lua:%d","function":"/harness/lua/test_trace.lua:%d","instance":%s}',
+				seq, actor, path, class, where, defined[fn], q(instance))
+		end
+		local function capture(point, actor, skill_id, pass, occurrence, seq, output)
+			return string.format('{"point":"%s","actor":"%s","skill":"%s","hand":null,"pass":"%s",'
+				.. '"occurrence":%d,"call_seq":%d,"output":%s}', point, actor, skill_id, pass, occurrence, seq, output)
+		end
+		-- Within a segment, /Life sorts before /Mana although /Mana was written first, and the two
+		-- /Life writes keep their order.
+		local function performed(seq, instance)
+			return {
+				write(seq, "player", "/Life", "number", at.life1, "perform", instance),
+				write(seq, "player", "/Life", "number", at.life2, "perform", instance),
+				write(seq, "player", "/Mana", "number", at.mana, "perform", instance),
+			}
+		end
+		local writes = performed(3, "perform.exit|player|A|-|main|1")
+		writes[4] = write(3, "player", "/Minion", "table", at.minion, "perform", "perform.exit|player|A|-|main|1")
+		writes[5] = write(3, "minion", "/Life", "number", at.minion_life, "perform", "defence.entry|minion|B|-|main|1")
+		writes[6] = write(4, "minion", "/Armour", "number", at.armour, "defence", "defence.exit|minion|B|-|main|1")
+		for _, more in ipairs({
+			performed(7, "perform.exit|player|A|-|fulldps|1"),
+			performed(9, "perform.exit|player|A|-|fulldps|2"),
+			performed(12, "perform.exit|player|A|-|skill|1"),
+		}) do
+			for _, w in ipairs(more) do
+				writes[#writes + 1] = w
+			end
+		end
+		writes[#writes + 1] = write(1, "player", "/Total", "number", at.total, "buildOutput", nil)
+		local player, empty, minion = '{"/Life":10,"/Mana":3}', '{"$t":"empty"}', '{"/Armour":1,"/Life":5}'
+		local want = '{"schema":"trace.v1","input":{"id":"x","level":"L4","sha256":"' .. ("0"):rep(64) .. '"},'
+			.. '"calls":[' .. table.concat({
+				call(1, "buildOutput", nil, nil, "MAIN", "main", 0),
+				call(2, "initEnv", nil, nil, "MAIN", "main", 1),
+				call(3, "perform", nil, "A", "MAIN", "main", 1),
+				call(4, "defence", "minion", "B", "MAIN", "main", 2),
+				call(5, "calcFullDPS", nil, nil, "CALCULATOR", "fulldps", 1),
+				call(6, "initEnv", nil, nil, "CALCULATOR", "fulldps", 2),
+				call(7, "perform", nil, "A", "CALCULATOR", "fulldps", 2),
+				call(8, "initEnv", nil, nil, "CALCULATOR", "fulldps", 2),
+				call(9, "perform", nil, "A", "CALCULATOR", "fulldps", 2),
+				call(10, "buildActiveSkill", nil, "A", "CALCULATOR", "skill", 2),
+				call(11, "initEnv", nil, nil, "CALCULATOR", "skill", 3),
+				call(12, "perform", nil, "A", "CALCULATOR", "skill", 3),
+			}, ",") .. '],'
+			.. '"writes":[' .. table.concat(writes, ",") .. '],'
+			.. '"captures":[' .. table.concat({
+				capture("defence.entry", "minion", "B", "main", 1, 4, '{"/Life":5}'),
+				capture("defence.exit", "minion", "B", "main", 1, 4, minion),
+				capture("perform.exit", "player", "A", "main", 1, 3, player),
+				capture("perform.exit", "enemy", "A", "main", 1, 3, empty),
+				capture("perform.exit", "minion", "A", "main", 1, 3, minion),
+				capture("perform.exit", "player", "A", "fulldps", 1, 7, player),
+				capture("perform.exit", "enemy", "A", "fulldps", 1, 7, empty),
+				capture("perform.exit", "player", "A", "fulldps", 2, 9, player),
+				capture("perform.exit", "enemy", "A", "fulldps", 2, 9, empty),
+				capture("perform.exit", "player", "A", "skill", 1, 12, player),
+				capture("perform.exit", "enemy", "A", "skill", 1, 12, empty),
+			}, ",") .. ']}'
+		local got = session:encode({ id = "x", level = "L4", sha256 = ("0"):rep(64) })
+		check("a fake run encodes as pinned", got == want, "got  " .. got .. "\nwant " .. want)
+	end
+end
+
+-- The guards of a fake run.
+do
+	-- Validity: a run that writes one more value only when traced does not match the untraced one.
+	local function outputs(fake, traced)
+		local env
+		if traced then
+			env = select(2, run_fake(fake))
+		else
+			env = fake.buildOutput(nil, "MAIN")
+		end
+		return canon.encode(env.player.output)
+	end
+	local fake = make_fake(function(f)
+		local perform = f.perform
+		f.perform = function(env)
+			perform(env)
+			if trace.is_proxy(env.player.output) then
+				env.player.output.OnlyTraced = true
+			end
+		end
+	end)
+	local ok, err = pcall(trace.check_valid, outputs(fake, true), outputs(fake, false))
+	check("traced outputs that differ from untraced ones fail validity",
+		not ok and err:find("differ from the untraced", 1, true), err)
+	local same = make_fake()
+	ok, err = pcall(trace.check_valid, outputs(same, true), outputs(same, false))
+	check("a fake run is valid", ok, err)
+
+	local _
+	_, err = run_fake(make_fake(function(f)
+		f.defence = function(env, actor)
+			pcall(f.triggers, env, actor)
+		end
+		f.triggers = function()
+			error("planted")
+		end
+	end))
+	check("an error caught inside a traced call fails the trace",
+		err and err:find("raised an error that was caught", 1, true), err)
+
+	_, err = run_fake(make_fake(function(f)
+		local calcFullDPS = f.calcFullDPS
+		f.calcFullDPS = function(build, mode)
+			calcFullDPS(build, mode)
+			f.perform({ mode = mode, player = {}, enemy = {} })
+		end
+	end))
+	check("perform on an env that initEnv did not return fails the trace",
+		err and err:find("did not return", 1, true), err)
+
+	_, err = run_fake(make_fake(function(f)
+		local kept
+		local perform = f.perform
+		f.perform = function(env)
+			perform(env)
+			if kept then
+				kept.Stale = 1
+			end
+			kept = kept or env.player.output
+		end
+	end))
+	check("a write into an output from another perform fails the trace",
+		err and err:find("from inside another calcs.perform", 1, true), err)
+end
+
+local staged = golden_build.load(assert(staged_path, "usage: test_trace.lua /in/L4/<id>.json"))
+scenario.build(staged.fixture)
+
+local calcs = build.calcsTab.calcs
+local originals = {}
+for _, spec in ipairs(trace.ENTRY_POINTS) do
+	originals[spec.fn] = calcs[spec.fn]
+end
+
+-- Traces one calcs.buildOutput(build, "MAIN") with `plants` = { { fn, make } }: each calcs[fn] is
+-- replaced by make(original) before the trace is installed. `after(session, env)` runs before
+-- uninstall. Returns the session and env, or nil and the error; the plants are always removed.
+local function traced(plants, after)
+	for _, plant in ipairs(plants) do
+		calcs[plant[1]] = plant[2](calcs[plant[1]])
+	end
+	local session = trace.new(calcs, trace.CALL_POINTS)
+	local ok, env = pcall(function()
+		session:install()
+		wipeGlobalCache()
+		local env = calcs.buildOutput(build, "MAIN")
+		if after then
+			after(session, env)
+		end
+		session:uninstall()
+		session:check_complete()
+		return env
+	end)
+	if session.recording then
+		pcall(session.uninstall, session)
+	end
+	for _, plant in ipairs(plants) do
+		calcs[plant[1]] = originals[plant[1]]
+	end
+	if not ok then
+		return nil, env
+	end
+	return session, env
+end
+
+local function find_write(session, path)
+	for _, write in ipairs(session.writes) do
+		if write.path == path then
+			return write
+		end
+	end
+end
+
+-- Planted writes through aliases of the player output, as PoB takes them.
+local alias_line, holder_line, nested_line
+local seen_proxy
+local session, env = traced({
+	{ "defence", function(original)
+		return function(env, actor)
+			local output = actor.output
+			local alias = output
+			local holder = { out = output }
+			seen_proxy = trace.is_proxy(alias)
+			alias.PlantedAlias = 1; alias_line = debug.getinfo(1, "l").currentline
+			holder.out.PlantedHolder = 2; holder_line = debug.getinfo(1, "l").currentline
+			return original(env, actor)
+		end
+	end },
+	{ "offence", function(original)
+		return function(env, actor, skill)
+			original(env, actor, skill)
+			local mainHand = actor.output.MainHand
+			mainHand.PlantedNested = 3; nested_line = debug.getinfo(1, "l").currentline
+		end
+	end },
+})
+check("a planted alias run traces", session ~= nil, env)
+if session then
+	check("an alias of an output is a proxy", seen_proxy, "local output = actor.output is not a proxy")
+	for _, case in ipairs({
+		{ "/PlantedAlias", alias_line, "local alias" },
+		{ "/PlantedHolder", holder_line, "a table holding the output" },
+		{ "/MainHand/PlantedNested", nested_line, "a nested record" },
+	}) do
+		local write = find_write(session, case[1])
+		check("a write through " .. case[3] .. " is recorded", write, case[1] .. " has no write record")
+		if write then
+			check("a write through " .. case[3] .. " names its writer",
+				write.writer == "/harness/lua/test_trace.lua:" .. case[2] and write.actor == "player"
+					and write.call_seq ~= nil,
+				string.format("%s %s call %s", write.writer, write.actor, tostring(write.call_seq)))
+		end
+	end
+	local defence = find_write(session, "/PlantedAlias")
+	check("a write in calcs.defence belongs to defence.exit",
+		defence and defence.instance == "defence.exit|player|MeleeUnarmedPlayer|-|main|1",
+		defence and defence.instance)
+	check("the planted values reach the output", env.player.output.PlantedAlias == 1
+		and env.player.output.MainHand.PlantedNested == 3, "values missing")
+	check("uninstall leaves plain outputs", getmetatable(env.player) == nil
+		and not trace.is_proxy(env.player.output) and rawget(env.player, "output") ~= nil,
+		"the player actor or output is still instrumented")
+	local restored = true
+	for _, spec in ipairs(trace.ENTRY_POINTS) do
+		restored = restored and calcs[spec.fn] == originals[spec.fn]
+	end
+	check("uninstall restores every calcs entry point", restored, "a wrapper is left in calcs")
+	check("calls are recorded in order", session.calls[1].spec.fn == "buildOutput"
+		and session.calls[1].depth == 0 and session.calls[2].spec.fn == "initEnv"
+		and session.calls[2].pass == "main", "unexpected first calls")
+end
+
+-- After uninstall a proxy PoB kept elsewhere passes writes through and records nothing.
+local kept
+session = traced({ { "offence", function(original)
+	return function(env, actor, skill)
+		original(env, actor, skill)
+		kept = actor.output
+	end
+end } })
+if session then
+	local count = #session.writes
+	kept.PlantedLate = 4
+	check("a kept proxy passes writes through after uninstall", #session.writes == count
+		and trace.is_proxy(kept) and kept.PlantedLate == 4, "write recorded or lost")
+end
+
+-- LuaJIT at the pin has no __pairs or __len: a proxy looks empty to them. PoB never applies them
+-- to an output (§7.1); if this changes, the invisibility argument of §7.1 must be revisited.
+if kept then
+	check("a proxy is empty to pairs, next and # at the pin", next(kept) == nil and #kept == 0,
+		"the runtime honours __pairs or __len")
+end
+
+-- Writes that bypass the proxies make the trace fail.
+local _, err = traced({ { "defence", function(original)
+	return function(env, actor)
+		rawset(actor.output, "PlantedRaw", 1)
+		return original(env, actor)
+	end
+end } })
+check("a raw write into a proxy fails uninstall", err and err:find("bypassed", 1, true), err)
+
+-- As Calcs.lua:545-546 fills the cost warning lists: assign a list, then insert into it.
+local listed
+listed, err = traced({ { "defence", function(original)
+	return function(env, actor)
+		local output = actor.output
+		output.PlantedList = output.PlantedList or {}
+		table.insert(output.PlantedList, "x")
+		return original(env, actor)
+	end
+end } })
+check("a list filled in the segment that wrote it is complete", listed, err)
+
+_, err = traced({
+	{ "defence", function(original)
+		return function(env, actor)
+			actor.output.PlantedList = {}
+			return original(env, actor)
+		end
+	end },
+	{ "offence", function(original)
+		return function(env, actor, skill)
+			table.insert(actor.output.PlantedList, "x")
+			return original(env, actor, skill)
+		end
+	end },
+})
+check("a table value changed in a later segment fails completeness",
+	err and err:find("no recorded write explains", 1, true), err)
+
+_, err = traced({ { "offence", function(original)
+	return function(env, actor, skill)
+		original(env, actor, skill)
+		actor.output.MainHand.PlantedChild = 1
+		actor.output.MainHand = {}
+	end
+end } })
+check("replacing a table written in the same segment fails",
+	err and err:find("replaces values written earlier", 1, true), err)
+
+_, err = traced({}, function(_, env)
+	env.player.output.PlantedOutside = 1
+end)
+check("a write outside every traced call fails completeness",
+	err and err:find("is not attributed", 1, true), err)
+
+io.stderr:write(string.format("test_trace: %d cases, %d failed\n", run, failed))
+if failed > 0 then
+	os.exit(1)
+end
+local emit = require("lib.emit")
+emit.file(
+	".cache/harness/test_trace/result.json",
+	string.format('{"script":"test_trace","ok":true,"cases":%d}\n', run)
+)
+emit.finish()
