@@ -96,6 +96,7 @@ export function ImportPage() {
               actions={
                 <Button
                   variant="ghost"
+                  size="sm"
                   onClick={() => {
                     navigator.clipboard.writeText(shown.details).catch(() => undefined);
                   }}
