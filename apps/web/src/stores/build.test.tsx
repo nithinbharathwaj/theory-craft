@@ -257,3 +257,40 @@ describe("createBuildStore", () => {
     expect(store.getState()).toMatchObject({ build: imported, engineStatus: "ready" });
   });
 });
+
+describe("createBuildStore kpiHistory", () => {
+  const result = (life: number): CalcResult => ({ ...RESULT, output: { Life: life } });
+
+  it("appends each committed result to its own build's history", async () => {
+    const lives = [65, 1187, 683];
+    const ids = ["a", "b", "a"];
+    const engine = fakeEngine({ calculate: () => Promise.resolve(result(lives.shift() ?? 0)) });
+    const store = createBuildStore({ engine, newId: () => ids.shift() ?? "z" });
+
+    await store.getState().importBuild(BUILD);
+    const afterA = store.getState().kpiHistory.get("a");
+    await store.getState().importBuild(BUILD);
+    expect(store.getState().kpiHistory.get("a")).toBe(afterA);
+    await store.getState().importBuild(BUILD);
+
+    expect(store.getState().kpiHistory.get("a")).toEqual({ Life: [65, 683] });
+    expect(store.getState().kpiHistory.get("b")).toEqual({ Life: [1187] });
+  });
+
+  it("records nothing for a failed or superseded calculation", async () => {
+    const stale = deferred<CalcResult>();
+    const replies = [() => stale.promise, () => Promise.resolve(result(65))];
+    const engine = fakeEngine({
+      calculate: () => replies.shift()?.() ?? Promise.reject(CORRUPT),
+    });
+    const store = createBuildStore({ engine, newId: () => "b1" });
+
+    const superseded = store.getState().importBuild(BUILD);
+    await store.getState().importBuild(BUILD);
+    stale.resolve(result(999));
+    await superseded;
+    await expect(store.getState().importBuild(BUILD)).rejects.toBe(CORRUPT);
+
+    expect(store.getState().kpiHistory.get("b1")).toEqual({ Life: [65] });
+  });
+});

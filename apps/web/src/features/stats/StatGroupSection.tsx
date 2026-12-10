@@ -20,7 +20,11 @@ function StatRow({ row }: { readonly row: ShownStat }) {
   const warning = row.warning !== undefined;
   return (
     <div className={styles.row}>
-      <dt className={cx(styles.label, row.def.colour !== undefined && styles[row.def.colour])}>
+      <dt className={styles.label}>
+        <span
+          className={cx(styles.mark, row.def.colour !== undefined && styles[row.def.colour])}
+          aria-hidden="true"
+        />
         {row.def.label}
       </dt>
       <dd className={cx(styles.value, warning && styles.warning)} title={row.warning}>
@@ -46,7 +50,7 @@ export function StatGroupSection({
   const headingId = `stats-${group.id}`;
   return (
     <section aria-labelledby={headingId} className={styles.group}>
-      <h3 id={headingId} className="overline">
+      <h3 id={headingId} className={styles.groupTitle}>
         {group.title}
       </h3>
       <dl className={styles.rows}>

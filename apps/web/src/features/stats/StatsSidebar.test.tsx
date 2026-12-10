@@ -1,5 +1,5 @@
 import { render, screen, within } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { CalcResult, Output } from "../../engine/contract.ts";
 import { StatsSidebar } from "./StatsSidebar.tsx";
@@ -37,7 +37,7 @@ function renderSidebar(output: Partial<Output> = {}, mock = false) {
     diagnostics: [],
     timings: { totalMs: 4 },
   };
-  render(<StatsSidebar result={result} mock={mock} />);
+  render(<StatsSidebar result={result} mock={mock} history={{}} />);
   return screen.getByRole("complementary", { name: "Build stats" });
 }
 
@@ -117,5 +117,64 @@ describe("StatsSidebar", () => {
     expect(
       within(sidebar).getByText("Life", { selector: "dt" }).nextElementSibling,
     ).toHaveTextContent("—");
+  });
+});
+
+describe("StatsSidebar KPI tiles", () => {
+  const result = (life: number): CalcResult => ({
+    output: { ...BASE, Life: life },
+    diagnostics: [],
+    timings: { totalMs: 4 },
+  });
+  const lifeTile = (): HTMLElement => {
+    const sidebar = screen.getByRole("complementary", { name: "Build stats" });
+    const value = within(sidebar).getByText("Life", { selector: "dt" }).nextElementSibling;
+    if (!(value instanceof HTMLElement)) throw new Error("the Life tile has no value");
+    return value;
+  };
+
+  const frames = vi.fn<(callback: FrameRequestCallback) => number>().mockReturnValue(1);
+
+  beforeEach(() => {
+    frames.mockClear();
+    document.documentElement.style.setProperty("--tc-motion-duration-countUp", "640ms");
+    vi.spyOn(window, "requestAnimationFrame").mockImplementation(frames);
+    vi.spyOn(window, "cancelAnimationFrame").mockReturnValue(undefined);
+  });
+
+  afterEach(() => {
+    document.documentElement.style.removeProperty("--tc-motion-duration-countUp");
+    vi.restoreAllMocks();
+  });
+
+  it("shows the first value as is, without counting", () => {
+    render(<StatsSidebar result={result(1195)} mock={false} history={{}} />);
+
+    expect(frames).not.toHaveBeenCalled();
+    expect(lifeTile().querySelector("[aria-hidden]")).toHaveTextContent("1,195");
+  });
+
+  it("counts towards a committed change while naming the new value at once", () => {
+    const { rerender } = render(<StatsSidebar result={result(1195)} mock={false} history={{}} />);
+
+    rerender(<StatsSidebar result={result(1300)} mock={false} history={{}} />);
+
+    expect(frames).toHaveBeenCalled();
+    expect(lifeTile().querySelector("[aria-hidden]")).toHaveTextContent("1,195");
+    expect(within(lifeTile()).getByText("1,300")).toHaveClass("visually-hidden");
+  });
+});
+
+describe("StatsSidebar loading", () => {
+  it("shows skeletons and says it is calculating before the first result", () => {
+    render(<StatsSidebar result={undefined} mock={false} history={{}} />);
+    const sidebar = screen.getByRole("complementary", { name: "Build stats" });
+
+    expect(sidebar).toHaveTextContent("Calculating…");
+    expect(within(sidebar).getByText("Loading build stats").parentElement).toHaveAttribute(
+      "aria-busy",
+      "true",
+    );
+    expect(within(sidebar).queryByRole("meter")).toBeNull();
   });
 });

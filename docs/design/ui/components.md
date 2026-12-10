@@ -358,6 +358,11 @@ A headline number at the top of the sidebar.
   number over `duration.countUp` with `easing.glide` (see CountUp), and a 2px
   `effect.gradient.progress` sweep crosses the bottom edge and fades (900ms). The tile's
   accessible name holds the new value at once. Reduced motion: the value swaps; no sweep.
+- **Markup:** the counting figure is `aria-hidden` text beside a visually hidden copy of the final
+  value. The sweep plays only after a committed change (not on first render) and is hidden under
+  reduced motion and forced colours. The sidebar remounts per build id, so switching builds never
+  counts or sweeps. The build store keeps 12 values per KPI for at most 20 builds (least recently
+  used builds drop first).
 - **Trend (2.1, sparkline-ready):** a 28px Sparkline row under the value shows this session's
   committed values of that stat, oldest to newest, up to 12 points. Until there are two points it
   shows a 1px dashed `border.default` baseline with the tooltip "The trend appears after the build
@@ -994,15 +999,16 @@ a hover preview, where DeltaChips show the change instead).
 
 A tiny line of one stat's values over the session, in a KpiTile.
 
-- 28px tall, full tile width, `preserveAspectRatio="none"` with `vector-effect:
+- 28px tall, full tile width, `viewBox` 100×28 with a 5px vertical inset,
+  `preserveAspectRatio="none"` with `vector-effect:
   non-scaling-stroke`: a 2px `chart.spark` line with round joins, and an 8px `gold.300` dot with a
   2px tile-coloured ring on the newest point. No axes, no area fill, no labels: the tile's value
   is the label.
 - **Data:** the build store keeps, per build and per KPI, the last 12 committed values of the
-  session (not persisted). The y range is the min to max of those points; a flat series draws a
-  flat line in the middle.
+  session (not persisted). The y range is the min to max of those points; a flat series runs
+  through y=14. The newest-point dot is an HTML element over the SVG, so it stays round.
 - **Hover layer:** each point has a full-height hit column; hovering shows a float-glass tooltip
-  "Life 683 · change 3" at the pointer. Keyboard users get the same numbers in the accessible
+  "{label} {value} · change {n}" at the pointer, with n counting from 1. Keyboard users get the same numbers in the accessible
   name.
 - **Accessibility:** `role="img"` with `aria-label="Life this session: 65, 1,187, 683"`. The
   values also appear, as a list, in the stat's Calcs breakdown (the table view).

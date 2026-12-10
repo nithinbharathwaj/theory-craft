@@ -1,0 +1,114 @@
+.sparkline,
+.empty {
+  position: relative;
+  display: block;
+  height: 28px;
+}
+
+.empty::before {
+  content: "";
+  position: absolute;
+  top: 50%;
+  right: 0;
+  left: 0;
+  border-top: var(--tc-borderWidth-hairline) dashed var(--tc-color-border-default);
+}
+
+.sparkline svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.sparkline polyline {
+  fill: none;
+  stroke: var(--tc-color-chart-spark);
+  stroke-width: 2px;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+  vector-effect: non-scaling-stroke;
+}
+
+.dot {
+  position: absolute;
+  width: 8px;
+  height: 8px;
+  margin: -4px 0 0 -4px;
+  background: var(--tc-color-gold-300);
+  border-radius: var(--tc-radius-pill);
+  box-shadow: 0 0 0 2px var(--tc-color-surface-sunken);
+}
+
+.columns {
+  position: absolute;
+  inset: 0;
+  display: flex;
+}
+
+.column {
+  position: relative;
+  flex: 1;
+}
+
+.tip {
+  position: absolute;
+  bottom: calc(100% + var(--tc-space-1));
+  left: 50%;
+  z-index: var(--tc-zIndex-tooltip);
+  padding: var(--tc-space-1) var(--tc-space-2);
+  font-size: var(--tc-font-size-xs);
+  white-space: nowrap;
+  color: var(--tc-color-text-primary);
+  background: var(--tc-effect-glass-float);
+  border: var(--tc-borderWidth-hairline) solid var(--tc-color-border-default);
+  border-radius: var(--tc-radius-sm);
+  box-shadow: var(--tc-elevation-3);
+  -webkit-backdrop-filter: var(--tc-effect-glass-blur);
+  backdrop-filter: var(--tc-effect-glass-blur);
+  transform: translateX(-50%);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--tc-motion-duration-base) var(--tc-motion-easing-standard);
+}
+
+.column:first-child .tip {
+  left: 0;
+  transform: none;
+}
+
+.column:last-child .tip {
+  right: 0;
+  left: auto;
+  transform: none;
+}
+
+.column:hover .tip {
+  opacity: 1;
+}
+
+:root[data-glass="off"] .tip {
+  background: var(--tc-color-surface-overlay);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+@media (forced-colors: active) {
+  .sparkline polyline {
+    stroke: CanvasText;
+  }
+
+  .dot {
+    forced-color-adjust: none;
+    background: Highlight;
+  }
+
+  .empty::before {
+    border-top-color: CanvasText;
+  }
+
+  .tip {
+    background: Canvas;
+    border-color: CanvasText;
+  }
+}

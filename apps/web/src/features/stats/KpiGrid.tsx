@@ -1,20 +1,25 @@
+import { useState } from "react";
+
 import type { Output } from "../../engine/contract.ts";
 import { cx } from "../../ui/cx.ts";
-import styles from "./StatsSidebar.module.css";
-import { kpiValue } from "./statValues.ts";
+import { useCountUp } from "../../ui/fx/countUp.ts";
+import { Sparkline } from "../../ui/Sparkline.tsx";
+import styles from "./KpiGrid.module.css";
+import type { KpiHistory, KpiKey } from "./kpiHistory.ts";
+import { formatKpi, kpiValue } from "./statValues.ts";
 
 interface Kpi {
-  readonly key: "Life" | "EnergyShield" | "Mana" | "Spirit";
+  readonly key: KpiKey;
   readonly label: string;
-  readonly colour: string | undefined;
+  readonly mark: string | undefined;
   readonly unreserved?: "LifeUnreserved" | "ManaUnreserved";
 }
 
 const KPIS: readonly Kpi[] = [
-  { key: "Life", label: "Life", colour: styles.life, unreserved: "LifeUnreserved" },
-  { key: "EnergyShield", label: "Energy Shield", colour: styles.es },
-  { key: "Mana", label: "Mana", colour: styles.mana, unreserved: "ManaUnreserved" },
-  { key: "Spirit", label: "Spirit", colour: styles.spirit },
+  { key: "Life", label: "Life", mark: styles.life, unreserved: "LifeUnreserved" },
+  { key: "EnergyShield", label: "Energy Shield", mark: styles.es },
+  { key: "Mana", label: "Mana", mark: styles.mana, unreserved: "ManaUnreserved" },
+  { key: "Spirit", label: "Spirit", mark: styles.spirit },
 ];
 
 function secondary(output: Output, kpi: Kpi): string | undefined {
@@ -25,19 +30,70 @@ function secondary(output: Output, kpi: Kpi): string | undefined {
   return `Unreserved ${kpiValue(output, kpi.unreserved)}`;
 }
 
-export function KpiGrid({ output }: { readonly output: Output }) {
+function CountingFigure({ value }: { readonly value: number }) {
+  const ref = useCountUp<HTMLSpanElement>(value, formatKpi);
+  return <span ref={ref} />;
+}
+
+function useChanges(value: number | undefined): number {
+  const [seen, setSeen] = useState(value);
+  const [changes, setChanges] = useState(0);
+  if (!Object.is(seen, value)) {
+    setSeen(value);
+    setChanges(changes + 1);
+  }
+  return changes;
+}
+
+interface KpiTileProps {
+  readonly kpi: Kpi;
+  readonly output: Output;
+  readonly history: readonly number[];
+}
+
+function KpiTile({ kpi, output, history }: KpiTileProps) {
+  const raw = output[kpi.key];
+  const text = kpiValue(output, kpi.key);
+  const changes = useChanges(raw);
+  const extra = secondary(output, kpi);
   return (
-    <dl className={styles.kpis}>
-      {KPIS.map((kpi) => {
-        const extra = secondary(output, kpi);
-        return (
-          <div key={kpi.key} className={styles.kpi}>
-            <dt className={cx("overline", kpi.colour)}>{kpi.label}</dt>
-            <dd className={styles.kpiValue}>{kpiValue(output, kpi.key)}</dd>
-            {extra !== undefined && <dd className="caption">{extra}</dd>}
-          </div>
-        );
-      })}
+    <div className={styles.tile}>
+      <dt className={styles.label}>
+        <span className={cx(styles.mark, kpi.mark)} aria-hidden="true" />
+        {kpi.label}
+      </dt>
+      <dd className={styles.value}>
+        {raw !== undefined && Number.isFinite(raw) ? (
+          <>
+            <span aria-hidden="true">
+              <CountingFigure value={raw} />
+            </span>
+            <span className="visually-hidden">{text}</span>
+          </>
+        ) : (
+          text
+        )}
+        {changes > 0 && <span key={changes} className={styles.sweep} aria-hidden="true" />}
+      </dd>
+      {extra !== undefined && <dd className="caption">{extra}</dd>}
+      <dd className={styles.trend}>
+        <Sparkline label={kpi.label} values={history} format={formatKpi} />
+      </dd>
+    </div>
+  );
+}
+
+interface KpiGridProps {
+  readonly output: Output;
+  readonly history: KpiHistory;
+}
+
+export function KpiGrid({ output, history }: KpiGridProps) {
+  return (
+    <dl className={styles.grid}>
+      {KPIS.map((kpi) => (
+        <KpiTile key={kpi.key} kpi={kpi} output={output} history={history[kpi.key] ?? []} />
+      ))}
     </dl>
   );
 }
