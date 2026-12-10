@@ -15,7 +15,7 @@ use tc_crosscheck::data::{load_dir, mod_source};
 use tc_crosscheck::setup_mods::{Difference, compare};
 use tc_data::GameData;
 use tc_engine::setup::{SetupStages, new_state, resolve};
-use tc_engine::{ActorRef, Envs};
+use tc_engine::{ActorRef, Diagnostic, DiagnosticKind, Envs};
 use tc_moddb::Precision;
 
 fn repo() -> PathBuf {
@@ -52,7 +52,12 @@ fn differences(id: &str) -> Vec<(ActorRef, Difference)> {
     schedule.run(&mut envs, &mut budget).unwrap();
     let golden = canon::decode(&fs::read(fixture.join("mods.json")).unwrap()).unwrap();
     let state = envs.get(tc_engine::PassEnv::Main);
-    assert_eq!(state.diagnostics(), [], "{id}");
+    let reported: Vec<_> = state
+        .diagnostics()
+        .iter()
+        .filter(|diagnostic| !matches!(diagnostic.kind, DiagnosticKind::PrunedNodes { .. }))
+        .collect();
+    assert_eq!(reported, Vec::<&Diagnostic>::new(), "{id}");
     [ActorRef::Player, ActorRef::Enemy]
         .into_iter()
         .flat_map(|actor| {
@@ -74,65 +79,22 @@ fn actor_entry<'g>(golden: &'g CanonValue, actor: &str) -> &'g CanonValue {
     field(field(golden, "actors"), actor)
 }
 
-#[test]
-fn setup_matches_the_empty_build_goldens_byte_for_byte() {
-    let classes = [
-        "druid",
-        "huntress",
-        "mercenary",
-        "monk",
-        "ranger",
-        "sorceress",
-        "warrior",
-        "witch",
-    ];
-    let failed: Vec<_> = classes
+/// The fixtures of slice `M1-17`, whose acceptance is these setup-mods records.
+fn slice_fixtures() -> Vec<String> {
+    let path = repo().join("tests/crosscheck/fixtures-inventory/slices/M1-17.toml");
+    let slice: toml::Table = toml::from_str(&fs::read_to_string(path).unwrap()).unwrap();
+    slice["fixtures"]
+        .as_array()
+        .unwrap()
         .iter()
-        .flat_map(|class| [1, 50, 90].map(|level| format!("empty-{class}-l{level}")))
-        .map(|id| (differences(&id), id))
-        .filter(|(differences, _)| !differences.is_empty())
-        .collect();
-    assert!(failed.is_empty(), "{failed:#?}");
+        .map(|id| id.as_str().unwrap().to_owned())
+        .collect()
 }
 
 #[test]
-fn setup_matches_the_custom_mod_goldens_byte_for_byte() {
-    let fixtures = [
-        "armour-warrior-l90",
-        "custom-attributes-huntress-l1",
-        "custom-defences-monk-l50",
-        "custom-mana-spirit-druid-l50",
-        "es-witch-l50",
-        "evasion-huntress-l90",
-        "int-mana-sorceress-l50",
-        "life-flat-warrior-l50",
-        "life-inc-warrior-l50",
-        "life-more-warrior-l50",
-        "resist-chaos-monk-l90",
-        "resist-elemental-ranger-l50",
-        "resist-max-mercenary-l90",
-        "resist-penalty-witch-l50",
-        "str-life-mercenary-l50",
-    ];
-    let failed: Vec<_> = fixtures
-        .iter()
-        .map(|id| (differences(id), id))
-        .filter(|(differences, _)| !differences.is_empty())
-        .collect();
-    assert!(failed.is_empty(), "{failed:#?}");
-}
-
-#[test]
-fn setup_matches_the_tree_goldens_byte_for_byte() {
-    let fixtures = [
-        "tree-armour-evasion-mercenary-l50",
-        "tree-armour-warrior-l50",
-        "tree-chaos-druid-l90",
-        "tree-es-witch-l50",
-        "tree-evasion-ranger-l50",
-        "tree-life-witch-l90",
-        "tree-resist-sorceress-l90",
-    ];
+fn setup_matches_every_slice_golden_byte_for_byte() {
+    let fixtures = slice_fixtures();
+    assert!(!fixtures.is_empty());
     let failed: Vec<_> = fixtures
         .iter()
         .map(|id| (differences(id), id))

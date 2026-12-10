@@ -441,6 +441,12 @@ skill_id = "FireballPlayer"
     fixture lists every node it allocates, each next to an earlier one or to the start. After
     allocation, the allocated set must be exactly the listed nodes plus the class and ascendancy
     start nodes.
+- `tree.raw`, optional, lists nodes the saved XML holds without pathing, as a hand-edited or
+  imported node list does: `{ id = <node>, weapon_set = 0 | 1 | 2 }`, `weapon_set` defaulting
+  to 0. `scenario.lua` marks them allocated, in order, after the build is complete and just
+  before it is saved, so only the saved XML has them. The load then prunes every one that has no
+  path to a start node (`PassiveSpec:BuildAllDependsAndPaths`), which is what such a fixture
+  tests. An unknown or already allocated node is an error.
 
 ### 4.1 JSON form, input hash and inventory
 

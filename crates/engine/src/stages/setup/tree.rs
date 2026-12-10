@@ -7,17 +7,14 @@
 // src/Classes/PassiveTree.lua (lines 428-436), src/Classes/SkillsTab.lua GetSocketGroupWeaponSet,
 // src/Classes/ItemsTab.lua Load @ 0ed218c5
 
-use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
-use tc_build::{Element, Node as XmlNode, WeaponSet};
+use tc_build::{Element, Node as XmlNode};
 use tc_core::ModSource;
-use tc_core::calc::pob_math::lua_table::LuaTable;
 use tc_core::model::{ModKind, ModName, Modifier, Tag, TagKind, VarId, VarSet};
-use tc_data::{GameData, NodeId, NodeKind};
+use tc_data::NodeKind;
 
 use super::new_mod::{NewMod, condition, set_source};
-use super::tables::{TREE_CLASSES, Tables};
 use super::walk::{Walk, walk};
 use super::{AllocatedNode, Setup};
 use crate::{
@@ -37,15 +34,10 @@ const NODE_EFFECTS: [(&str, &str); 7] = [
     ("PassiveSkillHasOtherEffect", "tree.node_effects"),
 ];
 
-/// The memory reserved per allocated node: the two table models, the node map and the order.
-const BYTES_PER_NODE: usize = 96;
-
 /// Adds `Multiplier:AllocatedNotable`, `Multiplier:AllocatedConnectedNotable`,
 /// `Condition:WeaponSet<n>`, then every allocated node's mods in PoB's `pairs` order.
 pub(super) struct Tree<'d> {
     pub(super) setup: &'d Setup<'d>,
-    pub(super) data: &'d GameData,
-    pub(super) tables: Tables<'d>,
     pub(super) items: Option<&'d Element>,
     pub(super) source: &'d dyn ModSource,
 }
@@ -71,20 +63,12 @@ impl Stage for Tree<'_> {
     fn run(&self, ctx: &mut StageCtx<'_>, invocation: &InvocationId) -> Result<(), CalcError> {
         let actor = invocation.actor;
         let setup = self.setup;
-        let starts = [Some(setup.class_start()), setup.ascendancy_start()];
-        let nodes = starts.into_iter().flatten().chain(setup.saved());
-        ctx.charge_iter(setup.saved().len().saturating_add(2))?;
-        let notables: BTreeSet<_> = nodes
-            .filter(|allocated| allocated.node.kind == NodeKind::Notable)
-            .map(|allocated| (allocated.node.id, allocated.node.apply_to_armour))
-            .collect();
-        let armour = notables.iter().filter(|(_, armour)| *armour).count();
+        let notables = setup.notables();
         for (name, count) in [
-            ("Multiplier:AllocatedNotable", notables.len()),
-            ("Multiplier:AllocatedConnectedNotable", armour),
+            ("Multiplier:AllocatedNotable", notables.all),
+            ("Multiplier:AllocatedConnectedNotable", notables.armour),
         ] {
             if count > 0 {
-                let count = u32::try_from(count).unwrap_or(u32::MAX);
                 let modifier = NewMod::new(name, ModKind::Base, f64::from(count));
                 ctx.add_mod(actor, modifier.build())?;
             }
@@ -96,8 +80,14 @@ impl Stage for Tree<'_> {
             let mechanic = "tree.cluster_nodes";
             ctx.diagnose(DiagnosticKind::Unsupported { mechanic })?;
         }
+        if !setup.pruned().is_empty() {
+            ctx.diagnose(DiagnosticKind::PrunedNodes {
+                nodes: setup.pruned().into(),
+            })?;
+        }
+        ctx.charge_iter(setup.allocated().len())?;
         let mut reported = Vec::new();
-        for allocated in self.order(ctx)? {
+        for allocated in setup.allocated() {
             let Some(mods) = self.node_mods(ctx, allocated)? else {
                 continue;
             };
@@ -117,57 +107,6 @@ impl Stage for Tree<'_> {
 }
 
 impl<'d> Tree<'d> {
-    /// The allocated nodes in `pairs(env.allocNodes)` order. The spec's table starts with the
-    /// default class's start node (`Init`); loading the build stores nil for every node but the
-    /// start nodes, in ascending id (`ResetNodes`), swaps the start nodes (`SelectClass`,
-    /// `SelectAscendClass`) and allocates the saved nodes in order. `initEnv` iterates a copy.
-    fn order(&self, ctx: &mut StageCtx<'_>) -> Result<Vec<&'d AllocatedNode<'d>>, CalcError> {
-        let setup = self.setup;
-        let starts = [Some(setup.class_start()), setup.ascendancy_start()];
-        let allocated = starts.into_iter().flatten().chain(setup.saved());
-        let count = setup.saved().len().saturating_add(2);
-        ctx.charge_iter(self.data.nodes().len().saturating_add(count))?;
-        ctx.reserve_bytes(count.saturating_mul(BYTES_PER_NODE))?;
-        let by_id: BTreeMap<u32, &AllocatedNode<'d>> = allocated
-            .map(|allocated| (allocated.node.id.get(), allocated))
-            .collect();
-        let dex = self.tables.constant(TREE_CLASSES, "DexClass")?;
-        let initial = self
-            .data
-            .classes()
-            .iter()
-            .find(|class| f64::from(class.id).total_cmp(&dex).is_eq())
-            .ok_or(CalcError::MissingData {
-                table: TREE_CLASSES,
-                key: "DexClass",
-            })?;
-        let in_stage = |source| CalcError::LuaTable {
-            stage: self.id(),
-            source,
-        };
-        let key =
-            |id: NodeId| i32::try_from(id.get()).map_err(|_| tc_core::Error::IntKeyOutOfRange);
-        let mut table = LuaTable::new();
-        let mut replay = || -> Result<LuaTable, tc_core::Error> {
-            table.insert(key(initial.start_node)?)?;
-            for node in self.data.nodes() {
-                if !matches!(node.kind, NodeKind::ClassStart | NodeKind::AscendancyStart) {
-                    table.store_nil(key(node.id)?)?;
-                }
-            }
-            table.store_nil(key(initial.start_node)?)?;
-            for allocated in starts.into_iter().flatten().chain(setup.saved()) {
-                table.insert(key(allocated.node.id)?)?;
-            }
-            table.copied()
-        };
-        let copy = replay().map_err(in_stage)?;
-        Ok(copy
-            .keys()
-            .filter_map(|id| by_id.get(&id.unsigned_abs()).copied())
-            .collect())
-    }
-
     /// The mods `buildModListForNode` gives `allocated`: a keystone's own mod, or the mods of
     /// its stat lines and its `ConnectedTo` flags, with the weapon set it is allocated for.
     /// `None` when the mod source has no answer for one of its lines, which is reported.
@@ -202,11 +141,12 @@ impl<'d> Tree<'d> {
             }
             mods
         };
-        let mode = allocated.weapon_set.and_then(|set| match set {
-            WeaponSet::First => Some(1),
-            WeaponSet::Second => Some(2),
-            _ => None,
-        });
+        let Some(mode) = allocated.alloc_mode() else {
+            let mechanic = "tree.weapon_sets";
+            ctx.diagnose(DiagnosticKind::Unsupported { mechanic })?;
+            return Ok(Some(mods));
+        };
+        let mode = (mode > 0).then_some(mode);
         for modifier in &mut mods {
             set_weapon_set(modifier, mode);
         }

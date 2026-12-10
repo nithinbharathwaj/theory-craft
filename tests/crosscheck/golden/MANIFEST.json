@@ -195,9 +195,21 @@
     "L4/tree-life-witch-l90/golden.json": "9f6223a45a80533118fe6fad8ca0a0db12238ba17e13ae3b47f4ccc5511b67dc",
     "L4/tree-life-witch-l90/mods.json": "31ba283a1e987a2db97802d1faf30b88e6b09a3938db85ac0824342143298bbb",
     "L4/tree-life-witch-l90/trace.json": "32f7221c57e0235692326004ff0c19fce15c51d345558c5797f2dc15e115a106",
+    "L4/tree-orphan-notable-warrior-l50/build.xml": "4e227eb756b55e6d1db0ee6f222d6403e99fb202a6834545c8445a8f9af9d4ef",
+    "L4/tree-orphan-notable-warrior-l50/golden.json": "5a46118a2d92a5320087b9287941ff8e9900228480f31dc8e6785ce6b3a2e277",
+    "L4/tree-orphan-notable-warrior-l50/mods.json": "1617aa3999536b674056d1df42c3324904df4351db392c1b8359a2fd44edbd99",
+    "L4/tree-orphan-notable-warrior-l50/trace.json": "09f8dc3b46a362441831d0eb7de39b4009f21b6823af2bcbf104c63dda3d621a",
+    "L4/tree-orphan-witch-l50/build.xml": "13cc034d8b691237f52633e5d83aa34724b964a94c3642334b35e9489dbaa221",
+    "L4/tree-orphan-witch-l50/golden.json": "2ff09aace5df228742adc3c2caba808a24b40d95eb347ef1935a85f4a33e9cad",
+    "L4/tree-orphan-witch-l50/mods.json": "04ad83947a9b203fe40b6ee36c0539e3e33d691833b4d572459abe5a6e5089c9",
+    "L4/tree-orphan-witch-l50/trace.json": "6b2c43ba502c22b7c386058be4e106967ccd52869f5b4a015b5326ded18d3c07",
     "L4/tree-resist-sorceress-l90/build.xml": "40a10a0292d438fbcbf0f3fa9a57c3da6f7204b4644cd630a9bc33d1cc1016db",
     "L4/tree-resist-sorceress-l90/golden.json": "c21344e86a6397dbef4da1cdefa2333e607c589b8e56654f06bdb9c63c9e76c8",
     "L4/tree-resist-sorceress-l90/mods.json": "ad6464972c92c3fd70ad8b44272b99a2b0b1b9783c1497ab3fcfdb32cbf4de92",
-    "L4/tree-resist-sorceress-l90/trace.json": "8984b8eec1c463f79c227aac94a1c59467d02732690f28176a9e3ec637248a90"
+    "L4/tree-resist-sorceress-l90/trace.json": "8984b8eec1c463f79c227aac94a1c59467d02732690f28176a9e3ec637248a90",
+    "L4/tree-weapon-set-orphan-witch-l50/build.xml": "59142032d46fcaee05eea42c355e707ccbbc34fd3b97ab5427ada2491f97abe3",
+    "L4/tree-weapon-set-orphan-witch-l50/golden.json": "2a6c55734bfa8264af9bb4ed93c069138e0e30a88b8726edd86c7e361c6f2edc",
+    "L4/tree-weapon-set-orphan-witch-l50/mods.json": "d2340e4a0507efb53c6ecc6dbb6d05ef02642ec58750968f4f3b9eeb37626489",
+    "L4/tree-weapon-set-orphan-witch-l50/trace.json": "1ec8a93c7dc4b0968b6cc39ff40f33bf7e26a4fd02ca4df19bb02c73f8d046e4"
   }
 }
