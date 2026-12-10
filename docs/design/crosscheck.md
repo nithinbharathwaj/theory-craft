@@ -393,11 +393,22 @@ raw = "Rarity: RARE\nTest Chest\nGarment\n+30 to maximum Life\n"
 [[skills]]
 paste = "Fireball 20/0  1"
 main = true
+full_dps = true
+
+[[expect_collection.SkillDPS]]
+group = 1
+skill_id = "FireballPlayer"
 ```
 
-- Every field above is required except `main`, which defaults to `false`; at most one skill is
-  `main`. `ascendancy = ""` means none. `config.input` maps PoB config option names to their
-  values. The file name is `<id>.toml`.
+- Every field above is required except `main` and `full_dps`, which default to `false`, and
+  `expect_collection`. At most one skill is `main`. `full_dps` puts the skill's group in PoB's
+  Full DPS (`includeInFullDPS`), which is what fills `/SkillDPS`. `ascendancy = ""` means none.
+  `config.input` maps PoB config option names to their values. The file name is `<id>.toml`.
+- `expect_collection` holds a projection test's hand-written identities (§5.1), in PoB's
+  insertion order: a `SkillDPS` entry is `group` and `skill_id` (with `part` for a skill part) or,
+  for a named entry, `name = "Best Ignite DPS"`; a `Hand` entry is `hand = "MainHand"` or
+  `"OffHand"`, a hand table the main skill fills, with `MainHand` first when both are listed. The
+  harness ignores the field; it is part of the input hash like every other field.
 - `scenario.lua` builds the scenario through PoB's own API, in this order, after `newBuild()`:
   class, ascendancy, level, tree nodes (in the listed order), config, items, skills. Anything
   PoB does not recognise is an error, never a silent skip:
