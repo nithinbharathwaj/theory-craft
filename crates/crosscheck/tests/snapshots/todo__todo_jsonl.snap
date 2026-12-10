@@ -1,0 +1,7 @@
+---
+source: crates/crosscheck/tests/todo.rs
+expression: "todo::to_jsonl(&clusters)"
+---
+{"rank":1,"target":"checkpoint","checkpoint":"AfterAttributes","stages":["perform.attributes"],"records":3,"items":1,"examples":[{"mode":"oracle","level":"L4","item":"fx-a","actor":"player","assertion":"/Life"},{"mode":"oracle","level":"L4","item":"fx-a","actor":"player","assertion":"/MainHand/Speed"},{"mode":"oracle","level":"L4","item":"fx-a","actor":"player","assertion":"/Str"}]}
+{"rank":2,"target":"candidates","checkpoint":null,"stages":["defence.pools","defence.resists"],"records":1,"items":1,"examples":[{"mode":"oracle","level":"L4","item":"evil`|<b>@user","actor":"player","assertion":"/Life"}]}
+{"rank":3,"target":"unattributed","checkpoint":null,"stages":[],"records":1,"items":1,"examples":[{"mode":"oracle","level":"L4","item":"fx-b","actor":"player","assertion":"dispatch"}]}
