@@ -1,0 +1,1 @@
+{"enemy":[{"#1":{"type":"Condition","var":"Combat"},"flags":0,"keywordFlags":0,"name":"Condition:ChampionIntimidate","source":"Config","type":"FLAG","value":true}],"enemyLevel":82,"inputs":{"targetBrandedEnemy":true},"placeholders":{"enemyLevel":82},"player":[{"flags":0,"keywordFlags":0,"name":"Multiplier:CurrentManaPercentage","source":"Config","type":"BASE","value":100}]}

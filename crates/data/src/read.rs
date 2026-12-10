@@ -27,6 +27,11 @@ impl<'a> At<'a> {
         }
     }
 
+    /// The value here.
+    pub(crate) fn value(&self) -> &'a CanonValue {
+        self.value
+    }
+
     pub(crate) fn fail<T>(&self, problem: RecordProblem) -> Result<T, Problem> {
         Err(Problem {
             path: self.path.clone(),

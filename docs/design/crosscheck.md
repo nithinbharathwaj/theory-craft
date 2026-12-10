@@ -2233,6 +2233,7 @@ Every file is one canon document in the nested form (§3.3), or one per line for
 | `high_precision_mods.json` | `highPrecisionMods` and `defaultHighPrecision` |
 | `tree.json` | `treeVersion`, PoB's `scaleImage` and `size`, and from `tree.lua`: `min_x`, `max_x`, `min_y`, `max_y`, `constants`, `groups`, `jewelSlots` |
 | `nodes/part-NNN.jsonl` | one node per line, ascending by id, split so that no part exceeds 32 MiB |
+| `config_defaults.json` | the config tab of a new build after `ConfigTab:BuildModList`: `player` and `enemy` (its mod lists in insertion order), `enemyLevel`, and the active set's `inputs` (the options' default states) and `placeholders` (design note 0003 §5.3). Its mods are at `/player/*` and `/enemy/*`, which datagen round-trips like the node mods; the manifest's `mod_paths` names only the node files |
 | `manifest.json` | schema `dump-data-manifest.v0`, below |
 
 **Node line.** `tree` is the node exactly as `TreeData/<ver>/tree.lua` gives it; the script

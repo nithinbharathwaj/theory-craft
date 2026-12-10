@@ -212,7 +212,11 @@ mod tests {
             "classes.json",
         ]
         .into_iter()
-        .chain(["high_precision_mods.json", "tree.json"])
+        .chain([
+            "high_precision_mods.json",
+            "tree.json",
+            "config_defaults.json",
+        ])
         .chain(["nodes/part-000.jsonl", "nodes/part-001.jsonl"])
         {
             fs::copy(fixture.join(entry), dump.join(entry)).unwrap();
@@ -237,7 +241,7 @@ mod tests {
         assert!(dir.ends_with("pob-0ed218c5"), "{}", dir.display());
         assert_eq!(fs::read_to_string(data.join("README.md")).unwrap(), "kept");
         let files = read_dir(&dir).unwrap();
-        assert_eq!(files.len(), 8);
+        assert_eq!(files.len(), 9);
         assert_eq!(
             files
                 .keys()
