@@ -1,18 +1,8 @@
-import AxeBuilder from "@axe-core/playwright";
 import { type Page, expect, test } from "@playwright/test";
 
 import { SMOKE_FIXTURES, UNSUPPORTED_LINE } from "../scripts/fixtures.ts";
 import { expectedRows } from "./expected.ts";
-
-async function expectNoSeriousViolations(page: Page): Promise<void> {
-  const { violations } = await new AxeBuilder({ page }).analyze();
-  const serious = violations.filter((v) => v.impact === "serious" || v.impact === "critical");
-  expect(
-    serious.flatMap((v) =>
-      v.nodes.map((n) => `${v.id}: ${n.target.join(" ")} ${n.failureSummary ?? ""}`),
-    ),
-  ).toEqual([]);
-}
+import { expectAxeClean } from "./axe.ts";
 
 function escapeRegExp(text: string): string {
   return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -32,7 +22,7 @@ test.describe("import page", () => {
 
     await expect(page.getByRole("heading", { level: 1, name: "Import a build" })).toBeVisible();
     await expect(page.getByText("Early version")).toBeVisible();
-    await expectNoSeriousViolations(page);
+    await expectAxeClean(page);
   });
 
   test("an undecodable code shows the not-decodable error", async ({ page }) => {
@@ -57,7 +47,7 @@ test.describe("import page", () => {
     await expect(page.getByRole("complementary", { name: "Build stats" })).toContainText(
       "Limited support",
     );
-    await expectNoSeriousViolations(page);
+    await expectAxeClean(page);
   });
 });
 
