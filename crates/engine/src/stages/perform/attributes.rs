@@ -4,6 +4,8 @@
 // Behaviour reference: CalcPerform.lua doActorAttribsConditions (lines 264-530),
 // calculateAttributes (lines 233-262), calcBuffRadius (lines 203-232) @ 0ed218c5
 
+mod conditions;
+
 use std::f64::consts::PI;
 
 use tc_core::calc::pob_math::{helpers, lua};
@@ -11,7 +13,7 @@ use tc_core::calc::scaler::Scaler;
 use tc_core::model::{ModKind, ModName, ModValue, Numeral, VarId};
 use tc_data::GameData;
 use tc_moddb::calc::calc_val;
-use tc_moddb::{QueryCfg, StoreId};
+use tc_moddb::{ModLookup, QueryCfg, StoreId};
 
 use crate::stages::setup::new_mod::NewMod;
 use crate::stages::setup::tables::Tables;
@@ -52,6 +54,7 @@ impl Stage for Attributes<'_> {
 
     fn run(&self, ctx: &mut StageCtx<'_>, invocation: &InvocationId) -> Result<(), CalcError> {
         let db = Db::of(ctx, invocation.actor)?;
+        let undecided = conditions::before_attributes(ctx, db)?;
         let mut attributes = Values::default();
         for _ in 0..ATTRIBUTE_EVALUATIONS {
             attributes = evaluate(ctx, db)?;
@@ -67,7 +70,8 @@ impl Stage for Attributes<'_> {
         self.bonuses(ctx, db, attributes)?;
         let presence = buff_radius(ctx, db, &PRESENCE)?;
         let surrounded = buff_radius(ctx, db, &SURROUNDED)?;
-        distance_conditions(ctx, db, presence, surrounded)
+        distance_conditions(ctx, db, presence, surrounded)?;
+        conditions::report_read(ctx, db, &undecided)
     }
 }
 
@@ -331,6 +335,23 @@ impl Db {
         let names = [ModName::from_pob(name)];
         let cfg = QueryCfg::default();
         ctx.query(|world, budget| world.flag(self.store, &cfg, &names, budget))
+    }
+
+    /// `modDB:HasMod(kind, nil, name)`.
+    fn has_mod(self, ctx: &mut StageCtx<'_>, kind: ModKind, name: &str) -> Result<bool, CalcError> {
+        let names = [ModName::from_pob(name)];
+        let cfg = QueryCfg::default();
+        ctx.query(|world, budget| world.has_mod(self.store, kind, &cfg, &names, budget))
+    }
+
+    /// `modDB.conditions[var]`, without the `Condition:<var>` mods.
+    fn condition(self, ctx: &mut StageCtx<'_>, var: &str) -> Result<bool, CalcError> {
+        let var = VarId::from_pob(var);
+        let cfg = QueryCfg::default();
+        let lookup = ModLookup::VarsOnly;
+        let held =
+            ctx.query(|world, budget| world.condition(self.store, &var, &cfg, lookup, budget))?;
+        Ok(held.unwrap_or(false))
     }
 
     /// `modDB:Override(nil, name)` where PoB does arithmetic on it: a number, or a numeral

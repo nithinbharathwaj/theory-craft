@@ -9,11 +9,14 @@ mod common;
 use std::num::NonZeroU32;
 
 use tc_core::RequestBudget;
+use tc_core::budget::{BudgetLimits, Counter};
 use tc_core::canon::{self, CanonKey, CanonValue};
 use tc_core::model::{Modifier, VarId};
 use tc_engine::perform::Attributes;
 use tc_engine::setup::new_state;
-use tc_engine::{ActorRef, CalcError, InvocationId, OutStat, PassKind, Stage, StageCtx, State};
+use tc_engine::{
+    ActorRef, CalcError, DiagnosticKind, InvocationId, OutStat, PassKind, Stage, StageCtx, State,
+};
 use tc_moddb::Precision;
 
 use common::DATA;
@@ -98,6 +101,19 @@ fn mods(state: &State, name: &str) -> Option<String> {
     };
     let mods = field(&layers[0], "mods").unwrap();
     field(&mods, name).map(|list| canon::encode(&list))
+}
+
+fn unsupported(state: &State) -> Vec<&'static str> {
+    let kinds = state
+        .diagnostics()
+        .iter()
+        .map(|diagnostic| &diagnostic.kind);
+    kinds
+        .map(|kind| match kind {
+            DiagnosticKind::Unsupported { mechanic } => *mechanic,
+            other => panic!("{other:?}"),
+        })
+        .collect()
 }
 
 #[test]
@@ -311,4 +327,162 @@ fn distance_conditions_compare_each_radius_with_the_enemy_distance() {
         let got = ["EnemyInPresence", "Surrounded"].map(|var| condition(&state, var));
         assert_eq!(got, want, "{case}");
     }
+}
+
+#[test]
+fn conditions_set_the_unarmed_loadout_and_the_ailments_and_exposures_the_mods_decide() {
+    let state = run(Given {
+        player: vec![
+            base("EnemyScorchChance", 5.0),
+            base("FireExposureChance", 10.0),
+        ],
+        conditions: &["Combat", "Effective"],
+        ..Given::default()
+    });
+    let set = [
+        "OffHandIsEmpty",
+        "Unarmed",
+        "Unencumbered",
+        "CanInflictScorch",
+        "CanInflictBrittle",
+        "CanApplyFireExposure",
+        "CanApplyColdExposure",
+    ]
+    .map(|var| condition(&state, var));
+    assert_eq!(set, [true, true, true, true, false, true, false]);
+    assert_eq!(
+        mods(&state, "Condition:CanApplyFireExposure").as_deref(),
+        Some(
+            r#"[{"flags":0,"keywordFlags":0,"name":"Condition:CanApplyFireExposure","source":"Exposure","type":"FLAG","value":true}]"#
+        )
+    );
+    assert_eq!(unsupported(&state), Vec::<&str>::new());
+}
+
+#[test]
+fn conditions_undecided_by_the_mods_are_reported_once_when_a_tag_reads_them() {
+    let reads = |var: &str| format!(r##""#1":{{"type":"Condition","var":"{var}"}},"##);
+    let enemy_reads =
+        r##""#1":{"actor":"enemy","type":"ActorCondition","var":"AttackedRecently"},"##;
+    let crit = modifier("CritAlwaysAltAilments", "FLAG", "true", "");
+    let cases = [
+        (
+            "a player tag reads a main skill condition",
+            &["Combat"][..],
+            vec![
+                modifier("Life", "BASE", "1", &reads("HitRecently")),
+                modifier("Mana", "BASE", "1", &reads("AttackedRecently")),
+            ],
+            vec![],
+            true,
+        ),
+        (
+            "an enemy tag reads the player's condition",
+            &["Combat"],
+            vec![],
+            vec![modifier("Life", "BASE", "1", enemy_reads)],
+            true,
+        ),
+        (
+            "out of combat the main skill decides nothing",
+            &[],
+            vec![modifier("Life", "BASE", "1", &reads("HitRecently"))],
+            vec![],
+            false,
+        ),
+        (
+            "an exposure no mod gives",
+            &["Effective"],
+            vec![modifier(
+                "Life",
+                "BASE",
+                "1",
+                &reads("CanApplyColdExposure"),
+            )],
+            vec![],
+            true,
+        ),
+        (
+            "an ailment that depends on never crit",
+            &["Combat"],
+            vec![crit, modifier("Life", "BASE", "1", &reads("CanInflictSap"))],
+            vec![],
+            true,
+        ),
+        (
+            "an ailment without the crit flag",
+            &["Combat"],
+            vec![modifier("Life", "BASE", "1", &reads("CanInflictSap"))],
+            vec![],
+            false,
+        ),
+        (
+            "a tag reads a decided condition",
+            &["Combat"],
+            vec![modifier("Life", "BASE", "1", &reads("Unarmed"))],
+            vec![],
+            false,
+        ),
+    ];
+    for (case, conditions, player, enemy, reported) in cases {
+        let state = run(Given {
+            player,
+            enemy,
+            conditions,
+        });
+        let want: &[&str] = if reported {
+            &["perform.main_skill_conditions"]
+        } else {
+            &[]
+        };
+        assert_eq!(unsupported(&state), want, "{case}");
+    }
+}
+
+#[test]
+fn conditions_shrine_flag_is_reported_unsupported_in_combat() {
+    let state = run(Given {
+        player: vec![
+            modifier("Gigantic", "FLAG", "true", ""),
+            modifier("MassiveShrine", "FLAG", "true", ""),
+        ],
+        conditions: &["Combat"],
+        ..Given::default()
+    });
+    assert_eq!(unsupported(&state), ["perform.shrines"]);
+}
+
+#[test]
+fn conditions_read_scan_charges_a_mod_evaluation_per_mod() {
+    let evals = |extra: usize| {
+        let mut player: Vec<Modifier> = (0..extra)
+            .map(|i| base(&format!("Scanned{i}"), 1.0))
+            .collect();
+        player.push(base("Life", 1.0));
+        let mut budget = RequestBudget::default();
+        let (_, result) = run_in(
+            Given {
+                player,
+                conditions: &["Combat"],
+                ..Given::default()
+            },
+            &mut budget,
+        );
+        result.unwrap();
+        budget.used(Counter::ModEvals)
+    };
+    assert!(evals(100) >= evals(0) + 100);
+    let limit = BudgetLimits::default().with(Counter::ModEvals, evals(0) - 1);
+    let (_, result) = run_in(
+        Given {
+            conditions: &["Combat"],
+            player: vec![base("Life", 1.0)],
+            ..Given::default()
+        },
+        &mut RequestBudget::new(limit),
+    );
+    assert!(
+        matches!(result, Err(CalcError::BudgetExceeded(exceeded)) if exceeded.counter == Counter::ModEvals),
+        "{result:?}"
+    );
 }
