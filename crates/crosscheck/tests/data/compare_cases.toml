@@ -2326,3 +2326,291 @@ reason = "r"
 issue = "#1"
 '''
 error = "MalformedGlob"
+
+# ---------------------------------------------------------------------------------------------
+# Readings pinned in §6, §9.3 and §9.4 after review, one or more rows each
+# ---------------------------------------------------------------------------------------------
+
+# §9.3: PoB's output must lack an absent key and every path under it.
+[[case]]
+name = "absent table prefix with a path pob writes under it raises a stale slice error"
+category = "stale"
+config = "default4"
+absent_keys = ["/Minion"]
+expected = { "/Life" = 1.0, "/Minion/Life" = 10 }
+actual = { "/Life" = 1.0 }
+error = "StaleSlice"
+error_names = "/Minion/Life"
+
+[[case]]
+name = "absent leaf that pob writes raises a stale slice error"
+category = "stale"
+config = "default4"
+absent_keys = ["/Minion/Life"]
+expected = { "/Life" = 1.0, "/Minion/Life" = 0 }
+actual = { "/Life" = 1.0 }
+error = "StaleSlice"
+error_names = "/Minion/Life"
+
+# Excluded paths count on neither side of an absent key.
+[[case]]
+name = "excluded path pob writes under an absent key is not stale"
+category = "stale"
+config_text = '''
+schema = "tolerance.v1"
+[default]
+ulps = 4
+[exclude]
+keys = ["/Minion/Debug*"]
+'''
+absent_keys = ["/Minion"]
+expected = { "/Life" = 1.0, "/Minion/DebugInfo" = 1 }
+actual = { "/Life" = 1.0 }
+gate = { "/Minion" = "Pass" }
+
+[[case]]
+name = "excluded path we write under an absent key does not make it present"
+category = "absent"
+config_text = '''
+schema = "tolerance.v1"
+[default]
+ulps = 4
+[exclude]
+keys = ["/Minion/Debug*"]
+'''
+absent_keys = ["/Minion"]
+expected = { "/Life" = 1.0 }
+actual = { "/Life" = 1.0, "/Minion/DebugInfo" = 1 }
+gate = { "/Minion" = "Pass" }
+
+[[case]]
+name = "absent key matching exclude is excluded though we write under it"
+category = "absent"
+config = "excl"
+absent_keys = ["/DebugMinion"]
+expected = { "/Life" = 1.0 }
+actual = { "/Life" = 1.0, "/DebugMinion/Life" = 1 }
+gate = { "/DebugMinion" = "Excluded" }
+
+[[case]]
+name = "absent key matching both exclude and an override raises an error"
+category = "absent"
+config = "excl_override"
+absent_keys = ["/DebugLife"]
+expected = { "/Life" = 1.0 }
+actual = { "/Life" = 1.0 }
+error = "ExcludedOverride"
+error_names = "/DebugLife"
+
+# An extra under both a closed prefix and an absent key is the absent key's one PRESENT.
+[[case]]
+name = "extras under an absent key inside a closed prefix are reported once at the absent key"
+category = "closure"
+config = "default4"
+closed = ["/SkillDPS"]
+absent_keys = ["/SkillDPS/#2"]
+expected = { "/SkillDPS/#1/dps" = 812.5 }
+actual = { "/SkillDPS/#1/dps" = 812.5, "/SkillDPS/#2/dps" = 0, "/SkillDPS/#2/name" = "x" }
+gate = { "/SkillDPS/#2" = "Present" }
+
+# Exclusion beats closure.
+[[case]]
+name = "excluded extra under a closed prefix produces nothing"
+category = "closure"
+config_text = '''
+schema = "tolerance.v1"
+[default]
+ulps = 4
+[exclude]
+keys = ["/SkillDPS/*/debug"]
+'''
+closed = ["/SkillDPS"]
+expected = { "/SkillDPS/#1/dps" = 812.5 }
+actual = { "/SkillDPS/#1/dps" = 812.5, "/SkillDPS/#1/debug" = true }
+
+# A closed prefix covers only paths strictly under it.
+[[case]]
+name = "extra leaf at a closed prefix's own path is a truthy-extra warning"
+category = "closure"
+config = "default4"
+closed = ["/X"]
+expected = { "/Life" = 1.0 }
+actual = { "/Life" = 1.0, "/X" = 1 }
+advisory = { "/X" = "TruthyExtra" }
+
+# ExcludedOverride ignores `levels`, and holds on advisory paths too; either aborts the comparison.
+[[case]]
+name = "override restricted to another level still conflicts with exclude"
+category = "exclude"
+config_text = '''
+schema = "tolerance.v1"
+[default]
+ulps = 4
+[[override]]
+keys = ["/DebugLife"]
+levels = ["L5"]
+ulps = 8
+reason = "r"
+issue = "#1"
+[exclude]
+keys = ["/Debug*"]
+'''
+level = "L4"
+keys = ["/DebugLife"]
+expected = { "/DebugLife" = 1.0 }
+actual = { "/DebugLife" = 2.0 }
+error = "ExcludedOverride"
+error_names = "/DebugLife"
+
+[[case]]
+name = "exclude and override conflict on a path outside the applicable set aborts the comparison"
+category = "exclude"
+config = "excl_override"
+keys = ["/Life"]
+expected = { "/Life" = 1.0, "/DebugLife" = 1.0 }
+actual = { "/Life" = 1.0, "/DebugLife" = 1.0 }
+error = "ExcludedOverride"
+error_names = "/DebugLife"
+
+# §9.4: `*` can absorb the `#` of an integer key; a literal never crosses key types.
+[[case]]
+name = "literal string-key glob does not apply to the integer key so eight ulps fails there"
+category = "override-ulps"
+config_text = '''
+schema = "tolerance.v1"
+[default]
+ulps = 4
+[[override]]
+keys = ["/1"]
+ulps = 8
+reason = "r"
+issue = "#1"
+'''
+keys = ["/1", "/#1"]
+expected = { "/1" = 1.0, "/#1" = 1.0 }
+actual = { "/1" = { bits = "0x3FF0000000000008" }, "/#1" = { bits = "0x3FF0000000000008" } }
+gate = { "/1" = "Pass", "/#1" = "Fail" }
+ulps = { path = "/#1", distance = 8 }
+
+[[case]]
+name = "integer-key glob does not apply to a string key starting with a hash"
+category = "override-ulps"
+config_text = '''
+schema = "tolerance.v1"
+[default]
+ulps = 4
+[[override]]
+keys = ["/#*"]
+ulps = 8
+reason = "r"
+issue = "#1"
+'''
+keys = ["/~21", "/#1"]
+expected = { "/~21" = 1.0, "/#1" = 1.0 }
+actual = { "/~21" = { bits = "0x3FF0000000000008" }, "/#1" = { bits = "0x3FF0000000000008" } }
+gate = { "/~21" = "Fail", "/#1" = "Pass" }
+ulps = { path = "/~21", distance = 8 }
+
+[[case]]
+name = "leading star absorbs the integer-key hash and applies to both key types"
+category = "override-ulps"
+config_text = '''
+schema = "tolerance.v1"
+[default]
+ulps = 4
+[[override]]
+keys = ["/*1"]
+ulps = 8
+reason = "r"
+issue = "#1"
+'''
+keys = ["/1", "/#1"]
+expected = { "/1" = 1.0, "/#1" = 1.0 }
+actual = { "/1" = { bits = "0x3FF0000000000008" }, "/#1" = { bits = "0x3FF0000000000008" } }
+gate = { "/1" = "Pass", "/#1" = "Pass" }
+ulps = { path = "/1", distance = 8 }
+
+# Literal characters are counted as characters: "/ééé*" has 4 (7 bytes), "/*abcde" has 6.
+[[case]]
+name = "specificity counts characters not bytes so the ascii glob wins and sixteen ulps pass"
+category = "precedence"
+config_text = '''
+schema = "tolerance.v1"
+[default]
+ulps = 4
+[[override]]
+keys = ["/ééé*"]
+ulps = 8
+reason = "r"
+issue = "#1"
+[[override]]
+keys = ["/*abcde"]
+ulps = 16
+reason = "r"
+issue = "#2"
+'''
+keys = ["/éééabcde"]
+expected = { "/éééabcde" = 1.0 }
+actual = { "/éééabcde" = { bits = "0x3FF0000000000010" } }
+gate = { "/éééabcde" = "Pass" }
+ulps = { path = "/éééabcde", distance = 16 }
+
+# 0x7FEFFFFFFFFFFFFF − 0x0000000000000001 = 0x7FEFFFFFFFFFFFFE, within ulps = i64::MAX.
+[[case]]
+name = "largest ulps passes the smallest subnormal against the largest finite double"
+category = "ulps"
+config_text = '''
+schema = "tolerance.v1"
+[default]
+ulps = 9223372036854775807
+'''
+keys = ["/X"]
+expected = { "/X" = { bits = "0x0000000000000001" } }
+actual = { "/X" = { bits = "0x7FEFFFFFFFFFFFFF" } }
+gate = { "/X" = "Pass" }
+ulps = { path = "/X", distance = 9218868437227405310 }
+
+# rel · |a| rounds up to |a| for the smallest subnormal: only the zero-ness check fails it.
+[[case]]
+name = "largest rel still fails zero against the smallest subnormal"
+category = "rel"
+config = "rel_edges"
+keys = ["/Hi"]
+expected = { "/Hi" = 0.0 }
+actual = { "/Hi" = { bits = "0x0000000000000001" } }
+gate = { "/Hi" = "Fail" }
+ulps = { path = "/Hi", distance = 1 }
+
+[[case]]
+name = "integer rel zero is accepted and four ulps pass through the inherited ulps"
+category = "rel"
+config_text = '''
+schema = "tolerance.v1"
+[default]
+ulps = 4
+[[override]]
+keys = ["/X"]
+rel = 0
+reason = "r"
+issue = "#1"
+'''
+keys = ["/X"]
+expected = { "/X" = 1.0 }
+actual = { "/X" = { bits = "0x3FF0000000000004" } }
+gate = { "/X" = "Pass" }
+ulps = { path = "/X", distance = 4 }
+
+[[case]]
+name = "integer rel other than zero is an invalid value"
+category = "config"
+config_text = '''
+schema = "tolerance.v1"
+[default]
+ulps = 4
+[[override]]
+keys = ["/Life"]
+rel = 1
+reason = "r"
+issue = "#1"
+'''
+error = "InvalidValue"
