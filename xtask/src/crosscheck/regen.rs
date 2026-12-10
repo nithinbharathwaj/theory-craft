@@ -16,6 +16,7 @@ use super::GOLDEN_DIR;
 use super::inventory::Inventory;
 use super::manifest::{self, Pin};
 use crate::fixture::{self, Fixture};
+use crate::harness::scripts::Allowlist;
 use crate::harness::{self, INPUT_ROOT, check_destination, create_parents};
 use crate::pob::PobLock;
 use crate::schema::Schema;
@@ -40,17 +41,41 @@ struct Expected {
     golden: Schema,
     mods: Schema,
     trace: Schema,
+    /// The sha256 of the capture points the `trace` script is given now, as staged JSON.
+    points_sha256: String,
+    /// The ids of those capture points.
+    point_ids: BTreeSet<String>,
 }
 
 impl Expected {
     fn load(root: &Path) -> Result<Self> {
+        let (points_sha256, point_ids) = capture_points(root)?;
         Ok(Self {
             pin: serde_json::to_value(Pin::from(&PobLock::load(root)?))?,
             golden: Schema::load(root, "golden-build.v1")?,
             mods: Schema::load(root, "golden-mods.v1")?,
             trace: Schema::load(root, "trace.v1")?,
+            points_sha256,
+            point_ids,
         })
     }
+}
+
+/// The sha256 of the `trace` script's one meta input, the capture points, as the harness stages
+/// it, and the ids of its points.
+fn capture_points(root: &Path) -> Result<(String, BTreeSet<String>)> {
+    let allowlist = Allowlist::load(root)?;
+    let script = allowlist
+        .script("trace")
+        .context("harness/scripts.toml has no trace script")?;
+    let [input] = script.meta() else {
+        bail!("the trace script must read exactly one meta file, its capture points");
+    };
+    let json = harness::meta_json(root, &input.file, &input.schema)?;
+    let doc: Value = serde_json::from_str(&json)?;
+    let ids = doc["point"].as_array().into_iter().flatten();
+    let ids = ids.filter_map(|point| point["id"].as_str().map(str::to_owned));
+    Ok((crate::sha256_hex(json.as_bytes()), ids.collect()))
 }
 
 /// Regenerates the L4 goldens of the repository at `root`: clears the `golden` and `trace`
@@ -164,8 +189,9 @@ fn check(
 
 // Spec: crosscheck.md §7.2. A trace is installed only beside the golden its traced run
 // reproduced: the traced `golden.json` must equal the one being installed byte for byte.
-/// Reads and checks the `trace.json` in `dir` of the fixture `id`, beside the traced `golden.json`,
-/// which must equal `golden`; returns the trace's bytes.
+/// Reads and checks the `trace.json` in `dir` of the fixture `id`: it must have run with the
+/// committed capture points and capture only at declared points, and the traced `golden.json`
+/// beside it must equal `golden`. Returns the trace's bytes.
 fn check_trace(
     dir: &Path,
     id: &str,
@@ -180,6 +206,17 @@ fn check_trace(
         doc.get("input") == Some(&json!({"id": id, "level": "L4", "sha256": sha256})),
         "trace.json names another input"
     );
+    ensure!(
+        doc.get("capture_points").and_then(Value::as_str) == Some(&expected.points_sha256),
+        "trace.json ran with other capture points than meta/capture_points.toml; regenerate it"
+    );
+    let points = doc["captures"].as_array().into_iter().flatten();
+    for point in points.filter_map(|capture| capture["point"].as_str()) {
+        ensure!(
+            expected.point_ids.contains(point),
+            "trace.json captures at {point:?}, which meta/capture_points.toml does not declare"
+        );
+    }
     ensure!(
         read(dir, "golden.json")? == golden,
         "the traced golden.json differs from the golden being installed"
@@ -543,7 +580,9 @@ mod tests {
         };
         for rel in [
             "harness/pob.lock.toml",
+            "harness/scripts.toml",
             "tests/crosscheck/fixtures-inventory/fixtures.toml",
+            "tests/crosscheck/meta/capture_points.toml",
         ] {
             copy(&real.join(rel), &dir.path().join(rel));
         }
@@ -615,8 +654,9 @@ mod tests {
     }
 
     fn trace_json() -> String {
+        let points = expected().points_sha256;
         format!(
-            r#"{{"schema":"trace.v1","input":{{"id":"a-l1","level":"L4","sha256":"{SHA}"}},"calls":[],"writes":[],"captures":[]}}"#
+            r#"{{"schema":"trace.v1","input":{{"id":"a-l1","level":"L4","sha256":"{SHA}"}},"capture_points":"{points}","calls":[{{"seq":1,"fn":"calcs.perform","actor":null,"skill":null,"mode":"MAIN","pass":"main","depth":0}}],"writes":[],"captures":[{{"point":"perform.exit","actor":"player","skill":null,"hand":null,"pass":"main","occurrence":1,"call_seq":1,"output":null}}]}}"#
         )
     }
 
@@ -643,6 +683,24 @@ mod tests {
                 "invalid against trace.v1",
             ),
             ("[".to_owned(), "g", "not JSON"),
+            (
+                trace.replace(&expected().points_sha256, &"3".repeat(64)),
+                "g",
+                "other capture points",
+            ),
+            (
+                trace.replace(
+                    &format!(",\"capture_points\":\"{}\"", expected().points_sha256),
+                    "",
+                ),
+                "g",
+                "other capture points",
+            ),
+            (
+                trace.replace("perform.exit", "perform.entry"),
+                "g",
+                "does not declare",
+            ),
             (
                 trace.clone(),
                 "g2",

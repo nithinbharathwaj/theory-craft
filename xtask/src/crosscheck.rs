@@ -129,7 +129,7 @@ mod tests {
         ("harness selftest", "runs busted only"),
         (
             "crosscheck regen",
-            "composite: golden containers, then two registered host producers",
+            "composite: golden and trace containers, then two registered host producers",
         ),
         ("crosscheck producers", "checks the manifest"),
         ("crosscheck repro", "writes only below target/crosscheck/"),
