@@ -8,6 +8,7 @@ use tc_modparser as _;
 
 pub mod compare;
 pub mod driver;
+pub mod records;
 pub mod tolerance;
 
 /// Errors of the crosscheck crate. Values taken from untrusted input appear only as
