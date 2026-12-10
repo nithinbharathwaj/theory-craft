@@ -33,11 +33,19 @@ pub const SETUP_MOD_DB: CheckpointId = CheckpointId::new("SetupModDb");
 
 /// A state with the player and the enemy, linked as `initEnv` links them
 /// (`CalcSetup.lua:899-912`): each is the other's `enemy`, and both reach the player as `player`.
+/// Its stores round as `data`'s precision table says (`data.highPrecisionMods`, design note 0005
+/// §2).
 ///
 /// # Errors
 ///
+/// [`CalcError::ModDb`] when the data's precision table is malformed;
 /// [`CalcError::BudgetExceeded`].
-pub fn new_state(precision: Precision, budget: &mut RequestBudget) -> Result<State, CalcError> {
+pub fn new_state(data: &GameData, budget: &mut RequestBudget) -> Result<State, CalcError> {
+    let precision =
+        Precision::from_table(data.high_precision_mods()).map_err(|source| CalcError::ModDb {
+            stage: None,
+            source,
+        })?;
     let mut state = State::new(precision);
     for actor in [ActorRef::Player, ActorRef::Enemy] {
         state.add_actor(actor, budget)?;

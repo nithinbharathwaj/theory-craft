@@ -9,7 +9,8 @@ use tc_engine::setup::new_state;
 use tc_engine::{
     ActorRef, CalcError, DiagnosticKind, InvocationId, OutStat, PassKind, Stage, StageCtx, State,
 };
-use tc_moddb::Precision;
+
+use super::DATA;
 
 pub const PLAYER: ActorRef = ActorRef::Player;
 
@@ -45,7 +46,7 @@ pub fn run_in(
     budget: &mut RequestBudget,
 ) -> (State, Result<(), CalcError>) {
     let setup = &mut RequestBudget::default();
-    let mut state = new_state(Precision::new(2).unwrap(), setup).unwrap();
+    let mut state = new_state(&DATA, setup).unwrap();
     let first = invocation(stages[0]);
     let mut ctx = StageCtx::new(&mut state, setup, stages[0], &first);
     for modifier in mods {

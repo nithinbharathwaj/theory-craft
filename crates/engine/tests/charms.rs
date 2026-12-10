@@ -14,7 +14,6 @@ use tc_core::model::{Modifier, VarId};
 use tc_engine::perform::{Attributes, Pools};
 use tc_engine::setup::new_state;
 use tc_engine::{ActorRef, InvocationId, OutStat, PassKind, Stage, StageCtx, State};
-use tc_moddb::Precision;
 
 use common::DATA;
 
@@ -43,7 +42,7 @@ fn invocation(stage: &dyn Stage) -> InvocationId {
 /// `conditions`.
 fn run(mods: Vec<Modifier>, conditions: &[&str]) -> State {
     let budget = &mut RequestBudget::default();
-    let mut state = new_state(Precision::new(2).unwrap(), budget).unwrap();
+    let mut state = new_state(&DATA, budget).unwrap();
     let attributes = Attributes::new(&DATA);
     let pools = Pools::new(&DATA);
     let stages: [&dyn Stage; 2] = [&attributes, &pools];
