@@ -1,4 +1,4 @@
-import { CircleAlert, CircleCheck, Info, TriangleAlert } from "lucide-react";
+import { CircleAlert, Info, TriangleAlert } from "lucide-react";
 
 import type { Diagnostic } from "../../engine/contract.ts";
 import { cx } from "../../ui/cx.ts";
@@ -29,65 +29,37 @@ export function diagnosticsSummary(diagnostics: readonly Diagnostic[]): string {
     .join(" · ");
 }
 
-export function DiagnosticsPanel({ diagnostics }: { readonly diagnostics: readonly Diagnostic[] }) {
-  const summary = diagnosticsSummary(diagnostics);
-  return (
-    <section id="diagnostics" aria-labelledby="diagnostics-title" className={styles.panel}>
-      <header className={styles.header}>
-        <h2 id="diagnostics-title" className="display-small">
-          Diagnostics
-        </h2>
-        {summary !== "" && <p className="caption">{summary}</p>}
-      </header>
-      {diagnostics.length === 0 ? (
-        <div className={styles.empty}>
-          <CircleCheck
-            className={styles.emptyIcon}
-            size={32}
-            strokeWidth={1.5}
-            aria-hidden="true"
-          />
-          <h3 className="display-small">No problems found</h3>
-          <p>Every modifier and mechanic in this build is calculated.</p>
-        </div>
-      ) : (
-        GROUPS.map(({ severity, title, word }) => {
-          const rows = diagnostics.filter((d) => d.severity === severity);
-          if (rows.length === 0) return null;
-          const Icon = ICONS[severity];
-          return (
-            <section
-              key={severity}
-              aria-labelledby={`diagnostics-${severity}`}
-              className={styles.group}
-            >
-              <h3 id={`diagnostics-${severity}`} className="overline">
-                {title}
-              </h3>
-              <ul className={styles.list}>
-                {rows.map((d) => (
-                  <li key={`${d.code}:${d.message}`} className={styles.row}>
-                    <Icon
-                      className={cx(styles.icon, styles[severity])}
-                      size={16}
-                      strokeWidth={1.5}
-                      aria-hidden="true"
-                    />
-                    <span className="visually-hidden">{word}: </span>
-                    <div className={styles.text}>
-                      <p>{d.message}</p>
-                      <p className="caption">
-                        {d.source !== undefined && <span>{d.source} · </span>}
-                        <code className={styles.code}>{d.code}</code>
-                      </p>
-                    </div>
-                  </li>
-                ))}
-              </ul>
-            </section>
-          );
-        })
-      )}
-    </section>
-  );
+export function DiagnosticsList({ diagnostics }: { readonly diagnostics: readonly Diagnostic[] }) {
+  return GROUPS.map(({ severity, title, word }) => {
+    const rows = diagnostics.filter((d) => d.severity === severity);
+    if (rows.length === 0) return null;
+    const Icon = ICONS[severity];
+    return (
+      <section key={severity} aria-labelledby={`diagnostics-${severity}`} className={styles.group}>
+        <h3 id={`diagnostics-${severity}`} className="overline">
+          {title}
+        </h3>
+        <ul className={styles.list}>
+          {rows.map((d) => (
+            <li key={`${d.code}:${d.message}`} className={styles.row}>
+              <Icon
+                className={cx(styles.icon, styles[severity])}
+                size={16}
+                strokeWidth={1.5}
+                aria-hidden="true"
+              />
+              <span className="visually-hidden">{word}: </span>
+              <div className={styles.text}>
+                <p>{d.message}</p>
+                <p className="caption">
+                  {d.source !== undefined && <span>{d.source} · </span>}
+                  <code className={styles.code}>{d.code}</code>
+                </p>
+              </div>
+            </li>
+          ))}
+        </ul>
+      </section>
+    );
+  });
 }

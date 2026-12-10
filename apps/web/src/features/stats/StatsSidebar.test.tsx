@@ -1,4 +1,4 @@
-import { render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { CalcResult, Output } from "../../engine/contract.ts";
@@ -171,10 +171,35 @@ describe("StatsSidebar loading", () => {
     const sidebar = screen.getByRole("complementary", { name: "Build stats" });
 
     expect(sidebar).toHaveTextContent("Calculating…");
-    expect(within(sidebar).getByText("Loading build stats").parentElement).toHaveAttribute(
-      "aria-busy",
-      "true",
-    );
+    expect(
+      within(sidebar).getByText("Loading build stats").closest('[aria-busy="true"]'),
+    ).not.toBeNull();
     expect(within(sidebar).queryByRole("meter")).toBeNull();
+  });
+
+  it("has a collapsed Stats disclosure that controls the stats body", () => {
+    const sidebar = renderSidebar();
+    const toggle = within(sidebar).getByRole("button", { name: "Stats" });
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    const body = document.getElementById(toggle.getAttribute("aria-controls") ?? "");
+    expect(body).toContainElement(within(sidebar).getByText("Strength"));
+
+    fireEvent.click(toggle);
+
+    expect(toggle).toHaveAttribute("aria-expanded", "true");
+  });
+
+  it("makes the stats body a focusable region only while it scrolls", () => {
+    expect(within(renderSidebar()).queryByRole("region")).toBeNull();
+    cleanup();
+
+    vi.spyOn(HTMLElement.prototype, "scrollHeight", "get").mockReturnValue(900);
+    vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(400);
+    try {
+      const region = within(renderSidebar()).getByRole("region", { name: "Build stats" });
+      expect(region).toHaveAttribute("tabindex", "0");
+    } finally {
+      vi.restoreAllMocks();
+    }
   });
 });
