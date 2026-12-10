@@ -85,7 +85,7 @@ Each vocabulary below is complete at the pin:
 
 **Typed payloads are exact, or they fall back.** An either/or pair is one enum: `var | varList` →
 `VarSet = OneOrList<VarId>` (`One | List`), `stat | statList` → `StatSet = OneOrList<OutputName>`,
-`limit | limitVar` → `Amount::{Value(f64), Var(VarId)}`. A limit and its switches are one
+`limit | limitVar` → `Amount::{Value(Number), Var(VarId)}`. A limit and its switches are one
 `Limit { amount: Amount, mode: LimitMode }`, `LimitMode::{Cap, Total, NegTotal}` from
 `limitTotal | limitNegTotal`. Genuine options are `Option`, e.g. `actor: Option<ActorLink>`,
 `ActorLink = Player | Parent | Enemy | Minion | PartyMembers` (`getActor`,
@@ -101,7 +101,7 @@ falls back with `UnexpectedShape` instead of being typed with a switch PoB does 
 |---|---|
 | `Condition` | `vars: VarSet`, `neg` |
 | `ActorCondition` | `actor: Option<ActorLink>`, `vars: Option<VarSet>` (actor-only matches `cfg.actor`, `:791`), `neg` |
-| `Multiplier` | `actor`, `limit_actor`, `vars`, `div: Option<f64>`, `div_var: Option<VarId>`, `limit: Option<Limit>`, `invert`, `base: Option<f64>` |
+| `Multiplier` | `actor`, `limit_actor`, `vars`, `div: Option<Number>`, `div_var: Option<VarId>`, `limit: Option<Limit>`, `invert`, `base: Option<Number>` |
 | `MultiplierThreshold` | `actor`, `threshold_actor`, `vars`, `threshold: Amount`, `upper`, `equals` |
 | `PerStat` | `actor`, `stats: StatSet`, `div`, `div_var`, `limit` (never `NegTotal`), `base` |
 | `PercentStat` | `actor`, `stats`, `percent: Option<Amount>`, `floor`, `limit` (never `NegTotal`), `base` |
@@ -273,6 +273,22 @@ The vocabularies in §1 were checked at `0ed218c5` (types, flag tables, 25 + 2 t
   `Limit { amount, mode }` instead of a tuple. `PerStat` and `PercentStat` fall back on
   `limitNegTotal`, which PoB does not read for them (§2). `ModValue::Mod` is gone: a nested mod is
   the `LuaTable` slot for key `mod`, so a mod as a top-level value, a mod under another key and a
-  non-mod under `mod` cannot be built (§2).
+  non-mod under `mod` cannot be built (§2). Every numeric tag field
+  (`div`, `base`, `limit`, `threshold`, `thresholdPercent`, `percent`) is a `Number`
+  (`Value(f64) | Numeral(Numeral)`), not an `f64`, and `Amount` is `Number | Var`. PoB's parser
+  converts only the first capture with `tonumber` (`ModParser.lua:6610`, `:6646`), so a field built
+  from a later capture stays the captured Lua string, such as `percent = num` at
+  `ModParser.lua:5291-5292`, `div` at `:3116` and `limit` at `:3173`. `EvalMod` converts the string
+  where it does arithmetic on it (for example `percent / 100`, `Classes/ModStore.lua:671-672`). The
+  dump check found 76 such `PercentStat` tags, which fell back with `UnexpectedShape` before the
+  change. A `Numeral` keeps its text and accepts only ASCII digits with an optional fractional
+  part, which Lua and Rust both convert, correctly rounded, to the same `f64`; any other string
+  still falls back. `globalLimit` stays an `f64`: PoB always sets it from a literal or `tonumber`.
+- **How are numeral strings used?** Ten mods at the dump's mod paths (five distinct mods, for
+  example `Tree:42680` `FireDamageConvertToChaos` `BASE` `"100"`) have a numeral string as their
+  `value`. The model keeps them as `ModValue::Str`, which round-trips. Consumers coerce a numeral
+  `Str` mod value, and a `Numeral` tag field, with `Numeral` semantics wherever PoB does arithmetic
+  on it, as `ModDBClass:SumInternal` does in `result + mod.value` (`Classes/ModDB.lua:152`, reached
+  from `ModStoreClass:Sum`).
 - **Is anything else ahead of need?** No. The empty `RequestBudget` keeps the `ModSource` signature
   stable and has no behaviour; `Source` stays a newtype until typed sources meet the rule of three.

@@ -41,6 +41,13 @@ cargo xtask pob fetch && cargo test -p xtask --test harness_docker -- --ignored
 cargo test -p tc-core -- --ignored
 ```
 
+When touching `tc_core::model` or the data dump (`harness/lua/dump_data.lua`), also convert every
+dumped mod to the model and back (the Docker suite above runs the same check at the pin):
+
+```sh
+cargo xtask harness run dump_data && cargo xtask model-roundtrip
+```
+
 Add the task's own acceptance command from [docs/PLAN.md](docs/PLAN.md). The `ci` workflow runs the same checks, plus
 the WASM build and coverage floors ([ADR-0005](docs/adr/0005-repo-ci-quality-gates.md)).
 

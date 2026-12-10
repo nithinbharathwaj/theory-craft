@@ -508,9 +508,9 @@ M0-16 is independent.
   - the node count is 4,914;
   - every class is present.
 
-### M1-02 · Domain model and `ModSource` trait ∥ · PRs a, b done (#26–#32); PR c open
+### M1-02 · Domain model and `ModSource` trait ∥ · **Done** (#26–#32, #TBD)
 
-- **Deps:** impl M0-01, M0-06; gate M1-01. **Size:** M per PR; split as design note 0001 §7 records; marked **Done** with every PR number once PR c lands.
+- **Deps:** impl M0-01, M0-06; gate M1-01. **Size:** M per PR; split as design note 0001 §7 records.
 - **Scope:** `crates/core/src/model/{modifier,mod_name,tag,flags,source,value}.rs`,
   `crates/core/src/modsource.rs` and the `RequestBudget` seam (ADR-0001 §2 and §8; design note
   0001). Conversions to and from `tc_core::canon::CanonValue`; internal types never derive serde.
@@ -576,7 +576,8 @@ M0-16 is independent.
 - **Deps:** impl M1-02; gate M1-06. **Size:** M.
 - **Scope:** `crates/moddb`: storage, parent chain, mutations and every query, untagged, with the
   traversal order documented in one place; the per-entry `converted` state that `ConvertMod` reads
-  (PoB `ModDB.lua:92`, `:100`), written at the capture boundary.
+  (PoB `ModDB.lua:92`, `:100`), written at the capture boundary. A numeral string mod value is
+  coerced with `Numeral` semantics wherever PoB does arithmetic on it (design note 0001 §8).
 - **Acceptance:**
   - the untagged records of `L0-M1` are at 100%;
   - the order-independence property test uses **bounded generators** (values `k/2^10`,
@@ -588,7 +589,9 @@ M0-16 is independent.
 - **Deps:** impl M1-07; gate M1-06. **Size:** M.
 - **Scope:** Condition, ActorCondition, Multiplier (limit, limitTotal, div, base, actor),
   MultiplierThreshold, PerStat, PercentStat and StatThreshold, with actor routing through explicit
-  links as PoB's `getActor` does. An unknown tag produces a diagnostic.
+  links as PoB's `getActor` does. An unknown tag produces a diagnostic. A `Numeral` tag field or
+  mod value is coerced with `Numeral` semantics wherever PoB does arithmetic on it (design note
+  0001 §8).
 - **Acceptance:** `L0-M1` is at 100% **except** the `CalcVal`/`CalcMod` records, which are gated in
   M1-09; this includes the cross-actor targeted fixtures.
 
