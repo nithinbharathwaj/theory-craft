@@ -23,7 +23,7 @@ pub fn run(root: &Path, args: &[&str]) -> Result<()> {
     match args {
         ["plan", flags @ ..] => plan::run(root, flags),
         ["collect", flags @ ..] => collect::run(flags),
-        ["evaluate", flags @ ..] => evaluate::run(flags),
+        ["evaluate", flags @ ..] => evaluate::run(root, flags),
         _ => bail!("{USAGE}"),
     }
 }
