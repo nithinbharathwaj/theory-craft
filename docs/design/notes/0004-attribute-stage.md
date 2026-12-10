@@ -85,3 +85,33 @@ function. An `OVERRIDE` that is not a number or a numeral string is
   M1-20 replace the stubs and add their slices.
 - **Instances:** the `checkpoint_map.toml` instance test is unchanged: the stage keeps the id
   and slot its row names.
+
+## 6. Amendment: M1-19 (pool stage)
+
+Behaviour reference (PoB @ 0ed218c5): `CalcDefence.lua` `calcs.doActorLifeManaSpirit`
+(`:74-125`) and `calcs.doActorLifeManaSpiritReservation` (`:177-345`). PoB runs the first four
+times (`CalcPerform.lua:3314`, `CalcDefence.lua:1000`, `:1203`, `:1648`) and the second twice; on
+the M1 fixtures no mod changes between the calls, so one run gives the last call's values.
+
+- **Stage.** `defence.pools` (`perform::Pools`) fills `PerformStages`' pools slot and declares
+  `OutFamily::Pools`. It writes `LowLifePercentage` and `FullLifePercentage`, then each pool in
+  the order Life, Mana, Spirit, each written before the next is read (a `PerStat` tag of Mana can
+  read Life); then Chaos Inoculation (`Life` 1, condition `FullLife`, flag `ChaosInoculation`,
+  which is absent without it) and `LowestOfMaximumLifeAndMaximumMana`; then the reservation
+  outputs and the `Low<pool>` conditions, which PoB only ever sets true.
+- **Shared block.** `tc_core::calc::pool` holds the arithmetic, pure: `PoolMods::maximum`
+  (conversion capped at 100, the scaling multiplied left to right as PoB writes it inline,
+  `+ total`, `round`, at least 1) and `Reservation::of`, whose `ReservedPool` gives each
+  reservation output. Minions (M3) query their own ModDb and reuse it.
+- **ModDb queries.** The perform stages share `perform::db::Db` (moved out of the attribute
+  stage). An override is written as PoB writes it, so one that is not a number is
+  `CalcError::NotANumber`: the typed output cannot hold it.
+- **Reservation without skills.** `ExtraLifeReserved` is the percentage of life reserved and,
+  like `ExtraManaReserved` and `ExtraSpiritReserved`, the uncancellable percentage. Reported
+  `Unsupported`, never skipped: `defence.skill_reservation` when the actor has a skill other than
+  the default unarmed attack (whose data has no reservation; the others need skill setup, M3-04),
+  and `defence.reserved_pool_aura` for a `GrantReserved<pool>AsAura` mod, read with `HasMod`, so
+  its tags are not checked. The skill scan charges an iteration per skill first.
+- **Tests.** Unit tests of the block (`pool.rs`) and the stage (`crates/engine/tests/pools.rs`);
+  slice `M1-19` through `m1_slices.rs` with the attribute and pool stages, every key exact, no
+  diagnostic.
