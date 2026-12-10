@@ -24,6 +24,32 @@ const REDUCED_TRANSPARENCY = JSON.stringify({
   gameArt: "system",
 });
 
+const AURORA_TIMING = `document.getAnimations()
+  .filter((animation) => /drift-/.test(animation.animationName ?? ""))
+  .map((animation) => {
+    const timing = animation.effect.getComputedTiming();
+    return {
+      running: animation.playState === "running",
+      iterations: String(timing.iterations),
+      direction: timing.direction,
+    };
+  })`;
+
+const AuroraTimingSchema = z.array(
+  z.object({ running: z.boolean(), iterations: z.string(), direction: z.string() }),
+);
+
+const RUNNING_ENDLESS = `document.getAnimations()
+  .filter((animation) =>
+    animation.playState === "running" &&
+    animation.effect?.getComputedTiming().iterations === Infinity)
+  .map((animation) => animation.animationName ?? animation.constructor.name)`;
+
+async function expectMotionStopped(page: Page): Promise<void> {
+  expect(AuroraTimingSchema.parse(await page.evaluate(AURORA_TIMING))).toEqual([]);
+  expect(z.array(z.string()).parse(await page.evaluate(RUNNING_ENDLESS))).toEqual([]);
+}
+
 const PASSES: readonly Pass[] = [
   {
     name: "reduced motion",
@@ -32,6 +58,7 @@ const PASSES: readonly Pass[] = [
       const root = page.locator("html");
       await expect(root).toHaveAttribute("data-motion", "reduce");
       await expect(root).toHaveAttribute("data-glass", "on");
+      await expectMotionStopped(page);
     },
   },
   {
@@ -60,6 +87,19 @@ function heading(page: Page, name: string): Locator {
   return page.getByRole("heading", { level: 1, name });
 }
 
+function choice(page: Page, name: RegExp): Locator {
+  return page.locator("label").filter({ has: page.getByRole("radio", { name }) });
+}
+
+async function calculated(page: Page, diagnostics: string): Promise<Locator> {
+  const tile = page.getByRole("main").getByRole("region", { name: "Diagnostics", exact: true });
+  await expect(tile).toContainText(diagnostics);
+  const stats = page.getByRole("complementary", { name: "Build stats" });
+  await expect(stats.locator("[aria-busy]")).toHaveCount(0);
+  await expect(stats.getByText("Total Life")).toBeVisible();
+  return tile;
+}
+
 async function createWitch(page: Page): Promise<void> {
   await page.goto("./new/details?class=witch&ascendancy=later&level=1");
   await expect(page.getByRole("textbox", { name: "Build name" })).toHaveValue("Witch build");
@@ -86,14 +126,16 @@ const SCREENS: readonly Screen[] = [
     name: "new build class",
     open: async (page) => {
       await page.goto("./new/class");
-      return heading(page, "Choose a class");
+      await expect(heading(page, "Choose a class")).toBeVisible();
+      return choice(page, /^Witch\./);
     },
   },
   {
     name: "new build ascendancy",
     open: async (page) => {
       await page.goto("./new/ascendancy?class=witch");
-      return heading(page, "Choose an ascendancy");
+      await expect(heading(page, "Choose an ascendancy")).toBeVisible();
+      return choice(page, /^Infernalist\./);
     },
   },
   {
@@ -107,7 +149,7 @@ const SCREENS: readonly Screen[] = [
     name: "build overview new",
     open: async (page) => {
       await createWitch(page);
-      return page.getByRole("main").getByRole("region", { name: "Resistances", exact: true });
+      return calculated(page, "No problems found");
     },
   },
   {
@@ -116,7 +158,8 @@ const SCREENS: readonly Screen[] = [
       await page.goto("./import");
       await page.getByRole("button", { name: "Try an example" }).click();
       await page.getByRole("menuitem", { name: "Monk, level 50, custom modifiers" }).click();
-      return heading(page, "Imported build");
+      await expect(heading(page, "Imported build")).toBeVisible();
+      return calculated(page, "1 warning");
     },
   },
   {
@@ -146,21 +189,6 @@ const SCREENS: readonly Screen[] = [
     },
   },
 ];
-
-const AURORA_TIMING = `document.getAnimations()
-  .filter((animation) => /drift-/.test(animation.animationName ?? ""))
-  .map((animation) => {
-    const timing = animation.effect.getComputedTiming();
-    return {
-      running: animation.playState === "running",
-      iterations: String(timing.iterations),
-      direction: timing.direction,
-    };
-  })`;
-
-const AuroraTimingSchema = z.array(
-  z.object({ running: z.boolean(), iterations: z.string(), direction: z.string() }),
-);
 
 function slug(text: string): string {
   return text.replaceAll(" ", "-");
@@ -204,6 +232,20 @@ test.describe("effects acceptance", () => {
           direction: "alternate",
         })),
       );
+    });
+  });
+
+  test.describe("reduced motion without the motion attribute", () => {
+    test("the media query alone stops the aurora and every endless animation", async ({ page }) => {
+      await page.goto("./new/class");
+      await expect(choice(page, /^Witch\./)).toBeVisible();
+      await page.evaluate('document.documentElement.removeAttribute("data-motion")');
+
+      await expect(page.locator("html")).not.toHaveAttribute("data-motion");
+      expect(await page.evaluate('matchMedia("(prefers-reduced-motion: reduce)").matches')).toBe(
+        true,
+      );
+      await expectMotionStopped(page);
     });
   });
 });
