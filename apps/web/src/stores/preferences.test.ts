@@ -65,6 +65,7 @@ const SYSTEM: Preferences = {
   reduceMotion: "system",
   reduceTransparency: "system",
   tiltCards: "system",
+  gameArt: "system",
 };
 
 describe("resolvePreferences", () => {
@@ -77,13 +78,13 @@ describe("resolvePreferences", () => {
     ],
     [
       "a stored choice wins over the media queries",
-      { reduceMotion: false, reduceTransparency: false, tiltCards: false },
+      { reduceMotion: false, reduceTransparency: false, tiltCards: false, gameArt: false },
       true,
       { motion: "full", glass: "on", tilt: "off" },
     ],
     [
       "tilt stays off on a coarse pointer even when chosen",
-      { reduceMotion: true, reduceTransparency: true, tiltCards: true },
+      { reduceMotion: true, reduceTransparency: true, tiltCards: true, gameArt: true },
       false,
       { motion: "reduce", glass: "off", tilt: "off" },
     ],

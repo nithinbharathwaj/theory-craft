@@ -1,0 +1,9 @@
+.credit {
+  margin: 0;
+  color: var(--tc-color-text-muted);
+}
+
+.credit a {
+  color: inherit;
+  text-decoration: underline;
+}
