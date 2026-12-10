@@ -543,7 +543,7 @@ M0-16 is independent.
   - `Unknown` tags (`UnrecognisedType`, `Deferred`, `UnexpectedShape`) round-trip byte-identically;
   - the flag constants equal the dump's `ModFlag` and `KeywordFlag` tables, both ways.
 
-### M1-03 · Stat ids, `OutStat`, collections and projection codegen
+### M1-03 · Stat ids, `OutStat`, collections and projection codegen · **Done** (#TBD)
 
 - **Deps:** impl M1-02, M0-13; gate M1-16. **Size:** M.
 - **Scope:**
@@ -564,8 +564,11 @@ M0-16 is independent.
   - **forward projection tests** against real oracle outputs: entries are built from the fixture's
     independently declared identities (`expect_collection`, not from the golden), projected, and
     compared with the golden path by path, index by index, including the identifying fields; the
-    fixtures include a two-skill build (≥ 2 `SkillDPS` entries), a field that is missing in one
-    entry and zero in another, and nested `MainHand` tables; a planted index swap is detected;
+    fixtures include a two-skill build (≥ 2 `SkillDPS` entries), an optional field that is
+    missing in one entry and set in another (at the pin the optional fields are strings and
+    `dps`/`count` are always set, so no field is missing in one entry and zero in another),
+    empty `SkillDPS` and `OffHand` tables, and nested `MainHand` tables; a planted index swap is
+    detected;
   - `codegen --check` exits clean.
 
 ### M1-04 · L0 helpers corpus and runner · **Done** (#74, #117)

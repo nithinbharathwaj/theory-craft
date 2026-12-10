@@ -420,7 +420,8 @@ skill_id = "FireballPlayer"
   M5-01 extends the file with the discovery manifest.
 - `expect_collection` holds a projection test's hand-written identities (§5.1), in PoB's
   insertion order: a `SkillDPS` entry is `group` and `skill_id` (with `part` for a skill part) or,
-  for a named entry, `name = "Best Ignite DPS"`; a `Hand` entry is `hand = "MainHand"` or
+  for a named entry, `name = "Best Ignite DPS"`; either kind adds the `trigger` and `source` PoB
+  writes for it (`source = "Fireball"`), and leaving them out asserts PoB writes none; a `Hand` entry is `hand = "MainHand"` or
   `"OffHand"`, a hand table the main skill fills, with `MainHand` first when both are listed. The
   harness ignores the field; it is part of the input hash like every other field.
 - `scenario.lua` builds the scenario through PoB's own API, in this order, after `newBuild()`:
