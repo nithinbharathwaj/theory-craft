@@ -6,7 +6,7 @@
 
 mod corpus;
 mod inventory;
-mod lexer;
+pub(crate) mod lexer;
 mod operator;
 mod scan;
 

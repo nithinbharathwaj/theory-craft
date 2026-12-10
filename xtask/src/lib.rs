@@ -18,6 +18,7 @@ pub mod numerics;
 pub mod pob;
 pub mod process;
 pub mod schema;
+pub mod stages;
 pub mod trace_aggregate;
 mod traces;
 

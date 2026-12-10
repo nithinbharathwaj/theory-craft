@@ -67,7 +67,16 @@ const HOST_PRODUCERS: &[HostProducer] = &[
         command: "trace aggregate",
         run: trace_aggregate,
     },
+    HostProducer {
+        command: "stages scan",
+        run: stages_scan,
+    },
 ];
+
+/// `cargo xtask stages scan`: writes the static stage helper.
+fn stages_scan(root: &Path) -> Result<()> {
+    crate::stages::run(root, &[])
+}
 
 /// `cargo xtask trace aggregate`: writes the writer map and the dispatch contract.
 fn trace_aggregate(root: &Path) -> Result<()> {
@@ -147,6 +156,10 @@ mod tests {
         ("crosscheck run", "reads the corpus, writes nothing"),
         ("model-roundtrip", "reads the dump"),
         ("data check", "generates the data in memory and compares"),
+        (
+            "stages scan --check",
+            "compares the static stage helper without writing it",
+        ),
         (
             "trace aggregate --check",
             "compares the writer map and dispatch contract without writing them",
