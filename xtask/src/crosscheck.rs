@@ -1,5 +1,5 @@
-//! `cargo xtask crosscheck regen --level L4 | manifest`: regenerates the L4 goldens and their
-//! manifest (docs/design/crosscheck.md §5.4).
+//! `cargo xtask crosscheck regen --level L4 | install --level L4 | manifest`: regenerates and
+//! installs the L4 goldens and their manifest (docs/design/crosscheck.md §5.4).
 
 mod inventory;
 mod manifest;
@@ -17,17 +17,23 @@ const GOLDEN_DIR: &str = "tests/crosscheck/golden";
 /// Runs one `crosscheck` subcommand.
 pub fn run(root: &Path, args: &[&str]) -> Result<()> {
     match args {
-        ["regen", rest @ ..] => {
+        [command @ ("regen" | "install"), rest @ ..] => {
             let flags = Flags::parse(rest, &["level"])?;
             let level = flags.get("level")?;
             ensure!(
                 level == "L4",
-                "regen supports --level L4 only, not {level:?}"
+                "{command} supports --level L4 only, not {level:?}"
             );
-            regen::run(root)
+            if *command == "regen" {
+                regen::run(root)
+            } else {
+                regen::install_from_cache(root)
+            }
         }
         ["manifest"] => manifest::write(root),
-        _ => bail!("usage: cargo xtask crosscheck <regen --level L4 | manifest>"),
+        _ => bail!(
+            "usage: cargo xtask crosscheck <regen --level L4 | install --level L4 | manifest>"
+        ),
     }
 }
 
@@ -44,6 +50,8 @@ mod tests {
             &[][..],
             &["regen"],
             &["regen", "--level", "L5"],
+            &["install"],
+            &["install", "--level", "L5"],
             &["manifest", "x"],
             &["repro"],
         ] {
@@ -73,7 +81,7 @@ mod tests {
         );
         assert_eq!(
             named("golden-regen")["command"].as_str(),
-            Some("crosscheck regen --level L4")
+            Some("crosscheck install --level L4")
         );
         assert_eq!(
             named("golden-regen")["outputs"],

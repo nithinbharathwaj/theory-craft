@@ -7,7 +7,8 @@ use xtask::{coverage_check, deps_check, doc_examples, harness, model_roundtrip, 
 
 const USAGE: &str = "usage: cargo xtask <deps-check | doc-examples | coverage-check <summary.json> \
                      | pob fetch | numerics-scan [--check] | harness run <script> [args…] \
-                     | harness selftest | crosscheck <regen --level L4 | manifest> \
+                     | harness selftest \
+                     | crosscheck <regen --level L4 | install --level L4 | manifest> \
                      | model-roundtrip [--dir <dump directory>] \
                      | gate <plan | collect | evaluate> ... \
                      | guard --base <sha> --head <sha>>";
