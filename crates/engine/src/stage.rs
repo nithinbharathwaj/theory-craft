@@ -1,13 +1,11 @@
 //! The `Stage` trait and the context a stage runs in (ADR-0001 §5).
 
-use std::mem::size_of;
-
 use tc_core::budget::{Counter, RequestBudget};
-use tc_core::model::{Modifier, Tag, VarId};
-use tc_moddb::{StoreId, World};
+use tc_core::model::{Modifier, VarId};
+use tc_moddb::World;
 
+use crate::StageId;
 use crate::{ActorRef, CalcError, Diagnostic, DiagnosticKind, InvocationId, OutFamily, State};
-use crate::{StageId, StatStore};
 
 /// One step of the calculation, run by the schedule for each of its invocations.
 ///
@@ -32,7 +30,7 @@ pub trait Stage: Send + Sync {
 /// What one stage invocation may read and change.
 ///
 /// Every change goes through a method that reserves its memory first, and every ModDb query is
-/// charged to the budget, so a stage meters only its own loops, with
+/// charged per mod it scans, so a stage meters only its own loops, with
 /// [`charge_iter`](Self::charge_iter).
 #[derive(Debug)]
 pub struct StageCtx<'a> {
@@ -60,7 +58,8 @@ impl<'a> StageCtx<'a> {
         }
     }
 
-    /// The state, to read.
+    /// The state, to read. It does not hand out the world: queries go through
+    /// [`query`](Self::query).
     #[must_use]
     pub fn state(&self) -> &State {
         self.state
@@ -75,20 +74,19 @@ impl<'a> StageCtx<'a> {
         Ok(self.budget.charge_iter(Counter::Iterations, n)?)
     }
 
-    /// Runs one ModDb query on `actor`'s main ModDb, charging one mod evaluation first.
+    /// Runs ModDb queries on any store of the state, such as an actor's
+    /// [`mod_db`](State::mod_db) or a skill's [`mod_list`](crate::SkillState::mod_list). Each
+    /// query takes the budget and charges every mod it scans.
     ///
     /// # Errors
     ///
-    /// [`CalcError::BudgetExceeded`]; [`CalcError::UnknownActor`]; [`CalcError::ModDb`] with
-    /// the query's error.
+    /// [`CalcError::BudgetExceeded`]; [`CalcError::ModDb`] with any other query error.
     pub fn query<T>(
         &mut self,
-        actor: ActorRef,
-        query: impl FnOnce(&World, StoreId) -> Result<T, tc_moddb::Error>,
+        query: impl FnOnce(&World, &mut RequestBudget) -> Result<T, tc_moddb::Error>,
     ) -> Result<T, CalcError> {
-        let store = self.state.mod_db(actor)?;
-        self.budget.charge_iter(Counter::ModEvals, 1)?;
-        self.in_stage(query(self.state.world(), store))
+        let result = query(self.state.world(), self.budget);
+        self.in_stage(result)
     }
 
     /// Appends `modifier` to `actor`'s main ModDb.
@@ -98,10 +96,7 @@ impl<'a> StageCtx<'a> {
     /// [`CalcError::BudgetExceeded`]; [`CalcError::UnknownActor`].
     pub fn add_mod(&mut self, actor: ActorRef, modifier: Modifier) -> Result<(), CalcError> {
         let store = self.state.mod_db(actor)?;
-        let tags = modifier.tags.len().saturating_mul(size_of::<Tag>());
-        self.budget
-            .reserve_bytes(size_of::<Modifier>().saturating_add(tags))?;
-        let added = self.state.world_mut().add_mod(store, modifier);
+        let added = self.state.world_mut().add_mod(store, modifier, self.budget);
         self.in_stage(added)
     }
 
@@ -117,8 +112,10 @@ impl<'a> StageCtx<'a> {
         value: bool,
     ) -> Result<(), CalcError> {
         let store = self.state.mod_db(actor)?;
-        self.budget.reserve_bytes(size_of::<(VarId, bool)>())?;
-        let set = self.state.world_mut().set_condition(store, var, value);
+        let set = self
+            .state
+            .world_mut()
+            .set_condition(store, var, value, self.budget);
         self.in_stage(set)
     }
 
@@ -134,12 +131,14 @@ impl<'a> StageCtx<'a> {
         value: f64,
     ) -> Result<(), CalcError> {
         let store = self.state.mod_db(actor)?;
-        self.budget.reserve_bytes(size_of::<(VarId, f64)>())?;
-        let set = self.state.world_mut().set_multiplier(store, var, value);
+        let set = self
+            .state
+            .world_mut()
+            .set_multiplier(store, var, value, self.budget);
         self.in_stage(set)
     }
 
-    /// Sets `actor`'s result `stat`.
+    /// Sets `actor`'s result `stat`, and the output `GetStat` tags read.
     ///
     /// # Errors
     ///
@@ -157,8 +156,7 @@ impl<'a> StageCtx<'a> {
                 family: stat,
             });
         }
-        let stats: &mut StatStore = self.state.stats_mut(actor)?;
-        Ok(stats.set(stat, value, self.budget)?)
+        self.state.set_stat(actor, stat, value, self.budget)
     }
 
     /// Reports a problem for this invocation; the calculation goes on.
@@ -175,9 +173,12 @@ impl<'a> StageCtx<'a> {
     }
 
     fn in_stage<T>(&self, result: Result<T, tc_moddb::Error>) -> Result<T, CalcError> {
-        result.map_err(|source| CalcError::ModDb {
-            stage: Some(self.stage),
-            source,
+        result.map_err(|source| match source {
+            tc_moddb::Error::BudgetExceeded(exceeded) => CalcError::BudgetExceeded(exceeded),
+            source => CalcError::ModDb {
+                stage: Some(self.stage),
+                source,
+            },
         })
     }
 }

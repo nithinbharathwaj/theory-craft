@@ -549,6 +549,10 @@ M0-16 is independent.
     projection table (all `@generated`);
   - interning for runtime names;
   - resolve `OutputName` (tag stat names) to `OutStat` (design note 0001 §8, Q3).
+  - **GetStat mirror.** `StageCtx::set_stat` mirrors each value into the `World`'s outputs under
+    the family's name (design note 0002 §8). Replace that placeholder key with the typed stat's
+    PoB name before any stage whose keys depend on a stat-reading tag, such as ManaRegen's
+    `PerStat` on `Mana` (`CalcSetup.lua:984`).
 - **Acceptance:**
   - every applicable key in the M1 slices is producible;
   - every collection and table prefix is declared `closed` or open;
@@ -738,6 +742,8 @@ M0-16 is independent.
     (lines 233–530).
 - **Acceptance:** slice `M1-18` is 100%. Attribution for attribute keys is by candidate stages (the
   `coupled` row), not by an intermediate checkpoint.
+- **Note:** attribute-derived tags read stats through `GetStat`, so M1-03's typed GetStat mirror
+  must land first (design note 0002 §8).
 
 ### M1-19 · Pool stage: life, mana, spirit ∥
 

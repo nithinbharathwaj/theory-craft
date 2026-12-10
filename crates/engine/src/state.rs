@@ -5,10 +5,10 @@
 // minion links (lines 968-972) and skill mod lists (line 510) @ 0ed218c5
 
 use tc_core::budget::{BudgetedVec, RequestBudget};
-use tc_core::model::ActorLink;
+use tc_core::model::{ActorLink, OutputName};
 use tc_moddb::{ActorId, Precision, StoreClass, StoreId, World};
 
-use crate::{ActorRef, CalcError, Diagnostic, SkillId, SkillRef, StatStore};
+use crate::{ActorRef, CalcError, Diagnostic, OutFamily, SkillId, SkillRef, StatStore};
 
 /// One actor: its handle in the world, its main ModDb and its results.
 #[derive(Debug)]
@@ -200,12 +200,28 @@ impl State {
         &mut self.world
     }
 
-    pub(crate) fn stats_mut(&mut self, actor: ActorRef) -> Result<&mut StatStore, CalcError> {
-        self.actors
+    pub(crate) fn world(&self) -> &World {
+        &self.world
+    }
+
+    /// Sets `actor`'s `stat` in its [`StatStore`] and mirrors it into the world's outputs, keyed
+    /// by the family's name, for `GetStat` tags. A failed write ends the request, so a stat
+    /// written to one of the two and not the other is never read.
+    pub(crate) fn set_stat(
+        &mut self,
+        actor: ActorRef,
+        stat: OutFamily,
+        value: f64,
+        budget: &mut RequestBudget,
+    ) -> Result<(), CalcError> {
+        let entry = self
+            .actors
             .iter_mut()
             .find(|entry| entry.actor == actor)
-            .map(|entry| &mut entry.stats)
-            .ok_or(CalcError::UnknownActor { actor })
+            .ok_or(CalcError::UnknownActor { actor })?;
+        entry.stats.set(stat, value, budget)?;
+        let output = OutputName::from_pob(stat.name());
+        request(self.world.set_stat(entry.id, output, value, budget))
     }
 
     pub(crate) fn report(
