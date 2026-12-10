@@ -4,7 +4,9 @@
 # `{ name, type = "fixtures" }` (the value `L4`: every active L4 fixture, staged as one JSON-lines
 # file) or `{ name, type = "int", min, max }`. A live script may set `session_secs`, the in-container
 # limit on a session (default 3600). A batch script lists in `outputs` the directories, relative
-# to the repository root, that its framed output files may be written under.
+# to the repository root, that its framed output files may be written under, and in `meta` the
+# files of tests/crosscheck/meta/ it reads: each is validated against the schema it names and
+# staged as JSON at /in/meta/<name>.json.
 
 [scripts.hello]
 kind = "batch"
@@ -70,6 +72,7 @@ outputs = [".cache/harness/selftest_producer"]
 kind = "batch"
 args = [{ name = "fixture", type = "fixture" }]
 outputs = [".cache/harness/trace"]
+meta = ["capture_points.toml"]
 
 [scripts.test_trace]
 kind = "batch"
