@@ -1,0 +1,16 @@
+.kbd {
+  display: inline-block;
+  padding: 0 var(--tc-space-1);
+  font-family: var(--tc-font-family-mono);
+  font-size: var(--tc-font-size-xs);
+  line-height: 18px;
+  color: var(--tc-color-text-secondary);
+  border: var(--tc-borderWidth-hairline) solid var(--tc-color-border-default);
+  border-radius: var(--tc-radius-xs);
+}
+
+@media (forced-colors: active) {
+  .kbd {
+    border-color: CanvasText;
+  }
+}

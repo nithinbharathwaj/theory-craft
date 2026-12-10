@@ -8,6 +8,7 @@ import {
   UNSUPPORTED_LINE,
   emptyFixtures,
   newCharacter,
+  readCharacter,
   readGolden,
   sha256Hex,
 } from "./fixtures.ts";
@@ -59,9 +60,9 @@ write("mock/fixtures.json", {
 
 write(
   "samples/index.json",
-  builds.flatMap(({ fixture, golden }) =>
-    fixture.label === undefined
-      ? []
-      : [{ id: fixture.id, label: fixture.label, code: golden.code }],
-  ),
+  builds.flatMap(({ fixture, golden }) => {
+    if (fixture.label === undefined) return [];
+    const { className, level } = readCharacter({ id: fixture.golden, golden: fixture.golden });
+    return [{ id: fixture.id, label: fixture.label, code: golden.code, className, level }];
+  }),
 );

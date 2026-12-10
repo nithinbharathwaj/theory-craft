@@ -1,6 +1,7 @@
 import { type ReactNode, useEffect } from "react";
 import { Link, useMatch } from "react-router";
 
+import { PaletteButton } from "../features/palette/PaletteButton.tsx";
 import { SUPPORT_URL } from "../lib/supportUrl.ts";
 import { cx } from "../ui/cx.ts";
 import { ExternalLink } from "../ui/ExternalLink.tsx";
@@ -31,6 +32,7 @@ export function Shell({ status, children }: ShellProps) {
           </span>
           <span className={styles.wordmark}>theory-craft</span>
         </Link>
+        <PaletteButton />
       </header>
       <main id="main" tabIndex={-1} className={styles.main}>
         {children}
