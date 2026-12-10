@@ -123,8 +123,7 @@ fn inflate(
     }
 }
 
-/// Reads `decoder` to its end in fixed chunks, never holding more than `max_out` bytes, and
-/// charging each chunk to [`Counter::InflateBytes`] before it is kept.
+/// Reads `decoder` to its end in fixed chunks, never holding more than `max_out` bytes.
 fn drain_bounded(
     mut decoder: impl Read,
     max_out: usize,
@@ -135,19 +134,21 @@ fn drain_bounded(
     loop {
         match decoder.read(&mut chunk) {
             Ok(0) => return Ok(out),
-            Ok(n) => {
-                budget.charge_iter(Counter::InflateBytes, n)?;
-                let data = chunk.get(..n).unwrap_or_default();
-                append_bounded(&mut out, data, max_out, budget)?;
-            }
+            Ok(n) => append_bounded(
+                &mut out,
+                chunk.get(..n).unwrap_or_default(),
+                max_out,
+                budget,
+            )?,
             Err(e) if e.kind() == ErrorKind::UnexpectedEof => return Err(BuildError::Truncated),
             Err(_) => return Err(BuildError::Corrupt),
         }
     }
 }
 
-/// Appends `data` to `out`, growing it at most to `max_out` bytes of capacity and reserving the
-/// whole new buffer from `budget` first, since the old one lives until it is copied.
+/// Appends `data` to `out`, growing it at most to `max_out` bytes of capacity. Within that cap,
+/// `data` is charged to [`Counter::InflateBytes`], and the whole new buffer is reserved from
+/// `budget` first, since the old one lives until it is copied.
 fn append_bounded(
     out: &mut Vec<u8>,
     data: &[u8],
@@ -158,6 +159,7 @@ fn append_bounded(
     if needed > max_out {
         return Err(BuildError::XmlTooLarge { max: max_out });
     }
+    budget.charge_iter(Counter::InflateBytes, data.len())?;
     if needed > out.capacity() {
         let target = out.capacity().saturating_mul(2).clamp(needed, max_out);
         budget.reserve_bytes(target)?;

@@ -11,10 +11,11 @@
 //! section, or a feature not covered yet (jewel sockets, mastery effects, legacy tree URLs).
 
 use std::collections::BTreeMap;
+use std::mem::size_of;
 use std::str::FromStr;
 
 use tc_core::RequestBudget;
-use tc_core::budget::{reserve_btree_entry, reserve_vec};
+use tc_core::budget::reserve_btree_entry;
 use tc_core::calc::pob_math::lua::{Scalar, tonumber};
 
 pub use config::{ConfigSet, ConfigValue, CustomModBlock};
@@ -323,7 +324,7 @@ fn active_spec(
 ) -> Result<(PassiveSpec, Vec<InactiveSpecClass>), BuildError> {
     let mut specs: Vec<&Element> = Vec::new();
     let count = elements(tree).filter(|e| e.name == "Spec").count();
-    reserve_vec(&mut specs, count, budget)?;
+    reserve_items(&mut specs, count, budget)?;
     specs.extend(elements(tree).filter(|e| e.name == "Spec"));
     if specs
         .iter()
@@ -352,7 +353,7 @@ fn active_spec(
         if n != index
             && let Some(class) = inactive::inactive_spec(spec, budget)?
         {
-            reserve_vec(&mut inactive, 1, budget)?;
+            reserve_items(&mut inactive, 1, budget)?;
             inactive.push(class);
         }
     }
@@ -527,7 +528,7 @@ fn node_list(
         .split(|c: char| !c.is_ascii_digit())
         .filter(|run| !run.is_empty());
     let mut nodes = Vec::new();
-    reserve_vec(&mut nodes, runs.clone().count(), budget)?;
+    reserve_items(&mut nodes, runs.clone().count(), budget)?;
     for run in runs {
         nodes.push(
             run.parse()
@@ -536,6 +537,24 @@ fn node_list(
         );
     }
     Ok(nodes)
+}
+
+/// Makes room in `vec` for `additional` more items, growing it to at least twice its capacity
+/// and reserving the whole new buffer from `budget` first, since the old one lives until it is
+/// copied.
+fn reserve_items<T>(
+    vec: &mut Vec<T>,
+    additional: usize,
+    budget: &mut RequestBudget,
+) -> Result<(), BuildError> {
+    let needed = vec.len().saturating_add(additional);
+    if needed <= vec.capacity() {
+        return Ok(());
+    }
+    let capacity = needed.max(vec.capacity().saturating_mul(2)).max(4);
+    budget.reserve_bytes(capacity.saturating_mul(size_of::<T>()))?;
+    vec.try_reserve_exact(capacity - vec.len())
+        .map_err(|_| BuildError::OutOfMemory)
 }
 
 /// Copies `text`, reserving its bytes from `budget` first.

@@ -1,11 +1,12 @@
 //! The config section: config sets, their inputs and custom modifier blocks.
 
 use std::collections::BTreeMap;
+use std::mem::size_of;
 
 use tc_core::RequestBudget;
-use tc_core::budget::{reserve_btree_entry, reserve_vec};
+use tc_core::budget::{Counter, reserve_btree_entry};
 
-use super::{attr, elements, invalid, is_lua_space, lua_number, owned, required};
+use super::{attr, elements, invalid, is_lua_space, lua_number, owned, required, reserve_items};
 use crate::{BuildError, Element, Node};
 
 /// A config set: the inputs, placeholders and custom modifier blocks.
@@ -60,7 +61,7 @@ impl Default for CustomModBlock {
     /// An empty, enabled block titled `Default`.
     fn default() -> Self {
         Self {
-            title: "Default".to_owned(),
+            title: DEFAULT_TITLE.to_owned(),
             enabled: true,
             text: String::new(),
         }
@@ -94,7 +95,11 @@ pub(super) fn active_config_set(
     config: &Element,
     budget: &mut RequestBudget,
 ) -> Result<ConfigSet, BuildError> {
-    let mut sets: Vec<(f64, LoadedSet)> = Vec::new();
+    budget.charge_iter(Counter::Iterations, config.children.len())?;
+    let mut sets: Vec<LoadedSet> = Vec::new();
+    // Each id's position in `sets`, which keeps document order. Ids are never NaN, and `+ 0.0`
+    // has folded -0, so equal ids have equal bits.
+    let mut positions: BTreeMap<u64, usize> = BTreeMap::new();
     for child in &config.children {
         let Node::Element(child) = child else {
             return Err(outside_sets());
@@ -109,21 +114,23 @@ pub(super) fn active_config_set(
             .ok_or(invalid("ConfigSet", "id"))?
             + 0.0;
         let set = config_set(child, budget)?;
-        match sets
-            .iter_mut()
-            .find(|(seen, _)| seen.total_cmp(&id).is_eq())
+        match positions
+            .get(&id.to_bits())
+            .and_then(|&at| sets.get_mut(at))
         {
-            Some(slot) => slot.1 = set,
+            Some(slot) => *slot = set,
             None => {
-                reserve_vec(&mut sets, 1, budget)?;
-                sets.push((id, set));
+                reserve_btree_entry::<u64, usize>(budget)?;
+                reserve_items(&mut sets, 1, budget)?;
+                positions.insert(id.to_bits(), sets.len());
+                sets.push(set);
             }
         }
     }
     if sets.is_empty() {
         return Ok(ConfigSet::default());
     }
-    choose_active(config, sets)
+    choose_active(config, sets, &positions)
 }
 
 fn outside_sets() -> BuildError {
@@ -140,13 +147,14 @@ struct LoadedSet {
 
 /// The set `activeConfigSet` names, else the first set in document order, as PoB2 falls back to.
 // Behaviour reference: src/Classes/ConfigTab.lua SetActiveConfigSet, BuildModList @ 0ed218c5
-fn choose_active(config: &Element, sets: Vec<(f64, LoadedSet)>) -> Result<ConfigSet, BuildError> {
+fn choose_active(
+    config: &Element,
+    sets: Vec<LoadedSet>,
+    positions: &BTreeMap<u64, usize>,
+) -> Result<ConfigSet, BuildError> {
     let requested = lua_number(attr(config, "activeConfigSet")).unwrap_or(1.0) + 0.0;
-    let index = sets
-        .iter()
-        .position(|(seen, _)| seen.total_cmp(&requested).is_eq())
-        .unwrap_or(0);
-    let (_, active) = sets
+    let index = positions.get(&requested.to_bits()).copied().unwrap_or(0);
+    let active = sets
         .into_iter()
         .nth(index)
         .ok_or(invalid("Config", "activeConfigSet"))?;
@@ -161,27 +169,29 @@ fn choose_active(config: &Element, sets: Vec<(f64, LoadedSet)>) -> Result<Config
 // Behaviour reference: src/Classes/ConfigTab.lua Load § CustomModifierBlock, BuildModList @ 0ed218c5
 fn config_set(element: &Element, budget: &mut RequestBudget) -> Result<LoadedSet, BuildError> {
     let mut set = ConfigSet {
+        inputs: BTreeMap::new(),
+        placeholders: BTreeMap::new(),
         custom_mods: Vec::new(),
-        ..ConfigSet::default()
     };
     let mut failure = None;
     let mut opaque = Vec::new();
+    budget.charge_iter(Counter::Iterations, element.children.len())?;
     for child in elements(element) {
         if child.name == "CustomModifierBlock" {
             let (block, table) = custom_mod_block(child, budget)?;
             if block.enabled && table.is_some_and(|e| !e.children.is_empty()) {
                 failure.get_or_insert(invalid("CustomModifierBlock", "text"));
             }
-            reserve_vec(&mut opaque, 1, budget)?;
+            reserve_items(&mut opaque, 1, budget)?;
             opaque.push(table.is_some());
-            reserve_vec(&mut set.custom_mods, 1, budget)?;
+            reserve_items(&mut set.custom_mods, 1, budget)?;
             set.custom_mods.push(block);
         } else {
             read_entry(child, &mut set, budget)?;
         }
     }
     let lone_text = matches!(opaque.as_slice(), [false]);
-    if let Some(moved) = move_legacy_custom_mods(&mut set, lone_text) {
+    if let Some(moved) = move_legacy_custom_mods(&mut set, lone_text, budget)? {
         failure.get_or_insert(moved);
     }
     Ok(LoadedSet { set, failure })
@@ -296,7 +306,7 @@ fn custom_mod_block<'e>(
         Some(Node::Element(element)) => (String::new(), Some(element)),
     };
     let block = CustomModBlock {
-        title: owned(attr(block, "title").unwrap_or("Default"), budget)?,
+        title: owned(attr(block, "title").unwrap_or(DEFAULT_TITLE), budget)?,
         enabled: attr(block, "enabled").is_none_or(|text| text == "true"),
         text,
     };
@@ -308,7 +318,11 @@ fn custom_mod_block<'e>(
 /// set with no blocks gets a blank one. A number or `true` moved into a block is the error PoB2
 /// hits building mods from it, returned for the caller to raise if the set is active.
 // Behaviour reference: src/Classes/ConfigTab.lua Load § legacy migration @ 0ed218c5
-fn move_legacy_custom_mods(set: &mut ConfigSet, lone_text: bool) -> Option<BuildError> {
+fn move_legacy_custom_mods(
+    set: &mut ConfigSet,
+    lone_text: bool,
+    budget: &mut RequestBudget,
+) -> Result<Option<BuildError>, BuildError> {
     let blank = match set.custom_mods.as_slice() {
         [] => true,
         [only] => lone_text && only.text.is_empty(),
@@ -320,25 +334,34 @@ fn move_legacy_custom_mods(set: &mut ConfigSet, lone_text: bool) -> Option<Build
         // Lua's `false or ""` is "": a false legacy input is no text.
         Some(ConfigValue::Text(_) | ConfigValue::Boolean(false)) | None => None,
     };
-    match legacy.filter(|_| blank) {
+    Ok(match legacy.filter(|_| blank) {
         Some(Ok(text)) => {
-            set.custom_mods = vec![CustomModBlock {
-                text,
-                ..CustomModBlock::default()
-            }];
+            set.custom_mods = only_block(text, budget)?;
             None
         }
         Some(Err(())) => {
-            set.custom_mods = vec![CustomModBlock::default()];
+            set.custom_mods = only_block(String::new(), budget)?;
             Some(invalid("Input", "customMods"))
         }
         None => {
             if set.custom_mods.is_empty() {
-                set.custom_mods.push(CustomModBlock::default());
+                set.custom_mods = only_block(String::new(), budget)?;
             }
             None
         }
-    }
+    })
+}
+
+/// The title of a block PoB2 creates.
+const DEFAULT_TITLE: &str = "Default";
+
+/// A set's only block: a default block holding `text`, its slot and title reserved first.
+fn only_block(text: String, budget: &mut RequestBudget) -> Result<Vec<CustomModBlock>, BuildError> {
+    budget.reserve_bytes(size_of::<CustomModBlock>().saturating_add(DEFAULT_TITLE.len()))?;
+    Ok(vec![CustomModBlock {
+        text,
+        ..CustomModBlock::default()
+    }])
 }
 
 /// Removes `^` + digit, then `^x` + six hex digits, each in one left-to-right pass (PoB2's

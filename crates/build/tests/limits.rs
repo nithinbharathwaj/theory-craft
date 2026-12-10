@@ -639,3 +639,42 @@ fn import_peak_stays_within_the_reserved_memory_plus_a_fixed_overhead() {
         assert_peak_within_reservations(input, |budget| import(&code, budget));
     }
 }
+
+/// A build whose config section holds `n` empty config sets, each with its own id.
+fn many_config_sets(n: usize) -> String {
+    let sets: String = (1..=n)
+        .map(|id| format!(r#"<ConfigSet id="{id}"/>"#))
+        .collect();
+    format!(
+        concat!(
+            r#"<PathOfBuilding2><Build level="50"/><Tree activeSpec="1">"#,
+            r#"<Spec treeVersion="0_5" classInternalId="1" ascendancyInternalId="" nodes=""/>"#,
+            r#"</Tree><Config activeConfigSet="{n}">{sets}</Config></PathOfBuilding2>"#,
+        ),
+        n = n,
+        sets = sets,
+    )
+}
+
+#[test]
+fn many_config_sets_are_read_in_linear_charged_work_and_reserved_memory() {
+    let n = 100_000;
+    let xml = many_config_sets(n);
+    let budget = &mut RequestBudget::default();
+    let (build, bytes) = peak(|| Build::from_xml(xml.as_bytes(), &Limits::default(), budget));
+    assert_eq!(build.unwrap().config.custom_mods.len(), 1);
+    let iterations = usize::try_from(budget.used(Counter::Iterations)).unwrap();
+    assert!((n..=2 * n).contains(&iterations), "{iterations}");
+    let reserved = usize::try_from(budget.used(Counter::Memory)).unwrap();
+    assert!(
+        bytes <= reserved + IMPORT_OVERHEAD,
+        "peak {bytes}, reserved {reserved}"
+    );
+    let budget = &mut self::budget(Counter::Iterations, u64::try_from(n / 2).unwrap());
+    let err = Build::from_xml(xml.as_bytes(), &Limits::default(), budget).unwrap_err();
+    let want = BudgetExceeded {
+        stage: "import.model",
+        counter: Counter::Iterations,
+    };
+    assert_eq!(exceeded(err), want);
+}
