@@ -1,0 +1,11 @@
+# Every artefact producer: container scripts and host commands (docs/design/crosscheck.md §10).
+# Each entry names the output prefixes it writes, relative to the repository root, and the task
+# that introduced it. The checker and `cargo xtask crosscheck repro` arrive with PLAN M0-11.
+schema = "producers.v1"
+
+[[producer]]
+name = "dump-data"
+kind = "container"
+script = "dump_data"
+outputs = [".cache/harness/dump_data/"]
+since = "M1-01"

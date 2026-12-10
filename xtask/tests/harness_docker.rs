@@ -83,6 +83,60 @@ fn framed_output_reproduces_text_binary_and_empty_files() -> Result<()> {
     Ok(())
 }
 
+/// PLAN M1-01: the dump holds all 4,914 tree `0_5` nodes, once each, and every class.
+#[test]
+#[ignore = "needs Docker and `cargo xtask pob fetch`"]
+fn dump_data_has_every_node_and_class() -> Result<()> {
+    let files = [
+        "constants.json",
+        "enums.json",
+        "classes.json",
+        "high_precision_mods.json",
+        "tree.json",
+        "nodes/part-000.jsonl",
+        "manifest.json",
+    ];
+    let dir = emitted("dump_data", &files)?;
+    let read = |name: &str| -> Result<serde_json::Value> {
+        Ok(serde_json::from_slice(&fs::read(dir.join(name))?)?)
+    };
+
+    let mut ids = Vec::new();
+    for line in fs::read_to_string(dir.join("nodes/part-000.jsonl"))?.lines() {
+        let node: serde_json::Value = serde_json::from_str(line)?;
+        ids.push(node["id"].as_u64().context("node without an integer id")?);
+    }
+    assert_eq!(ids.len(), 4914);
+    assert!(
+        ids.windows(2).all(|pair| pair[0] < pair[1]),
+        "ids not ascending"
+    );
+    let manifest = read("manifest.json")?;
+    assert_eq!(manifest["counts"]["nodes"], 4914);
+
+    let classes = read("classes.json")?;
+    let mut names: Vec<&str> = classes["classes"]
+        .as_object()
+        .context("classes is not an object")?
+        .values()
+        .filter_map(|class| class["name"].as_str())
+        .collect();
+    names.sort_unstable();
+    let expected = [
+        "Druid",
+        "Huntress",
+        "Mercenary",
+        "Monk",
+        "Ranger",
+        "Sorceress",
+        "Warrior",
+        "Witch",
+    ];
+    assert_eq!(names, expected);
+    assert_eq!(manifest["counts"]["classes"], expected.len());
+    Ok(())
+}
+
 #[test]
 #[ignore = "needs Docker and `cargo xtask pob fetch`"]
 fn live_hello_gets_its_response() -> Result<()> {
