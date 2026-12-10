@@ -6,7 +6,7 @@
 
 use std::mem::size_of;
 
-use tc_core::budget::{BudgetExceeded, RequestBudget, reserve_vec};
+use tc_core::budget::{BudgetExceeded, Counter, RequestBudget, reserve_vec};
 use tc_core::model::{ActorLink, ModKind, ModName, ModValue, Modifier, OutputName, VarId};
 
 use crate::scale::{Precision, Rounding, scaled};
@@ -339,14 +339,15 @@ impl World {
     /// # Errors
     ///
     /// [`Error::UnknownStore`] when `store` is not in this world; [`Error::BudgetExceeded`] when
-    /// it appends.
+    /// it appends, or when a store's scan exceeds `Iterations`.
     pub fn replace_mod(
         &mut self,
         store: StoreId,
         modifier: Modifier,
         budget: &mut RequestBudget,
     ) -> Result<bool, Error> {
-        self.first_in_chain(store, modifier, budget, |mods, modifier, _| {
+        self.first_in_chain(store, modifier, budget, |mods, modifier, budget| {
+            budget.charge_iter(Counter::Iterations, mods.scan_len(&modifier.name))?;
             Ok(mods.replace(modifier).err())
         })
     }
@@ -358,7 +359,8 @@ impl World {
     ///
     /// # Errors
     ///
-    /// [`Error::UnknownStore`] when `store` is not in this world; [`Error::BudgetExceeded`].
+    /// [`Error::UnknownStore`] when `store` is not in this world; [`Error::BudgetExceeded`],
+    /// including a store's scan over `Iterations`.
     pub fn convert_mod(
         &mut self,
         store: StoreId,
@@ -367,6 +369,7 @@ impl World {
         budget: &mut RequestBudget,
     ) -> Result<bool, Error> {
         self.first_in_chain(store, modifier, budget, |mods, modifier, budget| {
+            budget.charge_iter(Counter::Iterations, mods.scan_len(old))?;
             mods.convert(old, modifier, budget)
         })
     }
@@ -422,7 +425,8 @@ impl World {
     ///
     /// [`Error::NotAModList`] for a ModDB; [`Error::NotANumber`] when either value is not a
     /// number or numeral string; [`Error::TaggedMod`] when deciding a match needs both mods' tags
-    /// compared; [`Error::UnknownStore`]; [`Error::BudgetExceeded`] when it appends.
+    /// compared; [`Error::UnknownStore`]; [`Error::BudgetExceeded`] when it appends, or when its
+    /// scan exceeds `Iterations`.
     pub fn merge_mod(
         &mut self,
         store: StoreId,
@@ -434,6 +438,7 @@ impl World {
             return Err(Error::NotAModList);
         };
         if matches!(modifier.kind, ModKind::Base | ModKind::Inc | ModKind::More) {
+            budget.charge_iter(Counter::Iterations, list.len())?;
             for stored in list.iter_mut() {
                 if same_params(stored, &modifier)? {
                     let sum = arithmetic(&stored.value, Operation::Merge)?

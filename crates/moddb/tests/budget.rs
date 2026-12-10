@@ -111,3 +111,34 @@ fn set_condition_reserves_when_new_vars_outgrow_the_map_and_never_on_overwrite()
     assert_eq!(full, Ok(Some(true)));
     assert_eq!(budget.used(Counter::Memory), 0);
 }
+
+#[test]
+fn replace_merge_and_convert_charge_their_scans_to_iterations() {
+    let (mut world, store) = world();
+    let mut setup = RequestBudget::default();
+    for _ in 0..3 {
+        world.add_mod(store, base("Life", ""), &mut setup).unwrap();
+    }
+    let list = world
+        .add_child_store(store, StoreClass::ModList, &mut setup)
+        .unwrap();
+    world.add_mod(list, base("Mana", ""), &mut setup).unwrap();
+    world.add_mod(list, base("Life", ""), &mut setup).unwrap();
+    let mut budget = RequestBudget::default();
+    let life = ModName::from_pob("Life");
+    let other = base("Mana", r#""source":"Other","#);
+    world
+        .replace_mod(list, base("Life", ""), &mut budget)
+        .unwrap();
+    assert_eq!(budget.used(Counter::Iterations), 2);
+    world.convert_mod(list, &life, other, &mut budget).unwrap();
+    assert_eq!(budget.used(Counter::Iterations), 2 + 2 + 3);
+    let unmerged = tc_moddb::Unmerged::Skip;
+    world
+        .merge_mod(list, base("Mana", ""), unmerged, &mut budget)
+        .unwrap();
+    assert_eq!(budget.used(Counter::Iterations), 7 + 3);
+    let mut broke = limited(Counter::Iterations, 2);
+    let result = world.replace_mod(store, base("Life", ""), &mut broke);
+    assert_eq!(result, Err(exceeded(Counter::Iterations)));
+}
