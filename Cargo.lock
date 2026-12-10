@@ -1186,6 +1186,13 @@ dependencies = [
 [[package]]
 name = "tc-datagen"
 version = "0.0.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "tc-core",
+ "tc-data",
+ "thiserror",
+]
 
 [[package]]
 name = "tc-engine"

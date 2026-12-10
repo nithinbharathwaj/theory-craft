@@ -10,6 +10,7 @@ license = "MIT"
 [workspace.dependencies]
 tc-core = { path = "crates/core" }
 tc-crosscheck = { path = "crates/crosscheck" }
+tc-data = { path = "crates/data" }
 tc-modparser = { path = "crates/modparser" }
 
 anyhow = "1"

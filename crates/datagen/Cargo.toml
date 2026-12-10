@@ -7,3 +7,10 @@ publish = false
 
 [lints]
 workspace = true
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+tc-core.workspace = true
+tc-data.workspace = true
+thiserror.workspace = true
