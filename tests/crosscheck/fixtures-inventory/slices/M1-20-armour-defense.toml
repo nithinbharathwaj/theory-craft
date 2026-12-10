@@ -1,0 +1,12 @@
+# Resistance and base-defence stages (PLAN M1-20): the key PoB writes only when an
+# ArmourDefense mod applies, for the fixtures with one. The other fixtures of slice M1-20
+# lack it, so it cannot be one of that slice's keys.
+# The keys are explicit; xtask/tests/fixture_slices.rs checks them against each listed golden.
+schema = "slice.v1"
+name = "M1-20-armour-defense"
+mode = ["oracle"]
+fixtures = ["tree-armour-defense-tactician-l90"]
+actors = ["player"]
+keys = ["/RawArmourDefense"]
+exact_keys = []
+absent_keys = []
