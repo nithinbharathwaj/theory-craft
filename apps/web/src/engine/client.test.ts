@@ -16,6 +16,7 @@ const BUILD: BuildText = { format: "code", text: "eJw" };
 const TIMEOUT_MS = 1_000;
 
 type Calculate = (build: BuildText) => Promise<Reply<CalcResult> | Record<string, unknown>>;
+type Load = (attempt: number) => Promise<Reply<EngineInfo> | Record<string, unknown>>;
 
 interface FakeWorker {
   readonly calculate: Calculate;
@@ -24,11 +25,16 @@ interface FakeWorker {
   crash: (cause: unknown) => void;
 }
 
-function harness(behaviours: readonly Calculate[]) {
+const loadsInfo: Load = () => Promise.resolve({ ok: true, value: INFO });
+
+function harness(behaviours: readonly Calculate[], loadBehaviours: readonly Load[] = [loadsInfo]) {
   const workers: FakeWorker[] = [];
   const spawn = (): WorkerHandle => {
     const behaviour = behaviours[Math.min(workers.length, behaviours.length - 1)];
-    if (behaviour === undefined) throw new Error("harness needs at least one behaviour");
+    const load = loadBehaviours[Math.min(workers.length, loadBehaviours.length - 1)];
+    if (behaviour === undefined || load === undefined) {
+      throw new Error("harness needs at least one behaviour");
+    }
     const { port1, port2 } = new MessageChannel();
     const listeners: ((cause: unknown) => void)[] = [];
     const worker: FakeWorker = {
@@ -42,9 +48,9 @@ function harness(behaviours: readonly Calculate[]) {
       },
     };
     const impl = {
-      load: (): Promise<Reply<EngineInfo>> => {
+      load: () => {
         worker.loads += 1;
-        return Promise.resolve({ ok: true, value: INFO });
+        return load(worker.loads);
       },
       calculate: (build: BuildText) => worker.calculate(build),
     };
@@ -149,6 +155,20 @@ describe("createEngineClient", () => {
     expect(client.restarts).toBe(0);
   });
 
+  it("an invalid load response is not cached, so the next load asks the worker again", async () => {
+    const invalidOnce: Load = (attempt) =>
+      Promise.resolve({ ok: true, value: attempt === 1 ? { kind: "native" } : INFO });
+    const { workers, spawn } = harness([answers({ ok: true, value: RESULT })], [invalidOnce]);
+    client = createEngineClient({ spawn, timeoutMs: TIMEOUT_MS });
+
+    const err = await failure(client.load());
+
+    expect(err.failure).toEqual({ source: "worker", kind: "invalid-response" });
+    await expect(client.load()).resolves.toEqual(INFO);
+    expect(workers.map((w) => w.loads)).toEqual([2]);
+    expect(client.restarts).toBe(0);
+  });
+
   describe("when the worker fails", () => {
     beforeEach(() => {
       vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
@@ -168,6 +188,95 @@ describe("createEngineClient", () => {
       expect(workers.map((w) => w.terminated)).toEqual([true, false]);
       await expect(client.calculate(BUILD)).resolves.toEqual(RESULT);
       expect(workers.map((w) => w.loads)).toEqual([1, 1]);
+    });
+
+    it.each<[string, (worker: FakeWorker | undefined) => Promise<unknown>, string]>([
+      ["times out", () => vi.advanceTimersByTimeAsync(TIMEOUT_MS), "timeout"],
+      [
+        "crashes",
+        (worker) => {
+          worker?.crash(new Error("worker script failed"));
+          return Promise.resolve();
+        },
+        "crashed",
+      ],
+    ])("a load that %s fails and the next calculate loads a new worker", async (_, fail, kind) => {
+      const reached = deferred<undefined>();
+      const stalls: Load = () => {
+        reached.resolve(undefined);
+        return new Promise(() => undefined);
+      };
+      const { workers, spawn } = harness(
+        [answers({ ok: true, value: RESULT })],
+        [stalls, loadsInfo],
+      );
+      client = createEngineClient({ spawn, timeoutMs: TIMEOUT_MS });
+
+      const pending = failure(client.load());
+      await reached.promise;
+      await fail(workers[0]);
+
+      expect((await pending).failure).toEqual({ source: "worker", kind });
+      expect(client.restarts).toBe(1);
+      await expect(client.calculate(BUILD)).resolves.toEqual(RESULT);
+      expect(workers.map((w) => [w.loads, w.terminated])).toEqual([
+        [1, true],
+        [1, false],
+      ]);
+    });
+
+    it("a call queued behind one that times out fails as soon as the worker is terminated", async () => {
+      const taken = deferred<undefined>();
+      let dispatched = 0;
+      const stalls: Calculate = () => {
+        dispatched += 1;
+        taken.resolve(undefined);
+        return new Promise(() => undefined);
+      };
+      const { spawn } = harness([stalls, answers({ ok: true, value: RESULT })]);
+      client = createEngineClient({ spawn, timeoutMs: TIMEOUT_MS });
+      await client.load();
+
+      const first = failure(client.calculate(BUILD));
+      await taken.promise;
+      await vi.advanceTimersByTimeAsync(TIMEOUT_MS / 2);
+      let secondSettled = false;
+      const second = failure(client.calculate(BUILD)).finally(() => {
+        secondSettled = true;
+      });
+      await vi.advanceTimersByTimeAsync(TIMEOUT_MS / 2);
+
+      expect(secondSettled).toBe(true);
+      expect((await first).failure).toEqual({ source: "worker", kind: "timeout" });
+      expect((await second).failure).toEqual({ source: "worker", kind: "timeout" });
+      expect(dispatched).toBe(1);
+      expect(client.restarts).toBe(1);
+    });
+
+    it("a queued call's timeout starts when the worker takes it, not while it waits", async () => {
+      const taken = [deferred<undefined>(), deferred<undefined>()];
+      const replies = [deferred<Reply<CalcResult>>(), deferred<Reply<CalcResult>>()];
+      let calls = 0;
+      const slow: Calculate = (build) => {
+        const call = calls++;
+        taken[call]?.resolve(undefined);
+        return replies[call]?.promise ?? hangs(build);
+      };
+      const { spawn } = harness([slow]);
+      client = createEngineClient({ spawn, timeoutMs: TIMEOUT_MS });
+
+      const first = client.calculate(BUILD);
+      const second = client.calculate(BUILD);
+      await taken[0]?.promise;
+      await vi.advanceTimersByTimeAsync(TIMEOUT_MS - 1);
+      replies[0]?.resolve({ ok: true, value: RESULT });
+      await expect(first).resolves.toEqual(RESULT);
+      await taken[1]?.promise;
+      await vi.advanceTimersByTimeAsync(TIMEOUT_MS - 1);
+      replies[1]?.resolve({ ok: true, value: RESULT });
+
+      await expect(second).resolves.toEqual(RESULT);
+      expect(client.restarts).toBe(0);
     });
 
     it("a call one millisecond inside the timeout still succeeds", async () => {

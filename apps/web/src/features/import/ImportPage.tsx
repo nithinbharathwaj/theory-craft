@@ -1,8 +1,8 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { useNavigate } from "react-router";
 
-import { EngineError } from "../../engine/EngineError.ts";
-import type { BuildText } from "../../engine/contract.ts";
+import { EngineError, type EngineFailure } from "../../engine/EngineError.ts";
+import type { BuildFormat, BuildText } from "../../engine/contract.ts";
 import { useBuildStore } from "../../stores/build.tsx";
 import { Banner } from "../../ui/Banner.tsx";
 import { Button } from "../../ui/Button.tsx";
@@ -15,9 +15,17 @@ import { describeImportFailure, detectFormat } from "./importErrors.ts";
 
 const DETECTED = { code: "Path of Building code detected", xml: "XML detected" } as const;
 
-interface Failure {
-  readonly message: string;
-  readonly details: string;
+type Failure =
+  | { readonly kind: "empty" }
+  | { readonly kind: "engine"; readonly failure: EngineFailure; readonly format: BuildFormat };
+
+function describeFailure(failure: Failure, treeVersion: string) {
+  return failure.kind === "empty"
+    ? { message: "Paste a build code or XML first.", details: "empty input" }
+    : {
+        message: describeImportFailure(failure.failure, failure.format, treeVersion),
+        details: JSON.stringify(failure.failure),
+      };
 }
 
 export function ImportPage() {
@@ -27,6 +35,7 @@ export function ImportPage() {
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<Failure | undefined>(undefined);
+  const inFlight = useRef(false);
   const errorRef = useRef<HTMLDivElement>(null);
   const fieldId = useId();
   const hintId = useId();
@@ -40,32 +49,35 @@ export function ImportPage() {
     if (failure !== undefined) errorRef.current?.focus();
   }, [failure]);
 
+  const shown = failure === undefined ? undefined : describeFailure(failure, treeVersion);
+
   const run = async (build: BuildText) => {
+    inFlight.current = true;
     setBusy(true);
     setFailure(undefined);
     try {
       const loaded = await importBuild(build);
-      await navigate(`/b/${loaded.id}`);
+      if (loaded !== undefined) await navigate(`/b/${loaded.id}`);
     } catch (err: unknown) {
       if (!(err instanceof EngineError)) throw err;
-      setFailure({
-        message: describeImportFailure(err.failure, build.format, treeVersion),
-        details: JSON.stringify(err.failure),
-      });
+      setFailure({ kind: "engine", failure: err.failure, format: build.format });
     } finally {
+      inFlight.current = false;
       setBusy(false);
     }
   };
 
   const submit = () => {
+    if (inFlight.current) return;
     if (format === undefined) {
-      setFailure({ message: "Paste a build code or XML first.", details: "empty input" });
+      setFailure({ kind: "empty" });
       return;
     }
     void run({ format, text });
   };
 
   const pickSample = (code: string) => {
+    if (inFlight.current) return;
     setText(code);
     void run({ format: "code", text: code });
   };
@@ -75,17 +87,17 @@ export function ImportPage() {
       <h1 className="display-hero">Plan your build</h1>
       <p className={styles.subtitle}>A build planner for Path of Exile 2.</p>
       <div className={styles.panel}>
-        {failure !== undefined && (
+        {shown !== undefined && (
           <div ref={errorRef} tabIndex={-1} className={styles.error}>
             <Banner
               tone="error"
-              title={failure.message}
+              title={shown.message}
               alert
               actions={
                 <Button
                   variant="ghost"
                   onClick={() => {
-                    navigator.clipboard.writeText(failure.details).catch(() => undefined);
+                    navigator.clipboard.writeText(shown.details).catch(() => undefined);
                   }}
                 >
                   Copy error details
