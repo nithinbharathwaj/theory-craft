@@ -6,11 +6,12 @@
 
 use tc_core::budget::{BudgetLimits, Counter, REQUEST_STAGE, RequestBudget};
 use tc_core::canon;
-use tc_core::model::{ActorLink, ModKind, ModName, Modifier, VarId};
+use tc_core::model::{ActorLink, ModKind, ModName, Modifier, OutputName, VarId};
 use tc_engine::{
     ActorRef, CalcError, DiagnosticKind, Hand, InvocationId, OutFamily, PassKind, Schedule,
     ScheduleProblem, Scope, SkillId, Stage, StageCtx, StageId, State,
 };
+use tc_moddb::StoreId;
 use tc_moddb::{Precision, QueryCfg};
 
 const ORDER: OutFamily = OutFamily::new("Order");
@@ -79,6 +80,15 @@ fn order(state: &State) -> Option<f64> {
     state.stats(ActorRef::Player).unwrap().get(ORDER)
 }
 
+const LIFE_MOD: &str = r#"{"flags":0,"keywordFlags":0,"name":"Life","type":"BASE","value":1}"#;
+
+/// The sum of base `Life` on `store`, run through the stage's query.
+fn sum_life(ctx: &mut StageCtx<'_>, store: StoreId) -> Result<f64, CalcError> {
+    let life = ModName::from_pob("Life");
+    let cfg = QueryCfg::default();
+    ctx.query(|world, budget| world.sum(store, ModKind::Base, &cfg, &[life], budget))
+}
+
 fn decode(json: &str) -> Modifier {
     Modifier::try_from(&canon::decode(json.as_bytes()).unwrap()).unwrap()
 }
@@ -97,7 +107,7 @@ fn run_executes_stages_in_written_order_not_name_order() {
 fn invoke_counts_occurrences_per_key_across_passes_and_skills() {
     let mut budget = RequestBudget::default();
     let mut state = state(&[ActorRef::Player], &mut budget);
-    let skill = SkillId::new("MeleeUnarmedPlayer");
+    let skill = SkillId::new("MeleeUnarmedPlayer").unwrap();
     let first = state.add_skill(ActorRef::Player, skill.clone(), &mut budget);
     let second = state.add_skill(ActorRef::Player, skill, &mut budget);
     let stage = digit("defence", 1.0);
@@ -169,16 +179,12 @@ fn run_over_the_step_budget_fails_before_any_stage_runs() {
 fn stage_work_over_the_budget_names_the_stage_and_counter() {
     let looped = toy("loop", &[], |ctx, _| ctx.charge_iter(11));
     let queried = toy("query", &[], |ctx, _| {
-        let life = ModName::from_pob("Life");
-        let cfg = QueryCfg::default();
-        ctx.query(ActorRef::Player, |world, store| {
-            world.sum(store, ModKind::Base, &cfg, &[life])
-        })?;
-        Ok(())
+        ctx.add_mod(ActorRef::Player, decode(LIFE_MOD))?;
+        let store = ctx.state().mod_db(ActorRef::Player)?;
+        sum_life(ctx, store).map(drop)
     });
     let grown = toy("grow", &[], |ctx, _| {
-        let life = r#"{"flags":0,"keywordFlags":0,"name":"Life","type":"BASE","value":1}"#;
-        ctx.add_mod(ActorRef::Player, decode(life))
+        ctx.add_mod(ActorRef::Player, decode(LIFE_MOD))
     });
     let cases: [(&dyn Stage, Counter, u64); 3] = [
         (&looped, Counter::Iterations, 10),
@@ -208,9 +214,8 @@ fn query_errors_carry_the_stage() {
     let stage = toy("query", &[], |ctx, _| {
         let names = vec![ModName::from_pob("Life"); 9];
         let cfg = QueryCfg::default();
-        ctx.query(ActorRef::Player, |world, store| {
-            world.sum(store, ModKind::Base, &cfg, &names)
-        })?;
+        let store = ctx.state().mod_db(ActorRef::Player)?;
+        ctx.query(|world, budget| world.sum(store, ModKind::Base, &cfg, &names, budget))?;
         Ok(())
     });
     let schedule = one_pass(&[&stage], &mut budget);
@@ -229,17 +234,19 @@ fn actor_condition_reads_the_aliased_actor_a_stage_wrote() {
     let actors = [ActorRef::Player, ActorRef::Minion];
     let mut state = state(&actors, &mut budget);
     state
-        .link(ActorRef::Minion, ActorLink::Parent, ActorRef::Player)
+        .link(
+            ActorRef::Minion,
+            ActorLink::Parent,
+            ActorRef::Player,
+            &mut budget,
+        )
         .unwrap();
     let stage = toy("routing", &[LIFE], |ctx, _| {
         ctx.set_condition(ActorRef::Player, VarId::from_pob("Shocked"), true)?;
         let tagged = r##"{"#1":{"type":"ActorCondition","actor":"parent","var":"Shocked"},"flags":0,"keywordFlags":0,"name":"Life","type":"BASE","value":7}"##;
         ctx.add_mod(ActorRef::Minion, decode(tagged))?;
-        let life = ModName::from_pob("Life");
-        let cfg = QueryCfg::default();
-        let sum = ctx.query(ActorRef::Minion, |world, store| {
-            world.sum(store, ModKind::Base, &cfg, &[life])
-        })?;
+        let store = ctx.state().mod_db(ActorRef::Minion)?;
+        let sum = sum_life(ctx, store)?;
         ctx.set_stat(ActorRef::Minion, LIFE, sum)
     });
     let schedule = one_pass(&[&stage], &mut budget);
@@ -312,4 +319,48 @@ fn identical_runs_give_identical_results() {
     assert_eq!(first.1, [vec![(ORDER, 2121.0)], vec![(LIFE, 2.0)]]);
     assert_eq!(first.2.len(), 2);
     assert_eq!(first.2[1].invocation.to_string(), "report|enemy|-|-|main|2");
+}
+
+#[test]
+fn query_reads_a_skill_mod_list_and_charges_each_mod_scanned() {
+    let mut budget = RequestBudget::default();
+    let mut state = state(&[ActorRef::Player], &mut budget);
+    let id = SkillId::new("MeleeUnarmedPlayer").unwrap();
+    let skill = state.add_skill(ActorRef::Player, id, &mut budget).unwrap();
+    let stage = toy("skill", &[LIFE], move |ctx, _| {
+        ctx.add_mod(ActorRef::Player, decode(LIFE_MOD))?;
+        ctx.add_mod(ActorRef::Player, decode(LIFE_MOD))?;
+        let list = ctx.state().skill(&skill)?.mod_list();
+        let sum = sum_life(ctx, list)?;
+        ctx.set_stat(ActorRef::Player, LIFE, sum)
+    });
+    let schedule = one_pass(&[&stage], &mut budget);
+    let mut run = RequestBudget::default();
+    schedule.run(&mut state, &mut run).unwrap();
+    assert_eq!(state.stats(ActorRef::Player).unwrap().get(LIFE), Some(2.0));
+    assert_eq!(run.used(Counter::ModEvals), 2);
+}
+
+#[test]
+fn set_stat_mirrors_every_value_into_the_outputs_get_stat_reads() {
+    let mut budget = RequestBudget::default();
+    let stage = toy("pools", &[LIFE, ORDER], |ctx, _| {
+        for (stat, value) in [(LIFE, 1.0), (ORDER, 2.0), (LIFE, 3.0)] {
+            ctx.set_stat(ActorRef::Player, stat, value)?;
+        }
+        let store = ctx.state().mod_db(ActorRef::Player)?;
+        let stats: Vec<_> = ctx.state().stats(ActorRef::Player)?.iter().collect();
+        let cfg = QueryCfg::default();
+        for (stat, value) in stats {
+            let name = OutputName::from_pob(stat.name());
+            let mirrored = ctx.query(|world, _| world.stat(store, &name, &cfg))?;
+            assert_eq!(mirrored.to_bits(), value.to_bits(), "{stat}");
+        }
+        Ok(())
+    });
+    let schedule = one_pass(&[&stage], &mut budget);
+    let mut state = state(&[ActorRef::Player], &mut budget);
+    schedule.run(&mut state, &mut budget).unwrap();
+    let stats: Vec<_> = state.stats(ActorRef::Player).unwrap().iter().collect();
+    assert_eq!(stats, [(LIFE, 3.0), (ORDER, 2.0)]);
 }
