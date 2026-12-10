@@ -660,7 +660,7 @@ M0-16 is independent.
 
 - **Deps:** impl M1-10, M1-12; gate M1-16. **Size:** M.
 - **Scope:**
-  - datagen emits `data/…/oracle/parse.<hash>.json` (exact line → `ParseResult`, including
+  - datagen emits `data/…/oracle/parse.<hash>.jsonl` (exact line → `ParseResult`, including
     `extra`);
   - `tc-data::OracleModSource`;
   - wiring in the `tc-cli` and `tc-crosscheck` roots (WASM in M1-23);

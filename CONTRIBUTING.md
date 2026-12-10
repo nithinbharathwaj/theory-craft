@@ -59,12 +59,12 @@ dumped mod to the model and back (the Docker suite above runs the same check at 
 cargo xtask harness run dump_data && cargo xtask model-roundtrip
 ```
 
-When touching the data dump, `crates/datagen` or `crates/data`, also check that the committed
-`data/` is exactly what the dump generates (the `data-drift` check, ADR-0002 §3). After a pin bump,
-`cargo xtask data regen` rewrites it:
+When touching the data dump, `gen_l1`, `crates/datagen` or `crates/data`, also check that the
+committed `data/` is exactly what the dump and the L1 parse corpus generate (the `data-drift` check,
+ADR-0002 §3). After a pin bump, `cargo xtask data regen` rewrites it:
 
 ```sh
-cargo xtask harness run dump_data && cargo xtask data check
+cargo xtask harness run dump_data && cargo xtask harness run gen_l1 L4 && cargo xtask data check
 ```
 
 When touching `tc_core::calc::pob_math` or the numerics runner, also score the numerics corpus

@@ -63,10 +63,15 @@ including its derived fields.
      - URLs are built from the configured base path (`import.meta.env.BASE_URL`).
      - GitHub Pages compresses JSON for transfer itself. We do not ship pre-compressed `.br` files
        and do not rely on custom headers (ADR-0004).
-   - **Oracle parse table.** `data/pob-<sha8>/oracle/parse.json` holds the exact
+   - **Oracle parse table.** `data/pob-<sha8>/oracle/parse.<sha256-16>.jsonl` holds the exact
      line → `ParseResult` (`mods`, `extra`) records for every line the current milestone needs:
      - M1: all tree `0_5` node stat lines and the M1 fixture custom mods;
      - later: the full L1 set.
+
+     Datagen builds it from the L1 parse corpus (`gen_l1`). Each line is one canon record
+     `{"extra":…,"line":…,"mods":[…]}`, ascending by line bytes. `mods` is left out when PoB
+     returned nil, and an empty list is the empty table. `extra` is left out when nil. The manifest
+     (schema `tc-data.v1`) lists the file under its subdirectory, with its sha256 and record count.
      
      `OracleModSource` loads it in native and WASM roots alike.
    - A binary format (postcard) is adopted only if a measured budget is exceeded:
