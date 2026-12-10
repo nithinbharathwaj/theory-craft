@@ -23,4 +23,4 @@ pub use class::{Ascendancy, Attributes, Class};
 pub use error::{Counted, Error, ManifestProblem, RecordProblem};
 pub use game_data::GameData;
 pub use manifest::{Counts, FileEntry, FileName, MAX_MANIFEST_BYTES, Manifest, SCHEMA};
-pub use node::{Node, NodeId, NodeKind, NodeOption, NodeOptions};
+pub use node::{NODE_MOD_PATHS, Node, NodeId, NodeKind, NodeOption, NodeOptions};
