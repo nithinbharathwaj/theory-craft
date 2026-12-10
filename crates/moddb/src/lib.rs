@@ -11,9 +11,12 @@
 #![deny(clippy::indexing_slicing)]
 
 mod error;
+mod scale;
 mod store;
+mod value;
 mod world;
 
-pub use error::Error;
+pub use error::{Error, Operation};
+pub use scale::{Precision, Rounding};
 pub use store::StoreClass;
 pub use world::{ActorId, StoreId, World};
