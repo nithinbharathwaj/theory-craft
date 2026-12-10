@@ -1,0 +1,1 @@
+{"counts":{"classes":1,"nodes":2},"files":[{"path":"enums.json","records":1},{"path":"nodes/part-000.jsonl","records":2}],"mod_paths":{"nodes":["/keystoneMod","/modList/*","/mods/*/list/*","/options/*/modList/*","/options/*/mods/*/list/*"]},"schema":"dump-data-manifest.v0","tree_version":"0_5"}
