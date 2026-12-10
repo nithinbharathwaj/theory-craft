@@ -434,3 +434,39 @@ fn gen_l0_records_validate_and_reproduce() -> Result<()> {
     }
     Ok(())
 }
+
+fn read_tree(dir: &std::path::Path) -> Result<std::collections::BTreeMap<String, Vec<u8>>> {
+    let mut files = std::collections::BTreeMap::new();
+    for entry in fs::read_dir(dir)? {
+        let entry = entry?;
+        let name = entry
+            .file_name()
+            .into_string()
+            .map_err(|n| anyhow::anyhow!("{n:?}"))?;
+        files.insert(name, fs::read(entry.path())?);
+    }
+    Ok(files)
+}
+
+/// Each `harness run` is a fresh container, so two runs that agree byte for byte show the corpus
+/// depends only on its seeds; the committed inventory must then be current and covered.
+#[test]
+#[ignore = "needs Docker and `cargo xtask pob fetch`; takes about 2 minutes"]
+fn gen_numerics_is_reproducible_and_covers_the_committed_inventory() -> Result<()> {
+    let repo = repo_root()?;
+    let dir = repo.join(".cache/harness/gen_numerics");
+    stdout_of(&["harness", "run", "gen_numerics"], "")?;
+    let first = read_tree(&dir)?;
+    stdout_of(&["harness", "run", "gen_numerics"], "")?;
+    let second = read_tree(&dir)?;
+    assert_eq!(
+        first.keys().collect::<Vec<_>>(),
+        second.keys().collect::<Vec<_>>()
+    );
+    for (name, bytes) in &first {
+        assert!(second[name] == *bytes, "{name} differs between runs");
+    }
+    let stdout = stdout_of(&["numerics-scan", "--check"], "")?;
+    assert!(stdout.contains("is current"), "{stdout}");
+    Ok(())
+}
