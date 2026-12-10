@@ -131,6 +131,55 @@ fn eval_mod_converts_numeral_tag_fields_and_values_where_pob_does_arithmetic() {
 }
 
 #[test]
+fn eval_mod_converts_numeral_limits_and_thresholds() {
+    let mut fixture = Fixture::new();
+    fixture.multiplier("Power", 5.0).stat("Str", 30.0);
+    let cases = [
+        (
+            "numeral limitTotal caps the scaled value",
+            base(
+                "10",
+                &[r#"{"type":"Multiplier","var":"Power","limit":"30","limitTotal":true}"#],
+            ),
+            number(30.0),
+        ),
+        (
+            "numeral limitNegTotal bounds the scaled value from below",
+            base(
+                "-10",
+                &[r#"{"type":"Multiplier","var":"Power","limit":"20","limitNegTotal":true}"#],
+            ),
+            number(20.0),
+        ),
+        (
+            "numeral thresholdPercent",
+            base(
+                "1",
+                &[
+                    r#"{"type":"StatThreshold","stat":"Str","threshold":40,"thresholdPercent":"50"}"#,
+                ],
+            ),
+            number(1.0),
+        ),
+        (
+            "numeral per stat div and limit",
+            base(
+                "10",
+                &[r#"{"type":"PerStat","stat":"Str","div":"10","limit":"2"}"#],
+            ),
+            number(20.0),
+        ),
+    ];
+    for (case, modifier, want) in cases {
+        assert_eq!(
+            fixture.eval(&modifier, &QueryCfg::default()),
+            want,
+            "{case}"
+        );
+    }
+}
+
+#[test]
 fn eval_mod_numeral_threshold_fails_only_where_lua_orders_it() {
     let mut fixture = Fixture::new();
     fixture.multiplier("Power", 5.0).stat("Str", 30.0);
@@ -327,7 +376,8 @@ fn eval_mod_unevaluated_tag_fails_only_when_evaluation_reaches_it() {
     let fixture = Fixture::new();
     let drops = r#"{"type":"Condition","var":"Unset"}"#;
     let deferred = r#"{"type":"SkillName","skillName":"X"}"#;
-    let misshapen = r#"{"type":"Condition","var":"X","extra":1}"#;
+    let misshapen = r#"{"type":"Condition","var":"X","neg":1}"#;
+    let extra = r#"{"type":"Condition","var":"Unset","neg":true,"extra":1}"#;
     let error = |problem| Err(Error::UnknownTag { problem });
     let cases = [
         (
@@ -336,8 +386,13 @@ fn eval_mod_unevaluated_tag_fails_only_when_evaluation_reaches_it() {
             error(TagProblem::Deferred),
         ),
         (
-            "a misshapen tag reached",
+            "a read field the payload cannot hold",
             vec![misshapen],
+            error(TagProblem::UnexpectedShape),
+        ),
+        (
+            "an extra field PoB ignores still fails closed, as the model keeps the tag raw",
+            vec![extra],
             error(TagProblem::UnexpectedShape),
         ),
         (

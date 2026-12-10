@@ -409,6 +409,19 @@ mod tests {
         Modifier::try_from(&canon::decode(json.as_bytes()).unwrap()).unwrap()
     }
 
+    /// `Condition` evaluation passes over PoB's `countsAsAll1H` weapon branch because an actor
+    /// holds no weapon data. This exhaustive pattern stops compiling when [`Actor`] gains a
+    /// field, so a new field must be checked against that branch in `tags.rs` first.
+    #[test]
+    fn actor_holds_no_weapon_data() {
+        let Actor {
+            links,
+            mod_db,
+            output,
+        } = Actor::default();
+        assert!(links.is_empty() && mod_db.is_none() && output.is_empty());
+    }
+
     /// The values and `converted` marks stored under `name`, in order.
     fn stored(world: &World, store: StoreId, name: &str) -> Vec<(f64, bool)> {
         let name = ModName::from_pob(name);
