@@ -189,7 +189,7 @@ all in place.
   - unsupported keys raising errors;
   - hash tables built in different insertion orders giving identical bytes.
 
-### M0-06 · Canon codec (`tc_core::canon`) and round-trip collision suite ∥ · Rust tier done (#13, #14, #15); gate tier lands with M0-05
+### M0-06 · Canon codec (`tc_core::canon`) and round-trip collision suite ∥ · **Done** (#13, #14, #15, #TBD)
 
 - **Deps:** impl M0-01; gate M0-05. **Size:** M. The codec is written from crosscheck.md §3, not
   from `canon.lua`; only the cross-language round trips need M0-05.

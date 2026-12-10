@@ -15,6 +15,11 @@ kind = "batch"
 args = []
 outputs = [".cache/harness/test_canon"]
 
+[scripts.canon_roundtrip]
+kind = "batch"
+args = [{ name = "input", type = "path" }]
+outputs = [".cache/harness/canon_roundtrip"]
+
 [scripts.emit_test]
 kind = "batch"
 args = []
