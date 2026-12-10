@@ -1,0 +1,263 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "l0-moddb.v1: one L0 ModDB record, one per line of golden/L0/moddb*.jsonl (docs/design/crosscheck.md §8.2)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["id", "subset", "actors", "dbs", "ops"],
+  "properties": {
+    "id": { "type": "string", "pattern": "^(moddb#[0-9]{6}|moddbt#[a-z0-9]+(-[a-z0-9]+)*-[0-9]{3})$" },
+    "subset": { "enum": ["M1", "M2"] },
+    "seed": { "type": "integer", "minimum": 1 },
+    "actors": {
+      "type": "object",
+      "minProperties": 1,
+      "propertyNames": { "$ref": "#/$defs/name" },
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["modDB"],
+        "properties": {
+          "modDB": { "$ref": "#/$defs/name" },
+          "links": {
+            "type": "object",
+            "minProperties": 1,
+            "propertyNames": { "$ref": "#/$defs/link" },
+            "additionalProperties": { "$ref": "#/$defs/name" }
+          }
+        }
+      }
+    },
+    "dbs": {
+      "type": "object",
+      "minProperties": 1,
+      "propertyNames": { "$ref": "#/$defs/name" },
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["actor", "class"],
+        "properties": {
+          "actor": { "$ref": "#/$defs/name" },
+          "class": { "enum": ["ModDB", "ModList"] },
+          "parent": { "$ref": "#/$defs/name" }
+        }
+      }
+    },
+    "ops": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/op" } }
+  },
+  "$defs": {
+    "name": { "type": "string", "pattern": "^[A-Za-z0-9._-]{1,64}$" },
+    "link": { "enum": ["player", "parent", "enemy", "minion", "partyMembers"] },
+    "empty": { "const": { "$t": "empty" } },
+    "float": {
+      "description": "A canonical number (§3.1): a JSON number or a $f marker for -0, ±inf and NaN.",
+      "oneOf": [
+        { "type": "number" },
+        { "type": "object", "additionalProperties": false, "required": ["$f"], "properties": { "$f": { "enum": ["-0", "inf", "-inf", "nan"] } } }
+      ]
+    },
+    "flags": { "type": "integer", "minimum": 0, "maximum": 9007199254740992 },
+    "canon": {
+      "description": "Any canonical nested value (§3.3); the canon decoder enforces the details.",
+      "type": ["number", "string", "boolean", "array", "object"]
+    },
+    "tag": {
+      "type": "object",
+      "required": ["type"],
+      "properties": { "type": { "type": "string", "minLength": 1 } }
+    },
+    "mod": {
+      "description": "A PoB mod table in canonical nested form (design note 0001 §1): tags at #1..#n.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "type", "value", "flags", "keywordFlags"],
+      "properties": {
+        "name": { "type": "string", "minLength": 1 },
+        "type": { "enum": ["INC", "MORE", "BASE", "OVERRIDE", "MAX", "CHANCE", "DUMMY", "Flag", "MIN", "FLAG", "LIST"] },
+        "value": { "$ref": "#/$defs/canon" },
+        "flags": { "$ref": "#/$defs/flags" },
+        "keywordFlags": { "$ref": "#/$defs/flags" },
+        "source": { "type": "string" }
+      },
+      "patternProperties": { "^#[1-9][0-9]*$": { "$ref": "#/$defs/tag" } }
+    },
+    "cfg": {
+      "description": "A ModStore query cfg; an absent cfg is PoB's nil.",
+      "type": "object",
+      "additionalProperties": false,
+      "minProperties": 1,
+      "properties": {
+        "flags": { "$ref": "#/$defs/flags" },
+        "keywordFlags": { "$ref": "#/$defs/flags" },
+        "source": { "type": "string" },
+        "actor": { "type": "string" },
+        "skillName": { "type": "string" },
+        "summonSkillName": { "type": "string" },
+        "slotName": { "type": "string" },
+        "skillPart": { "type": "integer" },
+        "skillDist": { "type": "number" },
+        "skillTypes": { "type": ["array", "object"] },
+        "skillCond": { "type": "object", "additionalProperties": { "type": "boolean" } },
+        "overrideCond": { "type": "object", "additionalProperties": { "type": "boolean" } },
+        "skillStats": { "type": "object", "additionalProperties": { "$ref": "#/$defs/float" } },
+        "ignoreSourceInCheckConditions": { "const": true }
+      }
+    },
+    "typed": {
+      "description": "A typed result (§8.1, §8.2).",
+      "oneOf": [
+        {
+          "type": "object", "additionalProperties": false, "required": ["t", "v", "class"],
+          "properties": { "t": { "const": "f64" }, "v": { "type": "string", "pattern": "^[0-9a-f]{16}$" }, "class": { "enum": ["finite", "zero", "inf", "nan"] } }
+        },
+        { "type": "object", "additionalProperties": false, "required": ["t", "v"], "properties": { "t": { "const": "bool" }, "v": { "type": "boolean" } } },
+        { "type": "object", "additionalProperties": false, "required": ["t"], "properties": { "t": { "const": "nil" } } },
+        { "type": "object", "additionalProperties": false, "required": ["t", "v"], "properties": { "t": { "const": "str" }, "v": { "type": "string" } } },
+        { "type": "object", "additionalProperties": false, "required": ["t", "v"], "properties": { "t": { "const": "table" }, "v": { "type": ["array", "object"] } } }
+      ]
+    },
+    "list": {
+      "type": "object", "additionalProperties": false, "required": ["t", "v"],
+      "properties": {
+        "t": { "const": "list" },
+        "v": { "oneOf": [{ "$ref": "#/$defs/empty" }, { "type": "array", "items": { "$ref": "#/$defs/typed" } }] }
+      }
+    },
+    "tabulate": {
+      "type": "object", "additionalProperties": false, "required": ["t", "v"],
+      "properties": {
+        "t": { "const": "tabulate" },
+        "v": {
+          "oneOf": [
+            { "$ref": "#/$defs/empty" },
+            {
+              "type": "array",
+              "items": {
+                "type": "object", "additionalProperties": false, "required": ["value", "mod"],
+                "properties": { "value": { "$ref": "#/$defs/typed" }, "mod": { "$ref": "#/$defs/mod" }, "converted": { "const": true } }
+              }
+            }
+          ]
+        }
+      }
+    },
+    "bool_result": {
+      "type": "object", "additionalProperties": false, "required": ["t", "v"],
+      "properties": { "t": { "const": "bool" }, "v": { "type": "boolean" } }
+    },
+    "names": { "type": "array", "minItems": 1, "maxItems": 8, "items": { "type": "string", "minLength": 1 } },
+    "one_name": { "type": "array", "minItems": 1, "maxItems": 1, "items": { "type": "string", "minLength": 1 } },
+    "op": {
+      "type": "object",
+      "required": ["op"],
+      "properties": { "op": { "enum": ["NewMod", "AddList", "AddDB", "ReplaceMod", "ConvertMod", "ScaleAddMod", "SetCondition", "SetMultiplier", "SetStat", "query"] } },
+      "allOf": [
+        {
+          "if": { "properties": { "op": { "const": "NewMod" } } },
+          "then": { "additionalProperties": false, "required": ["db", "mod"], "properties": { "op": true, "db": { "$ref": "#/$defs/name" }, "mod": { "$ref": "#/$defs/mod" } } }
+        },
+        {
+          "if": { "properties": { "op": { "const": "AddList" } } },
+          "then": { "additionalProperties": false, "required": ["db", "mods"], "properties": { "op": true, "db": { "$ref": "#/$defs/name" }, "mods": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/mod" } } } }
+        },
+        {
+          "if": { "properties": { "op": { "const": "AddDB" } } },
+          "then": { "additionalProperties": false, "required": ["db", "from"], "properties": { "op": true, "db": { "$ref": "#/$defs/name" }, "from": { "$ref": "#/$defs/name" } } }
+        },
+        {
+          "if": { "properties": { "op": { "const": "ReplaceMod" } } },
+          "then": { "additionalProperties": false, "required": ["db", "mod", "result"], "properties": { "op": true, "db": { "$ref": "#/$defs/name" }, "mod": { "$ref": "#/$defs/mod" }, "result": { "$ref": "#/$defs/bool_result" } } }
+        },
+        {
+          "if": { "properties": { "op": { "const": "ConvertMod" } } },
+          "then": {
+            "additionalProperties": false, "required": ["db", "old_name", "mod", "result"],
+            "properties": { "op": true, "db": { "$ref": "#/$defs/name" }, "old_name": { "type": "string", "minLength": 1 }, "mod": { "$ref": "#/$defs/mod" }, "result": { "$ref": "#/$defs/bool_result" } }
+          }
+        },
+        {
+          "if": { "properties": { "op": { "const": "ScaleAddMod" } } },
+          "then": {
+            "additionalProperties": false, "required": ["db", "mod", "scale"],
+            "properties": { "op": true, "db": { "$ref": "#/$defs/name" }, "mod": { "$ref": "#/$defs/mod" }, "scale": { "$ref": "#/$defs/float" }, "roundToNearest": { "const": true } }
+          }
+        },
+        {
+          "if": { "properties": { "op": { "const": "SetCondition" } } },
+          "then": { "additionalProperties": false, "required": ["db", "var", "value"], "properties": { "op": true, "db": { "$ref": "#/$defs/name" }, "var": { "type": "string", "minLength": 1 }, "value": { "type": "boolean" } } }
+        },
+        {
+          "if": { "properties": { "op": { "const": "SetMultiplier" } } },
+          "then": { "additionalProperties": false, "required": ["db", "var", "value"], "properties": { "op": true, "db": { "$ref": "#/$defs/name" }, "var": { "type": "string", "minLength": 1 }, "value": { "$ref": "#/$defs/float" } } }
+        },
+        {
+          "if": { "properties": { "op": { "const": "SetStat" } } },
+          "then": { "additionalProperties": false, "required": ["actor", "stat", "value"], "properties": { "op": true, "actor": { "$ref": "#/$defs/name" }, "stat": { "type": "string", "minLength": 1 }, "value": { "$ref": "#/$defs/float" } } }
+        },
+        {
+          "if": { "properties": { "op": { "const": "query" } } },
+          "then": {
+            "required": ["db", "fn", "result"],
+            "properties": {
+              "op": true,
+              "db": { "$ref": "#/$defs/name" },
+              "fn": { "enum": ["Sum", "More", "Flag", "Override", "List", "Tabulate", "Max", "HasMod", "GetCondition", "GetMultiplier", "GetStat", "EvalMod", "CalcVal", "CalcMod"] },
+              "actor_lookup": { "$ref": "#/$defs/link" },
+              "cfg": { "$ref": "#/$defs/cfg" }
+            },
+            "allOf": [
+              {
+                "if": { "properties": { "fn": { "enum": ["Sum", "HasMod"] } } },
+                "then": {
+                  "additionalProperties": false, "required": ["type", "names"],
+                  "properties": { "op": true, "db": true, "fn": true, "actor_lookup": true, "cfg": true, "type": { "$ref": "#/$defs/mod/properties/type" }, "names": { "$ref": "#/$defs/names" }, "result": { "$ref": "#/$defs/typed" } }
+                }
+              },
+              {
+                "if": { "properties": { "fn": { "const": "Tabulate" } } },
+                "then": {
+                  "additionalProperties": false, "required": ["names"],
+                  "properties": { "op": true, "db": true, "fn": true, "actor_lookup": true, "cfg": true, "type": { "$ref": "#/$defs/mod/properties/type" }, "names": { "$ref": "#/$defs/names" }, "result": { "$ref": "#/$defs/tabulate" } }
+                }
+              },
+              {
+                "if": { "properties": { "fn": { "const": "List" } } },
+                "then": {
+                  "additionalProperties": false, "required": ["names"],
+                  "properties": { "op": true, "db": true, "fn": true, "actor_lookup": true, "cfg": true, "names": { "$ref": "#/$defs/names" }, "result": { "$ref": "#/$defs/list" } }
+                }
+              },
+              {
+                "if": { "properties": { "fn": { "enum": ["More", "Flag", "Override", "Max", "CalcMod"] } } },
+                "then": {
+                  "additionalProperties": false, "required": ["names"],
+                  "properties": { "op": true, "db": true, "fn": true, "actor_lookup": true, "cfg": true, "names": { "$ref": "#/$defs/names" }, "result": { "$ref": "#/$defs/typed" } }
+                }
+              },
+              {
+                "if": { "properties": { "fn": { "enum": ["GetCondition", "GetMultiplier"] } } },
+                "then": {
+                  "additionalProperties": false, "required": ["names"],
+                  "properties": { "op": true, "db": true, "fn": true, "actor_lookup": true, "cfg": true, "names": { "$ref": "#/$defs/one_name" }, "noMod": { "const": true }, "result": { "$ref": "#/$defs/typed" } }
+                }
+              },
+              {
+                "if": { "properties": { "fn": { "enum": ["GetStat", "CalcVal"] } } },
+                "then": {
+                  "additionalProperties": false, "required": ["names"],
+                  "properties": { "op": true, "db": true, "fn": true, "actor_lookup": true, "cfg": true, "names": { "$ref": "#/$defs/one_name" }, "result": { "$ref": "#/$defs/typed" } }
+                }
+              },
+              {
+                "if": { "properties": { "fn": { "const": "EvalMod" } } },
+                "then": {
+                  "additionalProperties": false, "required": ["mod"],
+                  "properties": { "op": true, "db": true, "fn": true, "actor_lookup": true, "cfg": true, "mod": { "$ref": "#/$defs/mod" }, "result": { "$ref": "#/$defs/typed" } }
+                }
+              }
+            ]
+          }
+        }
+      ]
+    }
+  }
+}
