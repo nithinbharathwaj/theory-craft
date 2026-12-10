@@ -76,18 +76,6 @@
 //! extra path under a closed prefix. `advisory` has entries only for differences. Error kinds
 //! `AmbiguousOverride`, `ExcludedOverride` and `StaleSlice` may come from `compare` (the first two
 //! also from `from_toml`); all others come from `from_toml`.
-//!
-//! # Enabling
-//!
-//! Until the comparator exists, the module `comparator` below is compiled out with
-//! `#[cfg(any())]`. The implementer's first step is to enable it:
-//! 1. delete that attribute;
-//! 2. add `tc-core = { path = "crates/core" }` to `[workspace.dependencies]` and
-//!    `tc-core.workspace = true` to this crate's `[dependencies]` (`compare` takes `TypedPath`
-//!    and `CanonValue`);
-//! 3. add `TypedPath::parse` to `tc_core::canon`, with its own tests.
-//!
-//! The corpus checks above the module run today.
 
 // Tests may unwrap and panic (docs/standards/rust.md); clippy does not see helpers as tests.
 #![allow(clippy::unwrap_used, clippy::panic)]
@@ -390,7 +378,6 @@ fn compare_cases_ulp_annotations_equal_bit_pattern_distances() {
     assert!(checked >= 40, "{checked} annotated boundaries");
 }
 
-#[cfg(any())]
 mod comparator {
     use std::collections::BTreeMap;
 

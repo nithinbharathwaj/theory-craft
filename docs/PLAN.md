@@ -207,7 +207,7 @@ all in place.
     vs `1`, `"#1"`, `"a/b"`, `"~"`, `"$f"`, nested `{}`, mixed tables, `-0`, ±2^53, and for the
     golden vectors above. A difference is fixed in whichever side departs from crosscheck.md §3.
 
-### M0-07 · Comparator, presence rules and tolerance
+### M0-07 · Comparator, presence rules and tolerance · **Done** (#41, #42, #43)
 
 - **Deps:** impl M0-06. **Size:** M.
 - **Scope:** `crates/crosscheck/src/{compare,tolerance}.rs`, and
