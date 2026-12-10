@@ -510,7 +510,8 @@ main = true
   - `layers[1]` is the actor's own DB and each following layer is the parent of the one before,
     up to the DB without a parent.
   - A layer's `mods` is the DB's table from mod name to that name's mods, in insertion order. A
-    mod is PoB's mod table as it is: its tags are its integer keys `#1..#n`, in order.
+    mod is PoB's mod table as it is: its tags are its integer keys `#1..#n`, in order, and a
+    field PoB did not set (some mods have no `source`) is absent.
   - `sorted` holds every mod of every layer, sorted by `canon.sort_mods`.
   - Empty tables follow §3.1: a DB without mods has `mods = {"$t":"empty"}`, and so on.
   - **Known risk.** PoB adds rune-slot mods by `pairs()` over a table with string keys, so their

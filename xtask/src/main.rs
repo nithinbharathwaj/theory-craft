@@ -7,6 +7,7 @@ use xtask::{coverage_check, deps_check, doc_examples, harness, pob};
 
 const USAGE: &str = "usage: cargo xtask <deps-check | doc-examples | coverage-check <summary.json> \
                      | pob fetch | harness run <script> [args…] | harness selftest \
+                     | crosscheck manifest \
                      | gate <plan | collect | evaluate> ... \
                      | guard --base <sha> --head <sha>>";
 
@@ -25,6 +26,7 @@ fn main() -> Result<()> {
         ["pob", "fetch"] => pob::fetch(&root),
         ["harness", "run", script, rest @ ..] => harness::run(&root, script, rest),
         ["harness", "selftest"] => harness::selftest(&root),
+        ["crosscheck", rest @ ..] => xtask::crosscheck::run(&root, rest),
         ["guard", rest @ ..] => xtask::guard::run(&root, rest),
         #[cfg(unix)]
         ["gate", rest @ ..] => xtask::gate::run(&root, rest),

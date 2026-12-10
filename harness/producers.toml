@@ -1,6 +1,8 @@
 # Every artefact producer: container scripts and host commands (docs/design/crosscheck.md §10).
-# Each entry names the output prefixes it writes, relative to the repository root, and the task
-# that introduced it. The checker and `cargo xtask crosscheck repro` arrive with PLAN M0-11.
+# Each entry names the output prefixes it writes itself, relative to the repository root, and the
+# task that introduced it. A container producer's outputs lie under its script's outputs in
+# harness/scripts.toml; host producers turn container outputs into committed files. The checker
+# and `cargo xtask crosscheck repro` arrive with PLAN M0-11.
 schema = "producers.v1"
 
 [[producer]]
@@ -9,3 +11,24 @@ kind = "container"
 script = "dump_data"
 outputs = [".cache/harness/dump_data/"]
 since = "M1-01"
+
+[[producer]]
+name = "golden"
+kind = "container"
+script = "golden"
+outputs = [".cache/harness/golden/"]
+since = "M0-10"
+
+[[producer]]
+name = "golden-regen"
+kind = "host"
+command = "crosscheck regen --level L4"
+outputs = ["tests/crosscheck/golden/L4/"]
+since = "M0-10"
+
+[[producer]]
+name = "golden-manifest"
+kind = "host"
+command = "crosscheck manifest"
+outputs = ["tests/crosscheck/golden/MANIFEST.json"]
+since = "M0-10"
