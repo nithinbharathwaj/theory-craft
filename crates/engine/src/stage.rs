@@ -5,7 +5,9 @@ use tc_core::model::{Modifier, VarId};
 use tc_moddb::World;
 
 use crate::StageId;
-use crate::{ActorRef, CalcError, Diagnostic, DiagnosticKind, InvocationId, OutFamily, State};
+use tc_core::stats::{OutFamily, OutStat, ValueKind};
+
+use crate::{ActorRef, CalcError, Diagnostic, DiagnosticKind, InvocationId, State};
 
 /// One step of the calculation, run by the schedule for each of its invocations.
 ///
@@ -160,18 +162,25 @@ impl<'a> StageCtx<'a> {
     ///
     /// # Errors
     ///
-    /// [`CalcError::UndeclaredWrite`] when the stage does not declare `stat`;
+    /// [`CalcError::UndeclaredWrite`] when the stage does not declare `stat`'s family;
+    /// [`CalcError::NotANumber`] when `stat` is a flag;
     /// [`CalcError::BudgetExceeded`]; [`CalcError::UnknownActor`].
     pub fn set_stat(
         &mut self,
         actor: ActorRef,
-        stat: OutFamily,
+        stat: OutStat,
         value: f64,
     ) -> Result<(), CalcError> {
-        if !self.writes.contains(&stat) {
+        if !self.writes.contains(&stat.family()) {
             return Err(CalcError::UndeclaredWrite {
                 stage: self.stage,
-                family: stat,
+                family: stat.family(),
+            });
+        }
+        if stat.kind() != ValueKind::Number {
+            return Err(CalcError::NotANumber {
+                stage: self.stage,
+                stat,
             });
         }
         self.state.set_stat(actor, stat, value, self.budget)

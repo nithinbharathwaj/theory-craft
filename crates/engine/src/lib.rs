@@ -29,4 +29,5 @@ pub use ids::{
 pub use schedule::{Envs, Schedule, Scope, Step};
 pub use stage::{Stage, StageCtx};
 pub use state::{SkillState, State};
-pub use stats::{OutFamily, StatStore};
+pub use stats::StatStore;
+pub use tc_core::stats::{OutFamily, OutStat};
