@@ -353,8 +353,10 @@ all in place.
 - **Deps:** impl M0-14, M0-06. **Size:** M.
 - **Scope:**
   - `crates/core/src/calc/pob_math/lua.rs`: `floor`, `ceil`, `modf`, `abs`, `min`/`max` with Lua's
-    NaN behaviour, `sqrt`, trig, `rad`, `pow` and `^`, Lua `%`, `tonumber` (string and number
-    inputs, `None` for non-numeric), and the 53-bit flag operations;
+    NaN behaviour, `sqrt`, `pow` and `^`, `math.log`, Lua `%`, `tonumber` (string and number
+    inputs, `None` for non-numeric), `bit.*`, the 53-bit flag operations, `tostring` and the
+    inventoried `string.format` conversions. Trig and `math.rad` are out: the numerics inventory
+    at the pinned PoB commit has no call to them;
   - the L0 numerics runner over typed tuples. It scores each `fn` separately and reports a `fn`
     it has no implementation for as **unimplemented**, not as failed; it prints the scores of the
     M1-04 helper files too (design note §8.1);

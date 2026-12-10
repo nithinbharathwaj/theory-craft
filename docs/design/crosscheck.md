@@ -995,7 +995,10 @@ Further lines in the same file, for example:
   as `[[exception]]` entries with exactly these fields, all required: `fn`, a measured `max_ulps`,
   the corpus range `first` and `last` (case ids, inclusive, compared as strings), a `reason` that
   states the measurement, and the `issue` that approved it. An entry covers only finite, non-zero
-  results of one sign; every other result stays exact. The file has no entries at 0ed218c5.
+  results of one sign; every other result stays exact. The runner rejects an entry whose `fn` is
+  not an inventoried function or operator, whose `first` or `last` is not `<fn>#NNNNNN` or whose
+  `first` is after `last`, whose `max_ulps` is outside 1..=4, whose `reason` or `issue` is empty,
+  or that covers no corpus case. The file has no entries at 0ed218c5.
 
 **Corpus layout** (`harness/lua/gen_numerics.lua`, `cargo xtask harness run gen_numerics`).
 
@@ -2003,15 +2006,21 @@ For `l0-numerics` that check is `cargo xtask crosscheck run --kind l0-numerics`,
 harness run gen_numerics`; `--target wasm32` runs the same scoring as `wasm32-wasip1` under Node's
 built-in WASI, with the repository preopened. It scores every case under the contract of §8.1 and
 prints one line per `fn`: cases, bit-exact, excepted, the largest ULP distance and the failed ids. A
-`fn` without an implementation is listed as unimplemented, and only a failed case fails the run. At
-0ed218c5 every primitive is bit-exact on the corpus. Two of them needed PoB's own code paths:
+`fn` without an implementation is listed as unimplemented, and only a failed case fails the run. The
+run also fails, before scoring counts, when the corpus does not match `numerics_inventory.toml`: an
+inventoried function, operator or `string.format` conversion with no case, a corpus `fn` the
+inventory does not list, an unimplemented `fn` that is not a `[[defined]]` helper, or a `fn`'s case
+ids not strictly increasing. At 0ed218c5 every primitive is bit-exact on the corpus. Two of them needed PoB's own code paths:
 
 - `math.log` and `^`/`math.pow` call the C library, which in the image is musl 1.2.4 with Arm's
   optimized-routines `log`, `log2` and `pow`. `pob_math` ports those; the `libm` crate's fdlibm
   versions differed by up to 2 ULPs on about 6% of the `pow` cases.
-- `string.format`'s `%.Nf` in the image's LuaJIT prints a number below about 2^-509 from limbs
-  that its decimal conversion overwrote, not as `0`: `%.0f` of the smallest subnormal is
-  `906459072`. Upstream LuaJIT later guards this case; `pob_math` follows the image.
+- `string.format`'s `%.Nf` in the image's LuaJIT prints some numbers below 2^-506 from limbs that
+  its decimal conversion overwrote, not as `0`: `%.0f` of the smallest subnormal is `906459072`.
+  Measured in the image, every value from 2^-506 up prints correctly, the largest affected value
+  found is `0x1.fffffffffffffp-507`, and which smaller values are affected depends on the mantissa
+  and the precision (`%.0f` of 2^-k stays `0` up to k = 560). Upstream LuaJIT later guards this
+  case; `pob_math` follows the image.
 
 | Eval kind | Joins the protected inventory |
 |---|---|

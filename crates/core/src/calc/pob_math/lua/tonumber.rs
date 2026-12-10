@@ -158,7 +158,7 @@ fn scan_decimal(text: &[u8]) -> Option<f64> {
         .count();
     let (mantissa, exponent) = text.split_at(mantissa_len);
     let dots = mantissa.iter().filter(|&&byte| byte == b'.').count();
-    if dots > 1 || mantissa.len() == dots {
+    if dots > 1 || mantissa.len() == dots || fraction_too_long(mantissa) {
         return None;
     }
     if let [b'e' | b'E', rest @ ..] = exponent {
@@ -167,6 +167,18 @@ fn scan_decimal(text: &[u8]) -> Option<f64> {
         return None;
     }
     std::str::from_utf8(text).ok()?.parse().ok()
+}
+
+/// Whether LuaJIT rejects `mantissa` for its fraction: it has a non-zero digit, and its fraction
+/// without trailing zeros is [`MAX_EXPONENT`] digits or longer.
+fn fraction_too_long(mantissa: &[u8]) -> bool {
+    let Some(dot) = mantissa.iter().position(|&byte| byte == b'.') else {
+        return false;
+    };
+    let fraction = mantissa.get(dot + 1..).unwrap_or_default();
+    let kept = fraction.len() - fraction.iter().rev().take_while(|&&b| b == b'0').count();
+    u32::try_from(kept).map_or(true, |kept| kept >= MAX_EXPONENT)
+        && mantissa.iter().any(|&byte| byte != b'0' && byte != b'.')
 }
 
 /// An exponent after its `e` or `p`: a sign, then digits below [`MAX_EXPONENT`].
@@ -207,7 +219,7 @@ fn scan_hex(text: &[u8]) -> Option<f64> {
         .count();
     let (mantissa, exponent) = text.split_at(mantissa_len);
     let dots = mantissa.iter().filter(|&&byte| byte == b'.').count();
-    if dots > 1 || mantissa.len() == dots {
+    if dots > 1 || mantissa.len() == dots || fraction_too_long(mantissa) {
         return None;
     }
     let mut exponent = match exponent {
@@ -319,6 +331,21 @@ mod tests {
         }
         assert!(text(" -nan ").unwrap().is_nan());
         assert_eq!(text("-0").unwrap().to_bits(), (-0.0f64).to_bits());
+    }
+
+    #[test]
+    fn tonumber_rejects_fractions_of_2_pow_20_significant_digits() {
+        let zeros = |n: usize| "0".repeat(n);
+        let limit = 1 << 20;
+        for prefix in ["0.", "0x0.", "7.", "0x7."] {
+            let at_limit = format!("{prefix}{}1", zeros(limit - 1));
+            assert_eq!(text(&at_limit), None, "{prefix}");
+            let below = format!("{prefix}{}1", zeros(limit - 2));
+            assert!(text(&below).is_some(), "{prefix}");
+        }
+        assert_eq!(text(&format!("1.{}", zeros(limit))), Some(1.0));
+        assert_eq!(text(&format!("0.{}", zeros(limit))), Some(0.0));
+        assert_eq!(text(&format!("0x1.{}", zeros(limit))), Some(1.0));
     }
 
     #[test]
