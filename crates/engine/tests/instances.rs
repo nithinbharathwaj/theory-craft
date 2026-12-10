@@ -5,6 +5,8 @@
 // Tests may unwrap and panic (docs/standards/rust.md); clippy does not see helpers as tests.
 #![allow(clippy::unwrap_used, clippy::panic, clippy::indexing_slicing)]
 
+mod common;
+
 use std::collections::BTreeSet;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -15,11 +17,14 @@ use tc_crosscheck::attribution::{
     CheckpointMap, Instance, InstanceKey, Row, Side, parse_instances, parse_trace_captures,
 };
 use tc_engine::perform::{DEFAULT_MAIN_SKILL, PerformStages};
+use tc_engine::setup::{SetupStages, new_state, resolve};
 use tc_engine::{
-    ActorRef, CalcError, Capture, CheckpointId, Envs, InvocationId, OutFamily, OutStat, PassEnv,
-    PassKind, Schedule, Scope, Stage, StageCtx, StageId, State, Step, instances_json,
+    ActorRef, CalcError, Capture, Envs, InvocationId, OutFamily, OutStat, PassEnv, PassKind,
+    Schedule, Stage, StageCtx, StageId, State, Step, instances_json,
 };
 use tc_moddb::Precision;
+
+use common::{DATA, WITCH, Xml};
 
 /// A stage that sets the player's `Str` to `value`, or does nothing.
 struct Stub {
@@ -219,10 +224,10 @@ fn stages_before(schedule: &Schedule<'_>, checkpoint: &str) -> Vec<String> {
     panic!("no {checkpoint} step")
 }
 
-/// The M1 main pass as one request builds it: a setup stub and the `SetupModDb` checkpoint for
-/// the player and the enemy, then the perform steps of `stages`.
+/// The M1 main pass as one request builds it: the setup steps of `setup`, then the perform steps
+/// of `stages`.
 fn m1_schedule<'s>(
-    setup: &'s Stub,
+    setup: &'s SetupStages<'s>,
     stages: &PerformStages<'s>,
     main: &tc_engine::SkillRef,
     budget: &mut RequestBudget,
@@ -231,15 +236,7 @@ fn m1_schedule<'s>(
     schedule
         .begin_pass(PassKind::Main, PassEnv::Main, budget)
         .unwrap();
-    schedule
-        .invoke(setup, Scope::actor(ActorRef::Player), budget)
-        .unwrap();
-    for actor in [ActorRef::Player, ActorRef::Enemy] {
-        let setup_mod_db = CheckpointId::new("SetupModDb");
-        schedule
-            .checkpoint(setup_mod_db, Scope::actor(actor), budget)
-            .unwrap();
-    }
+    setup.push(&mut schedule, budget).unwrap();
     stages.push(&mut schedule, main, budget).unwrap();
     schedule.end_pass(budget).unwrap();
     schedule
@@ -252,10 +249,19 @@ fn every_mapped_pob_instance_on_the_m1_fixtures_has_our_instance_with_the_same_k
     )
     .unwrap();
     assert!(!map.rows().is_empty());
-    let (state, main) = state(&mut RequestBudget::default());
+    let budget = &mut RequestBudget::default();
+    let build = Xml {
+        spec: &format!(r#"{WITCH} nodes="""#),
+        ..Xml::default()
+    }
+    .build();
+    let resolved = resolve(&build, &DATA, budget).unwrap();
+    let setup = SetupStages::new(&build, &DATA, &resolved, DATA.oracle());
+    let mut state = new_state(Precision::new(2).unwrap(), budget).unwrap();
+    let id = tc_engine::SkillId::new(DEFAULT_MAIN_SKILL).unwrap();
+    let main = state.add_skill(ActorRef::Player, id, budget).unwrap();
     let stages = stages(&STUBS);
-    let setup = stub("setup.character");
-    let schedule = m1_schedule(&setup, &stages, &main, &mut RequestBudget::default());
+    let schedule = m1_schedule(&setup, &stages, &main, budget);
     let mut budget = RequestBudget::default();
     let captures = schedule
         .run_captured(&mut Envs::new(state), &mut budget)
