@@ -19,19 +19,19 @@ It carries the legal credit and the one place the project asks for support.
 ## Layout (all widths: one column, at most 68ch, centred)
 
 ```
-ABOUT THEORY-CRAFT                                         display-title
+About theory-craft                                         title-screen
 
 theory-craft is a free, open-source build planner for Path of Exile 2.        body
 theory-craft is a fan-made tool, not affiliated with or endorsed by           body, text.primary
 Grinding Gear Games.
 
-VERSION                                                    overline
+Version                                                    title-small
 App        1.4.0 (a1b2c3d)                                 definition list, code for hashes
 Data       Path of Building PoE2 0ed218c5 · tree 0_5
 Game art   Package pob-0ed218c5 · loaded  /  Not loaded (simplified graphics)
 Engine     WASM · ready
 
-CREDITS                                                    overline
+Credits                                                    title-small
 Grinding Gear Games ……
 Path of Building Community ……
 Fonts ……

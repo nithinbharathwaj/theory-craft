@@ -1,0 +1,147 @@
+# Screen: Start (home)
+
+Route `/`. The first screen anyone sees, and the place to choose between starting a new build and
+importing one. It replaces the Import screen as home; Import moves to `/import`
+([import.md](import.md)). Recent builds join in M4-08.
+
+## Purpose
+
+- **User:** a first-time visitor, a player with a Path of Building code, or a returning user.
+- **Question it answers:** "How do I start?", and later "Where are my builds?"
+- **Leads to:** the [New build](new-build.md) flow, the [Import](import.md) screen, an example
+  build, or a recent build.
+
+## Hierarchy
+
+1. **Two choices:** New build (primary) and Import a build (secondary), side by side, equal in
+   size. New build is primary because it is the path with no prerequisites.
+2. **Recent builds** (M4-08), when there are any. Until then, the examples.
+3. The early-version notice.
+
+## Layout
+
+### Wide and medium (768px and up)
+
+```
+┌──────────────────────────────────────────────────────────────────────────────┐
+│ [tc] theory-craft                                                     About │ top bar 56
+├──────────────────────────────────────────────────────────────────────────────┤
+│                        (effect.backdrop glow behind the title)                │ 72
+│           Plan your build                                    title-hero 40/48│
+│           Start a new character from a class, or bring in…   lead            │ 40
+│           ┌────────────────────────────┐ ┌────────────────────────────┐      │
+│           │ [+]                        │ │ [clipboard]                │      │ ChoiceCard
+│           │ New build                  │ │ Import a build             │      │ min-height 236
+│           │ Choose a class and an …    │ │ Paste a Path of Building … │      │
+│           │ Class · Ascendancy · …  [Start a new build →] │ Or press Ctrl V… [Import a build →]
+│           └────────────────────────────┘ └────────────────────────────┘      │ 40
+│           Recent builds                                        View all     │ M4-08
+│           [BuildCard] [BuildCard] [BuildCard]                               │
+│           Or open an example                                    label        │
+│           [emb Monk  Level 50 · example] [emb Mercenary …] [emb Witch …]    │
+│           (i) Early version. theory-craft calculates …  What's supported     │ Banner
+├──────────────────────────────────────────────────────────────────────────────┤
+│ Engine ready · Tree 0_5 · PoB 0ed218c5                About · Support the project │ status bar 28
+└──────────────────────────────────────────────────────────────────────────────┘
+```
+
+- **Page:** `surface.base` with `effect.backdrop`. The column is `size.startMax` (880px), centred,
+  with 72px top padding, 48px bottom padding and a 40px gap between sections.
+- **Choices:** two ChoiceCards in a 2-column grid with a 16px gap.
+- **Recent builds** (M4-08): a 3-column grid of BuildCards (see Data), at most 6, with "View all"
+  linking to the library.
+- **Examples:** a wrapping row of example links (44px tall, `radius.md`, `surface.raised`, 1px
+  `border.default`). Each has a 32px ClassEmblem, the class in `body-strong` and "Level 50 ·
+  example" in `text.muted`. Opening one imports it, as "Try an example" did.
+- **Notice:** the info Banner "Early version" (M1 until the parser lands in M2), not dismissible.
+
+### Narrow (below 768px)
+
+- 16px side padding, 32px top padding, 28px between sections.
+- The hero title drops to 28/36.
+- The ChoiceCards stack, New build first. Each card's action button becomes full width under the
+  text, and the paste tip is hidden (no hardware keyboard is assumed).
+- Recent builds become a list of 64px rows. Examples become full-width rows.
+
+## Components
+
+ChoiceCard, ClassEmblem, Button, Banner, Kbd, BuildCard (M4-08); see
+[components.md](../components.md).
+
+## Data
+
+| Element | Source | Format |
+|---|---|---|
+| Choices | static | — |
+| Recent builds (M4-08) | IndexedDB library | Name; ClassEmblem; "Witch · Infernalist · Level 92"; "Edited 2 hours ago" (relative, with the absolute local date and time in a tooltip). The 6 most recent. |
+| Examples | `samples/index.json` (bundled CC0 fixtures) | The class's emblem, the class name and "Level {n} · example". The label comes from the fixture, so the list needs a `className` and `level` field next to `label`. |
+| Status bar | engine info | As in [shell.md](shell.md) |
+
+## Interactions
+
+- **Each ChoiceCard is one link** (`<a>`), not a card with a button inside. The button-shaped
+  element in the card is presentational (`aria-hidden`), so there is one tab stop and one accessible
+  name per card. New build goes to `/new/class`; Import goes to `/import`.
+- **Paste to import:** when focus is not in a text field, `Ctrl V` / `⌘ V` on the Start page reads
+  the clipboard paste event. If the text is detected as a build code or XML (the Import screen's
+  `detectFormat`), the app navigates to `/import` with the text filled in and the format caption
+  shown. It does not import on its own; Import is still one press. Anything else is ignored.
+- Opening an example runs the Import flow with that code and lands in the build view.
+
+## States
+
+| State | What shows |
+|---|---|
+| **First visit** (no library) | Choices, examples and the notice. No Recent section. |
+| **Returning** (M4-08) | Recent builds above the examples, which collapse into one line: "Or open an example: Monk · Mercenary · Witch". |
+| **Library loading** (M4-08) | Three BuildCard skeletons |
+| **Library unavailable** (IndexedDB blocked) | Info Banner under the choices: "This browser isn't letting us save builds, so they'll be gone when you close the tab. Export the code to keep it." |
+| **Examples failed to load** | The examples row is replaced by the caption "Examples couldn't be loaded." |
+| **Engine starting or unavailable** | The page works. The status bar shows the engine state. Both flows handle the engine themselves. |
+| **Pasted text is not a build** | Nothing happens. A paste is not an error. |
+
+## Copy
+
+- Title: "Plan your build". Lead: "Start a new character from a class, or bring in a build from
+  Path of Building."
+- New build card: title "New build", body "Choose a class and an ascendancy, then set a level. Three
+  short steps, and you can change any of it later.", meta "Class · Ascendancy · Details", action
+  "Start a new build".
+- Import card: title "Import a build", body "Paste a Path of Building code or XML, or open a saved
+  file. Builds stay in this browser.", tip "Or press Ctrl V on this page" (`⌘ V` on macOS), action
+  "Import a build".
+- Examples label: "Or open an example".
+- Recent (M4-08): "Recent builds", "View all"; card menu "Open", "Duplicate", "Export code",
+  "Delete…". The delete confirmation says "Delete Lightning Deadeye? This can't be undone." with
+  the buttons **Delete** (danger) and **Cancel**. `Enter` on a card opens the build; `Shift F10` or
+  the menu button opens the card menu.
+- Notice: title "Early version", body "theory-craft calculates attributes, life, mana, spirit,
+  energy shield, armour, evasion and resistances so far. Anything it can't read is listed under
+  Diagnostics.", link "What's supported".
+- `<title>`: "theory-craft · build planner for Path of Exile 2".
+
+## Keyboard and screen readers
+
+| Keys | Action |
+|---|---|
+| `Tab` | New build card → Import card → recent builds → examples → notice link |
+| `Enter` on a card | Follow it |
+| `Ctrl V` / `⌘ V` | Paste a build code to import it (see Interactions) |
+| `n` | New build (single-key shortcut; off in text fields and when shortcuts are off) |
+| `i` | Import |
+
+- The title is the page's `h1`; each card's title is an `h2` inside the link.
+- Focus is not moved on load; it starts at the top of the document.
+
+## Playwright screenshots
+
+| Name | Viewport | State |
+|---|---|---|
+| `start` | 1440×900 | First visit (fallback) |
+| `start-hover-new` | 1440×900 | Pointer over New build |
+| `start-focus-import` | 1440×900 | Keyboard focus on Import |
+| `start-narrow` | 390×844 | First visit |
+| `start-with-recent` | 1440×900 | Three seeded builds (M4-08) |
+
+E2E: pasting a fixture code on Start lands on `/import` with the text filled and "Path of Building
+code detected" shown; New build reaches `/new/class`.

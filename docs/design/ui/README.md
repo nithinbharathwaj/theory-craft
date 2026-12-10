@@ -12,11 +12,16 @@ start here.
 | [tree-style.md](tree-style.md) | The passive tree in asset and fallback modes: states, edges, glow, LOD, performance |
 | [a11y-contrast.md](a11y-contrast.md) | WCAG 2.2 contrast of every token pair (generated) and the colour rules |
 | [scripts/contrast.mjs](scripts/contrast.mjs) | The contrast check |
-| [screens/](screens/) | [Shell](screens/shell.md), [Import](screens/import.md), [Stats sidebar](screens/stats-sidebar.md), [Tree](screens/tree.md), [Calcs](screens/calcs.md), [Items](screens/items.md), [Skills](screens/skills.md), [Config](screens/config.md), [About](screens/about.md) |
+| [screens/](screens/) | [Shell](screens/shell.md), [Start](screens/start.md), [New build](screens/new-build.md), [Import](screens/import.md), [Build overview](screens/build-overview.md), [Stats sidebar](screens/stats-sidebar.md), [Tree](screens/tree.md), [Calcs](screens/calcs.md), [Items](screens/items.md), [Skills](screens/skills.md), [Config](screens/config.md), [About](screens/about.md) |
 
 **Ground rules**
 
-- The look is dark, gothic and warm, executed in a modern and crisp way.
+- The look is a calm, modern dark interface with one warm accent (tokens 2.0; see
+  [tokens.md](tokens.md#the-look-in-one-paragraph)). Gold means "active or chosen". The game's
+  flavour comes from its content: Cinzel names the game's things, and game art appears where the
+  game is.
+- Starting is a choice, not a wall of controls: the Start screen offers New build or Import, and a
+  new build is a three-step form (class, ascendancy, details) that lands in the build view.
 - Game art is the primary look when the asset package is present. The procedural fallback must look
   finished on its own, because it is what tests and most contributors see.
 - Nothing carries meaning by colour alone, and every text pair passes AA.

@@ -9,15 +9,19 @@ to this file first.
 - Token names omit the `color.` prefix. For example, `surface.raised` means `--tc-color-surface-raised`.
 - "Asset mode" means the game-art package is loaded; "fallback" means it is not. A component that
   changes between the two says so. Everything else looks identical in both modes.
-- Icons come from [Lucide](https://lucide.dev) (ISC licence) at 1.5px stroke, 16 or 20px, in
-  `currentColor`. Game art is never used as a UI icon.
+- Icons come from [Lucide](https://lucide.dev) (ISC licence) in `currentColor`: 16px at 1.5px
+  stroke, 20 or 24px at 1.75px. Game art is never used as a UI icon.
+- **Surfaces and edges** (2.0): a component that sits on the page has a 1px border
+  (`border.default` for cards and panels, `border.subtle` for tiles inside them) and at most
+  `elevation.1`. Gold is reserved for "active or chosen" states.
 - **Focus ring** (all components): a 2px `border.focus` outline with a 2px offset, shown on
   `:focus-visible` only. On chamfered or clipped elements, it is drawn on an inner wrapper.
 - **Disabled** (all components): `aria-disabled="true"` (never only the `disabled` attribute on
   things that need a tooltip explaining why), `text.muted`, a dashed `border.subtle` outline where a
   border exists, no hover, and `cursor: not-allowed`.
-- **Loading** (all components): a skeleton in the final layout's size (`ink.700` block, 1.2s
-  shimmer, static under reduced motion). Never use a spinner for content; spinners appear only inside
+- **Loading** (all components): a skeleton in the final layout's size (`surface.hover` block,
+  `radius.xs` for text lines and the component's own radius for blocks, 1.2s shimmer, static under
+  reduced motion). Never use a spinner for content; spinners appear only inside
   buttons and inputs.
 - **Hit targets** are at least 24×24px, and at least 44×44px under `(pointer: coarse)`.
 
@@ -35,7 +39,10 @@ to this file first.
 | `danger` | transparent | `status.negative` | `status.negative` | Destructive (delete build) |
 | `icon` | transparent | `text.secondary` | none | 32×32, always has `aria-label` and a tooltip |
 
-Sizes are `sm` 28, `md` 32 (default) and `lg` 40px; horizontal padding is 12/14/16px and the radius is `radius.sm`.
+Sizes are `sm` 28, `md` 36 (default) and `lg` 44px; horizontal padding is 10/14/18px, the label is
+`body-strong` (15px in `lg`), icons are 16px with an 8px gap, and the radius is `radius.sm` (6px).
+Buttons with a trailing arrow ("Next: Ascendancy →") move the arrow 2px right on hover (not under
+reduced motion).
 
 | State | Treatment |
 |---|---|
@@ -54,8 +61,9 @@ never `onClick` on a `div`.
 
 ### Input (text, search, number)
 
-- 32px tall. `surface.sunken` interior, 1px `border.control`, `radius.sm`, 10px padding. Text is
-  `body`; placeholder is `text.muted`.
+- 36px tall (`lg`: 44px, 16px text, used in the New build flow). `surface.sunken` interior, 1px
+  `border.control`, `radius.sm`, 12px padding. Text is `body`; placeholder is `text.muted`. The
+  label sits above in `body-strong` with an 8px gap; a hint sits below in `dense` `text.muted`.
 - Search inputs have a leading search icon and a trailing clear button (shown when there is text) plus
   a `Kbd` hint (`/` or `Ctrl K`).
 - Number inputs have a stepper (−/+ icon buttons), accept the arrow keys (Shift ×10), and right-align
@@ -81,7 +89,7 @@ States are the same as Input. Its error message names the problem (see [screens/
 ### Select and Combobox
 
 - **Select** is used for short lists (no more than 12 options): a button showing the value and a chevron,
-  opening a listbox popover (`surface.overlay`, `elevation.3`). It follows the ARIA "select-only combobox" pattern.
+  opening a listbox popover (`surface.overlay`, 1px `border.default`, `radius.md`, `elevation.3`). It follows the ARIA "select-only combobox" pattern.
 - **Combobox** is used for long lists (gems, base types, uniques): an input with a filtered listbox.
   It highlights matched characters with weight 600, not colour alone. It shows at most 8 visible rows
   and is virtualised beyond 200 options.
@@ -105,8 +113,11 @@ with a Number input showing the exact value. Arrow keys step by 1; PageUp and Pa
 
 ### Chip and Tag
 
-- **Chip** (interactive: filters, toggles): 24px, pill radius, `border.default`. Selected chips use the
-  `accent.subtle` fill, `text.accent` and a leading check icon.
+- **Chip** (interactive: filters, toggles, quick picks): 28px (44px hit area on coarse pointers), pill
+  radius, 1px `border.default`, `body-strong` at 13px in `text.secondary`, 12px padding. Selected
+  chips use the `accent.subtle` fill, a 1px `border.accent`, `text.accent` and a leading check icon.
+- **Identity chips** in the build header are the same shape without interaction: `text.secondary`,
+  no hover.
 - **Tag** (static labels such as "Not supported", "Corrupted", "Partial"): 20px, `radius.xs`, 12px 600
   text, status or mod colour on the matching `…Bg`, and always an icon or a word.
 
@@ -123,7 +134,8 @@ Shows a keyboard shortcut: `code` type at 12px, 1px `border.default`, `radius.xs
 
 ### Tooltip
 
-- `surface.overlay`, `elevation.3`, `radius.sm`, 8/12px padding, 320px max width, `dense` type.
+- `surface.overlay`, 1px `border.default`, `elevation.3`, `radius.sm`, 8/12px padding, 320px max
+  width, `dense` type.
 - It opens after 300ms on hover and immediately on keyboard focus, and closes on Esc, blur or pointer
   leave (with 100ms of grace). The trigger has `aria-describedby`.
 - Tooltips are never interactive and never hold the only copy of important information. Use a Popover for
@@ -132,14 +144,16 @@ Shows a keyboard shortcut: `code` type at 12px, 1px `border.default`, `radius.xs
 
 ### Popover and Menu
 
-Click-triggered, `surface.overlay`, `elevation.3`. Menus use `role="menu"` with arrow-key roving,
+Click-triggered, `surface.overlay`, 1px `border.default`, `radius.md`, `elevation.3`, 4px inner
+padding; items are 32px rows with `radius.sm` hover wells. Menus use `role="menu"` with arrow-key roving,
 typeahead, Esc to close and focus returned to the trigger. Destructive items sit last, after a
 divider, in `status.negative` with an icon.
 
 ### Dialog
 
-- Centred, 560px default width (or 720px), `surface.overlay`, `elevation.4`, `radius.md`.
-- The title is `display-small`; the footer is right-aligned with the primary action last.
+- Centred, 560px default width (or 720px), `surface.overlay`, 1px `border.default`, `elevation.4`,
+  `radius.lg`, 24px padding.
+- The title is `title-small`; the footer is right-aligned with the primary action last.
 - `role="dialog"`, `aria-modal`. Focus is trapped and goes first to the first field, or to the least
   destructive button. Esc closes it unless there is unsaved input (then it asks first). Focus returns
   to the trigger.
@@ -158,8 +172,8 @@ divider, in `status.negative` with an icon.
 Two kinds:
 
 1. **Route tabs** (Tree, Skills, Items, Calcs, Config) are links in a `<nav>`, with `aria-current="page"`
-   on the active one. The label is `body-strong` in `text.secondary`; the active label is in `text.accent`
-   with a 2px `border.accent` indicator under it. The indicator slides between tabs over 200ms (it jumps
+   on the active one. The label is `body-strong` in `text.secondary`; the active label is in
+   `text.primary` with a 2px `border.accent` indicator (rounded ends) under it. The indicator slides between tabs over 200ms (it jumps
    under reduced motion). Each tab shows its keyboard shortcut in its tooltip.
 2. **Panel tabs** switch views inside a panel. They follow the `role="tablist"` pattern with roving
    focus: arrow keys move, Home and End jump, and activation is automatic. The look is the same at 13px.
@@ -175,25 +189,28 @@ Two kinds:
 
 ### Panel
 
-The default container. It has `surface.raised`, `elevation.1` and `radius.sm`, and its header is
-40px tall with 16px padding.
+The default container. It has `surface.raised`, a 1px `border.default`, `elevation.1` and
+`radius.md`; the body has 20px padding (16px on narrow widths).
 
-- **Header:** a `display-small` title in `text.accent`, optional `caption` meta, and actions on the
-  right. The top-left corner of the header is chamfered, and a 1px `effect.hairlineGold` sits under
-  it.
+- **Header:** 52px tall with 20px side padding: a `title-panel` title in `text.primary`, optional
+  `caption` meta or a count Badge on the right, and actions on the right. There is no divider under
+  the header by default; add a 1px `border.subtle` only when the body scrolls under it.
 - **Variants:**
   - `collapsible`: the header becomes a disclosure button with a chevron and `aria-expanded`;
   - `flush`: no padding, for tables;
-  - `inset`: `surface.sunken`, for wells inside a panel.
-- **Empty:** an EmptyState centred in the body.
+  - `inset`: `surface.sunken`, 1px `border.subtle`, `radius.sm`, for wells inside a panel.
+- **Empty:** an EmptyState in the body.
 - **Error:** a Banner at the top of the body; the last good content stays below it, dimmed to 60%,
   with the caption "Showing last good result".
 - **Loading:** body skeletons. The header stays live.
+- 1.x's chamfered header corner and gold hairline are gone; the chamfer is kept for item cards only.
 
 ### Banner
 
-An inline message across the top of a panel or screen. It has a 3px left stripe in the status colour, the
-status `…Bg` fill, an icon, a title in `body-strong`, a body in `dense`, and up to two actions.
+An inline message across the top of a panel or screen: the status `…Bg` fill, `radius.md`, 12/16px
+padding, a 20px icon in the status colour, a title in `body-strong`, a body in `dense`
+`text.secondary`, and up to two actions (ghost buttons, `sm`). No stripe and no border: the fill,
+the icon and the title carry the status.
 
 - Info and warning banners are `role="status"`; error banners are `role="alert"` only when they appear
   because of a user action.
@@ -203,7 +220,8 @@ status `…Bg` fill, an icon, a title in `body-strong`, a body in `dense`, and u
 
 Short confirmation of something that already happened.
 
-- 360px, `surface.overlay`, `elevation.3`, a 3px status stripe, icon, one-line title, optional body,
+- 360px, `surface.overlay`, 1px `border.default`, `radius.md`, `elevation.3`, a 20px status icon,
+  one-line title, optional body,
   an optional single action ("Undo", "View"), and a close button.
 - Position: bottom-right on wide and medium widths; on narrow widths, top centre under the top bar
   (clear of the bottom nav).
@@ -216,8 +234,11 @@ Short confirmation of something that already happened.
 
 ### EmptyState
 
-A 32px line icon in `gold.500`, a title in `display-small`, at most two lines of `text.secondary` body,
-and one primary or secondary action. It always says what to do next.
+A 48px emblem tile (`surface.sunken`, 1px `border.subtle`, `radius.lg`) holding a 24px line icon in
+`text.muted` (or the status colour when the empty state is good news, such as "No problems found"),
+a title in `title-small`, at most two lines of `text.secondary` body, and one primary or secondary
+action. It always says what to do next. Inside a panel it is laid out in a row (tile left, text
+right) in an `inset` well; on its own it is centred.
 
 ### Skeleton
 
@@ -233,18 +254,22 @@ blocks right-aligned. The container has `aria-busy="true"` with a visually hidde
 The sidebar and the calcs summaries are built from this row.
 
 ```
-| Total Life                     4,812   ▲ +214 |
-  label (stat colour or          value     delta gutter
-  text.secondary), dense         tabular   64px, right
+| • Total Life                   4,812   ▲ +214 |
+  mark  label (text.secondary)   value     extra gutter
+  6px   dense                    tabular   48px: delta chip or over-cap
 ```
 
-- The grid is `label 1fr | value auto | delta 64px`, 28px tall (24px in compact density), with 8px
-  horizontal padding. The delta gutter is always reserved, so a chip appearing never shifts the value.
-- **Label:** `dense`, in the stat's `stat.*` colour if it has one, else `text.secondary`. Long labels
-  ellipsise, with the full text in a tooltip.
+- The grid is `mark+label minmax(0, 1fr) | value auto | extra 48px`, 28px tall (24px in compact
+  density), with 8px horizontal padding and `radius.sm` on the hover well. The extra gutter is
+  always reserved, so a chip appearing never shifts the value, and every value in the sidebar ends
+  on the same vertical line.
+- **Stat mark:** a 6×6px square with `radius.xs` in the stat's `stat.*` colour, 8px before the
+  label, `aria-hidden`. Rows whose stat has no `stat.*` token get no mark and keep the same indent.
+- **Label:** `dense` in `text.secondary`. Long labels ellipsise, with the full text in a tooltip.
 - **Value:** `value` type in `text.primary`, right-aligned and tabular. It is formatted as described
   in [screens/stats-sidebar.md](screens/stats-sidebar.md#formatting).
-- **Suffix:** for example the over-cap figure `(+12%)`, in `text.muted` directly after the value.
+- **Extra:** the over-cap figure `(+12%)` in `caption` `text.muted`, left-aligned in the gutter.
+  During a preview the DeltaChip replaces it, and the over-cap figure moves into the tooltip.
 - **Interaction:** the whole row is a button that opens the breakdown for that stat in Calcs. On wide
   layouts it shows a chevron on hover. Its accessible name is "Total Life, 4,812. Open breakdown".
 
@@ -290,10 +315,12 @@ Shows the change a hovered node, item or gem would make.
 
 A headline number at the top of the sidebar.
 
-- An `overline` label (in the stat colour), the value in `kpi` type, and an optional secondary line in
-  `caption` `text.muted` (for example, "Unreserved 3,950"). A DeltaChip sits under the value during
-  preview.
-- Tiles sit in a 2-column grid with 8px gaps on `surface.sunken`, `radius.sm`, 12px padding.
+- A `label` (12/16, 600) in `text.secondary`, preceded by an 8×8px stat mark (`radius.xs`, the
+  stat's `stat.*` colour, `aria-hidden`); the value in `kpi` type (28/32, 600, −0.02em) in
+  `text.primary`; an optional secondary line in `caption` `text.muted` (for example, "Unreserved
+  3,950"). A DeltaChip sits under the value during preview.
+- Tiles sit in a 2-column grid with 8px gaps. Each tile is `surface.sunken` with a 1px
+  `border.subtle`, `radius.sm` and 12px padding.
 - Values of 100,000 or more use compact form (`1.24M`), with the exact value in the tooltip and the
   accessible name.
 - States are as for StatRow. When unsupported, the value is `—` with the caption "Not calculated yet".
@@ -303,14 +330,18 @@ A headline number at the top of the sidebar.
 One row per resistance. This is the one place the app shows a ratio against a limit.
 
 ```
-| Fire Resistance   [■■■■■■■■■■■■■■|··]  75%  (+12%) |
-| Cold Resistance   [■■■■■■■■■■  ·|··]  ⚠ 61%        |
+| • Fire Resistance                    75%   (+12%) |
+| [■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■|····]          |
+| • Cold Resistance                  ⚠ 61%          |
+| [■■■■■■■■■■■■■■■■■■■■■■■■    ·    |····]          |
 ```
 
-- **Layout:** label (stat colour) on the left; value and over-cap on the right, as in StatRow. The bar
-  goes between them on wide layouts and drops under the label below 280px of sidebar width.
+- **Layout:** two lines, 44px in total (6px padding, 6px between lines). Line 1 is a StatRow (mark,
+  label, value, extra gutter). Line 2 is the bar across the full row width minus the extra gutter, so
+  its right end lines up with the values. A full-width bar is easier to read than a 64px inline one,
+  and it leaves the PoB labels room at every sidebar width.
 - **Bar:**
-  - a 6px `chart.meterTrack` track with radius 3;
+  - a 6px `chart.meterTrack` track with `radius.xs`;
   - the fill in `chart.meterFill`, anchored left, with a 4px rounded data end on the right only;
   - the domain is 0 to 90%;
   - the cap marker is a 2px `chart.capMarker` line at the current maximum resistance, extending 3px
@@ -348,9 +379,9 @@ Shows one item, in the game's tooltip order, and frames it by rarity.
 **Anatomy (full)**
 
 1. **Header**, centred:
-   - the name in `display-panel`, in the `rarity.*` colour;
+   - the name in `name-lg`, in the `rarity.*` colour;
    - for rare and unique items, a second line with the base type;
-   - an overline above the name with the rarity as a word ("Rare", "Unique", "Magic", "Normal").
+   - a `label` above the name with the rarity as a word ("Rare", "Unique", "Magic", "Normal").
    - In **asset mode** the header background is the game's three-slice header art for that rarity
      (`itemsheader{white,magic,rare,unique,gem}{left,middle,right}`).
    - In **fallback** it is a vertical gradient from the rarity colour at 16% over `surface.overlay`,
@@ -378,7 +409,7 @@ outline in the rarity colour at 40% opacity (decorative; the rarity word carries
 | State | Treatment |
 |---|---|
 | default | As above |
-| hover (compact) | `surface.hover` and `effect.glowGold` |
+| hover (compact) | `surface.hover` and `border.strong` |
 | focus-visible | Focus ring on the inner wrapper |
 | active / selected | A 2px `border.accent` outline and `surface.selected` (compact) |
 | disabled | Item is in an inactive item set: 70% opacity and the Tag "Not equipped" |
@@ -423,11 +454,11 @@ icon name (rarity.gem)     lv/q    main skill
 - **Header:**
   - In asset mode, the game's passive header art for the node kind (normal, notable, keystone,
     jewel, ascendancy).
-  - In fallback, an `overline` kind label over a 16%-tint band: small passives use `ink.600`,
+  - In fallback, a `label` naming the kind over a 16%-tint band: small passives use `ink.600`,
     notables `gold.400`, keystones `bronze.300`, jewel sockets `rarity.gem`, ascendancy nodes
     `bronze.300`.
   - The kind is always written as a word ("Notable passive").
-  - The node name is in `display-panel`, `text.accent`.
+  - The node name is in `name`, `text.primary`.
 - **Body:**
   1. stat lines in `mod.explicit`, `dense`;
   2. reminder text in `caption`, `text.muted`;
@@ -492,10 +523,10 @@ The list is virtualised beyond 200 rows.
 Opened with `Ctrl K` / `⌘ K`, or from the top bar. It searches everything and runs commands.
 
 - A dialog 640px wide, 15vh from the top (a full-screen sheet on narrow widths), on `surface.overlay`
-  with `elevation.4` and `radius.md`.
+  with a 1px `border.default`, `elevation.4` and `radius.lg`.
 - **Input:** 48px tall, 16px text, no border, with a leading search icon and the placeholder "Search
   nodes, items, gems, stats or commands".
-- **Results** are grouped under `overline` headings in this order: Commands, Go to, Passive nodes, Items,
+- **Results** are grouped under `label` headings in this order: Commands, Go to, Passive nodes, Items,
   Gems, Stats. There are at most 6 per group until you type 2 or more characters; then all matches are
   ranked.
 - **Each row:** a 16px icon (a node glyph or gem icon, per mode), the label with matched characters in
@@ -510,6 +541,7 @@ Opened with `Ctrl K` / `⌘ K`, or from the top bar. It searches everything and 
 
 **Built-in commands:**
 
+- New build
 - Import build
 - Export build code
 - Copy build code
@@ -527,7 +559,7 @@ Opened with `Ctrl K` / `⌘ K`, or from the top bar. It searches everything and 
 | no results | "No matches for “{query}”. Try a node name, an item name, or a command." |
 | loading | While the search index is building: "Indexing the passive tree…" with an inline spinner. Commands still work. |
 | error | "Search is unavailable right now. Commands still work." Only commands are listed. |
-| hover / focus | The active option has `surface.hover` and a 2px `border.accent` left rule. Focus stays in the input (`aria-activedescendant`). |
+| hover / focus | The active option has `surface.hover`, `radius.sm` and a 2px `border.accent` left rule. Focus stays in the input (`aria-activedescendant`). |
 
 **Accessibility:** the WAI-ARIA combobox pattern. The input has `role="combobox"`, `aria-expanded`,
 `aria-controls` and `aria-activedescendant`. Results are a `role="listbox"` with `role="group"`
@@ -535,6 +567,147 @@ sections labelled by their headings. Tab is trapped inside the dialog. On close,
 
 ### BuildIdentity
 
-Sits in the top bar. It shows the build name (an editable inline field), then the class and ascendancy
-("Ranger · Deadeye"), then "Level 92". Each part is a Chip that opens its picker in the editing
-milestones. In M1–M4 they are read-only text. Name edits commit on Enter or blur and revert on Esc.
+Sits in the top bar, after a 1px `border.subtle` divider: the build name in `body-strong`, then
+"Witch · Infernalist · Level 1" in `text.muted`. The name is an editable inline field from M4; the
+class, ascendancy and level become Chips that open their pickers in the editing milestones. In M1
+they are read-only text. Name edits commit on Enter or blur and revert on Esc.
+
+---
+
+## 4. Flows
+
+### ChoiceCard
+
+A large link card that starts a path: the two cards on the Start page.
+
+```
+┌──────────────────────────────────┐
+│ [emblem 48]                      │
+│ New build                        │  title-panel at 22/28
+│ Choose a class and an …          │  lead at 15px, text.secondary
+│                                  │
+│ Class · Ascendancy · Details  [Start a new build →] │  caption · presentational button (lg)
+└──────────────────────────────────┘
+```
+
+- `surface.raised`, 1px `border.default`, `radius.lg`, `elevation.1`, 24px padding (20px narrow),
+  min-height 236px (none on narrow widths). Rows: emblem, 12px, title, 12px, body (grows), action row.
+- The whole card is one `<a>`. The button-shaped element is a `<span aria-hidden="true">` styled as
+  a Button (`primary` on the New build card, `secondary` on Import), so the card has one tab stop.
+
+| State | Treatment |
+|---|---|
+| default | As above |
+| hover | `border.strong`, `elevation.2`, rises 1px; the arrow moves 2px right |
+| focus-visible | Focus ring around the card (`radius.lg` + 2px) |
+| active | Back to 0px rise; `surface.hover` fill |
+| disabled, loading, error, empty | Not used: the cards are static links |
+
+### OptionCard
+
+A radio button drawn as a card: the class and ascendancy choices.
+
+```
+card variant (grid)                    row variant (narrow)
+┌──────────────────────┐               ┌────────────────────────────────┐
+│ [emblem 64]        ○ │               │ [emblem 48]  Witch           ○ │
+│ Witch                │  name         │              Str 7 · Dex 7 · … │
+│ Intelligence         │  body-strong  └────────────────────────────────┘
+│ Str 7 · Dex 7 · Int 15│ dense
+└──────────────────────┘
+```
+
+- **Markup:** a `<label>` containing a visually hidden native `<input type="radio">`, the emblem
+  (`aria-hidden`), the text, and the radio indicator (`aria-hidden`). Cards sit in a `<fieldset>`.
+- **Card variant:** `surface.raised`, 1px `border.default`, `radius.md`, `elevation.1`, 20px
+  padding, min-height 196px; emblem, then 14px, then the text block (4px between lines). The
+  indicator sits 16px from the top and right.
+- **Row variant** (below 768px): 76px min-height, 12px padding (48px on the right for the
+  indicator), emblem `48px` on the left, name and attribute line on the right, indicator centred
+  vertically. The focus line is hidden; the attribute line still shows the highest attribute in
+  bold.
+- **Indicator:** a 22px circle. Unselected: 1.5px `border.control`. Selected: `accent.fill` with a
+  14px `text.onAccent` check (2.5px stroke).
+- **"Decide later" variant:** a dashed 1px `border.default`, transparent fill, no shadow, and its
+  emblem without a fill.
+
+| State | Treatment |
+|---|---|
+| default | As above |
+| hover | `border.strong`, fill one step lighter (`#24221f`, between raised and overlay; decorative), `elevation.2`. No rise: cards in a grid should not jump. |
+| focus-visible | Focus ring around the card (2px `border.focus`, 2px offset, `radius.md` + 2px). Shown when the radio inside has `:focus-visible`. |
+| selected | `surface.selected` fill; 1px `border.accent` plus a 1px inset `border.accent` shadow (2px total, no layout shift); the indicator is checked; the name turns `text.accent`. Three cues, so colour is never the only one. |
+| selected + hover | As selected; the shadow becomes `elevation.2` |
+| invalid (group) | The fieldset's message shows below the grid; cards do not change colour |
+| disabled | Not used. A choice that can't be made is not shown. |
+| loading | A skeleton with the card's size: a 64px block, a 60% line and a 40% line |
+| forced colors | Border `CanvasText`; selected: 3px `Highlight` border and the indicator filled with `Highlight` |
+
+### ClassEmblem
+
+A neutral, art-free mark for a class, ascendancy or start choice. It stands in for class portraits,
+which we cannot ship.
+
+- A square tile: `surface.sunken`, 1px `border.subtle`, `radius.lg` (10px at 40px). Inside, two
+  decorative rings (`border.subtle` 1px; the outer at 8% inset, the inner at 22% inset and dashed),
+  and the glyph centred in `text.accent`. The tile sets `isolation: isolate` and is `aria-hidden`.
+- Sizes: `sm` 40 (glyph 20), `md` 64 (glyph 30), `lg` 96 (glyph 44); 48 (glyph 24) on ChoiceCards
+  and 32 (glyph 16) in example links.
+- **Class glyphs** (Lucide names; check each exists in the pinned `lucide-react`, and draw ours if
+  one is missing):
+
+| Class | Glyph | Why |
+|---|---|---|
+| Druid | `paw-print` | Shapeshifting |
+| Huntress | ours: `spear` (a diagonal shaft with a leaf-shaped head, on Lucide's 24px grid) | Spears; Lucide has none |
+| Mercenary | `crosshair` | Crossbows |
+| Monk | `hand-fist` | Unarmed and quarterstaff martial arts |
+| Ranger | `bow-arrow` | Bows |
+| Sorceress | `wand-sparkles` | Elemental spells |
+| Warrior | `hammer` | Maces |
+| Witch | `skull` | Minions and chaos |
+| Any class not in this table | `user-round` | A new class in the data still renders |
+
+- **AscendancyEmblem:** the same tile with a monogram instead of a glyph: the first letters of the
+  first two capitalised words of the name, in Cinzel 20/600 `text.accent` (`I`, `BM`, `L`, `AL`,
+  `AC` for Acolyte of Chayula, `GL`, `SK`, `DV`).
+- **Decide later:** the `circle-dashed` glyph on a transparent tile.
+- **Start page:** `plus` for New build, `clipboard-paste` for Import.
+- The mapping lives in one module (`apps/web/src/ui/emblems.ts`), keyed by class name.
+
+### Stepper
+
+Shows the steps of a short flow and where you are.
+
+```
+(✓) Class ──── (2) Ascendancy ──── (3) Details optional
+```
+
+- An `<ol aria-label="Steps">`. Each item is a 28px pill marker, a 10px gap and the label in
+  `body-strong`; items are joined by 56px × 1px connectors (16px on narrow widths).
+- **Marker states:**
+  - completed: `accent.fill` with a 16px `text.onAccent` check; label `text.secondary`; the item is
+    a link to that step; the connector after it is `gold.500`;
+  - current: a 2px `border.accent` ring, the number in `text.accent`; label `text.primary`;
+    `aria-current="step"`;
+  - upcoming: a 1px `border.control` ring, the number and label in `text.muted`; not a link.
+- An optional step shows the caption "optional" after its label.
+- Each item's accessible name is "Step {n} of {total}, {label}, {completed | current | not started}".
+- Narrow: all markers, only the current label.
+- Forced colors: markers use `CanvasText` rings; current uses a 3px `Highlight` ring; completed
+  fills with `Highlight`.
+
+### FlowFooter
+
+The sticky action bar of a stepped flow.
+
+- The last row of the flow's full-height grid (`grid-template-rows: auto 1fr auto`; only the middle
+  row scrolls), at `zIndex.sticky`. Height `size.flowFooter` (72px), or 64px plus
+  `env(safe-area-inset-bottom)` on narrow widths. `surface.raised`, a 1px `border.subtle` top
+  edge, and `elevation.2` cast upwards (`0 -8px 24px rgba(0,0,0,0.36)`).
+- Its content is aligned to the flow's column (`size.flowMax`). Left: the summary (a `sm` emblem, the
+  choice so far in `name` at 16/20, a `caption` line). Right: Back (`ghost`, `lg`, leading arrow)
+  and the primary action (`primary`, `lg`).
+- Step 1 has no Back. Narrow: no summary; Back is a 44×44 icon button with `aria-label="Back"`;
+  the primary fills the remaining width.
+- `role="group"` with `aria-label="Step actions"`.
