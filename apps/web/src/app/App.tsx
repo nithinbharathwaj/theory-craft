@@ -1,5 +1,6 @@
 import { Navigate, Route, Routes } from "react-router";
 
+import { AboutPage } from "../features/about/AboutPage.tsx";
 import { BuildPage } from "../features/build/BuildPage.tsx";
 import { ImportPage } from "../features/import/ImportPage.tsx";
 import { Shell } from "./Shell.tsx";
@@ -10,6 +11,7 @@ export function App() {
     <Shell status={<StatusBar />}>
       <Routes>
         <Route path="/" element={<ImportPage />} />
+        <Route path="/about" element={<AboutPage />} />
         <Route path="/b/:buildId" element={<BuildPage />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>

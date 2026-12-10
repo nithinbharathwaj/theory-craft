@@ -12,12 +12,13 @@
     "tokens:build": "node scripts/build-tokens.ts",
     "tokens:contrast": "node ../../docs/design/ui/scripts/contrast.mjs --check ../../docs/design/ui/a11y-contrast.md",
     "dev": "pnpm generate && vite",
-    "build": "pnpm generate && tsc -b && vite build",
+    "build": "pnpm generate && pnpm fonts:fetch && tsc -b && vite build",
     "preview": "vite preview",
     "typecheck": "tsc -b",
     "lint": "eslint --flag unstable_native_nodejs_ts_config . && prettier --check .",
     "format": "prettier --write .",
-    "test": "pnpm generate && vitest run"
+    "test": "pnpm generate && vitest run",
+    "e2e": "playwright test"
   },
   "dependencies": {
     "comlink": "4.4.2",
