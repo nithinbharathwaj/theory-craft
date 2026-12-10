@@ -10,8 +10,8 @@ use tc_core::canon::{CanonKey, CanonValue, IntKey};
 use tc_core::model::{
     ActorConditionTag, ActorLink, Amount, ConditionTag, Fallback, GlobalLimit, KeywordFlags, Limit,
     LimitMode, LuaTable, ModFlags, ModKind, ModName, ModValue, Modifier, MultiplierTag,
-    MultiplierThresholdTag, OneOrList, OutputName, PerStatTag, PercentStatTag, Source, StatAmount,
-    StatId, StatThresholdTag, TableKey, TagKind, VarId,
+    MultiplierThresholdTag, Number, Numeral, OneOrList, OutputName, PerStatTag, PercentStatTag,
+    Source, StatAmount, StatId, StatThresholdTag, TableKey, TagKind, VarId,
 };
 use tc_core::{Error, ModProblem, ModSource, ParseResult, RequestBudget};
 
@@ -490,14 +490,14 @@ fn multiplier_payloads_hold_each_field() {
         actor: Some(ActorLink::Player),
         limit_actor: Some(ActorLink::Parent),
         vars: OneOrList::One(VarId::from_pob("PowerCharge")),
-        div: Some(2.0),
+        div: Some(2.0.into()),
         div_var: Some(VarId::from_pob("D")),
         limit: Some(Limit {
-            amount: Amount::Value(5.0),
+            amount: Amount::Value(5.0.into()),
             mode: LimitMode::Total,
         }),
         invert: true,
-        base: Some(1.5),
+        base: Some(1.5.into()),
     };
     assert_eq!(kind, TagKind::Multiplier(Box::new(want)));
 
@@ -531,7 +531,7 @@ fn multiplier_threshold_payloads_hold_each_field() {
         actor: Some(ActorLink::Enemy),
         threshold_actor: Some(ActorLink::Parent),
         vars: OneOrList::One(VarId::from_pob("X")),
-        threshold: Amount::Value(3.0),
+        threshold: Amount::Value(3.0.into()),
         upper: true,
         equals: false,
     };
@@ -569,13 +569,13 @@ fn stat_payloads_hold_each_field() {
     let want = PerStatTag {
         actor: Some(ActorLink::Parent),
         stats: OneOrList::One(OutputName::from_pob("Str")),
-        div: Some(5.0),
+        div: Some(5.0.into()),
         div_var: Some(VarId::from_pob("D")),
         limit: Some(Limit {
-            amount: Amount::Value(10.0),
+            amount: Amount::Value(10.0.into()),
             mode: LimitMode::Total,
         }),
-        base: Some(2.0),
+        base: Some(2.0.into()),
     };
     assert_eq!(kind, TagKind::PerStat(Box::new(want)));
 
@@ -594,13 +594,13 @@ fn stat_payloads_hold_each_field() {
             OutputName::from_pob("Life"),
             OutputName::from_pob("Mana"),
         ]),
-        percent: Some(Amount::Value(10.0)),
+        percent: Some(Amount::Value(10.0.into())),
         floor: true,
         limit: Some(Limit {
             amount: Amount::Var(VarId::from_pob("L")),
             mode: LimitMode::Cap,
         }),
-        base: Some(1.0),
+        base: Some(1.0.into()),
     };
     assert_eq!(kind, TagKind::PercentStat(Box::new(want)));
 
@@ -613,8 +613,8 @@ fn stat_payloads_hold_each_field() {
     ]);
     let want = StatThresholdTag {
         stats: OneOrList::One(OutputName::from_pob("Str")),
-        threshold: StatAmount::Value(100.0),
-        threshold_percent: Some(Amount::Value(50.0)),
+        threshold: StatAmount::Value(100.0.into()),
+        threshold_percent: Some(Amount::Value(50.0.into())),
         upper: true,
     };
     assert_eq!(kind, TagKind::StatThreshold(Box::new(want)));
@@ -635,4 +635,70 @@ fn stat_payloads_hold_each_field() {
         upper: false,
     };
     assert_eq!(kind, TagKind::StatThreshold(Box::new(want)));
+}
+
+#[test]
+fn numeral_accepts_only_plain_decimals() {
+    let cases = [
+        ("0", Some(0.0)),
+        ("08", Some(8.0)),
+        ("12", Some(12.0)),
+        ("1.5", Some(1.5)),
+        ("0.1", Some(0.1)),
+        ("", None),
+        (".5", None),
+        ("1.", None),
+        ("1.2.3", None),
+        ("1e3", None),
+        ("-1", None),
+        ("+1", None),
+        (" 8", None),
+        ("8 ", None),
+        ("inf", None),
+        ("\u{663}", None),
+    ];
+    for (text, want) in cases {
+        let numeral = Numeral::new(text);
+        assert_eq!(numeral.as_ref().map(Numeral::value), want, "{text:?}");
+        assert!(
+            numeral.is_none_or(|numeral| numeral.as_str() == text),
+            "{text:?}"
+        );
+    }
+}
+
+#[test]
+fn numeral_tag_fields_are_kept_as_text() {
+    let numeral = |text| Number::Numeral(Numeral::new(text).unwrap());
+    let kind = tag_kind(vec![
+        ("type", text("PercentStat")),
+        ("stat", text("EnergyShield")),
+        ("percent", text("8")),
+    ]);
+    let want = PercentStatTag {
+        actor: None,
+        stats: OneOrList::One(OutputName::from_pob("EnergyShield")),
+        percent: Some(Amount::Value(numeral("8"))),
+        floor: false,
+        limit: None,
+        base: None,
+    };
+    assert_eq!(kind, TagKind::PercentStat(Box::new(want)));
+
+    let kind = tag_kind(vec![
+        ("type", text("Multiplier")),
+        ("var", text("CurrentEnergyShield")),
+        ("div", text("1")),
+        ("limit", text("150")),
+        ("base", text("2.5")),
+    ]);
+    let TagKind::Multiplier(payload) = kind else {
+        panic!("not a typed multiplier: {kind:?}");
+    };
+    assert_eq!(payload.div, Some(numeral("1")));
+    assert_eq!(
+        payload.limit.map(|limit| limit.amount),
+        Some(Amount::Value(numeral("150")))
+    );
+    assert_eq!(payload.base.as_ref().map(Number::value), Some(2.5));
 }

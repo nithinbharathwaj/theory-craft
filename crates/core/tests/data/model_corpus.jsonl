@@ -166,6 +166,14 @@
 {"expect":"PercentStat","mod":{"#1":{"actor":"enemy","base":1,"floor":true,"limit":5,"limitTotal":true,"percent":10,"stat":"Life","type":"PercentStat"},"flags":0,"keywordFlags":0,"name":"Life","type":"BASE","value":10}}
 {"expect":"PercentStat","mod":{"#1":{"limitVar":"L","percentVar":"P","statList":["Life","Mana"],"type":"PercentStat"},"flags":0,"keywordFlags":0,"name":"Life","type":"BASE","value":10}}
 {"expect":"UnexpectedShape:floor","mod":{"#1":{"floor":1,"stat":"Life","type":"PercentStat"},"flags":0,"keywordFlags":0,"name":"Life","type":"BASE","value":10}}
+{"expect":"PercentStat","mod":{"#1":{"percent":"8","stat":"EnergyShield","type":"PercentStat"},"flags":0,"keywordFlags":0,"name":"Life","type":"BASE","value":10}}
+{"expect":"UnexpectedShape:percent","mod":{"#1":{"percent":"1e3","stat":"Life","type":"PercentStat"},"flags":0,"keywordFlags":0,"name":"Life","type":"BASE","value":10}}
+{"expect":"UnexpectedShape:percent","mod":{"#1":{"percent":true,"stat":"Life","type":"PercentStat"},"flags":0,"keywordFlags":0,"name":"Life","type":"BASE","value":10}}
+{"expect":"UnexpectedShape:percentVar","mod":{"#1":{"percent":"8","percentVar":"P","stat":"Life","type":"PercentStat"},"flags":0,"keywordFlags":0,"name":"Life","type":"BASE","value":10}}
+{"expect":"Multiplier,Condition","mod":{"#1":{"div":"1","limit":150,"type":"Multiplier","var":"CurrentEnergyShield"},"#2":{"type":"Condition","var":"UseCurrentEnergyShield"},"flags":0,"keywordFlags":0,"name":"ArmourDefense","type":"MAX","value":1}}
+{"expect":"Multiplier","mod":{"#1":{"limit":"3","limitTotal":true,"type":"Multiplier","var":"CastLast8Seconds"},"flags":0,"keywordFlags":0,"name":"Life","type":"BASE","value":10}}
+{"expect":"UnexpectedShape:div","mod":{"#1":{"div":"x","type":"Multiplier","var":"A"},"flags":0,"keywordFlags":0,"name":"Life","type":"BASE","value":10}}
+{"expect":"Deferred,Deferred","mod":{"#1":{"skillType":2,"type":"SkillType"},"#2":{"skillType":28,"type":"SkillType"},"flags":0,"keywordFlags":0,"name":"FireDamageConvertToChaos","source":"Tree:42680","type":"BASE","value":"100"}}
 {"expect":"StatThreshold","mod":{"#1":{"stat":"Str","threshold":100,"thresholdPercent":50,"type":"StatThreshold","upper":true},"flags":0,"keywordFlags":0,"name":"Life","type":"BASE","value":10}}
 {"expect":"StatThreshold","mod":{"#1":{"statList":["Str","Dex"],"thresholdPercentVar":"V","thresholdStat":"Int","type":"StatThreshold"},"flags":0,"keywordFlags":0,"name":"Life","type":"BASE","value":10}}
 {"expect":"UnexpectedShape:threshold","mod":{"#1":{"stat":"Str","type":"StatThreshold"},"flags":0,"keywordFlags":0,"name":"Life","type":"BASE","value":10}}

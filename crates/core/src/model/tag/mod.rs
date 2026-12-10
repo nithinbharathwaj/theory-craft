@@ -11,8 +11,8 @@ mod payload;
 
 pub use payload::{
     ActorConditionTag, ActorLink, Amount, ConditionTag, Limit, LimitMode, MultiplierTag,
-    MultiplierThresholdTag, OneOrList, PerStatTag, PercentStatTag, StatAmount, StatSet,
-    StatThresholdTag, VarSet,
+    MultiplierThresholdTag, Number, Numeral, OneOrList, PerStatTag, PercentStatTag, StatAmount,
+    StatSet, StatThresholdTag, VarSet,
 };
 
 use crate::canon::CanonValue;

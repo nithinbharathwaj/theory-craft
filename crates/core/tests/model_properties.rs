@@ -14,8 +14,8 @@ use tc_core::canon::{self, CanonKey, CanonValue, IntKey};
 use tc_core::model::{
     ActorConditionTag, ActorLink, Amount, ConditionTag, Fallback, FnRef, GlobalLimit, KeywordFlags,
     Limit, LimitMode, LuaTable, ModFlags, ModKind, ModName, ModValue, Modifier, MultiplierTag,
-    MultiplierThresholdTag, OneOrList, OutputName, PerStatTag, PercentStatTag, RawTag, Source,
-    StatAmount, StatId, StatThresholdTag, TableKey, Tag, TagKind, VarId,
+    MultiplierThresholdTag, Number, Numeral, OneOrList, OutputName, PerStatTag, PercentStatTag,
+    RawTag, Source, StatAmount, StatId, StatThresholdTag, TableKey, Tag, TagKind, VarId,
 };
 
 const TWO_53: u64 = 1 << 53;
@@ -107,9 +107,17 @@ fn one_or_list<T: Clone + std::fmt::Debug>(
     ]
 }
 
+/// A numeric tag field: a Lua number or a numeral string.
+fn tag_number() -> impl Strategy<Value = Number> {
+    prop_oneof![
+        number().prop_map(Number::Value),
+        "[0-9]{1,4}(\\.[0-9]{1,3})?".prop_map(|text| Number::Numeral(Numeral::new(&text).unwrap())),
+    ]
+}
+
 fn amount() -> impl Strategy<Value = Amount> {
     prop_oneof![
-        number().prop_map(Amount::Value),
+        tag_number().prop_map(Amount::Value),
         var().prop_map(Amount::Var)
     ]
 }
@@ -132,7 +140,7 @@ fn typed_kind() -> impl Strategy<Value = TagKind> {
 /// The typed kinds that read conditions and multipliers.
 fn var_kind() -> impl Strategy<Value = TagKind> {
     let switch = any::<bool>;
-    let base = || proptest::option::of(number());
+    let base = || proptest::option::of(tag_number());
     let condition = (one_or_list(var()), switch())
         .prop_map(|(vars, neg)| TagKind::Condition(ConditionTag { vars, neg }));
     let actor_condition = (actor(), proptest::option::of(one_or_list(var())), switch()).prop_map(
@@ -181,13 +189,18 @@ fn var_kind() -> impl Strategy<Value = TagKind> {
                 equals,
             }))
         });
-    prop_oneof![condition, actor_condition, multiplier, threshold]
+    prop_oneof![
+        condition.boxed(),
+        actor_condition.boxed(),
+        multiplier.boxed(),
+        threshold.boxed()
+    ]
 }
 
 /// The typed kinds that read output stats.
 fn stat_kind() -> impl Strategy<Value = TagKind> {
     let switch = any::<bool>;
-    let base = || proptest::option::of(number());
+    let base = || proptest::option::of(tag_number());
     let per_stat = (
         actor(),
         one_or_list(output()),
@@ -225,7 +238,7 @@ fn stat_kind() -> impl Strategy<Value = TagKind> {
             }))
         });
     let stat_amount = prop_oneof![
-        number().prop_map(StatAmount::Value),
+        tag_number().prop_map(StatAmount::Value),
         output().prop_map(StatAmount::Stat),
     ];
     let stat_threshold = (
@@ -242,7 +255,11 @@ fn stat_kind() -> impl Strategy<Value = TagKind> {
                 upper,
             }))
         });
-    prop_oneof![per_stat, percent_stat, stat_threshold]
+    prop_oneof![
+        per_stat.boxed(),
+        percent_stat.boxed(),
+        stat_threshold.boxed()
+    ]
 }
 
 /// A raw tag as decoding leaves it: a deferred or unrecognised type, the reason matching it.
@@ -340,7 +357,7 @@ const PAYLOAD_FIELDS: &[&str] = &[
 ];
 
 /// Strings a payload field may hold.
-const PAYLOAD_STRINGS: &[&str] = &["enemy", "parent", "A"];
+const PAYLOAD_STRINGS: &[&str] = &["enemy", "parent", "A", "8"];
 
 /// Any canon value, biased to the keys and leaves a mod table and its tags have.
 fn canon_value() -> impl Strategy<Value = CanonValue> {
