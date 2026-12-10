@@ -13,6 +13,12 @@
     "e2e",
     "src/lib/format",
     "src/lib/project.ts",
+    "src/engine/wasmSamples.test.ts",
+    "src/engine/wasmPayload.ts",
+    "src/engine/adapt.ts",
+    "src/engine/contract.ts",
+    "src/engine/EngineError.ts",
+    "src/features/import/importErrors.ts",
     "vite.config.ts",
     "playwright.config.ts",
     "eslint.config.ts"
