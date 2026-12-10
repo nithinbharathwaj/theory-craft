@@ -273,7 +273,7 @@ all in place.
   and a layered `mods.json`, all valid against their schemas. Owns examples `fixture-l4` and
   `golden-build`.
 
-### M0-11 · Reproducibility checker and producer manifest
+### M0-11 · Reproducibility checker and producer manifest · **Done** (#75–#77)
 
 - **Deps:** impl M0-20; gate M0-10. **Size:** M.
 - **Scope:** `harness/producers.toml` (schema and checker: every artefact-writing batch script and
@@ -285,7 +285,8 @@ all in place.
   - the deterministic synthetic producer passes with N = 3, and the planted one is detected with its
     path and values;
   - an unlisted artefact-writing script or host command fails the manifest check;
-  - **first real proof:** `repro --producer golden --producer golden-manifest` passes with N = 3.
+  - **first real proof:** `repro --runs 3 --producer golden --producer golden-regen --producer
+    golden-manifest` passes.
 
 ### M0-12 · Runtime trace and call capture points (Lua)
 
