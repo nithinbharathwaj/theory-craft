@@ -83,6 +83,15 @@ pub enum CalcError {
         #[source]
         source: tc_core::Error,
     },
+    /// The model of a Lua table's layout failed.
+    #[error("lua table model in {stage}")]
+    LuaTable {
+        /// The stage that used it.
+        stage: StageId,
+        /// What the model reported.
+        #[source]
+        source: tc_core::Error,
+    },
     /// The schedule's pass steps are out of order.
     #[error("schedule: {problem}")]
     Schedule {

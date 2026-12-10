@@ -1208,6 +1208,7 @@ name = "tc-engine"
 version = "0.0.0"
 dependencies = [
  "insta",
+ "proptest",
  "serde_json",
  "tc-build",
  "tc-core",
