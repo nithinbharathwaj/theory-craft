@@ -1,0 +1,174 @@
+.spot,
+.lift,
+.liftChoice,
+.hoverRing {
+  position: relative;
+  isolation: isolate;
+}
+
+.spot {
+  --mx: 50%;
+  --my: 0%;
+}
+
+.spot::after,
+.lift::after,
+.liftChoice::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--tc-motion-duration-moderate) var(--tc-motion-easing-standard);
+}
+
+.spot::after {
+  background: var(--tc-effect-spotlight-fill);
+}
+
+.lift::after,
+.liftChoice::after {
+  box-shadow: var(--tc-elevation-lift);
+}
+
+.spot:hover::after,
+.lift:hover::after,
+.liftChoice:hover::after {
+  opacity: 1;
+}
+
+.spot:hover {
+  --ring: var(--tc-effect-spotlight-edge), var(--tc-effect-gradient-edge);
+}
+
+.spotArt {
+  position: absolute;
+  inset: 0;
+  background: var(--tc-effect-spotlight-art);
+  opacity: 0;
+  mix-blend-mode: screen;
+  pointer-events: none;
+  transition: opacity var(--tc-motion-duration-moderate) var(--tc-motion-easing-standard);
+}
+
+[data-fx]:hover .spotArt {
+  opacity: 1;
+}
+
+.lift,
+.liftChoice {
+  transform: perspective(var(--tc-effect-hover-perspective)) translateY(var(--lift, 0px))
+    rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg));
+  transition: transform var(--tc-motion-duration-slow) var(--tc-motion-easing-glide);
+}
+
+.lift:hover {
+  --lift: var(--tc-effect-hover-liftCard);
+}
+
+.liftChoice:hover {
+  --lift: var(--tc-effect-hover-liftChoice);
+}
+
+.lift:active,
+.liftChoice:active {
+  transform: perspective(var(--tc-effect-hover-perspective));
+}
+
+.tilting {
+  transition: transform 60ms linear;
+}
+
+.parallax {
+  transform: translate(var(--px, 0px), var(--py, 0px)) scale(var(--zoom, 1));
+  transition: transform 520ms var(--tc-motion-easing-glide);
+}
+
+[data-fx~="parallax"]:hover {
+  --zoom: var(--tc-effect-hover-artZoom);
+}
+
+.tilting .parallax {
+  transition: transform 120ms linear;
+}
+
+.hoverRing::before {
+  content: "";
+  position: absolute;
+  inset: -3px;
+  z-index: 3;
+  padding: 2px;
+  border-radius: 15px;
+  background: var(--tc-effect-gradient-ringActive);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--tc-motion-duration-moderate) var(--tc-motion-easing-standard);
+  -webkit-mask:
+    linear-gradient(#000 0 0) content-box,
+    linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask:
+    linear-gradient(#000 0 0) content-box exclude,
+    linear-gradient(#000 0 0);
+}
+
+.hoverRing:has(input:checked)::before {
+  background: var(--tc-effect-gradient-ringSelected);
+  opacity: 1;
+}
+
+.hoverRing:hover::before {
+  background: var(--tc-effect-gradient-ringActive);
+  opacity: 1;
+  animation: ring-spin var(--tc-motion-duration-ring) linear infinite;
+}
+
+@keyframes ring-spin {
+  to {
+    --tc-angle: 360deg;
+  }
+}
+
+:root[data-motion="reduce"] .lift:hover,
+:root[data-motion="reduce"] .liftChoice:hover {
+  --lift: 0px;
+}
+
+:root[data-motion="reduce"] [data-fx~="parallax"]:hover {
+  --zoom: 1;
+}
+
+:root[data-motion="reduce"] .hoverRing:hover::before {
+  animation: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lift:hover,
+  .liftChoice:hover {
+    --lift: 0px;
+  }
+
+  [data-fx~="parallax"]:hover {
+    --zoom: 1;
+  }
+
+  .hoverRing:hover::before {
+    animation: none;
+  }
+}
+
+@media (forced-colors: active) {
+  .spot::after,
+  .lift::after,
+  .liftChoice::after,
+  .spotArt,
+  .hoverRing::before {
+    display: none;
+  }
+
+  .hoverRing:has(input:checked) {
+    outline: 3px solid Highlight;
+  }
+}
