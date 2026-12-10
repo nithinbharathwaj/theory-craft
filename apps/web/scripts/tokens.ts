@@ -82,7 +82,7 @@ export function renderCss(tokens: readonly Token[], header: string): string {
   const declarations = tokens.map((t) => `  ${cssName(t.path)}: ${cssValue(t)};`);
   const reduced = tokens
     .filter((t) => (durationMs(t) ?? 0) > fast)
-    .map((t) => `    ${cssName(t.path)}: 0ms;`);
+    .map((t) => `${cssName(t.path)}: 0ms;`);
   return [
     `/* ${header} */`,
     ":root {",
@@ -91,11 +91,48 @@ export function renderCss(tokens: readonly Token[], header: string): string {
     "",
     "@media (prefers-reduced-motion: reduce) {",
     "  :root {",
-    ...reduced,
+    ...reduced.map((line) => `    ${line}`),
     "  }",
     "}",
     "",
+    ':root[data-motion="reduce"] {',
+    ...reduced.map((line) => `  ${line}`),
+    "}",
+    "",
   ].join("\n");
+}
+
+const HEX = /#[0-9a-f]{6}\b/gi;
+const GRADIENT_GROUPS = ["effect.gradient.", "effect.aurora.", "effect.glow."];
+const FLOOR_GROUPS = ["color.glass.", "color.backdrop."];
+
+function isGradientToken(path: string): boolean {
+  return path === "elevation.lift" || GRADIENT_GROUPS.some((group) => path.startsWith(group));
+}
+
+export function offPaletteHexes(tokens: readonly Token[]): string[] {
+  const palette = new Set(
+    tokens.flatMap((t) =>
+      t.type === "color" && typeof t.value === "string" ? [t.value.toLowerCase()] : [],
+    ),
+  );
+  return tokens.flatMap(({ path, value }) => {
+    if (!isGradientToken(path) || typeof value !== "string") return [];
+    return [...value.matchAll(HEX)]
+      .map((match) => match[0].toLowerCase())
+      .filter((hex) => !palette.has(hex))
+      .map((hex) => `${path}: ${hex}`);
+  });
+}
+
+export function floorsMissingFromContrast(document: unknown, tokens: readonly Token[]): string[] {
+  const contrast = isRecord(document) ? document.contrast : undefined;
+  const surfaces = isRecord(contrast) ? contrast.surfaces : undefined;
+  const listed = new Set<unknown>(Array.isArray(surfaces) ? surfaces : []);
+  return tokens
+    .filter((t) => FLOOR_GROUPS.some((group) => t.path.startsWith(group)))
+    .map((t) => t.path)
+    .filter((path) => !listed.has(path));
 }
 
 export function renderTs(tokens: readonly Token[], header: string): string {
