@@ -4,6 +4,8 @@ use std::fmt;
 use std::num::NonZeroU32;
 use std::sync::Arc;
 
+use crate::CalcError;
+
 /// The name of a stage, such as `setup.tree`, as `checkpoint_map.toml` lists it.
 ///
 /// A stage id is written in code: `[A-Za-z0-9][A-Za-z0-9._-]*`, at most 128 characters, and
@@ -33,6 +35,7 @@ impl fmt::Display for StageId {
 
 /// An actor of a calculation. Two links that reach the same actor give equal refs.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[non_exhaustive]
 pub enum ActorRef {
     /// The player.
     Player,
@@ -56,14 +59,25 @@ impl ActorRef {
 
 /// The id of a skill as PoB's trace records it: the granted effect id, such as
 /// `MeleeUnarmedPlayer`.
+///
+/// It is one field of an instance key, so it is not empty, not `-` (no skill), and holds no `|`
+/// or control character.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct SkillId(Arc<str>);
 
 impl SkillId {
     /// The skill whose granted effect id is `id`.
-    #[must_use]
-    pub fn new(id: &str) -> Self {
-        Self(id.into())
+    ///
+    /// # Errors
+    ///
+    /// [`CalcError::InvalidSkillId`] when `id` is empty or `-`, or holds a `|` or a control
+    /// character.
+    pub fn new(id: &str) -> Result<Self, CalcError> {
+        let field = !id.is_empty() && id != "-";
+        if !field || id.chars().any(|c| c == '|' || c.is_control()) {
+            return Err(CalcError::InvalidSkillId);
+        }
+        Ok(Self(id.into()))
     }
 
     /// The granted effect id.

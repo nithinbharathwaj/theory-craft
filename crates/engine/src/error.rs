@@ -37,4 +37,7 @@ pub enum CalcError {
     /// The skill ref belongs to another state.
     #[error("skill is not in the state")]
     UnknownSkill,
+    /// The skill id cannot be an instance key field.
+    #[error("skill id is not a valid instance key field")]
+    InvalidSkillId,
 }
