@@ -23,46 +23,57 @@ deltas ship in M4-07.
 ### Wide (docked, 320px; 280–420px)
 
 ```
-┌ STATS ───────────────────────── ⋯ ┐  header 40: display-small "Stats", menu (density, collapse all)
-│ Main skill  [Lightning Arrow ▾]    │  Select (M3+)
-│ ┌──────────────┬────────────────┐  │
-│ │ HIT DPS                       │  │  KPI, spans 2 cols (M3+)
-│ │ 184,320.5      ▲ +2.1%        │  │
-│ ├──────────────┬────────────────┤  │
-│ │ LIFE         │ ENERGY SHIELD  │  │  KPI grid, surface.sunken
-│ │ 4,812        │ 1,020          │  │
-│ │ Unres. 3,950 │                │  │
-│ ├──────────────┼────────────────┤  │
-│ │ MANA         │ SPIRIT         │  │
-│ │ 1,204        │ 100            │  │
-│ └──────────────┴────────────────┘  │
-│ ⚠ 1 issue                        › │  Banner (warning), opens list
-│ ATTRIBUTES                       ⌄ │  overline group header, collapsible
-│ Strength                    152    │  StatRow
-│ Dexterity                   281    │
-│ Intelligence                 98    │
-│ LIFE AND MANA                    ⌄ │
-│ Total Life                4,812    │
-│ Unreserved Life           3,950    │
-│ …                                  │
-│ RESISTANCES                      ⌄ │
-│ Fire Resistance  [■■■■■■■|]  75% (+12%) │  ResistanceMeter rows
-│ Cold Resistance  [■■■■■ ·|]  ⚠ 61%      │
-│ …                                  │
-├────────────────────────────────────┤
-│ Calculated in 4 ms · Coverage ›    │  caption footer, sticky
-└────────────────────────────────────┘
+┌ Stats ──────────────── [Limited support] ⋯ ┐  header 48: title-small "Stats", tags, menu
+│ Main skill  [Lightning Arrow ▾]            │  Select (M3+)
+│ ┌───────────────────────────────────────┐  │
+│ │ ■ Hit DPS                              │  │  KPI, spans 2 cols (M3+)
+│ │ 184,320.5      ▲ +2.1%                 │  │
+│ └───────────────────────────────────────┘  │
+│ ┌──────────────────┐ ┌──────────────────┐  │  KpiTile grid, 8px gap
+│ │ ■ Life           │ │ ■ Energy shield  │  │  label + 8px stat mark
+│ │ 4,812            │ │ 1,020            │  │  kpi 28/32
+│ │ Unreserved 3,950 │ │                  │  │  caption
+│ └──────────────────┘ └──────────────────┘  │
+│ ┌──────────────────┐ ┌──────────────────┐  │
+│ │ ■ Mana  1,204    │ │ ■ Spirit  100    │  │
+│ └──────────────────┘ └──────────────────┘  │
+│ ⚠ 1 issue                                › │  Banner (warning), opens list
+│ Attributes                               ⌄ │  label group header, collapsible
+│ • Strength                       152       │  StatRow: mark, label, value, 48px gutter
+│ • Dexterity                      281       │
+│ • Intelligence                    98       │
+│ Life and mana                            ⌄ │
+│ • Total Life                   4,812       │
+│ • Unreserved Life              3,950       │
+│ …                                          │
+│ Resistances                              ⌄ │
+│ • Fire Resistance                 75% (+12%)│  ResistanceMeter: two lines
+│ [■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■|·····]      │
+│ • Cold Resistance              ⚠ 61%       │
+│ [■■■■■■■■■■■■■■■■■■■■■■    ·   |·····]      │
+├────────────────────────────────────────────┤
+│ Calculated in 4 ms · Coverage ›            │  caption footer 36, sticky
+└────────────────────────────────────────────┘
 ```
 
+- Glass panel (2.1: `effect.glass.panel`, no blur, sticky under the top bar; fallback
+  `surface.raised`) with a 1px white inner edge at 6% on the right. The header is 48px with 16px side
+  padding and a 1px `border.subtle` bottom edge; the scroll area has 12px padding and 16px between
+  groups; the footer is 36px with a 1px `border.subtle` top edge.
 - The sidebar scrolls as one region. The header and footer stick. The KPI grid scrolls away, but
   while it is out of view a one-line **KPI strip** sticks under the header ("Life 4,812 · ES 1,020 ·
   DPS 184.3K").
-- Below 300px wide, resistance bars drop under their labels.
+- **Group headers** are 32px rows: the group name in `label` `text.muted`, sentence case, with a 16px
+  chevron on the right. They replace 1.x's uppercase overlines.
+- **One value column.** Every row, resistance rows included, ends its value on the same vertical line,
+  48px from the right edge; the 48px gutter holds over-cap figures and delta chips.
+- **Labels are neutral** (`text.secondary`) with a 6px stat mark; KPI labels have an 8px mark. In 1.x
+  the labels themselves were coloured. The words keep PoB's labels verbatim.
 
 ### Medium and narrow
 
 - **Medium:** the same content in a drawer or docked at 280px (see [shell.md](shell.md)).
-- **Narrow:** a bottom sheet. The peek (88px) shows the KPI strip with up to 3 KPIs; half height shows
+- **Narrow:** a bottom sheet (`surface.raised`, `radius.lg` top corners, `elevation.4`). The peek (88px) shows the KPI strip with up to 3 KPIs; half height shows
   the KPI grid and Issues; full height shows everything. Delta chips still appear in the peek strip when
   previewing, so the effect of a tap on the tree is visible without opening the sheet.
 
@@ -83,6 +94,9 @@ empty-entry separators become our group headers:
 | Hit pool | Effective Hit Pool, max hit per damage type | M4 |
 | Resistances | Fire, Cold, Lightning, Chaos (immune variant) as ResistanceMeter rows, with over-cap | **M1** |
 | Other | Movement speed modifier, presence radius | M4 |
+
+**KPI tiles in 2.1** count up after a committed change, play the change sweep, and grow a
+Sparkline of this session's values (see [components.md](../components.md#kpitile)).
 
 **M1 KPI tiles:**
 - Life (`Life`, with the secondary line `LifeUnreserved` when it is lower);
@@ -124,6 +138,7 @@ The KPI order never changes based on values, so the same number is always in the
 | State | What shows |
 |---|---|
 | **No build** | The sidebar is hidden (shell rule) |
+| **New build** (from the New build flow) | The base stats of an empty character: for a level 1 Witch, Life 65, Energy shield 0, Mana 67, Spirit 100; Str 7, Dex 7, Int 15; Evasion 7; Fire, Cold and Lightning −50% and Chaos 0%, each below cap with the warning icon. Rows without a condition are hidden at zero, as in `displayStats.ts` today, so Armour and the Energy shield group do not appear. Nothing marks the build as new here; the build header does that. |
 | **Loading** (first calculation) | KPI and row skeletons in final positions. The header says "Calculating…". |
 | **Recalculating** | Values stay. The header shows a 2px indeterminate bar after 300ms. Nothing flickers. |
 | **Error** (calculation failed or engine restarted) | Last good values at 60% opacity. A Banner at the top says "Showing the last good result. The latest change couldn't be calculated." with the actions **Retry** and **Details** (Diagnostics). |
@@ -135,7 +150,7 @@ The KPI order never changes based on values, so the same number is always in the
 
 ## Copy
 
-- Header: "Stats". Menu items: "Compact rows", "Collapse all groups", "Expand all groups".
+- Header: "Stats" (sentence case, `title-small`). Menu items: "Compact rows", "Collapse all groups", "Expand all groups".
 - Group headers: "Offence", "Attributes", "Life and mana", "Spirit", "Energy shield", "Defences",
   "Hit pool", "Resistances", "Other".
 - Row labels: PoB's labels verbatim (for example "Total Life", "Unreserved Mana", "Fire Resistance"),
