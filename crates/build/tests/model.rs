@@ -7,8 +7,8 @@
 use std::collections::BTreeMap;
 
 use tc_build::{
-    AscendancyId, Attribute, Build, BuildError, ClassId, ConfigValue, Limits, NodeId, TreeVersion,
-    WeaponSet,
+    AscendancyId, Attribute, Build, BuildError, ClassId, ConfigValue, LegacyId, Limits, NodeId,
+    TreeVersion, WeaponSet,
 };
 #[cfg(target_arch = "wasm32")]
 use wasm_bindgen_test::wasm_bindgen_test as test;
@@ -318,11 +318,67 @@ fn from_xml_inactive_spec_on_a_known_version_is_skipped() {
 }
 
 #[test]
+fn from_xml_lists_the_class_ids_pob_selects_for_inactive_specs() {
+    let inactive = [
+        r#"<Spec treeVersion="0_1" nodes="" classId="1" ascendClassId="0"/>"#,
+        r#"<Spec nodes="" classInternalId="0x7" classId="1" ascendancyInternalId="Witch1"/>"#,
+        r#"<Spec nodes="" classId="abc" ascendancyInternalId=""/>"#,
+        r#"<Spec nodes="" classId="-1" ascendancyInternalId=""/>"#,
+        r#"<Spec nodes="" classInternalId="1"/>"#,
+        r#"<Spec classInternalId="1" ascendancyInternalId=""/>"#,
+    ]
+    .concat();
+    let build = read(&format!(
+        r#"<PathOfBuilding2><Build level="5"/><Tree activeSpec="7">{inactive}{SPEC}</Tree></PathOfBuilding2>"#
+    ))
+    .unwrap();
+    let got: Vec<_> = build
+        .inactive_spec_classes
+        .iter()
+        .map(|c| {
+            (
+                c.tree_version.as_str(),
+                c.class_internal_id,
+                c.class_fallback,
+                c.ascendancy_internal_id.as_deref(),
+                c.ascendancy_fallback,
+            )
+        })
+        .collect();
+    assert_eq!(
+        got,
+        [
+            (
+                "0_1",
+                None,
+                LegacyId::Number(6.0),
+                None,
+                LegacyId::Number(0.0)
+            ),
+            (
+                "0_1",
+                Some(7.0),
+                LegacyId::Number(1.0),
+                Some("Witch1"),
+                LegacyId::Absent
+            ),
+            (
+                "0_1",
+                None,
+                LegacyId::Unreadable,
+                None,
+                LegacyId::Number(0.0)
+            ),
+        ]
+    );
+}
+
+#[test]
 fn from_xml_inactive_spec_overrides_that_abort_pob_are_errors() {
     let cases = [
         (
             "override list missing",
-            r#"<Spec nodes=""><Overrides><AttributeOverride strNodes="" dexNodes=""/></Overrides></Spec>"#,
+            r#"<Spec nodes="" classId="1" ascendClassId="0"><Overrides><AttributeOverride strNodes="" dexNodes=""/></Overrides></Spec>"#,
             BuildError::MissingField {
                 element: "AttributeOverride",
                 field: "intNodes",
@@ -330,7 +386,7 @@ fn from_xml_inactive_spec_overrides_that_abort_pob_are_errors() {
         ),
         (
             "text among overrides",
-            r#"<Spec nodes="1"><Overrides>x</Overrides></Spec>"#,
+            r#"<Spec nodes="1" classInternalId="1" ascendancyInternalId=""><Overrides>x</Overrides></Spec>"#,
             BuildError::InvalidField {
                 element: "Overrides",
                 field: "text",
