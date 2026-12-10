@@ -83,8 +83,10 @@ impl State {
         if self.entry(actor).is_ok() {
             return Err(CalcError::DuplicateActor { actor });
         }
-        let id = self.world.add_actor();
-        let mod_db = request(self.world.add_store(id, StoreClass::ModDb))?;
+        request(self.world.reserve(1, 1, budget))?;
+        self.actors.reserve(1, budget)?;
+        let id = request(self.world.add_actor(budget))?;
+        let mod_db = request(self.world.add_store(id, StoreClass::ModDb, budget))?;
         request(self.world.set_mod_db(id, mod_db))?;
         let stats = StatStore::default();
         let entry = Actor {
@@ -101,11 +103,18 @@ impl State {
     ///
     /// # Errors
     ///
-    /// [`CalcError::UnknownActor`] when either actor is not in the state.
-    pub fn link(&mut self, from: ActorRef, link: ActorLink, to: ActorRef) -> Result<(), CalcError> {
+    /// [`CalcError::UnknownActor`] when either actor is not in the state;
+    /// [`CalcError::BudgetExceeded`].
+    pub fn link(
+        &mut self,
+        from: ActorRef,
+        link: ActorLink,
+        to: ActorRef,
+        budget: &mut RequestBudget,
+    ) -> Result<(), CalcError> {
         let target = self.entry(to)?.id;
         let source = self.entry(from)?.id;
-        request(self.world.link(source, link, target))
+        request(self.world.link(source, link, target, budget))
     }
 
     /// The actor `link` reaches from `from`, as a tag's `getActor` reaches it.
@@ -129,7 +138,12 @@ impl State {
         budget: &mut RequestBudget,
     ) -> Result<SkillRef, CalcError> {
         let parent = self.entry(actor)?.mod_db;
-        let mod_list = request(self.world.add_child_store(parent, StoreClass::ModList))?;
+        request(self.world.reserve(0, 1, budget))?;
+        self.skills.reserve(1, budget)?;
+        let mod_list = request(
+            self.world
+                .add_child_store(parent, StoreClass::ModList, budget),
+        )?;
         let skill = SkillRef {
             index: self.skills.len(),
             id: id.clone(),
@@ -154,12 +168,6 @@ impl State {
             .get(skill.index)
             .filter(|state| state.id == skill.id)
             .ok_or(CalcError::UnknownSkill)
-    }
-
-    /// The world that holds every actor's stores.
-    #[must_use]
-    pub fn world(&self) -> &World {
-        &self.world
     }
 
     /// The main ModDb of `actor`.
@@ -188,10 +196,14 @@ impl State {
     }
 }
 
-/// A store error from a state operation outside every stage.
+/// A store error from a state operation outside every stage; running out of budget stays
+/// [`CalcError::BudgetExceeded`].
 fn request<T>(result: Result<T, tc_moddb::Error>) -> Result<T, CalcError> {
-    result.map_err(|source| CalcError::ModDb {
-        stage: None,
-        source,
+    result.map_err(|source| match source {
+        tc_moddb::Error::BudgetExceeded(exceeded) => CalcError::BudgetExceeded(exceeded),
+        source => CalcError::ModDb {
+            stage: None,
+            source,
+        },
     })
 }
