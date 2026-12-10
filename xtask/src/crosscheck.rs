@@ -7,6 +7,7 @@ mod manifest;
 mod producers;
 mod regen;
 pub mod repro;
+pub mod run;
 
 use std::path::Path;
 
@@ -132,6 +133,7 @@ mod tests {
         ),
         ("crosscheck producers", "checks the manifest"),
         ("crosscheck repro", "writes only below target/crosscheck/"),
+        ("crosscheck run", "reads the corpus, writes nothing"),
         ("model-roundtrip", "reads the dump"),
         ("data check", "generates the data in memory and compares"),
         ("guard", "reads git"),
