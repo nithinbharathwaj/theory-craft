@@ -508,6 +508,48 @@ fn repro_passes_the_stable_producer_and_reports_the_planted_one() -> Result<()> 
     Ok(())
 }
 
+/// PLAN M0-12: the trace of each empty fixture validates against `trace.v1`, its traced
+/// `golden.json` equals the committed golden byte for byte, and the script's own completeness
+/// and validity checks passed (it exits non-zero otherwise).
+#[test]
+#[ignore = "needs Docker and `cargo xtask pob fetch`; takes about 2 minutes"]
+fn trace_of_each_empty_fixture_is_valid_and_matches_its_golden() -> Result<()> {
+    let validator = schema("trace.v1.json")?;
+    for id in ["empty-sorceress-l90", "empty-warrior-l1"] {
+        let paths = [
+            format!("L4/{id}/trace.json"),
+            format!("L4/{id}/golden.json"),
+        ];
+        let paths: Vec<&str> = paths.iter().map(String::as_str).collect();
+        let dir = emitted("trace", &[&format!("L4/{id}.toml")], &paths)?
+            .join("L4")
+            .join(id);
+        let golden = repo_root()?.join("tests/crosscheck/golden/L4").join(id);
+        assert!(
+            fs::read(dir.join("golden.json"))? == fs::read(golden.join("golden.json"))?,
+            "{id}: the traced golden.json differs from the committed one"
+        );
+        let trace: Value = serde_json::from_slice(&fs::read(dir.join("trace.json"))?)?;
+        let errors: Vec<String> = validator
+            .iter_errors(&trace)
+            .map(|err| err.to_string())
+            .collect();
+        assert!(errors.is_empty(), "{id}: {errors:?}");
+        assert_eq!(trace["input"]["id"], id);
+        assert_eq!(trace["calls"][0]["fn"], "calcs.buildOutput");
+        let writes = trace["writes"].as_array().context("no writes")?;
+        assert!(writes.iter().any(|write| write["path"] == "/Life"));
+        let points: BTreeSet<&str> = trace["captures"]
+            .as_array()
+            .context("no captures")?
+            .iter()
+            .filter_map(|capture| capture["point"].as_str())
+            .collect();
+        assert!(points.contains("defence.exit") && points.contains("perform.exit"));
+    }
+    Ok(())
+}
+
 /// PLAN M0-12: planted writes through aliases of an output are recorded with their writer, and
 /// writes that bypass the proxies make the trace fail.
 #[test]
@@ -521,5 +563,16 @@ fn test_trace_passes_every_case() -> Result<()> {
     let text = fs::read_to_string(dir.join("result.json"))?;
     let value: Value = serde_json::from_str(&text)?;
     assert_eq!(value["ok"], true, "{text}");
+    Ok(())
+}
+
+/// PLAN M0-12: the trace of every active fixture is byte-identical over three fresh containers.
+#[test]
+#[ignore = "needs Docker and `cargo xtask pob fetch`; takes about 6 minutes"]
+fn repro_passes_the_trace_producer() -> Result<()> {
+    let root = repo_root()?;
+    let manifest = fs::read_to_string(root.join("harness/producers.toml"))?;
+    let report = compare(&root, &manifest, &["trace".to_owned()], 3)?;
+    assert!(report.differences.is_empty(), "{:?}", report.differences);
     Ok(())
 }

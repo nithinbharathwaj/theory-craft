@@ -1,0 +1,126 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "trace.v1: the runtime trace of one build's calculation (docs/design/crosscheck.md §7.2)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema", "input", "calls", "writes", "captures"],
+  "properties": {
+    "schema": { "const": "trace.v1" },
+    "input": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "level", "sha256"],
+      "properties": {
+        "id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$" },
+        "level": { "enum": ["L4", "L5"] },
+        "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" }
+      }
+    },
+    "calls": {
+      "description": "Calls through the calcs table, in entry order",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["seq", "fn", "actor", "skill", "mode", "pass", "depth"],
+        "properties": {
+          "seq": { "type": "integer", "minimum": 1 },
+          "fn": { "type": "string", "pattern": "^calcs\\.[A-Za-z]+$" },
+          "actor": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/actor" }] },
+          "skill": { "$ref": "#/$defs/skill" },
+          "mode": { "type": ["string", "null"], "minLength": 1 },
+          "pass": { "$ref": "#/$defs/pass" },
+          "depth": { "type": "integer", "minimum": 0 }
+        }
+      }
+    },
+    "writes": {
+      "description": "Writes to the traced outputs: by segment, then actor (player, enemy, minion), then path; writes to one path in execution order (§7.2)",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["call_seq", "actor", "path", "class", "writer", "function", "instance"],
+        "properties": {
+          "call_seq": { "type": "integer", "minimum": 1 },
+          "actor": { "$ref": "#/$defs/actor" },
+          "path": { "type": "string", "pattern": "^(/[^/]+)+$" },
+          "class": { "enum": ["nil", "boolean", "number", "string", "table", "function"] },
+          "writer": { "type": "string", "pattern": "^.+:[0-9]+$" },
+          "function": { "type": "string", "pattern": "^.+:[0-9]+$" },
+          "instance": {
+            "oneOf": [
+              { "type": "null" },
+              { "type": "string", "pattern": "^[^|]+\\|[^|]+\\|[^|]+\\|[^|]+\\|[^|]+\\|[1-9][0-9]*$" }
+            ]
+          }
+        }
+      }
+    },
+    "captures": {
+      "description": "Capture instances, in capture order",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["point", "actor", "skill", "hand", "pass", "occurrence", "call_seq", "output"],
+        "properties": {
+          "point": { "type": "string", "pattern": "^[A-Za-z]+\\.[A-Za-z_]+$" },
+          "actor": { "$ref": "#/$defs/actor" },
+          "skill": { "$ref": "#/$defs/skill" },
+          "hand": { "oneOf": [{ "type": "null" }, { "enum": ["MainHand", "OffHand"] }] },
+          "pass": { "$ref": "#/$defs/pass" },
+          "occurrence": { "type": "integer", "minimum": 1 },
+          "call_seq": { "type": "integer", "minimum": 1 },
+          "output": {
+            "oneOf": [
+              { "type": "null" },
+              { "$ref": "#/$defs/flat" },
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["$t"],
+                "properties": { "$t": { "const": "empty" } }
+              }
+            ]
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "actor": { "enum": ["player", "enemy", "minion"] },
+    "skill": { "type": ["string", "null"], "pattern": "^[^|]+$" },
+    "pass": { "enum": ["main", "fulldps", "skill", "none"] },
+    "flat": {
+      "description": "The flattened form (§3.4): typed path to leaf",
+      "type": "object",
+      "minProperties": 1,
+      "propertyNames": { "pattern": "^(/[^/]+)+$" },
+      "additionalProperties": { "$ref": "#/$defs/leaf" }
+    },
+    "leaf": {
+      "oneOf": [
+        { "type": ["number", "string", "boolean"] },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["$f"],
+          "properties": { "$f": { "enum": ["-0", "inf", "-inf", "nan"] } }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["$t"],
+          "properties": { "$t": { "const": "empty" } }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["$fn", "key"],
+          "properties": { "$fn": { "type": "string" }, "key": { "type": "string" } }
+        }
+      ]
+    }
+  }
+}

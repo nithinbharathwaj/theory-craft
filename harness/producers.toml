@@ -38,6 +38,13 @@ outputs = ["tests/crosscheck/golden/MANIFEST.json"]
 since = "M0-10"
 
 [[producer]]
+name = "trace"
+kind = "container"
+script = "trace"
+outputs = [".cache/harness/trace/"]
+since = "M0-12"
+
+[[producer]]
 name = "gen_l0"
 kind = "container"
 script = "gen_l0"

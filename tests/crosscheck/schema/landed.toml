@@ -1,4 +1,4 @@
 # Owners of normative examples in docs/design/crosscheck.md whose schemas have landed.
 # `cargo xtask doc-examples` validates every example of a listed owner against
 # `<schema>.json` in this directory. Unlisted owners are skipped. Example: owners = ["M0-04"]
-owners = ["M0-04", "M0-07", "M0-10", "M0-14", "M1-01", "M1-06"]
+owners = ["M0-04", "M0-07", "M0-10", "M0-12", "M0-14", "M1-01", "M1-06"]
