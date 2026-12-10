@@ -11,6 +11,7 @@ use tc_data::GameData;
 
 use super::DEFAULT_MAIN_SKILL;
 use super::db::Db;
+use super::unmodelled;
 use crate::stages::setup::tables::Tables;
 use crate::{
     CalcError, DiagnosticKind, InvocationId, OutFamily, OutStat, Stage, StageCtx, StageId,
@@ -47,6 +48,7 @@ impl Stage for Pools<'_> {
     fn run(&self, ctx: &mut StageCtx<'_>, invocation: &InvocationId) -> Result<(), CalcError> {
         let db = Db::of(ctx, invocation)?;
         report_skill_reservation(ctx, db)?;
+        unmodelled::report_reads(ctx, db, &READS)?;
         let threshold = self.tables.constant("misc", "LowPoolThreshold")?;
         let low_life = db.sum(ctx, ModKind::Base, "LowLifePercentage")?;
         let full_life = db.sum(ctx, ModKind::Base, "FullLifePercentage")?;
@@ -78,6 +80,39 @@ impl Stage for Pools<'_> {
         Ok(())
     }
 }
+
+/// Every mod name the stage reads.
+const READS: [&str; 29] = [
+    "LowLifePercentage",
+    "FullLifePercentage",
+    "ChaosInoculation",
+    "ExtraLifeReserved",
+    "Life",
+    "ExtraLife",
+    "LifeTotal",
+    "LifeConvertToEnergyShield",
+    "LifeConvertToArmour",
+    "LifeConvertToEvasion",
+    "ExtraManaReserved",
+    "LowManaPercentage",
+    "GrantReservedLifeAsAura",
+    "Mana",
+    "ExtraMana",
+    "ManaTotal",
+    "ManaConvertToEnergyShield",
+    "ManaConvertToArmour",
+    "ManaConvertToEvasion",
+    "GrantReservedManaAsAura",
+    "Spirit",
+    "ExtraSpirit",
+    "SpiritTotal",
+    "SpiritConvertToEnergyShield",
+    "SpiritConvertToArmour",
+    "SpiritConvertToEvasion",
+    "ExtraSpiritReserved",
+    "LowSpiritPercentage",
+    "GrantReservedSpiritAsAura",
+];
 
 /// One pool: its mod names, condition and outputs.
 struct Pool {
