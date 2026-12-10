@@ -169,10 +169,12 @@ impl Inventory {
         ))
     }
 
-    /// The names the corpus must hold one file each for: every function and operator.
+    /// The names the corpus may hold one file each for: every function, operator and defined
+    /// helper. [`Inventory::check`] says which files it must hold.
     pub(super) fn names(&self) -> BTreeSet<String> {
-        let functions = self.functions.iter().map(|f| f.name.clone());
+        let functions = self.functions.iter().chain(&self.defined);
         functions
+            .map(|f| f.name.clone())
             .chain(self.operators.iter().map(|op| op.name.to_owned()))
             .collect()
     }
@@ -188,14 +190,16 @@ impl Inventory {
         )
     }
 
-    /// Fails unless every function has at least [`MIN_CASES`] cases, a case for each of its call
-    /// arities and one for its smallest open arity or more (except `string.format`, whose argument
-    /// count follows its format and is covered per conversion); every operator has at least
+    /// Fails unless every function, and every defined helper the sources call, has at least
+    /// [`MIN_CASES`] cases, a case for each of its call arities and one for its smallest open
+    /// arity or more (except `string.format`, whose argument count follows its format and is
+    /// covered per conversion); every operator has at least
     /// [`MIN_CASES`] cases of its arity; and every format conversion has at least
     /// [`MIN_FORMAT_CASES`] `string.format` cases.
     pub(super) fn check(&self, corpus: &Corpus) -> Result<()> {
         let mut missing = Vec::new();
-        let functions = self.functions.iter().map(|f| {
+        let called = self.defined.iter().filter(|f| f.references > 0);
+        let functions = self.functions.iter().chain(called).map(|f| {
             if f.name == "string.format" {
                 return (f.name.as_str(), Vec::new());
             }
@@ -263,7 +267,20 @@ mod tests {
                 specifier: "%.2f".to_owned(),
                 references: 1,
             }],
-            defined: Vec::new(),
+            defined: vec![
+                FunctionEntry {
+                    name: "round".to_owned(),
+                    references: 1,
+                    arities: vec![1, 2],
+                    min_open_arity: None,
+                },
+                FunctionEntry {
+                    name: "triangular".to_owned(),
+                    references: 0,
+                    arities: Vec::new(),
+                    min_open_arity: None,
+                },
+            ],
         }
     }
 
@@ -286,7 +303,16 @@ mod tests {
         ("math.max", 2, 5_000),
         ("math.max", 8, 5_000),
         ("op.unm", 1, 10_000),
+        ("round", 1, 5_000),
+        ("round", 2, 5_000),
     ];
+
+    #[test]
+    fn names_include_every_defined_helper_called_or_not() {
+        let names = inventory().names();
+        let want = ["math.max", "op.unm", "round", "triangular"];
+        assert_eq!(names, want.map(str::to_owned).into());
+    }
 
     #[test]
     fn check_every_name_arity_conversion_and_case_count_covered_passes() {
@@ -295,12 +321,24 @@ mod tests {
 
     #[test]
     fn check_gaps_in_the_corpus_are_each_reported() {
-        let cases: [(&str, Rows<'_>, u64, &str); 5] = [
+        let cases: [(&str, Rows<'_>, u64, &str); 7] = [
             (
                 "missing operator",
                 &[("math.max", 2, 5_000), ("math.max", 3, 5_000)],
                 1_000,
                 "op.unm: 0 cases",
+            ),
+            ("missing called helper", &FULL[..3], 1_000, "round: 0 cases"),
+            (
+                "missing arity of a called helper",
+                &[
+                    ("math.max", 2, 10_000),
+                    ("math.max", 3, 10_000),
+                    ("op.unm", 1, 10_000),
+                    ("round", 1, 10_000),
+                ],
+                1_000,
+                "round: no case with 2 argument(s)",
             ),
             (
                 "too few cases",

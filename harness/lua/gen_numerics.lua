@@ -1,7 +1,7 @@
--- Numerics corpus (docs/design/crosscheck.md §8.1, schema l0-numerics.v1). For every Lua function
--- and arithmetic operator in tests/crosscheck/meta/numerics_inventory.toml, it evaluates at least
--- 10,000 seeded cases with PoB's own functions, after PoB has booted, and records typed argument
--- and result tuples. Run it with `cargo xtask harness run gen_numerics`.
+-- Numerics corpus (docs/design/crosscheck.md §8.1, schema l0-numerics.v1). For every Lua function,
+-- arithmetic operator and Common.lua rounding helper in
+-- tests/crosscheck/meta/numerics_inventory.toml, it evaluates at least 10,000 seeded cases with PoB's own functions, after PoB has booted, and
+-- records typed argument and result tuples. Run it with `cargo xtask harness run gen_numerics`.
 --
 -- Output: one JSON Lines file per function or operator, .cache/harness/gen_numerics/<fn>.jsonl.
 -- Each line is a canon-encoded record {id, fn, args, results}; ids are "<fn>#<6 digits>", so the
@@ -17,6 +17,9 @@
 -- [0, 2^53). tonumber takes strings (alone or with a base in 2..36), doubles, nil and booleans.
 -- tostring takes doubles; string.format takes each inventoried conversion with a finite double
 -- (1,500 cases per conversion). math.pow and op.pow mostly take moderate powers (pow_spec).
+-- The helpers round, floor, roundSymmetric, floorSymmetric, ceilSymmetric and alwaysPositiveRound
+-- take (val[, dec]); ceil_b and floor_b (x[, base]); triangular any double (decimal_helper,
+-- step_helper). math.average takes a table, which has no typed form, so it has no corpus.
 -- Every NaN argument is LuaJIT's canonical NaN; other NaN payloads cannot be held in a Lua number.
 
 require("boot")
@@ -451,6 +454,159 @@ log_spec.random = function(rng)
 	return { x, rng.pick({ 10, 10, 2, float(rng), 10 ^ (6 * unit(rng) - 3) }) }, 2
 end
 
+-- Rounding helpers (Modules/Common.lua) ----------------------------------------------------------
+
+-- The decimal places PoB passes (0..4 nearly always, 6 at most) and wider ones it could pass:
+-- 10^dec stops being exact past 22 and inverts for negative dec.
+local DECS = { 0, 1, 2, 3, 4 }
+local WIDE_DECS = { 5, 6, 8, 10, 15, -1, -2, -3 }
+-- Integer parts of the ties and floor boundaries below.
+local TIE_UNITS = { 0, 1, 2, 3, 4, 5, 9, 12, 99, 100, 1000, 123456 }
+-- Decimal ties a double cannot hold, with their places: 1.005 is 1.00499999999999989…
+local CLASSIC_TIES = {
+	{ 1.005, 2 }, { 0.125, 2 }, { 2.675, 2 }, { 1.115, 2 }, { 0.285, 2 }, { 0.045, 2 }, { 8.345, 2 },
+	{ 1.0005, 3 }, { 0.15, 1 }, { 0.35, 1 }, { 1.45, 1 }, { 2.5, 0 }, { 0.5, 0 },
+}
+
+-- `v` and its two neighbours, with either sign, at `dec` places; also alone when dec is 0.
+local function add_around(add, v, dec)
+	for _, sign in ipairs({ 1, -1 }) do
+		for step = -1, 1 do
+			local x = nudge(sign * v, step)
+			add({ x, dec }, 2)
+			if dec == 0 then
+				add({ x }, 1)
+			end
+		end
+	end
+end
+
+-- A (val, dec) helper: every float edge alone, with an explicit nil and with every dec; the .5
+-- ties at 0..4 places and floor's boundary (k + 1 - 0.0001) / 10^dec, with their neighbours; the
+-- classic decimal ties. Random cases: dec absent, nil, 0..4 or wide; val any double, a display
+-- value, a tie at dec or a moderate double.
+local function decimal_helper(name, fn)
+	local spec = { name = name, fn = fn }
+	spec.edges = function(add)
+		for _, v in ipairs(FLOAT_EDGES) do
+			add({ v }, 1)
+			add({ v, nil }, 2)
+			for _, list in ipairs({ DECS, WIDE_DECS }) do
+				for _, dec in ipairs(list) do
+					add({ v, dec }, 2)
+				end
+			end
+		end
+		for _, dec in ipairs(DECS) do
+			for _, k in ipairs(TIE_UNITS) do
+				add_around(add, (k + 0.5) / 10 ^ dec, dec)
+				add_around(add, (k + 1 - 0.0001) / 10 ^ dec, dec)
+			end
+		end
+		for _, tie in ipairs(CLASSIC_TIES) do
+			add_around(add, tie[1], tie[2])
+		end
+	end
+	spec.random = function(rng)
+		local kind, dec = rng.below(16), nil
+		if kind >= 6 then
+			dec = rng.pick(DECS)
+		elseif kind >= 4 then
+			dec = rng.pick(WIDE_DECS)
+		end
+		local pick, val = rng.below(4), nil
+		if pick == 0 then
+			val = float(rng)
+		elseif pick == 1 then
+			val = display(rng)
+		elseif pick == 2 then
+			val = nudge((rng.below(2 ^ 21) + 0.5) / 10 ^ (dec or 0) * rng.sign(), rng.below(3) - 1)
+		else -- magnitude within 2^±30, full mantissa
+			local hi = rng.below(2) * 0x80000000 + (993 + rng.below(61)) * 0x100000 + rng.below(0x100000)
+			val = from_words(hi, rng.u32())
+		end
+		if kind <= 2 then
+			return { val }, 1
+		end
+		return { val, dec }, 2
+	end
+	return spec
+end
+
+-- Step bases for ceil_b and floor_b; 0 and -1 are outside what callers mean but still defined.
+local STEPS = { 1, 2, 3, 5, 10, 100, 0.5, 0.25, 0.1, 0.01, 0, -1 }
+
+-- An (x, base) helper: every float edge alone, with an explicit nil and with every base; the
+-- multiples k * base and (k + 0.5) * base with their neighbours. Random cases: base absent, nil,
+-- a listed step or any double; x any double, a display value or near a multiple of base.
+local function step_helper(name, fn)
+	local spec = { name = name, fn = fn }
+	spec.edges = function(add)
+		for _, v in ipairs(FLOAT_EDGES) do
+			add({ v }, 1)
+			add({ v, nil }, 2)
+			for _, base in ipairs(STEPS) do
+				add({ v, base }, 2)
+			end
+		end
+		for _, base in ipairs(STEPS) do
+			for _, k in ipairs(TIE_UNITS) do
+				add_around(add, k * base, base)
+				add_around(add, (k + 0.5) * base, base)
+			end
+		end
+	end
+	spec.random = function(rng)
+		local kind, base = rng.below(16), nil
+		if kind >= 6 then
+			base = rng.pick(STEPS)
+		elseif kind >= 4 then
+			base = rng.below(2) == 0 and float(rng) or display(rng)
+		end
+		local pick, x = rng.below(3), nil
+		if pick == 0 then
+			x = float(rng)
+		elseif pick == 1 then
+			x = display(rng)
+		else
+			x = nudge((rng.below(2 ^ 21) - 2 ^ 20) * (base or 1), rng.below(3) - 1)
+		end
+		if kind <= 2 then
+			return { x }, 1
+		end
+		return { x, base }, 2
+	end
+	return spec
+end
+
+-- PoB's global helpers, read after boot; `floor` here is the module's math.floor alias.
+local HELPER = {
+	-- Behaviour reference: Modules/Common.lua round @ 0ed218c5
+	round = round,
+	-- Behaviour reference: Modules/Common.lua floor @ 0ed218c5
+	floor = _G.floor,
+	-- Behaviour reference: Modules/Common.lua roundSymmetric @ 0ed218c5
+	roundSymmetric = roundSymmetric,
+	-- Behaviour reference: Modules/Common.lua floorSymmetric @ 0ed218c5
+	floorSymmetric = floorSymmetric,
+	-- Behaviour reference: Modules/Common.lua ceilSymmetric @ 0ed218c5
+	ceilSymmetric = ceilSymmetric,
+	-- Behaviour reference: Modules/Common.lua alwaysPositiveRound @ 0ed218c5
+	alwaysPositiveRound = alwaysPositiveRound,
+	-- Behaviour reference: Modules/Common.lua ceil_b @ 0ed218c5
+	ceil_b = ceil_b,
+	-- Behaviour reference: Modules/Common.lua floor_b @ 0ed218c5
+	floor_b = floor_b,
+	-- Behaviour reference: Modules/Common.lua triangular @ 0ed218c5
+	triangular = triangular,
+}
+
+-- A spec of `make` for PoB's helper `name`, which must be defined.
+local function helper(make, name)
+	assert(type(HELPER[name]) == "function", "gen_numerics: PoB did not define " .. name)
+	return make(name, HELPER[name])
+end
+
 local SPECS = {
 	numeric("math.abs", math.abs, float, FLOAT_EDGES, 1, 1),
 	numeric("math.ceil", math.ceil, float, FLOAT_EDGES, 1, 1),
@@ -481,6 +637,17 @@ local SPECS = {
 	numeric("op.mod", function(a, b) return a % b end, float, FLOAT_EDGES, 2, 2),
 	pow_spec("op.pow", function(a, b) return a ^ b end),
 	numeric("op.unm", function(a) return -a end, float, FLOAT_EDGES, 1, 1),
+	helper(decimal_helper, "round"),
+	helper(decimal_helper, "floor"),
+	helper(decimal_helper, "roundSymmetric"),
+	helper(decimal_helper, "floorSymmetric"),
+	helper(decimal_helper, "ceilSymmetric"),
+	helper(decimal_helper, "alwaysPositiveRound"),
+	helper(step_helper, "ceil_b"),
+	helper(step_helper, "floor_b"),
+	helper(function(name, fn)
+		return numeric(name, fn, float, FLOAT_EDGES, 1, 1)
+	end, "triangular"),
 }
 
 -- Generation -------------------------------------------------------------------------------------
