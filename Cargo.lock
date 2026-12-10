@@ -1649,6 +1649,7 @@ dependencies = [
  "ctrlc",
  "jsonschema",
  "libc",
+ "ruzstd",
  "serde",
  "serde_json",
  "sha2",

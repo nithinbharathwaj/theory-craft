@@ -189,6 +189,14 @@ pub enum Error {
         /// Its y.
         y: u32,
     },
+    /// A card crop is not opaque: its focal point takes it outside the round illustration.
+    #[error("the card crop around focal point ({x}, {y}) is not opaque")]
+    CardNotOpaque {
+        /// The focal point's x.
+        x: u32,
+        /// The focal point's y.
+        y: u32,
+    },
     /// The WebP encoder failed.
     #[error("encoding WebP")]
     Encode(#[source] image_webp::EncodingError),

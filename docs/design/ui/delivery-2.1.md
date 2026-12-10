@@ -123,7 +123,7 @@ Depends on "Before the first task". Independent of 1 to 4. The payload shape is 
 Depends on nothing in this list. Goes to the Rust programmer.
 
 - `cargo xtask class-art` and `--check` as [class-art.md §2](class-art.md#2-decode-crop-and-encode-rust-cargo-xtask-class-art):
-  decode, crop by the focus map, encode the card (320, 480, 640) and disc (96, 192) WebPs, write
+  decode, crop by the focus map, encode the card (320, 480) and medallion (96, 192) WebPs, write
   the content-addressed `manifest.json`, enforce the budget, print the hashes.
 - **Size:** about 800 lines.
 
