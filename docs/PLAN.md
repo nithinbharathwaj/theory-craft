@@ -692,7 +692,7 @@ M0-16 is independent.
   validation fixtures has a matching engine instance with the same key. Owns example
   `checkpoint-map`.
 
-### M1-16 · M1 fixtures and slices · **Done** (#TBD)
+### M1-16 · M1 fixtures and slices · **Done** (#99–#102)
 
 - **Deps:** impl M0-10. **Size:** M.
 - **Scope:**
