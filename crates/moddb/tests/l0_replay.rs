@@ -476,48 +476,31 @@ fn value(value: &ModValue) -> CanonValue {
     }
 }
 
-/// Whether `op` queries `CalcVal` or `CalcMod`, which PLAN M1-09 gates.
+/// Whether `op` queries `CalcVal` or `CalcMod` (PLAN M1-09).
 fn is_calc(op: &CanonValue) -> bool {
     matches!(field(op, "fn"), Some(CanonValue::Str(f)) if f == "CalcVal" || f == "CalcMod")
 }
 
-/// What replaying one record found: its calc ops, and how many of them differ or fail.
-#[derive(Default)]
-struct Gated {
-    ops: usize,
-    differing: usize,
-}
-
-/// Replays a record. A calc op that differs or fails is counted (PLAN M1-09 gates it); any other
-/// such op is the error. Queries change no state, so replay goes on past a differing calc op.
-fn replay(record: &CanonValue, precision: &Precision) -> Result<Gated, String> {
+/// Replays a record, failing at the first op that differs or fails; returns how many of its ops
+/// were calc ops.
+fn replay(record: &CanonValue, precision: &Precision) -> Result<usize, String> {
     let mut replay = Replay::new(record, precision.clone());
     let CanonValue::Array(ops) = field(record, "ops").unwrap() else {
         panic!("bad ops")
     };
-    let mut gated = Gated::default();
     for (index, op) in ops.iter().enumerate() {
-        let calc = is_calc(op);
-        gated.ops += usize::from(calc);
-        let outcome = replay
+        let got = replay
             .apply(op)
-            .map_err(|error| format!("op {index}: {error}"));
-        let outcome = outcome.and_then(|got| {
-            let want = field(op, "result");
-            let (got, want) = (got.as_ref().map(canon::encode), want.map(canon::encode));
-            if got == want {
-                Ok(())
-            } else {
-                Err(format!("op {index}: want {want:?}, got {got:?}"))
-            }
-        });
-        match outcome {
-            Ok(()) => {}
-            Err(_) if calc => gated.differing += 1,
-            Err(error) => return Err(error),
+            .map_err(|error| format!("op {index}: {error}"))?;
+        let (got, want) = (
+            got.as_ref().map(canon::encode),
+            field(op, "result").map(canon::encode),
+        );
+        if got != want {
+            return Err(format!("op {index}: want {want:?}, got {got:?}"));
         }
     }
-    Ok(gated)
+    Ok(ops.iter().filter(|op| is_calc(op)).count())
 }
 
 /// The records `ids` names, each exactly once.
@@ -538,15 +521,14 @@ fn group(id: &str) -> String {
     }
 }
 
-/// Replays every record of slice `name`: every op must match, except calc ops (PLAN M1-09),
-/// which are counted.
+/// Replays every record of slice `name`: every op must match.
 fn replay_slice(name: &str) {
     let ids = slice_ids(name);
     let records = records_named(&ids);
     let precision = precision();
     let mut tally: BTreeMap<String, [usize; 2]> = BTreeMap::new();
     let mut failures = Vec::new();
-    let mut gated = Gated::default();
+    let mut calc_ops = 0;
     for record in &records {
         let id = text(record, "id");
         let row = tally.entry(group(id)).or_default();
@@ -554,19 +536,15 @@ fn replay_slice(name: &str) {
         match replay(record, &precision) {
             Ok(found) => {
                 row[0] += 1;
-                gated.ops += found.ops;
-                gated.differing += found.differing;
+                calc_ops += found;
             }
             Err(error) => failures.push(format!("{id}: {error}")),
         }
     }
     for (label, [passed, total]) in &tally {
-        eprintln!("{name} {label}: {passed} of {total} records match outside calc ops");
+        eprintln!("{name} {label}: {passed} of {total} records match");
     }
-    eprintln!(
-        "{name}: {} of {} calc ops (gated by M1-09) differ",
-        gated.differing, gated.ops
-    );
+    eprintln!("{name}: the matching records hold {calc_ops} calc ops");
     assert!(
         failures.is_empty(),
         "{} failures:\n{}",
@@ -583,7 +561,7 @@ fn l0_untagged_slice_matches_pob_bit_for_bit() {
 
 #[test]
 #[ignore = "needs the generated corpus: cargo xtask harness run gen_l0 and dump_data"]
-fn l0_m1_slice_matches_pob_bit_for_bit_except_calc_ops() {
+fn l0_m1_slice_matches_pob_bit_for_bit() {
     replay_slice("L0-M1");
 }
 
@@ -594,6 +572,5 @@ fn l0_m1_slice_matches_pob_bit_for_bit_except_calc_ops() {
 fn l0_global_limit_record_matches_pob_bit_for_bit() {
     let ids = BTreeSet::from(["moddbt#globallimit-001".to_owned()]);
     let records = records_named(&ids);
-    let gated = replay(&records[0], &precision()).unwrap();
-    assert_eq!(gated.ops, 0, "the record has no calc op to exempt");
+    replay(&records[0], &precision()).unwrap();
 }

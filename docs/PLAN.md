@@ -621,7 +621,7 @@ M0-16 is independent.
 - **Acceptance:** `L0-M1` is at 100% **except** the `CalcVal`/`CalcMod` records, which are gated in
   M1-09; this includes the cross-actor targeted fixtures.
 
-### M1-09 · `Scaler` (core) and ModDB calc adapters (moddb)
+### M1-09 · `Scaler` (core) and ModDB calc adapters (moddb) · **Done** (#TBD)
 
 - **Deps:** impl M1-07, M1-05; gate M1-06. **Size:** S.
 - **Scope:** pure `crates/core/src/calc/scaler.rs`, holding the order-sensitive rule (ADR-0001 §4)
