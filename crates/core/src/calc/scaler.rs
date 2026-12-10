@@ -8,7 +8,8 @@
 //! `increased = 14`. Every PoB value scaled by `calcLib.mod` or `calcLib.val` depends on this
 //! order: life, mana, spirit, attributes, resistances and base defences among them.
 
-// Behaviour reference: Modules/CalcTools.lua calcLib.mod, calcLib.mods, calcLib.val @ 0ed218c5
+// Behaviour reference: Modules/CalcTools.lua calcLib.mod, calcLib.mods, calcLib.val;
+// Modules/CalcPerform.lua calcBuffRadius @ 0ed218c5
 
 /// The modifiers that scale one value: the sum of its increased and reduced percentages, and
 /// the product of its more and less multipliers.
@@ -46,6 +47,24 @@ impl Scaler {
     #[must_use]
     pub fn apply(self, base: f64) -> f64 {
         base * self.factor()
+    }
+
+    /// `base × (1 + increased / 100) × more`, multiplied left to right: the base by the
+    /// increased factor first, then by `more`. PoB writes some scalings inline in this order
+    /// rather than through `calcLib`, such as the Presence and Surrounded radii and areas
+    /// (`CalcPerform.lua` `calcBuffRadius`); their results differ from [`apply`](Self::apply)'s
+    /// in the last bit.
+    ///
+    /// ```
+    /// use tc_core::calc::scaler::Scaler;
+    ///
+    /// let scaler = Scaler::new(15.0, 0.7);
+    /// assert_eq!(scaler.apply_left_to_right(3.0), 2.4149999999999996);
+    /// assert_eq!(scaler.apply(3.0), 2.415);
+    /// ```
+    #[must_use]
+    pub fn apply_left_to_right(self, base: f64) -> f64 {
+        base * (1.0 + self.increased / 100.0) * self.more
     }
 
     /// PoB's `calcLib.val`: a base equal to 0 (either sign) gives `+0` without building the
@@ -92,6 +111,15 @@ mod tests {
             Scaler::new(15.0, 0.7).apply(3.0).to_bits(),
             0x4003_51eb_851e_b852,
             "3 × (1.15 × 0.7), not (3 × 1.15) × 0.7"
+        );
+    }
+
+    #[test]
+    fn apply_left_to_right_multiplies_base_by_increased_before_more() {
+        assert_eq!(
+            Scaler::new(15.0, 0.7).apply_left_to_right(3.0).to_bits(),
+            0x4003_51eb_851e_b851,
+            "(3 × 1.15) × 0.7, not 3 × (1.15 × 0.7)"
         );
     }
 
