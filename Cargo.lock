@@ -1200,6 +1200,11 @@ dependencies = [
 [[package]]
 name = "tc-engine"
 version = "0.0.0"
+dependencies = [
+ "tc-core",
+ "tc-moddb",
+ "thiserror",
+]
 
 [[package]]
 name = "tc-item"
