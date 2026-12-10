@@ -1,0 +1,128 @@
+.grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--tc-space-2);
+}
+
+.tile {
+  position: relative;
+  display: grid;
+  align-content: start;
+  gap: var(--tc-space-1);
+  padding: var(--tc-space-3);
+  overflow: hidden;
+  background: var(--tc-effect-glass-sunken);
+  border-radius: 10px;
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.06);
+}
+
+.label {
+  display: flex;
+  align-items: center;
+  gap: var(--tc-space-2);
+  font-size: var(--tc-font-size-xs);
+  font-weight: var(--tc-font-weight-semibold);
+  line-height: 16px;
+  color: var(--tc-color-text-secondary);
+}
+
+.mark {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: var(--tc-radius-xs);
+}
+
+.value {
+  font-size: var(--tc-font-size-3xl);
+  font-weight: var(--tc-font-weight-semibold);
+  line-height: 32px;
+  letter-spacing: var(--tc-font-letterSpacing-tight);
+  font-variant-numeric: var(--tc-font-numeric-tabular);
+}
+
+.trend {
+  margin-top: var(--tc-space-1);
+}
+
+.sweep {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  height: 2px;
+  background: var(--tc-effect-gradient-progress);
+  transform: translateX(-100%);
+  opacity: 0;
+  animation: sweep 900ms var(--tc-motion-easing-glide);
+  pointer-events: none;
+}
+
+@keyframes sweep {
+  0% {
+    transform: translateX(-100%);
+    opacity: 1;
+  }
+
+  60% {
+    transform: translateX(0);
+    opacity: 1;
+  }
+
+  100% {
+    transform: translateX(0);
+    opacity: 0;
+  }
+}
+
+.life {
+  background: var(--tc-color-stat-life);
+}
+
+.mana {
+  background: var(--tc-color-stat-mana);
+}
+
+.es {
+  background: var(--tc-color-stat-es);
+}
+
+.spirit {
+  background: var(--tc-color-stat-spirit);
+}
+
+:root[data-glass="off"] .tile {
+  background: var(--tc-color-surface-sunken);
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  :root:not([data-glass]) .tile {
+    background: var(--tc-color-surface-sunken);
+  }
+}
+
+:root[data-motion="reduce"] .sweep {
+  display: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root:not([data-motion]) .sweep {
+    display: none;
+  }
+}
+
+@media (forced-colors: active) {
+  .tile {
+    background: Canvas;
+    border: var(--tc-borderWidth-hairline) solid CanvasText;
+    box-shadow: none;
+  }
+
+  .mark {
+    forced-color-adjust: none;
+  }
+
+  .sweep {
+    display: none;
+  }
+}
