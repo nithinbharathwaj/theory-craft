@@ -93,16 +93,17 @@ function invalidChoice(
   params: URLSearchParams,
 ): InvalidChoice | undefined {
   const classSlug = params.get("class");
+  const edit = params.get("edit") ?? undefined;
   const cls = findClass(classes, classSlug);
   if (cls === undefined) {
     return step === "class" && classSlug === null
       ? undefined
-      : { to: "/new/class", notice: "class" };
+      : { to: urlFor("class", undefined, undefined, undefined, edit), notice: "class" };
   }
   const ascendancySlug = params.get("ascendancy");
   if (step === "class" || (step === "ascendancy" && ascendancySlug === null)) return undefined;
   return findAscendancy(cls, ascendancySlug) === undefined
-    ? { to: urlFor("ascendancy", slug(cls.name)), notice: "ascendancy" }
+    ? { to: urlFor("ascendancy", slug(cls.name), undefined, undefined, edit), notice: "ascendancy" }
     : undefined;
 }
 
