@@ -65,6 +65,13 @@ impl<'a> At<'a> {
         }
     }
 
+    pub(crate) fn bool(&self) -> Result<bool, Problem> {
+        match self.value {
+            CanonValue::Bool(flag) => Ok(*flag),
+            _ => self.fail(RecordProblem::WrongType),
+        }
+    }
+
     pub(crate) fn str(&self) -> Result<&'a str, Problem> {
         match self.value {
             CanonValue::Str(text) => Ok(text),
