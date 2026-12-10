@@ -918,7 +918,8 @@ files; `math.average` has none, because it takes a table, which has no typed for
 - `round`, `floor`, `roundSymmetric`, `floorSymmetric`, `ceilSymmetric` and `alwaysPositiveRound`
   take `(val)` or `(val, dec)`.
   - `dec` is absent, an explicit `nil`, 0–4 (what PoB passes, apart from a few 6s), or one of
-    5, 6, 8, 10, 15, −1, −2, −3.
+    5, 6, 8, 10, 15, 23, −1, −2, −3, −23 (±23 pin how `10^dec` is computed past the exact
+    powers of ten).
   - The edges are every float edge alone, with `nil` and with every `dec`; the `.5` ties
     `(k + 0.5) / 10^dec` and `floor`'s boundary `(k + 1 − 0.0001) / 10^dec` for `dec` 0–4, with
     either sign and their neighbours; and decimal ties a double cannot hold (1.005, 2.675, 1.115,
@@ -944,9 +945,10 @@ Behaviours the corpus pins down at `0ed218c5`:
 - `ceil_b(0.3, 0.1)` is 0.30000000000000004 and `floor_b(0.3, 0.1)` is 0.2.
 
 **Runner.** The helper files use `l0-numerics.v1` unchanged, so the M0-15 L0 runner reads them
-like the primitive files. M0-15 needs one hook: the runner scores each `fn` separately, and
-reports a `fn` it has no implementation for as unimplemented rather than as a failure, so the
-helper files can land before `pob_math` implements them (M1-05).
+like the primitive files. It scores each `fn` separately, reports a `fn` it has no implementation
+for as **unimplemented**, not as failed, and prints the helper scores alongside the primitives'.
+The helper `fn`s stay out of the `l0-numerics` eval kind: M1-05 adds `l0-helpers` for them once
+`pob_math` implements them.
 
 Its known limits:
 
