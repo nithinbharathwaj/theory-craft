@@ -852,6 +852,17 @@ boundary = "coupled"
   stages**, never as a first-divergence attribution.
 - A test asserts that, for every mapped row, each PoB instance on the validation fixtures has a
   matching instance from our engine with the same key.
+- **Instance input.** PoB's instances are the `captures` of a `trace.v1` document (§7.2), in
+  capture order. Our engine gives a JSON array of instances in the same capture form, with the
+  checkpoint as `point` and no `call_seq`.
+  - An output with no keys is `{"$t":"empty"}`. `{}` is rejected, as in `trace.v1`.
+  - An output that is `null` means the actor has no output. It is read as absent, not as empty.
+    No path of an absent PoB output is compared, and every applicable path PoB has at an
+    instance where ours is absent is `MISSING`.
+  - A skill id is any text without `|` or a control character, as `trace.v1` allows, other than
+    `-`. It is untrusted, and the report escapes it like other untrusted text.
+  - On each side the occurrences of a key must count 1, 2, … in list order, and a key may not
+    repeat.
 - **Attribution.** The report walks the reliable mapped instances of the failing fixture in the
   schedule's order and names the **first instance whose applicable values diverge**, with its
   `stages`. Otherwise it reports candidate stages: our stages whose declared `writes` include the
