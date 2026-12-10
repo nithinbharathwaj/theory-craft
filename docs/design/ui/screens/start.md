@@ -90,7 +90,7 @@ ChoiceCard, ClassMedallion, Button, Banner, Kbd, BuildCard (M4-08); see
 | Choices | static | — |
 | Choice card medallions | art manifest ([class-art.md](../class-art.md)) | The 8 classes in the class step's order; 192px files. Fallback: one 48px `plus` tile, not 8 monograms. |
 | Recent builds (M4-08) | IndexedDB library | Name; ClassMedallion (ascendancy if any); "Witch · Infernalist · Level 92"; "Edited 2 hours ago" (relative, with the absolute local date and time in a tooltip). The 6 most recent. |
-| Examples | `samples/index.json` (bundled CC0 fixtures) | The class's medallion, the class name and "Level {n} · example". The label comes from the fixture, so the list needs a `className` and `level` field next to `label`. |
+| Examples | `samples/index.json` (bundled CC0 fixtures) | The class's medallion, the class name and "Level {n} · example". The label comes from the fixture, Each entry has `id`, `label`, `code`, `className` and `level`; `build-fixture-data.ts` writes the last two from the fixture's character table. |
 | Status bar | engine info | As in [shell.md](shell.md) |
 
 ## Interactions

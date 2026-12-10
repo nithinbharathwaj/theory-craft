@@ -3,7 +3,7 @@ import { type StoreApi, createStore, useStore } from "zustand";
 
 import type { EngineClient } from "../engine/Engine.ts";
 import { EngineError } from "../engine/EngineError.ts";
-import type { BuildText, CalcResult, EngineInfo } from "../engine/contract.ts";
+import type { BuildText, CalcResult, ClassInfo, EngineInfo } from "../engine/contract.ts";
 import {
   type NewCharacter,
   NewCharacterError,
@@ -50,6 +50,7 @@ export interface BuildState {
   readonly startEngine: () => Promise<void>;
   readonly importBuild: (input: BuildText) => Promise<ImportedBuild | undefined>;
   readonly createBuild: (request: NewBuildRequest) => Promise<NewBuild | undefined>;
+  readonly classes: () => Promise<readonly ClassInfo[]>;
 }
 
 interface Prepared<B extends LoadedBuild> {
@@ -131,6 +132,7 @@ export function createBuildStore({
             build: (result) => ({ id: newId(), origin: "import", input, result }),
           }),
         ),
+      classes: () => engine.classes(),
       createBuild: async ({ name, ...character }) => {
         checkLevel(character.level);
         return calculate(async (info) => {
