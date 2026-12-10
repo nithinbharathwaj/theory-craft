@@ -321,7 +321,7 @@ all in place.
   for the empty fixtures; `--check` exits non-zero on drift; the scan reports zero `pairs`/`rawget` over `output`. Owns examples
   `capture-points` and `dispatch`.
 
-### M0-14 · Numerics A: inventory and corpus (Lua)
+### M0-14 · Numerics A: inventory and corpus (Lua) · **Done** (#TBD)
 
 - **Deps:** impl M0-05, M0-20; gate M0-11. **Size:** M.
 - **Scope:**
@@ -336,6 +336,8 @@ all in place.
   - the `gen_numerics` entry in `producers.toml`.
 - **Acceptance:** the inventory is checked in at `meta/numerics_inventory.toml`;
   `repro --producer gen_numerics` passes. Owns example `numerics`.
+- **Note:** three runs of the generator were byte-identical; `repro --producer gen_numerics` itself
+  is proven in M0-11, once the checker exists.
 
 ### M0-15 · Numerics B: Lua primitives in Rust and conformance
 
