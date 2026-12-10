@@ -1,7 +1,11 @@
 //! The oracle parse table and [`OracleModSource`], the [`ModSource`] that answers from it
 //! (ADR-0001 §8, ADR-0002 §5).
 
+use std::mem::size_of;
+
+use tc_core::budget::Counter;
 use tc_core::canon::CanonKey;
+use tc_core::model::Modifier;
 use tc_core::{ModSource, ParseResult, RequestBudget};
 
 use crate::error::RecordProblem;
@@ -106,20 +110,40 @@ impl OracleModSource {
 
 impl ModSource for OracleModSource {
     /// A copy of [`lookup`](OracleModSource::lookup)'s answer; `Ok(None)` for an
-    /// [`UnsupportedLine`]. Never fails.
+    /// [`UnsupportedLine`]. Charges one [`Counter::ParsedLines`] before the lookup, and reserves
+    /// the copy's memory (its mod list, each mod's heap and the unparsed part) before making it.
+    ///
+    /// # Errors
+    ///
+    /// [`tc_core::Error::BudgetExceeded`].
     fn parse(
         &self,
         line: &str,
-        _budget: &mut RequestBudget,
+        budget: &mut RequestBudget,
     ) -> Result<Option<ParseResult>, tc_core::Error> {
-        Ok(self.lookup(line).ok().cloned())
+        budget.charge_iter(Counter::ParsedLines, 1)?;
+        let Ok(answer) = self.lookup(line) else {
+            return Ok(None);
+        };
+        budget.reserve_bytes(copy_bytes(answer))?;
+        Ok(Some(answer.clone()))
     }
+}
+
+/// The heap a copy of `answer` allocates: its mod list, each mod's own heap, and its unparsed
+/// part.
+fn copy_bytes(answer: &ParseResult) -> usize {
+    let mods = answer.mods.as_deref().unwrap_or_default();
+    let list = mods.len().saturating_mul(size_of::<Modifier>());
+    let heaps = mods.iter().fold(list, |bytes, modifier| {
+        bytes.saturating_add(modifier.heap_bytes())
+    });
+    heaps.saturating_add(answer.extra.as_deref().map_or(0, str::len))
 }
 
 #[cfg(test)]
 mod tests {
     use tc_core::canon;
-    use tc_core::model::Modifier;
 
     use super::*;
 
@@ -217,6 +241,29 @@ mod tests {
         for line in ["", "+10 to life", "+10 to Life ", "Gain Rage\n", "zzz"] {
             assert_eq!(oracle.lookup(line), Err(UnsupportedLine), "{line:?}");
         }
+    }
+
+    #[test]
+    fn parse_charges_a_parsed_line_per_call_and_reserves_the_copy() {
+        use tc_core::budget::BudgetLimits;
+
+        let oracle = oracle();
+        let limits = BudgetLimits::default().with(Counter::ParsedLines, 2);
+        let mut budget = RequestBudget::new(limits);
+        oracle.parse("zzz", &mut budget).unwrap();
+        assert_eq!(budget.used(Counter::Memory), 0);
+        let parsed = oracle.parse("+10 to Life", &mut budget).unwrap().unwrap();
+        assert_eq!(budget.used(Counter::ParsedLines), 2);
+        assert_eq!(
+            budget.used(Counter::Memory),
+            u64::try_from(copy_bytes(&parsed)).unwrap()
+        );
+        assert!(copy_bytes(&parsed) >= size_of::<Modifier>());
+        let err = oracle.parse("+10 to Life", &mut budget).unwrap_err();
+        let tc_core::Error::BudgetExceeded(exceeded) = err else {
+            panic!("{err:?}");
+        };
+        assert_eq!(exceeded.counter, Counter::ParsedLines);
     }
 
     #[test]
