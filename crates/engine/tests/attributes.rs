@@ -9,11 +9,14 @@ mod common;
 use std::num::NonZeroU32;
 
 use tc_core::RequestBudget;
+use tc_core::budget::{BudgetLimits, Counter};
 use tc_core::canon::{self, CanonKey, CanonValue};
 use tc_core::model::{Modifier, VarId};
 use tc_engine::perform::Attributes;
 use tc_engine::setup::new_state;
-use tc_engine::{ActorRef, CalcError, InvocationId, OutStat, PassKind, Stage, StageCtx, State};
+use tc_engine::{
+    ActorRef, CalcError, DiagnosticKind, InvocationId, OutStat, PassKind, Stage, StageCtx, State,
+};
 use tc_moddb::Precision;
 
 use common::DATA;
@@ -100,6 +103,19 @@ fn mods(state: &State, name: &str) -> Option<String> {
     field(&mods, name).map(|list| canon::encode(&list))
 }
 
+fn unsupported(state: &State) -> Vec<&'static str> {
+    let kinds = state
+        .diagnostics()
+        .iter()
+        .map(|diagnostic| &diagnostic.kind);
+    kinds
+        .map(|kind| match kind {
+            DiagnosticKind::Unsupported { mechanic } => *mechanic,
+            other => panic!("{other:?}"),
+        })
+        .collect()
+}
+
 #[test]
 fn attributes_second_evaluation_counts_first_evaluation_conditions_and_no_third_runs() {
     let state = run(Given {
@@ -163,6 +179,33 @@ fn attributes_round_half_up_floor_at_zero_and_derive_lowest_total_and_conditions
 }
 
 #[test]
+fn attributes_per_stat_tags_read_this_evaluations_earlier_attributes_and_the_last_ones_later() {
+    let per = |name: &str, stat: &str| {
+        let tag = format!(r##""#1":{{"div":1,"stat":"{stat}","type":"PerStat"}},"##);
+        modifier(name, "BASE", "1", &tag)
+    };
+    let state = run(Given {
+        player: vec![
+            base("Str", 10.0),
+            per("Str", "Int"),
+            per("Dex", "Str"),
+            per("Int", "Dex"),
+            per("Int", "TotalAttr"),
+        ],
+        ..Given::default()
+    });
+    let got =
+        [OutStat::Str, OutStat::Dex, OutStat::Int, OutStat::TotalAttr].map(|out| stat(&state, out));
+    assert_eq!(
+        got,
+        [20.0, 20.0, 20.0, 60.0].map(Some),
+        "Str reads the first evaluation's Int (10), Dex and Int this evaluation's Str and Dex, \
+         and TotalAttr is 0 until both evaluations end"
+    );
+}
+
+#[test]
+#[expect(clippy::too_many_lines, reason = "one table row per case")]
 fn bonuses_add_life_accuracy_and_mana_unless_their_flags_change_them() {
     let flag = |name| modifier(name, "FLAG", "true", "");
     let bonus = |name, value, source| {
@@ -191,6 +234,36 @@ fn bonuses_add_life_accuracy_and_mana_unless_their_flags_change_them() {
                 modifier("DexAccBonusOverride", "OVERRIDE", "3", ""),
             ],
             [None, Some(21), Some(6)],
+        ),
+        (
+            "no strength bonuses",
+            vec![flag("NoStrengthAttributeBonuses")],
+            [None, Some(42), Some(6)],
+        ),
+        (
+            "no dexterity bonuses",
+            vec![flag("NoDexterityAttributeBonuses")],
+            [Some(20), None, Some(6)],
+        ),
+        (
+            "no accuracy from dexterity",
+            vec![flag("NoDexBonusToAccuracy")],
+            [Some(20), None, Some(6)],
+        ),
+        (
+            "no intelligence bonuses",
+            vec![flag("NoIntelligenceAttributeBonuses")],
+            [Some(20), Some(42), None],
+        ),
+        (
+            "no mana from intelligence",
+            vec![flag("NoIntBonusToMana")],
+            [Some(20), Some(42), None],
+        ),
+        (
+            "a numeral string accuracy override",
+            vec![modifier("DexAccBonusOverride", "OVERRIDE", r#""4""#, "")],
+            [Some(20), Some(28), Some(6)],
         ),
         (
             "no attribute bonuses at all",
@@ -281,6 +354,95 @@ fn buff_radius_override_that_is_not_a_number_is_an_error() {
 }
 
 #[test]
+#[expect(clippy::too_many_lines, reason = "one table row per case")]
+fn buff_radius_area_mods_scale_the_area_before_the_radius_is_floored() {
+    let area = |name: &str, kind: &str, value: &str| modifier(name, kind, value, "");
+    let cases = [
+        (
+            "increased presence area",
+            vec![area("PresenceArea", "INC", "50")],
+            [48.0, 30.0],
+            [true, false],
+            true,
+        ),
+        (
+            "less presence area",
+            vec![area("PresenceArea", "MORE", "-50")],
+            [28.0, 30.0],
+            [false, false],
+            true,
+        ),
+        (
+            "overridden presence area",
+            vec![area("PresenceArea", "OVERRIDE", "10000")],
+            [56.0, 30.0],
+            [true, false],
+            true,
+        ),
+        (
+            "increased presence radius and area",
+            vec![
+                area("PresenceRadius", "INC", "10"),
+                area("PresenceArea", "INC", "20"),
+            ],
+            [48.0, 30.0],
+            [true, false],
+            false,
+        ),
+        (
+            "overridden presence radius and increased area",
+            vec![
+                area("PresenceRadius", "OVERRIDE", "30"),
+                area("PresenceArea", "INC", "30"),
+            ],
+            [34.0, 30.0],
+            [false, false],
+            false,
+        ),
+        (
+            "more surrounded radius and increased area",
+            vec![
+                area("SurroundedRadius", "MORE", "20"),
+                area("SurroundedArea", "INC", "100"),
+            ],
+            [40.0, 50.0],
+            [false, true],
+            true,
+        ),
+        (
+            "reduced surrounded area",
+            vec![area("SurroundedArea", "INC", "-50")],
+            [40.0, 21.0],
+            [false, false],
+            true,
+        ),
+    ];
+    for (case, mods, radii, conditions, presence_unmodified) in cases {
+        let mut player = vec![
+            base("PresenceRadius", 40.0),
+            base("SurroundedRadius", 30.0),
+            base("Multiplier:enemyDistance", 45.0),
+        ];
+        player.extend(mods);
+        let state = run(Given {
+            player,
+            ..Given::default()
+        });
+        let got = [OutStat::PresenceRadius, OutStat::SurroundedRadius]
+            .map(|out| stat(&state, out).map(f64::to_bits));
+        assert_eq!(
+            got,
+            radii.map(|radius| Some(f64::to_bits(radius))),
+            "{case}"
+        );
+        let got = ["EnemyInPresence", "Surrounded"].map(|var| condition(&state, var));
+        assert_eq!(got, conditions, "{case}");
+        let ratio = stat(&state, OutStat::PresenceMod);
+        assert_eq!(ratio.is_none(), presence_unmodified, "{case}");
+    }
+}
+
+#[test]
 fn distance_conditions_compare_each_radius_with_the_enemy_distance() {
     let cases = [
         ("both radii reach the enemy", 30.0, 1.0, [true, true]),
@@ -311,4 +473,271 @@ fn distance_conditions_compare_each_radius_with_the_enemy_distance() {
         let got = ["EnemyInPresence", "Surrounded"].map(|var| condition(&state, var));
         assert_eq!(got, want, "{case}");
     }
+}
+
+#[test]
+fn conditions_set_the_unarmed_loadout_and_the_ailments_and_exposures_the_mods_decide() {
+    let state = run(Given {
+        player: vec![
+            base("EnemyScorchChance", 5.0),
+            base("FireExposureChance", 10.0),
+        ],
+        conditions: &["Combat", "Effective"],
+        ..Given::default()
+    });
+    let set = [
+        "OffHandIsEmpty",
+        "Unarmed",
+        "Unencumbered",
+        "CanInflictScorch",
+        "CanInflictBrittle",
+        "CanApplyFireExposure",
+        "CanApplyColdExposure",
+    ]
+    .map(|var| condition(&state, var));
+    assert_eq!(set, [true, true, true, true, false, true, false]);
+    assert_eq!(
+        mods(&state, "Condition:CanApplyFireExposure").as_deref(),
+        Some(
+            r#"[{"flags":0,"keywordFlags":0,"name":"Condition:CanApplyFireExposure","source":"Exposure","type":"FLAG","value":true}]"#
+        )
+    );
+    assert_eq!(unsupported(&state), Vec::<&str>::new());
+}
+
+#[test]
+#[expect(clippy::too_many_lines, reason = "one table row per case")]
+fn conditions_undecided_by_the_mods_are_reported_once_when_a_tag_reads_them() {
+    let reads = |var: &str| format!(r##""#1":{{"type":"Condition","var":"{var}"}},"##);
+    let nested = |var: &str| {
+        format!(
+            r##"{{"mod":{{"#1":{{"type":"Condition","var":"{var}"}},"flags":0,"keywordFlags":0,"name":"Life","type":"BASE","value":1}}}}"##
+        )
+    };
+    let enemy_reads =
+        r##""#1":{"actor":"enemy","type":"ActorCondition","var":"AttackedRecently"},"##;
+    let crit = modifier("CritAlwaysAltAilments", "FLAG", "true", "");
+    let cases = [
+        (
+            "a player tag reads a main skill condition",
+            &["Combat"][..],
+            vec![
+                modifier("Life", "BASE", "1", &reads("HitRecently")),
+                modifier("Mana", "BASE", "1", &reads("AttackedRecently")),
+            ],
+            vec![],
+            true,
+        ),
+        (
+            "an enemy tag reads the player's condition",
+            &["Combat"],
+            vec![],
+            vec![modifier("Life", "BASE", "1", enemy_reads)],
+            true,
+        ),
+        (
+            "out of combat the main skill decides nothing",
+            &[],
+            vec![modifier("Life", "BASE", "1", &reads("HitRecently"))],
+            vec![],
+            false,
+        ),
+        (
+            "an exposure no mod gives",
+            &["Effective"],
+            vec![modifier(
+                "Life",
+                "BASE",
+                "1",
+                &reads("CanApplyColdExposure"),
+            )],
+            vec![],
+            true,
+        ),
+        (
+            "an ailment that depends on never crit",
+            &["Combat"],
+            vec![crit, modifier("Life", "BASE", "1", &reads("CanInflictSap"))],
+            vec![],
+            true,
+        ),
+        (
+            "an ailment without the crit flag",
+            &["Combat"],
+            vec![modifier("Life", "BASE", "1", &reads("CanInflictSap"))],
+            vec![],
+            false,
+        ),
+        (
+            "a tag reads a decided condition",
+            &["Combat"],
+            vec![modifier("Life", "BASE", "1", &reads("Unarmed"))],
+            vec![],
+            false,
+        ),
+        (
+            "a varList names one main skill condition",
+            &["Combat"],
+            vec![modifier(
+                "Life",
+                "BASE",
+                "1",
+                r##""#1":{"type":"Condition","varList":["Unarmed","HitSpellRecently"]},"##,
+            )],
+            vec![],
+            true,
+        ),
+        (
+            "a varList names only decided conditions",
+            &["Combat"],
+            vec![modifier(
+                "Life",
+                "BASE",
+                "1",
+                r##""#1":{"type":"Condition","varList":["Unarmed","OffHandIsEmpty"]},"##,
+            )],
+            vec![],
+            false,
+        ),
+        (
+            "a nested mod carries the tag",
+            &["Combat"],
+            vec![modifier(
+                "EnemyModifier",
+                "LIST",
+                &nested("HitRecently"),
+                "",
+            )],
+            vec![],
+            true,
+        ),
+        (
+            "an enemy tag reads the enemy's own condition",
+            &["Combat"],
+            vec![],
+            vec![modifier(
+                "Life",
+                "BASE",
+                "1",
+                &reads("TriggeredTrapsRecently"),
+            )],
+            false,
+        ),
+        (
+            "a player tag reads the enemy's condition",
+            &["Combat"],
+            vec![modifier(
+                "Life",
+                "BASE",
+                "1",
+                r##""#1":{"actor":"enemy","type":"ActorCondition","var":"HitRecently"},"##,
+            )],
+            vec![],
+            false,
+        ),
+        (
+            "an enemy actor condition without a var",
+            &["Combat"],
+            vec![],
+            vec![modifier(
+                "Life",
+                "BASE",
+                "1",
+                r##""#1":{"actor":"enemy","type":"ActorCondition"},"##,
+            )],
+            false,
+        ),
+        (
+            "inflict exposure decides every exposure",
+            &["Effective"],
+            vec![
+                modifier("InflictExposure", "FLAG", "true", ""),
+                modifier("Life", "BASE", "1", &reads("CanApplyColdExposure")),
+            ],
+            vec![],
+            false,
+        ),
+        (
+            "ignite can scorch decides scorch despite the crit flag",
+            &["Combat"],
+            vec![
+                modifier("IgniteCanScorch", "FLAG", "true", ""),
+                modifier("CritAlwaysAltAilments", "FLAG", "true", ""),
+                modifier("Life", "BASE", "1", &reads("CanInflictScorch")),
+            ],
+            vec![],
+            false,
+        ),
+        (
+            "scorch from the crit flag alone",
+            &["Combat"],
+            vec![
+                modifier("CritAlwaysAltAilments", "FLAG", "true", ""),
+                modifier("Life", "BASE", "1", &reads("CanInflictScorch")),
+            ],
+            vec![],
+            true,
+        ),
+    ];
+    for (case, conditions, player, enemy, reported) in cases {
+        let state = run(Given {
+            player,
+            enemy,
+            conditions,
+        });
+        let want: &[&str] = if reported {
+            &["perform.main_skill_conditions"]
+        } else {
+            &[]
+        };
+        assert_eq!(unsupported(&state), want, "{case}");
+    }
+}
+
+#[test]
+fn conditions_shrine_flag_is_reported_unsupported_in_combat() {
+    let state = run(Given {
+        player: vec![
+            modifier("Gigantic", "FLAG", "true", ""),
+            modifier("MassiveShrine", "FLAG", "true", ""),
+        ],
+        conditions: &["Combat"],
+        ..Given::default()
+    });
+    assert_eq!(unsupported(&state), ["perform.shrines"]);
+}
+
+#[test]
+fn conditions_read_scan_charges_a_mod_evaluation_per_mod() {
+    let evals = |extra: usize| {
+        let mut player: Vec<Modifier> = (0..extra)
+            .map(|i| base(&format!("Scanned{i}"), 1.0))
+            .collect();
+        player.push(base("Life", 1.0));
+        let mut budget = RequestBudget::default();
+        let (_, result) = run_in(
+            Given {
+                player,
+                conditions: &["Combat"],
+                ..Given::default()
+            },
+            &mut budget,
+        );
+        result.unwrap();
+        budget.used(Counter::ModEvals)
+    };
+    assert!(evals(100) >= evals(0) + 100);
+    let limit = BudgetLimits::default().with(Counter::ModEvals, evals(0) - 1);
+    let (_, result) = run_in(
+        Given {
+            conditions: &["Combat"],
+            player: vec![base("Life", 1.0)],
+            ..Given::default()
+        },
+        &mut RequestBudget::new(limit),
+    );
+    assert!(
+        matches!(result, Err(CalcError::BudgetExceeded(exceeded)) if exceeded.counter == Counter::ModEvals),
+        "{result:?}"
+    );
 }
