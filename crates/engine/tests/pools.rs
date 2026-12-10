@@ -130,7 +130,11 @@ fn maxima_read_each_pool_mod_and_floor_an_empty_pool_at_one() {
     );
     assert_eq!(flag(&state, OutStat::LifeHasOverride), Some(false));
     assert_eq!(flag(&state, OutStat::ChaosInoculation), None);
-    assert!(unsupported(&state).is_empty());
+    assert_eq!(
+        unsupported(&state),
+        ["defence.pool_conversion"],
+        "calcs.defence adds LifeTotal again before PoB's last evaluation"
+    );
 }
 
 #[test]
@@ -288,21 +292,34 @@ fn skill_scan_is_charged_before_any_pool_is_written() {
     assert_eq!(stats(&state, [OutStat::Life]), [None]);
 }
 
-/// Runs the stage on two copies of a mod `stat` with `tags` per case, and checks that the read is
-/// reported once, or not at all.
-fn assert_unmodelled_reads(cases: &[(&str, &str, &str, bool)]) {
-    for &(name, stat, tags, reported) in cases {
+/// How many times `state` reports `mechanic` unsupported.
+fn reported(state: &State, mechanic: &str) -> usize {
+    unsupported(state)
+        .iter()
+        .filter(|reported| **reported == mechanic)
+        .count()
+}
+
+/// Runs the stage on two copies of a mod `stat` with `tags` per case, and checks that the stage
+/// reports `mechanic` once, or not at all.
+fn assert_reads(mechanic: &str, cases: &[(&str, &str, &str, bool)]) {
+    for &(name, stat, tags, expected) in cases {
         let state = run(vec![
             modifier(stat, "BASE", "1", tags),
             modifier(stat, "BASE", "1", tags),
         ]);
-        let expected: &[&str] = if reported {
-            &["perform.charges_misc_buffs"]
-        } else {
-            &[]
-        };
-        assert_eq!(unsupported(&state), expected, "{name}");
+        let times = usize::from(expected);
+        assert_eq!(
+            reported(&state, mechanic),
+            times,
+            "{name}: {:?}",
+            unsupported(&state)
+        );
     }
+}
+
+fn assert_unmodelled_reads(cases: &[(&str, &str, &str, bool)]) {
+    assert_reads("perform.charges_misc_buffs", cases);
 }
 
 #[test]
@@ -339,6 +356,36 @@ fn unmodelled_condition_or_multiplier_read_by_a_pool_mod_is_reported_once() {
             true,
         ),
         (
+            "condition in a variable list",
+            "Life",
+            r##""#1":{"type":"Condition","varList":["Combat","Fortified"]},"##,
+            true,
+        ),
+        (
+            "multiplier set by doActorCharges as a divisor",
+            "Life",
+            r##""#1":{"type":"Multiplier","var":"Level","divVar":"PowerCharge"},"##,
+            true,
+        ),
+        (
+            "multiplier set by doActorCharges as a threshold variable",
+            "Mana",
+            r##""#1":{"type":"MultiplierThreshold","var":"Level","thresholdVar":"PowerCharge"},"##,
+            true,
+        ),
+        (
+            "multiplier set before the attributes",
+            "Mana",
+            r##""#1":{"type":"Multiplier","var":"WarcryPower"},"##,
+            true,
+        ),
+        (
+            "condition set by a flask",
+            "Life",
+            r##""#1":{"type":"Condition","var":"UsingLifeFlask"},"##,
+            true,
+        ),
+        (
             "condition the attribute stage sets",
             "Life",
             r##""#1":{"type":"Condition","var":"StrHighestAttribute"},"##,
@@ -360,6 +407,30 @@ fn unmodelled_output_read_by_a_pool_mod_is_reported_once() {
             "output written by doActorCharges per stat",
             "Mana",
             r##""#1":{"type":"PerStat","stat":"PowerCharges","div":1},"##,
+            true,
+        ),
+        (
+            "multiplier set by doActorCharges as a per stat divisor",
+            "Mana",
+            r##""#1":{"type":"PerStat","stat":"Str","divVar":"FrenzyCharge"},"##,
+            true,
+        ),
+        (
+            "multiplier set by doActorMisc as a percentage",
+            "Life",
+            r##""#1":{"type":"PercentStat","stat":"Str","percentVar":"Rage"},"##,
+            true,
+        ),
+        (
+            "multiplier set by doActorCharges as a threshold percentage",
+            "Spirit",
+            r##""#1":{"type":"StatThreshold","stat":"Str","threshold":1,"thresholdPercentVar":"PowerCharge"},"##,
+            true,
+        ),
+        (
+            "output written before the attributes",
+            "Spirit",
+            r##""#1":{"type":"PerStat","stat":"ActiveTotemLimit"},"##,
             true,
         ),
         (
@@ -399,4 +470,90 @@ fn unmodelled_output_read_by_a_pool_mod_is_reported_once() {
             false,
         ),
     ]);
+}
+
+#[test]
+fn unmodelled_read_in_a_nested_mod_is_reported_once() {
+    let nested = |tags: &str| {
+        let inner = format!(
+            r#"{{{tags}"flags":0,"keywordFlags":0,"name":"Armour","type":"BASE","value":1}}"#
+        );
+        modifier(
+            "GrantReservedManaAsAura",
+            "LIST",
+            &format!(r#"{{"mod":{inner}}}"#),
+            "",
+        )
+    };
+    let fortified = nested(r##""#1":{"type":"Condition","var":"Fortified"},"##);
+    let untagged = nested("");
+    let mechanic = "perform.charges_misc_buffs";
+    assert_eq!(reported(&run(vec![fortified]), mechanic), 1);
+    assert_eq!(reported(&run(vec![untagged]), mechanic), 0);
+}
+
+#[test]
+fn pool_mod_reading_the_stage_own_or_later_results_is_reported_as_feedback() {
+    assert_reads(
+        "defence.pool_feedback",
+        &[
+            (
+                "condition the stage sets",
+                "Life",
+                r##""#1":{"type":"Condition","var":"LowLife"},"##,
+                true,
+            ),
+            (
+                "condition the stage sets on another pool",
+                "Spirit",
+                r##""#1":{"type":"Condition","var":"FullLife"},"##,
+                true,
+            ),
+            (
+                "maximum of a later pool",
+                "Life",
+                r##""#1":{"type":"PerStat","stat":"Mana"},"##,
+                true,
+            ),
+            (
+                "output of a later stage",
+                "ExtraLifeReserved",
+                r##""#1":{"type":"PerStat","stat":"Armour"},"##,
+                true,
+            ),
+            (
+                "maximum of an earlier pool",
+                "Mana",
+                r##""#1":{"type":"PerStat","stat":"Life"},"##,
+                false,
+            ),
+            (
+                "output of the attribute stage",
+                "Life",
+                r##""#1":{"type":"PerStat","stat":"Str"},"##,
+                false,
+            ),
+            (
+                "condition the stage does not set",
+                "Life",
+                r##""#1":{"type":"Condition","var":"Combat"},"##,
+                false,
+            ),
+        ],
+    );
+}
+
+#[test]
+fn pool_total_or_conversion_to_a_pool_is_reported_as_readded_by_defence() {
+    for (name, reported_name) in [
+        ("ManaTotal", true),
+        ("EnergyShieldConvertToLife", true),
+        ("ArmourGainAsMana", true),
+        ("LifeConvertToArmour", false),
+        ("SpiritTotal", false),
+    ] {
+        let state = run(vec![base(name, 10.0)]);
+        let times = usize::from(reported_name);
+        assert_eq!(reported(&state, "defence.pool_conversion"), times, "{name}");
+    }
 }
