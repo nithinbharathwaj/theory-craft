@@ -1152,6 +1152,7 @@ name = "tc-core"
 version = "0.0.0"
 dependencies = [
  "bitflags",
+ "libm",
  "proptest",
  "serde",
  "serde_json",
