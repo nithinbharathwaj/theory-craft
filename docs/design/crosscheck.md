@@ -846,19 +846,19 @@ Further lines in the same file, for example:
 
 **Corpus layout** (`harness/lua/gen_numerics.lua`, `cargo xtask harness run gen_numerics`).
 
-- One file per function or operator, `.cache/harness/gen_numerics/<fn>.jsonl`, so every file stays
-  far below the 64 MiB per-file cap of §2 (the largest is about 2.7 MB). Lines are canon-encoded
-  (§3) and sorted by id; ids are `<fn>#<6 digits>` (for example `math.modf#000001`). The corpus
-  check reads only `<fn>.jsonl` files of inventoried names, and fails on any other file, on a line
-  whose `fn` is not the file's, and on an id that does not start with `<fn>#` or does not follow
-  the line before (so ids are unique).
+- One file per function, operator or helper, `.cache/harness/gen_numerics/<fn>.jsonl`, so every file
+  stays far below the 64 MiB per-file cap of §2 (the largest is about 2.7 MB). Lines are
+  canon-encoded (§3) and sorted by id; ids are `<fn>#<6 digits>` (for example `math.modf#000001`).
+  The corpus check reads only `<fn>.jsonl` files of inventoried names, `defined` helpers included,
+  and fails on any other file, on a line whose `fn` is not the file's, and on an id that does not
+  start with `<fn>#` or does not follow the line before (so ids are unique).
 - Functions keep their Lua names (`math.floor`, `bit.band`, `tonumber`, `AND64`). Operators are
   named after their metamethods: `op.add`, `op.sub`, `op.mul`, `op.div`, `op.mod`, `op.pow` and
   `op.unm` (unary minus).
 - `args` and `results` each hold at least one item: canon has no encoding for an empty array.
   `class` appears on `f64` results only, never on arguments, and the schema checks it against the
   bits.
-- Every function or operator gets at least 10,000 cases: the edge cases (±0, subnormals, the
+- Every function, operator or helper gets at least 10,000 cases: the edge cases (±0, subnormals, the
   largest finite value, ±inf, NaN, `.5` boundaries and their neighbours, 2^52 − 0.5, 2^53 and its
   neighbours) alone and in every ordered pair, then seeded random cases. The random stream of a
   function depends only on its name. `string.format` gets 1,500 cases per inventoried conversion.
@@ -884,6 +884,7 @@ Further lines in the same file, for example:
     `%08X` 32-bit words, `%d` values below 2^63 in magnitude (C leaves larger ones undefined), the
     others the `tostring` values.
   - `math.log`: any double alone, and positive doubles with base 10, 2 or any other.
+  - the `Common.lua` helpers: see **Helper domains** below.
 - The corpus is computed with the JIT in its default state. A run with `jit.off()` produced
   byte-identical output at the pin.
 
@@ -892,21 +893,60 @@ Further lines in the same file, for example:
 `Modules/ItemTools.lua`, `Modules/ModTools.lua`, `Modules/ModParser.lua` and `Data/Global.lua` at
 the pin as data. The item modules are scanned because values reach the ModDB through text:
 `itemLib.applyRange` formats a rolled value with `tostring` (`%.14g`, so at most 14 significant
-digits) and the mod parser reads it back with `tonumber`, so a value can lose precision before
-any calculation sees it. The scan records every numeric function referenced (members of `math`
-and `bit`, `string.format`, `tonumber`, `tostring`, and the `AND64` family), through local
-aliases, with the argument counts of its calls; the numeric conversions (`%d`, `%.2f`, `%g`, …)
-of every literal `string.format` format, as written; and every arithmetic operator. It then
-checks the corpus: at least 10,000 cases per inventoried function and operator, a case for every
-exact call arity and one at or above every lower bound (for `string.format`, at least 1,000 cases
-per conversion instead). Only when the check passes does it write the inventory. With `--check`
-it writes nothing and also fails if the committed inventory differs from the scan.
+digits) and the mod parser reads it back with `tonumber`, so a value can lose precision before any
+calculation sees it. The scan records every numeric function referenced (members of `math` and
+`bit`, `string.format`, `tonumber`, `tostring`, and the `AND64` family), through local aliases, with
+the argument counts of its calls; the numeric conversions (`%d`, `%.2f`, `%g`, …) of every literal
+`string.format` format, as written; and every arithmetic operator. It then checks the corpus: at
+least 10,000 cases per inventoried function, operator and called helper, a case for every exact call
+arity and one at or above every lower bound (for `string.format`, at least 1,000 cases per
+conversion instead). Only when the check passes does it write the inventory. With `--check` it
+writes nothing and also fails if the committed inventory differs from the scan.
 
 PoB's rounding helpers in `Modules/Common.lua` (`round`, the global `floor(val, dec)`,
 `roundSymmetric`, `floorSymmetric`, `ceilSymmetric`, `alwaysPositiveRound`, `ceil_b`, `floor_b`,
 `triangular`) are listed under `defined` with their call counts and arities, like the namespace
-members PoB defines (`math.average`). They are not in this corpus: the L0 helpers corpus (PLAN
-M1-04) owns them. The scan fails if one of them is no longer defined.
+members PoB defines (`math.average`). The scan fails if one of them is no longer defined. Their
+corpus (PLAN M1-04) has the same layout and records: one `<helper>.jsonl` per helper, named as in
+PoB, so `floor.jsonl` is the global `floor(val, dec)` and `math.floor.jsonl` the library function.
+The check holds every `defined` entry with references to the function rules above. An uncalled
+helper's file is optional, but read like any other if present. All nine rounding helpers have
+files; `math.average` has none, because it takes a table, which has no typed form.
+
+**Helper domains.** The generator calls PoB's own helpers after boot.
+
+- `round`, `floor`, `roundSymmetric`, `floorSymmetric`, `ceilSymmetric` and `alwaysPositiveRound`
+  take `(val)` or `(val, dec)`.
+  - `dec` is absent, an explicit `nil`, 0–4 (what PoB passes, apart from a few 6s), or one of
+    5, 6, 8, 10, 15, −1, −2, −3.
+  - The edges are every float edge alone, with `nil` and with every `dec`; the `.5` ties
+    `(k + 0.5) / 10^dec` and `floor`'s boundary `(k + 1 − 0.0001) / 10^dec` for `dec` 0–4, with
+    either sign and their neighbours; and decimal ties a double cannot hold (1.005, 2.675, 1.115,
+    0.285, 0.045 and 8.345 at 2 places, 0.125 at 2, 1.0005 at 3, 0.15, 0.35 and 1.45 at 1).
+  - A random `val` is any double, a display value, a tie at the case's `dec`, or a double within
+    2^±30.
+- `ceil_b` and `floor_b` take `(x)` or `(x, base)`. `base` is absent, `nil`, one of 1, 2, 3, 5,
+  10, 100, 0.5, 0.25, 0.1, 0.01, 0 and −1, or any double or display value. The edges are the
+  float edges with every base, and `k · base` and `(k + 0.5) · base` with their neighbours.
+- `triangular` takes any double, like `math.*`.
+
+Behaviours the corpus pins down at `0ed218c5`:
+
+- `round` is `floor(x + 0.5)`, so ties go up: `round(-2.5)` is −2, `round(-0.5)` is +0, and
+  `round(0.49999999999999994)` is 1, because the sum rounds to 1.0. `roundSymmetric(-2.5)` is −3.
+- With `dec`, the rounding applies to `val · 10^dec`: `round(1.005, 2)` is 1 (the product is
+  100.49999999999999), `round(2.675, 2)` is 2.68 (the product rounds to 267.5), and
+  `round(-0.125, 2)` is −0.12. `round(MAX_FINITE, 2)` overflows to +inf, and a negative `dec`
+  rounds to tens or more: `round(2.5, -1)` is 0.
+- `floorSymmetric(val)` without `dec` returns **two** values, as `math.modf` does, because
+  `select(1, …)` keeps them all; so does `alwaysPositiveRound(val)`. With `dec`, the division
+  keeps one. Callers that assign the result see only the first. `floorSymmetric(-0.5)` is −0.
+- `ceil_b(0.3, 0.1)` is 0.30000000000000004 and `floor_b(0.3, 0.1)` is 0.2.
+
+**Runner.** The helper files use `l0-numerics.v1` unchanged, so the M0-15 L0 runner reads them
+like the primitive files. M0-15 needs one hook: the runner scores each `fn` separately, and
+reports a `fn` it has no implementation for as unimplemented rather than as a failure, so the
+helper files can land before `pob_math` implements them (M1-05).
 
 Its known limits:
 
