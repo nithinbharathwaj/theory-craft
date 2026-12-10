@@ -576,3 +576,134 @@ fn repro_passes_the_trace_producer() -> Result<()> {
     assert!(report.differences.is_empty(), "{:?}", report.differences);
     Ok(())
 }
+
+/// The JSON lines of `text`, checked to be in strictly ascending `id` order.
+fn records_by_id(text: &str) -> Result<Vec<Value>> {
+    let records: Vec<Value> = text
+        .lines()
+        .map(serde_json::from_str)
+        .collect::<serde_json::Result<_>>()?;
+    for pair in records.windows(2) {
+        assert!(
+            pair[0]["id"].as_str() < pair[1]["id"].as_str(),
+            "{}",
+            pair[1]["id"]
+        );
+    }
+    Ok(records)
+}
+
+type Lines = std::collections::BTreeMap<String, Value>;
+
+/// Runs `gen_l1` and checks its records; returns them by line.
+fn gen_l1_records() -> Result<Lines> {
+    let dir = emitted("gen_l1", &["L4"], &["parse.jsonl", "summary.json"])?;
+    let parse = records_by_id(&fs::read_to_string(dir.join("parse.jsonl"))?)?;
+    let summary: Value = serde_json::from_slice(&fs::read(dir.join("summary.json"))?)?;
+    assert_eq!(summary["records"], parse.len());
+    assert!(summary["special"].as_u64() > Some(0));
+    let keys = [
+        "extra",
+        "form",
+        "id",
+        "line",
+        "mods",
+        "origin",
+        "special_pattern",
+    ];
+    let mut lines = Lines::new();
+    for record in parse {
+        let map = record.as_object().context("a record is not an object")?;
+        let more: Vec<&str> = map
+            .keys()
+            .map(String::as_str)
+            .filter(|k| !keys.contains(k))
+            .collect();
+        assert!(more.is_empty() || more == ["order_dependent"], "{record}");
+        assert!(
+            record["mods"].is_array() || record["mods"].is_null(),
+            "{record}"
+        );
+        if !record["special_pattern"].is_null() {
+            assert!(
+                record["form"].is_null() && record["extra"].is_null(),
+                "{record}"
+            );
+        }
+        let line = record["line"].as_str().context("no line")?.to_owned();
+        lines.insert(line, record);
+    }
+    Ok(lines)
+}
+
+fn has_origin(record: &Value, origin: &str) -> bool {
+    record["origin"]
+        .as_array()
+        .is_some_and(|o| o.iter().any(|v| v == origin))
+}
+
+/// Every non-blank custom-mod line of the L4 fixtures is a fully parsed `fixture` line.
+fn check_fixture_lines(lines: &Lines) -> Result<()> {
+    for entry in fs::read_dir(repo_root()?.join("tests/crosscheck/fixtures/L4"))? {
+        let fixture: toml::Table = toml::from_str(&fs::read_to_string(entry?.path())?)?;
+        let text = fixture["config"]["custom_mods"]
+            .as_str()
+            .context("no custom_mods")?;
+        for line in text.lines().map(str::trim).filter(|line| !line.is_empty()) {
+            let record = lines
+                .get(line)
+                .with_context(|| format!("{line:?} is not in L1"))?;
+            assert!(has_origin(record, "fixture"), "{record}");
+            let mods = record["mods"].as_array().is_some_and(|m| !m.is_empty());
+            assert!(mods && record["extra"].is_null(), "{record}");
+        }
+    }
+    Ok(())
+}
+
+/// Runs `gen_l2` and checks each stat line against the L1 tree lines: it is one, or PoB parsed
+/// it only within a combination with the line before it.
+fn check_l2(lines: &Lines) -> Result<()> {
+    let dir = emitted("gen_l2", &[], &["nodes.jsonl", "summary.json"])?;
+    let nodes = records_by_id(&fs::read_to_string(dir.join("nodes.jsonl"))?)?;
+    let strings = |value: &Value| -> Vec<String> {
+        let items = value.as_array().into_iter().flatten();
+        items
+            .filter_map(|v| v.as_str().map(str::to_owned))
+            .collect()
+    };
+    for node in &nodes {
+        let stats = strings(&node["stats"]);
+        for line in &stats {
+            let tree = lines.get(line).is_some_and(|r| has_origin(r, "tree"));
+            let combined = || {
+                lines
+                    .keys()
+                    .any(|l| l.len() > line.len() && l.contains(line))
+            };
+            assert!(tree || combined(), "{line:?} is not in L1");
+        }
+        for line in strings(&node["unparsed"]) {
+            assert!(stats.contains(&line) && lines.contains_key(&line), "{node}");
+        }
+    }
+    let option = nodes.iter().find(|node| node["id"] == "node:10100/1");
+    assert_eq!(option.context("no option")?["mods"][0]["name"], "Str");
+    Ok(())
+}
+
+/// PLAN M1-12 at the pin: every non-blank custom-mod line of the active fixtures parses fully,
+/// every L2 stat line is covered by L1, and both producers reproduce over three fresh containers.
+#[test]
+#[ignore = "needs Docker and `cargo xtask pob fetch`; takes about 1 minute"]
+fn gen_l1_and_gen_l2_cover_the_tree_and_fixtures_and_reproduce() -> Result<()> {
+    let lines = gen_l1_records()?;
+    check_fixture_lines(&lines)?;
+    check_l2(&lines)?;
+    let root = repo_root()?;
+    let manifest = fs::read_to_string(root.join("harness/producers.toml"))?;
+    let producers = ["gen_l1".to_owned(), "gen_l2".to_owned()];
+    let report = compare(&root, &manifest, &producers, 3)?;
+    assert!(report.differences.is_empty(), "{:?}", report.differences);
+    Ok(())
+}
