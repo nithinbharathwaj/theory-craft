@@ -41,15 +41,20 @@ fn repo_root() -> Result<PathBuf> {
         .to_path_buf())
 }
 
-/// Runs the batch `script` after removing its output directory, checks that stdout lists
-/// exactly `paths`, and returns the output directory.
-fn emitted(script: &str, paths: &[&str]) -> Result<PathBuf> {
+/// Runs the batch `script` with `args` after removing its output directory, checks that stdout
+/// lists exactly `paths`, and returns the output directory.
+fn emitted(script: &str, args: &[&str], paths: &[&str]) -> Result<PathBuf> {
     let repo = repo_root()?;
     let dir = repo.join(".cache/harness").join(script);
     if dir.exists() {
         fs::remove_dir_all(&dir)?;
     }
-    let stdout = stdout_of(&["harness", "run", script], "")?;
+    let argv: Vec<&str> = ["harness", "run", script]
+        .iter()
+        .chain(args)
+        .copied()
+        .collect();
+    let stdout = stdout_of(&argv, "")?;
     let prefix = format!(".cache/harness/{script}/");
     let expected: Vec<String> = paths.iter().map(|path| format!("{prefix}{path}")).collect();
     assert_eq!(stdout.lines().collect::<Vec<_>>(), expected);
@@ -59,7 +64,7 @@ fn emitted(script: &str, paths: &[&str]) -> Result<PathBuf> {
 #[test]
 #[ignore = "needs Docker and `cargo xtask pob fetch`"]
 fn batch_hello_writes_json() -> Result<()> {
-    let dir = emitted("hello", &["hello.json"])?;
+    let dir = emitted("hello", &[], &["hello.json"])?;
     let value: serde_json::Value = serde_json::from_slice(&fs::read(dir.join("hello.json"))?)?;
     assert_eq!(value["ok"], true);
     assert_eq!(value["tree_version"], "0_5");
@@ -69,7 +74,7 @@ fn batch_hello_writes_json() -> Result<()> {
 #[test]
 #[ignore = "needs Docker and `cargo xtask pob fetch`"]
 fn test_canon_passes_every_case() -> Result<()> {
-    let dir = emitted("test_canon", &["result.json"])?;
+    let dir = emitted("test_canon", &[], &["result.json"])?;
     let text = fs::read_to_string(dir.join("result.json"))?;
     let value: serde_json::Value = serde_json::from_str(&text)?;
     assert_eq!(value["ok"], true, "{text}");
@@ -78,8 +83,36 @@ fn test_canon_passes_every_case() -> Result<()> {
 
 #[test]
 #[ignore = "needs Docker and `cargo xtask pob fetch`"]
+fn test_scenario_passes_every_case() -> Result<()> {
+    let dir = emitted("test_scenario", &[], &["result.json"])?;
+    let text = fs::read_to_string(dir.join("result.json"))?;
+    let value: serde_json::Value = serde_json::from_str(&text)?;
+    assert_eq!(value["ok"], true, "{text}");
+    Ok(())
+}
+
+#[test]
+#[ignore = "needs Docker and `cargo xtask pob fetch`"]
+fn golden_emits_the_build_files_of_a_fixture() -> Result<()> {
+    let files = ["build.xml.txt", "golden.json", "mods.json"];
+    let paths = files.map(|file| format!("L4/empty-warrior-l1/{file}"));
+    let paths: Vec<&str> = paths.iter().map(String::as_str).collect();
+    let dir = emitted("golden", &["L4/empty-warrior-l1.toml"], &paths)?;
+    let dir = dir.join("L4/empty-warrior-l1");
+    let golden: serde_json::Value = serde_json::from_slice(&fs::read(dir.join("golden.json"))?)?;
+    assert_eq!(golden["schema"], "golden-build.v1");
+    assert_eq!(golden["input"]["id"], "empty-warrior-l1");
+    assert_eq!(golden["main_skill"]["skill_id"], "MeleeUnarmedPlayer");
+    let mods: serde_json::Value = serde_json::from_slice(&fs::read(dir.join("mods.json"))?)?;
+    assert_eq!(mods["schema"], "golden-mods.v1");
+    assert!(fs::read_to_string(dir.join("build.xml.txt"))?.starts_with("<?xml"));
+    Ok(())
+}
+
+#[test]
+#[ignore = "needs Docker and `cargo xtask pob fetch`"]
 fn framed_output_reproduces_text_binary_and_empty_files() -> Result<()> {
-    let dir = emitted("emit_test", &["a.txt", "bin/bytes.bin", "empty.txt"])?;
+    let dir = emitted("emit_test", &[], &["a.txt", "bin/bytes.bin", "empty.txt"])?;
     assert_eq!(fs::read(dir.join("a.txt"))?, b"framed output\n");
     assert_eq!(
         fs::read(dir.join("bin/bytes.bin"))?,
@@ -198,7 +231,7 @@ fn dump_data_has_every_node_and_class() -> Result<()> {
         "nodes/part-000.jsonl",
         "manifest.json",
     ];
-    let dir = emitted("dump_data", &files)?;
+    let dir = emitted("dump_data", &[], &files)?;
     let read =
         |name: &str| -> Result<Value> { Ok(serde_json::from_slice(&fs::read(dir.join(name))?)?) };
 
@@ -241,7 +274,7 @@ fn dump_data_has_every_node_and_class() -> Result<()> {
     assert_eq!(names, expected);
     assert_eq!(manifest["counts"]["classes"], expected.len());
 
-    emitted("dump_data", &files)?;
+    emitted("dump_data", &[], &files)?;
     assert!(
         fs::read_to_string(dir.join("nodes/part-000.jsonl"))? == text,
         "node lines differ between two runs"
