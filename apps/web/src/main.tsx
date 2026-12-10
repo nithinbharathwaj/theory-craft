@@ -6,12 +6,19 @@ import { App } from "./app/App.tsx";
 import { spawnBrowserWorker } from "./engine/browserWorker.ts";
 import { createEngineClient } from "./engine/client.ts";
 import { BuildStoreProvider, createBuildStore } from "./stores/build.tsx";
+import { createPreferencesStore } from "./stores/preferences.ts";
 import "./styles/tokens.css";
 import "./styles/fonts.css";
 import "./styles/base.css";
 
 const root = document.getElementById("root");
 if (root === null) throw new Error("index.html has no #root element");
+
+createPreferencesStore({
+  storage: () => localStorage,
+  matchMedia: (query) => window.matchMedia(query),
+  root: document.documentElement,
+});
 
 const store = createBuildStore({ engine: createEngineClient({ spawn: spawnBrowserWorker }) });
 store.getState().startEngine().catch(reportError);

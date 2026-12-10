@@ -1,9 +1,11 @@
 import type { ReactNode } from "react";
-import { Link } from "react-router";
+import { Link, useMatch } from "react-router";
 
 import { SUPPORT_URL } from "../lib/supportUrl.ts";
 import { cx } from "../ui/cx.ts";
 import { ExternalLink } from "../ui/ExternalLink.tsx";
+import { Backdrop } from "../ui/fx/Backdrop.tsx";
+import glass from "../ui/glass.module.css";
 import styles from "./Shell.module.css";
 
 interface ShellProps {
@@ -12,20 +14,25 @@ interface ShellProps {
 }
 
 export function Shell({ status, children }: ShellProps) {
+  const onTree = useMatch("/b/:buildId/tree") !== null;
   return (
     <div className={styles.shell}>
+      <Backdrop hidden={onTree} />
       <a className={styles.skipLink} href="#main">
         Skip to content
       </a>
-      <header className={styles.topbar}>
-        <Link to="/" className={styles.wordmark}>
-          theory-craft
+      <header className={cx(styles.topbar, glass.glassChrome)}>
+        <Link to="/" className={styles.brand}>
+          <span className={styles.monogram} aria-hidden="true">
+            tc
+          </span>
+          <span className={styles.wordmark}>theory-craft</span>
         </Link>
       </header>
       <main id="main" tabIndex={-1} className={styles.main}>
         {children}
       </main>
-      <footer className={cx(styles.statusbar, "caption")}>
+      <footer className={cx(styles.statusbar, glass.glassChrome, "caption")}>
         <div className={styles.status}>{status}</div>
         <nav aria-label="Project" className={styles.links}>
           <Link to="/about">About</Link>
