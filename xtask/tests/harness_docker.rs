@@ -10,6 +10,7 @@ use std::thread;
 use std::time::Duration;
 
 use anyhow::{Context, Result};
+use serde_json::Value;
 
 fn xtask(args: &[&str], stdin: &str, env: &[(&str, &str)]) -> Result<(Output, u32)> {
     let mut child = Command::new(env!("CARGO_BIN_EXE_xtask"))
@@ -32,13 +33,18 @@ fn stdout_of(args: &[&str], stdin: &str) -> Result<String> {
     Ok(String::from_utf8(output.stdout)?)
 }
 
+/// The repository root.
+fn repo_root() -> Result<PathBuf> {
+    Ok(PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .parent()
+        .context("no repository root")?
+        .to_path_buf())
+}
+
 /// Runs the batch `script` after removing its output directory, checks that stdout lists
 /// exactly `paths`, and returns the output directory.
 fn emitted(script: &str, paths: &[&str]) -> Result<PathBuf> {
-    let repo = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .parent()
-        .context("no repository root")?
-        .to_path_buf();
+    let repo = repo_root()?;
     let dir = repo.join(".cache/harness").join(script);
     if dir.exists() {
         fs::remove_dir_all(&dir)?;
@@ -83,9 +89,103 @@ fn framed_output_reproduces_text_binary_and_empty_files() -> Result<()> {
     Ok(())
 }
 
-/// PLAN M1-01: the dump holds all 4,914 tree `0_5` nodes, once each, and every class; its manifest
-/// satisfies `dump-data-manifest.v0`; and a second run in a fresh container writes the same node
-/// bytes, so PoB's `linkedId` order (crosscheck.md §15) is stable.
+/// The mods at `path`, a mod path of the dump manifest in which `*` matches any one key or index.
+fn mods_at<'a>(value: &'a Value, path: &[&str], out: &mut Vec<&'a Value>) {
+    let Some((first, rest)) = path.split_first() else {
+        if value.get("name").is_some() && value.get("type").is_some() {
+            out.push(value);
+        }
+        return;
+    };
+    match (value, *first) {
+        (Value::Object(map), "*") => map.values().for_each(|v| mods_at(v, rest, out)),
+        (Value::Array(items), "*") => items.iter().for_each(|v| mods_at(v, rest, out)),
+        (Value::Object(map), key) => {
+            if let Some(v) = map.get(key) {
+                mods_at(v, rest, out);
+            }
+        }
+        _ => {}
+    }
+}
+
+/// Parses the node lines and checks their ids, the §15 counts at the pin and spot node 4.
+fn check_nodes(text: &str) -> Result<Vec<Value>> {
+    let nodes: Vec<Value> = text
+        .lines()
+        .map(serde_json::from_str)
+        .collect::<Result<_, _>>()?;
+    let ids: Vec<u64> = nodes
+        .iter()
+        .filter_map(|node| node["id"].as_u64())
+        .collect();
+    assert_eq!(ids.len(), 4914);
+    assert!(
+        ids.windows(2).all(|pair| pair[0] < pair[1]),
+        "ids not ascending"
+    );
+    let count = |field: &str| {
+        nodes
+            .iter()
+            .filter(|node| node.get(field).is_some())
+            .count()
+    };
+    let flagged = |field: &str| nodes.iter().filter(|node| node[field] == true).count();
+    assert_eq!(count("keystoneMod"), 33);
+    assert_eq!(count("options"), 371);
+    assert_eq!(flagged("unknown"), 217);
+    assert_eq!(flagged("extra"), 283);
+    let mod_list_len: usize = nodes
+        .iter()
+        .filter_map(|node| node["modList"].as_array())
+        .map(Vec::len)
+        .sum();
+    assert_eq!(mod_list_len, 5688);
+
+    // Node 4: its only mod, and PoB's x/y exactly as canon writes them (%.17g).
+    let node4 = text
+        .lines()
+        .find(|line| line.contains(r#""id":4,"#))
+        .context("no node 4")?;
+    let node4_value: Value = serde_json::from_str(node4)?;
+    assert_eq!(node4_value["modList"][0]["name"], "EnemyShockChance");
+    assert!(
+        node4.ends_with(r#""x":3249.4099999999999,"y":4552.8199999999997}"#),
+        "{node4}"
+    );
+    Ok(nodes)
+}
+
+/// Checks the manifest against its schema and that each of its node mod paths finds a mod.
+fn check_manifest(manifest: &Value, nodes: &[Value]) -> Result<()> {
+    assert_eq!(manifest["counts"]["nodes"], 4914);
+    let schema: Value = serde_json::from_slice(&fs::read(
+        repo_root()?.join("tests/crosscheck/schema/dump-data-manifest.v0.json"),
+    )?)?;
+    let validator = jsonschema::validator_for(&schema)?;
+    let errors: Vec<String> = validator
+        .iter_errors(manifest)
+        .map(|err| err.to_string())
+        .collect();
+    assert!(errors.is_empty(), "{errors:?}");
+    for path in manifest["mod_paths"]["nodes"]
+        .as_array()
+        .context("no node mod paths")?
+    {
+        let path = path.as_str().context("mod path is not a string")?;
+        let segments: Vec<&str> = path.split('/').skip(1).collect();
+        let mut found = Vec::new();
+        nodes
+            .iter()
+            .for_each(|node| mods_at(node, &segments, &mut found));
+        assert!(!found.is_empty(), "no mod at {path}");
+    }
+    Ok(())
+}
+
+/// PLAN M1-01 at the pin: every tree `0_5` node and class, the content counts of crosscheck.md
+/// §15, a schema-valid manifest whose mod paths each find mods, and byte-identical node lines from
+/// a second run in a fresh container.
 #[test]
 #[ignore = "needs Docker and `cargo xtask pob fetch`"]
 fn dump_data_has_every_node_and_class() -> Result<()> {
@@ -99,32 +199,26 @@ fn dump_data_has_every_node_and_class() -> Result<()> {
         "manifest.json",
     ];
     let dir = emitted("dump_data", &files)?;
-    let read = |name: &str| -> Result<serde_json::Value> {
-        Ok(serde_json::from_slice(&fs::read(dir.join(name))?)?)
-    };
+    let read =
+        |name: &str| -> Result<Value> { Ok(serde_json::from_slice(&fs::read(dir.join(name))?)?) };
 
-    let nodes = fs::read(dir.join("nodes/part-000.jsonl"))?;
-    let mut ids = Vec::new();
-    for line in std::str::from_utf8(&nodes)?.lines() {
-        let node: serde_json::Value = serde_json::from_str(line)?;
-        ids.push(node["id"].as_u64().context("node without an integer id")?);
+    let text = fs::read_to_string(dir.join("nodes/part-000.jsonl"))?;
+    let nodes = check_nodes(&text)?;
+    let enums = read("enums.json")?;
+    for table in ["ModFlag", "KeywordFlag"] {
+        assert!(
+            enums[table].as_object().is_some_and(|map| !map.is_empty()),
+            "{table} is empty"
+        );
     }
-    assert_eq!(ids.len(), 4914);
     assert!(
-        ids.windows(2).all(|pair| pair[0] < pair[1]),
-        "ids not ascending"
+        read("constants.json")?
+            .as_object()
+            .is_some_and(|map| !map.is_empty())
     );
+
     let manifest = read("manifest.json")?;
-    assert_eq!(manifest["counts"]["nodes"], 4914);
-    let schema: serde_json::Value = serde_json::from_slice(&fs::read(
-        dir.join("../../../tests/crosscheck/schema/dump-data-manifest.v0.json"),
-    )?)?;
-    let validator = jsonschema::validator_for(&schema)?;
-    let errors: Vec<String> = validator
-        .iter_errors(&manifest)
-        .map(|err| err.to_string())
-        .collect();
-    assert!(errors.is_empty(), "{errors:?}");
+    check_manifest(&manifest, &nodes)?;
 
     let classes = read("classes.json")?;
     let mut names: Vec<&str> = classes["classes"]
@@ -149,7 +243,7 @@ fn dump_data_has_every_node_and_class() -> Result<()> {
 
     emitted("dump_data", &files)?;
     assert!(
-        fs::read(dir.join("nodes/part-000.jsonl"))? == nodes,
+        fs::read_to_string(dir.join("nodes/part-000.jsonl"))? == text,
         "node lines differ between two runs"
     );
     Ok(())
