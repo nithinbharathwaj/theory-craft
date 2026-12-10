@@ -249,6 +249,20 @@ do
 		vectors[i] = { row[1], { [row[2]] = 1 }, '{"' .. row[3] .. '":1}' }
 	end
 	nested_vectors("key", vectors)
+	-- encode_key gives the same component, before JSON escaping, for one typed path.
+	for _, row in ipairs(keys) do
+		if not row[2]:find("\t", 1, true) then
+			expect_bytes("key", "encode_key: " .. row[1], function()
+				return canon.encode_key(row[2])
+			end, row[3])
+		end
+	end
+	expect_bytes("key", "encode_key: integer", function()
+		return canon.encode_key(-12)
+	end, "#-12")
+	expect_bytes("key", "encode_key: no encoding", function()
+		return tostring(canon.encode_key(1.5))
+	end, "nil")
 end
 
 -- Tables: canon_vectors.rs, canon_value_and_table_vectors_match_exactly ---------------------------
