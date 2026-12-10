@@ -156,8 +156,10 @@ fn exposure(
 }
 
 /// Reports `perform.main_skill_conditions` unsupported when a mod of the actor or of its enemy
-/// has a `Condition` or `ActorCondition` tag that reads an undecided condition. A tag that reads
-/// the enemy's own condition of the same name is counted too.
+/// has a `Condition` or `ActorCondition` tag that reads one of the actor's undecided conditions:
+/// a `Condition` tag or an `ActorCondition` tag without an actor on the actor's own mods, or an
+/// `ActorCondition` tag whose actor link reaches the actor. A mod nested in a value is applied to
+/// an actor its consumer chooses, so any such tag in it counts.
 pub(super) fn report_read(
     ctx: &mut StageCtx<'_>,
     db: Db,
@@ -168,13 +170,17 @@ pub(super) fn report_read(
     }
     let enemy = ctx.state().resolve(db.actor, ActorLink::Enemy);
     let actors = [Some(db.actor), enemy.filter(|enemy| *enemy != db.actor)];
-    for actor in actors.into_iter().flatten() {
-        let store = ctx.state().mod_db(actor)?;
+    for owner in actors.into_iter().flatten() {
+        let reach = Reach {
+            own: owner == db.actor,
+            links: ActorLink::ALL.map(|link| ctx.state().resolve(owner, link) == Some(db.actor)),
+        };
+        let store = ctx.state().mod_db(owner)?;
         let read = ctx.query(|world, budget| {
             for (_, bucket) in world.buckets(store)? {
                 for modifier in bucket {
                     budget.charge_iter(Counter::ModEvals, 1)?;
-                    if reads(modifier, &undecided.0) {
+                    if reach.reads(modifier, &undecided.0) {
                         return Ok(true);
                     }
                 }
@@ -189,24 +195,50 @@ pub(super) fn report_read(
     Ok(())
 }
 
-/// Whether `modifier`, or a mod nested in its value, has a tag that reads one of `vars`.
-fn reads(modifier: &Modifier, vars: &[VarId]) -> bool {
-    let mut next = Some(modifier);
-    while let Some(modifier) = next {
-        let tags = modifier.tags.iter().filter_map(|tag| match &tag.kind {
-            TagKind::Condition(tag) => Some(&tag.vars),
-            TagKind::ActorCondition(tag) => tag.vars.as_ref(),
-            _ => None,
-        });
-        if tags.flat_map(names).any(|var| vars.contains(var)) {
-            return true;
+/// Which condition tags on one actor's mods read the stage's actor: its own `Condition` tags
+/// when it is that actor, and its `ActorCondition` tags whose link, by position in
+/// [`ActorLink::ALL`], reaches that actor.
+struct Reach {
+    own: bool,
+    links: [bool; ActorLink::ALL.len()],
+}
+
+impl Reach {
+    /// Whether `modifier`, or a mod nested in its value, has a tag that reads one of `vars` on
+    /// the stage's actor.
+    fn reads(&self, modifier: &Modifier, vars: &[VarId]) -> bool {
+        let mut next = Some(modifier);
+        let mut nested = false;
+        while let Some(modifier) = next {
+            let tags = modifier.tags.iter().filter_map(|tag| match &tag.kind {
+                TagKind::Condition(tag) => (nested || self.own).then_some(&tag.vars),
+                TagKind::ActorCondition(tag) => {
+                    let reaches = match tag.actor {
+                        None => self.own,
+                        Some(link) => self.reaches(link),
+                    };
+                    (nested || reaches).then_some(tag.vars.as_ref()).flatten()
+                }
+                _ => None,
+            });
+            if tags.flat_map(names).any(|var| vars.contains(var)) {
+                return true;
+            }
+            nested = true;
+            next = match &modifier.value {
+                ModValue::Table(table) => table.nested_mod(),
+                _ => None,
+            };
         }
-        next = match &modifier.value {
-            ModValue::Table(table) => table.nested_mod(),
-            _ => None,
-        };
+        false
     }
-    false
+
+    fn reaches(&self, link: ActorLink) -> bool {
+        ActorLink::ALL
+            .iter()
+            .zip(self.links)
+            .any(|(each, reaches)| *each == link && reaches)
+    }
 }
 
 fn names(vars: &VarSet) -> &[VarId] {
