@@ -541,19 +541,21 @@ Defined in §7.
 - **The `golden` script** (`cargo xtask harness run golden L4/<id>.toml`, argument type
   `fixture`) builds one fixture and emits `build.xml.txt`, `golden.json` and `mods.json` under
   `.cache/harness/golden/L4/<id>/`. Nothing it writes is committed directly.
-- **Regeneration** (`cargo xtask crosscheck regen --level L4`) is a maintainer action:
+- **Regeneration** (`cargo xtask crosscheck regen --level L4`) is a maintainer action. It runs the
+  container producer `golden` (step 1) and then the two host producers of §10:
+  `cargo xtask crosscheck install --level L4` (steps 2 and 3) and `cargo xtask crosscheck manifest`
+  (step 4), each of which can also run alone:
   1. it clears `.cache/harness/golden/` and runs `golden` once per `active` L4 fixture of
      `fixtures-inventory/fixtures.toml`, in id order;
-  2. it validates every output: `golden.json` against `golden-build.v1` and `mods.json` against
-     `golden-mods.v1`, both in their exact canonical bytes (§5.1, §5.2); in both, `input` must
-     name the fixture with the sha256 of its canonical form (§4.1), and `pob` must equal the pin;
-     `build.xml` must start with PoB's XML header;
+  2. `install` validates the cached output of every active L4 fixture: `golden.json` against
+     `golden-build.v1` and `mods.json` against `golden-mods.v1`, both in their exact canonical bytes
+     (§5.1, §5.2); in both, `input` must name the fixture with the sha256 of its canonical form
+     (§4.1), and `pob` must equal the pin; `build.xml` must start with PoB's XML header;
   3. only when every fixture passed, it checks that no directory on the way to
      `tests/crosscheck/golden/L4/` is a symlink and that the directory holds nothing but fixture
      directories of regular files, then writes each file to a new temporary file beside it and
      renames it into place, and removes the directories of fixtures that are no longer active;
-  4. it writes `golden/MANIFEST.json` last (`cargo xtask crosscheck manifest` does this step
-     alone).
+  4. `manifest` writes `golden/MANIFEST.json` last.
 
   Everything it writes is under locked paths (§1), so a regeneration PR needs an inventory
   approval (§14.3). Goldens are never edited by hand.
@@ -1436,7 +1438,7 @@ since = "M0-10"
 [[producer]]
 name = "golden-regen"
 kind = "host"
-command = "crosscheck regen --level L4"
+command = "crosscheck install --level L4"
 outputs = ["tests/crosscheck/golden/L4/"]
 since = "M0-10"
 
@@ -1452,9 +1454,9 @@ since = "M0-10"
   directory ends in `/`.
 - A container producer writes only through the framed stream (§2), so its `outputs` must lie under
   its script's `outputs` in `scripts.toml`; a unit test checks this.
-- Host producers turn container outputs into committed paths: `golden-regen` validates the
-  `golden` outputs and copies them into `tests/crosscheck/golden/L4/`, renaming `build.xml.txt` to
-  `build.xml` (§5.4).
+- Host producers turn container outputs into committed paths: `golden-regen`
+  (`crosscheck install --level L4`) validates the `golden` outputs and copies them into
+  `tests/crosscheck/golden/L4/`, renaming `build.xml.txt` to `build.xml` (§5.4).
 - Producers of uncommitted cache data under `.cache/harness/` that a later stage reads (for
   example `dump_data` and `gen_numerics`) are listed too.
 - A host command that writes under `tests/crosscheck/` is a host producer, for example
