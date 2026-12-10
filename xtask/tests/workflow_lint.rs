@@ -269,6 +269,24 @@ fn downloads_by_id(with: &Yaml) -> bool {
         && (digest.is_badvalue() || digest.as_str() == Some("error"))
 }
 
+fn id_check(step: &Yaml) -> Option<(&str, Option<&str>)> {
+    let keys = ["name", "if", "env", "run"];
+    let only_keys = entries(step).iter().all(|(key, _)| keys.contains(key));
+    let [("ARTIFACT_ID", id)] = entries(&step["env"])[..] else {
+        return None;
+    };
+    if !only_keys || step["run"].as_str() != Some(ID_CHECK) {
+        return None;
+    }
+    let when = &step["if"];
+    let when = if when.is_badvalue() {
+        None
+    } else {
+        Some(when.as_str()?)
+    };
+    Some((id.as_str()?, when))
+}
+
 fn allowed_command(run: &str) -> bool {
     if run == SUMMARY_SCRIPT {
         return true;
@@ -333,9 +351,7 @@ fn lint_job(ctx: &JobCtx<'_>, out: &mut Vec<Violation>) {
         let run = step["run"].as_str().unwrap_or_default();
         let git_fetch = run.contains("git") && run.split_whitespace().any(|word| word == "fetch");
         fetched |= action(step) == Some("actions/download-artifact") || git_fetch;
-        if run == ID_CHECK {
-            checked_ids.extend(step["env"]["ARTIFACT_ID"].as_str());
-        }
+        checked_ids.extend(id_check(step));
     }
 }
 
@@ -343,7 +359,7 @@ fn lint_step(
     ctx: &JobCtx<'_>,
     step: &Yaml,
     fetched: bool,
-    checked_ids: &[&str],
+    checked_ids: &[(&str, Option<&str>)],
     out: &mut Vec<Violation>,
 ) {
     let with = &step["with"];
@@ -361,7 +377,13 @@ fn lint_step(
             if pr_artifact && with["skip-decompress"].as_bool() != Some(true) {
                 ctx.flag(out, Violation::DecompressesPrArtifact);
             }
-            if pr_artifact && !ids.is_some_and(|ids| checked_ids.contains(&ids)) {
+            let condition = step["if"].as_str();
+            let checked = ids.is_some_and(|ids| {
+                checked_ids
+                    .iter()
+                    .any(|&(id, when)| id == ids && when.is_none_or(|when| Some(when) == condition))
+            });
+            if pr_artifact && !checked {
                 ctx.flag(out, Violation::UncheckedArtifactId);
             }
         }
@@ -930,7 +952,7 @@ jobs: {}
 }
 
 #[test]
-fn lint_gate_finds_planted_environment_bypass_and_id_violations() {
+fn lint_gate_finds_planted_environment_and_head_checkout_violations() {
     let fetch = "      - run: git -c core.hooksPath=/dev/null fetch --no-tags --quiet origin \"$HEAD_SHA\"\n";
     assert_found(&[
         (
@@ -968,6 +990,12 @@ fn lint_gate_finds_planted_environment_bypass_and_id_violations() {
             ),
             vec![Violation::UnlistedCommand(name("coverage-base"))],
         ),
+    ]);
+}
+
+#[test]
+fn lint_gate_finds_planted_artifact_id_violations() {
+    assert_found(&[
         (
             "an unchecked candidate artifact id",
             planted_in(
@@ -980,6 +1008,36 @@ fn lint_gate_finds_planted_environment_bypass_and_id_violations() {
                 Violation::UnlistedCommand(name("collect")),
                 Violation::UncheckedArtifactId(name("collect")),
             ],
+        ),
+        (
+            "an id check that never runs",
+            planted_in(
+                GATE,
+                "collect",
+                "      - name: Check the artifact id from build-candidate\n",
+                "      - name: Check the artifact id from build-candidate\n        if: false\n",
+            ),
+            vec![Violation::UncheckedArtifactId(name("collect"))],
+        ),
+        (
+            "an id check whose failure is ignored",
+            planted_in(
+                GATE,
+                "collect",
+                "      - name: Check the artifact id from build-candidate\n",
+                "      - name: Check the artifact id from build-candidate\n        continue-on-error: true\n",
+            ),
+            vec![Violation::UncheckedArtifactId(name("collect"))],
+        ),
+        (
+            "an id check under another condition than its download",
+            planted_in(
+                GATE,
+                "evaluate",
+                "        if: ${{ needs.coverage-candidate.outputs.artifact-id != '' }}\n        env:\n",
+                "        if: ${{ needs.plan.outputs.artifact-id != '' }}\n        env:\n",
+            ),
+            vec![Violation::UncheckedArtifactId(name("evaluate"))],
         ),
     ]);
 }
