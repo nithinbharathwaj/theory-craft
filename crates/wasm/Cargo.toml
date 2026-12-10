@@ -25,7 +25,9 @@ wasm-bindgen = "0.2.130"
 
 [dev-dependencies]
 serde_json.workspace = true
+tc-crosscheck.workspace = true
 tc-moddb.workspace = true
+toml.workspace = true
 
 [target.'cfg(target_arch = "wasm32")'.dev-dependencies]
 wasm-bindgen-test = "0.3.80"

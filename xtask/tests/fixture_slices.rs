@@ -87,7 +87,7 @@ fn fixture_slices() -> Result<BTreeMap<String, Value>> {
 #[test]
 fn the_m1_fixture_slices_exist() -> Result<()> {
     let slices = fixture_slices()?;
-    for name in ["M1-17", "M1-18", "M1-19", "M1-20", "M1-23"] {
+    for name in ["M1-17", "M1-18", "M1-19", "M1-20", "M1-23", "M1-23-smoke"] {
         assert!(slices.contains_key(name), "{name}");
     }
     Ok(())
@@ -115,6 +115,30 @@ fn m1_23_is_the_union_of_the_m1_stage_slices() -> Result<()> {
     }
     let setup = stages.iter().any(|slice| slice["setup_mods"] == true);
     assert_eq!(wasm["setup_mods"] == true, setup, "setup_mods");
+    Ok(())
+}
+
+#[test]
+fn m1_23_smoke_is_five_m1_23_fixtures_with_its_assertions() -> Result<()> {
+    let slices = fixture_slices()?;
+    let wasm = slices.get("M1-23").context("no M1-23")?;
+    let smoke = slices.get("M1-23-smoke").context("no M1-23-smoke")?;
+    let fixtures = union(&[smoke], "fixtures")?;
+    assert_eq!(fixtures.len(), 5, "{fixtures:?}");
+    assert!(
+        fixtures.is_subset(&union(&[wasm], "fixtures")?),
+        "{fixtures:?}"
+    );
+    for field in [
+        "mode",
+        "actors",
+        "keys",
+        "exact_keys",
+        "absent_keys",
+        "setup_mods",
+    ] {
+        assert_eq!(smoke[field], wasm[field], "{field}");
+    }
     Ok(())
 }
 
