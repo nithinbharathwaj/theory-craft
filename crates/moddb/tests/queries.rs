@@ -64,8 +64,13 @@ impl Chain {
     }
 
     fn sum(&self, cfg: &QueryCfg, names: &[&str]) -> Result<f64, Error> {
-        self.world
-            .sum(self.leaf(), ModKind::Base, cfg, &mod_names(names))
+        self.world.sum(
+            self.leaf(),
+            ModKind::Base,
+            cfg,
+            &mod_names(names),
+            &mut budget(),
+        )
     }
 }
 
@@ -197,9 +202,12 @@ fn flag_stops_at_the_first_true_value_before_a_crash_case() {
         .add(0, "Onslaught FLAG true")
         .add(0, "Phasing FLAG true");
     let flag = |names| {
-        chain
-            .world
-            .flag(chain.leaf(), &sourced("Tree"), &mod_names(names))
+        chain.world.flag(
+            chain.leaf(),
+            &sourced("Tree"),
+            &mod_names(names),
+            &mut budget(),
+        )
     };
     assert_eq!(flag(&["Onslaught"]), Ok(true));
     assert_eq!(flag(&["Phasing"]), Err(Error::SourcelessMod));
@@ -211,7 +219,11 @@ fn flag_ignores_the_source_only_in_a_mod_db() {
     chain.add(0, "Onslaught FLAG true Item:1");
     let mut cfg = sourced("Tree");
     cfg.ignore_source_in_conditions = true;
-    let flag = |chain: &Chain, at| chain.world.flag(at, &cfg, &mod_names(&["Onslaught"]));
+    let flag = |chain: &Chain, at| {
+        chain
+            .world
+            .flag(at, &cfg, &mod_names(&["Onslaught"]), &mut budget())
+    };
     assert_eq!(flag(&chain, chain.stores[0]), Ok(true));
     chain
         .add(1, "Onslaught FLAG true Item:1")
@@ -225,7 +237,11 @@ fn more_keeps_the_highest_precision_for_later_names() {
     chain
         .add(0, "Reservation MORE 33")
         .add(0, "Damage MORE 0.4");
-    let more = |names| chain.world.more(chain.leaf(), &none(), &mod_names(names));
+    let more = |names| {
+        chain
+            .world
+            .more(chain.leaf(), &none(), &mod_names(names), &mut budget())
+    };
     assert_eq!(more(&["Reservation", "Damage"]), Ok(1.3353));
     assert_eq!(more(&["Damage", "Reservation"]), Ok(1.33));
 }
@@ -239,7 +255,9 @@ fn more_starts_each_store_without_a_precision() {
             .add(index, "Reservation MORE 33");
     }
     let names = mod_names(&["Damage", "Reservation"]);
-    let more = chain.world.more(chain.leaf(), &none(), &names);
+    let more = chain
+        .world
+        .more(chain.leaf(), &none(), &names, &mut budget());
     assert_eq!(more, Ok(1.33 * 1.33));
 }
 
@@ -251,9 +269,12 @@ fn more_reads_false_as_zero_only_in_a_mod_db() {
     ] {
         let mut chain = Chain::new(&[class]);
         chain.add(0, "Damage MORE false");
-        let more = chain
-            .world
-            .more(chain.leaf(), &none(), &mod_names(&["Damage"]));
+        let more = chain.world.more(
+            chain.leaf(),
+            &none(),
+            &mod_names(&["Damage"]),
+            &mut budget(),
+        );
         assert_eq!(more, want, "{class:?}");
     }
 }
@@ -271,6 +292,7 @@ fn tabulate_drops_false_and_zero_values_except_zero_overrides() {
         KindFilter::Any,
         &none(),
         &mod_names(&["Life"]),
+        &mut budget(),
     );
     let kept: Vec<_> = rows
         .unwrap()
@@ -295,7 +317,7 @@ fn list_keeps_true_values_in_traversal_order_through_the_parent() {
         .add(0, "Other LIST true");
     let list = chain
         .world
-        .list(chain.leaf(), &none(), &mod_names(&["Aura"]));
+        .list(chain.leaf(), &none(), &mod_names(&["Aura"]), &mut budget());
     let got: Vec<ModValue> = list.unwrap().into_iter().map(Cow::into_owned).collect();
     let want = [
         ModValue::Str("a".into()),
@@ -308,7 +330,11 @@ fn list_keeps_true_values_in_traversal_order_through_the_parent() {
 #[test]
 fn max_ignores_non_positive_values_and_rejects_strings() {
     let mut chain = Chain::new(&[ModDb]);
-    let max = |chain: &Chain| chain.world.max(chain.leaf(), &none(), &mod_names(&["Cap"]));
+    let max = |chain: &Chain| {
+        chain
+            .world
+            .max(chain.leaf(), &none(), &mod_names(&["Cap"]), &mut budget())
+    };
     chain.add(0, "Cap MAX -3");
     assert_eq!(max(&chain), Ok(None));
     chain.add(0, "Cap MAX 4").add(0, "Cap MAX 2");
@@ -331,7 +357,11 @@ fn combine_runs_the_query_for_each_type() {
         chain.add(0, &format!("Life {spec}"));
     }
     let names = mod_names(&["Life"]);
-    let combine = |kind| chain.world.combine(chain.leaf(), kind, &none(), &names);
+    let combine = |kind| {
+        chain
+            .world
+            .combine(chain.leaf(), kind, &none(), &names, &mut budget())
+    };
     let seven = ModValue::Number(7.0);
     let a = ModValue::Str("a".into());
     let cases = [
@@ -366,16 +396,16 @@ fn sum_positive_and_negative_split_the_tabulated_values() {
     let world = &chain.world;
     let leaf = chain.leaf();
     assert_eq!(
-        world.sum_positive(leaf, ModKind::Inc, &none(), &life),
+        world.sum_positive(leaf, ModKind::Inc, &none(), &life, &mut budget()),
         Ok(16.0)
     );
     assert_eq!(
-        world.sum_negative(leaf, ModKind::Inc, &none(), &life),
+        world.sum_negative(leaf, ModKind::Inc, &none(), &life, &mut budget()),
         Ok(-6.0)
     );
     chain.add(0, r#"Life INC "5""#);
     let world = &chain.world;
-    let positive = world.sum_positive(chain.leaf(), ModKind::Inc, &none(), &life);
+    let positive = world.sum_positive(chain.leaf(), ModKind::Inc, &none(), &life, &mut budget());
     assert_eq!(positive, Err(not_a_number(Operation::SumPositive)));
 }
 
@@ -384,7 +414,9 @@ fn condition_gives_true_false_or_nil_as_pob_does() {
     let mut chain = Chain::new(&[ModDb; 2]);
     let var = VarId::from_pob("Shocked");
     let condition = |chain: &Chain, cfg: &QueryCfg, lookup| {
-        chain.world.condition(chain.leaf(), &var, cfg, lookup)
+        chain
+            .world
+            .condition(chain.leaf(), &var, cfg, lookup, &mut budget())
     };
     assert_eq!(condition(&chain, &none(), ModLookup::VarsAndMods), Ok(None));
     assert_eq!(
@@ -420,9 +452,13 @@ fn condition_gives_true_false_or_nil_as_pob_does() {
 fn multiplier_adds_own_inherited_and_mod_values_unless_overridden() {
     let mut chain = Chain::new(&[ModDb; 2]);
     let multiplier = |chain: &Chain, var: &str, lookup| {
-        chain
-            .world
-            .multiplier(chain.leaf(), &VarId::from_pob(var), &none(), lookup)
+        chain.world.multiplier(
+            chain.leaf(),
+            &VarId::from_pob(var),
+            &none(),
+            lookup,
+            &mut budget(),
+        )
     };
     chain
         .world
@@ -510,15 +546,23 @@ fn queries_fail_closed_on_tags_and_more_than_eight_names() {
         .add_mod(chain.leaf(), tagged.clone(), &mut budget())
         .unwrap();
     let has_mod = |names: &[&str]| {
-        chain
-            .world
-            .has_mod(chain.leaf(), ModKind::Base, &none(), &mod_names(names))
+        chain.world.has_mod(
+            chain.leaf(),
+            ModKind::Base,
+            &none(),
+            &mod_names(names),
+            &mut budget(),
+        )
     };
     let deferred = Err(Error::UnknownTag {
         problem: TagProblem::Deferred,
     });
     assert_eq!(chain.sum(&none(), &["Life"]), deferred);
-    let eval_mod = |modifier| chain.world.eval_mod(chain.leaf(), modifier, &none());
+    let eval_mod = |modifier| {
+        chain
+            .world
+            .eval_mod(chain.leaf(), modifier, &none(), &mut budget())
+    };
     assert_eq!(eval_mod(&tagged), deferred.map(|_: f64| None));
     let untagged = new_mod("Life BASE 2");
     let want = Cow::Borrowed(&ModValue::Number(2.0));
@@ -591,7 +635,7 @@ fn calc_val_of_a_zero_base_is_positive_zero() {
         .add(0, r#"Life BASE {"$f":"-0"}"#)
         .add(0, "Life INC 50");
     let life = name("Life");
-    let val = |chain: &Chain| calc_val(&chain.world, chain.leaf(), &life, &none());
+    let val = |chain: &Chain| calc_val(&chain.world, chain.leaf(), &life, &none(), &mut budget());
     assert_eq!(val(&chain).unwrap().to_bits(), 0);
     chain.add(0, "Life BASE 10");
     assert_eq!(val(&chain), Ok(15.0));

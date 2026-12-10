@@ -10,7 +10,9 @@ use tc_core::model::{
 
 use crate::scale::{power_of_ten, round_to_hundredths};
 use crate::store::{EntryRef, Map, Store, StoreClass};
-use crate::tags::{self, Depth, GlobalLimits};
+use tc_core::budget::RequestBudget;
+
+use crate::tags::{self, Depth, GlobalLimits, metered};
 use crate::value::{arithmetic, lua_eq, truthy};
 use crate::{Error, Operation, StoreId, World};
 
@@ -152,37 +154,41 @@ struct Filter<'q> {
     kind: KindFilter,
     cfg: &'q QueryCfg,
     rule: fn(StoreClass, &QueryCfg) -> SourceRule,
-    depth: Depth,
+    depth: Depth<'q>,
 }
 
 // Behaviour reference: Classes/ModDB.lua SumInternal, FlagInternal (the match conditions);
 // Classes/ModList.lua SumInternal, FlagInternal; Data/Global.lua MatchKeywordFlags, AND64,
 // NOT64 @ 0ed218c5
-impl Filter<'_> {
-    fn new(kind: KindFilter, cfg: &QueryCfg) -> Filter<'_> {
+impl<'q> Filter<'q> {
+    fn new(kind: KindFilter, cfg: &'q QueryCfg, depth: Depth<'q>) -> Self {
         Filter {
             kind,
             cfg,
             rule: |_, _| SourceRule::Category,
-            depth: Depth::ROOT,
+            depth,
         }
     }
 
     /// The entries of `store` named `name` that pass, in order. A crash case ends in an error.
+    /// Every mod the scan reads is charged before it starts; a charge that fails is the only
+    /// item.
     fn visit<'s>(
         &self,
         store: &'s Store,
         name: &ModName,
     ) -> impl Iterator<Item = Result<EntryRef<'s>, Error>> {
         let rule = (self.rule)(store.mods.class(), self.cfg);
-        store
-            .mods
-            .named(name)
-            .filter_map(move |entry| match self.admits(entry.modifier, rule) {
+        let charged = self.depth.charge(store.mods.scan_len(name));
+        let entries = charged.is_ok().then(|| store.mods.named(name));
+        let entries = entries.into_iter().flatten().filter_map(move |entry| {
+            match self.admits(entry.modifier, rule) {
                 Ok(true) => Some(Ok(entry)),
                 Ok(false) => None,
                 Err(error) => Some(Err(error)),
-            })
+            }
+        });
+        charged.err().map(Err).into_iter().chain(entries)
     }
 
     /// PoB's test, in PoB's order: type, flags, keyword flags, then source.
@@ -284,7 +290,7 @@ impl World {
         cfg: &QueryCfg,
         modifier: &'m Modifier,
         limits: Option<&mut GlobalLimits<'m>>,
-        depth: Depth,
+        depth: Depth<'_>,
     ) -> Result<Option<Cow<'m, ModValue>>, Error> {
         if modifier.tags.is_empty() {
             Ok(Some(Cow::Borrowed(&modifier.value)))
@@ -311,8 +317,9 @@ impl World {
         kind: ModKind,
         cfg: &QueryCfg,
         names: &[ModName],
+        budget: &mut RequestBudget,
     ) -> Result<f64, Error> {
-        self.sum_at(store, kind, cfg, names, Depth::ROOT)
+        metered(budget, |depth| self.sum_at(store, kind, cfg, names, depth))
     }
 
     fn sum_at(
@@ -321,15 +328,14 @@ impl World {
         kind: ModKind,
         cfg: &QueryCfg,
         names: &[ModName],
-        depth: Depth,
+        depth: Depth<'_>,
     ) -> Result<f64, Error> {
         let filter = Filter {
             rule: |class, _| match class {
                 StoreClass::ModDb => SourceRule::CategoryOrWhole,
                 StoreClass::ModList => SourceRule::Category,
             },
-            depth,
-            ..Filter::new(KindFilter::Only(kind), cfg)
+            ..Filter::new(KindFilter::Only(kind), cfg, depth)
         };
         self.sum_from(store, self.store(store)?, checked(names)?, &filter)
     }
@@ -374,8 +380,24 @@ impl World {
     /// As [`sum`](Self::sum); a ModList also fails on a `false` value, which a ModDB reads as 0.
     // Behaviour reference: Classes/ModDB.lua MoreInternal, MoreInternalMulti; Classes/ModList.lua
     // MoreInternal, MoreInternalMulti; Modules/Common.lua round @ 0ed218c5
-    pub fn more(&self, store: StoreId, cfg: &QueryCfg, names: &[ModName]) -> Result<f64, Error> {
-        let filter = Filter::new(KindFilter::Only(ModKind::More), cfg);
+    pub fn more(
+        &self,
+        store: StoreId,
+        cfg: &QueryCfg,
+        names: &[ModName],
+        budget: &mut RequestBudget,
+    ) -> Result<f64, Error> {
+        metered(budget, |depth| self.more_at(store, cfg, names, depth))
+    }
+
+    fn more_at(
+        &self,
+        store: StoreId,
+        cfg: &QueryCfg,
+        names: &[ModName],
+        depth: Depth<'_>,
+    ) -> Result<f64, Error> {
+        let filter = Filter::new(KindFilter::Only(ModKind::More), cfg, depth);
         self.more_from(store, self.store(store)?, checked(names)?, &filter)
     }
 
@@ -437,8 +459,14 @@ impl World {
     /// [`Error::UnknownStore`].
     // Behaviour reference: Classes/ModDB.lua FlagInternal, FlagInternalMulti; Classes/ModList.lua
     // FlagInternal, FlagInternalMulti @ 0ed218c5
-    pub fn flag(&self, store: StoreId, cfg: &QueryCfg, names: &[ModName]) -> Result<bool, Error> {
-        self.flag_at(store, cfg, names, Depth::ROOT)
+    pub fn flag(
+        &self,
+        store: StoreId,
+        cfg: &QueryCfg,
+        names: &[ModName],
+        budget: &mut RequestBudget,
+    ) -> Result<bool, Error> {
+        metered(budget, |depth| self.flag_at(store, cfg, names, depth))
     }
 
     fn flag_at(
@@ -446,14 +474,14 @@ impl World {
         store: StoreId,
         cfg: &QueryCfg,
         names: &[ModName],
-        depth: Depth,
+        depth: Depth<'_>,
     ) -> Result<bool, Error> {
         let filter = Filter {
             rule: |class, cfg| match class {
                 StoreClass::ModDb if cfg.ignore_source_in_conditions => SourceRule::Unchecked,
                 StoreClass::ModDb | StoreClass::ModList => SourceRule::Category,
             },
-            ..Filter::new(KindFilter::Only(ModKind::Flag), cfg)
+            ..Filter::new(KindFilter::Only(ModKind::Flag), cfg, depth)
         };
         for entry in self.matching(store, names, &filter)? {
             // A nil value, like false, does not set the flag.
@@ -478,8 +506,9 @@ impl World {
         store: StoreId,
         cfg: &QueryCfg,
         names: &[ModName],
+        budget: &mut RequestBudget,
     ) -> Result<Option<Cow<'_, ModValue>>, Error> {
-        self.override_at(store, cfg, names, Depth::ROOT)
+        metered(budget, |depth| self.override_at(store, cfg, names, depth))
     }
 
     fn override_at(
@@ -487,9 +516,9 @@ impl World {
         store: StoreId,
         cfg: &QueryCfg,
         names: &[ModName],
-        depth: Depth,
+        depth: Depth<'_>,
     ) -> Result<Option<Cow<'_, ModValue>>, Error> {
-        let filter = Filter::new(KindFilter::Only(ModKind::Override), cfg);
+        let filter = Filter::new(KindFilter::Only(ModKind::Override), cfg, depth);
         for entry in self.matching(store, names, &filter)? {
             // A nil value, like false, is passed over.
             if let Some(value) = self.evaluate(store, cfg, entry?.modifier, None, depth)?
@@ -513,12 +542,23 @@ impl World {
         store: StoreId,
         cfg: &QueryCfg,
         names: &[ModName],
+        budget: &mut RequestBudget,
     ) -> Result<Vec<Cow<'_, ModValue>>, Error> {
-        let filter = Filter::new(KindFilter::Only(ModKind::List), cfg);
+        metered(budget, |depth| self.list_at(store, cfg, names, depth))
+    }
+
+    fn list_at(
+        &self,
+        store: StoreId,
+        cfg: &QueryCfg,
+        names: &[ModName],
+        depth: Depth<'_>,
+    ) -> Result<Vec<Cow<'_, ModValue>>, Error> {
+        let filter = Filter::new(KindFilter::Only(ModKind::List), cfg, depth);
         let mut values = Vec::new();
         for entry in self.matching(store, names, &filter)? {
             // PoB substitutes `nullValue`, an undefined global, for nil: so nil is left out.
-            if let Some(value) = self.evaluate(store, cfg, entry?.modifier, None, Depth::ROOT)?
+            if let Some(value) = self.evaluate(store, cfg, entry?.modifier, None, depth)?
                 && truthy(&value)
             {
                 values.push(value);
@@ -543,8 +583,22 @@ impl World {
         kinds: KindFilter,
         cfg: &QueryCfg,
         names: &[ModName],
+        budget: &mut RequestBudget,
     ) -> Result<Vec<Tabulated<'_>>, Error> {
-        let filter = Filter::new(kinds, cfg);
+        metered(budget, |depth| {
+            self.tabulate_at(store, kinds, cfg, names, depth)
+        })
+    }
+
+    fn tabulate_at(
+        &self,
+        store: StoreId,
+        kinds: KindFilter,
+        cfg: &QueryCfg,
+        names: &[ModName],
+        depth: Depth<'_>,
+    ) -> Result<Vec<Tabulated<'_>>, Error> {
+        let filter = Filter::new(kinds, cfg, depth);
         let names = checked(names)?;
         let mut rows = Vec::new();
         for level in self.chain(self.store(store)?) {
@@ -554,7 +608,7 @@ impl World {
                     let entry = entry?;
                     // A nil value, like false, is left out.
                     let limits = limits.as_mut();
-                    let value = self.evaluate(store, cfg, entry.modifier, limits, Depth::ROOT)?;
+                    let value = self.evaluate(store, cfg, entry.modifier, limits, depth)?;
                     let Some(value) = value else {
                         continue;
                     };
@@ -585,10 +639,22 @@ impl World {
         store: StoreId,
         cfg: &QueryCfg,
         names: &[ModName],
+        budget: &mut RequestBudget,
+    ) -> Result<Option<f64>, Error> {
+        metered(budget, |depth| self.max_at(store, cfg, names, depth))
+    }
+
+    fn max_at(
+        &self,
+        store: StoreId,
+        cfg: &QueryCfg,
+        names: &[ModName],
+        depth: Depth<'_>,
     ) -> Result<Option<f64>, Error> {
         let mut max = None;
-        for row in self.tabulate(store, KindFilter::Only(ModKind::Max), cfg, names)? {
-            let value = self.evaluate(store, cfg, row.modifier, None, Depth::ROOT)?;
+        let kinds = KindFilter::Only(ModKind::Max);
+        for row in self.tabulate_at(store, kinds, cfg, names, depth)? {
+            let value = self.evaluate(store, cfg, row.modifier, None, depth)?;
             let Some(&ModValue::Number(value)) = value.as_deref() else {
                 return Err(Error::NotANumber {
                     operation: Operation::Max,
@@ -615,19 +681,24 @@ impl World {
         kind: ModKind,
         cfg: &QueryCfg,
         names: &[ModName],
+        budget: &mut RequestBudget,
     ) -> Result<Combined<'_>, Error> {
         Ok(match kind {
-            ModKind::More => Combined::Number(self.more(store, cfg, names)?),
-            ModKind::Flag => Combined::Flag(self.flag(store, cfg, names)?),
-            ModKind::Override => Combined::Override(self.override_value(store, cfg, names)?),
-            ModKind::List => Combined::List(self.list(store, cfg, names)?),
-            ModKind::Max => Combined::Max(self.max(store, cfg, names)?),
+            ModKind::More => Combined::Number(self.more(store, cfg, names, budget)?),
+            ModKind::Flag => Combined::Flag(self.flag(store, cfg, names, budget)?),
+            ModKind::Override => {
+                Combined::Override(self.override_value(store, cfg, names, budget)?)
+            }
+            ModKind::List => Combined::List(self.list(store, cfg, names, budget)?),
+            ModKind::Max => Combined::Max(self.max(store, cfg, names, budget)?),
             ModKind::Base
             | ModKind::Inc
             | ModKind::Min
             | ModKind::Chance
             | ModKind::Dummy
-            | ModKind::ItemDisableFlag => Combined::Number(self.sum(store, kind, cfg, names)?),
+            | ModKind::ItemDisableFlag => {
+                Combined::Number(self.sum(store, kind, cfg, names, budget)?)
+            }
         })
     }
 
@@ -645,8 +716,16 @@ impl World {
         kind: ModKind,
         cfg: &QueryCfg,
         name: &ModName,
+        budget: &mut RequestBudget,
     ) -> Result<f64, Error> {
-        self.sum_where(store, kind, cfg, name, Operation::SumPositive, |x| x > 0.0)
+        let rows = self.tabulate(
+            store,
+            KindFilter::Only(kind),
+            cfg,
+            slice::from_ref(name),
+            budget,
+        )?;
+        sum_where(&rows, Operation::SumPositive, |x| x > 0.0)
     }
 
     /// The sum of the negative values among the `kind` mods named `name`, in tabulation order
@@ -662,30 +741,16 @@ impl World {
         kind: ModKind,
         cfg: &QueryCfg,
         name: &ModName,
+        budget: &mut RequestBudget,
     ) -> Result<f64, Error> {
-        self.sum_where(store, kind, cfg, name, Operation::SumNegative, |x| x < 0.0)
-    }
-
-    fn sum_where(
-        &self,
-        store: StoreId,
-        kind: ModKind,
-        cfg: &QueryCfg,
-        name: &ModName,
-        operation: Operation,
-        keep: fn(f64) -> bool,
-    ) -> Result<f64, Error> {
-        let names = slice::from_ref(name);
-        let mut total = 0.0;
-        for row in self.tabulate(store, KindFilter::Only(kind), cfg, names)? {
-            let ModValue::Number(value) = *row.value else {
-                return Err(Error::NotANumber { operation });
-            };
-            if keep(value) {
-                total += value;
-            }
-        }
-        Ok(total)
+        let rows = self.tabulate(
+            store,
+            KindFilter::Only(kind),
+            cfg,
+            slice::from_ref(name),
+            budget,
+        )?;
+        sum_where(&rows, Operation::SumNegative, |x| x < 0.0)
     }
 
     /// Whether any `kind` mod is named `names`, whatever its value or tags (PoB's `HasMod`).
@@ -702,10 +767,13 @@ impl World {
         kind: ModKind,
         cfg: &QueryCfg,
         names: &[ModName],
+        budget: &mut RequestBudget,
     ) -> Result<bool, Error> {
-        let filter = Filter::new(KindFilter::Only(kind), cfg);
-        let first = self.matching(store, names, &filter)?.next();
-        Ok(first.transpose()?.is_some())
+        metered(budget, |depth| {
+            let filter = Filter::new(KindFilter::Only(kind), cfg, depth);
+            let first = self.matching(store, names, &filter)?.next();
+            Ok(first.transpose()?.is_some())
+        })
     }
 
     /// The condition `var` (PoB's `GetCondition`): `cfg`'s override if it has one; else true if
@@ -723,8 +791,11 @@ impl World {
         var: &VarId,
         cfg: &QueryCfg,
         lookup: ModLookup,
+        budget: &mut RequestBudget,
     ) -> Result<Option<bool>, Error> {
-        self.condition_at(store, var, cfg, lookup, Depth::ROOT)
+        metered(budget, |depth| {
+            self.condition_at(store, var, cfg, lookup, depth)
+        })
     }
 
     pub(crate) fn condition_at(
@@ -733,7 +804,7 @@ impl World {
         var: &VarId,
         cfg: &QueryCfg,
         lookup: ModLookup,
-        depth: Depth,
+        depth: Depth<'_>,
     ) -> Result<Option<bool>, Error> {
         if let Some(&value) = cfg.override_conditions.get(var) {
             return Ok(Some(value));
@@ -772,8 +843,11 @@ impl World {
         var: &VarId,
         cfg: &QueryCfg,
         lookup: ModLookup,
+        budget: &mut RequestBudget,
     ) -> Result<f64, Error> {
-        self.multiplier_at(store, var, cfg, lookup, Depth::ROOT)
+        metered(budget, |depth| {
+            self.multiplier_at(store, var, cfg, lookup, depth)
+        })
     }
 
     pub(crate) fn multiplier_at(
@@ -782,7 +856,7 @@ impl World {
         var: &VarId,
         cfg: &QueryCfg,
         lookup: ModLookup,
-        depth: Depth,
+        depth: Depth<'_>,
     ) -> Result<f64, Error> {
         let name = [ModName::Multiplier(var.clone())];
         if lookup == ModLookup::VarsAndMods
@@ -858,8 +932,29 @@ impl World {
         store: StoreId,
         modifier: &'m Modifier,
         cfg: &QueryCfg,
+        budget: &mut RequestBudget,
     ) -> Result<Option<Cow<'m, ModValue>>, Error> {
         self.store(store)?;
-        self.evaluate(store, cfg, modifier, None, Depth::ROOT)
+        metered(budget, |depth| {
+            self.evaluate(store, cfg, modifier, None, depth)
+        })
     }
+}
+
+/// The sum of the tabulated values `keep` accepts, in tabulation order.
+fn sum_where(
+    rows: &[Tabulated<'_>],
+    operation: Operation,
+    keep: fn(f64) -> bool,
+) -> Result<f64, Error> {
+    let mut total = 0.0;
+    for row in rows {
+        let ModValue::Number(value) = *row.value else {
+            return Err(Error::NotANumber { operation });
+        };
+        if keep(value) {
+            total += value;
+        }
+    }
+    Ok(total)
 }

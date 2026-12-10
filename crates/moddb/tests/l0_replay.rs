@@ -353,20 +353,20 @@ fn query(world: &World, store: StoreId, op: &CanonValue) -> Result<CanonValue, t
     };
     let cfg = cfg(field(op, "cfg"));
     Ok(match text(op, "fn") {
-        "Sum" => float(world.sum(store, kind(), &cfg, &names)?),
-        "More" => float(world.more(store, &cfg, &names)?),
+        "Sum" => float(world.sum(store, kind(), &cfg, &names, &mut budget())?),
+        "More" => float(world.more(store, &cfg, &names, &mut budget())?),
         "Flag" => {
-            if world.flag(store, &cfg, &names)? {
+            if world.flag(store, &cfg, &names, &mut budget())? {
                 boolean(true)
             } else {
                 nil()
             }
         }
         "Override" => world
-            .override_value(store, &cfg, &names)?
+            .override_value(store, &cfg, &names, &mut budget())?
             .map_or_else(nil, |found| value(&found)),
         "List" => {
-            let values = world.list(store, &cfg, &names)?;
+            let values = world.list(store, &cfg, &names, &mut budget())?;
             typed(
                 "list",
                 CanonValue::Array(values.iter().map(|found| value(found)).collect()),
@@ -378,7 +378,7 @@ fn query(world: &World, store: StoreId, op: &CanonValue) -> Result<CanonValue, t
                 None => KindFilter::Any,
             };
             let rows = world
-                .tabulate(store, kinds, &cfg, &names)?
+                .tabulate(store, kinds, &cfg, &names, &mut budget())?
                 .into_iter()
                 .map(|row| {
                     let mut entry = BTreeMap::from([
@@ -392,18 +392,25 @@ fn query(world: &World, store: StoreId, op: &CanonValue) -> Result<CanonValue, t
                 });
             typed("tabulate", CanonValue::Array(rows.collect()))
         }
-        "Max" => world.max(store, &cfg, &names)?.map_or_else(nil, float),
-        "HasMod" => boolean(world.has_mod(store, kind(), &cfg, &names)?),
+        "Max" => world
+            .max(store, &cfg, &names, &mut budget())?
+            .map_or_else(nil, float),
+        "HasMod" => boolean(world.has_mod(store, kind(), &cfg, &names, &mut budget())?),
         "GetCondition" => world
-            .condition(store, &var(), &cfg, lookup)?
+            .condition(store, &var(), &cfg, lookup, &mut budget())?
             .map_or_else(nil, boolean),
-        "GetMultiplier" => float(world.multiplier(store, &var(), &cfg, lookup)?),
+        "GetMultiplier" => float(world.multiplier(store, &var(), &cfg, lookup, &mut budget())?),
         "GetStat" => float(world.stat(store, &OutputName::from_pob(raw[0]), &cfg)?),
         "EvalMod" => world
-            .eval_mod(store, &modifier(field(op, "mod").unwrap()), &cfg)?
+            .eval_mod(
+                store,
+                &modifier(field(op, "mod").unwrap()),
+                &cfg,
+                &mut budget(),
+            )?
             .map_or_else(nil, |found| value(&found)),
-        "CalcMod" => float(calc_mod(world, store, &cfg, &names)?),
-        "CalcVal" => float(calc_val(world, store, &names[0], &cfg)?),
+        "CalcMod" => float(calc_mod(world, store, &cfg, &names, &mut budget())?),
+        "CalcVal" => float(calc_val(world, store, &names[0], &cfg, &mut budget())?),
         other => panic!("unknown query {other}"),
     })
 }

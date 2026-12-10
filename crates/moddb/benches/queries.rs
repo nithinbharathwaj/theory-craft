@@ -61,20 +61,34 @@ fn queries(c: &mut Criterion) {
     c.bench_function("sum_base_3_names", |b| {
         b.iter(|| {
             world
-                .sum(black_box(store), ModKind::Base, &cfg, &names)
+                .sum(black_box(store), ModKind::Base, &cfg, &names, &mut budget())
                 .unwrap()
         });
     });
     c.bench_function("more_3_names", |b| {
-        b.iter(|| world.more(black_box(store), &cfg, &names).unwrap());
+        b.iter(|| {
+            world
+                .more(black_box(store), &cfg, &names, &mut budget())
+                .unwrap()
+        });
     });
     c.bench_function("flag_3_names", |b| {
-        b.iter(|| world.flag(black_box(store), &cfg, &names).unwrap());
+        b.iter(|| {
+            world
+                .flag(black_box(store), &cfg, &names, &mut budget())
+                .unwrap()
+        });
     });
     c.bench_function("tabulate_any_3_names", |b| {
         b.iter(|| {
             world
-                .tabulate(black_box(store), KindFilter::Any, &cfg, &names)
+                .tabulate(
+                    black_box(store),
+                    KindFilter::Any,
+                    &cfg,
+                    &names,
+                    &mut budget(),
+                )
                 .unwrap()
         });
     });

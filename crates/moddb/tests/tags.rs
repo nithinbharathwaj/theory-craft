@@ -60,7 +60,9 @@ impl Fixture {
     }
 
     fn eval(&self, modifier: &Modifier, cfg: &QueryCfg) -> Result<Option<ModValue>, Error> {
-        let value = self.world.eval_mod(self.store, modifier, cfg)?;
+        let value = self
+            .world
+            .eval_mod(self.store, modifier, cfg, &mut budget())?;
         Ok(value.map(std::borrow::Cow::into_owned))
     }
 }
@@ -379,9 +381,15 @@ fn queries_fail_too_deep_on_a_tag_that_reads_its_own_mod() {
     world.add_mod(store, condition, &mut budget()).unwrap();
     let cfg = QueryCfg::default();
     let lookup = tc_moddb::ModLookup::VarsAndMods;
-    let multiplier = world.multiplier(store, &VarId::from_pob("Power"), &cfg, lookup);
+    let multiplier = world.multiplier(
+        store,
+        &VarId::from_pob("Power"),
+        &cfg,
+        lookup,
+        &mut budget(),
+    );
     assert_eq!(multiplier, Err(Error::TooDeep));
-    let condition = world.condition(store, &VarId::from_pob("X"), &cfg, lookup);
+    let condition = world.condition(store, &VarId::from_pob("X"), &cfg, lookup, &mut budget());
     assert_eq!(condition, Err(Error::TooDeep));
 }
 
@@ -499,9 +507,15 @@ fn global_limit_caps_the_running_total_of_one_mod_db_level() {
                 &mut budget(),
             )
             .unwrap();
-        sums.push(world.sum(store, ModKind::Base, &cfg, &life).unwrap());
+        sums.push(
+            world
+                .sum(store, ModKind::Base, &cfg, &life, &mut budget())
+                .unwrap(),
+        );
         if class == StoreClass::ModDb {
-            let rows = world.tabulate(store, KindFilter::Any, &cfg, &life).unwrap();
+            let rows = world
+                .tabulate(store, KindFilter::Any, &cfg, &life, &mut budget())
+                .unwrap();
             let values: Vec<ModValue> =
                 rows.into_iter().map(|row| row.value.into_owned()).collect();
             let want = [4.0, 4.0, 2.0, 0.0].map(ModValue::Number);
