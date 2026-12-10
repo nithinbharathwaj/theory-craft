@@ -1,0 +1,88 @@
+//! Running stages for the player on a hand-built ModDb.
+
+use std::num::NonZeroU32;
+
+use tc_core::RequestBudget;
+use tc_core::canon;
+use tc_core::model::Modifier;
+use tc_engine::setup::new_state;
+use tc_engine::{
+    ActorRef, CalcError, DiagnosticKind, InvocationId, OutStat, PassKind, Stage, StageCtx, State,
+};
+use tc_moddb::Precision;
+
+pub const PLAYER: ActorRef = ActorRef::Player;
+
+/// A mod: `name`, `kind` and `value` as canon JSON, and `tags` as `"#1":{…},` entries.
+pub fn modifier(name: &str, kind: &str, value: &str, tags: &str) -> Modifier {
+    let json = format!(
+        r#"{{{tags}"flags":0,"keywordFlags":0,"name":"{name}","type":"{kind}","value":{value}}}"#
+    );
+    Modifier::try_from(&canon::decode(json.as_bytes()).unwrap()).unwrap()
+}
+
+/// A mod with a number value and no tags.
+pub fn number(name: &str, kind: &str, value: f64) -> Modifier {
+    modifier(name, kind, &value.to_string(), "")
+}
+
+fn invocation(stage: &dyn Stage) -> InvocationId {
+    InvocationId {
+        stage: stage.id(),
+        actor: PLAYER,
+        skill: None,
+        hand: None,
+        pass: PassKind::Main,
+        occurrence: NonZeroU32::MIN,
+    }
+}
+
+/// Runs `stages` in order for the player, whose mods are `mods`, within `budget`; the first
+/// error ends the run.
+pub fn run_in(
+    stages: &[&dyn Stage],
+    mods: Vec<Modifier>,
+    budget: &mut RequestBudget,
+) -> (State, Result<(), CalcError>) {
+    let setup = &mut RequestBudget::default();
+    let mut state = new_state(Precision::new(2).unwrap(), setup).unwrap();
+    let first = invocation(stages[0]);
+    let mut ctx = StageCtx::new(&mut state, setup, stages[0], &first);
+    for modifier in mods {
+        ctx.add_mod(PLAYER, modifier).unwrap();
+    }
+    for stage in stages {
+        let invocation = invocation(*stage);
+        let mut ctx = StageCtx::new(&mut state, budget, *stage, &invocation);
+        if let Err(err) = stage.run(&mut ctx, &invocation) {
+            return (state, Err(err));
+        }
+    }
+    (state, Ok(()))
+}
+
+/// Runs `stages` as [`run_in`] does, with the default budget, and expects no error.
+pub fn run(stages: &[&dyn Stage], mods: Vec<Modifier>) -> State {
+    let (state, result) = run_in(stages, mods, &mut RequestBudget::default());
+    result.unwrap();
+    state
+}
+
+/// The player's values of `stats`.
+pub fn stats<const N: usize>(state: &State, stats: [OutStat; N]) -> [Option<f64>; N] {
+    stats.map(|stat| state.stats(PLAYER).unwrap().get(stat))
+}
+
+/// The mechanics of the `Unsupported` diagnostics, in order.
+pub fn unsupported(state: &State) -> Vec<&'static str> {
+    let kinds = state
+        .diagnostics()
+        .iter()
+        .map(|diagnostic| &diagnostic.kind);
+    kinds
+        .map(|kind| match kind {
+            DiagnosticKind::Unsupported { mechanic } => *mechanic,
+            other => panic!("{other:?}"),
+        })
+        .collect()
+}

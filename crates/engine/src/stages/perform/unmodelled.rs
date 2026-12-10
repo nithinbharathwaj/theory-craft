@@ -331,6 +331,15 @@ pub(super) fn is_output(name: &str) -> bool {
     matches(name, &OUTPUTS)
 }
 
+/// The stat names among `names`, as [`report_reads`] takes them.
+pub(super) fn stat_names<'n>(names: impl IntoIterator<Item = &'n ModName>) -> Box<[&'static str]> {
+    let stats = names.into_iter().filter_map(|name| match name {
+        ModName::Stat(stat) => Some(stat.pob_name()),
+        ModName::Condition(_) | ModName::Multiplier(_) => None,
+    });
+    stats.collect()
+}
+
 /// Whether a name of `set`, as `name` gives it, counts for `counts`.
 fn any<T>(set: &OneOrList<T>, counts: &dyn Fn(&str) -> bool, name: fn(&T) -> &'static str) -> bool {
     let items = match set {
