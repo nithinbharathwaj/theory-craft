@@ -73,3 +73,5 @@ impl Xml<'_> {
         Build::from_xml(xml.as_bytes(), &Limits::default()).unwrap()
     }
 }
+
+pub mod stage;

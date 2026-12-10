@@ -159,3 +159,46 @@ PoB computes in a one-off golden run of that tree.
   and the charm slots (`crates/engine/tests/charms.rs`);
   slice `M1-19` through `m1_slices.rs` with the attribute and pool stages, every key exact, no
   diagnostic.
+
+## 7. Amendment: M1-20 (resistance and base-defence stages)
+
+Behaviour reference (PoB @ 0ed218c5): `CalcDefence.lua` `calcs.defence`, the resistances
+(`:859-994`), the recharge conversions (`:1112-1136`), the resistance-scaled increases
+(`:1137-1200`) and the primary defences (`:1201-1476`). Done is slice `M1-20` (41 resistance
+outputs, the defences, `Gear:*`, `ArmourDefense`, the recovery cap and the evasion ratings exact;
+`RawArmourDefense`, `CappingES` and `…ResistMax` absent) with no diagnostic, and the
+`AfterDefence` capture equal to PoB's `defence.exit` on the `M1-18` to `M1-20` keys.
+
+- **Stages.** `defence.resists` (`perform::Resistances`, writes `Resistances`) and
+  `defence.base_defences` (`perform::BaseDefences`, writes `Defences`) fill their slots after the
+  pools. Both scan their read names with `unmodelled::report_reads` (§6) first, and charge an
+  iteration per fixed loop step before any work. Mutated state: Melding's `OVERRIDE` maxima, the
+  resistance-scaled `INC` mods (sourced from the flag's first mod), and life's and mana's `Extra…`
+  and `…Total` `BASE` mods from `Conversion`, which PoB adds even when 0.
+- **Resistances,** per element in `resistTypeList` order: the total is an override, else the
+  `BASE` sum of the element's and (for an element) the `Elemental…` names times their modifier
+  floored at 0; it is truncated (`lua::modf`) and written **before** the maximum is read, since a
+  maximum may read it. The maximum is an override or `min(MaxResistCap, BASE sum)`, plus the
+  block maximum under `MaxBlockChanceModsApplyMaxResist`; the resistance lies between
+  `ResistFloor` and it. Damage over time sums with `ModFlag.Dot` and the same modifier; totems
+  read the `Totem…` names. `ElementalResistMaxIsHighestResistMax` (Melding) is modelled; any
+  resistance conversion reports `defence.resist_conversion`.
+- **Base defences.** `conversion::convert` owns PoB's `resourceList` pass, which is coupled and
+  order-sensitive. Pass 1 per resource: a defence's output starts at 0; each rate is
+  `min(BASE sum, 100)`, 0 under `…CannotBeConverted`; a total above 100 is capped but **the rates
+  are not rescaled**, since PoB rescales with `ipairs` over a name-keyed table, which visits
+  nothing. Pass 2 per resource: the global base is its override, else its `BASE` sum plus what
+  earlier resources gave it; each other resource gets `base × (rate + gain) / 100`, rounded when
+  the giver is life or mana; a defence then keeps `base × (100 − total) / 100`, so a later
+  resource's gift to an earlier defence lands on top. A defence is its base times
+  `calcLib.mods` left to right (`Scaler::apply_left_to_right`) plus its `…Total` base, rounded and
+  at least 0; an evasion rating is `Evasion × calcLib.mod` (`Scaler::apply`). M1 equips nothing,
+  so every per-slot term and `Gear:*` is 0.
+- **Reported, not modelled:** `defence.recharge_conversion` (the four `…AppliesTo…` flags),
+  `defence.energy_shield_to_ward` (it changes the ward increase sum), and
+  `defence.pool_conversion` when a life or mana share is not 0: PoB recomputes the pools after the
+  defences (`CalcDefence.lua:1648`), while the pool stage runs before them.
+- **Tests.** `crates/engine/tests/{resistances,base_defences}.rs` on hand-built ModDbs, through
+  the shared runner `tests/common/stage.rs`; `m1_slices.rs` runs slice `M1-20` with the four real
+  stages, and compares the `AfterDefence` capture with the `defence.exit` capture of the trace on
+  every `M1-18`, `M1-19` and `M1-20` key.
