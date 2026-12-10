@@ -12,6 +12,7 @@ pub mod compare;
 pub mod data;
 pub mod driver;
 pub mod inventory;
+pub mod l0_moddb;
 pub mod numerics;
 pub mod records;
 pub mod report;
