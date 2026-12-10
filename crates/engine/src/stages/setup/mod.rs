@@ -1,6 +1,112 @@
 //! Setup: the character, config, custom mods and passive tree, in PoB's `initEnv` order (design
 //! note 0003).
 
+mod base;
+mod config;
+mod new_mod;
 mod resolve;
+mod tables;
 
 pub use resolve::{AllocatedNode, Setup, resolve};
+
+use tc_build::Build;
+use tc_core::RequestBudget;
+use tc_core::model::ActorLink;
+use tc_data::GameData;
+use tc_moddb::Precision;
+
+use self::base::{BaseMods, ClassAttributes, Enemy, Level};
+use self::config::Config;
+use self::tables::Tables;
+use crate::{ActorRef, CalcError, CheckpointId, PassEnv, PassKind, Schedule, Scope, Stage, State};
+
+/// The checkpoint after setup, per actor: the ModDb `calcs.perform` starts from.
+pub const SETUP_MOD_DB: CheckpointId = CheckpointId::new("SetupModDb");
+
+/// A state with the player and the enemy, linked as `initEnv` links them
+/// (`CalcSetup.lua:899-912`): each is the other's `enemy`, and both reach the player as `player`.
+///
+/// # Errors
+///
+/// [`CalcError::BudgetExceeded`].
+pub fn new_state(precision: Precision, budget: &mut RequestBudget) -> Result<State, CalcError> {
+    let mut state = State::new(precision);
+    for actor in [ActorRef::Player, ActorRef::Enemy] {
+        state.add_actor(actor, budget)?;
+    }
+    for (from, link, to) in [
+        (ActorRef::Player, ActorLink::Enemy, ActorRef::Enemy),
+        (ActorRef::Enemy, ActorLink::Enemy, ActorRef::Player),
+        (ActorRef::Enemy, ActorLink::Player, ActorRef::Player),
+        (ActorRef::Player, ActorLink::Player, ActorRef::Player),
+    ] {
+        state.link(from, link, to, budget)?;
+    }
+    Ok(state)
+}
+
+/// The setup stages of one build, which its schedule borrows.
+#[derive(Debug)]
+pub struct SetupStages<'d> {
+    class_attributes: ClassAttributes<'d>,
+    base_mods: BaseMods<'d>,
+    level: Level<'d>,
+    enemy: Enemy<'d>,
+    config: Config<'d>,
+}
+
+impl<'d> SetupStages<'d> {
+    /// The stages for `build`, resolved as `setup`, on `data`.
+    #[must_use]
+    pub fn new(build: &'d Build, data: &'d GameData, setup: &'d Setup<'d>) -> Self {
+        let tables = Tables::new(data);
+        let defaults = data.config_defaults();
+        Self {
+            class_attributes: ClassAttributes {
+                class: setup.class(),
+            },
+            base_mods: BaseMods { tables },
+            level: Level {
+                level: build.level.get(),
+                tables,
+            },
+            enemy: Enemy {
+                level: defaults.enemy_level,
+                tables,
+            },
+            config: Config {
+                saved: &build.config,
+                defaults,
+            },
+        }
+    }
+
+    /// The setup schedule: one `main` pass on the main env running stages 1 to 3 and 5 to 7 of
+    /// design note 0003 §2, then the `SetupModDb` checkpoint for the player and the enemy.
+    ///
+    /// # Errors
+    ///
+    /// [`CalcError::BudgetExceeded`].
+    pub fn schedule(&self, budget: &mut RequestBudget) -> Result<Schedule<'_>, CalcError> {
+        let (player, enemy) = (ActorRef::Player, ActorRef::Enemy);
+        let steps: [(&dyn Stage, ActorRef); 7] = [
+            (&self.class_attributes, player),
+            (&self.base_mods, player),
+            (&self.level, player),
+            (&self.base_mods, enemy),
+            (&self.enemy, enemy),
+            (&self.config, player),
+            (&self.config, enemy),
+        ];
+        let mut schedule = Schedule::new();
+        schedule.begin_pass(PassKind::Main, PassEnv::Main, budget)?;
+        for (stage, actor) in steps {
+            schedule.invoke(stage, Scope::actor(actor), budget)?;
+        }
+        for actor in [player, enemy] {
+            schedule.checkpoint(SETUP_MOD_DB, Scope::actor(actor), budget)?;
+        }
+        schedule.end_pass(budget)?;
+        Ok(schedule)
+    }
+}
