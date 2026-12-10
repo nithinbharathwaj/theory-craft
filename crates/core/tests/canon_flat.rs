@@ -7,7 +7,7 @@
 use std::collections::BTreeMap;
 
 use tc_core::Error;
-use tc_core::canon::{self, CanonKey, CanonValue, IntKey, MAX_DEPTH, NonCanonicalKind};
+use tc_core::canon::{self, CanonKey, CanonValue, IntKey, MAX_DEPTH, NonCanonicalKind, TypedPath};
 
 #[cfg(not(target_arch = "wasm32"))]
 mod canon_lua;
@@ -249,4 +249,51 @@ fn decode_flat_depth_agrees_with_nested_decode() {
     for (name, json) in cases {
         assert_eq!(problem(&json), deepest, "{name}");
     }
+}
+
+#[test]
+fn typed_path_parse_round_trips_every_vector_path() {
+    for (name, value, _) in vectors() {
+        for path in canon::flatten(&value).unwrap().keys() {
+            assert_eq!(TypedPath::parse(path.as_str()).unwrap(), *path, "{name}");
+        }
+    }
+    let deepest = "/a".repeat(MAX_DEPTH);
+    assert_eq!(TypedPath::parse(&deepest).unwrap().as_str(), deepest);
+}
+
+#[test]
+fn typed_path_parse_rejects_what_join_never_writes() {
+    use NonCanonicalKind::{InvalidKey, InvalidPath, TooDeep};
+    let cases = [
+        ("empty path", "", "", InvalidPath),
+        ("no leading slash", "a", "", InvalidPath),
+        ("malformed escape", "/a/~4", "/a", InvalidKey),
+        ("trailing tilde", "/a~", "", InvalidKey),
+        ("tilde 2 after the first character", "/a~2", "", InvalidKey),
+        ("raw leading dollar", "/$f", "", InvalidKey),
+        ("leading zero", "/#01", "", InvalidKey),
+        ("plus sign", "/#+1", "", InvalidKey),
+        ("negative zero", "/#-0", "", InvalidKey),
+        ("empty integer", "/#", "", InvalidKey),
+        (
+            "too deep",
+            &"/a".repeat(MAX_DEPTH + 1),
+            &"/a".repeat(MAX_DEPTH),
+            TooDeep,
+        ),
+    ];
+    for (name, text, at, kind) in cases {
+        match TypedPath::parse(text) {
+            Err(Error::NonCanonical { path, problem }) => {
+                assert_eq!((path.as_str(), problem), (at, kind), "{name}");
+            }
+            other => panic!("{name}: {other:?}"),
+        }
+    }
+    let beyond = format!("/#{}", TWO_53 + 1);
+    assert!(matches!(
+        TypedPath::parse(&beyond),
+        Err(Error::IntKeyOutOfRange)
+    ));
 }

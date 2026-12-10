@@ -8,7 +8,7 @@ use proptest::collection::{btree_map, vec};
 use proptest::prelude::*;
 use proptest::strategy::ValueTree;
 use proptest::test_runner::{Config, RngSeed, TestRunner};
-use tc_core::canon::{self, CanonKey, CanonValue, IntKey};
+use tc_core::canon::{self, CanonKey, CanonValue, IntKey, TypedPath};
 
 mod canon_lua;
 
@@ -118,6 +118,24 @@ proptest! {
         let len = bytes.len();
         bytes[at % len] = byte;
         let _ = canon::decode_flat(&bytes);
+    }
+
+    #[test]
+    fn typed_path_parse_inverts_join(keys in vec(key(), 1..6)) {
+        let path = keys.iter().fold(TypedPath::default(), |path, key| path.join(key));
+        prop_assert_eq!(TypedPath::parse(path.as_str()).unwrap(), path);
+    }
+
+    #[test]
+    fn typed_path_parse_accepts_exactly_the_paths_decode_flat_accepts(
+        text in "[~/#$01a\\-]{0,8}",
+    ) {
+        let flat = format!("{{{}:1}}", serde_json::to_string(&text).unwrap());
+        let parsed = TypedPath::parse(&text);
+        prop_assert_eq!(parsed.is_ok(), canon::decode_flat(flat.as_bytes()).is_ok());
+        if let Ok(path) = parsed {
+            prop_assert_eq!(path.as_str(), text.as_str());
+        }
     }
 }
 
