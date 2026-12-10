@@ -143,7 +143,7 @@ fn generated_dirs(data: &Path) -> Result<Vec<String>> {
 /// The regular files of `dir` and of its subdirectories, by name relative to `dir`, such as
 /// `oracle/parse.<hash>.jsonl`; anything else there, a deeper directory or a symlink included,
 /// is an error.
-fn read_dir(dir: &Path) -> Result<BTreeMap<String, Vec<u8>>> {
+pub(crate) fn read_dir(dir: &Path) -> Result<BTreeMap<String, Vec<u8>>> {
     let mut files = BTreeMap::new();
     read_files(dir, "", &mut files)?;
     Ok(files)
@@ -171,7 +171,7 @@ fn read_files(dir: &Path, prefix: &str, files: &mut BTreeMap<String, Vec<u8>>) -
 }
 
 /// One line per file that is missing, extra or different in `committed`, by name.
-fn drift(
+pub(crate) fn drift(
     committed: &BTreeMap<String, Vec<u8>>,
     generated: &BTreeMap<String, Vec<u8>>,
 ) -> Vec<String> {
@@ -180,8 +180,8 @@ fn drift(
     names
         .into_iter()
         .filter_map(|name| match (committed.get(name), generated.get(name)) {
-            (Some(_), None) => Some(format!("{name} is committed but not generated")),
-            (None, Some(_)) => Some(format!("{name} is generated but not committed")),
+            (Some(_), None) => Some(format!("{name} is on disk but not generated")),
+            (None, Some(_)) => Some(format!("{name} is generated but not on disk")),
             (Some(a), Some(b)) if a != b => Some(format!("{name} differs")),
             _ => None,
         })
