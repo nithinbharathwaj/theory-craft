@@ -15,6 +15,7 @@ import { M1_STAT_GROUPS } from "./displayStats.ts";
 import type { KpiHistory } from "./kpiHistory.ts";
 
 interface StatsSidebarProps {
+  readonly className?: string;
   readonly result: CalcResult | undefined;
   readonly mock: boolean;
   readonly history: KpiHistory;
@@ -32,7 +33,7 @@ function LoadingStats() {
       tabIndex={0}
     >
       <span className="visually-hidden">Loading build stats</span>
-      <div className={styles.skeletonKpis}>
+      <div className={cx(styles.skeletonKpis, styles.kpis)}>
         {(["life", "es", "mana", "spirit"] as const).map((key) => (
           <div key={key} className={styles.skeletonKpi}>
             <Skeleton shape="line" width="60%" />
@@ -81,9 +82,9 @@ function LimitedSupport({ unparsed }: { readonly unparsed: number }) {
   );
 }
 
-export function StatsSidebar({ result, mock, history }: StatsSidebarProps) {
+export function StatsSidebar({ className, result, mock, history }: StatsSidebarProps) {
   return (
-    <aside aria-label="Build stats" className={cx(glass.glass, styles.sidebar)}>
+    <aside aria-label="Build stats" className={cx(glass.glass, styles.sidebar, className)}>
       <header className={styles.header}>
         <h2 className={styles.title}>Stats</h2>
         {result === undefined ? (
@@ -120,7 +121,7 @@ function Stats({ result, history }: { readonly result: CalcResult; readonly hist
   const warnings = collectWarnings(M1_STAT_GROUPS, result.output);
   return (
     <div className={styles.scroll} role="region" aria-label="Build stats" tabIndex={0}>
-      <KpiGrid output={result.output} history={history} />
+      <KpiGrid output={result.output} history={history} className={cx(styles.kpis)} />
       {warnings.length > 0 && (
         <Banner
           tone="warning"
