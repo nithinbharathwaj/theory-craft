@@ -59,3 +59,8 @@ outputs = [".cache/harness/gen_l0"]
 kind = "batch"
 args = []
 outputs = [".cache/harness/test_l0"]
+
+[scripts.selftest_producer]
+kind = "batch"
+args = [{ name = "mode", type = "id" }]
+outputs = [".cache/harness/selftest_producer"]
