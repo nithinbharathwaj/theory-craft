@@ -1,0 +1,384 @@
+-- Numerics corpus (docs/design/crosscheck.md §8.1, schema l0-numerics.v1). For every Lua function
+-- and arithmetic operator in tests/crosscheck/meta/numerics_inventory.toml, it evaluates at least
+-- 10,000 seeded cases with PoB's own functions, after PoB has booted, and records typed argument
+-- and result tuples. Run it with `cargo xtask harness run gen_numerics`.
+--
+-- Output: one JSON Lines file per function or operator, .cache/harness/gen_numerics/<fn>.jsonl.
+-- Each line is a canon-encoded record {id, fn, args, results}; ids are "<fn>#<6 digits>", so the
+-- lines are sorted by id. Operators are named op.add, op.sub, op.mul, op.div, op.mod, op.pow and
+-- op.unm (unary minus).
+--
+-- Cases: first the edge cases (each edge value alone, then every ordered pair of edge values for
+-- functions of two or more arguments), then seeded random argument lists up to CASES. The random
+-- stream of a function depends only on its name, so the output is byte-identical across runs.
+--
+-- Domains: math.* and the operators take any double. bit.* take integers within ±(2^51 - 1),
+-- where LuaJIT defines their results. AND64, OR64 and NOT64 take flag sets, integers in
+-- [0, 2^53). tonumber takes strings (alone or with a base in 2..36), doubles, nil and booleans.
+-- Every NaN argument is LuaJIT's canonical NaN; other NaN payloads cannot be held in a Lua number.
+
+require("boot")
+
+local bit = require("bit")
+local ffi = require("ffi")
+local canon = require("lib.canon")
+local emit = require("lib.emit")
+
+local bxor, lshift, rshift, tobit = bit.bxor, bit.lshift, bit.rshift, bit.tobit
+local byte, char, format, rep = string.byte, string.char, string.format, string.rep
+local concat = table.concat
+local floor, huge = math.floor, math.huge
+
+local CASES = 10000
+local OUT = ".cache/harness/gen_numerics/"
+local TWO_32 = 2 ^ 32
+
+assert(ffi.abi("le"), "gen_numerics: needs a little-endian double layout")
+
+-- Doubles and their bits -------------------------------------------------------------------------
+
+local cell = ffi.new("union { double d; uint64_t u; uint32_t w[2]; }")
+local ONE = ffi.new("uint64_t", 1)
+
+local NAN = 0 / 0
+
+-- The double in `cell`. LuaJIT tags its non-number values inside NaN bit patterns, so a NaN
+-- read raw could come back as another value; every NaN pattern is read as the canonical NaN.
+local function read_cell()
+	local hi, lo = cell.w[1], cell.w[0]
+	if hi % 0x80000000 >= 0x7ff00000 and (hi % 0x100000 ~= 0 or lo ~= 0) then
+		return NAN
+	end
+	return cell.d
+end
+
+local function from_words(hi, lo)
+	cell.w[1], cell.w[0] = hi, lo
+	return read_cell()
+end
+
+local function hex(x)
+	cell.d = x
+	return format("%08x%08x", cell.w[1], cell.w[0])
+end
+
+-- The double `steps` bit patterns away from a finite, non-zero x: its neighbours in magnitude.
+local function nudge(x, steps)
+	if x ~= x or x == 0 or x == huge or x == -huge then
+		return x
+	end
+	cell.d = x
+	for _ = 1, steps < 0 and -steps or steps do
+		cell.u = steps > 0 and cell.u + ONE or cell.u - ONE
+	end
+	return read_cell()
+end
+
+local function class_of(x)
+	if x ~= x then
+		return "nan"
+	elseif x == huge or x == -huge then
+		return "inf"
+	elseif x == 0 then
+		return "zero"
+	end
+	return "finite"
+end
+
+-- Spec: crosscheck.md §8.1. A typed value; `class` only on an f64 result.
+local function typed(v, is_result)
+	local kind = type(v)
+	if kind == "number" then
+		return { t = "f64", v = hex(v), class = is_result and class_of(v) or nil }
+	elseif kind == "string" then
+		return { t = "str", v = v }
+	elseif kind == "boolean" then
+		return { t = "bool", v = v }
+	elseif kind == "nil" then
+		return { t = "nil" }
+	end
+	error("gen_numerics: no typed form for a " .. kind)
+end
+
+-- Seeded random numbers --------------------------------------------------------------------------
+
+-- 32-bit FNV-1a; h * 16777619 is split as h * 2^24 + h * 403 so every product stays exact.
+local function fnv1a(s)
+	local h = tobit(0x811c9dc5)
+	for i = 1, #s do
+		h = bxor(h, byte(s, i))
+		h = tobit(lshift(h, 24) + h * 403)
+	end
+	return h
+end
+
+-- Marsaglia's xorshift128 on 32-bit words, seeded by the hash of `name`.
+local function new_rng(name)
+	local x, y, z, w = fnv1a(name), tobit(0x6c078965), tobit(0x2545f491), tobit(0x9e3779b9)
+	local rng = {}
+	function rng.u32()
+		local t = bxor(x, lshift(x, 11))
+		x, y, z = y, z, w
+		w = bxor(w, rshift(w, 19), t, rshift(t, 8))
+		return w % TWO_32
+	end
+	-- An integer in [0, n), for n <= 2^21.
+	function rng.below(n)
+		return floor(rng.u32() / TWO_32 * n)
+	end
+	function rng.pick(list)
+		return list[rng.below(#list) + 1]
+	end
+	function rng.sign()
+		return rng.below(2) * 2 - 1
+	end
+	return rng
+end
+
+-- Argument samplers ------------------------------------------------------------------------------
+
+local MIN_SUBNORMAL = from_words(0, 1)
+local MAX_SUBNORMAL = from_words(0x000fffff, 0xffffffff)
+local MIN_NORMAL = from_words(0x00100000, 0)
+local MAX_FINITE = from_words(0x7fefffff, 0xffffffff)
+
+local FLOAT_EDGES = {
+	0, -0.0, MIN_SUBNORMAL, -MIN_SUBNORMAL, MAX_SUBNORMAL, -MAX_SUBNORMAL, MIN_NORMAL, -MIN_NORMAL,
+	MAX_FINITE, -MAX_FINITE, huge, -huge, NAN,
+	0.5, -0.5, nudge(0.5, -1), -nudge(0.5, -1), nudge(0.5, 1), 1, -1, 1.5, -1.5, 2, -2, 2.5, -2.5,
+	nudge(2.5, -1), nudge(2.5, 1), -3.5, 0.1, 1 / 3, 3, 100, -100, 1e-9,
+	2 ^ 31, -2 ^ 31, 2 ^ 32, 2 ^ 52 - 0.5, -(2 ^ 52 - 0.5), 2 ^ 52, 2 ^ 53 - 1, 2 ^ 53, -2 ^ 53,
+	2 ^ 53 + 2, 2 ^ 63, 1e308,
+}
+
+local function float(rng)
+	local kind = rng.below(6)
+	if kind == 0 then -- any bit pattern: subnormals, NaNs and the whole exponent range
+		return from_words(rng.u32(), rng.u32())
+	elseif kind == 1 then -- magnitude within 2^±60, full mantissa
+		local hi = rng.below(2) * 0x80000000 + (963 + rng.below(121)) * 0x100000 + rng.below(0x100000)
+		return from_words(hi, rng.u32())
+	elseif kind == 2 then -- quarters near zero: exact integers and .5 boundaries
+		return (rng.below(2 ^ 21) - 2 ^ 20) / 4
+	elseif kind == 3 then -- an edge or one of its neighbours
+		return nudge(rng.pick(FLOAT_EDGES), rng.below(5) - 2)
+	end
+	-- integers and halves up to 2^53
+	return (rng.below(2 ^ 21) * TWO_32 + rng.u32()) / 2 ^ rng.below(2) * rng.sign()
+end
+
+local INT_EDGES = {
+	0, -0.0, 1, -1, 2 ^ 31 - 1, -2 ^ 31, 2 ^ 31, 2 ^ 32 - 1, 2 ^ 32, -2 ^ 32, 2 ^ 51 - 1, -(2 ^ 51 - 1),
+}
+
+local function int(rng)
+	local kind = rng.below(4)
+	if kind == 0 then
+		return rng.u32() - 2 ^ 31
+	elseif kind == 1 then
+		return rng.u32()
+	elseif kind == 2 then
+		return (rng.below(2 ^ 19) * TWO_32 + rng.u32()) * rng.sign()
+	end
+	return rng.pick(INT_EDGES)
+end
+
+-- Behaviour reference: Data/Global.lua OR64 § 53-bit flag sets @ 0ed218c5
+local FLAG_EDGES = { 0, 1, 2 ^ 31, 2 ^ 32 - 1, 2 ^ 32, 2 ^ 52, 2 ^ 53 - 1, 2 ^ 53 - TWO_32 }
+
+local function flags(rng)
+	local kind = rng.below(4)
+	if kind == 0 then
+		return 2 ^ rng.below(53)
+	elseif kind == 1 then
+		return rng.below(2 ^ 21) * TWO_32 + rng.u32()
+	elseif kind == 2 then -- a few distinct bits
+		local set, sum = {}, 0
+		for _ = 1, 1 + rng.below(4) do
+			local k = rng.below(53)
+			if not set[k] then
+				set[k], sum = true, sum + 2 ^ k
+			end
+		end
+		return sum
+	end
+	return rng.pick(FLAG_EDGES)
+end
+
+-- Function specs ---------------------------------------------------------------------------------
+
+-- A function of min_arity to max_arity arguments drawn by `sample`. Its edge cases are each edge
+-- value alone (if it takes one argument) and every ordered pair (if it takes two).
+local function numeric(name, fn, sample, edges, min_arity, max_arity)
+	return {
+		name = name,
+		fn = fn,
+		edges = function(add)
+			for _, a in ipairs(edges) do
+				if min_arity == 1 then
+					add({ a }, 1)
+				end
+				if min_arity <= 2 and max_arity >= 2 then
+					for _, b in ipairs(edges) do
+						add({ a, b }, 2)
+					end
+				end
+			end
+		end,
+		random = function(rng)
+			local n, args = min_arity + rng.below(max_arity - min_arity + 1), {}
+			for i = 1, n do
+				args[i] = sample(rng)
+			end
+			return args, n
+		end,
+	}
+end
+
+local STRING_EDGES = {
+	"", " ", "0", "-0", "+0", "+1", "-1", "1.", ".5", ".", "-.5", "5e", "5e+", "1e+5", "1E5", "1e-5",
+	" 12 ", "\t7\n", "12abc", "1 2", "--1", "0x10", "0X1f", "-0x10", "0x", "0x1p-2", "0x1P+4", "0x.8",
+	"0x7fffffffffffffff", "0xfffffffffffffffffff", "inf", "-inf", "nan", "NaN", "Infinity", "1e308",
+	"1e309", "-1e309", "1e-400", "4.9e-324", "2.4703282292062327e-324", "2.4703282292062328e-324",
+	"9007199254740993", "9007199254740992.5", "0.1", "1e23", "123456789012345678901234567890",
+	"0." .. rep("0", 400) .. "1", rep("9", 400), "1e1000000", "0e1000000", "1\0", "\0", "0b101",
+	"1_000", "\217\161",
+}
+
+local DIGITS = "0123456789abcdefghijklmnopqrstuvwxyz"
+
+local function digits(rng, base, n)
+	local out = {}
+	for i = 1, n do
+		local d = rng.below(base) + 1
+		out[i] = DIGITS:sub(d, d)
+	end
+	return concat(out)
+end
+
+-- Decimal spellings: libc formats of a double, or sign, digits, fraction, exponent, padding and
+-- the odd stray character.
+local function number_text(rng)
+	local kind = rng.below(5)
+	if kind == 0 then
+		return format("%.17g", float(rng))
+	elseif kind == 1 then
+		return format("%.6g", float(rng))
+	elseif kind == 2 then
+		return format("%a", float(rng))
+	elseif kind == 3 then
+		return format("0x%x", rng.u32())
+	end
+	local parts = { rng.pick({ "", "", "-", "+", " " }), digits(rng, 10, rng.below(25)) }
+	if rng.below(2) == 0 then
+		parts[#parts + 1] = "." .. digits(rng, 10, rng.below(20))
+	end
+	if rng.below(3) == 0 then
+		parts[#parts + 1] = rng.pick({ "e", "E", "e-", "e+" }) .. digits(rng, 10, rng.below(5))
+	end
+	parts[#parts + 1] = rng.pick({ "", "", "", " ", "\t", "x", "." })
+	return concat(parts)
+end
+
+-- A string in `base`, with an optional sign, padding, 0x prefix or out-of-range digit.
+local function based_text(rng, base)
+	local prefix = rng.pick({ "", "", "-", "+", " ", base == 16 and "0x" or "" })
+	local text = prefix .. digits(rng, base, rng.below(21))
+	if rng.below(8) == 0 then
+		text = text .. rng.pick({ " ", "z", "!", char(rng.below(26) + 65) })
+	end
+	return text
+end
+
+local BASES = { 16, 16, 16, 10, 2, 36 }
+
+local tonumber_spec = {
+	name = "tonumber",
+	fn = tonumber,
+	edges = function(add)
+		for _, s in ipairs(STRING_EDGES) do
+			add({ s }, 1)
+			add({ s, 16 }, 2)
+		end
+		for _, v in ipairs(FLOAT_EDGES) do
+			add({ v }, 1)
+		end
+		add({ nil }, 1)
+		add({ true }, 1)
+		add({ false }, 1)
+	end,
+	random = function(rng)
+		local kind = rng.below(8)
+		if kind == 0 then
+			return { float(rng) }, 1
+		elseif kind <= 2 then
+			local base = rng.pick(BASES)
+			return { based_text(rng, base), base }, 2
+		end
+		return { number_text(rng) }, 1
+	end,
+}
+
+local SPECS = {
+	numeric("math.abs", math.abs, float, FLOAT_EDGES, 1, 1),
+	numeric("math.ceil", math.ceil, float, FLOAT_EDGES, 1, 1),
+	numeric("math.floor", math.floor, float, FLOAT_EDGES, 1, 1),
+	numeric("math.max", math.max, float, FLOAT_EDGES, 1, 8),
+	numeric("math.min", math.min, float, FLOAT_EDGES, 1, 8),
+	numeric("math.modf", math.modf, float, FLOAT_EDGES, 1, 1),
+	numeric("math.pow", math.pow, float, FLOAT_EDGES, 2, 2),
+	numeric("math.sqrt", math.sqrt, float, FLOAT_EDGES, 1, 1),
+	numeric("bit.band", bit.band, int, INT_EDGES, 1, 8),
+	numeric("bit.bnot", bit.bnot, int, INT_EDGES, 1, 1),
+	numeric("bit.bor", bit.bor, int, INT_EDGES, 1, 8),
+	numeric("bit.bxor", bit.bxor, int, INT_EDGES, 1, 8),
+	numeric("bit.lshift", bit.lshift, int, INT_EDGES, 2, 2),
+	numeric("bit.rshift", bit.rshift, int, INT_EDGES, 2, 2),
+	numeric("bit.tobit", bit.tobit, int, INT_EDGES, 1, 1),
+	tonumber_spec,
+	numeric("AND64", AND64, flags, FLAG_EDGES, 1, 8),
+	numeric("OR64", OR64, flags, FLAG_EDGES, 1, 8),
+	numeric("NOT64", NOT64, flags, FLAG_EDGES, 1, 1),
+	numeric("op.add", function(a, b) return a + b end, float, FLOAT_EDGES, 2, 2),
+	numeric("op.sub", function(a, b) return a - b end, float, FLOAT_EDGES, 2, 2),
+	numeric("op.mul", function(a, b) return a * b end, float, FLOAT_EDGES, 2, 2),
+	numeric("op.div", function(a, b) return a / b end, float, FLOAT_EDGES, 2, 2),
+	numeric("op.mod", function(a, b) return a % b end, float, FLOAT_EDGES, 2, 2),
+	numeric("op.pow", function(a, b) return a ^ b end, float, FLOAT_EDGES, 2, 2),
+	numeric("op.unm", function(a) return -a end, float, FLOAT_EDGES, 1, 1),
+}
+
+-- Generation -------------------------------------------------------------------------------------
+
+local function pack(...)
+	return { n = select("#", ...), ... }
+end
+
+-- The canon-encoded records of one spec: its edge cases, then random cases up to CASES.
+local function generate(spec)
+	local rng, lines = new_rng(spec.name), {}
+	local function add(args, n)
+		local results = pack(spec.fn(unpack(args, 1, n)))
+		assert(results.n > 0, "gen_numerics: " .. spec.name .. " returned no value")
+		local record = { id = format("%s#%06d", spec.name, #lines + 1), fn = spec.name, args = {}, results = {} }
+		for i = 1, n do
+			record.args[i] = typed(args[i], false)
+		end
+		for i = 1, results.n do
+			record.results[i] = typed(results[i], true)
+		end
+		lines[#lines + 1] = canon.encode(record)
+	end
+	spec.edges(add)
+	while #lines < CASES do
+		add(spec.random(rng))
+	end
+	return lines
+end
+
+for _, spec in ipairs(SPECS) do
+	local lines = generate(spec)
+	emit.file(OUT .. spec.name .. ".jsonl", concat(lines, "\n") .. "\n")
+	io.stderr:write(format("gen_numerics: %s %d cases\n", spec.name, #lines))
+end
+emit.finish()

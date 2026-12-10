@@ -40,6 +40,11 @@ kind = "batch"
 args = [{ name = "fixture", type = "fixture" }]
 outputs = [".cache/harness/golden"]
 
+[scripts.gen_numerics]
+kind = "batch"
+args = []
+outputs = [".cache/harness/gen_numerics"]
+
 [scripts.oracle]
 kind = "live"
 args = []
