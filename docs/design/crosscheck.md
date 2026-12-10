@@ -1003,7 +1003,9 @@ Further lines in the same file, for example:
   results of one sign; every other result stays exact. The runner rejects an entry whose `fn` is
   not an inventoried function or operator, whose `first` or `last` is not `<fn>#NNNNNN` or whose
   `first` is after `last`, whose `max_ulps` is outside 1..=4, whose `reason` or `issue` is empty,
-  or that covers no corpus case. The file has no entries at 0ed218c5.
+  or that covers no corpus case. The file has no entries at 0ed218c5. Exceptions never apply to
+  the `[[defined]]` helpers (eval kind `l0-helpers`): their contract is exact, with no ULP
+  allowance.
 
 **Corpus layout** (`harness/lua/gen_numerics.lua`, `cargo xtask harness run gen_numerics`).
 
@@ -1080,7 +1082,7 @@ files; `math.average` has none, because it takes a table, which has no typed for
   take `(val)` or `(val, dec)`.
   - `dec` is absent, an explicit `nil`, 0–4 (what PoB passes, apart from a few 6s), or one of
     5, 6, 8, 10, 15, 23, −1, −2, −3, −23 (±23 pin how `10^dec` is computed past the exact
-    powers of ten).
+    powers of ten), 0.5, ±400 (the power overflows or underflows), inf or NaN.
   - The edges are every float edge alone, with `nil` and with every `dec`; the `.5` ties
     `(k + 0.5) / 10^dec` and `floor`'s boundary `(k + 1 − 0.0001) / 10^dec` for `dec` 0–4, with
     either sign and their neighbours; and decimal ties a double cannot hold (1.005, 2.675, 1.115,
@@ -1106,7 +1108,8 @@ Behaviours the corpus pins down at `0ed218c5`:
 - `ceil_b(0.3, 0.1)` is 0.30000000000000004 and `floor_b(0.3, 0.1)` is 0.2.
 
 **Runner.** The helper files use `l0-numerics.v1` unchanged, so the M0-15 L0 runner reads them
-like the primitive files and scores each `fn` separately. The helper `fn`s stay out of the
+like the primitive files and scores each `fn` separately. Every `[[defined]]` helper must have
+cases except `math.average`, which the runner exempts by name because it takes a table. The helper `fn`s stay out of the
 `l0-numerics` eval kind: they are eval kind `l0-helpers` (M1-05), which `pob_math::helpers`
 implements, and each kind prints only its own `fn`s.
 

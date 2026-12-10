@@ -71,7 +71,9 @@ pub struct Case {
     pub results: Vec<Typed>,
 }
 
-/// An approved, measured finite exception (`numerics-exceptions.toml`).
+/// An approved, measured finite exception (`numerics-exceptions.toml`). Exceptions cover only
+/// the `l0-numerics` functions and operators: the helpers' contract is exact, with no ULP
+/// allowance.
 #[derive(Clone, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Exception {
@@ -193,7 +195,7 @@ impl Inventory {
         Ok(inventory)
     }
 
-    /// The functions and operators this kind scores.
+    /// The functions and operators `l0-numerics` scores.
     fn scored(&self) -> impl Iterator<Item = &str> {
         self.function
             .iter()
@@ -205,7 +207,28 @@ impl Inventory {
     fn is_helper(&self, name: &str) -> bool {
         self.defined.iter().any(|named| named.name == name)
     }
+
+    /// Every inventoried name the corpus must have cases for: the scored functions and
+    /// operators, and the helpers outside [`HELPERS_WITHOUT_CORPUS`].
+    fn required(&self) -> impl Iterator<Item = &str> {
+        let helpers = self
+            .defined
+            .iter()
+            .map(|named| named.name.as_str())
+            .filter(|name| {
+                !HELPERS_WITHOUT_CORPUS
+                    .iter()
+                    .any(|(exempt, _)| exempt == name)
+            });
+        self.scored().chain(helpers)
+    }
 }
+
+/// The helpers PoB defines that the corpus need not cover, each with the reason.
+const HELPERS_WITHOUT_CORPUS: &[(&str, &str)] = &[(
+    "math.average",
+    "takes a table argument, which has no typed form in l0-numerics.v1",
+)];
 
 /// The eval kinds the runner scores; both read the one corpus.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -381,9 +404,9 @@ impl<'a> Run<'a> {
     }
 
     /// The scores of `kind`'s functions, once the corpus is checked against `inventory`: every
-    /// scored function and operator and every format conversion has cases, every corpus
-    /// function is inventoried, only helpers are unimplemented, and every exception covers a
-    /// case.
+    /// scored function and operator, every helper but those in [`HELPERS_WITHOUT_CORPUS`] and
+    /// every format conversion has cases, every corpus function is inventoried, only helpers
+    /// are unimplemented, and every exception covers a case.
     fn finish(
         mut self,
         inventory: &Inventory,
@@ -399,7 +422,7 @@ impl<'a> Run<'a> {
             }
         }
         if let Some(name) = inventory
-            .scored()
+            .required()
             .find(|name| !self.scores.contains_key(*name))
         {
             return Err(crate::Error::invalid("numerics coverage", name));
@@ -933,6 +956,21 @@ mod tests {
         let format = format!("{INVENTORY_DOC}[[format]]\nspecifier = \"%g\"\n");
         let result = score_corpus(&format, NO_EXCEPTIONS, &corpus(), Kind::Numerics);
         assert_eq!(invalid_field(result), "numerics coverage");
+    }
+
+    #[test]
+    fn score_corpus_rejects_a_helper_without_cases_unless_exempt() {
+        let mut files = corpus();
+        files[1] = files[1].lines().next().unwrap().to_owned();
+        for kind in [Kind::Numerics, Kind::Helpers] {
+            let result = score_corpus(INVENTORY_DOC, NO_EXCEPTIONS, &files, kind);
+            assert_eq!(invalid_field(result), "numerics coverage", "{kind:?}");
+        }
+        let missing = match score_corpus(INVENTORY_DOC, NO_EXCEPTIONS, &files, Kind::Helpers) {
+            Err(crate::Error::Invalid { value, .. }) => value,
+            other => panic!("expected an Invalid error, got {other:?}"),
+        };
+        assert_eq!(missing, "round");
     }
 
     #[test]

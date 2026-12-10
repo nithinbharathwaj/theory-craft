@@ -257,8 +257,10 @@ mod tests {
 
     #[test]
     fn always_positive_round_truncates_after_adding_half() {
-        assert_eq!(always_positive_round(2.5), (3.0, 0.0));
-        assert_eq!(always_positive_round(-2.5), (-2.0, -0.0));
+        let (integral, fraction) = always_positive_round(2.5);
+        assert_eq!((integral, bits(fraction)), (3.0, bits(0.0)));
+        let (integral, fraction) = always_positive_round(-2.5);
+        assert_eq!((integral, bits(fraction)), (-2.0, bits(-0.0)));
         assert_eq!(always_positive_round_to(1.234_6, 3.0), 1.235);
     }
 
@@ -274,6 +276,6 @@ mod tests {
     #[test]
     fn triangular_is_n_times_n_plus_one_over_two() {
         assert_eq!(triangular(4.0), 10.0);
-        assert_eq!(triangular(-1.0), 0.0);
+        assert_eq!(bits(triangular(-1.0)), bits(-0.0));
     }
 }

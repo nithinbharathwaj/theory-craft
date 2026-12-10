@@ -459,9 +459,10 @@ end
 
 -- The decimal places PoB passes (0..4 nearly always, 6 at most) and wider ones it could pass:
 -- 10^dec stops being exact past 22 (23 and -23 pin how the power is computed) and inverts for
--- negative dec.
+-- negative dec; a fractional dec, 10^dec overflowing or underflowing (±400), and an infinite
+-- or NaN dec pin the power off the integers.
 local DECS = { 0, 1, 2, 3, 4 }
-local WIDE_DECS = { 5, 6, 8, 10, 15, 23, -1, -2, -3, -23 }
+local WIDE_DECS = { 5, 6, 8, 10, 15, 23, -1, -2, -3, -23, 0.5, 400, -400, huge, NAN }
 -- Integer parts of the ties and floor boundaries below.
 local TIE_UNITS = { 0, 1, 2, 3, 4, 5, 9, 12, 99, 100, 1000, 123456 }
 -- Decimal ties a double cannot hold, with their places: 1.005 is 1.00499999999999989…
