@@ -12,6 +12,9 @@ import { CommandPalette } from "./CommandPalette.tsx";
 import styles from "./PaletteButton.module.css";
 import type { PaletteItem } from "./search.ts";
 
+export const EXAMPLE_FAILED =
+  "Something went wrong while opening it. Try again or reload the page.";
+
 function isToggle(event: KeyboardEvent): boolean {
   return (event.ctrlKey || event.metaKey) && !event.altKey && event.key.toLowerCase() === "k";
 }
@@ -39,11 +42,13 @@ export function PaletteButton() {
       const build = await importBuild({ format: "code", text: code });
       if (build !== undefined) await navigate(`/b/${build.id}`);
     } catch (err: unknown) {
-      if (!(err instanceof EngineError)) throw err;
       toast({
         tone: "error",
         title: "Couldn't open the example",
-        body: describeImportFailure(err.failure, "code", treeVersion),
+        body:
+          err instanceof EngineError
+            ? describeImportFailure(err.failure, "code", treeVersion)
+            : EXAMPLE_FAILED,
       });
     }
   };
