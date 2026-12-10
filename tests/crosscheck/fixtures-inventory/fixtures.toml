@@ -2,6 +2,26 @@
 schema = "fixtures.v1"
 
 [[fixture]]
+id = "armour-warrior-l90"
+level = "L4"
+status = "active"
+
+[[fixture]]
+id = "custom-attributes-huntress-l1"
+level = "L4"
+status = "active"
+
+[[fixture]]
+id = "custom-defences-monk-l50"
+level = "L4"
+status = "active"
+
+[[fixture]]
+id = "custom-mana-spirit-druid-l50"
+level = "L4"
+status = "active"
+
+[[fixture]]
 id = "empty-druid-l1"
 level = "L4"
 status = "active"
@@ -118,5 +138,105 @@ status = "active"
 
 [[fixture]]
 id = "empty-witch-l90"
+level = "L4"
+status = "active"
+
+[[fixture]]
+id = "es-witch-l50"
+level = "L4"
+status = "active"
+
+[[fixture]]
+id = "evasion-huntress-l90"
+level = "L4"
+status = "active"
+
+[[fixture]]
+id = "int-mana-sorceress-l50"
+level = "L4"
+status = "active"
+
+[[fixture]]
+id = "life-flat-warrior-l50"
+level = "L4"
+status = "active"
+
+[[fixture]]
+id = "life-inc-warrior-l50"
+level = "L4"
+status = "active"
+
+[[fixture]]
+id = "life-more-warrior-l50"
+level = "L4"
+status = "active"
+
+[[fixture]]
+id = "proj-dual-wield-warrior-l50"
+level = "L4"
+status = "active"
+
+[[fixture]]
+id = "proj-two-skill-sorceress-l50"
+level = "L4"
+status = "active"
+
+[[fixture]]
+id = "resist-chaos-monk-l90"
+level = "L4"
+status = "active"
+
+[[fixture]]
+id = "resist-elemental-ranger-l50"
+level = "L4"
+status = "active"
+
+[[fixture]]
+id = "resist-max-mercenary-l90"
+level = "L4"
+status = "active"
+
+[[fixture]]
+id = "resist-penalty-witch-l50"
+level = "L4"
+status = "active"
+
+[[fixture]]
+id = "str-life-mercenary-l50"
+level = "L4"
+status = "active"
+
+[[fixture]]
+id = "tree-armour-evasion-mercenary-l50"
+level = "L4"
+status = "active"
+
+[[fixture]]
+id = "tree-armour-warrior-l50"
+level = "L4"
+status = "active"
+
+[[fixture]]
+id = "tree-chaos-druid-l90"
+level = "L4"
+status = "active"
+
+[[fixture]]
+id = "tree-es-witch-l50"
+level = "L4"
+status = "active"
+
+[[fixture]]
+id = "tree-evasion-ranger-l50"
+level = "L4"
+status = "active"
+
+[[fixture]]
+id = "tree-life-witch-l90"
+level = "L4"
+status = "active"
+
+[[fixture]]
+id = "tree-resist-sorceress-l90"
 level = "L4"
 status = "active"

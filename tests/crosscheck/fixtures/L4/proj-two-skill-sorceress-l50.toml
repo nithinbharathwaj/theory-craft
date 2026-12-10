@@ -1,0 +1,34 @@
+# Projection test: two spells in Full DPS, so /SkillDPS holds Fireball (group 1), then
+# Spark (group 2), then the named Best Ignite DPS entry, whose source is Fireball. The skill
+# entries have no source and the named one has, so missing and present fields both occur.
+# The gems are level 1: a gem with an attribute requirement makes PoB write ReqIntItem, an
+# object reference that golden.json cannot encode. Control: empty-sorceress-l50.
+schema = "fixture-l4.v1"
+id = "proj-two-skill-sorceress-l50"
+description = "Level 50 Sorceress with Fireball and Spark in Full DPS"
+mechanics = ["projection.skill_dps"]
+attribution = ""
+items = []
+character = { class = "Sorceress", ascendancy = "", level = 50 }
+tree = { nodes = [] }
+config = { custom_mods = "", input = {} }
+
+[[skills]]
+paste = "Fireball 1/0  1"
+main = true
+full_dps = true
+
+[[skills]]
+paste = "Spark 1/0  1"
+full_dps = true
+
+[[expect_collection.SkillDPS]]
+group = 1
+skill_id = "FireballPlayer"
+
+[[expect_collection.SkillDPS]]
+group = 2
+skill_id = "SparkPlayer"
+
+[[expect_collection.SkillDPS]]
+name = "Best Ignite DPS"

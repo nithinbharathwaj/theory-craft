@@ -1,0 +1,12 @@
+# Real tree nodes from the Witch start 54447: 44871 and 30346 (+10 to maximum Energy
+# Shield each), then 34006 (15% increased maximum Energy Shield). Control: empty-witch-l50.
+schema = "fixture-l4.v1"
+id = "tree-es-witch-l50"
+description = "Level 50 Witch with two flat and one increased Energy Shield node"
+mechanics = ["tree.node_mods", "energy_shield.flat", "energy_shield.inc"]
+attribution = ""
+items = []
+skills = []
+character = { class = "Witch", ascendancy = "", level = 50 }
+tree = { nodes = [44871, 30346, 34006] }
+config = { custom_mods = "", input = {} }

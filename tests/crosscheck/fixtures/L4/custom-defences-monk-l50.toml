@@ -1,0 +1,22 @@
+# Custom-mod fixture: Armour, Evasion and Energy Shield together, with a more
+# Armour mod, so each defence scales only by its own mods. Control: empty-monk-l50.
+schema = "fixture-l4.v1"
+id = "custom-defences-monk-l50"
+description = "Level 50 Monk with flat, increased and more defences"
+mechanics = ["config.custom_mods", "armour.flat", "armour.inc", "armour.more", "evasion.flat", "energy_shield.flat", "energy_shield.inc"]
+attribution = ""
+items = []
+skills = []
+character = { class = "Monk", ascendancy = "", level = 50 }
+tree = { nodes = [] }
+
+[config]
+custom_mods = """
++60 to Armour
+20% increased Armour
+10% more Armour
++80 to Evasion Rating
++40 to maximum Energy Shield
+10% increased maximum Energy Shield
+"""
+input = {}

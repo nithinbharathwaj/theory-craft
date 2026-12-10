@@ -1,0 +1,17 @@
+# Flat and increased maximum Energy Shield from custom mods. Control: empty-witch-l50.
+schema = "fixture-l4.v1"
+id = "es-witch-l50"
+description = "Level 50 Witch with flat and increased maximum Energy Shield"
+mechanics = ["energy_shield.flat", "energy_shield.inc"]
+attribution = ""
+items = []
+skills = []
+character = { class = "Witch", ascendancy = "", level = 50 }
+tree = { nodes = [] }
+
+[config]
+custom_mods = """
++100 to maximum Energy Shield
+30% increased maximum Energy Shield
+"""
+input = {}

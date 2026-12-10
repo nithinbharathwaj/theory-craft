@@ -1,0 +1,18 @@
+# Increased maximum Life: a Life INC mod scales the base and the flat mod.
+# Control: life-flat-warrior-l50.
+schema = "fixture-l4.v1"
+id = "life-inc-warrior-l50"
+description = "Level 50 Warrior with flat and increased maximum Life"
+mechanics = ["life.flat", "life.inc"]
+attribution = ""
+items = []
+skills = []
+character = { class = "Warrior", ascendancy = "", level = 50 }
+tree = { nodes = [] }
+
+[config]
+custom_mods = """
++50 to maximum Life
+20% increased maximum Life
+"""
+input = {}

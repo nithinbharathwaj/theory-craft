@@ -1,0 +1,33 @@
+# Projection test: Boneshatter with a Wooden Club in each hand, so the output nests a
+# /MainHand and an /OffHand table, and /SkillDPS holds the one Boneshatter entry (group 1).
+# PoB adds the weapons' default attack as group 2, outside Full DPS. The gem is level 1, so it
+# has no attribute requirement (see proj-two-skill-sorceress-l50). Control: empty-warrior-l50.
+schema = "fixture-l4.v1"
+id = "proj-dual-wield-warrior-l50"
+description = "Level 50 Warrior dual wielding Wooden Clubs with Boneshatter in Full DPS"
+mechanics = ["projection.skill_dps", "projection.hand_tables"]
+attribution = ""
+character = { class = "Warrior", ascendancy = "", level = 50 }
+tree = { nodes = [] }
+config = { custom_mods = "", input = {} }
+
+[[items]]
+raw = "Rarity: NORMAL\nWooden Club"
+
+[[items]]
+raw = "Rarity: NORMAL\nWooden Club"
+
+[[skills]]
+paste = "Boneshatter 1/0  1"
+main = true
+full_dps = true
+
+[[expect_collection.SkillDPS]]
+group = 1
+skill_id = "BoneshatterPlayer"
+
+[[expect_collection.Hand]]
+hand = "MainHand"
+
+[[expect_collection.Hand]]
+hand = "OffHand"

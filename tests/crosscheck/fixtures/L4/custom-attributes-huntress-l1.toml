@@ -1,0 +1,17 @@
+# Custom-mod fixture: +10 to all Attributes is one line that PoB parses into Str, Dex,
+# Int and All mods; Str and Int then raise Life and Mana at level 1. Control: empty-huntress-l1.
+schema = "fixture-l4.v1"
+id = "custom-attributes-huntress-l1"
+description = "Level 1 Huntress with +10 to all Attributes"
+mechanics = ["config.custom_mods", "attribute.flat", "life.from_strength", "mana.from_intelligence"]
+attribution = ""
+items = []
+skills = []
+character = { class = "Huntress", ascendancy = "", level = 1 }
+tree = { nodes = [] }
+
+[config]
+custom_mods = """
++10 to all Attributes
+"""
+input = {}

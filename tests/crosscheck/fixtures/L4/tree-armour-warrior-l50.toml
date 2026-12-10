@@ -1,0 +1,13 @@
+# Real tree nodes from the Warrior start 47175: 38646 and 1913 (+20 to Armour each),
+# 4665 and 61534 (life regeneration), then the notable 7721 Relentless (15% increased Armour,
+# +10 to Strength, so Strength adds Life). Control: empty-warrior-l50.
+schema = "fixture-l4.v1"
+id = "tree-armour-warrior-l50"
+description = "Level 50 Warrior with Armour nodes and the Relentless notable"
+mechanics = ["tree.node_mods", "armour.flat", "armour.inc", "attribute.flat", "life.from_strength"]
+attribution = ""
+items = []
+skills = []
+character = { class = "Warrior", ascendancy = "", level = 50 }
+tree = { nodes = [38646, 1913, 4665, 61534, 7721] }
+config = { custom_mods = "", input = {} }
