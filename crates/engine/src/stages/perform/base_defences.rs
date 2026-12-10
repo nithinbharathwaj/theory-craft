@@ -88,7 +88,7 @@ const EVASIONS: [(&str, OutStat); 4] = [
 ];
 
 /// Every other mod name the stage reads, besides the conversion's.
-const READS: [&str; 10] = [
+const READS: [&str; 9] = [
     "EnergyShieldToWard",
     "CannotHaveES",
     "ArmourDefense",
@@ -98,7 +98,6 @@ const READS: [&str; 10] = [
     "ProjectileEvasion",
     "SpellEvasion",
     "SpellProjectileEvasion",
-    "AilmentThreshold",
 ];
 
 /// The base-defence stage of one calculation.
@@ -114,9 +113,7 @@ impl BaseDefences {
     #[must_use]
     pub fn new() -> Self {
         let resources = Resource::all();
-        let flags = RESIST_SCALED
-            .iter()
-            .flat_map(|&(flag, stat, _)| [flag, stat]);
+        let flags = RESIST_SCALED.iter().map(|&(flag, ..)| flag);
         let conversion = unmodelled::stat_names(resources.iter().flat_map(Resource::names));
         let reads = RECHARGE_CONVERSIONS
             .into_iter()
@@ -302,6 +299,9 @@ fn recovery_cap(
 ) -> Result<(), CalcError> {
     let by_armour = db.flag(ctx, "ArmourESRecoveryCap")?;
     let by_evasion = db.flag(ctx, "EvasionESRecoveryCap")?;
+    // PoB (CalcDefence.lua:1480, :1484) also caps under the `conditionLowEnergyShield` config
+    // input. Config options other than the defaults are reported as `config.options` by
+    // `setup.config`, so that input is never set here and is not modelled.
     let capping = by_armour && armour < energy_shield || by_evasion && evasion < energy_shield;
     let cap = match (capping, by_armour, by_evasion) {
         (false, ..) => energy_shield,
