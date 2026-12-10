@@ -13,7 +13,10 @@
 //! Every query visits mods in PoB's order, and its results depend on it bit for bit:
 //!
 //! 1. the queried store, then its parent, then the parent's parent, and so on;
-//! 2. within a store, the query's names in argument order (at most 8);
+//! 2. within a store, the query's names in argument order. PoB raises an error on a ninth name
+//!    when it reaches it, which `Flag`, `Override` and `HasMod` may not do once a match among the
+//!    first eight returns; this crate rejects more than 8 names up front, for every query, with
+//!    [`Error::TooManyNames`];
 //! 3. within a name, the store's mods of that name in their stored order. A ModDB keeps one
 //!    bucket per name in insertion order, and `ConvertMod` moves a converted mod to the end of
 //!    its new name's bucket. A ModList keeps one list in insertion order, and `ConvertMod`
@@ -25,10 +28,22 @@
 //!
 //! # Values
 //!
-//! A query reads each visited mod's value through one evaluation step. An untagged mod gives
-//! its value as stored; a tagged mod fails closed with [`Error::TaggedMod`] until tag evaluation
-//! (PLAN M1-08) replaces that step. Where PoB does arithmetic on a value, a numeral string is
-//! coerced with `Numeral` semantics (design note 0001 §8).
+//! A query reads each visited mod's value through one evaluation step, PoB's
+//! `context:EvalMod(mod, cfg, globalLimits)`:
+//!
+//! - `context` is the store the query was asked of. It stays the same as the query walks up the
+//!   parents, so a parent's tagged mod is evaluated against the queried store.
+//! - `globalLimits` is a slot that a ModDB's `Sum`, `More` and `Tabulate` make fresh for each
+//!   store level. A ModList passes none, and so do `Flag`, `Override`, `List`, `Max` and
+//!   `EvalMod`.
+//! - The step may give PoB's `nil`. Each query handles it where PoB does: `Sum` and `More` count
+//!   it as 0 (`or 0`, which for a tagged mod covers `false` too), and `Flag`, `Override`, `List`
+//!   (PoB's `nullValue` is an undefined global) and `Tabulate` pass over it. `Max` fails on it.
+//!
+//! An untagged mod gives its value as stored, and a tagged mod fails closed with
+//! [`Error::TaggedMod`] until tag evaluation (PLAN M1-08) replaces that step. Where PoB does
+//! arithmetic on a value, a numeral string is coerced with `Numeral` semantics (design note 0001
+//! §8).
 
 #![deny(clippy::indexing_slicing)]
 

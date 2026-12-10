@@ -335,12 +335,12 @@ fn query(world: &World, store: StoreId, op: &CanonValue) -> Result<CanonValue, t
         }
         "Override" => world
             .override_value(store, &cfg, &names)?
-            .map_or_else(nil, value),
+            .map_or_else(nil, |found| value(&found)),
         "List" => {
             let values = world.list(store, &cfg, &names)?;
             typed(
                 "list",
-                CanonValue::Array(values.into_iter().map(value).collect()),
+                CanonValue::Array(values.iter().map(|found| value(found)).collect()),
             )
         }
         "Tabulate" => {
@@ -354,7 +354,7 @@ fn query(world: &World, store: StoreId, op: &CanonValue) -> Result<CanonValue, t
                 .map(|row| {
                     let mut entry = BTreeMap::from([
                         (key("mod"), CanonValue::from(row.modifier)),
-                        (key("value"), value(row.value)),
+                        (key("value"), value(&row.value)),
                     ]);
                     if row.converted {
                         entry.insert(key("converted"), CanonValue::Bool(true));
@@ -370,7 +370,9 @@ fn query(world: &World, store: StoreId, op: &CanonValue) -> Result<CanonValue, t
             .map_or_else(nil, boolean),
         "GetMultiplier" => float(world.multiplier(store, &var(), &cfg, lookup)?),
         "GetStat" => float(world.stat(store, &OutputName::from_pob(raw[0]), &cfg)?),
-        "EvalMod" => value(world.eval_mod(&modifier(field(op, "mod").unwrap()))?),
+        "EvalMod" => world
+            .eval_mod(store, &modifier(field(op, "mod").unwrap()), &cfg)?
+            .map_or_else(nil, |found| value(&found)),
         "CalcMod" => float(calc_mod(world, store, &cfg, &names)?),
         "CalcVal" => float(calc_val(world, store, &names[0], &cfg)?),
         other => panic!("unknown query {other}"),

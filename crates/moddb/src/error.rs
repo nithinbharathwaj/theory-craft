@@ -41,6 +41,10 @@ pub enum Error {
     /// A stat PoB derives from skill state, which this crate does not hold.
     #[error("stat needs skill state")]
     SkillStateStat,
+    /// Keyword flags with bit 31 set, which PoB's signed 32-bit `bit.band` cannot match
+    /// reliably.
+    #[error("keyword flag bit 31 is set")]
+    KeywordBit31,
     /// A rounding precision above 22 digits, where powers of ten stop being exact.
     #[error("precision of {digits} digits is over 22")]
     Precision {
