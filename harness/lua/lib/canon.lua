@@ -23,6 +23,9 @@
 --     derived from it; the caller converts it to a marker. A marker is recognised by its private
 --     metatable, never by its keys: a plain table with the keys "$fn" and "key", "$f" or "$t" is
 --     an ordinary table whose keys are escaped (§3.2).
+--   canon.encode_key(k) -> string or nil
+--     The §3.2 encoding of the table key `k`, before JSON string escaping: one component of a
+--     typed path. nil for a key that has no encoding.
 --   canon.is_fn(v) -> boolean
 --     True exactly for a marker made by canon.fn or returned by decode.
 --   canon.decode(s) -> value
@@ -156,6 +159,7 @@ local function encode_key(k)
 	end
 	return nil
 end
+canon.encode_key = encode_key
 
 -- The `n` of a table whose keys are exactly 1..n (n >= 1), else nil. Uses the key set, never `#`.
 local function sequence_length(t)
