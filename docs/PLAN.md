@@ -255,7 +255,7 @@ all in place.
   instance is named correctly in three scenarios, including a repeated pass (occurrence 2); a
   `coupled` row reports candidate stages.
 
-### M0-10 · Golden writer and scenario builder
+### M0-10 · Golden writer and scenario builder · **Done** (#44–#50)
 
 - **Deps:** impl M0-05, M0-20. **Size:** M.
 - **Scope:**
