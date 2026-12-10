@@ -1,5 +1,5 @@
 //! The mutable state of one calculation: a mod store per actor, with its conditions and
-//! multipliers, skills and results.
+//! multipliers, skills, results and diagnostics.
 
 // Behaviour reference: CalcSetup.lua calcs.initEnv § actors (lines 898-912); CalcActiveSkill.lua
 // minion links (lines 968-972) and skill mod lists (line 510) @ 0ed218c5
@@ -8,7 +8,7 @@ use tc_core::budget::{BudgetedVec, RequestBudget};
 use tc_core::model::ActorLink;
 use tc_moddb::{ActorId, Precision, StoreClass, StoreId, World};
 
-use crate::{ActorRef, CalcError, SkillId, SkillRef, StatStore};
+use crate::{ActorRef, CalcError, Diagnostic, SkillId, SkillRef, StatStore};
 
 /// One actor: its handle in the world, its main ModDb and its results.
 #[derive(Debug)]
@@ -56,6 +56,7 @@ pub struct State {
     world: World,
     actors: BudgetedVec<Actor>,
     skills: BudgetedVec<SkillState>,
+    diagnostics: BudgetedVec<Diagnostic>,
 }
 
 impl State {
@@ -66,6 +67,7 @@ impl State {
             world: World::new(precision),
             actors: BudgetedVec::new(),
             skills: BudgetedVec::new(),
+            diagnostics: BudgetedVec::new(),
         }
     }
 
@@ -186,6 +188,32 @@ impl State {
     /// [`CalcError::UnknownActor`] when `actor` is not in the state.
     pub fn stats(&self, actor: ActorRef) -> Result<&StatStore, CalcError> {
         Ok(&self.entry(actor)?.stats)
+    }
+
+    /// The diagnostics reported so far, in the order they were reported.
+    #[must_use]
+    pub fn diagnostics(&self) -> &[Diagnostic] {
+        self.diagnostics.as_slice()
+    }
+
+    pub(crate) fn world_mut(&mut self) -> &mut World {
+        &mut self.world
+    }
+
+    pub(crate) fn stats_mut(&mut self, actor: ActorRef) -> Result<&mut StatStore, CalcError> {
+        self.actors
+            .iter_mut()
+            .find(|entry| entry.actor == actor)
+            .map(|entry| &mut entry.stats)
+            .ok_or(CalcError::UnknownActor { actor })
+    }
+
+    pub(crate) fn report(
+        &mut self,
+        diagnostic: Diagnostic,
+        budget: &mut RequestBudget,
+    ) -> Result<(), CalcError> {
+        Ok(self.diagnostics.push(diagnostic, budget)?)
     }
 
     fn entry(&self, actor: ActorRef) -> Result<&Actor, CalcError> {
