@@ -64,6 +64,9 @@ pub enum Error {
         /// An excerpt of the value observed now.
         current: String,
     },
+    /// A tolerance document, or a comparison under it, is rejected.
+    #[error(transparent)]
+    Config(#[from] tolerance::ConfigError),
     /// A file system operation failed.
     #[error("{context}: {source}")]
     Io {

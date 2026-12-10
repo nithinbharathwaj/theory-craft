@@ -4,7 +4,7 @@ use std::collections::BTreeSet;
 
 use serde::Deserialize;
 
-use super::Name;
+use super::{InstanceKey, Name};
 use crate::Error;
 
 /// Whether a mapped boundary observes the same state on both sides (crosscheck §7.3).
@@ -37,6 +37,22 @@ pub struct Side {
     pub actor: Name,
     /// The pass.
     pub pass: Name,
+}
+
+impl Side {
+    /// The key on `to` that corresponds to `key` on this side: the same skill, hand and
+    /// occurrence. `None` if `key` is not on this side.
+    pub(super) fn map(&self, to: &Self, key: &InstanceKey) -> Option<InstanceKey> {
+        let here = key.point == self.point && key.actor == self.actor && key.pass == self.pass;
+        here.then(|| InstanceKey {
+            point: to.point.clone(),
+            actor: to.actor.clone(),
+            skill: key.skill.clone(),
+            hand: key.hand.clone(),
+            pass: to.pass.clone(),
+            occurrence: key.occurrence,
+        })
+    }
 }
 
 /// One row of the checkpoint map.

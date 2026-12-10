@@ -874,7 +874,29 @@ boundary = "coupled"
 - **Attribution.** The report walks the reliable mapped instances of the failing fixture in the
   schedule's order and names the **first instance whose applicable values diverge**, with its
   `stages`. Otherwise it reports candidate stages: our stages whose declared `writes` include the
-  key's family, plus PoB's writers from `writers.toml`.
+  key's family, plus PoB's writers from `writers.toml`. Precisely, per fixture:
+  - **Order.** The walk follows our instances in the order the engine emitted them, which is
+    the schedule. For each of our instances it takes the rows in file order.
+  - **Actors.** A pair is compared only when its actor (ours) is one of the slice's `actors`.
+    Player, minion and enemy share path names, so every key below is an actor and a path.
+  - **Applicable values** at a pair are the slice's `keys` and `exact_keys` that PoB's instance
+    has. Each is scored on its own by the comparator (§9.2, §9.3). Any verdict other than `PASS`
+    or `EXCLUDED` diverges. A path the tolerance cannot score, for example under two equally
+    specific overrides, is listed as unscored for that pair. It is not a divergence, and the other
+    paths are still compared.
+  - **First divergence.** The walk finds the earliest diverging pair. If its row is `reliable`
+    and the fixture's trace is valid, it is the first divergence, named with its `stages` and
+    diverging paths. A reliable pair is named only when no coupled pair diverged before it.
+  - **Candidates.** Every diverging pair of a `coupled` row is listed with its `stages` as
+    candidates. When no first divergence is named (a coupled pair diverged first, or the trace is
+    invalid), every diverging reliable pair is listed as candidates too.
+  - **Untrusted trace.** When the fixture's `trace-valid` record does not pass, no first
+    divergence is named and the report marks the attribution untrusted.
+  - **Unmatched instances.** An instance that a row maps to a key the other side lacks is listed
+    as unmatched, on its own side. It is never a divergence.
+  - **Unmapped keys.** A failing key (a non-`PASS`, non-`SKIP`, non-`EXCLUDED` record's actor and
+    path) that diverges at no mapped pair gets candidate stages, the stages whose declared writes
+    cover that actor's path, plus PoB's writers of that actor's path.
 - **`meta/stages.static.toml`** comes from the static `output.X =` scan. It is only a freshness
   helper and lists keys never seen in any trace.
 
