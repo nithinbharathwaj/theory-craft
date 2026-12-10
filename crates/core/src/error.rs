@@ -1,5 +1,6 @@
 use crate::budget::BudgetExceeded;
 use crate::canon::{NonCanonicalKind, TypedPath};
+use crate::stats::ValueKind;
 
 /// Why a `tc-core` operation failed.
 ///
@@ -32,6 +33,14 @@ pub enum Error {
     /// requires a non-empty table at the root, so both directions fail closed.
     #[error("flattened form needs a non-empty table at the root")]
     FlatRoot,
+    /// A typed output was given a value of another Lua type than its stat declares.
+    #[error("output {stat} holds a {expected:?}, not the value given")]
+    OutputKind {
+        /// PoB's key of the stat.
+        stat: &'static str,
+        /// The Lua type the stat declares.
+        expected: ValueKind,
+    },
     /// A canon table does not describe a PoB mod (design note 0001 §3).
     #[error("invalid mod at path \"{path}\": {problem}")]
     InvalidMod {

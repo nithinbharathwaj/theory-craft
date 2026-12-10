@@ -24,11 +24,13 @@ use std::fmt;
     reason = "generated matches have one arm per declared stat, however many outputs.toml declares"
 )]
 mod generated;
+mod projection;
 
 pub use generated::{
     Hand, HandStat, OutFamily, OutStat, PREFIXES, SkillDpsEntry, SkillDpsIdentity,
 };
 pub(crate) use generated::{OUT_STAT_NAMES, STAT_ID_NAMES, VAR_ID_NAMES, stat_id, var_id};
+pub use projection::{OutValue, Projection};
 
 impl fmt::Display for OutFamily {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
