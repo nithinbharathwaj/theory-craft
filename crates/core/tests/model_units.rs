@@ -11,7 +11,7 @@ use tc_core::model::{
     ActorConditionTag, ActorLink, Amount, ConditionTag, Fallback, GlobalLimit, KeywordFlags, Limit,
     LimitMode, LuaTable, ModFlags, ModKind, ModName, ModValue, Modifier, MultiplierTag,
     MultiplierThresholdTag, OneOrList, OutputName, PerStatTag, PercentStatTag, Source, StatAmount,
-    StatId, StatThresholdTag, TableKey, Tag, TagKind, VarId,
+    StatId, StatThresholdTag, TableKey, TagKind, VarId,
 };
 use tc_core::{Error, ModProblem, ModSource, ParseResult, RequestBudget};
 
@@ -406,7 +406,7 @@ fn mod_source_is_usable_as_a_shared_trait_object() {
 #[test]
 #[cfg(target_pointer_width = "64")]
 fn tag_and_modifier_sizes_are_pinned() {
-    assert_eq!(size_of::<Tag>(), 88);
+    assert_eq!(size_of::<tc_core::model::Tag>(), 88);
     assert_eq!(size_of::<Modifier>(), 120);
 }
 
