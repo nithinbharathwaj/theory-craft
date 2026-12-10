@@ -102,11 +102,6 @@ last = 2961
 [[section]]
 title = "Elementalist"
 first = 2962
-last = 3051
-
-[[section]]
-title = "Can..ailment applies to all damageTypes vs PhysicalCan..ailment, FireCan..ailment etc"
-first = 3052
 last = 3061
 
 [[section]]
@@ -195,12 +190,12 @@ first = 3317
 last = 3332
 
 [[section]]
-title = "Silks of Veneration // limit is 150% because of overflowed ES"
+title = "Silks of Veneration"
 first = 3333
 last = 3338
 
 [[section]]
-title = "Mutable Star // assumed 150% limit because overflow, could not verify in wiki"
+title = "Mutable Star"
 first = 3339
 last = 3342
 
@@ -402,11 +397,6 @@ last = 5055
 [[section]]
 title = "Defences"
 first = 5056
-last = 5322
-
-[[section]]
-title = "This mod doesn't work the way it should. It prevents self-chill among other issues."
-first = 5323
 last = 5399
 
 [[section]]
@@ -442,16 +432,6 @@ last = 5606
 [[section]]
 title = "Misc"
 first = 5607
-last = 5686
-
-[[section]]
-title = 'This is being changed from ignoreHexLimit to SocketedCursesAdditionalLimit due to patch 3.16.0, which states that legacy versions "will be affected by this Curse Limit change,'
-first = 5687
-last = 5979
-
-[[section]]
-title = "Facebreaker (and its Fire variant): the gloves grant base weapon damage that empty-handed One Hand Mace attacks use."
-first = 5980
 last = 6156
 
 [[section]]

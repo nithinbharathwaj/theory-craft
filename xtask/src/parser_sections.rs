@@ -1,8 +1,8 @@
 //! `cargo xtask parser-sections [--check]`: writes `tests/crosscheck/meta/parser_sections.toml`,
 //! the sections of PoB's special-mod table at the pin, by line. Handler groups name their PoB
-//! sections by these line ranges (PLAN, handler groups). A section starts at each run of comment
-//! lines directly inside the table (a heading such as `-- Keystones`) and ends before the next.
-//! Commented-out entries are not headings.
+//! sections by these line ranges (PLAN, handler groups). A section starts at each heading
+//! directly inside the table (such as `-- Keystones`) and ends before the next one; see
+//! [`heading_title`] for what makes a comment a heading.
 
 use std::fs;
 use std::path::Path;
@@ -22,6 +22,8 @@ const COMMAND: &str = "parser-sections";
 const FILE: &str = "Modules/ModParser.lua";
 /// The table whose sections are listed.
 const TABLE: &str = "specialModList";
+/// The longest heading title, in bytes.
+const MAX_TITLE: usize = 48;
 
 /// `parser_sections.toml`.
 #[derive(Debug, Serialize)]
@@ -101,7 +103,7 @@ fn sections(text: &str) -> Result<Vec<Section>> {
         }
         depth = nest(depth, token.kind)
             .with_context(|| format!("line {}: unbalanced block", token.line))?;
-        previous_line = token.line;
+        previous_line = last_line(token);
         if depth == 0 {
             if let Some(last) = sections.last_mut() {
                 last.last = token.line - 1;
@@ -111,6 +113,14 @@ fn sections(text: &str) -> Result<Vec<Section>> {
         }
     }
     bail!("{TABLE} is not closed")
+}
+
+/// The line a token ends on: a long string may span lines.
+fn last_line(token: &Token<'_>) -> usize {
+    match token.kind {
+        Kind::Str(text) => token.line + text.matches('\n').count(),
+        _ => token.line,
+    }
 }
 
 /// Whether `local <TABLE> = {` starts at `at`.
@@ -136,23 +146,12 @@ fn nest(depth: usize, kind: Kind<'_>) -> Option<usize> {
     }
 }
 
-/// Starts a section at `line` (1-based) if it is a comment line, not commented-out code, and the
-/// line before is not a comment; a section ends before the next one starts.
+/// Starts a section at `line` (1-based) if it is a heading; a section ends before the next one
+/// starts.
 fn heading(lines: &[&str], line: usize, sections: &mut Vec<Section>) {
-    let comment = |line: usize| {
-        let text = lines
-            .get(line.wrapping_sub(1))?
-            .trim_start()
-            .strip_prefix("--")?;
-        Some(text.trim())
-    };
-    let Some(title) = comment(line) else {
+    let Some(title) = heading_title(lines, line) else {
         return;
     };
-    let commented_code = title.starts_with(['[', '{', '}']);
-    if commented_code || title.is_empty() || comment(line - 1).is_some() {
-        return;
-    }
     if let Some(last) = sections.last_mut() {
         last.last = line - 1;
     }
@@ -161,6 +160,30 @@ fn heading(lines: &[&str], line: usize, sections: &mut Vec<Section>) {
         first: line,
         last: line,
     });
+}
+
+/// The title of the comment at `line` (1-based) if it is a heading: the first line of a run of
+/// comment lines that is directly followed by an entry (`[…] = …`), with a short title (at most
+/// [`MAX_TITLE`] bytes) without sentence punctuation (`.`, `:`, `;`, `?`, `!`). The title stops
+/// at a `//` remark. Explanatory notes and commented-out entries are not headings.
+fn heading_title<'a>(lines: &[&'a str], line: usize) -> Option<&'a str> {
+    let comment = |line: usize| {
+        let text = lines.get(line.checked_sub(1)?)?.trim_start();
+        Some(text.strip_prefix("--")?.trim())
+    };
+    let title = comment(line)?;
+    let title = title
+        .split_once("//")
+        .map_or(title, |(title, _)| title.trim_end());
+    let after = (line + 1..).find(|next| comment(*next).is_none());
+    let entry_follows = after
+        .and_then(|next| lines.get(next - 1))
+        .is_some_and(|next| next.trim_start().starts_with('['));
+    let short = !title.is_empty() && title.len() <= MAX_TITLE;
+    let sentence = title.contains(['.', ':', ';', '?', '!']);
+    let code = title.starts_with(['[', '{', '}']);
+    let alone = comment(line - 1).is_none();
+    (alone && entry_follows && short && !sentence && !code).then_some(title)
 }
 
 #[cfg(test)]
@@ -187,13 +210,42 @@ mod tests {
                    \t--[\"b\"] = { },\n\
                    \t[\"b2\"] = { },\n\
                    \t-- Masteries\n\
-                   \t-- more about masteries\n\
+                   \t-- +2 to masteries\n\
                    \t[\"c\"] = { },\n\
                    }\n\
                    -- after";
         assert_eq!(
             sections(src).unwrap(),
             [section("Keystones", 3, 9), section("Masteries", 10, 12)]
+        );
+    }
+
+    #[test]
+    fn sections_skip_notes_and_long_strings_and_drop_remarks() {
+        let src = "local specialModList = {\n\
+                   \t-- Misc\n\
+                   \t[\"a\"] = { },\n\
+                   \t-- This is being changed from ignoreHexLimit to SocketedCursesAdditionalLimit due to patch 3.16.0, which states that legacy versions \"will be affected by this Curse Limit change,\n\
+                   \t-- though they will only have 20% less Curse Effect of Curses triggered with Summon Doedre’s Effigy.\"\n\
+                   \t-- Legacy versions will still show that \"Hexes from Socketed Skills ignore Curse limit\", but will instead have an internal limit of 5 to match the current functionality.\n\
+                   \t[\"b\"] = { },\n\
+                   \t-- Silks of Veneration // limit is 150%\n\
+                   \t[\"c\"] = { },\n\
+                   \t-- Can..ailment applies to all damageTypes\n\
+                   \t[\"d\"] = { },\n\
+                   \t[\"e\"] = [[\n\
+                   \t-- Inside\n\
+                   \t[x]]\n\
+                   \t-- Jewels\n\
+                   \t[\"f\"] = { },\n\
+                   }";
+        assert_eq!(
+            sections(src).unwrap(),
+            [
+                section("Misc", 2, 7),
+                section("Silks of Veneration", 8, 14),
+                section("Jewels", 15, 16)
+            ]
         );
     }
 
@@ -206,5 +258,14 @@ mod tests {
         ] {
             assert!(sections(src).is_err(), "{src:?}");
         }
+    }
+
+    #[test]
+    fn committed_file_is_at_the_pin() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+        let doc: toml::Table =
+            toml::from_str(&fs::read_to_string(root.join(SECTIONS)).unwrap()).unwrap();
+        let lock = PobLock::load(&root).unwrap();
+        assert_eq!(doc["pob_commit"].as_str(), Some(lock.commit.as_str()));
     }
 }
