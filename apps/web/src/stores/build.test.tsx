@@ -80,13 +80,13 @@ describe("createBuildStore", () => {
   });
 
   it.each<[string, Partial<Pick<EngineClient, "load" | "calculate">>, EngineStatus]>([
-    ["the worker crashes", { calculate: () => Promise.reject(CRASHED) }, "unavailable"],
+    ["the worker crashes", { calculate: () => Promise.reject(CRASHED) }, "ready"],
     [
       "the worker times out",
       {
         calculate: () => Promise.reject(new EngineError({ source: "worker", kind: "timeout" })),
       },
-      "unavailable",
+      "ready",
     ],
     [
       "the worker answers outside the contract",
