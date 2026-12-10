@@ -40,10 +40,24 @@
 //!   it as 0 (`or 0`, which for a tagged mod covers `false` too), and `Flag`, `Override`, `List`
 //!   (PoB's `nullValue` is an undefined global) and `Tabulate` pass over it. `Max` fails on it.
 //!
-//! An untagged mod gives its value as stored, and a tagged mod fails closed with
-//! [`Error::TaggedMod`] until tag evaluation (PLAN M1-08) replaces that step. Where PoB does
-//! arithmetic on a value, a numeral string is coerced with `Numeral` semantics (design note 0001
-//! §8).
+//! An untagged mod gives its value as stored. Where PoB does arithmetic on a value, a numeral
+//! string is coerced with `Numeral` semantics (design note 0001 §8).
+//!
+//! # Tags
+//!
+//! A tagged mod's value passes through its tags in order. `Condition` and `ActorCondition` keep
+//! it or drop the mod (`nil`), and the first drop ends the evaluation. A tag reads conditions
+//! through the same queries as everyone else, on the evaluating store or, for a tag that names an
+//! actor, on that actor's main store, found through the evaluating store's actor's links as PoB's
+//! `getActor` finds it. An `ActorCondition` whose link does not resolve does not match, unless the query's
+//! [`QueryCfg::actor`] is the tag's actor. After every tag, each tag's global limit caps the value
+//! against the running total of its key, kept for one store level of a ModDB's `Sum`, `More` or
+//! `Tabulate`.
+//!
+//! Evaluation fails closed rather than give a value PoB might not: a tag of a kind this crate does
+//! not evaluate fails with [`Error::UnknownTag`] before any tag is evaluated, and tags whose
+//! queries nest more than 32 deep fail with [`Error::TooDeep`] where PoB recurses until Lua's
+//! stack overflows.
 
 #![deny(clippy::indexing_slicing)]
 
@@ -52,10 +66,11 @@ mod error;
 mod query;
 mod scale;
 mod store;
+mod tags;
 mod value;
 mod world;
 
-pub use error::{Error, Operation};
+pub use error::{Error, Operation, TagProblem};
 pub use query::{Combined, KindFilter, ModLookup, QueryCfg, Tabulated};
 pub use scale::{Precision, Rounding};
 pub use store::StoreClass;
