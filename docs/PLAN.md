@@ -780,7 +780,7 @@ M0-16 is independent.
     path of `doActorLifeManaSpiritReservation`.
 - **Acceptance:** slice `M1-19` is 100%.
 
-### M1-20 · Resistance and base-defence stages ∥
+### M1-20 · Resistance and base-defence stages ∥ · **Done** (#TBD)
 
 - **Deps:** impl M1-18; gate M1-16. **Size:** M.
 - **Scope:** resistance and base-defence stages, using `Scaler`.
