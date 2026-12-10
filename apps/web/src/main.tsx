@@ -15,7 +15,7 @@ const root = document.getElementById("root");
 if (root === null) throw new Error("index.html has no #root element");
 
 createPreferencesStore({
-  storage: localStorage,
+  storage: () => localStorage,
   matchMedia: (query) => window.matchMedia(query),
   root: document.documentElement,
 });
