@@ -66,6 +66,27 @@ outputs = ["tests/crosscheck/meta/stages.static.toml"]
 since = "M0-13"
 
 [[producer]]
+name = "dump-meta"
+kind = "container"
+script = "dump_meta"
+outputs = [".cache/harness/dump_meta/"]
+since = "M0-13"
+
+[[producer]]
+name = "headline-keys"
+kind = "host"
+command = "headline-keys"
+outputs = ["tests/crosscheck/meta/headline_keys.toml"]
+since = "M0-13"
+
+[[producer]]
+name = "parser-sections"
+kind = "host"
+command = "parser-sections"
+outputs = ["tests/crosscheck/meta/parser_sections.toml"]
+since = "M0-13"
+
+[[producer]]
 name = "gen_l0"
 kind = "container"
 script = "gen_l0"
