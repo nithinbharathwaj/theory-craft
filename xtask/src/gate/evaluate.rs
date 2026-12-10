@@ -27,6 +27,7 @@ const FLAGS: &[&str] = &[
     "pr",
     "run-id",
     "run-attempt",
+    "run-url",
     "plan",
     "plan-sha256",
     "results",
@@ -47,6 +48,8 @@ pub struct Evaluate {
     pub run_id: u64,
     /// `github.run_attempt` of this job.
     pub run_attempt: u32,
+    /// The workflow run's web page, linked from the status.
+    pub run_url: String,
     /// The downloaded `plan.json`.
     pub plan: PathBuf,
     /// The sha256 of `plan.json` that the `plan` job recorded in its outputs.
@@ -83,6 +86,7 @@ pub fn run(root: &Path, args: &[&str]) -> Result<()> {
         pr_number: flags.parse_value("pr")?,
         run_id: flags.parse_value("run-id")?,
         run_attempt: flags.parse_value("run-attempt")?,
+        run_url: flags.get("run-url")?.to_owned(),
         plan: flags.path("plan")?,
         plan_sha256: flags.get("plan-sha256")?.to_owned(),
         results: flags.path("results")?,
@@ -106,6 +110,10 @@ pub fn run(root: &Path, args: &[&str]) -> Result<()> {
 ///   PR;
 /// - a plan from another run whose head or base differs from the PR's.
 pub fn evaluate(api: &impl Api, job: &Evaluate) -> Result<Decision> {
+    ensure!(
+        job.run_url.starts_with("https://"),
+        "--run-url must be an https URL"
+    );
     let plan_bytes = read_file_capped(&job.plan, PLAN_CAP)?;
     let actual = sha256_hex(&plan_bytes);
     ensure!(
@@ -156,6 +164,7 @@ pub fn evaluate(api: &impl Api, job: &Evaluate) -> Result<Decision> {
         &identity.head_sha,
         verdict.state(),
         &verdict.description(),
+        &job.run_url,
     )?;
     upsert_comment(api, &job.repository, identity.pr_number, &report)?;
     Ok(Decision::Published(verdict))
@@ -181,7 +190,8 @@ fn check(plan_bytes: &[u8], job: &Evaluate, now: &Observed) -> Result<Results, S
 /// report is a rejection reason, as an excerpt.
 fn coverage(job: &Evaluate) -> Result<Vec<Delta>, String> {
     let read = |what: &str, path: &Path| {
-        coverage_check::read(&job.workspace, path)
+        read_file_capped(path, coverage_check::REPORT_CAP)
+            .and_then(|bytes| coverage_check::parse(&job.workspace, &bytes))
             .map_err(|e| excerpt(&format!("{what} coverage report: {e:#}")))
     };
     let base = read("BASE", &job.coverage_base)?;
@@ -259,6 +269,7 @@ mod tests {
             pr_number: 7,
             run_id: 100,
             run_attempt: 1,
+            run_url: "https://github.com/owner/theory-craft/actions/runs/100".to_owned(),
             plan: dir.join("plan.json"),
             plan_sha256,
             results: dir.join("results.json"),
@@ -407,9 +418,13 @@ mod tests {
     #[test]
     fn evaluate_plan_not_recorded_by_the_plan_job_or_for_another_pr_publishes_nothing() {
         type Edit = fn(&mut Evaluate);
-        let cases: [(Edit, &str); 2] = [
+        let cases: [(Edit, &str); 3] = [
             (|j| j.plan_sha256 = "d".repeat(64), "the plan job recorded"),
             (|j| j.pr_number = 8, "the plan is for PR 7"),
+            (
+                |j| j.run_url = "javascript:alert(1)".to_owned(),
+                "--run-url must be an https URL",
+            ),
         ];
         for (edit, expected) in cases {
             let (_tmp, mut job) = job("eval-binding", &plan(), |_| ());
