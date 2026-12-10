@@ -14,6 +14,10 @@ pub const SCHEMA: &str = "tc-data.v0";
 /// How many hex digits of a file's sha256 its name carries.
 const NAME_DIGITS: usize = 16;
 
+/// The largest manifest [`Manifest::parse`] reads, in bytes. A manifest of schema [`SCHEMA`]
+/// lists six files and is under 2 KiB.
+pub const MAX_MANIFEST_BYTES: usize = 64 * 1024;
+
 /// The manifest of a data directory such as `data/pob-0ed218c5/`.
 ///
 /// ```
@@ -161,9 +165,13 @@ impl Manifest {
     ///
     /// # Errors
     ///
-    /// [`Error::ManifestSyntax`] if `bytes` are not a manifest in JSON;
+    /// [`Error::ManifestTooLarge`] if `bytes` are over [`MAX_MANIFEST_BYTES`];
+    /// [`Error::ManifestSyntax`] if they are not a manifest in JSON;
     /// [`Error::Manifest`] if a check fails.
     pub fn parse(bytes: &[u8]) -> Result<Self, Error> {
+        if bytes.len() > MAX_MANIFEST_BYTES {
+            return Err(Error::ManifestTooLarge);
+        }
         let manifest: Self =
             serde_json::from_slice(bytes).map_err(|err| Error::ManifestSyntax {
                 line: err.line(),
@@ -313,6 +321,16 @@ mod tests {
                 "{case}: {err}"
             );
         }
+    }
+
+    #[test]
+    fn parse_manifest_over_the_size_cap_is_an_error() {
+        let json = manifest().to_json();
+        let at_cap = format!("{json}{}", " ".repeat(MAX_MANIFEST_BYTES - json.len()));
+        let over_cap = format!("{at_cap} ");
+        let err = Manifest::parse(over_cap.as_bytes()).unwrap_err();
+        assert!(matches!(err, Error::ManifestTooLarge), "{err}");
+        assert!(Manifest::parse(at_cap.as_bytes()).is_ok());
     }
 
     #[test]
