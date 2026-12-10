@@ -2,7 +2,7 @@
 //! the arithmetic each query folds the visited mods with.
 
 use std::borrow::Cow;
-use std::iter;
+use std::{iter, slice};
 
 use tc_core::model::{
     KeywordFlags, ModFlags, ModKind, ModName, ModValue, Modifier, OutputName, VarId,
@@ -104,6 +104,22 @@ fn level_limits(class: StoreClass) -> Option<GlobalLimits> {
         StoreClass::ModDb => Some(GlobalLimits),
         StoreClass::ModList => None,
     }
+}
+
+/// What [`World::combine`] gives, by the query it ran.
+#[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
+pub enum Combined<'w> {
+    /// The result of [`World::sum`] or [`World::more`].
+    Number(f64),
+    /// The result of [`World::flag`].
+    Flag(bool),
+    /// The result of [`World::override_value`].
+    Override(Option<Cow<'w, ModValue>>),
+    /// The result of [`World::list`].
+    List(Vec<Cow<'w, ModValue>>),
+    /// The result of [`World::max`].
+    Max(Option<f64>),
 }
 
 /// How a store compares `cfg.source` with a mod's source.
@@ -538,6 +554,93 @@ impl World {
             }
         }
         Ok(max)
+    }
+
+    /// The query for `kind` (PoB's `Combine`): [`more`](Self::more), [`flag`](Self::flag),
+    /// [`override_value`](Self::override_value), [`list`](Self::list) or [`max`](Self::max)
+    /// for those types, and [`sum`](Self::sum) for every other.
+    ///
+    /// # Errors
+    ///
+    /// As the query it runs.
+    // Behaviour reference: Classes/ModStore.lua ModStoreClass:Combine @ 0ed218c5
+    pub fn combine(
+        &self,
+        store: StoreId,
+        kind: ModKind,
+        cfg: &QueryCfg,
+        names: &[ModName],
+    ) -> Result<Combined<'_>, Error> {
+        Ok(match kind {
+            ModKind::More => Combined::Number(self.more(store, cfg, names)?),
+            ModKind::Flag => Combined::Flag(self.flag(store, cfg, names)?),
+            ModKind::Override => Combined::Override(self.override_value(store, cfg, names)?),
+            ModKind::List => Combined::List(self.list(store, cfg, names)?),
+            ModKind::Max => Combined::Max(self.max(store, cfg, names)?),
+            ModKind::Base
+            | ModKind::Inc
+            | ModKind::Min
+            | ModKind::Chance
+            | ModKind::Dummy
+            | ModKind::ItemDisableFlag => Combined::Number(self.sum(store, kind, cfg, names)?),
+        })
+    }
+
+    /// The sum of the positive values among the `kind` mods named `name`, in tabulation order
+    /// (PoB's `SumPositiveValues`, which reads only its first name).
+    ///
+    /// # Errors
+    ///
+    /// [`Error::NotANumber`] for a tabulated value that is not a number, which PoB cannot
+    /// compare with 0; otherwise as [`tabulate`](Self::tabulate).
+    // Behaviour reference: Classes/ModStore.lua ModStoreClass:SumPositiveValues @ 0ed218c5
+    pub fn sum_positive(
+        &self,
+        store: StoreId,
+        kind: ModKind,
+        cfg: &QueryCfg,
+        name: &ModName,
+    ) -> Result<f64, Error> {
+        self.sum_where(store, kind, cfg, name, Operation::SumPositive, |x| x > 0.0)
+    }
+
+    /// The sum of the negative values among the `kind` mods named `name`, in tabulation order
+    /// (PoB's `SumNegativeValues`, which reads only its first name).
+    ///
+    /// # Errors
+    ///
+    /// As [`sum_positive`](Self::sum_positive).
+    // Behaviour reference: Classes/ModStore.lua ModStoreClass:SumNegativeValues @ 0ed218c5
+    pub fn sum_negative(
+        &self,
+        store: StoreId,
+        kind: ModKind,
+        cfg: &QueryCfg,
+        name: &ModName,
+    ) -> Result<f64, Error> {
+        self.sum_where(store, kind, cfg, name, Operation::SumNegative, |x| x < 0.0)
+    }
+
+    fn sum_where(
+        &self,
+        store: StoreId,
+        kind: ModKind,
+        cfg: &QueryCfg,
+        name: &ModName,
+        operation: Operation,
+        keep: fn(f64) -> bool,
+    ) -> Result<f64, Error> {
+        let names = slice::from_ref(name);
+        let mut total = 0.0;
+        for row in self.tabulate(store, KindFilter::Only(kind), cfg, names)? {
+            let ModValue::Number(value) = *row.value else {
+                return Err(Error::NotANumber { operation });
+            };
+            if keep(value) {
+                total += value;
+            }
+        }
+        Ok(total)
     }
 
     /// Whether any `kind` mod is named `names`, whatever its value or tags (PoB's `HasMod`).

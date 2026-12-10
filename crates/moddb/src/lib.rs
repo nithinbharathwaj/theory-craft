@@ -56,7 +56,7 @@ mod value;
 mod world;
 
 pub use error::{Error, Operation};
-pub use query::{KindFilter, ModLookup, QueryCfg, Tabulated};
+pub use query::{Combined, KindFilter, ModLookup, QueryCfg, Tabulated};
 pub use scale::{Precision, Rounding};
 pub use store::StoreClass;
-pub use world::{ActorId, StoreId, World};
+pub use world::{ActorId, StoreId, Unmerged, World};

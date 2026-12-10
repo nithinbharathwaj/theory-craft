@@ -1,14 +1,15 @@
 //! The stores and actors a query can reach, and every mutation of them.
 
 // Behaviour reference: Classes/ModStore.lua ModStoreClass:ModStore, getActor, NewMod, ReplaceMod,
-// ConvertMod, ScaleAddMod; Classes/ModDB.lua AddList, AddDB; Classes/ModList.lua AddList
-// @ 0ed218c5
+// ConvertMod, ScaleAddMod, ScaleAddList, CopyList; Classes/ModDB.lua AddList, AddDB;
+// Classes/ModList.lua AddList, MergeMod, MergeNewMod @ 0ed218c5
 
-use tc_core::model::{ActorLink, ModName, Modifier, OutputName, VarId};
+use tc_core::model::{ActorLink, ModKind, ModName, ModValue, Modifier, OutputName, VarId};
 
-use crate::Error;
 use crate::scale::{Precision, Rounding, scaled};
 use crate::store::{Map, Mods, Store, StoreClass};
+use crate::value::arithmetic;
+use crate::{Error, Operation};
 
 /// A store of a [`World`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -17,6 +18,15 @@ pub struct StoreId(usize);
 /// An actor of a [`World`]: the player, a minion or an enemy.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct ActorId(usize);
+
+/// What [`World::merge_mod`] does with a mod it does not merge (PoB's `skipNonAdditive`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Unmerged {
+    /// Append it to the store.
+    Append,
+    /// Drop it.
+    Skip,
+}
 
 /// An actor's links to other actors, its main store and its output stats.
 #[derive(Debug, Default)]
@@ -173,7 +183,8 @@ impl World {
         Ok(())
     }
 
-    /// Appends `mods` to `store` in order (PoB's `AddList`).
+    /// Appends `mods` to `store` in order (PoB's `AddList`). This is also PoB's `CopyList`: the
+    /// mods are moved in, so a copy is the caller's clone.
     ///
     /// # Errors
     ///
@@ -265,6 +276,62 @@ impl World {
         Ok(self.store_mut(store)?.mods.add(modifier))
     }
 
+    /// Appends `mods` to `store` in order, each scaled by `scale` as
+    /// [`scale_add_mod`](Self::scale_add_mod) scales it (PoB's `ScaleAddList`). A mod that fails
+    /// stops the list; the mods before it stay added, as in PoB.
+    ///
+    /// # Errors
+    ///
+    /// As [`scale_add_mod`](Self::scale_add_mod).
+    pub fn scale_add_list(
+        &mut self,
+        store: StoreId,
+        mods: impl IntoIterator<Item = Modifier>,
+        scale: f64,
+        rounding: Rounding,
+    ) -> Result<(), Error> {
+        self.store(store)?;
+        for modifier in mods {
+            self.scale_add_mod(store, modifier, scale, rounding)?;
+        }
+        Ok(())
+    }
+
+    /// Adds the value of a BASE, INC or MORE `modifier` to the first mod of `store` with the
+    /// same name, type, flags, keyword flags and tags, whatever its source; otherwise appends
+    /// `modifier` unless `unmerged` skips it (PoB's `MergeMod`, and `MergeNewMod`). The merged mod
+    /// keeps the stored mod's source. Ancestors are not searched.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::NotAModList`] for a ModDB; [`Error::NotANumber`] when either value is not a
+    /// number or numeral string; [`Error::TaggedMod`] when deciding a match needs both mods' tags
+    /// compared; [`Error::UnknownStore`].
+    pub fn merge_mod(
+        &mut self,
+        store: StoreId,
+        modifier: Modifier,
+        unmerged: Unmerged,
+    ) -> Result<(), Error> {
+        let Mods::Flat(list) = &mut self.store_mut(store)?.mods else {
+            return Err(Error::NotAModList);
+        };
+        if matches!(modifier.kind, ModKind::Base | ModKind::Inc | ModKind::More) {
+            for stored in list.iter_mut() {
+                if same_params(stored, &modifier)? {
+                    let sum = arithmetic(&stored.value, Operation::Merge)?
+                        + arithmetic(&modifier.value, Operation::Merge)?;
+                    stored.value = ModValue::Number(sum);
+                    return Ok(());
+                }
+            }
+        }
+        if unmerged == Unmerged::Append {
+            list.push(modifier);
+        }
+        Ok(())
+    }
+
     /// Offers `modifier` to `store`, then to each ancestor, until `apply` takes it; appends it to
     /// `store` when none does. Returns whether one took it.
     fn first_in_chain(
@@ -305,6 +372,26 @@ impl World {
 
     fn actor_mut(&mut self, id: ActorId) -> Result<&mut Actor, Error> {
         self.actors.get_mut(id.0).ok_or(Error::UnknownActor)
+    }
+}
+
+/// PoB's `compareModParams`: name, type, flags, keyword flags and tags, but not the source or
+/// value. Comparing two tag lists needs PoB's `formatTag`, so equal non-empty tag counts fail
+/// closed.
+// Behaviour reference: Modules/ModTools.lua modLib.compareModParams @ 0ed218c5
+fn same_params(stored: &Modifier, new: &Modifier) -> Result<bool, Error> {
+    if stored.name != new.name
+        || stored.kind != new.kind
+        || stored.flags.bits() != new.flags.bits()
+        || stored.keyword_flags.bits() != new.keyword_flags.bits()
+        || stored.tags.len() != new.tags.len()
+    {
+        return Ok(false);
+    }
+    if stored.tags.is_empty() {
+        Ok(true)
+    } else {
+        Err(Error::TaggedMod)
     }
 }
 
@@ -349,6 +436,82 @@ mod tests {
         let actor = world.add_actor();
         let store = world.add_store(actor, class).unwrap();
         (world, store)
+    }
+
+    #[test]
+    fn merge_mod_adds_to_the_first_match_whatever_its_source() {
+        let (mut world, list) = world_with(StoreClass::ModList);
+        world.add_mod(list, modifier("Life", 1.0, "A")).unwrap();
+        world.add_mod(list, modifier("Life", 2.0, "B")).unwrap();
+        let merged = modifier("Life", 5.0, "C");
+        world.merge_mod(list, merged, Unmerged::Append).unwrap();
+        assert_eq!(stored(&world, list, "Life"), [(6.0, false), (2.0, false)]);
+        let Mods::Flat(mods) = &world.store(list).unwrap().mods else {
+            panic!("not a mod list")
+        };
+        let first = mods.first().unwrap().source.as_ref().unwrap();
+        assert_eq!(first.as_str(), "A");
+    }
+
+    #[test]
+    fn merge_mod_appends_or_skips_what_it_cannot_merge() {
+        let (mut world, list) = world_with(StoreClass::ModList);
+        world.add_mod(list, modifier("Life", 1.0, "A")).unwrap();
+        let mut overriding = modifier("Life", 4.0, "A");
+        overriding.kind = ModKind::Override;
+        world
+            .merge_mod(list, overriding.clone(), Unmerged::Skip)
+            .unwrap();
+        world
+            .merge_mod(list, modifier("Mana", 3.0, "A"), Unmerged::Skip)
+            .unwrap();
+        assert_eq!(stored(&world, list, "Life"), [(1.0, false)]);
+        assert_eq!(stored(&world, list, "Mana"), []);
+        world.merge_mod(list, overriding, Unmerged::Append).unwrap();
+        world
+            .merge_mod(list, modifier("Mana", 3.0, "A"), Unmerged::Append)
+            .unwrap();
+        assert_eq!(stored(&world, list, "Life"), [(1.0, false), (4.0, false)]);
+        assert_eq!(stored(&world, list, "Mana"), [(3.0, false)]);
+    }
+
+    #[test]
+    fn merge_mod_coerces_numerals_and_fails_closed() {
+        let (mut world, db) = world_with(StoreClass::ModDb);
+        let merge =
+            |world: &mut World, store, modifier| world.merge_mod(store, modifier, Unmerged::Append);
+        let not_a_list = merge(&mut world, db, modifier("Life", 1.0, "A"));
+        assert_eq!(not_a_list, Err(Error::NotAModList));
+        let (mut world, list) = world_with(StoreClass::ModList);
+        let mut numeral = modifier("Life", 0.0, "A");
+        numeral.value = ModValue::Str("2".into());
+        world.add_mod(list, numeral).unwrap();
+        merge(&mut world, list, modifier("Life", 1.0, "B")).unwrap();
+        assert_eq!(stored(&world, list, "Life"), [(3.0, false)]);
+        let mut word = modifier("Mana", 0.0, "A");
+        word.value = ModValue::Str("x".into());
+        world.add_mod(list, word).unwrap();
+        let not_a_number = merge(&mut world, list, modifier("Mana", 1.0, "A"));
+        let operation = Operation::Merge;
+        assert_eq!(not_a_number, Err(Error::NotANumber { operation }));
+        let tagged = r##"{"#1":{"type":"Condition","var":"X"},"flags":0,"keywordFlags":0,"name":"Rage","type":"BASE","value":1}"##;
+        let tagged = Modifier::try_from(&canon::decode(tagged.as_bytes()).unwrap()).unwrap();
+        world.add_mod(list, tagged.clone()).unwrap();
+        assert_eq!(merge(&mut world, list, tagged), Err(Error::TaggedMod));
+    }
+
+    #[test]
+    fn scale_add_list_scales_each_mod_in_order() {
+        let (mut world, db) = world_with(StoreClass::ModDb);
+        let mods = [modifier("Life", 3.0, "A"), modifier("Life", 5.0, "A")];
+        world
+            .scale_add_list(db, mods.clone(), 2.0, Rounding::Truncate)
+            .unwrap();
+        world
+            .scale_add_list(db, mods, 1.0, Rounding::Truncate)
+            .unwrap();
+        let want = [(6.0, false), (10.0, false), (3.0, false), (5.0, false)];
+        assert_eq!(stored(&world, db, "Life"), want);
     }
 
     #[test]
