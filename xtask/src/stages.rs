@@ -10,11 +10,11 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::Path;
 
-use anyhow::{Context, Result, bail, ensure};
+use anyhow::{Context, Result, ensure};
 use serde::Serialize;
 
 use crate::freshness::{self, Mode, Rendered};
-use crate::numerics::lexer;
+use crate::numerics::lexer::{self, Kind, Token};
 use crate::pob::{self, PobLock};
 use crate::traces;
 use scan::Findings;
@@ -32,13 +32,107 @@ const SOURCES: &[&str] = &[
     "Modules/Common.lua",
 ];
 
+/// A raw access over an output that cannot run during a calculation: it lies in a local function
+/// that nothing references.
+#[derive(Debug)]
+struct Reviewed {
+    /// `<file>:<line>` at the pin.
+    site: &'static str,
+    /// The local function holding it, which its file may name only where it defines it.
+    function: &'static str,
+    /// Why the function never runs.
+    reason: &'static str,
+}
+
+/// The reviewed raw accesses. A pin bump that moves or removes one, or that references its
+/// function, fails the scan until it is reviewed again.
+const REVIEWED: &[Reviewed] = &[Reviewed {
+    site: "Modules/Calcs.lua:69",
+    function: "infoDump",
+    reason: "prettyPrintTable(env.player.output) in a debug dump whose only call \
+             (Calcs.lua:928) is commented out",
+}];
+
+// Spec: crosscheck.md §7.1, §7.3. The trace's proxies are invisible to iteration and raw access,
+// so every such use over an output must be absent or reviewed as unreachable.
+/// Fails on any raw access in `found` that is not in [`REVIEWED`], on a reviewed site that the
+/// scan no longer finds, and on a reviewed site whose function is in `referenced`.
+fn check_raw_access(found: &[String], referenced: &[&str]) -> Result<()> {
+    let unreviewed: Vec<&str> = found
+        .iter()
+        .map(String::as_str)
+        .filter(|site| !REVIEWED.iter().any(|reviewed| reviewed.site == *site))
+        .collect();
+    ensure!(
+        unreviewed.is_empty(),
+        "iteration or raw access over an output table, which the trace's proxies cannot see \
+         (crosscheck.md §7.1): {}",
+        unreviewed.join(", ")
+    );
+    let stale: Vec<&str> = REVIEWED
+        .iter()
+        .map(|reviewed| reviewed.site)
+        .filter(|site| !found.iter().any(|f| f == site))
+        .collect();
+    ensure!(
+        stale.is_empty(),
+        "reviewed raw-access sites the scan no longer finds; review them again: {}",
+        stale.join(", ")
+    );
+    let reachable: Vec<String> = REVIEWED
+        .iter()
+        .filter(|reviewed| referenced.contains(&reviewed.function))
+        .map(|reviewed| {
+            format!(
+                "{} in {} (reviewed as: {})",
+                reviewed.site, reviewed.function, reviewed.reason
+            )
+        })
+        .collect();
+    ensure!(
+        reachable.is_empty(),
+        "reviewed raw-access sites whose function is now referenced, so may run; review them \
+         again: {}",
+        reachable.join(", ")
+    );
+    Ok(())
+}
+
+/// The functions of [`REVIEWED`] in `file` that `tokens` names anywhere but at their
+/// `local function <name>` definition.
+fn referenced_functions(file: &str, tokens: &[Token<'_>]) -> Vec<&'static str> {
+    let in_file = REVIEWED.iter().filter(|reviewed| {
+        reviewed
+            .site
+            .rsplit_once(':')
+            .is_some_and(|(path, _)| path == file)
+    });
+    in_file
+        .filter(|reviewed| {
+            tokens.iter().enumerate().any(|(at, token)| {
+                let definition = at
+                    .checked_sub(2)
+                    .and_then(|before| tokens.get(before..at))
+                    .is_some_and(|before| {
+                        before
+                            .iter()
+                            .map(|t| t.kind)
+                            .eq([Kind::Name("local"), Kind::Name("function")])
+                    });
+                token.kind == Kind::Name(reviewed.function) && !definition
+            })
+        })
+        .map(|reviewed| reviewed.function)
+        .collect()
+}
+
 /// `stages.static.toml`.
 #[derive(Debug, Serialize)]
 struct StagesFile<'a> {
     schema: &'static str,
     pob_commit: &'a str,
     files: &'a [String],
-    /// Distinct keys assigned by name or string literal.
+    /// Distinct key paths assigned by name or string literal.
     assigned_keys: usize,
     /// Assignments whose key is computed.
     dynamic_assignments: u64,
@@ -68,23 +162,21 @@ pub fn run(root: &Path, args: &[&str]) -> Result<()> {
     let src = checkout.join("src");
     let files = source_files(&src)?;
     let mut findings = Findings::default();
+    let mut referenced = Vec::new();
     for file in &files {
         let path = src.join(file);
         let text =
             fs::read_to_string(&path).with_context(|| format!("reading {}", path.display()))?;
         let tokens = lexer::tokenize(&text).with_context(|| format!("tokenizing {file}"))?;
         scan::scan_chunk(file, &tokens, &mut findings);
+        referenced.extend(referenced_functions(file, &tokens));
     }
-    if !findings.raw_access.is_empty() {
-        bail!(
-            "iteration or raw access over an output table, which the trace's proxies cannot \
-             see (crosscheck.md §7.1): {}",
-            findings.raw_access.join(", ")
-        );
-    }
+    check_raw_access(&findings.raw_access, &referenced)?;
     println!(
-        "{COMMAND}: no iteration or raw access over an output in {} files",
-        files.len()
+        "{COMMAND}: no iteration or raw access over an output in {} files, besides {} reviewed \
+         unreachable site(s)",
+        files.len(),
+        REVIEWED.len()
     );
     let traced = traced_keys(root)?;
     let untraced = findings
@@ -147,4 +239,55 @@ fn source_files(src: &Path) -> Result<Vec<String>> {
     }
     files.extend(SOURCES.iter().map(|s| (*s).to_owned()));
     Ok(files)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn check_raw_access_allows_only_the_reviewed_sites_found_and_unreferenced() {
+        let reviewed: Vec<String> = REVIEWED
+            .iter()
+            .map(|reviewed| reviewed.site.to_owned())
+            .collect();
+        assert!(check_raw_access(&reviewed, &[]).is_ok());
+        let err = check_raw_access(&reviewed, &["infoDump"])
+            .unwrap_err()
+            .to_string();
+        assert!(err.contains("now referenced"), "{err}");
+        let mut extra = reviewed;
+        extra.push("Modules/CalcPerform.lua:1".to_owned());
+        let err = check_raw_access(&extra, &[]).unwrap_err().to_string();
+        assert!(err.contains("CalcPerform.lua:1"), "{err}");
+        let err = check_raw_access(&[], &[]).unwrap_err().to_string();
+        assert!(err.contains("no longer finds"), "{err}");
+    }
+
+    #[test]
+    fn referenced_functions_ignores_the_definition_and_comments() {
+        let referenced =
+            |src: &str| referenced_functions("Modules/Calcs.lua", &lexer::tokenize(src).unwrap());
+        let defined = "local function infoDump(env)\nend\n-- infoDump(env)\n";
+        assert!(referenced(defined).is_empty());
+        assert_eq!(
+            referenced(&format!("{defined}infoDump(env)\n")),
+            ["infoDump"]
+        );
+        assert_eq!(referenced("local f = infoDump"), ["infoDump"]);
+        let other = referenced_functions(
+            "Modules/CalcPerform.lua",
+            &lexer::tokenize("infoDump()").unwrap(),
+        );
+        assert!(other.is_empty());
+    }
+
+    #[test]
+    fn committed_stages_file_is_at_the_pin() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+        let text = fs::read_to_string(root.join(STAGES)).unwrap();
+        let doc: toml::Table = toml::from_str(&text).unwrap();
+        let lock = PobLock::load(&root).unwrap();
+        assert_eq!(doc["pob_commit"].as_str(), Some(lock.commit.as_str()));
+    }
 }
