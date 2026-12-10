@@ -963,10 +963,17 @@ The gradient ring around an ArtOptionCard.
 Animates a number from its old value to its new one after a **committed** change (never during
 a hover preview, where DeltaChips show the change instead).
 
-- `countUp(element, from, to, format)`: a `requestAnimationFrame` loop over
+- `countUp(element, from, to, format, deps)`: a `requestAnimationFrame` loop over
   `duration.countUp` with `easing.glide` (`1 − 2^(−10t)`), writing `format(round(value))` to the
-  element's text. A new change cancels the running one and starts from the currently shown
-  value.
+  element's text and ending on exactly `format(to)`. The duration is read from
+  `--tc-motion-duration-countUp`, which is 0 under reduced motion, so the value swaps at once.
+  `deps` supplies the frame scheduler and the duration (the browser defaults are exported; tests
+  inject fakes). It returns `shown()` and `cancel()`.
+- `useCountUp(value, format, { formatKey, deps })` returns a ref for an empty element that the
+  hook owns (React renders no text into it). The first render shows the value as is. A new
+  `value` cancels the running tween and starts from the currently shown value. The latest
+  `format` is always used, so an inline function is fine; change `formatKey` (a string, default
+  `""`) when the format itself changes (the number format setting), and the value swaps at once.
 - The figure keeps `font-variant-numeric: tabular-nums` so its width does not jitter.
 - **Accessibility:** the element is `aria-hidden` during the tween; the tile or row's accessible
   name already holds the final value, and the shell's polite live region announces the summary
