@@ -57,8 +57,12 @@ export function shownResistance(
   };
 }
 
+export function formatKpi(value: number): string {
+  const formatted = formatStat({ fmt: "d" }, value);
+  return formatted === undefined ? NOT_CALCULATED : typeset(formatted.value);
+}
+
 export function kpiValue(output: Output, key: NumericOutputKey): string {
   const raw = output[key];
-  const formatted = raw === undefined ? undefined : formatStat({ fmt: "d" }, raw);
-  return formatted === undefined ? NOT_CALCULATED : typeset(formatted.value);
+  return raw === undefined ? NOT_CALCULATED : formatKpi(raw);
 }

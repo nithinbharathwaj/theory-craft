@@ -10,10 +10,13 @@ export function BuildPage() {
   const { buildId } = useParams();
   const build = useBuildStore((s) => s.build);
   const mock = useBuildStore((s) => s.engineInfo?.kind === "mock");
+  const history = useBuildStore((s) =>
+    buildId === undefined ? undefined : s.kpiHistory.get(buildId),
+  );
   if (build === undefined || build.id !== buildId) return <Navigate to="/" replace />;
   return (
     <div className={styles.layout}>
-      <StatsSidebar result={build.result} mock={mock} />
+      <StatsSidebar key={build.id} result={build.result} mock={mock} history={history ?? {}} />
       <div className={styles.content}>
         <PageTitle className="display-title" documentTitle="Build · theory-craft">
           Build overview
