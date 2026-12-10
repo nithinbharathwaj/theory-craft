@@ -5,10 +5,10 @@ import { Button } from "../../ui/Button.tsx";
 
 interface OpenFileButtonProps {
   readonly disabled: boolean;
-  readonly onText: (text: string) => void;
+  readonly onFile: (file: File) => void;
 }
 
-export function OpenFileButton({ disabled, onText }: OpenFileButtonProps) {
+export function OpenFileButton({ disabled, onFile }: OpenFileButtonProps) {
   const input = useRef<HTMLInputElement>(null);
   return (
     <>
@@ -20,7 +20,7 @@ export function OpenFileButton({ disabled, onText }: OpenFileButtonProps) {
         onChange={(e) => {
           const file = e.target.files?.[0];
           e.target.value = "";
-          if (file !== undefined) file.text().then(onText, () => undefined);
+          if (file !== undefined) onFile(file);
         }}
       />
       <Button

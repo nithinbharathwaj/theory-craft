@@ -103,10 +103,6 @@
   color: var(--tc-color-text-secondary);
 }
 
-.pending {
-  color: var(--tc-color-text-muted);
-}
-
 .badge {
   display: grid;
   place-items: center;
