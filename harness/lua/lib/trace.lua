@@ -15,8 +15,9 @@
 --     Raises an error unless replaying the recorded writes rebuilds every traced output exactly.
 --   trace.check_valid(traced, untraced)
 --     Raises an error unless the two encodings of a run's outputs are equal byte for byte.
---   session:encode(input) -> string
---     trace.json (schema trace.v1) for `input` = { id, level, sha256 }.
+--   session:encode(input, points_sha256) -> string
+--     trace.json (schema trace.v1) for `input` = { id, level, sha256 }. `points_sha256`, when
+--     given, is the sha256 of the capture points the session ran with, as staged JSON.
 --
 -- How it works:
 --   - An actor's `output` field becomes virtual: env.player and env.enemy get a metatable when
@@ -648,22 +649,26 @@ local function write_order(a, b)
 end
 
 -- Spec: crosscheck.md §7.2
-function Session:encode(input)
+function Session:encode(input, points_sha256)
 	assert(not self.recording, "trace: encode before uninstall")
 	local writes = {}
 	for i, write in ipairs(self.writes) do
 		writes[i] = write
 	end
 	table.sort(writes, write_order)
-	return object({
+	local members = {
 		{ "schema", leaf("trace.v1") },
 		{ "input", object({
 			{ "id", leaf(input.id) }, { "level", leaf(input.level) }, { "sha256", leaf(input.sha256) },
 		}) },
-		{ "calls", doc.array(self.calls, call_json) },
-		{ "writes", doc.array(writes, write_json) },
-		{ "captures", doc.array(self.captures, capture_json) },
-	})
+	}
+	if points_sha256 then
+		members[#members + 1] = { "capture_points", leaf(points_sha256) }
+	end
+	members[#members + 1] = { "calls", doc.array(self.calls, call_json) }
+	members[#members + 1] = { "writes", doc.array(writes, write_json) }
+	members[#members + 1] = { "captures", doc.array(self.captures, capture_json) }
+	return object(members)
 end
 
 trace.is_proxy = is_proxy
