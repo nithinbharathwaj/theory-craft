@@ -4,14 +4,41 @@ import { type StoreApi, createStore, useStore } from "zustand";
 import type { EngineClient } from "../engine/Engine.ts";
 import { EngineError } from "../engine/EngineError.ts";
 import type { BuildText, CalcResult, EngineInfo } from "../engine/contract.ts";
+import {
+  type NewCharacter,
+  NewCharacterError,
+  checkLevel,
+  newBuildXml,
+  resolveCharacter,
+} from "../features/new-build/buildXml.ts";
 
 export type EngineStatus = "starting" | "ready" | "calculating" | "unavailable";
 
-export interface LoadedBuild {
+interface BuildRecord {
   readonly id: string;
   readonly input: BuildText;
   readonly result: CalcResult;
 }
+
+export interface ImportedBuild extends BuildRecord {
+  readonly origin: "import";
+}
+
+export interface BuildCharacter {
+  readonly className: string;
+  readonly ascendancyName: string | null;
+  readonly level: number;
+}
+
+export interface NewBuild extends BuildRecord {
+  readonly origin: "new";
+  readonly name: string;
+  readonly character: BuildCharacter;
+}
+
+export type LoadedBuild = ImportedBuild | NewBuild;
+
+export type NewBuildRequest = NewCharacter & { readonly name: string };
 
 export interface BuildState {
   readonly engineStatus: EngineStatus;
@@ -19,7 +46,13 @@ export interface BuildState {
   readonly restarts: number;
   readonly build: LoadedBuild | undefined;
   readonly startEngine: () => Promise<void>;
-  readonly importBuild: (input: BuildText) => Promise<LoadedBuild | undefined>;
+  readonly importBuild: (input: BuildText) => Promise<ImportedBuild | undefined>;
+  readonly createBuild: (request: NewBuildRequest) => Promise<NewBuild | undefined>;
+}
+
+interface Prepared<B extends LoadedBuild> {
+  readonly input: BuildText;
+  readonly build: (result: CalcResult) => B;
 }
 
 export interface BuildStoreDeps {
@@ -37,30 +70,19 @@ export function createBuildStore({
     return () => request === latest;
   };
 
-  return createStore<BuildState>()((set) => ({
-    engineStatus: "starting",
-    engineInfo: undefined,
-    restarts: 0,
-    build: undefined,
-    startEngine: async () => {
-      const isLatest = begin();
-      try {
-        const engineInfo = await engine.load();
-        if (isLatest()) set({ engineStatus: "ready", engineInfo, restarts: engine.restarts });
-      } catch (err: unknown) {
-        if (isLatest()) set({ engineStatus: "unavailable", restarts: engine.restarts });
-        if (!(err instanceof EngineError)) throw err;
-      }
-    },
-    importBuild: async (input) => {
+  return createStore<BuildState>()((set) => {
+    async function calculate<B extends LoadedBuild>(
+      prepare: (info: EngineInfo) => Promise<Prepared<B>>,
+    ): Promise<B | undefined> {
       const isLatest = begin();
       set({ engineStatus: "calculating" });
       let engineInfo: EngineInfo | undefined;
       try {
         engineInfo = await engine.load();
-        const result = await engine.calculate(input);
+        const prepared = await prepare(engineInfo);
+        const result = await engine.calculate(prepared.input);
         if (!isLatest()) return undefined;
-        const build: LoadedBuild = { id: newId(), input, result };
+        const build = prepared.build(result);
         set({ build, engineInfo, engineStatus: "ready", restarts: engine.restarts });
         return build;
       } catch (err: unknown) {
@@ -68,16 +90,67 @@ export function createBuildStore({
           if (err instanceof EngineError) return undefined;
           throw err;
         }
+        const engineAnswered = err instanceof EngineError || err instanceof NewCharacterError;
         set({
-          engineStatus:
-            engineInfo !== undefined && err instanceof EngineError ? "ready" : "unavailable",
+          engineStatus: engineInfo !== undefined && engineAnswered ? "ready" : "unavailable",
           restarts: engine.restarts,
           ...(engineInfo === undefined ? {} : { engineInfo }),
         });
         throw err;
       }
-    },
-  }));
+    }
+
+    return {
+      engineStatus: "starting",
+      engineInfo: undefined,
+      restarts: 0,
+      build: undefined,
+      startEngine: async () => {
+        const isLatest = begin();
+        try {
+          const engineInfo = await engine.load();
+          if (isLatest()) set({ engineStatus: "ready", engineInfo, restarts: engine.restarts });
+        } catch (err: unknown) {
+          if (isLatest()) set({ engineStatus: "unavailable", restarts: engine.restarts });
+          if (!(err instanceof EngineError)) throw err;
+        }
+      },
+      importBuild: (input) =>
+        calculate(() =>
+          Promise.resolve({
+            input,
+            build: (result) => ({ id: newId(), origin: "import", input, result }),
+          }),
+        ),
+      createBuild: async ({ name, ...character }) => {
+        checkLevel(character.level);
+        return calculate(async (info) => {
+          const classes = await engine.classes();
+          const resolved = resolveCharacter(character, classes);
+          const input: BuildText = {
+            format: "xml",
+            text: newBuildXml(character, classes, info.treeVersion),
+          };
+          const identity: BuildCharacter = {
+            className: resolved.class.name,
+            ascendancyName: resolved.ascendancy?.name ?? null,
+            level: resolved.level,
+          };
+          return {
+            input,
+            build: (result) => ({
+              id: newId(),
+              origin: "new",
+              name,
+              input,
+              result,
+              character: identity,
+            }),
+          };
+        });
+      },
+    };
+  });
 }
 
 const BuildStoreContext = createContext<StoreApi<BuildState> | undefined>(undefined);

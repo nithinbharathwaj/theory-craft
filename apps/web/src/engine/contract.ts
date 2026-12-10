@@ -80,6 +80,34 @@ export const EngineInfoSchema = z.object({
 
 export type EngineInfo = z.infer<typeof EngineInfoSchema>;
 
+const nodeId = z.number().int().nonnegative();
+
+export const AscendancyInfoSchema = z
+  .strictObject({
+    index: z.number().int().positive(),
+    internalId: z.string().min(1),
+    name: z.string().min(1),
+    startNode: nodeId,
+    replaces: z.string().nullable(),
+  })
+  .readonly();
+
+export type AscendancyInfo = z.infer<typeof AscendancyInfoSchema>;
+
+export const ClassInfoSchema = z
+  .strictObject({
+    id: z.number().int().nonnegative(),
+    name: z.string().min(1),
+    base: z.strictObject({ str: z.number(), dex: z.number(), int: z.number() }).readonly(),
+    startNode: nodeId,
+    ascendancies: z.array(AscendancyInfoSchema).readonly(),
+  })
+  .readonly();
+
+export type ClassInfo = z.infer<typeof ClassInfoSchema>;
+
+export const ClassListSchema = z.array(ClassInfoSchema).readonly();
+
 const COUNTERS = [
   "ScheduleSteps",
   "ModEvals",
@@ -197,5 +225,6 @@ export type Reply<T> =
 
 export interface EngineImpl {
   load(): Promise<Reply<EngineInfo>>;
+  classes(): Promise<Reply<readonly ClassInfo[]>>;
   calculate(build: BuildText): Promise<Reply<CalcResult>>;
 }
