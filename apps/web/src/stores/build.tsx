@@ -19,7 +19,7 @@ export interface BuildState {
   readonly restarts: number;
   readonly build: LoadedBuild | undefined;
   readonly startEngine: () => Promise<void>;
-  readonly importBuild: (input: BuildText) => Promise<LoadedBuild>;
+  readonly importBuild: (input: BuildText) => Promise<LoadedBuild | undefined>;
 }
 
 export interface BuildStoreDeps {
@@ -31,29 +31,49 @@ export function createBuildStore({
   engine,
   newId = () => crypto.randomUUID().slice(0, 8),
 }: BuildStoreDeps): StoreApi<BuildState> {
+  let latest = 0;
+  const begin = (): (() => boolean) => {
+    const request = ++latest;
+    return () => request === latest;
+  };
+
   return createStore<BuildState>()((set) => ({
     engineStatus: "starting",
     engineInfo: undefined,
     restarts: 0,
     build: undefined,
     startEngine: async () => {
+      const isLatest = begin();
       try {
         const engineInfo = await engine.load();
-        set({ engineStatus: "ready", engineInfo, restarts: engine.restarts });
+        if (isLatest()) set({ engineStatus: "ready", engineInfo, restarts: engine.restarts });
       } catch (err: unknown) {
-        set({ engineStatus: "unavailable", restarts: engine.restarts });
+        if (isLatest()) set({ engineStatus: "unavailable", restarts: engine.restarts });
         if (!(err instanceof EngineError)) throw err;
       }
     },
     importBuild: async (input) => {
+      const isLatest = begin();
       set({ engineStatus: "calculating" });
+      let engineInfo: EngineInfo | undefined;
       try {
+        engineInfo = await engine.load();
         const result = await engine.calculate(input);
+        if (!isLatest()) return undefined;
         const build: LoadedBuild = { id: newId(), input, result };
-        set({ build, engineStatus: "ready", restarts: engine.restarts });
+        set({ build, engineInfo, engineStatus: "ready", restarts: engine.restarts });
         return build;
       } catch (err: unknown) {
-        set({ engineStatus: "ready", restarts: engine.restarts });
+        if (!isLatest()) {
+          if (err instanceof EngineError) return undefined;
+          throw err;
+        }
+        set({
+          engineStatus:
+            engineInfo !== undefined && err instanceof EngineError ? "ready" : "unavailable",
+          restarts: engine.restarts,
+          ...(engineInfo === undefined ? {} : { engineInfo }),
+        });
         throw err;
       }
     },
