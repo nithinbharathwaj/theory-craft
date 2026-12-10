@@ -2,7 +2,6 @@
   display: grid;
   grid-template-rows: var(--tc-size-topbar) 1fr var(--tc-size-statusbar);
   min-height: 100vh;
-  background: var(--tc-effect-vignette), var(--tc-color-surface-base);
 }
 
 .skipLink {
@@ -27,17 +26,58 @@
   align-items: center;
   gap: var(--tc-space-6);
   padding: 0 var(--tc-space-6);
-  background: var(--tc-color-surface-base);
-  border-bottom: var(--tc-borderWidth-hairline) solid var(--tc-color-border-subtle);
+}
+
+.topbar::after,
+.statusbar::before {
+  content: "";
+  position: absolute;
+  right: 0;
+  left: 0;
+  height: var(--tc-borderWidth-hairline);
+  background: var(--tc-effect-gradient-hairline);
+}
+
+.topbar::after {
+  bottom: 0;
+}
+
+.statusbar::before {
+  top: 0;
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  border-radius: 8px;
+  color: var(--tc-color-text-primary);
+  text-decoration: none;
+}
+
+.monogram {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 9px;
+  background: var(--tc-effect-gradient-accent);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.4),
+    var(--tc-effect-glow-accent);
+  color: var(--tc-color-text-onAccent);
+  font-family: var(--tc-font-family-display), "Cinzel Fallback";
+  font-size: 13px;
+  font-weight: var(--tc-font-weight-bold);
+  line-height: 1;
 }
 
 .wordmark {
   font-family: var(--tc-font-family-display), "Cinzel Fallback";
-  font-size: var(--tc-font-size-xl);
+  font-size: 17px;
   font-weight: var(--tc-font-weight-semibold);
-  letter-spacing: var(--tc-font-letterSpacing-display);
-  color: var(--tc-color-text-accent);
-  text-decoration: none;
+  line-height: 24px;
+  letter-spacing: var(--tc-font-letterSpacing-wordmark);
 }
 
 .main {
@@ -49,13 +89,12 @@
 }
 
 .statusbar {
+  position: relative;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: var(--tc-space-4);
   padding: 0 var(--tc-space-4);
-  background: var(--tc-color-surface-base);
-  border-top: var(--tc-borderWidth-hairline) solid var(--tc-color-border-subtle);
 }
 
 .status {
@@ -74,12 +113,17 @@
 }
 
 @media (forced-colors: active) {
-  .topbar {
-    border-bottom-color: CanvasText;
+  .topbar::after,
+  .statusbar::before {
+    forced-color-adjust: none;
+    background: CanvasText;
   }
 
-  .statusbar {
-    border-top-color: CanvasText;
+  .monogram {
+    border: 1px solid CanvasText;
+    background: Canvas;
+    box-shadow: none;
+    color: CanvasText;
   }
 }
 
