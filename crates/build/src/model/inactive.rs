@@ -3,7 +3,9 @@
 
 use std::collections::BTreeMap;
 
-use super::{attr, elements, lua_number, read_overrides};
+use tc_core::RequestBudget;
+
+use super::{attr, elements, lua_number, owned, read_overrides};
 use crate::{BuildError, Element};
 
 /// The class and ascendancy ids PoB2's loader selects for an inactive spec, as saved.
@@ -61,7 +63,10 @@ impl InactiveSpecClass {
 /// list, an early return, or a missing class or ascendancy). Fails where reading the spec's
 /// overrides aborts PoB2's load.
 // Behaviour reference: src/Classes/PassiveSpec.lua Load, SelectClass, SelectAscendClass @ 0ed218c5
-pub(super) fn inactive_spec(spec: &Element) -> Result<Option<InactiveSpecClass>, BuildError> {
+pub(super) fn inactive_spec(
+    spec: &Element,
+    budget: &mut RequestBudget,
+) -> Result<Option<InactiveSpecClass>, BuildError> {
     if attr(spec, "nodes").is_none() || returns_early(spec) {
         return Ok(None);
     }
@@ -73,12 +78,13 @@ pub(super) fn inactive_spec(spec: &Element) -> Result<Option<InactiveSpecClass>,
     }
     let ascendancy_internal = attr(spec, "ascendancyInternalId");
     let class = InactiveSpecClass {
-        tree_version: tree_version.to_owned(),
+        tree_version: owned(tree_version, budget)?,
         class_internal_id: lua_number(class_internal),
         class_fallback,
         ascendancy_internal_id: ascendancy_internal
             .filter(|id| !id.is_empty())
-            .map(str::to_owned),
+            .map(|id| owned(id, budget))
+            .transpose()?,
         ascendancy_fallback: match ascendancy_internal {
             Some("") => LegacyId::Number(0.0),
             _ => legacy_id(attr(spec, "ascendClassId")),
@@ -88,7 +94,7 @@ pub(super) fn inactive_spec(spec: &Element) -> Result<Option<InactiveSpecClass>,
         return Ok(None);
     }
     for overrides in elements(spec).filter(|e| e.name == "Overrides") {
-        read_overrides(overrides, &mut BTreeMap::new())?;
+        read_overrides(overrides, &mut BTreeMap::new(), budget)?;
     }
     Ok(Some(class))
 }

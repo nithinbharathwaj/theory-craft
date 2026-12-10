@@ -1,7 +1,7 @@
 //! Local resource limits for build-code decoding and XML parsing.
 //!
 //! These are per-input caps (ADR-0004 §2). The request-wide `RequestBudget` (ADR-0001 §6) is
-//! threaded through `tc-build` in M1-28; these limits stay and are tighter.
+//! charged as well; these limits stay and are tighter.
 
 /// One mebibyte.
 const MIB: usize = 1024 * 1024;

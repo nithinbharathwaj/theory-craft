@@ -1,7 +1,8 @@
 //! Build codes, build XML, the `Build` model, the publication allowlist and build operations.
 //!
 //! Calculates nothing. Every input is untrusted: decoding and parsing are bounded by [`Limits`]
-//! and fail with a typed [`BuildError`], never a panic.
+//! and by the request's [`RequestBudget`](tc_core::RequestBudget), and fail with a typed
+//! [`BuildError`], never a panic.
 
 #![deny(clippy::indexing_slicing)]
 
@@ -124,6 +125,10 @@ pub enum BuildError {
         /// The feature.
         feature: &'static str,
     },
+    /// The request ran out of budget while reading the build: in stage `import.code`,
+    /// `import.xml` or `import.model`.
+    #[error(transparent)]
+    BudgetExceeded(#[from] tc_core::budget::BudgetExceeded),
 }
 
 /// Why build XML is malformed, in PoB2's XML grammar.

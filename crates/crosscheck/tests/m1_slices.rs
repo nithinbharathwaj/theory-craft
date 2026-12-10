@@ -65,7 +65,8 @@ impl Stage for Stub {
 fn run(id: &str, stages: impl FnOnce(&'static GameData) -> [Box<dyn Stage>; 4]) -> Calculation {
     let fixture = repo().join("tests/crosscheck/golden/L4").join(id);
     let xml = fs::read(fixture.join("build.xml")).unwrap();
-    let build = Build::from_xml(&xml, &Limits::default()).unwrap();
+    let budget = &mut RequestBudget::default();
+    let build = Build::from_xml(&xml, &Limits::default(), budget).unwrap();
     let [attributes, pools, resistances, base_defences] = stages(&DATA);
     let perform = PerformStages {
         attributes: attributes.as_ref(),
@@ -73,7 +74,6 @@ fn run(id: &str, stages: impl FnOnce(&'static GameData) -> [Box<dyn Stage>; 4]) 
         resistances: resistances.as_ref(),
         base_defences: base_defences.as_ref(),
     };
-    let budget = &mut RequestBudget::default();
     calculate_with(&build, &DATA, mod_source(&DATA), perform, budget).unwrap()
 }
 

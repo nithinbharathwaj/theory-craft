@@ -13,6 +13,8 @@
 use std::collections::BTreeMap;
 use std::str::FromStr;
 
+use tc_core::RequestBudget;
+use tc_core::budget::{reserve_btree_entry, reserve_vec};
 use tc_core::calc::pob_math::lua::{Scalar, tonumber};
 
 pub use config::{ConfigSet, ConfigValue, CustomModBlock};
@@ -22,6 +24,9 @@ use crate::{BuildError, Element, Limits, Node, parse};
 
 mod config;
 mod inactive;
+
+/// The stage [`Build::from_xml`] names when reading the model exhausts the request budget.
+const STAGE: &str = "import.model";
 
 /// A build: the character level, the active passive spec and the active config set.
 #[derive(Clone, Debug, PartialEq)]
@@ -46,34 +51,43 @@ pub struct Build {
 }
 
 impl Build {
-    /// Parses build XML with [`parse`](crate::parse) and reads the model from it.
+    /// Parses build XML with [`parse`](crate::parse) and reads the model from it, charging
+    /// `budget`. Reading the model reserves, as stage `import.model`, every string it copies, list
+    /// it builds and map entry it adds before allocating them.
     ///
     /// # Errors
     ///
-    /// A [`BuildError`] if the XML is rejected or does not form a supported build.
+    /// A [`BuildError`] if the XML is rejected, does not form a supported build or exhausts the
+    /// budget.
     ///
     /// ```
+    /// use tc_core::RequestBudget;
+    ///
     /// let xml = br#"<PathOfBuilding2>
     ///   <Build level="90"/>
     ///   <Tree><Spec treeVersion="0_5" classInternalId="1" ascendancyInternalId=""
     ///     nodes="54447,44871"/></Tree>
     /// </PathOfBuilding2>"#;
-    /// let build = tc_build::Build::from_xml(xml, &Default::default())?;
+    /// let build = tc_build::Build::from_xml(xml, &Default::default(), &mut RequestBudget::default())?;
     /// assert_eq!(build.level.get(), 90);
     /// assert_eq!(build.passive_spec.nodes, [tc_build::NodeId(54447), tc_build::NodeId(44871)]);
     /// # Ok::<(), tc_build::BuildError>(())
     /// ```
-    pub fn from_xml(xml: &[u8], limits: &Limits) -> Result<Self, BuildError> {
-        Self::try_from(parse(xml, limits)?)
+    pub fn from_xml(
+        xml: &[u8],
+        limits: &Limits,
+        budget: &mut RequestBudget,
+    ) -> Result<Self, BuildError> {
+        let root = parse(xml, limits, budget)?;
+        let outer = budget.enter_stage(STAGE);
+        let build = Self::read(root, budget);
+        budget.enter_stage(outer);
+        build
     }
-}
-
-impl TryFrom<Element> for Build {
-    type Error = BuildError;
 
     /// Reads the model from a parsed `PathOfBuilding2` root element.
     // Behaviour reference: src/Modules/Build.lua LoadDB, Init § savers and legacyLoaders @ 0ed218c5
-    fn try_from(root: Element) -> Result<Self, BuildError> {
+    fn read(root: Element, budget: &mut RequestBudget) -> Result<Self, BuildError> {
         if root.name != "PathOfBuilding2" {
             return Err(BuildError::NotABuild);
         }
@@ -92,10 +106,10 @@ impl TryFrom<Element> for Build {
         let tree = elements(&root)
             .find(|e| e.name == "Tree")
             .ok_or(BuildError::MissingElement { element: "Tree" })?;
-        let (passive_spec, inactive_spec_classes) = active_spec(tree)?;
+        let (passive_spec, inactive_spec_classes) = active_spec(tree, budget)?;
         let config = elements(&root)
             .find(|e| e.name == "Config")
-            .map(config::active_config_set)
+            .map(|config| config::active_config_set(config, budget))
             .transpose()?
             .unwrap_or_default();
         let party_buffs = elements(&root)
@@ -303,8 +317,14 @@ pub struct PassiveSpec {
 /// Reads the active spec. PoB2 refuses a build with any spec on a tree version it does not
 /// know, and clamps the requested spec index to the last spec.
 // Behaviour reference: src/Classes/TreeTab.lua Load, SetActiveSpec @ 0ed218c5
-fn active_spec(tree: &Element) -> Result<(PassiveSpec, Vec<InactiveSpecClass>), BuildError> {
-    let specs: Vec<&Element> = elements(tree).filter(|e| e.name == "Spec").collect();
+fn active_spec(
+    tree: &Element,
+    budget: &mut RequestBudget,
+) -> Result<(PassiveSpec, Vec<InactiveSpecClass>), BuildError> {
+    let mut specs: Vec<&Element> = Vec::new();
+    let count = elements(tree).filter(|e| e.name == "Spec").count();
+    reserve_vec(&mut specs, count, budget)?;
+    specs.extend(elements(tree).filter(|e| e.name == "Spec"));
     if specs
         .iter()
         .filter_map(|spec| attr(spec, "treeVersion"))
@@ -330,13 +350,14 @@ fn active_spec(tree: &Element) -> Result<(PassiveSpec, Vec<InactiveSpecClass>), 
     let mut inactive = Vec::new();
     for (n, spec) in (1..).zip(&specs) {
         if n != index
-            && let Some(class) = inactive::inactive_spec(spec)?
+            && let Some(class) = inactive::inactive_spec(spec, budget)?
         {
+            reserve_vec(&mut inactive, 1, budget)?;
             inactive.push(class);
         }
     }
     let active = specs.get(index - 1).ok_or(invalid("Tree", "activeSpec"))?;
-    Ok((passive_spec(active)?, inactive))
+    Ok((passive_spec(active, budget)?, inactive))
 }
 
 /// Whether PoB2 would take a spec from its legacy `URL` element: with no node list it decodes the
@@ -350,7 +371,7 @@ fn uses_legacy_url(spec: &Element) -> bool {
 }
 
 // Behaviour reference: src/Classes/PassiveSpec.lua Load @ 0ed218c5
-fn passive_spec(spec: &Element) -> Result<PassiveSpec, BuildError> {
+fn passive_spec(spec: &Element, budget: &mut RequestBudget) -> Result<PassiveSpec, BuildError> {
     const SPEC: &str = "Spec";
     // PoB2 loads a spec with no version as tree 0_1.
     let tree_version = attr(spec, "treeVersion").unwrap_or("0_1").parse()?;
@@ -359,9 +380,9 @@ fn passive_spec(spec: &Element) -> Result<PassiveSpec, BuildError> {
         .ok_or(invalid(SPEC, "classInternalId"))?;
     let ascendancy = match required(spec, SPEC, "ascendancyInternalId")? {
         "" => None,
-        id => Some(AscendancyId(id.to_owned())),
+        id => Some(AscendancyId(owned(id, budget)?)),
     };
-    let nodes = node_list(spec, SPEC, "nodes")?;
+    let nodes = node_list(spec, SPEC, "nodes", budget)?;
     if attr(spec, "masteryEffects").is_some_and(|m| !m.is_empty()) {
         return Err(BuildError::Unsupported {
             feature: "mastery effects",
@@ -377,14 +398,14 @@ fn passive_spec(spec: &Element) -> Result<PassiveSpec, BuildError> {
     };
     for child in elements(spec) {
         match child.name.as_str() {
-            "Overrides" => read_overrides(child, &mut out.attribute_overrides)?,
+            "Overrides" => read_overrides(child, &mut out.attribute_overrides, budget)?,
             "Sockets" if elements(child).any(|s| s.name == "Socket") => {
                 return Err(BuildError::Unsupported {
                     feature: "jewel sockets",
                 });
             }
             name if let Some(suffix) = name.strip_prefix("WeaponSet") => {
-                read_weapon_set(child, suffix, &mut out.weapon_sets)?;
+                read_weapon_set(child, suffix, &mut out.weapon_sets, budget)?;
             }
             _ => {}
         }
@@ -398,8 +419,9 @@ fn read_weapon_set(
     element: &Element,
     suffix: &str,
     out: &mut BTreeMap<NodeId, WeaponSet>,
+    budget: &mut RequestBudget,
 ) -> Result<(), BuildError> {
-    let nodes = node_list(element, "WeaponSet", "nodes")?;
+    let nodes = node_list(element, "WeaponSet", "nodes", budget)?;
     let set = match suffix.bytes().next() {
         Some(b'1') => Some(WeaponSet::First),
         Some(b'2') => Some(WeaponSet::Second),
@@ -412,9 +434,14 @@ fn read_weapon_set(
     };
     for node in nodes {
         match set {
-            Some(set) => out.insert(node, set),
-            None => out.remove(&node),
-        };
+            Some(set) => {
+                reserve_btree_entry::<NodeId, WeaponSet>(budget)?;
+                out.insert(node, set);
+            }
+            None => {
+                out.remove(&node);
+            }
+        }
     }
     Ok(())
 }
@@ -423,6 +450,7 @@ fn read_weapon_set(
 fn read_overrides(
     overrides: &Element,
     out: &mut BTreeMap<NodeId, Attribute>,
+    budget: &mut RequestBudget,
 ) -> Result<(), BuildError> {
     const LISTS: [(&str, Attribute); 3] = [
         ("strNodes", Attribute::Strength),
@@ -438,7 +466,8 @@ fn read_overrides(
             continue;
         }
         for (field, attribute) in LISTS {
-            for node in node_list(element, "AttributeOverride", field)? {
+            for node in node_list(element, "AttributeOverride", field, budget)? {
+                reserve_btree_entry::<NodeId, Attribute>(budget)?;
                 out.insert(node, attribute);
             }
         }
@@ -492,12 +521,27 @@ fn node_list(
     element: &Element,
     context: &'static str,
     field: &'static str,
+    budget: &mut RequestBudget,
 ) -> Result<Vec<NodeId>, BuildError> {
-    required(element, context, field)?
+    let runs = required(element, context, field)?
         .split(|c: char| !c.is_ascii_digit())
-        .filter(|run| !run.is_empty())
-        .map(|run| run.parse().map(NodeId).map_err(|_| invalid(context, field)))
-        .collect()
+        .filter(|run| !run.is_empty());
+    let mut nodes = Vec::new();
+    reserve_vec(&mut nodes, runs.clone().count(), budget)?;
+    for run in runs {
+        nodes.push(
+            run.parse()
+                .map(NodeId)
+                .map_err(|_| invalid(context, field))?,
+        );
+    }
+    Ok(nodes)
+}
+
+/// Copies `text`, reserving its bytes from `budget` first.
+fn owned(text: &str, budget: &mut RequestBudget) -> Result<String, BuildError> {
+    budget.reserve_bytes(text.len())?;
+    Ok(text.to_owned())
 }
 
 /// Lua's `tonumber` on an optional attribute: `None` where Lua gives nil, including for a
