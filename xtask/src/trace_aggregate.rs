@@ -239,4 +239,10 @@ mod tests {
         assert!(err.contains("empty-b"), "{err}");
         assert!(dispatch(&[trace("other", &calls, &[])]).is_err());
     }
+
+    #[test]
+    fn committed_writer_map_and_dispatch_are_current() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+        run(&root, &["--check"]).unwrap();
+    }
 }
