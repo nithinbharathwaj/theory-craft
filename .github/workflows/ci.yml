@@ -165,11 +165,44 @@ jobs:
         run: pnpm --dir apps/web exec playwright install --with-deps chromium
       - run: pnpm --dir apps/web e2e
 
+  web-art:
+    name: web-art
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install the toolchain from rust-toolchain.toml
+        run: rustup toolchain install --no-self-update
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26
+      - name: Enable pnpm through corepack
+        run: |
+          npm install --global corepack@0.37.0
+          corepack enable
+      - run: pnpm install --frozen-lockfile
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .cache/pob-art
+          key: pob-art-${{ hashFiles('apps/web/art.lock.json') }}
+      - run: pnpm --dir apps/web art
+      - name: Install Chromium for Playwright
+        run: pnpm --dir apps/web exec playwright install --with-deps chromium
+      - name: Serve the built art
+        env:
+          TC_EXPECT_ART: "1"
+        run: pnpm --dir apps/web e2e e2e/art.spec.ts --project default
+
   # The single check that branch protection requires (ADR-0005 §3).
   ci:
     name: ci
     if: always()
-    needs: [token-is-read-only, rust, wasm-check, coverage, web]
+    needs: [token-is-read-only, rust, wasm-check, coverage, web, web-art]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
