@@ -1,0 +1,69 @@
+import { TriangleAlert } from "lucide-react";
+
+import { cx } from "../../ui/cx.ts";
+import styles from "./StatsSidebar.module.css";
+import type { ShownResistance } from "./statValues.ts";
+
+const DOMAIN = 90;
+
+function clamp(value: number): number {
+  return Math.min(DOMAIN, Math.max(0, value));
+}
+
+function problem(row: ShownResistance): string | undefined {
+  if (row.immune) return undefined;
+  if (row.raw < 0) return "Below 0%";
+  if (row.cap !== undefined && row.raw < row.cap) {
+    return `${String(row.cap - row.raw)}% below the ${String(row.cap)}% cap`;
+  }
+  return undefined;
+}
+
+function valueText(row: ShownResistance, issue: string | undefined): string {
+  if (row.immune) return "Immune";
+  const value = `${String(row.raw)}%`;
+  if (issue !== undefined) return `${value}, ${issue}`;
+  if (row.cap === undefined) return value;
+  const over = Math.trunc(row.overCapRaw);
+  return over > 0 ? `${value}, capped, ${String(over)}% over cap` : `${value}, capped`;
+}
+
+export function ResistanceRow({ row }: { readonly row: ShownResistance }) {
+  const issue = problem(row);
+  const colour = styles[row.def.colour];
+  return (
+    <div className={cx(styles.row, styles.resistance)}>
+      <dt className={cx(styles.label, colour)}>{row.def.label}</dt>
+      <dd className={styles.meterCell}>
+        <span
+          role="meter"
+          aria-label={row.def.label}
+          aria-valuemin={0}
+          aria-valuemax={DOMAIN}
+          aria-valuenow={clamp(row.raw)}
+          aria-valuetext={valueText(row, issue)}
+          className={styles.meter}
+        >
+          <span
+            className={styles.meterFill}
+            style={{ width: `${String((clamp(row.raw) / DOMAIN) * 100)}%` }}
+          />
+          {row.cap !== undefined && (
+            <span
+              className={styles.capMarker}
+              style={{ left: `${String((clamp(row.cap) / DOMAIN) * 100)}%` }}
+            />
+          )}
+        </span>
+      </dd>
+      <dd className={cx(styles.value, row.raw < 0 && !row.immune && styles.warning)} title={issue}>
+        {issue !== undefined && (
+          <TriangleAlert className={styles.alert} size={14} strokeWidth={1.5} aria-hidden="true" />
+        )}
+        {row.value}
+        {row.overCap !== undefined && <span className={styles.overCap}> {row.overCap}</span>}
+        {issue !== undefined && <span className="visually-hidden">, {issue}</span>}
+      </dd>
+    </div>
+  );
+}
