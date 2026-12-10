@@ -28,8 +28,10 @@ describe("Backdrop", () => {
     expect(mediaBlock(query)).toMatch(/\.backdrop \{\s*display: none;\s*\}/);
   });
 
-  it("stops the drift under both reduced-motion switches", () => {
-    expect(mediaBlock("(prefers-reduced-motion: reduce)")).toMatch(/\.gold \{\s*animation: none;/);
+  it("stops the drift under the motion switch, and under the media query only without it", () => {
+    expect(mediaBlock("(prefers-reduced-motion: reduce)")).toMatch(
+      /:root:not\(\[data-motion\]\) \.gold \{\s*animation: none;/,
+    );
     expect(css).toMatch(/:root\[data-motion="reduce"\] \.gold \{\s*animation: none;/);
   });
 });

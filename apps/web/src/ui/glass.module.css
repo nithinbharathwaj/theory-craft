@@ -74,6 +74,30 @@
   background: var(--tc-color-surface-overlay);
 }
 
+@media (prefers-reduced-transparency: reduce) {
+  :root:not([data-glass]) .glass {
+    background: var(--tc-color-surface-raised);
+  }
+
+  :root:not([data-glass]) .ring::before {
+    background: var(--tc-color-border-default);
+  }
+
+  :root:not([data-glass]) .glassChrome,
+  :root:not([data-glass]) .glassFloat {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+
+  :root:not([data-glass]) .glassChrome {
+    background: var(--tc-color-surface-base);
+  }
+
+  :root:not([data-glass]) .glassFloat {
+    background: var(--tc-color-surface-overlay);
+  }
+}
+
 @media (forced-colors: active) {
   .glass,
   .glassChrome,

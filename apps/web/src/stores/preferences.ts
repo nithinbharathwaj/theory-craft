@@ -36,10 +36,16 @@ export interface PreferencesState extends Preferences {
 export interface MediaQuery {
   readonly matches: boolean;
   addEventListener(type: "change", listener: () => void): void;
+  removeEventListener(type: "change", listener: () => void): void;
+}
+
+export interface StorageLike {
+  getItem(key: string): string | null;
+  setItem(key: string, value: string): void;
 }
 
 export interface PreferencesDeps {
-  readonly storage: Pick<Storage, "getItem" | "setItem">;
+  readonly storage: () => StorageLike;
   readonly matchMedia: (query: MediaQueryText) => MediaQuery;
   readonly root: HTMLElement;
 }
@@ -63,7 +69,35 @@ export function resolvePreferences(
   };
 }
 
-function readStored(storage: PreferencesDeps["storage"]): Preferences {
+export interface PreferencesHandle {
+  readonly store: StoreApi<PreferencesState>;
+  readonly dispose: () => void;
+}
+
+function guarded(storage: () => StorageLike): StorageLike {
+  const unsaved = new Map<string, string>();
+  return {
+    getItem: (key) => {
+      const kept = unsaved.get(key);
+      if (kept !== undefined) return kept;
+      try {
+        return storage().getItem(key);
+      } catch {
+        return null;
+      }
+    },
+    setItem: (key, value) => {
+      try {
+        storage().setItem(key, value);
+        unsaved.delete(key);
+      } catch {
+        unsaved.set(key, value);
+      }
+    },
+  };
+}
+
+function readStored(storage: StorageLike): Preferences {
   const raw = storage.getItem(PREFERENCES_KEY);
   if (raw === null) return SYSTEM;
   try {
@@ -75,10 +109,11 @@ function readStored(storage: PreferencesDeps["storage"]): Preferences {
 }
 
 export function createPreferencesStore({
-  storage,
+  storage: openStorage,
   matchMedia,
   root,
-}: PreferencesDeps): StoreApi<PreferencesState> {
+}: PreferencesDeps): PreferencesHandle {
+  const storage = guarded(openStorage);
   const queries = new Map(Object.values(MEDIA).map((query) => [query, matchMedia(query)]));
   const matches = (query: MediaQueryText) => queries.get(query)?.matches ?? false;
   const store = createStore<PreferencesState>()((set, get) => ({
@@ -97,7 +132,13 @@ export function createPreferencesStore({
     root.dataset.tilt = resolved.tilt;
   };
   apply();
-  store.subscribe(apply);
+  const unsubscribe = store.subscribe(apply);
   for (const query of queries.values()) query.addEventListener("change", apply);
-  return store;
+  return {
+    store,
+    dispose: () => {
+      unsubscribe();
+      for (const query of queries.values()) query.removeEventListener("change", apply);
+    },
+  };
 }

@@ -79,9 +79,9 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .ember,
-  .arcane,
-  .gold {
+  :root:not([data-motion]) .ember,
+  :root:not([data-motion]) .arcane,
+  :root:not([data-motion]) .gold {
     animation: none;
   }
 }
@@ -92,6 +92,16 @@
 
 :root[data-glass="off"] .backdrop > * {
   display: none;
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  :root:not([data-glass]) .backdrop {
+    background: var(--tc-color-surface-base);
+  }
+
+  :root:not([data-glass]) .backdrop > * {
+    display: none;
+  }
 }
 
 @media (forced-colors: active) {
