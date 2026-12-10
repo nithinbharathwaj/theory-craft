@@ -66,10 +66,12 @@
 //! [`Error::NotANumber`] where PoB compares it with `<` or `>`, and differs from every number
 //! where it compares with `~=`.
 //!
-//! Evaluation fails closed rather than give a value PoB might not: a tag of a kind this crate does
-//! not evaluate fails with [`Error::UnknownTag`] before any tag is evaluated, and tags whose
-//! queries nest more than 32 deep fail with [`Error::TooDeep`] where PoB recurses until Lua's
-//! stack overflows.
+//! A tag whose type is not a PoB tag type is passed over, as PoB's `EvalMod` passes over a type
+//! none of its branches names. Evaluation otherwise fails closed rather than give a value PoB
+//! might not: a tag of a PoB kind this crate does not evaluate, or whose fields do not fit its
+//! kind, fails with [`Error::UnknownTag`] when evaluation reaches it, and tags whose queries nest
+//! more than 32 deep fail with [`Error::TooDeep`] where PoB recurses until Lua's stack
+//! overflows.
 
 #![deny(clippy::indexing_slicing)]
 

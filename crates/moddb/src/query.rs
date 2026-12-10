@@ -847,7 +847,7 @@ impl World {
     ///
     /// # Errors
     ///
-    /// [`Error::UnknownTag`] for a tag this crate does not evaluate, checked before any tag is;
+    /// [`Error::UnknownTag`] when evaluation reaches a tag this crate does not evaluate;
     /// [`Error::NotANumber`] where a tag does arithmetic on a value that is neither a number nor
     /// a numeral string, or compares a numeral string threshold; [`Error::MalformedTag`];
     /// [`Error::StorelessActor`]; [`Error::TooDeep`]; the errors of the queries the tags make;
