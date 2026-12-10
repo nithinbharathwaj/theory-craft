@@ -4,14 +4,16 @@ use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result, bail};
 use xtask::crosscheck::{self, HostProducer};
-use xtask::{coverage_check, deps_check, doc_examples, harness, model_roundtrip, numerics, pob};
+use xtask::{
+    coverage_check, data, deps_check, doc_examples, harness, model_roundtrip, numerics, pob,
+};
 
 const USAGE: &str = "usage: cargo xtask <deps-check | doc-examples | coverage-check <summary.json> \
                      | pob fetch | numerics-scan [--check] | harness run <script> [args…] \
                      | harness selftest \
                      | crosscheck <regen --level L4 | install --level L4 | manifest | producers \
                        | repro --runs N [--producer <name>…]> \
-                     | model-roundtrip [--dir <dump directory>] \
+                     | model-roundtrip [--dir <dump directory>] | data <regen | check> \
                      | gate <plan | collect | evaluate> ... \
                      | guard --base <sha> --head <sha>>";
 
@@ -34,6 +36,7 @@ fn main() -> Result<()> {
         ["crosscheck", "producers"] => crosscheck::check_producers(&root),
         ["crosscheck", "repro", rest @ ..] => crosscheck::repro::run(&root, rest),
         ["model-roundtrip", rest @ ..] => model_roundtrip::run(&root, rest),
+        ["data", "check"] => data::check(&root),
         ["guard", rest @ ..] => xtask::guard::run(&root, rest),
         #[cfg(unix)]
         ["gate", rest @ ..] => xtask::gate::run(&root, rest),

@@ -137,7 +137,7 @@ pub fn check(root: &Path, dir: &Path) -> Result<Report> {
         };
         for (line, record) in (1..).zip(&records) {
             for glob in globs {
-                for (path, value) in matches(record, glob) {
+                for (path, value) in tc_datagen::values_at(record, glob) {
                     found.insert((group, glob));
                     report.check_mod(value, &path, &file.path, line)?;
                 }
@@ -195,39 +195,10 @@ fn read_records(dir: &Path, file: &DumpFile) -> Result<Vec<CanonValue>> {
     Ok(records)
 }
 
-/// The values at `glob` in `value`, with their paths, in key order. `glob` is a typed path in
-/// which a `*` segment matches any one key.
-///
-/// Spec: crosscheck.md §15 (mod paths), §3.4 (typed paths).
-fn matches<'a>(value: &'a CanonValue, glob: &str) -> Vec<(TypedPath, &'a CanonValue)> {
-    let mut found = vec![(TypedPath::default(), value)];
-    for segment in glob.split('/').skip(1) {
-        found = found
-            .iter()
-            .flat_map(|(path, value)| {
-                children(value).into_iter().filter_map(move |(key, child)| {
-                    let child_path = path.join(&key);
-                    let encoded = child_path.as_str().get(path.as_str().len() + 1..)?;
-                    (segment == "*" || segment == encoded).then_some((child_path, child))
-                })
-            })
-            .collect();
-    }
-    found
-}
-
 /// The keys `#1`, `#2`, … of a sequence. A table cannot hold 2^53 items, so every index it
 /// needs has a key.
 fn index_keys() -> impl Iterator<Item = CanonKey> {
     (1..).map_while(|index| IntKey::try_from(index).ok().map(CanonKey::Int))
-}
-
-fn children(value: &CanonValue) -> Vec<(CanonKey, &CanonValue)> {
-    match value {
-        CanonValue::Array(items) => index_keys().zip(items).collect(),
-        CanonValue::Object(entries) => entries.iter().map(|(k, v)| (k.clone(), v)).collect(),
-        _ => Vec::new(),
-    }
 }
 
 impl Report {

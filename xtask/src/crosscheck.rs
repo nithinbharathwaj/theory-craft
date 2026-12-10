@@ -56,6 +56,10 @@ const HOST_PRODUCERS: &[HostProducer] = &[
         command: "numerics-scan",
         run: numerics_scan,
     },
+    HostProducer {
+        command: "data regen",
+        run: crate::data::regen,
+    },
 ];
 
 /// `cargo xtask numerics-scan`: writes the numerics inventory.
@@ -129,6 +133,7 @@ mod tests {
         ("crosscheck producers", "checks the manifest"),
         ("crosscheck repro", "writes only below target/crosscheck/"),
         ("model-roundtrip", "reads the dump"),
+        ("data check", "generates the data in memory and compares"),
         ("guard", "reads git"),
         ("gate", "writes only the CI job files its flags name"),
     ];

@@ -1,0 +1,48 @@
+{
+  "schema": "tc-data.v0",
+  "pob_commit": "0ed218c5477844352ee8b1465ae895a64245a6e1",
+  "pob_image": "ghcr.io/pathofbuildingcommunity/pathofbuilding-tests@sha256:171dc3da232b8c874882e4ae3b3aa4a6e130a6c9450a31904b312435a6bf5daf",
+  "tree_version": "0_5",
+  "counts": {
+    "classes": 8,
+    "nodes": 4914
+  },
+  "files": [
+    {
+      "name": "constants",
+      "path": "constants.1cfc865c5a3b2e92.json",
+      "records": 1,
+      "sha256": "1cfc865c5a3b2e925d3604365335962ec94959595a67e5d77e1addbb9c0f7f42"
+    },
+    {
+      "name": "enums",
+      "path": "enums.51a387ac2f85adab.json",
+      "records": 1,
+      "sha256": "51a387ac2f85adab9fa1e7c70b11145334e86e88682ea59aca8d92edfdc7c95a"
+    },
+    {
+      "name": "classes",
+      "path": "classes.ed5ac66f6d7774cf.json",
+      "records": 1,
+      "sha256": "ed5ac66f6d7774cf831bf7341a6ebd373020880ccd947598fd9122a089123629"
+    },
+    {
+      "name": "high_precision_mods",
+      "path": "high_precision_mods.2c443aa3fa6f9a67.json",
+      "records": 1,
+      "sha256": "2c443aa3fa6f9a6758bb8bfcc7bbbb75157a6b2b5569874653dc09e3461450eb"
+    },
+    {
+      "name": "tree",
+      "path": "tree.cc65d309901d12c9.json",
+      "records": 1,
+      "sha256": "cc65d309901d12c91ed4963ea20f6aba85c43976859f661f2fa7dd0a1a4fc1e3"
+    },
+    {
+      "name": "nodes",
+      "path": "nodes.9135c6980fff7920.jsonl",
+      "records": 4914,
+      "sha256": "9135c6980fff79203517c288d0c95d817345c8645244164864e6b8a3c77a5c7a"
+    }
+  ]
+}

@@ -14,3 +14,10 @@ serde_json.workspace = true
 sha2.workspace = true
 tc-core.workspace = true
 thiserror.workspace = true
+
+[target.'cfg(not(target_arch = "wasm32"))'.dev-dependencies]
+criterion = { version = "0.8", default-features = false, features = ["cargo_bench_support"] }
+
+[[bench]]
+name = "load"
+harness = false
