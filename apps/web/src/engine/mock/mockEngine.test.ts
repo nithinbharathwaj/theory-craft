@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import { WITCH } from "../../test/fakeEngine.ts";
 import type { BuildText, Diagnostic } from "../contract.ts";
 import { MAX_CODE_BYTES, createMockEngine, sha256Hex } from "./mockEngine.ts";
 
@@ -27,7 +28,7 @@ async function engine() {
   const impl = createMockEngine({
     fetchJson: (url) => {
       requested.push(url.pathname);
-      return Promise.resolve(data);
+      return Promise.resolve(url.pathname.endsWith("/classes.json") ? [WITCH] : data);
     },
     now: () => 0,
   });
@@ -43,6 +44,14 @@ describe("createMockEngine", () => {
       value: { kind: "mock", pobCommit: "0ed218c5", treeVersion: "0_5" },
     });
     expect(requested).toEqual(["/mock/fixtures.json"]);
+  });
+
+  it("classes fetches the class list once from the base path", async () => {
+    const { impl, requested } = await engine();
+
+    await expect(impl.classes()).resolves.toEqual({ ok: true, value: [WITCH] });
+    await impl.classes();
+    expect(requested).toEqual(["/mock/classes.json"]);
   });
 
   it.each<BuildText>([

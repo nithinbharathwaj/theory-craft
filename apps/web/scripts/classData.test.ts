@@ -1,0 +1,52 @@
+// @vitest-environment node
+import { describe, expect, it } from "vitest";
+
+import { readClasses } from "./classData.ts";
+import { emptyFixtures, readCharacter } from "./fixtures.ts";
+
+const POB_COMMIT = "0ed218c5477844352ee8b1465ae895a64245a6e1";
+
+describe("readClasses", () => {
+  it("reads every class and ascendancy of the committed data, leaving out index 0", () => {
+    const classes = readClasses(POB_COMMIT);
+
+    expect(classes).toHaveLength(8);
+    expect(classes.flatMap((c) => c.ascendancies)).toHaveLength(23);
+    expect(classes.find((c) => c.name === "Witch")).toEqual({
+      id: 1,
+      name: "Witch",
+      base: { str: 7, dex: 7, int: 15 },
+      startNode: 54447,
+      ascendancies: [
+        { index: 1, internalId: "Witch1", name: "Infernalist", startNode: 32699, replaces: null },
+        { index: 2, internalId: "Witch2", name: "Blood Mage", startNode: 59822, replaces: null },
+        { index: 3, internalId: "Witch3", name: "Lich", startNode: 23710, replaces: null },
+        {
+          index: 4,
+          internalId: "Witch3b",
+          name: "Abyssal Lich",
+          startNode: 23710,
+          replaces: "Lich",
+        },
+      ],
+    });
+  });
+
+  it("rejects a commit whose data is not committed", () => {
+    expect(() => readClasses("ffffffff00000000000000000000000000000000")).toThrow();
+  });
+});
+
+describe("readCharacter", () => {
+  it("reads the class, no ascendancy and the level of each empty fixture", () => {
+    const fixtures = emptyFixtures();
+
+    expect(fixtures).toHaveLength(24);
+    expect(readCharacter({ id: "empty-witch-l50", golden: "empty-witch-l50" })).toEqual({
+      className: "Witch",
+      ascendancyName: null,
+      level: 50,
+    });
+    expect(fixtures.map(readCharacter).every((c) => c.ascendancyName === null)).toBe(true);
+  });
+});

@@ -4,6 +4,8 @@ import { dataUrl } from "../dataUrl.ts";
 import {
   type BuildText,
   type CalcResult,
+  type ClassInfo,
+  ClassListSchema,
   DiagnosticSchema,
   type EngineImpl,
   type EngineInfo,
@@ -13,6 +15,7 @@ import {
 } from "../contract.ts";
 
 export const MOCK_DATA_PATH = "mock/fixtures.json";
+export const MOCK_CLASSES_PATH = "mock/classes.json";
 export const MAX_CODE_BYTES = 2 * 1024 * 1024;
 export const MAX_XML_BYTES = 16 * 1024 * 1024;
 
@@ -70,6 +73,7 @@ function rejectInput(build: BuildText): ErrorPayload | undefined {
 
 export function createMockEngine(deps: MockEngineDeps = defaultDeps): EngineImpl {
   let data: MockData | undefined;
+  let classes: readonly ClassInfo[] | undefined;
 
   const info = (loaded: MockData): EngineInfo => ({
     kind: "mock",
@@ -85,6 +89,10 @@ export function createMockEngine(deps: MockEngineDeps = defaultDeps): EngineImpl
   return {
     async load(): Promise<Reply<EngineInfo>> {
       return { ok: true, value: info(await load()) };
+    },
+    async classes(): Promise<Reply<readonly ClassInfo[]>> {
+      classes ??= ClassListSchema.parse(await deps.fetchJson(dataUrl(MOCK_CLASSES_PATH)));
+      return { ok: true, value: classes };
     },
     async calculate(build: BuildText): Promise<Reply<CalcResult>> {
       const started = deps.now();

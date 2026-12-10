@@ -1,7 +1,10 @@
 import { createHash } from "node:crypto";
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { deflateSync } from "node:zlib";
+
+import type { ClassInfo } from "../src/engine/contract.ts";
+import type { NewCharacter } from "../src/features/new-build/buildXml.ts";
 
 export const UNSUPPORTED_LINE = "This line is not a modifier";
 
@@ -31,6 +34,31 @@ export const SMOKE_FIXTURES: readonly Fixture[] = [
 ];
 
 const goldenDir = new URL("../../../tests/crosscheck/golden/L4/", import.meta.url);
+const fixtureDir = new URL("../../../tests/crosscheck/fixtures/L4/", import.meta.url);
+
+export interface FixtureCharacter {
+  readonly className: string;
+  readonly ascendancyName: string | null;
+  readonly level: number;
+}
+
+const CHARACTER = /^character = \{ class = "([^"]+)", ascendancy = "([^"]*)", level = (\d+) \}$/m;
+
+export function emptyFixtures(): readonly Fixture[] {
+  return readdirSync(goldenDir)
+    .filter((id) => id.startsWith("empty-"))
+    .toSorted()
+    .map((id) => ({ id, golden: id }));
+}
+
+export function readCharacter(fixture: Fixture): FixtureCharacter {
+  const toml = readFileSync(fileURLToPath(new URL(`${fixture.id}.toml`, fixtureDir)), "utf8");
+  const [, className, ascendancy, level] = CHARACTER.exec(toml) ?? [];
+  if (className === undefined || ascendancy === undefined || level === undefined) {
+    throw new Error(`fixture ${fixture.id} has no one-line character table`);
+  }
+  return { className, ascendancyName: ascendancy === "" ? null : ascendancy, level: Number(level) };
+}
 
 export interface GoldenBuild {
   readonly xml: string;
@@ -94,4 +122,17 @@ export function readGolden(fixture: Fixture): GoldenBuild {
     treeVersion: text(field(pob, "tree_version"), "pob.tree_version"),
     output,
   };
+}
+
+export function newCharacter(fixture: Fixture, classes: readonly ClassInfo[]): NewCharacter {
+  const character = readCharacter(fixture);
+  const chosen = classes.find((c) => c.name === character.className);
+  if (chosen === undefined) throw new Error(`no class ${character.className} in the data`);
+  const { ascendancyName } = character;
+  if (ascendancyName === null) {
+    return { classId: chosen.id, ascendancy: null, level: character.level };
+  }
+  const ascendancy = chosen.ascendancies.find((a) => a.name === ascendancyName);
+  if (ascendancy === undefined) throw new Error(`no ascendancy ${ascendancyName} in the data`);
+  return { classId: chosen.id, ascendancy: ascendancy.internalId, level: character.level };
 }

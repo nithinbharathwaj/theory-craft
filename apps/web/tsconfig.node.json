@@ -21,6 +21,7 @@
     "src/engine/contract.ts",
     "src/engine/EngineError.ts",
     "src/features/import/importErrors.ts",
+    "src/features/new-build/buildXml.ts",
     "vite.config.ts",
     "playwright.config.ts",
     "eslint.config.ts"
