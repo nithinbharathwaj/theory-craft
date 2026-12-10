@@ -1,7 +1,7 @@
 //! Mods built as PoB's `NewMod` builds them (`ModTools.lua` `createMod`), and the tags setup puts
 //! on them.
 
-// Behaviour reference: src/Modules/ModTools.lua modLib.createMod @ 0ed218c5
+// Behaviour reference: src/Modules/ModTools.lua modLib.createMod, modLib.setSource @ 0ed218c5
 
 use tc_core::model::{
     ActorConditionTag, ActorLink, Amount, ConditionTag, KeywordFlags, Limit, LimitMode, LuaTable,
@@ -91,6 +91,17 @@ impl From<bool> for Value {
 impl From<ModValue> for Value {
     fn from(value: ModValue) -> Self {
         Self(value)
+    }
+}
+
+/// `modLib.setSource`: sets the mod's source, and that of the mod nested in its value, if any.
+pub(super) fn set_source(modifier: &mut Modifier, source: &str) {
+    modifier.source = Some(Source::new(source));
+    if let ModValue::Table(table) = &mut modifier.value
+        && let Some(mut nested) = table.set_nested_mod(None)
+    {
+        nested.source = Some(Source::new(source));
+        table.set_nested_mod(Some(nested));
     }
 }
 

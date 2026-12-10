@@ -1,5 +1,6 @@
 //! The setup schedule's own behaviour: what the golden fixtures do not vary, such as the config
-//! diagnostics, the weapon set, the allocated counts and the actor links. The goldens check
+//! diagnostics, the weapon set, the allocated counts, the actor links and custom mod lines PoB
+//! drops. The goldens check
 //! every mod byte for byte (`tc-crosscheck`'s `setup_mods` test).
 
 // Tests may unwrap and panic (docs/standards/rust.md); clippy does not see helpers as tests.
@@ -8,21 +9,33 @@
 mod common;
 
 use tc_build::Build;
-use tc_core::RequestBudget;
 use tc_core::budget::{BudgetLimits, Counter};
 use tc_core::canon::{self, CanonKey, CanonValue};
 use tc_core::model::ActorLink;
+use tc_core::model::Modifier;
+use tc_core::{ModSource, ParseResult, RequestBudget};
 use tc_engine::setup::{SetupStages, new_state, resolve};
-use tc_engine::{ActorRef, CalcError, DiagnosticKind, Envs, PassEnv, State};
+use tc_engine::{
+    ActorRef, CalcError, DiagnosticKind, Envs, LineOrigin, LineProblem, PassEnv, State,
+};
 use tc_moddb::Precision;
 
 use common::{DATA, WITCH, Xml};
 
 /// Runs setup on `build` within `limits`, and gives the envs.
 fn run(build: &Build, limits: BudgetLimits) -> Result<Envs, CalcError> {
+    run_with(build, limits, DATA.oracle())
+}
+
+/// Runs setup on `build` within `limits`, parsing with `source`.
+fn run_with(
+    build: &Build,
+    limits: BudgetLimits,
+    source: &dyn ModSource,
+) -> Result<Envs, CalcError> {
     let mut budget = RequestBudget::new(limits);
     let setup = resolve(build, &DATA, &mut budget)?;
-    let stages = SetupStages::new(build, &DATA, &setup);
+    let stages = SetupStages::new(build, &DATA, &setup, source);
     let schedule = stages.schedule(&mut budget)?;
     let mut envs = Envs::new(new_state(Precision::new(2).unwrap(), &mut budget)?);
     schedule.run(&mut envs, &mut budget)?;
@@ -211,4 +224,115 @@ fn setup_runs_identically_twice() {
     };
     let (first, second) = (snapshot(set_up(&build)), snapshot(set_up(&build)));
     assert_eq!(first, second);
+}
+
+const LIFE: &str = r#"{"flags":0,"keywordFlags":0,"name":"Life","type":"BASE","value":1}"#;
+const MINION_LIFE: &str = r#"{"flags":0,"keywordFlags":0,"name":"MinionModifier","type":"LIST","value":{"mod":{"flags":0,"keywordFlags":0,"name":"Life","type":"MORE","value":10}}}"#;
+
+fn decode(json: &str) -> Modifier {
+    Modifier::try_from(&canon::decode(json.as_bytes()).unwrap()).unwrap()
+}
+
+/// A mod source that knows four lines: two that parse, one PoB cannot parse, and one it parses
+/// in part.
+struct Fake;
+
+impl ModSource for Fake {
+    fn parse(
+        &self,
+        line: &str,
+        _: &mut RequestBudget,
+    ) -> Result<Option<ParseResult>, tc_core::Error> {
+        let answer = |mods: Option<Vec<Modifier>>, extra: Option<&str>| ParseResult {
+            mods,
+            extra: extra.map(Into::into),
+        };
+        Ok(match line {
+            "life" => Some(answer(Some(vec![decode(LIFE)]), None)),
+            "minion life" => Some(answer(Some(vec![decode(MINION_LIFE)]), None)),
+            "nonsense" => Some(answer(None, Some("nonsense"))),
+            "life and more" => Some(answer(Some(vec![decode(LIFE)]), Some("and more"))),
+            _ => None,
+        })
+    }
+}
+
+fn custom(blocks: &str) -> String {
+    format!(r#"<Config activeConfigSet="1"><ConfigSet id="1">{blocks}</ConfigSet></Config>"#)
+}
+
+#[test]
+fn custom_mods_of_enabled_blocks_are_added_with_the_block_title_as_source() {
+    let blocks = custom(concat!(
+        r#"<CustomModifierBlock enabled="true" title="Gear">life"#,
+        "\n",
+        r#"minion life</CustomModifierBlock>"#,
+        r#"<CustomModifierBlock enabled="false" title="Off">life</CustomModifierBlock>"#,
+        r#"<CustomModifierBlock enabled="true" title="Empty"></CustomModifierBlock>"#,
+        r#"<CustomModifierBlock enabled="true" title="More">life</CustomModifierBlock>"#,
+    ));
+    let envs = run_with(&witch("", &blocks), BudgetLimits::default(), &Fake).unwrap();
+    let state = envs.get(PassEnv::Main);
+    let sourced = |json: &str, source: &str| {
+        json.replace(r#""name""#, &format!(r#""source":"{source}","name""#))
+    };
+    let life = |source| canon::encode(&canon::decode(sourced(LIFE, source).as_bytes()).unwrap());
+    let custom_life: Vec<String> = ["Custom:Gear", "Custom:More"].map(life).to_vec();
+    let all_life = player_mods(state, "Life").unwrap();
+    assert!(
+        all_life.ends_with(&format!("{}]", custom_life.join(","))),
+        "{all_life}"
+    );
+    let minion = canon::decode(sourced(MINION_LIFE, "Custom:Gear").as_bytes()).unwrap();
+    let minion = canon::encode(&minion);
+    let all_minion = player_mods(state, "MinionModifier").unwrap();
+    assert!(all_minion.ends_with(&format!(",{minion}]")), "{all_minion}");
+    assert_eq!(state.diagnostics(), []);
+}
+
+#[test]
+fn custom_mod_lines_without_mods_are_diagnosed_by_why() {
+    let blocks = custom(concat!(
+        r#"<CustomModifierBlock enabled="true" title="A">nonsense"#,
+        "\n",
+        r#"life and more</CustomModifierBlock>"#,
+        r#"<CustomModifierBlock enabled="true" title="B">unknown</CustomModifierBlock>"#,
+    ));
+    let envs = run_with(&witch("", &blocks), BudgetLimits::default(), &Fake).unwrap();
+    let state = envs.get(PassEnv::Main);
+    let diagnostics: Vec<_> = state
+        .diagnostics()
+        .iter()
+        .map(|diagnostic| diagnostic.kind.clone())
+        .collect();
+    let line = |block, line: &str, problem| DiagnosticKind::ModLine {
+        origin: LineOrigin::Custom { block },
+        line: line.into(),
+        problem,
+    };
+    assert_eq!(
+        diagnostics,
+        [
+            line(0, "nonsense", LineProblem::NotParsed),
+            line(0, "life and more", LineProblem::PartlyParsed),
+            line(1, "unknown", LineProblem::NotInSource),
+        ]
+    );
+    assert!(!player_mods(state, "Life").unwrap().contains("Custom"));
+}
+
+#[test]
+fn custom_mods_over_the_iteration_budget_stop_before_parsing() {
+    let text = vec!["unknown"; 10_000].join("\n");
+    let blocks = custom(&format!(
+        r#"<CustomModifierBlock enabled="true" title="Many">{text}</CustomModifierBlock>"#
+    ));
+    let build = witch("", &blocks);
+    let limits = BudgetLimits::default().with(Counter::Iterations, 9_000);
+    let err = run_with(&build, limits, &Fake).unwrap_err();
+    assert!(
+        matches!(&err, CalcError::BudgetExceeded(exceeded)
+            if exceeded.counter == Counter::Iterations && exceeded.stage == "setup.custom_mods"),
+        "{err:?}"
+    );
 }
