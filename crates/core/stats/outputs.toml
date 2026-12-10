@@ -37,6 +37,12 @@ vars = [
 # `flags` Lua booleans. An `actor` stat projects to `/<name>`; a `hand` stat projects into each
 # hand table of the `Hand` collection, `/MainHand/<name>` or `/OffHand/<name>`.
 
+# Behaviour reference: CalcPerform.lua calcs.perform § mergeCharms (lines 1775-1857) @ 0ed218c5
+[[family]]
+name = "Charms"
+scope = "actor"
+numbers = ["EmptyCharms"]
+
 # Behaviour reference: CalcPerform.lua calculateAttributes, doActorAttribsConditions @ 0ed218c5
 [[family]]
 name = "Attributes"
