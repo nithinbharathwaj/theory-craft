@@ -1,0 +1,314 @@
+//! The attribute stage on hand-built ModDbs (design note 0004 §5). The slice goldens check it on
+//! real builds (`tc-crosscheck`'s `m1_slices` test).
+
+// Tests may unwrap and panic (docs/standards/rust.md); clippy does not see helpers as tests.
+#![allow(clippy::unwrap_used, clippy::panic, clippy::indexing_slicing)]
+
+mod common;
+
+use std::num::NonZeroU32;
+
+use tc_core::RequestBudget;
+use tc_core::canon::{self, CanonKey, CanonValue};
+use tc_core::model::{Modifier, VarId};
+use tc_engine::perform::Attributes;
+use tc_engine::setup::new_state;
+use tc_engine::{ActorRef, CalcError, InvocationId, OutStat, PassKind, Stage, StageCtx, State};
+use tc_moddb::Precision;
+
+use common::DATA;
+
+const PLAYER: ActorRef = ActorRef::Player;
+
+/// A mod: `name`, `kind` and `value` as canon JSON, and `tags` as `"#1":{…},` entries.
+fn modifier(name: &str, kind: &str, value: &str, tags: &str) -> Modifier {
+    let json = format!(
+        r#"{{{tags}"flags":0,"keywordFlags":0,"name":"{name}","type":"{kind}","value":{value}}}"#
+    );
+    Modifier::try_from(&canon::decode(json.as_bytes()).unwrap()).unwrap()
+}
+
+fn base(name: &str, value: f64) -> Modifier {
+    modifier(name, "BASE", &value.to_string(), "")
+}
+
+/// What the stage starts from: mods of each actor, and the player's true conditions.
+#[derive(Default)]
+struct Given {
+    player: Vec<Modifier>,
+    enemy: Vec<Modifier>,
+    conditions: &'static [&'static str],
+}
+
+fn invocation(stage: &Attributes<'_>) -> InvocationId {
+    InvocationId {
+        stage: stage.id(),
+        actor: PLAYER,
+        skill: None,
+        hand: None,
+        pass: PassKind::Main,
+        occurrence: NonZeroU32::MIN,
+    }
+}
+
+/// Runs the stage for the player on `given` within `budget`.
+fn run_in(given: Given, budget: &mut RequestBudget) -> (State, Result<(), CalcError>) {
+    let mut state = new_state(Precision::new(2).unwrap(), &mut RequestBudget::default()).unwrap();
+    let stage = Attributes::new(&DATA);
+    let invocation = invocation(&stage);
+    let mut setup = RequestBudget::default();
+    let mut ctx = StageCtx::new(&mut state, &mut setup, &stage, &invocation);
+    for (actor, mods) in [(PLAYER, given.player), (ActorRef::Enemy, given.enemy)] {
+        for modifier in mods {
+            ctx.add_mod(actor, modifier).unwrap();
+        }
+    }
+    for var in given.conditions {
+        ctx.set_condition(PLAYER, VarId::from_pob(var), true)
+            .unwrap();
+    }
+    let mut ctx = StageCtx::new(&mut state, budget, &stage, &invocation);
+    let result = stage.run(&mut ctx, &invocation);
+    (state, result)
+}
+
+fn run(given: Given) -> State {
+    let (state, result) = run_in(given, &mut RequestBudget::default());
+    result.unwrap();
+    state
+}
+
+fn stat(state: &State, stat: OutStat) -> Option<f64> {
+    state.stats(PLAYER).unwrap().get(stat)
+}
+
+fn condition(state: &State, var: &str) -> bool {
+    state.condition(PLAYER, &VarId::from_pob(var)).unwrap()
+}
+
+/// The player's mods named `name`, in canon.
+fn mods(state: &State, name: &str) -> Option<String> {
+    let field = |value: &CanonValue, key: &str| match value {
+        CanonValue::Object(fields) => fields.get(&CanonKey::Str(key.into())).cloned(),
+        _ => None,
+    };
+    let snapshot = state.mods_snapshot(PLAYER).unwrap();
+    let CanonValue::Array(layers) = field(&snapshot, "layers").unwrap() else {
+        panic!("{snapshot:?}");
+    };
+    let mods = field(&layers[0], "mods").unwrap();
+    field(&mods, name).map(|list| canon::encode(&list))
+}
+
+#[test]
+fn attributes_second_evaluation_counts_first_evaluation_conditions_and_no_third_runs() {
+    let state = run(Given {
+        player: vec![
+            base("Str", 20.0),
+            base("Int", 10.0),
+            modifier(
+                "Dex",
+                "BASE",
+                "15",
+                r##""#1":{"type":"Condition","var":"StrHighestAttribute"},"##,
+            ),
+            modifier(
+                "Str",
+                "BASE",
+                "100",
+                r##""#1":{"type":"Condition","var":"DexHigherThanInt"},"##,
+            ),
+        ],
+        ..Given::default()
+    });
+    assert_eq!(
+        stat(&state, OutStat::Str),
+        Some(20.0),
+        "a third evaluation would add 100"
+    );
+    assert_eq!(stat(&state, OutStat::Dex), Some(15.0));
+    assert!(condition(&state, "DexHigherThanInt"));
+    assert!(!condition(&state, "DexHighestAttribute"));
+}
+
+#[test]
+fn attributes_round_half_up_floor_at_zero_and_derive_lowest_total_and_conditions() {
+    let state = run(Given {
+        player: vec![
+            base("Str", 10.0),
+            modifier("Str", "INC", "15", ""),
+            base("Dex", 12.0),
+            base("Int", -5.0),
+        ],
+        ..Given::default()
+    });
+    let got = [
+        OutStat::Str,
+        OutStat::Dex,
+        OutStat::Int,
+        OutStat::LowestAttribute,
+        OutStat::TotalAttr,
+    ]
+    .map(|out| stat(&state, out));
+    assert_eq!(got, [12.0, 12.0, 0.0, 0.0, 24.0].map(Some));
+    let conditions = [
+        "TwoHighestAttributesEqual",
+        "StrHighestAttribute",
+        "DexHighestAttribute",
+        "DexSingleHighestAttribute",
+        "IntHigherThanDex",
+    ]
+    .map(|var| condition(&state, var));
+    assert_eq!(conditions, [true, true, true, false, false]);
+}
+
+#[test]
+fn bonuses_add_life_accuracy_and_mana_unless_their_flags_change_them() {
+    let flag = |name| modifier(name, "FLAG", "true", "");
+    let bonus = |name, value, source| {
+        format!(
+            r#"[{{"flags":0,"keywordFlags":0,"name":"{name}","source":"{source}","type":"BASE","value":{value}}}]"#
+        )
+    };
+    let cases = [
+        (
+            "no flag gives 2 life, 6 accuracy and 2 mana per point",
+            vec![],
+            [Some(20), Some(42), Some(6)],
+        ),
+        (
+            "halved life and doubled bonuses",
+            vec![
+                flag("HalvesLifeFromStrength"),
+                flag("DoubledInherentAttributeBonuses"),
+            ],
+            [Some(20), Some(84), Some(12)],
+        ),
+        (
+            "no life bonus and an accuracy override",
+            vec![
+                flag("NoStrBonusToLife"),
+                modifier("DexAccBonusOverride", "OVERRIDE", "3", ""),
+            ],
+            [None, Some(21), Some(6)],
+        ),
+        (
+            "no attribute bonuses at all",
+            vec![flag("NoAttributeBonuses")],
+            [None, None, None],
+        ),
+    ];
+    for (case, flags, want) in cases {
+        let mut player = vec![base("Str", 10.0), base("Dex", 7.0), base("Int", 3.0)];
+        player.extend(flags);
+        let state = run(Given {
+            player,
+            ..Given::default()
+        });
+        let got = [
+            ("Life", "Strength"),
+            ("Accuracy", "Dexterity"),
+            ("Mana", "Intelligence"),
+        ]
+        .map(|(name, _)| mods(&state, name));
+        let want = [
+            ("Life", "Strength"),
+            ("Accuracy", "Dexterity"),
+            ("Mana", "Intelligence"),
+        ]
+        .into_iter()
+        .zip(want)
+        .map(|((name, source), value)| value.map(|value| bonus(name, value, source)));
+        assert_eq!(got.to_vec(), want.collect::<Vec<_>>(), "{case}");
+    }
+}
+
+#[test]
+fn buff_radius_scales_left_to_right_and_writes_the_ratio_only_when_modified() {
+    let state = run(Given {
+        player: vec![
+            base("PresenceRadius", 40.0),
+            base("SurroundedRadius", 30.0),
+            modifier("SurroundedRadius", "INC", "1", ""),
+            modifier("SurroundedRadius", "MORE", "-30", ""),
+        ],
+        ..Given::default()
+    });
+    assert_eq!(stat(&state, OutStat::PresenceRadius), Some(40.0));
+    assert_eq!(stat(&state, OutStat::PresenceRadiusMetres), Some(4.0));
+    assert_eq!(stat(&state, OutStat::PresenceMod), None);
+    assert_eq!(stat(&state, OutStat::SurroundedRadius), Some(21.0));
+    assert_eq!(stat(&state, OutStat::SurroundedRadiusMetres), Some(2.1));
+    assert_eq!(
+        stat(&state, OutStat::SurroundedMod).map(f64::to_bits),
+        Some(0.707_000_000_000_000_1_f64.to_bits()),
+        "(30 × 1.01) × 0.7 / 30, not 30 × (1.01 × 0.7) / 30"
+    );
+}
+
+#[test]
+fn buff_radius_override_replaces_the_scaling_and_a_zero_base_gives_a_nan_ratio() {
+    let state = run(Given {
+        player: vec![
+            modifier("SurroundedRadius", "OVERRIDE", r#""25""#, ""),
+            base("SurroundedRadius", 30.0),
+        ],
+        ..Given::default()
+    });
+    assert_eq!(stat(&state, OutStat::SurroundedRadius), Some(25.0));
+    assert_eq!(stat(&state, OutStat::SurroundedMod), Some(25.0 / 30.0));
+    assert_eq!(stat(&state, OutStat::PresenceRadius), Some(0.0));
+    assert!(stat(&state, OutStat::PresenceMod).unwrap().is_nan());
+}
+
+#[test]
+fn buff_radius_override_that_is_not_a_number_is_an_error() {
+    let given = Given {
+        player: vec![modifier("PresenceRadius", "OVERRIDE", "true", "")],
+        ..Given::default()
+    };
+    let (_, result) = run_in(given, &mut RequestBudget::default());
+    assert!(
+        matches!(
+            result,
+            Err(CalcError::NotANumber {
+                stat: "PresenceRadius",
+                ..
+            })
+        ),
+        "{result:?}"
+    );
+}
+
+#[test]
+fn distance_conditions_compare_each_radius_with_the_enemy_distance() {
+    let cases = [
+        ("both radii reach the enemy", 30.0, 1.0, [true, true]),
+        (
+            "the enemy is beyond the surrounded radius",
+            35.0,
+            1.0,
+            [true, false],
+        ),
+        (
+            "surrounded needs more than one enemy",
+            30.0,
+            5.0,
+            [true, false],
+        ),
+        ("the enemy is beyond both radii", 41.0, 1.0, [false, false]),
+    ];
+    for (case, distance, minimum, want) in cases {
+        let state = run(Given {
+            player: vec![
+                base("PresenceRadius", 40.0),
+                base("SurroundedRadius", 30.0),
+                base("Multiplier:enemyDistance", distance),
+                base("SurroundedMinimum", minimum),
+            ],
+            ..Given::default()
+        });
+        let got = ["EnemyInPresence", "Surrounded"].map(|var| condition(&state, var));
+        assert_eq!(got, want, "{case}");
+    }
+}

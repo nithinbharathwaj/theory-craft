@@ -41,6 +41,15 @@ pub enum CalcError {
         /// The stat's Lua type.
         expected: ValueKind,
     },
+    /// A stage did arithmetic on a mod value that is neither a number nor a numeral string, where
+    /// PoB raises a Lua error.
+    #[error("stage {stage} needs {stat} to be a number")]
+    NotANumber {
+        /// The stage.
+        stage: StageId,
+        /// The mod name whose value it read.
+        stat: &'static str,
+    },
     /// Projecting results to PoB's output table failed, other than by running out of budget.
     #[error("output projection")]
     Projection(#[source] tc_core::Error),
