@@ -4,7 +4,7 @@
 //! A read fails with the name of the first field that does not fit: a wrong Lua type, a switch
 //! that is not `true`, both halves of an either/or pair, or a field the payload does not have.
 
-use crate::model::tag::payload::{ActorLink, Amount, Limit, LimitMode, OneOrList};
+use crate::model::tag::payload::{ActorLink, Amount, Limit, LimitMode, Number, Numeral, OneOrList};
 use crate::model::{LuaTable, ModValue, OutputName, TableKey, VarId};
 
 /// The first field of a tag table that does not fit the typed payload.
@@ -28,11 +28,11 @@ impl Reader {
         self.0.remove(&key(name))
     }
 
-    pub(super) fn number(&mut self, name: &str) -> Result<Option<f64>, Misfit> {
+    /// A Lua number, or a string that is a [`Numeral`].
+    pub(super) fn number(&mut self, name: &str) -> Result<Option<Number>, Misfit> {
         match self.take(name) {
             None => Ok(None),
-            Some(ModValue::Number(x)) => Ok(Some(x)),
-            Some(_) => Err(name.into()),
+            Some(value) => Ok(Some(number(&value).ok_or(name)?)),
         }
     }
 
@@ -144,6 +144,23 @@ fn strings<T>(table: &LuaTable, make: fn(&str) -> T) -> Option<Vec<T>> {
         .collect()
 }
 
+/// A Lua number, or a string that is a [`Numeral`]; `None` for any other value.
+pub(super) fn number(value: &ModValue) -> Option<Number> {
+    match value {
+        ModValue::Number(x) => Some(Number::Value(*x)),
+        ModValue::Str(text) => Numeral::new(text).map(Number::Numeral),
+        _ => None,
+    }
+}
+
+/// The Lua value of a numeric field.
+pub(super) fn number_value(number: &Number) -> ModValue {
+    match number {
+        Number::Value(x) => ModValue::Number(*x),
+        Number::Numeral(numeral) => ModValue::Str(numeral.as_str().into()),
+    }
+}
+
 /// A missing required field.
 pub(super) fn required<T>(value: Option<T>, name: &str) -> Result<T, Misfit> {
     value.ok_or_else(|| name.into())
@@ -159,9 +176,9 @@ impl Writer {
         Self(table)
     }
 
-    pub(super) fn number(&mut self, name: &'static str, value: Option<f64>) {
-        if let Some(x) = value {
-            self.0.insert_field(name, ModValue::Number(x));
+    pub(super) fn number(&mut self, name: &'static str, value: Option<&Number>) {
+        if let Some(number) = value {
+            self.0.insert_field(name, number_value(number));
         }
     }
 
@@ -215,7 +232,7 @@ impl Writer {
     ) {
         match amount {
             None => {}
-            Some(Amount::Value(x)) => self.number(value, Some(*x)),
+            Some(Amount::Value(x)) => self.number(value, Some(x)),
             Some(Amount::Var(v)) => self.name(var, Some(v.pob_name())),
         }
     }

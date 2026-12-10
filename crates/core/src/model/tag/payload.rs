@@ -5,7 +5,8 @@
 
 // Behaviour reference: ModStore.lua getActor (lines 73-80), ModStoreClass:EvalMod (Multiplier
 // :496, MultiplierThreshold :574, PerStat :605, PercentStat :654, StatThreshold :704,
-// Condition :742, ActorCondition :773) @ 0ed218c5
+// Condition :742, ActorCondition :773); ModParser.lua numeral tag fields from captures after the
+// first, which stay strings (lines 6610, 6646; for example 5291-5292) @ 0ed218c5
 
 use crate::model::tag::TagKind;
 use crate::model::tag::fields::{Misfit, Reader, Writer, required};
@@ -73,9 +74,86 @@ pub type VarSet = OneOrList<VarId>;
 #[derive(Clone, Debug, PartialEq)]
 pub enum Amount {
     /// A fixed number.
-    Value(f64),
+    Value(Number),
     /// The value of a multiplier.
     Var(VarId),
+}
+
+/// A numeric tag field: a Lua number, or a numeral string that PoB's parser stored as the text it
+/// captured, such as `div = "1"`. Lua converts a numeral wherever PoB does arithmetic on it.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Number {
+    /// A Lua number.
+    Value(f64),
+    /// A numeral string.
+    Numeral(Numeral),
+}
+
+impl Number {
+    /// The number, with a numeral converted as Lua converts it.
+    #[must_use]
+    pub fn value(&self) -> f64 {
+        match self {
+            Self::Value(x) => *x,
+            Self::Numeral(numeral) => numeral.value(),
+        }
+    }
+}
+
+impl From<f64> for Number {
+    fn from(x: f64) -> Self {
+        Self::Value(x)
+    }
+}
+
+/// A decimal number kept as its text: ASCII digits, optionally followed by `.` and more digits.
+///
+/// Every such text converts to the same `f64` in Lua and in Rust, because both round decimal
+/// input correctly.
+///
+/// ```
+/// use tc_core::model::Numeral;
+///
+/// let numeral = Numeral::new("1.5").ok_or("not a numeral")?;
+/// assert_eq!((numeral.as_str(), numeral.value()), ("1.5", 1.5));
+/// assert_eq!(Numeral::new("1e3"), None);
+/// # Ok::<(), &str>(())
+/// ```
+#[derive(Clone, Debug, PartialEq)]
+pub struct Numeral {
+    text: Box<str>,
+    value: f64,
+}
+
+impl Numeral {
+    /// The numeral `text`; `None` unless it is digits with an optional `.` and digits.
+    #[must_use]
+    pub fn new(text: &str) -> Option<Self> {
+        let digits = |part: &str| !part.is_empty() && part.bytes().all(|b| b.is_ascii_digit());
+        let decimal = match text.split_once('.') {
+            Some((whole, fraction)) => digits(whole) && digits(fraction),
+            None => digits(text),
+        };
+        if !decimal {
+            return None;
+        }
+        Some(Self {
+            text: text.into(),
+            value: text.parse().ok()?,
+        })
+    }
+
+    /// The text, as PoB stores it.
+    #[must_use]
+    pub fn as_str(&self) -> &str {
+        &self.text
+    }
+
+    /// The number Lua converts the text to.
+    #[must_use]
+    pub fn value(&self) -> f64 {
+        self.value
+    }
 }
 
 /// How a limit applies.
@@ -130,7 +208,7 @@ pub struct MultiplierTag {
     /// `var` or `varList`, summed.
     pub vars: VarSet,
     /// `div`. Independent of `div_var`, because PoB writes the divisor back into the tag.
-    pub div: Option<f64>,
+    pub div: Option<Number>,
     /// `divVar`: the multiplier that supplies `div`.
     pub div_var: Option<VarId>,
     /// `limit` or `limitVar`, with its mode.
@@ -138,7 +216,7 @@ pub struct MultiplierTag {
     /// `invert`: uses the reciprocal of a non-zero multiplier.
     pub invert: bool,
     /// `base`: added after scaling.
-    pub base: Option<f64>,
+    pub base: Option<Number>,
 }
 
 /// `MultiplierThreshold`: the mod applies while a multiplier is at least (or, with `upper`, at
@@ -212,11 +290,11 @@ impl MultiplierTag {
         fields.actor("actor", self.actor);
         fields.actor("limitActor", self.limit_actor);
         fields.vars(Some(&self.vars));
-        fields.number("div", self.div);
+        fields.number("div", self.div.as_ref());
         fields.name("divVar", self.div_var.as_ref().map(VarId::pob_name));
         fields.limit(self.limit.as_ref());
         fields.switch("invert", self.invert);
-        fields.number("base", self.base);
+        fields.number("base", self.base.as_ref());
         fields.finish()
     }
 }
@@ -253,13 +331,13 @@ pub struct PerStatTag {
     /// `stat` or `statList`, summed.
     pub stats: StatSet,
     /// `div`. Independent of `div_var`, because PoB writes the divisor back into the tag.
-    pub div: Option<f64>,
+    pub div: Option<Number>,
     /// `divVar`: the multiplier that supplies `div`.
     pub div_var: Option<VarId>,
     /// `limit` or `limitVar`; never [`LimitMode::NegTotal`].
     pub limit: Option<Limit>,
     /// `base`: added after scaling.
-    pub base: Option<f64>,
+    pub base: Option<Number>,
 }
 
 /// `PercentStat`: scales the value by a percentage of an output stat, rounded up.
@@ -276,7 +354,7 @@ pub struct PercentStatTag {
     /// `limit` or `limitVar`; never [`LimitMode::NegTotal`].
     pub limit: Option<Limit>,
     /// `base`: added after scaling.
-    pub base: Option<f64>,
+    pub base: Option<Number>,
 }
 
 /// `StatThreshold`: the mod applies while an output stat is at least (or, with `upper`, at
@@ -300,7 +378,7 @@ pub type StatSet = OneOrList<OutputName>;
 #[derive(Clone, Debug, PartialEq)]
 pub enum StatAmount {
     /// A fixed number.
-    Value(f64),
+    Value(Number),
     /// The value of an output stat.
     Stat(OutputName),
 }
@@ -332,10 +410,10 @@ impl PerStatTag {
         let mut fields = Writer::new("PerStat");
         fields.actor("actor", self.actor);
         fields.stats(&self.stats);
-        fields.number("div", self.div);
+        fields.number("div", self.div.as_ref());
         fields.name("divVar", self.div_var.as_ref().map(VarId::pob_name));
         fields.limit(self.limit.as_ref());
-        fields.number("base", self.base);
+        fields.number("base", self.base.as_ref());
         fields.finish()
     }
 }
@@ -359,7 +437,7 @@ impl PercentStatTag {
         fields.amount("percent", "percentVar", self.percent.as_ref());
         fields.switch("floor", self.floor);
         fields.limit(self.limit.as_ref());
-        fields.number("base", self.base);
+        fields.number("base", self.base.as_ref());
         fields.finish()
     }
 }
@@ -388,7 +466,7 @@ impl StatThresholdTag {
         let mut fields = Writer::new("StatThreshold");
         fields.stats(&self.stats);
         match &self.threshold {
-            StatAmount::Value(x) => fields.number("threshold", Some(*x)),
+            StatAmount::Value(x) => fields.number("threshold", Some(x)),
             StatAmount::Stat(stat) => fields.name("thresholdStat", Some(stat.pob_name())),
         }
         let percent = self.threshold_percent.as_ref();
