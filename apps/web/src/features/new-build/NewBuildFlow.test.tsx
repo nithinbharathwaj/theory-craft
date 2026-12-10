@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router";
 import { describe, expect, it } from "vitest";
 
@@ -98,6 +98,35 @@ describe("NewBuildFlow", () => {
     expect(where()).toHaveTextContent(/^\/new\/class$/);
   });
 
+  it.each([
+    ["an unknown class on the class step", "/new/class?class=templar", "class", "/new/class"],
+    [
+      "an unknown ascendancy on the ascendancy step",
+      "/new/ascendancy?class=witch&ascendancy=templar",
+      "ascendancy",
+      "/new/ascendancy?class=witch",
+    ],
+  ])("replaces %s with its step and a notice", async (_name, url, what, target) => {
+    renderFlow(url);
+
+    expect(
+      await screen.findByText(
+        `That ${what} isn't in this version's game data. Choose ${what === "class" ? "a class" : "an ascendancy"} to continue.`,
+      ),
+    ).toBeInTheDocument();
+    expect(where().textContent).toBe(target);
+  });
+
+  it("keeps the ascendancy when going back from a linked details page", async () => {
+    renderFlow("/new/details?class=witch&ascendancy=infernalist");
+    await screen.findByRole("textbox", { name: "Build name" });
+
+    press("Back");
+
+    expect(await screen.findByRole("radio", { name: /^Infernalist\./ })).toBeChecked();
+    expect(where()).toHaveTextContent("/new/ascendancy?class=witch&ascendancy=infernalist");
+  });
+
   it("creates the build with the default name and opens it", async () => {
     const builds: BuildText[] = [];
     renderFlow(
@@ -138,6 +167,50 @@ describe("NewBuildFlow", () => {
     expect(screen.getByText("Enter a whole number from 1 to 100.")).toBeInTheDocument();
     expect(level).toHaveFocus();
     expect(builds).toEqual([]);
+  });
+
+  it("calculates once when Create is pressed twice", async () => {
+    let calls = 0;
+    renderFlow(
+      "/new/details?class=witch&ascendancy=later&level=1",
+      fakeEngine({
+        calculate: () => {
+          calls += 1;
+          return new Promise<never>(() => undefined);
+        },
+      }),
+    );
+    await screen.findByRole("textbox", { name: "Build name" });
+
+    press("Create build");
+    press("Create build");
+
+    await waitFor(() => {
+      expect(calls).toBeGreaterThan(0);
+    });
+    expect(calls).toBe(1);
+  });
+
+  it("drops a failed-create alert after leaving the step", async () => {
+    renderFlow(
+      "/new/details?class=witch&ascendancy=later&level=37",
+      fakeEngine({
+        calculate: () =>
+          Promise.reject(
+            new EngineError({ source: "build", error: { kind: "Unsupported", feature: "x" } }),
+          ),
+      }),
+    );
+    await screen.findByRole("textbox", { name: "Build name" });
+    press("Create build");
+    await screen.findByRole("alert");
+
+    press("Back");
+    await screen.findByRole("heading", { name: "Choose an ascendancy" });
+    press("Next: Details");
+
+    expect(await screen.findByRole("textbox", { name: "Build name" })).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 
   it("shows a failed create in a focused alert and keeps the values", async () => {
