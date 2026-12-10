@@ -14,6 +14,7 @@ use tc_core::canon::TypedPath;
 
 use crate::Error;
 use crate::compare::Verdict;
+use crate::inventory::ItemRef;
 
 /// The largest TSV document [`Records::from_tsv`] reads.
 pub const TSV_CAP: u64 = 64 << 20;
@@ -305,6 +306,37 @@ impl Records {
         Ok(())
     }
 
+    /// Records an item that cannot be scored in `mode`, for example because an output path
+    /// cannot be made into a record: every record of `mode` and `item` is dropped, and each of
+    /// `keys`, the item's applicable records, is recorded `ERROR`. An item without applicable
+    /// records is only dropped.
+    ///
+    /// Spec: crosscheck.md §9.5.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Invalid`] if a key belongs to another mode or item; `self` is then unchanged.
+    pub fn set_item_error(
+        &mut self,
+        mode: Mode,
+        item: &ItemRef,
+        keys: impl IntoIterator<Item = RecordKey>,
+    ) -> Result<(), Error> {
+        let keys: Vec<RecordKey> = keys.into_iter().collect();
+        let same_item =
+            |key: &RecordKey| key.mode == mode && key.level == item.level && key.item == item.id;
+        if let Some(other) = keys.iter().find(|key| !same_item(key)) {
+            let mut text = String::new();
+            push_line(&mut text, other, Status::Error.as_str());
+            return Err(Error::invalid("item error key", text.trim_end()));
+        }
+        self.records.retain(|key, _| !same_item(key));
+        for key in keys {
+            self.records.insert(key, Status::Error);
+        }
+        Ok(())
+    }
+
     /// The status of the record with `key`, if there is one.
     #[must_use]
     pub fn get(&self, key: &RecordKey) -> Option<Status> {
@@ -593,6 +625,76 @@ pub(crate) mod tests {
         assert_eq!(Assertion::try_from(path).unwrap().as_str(), "/a b");
         assert!("".parse::<ItemId>().is_err());
         assert_eq!("x".parse::<ItemId>().unwrap().to_string(), "x");
+    }
+
+    #[test]
+    fn an_item_with_an_unrecordable_output_path_becomes_error_records() {
+        let mut got = records([
+            (key("oracle", "L4", "a", "player", "/Life"), Status::Pass),
+            (key("oracle", "L4", "a", "player", "/Mana"), Status::Fail),
+            (
+                key("oracle", "L4", "a", "minion", "/Minion/x"),
+                Status::Present,
+            ),
+            (key("oracle", "L4", "b", "player", "/Life"), Status::Pass),
+            (key("parser", "L4", "a", "player", "/Life"), Status::Pass),
+        ]);
+        let hostile = TypedPath::parse("/Minion/a\tb").unwrap();
+        assert!(Assertion::try_from(hostile).is_err());
+        let applicable = [
+            key("oracle", "L4", "a", "player", "/Life"),
+            key("oracle", "L4", "a", "player", "/Mana"),
+        ];
+        let a = ItemRef {
+            level: Level::L4,
+            id: "a".parse().unwrap(),
+        };
+        got.set_item_error(Mode::Oracle, &a, applicable).unwrap();
+        let expected = records([
+            (key("oracle", "L4", "a", "player", "/Life"), Status::Error),
+            (key("oracle", "L4", "a", "player", "/Mana"), Status::Error),
+            (key("oracle", "L4", "b", "player", "/Life"), Status::Pass),
+            (key("parser", "L4", "a", "player", "/Life"), Status::Pass),
+        ]);
+        assert_eq!(got, expected);
+        got.set_item_error(Mode::Parser, &a, []).unwrap();
+        let dropped = records([
+            (key("oracle", "L4", "a", "player", "/Life"), Status::Error),
+            (key("oracle", "L4", "a", "player", "/Mana"), Status::Error),
+            (key("oracle", "L4", "b", "player", "/Life"), Status::Pass),
+        ]);
+        assert_eq!(got, dropped);
+    }
+
+    #[test]
+    fn item_error_keys_must_belong_to_the_mode_and_item() {
+        let first = key("oracle", "L4", "a", "player", "/Life");
+        let a = ItemRef {
+            level: Level::L4,
+            id: "a".parse().unwrap(),
+        };
+        let others = [
+            key("parser", "L4", "a", "player", "/Life"),
+            key("oracle", "L5", "a", "player", "/Life"),
+            key("oracle", "L4", "b", "player", "/Life"),
+        ];
+        for other in others {
+            let mut got = sample();
+            let err = got
+                .set_item_error(Mode::Oracle, &a, [first.clone(), other.clone()])
+                .unwrap_err();
+            assert!(
+                matches!(
+                    err,
+                    Error::Invalid {
+                        field: "item error key",
+                        ..
+                    }
+                ),
+                "{other:?}"
+            );
+            assert_eq!(got, sample());
+        }
     }
 
     #[test]
