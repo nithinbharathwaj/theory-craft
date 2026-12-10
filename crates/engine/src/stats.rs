@@ -2,7 +2,7 @@
 
 use std::fmt;
 
-use tc_core::budget::BudgetedMap;
+use tc_core::budget::{BudgetExceeded, BudgetedMap, RequestBudget};
 
 /// A family of output stats, which a stage declares it writes.
 ///
@@ -32,6 +32,9 @@ impl fmt::Display for OutFamily {
 }
 
 /// One actor's calculated results.
+///
+/// Stages write it only through [`StageCtx::set_stat`](crate::StageCtx::set_stat), which checks
+/// the stage's declared families.
 #[derive(Debug, Default, PartialEq)]
 pub struct StatStore {
     values: BudgetedMap<OutFamily, f64>,
@@ -47,5 +50,14 @@ impl StatStore {
     /// Every written stat and its value, in name order.
     pub fn iter(&self) -> impl Iterator<Item = (OutFamily, f64)> + '_ {
         self.values.iter().map(|(stat, value)| (*stat, *value))
+    }
+
+    pub(crate) fn set(
+        &mut self,
+        stat: OutFamily,
+        value: f64,
+        budget: &mut RequestBudget,
+    ) -> Result<(), BudgetExceeded> {
+        self.values.insert(stat, value, budget).map(drop)
     }
 }

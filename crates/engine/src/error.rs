@@ -2,7 +2,7 @@
 
 use tc_core::budget::{BudgetExceeded, REQUEST_STAGE};
 
-use crate::{ActorRef, StageId};
+use crate::{ActorRef, OutFamily, StageId};
 
 /// Why a calculation stopped.
 ///
@@ -22,6 +22,14 @@ pub enum CalcError {
         #[source]
         source: tc_moddb::Error,
     },
+    /// A stage wrote a stat whose family it does not declare in [`Stage::writes`](crate::Stage::writes).
+    #[error("stage {stage} wrote {family}, which it does not declare")]
+    UndeclaredWrite {
+        /// The stage.
+        stage: StageId,
+        /// The undeclared family.
+        family: OutFamily,
+    },
     /// The actor has not been added to the state.
     #[error("actor {} is not in the state", actor.name())]
     UnknownActor {
@@ -40,4 +48,28 @@ pub enum CalcError {
     /// The skill id cannot be an instance key field.
     #[error("skill id is not a valid instance key field")]
     InvalidSkillId,
+    /// The schedule's pass steps are out of order.
+    #[error("schedule: {problem}")]
+    Schedule {
+        /// What is out of order.
+        problem: ScheduleProblem,
+    },
+}
+
+/// Why a [`Schedule`](crate::Schedule) rejects a step.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
+#[non_exhaustive]
+pub enum ScheduleProblem {
+    /// A stage invocation outside every pass.
+    #[error("a stage runs outside a pass")]
+    RunOutsidePass,
+    /// A pass begins inside another pass.
+    #[error("a pass begins inside another pass")]
+    NestedPass,
+    /// A pass ends that has not begun.
+    #[error("a pass ends that has not begun")]
+    EndOutsidePass,
+    /// The schedule runs with a pass still open.
+    #[error("a pass is still open")]
+    UnclosedPass,
 }
