@@ -28,12 +28,18 @@ function valueText(row: ShownResistance, issue: string | undefined): string {
   return over > 0 ? `${value}, capped, ${String(over)}% over cap` : `${value}, capped`;
 }
 
+function isCapped(row: ShownResistance): boolean {
+  return !row.immune && row.cap !== undefined && row.raw >= row.cap;
+}
+
 export function ResistanceRow({ row }: { readonly row: ShownResistance }) {
   const issue = problem(row);
-  const colour = styles[row.def.colour];
   return (
     <div className={cx(styles.row, styles.resistance)}>
-      <dt className={cx(styles.label, colour)}>{row.def.label}</dt>
+      <dt className={styles.label}>
+        <span className={cx(styles.mark, styles[row.def.colour])} aria-hidden="true" />
+        {row.def.label}
+      </dt>
       <dd className={styles.meterCell}>
         <span
           role="meter"
@@ -45,7 +51,7 @@ export function ResistanceRow({ row }: { readonly row: ShownResistance }) {
           className={styles.meter}
         >
           <span
-            className={styles.meterFill}
+            className={cx(styles.meterFill, isCapped(row) && styles.capped)}
             style={{ width: `${String((clamp(row.raw) / DOMAIN) * 100)}%` }}
           />
           {row.cap !== undefined && (

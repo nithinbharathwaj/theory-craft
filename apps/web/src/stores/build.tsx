@@ -11,6 +11,7 @@ import {
   newBuildXml,
   resolveCharacter,
 } from "../features/new-build/buildXml.ts";
+import { type KpiHistory, appendHistory } from "../features/stats/kpiHistory.ts";
 
 export type EngineStatus = "starting" | "ready" | "calculating" | "unavailable";
 
@@ -45,6 +46,7 @@ export interface BuildState {
   readonly engineInfo: EngineInfo | undefined;
   readonly restarts: number;
   readonly build: LoadedBuild | undefined;
+  readonly kpiHistory: ReadonlyMap<string, KpiHistory>;
   readonly startEngine: () => Promise<void>;
   readonly importBuild: (input: BuildText) => Promise<ImportedBuild | undefined>;
   readonly createBuild: (request: NewBuildRequest) => Promise<NewBuild | undefined>;
@@ -83,7 +85,16 @@ export function createBuildStore({
         const result = await engine.calculate(prepared.input);
         if (!isLatest()) return undefined;
         const build = prepared.build(result);
-        set({ build, engineInfo, engineStatus: "ready", restarts: engine.restarts });
+        set((state) => ({
+          build,
+          engineInfo,
+          engineStatus: "ready",
+          restarts: engine.restarts,
+          kpiHistory: new Map(state.kpiHistory).set(
+            build.id,
+            appendHistory(state.kpiHistory.get(build.id) ?? {}, result.output),
+          ),
+        }));
         return build;
       } catch (err: unknown) {
         if (!isLatest()) {
@@ -105,6 +116,7 @@ export function createBuildStore({
       engineInfo: undefined,
       restarts: 0,
       build: undefined,
+      kpiHistory: new Map(),
       startEngine: async () => {
         const isLatest = begin();
         try {
