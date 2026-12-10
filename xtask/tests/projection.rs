@@ -19,6 +19,7 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use tc_core::budget::RequestBudget;
 use tc_core::canon::{self, CanonValue};
 use tc_core::stats::{
     Closure, Hand, HandStat, OutStat, OutValue, Prefix, Projection, SkillDpsEntry, ValueKind,
@@ -40,6 +41,15 @@ fn flatten(table: &CanonValue) -> Flat {
     let flat = flat.into_iter();
     flat.map(|(path, leaf)| (path.as_str().to_owned(), leaf.clone()))
         .collect()
+}
+
+fn budget() -> RequestBudget {
+    RequestBudget::default()
+}
+
+/// The flattened projection of `output`.
+fn canon_of(output: &Projection) -> Flat {
+    flatten(&output.to_canon(&mut budget()).unwrap())
 }
 
 /// The player output of a fixture's committed `golden.json`, decoded as canon.
@@ -137,8 +147,8 @@ fn skill_dps_fields() -> Vec<String> {
         source: text,
     };
     let mut output = Projection::default();
-    output.set_skill_dps(vec![entry]);
-    let flat = flatten(&output.to_canon());
+    output.set_skill_dps(&[entry], &mut budget()).unwrap();
+    let flat = canon_of(&output);
     flat.keys()
         .map(|path| path.rsplit('/').next().unwrap().to_owned())
         .collect()
@@ -332,10 +342,10 @@ fn skill_dps(expected: &[SkillDpsEntry], golden: &Flat) -> Vec<SkillDpsEntry> {
 }
 
 /// The typed output of `expected`'s collections, with hand stats read from the golden by path.
-fn build(expected: &Expected, entries: Vec<SkillDpsEntry>, golden: &Flat) -> Projection {
+fn build(expected: &Expected, entries: &[SkillDpsEntry], golden: &Flat) -> Projection {
     let mut output = Projection::default();
     if expected.skill_dps.is_some() {
-        output.set_skill_dps(entries);
+        output.set_skill_dps(entries, &mut budget()).unwrap();
     }
     for &hand in &expected.empty_hands {
         output.add_hand(hand);
@@ -370,7 +380,7 @@ fn differences(expected: &Expected, output: &Projection, golden: &Flat) -> Vec<S
             rest.is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
         })
     };
-    let projected = flatten(&output.to_canon());
+    let projected = canon_of(output);
     let paths = projected
         .keys()
         .chain(golden.keys())
@@ -447,10 +457,10 @@ fn paths_under(projected: &Flat, prefix: &str) -> usize {
 fn forward_projection_of_declared_collections_equals_the_golden() {
     for (expected, golden) in projection_fixtures() {
         let declared = expected.skill_dps.as_deref().unwrap_or_default();
-        let output = build(&expected, skill_dps(declared, &golden), &golden);
+        let output = build(&expected, &skill_dps(declared, &golden), &golden);
         let differences = differences(&expected, &output, &golden);
         assert!(differences.is_empty(), "{differences:#?}");
-        let projected = flatten(&output.to_canon());
+        let projected = canon_of(&output);
         let id = &expected.id;
         for hand in &expected.hands {
             let table = format!("/{}", hand.pob_name());
@@ -491,8 +501,10 @@ fn forward_projection_matches_a_repeated_identity_by_occurrence() {
         source: None,
     };
     let mut output = Projection::default();
-    output.set_skill_dps(vec![entry(1.0), entry(2.0)]);
-    let golden = flatten(&output.to_canon());
+    output
+        .set_skill_dps(&[entry(1.0), entry(2.0)], &mut budget())
+        .unwrap();
+    let golden = canon_of(&output);
     let declared = [entry(f64::NAN), entry(f64::NAN)];
     assert_eq!(golden_indices(&declared, &golden), [1, 2]);
     assert_eq!(skill_dps(&declared, &golden), [entry(1.0), entry(2.0)]);
@@ -512,7 +524,7 @@ fn forward_projection_detects_a_planted_index_swap() {
         .unwrap();
     let mut entries = skill_dps(expected.skill_dps.as_deref().unwrap(), golden);
     entries.swap(0, 1);
-    let differences = differences(expected, &build(expected, entries, golden), golden);
+    let differences = differences(expected, &build(expected, &entries, golden), golden);
     assert!(
         differences
             .iter()

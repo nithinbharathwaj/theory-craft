@@ -320,6 +320,16 @@ fn list_types(out: &mut Out, list: &List) {
 fn entry_projection(out: &mut Out, list: &List) {
     out.line("");
     out.line(&format!("impl {}Entry {{", list.ident));
+    let keys: Vec<String> = list.fields.iter().map(|field| quoted(&field.pob)).collect();
+    out.line("    /// PoB's key of every field, in declaration order.");
+    out.line(&format!(
+        "    pub const FIELDS: [&'static str; {}] = [{}];",
+        keys.len(),
+        keys.join(", ")
+    ));
+    out.line("");
+    heap_bytes(out, list);
+    out.line("");
     out.line("    /// PoB's table of the entry: every field it sets, under PoB's key.");
     out.line("    pub(crate) fn to_canon(&self) -> CanonValue {");
     out.line("        let mut table = BTreeMap::new();");
@@ -342,6 +352,39 @@ fn entry_projection(out: &mut Out, list: &List) {
     out.line("        CanonValue::Object(table)");
     out.line("    }");
     out.line("}");
+}
+
+/// The method that sums the heap of a `list` entry's strings.
+fn heap_bytes(out: &mut Out, list: &List) {
+    let strings: Vec<&Field> = list
+        .fields
+        .iter()
+        .filter(|field| field.ty == FieldType::String)
+        .collect();
+    out.line("    /// The bytes the entry's strings hold on the heap, which a copy of it allocates again.");
+    out.line("    #[must_use]");
+    out.line("    pub fn heap_bytes(&self) -> usize {");
+    if strings.is_empty() {
+        out.line("        0");
+    } else {
+        out.line("        let mut bytes: usize = 0;");
+        for field in strings {
+            let add = "bytes = bytes.saturating_add(value.len());";
+            if field.optional {
+                out.line(&format!(
+                    "        if let Some(value) = &self.{} {{",
+                    field.ident
+                ));
+                out.line(&format!("            {add}"));
+                out.line("        }");
+            } else {
+                out.line(&format!("        let value = &self.{};", field.ident));
+                out.line(&format!("        {add}"));
+            }
+        }
+        out.line("        bytes");
+    }
+    out.line("    }");
 }
 
 /// Every table prefix with its closure, sorted by key.
@@ -473,6 +516,9 @@ mod tests {
             "            count: self.count,",
             "            skill_part: self.skill_part.as_deref(),",
             "    pub const FAMILY: OutFamily = OutFamily::SkillDps;",
+            "    pub const FIELDS: [&'static str; 2] = [\"count\", \"skillPart\"];",
+            "        let mut bytes: usize = 0;\n        if let Some(value) = &self.skill_part {\n            \
+             bytes = bytes.saturating_add(value.len());\n        }\n        bytes\n",
             "    Prefix { key: \"OffHand\", closure: Closure::Open },",
             "        let value = &self.count;\n        table.insert(CanonKey::Str(\"count\".to_owned()), \
              CanonValue::Number(*value));",
