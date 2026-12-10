@@ -665,7 +665,7 @@ M0-16 is independent.
   - an unknown line gives a diagnostic;
   - deps-check passes.
 
-### M1-14 · Engine core: state stores and explicit schedule · **Done** (#TBD)
+### M1-14 · Engine core: state stores and explicit schedule · **Done** (#127–#133)
 
 - **Deps:** impl M1-03, M1-07. **Size:** M.
 - **Scope:** starts with a design note. `crates/engine/src/`:
