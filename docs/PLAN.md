@@ -543,7 +543,7 @@ M0-16 is independent.
   - `Unknown` tags (`UnrecognisedType`, `Deferred`, `UnexpectedShape`) round-trip byte-identically;
   - the flag constants equal the dump's `ModFlag` and `KeywordFlag` tables, both ways.
 
-### M1-03 · Stat ids, `OutStat`, collections and projection codegen · **Done** (#TBD)
+### M1-03 · Stat ids, `OutStat`, collections and projection codegen · **Done** (#141–#146)
 
 - **Deps:** impl M1-02, M0-13; gate M1-16. **Size:** M.
 - **Scope:**
