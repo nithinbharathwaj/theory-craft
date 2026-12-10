@@ -1,0 +1,206 @@
+//! The M1 schedule against the slice goldens: setup, the perform stages that have landed (stubs
+//! for the rest) and the projection, run on each fixture of a slice, whose player output must
+//! match the golden's on every slice key, byte for byte, with no diagnostic.
+
+// Tests may unwrap and panic (docs/standards/rust.md); clippy does not see helpers as tests.
+#![allow(clippy::unwrap_used, clippy::panic, clippy::indexing_slicing)]
+
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::sync::LazyLock;
+
+use tc_build::{Build, Limits};
+use tc_core::RequestBudget;
+use tc_core::canon::{self, CanonValue};
+use tc_crosscheck::compare::{Applicable, ClosedPrefixes, Scope, Verdict, compare};
+use tc_crosscheck::data::{load_dir, mod_source};
+use tc_crosscheck::tolerance::{Level, Tolerance};
+use tc_data::GameData;
+use tc_engine::perform::{AFTER_DEFENCE, Attributes, DEFAULT_MAIN_SKILL, PerformStages};
+use tc_engine::setup::{SetupStages, new_state, resolve};
+use tc_engine::{
+    ActorRef, CalcError, Diagnostic, Envs, InvocationId, OutFamily, PassEnv, PassKind, Schedule,
+    SkillId, Stage, StageCtx, StageId,
+};
+use tc_moddb::Precision;
+
+fn repo() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
+}
+
+static DATA: LazyLock<GameData> = LazyLock::new(|| {
+    let data = repo().join("data");
+    let dir = fs::read_dir(&data)
+        .unwrap()
+        .map(|entry| entry.unwrap().path())
+        .find(|path| {
+            path.file_name()
+                .unwrap()
+                .to_str()
+                .unwrap()
+                .starts_with("pob-")
+        })
+        .unwrap();
+    load_dir(&dir).unwrap()
+});
+
+/// A perform stage that has not landed: it writes nothing.
+struct Stub(&'static str);
+
+impl Stage for Stub {
+    fn id(&self) -> StageId {
+        StageId::new(self.0)
+    }
+
+    fn writes(&self) -> &'static [OutFamily] {
+        &[]
+    }
+
+    fn run(&self, _: &mut StageCtx<'_>, _: &InvocationId) -> Result<(), CalcError> {
+        Ok(())
+    }
+}
+
+/// One fixture's run: the player's output at `AfterDefence`, and the diagnostics.
+struct Run {
+    output: CanonValue,
+    diagnostics: Vec<Diagnostic>,
+}
+
+/// Runs the M1 main pass on fixture `id`'s committed `build.xml`: setup, then `stages`.
+fn run(id: &str, stages: impl FnOnce(&'static GameData) -> [Box<dyn Stage>; 4]) -> Run {
+    let fixture = repo().join("tests/crosscheck/golden/L4").join(id);
+    let xml = fs::read(fixture.join("build.xml")).unwrap();
+    let build = Build::from_xml(&xml, &Limits::default()).unwrap();
+    let budget = &mut RequestBudget::default();
+    let resolved = resolve(&build, &DATA, budget).unwrap();
+    let setup = SetupStages::new(&build, &DATA, &resolved, mod_source(&DATA));
+    let [attributes, pools, resistances, base_defences] = stages(&DATA);
+    let perform = PerformStages {
+        attributes: attributes.as_ref(),
+        pools: pools.as_ref(),
+        resistances: resistances.as_ref(),
+        base_defences: base_defences.as_ref(),
+    };
+    let mut state = new_state(Precision::new(2).unwrap(), budget).unwrap();
+    let skill = SkillId::new(DEFAULT_MAIN_SKILL).unwrap();
+    let main = state.add_skill(ActorRef::Player, skill, budget).unwrap();
+    let mut schedule = Schedule::new();
+    schedule
+        .begin_pass(PassKind::Main, PassEnv::Main, budget)
+        .unwrap();
+    setup.push(&mut schedule, budget).unwrap();
+    perform.push(&mut schedule, &main, budget).unwrap();
+    schedule.end_pass(budget).unwrap();
+    let mut envs = Envs::new(state);
+    let captures = schedule.run_captured(&mut envs, budget).unwrap();
+    let after_defence = captures
+        .as_slice()
+        .iter()
+        .find(|capture| {
+            capture.instance.checkpoint == AFTER_DEFENCE
+                && capture.instance.actor == ActorRef::Player
+        })
+        .unwrap();
+    Run {
+        output: after_defence.output.clone(),
+        diagnostics: envs.get(PassEnv::Main).diagnostics().to_vec(),
+    }
+}
+
+/// A slice's fixtures, and its assertions with every present key compared exactly.
+struct Slice {
+    fixtures: Vec<String>,
+    applicable: Applicable,
+}
+
+fn strs(list: &[String]) -> Vec<&str> {
+    list.iter().map(String::as_str).collect()
+}
+
+fn slice(name: &str) -> Slice {
+    let path = repo().join(format!(
+        "tests/crosscheck/fixtures-inventory/slices/{name}.toml"
+    ));
+    let slice: toml::Table = toml::from_str(&fs::read_to_string(path).unwrap()).unwrap();
+    let list = |field: &str| -> Vec<String> {
+        slice[field]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|value| value.as_str().unwrap().to_owned())
+            .collect()
+    };
+    let mut exact = list("keys");
+    exact.extend(list("exact_keys"));
+    let absent = list("absent_keys");
+    let applicable = Applicable::new(&[], &strs(&exact), &strs(&absent)).unwrap();
+    Slice {
+        fixtures: list("fixtures"),
+        applicable,
+    }
+}
+
+/// The golden's player output of fixture `id`, as a table.
+fn golden_output(id: &str) -> CanonValue {
+    let path = repo().join(format!("tests/crosscheck/golden/L4/{id}/golden.json"));
+    let golden: serde_json::Value = serde_json::from_slice(&fs::read(path).unwrap()).unwrap();
+    let output = serde_json::to_vec(&golden["actors"]["player"]["output"]).unwrap();
+    canon::decode_flat(&output).unwrap()
+}
+
+/// Every failed assertion and every diagnostic of slice `name`'s fixtures, run with `stages`.
+fn slice_failures(
+    name: &str,
+    stages: impl Fn(&'static GameData) -> [Box<dyn Stage>; 4],
+) -> Vec<String> {
+    let slice = slice(name);
+    assert!(!slice.fixtures.is_empty(), "{name} has no fixtures");
+    let tolerance =
+        Tolerance::from_toml("schema = \"tolerance.v1\"\n[default]\nulps = 0\n").unwrap();
+    let closed = ClosedPrefixes::new(&[]).unwrap();
+    let scope = Scope {
+        level: Level::L4,
+        applicable: &slice.applicable,
+        closed: &closed,
+    };
+    let mut failures = Vec::new();
+    for id in &slice.fixtures {
+        let run = run(id, &stages);
+        let golden = golden_output(id);
+        let actual = canon::flatten(&run.output).unwrap();
+        let comparison = compare(
+            &tolerance,
+            &scope,
+            &canon::flatten(&golden).unwrap(),
+            &actual,
+        )
+        .unwrap();
+        failures.extend(
+            comparison
+                .gate
+                .iter()
+                .filter(|(_, verdict)| **verdict != Verdict::Pass)
+                .map(|(path, verdict)| format!("{id} {path:?}: {verdict:?}")),
+        );
+        failures.extend(run.diagnostics.iter().map(|d| format!("{id}: {d:?}")));
+    }
+    failures
+}
+
+/// The M1-18 stages: the attribute stage, and stubs for the pools, resistances and base
+/// defences.
+fn m1_18(data: &'static GameData) -> [Box<dyn Stage>; 4] {
+    [
+        Box::new(Attributes::new(data)),
+        Box::new(Stub("defence.pools")),
+        Box::new(Stub("defence.resists")),
+        Box::new(Stub("defence.base_defences")),
+    ]
+}
+
+#[test]
+fn slice_m1_18_attribute_keys_match_every_golden_byte_for_byte() {
+    let failures = slice_failures("M1-18", m1_18);
+    assert!(failures.is_empty(), "{failures:#?}");
+}
