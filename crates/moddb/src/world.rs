@@ -398,7 +398,7 @@ fn same_params(stored: &Modifier, new: &Modifier) -> Result<bool, Error> {
 #[cfg(test)]
 mod tests {
     use tc_core::canon;
-    use tc_core::model::ModValue;
+    use tc_core::model::{KeywordFlags, ModFlags, ModValue};
 
     use super::*;
 
@@ -498,6 +498,79 @@ mod tests {
         let tagged = Modifier::try_from(&canon::decode(tagged.as_bytes()).unwrap()).unwrap();
         world.add_mod(list, tagged.clone()).unwrap();
         assert_eq!(merge(&mut world, list, tagged), Err(Error::TaggedMod));
+    }
+
+    fn decode(json: &str) -> Modifier {
+        Modifier::try_from(&canon::decode(json.as_bytes()).unwrap()).unwrap()
+    }
+
+    #[test]
+    fn merge_mod_appends_a_mod_whose_params_differ() {
+        let tagged = decode(
+            r##"{"#1":{"type":"Condition","var":"X"},"flags":0,"keywordFlags":0,"name":"Life","source":"A","type":"BASE","value":5}"##,
+        );
+        let incoming = |change: fn(&mut Modifier)| {
+            let mut modifier = modifier("Life", 5.0, "A");
+            change(&mut modifier);
+            modifier
+        };
+        let cases = [
+            ("kind", incoming(|m| m.kind = ModKind::Inc)),
+            (
+                "flags",
+                incoming(|m| m.flags = ModFlags::from_bits_retain(1)),
+            ),
+            (
+                "keyword flags",
+                incoming(|m| m.keyword_flags = KeywordFlags::from_bits_retain(1)),
+            ),
+            ("tag count", tagged),
+        ];
+        for (case, merged) in cases {
+            let (mut world, list) = world_with(StoreClass::ModList);
+            world.add_mod(list, modifier("Life", 1.0, "A")).unwrap();
+            world.merge_mod(list, merged, Unmerged::Append).unwrap();
+            let want = [(1.0, false), (5.0, false)];
+            assert_eq!(stored(&world, list, "Life"), want, "{case}");
+        }
+    }
+
+    #[test]
+    fn merge_mod_does_not_search_the_parent() {
+        let (mut world, parent) = world_with(StoreClass::ModList);
+        let child = world.add_child_store(parent, StoreClass::ModList).unwrap();
+        world.add_mod(parent, modifier("Life", 1.0, "A")).unwrap();
+        let merged = modifier("Life", 5.0, "A");
+        world.merge_mod(child, merged, Unmerged::Append).unwrap();
+        assert_eq!(stored(&world, parent, "Life"), [(1.0, false)]);
+        assert_eq!(stored(&world, child, "Life"), [(5.0, false)]);
+    }
+
+    #[test]
+    fn merge_mod_coerces_an_incoming_numeral_string() {
+        let (mut world, list) = world_with(StoreClass::ModList);
+        world.add_mod(list, modifier("Life", 1.0, "A")).unwrap();
+        let mut merged = modifier("Life", 0.0, "B");
+        merged.value = ModValue::Str("2".into());
+        world.merge_mod(list, merged, Unmerged::Append).unwrap();
+        assert_eq!(stored(&world, list, "Life"), [(3.0, false)]);
+    }
+
+    #[test]
+    fn scale_add_list_stops_at_a_failing_mod_and_keeps_earlier_ones() {
+        let (mut world, db) = world_with(StoreClass::ModDb);
+        let failing = decode(
+            r#"{"flags":0,"keywordFlags":0,"name":"Life","type":"BASE","value":{"keyOfScaledMod":"value","value":true}}"#,
+        );
+        let mods = [
+            modifier("Life", 3.0, "A"),
+            failing,
+            modifier("Life", 5.0, "A"),
+        ];
+        let result = world.scale_add_list(db, mods, 2.0, Rounding::Truncate);
+        let operation = Operation::Scale;
+        assert_eq!(result, Err(Error::NotANumber { operation }));
+        assert_eq!(stored(&world, db, "Life"), [(6.0, false)]);
     }
 
     #[test]
