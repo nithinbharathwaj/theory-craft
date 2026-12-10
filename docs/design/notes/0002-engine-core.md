@@ -40,7 +40,8 @@ uses.
 - `SkillState` holds only what M1 keys need. Flags, cfg and weapon data per hand arrive with skill
   setup (M3-04). A `SkillRef` names a skill by position and id; a ref the state does not hold
   fails with `UnknownSkill` when it is used. A state identity would need process-wide mutable
-  state, as for `World` ids.
+  state, as for `World` ids. When a second `PassEnv` lands, a `SkillRef` gains the env it was
+  made in, so a ref from one env cannot name a skill of another.
 - Until M1-03 generates `OutStat`, an output family is a named scalar (`OutFamily`), so a
   `StatStore` maps `OutFamily → f64`. M1-03 replaces the key with `OutStat` and keeps
   `OutStat::family()` for the write check.
@@ -112,14 +113,18 @@ checks one: not empty, not `-`, and without `|` or control characters.
   None is `Clone`, and overwriting a value reserves nothing.
 - `tc-moddb` takes the budget: every `World` mutation reserves its growth (actors, stores,
   links, mod buckets, conditions, multipliers, outputs) before it happens, and every query charges
-  `ModEvals` for each mod it scans, before scanning, nested tag queries included. A mod's own heap
-  (tags, source) belongs to whoever built it.
+  `ModEvals` for each mod it scans, before scanning, nested tag queries included; ReplaceMod,
+  ConvertMod and MergeMod charge their scans to `Iterations`. A mod's own heap belongs to
+  whoever built it: `Modifier::heap_bytes` bounds it (tags and payloads, source, string, function
+  and table values, nested mods), `StageCtx::add_mod` reserves it before storing the mod, and
+  `add_db` reserves it for each copy. `StageCtx::query` hands its closure a meter scoped to the
+  call, which holds only the request's remaining `ModEvals`.
 - Exhaustion is `BudgetExceeded { stage, counter }`; `stage` is the name of the stage that was
   running (`Schedule::run` sets it to the stage id), or `request` outside any stage.
 - Engine charges in M1-14: schedule steps, `Iterations` for stage and setup loops
   (`StageCtx::charge_iter`), and memory for skills, schedule steps, occurrences, results and
-  diagnostics. A counting-allocator test bounds peak memory of a mod loop and a condition loop by
-  the limit plus a fixed overhead.
+  diagnostics. A counting-allocator test bounds peak memory of a mod loop, a tagged-mod loop with
+  the limit just above a doubling, and a condition loop by the limit plus a fixed overhead.
 
 ## 6. Errors and diagnostics
 
