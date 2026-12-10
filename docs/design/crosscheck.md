@@ -821,14 +821,14 @@ of different types:
 
 <!-- example: id=numerics schema=l0-numerics.v1 owner=M0-14 -->
 ```json
-{"id": "modf#000001", "fn": "math.modf", "args": [{"t": "f64", "v": "4004000000000000"}], "results": [{"t": "f64", "v": "4000000000000000", "class": "finite"}, {"t": "f64", "v": "3fe0000000000000", "class": "finite"}]}
+{"id": "math.modf#000001", "fn": "math.modf", "args": [{"t": "f64", "v": "4004000000000000"}], "results": [{"t": "f64", "v": "4000000000000000", "class": "finite"}, {"t": "f64", "v": "3fe0000000000000", "class": "finite"}]}
 ```
 
 Further lines in the same file, for example:
 
 ```json
 {"id": "tonumber#000007", "fn": "tonumber", "args": [{"t": "str", "v": "abc"}], "results": [{"t": "nil"}]}
-{"id": "pow#000001", "fn": "math.pow", "args": [{"t": "f64", "v": "3ff0000000000000"}, {"t": "f64", "v": "4000000000000000"}], "results": [{"t": "f64", "v": "3ff0000000000000", "class": "finite"}]}
+{"id": "math.pow#000001", "fn": "math.pow", "args": [{"t": "f64", "v": "3ff0000000000000"}, {"t": "f64", "v": "4000000000000000"}], "results": [{"t": "f64", "v": "3ff0000000000000", "class": "finite"}]}
 ```
 
 - `class` on an `f64` result is one of `finite`, `zero`, `inf`, `nan`.
@@ -848,7 +848,10 @@ Further lines in the same file, for example:
 
 - One file per function or operator, `.cache/harness/gen_numerics/<fn>.jsonl`, so every file stays
   far below the 64 MiB per-file cap of §2 (the largest is about 2.7 MB). Lines are canon-encoded
-  (§3) and sorted by id; ids are `<fn>#<6 digits>` (for example `math.modf#000001`).
+  (§3) and sorted by id; ids are `<fn>#<6 digits>` (for example `math.modf#000001`). The corpus
+  check reads only `<fn>.jsonl` files of inventoried names, and fails on any other file, on a line
+  whose `fn` is not the file's, and on an id that does not start with `<fn>#` or does not follow
+  the line before (so ids are unique).
 - Functions keep their Lua names (`math.floor`, `bit.band`, `tonumber`, `AND64`). Operators are
   named after their metamethods: `op.add`, `op.sub`, `op.mul`, `op.div`, `op.mod`, `op.pow` and
   `op.unm` (unary minus).
@@ -881,9 +884,11 @@ Further lines in the same file, for example:
 `Modules/Calc*.lua`, the ModDB, ModList and ModStore classes, `Modules/Common.lua` and
 `Data/Global.lua` at the pin as data. It records every numeric function referenced (members of
 `math` and `bit`, `tonumber`, and the `AND64` family), through local aliases, with the argument
-counts of its calls, and every arithmetic operator. It then fails unless the corpus has at least
-10,000 cases per inventoried function and operator, a case for every exact call arity, and one at
-or above every lower bound. Its known limits:
+counts of its calls, and every arithmetic operator. It then checks the corpus: at least 10,000
+cases per inventoried function and operator, a case for every exact call arity, and one at or
+above every lower bound. Only when the check passes does it write the inventory. With `--check`
+it writes nothing and also fails if the committed inventory differs from the scan. Its known
+limits:
 
 - It works on tokens, not a parse tree. Any Lua scanner of PoB's sources must accept the PoB
   LuaJIT fork's extra syntax: compound assignments (`x += 1`) and short lambdas (`|a, b| -> expr`).
