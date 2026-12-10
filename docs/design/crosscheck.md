@@ -1106,10 +1106,9 @@ Behaviours the corpus pins down at `0ed218c5`:
 - `ceil_b(0.3, 0.1)` is 0.30000000000000004 and `floor_b(0.3, 0.1)` is 0.2.
 
 **Runner.** The helper files use `l0-numerics.v1` unchanged, so the M0-15 L0 runner reads them
-like the primitive files. It scores each `fn` separately, reports a `fn` it has no implementation
-for as **unimplemented**, not as failed, and prints the helper scores alongside the primitives'.
-The helper `fn`s stay out of the `l0-numerics` eval kind: M1-05 adds `l0-helpers` for them once
-`pob_math` implements them.
+like the primitive files and scores each `fn` separately. The helper `fn`s stay out of the
+`l0-numerics` eval kind: they are eval kind `l0-helpers` (M1-05), which `pob_math::helpers`
+implements, and each kind prints only its own `fn`s.
 
 Its known limits:
 
@@ -2043,15 +2042,17 @@ Until then the producing task proves its records with a separate, non-gating acc
 joins or leaves BASE's `kinds.toml`, the next gate run lists the records it brings in or takes out
 as scope changes (§9.6), which need an inventory approval.
 
-For `l0-numerics` that check is `cargo xtask crosscheck run --kind l0-numerics`, after `cargo xtask
-harness run gen_numerics`; `--target wasm32` runs the same scoring as `wasm32-wasip1` under Node's
-built-in WASI, with the repository preopened. It scores every case under the contract of §8.1 and
-prints one line per `fn`: cases, bit-exact, excepted, the largest ULP distance and the failed ids. A
-`fn` without an implementation is listed as unimplemented, and only a failed case fails the run. The
-run also fails, before scoring counts, when the corpus does not match `numerics_inventory.toml`: an
-inventoried function, operator or `string.format` conversion with no case, a corpus `fn` the
-inventory does not list, an unimplemented `fn` that is not a `[[defined]]` helper, or a `fn`'s case
-ids not strictly increasing. At 0ed218c5 every primitive is bit-exact on the corpus. Two of them needed PoB's own code paths:
+For `l0-numerics` and `l0-helpers` that check is `cargo xtask crosscheck run --kind <kind>`, after
+`cargo xtask harness run gen_numerics`; `--target wasm32` runs the same scoring as `wasm32-wasip1`
+under Node's built-in WASI, with the repository preopened. It scores every case of the kind under
+the contract of §8.1 and prints one line per `fn`: cases, bit-exact, excepted, the largest ULP
+distance and the failed ids. A helper without an implementation is listed as unimplemented, and
+fails the `l0-helpers` run like a failed case. Either run also fails, before scoring counts, when
+the corpus does not match `numerics_inventory.toml`: an inventoried function, operator or
+`string.format` conversion with no case, a corpus `fn` the inventory does not list, an
+unimplemented `fn` that is not a `[[defined]]` helper, or a `fn`'s case ids not strictly
+increasing. At 0ed218c5 every primitive and every helper is bit-exact on the corpus. Two primitives
+needed PoB's own code paths:
 
 - `math.log` and `^`/`math.pow` call the C library, which in the image is musl 1.2.4 with Arm's
   optimized-routines `log`, `log2` and `pow`. `pob_math` ports those; the `libm` crate's fdlibm

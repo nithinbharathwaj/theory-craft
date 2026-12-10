@@ -1,31 +1,32 @@
-//! `cargo xtask crosscheck run --kind l0-numerics [--target wasm32]`: the non-gating acceptance
-//! check of an eval kind before it joins the protected inventory (docs/design/crosscheck.md
-//! §14.5).
+//! `cargo xtask crosscheck run --kind l0-numerics|l0-helpers [--target wasm32]`: the non-gating
+//! acceptance check of an eval kind before it joins the protected inventory
+//! (docs/design/crosscheck.md §14.5).
 //!
-//! It scores every case of the numerics corpus in `.cache/harness/gen_numerics/` and prints one
-//! line per function. Functions without an implementation are reported as unimplemented and do
-//! not fail the run; any failed case does. With `--target wasm32` the scoring runs as
-//! WebAssembly: the `l0-numerics` binary of `tc-crosscheck` is built for `wasm32-wasip1` and run
-//! by Node's built-in WASI, with the repository preopened read-only as `/repo`.
+//! Both kinds read the numerics corpus in `.cache/harness/gen_numerics/`: `l0-numerics` scores
+//! the Lua primitives and operators, `l0-helpers` the helpers PoB defines. It prints one line per
+//! function of the kind; any failed case, or an unimplemented helper, fails the run. With
+//! `--target wasm32` the scoring runs as WebAssembly: the `l0-numerics` binary of
+//! `tc-crosscheck` is built for `wasm32-wasip1` and run by Node's built-in WASI, with the
+//! repository preopened read-only as `/repo`.
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use anyhow::{Context, Result, bail, ensure};
-use tc_crosscheck::numerics;
+use tc_crosscheck::numerics::{self, Kind};
 
 use crate::flags::Flags;
 
 /// Where the repository appears inside the WASI sandbox.
 const GUEST_ROOT: &str = "/repo";
 
-/// Runs `l0-numerics.wasm` (argv 1) under WASI with `root` (argv 2) preopened as `/repo`, and
-/// exits with its exit code.
+/// Runs `l0-numerics.wasm` (argv 1) under WASI with `root` (argv 2) preopened as `/repo`
+/// (argv 3) and the eval kind (argv 4), and exits with its exit code.
 const WASI_RUNNER: &str = r"
 const { WASI } = require('node:wasi');
 const { readFileSync } = require('node:fs');
-const [wasm, root, guest] = process.argv.slice(1);
-const wasi = new WASI({ version: 'preview1', args: ['l0-numerics', guest],
+const [wasm, root, guest, kind] = process.argv.slice(1);
+const wasi = new WASI({ version: 'preview1', args: ['l0-numerics', guest, kind],
   preopens: { [guest]: root }, returnOnExit: true });
 WebAssembly.instantiate(readFileSync(wasm), wasi.getImportObject())
   .then(({ instance }) => { process.exitCode = wasi.start(instance); });
@@ -67,17 +68,21 @@ pub fn command(root: &Path, args: &[&str]) -> Result<()> {
 
 /// Runs the acceptance check of eval kind `kind` on `target`.
 pub fn run(root: &Path, kind: &str, target: Target) -> Result<()> {
-    if kind != "l0-numerics" {
-        bail!("crosscheck run supports --kind l0-numerics only, not {kind:?}");
-    }
+    let Some(kind) = Kind::parse(kind) else {
+        bail!("crosscheck run supports --kind l0-numerics or l0-helpers, not {kind:?}");
+    };
+    let name = kind.name();
     match target {
         Target::Native => {
-            let scores = numerics::score_repo(root).with_context(
+            let scores = numerics::score_repo(root, kind).with_context(
                 || "scoring the numerics corpus; run `cargo xtask harness run gen_numerics` first",
             )?;
             print!("{}", numerics::report(&scores));
             let failed = numerics::failed(&scores);
-            ensure!(failed == 0, "{failed} l0-numerics case(s) failed");
+            ensure!(
+                failed == 0,
+                "{failed} {name} case(s) failed or unimplemented"
+            );
             Ok(())
         }
         Target::Wasm32 => {
@@ -87,11 +92,12 @@ pub fn run(root: &Path, kind: &str, target: Target) -> Result<()> {
                 .arg(&wasm)
                 .arg(root)
                 .arg(GUEST_ROOT)
+                .arg(name)
                 .status()
                 .context("starting node")?;
             ensure!(
                 status.success(),
-                "l0-numerics under wasm32-wasip1 failed: {status}"
+                "{name} under wasm32-wasip1 failed: {status}"
             );
             Ok(())
         }
@@ -143,9 +149,9 @@ mod tests {
             &[][..],
             &["--kind"],
             &["--target", "wasm32"],
-            &["--kind", "l0-helpers"],
+            &["--kind", "l1-parser"],
             &["--kind", "l0-numerics", "--target", "x86"],
-            &["--kind", "l0-helpers", "--target", "native"],
+            &["--kind", "l0-helpers", "--target", "arm"],
             &["--kind", "l0-numerics", "--extra", "1"],
         ] {
             assert!(command(root, args).is_err(), "{args:?}");

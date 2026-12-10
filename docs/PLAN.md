@@ -559,14 +559,14 @@ M0-16 is independent.
     entry and zero in another, and nested `MainHand` tables; a planted index swap is detected;
   - `codegen --check` exits clean.
 
-### M1-04 · L0 helpers corpus and runner · corpus done (#74); helper scores print with M0-15
+### M1-04 · L0 helpers corpus and runner · **Done** (#74, #TBD)
 
 - **Deps:** impl M0-14. **Size:** S.
 - **Scope:** add the `Common.lua` helpers (`round`, `floor`, `roundSymmetric`, `floorSymmetric`,
   `floor_b`) to the numerics generator (hex form), plus the L0 runner wiring.
 - **Acceptance:** the corpus is deterministic, and the runner prints the helper scores.
 
-### M1-05 · `pob_math` helpers
+### M1-05 · `pob_math` helpers · **Done** (#TBD)
 
 - **Deps:** impl M1-04, M0-15. **Size:** S.
 - **Scope:** `crates/core/src/calc/pob_math/helpers.rs`.

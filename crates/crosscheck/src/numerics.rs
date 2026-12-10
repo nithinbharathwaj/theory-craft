@@ -1,11 +1,13 @@
-//! The L0 numerics runner (docs/design/crosscheck.md §8.1, eval kind `l0-numerics`): evaluates
-//! corpus cases with `tc_core::calc::pob_math::lua` and scores typed results per function.
+//! The L0 numerics runner (docs/design/crosscheck.md §8.1): evaluates corpus cases with
+//! `tc_core::calc::pob_math` and scores typed results per function. Eval kind `l0-numerics`
+//! scores the Lua primitives and operators, `l0-helpers` PoB's own helpers.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::Path;
 
 use serde::Deserialize;
+use tc_core::calc::pob_math::helpers;
 use tc_core::calc::pob_math::lua::{self, Conversion, Radix, Scalar};
 
 use crate::compare::ulp_distance;
@@ -205,6 +207,40 @@ impl Inventory {
     }
 }
 
+/// The eval kinds the runner scores; both read the one corpus.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Kind {
+    /// `l0-numerics`: the inventoried functions and operators.
+    Numerics,
+    /// `l0-helpers`: the helpers PoB defines itself (`[[defined]]`).
+    Helpers,
+}
+
+impl Kind {
+    /// The kind named `name`, if the runner scores it.
+    #[must_use]
+    pub fn parse(name: &str) -> Option<Self> {
+        match name {
+            "l0-numerics" => Some(Self::Numerics),
+            "l0-helpers" => Some(Self::Helpers),
+            _ => None,
+        }
+    }
+
+    /// The kind's name, as in `kinds.toml`.
+    #[must_use]
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Numerics => "l0-numerics",
+            Self::Helpers => "l0-helpers",
+        }
+    }
+
+    fn includes(self, inventory: &Inventory, function: &str) -> bool {
+        inventory.is_helper(function) == (self == Self::Helpers)
+    }
+}
+
 /// How a case scored.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Verdict {
@@ -344,10 +380,15 @@ impl<'a> Run<'a> {
         Ok(())
     }
 
-    /// The scores, once the corpus is checked against `inventory`: every scored function and
-    /// operator and every format conversion has cases, every corpus function is inventoried,
-    /// only helpers are unimplemented, and every exception covers a case.
-    fn finish(self, inventory: &Inventory) -> Result<BTreeMap<String, Score>, crate::Error> {
+    /// The scores of `kind`'s functions, once the corpus is checked against `inventory`: every
+    /// scored function and operator and every format conversion has cases, every corpus
+    /// function is inventoried, only helpers are unimplemented, and every exception covers a
+    /// case.
+    fn finish(
+        mut self,
+        inventory: &Inventory,
+        kind: Kind,
+    ) -> Result<BTreeMap<String, Score>, crate::Error> {
         for (function, score) in &self.scores {
             let helper = inventory.is_helper(function);
             if !helper && !inventory.scored().any(|name| name == function) {
@@ -382,16 +423,19 @@ impl<'a> Run<'a> {
             let range = format!("{}..={}", exception.first, exception.last);
             return Err(crate::Error::invalid("numerics exception coverage", &range));
         }
+        self.scores
+            .retain(|function, _| kind.includes(inventory, function));
         Ok(self.scores)
     }
 }
 
-/// The per-function scores of the corpus `files`, each one JSON case per line, against the
-/// exceptions document `exceptions` and the inventory document `inventory`.
+/// The per-function scores of `kind` in the corpus `files`, each one JSON case per line, against
+/// the exceptions document `exceptions` and the inventory document `inventory`.
 fn score_corpus(
     inventory: &str,
     exceptions: &str,
     files: &[String],
+    kind: Kind,
 ) -> Result<BTreeMap<String, Score>, crate::Error> {
     let inventory = Inventory::parse(inventory)?;
     let exceptions = parse_exceptions(exceptions, &inventory)?;
@@ -399,7 +443,7 @@ fn score_corpus(
     for file in files {
         run.tally(file)?;
     }
-    run.finish(&inventory)
+    run.finish(&inventory, kind)
 }
 
 /// The corpus directory `cargo xtask harness run gen_numerics` writes, under the repository root.
@@ -411,15 +455,16 @@ pub const INVENTORY: &str = "tests/crosscheck/meta/numerics_inventory.toml";
 /// Failed ids a [`report`] line shows.
 const SHOWN_FAILURES: usize = 10;
 
-/// The per-function scores of every `*.jsonl` file in [`CORPUS_DIR`] under `root`, against
-/// [`EXCEPTIONS`], checked against [`INVENTORY`]. Files are read in name order.
+/// The per-function scores of `kind` over every `*.jsonl` file in [`CORPUS_DIR`] under `root`,
+/// against [`EXCEPTIONS`]. The whole corpus is checked against [`INVENTORY`] whatever the kind.
+/// Files are read in name order.
 ///
 /// # Errors
 ///
 /// [`crate::Error::Io`] when a file cannot be read, [`crate::Error::Schema`] for a malformed
 /// document or corpus line, and [`crate::Error::Invalid`] for an exception, case id or corpus
 /// that the inventory does not support.
-pub fn score_repo(root: &Path) -> Result<BTreeMap<String, Score>, crate::Error> {
+pub fn score_repo(root: &Path, kind: Kind) -> Result<BTreeMap<String, Score>, crate::Error> {
     let read = |path: &Path| {
         fs::read_to_string(path)
             .map_err(|e| crate::Error::io(format!("reading {}", path.display()), e))
@@ -441,13 +486,24 @@ pub fn score_repo(root: &Path) -> Result<BTreeMap<String, Score>, crate::Error> 
         &read(&root.join(INVENTORY))?,
         &read(&root.join(EXCEPTIONS))?,
         &files,
+        kind,
     )
 }
 
-/// The number of failed cases over all functions.
+/// The number of cases that keep a run from passing: every failed case, and every case of an
+/// unimplemented function.
 #[must_use]
-pub fn failed(scores: &BTreeMap<String, Score>) -> usize {
-    scores.values().map(|score| score.failures.len()).sum()
+pub fn failed(scores: &BTreeMap<String, Score>) -> u64 {
+    scores
+        .values()
+        .map(|score| {
+            if score.unimplemented {
+                score.cases
+            } else {
+                u64::try_from(score.failures.len()).unwrap_or(u64::MAX)
+            }
+        })
+        .sum()
 }
 
 /// One line per function: cases, exact matches, excepted matches, max ULPs, failures and a
@@ -533,6 +589,51 @@ fn evaluate(function: &str, args: &[Typed]) -> Option<Option<Vec<Typed>>> {
                 .map(|conversion| vec![Typed::Str(lua::format(conversion, *x))]),
             _ => None,
         }),
+        _ => evaluate_helper(function, args),
+    }
+}
+
+/// [`evaluate`] for the helpers PoB defines. A helper's optional second argument may be absent
+/// or `nil`.
+fn evaluate_helper(function: &str, args: &[Typed]) -> Option<Option<Vec<Typed>>> {
+    let optional = optional_second(args);
+    let places = |whole: fn(f64) -> f64, scaled: fn(f64, f64) -> f64| {
+        Some(optional.and_then(|(x, places)| num(places.map_or(whole(x), |p| scaled(x, p)))))
+    };
+    let split = |whole: fn(f64) -> (f64, f64), scaled: fn(f64, f64) -> f64| {
+        Some(optional.map(|(x, places)| match places {
+            None => {
+                let (integral, fraction) = whole(x);
+                vec![Typed::F64(integral), Typed::F64(fraction)]
+            }
+            Some(p) => vec![Typed::F64(scaled(x, p))],
+        }))
+    };
+    let step = |op: fn(f64, f64) -> f64| {
+        Some(optional.and_then(|(x, base)| num(op(x, base.unwrap_or(1.0)))))
+    };
+    match function {
+        "round" => places(helpers::round, helpers::round_to),
+        "floor" => places(helpers::floor, helpers::floor_to),
+        "roundSymmetric" => places(helpers::round_symmetric, helpers::round_symmetric_to),
+        "ceilSymmetric" => places(helpers::ceil_symmetric, helpers::ceil_symmetric_to),
+        "floorSymmetric" => split(helpers::floor_symmetric, helpers::floor_symmetric_to),
+        "alwaysPositiveRound" => split(
+            helpers::always_positive_round,
+            helpers::always_positive_round_to,
+        ),
+        "ceil_b" => step(helpers::ceil_to_multiple),
+        "floor_b" => step(helpers::floor_to_multiple),
+        "triangular" => Some(single(args).and_then(|n| num(helpers::triangular(n)))),
+        _ => None,
+    }
+}
+
+/// `(x)`, `(x, nil)` or `(x, y)`, as `x` and the optional `y`.
+fn optional_second(args: &[Typed]) -> Option<(f64, Option<f64>)> {
+    match args {
+        [Typed::F64(x)] | [Typed::F64(x), Typed::Nil] => Some((*x, None)),
+        [Typed::F64(x), Typed::F64(y)] => Some((*x, Some(*y))),
         _ => None,
     }
 }
@@ -684,6 +785,58 @@ mod tests {
         assert_eq!(score(&bad_args, &[]), Verdict::Fail(None));
     }
 
+    /// A case of helper `function` on `args`, with PoB's results `results`, as typed JSON.
+    fn helper_case(function: &str, args: &str, results: &str) -> Case {
+        case(&format!(
+            r#"{{"args":[{args}],"fn":"{function}","id":"{function}#000001","results":[{results}]}}"#
+        ))
+    }
+
+    const MINUS_2_5: &str = r#"{"t":"f64","v":"c004000000000000"}"#;
+    const MINUS_2: &str = r#"{"t":"f64","v":"c000000000000000"}"#;
+    const MINUS_HALF: &str = r#"{"t":"f64","v":"bfe0000000000000"}"#;
+    const ONE: &str = r#"{"t":"f64","v":"3ff0000000000000"}"#;
+    const NIL: &str = r#"{"t":"nil"}"#;
+
+    #[test]
+    fn score_helpers_treat_a_nil_second_argument_as_absent() {
+        for args in [MINUS_2_5.to_owned(), format!("{MINUS_2_5},{NIL}")] {
+            let round = helper_case("round", &args, MINUS_2);
+            assert_eq!(score(&round, &[]), Verdict::Exact, "{args}");
+            let floor_b = helper_case("floor_b", &args, r#"{"t":"f64","v":"c008000000000000"}"#);
+            assert_eq!(score(&floor_b, &[]), Verdict::Exact, "{args}");
+            let split = helper_case("floorSymmetric", &args, &format!("{MINUS_2},{MINUS_HALF}"));
+            assert_eq!(score(&split, &[]), Verdict::Exact, "{args}");
+        }
+    }
+
+    #[test]
+    fn score_split_helpers_give_one_result_with_places() {
+        let args = format!("{MINUS_2_5},{ONE}");
+        let one = helper_case(
+            "floorSymmetric",
+            &args,
+            r#"{"t":"f64","v":"c004000000000000"}"#,
+        );
+        assert_eq!(score(&one, &[]), Verdict::Exact);
+        let two = helper_case("alwaysPositiveRound", &args, &format!("{MINUS_2_5},{NIL}"));
+        assert_eq!(score(&two, &[]), Verdict::Fail(None));
+    }
+
+    #[test]
+    fn score_helpers_reject_arguments_they_do_not_take() {
+        let text = r#"{"t":"str","v":"2"}"#;
+        for (function, args) in [
+            ("round", format!("{MINUS_2_5},{text}")),
+            ("ceil_b", format!("{MINUS_2_5},{ONE},{ONE}")),
+            ("triangular", format!("{MINUS_2_5},{NIL}")),
+            ("ceilSymmetric", String::new()),
+        ] {
+            let case = helper_case(function, &args, MINUS_2);
+            assert_eq!(score(&case, &[]), Verdict::Fail(None), "{function}({args})");
+        }
+    }
+
     #[test]
     fn score_finite_difference_passes_only_inside_an_exception() {
         let off_by_one = pow_case("4020000000000001");
@@ -703,7 +856,8 @@ mod tests {
         [[function]]\nname = \"math.floor\"\nreferences = 1\n\
         [[function]]\nname = \"string.format\"\n\
         [[format]]\nspecifier = \"%d\"\n\
-        [[defined]]\nname = \"round\"\n";
+        [[defined]]\nname = \"round\"\n\
+        [[defined]]\nname = \"math.average\"\n";
     const NO_EXCEPTIONS: &str = "schema = \"numerics-exceptions.v1\"\n";
 
     /// `math.floor(1.5)` as case `id`, with PoB's result `result`.
@@ -739,26 +893,45 @@ mod tests {
     }
 
     #[test]
-    fn score_corpus_scores_each_fn_and_reports_helpers_unimplemented() {
-        let scores = score_corpus(INVENTORY_DOC, NO_EXCEPTIONS, &corpus()).unwrap();
+    fn score_corpus_numerics_kind_scores_each_fn_except_helpers() {
+        let scores = score_corpus(INVENTORY_DOC, NO_EXCEPTIONS, &corpus(), Kind::Numerics).unwrap();
+        let functions: Vec<&str> = scores.keys().map(String::as_str).collect();
+        assert_eq!(functions, ["math.floor", "string.format"]);
         assert_eq!(scores["math.floor"].exact, 2);
         assert_eq!(scores["string.format"].exact, 1);
-        let round = &scores["round"];
-        assert!(round.unimplemented && round.failures.is_empty() && round.exact == 0);
         assert_eq!(failed(&scores), 0);
+    }
+
+    #[test]
+    fn score_corpus_helpers_kind_scores_helpers_and_fails_unimplemented_ones() {
+        let scores = score_corpus(INVENTORY_DOC, NO_EXCEPTIONS, &corpus(), Kind::Helpers).unwrap();
+        let functions: Vec<&str> = scores.keys().map(String::as_str).collect();
+        assert_eq!(functions, ["round"]);
+        assert_eq!(scores["round"].exact, 1);
+        assert_eq!(failed(&scores), 0);
+        let mut files = corpus();
+        files.push(
+            r#"{"args":[{"t":"f64","v":"3ff8000000000000"}],"fn":"math.average","id":"math.average#000001","results":[{"class":"finite","t":"f64","v":"3ff8000000000000"}]}"#.to_owned(),
+        );
+        let scores = score_corpus(INVENTORY_DOC, NO_EXCEPTIONS, &files, Kind::Helpers).unwrap();
+        let average = &scores["math.average"];
+        assert!(average.unimplemented && average.failures.is_empty() && average.exact == 0);
+        assert_eq!(failed(&scores), 1);
+        let report = report(&scores);
+        assert!(report.lines().nth(1).unwrap().ends_with("unimplemented"));
     }
 
     #[test]
     fn score_corpus_rejects_an_inventoried_fn_or_format_without_cases() {
         let mut no_floor = corpus();
         no_floor[0] = String::new();
-        let result = score_corpus(INVENTORY_DOC, NO_EXCEPTIONS, &no_floor);
+        let result = score_corpus(INVENTORY_DOC, NO_EXCEPTIONS, &no_floor, Kind::Numerics);
         assert_eq!(invalid_field(result), "numerics coverage");
         let operator = format!("{INVENTORY_DOC}[[operator]]\nname = \"op.add\"\nsymbol = \"+\"\n");
-        let result = score_corpus(&operator, NO_EXCEPTIONS, &corpus());
+        let result = score_corpus(&operator, NO_EXCEPTIONS, &corpus(), Kind::Numerics);
         assert_eq!(invalid_field(result), "numerics coverage");
         let format = format!("{INVENTORY_DOC}[[format]]\nspecifier = \"%g\"\n");
-        let result = score_corpus(&format, NO_EXCEPTIONS, &corpus());
+        let result = score_corpus(&format, NO_EXCEPTIONS, &corpus(), Kind::Numerics);
         assert_eq!(invalid_field(result), "numerics coverage");
     }
 
@@ -769,7 +942,7 @@ mod tests {
         files.push(
             r#"{"args":[{"t":"f64","v":"0000000000000000"}],"fn":"math.rad","id":"math.rad#000001","results":[{"class":"zero","t":"f64","v":"0000000000000000"}]}"#.to_owned(),
         );
-        let result = score_corpus(&inventory, NO_EXCEPTIONS, &files);
+        let result = score_corpus(&inventory, NO_EXCEPTIONS, &files, Kind::Numerics);
         assert_eq!(invalid_field(result), "numerics implementation");
     }
 
@@ -779,7 +952,7 @@ mod tests {
         files.push(
             r#"{"args":[{"t":"f64","v":"3ff8000000000000"}],"fn":"math.ceil","id":"math.ceil#000001","results":[{"class":"finite","t":"f64","v":"4000000000000000"}]}"#.to_owned(),
         );
-        let result = score_corpus(INVENTORY_DOC, NO_EXCEPTIONS, &files);
+        let result = score_corpus(INVENTORY_DOC, NO_EXCEPTIONS, &files, Kind::Numerics);
         assert_eq!(invalid_field(result), "numerics corpus fn");
     }
 
@@ -798,14 +971,19 @@ mod tests {
                 floor_line(ids[0], exact),
                 floor_line(ids[1], exact)
             );
-            let result = score_corpus(INVENTORY_DOC, NO_EXCEPTIONS, &files);
+            let result = score_corpus(INVENTORY_DOC, NO_EXCEPTIONS, &files, Kind::Numerics);
             assert_eq!(invalid_field(result), "numerics case id", "{ids:?}");
         }
         let mut later_file = corpus();
         later_file.push(floor_line("math.floor#000002", exact));
-        let result = score_corpus(INVENTORY_DOC, NO_EXCEPTIONS, &later_file);
+        let result = score_corpus(INVENTORY_DOC, NO_EXCEPTIONS, &later_file, Kind::Numerics);
         assert_eq!(invalid_field(result), "numerics case id");
-        let malformed = score_corpus(INVENTORY_DOC, NO_EXCEPTIONS, &["{}".to_owned()]);
+        let malformed = score_corpus(
+            INVENTORY_DOC,
+            NO_EXCEPTIONS,
+            &["{}".to_owned()],
+            Kind::Numerics,
+        );
         assert!(matches!(malformed, Err(crate::Error::Schema { .. })));
     }
 
@@ -813,9 +991,9 @@ mod tests {
     fn exceptions_must_be_well_formed_and_cover_a_case() {
         let valid = "fn = \"math.floor\"\nmax_ulps = 1\nfirst = \"math.floor#000001\"\n\
                      last = \"math.floor#000002\"\nreason = \"measured\"\nissue = \"#1\"\n";
-        assert!(score_corpus(INVENTORY_DOC, &exceptions(valid), &corpus()).is_ok());
+        assert!(score_corpus(INVENTORY_DOC, &exceptions(valid), &corpus(), Kind::Numerics).is_ok());
         let gap = valid.replace("000001", "000002");
-        let result = score_corpus(INVENTORY_DOC, &exceptions(&gap), &corpus());
+        let result = score_corpus(INVENTORY_DOC, &exceptions(&gap), &corpus(), Kind::Numerics);
         assert_eq!(invalid_field(result), "numerics exception coverage");
         let inventory = Inventory::parse(INVENTORY_DOC).unwrap();
         for (bad, field) in [
@@ -891,19 +1069,18 @@ mod tests {
             fs::write(corpus_dir.join(name), text).unwrap();
         }
         fs::write(corpus_dir.join("notes.txt"), "not a corpus file").unwrap();
-        let scores = score_repo(&root).unwrap();
+        let scores = score_repo(&root, Kind::Numerics).unwrap();
         fs::remove_dir_all(&root).unwrap();
         assert_eq!(failed(&scores), 1);
         let report = report(&scores);
         let lines: Vec<&str> = report.lines().collect();
-        assert_eq!(lines.len(), 4);
+        assert_eq!(lines.len(), 3);
         assert!(lines[0].starts_with("fn "));
         assert!(lines[1].starts_with("math.floor "));
         assert!(lines[1].ends_with("FAIL math.floor#000001"));
-        assert!(lines[2].ends_with("unimplemented"));
-        assert!(lines[3].ends_with("pass"));
+        assert!(lines[2].ends_with("pass"));
         assert!(matches!(
-            score_repo(Path::new("/nonexistent")),
+            score_repo(Path::new("/nonexistent"), Kind::Numerics),
             Err(crate::Error::Io { .. })
         ));
     }
