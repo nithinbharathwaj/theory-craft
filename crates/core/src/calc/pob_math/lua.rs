@@ -9,6 +9,10 @@
 
 // Behaviour reference: LuaJIT 2.1 lib_math.c, lib_bit.c, lj_vmmath.c (PoB test image) @ 0ed218c5
 
+mod tonumber;
+
+pub use tonumber::{Radix, Scalar, tonumber, tonumber_in_base};
+
 /// `2^32`, the split point of PoB's 53-bit flag helpers.
 const TWO_32: f64 = 4_294_967_296.0;
 
