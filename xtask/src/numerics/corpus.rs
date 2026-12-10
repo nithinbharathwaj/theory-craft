@@ -13,6 +13,8 @@ use serde::Deserialize;
 pub(super) struct Corpus {
     /// Cases per function name and argument count.
     pub(super) cases: BTreeMap<String, BTreeMap<usize, u64>>,
+    /// `string.format` cases per format argument.
+    pub(super) formats: BTreeMap<String, u64>,
 }
 
 /// The part of a corpus line the coverage check reads.
@@ -106,6 +108,11 @@ impl Corpus {
                 at(),
                 case.id
             );
+            if name == "string.format"
+                && let Some(spec) = case.args.first().and_then(|arg| arg.get("v")?.as_str())
+            {
+                *self.formats.entry(spec.to_owned()).or_default() += 1;
+            }
             *self
                 .cases
                 .entry(case.function)
@@ -124,6 +131,7 @@ mod tests {
 
     const TONUMBER_1: &str = r#"{"args":[{"t":"str","v":"1"},{"t":"f64","v":"4030000000000000"}],"fn":"tonumber","id":"tonumber#000001","results":[{"t":"nil"}]}"#;
     const TONUMBER_2: &str = r#"{"args":[{"t":"str","v":"2"}],"fn":"tonumber","id":"tonumber#000002","results":[{"t":"nil"}]}"#;
+    const FORMAT_1: &str = r#"{"args":[{"t":"str","v":"%.2f"},{"t":"f64","v":"3ff0000000000000"}],"fn":"string.format","id":"string.format#000001","results":[{"t":"str","v":"1.00"}]}"#;
 
     type Files<'a> = &'a [(&'a str, &'a str)];
 
@@ -134,14 +142,21 @@ mod tests {
         }
         let schema = Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("../tests/crosscheck/schema/l0-numerics.v1.json");
-        let names = ["tonumber", "math.abs"].map(str::to_owned).into();
+        let names = ["tonumber", "string.format", "math.abs"]
+            .map(str::to_owned)
+            .into();
         Corpus::read(dir.path(), &schema, &names)
     }
 
     #[test]
-    fn read_lines_are_counted_by_name_and_arity() {
-        let corpus = read(&[("tonumber.jsonl", &format!("{TONUMBER_1}\n{TONUMBER_2}\n"))]).unwrap();
+    fn read_lines_are_counted_by_name_arity_and_format() {
+        let corpus = read(&[
+            ("tonumber.jsonl", &format!("{TONUMBER_1}\n{TONUMBER_2}\n")),
+            ("string.format.jsonl", &format!("{FORMAT_1}\n")),
+        ])
+        .unwrap();
         assert_eq!(corpus.cases["tonumber"], BTreeMap::from([(1, 1), (2, 1)]));
+        assert_eq!(corpus.formats, BTreeMap::from([("%.2f".to_owned(), 1)]));
     }
 
     #[test]

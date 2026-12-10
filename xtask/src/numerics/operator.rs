@@ -73,7 +73,7 @@ pub(crate) fn count(tokens: &[Token<'_>], counts: &mut BTreeMap<Operator, u64>) 
 
 fn ends_operand(kind: Kind<'_>) -> bool {
     match kind {
-        Kind::Number | Kind::Str => true,
+        Kind::Number | Kind::Str(_) => true,
         Kind::Symbol(s) => matches!(s, ")" | "]" | "}" | "..."),
         Kind::Name(s) => !matches!(
             s,

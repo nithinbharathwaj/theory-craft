@@ -1,4 +1,4 @@
-//! `cargo xtask numerics-scan [--check]`: reads PoB's calc sources at the pin as data,
+//! `cargo xtask numerics-scan [--check]`: reads PoB's calc and item sources at the pin as data,
 //! builds the inventory of numeric primitives they use, checks that the corpus written by
 //! `harness/lua/gen_numerics.lua` covers it (docs/design/crosscheck.md §8.1), and only then writes
 //! `tests/crosscheck/meta/numerics_inventory.toml`. With `--check` it writes nothing and fails if
@@ -29,10 +29,14 @@ const CORPUS: &str = ".cache/harness/gen_numerics";
 const SCHEMA: &str = "tests/crosscheck/schema/l0-numerics.v1.json";
 /// The sources scanned besides `Modules/Calc*.lua`, relative to PoB's `src/`.
 const SOURCES: &[&str] = &[
+    "Classes/Item.lua",
     "Classes/ModDB.lua",
     "Classes/ModList.lua",
     "Classes/ModStore.lua",
     "Modules/Common.lua",
+    "Modules/ItemTools.lua",
+    "Modules/ModParser.lua",
+    "Modules/ModTools.lua",
     "Data/Global.lua",
 ];
 
@@ -83,7 +87,7 @@ pub fn run(root: &Path, args: &[&str]) -> Result<()> {
         });
         scanned.with_context(|| format!("scanning {file}"))?;
     }
-    let inventory = Inventory::new(&lock.commit, files, findings, operators);
+    let inventory = Inventory::new(&lock.commit, files, findings, operators)?;
     let text = inventory.to_toml()?;
     let corpus = Corpus::read(&root.join(CORPUS), &root.join(SCHEMA), &inventory.names())?;
     inventory.check(&corpus)?;
