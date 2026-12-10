@@ -169,6 +169,8 @@ struct RawTrace {
     schema: String,
     #[serde(rename = "input")]
     _input: IgnoredAny,
+    #[serde(default, rename = "capture_points")]
+    _capture_points: Option<IgnoredAny>,
     #[serde(rename = "calls")]
     _calls: IgnoredAny,
     #[serde(rename = "writes")]
