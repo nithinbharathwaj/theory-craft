@@ -115,7 +115,14 @@ SHA pinning are in `xtask/tests/workflow_lint.rs`):
 ```sh
 cargo test -p xtask --test workflow_lint
 docker run --rm -v "$PWD:/repo:ro" --workdir /repo rhysd/actionlint:1.7.12
+docker run --rm --network none -v "$PWD:/repo:ro" --workdir /repo \
+  ghcr.io/zizmorcore/zizmor:1.33.1@sha256:ecd3ffe6158de1322e05a044ed43749bee12b1dccb7e1a7859bc6ac4b2a1c516 \
+  --offline .github/workflows
 ```
+
+`.github/actionlint.yaml` silences only actionlint's unknown-key error for `cache-mode`, which
+actionlint 1.7.12 predates. To retry a `crosscheck-gate` run, use **Re-run all jobs**: a partial
+re-run mixes run attempts and is rejected.
 
 Add the task's own acceptance command from [docs/PLAN.md](docs/PLAN.md). The `ci` workflow runs the same checks, plus
 the WASM build and coverage floors ([ADR-0005](docs/adr/0005-repo-ci-quality-gates.md)).
