@@ -1,11 +1,13 @@
 //! Tag evaluation cases the L0 corpus does not draw: numeral fields, value tables, actors without
-//! a main store, unbounded recursion, unevaluated tags, global limits and NaN limits.
+//! a main store, unbounded recursion, unevaluated and unknown tags, global limits and NaN limits.
 
 // Tests may unwrap and panic (docs/standards/rust.md); clippy does not see helpers as tests.
-#![allow(clippy::unwrap_used, clippy::panic)]
+#![allow(clippy::unwrap_used, clippy::panic, clippy::indexing_slicing)]
 
 use tc_core::canon;
-use tc_core::model::{ActorLink, ModKind, ModName, ModValue, Modifier, OutputName, VarId};
+use tc_core::model::{
+    ActorLink, Fallback, ModKind, ModName, ModValue, Modifier, OutputName, TagKind, VarId,
+};
 use tc_moddb::{
     ActorId, Error, KindFilter, Operation, Precision, QueryCfg, StoreClass, StoreId, TagProblem,
     World,
@@ -323,30 +325,129 @@ fn queries_fail_too_deep_on_a_tag_that_reads_its_own_mod() {
 }
 
 #[test]
-fn eval_mod_unevaluated_tag_fails_before_an_earlier_tag_drops_the_mod() {
+fn eval_mod_unevaluated_tag_fails_only_when_evaluation_reaches_it() {
     let fixture = Fixture::new();
     let drops = r#"{"type":"Condition","var":"Unset"}"#;
+    let deferred = r#"{"type":"SkillName","skillName":"X"}"#;
+    let misshapen = r#"{"type":"Condition","var":"X","extra":1}"#;
+    let error = |problem| Err(Error::UnknownTag { problem });
     let cases = [
         (
-            "a deferred kind",
-            r#"{"type":"SkillName","skillName":"X"}"#,
-            TagProblem::Deferred,
+            "a deferred kind reached",
+            vec![deferred],
+            error(TagProblem::Deferred),
         ),
         (
-            "an unknown type",
-            r#"{"type":"Nope"}"#,
-            TagProblem::UnrecognisedType,
+            "a misshapen tag reached",
+            vec![misshapen],
+            error(TagProblem::UnexpectedShape),
         ),
         (
-            "a field that does not fit",
-            r#"{"type":"Condition","var":"X","extra":1}"#,
-            TagProblem::UnexpectedShape,
+            "a deferred kind after a drop",
+            vec![drops, deferred],
+            Ok(None),
+        ),
+        (
+            "a misshapen tag after a drop",
+            vec![drops, misshapen],
+            Ok(None),
         ),
     ];
-    for (case, tag, problem) in cases {
-        let got = fixture.eval(&base("1", &[drops, tag]), &QueryCfg::default());
-        assert_eq!(got, Err(Error::UnknownTag { problem }), "{case}");
+    for (case, tags, want) in cases {
+        let got = fixture.eval(&base("1", &tags), &QueryCfg::default());
+        assert_eq!(got, want, "{case}");
     }
+}
+
+#[test]
+fn eval_mod_passes_over_a_type_pob_does_not_know() {
+    let mut fixture = Fixture::new();
+    fixture.multiplier("Power", 5.0);
+    let cases = [
+        ("an unknown type", vec![r#"{"type":"Nope"}"#], number(1.0)),
+        ("no type", vec![r#"{"var":"X"}"#], number(1.0)),
+        (
+            "a type that is not a string",
+            vec![r#"{"type":3}"#],
+            number(1.0),
+        ),
+        (
+            "later tags still apply",
+            vec![r#"{"type":"Nope"}"#, POWER],
+            number(5.0),
+        ),
+    ];
+    for (case, tags, want) in cases {
+        let got = fixture.eval(&base("1", &tags), &QueryCfg::default());
+        assert_eq!(got, want, "{case}");
+    }
+}
+
+/// Every tag type a branch of PoB's `EvalMod` names, in source order.
+// Behaviour reference: Classes/ModStore.lua ModStoreClass:EvalMod (`tag.type == …`, lines
+// 496-1037) @ 0ed218c5
+const EVAL_MOD_TAG_TYPES: [&str; 21] = [
+    "Multiplier",
+    "MultiplierThreshold",
+    "PerStat",
+    "PercentStat",
+    "StatThreshold",
+    "DistanceRamp",
+    "Limit",
+    "Condition",
+    "ActorCondition",
+    "ItemCondition",
+    "SocketedIn",
+    "SkillName",
+    "SkillId",
+    "SkillPart",
+    "SkillType",
+    "GemTag",
+    "BaseFlag",
+    "SlotName",
+    "ModFlagOr",
+    "KeywordFlagAnd",
+    "MonsterTag",
+];
+
+#[test]
+fn model_never_classifies_a_type_eval_mod_handles_as_unrecognised() {
+    for kind in EVAL_MOD_TAG_TYPES {
+        let tag = format!(r#"{{"type":"{kind}"}}"#);
+        let modifier = base("1", &[&tag]);
+        let reason = match &modifier.tags[0].kind {
+            TagKind::Unknown(raw) => Some(&raw.reason),
+            _ => None,
+        };
+        assert_ne!(reason, Some(&Fallback::UnrecognisedType), "{kind}");
+    }
+}
+
+#[test]
+#[ignore = "needs the PoB checkout: cargo xtask pob fetch"]
+fn eval_mod_tag_types_match_the_pinned_pob_source() {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let lock: toml::Table = std::fs::read_to_string(root.join("harness/pob.lock.toml"))
+        .unwrap()
+        .parse()
+        .unwrap();
+    let commit = lock["commit"].as_str().unwrap();
+    let path = format!(".cache/pob/{commit}/src/Classes/ModStore.lua");
+    let source = std::fs::read_to_string(root.join(path)).unwrap();
+    let start = source.find("function ModStoreClass:EvalMod(").unwrap();
+    let body = &source[start..];
+    let body = &body[..body[1..]
+        .find("\nfunction ")
+        .map_or(body.len(), |end| end + 1)];
+    let marker = "tag.type == \"";
+    let found: Vec<&str> = body
+        .match_indices(marker)
+        .map(|(at, _)| {
+            let rest = &body[at + marker.len()..];
+            &rest[..rest.find('"').unwrap()]
+        })
+        .collect();
+    assert_eq!(found, EVAL_MOD_TAG_TYPES);
 }
 
 #[test]
