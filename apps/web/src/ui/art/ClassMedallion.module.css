@@ -1,0 +1,66 @@
+.medallion {
+  --size: var(--tc-size-emblem-sm);
+
+  position: relative;
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: var(--size);
+  height: var(--size);
+  overflow: hidden;
+  border-radius: 50%;
+  background: var(--tc-color-surface-raised);
+  box-shadow: 0 0 0 1px var(--tc-color-border-default);
+}
+
+.xs {
+  --size: var(--tc-size-emblem-xs);
+}
+
+.sm {
+  --size: var(--tc-size-emblem-sm);
+}
+
+.stack {
+  --size: var(--tc-size-emblem-stack);
+}
+
+.md {
+  --size: var(--tc-size-emblem-md);
+}
+
+.lg {
+  --size: var(--tc-size-emblem-lg);
+}
+
+.monogram {
+  color: var(--tc-color-text-accent);
+  font-family: var(--tc-font-family-display), "Cinzel Fallback";
+  font-size: calc(var(--size) * 0.45);
+  font-weight: var(--tc-font-weight-semibold);
+  line-height: 1;
+}
+
+.image {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+@media (forced-colors: active) {
+  .medallion {
+    border: 1px solid CanvasText;
+    background: Canvas;
+    box-shadow: none;
+  }
+
+  .monogram {
+    color: CanvasText;
+  }
+
+  .image {
+    display: none;
+  }
+}
