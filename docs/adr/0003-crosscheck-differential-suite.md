@@ -91,8 +91,8 @@ not change the answer; trace completeness is checked separately, per slice.
 - **Tolerance status.** The default is a user decision (2026-12-09). Numerics conformance (PLAN
   M0-14/M0-15) may loosen it **only** through an amendment to this ADR, with measured data.
 - **Tolerance note (M0-15, measured at 0ed218c5).** Every numeric primitive is bit-exact on the
-  numerics corpus with no approved exception (measured natively; the WASM build runs the same
-  pure-Rust code): `pow` and `log` match through a port of the image's musl routines. The default
+  numerics corpus with no approved exception, measured natively and as `wasm32-wasip1` under
+  Node's WASI: `pow` and `log` match through a port of the image's musl routines. The default
   of 4 ULPs is not needed for L0 numerics and is confirmed unchanged for the release-gate tier.
 
 ### 5. Localisation (clean-room aware)
