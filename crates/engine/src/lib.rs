@@ -20,18 +20,20 @@ pub mod perform;
 mod projection;
 mod schedule;
 mod stage;
+mod stages;
 mod state;
 mod stats;
 
 pub use capture::{Capture, instances_json};
-pub use diagnostics::{Diagnostic, DiagnosticKind};
-pub use error::{CalcError, ScheduleProblem};
+pub use diagnostics::{Diagnostic, DiagnosticKind, LineOrigin, LineProblem};
+pub use error::{CalcError, InvalidBuild, ScheduleProblem};
 pub use ids::{
     ActorRef, CheckpointId, CheckpointInstance, Hand, InvocationId, PassEnv, PassKind, SkillId,
     SkillRef, StageId,
 };
 pub use schedule::{Envs, Schedule, Scope, Step};
 pub use stage::{Stage, StageCtx};
+pub use stages::setup;
 pub use state::{SkillState, State};
 pub use stats::StatStore;
 pub use tc_core::stats::{HandStat, OutFamily, OutStat, SkillDpsEntry, ValueKind};

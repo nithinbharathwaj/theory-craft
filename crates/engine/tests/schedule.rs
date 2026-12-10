@@ -7,10 +7,11 @@
 use tc_core::budget::{BudgetLimits, Counter, REQUEST_STAGE, RequestBudget};
 use tc_core::canon;
 use tc_core::model::{ActorLink, ModKind, ModName, Modifier, OutputName, VarId};
+use tc_core::{ModSource, ParseResult};
 use tc_engine::{
-    ActorRef, CalcError, CheckpointId, DiagnosticKind, Envs, Hand, InvocationId, OutFamily,
-    OutStat, PassEnv, PassKind, Schedule, ScheduleProblem, Scope, SkillId, Stage, StageCtx,
-    StageId, State,
+    ActorRef, CalcError, CheckpointId, DiagnosticKind, Envs, Hand, InvocationId, LineOrigin,
+    LineProblem, OutFamily, OutStat, PassEnv, PassKind, Schedule, ScheduleProblem, Scope, SkillId,
+    Stage, StageCtx, StageId, State,
 };
 use tc_moddb::{Precision, QueryCfg};
 
@@ -532,6 +533,104 @@ fn add_mod_reserves_the_heap_of_the_mod_it_stores() {
     schedule.run(&mut envs, &mut run).unwrap();
     assert!(run.used(Counter::Memory) > heap);
     let limits = BudgetLimits::default().with(Counter::Memory, heap - 1);
+    let err = schedule
+        .run(&mut envs, &mut RequestBudget::new(limits))
+        .unwrap_err();
+    assert!(
+        matches!(err, CalcError::BudgetExceeded(exceeded) if exceeded.counter == Counter::Memory)
+    );
+}
+
+/// A mod source that charges one iteration per line, then answers `Life` for `"life"`, fails
+/// on `"broken"` and has no answer otherwise.
+struct Source;
+
+impl ModSource for Source {
+    fn parse(
+        &self,
+        line: &str,
+        budget: &mut RequestBudget,
+    ) -> Result<Option<ParseResult>, tc_core::Error> {
+        budget.charge_iter(Counter::Iterations, 1)?;
+        match line {
+            "life" => Ok(Some(ParseResult {
+                mods: Some(vec![decode(LIFE_MOD)]),
+                extra: None,
+            })),
+            "broken" => Err(tc_core::Error::IntKeyOutOfRange),
+            _ => Ok(None),
+        }
+    }
+}
+
+fn parse_in_stage(
+    line: &'static str,
+    limits: BudgetLimits,
+) -> Result<Option<ParseResult>, CalcError> {
+    let answer = std::sync::Mutex::new(None);
+    let stage = toy("parse", &[], |ctx, _| {
+        *answer.lock().unwrap() = Some(ctx.parse(&Source, line)?);
+        Ok(())
+    });
+    let mut budget = RequestBudget::default();
+    let schedule = one_pass(&[&stage], &mut budget);
+    let mut envs = envs(&[ActorRef::Player], &mut budget);
+    schedule.run(&mut envs, &mut RequestBudget::new(limits))?;
+    Ok(answer.into_inner().unwrap().unwrap())
+}
+
+#[test]
+fn parse_answers_with_the_sources_answer() {
+    let answer = parse_in_stage("life", BudgetLimits::default()).unwrap();
+    assert_eq!(answer.unwrap().mods, Some(vec![decode(LIFE_MOD)]));
+    assert_eq!(
+        parse_in_stage("other", BudgetLimits::default()).unwrap(),
+        None
+    );
+}
+
+#[test]
+fn parse_source_failure_carries_the_stage() {
+    let err = parse_in_stage("broken", BudgetLimits::default()).unwrap_err();
+    assert!(
+        matches!(
+            &err,
+            CalcError::ModSource { stage, source: tc_core::Error::IntKeyOutOfRange }
+                if *stage == StageId::new("parse")
+        ),
+        "{err:?}"
+    );
+}
+
+#[test]
+fn parse_charges_the_request_budget() {
+    let limits = BudgetLimits::default().with(Counter::Iterations, 0);
+    let err = parse_in_stage("life", limits).unwrap_err();
+    assert!(
+        matches!(&err, CalcError::BudgetExceeded(exceeded)
+            if exceeded.counter == Counter::Iterations && exceeded.stage == "parse"),
+        "{err:?}"
+    );
+}
+
+#[test]
+fn diagnose_mod_line_reserves_the_line() {
+    let line = "x".repeat(4096);
+    let kind = DiagnosticKind::ModLine {
+        origin: LineOrigin::Custom { block: 0 },
+        line: line.into(),
+        problem: LineProblem::NotInSource,
+    };
+    let reported = kind.clone();
+    let stage = toy("report", &[], move |ctx, _| ctx.diagnose(kind.clone()));
+    let mut budget = RequestBudget::default();
+    let schedule = one_pass(&[&stage], &mut budget);
+    let mut envs = envs(&[ActorRef::Player], &mut budget);
+    let mut run = RequestBudget::default();
+    schedule.run(&mut envs, &mut run).unwrap();
+    assert_eq!(main(&envs).diagnostics()[0].kind, reported);
+    assert!(run.used(Counter::Memory) >= 4096);
+    let limits = BudgetLimits::default().with(Counter::Memory, 4095);
     let err = schedule
         .run(&mut envs, &mut RequestBudget::new(limits))
         .unwrap_err();

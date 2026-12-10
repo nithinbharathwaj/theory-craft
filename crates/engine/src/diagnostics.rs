@@ -12,7 +12,7 @@ pub struct Diagnostic {
 }
 
 /// What a [`Diagnostic`] reports.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum DiagnosticKind {
     /// The build uses a mechanic the engine does not calculate, named as the stage's design note
@@ -21,4 +21,52 @@ pub enum DiagnosticKind {
         /// The mechanic.
         mechanic: &'static str,
     },
+    /// A mod line the engine could not turn into PoB's mods. PoB drops a line it cannot parse
+    /// too; a line the mod source has no answer for makes the results not PoB's.
+    ModLine {
+        /// Where the line comes from.
+        origin: LineOrigin,
+        /// The line, as parsed.
+        line: Box<str>,
+        /// What went wrong.
+        problem: LineProblem,
+    },
+}
+
+impl DiagnosticKind {
+    /// The heap bytes the kind holds, which reporting it reserves.
+    pub(crate) fn heap_bytes(&self) -> usize {
+        match self {
+            Self::Unsupported { .. } => 0,
+            Self::ModLine { line, .. } => line.len(),
+        }
+    }
+}
+
+/// Where a [`DiagnosticKind::ModLine`] line comes from.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum LineOrigin {
+    /// A custom modifier block, by its index in the config set.
+    Custom {
+        /// The block's index.
+        block: u32,
+    },
+    /// An allocated passive tree node's stat lines.
+    TreeNode {
+        /// The node's id.
+        node: u32,
+    },
+}
+
+/// Why a [`DiagnosticKind::ModLine`] line gave no mods.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum LineProblem {
+    /// The mod source has no answer for the line, so the engine cannot know PoB's.
+    NotInSource,
+    /// PoB parses no mod list from the line.
+    NotParsed,
+    /// PoB parses only part of the line, and drops it.
+    PartlyParsed,
 }
