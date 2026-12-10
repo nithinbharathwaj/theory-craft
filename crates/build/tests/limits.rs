@@ -1,4 +1,5 @@
-//! Local limit tests for hostile build codes and XML, on native and on WASM (Node).
+//! Local limit and request budget tests for hostile build codes and XML, on native and on WASM
+//! (Node).
 //!
 //! A counting global allocator measures the peak bytes held while each input is rejected. It
 //! counts only the thread inside `peak`, so tests running in parallel do not disturb each other.
@@ -14,9 +15,21 @@ use std::io::Write as _;
 
 use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE;
-use tc_build::{BuildError, Limits, Node, XmlFault, decode, encode, parse};
+use tc_build::{Build, BuildError, Element, Limits, Node, XmlFault, encode};
+use tc_core::RequestBudget;
+use tc_core::budget::{BudgetExceeded, BudgetLimits, Counter};
 #[cfg(target_arch = "wasm32")]
 use wasm_bindgen_test::wasm_bindgen_test as test;
+
+/// Decodes `code` with a default request budget, so only `limits` can stop it.
+fn decode(code: &str, limits: &Limits) -> Result<Vec<u8>, BuildError> {
+    tc_build::decode(code, limits, &mut RequestBudget::default())
+}
+
+/// Parses `xml` with a default request budget, so only `limits` can stop it.
+fn parse(xml: &[u8], limits: &Limits) -> Result<Element, BuildError> {
+    tc_build::parse(xml, limits, &mut RequestBudget::default())
+}
 
 struct Counting;
 
@@ -441,4 +454,188 @@ fn xml_size_cap_is_inclusive() {
     assert!(parse(xml.as_bytes(), &limits).is_ok());
     let err = parse(&[b' '; 1001], &limits).unwrap_err();
     assert!(matches!(err, BuildError::XmlTooLarge { max: 1000 }));
+}
+
+fn budget(counter: Counter, limit: u64) -> RequestBudget {
+    RequestBudget::new(BudgetLimits::default().with(counter, limit))
+}
+
+fn exceeded(err: BuildError) -> BudgetExceeded {
+    match err {
+        BuildError::BudgetExceeded(exceeded) => exceeded,
+        other => panic!("{other:?}"),
+    }
+}
+
+/// A build with `n` of each part the model copies from its input: allocated nodes, attribute
+/// overrides, weapon-set nodes and config inputs; and `lines` lines in a custom modifier block.
+fn big_build(n: usize, lines: usize) -> String {
+    let ids: Vec<String> = (1..=n).map(|id| id.to_string()).collect();
+    let ids = ids.join(",");
+    let inputs: String = (0..n)
+        .map(|i| format!(r#"<Input name="i{i}" string="value {i}"/>"#))
+        .collect();
+    let lines = "+1 to Strength\n".repeat(lines);
+    format!(
+        concat!(
+            r#"<PathOfBuilding2><Build level="50"/><Tree activeSpec="1">"#,
+            r#"<Spec treeVersion="0_5" classInternalId="1" ascendancyInternalId="" nodes="{ids}">"#,
+            r#"<Overrides><AttributeOverride strNodes="{ids}" dexNodes="" intNodes=""/></Overrides>"#,
+            r#"<WeaponSet1 nodes="{ids}"/></Spec></Tree>"#,
+            r#"<Config activeConfigSet="1"><ConfigSet id="1">{inputs}"#,
+            r#"<CustomModifierBlock enabled="true" title="A">{lines}</CustomModifierBlock>"#,
+            r#"</ConfigSet></Config></PathOfBuilding2>"#,
+        ),
+        ids = ids,
+        inputs = inputs,
+        lines = lines,
+    )
+}
+
+/// Decodes `code` and reads the build from it within `budget`, as a request imports a code.
+fn import(code: &str, budget: &mut RequestBudget) -> Result<Build, BuildError> {
+    let limits = Limits::default();
+    let xml = tc_build::decode(code, &limits, budget)?;
+    Build::from_xml(&xml, &limits, budget)
+}
+
+#[test]
+fn decode_charges_each_inflated_byte_and_stops_one_past_the_limit() {
+    let code = encode(&[b'x'; 1000]);
+    let budget = &mut budget(Counter::InflateBytes, 1000);
+    assert_eq!(
+        tc_build::decode(&code, &Limits::default(), budget)
+            .unwrap()
+            .len(),
+        1000
+    );
+    assert_eq!(budget.used(Counter::InflateBytes), 1000);
+    let budget = &mut self::budget(Counter::InflateBytes, 999);
+    let err = tc_build::decode(&code, &Limits::default(), budget).unwrap_err();
+    let want = BudgetExceeded {
+        stage: "import.code",
+        counter: Counter::InflateBytes,
+    };
+    assert_eq!(exceeded(err), want);
+    assert_eq!(budget.stage(), "request");
+}
+
+#[test]
+fn parse_charges_an_xml_node_per_tag_and_cdata_section() {
+    let xml = b"<a><b/>t<![CDATA[x]]><?pi?></a>";
+    let budget = &mut budget(Counter::XmlNodes, 5);
+    assert!(tc_build::parse(xml, &Limits::default(), budget).is_ok());
+    assert_eq!(budget.used(Counter::XmlNodes), 5);
+    let budget = &mut self::budget(Counter::XmlNodes, 4);
+    let err = tc_build::parse(xml, &Limits::default(), budget).unwrap_err();
+    let want = BudgetExceeded {
+        stage: "import.xml",
+        counter: Counter::XmlNodes,
+    };
+    assert_eq!(exceeded(err), want);
+}
+
+/// One import step run within a budget, its result dropped.
+type Step<'a> = &'a dyn Fn(&mut RequestBudget) -> Result<(), BuildError>;
+
+#[test]
+fn import_memory_is_charged_in_each_stage_that_allocates() {
+    let xml = big_build(10, 10);
+    let code = encode(xml.as_bytes());
+    let limits = Limits::default();
+    let decode: Step<'_> = &|budget| tc_build::decode(&code, &limits, budget).map(drop);
+    let parse: Step<'_> = &|budget| tc_build::parse(xml.as_bytes(), &limits, budget).map(drop);
+    let read: Step<'_> = &|budget| Build::from_xml(xml.as_bytes(), &limits, budget).map(drop);
+    let used = |step: Step<'_>| {
+        let budget = &mut RequestBudget::default();
+        step(budget).unwrap();
+        budget.used(Counter::Memory)
+    };
+    let (decoded, parsed, total) = (used(decode), used(parse), used(read));
+    assert!(
+        decoded > 0 && parsed > 0 && total > parsed,
+        "{decoded} {parsed} {total}"
+    );
+    let rows = [
+        (decode, decoded - 1, "import.code"),
+        (parse, parsed - 1, "import.xml"),
+        (read, parsed, "import.model"),
+    ];
+    for (step, limit, stage) in rows {
+        let budget = &mut budget(Counter::Memory, limit);
+        let want = BudgetExceeded {
+            stage,
+            counter: Counter::Memory,
+        };
+        assert_eq!(exceeded(step(budget).unwrap_err()), want);
+        assert!(budget.used(Counter::Memory) <= limit);
+    }
+}
+
+#[test]
+fn many_valid_elements_exhaust_xml_nodes_before_the_next_is_read() {
+    let xml = big_build(10_000, 10_000);
+    assert!(
+        tc_build::parse(
+            xml.as_bytes(),
+            &Limits::default(),
+            &mut RequestBudget::default()
+        )
+        .is_ok()
+    );
+    let budget = &mut budget(Counter::XmlNodes, 1000);
+    let (result, bytes) = peak(|| tc_build::parse(xml.as_bytes(), &Limits::default(), budget));
+    assert_eq!(exceeded(result.unwrap_err()).counter, Counter::XmlNodes);
+    assert_eq!(budget.used(Counter::XmlNodes), 1000);
+    let reserved = usize::try_from(budget.used(Counter::Memory)).unwrap();
+    assert!(
+        bytes <= reserved + IMPORT_OVERHEAD,
+        "peak {bytes}, reserved {reserved}"
+    );
+}
+
+/// What import may allocate beyond its reservations, whatever the input: the inflater's state
+/// and the parser's fixed buffers.
+const IMPORT_OVERHEAD: usize = 64 * KIB;
+
+/// Asserts that `read` within a default budget peaks below what it reserved plus
+/// [`IMPORT_OVERHEAD`], and that half or all but one byte of that reservation stops it with peak
+/// memory below the limit plus the overhead.
+fn assert_peak_within_reservations(
+    input: &str,
+    read: impl Fn(&mut RequestBudget) -> Result<Build, BuildError>,
+) {
+    let budget = &mut RequestBudget::default();
+    let (build, bytes) = peak(|| read(budget));
+    assert!(build.is_ok(), "{input}");
+    let reserved = usize::try_from(budget.used(Counter::Memory)).unwrap();
+    assert!(
+        bytes <= reserved + IMPORT_OVERHEAD,
+        "{input}: peak {bytes}, reserved {reserved}"
+    );
+    for limit in [reserved / 2, reserved - 1] {
+        let budget = &mut self::budget(Counter::Memory, u64::try_from(limit).unwrap());
+        let (result, bytes) = peak(|| read(budget));
+        assert_eq!(exceeded(result.unwrap_err()).counter, Counter::Memory);
+        assert!(
+            bytes <= limit + IMPORT_OVERHEAD,
+            "{input}: peak {bytes}, limit {limit}"
+        );
+    }
+}
+
+#[test]
+fn import_peak_stays_within_the_reserved_memory_plus_a_fixed_overhead() {
+    let inputs = [
+        ("many parts", big_build(8000, 8000)),
+        ("few parts", big_build(1000, 1000)),
+        ("long custom mods", big_build(10, 60_000)),
+    ];
+    for (input, xml) in &inputs {
+        assert_peak_within_reservations(input, |budget| {
+            Build::from_xml(xml.as_bytes(), &Limits::default(), budget)
+        });
+        let code = encode(xml.as_bytes());
+        assert_peak_within_reservations(input, |budget| import(&code, budget));
+    }
 }

@@ -17,6 +17,7 @@ planted-panic = []
 [dependencies]
 libfuzzer-sys = "0.4.13"
 tc-build = { path = "../crates/build" }
+tc-core = { path = "../crates/core" }
 
 [lints.clippy]
 unwrap_used = "deny"

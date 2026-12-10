@@ -10,9 +10,15 @@
 use std::fmt::Write as _;
 use std::mem::size_of;
 
-use tc_build::{BuildError, Element, Limits, Node, parse};
+use tc_build::{BuildError, Element, Limits, Node};
+use tc_core::RequestBudget;
 #[cfg(target_arch = "wasm32")]
 use wasm_bindgen_test::wasm_bindgen_test as test;
+
+/// Parses `xml` with a default request budget, so only `limits` can stop it.
+fn parse(xml: &[u8], limits: &Limits) -> Result<Element, BuildError> {
+    tc_build::parse(xml, limits, &mut RequestBudget::default())
+}
 
 /// Shows a parse result compactly: `name[key="value" …](child, …)`, text as a quoted string,
 /// an error as its `Debug` form.

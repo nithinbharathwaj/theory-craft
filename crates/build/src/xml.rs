@@ -19,11 +19,21 @@
 //! [`Limits::max_tree_bytes`] before it is allocated. Parsing therefore holds at most that much
 //! tree, plus a comment-free copy of the input (at most [`Limits::max_xml_bytes`]) when the input
 //! has comments, plus a fixed amount.
+//!
+//! The request budget is charged too, as stage `import.xml`: one [`Counter::XmlNodes`] before
+//! each tag or CDATA section is read, and memory before the comment-free copy, each tree
+//! allocation and each growth of a child or attribute list (its whole new buffer).
 
 use std::borrow::Cow;
 use std::mem::size_of;
 
+use tc_core::RequestBudget;
+use tc_core::budget::Counter;
+
 use crate::{BuildError, Limits, XmlFault};
+
+/// The stage [`parse`] names when it exhausts the request budget.
+const STAGE: &str = "import.xml";
 
 /// An XML element: its name, attributes in document order, and children.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -45,30 +55,50 @@ pub enum Node {
     Text(String),
 }
 
-/// Parses build XML into its root element, enforcing `limits`.
+/// Parses build XML into its root element, enforcing `limits` and charging `budget` as stage
+/// `import.xml`.
 ///
 /// # Errors
 ///
-/// A [`BuildError`] for oversized or malformed input; see its variants.
+/// A [`BuildError`] for oversized or malformed input, or an exhausted budget; see its variants.
 ///
 /// ```
-/// let root = tc_build::parse(b"<Build level=\"90\">\n x &amp; y \n</Build>", &Default::default())?;
+/// use tc_core::RequestBudget;
+///
+/// let xml = b"<Build level=\"90\">\n x &amp; y \n</Build>";
+/// let root = tc_build::parse(xml, &Default::default(), &mut RequestBudget::default())?;
 /// assert_eq!(root.attributes, [("level".to_owned(), "90".to_owned())]);
 /// assert_eq!(root.children, [tc_build::Node::Text("x & y".to_owned())]);
 /// # Ok::<(), tc_build::BuildError>(())
 /// ```
 // Behaviour reference: runtime/lua/xml.lua ParseXML @ 0ed218c5
 // Behaviour reference: src/Modules/Build.lua LoadDB § root element @ 0ed218c5
-pub fn parse(xml: &[u8], limits: &Limits) -> Result<Element, BuildError> {
+pub fn parse(
+    xml: &[u8],
+    limits: &Limits,
+    budget: &mut RequestBudget,
+) -> Result<Element, BuildError> {
     if xml.len() > limits.max_xml_bytes {
         return Err(BuildError::XmlTooLarge {
             max: limits.max_xml_bytes,
         });
     }
-    let text = strip_comments(xml);
-    let mut tree = TreeBuilder::new(limits);
+    let outer = budget.enter_stage(STAGE);
+    let parsed = read_tree(xml, limits, budget);
+    budget.enter_stage(outer);
+    parsed
+}
+
+fn read_tree(
+    xml: &[u8],
+    limits: &Limits,
+    budget: &mut RequestBudget,
+) -> Result<Element, BuildError> {
+    let text = strip_comments(xml, budget)?;
+    let mut tree = TreeBuilder::new(limits, budget);
     let mut rest: &[u8] = &text;
     while let Some((content, markup)) = split_once(rest, b"<") {
+        tree.budget.request.charge_iter(Counter::XmlNodes, 1)?;
         let content = trim(content);
         if let Some((cdata, tail)) = cdata_section(markup) {
             tree.text(content)?;
@@ -114,13 +144,20 @@ fn utf8(bytes: Vec<u8>) -> Result<String, BuildError> {
     String::from_utf8(bytes).map_err(|_| BuildError::InvalidUtf8)
 }
 
-/// Removes every `<!--…-->`; an unterminated comment and what follows it are kept.
+/// Removes every `<!--…-->`; an unterminated comment and what follows it are kept. A copy is
+/// reserved from `budget` before it is made.
 // Behaviour reference: runtime/lua/xml.lua ParseXML § strip comments @ 0ed218c5
-fn strip_comments(text: &[u8]) -> Cow<'_, [u8]> {
+fn strip_comments<'x>(
+    text: &'x [u8],
+    budget: &mut RequestBudget,
+) -> Result<Cow<'x, [u8]>, BuildError> {
     if split_once(text, b"<!--").is_none() {
-        return Cow::Borrowed(text);
+        return Ok(Cow::Borrowed(text));
     }
-    let mut out = Vec::with_capacity(text.len());
+    budget.reserve_bytes(text.len())?;
+    let mut out = Vec::new();
+    out.try_reserve_exact(text.len())
+        .map_err(|_| BuildError::OutOfMemory)?;
     let mut rest = text;
     while let Some((before, after)) = split_once(rest, b"<!--") {
         let Some((_, tail)) = split_once(after, b"-->") else {
@@ -130,7 +167,7 @@ fn strip_comments(text: &[u8]) -> Cow<'_, [u8]> {
         rest = tail;
     }
     out.extend_from_slice(rest);
-    Cow::Owned(out)
+    Ok(Cow::Owned(out))
 }
 
 /// Reads `![CDATA[…]]>` after a `<`, returning the content and what follows.
@@ -272,17 +309,20 @@ enum Root {
     Element(Element),
 }
 
-/// Tree memory charged so far, against [`Limits::max_tree_bytes`].
-struct TreeBudget {
+/// Tree memory charged so far, against [`Limits::max_tree_bytes`], and the request's budget,
+/// which reserves the same memory.
+struct TreeBudget<'b> {
     used: usize,
     max: usize,
+    request: &'b mut RequestBudget,
 }
 
-impl TreeBudget {
-    /// Charges `bytes`, failing if the total would pass the cap.
+impl TreeBudget<'_> {
+    /// Charges `bytes`, failing if the total would pass the cap or the request's memory.
     fn charge(&mut self, bytes: usize) -> Result<(), BuildError> {
         match self.used.checked_add(bytes) {
             Some(total) if total <= self.max => {
+                self.request.reserve_bytes(bytes)?;
                 self.used = total;
                 Ok(())
             }
@@ -290,11 +330,14 @@ impl TreeBudget {
         }
     }
 
-    /// Makes room for one more item in `vec`, charging the growth before allocating it.
+    /// Makes room for one more item in `vec`, charging the growth to the cap, and the whole new
+    /// buffer to the request, before allocating it.
     fn reserve_one<T>(&mut self, vec: &mut Vec<T>) -> Result<(), BuildError> {
         if vec.len() == vec.capacity() {
             let extra = vec.capacity().max(4);
             self.charge(extra.saturating_mul(size_of::<T>()))?;
+            let old = vec.capacity().saturating_mul(size_of::<T>());
+            self.request.reserve_bytes(old)?;
             vec.try_reserve_exact(extra)
                 .map_err(|_| BuildError::OutOfMemory)?;
         }
@@ -303,9 +346,9 @@ impl TreeBudget {
 }
 
 /// Builds the tree while counting against the limits; `'x` is the input's lifetime.
-struct TreeBuilder<'l, 'x> {
+struct TreeBuilder<'l, 'x, 'b> {
     limits: &'l Limits,
-    budget: TreeBudget,
+    budget: TreeBudget<'b>,
     /// Open elements of the root, outermost first; never longer than `limits.max_depth`.
     open: Vec<Element>,
     /// Names of the open elements of a later top-level element, which PoB2 discards. They are
@@ -321,13 +364,14 @@ struct TreeBuilder<'l, 'x> {
     raw_attributes: Vec<(&'x [u8], &'x [u8])>,
 }
 
-impl<'l, 'x> TreeBuilder<'l, 'x> {
-    fn new(limits: &'l Limits) -> Self {
+impl<'l, 'x, 'b> TreeBuilder<'l, 'x, 'b> {
+    fn new(limits: &'l Limits, request: &'b mut RequestBudget) -> Self {
         Self {
             limits,
             budget: TreeBudget {
                 used: 0,
                 max: limits.max_tree_bytes,
+                request,
             },
             open: Vec::new(),
             skipped: Vec::new(),

@@ -10,6 +10,7 @@ use tc_build::{
     AscendancyId, Attribute, Build, BuildError, ClassId, ConfigValue, LegacyId, Limits, NodeId,
     TreeVersion, WeaponSet,
 };
+use tc_core::RequestBudget;
 #[cfg(target_arch = "wasm32")]
 use wasm_bindgen_test::wasm_bindgen_test as test;
 
@@ -17,7 +18,11 @@ const SPEC: &str =
     r#"<Spec treeVersion="0_5" classInternalId="1" ascendancyInternalId="" nodes="1,2"/>"#;
 
 fn read(xml: &str) -> Result<Build, BuildError> {
-    Build::from_xml(xml.as_bytes(), &Limits::default())
+    Build::from_xml(
+        xml.as_bytes(),
+        &Limits::default(),
+        &mut RequestBudget::default(),
+    )
 }
 
 /// A build with level 50, the given `Tree` children and the given other sections.
@@ -33,7 +38,8 @@ fn fixture(id: &str) -> Build {
         "{}/../../tests/crosscheck/golden/L4/{id}/build.xml",
         env!("CARGO_MANIFEST_DIR")
     );
-    Build::from_xml(&std::fs::read(path).unwrap(), &Limits::default()).unwrap()
+    let xml = std::fs::read(path).unwrap();
+    Build::from_xml(&xml, &Limits::default(), &mut RequestBudget::default()).unwrap()
 }
 
 #[cfg(not(target_arch = "wasm32"))]
@@ -46,7 +52,7 @@ fn from_xml_every_l4_fixture_reads() {
     let mut read = 0;
     for entry in std::fs::read_dir(dir).unwrap() {
         let xml = std::fs::read(entry.unwrap().path().join("build.xml")).unwrap();
-        let build = Build::from_xml(&xml, &Limits::default());
+        let build = Build::from_xml(&xml, &Limits::default(), &mut RequestBudget::default());
         assert!(build.is_ok(), "{build:?}");
         read += 1;
     }
