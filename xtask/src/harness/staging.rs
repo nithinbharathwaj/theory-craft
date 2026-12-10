@@ -13,6 +13,7 @@ use anyhow::{Context, Result, ensure};
 use super::container::with_staged;
 use super::scripts::Arg;
 use super::{INPUT_ROOT, owner_is_dead, unique_name};
+use crate::crosscheck::inventory::Inventory;
 use crate::fixture::{self, Fixture};
 use crate::pob::PobLock;
 
@@ -78,16 +79,29 @@ impl StagedInput {
             Arg::Value(value) => Ok(value),
             Arg::Input(rel) => stage_input(&input_root, &rel, self.path()),
             Arg::Fixture(rel) => {
-                let text = fixture::read_text(open_input(&input_root, &rel)?)
-                    .with_context(|| format!("reading {}", rel.display()))?;
-                let id = rel.file_stem().and_then(|stem| stem.to_str()).unwrap_or("");
-                let fixture = Fixture::parse(root, &text, id)
-                    .with_context(|| format!("fixture {}", rel.display()))?;
+                let fixture = read_fixture(root, &input_root, &rel)?;
                 let json = rel.with_extension("json");
                 write_staged(self.path(), &json, &mut fixture.staged(lock).as_bytes())
             }
+            Arg::Fixtures => {
+                let mut lines = String::new();
+                for id in Inventory::load(root)?.active_l4() {
+                    let rel = PathBuf::from(format!("L4/{id}.toml"));
+                    lines += &read_fixture(root, &input_root, &rel)?.staged(lock);
+                    lines.push('\n');
+                }
+                write_staged(self.path(), Path::new("L4.jsonl"), &mut lines.as_bytes())
+            }
         }
     }
+}
+
+/// Reads and validates the L4 fixture at `input_root/rel`, named `<id>.toml`.
+fn read_fixture(root: &Path, input_root: &Path, rel: &Path) -> Result<Fixture> {
+    let text = fixture::read_text(open_input(input_root, rel)?)
+        .with_context(|| format!("reading {}", rel.display()))?;
+    let id = rel.file_stem().and_then(|stem| stem.to_str()).unwrap_or("");
+    Fixture::parse(root, &text, id).with_context(|| format!("fixture {}", rel.display()))
 }
 
 /// Removes `in-<pid>-<nanos>` and `out-<pid>-<nanos>` directories whose process is gone, e.g.
@@ -225,6 +239,25 @@ mod tests {
         );
         let missing = Arg::Fixture("L4/missing.toml".into());
         assert!(staged.stage(&repo, &lock, missing).is_err());
+    }
+
+    #[test]
+    fn stages_every_active_l4_fixture_as_one_json_line_each() {
+        let repo = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+        let lock = PobLock::load(&repo).unwrap();
+        let cache = TempDir::new().unwrap();
+        let staged = StagedInput::create(cache.path()).unwrap();
+        let path = staged.stage(&repo, &lock, Arg::Fixtures).unwrap();
+        assert_eq!(path, "/in/L4.jsonl");
+        let text = fs::read_to_string(staged.path().join("L4.jsonl")).unwrap();
+        let inventory = Inventory::load(&repo).unwrap();
+        let ids = inventory.active_l4();
+        assert_eq!(text.lines().count(), ids.len());
+        for (line, id) in text.lines().zip(ids) {
+            let rel = PathBuf::from(format!("L4/{id}.toml"));
+            let fixture = read_fixture(&repo, &repo.join(INPUT_ROOT), &rel).unwrap();
+            assert_eq!(line, fixture.staged(&lock));
+        }
     }
 
     #[test]
