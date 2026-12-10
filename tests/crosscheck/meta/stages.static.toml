@@ -2,7 +2,7 @@
 schema = "stages-static.v1"
 pob_commit = "0ed218c5477844352ee8b1465ae895a64245a6e1"
 files = ["Modules/CalcActiveSkill.lua", "Modules/CalcBase.lua", "Modules/CalcBreakdown.lua", "Modules/CalcDefence.lua", "Modules/CalcFormat.lua", "Modules/CalcOffence.lua", "Modules/CalcPerform.lua", "Modules/CalcSections.lua", "Modules/CalcSetup.lua", "Modules/CalcTools.lua", "Modules/CalcTriggers.lua", "Modules/Calcs.lua", "Data/Skills/SkillAssets.lua", "Data/Skills/act_dex.lua", "Data/Skills/act_int.lua", "Data/Skills/act_str.lua", "Data/Skills/minion.lua", "Data/Skills/other.lua", "Data/Skills/spectre.lua", "Data/Skills/sup_dex.lua", "Data/Skills/sup_int.lua", "Data/Skills/sup_str.lua", "Classes/ModDB.lua", "Classes/ModList.lua", "Classes/ModStore.lua", "Modules/Common.lua"]
-assigned_keys = 566
+assigned_keys = 572
 dynamic_assignments = 232
 
 [untraced]
@@ -112,6 +112,9 @@ dynamic_assignments = 232
 "/MineLayingTime" = ["Modules/CalcOffence.lua:1870"]
 "/MineThrowCount" = ["Modules/CalcOffence.lua:1863"]
 "/Minion" = ["Modules/CalcPerform.lua:1226"]
+"/Minion/BuffList" = ["Modules/Calcs.lua:923"]
+"/Minion/CombatList" = ["Modules/Calcs.lua:924"]
+"/Minion/CurseList" = ["Modules/Calcs.lua:925"]
 "/MinionRevivalSpeed" = ["Modules/CalcOffence.lua:1618"]
 "/NetEnergyShieldRegen" = ["Modules/CalcDefence.lua:3931", "Modules/CalcDefence.lua:4002"]
 "/NetLifeRegen" = ["Modules/CalcDefence.lua:3929", "Modules/CalcDefence.lua:4000"]

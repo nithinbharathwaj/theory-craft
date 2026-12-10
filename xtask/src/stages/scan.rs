@@ -1,5 +1,8 @@
 //! The token scan behind `stages scan`: assignments to keys of `output`, and functions that
 //! iterate or raw-access a table applied to an output table.
+//!
+//! Known limit: an output passed to some other function, which then iterates it, is not seen;
+//! only the functions of [`RAW_FUNCTIONS`] and [`RAW_LIBRARY`], and their local aliases, are.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -10,7 +13,8 @@ use crate::numerics::lexer::{Kind, Token};
 /// Names that hold an output table or a record of one: every alias PoB takes
 /// (`local output = actor.output`, `cfg.skillStats`) and the nested records the trace proxies.
 const OUTPUT_TABLES: &[&str] = &["output", "MainHand", "OffHand", "Minion", "skillStats"];
-/// Global functions that see a proxy as an empty table (crosscheck.md §7.1).
+/// Global functions that see a proxy as an empty table (crosscheck.md §7.1): Lua's, and the
+/// iterating helpers of PoB's `Modules/Common.lua`.
 const RAW_FUNCTIONS: &[&str] = &[
     "pairs",
     "ipairs",
@@ -22,18 +26,30 @@ const RAW_FUNCTIONS: &[&str] = &[
     "unpack",
     "copyTable",
     "wipeTable",
+    "prettyPrintTable",
+    "pairsSortByKey",
+    "tableDeepEquals",
+    "isValueInTable",
+    "pairsYield",
 ];
+/// Raw functions that read every argument as a table; the others read their first.
+const EVERY_ARGUMENT: &[&str] = &["rawequal", "tableDeepEquals"];
 /// Every member of this library sees a proxy as an empty table.
 const RAW_LIBRARY: &str = "table";
 /// Assignment operators, plain and compound.
 const ASSIGNMENTS: &[&str] = &["=", "+=", "-=", "*=", "/=", "%=", "^=", "..="];
+/// Tokens that continue a name chain: indexing, a method or a call.
+const CONTINUATIONS: &[&str] = &[".", "[", ":", "(", "?"];
+/// Tokens before which no statement can start, so a `,` list after them is not assignment targets.
+const NOT_A_STATEMENT_START: &[&str] = &["{", "(", "[", ",", "=", "return", "local", "in"];
 
 /// What the scanned chunks hold.
 #[derive(Debug, Default)]
 pub(super) struct Findings {
-    /// Typed path of each key assigned as `output.X` or `output["X"]` → `<file>:<line>` sites.
+    /// Typed path of each key assigned below `output` (`output.X`, `output["X"]`,
+    /// `output.MainHand.X`) → `<file>:<line>` sites.
     pub(super) assigned: BTreeMap<String, Vec<String>>,
-    /// Assignments `output[<expression>] = …` whose key is computed.
+    /// Assignments below `output` with a computed key (`output[k] = …`).
     pub(super) dynamic: u64,
     /// `<file>:<line>` of each iteration or raw access over an output table.
     pub(super) raw_access: Vec<String>,
@@ -41,31 +57,152 @@ pub(super) struct Findings {
 
 /// Scans the tokens of the chunk `file` into `findings`.
 pub(super) fn scan_chunk(file: &str, tokens: &[Token<'_>], findings: &mut Findings) {
-    let raw = raw_names(tokens);
+    let names = Names::of(tokens);
     for at in 0..tokens.len() {
         let site = || format!("{file}:{}", tokens.get(at).map_or(0, |t| t.line));
-        if is_name(tokens, at, "output") {
-            match assigned_key(tokens, at) {
-                Some(Assigned::Key(key)) => {
-                    let path = TypedPath::default().join(&CanonKey::Str(key));
-                    let sites = findings
-                        .assigned
-                        .entry(path.as_str().to_owned())
-                        .or_default();
+        if is_name(tokens, at, "output") && !is_symbol(tokens, at.wrapping_sub(1), &[":"]) {
+            match assigned_path(tokens, at) {
+                Some(Assigned::Path(path)) => {
+                    let sites = findings.assigned.entry(path).or_default();
                     sites.push(site());
                 }
                 Some(Assigned::Dynamic) => findings.dynamic += 1,
                 None => {}
             }
         }
-        if raw_call(tokens, at, &raw) || length_of_output(tokens, at) {
+        let raw = raw_call(tokens, at, &names)
+            || generic_for_over_output(tokens, at, &names)
+            || length_of_output(tokens, at, &names);
+        if raw {
             findings.raw_access.push(site());
         }
     }
 }
 
+/// The chunk's raw functions and output names: the defaults, plus local names bound to one.
+struct Names<'a> {
+    raw: BTreeSet<&'a str>,
+    outputs: BTreeSet<&'a str>,
+}
+
+impl<'a> Names<'a> {
+    /// The defaults and every local of a `local a, b = x, y` statement in the chunk whose value
+    /// is a raw function (`local t_insert = table.insert`) or a whole output table
+    /// (`local out = env.player.output`). A later local of the same name is not tracked apart.
+    fn of(tokens: &[Token<'a>]) -> Self {
+        let mut names = Self {
+            raw: RAW_FUNCTIONS.iter().copied().collect(),
+            outputs: OUTPUT_TABLES.iter().copied().collect(),
+        };
+        for at in 0..tokens.len() {
+            if is_name(tokens, at, "local") {
+                names.bind_locals(tokens, at + 1);
+            }
+        }
+        names
+    }
+
+    fn bind_locals(&mut self, tokens: &[Token<'a>], mut next: usize) {
+        let mut locals = Vec::new();
+        while let Some(Kind::Name(name)) = kind(tokens, next) {
+            locals.push(name);
+            next += 1;
+            if !is_symbol(tokens, next, &[","]) {
+                break;
+            }
+            next += 1;
+        }
+        if locals.is_empty() || !is_symbol(tokens, next, &["="]) {
+            return;
+        }
+        for local in locals {
+            next += 1;
+            if let Some(end) = self.raw_function(tokens, next) {
+                self.raw.insert(local);
+                next = end;
+            } else if let Some(end) = self.output_table(tokens, next) {
+                self.outputs.insert(local);
+                next = end;
+            } else {
+                return;
+            }
+            if !is_symbol(tokens, next, &[","]) {
+                return;
+            }
+        }
+    }
+
+    /// If a raw function (a name of `raw`, or `table.<member>`) is referenced at `at` as a value,
+    /// not called or indexed, the index just after it.
+    fn raw_function(&self, tokens: &[Token<'_>], at: usize) -> Option<usize> {
+        let end = self.raw_callee(tokens, at)?;
+        (!is_symbol(tokens, end, CONTINUATIONS)).then_some(end)
+    }
+
+    /// If a raw function name starts at `at`, the index just after it.
+    fn raw_callee(&self, tokens: &[Token<'_>], at: usize) -> Option<usize> {
+        if is_symbol(tokens, at.wrapping_sub(1), &[".", ":"]) {
+            return None;
+        }
+        match kind(tokens, at)? {
+            Kind::Name(lib) if lib == RAW_LIBRARY && is_symbol(tokens, at + 1, &["."]) => {
+                matches!(kind(tokens, at + 2), Some(Kind::Name(_))).then_some(at + 3)
+            }
+            Kind::Name(name) if self.raw.contains(name) => Some(at + 1),
+            _ => None,
+        }
+    }
+
+    /// If a whole output table starts at `at` (a name chain ending in an output name, or one in
+    /// parentheses), the index just after it.
+    fn output_table(&self, tokens: &[Token<'_>], at: usize) -> Option<usize> {
+        if is_symbol(tokens, at, &["("]) {
+            let end = self.output_table(tokens, at + 1)?;
+            return is_symbol(tokens, end, &[")"]).then_some(end + 1);
+        }
+        let (last, end) = name_chain(tokens, at)?;
+        (self.outputs.contains(last) && !is_symbol(tokens, end, CONTINUATIONS)).then_some(end)
+    }
+}
+
+/// The last name of a chain `a.b`, `a["b"]`, `a?.b` starting at `at`, and the index after it.
+/// A computed index (`a[k]`) ends the chain before it.
+fn name_chain<'a>(tokens: &[Token<'a>], mut at: usize) -> Option<(&'a str, usize)> {
+    let Some(Kind::Name(mut last)) = kind(tokens, at) else {
+        return None;
+    };
+    at += 1;
+    loop {
+        let safe = usize::from(is_symbol(tokens, at, &["?"]));
+        if is_symbol(tokens, at + safe, &["."])
+            && let Some(Kind::Name(name)) = kind(tokens, at + safe + 1)
+        {
+            last = name;
+            at += safe + 2;
+        } else if is_symbol(tokens, at + safe, &["["])
+            && let Some(Kind::Str(text)) = kind(tokens, at + safe + 1)
+            && is_symbol(tokens, at + safe + 2, &["]"])
+            && let Some(name) = literal(text)
+        {
+            last = name;
+            at += safe + 3;
+        } else {
+            return Some((last, at));
+        }
+    }
+}
+
+/// The text of a quoted string literal without escapes, or `None`.
+fn literal(text: &str) -> Option<&str> {
+    let inner = text
+        .strip_prefix('"')
+        .and_then(|t| t.strip_suffix('"'))
+        .or_else(|| text.strip_prefix('\'').and_then(|t| t.strip_suffix('\'')))?;
+    (!inner.contains('\\')).then_some(inner)
+}
+
 enum Assigned {
-    Key(String),
+    Path(String),
     Dynamic,
 }
 
@@ -78,38 +215,78 @@ fn is_name(tokens: &[Token<'_>], at: usize, name: &str) -> bool {
 }
 
 fn is_symbol(tokens: &[Token<'_>], at: usize, symbols: &[&str]) -> bool {
-    matches!(kind(tokens, at), Some(Kind::Symbol(s)) if symbols.contains(&s))
+    matches!(kind(tokens, at), Some(Kind::Symbol(s) | Kind::Name(s)) if symbols.contains(&s))
 }
 
-/// The key assigned by `output.X =` or `output["X"] =` at `at` (the `output` token), or a
-/// computed key's `output[…] =`.
-fn assigned_key(tokens: &[Token<'_>], at: usize) -> Option<Assigned> {
-    if is_symbol(tokens, at + 1, &["."])
-        && let Some(Kind::Name(key)) = kind(tokens, at + 2)
-        && is_symbol(tokens, at + 3, ASSIGNMENTS)
-    {
-        return Some(Assigned::Key(key.to_owned()));
+/// The typed path assigned below the `output` at `at`, as a target of a plain or compound
+/// assignment or of a multiple assignment (`output.A, output.B = …`); [`Assigned::Dynamic`]
+/// when a key on the way is computed.
+fn assigned_path(tokens: &[Token<'_>], at: usize) -> Option<Assigned> {
+    let mut path = Some(TypedPath::default());
+    let mut next = at + 1;
+    loop {
+        if is_symbol(tokens, next, &["."])
+            && let Some(Kind::Name(key)) = kind(tokens, next + 1)
+        {
+            path = path.map(|p| p.join(&CanonKey::Str(key.to_owned())));
+            next += 2;
+        } else if is_symbol(tokens, next, &["["]) {
+            let close = matching_bracket(tokens, next)?;
+            let key = match (kind(tokens, next + 1), close == next + 2) {
+                (Some(Kind::Str(text)), true) => literal(text).map(str::to_owned),
+                _ => None,
+            };
+            path = path.zip(key).map(|(p, key)| p.join(&CanonKey::Str(key)));
+            next = close + 1;
+        } else {
+            break;
+        }
     }
-    if !is_symbol(tokens, at + 1, &["["]) {
+    if next == at + 1 || !assignment_follows(tokens, at, next) {
         return None;
     }
-    if let Some(Kind::Str(text)) = kind(tokens, at + 2)
-        && is_symbol(tokens, at + 3, &["]"])
-        && is_symbol(tokens, at + 4, ASSIGNMENTS)
-    {
-        return Some(literal(text).map_or(Assigned::Dynamic, Assigned::Key));
-    }
-    let close = matching_bracket(tokens, at + 1)?;
-    is_symbol(tokens, close + 1, ASSIGNMENTS).then_some(Assigned::Dynamic)
+    Some(path.map_or(Assigned::Dynamic, |p| Assigned::Path(p.as_str().to_owned())))
 }
 
-/// The text of a quoted string literal without escapes, or `None`.
-fn literal(text: &str) -> Option<String> {
-    let inner = text
-        .strip_prefix('"')
-        .and_then(|t| t.strip_suffix('"'))
-        .or_else(|| text.strip_prefix('\'').and_then(|t| t.strip_suffix('\'')))?;
-    (!inner.contains('\\')).then(|| inner.to_owned())
+/// Whether the target ending before `next`, which starts at `start`, is assigned: an assignment
+/// operator follows, or a `,` list of further targets ending in `=`, in a statement.
+fn assignment_follows(tokens: &[Token<'_>], start: usize, mut next: usize) -> bool {
+    if is_symbol(tokens, next, ASSIGNMENTS) {
+        return true;
+    }
+    let mut first = start;
+    while first > 0 && is_symbol(tokens, first - 1, &["."]) {
+        first = first.saturating_sub(2);
+    }
+    if is_symbol(tokens, first.wrapping_sub(1), NOT_A_STATEMENT_START) {
+        return false;
+    }
+    while is_symbol(tokens, next, &[","]) {
+        let Some(end) = target_end(tokens, next + 1) else {
+            return false;
+        };
+        next = end;
+    }
+    is_symbol(tokens, next, &["="])
+}
+
+/// The index after a variable starting at `at`: a name chain with any computed indexes
+/// (`t[k].x`).
+fn target_end(tokens: &[Token<'_>], at: usize) -> Option<usize> {
+    let Some(Kind::Name(_)) = kind(tokens, at) else {
+        return None;
+    };
+    let mut next = at + 1;
+    loop {
+        if is_symbol(tokens, next, &["."]) && matches!(kind(tokens, next + 1), Some(Kind::Name(_)))
+        {
+            next += 2;
+        } else if is_symbol(tokens, next, &["["]) {
+            next = matching_bracket(tokens, next)? + 1;
+        } else {
+            return Some(next);
+        }
+    }
 }
 
 /// The index of the `]` closing the `[` at `open`.
@@ -130,105 +307,54 @@ fn matching_bracket(tokens: &[Token<'_>], open: usize) -> Option<usize> {
     None
 }
 
-/// [`RAW_FUNCTIONS`] and the local names bound to one of them or to a member of
-/// [`RAW_LIBRARY`] (`local t_insert = table.insert`), in a `local` statement anywhere in the
-/// chunk.
-fn raw_names<'a>(tokens: &[Token<'a>]) -> BTreeSet<&'a str> {
-    let mut names: BTreeSet<&str> = RAW_FUNCTIONS.iter().copied().collect();
-    for at in 0..tokens.len() {
-        if !is_name(tokens, at, "local") {
-            continue;
-        }
-        let mut locals = Vec::new();
-        let mut next = at + 1;
-        while let Some(Kind::Name(name)) = kind(tokens, next) {
-            locals.push(name);
-            next += 1;
-            if !is_symbol(tokens, next, &[","]) {
-                break;
-            }
-            next += 1;
-        }
-        if !is_symbol(tokens, next, &["="]) {
-            continue;
-        }
-        for local in locals {
-            next += 1;
-            let raw = match kind(tokens, next) {
-                Some(Kind::Name(lib))
-                    if lib == RAW_LIBRARY && is_symbol(tokens, next + 1, &["."]) =>
-                {
-                    next += 2;
-                    true
-                }
-                Some(Kind::Name(name)) => names.contains(name),
-                _ => false,
-            };
-            next += 1;
-            let plain = matches!(kind(tokens, next), None | Some(Kind::Name(_)))
-                || is_symbol(tokens, next, &[",", ";", ")"]);
-            if raw && plain {
-                names.insert(local);
-            }
-            if !is_symbol(tokens, next, &[","]) {
-                break;
-            }
-        }
-    }
-    names
+/// Whether `at` starts a call of a raw function with a whole output table as its first argument,
+/// or as any argument of one of [`EVERY_ARGUMENT`].
+fn raw_call(tokens: &[Token<'_>], at: usize, names: &Names<'_>) -> bool {
+    let Some(open) = names.raw_callee(tokens, at) else {
+        return false;
+    };
+    let every =
+        matches!(kind(tokens, at), Some(Kind::Name(name)) if EVERY_ARGUMENT.contains(&name));
+    let read = if every { usize::MAX } else { 1 };
+    is_symbol(tokens, open, &["("])
+        && arguments(tokens, open)
+            .into_iter()
+            .take(read)
+            .any(|arg| names.output_table(tokens, arg).is_some())
 }
 
-/// Whether `at` starts a call of a raw function (a name of `raw`, or `table.<member>`) whose
-/// first argument is a whole output table.
-fn raw_call(tokens: &[Token<'_>], at: usize, raw: &BTreeSet<&str>) -> bool {
-    if is_symbol(tokens, at.wrapping_sub(1), &[".", ":"]) {
-        return false;
+/// The start of each argument of the call whose `(` is at `open`.
+fn arguments(tokens: &[Token<'_>], open: usize) -> Vec<usize> {
+    let mut starts = vec![open + 1];
+    let mut depth = 0_usize;
+    for (at, token) in tokens.iter().enumerate().skip(open) {
+        match token.kind {
+            Kind::Symbol("(" | "[" | "{") => depth += 1,
+            Kind::Symbol(")" | "]" | "}") => {
+                depth = depth.saturating_sub(1);
+                if depth == 0 {
+                    break;
+                }
+            }
+            Kind::Symbol(",") if depth == 1 => starts.push(at + 1),
+            _ => {}
+        }
     }
-    let open = match kind(tokens, at) {
-        Some(Kind::Name(lib)) if lib == RAW_LIBRARY && is_symbol(tokens, at + 1, &["."]) => at + 3,
-        Some(Kind::Name(name)) if raw.contains(name) => at + 1,
-        _ => return false,
-    };
-    is_symbol(tokens, open, &["("])
-        && output_chain(tokens, open + 1).is_some_and(|end| is_symbol(tokens, end, &[",", ")"]))
+    starts
+}
+
+/// Whether `at` is the `in` of a generic `for` whose iterator is a raw function given an output
+/// table: `for k, v in next, output do`.
+fn generic_for_over_output(tokens: &[Token<'_>], at: usize, names: &Names<'_>) -> bool {
+    is_name(tokens, at, "in")
+        && names.raw_function(tokens, at + 1).is_some_and(|end| {
+            is_symbol(tokens, end, &[","]) && names.output_table(tokens, end + 1).is_some()
+        })
 }
 
 /// Whether `at` is a `#` applied to a whole output table.
-fn length_of_output(tokens: &[Token<'_>], at: usize) -> bool {
-    is_symbol(tokens, at, &["#"])
-        && output_chain(tokens, at + 1)
-            .is_some_and(|end| !is_symbol(tokens, end, &[".", "[", "(", ":", "?"]))
-}
-
-/// If a name chain (`a.b`, `a["b"]`, `a?.b`) starting at `at` ends in one of
-/// [`OUTPUT_TABLES`], the index just after it.
-fn output_chain(tokens: &[Token<'_>], mut at: usize) -> Option<usize> {
-    let Some(Kind::Name(mut last)) = kind(tokens, at) else {
-        return None;
-    };
-    at += 1;
-    loop {
-        let safe = usize::from(is_symbol(tokens, at, &["?"]));
-        if is_symbol(tokens, at + safe, &["."])
-            && let Some(Kind::Name(name)) = kind(tokens, at + safe + 1)
-        {
-            last = name;
-            at += safe + 2;
-        } else if is_symbol(tokens, at + safe, &["["])
-            && let Some(Kind::Str(text)) = kind(tokens, at + safe + 1)
-            && is_symbol(tokens, at + safe + 2, &["]"])
-        {
-            last = OUTPUT_TABLES
-                .iter()
-                .find(|name| literal(text).as_deref() == Some(**name))
-                .copied()
-                .unwrap_or("");
-            at += safe + 3;
-        } else {
-            break;
-        }
-    }
-    OUTPUT_TABLES.contains(&last).then_some(at)
+fn length_of_output(tokens: &[Token<'_>], at: usize, names: &Names<'_>) -> bool {
+    is_symbol(tokens, at, &["#"]) && names.output_table(tokens, at + 1).is_some()
 }
 
 #[cfg(test)]
@@ -242,22 +368,27 @@ mod tests {
         findings
     }
 
+    fn assigned(findings: &Findings) -> Vec<(&str, Vec<&str>)> {
+        findings
+            .assigned
+            .iter()
+            .map(|(path, sites)| (path.as_str(), sites.iter().map(String::as_str).collect()))
+            .collect()
+    }
+
     #[test]
     fn scan_chunk_records_assigned_keys_with_their_sites() {
         let src = "output.Life = 1\nenv.player.output['Mana'] = 2\noutput.Life += 3\n\
-                   output['a/b'] = 4\nx = output.Life == 1\nlocal t = { output = 1 }";
+                   output['a/b'] = 4\nx = output.Life == 1\nlocal t = { output = 1 }\n\
+                   output.Minion.Life = 7\nf(output.Life, output.Mana)";
         let findings = scan(src);
-        let paths: Vec<(&str, &[String])> = findings
-            .assigned
-            .iter()
-            .map(|(path, sites)| (path.as_str(), sites.as_slice()))
-            .collect();
         assert_eq!(
-            paths,
+            assigned(&findings),
             [
-                ("/Life", &["M.lua:1".to_owned(), "M.lua:3".to_owned()][..]),
-                ("/Mana", &["M.lua:2".to_owned()][..]),
-                ("/a~1b", &["M.lua:4".to_owned()][..]),
+                ("/Life", vec!["M.lua:1", "M.lua:3"]),
+                ("/Mana", vec!["M.lua:2"]),
+                ("/Minion/Life", vec!["M.lua:7"]),
+                ("/a~1b", vec!["M.lua:4"]),
             ]
         );
         assert_eq!(findings.dynamic, 0);
@@ -265,35 +396,71 @@ mod tests {
     }
 
     #[test]
-    fn scan_chunk_counts_computed_keys_as_dynamic() {
-        let findings =
-            scan("output[k .. 'Min'] = 1\noutput[t[1]] = 2\noutput['a\\\\b'] = 3\nx = output[k]");
-        assert!(findings.assigned.is_empty());
-        assert_eq!(findings.dynamic, 3);
+    fn scan_chunk_records_every_target_of_a_multiple_assignment() {
+        let findings = scan(
+            "x = 1\noutput.A, output.B = 1, 2\nlocal t = { output.C, d = 1 }\n\
+             output.D, t[k].x = 3, 4\nt[k], output.E = 5, 6",
+        );
+        assert_eq!(
+            assigned(&findings),
+            [
+                ("/A", vec!["M.lua:2"]),
+                ("/B", vec!["M.lua:2"]),
+                ("/D", vec!["M.lua:4"]),
+                ("/E", vec!["M.lua:5"]),
+            ]
+        );
     }
 
     #[test]
-    fn scan_chunk_finds_iteration_and_raw_access_over_outputs() {
-        let src = "for k in pairs(output) do end\n\
-                   local t_insert = table.insert\nt_insert(env.player.output, 1)\n\
-                   n = #actor.output.MainHand\nrawget(cfg.skillStats, 'x')\n\
-                   table.sort(output?.OffHand)\nlocal p, q = next, 1\np(output['Minion'], k)\n\
-                   copyTable(output)";
+    fn scan_chunk_counts_computed_keys_as_dynamic() {
+        let src = "output[k .. 'Min'] = 1\noutput[t[1]] = 2\noutput['a\\\\b'] = 3\n\
+                   output.MainHand[k] = 4\nx = output[k]";
         let findings = scan(src);
-        let lines: Vec<&str> = findings.raw_access.iter().map(String::as_str).collect();
-        assert_eq!(
-            lines,
-            [
-                "M.lua:1", "M.lua:3", "M.lua:4", "M.lua:5", "M.lua:6", "M.lua:8", "M.lua:9"
-            ]
-        );
+        assert!(findings.assigned.is_empty());
+        assert_eq!(findings.dynamic, 4);
+    }
+
+    /// Each snippet holds one iteration or raw access over an output table.
+    const RAW_ACCESS: &[&str] = &[
+        "for k in pairs(output) do end",
+        "local t_insert = table.insert\nt_insert(env.player.output, 1)",
+        "n = #actor.output.MainHand",
+        "rawget(cfg.skillStats, 'x')",
+        "table.sort(output?.OffHand)",
+        "local p, q = next, 1\np(output['Minion'], k)",
+        "copyTable(output)",
+        "for k, v in next, output do end",
+        "for k, v in pairs(output or {}) do end",
+        "local out = env.player.output\nfor k in pairs(out) do end",
+        "n = #(output)",
+        "prettyPrintTable(output)",
+        "for k in pairsSortByKey(output) do end",
+        "x = tableDeepEquals(a, output)",
+        "x = isValueInTable(output.MainHand, 1)",
+        "for k in pairsYield(output) do end",
+        "x = #output > 0",
+    ];
+
+    #[test]
+    fn scan_chunk_finds_iteration_and_raw_access_over_outputs() {
+        for src in RAW_ACCESS {
+            let findings = scan(src);
+            assert_eq!(
+                findings.raw_access.len(),
+                1,
+                "{src}: {:?}",
+                findings.raw_access
+            );
+        }
     }
 
     #[test]
     fn scan_chunk_allows_access_through_an_output_and_unrelated_names() {
         let src = "t_insert(output[k .. 'WarningList'], v)\nfor _ in pairs(output.SkillDPS) do end\n\
                    n = #output.List\nfoo.pairs(output)\nself:pairs(output)\nlocal q = next(x)\n\
-                   q(output)\nx = pairs(outputs)";
+                   q(output)\nx = pairs(outputs)\nlocal out = output.List\nfor _ in pairs(out) do end\n\
+                   for k, v in next, list do end\nt_insert(list, output)";
         let findings = scan(src);
         assert!(findings.raw_access.is_empty(), "{:?}", findings.raw_access);
     }
