@@ -15,7 +15,7 @@ const PATH: &str = "tests/crosscheck/fixtures-inventory/fixtures.toml";
 /// The fixture inventory.
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub(super) struct Inventory {
+pub(crate) struct Inventory {
     schema: String,
     #[serde(rename = "fixture", default)]
     fixtures: Vec<Entry>,
@@ -44,7 +44,7 @@ enum Status {
 
 impl Inventory {
     /// Reads and checks the repository's inventory.
-    pub(super) fn load(root: &Path) -> Result<Self> {
+    pub(crate) fn load(root: &Path) -> Result<Self> {
         let text =
             fs::read_to_string(root.join(PATH)).with_context(|| format!("reading {PATH}"))?;
         Self::parse(&text).with_context(|| format!("parsing {PATH}"))
@@ -75,7 +75,7 @@ impl Inventory {
     }
 
     /// The ids of the active L4 fixtures, in byte order.
-    pub(super) fn active_l4(&self) -> BTreeSet<&str> {
+    pub(crate) fn active_l4(&self) -> BTreeSet<&str> {
         self.fixtures
             .iter()
             .filter(|entry| entry.level == Level::L4 && entry.status == Status::Active)

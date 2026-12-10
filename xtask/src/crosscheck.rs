@@ -2,7 +2,7 @@
 //! installs the L4 goldens and their manifest (docs/design/crosscheck.md §5.4), checks the
 //! producer manifest and proves that producers reproduce their outputs (§10). `HOST_PRODUCERS` is the registry of every artefact-writing host command.
 
-mod inventory;
+pub(crate) mod inventory;
 mod manifest;
 mod producers;
 mod regen;
