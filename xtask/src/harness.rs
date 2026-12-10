@@ -27,8 +27,8 @@ use relay::LIVE_LIMITS;
 use scripts::{Allowlist, Kind};
 use staging::StagedInput;
 
-/// Path arguments are files under this directory of the repository.
-const INPUT_ROOT: &str = "tests/crosscheck/fixtures";
+/// Path and fixture arguments are files under this directory of the repository.
+pub const INPUT_ROOT: &str = "tests/crosscheck/fixtures";
 /// The selftest's stdout cap; busted prints one line per test.
 const SELFTEST_STDOUT_CAP: u64 = 64 << 20;
 /// Shortens the batch timeout (seconds, at most the default); used by the Docker smoke tests.
@@ -46,10 +46,11 @@ pub fn run(root: &Path, script: &str, args: &[&str]) -> Result<()> {
     let allowlist = Allowlist::parse(&text)?;
     let (entry, args) = allowlist.resolve(script, args)?;
     container::install_signal_handler()?;
+    let lock = PobLock::load(root)?;
     let staged = StagedInput::create(root)?;
     let args = args
         .into_iter()
-        .map(|arg| staged.stage(&root.join(INPUT_ROOT), arg))
+        .map(|arg| staged.stage(root, &lock, arg))
         .collect::<Result<Vec<_>>>()?;
     let invocation = Invocation::Script {
         kind: entry.kind,
@@ -61,7 +62,7 @@ pub fn run(root: &Path, script: &str, args: &[&str]) -> Result<()> {
         Kind::Batch => timeout + IN_CONTAINER_GRACE,
         Kind::Live => entry.session_cap(),
     };
-    let container = prepare(root, &staged, &invocation, limit)?;
+    let container = prepare(root, &lock, &staged, &invocation, limit)?;
     if entry.kind == Kind::Live {
         return container.relay(LIVE_LIMITS);
     }
@@ -96,9 +97,10 @@ pub fn selftest(root: &Path) -> Result<()> {
         .canonicalize()
         .context("resolving the repository root")?;
     container::install_signal_handler()?;
+    let lock = PobLock::load(root)?;
     let staged = StagedInput::create(root)?;
     let limit = BATCH_TIMEOUT + IN_CONTAINER_GRACE;
-    let container = prepare(root, &staged, &Invocation::Selftest, limit)?;
+    let container = prepare(root, &lock, &staged, &Invocation::Selftest, limit)?;
     let read = |stdout| read_capped(stdout, SELFTEST_STDOUT_CAP);
     let (status, stdout) = container.run_to_end(BATCH_TIMEOUT, STDERR_CAP, read)?;
     let stdout = printable(&stdout);
@@ -166,11 +168,11 @@ fn batch_timeout() -> Result<Duration> {
 /// itself after `limit`. Docker is first called after every check has passed.
 fn prepare(
     root: &Path,
+    lock: &PobLock,
     staged: &StagedInput,
     invocation: &Invocation,
     limit: Duration,
 ) -> Result<Container> {
-    let lock = PobLock::load(root)?;
     let checkout = lock.checkout(root);
     ensure!(
         checkout.is_dir(),

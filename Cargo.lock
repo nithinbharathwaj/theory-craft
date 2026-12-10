@@ -1327,6 +1327,7 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2",
+ "tc-core",
  "tc-crosscheck",
  "tempfile",
  "toml",

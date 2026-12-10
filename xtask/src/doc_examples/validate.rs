@@ -1,26 +1,17 @@
 //! Validates one example's documents against its JSON Schema.
 
-use anyhow::{Context, Result, anyhow, ensure};
-use serde_json::{Map, Number, Value};
+use anyhow::{Context, Result, ensure};
+use serde_json::Value;
 
 use super::extract::{Example, Format};
+use crate::schema::{Schema, toml_to_json};
 
 /// Fails unless every document in `example` satisfies `schema`, with `format` keywords enforced.
 pub(super) fn validate(schema: &str, example: &Example) -> Result<()> {
-    let schema: Value = serde_json::from_str(schema).context("schema is not JSON")?;
-    let validator = jsonschema::options()
-        .should_validate_formats(true)
-        .build(&schema)
-        .map_err(|err| anyhow!("schema is not a valid JSON Schema: {err}"))?;
-    let errors: Vec<String> = parse_documents(example)?
-        .iter()
-        .flat_map(|doc| validator.iter_errors(doc).map(|err| err.to_string()))
-        .collect();
-    ensure!(
-        errors.is_empty(),
-        "example is invalid: {}",
-        errors.join("; ")
-    );
+    let schema = Schema::compile(&example.key.schema, schema)?;
+    for doc in parse_documents(example)? {
+        schema.validate(&doc).context("example is invalid")?;
+    }
     Ok(())
 }
 
@@ -39,28 +30,6 @@ fn parse_documents(example: &Example) -> Result<Vec<Value>> {
     };
     ensure!(!documents.is_empty(), "example is empty");
     Ok(documents)
-}
-
-/// Converts TOML to JSON; datetimes become their RFC 3339 text so `format: date-time` applies.
-fn toml_to_json(value: toml::Value) -> Result<Value> {
-    Ok(match value {
-        toml::Value::String(text) => Value::String(text),
-        toml::Value::Integer(int) => Value::from(int),
-        toml::Value::Float(float) => {
-            Value::Number(Number::from_f64(float).context("non-finite float has no JSON form")?)
-        }
-        toml::Value::Boolean(flag) => Value::Bool(flag),
-        toml::Value::Datetime(datetime) => Value::String(datetime.to_string()),
-        toml::Value::Array(items) => {
-            Value::Array(items.into_iter().map(toml_to_json).collect::<Result<_>>()?)
-        }
-        toml::Value::Table(table) => Value::Object(
-            table
-                .into_iter()
-                .map(|(key, value)| Ok((key, toml_to_json(value)?)))
-                .collect::<Result<Map<_, _>>>()?,
-        ),
-    })
 }
 
 #[cfg(test)]

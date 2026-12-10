@@ -66,6 +66,7 @@ pub enum Kind {
 enum ArgSpec {
     Id { name: String },
     Path { name: String },
+    Fixture { name: String },
     Int { name: String, min: i64, max: i64 },
 }
 
@@ -76,6 +77,9 @@ pub enum Arg {
     Value(String),
     /// A relative input path: staged under `/in` and passed as `/in/<path>`.
     Input(PathBuf),
+    /// A relative path to an L4 fixture `<id>.toml`: validated, and staged as its JSON form
+    /// (docs/design/crosscheck.md §4.1).
+    Fixture(PathBuf),
 }
 
 impl Allowlist {
@@ -136,14 +140,14 @@ impl ArgSpec {
                 ensure!(is_id(arg), "{name}: {arg:?} is not an id");
                 Ok(Arg::Value(arg.to_owned()))
             }
-            Self::Path { name } => {
-                let path = Path::new(arg);
-                let plain = path.components().all(|c| matches!(c, Component::Normal(_)));
+            Self::Path { name } => plain_path(name, arg).map(Arg::Input),
+            Self::Fixture { name } => {
+                let path = plain_path(name, arg)?;
                 ensure!(
-                    plain && !arg.is_empty(),
-                    "{name}: {arg:?} is not a plain relative path"
+                    path.extension().is_some_and(|ext| ext == "toml"),
+                    "{name}: {arg:?} is not a .toml fixture"
                 );
-                Ok(Arg::Input(path.to_path_buf()))
+                Ok(Arg::Fixture(path))
             }
             Self::Int { name, min, max } => {
                 let value: i64 = arg.parse().with_context(|| format!("{name}: {arg:?}"))?;
@@ -155,6 +159,16 @@ impl ArgSpec {
             }
         }
     }
+}
+
+fn plain_path(name: &str, arg: &str) -> Result<PathBuf> {
+    let path = Path::new(arg);
+    let plain = path.components().all(|c| matches!(c, Component::Normal(_)));
+    ensure!(
+        plain && !arg.is_empty(),
+        "{name}: {arg:?} is not a plain relative path"
+    );
+    Ok(path.to_path_buf())
 }
 
 /// `^[a-z0-9][a-z0-9._-]{0,63}$`
@@ -179,6 +193,10 @@ mod tests {
             { name = "input", type = "path" },
             { name = "seed", type = "int", min = 0, max = 100 },
         ]
+
+        [scripts.scenario]
+        kind = "batch"
+        args = [{ name = "fixture", type = "fixture" }]
     "#;
 
     fn resolve(name: &str, args: &[&str]) -> Result<Vec<Arg>> {
@@ -219,6 +237,17 @@ mod tests {
     fn rejects_invalid_paths() {
         for path in ["", "/etc/passwd", "../x", "a/../../x", "./x", "a/./b/.."] {
             assert!(resolve("golden", &["a", path, "1"]).is_err(), "{path:?}");
+        }
+    }
+
+    #[test]
+    fn fixture_arguments_are_plain_relative_toml_paths() {
+        assert_eq!(
+            resolve("scenario", &["L4/a.toml"]).unwrap(),
+            [Arg::Fixture("L4/a.toml".into())]
+        );
+        for path in ["L4/a.json", "L4/a", "../L4/a.toml", "/L4/a.toml", ""] {
+            assert!(resolve("scenario", &[path]).is_err(), "{path:?}");
         }
     }
 

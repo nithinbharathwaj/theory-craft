@@ -4,7 +4,7 @@
 //! move into place.
 
 use std::fs::{self, File, OpenOptions};
-use std::io;
+use std::io::{self, Read};
 use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 
@@ -12,7 +12,9 @@ use anyhow::{Context, Result, ensure};
 
 use super::container::with_staged;
 use super::scripts::Arg;
-use super::{owner_is_dead, unique_name};
+use super::{INPUT_ROOT, owner_is_dead, unique_name};
+use crate::fixture::Fixture;
+use crate::pob::PobLock;
 
 /// A fresh directory under the repository's `.cache/staged`, removed on drop and on
 /// SIGINT/SIGTERM.
@@ -67,11 +69,25 @@ impl StagedInput {
         self.0.path()
     }
 
-    /// Copies an input file from under `input_root` into the staged directory.
-    pub(crate) fn stage(&self, input_root: &Path, arg: Arg) -> Result<String> {
+    /// Stages an input argument from under the repository's fixture directory: a file as it
+    /// is, a fixture as its JSON form (docs/design/crosscheck.md §4.1). Returns the argument the
+    /// script receives.
+    pub(crate) fn stage(&self, root: &Path, lock: &PobLock, arg: Arg) -> Result<String> {
+        let input_root = root.join(INPUT_ROOT);
         match arg {
             Arg::Value(value) => Ok(value),
-            Arg::Input(rel) => stage_input(input_root, &rel, self.path()),
+            Arg::Input(rel) => stage_input(&input_root, &rel, self.path()),
+            Arg::Fixture(rel) => {
+                let mut text = String::new();
+                open_input(&input_root, &rel)?
+                    .read_to_string(&mut text)
+                    .with_context(|| format!("reading {}", rel.display()))?;
+                let id = rel.file_stem().and_then(|stem| stem.to_str()).unwrap_or("");
+                let fixture = Fixture::parse(root, &text, id)
+                    .with_context(|| format!("fixture {}", rel.display()))?;
+                let json = rel.with_extension("json");
+                write_staged(self.path(), &json, &mut fixture.staged(lock).as_bytes())
+            }
         }
     }
 }
@@ -99,9 +115,15 @@ fn remove_stale(parent: &Path) -> Result<()> {
     Ok(())
 }
 
-/// Copies `input_root/rel` to `staged/rel` and returns its container path. The source must
-/// resolve inside `input_root`, and it is opened without following a final symlink.
+/// Copies `input_root/rel` to `staged/rel` and returns its container path.
 fn stage_input(input_root: &Path, rel: &Path, staged: &Path) -> Result<String> {
+    let mut file = open_input(input_root, rel)?;
+    write_staged(staged, rel, &mut file)
+}
+
+/// Opens the input file `input_root/rel`. It must resolve inside `input_root`, and it is opened
+/// without following a final symlink.
+fn open_input(input_root: &Path, rel: &Path) -> Result<File> {
     let input_root = input_root
         .canonicalize()
         .with_context(|| format!("resolving {}", input_root.display()))?;
@@ -115,7 +137,7 @@ fn stage_input(input_root: &Path, rel: &Path, staged: &Path) -> Result<String> {
         rel.display(),
         input_root.display()
     );
-    let mut file = OpenOptions::new()
+    let file = OpenOptions::new()
         .read(true)
         .custom_flags(libc::O_NOFOLLOW)
         .open(&source)
@@ -125,12 +147,17 @@ fn stage_input(input_root: &Path, rel: &Path, staged: &Path) -> Result<String> {
         "input {} is not a file",
         rel.display()
     );
+    Ok(file)
+}
+
+/// Writes `content` to `staged/rel` and returns its container path, `/in/<rel>`.
+fn write_staged(staged: &Path, rel: &Path, content: &mut impl Read) -> Result<String> {
     let dest = staged.join(rel);
     if let Some(parent) = dest.parent() {
         fs::create_dir_all(parent).with_context(|| format!("creating {}", parent.display()))?;
     }
     let mut copy = File::create(&dest).with_context(|| format!("creating {}", dest.display()))?;
-    io::copy(&mut file, &mut copy).with_context(|| format!("staging {}", rel.display()))?;
+    io::copy(content, &mut copy).with_context(|| format!("staging {}", rel.display()))?;
     Ok(format!("/in/{}", rel.display()))
 }
 
@@ -181,6 +208,25 @@ mod tests {
             fs::read_to_string(staged.path().join("l4/a.toml")).unwrap(),
             "id = 1\n"
         );
+    }
+
+    #[test]
+    fn stages_a_fixture_as_its_json_form() {
+        let repo = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+        let lock = PobLock::load(&repo).unwrap();
+        let cache = TempDir::new().unwrap();
+        let staged = StagedInput::create(cache.path()).unwrap();
+        let arg = Arg::Fixture("L4/empty-warrior-l1.toml".into());
+        let path = staged.stage(&repo, &lock, arg).unwrap();
+        assert_eq!(path, "/in/L4/empty-warrior-l1.json");
+        let text = fs::read_to_string(repo.join(INPUT_ROOT).join("L4/empty-warrior-l1.toml"));
+        let fixture = Fixture::parse(&repo, &text.unwrap(), "empty-warrior-l1").unwrap();
+        assert_eq!(
+            fs::read_to_string(staged.path().join("L4/empty-warrior-l1.json")).unwrap(),
+            fixture.staged(&lock)
+        );
+        let missing = Arg::Fixture("L4/missing.toml".into());
+        assert!(staged.stage(&repo, &lock, missing).is_err());
     }
 
     #[test]
