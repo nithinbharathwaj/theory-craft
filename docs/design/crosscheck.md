@@ -2151,13 +2151,18 @@ jobs**. Re-running only the failed jobs mixes attempts, and `evaluate` rejects i
 
 **Events.** The gate runs on `opened`, `synchronize`, `reopened` and `edited`; an `edited` event
 runs the jobs only when it changes the base branch, and a title or body edit gets its own
-concurrency group so it cancels nothing.
+concurrency group so it cancels nothing. The repository's Actions event policy "Allow
+pull_request_target for crosscheck-gate only" (enforcement active) allows `pull_request_target`
+only for the workflow path `.github/workflows/crosscheck-gate.yml`, so no other workflow can run
+on that trigger.
 
 **Author environments.** `build-candidate` and `coverage-candidate` run in the environment
 `gate-trusted` when the PR author is an `OWNER`, `MEMBER` or `COLLABORATOR`, and in `gate-external`
-otherwise. Neither holds secrets. `gate-external` has a required reviewer, so a maintainer reads an
-outside PR before its code runs at all; `gate-trusted` has none. Maintainers create both in the
-repository settings.
+otherwise. Both exist in the repository settings, hold no secrets, and allow deployments only from
+`main`, the branch a `pull_request_target` run is on. `gate-external` has the maintainer as a
+required reviewer, so a maintainer reads an outside PR before its code runs at all; `gate-trusted`
+has no reviewer. The workflow names them exactly; a renamed environment would be created anew
+without its reviewer.
 
 **Artifacts.** Any job, including a PR-code job, can upload and delete artifacts of its run through
 the runner's token, and the outputs of a PR-code job are attacker-chosen. So:
