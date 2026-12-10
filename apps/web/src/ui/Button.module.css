@@ -80,6 +80,8 @@
 
 @media (forced-colors: active) {
   .button {
+    color: ButtonText;
+    background: ButtonFace;
     border-color: ButtonText;
   }
 }

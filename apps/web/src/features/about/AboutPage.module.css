@@ -1,0 +1,62 @@
+.page {
+  display: grid;
+  gap: var(--tc-space-3);
+  max-width: 68ch;
+  margin: var(--tc-space-12) auto;
+  padding: 0 var(--tc-space-4);
+}
+
+.page h2 {
+  margin-top: var(--tc-space-4);
+}
+
+.credit {
+  font-size: var(--tc-font-size-md);
+  font-weight: var(--tc-font-weight-semibold);
+}
+
+.versions {
+  display: grid;
+  gap: var(--tc-space-1);
+}
+
+.version {
+  display: grid;
+  grid-template-columns: 8rem 1fr;
+  gap: var(--tc-space-3);
+}
+
+.version dt {
+  color: var(--tc-color-text-secondary);
+}
+
+.links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--tc-space-2);
+  margin-top: var(--tc-space-4);
+}
+
+.buttonLink {
+  min-height: var(--tc-size-control-md);
+  padding: 0 var(--tc-space-3);
+  color: var(--tc-color-text-primary);
+  font-weight: var(--tc-font-weight-semibold);
+  text-decoration: none;
+  border: var(--tc-borderWidth-hairline) solid var(--tc-color-border-control);
+  border-radius: var(--tc-radius-sm);
+}
+
+.buttonLink:hover {
+  background: var(--tc-color-surface-hover);
+}
+
+.support {
+  color: var(--tc-color-text-muted);
+}
+
+@media (forced-colors: active) {
+  .buttonLink {
+    border-color: ButtonText;
+  }
+}

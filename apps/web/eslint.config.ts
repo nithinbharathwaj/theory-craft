@@ -4,7 +4,15 @@ import { defineConfig } from "eslint/config";
 import tseslint from "typescript-eslint";
 
 export default defineConfig(
-  { ignores: ["dist", "src/styles/tokens.ts"] },
+  {
+    ignores: [
+      "dist",
+      "src/styles/tokens.ts",
+      ".playwright-browsers",
+      "test-results",
+      "playwright-report",
+    ],
+  },
   js.configs.recommended,
   tseslint.configs.strictTypeChecked,
   tseslint.configs.stylisticTypeChecked,

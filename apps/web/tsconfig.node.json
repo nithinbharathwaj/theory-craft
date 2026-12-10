@@ -8,5 +8,13 @@
     "moduleResolution": "NodeNext",
     "types": ["node"]
   },
-  "include": ["scripts", "vite.config.ts", "eslint.config.ts"]
+  "include": [
+    "scripts",
+    "e2e",
+    "src/lib/format",
+    "src/lib/project.ts",
+    "vite.config.ts",
+    "playwright.config.ts",
+    "eslint.config.ts"
+  ]
 }

@@ -3,3 +3,6 @@ public/fonts
 src/styles/tokens.*
 public/mock
 public/samples
+.playwright-browsers
+test-results
+playwright-report
