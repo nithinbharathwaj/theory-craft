@@ -79,7 +79,9 @@ gzipped; after `wasm-bindgen`, 1.34 MB and 0.38 MB.
 - **Native and WASM, one source** (`crates/wasm/tests/m1_slices.rs`). Each fixture of each
   `M1-*` fixture slice runs through `tc_wasm::calculate`; the output is read back from
   `calculation_json`, as JavaScript receives it, and compared with the golden by
-  `tc_crosscheck::compare` on the slice's keys at 0 ulps, with no diagnostic. The test reads the
+  `tc_crosscheck::compare` on the slice's keys at 0 ulps. The diagnostics must be exactly
+  none, or for the five fixtures whose load prunes saved nodes, the one `PrunedNodes` that
+  `crosscheck/tests/setup_mods.rs` checks against the goldens. The test reads the
   slices, builds, goldens and data at run time: through `std::fs` natively, through Node's `fs`
   on `wasm32`. Both targets pass the same byte-for-byte assertions, so they agree on every key an
   M1 slice asserts. The setup-mods records stay native (`crosscheck/tests/setup_mods.rs`); the
