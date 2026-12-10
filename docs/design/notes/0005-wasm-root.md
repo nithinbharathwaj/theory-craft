@@ -69,9 +69,10 @@ class Engine {
 
 ## 4. Size budget
 
-`cargo xtask wasm-size` builds `tc-wasm` in release for `wasm32-unknown-unknown` and gzips the
-module as Cargo writes it, before `wasm-bindgen` strips it, so the measure is an upper bound of
-what the web serves. It fails above 3,000,000 bytes. At M1 the module is about 0.5 MB gzipped.
+The `wasm-check` CI job gzips (at the default level) the module its release build wrote for
+`wasm32-unknown-unknown`, before `wasm-bindgen` strips it, so the measure bounds what the web
+serves from above, and fails above 3,000,000 bytes. At M1 the module is 1.79 MB, 0.52 MB
+gzipped; after `wasm-bindgen`, 1.34 MB and 0.38 MB.
 
 ## 5. Tests
 
