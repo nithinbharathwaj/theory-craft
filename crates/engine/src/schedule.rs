@@ -7,6 +7,7 @@ use std::num::NonZeroU32;
 use tc_core::budget::{
     BudgetExceeded, BudgetedMap, BudgetedVec, Counter, REQUEST_STAGE, RequestBudget,
 };
+use tc_core::canon::CanonValue;
 
 use crate::{
     ActorRef, CalcError, CheckpointId, CheckpointInstance, Hand, InvocationId, PassEnv, PassKind,
@@ -102,6 +103,17 @@ impl fmt::Debug for Step<'_> {
             Self::PassEnd => f.write_str("PassEnd"),
         }
     }
+}
+
+/// One checkpoint step as [`Schedule::run_captured`] captured it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Capture {
+    /// The checkpoint instance.
+    pub instance: CheckpointInstance,
+    /// The instance's actor's output when the step ran, as [`StatStore::project`] gives it.
+    ///
+    /// [`StatStore::project`]: crate::StatStore::project
+    pub output: CanonValue,
 }
 
 /// The envs a schedule runs on, one [`State`] each.
@@ -306,7 +318,7 @@ impl<'s> Schedule<'s> {
 
     /// Runs every step in order, each pass on its env in `envs`. Charges every step to
     /// [`Counter::ScheduleSteps`] before the first one runs; the first error ends the run.
-    /// Checkpoints capture nothing yet.
+    /// Checkpoints capture nothing; [`run_captured`](Self::run_captured) captures them.
     ///
     /// # Errors
     ///
@@ -314,6 +326,42 @@ impl<'s> Schedule<'s> {
     /// before any step runs when the steps exceed the budget; [`CalcError::UnknownSkill`] when a
     /// step's skill is not in its env; otherwise the first stage error.
     pub fn run(&self, envs: &mut Envs, budget: &mut RequestBudget) -> Result<(), CalcError> {
+        self.execute(envs, budget, |_, _, _| Ok(()))
+    }
+
+    /// Runs every step as [`run`](Self::run) does, and captures each checkpoint step: its
+    /// instance and its actor's output at that step, in step order.
+    ///
+    /// # Errors
+    ///
+    /// As [`run`](Self::run); [`CalcError::BudgetExceeded`] also when an output or its capture
+    /// exceeds the budget; [`CalcError::UnknownActor`] when a checkpoint's actor is not in its
+    /// env.
+    pub fn run_captured(
+        &self,
+        envs: &mut Envs,
+        budget: &mut RequestBudget,
+    ) -> Result<BudgetedVec<Capture>, CalcError> {
+        let mut captures = BudgetedVec::new();
+        self.execute(envs, budget, |instance, state, budget| {
+            let output = state.stats(instance.actor)?.project(budget)?;
+            let instance = instance.clone();
+            Ok(captures.push(Capture { instance, output }, budget)?)
+        })?;
+        Ok(captures)
+    }
+
+    /// Runs every step, handing each checkpoint step to `capture` with its env's state.
+    fn execute(
+        &self,
+        envs: &mut Envs,
+        budget: &mut RequestBudget,
+        mut capture: impl FnMut(
+            &CheckpointInstance,
+            &State,
+            &mut RequestBudget,
+        ) -> Result<(), CalcError>,
+    ) -> Result<(), CalcError> {
         if self.open.is_some() {
             return Err(problem(ScheduleProblem::UnclosedPass));
         }
@@ -330,7 +378,11 @@ impl<'s> Schedule<'s> {
                     budget.enter_stage(outer);
                     result?;
                 }
-                Step::Checkpoint { instance } => in_state(envs.get(env), instance.skill.as_ref())?,
+                Step::Checkpoint { instance } => {
+                    let state = envs.get(env);
+                    in_state(state, instance.skill.as_ref())?;
+                    capture(instance, state, budget)?;
+                }
                 Step::PassEnd => {}
             }
         }

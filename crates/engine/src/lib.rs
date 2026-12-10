@@ -15,6 +15,7 @@
 mod diagnostics;
 mod error;
 mod ids;
+pub mod perform;
 mod projection;
 mod schedule;
 mod stage;
@@ -27,7 +28,7 @@ pub use ids::{
     ActorRef, CheckpointId, CheckpointInstance, Hand, InvocationId, PassEnv, PassKind, SkillId,
     SkillRef, StageId,
 };
-pub use schedule::{Envs, Schedule, Scope, Step};
+pub use schedule::{Capture, Envs, Schedule, Scope, Step};
 pub use stage::{Stage, StageCtx};
 pub use state::{SkillState, State};
 pub use stats::StatStore;

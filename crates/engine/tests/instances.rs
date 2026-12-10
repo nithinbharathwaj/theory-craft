@@ -1,0 +1,274 @@
+//! Checkpoint instances: what `Schedule::run_captured` captures, and, for every row of
+//! `meta/checkpoint_map.toml`, the match between PoB's capture instances on the M1 slice fixtures
+//! and the instances of the M1 perform steps (docs/design/crosscheck.md §7.3).
+
+// Tests may unwrap and panic (docs/standards/rust.md); clippy does not see helpers as tests.
+#![allow(clippy::unwrap_used, clippy::panic, clippy::indexing_slicing)]
+
+use std::collections::BTreeSet;
+use std::fs;
+use std::path::{Path, PathBuf};
+
+use tc_core::budget::{BudgetLimits, Counter, RequestBudget};
+use tc_core::canon::{self, CanonValue};
+use tc_crosscheck::attribution::{
+    CheckpointMap, Instance, InstanceKey, Row, Side, parse_instances, parse_trace_captures,
+};
+use tc_engine::perform::{DEFAULT_MAIN_SKILL, PerformStages};
+use tc_engine::{
+    ActorRef, CalcError, Capture, Envs, InvocationId, OutFamily, OutStat, PassEnv, PassKind,
+    Schedule, Stage, StageCtx, StageId, State, Step,
+};
+use tc_moddb::Precision;
+
+/// A stage that sets the player's `Str` to `value`, or does nothing.
+struct Stub {
+    id: &'static str,
+    value: Option<f64>,
+}
+
+impl Stage for Stub {
+    fn id(&self) -> StageId {
+        StageId::new(self.id)
+    }
+
+    fn writes(&self) -> &'static [OutFamily] {
+        &[OutFamily::Attributes]
+    }
+
+    fn run(&self, ctx: &mut StageCtx<'_>, _: &InvocationId) -> Result<(), CalcError> {
+        self.value.map_or(Ok(()), |value| {
+            ctx.set_stat(ActorRef::Player, OutStat::Str, value)
+        })
+    }
+}
+
+const fn stub(id: &'static str) -> Stub {
+    Stub { id, value: None }
+}
+
+/// Stubs under the stage ids the checkpoint map names.
+const STUBS: [Stub; 4] = [
+    stub("perform.attributes"),
+    stub("defence.pools"),
+    stub("defence.resists"),
+    stub("defence.base_defences"),
+];
+
+fn stages(stubs: &[Stub; 4]) -> PerformStages<'_> {
+    PerformStages {
+        attributes: &stubs[0],
+        pools: &stubs[1],
+        resistances: &stubs[2],
+        base_defences: &stubs[3],
+    }
+}
+
+/// A state with the player, the enemy and the default main skill, and that skill.
+fn state(budget: &mut RequestBudget) -> (State, tc_engine::SkillRef) {
+    let mut state = State::new(Precision::new(2).unwrap());
+    for actor in [ActorRef::Player, ActorRef::Enemy] {
+        state.add_actor(actor, budget).unwrap();
+    }
+    let id = tc_engine::SkillId::new(DEFAULT_MAIN_SKILL).unwrap();
+    let main = state.add_skill(ActorRef::Player, id, budget).unwrap();
+    (state, main)
+}
+
+/// The M1 main pass: the perform steps of `stages`.
+fn schedule<'s>(
+    stages: &PerformStages<'s>,
+    main: &tc_engine::SkillRef,
+    budget: &mut RequestBudget,
+) -> Schedule<'s> {
+    let mut schedule = Schedule::new();
+    schedule
+        .begin_pass(PassKind::Main, PassEnv::Main, budget)
+        .unwrap();
+    stages.push(&mut schedule, main, budget).unwrap();
+    schedule.end_pass(budget).unwrap();
+    schedule
+}
+
+fn captured(stubs: &[Stub; 4], budget: &mut RequestBudget) -> Result<Vec<Capture>, CalcError> {
+    let (state, main) = state(&mut RequestBudget::default());
+    let stages = stages(stubs);
+    let schedule = schedule(&stages, &main, &mut RequestBudget::default());
+    let captures = schedule.run_captured(&mut Envs::new(state), budget)?;
+    Ok(captures.as_slice().to_vec())
+}
+
+#[test]
+fn run_captured_takes_each_checkpoint_output_when_its_step_runs() {
+    let stubs = [
+        Stub {
+            id: "a",
+            value: Some(3.0),
+        },
+        stub("b"),
+        stub("c"),
+        stub("d"),
+    ];
+    let captures = captured(&stubs, &mut RequestBudget::default()).unwrap();
+    let keys: Vec<String> = captures.iter().map(|c| c.instance.to_string()).collect();
+    assert_eq!(keys, ["AfterDefence|player|MeleeUnarmedPlayer|-|main|1"]);
+    assert_eq!(
+        canon::encode_flat(&captures[0].output).unwrap(),
+        r#"{"/Str":3}"#
+    );
+
+    let empty = captured(&STUBS, &mut RequestBudget::default()).unwrap();
+    assert_eq!(empty[0].output, CanonValue::Empty);
+}
+
+#[test]
+fn run_captured_charges_each_capture_and_run_captures_nothing() {
+    let no_memory = || RequestBudget::new(BudgetLimits::default().with(Counter::Memory, 0));
+    let err = captured(&STUBS, &mut no_memory()).unwrap_err();
+    assert!(
+        matches!(err, CalcError::BudgetExceeded(exceeded) if exceeded.counter == Counter::Memory)
+    );
+
+    let (state, main) = state(&mut RequestBudget::default());
+    let stages = stages(&STUBS);
+    let schedule = schedule(&stages, &main, &mut RequestBudget::default());
+    schedule
+        .run(&mut Envs::new(state), &mut no_memory())
+        .unwrap();
+}
+
+fn root() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
+}
+
+fn read_toml(rel: &str) -> toml::Table {
+    toml::from_str(&fs::read_to_string(root().join(rel)).unwrap()).unwrap()
+}
+
+/// The fixtures of the M1 slices, each checked to have no skill, so that PoB's main skill is
+/// the default one.
+fn m1_fixtures() -> BTreeSet<String> {
+    let dir = root().join("tests/crosscheck/fixtures-inventory/slices");
+    let mut fixtures = BTreeSet::new();
+    for entry in fs::read_dir(dir).unwrap() {
+        let name = entry.unwrap().file_name().into_string().unwrap();
+        if !name.starts_with("M1-") {
+            continue;
+        }
+        let slice = read_toml(&format!(
+            "tests/crosscheck/fixtures-inventory/slices/{name}"
+        ));
+        let ids = slice.get("fixtures").and_then(toml::Value::as_array);
+        fixtures.extend(
+            ids.into_iter()
+                .flatten()
+                .map(|id| id.as_str().unwrap().to_owned()),
+        );
+    }
+    for id in &fixtures {
+        let fixture = read_toml(&format!("tests/crosscheck/fixtures/L4/{id}.toml"));
+        let skills = fixture.get("skills").and_then(toml::Value::as_array);
+        assert!(skills.is_none_or(Vec::is_empty), "{id} has a skill");
+    }
+    assert!(fixtures.len() >= 20, "{} M1 fixtures", fixtures.len());
+    fixtures
+}
+
+/// `value` as a JSON string, or `null`.
+fn json(value: Option<&str>) -> String {
+    value.map_or_else(
+        || "null".to_owned(),
+        |text| canon::encode(&CanonValue::Str(text.to_owned())),
+    )
+}
+
+/// `captures` in the instance form of docs/design/crosscheck.md §7.3, read back as instances.
+fn instances(captures: &[Capture]) -> Vec<Instance> {
+    let items: Vec<String> = captures
+        .iter()
+        .map(|Capture { instance, output }| {
+            let output = match output {
+                CanonValue::Empty => canon::encode(output),
+                table => canon::encode_flat(table).unwrap(),
+            };
+            format!(
+                r#"{{"point":{},"actor":{},"skill":{},"hand":{},"pass":{},"occurrence":{},"output":{output}}}"#,
+                json(Some(instance.checkpoint.name())),
+                json(Some(instance.actor.name())),
+                json(instance.skill.as_ref().map(|skill| skill.id().as_str())),
+                json(instance.hand.map(tc_engine::Hand::name)),
+                json(Some(instance.pass.name())),
+                instance.occurrence,
+            )
+        })
+        .collect();
+    parse_instances(format!("[{}]", items.join(",")).as_bytes()).unwrap()
+}
+
+/// The key on `to` that `key` on `from` corresponds to, if `key` is on `from`: the same skill,
+/// hand and occurrence (docs/design/crosscheck.md §7.3).
+fn mapped(from: &Side, to: &Side, key: &InstanceKey) -> Option<InstanceKey> {
+    let on = key.point == from.point && key.actor == from.actor && key.pass == from.pass;
+    on.then(|| InstanceKey {
+        point: to.point.clone(),
+        actor: to.actor.clone(),
+        pass: to.pass.clone(),
+        ..key.clone()
+    })
+}
+
+/// Checks that every instance of `from` on the row's side `from_side` has its key among `to`,
+/// and returns how many there are.
+fn every_mapped(from: &[Instance], from_side: &Side, to_side: &Side, to: &[Instance]) -> usize {
+    let to: BTreeSet<&InstanceKey> = to.iter().map(|instance| &instance.key).collect();
+    let keys = from
+        .iter()
+        .filter_map(|i| mapped(from_side, to_side, &i.key));
+    keys.inspect(|key| assert!(to.contains(key), "no instance {key}"))
+        .count()
+}
+
+/// The stages the schedule runs before the first step of `checkpoint`.
+fn stages_before(schedule: &Schedule<'_>, checkpoint: &str) -> Vec<String> {
+    let steps = schedule.steps().iter().take_while(|step| {
+        !matches!(step, Step::Checkpoint { instance } if instance.checkpoint.name() == checkpoint)
+    });
+    let runs = steps.filter_map(|step| match step {
+        Step::Run { id, .. } => Some(id.stage.name().to_owned()),
+        _ => None,
+    });
+    runs.collect()
+}
+
+#[test]
+fn every_mapped_pob_instance_on_the_m1_fixtures_has_our_instance_with_the_same_key() {
+    let map = CheckpointMap::from_toml(
+        &fs::read_to_string(root().join("tests/crosscheck/meta/checkpoint_map.toml")).unwrap(),
+    )
+    .unwrap();
+    assert!(!map.rows().is_empty());
+    let (state, main) = state(&mut RequestBudget::default());
+    let stages = stages(&STUBS);
+    let schedule = schedule(&stages, &main, &mut RequestBudget::default());
+    let mut budget = RequestBudget::default();
+    let captures = schedule
+        .run_captured(&mut Envs::new(state), &mut budget)
+        .unwrap();
+    let ours = instances(captures.as_slice());
+    for Row {
+        ours: side, stages, ..
+    } in map.rows()
+    {
+        let stages: Vec<String> = stages.iter().map(ToString::to_string).collect();
+        assert_eq!(stages_before(&schedule, side.point.as_str()), stages);
+    }
+    for id in m1_fixtures() {
+        let trace = fs::read(root().join(format!("tests/crosscheck/golden/L4/{id}/trace.json")));
+        let pob = parse_trace_captures(&trace.unwrap()).unwrap();
+        for row in map.rows() {
+            let matched = every_mapped(&pob, &row.pob, &row.ours, &ours);
+            assert!(matched > 0, "{id}: no PoB instance at {}", row.pob.point);
+            every_mapped(&ours, &row.ours, &row.pob, &pob);
+        }
+    }
+}
