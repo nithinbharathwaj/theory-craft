@@ -7,9 +7,12 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result, bail, ensure};
+use bitflags::Flags;
 use serde::Deserialize;
 use tc_core::canon::{self, CanonKey, CanonValue, IntKey, TypedPath};
-use tc_core::model::{Fallback, LuaTable, ModValue, Modifier, TableKey, TagKind};
+use tc_core::model::{
+    Fallback, KeywordFlags, LuaTable, ModFlags, ModValue, Modifier, TableKey, TagKind,
+};
 use tc_core::{Error, ModProblem};
 
 use crate::schema::Schema;
@@ -19,6 +22,7 @@ pub const DEFAULT_DIR: &str = ".cache/harness/dump_data";
 
 const SCHEMA: &str = "dump-data-manifest.v0";
 const MANIFEST: &str = "manifest.json";
+const ENUMS: &str = "enums.json";
 
 /// The fallback reasons of a raw tag, in report order.
 const RAW_REASONS: [&str; 3] = ["Deferred", "UnrecognisedType", "UnexpectedShape"];
@@ -54,6 +58,8 @@ pub struct Report {
     pub typed_tags: BTreeMap<&'static str, usize>,
     /// Raw tags by fallback reason, then by the tag's `type`.
     pub raw_tags: BTreeMap<&'static str, BTreeMap<String, usize>>,
+    /// The flag tables checked against PoB's, with their sizes.
+    pub flags: BTreeMap<&'static str, usize>,
     /// Every mod that does not round-trip, in dump order.
     pub failures: Vec<Failure>,
 }
@@ -106,7 +112,8 @@ struct DumpFile {
 }
 
 /// Checks the dump in `dir`: every declared file is canonical with its declared record count,
-/// and every mod at the mod paths round-trips byte-identically. `root` holds the manifest schema.
+/// the flag tables in `enums.json` equal the model's constants both ways, and every mod at the
+/// mod paths round-trips byte-identically. `root` holds the manifest schema.
 ///
 /// Spec: crosscheck.md §15 (data dump v0), design note 0001 §6 (dump acceptance).
 pub fn check(root: &Path, dir: &Path) -> Result<Report> {
@@ -115,6 +122,12 @@ pub fn check(root: &Path, dir: &Path) -> Result<Report> {
     let mut found: BTreeSet<(&str, &str)> = BTreeSet::new();
     for file in &manifest.files {
         let records = read_records(dir, file)?;
+        if file.path == ENUMS {
+            let [enums] = records.as_slice() else {
+                bail!("{ENUMS} must hold one record");
+            };
+            report.flags = check_flags(enums)?;
+        }
         let globs = file
             .path
             .split_once('/')
@@ -131,6 +144,7 @@ pub fn check(root: &Path, dir: &Path) -> Result<Report> {
             }
         }
     }
+    ensure!(!report.flags.is_empty(), "the manifest declares no {ENUMS}");
     for (group, globs) in &manifest.mod_paths {
         for glob in globs {
             ensure!(
@@ -330,6 +344,99 @@ fn typed_name(kind: &TagKind) -> &'static str {
     }
 }
 
+/// Checks the `ModFlag` and `KeywordFlag` tables of `enums.json` against the model's constants,
+/// both ways, and returns each table's size.
+///
+/// Spec: design note 0001 §6, §8 Q4 (flags checked against the dump both ways).
+fn check_flags(enums: &CanonValue) -> Result<BTreeMap<&'static str, usize>> {
+    let CanonValue::Object(tables) = enums else {
+        bail!("{ENUMS} is not a table");
+    };
+    let table = |name: &str| {
+        tables
+            .get(&CanonKey::Str(name.to_owned()))
+            .with_context(|| format!("{ENUMS} has no {name}"))
+    };
+    let mod_flags = same_flags::<ModFlags>("ModFlag", table("ModFlag")?)?;
+    let keyword_flags = same_flags::<KeywordFlags>("KeywordFlag", table("KeywordFlag")?)?;
+    Ok(BTreeMap::from([
+        ("ModFlag", mod_flags),
+        ("KeywordFlag", keyword_flags),
+    ]))
+}
+
+/// Fails unless the PoB table `dumped` has exactly the constants of `F`, name for name and value
+/// for value. Returns the number of constants.
+fn same_flags<F: Flags<Bits = u64>>(name: &str, dumped: &CanonValue) -> Result<usize> {
+    let CanonValue::Object(entries) = dumped else {
+        bail!("{ENUMS} {name} is not a table");
+    };
+    let mut pob = BTreeMap::new();
+    for (key, value) in entries {
+        let (CanonKey::Str(flag), CanonValue::Number(bits)) = (key, value) else {
+            bail!("{ENUMS} {name} holds an entry that is not a named number");
+        };
+        let bits = flag_bits(*bits)
+            .with_context(|| format!("{ENUMS} {name}.{flag} is not an integer in [0, 2^53]"))?;
+        let constant = constant_name(flag);
+        ensure!(
+            !pob.contains_key(&constant),
+            "{ENUMS} {name} has two flags named {constant}"
+        );
+        pob.insert(constant, bits);
+    }
+    let ours: BTreeMap<String, u64> = F::FLAGS
+        .iter()
+        .map(|flag| (flag.name().to_owned(), flag.value().bits()))
+        .collect();
+    let differ: BTreeSet<&str> = pob
+        .keys()
+        .chain(ours.keys())
+        .filter(|flag| pob.get(*flag) != ours.get(*flag))
+        .map(String::as_str)
+        .collect();
+    ensure!(
+        differ.is_empty(),
+        "{name} differs from PoB's table at {}",
+        differ.into_iter().collect::<Vec<_>>().join(", ")
+    );
+    Ok(ours.len())
+}
+
+/// The model's name for a PoB flag: `MeleeHit` is `MELEE_HIT` and `Weapon1H` is `WEAPON_1H`.
+fn constant_name(pob: &str) -> String {
+    let mut name = String::with_capacity(pob.len() + 4);
+    let mut previous: Option<char> = None;
+    for c in pob.chars() {
+        let boundary = previous.is_some_and(|p| {
+            (c.is_ascii_uppercase() && p.is_ascii_lowercase())
+                || (c.is_ascii_digit() && p.is_ascii_alphabetic())
+        });
+        if boundary {
+            name.push('_');
+        }
+        name.push(c.to_ascii_uppercase());
+        previous = Some(c);
+    }
+    name
+}
+
+/// The bits of a PoB flag number: an integer in `[0, 2^53]`, where `f64` is exact.
+fn flag_bits(number: f64) -> Option<u64> {
+    let exact = (0.0..=9_007_199_254_740_992.0).contains(&number)
+        && number.is_sign_positive()
+        && number.fract() == 0.0;
+    if !exact {
+        return None;
+    }
+    #[expect(
+        clippy::cast_possible_truncation,
+        reason = "number is an integer in [0, 2^53], checked above, so the cast is exact"
+    )]
+    let bits = number as u64;
+    Some(bits)
+}
+
 impl fmt::Display for Report {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let (mods, nested) = (self.mods, self.nested);
@@ -344,6 +451,11 @@ impl fmt::Display for Report {
             let by_type = self.raw_tags.get(reason).cloned().unwrap_or_default();
             writeln!(f, "  {reason} tags: {}", counts(&by_type))?;
         }
+        writeln!(
+            f,
+            "  flag tables equal to PoB's both ways: {}",
+            counts(&self.flags)
+        )?;
         for Failure {
             file,
             line,
@@ -386,7 +498,7 @@ mod tests {
         let source = Path::new(env!("CARGO_MANIFEST_DIR")).join(FIXTURE);
         let dir = tempfile::tempdir().unwrap();
         fs::create_dir(dir.path().join("nodes")).unwrap();
-        for name in [MANIFEST, "enums.json", NODES] {
+        for name in [MANIFEST, ENUMS, NODES] {
             fs::copy(source.join(name), dir.path().join(name)).unwrap();
         }
         let path = dir.path().join(file);
@@ -411,6 +523,8 @@ mod tests {
         assert_eq!(report.typed_tags, want);
         let deferred = BTreeMap::from([("SkillType".to_owned(), 1)]);
         assert_eq!(report.raw_tags, BTreeMap::from([("Deferred", deferred)]));
+        let want = BTreeMap::from([("KeywordFlag", 30), ("ModFlag", 33)]);
+        assert_eq!(report.flags, want);
         assert_eq!(report.failures, []);
     }
 
@@ -500,6 +614,49 @@ mod tests {
         for (file, from, to, message) in cases {
             let err = check_edited(file, from, to).unwrap_err();
             assert!(format!("{err:#}").contains(message), "{to}: {err:#}");
+        }
+    }
+
+    #[test]
+    fn check_flag_tables_unlike_the_model_are_an_error() {
+        let cases = [
+            (
+                ENUMS,
+                r#""MeleeHit":4096"#,
+                r#""MeleeHit":4097"#,
+                "MELEE_HIT",
+            ),
+            (ENUMS, r#""MatchAll":1073741824,"#, "", "MATCH_ALL"),
+            (ENUMS, r#""Aura":1"#, r#""Aura":-1"#, "Aura"),
+            (
+                ENUMS,
+                r#""Aura":1,"Bleed""#,
+                r#""Aura":1,"BOW":1024,"Bleed""#,
+                "two flags named BOW",
+            ),
+            (
+                MANIFEST,
+                r#"{"path":"enums.json","records":1},"#,
+                "",
+                "no enums.json",
+            ),
+        ];
+        for (file, from, to, message) in cases {
+            let err = check_edited(file, from, to).unwrap_err();
+            assert!(format!("{err:#}").contains(message), "{from}: {err:#}");
+        }
+    }
+
+    #[test]
+    fn constant_name_splits_words_and_digits() {
+        let cases = [
+            ("Aura", "AURA"),
+            ("MeleeHit", "MELEE_HIT"),
+            ("Weapon1H", "WEAPON_1H"),
+            ("SourceMask", "SOURCE_MASK"),
+        ];
+        for (pob, want) in cases {
+            assert_eq!(constant_name(pob), want);
         }
     }
 
