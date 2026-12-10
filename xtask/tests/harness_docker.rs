@@ -632,16 +632,63 @@ fn has_origin(record: &Value, origin: &str) -> bool {
         .is_some_and(|o| o.iter().any(|v| v == origin))
 }
 
-/// Every non-blank custom-mod line of the L4 fixtures is a fully parsed `fixture` line.
+/// PoB's `StripEscapes` (`^<digit>` and `^x<6 hex>` colour codes removed), then the `%s` trim
+/// of `ConfigTab`.
+fn strip_custom_mod(line: &str) -> String {
+    let bytes = line.as_bytes();
+    let mut out = Vec::new();
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'^' && bytes.get(i + 1).is_some_and(u8::is_ascii_digit) {
+            i += 2;
+        } else {
+            out.push(bytes[i]);
+            i += 1;
+        }
+    }
+    let mut stripped = Vec::new();
+    let mut i = 0;
+    while i < out.len() {
+        let hex = out.get(i + 2..i + 8);
+        if out[i] == b'^'
+            && out.get(i + 1) == Some(&b'x')
+            && hex.is_some_and(|h| h.iter().all(u8::is_ascii_hexdigit))
+        {
+            i += 8;
+        } else {
+            stripped.push(out[i]);
+            i += 1;
+        }
+    }
+    let lua_space = |c: char| matches!(c, ' ' | '\t' | '\n' | '\r' | '\x0b' | '\x0c');
+    String::from_utf8_lossy(&stripped)
+        .trim_matches(lua_space)
+        .to_owned()
+}
+
+/// Every non-blank custom-mod line of the active L4 fixtures is a fully parsed `fixture` line.
 fn check_fixture_lines(lines: &Lines) -> Result<()> {
-    for entry in fs::read_dir(repo_root()?.join("tests/crosscheck/fixtures/L4"))? {
-        let fixture: toml::Table = toml::from_str(&fs::read_to_string(entry?.path())?)?;
+    let root = repo_root()?;
+    let path = root.join("tests/crosscheck/fixtures-inventory/fixtures.toml");
+    let inventory: toml::Table = toml::from_str(&fs::read_to_string(path)?)?;
+    let entries = inventory["fixture"].as_array().context("no fixtures")?;
+    let active = entries
+        .iter()
+        .filter(|e| e["level"].as_str() == Some("L4") && e["status"].as_str() == Some("active"));
+    for entry in active {
+        let id = entry["id"].as_str().context("no id")?;
+        let file = root.join(format!("tests/crosscheck/fixtures/L4/{id}.toml"));
+        let fixture: toml::Table = toml::from_str(&fs::read_to_string(file)?)?;
         let text = fixture["config"]["custom_mods"]
             .as_str()
             .context("no custom_mods")?;
-        for line in text.lines().map(str::trim).filter(|line| !line.is_empty()) {
+        for line in text
+            .split('\n')
+            .map(strip_custom_mod)
+            .filter(|l| !l.is_empty())
+        {
             let record = lines
-                .get(line)
+                .get(&line)
                 .with_context(|| format!("{line:?} is not in L1"))?;
             assert!(has_origin(record, "fixture"), "{record}");
             let mods = record["mods"].as_array().is_some_and(|m| !m.is_empty());
@@ -651,8 +698,42 @@ fn check_fixture_lines(lines: &Lines) -> Result<()> {
     Ok(())
 }
 
-/// Runs `gen_l2` and checks each stat line against the L1 tree lines: it is one, or PoB parsed
-/// it only within a combination with the line before it.
+fn fully_parsed(record: &Value) -> bool {
+    record["mods"].is_array() && record["extra"].is_null()
+}
+
+/// Walks a node's stat lines as `ProcessStats` does: each line it reaches is an L1 tree line, and
+/// one PoB does not fully parse is joined with the following lines, each attempt an L1 line, up
+/// to the first that parses, whose lines PoB then skips. Returns the number of pairs tried.
+fn check_stats(lines: &Lines, stats: &[String]) -> Result<usize> {
+    let (mut i, mut pairs) = (0, 0);
+    while i < stats.len() {
+        let record = lines.get(&stats[i]);
+        assert!(
+            record.is_some_and(|r| has_origin(r, "tree")),
+            "{:?} is not in L1",
+            stats[i]
+        );
+        let mut next = i + 1;
+        if !record.is_some_and(fully_parsed) {
+            for end in i + 1..stats.len() {
+                let comb = stats[i..=end].join(" ");
+                let tried = lines
+                    .get(&comb)
+                    .with_context(|| format!("{comb:?} is not in L1"))?;
+                pairs += usize::from(end == i + 1);
+                if fully_parsed(tried) {
+                    next = end + 1;
+                    break;
+                }
+            }
+        }
+        i = next;
+    }
+    Ok(pairs)
+}
+
+/// Runs `gen_l2`, validates its records and checks their stat lines against L1.
 fn check_l2(lines: &Lines) -> Result<()> {
     let dir = emitted("gen_l2", &[], &["nodes.jsonl", "summary.json"])?;
     let nodes = records_by_id(&fs::read_to_string(dir.join("nodes.jsonl"))?)?;
@@ -663,24 +744,21 @@ fn check_l2(lines: &Lines) -> Result<()> {
             .collect()
     };
     let validator = schema("l2-nodes.v1.json")?;
+    let mut pairs = 0;
     for node in &nodes {
         assert_valid(&validator, node);
         let stats = strings(&node["stats"]);
-        for line in &stats {
-            let tree = lines.get(line).is_some_and(|r| has_origin(r, "tree"));
-            let combined = || {
-                lines
-                    .keys()
-                    .any(|l| l.len() > line.len() && l.contains(line))
-            };
-            assert!(tree || combined(), "{line:?} is not in L1");
-        }
+        pairs += check_stats(lines, &stats)?;
         for line in strings(&node["unparsed"]) {
             assert!(stats.contains(&line) && lines.contains_key(&line), "{node}");
         }
     }
+    eprintln!("gen_l2: {pairs} stat lines tried with the next");
+    assert!(pairs > 0, "no stat line was combined with the next");
     let option = nodes.iter().find(|node| node["id"] == "node:10100/1");
     assert_eq!(option.context("no option")?["mods"][0]["name"], "Str");
+    let inc = lines.get("15% increased Damage with Hits against Blinded Enemies");
+    assert_eq!(inc.context("no INC line")?["form"], "INC");
     Ok(())
 }
 

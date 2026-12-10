@@ -261,6 +261,42 @@ mod tests {
     }
 
     #[test]
+    fn fixtures_fail_on_a_missing_or_invalid_active_fixture() {
+        let repo = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+        let lock = PobLock::load(&repo).unwrap();
+        let root = TempDir::new().unwrap();
+        let schema = root.path().join("tests/crosscheck/schema");
+        fs::create_dir_all(&schema).unwrap();
+        let name = "fixture-l4.v1.json";
+        fs::copy(
+            repo.join("tests/crosscheck/schema").join(name),
+            schema.join(name),
+        )
+        .unwrap();
+        let inventory = root.path().join("tests/crosscheck/fixtures-inventory");
+        fs::create_dir_all(&inventory).unwrap();
+        fs::write(
+            inventory.join("fixtures.toml"),
+            "schema = \"fixtures.v1\"\n[[fixture]]\nid = \"a-l1\"\nlevel = \"L4\"\nstatus = \"active\"\n",
+        )
+        .unwrap();
+        let fixtures = root.path().join(INPUT_ROOT).join("L4");
+        fs::create_dir_all(&fixtures).unwrap();
+        let staged = StagedInput::create(root.path()).unwrap();
+        assert!(staged.stage(root.path(), &lock, Arg::Fixtures).is_err());
+        let valid = fs::read_to_string(repo.join(INPUT_ROOT).join("L4/empty-warrior-l1.toml"));
+        let foreign_id = valid.unwrap();
+        fs::write(fixtures.join("a-l1.toml"), &foreign_id).unwrap();
+        assert!(staged.stage(root.path(), &lock, Arg::Fixtures).is_err());
+        fs::write(
+            fixtures.join("a-l1.toml"),
+            "schema = \"fixture-l4.v1\"\nid = \"a-l1\"\n",
+        )
+        .unwrap();
+        assert!(staged.stage(root.path(), &lock, Arg::Fixtures).is_err());
+    }
+
+    #[test]
     fn refuses_symlinks_that_escape_the_input_root() {
         let (repo, root, staged) = inputs();
         symlink(repo.path().join(".git/config"), root.join("config")).unwrap();
