@@ -10,9 +10,10 @@ use std::cell::Cell;
 use tc_core::budget::{BudgetLimits, Counter, RequestBudget};
 use tc_core::canon;
 use tc_core::model::{Modifier, VarId};
+use tc_engine::perform::AFTER_DEFENCE;
 use tc_engine::{
-    ActorRef, CalcError, Envs, Hand, HandStat, InvocationId, OutFamily, OutStat, PassEnv, PassKind,
-    Schedule, Scope, SkillDpsEntry, Stage, StageCtx, StageId, State,
+    ActorRef, CalcError, CheckpointId, Envs, Hand, HandStat, InvocationId, OutFamily, OutStat,
+    PassEnv, PassKind, Schedule, Scope, SkillDpsEntry, Stage, StageCtx, StageId, State,
 };
 use tc_moddb::Precision;
 
@@ -259,8 +260,9 @@ impl Stage for Results {
     }
 }
 
-/// Envs whose player holds the results of `stage`, written with an unlimited budget.
-fn written(stage: &dyn Stage) -> Envs {
+/// A main pass that runs `stage` for the player and then, if any, `checkpoint` for the player,
+/// with envs holding the player.
+fn one_pass(stage: &dyn Stage, checkpoint: Option<CheckpointId>) -> (Schedule<'_>, Envs) {
     let mut budget = RequestBudget::default();
     let mut state = State::new(Precision::new(2).unwrap());
     state.add_actor(ActorRef::Player, &mut budget).unwrap();
@@ -268,12 +270,21 @@ fn written(stage: &dyn Stage) -> Envs {
     schedule
         .begin_pass(PassKind::Main, PassEnv::Main, &mut budget)
         .unwrap();
-    schedule
-        .invoke(stage, Scope::actor(ActorRef::Player), &mut budget)
-        .unwrap();
+    let scope = Scope::actor(ActorRef::Player);
+    schedule.invoke(stage, scope.clone(), &mut budget).unwrap();
+    if let Some(checkpoint) = checkpoint {
+        schedule.checkpoint(checkpoint, scope, &mut budget).unwrap();
+    }
     schedule.end_pass(&mut budget).unwrap();
-    let mut envs = Envs::new(state);
-    schedule.run(&mut envs, &mut budget).unwrap();
+    (schedule, Envs::new(state))
+}
+
+/// Envs whose player holds the results of `stage`, written with an unlimited budget.
+fn written(stage: &dyn Stage) -> Envs {
+    let (schedule, mut envs) = one_pass(stage, None);
+    schedule
+        .run(&mut envs, &mut RequestBudget::default())
+        .unwrap();
     envs
 }
 
@@ -289,6 +300,30 @@ fn project_peaks_within_what_it_reserves() {
     let projected = store.project(&mut budget).unwrap();
     let peak = PEAK.with(Cell::get) - start;
     drop(projected);
+    let reserved = usize::try_from(budget.used(Counter::Memory)).unwrap();
+    assert!(
+        peak <= reserved + OVERHEAD,
+        "peak {peak} over {reserved} + {OVERHEAD}"
+    );
+    assert!(
+        peak >= reserved / 8,
+        "peak {peak}: the bound {reserved} is too loose to test"
+    );
+}
+
+/// A captured run reserves at least what it allocates: the stage's results, then the
+/// checkpoint's projection and its capture.
+#[test]
+fn run_captured_peaks_within_what_it_reserves() {
+    let stage = Results { entries: 2000 };
+    let (schedule, mut envs) = one_pass(&stage, Some(AFTER_DEFENCE));
+    let mut budget = RequestBudget::default();
+    let start = LIVE.with(Cell::get);
+    PEAK.with(|peak| peak.set(start));
+    let captures = schedule.run_captured(&mut envs, &mut budget).unwrap();
+    let peak = PEAK.with(Cell::get) - start;
+    assert_eq!(captures.len(), 1);
+    drop(captures);
     let reserved = usize::try_from(budget.used(Counter::Memory)).unwrap();
     assert!(
         peak <= reserved + OVERHEAD,

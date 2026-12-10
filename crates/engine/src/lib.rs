@@ -12,6 +12,7 @@
 
 #![deny(clippy::indexing_slicing)]
 
+mod capture;
 mod diagnostics;
 mod error;
 mod ids;
@@ -22,13 +23,14 @@ mod stage;
 mod state;
 mod stats;
 
+pub use capture::{Capture, instances_json};
 pub use diagnostics::{Diagnostic, DiagnosticKind};
 pub use error::{CalcError, ScheduleProblem};
 pub use ids::{
     ActorRef, CheckpointId, CheckpointInstance, Hand, InvocationId, PassEnv, PassKind, SkillId,
     SkillRef, StageId,
 };
-pub use schedule::{Capture, Envs, Schedule, Scope, Step};
+pub use schedule::{Envs, Schedule, Scope, Step};
 pub use stage::{Stage, StageCtx};
 pub use state::{SkillState, State};
 pub use stats::StatStore;

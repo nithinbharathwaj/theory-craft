@@ -1,7 +1,8 @@
 //! Capture instances read from a `trace.v1` document (docs/design/crosscheck.md §7.2, §7.3).
 //!
-//! `data/trace_captures.json` keeps the header, calls and the enemy's `perform.exit` capture of
-//! the `empty-warrior-l1` trace byte for byte, and adds, in the form `lib/trace.lua` writes them,
+//! `data/trace_captures.json` keeps the header (with the `capture_points` hash of the committed
+//! points), calls and the enemy's `perform.exit` capture of the `empty-warrior-l1` trace byte for
+//! byte, and adds, in the form `lib/trace.lua` writes them,
 //! a player capture whose output is empty, a minion capture with no output, and two `fulldps`
 //! passes, the second one occurrence 2.
 
