@@ -1,0 +1,16 @@
+import { z } from "zod";
+
+import { dataUrl } from "../../engine/dataUrl.ts";
+
+const SamplesSchema = z.array(z.object({ id: z.string(), label: z.string(), code: z.string() }));
+
+export type Sample = z.infer<typeof SamplesSchema>[number];
+
+export async function fetchSamples(): Promise<Sample[]> {
+  const response = await fetch(dataUrl("samples/index.json"), {
+    signal: AbortSignal.timeout(10_000),
+  });
+  if (!response.ok) throw new Error(`samples answered ${String(response.status)}`);
+  const body: unknown = await response.json();
+  return SamplesSchema.parse(body);
+}

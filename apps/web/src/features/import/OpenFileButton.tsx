@@ -25,6 +25,7 @@ export function OpenFileButton({ disabled, onText }: OpenFileButtonProps) {
       />
       <Button
         variant="ghost"
+        size="lg"
         disabled={disabled}
         icon={<FileUp size={16} strokeWidth={1.5} aria-hidden="true" />}
         onClick={() => input.current?.click()}

@@ -1,0 +1,67 @@
+.root {
+  position: relative;
+}
+
+.menu {
+  position: absolute;
+  top: calc(100% + var(--tc-space-1));
+  left: 0;
+  z-index: var(--tc-zIndex-popover);
+  display: grid;
+  min-width: 320px;
+  padding: var(--tc-space-1);
+  border: var(--tc-borderWidth-hairline) solid var(--tc-color-border-default);
+  border-radius: var(--tc-radius-md);
+}
+
+.menu:focus {
+  outline: none;
+  box-shadow: var(--tc-effect-glass-highlight), var(--tc-elevation-3);
+}
+
+.item,
+.message {
+  display: flex;
+  align-items: center;
+  min-height: 32px;
+  padding: 0 var(--tc-space-3);
+  border-radius: var(--tc-radius-sm);
+}
+
+.item {
+  position: relative;
+  width: 100%;
+  border: 0;
+  background: none;
+  text-align: left;
+  cursor: pointer;
+}
+
+.item:hover,
+.item:focus {
+  background: var(--tc-color-surface-hover);
+}
+
+.item:focus::before {
+  content: "";
+  position: absolute;
+  inset: var(--tc-space-1) auto var(--tc-space-1) 0;
+  width: var(--tc-borderWidth-accent);
+  background: var(--tc-color-border-accent);
+  border-radius: var(--tc-radius-xs);
+}
+
+.item:focus-visible {
+  outline-offset: -2px;
+}
+
+@media (forced-colors: active) {
+  .item:focus {
+    outline: var(--tc-borderWidth-focus) solid Highlight;
+    outline-offset: -2px;
+  }
+
+  .item:focus::before {
+    display: none;
+  }
+}
