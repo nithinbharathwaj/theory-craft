@@ -22,6 +22,12 @@
 -- take (val[, dec]); ceil_b and floor_b (x[, base]); triangular any double (decimal_helper,
 -- step_helper). math.average takes a table, which has no typed form, so it has no corpus.
 -- Every NaN argument is LuaJIT's canonical NaN; other NaN payloads cannot be held in a Lua number.
+--
+-- pairs: a table has no typed form, so a case's one argument is a string of table stores applied
+-- to a fresh {} in order, separated by spaces: "k" stores true at integer key k, "!k" stores nil.
+-- Its two results are the keys in pairs() order and the keys of PoB's copyTable copy in pairs()
+-- order, each separated by spaces. Sequences are sized like PoB's tree node tables, including a
+-- ResetNodes-sized run of nil stores (design note 0003 §3.3).
 
 require("boot")
 
@@ -582,6 +588,101 @@ local function step_helper(name, fn)
 	return spec
 end
 
+-- Table order ----------------------------------------------------------------------------------
+
+-- The stores of one pairs case, parsed into parallel arrays before they run, so that the store
+-- loop is a plain loop the JIT compiles once it is hot, as PoB's own loops are.
+local function table_order(ops)
+	local keys, nils, n = {}, {}, 0
+	for op in ops:gmatch("%S+") do
+		n = n + 1
+		local nil_store = op:sub(1, 1) == "!"
+		nils[n] = nil_store
+		keys[n] = assert(tonumber(nil_store and op:sub(2) or op), "gen_numerics: bad pairs op")
+	end
+	local t = {}
+	for i = 1, n do
+		if nils[i] then
+			t[keys[i]] = nil
+		else
+			t[keys[i]] = true
+		end
+	end
+	local order, copied = {}, {}
+	for k in pairs(t) do
+		order[#order + 1] = k
+	end
+	for k in pairs(copyTable(t, true)) do
+		copied[#copied + 1] = k
+	end
+	return concat(order, " "), concat(copied, " ")
+end
+
+-- A tree node id: PoB's ids are below 2^16.
+local function node_id(rng)
+	return rng.below(65535) + 1
+end
+
+-- PoB's load path (PassiveSpec ImportFromNodeList): one start node, nil stores over up to 5,000
+-- node ids, the start node cleared, the new start node, then up to 300 allocated ids, ascending
+-- or not.
+local function load_path(rng)
+	local ops, start = {}, node_id(rng)
+	ops[1] = start
+	for _ = 1, rng.below(5000) + 1 do
+		ops[#ops + 1] = "!" .. node_id(rng)
+	end
+	ops[#ops + 1] = "!" .. start
+	ops[#ops + 1] = node_id(rng)
+	local allocated = {}
+	for i = 1, rng.below(300) + 1 do
+		allocated[i] = node_id(rng)
+	end
+	if rng.below(2) == 0 then
+		table.sort(allocated)
+	end
+	for _, id in ipairs(allocated) do
+		ops[#ops + 1] = id
+	end
+	return ops
+end
+
+-- Mixed stores over a pool of keys, so keys are stored, cleared and stored again. Small pools
+-- with 0 and negative keys exercise the array part.
+local function mixed(rng)
+	local small = rng.below(4) == 0
+	local pool = {}
+	for i = 1, rng.below(small and 64 or 400) + 1 do
+		pool[i] = small and rng.below(80) - 8 or node_id(rng)
+	end
+	local ops = {}
+	for i = 1, rng.below(400) + 1 do
+		local key = rng.pick(pool)
+		ops[i] = rng.below(10) < 3 and "!" .. key or key
+	end
+	return ops
+end
+
+local PAIRS_EDGES = {
+	"", "1", "!1", "0", "-1", "1 2 3 4 5", "5 4 3 2 1", "1 !1", "!1 1", "1 2 !1 !2 3",
+	"54447 4203 9485", "54447 4203 9485 61525 13855", "2147483647 -2147483648",
+	"1 2 3 4 5 6 7 8 9 10 !2 !3 !4 !5 !6 !7 !8 1000 1001 1002",
+}
+
+local pairs_spec = {
+	name = "pairs",
+	fn = table_order,
+	edges = function(add)
+		for _, ops in ipairs(PAIRS_EDGES) do
+			add({ ops }, 1)
+		end
+	end,
+	random = function(rng)
+		local ops = rng.below(20) == 0 and load_path(rng) or mixed(rng)
+		return { concat(ops, " ") }, 1
+	end,
+}
+
 -- PoB's global helpers, read after boot. This file's local `floor` is math.floor, so PoB's global
 -- floor(val, dec) is read through _G.
 assert(_G.floor ~= math.floor, "gen_numerics: PoB's global floor is math.floor")
@@ -642,6 +743,7 @@ local SPECS = {
 	numeric("op.mod", function(a, b) return a % b end, float, FLOAT_EDGES, 2, 2),
 	pow_spec("op.pow", function(a, b) return a ^ b end),
 	numeric("op.unm", function(a) return -a end, float, FLOAT_EDGES, 1, 1),
+	pairs_spec,
 	helper(decimal_helper, "round"),
 	helper(decimal_helper, "floor"),
 	helper(decimal_helper, "roundSymmetric"),

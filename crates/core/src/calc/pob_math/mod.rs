@@ -6,4 +6,5 @@
 
 pub mod helpers;
 pub mod lua;
+pub mod lua_table;
 mod musl;
