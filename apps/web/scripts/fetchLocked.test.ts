@@ -1,7 +1,7 @@
 // @vitest-environment node
 
 import { createHash } from "node:crypto";
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -48,6 +48,10 @@ describe("parseLockedFiles", () => {
   it.each([
     ["a path that climbs out of the target", { ...FILE, path: "../file.bin" }, "path escapes"],
     ["an absolute path", { ...FILE, path: "/etc/file.bin" }, "path escapes"],
+    ["a percent-encoded climb", { ...FILE, path: "%2e%2e/file.bin" }, "path escapes"],
+    ["a file URL", { ...FILE, path: "file:///etc/file.bin" }, "path escapes"],
+    ["a dot segment", { ...FILE, path: "sub/./file.bin" }, "path escapes"],
+    ["a backslash climb", { ...FILE, path: "..\\file.bin" }, "path escapes"],
     ["a hash that is not sha256 hex", { ...FILE, sha256: "abc" }, "64 hex digits"],
     ["a missing url", { path: FILE.path, sha256: FILE.sha256 }, "needs path, url and sha256"],
   ])("rejects %s", (_name, entry, message) => {
@@ -81,6 +85,21 @@ describe("fetchLocked", () => {
       "is not the pinned one",
     );
     await expect(readFile(join(dir, FILE.path))).rejects.toThrow("ENOENT");
+  });
+
+  it("refuses a path that resolves outside the target", async () => {
+    const { urls, fetch } = recordingFetch(BYTES);
+
+    await expect(
+      fetchLocked([{ ...FILE, path: "../outside.bin" }], dirUrl(), { timeoutMs: 1, fetch }),
+    ).rejects.toThrow("escapes");
+    expect(urls).toEqual([]);
+  });
+
+  it("leaves only the final file in the folder after writing", async () => {
+    await fetchLocked([FILE], dirUrl(), { timeoutMs: 1, fetch: recordingFetch(BYTES).fetch });
+
+    expect(await readdir(join(dir, "sub"))).toEqual(["file.bin"]);
   });
 
   it("downloads again over a cached file with the wrong hash", async () => {

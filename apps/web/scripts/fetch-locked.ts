@@ -1,6 +1,6 @@
-import { createHash } from "node:crypto";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
-import { dirname } from "node:path";
+import { createHash, randomUUID } from "node:crypto";
+import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
+import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 export interface LockedFile {
@@ -11,6 +11,8 @@ export interface LockedFile {
 
 export type FetchBytes = (url: string, timeoutMs: number) => Promise<Uint8Array>;
 
+const SAFE_PATH = /^[A-Za-z0-9._-]+(\/[A-Za-z0-9._-]+)*$/;
+
 function parseEntry(entry: unknown, where: string): LockedFile {
   if (typeof entry !== "object" || entry === null) throw new Error(`${where} is not an object`);
   if (!("path" in entry && "url" in entry && "sha256" in entry)) {
@@ -20,7 +22,9 @@ function parseEntry(entry: unknown, where: string): LockedFile {
   if (typeof path !== "string" || typeof url !== "string" || typeof hash !== "string") {
     throw new Error(`${where} has a field that is not a string`);
   }
-  if (path.includes("..") || path.startsWith("/")) throw new Error(`${where} path escapes`);
+  if (!SAFE_PATH.test(path) || path.split("/").some((part) => part === "." || part === "..")) {
+    throw new Error(`${where} path escapes`);
+  }
   if (!/^[0-9a-f]{64}$/.test(hash)) throw new Error(`${where} sha256 is not 64 hex digits`);
   return { path, url, sha256: hash };
 }
@@ -65,8 +69,30 @@ export interface FetchLockedOptions {
   readonly fetch?: FetchBytes;
 }
 
+function targetPath(dir: URL, path: string): string {
+  const root = fileURLToPath(dir);
+  const target = resolve(root, path);
+  const inside = relative(root, target);
+  if (inside === "" || isAbsolute(inside) || inside.startsWith("..")) {
+    throw new Error(`${path} escapes ${root}`);
+  }
+  return target;
+}
+
+async function writeAtomically(target: string, bytes: Uint8Array): Promise<void> {
+  await mkdir(dirname(target), { recursive: true });
+  const temporary = join(dirname(target), `.${randomUUID()}.tmp`);
+  try {
+    await writeFile(temporary, bytes);
+    await rename(temporary, target);
+  } catch (err: unknown) {
+    await rm(temporary, { force: true });
+    throw err;
+  }
+}
+
 async function ensure(file: LockedFile, dir: URL, options: FetchLockedOptions): Promise<void> {
-  const target = fileURLToPath(new URL(file.path, dir));
+  const target = targetPath(dir, file.path);
   const existing = await readIfPresent(target);
   if (existing !== undefined && sha256(existing) === file.sha256) return;
   const bytes = await (options.fetch ?? fetchBytes)(file.url, options.timeoutMs);
@@ -74,8 +100,7 @@ async function ensure(file: LockedFile, dir: URL, options: FetchLockedOptions): 
   if (actual !== file.sha256) {
     throw new Error(`${file.path}: sha256 ${actual} is not the pinned one`);
   }
-  await mkdir(dirname(target), { recursive: true });
-  await writeFile(target, bytes);
+  await writeAtomically(target, bytes);
 }
 
 export async function fetchLocked(
