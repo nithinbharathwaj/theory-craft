@@ -39,12 +39,13 @@ impl Schema {
         })
     }
 
-    /// Fails with every violation unless `doc` satisfies the schema.
+    /// Fails with every violation unless `doc` satisfies the schema. Each one is named by its
+    /// location in `doc`, without quoting the offending value, which can be large.
     pub fn validate(&self, doc: &Value) -> Result<()> {
         let errors: Vec<String> = self
             .validator
             .iter_errors(doc)
-            .map(|err| err.to_string())
+            .map(|err| format!("at {:?}: {}", err.instance_path().as_str(), err.masked()))
             .collect();
         ensure!(
             errors.is_empty(),
@@ -93,7 +94,13 @@ mod tests {
             .validate(&json!({"id": "x"}))
             .unwrap_err()
             .to_string();
-        assert!(err.starts_with("invalid against demo.v1: "), "{err}");
+        assert!(
+            err.starts_with("invalid against demo.v1: at \"/id\": "),
+            "{err}"
+        );
+        let big = "y".repeat(1000);
+        let err = schema.validate(&json!({ "id": big })).unwrap_err();
+        assert!(!err.to_string().contains(&big), "{err}");
     }
 
     #[test]
