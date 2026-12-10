@@ -1,0 +1,279 @@
+# The parity gate (ADR-0005 §3; docs/design/crosscheck.md §14.2). `pull_request_target` runs this
+# file from the default branch, so a PR cannot edit the gate that judges it.
+#
+# PR code runs only in build-candidate and coverage-candidate: no permissions, no secrets, no
+# downloads, and a cache namespace (`untrusted-`) that no BASE job restores. Every other job runs
+# BASE code, restores no cache, and takes artifacts only by the ids that earlier jobs output.
+# PR-controlled values reach scripts only through `env:`. xtask/tests/workflow_lint.rs checks these
+# rules.
+
+name: crosscheck-gate
+
+on:
+  pull_request_target:
+    branches: [main]
+    types: [opened, synchronize, reopened]
+
+permissions: {}
+
+concurrency:
+  group: crosscheck-gate-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  # BASE code. Reads the PR head only as git objects, runs the guard and writes plan.json.
+  plan:
+    name: plan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    outputs:
+      plan-sha256: ${{ steps.plan.outputs.plan_sha256 }}
+      artifact-id: ${{ steps.upload.outputs.artifact-id }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Install the toolchain from rust-toolchain.toml
+        run: rustup toolchain install --no-self-update
+      - name: Build xtask
+        run: cargo build --locked --package xtask
+      - name: Fetch the PR head as data
+        env:
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: git -c core.hooksPath=/dev/null fetch --no-tags --quiet origin "$HEAD_SHA"
+      - name: Guard
+        env:
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          BASE_SHA: ${{ github.sha }}
+        run: target/debug/xtask guard --base "$BASE_SHA" --head "$HEAD_SHA"
+      - name: Plan
+        id: plan
+        env:
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          BASE_SHA: ${{ github.sha }}
+        run: >-
+          target/debug/xtask gate plan --repository "$GITHUB_REPOSITORY" --pr "$PR_NUMBER"
+          --head "$HEAD_SHA" --base "$BASE_SHA" --run-id "$GITHUB_RUN_ID"
+          --run-attempt "$GITHUB_RUN_ATTEMPT" --out "$RUNNER_TEMP/plan" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        id: upload
+        with:
+          name: plan
+          path: ${{ runner.temp }}/plan/
+          if-no-files-found: error
+          retention-days: 7
+
+  # PR code. Builds the candidate with the expected results deleted; sees no plan or input.
+  build-candidate:
+    name: build-candidate
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    permissions: {}
+    outputs:
+      artifact-id: ${{ steps.upload.outputs.artifact-id }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+          allow-unsafe-pr-checkout: true
+      - name: Delete the expected results before building
+        run: rm -rf tests/crosscheck/golden tests/crosscheck/baseline tests/crosscheck/selftest
+      - name: Install the toolchain from rust-toolchain.toml, plus the musl target
+        run: |
+          rustup toolchain install --no-self-update
+          rustup target add x86_64-unknown-linux-musl
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          prefix-key: untrusted-build-v0
+      - name: Build a static tc
+        run: >-
+          cargo build --locked --release --package tc-cli --bin tc
+          --target x86_64-unknown-linux-musl
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        id: upload
+        with:
+          name: candidate-bin
+          path: target/x86_64-unknown-linux-musl/release/tc
+          if-no-files-found: error
+          retention-days: 7
+
+  # BASE code. Runs the candidate in the sandbox on the planned inputs and uploads results.json.
+  collect:
+    name: collect
+    needs: [plan, build-candidate]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions: {}
+    outputs:
+      artifact-id: ${{ steps.upload.outputs.artifact-id }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install the toolchain from rust-toolchain.toml
+        run: rustup toolchain install --no-self-update
+      # The driver is built before any downloaded byte lands, and downloads go under RUNNER_TEMP.
+      - name: Build xtask
+        run: cargo build --locked --package xtask
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.plan.outputs.artifact-id }}
+          path: ${{ runner.temp }}/plan
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.build-candidate.outputs.artifact-id }}
+          path: ${{ runner.temp }}/candidate
+      - name: Run the candidate in the sandbox
+        env:
+          PLAN_SHA256: ${{ needs.plan.outputs.plan-sha256 }}
+        run: >-
+          target/debug/xtask gate collect --plan "$RUNNER_TEMP/plan/plan.json"
+          --plan-sha256 "$PLAN_SHA256" --inputs "$RUNNER_TEMP/plan/inputs"
+          --candidate "$RUNNER_TEMP/candidate/tc" --work "$RUNNER_TEMP/work"
+          --out "$RUNNER_TEMP/results.json"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        id: upload
+        with:
+          name: results
+          path: ${{ runner.temp }}/results.json
+          if-no-files-found: error
+          retention-days: 7
+
+  # BASE code. The coverage the drop rule compares against.
+  coverage-base:
+    name: coverage-base
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    permissions: {}
+    outputs:
+      artifact-id: ${{ steps.upload.outputs.artifact-id }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install the toolchain from rust-toolchain.toml, plus llvm-tools
+        run: |
+          rustup toolchain install --no-self-update
+          rustup component add llvm-tools
+      - uses: taiki-e/install-action@ddbdb3c12fbe943b2930a6348dda5ca57d70454f # v2.90.18
+        with:
+          tool: cargo-llvm-cov@0.9.4
+      - name: Measure line coverage
+        run: >-
+          cargo llvm-cov --locked --workspace --json --summary-only
+          --output-path "$RUNNER_TEMP/coverage.json"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        id: upload
+        with:
+          name: coverage-base
+          path: ${{ runner.temp }}/coverage.json
+          if-no-files-found: error
+          retention-days: 7
+
+  # PR code. Its coverage report is PR output: the drop rule catches honest regressions only.
+  coverage-candidate:
+    name: coverage-candidate
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    permissions: {}
+    outputs:
+      artifact-id: ${{ steps.upload.outputs.artifact-id }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+          allow-unsafe-pr-checkout: true
+      - name: Install the toolchain from rust-toolchain.toml, plus llvm-tools
+        run: |
+          rustup toolchain install --no-self-update
+          rustup component add llvm-tools
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          prefix-key: untrusted-coverage-v0
+      - uses: taiki-e/install-action@ddbdb3c12fbe943b2930a6348dda5ca57d70454f # v2.90.18
+        with:
+          tool: cargo-llvm-cov@0.9.4
+      - name: Measure line coverage
+        run: >-
+          cargo llvm-cov --locked --workspace --json --summary-only
+          --output-path "$RUNNER_TEMP/coverage.json"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        id: upload
+        with:
+          name: coverage-candidate
+          path: ${{ runner.temp }}/coverage.json
+          if-no-files-found: error
+          retention-days: 7
+
+  # BASE code. Verifies everything, publishes crosscheck/gate and the sticky comment. It runs
+  # whenever the plan exists, so a failed PR-code job ends as a rejection, not a missing status.
+  evaluate:
+    name: evaluate
+    needs: [plan, build-candidate, collect, coverage-base, coverage-candidate]
+    if: ${{ !cancelled() && needs.plan.result == 'success' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      statuses: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install the toolchain from rust-toolchain.toml
+        run: rustup toolchain install --no-self-update
+      - name: Build xtask
+        run: cargo build --locked --package xtask
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.plan.outputs.artifact-id }}
+          path: ${{ runner.temp }}/plan
+      - if: ${{ needs.build-candidate.outputs.artifact-id != '' }}
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.build-candidate.outputs.artifact-id }}
+          path: ${{ runner.temp }}/candidate
+      - if: ${{ needs.collect.outputs.artifact-id != '' }}
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.collect.outputs.artifact-id }}
+          path: ${{ runner.temp }}/results
+      - if: ${{ needs.coverage-base.outputs.artifact-id != '' }}
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.coverage-base.outputs.artifact-id }}
+          path: ${{ runner.temp }}/coverage-base
+      - if: ${{ needs.coverage-candidate.outputs.artifact-id != '' }}
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.coverage-candidate.outputs.artifact-id }}
+          path: ${{ runner.temp }}/coverage-candidate
+      - name: Evaluate
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          PLAN_SHA256: ${{ needs.plan.outputs.plan-sha256 }}
+        run: >-
+          target/debug/xtask gate evaluate --repository "$GITHUB_REPOSITORY" --pr "$PR_NUMBER"
+          --run-id "$GITHUB_RUN_ID" --run-attempt "$GITHUB_RUN_ATTEMPT"
+          --plan "$RUNNER_TEMP/plan/plan.json" --plan-sha256 "$PLAN_SHA256"
+          --results "$RUNNER_TEMP/results/results.json"
+          --candidate "$RUNNER_TEMP/candidate/tc"
+          --coverage-base "$RUNNER_TEMP/coverage-base/coverage.json"
+          --coverage-candidate "$RUNNER_TEMP/coverage-candidate/coverage.json"
+          --report "$RUNNER_TEMP/report.md"
+      - name: Job summary
+        if: ${{ always() }}
+        run: |
+          if [ -f "$RUNNER_TEMP/report.md" ]; then
+            cat "$RUNNER_TEMP/report.md" >> "$GITHUB_STEP_SUMMARY"
+          fi
