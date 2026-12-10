@@ -6,8 +6,8 @@ use anyhow::{Context, Result, bail};
 use xtask::{coverage_check, deps_check, doc_examples, harness, model_roundtrip, numerics, pob};
 
 const USAGE: &str = "usage: cargo xtask <deps-check | doc-examples | coverage-check <summary.json> \
-                     | pob fetch | numerics-scan | harness run <script> [args…] | harness selftest \
-                     | crosscheck <regen --level L4 | manifest> \
+                     | pob fetch | numerics-scan [--check] | harness run <script> [args…] \
+                     | harness selftest | crosscheck <regen --level L4 | manifest> \
                      | model-roundtrip [--dir <dump directory>] \
                      | gate <plan | collect | evaluate> ... \
                      | guard --base <sha> --head <sha>>";
@@ -25,7 +25,7 @@ fn main() -> Result<()> {
         ["doc-examples"] => doc_examples::run(&root),
         ["coverage-check", report] => coverage_check::run(&root, Path::new(report)),
         ["pob", "fetch"] => pob::fetch(&root),
-        ["numerics-scan"] => numerics::run(&root),
+        ["numerics-scan", rest @ ..] => numerics::run(&root, rest),
         ["harness", "run", script, rest @ ..] => harness::run(&root, script, rest),
         ["harness", "selftest"] => harness::selftest(&root),
         ["crosscheck", rest @ ..] => xtask::crosscheck::run(&root, rest),
