@@ -1,6 +1,7 @@
 //! Reading typed values out of a canon record, keeping the typed path of any problem.
 
 use tc_core::canon::{CanonKey, CanonValue, IntKey, TypedPath};
+use tc_core::model::Modifier;
 
 use crate::error::RecordProblem;
 
@@ -120,6 +121,18 @@ impl<'a> At<'a> {
             Ok(entries) => Ok(entries.into_iter().map(|(_, value)| value).collect()),
             Err(_) => self.items(),
         }
+    }
+
+    /// The items of a sequence, each read by `read`.
+    pub(crate) fn list<T>(
+        &self,
+        read: impl Fn(&Self) -> Result<T, Problem>,
+    ) -> Result<Box<[T]>, Problem> {
+        self.items()?.iter().map(read).collect()
+    }
+
+    pub(crate) fn modifier(&self) -> Result<Modifier, Problem> {
+        Modifier::try_from(self.value).or_else(|err| self.fail(RecordProblem::Mod(err)))
     }
 
     pub(crate) fn text(&self) -> Result<Box<str>, Problem> {

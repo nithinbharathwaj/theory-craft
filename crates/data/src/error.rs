@@ -107,6 +107,15 @@ pub enum RecordProblem {
     /// A field holds the wrong kind of value.
     #[error("wrong value type")]
     WrongType,
+    /// A node type this crate does not know.
+    #[error("unknown node type")]
+    UnknownNodeKind,
+    /// A node id that is not above the previous record's.
+    #[error("node ids are not ascending")]
+    NodeOrder,
+    /// A mod table that is not a valid mod.
+    #[error("invalid mod")]
+    Mod(#[source] tc_core::Error),
 }
 
 /// An item count of [`Counts`](crate::Counts).
