@@ -98,6 +98,16 @@ cargo xtask crosscheck run --kind l0-moddb
 cargo xtask crosscheck run --kind l0-moddb --target wasm32
 ```
 
+When touching `crates/wasm` or anything it builds on, also run its tests in Node and check the
+module's size budget (needs `wasm-bindgen-test-runner` at the `wasm-bindgen` version in
+`Cargo.lock`, and Node):
+
+```sh
+cargo test -p tc-wasm --target wasm32-unknown-unknown
+cargo build --release --target wasm32-unknown-unknown -p tc-wasm
+test "$(gzip -c target/wasm32-unknown-unknown/release/tc_wasm.wasm | wc -c)" -le 3000000
+```
+
 Add the task's own acceptance command from [docs/PLAN.md](docs/PLAN.md). The `ci` workflow runs the same checks, plus
 the WASM build and coverage floors ([ADR-0005](docs/adr/0005-repo-ci-quality-gates.md)).
 
