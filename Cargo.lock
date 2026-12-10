@@ -1246,7 +1246,17 @@ version = "0.0.0"
 name = "tc-wasm"
 version = "0.0.0"
 dependencies = [
+ "js-sys",
+ "serde_json",
+ "tc-build",
+ "tc-core",
+ "tc-data",
+ "tc-engine",
+ "tc-moddb",
  "tc-modparser",
+ "thiserror",
+ "wasm-bindgen",
+ "wasm-bindgen-test",
 ]
 
 [[package]]
