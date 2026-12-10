@@ -271,4 +271,18 @@ function scenario.build(fixture)
 	end
 end
 
+-- Builds `fixture`, saves it as PoB's build XML, and loads that XML into a fresh build, which
+-- becomes the current, calculated build. Returns the XML. The goldens describe the loaded build,
+-- because the committed build.xml is the engine's input (crosscheck.md §5.4): what a load drops
+-- or changes, and the order a load allocates the tree in, are part of them.
+-- Behaviour reference: HeadlessWrapper.lua newBuild, loadBuildFromXML and Modules/Build.lua
+-- buildMode:Init (buildXML) @ 0ed218c5
+function scenario.build_loaded(fixture)
+	scenario.build(fixture)
+	local xml = build:SaveDB(fixture.id) or error("PoB could not write the build XML")
+	wipeGlobalCache()
+	loadBuildFromXML(xml, fixture.id)
+	return xml
+end
+
 return scenario
