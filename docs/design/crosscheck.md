@@ -1148,6 +1148,21 @@ oracle	L4	life-inc-from-tree-warrior-l50	player	/Life	PASS
 The status is one of `PASS`, `FAIL`, `MISSING`, `PRESENT`, `SKIP`, `EXCLUDED`, `DIVERGENCE` or
 `ERROR` (the candidate crashed, timed out or broke the protocol for that item).
 
+**TSV form.** A reader accepts only the canonical form, so a document parses exactly when it
+round-trips:
+
+- UTF-8 without a byte-order mark, at most 64 MiB. Every line, the last included, ends in one line
+  feed, with no `\r`. There are no empty lines.
+- The header line is exactly `mode`, `level`, `item`, `actor`, `assertion`, `status`, separated by
+  single tabs. Each record line has exactly these six fields.
+- `level` is `L0` to `L6`. `actor` is `player`, `minion`, or `-` for an item that is not a build
+  (the L0 to L3 records).
+- `item` is non-empty. Neither `item` nor a typed-path `assertion` holds a C0 control character
+  or DEL. A record whose typed path has one cannot be written, and building it is an error.
+- Record lines are in strictly ascending byte order, so no key appears twice. No field holds a
+  character below the tab, so this is also the order of the five key fields compared as bytes,
+  one field after another.
+
 ### 9.6 Inventory and the two named runs
 
 - The **inventory** is the set of records implied by `fixtures-inventory/` (fixtures and slices)
