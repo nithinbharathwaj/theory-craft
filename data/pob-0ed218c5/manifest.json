@@ -1,5 +1,5 @@
 {
-  "schema": "tc-data.v0",
+  "schema": "tc-data.v1",
   "pob_commit": "0ed218c5477844352ee8b1465ae895a64245a6e1",
   "pob_image": "ghcr.io/pathofbuildingcommunity/pathofbuilding-tests@sha256:171dc3da232b8c874882e4ae3b3aa4a6e130a6c9450a31904b312435a6bf5daf",
   "tree_version": "0_5",
@@ -43,6 +43,12 @@
       "path": "nodes.9135c6980fff7920.jsonl",
       "records": 4914,
       "sha256": "9135c6980fff79203517c288d0c95d817345c8645244164864e6b8a3c77a5c7a"
+    },
+    {
+      "name": "oracle_parse",
+      "path": "oracle/parse.be9a3af43bc6f712.jsonl",
+      "records": 2848,
+      "sha256": "be9a3af43bc6f7125e4395bd32e0bea314498a96efaa3b07ed41866feaef2080"
     }
   ]
 }

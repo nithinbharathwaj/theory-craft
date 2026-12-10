@@ -60,9 +60,10 @@ impl DumpFile {
         {
             return Some(FileName::Nodes);
         }
-        FileName::ALL
-            .into_iter()
-            .find(|name| *name != FileName::Nodes && path == format!("{}.json", name.stem()))
+        FileName::ALL.into_iter().find(|name| {
+            !matches!(name, FileName::Nodes | FileName::OracleParse)
+                && path == format!("{}.json", name.stem())
+        })
     }
 
     /// The group of mod paths that applies to this file, if its path has one.
@@ -76,12 +77,7 @@ impl DumpFile {
         &self,
         bytes: &'a [u8],
     ) -> Result<Vec<(&'a [u8], CanonValue)>, Error> {
-        let body = bytes.strip_suffix(b"\n").unwrap_or(bytes);
-        let lines: Vec<&[u8]> = if body.is_empty() {
-            Vec::new()
-        } else {
-            body.split(|byte| *byte == b'\n').collect()
-        };
+        let lines = lines(bytes);
         if lines.len() != self.records {
             return Err(Error::Records {
                 path: self.path.clone(),
@@ -91,20 +87,34 @@ impl DumpFile {
         }
         (1..)
             .zip(lines)
-            .map(|(line, text)| {
-                let value = canon::decode(text).map_err(|source| Error::NotCanon {
-                    path: self.path.clone(),
-                    line,
-                    source,
-                })?;
-                if canon::encode(&value).as_bytes() != text {
-                    return Err(Error::NotCanonical {
-                        path: self.path.clone(),
-                        line,
-                    });
-                }
-                Ok((text, value))
-            })
+            .map(|(line, text)| Ok((text, canonical(&self.path, line, text)?)))
             .collect()
     }
+}
+
+/// The lines of `bytes`, without their newlines; a final newline ends the last line.
+pub(crate) fn lines(bytes: &[u8]) -> Vec<&[u8]> {
+    let body = bytes.strip_suffix(b"\n").unwrap_or(bytes);
+    if body.is_empty() {
+        Vec::new()
+    } else {
+        body.split(|byte| *byte == b'\n').collect()
+    }
+}
+
+/// The canon value of `text`, line `line` of `path`, which must be in canonical form so that its
+/// bytes can be kept as they are.
+pub(crate) fn canonical(path: &str, line: usize, text: &[u8]) -> Result<CanonValue, Error> {
+    let value = canon::decode(text).map_err(|source| Error::NotCanon {
+        path: path.to_owned(),
+        line,
+        source,
+    })?;
+    if canon::encode(&value).as_bytes() != text {
+        return Err(Error::NotCanonical {
+            path: path.to_owned(),
+            line,
+        });
+    }
+    Ok(value)
 }

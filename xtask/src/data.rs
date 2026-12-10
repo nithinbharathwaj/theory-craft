@@ -1,10 +1,10 @@
 //! `cargo xtask data regen | check`: generates the committed game data directory
-//! `data/pob-<sha8>/` from the data dump with `tc-datagen`, or checks that the committed one is
-//! exactly what the dump generates (ADR-0002 §1–§3, PLAN M1-10).
+//! `data/pob-<sha8>/` from the data dump and the L1 parse corpus with `tc-datagen`, or checks
+//! that the committed one is exactly what they generate (ADR-0002 §1–§3, PLAN M1-10, M1-13).
 
 use std::collections::BTreeMap;
 use std::fs;
-use std::path::Path;
+use std::path::{Component, Path, PathBuf};
 
 use anyhow::{Context, Result, bail, ensure};
 use tc_datagen::{DataDir, Pin};
@@ -15,11 +15,15 @@ use crate::pob::PobLock;
 /// The committed data root, relative to the repository root.
 const DATA_ROOT: &str = "data";
 
+/// The L1 parse corpus `gen_l1` writes, relative to the repository root.
+const PARSE_CORPUS: &str = ".cache/harness/gen_l1/parse.jsonl";
+
 /// Generated directories in [`DATA_ROOT`] start with this; other entries there are kept.
 const GENERATED_PREFIX: &str = "pob-";
 
 /// Runs `cargo xtask data regen`: replaces every generated directory under `data/` with the one
-/// the dump in `.cache/harness/dump_data/` generates at the pin of `harness/pob.lock.toml`.
+/// the dump in `.cache/harness/dump_data/` and [`PARSE_CORPUS`] generate at the pin of
+/// `harness/pob.lock.toml`.
 pub fn regen(root: &Path) -> Result<()> {
     let generated = generate(root)?;
     let data = root.join(DATA_ROOT);
@@ -30,7 +34,10 @@ pub fn regen(root: &Path) -> Result<()> {
     let dir = data.join(&generated.name);
     fs::create_dir_all(&dir).with_context(|| format!("creating {}", dir.display()))?;
     for (name, bytes) in &generated.files {
-        let path = dir.join(name);
+        let path = dir.join(file_path(name)?);
+        if let Some(parent) = path.parent() {
+            fs::create_dir_all(parent).with_context(|| format!("creating {}", parent.display()))?;
+        }
         fs::write(&path, bytes).with_context(|| format!("writing {}", path.display()))?;
     }
     println!("{}", summary(&generated));
@@ -69,19 +76,39 @@ fn generate(root: &Path) -> Result<DataDir> {
         image: &lock.image,
         tree_version: &lock.tree_version,
     };
+    let corpus = fs::read(root.join(PARSE_CORPUS)).with_context(|| {
+        format!("reading {PARSE_CORPUS} (run `cargo xtask harness run gen_l1 L4` first)")
+    })?;
     let dump = root.join(DUMP_DIR);
-    tc_datagen::generate(pin, |path| fs::read(dump.join(path))).with_context(|| {
-        format!("generating data from {DUMP_DIR} (run `cargo xtask harness run dump_data` first)")
+    tc_datagen::generate(pin, |path| fs::read(dump.join(path)), &corpus).with_context(|| {
+        format!(
+            "generating data from {DUMP_DIR} and {PARSE_CORPUS} \
+             (run `cargo xtask harness run dump_data` first)"
+        )
     })
+}
+
+/// A generated file's name as a path inside its data directory: a file name, optionally below
+/// one subdirectory, with no `.`, `..` or root component.
+fn file_path(name: &str) -> Result<PathBuf> {
+    let path = Path::new(name);
+    let normal = path.components().all(|c| matches!(c, Component::Normal(_)));
+    let depth = path.components().count();
+    ensure!(
+        normal && (1..=2).contains(&depth) && !name.ends_with('/'),
+        "generated file name {name:?} is not a file in the data directory or one subdirectory"
+    );
+    Ok(path.to_path_buf())
 }
 
 fn summary(generated: &DataDir) -> String {
     let bytes: usize = generated.files.values().map(Vec::len).sum();
     format!(
-        "data: {DATA_ROOT}/{}: {} files, {bytes} bytes, {} mods round-tripped",
+        "data: {DATA_ROOT}/{}: {} files, {bytes} bytes, {} mods round-tripped, {} oracle lines",
         generated.name,
         generated.files.len(),
-        generated.mods
+        generated.mods,
+        generated.oracle_lines
     )
 }
 
@@ -108,19 +135,32 @@ fn generated_dirs(data: &Path) -> Result<Vec<String>> {
     Ok(names)
 }
 
-/// The regular files of `dir`, by name; anything else there is an error.
+/// The regular files of `dir` and of its subdirectories, by name relative to `dir`, such as
+/// `oracle/parse.<hash>.jsonl`; anything else there, a deeper directory or a symlink included,
+/// is an error.
 fn read_dir(dir: &Path) -> Result<BTreeMap<String, Vec<u8>>> {
     let mut files = BTreeMap::new();
+    read_files(dir, "", &mut files)?;
+    Ok(files)
+}
+
+fn read_files(dir: &Path, prefix: &str, files: &mut BTreeMap<String, Vec<u8>>) -> Result<()> {
     for entry in fs::read_dir(dir).with_context(|| format!("listing {}", dir.display()))? {
         let entry = entry?;
         let Ok(name) = entry.file_name().into_string() else {
             bail!("a file name in {} is not UTF-8", dir.display());
         };
-        ensure!(entry.file_type()?.is_file(), "{name} is not a regular file");
+        let name = format!("{prefix}{name}");
+        let kind = entry.file_type()?;
+        if kind.is_dir() && prefix.is_empty() {
+            read_files(&entry.path(), &format!("{name}/"), files)?;
+            continue;
+        }
+        ensure!(kind.is_file(), "{name} is not a regular file");
         let bytes = fs::read(entry.path()).with_context(|| format!("reading {name}"))?;
         files.insert(name, bytes);
     }
-    Ok(files)
+    Ok(())
 }
 
 /// One line per file that is missing, extra or different in `committed`, by name.
@@ -155,6 +195,9 @@ mod tests {
         fs::copy(manifest_dir.join("..").join(lock), root.path().join(lock)).unwrap();
         let dump = root.path().join(DUMP_DIR);
         fs::create_dir_all(dump.join("nodes")).unwrap();
+        let corpus = root.path().join(PARSE_CORPUS);
+        fs::create_dir_all(corpus.parent().unwrap()).unwrap();
+        fs::copy(fixture.join("../gen_l1/parse.jsonl"), corpus).unwrap();
         for entry in [
             "manifest.json",
             "constants.json",
@@ -186,14 +229,22 @@ mod tests {
         let dir = generated_dir(repo.path());
         assert!(dir.ends_with("pob-0ed218c5"), "{}", dir.display());
         assert_eq!(fs::read_to_string(data.join("README.md")).unwrap(), "kept");
-        assert_eq!(read_dir(&dir).unwrap().len(), 7);
+        let files = read_dir(&dir).unwrap();
+        assert_eq!(files.len(), 8);
+        assert_eq!(
+            files
+                .keys()
+                .filter(|name| name.starts_with("oracle/"))
+                .count(),
+            1
+        );
         check(repo.path()).unwrap();
     }
 
     #[test]
     fn check_committed_data_unlike_the_dump_fails() {
         type Edit = fn(&Path);
-        let edits: [(&str, Edit); 4] = [
+        let edits: [(&str, Edit); 7] = [
             ("changed file", |dir| {
                 fs::write(dir.join("manifest.json"), "{}").unwrap()
             }),
@@ -202,6 +253,15 @@ mod tests {
             }),
             ("missing file", |dir| {
                 fs::remove_file(dir.join("manifest.json")).unwrap()
+            }),
+            ("extra file in a subdirectory", |dir| {
+                fs::write(dir.join("oracle/x.json"), "{}").unwrap()
+            }),
+            ("nested subdirectory", |dir| {
+                fs::create_dir_all(dir.join("oracle/x")).unwrap()
+            }),
+            ("symlink", |dir| {
+                std::os::unix::fs::symlink(dir.join("manifest.json"), dir.join("link")).unwrap()
             }),
             ("second dir", |dir| {
                 fs::create_dir(dir.with_file_name("pob-1")).unwrap()
@@ -215,5 +275,15 @@ mod tests {
         }
         let repo = repo();
         assert!(check(repo.path()).is_err(), "nothing committed");
+    }
+
+    #[test]
+    fn file_path_accepts_names_at_most_one_directory_deep_only() {
+        for name in ["manifest.json", "oracle/parse.0.jsonl"] {
+            assert_eq!(file_path(name).unwrap(), Path::new(name), "{name}");
+        }
+        for name in ["", "a/b/c", "../x", "oracle/../x", "/x", "./x", "oracle/"] {
+            assert!(file_path(name).is_err(), "{name:?}");
+        }
     }
 }

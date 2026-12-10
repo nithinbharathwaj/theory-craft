@@ -70,9 +70,7 @@ impl<'m> ModCheck<'m> {
         }
     }
 
-    /// Converts each mod at the paths of `group` in each record of the dump file `file` to the
-    /// model and back, and fails unless it re-encodes to the same bytes with no tag, at any
-    /// depth, falling back on an unexpected shape (design note 0001 §6).
+    /// Round-trips each mod at the paths of `group` in each record of the dump file `file`.
     pub(crate) fn check(
         &mut self,
         group: Option<&str>,
@@ -87,28 +85,7 @@ impl<'m> ModCheck<'m> {
                 for (at, value) in values_at(record, glob) {
                     self.matched.insert((group, glob));
                     self.mods += 1;
-                    let modifier =
-                        Modifier::try_from(value).map_err(|source| Error::InvalidMod {
-                            path: file.to_owned(),
-                            line,
-                            at: at.clone(),
-                            source,
-                        })?;
-                    if canon::encode(&CanonValue::from(&modifier)) != canon::encode(value) {
-                        return Err(Error::ModBytesDiffer {
-                            path: file.to_owned(),
-                            line,
-                            at,
-                        });
-                    }
-                    if let Some((at, field)) = unexpected_shape(&modifier, &at) {
-                        return Err(Error::UnexpectedShape {
-                            path: file.to_owned(),
-                            line,
-                            at,
-                            field,
-                        });
-                    }
+                    round_trip(value, file, line, at)?;
                 }
             }
         }
@@ -142,6 +119,39 @@ impl<'m> ModCheck<'m> {
             }
         }
         Ok(self.mods)
+    }
+}
+
+/// Converts the mod `value`, at `at` in line `line` of `file`, to the model and back, and fails
+/// unless it re-encodes to the same bytes with no tag, at any depth, falling back on an unexpected
+/// shape (design note 0001 §6).
+pub(crate) fn round_trip(
+    value: &CanonValue,
+    file: &str,
+    line: usize,
+    at: TypedPath,
+) -> Result<(), Error> {
+    let modifier = Modifier::try_from(value).map_err(|source| Error::InvalidMod {
+        path: file.to_owned(),
+        line,
+        at: at.clone(),
+        source,
+    })?;
+    if canon::encode(&CanonValue::from(&modifier)) != canon::encode(value) {
+        return Err(Error::ModBytesDiffer {
+            path: file.to_owned(),
+            line,
+            at,
+        });
+    }
+    match unexpected_shape(&modifier, &at) {
+        Some((at, field)) => Err(Error::UnexpectedShape {
+            path: file.to_owned(),
+            line,
+            at,
+            field,
+        }),
+        None => Ok(()),
     }
 }
 
@@ -191,6 +201,6 @@ fn unexpected_in_table(table: &LuaTable, at: &TypedPath) -> Option<(TypedPath, B
 }
 
 /// The keys `#1`, `#2`, … of a sequence.
-fn index_keys() -> impl Iterator<Item = CanonKey> {
+pub(crate) fn index_keys() -> impl Iterator<Item = CanonKey> {
     (1..).map_while(|index| IntKey::try_from(index).ok().map(CanonKey::Int))
 }
