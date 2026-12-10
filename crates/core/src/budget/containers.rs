@@ -80,6 +80,23 @@ pub fn reserve_map<K: Eq + Hash, V, S: BuildHasher>(
         .map_err(|_| budget.exceeded(Counter::Memory))
 }
 
+/// Reserves, before one insertion into a `BTreeMap<K, V>`, the most one std B-tree node takes:
+/// 11 entries, 12 edges and a header of two words.
+///
+/// Every node but the root holds at least 5 entries, so a map never holds more nodes than it
+/// has had insertions, and one node per insertion bounds its peak from above.
+///
+/// # Errors
+///
+/// [`BudgetExceeded`] with [`Counter::Memory`].
+pub fn reserve_btree_entry<K, V>(budget: &mut RequestBudget) -> Result<(), BudgetExceeded> {
+    let word = size_of::<usize>();
+    let entries = size_of::<K>()
+        .saturating_add(size_of::<V>())
+        .saturating_mul(11);
+    budget.reserve_bytes(entries.saturating_add(14 * word))
+}
+
 /// A vector that reserves its growth before it grows ([`reserve_vec`]).
 ///
 /// Not `Clone`: a copy would allocate without reserving.
