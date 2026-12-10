@@ -1,0 +1,16 @@
+# An Acolyte of Chayula with Chaos Resistance (24475, +7%) and Chayula's Gift (59759): +10% to
+# Maximum Chaos Resistance, and Chaos Resistance is doubled, a ChaosResist MORE mod scaled by a
+# multiplier with a global limit. The Monk start 44683 is pathed through two Energy Shield nodes
+# to Enhanced Barrier (44299, 5% of Maximum Life Converted to Energy Shield). At level 89 the
+# converted share of the 1288 base Life, 64.4, is rounded before the 55% increase scales it:
+# 99 Energy Shield, where the unrounded share gives 100. Control: empty-monk-l90.
+schema = "fixture-l4.v1"
+id = "tree-chaos-doubled-chayula-l89"
+description = "Level 89 Acolyte of Chayula with doubled Chaos Resistance and Life converted to Energy Shield"
+mechanics = ["resist.chaos_more", "resist.chaos_max", "defence.conversion"]
+attribution = ""
+items = []
+skills = []
+character = { class = "Monk", ascendancy = "Acolyte of Chayula", level = 89 }
+tree = { nodes = [24475, 59759, 10364, 55342, 17248, 53960, 30555, 4203, 49046, 8569, 46034, 41029, 25557, 55668, 29240, 31977, 10159, 3567, 25026, 36379, 46554, 62677, 59362, 45885, 54521, 13537, 49455, 44299] }
+config = { custom_mods = "", input = {} }
