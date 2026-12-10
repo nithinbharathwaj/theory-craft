@@ -14,11 +14,10 @@
 -- A node line holds `tree` (the node exactly as TreeData/<ver>/tree.lua gives it) and PoB's
 -- computed fields under PoB's names: id, type, x, y, angle, linkedId, sd, mods (one entry per
 -- stat line: list, extra, combined), modList, modKey, unknown, extra, keystoneMod, and `options`
--- (the same stat fields for each switchable or attribute option). `modList` is a mod list, so it
--- is sorted by canonical encoding (crosscheck.md §3.5). `linkedId`, `sd`, the per-line `mods` and
--- each parser result keep PoB's order: they are order-significant sequences. `linkedId` comes from
--- `pairs()` over the integer-keyed node table, which LuaJIT at the pin hashes by value, so its order
--- is fixed for a fixed insertion order.
+-- (the same stat fields for each switchable or attribute option). `modList`, `sd`, the per-line
+-- `mods` and each parser result keep PoB's order: ModDB sums run in AddMod order, so `modList` is
+-- not re-sorted. `linkedId` is a set, sorted ascending: PoB builds it by `pairs()` over the node
+-- table, whose order depends on LuaJIT's per-process string hash seed (the "root" key).
 --
 -- Spec: crosscheck.md §15 (the normative description of these files).
 
@@ -95,7 +94,7 @@ local function stat_fields(node, key)
 	return {
 		sd = plain(rawget(node, "sd"), key .. "/sd"),
 		mods = plain(rawget(node, "mods"), key .. "/mods"),
-		modList = canon.sort_mods(mods),
+		modList = mods,
 		modKey = rawget(node, "modKey"),
 		unknown = rawget(node, "unknown"),
 		extra = rawget(node, "extra"),
@@ -112,6 +111,7 @@ local function node_record(node, raw)
 	rec.type = node.type
 	rec.x, rec.y, rec.angle = node.x, node.y, node.angle
 	rec.linkedId = plain(node.linkedId, key .. "/linkedId")
+	table.sort(rec.linkedId)
 	rec.keystoneMod = node.keystoneMod and plain(node.keystoneMod, key .. "/keystoneMod")
 	if node.isSwitchable or node.isAttribute then
 		rec.options = {}

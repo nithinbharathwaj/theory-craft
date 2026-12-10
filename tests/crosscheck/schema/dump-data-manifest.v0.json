@@ -24,7 +24,7 @@
         "additionalProperties": false,
         "required": ["path", "records"],
         "properties": {
-          "path": { "type": "string", "pattern": "^[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*\\.(json|jsonl)$" },
+          "path": { "type": "string", "pattern": "^([A-Za-z0-9_-][A-Za-z0-9._-]*/)*[A-Za-z0-9_-][A-Za-z0-9._-]*\\.(json|jsonl)$" },
           "records": { "type": "integer", "minimum": 1 }
         }
       }

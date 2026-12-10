@@ -916,6 +916,8 @@ outputs = ["golden/MANIFEST.json"]
 since = "M0-10"
 ```
 
+- Producers of uncommitted cache data under `.cache/harness/` that a later stage reads (for
+  example `dump_data`) are listed too.
 - A test fails if a `batch` script in `scripts.toml`, or an `xtask` command marked `produces`, writes
   under `tests/crosscheck/` or `data/` and is not in the manifest.
 - **Order of proof.** M0-11 builds the checker against a synthetic producer (one deterministic, one
@@ -1195,11 +1197,27 @@ PoB's names: `id`, `type`, `x`, `y`, `angle`, `linkedId`, `sd`, `mods` (one entr
 (the same stat fields for each option of a switchable or attribute node, read without inheriting
 the parent's).
 
-**Order.** `modList` is a mod list and is sorted by canonical encoding (§3.5). `sd`, the per-line
-`mods` and each parser result in `mods[i].list` keep PoB's order: they are order-significant.
-`linkedId` keeps PoB's order too, because pathing ties depend on it. PoB builds it by `pairs()`
-over the integer-keyed node table, and LuaJIT at the pin hashes integer keys by value, so that
-order is fixed for a fixed insertion order; `repro` (§10) checks it.
+**Order.** `modList` keeps PoB's `AddMod` order: the mods of each fully parsed line in line order,
+then the class-start `Condition:ConnectedTo<Class>Start` mods. ModDB sums run in insertion order
+and exactness depends on it, so it is not re-sorted. The §3.5 sort applies to comparison artefacts
+such as `mods.json`, not to dump inputs whose order is significant. `sd`, the per-line `mods` and
+each parser result in `mods[i].list` keep PoB's order too. `linkedId` is a **set**, sorted
+ascending (see the nondeterminism note below).
+
+**Per-line entries.** `mods[i]` records PoB's parse of stat line `i`:
+
+- `list` is present when the parser matched, and `extra` is the unparsed remainder.
+- An entry with both is a partial parse, which PoB keeps out of `modList`: 294 entries at the pin,
+  163 of them with a non-empty `list`.
+- An entry with `extra` and no `list` is a line the parser did not match (253 at the pin).
+- `{"$t":"empty"}` is a line for which the parser returned neither (9 at the pin).
+- `{"combined":true,"list":{"$t":"empty"}}` is a line that PoB joined to an earlier line, whose
+  combined text then parsed (19 at the pin).
+- When no combination parses, `list` and `extra` are those of PoB's last combination attempt,
+  so `extra` can hold text from the following lines.
+
+A node with any unmatched line is `unknown` (217 at the pin); one with any partial parse is
+`extra` (283).
 
 **Mod paths.** `manifest.json` declares where mods are in a node line, as typed paths (§3.4) in
 which `*` matches any one key: `/keystoneMod`, `/modList/*`, `/mods/*/list/*`,
@@ -1219,9 +1237,22 @@ nodes), and the legion (timeless jewel) nodes, which are v2 scope (ADR-0002 §6)
 
 - `keystoneMod.source` is `"Tree<id>"` with no colon (`PassiveTreeClass:ProcessStats`), unlike the
   `"Tree:<id>"` of every other node mod.
-- Lines PoB cannot parse stay as they are: at the pin 217 nodes are `unknown` and 283 have `extra`.
-  Such a line has `extra` and no `list`, and a line folded into the previous one is
-  `{"combined":true,"list":{"$t":"empty"}}`.
+- Lines PoB cannot parse stay as they are, in the per-line shapes above.
 - 14 connection targets are not nodes of the tree (PoB logs `missing node`): 950, 5162, 10889,
   16732, 24665, 26353, 28429, 35715, 39383, 45406, 50198, 51916, 54579 and 62386. They stay in
   `tree.connections` and, as in PoB, are absent from `linkedId`.
+
+**PoB nondeterminism (normative).** LuaJIT seeds its string hash per process
+(`g->str.seed = lj_prng_u64`), so `pairs()` order over a table holding a string key can change
+between runs of the same PoB:
+
+- `PassiveTreeClass:PassiveTree` sets `self.nodes.root = nil`, which gives the node table a string
+  slot, and builds `linkedId` by `pairs()` over it. PoB's `linkedId` order, and with it the
+  tie-break between equal-length paths in PoB's pathing, therefore varies between processes. The
+  dump writes `linkedId` sorted. Comparisons of pathing results must not assume PoB's tie order,
+  and our engine uses a documented deterministic tie rule.
+- `scan()` in `Modules/ModParser.lua` iterates its pattern tables with `pairs()`; a line whose best
+  candidates tie on index, end index and pattern length gets whichever PoB visits first. Whether
+  any tree `0_5` stat line hits such a tie is not checked by the dump: that is a **known risk**,
+  measured by the tie capture rule of §8.4 (`tie_full`) when the L1 generators land. Until then a
+  `repro` difference in a node's `mods` is investigated as a possible tie.
