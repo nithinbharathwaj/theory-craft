@@ -1506,9 +1506,62 @@ since = "M0-10"
 3. with a different temporary checkout path per run;
 4. and requires byte-identical output.
 
-**Instability.** Any byte difference produces `target/crosscheck/unstable.json`, naming the file,
-the path and the differing values. That artefact is **not committed**, and an investigation task is
-opened. LuaJIT may vary string-hash or table layout between processes, so do not assume otherwise.
+How a run works (`xtask/src/crosscheck/repro.rs`):
+
+- `--runs` is 2 to 10; `--producer` may be repeated, each name once. Container producers run
+  before host producers, each group in manifest order, so host producers always read the
+  container outputs of the same run. Select a host producer together with the container producers
+  it reads (`--producer gen_numerics --producer numerics-inventory`,
+  `--producer golden --producer golden-regen`): the copy starts without any `.cache/harness/`
+  output. Runs are sequential, as are the containers within a run.
+- Each run gets a fresh copy of the checkout at `target/crosscheck/repro/<pid>-<nanos>/run-<n>`:
+  every tracked and untracked file of the working tree that git does not ignore
+  (`git ls-files --cached --others --exclude-standard`; a symlink fails the run), with directory
+  modes kept, plus a copy of the pinned PoB checkout. No `.cache/harness/` output reaches the copy,
+  and the selected producers' outputs are deleted from it before they run.
+- Every producer runs against the copy as the copy's root, so nothing under the real checkout is
+  written except below `target/crosscheck/`; repro refuses to run if `target`, `target/crosscheck`
+  or `target/crosscheck/repro` is a symlink. The scratch directory is removed when repro ends, and
+  directories left by a killed repro are removed by the next one once their process is gone.
+- After each run, every file under the selected producers' outputs is hashed; a producer that
+  wrote no file fails the run. All runs must hold the same paths with the same bytes.
+- **The synthetic producer.** `harness/lua/selftest_producer.lua stable` emits fixed bytes;
+  `planted` also emits the `pairs()` order of 64 string keys, which is fixed within one LuaJIT
+  process but changes with its string-hash seed. The manifest runs `stable`. The Docker smoke test
+  re-runs it with `planted` and requires repro to name `planted.json` alone.
+
+**Instability.** Any byte difference produces `target/crosscheck/unstable.json` and a non-zero
+exit; a later run removes the file first. That artefact is **not committed**, and an investigation
+task is opened. LuaJIT may vary string-hash or table layout between processes, so do not assume
+otherwise. The file is JSON indented by two spaces:
+
+```json
+{
+  "runs": 3,
+  "producers": ["selftest-producer"],
+  "differences": [
+    {
+      "producer": "selftest-producer",
+      "path": ".cache/harness/selftest_producer/planted.json",
+      "offset": 13,
+      "runs": [
+        { "run": 1, "sha256": "<hex>", "len": 523, "excerpt": "{\"keys\":[\"key62\",…" },
+        { "run": 2, "sha256": "<hex>", "len": 523, "excerpt": "{\"keys\":[\"key17\",…" }
+      ]
+    }
+  ]
+}
+```
+
+- `differences` holds each differing path once, in byte order, with the producer whose outputs
+  hold it.
+- `offset` is the first byte at which a run's file differs from the first run that wrote it (a
+  file that is a prefix of another differs at its end). It is `null` when every run that wrote the
+  path wrote the same bytes and only some runs did not write it.
+- For a run that did not write the path, `sha256`, `len` and `excerpt` are `null`. Otherwise
+  `excerpt` is the file's bytes from 32 before `offset` (or the start) to 64 after it, as lossy
+  UTF-8 with control characters other than newline and tab, and zero-width and bidirectional
+  format characters, removed.
 
 ## 11. Live oracle protocol (`harness/lua/oracle.lua`)
 

@@ -2,6 +2,7 @@
 //! pinned checkout, so they are ignored by default. Run them with
 //! `cargo xtask pob fetch && cargo test -p xtask --test harness_docker -- --ignored`.
 
+use std::collections::BTreeSet;
 use std::fs;
 use std::io::Write;
 use std::path::PathBuf;
@@ -12,6 +13,7 @@ use std::time::Duration;
 
 use anyhow::{Context, Result};
 use serde_json::Value;
+use xtask::crosscheck::repro::compare;
 
 fn xtask(args: &[&str], stdin: &str, env: &[(&str, &str)]) -> Result<(Output, u32)> {
     let mut child = Command::new(env!("CARGO_BIN_EXE_xtask"))
@@ -468,5 +470,40 @@ fn gen_numerics_is_reproducible_and_covers_the_committed_inventory() -> Result<(
     }
     let stdout = stdout_of(&["numerics-scan", "--check"], "")?;
     assert!(stdout.contains("is current"), "{stdout}");
+    Ok(())
+}
+
+/// PLAN M0-11: `repro` finds the stable selftest producer byte-identical over three runs, and
+/// reports the planted one, whose `pairs()` order changes with the per-process string seed, by
+/// producer, path, offset and each run's bytes.
+#[test]
+#[ignore = "needs Docker and `cargo xtask pob fetch`"]
+fn repro_passes_the_stable_producer_and_reports_the_planted_one() -> Result<()> {
+    let root = repo_root()?;
+    let manifest = fs::read_to_string(root.join("harness/producers.toml"))?;
+    let names = ["selftest-producer".to_owned()];
+    let stable = compare(&root, &manifest, &names, 3)?;
+    assert!(stable.differences.is_empty(), "{:?}", stable.differences);
+
+    let planted = manifest.replace(r#"args = ["stable"]"#, r#"args = ["planted"]"#);
+    assert_ne!(planted, manifest);
+    let unstable = compare(&root, &planted, &names, 3)?;
+    let [difference] = unstable.differences.as_slice() else {
+        panic!("{:?}", unstable.differences);
+    };
+    assert_eq!(difference.producer, "selftest-producer");
+    assert_eq!(
+        difference.path,
+        ".cache/harness/selftest_producer/planted.json"
+    );
+    let prefix = r#"{"keys":["key"#;
+    assert!(difference.offset.is_some_and(|at| at >= prefix.len()));
+    let excerpts: BTreeSet<&str> = difference
+        .runs
+        .iter()
+        .map(|run| run.excerpt.as_deref().unwrap_or_default())
+        .collect();
+    assert!(excerpts.len() > 1, "{excerpts:?}");
+    assert!(excerpts.iter().all(|excerpt| excerpt.contains("\"key")));
     Ok(())
 }

@@ -53,9 +53,13 @@ the WASM build and coverage floors ([ADR-0005](docs/adr/0005-repo-ci-quality-gat
 
 ## Rules
 
-**Not yet available.** `cargo xtask crosscheck` (including `regen` and `--update-baseline`), the
-PR-size guard, the crosscheck gate and `/crosscheck approve` arrive with PLAN tasks
-M0-03 onward. Until then a maintainer checks these rules in review.
+**Available:** `cargo xtask crosscheck regen --level L4` (goldens: the containers, then
+`crosscheck install --level L4` and `crosscheck manifest`, each of which also runs alone),
+`crosscheck producers` (the producer manifest check) and
+`crosscheck repro --runs N [--producer <name>…]` (the reproducibility check); see
+[design note §5.4 and §10](docs/design/crosscheck.md). **Not yet available:**
+`--update-baseline`, the PR-size guard, the crosscheck gate and `/crosscheck approve` arrive with
+PLAN tasks M0-03 onward. Until then a maintainer checks these rules in review.
 
 1. **One task, stage, handler group or screen per PR.** Start the title with the task ID, for
    example `M0-01: workspace skeleton`. Keep the PR under about 600 changed lines, excluding

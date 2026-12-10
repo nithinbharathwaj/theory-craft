@@ -206,7 +206,7 @@ fn unique_name(prefix: &str) -> String {
 
 /// Whether `pid` names a process that no longer exists. Anything that is not a positive pid is
 /// not known to be dead.
-fn owner_is_dead(pid: &str) -> bool {
+pub(crate) fn owner_is_dead(pid: &str) -> bool {
     let Some(pid) = pid.parse::<libc::pid_t>().ok().filter(|pid| *pid > 0) else {
         return false;
     };
@@ -218,7 +218,7 @@ fn owner_is_dead(pid: &str) -> bool {
 /// Container output for a terminal or an error message: control characters other than newline
 /// and tab are dropped, and so are the zero-width and bidirectional format characters that can
 /// hide or reorder text.
-fn printable(bytes: &[u8]) -> String {
+pub(crate) fn printable(bytes: &[u8]) -> String {
     String::from_utf8_lossy(bytes)
         .chars()
         .filter(|c| {

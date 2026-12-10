@@ -13,7 +13,7 @@ use crate::harness::check_path;
 use crate::harness::scripts::{Allowlist, Kind, is_id};
 
 /// The manifest, relative to the repository root.
-const PATH: &str = "harness/producers.toml";
+pub(super) const PATH: &str = "harness/producers.toml";
 /// Producers write only under these directories of the repository.
 const OUTPUT_ROOTS: [&str; 2] = [".cache/harness/", "tests/crosscheck/"];
 
@@ -52,16 +52,16 @@ enum Entry {
 #[derive(Debug)]
 pub(crate) struct Producer {
     /// Its unique name.
-    name: String,
+    pub(super) name: String,
     /// What runs it.
-    source: Source,
+    pub(super) source: Source,
     /// The paths it writes itself, relative to the repository root; a directory ends in `/`.
-    outputs: Vec<String>,
+    pub(super) outputs: Vec<String>,
 }
 
 /// What runs a producer.
 #[derive(Debug)]
-enum Source {
+pub(super) enum Source {
     /// An allowlisted batch script, with fixed arguments. A script whose only argument is a
     /// fixture and that is given none runs once per active L4 fixture.
     Container { script: String, args: Vec<String> },
@@ -80,10 +80,16 @@ pub(super) fn check(root: &Path) -> Result<()> {
 }
 
 /// Reads and checks the manifest of the repository at `root`.
-pub(crate) fn load(root: &Path) -> Result<Vec<Producer>> {
-    let allowlist = Allowlist::load(root)?;
+fn load(root: &Path) -> Result<Vec<Producer>> {
     let text = fs::read_to_string(root.join(PATH)).with_context(|| format!("reading {PATH}"))?;
-    parse(&text, &allowlist, HOST_PRODUCERS).with_context(|| format!("checking {PATH}"))
+    check_text(root, &text)
+}
+
+/// Checks the manifest `text` against the allowlist of the repository at `root` and the host
+/// commands of `xtask`.
+pub(super) fn check_text(root: &Path, text: &str) -> Result<Vec<Producer>> {
+    let allowlist = Allowlist::load(root)?;
+    parse(text, &allowlist, HOST_PRODUCERS).with_context(|| format!("checking {PATH}"))
 }
 
 /// Parses the manifest `text` and checks it against the script `allowlist` and the host
