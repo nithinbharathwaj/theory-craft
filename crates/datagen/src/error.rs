@@ -1,0 +1,123 @@
+//! The crate's error type.
+
+use std::io;
+
+use tc_core::canon::TypedPath;
+use tc_data::FileName;
+
+/// Why the data directory could not be generated from a dump.
+///
+/// A problem in a dump file is named by the file's path in the dump, the one-based line and,
+/// for a mod, its typed path in the line; no variant carries dump text.
+#[derive(Debug, thiserror::Error)]
+#[non_exhaustive]
+pub enum Error {
+    /// A dump file could not be read.
+    #[error("reading dump file {path}")]
+    Read {
+        /// The file, relative to the dump directory.
+        path: String,
+        /// Why reading failed.
+        #[source]
+        source: io::Error,
+    },
+    /// The dump manifest is not JSON of its shape.
+    #[error("dump manifest does not parse (line {line}, column {column})")]
+    ManifestSyntax {
+        /// One-based line of the problem.
+        line: usize,
+        /// One-based column of the problem.
+        column: usize,
+    },
+    /// The dump manifest is not of schema `dump-data-manifest.v0`.
+    #[error("dump manifest has an unknown schema")]
+    Schema,
+    /// The dump is of another passive tree version than the pin.
+    #[error("dump tree version {dump} is not the pinned {pinned}")]
+    TreeVersion {
+        /// The dump's tree version.
+        dump: String,
+        /// The pin's tree version.
+        pinned: String,
+    },
+    /// The pinned commit is not at least 8 lowercase hex digits.
+    #[error("pinned PoB commit is not a hex commit id")]
+    Commit,
+    /// The dump manifest lists a file that is no data file.
+    #[error("dump file {path} is not a data file")]
+    UnknownFile {
+        /// The file, relative to the dump directory.
+        path: String,
+    },
+    /// The dump has no file for a data file, or several for one other than the nodes.
+    #[error("the dump has {found} file(s) for {file}")]
+    FileCount {
+        /// The data file.
+        file: FileName,
+        /// How many files the dump has for it.
+        found: usize,
+    },
+    /// A dump file holds another number of records than its manifest lists.
+    #[error("dump file {path} has {found} records; its manifest lists {listed}")]
+    Records {
+        /// The file, relative to the dump directory.
+        path: String,
+        /// Records in the file.
+        found: usize,
+        /// Records in the dump manifest.
+        listed: usize,
+    },
+    /// A dump line is not a canon document.
+    #[error("{path}:{line} is not canon")]
+    NotCanon {
+        /// The file, relative to the dump directory.
+        path: String,
+        /// One-based line.
+        line: usize,
+        /// The decoder's error.
+        #[source]
+        source: tc_core::Error,
+    },
+    /// A dump line decodes but is not in canonical form, so its bytes cannot be kept.
+    #[error("{path}:{line} is not in canonical form")]
+    NotCanonical {
+        /// The file, relative to the dump directory.
+        path: String,
+        /// One-based line.
+        line: usize,
+    },
+    /// A table at a mod path is not a valid mod.
+    #[error("{path}:{line} {at}: invalid mod")]
+    InvalidMod {
+        /// The file, relative to the dump directory.
+        path: String,
+        /// One-based line.
+        line: usize,
+        /// The mod's typed path in the line.
+        at: TypedPath,
+        /// The model's error.
+        #[source]
+        source: tc_core::Error,
+    },
+    /// A mod converts to the model and back to other bytes (design note 0001 §6).
+    #[error("{path}:{line} {at}: mod does not round-trip byte-identically")]
+    ModBytesDiffer {
+        /// The file, relative to the dump directory.
+        path: String,
+        /// One-based line.
+        line: usize,
+        /// The mod's typed path in the line.
+        at: TypedPath,
+    },
+    /// A mod path of the dump manifest matches no mod.
+    #[error("mod path {glob} of {group} matches no mod")]
+    UnusedModPath {
+        /// The group of dump files the path applies to.
+        group: String,
+        /// The path.
+        glob: String,
+    },
+    /// The generated directory does not load.
+    #[error("generated data does not load")]
+    Load(#[source] tc_data::Error),
+}
