@@ -2,5 +2,18 @@
 //! calculation adapters (`calc_val`, `calc_mod`).
 //!
 //! Knows nothing about stages, skills or the UI.
+//!
+//! A [`World`] holds every store and actor. A store is one of PoB's two classes
+//! ([`StoreClass`]), may have a parent store, and belongs to an actor; actors link to each other
+//! (`player`, `parent`, `enemy`, `minion`, `partyMembers`). Mutations follow PoB's
+//! `ModStore`, `ModDB` and `ModList` classes exactly, including where the two classes differ.
 
 #![deny(clippy::indexing_slicing)]
+
+mod error;
+mod store;
+mod world;
+
+pub use error::Error;
+pub use store::StoreClass;
+pub use world::{ActorId, StoreId, World};

@@ -1,0 +1,453 @@
+//! The stores and actors a query can reach, and every mutation of them.
+
+// Behaviour reference: Classes/ModStore.lua ModStoreClass:ModStore, getActor, NewMod, ReplaceMod,
+// ConvertMod; Classes/ModDB.lua AddList, AddDB; Classes/ModList.lua AddList
+// @ 0ed218c5
+
+use tc_core::model::{ActorLink, ModName, Modifier, OutputName, VarId};
+
+use crate::Error;
+use crate::store::{Map, Mods, Store, StoreClass};
+
+/// A store of a [`World`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct StoreId(usize);
+
+/// An actor of a [`World`]: the player, a minion or an enemy.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct ActorId(usize);
+
+/// An actor's links to other actors, its main store and its output stats.
+#[derive(Debug, Default)]
+struct Actor {
+    links: Map<ActorLink, ActorId>,
+    mod_db: Option<StoreId>,
+    output: Map<OutputName, f64>,
+}
+
+/// Every store and actor a query can reach.
+///
+/// Stores and actors are only ever added, so an id stays valid for the world that made it.
+/// A child store belongs to its parent's actor, as in PoB.
+#[derive(Debug, Default)]
+pub struct World {
+    stores: Vec<Store>,
+    actors: Vec<Actor>,
+}
+
+impl World {
+    /// Adds an actor with no links, no main store and no stats.
+    pub fn add_actor(&mut self) -> ActorId {
+        self.actors.push(Actor::default());
+        ActorId(self.actors.len() - 1)
+    }
+
+    /// Points `actor`'s `link` at `target`, replacing any earlier target.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::UnknownActor`] when either actor is not in this world.
+    pub fn link(&mut self, actor: ActorId, link: ActorLink, target: ActorId) -> Result<(), Error> {
+        self.actor(target)?;
+        self.actor_mut(actor)?.links.insert(link, target);
+        Ok(())
+    }
+
+    /// The actor `link` names from `actor`, as PoB's `getActor` finds it: `player` through the
+    /// actor's own link, then its parent's, then its enemy's; any other link directly.
+    #[must_use]
+    pub fn resolve(&self, actor: ActorId, link: ActorLink) -> Option<ActorId> {
+        let links = &self.actors.get(actor.0)?.links;
+        let direct = links.get(&link).copied();
+        if link != ActorLink::Player {
+            return direct;
+        }
+        let player_of = |via: ActorLink| {
+            let other = links.get(&via)?;
+            self.actors
+                .get(other.0)?
+                .links
+                .get(&ActorLink::Player)
+                .copied()
+        };
+        direct
+            .or_else(|| player_of(ActorLink::Parent))
+            .or_else(|| player_of(ActorLink::Enemy))
+    }
+
+    /// Adds a root store of `class` for `actor`.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::UnknownActor`] when `actor` is not in this world.
+    pub fn add_store(&mut self, actor: ActorId, class: StoreClass) -> Result<StoreId, Error> {
+        self.actor(actor)?;
+        self.stores.push(Store::new(class, actor, None));
+        Ok(StoreId(self.stores.len() - 1))
+    }
+
+    /// Adds a store of `class` under `parent`, for the parent's actor.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::UnknownStore`] when `parent` is not in this world.
+    pub fn add_child_store(
+        &mut self,
+        parent: StoreId,
+        class: StoreClass,
+    ) -> Result<StoreId, Error> {
+        let actor = self.store(parent)?.actor;
+        self.stores.push(Store::new(class, actor, Some(parent)));
+        Ok(StoreId(self.stores.len() - 1))
+    }
+
+    /// Makes `store` the main store of `actor` (PoB's `actor.modDB`).
+    ///
+    /// # Errors
+    ///
+    /// [`Error::UnknownActor`] or [`Error::UnknownStore`] when either is not in this world.
+    pub fn set_mod_db(&mut self, actor: ActorId, store: StoreId) -> Result<(), Error> {
+        self.store(store)?;
+        self.actor_mut(actor)?.mod_db = Some(store);
+        Ok(())
+    }
+
+    /// The main store of `actor`, if it has one.
+    #[must_use]
+    pub fn mod_db(&self, actor: ActorId) -> Option<StoreId> {
+        self.actors.get(actor.0)?.mod_db
+    }
+
+    /// Sets an output stat of `actor`, which `GetStat` reads.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::UnknownActor`] when `actor` is not in this world.
+    pub fn set_stat(&mut self, actor: ActorId, stat: OutputName, value: f64) -> Result<(), Error> {
+        self.actor_mut(actor)?.output.insert(stat, value);
+        Ok(())
+    }
+
+    /// Sets a condition stored in `store` itself.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::UnknownStore`] when `store` is not in this world.
+    pub fn set_condition(&mut self, store: StoreId, var: VarId, value: bool) -> Result<(), Error> {
+        self.store_mut(store)?.conditions.insert(var, value);
+        Ok(())
+    }
+
+    /// Sets a multiplier stored in `store` itself.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::UnknownStore`] when `store` is not in this world.
+    pub fn set_multiplier(&mut self, store: StoreId, var: VarId, value: f64) -> Result<(), Error> {
+        self.store_mut(store)?.multipliers.insert(var, value);
+        Ok(())
+    }
+
+    /// Appends `modifier` to `store` (PoB's `AddMod` and `NewMod`).
+    ///
+    /// # Errors
+    ///
+    /// [`Error::UnknownStore`] when `store` is not in this world.
+    pub fn add_mod(&mut self, store: StoreId, modifier: Modifier) -> Result<(), Error> {
+        self.store_mut(store)?.mods.add(modifier);
+        Ok(())
+    }
+
+    /// Appends `mods` to `store` in order (PoB's `AddList`).
+    ///
+    /// # Errors
+    ///
+    /// [`Error::UnknownStore`] when `store` is not in this world.
+    pub fn add_list(
+        &mut self,
+        store: StoreId,
+        mods: impl IntoIterator<Item = Modifier>,
+    ) -> Result<(), Error> {
+        let target = &mut self.store_mut(store)?.mods;
+        for modifier in mods {
+            target.add(modifier);
+        }
+        Ok(())
+    }
+
+    /// Appends every mod of `from` to `store`, bucket by bucket and keeping each entry's
+    /// `converted` mark (PoB's `AddDB`). Adding a store to itself doubles each bucket.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::NotAModDb`] unless both stores are ModDBs; [`Error::UnknownStore`] when either
+    /// is not in this world.
+    pub fn add_db(&mut self, store: StoreId, from: StoreId) -> Result<(), Error> {
+        if self.store(store)?.mods.class() != StoreClass::ModDb {
+            return Err(Error::NotAModDb);
+        }
+        let Mods::ByName(source) = &self.store(from)?.mods else {
+            return Err(Error::NotAModDb);
+        };
+        // Buckets are independent, so the order they are visited in reaches no result.
+        let copied: Vec<_> = source
+            .iter()
+            .map(|(name, bucket)| (name.clone(), bucket.clone()))
+            .collect();
+        if let Mods::ByName(target) = &mut self.store_mut(store)?.mods {
+            for (name, entries) in copied {
+                target.entry(name).or_default().extend(entries);
+            }
+        }
+        Ok(())
+    }
+
+    /// Replaces the first mod with `modifier`'s name, type, flags, keyword flags and source in
+    /// `store` or, failing that, its nearest ancestor that has one. With no such mod anywhere,
+    /// appends `modifier` to `store`. Returns whether a mod was replaced.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::UnknownStore`] when `store` is not in this world.
+    pub fn replace_mod(&mut self, store: StoreId, modifier: Modifier) -> Result<bool, Error> {
+        self.first_in_chain(store, modifier, Mods::replace)
+    }
+
+    /// Converts the first unconverted mod named `old` with `modifier`'s type, flags, keyword
+    /// flags and source, in `store` or its nearest ancestor that has one, into `modifier`. Each
+    /// store converts as its class does (see [`StoreClass`]). With no such mod anywhere, appends
+    /// `modifier` to `store`, unmarked. Returns whether a mod was converted.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::UnknownStore`] when `store` is not in this world.
+    pub fn convert_mod(
+        &mut self,
+        store: StoreId,
+        old: &ModName,
+        modifier: Modifier,
+    ) -> Result<bool, Error> {
+        self.first_in_chain(store, modifier, |mods, modifier| {
+            mods.convert(old, modifier)
+        })
+    }
+
+    /// Offers `modifier` to `store`, then to each ancestor, until `apply` takes it; appends it to
+    /// `store` when none does. Returns whether one took it.
+    fn first_in_chain(
+        &mut self,
+        store: StoreId,
+        modifier: Modifier,
+        mut apply: impl FnMut(&mut Mods, Modifier) -> Result<(), Modifier>,
+    ) -> Result<bool, Error> {
+        let mut modifier = modifier;
+        let mut at = Some(store);
+        while let Some(id) = at {
+            let current = self.store_mut(id)?;
+            match apply(&mut current.mods, modifier) {
+                Ok(()) => return Ok(true),
+                Err(back) => modifier = back,
+            }
+            at = current.parent;
+        }
+        self.store_mut(store)?.mods.add(modifier);
+        Ok(false)
+    }
+
+    pub(crate) fn store(&self, id: StoreId) -> Result<&Store, Error> {
+        self.stores.get(id.0).ok_or(Error::UnknownStore)
+    }
+
+    fn store_mut(&mut self, id: StoreId) -> Result<&mut Store, Error> {
+        self.stores.get_mut(id.0).ok_or(Error::UnknownStore)
+    }
+
+    fn actor(&self, id: ActorId) -> Result<&Actor, Error> {
+        self.actors.get(id.0).ok_or(Error::UnknownActor)
+    }
+
+    fn actor_mut(&mut self, id: ActorId) -> Result<&mut Actor, Error> {
+        self.actors.get_mut(id.0).ok_or(Error::UnknownActor)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use tc_core::canon;
+    use tc_core::model::ModValue;
+
+    use super::*;
+
+    fn modifier(name: &str, value: f64, source: &str) -> Modifier {
+        let json = format!(
+            r#"{{"flags":0,"keywordFlags":0,"name":"{name}","source":"{source}","type":"BASE","value":{value}}}"#
+        );
+        Modifier::try_from(&canon::decode(json.as_bytes()).unwrap()).unwrap()
+    }
+
+    /// The values and `converted` marks stored under `name`, in order.
+    fn stored(world: &World, store: StoreId, name: &str) -> Vec<(f64, bool)> {
+        let name = ModName::from_pob(name);
+        let number = |modifier: &Modifier| match modifier.value {
+            ModValue::Number(x) => x,
+            _ => panic!("not a number"),
+        };
+        match &world.store(store).unwrap().mods {
+            Mods::ByName(buckets) => buckets.get(&name).map_or_else(Vec::new, |bucket| {
+                let entries = bucket.iter();
+                entries
+                    .map(|entry| (number(&entry.modifier), entry.converted))
+                    .collect()
+            }),
+            Mods::Flat(list) => list
+                .iter()
+                .filter(|modifier| modifier.name == name)
+                .map(|modifier| (number(modifier), false))
+                .collect(),
+        }
+    }
+
+    fn world_with(class: StoreClass) -> (World, StoreId) {
+        let mut world = World::default();
+        let actor = world.add_actor();
+        let store = world.add_store(actor, class).unwrap();
+        (world, store)
+    }
+
+    #[test]
+    fn convert_mod_in_mod_db_moves_match_to_end_of_new_bucket_marked() {
+        let (mut world, db) = world_with(StoreClass::ModDb);
+        world.add_mod(db, modifier("Mana", 1.0, "A")).unwrap();
+        world.add_mod(db, modifier("Life", 2.0, "A")).unwrap();
+        let old = ModName::from_pob("Life");
+        assert!(
+            world
+                .convert_mod(db, &old, modifier("Mana", 3.0, "A"))
+                .unwrap()
+        );
+        assert_eq!(stored(&world, db, "Mana"), [(1.0, false), (3.0, true)]);
+        assert_eq!(stored(&world, db, "Life"), []);
+    }
+
+    #[test]
+    fn convert_mod_in_mod_db_skips_converted_and_appends_unmarked() {
+        let (mut world, db) = world_with(StoreClass::ModDb);
+        world.add_mod(db, modifier("Life", 1.0, "A")).unwrap();
+        let old = ModName::from_pob("Life");
+        assert!(
+            world
+                .convert_mod(db, &old, modifier("Life", 2.0, "A"))
+                .unwrap()
+        );
+        assert!(
+            !world
+                .convert_mod(db, &old, modifier("Life", 3.0, "A"))
+                .unwrap()
+        );
+        assert_eq!(stored(&world, db, "Life"), [(2.0, true), (3.0, false)]);
+    }
+
+    #[test]
+    fn convert_mod_in_mod_list_replaces_in_place_unmarked() {
+        let (mut world, list) = world_with(StoreClass::ModList);
+        world.add_mod(list, modifier("Life", 1.0, "A")).unwrap();
+        world.add_mod(list, modifier("Mana", 2.0, "A")).unwrap();
+        let old = ModName::from_pob("Life");
+        assert!(
+            world
+                .convert_mod(list, &old, modifier("Mana", 3.0, "A"))
+                .unwrap()
+        );
+        assert_eq!(stored(&world, list, "Mana"), [(3.0, false), (2.0, false)]);
+    }
+
+    #[test]
+    fn replace_mod_falls_back_to_parent_then_appends_to_queried_store() {
+        let (mut world, parent) = world_with(StoreClass::ModDb);
+        let child = world.add_child_store(parent, StoreClass::ModList).unwrap();
+        world.add_mod(parent, modifier("Life", 1.0, "A")).unwrap();
+        assert!(
+            world
+                .replace_mod(child, modifier("Life", 2.0, "A"))
+                .unwrap()
+        );
+        assert!(
+            !world
+                .replace_mod(child, modifier("Life", 3.0, "B"))
+                .unwrap()
+        );
+        assert_eq!(stored(&world, parent, "Life"), [(2.0, false)]);
+        assert_eq!(stored(&world, child, "Life"), [(3.0, false)]);
+    }
+
+    #[test]
+    fn replace_mod_clears_the_converted_mark() {
+        let (mut world, db) = world_with(StoreClass::ModDb);
+        world.add_mod(db, modifier("Life", 1.0, "A")).unwrap();
+        let old = ModName::from_pob("Life");
+        world
+            .convert_mod(db, &old, modifier("Life", 5.0, "A"))
+            .unwrap();
+        assert_eq!(stored(&world, db, "Life"), [(5.0, true)]);
+        world.replace_mod(db, modifier("Life", 2.0, "A")).unwrap();
+        assert_eq!(stored(&world, db, "Life"), [(2.0, false)]);
+    }
+
+    #[test]
+    fn add_db_appends_buckets_with_marks_and_doubles_on_itself() {
+        let (mut world, from) = world_with(StoreClass::ModDb);
+        let to = world.add_child_store(from, StoreClass::ModDb).unwrap();
+        world.add_mod(from, modifier("Life", 1.0, "A")).unwrap();
+        world.add_mod(from, modifier("Mana", 0.0, "A")).unwrap();
+        let old = ModName::from_pob("Mana");
+        world
+            .convert_mod(from, &old, modifier("Life", 2.0, "A"))
+            .unwrap();
+        world.add_mod(to, modifier("Life", 3.0, "A")).unwrap();
+        world.add_db(to, from).unwrap();
+        world.add_db(from, from).unwrap();
+        assert_eq!(
+            stored(&world, to, "Life"),
+            [(3.0, false), (1.0, false), (2.0, true)]
+        );
+        let doubled = [(1.0, false), (2.0, true), (1.0, false), (2.0, true)];
+        assert_eq!(stored(&world, from, "Life"), doubled);
+    }
+
+    #[test]
+    fn add_db_with_a_mod_list_on_either_side_is_rejected() {
+        let (mut world, db) = world_with(StoreClass::ModDb);
+        let list = world.add_child_store(db, StoreClass::ModList).unwrap();
+        assert_eq!(world.add_db(list, db), Err(Error::NotAModDb));
+        assert_eq!(world.add_db(db, list), Err(Error::NotAModDb));
+    }
+
+    #[test]
+    fn resolve_player_tries_own_link_then_parent_then_enemy() {
+        let mut world = World::default();
+        let [player, minion, enemy, other] = [(); 4].map(|()| world.add_actor());
+        world.link(enemy, ActorLink::Player, player).unwrap();
+        world.link(minion, ActorLink::Enemy, enemy).unwrap();
+        assert_eq!(world.resolve(minion, ActorLink::Player), Some(player));
+        world.link(other, ActorLink::Player, other).unwrap();
+        world.link(minion, ActorLink::Parent, other).unwrap();
+        assert_eq!(world.resolve(minion, ActorLink::Player), Some(other));
+        world.link(minion, ActorLink::Player, minion).unwrap();
+        assert_eq!(world.resolve(minion, ActorLink::Player), Some(minion));
+        assert_eq!(world.resolve(minion, ActorLink::Minion), None);
+    }
+
+    #[test]
+    fn ids_from_another_world_are_rejected() {
+        let (_, foreign) = world_with(StoreClass::ModDb);
+        let mut world = World::default();
+        assert_eq!(
+            world.add_mod(foreign, modifier("Life", 1.0, "A")),
+            Err(Error::UnknownStore)
+        );
+        assert_eq!(
+            world.add_child_store(foreign, StoreClass::ModDb),
+            Err(Error::UnknownStore)
+        );
+    }
+}
