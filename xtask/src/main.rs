@@ -6,6 +6,7 @@ use anyhow::{Context, Result, bail};
 use xtask::crosscheck::{self, HostProducer};
 use xtask::{
     coverage_check, data, deps_check, doc_examples, harness, model_roundtrip, numerics, pob,
+    trace_aggregate,
 };
 
 const USAGE: &str = "usage: cargo xtask <deps-check | doc-examples | coverage-check <summary.json> \
@@ -15,6 +16,7 @@ const USAGE: &str = "usage: cargo xtask <deps-check | doc-examples | coverage-ch
                        | repro --runs N [--producer <name>…] \
                        | run --kind l0-numerics|l0-helpers [--target native|wasm32]> \
                      | model-roundtrip [--dir <dump directory>] | data <regen | check> \
+                     | trace aggregate [--check] \
                      | gate <plan | collect | evaluate> ... \
                      | guard --base <sha> --head <sha>>";
 
@@ -39,6 +41,7 @@ fn main() -> Result<()> {
         ["crosscheck", "run", rest @ ..] => crosscheck::run::command(&root, rest),
         ["model-roundtrip", rest @ ..] => model_roundtrip::run(&root, rest),
         ["data", "check"] => data::check(&root),
+        ["trace", "aggregate", "--check"] => trace_aggregate::run(&root, &["--check"]),
         ["guard", rest @ ..] => xtask::guard::run(&root, rest),
         #[cfg(unix)]
         ["gate", rest @ ..] => xtask::gate::run(&root, rest),
