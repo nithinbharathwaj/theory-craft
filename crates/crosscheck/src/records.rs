@@ -32,6 +32,9 @@ macro_rules! words {
         }
 
         impl $name {
+            /// Every value, in declaration order.
+            pub const ALL: &'static [Self] = &[$(Self::$variant,)+];
+
             /// The word written in a record.
             #[must_use]
             pub fn as_str(self) -> &'static str {

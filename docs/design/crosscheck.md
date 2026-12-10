@@ -1584,6 +1584,33 @@ always gives the same bytes. A record key is written as `mode`, `level`, `item`,
   code span. The span holds at most 200 printable ASCII characters, with any backtick, `|` or `\`
   replaced by `?`.
 
+**`todo.jsonl`** groups the failing records of one run into clusters:
+
+- **Failing records.** A failing record has any status but `PASS`, `SKIP` or `EXCLUDED`.
+  `production` records are left out.
+- **Target.** Each failing record goes to one target:
+  - `checkpoint`: its fixture's first divergence, when it is of the record's actor, with that
+    checkpoint and its stages;
+  - otherwise `candidates`: the stages of the first candidate pair where the record's actor and
+    path diverge, or else the declared writers of that actor's path as an unmapped key;
+  - otherwise `unattributed`.
+- **Lines.** There is one compact JSON line per cluster:
+  `{rank, target, checkpoint, stages, records, items, examples}`. `items` counts the distinct
+  items, and `examples` holds up to 5 record keys.
+- **Ranking.** Clusters are ranked by record count. Ties go by target: `checkpoint` before
+  `candidates` before `unattributed`, then by name.
+
+**`score.json`** (`score.v1`) is one compact JSON line ending in a line feed. The trusted job
+appends it, as is, to `history.jsonl`. It holds:
+
+- `schema`, `commit` and `comparator`;
+- `groups`: one per mode and level, in mode order (`oracle`, `parser`, `injected`).
+  `production` is not a pass metric (§9.7) and has no group. Each group holds:
+  - `records`;
+  - `statuses`, every status of §9.5 in that order, zeros included;
+  - `items`, and `items_passing`, the items with no failing record (`SKIP` and `EXCLUDED` do
+    not count against an item).
+
 ## 10. Reproducibility check
 
 **Producer manifest.** `harness/producers.toml` lists every producer of a committed artefact:

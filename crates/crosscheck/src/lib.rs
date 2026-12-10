@@ -13,6 +13,8 @@ pub mod driver;
 pub mod inventory;
 pub mod records;
 pub mod report;
+pub mod score;
+pub mod todo;
 pub mod tolerance;
 
 /// Errors of the crosscheck crate. Values taken from untrusted input appear only as

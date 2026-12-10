@@ -1,0 +1,5 @@
+---
+source: crates/crosscheck/tests/score.rs
+expression: score.to_json()
+---
+{"schema":"score.v1","commit":"dddddddddddddddddddddddddddddddddddddddd","comparator":"1958910ec11446e9b7b72509855ff68dc999b59730fc2e70edc602bf9a10e1d7","groups":[{"mode":"oracle","level":"L4","records":8,"statuses":{"PASS":3,"FAIL":4,"MISSING":1,"PRESENT":0,"SKIP":0,"EXCLUDED":0,"DIVERGENCE":0,"ERROR":0},"items":3,"items_passing":0},{"mode":"parser","level":"L4","records":1,"statuses":{"PASS":1,"FAIL":0,"MISSING":0,"PRESENT":0,"SKIP":0,"EXCLUDED":0,"DIVERGENCE":0,"ERROR":0},"items":1,"items_passing":1}]}
