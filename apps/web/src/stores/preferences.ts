@@ -17,6 +17,7 @@ const PreferencesSchema = z.object({
   reduceMotion: PreferenceSchema,
   reduceTransparency: PreferenceSchema,
   tiltCards: PreferenceSchema,
+  gameArt: PreferenceSchema,
 });
 
 export type Preference = z.infer<typeof PreferenceSchema>;
@@ -54,6 +55,7 @@ const SYSTEM: Preferences = {
   reduceMotion: "system",
   reduceTransparency: "system",
   tiltCards: "system",
+  gameArt: "system",
 };
 
 export function resolvePreferences(
@@ -119,8 +121,14 @@ export function createPreferencesStore({
   const store = createStore<PreferencesState>()((set, get) => ({
     ...readStored(storage),
     setPreference: (key, value) => {
-      const { reduceMotion, reduceTransparency, tiltCards } = get();
-      const next: Preferences = { reduceMotion, reduceTransparency, tiltCards, [key]: value };
+      const { reduceMotion, reduceTransparency, tiltCards, gameArt } = get();
+      const next: Preferences = {
+        reduceMotion,
+        reduceTransparency,
+        tiltCards,
+        gameArt,
+        [key]: value,
+      };
       set(next);
       storage.setItem(PREFERENCES_KEY, JSON.stringify(next));
     },
