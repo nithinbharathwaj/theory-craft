@@ -30,3 +30,15 @@ pub(crate) fn arithmetic(value: &ModValue, operation: Operation) -> Result<f64, 
 pub(crate) fn lua_eq(a: f64, b: f64) -> bool {
     a == b
 }
+
+/// LuaJIT's `math.min(a, b)`: `a` when `a < b`, else `b`. So a NaN `a` gives `b`, a NaN `b`
+/// gives NaN, and of `0` and `-0` the second is kept.
+pub(crate) fn lua_min(a: f64, b: f64) -> f64 {
+    if a < b { a } else { b }
+}
+
+/// LuaJIT's `math.max(a, b)`: `a` when `a > b`, else `b`, with the NaN and zero rules of
+/// [`lua_min`].
+pub(crate) fn lua_max(a: f64, b: f64) -> f64 {
+    if a > b { a } else { b }
+}

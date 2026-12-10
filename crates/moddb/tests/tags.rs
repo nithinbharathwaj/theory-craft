@@ -1,16 +1,20 @@
-//! Tag evaluation cases the L0 corpus does not draw: unbounded recursion, unevaluated tags and
-//! global limits.
+//! Tag evaluation cases the L0 corpus does not draw: numeral thresholds, actors without a main
+//! store, unbounded recursion, unevaluated tags, global limits and NaN limits.
 
 // Tests may unwrap and panic (docs/standards/rust.md); clippy does not see helpers as tests.
 #![allow(clippy::unwrap_used, clippy::panic)]
 
 use tc_core::canon;
-use tc_core::model::{ModKind, ModName, ModValue, Modifier, VarId};
-use tc_moddb::{Error, KindFilter, Precision, QueryCfg, StoreClass, StoreId, TagProblem, World};
+use tc_core::model::{ActorLink, ModKind, ModName, ModValue, Modifier, OutputName, VarId};
+use tc_moddb::{
+    ActorId, Error, KindFilter, Operation, Precision, QueryCfg, StoreClass, StoreId, TagProblem,
+    World,
+};
 
-/// A player with a main ModDB.
+/// A player with a main ModDB, linked to an enemy that has no main store.
 struct Fixture {
     world: World,
+    player: ActorId,
     store: StoreId,
 }
 
@@ -18,9 +22,27 @@ impl Fixture {
     fn new() -> Self {
         let mut world = World::new(Precision::new(1).unwrap());
         let player = world.add_actor();
+        let enemy = world.add_actor();
         let store = world.add_store(player, StoreClass::ModDb).unwrap();
         world.set_mod_db(player, store).unwrap();
-        Self { world, store }
+        world.link(player, ActorLink::Enemy, enemy).unwrap();
+        Self {
+            world,
+            player,
+            store,
+        }
+    }
+
+    fn multiplier(&mut self, var: &str, value: f64) -> &mut Self {
+        let var = VarId::from_pob(var);
+        self.world.set_multiplier(self.store, var, value).unwrap();
+        self
+    }
+
+    fn stat(&mut self, stat: &str, value: f64) -> &mut Self {
+        let stat = OutputName::from_pob(stat);
+        self.world.set_stat(self.player, stat, value).unwrap();
+        self
     }
 
     fn eval(&self, modifier: &Modifier, cfg: &QueryCfg) -> Result<Option<ModValue>, Error> {
@@ -46,18 +68,158 @@ fn base(value: &str, tags: &[&str]) -> Modifier {
     tagged("BASE", value, tags)
 }
 
+fn number(x: f64) -> Result<Option<ModValue>, Error> {
+    Ok(Some(ModValue::Number(x)))
+}
+
+const POWER: &str = r#"{"type":"Multiplier","var":"Power"}"#;
+
+#[test]
+fn eval_mod_numeral_threshold_fails_only_where_lua_orders_it() {
+    let mut fixture = Fixture::new();
+    fixture.multiplier("Power", 5.0).stat("Str", 30.0);
+    let unordered = || {
+        Err(Error::NotANumber {
+            operation: Operation::Threshold,
+        })
+    };
+    let threshold = |fields: &str| {
+        base(
+            "1",
+            &[&format!(
+                r#"{{"type":"MultiplierThreshold","var":"Power",{fields}}}"#
+            )],
+        )
+    };
+    let stat_threshold = |fields: &str| {
+        base(
+            "1",
+            &[&format!(
+                r#"{{"type":"StatThreshold","stat":"Str",{fields}}}"#
+            )],
+        )
+    };
+    let cases = [
+        (
+            "upper compares with >",
+            threshold(r#""threshold":"2","upper":true"#),
+            unordered(),
+        ),
+        (
+            "lower compares with <",
+            threshold(r#""threshold":"2""#),
+            unordered(),
+        ),
+        (
+            "equals finds a string unequal",
+            threshold(r#""threshold":"5","equals":true"#),
+            Ok(None),
+        ),
+        (
+            "stat threshold compares with <",
+            stat_threshold(r#""threshold":"2""#),
+            unordered(),
+        ),
+        (
+            "a percent converts the stat threshold first",
+            stat_threshold(r#""threshold":"40","thresholdPercent":50"#),
+            number(1.0),
+        ),
+    ];
+    for (case, modifier, want) in cases {
+        assert_eq!(
+            fixture.eval(&modifier, &QueryCfg::default()),
+            want,
+            "{case}"
+        );
+    }
+}
+
+#[test]
+fn eval_mod_percent_stat_without_a_percent_is_malformed() {
+    let fixture = Fixture::new();
+    let modifier = base("1", &[r#"{"type":"PercentStat","stat":"Str"}"#]);
+    let got = fixture.eval(&modifier, &QueryCfg::default());
+    assert_eq!(got, Err(Error::MalformedTag));
+}
+
+#[test]
+fn eval_mod_actor_without_a_main_store_fails_only_where_pob_reads_through_it() {
+    let mut fixture = Fixture::new();
+    fixture.multiplier("Power", 5.0).stat("Str", 30.0);
+    let mut enemy_cfg = QueryCfg::default();
+    enemy_cfg.actor = Some(ActorLink::Enemy);
+    let none = QueryCfg::default();
+    let storeless = || Err(Error::StorelessActor);
+    let cases = [
+        (
+            "multiplier actor",
+            r#"{"type":"Multiplier","var":"Power","actor":"enemy"}"#,
+            &none,
+            storeless(),
+        ),
+        (
+            "limit actor with a fixed limit is never read",
+            r#"{"type":"Multiplier","var":"Power","limitActor":"enemy","limit":3}"#,
+            &none,
+            number(3.0),
+        ),
+        (
+            "limit actor with a limit var",
+            r#"{"type":"Multiplier","var":"Power","limitActor":"enemy","limitVar":"Power"}"#,
+            &none,
+            storeless(),
+        ),
+        (
+            "threshold actor falls back to the multiplier's store",
+            r#"{"type":"MultiplierThreshold","var":"Power","thresholdActor":"enemy","thresholdVar":"Power","equals":true}"#,
+            &none,
+            number(1.0),
+        ),
+        (
+            "per stat actor",
+            r#"{"type":"PerStat","stat":"Str","actor":"enemy"}"#,
+            &none,
+            storeless(),
+        ),
+        (
+            "actor condition does not match",
+            r#"{"type":"ActorCondition","var":"X","actor":"enemy"}"#,
+            &none,
+            Ok(None),
+        ),
+        (
+            "actor condition matches the query's actor instead",
+            r#"{"type":"ActorCondition","var":"X","actor":"enemy"}"#,
+            &enemy_cfg,
+            number(1.0),
+        ),
+    ];
+    for (case, tag, cfg, want) in cases {
+        assert_eq!(fixture.eval(&base("1", &[tag]), cfg), want, "{case}");
+    }
+}
+
 #[test]
 fn queries_fail_too_deep_on_a_tag_that_reads_its_own_mod() {
     let mut fixture = Fixture::new();
+    let power = tagged("BASE", "1", &[POWER]);
+    let power = Modifier {
+        name: ModName::from_pob("Multiplier:Power"),
+        ..power
+    };
     let condition = tagged("FLAG", "true", &[r#"{"type":"Condition","var":"X"}"#]);
     let condition = Modifier {
         name: ModName::from_pob("Condition:X"),
         ..condition
     };
     let (world, store) = (&mut fixture.world, fixture.store);
+    world.add_mod(store, power).unwrap();
     world.add_mod(store, condition).unwrap();
     let cfg = QueryCfg::default();
     let lookup = tc_moddb::ModLookup::VarsAndMods;
+    let multiplier = world.multiplier(store, &VarId::from_pob("Power"), &cfg, lookup);
+    assert_eq!(multiplier, Err(Error::TooDeep));
     let condition = world.condition(store, &VarId::from_pob("X"), &cfg, lookup);
     assert_eq!(condition, Err(Error::TooDeep));
 }
@@ -119,4 +281,27 @@ fn global_limit_caps_the_running_total_of_one_mod_db_level() {
         }
     }
     assert_eq!(sums, [10.0, 12.0], "a ModList keeps no global limits");
+}
+
+#[test]
+fn eval_mod_limits_follow_luajit_min_on_nan() {
+    let mut fixture = Fixture::new();
+    fixture
+        .multiplier("Power", 5.0)
+        .multiplier("Rage", f64::NAN);
+    let nan_limit = base(
+        "10",
+        &[r#"{"type":"Multiplier","var":"Power","limitVar":"Rage"}"#],
+    );
+    let got = fixture.eval(&nan_limit, &QueryCfg::default()).unwrap();
+    assert!(
+        matches!(got, Some(ModValue::Number(x)) if x.is_nan()),
+        "math.min(mult, NaN) is NaN: {got:?}"
+    );
+    let nan_mult = base(
+        "10",
+        &[r#"{"type":"Multiplier","var":"Zero","div":0,"limit":3}"#],
+    );
+    let got = fixture.eval(&nan_mult, &QueryCfg::default());
+    assert_eq!(got, number(30.0), "math.min(NaN, limit) is the limit");
 }

@@ -10,12 +10,13 @@
 use std::borrow::Cow;
 
 use tc_core::model::{
-    ActorConditionTag, ActorLink, ConditionTag, Fallback, ModValue, Modifier, OneOrList, Tag,
-    TagKind, VarId,
+    ActorConditionTag, ActorLink, Amount, ConditionTag, Fallback, Limit, LimitMode, ModValue,
+    Modifier, MultiplierTag, MultiplierThresholdTag, Number, OneOrList, OutputName, PerStatTag,
+    PercentStatTag, StatAmount, StatThresholdTag, TableKey, Tag, TagKind, VarId,
 };
 
 use crate::store::Map;
-use crate::value::{arithmetic, truthy};
+use crate::value::{arithmetic, lua_eq, lua_max, lua_min, truthy};
 use crate::{ActorId, Error, ModLookup, Operation, QueryCfg, StoreId, TagProblem, World};
 
 /// How many tagged evaluations may nest, each inside a query an outer tag made.
@@ -68,8 +69,8 @@ impl<'m> GlobalLimits<'m> {
     }
 }
 
-/// `context:EvalMod(modifier, cfg, limits)` for a tagged mod: each tag in order keeps or drops
-/// (`None`) the value, then the global limits cap what is left. Every tag is checked to be
+/// `context:EvalMod(modifier, cfg, limits)` for a tagged mod: each tag in order keeps, scales or
+/// drops (`None`) the value, then the global limits cap what is left. Every tag is checked to be
 /// evaluable before any is evaluated.
 pub(crate) fn evaluate<'m>(
     world: &World,
@@ -112,20 +113,16 @@ trait Rule {
     ) -> Result<Option<Cow<'m, ModValue>>, Error>;
 }
 
-/// The rule for a tag's kind; an error for a tag kept raw, or of a kind not evaluated yet.
+/// The rule for a tag's kind; an error for a tag kept raw.
 fn rule(kind: &TagKind) -> Result<&dyn Rule, Error> {
     Ok(match kind {
         TagKind::Condition(tag) => tag,
         TagKind::ActorCondition(tag) => tag,
-        TagKind::Multiplier(_)
-        | TagKind::MultiplierThreshold(_)
-        | TagKind::PerStat(_)
-        | TagKind::PercentStat(_)
-        | TagKind::StatThreshold(_) => {
-            return Err(Error::UnknownTag {
-                problem: TagProblem::Deferred,
-            });
-        }
+        TagKind::Multiplier(tag) => &**tag,
+        TagKind::MultiplierThreshold(tag) => &**tag,
+        TagKind::PerStat(tag) => &**tag,
+        TagKind::PercentStat(tag) => &**tag,
+        TagKind::StatThreshold(tag) => &**tag,
         TagKind::Unknown(raw) => {
             let problem = match raw.reason {
                 Fallback::UnrecognisedType => TagProblem::UnrecognisedType,
@@ -220,4 +217,317 @@ impl Rule for ActorConditionTag {
         };
         Ok((matched != self.neg).then_some(value))
     }
+}
+
+impl Target {
+    fn store(self) -> Result<StoreId, Error> {
+        self.0.ok_or(Error::StorelessActor)
+    }
+}
+
+impl Scope<'_> {
+    /// `GetMultiplier(store, var, cfg)`.
+    fn multiplier(&self, store: StoreId, var: &VarId) -> Result<f64, Error> {
+        let lookup = ModLookup::VarsAndMods;
+        self.world
+            .multiplier_at(store, var, self.cfg, lookup, self.depth)
+    }
+
+    /// `GetStat(store, stat, cfg)`.
+    fn stat(&self, store: StoreId, stat: &OutputName) -> Result<f64, Error> {
+        self.world.stat(store, stat, self.cfg)
+    }
+
+    /// A field or, for a var, `GetMultiplier(store, var, cfg)`. A numeral is converted, as PoB's
+    /// arithmetic and `math.min` convert it.
+    fn amount(&self, store: StoreId, amount: &Amount) -> Result<f64, Error> {
+        match amount {
+            Amount::Value(number) => Ok(number.value()),
+            Amount::Var(var) => self.multiplier(store, var),
+        }
+    }
+
+    /// The divisor `m_floor(base / div + 0.0001)` reads: `divVar`'s multiplier on the evaluating
+    /// store, else `div`, else 1. PoB writes the `divVar` value into `div` first, so the stored
+    /// `div` is never read when `divVar` is set.
+    fn divisor(&self, div: Option<&Number>, div_var: Option<&VarId>) -> Result<f64, Error> {
+        match div_var {
+            Some(var) => self.multiplier(self.store, var),
+            None => Ok(div.map_or(1.0, Number::value)),
+        }
+    }
+}
+
+/// The sum PoB reads over `var` or `varList` (and `stat` or `statList`): one name's value as
+/// read, a list's values added to 0 in order (so a list never gives `-0`).
+fn total<T>(
+    names: &OneOrList<T>,
+    mut read: impl FnMut(&T) -> Result<f64, Error>,
+) -> Result<f64, Error> {
+    match names {
+        OneOrList::One(name) => read(name),
+        OneOrList::List(names) => names
+            .iter()
+            .try_fold(0.0, |sum, name| Ok::<_, Error>(sum + read(name)?)),
+    }
+}
+
+/// A threshold as Lua compares it with a number: a numeral string fails `<` and `>`, and `~=`
+/// finds it unequal to every number.
+#[derive(Clone, Copy)]
+enum Threshold {
+    Number(f64),
+    Numeral(f64),
+}
+
+impl Threshold {
+    fn of(number: &Number) -> Self {
+        match number {
+            Number::Value(x) => Self::Number(*x),
+            Number::Numeral(numeral) => Self::Numeral(numeral.value()),
+        }
+    }
+
+    /// The number arithmetic reads, a numeral converted.
+    fn value(self) -> f64 {
+        match self {
+            Self::Number(x) | Self::Numeral(x) => x,
+        }
+    }
+
+    fn comparable(self) -> Result<f64, Error> {
+        match self {
+            Self::Number(x) => Ok(x),
+            Self::Numeral(_) => Err(Error::NotANumber {
+                operation: Operation::Threshold,
+            }),
+        }
+    }
+
+    /// `x > threshold`.
+    fn exceeded_by(self, x: f64) -> Result<bool, Error> {
+        Ok(x > self.comparable()?)
+    }
+
+    /// `x < threshold`.
+    fn not_reached_by(self, x: f64) -> Result<bool, Error> {
+        Ok(x < self.comparable()?)
+    }
+
+    /// `x ~= threshold`.
+    fn differs(self, x: f64) -> bool {
+        match self {
+            Self::Number(threshold) => !lua_eq(x, threshold),
+            Self::Numeral(_) => true,
+        }
+    }
+}
+
+impl Rule for MultiplierThresholdTag {
+    fn apply<'m>(
+        &self,
+        scope: &Scope<'_>,
+        value: Cow<'m, ModValue>,
+    ) -> Result<Option<Cow<'m, ModValue>>, Error> {
+        let Some(threshold_target) = scope.target(self.threshold_actor) else {
+            return Ok(None);
+        };
+        let Some(target) = scope.target(self.actor) else {
+            return Ok(None);
+        };
+        let mult = total(&self.vars, |var| scope.multiplier(target.store()?, var))?;
+        let threshold = match &self.threshold {
+            Amount::Value(number) => Threshold::of(number),
+            Amount::Var(var) => {
+                // `tag.thresholdActor and thresholdTarget or target`: a threshold actor without a
+                // main store reads the multiplier actor's store.
+                let store = match (self.threshold_actor, threshold_target.0) {
+                    (Some(_), Some(store)) => store,
+                    _ => target.store()?,
+                };
+                Threshold::Number(scope.multiplier(store, var)?)
+            }
+        };
+        let fails = (self.upper && threshold.exceeded_by(mult)?)
+            || (self.equals && threshold.differs(mult))
+            || (!self.upper && threshold.not_reached_by(mult)?);
+        Ok((!fails).then_some(value))
+    }
+}
+
+impl Rule for StatThresholdTag {
+    fn apply<'m>(
+        &self,
+        scope: &Scope<'_>,
+        value: Cow<'m, ModValue>,
+    ) -> Result<Option<Cow<'m, ModValue>>, Error> {
+        let stat = total(&self.stats, |stat| scope.stat(scope.store, stat))?;
+        let mut threshold = match &self.threshold {
+            StatAmount::Value(number) => Threshold::of(number),
+            StatAmount::Stat(stat) => Threshold::Number(scope.stat(scope.store, stat)?),
+        };
+        if let Some(percent) = &self.threshold_percent {
+            let percent = scope.amount(scope.store, percent)?;
+            threshold = Threshold::Number(threshold.value() * (percent / 100.0));
+        }
+        let fails = if self.upper {
+            threshold.exceeded_by(stat)?
+        } else {
+            threshold.not_reached_by(stat)?
+        };
+        Ok((!fails).then_some(value))
+    }
+}
+
+/// `value` with the number a scaling tag rewrites replaced by `scale` of it: a nested mod's
+/// value (`value.mod.value`), else a value table's `value` entry, else the value itself. A table
+/// is copied, as PoB's `copyTable` does, so the stored mod is unchanged. Always kept, so `Some`.
+fn rescale(
+    value: &ModValue,
+    scale: impl FnOnce(f64) -> f64,
+) -> Result<Option<Cow<'static, ModValue>>, Error> {
+    let number = |value: &ModValue| arithmetic(value, Operation::Tag);
+    let not_a_number = Error::NotANumber {
+        operation: Operation::Tag,
+    };
+    let ModValue::Table(table) = value else {
+        return Ok(Some(Cow::Owned(ModValue::Number(scale(number(value)?)))));
+    };
+    let mut table = table.clone();
+    if let Some(mut nested) = table.set_nested_mod(None) {
+        nested.value = ModValue::Number(scale(number(&nested.value)?));
+        table.set_nested_mod(Some(nested));
+    } else {
+        let key = TableKey::Str("value".into());
+        let scaled = scale(number(table.get(&key).ok_or(not_a_number)?)?);
+        table
+            .insert(key, ModValue::Number(scaled))
+            .map_err(|_| not_a_number)?;
+    }
+    Ok(Some(Cow::Owned(ModValue::Table(table))))
+}
+
+/// The caps a limit puts on the scaled value: `limitTotal` from above, `limitNegTotal` from below.
+#[derive(Clone, Copy, Default)]
+struct Caps {
+    upper: Option<f64>,
+    lower: Option<f64>,
+}
+
+impl Caps {
+    fn apply(self, x: f64) -> f64 {
+        let x = self.upper.map_or(x, |cap| lua_min(x, cap));
+        self.lower.map_or(x, |cap| lua_max(x, cap))
+    }
+}
+
+/// Applies a limit of `amount` in `mode`: [`LimitMode::Cap`] caps `mult` now, a total mode is
+/// returned as a cap on the scaled value.
+fn limited(mult: &mut f64, amount: f64, mode: LimitMode) -> Caps {
+    match mode {
+        LimitMode::Cap => {
+            *mult = lua_min(*mult, amount);
+            Caps::default()
+        }
+        LimitMode::Total => Caps {
+            upper: Some(amount),
+            lower: None,
+        },
+        LimitMode::NegTotal => Caps {
+            upper: None,
+            lower: Some(amount),
+        },
+    }
+}
+
+/// `x * mult + (tag.base or 0)`: `base` is always added, so a `-0` product becomes `0`.
+fn scaled(x: f64, mult: f64, base: Option<&Number>) -> f64 {
+    x * mult + base.map_or(0.0, Number::value)
+}
+
+impl Rule for MultiplierTag {
+    fn apply<'m>(
+        &self,
+        scope: &Scope<'_>,
+        value: Cow<'m, ModValue>,
+    ) -> Result<Option<Cow<'m, ModValue>>, Error> {
+        let Some(limit_target) = scope.target(self.limit_actor) else {
+            return Ok(None);
+        };
+        let Some(target) = scope.target(self.actor) else {
+            return Ok(None);
+        };
+        let base = total(&self.vars, |var| scope.multiplier(target.store()?, var))?;
+        let div = scope.divisor(self.div.as_ref(), self.div_var.as_ref())?;
+        let mut mult = (base / div + 0.0001).floor();
+        let mut caps = Caps::default();
+        if let Some(limit) = &self.limit {
+            let amount = match &limit.amount {
+                Amount::Value(number) => number.value(),
+                Amount::Var(var) => scope.multiplier(limit_target.store()?, var)?,
+            };
+            caps = limited(&mut mult, amount, limit.mode);
+        }
+        if self.invert && !lua_eq(mult, 0.0) {
+            mult = 1.0 / mult;
+        }
+        let base = self.base.as_ref();
+        rescale(&value, |x| caps.apply(scaled(x, mult, base)))
+    }
+}
+
+impl Rule for PerStatTag {
+    fn apply<'m>(
+        &self,
+        scope: &Scope<'_>,
+        value: Cow<'m, ModValue>,
+    ) -> Result<Option<Cow<'m, ModValue>>, Error> {
+        let target = stat_target(scope, self.actor);
+        let base = total(&self.stats, |stat| scope.stat(target.store()?, stat))?;
+        let div = scope.divisor(self.div.as_ref(), self.div_var.as_ref())?;
+        let mut mult = (base / div + 0.0001).floor();
+        let caps = stat_limit(scope, self.limit.as_ref(), &mut mult)?;
+        let base = self.base.as_ref();
+        rescale(&value, |x| caps.apply(scaled(x, mult, base)))
+    }
+}
+
+impl Rule for PercentStatTag {
+    fn apply<'m>(
+        &self,
+        scope: &Scope<'_>,
+        value: Cow<'m, ModValue>,
+    ) -> Result<Option<Cow<'m, ModValue>>, Error> {
+        let target = stat_target(scope, self.actor);
+        let base = total(&self.stats, |stat| scope.stat(target.store()?, stat))?;
+        // Without `percent` or `percentVar`, PoB asks for the multiplier named nil and fails.
+        let percent = self.percent.as_ref().ok_or(Error::MalformedTag)?;
+        let mut mult = base * (scope.amount(scope.store, percent)? / 100.0);
+        if self.floor {
+            mult = mult.floor();
+        }
+        let caps = stat_limit(scope, self.limit.as_ref(), &mut mult)?;
+        let base = self.base.as_ref();
+        rescale(&value, |x| caps.apply(scaled(x, mult, base).ceil()))
+    }
+}
+
+/// The store a `PerStat` or `PercentStat` tag reads stats from: the linked actor's, or the
+/// evaluating store when the link does not resolve or the tag names no actor.
+fn stat_target(scope: &Scope<'_>, actor: Option<ActorLink>) -> Target {
+    scope.target(actor).unwrap_or(Target(Some(scope.store)))
+}
+
+/// A `PerStat` or `PercentStat` limit, read on the evaluating store: `limitTotal` caps the scaled
+/// value, and any other mode caps `mult`.
+fn stat_limit(scope: &Scope<'_>, limit: Option<&Limit>, mult: &mut f64) -> Result<Caps, Error> {
+    let Some(limit) = limit else {
+        return Ok(Caps::default());
+    };
+    let amount = scope.amount(scope.store, &limit.amount)?;
+    let mode = match limit.mode {
+        LimitMode::Total => LimitMode::Total,
+        LimitMode::Cap | LimitMode::NegTotal => LimitMode::Cap,
+    };
+    Ok(limited(mult, amount, mode))
 }
