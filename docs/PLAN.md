@@ -720,7 +720,9 @@ M0-16 is independent.
   - Resolving the build's class ids against the tree data is part of setup. The class for the
     active spec and for every entry of `Build::inactive_spec_classes` must exist in that spec's
     tree. Reject the build otherwise, because PoB aborts the whole load at
-    `PassiveSpec.lua:700` (`SelectClass`).
+    `PassiveSpec.lua:700` (`SelectClass`). An active class or ascendancy id that does not
+    resolve is rejected too, never defaulted. An inactive spec on a tree `0_1`–`0_4` that
+    tc-data has no data for also rejects the build.
 - **Acceptance:** slice `M1-17` (`SetupModDb` checkpoint and setup-mods records) is 100%.
 
 ### M1-18 · Attribute stage
