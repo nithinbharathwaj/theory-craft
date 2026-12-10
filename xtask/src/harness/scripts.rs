@@ -307,5 +307,9 @@ mod tests {
             Kind::Batch
         );
         assert_eq!(allowlist.resolve("oracle", &[]).unwrap().0.kind, Kind::Live);
+        let fixture = "L4/empty-warrior-l1.toml";
+        let (golden, args) = allowlist.resolve("golden", &[fixture]).unwrap();
+        assert_eq!(golden.outputs(), [".cache/harness/golden"]);
+        assert_eq!(args, [Arg::Fixture(fixture.into())]);
     }
 }
