@@ -32,11 +32,14 @@ mod tests {
         }
     }
 
+    fn table(root: &Path, rel: &str) -> toml::Table {
+        toml::from_str(&fs::read_to_string(root.join(rel)).unwrap()).unwrap()
+    }
+
     #[test]
     fn producers_list_the_golden_script_and_the_manifest_command() {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
-        let text = fs::read_to_string(root.join("harness/producers.toml")).unwrap();
-        let producers: toml::Table = toml::from_str(&text).unwrap();
+        let producers = table(&root, "harness/producers.toml");
         let entries = producers["producer"].as_array().unwrap();
         let named = |name: &str| {
             entries
@@ -46,10 +49,46 @@ mod tests {
         };
         assert_eq!(named("golden")["script"].as_str(), Some("golden"));
         assert_eq!(
+            named("golden")["outputs"],
+            toml::Value::from(vec![".cache/harness/golden/"])
+        );
+        assert_eq!(
             named("golden-manifest")["command"].as_str(),
             Some("crosscheck manifest")
         );
-        let scripts = fs::read_to_string(root.join("harness/scripts.toml")).unwrap();
-        assert!(scripts.contains("[scripts.golden]"));
+        assert_eq!(
+            named("golden-manifest")["outputs"],
+            toml::Value::from(vec!["tests/crosscheck/golden/MANIFEST.json"])
+        );
+    }
+
+    #[test]
+    fn container_producer_outputs_lie_under_their_script_outputs() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+        let scripts = table(&root, "harness/scripts.toml");
+        let producers = table(&root, "harness/producers.toml");
+        let containers = producers["producer"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|entry| entry["kind"].as_str() == Some("container"));
+        for producer in containers {
+            let script = producer["script"].as_str().unwrap();
+            let allowed: Vec<&str> = scripts["scripts"][script]["outputs"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|prefix| prefix.as_str().unwrap())
+                .collect();
+            for output in producer["outputs"].as_array().unwrap() {
+                let output = output.as_str().unwrap().trim_end_matches('/');
+                assert!(
+                    allowed.iter().any(
+                        |prefix| output == *prefix || output.starts_with(&format!("{prefix}/"))
+                    ),
+                    "{script}: {output} is not under {allowed:?}"
+                );
+            }
+        }
     }
 }
