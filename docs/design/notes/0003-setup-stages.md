@@ -110,8 +110,12 @@ resulting order of `spec.allocNodes` and `env.allocNodes` was identical in all 1
 on step 1's order: the table holds one live key during step 1, and each rehash sizes it from the
 live keys alone (`rehashtab`, `lj_tab.c:357-369`). After step 1 it therefore has two slots, one
 live key and at most one dead key, and the inserts that follow land in the same slots whichever key
-is dead. A model of `lj_tab.c` reproduced the 12 runs exactly and gave the same order for every
-possible dead key on 88 node lists (the 48 L4 fixtures and 40 random lists).
+is dead. This assumes every node id is at least 3: a smaller key can land in the array part when
+the table rehashes, and the argument does not cover that. The pinned tree has no ids 0 to 2, and a
+`tc-data` test fails if one appears. A model of `lj_tab.c` reproduced the 12 runs exactly and gave
+the same order for every possible dead key on 88 node lists (the 48 L4 fixtures and 40 random
+lists). A `lua_table` unit test checks every last reset key of a 1500-key reset, ascendancy start
+included.
 
 **Decision (Q3).** `tc_core::calc::pob_math::lua_table` models LuaJIT 2.1's table for integer keys:
 the array and hash parts, the main position, free slots taken from the top, the rehash and resize,

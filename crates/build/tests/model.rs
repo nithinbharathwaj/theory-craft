@@ -835,3 +835,20 @@ fn custom_mod_block_lines_strip_escapes_in_two_passes() {
     let lines: Vec<_> = block.lines().collect();
     assert_eq!(lines, ["^2", "^x12345g", "+5 to Life"]);
 }
+
+#[test]
+fn from_xml_party_buffs_are_imported_only_by_a_known_name_with_text() {
+    let party = |inner: &str| {
+        with_tree(&spec("", ""), &format!("<Party>{inner}</Party>"))
+            .unwrap()
+            .party_buffs
+    };
+    assert!(party(r#"<ImportedBuffs name="Aura">Aura</ImportedBuffs>"#));
+    assert!(party(
+        r#"<ImportedBuffs name="Curse"/><ImportedBuffs name="EnemyMods">x</ImportedBuffs>"#
+    ));
+    assert!(!party(r#"<ImportedBuffs name="EnemyMods"/>"#));
+    assert!(!party(r#"<ImportedBuffs name="Unknown">x</ImportedBuffs>"#));
+    assert!(!party("<ImportedBuffs>x</ImportedBuffs>"));
+    assert!(!with_tree(&spec("", ""), "").unwrap().party_buffs);
+}

@@ -12,7 +12,7 @@ use tc_build::Build;
 use tc_core::budget::{BudgetLimits, Counter};
 use tc_core::canon::{self, CanonKey, CanonValue};
 use tc_core::model::ActorLink;
-use tc_core::model::Modifier;
+use tc_core::model::{Modifier, VarId};
 use tc_core::{ModSource, ParseResult, RequestBudget};
 use tc_engine::setup::{SetupStages, new_state, resolve};
 use tc_engine::{
@@ -152,6 +152,10 @@ fn setup_weapon_set_follows_the_active_item_set() {
             "WeaponSet2",
         ),
         (r#"<Items useSecondWeaponSet="true"/>"#, "WeaponSet2"),
+        (
+            r#"<Items activeItemSet=" 0x2 "><ItemSet id="1"/><ItemSet id="2" useSecondWeaponSet="true"/></Items>"#,
+            "WeaponSet2",
+        ),
     ];
     for (items, set) in cases {
         let envs = set_up(&witch("", items));
@@ -188,7 +192,7 @@ fn setup_resist_penalty_takes_the_saved_input() {
 }
 
 #[test]
-fn setup_reports_config_options_items_and_skills_it_does_not_read() {
+fn setup_reports_config_options_items_skills_and_party_buffs_it_does_not_read() {
     let changed = [
         r#"<Config activeConfigSet="1"><ConfigSet id="1"><Input name="conditionStationary" boolean="true"/></ConfigSet></Config>"#,
         r#"<Config activeConfigSet="1"><ConfigSet id="1"><Placeholder name="enemyLevel" number="1"/></ConfigSet></Config>"#,
@@ -202,10 +206,38 @@ fn setup_reports_config_options_items_and_skills_it_does_not_read() {
     let envs = set_up(&witch("", defaults));
     let state = envs.get(PassEnv::Main);
     assert_eq!(unsupported(state), Vec::<&str>::new());
-    let used = r#"<Items><Item id="1">Rarity: NORMAL</Item></Items><Skills><SkillSet id="1"><Skill/></SkillSet></Skills>"#;
+    let used = concat!(
+        r#"<Items><Item id="1">Rarity: NORMAL</Item></Items><Skills><SkillSet id="1"><Skill/></SkillSet></Skills>"#,
+        r#"<Party><ImportedBuffs name="EnemyMods">Condition:Blinded</ImportedBuffs></Party>"#,
+    );
     let envs = set_up(&witch("", used));
     let state = envs.get(PassEnv::Main);
-    assert_eq!(unsupported(state), ["items", "skills"]);
+    assert_eq!(unsupported(state), ["items", "skills", "party"]);
+    let ignored = concat!(
+        r#"<Party><ImportedBuffs name="EnemyMods"></ImportedBuffs>"#,
+        r#"<ImportedBuffs name="Unknown">Condition:Blinded</ImportedBuffs>"#,
+        r#"<ImportedBuffs>Condition:Blinded</ImportedBuffs></Party>"#,
+    );
+    let envs = set_up(&witch("", ignored));
+    let state = envs.get(PassEnv::Main);
+    assert_eq!(unsupported(state), Vec::<&str>::new());
+}
+
+#[test]
+fn setup_conditions_buffed_combat_and_effective_hold_for_both_actors() {
+    let envs = set_up(&witch("", ""));
+    let state = envs.get(PassEnv::Main);
+    for actor in [ActorRef::Player, ActorRef::Enemy] {
+        for name in ["Buffed", "Combat", "Effective"] {
+            let held = state.condition(actor, &VarId::from_pob(name)).unwrap();
+            assert!(held, "{actor:?} {name}");
+        }
+        assert!(
+            !state
+                .condition(actor, &VarId::from_pob("FullLife"))
+                .unwrap()
+        );
+    }
 }
 
 #[test]
