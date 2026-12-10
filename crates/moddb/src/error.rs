@@ -13,6 +13,15 @@ pub enum Error {
     /// The id names no actor of this world.
     #[error("unknown actor")]
     UnknownActor,
+    /// A query filtered on a source met a mod without one, where PoB indexes the missing source.
+    #[error("a mod without a source met a source filter")]
+    SourcelessMod,
+    /// A query named more mods than PoB's limit of 8.
+    #[error("a query names {count} mods, over the limit of 8")]
+    TooManyNames {
+        /// How many names the query had.
+        count: usize,
+    },
     /// An operation needed a number, or a numeral string where PoB coerces one, and got
     /// another value.
     #[error("{operation} needs a number")]
@@ -26,6 +35,9 @@ pub enum Error {
     /// A scaled value table names its scaled key by something other than a string.
     #[error("keyOfScaledMod is not a string")]
     ScaledKey,
+    /// A mod has tags, which this crate does not evaluate yet (PLAN M1-08).
+    #[error("tagged mods are not evaluated yet")]
+    TaggedMod,
     /// A rounding precision above 22 digits, where powers of ten stop being exact.
     #[error("precision of {digits} digits is over 22")]
     Precision {
@@ -38,6 +50,12 @@ pub enum Error {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
 #[non_exhaustive]
 pub enum Operation {
+    /// Adding values in `Sum`.
+    #[error("Sum")]
+    Sum,
+    /// Multiplying values in `More`.
+    #[error("More")]
+    More,
     /// Scaling a value in `ScaleAddMod`.
     #[error("ScaleAddMod")]
     Scale,
