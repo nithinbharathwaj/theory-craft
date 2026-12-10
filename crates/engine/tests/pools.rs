@@ -287,3 +287,116 @@ fn skill_scan_is_charged_before_any_pool_is_written() {
     );
     assert_eq!(stats(&state, [OutStat::Life]), [None]);
 }
+
+/// Runs the stage on two copies of a mod `stat` with `tags` per case, and checks that the read is
+/// reported once, or not at all.
+fn assert_unmodelled_reads(cases: &[(&str, &str, &str, bool)]) {
+    for &(name, stat, tags, reported) in cases {
+        let state = run(vec![
+            modifier(stat, "BASE", "1", tags),
+            modifier(stat, "BASE", "1", tags),
+        ]);
+        let expected: &[&str] = if reported {
+            &["perform.charges_misc_buffs"]
+        } else {
+            &[]
+        };
+        assert_eq!(unsupported(&state), expected, "{name}");
+    }
+}
+
+#[test]
+fn unmodelled_condition_or_multiplier_read_by_a_pool_mod_is_reported_once() {
+    assert_unmodelled_reads(&[
+        (
+            "condition set by doActorMisc",
+            "Life",
+            r##""#1":{"type":"Condition","var":"Fortified"},"##,
+            true,
+        ),
+        (
+            "enemy condition set by a curse",
+            "Mana",
+            r##""#1":{"type":"ActorCondition","actor":"enemy","var":"AffectedByDespair"},"##,
+            true,
+        ),
+        (
+            "multiplier set by doActorCharges",
+            "ExtraLifeReserved",
+            r##""#1":{"type":"Multiplier","var":"PowerCharge"},"##,
+            true,
+        ),
+        (
+            "buff stack multiplier as a threshold",
+            "Spirit",
+            r##""#1":{"type":"MultiplierThreshold","var":"ArcaneSurgeStack","threshold":1},"##,
+            true,
+        ),
+        (
+            "multiplier set by doActorCharges as a limit",
+            "Life",
+            r##""#1":{"type":"Multiplier","var":"Level","limitVar":"PowerChargeMax"},"##,
+            true,
+        ),
+        (
+            "condition the attribute stage sets",
+            "Life",
+            r##""#1":{"type":"Condition","var":"StrHighestAttribute"},"##,
+            false,
+        ),
+        (
+            "mod the stage does not read",
+            "Armour",
+            r##""#1":{"type":"Condition","var":"Fortified"},"##,
+            false,
+        ),
+    ]);
+}
+
+#[test]
+fn unmodelled_output_read_by_a_pool_mod_is_reported_once() {
+    assert_unmodelled_reads(&[
+        (
+            "output written by doActorCharges per stat",
+            "Mana",
+            r##""#1":{"type":"PerStat","stat":"PowerCharges","div":1},"##,
+            true,
+        ),
+        (
+            "output the attribute stage writes per stat",
+            "Mana",
+            r##""#1":{"type":"PerStat","stat":"Int","div":1},"##,
+            false,
+        ),
+        (
+            "output written by doActorMisc as a percentage",
+            "Life",
+            r##""#1":{"type":"PercentStat","stat":"Rage","percent":10},"##,
+            true,
+        ),
+        (
+            "output the attribute stage writes as a percentage",
+            "Life",
+            r##""#1":{"type":"PercentStat","stat":"Str","percent":10},"##,
+            false,
+        ),
+        (
+            "enemy ailment output as a stat threshold",
+            "Spirit",
+            r##""#1":{"type":"StatThreshold","stat":"CurrentShock","threshold":1},"##,
+            true,
+        ),
+        (
+            "attribute requirement as the threshold stat",
+            "Spirit",
+            r##""#1":{"type":"StatThreshold","stat":"Str","thresholdStat":"ReqStr"},"##,
+            true,
+        ),
+        (
+            "output the attribute stage writes as a stat threshold",
+            "Spirit",
+            r##""#1":{"type":"StatThreshold","stat":"Str","threshold":1},"##,
+            false,
+        ),
+    ]);
+}
