@@ -1,16 +1,18 @@
-//! The conditions, multipliers and outputs PoB sets between the attributes and `calcs.defence`,
-//! which the engine does not model yet, and the scan that reports a defence stage's mods reading them
-//! (design note 0004 §6).
+//! The conditions, multipliers and outputs PoB's `calcs.perform` sets before `calcs.defence`
+//! that the engine does not model yet, and the scan that reports a defence stage's mods reading
+//! them (design note 0004 §6).
 
 // Behaviour reference: CalcPerform.lua doActorMisc (lines 584-861), doActorCharges
-// (lines 862-1016), calcs.perform § buffs, auras, curses and enemy ailments (lines 1863-3451)
+// (lines 862-1016), calcs.perform § banners, warcry power, brands, totems, minions, loot, flasks
+// and charms (lines 1193-1862), buffs, auras, curses and enemy ailments (lines 1863-3451)
 // @ 0ed218c5
 
 use std::slice;
 
 use tc_core::budget::Counter;
 use tc_core::model::{
-    Amount, ModName, ModValue, Modifier, OneOrList, OutputName, StatAmount, TagKind, VarId,
+    Amount, Limit, ModName, ModValue, Modifier, OneOrList, OutputName, StatAmount, StatSet,
+    TagKind, VarId, VarSet,
 };
 
 use super::db::Db;
@@ -38,8 +40,12 @@ impl Rule {
     }
 }
 
-/// The conditions those steps set, on the actor or its enemy.
-const CONDITIONS: [Rule; 18] = [
+/// The conditions those steps set, on the actor or its enemy: `Using<flask or charm base>` among
+/// them.
+const CONDITIONS: [Rule; 21] = [
+    Rule::Exact("HaveCompanion"),
+    Rule::Exact("OnlyMinion"),
+    Rule::Prefix("Using"),
     Rule::Exact("Fortified"),
     Rule::Exact("HaveMaximumFortification"),
     Rule::Exact("HerEmbrace"),
@@ -61,7 +67,19 @@ const CONDITIONS: [Rule; 18] = [
 ];
 
 /// The multipliers those steps set, on the actor or its enemy.
-const MULTIPLIERS: [Rule; 41] = [
+const MULTIPLIERS: [Rule; 53] = [
+    Rule::Exact("BannerValour"),
+    Rule::Exact("WarcryPower"),
+    Rule::Exact("ActiveBrand"),
+    Rule::Exact("BrandsAttachedToEnemy"),
+    Rule::Exact("BrandsAttached"),
+    Rule::Exact("TotemsSummoned"),
+    Rule::Exact("HexDoom"),
+    Rule::Exact("SummonedMinion"),
+    Rule::Exact("MinionPresenceCount"),
+    Rule::Exact("PersistentMinionTypes"),
+    Rule::Exact("AmmoTypes"),
+    Rule::Exact("GrenadeTypes"),
     Rule::Exact("Cruelty"),
     Rule::Exact("Rage"),
     Rule::Exact("RageEffect"),
@@ -106,10 +124,25 @@ const MULTIPLIERS: [Rule; 41] = [
 ];
 
 /// The outputs those steps write, which `PerStat`, `PercentStat` and `StatThreshold` tags read
-/// through `GetStat`: `doActorCharges`' and `doActorMisc`'s, the enemy's curse and mark limits,
+/// through `GetStat`: warcry power, loot, flask and charm values, every `…Limit` (totems, hex
+/// doom, minions, charms, the enemy's curses and marks), `doActorCharges`' and `doActorMisc`'s,
 /// the chill and shock values, and the attribute requirements (`Req<attr>…`,
-/// `<attr>RequirementsOn<slot>`).
-const OUTPUTS: [Rule; 62] = [
+/// `<attr>RequirementsOn<slot>`). `EmptyCharms` is modelled (`perform::charms`); the early
+/// `Spirit` is the pool stage's own output.
+const OUTPUTS: [Rule; 73] = [
+    Rule::Exact("WarcryPower"),
+    Rule::Exact("EffectiveLootRarityMod"),
+    Rule::Exact("LootQuantityNormalEnemies"),
+    Rule::Exact("LootRarityMagicEnemies"),
+    Rule::Exact("TotemsSummoned"),
+    Rule::Exact("HasBonechill"),
+    Rule::Exact("FlaskEffect"),
+    Rule::Exact("FlaskChargeGen"),
+    Rule::Exact("LifeFlaskChargeGen"),
+    Rule::Exact("ManaFlaskChargeGen"),
+    Rule::Exact("UtilityFlaskChargeGen"),
+    Rule::Exact("CharmEffect"),
+    Rule::Suffix("Limit"),
     Rule::Exact("AbsorptionCharges"),
     Rule::Exact("AbsorptionChargesMax"),
     Rule::Exact("AbsorptionChargesMin"),
@@ -158,8 +191,6 @@ const OUTPUTS: [Rule; 62] = [
     Rule::Exact("SpiritCharges"),
     Rule::Exact("SpiritChargesMax"),
     Rule::Exact("TotalCharges"),
-    Rule::Exact("EnemyCurseLimit"),
-    Rule::Exact("EnemyMarkLimit"),
     Rule::Exact("GlobalGemAttributeRequirements"),
     Rule::Exact("GlobalItemAttributeRequirements"),
     Rule::Exact("GlobalWeaponAttributeRequirements"),
@@ -174,122 +205,139 @@ const OUTPUTS: [Rule; 62] = [
     Rule::Prefix("IntRequirementsOn"),
 ];
 
-/// Reports [`MECHANIC`] unsupported, once, when a mod of the actor named one of `reads` (the
-/// stat names a defence stage queries) has a tag, or a nested mod's tag, that reads a condition,
-/// multiplier or output of [`CONDITIONS`], [`MULTIPLIERS`] or [`OUTPUTS`]. The scan charges a `ModEvals` per name
-/// and per mod it visits, before visiting it.
-pub(super) fn report_reads(
+/// What a tag may read, by the kind of name: each test says whether the name counts.
+pub(super) struct Reads<'r> {
+    /// Conditions, read by `Condition` and `ActorCondition` tags.
+    pub(super) condition: &'r dyn Fn(&str) -> bool,
+    /// Multipliers, read by `Multiplier` and `MultiplierThreshold` tags, and as `divVar`,
+    /// `limitVar`, `thresholdVar` and `percentVar` values.
+    pub(super) multiplier: &'r dyn Fn(&str) -> bool,
+    /// Outputs, read through `GetStat` by `PerStat`, `PercentStat` and `StatThreshold` tags.
+    pub(super) output: &'r dyn Fn(&str) -> bool,
+}
+
+impl Reads<'_> {
+    /// Whether `kind` reads a name that counts.
+    fn tag(&self, kind: &TagKind) -> bool {
+        let amount = |amount: &Amount| match amount {
+            Amount::Var(var) => (self.multiplier)(var.pob_name()),
+            Amount::Value(_) => false,
+        };
+        let limit =
+            |limit: &Option<Limit>| limit.as_ref().is_some_and(|limit| amount(&limit.amount));
+        let var = |var: &Option<VarId>| {
+            var.as_ref()
+                .is_some_and(|var| (self.multiplier)(var.pob_name()))
+        };
+        let conditions = |vars: &VarSet| any(vars, self.condition, VarId::pob_name);
+        let multipliers = |vars: &VarSet| any(vars, self.multiplier, VarId::pob_name);
+        let outputs = |stats: &StatSet| any(stats, self.output, OutputName::pob_name);
+        match kind {
+            TagKind::Condition(tag) => conditions(&tag.vars),
+            TagKind::ActorCondition(tag) => tag.vars.as_ref().is_some_and(conditions),
+            TagKind::Multiplier(tag) => {
+                multipliers(&tag.vars) || var(&tag.div_var) || limit(&tag.limit)
+            }
+            TagKind::MultiplierThreshold(tag) => multipliers(&tag.vars) || amount(&tag.threshold),
+            TagKind::PerStat(tag) => outputs(&tag.stats) || var(&tag.div_var) || limit(&tag.limit),
+            TagKind::PercentStat(tag) => {
+                outputs(&tag.stats) || tag.percent.as_ref().is_some_and(amount) || limit(&tag.limit)
+            }
+            TagKind::StatThreshold(tag) => {
+                let threshold = match &tag.threshold {
+                    StatAmount::Stat(stat) => (self.output)(stat.pob_name()),
+                    StatAmount::Value(_) => false,
+                };
+                threshold
+                    || outputs(&tag.stats)
+                    || tag.threshold_percent.as_ref().is_some_and(amount)
+            }
+            TagKind::Unknown(_) => false,
+        }
+    }
+
+    /// Whether `modifier`, or a mod nested in its value, has a tag that reads a name that counts.
+    pub(super) fn modifier(&self, modifier: &Modifier) -> bool {
+        let mut next = Some(modifier);
+        while let Some(modifier) = next {
+            if modifier.tags.iter().any(|tag| self.tag(&tag.kind)) {
+                return true;
+            }
+            next = match &modifier.value {
+                ModValue::Table(table) => table.nested_mod(),
+                _ => None,
+            };
+        }
+        false
+    }
+}
+
+/// Whether a mod of the actor named one of `names` (stat names), or a mod nested in it, reads a
+/// name that counts for `reads(name)`, which gives the test for mods of that name. Charges a
+/// `ModEvals` per name and per mod it visits, before visiting it.
+pub(super) fn any_read<'r>(
     ctx: &mut StageCtx<'_>,
     db: Db,
-    reads: &[&str],
-) -> Result<(), CalcError> {
+    names: &[&str],
+    reads: impl Fn(&'static str) -> Reads<'r>,
+) -> Result<bool, CalcError> {
     let store = ctx.state().mod_db(db.actor)?;
-    let read = ctx.query(|world, budget| {
+    ctx.query(|world, budget| {
         for (name, bucket) in world.buckets(store)? {
             budget.charge_iter(Counter::ModEvals, 1)?;
             let ModName::Stat(stat) = name else {
                 continue;
             };
-            if !reads.contains(&stat.pob_name()) {
+            let name = stat.pob_name();
+            if !names.contains(&name) {
                 continue;
             }
+            let reads = reads(name);
             for modifier in bucket {
                 budget.charge_iter(Counter::ModEvals, 1)?;
-                if reads_unmodelled(modifier) {
+                if reads.modifier(modifier) {
                     return Ok(true);
                 }
             }
         }
         Ok(false)
-    })?;
-    if read {
+    })
+}
+
+/// Reports [`MECHANIC`] unsupported, once, when a mod of the actor named one of `names` (the stat
+/// names a defence stage queries) reads a condition, multiplier or output of [`CONDITIONS`],
+/// [`MULTIPLIERS`] or [`OUTPUTS`].
+pub(super) fn report_reads(
+    ctx: &mut StageCtx<'_>,
+    db: Db,
+    names: &[&str],
+) -> Result<(), CalcError> {
+    let condition = |name: &str| matches(name, &CONDITIONS);
+    let multiplier = |name: &str| matches(name, &MULTIPLIERS);
+    let output = |name: &str| is_output(name);
+    let unmodelled = |_| Reads {
+        condition: &condition,
+        multiplier: &multiplier,
+        output: &output,
+    };
+    if any_read(ctx, db, names, unmodelled)? {
         ctx.diagnose(DiagnosticKind::Unsupported { mechanic: MECHANIC })?;
     }
     Ok(())
 }
 
-/// Whether `modifier`, or a mod nested in its value, has a tag that reads an unmodelled
-/// condition, multiplier or output.
-fn reads_unmodelled(modifier: &Modifier) -> bool {
-    let mut next = Some(modifier);
-    while let Some(modifier) = next {
-        if modifier.tags.iter().any(|tag| tag_reads(&tag.kind)) {
-            return true;
-        }
-        next = match &modifier.value {
-            ModValue::Table(table) => table.nested_mod(),
-            _ => None,
-        };
-    }
-    false
+/// Whether `name` is an output of [`OUTPUTS`], which a step before `calcs.defence` writes.
+pub(super) fn is_output(name: &str) -> bool {
+    matches(name, &OUTPUTS)
 }
 
-fn tag_reads(kind: &TagKind) -> bool {
-    match kind {
-        TagKind::Condition(tag) => any(&tag.vars, &CONDITIONS, VarId::pob_name),
-        TagKind::ActorCondition(tag) => tag
-            .vars
-            .as_ref()
-            .is_some_and(|vars| any(vars, &CONDITIONS, VarId::pob_name)),
-        TagKind::Multiplier(tag) => {
-            any(&tag.vars, &MULTIPLIERS, VarId::pob_name)
-                || tag.div_var.as_ref().is_some_and(multiplier)
-                || tag
-                    .limit
-                    .as_ref()
-                    .is_some_and(|limit| amount(&limit.amount))
-        }
-        TagKind::MultiplierThreshold(tag) => {
-            any(&tag.vars, &MULTIPLIERS, VarId::pob_name) || amount(&tag.threshold)
-        }
-        TagKind::PerStat(tag) => {
-            any(&tag.stats, &OUTPUTS, OutputName::pob_name)
-                || tag.div_var.as_ref().is_some_and(multiplier)
-                || tag
-                    .limit
-                    .as_ref()
-                    .is_some_and(|limit| amount(&limit.amount))
-        }
-        TagKind::PercentStat(tag) => {
-            any(&tag.stats, &OUTPUTS, OutputName::pob_name)
-                || tag.percent.as_ref().is_some_and(amount)
-                || tag
-                    .limit
-                    .as_ref()
-                    .is_some_and(|limit| amount(&limit.amount))
-        }
-        TagKind::StatThreshold(tag) => {
-            let threshold = match &tag.threshold {
-                StatAmount::Stat(stat) => matches(stat.pob_name(), &OUTPUTS),
-                StatAmount::Value(_) => false,
-            };
-            threshold
-                || any(&tag.stats, &OUTPUTS, OutputName::pob_name)
-                || tag.threshold_percent.as_ref().is_some_and(amount)
-        }
-        TagKind::Unknown(_) => false,
-    }
-}
-
-/// Whether a name of `set`, as `name` gives it, matches one of `rules`.
-fn any<T>(set: &OneOrList<T>, rules: &[Rule], name: fn(&T) -> &'static str) -> bool {
+/// Whether a name of `set`, as `name` gives it, counts for `counts`.
+fn any<T>(set: &OneOrList<T>, counts: &dyn Fn(&str) -> bool, name: fn(&T) -> &'static str) -> bool {
     let items = match set {
         OneOrList::One(item) => slice::from_ref(item),
         OneOrList::List(items) => items,
     };
-    items.iter().any(|item| matches(name(item), rules))
-}
-
-/// Whether `amount` is an unmodelled multiplier.
-fn amount(amount: &Amount) -> bool {
-    match amount {
-        Amount::Var(var) => multiplier(var),
-        Amount::Value(_) => false,
-    }
-}
-
-fn multiplier(var: &VarId) -> bool {
-    matches(var.pob_name(), &MULTIPLIERS)
+    items.iter().any(|item| counts(name(item)))
 }
 
 fn matches(name: &str, rules: &[Rule]) -> bool {

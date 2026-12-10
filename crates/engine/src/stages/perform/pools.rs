@@ -11,7 +11,7 @@ use tc_data::GameData;
 
 use super::DEFAULT_MAIN_SKILL;
 use super::db::Db;
-use super::unmodelled;
+use super::unmodelled::{self, Reads};
 use crate::stages::setup::tables::Tables;
 use crate::{
     CalcError, DiagnosticKind, InvocationId, OutFamily, OutStat, Stage, StageCtx, StageId,
@@ -49,6 +49,8 @@ impl Stage for Pools<'_> {
         let db = Db::of(ctx, invocation)?;
         report_skill_reservation(ctx, db)?;
         unmodelled::report_reads(ctx, db, &READS)?;
+        report_feedback(ctx, db)?;
+        report_conversion(ctx, db)?;
         let threshold = self.tables.constant("misc", "LowPoolThreshold")?;
         let low_life = db.sum(ctx, ModKind::Base, "LowLifePercentage")?;
         let full_life = db.sum(ctx, ModKind::Base, "FullLifePercentage")?;
@@ -135,6 +137,13 @@ struct Pool {
     unreserved_percent: OutStat,
     cancellable: OutStat,
     uncancellable: OutStat,
+}
+
+impl Pool {
+    /// Whether the pool's maximum reads mods named `name`.
+    fn reads_for_maximum(&self, name: &str) -> bool {
+        [self.name, self.extra, self.total].contains(&name) || self.converted.contains(&name)
+    }
 }
 
 /// Life, mana and spirit, in PoB's order.
@@ -288,6 +297,91 @@ fn report_skill_reservation(ctx: &mut StageCtx<'_>, db: Db) -> Result<(), CalcEr
     if reserving {
         let mechanic = "defence.skill_reservation";
         ctx.diagnose(DiagnosticKind::Unsupported { mechanic })?;
+    }
+    Ok(())
+}
+
+/// The conditions the stage itself sets.
+const OWN_CONDITIONS: [&str; 4] = ["FullLife", "LowLife", "LowMana", "LowSpirit"];
+
+/// Reports `defence.pool_feedback` unsupported when a mod the stage reads has a tag that reads a
+/// condition the stage sets, or an output that no step before the stage writes: anything but the
+/// attributes', the empty charm slots, the unmodelled steps' (reported apart) and the maximum of a
+/// pool before the mod's own (a Mana mod reading `Life`). PoB evaluates the
+/// pools four times, interleaved with `calcs.defence`, so such a read sees an earlier call's or a
+/// later stage's value, which one evaluation does not reproduce.
+fn report_feedback(ctx: &mut StageCtx<'_>, db: Db) -> Result<(), CalcError> {
+    let condition = |name: &str| OWN_CONDITIONS.contains(&name);
+    let multiplier = |_: &str| false;
+    let allowed = |earlier: usize| {
+        move |name: &str| {
+            let earlier_pool = POOLS
+                .iter()
+                .take(earlier)
+                .any(|pool| pool.maximum.pob_name() == name);
+            let before = OutStat::from_pob(name).is_some_and(|stat| {
+                matches!(stat.family(), OutFamily::Attributes | OutFamily::Charms)
+            });
+            !earlier_pool && !before && !unmodelled::is_output(name)
+        }
+    };
+    let none_earlier = allowed(0);
+    let by_pool = [allowed(0), allowed(1), allowed(2)];
+    let reads = |name: &'static str| {
+        let output: &dyn Fn(&str) -> bool = POOLS
+            .iter()
+            .zip(&by_pool)
+            .find(|(pool, _)| pool.reads_for_maximum(name))
+            .map_or(&none_earlier, |(_, output)| output);
+        Reads {
+            condition: &condition,
+            multiplier: &multiplier,
+            output,
+        }
+    };
+    if unmodelled::any_read(ctx, db, &READS, reads)? {
+        let mechanic = "defence.pool_feedback";
+        ctx.diagnose(DiagnosticKind::Unsupported { mechanic })?;
+    }
+    Ok(())
+}
+
+/// The mods `calcs.defence` adds again before PoB's last pool evaluation: each pool total, and
+/// what other resources convert to or gain as life or mana.
+const READDED: [&str; 22] = [
+    "LifeTotal",
+    "ManaTotal",
+    "ArmourConvertToLife",
+    "ArmourGainAsLife",
+    "EvasionConvertToLife",
+    "EvasionGainAsLife",
+    "EnergyShieldConvertToLife",
+    "EnergyShieldGainAsLife",
+    "ManaConvertToLife",
+    "ManaGainAsLife",
+    "WardConvertToLife",
+    "WardGainAsLife",
+    "ArmourConvertToMana",
+    "ArmourGainAsMana",
+    "EvasionConvertToMana",
+    "EvasionGainAsMana",
+    "EnergyShieldConvertToMana",
+    "EnergyShieldGainAsMana",
+    "LifeConvertToMana",
+    "LifeGainAsMana",
+    "WardConvertToMana",
+    "WardGainAsMana",
+];
+
+/// Reports `defence.pool_conversion` unsupported when the actor has a `BASE` mod of [`READDED`]:
+/// `calcs.defence`'s resource conversion adds `<pool>Total` again, and the converted bases as
+/// `Extra<pool>`, before PoB's last pool evaluation.
+fn report_conversion(ctx: &mut StageCtx<'_>, db: Db) -> Result<(), CalcError> {
+    for name in READDED {
+        if db.has_mod(ctx, ModKind::Base, name)? {
+            let mechanic = "defence.pool_conversion";
+            return ctx.diagnose(DiagnosticKind::Unsupported { mechanic });
+        }
     }
     Ok(())
 }

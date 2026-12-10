@@ -1,5 +1,6 @@
-//! The attribute stage, `perform.attributes`: the conditions, attributes, attribute bonuses and
-//! buff radii PoB's `doActorAttribsConditions` gives one actor (design note 0004).
+//! The attribute stage, `perform.attributes`: the empty charm slots `calcs.perform` counts just
+//! before it, then the conditions, attributes, attribute bonuses and buff radii PoB's
+//! `doActorAttribsConditions` gives one actor (design note 0004).
 
 // Behaviour reference: CalcPerform.lua doActorAttribsConditions (lines 264-530),
 // calculateAttributes (lines 233-262), calcBuffRadius (lines 203-232) @ 0ed218c5
@@ -12,6 +13,7 @@ use tc_core::calc::pob_math::{helpers, lua};
 use tc_core::model::{ModKind, VarId};
 use tc_data::GameData;
 
+use super::charms;
 use super::db::Db;
 use crate::stages::setup::new_mod::NewMod;
 use crate::stages::setup::tables::Tables;
@@ -47,11 +49,12 @@ impl Stage for Attributes<'_> {
     }
 
     fn writes(&self) -> &'static [OutFamily] {
-        &[OutFamily::Attributes]
+        &[OutFamily::Charms, OutFamily::Attributes]
     }
 
     fn run(&self, ctx: &mut StageCtx<'_>, invocation: &InvocationId) -> Result<(), CalcError> {
         let db = Db::of(ctx, invocation)?;
+        charms::empty_charms(ctx, db)?;
         let undecided = conditions::before_attributes(ctx, db)?;
         let mut attributes = Values::default();
         for _ in 0..ATTRIBUTE_EVALUATIONS {
