@@ -18,7 +18,6 @@ use tc_engine::{
     ActorRef, CalcError, DiagnosticKind, InvocationId, OutStat, PassKind, SkillId, Stage, StageCtx,
     State,
 };
-use tc_moddb::Precision;
 
 use common::DATA;
 
@@ -54,7 +53,7 @@ fn run_in(
     budget: &mut RequestBudget,
 ) -> (State, Result<(), CalcError>) {
     let setup = &mut RequestBudget::default();
-    let mut state = new_state(Precision::new(2).unwrap(), setup).unwrap();
+    let mut state = new_state(&DATA, setup).unwrap();
     for skill in skills {
         state
             .add_skill(PLAYER, SkillId::new(skill).unwrap(), setup)

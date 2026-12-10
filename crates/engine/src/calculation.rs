@@ -6,16 +6,12 @@ use tc_core::budget::BudgetedVec;
 use tc_core::canon::CanonValue;
 use tc_core::{ModSource, RequestBudget};
 use tc_data::GameData;
-use tc_moddb::Precision;
 
 use crate::perform::{
     Attributes, BaseDefences, DEFAULT_MAIN_SKILL, PerformStages, Pools, Resistances,
 };
 use crate::setup::{SetupStages, new_state, resolve};
 use crate::{ActorRef, CalcError, Capture, Diagnostic, Envs, PassEnv, PassKind, Schedule, SkillId};
-
-/// The digits a ModDb rounds fractional scaled values to when a mod has no precision of its own.
-const DEFAULT_PRECISION: u8 = 2;
 
 /// A finished calculation: the player's output and the diagnostics the stages reported.
 #[derive(Debug)]
@@ -87,11 +83,7 @@ pub fn calculate_with(
 ) -> Result<Calculation, CalcError> {
     let resolved = resolve(build, data, budget)?;
     let setup = SetupStages::new(build, data, &resolved, source);
-    let precision = Precision::new(DEFAULT_PRECISION).map_err(|source| CalcError::ModDb {
-        stage: None,
-        source,
-    })?;
-    let mut state = new_state(precision, budget)?;
+    let mut state = new_state(data, budget)?;
     let skill = SkillId::new(DEFAULT_MAIN_SKILL)?;
     let main = state.add_skill(ActorRef::Player, skill, budget)?;
     let mut schedule = Schedule::new();

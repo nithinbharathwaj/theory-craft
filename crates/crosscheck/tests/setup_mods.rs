@@ -17,7 +17,6 @@ use tc_crosscheck::setup_mods::{Difference, compare};
 use tc_data::GameData;
 use tc_engine::setup::{SetupStages, new_state, resolve};
 use tc_engine::{ActorRef, Diagnostic, DiagnosticKind, Envs};
-use tc_moddb::Precision;
 
 fn repo() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
@@ -59,7 +58,7 @@ fn differences(id: &str) -> Vec<(ActorRef, Difference)> {
     let setup = resolve(&build, &DATA, &mut budget).unwrap();
     let stages = SetupStages::new(&build, &DATA, &setup, mod_source(&DATA));
     let schedule = stages.schedule(&mut budget).unwrap();
-    let state = new_state(Precision::new(2).unwrap(), &mut budget).unwrap();
+    let state = new_state(&DATA, &mut budget).unwrap();
     let mut envs = Envs::new(state);
     schedule.run(&mut envs, &mut budget).unwrap();
     let golden = canon::decode(&fs::read(fixture.join("mods.json")).unwrap()).unwrap();

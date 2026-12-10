@@ -8,12 +8,15 @@ mod common;
 
 use tc_core::budget::{BudgetLimits, Counter, RequestBudget};
 use tc_core::canon::{CanonKey, CanonValue};
+use tc_core::model::{ModName, ModValue};
 use tc_engine::perform::PerformStages;
 use tc_engine::{
     CalcError, DiagnosticKind, InvalidBuild, InvocationId, LineOrigin, LineProblem, OutFamily,
     OutStat, Stage, StageCtx, StageId, calculate, calculate_with,
 };
+use tc_moddb::{Precision, QueryCfg, Rounding, StoreClass, World};
 
+use common::stage::number;
 use common::{DATA, WITCH, Xml};
 
 /// A stage that sets the player's `Str` to `value`, or does nothing.
@@ -119,4 +122,60 @@ fn calculate_over_the_schedule_step_budget_returns_budget_exceeded() {
         matches!(&err, CalcError::BudgetExceeded(exceeded) if exceeded.counter == Counter::ScheduleSteps),
         "{err:?}"
     );
+}
+
+/// A stage that adds a `ReservationMultiplier` `MORE` mod of `33.33333` to the player and writes
+/// the player's `More` of it as `Str`.
+struct ReservationMore;
+
+impl Stage for ReservationMore {
+    fn id(&self) -> StageId {
+        StageId::new("perform.attributes")
+    }
+
+    fn writes(&self) -> &'static [OutFamily] {
+        &[OutFamily::Attributes]
+    }
+
+    fn run(&self, ctx: &mut StageCtx<'_>, _: &InvocationId) -> Result<(), CalcError> {
+        let player = tc_engine::ActorRef::Player;
+        ctx.add_mod(player, number("ReservationMultiplier", "MORE", 33.333_33))?;
+        let store = ctx.state().mod_db(player)?;
+        let names = [ModName::from_pob("ReservationMultiplier")];
+        let cfg = QueryCfg::default();
+        let more = ctx.query(|world, budget| world.more(store, &cfg, &names, budget))?;
+        ctx.set_stat(player, OutStat::Str, more)
+    }
+}
+
+#[test]
+fn calculate_with_floors_a_reservation_multiplier_more_to_its_four_data_digits() {
+    let stubs = [
+        Stub("defence.pools", None),
+        Stub("defence.resists", None),
+        Stub("defence.base_defences", None),
+    ];
+    let perform = PerformStages {
+        attributes: &ReservationMore,
+        pools: &stubs[0],
+        resistances: &stubs[1],
+        base_defences: &stubs[2],
+    };
+    let budget = &mut RequestBudget::default();
+    let result = calculate_with(&witch(""), &DATA, DATA.oracle(), perform, budget).unwrap();
+    assert_eq!(
+        field(result.output(), "Str"),
+        Some(&CanonValue::Number(1.3333))
+    );
+}
+
+#[test]
+fn data_precision_floors_a_scaled_fractional_value_to_its_default_digit() {
+    let budget = &mut RequestBudget::default();
+    let mut world = World::new(Precision::from_table(DATA.high_precision_mods()).unwrap());
+    let actor = world.add_actor(budget).unwrap();
+    let store = world.add_store(actor, StoreClass::ModDb, budget).unwrap();
+    let life = number("Life", "BASE", 0.3);
+    let stored = world.scale_add_mod(store, life, 1.5, Rounding::Truncate, budget);
+    assert_eq!(stored.unwrap().value, ModValue::Number(0.4));
 }

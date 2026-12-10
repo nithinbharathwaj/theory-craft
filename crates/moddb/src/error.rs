@@ -69,6 +69,9 @@ pub enum Error {
     /// reliably.
     #[error("keyword flag bit 31 is set")]
     KeywordBit31,
+    /// A precision table that is not `data.highPrecisionMods`' shape.
+    #[error("precision table is malformed")]
+    PrecisionTable,
     /// A rounding precision above 22 digits, where powers of ten stop being exact.
     #[error("precision of {digits} digits is over 22")]
     Precision {

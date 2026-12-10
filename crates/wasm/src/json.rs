@@ -29,11 +29,14 @@ pub fn calculation_json(calculation: &Calculation) -> String {
 impl Error {
     /// The error as `{"source":…,"error":{"kind":…,…}}`, where `source` is `data`, `build` or
     /// `calc` and `kind` names the variant of [`tc_data::Error`], [`BuildError`] or
-    /// [`CalcError`]. A variant newer than this crate is `{"kind":"Other","message":…}`.
+    /// [`CalcError`], or is `NotBytes` with the file's `path`. A variant newer than this crate is `{"kind":"Other","message":…}`.
     #[must_use]
     pub fn to_json(&self) -> String {
         let (source, error) = match self {
             Self::Data(error) => ("data", data(error)),
+            Self::NotBytes { path } => {
+                ("data", Object::kind("NotBytes").text("path", path).finish())
+            }
             Self::Build(error) => ("build", build(error)),
             Self::Calc(error) => ("calc", calc(error)),
         };
@@ -295,6 +298,12 @@ mod tests {
                     problem: ScheduleProblem::UnclosedPass,
                 }),
                 r#"{"source":"calc","error":{"kind":"Schedule","problem":"UnclosedPass"}}"#,
+            ),
+            (
+                Error::NotBytes {
+                    path: "tree.0123.json".to_owned(),
+                },
+                r#"{"source":"data","error":{"kind":"NotBytes","path":"tree.0123.json"}}"#,
             ),
             (
                 Error::Data(tc_data::Error::TreeVersion),

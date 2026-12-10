@@ -3,6 +3,7 @@
 // Behaviour reference: Classes/ModStore.lua ModStoreClass:ScaleAddMod; Modules/Common.lua round,
 // roundSymmetric; Modules/Data.lua data.highPrecisionMods, data.defaultHighPrecision @ 0ed218c5
 
+use tc_core::canon::{CanonKey, CanonValue};
 use tc_core::model::{LuaTable, ModKind, ModName, ModValue, Modifier, TableKey};
 
 use crate::store::Map;
@@ -33,6 +34,26 @@ impl Precision {
         })
     }
 
+    /// The precision PoB's data defines: `table` is the canon form of
+    /// `{defaultHighPrecision = n, highPrecisionMods = {[name] = {[type] = digits}}}`, as
+    /// `tc_data::GameData::high_precision_mods` and the data dump hold it.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::PrecisionTable`] when `table` is not of that shape, a type is not a mod type or
+    /// a digit count is not an integer; [`Error::Precision`] when a digit count is over 22.
+    pub fn from_table(table: &CanonValue) -> Result<Self, Error> {
+        let default = table_field(table, "defaultHighPrecision").ok_or(Error::PrecisionTable)?;
+        let mut precision = Self::new(table_digits(default)?)?;
+        for (name, kinds) in named(table_field(table, "highPrecisionMods"))? {
+            for (kind, digits) in named(Some(kinds))? {
+                let kind = ModKind::from_pob(kind).ok_or(Error::PrecisionTable)?;
+                precision.set(ModName::from_pob(name), kind, table_digits(digits)?)?;
+            }
+        }
+        Ok(precision)
+    }
+
     /// Sets the precision of mods named `name` of type `kind`.
     ///
     /// # Errors
@@ -53,6 +74,38 @@ impl Precision {
             .iter()
             .find_map(|&(set, digits)| (set == kind).then_some(digits))
     }
+}
+
+fn table_field<'v>(table: &'v CanonValue, name: &str) -> Option<&'v CanonValue> {
+    match table {
+        CanonValue::Object(entries) => entries.get(&CanonKey::Str(name.to_owned())),
+        _ => None,
+    }
+}
+
+/// The entries of a table keyed by strings; none for an absent or empty table.
+fn named(table: Option<&CanonValue>) -> Result<Vec<(&str, &CanonValue)>, Error> {
+    match table {
+        None | Some(CanonValue::Empty) => Ok(Vec::new()),
+        Some(CanonValue::Object(entries)) => entries
+            .iter()
+            .map(|(key, value)| match key {
+                CanonKey::Str(name) => Ok((name.as_str(), value)),
+                CanonKey::Int(_) => Err(Error::PrecisionTable),
+            })
+            .collect(),
+        Some(_) => Err(Error::PrecisionTable),
+    }
+}
+
+/// A digit count: an integer from 0 to 255; [`checked`] then bounds it by 22.
+fn table_digits(value: &CanonValue) -> Result<u8, Error> {
+    let CanonValue::Number(digits) = *value else {
+        return Err(Error::PrecisionTable);
+    };
+    (0..=u8::MAX)
+        .find(|&candidate| lua_eq(f64::from(candidate), digits))
+        .ok_or(Error::PrecisionTable)
 }
 
 fn checked(digits: u8) -> Result<u8, Error> {
@@ -184,6 +237,38 @@ mod tests {
             .set(ModName::from_pob("CritChance"), ModKind::Base, 2)
             .unwrap();
         precision
+    }
+
+    fn table(json: &str) -> Result<Precision, Error> {
+        Precision::from_table(&canon::decode(json.as_bytes()).unwrap())
+    }
+
+    #[test]
+    fn from_table_reads_the_default_and_each_mod_type() {
+        let precision = table(
+            r#"{"defaultHighPrecision":1,"highPrecisionMods":{"CritChance":{"BASE":2,"MORE":4}}}"#,
+        )
+        .unwrap();
+        assert_eq!(precision.default_digits, 1);
+        let crit = ModName::from_pob("CritChance");
+        assert_eq!(precision.of(&crit, ModKind::Base), Some(2));
+        assert_eq!(precision.of(&crit, ModKind::More), Some(4));
+        assert_eq!(precision.of(&crit, ModKind::Inc), None);
+    }
+
+    #[test]
+    fn from_table_rejects_a_table_of_another_shape() {
+        for json in [
+            r#"{"highPrecisionMods":{"$t":"empty"}}"#,
+            r#"{"defaultHighPrecision":1.5}"#,
+            r#"{"defaultHighPrecision":256}"#,
+            r#"{"defaultHighPrecision":1,"highPrecisionMods":{"Life":{"SUM":2}}}"#,
+            r#"{"defaultHighPrecision":1,"highPrecisionMods":[{"BASE":2}]}"#,
+        ] {
+            assert!(matches!(table(json), Err(Error::PrecisionTable)), "{json}");
+        }
+        let over = table(r#"{"defaultHighPrecision":23}"#);
+        assert!(matches!(over, Err(Error::Precision { digits: 23 })));
     }
 
     fn scaled_value(modifier: Modifier, scale: f64, rounding: Rounding) -> ModValue {

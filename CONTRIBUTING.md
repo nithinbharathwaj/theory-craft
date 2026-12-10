@@ -105,7 +105,8 @@ module's size budget (needs `wasm-bindgen-test-runner` at the `wasm-bindgen` ver
 ```sh
 cargo test -p tc-wasm --target wasm32-unknown-unknown
 cargo build --release --target wasm32-unknown-unknown -p tc-wasm
-test "$(gzip -c target/wasm32-unknown-unknown/release/tc_wasm.wasm | wc -c)" -le 3000000
+module=target/wasm32-unknown-unknown/release/tc_wasm.wasm
+test -s "$module" && size=$(set -o pipefail; gzip -c "$module" | wc -c) && test "$size" -le 3000000
 ```
 
 Add the task's own acceptance command from [docs/PLAN.md](docs/PLAN.md). The `ci` workflow runs the same checks, plus
