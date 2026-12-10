@@ -1,5 +1,5 @@
-import { TriangleAlert } from "lucide-react";
-import { useId, useState } from "react";
+import { ChevronDown, TriangleAlert } from "lucide-react";
+import { type ReactNode, useId, useRef, useState } from "react";
 
 import type { CalcResult } from "../../engine/contract.ts";
 import { Banner } from "../../ui/Banner.tsx";
@@ -7,6 +7,7 @@ import { cx } from "../../ui/cx.ts";
 import glass from "../../ui/glass.module.css";
 import { Skeleton } from "../../ui/Skeleton.tsx";
 import { Tag } from "../../ui/Tag.tsx";
+import { useOverflows } from "../../ui/useOverflows.ts";
 import { LIMITED_SUPPORT_TEXT } from "../import/LimitedSupportNotice.tsx";
 import { KpiGrid } from "./KpiGrid.tsx";
 import { StatGroupSection, collectWarnings } from "./StatGroupSection.tsx";
@@ -15,7 +16,6 @@ import { M1_STAT_GROUPS } from "./displayStats.ts";
 import type { KpiHistory } from "./kpiHistory.ts";
 
 interface StatsSidebarProps {
-  readonly className?: string;
   readonly result: CalcResult | undefined;
   readonly mock: boolean;
   readonly history: KpiHistory;
@@ -23,15 +23,35 @@ interface StatsSidebarProps {
 
 const SKELETON_ROWS = 6;
 
-function LoadingStats() {
+interface StatsBodyProps {
+  readonly id: string;
+  readonly open: boolean;
+  readonly busy?: boolean;
+  readonly children: ReactNode;
+}
+
+function StatsBody({ id, open, busy = false, children }: StatsBodyProps) {
+  const outer = useRef<HTMLDivElement>(null);
+  const inner = useRef<HTMLDivElement>(null);
+  const scrolls = useOverflows(outer, inner);
   return (
     <div
-      className={styles.scroll}
-      aria-busy="true"
-      role="region"
-      aria-label="Build stats"
-      tabIndex={0}
+      ref={outer}
+      id={id}
+      className={cx(styles.scroll, !open && styles.collapsed)}
+      aria-busy={busy || undefined}
+      {...(scrolls ? { role: "region", "aria-label": "Build stats", tabIndex: 0 } : {})}
     >
+      <div ref={inner} className={styles.content}>
+        {children}
+      </div>
+    </div>
+  );
+}
+
+function LoadingStats() {
+  return (
+    <>
       <span className="visually-hidden">Loading build stats</span>
       <div className={cx(styles.skeletonKpis, styles.kpis)}>
         {(["life", "es", "mana", "spirit"] as const).map((key) => (
@@ -49,7 +69,7 @@ function LoadingStats() {
           </div>
         ))}
       </div>
-    </div>
+    </>
   );
 }
 
@@ -82,19 +102,42 @@ function LimitedSupport({ unparsed }: { readonly unparsed: number }) {
   );
 }
 
-export function StatsSidebar({ className, result, mock, history }: StatsSidebarProps) {
+export function StatsSidebar({ result, mock, history }: StatsSidebarProps) {
+  const [open, setOpen] = useState(false);
+  const bodyId = useId();
   return (
-    <aside aria-label="Build stats" className={cx(glass.glass, styles.sidebar, className)}>
+    <aside aria-label="Build stats" className={cx(glass.glass, styles.sidebar)}>
       <header className={styles.header}>
-        <h2 className={styles.title}>Stats</h2>
+        <h2 className={cx(styles.title, styles.wideOnly)}>Stats</h2>
+        <h2 className={cx(styles.title, styles.narrowOnly)}>
+          <button
+            type="button"
+            className={styles.toggle}
+            aria-expanded={open}
+            aria-controls={bodyId}
+            onClick={() => {
+              setOpen(!open);
+            }}
+          >
+            Stats
+            <ChevronDown
+              className={styles.chevron}
+              size={16}
+              strokeWidth={1.5}
+              aria-hidden="true"
+            />
+          </button>
+        </h2>
         {result === undefined ? (
           <span className="caption">Calculating…</span>
         ) : (
           <HeaderTags mock={mock} result={result} />
         )}
       </header>
-      {result === undefined ? <LoadingStats /> : <Stats result={result} history={history} />}
-      <footer className={cx(styles.footer, "caption")}>
+      <StatsBody id={bodyId} open={open} busy={result === undefined}>
+        {result === undefined ? <LoadingStats /> : <Stats result={result} history={history} />}
+      </StatsBody>
+      <footer className={cx(styles.footer, "caption", !open && styles.collapsed)}>
         {result !== undefined &&
           `Calculated in ${Math.round(result.timings.totalMs).toLocaleString("en-US")} ms`}
       </footer>
@@ -120,7 +163,7 @@ function HeaderTags({ mock, result }: { readonly mock: boolean; readonly result:
 function Stats({ result, history }: { readonly result: CalcResult; readonly history: KpiHistory }) {
   const warnings = collectWarnings(M1_STAT_GROUPS, result.output);
   return (
-    <div className={styles.scroll} role="region" aria-label="Build stats" tabIndex={0}>
+    <>
       <KpiGrid output={result.output} history={history} className={cx(styles.kpis)} />
       {warnings.length > 0 && (
         <Banner
@@ -137,6 +180,6 @@ function Stats({ result, history }: { readonly result: CalcResult; readonly hist
       {M1_STAT_GROUPS.map((group) => (
         <StatGroupSection key={group.id} group={group} output={result.output} />
       ))}
-    </div>
+    </>
   );
 }
