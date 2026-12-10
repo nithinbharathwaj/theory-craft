@@ -36,7 +36,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .skeleton::after {
+  :root:not([data-motion]) .skeleton::after {
     display: none;
     animation: none;
   }

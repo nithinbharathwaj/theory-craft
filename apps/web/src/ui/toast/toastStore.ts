@@ -20,23 +20,50 @@ export interface ToastItem extends ToastInput {
 
 export interface ToastState {
   readonly items: readonly ToastItem[];
+  readonly focused: number | undefined;
   readonly push: (input: ToastInput) => number;
   readonly dismiss: (id: number) => void;
+  readonly setFocused: (id: number | undefined) => void;
 }
 
 export const MAX_TOASTS = 3;
+
+export function isPersistent(tone: ToastTone): boolean {
+  return tone === "warning" || tone === "error";
+}
+
+function evict(items: readonly ToastItem[], keep: ReadonlySet<number>): readonly ToastItem[] {
+  let kept = items;
+  while (kept.length > MAX_TOASTS) {
+    const oldest = kept.find((item) => !isPersistent(item.tone) && !keep.has(item.id));
+    if (oldest === undefined) break;
+    kept = kept.filter((item) => item !== oldest);
+  }
+  return kept;
+}
 
 export function createToastStore(): StoreApi<ToastState> {
   let nextId = 1;
   return createStore<ToastState>()((set) => ({
     items: [],
+    focused: undefined,
     push: (input) => {
       const id = nextId++;
-      set((state) => ({ items: [...state.items, { ...input, id }].slice(-MAX_TOASTS) }));
+      set((state) => {
+        const keep = new Set([id]);
+        if (state.focused !== undefined) keep.add(state.focused);
+        return { items: evict([...state.items, { ...input, id }], keep) };
+      });
       return id;
     },
     dismiss: (id) => {
-      set((state) => ({ items: state.items.filter((item) => item.id !== id) }));
+      set((state) => ({
+        items: state.items.filter((item) => item.id !== id),
+        focused: state.focused === id ? undefined : state.focused,
+      }));
+    },
+    setFocused: (focused) => {
+      set({ focused });
     },
   }));
 }
