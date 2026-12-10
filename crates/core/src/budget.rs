@@ -97,8 +97,11 @@ impl PerCounter {
 /// The most a request may use of each [`Counter`].
 ///
 /// The default limits are at least ten times what any M1 fixture uses of each counter (PLAN
-/// M1-28): 2^20 schedule steps, 2^26 mod evaluations and iterations, 1 GiB of memory, 32 MiB
-/// inflated, 2^20 XML nodes and 2^16 parsed lines.
+/// M1-28): 2^20 schedule steps, 2^26 mod evaluations and iterations, 256 MiB of memory, 16 MiB
+/// inflated, 2^20 XML nodes and 2^16 parsed lines. Memory stays well below what a browser tab
+/// can grow a WASM heap to, since WASM memory never shrinks. The inflate limit equals
+/// `tc-build`'s per-code cap, which is checked first, so it binds only across several inputs or
+/// when a caller lowers it.
 ///
 /// ```
 /// use tc_core::budget::{BudgetLimits, Counter};
@@ -137,8 +140,8 @@ impl Default for BudgetLimits {
             schedule_steps: 1 << 20,
             mod_evals: 1 << 26,
             iterations: 1 << 26,
-            memory: 1 << 30,
-            inflate_bytes: 1 << 25,
+            memory: 1 << 28,
+            inflate_bytes: 1 << 24,
             xml_nodes: 1 << 20,
             parsed_lines: 1 << 16,
         })
