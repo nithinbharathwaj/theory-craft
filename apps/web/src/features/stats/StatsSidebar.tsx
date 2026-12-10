@@ -24,7 +24,13 @@ const SKELETON_ROWS = 6;
 
 function LoadingStats() {
   return (
-    <div className={styles.scroll} aria-busy="true">
+    <div
+      className={styles.scroll}
+      aria-busy="true"
+      role="region"
+      aria-label="Build stats"
+      tabIndex={0}
+    >
       <span className="visually-hidden">Loading build stats</span>
       <div className={styles.skeletonKpis}>
         {(["life", "es", "mana", "spirit"] as const).map((key) => (
@@ -113,7 +119,7 @@ function HeaderTags({ mock, result }: { readonly mock: boolean; readonly result:
 function Stats({ result, history }: { readonly result: CalcResult; readonly history: KpiHistory }) {
   const warnings = collectWarnings(M1_STAT_GROUPS, result.output);
   return (
-    <div className={styles.scroll}>
+    <div className={styles.scroll} role="region" aria-label="Build stats" tabIndex={0}>
       <KpiGrid output={result.output} history={history} />
       {warnings.length > 0 && (
         <Banner
