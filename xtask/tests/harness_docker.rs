@@ -602,28 +602,10 @@ fn gen_l1_records() -> Result<Lines> {
     let summary: Value = serde_json::from_slice(&fs::read(dir.join("summary.json"))?)?;
     assert_eq!(summary["records"], parse.len());
     assert!(summary["special"].as_u64() > Some(0));
-    let keys = [
-        "extra",
-        "form",
-        "id",
-        "line",
-        "mods",
-        "origin",
-        "special_pattern",
-    ];
+    let validator = schema("l1-parse.v1.json")?;
     let mut lines = Lines::new();
     for record in parse {
-        let map = record.as_object().context("a record is not an object")?;
-        let more: Vec<&str> = map
-            .keys()
-            .map(String::as_str)
-            .filter(|k| !keys.contains(k))
-            .collect();
-        assert!(more.is_empty() || more == ["order_dependent"], "{record}");
-        assert!(
-            record["mods"].is_array() || record["mods"].is_null(),
-            "{record}"
-        );
+        assert_valid(&validator, &record);
         if !record["special_pattern"].is_null() {
             assert!(
                 record["form"].is_null() && record["extra"].is_null(),
@@ -634,6 +616,14 @@ fn gen_l1_records() -> Result<Lines> {
         lines.insert(line, record);
     }
     Ok(lines)
+}
+
+fn assert_valid(validator: &jsonschema::Validator, record: &Value) {
+    let errors: Vec<String> = validator
+        .iter_errors(record)
+        .map(|e| e.to_string())
+        .collect();
+    assert!(errors.is_empty(), "{}: {errors:?}", record["id"]);
 }
 
 fn has_origin(record: &Value, origin: &str) -> bool {
@@ -672,7 +662,9 @@ fn check_l2(lines: &Lines) -> Result<()> {
             .filter_map(|v| v.as_str().map(str::to_owned))
             .collect()
     };
+    let validator = schema("l2-nodes.v1.json")?;
     for node in &nodes {
+        assert_valid(&validator, node);
         let stats = strings(&node["stats"]);
         for line in &stats {
             let tree = lines.get(line).is_some_and(|r| has_origin(r, "tree"));
@@ -692,7 +684,7 @@ fn check_l2(lines: &Lines) -> Result<()> {
     Ok(())
 }
 
-/// PLAN M1-12 at the pin: every non-blank custom-mod line of the active fixtures parses fully,
+/// PLAN M1-12 at the pin: every record matches its schema, every non-blank custom-mod line of the active fixtures parses fully,
 /// every L2 stat line is covered by L1, and both producers reproduce over three fresh containers.
 #[test]
 #[ignore = "needs Docker and `cargo xtask pob fetch`; takes about 1 minute"]
