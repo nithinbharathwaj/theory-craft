@@ -34,9 +34,21 @@ typos
 cargo xtask trace aggregate --check
 cargo xtask stages scan --check
 cargo xtask parser-sections --check
+cargo xtask codegen --check
 ```
 
 `stages scan` and `parser-sections` read PoB at the pin, so run `cargo xtask pob fetch` first.
+
+`cargo xtask codegen` writes `crates/core/src/stats/generated.rs` from
+`crates/core/stats/outputs.toml`. `xtask` builds against `tc-core`, so it cannot run while
+`tc-core` fails to compile. Change `outputs.toml` and run codegen before using a new generated
+item in `tc-core`. If a committed `generated.rs` is broken, restore a good one, then rerun
+codegen:
+
+```sh
+git checkout <good-commit> -- crates/core/src/stats/generated.rs
+cargo xtask codegen
+```
 Two more checks read container output, so they need Docker:
 
 ```sh
