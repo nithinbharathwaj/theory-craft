@@ -39,6 +39,7 @@ This document gives the exact formats behind [ADR-0003](../adr/0003-crosscheck-d
 | `oracle-requests` | `oracle-request.v1` (one per line) | M2-33 |
 | `l6-ops` | `l6-ops.v1` | M3-20 |
 | `replay` | `replay.v1` | M3-21 |
+| `dump-manifest` | `dump-data-manifest.v0` | M1-01 |
 
 ## 1. Directory layout
 
@@ -1169,3 +1170,58 @@ identity are not under the PR's control.
 - Live, pin-bump and drift jobs follow the same split: a credential-free job runs the oracle, and a
   separate BASE-code job validates identity and artefacts, then opens a PR or issue, or pushes to
   `scoreboard`.
+
+## 15. Data dump v0 (`harness/lua/dump_data.lua`)
+
+The raw input of the data pipeline (ADR-0002 §1, scope v0 in §6). It is regenerated on demand and
+never committed: `cargo xtask harness run dump_data` writes it under `.cache/harness/dump_data/`.
+Every file is one canon document in the nested form (§3.3), or one per line for `.jsonl`.
+
+| File | Content |
+|---|---|
+| `constants.json` | `data.misc`, and every table that `Data/Misc.lua` returns under its `data.*` name, with PoB's in-memory values |
+| `enums.json` | `ModFlag`, `KeywordFlag`, `SkillType` (`Data/Global.lua`). PoB has no mod-type table, so none is dumped |
+| `classes.json` | `{"classes": …}`: `tree.classes` as PoB holds it, keyed by `integerId`, with `startNodeId` and PoB's `ascendancies[0] = {name = "None"}`; the `class.classes` alias of `ascendancies` is left out |
+| `high_precision_mods.json` | `highPrecisionMods` and `defaultHighPrecision` |
+| `tree.json` | `treeVersion`, PoB's `scaleImage` and `size`, and from `tree.lua`: `min_x`, `max_x`, `min_y`, `max_y`, `constants`, `groups`, `jewelSlots` |
+| `nodes/part-NNN.jsonl` | one node per line, ascending by id, split so that no part exceeds 32 MiB |
+| `manifest.json` | schema `dump-data-manifest.v0`, below |
+
+**Node line.** `tree` is the node exactly as `TreeData/<ver>/tree.lua` gives it; the script
+re-reads that file, because PoB changes the loaded tables in place (it splits `stats`, replaces
+`group` with a table and overwrites the `id` of attribute options). PoB's computed fields keep
+PoB's names: `id`, `type`, `x`, `y`, `angle`, `linkedId`, `sd`, `mods` (one entry per stat line:
+`list`, `extra`, `combined`), `modList`, `modKey`, `unknown`, `extra`, `keystoneMod`, and `options`
+(the same stat fields for each option of a switchable or attribute node, read without inheriting
+the parent's).
+
+**Order.** `modList` is a mod list and is sorted by canonical encoding (§3.5). `sd`, the per-line
+`mods` and each parser result in `mods[i].list` keep PoB's order: they are order-significant.
+`linkedId` keeps PoB's order too, because pathing ties depend on it. PoB builds it by `pairs()`
+over the integer-keyed node table, and LuaJIT at the pin hashes integer keys by value, so that
+order is fixed for a fixed insertion order; `repro` (§10) checks it.
+
+**Mod paths.** `manifest.json` declares where mods are in a node line, as typed paths (§3.4) in
+which `*` matches any one key: `/keystoneMod`, `/modList/*`, `/mods/*/list/*`,
+`/options/*/modList/*` and `/options/*/mods/*/list/*`. `xtask model-roundtrip` (design note 0001
+§6) converts every mod at these paths.
+
+<!-- example: id=dump-manifest schema=dump-data-manifest.v0 owner=M1-01 -->
+```json
+{"counts":{"classes":8,"nodes":4914},"files":[{"path":"constants.json","records":1},{"path":"enums.json","records":1},{"path":"classes.json","records":1},{"path":"high_precision_mods.json","records":1},{"path":"tree.json","records":1},{"path":"nodes/part-000.jsonl","records":4914}],"mod_paths":{"nodes":["/keystoneMod","/modList/*","/mods/*/list/*","/options/*/modList/*","/options/*/mods/*/list/*"]},"schema":"dump-data-manifest.v0","tree_version":"0_5"}
+```
+
+**Not dumped, deliberately:** rendering fields (`overlay`, `sprites`, `targetSize`, `rsq`, `size`
+per node, asset handles), `nodesInRadius` and `attributesInRadius` (they hold references back to
+nodes), and the legion (timeless jewel) nodes, which are v2 scope (ADR-0002 §6).
+
+**PoB quirks, dumped verbatim:**
+
+- `keystoneMod.source` is `"Tree<id>"` with no colon (`PassiveTreeClass:ProcessStats`), unlike the
+  `"Tree:<id>"` of every other node mod.
+- Lines PoB cannot parse stay as they are: at the pin 217 nodes are `unknown` and 283 have `extra`.
+  Such a line has `extra` and no `list`, and a line folded into the previous one is
+  `{"combined":true,"list":{"$t":"empty"}}`.
+- 14 connection targets are not nodes of the tree (PoB logs `missing node`): 950, 5162, 10889,
+  16732, 24665, 26353, 28429, 35715, 39383, 45406, 50198, 51916, 54579 and 62386. They stay in
+  `tree.connections` and, as in PoB, are absent from `linkedId`.

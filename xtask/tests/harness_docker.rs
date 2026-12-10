@@ -83,7 +83,9 @@ fn framed_output_reproduces_text_binary_and_empty_files() -> Result<()> {
     Ok(())
 }
 
-/// PLAN M1-01: the dump holds all 4,914 tree `0_5` nodes, once each, and every class.
+/// PLAN M1-01: the dump holds all 4,914 tree `0_5` nodes, once each, and every class; its manifest
+/// satisfies `dump-data-manifest.v0`; and a second run in a fresh container writes the same node
+/// bytes, so PoB's `linkedId` order (crosscheck.md §15) is stable.
 #[test]
 #[ignore = "needs Docker and `cargo xtask pob fetch`"]
 fn dump_data_has_every_node_and_class() -> Result<()> {
@@ -101,8 +103,9 @@ fn dump_data_has_every_node_and_class() -> Result<()> {
         Ok(serde_json::from_slice(&fs::read(dir.join(name))?)?)
     };
 
+    let nodes = fs::read(dir.join("nodes/part-000.jsonl"))?;
     let mut ids = Vec::new();
-    for line in fs::read_to_string(dir.join("nodes/part-000.jsonl"))?.lines() {
+    for line in std::str::from_utf8(&nodes)?.lines() {
         let node: serde_json::Value = serde_json::from_str(line)?;
         ids.push(node["id"].as_u64().context("node without an integer id")?);
     }
@@ -113,6 +116,15 @@ fn dump_data_has_every_node_and_class() -> Result<()> {
     );
     let manifest = read("manifest.json")?;
     assert_eq!(manifest["counts"]["nodes"], 4914);
+    let schema: serde_json::Value = serde_json::from_slice(&fs::read(
+        dir.join("../../../tests/crosscheck/schema/dump-data-manifest.v0.json"),
+    )?)?;
+    let validator = jsonschema::validator_for(&schema)?;
+    let errors: Vec<String> = validator
+        .iter_errors(&manifest)
+        .map(|err| err.to_string())
+        .collect();
+    assert!(errors.is_empty(), "{errors:?}");
 
     let classes = read("classes.json")?;
     let mut names: Vec<&str> = classes["classes"]
@@ -134,6 +146,12 @@ fn dump_data_has_every_node_and_class() -> Result<()> {
     ];
     assert_eq!(names, expected);
     assert_eq!(manifest["counts"]["classes"], expected.len());
+
+    emitted("dump_data", &files)?;
+    assert!(
+        fs::read(dir.join("nodes/part-000.jsonl"))? == nodes,
+        "node lines differ between two runs"
+    );
     Ok(())
 }
 
