@@ -2,7 +2,7 @@
 
 mod containers;
 
-pub use containers::{BudgetedMap, BudgetedVec};
+pub use containers::{BudgetedMap, BudgetedVec, reserve_map, reserve_vec};
 
 /// What a [`RequestBudget`] meters.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
@@ -120,7 +120,9 @@ pub const REQUEST_STAGE: &str = "request";
 /// let exceeded = budget.charge_iter(Counter::Iterations, 1).unwrap_err();
 /// assert_eq!((exceeded.stage, exceeded.counter), ("setup.tree", Counter::Iterations));
 /// ```
-#[derive(Clone, Debug)]
+///
+/// A budget is not `Clone`: a copy would let one request spend its limits twice.
+#[derive(Debug)]
 pub struct RequestBudget {
     limits: BudgetLimits,
     used: PerCounter,
@@ -144,6 +146,30 @@ impl RequestBudget {
         std::mem::replace(&mut self.stage, stage)
     }
 
+    /// The name of the stage that is running, as [`BudgetExceeded::stage`] reports it.
+    #[must_use]
+    pub fn stage(&self) -> &'static str {
+        self.stage
+    }
+
+    /// How much of `counter` is left.
+    #[must_use]
+    pub fn remaining(&self, counter: Counter) -> u64 {
+        self.limits
+            .limit(counter)
+            .saturating_sub(self.used.get(counter))
+    }
+
+    /// The error for `counter` running out in the running stage, for metering that checks
+    /// [`remaining`](Self::remaining) itself before it charges.
+    #[must_use]
+    pub fn exceeded(&self, counter: Counter) -> BudgetExceeded {
+        BudgetExceeded {
+            stage: self.stage,
+            counter,
+        }
+    }
+
     /// Charges `n` units of `counter`, before a loop of `n` steps starts.
     ///
     /// # Errors
@@ -158,10 +184,7 @@ impl RequestBudget {
                 *used = total;
                 Ok(())
             }
-            _ => Err(BudgetExceeded {
-                stage: self.stage,
-                counter,
-            }),
+            _ => Err(self.exceeded(counter)),
         }
     }
 
