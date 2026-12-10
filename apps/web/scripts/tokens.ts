@@ -75,28 +75,45 @@ function durationMs(token: Token): number | undefined {
   return match?.[1] === undefined ? undefined : Number(match[1]);
 }
 
+const VAR_REFERENCE = /var\(\s*(--[\w-]+)/g;
+
+export const RUNTIME_SELECTOR = "*, ::before, ::after";
+
+export function runtimeVars(token: Token, tokenNames: ReadonlySet<string>): string[] {
+  if (typeof token.value !== "string") return [];
+  return [...token.value.matchAll(VAR_REFERENCE)]
+    .map((match) => match[1] ?? "")
+    .filter((name) => !tokenNames.has(name));
+}
+
 export function renderCss(tokens: readonly Token[], header: string): string {
   const fastToken = tokens.find((t) => t.path === "motion.duration.fast");
   const fast = fastToken === undefined ? undefined : durationMs(fastToken);
   if (fast === undefined) throw new Error("motion.duration.fast must be a duration in ms");
-  const declarations = tokens.map((t) => `  ${cssName(t.path)}: ${cssValue(t)};`);
+  const tokenNames = new Set(tokens.map((t) => cssName(t.path)));
+  const isRuntime = (t: Token) => runtimeVars(t, tokenNames).length > 0;
+  const declare = (t: Token) => `  ${cssName(t.path)}: ${cssValue(t)};`;
   const reduced = tokens
     .filter((t) => (durationMs(t) ?? 0) > fast)
     .map((t) => `${cssName(t.path)}: 0ms;`);
   return [
     `/* ${header} */`,
     ":root {",
-    ...declarations,
+    ...tokens.filter((t) => !isRuntime(t)).map(declare),
     "}",
     "",
-    "@media (prefers-reduced-motion: reduce) {",
-    "  :root {",
-    ...reduced.map((line) => `    ${line}`),
-    "  }",
+    `${RUNTIME_SELECTOR} {`,
+    ...tokens.filter(isRuntime).map(declare),
     "}",
     "",
     ':root[data-motion="reduce"] {',
     ...reduced.map((line) => `  ${line}`),
+    "}",
+    "",
+    "@media (prefers-reduced-motion: reduce) {",
+    "  :root:not([data-motion]) {",
+    ...reduced.map((line) => `    ${line}`),
+    "  }",
     "}",
     "",
   ].join("\n");
