@@ -9,8 +9,11 @@
 
 // Behaviour reference: LuaJIT 2.1 lib_math.c, lib_bit.c, lj_vmmath.c (PoB test image) @ 0ed218c5
 
+mod fixed;
+mod format;
 mod tonumber;
 
+pub use format::{Conversion, format, tostring};
 pub use tonumber::{Radix, Scalar, tonumber, tonumber_in_base};
 
 /// `2^32`, the split point of PoB's 53-bit flag helpers.
