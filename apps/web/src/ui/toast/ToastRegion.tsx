@@ -16,6 +16,8 @@ import {
 
 export const AUTO_DISMISS_MS = 5000;
 export const EXIT_MS = 90;
+export const ANNOUNCE_DELAY_MS = 50;
+export const MAX_PERSISTENT_SHOWN = 5;
 
 const ICONS = {
   success: CircleCheck,
@@ -86,7 +88,6 @@ function ToastCard({ item, collapsed, dismiss, setFocused }: ToastCardProps) {
   return (
     <div
       ref={card}
-      role={item.tone === "error" ? "alert" : "status"}
       className={cx(
         styles.toast,
         styles[item.tone],
@@ -135,15 +136,64 @@ interface ToastRegionProps {
   readonly store?: StoreApi<ToastState>;
 }
 
+function visibleItems(
+  items: readonly ToastItem[],
+  focused: number | undefined,
+): { readonly shown: readonly ToastItem[]; readonly folded: number } {
+  const persistent = items.filter((item) => isPersistent(item.tone));
+  const fold = new Set(
+    persistent
+      .slice(0, Math.max(0, persistent.length - MAX_PERSISTENT_SHOWN))
+      .map((item) => item.id)
+      .filter((id) => id !== focused),
+  );
+  return { shown: items.filter((item) => !fold.has(item.id)), folded: fold.size };
+}
+
 export function ToastRegion({ store = toastStore() }: ToastRegionProps) {
   const items = useStore(store, (state) => state.items);
+  const announcement = useStore(store, (state) => state.announcement);
+  const focused = useStore(store, (state) => state.focused);
   const dismiss = useStore(store, (state) => state.dismiss);
   const setFocused = useStore(store, (state) => state.setFocused);
-  const expandedFrom = items.length - MAX_TOASTS;
+  const [showAll, setShowAll] = useState(false);
+  const polite = useRef<HTMLDivElement>(null);
+  const assertive = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (announcement === undefined) return;
+    const region = announcement.tone === "error" ? assertive.current : polite.current;
+    if (region === null) return;
+    region.textContent = "";
+    const timer = setTimeout(() => {
+      region.textContent = announcement.text;
+    }, ANNOUNCE_DELAY_MS);
+    return () => {
+      clearTimeout(timer);
+    };
+  }, [announcement]);
+
+  const { shown, folded } = showAll ? { shown: items, folded: 0 } : visibleItems(items, focused);
+  const expandedFrom = shown.length - MAX_TOASTS;
   return (
     <section aria-label="Notifications" className={styles.region}>
-      <ol className={styles.list} aria-live="polite">
-        {items.map((item, index) => (
+      <div ref={polite} role="status" className="visually-hidden" />
+      <div ref={assertive} role="alert" className="visually-hidden" />
+      <ol className={styles.list}>
+        {folded > 0 && (
+          <li className={styles.more}>
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => {
+                setShowAll(true);
+              }}
+            >
+              +{folded} more
+            </Button>
+          </li>
+        )}
+        {shown.map((item, index) => (
           <li key={item.id}>
             <ToastCard
               item={item}

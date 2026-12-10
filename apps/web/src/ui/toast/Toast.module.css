@@ -4,7 +4,18 @@
   bottom: calc(var(--tc-size-statusbar) + var(--tc-space-4));
   z-index: var(--tc-zIndex-toast);
   width: min(360px, 100% - 32px);
+  max-height: calc(
+    100dvh - var(--tc-size-topbar) - var(--tc-size-statusbar) - 2 * var(--tc-space-4)
+  );
+  overflow-y: auto;
+  overscroll-behavior: contain;
   pointer-events: none;
+}
+
+.more {
+  display: flex;
+  justify-content: flex-end;
+  pointer-events: auto;
 }
 
 .list {
@@ -111,5 +122,6 @@
     bottom: auto;
     left: var(--tc-space-4);
     width: auto;
+    max-height: calc(100dvh - var(--tc-size-topbar) - 2 * var(--tc-space-2));
   }
 }

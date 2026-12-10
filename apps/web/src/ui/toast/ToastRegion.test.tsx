@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { AUTO_DISMISS_MS, EXIT_MS, ToastRegion } from "./ToastRegion.tsx";
+import { ANNOUNCE_DELAY_MS, AUTO_DISMISS_MS, EXIT_MS, ToastRegion } from "./ToastRegion.tsx";
 import { type ToastInput, createToastStore } from "./toastStore.ts";
 
 function setup(...toasts: ToastInput[]) {
@@ -20,7 +20,15 @@ function advance(ms: number) {
 }
 
 function titles() {
-  return screen.getAllByRole("listitem").map((item) => item.querySelector("p")?.textContent);
+  return screen
+    .queryAllByRole("listitem")
+    .flatMap((item) => item.querySelector("p")?.textContent ?? []);
+}
+
+function card(title: string): Element {
+  const found = screen.getByText(title).closest("li")?.firstElementChild;
+  if (found == null) throw new Error(`no toast titled ${title}`);
+  return found;
 }
 
 const SAVED: ToastInput = { tone: "success", title: "Build saved" };
@@ -38,16 +46,16 @@ describe("ToastRegion", () => {
     setup(SAVED);
 
     advance(AUTO_DISMISS_MS - 1);
-    expect(screen.getByRole("status")).toHaveTextContent("Build saved");
+    expect(titles()).toEqual(["Build saved"]);
 
     advance(1);
     advance(EXIT_MS);
-    expect(screen.queryByRole("status")).not.toBeInTheDocument();
+    expect(titles()).toEqual([]);
   });
 
   it("pauses the timer while hovered and resumes with the time left", () => {
     setup(SAVED);
-    const toast = screen.getByRole("status");
+    const toast = card("Build saved");
 
     advance(3000);
     fireEvent.pointerEnter(toast);
@@ -72,28 +80,68 @@ describe("ToastRegion", () => {
     });
     advance(10_000);
     advance(EXIT_MS);
-    expect(screen.getByRole("status")).toBeInTheDocument();
+    expect(titles()).toEqual(["Build saved"]);
 
     act(() => {
       close.blur();
     });
     advance(AUTO_DISMISS_MS);
     advance(EXIT_MS);
-    expect(screen.queryByRole("status")).not.toBeInTheDocument();
+    expect(titles()).toEqual([]);
   });
 
-  it.each([
-    ["warning", "status"],
-    ["error", "alert"],
-  ] as const)("keeps a %s toast until it is closed, as role %s", (tone, role) => {
+  it.each(["warning", "error"] as const)("keeps a %s toast until it is closed", (tone) => {
     setup({ tone, title: "Engine restarted" });
 
     advance(60_000);
-    expect(screen.getByRole(role)).toHaveTextContent("Engine restarted");
+    expect(titles()).toEqual(["Engine restarted"]);
 
     fireEvent.click(screen.getByRole("button", { name: "Dismiss notification" }));
     advance(EXIT_MS);
-    expect(screen.queryByRole(role)).not.toBeInTheDocument();
+    expect(titles()).toEqual([]);
+  });
+
+  it.each([
+    ["success", "status", "alert"],
+    ["warning", "status", "alert"],
+    ["error", "alert", "status"],
+  ] as const)("announces a %s toast once, in the %s region", (tone, role, other) => {
+    setup({ tone, title: "Engine restarted", body: "Your build is safe." });
+
+    advance(ANNOUNCE_DELAY_MS);
+
+    expect(screen.getByRole(role)).toHaveTextContent(/^Engine restarted\. Your build is safe\.$/);
+    expect(screen.getByRole(other)).toBeEmptyDOMElement();
+    expect(card("Engine restarted")).not.toHaveAttribute("role");
+  });
+
+  it("announces the same message again when it is pushed twice", () => {
+    const store = setup(SAVED);
+    advance(ANNOUNCE_DELAY_MS);
+
+    act(() => {
+      store.getState().push(SAVED);
+    });
+    expect(screen.getByRole("status")).toBeEmptyDOMElement();
+
+    advance(ANNOUNCE_DELAY_MS);
+    expect(screen.getByRole("status")).toHaveTextContent("Build saved");
+  });
+
+  it("folds persistent toasts past 5 into one row and shows them all on request", () => {
+    setup(
+      ...Array.from({ length: 10 }, (_, i): ToastInput => ({
+        tone: "warning",
+        title: `W${String(i + 1)}`,
+      })),
+    );
+
+    expect(titles()).toEqual(["W6", "W7", "W8", "W9", "W10"]);
+
+    fireEvent.click(screen.getByRole("button", { name: "+5 more" }));
+
+    expect(titles()).toHaveLength(10);
+    expect(screen.queryByRole("button", { name: "+5 more" })).not.toBeInTheDocument();
   });
 
   it("evicts the oldest auto-dismissing toast past 3, never a warning or error", () => {
@@ -113,12 +161,9 @@ describe("ToastRegion", () => {
     );
 
     expect(titles()).toEqual(["One", "Two", "Three", "Four"]);
-    expect(screen.getAllByRole("status").map((t) => t.className.includes("collapsed"))).toEqual([
-      true,
-      false,
-      false,
-      false,
-    ]);
+    expect(
+      ["One", "Two", "Three", "Four"].map((t) => card(t).className.includes("collapsed")),
+    ).toEqual([true, false, false, false]);
   });
 
   it("never evicts the toast that has focus", () => {
@@ -138,11 +183,13 @@ describe("ToastRegion", () => {
     expect(titles()).toEqual(["One", "Three", "Four"]);
   });
 
-  it("keeps the region and its polite list in the page while empty", () => {
+  it("keeps the region and its two live regions in the page while empty", () => {
     setup();
 
     const region = screen.getByRole("region", { name: "Notifications" });
-    expect(region.querySelector("ol")).toHaveAttribute("aria-live", "polite");
+    expect(region).toContainElement(screen.getByRole("status"));
+    expect(region).toContainElement(screen.getByRole("alert"));
+    expect(region.querySelector("ol")).not.toHaveAttribute("aria-live");
   });
 
   it.each([
@@ -176,6 +223,6 @@ describe("ToastRegion", () => {
     advance(EXIT_MS);
 
     expect(onAction).toHaveBeenCalledOnce();
-    expect(screen.queryByRole("status")).not.toBeInTheDocument();
+    expect(titles()).toEqual([]);
   });
 });
