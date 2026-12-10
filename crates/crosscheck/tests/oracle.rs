@@ -12,6 +12,9 @@ use tc_core::{ModSource, ParseResult, RequestBudget};
 use tc_crosscheck::data;
 use tc_data::{GameData, NodeOptions, UnsupportedLine};
 
+/// Lua's `%s` class: the ASCII whitespace PoB trims custom-mod lines by.
+const LUA_SPACE: [char; 6] = [' ', '\t', '\n', '\x0b', '\x0c', '\r'];
+
 fn root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
 }
@@ -75,7 +78,7 @@ fn fixture_lines() -> BTreeSet<String> {
         let text = fixture["config"]["custom_mods"].as_str().unwrap();
         for line in text
             .split('\n')
-            .map(str::trim)
+            .map(|line| line.trim_matches(LUA_SPACE))
             .filter(|line| !line.is_empty())
         {
             assert!(!line.contains('^'), "{id}: {line:?} holds an escape");
