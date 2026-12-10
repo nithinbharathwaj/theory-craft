@@ -41,6 +41,9 @@ pub struct Ascendancy {
     pub index: u32,
     /// The ascendancy's name.
     pub name: Box<str>,
+    /// PoB's `internalId`, such as `Witch1`, which a saved build names its ascendancy by; PoB's
+    /// index 0 has none.
+    pub internal_id: Option<Box<str>>,
     /// The node the ascendancy starts from; PoB's index 0 has none.
     pub start_node: Option<NodeId>,
     /// The ascendancy this one is an alternative form of, PoB's `replace`; the two share a
@@ -99,6 +102,7 @@ impl Ascendancy {
         Ok(Self {
             index,
             name: at.field("name")?.text()?,
+            internal_id: text("internalId")?,
             start_node,
             replaces: text("replace")?,
             replaced_by: text("replaceBy")?,
@@ -112,7 +116,7 @@ mod tests {
 
     use super::*;
 
-    const WARRIOR: &str = r##"{"ascendancies":{"#0":{"name":"None"},"#1":{"name":"Titan","replaceBy":"Ascended Titan","startNodeId":4},"#2":{"name":"Ascended Titan","replace":"Titan","startNodeId":4}},"base_dex":7,"base_int":8,"base_str":15,"integerId":6,"name":"Warrior","startNodeId":1}"##;
+    const WARRIOR: &str = r##"{"ascendancies":{"#0":{"name":"None"},"#1":{"internalId":"Warrior1","name":"Titan","replaceBy":"Ascended Titan","startNodeId":4},"#2":{"name":"Ascended Titan","replace":"Titan","startNodeId":4}},"base_dex":7,"base_int":8,"base_str":15,"integerId":6,"name":"Warrior","startNodeId":1}"##;
 
     fn read_all(text: &str) -> Result<Box<[Class]>, Problem> {
         Class::read_all(&At::root(&canon::decode(text.as_bytes()).unwrap()))
@@ -139,6 +143,7 @@ mod tests {
                 Ascendancy {
                     index,
                     name: name.into(),
+                    internal_id: (index == 1).then(|| "Warrior1".into()),
                     start_node,
                     replaces: replaces.map(Box::from),
                     replaced_by: replaced_by.map(Box::from),

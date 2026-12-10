@@ -47,13 +47,14 @@ fn repo_root() -> Result<PathBuf> {
 /// Held by the tests that write `.cache/harness/dump_data`, which share that directory.
 static DUMP_DATA: Mutex<()> = Mutex::new(());
 
-const DUMP_FILES: [&str; 7] = [
+const DUMP_FILES: [&str; 8] = [
     "constants.json",
     "enums.json",
     "classes.json",
     "high_precision_mods.json",
     "tree.json",
     "nodes/part-000.jsonl",
+    "config_defaults.json",
     "manifest.json",
 ];
 

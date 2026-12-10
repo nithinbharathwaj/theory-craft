@@ -13,6 +13,7 @@
 #![deny(clippy::indexing_slicing)]
 
 mod class;
+mod config;
 mod error;
 mod game_data;
 mod manifest;
@@ -21,6 +22,7 @@ mod oracle;
 mod read;
 
 pub use class::{Ascendancy, Attributes, Class};
+pub use config::{CONFIG_DEFAULTS_MOD_PATHS, ConfigDefaults, ConfigInput};
 pub use error::{Counted, Error, ManifestProblem, RecordProblem};
 pub use game_data::GameData;
 pub use manifest::{Counts, FileEntry, FileName, MAX_MANIFEST_BYTES, Manifest, SCHEMA};
