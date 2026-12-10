@@ -2,7 +2,7 @@
 
 mod containers;
 
-pub use containers::{BudgetedMap, BudgetedVec, reserve_map, reserve_vec};
+pub use containers::{BudgetedMap, BudgetedVec, reserve_btree_entry, reserve_map, reserve_vec};
 
 /// What a [`RequestBudget`] meters.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
@@ -20,6 +20,28 @@ pub enum Counter {
     /// Bytes reserved before a container grows.
     #[error("memory")]
     Memory,
+    /// Bytes a build code inflates to.
+    #[error("inflated bytes")]
+    InflateBytes,
+    /// Tags and CDATA sections read from build XML.
+    #[error("XML nodes")]
+    XmlNodes,
+    /// Mod lines a `ModSource` answers.
+    #[error("parsed lines")]
+    ParsedLines,
+}
+
+impl Counter {
+    /// Every counter.
+    pub const ALL: [Self; 7] = [
+        Self::ScheduleSteps,
+        Self::ModEvals,
+        Self::Iterations,
+        Self::Memory,
+        Self::InflateBytes,
+        Self::XmlNodes,
+        Self::ParsedLines,
+    ];
 }
 
 /// One `u64` per [`Counter`].
@@ -29,6 +51,9 @@ struct PerCounter {
     mod_evals: u64,
     iterations: u64,
     memory: u64,
+    inflate_bytes: u64,
+    xml_nodes: u64,
+    parsed_lines: u64,
 }
 
 impl PerCounter {
@@ -38,6 +63,9 @@ impl PerCounter {
             mod_evals: value,
             iterations: value,
             memory: value,
+            inflate_bytes: value,
+            xml_nodes: value,
+            parsed_lines: value,
         }
     }
 
@@ -47,6 +75,9 @@ impl PerCounter {
             Counter::ModEvals => self.mod_evals,
             Counter::Iterations => self.iterations,
             Counter::Memory => self.memory,
+            Counter::InflateBytes => self.inflate_bytes,
+            Counter::XmlNodes => self.xml_nodes,
+            Counter::ParsedLines => self.parsed_lines,
         }
     }
 
@@ -56,14 +87,18 @@ impl PerCounter {
             Counter::ModEvals => &mut self.mod_evals,
             Counter::Iterations => &mut self.iterations,
             Counter::Memory => &mut self.memory,
+            Counter::InflateBytes => &mut self.inflate_bytes,
+            Counter::XmlNodes => &mut self.xml_nodes,
+            Counter::ParsedLines => &mut self.parsed_lines,
         }
     }
 }
 
 /// The most a request may use of each [`Counter`].
 ///
-/// The default limits are provisional: PLAN M1-28 sets them so that a normal build uses less than
-/// a tenth of each.
+/// The default limits are at least ten times what any M1 fixture uses of each counter (PLAN
+/// M1-28): 2^20 schedule steps, 2^26 mod evaluations and iterations, 1 GiB of memory, 32 MiB
+/// inflated, 2^20 XML nodes and 2^16 parsed lines.
 ///
 /// ```
 /// use tc_core::budget::{BudgetLimits, Counter};
@@ -75,6 +110,13 @@ impl PerCounter {
 pub struct BudgetLimits(PerCounter);
 
 impl BudgetLimits {
+    /// Limits of zero for every counter, from which [`with`](Self::with) allows only the counters
+    /// a caller names.
+    #[must_use]
+    pub const fn zero() -> Self {
+        Self(PerCounter::splat(0))
+    }
+
     /// The same limits with `counter` limited to `limit`.
     #[must_use]
     pub fn with(mut self, counter: Counter, limit: u64) -> Self {
@@ -96,6 +138,9 @@ impl Default for BudgetLimits {
             mod_evals: 1 << 26,
             iterations: 1 << 26,
             memory: 1 << 30,
+            inflate_bytes: 1 << 25,
+            xml_nodes: 1 << 20,
+            parsed_lines: 1 << 16,
         })
     }
 }

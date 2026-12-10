@@ -102,14 +102,7 @@ impl<'a> StageCtx<'a> {
         query: impl FnOnce(&World, &mut RequestBudget) -> Result<T, tc_moddb::Error>,
     ) -> Result<T, CalcError> {
         let evals = self.budget.remaining(Counter::ModEvals);
-        let none = [Counter::ScheduleSteps, Counter::Iterations, Counter::Memory];
-        let limits = none
-            .into_iter()
-            .fold(BudgetLimits::default(), |limits, counter| {
-                limits.with(counter, 0)
-            })
-            .with(Counter::ModEvals, evals);
-        let mut meter = RequestBudget::new(limits);
+        let mut meter = RequestBudget::new(BudgetLimits::zero().with(Counter::ModEvals, evals));
         meter.enter_stage(self.budget.stage());
         let result = query(self.state.world(), &mut meter);
         let used = usize::try_from(meter.used(Counter::ModEvals)).unwrap_or(usize::MAX);
