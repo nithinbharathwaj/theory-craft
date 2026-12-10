@@ -326,7 +326,8 @@ fn under(path: &TypedPath, prefix: &TypedPath) -> bool {
         .is_some_and(|rest| rest.starts_with('/'))
 }
 
-fn at_or_under(path: &TypedPath, prefix: &TypedPath) -> bool {
+/// Whether `path` is `prefix` or under it.
+pub(crate) fn at_or_under(path: &TypedPath, prefix: &TypedPath) -> bool {
     path == prefix || under(path, prefix)
 }
 
