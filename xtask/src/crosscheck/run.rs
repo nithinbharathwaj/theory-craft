@@ -72,7 +72,7 @@ fn score_corpus(root: &Path) -> Result<BTreeMap<String, Score>> {
 /// One line per function: cases, exact matches, excepted matches, max ULPs and failures.
 fn report(scores: &BTreeMap<String, Score>) -> String {
     let mut out = format!(
-        "{:<16} {:>6} {:>6} {:>8} {:>8} {:>6}  status\n",
+        "{:<20} {:>6} {:>6} {:>8} {:>8} {:>6}  status\n",
         "fn", "cases", "exact", "excepted", "max_ulps", "failed"
     );
     for (function, score) in scores {
@@ -90,7 +90,7 @@ fn report(scores: &BTreeMap<String, Score>) -> String {
             format!("FAIL {}", shown.join(" "))
         };
         out.push_str(&format!(
-            "{function:<16} {:>6} {:>6} {:>8} {:>8} {:>6}  {status}\n",
+            "{function:<20} {:>6} {:>6} {:>8} {:>8} {:>6}  {status}\n",
             score.cases,
             score.exact,
             score.excepted,

@@ -90,7 +90,7 @@ pub fn sqrt(x: f64) -> f64 {
 /// `math.pow(x, y)` and `x ^ y`.
 #[must_use]
 pub fn pow(x: f64, y: f64) -> f64 {
-    libm::pow(x, y)
+    musl::pow(x, y)
 }
 
 /// `math.log(x)`: the natural logarithm.
