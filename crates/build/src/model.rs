@@ -40,6 +40,9 @@ pub struct Build {
     /// For each inactive spec PoB2 selects a class for, the ids it selects. Every class id must be
     /// checked against the tree data; see [`InactiveSpecClass`].
     pub inactive_spec_classes: Vec<InactiveSpecClass>,
+    /// Whether the `Party` section imports buffs PoB applies: an `ImportedBuffs` element that
+    /// PoB reads by its name, with text. Not yet typed.
+    pub party_buffs: bool,
 }
 
 impl Build {
@@ -95,6 +98,9 @@ impl TryFrom<Element> for Build {
             .map(config::active_config_set)
             .transpose()?
             .unwrap_or_default();
+        let party_buffs = elements(&root)
+            .find(|e| e.name == "Party")
+            .is_some_and(imports_buffs);
         let (mut skills, mut items) = (None, None);
         for node in root.children {
             if let Node::Element(element) = node {
@@ -112,8 +118,28 @@ impl TryFrom<Element> for Build {
             inactive_spec_classes,
             skills,
             items,
+            party_buffs,
         })
     }
+}
+
+/// Whether `party` has an `ImportedBuffs` element PoB2 reads, one with a name it knows, whose
+/// text is not empty.
+// Behaviour reference: src/Classes/PartyTab.lua PartyTabClass:Load (lines 516-542) @ 0ed218c5
+fn imports_buffs(party: &Element) -> bool {
+    const NAMES: [&str; 7] = [
+        "PartyMemberStats",
+        "Aura",
+        "Curse",
+        "Warcry Skills",
+        "Link Skills",
+        "EnemyConditions",
+        "EnemyMods",
+    ];
+    elements(party)
+        .filter(|e| e.name == "ImportedBuffs")
+        .filter(|e| attr(e, "name").is_some_and(|name| NAMES.contains(&name)))
+        .any(|e| matches!(e.children.first(), Some(Node::Text(text)) if !text.is_empty()))
 }
 
 /// Fails on a repeated section PoB2 loads. Each loader runs once per section, and an earlier

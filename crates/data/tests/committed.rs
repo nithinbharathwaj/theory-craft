@@ -147,3 +147,11 @@ fn committed_ascendancies_options_and_armour_flags_have_their_ids() {
     // The six Abyssal Lich options of node 59 and its kin change only the frame, and have no id.
     assert_eq!(options_without_ids, 6);
 }
+
+/// The determinism argument of design note 0003 §3.3 holds for node ids of 3 and up: smaller
+/// keys can land in a LuaJIT table's array part when it rehashes.
+#[test]
+fn committed_node_ids_are_at_least_3() {
+    let data = load(&files());
+    assert_eq!(count(&data, |node| node.id.get() < 3), 0);
+}

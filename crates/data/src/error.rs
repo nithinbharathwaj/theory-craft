@@ -119,6 +119,9 @@ pub enum RecordProblem {
     /// An oracle parse line that is not above the previous record's, by bytes.
     #[error("oracle lines are not ascending")]
     LineOrder,
+    /// A node's computed options and its tree options differ in number.
+    #[error("option count differs from the tree's")]
+    OptionCount,
     /// A mod table that is not a valid mod.
     #[error("invalid mod")]
     Mod(#[source] tc_core::Error),

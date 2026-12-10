@@ -654,6 +654,49 @@ mod tests {
             table.copied().unwrap().keys().collect()
         }
 
+        /// The table after `ResetNodes` stores nil for `reset`, in that order, from `Init`'s table.
+        fn after_reset(reset: &[i32]) -> LuaTable {
+            let mut table = LuaTable::new();
+            table.insert(50459).unwrap();
+            for &key in reset {
+                table.store_nil(key).unwrap();
+            }
+            table
+        }
+
+        /// The merge order after the class and ascendancy starts swap in and `allocated` follows.
+        fn load_from(mut table: LuaTable, allocated: &[i32]) -> Vec<i32> {
+            table.store_nil(50459).unwrap();
+            for &key in [54447, 32699].iter().chain(allocated) {
+                table.insert(key).unwrap();
+            }
+            table.copied().unwrap().keys().collect()
+        }
+
+        #[test]
+        fn load_state_after_the_reset_depends_only_on_its_last_key() {
+            let mut seed: u32 = 12_345;
+            let mut keys = std::collections::BTreeSet::new();
+            while keys.len() < 1_500 {
+                seed = seed.wrapping_mul(1_103_515_245).wrapping_add(12_345);
+                let key = i32::try_from((seed >> 8) % 65_535 + 1).unwrap();
+                if ![50459, 54447, 32699].contains(&key) {
+                    keys.insert(key);
+                }
+            }
+            let ascending: Vec<i32> = keys.iter().copied().collect();
+            let allocated: Vec<i32> = ascending.iter().copied().step_by(37).collect();
+            let want = load_from(after_reset(&ascending), &allocated);
+            for &last in &ascending {
+                let rest = ascending.iter().copied().filter(|&key| key != last);
+                let forwards: Vec<i32> = rest.clone().chain([last]).collect();
+                let backwards: Vec<i32> = rest.rev().chain([last]).collect();
+                let state = after_reset(&forwards);
+                assert_eq!(state, after_reset(&backwards), "last key {last}");
+                assert_eq!(load_from(state, &allocated), want, "last key {last}");
+            }
+        }
+
         proptest! {
             #[test]
             fn keys_are_the_live_set(ops in prop::collection::vec((-50_i32..70_000, any::<bool>()), 0..400)) {
