@@ -1535,6 +1535,43 @@ item's applicable records (from its slice, so never from the candidate's output)
   - a line our parser leaves with an `extra` remainder when PoB parsed it fully;
   - an unsupported-mechanic diagnostic.
 
+### 9.8 Report, to-do list and score
+
+These outputs are pure functions of their inputs. They carry no timestamps, their members come in
+a fixed order, and every list is in key order (records in the order of §9.5), so one evaluation
+always gives the same bytes. A record key is written as `mode`, `level`, `item`, `actor` and
+`assertion`, and a status that is missing is written `ABSENT`.
+
+**`report.json`** (`report.v1`) is pretty-printed JSON ending in a line feed:
+
+- `schema`, `base_sha` and `head_sha` (40 hex digits each);
+- `comparator`, the sha256 of the BASE comparator build;
+- `verdict` (`pass` or `fail`) and `blockers`, a list of `stale-baseline`,
+  `unapproved-inventory` and `unapproved-regressions`;
+- `regressions`: `hash` (the regression-set hash, §9.6) and `records`, each a record key with
+  its `base` and `now` statuses;
+- `improvements` and `new_passes`: record keys;
+- `changes`:
+  - `group`: `inventory`, or `new-pin` for a pin bump;
+  - `items`: each with `level`, `item`, `change` and `aspects` (any of `kind`, `input`,
+    `golden`);
+  - `slices` and `policy`: each with `name` (the slice name or policy file path) and `change`;
+  - `records` and `advisory` (`production`): record keys with `regression` and `proposed`
+    statuses;
+  - `scope`: record keys with their `change`;
+- `stale_baseline`: each with `path` (an excerpt) and `problem` (`missing`, `unexpected` or
+  `differs`);
+- `attribution`: one entry per attributed fixture, with:
+  - `mode`, `level` and `item`;
+  - `trace`: `valid`, or `invalid` when the fixture's `trace-valid` record does not pass, which
+    makes the attribution untrusted;
+  - `first` (or `null`), and `candidates`. Each divergence is
+    `{pob, ours, actor, boundary, stages, paths: [{path, status}]}`, with instance keys in the
+    `|` form of §7.2;
+  - `unmatched_ours` and `unmatched_pob`;
+  - `unmapped`, each with `actor`, `path`, `stages` and `pob_writers`;
+  - `unscored`, each with `ours`, `path` and `problem` (§7.3).
+
 ## 10. Reproducibility check
 
 **Producer manifest.** `harness/producers.toml` lists every producer of a committed artefact:

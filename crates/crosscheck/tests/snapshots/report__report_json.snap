@@ -1,0 +1,205 @@
+---
+source: crates/crosscheck/tests/report.rs
+expression: report.to_json()
+---
+{
+  "schema": "report.v1",
+  "base_sha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+  "head_sha": "cccccccccccccccccccccccccccccccccccccccc",
+  "comparator": "1958910ec11446e9b7b72509855ff68dc999b59730fc2e70edc602bf9a10e1d7",
+  "verdict": "fail",
+  "blockers": [
+    "stale-baseline",
+    "unapproved-inventory",
+    "unapproved-regressions"
+  ],
+  "regressions": {
+    "hash": "604fbfaa5b119c016e659cdd45897eb481ce96678d3de1a3abf5e50e2ab565ca",
+    "records": [
+      {
+        "mode": "oracle",
+        "level": "L4",
+        "item": "fx-a",
+        "actor": "player",
+        "assertion": "/Life",
+        "base": "PASS",
+        "now": "FAIL"
+      },
+      {
+        "mode": "oracle",
+        "level": "L4",
+        "item": "fx-a",
+        "actor": "player",
+        "assertion": "/Str",
+        "base": "PASS",
+        "now": "FAIL"
+      }
+    ]
+  },
+  "improvements": [
+    {
+      "mode": "oracle",
+      "level": "L4",
+      "item": "fx-a",
+      "actor": "player",
+      "assertion": "/FireResist"
+    }
+  ],
+  "new_passes": [
+    {
+      "mode": "oracle",
+      "level": "L4",
+      "item": "fx-b",
+      "actor": "player",
+      "assertion": "/Mana"
+    }
+  ],
+  "changes": {
+    "group": "inventory",
+    "items": [
+      {
+        "level": "L4",
+        "item": "evil`|<b>@user",
+        "change": "added",
+        "aspects": []
+      }
+    ],
+    "slices": [],
+    "policy": [],
+    "records": [
+      {
+        "mode": "oracle",
+        "level": "L4",
+        "item": "evil`|<b>@user",
+        "actor": "player",
+        "assertion": "/Life",
+        "regression": "ABSENT",
+        "proposed": "MISSING"
+      }
+    ],
+    "advisory": [],
+    "scope": []
+  },
+  "stale_baseline": [
+    {
+      "path": "oracle/L4.tsv",
+      "problem": "differs"
+    }
+  ],
+  "attribution": [
+    {
+      "mode": "oracle",
+      "level": "L4",
+      "item": "fx-a",
+      "trace": "valid",
+      "first": {
+        "pob": "attributes.exit|player|-|-|main|2",
+        "ours": "AfterAttributes|player|-|-|main|2",
+        "actor": "player",
+        "boundary": "reliable",
+        "stages": [
+          "perform.attributes"
+        ],
+        "paths": [
+          {
+            "path": "/Str",
+            "status": "FAIL"
+          }
+        ]
+      },
+      "candidates": [
+        {
+          "pob": "defence.exit|player|-|-|main|1",
+          "ours": "AfterDefence|player|-|-|main|1",
+          "actor": "player",
+          "boundary": "coupled",
+          "stages": [
+            "defence.pools",
+            "defence.resists"
+          ],
+          "paths": [
+            {
+              "path": "/Life",
+              "status": "FAIL"
+            },
+            {
+              "path": "/Str",
+              "status": "FAIL"
+            }
+          ]
+        }
+      ],
+      "unmatched_ours": [],
+      "unmatched_pob": [],
+      "unmapped": [
+        {
+          "actor": "player",
+          "path": "/MainHand/Speed",
+          "stages": [
+            "offence.dps",
+            "offence.hit"
+          ],
+          "pob_writers": [
+            "Modules/CalcOffence.lua:2210",
+            "Modules/CalcOffence.lua:2312 `|<b>"
+          ]
+        }
+      ],
+      "unscored": []
+    },
+    {
+      "mode": "oracle",
+      "level": "L4",
+      "item": "fx-b",
+      "trace": "invalid",
+      "first": null,
+      "candidates": [
+        {
+          "pob": "attributes.exit|player|-|-|main|2",
+          "ours": "AfterAttributes|player|-|-|main|2",
+          "actor": "player",
+          "boundary": "reliable",
+          "stages": [
+            "perform.attributes"
+          ],
+          "paths": [
+            {
+              "path": "/Str",
+              "status": "FAIL"
+            }
+          ]
+        },
+        {
+          "pob": "defence.exit|player|-|-|main|1",
+          "ours": "AfterDefence|player|-|-|main|1",
+          "actor": "player",
+          "boundary": "coupled",
+          "stages": [
+            "defence.pools",
+            "defence.resists"
+          ],
+          "paths": [
+            {
+              "path": "/Life",
+              "status": "FAIL"
+            },
+            {
+              "path": "/Str",
+              "status": "FAIL"
+            }
+          ]
+        }
+      ],
+      "unmatched_ours": [],
+      "unmatched_pob": [],
+      "unmapped": [],
+      "unscored": [
+        {
+          "ours": "SetupModDb|player|-|-|main|1",
+          "path": "/Str",
+          "problem": "equally specific tolerance overrides"
+        }
+      ]
+    }
+  ]
+}
