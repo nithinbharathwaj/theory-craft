@@ -5,8 +5,10 @@
 //! Instances are matched per fixture, by key, never by their relative order.
 
 mod instance;
+mod map;
 
 pub use self::instance::{
     INSTANCES_CAP, Instance, InstanceKey, NAME_LEN, Name, SKILL_LEN, SkillId, parse_instances,
     parse_trace_captures,
 };
+pub use self::map::{Boundary, CheckpointMap, Row, Side};

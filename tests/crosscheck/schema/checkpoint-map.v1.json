@@ -1,0 +1,94 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "checkpoint-map.v1: tests/crosscheck/meta/checkpoint_map.toml, PoB capture points mapped to our checkpoints and stages (docs/design/crosscheck.md §7.3)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema"
+  ],
+  "properties": {
+    "schema": {
+      "const": "checkpoint-map.v1"
+    },
+    "map": {
+      "description": "no two rows have the same pob and ours; checked by the loader",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/row"
+      }
+    }
+  },
+  "$defs": {
+    "name": {
+      "type": "string",
+      "maxLength": 128,
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*$"
+    },
+    "row": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "pob",
+        "ours",
+        "stages",
+        "boundary"
+      ],
+      "properties": {
+        "pob": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "point",
+            "actor",
+            "pass"
+          ],
+          "properties": {
+            "point": {
+              "$ref": "#/$defs/name"
+            },
+            "actor": {
+              "$ref": "#/$defs/name"
+            },
+            "pass": {
+              "$ref": "#/$defs/name"
+            }
+          }
+        },
+        "ours": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "checkpoint",
+            "actor",
+            "pass"
+          ],
+          "properties": {
+            "checkpoint": {
+              "$ref": "#/$defs/name"
+            },
+            "actor": {
+              "$ref": "#/$defs/name"
+            },
+            "pass": {
+              "$ref": "#/$defs/name"
+            }
+          }
+        },
+        "stages": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/name"
+          }
+        },
+        "boundary": {
+          "enum": [
+            "reliable",
+            "coupled"
+          ]
+        }
+      }
+    }
+  }
+}
