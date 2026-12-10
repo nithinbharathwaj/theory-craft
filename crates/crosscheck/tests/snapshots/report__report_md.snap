@@ -1,0 +1,65 @@
+---
+source: crates/crosscheck/tests/report.rs
+expression: report.to_markdown()
+---
+## Crosscheck gate: FAIL
+
+| BASE | head | comparator |
+|---|---|---|
+| `bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb` | `cccccccccccccccccccccccccccccccccccccccc` | `1958910ec11446e9b7b72509855ff68dc999b59730fc2e70edc602bf9a10e1d7` |
+
+Blockers: stale-baseline, unapproved-inventory, unapproved-regressions.
+
+### Regressions (2)
+
+| mode | level | item | actor | assertion | base | now |
+|---|---|---|---|---|---|---|
+| oracle | L4 | `fx-a` | player | `/Life` | PASS | FAIL |
+| oracle | L4 | `fx-a` | player | `/Str` | PASS | FAIL |
+
+Regression-set hash: `604fbfaa5b119c016e659cdd45897eb481ce96678d3de1a3abf5e50e2ab565ca`
+
+### Improvements (1)
+
+| mode | level | item | actor | assertion |
+|---|---|---|---|---|
+| oracle | L4 | `fx-a` | player | `/FireResist` |
+
+### New passing records (1)
+
+| mode | level | item | actor | assertion |
+|---|---|---|---|---|
+| oracle | L4 | `fx-b` | player | `/Mana` |
+
+### Stale baseline files (1)
+
+| file | problem |
+|---|---|
+| `oracle/L4.tsv` | differs |
+
+### Inventory changes (1)
+
+| entry | change |
+|---|---|
+| item L4 `evil??<b>@user` | added |
+
+### Inventory changes: records (1)
+
+| mode | level | item | actor | assertion | regression | proposed |
+|---|---|---|---|---|---|---|
+| oracle | L4 | `evil??<b>@user` | player | `/Life` | ABSENT | MISSING |
+
+### Attribution
+
+#### oracle L4 `fx-a`
+
+- First divergence: PoB `attributes.exit|player|-|-|main|2` ⇄ ours `AfterAttributes|player|-|-|main|2`; stages `perform.attributes`; diverging `/Str` FAIL
+- Candidates: PoB `defence.exit|player|-|-|main|1` ⇄ ours `AfterDefence|player|-|-|main|1`; coupled candidate stages `defence.pools`, `defence.resists`; diverging `/Life` FAIL, `/Str` FAIL
+- Unmapped player `/MainHand/Speed`: candidate stages `offence.dps`, `offence.hit`; PoB writers `Modules/CalcOffence.lua:2210`, `Modules/CalcOffence.lua:2312 ??<b>`
+
+#### oracle L4 `fx-b`
+
+- Untrusted: the trace is invalid, so no first divergence is named.
+- Candidates: PoB `attributes.exit|player|-|-|main|2` ⇄ ours `AfterAttributes|player|-|-|main|2`; reliable candidate stages `perform.attributes`; diverging `/Str` FAIL
+- Candidates: PoB `defence.exit|player|-|-|main|1` ⇄ ours `AfterDefence|player|-|-|main|1`; coupled candidate stages `defence.pools`, `defence.resists`; diverging `/Life` FAIL, `/Str` FAIL
+- Unscored `/Str` at `SetupModDb|player|-|-|main|1`: equally specific tolerance overrides
