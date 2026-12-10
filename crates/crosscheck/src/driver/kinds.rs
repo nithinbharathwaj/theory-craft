@@ -53,8 +53,11 @@ mod tests {
     use super::*;
 
     #[test]
-    fn builtin_kinds_parse_and_start_empty() {
-        assert!(!Kinds::builtin().unwrap().supports("selftest"));
+    fn builtin_kinds_support_l0_numerics_only() {
+        let kinds = Kinds::builtin().unwrap();
+        assert!(kinds.supports("l0-numerics"));
+        assert!(!kinds.supports("selftest"));
+        assert!(!kinds.supports("l0-helpers"));
     }
 
     #[test]

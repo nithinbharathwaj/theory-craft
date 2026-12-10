@@ -300,7 +300,7 @@ fn numbers_match(expected: f64, actual: f64, rule: Rule) -> bool {
 
 /// The distance between two doubles on the monotone integer mapping of their bits, in which
 /// `+0` and `-0` are both 0.
-fn ulp_distance(a: f64, b: f64) -> u128 {
+pub(crate) fn ulp_distance(a: f64, b: f64) -> u128 {
     ordered(a).abs_diff(ordered(b))
 }
 

@@ -1,4 +1,5 @@
 # Eval kinds BASE's driver supports (docs/design/crosscheck.md §14.5). LOCKED.
-# The gate selects only items of these kinds. `selftest` joins with PLAN M0-19.
+# The gate selects only items of these kinds. `selftest` joins with PLAN M0-19; `l0-numerics`
+# (the numerics functions and operators, not the Common.lua helpers) with M0-15.
 schema = "kinds.v1"
-kinds = []
+kinds = ["l0-numerics"]

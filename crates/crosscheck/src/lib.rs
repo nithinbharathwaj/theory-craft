@@ -11,6 +11,7 @@ pub mod baseline;
 pub mod compare;
 pub mod driver;
 pub mod inventory;
+pub mod numerics;
 pub mod records;
 pub mod report;
 pub mod score;

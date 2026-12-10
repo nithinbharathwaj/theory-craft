@@ -1,0 +1,5 @@
+# Approved finite numerics exceptions (docs/design/crosscheck.md §8.1). LOCKED.
+# Each [[exception]] gives fn, the measured max_ulps, the case id range first..last, the reason
+# with its measurement, and the approving issue. Only finite, non-zero results of one sign can be
+# excepted; every other result stays exact.
+schema = "numerics-exceptions.v1"
