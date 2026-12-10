@@ -16,6 +16,8 @@ use crate::harness::scripts::{Allowlist, Kind, is_id};
 pub(super) const PATH: &str = "harness/producers.toml";
 /// Producers write only under these directories of the repository.
 const OUTPUT_ROOTS: [&str; 2] = [".cache/harness/", "tests/crosscheck/"];
+/// The committed game data, which one producer writes whole (ADR-0002 §2).
+const DATA_ROOT: &str = "data/";
 
 /// The manifest as written.
 #[derive(Debug, Deserialize)]
@@ -174,14 +176,15 @@ fn is_task(text: &str) -> bool {
 }
 
 /// An output is a plain relative path, ending in `/` for a directory, strictly inside one of
-/// [`OUTPUT_ROOTS`].
+/// [`OUTPUT_ROOTS`], or exactly [`DATA_ROOT`].
 fn check_output(output: &str) -> Result<()> {
     check_path(output.strip_suffix('/').unwrap_or(output))?;
     ensure!(
-        OUTPUT_ROOTS
-            .iter()
-            .any(|root| output.len() > root.len() && output.starts_with(root)),
-        "{output:?} is not inside {}",
+        output == DATA_ROOT
+            || OUTPUT_ROOTS
+                .iter()
+                .any(|root| output.len() > root.len() && output.starts_with(root)),
+        "{output:?} is not inside {}, nor exactly {DATA_ROOT}",
         OUTPUT_ROOTS.join(" or ")
     );
     Ok(())
@@ -411,6 +414,14 @@ mod tests {
             producers[3].outputs,
             ["tests/crosscheck/golden/MANIFEST.json"]
         );
+    }
+
+    #[test]
+    fn check_output_accepts_the_data_root_whole_only() {
+        assert!(check_output("data/").is_ok());
+        for output in ["data", "data/pob-0ed218c5/", "data/manifest.json"] {
+            assert!(check_output(output).is_err(), "{output}");
+        }
     }
 
     #[test]

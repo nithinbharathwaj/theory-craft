@@ -11,6 +11,7 @@ license = "MIT"
 tc-core = { path = "crates/core" }
 tc-crosscheck = { path = "crates/crosscheck" }
 tc-data = { path = "crates/data" }
+tc-datagen = { path = "crates/datagen" }
 tc-modparser = { path = "crates/modparser" }
 
 anyhow = "1"

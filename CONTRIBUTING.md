@@ -48,6 +48,14 @@ dumped mod to the model and back (the Docker suite above runs the same check at 
 cargo xtask harness run dump_data && cargo xtask model-roundtrip
 ```
 
+When touching the data dump, `crates/datagen` or `crates/data`, also check that the committed
+`data/` is exactly what the dump generates (the `data-drift` check, ADR-0002 §3). After a pin bump,
+`cargo xtask data regen` rewrites it:
+
+```sh
+cargo xtask harness run dump_data && cargo xtask data check
+```
+
 Add the task's own acceptance command from [docs/PLAN.md](docs/PLAN.md). The `ci` workflow runs the same checks, plus
 the WASM build and coverage floors ([ADR-0005](docs/adr/0005-repo-ci-quality-gates.md)).
 

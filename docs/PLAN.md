@@ -620,7 +620,7 @@ M0-16 is independent.
   passes; eval kind `l0-moddb` added to `kinds.toml`; deps-check confirms `tc-core` depends on no
   `tc-` crate; a bench exists.
 
-### M1-10 · Data pipeline v0
+### M1-10 · Data pipeline v0 · **Done** (#TBD)
 
 - **Deps:** impl M1-01, M1-02. **Size:** M.
 - **Scope:** `crates/datagen` and `crates/data`; `data/pob-0ed218c5/` with content-addressed file
