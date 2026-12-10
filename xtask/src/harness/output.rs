@@ -366,6 +366,30 @@ mod tests {
     }
 
     #[test]
+    fn commit_leaves_files_behind_a_symlinked_directory_in_the_prefix() {
+        let (root, result) = commit(&[], |root| {
+            fs::create_dir_all(root.join("p")).unwrap();
+            fs::create_dir(root.join("outside")).unwrap();
+            fs::write(root.join("outside/old"), "old").unwrap();
+            symlink("../outside/", root.join("p/dirlink")).unwrap();
+        });
+        assert_eq!(result.unwrap(), Vec::<String>::new());
+        assert_eq!(fs::read(root.path().join("outside/old")).unwrap(), b"old");
+    }
+
+    #[test]
+    fn commit_through_a_symlinked_component_of_a_longer_prefix_removes_nothing() {
+        let root = TempDir::new().unwrap();
+        fs::create_dir_all(root.path().join("real/c")).unwrap();
+        fs::write(root.path().join("real/c/old"), "old").unwrap();
+        fs::create_dir(root.path().join("a")).unwrap();
+        symlink(root.path().join("real"), root.path().join("a/b")).unwrap();
+        let outputs = Outputs::create(root.path(), &["a/b/c".to_owned()]).unwrap();
+        assert_eq!(outputs.commit().unwrap(), Vec::<String>::new());
+        assert_eq!(fs::read(root.path().join("real/c/old")).unwrap(), b"old");
+    }
+
+    #[test]
     fn commit_that_fails_removes_no_old_output() {
         let (root, result) = commit(&[("p/kept", b"new"), ("ro/b.txt", b"2")], |root| {
             old_outputs(root);

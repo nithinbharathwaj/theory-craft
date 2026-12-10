@@ -15,6 +15,7 @@
 -- Domains: math.* and the operators take any double. bit.* take integers within ±(2^51 - 1),
 -- where LuaJIT defines their results. AND64, OR64 and NOT64 take flag sets, integers in
 -- [0, 2^53). tonumber takes strings (alone or with a base in 2..36), doubles, nil and booleans.
+-- math.pow and op.pow mostly take moderate powers (pow_spec).
 -- Every NaN argument is LuaJIT's canonical NaN; other NaN payloads cannot be held in a Lua number.
 
 require("boot")
@@ -242,7 +243,7 @@ local STRING_EDGES = {
 	"1e309", "-1e309", "1e-400", "4.9e-324", "2.4703282292062327e-324", "2.4703282292062328e-324",
 	"9007199254740993", "9007199254740992.5", "0.1", "1e23", "123456789012345678901234567890",
 	"0." .. rep("0", 400) .. "1", rep("9", 400), "1e1000000", "0e1000000", "1\0", "\0", "0b101",
-	"1_000", "\217\161",
+	"1_000", "\217\161", "\r5", "5\v", "\f5", "\v", "\194\160" .. "5", "5" .. "\194\160",
 }
 
 local DIGITS = "0123456789abcdefghijklmnopqrstuvwxyz"
@@ -276,7 +277,7 @@ local function number_text(rng)
 	if rng.below(3) == 0 then
 		parts[#parts + 1] = rng.pick({ "e", "E", "e-", "e+" }) .. digits(rng, 10, rng.below(5))
 	end
-	parts[#parts + 1] = rng.pick({ "", "", "", " ", "\t", "x", "." })
+	parts[#parts + 1] = rng.pick({ "", "", "", " ", "\t", "\r", "\v", "\f", "x", "." })
 	return concat(parts)
 end
 
@@ -319,6 +320,46 @@ local tonumber_spec = {
 	end,
 }
 
+-- A uniform double in [0, 1).
+local function unit(rng)
+	return rng.u32() / TWO_32
+end
+
+-- Powers PoB takes: bases log-uniform in [1e-3, 1e6] with exponents in [-64, 64] (integers,
+-- halves or any), and 10^k for k in -6..6. Only pairs with a finite, non-zero result are kept.
+local function moderate_pow(rng)
+	if rng.below(8) == 0 then
+		return { 10, rng.below(13) - 6 }, 2
+	end
+	local base = 10 ^ (9 * unit(rng) - 3)
+	while true do
+		local kind, y = rng.below(3)
+		if kind == 0 then
+			y = rng.below(129) - 64
+		elseif kind == 1 then
+			y = (rng.below(257) - 128) / 2
+		else
+			y = 128 * unit(rng) - 64
+		end
+		local r = base ^ y
+		if r == r and r ~= 0 and r ~= huge then
+			return { base, y }, 2
+		end
+	end
+end
+
+-- op.pow and math.pow: the float edges and their pairs, then mostly moderate powers.
+local function pow_spec(name, fn)
+	local spec = numeric(name, fn, float, FLOAT_EDGES, 2, 2)
+	spec.random = function(rng)
+		if rng.below(4) == 0 then
+			return { float(rng), float(rng) }, 2
+		end
+		return moderate_pow(rng)
+	end
+	return spec
+end
+
 local SPECS = {
 	numeric("math.abs", math.abs, float, FLOAT_EDGES, 1, 1),
 	numeric("math.ceil", math.ceil, float, FLOAT_EDGES, 1, 1),
@@ -326,7 +367,7 @@ local SPECS = {
 	numeric("math.max", math.max, float, FLOAT_EDGES, 1, 8),
 	numeric("math.min", math.min, float, FLOAT_EDGES, 1, 8),
 	numeric("math.modf", math.modf, float, FLOAT_EDGES, 1, 1),
-	numeric("math.pow", math.pow, float, FLOAT_EDGES, 2, 2),
+	pow_spec("math.pow", math.pow),
 	numeric("math.sqrt", math.sqrt, float, FLOAT_EDGES, 1, 1),
 	numeric("bit.band", bit.band, int, INT_EDGES, 1, 8),
 	numeric("bit.bnot", bit.bnot, int, INT_EDGES, 1, 1),
@@ -344,7 +385,7 @@ local SPECS = {
 	numeric("op.mul", function(a, b) return a * b end, float, FLOAT_EDGES, 2, 2),
 	numeric("op.div", function(a, b) return a / b end, float, FLOAT_EDGES, 2, 2),
 	numeric("op.mod", function(a, b) return a % b end, float, FLOAT_EDGES, 2, 2),
-	numeric("op.pow", function(a, b) return a ^ b end, float, FLOAT_EDGES, 2, 2),
+	pow_spec("op.pow", function(a, b) return a ^ b end),
 	numeric("op.unm", function(a) return -a end, float, FLOAT_EDGES, 1, 1),
 }
 
