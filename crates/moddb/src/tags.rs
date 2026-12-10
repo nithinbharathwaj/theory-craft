@@ -8,7 +8,9 @@
 // ActorCondition :773, global limits :1071) @ 0ed218c5
 
 use std::borrow::Cow;
+use std::cell::Cell;
 
+use tc_core::budget::{BudgetExceeded, Counter, RequestBudget};
 use tc_core::model::{
     ActorConditionTag, ActorLink, Amount, ConditionTag, Fallback, Limit, LimitMode, ModValue,
     Modifier, MultiplierTag, MultiplierThresholdTag, Number, OneOrList, OutputName, PerStatTag,
@@ -22,23 +24,68 @@ use crate::{ActorId, Error, ModLookup, Operation, QueryCfg, StoreId, TagProblem,
 /// How many tagged evaluations may nest, each inside a query an outer tag made.
 const MAX_DEPTH: u8 = 32;
 
-/// How many tagged evaluations enclose a query.
+/// The mod evaluations one public query may still make, from the request budget's
+/// `ModEvals`. Queries walk through shared borrows, so the count is a `Cell`.
+#[derive(Debug)]
+pub(crate) struct Meter {
+    left: Cell<u64>,
+    used: Cell<u64>,
+    exceeded: BudgetExceeded,
+}
+
+/// How many tagged evaluations enclose a query, and the meter every query of one public call
+/// charges.
 ///
 /// PoB recurses without a bound until Lua's stack overflows, as it does for a mod whose tag reads
 /// the multiplier the mod itself adds to; this crate fails closed at [`MAX_DEPTH`] instead.
 #[derive(Clone, Copy, Debug)]
-pub(crate) struct Depth(u8);
+pub(crate) struct Depth<'m> {
+    level: u8,
+    meter: &'m Meter,
+}
 
-impl Depth {
-    /// A query no tag made.
-    pub(crate) const ROOT: Self = Self(0);
-
+impl Depth<'_> {
     fn nested(self) -> Result<Self, Error> {
-        if self.0 >= MAX_DEPTH {
+        if self.level >= MAX_DEPTH {
             return Err(Error::TooDeep);
         }
-        Ok(Self(self.0 + 1))
+        Ok(Self {
+            level: self.level + 1,
+            meter: self.meter,
+        })
     }
+
+    /// Charges `n` mod evaluations, before scanning `n` mods.
+    pub(crate) fn charge(self, n: usize) -> Result<(), Error> {
+        let n = u64::try_from(n).unwrap_or(u64::MAX);
+        let left = self.meter.left.get();
+        if n > left {
+            return Err(Error::BudgetExceeded(self.meter.exceeded));
+        }
+        self.meter.left.set(left - n);
+        self.meter.used.set(self.meter.used.get() + n);
+        Ok(())
+    }
+}
+
+/// Runs one public query at the root depth, metered against `budget`'s `ModEvals`: a scan that
+/// would exceed what is left fails before it starts, and what the query scanned is charged.
+pub(crate) fn metered<T>(
+    budget: &mut RequestBudget,
+    query: impl FnOnce(Depth<'_>) -> Result<T, Error>,
+) -> Result<T, Error> {
+    let meter = Meter {
+        left: Cell::new(budget.remaining(Counter::ModEvals)),
+        used: Cell::new(0),
+        exceeded: budget.exceeded(Counter::ModEvals),
+    };
+    let result = query(Depth {
+        level: 0,
+        meter: &meter,
+    });
+    let used = usize::try_from(meter.used.get()).unwrap_or(usize::MAX);
+    budget.charge_iter(Counter::ModEvals, used)?;
+    result
 }
 
 /// PoB's `globalLimits`: the running total of each `globalLimitKey` over one store level of a
@@ -78,7 +125,7 @@ pub(crate) fn evaluate<'m>(
     cfg: &QueryCfg,
     modifier: &'m Modifier,
     limits: Option<&mut GlobalLimits<'m>>,
-    depth: Depth,
+    depth: Depth<'_>,
 ) -> Result<Option<Cow<'m, ModValue>>, Error> {
     let scope = Scope {
         world,
@@ -180,7 +227,7 @@ struct Scope<'w> {
     store: StoreId,
     actor: ActorId,
     cfg: &'w QueryCfg,
-    depth: Depth,
+    depth: Depth<'w>,
 }
 
 /// The main store of the actor a tag names (`actor.modDB`): `None` for an actor without one,

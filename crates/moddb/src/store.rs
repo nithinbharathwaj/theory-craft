@@ -88,6 +88,14 @@ impl Mods {
         }
     }
 
+    /// How many mods a query of `name` scans: the name's bucket, or the whole list.
+    pub(crate) fn scan_len(&self, name: &ModName) -> usize {
+        match self {
+            Self::ByName(buckets) => buckets.get(name).map_or(0, Vec::len),
+            Self::Flat(list) => list.len(),
+        }
+    }
+
     /// The entries named `name`, in the order every query visits them.
     pub(crate) fn named<'a>(&'a self, name: &ModName) -> impl Iterator<Item = EntryRef<'a>> {
         let (bucket, list): (&[Entry], &[Modifier]) = match self {

@@ -58,7 +58,13 @@ fn sum(ks: &[i32], split: usize, child: StoreClass) -> f64 {
         .unwrap();
     let names = [ModName::from_pob("Life")];
     world
-        .sum(store, ModKind::Base, &QueryCfg::default(), &names)
+        .sum(
+            store,
+            ModKind::Base,
+            &QueryCfg::default(),
+            &names,
+            &mut budget(),
+        )
         .unwrap()
 }
 
