@@ -989,26 +989,43 @@ round-trips:
 - **Regression rule** (on the `regression` run only): a BASE `PASS` record that is now `FAIL`,
   `MISSING`, `PRESENT`, `SKIP`, `EXCLUDED`, `DIVERGENCE`, `ERROR` or absent. Any regression needs a
   **regression approval** bound to the head SHA and the regression set hash (§14.3).
+  - The **regression set** is every such record with its status in the `regression` run, or
+    `ABSENT` when it is absent. Its **hash** is the lowercase hex sha256 of a TSV document: the
+    §9.5 header line, then one line per regressed record in record order, whose status field is
+    the status now or `ABSENT`. A base update that leaves the set unchanged leaves the hash
+    unchanged; any other regressed record, or another status now, changes it.
+  - An **improvement** is a BASE record other than `PASS` that is `PASS` in the `regression` run.
 - **Baseline rule** (on the `proposed` run): the PR's committed `baseline/**` must equal the
-  `proposed` run's records exactly.
+  `proposed` run's records exactly. Precisely, the committed baseline is one file
+  `baseline/<mode>/<level>.tsv` in the TSV form of §9.5 for each mode and level the `proposed` run
+  has records for, and no other file (a file with only the header is not allowed). The files are
+  compared byte for byte. A missing, unexpected or differing file makes the baseline **stale**:
+  the gate fails, and no approval overrides it.
 - **Inventory changes** are differences between BASE and PR inventory: added, retired or changed
   fixtures, slices, exclusions and goldens. Precisely: an item or slice only the PR has (added) or
   only BASE has (retired); an item whose eval kind, input sha256 or golden sha256 differs, or a
   slice whose sha256 differs (changed); an `[exclude]` glob only one side has. They need an
   **inventory approval** (§14.3). They are listed, with their `proposed`-run status, and never
-  count as improvements.
+  count as improvements. Precisely, the listing holds every record of an added, retired or changed
+  item, and every record whose status differs between the two runs or that only one run has, each
+  with its status in both runs (absent where it has none).
 - **Same-id input change.** A fixture whose id is unchanged but whose input sha256 changed is an
   inventory change. Its `regression` record uses the BASE input; its `proposed` record uses the new
   input. Both are reported.
 - **Approvals are independent.** An inventory approval covers inventory changes only. It never
   approves a regression in the `regression` run; that always needs a regression approval as well.
+  The gate passes only when the baseline is not stale, an inventory approval is present if there
+  are inventory changes, and a regression approval for the current regression set hash is present
+  if there are regressions.
 - When the PR changes no inputs, data, goldens or inventory, the two runs are identical and the gate
   runs once. Precisely: BASE's and the PR's inventories are equal and so are the sha256 of the game
   data each run mounts. Otherwise both runs are selected, each from its own side's inventory; on
   either side only items whose eval kind BASE supports are selected (§14.5).
 - **Pin bumps.** A `pob-bump` PR may not change engine code (guard). Its `regression` run is
   therefore expected to be unchanged. Its `proposed` run (new data and goldens) is reported as
-  **new-pin expectation changes**, separately.
+  **new-pin expectation changes**, separately. Precisely, the listing of inventory changes and
+  their records is headed as new-pin expectation changes instead; the approvals it needs are
+  unchanged.
 
 ### 9.7 Parser mode and fallback
 

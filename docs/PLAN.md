@@ -227,7 +227,7 @@ all in place.
   specificity ties raising errors. Owns examples `slice` and `tolerance` (adds itself to
   `landed.toml`).
 
-### M0-08 · Records, inventory, two-run ratchet
+### M0-08 · Records, inventory, two-run ratchet · **Done** (#TBD)
 
 - **Deps:** impl M0-07. **Size:** M.
 - **Scope:** `crates/crosscheck/src/{records,inventory,baseline}.rs`:
