@@ -1,0 +1,127 @@
+.region {
+  position: fixed;
+  right: var(--tc-space-5);
+  bottom: calc(var(--tc-size-statusbar) + var(--tc-space-4));
+  z-index: var(--tc-zIndex-toast);
+  width: min(360px, 100% - 32px);
+  max-height: calc(
+    100dvh - var(--tc-size-topbar) - var(--tc-size-statusbar) - 2 * var(--tc-space-4)
+  );
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  pointer-events: none;
+}
+
+.more {
+  display: flex;
+  justify-content: flex-end;
+  pointer-events: auto;
+}
+
+.list {
+  display: grid;
+  gap: var(--tc-space-2);
+}
+
+.toast {
+  display: grid;
+  grid-template-columns: 20px 1fr auto;
+  align-items: start;
+  gap: 10px;
+  padding: var(--tc-space-3) var(--tc-space-3) var(--tc-space-3) 14px;
+  border: var(--tc-borderWidth-hairline) solid var(--tc-color-border-default);
+  border-radius: calc(var(--tc-radius-md) + 2px);
+  pointer-events: auto;
+  animation: toast-in var(--tc-motion-duration-moderate) var(--tc-motion-easing-glide) both;
+}
+
+.collapsed {
+  padding-block: var(--tc-space-1);
+  opacity: 0.85;
+}
+
+.collapsed .body,
+.collapsed .text > button {
+  display: none;
+}
+
+.leaving {
+  animation: toast-out var(--tc-motion-duration-fast) linear both;
+}
+
+.icon {
+  margin-top: 2px;
+}
+
+.success .icon {
+  color: var(--tc-color-status-positive);
+}
+
+.info .icon {
+  color: var(--tc-color-status-info);
+}
+
+.warning .icon {
+  color: var(--tc-color-status-warning);
+}
+
+.error .icon {
+  color: var(--tc-color-status-negative);
+}
+
+.text {
+  display: grid;
+  justify-items: start;
+  gap: var(--tc-space-1);
+  min-width: 0;
+}
+
+.title {
+  font-weight: var(--tc-font-weight-semibold);
+}
+
+.body {
+  font-size: var(--tc-font-size-sm);
+  line-height: var(--tc-font-lineHeight-snug);
+  color: var(--tc-color-text-secondary);
+}
+
+@keyframes toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.98);
+  }
+}
+
+@keyframes toast-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes toast-out {
+  to {
+    opacity: 0;
+  }
+}
+
+:root[data-motion="reduce"] .toast:not(.leaving) {
+  animation: toast-fade-in var(--tc-motion-duration-fast) linear both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root:not([data-motion]) .toast:not(.leaving) {
+    animation: toast-fade-in var(--tc-motion-duration-fast) linear both;
+  }
+}
+
+@media (width < 768px) {
+  .region {
+    top: calc(var(--tc-size-topbar) + var(--tc-space-2));
+    right: var(--tc-space-4);
+    bottom: auto;
+    left: var(--tc-space-4);
+    width: auto;
+    max-height: calc(100dvh - var(--tc-size-topbar) - 2 * var(--tc-space-2));
+  }
+}

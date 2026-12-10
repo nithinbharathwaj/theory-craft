@@ -40,7 +40,7 @@ test.describe("import page", () => {
     await page.getByLabel("Build code or XML").fill("not a build code!");
     await page.getByRole("button", { name: "Import build" }).click();
 
-    await expect(page.getByRole("alert")).toContainText(
+    await expect(page.getByRole("main").getByRole("alert")).toContainText(
       "This doesn't look like a Path of Building code.",
     );
   });
