@@ -199,6 +199,14 @@ cases = [
 ]
 
 [[mechanic]]
+id = "spirit.per_empty_charm"
+description = "Spirit per empty charm slot, with the charm slots from the tree"
+task = "M1-19"
+cases = [
+  { fixture = "tree-charms-shaman-l90", control = "empty-druid-l90" },
+]
+
+[[mechanic]]
 id = "armour.flat"
 description = "Flat Armour"
 task = "M1-20"

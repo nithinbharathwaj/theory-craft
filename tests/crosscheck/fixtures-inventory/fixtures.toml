@@ -217,6 +217,11 @@ level = "L4"
 status = "active"
 
 [[fixture]]
+id = "tree-charms-shaman-l90"
+level = "L4"
+status = "active"
+
+[[fixture]]
 id = "tree-chaos-druid-l90"
 level = "L4"
 status = "active"
