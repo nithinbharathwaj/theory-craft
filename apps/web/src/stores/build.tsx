@@ -11,7 +11,7 @@ import {
   newBuildXml,
   resolveCharacter,
 } from "../features/new-build/buildXml.ts";
-import { type KpiHistory, appendHistory } from "../features/stats/kpiHistory.ts";
+import { type KpiHistory, recordHistory } from "../features/stats/kpiHistory.ts";
 
 export type EngineStatus = "starting" | "ready" | "calculating" | "unavailable";
 
@@ -90,10 +90,7 @@ export function createBuildStore({
           engineInfo,
           engineStatus: "ready",
           restarts: engine.restarts,
-          kpiHistory: new Map(state.kpiHistory).set(
-            build.id,
-            appendHistory(state.kpiHistory.get(build.id) ?? {}, result.output),
-          ),
+          kpiHistory: recordHistory(state.kpiHistory, build.id, result.output),
         }));
         return build;
       } catch (err: unknown) {

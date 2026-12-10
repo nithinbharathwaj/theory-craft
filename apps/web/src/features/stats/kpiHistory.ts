@@ -17,3 +17,21 @@ export function appendHistory(history: KpiHistory, output: Output): KpiHistory {
   }
   return next;
 }
+
+export const BUILD_HISTORY_LIMIT = 20;
+
+export function recordHistory(
+  histories: ReadonlyMap<string, KpiHistory>,
+  buildId: string,
+  output: Output,
+): ReadonlyMap<string, KpiHistory> {
+  const next = new Map(histories);
+  const previous = next.get(buildId) ?? {};
+  next.delete(buildId);
+  next.set(buildId, appendHistory(previous, output));
+  for (const oldest of next.keys()) {
+    if (next.size <= BUILD_HISTORY_LIMIT) break;
+    next.delete(oldest);
+  }
+  return next;
+}
