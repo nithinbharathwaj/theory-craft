@@ -87,6 +87,13 @@ outputs = ["tests/crosscheck/meta/parser_sections.toml"]
 since = "M0-13"
 
 [[producer]]
+name = "codegen"
+kind = "host"
+command = "codegen"
+outputs = ["crates/core/src/stats/generated.rs"]
+since = "M1-03"
+
+[[producer]]
 name = "gen_l0"
 kind = "container"
 script = "gen_l0"

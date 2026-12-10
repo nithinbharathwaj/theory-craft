@@ -107,8 +107,8 @@ gate protects the judge, the selection, the expected values, result collection a
 **PR size.** The guard warns above 600 changed lines and fails above 1,000, excluding generated
 paths (`data/**`, `tests/crosscheck/golden/**`, `tests/crosscheck/baseline/**`, the generated
 `tests/crosscheck/meta/` files `writers.toml`, `dispatch.toml`, `stages.static.toml`,
-`headline_keys.toml` and `parser_sections.toml`, `*.snap`, images under `__screenshots__/`,
-lockfiles).
+`headline_keys.toml` and `parser_sections.toml`, the generated code
+`crates/core/src/stats/generated.rs`, `*.snap`, images under `__screenshots__/`, lockfiles).
 
 **Nightly:**
 

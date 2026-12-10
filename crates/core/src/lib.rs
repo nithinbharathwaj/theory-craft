@@ -12,6 +12,7 @@ pub mod canon;
 mod error;
 pub mod model;
 mod modsource;
+pub mod stats;
 
 pub use budget::RequestBudget;
 pub use error::{Error, ModProblem};

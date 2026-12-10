@@ -9,6 +9,7 @@
 /tests/crosscheck/meta/stages.static.toml    linguist-generated
 /tests/crosscheck/meta/headline_keys.toml    linguist-generated
 /tests/crosscheck/meta/parser_sections.toml  linguist-generated
+/crates/core/src/stats/generated.rs          linguist-generated
 *.snap                          linguist-generated
 **/__screenshots__/**           linguist-generated
 Cargo.lock                      linguist-generated
