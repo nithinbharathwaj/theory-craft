@@ -563,6 +563,11 @@ skill_id = "FireballPlayer"
   - **Known risk.** PoB adds rune-slot mods by `pairs()` over a table with string keys, so their
     insertion order, and with it the order inside a layer, can depend on the per-process string
     seed (§15). The reproducibility check (§10) is what detects it; nothing here re-sorts it.
+- **What a setup-mods record compares (§9.5).** For each actor of `actors`, the enemy included,
+  the layer count and every layer's `mods`, byte for byte in canon: each name's list in insertion
+  order, with no normalisation. Where PoB's order comes from `pairs()` over integer keys, as the
+  tree nodes' order does (`CalcSetup.lua:427`), it is deterministic, and the engine reproduces it
+  (design note 0003 §3.3). `sorted` is not compared: it follows from `layers`.
 
 ### 5.3 `trace.json`
 
@@ -1562,6 +1567,9 @@ A record is keyed by **(mode, level, item, actor, assertion)**:
 
 - `mode` is one of `oracle`, `parser`, `injected` or `production`.
 - `assertion` is a typed path, `setup-mods`, `parse`, `result`, `dispatch` or `trace-valid`.
+- A `setup-mods` record is an L4 record with actor `player` that covers the whole setup state:
+  the ModDBs of every actor in `mods.json`, the enemy included (§5.2). It is `PASS` exactly when
+  every actor's layers are byte-identical, order included.
 
 The baseline files are TSV. The header line (`mode level item actor assertion status`) is followed
 by one record per line, for example:
