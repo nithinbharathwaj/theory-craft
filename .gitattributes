@@ -4,6 +4,11 @@
 /data/**                        linguist-generated
 /tests/crosscheck/golden/**     linguist-generated
 /tests/crosscheck/baseline/**   linguist-generated
+/tests/crosscheck/meta/writers.toml          linguist-generated
+/tests/crosscheck/meta/dispatch.toml         linguist-generated
+/tests/crosscheck/meta/stages.static.toml    linguist-generated
+/tests/crosscheck/meta/headline_keys.toml    linguist-generated
+/tests/crosscheck/meta/parser_sections.toml  linguist-generated
 *.snap                          linguist-generated
 **/__screenshots__/**           linguist-generated
 Cargo.lock                      linguist-generated
