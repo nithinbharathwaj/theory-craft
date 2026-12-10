@@ -810,7 +810,7 @@ M0-16 is independent.
   diverging reliable checkpoint instance or the candidate stages, and the behaviour references.
 - **Acceptance:** an insta snapshot test.
 
-### M1-23 · `tc-wasm`
+### M1-23 · `tc-wasm` · **Done** (#TBD)
 
 - **Deps:** impl M1-19, M1-20, M1-13; gate M1-16. **Size:** M.
 - **Scope:** `crates/wasm`, with an `OracleModSource` root, a panic hook, error mapping
