@@ -388,9 +388,21 @@ main = true
   values. The file name is `<id>.toml`.
 - `scenario.lua` builds the scenario through PoB's own API, in this order, after `newBuild()`:
   class, ascendancy, level, tree nodes (in the listed order), config, items, skills. Anything
-  PoB does not recognise is an error, never a silent skip: an unknown class, ascendancy, node,
-  config option or gem, a config value of the wrong type, an item PoB cannot parse, or a node
-  that cannot be connected.
+  PoB does not recognise is an error, never a silent skip:
+  - an unknown class, ascendancy, node, config option or gem;
+  - a config value its PoB control cannot hold: a `check` takes a boolean, a `list` one of its
+    values, a `text` a string, a `count` a non-negative integer, an `integer` or
+    `countAllowZero` an integer, and a `float` a non-negative number;
+  - a non-blank `custom_mods` line that PoB's parser does not parse completely (no mods, or an
+    unparsed remainder);
+  - an item PoB cannot parse, an item mod line (implicit, explicit, enchant or rune) with an
+    unparsed remainder, or an item PoB does not equip in any slot. **Jewels are rejected** in
+    `fixture-l4.v1`; socketed jewels come with a later fixture version;
+  - a tree node that is not adjacent to the tree allocated so far. PoB's pathfinder breaks ties
+    between equal-length paths by `linkedId` order, which varies between processes (§15), so a
+    fixture lists every node it allocates, each next to an earlier one or to the start. After
+    allocation, the allocated set must be exactly the listed nodes plus the class and ascendancy
+    start nodes.
 
 ### 4.1 JSON form, input hash and inventory
 
@@ -490,14 +502,20 @@ main = true
   sorted = [{ name = "Life", type = "BASE", value = 12, flags = 0, keywordFlags = 0, source = "Base" }]
   ```
 
-  - `actors` holds `player` and `enemy`, and `minion` when `calcs.initEnv` created one. The
-    environment is a fresh `calcs.initEnv(build, "MAIN")`, built after the golden outputs.
+  - `actors` holds `player` and `enemy`. The environment is a fresh
+    `calcs.initEnv(build, "MAIN")`, built after the golden outputs.
+  - This is the state **after `initEnv`**, for debugging setup and parsing; it is not the final
+    state after `calcs.perform`. Minion ModDBs only exist after `perform`, so `mods.json` v1 has
+    no `minion`.
   - `layers[1]` is the actor's own DB and each following layer is the parent of the one before,
     up to the DB without a parent.
   - A layer's `mods` is the DB's table from mod name to that name's mods, in insertion order. A
     mod is PoB's mod table as it is: its tags are its integer keys `#1..#n`, in order.
   - `sorted` holds every mod of every layer, sorted by `canon.sort_mods`.
   - Empty tables follow §3.1: a DB without mods has `mods = {"$t":"empty"}`, and so on.
+  - **Known risk.** PoB adds rune-slot mods by `pairs()` over a table with string keys, so their
+    insertion order, and with it the order inside a layer, can depend on the per-process string
+    seed (§15). The reproducibility check (§10) is what detects it; nothing here re-sorts it.
 
 ### 5.3 `trace.json`
 
@@ -515,12 +533,15 @@ Defined in §7.
   1. it clears `.cache/harness/golden/` and runs `golden` once per `active` L4 fixture of
      `fixtures-inventory/fixtures.toml`, in id order;
   2. it validates every output: `golden.json` against `golden-build.v1` and `mods.json` against
-     `golden-mods.v1`; in both, `input` must name the fixture with the sha256 of its canonical
-     form (§4.1), and `pob` must equal the pin; `build.xml` must start with PoB's XML header;
-  3. only when every fixture passed, it copies the files to
-     `tests/crosscheck/golden/L4/<id>/` and removes the directories there of fixtures that are
-     no longer active;
-  4. it writes `golden/MANIFEST.json` (`cargo xtask crosscheck manifest` does this step alone).
+     `golden-mods.v1`, both in their exact canonical bytes (§5.1, §5.2); in both, `input` must
+     name the fixture with the sha256 of its canonical form (§4.1), and `pob` must equal the pin;
+     `build.xml` must start with PoB's XML header;
+  3. only when every fixture passed, it checks that no directory on the way to
+     `tests/crosscheck/golden/L4/` is a symlink and that the directory holds nothing but fixture
+     directories of regular files, then writes each file to a new temporary file beside it and
+     renames it into place, and removes the directories of fixtures that are no longer active;
+  4. it writes `golden/MANIFEST.json` last (`cargo xtask crosscheck manifest` does this step
+     alone).
 
   Everything it writes is under locked paths (§1), so a regeneration PR needs an inventory
   approval (§14.3). Goldens are never edited by hand.
@@ -542,7 +563,8 @@ Defined in §7.
   ```
 
   `files` lists every regular file under `golden/` except the manifest itself, by its path
-  relative to `golden/`, in byte order. A symlink or a name that is not UTF-8 is an error.
+  relative to `golden/`, in byte order. A symlink, any other file that is neither a regular file
+  nor a directory, or a name that is not UTF-8 is an error.
 
 ## 6. Applicability and slices (`fixtures-inventory/slices/<name>.toml`)
 
