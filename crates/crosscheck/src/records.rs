@@ -297,7 +297,9 @@ impl Records {
     /// [`Error::Invalid`] if a record with this key is already present.
     pub fn insert(&mut self, key: RecordKey, status: Status) -> Result<(), Error> {
         if self.records.contains_key(&key) {
-            return Err(Error::invalid("duplicate record", &line(&key, status)));
+            let mut text = String::new();
+            push_line(&mut text, &key, status.as_str());
+            return Err(Error::invalid("duplicate record", text.trim_end()));
         }
         self.records.insert(key, status);
         Ok(())
@@ -332,8 +334,7 @@ impl Records {
     pub fn to_tsv(&self) -> String {
         let mut out = String::from(TSV_HEADER);
         for (key, status) in self.iter() {
-            out.push_str(&line(key, status));
-            out.push('\n');
+            push_line(&mut out, key, status.as_str());
         }
         out
     }
@@ -382,10 +383,14 @@ impl Records {
     }
 }
 
-/// A record's TSV line, without its line feed.
-fn line(key: &RecordKey, status: Status) -> String {
-    let [mode, level, item, actor, assertion] = key.fields();
-    [mode, level, item, actor, assertion, status.as_str()].join("\t")
+/// Appends a record's TSV line, with `status` in its last field, and its line feed.
+pub(crate) fn push_line(out: &mut String, key: &RecordKey, status: &str) {
+    for field in key.fields() {
+        out.push_str(field);
+        out.push('\t');
+    }
+    out.push_str(status);
+    out.push('\n');
 }
 
 fn parse_line(text: &str) -> Result<(RecordKey, Status), Error> {
