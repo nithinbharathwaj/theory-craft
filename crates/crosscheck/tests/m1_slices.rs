@@ -16,7 +16,7 @@ use tc_crosscheck::compare::{Applicable, ClosedPrefixes, Scope, Verdict, compare
 use tc_crosscheck::data::{load_dir, mod_source};
 use tc_crosscheck::tolerance::{Level, Tolerance};
 use tc_data::GameData;
-use tc_engine::perform::{AFTER_DEFENCE, Attributes, DEFAULT_MAIN_SKILL, PerformStages};
+use tc_engine::perform::{AFTER_DEFENCE, Attributes, DEFAULT_MAIN_SKILL, PerformStages, Pools};
 use tc_engine::setup::{SetupStages, new_state, resolve};
 use tc_engine::{
     ActorRef, CalcError, Diagnostic, Envs, InvocationId, OutFamily, PassEnv, PassKind, Schedule,
@@ -202,5 +202,22 @@ fn m1_18(data: &'static GameData) -> [Box<dyn Stage>; 4] {
 #[test]
 fn slice_m1_18_attribute_keys_match_every_golden_byte_for_byte() {
     let failures = slice_failures("M1-18", m1_18);
+    assert!(failures.is_empty(), "{failures:#?}");
+}
+
+/// The M1-19 stages: the attribute and pool stages, and stubs for the resistances and base
+/// defences.
+fn m1_19(data: &'static GameData) -> [Box<dyn Stage>; 4] {
+    [
+        Box::new(Attributes::new(data)),
+        Box::new(Pools::new(data)),
+        Box::new(Stub("defence.resists")),
+        Box::new(Stub("defence.base_defences")),
+    ]
+}
+
+#[test]
+fn slice_m1_19_pool_keys_match_every_golden_byte_for_byte() {
+    let failures = slice_failures("M1-19", m1_19);
     assert!(failures.is_empty(), "{failures:#?}");
 }
