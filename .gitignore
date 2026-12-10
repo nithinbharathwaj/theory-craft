@@ -10,3 +10,14 @@ node_modules/
 
 # Inputs that the canon round-trip tests generate for the harness
 /tests/crosscheck/fixtures/canon_roundtrip/
+
+# Web app: generated tokens, fetched fonts, build and test output
+/apps/web/src/styles/tokens.css
+/apps/web/src/styles/tokens.ts
+/apps/web/public/fonts/**/*.woff2
+/apps/web/public/fonts/**/*.ttf
+/apps/web/dist/
+/apps/web/test-results/
+/apps/web/playwright-report/
+/apps/web/.playwright-browsers/
+/apps/web/public/fonts/**/OFL.txt
