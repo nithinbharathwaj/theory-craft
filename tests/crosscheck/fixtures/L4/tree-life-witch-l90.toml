@@ -1,0 +1,16 @@
+# Real tree nodes from the Witch start 54447 to the notable 57110 Infused Flesh (+20 to
+# maximum Life), crossing five attribute nodes (56216, 9485, 60685, 42736 and 4203),
+# Strength by default. Control: empty-witch-l90.
+schema = "fixture-l4.v1"
+id = "tree-life-witch-l90"
+description = "Level 90 Witch with the path to Infused Flesh"
+mechanics = ["tree.node_mods", "tree.attribute_nodes", "life.flat", "life.from_strength"]
+attribution = ""
+items = []
+skills = []
+character = { class = "Witch", ascendancy = "", level = 90 }
+tree = { nodes = [
+  44871, 56216, 9485, 60685, 42736, 4203,
+  59603, 62159, 57110,
+] }
+config = { custom_mods = "", input = {} }

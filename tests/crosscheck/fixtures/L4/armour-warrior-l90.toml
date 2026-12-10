@@ -1,0 +1,17 @@
+# Flat and increased Armour from custom mods. Control: empty-warrior-l90.
+schema = "fixture-l4.v1"
+id = "armour-warrior-l90"
+description = "Level 90 Warrior with flat and increased Armour"
+mechanics = ["armour.flat", "armour.inc"]
+attribution = ""
+items = []
+skills = []
+character = { class = "Warrior", ascendancy = "", level = 90 }
+tree = { nodes = [] }
+
+[config]
+custom_mods = """
++100 to Armour
+25% increased Armour
+"""
+input = {}

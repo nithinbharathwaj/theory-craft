@@ -1,0 +1,17 @@
+# Real tree nodes from the Druid start 61525 to the notable 14934 Spiral into Mania
+# (+13% to Chaos Resistance). The path crosses six attribute nodes (64370, 53396, 10156,
+# 59795, 3041 and 19240), which PoB sets to Strength when no attribute was chosen.
+# Control: empty-druid-l90.
+schema = "fixture-l4.v1"
+id = "tree-chaos-druid-l90"
+description = "Level 90 Druid with the path to Spiral into Mania"
+mechanics = ["tree.node_mods", "tree.attribute_nodes", "resist.chaos", "life.from_strength"]
+attribution = ""
+items = []
+skills = []
+character = { class = "Druid", ascendancy = "", level = 90 }
+tree = { nodes = [
+  13855, 64370, 53396, 10156, 59795, 3041,
+  19240, 4847, 6294, 52429, 58930, 14934,
+] }
+config = { custom_mods = "", input = {} }

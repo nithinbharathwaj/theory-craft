@@ -1,0 +1,17 @@
+# The elemental resistance penalty set through config: resistancePenalty = 0 (Act 1)
+# replaces the endgame default, applied through the config controls. Control: empty-witch-l50.
+schema = "fixture-l4.v1"
+id = "resist-penalty-witch-l50"
+description = "Level 50 Witch with lightning resistance and no resistance penalty"
+mechanics = ["resist.elemental", "resist.penalty"]
+attribution = ""
+items = []
+skills = []
+character = { class = "Witch", ascendancy = "", level = 50 }
+tree = { nodes = [] }
+
+[config]
+custom_mods = """
++20% to Lightning Resistance
+"""
+input = { resistancePenalty = 0 }

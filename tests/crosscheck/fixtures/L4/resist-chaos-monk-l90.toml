@@ -1,0 +1,17 @@
+# Chaos resistance below the cap: a ChaosResist BASE mod, which all-elemental mods
+# would not touch. Control: empty-monk-l90.
+schema = "fixture-l4.v1"
+id = "resist-chaos-monk-l90"
+description = "Level 90 Monk with +17% to Chaos Resistance"
+mechanics = ["resist.chaos"]
+attribution = ""
+items = []
+skills = []
+character = { class = "Monk", ascendancy = "", level = 90 }
+tree = { nodes = [] }
+
+[config]
+custom_mods = """
++17% to Chaos Resistance
+"""
+input = {}

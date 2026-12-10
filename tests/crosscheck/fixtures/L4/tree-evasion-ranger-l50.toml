@@ -1,0 +1,12 @@
+# Real tree nodes from the Ranger start 50459: 13828 and 49691 (+16 to Evasion Rating
+# each), then 31409 (15% increased Evasion Rating). Control: empty-ranger-l50.
+schema = "fixture-l4.v1"
+id = "tree-evasion-ranger-l50"
+description = "Level 50 Ranger with two flat and one increased Evasion node"
+mechanics = ["tree.node_mods", "evasion.flat", "evasion.inc"]
+attribution = ""
+items = []
+skills = []
+character = { class = "Ranger", ascendancy = "", level = 50 }
+tree = { nodes = [13828, 49691, 31409] }
+config = { custom_mods = "", input = {} }

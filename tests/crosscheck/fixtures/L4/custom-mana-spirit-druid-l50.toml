@@ -1,0 +1,20 @@
+# Custom-mod fixture: flat and increased Mana and Spirit in one block, so the pool
+# stage sums several pools from Custom mods. Control: empty-druid-l50.
+schema = "fixture-l4.v1"
+id = "custom-mana-spirit-druid-l50"
+description = "Level 50 Druid with flat and increased Mana and Spirit"
+mechanics = ["config.custom_mods", "mana.flat", "mana.inc", "spirit.flat", "spirit.inc"]
+attribution = ""
+items = []
+skills = []
+character = { class = "Druid", ascendancy = "", level = 50 }
+tree = { nodes = [] }
+
+[config]
+custom_mods = """
++40 to maximum Mana
+15% increased maximum Mana
++30 to Spirit
+20% increased Spirit
+"""
+input = {}

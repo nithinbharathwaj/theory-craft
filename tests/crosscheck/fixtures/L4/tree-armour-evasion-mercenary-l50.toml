@@ -1,0 +1,13 @@
+# Real tree nodes from the Mercenary start 50986: 59779 and 11311 (+10 to Armour and +8
+# to Evasion Rating each), then 38057 (12% increased Armour and Evasion Rating, one INC mod
+# per defence). Control: empty-mercenary-l50.
+schema = "fixture-l4.v1"
+id = "tree-armour-evasion-mercenary-l50"
+description = "Level 50 Mercenary with hybrid Armour and Evasion nodes"
+mechanics = ["tree.node_mods", "armour.flat", "armour.inc", "evasion.flat", "evasion.inc"]
+attribution = ""
+items = []
+skills = []
+character = { class = "Mercenary", ascendancy = "", level = 50 }
+tree = { nodes = [59779, 11311, 38057] }
+config = { custom_mods = "", input = {} }

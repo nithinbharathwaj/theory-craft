@@ -1,0 +1,18 @@
+# Elemental resistances: a single-element BASE mod and an all-elemental one, both
+# below the cap. Control: empty-ranger-l50.
+schema = "fixture-l4.v1"
+id = "resist-elemental-ranger-l50"
+description = "Level 50 Ranger with fire and all elemental resistance"
+mechanics = ["resist.elemental"]
+attribution = ""
+items = []
+skills = []
+character = { class = "Ranger", ascendancy = "", level = 50 }
+tree = { nodes = [] }
+
+[config]
+custom_mods = """
++20% to Fire Resistance
++15% to all Elemental Resistances
+"""
+input = {}

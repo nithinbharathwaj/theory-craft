@@ -1,0 +1,16 @@
+# Real tree nodes from the Sorceress start 54447 to the notable 3823 Elemental Force
+# (+3% to all Elemental Resistances), through 51184 Raw Power (+10 to Intelligence, so
+# Intelligence adds Mana). Control: empty-sorceress-l90.
+schema = "fixture-l4.v1"
+id = "tree-resist-sorceress-l90"
+description = "Level 90 Sorceress with the path to Elemental Force"
+mechanics = ["tree.node_mods", "resist.elemental", "attribute.flat", "mana.from_intelligence"]
+attribution = ""
+items = []
+skills = []
+character = { class = "Sorceress", ascendancy = "", level = 90 }
+tree = { nodes = [
+  4739, 18845, 1755, 41965, 51184, 22314,
+  22821, 3823,
+] }
+config = { custom_mods = "", input = {} }

@@ -1,0 +1,17 @@
+# Flat and increased Evasion Rating from custom mods. Control: empty-huntress-l90.
+schema = "fixture-l4.v1"
+id = "evasion-huntress-l90"
+description = "Level 90 Huntress with flat and increased Evasion Rating"
+mechanics = ["evasion.flat", "evasion.inc"]
+attribution = ""
+items = []
+skills = []
+character = { class = "Huntress", ascendancy = "", level = 90 }
+tree = { nodes = [] }
+
+[config]
+custom_mods = """
++100 to Evasion Rating
+25% increased Evasion Rating
+"""
+input = {}
