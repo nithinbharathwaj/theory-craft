@@ -15,6 +15,7 @@
 mod diagnostics;
 mod error;
 mod ids;
+mod projection;
 mod schedule;
 mod stage;
 mod state;

@@ -205,6 +205,11 @@ impl State {
         &self.world
     }
 
+    pub(crate) fn stats_mut(&mut self, actor: ActorRef) -> Result<&mut StatStore, CalcError> {
+        let entry = self.actors.iter_mut().find(|entry| entry.actor == actor);
+        Ok(&mut entry.ok_or(CalcError::UnknownActor { actor })?.stats)
+    }
+
     /// Sets `actor`'s `stat` in its [`StatStore`] and mirrors it into the world's outputs, keyed
     /// by the stat's [`OutputName`], for `GetStat` tags. A failed write ends the request, so a stat
     /// written to one of the two and not the other is never read.

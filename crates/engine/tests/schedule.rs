@@ -458,7 +458,8 @@ fn set_stat_of_a_flag_fails_and_writes_nothing() {
     let err = schedule.run(&mut envs, &mut budget).unwrap_err();
     assert!(matches!(
         err,
-        CalcError::NotANumber { stage, stat } if stage.name() == "pools" && stat == OutStat::ChaosInoculation
+        CalcError::WrongKind { stage, stat: "ChaosInoculation", expected: tc_core::stats::ValueKind::Bool }
+            if stage.name() == "pools"
     ));
     assert_eq!(
         main(&envs).stats(ActorRef::Player).unwrap().iter().count(),
