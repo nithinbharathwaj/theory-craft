@@ -23,4 +23,20 @@ test.describe("built class art", () => {
     expect(image.status()).toBe(200);
     expect(image.headers()["content-type"]).toBe("image/webp");
   });
+
+  test("the Start screen shows the class medallions from the built art", async ({ page }) => {
+    await page.goto("./");
+    const medallion = page
+      .getByRole("link", { name: /^New build/ })
+      .locator('img[src*="/art/pob-"]')
+      .first();
+
+    await expect(medallion).toBeAttached();
+    await expect(medallion).toHaveJSProperty("complete", true);
+    await expect
+      .poll(() =>
+        medallion.evaluate((image: { readonly naturalWidth: number }) => image.naturalWidth),
+      )
+      .toBeGreaterThan(0);
+  });
 });

@@ -5,7 +5,7 @@ import type { ArtManifest } from "../ui/art/manifest.ts";
 
 export const ART_BASE = "http://app.test/tc/";
 
-function files(slug: string) {
+export function artFiles(slug: string) {
   return {
     card: {
       "320": `${slug}-card-320.0000000000000001.webp`,
@@ -22,8 +22,8 @@ export const ART_MANIFEST: ArtManifest = {
   pob: "0ed218c5",
   credit: "Art © Grinding Gear Games",
   items: {
-    "class:Witch": files("witch"),
-    "ascendancy:Witch1": files("infernalist"),
+    "class:Witch": artFiles("witch"),
+    "ascendancy:Witch1": artFiles("infernalist"),
   },
 };
 
