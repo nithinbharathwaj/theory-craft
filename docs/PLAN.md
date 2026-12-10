@@ -885,7 +885,7 @@ M0-16 is independent.
   - each counter has a test that it is charged;
   - normal M1 fixtures use less than 10% of the default budget.
 
-### M1-29 · UI refresh 2.1 ("Ember glass") and the new-build flow
+### M1-29 · UI refresh 2.1 ("Ember glass") and the new-build flow · **Done** (#189–#206, #212)
 
 - **Deps:** impl M1-26, M1-24 (sign-off on the prototype). **Size:** L.
 - **Scope:** [delivery-2.1.md](design/ui/delivery-2.1.md), 16 tasks:
@@ -900,7 +900,7 @@ M0-16 is independent.
   - the build overview and the effects acceptance pass.
 - **Acceptance:** each task's tests and acceptance in delivery-2.1.md; e2e with axe on every
   screen, with and without class art; a forced-colours pass.
-- **Status:** tasks 1–15 merged (#189–#206), plus editing a new build's character; 16 remains.
+- **Status:** all 16 tasks merged, plus editing a new build's character.
 
 **Parallelism:**
 
