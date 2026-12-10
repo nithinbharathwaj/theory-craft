@@ -192,7 +192,7 @@ fn from_xml_build_errors() {
                 r#"<PathOfBuilding2><Build level="5"/>{tree}<Items/><Items/></PathOfBuilding2>"#
             ),
             BuildError::Unsupported {
-                feature: "repeated items section",
+                feature: "repeated Items section",
             },
         ),
         (
@@ -201,7 +201,55 @@ fn from_xml_build_errors() {
                 r#"<PathOfBuilding2><Build level="5"/><Tree><Spec treeVersion="9_9"/></Tree>{tree}</PathOfBuilding2>"#
             ),
             BuildError::Unsupported {
-                feature: "repeated tree section",
+                feature: "repeated Tree section",
+            },
+        ),
+    ];
+    for (name, xml, want) in cases {
+        let got = read(&xml).unwrap_err();
+        assert_eq!(format!("{got:?}"), format!("{want:?}"), "{name}");
+    }
+}
+
+#[test]
+fn from_xml_repeated_sections_and_legacy_tree_urls_are_unsupported() {
+    let tree = format!("<Tree>{SPEC}</Tree>");
+    let cases = [
+        (
+            "repeated config",
+            format!(
+                r#"<PathOfBuilding2><Build level="5"/>{tree}<Config><ConfigSet/></Config><Config/></PathOfBuilding2>"#
+            ),
+            BuildError::Unsupported {
+                feature: "repeated Config section",
+            },
+        ),
+        (
+            "repeated skills",
+            format!(
+                r#"<PathOfBuilding2><Build level="5"/>{tree}<Skills/><Skills/></PathOfBuilding2>"#
+            ),
+            BuildError::Unsupported {
+                feature: "repeated Skills section",
+            },
+        ),
+        (
+            "active spec with an empty legacy URL",
+            format!(
+                r#"<PathOfBuilding2><Build level="5"/><Tree>{}</Tree></PathOfBuilding2>"#,
+                SPEC.replace("/>", "><URL/></Spec>")
+            ),
+            BuildError::Unsupported {
+                feature: "legacy tree URL",
+            },
+        ),
+        (
+            "inactive spec with only a legacy URL",
+            format!(
+                r#"<PathOfBuilding2><Build level="5"/><Tree activeSpec="2"><Spec><URL>https://x/AAAA</URL></Spec>{SPEC}</Tree></PathOfBuilding2>"#
+            ),
+            BuildError::Unsupported {
+                feature: "legacy tree URL",
             },
         ),
     ];
@@ -326,10 +374,11 @@ fn from_xml_lists_the_class_ids_pob_selects_for_inactive_specs() {
         r#"<Spec nodes="" classId="-1" ascendancyInternalId=""/>"#,
         r#"<Spec nodes="" classInternalId="1"/>"#,
         r#"<Spec classInternalId="1" ascendancyInternalId=""/>"#,
+        r#"<Spec treeVersion="0_2" nodes="" classId="-0" ascendancyInternalId=""/>"#,
     ]
     .concat();
     let build = read(&format!(
-        r#"<PathOfBuilding2><Build level="5"/><Tree activeSpec="7">{inactive}{SPEC}</Tree></PathOfBuilding2>"#
+        r#"<PathOfBuilding2><Build level="5"/><Tree activeSpec="8">{inactive}{SPEC}</Tree></PathOfBuilding2>"#
     ))
     .unwrap();
     let got: Vec<_> = build
@@ -366,6 +415,13 @@ fn from_xml_lists_the_class_ids_pob_selects_for_inactive_specs() {
                 "0_1",
                 None,
                 LegacyId::Unreadable,
+                None,
+                LegacyId::Number(0.0)
+            ),
+            (
+                "0_2",
+                None,
+                LegacyId::Number(2.0),
                 None,
                 LegacyId::Number(0.0)
             ),
@@ -444,17 +500,11 @@ fn from_xml_node_lists_take_every_digit_run_as_pob_does() {
 }
 
 #[test]
-fn from_xml_first_build_and_last_config_and_skills_win() {
-    let config = |value: u8| {
-        format!(
-            r#"<Config><ConfigSet id="1"><Input name="a" number="{value}"/></ConfigSet></Config>"#
-        )
-    };
+fn from_xml_first_build_wins_and_sections_are_read() {
     let build = read(&format!(
         r#"<PathOfBuilding2><Build level="7"/><Build level="8"/><Tree>{SPEC}</Tree>
-        {}{}<Items id="a"/><Skills id="s"/><Skills id="t"/></PathOfBuilding2>"#,
-        config(1),
-        config(2),
+        <Config><ConfigSet id="1"><Input name="a" number="2"/></ConfigSet></Config>
+        <Items id="a"/><Skills id="s"/></PathOfBuilding2>"#
     ))
     .unwrap();
     assert_eq!(build.level.get(), 7);
@@ -465,7 +515,7 @@ fn from_xml_first_build_and_last_config_and_skills_win() {
     let items = build.items.unwrap();
     assert_eq!(items.attributes, [("id".to_owned(), "a".to_owned())]);
     let skills = build.skills.unwrap();
-    assert_eq!(skills.attributes, [("id".to_owned(), "t".to_owned())]);
+    assert_eq!(skills.attributes, [("id".to_owned(), "s".to_owned())]);
 }
 
 fn with_config(config: &str) -> Result<Build, BuildError> {
