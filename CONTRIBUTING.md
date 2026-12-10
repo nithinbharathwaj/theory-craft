@@ -77,6 +77,15 @@ cargo xtask crosscheck run --kind l0-numerics --target wasm32   # needs Node, an
 cargo xtask crosscheck run --kind l0-helpers --target wasm32
 ```
 
+When touching `crates/moddb`, `tc_core::calc` or the L0 ModDB runner, also replay the L0 ModDB
+corpus (every record must pass):
+
+```sh
+cargo xtask harness run gen_l0 && cargo xtask harness run dump_data
+cargo xtask crosscheck run --kind l0-moddb
+cargo xtask crosscheck run --kind l0-moddb --target wasm32
+```
+
 Add the task's own acceptance command from [docs/PLAN.md](docs/PLAN.md). The `ci` workflow runs the same checks, plus
 the WASM build and coverage floors ([ADR-0005](docs/adr/0005-repo-ci-quality-gates.md)).
 
