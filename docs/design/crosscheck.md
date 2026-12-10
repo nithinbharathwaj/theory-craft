@@ -523,8 +523,11 @@ skill_id = "FireballPlayer"
   from the fixture's declared expectations (for example
   `[[expect_collection.SkillDPS]] group = 1, skill_id = "FireballPlayer"` in PoB's insertion order),
   built as typed values, and projected; the resulting paths, order and identifying fields (`name`,
-  `count`) must equal the oracle's at each index. A round trip alone is not enough, because it can
-  hide reciprocal indexing errors and cannot recover identity that the output omits.
+  `count`, `trigger`, `skillPart`) must equal the oracle's at each index. A round trip alone is not
+  enough, because it can hide reciprocal indexing errors and cannot recover identity that the
+  output omits. Identity is a label, not a key: PoB inserts one `SkillDPS` entry per Full DPS
+  group (`Calcs.lua` `mergeFullDPSPass`), so two entries may share an identity, and entries are
+  compared by index, never matched by identity.
 
 ### 5.2 `mods.json` (schema `golden-mods.v1`)
 

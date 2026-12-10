@@ -15,16 +15,76 @@ struct SpecFile {
     dimensions: BTreeMap<String, Vec<String>>,
     #[serde(rename = "family")]
     families: Vec<FamilyFile>,
+    #[serde(rename = "collection", default)]
+    collections: Vec<CollectionFile>,
+    #[serde(rename = "table", default)]
+    tables: Vec<Table>,
 }
 
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct FamilyFile {
     name: String,
+    scope: Scope,
     #[serde(default)]
     numbers: Vec<String>,
     #[serde(default)]
     flags: Vec<String>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(tag = "shape", rename_all = "lowercase", deny_unknown_fields)]
+enum CollectionFile {
+    List {
+        name: String,
+        pob: String,
+        order: Order,
+        closed: bool,
+        identity: Vec<String>,
+        fields: Vec<FieldFile>,
+    },
+    Keyed {
+        name: String,
+        keys: Vec<String>,
+        closed: bool,
+    },
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct FieldFile {
+    pob: String,
+    #[serde(rename = "type")]
+    ty: FieldType,
+    #[serde(default)]
+    optional: bool,
+}
+
+/// How a list collection orders its entries. PoB's insertion order is the only rule so far.
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "lowercase")]
+enum Order {
+    Insertion,
+}
+
+/// Where a scalar stat lives in an actor's output.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub(super) enum Scope {
+    /// The actor's output table, `/<name>`.
+    Actor,
+    /// Each table of the keyed collection, `/<key>/<name>`.
+    Hand,
+}
+
+impl Scope {
+    /// The generated enum of the scope's stats.
+    pub(super) fn enum_name(self) -> &'static str {
+        match self {
+            Self::Actor => "OutStat",
+            Self::Hand => "HandStat",
+        }
+    }
 }
 
 /// The Lua type of a scalar stat.
@@ -32,6 +92,22 @@ struct FamilyFile {
 pub(super) enum Kind {
     Number,
     Bool,
+}
+
+/// The Lua type of a collection field.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub(super) enum FieldType {
+    Number,
+    String,
+}
+
+/// A table prefix that holds no typed value.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct Table {
+    pub(super) pob: String,
+    pub(super) closed: bool,
 }
 
 /// One scalar stat.
@@ -43,16 +119,49 @@ pub(super) struct Stat {
     pub(super) kind: Kind,
 }
 
+/// One field of a list collection's entries.
+#[derive(Debug)]
+pub(super) struct Field {
+    pub(super) pob: String,
+    pub(super) ident: String,
+    pub(super) ty: FieldType,
+    pub(super) optional: bool,
+}
+
+/// A list collection: a PoB array of entries in insertion order.
+#[derive(Debug)]
+pub(super) struct List {
+    pub(super) ident: String,
+    pub(super) pob: String,
+    pub(super) closed: bool,
+    pub(super) fields: Vec<Field>,
+    /// Indices into `fields`, in declaration order.
+    pub(super) identity: Vec<usize>,
+}
+
+/// A keyed collection: one table per key, holding the hand stats.
+#[derive(Debug)]
+pub(super) struct Keyed {
+    pub(super) ident: String,
+    /// PoB's key and its variant.
+    pub(super) keys: Vec<(String, String)>,
+    pub(super) closed: bool,
+}
+
 /// The resolved specification.
 #[derive(Debug)]
 pub(super) struct Spec {
-    /// The output families, in declaration order.
+    /// The output families: the declared families, then one per list collection.
     pub(super) families: Vec<String>,
-    /// The stats, in declaration order.
-    pub(super) stats: Vec<Stat>,
+    /// The stats of each scope, in declaration order.
+    pub(super) stats: Vec<(Scope, Vec<Stat>)>,
+    pub(super) lists: Vec<List>,
+    pub(super) keyed: Vec<Keyed>,
+    pub(super) tables: Vec<Table>,
 }
 
 const SCHEMA: &str = "outputs.v1";
+const SCOPES: [Scope; 2] = [Scope::Actor, Scope::Hand];
 
 /// Reads and checks `text`.
 pub(super) fn parse(text: &str) -> Result<Spec> {
@@ -66,11 +175,26 @@ pub(super) fn parse(text: &str) -> Result<Spec> {
         ensure!(!values.is_empty(), "dimension {name} is empty");
         unique(values.iter().map(String::as_str)).with_context(|| format!("dimension {name}"))?;
     }
+    let stats = SCOPES
+        .iter()
+        .map(|&scope| Ok((scope, scope_stats(&file, scope)?)))
+        .collect::<Result<Vec<_>>>()?;
+    let lists = file
+        .collections
+        .iter()
+        .filter_map(list)
+        .collect::<Result<Vec<_>>>()?;
+    let keyed = file
+        .collections
+        .iter()
+        .filter_map(keyed)
+        .collect::<Result<Vec<_>>>()?;
     let families = file
         .families
         .iter()
-        .map(|family| {
-            let name = &family.name;
+        .map(|family| &family.name)
+        .chain(lists.iter().map(|list| &list.ident))
+        .map(|name| {
             ensure!(
                 upper_camel(name)? == *name,
                 "{name:?} is not UpperCamelCase"
@@ -78,15 +202,23 @@ pub(super) fn parse(text: &str) -> Result<Spec> {
             Ok(name.clone())
         })
         .collect::<Result<Vec<_>>>()?;
-    unique(families.iter().map(String::as_str)).context("families")?;
-    let stats = stats(&file)?;
-    Ok(Spec { families, stats })
+    unique(families.iter().map(String::as_str)).context("family and list collection names")?;
+    let spec = Spec {
+        families,
+        stats,
+        lists,
+        keyed,
+        tables: file.tables,
+    };
+    check_scopes(&spec)?;
+    check_prefixes(&spec)?;
+    Ok(spec)
 }
 
-/// The stats of every family, templates expanded.
-fn stats(file: &SpecFile) -> Result<Vec<Stat>> {
+/// The stats of every family of `scope`, templates expanded.
+fn scope_stats(file: &SpecFile, scope: Scope) -> Result<Vec<Stat>> {
     let mut stats = Vec::new();
-    for family in &file.families {
+    for family in file.families.iter().filter(|family| family.scope == scope) {
         ensure!(
             !family.numbers.is_empty() || !family.flags.is_empty(),
             "family {} declares no stat",
@@ -95,8 +227,9 @@ fn stats(file: &SpecFile) -> Result<Vec<Stat>> {
         let kinds = [(Kind::Number, &family.numbers), (Kind::Bool, &family.flags)];
         for (kind, templates) in kinds {
             for template in templates {
-                let context = || format!("family {}", family.name);
-                for pob in expand(template, &file.dimensions).with_context(context)? {
+                for pob in expand(template, &file.dimensions)
+                    .with_context(|| format!("family {}", family.name))?
+                {
                     let ident = upper_camel(&pob)?;
                     let family = family.name.clone();
                     stats.push(Stat {
@@ -109,9 +242,135 @@ fn stats(file: &SpecFile) -> Result<Vec<Stat>> {
             }
         }
     }
-    unique(stats.iter().map(|stat| stat.pob.as_str())).context("stats")?;
-    unique(stats.iter().map(|stat| stat.ident.as_str())).context("stat identifiers")?;
+    let enum_name = scope.enum_name();
+    unique(stats.iter().map(|stat| stat.pob.as_str())).context(enum_name)?;
+    unique(stats.iter().map(|stat| stat.ident.as_str())).context(enum_name)?;
     Ok(stats)
+}
+
+fn list(collection: &CollectionFile) -> Option<Result<List>> {
+    let CollectionFile::List {
+        name,
+        pob,
+        order: Order::Insertion,
+        closed,
+        identity,
+        fields,
+    } = collection
+    else {
+        return None;
+    };
+    let resolve = || {
+        let fields = fields
+            .iter()
+            .map(|field| {
+                Ok(Field {
+                    pob: field.pob.clone(),
+                    ident: snake(&field.pob)?,
+                    ty: field.ty,
+                    optional: field.optional,
+                })
+            })
+            .collect::<Result<Vec<_>>>()?;
+        ensure!(!fields.is_empty(), "no fields");
+        unique(fields.iter().map(|field| field.pob.as_str()))?;
+        unique(fields.iter().map(|field| field.ident.as_str()))?;
+        ensure!(!identity.is_empty(), "identity is empty");
+        unique(identity.iter().map(String::as_str)).context("identity")?;
+        let identity = identity
+            .iter()
+            .map(|name| {
+                fields
+                    .iter()
+                    .position(|field| field.pob == *name)
+                    .with_context(|| format!("identity field {name:?} is not a field"))
+            })
+            .collect::<Result<Vec<_>>>()?;
+        Ok(List {
+            ident: upper_camel(name)?,
+            pob: key(pob)?,
+            closed: *closed,
+            fields,
+            identity: identity
+                .into_iter()
+                .collect::<BTreeSet<_>>()
+                .into_iter()
+                .collect(),
+        })
+    };
+    Some(resolve().with_context(|| format!("collection {name}")))
+}
+
+fn keyed(collection: &CollectionFile) -> Option<Result<Keyed>> {
+    let CollectionFile::Keyed { name, keys, closed } = collection else {
+        return None;
+    };
+    let resolve = || {
+        ensure!(!keys.is_empty(), "no keys");
+        let keys = keys
+            .iter()
+            .map(|pob| Ok((key(pob)?, upper_camel(pob)?)))
+            .collect::<Result<Vec<_>>>()?;
+        unique(keys.iter().map(|(_, ident)| ident.as_str()))?;
+        Ok(Keyed {
+            ident: upper_camel(name)?,
+            keys,
+            closed: *closed,
+        })
+    };
+    Some(resolve().with_context(|| format!("collection {name}")))
+}
+
+/// The hand stats live in exactly one keyed collection, which exists only for them.
+fn check_scopes(spec: &Spec) -> Result<()> {
+    let hand = spec.stats.iter().filter(|(scope, _)| *scope == Scope::Hand);
+    let expected = usize::from(hand.flat_map(|(_, stats)| stats).next().is_some());
+    let holders = spec.keyed.len();
+    ensure!(
+        holders == expected,
+        "{holders} keyed collections hold the hand stats, not {expected}"
+    );
+    Ok(())
+}
+
+/// Every table prefix is declared once and is not also an actor stat.
+fn check_prefixes(spec: &Spec) -> Result<()> {
+    let prefixes: Vec<&str> = prefixes(spec).map(|(key, _)| key).collect();
+    unique(prefixes.iter().copied()).context("table prefixes")?;
+    for table in &spec.tables {
+        key(&table.pob)?;
+    }
+    let actor = spec
+        .stats
+        .iter()
+        .filter(|(scope, _)| *scope == Scope::Actor);
+    for stat in actor.flat_map(|(_, stats)| stats) {
+        ensure!(
+            !prefixes.contains(&stat.pob.as_str()),
+            "{} is both a stat and a table prefix",
+            stat.pob
+        );
+    }
+    Ok(())
+}
+
+/// Every table prefix with whether it is closed, in declaration order.
+pub(super) fn prefixes(spec: &Spec) -> impl Iterator<Item = (&str, bool)> {
+    let lists = spec
+        .lists
+        .iter()
+        .map(|list| (list.pob.as_str(), list.closed));
+    let keyed = spec.keyed.iter().flat_map(|keyed| {
+        keyed
+            .keys
+            .iter()
+            .map(|(key, _)| (key.as_str(), keyed.closed))
+    });
+    let tables = spec
+        .tables
+        .iter()
+        .map(|table| (table.pob.as_str(), table.closed));
+    lists.chain(keyed).chain(tables)
 }
 
 /// The names `template` expands to: itself, or one per value of its one `{dimension}`.
@@ -138,7 +397,7 @@ fn expand(template: &str, dimensions: &BTreeMap<String, Vec<String>>) -> Result<
 
 /// A PoB table key the generator accepts: ASCII letters, digits, `_` and `:`, starting with a
 /// letter. Such a key is the same string in a typed path and in Rust source.
-pub(super) fn key(pob: &str) -> Result<String> {
+fn key(pob: &str) -> Result<String> {
     ensure!(
         pob.starts_with(|c: char| c.is_ascii_alphabetic())
             && pob
@@ -150,14 +409,17 @@ pub(super) fn key(pob: &str) -> Result<String> {
 }
 
 /// The UpperCamelCase identifier of `pob`: its alphanumeric runs, each starting upper case.
-pub(super) fn upper_camel(pob: &str) -> Result<String> {
+fn upper_camel(pob: &str) -> Result<String> {
     key(pob)?;
     let ident: String = pob
         .split(|c: char| !c.is_ascii_alphanumeric())
         .flat_map(|run| {
             let mut chars = run.chars();
-            let first = chars.next().map(|first| first.to_ascii_uppercase());
-            first.into_iter().chain(chars)
+            chars
+                .next()
+                .map(|first| first.to_ascii_uppercase())
+                .into_iter()
+                .chain(chars)
         })
         .collect();
     ensure!(
@@ -167,8 +429,25 @@ pub(super) fn upper_camel(pob: &str) -> Result<String> {
     Ok(ident)
 }
 
+/// The snake_case identifier of the camelCase field `pob`. A keyword fails to compile.
+fn snake(pob: &str) -> Result<String> {
+    ensure!(
+        pob.starts_with(|c: char| c.is_ascii_lowercase())
+            && pob.chars().all(|c| c.is_ascii_alphanumeric()),
+        "field {pob:?} is not camelCase"
+    );
+    let mut ident = String::new();
+    for c in pob.chars() {
+        if c.is_ascii_uppercase() {
+            ident.push('_');
+        }
+        ident.push(c.to_ascii_lowercase());
+    }
+    Ok(ident)
+}
+
 /// Fails naming the first value of `values` that repeats.
-pub(super) fn unique<'a>(values: impl IntoIterator<Item = &'a str>) -> Result<()> {
+fn unique<'a>(values: impl IntoIterator<Item = &'a str>) -> Result<()> {
     let mut seen = BTreeSet::new();
     for value in values {
         ensure!(seen.insert(value), "{value:?} is declared twice");
@@ -186,83 +465,113 @@ schema = "outputs.v1"
 element = ["Fire", "Cold"]
 [[family]]
 name = "Resists"
+scope = "actor"
 numbers = ["{element}Resist", "Gear:Armour"]
 flags = ["LifeHasOverride"]
 [[family]]
-name = "Hits"
+name = "HandHits"
+scope = "hand"
 numbers = ["allMult"]
+[[collection]]
+name = "SkillDps"
+shape = "list"
+pob = "SkillDPS"
+order = "insertion"
+closed = true
+identity = ["name"]
+fields = [{ pob = "name", type = "string" }, { pob = "skillPart", type = "string", optional = true }]
+[[collection]]
+name = "Hand"
+shape = "keyed"
+keys = ["MainHand", "OffHand"]
+closed = false
+[[table]]
+pob = "Minion"
+closed = true
 "#;
 
-    /// Edits of [`MINIMAL`] (replace the first `.0` with `.1`) and the error each must give.
-    const MALFORMED: &[(&str, &str, &str)] = &[
-        ("= \"outputs.v1\"", "= \"outputs.v2\"", "not \"outputs.v1\""),
-        ("[\"allMult\"]", "[\"allMult\"]\nextra = 1", "unknown field"),
-        ("[\"allMult\"]", "[]", "declares no stat"),
-        ("[\"Fire\", \"Cold\"]", "[]", "dimension element is empty"),
-        (
-            "[\"Fire\", \"Cold\"]",
-            "[\"Fire\", \"Fire\"]",
-            "declared twice",
-        ),
-        ("\"Gear:Armour\"", "\"{pool}Armour\"", "unknown dimension"),
-        (
-            "\"Gear:Armour\"",
-            "\"{element}{element}\"",
-            "more than one placeholder",
-        ),
-        ("\"Gear:Armour\"", "\"Gear{Armour\"", "unclosed"),
-        ("\"Gear:Armour\"", "\"Gear}Armour\"", "unopened"),
-        (
-            "\"Gear:Armour\"",
-            "\"Gear/Armour\"",
-            "not a letter followed by",
-        ),
-        ("\"Gear:Armour\"", "\"1Armour\"", "not a letter followed by"),
-        ("\"Gear:Armour\"", "\"FireResist\"", "declared twice"),
-        (
-            "\"Gear:Armour\"",
-            "\"Gear_Armour\", \"GearArmour\"",
-            "declared twice",
-        ),
-        ("\"Gear:Armour\"", "\"Self\"", "reserved identifier"),
-        ("name = \"Hits\"", "name = \"Resists\"", "declared twice"),
-        ("name = \"Hits\"", "name = \"hits\"", "not UpperCamelCase"),
-    ];
+    fn error(text: &str) -> String {
+        format!("{:#}", parse(text).unwrap_err())
+    }
 
     #[test]
     fn parse_expands_templates_in_dimension_order_and_derives_identifiers() {
         let spec = parse(MINIMAL).unwrap();
-        let names: Vec<(&str, &str, &str, Kind)> = spec
-            .stats
+        let (scope, actor) = &spec.stats[0];
+        assert_eq!(*scope, Scope::Actor);
+        let names: Vec<(&str, &str, Kind)> = actor
             .iter()
-            .map(|stat| {
-                (
-                    stat.pob.as_str(),
-                    stat.ident.as_str(),
-                    stat.family.as_str(),
-                    stat.kind,
-                )
-            })
+            .map(|stat| (stat.pob.as_str(), stat.ident.as_str(), stat.kind))
             .collect();
         assert_eq!(
             names,
             [
-                ("FireResist", "FireResist", "Resists", Kind::Number),
-                ("ColdResist", "ColdResist", "Resists", Kind::Number),
-                ("Gear:Armour", "GearArmour", "Resists", Kind::Number),
-                ("LifeHasOverride", "LifeHasOverride", "Resists", Kind::Bool),
-                ("allMult", "AllMult", "Hits", Kind::Number),
+                ("FireResist", "FireResist", Kind::Number),
+                ("ColdResist", "ColdResist", Kind::Number),
+                ("Gear:Armour", "GearArmour", Kind::Number),
+                ("LifeHasOverride", "LifeHasOverride", Kind::Bool),
             ]
         );
-        assert_eq!(spec.families, ["Resists", "Hits"]);
+        assert_eq!(spec.stats[1].1[0].ident, "AllMult");
+        assert_eq!(spec.families, ["Resists", "HandHits", "SkillDps"]);
+        assert_eq!(spec.lists[0].fields[1].ident, "skill_part");
+        let prefixes: Vec<_> = prefixes(&spec).collect();
+        assert_eq!(
+            prefixes,
+            [
+                ("SkillDPS", true),
+                ("MainHand", false),
+                ("OffHand", false),
+                ("Minion", true)
+            ]
+        );
     }
+
+    /// Edits of [`MINIMAL`] (replace the first `.0` with `.1`) and the error each must give.
+    #[rustfmt::skip]
+    const MALFORMED: &[(&str, &str, &str)] = &[
+        ("= \"outputs.v1\"", "= \"outputs.v2\"", "not \"outputs.v1\""),
+        ("[\"allMult\"]", "[\"allMult\"]\nextra = 1", "unknown field"),
+        ("[\"Fire\", \"Cold\"]", "[]", "dimension element is empty"),
+        ("[\"Fire\", \"Cold\"]", "[\"Fire\", \"Fire\"]", "declared twice"),
+        ("\"Gear:Armour\"", "\"{pool}Armour\"", "unknown dimension"),
+        ("\"Gear:Armour\"", "\"Gear}Armour\"", "unopened"),
+        ("\"Gear:Armour\"", "\"1Armour\"", "not a letter followed by"),
+        ("\"Gear:Armour\"", "\"{element}{element}\"", "more than one placeholder"),
+        ("\"Gear:Armour\"", "\"Gear{Armour\"", "unclosed"),
+        ("\"Gear:Armour\"", "\"Gear/Armour\"", "not a letter followed by"),
+        ("\"Gear:Armour\"", "\"FireResist\"", "declared twice"),
+        ("\"Gear:Armour\"", "\"Gear_Armour\", \"GearArmour\"", "declared twice"),
+        ("\"Gear:Armour\"", "\"Self\"", "reserved identifier"),
+        ("identity = [\"name\"]", "identity = [\"dps\"]", "is not a field"),
+        ("identity = [\"name\"]", "identity = []", "identity is empty"),
+        ("pob = \"skillPart\"", "pob = \"skill_part\"", "not camelCase"),
+        ("name = \"HandHits\"", "name = \"Resists\"", "declared twice"),
+        ("name = \"HandHits\"", "name = \"handHits\"", "not UpperCamelCase"),
+        ("keys = [\"MainHand\", \"OffHand\"]", "keys = []", "no keys"),
+        ("pob = \"Minion\"", "pob = \"MainHand\"", "declared twice"),
+        ("pob = \"Minion\"", "pob = \"FireResist\"", "both a stat and a table prefix"),
+        ("order = \"insertion\"", "order = \"sorted\"", "unknown variant"),
+    ];
 
     #[test]
     fn parse_rejects_each_malformed_declaration() {
         for (from, to, message) in MALFORMED {
             assert!(MINIMAL.contains(from), "{from}");
-            let err = format!("{:#}", parse(&MINIMAL.replacen(from, to, 1)).unwrap_err());
+            let err = error(&MINIMAL.replacen(from, to, 1));
             assert!(err.contains(message), "{to}: {err}");
         }
+    }
+
+    #[test]
+    fn parse_requires_one_keyed_collection_per_hand_scope_with_stats() {
+        let without = MINIMAL
+            .split("[[collection]]\nname = \"Hand\"")
+            .next()
+            .unwrap()
+            .to_owned();
+        assert!(error(&without).contains("0 keyed collections hold the hand stats, not 1"));
+        let empty_family = MINIMAL.replacen("[\"allMult\"]", "[]", 1);
+        assert!(error(&empty_family).contains("declares no stat"));
     }
 }

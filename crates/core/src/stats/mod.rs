@@ -23,7 +23,9 @@
 )]
 mod generated;
 
-pub use generated::{OutFamily, OutStat};
+pub use generated::{
+    Hand, HandStat, OutFamily, OutStat, PREFIXES, SkillDpsEntry, SkillDpsIdentity,
+};
 
 /// The Lua type of a scalar stat's value.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -32,6 +34,32 @@ pub enum ValueKind {
     Number,
     /// A Lua boolean.
     Bool,
+}
+
+/// Whether a table prefix admits paths that PoB does not write (crosscheck §5.1).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Closure {
+    /// A path under the prefix that PoB does not write is a failure.
+    Closed,
+    /// A path under the prefix that PoB does not write is an advisory difference.
+    Open,
+}
+
+/// A table prefix of an actor's output, such as `SkillDPS` for `/SkillDPS/#1/dps`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct Prefix {
+    /// PoB's key of the table.
+    pub key: &'static str,
+    /// Whether the table admits paths PoB does not write.
+    pub closure: Closure,
+}
+
+impl Prefix {
+    /// The declared prefix whose key is `key`, if any.
+    #[must_use]
+    pub fn find(key: &str) -> Option<Self> {
+        PREFIXES.iter().find(|prefix| prefix.key == key).copied()
+    }
 }
 
 #[cfg(test)]
@@ -43,20 +71,46 @@ mod tests {
         for stat in OutStat::ALL {
             assert_eq!(OutStat::from_pob(stat.pob_name()), Some(stat), "{stat:?}");
         }
+        for stat in HandStat::ALL {
+            assert_eq!(HandStat::from_pob(stat.pob_name()), Some(stat), "{stat:?}");
+        }
     }
 
     #[test]
     fn from_pob_rejects_undeclared_and_near_miss_names() {
-        for name in ["", "life", "Life ", "Gear", "GearArmour"] {
+        for name in [
+            "",
+            "life",
+            "Life ",
+            "Gear",
+            "GearArmour",
+            "MainHand",
+            "SkillDPS",
+        ] {
             assert_eq!(OutStat::from_pob(name), None, "{name:?}");
+        }
+        assert_eq!(HandStat::from_pob("Life"), None);
+    }
+
+    #[test]
+    fn every_family_has_a_stat_or_a_collection() {
+        for family in OutFamily::ALL {
+            let has_stat = OutStat::ALL.iter().any(|stat| stat.family() == family)
+                || HandStat::ALL.iter().any(|stat| stat.family() == family)
+                || SkillDpsEntry::FAMILY == family;
+            assert!(has_stat, "{family:?}");
         }
     }
 
     #[test]
-    fn every_family_has_a_stat() {
-        for family in OutFamily::ALL {
-            let has_stat = OutStat::ALL.iter().any(|stat| stat.family() == family);
-            assert!(has_stat, "{family:?}");
-        }
+    fn prefix_find_returns_declared_prefixes_only() {
+        let skill_dps = Prefix::find("SkillDPS").map(|prefix| prefix.closure);
+        assert_eq!(skill_dps, Some(Closure::Closed));
+        assert_eq!(Prefix::find("Life"), None);
+        let keys: Vec<&str> = PREFIXES.iter().map(|prefix| prefix.key).collect();
+        let mut sorted = keys.clone();
+        sorted.sort_unstable();
+        assert_eq!(keys, sorted);
+        assert_eq!(Hand::ALL.map(Hand::pob_name), ["MainHand", "OffHand"]);
     }
 }
