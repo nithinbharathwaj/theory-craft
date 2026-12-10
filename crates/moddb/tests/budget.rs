@@ -6,7 +6,8 @@
 
 use tc_core::budget::{BudgetExceeded, BudgetLimits, Counter, REQUEST_STAGE, RequestBudget};
 use tc_core::canon;
-use tc_core::model::{ModKind, ModName, Modifier, VarId};
+use tc_core::model::{ModKind, ModName, ModValue, Modifier, VarId};
+use tc_moddb::calc::calc_val;
 use tc_moddb::{Error, Precision, QueryCfg, StoreClass, StoreId, World};
 
 fn decode(json: &str) -> Modifier {
@@ -78,6 +79,51 @@ fn sum_over_the_mod_evaluation_budget_fails_and_charges_only_what_it_scanned() {
     let result = sum_life(&world, store, &mut budget);
     assert_eq!(result, Err(exceeded(Counter::ModEvals)));
     assert_eq!(budget.used(Counter::ModEvals), 3);
+}
+
+/// A `Life` bucket of a BASE mod of value `life` and an `INC 50` mod: every query of `Life`
+/// scans both.
+fn life_world(life: f64) -> (World, StoreId) {
+    let (mut world, store) = world();
+    let mut budget = RequestBudget::default();
+    let inc = decode(r#"{"flags":0,"keywordFlags":0,"name":"Life","type":"INC","value":50}"#);
+    let mut base = base("Life", "");
+    base.value = ModValue::Number(life);
+    for modifier in [base, inc] {
+        world.add_mod(store, modifier, &mut budget).unwrap();
+    }
+    (world, store)
+}
+
+fn val_life(world: &World, store: StoreId, budget: &mut RequestBudget) -> Result<f64, Error> {
+    let life = ModName::from_pob("Life");
+    calc_val(world, store, &life, &QueryCfg::default(), budget)
+}
+
+#[test]
+fn calc_val_charges_its_base_inc_and_more_scans() {
+    let (world, store) = life_world(10.0);
+    let mut budget = limited(Counter::ModEvals, 6);
+    assert_eq!(val_life(&world, store, &mut budget), Ok(15.0));
+    assert_eq!(budget.used(Counter::ModEvals), 6);
+}
+
+#[test]
+fn calc_val_over_the_mod_evaluation_budget_fails_at_the_more_scan() {
+    let (world, store) = life_world(10.0);
+    let mut budget = limited(Counter::ModEvals, 5);
+    let result = val_life(&world, store, &mut budget);
+    assert_eq!(result, Err(exceeded(Counter::ModEvals)));
+    assert_eq!(budget.used(Counter::ModEvals), 4);
+}
+
+#[test]
+fn calc_val_of_zero_base_charges_only_the_base_scan() {
+    let (world, store) = life_world(0.0);
+    let mut budget = limited(Counter::ModEvals, 2);
+    let got = val_life(&world, store, &mut budget);
+    assert_eq!(got.map(f64::to_bits), Ok(0));
+    assert_eq!(budget.used(Counter::ModEvals), 2);
 }
 
 #[test]

@@ -1,5 +1,5 @@
-//! Query throughput on a store chain shaped like a player's: a ModList skill store over a ModDB
-//! with 400 mods across 20 names.
+//! Query and calc adapter throughput on a store chain shaped like a player's: a ModList skill
+//! store over a ModDB with 400 mods across 20 names.
 
 // A bench may unwrap like a test; criterion's macros generate undocumented items.
 #![allow(clippy::unwrap_used, missing_docs)]
@@ -9,6 +9,7 @@ use std::hint::black_box;
 use criterion::{Criterion, criterion_group, criterion_main};
 use tc_core::budget::RequestBudget;
 use tc_core::model::{KeywordFlags, ModFlags, ModKind, ModName, ModValue, Modifier, Source};
+use tc_moddb::calc::{calc_mod, calc_val};
 use tc_moddb::{KindFilter, Precision, QueryCfg, StoreClass, StoreId, World};
 
 /// An unlimited-enough budget: these tests are not about metering.
@@ -94,5 +95,19 @@ fn queries(c: &mut Criterion) {
     });
 }
 
-criterion_group!(benches, queries);
+fn calc(c: &mut Criterion) {
+    let (world, store) = world();
+    let mut cfg = QueryCfg::default();
+    cfg.flags = ModFlags::from_bits_retain(0x3);
+    let names: Vec<ModName> = (0..3).map(name).collect();
+    c.bench_function("calc_mod_3_names", |b| {
+        b.iter(|| calc_mod(&world, black_box(store), &cfg, &names, &mut budget()).unwrap());
+    });
+    let life = name(0);
+    c.bench_function("calc_val", |b| {
+        b.iter(|| calc_val(&world, black_box(store), &life, &cfg, &mut budget()).unwrap());
+    });
+}
+
+criterion_group!(benches, queries, calc);
 criterion_main!(benches);
