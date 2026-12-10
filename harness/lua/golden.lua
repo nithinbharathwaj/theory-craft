@@ -1,5 +1,6 @@
 -- Golden writer (docs/design/crosscheck.md §5): `golden.lua /in/L4/<id>.json` builds the staged
--- fixture (§4.1) and emits build.xml.txt, golden.json and mods.json under
+-- fixture (§4.1), saves it as build XML and loads that XML into a fresh build, then emits
+-- build.xml.txt and the loaded build's golden.json and mods.json under
 -- .cache/harness/golden/L4/<id>/ through the framed stream.
 
 -- Read before boot: PoB's launch code replaces the global `arg`.
@@ -54,8 +55,7 @@ end
 local staged, input = golden_build.load(assert(staged_path, "usage: golden.lua /in/L4/<id>.json"))
 local fixture = staged.fixture
 
-scenario.build(fixture)
-local xml = build:SaveDB(fixture.id) or error("PoB could not write the build XML")
+local xml = scenario.build_loaded(fixture)
 local golden = golden_build.json(staged.pob, input, build.calcsTab.mainEnv)
 local mods = mods_json(input)
 
