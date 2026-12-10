@@ -18,8 +18,15 @@ export interface ToastItem extends ToastInput {
   readonly id: number;
 }
 
+export interface Announcement {
+  readonly id: number;
+  readonly tone: ToastTone;
+  readonly text: string;
+}
+
 export interface ToastState {
   readonly items: readonly ToastItem[];
+  readonly announcement: Announcement | undefined;
   readonly focused: number | undefined;
   readonly push: (input: ToastInput) => number;
   readonly dismiss: (id: number) => void;
@@ -46,13 +53,18 @@ export function createToastStore(): StoreApi<ToastState> {
   let nextId = 1;
   return createStore<ToastState>()((set) => ({
     items: [],
+    announcement: undefined,
     focused: undefined,
     push: (input) => {
       const id = nextId++;
       set((state) => {
         const keep = new Set([id]);
         if (state.focused !== undefined) keep.add(state.focused);
-        return { items: evict([...state.items, { ...input, id }], keep) };
+        const text = input.body === undefined ? input.title : `${input.title}. ${input.body}`;
+        return {
+          items: evict([...state.items, { ...input, id }], keep),
+          announcement: { id, tone: input.tone, text },
+        };
       });
       return id;
     },

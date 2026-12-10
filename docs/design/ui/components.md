@@ -250,10 +250,17 @@ Short confirmation of something that already happened.
   an optional single action ("Undo", "View"), and a close button.
 - Position: bottom-right on wide and medium widths; on narrow widths, top centre under the top bar
   (clear of the bottom nav).
-- At most 3 are stacked; older ones collapse.
+- At most 3 are stacked: past 3, the oldest success or info toast is dropped (never a warning,
+  an error or the toast with focus), and older persistent toasts collapse to their title. Past 5
+  persistent toasts, the older ones fold into one "+N more" row that shows them all. The stack
+  scrolls within the space between the top bar and the status bar.
 - Success and info toasts dismiss after 5s. The timer pauses on hover and focus. Warning and error
   toasts persist.
-- Live region: `role="status"` (polite). Error toasts use `role="alert"`.
+- Announcements: the toasts themselves carry no live role. The Notifications region always holds
+  two visually hidden live regions, `role="status"` (polite) and `role="alert"` (assertive, for
+  errors); a new toast's title and body are written into the matching one, which is cleared first
+  so a repeated message is announced again.
+- Closing a toast from the keyboard moves focus to the previous toast, else to the main content.
 - Toasts are never the only place an error is reported: the error also goes to Diagnostics.
 - Enter: an 8px rise, `scale(0.98 → 1)` and a fade over `duration.moderate` with `easing.glide`.
   Exit: a 90ms fade. Under reduced motion it fades only.
