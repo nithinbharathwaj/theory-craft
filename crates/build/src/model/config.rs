@@ -2,7 +2,7 @@
 
 use std::collections::BTreeMap;
 
-use super::{attr, elements, invalid, is_lua_space, lua_number, missing};
+use super::{attr, elements, invalid, is_lua_space, lua_number, required};
 use crate::{BuildError, Element, Node};
 
 /// A config set: the inputs, placeholders and custom modifier blocks.
@@ -97,8 +97,10 @@ pub(super) fn active_config_set(config: &Element) -> Result<ConfigSet, BuildErro
             return Err(outside_sets());
         }
         // `+ 0.0` folds -0 into 0, which Lua treats as the same key.
-        let id = lua_number(attr(child, "id"), "ConfigSet", "id")?
-            .ok_or(missing("ConfigSet", "id"))?
+        // A nil or NaN id is a Lua table key error.
+        let id = lua_number(Some(required(child, "ConfigSet", "id")?))
+            .filter(|id| !id.is_nan())
+            .ok_or(invalid("ConfigSet", "id"))?
             + 0.0;
         let set = config_set(child)?;
         match sets
@@ -130,9 +132,7 @@ struct LoadedSet {
 /// The set `activeConfigSet` names, else the first set in document order, as PoB2 falls back to.
 // Behaviour reference: src/Classes/ConfigTab.lua SetActiveConfigSet, BuildModList @ 0ed218c5
 fn choose_active(config: &Element, sets: Vec<(f64, LoadedSet)>) -> Result<ConfigSet, BuildError> {
-    let requested = lua_number(attr(config, "activeConfigSet"), "Config", "activeConfigSet")?
-        .unwrap_or(1.0)
-        + 0.0;
+    let requested = lua_number(attr(config, "activeConfigSet")).unwrap_or(1.0) + 0.0;
     let index = sets
         .iter()
         .position(|(seen, _)| seen.total_cmp(&requested).is_eq())
@@ -166,7 +166,7 @@ fn config_set(element: &Element) -> Result<LoadedSet, BuildError> {
             opaque.push(table.is_some());
             set.custom_mods.push(block);
         } else {
-            read_entry(child, &mut set)?;
+            read_entry(child, &mut set);
         }
     }
     let lone_text = matches!(opaque.as_slice(), [false]);
@@ -179,13 +179,13 @@ fn config_set(element: &Element) -> Result<LoadedSet, BuildError> {
 /// Reads an `Input` or `Placeholder` into `set`. As in PoB2, an entry with
 /// no name or no value is skipped, and one whose number Lua reads as nil removes the entry.
 // Behaviour reference: src/Classes/ConfigTab.lua Load § setInputAndPlaceholder @ 0ed218c5
-fn read_entry(entry: &Element, set: &mut ConfigSet) -> Result<(), BuildError> {
+fn read_entry(entry: &Element, set: &mut ConfigSet) {
     let name = attr(entry, "name");
-    let number = |element| lua_number(attr(entry, "number"), element, "number");
+    let number = lua_number(attr(entry, "number"));
     match (entry.name.as_str(), name) {
         ("Input", Some(name)) => {
             let value = if attr(entry, "number").is_some() {
-                number("Input")?.map(ConfigValue::Number)
+                number.map(ConfigValue::Number)
             } else if let Some(text) = attr(entry, "string") {
                 Some(ConfigValue::Text(input_text(name, text)))
             } else {
@@ -200,8 +200,7 @@ fn read_entry(entry: &Element, set: &mut ConfigSet) -> Result<(), BuildError> {
         }
         ("Placeholder", Some(name)) => {
             if attr(entry, "number").is_some() {
-                let value = number("Placeholder")?;
-                set_or_remove(&mut set.placeholders, name, value, true);
+                set_or_remove(&mut set.placeholders, name, number, true);
             } else if let Some(text) = attr(entry, "string") {
                 set.inputs
                     .insert(name.to_owned(), ConfigValue::Text(text.to_owned()));
@@ -209,7 +208,6 @@ fn read_entry(entry: &Element, set: &mut ConfigSet) -> Result<(), BuildError> {
         }
         _ => {}
     }
-    Ok(())
 }
 
 /// Stores `value` under `name`; a `None` value removes the entry when `clears` (Lua assigning

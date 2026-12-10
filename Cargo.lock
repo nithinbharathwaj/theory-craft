@@ -1134,6 +1134,7 @@ dependencies = [
  "base64",
  "flate2",
  "proptest",
+ "tc-core",
  "thiserror",
  "wasm-bindgen-test",
 ]
