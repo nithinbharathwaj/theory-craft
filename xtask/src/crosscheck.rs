@@ -9,6 +9,8 @@ mod regen;
 pub mod repro;
 pub mod run;
 
+pub(crate) use inventory::Inventory;
+
 use std::path::Path;
 
 use anyhow::{Result, ensure};
@@ -61,7 +63,16 @@ const HOST_PRODUCERS: &[HostProducer] = &[
         command: "data regen",
         run: crate::data::regen,
     },
+    HostProducer {
+        command: "trace aggregate",
+        run: trace_aggregate,
+    },
 ];
+
+/// `cargo xtask trace aggregate`: writes the writer map and the dispatch contract.
+fn trace_aggregate(root: &Path) -> Result<()> {
+    crate::trace_aggregate::run(root, &[])
+}
 
 /// `cargo xtask numerics-scan`: writes the numerics inventory.
 fn numerics_scan(root: &Path) -> Result<()> {
@@ -136,6 +147,10 @@ mod tests {
         ("crosscheck run", "reads the corpus, writes nothing"),
         ("model-roundtrip", "reads the dump"),
         ("data check", "generates the data in memory and compares"),
+        (
+            "trace aggregate --check",
+            "compares the writer map and dispatch contract without writing them",
+        ),
         ("guard", "reads git"),
         ("gate", "writes only the CI job files its flags name"),
     ];
