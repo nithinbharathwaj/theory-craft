@@ -640,7 +640,7 @@ M0-16 is independent.
 - **Scope:** `crates/build/src/model.rs`. An unsupported tree version gives an error diagnostic.
 - **Acceptance:** every M1 `build.xml` parses, with field assertions on 3 of them.
 
-### M1-12 · L1/L2 generators v0 (Lua) · **Done** (#TBD)
+### M1-12 · L1/L2 generators v0 (Lua) · **Done** (#116)
 
 - **Deps:** impl M0-10, M1-01; gate M1-16, M0-11. **Size:** S.
 - **Scope:** `gen_l1.lua` (tree `0_5` node stat lines plus M1 fixture custom mods, with
