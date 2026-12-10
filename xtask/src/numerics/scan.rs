@@ -20,6 +20,10 @@ const CONSTANTS: &[&str] = &["math.huge", "math.pi"];
 pub(crate) struct Uses {
     /// Every reference: calls, aliases and other values.
     pub(crate) references: u64,
+    /// The argument counts of calls whose arguments are all single values.
+    pub(crate) arities: BTreeSet<usize>,
+    /// The smallest count of a call whose last argument may expand (a call or `...`).
+    pub(crate) open_arity: Option<usize>,
 }
 
 /// What the scanned chunks use.
@@ -170,12 +174,21 @@ impl<'a> Scanner<'_, 'a> {
         (path, next)
     }
 
-    fn record(&mut self, path: &str) {
+    fn record(&mut self, path: &str, call: Option<(usize, bool)>) {
         if CONSTANTS.contains(&path) {
             return;
         }
         let uses = self.findings.functions.entry(path.to_owned()).or_default();
         uses.references += 1;
+        match call {
+            Some((arity, false)) => {
+                uses.arities.insert(arity);
+            }
+            Some((arity, true)) => {
+                uses.open_arity = Some(uses.open_arity.map_or(arity, |n| n.min(arity)));
+            }
+            None => {}
+        }
     }
 
     /// `local function f`, or `local a, b [= exprs]`.
@@ -208,7 +221,7 @@ impl<'a> Scanner<'_, 'a> {
         if let Some((paths, end)) = self.aliases(self.at) {
             for path in paths.iter().flatten() {
                 if !NAMESPACES.contains(&path.as_str()) {
-                    self.record(path);
+                    self.record(path, None);
                 }
             }
             for (i, name) in names.into_iter().enumerate() {
@@ -338,10 +351,100 @@ impl<'a> Scanner<'_, 'a> {
                 "`{name}`, which names {path}, is reassigned"
             );
         } else {
-            self.record(&path);
+            let call = self.call_arity(next)?;
+            self.record(&path, call);
         }
         self.at = next;
         Ok(())
+    }
+
+    /// The argument count of a call starting at `at` and whether its last argument may expand,
+    /// or `None` if no call starts there.
+    fn call_arity(&self, at: usize) -> Result<Option<(usize, bool)>> {
+        match self.kind(at) {
+            Some(Kind::Str | Kind::Symbol("{")) => Ok(Some((1, false))),
+            Some(Kind::Symbol("(")) => {
+                let close = self.matching(at)?;
+                if close == at + 1 {
+                    return Ok(Some((0, false)));
+                }
+                let mut commas = Vec::new();
+                let mut i = at + 1;
+                while i < close {
+                    if self.is(i, ",") {
+                        commas.push(i);
+                    }
+                    i = if self.opens(i) {
+                        self.matching(i)? + 1
+                    } else {
+                        i + 1
+                    };
+                }
+                let last = commas.last().map_or(at + 1, |c| c + 1);
+                Ok(Some((commas.len() + 1, self.expands(last, close)?)))
+            }
+            _ => Ok(None),
+        }
+    }
+
+    /// Whether the argument in `start..end` may produce several values: `...` or a call. A call
+    /// is a `(…)`, `{…}` or string that follows a name or a closing bracket inside the argument,
+    /// so a whole parenthesised argument is one value.
+    fn expands(&self, start: usize, end: usize) -> Result<bool> {
+        let last = end - 1;
+        if self.is(last, "...") {
+            return Ok(true);
+        }
+        let opener = match self.kind(last) {
+            Some(Kind::Symbol(")" | "}")) => self.opening(last, start)?,
+            Some(Kind::Str) => last,
+            _ => return Ok(false),
+        };
+        Ok(opener > start
+            && matches!(
+                self.kind(opener - 1),
+                Some(Kind::Name(_) | Kind::Symbol(")" | "]"))
+            ))
+    }
+
+    fn opens(&self, at: usize) -> bool {
+        matches!(self.kind(at), Some(Kind::Symbol("(" | "[" | "{")))
+    }
+
+    /// The index of the bracket closing the one at `at`.
+    fn matching(&self, at: usize) -> Result<usize> {
+        let mut depth = 0_usize;
+        for i in at..self.tokens.len() {
+            match self.kind(i) {
+                Some(Kind::Symbol("(" | "[" | "{")) => depth += 1,
+                Some(Kind::Symbol(")" | "]" | "}")) => {
+                    depth -= 1;
+                    if depth == 0 {
+                        return Ok(i);
+                    }
+                }
+                _ => {}
+            }
+        }
+        bail!("unclosed bracket")
+    }
+
+    /// The index of the bracket, at or after `floor`, that the one at `close` closes.
+    fn opening(&self, close: usize, floor: usize) -> Result<usize> {
+        let mut depth = 0_usize;
+        for i in (floor..=close).rev() {
+            match self.kind(i) {
+                Some(Kind::Symbol(")" | "]" | "}")) => depth += 1,
+                Some(Kind::Symbol("(" | "[" | "{")) => {
+                    depth -= 1;
+                    if depth == 0 {
+                        return Ok(i);
+                    }
+                }
+                _ => {}
+            }
+        }
+        bail!("unopened bracket")
     }
 
     fn symbol(&mut self, symbol: &'a str) -> Result<()> {
@@ -399,8 +502,10 @@ mod tests {
         try_scan(src).unwrap()
     }
 
-    fn references(findings: &Findings, name: &str) -> u64 {
-        findings.functions[name].references
+    fn arities(findings: &Findings, name: &str) -> (u64, Vec<usize>, Option<usize>) {
+        let uses = &findings.functions[name];
+        let arities = uses.arities.iter().copied().collect();
+        (uses.references, arities, uses.open_arity)
     }
 
     #[test]
@@ -417,8 +522,8 @@ mod tests {
             names,
             ["AND64", "bit.band", "math.floor", "math.sqrt", "tonumber"]
         );
-        assert_eq!(references(&findings, "math.floor"), 4);
-        assert_eq!(references(&findings, "AND64"), 2);
+        assert_eq!(arities(&findings, "math.floor"), (4, vec![1], None));
+        assert_eq!(arities(&findings, "AND64"), (2, vec![2], None));
     }
 
     #[test]
@@ -430,14 +535,33 @@ mod tests {
              if a then local m_floor; m_floor(1, 2, 3, 4, 5) else m_floor(4, 5, 6, 7) end\n\
              m_floor(9)",
         );
-        assert_eq!(references(&findings, "math.floor"), 3);
+        assert_eq!(arities(&findings, "math.floor"), (3, vec![1, 4], None));
     }
 
     #[test]
-    fn scan_chunk_values_are_recorded_and_constants_are_not() {
+    fn scan_chunk_call_forms_give_exact_or_open_arities() {
+        let cases: &[(&str, Vec<usize>, Option<usize>)] = &[
+            ("math.max()", vec![0], None),
+            ("math.max(a, b, c)", vec![3], None),
+            ("math.max(a, (g(b)))", vec![2], None),
+            ("math.max(a, f(b, c)[1])", vec![2], None),
+            ("math.max(a, t.f{b})", vec![], Some(2)),
+            ("math.max(a, g(b))", vec![], Some(2)),
+            ("math.max(...)", vec![], Some(1)),
+            ("math.max'1'", vec![1], None),
+            ("math.max{1}", vec![1], None),
+        ];
+        for (src, exact, open) in cases {
+            let (_, got, got_open) = arities(&scan(src), "math.max");
+            assert_eq!((&got, &got_open), (exact, open), "{src}");
+        }
+    }
+
+    #[test]
+    fn scan_chunk_values_and_constants_are_recorded_without_calls() {
         let findings =
             scan("local m_huge = math.huge\nlocal x = m_huge\nx = m_huge\nsort(t, math.min)");
-        assert_eq!(references(&findings, "math.min"), 1);
+        assert_eq!(arities(&findings, "math.min"), (1, vec![], None));
         assert!(!findings.functions.contains_key("math.huge"));
     }
 
@@ -461,7 +585,7 @@ mod tests {
     #[test]
     fn scan_chunk_lambda_body_is_scanned_like_any_expression() {
         let findings = scan("local t = { __index = |_, key| -> math.floor(key) }");
-        assert_eq!(references(&findings, "math.floor"), 1);
+        assert_eq!(arities(&findings, "math.floor"), (1, vec![1], None));
     }
 
     #[test]

@@ -1,6 +1,7 @@
-//! `cargo xtask numerics-scan`: reads PoB's calc sources at the pin as data and writes the
-//! inventory of the numeric functions and arithmetic operators they use
-//! (`tests/crosscheck/meta/numerics_inventory.toml`, docs/design/crosscheck.md §8.1).
+//! `cargo xtask numerics-scan`: reads PoB's calc sources at the pin as data, writes the inventory
+//! of numeric primitives they use (`tests/crosscheck/meta/numerics_inventory.toml`), and checks
+//! that the corpus written by `harness/lua/gen_numerics.lua` covers every inventoried function,
+//! call arity and operator (docs/design/crosscheck.md §8.1).
 
 mod lexer;
 mod operator;
@@ -10,15 +11,21 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::path::Path;
 
-use anyhow::{Context, Result, ensure};
-use serde::Serialize;
+use anyhow::{Context, Result, anyhow, ensure};
+use serde::{Deserialize, Serialize};
 
 use crate::pob::{self, PobLock};
 use operator::Operator;
-use scan::Findings;
+use scan::{Findings, Uses};
 
 /// The inventory, relative to the repository root.
 const INVENTORY: &str = "tests/crosscheck/meta/numerics_inventory.toml";
+/// The corpus directory, relative to the repository root.
+const CORPUS: &str = ".cache/harness/gen_numerics";
+/// The schema every corpus line must satisfy.
+const SCHEMA: &str = "tests/crosscheck/schema/l0-numerics.v1.json";
+/// The fewest corpus cases per function or operator.
+const MIN_CASES: u64 = 10_000;
 /// The sources scanned besides `Modules/Calc*.lua`, relative to PoB's `src/`.
 const SOURCES: &[&str] = &[
     "Classes/ModDB.lua",
@@ -28,7 +35,7 @@ const SOURCES: &[&str] = &[
     "Data/Global.lua",
 ];
 
-/// Scans the pinned PoB checkout and writes the inventory.
+/// Scans the pinned PoB checkout, writes the inventory and checks the corpus against it.
 pub fn run(root: &Path) -> Result<()> {
     let lock = PobLock::load(root)?;
     let checkout = lock.checkout(root);
@@ -63,6 +70,9 @@ pub fn run(root: &Path) -> Result<()> {
         inventory.functions.len(),
         inventory.operators.len()
     );
+    let corpus = Corpus::read(&root.join(CORPUS), &root.join(SCHEMA))?;
+    inventory.check(&corpus)?;
+    println!("numerics-scan: the corpus in {CORPUS} covers the inventory");
     Ok(())
 }
 
@@ -101,11 +111,15 @@ struct Inventory {
     operators: Vec<OperatorEntry>,
 }
 
-/// A primitive function and how often the sources refer to it.
+/// A primitive function: how often the sources refer to it, the argument counts of its calls, and
+/// the smallest count of a call whose last argument may expand.
 #[derive(Debug, Serialize)]
 struct FunctionEntry {
     name: String,
     references: u64,
+    arities: Vec<usize>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    min_open_arity: Option<usize>,
 }
 
 /// An operator and how often the sources use it.
@@ -128,9 +142,18 @@ impl Inventory {
         let functions = functions
             .into_iter()
             .filter(|(name, _)| !defined.contains(name))
-            .map(|(name, uses)| FunctionEntry {
-                name,
-                references: uses.references,
+            .map(|(name, uses)| {
+                let Uses {
+                    references,
+                    arities,
+                    open_arity,
+                } = uses;
+                FunctionEntry {
+                    name,
+                    references,
+                    arities: arities.into_iter().collect(),
+                    min_open_arity: open_arity,
+                }
             })
             .collect();
         let operators = operators
@@ -150,5 +173,208 @@ impl Inventory {
             functions,
             operators,
         }
+    }
+
+    /// Fails unless every function has at least [`MIN_CASES`] cases, a case for each of its call
+    /// arities and one for its smallest open arity or more, and every operator has at least
+    /// [`MIN_CASES`] cases of its arity.
+    fn check(&self, corpus: &Corpus) -> Result<()> {
+        let mut missing = Vec::new();
+        let functions = self.functions.iter().map(|f| {
+            let open = f.min_open_arity.map(|n| (n, usize::MAX));
+            let exact = f.arities.iter().map(|n| (*n, *n));
+            (f.name.as_str(), exact.chain(open).collect::<Vec<_>>())
+        });
+        let operators = self
+            .operators
+            .iter()
+            .map(|op| (op.name, vec![(op.arity, op.arity)]));
+        for (name, ranges) in functions.chain(operators) {
+            let cases = corpus.cases.get(name);
+            let total: u64 = cases.map_or(0, |c| c.values().sum());
+            if total < MIN_CASES {
+                missing.push(format!("{name}: {total} cases, want at least {MIN_CASES}"));
+            }
+            for (low, high) in ranges {
+                if cases.is_none_or(|c| c.range(low..=high).next().is_none()) {
+                    missing.push(format!("{name}: no case with {low} argument(s)"));
+                }
+            }
+        }
+        ensure!(
+            missing.is_empty(),
+            "the corpus misses inventoried primitives:\n  {}",
+            missing.join("\n  ")
+        );
+        Ok(())
+    }
+}
+
+/// Case counts per function name and argument count.
+#[derive(Debug, Default)]
+struct Corpus {
+    cases: BTreeMap<String, BTreeMap<usize, u64>>,
+}
+
+/// The part of a corpus line the coverage check reads.
+#[derive(Debug, Deserialize)]
+struct Case {
+    #[serde(rename = "fn")]
+    function: String,
+    args: Vec<serde_json::Value>,
+}
+
+impl Corpus {
+    /// Reads every `*.jsonl` file in `dir`, validating each line against `schema`.
+    fn read(dir: &Path, schema: &Path) -> Result<Self> {
+        let schema: serde_json::Value = serde_json::from_str(
+            &fs::read_to_string(schema).with_context(|| format!("reading {}", schema.display()))?,
+        )
+        .context("parsing the l0-numerics schema")?;
+        let validator = jsonschema::options()
+            .build(&schema)
+            .map_err(|err| anyhow!("compiling the l0-numerics schema: {err}"))?;
+        let entries = fs::read_dir(dir).with_context(|| {
+            format!(
+                "listing {}; run `cargo xtask harness run gen_numerics`",
+                dir.display()
+            )
+        })?;
+        let mut corpus = Self::default();
+        for entry in entries {
+            let path = entry?.path();
+            if path.extension().is_none_or(|ext| ext != "jsonl") {
+                continue;
+            }
+            let text =
+                fs::read_to_string(&path).with_context(|| format!("reading {}", path.display()))?;
+            for (n, line) in text.lines().enumerate() {
+                let at = || format!("{}:{}", path.display(), n + 1);
+                let value: serde_json::Value = serde_json::from_str(line).with_context(at)?;
+                if let Some(err) = validator.iter_errors(&value).next() {
+                    return Err(anyhow!("{err}").context(at()));
+                }
+                let case: Case = serde_json::from_value(value).with_context(at)?;
+                *corpus
+                    .cases
+                    .entry(case.function)
+                    .or_default()
+                    .entry(case.args.len())
+                    .or_default() += 1;
+            }
+        }
+        Ok(corpus)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn inventory() -> Inventory {
+        Inventory {
+            schema: "numerics-inventory.v1",
+            pob_commit: String::new(),
+            files: Vec::new(),
+            defined: Vec::new(),
+            functions: vec![FunctionEntry {
+                name: "math.max".to_owned(),
+                references: 1,
+                arities: vec![2],
+                min_open_arity: Some(3),
+            }],
+            operators: vec![OperatorEntry {
+                name: "op.unm",
+                symbol: "-",
+                arity: 1,
+                references: 1,
+            }],
+        }
+    }
+
+    type Rows<'a> = &'a [(&'a str, usize, u64)];
+
+    fn corpus(rows: Rows<'_>) -> Corpus {
+        let mut corpus = Corpus::default();
+        for (name, arity, count) in rows {
+            corpus
+                .cases
+                .entry((*name).to_owned())
+                .or_default()
+                .insert(*arity, *count);
+        }
+        corpus
+    }
+
+    #[test]
+    fn check_every_name_arity_and_case_count_covered_passes() {
+        let full = corpus(&[
+            ("math.max", 2, 5_000),
+            ("math.max", 8, 5_000),
+            ("op.unm", 1, 10_000),
+        ]);
+        assert!(inventory().check(&full).is_ok());
+    }
+
+    #[test]
+    fn check_gaps_in_the_corpus_are_each_reported() {
+        let cases: [(&str, Rows<'_>, &str); 4] = [
+            (
+                "missing operator",
+                &[("math.max", 2, 5_000), ("math.max", 3, 5_000)],
+                "op.unm: 0 cases",
+            ),
+            (
+                "too few cases",
+                &[
+                    ("math.max", 2, 5_000),
+                    ("math.max", 3, 4_999),
+                    ("op.unm", 1, 10_000),
+                ],
+                "math.max: 9999 cases",
+            ),
+            (
+                "missing exact arity",
+                &[("math.max", 3, 10_000), ("op.unm", 1, 10_000)],
+                "math.max: no case with 2 argument(s)",
+            ),
+            (
+                "open arity below its minimum",
+                &[
+                    ("math.max", 1, 5_000),
+                    ("math.max", 2, 5_000),
+                    ("op.unm", 1, 10_000),
+                ],
+                "math.max: no case with 3 argument(s)",
+            ),
+        ];
+        for (why, rows, want) in cases {
+            let err = inventory().check(&corpus(rows)).unwrap_err().to_string();
+            assert!(err.contains(want), "{why}: {err}");
+        }
+    }
+
+    fn read_one(line: &str) -> Result<Corpus> {
+        let dir = tempfile::TempDir::new()?;
+        fs::write(dir.path().join("x.jsonl"), format!("{line}\n"))?;
+        fs::write(dir.path().join("notes.txt"), "not a case\n")?;
+        let schema = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("..")
+            .join(SCHEMA);
+        Corpus::read(dir.path(), &schema)
+    }
+
+    #[test]
+    fn corpus_read_valid_lines_are_counted_by_name_and_arity() {
+        let line = r#"{"args":[{"t":"str","v":"1"},{"t":"f64","v":"4030000000000000"}],"fn":"tonumber","id":"tonumber#000001","results":[{"t":"nil"}]}"#;
+        let corpus = read_one(line).unwrap();
+        assert_eq!(corpus.cases["tonumber"], BTreeMap::from([(2, 1)]));
+    }
+
+    #[test]
+    fn corpus_read_line_breaking_the_schema_is_an_error() {
+        let zero_with_finite_class = r#"{"args":[{"t":"f64","v":"0000000000000000"}],"fn":"math.abs","id":"math.abs#000001","results":[{"class":"finite","t":"f64","v":"0000000000000000"}]}"#;
+        let err = read_one(zero_with_finite_class).unwrap_err();
+        assert!(format!("{err:#}").contains("x.jsonl:1"), "{err:#}");
     }
 }

@@ -46,3 +46,10 @@ kind = "container"
 script = "gen_numerics"
 outputs = [".cache/harness/gen_numerics/"]
 since = "M0-14"
+
+[[producer]]
+name = "numerics-inventory"
+kind = "host"
+command = "numerics-scan"
+outputs = ["tests/crosscheck/meta/numerics_inventory.toml"]
+since = "M0-14"
