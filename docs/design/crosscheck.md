@@ -607,9 +607,9 @@ name = "M1-19"
 mode = ["oracle"]
 fixtures = ["life-inc-from-tree-warrior-l50", "empty-warrior-l1"]
 actors = ["player"]
-keys = ["/Life", "/Mana", "/Spirit", "/LifeUnreserved", "/ManaUnreserved"]
-exact_keys = ["/ChaosInoculation"]
-absent_keys = ["/Minion"]
+keys = ["/LifeUnreserved", "/ManaUnreserved"]
+exact_keys = ["/Life", "/Mana", "/Spirit", "/LifeHasOverride"]
+absent_keys = ["/Minion", "/ChaosInoculation"]
 setup_mods = true
 ```
 
@@ -642,7 +642,10 @@ Schema `slice.v1`. Any field not listed here is an error.
 - A slice is exactly one of the two forms.
 - Keys are explicit typed paths. Globs are expanded when the slice is created; the file stores the
   expansion.
-- `exact_keys` are discrete outputs: bools, strings, counts, flags. They are compared exactly.
+- `exact_keys` are discrete outputs: bools, strings, counts, flags, and values PoB rounds or
+  floors to integers (Life, Mana, Spirit, attributes, the primary defences). They are compared
+  exactly. Resistances stay in `keys`, under the tolerance comparison: PoB can write them as −0
+  (through `modf`), which an exact comparison would tell apart from 0.
 - `absent_keys` must be absent in **both** PoB and our output for every listed fixture. The slice
   generator checks that PoB omits them; a key PoB writes cannot be listed. An absent key that names
   a table (`/Minion`) means that no path under it may exist.
