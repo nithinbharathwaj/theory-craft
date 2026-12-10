@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "golden-mods.v1: golden/<level>/<id>/mods.json, the layered ModDBs after calcs.initEnv (docs/design/crosscheck.md §5.2)",
+  "title": "golden-mods.v1: golden/<level>/<id>/mods.json, the layered ModDBs after calcs.initEnv, not after calcs.perform; no minion in v1 (docs/design/crosscheck.md §5.2)",
   "type": "object",
   "additionalProperties": false,
   "required": ["schema", "input", "actors"],
@@ -22,8 +22,7 @@
       "required": ["player", "enemy"],
       "properties": {
         "player": { "$ref": "#/$defs/actor" },
-        "enemy": { "$ref": "#/$defs/actor" },
-        "minion": { "$ref": "#/$defs/actor" }
+        "enemy": { "$ref": "#/$defs/actor" }
       }
     }
   },
