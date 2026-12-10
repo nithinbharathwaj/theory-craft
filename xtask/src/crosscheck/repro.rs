@@ -292,15 +292,33 @@ fn create_dir_like(src: &Path, dest: &Path) -> Result<()> {
 /// Copies the directory `src` to the new `dest`; anything but directories and regular files is
 /// refused.
 fn copy_tree(src: &Path, dest: &Path) -> Result<()> {
+    copy_tree_with(src, dest, false, &|from, to| fs::copy(from, to).map(drop))
+}
+
+/// [`copy_tree`] through `copy`. `in_git` says whether `src` lies in a `.git` directory, whose
+/// `*.lock` files are skipped: a concurrent `git status` (as in `pob::verify`) creates and removes
+/// `index.lock`. A file that disappears before it is copied is skipped too.
+fn copy_tree_with(
+    src: &Path,
+    dest: &Path,
+    in_git: bool,
+    copy: &dyn Fn(&Path, &Path) -> std::io::Result<()>,
+) -> Result<()> {
     create_dir_like(src, dest)?;
     for entry in fs::read_dir(src).with_context(|| format!("listing {}", src.display()))? {
         let entry = entry?;
-        let (from, to) = (entry.path(), dest.join(entry.file_name()));
+        let name = entry.file_name();
+        let (from, to) = (entry.path(), dest.join(&name));
         let kind = entry.file_type()?;
         if kind.is_dir() {
-            copy_tree(&from, &to)?;
+            copy_tree_with(&from, &to, in_git || name == ".git", copy)?;
+        } else if in_git && Path::new(&name).extension() == Some(OsStr::new("lock")) {
+            continue;
         } else if kind.is_file() {
-            fs::copy(&from, &to).with_context(|| format!("copying {}", from.display()))?;
+            match copy(&from, &to) {
+                Err(err) if err.kind() == ErrorKind::NotFound => {}
+                copied => copied.with_context(|| format!("copying {}", from.display()))?,
+            }
         } else {
             bail!("{} is not a directory or regular file", from.display());
         }
@@ -487,6 +505,41 @@ mod tests {
     use super::*;
     use crate::crosscheck::{HOST_PRODUCERS, HostProducer};
     use crate::git::tests::{git, repo, scratch};
+
+    #[test]
+    fn copy_tree_skips_git_locks_and_files_that_vanish_before_the_copy() {
+        let dir = scratch("copy-tree");
+        let src = dir.path().join("src");
+        for (rel, text) in [
+            ("a.txt", "a"),
+            ("gone.txt", "g"),
+            ("x.lock", "kept outside .git"),
+            (".git/HEAD", "ref"),
+            (".git/index.lock", "lock"),
+            (".git/refs/heads/main.lock", "lock"),
+        ] {
+            fs::create_dir_all(src.join(rel).parent().unwrap()).unwrap();
+            fs::write(src.join(rel), text).unwrap();
+        }
+        let dest = dir.path().join("dest");
+        let vanishing = |from: &Path, to: &Path| {
+            if from.ends_with("gone.txt") {
+                return Err(std::io::Error::from(ErrorKind::NotFound));
+            }
+            fs::copy(from, to).map(drop)
+        };
+        copy_tree_with(&src, &dest, false, &vanishing).unwrap();
+        assert_eq!(fs::read_to_string(dest.join("a.txt")).unwrap(), "a");
+        assert_eq!(fs::read_to_string(dest.join(".git/HEAD")).unwrap(), "ref");
+        assert!(dest.join("x.lock").exists());
+        assert!(!dest.join("gone.txt").exists());
+        assert!(!dest.join(".git/index.lock").exists());
+        assert!(!dest.join(".git/refs/heads/main.lock").exists());
+
+        let failing = |_: &Path, _: &Path| Err(std::io::Error::from(ErrorKind::PermissionDenied));
+        let err = copy_tree_with(&src, &dir.path().join("dest2"), false, &failing).unwrap_err();
+        assert!(format!("{err:#}").contains("copying"), "{err:#}");
+    }
 
     fn producer(name: &str, source: Source, outputs: &[&str]) -> Producer {
         Producer {
