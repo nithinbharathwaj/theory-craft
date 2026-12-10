@@ -292,6 +292,10 @@ impl World {
         self.stores.get_mut(id.0).ok_or(Error::UnknownStore)
     }
 
+    pub(crate) fn output(&self, actor: ActorId) -> Result<&Map<OutputName, f64>, Error> {
+        Ok(&self.actor(actor)?.output)
+    }
+
     fn actor(&self, id: ActorId) -> Result<&Actor, Error> {
         self.actors.get(id.0).ok_or(Error::UnknownActor)
     }

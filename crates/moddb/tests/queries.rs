@@ -5,8 +5,13 @@
 #![allow(clippy::unwrap_used, clippy::panic)]
 
 use tc_core::canon;
-use tc_core::model::{KeywordFlags, ModFlags, ModKind, ModName, ModValue, Modifier};
-use tc_moddb::{Error, KindFilter, Operation, Precision, QueryCfg, StoreClass, StoreId, World};
+use tc_core::model::{
+    KeywordFlags, ModFlags, ModKind, ModName, ModValue, Modifier, OutputName, VarId,
+};
+use tc_moddb::calc::calc_val;
+use tc_moddb::{
+    Error, KindFilter, ModLookup, Operation, Precision, QueryCfg, StoreClass, StoreId, World,
+};
 
 use StoreClass::{ModDb, ModList};
 
@@ -174,6 +179,38 @@ fn sum_coerces_numeral_strings_and_rejects_other_values() {
 }
 
 #[test]
+fn flag_stops_at_the_first_true_value_before_a_crash_case() {
+    let mut chain = Chain::new(&[ModList]);
+    chain
+        .add(0, "Onslaught FLAG false Tree:1")
+        .add(0, "Onslaught FLAG true Tree:2");
+    chain
+        .add(0, "Onslaught FLAG true")
+        .add(0, "Phasing FLAG true");
+    let flag = |names| {
+        chain
+            .world
+            .flag(chain.leaf(), &sourced("Tree"), &mod_names(names))
+    };
+    assert_eq!(flag(&["Onslaught"]), Ok(true));
+    assert_eq!(flag(&["Phasing"]), Err(Error::SourcelessMod));
+}
+
+#[test]
+fn flag_ignores_the_source_only_in_a_mod_db() {
+    let mut chain = Chain::new(&[ModDb, ModList]);
+    chain.add(0, "Onslaught FLAG true Item:1");
+    let mut cfg = sourced("Tree");
+    cfg.ignore_source_in_conditions = true;
+    let flag = |chain: &Chain, at| chain.world.flag(at, &cfg, &mod_names(&["Onslaught"]));
+    assert_eq!(flag(&chain, chain.stores[0]), Ok(true));
+    chain
+        .add(1, "Onslaught FLAG true Item:1")
+        .add(1, "Onslaught FLAG true");
+    assert_eq!(flag(&chain, chain.leaf()), Err(Error::SourcelessMod));
+}
+
+#[test]
 fn more_keeps_the_highest_precision_for_later_names() {
     let mut chain = Chain::new(&[ModDb]);
     chain
@@ -226,6 +263,125 @@ fn tabulate_drops_false_and_zero_values_except_zero_overrides() {
 }
 
 #[test]
+fn max_ignores_non_positive_values_and_rejects_strings() {
+    let mut chain = Chain::new(&[ModDb]);
+    let max = |chain: &Chain| chain.world.max(chain.leaf(), &none(), &mod_names(&["Cap"]));
+    chain.add(0, "Cap MAX -3");
+    assert_eq!(max(&chain), Ok(None));
+    chain.add(0, "Cap MAX 4").add(0, "Cap MAX 2");
+    assert_eq!(max(&chain), Ok(Some(4.0)));
+    chain.add(0, r#"Cap MAX "5""#);
+    assert_eq!(max(&chain), Err(not_a_number(Operation::Max)));
+}
+
+#[test]
+fn condition_gives_true_false_or_nil_as_pob_does() {
+    let mut chain = Chain::new(&[ModDb; 2]);
+    let var = VarId::from_pob("Shocked");
+    let condition = |chain: &Chain, cfg: &QueryCfg, lookup| {
+        chain.world.condition(chain.leaf(), &var, cfg, lookup)
+    };
+    assert_eq!(condition(&chain, &none(), ModLookup::VarsAndMods), Ok(None));
+    assert_eq!(
+        condition(&chain, &none(), ModLookup::VarsOnly),
+        Ok(Some(false))
+    );
+    chain.add(1, "Condition:Shocked FLAG true");
+    assert_eq!(
+        condition(&chain, &none(), ModLookup::VarsAndMods),
+        Ok(Some(true))
+    );
+    assert_eq!(
+        condition(&chain, &none(), ModLookup::VarsOnly),
+        Ok(Some(false))
+    );
+    chain
+        .world
+        .set_condition(chain.stores[0], var.clone(), true)
+        .unwrap();
+    assert_eq!(
+        condition(&chain, &none(), ModLookup::VarsOnly),
+        Ok(Some(true))
+    );
+    let mut overridden = none();
+    overridden.override_condition(var.clone(), false);
+    assert_eq!(
+        condition(&chain, &overridden, ModLookup::VarsOnly),
+        Ok(Some(false))
+    );
+}
+
+#[test]
+fn multiplier_adds_own_inherited_and_mod_values_unless_overridden() {
+    let mut chain = Chain::new(&[ModDb; 2]);
+    let multiplier = |chain: &Chain, var: &str, lookup| {
+        chain
+            .world
+            .multiplier(chain.leaf(), &VarId::from_pob(var), &none(), lookup)
+    };
+    chain
+        .world
+        .set_multiplier(chain.stores[1], VarId::from_pob("Frenzy"), 1.0)
+        .unwrap();
+    chain
+        .world
+        .set_multiplier(chain.stores[0], VarId::from_pob("Frenzy"), 2.0)
+        .unwrap();
+    chain.add(0, "Multiplier:Frenzy BASE 4");
+    assert_eq!(
+        multiplier(&chain, "Frenzy", ModLookup::VarsAndMods),
+        Ok(7.0)
+    );
+    assert_eq!(multiplier(&chain, "Frenzy", ModLookup::VarsOnly), Ok(3.0));
+    chain
+        .add(1, "Multiplier:Frenzy OVERRIDE 9")
+        .add(0, r#"Multiplier:Power OVERRIDE "9""#);
+    assert_eq!(
+        multiplier(&chain, "Frenzy", ModLookup::VarsAndMods),
+        Ok(9.0)
+    );
+    let power = multiplier(&chain, "Power", ModLookup::VarsAndMods);
+    assert_eq!(power, Err(not_a_number(Operation::Multiplier)));
+}
+
+#[test]
+fn stat_reads_output_then_skill_stats_and_fails_on_skill_state_stats() {
+    let mut world = World::new(Precision::new(1).unwrap());
+    let actor = world.add_actor();
+    let db = world.add_store(actor, ModDb).unwrap();
+    let stat = |name: &str| OutputName::from_pob(name);
+    let mut cfg = none();
+    cfg.set_skill_stat(stat("Str"), 5.0);
+    world.set_stat(actor, stat("Life"), 80.0).unwrap();
+    let cases = [("Life", Ok(80.0)), ("Str", Ok(5.0)), ("Dex", Ok(0.0))];
+    for (name, want) in cases
+        .into_iter()
+        .chain([("LifeReservedPercent", Err(Error::SkillStateStat))])
+    {
+        assert_eq!(world.stat(db, &stat(name), &cfg), want, "{name}");
+    }
+    world.set_stat(actor, stat("Mana"), 0.0).unwrap();
+    assert_eq!(world.stat(db, &stat("ManaReservedPercent"), &cfg), Ok(0.0));
+}
+
+#[test]
+fn queries_fail_closed_on_tags_and_more_than_eight_names() {
+    let mut chain = Chain::new(&[ModDb]);
+    let tagged = r##"{"#1":{"type":"Condition","var":"X"},"flags":0,"keywordFlags":0,"name":"Life","type":"BASE","value":1}"##;
+    let tagged = Modifier::try_from(&canon::decode(tagged.as_bytes()).unwrap()).unwrap();
+    chain.world.add_mod(chain.leaf(), tagged.clone()).unwrap();
+    let has_mod = |names: &[&str]| {
+        chain
+            .world
+            .has_mod(chain.leaf(), ModKind::Base, &none(), &mod_names(names))
+    };
+    assert_eq!(chain.sum(&none(), &["Life"]), Err(Error::TaggedMod));
+    assert_eq!(chain.world.eval_mod(&tagged), Err(Error::TaggedMod));
+    assert_eq!(has_mod(&["Life"]), Ok(true));
+    assert_eq!(has_mod(&["Life"; 9]), Err(Error::TooManyNames { count: 9 }));
+}
+
+#[test]
 fn flags_drop_bit_53_and_keywords_honour_match_all() {
     let cases = [
         ("bit 53 never matches", 1 << 53, 0, 1 << 53, 0, false),
@@ -263,4 +419,17 @@ fn flags_drop_bit_53_and_keywords_honour_match_all() {
             "{case}"
         );
     }
+}
+
+#[test]
+fn calc_val_of_a_zero_base_is_positive_zero() {
+    let mut chain = Chain::new(&[ModDb]);
+    chain
+        .add(0, r#"Life BASE {"$f":"-0"}"#)
+        .add(0, "Life INC 50");
+    let life = name("Life");
+    let val = |chain: &Chain| calc_val(&chain.world, chain.leaf(), &life, &none());
+    assert_eq!(val(&chain).unwrap().to_bits(), 0);
+    chain.add(0, "Life BASE 10");
+    assert_eq!(val(&chain), Ok(15.0));
 }

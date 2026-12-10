@@ -38,6 +38,9 @@ pub enum Error {
     /// A mod has tags, which this crate does not evaluate yet (PLAN M1-08).
     #[error("tagged mods are not evaluated yet")]
     TaggedMod,
+    /// A stat PoB derives from skill state, which this crate does not hold.
+    #[error("stat needs skill state")]
+    SkillStateStat,
     /// A rounding precision above 22 digits, where powers of ten stop being exact.
     #[error("precision of {digits} digits is over 22")]
     Precision {
@@ -56,6 +59,12 @@ pub enum Operation {
     /// Multiplying values in `More`.
     #[error("More")]
     More,
+    /// Comparing values in `Max`.
+    #[error("Max")]
+    Max,
+    /// Reading an `OVERRIDE` multiplier in `GetMultiplier`.
+    #[error("GetMultiplier")]
+    Multiplier,
     /// Scaling a value in `ScaleAddMod`.
     #[error("ScaleAddMod")]
     Scale,

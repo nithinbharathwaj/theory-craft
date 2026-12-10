@@ -1,5 +1,5 @@
 //! ModDB storage with PoB-exact query semantics, actor links and routing, and the ModDB-backed
-//! calculation adapters (`calc_val`, `calc_mod`).
+//! calculation adapters ([`calc::calc_val`], [`calc::calc_mod`]).
 //!
 //! Knows nothing about stages, skills or the UI.
 //!
@@ -32,6 +32,7 @@
 
 #![deny(clippy::indexing_slicing)]
 
+pub mod calc;
 mod error;
 mod query;
 mod scale;
@@ -40,7 +41,7 @@ mod value;
 mod world;
 
 pub use error::{Error, Operation};
-pub use query::{KindFilter, QueryCfg, Tabulated};
+pub use query::{KindFilter, ModLookup, QueryCfg, Tabulated};
 pub use scale::{Precision, Rounding};
 pub use store::StoreClass;
 pub use world::{ActorId, StoreId, World};

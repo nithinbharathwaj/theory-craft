@@ -3,10 +3,12 @@
 
 use std::iter;
 
-use tc_core::model::{KeywordFlags, ModFlags, ModKind, ModName, ModValue, Modifier};
+use tc_core::model::{
+    KeywordFlags, ModFlags, ModKind, ModName, ModValue, Modifier, OutputName, VarId,
+};
 
 use crate::scale::{power_of_ten, round_to_hundredths};
-use crate::store::{EntryRef, Store, StoreClass};
+use crate::store::{EntryRef, Map, Store, StoreClass};
 use crate::value::{arithmetic, lua_eq, truthy};
 use crate::{Error, Operation, StoreId, World};
 
@@ -26,6 +28,11 @@ pub struct QueryCfg {
     /// A source category, or for a ModDB's `Sum` a whole source, that mods must come from
     /// (`cfg.source`).
     pub source: Option<String>,
+    /// Whether a ModDB's `Flag`, and so `GetCondition`, ignores [`source`](Self::source)
+    /// (`cfg.ignoreSourceInCheckConditions`). A ModList never does.
+    pub ignore_source_in_conditions: bool,
+    override_conditions: Map<VarId, bool>,
+    skill_stats: Map<OutputName, f64>,
 }
 
 impl Default for QueryCfg {
@@ -34,7 +41,22 @@ impl Default for QueryCfg {
             flags: ModFlags::empty(),
             keyword_flags: KeywordFlags::empty(),
             source: None,
+            ignore_source_in_conditions: false,
+            override_conditions: Map::default(),
+            skill_stats: Map::default(),
         }
+    }
+}
+
+impl QueryCfg {
+    /// Makes `GetCondition` answer `value` for `var` (`cfg.overrideCond`).
+    pub fn override_condition(&mut self, var: VarId, value: bool) {
+        self.override_conditions.insert(var, value);
+    }
+
+    /// Gives `GetStat` a value for `stat` when the actor has none (`cfg.skillStats`).
+    pub fn set_skill_stat(&mut self, stat: OutputName, value: f64) {
+        self.skill_stats.insert(stat, value);
     }
 }
 
@@ -45,6 +67,15 @@ pub enum KindFilter {
     Any,
     /// Only this type.
     Only(ModKind),
+}
+
+/// Whether `GetCondition` and `GetMultiplier` read mods, or only stored values (PoB's `noMod`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ModLookup {
+    /// Stored values and mods (`noMod` unset).
+    VarsAndMods,
+    /// Stored values only (`noMod` set).
+    VarsOnly,
 }
 
 /// One row of [`World::tabulate`].
@@ -66,6 +97,8 @@ enum SourceRule {
     /// A ModDB's `Sum`: the category or the whole source may equal the filter, and a mod
     /// without a source does not match.
     CategoryOrWhole,
+    /// A ModDB's `Flag` under `ignoreSourceInCheckConditions`: the source is not compared.
+    Unchecked,
 }
 
 /// What one query visits: a type, the cfg, and the source rule each store class applies.
@@ -120,6 +153,7 @@ impl Filter<'_> {
             return Ok(true);
         };
         match (rule, &modifier.source) {
+            (SourceRule::Unchecked, _) => Ok(true),
             (SourceRule::CategoryOrWhole, None) => Ok(false),
             (SourceRule::Category, None) => Err(Error::SourcelessMod),
             (SourceRule::CategoryOrWhole, Some(source)) => {
@@ -292,6 +326,80 @@ impl World {
         }
     }
 
+    /// Whether a FLAG mod named `names` has a true value (PoB's `Flag`, which gives `nil` for
+    /// `false`). Stops at the first.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::SourcelessMod`] when a source filter meets a sourceless mod before a true one,
+    /// unless a ModDB ignores the source; [`Error::TooManyNames`]; [`Error::TaggedMod`];
+    /// [`Error::UnknownStore`].
+    // Behaviour reference: Classes/ModDB.lua FlagInternal, FlagInternalMulti; Classes/ModList.lua
+    // FlagInternal, FlagInternalMulti @ 0ed218c5
+    pub fn flag(&self, store: StoreId, cfg: &QueryCfg, names: &[ModName]) -> Result<bool, Error> {
+        let filter = Filter {
+            rule: |class, cfg| match class {
+                StoreClass::ModDb if cfg.ignore_source_in_conditions => SourceRule::Unchecked,
+                StoreClass::ModDb | StoreClass::ModList => SourceRule::Category,
+            },
+            ..Filter::new(KindFilter::Only(ModKind::Flag), cfg)
+        };
+        for entry in self.matching(store, names, &filter)? {
+            if truthy(self.evaluate(entry?.modifier)?) {
+                return Ok(true);
+            }
+        }
+        Ok(false)
+    }
+
+    /// The first true value of an OVERRIDE mod named `names` (PoB's `Override`).
+    ///
+    /// # Errors
+    ///
+    /// [`Error::SourcelessMod`] when a source filter meets a sourceless mod before a value;
+    /// [`Error::TooManyNames`]; [`Error::TaggedMod`]; [`Error::UnknownStore`].
+    // Behaviour reference: Classes/ModDB.lua OverrideInternal, OverrideInternalMulti;
+    // Classes/ModList.lua OverrideInternal, OverrideInternalMulti @ 0ed218c5
+    pub fn override_value(
+        &self,
+        store: StoreId,
+        cfg: &QueryCfg,
+        names: &[ModName],
+    ) -> Result<Option<&ModValue>, Error> {
+        let filter = Filter::new(KindFilter::Only(ModKind::Override), cfg);
+        for entry in self.matching(store, names, &filter)? {
+            let value = self.evaluate(entry?.modifier)?;
+            if truthy(value) {
+                return Ok(Some(value));
+            }
+        }
+        Ok(None)
+    }
+
+    /// The true values of the LIST mods named `names`, in traversal order (PoB's `List`).
+    ///
+    /// # Errors
+    ///
+    /// As [`override_value`](Self::override_value), for any visited mod.
+    // Behaviour reference: Classes/ModDB.lua ListInternal, ListInternalMulti; Classes/ModList.lua
+    // ListInternal, ListInternalMulti @ 0ed218c5
+    pub fn list(
+        &self,
+        store: StoreId,
+        cfg: &QueryCfg,
+        names: &[ModName],
+    ) -> Result<Vec<&ModValue>, Error> {
+        let filter = Filter::new(KindFilter::Only(ModKind::List), cfg);
+        let mut values = Vec::new();
+        for entry in self.matching(store, names, &filter)? {
+            let value = self.evaluate(entry?.modifier)?;
+            if truthy(value) {
+                values.push(value);
+            }
+        }
+        Ok(values)
+    }
+
     /// The mods named `names` of the types `kinds` with their values, in traversal order (PoB's
     /// `Tabulate`). A `false` value is left out, and so is a zero value unless the mod is an
     /// OVERRIDE.
@@ -324,6 +432,165 @@ impl World {
             }
         }
         Ok(rows)
+    }
+
+    /// The largest positive value of the MAX mods named `names` (PoB's `Max`); `None` when no
+    /// value is above zero.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::NotANumber`] for a tabulated value that is not a number, which PoB cannot
+    /// compare; otherwise as [`tabulate`](Self::tabulate).
+    // Behaviour reference: Classes/ModStore.lua ModStoreClass:Max @ 0ed218c5
+    pub fn max(
+        &self,
+        store: StoreId,
+        cfg: &QueryCfg,
+        names: &[ModName],
+    ) -> Result<Option<f64>, Error> {
+        let mut max = None;
+        for row in self.tabulate(store, KindFilter::Only(ModKind::Max), cfg, names)? {
+            let &ModValue::Number(value) = self.evaluate(row.modifier)? else {
+                return Err(Error::NotANumber {
+                    operation: Operation::Max,
+                });
+            };
+            if value > max.unwrap_or(0.0) {
+                max = Some(value);
+            }
+        }
+        Ok(max)
+    }
+
+    /// Whether any `kind` mod is named `names`, whatever its value or tags (PoB's `HasMod`).
+    ///
+    /// # Errors
+    ///
+    /// [`Error::SourcelessMod`] when a source filter meets a sourceless mod before a match;
+    /// [`Error::TooManyNames`]; [`Error::UnknownStore`].
+    // Behaviour reference: Classes/ModDB.lua HasModInternal, HasModInternalMulti;
+    // Classes/ModList.lua HasModInternal, HasModInternalMulti @ 0ed218c5
+    pub fn has_mod(
+        &self,
+        store: StoreId,
+        kind: ModKind,
+        cfg: &QueryCfg,
+        names: &[ModName],
+    ) -> Result<bool, Error> {
+        let filter = Filter::new(KindFilter::Only(kind), cfg);
+        let first = self.matching(store, names, &filter)?.next();
+        Ok(first.transpose()?.is_some())
+    }
+
+    /// The condition `var` (PoB's `GetCondition`): `cfg`'s override if it has one; else true if
+    /// the store or an ancestor holds it true or, under [`ModLookup::VarsAndMods`], a
+    /// `Condition:<var>` flag is set. Otherwise `Some(false)` under [`ModLookup::VarsOnly`] and
+    /// `None` (PoB's `nil`) under [`ModLookup::VarsAndMods`].
+    ///
+    /// # Errors
+    ///
+    /// As [`flag`](Self::flag).
+    // Behaviour reference: Classes/ModStore.lua ModStoreClass:GetCondition @ 0ed218c5
+    pub fn condition(
+        &self,
+        store: StoreId,
+        var: &VarId,
+        cfg: &QueryCfg,
+        lookup: ModLookup,
+    ) -> Result<Option<bool>, Error> {
+        if let Some(&value) = cfg.override_conditions.get(var) {
+            return Ok(Some(value));
+        }
+        let current = self.store(store)?;
+        if current.conditions.get(var) == Some(&true) {
+            return Ok(Some(true));
+        }
+        if let Some(parent) = current.parent
+            && self.condition(parent, var, cfg, ModLookup::VarsOnly)? == Some(true)
+        {
+            return Ok(Some(true));
+        }
+        match lookup {
+            ModLookup::VarsOnly => Ok(Some(false)),
+            ModLookup::VarsAndMods => {
+                let name = [ModName::Condition(var.clone())];
+                Ok(self.flag(store, cfg, &name)?.then_some(true))
+            }
+        }
+    }
+
+    /// The multiplier `var` (PoB's `GetMultiplier`): under [`ModLookup::VarsAndMods`], an
+    /// OVERRIDE `Multiplier:<var>` mod's value if there is one; otherwise the store's own value,
+    /// plus the ancestors' own values, plus (under [`ModLookup::VarsAndMods`]) the
+    /// `Multiplier:<var>` BASE sum, added in that order.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::NotANumber`] for an override that is not a number; otherwise as
+    /// [`sum`](Self::sum) and [`override_value`](Self::override_value).
+    // Behaviour reference: Classes/ModStore.lua ModStoreClass:GetMultiplier @ 0ed218c5
+    pub fn multiplier(
+        &self,
+        store: StoreId,
+        var: &VarId,
+        cfg: &QueryCfg,
+        lookup: ModLookup,
+    ) -> Result<f64, Error> {
+        let name = [ModName::Multiplier(var.clone())];
+        if lookup == ModLookup::VarsAndMods
+            && let Some(value) = self.override_value(store, cfg, &name)?
+        {
+            return match value {
+                ModValue::Number(x) => Ok(*x),
+                _ => Err(Error::NotANumber {
+                    operation: Operation::Multiplier,
+                }),
+            };
+        }
+        let current = self.store(store)?;
+        let own = current.multipliers.get(var).copied().unwrap_or(0.0);
+        let inherited = match current.parent {
+            Some(parent) => self.multiplier(parent, var, cfg, ModLookup::VarsOnly)?,
+            None => 0.0,
+        };
+        let from_mods = match lookup {
+            ModLookup::VarsAndMods => self.sum(store, ModKind::Base, cfg, &name)?,
+            ModLookup::VarsOnly => 0.0,
+        };
+        Ok(own + inherited + from_mods)
+    }
+
+    /// The output stat `stat` of the store's actor, else `cfg`'s skill stat, else 0 (PoB's
+    /// `GetStat`).
+    ///
+    /// # Errors
+    ///
+    /// [`Error::SkillStateStat`] for the stats PoB derives from skill state: the reserved
+    /// percentages of a non-zero pool, and an unreserved NaN mana without a mana stat.
+    /// [`Error::UnknownStore`].
+    // Behaviour reference: Classes/ModStore.lua ModStoreClass:GetStat @ 0ed218c5
+    pub fn stat(&self, store: StoreId, stat: &OutputName, cfg: &QueryCfg) -> Result<f64, Error> {
+        let output = self.output(self.store(store)?.actor)?;
+        let read = |name: &str| output.get(&OutputName::from_pob(name)).copied();
+        let pool = match stat.pob_name() {
+            "ManaReservedPercent" => Some("Mana"),
+            "LifeReservedPercent" => Some("Life"),
+            "ManaUnreserved" if output.get(stat).is_some_and(|x| x.is_nan()) => {
+                return read("Mana").ok_or(Error::SkillStateStat);
+            }
+            _ => None,
+        };
+        if let Some(pool) = pool {
+            return match read(pool) {
+                Some(total) if lua_eq(total, 0.0) => Ok(0.0),
+                _ => Err(Error::SkillStateStat),
+            };
+        }
+        Ok(output
+            .get(stat)
+            .or_else(|| cfg.skill_stats.get(stat))
+            .copied()
+            .unwrap_or(0.0))
     }
 
     /// The value PoB's `EvalMod` gives `modifier`: for an untagged mod, its value.
