@@ -559,14 +559,14 @@ M0-16 is independent.
     entry and zero in another, and nested `MainHand` tables; a planted index swap is detected;
   - `codegen --check` exits clean.
 
-### M1-04 · L0 helpers corpus and runner · **Done** (#74, #TBD)
+### M1-04 · L0 helpers corpus and runner · **Done** (#74, #117)
 
 - **Deps:** impl M0-14. **Size:** S.
 - **Scope:** add the `Common.lua` helpers (`round`, `floor`, `roundSymmetric`, `floorSymmetric`,
   `floor_b`) to the numerics generator (hex form), plus the L0 runner wiring.
 - **Acceptance:** the corpus is deterministic, and the runner prints the helper scores.
 
-### M1-05 · `pob_math` helpers · **Done** (#TBD)
+### M1-05 · `pob_math` helpers · **Done** (#117)
 
 - **Deps:** impl M1-04, M0-15. **Size:** S.
 - **Scope:** `crates/core/src/calc/pob_math/helpers.rs`.
@@ -634,7 +634,7 @@ M0-16 is independent.
     difference (design note 0001 §6);
   - `data-drift` is green.
 
-### M1-11 · Build model v0 ∥ · **Done** (#TBD)
+### M1-11 · Build model v0 ∥ · **Done** (#118–#119)
 
 - **Deps:** impl M0-16; gate M1-16. **Size:** S.
 - **Scope:** `crates/build/src/model.rs`. An unsupported tree version gives an error diagnostic.
