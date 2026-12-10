@@ -10,4 +10,4 @@ mod error;
 mod manifest;
 
 pub use error::{Error, ManifestProblem};
-pub use manifest::{Counts, FileEntry, FileName, Manifest, SCHEMA};
+pub use manifest::{Counts, FileEntry, FileName, MAX_MANIFEST_BYTES, Manifest, SCHEMA};

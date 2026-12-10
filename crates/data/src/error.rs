@@ -8,6 +8,9 @@ use crate::manifest::FileName;
 #[derive(Debug, thiserror::Error)]
 #[non_exhaustive]
 pub enum Error {
+    /// The manifest is over [`MAX_MANIFEST_BYTES`](crate::MAX_MANIFEST_BYTES).
+    #[error("manifest is over the size cap")]
+    ManifestTooLarge,
     /// The manifest is not JSON of the manifest's shape.
     #[error("manifest does not parse (line {line}, column {column})")]
     ManifestSyntax {
