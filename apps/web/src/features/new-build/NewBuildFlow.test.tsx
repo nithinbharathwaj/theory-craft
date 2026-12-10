@@ -1,12 +1,14 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router";
 import { describe, expect, it } from "vitest";
+import type { StoreApi } from "zustand";
 
 import type { EngineClient } from "../../engine/Engine.ts";
 import { EngineError } from "../../engine/EngineError.ts";
 import type { BuildText, ClassInfo } from "../../engine/contract.ts";
-import { BuildStoreProvider, createBuildStore } from "../../stores/build.tsx";
+import { type BuildState, BuildStoreProvider, createBuildStore } from "../../stores/build.tsx";
 import { WITCH, fakeEngine } from "../../test/fakeEngine.ts";
+import { toastStore } from "../../ui/toast/toastStore.ts";
 import { NewBuildFlow } from "./NewBuildFlow.tsx";
 
 const MONK: ClassInfo = { ...WITCH, id: 4, name: "Monk", ascendancies: [] };
@@ -16,8 +18,11 @@ function Where() {
   return <output aria-label="location">{location.pathname + location.search}</output>;
 }
 
-function renderFlow(url: string, engine: EngineClient = fakeEngine()) {
-  const store = createBuildStore({ engine, newId: () => "b1" });
+function renderFlow(
+  url: string,
+  engine: EngineClient = fakeEngine(),
+  store: StoreApi<BuildState> = createBuildStore({ engine, newId: () => "b1" }),
+) {
   render(
     <BuildStoreProvider store={store}>
       <MemoryRouter initialEntries={[url]}>
@@ -230,5 +235,67 @@ describe("NewBuildFlow", () => {
     expect(alert).toHaveTextContent("The mock engine has no result for a level 37 Witch yet.");
     expect(alert.parentElement).toHaveFocus();
     expect(screen.getByRole("textbox", { name: "Character level" })).toHaveValue("37");
+  });
+});
+
+describe("NewBuildFlow editing", () => {
+  async function openBuild(): Promise<StoreApi<BuildState>> {
+    let ids = 0;
+    const store = createBuildStore({ engine: fakeEngine(), newId: () => `b${String(++ids)}` });
+    await store
+      .getState()
+      .createBuild({ classId: 1, ascendancy: null, level: 1, name: "Fire witch" });
+    return store;
+  }
+
+  it("saves the changed level to the same build under its name", async () => {
+    const store = await openBuild();
+    renderFlow("/new/details?class=witch&ascendancy=later&level=1&edit=b1", fakeEngine(), store);
+    expect(await screen.findByRole("textbox", { name: "Build name" })).toHaveValue("Fire witch");
+    fireEvent.change(screen.getByRole("textbox", { name: "Character level" }), {
+      target: { value: "50" },
+    });
+
+    press("Save changes");
+
+    expect(await screen.findByText("Opened build")).toBeInTheDocument();
+    expect(where()).toHaveTextContent(/^\/b\/b1$/);
+    expect(store.getState().build).toMatchObject({
+      id: "b1",
+      name: "Fire witch",
+      character: { level: 50 },
+    });
+    expect(toastStore().getState().items.at(-1)).toMatchObject({ title: "Updated Fire witch" });
+  });
+
+  it("keeps editing when going back to an earlier step", async () => {
+    const store = await openBuild();
+    renderFlow("/new/details?class=witch&ascendancy=later&level=1&edit=b1", fakeEngine(), store);
+    await screen.findByRole("textbox", { name: "Build name" });
+
+    press("Back");
+
+    await screen.findByRole("radio", { name: /^Decide later/ });
+    expect(where()).toHaveTextContent("/new/ascendancy?class=witch&ascendancy=later&edit=b1");
+  });
+
+  it("drops an edit id that is not the open build and says so", async () => {
+    renderFlow("/new/details?class=witch&ascendancy=later&level=1&edit=gone");
+
+    expect(
+      await screen.findByText(
+        "That build isn't open in this browser, so this creates a new build.",
+      ),
+    ).toBeInTheDocument();
+    expect(where().textContent).toBe("/new/details?class=witch&ascendancy=later&level=1");
+    expect(screen.getByRole("button", { name: "Create build" })).toBeInTheDocument();
+  });
+
+  it("keeps editing when an unknown ascendancy sends it back a step", async () => {
+    const store = await openBuild();
+    renderFlow("/new/details?class=witch&ascendancy=templar&level=1&edit=b1", fakeEngine(), store);
+
+    await screen.findByRole("radio", { name: /^Decide later/ });
+    expect(where().textContent).toBe("/new/ascendancy?class=witch&edit=b1");
   });
 });

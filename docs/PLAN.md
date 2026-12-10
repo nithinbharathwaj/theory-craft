@@ -900,7 +900,7 @@ M0-16 is independent.
   - the build overview and the effects acceptance pass.
 - **Acceptance:** each task's tests and acceptance in delivery-2.1.md; e2e with axe on every
   screen, with and without class art; a forced-colours pass.
-- **Status:** tasks 1–12, 14 and 15 merged (#189–#203); 13 and 16 remain.
+- **Status:** tasks 1–15 merged (#189–#206), plus editing a new build's character; 16 remains.
 
 **Parallelism:**
 

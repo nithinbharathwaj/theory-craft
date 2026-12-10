@@ -20,9 +20,9 @@ test.describe("build overview", () => {
     await expect(page.getByRole("list", { name: "Character" })).toHaveText(
       /Witch\s*No ascendancy\s*Level 1/,
     );
-    await expect(page.getByRole("button", { name: "Edit character" })).toHaveAttribute(
-      "aria-disabled",
-      "true",
+    await expect(page.getByRole("link", { name: "Edit character" })).toHaveAttribute(
+      "href",
+      /\/new\/details\?class=witch&ascendancy=later&level=1&edit=/,
     );
     await expect(tile(page, "Resistances")).toContainText("0 of 4 at cap");
     await expect(tile(page, "Diagnostics")).toContainText("No problems found");
@@ -71,7 +71,7 @@ test.describe("build overview", () => {
         before.push(name);
       }
       expect(before).toContain("Stats");
-      await expect(page.getByRole("button", { name: "Edit character" })).toBeFocused();
+      await expect(page.getByRole("link", { name: "Edit character" })).toBeFocused();
 
       await toggle.click();
       await expect(toggle).toHaveAttribute("aria-expanded", "true");
@@ -85,4 +85,23 @@ test.describe("build overview", () => {
       await expectAxeClean(page);
     });
   }
+
+  test("Edit character saves a new level to the same build", async ({ page }) => {
+    await createWitch(page);
+    const buildUrl = page.url();
+
+    await page.getByRole("link", { name: "Edit character" }).click();
+    await expect(page.getByRole("textbox", { name: "Build name" })).toHaveValue("Witch build");
+    await page.getByRole("button", { name: "50", exact: true }).click();
+    await page.getByRole("button", { name: "Save changes" }).click();
+
+    await expect(page.getByRole("heading", { level: 1, name: "Witch build" })).toBeFocused();
+    expect(page.url()).toBe(buildUrl);
+    await expect(page.getByRole("list", { name: "Character" })).toContainText("Level 50");
+    await expect(
+      page
+        .getByRole("complementary", { name: "Build stats" })
+        .getByRole("img", { name: /^Life this session: \S+, \S+$/ }),
+    ).toBeVisible();
+  });
 });

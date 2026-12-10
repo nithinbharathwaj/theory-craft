@@ -5,7 +5,7 @@ import { z } from "zod";
 
 import { EngineError, type EngineFailure } from "../../engine/EngineError.ts";
 import type { AscendancyInfo, ClassInfo } from "../../engine/contract.ts";
-import { useBuildStore } from "../../stores/build.tsx";
+import { type NewBuild, useBuildStore } from "../../stores/build.tsx";
 import { useArtStore, useClassArt } from "../../ui/art/artStore.tsx";
 import type { ArtSubject } from "../../ui/art/manifest.ts";
 import { prefetchCards } from "../../ui/art/prefetch.ts";
@@ -46,11 +46,12 @@ const NOTICES = {
   class: "That class isn't in this version's game data. Choose a class to continue.",
   ascendancy:
     "That ascendancy isn't in this version's game data. Choose an ascendancy to continue.",
+  edit: "That build isn't open in this browser, so this creates a new build.",
 } as const;
 
 const FlowStateSchema = z.object({
   from: z.enum(STEPS).optional(),
-  notice: z.enum(["class", "ascendancy"]).optional(),
+  notice: z.enum(["class", "ascendancy", "edit"]).optional(),
 });
 
 const FORM_ID = "new-build-step";
@@ -65,11 +66,18 @@ function subjectOf(cls: ClassInfo, ascendancy: AscendancyInfo | null): ArtSubjec
     : { kind: "ascendancy", internalId: ascendancy.internalId, name: ascendancy.name };
 }
 
-function urlFor(step: StepId, cls?: string, ascendancy?: string, level?: number): string {
+function urlFor(
+  step: StepId,
+  cls?: string,
+  ascendancy?: string,
+  level?: number,
+  edit?: string,
+): string {
   const query = new URLSearchParams();
   if (cls !== undefined) query.set("class", cls);
   if (ascendancy !== undefined) query.set("ascendancy", ascendancy);
   if (level !== undefined) query.set("level", String(level));
+  if (edit !== undefined) query.set("edit", edit);
   const search = query.toString();
   return `/new/${step}${search === "" ? "" : `?${search}`}`;
 }
@@ -85,29 +93,45 @@ function invalidChoice(
   params: URLSearchParams,
 ): InvalidChoice | undefined {
   const classSlug = params.get("class");
+  const edit = params.get("edit") ?? undefined;
   const cls = findClass(classes, classSlug);
   if (cls === undefined) {
     return step === "class" && classSlug === null
       ? undefined
-      : { to: "/new/class", notice: "class" };
+      : { to: urlFor("class", undefined, undefined, undefined, edit), notice: "class" };
   }
   const ascendancySlug = params.get("ascendancy");
   if (step === "class" || (step === "ascendancy" && ascendancySlug === null)) return undefined;
   return findAscendancy(cls, ascendancySlug) === undefined
-    ? { to: urlFor("ascendancy", slug(cls.name)), notice: "ascendancy" }
+    ? { to: urlFor("ascendancy", slug(cls.name), undefined, undefined, edit), notice: "ascendancy" }
     : undefined;
+}
+
+function withoutEdit(params: URLSearchParams): string {
+  const rest = new URLSearchParams(params);
+  rest.delete("edit");
+  const search = rest.toString();
+  return search === "" ? "" : `?${search}`;
 }
 
 export function NewBuildFlow() {
   const { step } = useParams();
   const [params] = useSearchParams();
   const { list, retry } = useClasses();
+  const build = useBuildStore((s) => s.build);
   if (!isStep(step)) return <Navigate to="/new/class" replace />;
+  const editId = params.get("edit");
+  const editing = build?.origin === "new" && build.id === editId ? build : undefined;
+  if (editId !== null && editing === undefined) {
+    return (
+      <Navigate to={`/new/${step}${withoutEdit(params)}`} replace state={{ notice: "edit" }} />
+    );
+  }
   const invalid = list.status === "ready" ? invalidChoice(step, list.classes, params) : undefined;
   if (invalid !== undefined) {
     return <Navigate to={invalid.to} replace state={{ notice: invalid.notice }} />;
   }
-  return <Flow step={step} list={list} retry={retry} />;
+  return <Flow step={step} list={list} retry={retry} editing={editing} />;
 }
 
 interface Selection {
@@ -123,13 +147,16 @@ interface FlowProps {
   readonly step: StepId;
   readonly list: ClassList;
   readonly retry: () => void;
+  readonly editing: NewBuild | undefined;
 }
 
-function Flow({ step, list, retry }: FlowProps) {
+function Flow({ step, list, retry, editing }: FlowProps) {
   const location = useLocation();
   const [params, setParams] = useSearchParams();
   const navigate = useTransitionNavigate();
   const createBuild = useBuildStore((s) => s.createBuild);
+  const updateBuild = useBuildStore((s) => s.updateBuild);
+  const editId = editing?.id;
   const engineStatus = useBuildStore((s) => s.engineStatus);
   const engineInfo = useBuildStore((s) => s.engineInfo);
   const art = useClassArt();
@@ -144,7 +171,7 @@ function Flow({ step, list, retry }: FlowProps) {
   const ascendancy: AscendancyInfo | null =
     urlAscendancy === undefined || urlAscendancy === "later" ? null : urlAscendancy;
 
-  const [typedName, setTypedName] = useState<string | undefined>(undefined);
+  const [typedName, setTypedName] = useState<string | undefined>(editing?.name);
   const [levelText, setLevelText] = useState(String(parseLevel(params.get("level") ?? "") ?? 1));
   const [selection, setSelection] = useState<Selection>({ key: "", value: undefined });
   const [errors, setErrors] = useState<FlowErrors>({});
@@ -218,9 +245,11 @@ function Flow({ step, list, retry }: FlowProps) {
     }
     setSelection({ key: selectionKey, value });
     if (step === "class") {
-      navigate(urlFor("ascendancy", value), { state: { from: "class" } });
+      navigate(urlFor("ascendancy", value, undefined, undefined, editId), {
+        state: { from: "class" },
+      });
     } else if (cls !== undefined) {
-      navigate(urlFor("details", slug(cls.name), value, level ?? 1), {
+      navigate(urlFor("details", slug(cls.name), value, level ?? 1, editId), {
         state: { from: "ascendancy" },
       });
     }
@@ -243,14 +272,14 @@ function Flow({ step, list, retry }: FlowProps) {
     setBusy(true);
     setFailure(undefined);
     try {
-      const build = await createBuild({
-        classId: cls.id,
-        ascendancy: ascendancy?.internalId ?? null,
-        level,
-        name,
-      });
+      const request = { classId: cls.id, ascendancy: ascendancy?.internalId ?? null, level, name };
+      const build =
+        editing === undefined ? await createBuild(request) : await updateBuild(editing.id, request);
       if (build !== undefined) {
-        toast({ tone: "success", title: `Created ${name}` });
+        toast({
+          tone: "success",
+          title: `${editing === undefined ? "Created" : "Updated"} ${name}`,
+        });
         navigate(`/b/${build.id}`);
       }
     } catch (err: unknown) {
@@ -283,11 +312,13 @@ function Flow({ step, list, retry }: FlowProps) {
     }
     navigate(
       previous === "class"
-        ? urlFor("class", params.get("class") ?? undefined)
+        ? urlFor("class", params.get("class") ?? undefined, undefined, undefined, editId)
         : urlFor(
             "ascendancy",
             params.get("class") ?? undefined,
             params.get("ascendancy") ?? undefined,
+            undefined,
+            editId,
           ),
     );
   };
@@ -324,7 +355,7 @@ function Flow({ step, list, retry }: FlowProps) {
       caption:
         step === "ascendancy"
           ? "Next, name your build and set a level"
-          : `Level ${levelText} · Ready to create`,
+          : `Level ${levelText} · Ready to ${editing === undefined ? "create" : "save"}`,
     };
   })();
 
@@ -395,9 +426,16 @@ function Flow({ step, list, retry }: FlowProps) {
             <Stepper
               current={index}
               steps={[
-                { label: "Class", to: urlFor("class", classSlug) },
-                { label: "Ascendancy", to: urlFor("ascendancy", classSlug, ascSlug) },
-                { label: "Details", to: urlFor("details", classSlug, ascSlug), optional: true },
+                { label: "Class", to: urlFor("class", classSlug, undefined, undefined, editId) },
+                {
+                  label: "Ascendancy",
+                  to: urlFor("ascendancy", classSlug, ascSlug, undefined, editId),
+                },
+                {
+                  label: "Details",
+                  to: urlFor("details", classSlug, ascSlug, undefined, editId),
+                  optional: true,
+                },
               ]}
             />
           </div>
@@ -464,7 +502,9 @@ function Flow({ step, list, retry }: FlowProps) {
             ? "Next: Ascendancy"
             : step === "ascendancy"
               ? "Next: Details"
-              : "Create build"
+              : editing === undefined
+                ? "Create build"
+                : "Save changes"
         }
         summary={summary}
         busy={busy}

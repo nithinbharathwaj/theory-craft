@@ -109,12 +109,13 @@ describe("BuildOverview", () => {
     expect(screen.getByText("Created just now")).toBeInTheDocument();
   });
 
-  it("disables Edit character on a new build until editing ships", () => {
+  it("links Edit character to the details step with the current choices", () => {
     renderOverview();
 
-    const edit = screen.getByRole("button", { name: "Edit character" });
-    expect(edit).toHaveAttribute("aria-disabled", "true");
-    expect(edit).toHaveAccessibleDescription("Editing comes in the next update.");
+    expect(screen.getByRole("link", { name: "Edit character" })).toHaveAttribute(
+      "href",
+      "/new/details?class=witch&ascendancy=infernalist&level=50&edit=n1",
+    );
   });
 
   it("chips a build without an ascendancy as No ascendancy", () => {
@@ -122,6 +123,10 @@ describe("BuildOverview", () => {
       build: { ...NEW_BUILD, character: { className: "Witch", ascendancyName: null, level: 1 } },
     });
 
+    expect(screen.getByRole("link", { name: "Edit character" })).toHaveAttribute(
+      "href",
+      "/new/details?class=witch&ascendancy=later&level=1&edit=n1",
+    );
     expect(screen.getByText("No ascendancy")).toBeInTheDocument();
   });
 

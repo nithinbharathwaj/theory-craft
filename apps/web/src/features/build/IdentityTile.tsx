@@ -1,26 +1,39 @@
 import { Pencil } from "lucide-react";
 import { useId, useState } from "react";
+import { Link } from "react-router";
 
 import type { ClassInfo } from "../../engine/contract.ts";
-import type { BuildCharacter, LoadedBuild } from "../../stores/build.tsx";
+import type { BuildCharacter, LoadedBuild, NewBuild } from "../../stores/build.tsx";
 import { useArtStore, useClassArt } from "../../ui/art/artStore.tsx";
 import { ClassMedallion } from "../../ui/art/ClassMedallion.tsx";
 import type { ArtSubject } from "../../ui/art/manifest.ts";
 import { BentoTile } from "../../ui/bento/BentoTile.tsx";
 import { Button } from "../../ui/Button.tsx";
+import buttonStyles from "../../ui/Button.module.css";
 import { cx } from "../../ui/cx.ts";
 import fx from "../../ui/fx/fx.module.css";
 import { PageTitle } from "../../ui/PageTitle.tsx";
+import { slug } from "../new-build/flowState.ts";
 import { useClasses } from "../new-build/useClasses.ts";
 import { describeAge } from "./age.ts";
 import styles from "./BuildOverview.module.css";
 
 const IMPORTED_NAME = "Imported build";
 const IMPORT_EDIT_NOTE = "Editing imported builds comes with the passive tree.";
-const NEW_EDIT_NOTE = "Editing comes in the next update.";
 
 function buildName(build: LoadedBuild): string {
   return build.origin === "new" ? build.name : IMPORTED_NAME;
+}
+
+function editUrl(build: NewBuild): string {
+  const { className, ascendancyName, level } = build.character;
+  const query = new URLSearchParams({
+    class: slug(className),
+    ascendancy: ascendancyName === null ? "later" : slug(ascendancyName),
+    level: String(level),
+    edit: build.id,
+  });
+  return `/new/details?${query.toString()}`;
 }
 
 function artSubject(character: BuildCharacter, classes: readonly ClassInfo[]): ArtSubject {
@@ -64,19 +77,30 @@ function IdentityArt({ subject }: { readonly subject: ArtSubject }) {
 
 function EditCharacter({ build }: { readonly build: LoadedBuild }) {
   const noteId = useId();
-  const note = build.origin === "new" ? NEW_EDIT_NOTE : IMPORT_EDIT_NOTE;
+  const icon = <Pencil size={16} strokeWidth={1.5} aria-hidden="true" />;
+  if (build.origin === "new") {
+    return (
+      <Link
+        to={editUrl(build)}
+        className={cx(
+          buttonStyles.button,
+          buttonStyles.secondary,
+          buttonStyles.md,
+          styles.editLink,
+        )}
+      >
+        {icon}
+        Edit character
+      </Link>
+    );
+  }
   return (
     <>
-      <Button
-        disabled
-        title={note}
-        aria-describedby={noteId}
-        icon={<Pencil size={16} strokeWidth={1.5} aria-hidden="true" />}
-      >
+      <Button disabled title={IMPORT_EDIT_NOTE} aria-describedby={noteId} icon={icon}>
         Edit character
       </Button>
       <span id={noteId} hidden>
-        {note}
+        {IMPORT_EDIT_NOTE}
       </span>
     </>
   );
