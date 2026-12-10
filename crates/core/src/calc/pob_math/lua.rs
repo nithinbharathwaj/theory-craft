@@ -9,6 +9,8 @@
 
 // Behaviour reference: LuaJIT 2.1 lib_math.c, lib_bit.c, lj_vmmath.c (PoB test image) @ 0ed218c5
 
+use super::musl;
+
 mod fixed;
 mod format;
 mod tonumber;
@@ -94,7 +96,7 @@ pub fn pow(x: f64, y: f64) -> f64 {
 /// `math.log(x)`: the natural logarithm.
 #[must_use]
 pub fn log(x: f64) -> f64 {
-    libm::log(x)
+    musl::log(x)
 }
 
 // Behaviour reference: LuaJIT 2.1 lib_math.c math_log § two arguments @ 0ed218c5
@@ -103,7 +105,7 @@ pub fn log(x: f64) -> f64 {
 /// from `log(x) / log(base)` in the last bit.
 #[must_use]
 pub fn log_base(x: f64, base: f64) -> f64 {
-    libm::log2(x) * (1.0 / libm::log2(base))
+    musl::log2(x) * (1.0 / musl::log2(base))
 }
 
 // Behaviour reference: LuaJIT 2.1 lj_vmmath.c lj_vm_foldarith § IR_MOD @ 0ed218c5
@@ -241,6 +243,9 @@ mod tests {
     fn log_base_goes_through_log2() {
         assert_eq!(log_base(8.0, 2.0), 3.0);
         assert_eq!(log_base(1000.0, 10.0), 3.0);
+        let (x, base) = (0x3fa5_da5f_570d_c112, 0x3fee_a76a_bd32_094b);
+        let got = log_base(f64::from_bits(x), f64::from_bits(base));
+        assert_eq!(bits(got), 0x4052_592e_f8a1_772b);
         assert_eq!(log(1.0), 0.0);
         assert_eq!(pow(2.0, 10.0), 1024.0);
         assert_eq!(sqrt(2.25), 1.5);
