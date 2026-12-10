@@ -288,7 +288,7 @@ all in place.
   - **first real proof:** `repro --runs 3 --producer golden --producer golden-regen --producer
     golden-manifest` passes.
 
-### M0-12 · Runtime trace and call capture points (Lua)
+### M0-12 · Runtime trace and call capture points (Lua) · **Done** (#TBD)
 
 - **Deps:** impl M0-10; gate M0-11. **Size:** M.
 - **Scope:** `harness/lua/lib/trace.lua` (design note §7.1–7.2):
@@ -316,6 +316,8 @@ all in place.
     `pairs`/`rawget` over `output`);
   - `dump_meta.lua`, which writes `meta/headline_keys.toml`; `xtask parser-sections`;
   - a `--check` freshness mode;
+  - `crosscheck install` copies each fixture's `trace.json` next to its `golden.json` and into
+    `MANIFEST.json`, refusing a trace whose traced `golden.json` differs (design note §7.2);
   - host-producer entries in `producers.toml` for `writers.toml`, `dispatch.toml`,
     `stages.static.toml` and `headline_keys.toml`.
 - **Acceptance:** `repro` passes for these producers; `dispatch.toml` lists the observed call order

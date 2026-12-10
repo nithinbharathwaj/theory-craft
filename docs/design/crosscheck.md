@@ -50,10 +50,10 @@ harness/
   producers.toml                # every artefact producer and the files it writes (§10)
   lua/boot.lua                  # dofile HeadlessWrapper, assert no promptMsg, route print() to stderr
   lua/lib/canon.lua             # canonical encoding (§3)
-  lua/lib/trace.lua             # output proxy, call recorder, capture points (§7)
+  lua/lib/trace.lua             # output proxy, call recorder, capture points (§7.1)
   lua/lib/emit.lua              # framed output stream to stdout (§2)
   lua/oracle.lua                # live JSON-lines server (§11)
-  lua/golden.lua lua/scenario.lua
+  lua/golden.lua lua/scenario.lua lua/trace.lua
   lua/gen_numerics.lua gen_l0.lua gen_l1.lua gen_l1_synth.lua gen_l2.lua gen_l3.lua
   lua/dump_data.lua dump_parser.lua dump_meta.lua
 tests/crosscheck/
@@ -321,7 +321,8 @@ mixed array and hash tables, `-0`, and keys near 2^53.
   value, flags, keywordFlags, source and the full tag list. Sorting compares bytes of the encoded
   form.
 - A sequence whose order is semantically significant (the 1..n arrays of PoB, tag lists in a mod,
-  call sequences) is **never re-sorted**.
+  call sequences) is **never re-sorted**. The one exception is the writes of one trace segment,
+  whose order between keys is PoB's `pairs()` order and carries no meaning (§7.2).
 - If such a sequence is unstable across runs, the reproducibility check (§10) reports it. It goes
   to an investigation task and is never blessed by sorting.
 - Canon never makes `pairs()` order observable **in our encoding**. PoB's own *computation* can still
@@ -642,18 +643,65 @@ Schema `slice.v1`. Any field not listed here is an error.
 
 ### 7.1 How the trace is captured
 
-`trace.lua` instruments the pinned PoB, in trace runs only:
+`lib/trace.lua` instruments the pinned PoB, in trace runs only. The `trace` script
+(`cargo xtask harness run trace L4/<id>.toml`, producer `trace`) builds the fixture as `golden`
+does, then recalculates it once more under the trace: `wipeGlobalCache()` and one
+`calcs.buildOutput(build, "MAIN")`, as `buildMode:OnFrame` does for a changed build. It emits
+`trace.json` and the traced `golden.json` under `.cache/harness/trace/L4/<id>/`.
 
-- **Output proxy.** `env.player.output`, `env.enemy.output`, minion outputs and nested output
-  tables (`MainHand`, `OffHand`, `Minion`) are replaced by proxies. Each proxy stores into a shadow
-  table and records every write as `(path, value-class, writer = short_src:currentline + function name, call_seq, instance)`.
-  - PoB's calc modules do not `pairs()`/`next()` over `output` and do not use `rawget`/`rawset`
-    (checked at the pin). `xtask stages scan` re-checks this on each pin bump.
+- **Output proxy.** The actors' outputs and their nested record tables are replaced by proxies.
+  A proxy is an empty table whose metatable reads from and writes to the real table (its
+  shadow), and records every write.
+  - `calcs.perform` creates the outputs (`env.player.output = { }`, `CalcPerform.lua:1214`) and
+    takes aliases at once (`local output = env.player.output`). So when `calcs.initEnv` returns,
+    `env.player` and `env.enemy` get a metatable that makes their `output` field virtual: assigning
+    it stores a proxy, reading it returns that proxy. Every alias PoB takes afterwards
+    (`local output = actor.output`, `pass.output`, `cfg.skillStats`, `env.minion.output`) is
+    therefore the proxy. A new output must be empty, so each value in it comes from a recorded write.
+  - Nested **records** (`MainHand`, `OffHand`, `Minion`) are proxied when read. Any other table
+    value (`SkillDPS`, the cost warning lists) is a value, recorded whole when it is written.
+  - `Minion` holds the main minion's output, so a write below it is the `minion` actor's, with
+    its path relative to that table, as in `golden.json` (§5.1).
+  - A write record holds the call (`call_seq`), actor, typed path (§3.4), value class (Lua
+    type), writer (`<file relative to PoB src/>:<currentline>` of the assigning function, from
+    `debug.getinfo`), the function (`<file>:<linedefined>`, its definition site; both are fixed
+    positions in the source, unlike Lua's call-site names) and its instance (below).
+  - A table value is copied for the replay when its **segment** (§7.2) closes, so filling it
+    before the next call is part of the write. PoB fills its cost warning lists so
+    (`output[...WarningList] = ... or {}`, then `t_insert`, `Calcs.lua:545–546`, `556–557`).
+  - An output belongs to the `calcs.perform` that created it. A write into it while another
+    `calcs.perform` runs fails the trace: PoB may reuse minion actors across envs
+    (`accelerate.skills`), and a stale proxy must not record into a finished output. Writes after
+    the owning `perform` returns (`calcs.buildOutput` adds `SkillDPS`, `Spec:*`) are allowed.
+  - **Invisibility.** LuaJIT at the pin is built without Lua 5.2 compatibility, so `__pairs`,
+    `__ipairs` and `__len` are ignored: to `pairs`, `next`, `ipairs`, `#`, `rawget`, `rawset`,
+    `table.*` and `unpack` a proxy is an empty table (`test_trace` pins this). The trace is valid
+    only because PoB applies none of them to a proxied table. Checked at the pin over all of
+    `src/`: the calc modules never iterate or raw-access `output`, `MainHand`, `OffHand`,
+    `Minion` or a table holding them; the aliases above are only indexed; `copyTable` of a cfg
+    holding `skillStats` is shallow; the one in-place change of an output value,
+    `t_insert(output[...WarningList])` (`Calcs.lua:546`, `557`), is on a list, which is never
+    proxied and is filled in the segment that writes it. `xtask stages scan` re-checks this on each pin bump. Three runtime checks back it:
+    the validity check below, a check that every proxy's own table is still empty at the end (a
+    `rawset` or `table.insert` into a proxy fails it), and the completeness check.
+  - After the run the trace restores the `calcs` table, removes the actor metatables and puts the
+    plain output tables back, including every minion's (`env.minion` and each active skill's). A proxy PoB stored elsewhere (`cfg.skillStats`) keeps passing reads
+    and writes through without recording.
 - **Calls.** The entry points reached through the `calcs` table are wrapped: `calcs.initEnv`,
   `calcs.perform`, `calcs.defence`, `calcs.buildDefenceEstimations`, `calcs.triggers` and
   `calcs.offence`. At the pin, `calcs.perform` calls the others through the table
   (`CalcPerform.lua:3451–3517`), and FullDPS runs `initEnv` + `perform` once per skill from
-  `Calcs.lua`. Each call is recorded with its actor, skill, mode and pass.
+  `Calcs.lua`. Each call is recorded, in entry order, with its actor, skill, mode and pass:
+  - **Pass** comes from the nearest enclosing **driver**, which is wrapped too:
+    `calcs.buildOutput` is `main`, `calcs.calcFullDPS` is `fulldps` and `calcs.buildActiveSkill`
+    (the per-skill cost cache) is `skill`; a call outside every driver is `none`.
+  - **Actor** is the call's actor argument (`player`, `enemy` or `minion` of its env), or null.
+  - **Skill** is the granted effect id of the call's active skill argument (`offence`,
+    `buildActiveSkill`), else of the actor's main skill, else of `env.player.mainSkill`; null for
+    `initEnv` and the drivers, which have no env yet.
+  - **Mode** is the call's `mode` argument, else `env.mode`.
+  - A call that raises an error which PoB catches fails the trace; at the pin no calc module
+    catches errors.
 - **Capture points** (`meta/capture_points.toml`) define where state is snapshotted. There are two
   kinds:
   - `call` points: entry or exit of a wrapped call. These are reliable and are the only kind used
@@ -689,11 +737,29 @@ state = ["output", "modDB", "conditions", "multipliers", "skill"]
   `(point, actor, skill, hand, pass, occurrence)`. `occurrence` counts repeats of the same key within
   one fixture run (for example the two attribute evaluations). Instances are matched per fixture, by
   key, never by global relative order.
+  - A `call` point yields one instance for the call's actor or, for a call without one
+    (`perform`), one per env actor (`player`, `enemy`, `minion`, in that order) whose output
+    exists. Its `output` is that actor's output in flattened form, without `Minion` for the
+    player; `{"$t":"empty"}` when it has no keys, null when it does not exist. `hand` is null for
+    call points; line points set it (M3-01). `skill` and `pass` are the call's.
+  - An instance id is `point|actor|skill|hand|pass|occurrence`, with `-` for null.
+  - A write's instance is the first instance of the same actor and output captured after it: the
+    first capture that shows the written value. It is null if no later capture exists (the writes
+    of `calcs.buildOutput` after `calcs.perform` returns).
+  - Until M0-13 adds `meta/capture_points.toml`, the default points are `perform.exit` and the
+    entry and exit of `defence`, `buildDefenceEstimations`, `triggers` and `offence`.
 - **Validity.** A trace run's final outputs must equal the untraced `golden.json` byte for byte.
-  This checks that instrumentation did not change the answer; it does **not** prove that the trace
-  is complete. Completeness is checked separately: every capture point a slice depends on must
-  produce at least one instance on that slice's fixtures, and the validation fixtures (§7.5) must
-  produce the expected instance keys.
+  The `trace` script fails unless the traced `golden.json` equals the one built before the trace
+  in the same process, and it emits the traced one, which the Docker tests compare with the
+  committed golden. This checks that instrumentation did not change the answer; it does **not**
+  prove that the trace is complete.
+- **Completeness** of the writes: every write has a writer and a call, and replaying each
+  output's recorded writes in execution order into an empty table rebuilds that output exactly
+  (compared in canonical form). A write that bypassed a proxy, or a table value changed in place
+  after its segment closed, makes the replay differ and fails the trace. Completeness of the
+  instances is checked separately: every capture point a slice depends on must produce at least
+  one instance on that slice's fixtures, and the validation fixtures (§7.5) must produce the
+  expected instance keys.
 
 ### 7.2 `trace.json` (schema `trace.v1`)
 
@@ -701,20 +767,37 @@ state = ["output", "modDB", "conditions", "multipliers", "skill"]
 ```json
 {
   "schema": "trace.v1",
-  "input": {"id": "life-inc-from-tree-warrior-l50", "sha256": "0000000000000000000000000000000000000000000000000000000000000000"},
+  "input": {"id": "empty-warrior-l1", "level": "L4", "sha256": "354796ea40ae693b2a8462fd307b2762da53cf8d3fc7d04ac427074c830a4a8e"},
   "calls": [
-    {"seq": 1, "fn": "calcs.initEnv", "actor": null, "skill": null, "mode": "MAIN", "pass": "main", "depth": 0},
-    {"seq": 2, "fn": "calcs.perform", "actor": null, "skill": null, "mode": "MAIN", "pass": "main", "depth": 0},
-    {"seq": 3, "fn": "calcs.defence", "actor": "player", "skill": null, "mode": "MAIN", "pass": "main", "depth": 1}
+    {"seq": 1, "fn": "calcs.buildOutput", "actor": null, "skill": null, "mode": "MAIN", "pass": "main", "depth": 0},
+    {"seq": 2, "fn": "calcs.initEnv", "actor": null, "skill": null, "mode": "MAIN", "pass": "main", "depth": 1},
+    {"seq": 3, "fn": "calcs.perform", "actor": null, "skill": "MeleeUnarmedPlayer", "mode": "MAIN", "pass": "main", "depth": 1},
+    {"seq": 4, "fn": "calcs.defence", "actor": "player", "skill": "MeleeUnarmedPlayer", "mode": "MAIN", "pass": "main", "depth": 2}
   ],
   "writes": [
-    {"call_seq": 3, "actor": "player", "path": "/Life", "writer": "Modules/CalcDefence.lua:96", "function": "doActorLifeManaSpirit", "instance": "defence.exit|player|-|-|main|1"}
+    {"call_seq": 4, "actor": "player", "path": "/Life", "class": "number", "writer": "Modules/CalcDefence.lua:96", "function": "Modules/CalcDefence.lua:74", "instance": "defence.exit|player|MeleeUnarmedPlayer|-|main|1"},
+    {"call_seq": 1, "actor": "player", "path": "/Spec:LifeInc", "class": "number", "writer": "Modules/Calcs.lua:571", "function": "Modules/Calcs.lua:506", "instance": null}
   ],
   "captures": [
-    {"point": "defence.exit", "actor": "player", "skill": null, "hand": null, "pass": "main", "occurrence": 1, "output": {"/Life": 1234}}
+    {"point": "defence.exit", "actor": "player", "skill": "MeleeUnarmedPlayer", "hand": null, "pass": "main", "occurrence": 1, "call_seq": 4, "output": {"/Life": 82, "/Mana": 50}}
   ]
 }
 ```
+
+- The file is compact JSON with no trailing newline, members in the order of the example.
+  `calls` are in entry order and `captures` in capture order.
+- `writes` are grouped by **segment**, the stretch of execution between one call entry or exit
+  and the next, in order. Within a segment they are sorted by actor (`player`, `enemy`, `minion`)
+  and then by the bytes of the path; writes to the same path keep their execution order. PoB
+  writes some keys inside `pairs()` loops (the ailment loop at `CalcPerform.lua:3321`), whose
+  order changes between processes (§15), so the order between different keys of one segment is
+  not reproducible and carries no meaning: instances change only at call boundaries, so the order
+  cannot change attribution. The grouping is faithful because the trace fails if a write, of any
+  value, replaces a table whose contents were written earlier in the same segment.
+- `class` is the Lua type of the written value; `nil` records a deletion.
+- The trace is not committed yet. M0-13 installs it as `golden/L4/<id>/trace.json` (§1):
+  `crosscheck install` copies it next to `golden.json`, lists it in `MANIFEST.json`, and refuses a
+  trace whose `golden.json` differs from the fixture's golden.
 
 ### 7.3 Generated files and the checkpoint map
 

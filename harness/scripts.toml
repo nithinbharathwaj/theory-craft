@@ -65,6 +65,11 @@ kind = "batch"
 args = [{ name = "mode", type = "id" }]
 outputs = [".cache/harness/selftest_producer"]
 
+[scripts.trace]
+kind = "batch"
+args = [{ name = "fixture", type = "fixture" }]
+outputs = [".cache/harness/trace"]
+
 [scripts.test_trace]
 kind = "batch"
 args = [{ name = "fixture", type = "fixture" }]
