@@ -292,3 +292,35 @@ The vocabularies in §1 were checked at `0ed218c5` (types, flag tables, 25 + 2 t
   from `ModStoreClass:Sum`).
 - **Is anything else ahead of need?** No. The empty `RequestBudget` keeps the `ModSource` signature
   stable and has no behaviour; `Source` stays a newtype until typed sources meet the rule of three.
+
+## 9. Amendment: M1-03 (typed outputs and interning)
+
+- **`outputs.toml`** (`crates/core/stats/outputs.toml`, schema `outputs.v1`) declares, by PoB
+  output key, the scalar families (`actor` or `hand` scope, `numbers` and `flags`, `{dimension}`
+  templates), the `SkillDPS` list (insertion order, identity `name`, `count`, `skillPart`,
+  optional `trigger`, `skillPart`, `source`), the `MainHand`/`OffHand` keyed collection, the
+  closed or open table prefixes (`Minion` included), and the `StatId`/`VarId` names that code
+  names as constants. `cargo xtask codegen` writes `crates/core/src/stats/generated.rs`.
+- **Ids.** `StatId`, `VarId` and `OutputName` are `usize` ids into one process-wide,
+  thread-safe interning table each (`model/intern.rs`), not `u32`: a `usize` cannot run out
+  before memory does, so interning never fails. Declared names have fixed ids and constants;
+  any other name takes the next id when first seen. Ids are compared and hashed, never ordered.
+  Every `OutStat` is the `OutputName` with its id, so `OutputName::out_stat` and
+  `From<OutStat>` resolve tag stat names (Q3). `Modifier` shrinks from 120 to 112 bytes.
+- **Projection.** `tc_core::stats::Projection` turns typed values into PoB's output table in
+  canon form; the engine (M1-15) fills it from its stores. An unset stat is absent, an empty
+  hand table or list is PoB's empty table, and a value of the wrong Lua type is
+  `Error::OutputKind`.
+- **SkillDPS identity is a label.** The identity is `name`, `count`, `trigger`, `skillPart`.
+  PoB inserts one entry per Full DPS group, so two entries may share it (the same gem in two
+  untriggered groups); entries are compared by index, never matched by identity.
+- **Decisions (review of M1-03).**
+  - Interning keeps one global table per namespace. Before M2-07 parses user text, each
+    namespace gets a hard cap that returns an error, and the parser and user-text paths intern
+    through a fallible `from_pob` variant that charges new names' bytes to the
+    `RequestBudget`. M2-07 does that work; until then interned names are never freed and their
+    growth is not charged, and `heap_bytes` counts each name's string as if it were new.
+  - M1-15 threads `&mut RequestBudget` through `Projection::set_skill_dps` and `to_canon`.
+  - Flag stats (`LifeHasOverride`, `ChaosInoculation`, …) get a second small store,
+    `BudgetedMap<OutStat, bool>`, in M1-15. Until then `StageCtx::set_stat` rejects a stat that
+    is not a number (`CalcError::NotANumber`).

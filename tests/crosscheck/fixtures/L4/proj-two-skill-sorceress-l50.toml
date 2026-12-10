@@ -32,3 +32,4 @@ skill_id = "SparkPlayer"
 
 [[expect_collection.SkillDPS]]
 name = "Best Ignite DPS"
+source = "Fireball"
