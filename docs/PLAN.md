@@ -508,7 +508,8 @@ M0-16 is independent.
 1. Every slice in `fixtures-inventory/slices/M1-*.toml` is 100% PASS in `oracle` mode, on native,
    and **every M1 slice fixture** is equal on native and WASM. A named smoke subset of 5 fixtures
    also runs on every web build.
-2. The `SetupModDb` checkpoint instances and the setup-mods records PASS for all M1 fixtures.
+2. The `SetupModDb` checkpoint instances are emitted and schedule-tested, and the setup-mods
+   records PASS for all M1 fixtures, which verifies the setup state (design note 0003 §6).
 3. L0 numerics and L0 helpers are at 100%; L0 ModDB is at 100% on the slice `L0-M1` (by record id;
    `globalLimit` and the M2-06 tags are excluded until M2).
 4. The projection round-trips real oracle outputs, including a multi-entry `SkillDPS`, missing
@@ -709,6 +710,8 @@ M0-16 is independent.
   before `calcs.perform` (design note §7.1). Before a row maps `initEnv.exit` to `SetupModDb`,
   this task must either change the instance rule (for example, instances with a null output for
   the env actors) or add the v2 state capture of §7.4.
+- **Decided (M1-17, design note 0003 Q5):** no row maps `initEnv.exit` until trace v2 captures
+  state (M3-01, M3-23). M1 verifies the setup state by the setup-mods records.
 
 ### M1-16 · M1 fixtures and slices · **Done** (#99–#102)
 
@@ -726,7 +729,7 @@ M0-16 is independent.
   A maintainer regenerates the goldens and traces.
 - **Acceptance:** `repro` is stable, and the schemas validate.
 
-### M1-17 · Setup stages: character, tree, custom mods
+### M1-17 · Setup stages: character, config defaults, tree, custom mods
 
 - **Deps:** impl M1-14, M1-10, M1-11, M1-13; gate M1-16. **Size:** M.
 - **Scope:** starts with a design note. Stages for the base character mods, class attributes,
@@ -744,7 +747,18 @@ M0-16 is independent.
     trim Lua's ASCII `%s` set: space, `\t`, `\n`, `\v`, `\f`, `\r`, and skip blank lines), replay
     `ProcessStats`' combination walk for tree stat lines, and turn an `Ok(None)` answer into a
     diagnostic, never into "no mods".
-- **Acceptance:** slice `M1-17` (`SetupModDb` checkpoint and setup-mods records) is 100%.
+  - **Config defaults (design note 0003 Q1):** a `setup.config` stage adds the config tab's
+    default player and enemy mods (enemy level 82 and so on) from a datagen snapshot of the
+    default config. Any config option that differs from its default gets a diagnostic.
+  - **Goldens (Q2):** the golden producer evaluates the build loaded from the committed
+    `build.xml`, so the oracle and the engine see the same input. The affected goldens are
+    regenerated.
+  - **Tree node order (Q3):** `pob_math::lua_table` models LuaJIT 2.1's table order for integer
+    keys, and `setup.tree` replays PoB's load path with it. An L0 corpus in `gen_numerics` checks
+    it at 100% on native and wasm32.
+- **Acceptance:** slice `M1-17` is 100%: the setup-mods records compare both actors' ModDBs
+  byte for byte, order included (crosscheck.md §9.5). The `SetupModDb` checkpoints are emitted
+  and schedule-tested (Q5).
 
 ### M1-18 · Attribute stage
 
@@ -964,7 +978,7 @@ where PoB has no reliable boundary, then end to end. Multi-skill FullDPS is not 
 
 | ID | Title | Deps (impl / gate) | Scope | Acceptance | Size |
 |---|---|---|---|---|---|
-| M3-01 | Line capture points (Lua) | M0-13, M0-11 / M3-17 | `line` capture points in `capture_points.toml`: `debug.sethook` at pinned `file:line`, source fingerprint, named locals via `debug.getlocal` (missing local is an error), instance keys with hand and occurrence; `--check` disables a point on fingerprint mismatch | On the pass-validation fixtures, every offence point produces **exactly the pinned** instance keys from `fixtures-inventory/instances/` (main and off hand, both skills, minion and enemy); fingerprint-mismatch test; traced output equals untraced | M |
+| M3-01 | Line capture points (Lua) | M0-13, M0-11 / M3-17 | `line` capture points in `capture_points.toml`: `debug.sethook` at pinned `file:line`, source fingerprint, named locals via `debug.getlocal` (missing local is an error), instance keys with hand and occurrence; `--check` disables a point on fingerprint mismatch; note (M1-17, design note 0003 Q5): `initEnv.exit` gets no checkpoint-map row until trace v2 (M3-23) captures state | On the pass-validation fixtures, every offence point produces **exactly the pinned** instance keys from `fixtures-inventory/instances/` (main and off hand, both skills, minion and enemy); fingerprint-mismatch test; traced output equals untraced | M |
 | M3-02 | Injected `StageCtx` testkit | M3-23, M1-14 / M3-17 | `tc_engine::testkit::ctx_from_checkpoint`; `injected` crosscheck mode with entry and exit points per slice | Round-trip test on 3 fixtures: injected state re-projected equals the entry capture; a slice whose entry or exit point lacks an instance is rejected; eval kind `injected` added to `kinds.toml` | M |
 | M3-03 | Skill data types and embedded-function registry | M2-26 / — | `tc-data` skills, gems and stat maps (stat-map templates as their own type with an optional value, never a nil-valued `Modifier`); registry keyed by `$fn` | Every `$fn` is implemented or listed in `known-unported.toml` | M |
 | M3-04 | Setup: skill groups and gem resolution | M3-03, M1-17 / M3-24 | Design note. Skill-setup stages (behaviour reference: `CalcSetup.lua` skill section, `getGemModList`, `processGrantedEffect`) | Slice `M3-04` setup records 100% | M |
@@ -1079,6 +1093,10 @@ its slice, created by M5-27.
 | M5-30 | Parser closure wave D (L1 ≥ 99.5%) | M5-29 / — | M |
 | M5-31 | Fallback removal | M5-30 / M5-27, M5-28 | S |
 | M5-32 | FullDPS multi-skill pass: the reusable pass construct (per-skill `initEnv`/schedule rounds, entry state, reset/restore and accumulation order from traces), `SkillDPS` with several entries, best-ailment entries | M3-16 / M3-17, M5-27 | M |
+
+**Note (M1-17):** M1-17 already adds a datagen snapshot of the default config and the
+`setup.config` stage that applies it (design note 0003 §5.3). M5-22 and M5-23 replace that
+snapshot with the declarative options.
 
 ---
 
