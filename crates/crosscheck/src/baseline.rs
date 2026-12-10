@@ -5,7 +5,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::Error;
-use crate::inventory::{InventoryDiff, ItemRef, Sha256};
+use crate::inventory::{Change, InventoryDiff, ItemRef, Selection, Sha256};
 use crate::records::{Level, Mode, RecordKey, Records, Status, TSV_HEADER, push_line};
 
 /// The baseline files of `records`: one canonical TSV document per mode and level that has
@@ -150,11 +150,25 @@ impl Runs {
     }
 }
 
-/// The regressions of a `regression` run: each BASE `PASS` record, other than a `production`
-/// one, that is now another status, or absent (`None`).
+/// The header line of the document whose sha256 is the regression-set hash.
+pub const REGRESSION_HEADER: &str = "mode\tlevel\titem\tactor\tassertion\tbase\tstatus\n";
+
+/// One regressed record: its BASE status, `PASS` or absent (`None`), and its status now, or
+/// `None` if absent.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Regression {
+    /// Its status in the BASE baseline.
+    pub base: Option<Status>,
+    /// Its status in the `regression` run.
+    pub now: Option<Status>,
+}
+
+/// The regressions of a `regression` run, `production` records excepted: each BASE `PASS`
+/// record that is now another status or absent, and each new record of an item that already
+/// has BASE records in its mode whose status is not `PASS`.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct RegressionSet {
-    records: BTreeMap<RecordKey, Option<Status>>,
+    records: BTreeMap<RecordKey, Regression>,
 }
 
 impl RegressionSet {
@@ -163,20 +177,37 @@ impl RegressionSet {
     /// Spec: crosscheck.md §9.6.
     #[must_use]
     pub fn new(base: &Records, regression: &Records) -> Self {
-        let records = base
+        let lost = base
             .iter()
             .filter(|(key, status)| *status == Status::Pass && key.mode != Mode::Production)
-            .filter_map(|(key, _)| {
+            .filter_map(|(key, base)| {
                 let now = regression.get(key);
-                (now != Some(Status::Pass)).then(|| (key.clone(), now))
-            })
-            .collect();
-        Self { records }
+                let regressed = Regression {
+                    base: Some(base),
+                    now,
+                };
+                (now != Some(Status::Pass)).then(|| (key.clone(), regressed))
+            });
+        let tracked = tracked_items(base);
+        let failing_new = new_keys(base, &tracked, regression)
+            .filter(|(_, status)| *status != Status::Pass)
+            .map(|(key, now)| {
+                let regressed = Regression {
+                    base: None,
+                    now: Some(now),
+                };
+                (key.clone(), regressed)
+            });
+        Self {
+            records: lost.chain(failing_new).collect(),
+        }
     }
 
-    /// The regressed records in key order, with their status now, or `None` if absent.
-    pub fn iter(&self) -> impl Iterator<Item = (&RecordKey, Option<Status>)> {
-        self.records.iter().map(|(key, now)| (key, *now))
+    /// The regressed records in key order.
+    pub fn iter(&self) -> impl Iterator<Item = (&RecordKey, Regression)> {
+        self.records
+            .iter()
+            .map(|(key, regressed)| (key, *regressed))
     }
 
     /// Whether nothing regressed.
@@ -185,19 +216,45 @@ impl RegressionSet {
         self.records.is_empty()
     }
 
-    /// The regression-set hash a regression approval binds to: the sha256 of [`TSV_HEADER`]
-    /// followed by one TSV line per regressed record, in key order, its status the one now or
-    /// `ABSENT`.
+    /// The regression-set hash a regression approval binds to: the sha256 of
+    /// [`REGRESSION_HEADER`] followed by one line per regressed record, in key order: its five
+    /// key fields, its BASE status, then its status now, tab-separated, each status `ABSENT`
+    /// where it has none.
     ///
     /// Spec: crosscheck.md §9.6, §14.3.
     #[must_use]
     pub fn hash(&self) -> Sha256 {
-        let mut document = String::from(TSV_HEADER);
-        for (key, now) in self.iter() {
-            push_line(&mut document, key, now.map_or("ABSENT", Status::as_str));
+        let absent = |status: Option<Status>| status.map_or("ABSENT", Status::as_str);
+        let mut document = String::from(REGRESSION_HEADER);
+        for (key, regressed) in self.iter() {
+            let statuses = format!("{}\t{}", absent(regressed.base), absent(regressed.now));
+            push_line(&mut document, key, &statuses);
         }
         Sha256::of(document.as_bytes())
     }
+}
+
+/// The items, each in one mode, that have records in `base`, as their written fields.
+fn tracked_items(base: &Records) -> BTreeSet<[&str; 3]> {
+    base.iter().map(|(key, _)| item_fields(key)).collect()
+}
+
+fn item_fields(key: &RecordKey) -> [&str; 3] {
+    [key.mode.as_str(), key.level.as_str(), key.item.as_str()]
+}
+
+/// The records of `regression` that `base` lacks, `production` ones excepted, for items in
+/// `tracked`.
+fn new_keys<'a>(
+    base: &Records,
+    tracked: &BTreeSet<[&str; 3]>,
+    regression: &'a Records,
+) -> impl Iterator<Item = (&'a RecordKey, Status)> {
+    regression.iter().filter(move |(key, _)| {
+        key.mode != Mode::Production
+            && base.get(key).is_none()
+            && tracked.contains(&item_fields(key))
+    })
 }
 
 /// A record whose statuses differ between the two runs, or whose item changed, with its status
@@ -221,6 +278,10 @@ pub struct ChangeSet {
     pub records: BTreeMap<RecordKey, RunStatuses>,
     /// The `production` records listed by the same rule: advisory only.
     pub advisory: BTreeMap<RecordKey, RunStatuses>,
+    /// The records whose scope changed under BASE's eval kinds: `Added` for a `regression`-run
+    /// record of an item with no BASE records in its mode, `Retired` for a BASE baseline record
+    /// whose item the `regression` run no longer selects. Neither is a regression.
+    pub scope: BTreeMap<RecordKey, Change>,
 }
 
 /// Whether a pull request is a `pob-bump`.
@@ -265,7 +326,7 @@ pub struct Approvals {
 pub enum Blocker {
     /// The committed baseline is not the `proposed` run's records.
     StaleBaseline,
-    /// Inventory changes without an inventory approval.
+    /// Inventory or scope changes without an inventory approval.
     UnapprovedInventory,
     /// Regressions without a regression approval for their regression-set hash.
     UnapprovedRegressions,
@@ -279,6 +340,9 @@ pub struct Ratchet {
     /// BASE records other than `PASS`, and other than `production` ones, that are `PASS` in the
     /// `regression` run.
     pub improvements: BTreeSet<RecordKey>,
+    /// New `PASS` records of items that already have BASE records in their mode: listed, never
+    /// improvements, and needing no approval.
+    pub new_passes: BTreeSet<RecordKey>,
     /// The inventory changes and the records they touch.
     pub changes: Changes,
     /// The baseline rule's result: the committed files that differ.
@@ -287,19 +351,27 @@ pub struct Ratchet {
 
 impl Ratchet {
     /// Applies the regression and baseline rules to the runs, and lists the inventory changes
-    /// `diff` with the records they touch. `runs` follows the scoring-policy contract of
-    /// [`Runs`].
+    /// `diff` and the scope changes with the records they touch. `runs` follows the
+    /// scoring-policy contract of [`Runs`] and holds the records of the items in `selection`.
     ///
-    /// Spec: crosscheck.md §9.6.
-    #[must_use]
+    /// Spec: crosscheck.md §9.6, §14.5.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Invalid`] if `runs` does not match `selection` and `diff`: one run and two
+    /// selections or the reverse, one run with inventory changes, or a record of an item its
+    /// run did not select.
     pub fn evaluate(
         base: &Records,
+        selection: &Selection,
         runs: &Runs,
         diff: InventoryDiff,
         committed: &BTreeMap<String, Vec<u8>>,
         kind: PrKind,
-    ) -> Self {
+    ) -> Result<Self, Error> {
+        check_runs(selection, runs, &diff)?;
         let regression = runs.regression();
+        let (scope, in_scope) = scope(base, selection, regression)?;
         let improvements = regression
             .iter()
             .filter(|(key, status)| {
@@ -316,16 +388,21 @@ impl Ratchet {
             inventory: diff,
             records,
             advisory,
+            scope,
         };
-        Self {
-            regressions: RegressionSet::new(base, regression),
+        Ok(Self {
+            regressions: RegressionSet::new(&in_scope, regression),
             improvements,
+            new_passes: new_keys(base, &tracked_items(base), regression)
+                .filter(|(_, status)| *status == Status::Pass)
+                .map(|(key, _)| key.clone())
+                .collect(),
             changes: match kind {
                 PrKind::Ordinary => Changes::Inventory(set),
                 PrKind::PinBump => Changes::NewPin(set),
             },
             stale_baseline: stale_files(committed, runs.proposed()),
-        }
+        })
     }
 
     /// Why the gate fails under `approvals`; empty if it passes. The approvals are independent:
@@ -339,7 +416,8 @@ impl Ratchet {
             (Blocker::StaleBaseline, !self.stale_baseline.is_empty()),
             (
                 Blocker::UnapprovedInventory,
-                !self.changes.set().inventory.is_empty() && !approvals.inventory,
+                (!self.changes.set().inventory.is_empty() || !self.changes.set().scope.is_empty())
+                    && !approvals.inventory,
             ),
             (
                 Blocker::UnapprovedRegressions,
@@ -349,6 +427,80 @@ impl Ratchet {
         .into_iter()
         .filter_map(|(blocker, blocks)| blocks.then_some(blocker))
         .collect()
+    }
+}
+
+/// Checks that `runs` is what `selection` and `diff` call for.
+fn check_runs(selection: &Selection, runs: &Runs, diff: &InventoryDiff) -> Result<(), Error> {
+    let pairs = match (selection, runs) {
+        (Selection::Once(items), Runs::Once(records)) if diff.is_empty() => vec![(items, records)],
+        (
+            Selection::Twice {
+                regression,
+                proposed,
+            },
+            Runs::Twice {
+                regression: regression_records,
+                proposed: proposed_records,
+            },
+        ) => vec![
+            (regression, regression_records),
+            (proposed, proposed_records),
+        ],
+        _ => {
+            return Err(Error::invalid(
+                "runs",
+                "do not match the selection and diff",
+            ));
+        }
+    };
+    for (items, records) in pairs {
+        let selected: BTreeSet<&ItemRef> = items.iter().collect();
+        if let Some((key, _)) = records
+            .iter()
+            .find(|(key, _)| !selected.contains(&item_of(key)))
+        {
+            return Err(Error::invalid(
+                "record of an unselected item",
+                key.item.as_str(),
+            ));
+        }
+    }
+    Ok(())
+}
+
+/// The scope changes, and the BASE baseline records still in scope.
+fn scope(
+    base: &Records,
+    selection: &Selection,
+    regression: &Records,
+) -> Result<(BTreeMap<RecordKey, Change>, Records), Error> {
+    let selected: BTreeSet<&ItemRef> = selection.regression().iter().collect();
+    let mut changes = BTreeMap::new();
+    let mut in_scope = Records::default();
+    for (key, status) in base.iter() {
+        if selected.contains(&item_of(key)) {
+            in_scope.insert(key.clone(), status)?;
+        } else {
+            changes.insert(key.clone(), Change::Retired);
+        }
+    }
+    let tracked = tracked_items(base);
+    let entered = regression.iter().filter(|(key, _)| {
+        key.mode != Mode::Production
+            && base.get(key).is_none()
+            && !tracked.contains(&item_fields(key))
+    });
+    for (key, _) in entered {
+        changes.insert(key.clone(), Change::Added);
+    }
+    Ok((changes, in_scope))
+}
+
+fn item_of(key: &RecordKey) -> ItemRef {
+    ItemRef {
+        level: key.level,
+        id: key.item.clone(),
     }
 }
 
@@ -366,11 +518,8 @@ fn touched(runs: &Runs, diff: &InventoryDiff) -> BTreeMap<RecordKey, RunStatuses
                 regression: regression.get(key),
                 proposed: proposed.get(key),
             };
-            let item = ItemRef {
-                level: key.level,
-                id: key.item.clone(),
-            };
-            let listed = statuses.regression != statuses.proposed || diff.items.contains_key(&item);
+            let listed =
+                statuses.regression != statuses.proposed || diff.items.contains_key(&item_of(key));
             listed.then(|| (key.clone(), statuses))
         })
         .collect()
@@ -380,7 +529,7 @@ fn touched(runs: &Runs, diff: &InventoryDiff) -> BTreeMap<RecordKey, RunStatuses
 mod tests {
     use super::*;
     use crate::inventory::tests::item_ref;
-    use crate::inventory::{Aspect, Change, ItemChange, PolicyFile};
+    use crate::inventory::{Aspect, ItemChange, PolicyFile};
     use crate::records::tests::{key, records};
 
     fn life(item: &str) -> RecordKey {
@@ -408,9 +557,40 @@ mod tests {
         ItemChange::Changed(BTreeSet::from([Aspect::Input]))
     }
 
+    /// The items that have records in `records`.
+    fn items(records: &Records) -> Vec<ItemRef> {
+        let items: BTreeSet<ItemRef> = records.iter().map(|(key, _)| item_of(key)).collect();
+        items.into_iter().collect()
+    }
+
+    /// The selection that `runs` answers: the items each run has records for.
+    fn selection(runs: &Runs) -> Selection {
+        match runs {
+            Runs::Once(records) => Selection::Once(items(records)),
+            Runs::Twice {
+                regression,
+                proposed,
+            } => Selection::Twice {
+                regression: items(regression),
+                proposed: items(proposed),
+            },
+        }
+    }
+
+    /// Evaluates a pull request of `kind` whose runs selected the items they have records for.
+    fn evaluate_as(
+        base: &Records,
+        runs: &Runs,
+        diff: InventoryDiff,
+        committed: &BTreeMap<String, Vec<u8>>,
+        kind: PrKind,
+    ) -> Ratchet {
+        Ratchet::evaluate(base, &selection(runs), runs, diff, committed, kind).unwrap()
+    }
+
     /// Evaluates an ordinary pull request whose committed baseline is up to date.
     fn evaluate(base: &Records, runs: &Runs, diff: InventoryDiff) -> Ratchet {
-        Ratchet::evaluate(
+        evaluate_as(
             base,
             runs,
             diff,
@@ -435,9 +615,13 @@ mod tests {
         for now in cases {
             let run = records(now.map(|status| (life("a"), status)));
             let set = RegressionSet::new(&base, &run);
+            let lost = Regression {
+                base: Some(Status::Pass),
+                now,
+            };
             assert_eq!(
                 set.iter().collect::<Vec<_>>(),
-                [(&life("a"), now)],
+                [(&life("a"), lost)],
                 "{now:?}"
             );
         }
@@ -500,12 +684,13 @@ mod tests {
     #[test]
     fn regression_set_hash_covers_exactly_the_regressed_records_and_their_status_now() {
         let empty = RegressionSet::default();
-        assert_eq!(empty.hash(), Sha256::of(TSV_HEADER.as_bytes()));
+        assert_eq!(empty.hash(), Sha256::of(REGRESSION_HEADER.as_bytes()));
         let base = records([(life("a"), Status::Pass), (life("b"), Status::Pass)]);
         let run = records([(life("a"), Status::Fail)]);
         let set = RegressionSet::new(&base, &run);
         let document = format!(
-            "{TSV_HEADER}oracle\tL4\ta\tplayer\t/Life\tFAIL\noracle\tL4\tb\tplayer\t/Life\tABSENT\n"
+            "{REGRESSION_HEADER}oracle\tL4\ta\tplayer\t/Life\tPASS\tFAIL\n\
+             oracle\tL4\tb\tplayer\t/Life\tPASS\tABSENT\n"
         );
         assert_eq!(set.hash(), Sha256::of(document.as_bytes()));
         let wider_base = records([
@@ -573,6 +758,7 @@ mod tests {
                 (life("c"), listed(None, Some(Status::Pass))),
             ]),
             advisory: BTreeMap::new(),
+            scope: BTreeMap::new(),
         };
         assert_eq!(ratchet.changes, Changes::Inventory(expected));
         let approved = Approvals {
@@ -699,6 +885,193 @@ mod tests {
     }
 
     #[test]
+    fn a_kind_added_to_base_lists_its_records_as_scope_and_needs_an_inventory_approval() {
+        let base = records([(life("a"), Status::Pass)]);
+        let both = records([(life("a"), Status::Pass), (life("k"), Status::Fail)]);
+        let runs = Runs::Once(both);
+        let ratchet = evaluate(&base, &runs, InventoryDiff::default());
+        let scope = BTreeMap::from([(life("k"), Change::Added)]);
+        assert_eq!(ratchet.changes.set().scope, scope);
+        assert!(ratchet.regressions.is_empty() && ratchet.improvements.is_empty());
+        assert_eq!(
+            ratchet.blockers(&Approvals::default()),
+            [Blocker::UnapprovedInventory]
+        );
+        let approved = Approvals {
+            inventory: true,
+            regression: None,
+        };
+        assert_eq!(ratchet.blockers(&approved), []);
+    }
+
+    #[test]
+    fn a_kind_removed_from_base_leaves_scope_without_absent_regressions() {
+        let base = records([(life("a"), Status::Pass), (life("k"), Status::Pass)]);
+        let runs = Runs::Once(records([(life("a"), Status::Pass)]));
+        let ratchet = evaluate(&base, &runs, InventoryDiff::default());
+        let scope = BTreeMap::from([(life("k"), Change::Retired)]);
+        assert_eq!(ratchet.changes.set().scope, scope);
+        assert!(ratchet.regressions.is_empty());
+        assert_eq!(
+            ratchet.blockers(&Approvals::default()),
+            [Blocker::UnapprovedInventory]
+        );
+        let selected_but_absent = Selection::Once(vec![item_ref("L4", "a"), item_ref("L4", "k")]);
+        let committed = committed(runs.proposed());
+        let kind = PrKind::Ordinary;
+        let diff = InventoryDiff::default();
+        let ratchet =
+            Ratchet::evaluate(&base, &selected_but_absent, &runs, diff, &committed, kind).unwrap();
+        assert!(ratchet.changes.set().scope.is_empty());
+        let lost = Regression {
+            base: Some(Status::Pass),
+            now: None,
+        };
+        assert_eq!(
+            ratchet.regressions.iter().collect::<Vec<_>>(),
+            [(&life("k"), lost)]
+        );
+    }
+
+    #[test]
+    fn a_new_pass_of_a_tracked_item_is_listed_but_needs_no_approval() {
+        let base = records([(life("a"), Status::Fail)]);
+        let mana = key("oracle", "L4", "a", "player", "/Mana");
+        let runs = Runs::Once(records([
+            (life("a"), Status::Fail),
+            (mana.clone(), Status::Pass),
+        ]));
+        let ratchet = evaluate(&base, &runs, InventoryDiff::default());
+        assert_eq!(ratchet.new_passes, BTreeSet::from([mana]));
+        assert!(ratchet.improvements.is_empty() && ratchet.regressions.is_empty());
+        assert!(ratchet.changes.set().scope.is_empty());
+        assert_eq!(ratchet.blockers(&Approvals::default()), []);
+    }
+
+    #[test]
+    fn a_new_non_pass_of_a_tracked_item_is_a_regression_from_absent() {
+        let base = records([(life("a"), Status::Pass)]);
+        let extra = key("oracle", "L4", "a", "player", "/SkillDPS/#2");
+        let runs = Runs::Once(records([
+            (life("a"), Status::Pass),
+            (extra.clone(), Status::Present),
+        ]));
+        let ratchet = evaluate(&base, &runs, InventoryDiff::default());
+        let new = Regression {
+            base: None,
+            now: Some(Status::Present),
+        };
+        assert_eq!(
+            ratchet.regressions.iter().collect::<Vec<_>>(),
+            [(&extra, new)]
+        );
+        assert!(ratchet.changes.set().scope.is_empty() && ratchet.new_passes.is_empty());
+        let document =
+            format!("{REGRESSION_HEADER}oracle\tL4\ta\tplayer\t/SkillDPS/#2\tABSENT\tPRESENT\n");
+        let hash = Sha256::of(document.as_bytes());
+        assert_eq!(ratchet.regressions.hash(), hash);
+        let inventory_only = Approvals {
+            inventory: true,
+            regression: None,
+        };
+        assert_eq!(
+            ratchet.blockers(&inventory_only),
+            [Blocker::UnapprovedRegressions]
+        );
+        let approved = Approvals {
+            inventory: false,
+            regression: Some(hash),
+        };
+        assert_eq!(ratchet.blockers(&approved), []);
+    }
+
+    #[test]
+    fn a_new_mode_of_a_tracked_item_is_a_scope_change_not_a_regression() {
+        let base = records([(life("a"), Status::Pass)]);
+        let parser = key("parser", "L4", "a", "player", "/Life");
+        let runs = Runs::Once(records([
+            (life("a"), Status::Pass),
+            (parser.clone(), Status::Fail),
+        ]));
+        let ratchet = evaluate(&base, &runs, InventoryDiff::default());
+        assert!(ratchet.regressions.is_empty());
+        let scope = BTreeMap::from([(parser, Change::Added)]);
+        assert_eq!(ratchet.changes.set().scope, scope);
+    }
+
+    #[test]
+    fn the_hash_tells_a_lost_pass_from_a_new_failure() {
+        let run = records([(life("a"), Status::Fail)]);
+        let lost = RegressionSet::new(&records([(life("a"), Status::Pass)]), &run);
+        let tracked = records([(key("oracle", "L4", "a", "player", "/Mana"), Status::Fail)]);
+        let new = RegressionSet::new(&tracked, &run);
+        let now = |set: &RegressionSet| -> Vec<(RecordKey, Option<Status>)> {
+            set.iter()
+                .map(|(key, regressed)| (key.clone(), regressed.now))
+                .collect()
+        };
+        assert_eq!(now(&lost), now(&new));
+        let bases: Vec<Option<Status>> = new.iter().map(|(_, regressed)| regressed.base).collect();
+        assert_eq!(bases, [None]);
+        assert_ne!(lost.hash(), new.hash());
+    }
+
+    #[test]
+    fn runs_that_do_not_match_the_selection_or_diff_are_rejected() {
+        let a = records([(life("a"), Status::Pass)]);
+        let once = Runs::Once(a.clone());
+        let twice = Runs::Twice {
+            regression: a.clone(),
+            proposed: a.clone(),
+        };
+        let only_a = vec![item_ref("L4", "a")];
+        let select_once = Selection::Once(only_a.clone());
+        let select_twice = Selection::Twice {
+            regression: only_a.clone(),
+            proposed: only_a,
+        };
+        let changed = diff(&[("a", input_changed())]);
+        let none = InventoryDiff::default();
+        let cases = [
+            (&select_once, &twice, &none),
+            (&select_twice, &once, &none),
+            (&select_once, &once, &changed),
+            (&Selection::Once(vec![item_ref("L4", "b")]), &once, &none),
+            (
+                &Selection::Twice {
+                    regression: vec![item_ref("L4", "a")],
+                    proposed: vec![],
+                },
+                &twice,
+                &none,
+            ),
+        ];
+        for (selection, runs, diff) in cases {
+            let result = Ratchet::evaluate(
+                &a,
+                selection,
+                runs,
+                diff.clone(),
+                &committed(&a),
+                PrKind::Ordinary,
+            );
+            assert!(
+                matches!(result, Err(Error::Invalid { .. })),
+                "{selection:?} {runs:?}"
+            );
+        }
+        let ok = Ratchet::evaluate(
+            &a,
+            &select_twice,
+            &twice,
+            changed,
+            &committed(&a),
+            PrKind::Ordinary,
+        );
+        assert!(ok.is_ok());
+    }
+
+    #[test]
     fn the_single_run_shortcut_stands_for_both_runs() {
         let base = records([(life("a"), Status::Pass), (life("b"), Status::Fail)]);
         let runs = Runs::Once(base.clone());
@@ -733,7 +1106,7 @@ mod tests {
         let proposed = records([(life("a"), Status::Pass)]);
         let stale = committed(&records([(life("a"), Status::Fail)]));
         let runs = Runs::Once(proposed.clone());
-        let ratchet = Ratchet::evaluate(
+        let ratchet = evaluate_as(
             &proposed,
             &runs,
             InventoryDiff::default(),
@@ -758,7 +1131,7 @@ mod tests {
         };
         let golden = ItemChange::Changed(BTreeSet::from([Aspect::Golden]));
         let inventory = diff(&[("a", golden)]);
-        let ratchet = Ratchet::evaluate(
+        let ratchet = evaluate_as(
             &base,
             &runs,
             inventory,

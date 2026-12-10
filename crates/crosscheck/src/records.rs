@@ -261,6 +261,17 @@ pub struct RecordKey {
 }
 
 impl RecordKey {
+    /// Checks the actor against the level: `-` for an L0 to L3 record, and only there.
+    fn check_actor(&self) -> Result<(), Error> {
+        let no_build = matches!(self.level, Level::L0 | Level::L1 | Level::L2 | Level::L3);
+        if no_build == (self.actor == Actor::None) {
+            return Ok(());
+        }
+        let mut text = String::new();
+        push_line(&mut text, self, "");
+        Err(Error::invalid("actor for level", text.trim_end()))
+    }
+
     fn fields(&self) -> [&str; 5] {
         [
             self.mode.as_str(),
@@ -295,8 +306,10 @@ impl Records {
     ///
     /// # Errors
     ///
-    /// [`Error::Invalid`] if a record with this key is already present.
+    /// [`Error::Invalid`] if a record with this key is already present, or its actor does not fit
+    /// its level: `-` exactly for L0 to L3.
     pub fn insert(&mut self, key: RecordKey, status: Status) -> Result<(), Error> {
+        key.check_actor()?;
         if self.records.contains_key(&key) {
             let mut text = String::new();
             push_line(&mut text, &key, status.as_str());
@@ -329,6 +342,9 @@ impl Records {
             let mut text = String::new();
             push_line(&mut text, other, Status::Error.as_str());
             return Err(Error::invalid("item error key", text.trim_end()));
+        }
+        for key in &keys {
+            key.check_actor()?;
         }
         self.records.retain(|key, _| !same_item(key));
         for key in keys {
@@ -437,6 +453,7 @@ fn parse_line(text: &str) -> Result<(RecordKey, Status), Error> {
         actor: actor.parse()?,
         assertion: assertion.parse()?,
     };
+    key.check_actor()?;
     Ok((key, status.parse()?))
 }
 
@@ -554,6 +571,9 @@ pub(crate) mod tests {
             (doc("oracle\tL4\t\tplayer\t/Life\tPASS\n"), "TSV line"),
             (doc("oracle\tL4\ta\x7f\tplayer\t/Life\tPASS\n"), "TSV line"),
             (doc("oracle\tL4\ta\tPlayer\t/Life\tPASS\n"), "TSV line"),
+            (doc("oracle\tL4\ta\t-\t/Life\tPASS\n"), "TSV line"),
+            (doc("oracle\tL0\ta\tplayer\tresult\tPASS\n"), "TSV line"),
+            (doc("parser\tL3\ta\tminion\tresult\tPASS\n"), "TSV line"),
             (doc("oracle\tL4\ta\tplayer\tLife\tPASS\n"), "TSV line"),
             (doc("oracle\tL4\ta\tplayer\t/#01\tPASS\n"), "TSV line"),
             (doc("oracle\tL4\ta\tplayer\t/a\u{b}b\tPASS\n"), "TSV line"),
@@ -599,6 +619,41 @@ pub(crate) mod tests {
             matches!(&err, Error::Invalid { value, .. } if value == "line 3: oracle?L4??b??player?/Life?BAD"),
             "{err}"
         );
+    }
+
+    #[test]
+    fn the_actor_must_fit_the_level() {
+        let cases = [
+            ("L0", "-", true),
+            ("L3", "-", true),
+            ("L4", "player", true),
+            ("L6", "minion", true),
+            ("L0", "player", false),
+            ("L3", "minion", false),
+            ("L4", "-", false),
+            ("L6", "-", false),
+        ];
+        for (level, actor, fits) in cases {
+            let mut records = Records::default();
+            let result = records.insert(key("oracle", level, "a", actor, "result"), Status::Pass);
+            assert_eq!(result.is_ok(), fits, "{level} {actor}");
+            if !fits {
+                assert!(matches!(
+                    result,
+                    Err(Error::Invalid {
+                        field: "actor for level",
+                        ..
+                    })
+                ));
+                let item = ItemRef {
+                    level: level.parse().unwrap(),
+                    id: "a".parse().unwrap(),
+                };
+                let key = key("oracle", level, "a", actor, "result");
+                assert!(records.set_item_error(Mode::Oracle, &item, [key]).is_err());
+                assert!(records.is_empty());
+            }
+        }
     }
 
     #[test]
