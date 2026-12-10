@@ -6,7 +6,14 @@ use std::collections::BTreeMap;
 
 use super::{Hand, HandStat, OutStat, SkillDpsEntry, ValueKind};
 use crate::Error;
+use crate::budget::{Counter, RequestBudget};
 use crate::canon::{CanonKey, CanonValue};
+
+/// The most entries a node of std's B-tree holds (`B = 6`).
+const NODE_CAPACITY: usize = 11;
+
+/// The fewest entries a node of std's B-tree holds, the root aside.
+const NODE_MIN_ENTRIES: usize = 5;
 
 /// The value of a scalar stat.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -41,22 +48,25 @@ impl OutValue {
 /// stats, as PoB's `OffHand = {}` does, and an empty `SkillDPS` list is PoB's empty table.
 ///
 /// ```
+/// use tc_core::budget::RequestBudget;
 /// use tc_core::canon;
 /// use tc_core::stats::{OutStat, OutValue, Projection, SkillDpsEntry};
 ///
+/// let mut budget = RequestBudget::default();
 /// let mut output = Projection::default();
 /// output.set(OutStat::Life, OutValue::Number(1234.0))?;
 /// output.set(OutStat::LifeHasOverride, OutValue::Bool(false))?;
-/// output.set_skill_dps(vec![SkillDpsEntry {
+/// let fireball = SkillDpsEntry {
 ///     name: "Fireball".into(),
 ///     dps: 812.5,
 ///     count: 1.0,
 ///     trigger: None,
 ///     skill_part: None,
 ///     source: None,
-/// }]);
+/// };
+/// output.set_skill_dps(&[fireball], &mut budget)?;
 /// assert_eq!(
-///     canon::encode_flat(&output.to_canon())?,
+///     canon::encode_flat(&output.to_canon(&mut budget)?)?,
 ///     r#"{"/Life":1234,"/LifeHasOverride":false,"/SkillDPS/#1/count":1,"/SkillDPS/#1/dps":812.5,"/SkillDPS/#1/name":"Fireball"}"#,
 /// );
 /// # Ok::<(), tc_core::Error>(())
@@ -66,6 +76,7 @@ pub struct Projection {
     stats: BTreeMap<OutStat, OutValue>,
     hands: BTreeMap<Hand, BTreeMap<HandStat, OutValue>>,
     skill_dps: Option<Vec<SkillDpsEntry>>,
+    skill_dps_heap: usize,
 }
 
 impl Projection {
@@ -96,15 +107,66 @@ impl Projection {
         Ok(())
     }
 
-    /// Sets the `SkillDPS` list, whose entries are in PoB's insertion order.
-    pub fn set_skill_dps(&mut self, entries: Vec<SkillDpsEntry>) {
-        self.skill_dps = Some(entries);
+    /// Sets the `SkillDPS` list to a copy of `entries`, which are in PoB's insertion order.
+    /// Charges an iteration per entry and reserves the copy first.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::BudgetExceeded`], which leaves the list as it was.
+    pub fn set_skill_dps(
+        &mut self,
+        entries: &[SkillDpsEntry],
+        budget: &mut RequestBudget,
+    ) -> Result<(), Error> {
+        budget.charge_iter(Counter::Iterations, entries.len())?;
+        let heap = entries.iter().map(SkillDpsEntry::heap_bytes);
+        let heap = heap.fold(0, usize::saturating_add);
+        budget.reserve_bytes(size_of_val(entries).saturating_add(heap))?;
+        self.skill_dps = Some(entries.to_vec());
+        self.skill_dps_heap = heap;
+        Ok(())
     }
 
     /// PoB's output table in the nested canon form; [`crate::canon::encode_flat`] writes it as
     /// the typed paths of `golden.json`. With nothing set, it is the empty table.
-    #[must_use]
-    pub fn to_canon(&self) -> CanonValue {
+    ///
+    /// Charges an iteration per value and reserves an upper bound of the table's memory first.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::BudgetExceeded`].
+    pub fn to_canon(&self, budget: &mut RequestBudget) -> Result<CanonValue, Error> {
+        let size = self.canon_size();
+        budget.charge_iter(Counter::Iterations, size.values)?;
+        budget.reserve_bytes(size.bytes)?;
+        Ok(self.build_canon())
+    }
+
+    /// The number of values [`to_canon`](Self::to_canon) writes, and an upper bound of the
+    /// memory it allocates.
+    fn canon_size(&self) -> CanonSize {
+        let mut size = CanonSize::default();
+        let lists = usize::from(self.skill_dps.is_some());
+        size.table(self.stats.len() + self.hands.len() + lists);
+        size.leaves(self.stats.keys().map(|stat| stat.pob_name()));
+        for (hand, table) in &self.hands {
+            size.key(hand.pob_name());
+            size.table(table.len());
+            size.leaves(table.keys().map(|stat| stat.pob_name()));
+        }
+        if let Some(entries) = &self.skill_dps {
+            size.key(SkillDpsEntry::POB_KEY);
+            let mut entry = CanonSize::default();
+            entry.table(SkillDpsEntry::FIELDS.len());
+            entry.leaves(SkillDpsEntry::FIELDS.into_iter());
+            entry.bytes = entry.bytes.saturating_add(size_of::<CanonValue>());
+            size.repeat(&entry, entries.len());
+            size.bytes = size.bytes.saturating_add(self.skill_dps_heap);
+        }
+        size
+    }
+
+    fn build_canon(&self) -> CanonValue {
         let stats = self
             .stats
             .iter()
@@ -126,6 +188,57 @@ impl Projection {
         });
         table_of(stats.chain(hands).chain(skill_dps))
     }
+}
+
+/// The values of a canon table and an upper bound of the memory building it allocates.
+#[derive(Debug, Default)]
+struct CanonSize {
+    values: usize,
+    bytes: usize,
+}
+
+impl CanonSize {
+    /// Adds a table of `entries` entries.
+    fn table(&mut self, entries: usize) {
+        self.bytes = self.bytes.saturating_add(table_bytes(entries));
+    }
+
+    /// Adds a key of a table.
+    fn key(&mut self, key: &str) {
+        self.bytes = self.bytes.saturating_add(key.len());
+    }
+
+    /// Adds a leaf value under each of `keys`.
+    fn leaves<'a>(&mut self, keys: impl Iterator<Item = &'a str>) {
+        for key in keys {
+            self.key(key);
+            self.values = self.values.saturating_add(1);
+        }
+    }
+
+    /// Adds `count` copies of `item`.
+    fn repeat(&mut self, item: &Self, count: usize) {
+        let values = item.values.saturating_mul(count);
+        self.values = self.values.saturating_add(values);
+        self.bytes = self.bytes.saturating_add(item.bytes.saturating_mul(count));
+    }
+}
+
+/// An upper bound of the memory a canon table of `entries` entries allocates, its keys' and
+/// values' own heap aside. `BTreeMap::from_iter` collects the entries into a vector, sorts it
+/// with std's stable sort, whose scratch buffer holds at most as many entries again, and then
+/// builds the nodes while the vector is alive. Every node but the root holds at least
+/// [`NODE_MIN_ENTRIES`] entries, so there are at most `entries / NODE_MIN_ENTRIES + 1`.
+fn table_bytes(entries: usize) -> usize {
+    let entry = size_of::<(CanonKey, CanonValue)>();
+    let collected = entries.saturating_mul(entry);
+    let sort_scratch = collected;
+    let edges = (NODE_CAPACITY + 3).saturating_mul(size_of::<usize>());
+    let node = NODE_CAPACITY.saturating_mul(entry).saturating_add(edges);
+    let nodes = (entries / NODE_MIN_ENTRIES).saturating_add(1);
+    collected
+        .saturating_add(sort_scratch)
+        .saturating_add(nodes.saturating_mul(node))
 }
 
 /// The table of `entries`: an object, or the empty table.
@@ -151,6 +264,7 @@ fn check_kind(stat: &'static str, expected: ValueKind, value: OutValue) -> Resul
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::budget::BudgetLimits;
     use crate::canon;
 
     fn entry(name: &str, dps: f64, source: Option<&str>) -> SkillDpsEntry {
@@ -165,7 +279,8 @@ mod tests {
     }
 
     fn flat(output: &Projection) -> String {
-        canon::encode_flat(&output.to_canon()).unwrap()
+        let canon = output.to_canon(&mut RequestBudget::default()).unwrap();
+        canon::encode_flat(&canon).unwrap()
     }
 
     #[test]
@@ -215,10 +330,13 @@ mod tests {
     #[test]
     fn to_canon_keeps_entry_order_and_tells_a_missing_field_from_a_zero_one() {
         let mut output = Projection::default();
-        output.set_skill_dps(vec![
+        let entries = [
             entry("Spark", 0.0, None),
             entry("Best Ignite DPS", 2.0, Some("")),
-        ]);
+        ];
+        output
+            .set_skill_dps(&entries, &mut RequestBudget::default())
+            .unwrap();
         assert_eq!(
             flat(&output),
             concat!(
@@ -231,9 +349,68 @@ mod tests {
 
     #[test]
     fn to_canon_writes_an_empty_list_as_the_empty_table_and_nothing_as_empty() {
+        let mut budget = RequestBudget::default();
         let mut output = Projection::default();
-        assert_eq!(output.to_canon(), CanonValue::Empty);
-        output.set_skill_dps(Vec::new());
+        assert_eq!(output.to_canon(&mut budget).unwrap(), CanonValue::Empty);
+        output.set_skill_dps(&[], &mut budget).unwrap();
         assert_eq!(flat(&output), r#"{"/SkillDPS":{"$t":"empty"}}"#);
+    }
+
+    fn limited(counter: Counter, limit: u64) -> RequestBudget {
+        RequestBudget::new(BudgetLimits::default().with(counter, limit))
+    }
+
+    #[test]
+    fn set_skill_dps_reserves_the_copy_and_its_strings_first() {
+        let entries = [entry("Spark", 1.0, Some("Fireball"))];
+        let copy = size_of_val(&entries) + "Spark".len() + "Fireball".len();
+        let mut output = Projection::default();
+        let short = u64::try_from(copy - 1).unwrap();
+        let err = output.set_skill_dps(&entries, &mut limited(Counter::Memory, short));
+        assert!(
+            matches!(err, Err(Error::BudgetExceeded(exceeded)) if exceeded.counter == Counter::Memory)
+        );
+        let err = output.set_skill_dps(&entries, &mut limited(Counter::Iterations, 0));
+        assert!(
+            matches!(err, Err(Error::BudgetExceeded(exceeded)) if exceeded.counter == Counter::Iterations)
+        );
+        assert_eq!(output, Projection::default());
+        let mut budget = limited(Counter::Memory, u64::try_from(copy).unwrap());
+        output.set_skill_dps(&entries, &mut budget).unwrap();
+        assert_eq!(budget.used(Counter::Memory), u64::try_from(copy).unwrap());
+    }
+
+    #[test]
+    fn to_canon_charges_every_value_and_grows_its_reservation_with_the_list() {
+        let mut output = Projection::default();
+        output.set(OutStat::Life, OutValue::Number(1.0)).unwrap();
+        output.add_hand(Hand::OffHand);
+        let reserved = |output: &Projection| {
+            let mut budget = RequestBudget::default();
+            output.to_canon(&mut budget).unwrap();
+            (
+                budget.used(Counter::Iterations),
+                budget.used(Counter::Memory),
+            )
+        };
+        let (values, bytes) = reserved(&output);
+        assert_eq!(values, 1);
+        assert!(bytes > 0);
+        let err = output.to_canon(&mut limited(Counter::Memory, bytes - 1));
+        assert!(
+            matches!(err, Err(Error::BudgetExceeded(exceeded)) if exceeded.counter == Counter::Memory)
+        );
+        let entries = [
+            entry("Spark", 1.0, Some("Fireball")),
+            entry("Arc", 2.0, None),
+        ];
+        output
+            .set_skill_dps(&entries, &mut RequestBudget::default())
+            .unwrap();
+        let (listed, more) = reserved(&output);
+        let fields = u64::try_from(2 * SkillDpsEntry::FIELDS.len()).unwrap();
+        assert_eq!(listed, 1 + fields);
+        let strings = u64::try_from("SparkFireballArc".len()).unwrap();
+        assert!(more > bytes + strings, "{more} <= {bytes} + {strings}");
     }
 }
