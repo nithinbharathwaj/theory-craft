@@ -79,3 +79,18 @@ script = "selftest_producer"
 args = ["stable"]
 outputs = [".cache/harness/selftest_producer/"]
 since = "M0-11"
+
+[[producer]]
+name = "gen_l1"
+kind = "container"
+script = "gen_l1"
+args = ["L4"]
+outputs = [".cache/harness/gen_l1/"]
+since = "M1-12"
+
+[[producer]]
+name = "gen_l2"
+kind = "container"
+script = "gen_l2"
+outputs = [".cache/harness/gen_l2/"]
+since = "M1-12"
