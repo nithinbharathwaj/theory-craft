@@ -34,8 +34,8 @@ A request's schedule is built once, in `tc-engine`, and every root runs it:
   product of `ReservationMultiplier` and `SupportManaMultiplier`. It is the one constructor: the
   L0 ModDB runner reads the dump's table with it, and every harness and slice test builds its
   state through `new_state`.
-- The budget is a parameter. M1-28 threads it further (import, `OracleModSource`); nothing here
-  creates a budget below the root.
+- The budget is a parameter, and the one budget meters the whole request, import included
+  (§6); nothing here creates a budget below the root.
 
 ## 3. The JavaScript API
 
@@ -103,8 +103,58 @@ gzipped; after `wasm-bindgen`, 1.34 MB and 0.38 MB.
   (M1-26).
 - **Bounded input.** Through `tc_wasm::calculate` on both targets: a decompression bomb, deep
   nesting, an oversized code and an exhausted budget each give their typed error. `tc-build`'s
-  allocation-counting limit tests keep running on `wasm32`. The aggregate budget tests are
-  M1-28's.
+  allocation-counting limit tests keep running on `wasm32`. The aggregate budget tests are in
+  §6.
 - **The class** (`wasm32` only): `load` with a missing file throws a `data` payload, and
   `calculateXml` and `calculateCode` return the object `calculation_json` writes or throw a
   `build` payload.
+
+## 6. Amendment: M1-28 (one request budget, import to projection)
+
+Binding: ADR-0001 §6, design note 0002 §5, design note 0003 §7.
+
+- **Counters.** `Counter` adds `InflateBytes`, `XmlNodes` and `ParsedLines` to `ScheduleSteps`,
+  `ModEvals`, `Iterations` and `Memory`; `Counter::ALL` lists them. The pattern-step counter lands
+  with the parser (M2).
+- **Import** (`tc-build`). `decode`, `parse` and `Build::from_xml` take the request's budget and
+  name their stage while they run:
+  - `import.code`: memory for the base64 output, then `InflateBytes` per inflated chunk before it is
+    kept and memory for each new output buffer, the whole buffer, since the old one lives until
+    it is copied;
+  - `import.xml`: one `XmlNodes` per tag or CDATA section before it is read, and memory for the
+    comment-free copy, every name, value and text, and every child or attribute list growth;
+  - `import.model`: memory for every string, list and map entry the model copies from the tree.
+    A `BTreeMap` insertion reserves one whole node (`reserve_btree_entry`), since a map never
+    holds more nodes than it has had insertions; `enemyIsBoss`'s rewrite reserves 16 bytes per
+    byte plus 32 for its four live strings.
+
+  The local `Limits` stay and are checked first, so with the defaults they are the tighter
+  bound. Exhaustion is `BuildError::BudgetExceeded`, written at the boundary as
+  `{"source":"build","error":{"kind":"BudgetExceeded","stage":…,"counter":…}}`.
+- **Oracle.** `OracleModSource::parse` charges one `ParsedLines` before each lookup and reserves
+  its copy (the mod list, each mod's heap and the unparsed part) before making it.
+- **Engine.** Setup, the schedule, stage loops and the projection already charged before their
+  work (notes 0002 §5 and §9, 0003 §7). `StageCtx::query`'s meter now starts from
+  `BudgetLimits::zero()`, so it holds only `ModEvals` whatever counters exist.
+- **Defaults.** Every `M1-23` fixture uses less than a tenth of each default limit; the largest
+  use is 19 schedule steps, about 1,700 mod evaluations, 14,000 iterations, 0.5 MB, 14 KB
+  inflated, 257 XML nodes and 38 parsed lines. `InflateBytes` defaults to 32 MiB, above the
+  16 MiB local cap.
+- **Not metered.** Per-line and per-node temporaries (a custom-mod line's escape-stripped copy,
+  a tree node's split lines) are freed before the next and bounded by the local field and text
+  caps, so they are part of the fixed overhead. Model reading is linear in the tree, which
+  `XmlNodes` already bounds.
+- **Tests** (`crates/wasm/tests/budget.rs`, native and `wasm32`, with a thread-local counting
+  allocator that counts a reallocation's new block before it frees the old one):
+  - each counter is charged by a tree fixture, its exact use passes, and one less gives the
+    payload naming the stage;
+  - 10,000 custom-mod lines stop at the line past a `ParsedLines` limit, and before any parse
+    when `Iterations` cannot cover the block;
+  - every tree node allocated stops on `Iterations` before setup parses a line;
+  - for the fixture, the 10,000 lines and every node, peak memory stays below the reservations
+    plus 256 KiB, and below half the reservations, or all but one byte of them, plus 256 KiB
+    when that is the limit;
+  - every `M1-23` fixture uses less than a tenth of each default.
+
+  `tc-build`'s `tests/limits.rs` covers each import counter and stage, many valid elements
+  running out of `XmlNodes`, and import's peak against its reservations.
