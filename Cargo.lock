@@ -1176,6 +1176,7 @@ dependencies = [
 name = "tc-data"
 version = "0.0.0"
 dependencies = [
+ "criterion",
  "serde",
  "serde_json",
  "sha2",
@@ -1549,6 +1550,7 @@ dependencies = [
  "sha2",
  "tc-core",
  "tc-crosscheck",
+ "tc-datagen",
  "tempfile",
  "toml",
 ]
