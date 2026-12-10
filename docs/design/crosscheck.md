@@ -461,6 +461,23 @@ level = "L0"
 records = ["moddb#000001", "moddb#000002", "moddbt#limit-001"]
 ```
 
+Schema `slice.v1`. Any field not listed here is an error.
+
+- **Always:**
+  - `schema` is `"slice.v1"`;
+  - `name` matches `[A-Za-z0-9][A-Za-z0-9._-]*`;
+  - `mode` is a non-empty list, without repeats, of `oracle`, `parser` and `injected`.
+    `production` is not allowed: it is never a pass metric (§9.7).
+- **Fixture slice:**
+  - `fixtures` is a non-empty list of fixture ids, each matching `[A-Za-z0-9][A-Za-z0-9._-]*`;
+  - `actors` is a non-empty list, without repeats, of `player` and `minion`;
+  - optional `keys`, `exact_keys` and `absent_keys` are lists of typed paths (§3.4), without
+    repeats;
+  - optional `setup_mods` is a boolean.
+- **Record slice:**
+  - `level` is one of `L0` to `L3`;
+  - `records` is a non-empty list of non-empty record ids.
+- A slice is exactly one of the two forms.
 - Keys are explicit typed paths. Globs are expanded when the slice is created; the file stores the
   expansion.
 - `exact_keys` are discrete outputs: bools, strings, counts, flags. They are compared exactly.
@@ -777,14 +794,38 @@ For expected `e` and actual `a`:
 
 ### 9.3 Other values and presence
 
-- Bools, strings and `exact_keys` are exact.
-- **Required-present.** A `keys`/`exact_keys` path missing from our output is a non-pass
-  (`MISSING`).
-- **Required-absent.** An `absent_keys` path present in our output is a non-pass (`PRESENT`).
+The comparator returns one verdict per assertion of the release-gate tier and a list of advisory
+findings. A path is **under** a prefix `P` when it starts with `P` followed by `/`; prefixes match
+whole path segments, so `/MinionCount` is not under `/Minion`.
+
+- **Exact values.** Bools, strings, `$t` and `$fn` leaves, and every value of an `exact_keys`
+  path, pass only when their canonical encodings (§3.1) are equal. NaN therefore equals NaN, and
+  `0` differs from `-0`. No tolerance applies. A `keys` path whose values are not both numbers is
+  compared the same way, so a type mismatch fails.
+- **Required-present.** A `keys` or `exact_keys` path missing from our output is a non-pass
+  (`MISSING`), whatever PoB's value, zero included.
+- **Stale slice.** A `keys` or `exact_keys` path missing from PoB's output is not a candidate
+  failure. The comparison stops with a `StaleSlice` error that names the path, and no record is
+  written. The slice must be regenerated. An `[exclude]` path (§9.4) is exempt.
+- **Required-absent.** An `absent_keys` path `P` is a non-pass (`PRESENT`) when our output has
+  `P` itself or any path under `P`, whatever the value (`0`, `false` and `{"$t":"empty"}`
+  included). Paths under `P` are covered by this one assertion and are not reported again.
 - **Extra presence under a closed prefix.** A path we produce under a prefix declared `closed` in
-  `outputs.toml` that PoB does not produce is a non-pass. Under an open prefix it is advisory.
-- Outside the applicable set: differences are **advisory**, a truthy extra key is a **warning**, and
-  none of this enters the ratchet.
+  `outputs.toml`, and that PoB does not produce, is a non-pass (`PRESENT`) recorded at that path,
+  whatever its value. This holds whether or not the path is in the applicable set.
+- **Exclusions.** A path matching `[exclude]` (§9.4) is never compared. An applicable one is
+  recorded `EXCLUDED`, even when one side lacks it. Any other one produces nothing.
+- **Advisory tier.** It covers every other path of either output: outside the applicable set,
+  not under an absent key, not excluded, and not an extra under a closed prefix. Only
+  differences are reported, and none of them enters the ratchet:
+  - `differs`: both sides have the path, and §9.2 (with the tolerance §9.4 resolves for it) or the
+    exact rule above fails;
+  - `missing`: PoB has the path and we do not;
+  - `extra`: we have the path, PoB does not, and the value is `false`;
+  - **warning** (truthy extra): we have the path, PoB does not, and the value is truthy in Lua
+    terms. Every value other than `false` is truthy, so `0` and `""` are too.
+
+  A path whose values pass produces no finding.
 
 ### 9.4 `tolerance.toml` (LOCKED)
 
@@ -813,17 +854,69 @@ issue = "#124"
 keys = ["/*WarningList/*"]
 ```
 
-- `[default]` accepts only `ulps`. `rel` is accepted only in an `[[override]]`. `abs` does not exist.
-- **Inheritance.** An override sets only the fields it lists; `ulps` inherits from `[default]`.
-- **Precedence.** The most specific matching glob wins. Specificity is ordered by, in turn:
-  1. fewer `*` wildcards;
-  2. more literal characters;
-  3. a `levels` restriction over none.
-- **Errors.** These are configuration errors:
-  - two matching overrides with equal specificity;
-  - a key that matches both `exclude` and an override;
-  - an override without `reason` or `issue`;
-  - an unknown field.
+Schema `tolerance.v1`. Any field not listed here is an error (`UnknownField`), `abs` included.
+
+- `schema` (required) is `"tolerance.v1"`.
+- `[default]` (required) has exactly one field, `ulps` (required): an integer ≥ 0. `rel` in
+  `[default]` is its own error (`RelInDefault`).
+- Each `[[override]]` has:
+  - `keys` (required): a non-empty list of globs;
+  - `levels` (optional): a non-empty list of `L1` to `L6`. Without it the override applies at
+    every level;
+  - **exactly one** of `ulps` (an integer ≥ 0) and `rel` (a finite number with `0 ≤ rel < 1`).
+    Setting neither is a missing field; setting both is an invalid value;
+  - `reason` and `issue` (both required): non-empty strings.
+- `[exclude]` (optional) has one field, `keys` (required): a non-empty list of globs.
+
+**Glob grammar.** A glob is written in the encoded form of typed paths (§3.2, §3.4) and is
+matched against encoded paths:
+
+```
+glob      = 1*( "/" segment )
+segment   = literal / starred
+literal   = a non-empty encoded key of §3.2: "#k" in plain decimal, or a string key with the
+            escapes "~0" and "~1", "~2" or "~3" only in first position, and no raw "/", "~",
+            leading "#" or leading "$". A literal never contains "*".
+starred   = [ first *char ] "*" *( 1*char "*" ) *char
+first     = "~0" / "~1" / "~2" / "~3" / any character except "/", "~", "*" and "$"
+char      = "~0" / "~1" / any character except "/", "~" and "*"
+```
+
+- `*` matches any sequence of characters, the empty one included, within **one** segment. It
+  never matches `/`. A glob matches a path only when it matches the path whole.
+- `*` is always a wildcard. Two adjacent `*` are malformed rather than read as a recursive
+  wildcard. A key that contains a raw `*` can only be matched through a wildcard.
+- An empty segment is malformed. Globs therefore cannot name a path through an empty string key,
+  which typed paths allow (§3.2); no PoB output has one.
+- Any other glob is malformed (`MalformedGlob`).
+
+**Resolution.** The tolerance of a compared path at level `L`:
+
+- **Candidates** are the overrides that apply at `L` and have at least one glob matching the
+  path. Each candidate is ranked by its **most specific** matching glob.
+- **Specificity**, compared in this order:
+  1. fewer `*`;
+  2. more literal characters, which are the characters of the encoded glob other than `*`, `/`
+     included;
+  3. a `levels` restriction ranks above none.
+- **The most specific candidate wins.** Without a candidate, `[default]` applies.
+- **Inheritance.** An override sets only the fields it lists. A `rel` override keeps `ulps` from
+  `[default]`, and a value passes if either test passes. An `ulps` override has no `rel`.
+
+`rel < 1` already rejects opposite signs and zero against non-zero, since there
+`|a − e| ≥ max(|a|, |e|)`. It does not reject an infinity against a finite value; rule 1 of §9.2
+does.
+
+**Errors.** Each is a configuration error:
+
+- the two errors below, which are found **per compared path**. Globs that overlap only on paths
+  that are never compared are not an error. Either may be raised when the file is loaded or when a
+  path is compared:
+  - two candidates of the winning specificity (`AmbiguousOverride`); a tie between less specific
+    candidates does not matter;
+  - a compared path that matches both `[exclude]` and an override (`ExcludedOverride`);
+- every violation of the field rules above;
+- a malformed glob.
 
 ### 9.5 Records
 

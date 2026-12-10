@@ -17,6 +17,7 @@
 # - `advisory`  the exact advisory finding per path: Differs | Missing | Extra | TruthyExtra.
 #               Matching paths outside the applicable set have no advisory entry;
 # - `error`     instead of `gate`/`advisory`: the configuration error kind the case must raise;
+# - `error_names` with `error`: a path the error's message must contain;
 # - `ulps`      an optional `{ path, distance }` the runner recomputes from the bit patterns of
 #               `expected` and `actual` at `path`, so each boundary below is checked, not trusted.
 #
@@ -81,6 +82,9 @@ reason = "boundary test"
 issue = "#1"
 '''
 
+# rel < 1 (§9.4), so the formula alone already rejects opposite signs and zero against
+# non-zero: |a − e| ≥ max(|a|, |e|) > rel · max(|a|, |e|). The rows on those still pin the verdict.
+# It does not reject an infinity: |inf − MAX| = inf ≤ 0.5 · inf.
 [config.rel_wide]
 text = '''
 schema = "tolerance.v1"
@@ -90,8 +94,44 @@ ulps = 4
 
 [[override]]
 keys = ["/X"]
-rel = 4.0
-reason = "sign and zero-ness still apply under a wide rel"
+rel = 0.5
+reason = "sign, zero-ness and infinities under a wide rel"
+issue = "#1"
+'''
+
+# The largest rel below 1 (0x3FEFFFFFFFFFFFFF) and rel = 0 are both accepted.
+[config.rel_edges]
+text = '''
+schema = "tolerance.v1"
+
+[default]
+ulps = 4
+
+[[override]]
+keys = ["/Hi"]
+rel = 0.9999999999999999
+reason = "largest valid rel"
+issue = "#1"
+
+[[override]]
+keys = ["/Zero"]
+rel = 0.0
+reason = "smallest valid rel"
+issue = "#2"
+'''
+
+# A `*` may stand for an integer key's digits.
+[config.int_glob]
+text = '''
+schema = "tolerance.v1"
+
+[default]
+ulps = 4
+
+[[override]]
+keys = ["/SkillDPS/#*/dps"]
+ulps = 8
+reason = "r"
 issue = "#1"
 '''
 
@@ -670,7 +710,7 @@ actual = { "/X" = { bits = "0x7FEFFFFFFFFFFFFF" } }
 gate = { "/X" = "Fail" }
 ulps = { path = "/X", distance = 1 }
 
-# |inf − MAX| = inf ≤ 4 · inf would hold arithmetically; rule 1 decides first.
+# |inf − MAX| = inf ≤ 0.5 · inf would hold arithmetically; rule 1 decides first.
 [[case]]
 name = "infinity against the largest finite double fails under a wide rel"
 category = "nonfinite"
@@ -774,6 +814,17 @@ actual = { "/Minion/PhysicalMaximumHitTaken" = { bits = "0x408F400000000040" } }
 gate = { "/Minion/PhysicalMaximumHitTaken" = "Fail" }
 ulps = { path = "/Minion/PhysicalMaximumHitTaken", distance = 64 }
 
+# 0x3FF0000000000008 − 0x3FF0000000000000 = 8.
+[[case]]
+name = "integer-key glob matches a collection entry and passes eight ulps"
+category = "override-ulps"
+config = "int_glob"
+keys = ["/SkillDPS/#2/dps"]
+expected = { "/SkillDPS/#2/dps" = 1.0 }
+actual = { "/SkillDPS/#2/dps" = { bits = "0x3FF0000000000008" } }
+gate = { "/SkillDPS/#2/dps" = "Pass" }
+ulps = { path = "/SkillDPS/#2/dps", distance = 8 }
+
 [[case]]
 name = "ulps zero override fails one ulp"
 category = "override-ulps"
@@ -871,16 +922,37 @@ actual = { "/X" = 1.0 }
 gate = { "/X" = "Pass" }
 ulps = { path = "/X", distance = 8192 }
 
+# |1.5 − 1| = 0.5 ≤ 0.5 · 1.5 = 0.75.
 [[case]]
 name = "wide rel passes a value well inside it"
 category = "rel"
 config = "rel_wide"
 keys = ["/X"]
 expected = { "/X" = 1.0 }
-actual = { "/X" = 3.0 }
+actual = { "/X" = 1.5 }
 gate = { "/X" = "Pass" }
 
-# |−1 − 1| = 2 ≤ 4 · 1, but the signs differ.
+[[case]]
+name = "largest rel below one is accepted and applied"
+category = "rel"
+config = "rel_edges"
+keys = ["/Hi"]
+expected = { "/Hi" = 1.0 }
+actual = { "/Hi" = 1.9 }
+gate = { "/Hi" = "Pass" }
+
+# rel = 0 adds nothing, so the inherited 4 ulps still decide.
+[[case]]
+name = "rel zero is accepted and four ulps pass through the inherited ulps"
+category = "rel"
+config = "rel_edges"
+keys = ["/Zero"]
+expected = { "/Zero" = 1.0 }
+actual = { "/Zero" = { bits = "0x3FF0000000000004" } }
+gate = { "/Zero" = "Pass" }
+ulps = { path = "/Zero", distance = 4 }
+
+# |−1 − 1| = 2 > 0.5 · 1, and the signs differ.
 [[case]]
 name = "wide rel still fails opposite signs"
 category = "rel"
@@ -890,7 +962,7 @@ expected = { "/X" = 1.0 }
 actual = { "/X" = -1.0 }
 gate = { "/X" = "Fail" }
 
-# |1e-300 − 0| ≤ 4 · 1e-300, but zero-ness differs: there is no absolute tolerance.
+# Zero-ness differs: there is no absolute tolerance.
 [[case]]
 name = "wide rel still fails a nonzero value against zero"
 category = "rel"
@@ -1738,6 +1810,50 @@ expected = { "/Life" = 1.0, "/SkillDPS/#1/name" = "Fireball", "/Flag" = true }
 actual = { "/Life" = 1.0, "/SkillDPS/#1/name" = "Fireball", "/Flag" = true }
 
 # ---------------------------------------------------------------------------------------------
+# stale: an applicable key PoB does not produce is a comparison error, not a candidate failure
+# ---------------------------------------------------------------------------------------------
+
+[[case]]
+name = "applicable key missing from the expected side raises a stale slice error"
+category = "stale"
+config = "default4"
+keys = ["/Life", "/Ward"]
+expected = { "/Life" = 1.0 }
+actual = { "/Life" = 1.0, "/Ward" = 5.0 }
+error = "StaleSlice"
+error_names = "/Ward"
+
+[[case]]
+name = "applicable key missing from both sides raises a stale slice error"
+category = "stale"
+config = "default4"
+keys = ["/Ward"]
+expected = { "/Life" = 1.0 }
+actual = { "/Life" = 1.0 }
+error = "StaleSlice"
+error_names = "/Ward"
+
+[[case]]
+name = "exact key missing from the expected side raises a stale slice error"
+category = "stale"
+config = "default4"
+exact_keys = ["/ChaosInoculation"]
+expected = { "/Life" = 1.0 }
+actual = { "/Life" = 1.0, "/ChaosInoculation" = true }
+error = "StaleSlice"
+error_names = "/ChaosInoculation"
+
+# `[exclude]` paths are never compared, so their presence on either side is not checked.
+[[case]]
+name = "excluded applicable key missing from the expected side is excluded"
+category = "stale"
+config = "excl"
+keys = ["/DebugLife"]
+expected = { "/Life" = 1.0 }
+actual = { "/Life" = 1.0, "/DebugLife" = 1.0 }
+gate = { "/DebugLife" = "Excluded" }
+
+# ---------------------------------------------------------------------------------------------
 # config: tolerance.v1 load errors (§9.4)
 # ---------------------------------------------------------------------------------------------
 
@@ -1772,6 +1888,7 @@ schema = "tolerance.v1"
 ulps = 4
 [[override]]
 keys = ["/Life"]
+ulps = 8
 abs = 1e-9
 reason = "r"
 issue = "#1"
@@ -1787,7 +1904,8 @@ schema = "tolerance.v1"
 ulps = 4
 [[override]]
 keys = ["/Life"]
-ulp = 8
+ulps = 8
+ulp = 16
 reason = "r"
 issue = "#1"
 '''
@@ -1986,5 +2104,225 @@ schema = "tolerance.v1"
 ulps = 4
 [exclude]
 keys = ["Debug*"]
+'''
+error = "MalformedGlob"
+
+[[case]]
+name = "document without default is a missing field"
+category = "config"
+config_text = '''
+schema = "tolerance.v1"
+[[override]]
+keys = ["/Life"]
+ulps = 8
+reason = "r"
+issue = "#1"
+'''
+error = "MissingField"
+
+[[case]]
+name = "default without ulps is a missing field"
+category = "config"
+config_text = '''
+schema = "tolerance.v1"
+[default]
+'''
+error = "MissingField"
+
+[[case]]
+name = "override with neither ulps nor rel is a missing field"
+category = "config"
+config_text = '''
+schema = "tolerance.v1"
+[default]
+ulps = 4
+[[override]]
+keys = ["/Life"]
+reason = "r"
+issue = "#1"
+'''
+error = "MissingField"
+
+[[case]]
+name = "override with both ulps and rel is an invalid value"
+category = "config"
+config_text = '''
+schema = "tolerance.v1"
+[default]
+ulps = 4
+[[override]]
+keys = ["/Life"]
+ulps = 8
+rel = 1e-12
+reason = "r"
+issue = "#1"
+'''
+error = "InvalidValue"
+
+[[case]]
+name = "negative rel is an invalid value"
+category = "config"
+config_text = '''
+schema = "tolerance.v1"
+[default]
+ulps = 4
+[[override]]
+keys = ["/Life"]
+rel = -1e-12
+reason = "r"
+issue = "#1"
+'''
+error = "InvalidValue"
+
+[[case]]
+name = "nan rel is an invalid value"
+category = "config"
+config_text = '''
+schema = "tolerance.v1"
+[default]
+ulps = 4
+[[override]]
+keys = ["/Life"]
+rel = nan
+reason = "r"
+issue = "#1"
+'''
+error = "InvalidValue"
+
+[[case]]
+name = "infinite rel is an invalid value"
+category = "config"
+config_text = '''
+schema = "tolerance.v1"
+[default]
+ulps = 4
+[[override]]
+keys = ["/Life"]
+rel = inf
+reason = "r"
+issue = "#1"
+'''
+error = "InvalidValue"
+
+[[case]]
+name = "rel of exactly one is an invalid value"
+category = "config"
+config_text = '''
+schema = "tolerance.v1"
+[default]
+ulps = 4
+[[override]]
+keys = ["/Life"]
+rel = 1.0
+reason = "r"
+issue = "#1"
+'''
+error = "InvalidValue"
+
+[[case]]
+name = "override with an empty key list is an invalid value"
+category = "config"
+config_text = '''
+schema = "tolerance.v1"
+[default]
+ulps = 4
+[[override]]
+keys = []
+ulps = 8
+reason = "r"
+issue = "#1"
+'''
+error = "InvalidValue"
+
+[[case]]
+name = "override with an empty level list is an invalid value"
+category = "config"
+config_text = '''
+schema = "tolerance.v1"
+[default]
+ulps = 4
+[[override]]
+keys = ["/Life"]
+levels = []
+ulps = 8
+reason = "r"
+issue = "#1"
+'''
+error = "InvalidValue"
+
+[[case]]
+name = "override with an empty reason is an invalid value"
+category = "config"
+config_text = '''
+schema = "tolerance.v1"
+[default]
+ulps = 4
+[[override]]
+keys = ["/Life"]
+ulps = 8
+reason = ""
+issue = "#1"
+'''
+error = "InvalidValue"
+
+# §3.2: a leading `$` is always written `~3`.
+[[case]]
+name = "glob with a raw leading dollar is malformed"
+category = "config"
+config_text = '''
+schema = "tolerance.v1"
+[default]
+ulps = 4
+[[override]]
+keys = ["/$x"]
+ulps = 8
+reason = "r"
+issue = "#1"
+'''
+error = "MalformedGlob"
+
+[[case]]
+name = "glob with a non-canonical integer key is malformed"
+category = "config"
+config_text = '''
+schema = "tolerance.v1"
+[default]
+ulps = 4
+[[override]]
+keys = ["/SkillDPS/#01/dps"]
+ulps = 8
+reason = "r"
+issue = "#1"
+'''
+error = "MalformedGlob"
+
+# `**` is rejected rather than read as `*`, so it is never mistaken for a recursive wildcard.
+[[case]]
+name = "glob with two adjacent stars is malformed"
+category = "config"
+config_text = '''
+schema = "tolerance.v1"
+[default]
+ulps = 4
+[[override]]
+keys = ["/Life**"]
+ulps = 8
+reason = "r"
+issue = "#1"
+'''
+error = "MalformedGlob"
+
+[[case]]
+name = "starred glob segment with a raw leading dollar is malformed"
+category = "config"
+config_text = '''
+schema = "tolerance.v1"
+[default]
+ulps = 4
+[[override]]
+keys = ["/$Life*"]
+ulps = 8
+reason = "r"
+issue = "#1"
 '''
 error = "MalformedGlob"

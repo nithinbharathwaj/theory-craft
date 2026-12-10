@@ -1,0 +1,157 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "slice.v1: tests/crosscheck/fixtures-inventory/slices/<name>.toml, the applicable set of an acceptance test (docs/design/crosscheck.md §6)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema",
+    "name",
+    "mode"
+  ],
+  "properties": {
+    "schema": {
+      "const": "slice.v1"
+    },
+    "name": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*$"
+    },
+    "mode": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {
+        "enum": [
+          "oracle",
+          "parser",
+          "injected"
+        ]
+      }
+    },
+    "fixtures": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*$"
+      }
+    },
+    "actors": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {
+        "enum": [
+          "player",
+          "minion"
+        ]
+      }
+    },
+    "keys": {
+      "$ref": "#/$defs/paths"
+    },
+    "exact_keys": {
+      "$ref": "#/$defs/paths"
+    },
+    "absent_keys": {
+      "$ref": "#/$defs/paths"
+    },
+    "setup_mods": {
+      "type": "boolean"
+    },
+    "level": {
+      "enum": [
+        "L0",
+        "L1",
+        "L2",
+        "L3"
+      ]
+    },
+    "records": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    }
+  },
+  "oneOf": [
+    {
+      "required": [
+        "fixtures",
+        "actors"
+      ],
+      "not": {
+        "anyOf": [
+          {
+            "required": [
+              "level"
+            ]
+          },
+          {
+            "required": [
+              "records"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "required": [
+        "level",
+        "records"
+      ],
+      "not": {
+        "anyOf": [
+          {
+            "required": [
+              "fixtures"
+            ]
+          },
+          {
+            "required": [
+              "actors"
+            ]
+          },
+          {
+            "required": [
+              "keys"
+            ]
+          },
+          {
+            "required": [
+              "exact_keys"
+            ]
+          },
+          {
+            "required": [
+              "absent_keys"
+            ]
+          },
+          {
+            "required": [
+              "setup_mods"
+            ]
+          }
+        ]
+      }
+    }
+  ],
+  "$defs": {
+    "path": {
+      "description": "a typed path (§3.4); the range |k| ≤ 2^53 of integer keys is checked by the loader",
+      "type": "string",
+      "pattern": "^(?:/(?:#(?:0|-?[1-9][0-9]*)|(?:(?:~[0-3]|[^/~#$])(?:~[01]|[^/~])*)?))+$"
+    },
+    "paths": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "$ref": "#/$defs/path"
+      }
+    }
+  }
+}
