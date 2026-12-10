@@ -55,6 +55,7 @@
       "$ref": "#/$defs/paths"
     },
     "absent_keys": {
+      "description": "no path is listed twice across keys, exact_keys and absent_keys, and no keys or exact_keys path is at or under an absent_keys path; checked by the loader",
       "$ref": "#/$defs/paths"
     },
     "setup_mods": {

@@ -484,6 +484,8 @@ Schema `slice.v1`. Any field not listed here is an error.
 - `absent_keys` must be absent in **both** PoB and our output for every listed fixture. The slice
   generator checks that PoB omits them; a key PoB writes cannot be listed. An absent key that names
   a table (`/Minion`) means that no path under it may exist.
+- No path is listed twice, in one list or across the three, and no `keys` or `exact_keys` path is
+  an `absent_keys` path or under one. A loader rejects such a slice.
 - A milestone's applicable set is the union of its slices.
 
 ## 7. Runtime trace, capture points, writer map, checkpoint map
@@ -809,15 +811,21 @@ whole path segments, so `/MinionCount` is not under `/Minion`.
   written. The slice must be regenerated. An `[exclude]` path (§9.4) is exempt.
 - **Required-absent.** An `absent_keys` path `P` is a non-pass (`PRESENT`) when our output has
   `P` itself or any path under `P`, whatever the value (`0`, `false` and `{"$t":"empty"}`
-  included). Paths under `P` are covered by this one assertion and are not reported again.
+  included). Paths of our output under `P` are covered by this one assertion and are not
+  reported again, not even as extras under a closed prefix. PoB's output must have neither `P`
+  nor any path under it: such a path is a stale slice (`StaleSlice`, naming that path), as for
+  `keys`. Excluded paths count on neither side.
 - **Extra presence under a closed prefix.** A path we produce under a prefix declared `closed` in
   `outputs.toml`, and that PoB does not produce, is a non-pass (`PRESENT`) recorded at that path,
-  whatever its value. This holds whether or not the path is in the applicable set.
-- **Exclusions.** A path matching `[exclude]` (§9.4) is never compared. An applicable one is
-  recorded `EXCLUDED`, even when one side lacks it. Any other one produces nothing.
+  whatever its value, unless it is excluded or under an absent key. Only paths strictly under the
+  prefix are covered: an extra at the prefix's own path falls to the advisory tier.
+- **Exclusions.** A path matching `[exclude]` (§9.4) is never compared, and exclusion beats every
+  other rule here: closure, absence and the advisory tier. An applicable one (`keys`,
+  `exact_keys` or `absent_keys`) is recorded `EXCLUDED`, even when one side lacks it. Any other
+  one produces nothing.
 - **Advisory tier.** It covers every other path of either output: outside the applicable set,
-  not under an absent key, not excluded, and not an extra under a closed prefix. Only
-  differences are reported, and none of them enters the ratchet:
+  not a path of our output under an absent key, not excluded, and not an extra under a closed
+  prefix. Only differences are reported, and none of them enters the ratchet:
   - `differs`: both sides have the path, and §9.2 (with the tolerance §9.4 resolves for it) or the
     exact rule above fails;
   - `missing`: PoB has the path and we do not;
@@ -826,6 +834,9 @@ whole path segments, so `/MinionCount` is not under `/Minion`.
     terms. Every value other than `false` is truthy, so `0` and `""` are too.
 
   A path whose values pass produces no finding.
+- **Configuration errors abort.** A `StaleSlice`, or an `AmbiguousOverride` or
+  `ExcludedOverride` (§9.4) on any compared path, the advisory tier included, stops the whole
+  comparison: no verdict and no record is written for any path.
 
 ### 9.4 `tolerance.toml` (LOCKED)
 
@@ -886,6 +897,8 @@ char      = "~0" / "~1" / any character except "/", "~" and "*"
   never matches `/`. A glob matches a path only when it matches the path whole.
 - `*` is always a wildcard. Two adjacent `*` are malformed rather than read as a recursive
   wildcard. A key that contains a raw `*` can only be matched through a wildcard.
+- `*` can absorb the `#` that marks an integer key: `/*1` matches both `/1` and `/#1`, `/#*`
+  matches `/#1` but not the string key `/~21`, and the literal `/1` never matches `/#1`.
 - An empty segment is malformed. Globs therefore cannot name a path through an empty string key,
   which typed paths allow (§3.2); no PoB output has one.
 - Any other glob is malformed (`MalformedGlob`).
@@ -896,25 +909,31 @@ char      = "~0" / "~1" / any character except "/", "~" and "*"
   path. Each candidate is ranked by its **most specific** matching glob.
 - **Specificity**, compared in this order:
   1. fewer `*`;
-  2. more literal characters, which are the characters of the encoded glob other than `*`, `/`
-     included;
+  2. more literal characters, which are the characters (Unicode scalar values, not bytes) of the
+     encoded glob other than `*`, `/` included;
   3. a `levels` restriction ranks above none.
 - **The most specific candidate wins.** Without a candidate, `[default]` applies.
 - **Inheritance.** An override sets only the fields it lists. A `rel` override keeps `ulps` from
   `[default]`, and a value passes if either test passes. An `ulps` override has no `rel`.
 
-`rel < 1` already rejects opposite signs and zero against non-zero, since there
-`|a − e| ≥ max(|a|, |e|)`. It does not reject an infinity against a finite value; rule 1 of §9.2
-does.
+The zero-ness and sign checks of §9.2 are required, not implied by `rel < 1`: when
+`max(|a|, |e|)` is subnormal, `rel · max(|a|, |e|)` can round up to `max(|a|, |e|)`, so with
+`rel = 0.9999999999999999`, `e = 0` and `a` the smallest subnormal the formula alone would pass.
+Nor does `rel < 1` reject an infinity against a finite value; rule 1 of §9.2 does. `rel = 0` may
+be written as the integer `0`; any other integer `rel` is an invalid value.
 
 **Errors.** Each is a configuration error:
 
-- the two errors below, which are found **per compared path**. Globs that overlap only on paths
-  that are never compared are not an error. Either may be raised when the file is loaded or when a
-  path is compared:
+- the two errors below, which are found **per compared path**: every `keys`, `exact_keys` and
+  `absent_keys` path, and every path of either output, whatever tier or rule of §9.3 then
+  applies to it. Globs that overlap only on paths that are never compared are not an error.
+  Either may be raised when the file is loaded or when a path is compared, and either aborts the
+  comparison (§9.3):
   - two candidates of the winning specificity (`AmbiguousOverride`); a tie between less specific
     candidates does not matter;
-  - a compared path that matches both `[exclude]` and an override (`ExcludedOverride`);
+  - a compared path that matches both `[exclude]` and any glob of an override
+    (`ExcludedOverride`), whatever the override's `levels`, so a contradictory file fails at
+    every level;
 - every violation of the field rules above;
 - a malformed glob.
 
