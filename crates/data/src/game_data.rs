@@ -3,6 +3,7 @@
 use tc_core::canon::{self, CanonValue, TypedPath};
 
 use crate::class::Class;
+use crate::config::ConfigDefaults;
 use crate::error::{Counted, Error, RecordProblem};
 use crate::manifest::{FileName, Manifest};
 use crate::node::{Node, NodeId};
@@ -18,6 +19,7 @@ pub struct GameData {
     high_precision_mods: CanonValue,
     tree: CanonValue,
     classes: Box<[Class]>,
+    config_defaults: ConfigDefaults,
     nodes: Box<[Node]>,
     oracle: OracleModSource,
 }
@@ -55,6 +57,8 @@ impl GameData {
         }
         let classes = Class::read_all(&At::root(&single(FileName::Classes)?))
             .map_err(in_record(FileName::Classes, 1))?;
+        let config_defaults = ConfigDefaults::read(&At::root(&single(FileName::ConfigDefaults)?))
+            .map_err(in_record(FileName::ConfigDefaults, 1))?;
         let nodes = read_nodes(&records(&manifest, FileName::Nodes, &file)?)?;
         let oracle = read_oracle(&records(&manifest, FileName::OracleParse, &file)?)?;
         let counts = [
@@ -77,6 +81,7 @@ impl GameData {
             high_precision_mods,
             tree,
             classes,
+            config_defaults,
             nodes,
             oracle,
         })
@@ -110,6 +115,12 @@ impl GameData {
     #[must_use]
     pub fn tree(&self) -> &CanonValue {
         &self.tree
+    }
+
+    /// The config tab of a new build.
+    #[must_use]
+    pub fn config_defaults(&self) -> &ConfigDefaults {
+        &self.config_defaults
     }
 
     /// Every class, in id order.
@@ -247,6 +258,7 @@ mod tests {
     const CLASSES: &str = r##"{"classes":[{"ascendancies":{"#0":{"name":"None"}},"base_dex":7,"base_int":7,"base_str":15,"integerId":1,"name":"Warrior","startNodeId":1}]}"##;
     const NODES: &str = r#"{"id":1,"linkedId":[2],"modList":{"$t":"empty"},"sd":{"$t":"empty"},"tree":{"name":"Warrior"},"type":"ClassStart"}
 {"id":2,"linkedId":[1],"modList":{"$t":"empty"},"sd":["+5 to Strength"],"tree":{"name":"Strength"},"type":"Normal"}"#;
+    const CONFIG: &str = r#"{"enemy":{"$t":"empty"},"enemyLevel":82,"inputs":{"$t":"empty"},"placeholders":{"$t":"empty"},"player":[{"flags":0,"keywordFlags":0,"name":"Life","type":"BASE","value":1}]}"#;
     const ORACLE: &str = r#"{"line":"+5 to Strength","mods":[{"flags":0,"keywordFlags":0,"name":"Str","type":"BASE","value":5}]}
 {"extra":"Rage ","line":"Rage"}"#;
 
@@ -263,6 +275,7 @@ mod tests {
                 (FileName::Classes, CLASSES),
                 (FileName::HighPrecisionMods, r#"{"defaultHighPrecision":1}"#),
                 (FileName::Tree, r#"{"treeVersion":"0_5"}"#),
+                (FileName::ConfigDefaults, CONFIG),
                 (FileName::Nodes, NODES),
                 (FileName::OracleParse, ORACLE),
             ]);
@@ -405,7 +418,7 @@ mod tests {
             "{err}"
         );
         let mut manifest = fixture.manifest();
-        manifest.files[5].records = 3;
+        manifest.files[6].records = 3;
         let err = fixture.load_with(&manifest, None).unwrap_err();
         assert!(
             matches!(

@@ -21,7 +21,7 @@ mod oracle;
 use std::collections::BTreeMap;
 use std::io;
 
-use tc_data::{FileEntry, FileName, GameData, Manifest};
+use tc_data::{CONFIG_DEFAULTS_MOD_PATHS, FileEntry, FileName, GameData, Manifest};
 
 pub use error::Error;
 pub use mods::values_at;
@@ -80,7 +80,14 @@ pub fn generate(
             pinned: pin.tree_version.to_owned(),
         });
     }
-    let mut check = ModCheck::new(&dump.mod_paths);
+    // The dump manifest's schema names only the node mod paths; the config defaults' are
+    // tc-data's.
+    let mut mod_paths = dump.mod_paths.clone();
+    mod_paths.insert(
+        FileName::ConfigDefaults.stem().to_owned(),
+        CONFIG_DEFAULTS_MOD_PATHS.map(str::to_owned).to_vec(),
+    );
+    let mut check = ModCheck::new(&mod_paths);
     let mut parts: BTreeMap<FileName, Vec<Vec<u8>>> = BTreeMap::new();
     for file in &dump.files {
         let Some(target) = file.data_file() else {
@@ -182,6 +189,7 @@ mod tests {
             "classes",
             "high_precision_mods",
             "tree",
+            "config_defaults",
         ];
         let paths = names.map(|name| format!("{name}.json"));
         [MANIFEST.to_owned()]
@@ -226,7 +234,7 @@ mod tests {
     #[test]
     fn generate_fixture_dump_keeps_its_bytes_under_content_addressed_names() {
         let dir = generate_from(pin(), &dump()).unwrap();
-        assert_eq!((dir.name.as_str(), dir.mods), ("pob-0ed218c5", 9));
+        assert_eq!((dir.name.as_str(), dir.mods), ("pob-0ed218c5", 11));
         let manifest = Manifest::parse(&dir.files[MANIFEST]).unwrap();
         assert_eq!(manifest.pob_commit, COMMIT);
         assert_eq!(manifest.pob_image, "image@sha256:00");
@@ -253,6 +261,23 @@ mod tests {
             "\n",
         );
         assert_eq!(dir.files[&oracle.path], want.as_bytes());
+    }
+
+    #[test]
+    fn generate_round_trips_the_config_default_mods() {
+        let name = r#""name":"Multiplier:CurrentManaPercentage","#;
+        let err = edited("config_defaults.json", name, "");
+        assert!(
+            matches!(&err, Err(Error::InvalidMod { path, .. }) if path == "config_defaults.json"),
+            "{err:?}"
+        );
+        let dir = generate_from(pin(), &dump()).unwrap();
+        let manifest = Manifest::parse(&dir.files[MANIFEST]).unwrap();
+        let config = manifest.file(FileName::ConfigDefaults).unwrap();
+        assert_eq!(
+            dir.files[&config.path],
+            dump()["config_defaults.json"].as_bytes()
+        );
     }
 
     #[test]
@@ -385,7 +410,17 @@ mod tests {
     #[test]
     fn generate_with_mod_paths_that_check_nothing_or_miss_a_loaded_path_is_an_error() {
         let paths = r#"["/keystoneMod","/modList/*","/mods/*/list/*","/options/*/modList/*","/options/*/mods/*/list/*"]"#;
-        let err = edited(MANIFEST, &format!(r#"{{"nodes":{paths}}}"#), "{}").unwrap_err();
+        let mut dump = dump();
+        let manifest = dump.get_mut(MANIFEST).unwrap();
+        *manifest = manifest.replacen(&format!(r#"{{"nodes":{paths}}}"#), "{}", 1);
+        let config = dump.get_mut("config_defaults.json").unwrap();
+        *config = concat!(
+            r#"{"enemy":{"$t":"empty"},"enemyLevel":82,"inputs":{"$t":"empty"},"#,
+            r#""placeholders":{"$t":"empty"},"player":{"$t":"empty"}}"#,
+            "\n"
+        )
+        .to_owned();
+        let err = generate_from(pin(), &dump).unwrap_err();
         assert!(matches!(err, Error::NoMods), "{err:?}");
         let err = edited(MANIFEST, r#""/keystoneMod","#, "").unwrap_err();
         assert!(

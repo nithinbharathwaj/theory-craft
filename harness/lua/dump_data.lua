@@ -8,6 +8,8 @@
 --   classes.json                 {"classes": tree.classes} after PoB's processing (by integerId)
 --   high_precision_mods.json     data.highPrecisionMods and data.defaultHighPrecision
 --   tree.json                    tree-level geometry: constants, groups, bounds, scaleImage, size
+--   config_defaults.json         the config tab of a new build: its player and enemy mods, enemy
+--                                level and placeholders (design note 0003 §5.3)
 --   nodes/part-NNN.jsonl         one node per line, ascending by id, split below PART_BYTES
 --   manifest.json                schema, counts, the files in order and the mod paths below
 --
@@ -163,6 +165,35 @@ for i, id in ipairs(ids) do
 	size = size + #line
 end
 flush(#ids)
+
+-- The config tab of a new build, which every M1 build keeps: BuildModList's player and enemy
+-- lists in insertion order, the enemy level it sets, and the inputs (the options' default
+-- states, which a saved build omits) and placeholders of the active set.
+-- Behaviour reference: Classes/ConfigTab.lua ConfigTabClass:BuildModList and UpdateLevel,
+-- Modules/CalcSetup.lua calcs.initEnv (enemyLevel, configTab.modList) @ 0ed218c5
+-- It runs after the nodes are written, since it starts a build. Its mods are at
+-- tc_data::CONFIG_DEFAULTS_MOD_PATHS; the manifest's mod_paths name only the node files.
+local function config_defaults()
+	newBuild()
+	local config = build.configTab
+	config:BuildModList()
+	local set = config.configSets[config.activeConfigSetId]
+	local function mods(list, key)
+		local out = {}
+		for i, mod in ipairs(list) do
+			out[i] = plain(mod, key .. "/" .. i)
+		end
+		return out
+	end
+	return {
+		enemyLevel = config.enemyLevel,
+		player = mods(config.modList, "config/player"),
+		enemy = mods(config.enemyModList, "config/enemy"),
+		inputs = plain(set.input, "config/inputs"),
+		placeholders = plain(set.placeholder, "config/placeholders"),
+	}
+end
+write_json("config_defaults.json", config_defaults())
 
 write_json("manifest.json", {
 	schema = "dump-data-manifest.v0",
