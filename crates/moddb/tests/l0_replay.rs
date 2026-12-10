@@ -450,32 +450,57 @@ fn value(value: &ModValue) -> CanonValue {
     }
 }
 
-/// Replays a record; the first op whose result differs, or that fails, is the error.
-fn replay(record: &CanonValue, precision: &Precision) -> Result<(), String> {
+/// Whether `op` queries `CalcVal` or `CalcMod`, which PLAN M1-09 gates.
+fn is_calc(op: &CanonValue) -> bool {
+    matches!(field(op, "fn"), Some(CanonValue::Str(f)) if f == "CalcVal" || f == "CalcMod")
+}
+
+/// What replaying one record found: its calc ops, and how many of them differ or fail.
+#[derive(Default)]
+struct Gated {
+    ops: usize,
+    differing: usize,
+}
+
+/// Replays a record. A calc op that differs or fails is counted (PLAN M1-09 gates it); any other
+/// such op is the error. Queries change no state, so replay goes on past a differing calc op.
+fn replay(record: &CanonValue, precision: &Precision) -> Result<Gated, String> {
     let mut replay = Replay::new(record, precision.clone());
     let CanonValue::Array(ops) = field(record, "ops").unwrap() else {
         panic!("bad ops")
     };
+    let mut gated = Gated::default();
     for (index, op) in ops.iter().enumerate() {
-        let got = replay
+        let calc = is_calc(op);
+        gated.ops += usize::from(calc);
+        let outcome = replay
             .apply(op)
-            .map_err(|error| format!("op {index}: {error}"))?;
-        let want = field(op, "result");
-        let (got, want) = (got.as_ref().map(canon::encode), want.map(canon::encode));
-        if got != want {
-            return Err(format!("op {index}: want {want:?}, got {got:?}"));
+            .map_err(|error| format!("op {index}: {error}"));
+        let outcome = outcome.and_then(|got| {
+            let want = field(op, "result");
+            let (got, want) = (got.as_ref().map(canon::encode), want.map(canon::encode));
+            if got == want {
+                Ok(())
+            } else {
+                Err(format!("op {index}: want {want:?}, got {got:?}"))
+            }
+        });
+        match outcome {
+            Ok(()) => {}
+            Err(_) if calc => gated.differing += 1,
+            Err(error) => return Err(error),
         }
     }
-    Ok(())
+    Ok(gated)
 }
 
-/// Whether a record queries `CalcVal` or `CalcMod`, which PLAN M1-09 gates.
-fn uses_calc(record: &CanonValue) -> bool {
-    let Some(CanonValue::Array(ops)) = field(record, "ops") else {
-        return false;
-    };
-    ops.iter()
-        .any(|op| matches!(field(op, "fn"), Some(CanonValue::Str(f)) if f == "CalcVal" || f == "CalcMod"))
+/// The records `ids` names, each exactly once.
+fn records_named(ids: &BTreeSet<String>) -> Vec<CanonValue> {
+    let records = records_in(&root().join(".cache/harness/gen_l0"), ids);
+    let found: BTreeSet<String> = records.iter().map(|r| text(r, "id").to_owned()).collect();
+    assert_eq!(&found, ids, "the corpus lacks records or repeats them");
+    assert_eq!(records.len(), ids.len(), "the corpus repeats records");
+    records
 }
 
 /// The group a record id reports under: generated, generated untagged, or a targeted group.
@@ -487,34 +512,35 @@ fn group(id: &str) -> String {
     }
 }
 
-/// Replays every record of slice `name`; those `gated` selects are counted but may fail.
-fn replay_slice(name: &str, gated: fn(&CanonValue) -> bool) {
+/// Replays every record of slice `name`: every op must match, except calc ops (PLAN M1-09),
+/// which are counted.
+fn replay_slice(name: &str) {
     let ids = slice_ids(name);
-    let records = records_in(&root().join(".cache/harness/gen_l0"), &ids);
-    assert_eq!(records.len(), ids.len(), "the corpus lacks slice records");
+    let records = records_named(&ids);
     let precision = precision();
     let mut tally: BTreeMap<String, [usize; 2]> = BTreeMap::new();
     let mut failures = Vec::new();
-    let mut gated_failures = 0;
+    let mut gated = Gated::default();
     for record in &records {
         let id = text(record, "id");
-        let label = if gated(record) {
-            "gated (M1-09)".to_owned()
-        } else {
-            group(id)
-        };
-        let row = tally.entry(label).or_default();
+        let row = tally.entry(group(id)).or_default();
         row[1] += 1;
         match replay(record, &precision) {
-            Ok(()) => row[0] += 1,
-            Err(_) if gated(record) => gated_failures += 1,
+            Ok(found) => {
+                row[0] += 1;
+                gated.ops += found.ops;
+                gated.differing += found.differing;
+            }
             Err(error) => failures.push(format!("{id}: {error}")),
         }
     }
     for (label, [passed, total]) in &tally {
-        eprintln!("{name} {label}: {passed} of {total} pass");
+        eprintln!("{name} {label}: {passed} of {total} records match outside calc ops");
     }
-    eprintln!("{name}: {gated_failures} gated records fail");
+    eprintln!(
+        "{name}: {} of {} calc ops (gated by M1-09) differ",
+        gated.differing, gated.ops
+    );
     assert!(
         failures.is_empty(),
         "{} failures:\n{}",
@@ -526,11 +552,22 @@ fn replay_slice(name: &str, gated: fn(&CanonValue) -> bool) {
 #[test]
 #[ignore = "needs the generated corpus: cargo xtask harness run gen_l0 and dump_data"]
 fn l0_untagged_slice_matches_pob_bit_for_bit() {
-    replay_slice("L0-M1-untagged", |_| false);
+    replay_slice("L0-M1-untagged");
 }
 
 #[test]
 #[ignore = "needs the generated corpus: cargo xtask harness run gen_l0 and dump_data"]
-fn l0_m1_slice_matches_pob_bit_for_bit_except_calc_records() {
-    replay_slice("L0-M1", uses_calc);
+fn l0_m1_slice_matches_pob_bit_for_bit_except_calc_ops() {
+    replay_slice("L0-M1");
+}
+
+/// `globalLimit` is M2-06's, so this record is outside L0-M1: a fresh total per store level, one
+/// total shared across a query's names, and both name orders.
+#[test]
+#[ignore = "needs the generated corpus: cargo xtask harness run gen_l0 and dump_data"]
+fn l0_global_limit_record_matches_pob_bit_for_bit() {
+    let ids = BTreeSet::from(["moddbt#globallimit-001".to_owned()]);
+    let records = records_named(&ids);
+    let gated = replay(&records[0], &precision()).unwrap();
+    assert_eq!(gated.ops, 0, "the record has no calc op to exempt");
 }
