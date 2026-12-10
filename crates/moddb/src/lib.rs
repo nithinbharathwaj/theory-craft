@@ -28,9 +28,10 @@
 //!
 //! # Budget
 //!
-//! Every mutation takes the request's [`RequestBudget`](tc_core::budget::RequestBudget) and
-//! reserves the memory it grows by before it grows, failing with [`Error::BudgetExceeded`]
-//! before any change.
+//! Every operation takes the request's [`RequestBudget`](tc_core::budget::RequestBudget). A
+//! mutation reserves the memory it grows by before it grows, and a query charges `ModEvals` for
+//! every mod it scans (a ModDB's bucket for the name, or a ModList's whole list), before the scan,
+//! nested tag queries included. Either fails with [`Error::BudgetExceeded`] before the work.
 //!
 //! # Values
 //!
