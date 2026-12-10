@@ -741,3 +741,43 @@ fn conditions_read_scan_charges_a_mod_evaluation_per_mod() {
         "{result:?}"
     );
 }
+
+#[test]
+fn attribute_mod_reading_a_step_before_the_defences_is_reported_once() {
+    let fortified = r##""#1":{"type":"Condition","var":"Fortified"},"##;
+    let cases = [
+        (
+            "attribute mod reading a doActorMisc condition",
+            "Str",
+            fortified,
+            1,
+        ),
+        (
+            "attribute mod reading a flask condition",
+            "Dex",
+            r##""#1":{"type":"Condition","var":"UsingFlask"},"##,
+            1,
+        ),
+        (
+            "attribute mod reading a condition the stage sets",
+            "Int",
+            r##""#1":{"type":"Condition","var":"StrHighestAttribute"},"##,
+            0,
+        ),
+        ("mod the stage does not read", "Armour", fortified, 0),
+    ];
+    for (name, stat, tags, times) in cases {
+        let state = run(Given {
+            player: vec![
+                modifier(stat, "BASE", "1", tags),
+                modifier(stat, "BASE", "1", tags),
+            ],
+            ..Given::default()
+        });
+        let reported = unsupported(&state)
+            .into_iter()
+            .filter(|mechanic| *mechanic == "perform.charges_misc_buffs")
+            .count();
+        assert_eq!(reported, times, "{name}");
+    }
+}
