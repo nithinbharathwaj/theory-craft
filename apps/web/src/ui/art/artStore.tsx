@@ -76,10 +76,12 @@ export function ArtStoreProvider(props: {
   return <ArtStoreContext value={props.store}>{props.children}</ArtStoreContext>;
 }
 
+/** Select a value from the art store in context. */
 export function useArtStore<T>(selector: (state: ArtState) => T): T {
   return useStore(useContext(ArtStoreContext), selector);
 }
 
+/** Return the loaded class art, or `undefined` while it is loading, missing or switched off. */
 export function useClassArt(): ClassArt | undefined {
   return useArtStore((state) => (state.enabled ? state.loaded : undefined));
 }

@@ -16,6 +16,10 @@ export interface FileDrop {
   };
 }
 
+/**
+ * Track a file being dragged over an element and pass the dropped file to `onFile`.
+ * Only the first file is used, and only if its name matches the accepted extensions.
+ */
 export function useFileDrop(enabled: boolean, onFile: (file: File) => void): FileDrop {
   const [dragging, setDragging] = useState(false);
   const depth = useRef(0);

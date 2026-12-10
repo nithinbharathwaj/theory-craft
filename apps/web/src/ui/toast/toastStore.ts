@@ -35,6 +35,7 @@ export interface ToastState {
 
 export const MAX_TOASTS = 3;
 
+/** Report whether a tone stays until dismissed (warning and error). */
 export function isPersistent(tone: ToastTone): boolean {
   return tone === "warning" || tone === "error";
 }
@@ -49,6 +50,7 @@ function evict(items: readonly ToastItem[], keep: ReadonlySet<number>): readonly
   return kept;
 }
 
+/** Create a toast store that drops the oldest success or info toast past `MAX_TOASTS`. */
 export function createToastStore(): StoreApi<ToastState> {
   let nextId = 1;
   return createStore<ToastState>()((set) => ({
@@ -82,10 +84,12 @@ export function createToastStore(): StoreApi<ToastState> {
 
 const appToasts = createToastStore();
 
+/** Return the app-wide toast store. */
 export function toastStore(): StoreApi<ToastState> {
   return appToasts;
 }
 
+/** Show a toast on the app-wide store and return its id. */
 export function toast(input: ToastInput): number {
   return appToasts.getState().push(input);
 }

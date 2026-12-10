@@ -1,5 +1,9 @@
 import { type RefObject, useLayoutEffect, useState } from "react";
 
+/**
+ * Report whether `outer` content is taller than its box, re-measured when either element resizes.
+ * `inner` is the content wrapper that is observed.
+ */
 export function useOverflows(
   outer: RefObject<HTMLElement | null>,
   inner: RefObject<HTMLElement | null>,

@@ -16,6 +16,7 @@ const ICONS = { error: CircleAlert, warning: TriangleAlert, info: Info } as cons
 
 const plural = (n: number, one: string, many: string) => `${String(n)} ${n === 1 ? one : many}`;
 
+/** Count diagnostics by severity as "1 error · 2 warnings · 3 notes", omitting zero counts. */
 export function diagnosticsSummary(diagnostics: readonly Diagnostic[]): string {
   const count = (severity: Severity) => diagnostics.filter((d) => d.severity === severity).length;
   const parts = [

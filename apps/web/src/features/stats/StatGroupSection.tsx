@@ -66,6 +66,7 @@ export function StatGroupSection({
   );
 }
 
+/** Collect the warnings of the stat rows that are shown for `output`. */
 export function collectWarnings(groups: readonly StatGroup[], output: Output): string[] {
   return groups.flatMap((group) =>
     shownRows(group, output).flatMap((row) =>

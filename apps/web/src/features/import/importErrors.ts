@@ -47,6 +47,7 @@ function describeBuildError(error: BuildError, format: BuildFormat, treeVersion:
   }
 }
 
+/** Return the user-facing import error copy for an engine failure. */
 export function describeImportFailure(
   failure: EngineFailure,
   format: BuildFormat,
@@ -71,6 +72,7 @@ export function describeImportFailure(
   }
 }
 
+/** Guess a pasted build's format: `xml` if it starts with `<`, else `code`; `undefined` if blank. */
 export function detectFormat(text: string): BuildFormat | undefined {
   const trimmed = text.trimStart();
   if (trimmed === "") return undefined;

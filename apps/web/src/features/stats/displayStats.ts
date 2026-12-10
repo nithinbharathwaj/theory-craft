@@ -186,12 +186,14 @@ export const M1_STAT_GROUPS: readonly StatGroup[] = [
   },
 ];
 
+/** Report whether a stat row is shown: the stat exists and passes its `cond`, or is non-zero when it has none. */
 export function isShown(row: StatRowDef, output: Output): boolean {
   const value = output[row.stat];
   if (value === undefined) return false;
   return row.cond === undefined ? value !== 0 : row.cond(value, output);
 }
 
+/** Return the display label of an M1 stat, or of the resistance it is the cap or over-cap of. */
 export function statLabel(key: NumericOutputKey): string | undefined {
   for (const row of M1_STAT_GROUPS.flatMap((group) => group.rows)) {
     if (row.stat === key) return row.label;

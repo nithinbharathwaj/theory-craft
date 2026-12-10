@@ -8,6 +8,7 @@ export type ClassList =
   | { readonly status: "ready"; readonly classes: readonly ClassInfo[] }
   | { readonly status: "failed" };
 
+/** Load the class list from the engine, sorted by name. `retry` reloads after a failure. */
 export function useClasses(): { readonly list: ClassList; readonly retry: () => void } {
   const listClasses = useBuildStore((s) => s.classes);
   const [attempt, setAttempt] = useState(0);

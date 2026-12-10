@@ -28,6 +28,7 @@ function valueText(row: ShownResistance, issue: string | undefined): string {
   return over > 0 ? `${value}, capped, ${String(over)}% over cap` : `${value}, capped`;
 }
 
+/** Report whether a resistance is at or above its cap. Immune and cap-less rows are never capped. */
 export function isCapped(row: ShownResistance): boolean {
   return !row.immune && row.cap !== undefined && row.raw >= row.cap;
 }
