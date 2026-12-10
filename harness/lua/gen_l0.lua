@@ -1,25 +1,30 @@
--- L0 ModDB corpus (PLAN M1-06; docs/design/crosscheck.md §8.2). Replays the targeted fixtures of
--- lib/l0_targeted.lua against PoB's ModDB and ModList and emits through lib/emit.lua under
--- .cache/harness/gen_l0/:
+-- L0 ModDB corpus (PLAN M1-06; docs/design/crosscheck.md §8.2). Builds seeded random cases and the
+-- targeted fixtures of lib/l0_targeted.lua, replays each against PoB's ModDB and ModList, and
+-- emits through lib/emit.lua under .cache/harness/gen_l0/:
+--   moddb-NNNN.jsonl      generated records, ids moddb#NNNNNN, at most PER_FILE per file
 --   moddb_targeted.jsonl  targeted records, ids moddbt#<group>-NNN
 --   L0-M1.toml            the slice of every M1 record id (§6)
 --   summary.json          case counts by subset, op, query and tag kind, and the file sizes
 -- Each line is one canonical record (§3), sorted by id. Run it with `cargo xtask harness run
--- gen_l0`.
+-- gen_l0`. A generated case that raises a Lua error in PoB is redrawn from the next seed.
 
 require("boot")
 local canon = require("lib.canon")
 local emit = require("lib.emit")
+local gen = require("lib.l0_gen")
 local l0 = require("lib.l0_moddb")
 local targeted = require("lib.l0_targeted")
 
 local format = string.format
 
 local OUT = ".cache/harness/gen_l0/"
+local CASES = 3000
+local PER_FILE = 1000
+local MAX_ATTEMPTS = 50
 
 -- Output -----------------------------------------------------------------------------------------
 
-local summary = { subset = { M1 = 0, M2 = 0 }, ops = {}, queries = {}, tags = {}, files = {} }
+local summary = { subset = { M1 = 0, M2 = 0 }, ops = {}, queries = {}, tags = {}, files = {}, redrawn = 0 }
 
 local function count(t, key)
 	t[key] = (t[key] or 0) + 1
@@ -53,6 +58,23 @@ local function write(name, records)
 	emit.file(OUT .. name, bytes)
 end
 
+local generated = {}
+for i = 1, CASES do
+	local record, err
+	for attempt = 0, MAX_ATTEMPTS - 1 do
+		local case = gen.case(i + attempt * 1000003)
+		case.id = format("moddb#%06d", i)
+		record, err = l0.run(case)
+		if record then
+			break
+		end
+		summary.redrawn = summary.redrawn + 1
+		io.stderr:write(format("gen_l0: %s redrawn: %s\n", case.id, err))
+	end
+	generated[i] = assert(record, "gen_l0: no valid case after " .. MAX_ATTEMPTS .. " seeds")
+	tally(record)
+end
+
 local targeted_records = {}
 for i, case in ipairs(targeted.cases()) do
 	local record, err = l0.run(case)
@@ -63,12 +85,18 @@ table.sort(targeted_records, function(a, b)
 	return a.id < b.id
 end)
 
+for first = 1, CASES, PER_FILE do
+	local last = math.min(first + PER_FILE - 1, CASES)
+	write(format("moddb-%04d.jsonl", (first - 1) / PER_FILE + 1), { unpack(generated, first, last) })
+end
 write("moddb_targeted.jsonl", targeted_records)
 
 local ids = {}
-for _, r in ipairs(targeted_records) do
-	if r.subset == "M1" then
-		ids[#ids + 1] = r.id
+for _, list in ipairs({ generated, targeted_records }) do
+	for _, r in ipairs(list) do
+		if r.subset == "M1" then
+			ids[#ids + 1] = r.id
+		end
 	end
 end
 table.sort(ids)
@@ -91,7 +119,8 @@ end
 slice[#slice + 1] = "]\n"
 emit.file(OUT .. "L0-M1.toml", table.concat(slice))
 
-summary.cases = { targeted = #targeted_records }
+summary.cases = { generated = CASES, targeted = #targeted_records }
 emit.file(OUT .. "summary.json", canon.encode(summary) .. "\n")
 emit.finish()
-io.stderr:write(format("gen_l0: %d targeted, %d M1, %d M2\n", #targeted_records, summary.subset.M1, summary.subset.M2))
+io.stderr:write(format("gen_l0: %d generated, %d targeted, %d M1, %d M2, %d redrawn\n", CASES,
+	#targeted_records, summary.subset.M1, summary.subset.M2, summary.redrawn))
