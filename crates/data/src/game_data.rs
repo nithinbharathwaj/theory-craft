@@ -5,6 +5,7 @@ use tc_core::canon::{self, CanonValue, TypedPath};
 use crate::class::Class;
 use crate::error::{Counted, Error, RecordProblem};
 use crate::manifest::{FileName, Manifest};
+use crate::node::{Node, NodeId};
 use crate::read::{At, Problem};
 
 /// The game data of one PoB pin, loaded and checked against its manifest.
@@ -16,6 +17,7 @@ pub struct GameData {
     high_precision_mods: CanonValue,
     tree: CanonValue,
     classes: Box<[Class]>,
+    nodes: Box<[Node]>,
 }
 
 impl GameData {
@@ -23,8 +25,8 @@ impl GameData {
     /// bytes of each file the manifest lists by its path, or `None` if it has none.
     ///
     /// Every file must have the sha256 and record count the manifest lists, the tree must be of
-    /// the manifest's tree version, and the classes and nodes must number what the manifest
-    /// counts.
+    /// the manifest's tree version, the nodes must ascend by id, and the classes and nodes must
+    /// number what the manifest counts.
     ///
     /// # Errors
     ///
@@ -51,7 +53,7 @@ impl GameData {
         }
         let classes = Class::read_all(&At::root(&single(FileName::Classes)?))
             .map_err(in_record(FileName::Classes, 1))?;
-        let nodes = records(&manifest, FileName::Nodes, &file)?;
+        let nodes = read_nodes(&records(&manifest, FileName::Nodes, &file)?)?;
         let counts = [
             (Counted::Classes, classes.len(), manifest.counts.classes),
             (Counted::Nodes, nodes.len(), manifest.counts.nodes),
@@ -72,6 +74,7 @@ impl GameData {
             high_precision_mods,
             tree,
             classes,
+            nodes,
         })
     }
 
@@ -109,6 +112,19 @@ impl GameData {
     #[must_use]
     pub fn classes(&self) -> &[Class] {
         &self.classes
+    }
+
+    /// Every passive tree node, ascending by id.
+    #[must_use]
+    pub fn nodes(&self) -> &[Node] {
+        &self.nodes
+    }
+
+    /// The node with id `id`.
+    #[must_use]
+    pub fn node(&self, id: NodeId) -> Option<&Node> {
+        let index = self.nodes.binary_search_by_key(&id, |node| node.id).ok()?;
+        self.nodes.get(index)
     }
 }
 
@@ -175,6 +191,23 @@ fn single_record<'a>(
         }
     })?;
     Ok(record)
+}
+
+/// Reads the node records, which must ascend by id.
+fn read_nodes(records: &[CanonValue]) -> Result<Box<[Node]>, Error> {
+    let mut nodes: Vec<Node> = Vec::with_capacity(records.len());
+    for (record, value) in (1..).zip(records) {
+        let at = At::root(value);
+        let node = Node::read(&at).map_err(in_record(FileName::Nodes, record))?;
+        if nodes.last().is_some_and(|last| last.id >= node.id) {
+            return Err(in_record(FileName::Nodes, record)(Problem {
+                path: TypedPath::default(),
+                problem: RecordProblem::NodeOrder,
+            }));
+        }
+        nodes.push(node);
+    }
+    Ok(nodes.into_boxed_slice())
 }
 
 #[cfg(test)]
@@ -266,6 +299,13 @@ mod tests {
         let fixture = Fixture::new();
         let data = fixture.load().unwrap();
         assert_eq!(data.manifest(), &fixture.manifest());
+        let ids: Vec<u32> = data.nodes().iter().map(|node| node.id.get()).collect();
+        assert_eq!(ids, [1, 2]);
+        assert_eq!(
+            data.node(NodeId::new(2)).map(|node| &*node.name),
+            Some("Strength")
+        );
+        assert!(data.node(NodeId::new(3)).is_none());
         assert_eq!(
             data.classes()
                 .iter()
@@ -350,7 +390,7 @@ mod tests {
 
     #[test]
     fn load_records_that_do_not_hold_their_file_are_errors_in_their_record() {
-        use FileName::{Classes, Constants};
+        use FileName::{Classes, Constants, Nodes};
         let cases = [
             (Constants, r#"{"a":1}"#, r#"{"a":[]}"#, "1  not canon"),
             (
@@ -358,6 +398,18 @@ mod tests {
                 r#""base_str":15,"#,
                 "",
                 "1 /classes/#1/base_str missing field",
+            ),
+            (
+                Nodes,
+                r#""id":2,"#,
+                r#""id":1,"#,
+                "2  node ids are not ascending",
+            ),
+            (
+                Nodes,
+                r#""Normal""#,
+                r#""Mastery""#,
+                "2 /type unknown node type",
             ),
         ];
         for (name, from, to, want) in cases {
