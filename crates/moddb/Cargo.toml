@@ -12,3 +12,6 @@ workspace = true
 tc-core.workspace = true
 thiserror.workspace = true
 
+[dev-dependencies]
+toml.workspace = true
+

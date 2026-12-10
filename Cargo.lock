@@ -1032,6 +1032,7 @@ version = "0.0.0"
 dependencies = [
  "tc-core",
  "thiserror",
+ "toml",
 ]
 
 [[package]]
