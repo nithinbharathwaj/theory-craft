@@ -12,15 +12,18 @@
 
 #![deny(clippy::indexing_slicing)]
 
+mod capture;
 mod diagnostics;
 mod error;
 mod ids;
+pub mod perform;
 mod projection;
 mod schedule;
 mod stage;
 mod state;
 mod stats;
 
+pub use capture::{Capture, instances_json};
 pub use diagnostics::{Diagnostic, DiagnosticKind};
 pub use error::{CalcError, ScheduleProblem};
 pub use ids::{

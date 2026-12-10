@@ -15,4 +15,6 @@ thiserror.workspace = true
 
 [dev-dependencies]
 insta.workspace = true
+tc-crosscheck.workspace = true
+toml.workspace = true
 serde_json = { workspace = true, features = ["float_roundtrip"] }

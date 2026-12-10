@@ -71,8 +71,8 @@ uses.
   (`Session:capture_actor`). So a repeated pass or stage (the attribute double evaluation, M1-18)
   gets 2, 3, … Occurrences count within one fixture run, so a request builds **one** `Schedule`.
 - `Schedule::run` charges one `ScheduleSteps` per step before the first step, then runs the steps
-  in their written order. The first error ends the run. Checkpoint steps record nothing yet:
-  M1-15 emits their instances.
+  in their written order. The first error ends the run. `run_captured` also captures each
+  checkpoint step's instance and output (§9).
 
 ## 4. Ids and trace instance keys
 
