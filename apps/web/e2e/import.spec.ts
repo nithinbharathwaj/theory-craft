@@ -48,7 +48,7 @@ test.describe("import page", () => {
   test("an example build imports and lists its unparsed modifier", async ({ page }) => {
     await page.goto("./");
     await page.getByRole("button", { name: "Try an example" }).click();
-    await page.getByRole("button", { name: "Monk, level 50, custom modifiers" }).click();
+    await page.getByRole("menuitem", { name: "Monk, level 50, custom modifiers" }).click();
 
     const diagnostics = page.getByRole("region", { name: "Diagnostics" });
     await expect(diagnostics).toContainText(UNSUPPORTED_LINE);

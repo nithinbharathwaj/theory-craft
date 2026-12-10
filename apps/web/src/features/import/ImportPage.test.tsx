@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { describe, expect, it, vi } from "vitest";
 
@@ -10,8 +10,9 @@ import { CALC_RESULT, ENGINE_INFO, fakeEngine } from "../../test/fakeEngine.ts";
 import { ImportPage } from "./ImportPage.tsx";
 import { NOT_DECODABLE } from "./importErrors.ts";
 
-function renderImportPage(engine: EngineClient) {
+function renderImportPage(engine: EngineClient, startEngine = false) {
   const store = createBuildStore({ engine, newId: () => "b1" });
+  if (startEngine) void store.getState().startEngine();
   render(
     <BuildStoreProvider store={store}>
       <MemoryRouter>
@@ -113,9 +114,51 @@ describe("ImportPage", () => {
     renderImportPage(fakeEngine({ calculate }));
 
     fireEvent.click(screen.getByRole("button", { name: "Try an example" }));
-    fireEvent.click(await screen.findByRole("button", { name: "Witch example" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Witch example" }));
 
     expect(await screen.findByText("Opened build")).toBeInTheDocument();
     expect(builds).toEqual([{ format: "code", text: "eJxS" }]);
+  });
+
+  it.each([
+    ["has loaded", true, ["Decoding, done", "Reading build, in progress", "Calculating"]],
+    ["is still loading", false, ["Decoding, in progress", "Reading build", "Calculating"]],
+  ])("lists the import steps while the engine %s", async (_, started, expected) => {
+    const hold = () => new Promise<never>(() => undefined);
+    const field = renderImportPage(fakeEngine({ calculate: hold }), started);
+    await act(() => Promise.resolve());
+    fireEvent.change(field, { target: { value: "eJw" } });
+
+    fireEvent.click(importButton());
+
+    const steps = await screen.findByRole("list", { name: "Import progress" });
+    const labels = within(steps)
+      .getAllByRole("listitem")
+      .map((step) => step.textContent);
+    expect(labels).toEqual(expected);
+  });
+
+  it.each([
+    ["an XML file", "build.xml", "<PathOfBuilding2/>"],
+    ["a text file", "code.txt", "eJw"],
+  ])("fills the code area with %s dropped on it", async (_, name, text) => {
+    const field = renderImportPage(fakeEngine());
+
+    fireEvent.drop(field, { dataTransfer: { types: ["Files"], files: [new File([text], name)] } });
+
+    await waitFor(() => {
+      expect(field).toHaveValue(text);
+    });
+  });
+
+  it("ignores a dropped file that is not XML or text", async () => {
+    const field = renderImportPage(fakeEngine());
+
+    fireEvent.drop(field, {
+      dataTransfer: { types: ["Files"], files: [new File(["x"], "build.png")] },
+    });
+    await act(() => Promise.resolve());
+
+    expect(field).toHaveValue("");
   });
 });
