@@ -48,7 +48,7 @@ This document gives the exact formats behind [ADR-0003](../adr/0003-crosscheck-d
 ```
 harness/
   pob.lock.toml                 # §2
-  scripts.toml                  # allowlist: script name → argument schema, batch|live (§2)
+  scripts.toml                  # allowlist: script name → argument schema, batch|live, meta inputs (§2)
   producers.toml                # every artefact producer and the files it writes (§10)
   lua/boot.lua                  # dofile HeadlessWrapper, assert no promptMsg, route print() to stderr
   lua/lib/canon.lua             # canonical encoding (§3)
@@ -215,6 +215,11 @@ before starting and fails with a clear message.
     `fixtures-inventory/fixtures.toml` and stages their JSON forms, one per line in id order, as
     `/in/L4.jsonl`;
   - an integer is within the stated bounds.
+- A batch script may also list `meta` files from `tests/crosscheck/meta/`, each as
+  `{ file = "<id>.toml", schema = "<schema>" }`. The host parses each one, requires its `schema`
+  field to be that schema, validates it against `tests/crosscheck/schema/<schema>.json` and stages
+  it as compact JSON, members in key order, at `/in/meta/<id>.json`. The `trace` script reads its
+  capture points this way, pinned to `capture-points.v1` (§7.1).
 
 **Run environment.**
 
@@ -568,19 +573,25 @@ Defined in §7.
   `fixture`) builds one fixture and emits `build.xml.txt`, `golden.json` and `mods.json` under
   `.cache/harness/golden/L4/<id>/`. Nothing it writes is committed directly.
 - **Regeneration** (`cargo xtask crosscheck regen --level L4`) is a maintainer action. It runs the
-  container producer `golden` (step 1) and then the two host producers of §10:
+  container producers `golden` and `trace` (step 1) and then the two host producers of §10:
   `cargo xtask crosscheck install --level L4` (steps 2 and 3) and `cargo xtask crosscheck manifest`
   (step 4), each of which can also run alone:
   1. it clears `.cache/harness/golden/` and runs `golden` once per `active` L4 fixture of
-     `fixtures-inventory/fixtures.toml`, in id order;
+     `fixtures-inventory/fixtures.toml`, in id order, then does the same with
+     `.cache/harness/trace/` and `trace` (§7.1);
   2. `install` validates the cached output of every active L4 fixture: `golden.json` against
      `golden-build.v1` and `mods.json` against `golden-mods.v1`, both in their exact canonical bytes
      (§5.1, §5.2); in both, `input` must name the fixture with the sha256 of its canonical form
-     (§4.1), and `pob` must equal the pin; `build.xml` must start with PoB's XML header;
+     (§4.1), and `pob` must equal the pin; `build.xml` must start with PoB's XML header. The
+     fixture's `trace.json` must validate against `trace.v1` and name the same input; its
+     `capture_points` must be the sha256 of the capture points the host would stage now, and each
+     capture must be at a point they declare, so a trace cached before a capture-point change is
+     refused; and the traced `golden.json` beside it must equal the `golden.json` being installed
+     byte for byte. Otherwise the trace, and with it the whole install, is refused (§7.2);
   3. only when every fixture passed, it checks that no directory on the way to
      `tests/crosscheck/golden/L4/` is a symlink and that the directory holds nothing but fixture
-     directories of regular files, then writes each file to a new temporary file beside it and
-     renames it into place, and removes the directories of fixtures that are no longer active;
+     directories of regular files, then writes each file (`build.xml`, `golden.json`,
+     `mods.json`, `trace.json`) to a new temporary file beside it and renames it into place, and removes the directories of fixtures that are no longer active;
   4. `manifest` writes `golden/MANIFEST.json` last.
 
   Everything it writes is under locked paths (§1), so a regeneration PR needs an inventory
@@ -709,7 +720,8 @@ does, then recalculates it once more under the trace: `wipeGlobalCache()` and on
     `Minion` or a table holding them; the aliases above are only indexed; `copyTable` of a cfg
     holding `skillStats` is shallow; the one in-place change of an output value,
     `t_insert(output[...WarningList])` (`Calcs.lua:546`, `557`), is on a list, which is never
-    proxied and is filled in the segment that writes it. `xtask stages scan` re-checks this on each pin bump. Three runtime checks back it:
+    proxied and is filled in the segment that writes it. `xtask stages scan` re-checks this on
+    each pin bump over the calc path (§7.3). Three runtime checks back it:
     the validity check below, a check that every proxy's own table is still empty at the end (a
     `rawset` or `table.insert` into a proxy fails it), and the completeness check.
   - After the run the trace restores the `calcs` table, removes the actor metatables and puts the
@@ -730,8 +742,14 @@ does, then recalculates it once more under the trace: `wipeGlobalCache()` and on
   - **Mode** is the call's `mode` argument, else `env.mode`.
   - A call that raises an error which PoB catches fails the trace; at the pin no calc module
     catches errors.
-- **Capture points** (`meta/capture_points.toml`) define where state is snapshotted. There are two
-  kinds:
+- **Capture points** (`meta/capture_points.toml`, schema `capture-points.v1`) define where state is
+  snapshotted. `scripts.toml` lists the file as a `meta` input of the `trace` script, so the host
+  validates it and stages it as `/in/meta/capture_points.json` (§2); the trace has no built-in
+  points. The schema requires at least one point, and the trace also fails if the staged file
+  lists none. It records the sha256 of the staged bytes as
+  `capture_points` in `trace.json`. `trace.new` refuses a point that is not a `call` point, names a function the trace does
+  not wrap, has no `entry` or `exit`, captures state other than `output`, or repeats an id. There
+  are two kinds:
   - `call` points: entry or exit of a wrapped call. These are reliable and are the only kind used
     in M1 and M2.
   - `line` points: a `debug.sethook` line hook at a pinned `file:line`, guarded by a **fingerprint**
@@ -774,8 +792,11 @@ state = ["output", "modDB", "conditions", "multipliers", "skill"]
   - A write's instance is the first instance of the same actor and output captured after it: the
     first capture that shows the written value. It is null if no later capture exists (the writes
     of `calcs.buildOutput` after `calcs.perform` returns).
-  - Until M0-13 adds `meta/capture_points.toml`, the default points are `perform.exit` and the
-    entry and exit of `defence`, `buildDefenceEstimations`, `triggers` and `offence`.
+  - The committed points are `initEnv.exit`, `perform.exit` and the entry and exit of `defence`,
+    `buildDefenceEstimations`, `triggers` and `offence`.
+  - Under trace.v1, `initEnv.exit` yields **no instance**: `initEnv` has no actor, and no actor's
+    output exists before `calcs.perform` creates it. The point is kept for the state captures of
+    trace v2 (§7.4). The entry of `perform` would yield none either, and is not listed.
 - **Validity.** A trace run's final outputs must equal the untraced `golden.json` byte for byte.
   The `trace` script fails unless the traced `golden.json` equals the one built before the trace
   in the same process, and it emits the traced one, which the Docker tests compare with the
@@ -796,6 +817,7 @@ state = ["output", "modDB", "conditions", "multipliers", "skill"]
 {
   "schema": "trace.v1",
   "input": {"id": "empty-warrior-l1", "level": "L4", "sha256": "354796ea40ae693b2a8462fd307b2762da53cf8d3fc7d04ac427074c830a4a8e"},
+  "capture_points": "ef8b0ec80da2a415a40bd31e1e5daf4c382252df7622ebc6ad33077a3106e33a",
   "calls": [
     {"seq": 1, "fn": "calcs.buildOutput", "actor": null, "skill": null, "mode": "MAIN", "pass": "main", "depth": 0},
     {"seq": 2, "fn": "calcs.initEnv", "actor": null, "skill": null, "mode": "MAIN", "pass": "main", "depth": 1},
@@ -823,16 +845,23 @@ state = ["output", "modDB", "conditions", "multipliers", "skill"]
   cannot change attribution. The grouping is faithful because the trace fails if a write, of any
   value, replaces a table whose contents were written earlier in the same segment.
 - `class` is the Lua type of the written value; `nil` records a deletion.
-- The trace is not committed yet. M0-13 installs it as `golden/L4/<id>/trace.json` (§1):
-  `crosscheck install` copies it next to `golden.json`, lists it in `MANIFEST.json`, and refuses a
-  trace whose `golden.json` differs from the fixture's golden.
+- The trace is committed as `golden/L4/<id>/trace.json` (§1): `crosscheck install` copies it next
+  to `golden.json`, lists it in `MANIFEST.json`, and refuses a trace whose `golden.json` differs
+  from the fixture's golden (§5.4).
 
 ### 7.3 Generated files and the checkpoint map
 
-- **`meta/writers.toml`** is generated from all L4 traces. It records every observed writer per
-  key, in first-write order, and it is never reduced to one writer.
+- **`meta/writers.toml`** is generated from all L4 traces by `cargo xtask trace aggregate`, which
+  reads the installed `trace.json` of every active L4 fixture. It records every observed writer
+  per key, in first-write order, and it is never reduced to one writer. Shape: `schema =
+  "writers.v1"`, `fixtures` (the traced ids, in id order) and one table per actor,
+  `[writers.<actor>]`, mapping each typed path to its writers (`"<file>:<line>"`). First-write
+  order runs over the fixtures in id order and over each trace's writes in file order.
 - **`meta/dispatch.toml`** records PoB's observed call order, repeated passes and actor contexts for
   representative fixtures. It describes **PoB**; our engine is not required to copy it.
+  - The representative fixtures are the class baselines: every active L4 fixture whose id starts
+    with `empty-`. `trace aggregate` fails if there is none, or if two of them disagree on the call
+    order. Each `call` gives `fn`, `actor` (omitted when null), `pass` and `depth`, in entry order.
 
 <!-- example: id=dispatch schema=dispatch.v1 owner=M0-13 -->
 ```toml
@@ -925,8 +954,58 @@ boundary = "coupled"
   - **Unmapped keys.** A failing key (a non-`PASS`, non-`SKIP`, non-`EXCLUDED` record's actor and
     path) that diverges at no mapped pair gets candidate stages, the stages whose declared writes
     cover that actor's path, plus PoB's writers of that actor's path.
-- **`meta/stages.static.toml`** comes from the static `output.X =` scan. It is only a freshness
-  helper and lists keys never seen in any trace.
+- **`meta/stages.static.toml`** comes from the static `output.X =` scan (`cargo xtask stages scan`).
+  It is only a freshness helper and lists keys never seen in any trace.
+  - **Scope.** The calc path at the pin, 26 files: `Modules/Calc*.lua`, `Data/Skills/*.lua`,
+    `Classes/ModDB.lua`, `Classes/ModList.lua`, `Classes/ModStore.lua` and `Modules/Common.lua`.
+    Two UI locals that are merely named `output` lie outside it and are not actor outputs:
+    `Modules/Build.lua:2288` (`table.insert` into a breakdown list) and `Classes/TreeTab.lua:1845`
+    (`ipairs` over the fallback weights).
+  - **Raw-access check.** The files are tokenized with the Lua lexer of `numerics-scan`. A raw
+    function is `pairs`, `ipairs`, `next`, `rawget`, `rawset`, `rawequal`, `rawlen`, `unpack`, any
+    `table.*` function, the `Modules/Common.lua` helpers `copyTable`, `wipeTable`,
+    `prettyPrintTable`, `pairsSortByKey`, `tableDeepEquals`, `isValueInTable` and `pairsYield`, or a
+    local alias of one (`local t_insert = table.insert`). An output table is a name chain ending in
+    `output`, `MainHand`, `OffHand`, `Minion` or `skillStats`, the same in parentheses, or a local
+    bound to one (`local out = env.player.output`). The scan fails, writing nothing, if a raw
+    function is called with an output table as its first argument (as any argument for
+    `rawequal` and `tableDeepEquals`), whatever follows it (`pairs(output or {})`); if a generic
+    `for` iterates with a raw function over one (`for k, v in next, output do`); or if `#` is
+    applied to one. The one such site at the pin, `prettyPrintTable(env.player.output)` at
+    `Modules/Calcs.lua:69`, is in the local function `infoDump`, a debug dump whose only call
+    (line 928) is commented out. It is listed as reviewed in `xtask/src/stages.rs`, with its
+    function. The scan still fails if a reviewed site is no longer found, or if its file names the
+    function anywhere but at its `local function` definition (un-commenting line 928 fails), so a
+    pin bump that moves or wakes it is reviewed again. Not seen: an output passed to any other
+    function, which then iterates it.
+  - **Keys.** Assignments `output.X = …`, `output["X"] = …` and `output.Minion.X = …` (plain or
+    compound), and each target of a multiple assignment (`output.A, t[k] = …`), give a typed
+    path; an `output` target after the first one of a multiple assignment (`x, output.A = …`) is
+    seen only when it is the last, because `a, output.A` reads the same inside a table constructor; a computed key on the way (`output[<expression>] = …`) counts as dynamic. A key counts as traced if any installed trace
+    writes a path ending in it, for any actor, because an `output` alias may stand for a nested
+    record. Shape: `schema = "stages-static.v1"`, `pob_commit`, `files`, `assigned_keys`,
+    `dynamic_assignments` and `[untraced]`, mapping each untraced key's typed path to its sites.
+- **`meta/headline_keys.toml`** lists the output keys PoB shows as headline stats in its build
+  sidebar, per actor. `harness/lua/dump_meta.lua` (producer `dump-meta`) reads
+  `Modules/BuildDisplayStats.lua`: `displayStats` for the player and `minionDisplayStats` for the
+  minion. Each row's `stat`, or `stat` then `childStat`, is a typed path, listed once in display
+  order. `cargo xtask headline-keys` turns the dump into the file: `schema = "headline-keys.v1"`,
+  `pob_commit`, `player` and `minion`. It reads `.cache/harness/dump_meta/` and fails, naming
+  `cargo xtask harness run dump_meta`, when that dump is missing.
+- **`meta/parser_sections.toml`** lists the sections of `specialModList` in
+  `Modules/ModParser.lua` at the pin, by line (`cargo xtask parser-sections`). A section starts at
+  a heading: a comment directly inside the table, outside any entry and any long string, that is
+  the first line of a run of comment lines directly followed by an entry (`[…] = …`), with a title
+  of at most 48 bytes that has no sentence punctuation (`.`, `:`, `;`, `?`, `!`) and is not
+  commented-out code (`--[`, `--{`, `--}`). A `//` remark ends the title
+  (`-- Silks of Veneration // limit is 150%…` is the heading "Silks of Veneration"). It ends before the next heading or before
+  the closing brace. Free-form notes (the ailment note at line 3052, the curse-limit note at 5687)
+  are not headings and stay inside the section around them. Shape: `schema = "parser-sections.v1"`, `pob_commit`,
+  `file`, `table` and `[[section]]` with `title`, `first` and `last`.
+- `writers.v1`, `stages-static.v1`, `headline-keys.v1` and `parser-sections.v1` have no schema files:
+  their Rust types in `xtask` define them. Each of the five generated files begins with a
+  "Generated by" line, and each generator has a `--check` mode that writes nothing and fails if the
+  committed file differs.
 
 ### 7.4 Injected inputs (trace v2, introduced with M3-01)
 
@@ -1749,9 +1828,14 @@ since = "M0-10"
   `=>` line of that `match` but `_ =>`, such as a guarded arm or a pattern split over lines, so no
   arm escapes the scan.
 - **Composite commands.** `cargo xtask crosscheck regen --level L4` is classified `NON_WRITING`:
-  it writes nothing itself, but runs the `golden` containers and then the registered host
-  producers `crosscheck install --level L4` and `crosscheck manifest` (§5.4). `repro` runs the
-  producers, never the composite.
+  it writes nothing itself, but runs the `golden` and `trace` containers and then the registered
+  host producers `crosscheck install --level L4` and `crosscheck manifest` (§5.4). `repro` runs
+  the producers, never the composite.
+- **M0-13 producers.** Container `dump-meta` (`.cache/harness/dump_meta/`); host `trace-aggregate`
+  (`trace aggregate` → `meta/writers.toml`, `meta/dispatch.toml`), `stages-static` (`stages scan`
+  → `meta/stages.static.toml`), `headline-keys` (`headline-keys` → `meta/headline_keys.toml`) and
+  `parser-sections` (`parser-sections` → `meta/parser_sections.toml`). Their `--check` forms are
+  `NON_WRITING`.
 - **The check** (`cargo xtask crosscheck producers`, also run by a unit test on the committed
   files and before every `repro`) parses the manifest strictly (unknown keys, kinds or schema
   fail) and fails unless:
@@ -1784,8 +1868,10 @@ How a run works (`xtask/src/crosscheck/repro.rs`):
   before host producers, each group in manifest order, so host producers always read the
   container outputs of the same run. Select a host producer together with the container producers
   it reads (`--producer gen_numerics --producer numerics-inventory`,
-  `--producer golden --producer golden-regen`): the copy starts without any `.cache/harness/`
-  output. Runs are sequential, as are the containers within a run.
+  `--producer golden --producer trace --producer golden-regen`,
+  `--producer dump-meta --producer headline-keys`): the copy starts without any
+  `.cache/harness/` output. `golden-regen` reads both the `golden` and the `trace` outputs, so
+  selecting it needs both. Runs are sequential, as are the containers within a run.
 - Each run gets a fresh copy of the checkout at `target/crosscheck/repro/<pid>-<nanos>/run-<n>`:
   every tracked and untracked file of the working tree that git does not ignore
   (`git ls-files --cached --others --exclude-standard`; a symlink fails the run), with directory
