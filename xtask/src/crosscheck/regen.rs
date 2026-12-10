@@ -1,6 +1,6 @@
-//! `cargo xtask crosscheck regen --level L4`: runs the `golden` script for every active L4
-//! fixture, then `crosscheck install --level L4`, which validates its outputs and copies them into
-//! the goldens, and `crosscheck manifest` (docs/design/crosscheck.md §5.4).
+//! `cargo xtask crosscheck regen --level L4`: runs the `golden` and `trace` scripts for every
+//! active L4 fixture, then `crosscheck install --level L4`, which validates their outputs and
+//! copies them into the goldens, and `crosscheck manifest` (docs/design/crosscheck.md §5.4, §7.2).
 
 use std::collections::BTreeSet;
 use std::fs::{self, File, OpenOptions};
@@ -22,19 +22,24 @@ use crate::schema::Schema;
 
 /// Where the `golden` script streams its outputs, relative to the repository root.
 const CACHE: &str = ".cache/harness/golden";
+/// Where the `trace` script streams its outputs, relative to the repository root.
+const TRACE_CACHE: &str = ".cache/harness/trace";
+/// The scripts a regeneration runs once per active L4 fixture, in order, with their caches.
+const SCRIPTS: [(&str, &str); 2] = [("golden", CACHE), ("trace", TRACE_CACHE)];
 /// How every `build.xml` PoB writes begins.
 const XML_HEADER: &str = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<PathOfBuilding2>";
 /// The files of one fixture's golden directory, in [`Files`] order.
-const NAMES: [&str; 3] = ["build.xml", "golden.json", "mods.json"];
+const NAMES: [&str; 4] = ["build.xml", "golden.json", "mods.json", "trace.json"];
 
 /// One fixture's checked golden files, as `(golden file name, bytes)`.
-type Files = [(&'static str, Vec<u8>); 3];
+type Files = [(&'static str, Vec<u8>); 4];
 
 /// What every output of this run must state.
 struct Expected {
     pin: Value,
     golden: Schema,
     mods: Schema,
+    trace: Schema,
 }
 
 impl Expected {
@@ -43,48 +48,57 @@ impl Expected {
             pin: serde_json::to_value(Pin::from(&PobLock::load(root)?))?,
             golden: Schema::load(root, "golden-build.v1")?,
             mods: Schema::load(root, "golden-mods.v1")?,
+            trace: Schema::load(root, "trace.v1")?,
         })
     }
 }
 
-/// Regenerates the L4 goldens of the repository at `root`: clears the `golden` cache, runs the
-/// `golden` script once per active L4 fixture, then installs the outputs and rewrites the manifest.
+/// Regenerates the L4 goldens of the repository at `root`: clears the `golden` and `trace`
+/// caches, runs each script once per active L4 fixture, then installs the outputs and rewrites
+/// the manifest.
 pub(super) fn run(root: &Path) -> Result<()> {
     let root = &root
         .canonicalize()
         .context("resolving the repository root")?;
-    let cache = root.join(CACHE);
-    if cache.exists() {
-        fs::remove_dir_all(&cache).with_context(|| format!("clearing {CACHE}"))?;
-    }
-    for id in Inventory::load(root)?.active_l4() {
-        harness::run(root, "golden", &[&format!("L4/{id}.toml")])
-            .with_context(|| format!("running golden for {id}"))?;
+    let inventory = Inventory::load(root)?;
+    for (script, cache) in SCRIPTS {
+        let dir = root.join(cache);
+        if dir.exists() {
+            fs::remove_dir_all(&dir).with_context(|| format!("clearing {cache}"))?;
+        }
+        for id in inventory.active_l4() {
+            harness::run(root, script, &[&format!("L4/{id}.toml")])
+                .with_context(|| format!("running {script} for {id}"))?;
+        }
     }
     install_from_cache(root)?;
     manifest::write(root)
 }
 
-/// Validates the `golden` outputs in the cache of every active L4 fixture and installs them
-/// under `tests/crosscheck/golden/L4/` (§5.4 steps 2 and 3); writes nothing if any fails.
+/// Validates the `golden` and `trace` outputs in the caches of every active L4 fixture and
+/// installs them under `tests/crosscheck/golden/L4/` (§5.4 steps 2 and 3, §7.2); writes nothing
+/// if any fails.
 pub(super) fn install_from_cache(root: &Path) -> Result<()> {
     let root = &root
         .canonicalize()
         .context("resolving the repository root")?;
     let inventory = Inventory::load(root)?;
-    let cache = root.join(CACHE);
     let expected = Expected::load(root)?;
     let mut checked = Vec::new();
     for id in inventory.active_l4() {
-        let files = check(
-            &cache.join("L4").join(id),
+        let sha256 = fixture_sha256(root, id)?;
+        let [xml, golden, mods] = check(
+            &root.join(CACHE).join("L4").join(id),
             "build.xml.txt",
             id,
-            &fixture_sha256(root, id)?,
+            &sha256,
             &expected,
         )
         .with_context(|| format!("golden outputs of {id}"))?;
-        checked.push((id, files));
+        let trace_dir = root.join(TRACE_CACHE).join("L4").join(id);
+        let trace = check_trace(&trace_dir, id, &sha256, &golden.1, &expected)
+            .with_context(|| format!("trace outputs of {id}"))?;
+        checked.push((id, [xml, golden, mods, ("trace.json", trace)]));
     }
     install(root, &checked)
 }
@@ -99,9 +113,15 @@ fn fixture_sha256(root: &Path, id: &str) -> Result<String> {
     Ok(Fixture::parse(root, &text, id)?.sha256())
 }
 
-/// Reads one fixture's outputs from `dir`, with its XML in the file `xml`, and checks them
-/// (§5.4 step 2).
-fn check(dir: &Path, xml: &str, id: &str, sha256: &str, expected: &Expected) -> Result<Files> {
+/// Reads one fixture's `golden` outputs from `dir`, with its XML in the file `xml`, and checks
+/// them (§5.4 step 2).
+fn check(
+    dir: &Path,
+    xml: &str,
+    id: &str,
+    sha256: &str,
+    expected: &Expected,
+) -> Result<[(&'static str, Vec<u8>); 3]> {
     let input = json!({"id": id, "level": "L4", "sha256": sha256});
     let golden = read(dir, "golden.json")?;
     let doc: Value = serde_json::from_slice(&golden).context("golden.json is not JSON")?;
@@ -140,6 +160,31 @@ fn check(dir: &Path, xml: &str, id: &str, sha256: &str, expected: &Expected) -> 
         ("golden.json", golden),
         ("mods.json", mods),
     ])
+}
+
+// Spec: crosscheck.md §7.2. A trace is installed only beside the golden its traced run
+// reproduced: the traced `golden.json` must equal the one being installed byte for byte.
+/// Reads and checks the `trace.json` in `dir` of the fixture `id`, beside the traced `golden.json`,
+/// which must equal `golden`; returns the trace's bytes.
+fn check_trace(
+    dir: &Path,
+    id: &str,
+    sha256: &str,
+    golden: &[u8],
+    expected: &Expected,
+) -> Result<Vec<u8>> {
+    let trace = read(dir, "trace.json")?;
+    let doc: Value = serde_json::from_slice(&trace).context("trace.json is not JSON")?;
+    expected.trace.validate(&doc).context("trace.json")?;
+    ensure!(
+        doc.get("input") == Some(&json!({"id": id, "level": "L4", "sha256": sha256})),
+        "trace.json names another input"
+    );
+    ensure!(
+        read(dir, "golden.json")? == golden,
+        "the traced golden.json differs from the golden being installed"
+    );
+    Ok(trace)
 }
 
 /// The bytes §5.1 gives `doc`, a `golden-build.v1` document: compact JSON with members in the
@@ -416,6 +461,7 @@ mod tests {
             ("build.xml", b"x".to_vec()),
             ("golden.json", b"g".to_vec()),
             ("mods.json", b"m".to_vec()),
+            ("trace.json", b"t".to_vec()),
         ]
     }
 
@@ -438,7 +484,7 @@ mod tests {
             assert_eq!(fs::read(dest.join("a-l1").join(name)).unwrap(), bytes);
         }
         let left: Vec<_> = fs::read_dir(dest.join("a-l1")).unwrap().collect();
-        assert_eq!(left.len(), 3);
+        assert_eq!(left.len(), 4);
         assert!(!dest.join("retired-l1").exists());
     }
 
@@ -487,7 +533,7 @@ mod tests {
     }
 
     /// A repository root holding the committed pin, schemas, L4 fixtures and inventory, with the
-    /// committed goldens as the `golden` cache output.
+    /// committed goldens as the `golden` and `trace` cache outputs.
     fn repo_with_cached_goldens() -> TempDir {
         let real = root().canonicalize().unwrap();
         let dir = TempDir::new().unwrap();
@@ -508,16 +554,18 @@ mod tests {
             }
         }
         for id in Inventory::load(&real).unwrap().active_l4() {
-            for name in NAMES {
-                let cached = if name == "build.xml" {
-                    "build.xml.txt"
-                } else {
-                    name
-                };
+            let cached = [
+                (CACHE, "build.xml", "build.xml.txt"),
+                (CACHE, "golden.json", "golden.json"),
+                (CACHE, "mods.json", "mods.json"),
+                (TRACE_CACHE, "trace.json", "trace.json"),
+                (TRACE_CACHE, "golden.json", "golden.json"),
+            ];
+            for (cache, name, cached) in cached {
                 let from = real.join(GOLDEN_DIR).join("L4").join(id).join(name);
                 copy(
                     &from,
-                    &dir.path().join(CACHE).join("L4").join(id).join(cached),
+                    &dir.path().join(cache).join("L4").join(id).join(cached),
                 );
             }
         }
@@ -558,6 +606,71 @@ mod tests {
         assert!(!dir.path().join(GOLDEN_DIR).exists());
     }
 
+    /// A directory holding a trace of `a-l1` and its traced `golden.json`.
+    fn trace_outputs(trace: &str, golden: &str) -> TempDir {
+        let dir = TempDir::new().unwrap();
+        fs::write(dir.path().join("trace.json"), trace).unwrap();
+        fs::write(dir.path().join("golden.json"), golden).unwrap();
+        dir
+    }
+
+    fn trace_json() -> String {
+        format!(
+            r#"{{"schema":"trace.v1","input":{{"id":"a-l1","level":"L4","sha256":"{SHA}"}},"calls":[],"writes":[],"captures":[]}}"#
+        )
+    }
+
+    #[test]
+    fn check_trace_accepts_a_trace_beside_the_golden_being_installed() {
+        let dir = trace_outputs(&trace_json(), "g");
+        let trace = check_trace(dir.path(), "a-l1", SHA, b"g", &expected()).unwrap();
+        assert_eq!(trace, trace_json().into_bytes());
+    }
+
+    #[test]
+    fn check_trace_rejects_a_foreign_invalid_or_mismatched_trace() {
+        let trace = trace_json();
+        let cases = [
+            (trace.replace("a-l1", "b-l1"), "g", "names another input"),
+            (
+                trace.replace(SHA, &"2".repeat(64)),
+                "g",
+                "names another input",
+            ),
+            (
+                trace.replace("trace.v1", "trace.v2"),
+                "g",
+                "invalid against trace.v1",
+            ),
+            ("[".to_owned(), "g", "not JSON"),
+            (
+                trace.clone(),
+                "g2",
+                "differs from the golden being installed",
+            ),
+        ];
+        for (trace, golden, reason) in cases {
+            let dir = trace_outputs(&trace, golden);
+            let err = check_trace(dir.path(), "a-l1", SHA, b"g", &expected()).unwrap_err();
+            assert!(format!("{err:#}").contains(reason), "{reason}: {err:#}");
+        }
+        let missing = TempDir::new().unwrap();
+        assert!(check_trace(missing.path(), "a-l1", SHA, b"g", &expected()).is_err());
+    }
+
+    #[test]
+    fn install_from_cache_refuses_a_trace_of_another_golden_and_writes_nothing() {
+        let dir = repo_with_cached_goldens();
+        let real = root().canonicalize().unwrap();
+        let inventory = Inventory::load(&real).unwrap();
+        let id = inventory.active_l4().into_iter().next().unwrap();
+        let traced = dir.path().join(TRACE_CACHE).join("L4").join(id);
+        fs::write(traced.join("golden.json"), "{}").unwrap();
+        let err = install_from_cache(dir.path()).unwrap_err();
+        assert!(format!("{err:#}").contains("differs"), "{err:#}");
+        assert!(!dir.path().join(GOLDEN_DIR).exists());
+    }
+
     #[test]
     fn committed_goldens_match_the_fixtures_the_inventory_and_the_manifest() {
         let root = root().canonicalize().unwrap();
@@ -585,14 +698,11 @@ mod tests {
         let expected = expected();
         for id in &active {
             let sha256 = fixture_sha256(&root, id).unwrap();
-            check(
-                &golden.join("L4").join(id),
-                "build.xml",
-                id,
-                &sha256,
-                &expected,
-            )
-            .unwrap_or_else(|err| panic!("{id}: {err:#}"));
+            let dir = golden.join("L4").join(id);
+            let [_, (_, bytes), _] = check(&dir, "build.xml", id, &sha256, &expected)
+                .unwrap_or_else(|err| panic!("{id}: {err:#}"));
+            check_trace(&dir, id, &sha256, &bytes, &expected)
+                .unwrap_or_else(|err| panic!("{id}: {err:#}"));
         }
     }
 }
