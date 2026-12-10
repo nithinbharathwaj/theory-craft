@@ -9,15 +9,13 @@ mod conditions;
 use std::f64::consts::PI;
 
 use tc_core::calc::pob_math::{helpers, lua};
-use tc_core::calc::scaler::Scaler;
-use tc_core::model::{ModKind, ModName, ModValue, Numeral, VarId};
+use tc_core::model::{ModKind, VarId};
 use tc_data::GameData;
-use tc_moddb::calc::calc_val;
-use tc_moddb::{ModLookup, QueryCfg, StoreId};
 
+use super::db::Db;
 use crate::stages::setup::new_mod::NewMod;
 use crate::stages::setup::tables::Tables;
-use crate::{ActorRef, CalcError, InvocationId, OutFamily, OutStat, Stage, StageCtx, StageId};
+use crate::{CalcError, InvocationId, OutFamily, OutStat, Stage, StageCtx, StageId};
 
 /// The stage's id, which `checkpoint_map.toml` names.
 const ID: StageId = StageId::new("perform.attributes");
@@ -53,7 +51,7 @@ impl Stage for Attributes<'_> {
     }
 
     fn run(&self, ctx: &mut StageCtx<'_>, invocation: &InvocationId) -> Result<(), CalcError> {
-        let db = Db::of(ctx, invocation.actor)?;
+        let db = Db::of(ctx, invocation)?;
         let undecided = conditions::before_attributes(ctx, db)?;
         let mut attributes = Values::default();
         for _ in 0..ATTRIBUTE_EVALUATIONS {
@@ -250,8 +248,9 @@ const SURROUNDED: BuffRadius = BuffRadius {
 /// metres and, when the scaled radius differs from the base radius, their ratio, which is NaN for
 /// a base of 0 as in PoB. Returns the radius.
 ///
-/// Both scalings multiply left to right ([`Scaler::apply_left_to_right`]), and an override of
-/// either replaces its scaling.
+/// Both scalings multiply left to right
+/// ([`Scaler::apply_left_to_right`](tc_core::calc::scaler::Scaler::apply_left_to_right)), and an
+/// override of either replaces its scaling.
 #[expect(
     clippy::float_cmp,
     reason = "PoB writes the ratio only when it is not exactly 1"
@@ -292,96 +291,4 @@ fn distance_conditions(
     let is_surrounded = minimum == 1.0 && surrounded >= distance;
     ctx.set_condition(db.actor, VarId::from_pob("EnemyInPresence"), in_presence)?;
     ctx.set_condition(db.actor, VarId::from_pob("Surrounded"), is_surrounded)
-}
-
-/// One actor's main ModDb, queried with PoB's `nil` cfg.
-#[derive(Clone, Copy, Debug)]
-struct Db {
-    actor: ActorRef,
-    store: StoreId,
-}
-
-impl Db {
-    fn of(ctx: &StageCtx<'_>, actor: ActorRef) -> Result<Self, CalcError> {
-        let store = ctx.state().mod_db(actor)?;
-        Ok(Self { actor, store })
-    }
-
-    /// `modDB:Sum(kind, nil, name)`.
-    fn sum(self, ctx: &mut StageCtx<'_>, kind: ModKind, name: &str) -> Result<f64, CalcError> {
-        let names = [ModName::from_pob(name)];
-        let cfg = QueryCfg::default();
-        ctx.query(|world, budget| world.sum(self.store, kind, &cfg, &names, budget))
-    }
-
-    /// `modDB:Sum("INC", nil, name)` and `modDB:More(nil, name)`, in that order.
-    fn scaler(self, ctx: &mut StageCtx<'_>, name: &str) -> Result<Scaler, CalcError> {
-        let increased = self.sum(ctx, ModKind::Inc, name)?;
-        let names = [ModName::from_pob(name)];
-        let cfg = QueryCfg::default();
-        let more = ctx.query(|world, budget| world.more(self.store, &cfg, &names, budget))?;
-        Ok(Scaler::new(increased, more))
-    }
-
-    /// `calcLib.val(modDB, name)`.
-    fn val(self, ctx: &mut StageCtx<'_>, name: &str) -> Result<f64, CalcError> {
-        let name = ModName::from_pob(name);
-        let cfg = QueryCfg::default();
-        ctx.query(|world, budget| calc_val(world, self.store, &name, &cfg, budget))
-    }
-
-    /// `modDB:Flag(nil, name)`.
-    fn flag(self, ctx: &mut StageCtx<'_>, name: &str) -> Result<bool, CalcError> {
-        let names = [ModName::from_pob(name)];
-        let cfg = QueryCfg::default();
-        ctx.query(|world, budget| world.flag(self.store, &cfg, &names, budget))
-    }
-
-    /// `modDB:HasMod(kind, nil, name)`.
-    fn has_mod(self, ctx: &mut StageCtx<'_>, kind: ModKind, name: &str) -> Result<bool, CalcError> {
-        let names = [ModName::from_pob(name)];
-        let cfg = QueryCfg::default();
-        ctx.query(|world, budget| world.has_mod(self.store, kind, &cfg, &names, budget))
-    }
-
-    /// `modDB.conditions[var]`, without the `Condition:<var>` mods.
-    fn condition(self, ctx: &mut StageCtx<'_>, var: &str) -> Result<bool, CalcError> {
-        let var = VarId::from_pob(var);
-        let cfg = QueryCfg::default();
-        let lookup = ModLookup::VarsOnly;
-        let held =
-            ctx.query(|world, budget| world.condition(self.store, &var, &cfg, lookup, budget))?;
-        Ok(held.unwrap_or(false))
-    }
-
-    /// `modDB:Override(nil, name)` where PoB does arithmetic on it: a number, or a numeral
-    /// string as Lua converts it.
-    ///
-    /// # Errors
-    ///
-    /// [`CalcError::NotANumber`] for any other value, on which PoB raises a Lua error.
-    fn override_number(
-        self,
-        ctx: &mut StageCtx<'_>,
-        name: &'static str,
-    ) -> Result<Option<f64>, CalcError> {
-        let names = [ModName::from_pob(name)];
-        let cfg = QueryCfg::default();
-        let value = ctx.query(|world, budget| {
-            let value = world.override_value(self.store, &cfg, &names, budget)?;
-            Ok(value.map(|value| match value.as_ref() {
-                ModValue::Number(number) => Some(*number),
-                ModValue::Str(text) => Numeral::new(text).map(|numeral| numeral.value()),
-                _ => None,
-            }))
-        })?;
-        value
-            .map(|number| {
-                number.ok_or(CalcError::NotANumber {
-                    stage: ID,
-                    stat: name,
-                })
-            })
-            .transpose()
-    }
 }
