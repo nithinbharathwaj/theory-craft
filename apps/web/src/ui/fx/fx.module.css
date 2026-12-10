@@ -145,16 +145,16 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .lift:hover,
-  .liftChoice:hover {
+  :root:not([data-motion]) .lift:hover,
+  :root:not([data-motion]) .liftChoice:hover {
     --lift: 0px;
   }
 
-  [data-fx~="parallax"]:hover {
+  :root:not([data-motion]) [data-fx~="parallax"]:hover {
     --zoom: 1;
   }
 
-  .hoverRing:hover::before {
+  :root:not([data-motion]) .hoverRing:hover::before {
     animation: none;
   }
 }

@@ -14,20 +14,28 @@ function card(fx: string, left: number): HTMLElement {
 }
 
 function setup({ reduced = false, fine = true } = {}) {
-  const frames: (() => void)[] = [];
+  const frames = new Map<number, () => void>();
+  let nextHandle = 1;
   document.documentElement.dataset.tilt = "on";
+  document.documentElement.dataset.motion = reduced ? "reduce" : "full";
   const uninstall = installPointerFx({
     doc: document,
     limits: LIMITS,
-    requestFrame: (callback) => frames.push(callback),
-    cancelFrame: () => undefined,
+    requestFrame: (callback) => {
+      frames.set(nextHandle, callback);
+      return nextHandle++;
+    },
+    cancelFrame: (handle) => {
+      frames.delete(handle);
+    },
     finePointer: () => fine,
-    reducedMotion: () => reduced,
   });
   const runFrames = () => {
-    for (const frame of frames.splice(0)) frame();
+    const due = [...frames.values()];
+    frames.clear();
+    for (const frame of due) frame();
   };
-  return { uninstall, runFrames, frames };
+  return { uninstall, runFrames, pending: () => frames.size };
 }
 
 function move(target: Element, x: number, y: number, pointerType = "mouse") {
@@ -80,7 +88,7 @@ describe("installPointerFx", () => {
     move(hovered, 10, 10);
     move(hovered, 20, 30);
 
-    expect(fx.frames).toHaveLength(1);
+    expect(fx.pending()).toBe(1);
     fx.runFrames();
     expect(hovered.style.getPropertyValue("--mx")).toBe("20.0px");
   });
@@ -106,7 +114,7 @@ describe("installPointerFx", () => {
 
     move(hovered, 150, 25, pointerType);
 
-    expect(fx.frames).toHaveLength(0);
+    expect(fx.pending()).toBe(0);
   });
 
   it("does nothing without a fine hovering pointer", () => {
@@ -116,7 +124,7 @@ describe("installPointerFx", () => {
 
     move(hovered, 150, 25);
 
-    expect(fx.frames).toHaveLength(0);
+    expect(fx.pending()).toBe(0);
   });
 
   it("writes only the pointer position under reduced motion", () => {
@@ -161,7 +169,55 @@ describe("installPointerFx", () => {
 
     move(hovered, 150, 25);
 
-    expect(fx.frames).toHaveLength(0);
+    expect(fx.pending()).toBe(0);
+  });
+
+  it("cancels a pending frame and resets the card when uninstalled", () => {
+    const hovered = card("tilt parallax", 0);
+    const fx = setup();
+    move(hovered, 150, 25);
+    fx.runFrames();
+    move(hovered, 20, 80);
+
+    fx.uninstall();
+    fx.runFrames();
+
+    expect(fx.pending()).toBe(0);
+    expect(motionProperties(hovered).slice(2)).toEqual(["", "", "", ""]);
+  });
+
+  it("resets the card when the pointer leaves the window with a frame pending", () => {
+    const hovered = card("tilt parallax", 0);
+    const fx = setup();
+    uninstall = fx.uninstall;
+    move(hovered, 150, 25);
+    fx.runFrames();
+    move(hovered, 20, 80);
+
+    hovered.dispatchEvent(
+      new PointerEvent("pointerout", { pointerType: "mouse", relatedTarget: null, bubbles: true }),
+    );
+    fx.runFrames();
+
+    expect(fx.pending()).toBe(0);
+    expect(motionProperties(hovered).slice(2)).toEqual(["", "", "", ""]);
+    expect(hovered.className).not.toMatch(/tilting/);
+  });
+
+  it("resets the hovered card on scroll and measures it again on the next move", () => {
+    const hovered = card("tilt parallax", 0);
+    const fx = setup();
+    uninstall = fx.uninstall;
+    move(hovered, 150, 25);
+    fx.runFrames();
+
+    document.dispatchEvent(new Event("scroll"));
+
+    expect(motionProperties(hovered).slice(2)).toEqual(["", "", "", ""]);
+    vi.spyOn(hovered, "getBoundingClientRect").mockReturnValue(new DOMRect(100, 0, 200, 100));
+    move(hovered, 250, 25);
+    fx.runFrames();
+    expect(hovered.style.getPropertyValue("--mx")).toBe("150.0px");
   });
 });
 

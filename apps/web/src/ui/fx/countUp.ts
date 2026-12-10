@@ -76,14 +76,24 @@ export const BROWSER_COUNT_UP: CountUpDeps = {
   durationMs: () => cssDurationMs("--tc-motion-duration-countUp"),
 };
 
+export interface CountUpOptions {
+  readonly formatKey?: string;
+  readonly deps?: CountUpDeps;
+}
+
 export function useCountUp<E extends HTMLElement>(
   value: number,
   format: Format,
-  deps: CountUpDeps = BROWSER_COUNT_UP,
+  { formatKey = "", deps = BROWSER_COUNT_UP }: CountUpOptions = {},
 ): RefObject<E | null> {
   const ref = useRef<E>(null);
+  const latestFormat = useRef(format);
   const running = useRef<CountUp>(undefined);
-  const committed = useRef<{ readonly value: number; readonly format: Format }>(undefined);
+  const committed = useRef<{ readonly value: number; readonly formatKey: string }>(undefined);
+
+  useLayoutEffect(() => {
+    latestFormat.current = format;
+  });
 
   useLayoutEffect(() => {
     const element = ref.current;
@@ -91,10 +101,11 @@ export function useCountUp<E extends HTMLElement>(
     const previous = committed.current;
     const from = running.current?.shown() ?? previous?.value ?? value;
     running.current?.cancel();
-    const instant = previous?.format !== format;
-    running.current = countUp(element, instant ? value : from, value, format, deps);
-    committed.current = { value, format };
-  }, [value, format, deps]);
+    const instant = previous?.formatKey !== formatKey;
+    const show = (n: number) => latestFormat.current(n);
+    running.current = countUp(element, instant ? value : from, value, show, deps);
+    committed.current = { value, formatKey };
+  }, [value, formatKey, deps]);
 
   useEffect(
     () => () => {

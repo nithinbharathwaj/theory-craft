@@ -11,7 +11,6 @@ export interface PointerFxDeps {
   readonly requestFrame: (callback: () => void) => number;
   readonly cancelFrame: (handle: number) => void;
   readonly finePointer: () => boolean;
-  readonly reducedMotion: () => boolean;
 }
 
 interface Frame {
@@ -44,12 +43,18 @@ function reset(card: HTMLElement): void {
 }
 
 export function installPointerFx(deps: PointerFxDeps): () => void {
-  const { doc, limits, requestFrame, cancelFrame, finePointer, reducedMotion } = deps;
+  const { doc, limits, requestFrame, cancelFrame, finePointer } = deps;
   const root = doc.documentElement;
   let card: HTMLElement | undefined;
   let rect: DOMRect | undefined;
   let pending: Frame | undefined;
   let handle: number | undefined;
+
+  const cancelPending = () => {
+    pending = undefined;
+    if (handle !== undefined) cancelFrame(handle);
+    handle = undefined;
+  };
 
   const leave = () => {
     if (card !== undefined) reset(card);
@@ -74,7 +79,7 @@ export function installPointerFx(deps: PointerFxDeps): () => void {
     const y = frame.y - rect.top;
     card.style.setProperty("--mx", `${x.toFixed(1)}px`);
     card.style.setProperty("--my", `${y.toFixed(1)}px`);
-    if (reducedMotion() || rect.width === 0 || rect.height === 0) return;
+    if (root.dataset.motion === "reduce" || rect.width === 0 || rect.height === 0) return;
     const nx = clampUnit((x / rect.width) * 2 - 1);
     const ny = clampUnit((y / rect.height) * 2 - 1);
     const effects = (card.dataset.fx ?? "").split(/\s+/);
@@ -95,21 +100,20 @@ export function installPointerFx(deps: PointerFxDeps): () => void {
     handle ??= requestFrame(flush);
   };
   const onOut = (event: PointerEvent) => {
-    if (event.relatedTarget === null) leave();
-  };
-  const onScroll = () => {
-    rect = undefined;
+    if (event.relatedTarget !== null) return;
+    cancelPending();
+    leave();
   };
 
   const passive = { passive: true } as const;
   doc.addEventListener("pointermove", onMove, passive);
   doc.addEventListener("pointerout", onOut, passive);
-  doc.addEventListener("scroll", onScroll, { passive: true, capture: true });
+  doc.addEventListener("scroll", leave, { passive: true, capture: true });
   return () => {
     doc.removeEventListener("pointermove", onMove);
     doc.removeEventListener("pointerout", onOut);
-    doc.removeEventListener("scroll", onScroll, { capture: true });
-    if (handle !== undefined) cancelFrame(handle);
+    doc.removeEventListener("scroll", leave, { capture: true });
+    cancelPending();
     leave();
   };
 }
@@ -117,7 +121,6 @@ export function installPointerFx(deps: PointerFxDeps): () => void {
 export function installBrowserPointerFx(): () => void {
   const root = document.documentElement;
   const fine = window.matchMedia("(hover: hover) and (pointer: fine)");
-  const reduce = window.matchMedia("(prefers-reduced-motion: reduce)");
   return installPointerFx({
     doc: document,
     limits: readHoverLimits(getComputedStyle(root)),
@@ -126,6 +129,5 @@ export function installBrowserPointerFx(): () => void {
       window.cancelAnimationFrame(handle);
     },
     finePointer: () => fine.matches,
-    reducedMotion: () => root.dataset.motion === "reduce" || reduce.matches,
   });
 }
