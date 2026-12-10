@@ -18,6 +18,8 @@ toml.workspace = true
 
 [dev-dependencies]
 insta.workspace = true
+tc-build.workspace = true
+tc-engine.workspace = true
 
 [lints]
 workspace = true

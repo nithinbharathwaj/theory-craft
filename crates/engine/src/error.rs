@@ -66,6 +66,14 @@ pub enum CalcError {
     /// it.
     #[error("invalid build: {0}")]
     InvalidBuild(InvalidBuild),
+    /// The game data lacks a number that a stage reads by its PoB key.
+    #[error("game data has no number {table}.{key}")]
+    MissingData {
+        /// The PoB table, such as `characterConstants`.
+        table: &'static str,
+        /// The key in it.
+        key: &'static str,
+    },
     /// The mod source failed, other than by running out of budget.
     #[error("mod source in {stage}")]
     ModSource {
