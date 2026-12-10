@@ -169,6 +169,19 @@ describe("createEngineClient", () => {
     expect(client.restarts).toBe(0);
   });
 
+  it("dispose rejects a pending call without respawning the worker", async () => {
+    const { workers, spawn } = harness([hangs]);
+    client = createEngineClient({ spawn, timeoutMs: TIMEOUT_MS });
+    await client.load();
+
+    const pending = failure(client.calculate(BUILD));
+    client.dispose();
+
+    expect((await pending).failure).toEqual({ source: "worker", kind: "crashed" });
+    expect(client.restarts).toBe(0);
+    expect(workers.map((w) => w.terminated)).toEqual([true]);
+  });
+
   describe("when the worker fails", () => {
     beforeEach(() => {
       vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });

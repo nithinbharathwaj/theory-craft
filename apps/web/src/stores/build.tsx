@@ -27,14 +27,6 @@ export interface BuildStoreDeps {
   readonly newId?: () => string;
 }
 
-function statusAfterFailure(err: unknown, loaded: boolean): EngineStatus {
-  if (!loaded || !(err instanceof EngineError)) return "unavailable";
-  const { failure } = err;
-  return failure.source === "worker" && failure.kind !== "invalid-response"
-    ? "unavailable"
-    : "ready";
-}
-
 export function createBuildStore({
   engine,
   newId = () => crypto.randomUUID().slice(0, 8),
@@ -77,7 +69,8 @@ export function createBuildStore({
           throw err;
         }
         set({
-          engineStatus: statusAfterFailure(err, engineInfo !== undefined),
+          engineStatus:
+            engineInfo !== undefined && err instanceof EngineError ? "ready" : "unavailable",
           restarts: engine.restarts,
           ...(engineInfo === undefined ? {} : { engineInfo }),
         });

@@ -130,7 +130,10 @@ export function createEngineClient({
       return call(gen, (api) => api.calculate(build), CalcResultSchema);
     },
     dispose() {
-      current?.handle.terminate();
+      if (current === undefined) return;
+      const cause = new Error("engine client disposed");
+      current.lose(new EngineError({ source: "worker", kind: "crashed" }, { cause }));
+      current.handle.terminate();
       current = undefined;
     },
   };
