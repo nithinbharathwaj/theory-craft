@@ -11,11 +11,11 @@ use tc_core::model::{
 use tc_core::model::{Fallback, RawTag};
 
 /// A mod under construction: `NewMod(name, type, value, source, flags, keywordFlags, tags...)`.
-pub(super) struct NewMod(Modifier);
+pub(in crate::stages) struct NewMod(Modifier);
 
 impl NewMod {
     /// A mod with no source, flags or tags.
-    pub(super) fn new(name: &str, kind: ModKind, value: impl Into<Value>) -> Self {
+    pub(in crate::stages) fn new(name: &str, kind: ModKind, value: impl Into<Value>) -> Self {
         Self(Modifier {
             name: ModName::from_pob(name),
             kind,
@@ -37,7 +37,7 @@ impl NewMod {
         Self::new(name, ModKind::Flag, true).source("Base")
     }
 
-    pub(super) fn source(mut self, source: &str) -> Self {
+    pub(in crate::stages) fn source(mut self, source: &str) -> Self {
         self.0.source = Some(Source::new(source));
         self
     }
@@ -68,13 +68,13 @@ impl NewMod {
         self.tags([tag])
     }
 
-    pub(super) fn build(self) -> Modifier {
+    pub(in crate::stages) fn build(self) -> Modifier {
         self.0
     }
 }
 
 /// A mod value: a number or a boolean.
-pub(super) struct Value(ModValue);
+pub(in crate::stages) struct Value(ModValue);
 
 impl From<f64> for Value {
     fn from(value: f64) -> Self {

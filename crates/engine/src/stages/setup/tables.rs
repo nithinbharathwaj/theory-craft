@@ -15,14 +15,14 @@ pub(super) const TREE_CLASSES: &str = "classes";
 
 /// The game data's constant tables (`constants.json`), enums (`enums.json`) and tree constants.
 #[derive(Clone, Copy, Debug)]
-pub(super) struct Tables<'d> {
+pub(in crate::stages) struct Tables<'d> {
     constants: &'d CanonValue,
     enums: &'d CanonValue,
     tree: &'d CanonValue,
 }
 
 impl<'d> Tables<'d> {
-    pub(super) fn new(data: &'d GameData) -> Self {
+    pub(in crate::stages) fn new(data: &'d GameData) -> Self {
         Self {
             constants: data.constants(),
             enums: data.enums(),
@@ -36,7 +36,11 @@ impl<'d> Tables<'d> {
     /// # Errors
     ///
     /// [`CalcError::MissingData`] when the data has no such number.
-    pub(super) fn constant(self, table: &'static str, key: &'static str) -> Result<f64, CalcError> {
+    pub(in crate::stages) fn constant(
+        self,
+        table: &'static str,
+        key: &'static str,
+    ) -> Result<f64, CalcError> {
         number(field(self.table(table), key)).ok_or(CalcError::MissingData { table, key })
     }
 
