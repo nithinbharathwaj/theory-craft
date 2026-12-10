@@ -1,0 +1,138 @@
+.stepper {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--tc-space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  view-transition-name: stepper;
+}
+
+.item {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  border-radius: 999px;
+  color: inherit;
+  text-decoration: none;
+}
+
+.marker {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  font-size: var(--tc-font-size-sm);
+  font-weight: var(--tc-font-weight-semibold);
+  font-variant-numeric: tabular-nums;
+}
+
+.label {
+  font-size: var(--tc-font-size-md);
+  font-weight: var(--tc-font-weight-semibold);
+  line-height: var(--tc-font-lineHeight-normal);
+}
+
+.optional {
+  color: var(--tc-color-text-muted);
+  font-size: var(--tc-font-size-xs);
+  font-weight: var(--tc-font-weight-regular);
+}
+
+.completed .marker {
+  background: var(--tc-effect-gradient-accent);
+  box-shadow:
+    0 0 0 3px var(--tc-color-surface-canvas),
+    var(--tc-effect-glow-accent);
+  color: var(--tc-color-text-onAccent);
+}
+
+.completed .label {
+  color: var(--tc-color-text-secondary);
+}
+
+.current .marker {
+  box-shadow:
+    inset 0 0 0 2px var(--tc-color-border-accent),
+    var(--tc-effect-glow-current);
+  color: var(--tc-color-text-accent);
+}
+
+.current .label {
+  color: var(--tc-color-text-primary);
+}
+
+.upcoming .marker {
+  box-shadow: inset 0 0 0 1px var(--tc-color-border-control);
+}
+
+.upcoming .marker,
+.upcoming .label {
+  color: var(--tc-color-text-muted);
+}
+
+.connector {
+  position: relative;
+  width: 56px;
+  height: 2px;
+  overflow: hidden;
+  border-radius: 1px;
+  background: var(--tc-color-border-default);
+}
+
+.connector::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: var(--tc-effect-gradient-progress);
+  box-shadow: var(--tc-effect-glow-accent);
+  transform: scaleX(0);
+  transform-origin: left;
+  transition: transform var(--tc-motion-duration-deliberate) var(--tc-motion-easing-glide);
+}
+
+.filled::after {
+  transform: scaleX(1);
+}
+
+@media (max-width: 767px) {
+  .connector {
+    width: 16px;
+  }
+
+  .step:not(.current) .label {
+    display: none;
+  }
+}
+
+@media (forced-colors: active) {
+  .marker {
+    border: 1px solid CanvasText;
+    box-shadow: none;
+    forced-color-adjust: none;
+    background: Canvas;
+    color: CanvasText;
+  }
+
+  .current .marker {
+    border: 3px solid Highlight;
+  }
+
+  .completed .marker {
+    background: Highlight;
+    color: HighlightText;
+  }
+
+  .connector {
+    forced-color-adjust: none;
+    background: GrayText;
+  }
+
+  .connector::after {
+    background: Highlight;
+    box-shadow: none;
+  }
+}
