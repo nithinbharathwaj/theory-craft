@@ -1,0 +1,157 @@
+.verdict {
+  display: flex;
+  align-items: baseline;
+  gap: var(--tc-space-2);
+}
+
+.verdictFigure {
+  font-size: var(--tc-font-size-3xl);
+  font-weight: var(--tc-font-weight-semibold);
+  line-height: 32px;
+  font-variant-numeric: var(--tc-font-numeric-tabular);
+}
+
+.meters {
+  display: grid;
+  gap: var(--tc-space-4);
+}
+
+.resistance {
+  display: grid;
+  gap: var(--tc-space-2);
+}
+
+.statRow {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--tc-space-3);
+}
+
+.statLabel {
+  display: flex;
+  align-items: center;
+  gap: var(--tc-space-2);
+  min-width: 0;
+  color: var(--tc-color-text-secondary);
+}
+
+.mark {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: var(--tc-radius-xs);
+}
+
+.resistanceValue {
+  font-weight: var(--tc-font-weight-semibold);
+  font-variant-numeric: var(--tc-font-numeric-tabular);
+}
+
+.below {
+  color: var(--tc-color-status-warning);
+}
+
+.meter {
+  height: 8px;
+  border-radius: 4px;
+}
+
+.meterCaption {
+  display: flex;
+  align-items: center;
+  gap: var(--tc-space-1);
+  font-size: var(--tc-font-size-xs);
+  color: var(--tc-color-text-muted);
+}
+
+.cappedCaption {
+  color: var(--tc-color-text-secondary);
+}
+
+.cappedCaption svg {
+  color: var(--tc-color-status-positive);
+}
+
+.statList {
+  display: grid;
+  gap: var(--tc-space-2);
+}
+
+.statValue {
+  font-size: 20px;
+  font-weight: var(--tc-font-weight-semibold);
+  line-height: 24px;
+  color: var(--tc-color-text-secondary);
+  font-variant-numeric: var(--tc-font-numeric-tabular);
+}
+
+.highest {
+  color: var(--tc-color-text-primary);
+}
+
+.poolGrid {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.life {
+  background: var(--tc-color-stat-life);
+}
+
+.es {
+  background: var(--tc-color-stat-es);
+}
+
+.str {
+  background: var(--tc-color-stat-str);
+}
+
+.dex {
+  background: var(--tc-color-stat-dex);
+}
+
+.int {
+  background: var(--tc-color-stat-int);
+}
+
+.armour {
+  background: var(--tc-color-stat-armour);
+}
+
+.evasion {
+  background: var(--tc-color-stat-evasion);
+}
+
+.fire {
+  background: var(--tc-color-stat-fire);
+}
+
+.cold {
+  background: var(--tc-color-stat-cold);
+}
+
+.lightning {
+  background: var(--tc-color-stat-lightning);
+}
+
+.chaos {
+  background: var(--tc-color-stat-chaos);
+}
+
+@media (min-width: 1024px) {
+  .pools {
+    display: none;
+  }
+}
+
+@media (max-width: 767px) {
+  .poolGrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (forced-colors: active) {
+  .mark {
+    forced-color-adjust: none;
+  }
+}

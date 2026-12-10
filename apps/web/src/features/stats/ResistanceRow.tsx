@@ -28,8 +28,41 @@ function valueText(row: ShownResistance, issue: string | undefined): string {
   return over > 0 ? `${value}, capped, ${String(over)}% over cap` : `${value}, capped`;
 }
 
-function isCapped(row: ShownResistance): boolean {
+export function isCapped(row: ShownResistance): boolean {
   return !row.immune && row.cap !== undefined && row.raw >= row.cap;
+}
+
+export function ResistanceMeter({
+  row,
+  label = row.def.label,
+  className,
+}: {
+  readonly row: ShownResistance;
+  readonly label?: string;
+  readonly className?: string;
+}) {
+  return (
+    <span
+      role="meter"
+      aria-label={label}
+      aria-valuemin={0}
+      aria-valuemax={DOMAIN}
+      aria-valuenow={clamp(row.raw)}
+      aria-valuetext={valueText(row, problem(row))}
+      className={cx(styles.meter, className)}
+    >
+      <span
+        className={cx(styles.meterFill, isCapped(row) && styles.capped)}
+        style={{ width: `${String((clamp(row.raw) / DOMAIN) * 100)}%` }}
+      />
+      {row.cap !== undefined && (
+        <span
+          className={styles.capMarker}
+          style={{ left: `${String((clamp(row.cap) / DOMAIN) * 100)}%` }}
+        />
+      )}
+    </span>
+  );
 }
 
 export function ResistanceRow({ row }: { readonly row: ShownResistance }) {
@@ -41,26 +74,7 @@ export function ResistanceRow({ row }: { readonly row: ShownResistance }) {
         {row.def.label}
       </dt>
       <dd className={styles.meterCell}>
-        <span
-          role="meter"
-          aria-label={row.def.label}
-          aria-valuemin={0}
-          aria-valuemax={DOMAIN}
-          aria-valuenow={clamp(row.raw)}
-          aria-valuetext={valueText(row, issue)}
-          className={styles.meter}
-        >
-          <span
-            className={cx(styles.meterFill, isCapped(row) && styles.capped)}
-            style={{ width: `${String((clamp(row.raw) / DOMAIN) * 100)}%` }}
-          />
-          {row.cap !== undefined && (
-            <span
-              className={styles.capMarker}
-              style={{ left: `${String((clamp(row.cap) / DOMAIN) * 100)}%` }}
-            />
-          )}
-        </span>
+        <ResistanceMeter row={row} />
       </dd>
       <dd className={cx(styles.value, row.raw < 0 && !row.immune && styles.warning)} title={issue}>
         {issue !== undefined && (
