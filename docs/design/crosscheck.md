@@ -861,7 +861,7 @@ Further lines in the same file, for example:
 - Every function or operator gets at least 10,000 cases: the edge cases (±0, subnormals, the
   largest finite value, ±inf, NaN, `.5` boundaries and their neighbours, 2^52 − 0.5, 2^53 and its
   neighbours) alone and in every ordered pair, then seeded random cases. The random stream of a
-  function depends only on its name.
+  function depends only on its name. `string.format` gets 1,500 cases per inventoried conversion.
 - `math.pow` and `op.pow` draw three quarters of their random cases from the powers PoB computes:
   a base log-uniform in [1e-3, 1e6] with an exponent in [−64, 64] (an integer, a half or any value),
   or 10^k for k in −6..6, keeping only finite, non-zero results. That gives over 6,000 such cases
@@ -877,21 +877,45 @@ Further lines in the same file, for example:
     The strings include every C whitespace byte (`\t`, `\n`, `\v`, `\f`, `\r`, space) and
     U+00A0, which is not whitespace to LuaJIT. With a base, LuaJIT parses through the C library's
     `strtoul`, which accepts a `0x` prefix in base 16 and saturates on overflow.
+  - `tostring`: any double, display values (decimals with up to 6 places, their `.5` ties and
+    neighbours) and integers; also with a second argument, which PoB passes and `tostring`
+    ignores. LuaJIT formats a number with `%.14g`.
+  - `string.format`: each conversion of the inventory with one finite double: `%02X` bytes,
+    `%08X` 32-bit words, `%d` values below 2^63 in magnitude (C leaves larger ones undefined), the
+    others the `tostring` values.
+  - `math.log`: any double alone, and positive doubles with base 10, 2 or any other.
 - The corpus is computed with the JIT in its default state. A run with `jit.off()` produced
   byte-identical output at the pin.
 
 **Inventory** (`cargo xtask numerics-scan` → `meta/numerics_inventory.toml`). The scan reads
-`Modules/Calc*.lua`, the ModDB, ModList and ModStore classes, `Modules/Common.lua` and
-`Data/Global.lua` at the pin as data. It records every numeric function referenced (members of
-`math` and `bit`, `tonumber`, and the `AND64` family), through local aliases, with the argument
-counts of its calls, and every arithmetic operator. It then checks the corpus: at least 10,000
-cases per inventoried function and operator, a case for every exact call arity, and one at or
-above every lower bound. Only when the check passes does it write the inventory. With `--check`
-it writes nothing and also fails if the committed inventory differs from the scan. Its known
-limits:
+`Modules/Calc*.lua`, the ModDB, ModList, ModStore and Item classes, `Modules/Common.lua`,
+`Modules/ItemTools.lua`, `Modules/ModTools.lua`, `Modules/ModParser.lua` and `Data/Global.lua` at
+the pin as data. The item modules are scanned because values reach the ModDB through text:
+`itemLib.applyRange` formats a rolled value with `tostring` (`%.14g`, so at most 14 significant
+digits) and the mod parser reads it back with `tonumber`, so a value can lose precision before
+any calculation sees it. The scan records every numeric function referenced (members of `math`
+and `bit`, `string.format`, `tonumber`, `tostring`, and the `AND64` family), through local
+aliases, with the argument counts of its calls; the numeric conversions (`%d`, `%.2f`, `%g`, …)
+of every literal `string.format` format, as written; and every arithmetic operator. It then
+checks the corpus: at least 10,000 cases per inventoried function and operator, a case for every
+exact call arity and one at or above every lower bound (for `string.format`, at least 1,000 cases
+per conversion instead). Only when the check passes does it write the inventory. With `--check`
+it writes nothing and also fails if the committed inventory differs from the scan.
+
+PoB's rounding helpers in `Modules/Common.lua` (`round`, the global `floor(val, dec)`,
+`roundSymmetric`, `floorSymmetric`, `ceilSymmetric`, `alwaysPositiveRound`, `ceil_b`, `floor_b`,
+`triangular`) are listed under `defined` with their call counts and arities, like the namespace
+members PoB defines (`math.average`). They are not in this corpus: the L0 helpers corpus (PLAN
+M1-04) owns them. The scan fails if one of them is no longer defined.
+
+Its known limits:
 
 - It works on tokens, not a parse tree. Any Lua scanner of PoB's sources must accept the PoB
-  LuaJIT fork's extra syntax: compound assignments (`x += 1`) and short lambdas (`|a, b| -> expr`).
+  LuaJIT fork's extra syntax: compound assignments (`x += 1`), short lambdas (`|a, b| -> expr`)
+  and safe navigation (`a?.b`, `a?:m()`, `a?[k]`).
+- A format is literal if it is a string literal, or string literals joined by `..` with
+  `colorCodes.<name>` (colour prefixes, which hold no `%`). Other formats (a variable, a format
+  taken from a table) are counted as `dynamic_formats`; their conversions are not inventoried.
 - A call whose last argument can expand (a call or `...`) gives only a lower bound on its arity.
 - What it cannot follow fails the scan instead of undercounting: an alias that is reassigned, a
   numeric alias assigned outside `local`, `math` or `bit` used as a whole table or indexed
@@ -901,8 +925,8 @@ limits:
   the field does not), multiple assignment that rebinds an alias, names shared across files,
   `repeat`-body locals used in `until`, and `\z` string escapes that span a line.
 - Comparison, `..` and `#` are not inventoried. Arithmetic is counted whatever its operand types.
-- Members the sources define themselves (`function math.average`) are PoB helpers, listed as
-  `defined`, not inventoried.
+- Members the sources define themselves (`function math.average`) are PoB helpers, listed under
+  `defined` with the rounding helpers.
 
 ### 8.2 ModDB (schema `l0-moddb.v1`)
 
