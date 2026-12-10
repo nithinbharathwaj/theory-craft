@@ -1,5 +1,5 @@
-//! Tag evaluation cases the L0 corpus does not draw: numeral thresholds, actors without a main
-//! store, unbounded recursion, unevaluated tags, global limits and NaN limits.
+//! Tag evaluation cases the L0 corpus does not draw: numeral fields, value tables, actors without
+//! a main store, unbounded recursion, unevaluated tags, global limits and NaN limits.
 
 // Tests may unwrap and panic (docs/standards/rust.md); clippy does not see helpers as tests.
 #![allow(clippy::unwrap_used, clippy::panic)]
@@ -72,7 +72,63 @@ fn number(x: f64) -> Result<Option<ModValue>, Error> {
     Ok(Some(ModValue::Number(x)))
 }
 
+fn value_of(json: &str) -> ModValue {
+    base(json, &[]).value
+}
+
 const POWER: &str = r#"{"type":"Multiplier","var":"Power"}"#;
+
+#[test]
+fn eval_mod_converts_numeral_tag_fields_and_values_where_pob_does_arithmetic() {
+    let mut fixture = Fixture::new();
+    fixture.multiplier("Power", 5.0).stat("Str", 30.0);
+    let cases = [
+        (
+            "numeral div and base",
+            base(
+                "10",
+                &[r#"{"type":"Multiplier","var":"Power","div":"2","base":"3"}"#],
+            ),
+            number(23.0),
+        ),
+        (
+            "numeral limit caps the multiplier",
+            base(
+                "10",
+                &[r#"{"type":"Multiplier","var":"Power","limit":"1"}"#],
+            ),
+            number(10.0),
+        ),
+        (
+            "numeral percent",
+            base(
+                "10",
+                &[r#"{"type":"PercentStat","stat":"Str","percent":"50"}"#],
+            ),
+            number(150.0),
+        ),
+        (
+            "numeral value becomes a number when scaled",
+            base(r#""4""#, &[POWER]),
+            number(20.0),
+        ),
+        (
+            "numeral value stays a string through a condition",
+            base(
+                r#""4""#,
+                &[r#"{"type":"Condition","var":"Unset","neg":true}"#],
+            ),
+            Ok(Some(ModValue::Str("4".into()))),
+        ),
+    ];
+    for (case, modifier, want) in cases {
+        assert_eq!(
+            fixture.eval(&modifier, &QueryCfg::default()),
+            want,
+            "{case}"
+        );
+    }
+}
 
 #[test]
 fn eval_mod_numeral_threshold_fails_only_where_lua_orders_it() {
@@ -127,6 +183,48 @@ fn eval_mod_numeral_threshold_fails_only_where_lua_orders_it() {
         ),
     ];
     for (case, modifier, want) in cases {
+        assert_eq!(
+            fixture.eval(&modifier, &QueryCfg::default()),
+            want,
+            "{case}"
+        );
+    }
+}
+
+#[test]
+fn eval_mod_scales_the_number_a_value_table_holds() {
+    let mut fixture = Fixture::new();
+    fixture.multiplier("Power", 5.0);
+    let nested = r#"{"flags":0,"keywordFlags":0,"name":"Life","type":"BASE","value":2}"#;
+    let scaled_nested = r#"{"flags":0,"keywordFlags":0,"name":"Life","type":"BASE","value":10}"#;
+    let cases = [
+        (
+            "a table's value entry",
+            r#"{"key":"k","value":2}"#,
+            Ok(Some(value_of(r#"{"key":"k","value":10}"#))),
+        ),
+        (
+            "a nested mod's value",
+            &*format!(r#"{{"mod":{nested}}}"#),
+            Ok(Some(value_of(&format!(r#"{{"mod":{scaled_nested}}}"#)))),
+        ),
+        (
+            "a table without a value entry",
+            r#"{"key":"k"}"#,
+            Err(Error::NotANumber {
+                operation: Operation::Tag,
+            }),
+        ),
+        (
+            "a boolean",
+            "true",
+            Err(Error::NotANumber {
+                operation: Operation::Tag,
+            }),
+        ),
+    ];
+    for (case, value, want) in cases {
+        let modifier = tagged("LIST", value, &[POWER]);
         assert_eq!(
             fixture.eval(&modifier, &QueryCfg::default()),
             want,
