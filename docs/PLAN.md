@@ -578,7 +578,7 @@ M0-16 is independent.
 - **Acceptance:** at least 3,000 generated cases plus the targeted set; `repro --producer gen_l0`
   passes; every record is in `L0-M1` or tagged for M2. Owns example `moddb`.
 
-### M1-07 · ModDb A: storage and untagged queries · **Done** (#TBD)
+### M1-07 · ModDb A: storage and untagged queries · **Done** (#78–#85)
 
 - **Deps:** impl M1-02; gate M1-06. **Size:** M.
 - **Scope:** `crates/moddb`: storage, parent chain, mutations and every query, untagged, with the
