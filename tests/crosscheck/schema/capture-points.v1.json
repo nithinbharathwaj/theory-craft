@@ -1,0 +1,63 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "capture-points.v1: tests/crosscheck/meta/capture_points.toml, where the trace snapshots PoB's state (docs/design/crosscheck.md §7.1)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema"],
+  "properties": {
+    "schema": { "const": "capture-points.v1" },
+    "point": {
+      "description": "point ids are unique; checked by the trace",
+      "type": "array",
+      "items": { "oneOf": [{ "$ref": "#/$defs/call" }, { "$ref": "#/$defs/line" }] }
+    }
+  },
+  "$defs": {
+    "id": {
+      "description": "the point's name in capture instances, as trace.v1 allows it",
+      "type": "string",
+      "maxLength": 128,
+      "pattern": "^[A-Za-z]+\\.[A-Za-z_]+$"
+    },
+    "when": { "enum": ["entry", "exit"] },
+    "state": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": { "enum": ["output", "modDB", "conditions", "multipliers", "stats", "skill"] }
+    },
+    "call": {
+      "description": "entry or exit of a call through PoB's calcs table",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "kind", "fn", "when", "state"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "kind": { "const": "call" },
+        "fn": { "type": "string", "pattern": "^calcs\\.[A-Za-z]+$" },
+        "when": { "$ref": "#/$defs/when" },
+        "state": { "$ref": "#/$defs/state" }
+      }
+    },
+    "line": {
+      "description": "a line hook at a pinned file and line, guarded by the sha256 of lines line-2..line+2 (trace v2)",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "kind", "file", "line", "fingerprint", "when", "locals", "state"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "kind": { "const": "line" },
+        "file": { "type": "string", "pattern": "^[A-Za-z0-9_]+(/[A-Za-z0-9_]+)*\\.lua$" },
+        "line": { "type": "integer", "minimum": 1 },
+        "fingerprint": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+        "when": { "$ref": "#/$defs/when" },
+        "locals": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": { "type": "string", "pattern": "^[A-Za-z_][A-Za-z0-9_]*$" }
+        },
+        "state": { "$ref": "#/$defs/state" }
+      }
+    }
+  }
+}

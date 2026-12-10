@@ -32,6 +32,8 @@ use staging::StagedInput;
 
 /// Path and fixture arguments are files under this directory of the repository.
 pub const INPUT_ROOT: &str = "tests/crosscheck/fixtures";
+/// A script's `meta` files are files of this directory of the repository.
+pub const META_ROOT: &str = "tests/crosscheck/meta";
 /// The selftest's stdout cap; busted prints one line per test.
 const SELFTEST_STDOUT_CAP: u64 = 64 << 20;
 /// Shortens the batch timeout (seconds, at most the default); used by the Docker smoke tests.
@@ -53,6 +55,9 @@ pub fn run(root: &Path, script: &str, args: &[&str]) -> Result<()> {
         .into_iter()
         .map(|arg| staged.stage(root, &lock, arg))
         .collect::<Result<Vec<_>>>()?;
+    for name in entry.meta() {
+        staged.stage_meta(root, name)?;
+    }
     let invocation = Invocation::Script {
         kind: entry.kind,
         name: script,

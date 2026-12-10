@@ -4,9 +4,10 @@
 --
 -- API:
 --   trace.new(calcs, points) -> session
---     `calcs` is PoB's calcs table (build.calcsTab.calcs). `points` lists the call capture points
---     as { id = "defence.exit", fn = "defence", when = "entry" | "exit" }; trace.CALL_POINTS is
---     the default set.
+--     `calcs` is PoB's calcs table (build.calcsTab.calcs). `points` lists the capture points as
+--     meta/capture_points.toml (schema capture-points.v1) gives them: { id = "defence.exit",
+--     kind = "call", fn = "calcs.defence", when = "entry" | "exit", state = { "output" } }. Only
+--     `call` points capturing `output` exist in trace.v1; anything else is an error.
 --   session:install()    wraps the entry points of trace.ENTRY_POINTS in `calcs`.
 --   session:uninstall()  restores `calcs`, the actor tables and their output fields, checks that
 --                        no write bypassed a proxy, and stops recording.
@@ -63,13 +64,6 @@ trace.ENTRY_POINTS = {
 	{ fn = "triggers", env = 1, actor = 2 },
 	{ fn = "offence", env = 1, actor = 2, skill = 3 },
 }
-
--- The default capture points (meta/capture_points.toml replaces them in M0-13).
-trace.CALL_POINTS = { { id = "perform.exit", fn = "perform", when = "exit" } }
-for _, fn in ipairs({ "defence", "buildDefenceEstimations", "triggers", "offence" }) do
-	trace.CALL_POINTS[#trace.CALL_POINTS + 1] = { id = fn .. ".entry", fn = fn, when = "entry" }
-	trace.CALL_POINTS[#trace.CALL_POINTS + 1] = { id = fn .. ".exit", fn = fn, when = "exit" }
-end
 
 -- Output keys whose table values are nested output records, and so are proxied too.
 -- Behaviour reference: Modules/CalcOffence.lua calcs.offence (output.MainHand, output.OffHand);
@@ -466,10 +460,29 @@ function trace.new(calcs, points)
 		stack = {}, seq = 0, segment = 0, calls = {}, writes = {}, captures = {}, occurrences = {},
 		recording = false,
 	}, Session)
+	local wrapped, ids = {}, {}
+	for _, spec in ipairs(trace.ENTRY_POINTS) do
+		wrapped["calcs." .. spec.fn] = spec.fn
+	end
 	for _, point in ipairs(points) do
-		local at = point.fn .. "." .. point.when
+		local id = tostring(point.id)
+		local fn = wrapped[point.fn]
+		if point.kind ~= "call" then
+			error(format("trace: capture point %s is a %s point; trace.v1 has call points only", id,
+				tostring(point.kind)))
+		elseif not fn then
+			error(format("trace: capture point %s names %s, which is not a traced call", id, tostring(point.fn)))
+		elseif point.when ~= "entry" and point.when ~= "exit" then
+			error(format("trace: capture point %s has no entry or exit", id))
+		elseif #point.state ~= 1 or point.state[1] ~= "output" then
+			error(format("trace: capture point %s captures state other than output; that needs trace v2", id))
+		elseif ids[id] then
+			error(format("trace: capture point %s is listed twice", id))
+		end
+		ids[id] = true
+		local at = fn .. "." .. point.when
 		self.points_at[at] = self.points_at[at] or {}
-		table.insert(self.points_at[at], point)
+		table.insert(self.points_at[at], { id = id })
 	end
 	return self
 end

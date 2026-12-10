@@ -101,9 +101,42 @@ local function make_fake(edit)
 	return fake
 end
 
+-- The call capture points of the trace before meta/capture_points.toml, which these cases pin.
+local POINTS = { { id = "perform.exit", kind = "call", fn = "calcs.perform", when = "exit", state = { "output" } } }
+for _, fn in ipairs({ "defence", "buildDefenceEstimations", "triggers", "offence" }) do
+	for _, when in ipairs({ "entry", "exit" }) do
+		POINTS[#POINTS + 1] = { id = fn .. "." .. when, kind = "call", fn = "calcs." .. fn, when = when,
+			state = { "output" } }
+	end
+end
+
+-- trace.new refuses a point list the trace cannot honour.
+do
+	local function point(fields)
+		local p = { id = "defence.exit", kind = "call", fn = "calcs.defence", when = "exit", state = { "output" } }
+		for k, v in pairs(fields) do
+			p[k] = v
+		end
+		return p
+	end
+	local refused = {
+		["a line point"] = { point({ kind = "line" }) },
+		["an untraced fn"] = { point({ fn = "calcs.missing" }) },
+		["a fn outside calcs"] = { point({ fn = "defence" }) },
+		["a bad when"] = { point({ when = "middle" }) },
+		["state beyond output"] = { point({ state = { "output", "modDB" } }) },
+		["a repeated id"] = { point({}), point({ when = "entry" }) },
+	}
+	for case, points in pairs(refused) do
+		local ok = pcall(trace.new, make_fake(), points)
+		check("trace.new refuses " .. case, not ok, "accepted")
+	end
+	check("trace.new accepts the default points", (pcall(trace.new, make_fake(), POINTS)), "refused")
+end
+
 -- Runs fake.buildOutput under a trace; returns the session and env, or nil and the error.
 local function run_fake(fake)
-	local session = trace.new(fake, trace.CALL_POINTS)
+	local session = trace.new(fake, POINTS)
 	local ok, env = pcall(function()
 		session:install()
 		local env = fake.buildOutput(nil, "MAIN")
@@ -288,7 +321,7 @@ local function traced(plants, after)
 	for _, plant in ipairs(plants) do
 		calcs[plant[1]] = plant[2](calcs[plant[1]])
 	end
-	local session = trace.new(calcs, trace.CALL_POINTS)
+	local session = trace.new(calcs, POINTS)
 	local ok, env = pcall(function()
 		session:install()
 		wipeGlobalCache()

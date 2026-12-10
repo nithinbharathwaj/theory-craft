@@ -8,14 +8,15 @@ use std::io::{self, Read};
 use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 
-use anyhow::{Context, Result, ensure};
+use anyhow::{Context, Result, bail, ensure};
 
 use super::container::with_staged;
 use super::scripts::Arg;
-use super::{INPUT_ROOT, owner_is_dead, unique_name};
+use super::{INPUT_ROOT, META_ROOT, owner_is_dead, unique_name};
 use crate::crosscheck::inventory::Inventory;
 use crate::fixture::{self, Fixture};
 use crate::pob::PobLock;
+use crate::schema::{Schema, toml_to_json};
 
 /// A fresh directory under the repository's `.cache/staged`, removed on drop and on
 /// SIGINT/SIGTERM.
@@ -102,6 +103,33 @@ fn read_fixture(root: &Path, input_root: &Path, rel: &Path) -> Result<Fixture> {
         .with_context(|| format!("reading {}", rel.display()))?;
     let id = rel.file_stem().and_then(|stem| stem.to_str()).unwrap_or("");
     Fixture::parse(root, &text, id).with_context(|| format!("fixture {}", rel.display()))
+}
+
+impl StagedInput {
+    /// Stages the meta file `name` (`<id>.toml` in `tests/crosscheck/meta/`) as compact JSON at
+    /// `/in/meta/<id>.json`, after validating it against the schema its `schema` field names.
+    pub(crate) fn stage_meta(&self, root: &Path, name: &str) -> Result<()> {
+        let mut text = String::new();
+        open_input(&root.join(META_ROOT), Path::new(name))?
+            .read_to_string(&mut text)
+            .with_context(|| format!("reading {name}"))?;
+        let doc = toml::from_str::<toml::Table>(&text)
+            .map_err(anyhow::Error::from)
+            .and_then(|table| toml_to_json(toml::Value::Table(table)))
+            .with_context(|| format!("parsing {name}"))?;
+        let Some(schema) = doc.get("schema").and_then(|schema| schema.as_str()) else {
+            bail!("{name} names no schema");
+        };
+        ensure!(
+            crate::harness::scripts::is_id(schema),
+            "{name} names the schema {schema:?}, which is not an id"
+        );
+        Schema::load(root, schema)?
+            .validate(&doc)
+            .with_context(|| format!("validating {name}"))?;
+        let json = Path::new("meta").join(name).with_extension("json");
+        write_staged(self.path(), &json, &mut doc.to_string().as_bytes()).map(drop)
+    }
 }
 
 /// Removes `in-<pid>-<nanos>` and `out-<pid>-<nanos>` directories whose process is gone, e.g.
@@ -294,6 +322,48 @@ mod tests {
         )
         .unwrap();
         assert!(staged.stage(root.path(), &lock, Arg::Fixtures).is_err());
+    }
+
+    #[test]
+    fn stage_meta_stages_the_committed_capture_points_as_json() {
+        let repo = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+        let cache = TempDir::new().unwrap();
+        let staged = StagedInput::create(cache.path()).unwrap();
+        staged.stage_meta(&repo, "capture_points.toml").unwrap();
+        let text = fs::read_to_string(repo.join(META_ROOT).join("capture_points.toml")).unwrap();
+        let table: toml::Table = toml::from_str(&text).unwrap();
+        let json = fs::read_to_string(staged.path().join("meta/capture_points.json")).unwrap();
+        assert_eq!(
+            serde_json::from_str::<serde_json::Value>(&json).unwrap(),
+            toml_to_json(toml::Value::Table(table)).unwrap()
+        );
+    }
+
+    #[test]
+    fn stage_meta_refuses_a_file_without_a_valid_schema() {
+        let root = TempDir::new().unwrap();
+        let schema = root.path().join("tests/crosscheck/schema");
+        fs::create_dir_all(&schema).unwrap();
+        fs::create_dir_all(root.path().join(META_ROOT)).unwrap();
+        let demo = r#"{"type":"object","properties":{"n":{"type":"integer"}}}"#;
+        fs::write(schema.join("demo.v1.json"), demo).unwrap();
+        let staged = StagedInput::create(root.path()).unwrap();
+        let stage = |text: &str| {
+            fs::write(root.path().join(META_ROOT).join("m.toml"), text).unwrap();
+            staged.stage_meta(root.path(), "m.toml")
+        };
+        assert!(stage("schema = \"demo.v1\"\nn = 1\n").is_ok());
+        for bad in [
+            "n = 1",
+            "schema = 1",
+            "schema = \"../demo.v1\"",
+            "schema = \"missing.v1\"",
+            "schema = \"demo.v1\"\nn = \"x\"",
+            "schema = ",
+        ] {
+            assert!(stage(bad).is_err(), "{bad}");
+        }
+        assert!(staged.stage_meta(root.path(), "missing.toml").is_err());
     }
 
     #[test]

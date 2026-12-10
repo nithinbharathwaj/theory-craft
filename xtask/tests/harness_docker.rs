@@ -509,12 +509,22 @@ fn repro_passes_the_stable_producer_and_reports_the_planted_one() -> Result<()> 
 }
 
 /// PLAN M0-12: the trace of each empty fixture validates against `trace.v1`, its traced
-/// `golden.json` equals the committed golden byte for byte, and the script's own completeness
-/// and validity checks passed (it exits non-zero otherwise).
+/// `golden.json` equals the committed golden byte for byte, its captures are at points of
+/// `meta/capture_points.toml`, and the script's own completeness and validity checks passed (it
+/// exits non-zero otherwise).
 #[test]
 #[ignore = "needs Docker and `cargo xtask pob fetch`; takes about 2 minutes"]
 fn trace_of_each_empty_fixture_is_valid_and_matches_its_golden() -> Result<()> {
     let validator = schema("trace.v1.json")?;
+    let points: toml::Table = toml::from_str(&fs::read_to_string(
+        repo_root()?.join("tests/crosscheck/meta/capture_points.toml"),
+    )?)?;
+    let declared: BTreeSet<&str> = points["point"]
+        .as_array()
+        .context("no points")?
+        .iter()
+        .filter_map(|point| point["id"].as_str())
+        .collect();
     for id in ["empty-sorceress-l90", "empty-warrior-l1"] {
         let paths = [
             format!("L4/{id}/trace.json"),
@@ -546,6 +556,7 @@ fn trace_of_each_empty_fixture_is_valid_and_matches_its_golden() -> Result<()> {
             .filter_map(|capture| capture["point"].as_str())
             .collect();
         assert!(points.contains("defence.exit") && points.contains("perform.exit"));
+        assert!(points.is_subset(&declared), "{id}: {points:?}");
     }
     Ok(())
 }
