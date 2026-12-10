@@ -9,13 +9,17 @@ schema = "outputs.v1"
 [dimensions]
 element = ["Fire", "Cold", "Lightning", "Chaos"]
 pool = ["Life", "Mana", "Spirit"]
+damage = ["Physical", "Lightning", "Cold", "Fire", "Chaos"]
+leech = ["Life", "Mana", "EnergyShield"]
 
 # Scalar families. A stage declares the families it writes. `numbers` hold Lua numbers and
-# `flags` Lua booleans. A stat projects to `/<name>` of the actor's output.
+# `flags` Lua booleans. An `actor` stat projects to `/<name>`; a `hand` stat projects into each
+# hand table of the `Hand` collection, `/MainHand/<name>` or `/OffHand/<name>`.
 
 # Behaviour reference: CalcPerform.lua calculateAttributes, doActorAttribsConditions @ 0ed218c5
 [[family]]
 name = "Attributes"
+scope = "actor"
 numbers = [
   "Str", "Dex", "Int", "LowestAttribute", "TotalAttr", "Devotion", "Tribute",
   "PresenceRadius", "PresenceRadiusMetres", "PresenceMod",
@@ -26,6 +30,7 @@ numbers = [
 # doActorLifeManaSpiritReservation @ 0ed218c5
 [[family]]
 name = "Pools"
+scope = "actor"
 numbers = [
   "{pool}", "{pool}Unreserved", "{pool}UnreservedPercent", "{pool}Reserved",
   "{pool}ReservedPercent", "{pool}CancellableReservation", "{pool}UncancellableReservation",
@@ -36,6 +41,7 @@ flags = ["{pool}HasOverride", "ChaosInoculation"]
 # Behaviour reference: CalcDefence.lua calcs.defence, the resistances @ 0ed218c5
 [[family]]
 name = "Resistances"
+scope = "actor"
 numbers = [
   "{element}Resist", "{element}ResistTotal", "{element}ResistOverCap", "{element}ResistOver75",
   "{element}ResistOverTime", "Missing{element}Resist",
@@ -48,6 +54,7 @@ numbers = [
 # @ 0ed218c5
 [[family]]
 name = "Defences"
+scope = "actor"
 numbers = [
   "Gear:Armour", "Gear:Evasion", "Gear:EnergyShield", "Gear:Ward",
   "Armour", "Evasion", "EnergyShield", "MaximumEnergyShield", "Ward",
@@ -55,3 +62,81 @@ numbers = [
   "MeleeEvasion", "ProjectileEvasion", "SpellEvasion", "SpellProjectileEvasion",
 ]
 flags = ["CappingES"]
+
+# Every key PoB writes into a hand table for the M1 fixtures. PLAN M3 splits it by stage.
+# Behaviour reference: CalcOffence.lua calcs.offence, the per-pass output @ 0ed218c5
+[[family]]
+name = "HandOffence"
+scope = "hand"
+numbers = [
+  "{damage}CritAverage", "{damage}HitAverage", "{damage}MinBase", "{damage}MaxBase",
+  "{damage}SummedMinBase", "{damage}SummedMaxBase",
+  "{damage}StoredHitMin", "{damage}StoredHitMax", "{damage}StoredHitAvg",
+  "{damage}StoredCritMin", "{damage}StoredCritMax", "{damage}StoredCritAvg",
+  "{damage}StoredCombinedAvg",
+  "HeavyStunPhysicalMin", "HeavyStunPhysicalMax", "HeavyStunLightningMin",
+  "HeavyStunLightningMax", "HeavyStunFireMin", "HeavyStunFireMax", "HeavyStunChaosMin",
+  "HeavyStunChaosMax",
+  "{leech}Leech", "{leech}LeechDuration", "{leech}LeechInstances", "{leech}LeechInstant",
+  "{leech}LeechInstantProportion", "{leech}LeechInstantRate",
+  "{leech}OnHit", "{leech}OnHitRate", "{leech}OnKill",
+  "Accuracy", "AccuracyHitChance", "HitChance", "enemyBlockChance",
+  "AncestralCallDamageEffect", "AncestralEmpowermentDamageEffect",
+  "AncestralEmpowermentCombinedDamageEffect", "FistOfWarDamageEffect", "ScaledDamageEffect",
+  "AverageHit", "AverageDamage", "TotalMin", "TotalMax", "TotalDPS", "allMult",
+  "PhysicalEffMult", "DpsMultiplier", "Repeats", "Speed", "CastRate", "Time",
+  "CritChance", "CritEffect", "CritMultiplier", "BonusCritDotMultiplier",
+  "PreEffectiveCritChance", "PreEffectiveCritMultiplier", "PreBifurcateCritChance",
+  "DoubleDamageChance", "DoubleDamageChanceOnCrit", "DoubleDamageEffect",
+  "TripleDamageChance", "TripleDamageChanceOnCrit", "TripleDamageEffect",
+  "BleedChanceOnHit", "BleedChanceOnCrit", "PoisonChanceOnHit", "PoisonChanceOnCrit",
+  "ChaosPoisonChance", "IgniteChanceOnHit", "IgniteChanceOnCrit", "IgniteFireMin",
+  "IgniteFireMax", "ShockChanceOnHit", "ShockChanceOnCrit", "ShockLightningMin",
+  "ShockLightningMax", "ChillChanceOnHit", "ChillChanceOnCrit", "chillMinimumThreshold",
+  "FreezeChanceOnHit", "FreezeChanceOnCrit", "FreezeColdMin", "FreezeColdMax",
+  "FreezeDurationMod", "BrittleChance", "SappedChance", "ScorchChance",
+  "ImpaleChance", "ImpaleChanceOnCrit",
+  "KnockbackChance", "KnockbackChanceOnHit", "KnockbackChanceOnCrit",
+  "EnemyStunDuration", "EnemyStunThresholdMod",
+  "EnemyLifeRegen", "EnemyManaRegen", "EnemyEnergyShieldRegen",
+]
+
+# Typed collections. A `list` is a PoB array, `/<pob>/#<n>/<field>`, whose entries keep PoB's
+# insertion order; `identity` names the fields that label an entry. Identity is a label, not a
+# key: entries are compared by index, and two entries may share an identity, as two untriggered
+# Full DPS groups of one gem do (Calcs.lua mergeFullDPSPass inserts one entry per group). The `keyed`
+# collection is one table per key, `/<key>/<name>`, holding the `hand` stats. `closed = true` admits
+# no path under the prefix that PoB does not write; an open prefix makes extra paths advisory.
+
+# Behaviour reference: Calcs.lua calcs.calcFullDPS, mergeFullDPSPass and the named entries
+# @ 0ed218c5
+[[collection]]
+name = "SkillDps"
+shape = "list"
+pob = "SkillDPS"
+order = "insertion"
+closed = true
+identity = ["name", "count", "trigger", "skillPart"]
+fields = [
+  { pob = "name", type = "string" },
+  { pob = "dps", type = "number" },
+  { pob = "count", type = "number" },
+  { pob = "trigger", type = "string", optional = true },
+  { pob = "skillPart", type = "string", optional = true },
+  { pob = "source", type = "string", optional = true },
+]
+
+# Behaviour reference: CalcOffence.lua calcs.offence, output.MainHand and output.OffHand
+# @ 0ed218c5
+[[collection]]
+name = "Hand"
+shape = "keyed"
+keys = ["MainHand", "OffHand"]
+closed = true
+
+# Table prefixes that hold no typed value of the player's output. PoB's player output holds the
+# minion's output as `Minion`; golden.json moves it to `actors.minion` (crosscheck.md §5.1), so
+# nothing projects under `/Minion`.
+[[table]]
+pob = "Minion"
+closed = true
