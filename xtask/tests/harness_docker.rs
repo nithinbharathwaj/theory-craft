@@ -507,3 +507,19 @@ fn repro_passes_the_stable_producer_and_reports_the_planted_one() -> Result<()> 
     assert!(excerpts.iter().all(|excerpt| excerpt.contains("\"key")));
     Ok(())
 }
+
+/// PLAN M0-12: planted writes through aliases of an output are recorded with their writer, and
+/// writes that bypass the proxies make the trace fail.
+#[test]
+#[ignore = "needs Docker and `cargo xtask pob fetch`"]
+fn test_trace_passes_every_case() -> Result<()> {
+    let dir = emitted(
+        "test_trace",
+        &["L4/empty-warrior-l1.toml"],
+        &["result.json"],
+    )?;
+    let text = fs::read_to_string(dir.join("result.json"))?;
+    let value: Value = serde_json::from_str(&text)?;
+    assert_eq!(value["ok"], true, "{text}");
+    Ok(())
+}
