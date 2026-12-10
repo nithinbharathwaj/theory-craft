@@ -2,6 +2,8 @@
 //! corpus cases with `tc_core::calc::pob_math::lua` and scores typed results per function.
 
 use std::collections::BTreeMap;
+use std::fs;
+use std::path::Path;
 
 use serde::Deserialize;
 use tc_core::calc::pob_math::lua::{self, Conversion, Radix, Scalar};
@@ -223,6 +225,82 @@ pub fn tally(
         }
     }
     Ok(())
+}
+
+/// The corpus directory `cargo xtask harness run gen_numerics` writes, under the repository root.
+pub const CORPUS_DIR: &str = ".cache/harness/gen_numerics";
+/// The approved numerics exceptions, under the repository root.
+pub const EXCEPTIONS: &str = "tests/crosscheck/numerics-exceptions.toml";
+/// Failed ids a [`report`] line shows.
+const SHOWN_FAILURES: usize = 10;
+
+/// The per-function scores of every `*.jsonl` file in [`CORPUS_DIR`] under `root`, against
+/// [`EXCEPTIONS`]. Files are read in name order.
+///
+/// # Errors
+///
+/// [`crate::Error::Io`] when a file cannot be read, and [`crate::Error::Schema`] for a malformed
+/// exceptions file or corpus line.
+pub fn score_repo(root: &Path) -> Result<BTreeMap<String, Score>, crate::Error> {
+    let read = |path: &Path| {
+        fs::read_to_string(path)
+            .map_err(|e| crate::Error::io(format!("reading {}", path.display()), e))
+    };
+    let exceptions = parse_exceptions(&read(&root.join(EXCEPTIONS))?)?;
+    let dir = root.join(CORPUS_DIR);
+    let listing = |e| crate::Error::io(format!("listing {}", dir.display()), e);
+    let mut files = fs::read_dir(&dir)
+        .map_err(listing)?
+        .map(|entry| entry.map(|entry| entry.path()))
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(listing)?;
+    files.retain(|path| path.extension().is_some_and(|ext| ext == "jsonl"));
+    files.sort();
+    let mut scores = BTreeMap::new();
+    for path in files {
+        tally(&read(&path)?, &exceptions, &mut scores)?;
+    }
+    Ok(scores)
+}
+
+/// The number of failed cases over all functions.
+#[must_use]
+pub fn failed(scores: &BTreeMap<String, Score>) -> usize {
+    scores.values().map(|score| score.failures.len()).sum()
+}
+
+/// One line per function: cases, exact matches, excepted matches, max ULPs, failures and a
+/// status (`pass`, `unimplemented`, or `FAIL` with the first failed ids), under a header line.
+#[must_use]
+pub fn report(scores: &BTreeMap<String, Score>) -> String {
+    let mut out = format!(
+        "{:<20} {:>6} {:>6} {:>8} {:>8} {:>6}  status\n",
+        "fn", "cases", "exact", "excepted", "max_ulps", "failed"
+    );
+    for (function, score) in scores {
+        let status = if score.unimplemented {
+            "unimplemented".to_owned()
+        } else if score.failures.is_empty() {
+            "pass".to_owned()
+        } else {
+            let shown: Vec<&str> = score
+                .failures
+                .iter()
+                .take(SHOWN_FAILURES)
+                .map(String::as_str)
+                .collect();
+            format!("FAIL {}", shown.join(" "))
+        };
+        out.push_str(&format!(
+            "{function:<20} {:>6} {:>6} {:>8} {:>8} {:>6}  {status}\n",
+            score.cases,
+            score.exact,
+            score.excepted,
+            score.max_ulps,
+            score.failures.len()
+        ));
+    }
+    out
 }
 
 /// The results of `function` on `args`: `None` when there is no implementation, `Some(None)`
@@ -479,6 +557,35 @@ mod tests {
                 Err(crate::Error::Schema { .. })
             ));
         }
+    }
+
+    #[test]
+    fn score_repo_reads_jsonl_files_and_report_lists_each_fn() {
+        let root = std::env::temp_dir().join(format!("tc-l0-numerics-{}", std::process::id()));
+        let corpus = root.join(CORPUS_DIR);
+        fs::create_dir_all(&corpus).unwrap();
+        fs::create_dir_all(root.join("tests/crosscheck")).unwrap();
+        fs::write(
+            root.join(EXCEPTIONS),
+            "schema = \"numerics-exceptions.v1\"\n",
+        )
+        .unwrap();
+        let floor = r#"{"args":[{"t":"f64","v":"3ff8000000000000"}],"fn":"math.floor","id":"math.floor#000001","results":[{"class":"finite","t":"f64","v":"4000000000000000"}]}"#;
+        fs::write(corpus.join("math.floor.jsonl"), format!("{floor}\n")).unwrap();
+        fs::write(corpus.join("notes.txt"), "not a corpus file").unwrap();
+        let scores = score_repo(&root).unwrap();
+        fs::remove_dir_all(&root).unwrap();
+        assert_eq!(failed(&scores), 1);
+        let report = report(&scores);
+        let lines: Vec<&str> = report.lines().collect();
+        assert_eq!(lines.len(), 2);
+        assert!(lines[0].starts_with("fn "));
+        assert!(lines[1].starts_with("math.floor "));
+        assert!(lines[1].ends_with("FAIL math.floor#000001"));
+        assert!(matches!(
+            score_repo(Path::new("/nonexistent")),
+            Err(crate::Error::Io { .. })
+        ));
     }
 
     #[test]
