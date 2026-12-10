@@ -53,7 +53,7 @@ fn differences(id: &str) -> Vec<(ActorRef, Difference)> {
     let golden = canon::decode(&fs::read(fixture.join("mods.json")).unwrap()).unwrap();
     let state = envs.get(tc_engine::PassEnv::Main);
     assert_eq!(state.diagnostics(), [], "{id}");
-    [ActorRef::Enemy]
+    [ActorRef::Player, ActorRef::Enemy]
         .into_iter()
         .flat_map(|actor| {
             let golden = actor_entry(&golden, actor.name());
@@ -75,7 +75,7 @@ fn actor_entry<'g>(golden: &'g CanonValue, actor: &str) -> &'g CanonValue {
 }
 
 #[test]
-fn setup_matches_the_enemy_of_the_empty_build_goldens_byte_for_byte() {
+fn setup_matches_the_empty_build_goldens_byte_for_byte() {
     let classes = [
         "druid",
         "huntress",
