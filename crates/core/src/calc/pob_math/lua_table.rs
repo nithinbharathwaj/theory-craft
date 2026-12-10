@@ -119,7 +119,20 @@ impl LuaTable {
     }
 
     fn store(&mut self, key: i32, live: bool) -> Result<(), Error> {
-        match self.slot(key)? {
+        let slot = self.slot(key)?;
+        self.set(slot, live);
+        Ok(())
+    }
+
+    /// Reinserts a live key during a resize, which sized the parts for it: no rehash.
+    fn reinsert(&mut self, key: i32) -> Result<(), Error> {
+        let slot = self.existing_or_new(key)?.ok_or(Error::TableInvariant)?;
+        self.set(slot, true);
+        Ok(())
+    }
+
+    fn set(&mut self, slot: Slot, live: bool) {
+        match slot {
             Slot::Array(index) => {
                 if let Some(value) = self.array.get_mut(index) {
                     *value = live;
@@ -127,23 +140,42 @@ impl LuaTable {
             }
             Slot::Hash(index) => self.node_mut(index).live = live,
         }
-        Ok(())
     }
 
-    /// `lj_tab_set`: the key's slot, created if absent.
+    /// `lj_tab_set`: the key's slot, created if absent. A table with no room is rehashed once;
+    /// the rehash sizes it for the key, so a second miss means the layout is corrupt.
     fn slot(&mut self, key: i32) -> Result<Slot, Error> {
-        loop {
-            if let Some(index) = usize::try_from(key)
-                .ok()
-                .filter(|index| *index < self.array.len())
-            {
-                return Ok(Slot::Array(index));
-            }
-            if let Some(index) = self.find(key).or_else(|| self.new_key(key)) {
-                return Ok(Slot::Hash(index));
-            }
-            self.rehash(key)?;
+        if let Some(slot) = self.existing_or_new(key)? {
+            return Ok(slot);
         }
+        self.rehash(key)?;
+        self.existing_or_new(key)?.ok_or(Error::TableInvariant)
+    }
+
+    /// The key's slot without a rehash: its array slot, its node, or a new node; `None` when
+    /// the hash part has no room.
+    fn existing_or_new(&mut self, key: i32) -> Result<Option<Slot>, Error> {
+        if let Some(index) = usize::try_from(key)
+            .ok()
+            .filter(|index| *index < self.array.len())
+        {
+            return Ok(Some(Slot::Array(index)));
+        }
+        let index = match self.find(key)? {
+            Some(index) => Some(index),
+            None => self.new_key(key)?,
+        };
+        Ok(index.map(Slot::Hash))
+    }
+
+    /// The next node of a chain walk that has taken `steps` steps so far. A walk longer than the
+    /// hash part has a cycle, which a sound layout never has.
+    fn chain_next(&self, index: u32, steps: &mut usize) -> Result<Option<u32>, Error> {
+        *steps += 1;
+        if *steps > self.nodes.len() {
+            return Err(Error::TableInvariant);
+        }
+        Ok(self.node(index).next)
     }
 
     // INVARIANT: every node index comes from a main position, masked by `nodes.len() - 1`, from a
@@ -180,49 +212,53 @@ impl LuaTable {
         self.node(index).key.map(|key| self.main_position(key))
     }
 
-    fn find(&self, key: i32) -> Option<u32> {
+    fn find(&self, key: i32) -> Result<Option<u32>, Error> {
         if self.nodes.is_empty() {
-            return None;
+            return Ok(None);
         }
-        let mut at = Some(self.main_position(key));
+        let (mut at, mut steps) = (Some(self.main_position(key)), 0);
         while let Some(index) = at {
-            let node = self.node(index);
-            if node.key == Some(key) {
-                return Some(index);
+            if self.node(index).key == Some(key) {
+                return Ok(Some(index));
             }
-            at = node.next;
+            at = self.chain_next(index, &mut steps)?;
         }
-        None
+        Ok(None)
     }
 
     /// `lj_tab_newkey` (Brent's variation): the node for a new key, or `None` when the table
     /// must be rehashed first.
-    fn new_key(&mut self, key: i32) -> Option<u32> {
+    fn new_key(&mut self, key: i32) -> Result<Option<u32>, Error> {
         if self.nodes.is_empty() {
-            return None;
+            return Ok(None);
         }
         let mut main = self.main_position(key);
         if self.node(main).live {
-            let free = self.take_free()?;
+            let Some(free) = self.take_free() else {
+                return Ok(None);
+            };
             let mut collide = self.main_position_of(main).unwrap_or(main);
             if collide == main {
                 self.node_mut(free).next = self.node(main).next;
                 self.node_mut(main).next = Some(free);
                 main = free;
             } else {
+                let mut steps = 0;
                 while self.node(collide).next != Some(main) {
-                    collide = self.node(collide).next?;
+                    collide = self
+                        .chain_next(collide, &mut steps)?
+                        .ok_or(Error::TableInvariant)?;
                 }
                 self.node_mut(collide).next = Some(free);
                 *self.node_mut(free) = *self.node(main);
                 let emptied = self.node_mut(main);
                 emptied.next = None;
                 emptied.live = false;
-                self.rechain(main, free);
+                self.rechain(main, free)?;
             }
         }
         self.node_mut(main).key = Some(key);
-        Some(main)
+        Ok(Some(main))
     }
 
     /// The next free node below `free_top`, or `None` when none is left.
@@ -238,9 +274,9 @@ impl LuaTable {
 
     /// After a node moved from `main` to `moved`: relinks live keys in the moved chain whose main
     /// position is `main`, then every other live key not in its main position.
-    fn rechain(&mut self, main: u32, moved: u32) {
-        let mut cursor = moved;
-        while let Some(next) = self.node(cursor).next {
+    fn rechain(&mut self, main: u32, moved: u32) -> Result<(), Error> {
+        let (mut cursor, mut steps) = (moved, 0);
+        while let Some(next) = self.chain_next(cursor, &mut steps)? {
             if !(self.node(next).live && self.main_position_of(next) == Some(main)) {
                 cursor = next;
                 continue;
@@ -248,7 +284,7 @@ impl LuaTable {
             self.node_mut(cursor).next = self.node(next).next;
             self.node_mut(next).next = self.node(main).next;
             self.node_mut(main).next = Some(next);
-            while let Some(next) = self.node(cursor).next {
+            while let Some(next) = self.chain_next(cursor, &mut steps)? {
                 match self.main_position_of(next).filter(|_| self.node(next).live) {
                     Some(home) if home != cursor && home != next => {
                         self.node_mut(cursor).next = self.node(next).next;
@@ -258,8 +294,9 @@ impl LuaTable {
                     _ => cursor = next,
                 }
             }
-            return;
+            return Ok(());
         }
+        Ok(())
     }
 
     /// `rehashtab`: resizes both parts for the live keys plus `extra`.
@@ -324,7 +361,7 @@ impl LuaTable {
             let dropped = self.array.split_off(array_size);
             for (index, _) in (array_size..).zip(dropped).filter(|(_, live)| *live) {
                 let key = i32::try_from(index).map_err(|_| Error::TableOverflow)?;
-                self.insert(key)?;
+                self.reinsert(key)?;
             }
         }
         for key in old_nodes
@@ -332,7 +369,7 @@ impl LuaTable {
             .filter(|node| node.live)
             .filter_map(|node| node.key)
         {
-            self.insert(key)?;
+            self.reinsert(key)?;
         }
         Ok(())
     }
@@ -517,7 +554,7 @@ mod tests {
         assert_eq!(table.nodes[1], node(x, Some(2)));
         assert_eq!(table.nodes[3], node(c, None));
         assert_eq!(table.nodes[0].next, Some(3));
-        assert_eq!(table.find(k), Some(2));
+        assert_eq!(table.find(k).unwrap(), Some(2));
     }
 
     #[test]
@@ -537,6 +574,52 @@ mod tests {
             count_integer(key, &mut sparse);
         }
         assert_eq!(best_array_size(&sparse, 2), (3, 1));
+    }
+
+    #[test]
+    fn insert_into_a_cyclic_chain_is_an_invariant_error() {
+        let (a, b) = (key_at(0, 1000), key_at(0, 2000));
+        let x = key_at(0, b + 1);
+        let node = |key, next| Node {
+            key: Some(key),
+            live: true,
+            next,
+        };
+        let mut table = LuaTable {
+            array: Vec::new(),
+            nodes: vec![
+                node(a, Some(1)),
+                node(b, Some(0)),
+                Node::default(),
+                Node::default(),
+            ],
+            free_top: 4,
+        };
+        assert!(matches!(table.insert(x), Err(Error::TableInvariant)));
+        assert!(matches!(table.store_nil(x), Err(Error::TableInvariant)));
+    }
+
+    #[test]
+    fn insert_with_a_broken_predecessor_link_is_an_invariant_error() {
+        let (a, c) = (key_at(0, 1000), key_at(1, 2000));
+        let x = key_at(1, c + 1);
+        let node = |key, next| Node {
+            key: Some(key),
+            live: true,
+            next,
+        };
+        // `a` sits in `c`'s main position but no chain from `c`'s home leads to it.
+        let mut table = LuaTable {
+            array: Vec::new(),
+            nodes: vec![
+                node(c, None),
+                node(a, None),
+                Node::default(),
+                Node::default(),
+            ],
+            free_top: 4,
+        };
+        assert!(matches!(table.insert(x), Err(Error::TableInvariant)));
     }
 
     #[test]
