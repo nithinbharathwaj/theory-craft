@@ -1,3 +1,4 @@
+use crate::budget::BudgetExceeded;
 use crate::canon::{NonCanonicalKind, TypedPath};
 
 /// Why a `tc-core` operation failed.
@@ -39,6 +40,9 @@ pub enum Error {
         /// What is wrong there.
         problem: ModProblem,
     },
+    /// The request ran out of budget.
+    #[error(transparent)]
+    BudgetExceeded(#[from] BudgetExceeded),
 }
 
 /// What makes a canon table an invalid mod. The decoder fails closed on each.
