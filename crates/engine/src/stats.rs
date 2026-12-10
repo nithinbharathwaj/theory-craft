@@ -32,7 +32,7 @@ impl fmt::Display for OutFamily {
 }
 
 /// One actor's calculated results.
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Debug, Default, PartialEq)]
 pub struct StatStore {
     values: BudgetedMap<OutFamily, f64>,
 }
