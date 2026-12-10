@@ -1,6 +1,6 @@
 # 0003 · Setup stages: character, tree, config and custom mods (M1-17)
 
-- Status: proposed (phase 1 of M1-17; implementation starts once approved).
+- Status: accepted (Q1 to Q6 decided, §10).
 - Task: PLAN M1-17 (consumed by M1-15, M1-18 to M1-21, M1-28)
 - Binding: ADR-0001 §1, §4, §5 and §8, ADR-0002, `docs/standards/{rust,architecture}.md`,
   design notes 0001 and 0002, `docs/design/crosscheck.md` §5.2, §6, §7 and §9.5
@@ -90,21 +90,35 @@ order of their PoB statements, and §2's order keeps every name's order.
 ### 3.3 Tree node order
 
 PoB merges nodes in `pairs(env.allocNodes)` order (`:427`, `:437`), a LuaJIT hash order over
-integer keys. `env.allocNodes` is `copyTable(spec.allocNodes, true)` (`:1152`), so the order
-follows the allocation history of `spec.allocNodes`. A model of LuaJIT's hash part (main position
-from the key's double, free slots taken from the top, rehash on full) reproduces the order of all
-7 tree fixtures from the scenario's history: start node, then the listed nodes, then one copy.
-Loading the same `build.xml` has a different history: `ResetNodes` assigns nil to every spec node
-(`PassiveSpec.lua:884-895`), which in LuaJIT creates keys, and then the saved ascending list is
-inserted. The model gives another order for 4 of the 7 fixtures. The goldens' cross-node order is
-therefore not a function of `build.xml`, so the engine cannot reproduce it from its input.
+integer keys. `env.allocNodes` is `copyTable(spec.allocNodes, true)` (`:1152`,
+`Common.lua:495-505`), so the order follows the allocation history of `spec.allocNodes`. The goldens
+evaluate the build loaded from the committed `build.xml` (Q2), so that history is the load path,
+`ImportFromNodeList` (`PassiveSpec.lua:386-440`):
 
-Decision (Q3): `setup.tree` merges nodes in ascending node id. Within a node, mods keep
-`ProcessStats` order followed by the `ConnectedTo` flags. The setup-mods comparison (§6) ignores
-the order between node groups. The residual risk is order-sensitive arithmetic over mods from two
-or more nodes: `OVERRIDE` (16 node mods at the pin), `LIST`, `MORE` with three or more factors,
-and non-integer `BASE` values (13 names, for example `LifeRegenPercent`). An output slice catches
-any such difference as an output FAIL.
+1. `ResetNodes` stores nil for every spec node that is not a start node (`:884-892`). In LuaJIT a
+   nil store to an absent key creates the key.
+2. `SelectClass` and `SelectAscendClass` store nil for the old start nodes (`:694`, `:721`, `:758`)
+   and allocate the new ones.
+3. The saved node list is allocated in its order (`:416-423`).
+
+**Determinism.** At LuaJIT 2.1 `2460b3ff` (the image's), a number key's main position is
+`hashrot` of its double's bits (`lj_tab.h:18-45`) with no seed. `LUAJIT_SECURITY_STRHASH` seeds
+only string hashes (`lj_str.c:98-150`). Step 1's order is still not fixed: `spec.nodes` is filled
+from `pairs(tree.nodes)`, and `tree.nodes` also has a string key, so its layout depends on the
+per-process seed. In 12 container runs over two fixtures, 3 runs had another step 1 order. The
+resulting order of `spec.allocNodes` and `env.allocNodes` was identical in all 12. It cannot depend
+on step 1's order: the table holds one live key during step 1, and each rehash sizes it from the
+live keys alone (`rehashtab`, `lj_tab.c:357-369`). After step 1 it therefore has two slots, one
+live key and at most one dead key, and the inserts that follow land in the same slots whichever key
+is dead. A model of `lj_tab.c` reproduced the 12 runs exactly and gave the same order for every
+possible dead key on 88 node lists (the 48 L4 fixtures and 40 random lists).
+
+**Decision (Q3).** `tc_core::calc::pob_math::lua_table` models LuaJIT 2.1's table for integer keys:
+the array and hash parts, the main position, free slots taken from the top, the rehash and resize,
+nil stores that create keys, `pairs` order, and `copyTable`. `setup.tree` replays steps 1 to 3,
+with step 1 in ascending node id, and merges nodes in the copy's `pairs` order. Within a node, mods
+keep `ProcessStats` order followed by the `ConnectedTo` flags. An L0 corpus checks the model
+against the image's LuaJIT (§6).
 
 ## 4. Resolution and rejection
 
@@ -204,25 +218,34 @@ order through `StageCtx::diagnose` and returned with the result (design note 000
 
 ## 6. Crosscheck
 
-- **Acceptance: setup-mods records.** Slice `M1-17` has no output keys, so its acceptance is
-  `setup-mods`, whose semantics crosscheck.md does not define yet (Q4). Proposed: the record for
-  `player` passes iff, for both actors in `mods.json`, the layer count matches and every name's
-  list is byte-identical in canon after one normalisation on both sides: each maximal run of mods
-  with a `Tree:<id>` or `Tree<id>` source is cut into groups of consecutive equal source, and the
-  groups are ordered by node id (§3.3). The comparator lives in `tc-crosscheck`
-  (`setup_mods::compare`) so that M1-21's `l4-oracle` kind reuses it. `tc-moddb` gains a read-only
-  `World::buckets(store)` and the engine gains `State::mods_snapshot(actor)` in the
-  `golden-mods.v1` shape.
+- **Goldens (Q2).** The engine's input is the committed `build.xml`, so the golden producer
+  evaluates the build PoB loads from that file: `golden.lua` saves the scenario's build, loads the
+  saved XML into a fresh build through PoB's normal load path, and computes every golden from the
+  loaded build. Fixtures whose loaded build differs from the scenario's are regenerated: custom
+  mods (source `Custom:Default`, not `Custom`) and tree node order (§3.3).
+- **Acceptance: setup-mods records (Q4).** Slice `M1-17` has no output keys, so its acceptance is
+  `setup-mods`. The record for `player` covers every actor of `mods.json`, the enemy included. It
+  passes iff, for each actor, the layer count matches and every name's list is byte-identical in
+  canon, order included. There is no normalisation. crosscheck.md §5.2 and §9.5 define it. The
+  comparator lives in `tc-crosscheck` (`setup_mods::compare`) so that M1-21's `l4-oracle` kind
+  reuses it. `tc-moddb` gains a read-only `World::buckets(store)` and the engine gains
+  `State::mods_snapshot(actor)` in the `golden-mods.v1` shape.
+- **Table order (Q3).** `gen_numerics` records the `pairs` order of tables built by seeded random
+  insert and nil-store sequences of integer keys, sized like the node tables (up to about 300 live
+  keys, and sequences with a `ResetNodes`-sized run of nil stores), together with the order of
+  their `copyTable` copy. `l0-numerics` scores `lua_table` against them; acceptance is 100% on
+  native and on wasm32.
 - **Testable now.** An integration test reads each slice fixture's committed `build.xml`, `data/`
   and the oracle table, runs `resolve`, `new_state` and the setup schedule, and compares with
-  `mods.json`. It also checks the stricter exact `sorted` multiset. A data-wide test walks every
-  node and option through `OracleModSource` and gets each record's `modList` byte for byte (the L2
-  content, which data already holds), with zero `NotInSource`.
-- **What waits.** The gate run (M1-21) and `SetupModDb` instances. Under `trace.v1`,
-  `initEnv.exit` has no instance (crosscheck.md §7.1). M1-17 emits the checkpoint steps, which
-  M1-14's schedule already supports, and needs nothing else from M1-15. Proposed instance rule
-  (Q5): no `checkpoint_map` row for `initEnv.exit` until trace v2 captures state (M3-01). Exit
-  criterion 2's "SetupModDb instances" then reads as "emitted and schedule-tested".
+  `mods.json` as the record does. A data-wide test walks every node and option through
+  `OracleModSource` and gets each record's `modList` byte for byte (the L2 content, which data
+  already holds), with zero `NotInSource`.
+- **What waits (Q5).** The gate run (M1-21) and `SetupModDb` instances. Under `trace.v1`,
+  `initEnv.exit` has no instance (crosscheck.md §7.1), and it gets no `checkpoint_map` row until
+  trace v2 captures state (M3-01). M1-17 emits the checkpoint steps, which M1-14's schedule
+  already supports, and tests them in the schedule. M1 exit criterion 2 reads that way: the
+  `SetupModDb` instances are emitted and schedule-tested, and the setup state is verified by the
+  setup-mods records.
 
 ## 7. Request budget
 
@@ -252,60 +275,57 @@ Setup charges before it works (design note 0002 §5):
 - **Custom mods:** disabled and empty blocks, `Custom:<title>`, nested `value.mod` source, each
   `LineProblem`.
 - **Data and goldens:** the data-wide walk test and the golden integration test (§6).
+- **Table order:** `lua_table` unit tests for the main position, a collision moved out of its
+  main slot, a rehash into the array part, a shrink, and a nil store that creates a key; a
+  proptest that the order after a `ResetNodes`-style run does not depend on that run's order; and
+  the L0 corpus (§6).
 - **Budget:** 10,000 custom lines, and every node allocated, each return `BudgetExceeded` before
   the work; a counting-allocator bound on the combination strings.
 - **Determinism:** two runs give identical snapshots and diagnostics.
 
-## 9. Branches (each at most 1000 changed lines, tests included)
+## 9. Branches (each at most 1000 changed lines, tests included; generated data and goldens exempt)
 
-1. **`m1-17a-setup-note`:** this note.
+1. **`m1-17a-setup-note`:** this note, and the PLAN and crosscheck.md text for Q1, Q4 and Q5.
 2. **`m1-17b-data`:**
    - `dump_data.lua`: the default-config snapshot and each option's `id`;
    - datagen: `config_defaults`;
    - `tc-data`: `ConfigDefaults`, `Ascendancy::internal_id`, `NodeOption::id`,
      `Node::apply_to_armour`;
-   - a data regen (maintainer).
-3. **`m1-17c-harness-custom`** (Q2): `scenario.lua` writes custom mods into the Default block.
-   Goldens and traces of the 15 custom-mod fixtures are regenerated by a maintainer (inventory
-   approval).
-4. **`m1-17d-resolve`:** `InvalidBuild`, `resolve`, `ModLine` diagnostics, `StageCtx::parse`,
+   - a data regen.
+3. **`m1-17c-loaded-goldens`** (Q2): the golden producer evaluates the build loaded from the saved
+   `build.xml`; the affected goldens and traces are regenerated through the producers and checked
+   with `crosscheck repro --runs 2` (inventory approval).
+4. **`m1-17t-lua-table`** (Q3): `pob_math::lua_table` and its `gen_numerics` corpus.
+5. **`m1-17d-resolve`:** `InvalidBuild`, `resolve`, `ModLine` diagnostics, `StageCtx::parse`,
    `CalcError::ModSource`, and their unit tests.
-5. **`m1-17e-character`:**
+6. **`m1-17e-character`:**
    - stages 1–7, `new_state`, the setup schedule;
    - `World::buckets`, `mods_snapshot`, the `setup_mods` comparator;
    - the golden test on the 24 `empty-*` fixtures and `resist-penalty-witch-l50`.
-6. **`m1-17f-walk-custom`:** `walk`, `setup.custom_mods`, the data-wide walk test, the 15
+7. **`m1-17f-walk-custom`:** `walk`, `setup.custom_mods`, the data-wide walk test, the 15
    custom-mod fixtures, and the budget tests for lines.
-7. **`m1-17g-tree`:** `setup.tree`, the 7 tree fixtures, and the slice at 100% locally; it adds
-   the PLAN and crosscheck.md text for Q1, Q4 and Q5.
+8. **`m1-17g-tree`:** `setup.tree` on `lua_table`, the 7 tree fixtures, and the slice at 100%
+   locally.
 
-Order: b and c (maintainer regen) can land in parallel with d. e needs b. f and g need d and e.
+Order: b, c, t and d run in parallel. e needs b and c. f needs d and e. g needs t, d and e.
 
-## 10. Open questions
+## 10. Decisions
 
-- **Q1 · Config defaults in M1-17?** Every fixture's setup ModDB holds about 74 config-tab mods,
-  and the M1-19 and M1-20 outputs depend on them (quest Life, Spirit and resistances). PLAN has
-  config options in M5-22/23. *Recommendation:* add `setup.config` from a datagen snapshot (§5.3),
-  with a `config.options` diagnostic for any non-default config, and amend PLAN M1-17.
-- **Q2 · Which custom-mod source?** The goldens say `Custom`, because `scenario.lua` sets
+- **Q1 · Config defaults in M1-17.** Every fixture's setup ModDB holds about 74 config-tab mods,
+  and the M1-19 and M1-20 outputs depend on them (quest Life, Spirit and resistances). Decided:
+  `setup.config` from a datagen snapshot (§5.3), with a `config.options` diagnostic for any
+  non-default config. PLAN M1-17 is amended, and M5-22/23 note that the snapshot exists.
+- **Q2 · Custom-mod source.** The scenario's goldens said `Custom`, because `scenario.lua` sets
   `input.customMods` and PoB takes the headless fallback (`ConfigTab.lua:1280-1292`). Loading the
-  committed `build.xml` moves that text into the `Default` block (`ConfigTab.lua:988-1000`; tc-build
-  models it), which gives `Custom:Default`. This affects 15 fixtures. *Recommendation:* the
-  scenario writes the Default block's text, so that the goldens match what `build.xml` encodes
-  (branch c). Recomputing goldens from a reloaded `build.xml` would fix it as well, but it would
-  bring the load-history node order of §3.3 into `mods.json`, which may not be reproducible.
-- **Q3 · Tree node order.** *Recommendation:* ascending node id plus the group-insensitive
-  comparison (§3.3, §6), with the residual risk recorded.
-  - *Alternative:* emulate LuaJIT's table over PoB's full load history, with L0 records for table
-    order. That history includes `ResetNodes` iterating `spec.nodes`, a table built from the
-    decoded tree, whose order may depend on the per-process string seed (crosscheck.md §15). It
-    is high cost, and its reproducibility is unproven.
-- **Q4 · `setup-mods` semantics and the enemy.** `slice.v1` actors are `player` and `minion` only,
-  but the enemy ModDB is setup state too. *Recommendation:* the `player` record covers every actor
-  of `mods.json`, as defined in §6. Add the definition to crosscheck.md §5.2 and §9.5 in branch g.
-- **Q5 · `SetupModDb` instance rule (M1-15).** *Recommendation:* no map row until trace v2, as in
-  §6. The alternative, null-output instances for env actors, would match trivially and test nothing.
-- **Q6 · Base mods hand-written or dumped?** `initModDB` could also be snapshotted by datagen.
-  *Recommendation:* write the tables, reading data values by key. The character block is
-  parameterised (class, level, resist penalty) and has no PoB function to call. One form for
-  both is clearer. All 46 slice fixtures verify every entry.
+  committed `build.xml` moves that text into the `Default` block (`ConfigTab.lua:988-1000`), which
+  gives `Custom:Default`. Decided: the oracle and the engine see the same input, so the goldens
+  are computed from the loaded `build.xml` (§6).
+- **Q3 · Tree node order.** Decided: PoB's exact order, from the `lua_table` model replaying the
+  load path (§3.3), checked by an L0 corpus. The order is deterministic (§3.3).
+- **Q4 · `setup-mods` semantics.** Decided: the `player` record covers both actors' ModDBs, with
+  byte-exact lists, order included (§6).
+- **Q5 · `SetupModDb` instance rule.** Decided: no `initEnv.exit` row until trace v2; exit
+  criterion 2 is reworded (§6). Noted under M1-15 and M3-01.
+- **Q6 · Base mods.** Decided: the tables are written out, reading data values by key. The
+  character block is parameterised (class, level, resist penalty) and has no PoB function to call,
+  and all 46 slice fixtures verify every entry.
