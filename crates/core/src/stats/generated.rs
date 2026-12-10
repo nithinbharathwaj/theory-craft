@@ -8,6 +8,8 @@ use crate::canon::{CanonKey, CanonValue};
 /// A family of output stats: the unit a stage declares it writes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum OutFamily {
+    /// The `Charms` family of `outputs.toml`.
+    Charms,
     /// The `Attributes` family of `outputs.toml`.
     Attributes,
     /// The `Pools` family of `outputs.toml`.
@@ -24,7 +26,8 @@ pub enum OutFamily {
 
 impl OutFamily {
     /// Every family, in declaration order.
-    pub const ALL: [Self; 6] = [
+    pub const ALL: [Self; 7] = [
+        Self::Charms,
         Self::Attributes,
         Self::Pools,
         Self::Resistances,
@@ -37,6 +40,7 @@ impl OutFamily {
     #[must_use]
     pub const fn name(self) -> &'static str {
         match self {
+            Self::Charms => "Charms",
             Self::Attributes => "Attributes",
             Self::Pools => "Pools",
             Self::Resistances => "Resistances",
@@ -50,6 +54,8 @@ impl OutFamily {
 /// A scalar stat of an actor's output, projected to `/<name>`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum OutStat {
+    /// PoB's `EmptyCharms`, in family `Charms`.
+    EmptyCharms,
     /// PoB's `Str`, in family `Attributes`.
     Str,
     /// PoB's `Dex`, in family `Attributes`.
@@ -254,7 +260,8 @@ pub enum OutStat {
 
 impl OutStat {
     /// Every stat, in declaration order.
-    pub const ALL: [Self; 100] = [
+    pub const ALL: [Self; 101] = [
+        Self::EmptyCharms,
         Self::Str,
         Self::Dex,
         Self::Int,
@@ -361,6 +368,7 @@ impl OutStat {
     #[must_use]
     pub const fn pob_name(self) -> &'static str {
         match self {
+            Self::EmptyCharms => "EmptyCharms",
             Self::Str => "Str",
             Self::Dex => "Dex",
             Self::Int => "Int",
@@ -468,6 +476,7 @@ impl OutStat {
     #[must_use]
     pub const fn family(self) -> OutFamily {
         match self {
+            Self::EmptyCharms => OutFamily::Charms,
             Self::Str => OutFamily::Attributes,
             Self::Dex => OutFamily::Attributes,
             Self::Int => OutFamily::Attributes,
@@ -575,6 +584,7 @@ impl OutStat {
     #[must_use]
     pub const fn kind(self) -> ValueKind {
         match self {
+            Self::EmptyCharms => ValueKind::Number,
             Self::Str => ValueKind::Number,
             Self::Dex => ValueKind::Number,
             Self::Int => ValueKind::Number,
@@ -689,7 +699,7 @@ impl OutStat {
 }
 
 /// Every `OutStat` by its PoB output key, in byte order.
-const OUT_STAT_BY_NAME: [(&str, OutStat); 100] = [
+const OUT_STAT_BY_NAME: [(&str, OutStat); 101] = [
     ("Armour", OutStat::Armour),
     ("ArmourDefense", OutStat::ArmourDefense),
     ("CappingES", OutStat::CappingES),
@@ -706,6 +716,7 @@ const OUT_STAT_BY_NAME: [(&str, OutStat); 100] = [
     ("ColdResistTotal", OutStat::ColdResistTotal),
     ("Devotion", OutStat::Devotion),
     ("Dex", OutStat::Dex),
+    ("EmptyCharms", OutStat::EmptyCharms),
     ("EnergyShield", OutStat::EnergyShield),
     ("EnergyShieldRecoveryCap", OutStat::EnergyShieldRecoveryCap),
     ("Evasion", OutStat::Evasion),
@@ -793,7 +804,8 @@ const OUT_STAT_BY_NAME: [(&str, OutStat); 100] = [
 ];
 
 /// PoB's output key of every `OutStat`, in declaration order.
-pub(crate) static OUT_STAT_NAMES: [&str; 100] = [
+pub(crate) static OUT_STAT_NAMES: [&str; 101] = [
+    "EmptyCharms",
     "Str",
     "Dex",
     "Int",
