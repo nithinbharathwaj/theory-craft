@@ -1,0 +1,169 @@
+//! Character classes and their ascendancies.
+
+use tc_core::canon::CanonKey;
+
+use crate::error::RecordProblem;
+use crate::node::NodeId;
+use crate::read::{At, Problem};
+
+/// A character class, from PoB's `tree.classes`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct Class {
+    /// PoB's `integerId`.
+    pub id: u32,
+    /// The class's name.
+    pub name: Box<str>,
+    /// The node the class starts from.
+    pub start_node: NodeId,
+    /// The class's base attributes.
+    pub base: Attributes,
+    /// The class's ascendancies by PoB index, starting with PoB's index 0, `None`.
+    pub ascendancies: Box<[Ascendancy]>,
+}
+
+/// Strength, Dexterity and Intelligence.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Attributes {
+    /// Strength.
+    pub strength: u32,
+    /// Dexterity.
+    pub dexterity: u32,
+    /// Intelligence.
+    pub intelligence: u32,
+}
+
+/// An ascendancy of a [`Class`].
+#[derive(Clone, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct Ascendancy {
+    /// PoB's index of the ascendancy within its class.
+    pub index: u32,
+    /// The ascendancy's name.
+    pub name: Box<str>,
+    /// The node the ascendancy starts from; PoB's index 0 has none.
+    pub start_node: Option<NodeId>,
+}
+
+impl Class {
+    /// Reads every class of the classes record, in id order.
+    pub(crate) fn read_all(record: &At<'_>) -> Result<Box<[Self]>, Problem> {
+        record
+            .field("classes")?
+            .values()?
+            .iter()
+            .map(Self::read)
+            .collect()
+    }
+
+    fn read(at: &At<'_>) -> Result<Self, Problem> {
+        let ascendancies = at
+            .field("ascendancies")?
+            .entries()?
+            .iter()
+            .map(|(key, ascendancy)| Ascendancy::read(key, ascendancy))
+            .collect::<Result<_, _>>()?;
+        Ok(Self {
+            id: at.field("integerId")?.u32()?,
+            name: at.field("name")?.text()?,
+            start_node: NodeId::new(at.field("startNodeId")?.u32()?),
+            base: Attributes {
+                strength: at.field("base_str")?.u32()?,
+                dexterity: at.field("base_dex")?.u32()?,
+                intelligence: at.field("base_int")?.u32()?,
+            },
+            ascendancies,
+        })
+    }
+}
+
+impl Ascendancy {
+    fn read(key: &CanonKey, at: &At<'_>) -> Result<Self, Problem> {
+        let index = match key {
+            CanonKey::Int(index) => u32::try_from(index.get()).ok(),
+            CanonKey::Str(_) => None,
+        };
+        let Some(index) = index else {
+            return at.fail(RecordProblem::WrongType);
+        };
+        let start_node = match at.opt_field("startNodeId")? {
+            Some(id) => Some(NodeId::new(id.u32()?)),
+            None => None,
+        };
+        Ok(Self {
+            index,
+            name: at.field("name")?.text()?,
+            start_node,
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use tc_core::canon;
+
+    use super::*;
+
+    const WARRIOR: &str = r##"{"ascendancies":{"#0":{"name":"None"},"#1":{"name":"Titan","startNodeId":4}},"base_dex":7,"base_int":8,"base_str":15,"integerId":6,"name":"Warrior","startNodeId":1}"##;
+
+    fn read_all(text: &str) -> Result<Box<[Class]>, Problem> {
+        Class::read_all(&At::root(&canon::decode(text.as_bytes()).unwrap()))
+    }
+
+    #[test]
+    fn read_all_gives_classes_in_key_order_with_their_ascendancies() {
+        let other = WARRIOR.replace(r#""integerId":6"#, r#""integerId":2"#);
+        let classes = read_all(&format!(
+            r##"{{"classes":{{"#2":{other},"#6":{WARRIOR}}}}}"##
+        ));
+        let ids: Vec<u32> = classes.unwrap().iter().map(|class| class.id).collect();
+        assert_eq!(ids, [2, 6]);
+        let [warrior] = &*read_all(&format!(r#"{{"classes":[{WARRIOR}]}}"#)).unwrap() else {
+            panic!("one class");
+        };
+        let base = Attributes {
+            strength: 15,
+            dexterity: 7,
+            intelligence: 8,
+        };
+        let titan = |index, name: &str, start_node| Ascendancy {
+            index,
+            name: name.into(),
+            start_node,
+        };
+        let want = Class {
+            id: 6,
+            name: "Warrior".into(),
+            start_node: NodeId::new(1),
+            base,
+            ascendancies: Box::new([
+                titan(0, "None", None),
+                titan(1, "Titan", Some(NodeId::new(4))),
+            ]),
+        };
+        assert_eq!(*warrior, want);
+    }
+
+    #[test]
+    fn read_all_class_that_breaks_its_shape_is_a_problem_at_its_path() {
+        let cases = [
+            (
+                WARRIOR.replace(r#""base_str":15,"#, ""),
+                "/classes/#1/base_str missing field",
+            ),
+            (
+                WARRIOR.replace("#0", "x"),
+                "/classes/#1/ascendancies/x wrong value type",
+            ),
+            (
+                WARRIOR.replace(r#""startNodeId":4"#, r#""startNodeId":"4""#),
+                "/classes/#1/ascendancies/#1/startNodeId wrong value type",
+            ),
+        ];
+        for (class, want) in cases {
+            let Problem { path, problem } =
+                read_all(&format!(r#"{{"classes":[{class}]}}"#)).unwrap_err();
+            assert_eq!(format!("{path} {problem}"), want, "{class}");
+        }
+    }
+}
