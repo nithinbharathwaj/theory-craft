@@ -1,0 +1,5 @@
+# actionlint 1.7.12 predates `cache-mode` (workflow and job level); ignore only that key.
+paths:
+  .github/workflows/*.yml:
+    ignore:
+      - 'unexpected key "cache-mode" for "(workflow|job)" section'
