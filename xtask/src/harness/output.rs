@@ -148,7 +148,7 @@ fn rename_all(moved: &[(PathBuf, PathBuf)], paths: &[String]) -> Result<()> {
 
 /// Fails if a directory on the way to `root/path` exists but is not a real directory, or if the
 /// destination exists but is not a regular file. Missing directories are fine.
-fn check_destination(root: &Path, path: &str) -> Result<()> {
+pub(crate) fn check_destination(root: &Path, path: &str) -> Result<()> {
     let mut at = root.to_path_buf();
     let mut parts = path.split('/').peekable();
     while let Some(part) = parts.next() {
@@ -170,7 +170,11 @@ fn check_destination(root: &Path, path: &str) -> Result<()> {
 
 /// Creates the missing directories of `root/path` without following symlinks, recording them in
 /// `created`, and returns the destination.
-fn create_parents(root: &Path, path: &str, created: &mut Vec<PathBuf>) -> Result<PathBuf> {
+pub(crate) fn create_parents(
+    root: &Path,
+    path: &str,
+    created: &mut Vec<PathBuf>,
+) -> Result<PathBuf> {
     let mut at = root.to_path_buf();
     let (dirs, name) = path.rsplit_once('/').unwrap_or(("", path));
     for part in dirs.split('/').filter(|part| !part.is_empty()) {

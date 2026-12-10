@@ -99,13 +99,17 @@ fn golden_emits_the_build_files_of_a_fixture() -> Result<()> {
     let paths: Vec<&str> = paths.iter().map(String::as_str).collect();
     let dir = emitted("golden", &["L4/empty-warrior-l1.toml"], &paths)?;
     let dir = dir.join("L4/empty-warrior-l1");
-    let golden: serde_json::Value = serde_json::from_slice(&fs::read(dir.join("golden.json"))?)?;
-    assert_eq!(golden["schema"], "golden-build.v1");
-    assert_eq!(golden["input"]["id"], "empty-warrior-l1");
-    assert_eq!(golden["main_skill"]["skill_id"], "MeleeUnarmedPlayer");
-    let mods: serde_json::Value = serde_json::from_slice(&fs::read(dir.join("mods.json"))?)?;
-    assert_eq!(mods["schema"], "golden-mods.v1");
-    assert!(fs::read_to_string(dir.join("build.xml.txt"))?.starts_with("<?xml"));
+    let committed = repo_root()?.join("tests/crosscheck/golden/L4/empty-warrior-l1");
+    for (emitted, golden) in [
+        ("build.xml.txt", "build.xml"),
+        ("golden.json", "golden.json"),
+        ("mods.json", "mods.json"),
+    ] {
+        assert!(
+            fs::read(dir.join(emitted))? == fs::read(committed.join(golden))?,
+            "{emitted} differs from the committed {golden}"
+        );
+    }
     Ok(())
 }
 

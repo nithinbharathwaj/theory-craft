@@ -72,6 +72,14 @@ mod tests {
             toml::Value::from(vec![".cache/harness/golden/"])
         );
         assert_eq!(
+            named("golden-regen")["command"].as_str(),
+            Some("crosscheck regen --level L4")
+        );
+        assert_eq!(
+            named("golden-regen")["outputs"],
+            toml::Value::from(vec!["tests/crosscheck/golden/L4/"])
+        );
+        assert_eq!(
             named("golden-manifest")["command"].as_str(),
             Some("crosscheck manifest")
         );

@@ -3,7 +3,9 @@
 //! (docs/design/crosscheck.md §5.4).
 
 use std::collections::BTreeSet;
-use std::fs;
+use std::fs::{self, File, OpenOptions};
+use std::io::Write;
+use std::os::unix::fs::OpenOptionsExt;
 use std::path::Path;
 
 use anyhow::{Context, Result, bail, ensure};
@@ -13,8 +15,8 @@ use tc_core::canon;
 use super::GOLDEN_DIR;
 use super::inventory::Inventory;
 use super::manifest::{self, Pin};
-use crate::fixture::Fixture;
-use crate::harness::{self, INPUT_ROOT};
+use crate::fixture::{self, Fixture};
+use crate::harness::{self, INPUT_ROOT, check_destination, create_parents};
 use crate::pob::PobLock;
 use crate::schema::Schema;
 
@@ -22,6 +24,8 @@ use crate::schema::Schema;
 const CACHE: &str = ".cache/harness/golden";
 /// How every `build.xml` PoB writes begins.
 const XML_HEADER: &str = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<PathOfBuilding2>";
+/// The files of one fixture's golden directory, in [`Files`] order.
+const NAMES: [&str; 3] = ["build.xml", "golden.json", "mods.json"];
 
 /// One fixture's checked golden files, as `(golden file name, bytes)`.
 type Files = [(&'static str, Vec<u8>); 3];
@@ -31,6 +35,16 @@ struct Expected {
     pin: Value,
     golden: Schema,
     mods: Schema,
+}
+
+impl Expected {
+    fn load(root: &Path) -> Result<Self> {
+        Ok(Self {
+            pin: serde_json::to_value(Pin::from(&PobLock::load(root)?))?,
+            golden: Schema::load(root, "golden-build.v1")?,
+            mods: Schema::load(root, "golden-mods.v1")?,
+        })
+    }
 }
 
 /// Regenerates the L4 goldens of the repository at `root`.
@@ -48,31 +62,44 @@ pub(super) fn run(root: &Path) -> Result<()> {
         harness::run(root, "golden", &[&format!("L4/{id}.toml")])
             .with_context(|| format!("running golden for {id}"))?;
     }
-    let lock = PobLock::load(root)?;
-    let expected = Expected {
-        pin: serde_json::to_value(Pin::from(&lock))?,
-        golden: Schema::load(root, "golden-build.v1")?,
-        mods: Schema::load(root, "golden-mods.v1")?,
-    };
+    let expected = Expected::load(root)?;
     let mut checked = Vec::new();
     for id in &ids {
-        let text = fs::read_to_string(root.join(INPUT_ROOT).join(format!("L4/{id}.toml")))
-            .with_context(|| format!("reading fixture {id}"))?;
-        let sha256 = Fixture::parse(root, &text, id)?.sha256();
-        let files = check(&cache.join("L4").join(id), id, &sha256, &expected)
-            .with_context(|| format!("golden outputs of {id}"))?;
+        let files = check(
+            &cache.join("L4").join(id),
+            "build.xml.txt",
+            id,
+            &fixture_sha256(root, id)?,
+            &expected,
+        )
+        .with_context(|| format!("golden outputs of {id}"))?;
         checked.push((*id, files));
     }
-    install(&root.join(GOLDEN_DIR).join("L4"), &checked)?;
+    install(root, &checked)?;
     manifest::write(root)
 }
 
-/// Reads one fixture's outputs from `dir` and checks them (§5.4 step 2).
-fn check(dir: &Path, id: &str, sha256: &str, expected: &Expected) -> Result<Files> {
+/// The input hash (§4.1) of the active L4 fixture `id`.
+fn fixture_sha256(root: &Path, id: &str) -> Result<String> {
+    let path = root.join(INPUT_ROOT).join(format!("L4/{id}.toml"));
+    let text = File::open(&path)
+        .map_err(anyhow::Error::from)
+        .and_then(fixture::read_text)
+        .with_context(|| format!("reading fixture {id}"))?;
+    Ok(Fixture::parse(root, &text, id)?.sha256())
+}
+
+/// Reads one fixture's outputs from `dir`, with its XML in the file `xml`, and checks them
+/// (§5.4 step 2).
+fn check(dir: &Path, xml: &str, id: &str, sha256: &str, expected: &Expected) -> Result<Files> {
     let input = json!({"id": id, "level": "L4", "sha256": sha256});
     let golden = read(dir, "golden.json")?;
     let doc: Value = serde_json::from_slice(&golden).context("golden.json is not JSON")?;
     expected.golden.validate(&doc).context("golden.json")?;
+    ensure!(
+        golden_bytes(&doc)?.as_bytes() == golden,
+        "golden.json is not in canonical form"
+    );
     ensure!(
         doc.get("input") == Some(&input),
         "golden.json names another input"
@@ -84,19 +111,19 @@ fn check(dir: &Path, id: &str, sha256: &str, expected: &Expected) -> Result<File
     let mods = read(dir, "mods.json")?;
     let doc: Value = serde_json::from_slice(&mods).context("mods.json is not JSON")?;
     expected.mods.validate(&doc).context("mods.json")?;
-    ensure!(
-        doc.get("input") == Some(&input),
-        "mods.json names another input"
-    );
     let decoded = canon::decode(&mods).context("mods.json is not canonical")?;
     ensure!(
         canon::encode(&decoded).as_bytes() == mods,
         "mods.json is not in canonical form"
     );
-    let xml = read(dir, "build.xml.txt")?;
+    ensure!(
+        doc.get("input") == Some(&input),
+        "mods.json names another input"
+    );
+    let xml = read(dir, xml)?;
     ensure!(
         xml.starts_with(XML_HEADER.as_bytes()),
-        "build.xml.txt does not start with PoB's XML header"
+        "the build XML does not start with PoB's XML header"
     );
     Ok([
         ("build.xml", xml),
@@ -105,40 +132,133 @@ fn check(dir: &Path, id: &str, sha256: &str, expected: &Expected) -> Result<File
     ])
 }
 
+/// The bytes §5.1 gives `doc`, a `golden-build.v1` document: compact JSON with members in the
+/// order of the spec's example, canon leaves and each `output` in the flattened encoding.
+fn golden_bytes(doc: &Value) -> Result<String> {
+    let leaves = |value: &Value, keys: &[&str]| -> Result<String> {
+        let members = keys
+            .iter()
+            .map(|key| Ok(format!("{}:{}", json!(key), leaf(&value[*key])?)))
+            .collect::<Result<Vec<_>>>()?;
+        Ok(format!("{{{}}}", members.join(",")))
+    };
+    Ok(format!(
+        r#"{{"schema":{},"pob":{},"input":{},"main_skill":{},"actors":{{"player":{},"minion":{}}}}}"#,
+        leaf(&doc["schema"])?,
+        leaves(
+            &doc["pob"],
+            &["commit", "image", "harness_version", "tree_version"]
+        )?,
+        leaves(&doc["input"], &["id", "level", "sha256"])?,
+        leaves(&doc["main_skill"], &["group", "skill_id", "part"])?,
+        actor(&doc["actors"]["player"])?,
+        actor(&doc["actors"]["minion"])?,
+    ))
+}
+
+/// A canon leaf (§3.1), or `null`.
+fn leaf(value: &Value) -> Result<String> {
+    if value.is_null() {
+        return Ok("null".to_owned());
+    }
+    Ok(canon::encode(&canon::decode(value.to_string().as_bytes())?))
+}
+
+/// An actor of `golden.json`: `null`, or its output in the flattened encoding (§3.4).
+fn actor(value: &Value) -> Result<String> {
+    if value.is_null() {
+        return Ok("null".to_owned());
+    }
+    let output = canon::decode_flat(value["output"].to_string().as_bytes())?;
+    Ok(format!("{{\"output\":{}}}", canon::encode_flat(&output)?))
+}
+
 fn read(dir: &Path, name: &str) -> Result<Vec<u8>> {
     let path = dir.join(name);
     fs::read(&path).with_context(|| format!("reading {}", path.display()))
 }
 
-/// Writes every fixture's files under `dest/<id>/` and removes the directories there of fixtures
-/// that are not in `checked`.
-fn install(dest: &Path, checked: &[(&str, Files)]) -> Result<()> {
-    fs::create_dir_all(dest).with_context(|| format!("creating {}", dest.display()))?;
+/// Installs every fixture's files under `root/tests/crosscheck/golden/L4/<id>/` and removes the
+/// directories there of fixtures that are not in `checked` (§5.4 step 3). Everything is checked
+/// before the first write.
+fn install(root: &Path, checked: &[(&str, Files)]) -> Result<()> {
+    let rel = format!("{GOLDEN_DIR}/L4");
+    check_destination(root, &format!("{GOLDEN_DIR}/{}", manifest::NAME))?;
+    for (id, _) in checked {
+        for name in NAMES {
+            check_destination(root, &format!("{rel}/{id}/{name}"))?;
+        }
+    }
+    let dest = root.join(&rel);
+    let fixtures = fixture_dirs(&dest)?;
     for (id, files) in checked {
-        let dir = dest.join(id);
-        fs::create_dir_all(&dir).with_context(|| format!("creating {}", dir.display()))?;
         for (name, bytes) in files {
-            let path = dir.join(name);
-            fs::write(&path, bytes).with_context(|| format!("writing {}", path.display()))?;
+            write_new(root, &format!("{rel}/{id}/{name}"), bytes)?;
         }
     }
     let active: BTreeSet<&str> = checked.iter().map(|(id, _)| *id).collect();
-    for entry in fs::read_dir(dest).with_context(|| format!("listing {}", dest.display()))? {
-        let entry = entry?;
-        let path = entry.path();
-        if !entry.file_type()?.is_dir() {
-            bail!("{} is not a fixture directory", path.display());
-        }
-        let name = entry.file_name();
-        if !name.to_str().is_some_and(|name| active.contains(name)) {
-            fs::remove_dir_all(&path).with_context(|| format!("removing {}", path.display()))?;
-        }
+    for name in fixtures
+        .iter()
+        .filter(|name| !active.contains(name.as_str()))
+    {
+        let path = dest.join(name);
+        fs::remove_dir_all(&path).with_context(|| format!("removing {}", path.display()))?;
     }
     Ok(())
 }
 
+/// The fixture directories in `dest`, which must hold nothing else, each holding only golden
+/// files that are regular files. A missing `dest` holds none.
+fn fixture_dirs(dest: &Path) -> Result<Vec<String>> {
+    if !fs::symlink_metadata(dest).is_ok_and(|meta| meta.is_dir()) {
+        ensure!(!dest.exists(), "{} is not a directory", dest.display());
+        return Ok(Vec::new());
+    }
+    let mut names = Vec::new();
+    for entry in fs::read_dir(dest).with_context(|| format!("listing {}", dest.display()))? {
+        let entry = entry?;
+        let path = entry.path();
+        let name = entry.file_name().into_string().ok();
+        let Some(name) = name.filter(|_| entry.file_type().is_ok_and(|kind| kind.is_dir())) else {
+            bail!("{} is not a fixture directory", path.display());
+        };
+        for file in fs::read_dir(&path).with_context(|| format!("listing {}", path.display()))? {
+            let file = file?;
+            let golden = file.file_type()?.is_file()
+                && file
+                    .file_name()
+                    .to_str()
+                    .is_some_and(|name| NAMES.contains(&name));
+            ensure!(golden, "{} is not a golden file", file.path().display());
+        }
+        names.push(name);
+    }
+    Ok(names)
+}
+
+/// Writes `bytes` to a new hidden file beside `root/path`, never through a symlink, and renames
+/// it into place.
+fn write_new(root: &Path, path: &str, bytes: &[u8]) -> Result<()> {
+    let dest = create_parents(root, path, &mut Vec::new())?;
+    let name = dest
+        .file_name()
+        .and_then(|name| name.to_str())
+        .unwrap_or("");
+    let temp = dest.with_file_name(format!(".{name}.tmp"));
+    OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .custom_flags(libc::O_NOFOLLOW)
+        .open(&temp)
+        .and_then(|mut file| file.write_all(bytes))
+        .with_context(|| format!("writing {}", temp.display()))?;
+    fs::rename(&temp, &dest).with_context(|| format!("renaming {}", temp.display()))
+}
+
 #[cfg(test)]
 mod tests {
+    use std::os::unix::fs::symlink;
+
     use tempfile::TempDir;
 
     use super::*;
@@ -150,18 +270,17 @@ mod tests {
     }
 
     fn expected() -> Expected {
-        let lock = PobLock::load(&root()).unwrap();
-        Expected {
-            pin: serde_json::to_value(Pin::from(&lock)).unwrap(),
-            golden: Schema::load(&root(), "golden-build.v1").unwrap(),
-            mods: Schema::load(&root(), "golden-mods.v1").unwrap(),
-        }
+        Expected::load(&root()).unwrap()
     }
 
     fn golden_json() -> String {
         let pin = expected().pin;
+        let pin = pin.as_object().unwrap();
+        let pin = ["commit", "image", "harness_version", "tree_version"]
+            .map(|key| format!("{}:{}", json!(key), pin[key]))
+            .join(",");
         format!(
-            r#"{{"schema":"golden-build.v1","pob":{pin},"input":{{"id":"a-l1","level":"L4","sha256":"{SHA}"}},"main_skill":{{"group":1,"skill_id":null,"part":null}},"actors":{{"player":{{"output":{{"/Life":12}}}},"minion":null}}}}"#
+            r#"{{"schema":"golden-build.v1","pob":{{{pin}}},"input":{{"id":"a-l1","level":"L4","sha256":"{SHA}"}},"main_skill":{{"group":1,"skill_id":null,"part":null}},"actors":{{"player":{{"output":{{"/Life":12}}}},"minion":null}}}}"#
         )
     }
 
@@ -192,7 +311,7 @@ mod tests {
     #[test]
     fn check_accepts_valid_outputs_and_renames_the_xml() {
         let dir = outputs(&golden_json(), &mods_json(), &xml());
-        let files = check(dir.path(), "a-l1", SHA, &expected()).unwrap();
+        let files = check(dir.path(), "build.xml.txt", "a-l1", SHA, &expected()).unwrap();
         let names: Vec<&str> = files.iter().map(|(name, _)| *name).collect();
         assert_eq!(names, ["build.xml", "golden.json", "mods.json"]);
         assert_eq!(files[0].1, xml().into_bytes());
@@ -246,6 +365,27 @@ mod tests {
                 "not in canonical form",
             ),
             (
+                golden.replace("\"/Life\":12", "\"/Life\":12.0"),
+                mods.clone(),
+                xml(),
+                "golden.json is not in canonical form",
+            ),
+            (
+                golden.replace("{\"schema\"", "{\"pob\":{},\"schema\""),
+                mods.clone(),
+                xml(),
+                "golden.json is not in canonical form",
+            ),
+            (
+                golden.replace(
+                    "\"main_skill\":{\"group\":1,\"skill_id\":null,\"part\":null}",
+                    "\"main_skill\":{\"skill_id\":null,\"group\":1,\"part\":null}",
+                ),
+                mods.clone(),
+                xml(),
+                "golden.json is not in canonical form",
+            ),
+            (
                 golden.clone(),
                 mods.clone(),
                 "<PathOfBuilding2/>".to_owned(),
@@ -254,31 +394,123 @@ mod tests {
         ];
         for (golden, mods, xml, reason) in cases {
             let dir = outputs(&golden, &mods, &xml);
-            let err = check(dir.path(), "a-l1", SHA, &expected()).unwrap_err();
+            let err = check(dir.path(), "build.xml.txt", "a-l1", SHA, &expected()).unwrap_err();
             assert!(format!("{err:#}").contains(reason), "{reason}: {err:#}");
         }
         let missing = TempDir::new().unwrap();
-        assert!(check(missing.path(), "a-l1", SHA, &expected()).is_err());
+        assert!(check(missing.path(), "build.xml.txt", "a-l1", SHA, &expected()).is_err());
+    }
+
+    fn files() -> Files {
+        [
+            ("build.xml", b"x".to_vec()),
+            ("golden.json", b"g".to_vec()),
+            ("mods.json", b"m".to_vec()),
+        ]
+    }
+
+    /// A repository root whose goldens hold the inactive fixture `retired-l1`.
+    fn repo_with_a_retired_golden() -> (TempDir, std::path::PathBuf) {
+        let root = TempDir::new().unwrap();
+        let dest = root.path().join(GOLDEN_DIR).join("L4");
+        fs::create_dir_all(dest.join("retired-l1")).unwrap();
+        fs::write(dest.join("retired-l1/golden.json"), "{}").unwrap();
+        (root, dest)
     }
 
     #[test]
     fn install_writes_the_files_and_removes_inactive_fixtures() {
-        let dest = TempDir::new().unwrap();
-        fs::create_dir_all(dest.path().join("retired-l1")).unwrap();
-        fs::write(dest.path().join("retired-l1/golden.json"), "{}").unwrap();
-        let files = [
-            ("build.xml", b"x".to_vec()),
-            ("golden.json", b"g".to_vec()),
-            ("mods.json", b"m".to_vec()),
+        let (root, dest) = repo_with_a_retired_golden();
+        fs::create_dir_all(dest.join("a-l1")).unwrap();
+        fs::write(dest.join("a-l1/golden.json"), "old").unwrap();
+        install(root.path(), &[("a-l1", files())]).unwrap();
+        for (name, bytes) in files() {
+            assert_eq!(fs::read(dest.join("a-l1").join(name)).unwrap(), bytes);
+        }
+        let left: Vec<_> = fs::read_dir(dest.join("a-l1")).unwrap().collect();
+        assert_eq!(left.len(), 3);
+        assert!(!dest.join("retired-l1").exists());
+    }
+
+    /// Plants something unsafe in the goldens directory, given a directory outside it.
+    type Plant = fn(&Path, &Path);
+
+    #[test]
+    fn install_rejects_an_unsafe_tree_before_writing() {
+        let elsewhere = TempDir::new().unwrap();
+        let cases: [(&str, Plant); 6] = [
+            ("a stray file", |dest, _| {
+                fs::write(dest.join("stray.json"), "{}").unwrap();
+            }),
+            ("a stray file in a fixture", |dest, _| {
+                fs::write(dest.join("retired-l1/.golden.json.tmp"), "").unwrap();
+            }),
+            ("a directory in a fixture", |dest, _| {
+                fs::create_dir(dest.join("retired-l1/sub")).unwrap();
+            }),
+            ("a symlinked golden file", |dest, elsewhere| {
+                fs::create_dir(dest.join("a-l1")).unwrap();
+                symlink(elsewhere, dest.join("a-l1/mods.json")).unwrap();
+            }),
+            ("a symlinked fixture", |dest, elsewhere| {
+                symlink(elsewhere, dest.join("a-l1")).unwrap();
+            }),
+            ("a symlinked ancestor", |dest, elsewhere| {
+                let golden = dest.parent().unwrap();
+                fs::rename(golden, elsewhere.join("golden")).unwrap();
+                symlink(elsewhere.join("golden"), golden).unwrap();
+            }),
         ];
-        install(dest.path(), &[("a-l1", files)]).unwrap();
+        for (case, plant) in cases {
+            let (root, dest) = repo_with_a_retired_golden();
+            let target = elsewhere.path().join(case);
+            fs::create_dir(&target).unwrap();
+            plant(&dest, &target);
+            assert!(
+                install(root.path(), &[("a-l1", files())]).is_err(),
+                "{case}"
+            );
+            assert!(!dest.join("a-l1/golden.json").exists(), "{case}");
+            assert!(!target.join("golden.json").exists(), "{case}");
+            assert!(dest.join("retired-l1").exists(), "{case}");
+        }
+    }
+
+    #[test]
+    fn committed_goldens_match_the_fixtures_the_inventory_and_the_manifest() {
+        let root = root().canonicalize().unwrap();
+        let golden = root.join(GOLDEN_DIR);
+        let lock = PobLock::load(&root).unwrap();
         assert_eq!(
-            fs::read(dest.path().join("a-l1/golden.json")).unwrap(),
-            b"g"
+            manifest::render(&lock, &golden).unwrap(),
+            fs::read_to_string(golden.join(manifest::NAME)).unwrap()
         );
-        assert!(dest.path().join("a-l1/build.xml").is_file());
-        assert!(!dest.path().join("retired-l1").exists());
-        fs::write(dest.path().join("stray.json"), "{}").unwrap();
-        assert!(install(dest.path(), &[]).is_err());
+        let names = |dir: &Path, suffix: &str| -> BTreeSet<String> {
+            fs::read_dir(dir)
+                .unwrap()
+                .map(|entry| entry.unwrap().file_name().into_string().unwrap())
+                .filter_map(|name| name.strip_suffix(suffix).map(str::to_owned))
+                .collect()
+        };
+        let inventory = Inventory::load(&root).unwrap();
+        let active: BTreeSet<String> = inventory
+            .active_l4()
+            .into_iter()
+            .map(str::to_owned)
+            .collect();
+        assert_eq!(names(&root.join(INPUT_ROOT).join("L4"), ".toml"), active);
+        assert_eq!(names(&golden.join("L4"), ""), active);
+        let expected = expected();
+        for id in &active {
+            let sha256 = fixture_sha256(&root, id).unwrap();
+            check(
+                &golden.join("L4").join(id),
+                "build.xml",
+                id,
+                &sha256,
+                &expected,
+            )
+            .unwrap_or_else(|err| panic!("{id}: {err:#}"));
+        }
     }
 }

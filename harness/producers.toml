@@ -20,6 +20,13 @@ outputs = [".cache/harness/golden/"]
 since = "M0-10"
 
 [[producer]]
+name = "golden-regen"
+kind = "host"
+command = "crosscheck regen --level L4"
+outputs = ["tests/crosscheck/golden/L4/"]
+since = "M0-10"
+
+[[producer]]
 name = "golden-manifest"
 kind = "host"
 command = "crosscheck manifest"

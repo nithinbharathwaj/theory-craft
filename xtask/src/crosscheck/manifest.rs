@@ -9,9 +9,10 @@ use anyhow::{Context, Result, bail};
 use serde::Serialize;
 
 use super::GOLDEN_DIR;
+use crate::harness::check_destination;
 use crate::pob::PobLock;
 
-const NAME: &str = "MANIFEST.json";
+pub(super) const NAME: &str = "MANIFEST.json";
 
 /// The pin as goldens record it.
 #[derive(Debug, Serialize)]
@@ -45,12 +46,13 @@ pub(super) fn write(root: &Path) -> Result<()> {
     let lock = PobLock::load(root)?;
     let dir = root.join(GOLDEN_DIR);
     let text = render(&lock, &dir)?;
+    check_destination(root, &format!("{GOLDEN_DIR}/{NAME}"))?;
     let path = dir.join(NAME);
     fs::write(&path, text).with_context(|| format!("writing {}", path.display()))
 }
 
 /// The manifest of the goldens under `dir`.
-fn render(lock: &PobLock, dir: &Path) -> Result<String> {
+pub(super) fn render(lock: &PobLock, dir: &Path) -> Result<String> {
     let mut files = BTreeMap::new();
     collect(dir, "", &mut files)?;
     let manifest = Manifest {
