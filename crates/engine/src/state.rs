@@ -8,9 +8,9 @@ use std::collections::BTreeMap;
 
 use tc_core::budget::{BudgetedVec, RequestBudget};
 use tc_core::canon::{CanonKey, CanonValue};
-use tc_core::model::{ActorLink, OutputName};
+use tc_core::model::{ActorLink, OutputName, VarId};
 use tc_core::stats::OutStat;
-use tc_moddb::{ActorId, Precision, StoreClass, StoreId, World};
+use tc_moddb::{ActorId, ModLookup, Precision, QueryCfg, StoreClass, StoreId, World};
 
 use crate::{ActorRef, CalcError, Diagnostic, SkillId, SkillRef, StatStore};
 
@@ -219,6 +219,22 @@ impl State {
             CanonKey::Str("layers".into()),
             CanonValue::Array(layers),
         )])))
+    }
+
+    /// Whether condition `var` of `actor` is set, as `actor.modDB.conditions` holds it. Outside
+    /// every request, so it charges no budget.
+    ///
+    /// # Errors
+    ///
+    /// [`CalcError::UnknownActor`].
+    pub fn condition(&self, actor: ActorRef, var: &VarId) -> Result<bool, CalcError> {
+        let store = self.mod_db(actor)?;
+        let cfg = QueryCfg::default();
+        let lookup = ModLookup::VarsOnly;
+        let held = self
+            .world
+            .condition(store, var, &cfg, lookup, &mut RequestBudget::default());
+        Ok(request(held)?.unwrap_or(false))
     }
 
     /// The diagnostics reported so far, in the order they were reported.

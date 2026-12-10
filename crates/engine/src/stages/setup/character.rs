@@ -34,6 +34,7 @@ impl Stage for Character<'_> {
         for (mechanic, used) in [
             ("items", self.build.items.as_ref().is_some_and(has_items)),
             ("skills", self.build.skills.as_ref().is_some_and(has_skills)),
+            ("party", self.build.party_buffs),
         ] {
             if used {
                 ctx.diagnose(DiagnosticKind::Unsupported { mechanic })?;

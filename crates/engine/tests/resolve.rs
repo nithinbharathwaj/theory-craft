@@ -6,10 +6,13 @@
 
 mod common;
 
+use std::collections::BTreeMap;
+use std::fs;
+
 use tc_build::{Build, WeaponSet};
 use tc_core::RequestBudget;
 use tc_core::budget::{BudgetLimits, Counter};
-use tc_data::{NodeId, NodeOptions};
+use tc_data::{FileEntry, FileName, GameData, Manifest, NodeId, NodeOptions};
 use tc_engine::setup::{Setup, resolve};
 use tc_engine::{CalcError, InvalidBuild};
 
@@ -79,6 +82,49 @@ fn resolve_ascendancy_takes_its_start_node() {
     assert_eq!(
         setup.ascendancy_start().unwrap().node.id,
         NodeId::new(23710)
+    );
+}
+
+#[test]
+fn resolve_against_data_of_another_tree_version_is_rejected() {
+    let dir = common::data_dir();
+    let manifest = fs::read(dir.join("manifest.json")).unwrap();
+    let mut files: BTreeMap<String, Vec<u8>> = Manifest::parse(&manifest)
+        .unwrap()
+        .files
+        .into_iter()
+        .map(|entry| (entry.path.clone(), fs::read(dir.join(&entry.path)).unwrap()))
+        .collect();
+    let old = Manifest::parse(&manifest)
+        .unwrap()
+        .files
+        .into_iter()
+        .find(|entry| entry.name == FileName::Tree)
+        .unwrap();
+    let tree = String::from_utf8(files.remove(&old.path).unwrap())
+        .unwrap()
+        .replacen(r#""treeVersion":"0_5""#, r#""treeVersion":"0_4""#, 1)
+        .into_bytes();
+    let new = FileEntry::new(FileName::Tree, &tree, old.records);
+    let manifest = String::from_utf8(manifest)
+        .unwrap()
+        .replacen(r#""tree_version": "0_5""#, r#""tree_version": "0_4""#, 1)
+        .replacen(&old.path, &new.path, 1)
+        .replacen(&old.sha256, &new.sha256, 1);
+    files.insert(new.path, tree);
+    let data = GameData::load(manifest.as_bytes(), |path| {
+        files.get(path).map(Vec::as_slice)
+    })
+    .unwrap();
+    assert_eq!(data.manifest().tree_version, "0_4");
+    let build = build(&format!(r#"{WITCH} nodes="""#), "", &[]);
+    let err = resolve(&build, &data, &mut RequestBudget::default()).unwrap_err();
+    assert!(
+        matches!(
+            err,
+            CalcError::InvalidBuild(InvalidBuild::TreeUnavailable { version: "0_5" })
+        ),
+        "{err:?}"
     );
 }
 

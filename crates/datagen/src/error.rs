@@ -133,6 +133,12 @@ pub enum Error {
         /// The path.
         glob: String,
     },
+    /// The dump manifest names mod paths for a group whose paths are `tc-data`'s.
+    #[error("the dump manifest names mod paths for {group}, whose paths are tc-data's")]
+    ModPathGroupReserved {
+        /// The group.
+        group: String,
+    },
     /// A mod path of the dump manifest matches no mod.
     #[error("mod path {glob} of {group} matches no mod")]
     UnusedModPath {
