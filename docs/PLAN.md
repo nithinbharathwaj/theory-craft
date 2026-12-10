@@ -1080,7 +1080,7 @@ its slice, created by M5-27.
 | M5-17 | Triggers A (meta gems, energy) | M3-16 / M5-27 | M |
 | M5-18 | Triggers B (other trigger handlers) | M5-17 / M5-27 | M |
 | M5-19 | Totems, traps, mines, warcries | M3-16 / M5-27 | M |
-| M5-20 | Radius jewels plus data v2 | M2-26 / M5-27 | M |
+| M5-20 | Radius jewels plus data v2, including `nodesInRadius` and the prune's exemption for nodes an `AllocateFromNodeRadius` mod or an Intuitive Leap-like jewel lets be allocated unconnected (until then `Unsupported { mechanic: "tree.allocate_from_radius" }`, design note 0003 §4) | M2-26 / M5-27 | M |
 | M5-21 | Keystones, masteries, weapon sets | M1-17 / M5-27 | M |
 | M5-22 | Config options A: declarative option data from `ConfigOptions.lua` | M2-26 / — | M |
 | M5-23 | Config options B: option → conditions and mods stage | M5-22 / M5-27 | M |

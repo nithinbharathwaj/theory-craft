@@ -58,6 +58,26 @@ fn committed_nodes_hold_the_dumped_kinds_options_and_flags() {
     let switchable = |node: &Node| matches!(node.options, NodeOptions::Switchable(_));
     assert_eq!(count(&data, switchable), 78);
     assert_eq!(count(&data, |node| node.options != NodeOptions::None), 371);
+    let free: Vec<u32> = data
+        .nodes()
+        .iter()
+        .filter(|node| node.free_allocate)
+        .map(|node| node.id.get())
+        .collect();
+    assert_eq!(free, [8415, 9988, 28254]);
+    let constrained = |node: &Node| !node.unlock_constraint.is_empty();
+    assert_eq!(count(&data, constrained), 200);
+    let hollowkeeper = data
+        .nodes()
+        .iter()
+        .find(|node| node.id.get() == 42078)
+        .unwrap();
+    let constraint: Vec<u32> = hollowkeeper
+        .unlock_constraint
+        .iter()
+        .map(|id| id.get())
+        .collect();
+    assert_eq!(constraint, [59657, 49356]);
 }
 
 #[test]

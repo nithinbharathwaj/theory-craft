@@ -91,6 +91,18 @@ impl LuaTable {
         self.store(key, false)
     }
 
+    /// Whether `key` has a slot, live or dead, so that storing to it leaves the layout as it is.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::TableInvariant`] when a hash chain has a cycle, which a sound layout never has.
+    pub fn has_slot(&self, key: i32) -> Result<bool, Error> {
+        if usize::try_from(key).is_ok_and(|index| index < self.array.len()) {
+            return Ok(true);
+        }
+        Ok(self.find(key)?.is_some())
+    }
+
     /// The live keys in `pairs()` order: the array part by index, then the hash part by node.
     pub fn keys(&self) -> impl Iterator<Item = i32> + '_ {
         let array = (0..)
@@ -671,6 +683,22 @@ mod tests {
                 table.insert(key).unwrap();
             }
             table.copied().unwrap().keys().collect()
+        }
+
+        #[test]
+        fn has_slot_holds_for_live_and_dead_keys_only() {
+            let mut table = LuaTable::new();
+            assert!(!table.has_slot(7).unwrap());
+            table.insert(70_000).unwrap();
+            table.store_nil(70_001).unwrap();
+            let before = table.clone();
+            assert!(table.has_slot(70_000).unwrap());
+            assert!(table.has_slot(70_001).unwrap());
+            assert!(!table.has_slot(70_002).unwrap());
+            table.store_nil(70_000).unwrap();
+            table.store_nil(70_001).unwrap();
+            assert_eq!(table.keys().count(), 0);
+            assert_eq!(table.nodes.len(), before.nodes.len());
         }
 
         #[test]
