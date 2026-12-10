@@ -88,7 +88,7 @@ impl CustomModBlock {
 /// PoB2's set order, after which it skips moving legacy custom mods; that is not modelled.
 // Behaviour reference: src/Classes/ConfigTab.lua Load § configSetOrderList, legacy migration @ 0ed218c5
 pub(super) fn active_config_set(config: &Element) -> Result<ConfigSet, BuildError> {
-    let mut sets: Vec<(f64, ConfigSet)> = Vec::new();
+    let mut sets: Vec<(f64, LoadedSet)> = Vec::new();
     for child in &config.children {
         let Node::Element(child) = child else {
             return Err(outside_sets());
@@ -121,9 +121,15 @@ fn outside_sets() -> BuildError {
     }
 }
 
+/// A loaded config set, and the error PoB2 would hit building mods from it as the active set.
+struct LoadedSet {
+    set: ConfigSet,
+    failure: Option<BuildError>,
+}
+
 /// The set `activeConfigSet` names, else the first set in document order, as PoB2 falls back to.
-// Behaviour reference: src/Classes/ConfigTab.lua SetActiveConfigSet @ 0ed218c5
-fn choose_active(config: &Element, sets: Vec<(f64, ConfigSet)>) -> Result<ConfigSet, BuildError> {
+// Behaviour reference: src/Classes/ConfigTab.lua SetActiveConfigSet, BuildModList @ 0ed218c5
+fn choose_active(config: &Element, sets: Vec<(f64, LoadedSet)>) -> Result<ConfigSet, BuildError> {
     let requested = lua_number(attr(config, "activeConfigSet"), "Config", "activeConfigSet")?
         .unwrap_or(1.0)
         + 0.0;
@@ -131,32 +137,52 @@ fn choose_active(config: &Element, sets: Vec<(f64, ConfigSet)>) -> Result<Config
         .iter()
         .position(|(seen, _)| seen.total_cmp(&requested).is_eq())
         .unwrap_or(0);
-    sets.into_iter()
+    let (_, active) = sets
+        .into_iter()
         .nth(index)
-        .map(|(_, set)| set)
-        .ok_or(invalid("Config", "activeConfigSet"))
+        .ok_or(invalid("Config", "activeConfigSet"))?;
+    match active.failure {
+        Some(failure) => Err(failure),
+        None => Ok(active.set),
+    }
 }
 
-fn config_set(set: &Element) -> Result<ConfigSet, BuildError> {
-    let mut out = ConfigSet {
+/// Reads a config set. A block whose content is an element holds a Lua table, not text: PoB2
+/// fails building mods from it when it is enabled and the table has children.
+// Behaviour reference: src/Classes/ConfigTab.lua Load § CustomModifierBlock, BuildModList @ 0ed218c5
+fn config_set(element: &Element) -> Result<LoadedSet, BuildError> {
+    let mut set = ConfigSet {
         custom_mods: Vec::new(),
         ..ConfigSet::default()
     };
-    for child in elements(set) {
-        read_entry(child, &mut out)?;
+    let mut failure = None;
+    let mut opaque = Vec::new();
+    for child in elements(element) {
+        if child.name == "CustomModifierBlock" {
+            let (block, table) = custom_mod_block(child);
+            if block.enabled && table.is_some_and(|e| !e.children.is_empty()) {
+                failure.get_or_insert(invalid("CustomModifierBlock", "text"));
+            }
+            opaque.push(table.is_some());
+            set.custom_mods.push(block);
+        } else {
+            read_entry(child, &mut set)?;
+        }
     }
-    move_legacy_custom_mods(&mut out)?;
-    Ok(out)
+    let lone_text = matches!(opaque.as_slice(), [false]);
+    if let Some(moved) = move_legacy_custom_mods(&mut set, lone_text) {
+        failure.get_or_insert(moved);
+    }
+    Ok(LoadedSet { set, failure })
 }
 
-/// Reads an `Input`, `Placeholder` or `CustomModifierBlock` into `set`. As in PoB2, an entry with
+/// Reads an `Input` or `Placeholder` into `set`. As in PoB2, an entry with
 /// no name or no value is skipped, and one whose number Lua reads as nil removes the entry.
 // Behaviour reference: src/Classes/ConfigTab.lua Load § setInputAndPlaceholder @ 0ed218c5
 fn read_entry(entry: &Element, set: &mut ConfigSet) -> Result<(), BuildError> {
     let name = attr(entry, "name");
     let number = |element| lua_number(attr(entry, "number"), element, "number");
     match (entry.name.as_str(), name) {
-        ("CustomModifierBlock", _) => set.custom_mods.push(custom_mod_block(entry)?),
         ("Input", Some(name)) => {
             let value = if attr(entry, "number").is_some() {
                 number("Input")?.map(ConfigValue::Number)
@@ -228,47 +254,58 @@ fn title_case(text: &str) -> String {
     out
 }
 
-fn custom_mod_block(block: &Element) -> Result<CustomModBlock, BuildError> {
-    const BLOCK: &str = "CustomModifierBlock";
-    let enabled = attr(block, "enabled").is_none_or(|text| text == "true");
-    let text = match block.children.first() {
-        None => String::new(),
-        Some(Node::Text(text)) => text.clone(),
-        Some(Node::Element(_)) => return Err(invalid(BLOCK, "text")),
+/// A block, and the element PoB2 takes as its text when its first child is one (the block's
+/// `text` is then empty).
+fn custom_mod_block(block: &Element) -> (CustomModBlock, Option<&Element>) {
+    let (text, table) = match block.children.first() {
+        None => (String::new(), None),
+        Some(Node::Text(text)) => (text.clone(), None),
+        Some(Node::Element(element)) => (String::new(), Some(element)),
     };
-    Ok(CustomModBlock {
+    let block = CustomModBlock {
         title: attr(block, "title").unwrap_or("Default").to_owned(),
-        enabled,
+        enabled: attr(block, "enabled").is_none_or(|text| text == "true"),
         text,
-    })
+    };
+    (block, table)
 }
 
-/// Moves the legacy `customMods` input into the blocks, as PoB2 does on load: it replaces a
-/// lone blank block (whatever its title or state), and a set with no blocks gets a blank one.
-fn move_legacy_custom_mods(set: &mut ConfigSet) -> Result<(), BuildError> {
-    let legacy = match set.inputs.remove("customMods") {
-        None => String::new(),
-        Some(ConfigValue::Text(text)) => text,
-        // Lua's `false or ""` is "": a false legacy input is no text.
-        Some(ConfigValue::Boolean(false)) => String::new(),
-        Some(ConfigValue::Number(_) | ConfigValue::Boolean(true)) => {
-            return Err(invalid("Input", "customMods"));
-        }
-    };
+/// Moves the legacy `customMods` input into the blocks, as PoB2 does on load: it replaces no
+/// block or a lone blank text block (whatever its title or state), and is otherwise discarded; a
+/// set with no blocks gets a blank one. A number or `true` moved into a block is the error PoB2
+/// hits building mods from it, returned for the caller to raise if the set is active.
+// Behaviour reference: src/Classes/ConfigTab.lua Load § legacy migration @ 0ed218c5
+fn move_legacy_custom_mods(set: &mut ConfigSet, lone_text: bool) -> Option<BuildError> {
     let blank = match set.custom_mods.as_slice() {
         [] => true,
-        [only] => only.text.is_empty(),
+        [only] => lone_text && only.text.is_empty(),
         _ => false,
     };
-    if !legacy.is_empty() && blank {
-        set.custom_mods = vec![CustomModBlock {
-            text: legacy,
-            ..CustomModBlock::default()
-        }];
-    } else if set.custom_mods.is_empty() {
-        set.custom_mods.push(CustomModBlock::default());
+    let legacy = match set.inputs.remove("customMods") {
+        Some(ConfigValue::Text(text)) if !text.is_empty() => Some(Ok(text)),
+        Some(ConfigValue::Number(_) | ConfigValue::Boolean(true)) => Some(Err(())),
+        // Lua's `false or ""` is "": a false legacy input is no text.
+        Some(ConfigValue::Text(_) | ConfigValue::Boolean(false)) | None => None,
+    };
+    match legacy.filter(|_| blank) {
+        Some(Ok(text)) => {
+            set.custom_mods = vec![CustomModBlock {
+                text,
+                ..CustomModBlock::default()
+            }];
+            None
+        }
+        Some(Err(())) => {
+            set.custom_mods = vec![CustomModBlock::default()];
+            Some(invalid("Input", "customMods"))
+        }
+        None => {
+            if set.custom_mods.is_empty() {
+                set.custom_mods.push(CustomModBlock::default());
+            }
+            None
+        }
     }
-    Ok(())
 }
 
 /// Removes `^` + digit, then `^x` + six hex digits, each in one left-to-right pass (PoB2's
