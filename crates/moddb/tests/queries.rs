@@ -13,7 +13,7 @@ use tc_core::model::{
 use tc_moddb::calc::calc_val;
 use tc_moddb::{
     Combined, Error, KindFilter, ModLookup, Operation, Precision, QueryCfg, StoreClass, StoreId,
-    World,
+    TagProblem, World,
 };
 
 use StoreClass::{ModDb, ModList};
@@ -481,7 +481,7 @@ fn stat_gives_mana_for_a_nan_unreserved_mana() {
 #[test]
 fn queries_fail_closed_on_tags_and_more_than_eight_names() {
     let mut chain = Chain::new(&[ModDb]);
-    let tagged = r##"{"#1":{"type":"Condition","var":"X"},"flags":0,"keywordFlags":0,"name":"Life","type":"BASE","value":1}"##;
+    let tagged = r##"{"#1":{"type":"SkillName","skillName":"X"},"flags":0,"keywordFlags":0,"name":"Life","type":"BASE","value":1}"##;
     let tagged = Modifier::try_from(&canon::decode(tagged.as_bytes()).unwrap()).unwrap();
     chain.world.add_mod(chain.leaf(), tagged.clone()).unwrap();
     let has_mod = |names: &[&str]| {
@@ -489,9 +489,12 @@ fn queries_fail_closed_on_tags_and_more_than_eight_names() {
             .world
             .has_mod(chain.leaf(), ModKind::Base, &none(), &mod_names(names))
     };
-    assert_eq!(chain.sum(&none(), &["Life"]), Err(Error::TaggedMod));
+    let deferred = Err(Error::UnknownTag {
+        problem: TagProblem::Deferred,
+    });
+    assert_eq!(chain.sum(&none(), &["Life"]), deferred);
     let eval_mod = |modifier| chain.world.eval_mod(chain.leaf(), modifier, &none());
-    assert_eq!(eval_mod(&tagged), Err(Error::TaggedMod));
+    assert_eq!(eval_mod(&tagged), deferred.map(|_: f64| None));
     let untagged = new_mod("Life BASE 2");
     let want = Cow::Borrowed(&ModValue::Number(2.0));
     assert_eq!(eval_mod(&untagged), Ok(Some(want)));
