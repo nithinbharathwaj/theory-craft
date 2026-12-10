@@ -72,3 +72,17 @@ fn load_without_the_listed_files_throws_a_data_payload() {
         r#"{"source":"data","error":{"kind":"MissingFile","message":"constants file is missing"}}"#
     );
 }
+
+#[test]
+fn load_with_a_file_that_is_not_a_uint8_array_throws_not_bytes() {
+    let (manifest, files) = data_files();
+    let path = Manifest::parse(&manifest).unwrap().files.remove(0).path;
+    files.set(&JsValue::from_str(&path), &JsValue::from_str("text"));
+    let Err(thrown) = Engine::load(&manifest, &files) else {
+        panic!("loaded a string as a data file");
+    };
+    assert_eq!(
+        stringify(&thrown),
+        format!(r#"{{"source":"data","error":{{"kind":"NotBytes","path":"{path}"}}}}"#)
+    );
+}
