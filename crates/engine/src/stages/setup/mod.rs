@@ -4,6 +4,7 @@
 mod base;
 mod character;
 mod config;
+mod custom_mods;
 mod new_mod;
 mod resolve;
 mod tables;
@@ -12,14 +13,15 @@ mod tree;
 pub use resolve::{AllocatedNode, Setup, resolve};
 
 use tc_build::Build;
-use tc_core::RequestBudget;
 use tc_core::model::ActorLink;
+use tc_core::{ModSource, RequestBudget};
 use tc_data::GameData;
 use tc_moddb::Precision;
 
 use self::base::{BaseMods, ClassAttributes, Enemy, Level};
 use self::character::Character;
 use self::config::Config;
+use self::custom_mods::CustomMods;
 use self::tables::Tables;
 use self::tree::Tree;
 use crate::{ActorRef, CalcError, CheckpointId, PassEnv, PassKind, Schedule, Scope, Stage, State};
@@ -58,13 +60,19 @@ pub struct SetupStages<'d> {
     character: Character<'d>,
     enemy: Enemy<'d>,
     config: Config<'d>,
+    custom_mods: CustomMods<'d>,
     tree: Tree<'d>,
 }
 
 impl<'d> SetupStages<'d> {
-    /// The stages for `build`, resolved as `setup`, on `data`.
+    /// The stages for `build`, resolved as `setup`, on `data`, parsing mod lines with `source`.
     #[must_use]
-    pub fn new(build: &'d Build, data: &'d GameData, setup: &'d Setup<'d>) -> Self {
+    pub fn new(
+        build: &'d Build,
+        data: &'d GameData,
+        setup: &'d Setup<'d>,
+        source: &'d dyn ModSource,
+    ) -> Self {
         let tables = Tables::new(data);
         let defaults = data.config_defaults();
         Self {
@@ -89,6 +97,10 @@ impl<'d> SetupStages<'d> {
                 saved: &build.config,
                 defaults,
             },
+            custom_mods: CustomMods {
+                blocks: &build.config.custom_mods,
+                source,
+            },
             tree: Tree {
                 setup,
                 items: build.items.as_ref(),
@@ -96,15 +108,15 @@ impl<'d> SetupStages<'d> {
         }
     }
 
-    /// The setup schedule: one `main` pass on the main env running stages 1 to 7 and 9 of design note
-    /// 0003 §2, then the `SetupModDb` checkpoint for the player and the enemy.
+    /// The setup schedule: one `main` pass on the main env running stages 1 to 9 of design note 0003
+    /// §2, then the `SetupModDb` checkpoint for the player and the enemy.
     ///
     /// # Errors
     ///
     /// [`CalcError::BudgetExceeded`].
     pub fn schedule(&self, budget: &mut RequestBudget) -> Result<Schedule<'_>, CalcError> {
         let (player, enemy) = (ActorRef::Player, ActorRef::Enemy);
-        let steps: [(&dyn Stage, ActorRef); 9] = [
+        let steps: [(&dyn Stage, ActorRef); 10] = [
             (&self.class_attributes, player),
             (&self.base_mods, player),
             (&self.level, player),
@@ -113,6 +125,7 @@ impl<'d> SetupStages<'d> {
             (&self.enemy, enemy),
             (&self.config, player),
             (&self.config, enemy),
+            (&self.custom_mods, player),
             (&self.tree, player),
         ];
         let mut schedule = Schedule::new();

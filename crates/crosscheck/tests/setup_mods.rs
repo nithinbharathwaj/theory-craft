@@ -11,7 +11,7 @@ use std::sync::LazyLock;
 use tc_build::{Build, Limits};
 use tc_core::RequestBudget;
 use tc_core::canon::{self, CanonKey, CanonValue};
-use tc_crosscheck::data::load_dir;
+use tc_crosscheck::data::{load_dir, mod_source};
 use tc_crosscheck::setup_mods::{Difference, compare};
 use tc_data::GameData;
 use tc_engine::setup::{SetupStages, new_state, resolve};
@@ -45,7 +45,7 @@ fn differences(id: &str) -> Vec<(ActorRef, Difference)> {
     let build = Build::from_xml(&xml, &Limits::default()).unwrap();
     let mut budget = RequestBudget::default();
     let setup = resolve(&build, &DATA, &mut budget).unwrap();
-    let stages = SetupStages::new(&build, &DATA, &setup);
+    let stages = SetupStages::new(&build, &DATA, &setup, mod_source(&DATA));
     let schedule = stages.schedule(&mut budget).unwrap();
     let state = new_state(Precision::new(2).unwrap(), &mut budget).unwrap();
     let mut envs = Envs::new(state);
@@ -90,6 +90,33 @@ fn setup_matches_the_empty_build_goldens_byte_for_byte() {
         .iter()
         .flat_map(|class| [1, 50, 90].map(|level| format!("empty-{class}-l{level}")))
         .map(|id| (differences(&id), id))
+        .filter(|(differences, _)| !differences.is_empty())
+        .collect();
+    assert!(failed.is_empty(), "{failed:#?}");
+}
+
+#[test]
+fn setup_matches_the_custom_mod_goldens_byte_for_byte() {
+    let fixtures = [
+        "armour-warrior-l90",
+        "custom-attributes-huntress-l1",
+        "custom-defences-monk-l50",
+        "custom-mana-spirit-druid-l50",
+        "es-witch-l50",
+        "evasion-huntress-l90",
+        "int-mana-sorceress-l50",
+        "life-flat-warrior-l50",
+        "life-inc-warrior-l50",
+        "life-more-warrior-l50",
+        "resist-chaos-monk-l90",
+        "resist-elemental-ranger-l50",
+        "resist-max-mercenary-l90",
+        "resist-penalty-witch-l50",
+        "str-life-mercenary-l50",
+    ];
+    let failed: Vec<_> = fixtures
+        .iter()
+        .map(|id| (differences(id), id))
         .filter(|(differences, _)| !differences.is_empty())
         .collect();
     assert!(failed.is_empty(), "{failed:#?}");
