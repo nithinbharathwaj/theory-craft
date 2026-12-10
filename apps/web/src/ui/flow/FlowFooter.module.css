@@ -1,0 +1,101 @@
+.footer {
+  position: relative;
+  z-index: var(--tc-zIndex-sticky);
+  box-shadow: 0 -8px 24px rgb(0 0 0 / 0.36);
+  view-transition-name: flowfoot;
+}
+
+.footer::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 0;
+  height: var(--tc-borderWidth-hairline);
+  background: var(--tc-effect-gradient-hairline);
+}
+
+.inner {
+  display: flex;
+  align-items: center;
+  gap: var(--tc-space-3);
+  max-width: var(--tc-size-flowMax);
+  height: var(--tc-size-flowFooter);
+  margin: 0 auto;
+  padding: 0 var(--tc-space-6);
+}
+
+.summary {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: var(--tc-space-3);
+  min-width: 0;
+}
+
+.text {
+  min-width: 0;
+}
+
+.text p {
+  margin: 0;
+}
+
+.title {
+  overflow: hidden;
+  font-family: var(--tc-font-family-display), "Cinzel Fallback";
+  font-size: var(--tc-font-size-lg);
+  font-weight: var(--tc-font-weight-semibold);
+  line-height: 20px;
+  letter-spacing: var(--tc-font-letterSpacing-display);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.primary,
+.back {
+  display: contents;
+}
+
+@media (max-width: 767px) {
+  .inner {
+    height: auto;
+    min-height: 64px;
+    padding: var(--tc-space-2) var(--tc-space-4)
+      calc(var(--tc-space-2) + env(safe-area-inset-bottom));
+  }
+
+  .summary {
+    display: none;
+  }
+
+  .back button {
+    width: var(--tc-size-control-touch);
+    padding: 0;
+  }
+
+  .backText {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .primary {
+    display: grid;
+    flex: 1;
+  }
+}
+
+@media (forced-colors: active) {
+  .footer {
+    border-top: 1px solid CanvasText;
+    box-shadow: none;
+  }
+
+  .footer::before {
+    display: none;
+  }
+}
