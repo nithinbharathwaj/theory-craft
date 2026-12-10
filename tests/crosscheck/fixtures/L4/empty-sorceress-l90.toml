@@ -1,0 +1,19 @@
+schema = "fixture-l4.v1"
+id = "empty-sorceress-l90"
+description = "Level 90 Sorceress with no ascendancy, tree nodes, config, items or skills"
+mechanics = []
+attribution = ""
+items = []
+skills = []
+
+[character]
+class = "Sorceress"
+ascendancy = ""
+level = 90
+
+[tree]
+nodes = []
+
+[config]
+custom_mods = ""
+input = {}
