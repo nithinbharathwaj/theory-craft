@@ -8,6 +8,7 @@
   min-width: var(--tc-size-sidebarMin);
   max-width: var(--tc-size-sidebarMax);
   height: calc(100vh - var(--tc-size-topbar) - var(--tc-size-statusbar));
+  view-transition-name: sidebar;
 }
 
 .sidebar::after {
