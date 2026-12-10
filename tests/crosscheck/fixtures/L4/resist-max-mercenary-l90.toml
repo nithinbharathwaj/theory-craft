@@ -1,0 +1,21 @@
+# Maximum resistances and the cap: cold and chaos are pushed over their maximum,
+# which single-element, all-elemental and chaos maximum mods raise. Control: empty-mercenary-l90.
+schema = "fixture-l4.v1"
+id = "resist-max-mercenary-l90"
+description = "Level 90 Mercenary with capped cold and chaos resistance and raised maximums"
+mechanics = ["resist.max", "resist.chaos"]
+attribution = ""
+items = []
+skills = []
+character = { class = "Mercenary", ascendancy = "", level = 90 }
+tree = { nodes = [] }
+
+[config]
+custom_mods = """
++150% to Cold Resistance
++90% to Chaos Resistance
++3% to maximum Cold Resistance
++1% to all maximum Elemental Resistances
++2% to maximum Chaos Resistance
+"""
+input = {}

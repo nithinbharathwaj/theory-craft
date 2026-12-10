@@ -1,0 +1,17 @@
+# Intelligence grants Mana: +50 Intelligence raises Int, and the attribute stage adds
+# the Intelligence Mana BASE mod. Control: empty-sorceress-l50.
+schema = "fixture-l4.v1"
+id = "int-mana-sorceress-l50"
+description = "Level 50 Sorceress with +50 to Intelligence"
+mechanics = ["attribute.flat", "mana.from_intelligence"]
+attribution = ""
+items = []
+skills = []
+character = { class = "Sorceress", ascendancy = "", level = 50 }
+tree = { nodes = [] }
+
+[config]
+custom_mods = """
++50 to Intelligence
+"""
+input = {}

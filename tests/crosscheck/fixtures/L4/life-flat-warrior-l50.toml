@@ -1,0 +1,17 @@
+# Flat maximum Life from a custom mod: a Life BASE mod on top of the class and
+# level base. Control: empty-warrior-l50.
+schema = "fixture-l4.v1"
+id = "life-flat-warrior-l50"
+description = "Level 50 Warrior with +50 to maximum Life"
+mechanics = ["life.flat"]
+attribution = ""
+items = []
+skills = []
+character = { class = "Warrior", ascendancy = "", level = 50 }
+tree = { nodes = [] }
+
+[config]
+custom_mods = """
++50 to maximum Life
+"""
+input = {}
