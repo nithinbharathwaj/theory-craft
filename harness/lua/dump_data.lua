@@ -16,7 +16,11 @@
 -- stat line: list, extra, combined), modList, modKey, unknown, extra, keystoneMod, and `options`
 -- (the same stat fields for each switchable or attribute option). `modList` is a mod list, so it
 -- is sorted by canonical encoding (crosscheck.md §3.5). `linkedId`, `sd`, the per-line `mods` and
--- each parser result keep PoB's order: they are order-significant sequences.
+-- each parser result keep PoB's order: they are order-significant sequences. `linkedId` comes from
+-- `pairs()` over the integer-keyed node table, which LuaJIT at the pin hashes by value, so its order
+-- is fixed for a fixed insertion order.
+--
+-- Spec: crosscheck.md §15 (the normative description of these files).
 
 require("boot")
 local canon = require("lib.canon")
@@ -201,7 +205,7 @@ end
 flush(#ids)
 
 write_json("manifest.json", {
-	schema = "dump-data.v0",
+	schema = "dump-data-manifest.v0",
 	tree_version = TREE_VERSION,
 	counts = { nodes = #ids, classes = #sorted_keys(classes) },
 	files = files,
