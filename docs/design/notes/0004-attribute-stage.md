@@ -1,0 +1,79 @@
+# 0004 · Attribute stage (M1-18)
+
+- Status: proposed with the implementation (first commit of M1-18).
+- Task: PLAN M1-18 (consumed by M1-19, M1-20, M3-04)
+- Binding: ADR-0001 §4 and §5, `docs/standards/{rust,architecture}.md`, design notes 0002 and
+  0003
+
+## 1. Behaviour reference (PoB @ 0ed218c5)
+
+`calcs.perform` calls `doActorAttribsConditions(env, env.player)` (`CalcPerform.lua:1863`) after
+the keystones, the minion setup and the flasks and charms, none of which M1 sets up (setup reports
+`items`, `skills` and `tree.keystones`). The function (`:264-530`) sets loadout and main-skill
+conditions, then `calculateAttributes` (`:233-262`), `TotalAttr`, `Devotion` and `Tribute`, the
+attribute bonuses, `calcBuffRadius` (`:203-232`) for Presence and Surrounded, and the
+`EnemyInPresence` and `Surrounded` conditions. No later code writes the attribute outputs. Done
+is slice `M1-18`: `Str`, `Dex`, `Int`, `LowestAttribute`, `TotalAttr` and both radii exact,
+`Devotion`, `Tribute` and the radii in metres present, `PresenceMod`, `SurroundedMod` and
+`Minion` absent, on its 46 fixtures.
+
+## 2. Stage
+
+One stage, `perform.attributes` (`perform::Attributes`), in `PerformStages`' attributes slot:
+`perform.attributes|player|MeleeUnarmedPlayer|-|main|1`, the first perform step after setup. It
+declares `OutFamily::Attributes` and writes, in PoB's order:
+
+1. conditions `OffHandIsEmpty`, `Unarmed` and `Unencumbered` (§3);
+2. **two evaluations** of the attributes (`ATTRIBUTE_EVALUATIONS`): each writes `Str`, `Dex` and
+   `Int` (`max(round(calcLib.val), 0)`), each before the next is read, so `PerStat` tags see it;
+   then `LowestAttribute` and the twelve attribute conditions, true or false. Mods tagged with a
+   condition count from the second evaluation, whose values are the results;
+3. `TotalAttr`, `Devotion`, `Tribute`;
+4. mods `Life`, `Accuracy` and `Mana` `BASE` with sources `Strength`, `Dexterity` and
+   `Intelligence`, unless their flags turn them off; Accuracy per Dex is `DexAccBonusOverride`
+   or `data.misc.AccuracyPerDexBase` from `tc-data`;
+5. `PresenceRadius`, `PresenceRadiusMetres`, the `Surrounded` pair, and each `…Mod` ratio only
+   when it is not exactly 1 (NaN for a base of 0, as in PoB);
+6. conditions `EnemyInPresence` and `Surrounded`.
+
+The double evaluation is a repeated step inside the one invocation, not a repeated invocation:
+PoB repeats only `calculateAttributes`, and the checkpoint map row's stage list is
+`perform.attributes` once. Its attribution stays `coupled` (design note 0002 §9): PoB has no
+call between the attributes and `calcs.defence`.
+
+## 3. Conditions the stage cannot decide yet
+
+- **Loadout.** M1 equips nothing (setup reports `items`), so the main hand is PoB's unarmed data
+  (`type = "None"`) and there is no off hand or gloves: exactly the three conditions of §2.1.
+- **Main skill (`mode_combat`, read from the `Combat` condition).** `AttackedRecently`,
+  `HitRecently` and 16 more come from the main skill's flags and types, which skill setup (M3-04)
+  models. The ailment conditions (`CanInflictScorch`, `…Brittle`, `…Sap`) and the exposure
+  conditions (`mode_effective`, `CanApply…Exposure` with their `FLAG` mods) are set when the
+  actor's own mods decide them; otherwise they depend on the main skill's cfg or mod lists.
+- **Undecided conditions are not set.** After the stage, if any mod of the actor or its enemy has
+  a `Condition` or `ActorCondition` tag that reads one, the stage reports
+  `Unsupported { mechanic: "perform.main_skill_conditions" }` once. No M1 fixture has such a tag,
+  so the slice stays diagnostic-free. The scan charges a `ModEvals` per mod before reading it.
+- **Shrines and `Gigantic`** add mods the stage does not model: any of their flags reports
+  `perform.shrines`.
+
+## 4. Arithmetic
+
+`calcLib.val` is `tc_moddb::calc::calc_val`; `round` and `math.max` are `pob_math`'s. PoB writes
+the radius and area scalings inline as `base * (1 + inc / 100) * more`, left to right, which
+differs in the last bit from `calcLib`'s order: `Scaler::apply_left_to_right` is that rule's one
+function. An `OVERRIDE` that is not a number or a numeral string is
+`CalcError::NotANumber`, where PoB raises a Lua error.
+
+## 5. Tests
+
+- **Unit** (`crates/engine/tests/attributes.rs`): the second evaluation counts a mod tagged with
+  a first-evaluation condition and a third would not; rounding and the floor at 0; each bonus
+  flag; the radius ratio, override and NaN; the distance conditions; loadout, exposure, shrine
+  and undecided-read diagnostics; `NotANumber`; the scan's budget.
+- **Slice** (`crates/crosscheck/tests/m1_slices.rs`): setup, this stage, stubs for pools,
+  resistances and base defences, and the projection at `AfterDefence`, on every `M1-18` fixture;
+  every slice key compared exactly (0 ULP), every absent key absent, no diagnostic. M1-19 and
+  M1-20 replace the stubs and add their slices.
+- **Instances:** the `checkpoint_map.toml` instance test is unchanged: the stage keeps the id
+  and slot its row names.
