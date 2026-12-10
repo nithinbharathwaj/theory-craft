@@ -12,7 +12,7 @@ use std::borrow::Cow;
 use tc_core::model::{
     ActorConditionTag, ActorLink, Amount, ConditionTag, Fallback, Limit, LimitMode, ModValue,
     Modifier, MultiplierTag, MultiplierThresholdTag, Number, OneOrList, OutputName, PerStatTag,
-    PercentStatTag, StatAmount, StatThresholdTag, TableKey, Tag, TagKind, VarId,
+    PercentStatTag, RawTag, StatAmount, StatThresholdTag, TableKey, Tag, TagKind, VarId,
 };
 
 use crate::store::Map;
@@ -103,6 +103,33 @@ pub(crate) fn evaluate<'m>(
     }
 }
 
+/// Every tag type a branch of PoB's `EvalMod` names, in source order.
+// Behaviour reference: Classes/ModStore.lua ModStoreClass:EvalMod (`tag.type == …`, lines
+// 496-1037) @ 0ed218c5
+const EVAL_MOD_TAG_TYPES: [&str; 21] = [
+    "Multiplier",
+    "MultiplierThreshold",
+    "PerStat",
+    "PercentStat",
+    "StatThreshold",
+    "DistanceRamp",
+    "Limit",
+    "Condition",
+    "ActorCondition",
+    "ItemCondition",
+    "SocketedIn",
+    "SkillName",
+    "SkillId",
+    "SkillPart",
+    "SkillType",
+    "GemTag",
+    "BaseFlag",
+    "SlotName",
+    "ModFlagOr",
+    "KeywordFlagAnd",
+    "MonsterTag",
+];
+
 /// One tag kind's step of `EvalMod`.
 trait Rule {
     /// The value after this tag, or `None` when the tag drops the mod (PoB's `return`).
@@ -113,10 +140,10 @@ trait Rule {
     ) -> Result<Option<Cow<'m, ModValue>>, Error>;
 }
 
-/// The rule for a tag's kind. A tag whose type PoB does not know has none: no branch of
-/// `EvalMod`'s `elseif` chain matches it, so it leaves the value as it is. Every type `EvalMod`
-/// handles is a PoB tag type, which the model never classifies as unrecognised (pinned by a test
-/// against `EvalMod`'s list). Any other raw tag is an error.
+/// The rule for a tag's kind. A tag whose type no branch of `EvalMod`'s `elseif` chain names has
+/// none, so it leaves the value as it is: a type PoB does not know, which the model never confuses
+/// with a type in [`EVAL_MOD_TAG_TYPES`] (pinned by a test), or a deferred kind outside that
+/// list. A deferred kind `EvalMod` handles, or a tag whose fields do not fit, is an error.
 fn rule(kind: &TagKind) -> Result<Option<&dyn Rule>, Error> {
     Ok(Some(match kind {
         TagKind::Condition(tag) => tag,
@@ -129,12 +156,21 @@ fn rule(kind: &TagKind) -> Result<Option<&dyn Rule>, Error> {
         TagKind::Unknown(raw) => {
             let problem = match raw.reason {
                 Fallback::UnrecognisedType => return Ok(None),
+                Fallback::Deferred if !handled_by_eval_mod(raw) => return Ok(None),
                 Fallback::Deferred => TagProblem::Deferred,
                 Fallback::UnexpectedShape { .. } => TagProblem::UnexpectedShape,
             };
             return Err(Error::UnknownTag { problem });
         }
     }))
+}
+
+/// Whether a raw tag's `type` is one `EvalMod` names.
+fn handled_by_eval_mod(raw: &RawTag) -> bool {
+    matches!(
+        raw.table.get(&TableKey::Str("type".into())),
+        Some(ModValue::Str(kind)) if EVAL_MOD_TAG_TYPES.contains(&&**kind)
+    )
 }
 
 /// What a tag reads from: the evaluating store (PoB's `self`) and its actor, the query's cfg,
@@ -533,4 +569,54 @@ fn stat_limit(scope: &Scope<'_>, limit: Option<&Limit>, mult: &mut f64) -> Resul
         LimitMode::Cap | LimitMode::NegTotal => LimitMode::Cap,
     };
     Ok(limited(mult, amount, mode))
+}
+
+#[cfg(test)]
+mod tests {
+    use tc_core::canon;
+
+    use super::*;
+
+    #[test]
+    fn model_never_classifies_a_type_eval_mod_handles_as_unrecognised() {
+        for kind in EVAL_MOD_TAG_TYPES {
+            let tag = format!(r#"{{"type":"{kind}"}}"#);
+            let json = format!(
+                r##"{{"#1":{tag},"flags":0,"keywordFlags":0,"name":"Life","type":"BASE","value":1}}"##
+            );
+            let modifier = Modifier::try_from(&canon::decode(json.as_bytes()).unwrap()).unwrap();
+            let reason = match &modifier.tags[0].kind {
+                TagKind::Unknown(raw) => Some(&raw.reason),
+                _ => None,
+            };
+            assert_ne!(reason, Some(&Fallback::UnrecognisedType), "{kind}");
+        }
+    }
+
+    #[test]
+    #[ignore = "needs the PoB checkout: cargo xtask pob fetch"]
+    fn eval_mod_tag_types_match_the_pinned_pob_source() {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let lock: toml::Table = std::fs::read_to_string(root.join("harness/pob.lock.toml"))
+            .unwrap()
+            .parse()
+            .unwrap();
+        let commit = lock["commit"].as_str().unwrap();
+        let path = format!(".cache/pob/{commit}/src/Classes/ModStore.lua");
+        let source = std::fs::read_to_string(root.join(path)).unwrap();
+        let start = source.find("function ModStoreClass:EvalMod(").unwrap();
+        let body = &source[start..];
+        let body = &body[..body[1..]
+            .find("\nfunction ")
+            .map_or(body.len(), |end| end + 1)];
+        let marker = "tag.type == \"";
+        let found: Vec<&str> = body
+            .match_indices(marker)
+            .map(|(at, _)| {
+                let rest = &body[at + marker.len()..];
+                &rest[..rest.find('"').unwrap()]
+            })
+            .collect();
+        assert_eq!(found, EVAL_MOD_TAG_TYPES);
+    }
 }
