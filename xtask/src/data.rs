@@ -26,6 +26,11 @@ const GENERATED_PREFIX: &str = "pob-";
 /// `harness/pob.lock.toml`.
 pub fn regen(root: &Path) -> Result<()> {
     let generated = generate(root)?;
+    let paths = generated
+        .files
+        .iter()
+        .map(|(name, bytes)| Ok((file_path(name)?, bytes)))
+        .collect::<Result<Vec<_>>>()?;
     let data = root.join(DATA_ROOT);
     for name in generated_dirs(&data)? {
         let dir = data.join(&name);
@@ -33,8 +38,8 @@ pub fn regen(root: &Path) -> Result<()> {
     }
     let dir = data.join(&generated.name);
     fs::create_dir_all(&dir).with_context(|| format!("creating {}", dir.display()))?;
-    for (name, bytes) in &generated.files {
-        let path = dir.join(file_path(name)?);
+    for (path, bytes) in paths {
+        let path = dir.join(path);
         if let Some(parent) = path.parent() {
             fs::create_dir_all(parent).with_context(|| format!("creating {}", parent.display()))?;
         }
@@ -153,7 +158,9 @@ fn read_files(dir: &Path, prefix: &str, files: &mut BTreeMap<String, Vec<u8>>) -
         let name = format!("{prefix}{name}");
         let kind = entry.file_type()?;
         if kind.is_dir() && prefix.is_empty() {
+            let before = files.len();
             read_files(&entry.path(), &format!("{name}/"), files)?;
+            ensure!(files.len() > before, "{name} is an empty directory");
             continue;
         }
         ensure!(kind.is_file(), "{name} is not a regular file");
@@ -244,7 +251,7 @@ mod tests {
     #[test]
     fn check_committed_data_unlike_the_dump_fails() {
         type Edit = fn(&Path);
-        let edits: [(&str, Edit); 7] = [
+        let edits: [(&str, Edit); 8] = [
             ("changed file", |dir| {
                 fs::write(dir.join("manifest.json"), "{}").unwrap()
             }),
@@ -256,6 +263,9 @@ mod tests {
             }),
             ("extra file in a subdirectory", |dir| {
                 fs::write(dir.join("oracle/x.json"), "{}").unwrap()
+            }),
+            ("empty subdirectory", |dir| {
+                fs::create_dir(dir.join("stray")).unwrap()
             }),
             ("nested subdirectory", |dir| {
                 fs::create_dir_all(dir.join("oracle/x")).unwrap()

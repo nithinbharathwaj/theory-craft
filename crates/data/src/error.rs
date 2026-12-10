@@ -104,6 +104,9 @@ pub enum RecordProblem {
     /// A required field is absent.
     #[error("missing field")]
     MissingField,
+    /// A field the record does not have.
+    #[error("unexpected field")]
+    UnexpectedField,
     /// A field holds the wrong kind of value.
     #[error("wrong value type")]
     WrongType,
