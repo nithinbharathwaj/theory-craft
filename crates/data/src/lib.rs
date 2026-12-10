@@ -5,8 +5,10 @@
 //! alike. The directory's [`Manifest`] lists each file under a content-addressed name with its
 //! sha256 and record count, and the loader checks the bytes against it (ADR-0002 §2, §5).
 //!
-//! Each file holds canon documents (`docs/design/crosscheck.md` §3), one record per line. Classes
-//! load into typed values; the other tables stay canon values until a consumer needs them typed.
+//! Each file holds canon documents (`docs/design/crosscheck.md` §3), one record per line. Nodes
+//! and classes load into typed values, with every node mod converted to a
+//! [`Modifier`](tc_core::model::Modifier); the other tables stay canon values until a consumer
+//! needs them typed.
 
 #![deny(clippy::indexing_slicing)]
 
@@ -21,4 +23,4 @@ pub use class::{Ascendancy, Attributes, Class};
 pub use error::{Counted, Error, ManifestProblem, RecordProblem};
 pub use game_data::GameData;
 pub use manifest::{Counts, FileEntry, FileName, MAX_MANIFEST_BYTES, Manifest, SCHEMA};
-pub use node::NodeId;
+pub use node::{Node, NodeId, NodeKind, NodeOption, NodeOptions};
