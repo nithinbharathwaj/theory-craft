@@ -1,0 +1,287 @@
+# Every mechanic an L4 fixture names, the task that implements it, and its cases: each fixture
+# that names it, with a control fixture whose PoB output differs (PLAN M1-16). The checker of
+# PLAN M5-01 extends the file with the discovery manifest and the entry statuses.
+# xtask/tests/fixture_slices.rs checks it against the fixtures and their goldens.
+schema = "mechanics.v1"
+
+[[mechanic]]
+id = "projection.hand_tables"
+description = "The nested /MainHand and /OffHand tables of a dual-wield attack"
+task = "M1-03"
+cases = [
+  { fixture = "proj-dual-wield-warrior-l50", control = "empty-warrior-l50" },
+]
+
+[[mechanic]]
+id = "projection.skill_dps"
+description = "The /SkillDPS collection of skills in Full DPS"
+task = "M1-03"
+cases = [
+  { fixture = "proj-dual-wield-warrior-l50", control = "empty-warrior-l50" },
+  { fixture = "proj-two-skill-sorceress-l50", control = "empty-sorceress-l50" },
+]
+
+[[mechanic]]
+id = "character.base"
+description = "Class base attributes and the per-level Life and Mana of an empty build"
+task = "M1-17"
+cases = [
+  { fixture = "empty-druid-l1", control = "empty-huntress-l1" },
+  { fixture = "empty-druid-l50", control = "empty-druid-l1" },
+  { fixture = "empty-druid-l90", control = "empty-druid-l1" },
+  { fixture = "empty-huntress-l1", control = "empty-mercenary-l1" },
+  { fixture = "empty-huntress-l50", control = "empty-huntress-l1" },
+  { fixture = "empty-huntress-l90", control = "empty-huntress-l1" },
+  { fixture = "empty-mercenary-l1", control = "empty-monk-l1" },
+  { fixture = "empty-mercenary-l50", control = "empty-mercenary-l1" },
+  { fixture = "empty-mercenary-l90", control = "empty-mercenary-l1" },
+  { fixture = "empty-monk-l1", control = "empty-ranger-l1" },
+  { fixture = "empty-monk-l50", control = "empty-monk-l1" },
+  { fixture = "empty-monk-l90", control = "empty-monk-l1" },
+  { fixture = "empty-ranger-l1", control = "empty-sorceress-l1" },
+  { fixture = "empty-ranger-l50", control = "empty-ranger-l1" },
+  { fixture = "empty-ranger-l90", control = "empty-ranger-l1" },
+  { fixture = "empty-sorceress-l1", control = "empty-warrior-l1" },
+  { fixture = "empty-sorceress-l50", control = "empty-sorceress-l1" },
+  { fixture = "empty-sorceress-l90", control = "empty-sorceress-l1" },
+  { fixture = "empty-warrior-l1", control = "empty-witch-l1" },
+  { fixture = "empty-warrior-l50", control = "empty-warrior-l1" },
+  { fixture = "empty-warrior-l90", control = "empty-warrior-l1" },
+  { fixture = "empty-witch-l1", control = "empty-druid-l1" },
+  { fixture = "empty-witch-l50", control = "empty-witch-l1" },
+  { fixture = "empty-witch-l90", control = "empty-witch-l1" },
+]
+
+[[mechanic]]
+id = "config.custom_mods"
+description = "Several mechanics in one custom mod block"
+task = "M1-17"
+cases = [
+  { fixture = "custom-attributes-huntress-l1", control = "empty-huntress-l1" },
+  { fixture = "custom-defences-monk-l50", control = "empty-monk-l50" },
+  { fixture = "custom-mana-spirit-druid-l50", control = "empty-druid-l50" },
+]
+
+[[mechanic]]
+id = "tree.attribute_nodes"
+description = "Attribute tree nodes, which PoB sets to Strength when no attribute was chosen"
+task = "M1-17"
+cases = [
+  { fixture = "tree-chaos-druid-l90", control = "empty-druid-l90" },
+  { fixture = "tree-life-witch-l90", control = "empty-witch-l90" },
+]
+
+[[mechanic]]
+id = "tree.node_mods"
+description = "Mods of allocated tree nodes"
+task = "M1-17"
+cases = [
+  { fixture = "tree-armour-evasion-mercenary-l50", control = "empty-mercenary-l50" },
+  { fixture = "tree-armour-warrior-l50", control = "empty-warrior-l50" },
+  { fixture = "tree-chaos-druid-l90", control = "empty-druid-l90" },
+  { fixture = "tree-es-witch-l50", control = "empty-witch-l50" },
+  { fixture = "tree-evasion-ranger-l50", control = "empty-ranger-l50" },
+  { fixture = "tree-life-witch-l90", control = "empty-witch-l90" },
+  { fixture = "tree-resist-sorceress-l90", control = "empty-sorceress-l90" },
+]
+
+[[mechanic]]
+id = "attribute.flat"
+description = "Flat Strength, Dexterity and Intelligence"
+task = "M1-18"
+cases = [
+  { fixture = "custom-attributes-huntress-l1", control = "empty-huntress-l1" },
+  { fixture = "int-mana-sorceress-l50", control = "empty-sorceress-l50" },
+  { fixture = "str-life-mercenary-l50", control = "empty-mercenary-l50" },
+  { fixture = "tree-armour-warrior-l50", control = "empty-warrior-l50" },
+  { fixture = "tree-resist-sorceress-l90", control = "empty-sorceress-l90" },
+]
+
+[[mechanic]]
+id = "life.from_strength"
+description = "Life granted by Strength"
+task = "M1-18"
+cases = [
+  { fixture = "custom-attributes-huntress-l1", control = "empty-huntress-l1" },
+  { fixture = "str-life-mercenary-l50", control = "empty-mercenary-l50" },
+  { fixture = "tree-armour-warrior-l50", control = "empty-warrior-l50" },
+  { fixture = "tree-chaos-druid-l90", control = "empty-druid-l90" },
+  { fixture = "tree-life-witch-l90", control = "empty-witch-l90" },
+]
+
+[[mechanic]]
+id = "mana.from_intelligence"
+description = "Mana granted by Intelligence"
+task = "M1-18"
+cases = [
+  { fixture = "custom-attributes-huntress-l1", control = "empty-huntress-l1" },
+  { fixture = "int-mana-sorceress-l50", control = "empty-sorceress-l50" },
+  { fixture = "tree-resist-sorceress-l90", control = "empty-sorceress-l90" },
+]
+
+[[mechanic]]
+id = "life.flat"
+description = "Flat maximum Life"
+task = "M1-19"
+cases = [
+  { fixture = "life-flat-warrior-l50", control = "empty-warrior-l50" },
+  { fixture = "life-inc-warrior-l50", control = "life-flat-warrior-l50" },
+  { fixture = "life-more-warrior-l50", control = "life-inc-warrior-l50" },
+  { fixture = "tree-life-witch-l90", control = "empty-witch-l90" },
+]
+
+[[mechanic]]
+id = "life.inc"
+description = "Increased and reduced maximum Life"
+task = "M1-19"
+cases = [
+  { fixture = "life-inc-warrior-l50", control = "life-flat-warrior-l50" },
+  { fixture = "life-more-warrior-l50", control = "life-inc-warrior-l50" },
+]
+
+[[mechanic]]
+id = "life.more"
+description = "More maximum Life"
+task = "M1-19"
+cases = [
+  { fixture = "life-more-warrior-l50", control = "life-inc-warrior-l50" },
+]
+
+[[mechanic]]
+id = "mana.flat"
+description = "Flat maximum Mana"
+task = "M1-19"
+cases = [
+  { fixture = "custom-mana-spirit-druid-l50", control = "empty-druid-l50" },
+]
+
+[[mechanic]]
+id = "mana.inc"
+description = "Increased maximum Mana"
+task = "M1-19"
+cases = [
+  { fixture = "custom-mana-spirit-druid-l50", control = "empty-druid-l50" },
+]
+
+[[mechanic]]
+id = "spirit.flat"
+description = "Flat Spirit"
+task = "M1-19"
+cases = [
+  { fixture = "custom-mana-spirit-druid-l50", control = "empty-druid-l50" },
+]
+
+[[mechanic]]
+id = "spirit.inc"
+description = "Increased Spirit"
+task = "M1-19"
+cases = [
+  { fixture = "custom-mana-spirit-druid-l50", control = "empty-druid-l50" },
+]
+
+[[mechanic]]
+id = "armour.flat"
+description = "Flat Armour"
+task = "M1-20"
+cases = [
+  { fixture = "armour-warrior-l90", control = "empty-warrior-l90" },
+  { fixture = "custom-defences-monk-l50", control = "empty-monk-l50" },
+  { fixture = "tree-armour-evasion-mercenary-l50", control = "empty-mercenary-l50" },
+  { fixture = "tree-armour-warrior-l50", control = "empty-warrior-l50" },
+]
+
+[[mechanic]]
+id = "armour.inc"
+description = "Increased Armour"
+task = "M1-20"
+cases = [
+  { fixture = "armour-warrior-l90", control = "empty-warrior-l90" },
+  { fixture = "custom-defences-monk-l50", control = "empty-monk-l50" },
+  { fixture = "tree-armour-evasion-mercenary-l50", control = "empty-mercenary-l50" },
+  { fixture = "tree-armour-warrior-l50", control = "empty-warrior-l50" },
+]
+
+[[mechanic]]
+id = "armour.more"
+description = "More Armour"
+task = "M1-20"
+cases = [
+  { fixture = "custom-defences-monk-l50", control = "empty-monk-l50" },
+]
+
+[[mechanic]]
+id = "energy_shield.flat"
+description = "Flat maximum Energy Shield"
+task = "M1-20"
+cases = [
+  { fixture = "custom-defences-monk-l50", control = "empty-monk-l50" },
+  { fixture = "es-witch-l50", control = "empty-witch-l50" },
+  { fixture = "tree-es-witch-l50", control = "empty-witch-l50" },
+]
+
+[[mechanic]]
+id = "energy_shield.inc"
+description = "Increased maximum Energy Shield"
+task = "M1-20"
+cases = [
+  { fixture = "custom-defences-monk-l50", control = "empty-monk-l50" },
+  { fixture = "es-witch-l50", control = "empty-witch-l50" },
+  { fixture = "tree-es-witch-l50", control = "empty-witch-l50" },
+]
+
+[[mechanic]]
+id = "evasion.flat"
+description = "Flat Evasion Rating"
+task = "M1-20"
+cases = [
+  { fixture = "custom-defences-monk-l50", control = "empty-monk-l50" },
+  { fixture = "evasion-huntress-l90", control = "empty-huntress-l90" },
+  { fixture = "tree-armour-evasion-mercenary-l50", control = "empty-mercenary-l50" },
+  { fixture = "tree-evasion-ranger-l50", control = "empty-ranger-l50" },
+]
+
+[[mechanic]]
+id = "evasion.inc"
+description = "Increased Evasion Rating"
+task = "M1-20"
+cases = [
+  { fixture = "evasion-huntress-l90", control = "empty-huntress-l90" },
+  { fixture = "tree-armour-evasion-mercenary-l50", control = "empty-mercenary-l50" },
+  { fixture = "tree-evasion-ranger-l50", control = "empty-ranger-l50" },
+]
+
+[[mechanic]]
+id = "resist.chaos"
+description = "Chaos resistance"
+task = "M1-20"
+cases = [
+  { fixture = "resist-chaos-monk-l90", control = "empty-monk-l90" },
+  { fixture = "resist-max-mercenary-l90", control = "empty-mercenary-l90" },
+  { fixture = "tree-chaos-druid-l90", control = "empty-druid-l90" },
+]
+
+[[mechanic]]
+id = "resist.elemental"
+description = "Fire, cold and lightning resistance, single and all-elemental"
+task = "M1-20"
+cases = [
+  { fixture = "resist-elemental-ranger-l50", control = "empty-ranger-l50" },
+  { fixture = "resist-penalty-witch-l50", control = "empty-witch-l50" },
+  { fixture = "tree-resist-sorceress-l90", control = "empty-sorceress-l90" },
+]
+
+[[mechanic]]
+id = "resist.max"
+description = "Maximum resistances and resistance over the cap"
+task = "M1-20"
+cases = [
+  { fixture = "resist-max-mercenary-l90", control = "empty-mercenary-l90" },
+]
+
+[[mechanic]]
+id = "resist.penalty"
+description = "The elemental resistance penalty config option"
+task = "M1-20"
+cases = [
+  { fixture = "resist-penalty-witch-l50", control = "empty-witch-l50" },
+]

@@ -272,6 +272,12 @@ all in place.
 - **Acceptance:** `empty-warrior-l1` and `empty-sorceress-l90` produce `build.xml`, `golden.json`
   and a layered `mods.json`, all valid against their schemas. Owns examples `fixture-l4` and
   `golden-build`.
+- **Follow-ups** (not part of this task):
+  - `golden.lua` cannot encode `/ReqStrItem`, `/ReqDexItem` and `/ReqIntItem` (crosscheck §5.1):
+    harness v1 fails on any build whose item or gem has an attribute requirement. Before the first
+    such fixture (M2-32 gear, M3 gems), the golden writer projects each to an identity (its source
+    kind plus the item slot or gem id) or excludes it explicitly. No task owns the stage that writes
+    them, the attribute-requirement block of `calcs.perform` (`CalcPerform.lua:1884–1985`).
 
 ### M0-11 · Reproducibility checker and producer manifest · **Done** (#75–#77)
 
@@ -686,7 +692,7 @@ M0-16 is independent.
   validation fixtures has a matching engine instance with the same key. Owns example
   `checkpoint-map`.
 
-### M1-16 · M1 fixtures and slices
+### M1-16 · M1 fixtures and slices · **Done** (#TBD)
 
 - **Deps:** impl M0-10. **Size:** M.
 - **Scope:**
