@@ -1,0 +1,11 @@
+# Every producer of a committed or compared artefact (docs/design/crosscheck.md §10). The schema
+# and its checker arrive with PLAN M0-11; until then this file lists producers in the §10 form.
+
+schema = "producers.v1"
+
+[[producer]]
+name = "gen_l0"
+kind = "container"
+script = "gen_l0"
+outputs = [".cache/harness/gen_l0/"]
+since = "M1-06"
