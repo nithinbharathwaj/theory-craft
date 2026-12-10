@@ -167,6 +167,11 @@ medallion) with `radius.sm` hover wells and a 2px `border.accent` left rule on t
 typeahead, Esc to close and focus returned to the trigger. Destructive items sit last, after a
 divider, in `status.negative` with an icon.
 
+**`ui/Menu` (M1):** a ghost button with `aria-haspopup="menu"`, `aria-expanded` and `aria-controls`.
+Opening moves focus to the first item. Arrow keys wrap; Home, End and typeahead (first letter)
+move too. Esc closes and returns focus to the button; Tab or a press outside closes without moving
+focus. A loading or error message shows as an `aria-disabled` menu item, which focus skips.
+
 ### Dialog
 
 - Centred, 560px default width (or 720px), `effect.glass.float` (fallback `surface.overlay`), 1px
@@ -602,8 +607,19 @@ Opened with `Ctrl K` / `⌘ K`, or from the top bar. It searches everything and 
 **M1 scope (2.1):** the palette ships before the tree, so in M1 it searches three groups:
 Commands, Examples (the bundled fixtures: "Open example: Mercenary", context "Level 90"), and
 Classes ("New Witch build", context the class's ascendancies; it opens `/new/ascendancy?class=…`).
+The M1 commands are New build, Import build and About.
 With an empty query it shows the commands, the examples and three classes. The top bar's
 "Search" button opens it, with its `Ctrl K` Kbd visible on wide layouts.
+
+**M1 behaviour:**
+
+- It is portalled to `body` and makes the rest of the page `inert` while open.
+- The dialog handles keys across its whole surface, and a pointer press keeps focus in the input.
+- The `Esc` Kbd is also a pointer-only close button (`tabIndex` −1, "Close").
+- No results: "No matches for “{q}”. Try a class, an example or a command."
+- A failed example opens an error toast titled "Couldn't open the example". Its body is the
+  [import](screens/import.md#copy) error copy, or "Something went wrong while opening it. Try
+  again or reload the page." for an unexpected error.
 
 **Built-in commands:**
 

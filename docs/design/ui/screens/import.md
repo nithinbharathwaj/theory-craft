@@ -68,7 +68,9 @@ first. The Panel loses its border and padding (the form sits directly on the pag
    code detected" or "XML detected". There is no import yet.
 2. **Import** (button or `Ctrl Enter`). The button enters its loading state and the box goes read-only.
    Steps show inline under the button as a three-step list: "Decoding" → "Reading build" →
-   "Calculating", each with a check when done.
+   "Calculating". Until the engine is ready the list shows only "Loading engine". The steps carry
+   no checks while the list is `aria-busy`; all three are checked together on success. A failure
+   removes the list. Per-stage progress waits on engine progress events.
 3. **Success.**
    - The app navigates to `/b/:id/tree` (or `/b/:id` in M1), and the build is saved to the library.
    - A toast says "Imported Lightning Deadeye".
@@ -82,6 +84,7 @@ first. The Panel loses its border and padding (the form sits directly on the pag
 |---|---|
 | **Engine loading** (first visit) | Paste works. The Import button shows "Import build" with a loading spinner and the tooltip "Loading the calculation engine…". Clicking queues the import, which then runs automatically. |
 | **Arrived with text** (pasted on Start) | The code area is filled and the detected-format caption shows. Focus is on Import build, so `Enter` imports. |
+| **File too large** | A dropped or opened file over 16 MiB is refused before it is read, with the "too large" copy ("over 16 MB"). |
 | **Error** | A banner with a specific message (see Copy), plus the action **Copy error details** for bug reports. |
 | **Partial engine support** | Import succeeds. The warning toast is shown, and the build opens with diagnostics populated. Import never fails just because a mechanic is unsupported. |
 | **Assets missing** | The background is the fallback constellation. There is no message here. |

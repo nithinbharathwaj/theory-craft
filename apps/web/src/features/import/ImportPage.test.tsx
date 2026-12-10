@@ -109,7 +109,9 @@ describe("ImportPage", () => {
   });
 
   it("imports a picked example as a build code", async () => {
-    const samples = [{ id: "witch", label: "Witch example", code: "eJxS" }];
+    const samples = [
+      { id: "witch", label: "Witch example", code: "eJxS", className: "Witch", level: 50 },
+    ];
     vi.spyOn(globalThis, "fetch").mockResolvedValue(Response.json(samples));
     const { builds, calculate } = recordingCalculate();
     renderImportPage(fakeEngine({ calculate }));

@@ -2,7 +2,15 @@ import { z } from "zod";
 
 import { dataUrl } from "../../engine/dataUrl.ts";
 
-const SamplesSchema = z.array(z.object({ id: z.string(), label: z.string(), code: z.string() }));
+const SamplesSchema = z.array(
+  z.object({
+    id: z.string(),
+    label: z.string(),
+    code: z.string(),
+    className: z.string(),
+    level: z.number().int(),
+  }),
+);
 
 export type Sample = z.infer<typeof SamplesSchema>[number];
 
