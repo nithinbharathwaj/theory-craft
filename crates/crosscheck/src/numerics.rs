@@ -1,6 +1,7 @@
 //! The L0 numerics runner (docs/design/crosscheck.md §8.1): evaluates corpus cases with
 //! `tc_core::calc::pob_math` and scores typed results per function. Eval kind `l0-numerics`
-//! scores the Lua primitives and operators, `l0-helpers` PoB's own helpers.
+//! scores the Lua primitives and operators, `pairs` order included, `l0-helpers` PoB's own
+//! helpers.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
@@ -9,6 +10,7 @@ use std::path::Path;
 use serde::Deserialize;
 use tc_core::calc::pob_math::helpers;
 use tc_core::calc::pob_math::lua::{self, Conversion, Radix, Scalar};
+use tc_core::calc::pob_math::lua_table::LuaTable;
 
 use crate::compare::ulp_distance;
 
@@ -603,6 +605,10 @@ fn evaluate(function: &str, args: &[Typed]) -> Option<Option<Vec<Typed>>> {
         "bit.bor" => bits(|a, b| a | b),
         "bit.bxor" => bits(|a, b| a ^ b),
         "tonumber" => Some(tonumber(args)),
+        "pairs" => Some(match args {
+            [Typed::Str(ops)] => pairs_order(ops),
+            _ => None,
+        }),
         "tostring" => Some(match args {
             [Typed::F64(x)] | [Typed::F64(x), _] => Some(vec![Typed::Str(lua::tostring(*x))]),
             _ => None,
@@ -650,6 +656,28 @@ fn evaluate_helper(function: &str, args: &[Typed]) -> Option<Option<Vec<Typed>>>
         "triangular" => Some(single(args).and_then(|n| num(helpers::triangular(n)))),
         _ => None,
     }
+}
+
+/// The `pairs` case of `ops`: its stores applied to a fresh table, `k` storing `true` and `!k`
+/// storing `nil`, then the keys in `pairs()` order and those of its `copyTable` copy.
+fn pairs_order(ops: &str) -> Option<Vec<Typed>> {
+    let mut table = LuaTable::new();
+    for op in ops.split(' ').filter(|op| !op.is_empty()) {
+        match op.strip_prefix('!') {
+            Some(key) => table.store_nil(key.parse().ok()?),
+            None => table.insert(op.parse().ok()?),
+        }
+        .ok()?;
+    }
+    let copy = table.copied().ok()?;
+    let joined = |table: &LuaTable| {
+        table
+            .keys()
+            .map(|key| key.to_string())
+            .collect::<Vec<_>>()
+            .join(" ")
+    };
+    Some(vec![Typed::Str(joined(&table)), Typed::Str(joined(&copy))])
 }
 
 /// `(x)`, `(x, nil)` or `(x, y)`, as `x` and the optional `y`.
@@ -857,6 +885,36 @@ mod tests {
         ] {
             let case = helper_case(function, &args, MINUS_2);
             assert_eq!(score(&case, &[]), Verdict::Fail(None), "{function}({args})");
+        }
+    }
+
+    fn pairs_case(ops: &str, order: &str, copied: &str) -> Case {
+        helper_case(
+            "pairs",
+            &format!(r#"{{"t":"str","v":"{ops}"}}"#),
+            &format!(r#"{{"t":"str","v":"{order}"}},{{"t":"str","v":"{copied}"}}"#),
+        )
+    }
+
+    // Orders from the harness LuaJIT.
+    #[test]
+    fn score_pairs_passes_luajit_order_and_fails_another() {
+        let exact = pairs_case("54447 4203 9485", "4203 54447 9485", "54447 4203 9485");
+        assert_eq!(score(&exact, &[]), Verdict::Exact);
+        let cleared = pairs_case("1 !1 !2", "", "");
+        assert_eq!(score(&cleared, &[]), Verdict::Exact);
+        let sorted = pairs_case("54447 4203 9485", "4203 9485 54447", "54447 4203 9485");
+        assert_eq!(score(&sorted, &[]), Verdict::Fail(None));
+    }
+
+    #[test]
+    fn score_pairs_rejects_malformed_stores() {
+        for ops in ["x", "!", "1.5", "2147483648"] {
+            assert_eq!(
+                score(&pairs_case(ops, "", ""), &[]),
+                Verdict::Fail(None),
+                "{ops}"
+            );
         }
     }
 
