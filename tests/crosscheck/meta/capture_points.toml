@@ -1,0 +1,75 @@
+# PoB capture points (docs/design/crosscheck.md §7.1): where the `trace` script snapshots each
+# actor's output. `call` points sit at the entry or exit of a call through PoB's calcs table.
+# calcs.initEnv and the entry of calcs.perform come before any output exists, so in trace.v1 they
+# yield no instance; initEnv.exit is listed for the state captures of trace v2 (§7.4).
+schema = "capture-points.v1"
+
+[[point]]
+id = "initEnv.exit"
+kind = "call"
+fn = "calcs.initEnv"
+when = "exit"
+state = ["output"]
+
+[[point]]
+id = "perform.exit"
+kind = "call"
+fn = "calcs.perform"
+when = "exit"
+state = ["output"]
+
+[[point]]
+id = "defence.entry"
+kind = "call"
+fn = "calcs.defence"
+when = "entry"
+state = ["output"]
+
+[[point]]
+id = "defence.exit"
+kind = "call"
+fn = "calcs.defence"
+when = "exit"
+state = ["output"]
+
+[[point]]
+id = "buildDefenceEstimations.entry"
+kind = "call"
+fn = "calcs.buildDefenceEstimations"
+when = "entry"
+state = ["output"]
+
+[[point]]
+id = "buildDefenceEstimations.exit"
+kind = "call"
+fn = "calcs.buildDefenceEstimations"
+when = "exit"
+state = ["output"]
+
+[[point]]
+id = "triggers.entry"
+kind = "call"
+fn = "calcs.triggers"
+when = "entry"
+state = ["output"]
+
+[[point]]
+id = "triggers.exit"
+kind = "call"
+fn = "calcs.triggers"
+when = "exit"
+state = ["output"]
+
+[[point]]
+id = "offence.entry"
+kind = "call"
+fn = "calcs.offence"
+when = "entry"
+state = ["output"]
+
+[[point]]
+id = "offence.exit"
+kind = "call"
+fn = "calcs.offence"
+when = "exit"
+state = ["output"]

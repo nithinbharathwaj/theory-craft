@@ -30,6 +30,10 @@ pub struct Script {
     /// the script may write under.
     #[serde(default)]
     outputs: Vec<String>,
+    /// Batch only: files of `tests/crosscheck/meta/` staged for the script as JSON
+    /// (`/in/meta/<stem>.json`), each validated against the schema its `schema` field names.
+    #[serde(default)]
+    meta: Vec<String>,
 }
 
 /// The allowlist, relative to the repository root.
@@ -52,6 +56,11 @@ impl Script {
     /// lie under.
     pub fn outputs(&self) -> &[String] {
         &self.outputs
+    }
+
+    /// The files of `tests/crosscheck/meta/` the script reads, by file name.
+    pub fn meta(&self) -> &[String] {
+        &self.meta
     }
 
     /// Whether the script takes exactly one argument, an L4 fixture.
@@ -132,9 +141,16 @@ impl Allowlist {
                 _ => {}
             }
             ensure!(
-                script.kind == Kind::Batch || script.outputs.is_empty(),
-                "{name}: outputs are for batch scripts"
+                script.kind == Kind::Batch || (script.outputs.is_empty() && script.meta.is_empty()),
+                "{name}: outputs and meta are for batch scripts"
             );
+            for file in &script.meta {
+                let stem = file.strip_suffix(".toml").filter(|stem| is_id(stem));
+                ensure!(
+                    stem.is_some(),
+                    "{name}: meta {file:?} is not a TOML file name of the form <id>.toml"
+                );
+            }
             for prefix in &script.outputs {
                 check_path(prefix).with_context(|| format!("{name}: outputs"))?;
                 ensure!(
@@ -340,6 +356,23 @@ mod tests {
             "kind = \"batch\"\noutputs = [\".cache/harness\"]",
             "kind = \"batch\"\noutputs = [\".cache/staged/a\"]",
             "kind = \"batch\"\noutputs = [\"tests/crosscheck/golden\"]",
+        ] {
+            let text = format!("[scripts.o]\nargs = []\n{bad}\n");
+            assert!(Allowlist::parse(&text).is_err(), "{bad}");
+        }
+    }
+
+    #[test]
+    fn meta_files_are_batch_only_toml_file_names() {
+        let ok = "[scripts.b]\nkind = \"batch\"\nargs = []\nmeta = [\"capture_points.toml\"]\n";
+        let ok = Allowlist::parse(ok).unwrap();
+        assert_eq!(ok.scripts["b"].meta(), ["capture_points.toml"]);
+        for bad in [
+            "kind = \"live\"\nmeta = [\"a.toml\"]",
+            "kind = \"batch\"\nmeta = [\"a.json\"]",
+            "kind = \"batch\"\nmeta = [\"../a.toml\"]",
+            "kind = \"batch\"\nmeta = [\"sub/a.toml\"]",
+            "kind = \"batch\"\nmeta = [\".toml\"]",
         ] {
             let text = format!("[scripts.o]\nargs = []\n{bad}\n");
             assert!(Allowlist::parse(&text).is_err(), "{bad}");
