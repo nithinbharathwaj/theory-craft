@@ -1,0 +1,27 @@
+.tag {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--tc-space-1);
+  min-height: 20px;
+  padding: 0 var(--tc-space-2);
+  border-radius: var(--tc-radius-xs);
+  font-size: var(--tc-font-size-xs);
+  font-weight: var(--tc-font-weight-semibold);
+  white-space: nowrap;
+}
+
+.info {
+  color: var(--tc-color-status-info);
+  background: var(--tc-color-status-infoBg);
+}
+
+.warning {
+  color: var(--tc-color-status-warning);
+  background: var(--tc-color-status-warningBg);
+}
+
+@media (forced-colors: active) {
+  .tag {
+    border: var(--tc-borderWidth-hairline) solid CanvasText;
+  }
+}
