@@ -9,6 +9,8 @@ mod relay;
 pub mod scripts;
 mod staging;
 
+pub(crate) use output::{check_destination, create_parents};
+
 use std::fs;
 use std::io;
 use std::os::unix::fs::PermissionsExt;
