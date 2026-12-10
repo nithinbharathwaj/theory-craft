@@ -1,6 +1,6 @@
 //! `cargo xtask crosscheck regen --level L4`: runs the `golden` script for every active L4
-//! fixture, validates its outputs, copies them into the goldens and rewrites the manifest
-//! (docs/design/crosscheck.md §5.4).
+//! fixture, then `crosscheck install --level L4`, which validates its outputs and copies them into
+//! the goldens, and `crosscheck manifest` (docs/design/crosscheck.md §5.4).
 
 use std::collections::BTreeSet;
 use std::fs::{self, File, OpenOptions};
@@ -47,24 +47,35 @@ impl Expected {
     }
 }
 
-/// Regenerates the L4 goldens of the repository at `root`.
+/// Regenerates the L4 goldens of the repository at `root`: clears the `golden` cache, runs the
+/// `golden` script once per active L4 fixture, then installs the outputs and rewrites the manifest.
 pub(super) fn run(root: &Path) -> Result<()> {
     let root = &root
         .canonicalize()
         .context("resolving the repository root")?;
-    let inventory = Inventory::load(root)?;
-    let ids = inventory.active_l4();
     let cache = root.join(CACHE);
     if cache.exists() {
         fs::remove_dir_all(&cache).with_context(|| format!("clearing {CACHE}"))?;
     }
-    for id in &ids {
+    for id in Inventory::load(root)?.active_l4() {
         harness::run(root, "golden", &[&format!("L4/{id}.toml")])
             .with_context(|| format!("running golden for {id}"))?;
     }
+    install_from_cache(root)?;
+    manifest::write(root)
+}
+
+/// Validates the `golden` outputs in the cache of every active L4 fixture and installs them
+/// under `tests/crosscheck/golden/L4/` (§5.4 steps 2 and 3); writes nothing if any fails.
+pub(super) fn install_from_cache(root: &Path) -> Result<()> {
+    let root = &root
+        .canonicalize()
+        .context("resolving the repository root")?;
+    let inventory = Inventory::load(root)?;
+    let cache = root.join(CACHE);
     let expected = Expected::load(root)?;
     let mut checked = Vec::new();
-    for id in &ids {
+    for id in inventory.active_l4() {
         let files = check(
             &cache.join("L4").join(id),
             "build.xml.txt",
@@ -73,10 +84,9 @@ pub(super) fn run(root: &Path) -> Result<()> {
             &expected,
         )
         .with_context(|| format!("golden outputs of {id}"))?;
-        checked.push((*id, files));
+        checked.push((id, files));
     }
-    install(root, &checked)?;
-    manifest::write(root)
+    install(root, &checked)
 }
 
 /// The input hash (§4.1) of the active L4 fixture `id`.
@@ -474,6 +484,78 @@ mod tests {
             assert!(!target.join("golden.json").exists(), "{case}");
             assert!(dest.join("retired-l1").exists(), "{case}");
         }
+    }
+
+    /// A repository root holding the committed pin, schemas, L4 fixtures and inventory, with the
+    /// committed goldens as the `golden` cache output.
+    fn repo_with_cached_goldens() -> TempDir {
+        let real = root().canonicalize().unwrap();
+        let dir = TempDir::new().unwrap();
+        let copy = |from: &Path, to: &Path| {
+            fs::create_dir_all(to.parent().unwrap()).unwrap();
+            fs::copy(from, to).unwrap();
+        };
+        for rel in [
+            "harness/pob.lock.toml",
+            "tests/crosscheck/fixtures-inventory/fixtures.toml",
+        ] {
+            copy(&real.join(rel), &dir.path().join(rel));
+        }
+        for sub in ["tests/crosscheck/schema", "tests/crosscheck/fixtures/L4"] {
+            for entry in fs::read_dir(real.join(sub)).unwrap() {
+                let entry = entry.unwrap();
+                copy(&entry.path(), &dir.path().join(sub).join(entry.file_name()));
+            }
+        }
+        for id in Inventory::load(&real).unwrap().active_l4() {
+            for name in NAMES {
+                let cached = if name == "build.xml" {
+                    "build.xml.txt"
+                } else {
+                    name
+                };
+                let from = real.join(GOLDEN_DIR).join("L4").join(id).join(name);
+                copy(
+                    &from,
+                    &dir.path().join(CACHE).join("L4").join(id).join(cached),
+                );
+            }
+        }
+        dir
+    }
+
+    #[test]
+    fn install_from_cache_installs_every_active_fixture() {
+        let dir = repo_with_cached_goldens();
+        install_from_cache(dir.path()).unwrap();
+        let real = root().canonicalize().unwrap();
+        for id in Inventory::load(&real).unwrap().active_l4() {
+            for name in NAMES {
+                let rel = format!("{GOLDEN_DIR}/L4/{id}/{name}");
+                assert_eq!(
+                    fs::read(dir.path().join(&rel)).unwrap(),
+                    fs::read(real.join(&rel)).unwrap()
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn install_from_cache_with_an_invalid_second_fixture_writes_nothing() {
+        let dir = repo_with_cached_goldens();
+        let real = root().canonicalize().unwrap();
+        let inventory = Inventory::load(&real).unwrap();
+        let ids: Vec<&str> = inventory.active_l4().into_iter().collect();
+        let golden = dir
+            .path()
+            .join(CACHE)
+            .join("L4")
+            .join(ids[1])
+            .join("golden.json");
+        fs::write(&golden, "{}").unwrap();
+        let err = install_from_cache(dir.path()).unwrap_err();
+        assert!(format!("{err:#}").contains(ids[1]), "{err:#}");
+        assert!(!dir.path().join(GOLDEN_DIR).exists());
     }
 
     #[test]
