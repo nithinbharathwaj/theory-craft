@@ -1,0 +1,20 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "l1-parse.v1: PoB's parse of one mod line (docs/design/crosscheck.md §8.3)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["id", "line", "origin", "mods", "extra", "special_pattern", "form"],
+  "properties": {
+    "id": { "type": "string", "pattern": "^[0-9a-f]{40}$" },
+    "line": { "type": "string" },
+    "origin": {
+      "type": "array", "minItems": 1, "uniqueItems": true,
+      "items": { "enum": ["modcache", "tree", "unique", "itemmod", "gem", "fixture"] }
+    },
+    "mods": { "oneOf": [{ "type": "array", "items": { "type": "object" } }, { "type": "null" }] },
+    "extra": { "type": ["string", "null"] },
+    "special_pattern": { "type": ["string", "null"] },
+    "form": { "type": ["string", "null"] },
+    "order_dependent": { "const": true }
+  }
+}
