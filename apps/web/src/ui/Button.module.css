@@ -209,12 +209,12 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .button {
+  :root:not([data-motion]) .button {
     --press: 1;
     --nudge: 0px;
   }
 
-  .primary::after {
+  :root:not([data-motion]) .primary::after {
     display: none;
   }
 }

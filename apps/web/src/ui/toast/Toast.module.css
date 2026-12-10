@@ -4,6 +4,7 @@
   bottom: calc(var(--tc-size-statusbar) + var(--tc-space-4));
   z-index: var(--tc-zIndex-toast);
   width: min(360px, 100% - 32px);
+  pointer-events: none;
 }
 
 .list {
@@ -19,7 +20,18 @@
   padding: var(--tc-space-3) var(--tc-space-3) var(--tc-space-3) 14px;
   border: var(--tc-borderWidth-hairline) solid var(--tc-color-border-default);
   border-radius: calc(var(--tc-radius-md) + 2px);
+  pointer-events: auto;
   animation: toast-in var(--tc-motion-duration-moderate) var(--tc-motion-easing-glide) both;
+}
+
+.collapsed {
+  padding-block: var(--tc-space-1);
+  opacity: 0.85;
+}
+
+.collapsed .body,
+.collapsed .text > button {
+  display: none;
 }
 
 .leaving {
@@ -87,7 +99,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .toast:not(.leaving) {
+  :root:not([data-motion]) .toast:not(.leaving) {
     animation: toast-fade-in var(--tc-motion-duration-fast) linear both;
   }
 }

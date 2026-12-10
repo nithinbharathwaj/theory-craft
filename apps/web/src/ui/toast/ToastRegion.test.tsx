@@ -19,6 +19,10 @@ function advance(ms: number) {
   });
 }
 
+function titles() {
+  return screen.getAllByRole("listitem").map((item) => item.querySelector("p")?.textContent);
+}
+
 const SAVED: ToastInput = { tone: "success", title: "Build saved" };
 
 describe("ToastRegion", () => {
@@ -92,16 +96,76 @@ describe("ToastRegion", () => {
     expect(screen.queryByRole(role)).not.toBeInTheDocument();
   });
 
-  it("keeps only the newest 3 toasts", () => {
+  it("evicts the oldest auto-dismissing toast past 3, never a warning or error", () => {
+    setup(
+      { tone: "warning", title: "One" },
+      { tone: "success", title: "Two" },
+      { tone: "error", title: "Three" },
+      { tone: "info", title: "Four" },
+    );
+
+    expect(titles()).toEqual(["One", "Three", "Four"]);
+  });
+
+  it("collapses older persistent toasts instead of dropping them", () => {
     setup(
       ...["One", "Two", "Three", "Four"].map((title): ToastInput => ({ tone: "warning", title })),
     );
 
-    expect(screen.getAllByRole("status").map((t) => t.querySelector("p")?.textContent)).toEqual([
-      "Two",
-      "Three",
-      "Four",
+    expect(titles()).toEqual(["One", "Two", "Three", "Four"]);
+    expect(screen.getAllByRole("status").map((t) => t.className.includes("collapsed"))).toEqual([
+      true,
+      false,
+      false,
+      false,
     ]);
+  });
+
+  it("never evicts the toast that has focus", () => {
+    const store = setup(
+      { tone: "success", title: "One" },
+      { tone: "success", title: "Two" },
+      { tone: "success", title: "Three" },
+    );
+    act(() => {
+      screen.getAllByRole("button", { name: "Dismiss notification" })[0]?.focus();
+    });
+
+    act(() => {
+      store.getState().push({ tone: "success", title: "Four" });
+    });
+
+    expect(titles()).toEqual(["One", "Three", "Four"]);
+  });
+
+  it("keeps the region and its polite list in the page while empty", () => {
+    setup();
+
+    const region = screen.getByRole("region", { name: "Notifications" });
+    expect(region.querySelector("ol")).toHaveAttribute("aria-live", "polite");
+  });
+
+  it.each([
+    ["the previous toast", 2, "Dismiss notification"],
+    ["the main content", 1, "main"],
+  ])("moves focus to %s when a toast is closed from the keyboard", (_name, count, expected) => {
+    render(<main id="main" tabIndex={-1} aria-label="main" />);
+    setup(
+      ...["One", "Two"].slice(0, count).map((title): ToastInput => ({ tone: "warning", title })),
+    );
+    const close = screen.getAllByRole("button", { name: "Dismiss notification" }).at(-1);
+    act(() => {
+      close?.focus();
+    });
+
+    fireEvent.click(close ?? document.body);
+
+    expect(document.activeElement).not.toBe(close);
+    expect(document.activeElement).toBe(
+      expected === "main"
+        ? screen.getByRole("main")
+        : screen.getAllByRole("button", { name: "Dismiss notification" })[0],
+    );
   });
 
   it("runs the action and closes the toast", () => {
@@ -112,6 +176,6 @@ describe("ToastRegion", () => {
     advance(EXIT_MS);
 
     expect(onAction).toHaveBeenCalledOnce();
-    expect(screen.queryByRole("region", { name: "Notifications" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("status")).not.toBeInTheDocument();
   });
 });
