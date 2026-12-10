@@ -2,11 +2,121 @@
 schema = "fixtures.v1"
 
 [[fixture]]
+id = "empty-druid-l1"
+level = "L4"
+status = "active"
+
+[[fixture]]
+id = "empty-druid-l50"
+level = "L4"
+status = "active"
+
+[[fixture]]
+id = "empty-druid-l90"
+level = "L4"
+status = "active"
+
+[[fixture]]
+id = "empty-huntress-l1"
+level = "L4"
+status = "active"
+
+[[fixture]]
+id = "empty-huntress-l50"
+level = "L4"
+status = "active"
+
+[[fixture]]
+id = "empty-huntress-l90"
+level = "L4"
+status = "active"
+
+[[fixture]]
+id = "empty-mercenary-l1"
+level = "L4"
+status = "active"
+
+[[fixture]]
+id = "empty-mercenary-l50"
+level = "L4"
+status = "active"
+
+[[fixture]]
+id = "empty-mercenary-l90"
+level = "L4"
+status = "active"
+
+[[fixture]]
+id = "empty-monk-l1"
+level = "L4"
+status = "active"
+
+[[fixture]]
+id = "empty-monk-l50"
+level = "L4"
+status = "active"
+
+[[fixture]]
+id = "empty-monk-l90"
+level = "L4"
+status = "active"
+
+[[fixture]]
+id = "empty-ranger-l1"
+level = "L4"
+status = "active"
+
+[[fixture]]
+id = "empty-ranger-l50"
+level = "L4"
+status = "active"
+
+[[fixture]]
+id = "empty-ranger-l90"
+level = "L4"
+status = "active"
+
+[[fixture]]
+id = "empty-sorceress-l1"
+level = "L4"
+status = "active"
+
+[[fixture]]
+id = "empty-sorceress-l50"
+level = "L4"
+status = "active"
+
+[[fixture]]
 id = "empty-sorceress-l90"
 level = "L4"
 status = "active"
 
 [[fixture]]
 id = "empty-warrior-l1"
+level = "L4"
+status = "active"
+
+[[fixture]]
+id = "empty-warrior-l50"
+level = "L4"
+status = "active"
+
+[[fixture]]
+id = "empty-warrior-l90"
+level = "L4"
+status = "active"
+
+[[fixture]]
+id = "empty-witch-l1"
+level = "L4"
+status = "active"
+
+[[fixture]]
+id = "empty-witch-l50"
+level = "L4"
+status = "active"
+
+[[fixture]]
+id = "empty-witch-l90"
 level = "L4"
 status = "active"

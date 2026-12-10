@@ -1,19 +1,13 @@
+# Class baseline: the Warrior at level 1 with nothing allocated, configured, equipped or
+# socketed. Exercises the class base attributes and the per-level Life and Mana, and is
+# the control for the mechanic fixtures of this class and level.
 schema = "fixture-l4.v1"
 id = "empty-warrior-l1"
 description = "Level 1 Warrior with no ascendancy, tree nodes, config, items or skills"
-mechanics = []
+mechanics = ["character.base"]
 attribution = ""
 items = []
 skills = []
-
-[character]
-class = "Warrior"
-ascendancy = ""
-level = 1
-
-[tree]
-nodes = []
-
-[config]
-custom_mods = ""
-input = {}
+character = { class = "Warrior", ascendancy = "", level = 1 }
+tree = { nodes = [] }
+config = { custom_mods = "", input = {} }

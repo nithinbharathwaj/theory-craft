@@ -219,6 +219,10 @@ local function paste_skills(skills)
 			error(format("skill %d: PoB read no gem from the paste", i))
 		end
 		pasted[i] = groups[#groups]
+		-- Behaviour reference: Classes/SkillsTab.lua SkillsTabClass (includeInFullDPS checkbox) @ 0ed218c5
+		if skill.full_dps then
+			pasted[i].includeInFullDPS = true
+		end
 		if skill.main then
 			if main then
 				error("more than one skill is main")

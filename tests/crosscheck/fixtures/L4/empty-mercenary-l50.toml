@@ -1,0 +1,13 @@
+# Class baseline: the Mercenary at level 50 with nothing allocated, configured, equipped or
+# socketed. Exercises the class base attributes and the per-level Life and Mana, and is
+# the control for the mechanic fixtures of this class and level.
+schema = "fixture-l4.v1"
+id = "empty-mercenary-l50"
+description = "Level 50 Mercenary with no ascendancy, tree nodes, config, items or skills"
+mechanics = ["character.base"]
+attribution = ""
+items = []
+skills = []
+character = { class = "Mercenary", ascendancy = "", level = 50 }
+tree = { nodes = [] }
+config = { custom_mods = "", input = {} }

@@ -123,6 +123,45 @@ local ok, plain, pinnacle = pcall(function()
 end)
 check("enemyIsBoss reaches the enemy's mods", ok and plain ~= pinnacle, "enemy mods " .. tostring(plain) .. " and " .. tostring(pinnacle))
 
+-- Regression test for configure()'s UpdateControls call: each kind of config control shows the
+-- fixture's value, not the value it held before, so the controls and the input never disagree.
+builds("config controls show the fixture's values", fixture(function(f)
+	f.config.input = { resistancePenalty = 0, enemyLevel = 70, conditionFullLife = true }
+end), function(name)
+	local controls = build.configTab.varControls
+	local penalty = controls.resistancePenalty:GetSelValueByKey("val")
+	check(name, penalty == 0, "resistancePenalty shows " .. tostring(penalty))
+	check(name, controls.enemyLevel.buf == "70", "enemyLevel shows " .. tostring(controls.enemyLevel.buf))
+	check(name, controls.conditionFullLife.state == true, "conditionFullLife is not checked")
+end)
+
+builds("config controls start at their defaults in a new build", fixture(), function(name)
+	local controls = build.configTab.varControls
+	local penalty = controls.resistancePenalty:GetSelValueByKey("val")
+	check(name, penalty == -60, "resistancePenalty shows " .. tostring(penalty))
+	check(name, controls.enemyLevel.buf == "", "enemyLevel shows " .. tostring(controls.enemyLevel.buf))
+	check(name, not controls.conditionFullLife.state, "conditionFullLife is checked")
+end)
+
+-- The names of the Full DPS entries, in PoB's order.
+local function skill_dps_names()
+	local names = {}
+	for i, entry in ipairs(build.calcsTab.mainOutput.SkillDPS or {}) do
+		names[i] = entry.name
+	end
+	return table.concat(names, ",")
+end
+
+builds("full_dps puts exactly the flagged groups in Full DPS", fixture(function(f)
+	f.character.class = "Sorceress"
+	f.skills = { { paste = "Spark 20/0  1", main = true, full_dps = true }, { paste = "Fireball 20/0  1" } }
+end), function(name)
+	local groups = build.skillsTab.socketGroupList
+	check(name, groups[1].includeInFullDPS == true, "Spark is not in Full DPS")
+	check(name, groups[2].includeInFullDPS == nil, "Fireball's flag is " .. tostring(groups[2].includeInFullDPS))
+	check(name, skill_dps_names() == "Spark", "SkillDPS holds " .. skill_dps_names())
+end)
+
 builds("an ascendancy fixture allocates exactly its listed nodes", fixture(function(f)
 	f.character.ascendancy = "Titan"
 	f.tree.nodes = { 29323, 24807, 38646 }
