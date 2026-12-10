@@ -219,8 +219,11 @@ impl State {
             .iter_mut()
             .find(|entry| entry.actor == actor)
             .ok_or(CalcError::UnknownActor { actor })?;
-        entry.stats.set(stat, value, budget)?;
         let output = OutputName::from_pob(stat.name());
+        if entry.stats.get(stat).is_none() {
+            budget.reserve_bytes(output.heap_bytes())?;
+        }
+        entry.stats.set(stat, value, budget)?;
         request(self.world.set_stat(entry.id, output, value, budget))
     }
 

@@ -26,6 +26,12 @@ macro_rules! opaque_name {
             pub fn pob_name(&self) -> &str {
                 &self.0
             }
+
+            /// The most heap bytes a new name owns: its shared string.
+            #[must_use]
+            pub fn heap_bytes(&self) -> usize {
+                super::heap::Heap::heap(self)
+            }
         }
     };
 }

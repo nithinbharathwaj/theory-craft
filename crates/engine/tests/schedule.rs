@@ -364,3 +364,48 @@ fn set_stat_mirrors_every_value_into_the_outputs_get_stat_reads() {
     let stats: Vec<_> = state.stats(ActorRef::Player).unwrap().iter().collect();
     assert_eq!(stats, [(LIFE, 3.0), (ORDER, 2.0)]);
 }
+
+#[test]
+fn query_meter_spends_only_mod_evaluations() {
+    let stage = toy("meter", &[], |ctx, _| {
+        ctx.query(|_, meter| Ok(meter.reserve_bytes(1)?))
+    });
+    let mut budget = RequestBudget::default();
+    let schedule = one_pass(&[&stage], &mut budget);
+    let mut state = state(&[ActorRef::Player], &mut budget);
+    let mut run = RequestBudget::default();
+    let err = schedule.run(&mut state, &mut run).unwrap_err();
+    assert!(matches!(
+        err,
+        CalcError::BudgetExceeded(exceeded)
+            if exceeded.counter == Counter::Memory && exceeded.stage == "meter"
+    ));
+    assert_eq!(run.used(Counter::Memory), 0);
+}
+
+#[test]
+fn add_mod_reserves_the_heap_of_the_mod_it_stores() {
+    let tagged = r##"{"#1":{"type":"Condition","varList":["Shocked","Chilled"]},"flags":0,"keywordFlags":0,"name":"Life","source":"Tree:1","type":"BASE","value":7}"##;
+    let modifier = decode(tagged);
+    #[expect(
+        clippy::redundant_clone,
+        reason = "a clone's lists have no spare capacity: its bound is what each run reserves"
+    )]
+    let heap = u64::try_from(modifier.clone().heap_bytes()).unwrap();
+    let stage = toy("grow", &[], move |ctx, _| {
+        ctx.add_mod(ActorRef::Player, modifier.clone())
+    });
+    let mut budget = RequestBudget::default();
+    let schedule = one_pass(&[&stage], &mut budget);
+    let mut state = state(&[ActorRef::Player], &mut budget);
+    let mut run = RequestBudget::default();
+    schedule.run(&mut state, &mut run).unwrap();
+    assert!(run.used(Counter::Memory) > heap);
+    let limits = BudgetLimits::default().with(Counter::Memory, heap - 1);
+    let err = schedule
+        .run(&mut state, &mut RequestBudget::new(limits))
+        .unwrap_err();
+    assert!(
+        matches!(err, CalcError::BudgetExceeded(exceeded) if exceeded.counter == Counter::Memory)
+    );
+}
