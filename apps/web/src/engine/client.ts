@@ -28,19 +28,23 @@ export interface EngineClientOptions {
 
 interface Generation {
   readonly handle: WorkerHandle;
-  readonly crashed: Promise<never>;
+  readonly lost: Promise<never>;
+  readonly lose: (reason: EngineError) => void;
+  idle: Promise<void>;
   info: Promise<EngineInfo> | undefined;
 }
 
 function spawnGeneration(spawn: () => WorkerHandle): Generation {
   const handle = spawn();
-  const crashed = new Promise<never>((_, reject) => {
-    handle.onCrash((cause) => {
-      reject(new EngineError({ source: "worker", kind: "crashed" }, { cause }));
-    });
+  let lose: (reason: EngineError) => void = () => undefined;
+  const lost = new Promise<never>((_, reject) => {
+    lose = reject;
   });
-  void crashed.catch(() => undefined);
-  return { handle, crashed, info: undefined };
+  void lost.catch(() => undefined);
+  handle.onCrash((cause) => {
+    lose(new EngineError({ source: "worker", kind: "crashed" }, { cause }));
+  });
+  return { handle, lost, lose, idle: Promise.resolve(), info: undefined };
 }
 
 function unwrap<T>(reply: unknown, schema: z.ZodType<T>): T {
@@ -65,8 +69,9 @@ export function createEngineClient({
 
   const generation = (): Generation => (current ??= spawnGeneration(spawn));
 
-  const restart = (failed: Generation): void => {
+  const restart = (failed: Generation, reason: EngineError): void => {
     if (current !== failed) return;
+    failed.lose(reason);
     failed.handle.terminate();
     restarts += 1;
     current = spawnGeneration(spawn);
@@ -77,25 +82,32 @@ export function createEngineClient({
     invoke: (api: Remote<EngineImpl>) => Promise<unknown>,
     schema: z.ZodType<T>,
   ): Promise<T> {
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const timedOut = new Promise<never>((_, reject) => {
-      timer = setTimeout(() => {
-        reject(new EngineError({ source: "worker", kind: "timeout" }));
-      }, timeoutMs);
+    const previous = gen.idle;
+    let release: () => void = () => undefined;
+    gen.idle = new Promise((resolve) => {
+      release = resolve;
     });
+    let timer: ReturnType<typeof setTimeout> | undefined;
     try {
-      return unwrap(await Promise.race([invoke(gen.handle.api), timedOut, gen.crashed]), schema);
+      await Promise.race([gen.lost, previous]);
+      const timedOut = new Promise<never>((_, reject) => {
+        timer = setTimeout(() => {
+          reject(new EngineError({ source: "worker", kind: "timeout" }));
+        }, timeoutMs);
+      });
+      return unwrap(await Promise.race([invoke(gen.handle.api), timedOut, gen.lost]), schema);
     } catch (err: unknown) {
-      if (err instanceof EngineError) {
-        if (err.failure.source === "worker" && err.failure.kind !== "invalid-response") {
-          restart(gen);
-        }
-        throw err;
+      const error =
+        err instanceof EngineError
+          ? err
+          : new EngineError({ source: "worker", kind: "crashed" }, { cause: err });
+      if (error.failure.source === "worker" && error.failure.kind !== "invalid-response") {
+        restart(gen, error);
       }
-      restart(gen);
-      throw new EngineError({ source: "worker", kind: "crashed" }, { cause: err });
+      throw error;
     } finally {
       clearTimeout(timer);
+      release();
     }
   }
 
