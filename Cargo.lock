@@ -1207,8 +1207,10 @@ version = "0.0.0"
 dependencies = [
  "insta",
  "serde_json",
+ "tc-build",
  "tc-core",
  "tc-crosscheck",
+ "tc-data",
  "tc-moddb",
  "thiserror",
  "toml",
