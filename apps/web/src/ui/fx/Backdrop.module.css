@@ -13,7 +13,6 @@
   position: absolute;
   border-radius: 50%;
   will-change: transform;
-  animation: 64s ease-in-out infinite alternate;
 }
 
 .ember {
@@ -22,7 +21,7 @@
   width: 80vmax;
   height: 80vmax;
   background: var(--tc-effect-aurora-ember);
-  animation-name: drift-ember;
+  animation: drift-ember 64s ease-in-out infinite alternate;
 }
 
 .arcane {
@@ -31,8 +30,7 @@
   width: 70vmax;
   height: 70vmax;
   background: var(--tc-effect-aurora-arcane);
-  animation-name: drift-arcane;
-  animation-duration: 80s;
+  animation: drift-arcane 80s ease-in-out infinite alternate;
 }
 
 .gold {
@@ -41,8 +39,7 @@
   width: 60vmax;
   height: 60vmax;
   background: var(--tc-effect-aurora-gold);
-  animation-name: drift-gold;
-  animation-duration: 72s;
+  animation: drift-gold 72s ease-in-out infinite alternate;
 }
 
 .noise {
