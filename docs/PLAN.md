@@ -348,7 +348,7 @@ all in place.
 - **Note:** three runs of the generator were byte-identical; `repro --producer gen_numerics` itself
   is proven in M0-11, once the checker exists.
 
-### M0-15 · Numerics B: Lua primitives in Rust and conformance · **Done** (#TBD)
+### M0-15 · Numerics B: Lua primitives in Rust and conformance · **Done** (#108–#115)
 
 - **Deps:** impl M0-14, M0-06. **Size:** M.
 - **Scope:**
@@ -622,7 +622,7 @@ M0-16 is independent.
   passes; eval kind `l0-moddb` added to `kinds.toml`; deps-check confirms `tc-core` depends on no
   `tc-` crate; a bench exists.
 
-### M1-10 · Data pipeline v0 · **Done** (#TBD)
+### M1-10 · Data pipeline v0 · **Done** (#103–#107)
 
 - **Deps:** impl M1-01, M1-02. **Size:** M.
 - **Scope:** `crates/datagen` and `crates/data`; `data/pob-0ed218c5/` with content-addressed file
