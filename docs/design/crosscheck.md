@@ -2075,9 +2075,10 @@ anyone trusts.
 ### 14.2 `crosscheck-gate` (`pull_request_target`; the default branch's workflow definition)
 
 `pull_request_target` always runs the workflow file from the default branch, so a PR cannot edit
-the gate that judges it. PR code runs in exactly two places: compiled in `build-candidate`, and
-executed inside a sandbox container in `collect`. Neither can reach the plan, the driver, other
-inputs or the artifact channel. Jobs, in order:
+the gate that judges it. PR code runs in exactly three places: compiled in `build-candidate`,
+executed inside a sandbox container in `collect`, and tested in `coverage-candidate`. None of them
+can reach the plan, the driver or other inputs, and none can change what the BASE jobs download.
+Jobs, in order:
 
 1. **`plan`** (BASE code only; `contents: read`). Checks out the **BASE** SHA and builds `xtask`
    from it. Records the run identity: repository, PR number, **head SHA**, **base SHA**, run id and
@@ -2086,6 +2087,8 @@ inputs or the artifact channel. Jobs, in order:
    approvals §14.3, PR size, `pob-bump` scope). **Selects the items and modes** for both named runs
    (§9.6), restricted to the protected inventory (§14.5). Stages their inputs and data directories.
    Uploads `plan.json` (identity, selection, sha256 of every staged file) and the staged inputs.
+   A guard failure fails this job, so no status is published; until approvals exist (PLAN M0-21),
+   every PR that touches a protected path stops here.
 2. **`build-candidate`** (PR code; `permissions: {}`; no secrets; `persist-credentials: false`;
    cache namespace `untrusted-…` that no other job restores). Checks out the **head SHA**, deletes
    every expected-result path (`tests/crosscheck/golden/**`, `baseline/**`, `selftest/**`) **before
@@ -2103,8 +2106,10 @@ inputs or the artifact channel. Jobs, in order:
      <pinned static base image@sha256> /tc eval --protocol 1
    ```
 
-   with only that run's prescribed inputs and data mounted, and no `-e` flags, so no runner
-   environment variables reach the candidate. The driver talks to the candidate over
+   The driver is built before anything is downloaded, and downloads land under the runner's
+   temporary directory, outside the checkout. The candidate runs with only that run's prescribed
+   inputs and data mounted, and no `-e` flags, so no runner environment variables reach the
+   candidate. The driver talks to the candidate over
    **framed stdin/stdout** (eval protocol v1: one request per selected item, one length-prefixed
    response per request). The driver owns framing, the per-item timeout (30 s), the per-run timeout,
    and byte caps (4 MiB per response, 512 MiB per run); a violation, crash or malformed frame is an
@@ -2112,18 +2117,52 @@ inputs or the artifact channel. Jobs, in order:
    driver writes `results.json` (identity from `plan.json`, `candidate-bin` sha256, one result per
    item) and uploads it. The upload happens **outside** the container, so candidate code has no
    access to the artifact channel.
-4. **`evaluate`** (BASE code; `statuses: write`, `pull-requests: write`). Downloads `plan.json` and
-   `results.json` from this run id and attempt. Verifies:
+4. **`coverage-base`** (BASE code; `permissions: {}`; no cache) and **`coverage-candidate`** (PR
+   code; like `build-candidate`, but nothing deleted and cache namespace `untrusted-coverage-…`)
+   each run `cargo llvm-cov --workspace --json --summary-only` and upload the summary. They run in
+   parallel with the jobs above.
+5. **`evaluate`** (BASE code; `statuses: write`, `pull-requests: write`). Runs whenever `plan`
+   succeeded, so a failed PR-code job ends as a rejection rather than a missing status. Downloads
+   `plan.json`, `results.json`, `candidate-bin` and both coverage summaries from this run.
+   Verifies:
    - `results.json` refers to **exactly** this `plan.json` (its sha256) and covers exactly its
      selection: no missing, extra or duplicate items;
    - the plan's head SHA and base SHA still equal the PR's current head and base (re-queried); if
      either moved, the evaluation is **stale**: no status is published and a fresh run is expected;
-   - schemas and size limits.
+   - schemas and size limits;
+   - `results.json`'s `candidate_sha256` equals the sha256 of the `candidate-bin` it downloaded.
+
+   It applies the **coverage drop rule** (ADR-0005 §3): a floored crate with code at BASE fails the
+   gate if its line coverage in the PR is more than 0.5 pp below BASE's, compared exactly in
+   integers. A missing or invalid summary rejects the run. The PR's summary is PR output, so the
+   rule catches honest regressions, not a PR that fabricates its report (§14.6).
 
    Then it **recomputes every record** with the BASE comparator, applies the regression and baseline
    rules (§9.6), checks approvals (§14.3), writes `report.md` (with the BASE SHA and comparator build
    hash), publishes the commit status `crosscheck/gate` for the exact head SHA, and posts the sticky
-   comment.
+   comment: the workflow account's comment that starts with `<!-- crosscheck/gate -->` is edited,
+   or created if there is none.
+
+**Artifacts and caches.** Any job can upload artifacts and write caches through the runner's
+token, including a PR-code job, so:
+
+- every artifact is downloaded by the **artifact id** from the uploading job's outputs, never by
+  name, and only from this run. A PR-code job can still upload artifacts named `plan` or
+  `results`, but nothing reads them. Deleting and re-uploading an artifact under the same name
+  gives it a new id, so the download fails closed.
+- BASE jobs restore no cache. PR-code jobs restore and save only keys starting with `untrusted-`.
+
+**Event values** (the head SHA and PR number) reach scripts only through `env:`, never as
+`${{ … }}` inside `run:`. Every checkout sets `persist-credentials: false`, and only PR-code jobs
+set `ref`. `xtask/tests/workflow_lint.rs` checks that:
+
+- the workflow-level `permissions` is `{}` and every job declares its own;
+- `build-candidate` and `collect` have `permissions: {}` and read no secret or token;
+- `build-candidate` neither downloads nor depends on another job;
+- no job with permissions checks out PR code or switches its tree with git;
+- every download is by one job-output artifact id from this run, with the digest check on;
+- the cache, credential and `run:` rules above hold;
+- every action in every workflow is pinned by commit SHA.
 
 **Required checks:** `ci` and the commit status `crosscheck/gate`.
 
