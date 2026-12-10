@@ -328,3 +328,81 @@ fn selftest_passes_every_busted_test() -> Result<()> {
     assert!(stdout.contains("selftest: 1035/1035 passed"), "{stdout}");
     Ok(())
 }
+
+#[test]
+#[ignore = "needs Docker and `cargo xtask pob fetch`"]
+fn test_l0_passes_every_case() -> Result<()> {
+    let dir = emitted("test_l0", &[], &["result.json"])?;
+    let text = fs::read_to_string(dir.join("result.json"))?;
+    let value: Value = serde_json::from_str(&text)?;
+    assert_eq!(value["ok"], true, "{text}");
+    Ok(())
+}
+
+/// A compiled schema from tests/crosscheck/schema/.
+fn schema(name: &str) -> Result<jsonschema::Validator> {
+    let path = repo_root()?.join("tests/crosscheck/schema").join(name);
+    let schema: Value = serde_json::from_slice(&fs::read(path)?)?;
+    jsonschema::options()
+        .should_validate_formats(true)
+        .build(&schema)
+        .map_err(|err| anyhow::anyhow!("{name}: {err}"))
+}
+
+/// PLAN M1-06 at the pin: every record matches `l0-moddb.v1`, the committed slices are the
+/// generated ones and match `slice.v1`, and a second run in a fresh container is byte-identical.
+#[test]
+#[ignore = "needs Docker and `cargo xtask pob fetch`; takes about 2 minutes"]
+fn gen_l0_records_validate_and_reproduce() -> Result<()> {
+    let files = [
+        "moddb-0001.jsonl",
+        "moddb-0002.jsonl",
+        "moddb-0003.jsonl",
+        "moddb-u0001.jsonl",
+        "moddb_targeted.jsonl",
+        "L0-M1.toml",
+        "L0-M1-untagged.toml",
+        "summary.json",
+    ];
+    let dir = emitted("gen_l0", &[], &files)?;
+    let first: Vec<Vec<u8>> = files
+        .iter()
+        .map(|name| fs::read(dir.join(name)))
+        .collect::<std::io::Result<_>>()?;
+
+    let records = schema("l0-moddb.v1.json")?;
+    let mut count = 0;
+    for name in files.iter().filter(|name| name.ends_with(".jsonl")) {
+        for line in fs::read_to_string(dir.join(name))?.lines() {
+            let record: Value = serde_json::from_str(line)?;
+            let errors: Vec<String> = records
+                .iter_errors(&record)
+                .map(|e| e.to_string())
+                .collect();
+            assert!(errors.is_empty(), "{}: {errors:?}", record["id"]);
+            count += 1;
+        }
+    }
+    assert_eq!(count, 4038);
+
+    let slices = schema("slice.v1.json")?;
+    let committed = repo_root()?.join("tests/crosscheck/fixtures-inventory/slices");
+    for name in ["L0-M1.toml", "L0-M1-untagged.toml"] {
+        let text = fs::read_to_string(dir.join(name))?;
+        assert!(
+            fs::read_to_string(committed.join(name))? == text,
+            "{name} differs from the generated slice"
+        );
+        let slice: Value = toml::from_str(&text)?;
+        assert!(slices.is_valid(&slice), "{name} does not match slice.v1");
+    }
+
+    emitted("gen_l0", &[], &files)?;
+    for (name, bytes) in files.iter().zip(&first) {
+        assert!(
+            &fs::read(dir.join(name))? == bytes,
+            "{name} differs between two runs"
+        );
+    }
+    Ok(())
+}
