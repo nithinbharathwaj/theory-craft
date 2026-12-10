@@ -232,6 +232,12 @@ fn from_xml_level_is_clamped_and_defaulted_as_pob_does() {
         ("signed", r#"level="+5""#, 5),
         ("padded", "level=\" 7\t\"", 7),
         ("float form", r#"level="5e1""#, 50),
+        ("not a number", r#"level="abc""#, 1),
+        ("trailing junk", r#"level="12abc""#, 1),
+        ("hex", r#"level="0x10""#, 16),
+        ("hex float", r#"level="0x1p4""#, 16),
+        ("infinity clamps down", r#"level="inf""#, 100),
+        ("negative infinity clamps up", r#"level="-infinity""#, 1),
         (
             "manual mode",
             r#"level="9" characterLevelAutoMode="false""#,
@@ -245,8 +251,8 @@ fn from_xml_level_is_clamped_and_defaulted_as_pob_does() {
 
 #[test]
 fn from_xml_level_not_modelled_is_an_error() {
-    // A fractional level is kept by PoB2 but not modelled; hex waits for Lua's tonumber (M0-15).
-    for text in ["50.5", "abc", "0x10", "inf", "nan"] {
+    // PoB2 keeps a fractional or NaN level; neither is modelled.
+    for text in ["50.5", "nan", "0x1.8p0"] {
         let got = level(&format!(r#"level="{text}""#)).unwrap_err();
         assert!(
             matches!(
@@ -276,7 +282,10 @@ fn from_xml_active_spec_is_clamped_to_the_last_spec() {
     assert_eq!(class(r#"activeSpec="2""#).unwrap(), ClassId(2));
     assert_eq!(class(r#"activeSpec="9""#).unwrap(), ClassId(2));
     assert_eq!(class(r#"activeSpec="2.5""#).unwrap(), ClassId(2));
-    for active in ["0", "-1", "1.5"] {
+    assert_eq!(class(r#"activeSpec="abc""#).unwrap(), ClassId(1));
+    assert_eq!(class(r#"activeSpec="0x2""#).unwrap(), ClassId(2));
+    assert_eq!(class(r#"activeSpec="inf""#).unwrap(), ClassId(2));
+    for active in ["0", "-1", "1.5", "-inf", "nan"] {
         let got = class(&format!(r#"activeSpec="{active}""#)).unwrap_err();
         assert!(
             matches!(
@@ -443,25 +452,25 @@ fn from_xml_config_fixture_reads_inputs_and_placeholders() {
 
 const CONFIG_ERRORS: &[(&str, &str, BuildError)] = &[
     (
-        "non-finite number",
-        r#"<Config><ConfigSet id="1"><Input name="a" number="inf"/></ConfigSet></Config>"#,
-        BuildError::InvalidField {
-            element: "Input",
-            field: "number",
-        },
-    ),
-    (
-        "hex placeholder, until Lua's tonumber lands",
-        r#"<Config><ConfigSet id="1"><Placeholder name="a" number="0x10"/></ConfigSet></Config>"#,
-        BuildError::InvalidField {
-            element: "Placeholder",
-            field: "number",
-        },
-    ),
-    (
         "config set with no id",
         r#"<Config><ConfigSet/></Config>"#,
         BuildError::MissingField {
+            element: "ConfigSet",
+            field: "id",
+        },
+    ),
+    (
+        "config set id Lua reads as nil",
+        r#"<Config><ConfigSet id="one"/></Config>"#,
+        BuildError::InvalidField {
+            element: "ConfigSet",
+            field: "id",
+        },
+    ),
+    (
+        "NaN config set id",
+        r#"<Config><ConfigSet id="nan"/></Config>"#,
+        BuildError::InvalidField {
             element: "ConfigSet",
             field: "id",
         },
@@ -529,6 +538,8 @@ fn from_xml_config_entries_are_read_leniently_as_pob_does() {
         <Input name="gone" number="3"/><Input name="gone" number=" "/>
         <Placeholder name="p" number="4"/><Placeholder name="p" number=""/>
         <Input name="padded" number=" 2.5 "/>
+        <Input name="hex" number="0x10"/><Placeholder name="hexp" number="-0x1p1"/>
+        <Input name="huge" number="inf"/><Input name="text" number="3"/><Input name="text" number="3x"/>
         <Input name="shared" number="1"/><Placeholder name="shared" string="later"/>
         <CustomModifierBlock title="A" enabled="no">x</CustomModifierBlock>
         <CustomModifierBlock title="B">y</CustomModifierBlock>
@@ -540,10 +551,15 @@ fn from_xml_config_entries_are_read_leniently_as_pob_does() {
         ("flag".to_owned(), ConfigValue::Boolean(false)),
         ("on".to_owned(), ConfigValue::Boolean(true)),
         ("padded".to_owned(), ConfigValue::Number(2.5)),
+        ("hex".to_owned(), ConfigValue::Number(16.0)),
+        ("huge".to_owned(), ConfigValue::Number(f64::INFINITY)),
         ("shared".to_owned(), ConfigValue::Text("later".to_owned())),
     ]);
     assert_eq!(config.inputs, inputs);
-    assert!(config.placeholders.is_empty());
+    assert_eq!(
+        config.placeholders,
+        BTreeMap::from([("hexp".to_owned(), -2.0)])
+    );
     let blocks: Vec<_> = config
         .custom_mods
         .iter()
@@ -558,13 +574,16 @@ fn from_xml_active_config_set_falls_back_to_the_first_set() {
         let inputs = with_config(config).unwrap().config.inputs;
         inputs.get("a").cloned()
     };
-    let sets = r#"<ConfigSet id="3"><Input name="a" number="3"/></ConfigSet>
+    let sets = r#"<ConfigSet id="0x3"><Input name="a" number="3"/></ConfigSet>
         <ConfigSet id="1"><Input name="a" number="1"/></ConfigSet>
         <ConfigSet id="1"><Input name="a" number="10"/></ConfigSet>"#;
     let cases = [
         ("named set", r#"activeConfigSet="1.0""#, 10.0),
         ("missing names set 1", "", 10.0),
         ("absent set falls back", r#"activeConfigSet="2""#, 3.0),
+        ("hex name", r#"activeConfigSet="0x1""#, 10.0),
+        ("unreadable name is set 1", r#"activeConfigSet="abc""#, 10.0),
+        ("set with a hex id", r#"activeConfigSet="3""#, 3.0),
     ];
     for (name, attributes, want) in cases {
         let got = active(&format!("<Config {attributes}>{sets}</Config>"));
