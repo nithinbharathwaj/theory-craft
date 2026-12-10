@@ -28,7 +28,10 @@ struct Actor {
 
 /// Every store and actor a query can reach, and the precision table its arithmetic reads.
 ///
-/// Stores and actors are only ever added, so an id stays valid for the world that made it.
+/// Stores and actors are only ever added, so an id stays valid for the world that made it. Ids
+/// are plain indices and carry no world identity: an id from another world names this world's
+/// store or actor at the same index, if there is one. The engine builds one world per
+/// calculation and never mixes ids, and a world tag would need process-wide mutable state.
 /// A child store belongs to its parent's actor, as in PoB.
 #[derive(Debug)]
 pub struct World {

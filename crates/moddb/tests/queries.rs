@@ -4,6 +4,8 @@
 // Tests may unwrap and panic (docs/standards/rust.md); clippy does not see helpers as tests.
 #![allow(clippy::unwrap_used, clippy::panic)]
 
+use std::borrow::Cow;
+
 use tc_core::canon;
 use tc_core::model::{
     KeywordFlags, ModFlags, ModKind, ModName, ModValue, Modifier, OutputName, VarId,
@@ -222,6 +224,19 @@ fn more_keeps_the_highest_precision_for_later_names() {
 }
 
 #[test]
+fn more_starts_each_store_without_a_precision() {
+    let mut chain = Chain::new(&[ModDb, ModList]);
+    for index in 0..2 {
+        chain
+            .add(index, "Damage MORE 0.4")
+            .add(index, "Reservation MORE 33");
+    }
+    let names = mod_names(&["Damage", "Reservation"]);
+    let more = chain.world.more(chain.leaf(), &none(), &names);
+    assert_eq!(more, Ok(1.33 * 1.33));
+}
+
+#[test]
 fn more_reads_false_as_zero_only_in_a_mod_db() {
     for (class, want) in [
         (ModDb, Ok(1.0)),
@@ -253,13 +268,34 @@ fn tabulate_drops_false_and_zero_values_except_zero_overrides() {
     let kept: Vec<_> = rows
         .unwrap()
         .iter()
-        .map(|row| (row.modifier.kind, row.value.clone()))
+        .map(|row| (row.modifier.kind, row.value.clone().into_owned()))
         .collect();
     let want = [
         (ModKind::Override, ModValue::Number(0.0)),
         (ModKind::Base, ModValue::Str("0".into())),
     ];
     assert_eq!(kept, want);
+}
+
+#[test]
+fn list_keeps_true_values_in_traversal_order_through_the_parent() {
+    let table = r#"Aura LIST {"skillId":"Arc"}"#;
+    let mut chain = Chain::new(&[ModDb, ModList]);
+    chain.add(1, r#"Aura LIST "a""#).add(1, "Aura LIST false");
+    chain
+        .add(0, table)
+        .add(0, "Aura LIST 0")
+        .add(0, "Other LIST true");
+    let list = chain
+        .world
+        .list(chain.leaf(), &none(), &mod_names(&["Aura"]));
+    let got: Vec<ModValue> = list.unwrap().into_iter().map(Cow::into_owned).collect();
+    let want = [
+        ModValue::Str("a".into()),
+        new_mod(table).value,
+        ModValue::Number(0.0),
+    ];
+    assert_eq!(got, want);
 }
 
 #[test]
@@ -365,6 +401,21 @@ fn stat_reads_output_then_skill_stats_and_fails_on_skill_state_stats() {
 }
 
 #[test]
+fn stat_gives_mana_for_a_nan_unreserved_mana() {
+    let mut world = World::new(Precision::new(1).unwrap());
+    let actor = world.add_actor();
+    let db = world.add_store(actor, ModDb).unwrap();
+    let unreserved = OutputName::from_pob("ManaUnreserved");
+    world.set_stat(actor, unreserved.clone(), f64::NAN).unwrap();
+    let stat = |world: &World| world.stat(db, &unreserved, &none());
+    assert_eq!(stat(&world), Err(Error::SkillStateStat));
+    world
+        .set_stat(actor, OutputName::from_pob("Mana"), 50.0)
+        .unwrap();
+    assert_eq!(stat(&world), Ok(50.0));
+}
+
+#[test]
 fn queries_fail_closed_on_tags_and_more_than_eight_names() {
     let mut chain = Chain::new(&[ModDb]);
     let tagged = r##"{"#1":{"type":"Condition","var":"X"},"flags":0,"keywordFlags":0,"name":"Life","type":"BASE","value":1}"##;
@@ -376,24 +427,30 @@ fn queries_fail_closed_on_tags_and_more_than_eight_names() {
             .has_mod(chain.leaf(), ModKind::Base, &none(), &mod_names(names))
     };
     assert_eq!(chain.sum(&none(), &["Life"]), Err(Error::TaggedMod));
-    assert_eq!(chain.world.eval_mod(&tagged), Err(Error::TaggedMod));
+    let eval_mod = |modifier| chain.world.eval_mod(chain.leaf(), modifier, &none());
+    assert_eq!(eval_mod(&tagged), Err(Error::TaggedMod));
+    let untagged = new_mod("Life BASE 2");
+    let want = Cow::Borrowed(&ModValue::Number(2.0));
+    assert_eq!(eval_mod(&untagged), Ok(Some(want)));
     assert_eq!(has_mod(&["Life"]), Ok(true));
     assert_eq!(has_mod(&["Life"; 9]), Err(Error::TooManyNames { count: 9 }));
 }
 
 #[test]
 fn flags_drop_bit_53_and_keywords_honour_match_all() {
+    let bit_31 = 1 << 31;
     let cases = [
-        ("bit 53 never matches", 1 << 53, 0, 1 << 53, 0, false),
-        ("mod flags within the query's", 0x3, 0, 0x1, 0, true),
-        ("any keyword matches", 0, 0x10, 0, 0x30, true),
+        ("bit 53 never matches", 1 << 53, 0, 1 << 53, 0, Ok(0.0)),
+        ("mod flags within the query's", 0x3, 0, 0x1, 0, Ok(1.0)),
+        ("flag bit 31 never matches", bit_31, 0, bit_31, 0, Ok(0.0)),
+        ("any keyword matches", 0, 0x10, 0, 0x30, Ok(1.0)),
         (
             "match all needs every keyword",
             0,
             0x10,
             0,
             0x4000_0030,
-            false,
+            Ok(0.0),
         ),
         (
             "match all with every keyword",
@@ -401,7 +458,23 @@ fn flags_drop_bit_53_and_keywords_honour_match_all() {
             0x30,
             0,
             0x4000_0030,
-            true,
+            Ok(1.0),
+        ),
+        (
+            "mod keyword bit 31",
+            0,
+            0x10,
+            0,
+            bit_31 | 0x10,
+            Err(Error::KeywordBit31),
+        ),
+        (
+            "query keyword bit 31",
+            0,
+            bit_31,
+            0,
+            0,
+            Err(Error::KeywordBit31),
         ),
     ];
     for (case, cfg_flags, cfg_keywords, mod_flags, mod_keywords, want) in cases {
@@ -413,11 +486,7 @@ fn flags_drop_bit_53_and_keywords_honour_match_all() {
         let mut cfg = none();
         cfg.flags = ModFlags::from_bits_retain(cfg_flags);
         cfg.keyword_flags = KeywordFlags::from_bits_retain(cfg_keywords);
-        assert_eq!(
-            chain.sum(&cfg, &["Life"]),
-            Ok(if want { 1.0 } else { 0.0 }),
-            "{case}"
-        );
+        assert_eq!(chain.sum(&cfg, &["Life"]), want, "{case}");
     }
 }
 
