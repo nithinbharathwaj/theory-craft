@@ -114,7 +114,7 @@ pub enum Operation {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
 #[non_exhaustive]
 pub enum TagProblem {
-    /// A PoB tag type that this crate does not evaluate yet (PLAN M2-06).
+    /// A tag type `EvalMod` handles that this crate does not evaluate yet (PLAN M2-06).
     #[error("kind not evaluated yet")]
     Deferred,
     /// A field of the tag does not fit its kind.
