@@ -509,7 +509,7 @@ fn repro_passes_the_stable_producer_and_reports_the_planted_one() -> Result<()> 
 }
 
 /// PLAN M0-12: the trace of each empty fixture validates against `trace.v1`, its traced
-/// `golden.json` equals the committed golden byte for byte, its captures are at points of
+/// `golden.json` and the trace equal the committed ones byte for byte, its captures are at points of
 /// `meta/capture_points.toml`, and the script's own completeness and validity checks passed (it
 /// exits non-zero otherwise).
 #[test]
@@ -538,6 +538,10 @@ fn trace_of_each_empty_fixture_is_valid_and_matches_its_golden() -> Result<()> {
         assert!(
             fs::read(dir.join("golden.json"))? == fs::read(golden.join("golden.json"))?,
             "{id}: the traced golden.json differs from the committed one"
+        );
+        assert!(
+            fs::read(dir.join("trace.json"))? == fs::read(golden.join("trace.json"))?,
+            "{id}: the trace differs from the committed one"
         );
         let trace: Value = serde_json::from_slice(&fs::read(dir.join("trace.json"))?)?;
         let errors: Vec<String> = validator
