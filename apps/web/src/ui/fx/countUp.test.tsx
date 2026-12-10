@@ -26,8 +26,17 @@ function fakeFrames(durationMs = 640) {
   return { deps, frame, pending: () => queue.size };
 }
 
-function Figure({ value, deps }: { readonly value: number; readonly deps: CountUpDeps }) {
-  const ref = useCountUp<HTMLSpanElement>(value, format, deps);
+interface FigureProps {
+  readonly value: number;
+  readonly deps: CountUpDeps;
+  readonly unit?: string;
+}
+
+function Figure({ value, deps, unit = "" }: FigureProps) {
+  const ref = useCountUp<HTMLSpanElement>(value, (n) => `${format(n)}${unit}`, {
+    formatKey: unit,
+    deps,
+  });
   return <span data-testid="figure" ref={ref} />;
 }
 
@@ -87,6 +96,23 @@ describe("useCountUp", () => {
     expect(figure).toHaveTextContent(format(shown));
     frame(740);
     expect(figure).toHaveTextContent("2,000");
+  });
+
+  it("animates with an inline format and swaps at once when the format key changes", () => {
+    const { deps, frame, pending } = fakeFrames();
+    const { rerender } = render(<Figure value={0} deps={deps} />);
+    const figure = screen.getByTestId("figure");
+
+    rerender(<Figure value={1000} deps={deps} />);
+    rerender(<Figure value={1000} deps={deps} />);
+    expect(pending()).toBe(1);
+    frame(0);
+    frame(64);
+    expect(figure).toHaveTextContent(format(Math.round(1000 * glide(0.1))));
+
+    rerender(<Figure value={1000} deps={deps} unit="%" />);
+    expect(figure).toHaveTextContent("1,000%");
+    expect(pending()).toBe(0);
   });
 
   it("swaps at once under reduced motion", () => {
