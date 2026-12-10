@@ -411,7 +411,7 @@ all in place.
   - a discussion opened with the PoB Community team.
 - **Acceptance:** the settings match `docs/maintainers.md`.
 
-### M0-18 · M0 reproducibility gate · **Done** (#TBD)
+### M0-18 · M0 reproducibility gate · **Done** (#134)
 
 - **Deps:** impl M0-11; gate M0-12, M0-13, M0-14 (every M0 producer). **Size:** S.
 - **Scope:** run `repro --runs 3` over **all** producers in `producers.toml` at once, container and
