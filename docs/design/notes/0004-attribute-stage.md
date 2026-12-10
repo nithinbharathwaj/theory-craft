@@ -151,8 +151,9 @@ PoB computes in a one-off golden run of that tree.
   the attribute requirements, every `…Limit`), it reports `perform.charges_misc_buffs` once. Tags
   read multipliers also as `divVar`, `limitVar`, `thresholdVar`, `percentVar` and
   `thresholdPercentVar`. The list, with prefix and suffix rules for the names PoB builds from a
-  buff's or a flask's name, is `perform::unmodelled`, shared with the resistance and base-defence
-  stages; its `Reads` and `any_read` are the scan the feedback check reuses. Each name and mod
+  buff's or a flask's name, is `perform::unmodelled`, shared with the attribute stage (which
+  scans the names it reads, its conditions' included, the same way) and the resistance and
+  base-defence stages; its `Reads` and `any_read` are the scan the feedback check reuses. Each name and mod
   scanned charges a `ModEvals`.
 - **Tests.** Unit tests of the block (`pool.rs`), the stage (`crates/engine/tests/pools.rs`)
   and the charm slots (`crates/engine/tests/charms.rs`);
