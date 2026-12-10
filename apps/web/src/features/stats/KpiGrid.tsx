@@ -35,6 +35,17 @@ function CountingFigure({ value }: { readonly value: number }) {
   return <span ref={ref} />;
 }
 
+export function CountingValue({ value, text }: { readonly value: number; readonly text: string }) {
+  return (
+    <>
+      <span aria-hidden="true">
+        <CountingFigure value={value} />
+      </span>
+      <span className="visually-hidden">{text}</span>
+    </>
+  );
+}
+
 function useChanges(value: number | undefined): number {
   const [seen, setSeen] = useState(value);
   const [changes, setChanges] = useState(0);
@@ -64,12 +75,7 @@ function KpiTile({ kpi, output, history }: KpiTileProps) {
       </dt>
       <dd className={styles.value}>
         {raw !== undefined && Number.isFinite(raw) ? (
-          <>
-            <span aria-hidden="true">
-              <CountingFigure value={raw} />
-            </span>
-            <span className="visually-hidden">{text}</span>
-          </>
+          <CountingValue value={raw} text={text} />
         ) : (
           text
         )}
@@ -86,11 +92,12 @@ function KpiTile({ kpi, output, history }: KpiTileProps) {
 interface KpiGridProps {
   readonly output: Output;
   readonly history: KpiHistory;
+  readonly className?: string;
 }
 
-export function KpiGrid({ output, history }: KpiGridProps) {
+export function KpiGrid({ output, history, className }: KpiGridProps) {
   return (
-    <dl className={styles.grid}>
+    <dl className={cx(styles.grid, className)}>
       {KPIS.map((kpi) => (
         <KpiTile key={kpi.key} kpi={kpi} output={output} history={history[kpi.key] ?? []} />
       ))}

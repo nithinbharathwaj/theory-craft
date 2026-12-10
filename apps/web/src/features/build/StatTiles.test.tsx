@@ -1,0 +1,104 @@
+import { render, screen, within } from "@testing-library/react";
+import { describe, expect, it } from "vitest";
+
+import type { Output } from "../../engine/contract.ts";
+import { ResistancesTile } from "./ResistancesTile.tsx";
+import { AttributesTile, DefencesTile, PoolsTile } from "./StatTiles.tsx";
+
+const OUTPUT: Output = {
+  Str: 7,
+  Dex: 11,
+  Int: 11,
+  Life: 1195,
+  Mana: 424,
+  Spirit: 100,
+  EnergyShield: 0,
+  Evasion: 7,
+  Armour: 0,
+  FireResist: -50,
+  FireResistOverCap: 0,
+  MissingFireResist: 125,
+  ColdResist: 79,
+  ColdResistOverCap: 21,
+  MissingColdResist: 0,
+  LightningResist: 75,
+  LightningResistOverCap: 0,
+  MissingLightningResist: 0,
+  ChaosResist: 0,
+  ChaosResistOverCap: 0,
+  MissingChaosResist: 75,
+};
+
+function renderTiles(output: Output | undefined) {
+  render(
+    <>
+      <ResistancesTile output={output} />
+      <AttributesTile output={output} />
+      <DefencesTile output={output} />
+      <PoolsTile output={output} history={{}} />
+    </>,
+  );
+}
+
+function tile(name: string): HTMLElement {
+  return screen.getByRole("region", { name });
+}
+
+function statValues(region: HTMLElement): (string | null)[][] {
+  return within(region)
+    .getAllByRole("term")
+    .map((term) => [
+      term.textContent,
+      term.nextElementSibling?.querySelector(".visually-hidden")?.textContent ?? null,
+    ]);
+}
+
+describe("stat tiles", () => {
+  it("counts resistances at cap and captions each meter", () => {
+    renderTiles(OUTPUT);
+
+    const resistances = tile("Resistances");
+    expect(resistances).toHaveTextContent("2 of 4 at cap");
+    expect(resistances).toHaveTextContent("125% below the 75% cap");
+    expect(resistances).toHaveTextContent("Capped, 21% over");
+    expect(within(resistances).getByText("Capped")).toBeInTheDocument();
+    expect(within(resistances).getByRole("meter", { name: "Fire" })).toHaveAttribute(
+      "aria-valuetext",
+      "-50%, Below 0%",
+    );
+  });
+
+  it("lists attributes and defences with their values", () => {
+    renderTiles(OUTPUT);
+
+    expect(statValues(tile("Attributes"))).toEqual([
+      ["Strength", "7"],
+      ["Dexterity", "11"],
+      ["Intelligence", "11"],
+    ]);
+    expect(statValues(tile("Defences"))).toEqual([
+      ["Armour", "0"],
+      ["Evasion", "7"],
+      ["Energy shield", "0"],
+    ]);
+  });
+
+  it("shows the four pools in the Pools tile", () => {
+    renderTiles(OUTPUT);
+
+    expect(
+      within(tile("Pools"))
+        .getAllByRole("term")
+        .map((term) => term.textContent),
+    ).toEqual(["Life", "Energy Shield", "Mana", "Spirit"]);
+  });
+
+  it("shows busy skeletons while there is no result", () => {
+    renderTiles(undefined);
+
+    for (const name of ["Resistances", "Attributes", "Defences", "Pools"]) {
+      expect(tile(name)).toHaveAttribute("aria-busy", "true");
+    }
+    expect(screen.queryByText(/of 4/)).toBeNull();
+  });
+});
