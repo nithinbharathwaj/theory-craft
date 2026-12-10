@@ -1,3 +1,11 @@
 # PoB capture points mapped to our checkpoints and stages (docs/design/crosscheck.md §7.3).
-# Rows arrive with the engine checkpoints they map (PLAN M1-15).
+# v1 maps the M1 `call` points (docs/design/notes/0002-engine-core.md §9). PoB computes the
+# attributes inside calcs.perform with no call before calcs.defence, so the attribute stage is
+# coupled with the defence stages. initEnv.exit is unmapped until trace v2 captures state.
 schema = "checkpoint-map.v1"
+
+[[map]]
+pob = { point = "defence.exit", actor = "player", pass = "main" }
+ours = { checkpoint = "AfterDefence", actor = "player", pass = "main" }
+stages = ["perform.attributes", "defence.pools", "defence.resists", "defence.base_defences"]
+boundary = "coupled"

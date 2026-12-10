@@ -169,6 +169,8 @@ struct RawTrace {
     schema: String,
     #[serde(rename = "input")]
     _input: IgnoredAny,
+    #[serde(rename = "capture_points")]
+    _capture_points: IgnoredAny,
     #[serde(rename = "calls")]
     _calls: IgnoredAny,
     #[serde(rename = "writes")]
@@ -300,7 +302,7 @@ mod tests {
     fn trace_documents_of_another_schema_or_shape_are_rejected() {
         let trace = |schema: &str, extra: &str| {
             format!(
-                r#"{{"schema":"{schema}","input":{{}},"calls":[],"writes":[],"captures":[{}]{extra}}}"#,
+                r#"{{"schema":"{schema}","input":{{}},"capture_points":"0","calls":[],"writes":[],"captures":[{}]{extra}}}"#,
                 one(EMPTY)
             )
         };
@@ -322,6 +324,9 @@ mod tests {
             "{err}"
         );
         let err = parse_trace_captures(trace("trace.v1", r#","x":1"#).as_bytes()).unwrap_err();
+        assert!(matches!(err, Error::Schema { .. }), "{err}");
+        let unhashed = trace("trace.v1", "").replace(r#""capture_points":"0","#, "");
+        let err = parse_trace_captures(unhashed.as_bytes()).unwrap_err();
         assert!(matches!(err, Error::Schema { .. }), "{err}");
     }
 

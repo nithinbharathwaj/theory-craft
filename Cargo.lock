@@ -1208,8 +1208,10 @@ dependencies = [
  "insta",
  "serde_json",
  "tc-core",
+ "tc-crosscheck",
  "tc-moddb",
  "thiserror",
+ "toml",
 ]
 
 [[package]]

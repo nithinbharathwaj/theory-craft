@@ -184,6 +184,23 @@ mod tests {
     }
 
     #[test]
+    fn every_committed_row_maps_a_committed_capture_point() {
+        let points: toml::Table = toml::from_str(include_str!(
+            "../../../../tests/crosscheck/meta/capture_points.toml"
+        ))
+        .unwrap();
+        let points = points["point"].as_array().unwrap().iter();
+        let ids: BTreeSet<&str> = points.map(|p| p["id"].as_str().unwrap()).collect();
+        let committed = include_str!("../../../../tests/crosscheck/meta/checkpoint_map.toml");
+        let map = CheckpointMap::from_toml(committed).unwrap();
+        assert!(!map.rows().is_empty());
+        for row in map.rows() {
+            let point = row.pob.point.as_str();
+            assert!(ids.contains(point), "{point} is not in capture_points.toml");
+        }
+    }
+
+    #[test]
     fn malformed_checkpoint_maps_are_rejected() {
         let row = |stages: &str, extra: &str| {
             format!(

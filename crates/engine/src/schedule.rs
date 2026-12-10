@@ -9,8 +9,8 @@ use tc_core::budget::{
 };
 
 use crate::{
-    ActorRef, CalcError, CheckpointId, CheckpointInstance, Hand, InvocationId, PassEnv, PassKind,
-    ScheduleProblem, SkillId, SkillRef, Stage, StageCtx, StageId, State,
+    ActorRef, CalcError, Capture, CheckpointId, CheckpointInstance, Hand, InvocationId, PassEnv,
+    PassKind, ScheduleProblem, SkillId, SkillRef, Stage, StageCtx, StageId, State,
 };
 
 /// What an invocation or checkpoint runs for, apart from its point and pass.
@@ -306,7 +306,7 @@ impl<'s> Schedule<'s> {
 
     /// Runs every step in order, each pass on its env in `envs`. Charges every step to
     /// [`Counter::ScheduleSteps`] before the first one runs; the first error ends the run.
-    /// Checkpoints capture nothing yet.
+    /// Checkpoints capture nothing; [`run_captured`](Self::run_captured) captures them.
     ///
     /// # Errors
     ///
@@ -314,6 +314,42 @@ impl<'s> Schedule<'s> {
     /// before any step runs when the steps exceed the budget; [`CalcError::UnknownSkill`] when a
     /// step's skill is not in its env; otherwise the first stage error.
     pub fn run(&self, envs: &mut Envs, budget: &mut RequestBudget) -> Result<(), CalcError> {
+        self.execute(envs, budget, |_, _, _| Ok(()))
+    }
+
+    /// Runs every step as [`run`](Self::run) does, and captures each checkpoint step: its
+    /// instance and its actor's output at that step, in step order.
+    ///
+    /// # Errors
+    ///
+    /// As [`run`](Self::run); [`CalcError::BudgetExceeded`] also when an output or its capture
+    /// exceeds the budget; [`CalcError::UnknownActor`] when a checkpoint's actor is not in its
+    /// env.
+    pub fn run_captured(
+        &self,
+        envs: &mut Envs,
+        budget: &mut RequestBudget,
+    ) -> Result<BudgetedVec<Capture>, CalcError> {
+        let mut captures = BudgetedVec::new();
+        self.execute(envs, budget, |instance, state, budget| {
+            let output = state.stats(instance.actor)?.project(budget)?;
+            let instance = instance.clone();
+            Ok(captures.push(Capture { instance, output }, budget)?)
+        })?;
+        Ok(captures)
+    }
+
+    /// Runs every step, handing each checkpoint step to `capture` with its env's state.
+    fn execute(
+        &self,
+        envs: &mut Envs,
+        budget: &mut RequestBudget,
+        mut capture: impl FnMut(
+            &CheckpointInstance,
+            &State,
+            &mut RequestBudget,
+        ) -> Result<(), CalcError>,
+    ) -> Result<(), CalcError> {
         if self.open.is_some() {
             return Err(problem(ScheduleProblem::UnclosedPass));
         }
@@ -330,7 +366,11 @@ impl<'s> Schedule<'s> {
                     budget.enter_stage(outer);
                     result?;
                 }
-                Step::Checkpoint { instance } => in_state(envs.get(env), instance.skill.as_ref())?,
+                Step::Checkpoint { instance } => {
+                    let state = envs.get(env);
+                    in_state(state, instance.skill.as_ref())?;
+                    capture(instance, state, budget)?;
+                }
                 Step::PassEnd => {}
             }
         }

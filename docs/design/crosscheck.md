@@ -906,6 +906,9 @@ stages = ["perform.attributes", "defence.pools", "defence.resists", "defence.bas
 boundary = "coupled"
 ```
 
+The first row shows the form a trace v2 state capture allows; the committed v1 map has no
+`initEnv.exit` row, because that point has no trace.v1 instance (§7.1).
+
 - `boundary = "reliable"`: the PoB point and our checkpoint observe the same state; values are
   compared instance by instance.
 - `boundary = "coupled"`: there is no reliable PoB boundary between the listed stages. The block is
