@@ -82,6 +82,8 @@ all in place.
    reports 1035/1035.
 3. The final reproducibility gate (M0-18) passes for **every** producer in `harness/producers.toml`,
    container and host producers alike: 3 fresh containers, 2 checkout paths, byte-identical.
+   **Met** (M0-18, 2026-12-10): `repro --runs 3` over all 17 producers was byte-identical across
+   three checkout copies at different paths; `.github/workflows/repro.yml` repeats it nightly.
 4. The canon round-trip collision suite passes in both directions, Lua → Rust → Lua.
 5. Numerics conformance reports every inventoried function and operator with typed result tuples.
    The default tolerance in ADR-0003 §4 is confirmed, or amended with measured data.
@@ -409,7 +411,7 @@ all in place.
   - a discussion opened with the PoB Community team.
 - **Acceptance:** the settings match `docs/maintainers.md`.
 
-### M0-18 · M0 reproducibility gate
+### M0-18 · M0 reproducibility gate · **Done** (#TBD)
 
 - **Deps:** impl M0-11; gate M0-12, M0-13, M0-14 (every M0 producer). **Size:** S.
 - **Scope:** run `repro --runs 3` over **all** producers in `producers.toml` at once, container and
@@ -417,6 +419,9 @@ all in place.
   checklist.
 - **Acceptance:** all M0 producers are byte-identical across 3 fresh containers and 2 checkout
   paths; the job fails if `producers.toml` lists a producer whose outputs are missing.
+- **Note:** no nondeterminism was found. Each run copies the checkout to its own `run-<n>` path, so
+  3 runs cover 3 checkout paths. A listed output that is missing, or a directory with no files,
+  now fails the run.
 
 ### M0-19 · Gate bootstrap: positive corpus and `gate-selftest` probes
 

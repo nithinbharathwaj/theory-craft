@@ -1885,8 +1885,11 @@ How a run works (`xtask/src/crosscheck/repro.rs`):
   written except below `target/crosscheck/`; repro refuses to run if `target`, `target/crosscheck`
   or `target/crosscheck/repro` is a symlink. The scratch directory is removed when repro ends, and
   directories left by a killed repro are removed by the next one once their process is gone.
-- After each run, every file under the selected producers' outputs is hashed; a producer that
-  wrote no file fails the run. All runs must hold the same paths with the same bytes.
+- After each run, every file under the selected producers' outputs is hashed. Every output a
+  producer lists must hold a file: a missing file, or a directory without files, fails the run.
+  All runs must hold the same paths with the same bytes.
+- **The final gate.** `.github/workflows/repro.yml` runs `repro --runs 3` over every producer
+  nightly and on changes to `harness/`, `xtask/`, the fixtures and `meta/capture_points.toml`.
 - **The synthetic producer.** `harness/lua/selftest_producer.lua stable` emits fixed bytes;
   `planted` also emits the `pairs()` order of 64 string keys, which is fixed within one LuaJIT
   process but changes with its string-hash seed. The manifest runs `stable`. The Docker smoke test

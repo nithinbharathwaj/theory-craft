@@ -376,22 +376,20 @@ fn invocations(checkout: &Path, script: &str, args: &[String]) -> Result<Vec<Vec
 /// index of its producer and its sha256.
 type Snapshot = BTreeMap<String, (usize, String)>;
 
-/// Hashes every file under the outputs of `producers` in the copy. A producer that wrote no
-/// file is an error.
+/// Hashes every file under the outputs of `producers` in the copy. An output the producer did
+/// not write, a missing file or a directory without files, is an error.
 fn snapshot(checkout: &Path, producers: &[&Producer]) -> Result<Snapshot> {
     let mut files = Snapshot::new();
     for (index, producer) in producers.iter().enumerate() {
-        let before = files.len();
         for output in &producer.outputs {
-            let rel = output.trim_end_matches('/');
-            add_files(checkout, rel, index, &mut files)?;
+            let before = files.len();
+            add_files(checkout, output.trim_end_matches('/'), index, &mut files)?;
+            ensure!(
+                files.len() > before,
+                "{} wrote no file at its output {output:?}",
+                producer.name
+            );
         }
-        ensure!(
-            files.len() > before,
-            "{} wrote no file under {:?}",
-            producer.name,
-            producer.outputs
-        );
     }
     Ok(files)
 }
@@ -825,6 +823,24 @@ mod tests {
         let silent = container("silent", &["p/", "q.json"]);
         let err = snapshot(&checkouts[0], &[&wrote, &silent]).unwrap_err();
         assert!(err.to_string().contains("silent wrote no file"), "{err}");
+    }
+
+    #[test]
+    fn snapshot_each_listed_output_that_is_missing_or_empty_is_an_error() {
+        let dir = scratch("repro-partial");
+        let checkouts = runs(dir.path(), &[&[("o/a.json", "{}"), ("f.json", "1")]]);
+        fs::create_dir_all(checkouts[0].join("empty")).unwrap();
+        for (missing, outputs) in [
+            ("g.json", ["o/", "f.json", "g.json"]),
+            ("empty/", ["o/", "empty/", "f.json"]),
+        ] {
+            let partial = container("partial", &outputs);
+            let err = snapshot(&checkouts[0], &[&partial]).unwrap_err();
+            let want = format!("partial wrote no file at its output {missing:?}");
+            assert_eq!(err.to_string(), want);
+        }
+        let whole = container("whole", &["o/", "f.json"]);
+        assert_eq!(snapshot(&checkouts[0], &[&whole]).unwrap().len(), 2);
     }
 
     #[test]
