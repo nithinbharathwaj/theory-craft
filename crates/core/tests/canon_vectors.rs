@@ -14,6 +14,9 @@ use std::collections::BTreeMap;
 use tc_core::Error;
 use tc_core::canon::{self, CanonKey, CanonValue, IntKey, TypedPath};
 
+#[cfg(not(target_arch = "wasm32"))]
+mod canon_lua;
+
 const TWO_53: i64 = 1 << 53;
 
 const NUMBERS: [(&str, f64, &str); 21] = [
@@ -139,8 +142,8 @@ fn canon_string_key_vectors_match_exactly() {
     }
 }
 
-#[test]
-fn canon_value_and_table_vectors_match_exactly() {
+/// The vectors for the other leaf kinds, markers and table shapes.
+fn value_and_table_vectors() -> [(&'static str, CanonValue, &'static str); 11] {
     let function = CanonValue::Function {
         site: "Modules/CalcTools.lua:12".to_owned(),
         key: "k".to_owned(),
@@ -158,7 +161,7 @@ fn canon_value_and_table_vectors_match_exactly() {
         (int(-1), num(6.0)),
         (int(0), num(7.0)),
     ]);
-    let vectors = [
+    [
         ("true", CanonValue::Bool(true), "true"),
         ("false", CanonValue::Bool(false), "false"),
         ("empty table", CanonValue::Empty, r#"{"$t":"empty"}"#),
@@ -207,10 +210,26 @@ fn canon_value_and_table_vectors_match_exactly() {
             nested_empty,
             r#"{"a":{"b":[{"$t":"empty"}]}}"#,
         ),
-    ];
-    for (name, value, bytes) in vectors {
+    ]
+}
+
+#[test]
+fn canon_value_and_table_vectors_match_exactly() {
+    for (name, value, bytes) in value_and_table_vectors() {
         assert_vector(name, &value, bytes);
     }
+}
+
+#[test]
+#[cfg(not(target_arch = "wasm32"))]
+#[ignore = "needs Docker and `cargo xtask pob fetch`"]
+fn canon_vectors_round_trip_through_lua_byte_identically() {
+    let numbers = NUMBERS.map(|(_, x, _)| num(x));
+    let strings = STRINGS.map(|(_, s, _)| text(s));
+    let keys = STRING_KEYS.map(|(_, k, _)| table([(key(k), num(1.0))]));
+    let tables = value_and_table_vectors().map(|(_, value, _)| value);
+    let values: Vec<CanonValue> = [&numbers[..], &strings, &keys, &tables].concat();
+    canon_lua::assert_round_trips("vectors", &canon_lua::lines(&values));
 }
 
 #[test]

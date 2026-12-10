@@ -38,6 +38,7 @@ also run the Docker smoke tests:
 
 ```sh
 cargo xtask pob fetch && cargo test -p xtask --test harness_docker -- --ignored
+cargo test -p tc-core -- --ignored
 ```
 
 Add the task's own acceptance command from [docs/PLAN.md](docs/PLAN.md). The `ci` workflow runs the same checks, plus

@@ -6,8 +6,11 @@
 
 use proptest::collection::{btree_map, vec};
 use proptest::prelude::*;
-use proptest::test_runner::{Config, RngSeed};
+use proptest::strategy::ValueTree;
+use proptest::test_runner::{Config, RngSeed, TestRunner};
 use tc_core::canon::{self, CanonKey, CanonValue, IntKey};
+
+mod canon_lua;
 
 const TWO_53: i64 = 1 << 53;
 
@@ -116,4 +119,14 @@ proptest! {
         bytes[at % len] = byte;
         let _ = canon::decode_flat(&bytes);
     }
+}
+
+#[test]
+#[ignore = "needs Docker and `cargo xtask pob fetch`"]
+fn random_values_round_trip_through_lua_byte_identically() {
+    let mut runner = TestRunner::new(config());
+    let values: Vec<CanonValue> = (0..2000)
+        .map(|_| value().new_tree(&mut runner).unwrap().current())
+        .collect();
+    canon_lua::assert_round_trips("random", &canon_lua::lines(&values));
 }
