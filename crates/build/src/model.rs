@@ -72,13 +72,26 @@ impl TryFrom<Element> for Build {
                 feature: "root-level passive spec",
             });
         }
-        // PoB2 reads the first `Build`. The tree and config loaders reset their state, so the
-        // last of each wins; the items loader merges repeated sections, which is not modelled.
+        // PoB2 reads the first `Build`. The config and skills loaders reset their state, so the
+        // last of each wins. PoB2 loads every `Tree`, and any of them can abort the load, and it
+        // merges repeated `Items`; neither is modelled.
+        // Behaviour reference: src/Classes/SkillsTab.lua Load; src/Classes/ItemsTab.lua Load @ 0ed218c5
         let build = elements(&root)
             .find(|e| e.name == "Build")
             .ok_or(BuildError::MissingElement { element: "Build" })?;
         let level = read_level(build)?;
-        let tree = last(&root, "Tree").ok_or(BuildError::MissingElement { element: "Tree" })?;
+        let tree = elements(&root)
+            .find(|e| e.name == "Tree")
+            .ok_or(BuildError::MissingElement { element: "Tree" })?;
+        if elements(&root)
+            .filter(|e| e.name == "Tree")
+            .nth(1)
+            .is_some()
+        {
+            return Err(BuildError::Unsupported {
+                feature: "repeated tree section",
+            });
+        }
         let passive_spec = active_spec(tree)?;
         let config = last(&root, "Config")
             .map(config::active_config_set)
@@ -87,14 +100,11 @@ impl TryFrom<Element> for Build {
         let (mut skills, mut items) = (None, None);
         for node in root.children {
             if let Node::Element(element) = node {
-                let slot = match element.name.as_str() {
-                    "Skills" => &mut skills,
-                    "Items" => &mut items,
-                    _ => continue,
-                };
-                if slot.replace(element).is_some() {
+                if element.name == "Skills" {
+                    skills = Some(element);
+                } else if element.name == "Items" && items.replace(element).is_some() {
                     return Err(BuildError::Unsupported {
-                        feature: "repeated skills or items section",
+                        feature: "repeated items section",
                     });
                 }
             }
@@ -259,10 +269,33 @@ fn active_spec(tree: &Element) -> Result<PassiveSpec, BuildError> {
         .filter(|&n| n > 0)
         .ok_or(BuildError::MissingElement { element: "Spec" })?;
     let requested = lua_number(attr(tree, "activeSpec"), "Tree", "activeSpec")?.unwrap_or(1.0);
-    let active = position(requested.min(f64::from(last)), specs.len())
-        .and_then(|n| specs.get(n - 1))
+    let index = position(requested.min(f64::from(last)), specs.len())
         .ok_or(invalid("Tree", "activeSpec"))?;
-    passive_spec(active)
+    for (n, spec) in (1..).zip(&specs) {
+        if n != index {
+            check_inactive_spec(spec)?;
+        }
+    }
+    specs
+        .get(index - 1)
+        .ok_or(invalid("Tree", "activeSpec"))
+        .and_then(|active| passive_spec(active))
+}
+
+/// Fails where PoB2's load of an inactive spec would abort the build: with a node list, it reads
+/// every attribute override list. Everything else in an inactive spec is skipped.
+///
+/// A class id the tree data does not know also aborts the load; that needs the tree data, so the
+/// caller checks it.
+// Behaviour reference: src/Classes/PassiveSpec.lua Load § Overrides @ 0ed218c5
+fn check_inactive_spec(spec: &Element) -> Result<(), BuildError> {
+    if attr(spec, "nodes").is_none() {
+        return Ok(());
+    }
+    for overrides in elements(spec).filter(|e| e.name == "Overrides") {
+        read_overrides(overrides, &mut BTreeMap::new())?;
+    }
+    Ok(())
 }
 
 // Behaviour reference: src/Classes/PassiveSpec.lua Load @ 0ed218c5
@@ -309,7 +342,7 @@ fn passive_spec(spec: &Element) -> Result<PassiveSpec, BuildError> {
 }
 
 /// Reads a `WeaponSet<suffix>` element. PoB2 takes the set number from the suffix's first
-/// character; with no digit there it clears the nodes' weapon set.
+/// character; `0` (no weapon set) or no digit there clears the nodes' weapon set.
 fn read_weapon_set(
     element: &Element,
     suffix: &str,
@@ -319,7 +352,7 @@ fn read_weapon_set(
     let set = match suffix.bytes().next() {
         Some(b'1') => Some(WeaponSet::First),
         Some(b'2') => Some(WeaponSet::Second),
-        Some(b'0' | b'3'..=b'9') => {
+        Some(b'3'..=b'9') => {
             return Err(BuildError::Unsupported {
                 feature: "weapon set",
             });
@@ -345,7 +378,14 @@ fn read_overrides(
         ("dexNodes", Attribute::Dexterity),
         ("intNodes", Attribute::Intelligence),
     ];
-    for element in elements(overrides).filter(|e| e.name == "AttributeOverride") {
+    for child in &overrides.children {
+        // PoB2 aborts on text here: it logs the child's element name, which text lacks.
+        let Node::Element(element) = child else {
+            return Err(invalid("Overrides", "text"));
+        };
+        if element.name != "AttributeOverride" {
+            continue;
+        }
         for (field, attribute) in LISTS {
             for node in node_list(element, "AttributeOverride", field)? {
                 out.insert(node, attribute);
