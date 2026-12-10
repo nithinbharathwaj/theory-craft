@@ -1999,10 +1999,11 @@ Until then the producing task proves its records with a separate, non-gating acc
 joins or leaves BASE's `kinds.toml`, the next gate run lists the records it brings in or takes out
 as scope changes (§9.6), which need an inventory approval.
 
-For `l0-numerics` that check is `cargo xtask crosscheck run --kind l0-numerics`, after
-`cargo xtask harness run gen_numerics`. It scores every case under the contract of §8.1 and prints
-one line per `fn`: cases, bit-exact, excepted, the largest ULP distance and the failed ids. A `fn`
-without an implementation is listed as unimplemented, and only a failed case fails the run. At
+For `l0-numerics` that check is `cargo xtask crosscheck run --kind l0-numerics`, after `cargo xtask
+harness run gen_numerics`; `--target wasm32` runs the same scoring as `wasm32-wasip1` under Node's
+built-in WASI, with the repository preopened. It scores every case under the contract of §8.1 and
+prints one line per `fn`: cases, bit-exact, excepted, the largest ULP distance and the failed ids. A
+`fn` without an implementation is listed as unimplemented, and only a failed case fails the run. At
 0ed218c5 every primitive is bit-exact on the corpus. Two of them needed PoB's own code paths:
 
 - `math.log` and `^`/`math.pow` call the C library, which in the image is musl 1.2.4 with Arm's

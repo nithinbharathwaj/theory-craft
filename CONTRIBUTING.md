@@ -61,6 +61,7 @@ When touching `tc_core::calc::pob_math` or the numerics runner, also score the n
 
 ```sh
 cargo xtask harness run gen_numerics && cargo xtask crosscheck run --kind l0-numerics
+cargo xtask crosscheck run --kind l0-numerics --target wasm32   # needs Node, any version with node:wasi
 ```
 
 Add the task's own acceptance command from [docs/PLAN.md](docs/PLAN.md). The `ci` workflow runs the same checks, plus

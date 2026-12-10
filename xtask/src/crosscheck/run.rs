@@ -1,102 +1,154 @@
-//! `cargo xtask crosscheck run --kind l0-numerics`: the non-gating acceptance check of an eval
-//! kind before it joins the protected inventory (docs/design/crosscheck.md §14.5).
+//! `cargo xtask crosscheck run --kind l0-numerics [--target wasm32]`: the non-gating acceptance
+//! check of an eval kind before it joins the protected inventory (docs/design/crosscheck.md
+//! §14.5).
 //!
 //! It scores every case of the numerics corpus in `.cache/harness/gen_numerics/` and prints one
 //! line per function. Functions without an implementation are reported as unimplemented and do
-//! not fail the run; any failed case does.
+//! not fail the run; any failed case does. With `--target wasm32` the scoring runs as
+//! WebAssembly: the `l0-numerics` binary of `tc-crosscheck` is built for `wasm32-wasip1` and run
+//! by Node's built-in WASI, with the repository preopened read-only as `/repo`.
 
-use std::collections::BTreeMap;
-use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
+use std::process::Command;
 
-use anyhow::{Context, Result, bail};
+use anyhow::{Context, Result, bail, ensure};
+use tc_crosscheck::numerics;
 
 use crate::flags::Flags;
-use tc_crosscheck::numerics::{self, Score};
 
-/// The corpus directory `cargo xtask harness run gen_numerics` writes.
-const CORPUS_DIR: &str = ".cache/harness/gen_numerics";
-/// The approved numerics exceptions.
-const EXCEPTIONS: &str = "tests/crosscheck/numerics-exceptions.toml";
-/// Failed ids printed per function.
-const SHOWN_FAILURES: usize = 10;
+/// Where the repository appears inside the WASI sandbox.
+const GUEST_ROOT: &str = "/repo";
 
-/// Runs `cargo xtask crosscheck run` with the flags after `run`.
-pub fn command(root: &Path, args: &[&str]) -> Result<()> {
-    run(root, Flags::parse(args, &["kind"])?.get("kind")?)
+/// Runs `l0-numerics.wasm` (argv 1) under WASI with `root` (argv 2) preopened as `/repo`, and
+/// exits with its exit code.
+const WASI_RUNNER: &str = r"
+const { WASI } = require('node:wasi');
+const { readFileSync } = require('node:fs');
+const [wasm, root, guest] = process.argv.slice(1);
+const wasi = new WASI({ version: 'preview1', args: ['l0-numerics', guest],
+  preopens: { [guest]: root }, returnOnExit: true });
+WebAssembly.instantiate(readFileSync(wasm), wasi.getImportObject())
+  .then(({ instance }) => { process.exitCode = wasi.start(instance); });
+";
+
+/// Where to run the scoring.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Target {
+    /// In this process.
+    Native,
+    /// As `wasm32-wasip1` under Node.
+    Wasm32,
 }
 
-/// Runs the acceptance check of eval kind `kind`.
-pub fn run(root: &Path, kind: &str) -> Result<()> {
+impl Target {
+    /// The target a `--target` value names.
+    pub fn parse(text: &str) -> Result<Self> {
+        match text {
+            "native" => Ok(Self::Native),
+            "wasm32" => Ok(Self::Wasm32),
+            _ => bail!("--target is native or wasm32, not {text:?}"),
+        }
+    }
+}
+
+/// Runs `cargo xtask crosscheck run` with the flags after `run`: `--kind`, and optionally
+/// `--target`.
+pub fn command(root: &Path, args: &[&str]) -> Result<()> {
+    if let ["--kind", kind] = args {
+        return run(root, kind, Target::Native);
+    }
+    let flags = Flags::parse(args, &["kind", "target"])?;
+    run(
+        root,
+        flags.get("kind")?,
+        Target::parse(flags.get("target")?)?,
+    )
+}
+
+/// Runs the acceptance check of eval kind `kind` on `target`.
+pub fn run(root: &Path, kind: &str, target: Target) -> Result<()> {
     if kind != "l0-numerics" {
         bail!("crosscheck run supports --kind l0-numerics only, not {kind:?}");
     }
-    let scores = score_corpus(root)?;
-    print!("{}", report(&scores));
-    let failed: usize = scores.values().map(|score| score.failures.len()).sum();
-    if failed > 0 {
-        bail!("{failed} l0-numerics case(s) failed");
+    match target {
+        Target::Native => {
+            let scores = numerics::score_repo(root).with_context(
+                || "scoring the numerics corpus; run `cargo xtask harness run gen_numerics` first",
+            )?;
+            print!("{}", numerics::report(&scores));
+            let failed = numerics::failed(&scores);
+            ensure!(failed == 0, "{failed} l0-numerics case(s) failed");
+            Ok(())
+        }
+        Target::Wasm32 => {
+            let wasm = build_wasm(root)?;
+            let status = Command::new("node")
+                .args(["--no-warnings", "-e", WASI_RUNNER])
+                .arg(&wasm)
+                .arg(root)
+                .arg(GUEST_ROOT)
+                .status()
+                .context("starting node")?;
+            ensure!(
+                status.success(),
+                "l0-numerics under wasm32-wasip1 failed: {status}"
+            );
+            Ok(())
+        }
     }
-    Ok(())
 }
 
-/// The per-function scores of every `*.jsonl` file in the corpus directory.
-fn score_corpus(root: &Path) -> Result<BTreeMap<String, Score>> {
-    let exceptions_path = root.join(EXCEPTIONS);
-    let exceptions = numerics::parse_exceptions(
-        &fs::read_to_string(&exceptions_path)
-            .with_context(|| format!("reading {}", exceptions_path.display()))?,
-    )?;
-    let dir = root.join(CORPUS_DIR);
-    let mut files: Vec<_> = fs::read_dir(&dir)
-        .with_context(|| {
-            format!(
-                "listing {}; run `cargo xtask harness run gen_numerics`",
-                dir.display()
-            )
-        })?
-        .map(|entry| entry.map(|entry| entry.path()))
-        .collect::<Result<_, _>>()?;
-    files.retain(|path| path.extension().is_some_and(|ext| ext == "jsonl"));
-    files.sort();
-    let mut scores = BTreeMap::new();
-    for path in files {
-        let text =
-            fs::read_to_string(&path).with_context(|| format!("reading {}", path.display()))?;
-        numerics::tally(&text, &exceptions, &mut scores)
-            .with_context(|| format!("in {}", path.display()))?;
-    }
-    Ok(scores)
-}
-
-/// One line per function: cases, exact matches, excepted matches, max ULPs and failures.
-fn report(scores: &BTreeMap<String, Score>) -> String {
-    let mut out = format!(
-        "{:<20} {:>6} {:>6} {:>8} {:>8} {:>6}  status\n",
-        "fn", "cases", "exact", "excepted", "max_ulps", "failed"
+/// Builds the `l0-numerics` binary for `wasm32-wasip1` (release) and returns its path.
+fn build_wasm(root: &Path) -> Result<PathBuf> {
+    let cargo = std::env::var("CARGO").unwrap_or_else(|_| "cargo".to_owned());
+    let output = Command::new(cargo)
+        .current_dir(root)
+        .args([
+            "build",
+            "--release",
+            "-p",
+            "tc-crosscheck",
+            "--bin",
+            "l0-numerics",
+        ])
+        .args([
+            "--target",
+            "wasm32-wasip1",
+            "--message-format=json-render-diagnostics",
+        ])
+        .output()
+        .context("running cargo build for wasm32-wasip1")?;
+    ensure!(
+        output.status.success(),
+        "cargo build for wasm32-wasip1 failed: {}",
+        String::from_utf8_lossy(&output.stderr)
     );
-    for (function, score) in scores {
-        let status = if score.unimplemented {
-            "unimplemented".to_owned()
-        } else if score.failures.is_empty() {
-            "pass".to_owned()
-        } else {
-            let shown: Vec<&str> = score
-                .failures
-                .iter()
-                .take(SHOWN_FAILURES)
-                .map(String::as_str)
-                .collect();
-            format!("FAIL {}", shown.join(" "))
-        };
-        out.push_str(&format!(
-            "{function:<20} {:>6} {:>6} {:>8} {:>8} {:>6}  {status}\n",
-            score.cases,
-            score.exact,
-            score.excepted,
-            score.max_ulps,
-            score.failures.len()
-        ));
+    let stdout = String::from_utf8(output.stdout).context("cargo output is not UTF-8")?;
+    stdout
+        .lines()
+        .filter_map(|line| serde_json::from_str::<serde_json::Value>(line).ok())
+        .filter(|message| message["target"]["name"] == "l0-numerics")
+        .find_map(|message| message["executable"].as_str().map(PathBuf::from))
+        .context("cargo build reported no l0-numerics executable")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn command_rejects_bad_flags_kinds_and_targets() {
+        let root = Path::new("/nonexistent");
+        for args in [
+            &[][..],
+            &["--kind"],
+            &["--target", "wasm32"],
+            &["--kind", "l0-helpers"],
+            &["--kind", "l0-numerics", "--target", "x86"],
+            &["--kind", "l0-helpers", "--target", "native"],
+            &["--kind", "l0-numerics", "--extra", "1"],
+        ] {
+            assert!(command(root, args).is_err(), "{args:?}");
+        }
     }
-    out
 }
