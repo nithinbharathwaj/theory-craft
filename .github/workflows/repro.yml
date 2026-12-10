@@ -1,0 +1,58 @@
+# The M0 reproducibility gate (PLAN M0-18; docs/design/crosscheck.md §10): every producer in
+# harness/producers.toml, container and host alike, re-run 3 times from fresh checkout copies at
+# different paths, in fresh containers, must write byte-identical outputs. Nightly, and on changes
+# to the harness, the producers or their inputs.
+# Untrusted like `ci`: read-only token, no secrets.
+
+name: repro
+
+on:
+  schedule:
+    - cron: "17 3 * * *"
+  workflow_dispatch:
+  pull_request:
+    paths: &paths
+      - .github/workflows/repro.yml
+      - harness/**
+      - xtask/**
+      - tests/crosscheck/fixtures/**
+      - tests/crosscheck/fixtures-inventory/**
+      - tests/crosscheck/meta/capture_points.toml
+  push:
+    branches: [main]
+    paths: *paths
+
+permissions:
+  contents: read
+
+concurrency:
+  group: repro-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  repro:
+    name: repro
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install the toolchain from rust-toolchain.toml
+        run: rustup toolchain install --no-self-update
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - run: cargo xtask pob fetch
+      # No --producer: every producer, containers first, then hosts, each in manifest order. A
+      # producer that leaves any listed output missing or empty fails the run.
+      - run: cargo xtask crosscheck repro --runs 3
+      - if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: unstable
+          path: target/crosscheck/unstable.json
+          if-no-files-found: ignore
