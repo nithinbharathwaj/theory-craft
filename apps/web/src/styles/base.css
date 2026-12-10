@@ -17,6 +17,7 @@
 html {
   color-scheme: dark;
   background: var(--tc-color-surface-canvas);
+  scroll-padding-top: var(--tc-size-topbar);
 }
 
 body {

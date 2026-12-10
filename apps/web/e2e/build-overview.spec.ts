@@ -86,6 +86,29 @@ test.describe("build overview", () => {
     });
   }
 
+  test("at 390px the Created toast keeps clear of the Stats toggle, before and after dismissal", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await createWitch(page);
+    const toggle = page.getByRole("button", { name: "Stats" });
+    const card = page.getByRole("region", { name: "Notifications" }).getByRole("listitem");
+    await expect(card).toHaveText("Created Witch build");
+
+    const toggleBox = await toggle.boundingBox();
+    const cardBox = await card.boundingBox();
+    if (toggleBox === null || cardBox === null) throw new Error("missing layout boxes");
+    expect(cardBox.y).toBeGreaterThanOrEqual(toggleBox.y + toggleBox.height);
+
+    await card.getByRole("button", { name: "Dismiss notification" }).click();
+    await expect(card).toHaveCount(0);
+    await expect(page.getByRole("main")).toBeFocused();
+    const bar = await page.getByRole("banner").boundingBox();
+    const after = await toggle.boundingBox();
+    if (bar === null || after === null) throw new Error("missing layout boxes");
+    expect(after.y).toBeGreaterThanOrEqual(bar.y + bar.height);
+  });
+
   test("Edit character saves a new level to the same build", async ({ page }) => {
     await createWitch(page);
     const buildUrl = page.url();
