@@ -50,7 +50,11 @@ fn from_xml_every_l4_fixture_reads() {
         assert!(build.is_ok(), "{build:?}");
         read += 1;
     }
-    assert_eq!(read, 53);
+    let fixtures = format!(
+        "{}/../../tests/crosscheck/fixtures/L4",
+        env!("CARGO_MANIFEST_DIR")
+    );
+    assert_eq!(read, std::fs::read_dir(fixtures).unwrap().count());
 }
 
 #[cfg(not(target_arch = "wasm32"))]

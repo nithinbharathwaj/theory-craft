@@ -772,7 +772,7 @@ M0-16 is independent.
 - **Note:** attribute-derived tags read stats through `GetStat`, so M1-03's typed GetStat mirror
   must land first (design note 0002 §8).
 
-### M1-19 · Pool stage: life, mana, spirit ∥ · **Done** (#TBD)
+### M1-19 · Pool stage: life, mana, spirit ∥ · **Done** (#166–#170)
 
 - **Deps:** impl M1-18; gate M1-16. **Size:** S.
 - **Scope:** a pool stage built on the shared pool block (reusable later for minions).

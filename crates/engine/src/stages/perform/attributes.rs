@@ -15,12 +15,52 @@ use tc_data::GameData;
 
 use super::charms;
 use super::db::Db;
+use super::unmodelled;
 use crate::stages::setup::new_mod::NewMod;
 use crate::stages::setup::tables::Tables;
 use crate::{CalcError, InvocationId, OutFamily, OutStat, Stage, StageCtx, StageId};
 
 /// The stage's id, which `checkpoint_map.toml` names.
 const ID: StageId = StageId::new("perform.attributes");
+
+/// Every mod stat name the stage reads, its conditions' included.
+const READS: [&str; 35] = [
+    "Str",
+    "Dex",
+    "Int",
+    "Devotion",
+    "Tribute",
+    "NoAttributeBonuses",
+    "DoubledInherentAttributeBonuses",
+    "NoStrengthAttributeBonuses",
+    "NoStrBonusToLife",
+    "NoDexterityAttributeBonuses",
+    "NoDexBonusToAccuracy",
+    "NoIntelligenceAttributeBonuses",
+    "NoIntBonusToMana",
+    "HalvesLifeFromStrength",
+    "DexAccBonusOverride",
+    "PresenceRadius",
+    "PresenceArea",
+    "SurroundedRadius",
+    "SurroundedArea",
+    "SurroundedMinimum",
+    "CharmLimit",
+    "EnemyScorchChance",
+    "IgniteCanScorch",
+    "EnemyBrittleChance",
+    "EnemySapChance",
+    "CritAlwaysAltAilments",
+    "FireExposureChance",
+    "ColdExposureChance",
+    "LightningExposureChance",
+    "InflictExposure",
+    "LesserMassiveShrine",
+    "LesserBrutalShrine",
+    "DiamondShrine",
+    "MassiveShrine",
+    "Gigantic",
+];
 
 /// How many times PoB evaluates the attributes. Each evaluation sets the attribute conditions
 /// (`StrHigherThanDex` and so on), and mods tagged with them count only in a later evaluation,
@@ -55,6 +95,7 @@ impl Stage for Attributes<'_> {
     fn run(&self, ctx: &mut StageCtx<'_>, invocation: &InvocationId) -> Result<(), CalcError> {
         let db = Db::of(ctx, invocation)?;
         charms::empty_charms(ctx, db)?;
+        unmodelled::report_reads(ctx, db, &READS)?;
         let undecided = conditions::before_attributes(ctx, db)?;
         let mut attributes = Values::default();
         for _ in 0..ATTRIBUTE_EVALUATIONS {

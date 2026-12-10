@@ -20,6 +20,7 @@ fixtures = [
   "life-more-warrior-l50", "resist-chaos-monk-l90", "resist-elemental-ranger-l50",
   "resist-max-mercenary-l90", "resist-penalty-witch-l50", "str-life-mercenary-l50",
   "tree-armour-evasion-mercenary-l50", "tree-armour-warrior-l50", "tree-chaos-druid-l90",
+  "tree-charms-shaman-l90",
   "tree-es-witch-l50", "tree-evasion-ranger-l50", "tree-life-witch-l90",
   "tree-resist-sorceress-l90",
 ]
@@ -29,6 +30,7 @@ keys = [
   "/PresenceRadiusMetres", "/SurroundedRadiusMetres",
 ]
 exact_keys = [
+  "/EmptyCharms",
   "/Str", "/Dex", "/Int", "/LowestAttribute", "/TotalAttr",
   "/PresenceRadius", "/SurroundedRadius",
 ]
