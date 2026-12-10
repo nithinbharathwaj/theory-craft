@@ -4,8 +4,10 @@ import type { EngineFailure } from "../../engine/EngineError.ts";
 import type { BuildFormat } from "../../engine/contract.ts";
 import {
   CALCULATION_FAILED,
+  ENGINE_DATA_FAILED,
   NOT_DECODABLE,
   NOT_READABLE_XML,
+  TOO_COMPLEX,
   describeImportFailure,
   detectFormat,
 } from "./importErrors.ts";
@@ -30,6 +32,27 @@ describe("describeImportFailure", () => {
       { source: "build", error: { kind: "UnsupportedTreeVersion" } },
       "code",
       "This build uses a passive tree version that isn't supported. Only 0_5 is supported. Open it in Path of Building and convert the tree, then export again.",
+    ],
+    [
+      "an import budget overrun",
+      {
+        source: "build",
+        error: { kind: "BudgetExceeded", stage: "import.xml", counter: "XmlNodes" },
+      },
+      "xml",
+      TOO_COMPLEX,
+    ],
+    [
+      "a build error this version does not know",
+      { source: "build", error: { kind: "Other", message: "new" } },
+      "code",
+      NOT_DECODABLE,
+    ],
+    [
+      "game data that did not load",
+      { source: "data", error: { kind: "MissingFile", message: "constants file is missing" } },
+      "code",
+      ENGINE_DATA_FAILED,
     ],
     [
       "a budget overrun",
