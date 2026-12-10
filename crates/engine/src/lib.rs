@@ -12,6 +12,7 @@
 
 #![deny(clippy::indexing_slicing)]
 
+mod calculation;
 mod capture;
 mod diagnostics;
 mod error;
@@ -23,6 +24,7 @@ mod stages;
 mod state;
 mod stats;
 
+pub use calculation::{Calculation, calculate, calculate_with};
 pub use capture::{Capture, instances_json};
 pub use diagnostics::{Diagnostic, DiagnosticKind, LineOrigin, LineProblem};
 pub use error::{CalcError, InvalidBuild, ScheduleProblem};

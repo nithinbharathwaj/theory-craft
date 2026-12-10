@@ -17,14 +17,12 @@ use tc_crosscheck::data::{load_dir, mod_source};
 use tc_crosscheck::tolerance::{Level, Tolerance};
 use tc_data::GameData;
 use tc_engine::perform::{
-    AFTER_DEFENCE, Attributes, BaseDefences, DEFAULT_MAIN_SKILL, PerformStages, Pools, Resistances,
+    AFTER_DEFENCE, Attributes, BaseDefences, PerformStages, Pools, Resistances,
 };
-use tc_engine::setup::{SetupStages, new_state, resolve};
 use tc_engine::{
-    ActorRef, CalcError, Diagnostic, Envs, InvocationId, OutFamily, PassEnv, PassKind, Schedule,
-    SkillId, Stage, StageCtx, StageId,
+    ActorRef, CalcError, Calculation, InvocationId, OutFamily, Stage, StageCtx, StageId,
+    calculate_with,
 };
-use tc_moddb::Precision;
 
 fn repo() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
@@ -63,20 +61,11 @@ impl Stage for Stub {
     }
 }
 
-/// One fixture's run: the player's output at `AfterDefence`, and the diagnostics.
-struct Run {
-    output: CanonValue,
-    diagnostics: Vec<Diagnostic>,
-}
-
 /// Runs the M1 main pass on fixture `id`'s committed `build.xml`: setup, then `stages`.
-fn run(id: &str, stages: impl FnOnce(&'static GameData) -> [Box<dyn Stage>; 4]) -> Run {
+fn run(id: &str, stages: impl FnOnce(&'static GameData) -> [Box<dyn Stage>; 4]) -> Calculation {
     let fixture = repo().join("tests/crosscheck/golden/L4").join(id);
     let xml = fs::read(fixture.join("build.xml")).unwrap();
     let build = Build::from_xml(&xml, &Limits::default()).unwrap();
-    let budget = &mut RequestBudget::default();
-    let resolved = resolve(&build, &DATA, budget).unwrap();
-    let setup = SetupStages::new(&build, &DATA, &resolved, mod_source(&DATA));
     let [attributes, pools, resistances, base_defences] = stages(&DATA);
     let perform = PerformStages {
         attributes: attributes.as_ref(),
@@ -84,30 +73,16 @@ fn run(id: &str, stages: impl FnOnce(&'static GameData) -> [Box<dyn Stage>; 4]) 
         resistances: resistances.as_ref(),
         base_defences: base_defences.as_ref(),
     };
-    let mut state = new_state(Precision::new(2).unwrap(), budget).unwrap();
-    let skill = SkillId::new(DEFAULT_MAIN_SKILL).unwrap();
-    let main = state.add_skill(ActorRef::Player, skill, budget).unwrap();
-    let mut schedule = Schedule::new();
-    schedule
-        .begin_pass(PassKind::Main, PassEnv::Main, budget)
-        .unwrap();
-    setup.push(&mut schedule, budget).unwrap();
-    perform.push(&mut schedule, &main, budget).unwrap();
-    schedule.end_pass(budget).unwrap();
-    let mut envs = Envs::new(state);
-    let captures = schedule.run_captured(&mut envs, budget).unwrap();
-    let after_defence = captures
-        .as_slice()
-        .iter()
-        .find(|capture| {
-            capture.instance.checkpoint == AFTER_DEFENCE
-                && capture.instance.actor == ActorRef::Player
-        })
-        .unwrap();
-    Run {
-        output: after_defence.output.clone(),
-        diagnostics: envs.get(PassEnv::Main).diagnostics().to_vec(),
-    }
+    let budget = &mut RequestBudget::default();
+    calculate_with(&build, &DATA, mod_source(&DATA), perform, budget).unwrap()
+}
+
+/// The player's output at the `AfterDefence` checkpoint of `run`.
+fn after_defence(run: &Calculation) -> &CanonValue {
+    let capture = run.captures().iter().find(|capture| {
+        capture.instance.checkpoint == AFTER_DEFENCE && capture.instance.actor == ActorRef::Player
+    });
+    &capture.unwrap().output
 }
 
 /// A slice's fixtures, and its assertions with every present key compared exactly.
@@ -196,7 +171,7 @@ fn failures_against(
     for id in &slice.fixtures {
         let run = run(id, &stages);
         let golden = expected(id);
-        let actual = canon::flatten(&run.output).unwrap();
+        let actual = canon::flatten(after_defence(&run)).unwrap();
         let comparison = compare(
             &tolerance,
             &scope,
@@ -211,7 +186,7 @@ fn failures_against(
                 .filter(|(_, verdict)| **verdict != Verdict::Pass)
                 .map(|(path, verdict)| format!("{id} {path:?}: {verdict:?}")),
         );
-        failures.extend(run.diagnostics.iter().map(|d| format!("{id}: {d:?}")));
+        failures.extend(run.diagnostics().iter().map(|d| format!("{id}: {d:?}")));
     }
     failures
 }
