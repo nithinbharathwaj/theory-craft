@@ -1,5 +1,5 @@
-//! The conditions and multipliers PoB sets between the attributes and `calcs.defence`, which the
-//! engine does not model yet, and the scan that reports a defence stage's mods reading them
+//! The conditions, multipliers and outputs PoB sets between the attributes and `calcs.defence`,
+//! which the engine does not model yet, and the scan that reports a defence stage's mods reading them
 //! (design note 0004 §6).
 
 // Behaviour reference: CalcPerform.lua doActorMisc (lines 584-861), doActorCharges
@@ -9,7 +9,9 @@
 use std::slice;
 
 use tc_core::budget::Counter;
-use tc_core::model::{Amount, ModName, ModValue, Modifier, OneOrList, TagKind, VarId, VarSet};
+use tc_core::model::{
+    Amount, ModName, ModValue, Modifier, OneOrList, OutputName, StatAmount, TagKind, VarId,
+};
 
 use super::db::Db;
 use crate::{CalcError, DiagnosticKind, StageCtx};
@@ -103,9 +105,78 @@ const MULTIPLIERS: [Rule; 41] = [
     Rule::Suffix("StageAfterFirst"),
 ];
 
+/// The outputs those steps write, which `PerStat`, `PercentStat` and `StatThreshold` tags read
+/// through `GetStat`: `doActorCharges`' and `doActorMisc`'s, the enemy's curse and mark limits,
+/// the chill and shock values, and the attribute requirements (`Req<attr>…`,
+/// `<attr>RequirementsOn<slot>`).
+const OUTPUTS: [Rule; 62] = [
+    Rule::Exact("AbsorptionCharges"),
+    Rule::Exact("AbsorptionChargesMax"),
+    Rule::Exact("AbsorptionChargesMin"),
+    Rule::Exact("AfflictionCharges"),
+    Rule::Exact("AfflictionChargesMax"),
+    Rule::Exact("AfflictionChargesMin"),
+    Rule::Exact("BlitzCharges"),
+    Rule::Exact("BlitzChargesMax"),
+    Rule::Exact("BloodCharges"),
+    Rule::Exact("BloodChargesMax"),
+    Rule::Exact("BrutalCharges"),
+    Rule::Exact("BrutalChargesMax"),
+    Rule::Exact("BrutalChargesMin"),
+    Rule::Exact("ChallengerCharges"),
+    Rule::Exact("ChallengerChargesMax"),
+    Rule::Exact("CrabBarriers"),
+    Rule::Exact("CrabBarriersMax"),
+    Rule::Exact("ElusiveEffectMod"),
+    Rule::Exact("EnduranceCharges"),
+    Rule::Exact("EnduranceChargesDuration"),
+    Rule::Exact("EnduranceChargesMax"),
+    Rule::Exact("EnduranceChargesMin"),
+    Rule::Exact("FortificationStacks"),
+    Rule::Exact("FrenzyCharges"),
+    Rule::Exact("FrenzyChargesDuration"),
+    Rule::Exact("FrenzyChargesMax"),
+    Rule::Exact("FrenzyChargesMin"),
+    Rule::Exact("GhostShrouds"),
+    Rule::Exact("InherentRageLoss"),
+    Rule::Exact("InherentRageLossDelay"),
+    Rule::Exact("InspirationCharges"),
+    Rule::Exact("InspirationChargesMax"),
+    Rule::Exact("MaximumRage"),
+    Rule::Exact("PowerCharges"),
+    Rule::Exact("PowerChargesDuration"),
+    Rule::Exact("PowerChargesMax"),
+    Rule::Exact("PowerChargesMin"),
+    Rule::Exact("Rage"),
+    Rule::Exact("RageEffect"),
+    Rule::Exact("RemovableEnduranceCharges"),
+    Rule::Exact("RemovableFrenzyCharges"),
+    Rule::Exact("RemovablePowerCharges"),
+    Rule::Exact("RemovableTotalCharges"),
+    Rule::Exact("SiphoningCharges"),
+    Rule::Exact("SiphoningChargesMax"),
+    Rule::Exact("SpiritCharges"),
+    Rule::Exact("SpiritChargesMax"),
+    Rule::Exact("TotalCharges"),
+    Rule::Exact("EnemyCurseLimit"),
+    Rule::Exact("EnemyMarkLimit"),
+    Rule::Exact("GlobalGemAttributeRequirements"),
+    Rule::Exact("GlobalItemAttributeRequirements"),
+    Rule::Exact("GlobalWeaponAttributeRequirements"),
+    Rule::Exact("ShockStackCount"),
+    Rule::Exact("CurrentChill"),
+    Rule::Exact("CurrentShock"),
+    Rule::Exact("MaximumChill"),
+    Rule::Exact("MaximumShock"),
+    Rule::Prefix("Req"),
+    Rule::Prefix("StrRequirementsOn"),
+    Rule::Prefix("DexRequirementsOn"),
+    Rule::Prefix("IntRequirementsOn"),
+];
+
 /// Reports [`MECHANIC`] unsupported, once, when a mod of the actor named one of `reads` (the
-/// stat names a defence stage queries) has a tag, or a nested mod's tag, that reads a condition
-/// or multiplier of [`CONDITIONS`] or [`MULTIPLIERS`]. The scan charges a `ModEvals` per name
+/// stat names a defence stage queries) has a tag, or a nested mod's tag, that reads a condition,
+/// multiplier or output of [`CONDITIONS`], [`MULTIPLIERS`] or [`OUTPUTS`]. The scan charges a `ModEvals` per name
 /// and per mod it visits, before visiting it.
 pub(super) fn report_reads(
     ctx: &mut StageCtx<'_>,
@@ -138,7 +209,7 @@ pub(super) fn report_reads(
 }
 
 /// Whether `modifier`, or a mod nested in its value, has a tag that reads an unmodelled
-/// condition or multiplier.
+/// condition, multiplier or output.
 fn reads_unmodelled(modifier: &Modifier) -> bool {
     let mut next = Some(modifier);
     while let Some(modifier) = next {
@@ -154,41 +225,73 @@ fn reads_unmodelled(modifier: &Modifier) -> bool {
 }
 
 fn tag_reads(kind: &TagKind) -> bool {
-    let any = |vars: &VarSet, rules: &[Rule]| vars_of(vars).iter().any(|var| matches(var, rules));
     match kind {
-        TagKind::Condition(tag) => any(&tag.vars, &CONDITIONS),
-        TagKind::ActorCondition(tag) => {
-            tag.vars.as_ref().is_some_and(|vars| any(vars, &CONDITIONS))
-        }
+        TagKind::Condition(tag) => any(&tag.vars, &CONDITIONS, VarId::pob_name),
+        TagKind::ActorCondition(tag) => tag
+            .vars
+            .as_ref()
+            .is_some_and(|vars| any(vars, &CONDITIONS, VarId::pob_name)),
         TagKind::Multiplier(tag) => {
-            any(&tag.vars, &MULTIPLIERS)
+            any(&tag.vars, &MULTIPLIERS, VarId::pob_name)
+                || tag.div_var.as_ref().is_some_and(multiplier)
                 || tag
-                    .div_var
+                    .limit
                     .as_ref()
-                    .is_some_and(|var| matches(var, &MULTIPLIERS))
+                    .is_some_and(|limit| amount(&limit.amount))
         }
         TagKind::MultiplierThreshold(tag) => {
-            let threshold = match &tag.threshold {
-                Amount::Var(var) => matches(var, &MULTIPLIERS),
-                Amount::Value(_) => false,
-            };
-            threshold || any(&tag.vars, &MULTIPLIERS)
+            any(&tag.vars, &MULTIPLIERS, VarId::pob_name) || amount(&tag.threshold)
         }
-        TagKind::PerStat(_)
-        | TagKind::PercentStat(_)
-        | TagKind::StatThreshold(_)
-        | TagKind::Unknown(_) => false,
+        TagKind::PerStat(tag) => {
+            any(&tag.stats, &OUTPUTS, OutputName::pob_name)
+                || tag.div_var.as_ref().is_some_and(multiplier)
+                || tag
+                    .limit
+                    .as_ref()
+                    .is_some_and(|limit| amount(&limit.amount))
+        }
+        TagKind::PercentStat(tag) => {
+            any(&tag.stats, &OUTPUTS, OutputName::pob_name)
+                || tag.percent.as_ref().is_some_and(amount)
+                || tag
+                    .limit
+                    .as_ref()
+                    .is_some_and(|limit| amount(&limit.amount))
+        }
+        TagKind::StatThreshold(tag) => {
+            let threshold = match &tag.threshold {
+                StatAmount::Stat(stat) => matches(stat.pob_name(), &OUTPUTS),
+                StatAmount::Value(_) => false,
+            };
+            threshold
+                || any(&tag.stats, &OUTPUTS, OutputName::pob_name)
+                || tag.threshold_percent.as_ref().is_some_and(amount)
+        }
+        TagKind::Unknown(_) => false,
     }
 }
 
-fn matches(var: &VarId, rules: &[Rule]) -> bool {
-    let name = var.pob_name();
+/// Whether a name of `set`, as `name` gives it, matches one of `rules`.
+fn any<T>(set: &OneOrList<T>, rules: &[Rule], name: fn(&T) -> &'static str) -> bool {
+    let items = match set {
+        OneOrList::One(item) => slice::from_ref(item),
+        OneOrList::List(items) => items,
+    };
+    items.iter().any(|item| matches(name(item), rules))
+}
+
+/// Whether `amount` is an unmodelled multiplier.
+fn amount(amount: &Amount) -> bool {
+    match amount {
+        Amount::Var(var) => multiplier(var),
+        Amount::Value(_) => false,
+    }
+}
+
+fn multiplier(var: &VarId) -> bool {
+    matches(var.pob_name(), &MULTIPLIERS)
+}
+
+fn matches(name: &str, rules: &[Rule]) -> bool {
     rules.iter().any(|rule| rule.matches(name))
-}
-
-fn vars_of(vars: &VarSet) -> &[VarId] {
-    match vars {
-        OneOrList::One(var) => slice::from_ref(var),
-        OneOrList::List(vars) => vars,
-    }
 }
