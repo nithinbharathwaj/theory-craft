@@ -45,14 +45,26 @@
 //!
 //! # Tags
 //!
-//! A tagged mod's value passes through its tags in order. `Condition` and `ActorCondition` keep
-//! it or drop the mod (`nil`), and the first drop ends the evaluation. A tag reads conditions
-//! through the same queries as everyone else, on the evaluating store or, for a tag that names an
-//! actor, on that actor's main store, found through the evaluating store's actor's links as PoB's
-//! `getActor` finds it. An `ActorCondition` whose link does not resolve does not match, unless the query's
-//! [`QueryCfg::actor`] is the tag's actor. After every tag, each tag's global limit caps the value
-//! against the running total of its key, kept for one store level of a ModDB's `Sum`, `More` or
-//! `Tabulate`.
+//! A tagged mod's value passes through its tags in order; each keeps it, scales it, or drops the
+//! mod (`nil`), and the first drop ends the evaluation:
+//!
+//! - `Condition`, `ActorCondition`, `MultiplierThreshold` and `StatThreshold` keep or drop it;
+//! - `Multiplier`, `PerStat` and `PercentStat` scale the number a value holds: a nested mod's
+//!   value, else a value table's `value` entry, else the value itself, which becomes a number.
+//!
+//! A tag reads conditions, multipliers and stats through the same queries as everyone else, on
+//! the evaluating store or, for a tag that names an actor, on that actor's main store, found
+//! through the evaluating store's actor's links as PoB's `getActor` finds it. A link that does
+//! not resolve drops a `Multiplier` or `MultiplierThreshold` mod, makes `PerStat` and
+//! `PercentStat` read the evaluating store, and makes an `ActorCondition` not match (unless the
+//! query's [`QueryCfg::actor`] is the tag's actor). After every tag, each tag's global limit caps the
+//! value against the running total of its key, kept for one store level of a ModDB's `Sum`,
+//! `More` or `Tabulate`.
+//!
+//! A numeral string tag field is converted where PoB does arithmetic on it, or `math.min` reads
+//! it. Lua cannot order a number and a string, so a numeral threshold fails with
+//! [`Error::NotANumber`] where PoB compares it with `<` or `>`, and differs from every number
+//! where it compares with `~=`.
 //!
 //! Evaluation fails closed rather than give a value PoB might not: a tag of a kind this crate does
 //! not evaluate fails with [`Error::UnknownTag`] before any tag is evaluated, and tags whose

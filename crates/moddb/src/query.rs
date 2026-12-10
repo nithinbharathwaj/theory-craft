@@ -843,13 +843,14 @@ impl World {
 
     /// The value PoB's `store:EvalMod(modifier, cfg)` gives, with no global limits; `None` is
     /// PoB's `nil`, for a mod a tag drops. An untagged mod gives its stored value; each tag, in
-    /// order, keeps or drops it (crate docs, `# Tags`).
+    /// order, keeps, drops or scales it (crate docs, `# Tags`).
     ///
     /// # Errors
     ///
     /// [`Error::UnknownTag`] for a tag this crate does not evaluate, checked before any tag is;
-    /// [`Error::NotANumber`] where a global limit adds a value that is neither a number nor a
-    /// numeral string; [`Error::TooDeep`]; the errors of the queries the tags make;
+    /// [`Error::NotANumber`] where a tag does arithmetic on a value that is neither a number nor
+    /// a numeral string, or compares a numeral string threshold; [`Error::MalformedTag`];
+    /// [`Error::StorelessActor`]; [`Error::TooDeep`]; the errors of the queries the tags make;
     /// [`Error::UnknownStore`].
     // Behaviour reference: Classes/ModStore.lua ModStoreClass:EvalMod @ 0ed218c5
     pub fn eval_mod<'m>(
