@@ -301,3 +301,51 @@ describe("createBuildStore kpiHistory", () => {
     expect(store.getState().kpiHistory.get("b1")).toEqual({ Life: [65] });
   });
 });
+
+describe("createBuildStore updateBuild", () => {
+  const result = (life: number): CalcResult => ({ ...RESULT, output: { Life: life } });
+  const WITCH_L1 = { classId: 1, ascendancy: null, level: 1, name: "Witch build" };
+
+  it("recalculates the open new build under its id and creation time", async () => {
+    const lives = [65, 683];
+    const calculated: BuildText[] = [];
+    const engine = fakeEngine({
+      calculate: (input) => {
+        calculated.push(input);
+        return Promise.resolve(result(lives.shift() ?? 0));
+      },
+    });
+    const times = [100, 200];
+    const store = createBuildStore({ engine, newId: () => "n1", now: () => times.shift() ?? 0 });
+    await store.getState().createBuild(WITCH_L1);
+
+    const updated = await store
+      .getState()
+      .updateBuild("n1", { ...WITCH_L1, level: 50, name: "Renamed" });
+
+    expect(calculated[1]).toEqual({
+      format: "xml",
+      text: newBuildXml({ classId: 1, ascendancy: null, level: 50 }, [WITCH], "0_5"),
+    });
+    expect(updated).toMatchObject({
+      id: "n1",
+      name: "Renamed",
+      createdAt: 100,
+      character: { className: "Witch", ascendancyName: null, level: 50 },
+    });
+    expect(store.getState().build).toBe(updated);
+    expect(store.getState().kpiHistory.get("n1")).toEqual({ Life: [65, 683] });
+  });
+
+  it("rejects an id that is not the open new build", async () => {
+    const store = createBuildStore({ engine: fakeEngine(), newId: () => "i1" });
+    await store.getState().importBuild(BUILD);
+
+    await expect(store.getState().updateBuild("i1", WITCH_L1)).rejects.toThrow(
+      "build i1 is not an open new build",
+    );
+    await expect(store.getState().updateBuild("missing", WITCH_L1)).rejects.toThrow(
+      "build missing is not an open new build",
+    );
+  });
+});

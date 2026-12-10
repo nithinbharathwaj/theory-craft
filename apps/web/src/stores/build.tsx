@@ -51,6 +51,7 @@ export interface BuildState {
   readonly startEngine: () => Promise<void>;
   readonly importBuild: (input: BuildText) => Promise<ImportedBuild | undefined>;
   readonly createBuild: (request: NewBuildRequest) => Promise<NewBuild | undefined>;
+  readonly updateBuild: (id: string, request: NewBuildRequest) => Promise<NewBuild | undefined>;
   readonly classes: () => Promise<readonly ClassInfo[]>;
 }
 
@@ -76,7 +77,7 @@ export function createBuildStore({
     return () => request === latest;
   };
 
-  return createStore<BuildState>()((set) => {
+  return createStore<BuildState>()((set, get) => {
     async function calculate<B extends LoadedBuild>(
       prepare: (info: EngineInfo) => Promise<Prepared<B>>,
     ): Promise<B | undefined> {
@@ -112,6 +113,30 @@ export function createBuildStore({
       }
     }
 
+    async function calculateNew(
+      { name, ...character }: NewBuildRequest,
+      kept: Pick<NewBuild, "id" | "createdAt">,
+    ): Promise<NewBuild | undefined> {
+      checkLevel(character.level);
+      return calculate(async (info) => {
+        const classes = await engine.classes();
+        const resolved = resolveCharacter(character, classes);
+        const input: BuildText = {
+          format: "xml",
+          text: newBuildXml(character, classes, info.treeVersion),
+        };
+        const identity: BuildCharacter = {
+          className: resolved.class.name,
+          ascendancyName: resolved.ascendancy?.name ?? null,
+          level: resolved.level,
+        };
+        return {
+          input,
+          build: (result) => ({ ...kept, origin: "new", name, input, result, character: identity }),
+        };
+      });
+    }
+
     return {
       engineStatus: "starting",
       engineInfo: undefined,
@@ -142,33 +167,13 @@ export function createBuildStore({
           }),
         ),
       classes: () => engine.classes(),
-      createBuild: async ({ name, ...character }) => {
-        checkLevel(character.level);
-        return calculate(async (info) => {
-          const classes = await engine.classes();
-          const resolved = resolveCharacter(character, classes);
-          const input: BuildText = {
-            format: "xml",
-            text: newBuildXml(character, classes, info.treeVersion),
-          };
-          const identity: BuildCharacter = {
-            className: resolved.class.name,
-            ascendancyName: resolved.ascendancy?.name ?? null,
-            level: resolved.level,
-          };
-          return {
-            input,
-            build: (result) => ({
-              id: newId(),
-              origin: "new",
-              name,
-              input,
-              result,
-              createdAt: now(),
-              character: identity,
-            }),
-          };
-        });
+      createBuild: (request) => calculateNew(request, { id: newId(), createdAt: now() }),
+      updateBuild: (id, request) => {
+        const current = get().build;
+        if (current?.id !== id || current.origin !== "new") {
+          return Promise.reject(new Error(`build ${id} is not an open new build`));
+        }
+        return calculateNew(request, { id, createdAt: current.createdAt });
       },
     };
   });
