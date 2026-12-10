@@ -7,6 +7,7 @@
 #![deny(clippy::indexing_slicing)]
 
 mod budget;
+pub mod calc;
 pub mod canon;
 mod error;
 pub mod model;
