@@ -544,7 +544,7 @@ M0-16 is independent.
     entry and zero in another, and nested `MainHand` tables; a planted index swap is detected;
   - `codegen --check` exits clean.
 
-### M1-04 · L0 helpers corpus and runner
+### M1-04 · L0 helpers corpus and runner · **Done** (#TBD)
 
 - **Deps:** impl M0-14. **Size:** S.
 - **Scope:** add the `Common.lua` helpers (`round`, `floor`, `roundSymmetric`, `floorSymmetric`,
