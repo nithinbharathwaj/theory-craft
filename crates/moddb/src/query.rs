@@ -821,7 +821,7 @@ impl World {
         match lookup {
             ModLookup::VarsOnly => Ok(Some(false)),
             ModLookup::VarsAndMods => {
-                let name = [ModName::Condition(var.clone())];
+                let name = [ModName::Condition(*var)];
                 Ok(self.flag_at(store, cfg, &name, depth)?.then_some(true))
             }
         }
@@ -858,7 +858,7 @@ impl World {
         lookup: ModLookup,
         depth: Depth<'_>,
     ) -> Result<f64, Error> {
-        let name = [ModName::Multiplier(var.clone())];
+        let name = [ModName::Multiplier(*var)];
         if lookup == ModLookup::VarsAndMods
             && let Some(value) = self.override_at(store, cfg, &name, depth)?
         {

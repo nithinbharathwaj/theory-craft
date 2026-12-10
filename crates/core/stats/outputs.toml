@@ -12,6 +12,27 @@ pool = ["Life", "Mana", "Spirit"]
 damage = ["Physical", "Lightning", "Cold", "Fire", "Chaos"]
 leech = ["Life", "Mana", "EnergyShield"]
 
+# Mod stat names and condition or multiplier variables that engine code names as constants,
+# such as `StatId::LIFE` and `VarId::FULL_LIFE`. Templates expand as for stats. Every other name
+# is interned when it is first seen; PLAN stage tasks add the names their stages read.
+# Behaviour reference: CalcPerform.lua calculateAttributes; CalcDefence.lua
+# calcs.doActorLifeManaSpirit @ 0ed218c5
+[names]
+stats = [
+  "Str", "Dex", "Int",
+  "{pool}", "Extra{pool}", "{pool}Total", "{pool}ConvertToEnergyShield", "{pool}ConvertToArmour",
+  "{pool}ConvertToEvasion",
+  "LowLifePercentage", "FullLifePercentage", "ChaosInoculation",
+]
+vars = [
+  "TwoHighestAttributesEqual",
+  "DexHigherThanInt", "StrHigherThanInt", "IntHigherThanDex", "StrHigherThanDex",
+  "IntHigherThanStr", "DexHigherThanStr",
+  "StrHighestAttribute", "IntHighestAttribute", "DexHighestAttribute",
+  "IntSingleHighestAttribute", "DexSingleHighestAttribute",
+  "FullLife",
+]
+
 # Scalar families. A stage declares the families it writes. `numbers` hold Lua numbers and
 # `flags` Lua booleans. An `actor` stat projects to `/<name>`; a `hand` stat projects into each
 # hand table of the `Hand` collection, `/MainHand/<name>` or `/OffHand/<name>`.

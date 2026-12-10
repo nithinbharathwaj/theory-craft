@@ -141,12 +141,10 @@ fn set_condition_reserves_when_new_vars_outgrow_the_map_and_never_on_overwrite()
     let (mut world, store) = world();
     let var = VarId::from_pob("FullLife");
     world
-        .set_condition(store, var.clone(), false, &mut RequestBudget::default())
+        .set_condition(store, var, false, &mut RequestBudget::default())
         .unwrap();
     let mut budget = limited(Counter::Memory, 0);
-    world
-        .set_condition(store, var.clone(), true, &mut budget)
-        .unwrap();
+    world.set_condition(store, var, true, &mut budget).unwrap();
     let mut new_vars = (0..64).map(|i| VarId::from_pob(&format!("Var{i}")));
     let first_failure =
         new_vars.find_map(|var| world.set_condition(store, var, true, &mut budget).err());

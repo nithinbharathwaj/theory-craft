@@ -407,7 +407,7 @@ fn mod_source_is_usable_as_a_shared_trait_object() {
 #[cfg(target_pointer_width = "64")]
 fn tag_and_modifier_sizes_are_pinned() {
     assert_eq!(size_of::<tc_core::model::Tag>(), 88);
-    assert_eq!(size_of::<Modifier>(), 120);
+    assert_eq!(size_of::<Modifier>(), 112);
 }
 
 #[test]

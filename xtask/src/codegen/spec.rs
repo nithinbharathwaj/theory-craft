@@ -13,12 +13,24 @@ struct SpecFile {
     schema: String,
     #[serde(default)]
     dimensions: BTreeMap<String, Vec<String>>,
+    #[serde(default)]
+    names: NamesFile,
     #[serde(rename = "family")]
     families: Vec<FamilyFile>,
     #[serde(rename = "collection", default)]
     collections: Vec<CollectionFile>,
     #[serde(rename = "table", default)]
     tables: Vec<Table>,
+}
+
+/// The declared mod stat and variable names.
+#[derive(Debug, Default, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct NamesFile {
+    #[serde(default)]
+    stats: Vec<String>,
+    #[serde(default)]
+    vars: Vec<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -148,9 +160,19 @@ pub(super) struct Keyed {
     pub(super) closed: bool,
 }
 
+/// A declared name of an interned namespace and its constant.
+#[derive(Debug)]
+pub(super) struct Declared {
+    pub(super) pob: String,
+    /// The SCREAMING_SNAKE_CASE constant.
+    pub(super) ident: String,
+}
+
 /// The resolved specification.
 #[derive(Debug)]
 pub(super) struct Spec {
+    /// The declared names of `StatId` and of `VarId`, each in declaration order.
+    pub(super) names: [(&'static str, Vec<Declared>); 2],
     /// The output families: the declared families, then one per list collection.
     pub(super) families: Vec<String>,
     /// The stats of each scope, in declaration order.
@@ -203,7 +225,14 @@ pub(super) fn parse(text: &str) -> Result<Spec> {
         })
         .collect::<Result<Vec<_>>>()?;
     unique(families.iter().map(String::as_str)).context("family and list collection names")?;
+    let names = [("StatId", &file.names.stats), ("VarId", &file.names.vars)].map(|(ty, list)| {
+        declared(list, &file.dimensions)
+            .with_context(|| format!("names of {ty}"))
+            .map(|declared| (ty, declared))
+    });
+    let [stat_ids, var_ids] = names;
     let spec = Spec {
+        names: [stat_ids?, var_ids?],
         families,
         stats,
         lists,
@@ -373,6 +402,23 @@ pub(super) fn prefixes(spec: &Spec) -> impl Iterator<Item = (&str, bool)> {
     lists.chain(keyed).chain(tables)
 }
 
+/// The names `templates` expand to, each with its constant.
+fn declared(
+    templates: &[String],
+    dimensions: &BTreeMap<String, Vec<String>>,
+) -> Result<Vec<Declared>> {
+    let mut names = Vec::new();
+    for template in templates {
+        for pob in expand(template, dimensions)? {
+            let ident = screaming(&pob)?;
+            names.push(Declared { pob, ident });
+        }
+    }
+    unique(names.iter().map(|name| name.pob.as_str()))?;
+    unique(names.iter().map(|name| name.ident.as_str()))?;
+    Ok(names)
+}
+
 /// The names `template` expands to: itself, or one per value of its one `{dimension}`.
 fn expand(template: &str, dimensions: &BTreeMap<String, Vec<String>>) -> Result<Vec<String>> {
     let Some((head, rest)) = template.split_once('{') else {
@@ -429,6 +475,31 @@ fn upper_camel(pob: &str) -> Result<String> {
     Ok(ident)
 }
 
+/// The SCREAMING_SNAKE_CASE constant of `pob`: a word starts at each upper-case letter after a
+/// lower-case letter or digit, and at the last upper-case letter of a run before a lower-case one.
+fn screaming(pob: &str) -> Result<String> {
+    key(pob)?;
+    let chars: Vec<char> = pob.chars().collect();
+    let mut ident = String::new();
+    for (at, &c) in chars.iter().enumerate() {
+        let prev = at.checked_sub(1).and_then(|at| chars.get(at));
+        let next = chars.get(at + 1);
+        let starts_word = c.is_ascii_uppercase()
+            && prev.is_some_and(|p| {
+                p.is_ascii_lowercase()
+                    || p.is_ascii_digit()
+                    || p.is_ascii_uppercase() && next.is_some_and(char::is_ascii_lowercase)
+            });
+        if starts_word || !c.is_ascii_alphanumeric() {
+            ident.push('_');
+        }
+        if c.is_ascii_alphanumeric() {
+            ident.push(c.to_ascii_uppercase());
+        }
+    }
+    Ok(ident)
+}
+
 /// The snake_case identifier of the camelCase field `pob`. A keyword fails to compile.
 fn snake(pob: &str) -> Result<String> {
     ensure!(
@@ -463,6 +534,9 @@ mod tests {
 schema = "outputs.v1"
 [dimensions]
 element = ["Fire", "Cold"]
+[names]
+stats = ["{element}ResistMax", "CappingES"]
+vars = ["FullLife"]
 [[family]]
 name = "Resists"
 scope = "actor"
@@ -513,6 +587,26 @@ closed = true
             ]
         );
         assert_eq!(spec.stats[1].1[0].ident, "AllMult");
+        let [(stat_ty, stat_ids), (var_ty, var_ids)] = &spec.names;
+        let consts = |names: &[Declared]| -> Vec<(String, String)> {
+            names
+                .iter()
+                .map(|name| (name.pob.clone(), name.ident.clone()))
+                .collect()
+        };
+        assert_eq!((*stat_ty, *var_ty), ("StatId", "VarId"));
+        assert_eq!(
+            consts(stat_ids),
+            [
+                ("FireResistMax".to_owned(), "FIRE_RESIST_MAX".to_owned()),
+                ("ColdResistMax".to_owned(), "COLD_RESIST_MAX".to_owned()),
+                ("CappingES".to_owned(), "CAPPING_ES".to_owned()),
+            ]
+        );
+        assert_eq!(
+            consts(var_ids),
+            [("FullLife".to_owned(), "FULL_LIFE".to_owned())]
+        );
         assert_eq!(spec.families, ["Resists", "HandHits", "SkillDps"]);
         assert_eq!(spec.lists[0].fields[1].ident, "skill_part");
         let prefixes: Vec<_> = prefixes(&spec).collect();
@@ -533,6 +627,9 @@ closed = true
         ("= \"outputs.v1\"", "= \"outputs.v2\"", "not \"outputs.v1\""),
         ("[\"allMult\"]", "[\"allMult\"]\nextra = 1", "unknown field"),
         ("[\"Fire\", \"Cold\"]", "[]", "dimension element is empty"),
+        ("[\"FullLife\"]", "[\"FullLife\", \"FullLife\"]", "names of VarId"),
+        ("[\"FullLife\"]", "[\"Full_Life\", \"FullLife\"]", "\"FULL_LIFE\" is declared twice"),
+        ("\"CappingES\"", "\"{pool}Max\"", "names of StatId"),
         ("[\"Fire\", \"Cold\"]", "[\"Fire\", \"Fire\"]", "declared twice"),
         ("\"Gear:Armour\"", "\"{pool}Armour\"", "unknown dimension"),
         ("\"Gear:Armour\"", "\"Gear}Armour\"", "unopened"),
@@ -560,6 +657,21 @@ closed = true
             assert!(MINIMAL.contains(from), "{from}");
             let err = error(&MINIMAL.replacen(from, to, 1));
             assert!(err.contains(message), "{to}: {err}");
+        }
+    }
+
+    #[test]
+    fn screaming_splits_words_at_case_changes_and_acronyms() {
+        let cases = [
+            ("Str", "STR"),
+            ("EnergyShieldRecoveryCap", "ENERGY_SHIELD_RECOVERY_CAP"),
+            ("ESRecovery", "ES_RECOVERY"),
+            ("Over75Cap", "OVER75_CAP"),
+            ("Gear:Ward", "GEAR_WARD"),
+            ("allMult", "ALL_MULT"),
+        ];
+        for (pob, ident) in cases {
+            assert_eq!(screaming(pob).unwrap(), ident, "{pob}");
         }
     }
 

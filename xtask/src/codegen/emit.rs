@@ -1,6 +1,6 @@
 //! Writes `crates/core/src/stats/generated.rs` from a resolved [`Spec`].
 
-use super::spec::{Field, FieldType, Keyed, Kind, List, Scope, Spec, Stat, prefixes};
+use super::spec::{Declared, Field, FieldType, Keyed, Kind, List, Scope, Spec, Stat, prefixes};
 
 /// The generated Rust source of `spec`; `source` names the specification file.
 pub(super) fn render(spec: &Spec, source: &str) -> String {
@@ -17,6 +17,11 @@ pub(super) fn render(spec: &Spec, source: &str) -> String {
             Scope::Hand => "A scalar stat of a hand table, projected to `/<hand>/<name>`.",
         };
         stat_enum(&mut out, scope.enum_name(), doc, stats);
+        if *scope == Scope::Actor {
+            let names: Vec<&str> = stats.iter().map(|stat| stat.pob.as_str()).collect();
+            let doc = "PoB's output key of every `OutStat`, in declaration order.";
+            string_table(&mut out, doc, "OUT_STAT_NAMES", &names);
+        }
     }
     for keyed in &spec.keyed {
         keyed_enum(&mut out, keyed);
@@ -25,6 +30,9 @@ pub(super) fn render(spec: &Spec, source: &str) -> String {
         list_types(&mut out, list);
     }
     prefix_table(&mut out, spec);
+    for (ty, names) in &spec.names {
+        name_table(&mut out, ty, names);
+    }
     out.text
 }
 
@@ -315,6 +323,61 @@ fn prefix_table(out: &mut Out, spec: &Spec) {
     out.line("];");
 }
 
+/// `pub(crate) static <name>: [&str; n]` holding `values` in order.
+fn string_table(out: &mut Out, doc: &str, name: &str, values: &[&str]) {
+    out.line("");
+    out.line(&format!("/// {doc}"));
+    out.line(&format!(
+        "pub(crate) static {name}: [&str; {}] = [",
+        values.len()
+    ));
+    for value in values {
+        out.line(&format!("    {},", quoted(value)));
+    }
+    out.line("];");
+}
+
+/// The declared names of the interned type `ty`: their table by id, their lookup by name, and a
+/// constant for each.
+fn name_table(out: &mut Out, ty: &str, names: &[Declared]) {
+    let upper = screaming(ty);
+    let pob: Vec<&str> = names.iter().map(|name| name.pob.as_str()).collect();
+    let doc = format!("The declared `{ty}` names, by id.");
+    string_table(out, &doc, &format!("{upper}_NAMES"), &pob);
+    let mut sorted: Vec<(usize, &Declared)> = names.iter().enumerate().collect();
+    sorted.sort_by(|a, b| a.1.pob.as_bytes().cmp(b.1.pob.as_bytes()));
+    out.line("");
+    out.line(&format!(
+        "/// The declared `{ty}` names with their ids, by name in byte order."
+    ));
+    out.line(&format!(
+        "static {upper}_BY_NAME: [(&str, usize); {}] = [",
+        names.len()
+    ));
+    for (id, name) in sorted {
+        out.line(&format!("    ({}, {id}),", quoted(&name.pob)));
+    }
+    out.line("];");
+    out.line("");
+    out.line(&format!("/// The id of the declared `{ty}` name `name`."));
+    out.line(&format!(
+        "pub(crate) fn {}(name: &str) -> Option<usize> {{",
+        upper.to_ascii_lowercase()
+    ));
+    out.line(&format!("    let at = {upper}_BY_NAME"));
+    out.line("        .binary_search_by(|(key, _)| key.as_bytes().cmp(name.as_bytes()))");
+    out.line("        .ok()?;");
+    out.line(&format!("    {upper}_BY_NAME.get(at).map(|(_, id)| *id)"));
+    out.line("}");
+    out.line("");
+    out.line(&format!("impl crate::model::{ty} {{"));
+    for (id, name) in names.iter().enumerate() {
+        out.line(&format!("    /// PoB's `{}`.", name.pob));
+        out.line(&format!("    pub const {}: Self = Self({id});", name.ident));
+    }
+    out.line("}");
+}
+
 /// `OutStat` as `OUT_STAT`.
 fn screaming(ident: &str) -> String {
     let mut out = String::new();
@@ -378,5 +441,22 @@ mod tests {
         }
         let offhand = source.find("key: \"OffHand\"").unwrap();
         assert!(offhand < source.find("key: \"SkillDPS\"").unwrap());
+    }
+
+    #[test]
+    fn render_writes_declared_names_with_ids_and_constants() {
+        let text = "schema = \"outputs.v1\"\n[names]\nvars = [\"LowLife\", \"FullLife\"]\n\
+                    [[family]]\nname = \"Pools\"\nscope = \"actor\"\nnumbers = [\"Life\"]\n";
+        let source = render(&super::super::spec::parse(text).unwrap(), "x.toml");
+        for line in [
+            "pub(crate) static VAR_ID_NAMES: [&str; 2] = [\n    \"LowLife\",\n    \"FullLife\",\n];",
+            "static VAR_ID_BY_NAME: [(&str, usize); 2] = [\n    (\"FullLife\", 1),\n    (\"LowLife\", 0),",
+            "pub(crate) fn var_id(name: &str) -> Option<usize> {",
+            "    pub const FULL_LIFE: Self = Self(1);",
+            "pub(crate) static STAT_ID_NAMES: [&str; 0] = [",
+            "pub(crate) static OUT_STAT_NAMES: [&str; 1] = [\n    \"Life\",\n];",
+        ] {
+            assert!(source.contains(line), "{line}\n{source}");
+        }
     }
 }

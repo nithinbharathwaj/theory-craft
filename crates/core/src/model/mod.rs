@@ -7,6 +7,7 @@
 
 mod flags;
 mod heap;
+mod intern;
 mod mod_name;
 mod modifier;
 mod source;

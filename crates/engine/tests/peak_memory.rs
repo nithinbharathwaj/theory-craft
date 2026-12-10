@@ -207,7 +207,7 @@ fn set_condition_loop_peaks_within_the_memory_limit() {
     let next = std::sync::atomic::AtomicUsize::new(0);
     let stage = grow(move |ctx: &mut StageCtx<'_>| {
         let i = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-        ctx.set_condition(ActorRef::Player, vars[i].clone(), true)
+        ctx.set_condition(ActorRef::Player, vars[i], true)
     });
     assert_bounded(&stage, LIMIT);
 }
