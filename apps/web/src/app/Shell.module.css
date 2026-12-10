@@ -26,6 +26,7 @@
   align-items: center;
   gap: var(--tc-space-6);
   padding: 0 var(--tc-space-6);
+  view-transition-name: topbar;
 }
 
 .topbar::after,

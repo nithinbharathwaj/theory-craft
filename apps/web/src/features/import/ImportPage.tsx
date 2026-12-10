@@ -1,6 +1,7 @@
-import { Check } from "lucide-react";
+import { ArrowLeft, Check } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
-import { useNavigate } from "react-router";
+import { Link, useLocation, useNavigate } from "react-router";
+import { z } from "zod";
 
 import { EngineError, type EngineFailure } from "../../engine/EngineError.ts";
 import { type BuildFormat, type BuildText, MAX_XML_BYTES } from "../../engine/contract.ts";
@@ -16,6 +17,8 @@ import { OpenFileButton } from "./OpenFileButton.tsx";
 import { SampleList } from "./SampleList.tsx";
 import { describeImportFailure, detectFormat } from "./importErrors.ts";
 import { useFileDrop } from "./useFileDrop.ts";
+
+const PastedSchema = z.object({ text: z.string() });
 
 const DETECTED = { code: "Path of Building code detected", xml: "XML detected" } as const;
 
@@ -43,7 +46,8 @@ export function ImportPage() {
   const importBuild = useBuildStore((s) => s.importBuild);
   const treeVersion = useBuildStore((s) => s.engineInfo?.treeVersion ?? "0_5");
   const engineLoaded = useBuildStore((s) => s.engineInfo !== undefined);
-  const [text, setText] = useState("");
+  const pasted = PastedSchema.safeParse(useLocation().state);
+  const [text, setText] = useState(pasted.success ? pasted.data.text : "");
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<Failure | undefined>(undefined);
   const inFlight = useRef(false);
@@ -63,7 +67,7 @@ export function ImportPage() {
   const drop = useFileDrop(!busy, openFile);
 
   useEffect(() => {
-    document.title = "theory-craft · build planner for Path of Exile 2";
+    document.title = "Import a build · theory-craft";
   }, []);
 
   useEffect(() => {
@@ -108,8 +112,14 @@ export function ImportPage() {
 
   return (
     <div className={styles.page}>
-      <h1 className="display-hero">Plan your build</h1>
-      <p className={styles.subtitle}>A build planner for Path of Exile 2.</p>
+      <Link to="/" className={styles.start}>
+        <ArrowLeft size={16} strokeWidth={1.5} aria-hidden="true" />
+        Start
+      </Link>
+      <h1 className={styles.title}>Import a build</h1>
+      <p className={styles.subtitle}>
+        Paste a Path of Building code or XML. Builds stay in this browser.
+      </p>
       <div className={cx(styles.panel, glass.glass, glass.ring)}>
         {shown !== undefined && (
           <div ref={errorRef} tabIndex={-1} className={styles.error}>
