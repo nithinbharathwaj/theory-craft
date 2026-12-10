@@ -1,4 +1,4 @@
-//! Turns the raw PoB data dump into the committed `data/` tree and the assets package.
+//! Turns the raw PoB data dump and the L1 parse corpus into the committed `data/` tree.
 //!
 //! [`generate`] reads the dump that `harness/lua/dump_data.lua` writes
 //! (`docs/design/crosscheck.md` §15) through a caller-supplied reader, and the L1 parse corpus
