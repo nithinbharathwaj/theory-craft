@@ -1,0 +1,289 @@
+//! The pool stage on hand-built ModDbs (design note 0004 §6). The slice goldens check it on real
+//! builds (`tc-crosscheck`'s `m1_slices` test).
+
+// Tests may unwrap and panic (docs/standards/rust.md); clippy does not see helpers as tests.
+#![allow(clippy::unwrap_used, clippy::panic, clippy::indexing_slicing)]
+
+mod common;
+
+use std::num::NonZeroU32;
+
+use tc_core::RequestBudget;
+use tc_core::budget::{BudgetLimits, Counter};
+use tc_core::canon;
+use tc_core::model::{Modifier, VarId};
+use tc_engine::perform::{DEFAULT_MAIN_SKILL, Pools};
+use tc_engine::setup::new_state;
+use tc_engine::{
+    ActorRef, CalcError, DiagnosticKind, InvocationId, OutStat, PassKind, SkillId, Stage, StageCtx,
+    State,
+};
+use tc_moddb::Precision;
+
+use common::DATA;
+
+const PLAYER: ActorRef = ActorRef::Player;
+
+/// A mod: `name`, `kind` and `value` as canon JSON, and `tags` as `"#1":{…},` entries.
+fn modifier(name: &str, kind: &str, value: &str, tags: &str) -> Modifier {
+    let json = format!(
+        r#"{{{tags}"flags":0,"keywordFlags":0,"name":"{name}","type":"{kind}","value":{value}}}"#
+    );
+    Modifier::try_from(&canon::decode(json.as_bytes()).unwrap()).unwrap()
+}
+
+fn base(name: &str, value: f64) -> Modifier {
+    modifier(name, "BASE", &value.to_string(), "")
+}
+
+fn invocation(stage: &Pools<'_>) -> InvocationId {
+    InvocationId {
+        stage: stage.id(),
+        actor: PLAYER,
+        skill: None,
+        hand: None,
+        pass: PassKind::Main,
+        occurrence: NonZeroU32::MIN,
+    }
+}
+
+/// Runs the stage for the player, whose skills are `skills` and mods `mods`, within `budget`.
+fn run_in(
+    mods: Vec<Modifier>,
+    skills: &[&str],
+    budget: &mut RequestBudget,
+) -> (State, Result<(), CalcError>) {
+    let setup = &mut RequestBudget::default();
+    let mut state = new_state(Precision::new(2).unwrap(), setup).unwrap();
+    for skill in skills {
+        state
+            .add_skill(PLAYER, SkillId::new(skill).unwrap(), setup)
+            .unwrap();
+    }
+    let stage = Pools::new(&DATA);
+    let invocation = invocation(&stage);
+    let mut ctx = StageCtx::new(&mut state, setup, &stage, &invocation);
+    for modifier in mods {
+        ctx.add_mod(PLAYER, modifier).unwrap();
+    }
+    let mut ctx = StageCtx::new(&mut state, budget, &stage, &invocation);
+    let result = stage.run(&mut ctx, &invocation);
+    (state, result)
+}
+
+fn run(mods: Vec<Modifier>) -> State {
+    let (state, result) = run_in(mods, &[DEFAULT_MAIN_SKILL], &mut RequestBudget::default());
+    result.unwrap();
+    state
+}
+
+fn stats<const N: usize>(state: &State, stats: [OutStat; N]) -> [Option<f64>; N] {
+    stats.map(|stat| state.stats(PLAYER).unwrap().get(stat))
+}
+
+fn flag(state: &State, stat: OutStat) -> Option<bool> {
+    state.stats(PLAYER).unwrap().flag(stat)
+}
+
+fn condition(state: &State, var: &str) -> bool {
+    state.condition(PLAYER, &VarId::from_pob(var)).unwrap()
+}
+
+fn unsupported(state: &State) -> Vec<&'static str> {
+    let kinds = state
+        .diagnostics()
+        .iter()
+        .map(|diagnostic| &diagnostic.kind);
+    kinds
+        .map(|kind| match kind {
+            DiagnosticKind::Unsupported { mechanic } => *mechanic,
+            other => panic!("{other:?}"),
+        })
+        .collect()
+}
+
+#[test]
+fn maxima_read_each_pool_mod_and_floor_an_empty_pool_at_one() {
+    let state = run(vec![
+        base("Life", 100.0),
+        base("ExtraLife", 20.0),
+        base("LifeTotal", 7.0),
+        base("LifeConvertToArmour", 30.0),
+        base("LifeConvertToEvasion", 20.0),
+        modifier("Life", "INC", "100", ""),
+        base("Mana", 40.0),
+        modifier("Mana", "MORE", "50", ""),
+    ]);
+    let got = stats(
+        &state,
+        [
+            OutStat::Life,
+            OutStat::Mana,
+            OutStat::Spirit,
+            OutStat::LowestOfMaximumLifeAndMaximumMana,
+        ],
+    );
+    assert_eq!(
+        got,
+        [147.0, 60.0, 1.0, 60.0].map(Some),
+        "(100 × 0.5 + 20) × 2 + 7"
+    );
+    assert_eq!(flag(&state, OutStat::LifeHasOverride), Some(false));
+    assert_eq!(flag(&state, OutStat::ChaosInoculation), None);
+    assert!(unsupported(&state).is_empty());
+}
+
+#[test]
+fn maxima_write_each_pool_before_the_next_reads_it() {
+    let per_life = r##""#1":{"type":"PerStat","stat":"Life","div":10},"##;
+    let state = run(vec![
+        base("Life", 250.0),
+        modifier("Mana", "BASE", "1", per_life),
+    ]);
+    assert_eq!(stats(&state, [OutStat::Mana]), [Some(25.0)]);
+}
+
+#[test]
+fn maxima_override_replaces_the_arithmetic_and_sets_the_override_flag() {
+    let state = run(vec![
+        base("Spirit", 100.0),
+        modifier("Spirit", "OVERRIDE", "7", ""),
+    ]);
+    assert_eq!(stats(&state, [OutStat::Spirit]), [Some(7.0)]);
+    assert_eq!(flag(&state, OutStat::SpiritHasOverride), Some(true));
+}
+
+#[test]
+fn maxima_override_that_is_not_a_number_is_an_error() {
+    let mods = vec![modifier("Mana", "OVERRIDE", r#""12""#, "")];
+    let (_, result) = run_in(mods, &[], &mut RequestBudget::default());
+    assert!(
+        matches!(
+            result,
+            Err(CalcError::NotANumber { stage, stat: "Mana" }) if stage == Pools::new(&DATA).id()
+        ),
+        "{result:?}"
+    );
+}
+
+#[test]
+fn chaos_inoculation_sets_life_to_one_and_full_life() {
+    let state = run(vec![
+        base("Life", 500.0),
+        base("Mana", 80.0),
+        modifier("ChaosInoculation", "FLAG", "true", ""),
+    ]);
+    let got = stats(
+        &state,
+        [OutStat::Life, OutStat::LowestOfMaximumLifeAndMaximumMana],
+    );
+    assert_eq!(got, [Some(1.0), Some(1.0)]);
+    assert_eq!(flag(&state, OutStat::ChaosInoculation), Some(true));
+    assert!(condition(&state, "FullLife"));
+}
+
+#[test]
+fn life_percentages_default_to_the_low_pool_threshold_and_full_life() {
+    let defaults = run(vec![]);
+    let set = run(vec![
+        base("LowLifePercentage", 0.5),
+        base("FullLifePercentage", 0.9),
+    ]);
+    let percentages = [OutStat::LowLifePercentage, OutStat::FullLifePercentage];
+    assert_eq!(stats(&defaults, percentages), [Some(35.0), Some(100.0)]);
+    assert_eq!(stats(&set, percentages), [Some(50.0), Some(90.0)]);
+}
+
+#[test]
+fn reservation_extra_reserved_reserves_only_life_and_lowers_each_cancellable_share() {
+    let state = run(vec![
+        base("Life", 101.0),
+        base("Mana", 50.0),
+        base("ExtraLifeReserved", 40.0),
+        base("ExtraManaReserved", 10.0),
+    ]);
+    let life = stats(
+        &state,
+        [
+            OutStat::LifeReserved,
+            OutStat::LifeUnreserved,
+            OutStat::LifeReservedPercent,
+            OutStat::LifeUnreservedPercent,
+            OutStat::LifeCancellableReservation,
+            OutStat::LifeUncancellableReservation,
+        ],
+    );
+    let unreserved_percent = (101.0 - 41.0) / 101.0 * 100.0;
+    let reserved_percent = 41.0 / 101.0 * 100.0;
+    assert_eq!(
+        life,
+        [41.0, 60.0, reserved_percent, unreserved_percent, 60.0, 0.0].map(Some),
+        "ceil(101 × 40 / 100)"
+    );
+    let mana = stats(
+        &state,
+        [
+            OutStat::ManaReserved,
+            OutStat::ManaUnreserved,
+            OutStat::ManaCancellableReservation,
+        ],
+    );
+    assert_eq!(mana, [0.0, 50.0, 90.0].map(Some));
+}
+
+#[test]
+fn reservation_sets_low_life_when_the_unreserved_share_reaches_the_low_percentage() {
+    let cases = [
+        (
+            "35% unreserved is low at the default threshold",
+            65.0,
+            None,
+            true,
+        ),
+        ("36% unreserved is not low", 64.0, None, false),
+        (
+            "a low percentage above 0 replaces the default",
+            60.0,
+            Some(0.4),
+            true,
+        ),
+    ];
+    for (name, reserved, low_percentage, low) in cases {
+        let mut mods = vec![base("Life", 100.0), base("ExtraLifeReserved", reserved)];
+        mods.extend(low_percentage.map(|value| base("LowLifePercentage", value)));
+        let state = run(mods);
+        assert_eq!(condition(&state, "LowLife"), low, "{name}");
+        assert!(!condition(&state, "LowMana"), "{name}");
+    }
+}
+
+#[test]
+fn reservation_granted_as_aura_is_reported_unsupported() {
+    let aura = r#"{"mod":{"flags":0,"keywordFlags":0,"name":"Armour","type":"BASE","value":1}}"#;
+    let state = run(vec![modifier("GrantReservedManaAsAura", "LIST", aura, "")]);
+    assert_eq!(unsupported(&state), ["defence.reserved_pool_aura"]);
+}
+
+#[test]
+fn skill_other_than_the_default_attack_is_reported_as_unsupported_reservation() {
+    let skills = [DEFAULT_MAIN_SKILL, "Clarity"];
+    let (state, result) = run_in(vec![], &skills, &mut RequestBudget::default());
+    result.unwrap();
+    assert_eq!(unsupported(&state), ["defence.skill_reservation"]);
+}
+
+#[test]
+fn skill_scan_is_charged_before_any_pool_is_written() {
+    let limit = BudgetLimits::default().with(Counter::Iterations, 1);
+    let skills = [DEFAULT_MAIN_SKILL, DEFAULT_MAIN_SKILL];
+    let (state, result) = run_in(
+        vec![base("Life", 10.0)],
+        &skills,
+        &mut RequestBudget::new(limit),
+    );
+    assert!(
+        matches!(result, Err(CalcError::BudgetExceeded(_))),
+        "{result:?}"
+    );
+    assert_eq!(stats(&state, [OutStat::Life]), [None]);
+}

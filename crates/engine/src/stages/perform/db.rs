@@ -32,9 +32,18 @@ impl Db {
         kind: ModKind,
         name: &str,
     ) -> Result<f64, CalcError> {
-        let names = [ModName::from_pob(name)];
+        self.sum_names(ctx, kind, &[ModName::from_pob(name)])
+    }
+
+    /// `modDB:Sum(kind, nil, names…)`, the names in PoB's order.
+    pub(super) fn sum_names(
+        self,
+        ctx: &mut StageCtx<'_>,
+        kind: ModKind,
+        names: &[ModName],
+    ) -> Result<f64, CalcError> {
         let cfg = QueryCfg::default();
-        ctx.query(|world, budget| world.sum(self.store, kind, &cfg, &names, budget))
+        ctx.query(|world, budget| world.sum(self.store, kind, &cfg, names, budget))
     }
 
     /// `modDB:Sum("INC", nil, name)` and `modDB:More(nil, name)`, in that order.
@@ -82,6 +91,33 @@ impl Db {
         Ok(held.unwrap_or(false))
     }
 
+    /// `modDB:Override(nil, name)`, read as a number by `number`.
+    ///
+    /// # Errors
+    ///
+    /// [`CalcError::NotANumber`] when `number` gives no number for the value.
+    fn override_as(
+        self,
+        ctx: &mut StageCtx<'_>,
+        name: &'static str,
+        number: fn(&ModValue) -> Option<f64>,
+    ) -> Result<Option<f64>, CalcError> {
+        let names = [ModName::from_pob(name)];
+        let cfg = QueryCfg::default();
+        let value = ctx.query(|world, budget| {
+            let value = world.override_value(self.store, &cfg, &names, budget)?;
+            Ok(value.map(|value| number(value.as_ref())))
+        })?;
+        value
+            .map(|number| {
+                number.ok_or(CalcError::NotANumber {
+                    stage: self.stage,
+                    stat: name,
+                })
+            })
+            .transpose()
+    }
+
     /// `modDB:Override(nil, name)` where PoB does arithmetic on it: a number, or a numeral
     /// string as Lua converts it.
     ///
@@ -93,23 +129,26 @@ impl Db {
         ctx: &mut StageCtx<'_>,
         name: &'static str,
     ) -> Result<Option<f64>, CalcError> {
-        let names = [ModName::from_pob(name)];
-        let cfg = QueryCfg::default();
-        let value = ctx.query(|world, budget| {
-            let value = world.override_value(self.store, &cfg, &names, budget)?;
-            Ok(value.map(|value| match value.as_ref() {
-                ModValue::Number(number) => Some(*number),
-                ModValue::Str(text) => Numeral::new(text).map(|numeral| numeral.value()),
-                _ => None,
-            }))
-        })?;
-        value
-            .map(|number| {
-                number.ok_or(CalcError::NotANumber {
-                    stage: self.stage,
-                    stat: name,
-                })
-            })
-            .transpose()
+        self.override_as(ctx, name, |value| match value {
+            ModValue::Number(number) => Some(*number),
+            ModValue::Str(text) => Numeral::new(text).map(|numeral| numeral.value()),
+            _ => None,
+        })
+    }
+
+    /// `modDB:Override(nil, name)` where PoB writes it to the output as it is: a number.
+    ///
+    /// # Errors
+    ///
+    /// [`CalcError::NotANumber`] for any other value, which a numeric output cannot hold.
+    pub(super) fn override_output(
+        self,
+        ctx: &mut StageCtx<'_>,
+        name: &'static str,
+    ) -> Result<Option<f64>, CalcError> {
+        self.override_as(ctx, name, |value| match value {
+            ModValue::Number(number) => Some(*number),
+            _ => None,
+        })
     }
 }
