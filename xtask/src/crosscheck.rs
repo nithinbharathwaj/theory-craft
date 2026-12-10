@@ -17,8 +17,8 @@ use crate::flags::Flags;
 /// The golden directory, relative to the repository root.
 const GOLDEN_DIR: &str = "tests/crosscheck/golden";
 
-/// A host `xtask` command that writes under `tests/crosscheck/` or `.cache/harness/`; each one
-/// is a `kind = "host"` producer in `harness/producers.toml`.
+/// A host `xtask` command that writes under `tests/crosscheck/`, `.cache/harness/` or `data/`;
+/// each one is a `kind = "host"` producer in `harness/producers.toml`.
 #[derive(Debug)]
 pub struct HostProducer {
     /// The command line after `cargo xtask`, words separated by single spaces.

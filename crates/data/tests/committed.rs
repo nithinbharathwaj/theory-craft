@@ -1,25 +1,39 @@
-//! The committed data directory loads, and holds what PLAN M1-01 and the manifest count.
+//! The committed data directory loads, holds what PLAN M1-01 and the manifest count, and the
+//! loaded view matches the committed bytes.
 
 // Tests may unwrap and panic (docs/standards/rust.md); clippy does not see helpers as tests.
 #![allow(clippy::unwrap_used, clippy::panic)]
 
 mod common;
 
-use tc_core::canon::{self, CanonValue};
-use tc_core::model::Modifier;
-use tc_data::{GameData, NodeKind, NodeOptions};
+use std::collections::BTreeMap;
 
-fn load() -> GameData {
-    let files = common::read_files(&common::committed_dir());
+use tc_core::canon::{self, CanonKey, CanonValue};
+use tc_core::model::Modifier;
+use tc_data::{FileName, GameData, Node, NodeId, NodeKind, NodeOptions};
+
+fn files() -> BTreeMap<String, Vec<u8>> {
+    common::read_files(&common::committed_dir())
+}
+
+fn load(files: &BTreeMap<String, Vec<u8>>) -> GameData {
     GameData::load(&files["manifest.json"], |path| {
         files.get(path).map(Vec::as_slice)
     })
     .unwrap()
 }
 
+fn count(data: &GameData, keep: impl Fn(&Node) -> bool) -> usize {
+    data.nodes().iter().filter(|node| keep(node)).count()
+}
+
+fn encode(modifier: &Modifier) -> String {
+    canon::encode(&CanonValue::from(modifier))
+}
+
 #[test]
 fn committed_data_loads_with_the_counts_of_its_manifest() {
-    let data = load();
+    let data = load(&files());
     let counts = data.manifest().counts;
     assert_eq!((counts.classes, counts.nodes), (8, 4914));
     assert_eq!((data.classes().len(), data.nodes().len()), (8, 4914));
@@ -29,24 +43,68 @@ fn committed_data_loads_with_the_counts_of_its_manifest() {
 }
 
 #[test]
-fn committed_nodes_keep_their_mods_byte_identical() {
-    let data = load();
-    let keystones = data
-        .nodes()
-        .iter()
-        .filter(|node| node.kind == NodeKind::Keystone);
-    assert_eq!(keystones.clone().count(), 33);
-    assert!(keystones.clone().all(|node| node.keystone_mod.is_some()));
-    let options = data
-        .nodes()
-        .iter()
-        .filter(|node| node.options != NodeOptions::None);
-    assert_eq!(options.count(), 371);
-    let mods: Vec<&Modifier> = data.nodes().iter().flat_map(|node| &node.mods).collect();
-    assert_eq!(mods.len(), 5688);
-    for modifier in mods {
-        let encoded = canon::encode(&CanonValue::from(modifier));
-        let decoded = canon::decode(encoded.as_bytes()).unwrap();
-        assert_eq!(&Modifier::try_from(&decoded).unwrap(), modifier);
+fn committed_nodes_hold_the_dumped_kinds_options_and_flags() {
+    let data = load(&files());
+    let keystone = |node: &Node| node.kind == NodeKind::Keystone;
+    assert_eq!(count(&data, keystone), 33);
+    assert_eq!(
+        count(&data, |node| keystone(node) && node.keystone_mod.is_some()),
+        33
+    );
+    assert_eq!(count(&data, |node| node.ascendancy.is_some()), 431);
+    let choices = |node: &Node| matches!(node.options, NodeOptions::Choices(_));
+    assert_eq!(count(&data, |node| node.is_attribute), 293);
+    assert_eq!(count(&data, |node| node.is_attribute && choices(node)), 293);
+    let switchable = |node: &Node| matches!(node.options, NodeOptions::Switchable(_));
+    assert_eq!(count(&data, switchable), 78);
+    assert_eq!(count(&data, |node| node.options != NodeOptions::None), 371);
+}
+
+#[test]
+fn committed_switchable_nodes_are_keyed_by_class_or_ascendancy() {
+    let data = load(&files());
+    let node = data.node(NodeId::new(1755)).unwrap();
+    let NodeOptions::Switchable(named) = &node.options else {
+        panic!("node 1755 is not switchable");
+    };
+    let names: Vec<&str> = named.iter().map(|(name, _)| &**name).collect();
+    assert_eq!(names, ["Witch"]);
+    let witch = node.switched_to("Witch", Some("Abyssal Lich"));
+    assert!(std::ptr::eq(witch.unwrap(), &named[0].1));
+    assert!(node.switched_to("Sorceress", Some("Stormweaver")).is_none());
+    let by_ascendancy = data.nodes().iter().find(|node| {
+        matches!(&node.options, NodeOptions::Switchable(named) if named[0].0.as_ref() == "Abyssal Lich")
+    });
+    let lich = by_ascendancy.unwrap();
+    assert!(lich.switched_to("Witch", Some("Abyssal Lich")).is_some());
+    assert!(lich.switched_to("Witch", Some("Lich")).is_none());
+}
+
+#[test]
+fn committed_node_mods_load_as_the_bytes_of_their_records() {
+    let files = files();
+    let data = load(&files);
+    let path = &data.manifest().file(FileName::Nodes).unwrap().path;
+    let text = std::str::from_utf8(&files[path]).unwrap();
+    let field = |record: &CanonValue, name: &str| match record {
+        CanonValue::Object(fields) => fields.get(&CanonKey::Str(name.to_owned())).cloned(),
+        _ => None,
+    };
+    for (line, node) in text.lines().zip(data.nodes()) {
+        let record = canon::decode(line.as_bytes()).unwrap();
+        let mods: Vec<String> = match field(&record, "modList").unwrap() {
+            CanonValue::Array(items) => items.iter().map(canon::encode).collect(),
+            CanonValue::Empty => Vec::new(),
+            other => panic!("node {}: modList is {other:?}", node.id),
+        };
+        let loaded: Vec<String> = node.mods.iter().map(encode).collect();
+        assert_eq!(loaded, mods, "node {}", node.id);
+        let keystone = field(&record, "keystoneMod").map(|value| canon::encode(&value));
+        assert_eq!(
+            node.keystone_mod.as_ref().map(encode),
+            keystone,
+            "node {}",
+            node.id
+        );
     }
 }
