@@ -11,6 +11,7 @@ pub mod gate;
 pub mod git;
 pub mod guard;
 pub mod harness;
+pub mod model_roundtrip;
 pub mod pob;
 pub mod process;
 pub mod schema;
