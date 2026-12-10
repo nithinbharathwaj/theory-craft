@@ -1,19 +1,89 @@
-//! Containers that reserve their growth from a [`RequestBudget`] before they grow.
+//! Growth that reserves from a [`RequestBudget`] before it happens: capacity-aware reserves for
+//! `Vec` and `HashMap`, and containers built on them.
 
-use std::collections::BTreeMap;
-use std::collections::btree_map;
+use std::collections::HashMap;
+use std::hash::{BuildHasher, Hash};
 use std::mem::size_of;
 
-use super::{BudgetExceeded, RequestBudget};
+use super::{BudgetExceeded, Counter, RequestBudget};
 
-/// The capacity a [`BudgetedVec`] grows to first.
+/// The capacity a vector or map grows to first.
 const FIRST_CAPACITY: usize = 4;
 
-/// A vector that reserves its growth before it grows.
+/// The capacity to grow to when `len + additional` items do not fit in `capacity`: at least
+/// double, so growth stays amortised. `None` when it fits.
+fn target(len: usize, additional: usize, capacity: usize) -> Option<usize> {
+    let needed = len.saturating_add(additional);
+    (needed > capacity).then(|| needed.max(capacity.saturating_mul(2)).max(FIRST_CAPACITY))
+}
+
+/// Makes room in `vec` for `additional` more items, reserving the whole new buffer from `budget`
+/// first when it must grow.
 ///
-/// Each growth doubles the capacity and reserves the whole new buffer, so the reservations add up
-/// to at least the old and new buffers that coexist while the vector reallocates.
-#[derive(Clone, Debug, PartialEq, Eq)]
+/// Each growth at least doubles the buffer, so the reservations of a vector add up to more than
+/// the old and new buffers that coexist while it reallocates. A growth the platform cannot
+/// address (over `isize::MAX` bytes, which is 2 GiB on wasm32) fails as exhausted memory.
+///
+/// # Errors
+///
+/// [`BudgetExceeded`] with [`Counter::Memory`]; the vector is then unchanged.
+pub fn reserve_vec<T>(
+    vec: &mut Vec<T>,
+    additional: usize,
+    budget: &mut RequestBudget,
+) -> Result<(), BudgetExceeded> {
+    let Some(capacity) = target(vec.len(), additional, vec.capacity()) else {
+        return Ok(());
+    };
+    let bytes = capacity
+        .checked_mul(size_of::<T>())
+        .ok_or_else(|| budget.exceeded(Counter::Memory))?;
+    budget.reserve_bytes(bytes)?;
+    vec.try_reserve_exact(capacity - vec.len())
+        .map_err(|_| budget.exceeded(Counter::Memory))
+}
+
+/// The most bytes a `HashMap` of `(K, V)` allocates for `capacity` items: std's table rounds
+/// `capacity * 8 / 7` up to a power of two (at least 16 buckets below 15 items), and stores one
+/// control byte per bucket, plus a 16-byte group and up to 16 bytes of alignment.
+fn table_bytes<K, V>(capacity: usize) -> Option<usize> {
+    let buckets = if capacity < 15 {
+        16
+    } else {
+        capacity
+            .checked_mul(8)?
+            .div_ceil(7)
+            .checked_next_power_of_two()?
+    };
+    buckets
+        .checked_mul(size_of::<(K, V)>().checked_add(1)?)?
+        .checked_add(32)
+}
+
+/// Makes room in `map` for `additional` more keys, reserving the largest table it may allocate
+/// from `budget` first when it must grow. As [`reserve_vec`], it at least doubles.
+///
+/// # Errors
+///
+/// [`BudgetExceeded`] with [`Counter::Memory`]; the map is then unchanged.
+pub fn reserve_map<K: Eq + Hash, V, S: BuildHasher>(
+    map: &mut HashMap<K, V, S>,
+    additional: usize,
+    budget: &mut RequestBudget,
+) -> Result<(), BudgetExceeded> {
+    let Some(capacity) = target(map.len(), additional, map.capacity()) else {
+        return Ok(());
+    };
+    let bytes = table_bytes::<K, V>(capacity).ok_or_else(|| budget.exceeded(Counter::Memory))?;
+    budget.reserve_bytes(bytes)?;
+    map.try_reserve(capacity - map.len())
+        .map_err(|_| budget.exceeded(Counter::Memory))
+}
+
+/// A vector that reserves its growth before it grows ([`reserve_vec`]).
+///
+/// Not `Clone`: a copy would allocate without reserving.
+#[derive(Debug, PartialEq, Eq)]
 pub struct BudgetedVec<T> {
     items: Vec<T>,
 }
@@ -25,19 +95,26 @@ impl<T> BudgetedVec<T> {
         Self { items: Vec::new() }
     }
 
+    /// Makes room for `additional` more items, so that many pushes reserve nothing.
+    ///
+    /// # Errors
+    ///
+    /// [`BudgetExceeded`] with [`Counter::Memory`]; the vector is then unchanged.
+    pub fn reserve(
+        &mut self,
+        additional: usize,
+        budget: &mut RequestBudget,
+    ) -> Result<(), BudgetExceeded> {
+        reserve_vec(&mut self.items, additional, budget)
+    }
+
     /// Appends `item`, reserving a larger buffer first when the vector is full.
     ///
     /// # Errors
     ///
-    /// [`BudgetExceeded`] when the budget cannot cover the larger buffer; the vector is then
-    /// unchanged.
+    /// [`BudgetExceeded`] with [`Counter::Memory`]; the vector is then unchanged.
     pub fn push(&mut self, item: T, budget: &mut RequestBudget) -> Result<(), BudgetExceeded> {
-        if self.items.len() == self.items.capacity() {
-            let grow = self.items.capacity().max(FIRST_CAPACITY);
-            let new_capacity = self.items.capacity().saturating_add(grow);
-            budget.reserve_bytes(new_capacity.saturating_mul(size_of::<T>()))?;
-            self.items.reserve_exact(grow);
-        }
+        self.reserve(1, budget)?;
         self.items.push(item);
         Ok(())
     }
@@ -86,13 +163,14 @@ impl<'a, T> IntoIterator for &'a BudgetedVec<T> {
     }
 }
 
-/// An ordered map that reserves room for each new key before inserting it.
+/// An ordered map that reserves room for a new key before inserting it: a vector of entries
+/// sorted by key, so its memory is exactly a [`BudgetedVec`]'s.
 ///
-/// A new key reserves twice its entry's size: the B-tree's nodes other than the root are at
-/// least half full, so the allocated slots stay within twice the entries plus one root node.
-#[derive(Clone, Debug, PartialEq, Eq)]
+/// Lookups are binary searches; an insert shifts the entries after it, which suits the small
+/// maps the engine keeps (results per actor).
+#[derive(Debug, PartialEq, Eq)]
 pub struct BudgetedMap<K, V> {
-    entries: BTreeMap<K, V>,
+    entries: BudgetedVec<(K, V)>,
 }
 
 impl<K: Ord, V> BudgetedMap<K, V> {
@@ -100,8 +178,12 @@ impl<K: Ord, V> BudgetedMap<K, V> {
     #[must_use]
     pub const fn new() -> Self {
         Self {
-            entries: BTreeMap::new(),
+            entries: BudgetedVec::new(),
         }
+    }
+
+    fn find(&self, key: &K) -> Result<usize, usize> {
+        self.entries.items.binary_search_by(|(k, _)| k.cmp(key))
     }
 
     /// Sets `key` to `value` and returns the value it replaces. A new key reserves its room
@@ -109,30 +191,37 @@ impl<K: Ord, V> BudgetedMap<K, V> {
     ///
     /// # Errors
     ///
-    /// [`BudgetExceeded`] when the budget cannot cover a new key; the map is then unchanged.
+    /// [`BudgetExceeded`] with [`Counter::Memory`] when the budget cannot cover a new key; the
+    /// map is then unchanged.
     pub fn insert(
         &mut self,
         key: K,
         value: V,
         budget: &mut RequestBudget,
     ) -> Result<Option<V>, BudgetExceeded> {
-        if let Some(slot) = self.entries.get_mut(&key) {
-            return Ok(Some(std::mem::replace(slot, value)));
+        match self.find(&key) {
+            Ok(at) => {
+                let slot = self.entries.items.get_mut(at).map(|(_, slot)| slot);
+                Ok(slot.map(|slot| std::mem::replace(slot, value)))
+            }
+            Err(at) => {
+                self.entries.reserve(1, budget)?;
+                self.entries.items.insert(at, (key, value));
+                Ok(None)
+            }
         }
-        budget.reserve_bytes(size_of::<(K, V)>().saturating_mul(2))?;
-        self.entries.insert(key, value);
-        Ok(None)
     }
 
     /// The value of `key`, if it is set.
     #[must_use]
     pub fn get(&self, key: &K) -> Option<&V> {
-        self.entries.get(key)
+        let at = self.find(key).ok()?;
+        self.entries.items.get(at).map(|(_, value)| value)
     }
 
     /// The entries, in key order.
-    pub fn iter(&self) -> btree_map::Iter<'_, K, V> {
-        self.entries.iter()
+    pub fn iter(&self) -> impl Iterator<Item = (&K, &V)> {
+        self.entries.iter().map(|(key, value)| (key, value))
     }
 
     /// The number of keys.
@@ -154,19 +243,10 @@ impl<K: Ord, V> Default for BudgetedMap<K, V> {
     }
 }
 
-impl<'a, K, V> IntoIterator for &'a BudgetedMap<K, V> {
-    type Item = (&'a K, &'a V);
-    type IntoIter = btree_map::Iter<'a, K, V>;
-
-    fn into_iter(self) -> Self::IntoIter {
-        self.entries.iter()
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::budget::{BudgetLimits, Counter};
+    use crate::budget::BudgetLimits;
 
     fn budget(memory: u64) -> RequestBudget {
         RequestBudget::new(BudgetLimits::default().with(Counter::Memory, memory))
@@ -196,16 +276,47 @@ mod tests {
     }
 
     #[test]
-    fn insert_reserves_for_new_keys_only() {
-        let entry = 2 * size_of::<(u32, u64)>();
-        let mut budget = budget(u64::try_from(2 * entry).unwrap());
+    fn reserve_vec_beyond_the_address_space_fails_as_memory() {
+        let mut budget = budget(u64::MAX);
+        let mut vec: Vec<u64> = Vec::new();
+        for additional in [usize::MAX, usize::MAX / 8] {
+            let exceeded = reserve_vec(&mut vec, additional, &mut budget).unwrap_err();
+            assert_eq!(exceeded.counter, Counter::Memory);
+        }
+        assert_eq!(vec.capacity(), 0);
+    }
+
+    #[test]
+    fn reserve_map_covers_the_table_it_allocates() {
+        let mut budget = budget(u64::MAX);
+        let mut map: HashMap<u64, u64> = HashMap::new();
+        for key in 0..100 {
+            reserve_map(&mut map, 1, &mut budget).unwrap();
+            let capacity = map.capacity();
+            map.insert(key, key);
+            assert_eq!(
+                map.capacity(),
+                capacity,
+                "inserting {key} grew the map again"
+            );
+        }
+        let largest = table_bytes::<u64, u64>(map.capacity()).unwrap();
+        assert!(budget.used(Counter::Memory) >= u64::try_from(largest).unwrap());
+        reserve_map(&mut map, 0, &mut budget).unwrap();
+    }
+
+    #[test]
+    fn insert_reserves_for_new_keys_only_and_keeps_keys_sorted() {
+        let mut budget = budget(u64::try_from(4 * size_of::<(u32, u64)>()).unwrap());
         let mut map = BudgetedMap::new();
-        assert_eq!(map.insert(2_u32, 20_u64, &mut budget), Ok(None));
-        assert_eq!(map.insert(1, 10, &mut budget), Ok(None));
+        for (key, value) in [(3_u32, 30_u64), (1, 10), (4, 40), (2, 20)] {
+            assert_eq!(map.insert(key, value, &mut budget), Ok(None));
+        }
         assert_eq!(map.insert(2, 21, &mut budget), Ok(Some(20)));
-        let exceeded = map.insert(3, 30, &mut budget).unwrap_err();
+        let exceeded = map.insert(5, 50, &mut budget).unwrap_err();
         assert_eq!(exceeded.counter, Counter::Memory);
         let entries: Vec<_> = map.iter().map(|(k, v)| (*k, *v)).collect();
-        assert_eq!(entries, [(1, 10), (2, 21)]);
+        assert_eq!(entries, [(1, 10), (2, 21), (3, 30), (4, 40)]);
+        assert_eq!((map.get(&4), map.get(&5)), (Some(&40), None));
     }
 }

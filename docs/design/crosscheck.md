@@ -914,7 +914,8 @@ boundary = "coupled"
   same `pob` and `ours`.
 - **Key correspondence.** A row fixes the point or checkpoint, actor and pass on each side.
   Skill, hand and occurrence carry over unchanged, so PoB's
-  `defence.exit|player|-|-|main|2` corresponds to our `AfterDefence|player|-|-|main|2`.
+  `defence.exit|player|MeleeUnarmedPlayer|-|main|2` corresponds to our
+  `AfterDefence|player|MeleeUnarmedPlayer|-|main|2`.
 - A test asserts that, for every mapped row, each PoB instance on the validation fixtures has a
   matching instance from our engine with the same key.
 - **Instance input.** PoB's instances are the `captures` of a `trace.v1` document (§7.2), in
