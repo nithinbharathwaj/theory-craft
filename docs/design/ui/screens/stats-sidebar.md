@@ -56,7 +56,8 @@ deltas ship in M4-07.
 └────────────────────────────────────────────┘
 ```
 
-- `surface.raised` with a 1px `border.subtle` right edge. The header is 48px with 16px side
+- Glass panel (2.1: `effect.glass.panel`, no blur, sticky under the top bar; fallback
+  `surface.raised`) with a 1px white inner edge at 6% on the right. The header is 48px with 16px side
   padding and a 1px `border.subtle` bottom edge; the scroll area has 12px padding and 16px between
   groups; the footer is 36px with a 1px `border.subtle` top edge.
 - The sidebar scrolls as one region. The header and footer stick. The KPI grid scrolls away, but
@@ -93,6 +94,9 @@ empty-entry separators become our group headers:
 | Hit pool | Effective Hit Pool, max hit per damage type | M4 |
 | Resistances | Fire, Cold, Lightning, Chaos (immune variant) as ResistanceMeter rows, with over-cap | **M1** |
 | Other | Movement speed modifier, presence radius | M4 |
+
+**KPI tiles in 2.1** count up after a committed change, play the change sweep, and grow a
+Sparkline of this session's values (see [components.md](../components.md#kpitile)).
 
 **M1 KPI tiles:**
 - Life (`Life`, with the secondary line `LifeUnreserved` when it is lower);

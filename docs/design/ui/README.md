@@ -13,12 +13,16 @@ start here.
 | [class-art.md](class-art.md) | Class and ascendancy art: source files at the PoB pin, build-time decode and WebP export, size budget, loading, fallback, credit |
 | [a11y-contrast.md](a11y-contrast.md) | WCAG 2.2 contrast of every token pair (generated) and the colour rules |
 | [scripts/contrast.mjs](scripts/contrast.mjs) | The contrast check |
+| [delivery-2.1.md](delivery-2.1.md) | How the 2.0 and 2.1 refresh ships: ordered tasks, each one PR |
 | [screens/](screens/) | [Shell](screens/shell.md), [Start](screens/start.md), [New build](screens/new-build.md), [Import](screens/import.md), [Build overview](screens/build-overview.md), [Stats sidebar](screens/stats-sidebar.md), [Tree](screens/tree.md), [Calcs](screens/calcs.md), [Items](screens/items.md), [Skills](screens/skills.md), [Config](screens/config.md), [About](screens/about.md) |
 
 **Ground rules**
 
-- The look is a calm, modern dark interface with one warm accent (tokens 2.0; see
-  [tokens.md](tokens.md#the-look-in-one-paragraph)). Gold means "active or chosen". The game's
+- The look is a modern dark interface lit by embers (tokens 2.1, "Ember glass"; see
+  [tokens.md](tokens.md#the-look-in-one-paragraph)): an animated aurora, glass panels, a
+  gold-to-ember accent and responsive hover. Gold (and its ember gradient) means "active or
+  chosen"; arcane violet only glows. Every effect has a reduced-motion and a forced-colours
+  form, and text contrast is checked on the worst case of every glass surface. The game's
   flavour comes from its content: Cinzel names the game's things, and game art appears where the
   game is.
 - Starting is a choice, not a wall of controls: the Start screen offers New build or Import, and a

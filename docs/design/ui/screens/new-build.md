@@ -124,7 +124,7 @@ At 1440×900 both rows of class cards fit above the footer.
 
 - **Page:** a full-height grid (`height: 100dvh; grid-template-rows: auto 1fr auto`): the top bar,
   the scrolling content, and the FlowFooter as the last row. The footer is therefore always visible
-  and never covers content. `surface.base` with `effect.backdrop`. No status bar on flow routes. The
+  and never covers content. The aurora Backdrop (2.1) behind glass-chrome top bar and footer. No status bar on flow routes. The
   top bar shows the brand and a ghost **Cancel** button only.
 - **Column:** `size.flowMax` (960px) centred, 24px side padding, 24px top padding, 32px bottom
   padding.
@@ -138,8 +138,10 @@ At 1440×900 both rows of class cards fit above the footer.
     (228×274 at `size.flowMax`).
   - Step 2: `repeat(4, 1fr)`. "Decide later" is always the last card, the same size as the others.
   - From 768 to 1023px both grids use 3 columns; the cards are the same.
-- **Step 3:** two columns, `minmax(0, size.formMax) 1fr` with a 32px gap. Left: the form. Right:
-  a summary card (`surface.raised`, `radius.lg`, 24px padding): a `lg` ClassMedallion, the class and
+- **Step 3:** two columns, `minmax(0, size.formMax) 1fr` with a 32px gap. Left: the form, in a
+  glass panel (16px radius, 24px padding). Right: a summary card (glass, 16px radius, 24px
+  padding, with the chosen card art faded in from the right at 35% behind the content, masked to
+  nothing by its left edge; text sits on the left over glass only): a `lg` ClassMedallion, the class and
   ascendancy in `name-lg` ("Witch · Infernalist"), the build name in `title-small` under it, then a
   `<dl>` of Class, Ascendancy and Level. Below 1024px the summary card is hidden; the footer summary
   says the same.
@@ -462,12 +464,18 @@ class at level 1 with "Decide later" and with each ascendancy, and the sidebar e
 
 ## Motion
 
-- Changing step: the outgoing content fades out over `duration.fast`; the incoming content fades in
-  and rises 8px over `duration.moderate` with `easing.enter`. The top bar, stepper and footer do not
-  move; the stepper's connector fills over `duration.moderate`.
-- Selecting a card: border, fill and check badge change over `duration.fast`; the badge scales from
-  0.6 to 1 over `duration.base`.
-- Reduced motion: fades only, at `duration.fast` or less; no rise, no scale.
+- Changing step (2.1): a View Transition (see
+  [components.md](../components.md#transitions-routes-and-steps)). The outgoing content fades out
+  over 90ms; the incoming content fades in and rises 10px over 280ms with `easing.glide`, and its
+  cards enter in a 30ms stagger. The top bar, stepper and footer keep their view-transition names
+  and do not cross-fade; the stepper's connector fills over `duration.deliberate`. Browsers
+  without View Transitions get the same fade-and-rise as a CSS animation.
+- Hovering a card: lift, spotlight, art zoom and parallax, the turning ring and optional tilt (see
+  ArtOptionCard).
+- Selecting a card: the still gradient ring, the ember glow and the check badge appear over
+  `duration.fast`; the badge scales from 0.6 to 1 over `duration.base`.
+- Reduced motion: fades only, at `duration.fast` or less; no rise, scale, stagger, lift, tilt,
+  zoom or ring rotation.
 
 ## Playwright screenshots
 
