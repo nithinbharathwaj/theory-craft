@@ -13,7 +13,7 @@ use anyhow::{Context, Result, ensure};
 use super::container::with_staged;
 use super::scripts::Arg;
 use super::{INPUT_ROOT, owner_is_dead, unique_name};
-use crate::fixture::Fixture;
+use crate::fixture::{self, Fixture};
 use crate::pob::PobLock;
 
 /// A fresh directory under the repository's `.cache/staged`, removed on drop and on
@@ -78,9 +78,7 @@ impl StagedInput {
             Arg::Value(value) => Ok(value),
             Arg::Input(rel) => stage_input(&input_root, &rel, self.path()),
             Arg::Fixture(rel) => {
-                let mut text = String::new();
-                open_input(&input_root, &rel)?
-                    .read_to_string(&mut text)
+                let text = fixture::read_text(open_input(&input_root, &rel)?)
                     .with_context(|| format!("reading {}", rel.display()))?;
                 let id = rel.file_stem().and_then(|stem| stem.to_str()).unwrap_or("");
                 let fixture = Fixture::parse(root, &text, id)
