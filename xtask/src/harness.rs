@@ -9,6 +9,7 @@ mod relay;
 pub mod scripts;
 mod staging;
 
+pub(crate) use frame::check_path;
 pub(crate) use output::{check_destination, create_parents};
 
 use std::fs;
@@ -43,9 +44,7 @@ pub fn run(root: &Path, script: &str, args: &[&str]) -> Result<()> {
     let root = &root
         .canonicalize()
         .context("resolving the repository root")?;
-    let path = root.join("harness/scripts.toml");
-    let text = fs::read_to_string(&path).with_context(|| format!("reading {}", path.display()))?;
-    let allowlist = Allowlist::parse(&text)?;
+    let allowlist = Allowlist::load(root)?;
     let (entry, args) = allowlist.resolve(script, args)?;
     container::install_signal_handler()?;
     let lock = PobLock::load(root)?;
