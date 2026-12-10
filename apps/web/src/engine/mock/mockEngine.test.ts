@@ -2,7 +2,8 @@ import { describe, expect, it } from "vitest";
 
 import { WITCH } from "../../test/fakeEngine.ts";
 import type { BuildText, Diagnostic } from "../contract.ts";
-import { MAX_CODE_BYTES, createMockEngine, sha256Hex } from "./mockEngine.ts";
+import { MAX_CODE_BYTES } from "../contract.ts";
+import { createMockEngine, sha256Hex } from "./mockEngine.ts";
 
 const XML = '<?xml version="1.0" encoding="UTF-8"?>\n<PathOfBuilding2>\n</PathOfBuilding2>';
 const CODE = "eJyzCQjyD8nILEpVSMsvUkjOSSwuVkjOzytJzSsBAGq-CJU=";
