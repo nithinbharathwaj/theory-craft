@@ -2,7 +2,11 @@
 //! (docs/design/crosscheck.md §9.8, §14.2).
 //!
 //! Both documents are a pure function of their inputs: no timestamps, and every list in key
-//! order.
+//! order. Untrusted text reaches the markdown only through [`code`].
+
+mod markdown;
+
+pub use self::markdown::{MARKDOWN_BUDGET, MARKDOWN_ROWS, code};
 
 use std::collections::BTreeMap;
 

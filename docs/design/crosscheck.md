@@ -1572,6 +1572,18 @@ always gives the same bytes. A record key is written as `mode`, `level`, `item`,
   - `unmapped`, each with `actor`, `path`, `stages` and `pob_writers`;
   - `unscored`, each with `ours`, `path` and `problem` (§7.3).
 
+**`report.md`** holds the same content for the PR comment:
+
+- Its header carries the verdict, the BASE SHA, the head SHA and the comparator hash. The
+  comparator hash is the sha256 of the BASE `tc` binary the evaluate job ran.
+- Each list shows at most 50 entries, then points to `report.json` for the rest. The attribution
+  shows at most 50 fixtures, and marks each fixture whose trace is invalid as untrusted.
+- The whole report holds at most 60,000 bytes. A report that would be longer ends at the last
+  line that fits, followed by a line that points to `report.json`.
+- Every untrusted string (item ids, paths, PoB writers and committed file names) appears as a
+  code span. The span holds at most 200 printable ASCII characters, with any backtick, `|` or `\`
+  replaced by `?`.
+
 ## 10. Reproducibility check
 
 **Producer manifest.** `harness/producers.toml` lists every producer of a committed artefact:
