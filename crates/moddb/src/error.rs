@@ -32,6 +32,9 @@ pub enum Error {
     /// `AddDB` needs ModDB stores on both sides; PoB's ModList has no such method.
     #[error("AddDB needs two ModDB stores")]
     NotAModDb,
+    /// `MergeMod` needs a ModList store; PoB's ModDB has no such method.
+    #[error("MergeMod needs a ModList store")]
+    NotAModList,
     /// A scaled value table names its scaled key by something other than a string.
     #[error("keyOfScaledMod is not a string")]
     ScaledKey,
@@ -72,4 +75,13 @@ pub enum Operation {
     /// Scaling a value in `ScaleAddMod`.
     #[error("ScaleAddMod")]
     Scale,
+    /// Adding two values in `MergeMod`.
+    #[error("MergeMod")]
+    Merge,
+    /// Comparing values with 0 in `SumPositiveValues`.
+    #[error("SumPositiveValues")]
+    SumPositive,
+    /// Comparing values with 0 in `SumNegativeValues`.
+    #[error("SumNegativeValues")]
+    SumNegative,
 }

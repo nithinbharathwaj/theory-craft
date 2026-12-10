@@ -12,7 +12,8 @@ use tc_core::model::{
 };
 use tc_moddb::calc::calc_val;
 use tc_moddb::{
-    Error, KindFilter, ModLookup, Operation, Precision, QueryCfg, StoreClass, StoreId, World,
+    Combined, Error, KindFilter, ModLookup, Operation, Precision, QueryCfg, StoreClass, StoreId,
+    World,
 };
 
 use StoreClass::{ModDb, ModList};
@@ -308,6 +309,68 @@ fn max_ignores_non_positive_values_and_rejects_strings() {
     assert_eq!(max(&chain), Ok(Some(4.0)));
     chain.add(0, r#"Cap MAX "5""#);
     assert_eq!(max(&chain), Err(not_a_number(Operation::Max)));
+}
+
+#[test]
+fn combine_runs_the_query_for_each_type() {
+    let mut chain = Chain::new(&[ModDb]);
+    for spec in [
+        "BASE 2",
+        "MORE 50",
+        "FLAG true",
+        "OVERRIDE 7",
+        r#"LIST "a""#,
+        "MAX 3",
+    ] {
+        chain.add(0, &format!("Life {spec}"));
+    }
+    let names = mod_names(&["Life"]);
+    let combine = |kind| chain.world.combine(chain.leaf(), kind, &none(), &names);
+    let seven = ModValue::Number(7.0);
+    let a = ModValue::Str("a".into());
+    let cases = [
+        (ModKind::Base, Combined::Number(2.0)),
+        (ModKind::Inc, Combined::Number(0.0)),
+        (ModKind::More, Combined::Number(1.5)),
+        (ModKind::Flag, Combined::Flag(true)),
+        (
+            ModKind::Override,
+            Combined::Override(Some(Cow::Borrowed(&seven))),
+        ),
+        (ModKind::List, Combined::List(vec![Cow::Borrowed(&a)])),
+        (ModKind::Max, Combined::Max(Some(3.0))),
+    ];
+    for (kind, want) in cases {
+        assert_eq!(combine(kind), Ok(want), "{kind:?}");
+    }
+}
+
+#[test]
+fn sum_positive_and_negative_split_the_tabulated_values() {
+    let mut chain = Chain::new(&[ModDb, ModList]);
+    chain
+        .add(1, "Life INC 10")
+        .add(1, "Life INC -4")
+        .add(1, "Life INC 0");
+    chain
+        .add(0, "Life INC 6")
+        .add(0, "Life INC -2")
+        .add(0, "Mana INC 9");
+    let life = name("Life");
+    let world = &chain.world;
+    let leaf = chain.leaf();
+    assert_eq!(
+        world.sum_positive(leaf, ModKind::Inc, &none(), &life),
+        Ok(16.0)
+    );
+    assert_eq!(
+        world.sum_negative(leaf, ModKind::Inc, &none(), &life),
+        Ok(-6.0)
+    );
+    chain.add(0, r#"Life INC "5""#);
+    let world = &chain.world;
+    let positive = world.sum_positive(chain.leaf(), ModKind::Inc, &none(), &life);
+    assert_eq!(positive, Err(not_a_number(Operation::SumPositive)));
 }
 
 #[test]
