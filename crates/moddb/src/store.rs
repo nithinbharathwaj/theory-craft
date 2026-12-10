@@ -16,7 +16,9 @@ use tc_core::model::{ModName, Modifier, VarId};
 use crate::{ActorId, StoreId};
 
 /// A hash map with a fixed hasher, so nothing about it varies between runs. Its iteration order
-/// never reaches a result.
+/// never reaches a result, and code must only look keys up, never iterate in an order that
+/// matters: `StatId`, `VarId` and `OutputName` hash their interned ids, and those follow the
+/// order names are first seen in the process.
 pub(crate) type Map<K, V> = HashMap<K, V, BuildHasherDefault<DefaultHasher>>;
 
 /// PoB's two store classes.

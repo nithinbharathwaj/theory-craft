@@ -1,6 +1,7 @@
 //! `Modifier::heap_bytes` bounds the heap a mod owns: for every mod of the hand-made corpus, the
 //! bytes still live after building it, measured by a counting global allocator, are at most its
-//! bound.
+//! bound. Names live in the process-wide interning tables, not in the mod, so the corpus is built
+//! once before measuring and a name new to the tables does not count as the mod's.
 
 // Tests may unwrap and panic (docs/standards/rust.md); clippy does not see helpers as tests.
 #![allow(clippy::unwrap_used, clippy::panic)]
@@ -62,6 +63,12 @@ static ALLOCATOR: Counting = Counting;
 #[test]
 fn heap_bytes_covers_what_building_each_corpus_mod_keeps() {
     let key = CanonKey::Str("mod".to_owned());
+    for line in CORPUS.lines() {
+        let CanonValue::Object(case) = canon::decode(line.as_bytes()).unwrap() else {
+            panic!("not an object");
+        };
+        drop(Modifier::try_from(&case[&key]).unwrap());
+    }
     for (at, line) in CORPUS.lines().enumerate() {
         let CanonValue::Object(case) = canon::decode(line.as_bytes()).unwrap() else {
             panic!("line {}: not an object", at + 1);

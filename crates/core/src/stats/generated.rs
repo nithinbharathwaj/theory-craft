@@ -789,6 +789,110 @@ const OUT_STAT_BY_NAME: [(&str, OutStat); 100] = [
     ("Ward", OutStat::Ward),
 ];
 
+/// PoB's output key of every `OutStat`, in declaration order.
+pub(crate) static OUT_STAT_NAMES: [&str; 100] = [
+    "Str",
+    "Dex",
+    "Int",
+    "LowestAttribute",
+    "TotalAttr",
+    "Devotion",
+    "Tribute",
+    "PresenceRadius",
+    "PresenceRadiusMetres",
+    "PresenceMod",
+    "SurroundedRadius",
+    "SurroundedRadiusMetres",
+    "SurroundedMod",
+    "Life",
+    "Mana",
+    "Spirit",
+    "LifeUnreserved",
+    "ManaUnreserved",
+    "SpiritUnreserved",
+    "LifeUnreservedPercent",
+    "ManaUnreservedPercent",
+    "SpiritUnreservedPercent",
+    "LifeReserved",
+    "ManaReserved",
+    "SpiritReserved",
+    "LifeReservedPercent",
+    "ManaReservedPercent",
+    "SpiritReservedPercent",
+    "LifeCancellableReservation",
+    "ManaCancellableReservation",
+    "SpiritCancellableReservation",
+    "LifeUncancellableReservation",
+    "ManaUncancellableReservation",
+    "SpiritUncancellableReservation",
+    "LowLifePercentage",
+    "FullLifePercentage",
+    "LowestOfMaximumLifeAndMaximumMana",
+    "LifeHasOverride",
+    "ManaHasOverride",
+    "SpiritHasOverride",
+    "ChaosInoculation",
+    "FireResist",
+    "ColdResist",
+    "LightningResist",
+    "ChaosResist",
+    "FireResistTotal",
+    "ColdResistTotal",
+    "LightningResistTotal",
+    "ChaosResistTotal",
+    "FireResistOverCap",
+    "ColdResistOverCap",
+    "LightningResistOverCap",
+    "ChaosResistOverCap",
+    "FireResistOver75",
+    "ColdResistOver75",
+    "LightningResistOver75",
+    "ChaosResistOver75",
+    "FireResistOverTime",
+    "ColdResistOverTime",
+    "LightningResistOverTime",
+    "ChaosResistOverTime",
+    "MissingFireResist",
+    "MissingColdResist",
+    "MissingLightningResist",
+    "MissingChaosResist",
+    "TotemFireResist",
+    "TotemColdResist",
+    "TotemLightningResist",
+    "TotemChaosResist",
+    "TotemFireResistTotal",
+    "TotemColdResistTotal",
+    "TotemLightningResistTotal",
+    "TotemChaosResistTotal",
+    "TotemFireResistOverCap",
+    "TotemColdResistOverCap",
+    "TotemLightningResistOverCap",
+    "TotemChaosResistOverCap",
+    "MissingTotemFireResist",
+    "MissingTotemColdResist",
+    "MissingTotemLightningResist",
+    "MissingTotemChaosResist",
+    "PhysicalResist",
+    "Gear:Armour",
+    "Gear:Evasion",
+    "Gear:EnergyShield",
+    "Gear:Ward",
+    "Armour",
+    "Evasion",
+    "EnergyShield",
+    "MaximumEnergyShield",
+    "Ward",
+    "ArmourDefense",
+    "RawArmourDefense",
+    "EnergyShieldRecoveryCap",
+    "LowestOfArmourAndEvasion",
+    "MeleeEvasion",
+    "ProjectileEvasion",
+    "SpellEvasion",
+    "SpellProjectileEvasion",
+    "CappingES",
+];
+
 /// A scalar stat of a hand table, projected to `/<hand>/<name>`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum HandStat {
@@ -2090,3 +2194,189 @@ pub const PREFIXES: [Prefix; 4] = [
     Prefix { key: "OffHand", closure: Closure::Closed },
     Prefix { key: "SkillDPS", closure: Closure::Closed },
 ];
+
+/// The declared `StatId` names, by id.
+pub(crate) static STAT_ID_NAMES: [&str; 24] = [
+    "Str",
+    "Dex",
+    "Int",
+    "Life",
+    "Mana",
+    "Spirit",
+    "ExtraLife",
+    "ExtraMana",
+    "ExtraSpirit",
+    "LifeTotal",
+    "ManaTotal",
+    "SpiritTotal",
+    "LifeConvertToEnergyShield",
+    "ManaConvertToEnergyShield",
+    "SpiritConvertToEnergyShield",
+    "LifeConvertToArmour",
+    "ManaConvertToArmour",
+    "SpiritConvertToArmour",
+    "LifeConvertToEvasion",
+    "ManaConvertToEvasion",
+    "SpiritConvertToEvasion",
+    "LowLifePercentage",
+    "FullLifePercentage",
+    "ChaosInoculation",
+];
+
+/// The declared `StatId` names with their ids, by name in byte order.
+static STAT_ID_BY_NAME: [(&str, usize); 24] = [
+    ("ChaosInoculation", 23),
+    ("Dex", 1),
+    ("ExtraLife", 6),
+    ("ExtraMana", 7),
+    ("ExtraSpirit", 8),
+    ("FullLifePercentage", 22),
+    ("Int", 2),
+    ("Life", 3),
+    ("LifeConvertToArmour", 15),
+    ("LifeConvertToEnergyShield", 12),
+    ("LifeConvertToEvasion", 18),
+    ("LifeTotal", 9),
+    ("LowLifePercentage", 21),
+    ("Mana", 4),
+    ("ManaConvertToArmour", 16),
+    ("ManaConvertToEnergyShield", 13),
+    ("ManaConvertToEvasion", 19),
+    ("ManaTotal", 10),
+    ("Spirit", 5),
+    ("SpiritConvertToArmour", 17),
+    ("SpiritConvertToEnergyShield", 14),
+    ("SpiritConvertToEvasion", 20),
+    ("SpiritTotal", 11),
+    ("Str", 0),
+];
+
+/// The id of the declared `StatId` name `name`.
+pub(crate) fn stat_id(name: &str) -> Option<usize> {
+    let at = STAT_ID_BY_NAME
+        .binary_search_by(|(key, _)| key.as_bytes().cmp(name.as_bytes()))
+        .ok()?;
+    STAT_ID_BY_NAME.get(at).map(|(_, id)| *id)
+}
+
+impl crate::model::StatId {
+    /// PoB's `Str`.
+    pub const STR: Self = Self(0);
+    /// PoB's `Dex`.
+    pub const DEX: Self = Self(1);
+    /// PoB's `Int`.
+    pub const INT: Self = Self(2);
+    /// PoB's `Life`.
+    pub const LIFE: Self = Self(3);
+    /// PoB's `Mana`.
+    pub const MANA: Self = Self(4);
+    /// PoB's `Spirit`.
+    pub const SPIRIT: Self = Self(5);
+    /// PoB's `ExtraLife`.
+    pub const EXTRA_LIFE: Self = Self(6);
+    /// PoB's `ExtraMana`.
+    pub const EXTRA_MANA: Self = Self(7);
+    /// PoB's `ExtraSpirit`.
+    pub const EXTRA_SPIRIT: Self = Self(8);
+    /// PoB's `LifeTotal`.
+    pub const LIFE_TOTAL: Self = Self(9);
+    /// PoB's `ManaTotal`.
+    pub const MANA_TOTAL: Self = Self(10);
+    /// PoB's `SpiritTotal`.
+    pub const SPIRIT_TOTAL: Self = Self(11);
+    /// PoB's `LifeConvertToEnergyShield`.
+    pub const LIFE_CONVERT_TO_ENERGY_SHIELD: Self = Self(12);
+    /// PoB's `ManaConvertToEnergyShield`.
+    pub const MANA_CONVERT_TO_ENERGY_SHIELD: Self = Self(13);
+    /// PoB's `SpiritConvertToEnergyShield`.
+    pub const SPIRIT_CONVERT_TO_ENERGY_SHIELD: Self = Self(14);
+    /// PoB's `LifeConvertToArmour`.
+    pub const LIFE_CONVERT_TO_ARMOUR: Self = Self(15);
+    /// PoB's `ManaConvertToArmour`.
+    pub const MANA_CONVERT_TO_ARMOUR: Self = Self(16);
+    /// PoB's `SpiritConvertToArmour`.
+    pub const SPIRIT_CONVERT_TO_ARMOUR: Self = Self(17);
+    /// PoB's `LifeConvertToEvasion`.
+    pub const LIFE_CONVERT_TO_EVASION: Self = Self(18);
+    /// PoB's `ManaConvertToEvasion`.
+    pub const MANA_CONVERT_TO_EVASION: Self = Self(19);
+    /// PoB's `SpiritConvertToEvasion`.
+    pub const SPIRIT_CONVERT_TO_EVASION: Self = Self(20);
+    /// PoB's `LowLifePercentage`.
+    pub const LOW_LIFE_PERCENTAGE: Self = Self(21);
+    /// PoB's `FullLifePercentage`.
+    pub const FULL_LIFE_PERCENTAGE: Self = Self(22);
+    /// PoB's `ChaosInoculation`.
+    pub const CHAOS_INOCULATION: Self = Self(23);
+}
+
+/// The declared `VarId` names, by id.
+pub(crate) static VAR_ID_NAMES: [&str; 13] = [
+    "TwoHighestAttributesEqual",
+    "DexHigherThanInt",
+    "StrHigherThanInt",
+    "IntHigherThanDex",
+    "StrHigherThanDex",
+    "IntHigherThanStr",
+    "DexHigherThanStr",
+    "StrHighestAttribute",
+    "IntHighestAttribute",
+    "DexHighestAttribute",
+    "IntSingleHighestAttribute",
+    "DexSingleHighestAttribute",
+    "FullLife",
+];
+
+/// The declared `VarId` names with their ids, by name in byte order.
+static VAR_ID_BY_NAME: [(&str, usize); 13] = [
+    ("DexHigherThanInt", 1),
+    ("DexHigherThanStr", 6),
+    ("DexHighestAttribute", 9),
+    ("DexSingleHighestAttribute", 11),
+    ("FullLife", 12),
+    ("IntHigherThanDex", 3),
+    ("IntHigherThanStr", 5),
+    ("IntHighestAttribute", 8),
+    ("IntSingleHighestAttribute", 10),
+    ("StrHigherThanDex", 4),
+    ("StrHigherThanInt", 2),
+    ("StrHighestAttribute", 7),
+    ("TwoHighestAttributesEqual", 0),
+];
+
+/// The id of the declared `VarId` name `name`.
+pub(crate) fn var_id(name: &str) -> Option<usize> {
+    let at = VAR_ID_BY_NAME
+        .binary_search_by(|(key, _)| key.as_bytes().cmp(name.as_bytes()))
+        .ok()?;
+    VAR_ID_BY_NAME.get(at).map(|(_, id)| *id)
+}
+
+impl crate::model::VarId {
+    /// PoB's `TwoHighestAttributesEqual`.
+    pub const TWO_HIGHEST_ATTRIBUTES_EQUAL: Self = Self(0);
+    /// PoB's `DexHigherThanInt`.
+    pub const DEX_HIGHER_THAN_INT: Self = Self(1);
+    /// PoB's `StrHigherThanInt`.
+    pub const STR_HIGHER_THAN_INT: Self = Self(2);
+    /// PoB's `IntHigherThanDex`.
+    pub const INT_HIGHER_THAN_DEX: Self = Self(3);
+    /// PoB's `StrHigherThanDex`.
+    pub const STR_HIGHER_THAN_DEX: Self = Self(4);
+    /// PoB's `IntHigherThanStr`.
+    pub const INT_HIGHER_THAN_STR: Self = Self(5);
+    /// PoB's `DexHigherThanStr`.
+    pub const DEX_HIGHER_THAN_STR: Self = Self(6);
+    /// PoB's `StrHighestAttribute`.
+    pub const STR_HIGHEST_ATTRIBUTE: Self = Self(7);
+    /// PoB's `IntHighestAttribute`.
+    pub const INT_HIGHEST_ATTRIBUTE: Self = Self(8);
+    /// PoB's `DexHighestAttribute`.
+    pub const DEX_HIGHEST_ATTRIBUTE: Self = Self(9);
+    /// PoB's `IntSingleHighestAttribute`.
+    pub const INT_SINGLE_HIGHEST_ATTRIBUTE: Self = Self(10);
+    /// PoB's `DexSingleHighestAttribute`.
+    pub const DEX_SINGLE_HIGHEST_ATTRIBUTE: Self = Self(11);
+    /// PoB's `FullLife`.
+    pub const FULL_LIFE: Self = Self(12);
+}

@@ -26,6 +26,7 @@ mod generated;
 pub use generated::{
     Hand, HandStat, OutFamily, OutStat, PREFIXES, SkillDpsEntry, SkillDpsIdentity,
 };
+pub(crate) use generated::{OUT_STAT_NAMES, STAT_ID_NAMES, VAR_ID_NAMES, stat_id, var_id};
 
 /// The Lua type of a scalar stat's value.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -112,5 +113,28 @@ mod tests {
         sorted.sort_unstable();
         assert_eq!(keys, sorted);
         assert_eq!(Hand::ALL.map(Hand::pob_name), ["MainHand", "OffHand"]);
+    }
+
+    #[test]
+    fn declared_names_resolve_to_their_constants() {
+        use crate::model::{StatId, VarId};
+        assert_eq!(StatId::from_pob("Life"), StatId::LIFE);
+        assert_eq!(StatId::EXTRA_MANA.pob_name(), "ExtraMana");
+        assert_eq!(VarId::from_pob("FullLife"), VarId::FULL_LIFE);
+        assert_ne!(StatId::from_pob("NotDeclared"), StatId::LIFE);
+        assert_eq!(StatId::from_pob("NotDeclared").pob_name(), "NotDeclared");
+        assert_eq!(format!("{:?}", StatId::LIFE), "StatId(\"Life\")");
+    }
+
+    #[test]
+    fn every_out_stat_is_the_output_name_of_its_pob_key() {
+        use crate::model::OutputName;
+        for stat in OutStat::ALL {
+            let name = OutputName::from(stat);
+            assert_eq!(name, OutputName::from_pob(stat.pob_name()), "{stat:?}");
+            assert_eq!(name.pob_name(), stat.pob_name());
+            assert_eq!(name.out_stat(), Some(stat));
+        }
+        assert_eq!(OutputName::from_pob("AlsoNotDeclared").out_stat(), None);
     }
 }

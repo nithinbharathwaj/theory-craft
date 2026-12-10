@@ -1,54 +1,102 @@
-//! Mod names and the opaque names they are built from.
+//! Mod names and the interned names they are built from.
 //!
-//! `StatId`, `VarId` and `OutputName` hide their representation: M1-03 replaces the strings with
-//! generated and interned ids behind the same API. They are deliberately not `Ord`, because an
-//! interning order must never reach a result.
+//! `StatId`, `VarId` and `OutputName` are ids into one interning table each
+//! ([`intern`](super::intern)): the names `outputs.toml` declares have fixed ids and constants
+//! (`StatId::LIFE`), and every other name gets an id when it is first seen. They are
+//! deliberately not `Ord`, because an interning order must never reach a result.
 
 // Behaviour reference: ModStore.lua multiplierName, conditionName (lines 21-28) @ 0ed218c5
 
-use std::sync::Arc;
+use std::fmt;
 
-macro_rules! opaque_name {
-    ($(#[$doc:meta])* $name:ident) => {
+use super::intern::Names;
+use crate::stats::{self, OutStat};
+
+static STAT_IDS: Names = Names::new(&stats::STAT_ID_NAMES, stats::stat_id);
+static VAR_IDS: Names = Names::new(&stats::VAR_ID_NAMES, stats::var_id);
+static OUTPUT_NAMES: Names = Names::new(&stats::OUT_STAT_NAMES, out_stat_id);
+
+/// The id of the output name `name` when it is an [`OutStat`]: its position in declaration
+/// order, which is also its position in [`stats::OUT_STAT_NAMES`].
+fn out_stat_id(name: &str) -> Option<usize> {
+    OutStat::from_pob(name).map(|stat| stat as usize)
+}
+
+macro_rules! interned_name {
+    ($(#[$doc:meta])* $name:ident, $names:ident) => {
         $(#[$doc])*
-        #[derive(Clone, Debug, PartialEq, Eq, Hash)]
-        pub struct $name(Arc<str>);
+        #[derive(Clone, Copy, PartialEq, Eq, Hash)]
+        pub struct $name(pub(crate) usize);
 
         impl $name {
             /// The name for PoB's string.
             #[must_use]
             pub fn from_pob(name: &str) -> Self {
-                Self(name.into())
+                Self($names.id(name))
             }
 
             /// PoB's string for this name.
             #[must_use]
-            pub fn pob_name(&self) -> &str {
-                &self.0
+            pub fn pob_name(&self) -> &'static str {
+                $names.name(self.0)
             }
 
-            /// The most heap bytes a new name owns: its shared string.
+            /// The most heap bytes the name can hold: its string, counted as if it were new to the
+            /// interning table.
             #[must_use]
             pub fn heap_bytes(&self) -> usize {
                 super::heap::Heap::heap(self)
             }
         }
+
+        impl fmt::Debug for $name {
+            fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+                f.debug_tuple(stringify!($name)).field(&self.pob_name()).finish()
+            }
+        }
     };
 }
 
-opaque_name!(
+interned_name!(
     /// A mod stat, such as `Life` in a `Life` BASE mod.
-    StatId
+    StatId,
+    STAT_IDS
 );
-opaque_name!(
+interned_name!(
     /// A condition or multiplier variable, such as `FullLife` or `PowerCharge`.
-    VarId
+    VarId,
+    VAR_IDS
 );
-opaque_name!(
+interned_name!(
     /// A PoB output stat read by a tag through `GetStat`, such as `Life` in `actor.output`.
-    /// A separate namespace from [`StatId`].
-    OutputName
+    /// A separate namespace from [`StatId`]. Every [`OutStat`] is one.
+    OutputName,
+    OUTPUT_NAMES
 );
+
+impl OutputName {
+    /// The typed output stat of this name, if `outputs.toml` declares it (design note 0001
+    /// §8, Q3).
+    ///
+    /// ```
+    /// use tc_core::model::OutputName;
+    /// use tc_core::stats::OutStat;
+    ///
+    /// assert_eq!(OutputName::from_pob("Life").out_stat(), Some(OutStat::Life));
+    /// assert_eq!(OutputName::from(OutStat::Life), OutputName::from_pob("Life"));
+    /// assert_eq!(OutputName::from_pob("NotDeclared").out_stat(), None);
+    /// ```
+    #[must_use]
+    pub fn out_stat(&self) -> Option<OutStat> {
+        OutStat::ALL.get(self.0).copied()
+    }
+}
+
+impl From<OutStat> for OutputName {
+    fn from(stat: OutStat) -> Self {
+        Self(stat as usize)
+    }
+}
 
 const CONDITION_PREFIX: &str = "Condition:";
 const MULTIPLIER_PREFIX: &str = "Multiplier:";
