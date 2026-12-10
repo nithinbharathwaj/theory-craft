@@ -1,0 +1,110 @@
+//! The raw dump that `harness/lua/dump_data.lua` writes (`docs/design/crosscheck.md` §15).
+
+use std::collections::BTreeMap;
+
+use serde::Deserialize;
+use tc_core::canon::{self, CanonValue};
+use tc_data::{Counts, FileName};
+
+use crate::error::Error;
+
+/// The dump manifest, relative to the dump directory.
+pub(crate) const MANIFEST: &str = "manifest.json";
+
+const SCHEMA: &str = "dump-data-manifest.v0";
+
+/// `manifest.json` of a dump.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct DumpManifest {
+    pub(crate) counts: Counts,
+    pub(crate) files: Vec<DumpFile>,
+    /// Typed paths, with `*` for any one key, of the mods in each group of files; a file's
+    /// group is the first segment of its path.
+    pub(crate) mod_paths: BTreeMap<String, Vec<String>>,
+    schema: String,
+    pub(crate) tree_version: String,
+}
+
+/// One file of a dump.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct DumpFile {
+    pub(crate) path: String,
+    pub(crate) records: usize,
+}
+
+impl DumpManifest {
+    pub(crate) fn parse(bytes: &[u8]) -> Result<Self, Error> {
+        let manifest: Self =
+            serde_json::from_slice(bytes).map_err(|err| Error::ManifestSyntax {
+                line: err.line(),
+                column: err.column(),
+            })?;
+        if manifest.schema != SCHEMA {
+            return Err(Error::Schema);
+        }
+        Ok(manifest)
+    }
+}
+
+impl DumpFile {
+    /// The data file this dump file goes into.
+    pub(crate) fn data_file(&self) -> Option<FileName> {
+        let path = self.path.as_str();
+        let part = path
+            .strip_prefix("nodes/part-")
+            .and_then(|rest| rest.strip_suffix(".jsonl"));
+        if part
+            .is_some_and(|digits| !digits.is_empty() && digits.bytes().all(|b| b.is_ascii_digit()))
+        {
+            return Some(FileName::Nodes);
+        }
+        FileName::ALL
+            .into_iter()
+            .find(|name| *name != FileName::Nodes && path == format!("{}.json", name.stem()))
+    }
+
+    /// The group of mod paths that applies to this file, if its path has one.
+    pub(crate) fn group(&self) -> Option<&str> {
+        self.path.split_once('/').map(|(group, _)| group)
+    }
+
+    /// The file's lines, each with its decoded record, after checking that each is canonical,
+    /// so that its bytes can be kept as they are, and that they number what the manifest lists.
+    pub(crate) fn records<'a>(
+        &self,
+        bytes: &'a [u8],
+    ) -> Result<Vec<(&'a [u8], CanonValue)>, Error> {
+        let body = bytes.strip_suffix(b"\n").unwrap_or(bytes);
+        let lines: Vec<&[u8]> = if body.is_empty() {
+            Vec::new()
+        } else {
+            body.split(|byte| *byte == b'\n').collect()
+        };
+        if lines.len() != self.records {
+            return Err(Error::Records {
+                path: self.path.clone(),
+                found: lines.len(),
+                listed: self.records,
+            });
+        }
+        (1..)
+            .zip(lines)
+            .map(|(line, text)| {
+                let value = canon::decode(text).map_err(|source| Error::NotCanon {
+                    path: self.path.clone(),
+                    line,
+                    source,
+                })?;
+                if canon::encode(&value).as_bytes() != text {
+                    return Err(Error::NotCanonical {
+                        path: self.path.clone(),
+                        line,
+                    });
+                }
+                Ok((text, value))
+            })
+            .collect()
+    }
+}
