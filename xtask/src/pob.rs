@@ -68,6 +68,13 @@ impl PobLock {
         Ok(lock)
     }
 
+    /// The image digest alone, `sha256:<hex>`.
+    pub fn image_digest(&self) -> &str {
+        self.image
+            .split_once('@')
+            .map_or(self.image.as_str(), |(_, digest)| digest)
+    }
+
     /// The checkout directory of the pinned commit.
     pub fn checkout(&self, root: &Path) -> PathBuf {
         root.join(".cache/pob").join(&self.commit)
@@ -186,6 +193,10 @@ mod tests {
     fn committed_lock_is_valid() {
         let lock = PobLock::parse(&committed()).unwrap();
         assert_eq!(lock.commit, "0ed218c5477844352ee8b1465ae895a64245a6e1");
+        assert_eq!(
+            lock.image_digest(),
+            "sha256:171dc3da232b8c874882e4ae3b3aa4a6e130a6c9450a31904b312435a6bf5daf"
+        );
     }
 
     #[test]
