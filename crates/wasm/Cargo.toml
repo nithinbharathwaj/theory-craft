@@ -5,8 +5,27 @@ edition.workspace = true
 license.workspace = true
 publish = false
 
+[lib]
+crate-type = ["cdylib", "rlib"]
+
 [dependencies]
+tc-build.workspace = true
+tc-core.workspace = true
+tc-data.workspace = true
+tc-engine.workspace = true
 tc-modparser.workspace = true
+thiserror.workspace = true
 
 [lints]
 workspace = true
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+js-sys = "0.3.107"
+wasm-bindgen = "0.2.130"
+
+[dev-dependencies]
+serde_json.workspace = true
+tc-moddb.workspace = true
+
+[target.'cfg(target_arch = "wasm32")'.dev-dependencies]
+wasm-bindgen-test = "0.3.80"
