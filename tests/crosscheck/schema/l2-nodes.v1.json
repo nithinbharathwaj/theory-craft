@@ -1,0 +1,13 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "l2-nodes.v1: a tree node's or option's stat lines and mods (docs/design/crosscheck.md §8.3)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["id", "stats", "mods", "unparsed"],
+  "properties": {
+    "id": { "type": "string", "pattern": "^node:[0-9]+(/[A-Za-z0-9 _'-]+)?$" },
+    "stats": { "type": "array", "items": { "type": "string" } },
+    "mods": { "type": "array", "items": { "type": "object" } },
+    "unparsed": { "type": "array", "items": { "type": "string" } }
+  }
+}

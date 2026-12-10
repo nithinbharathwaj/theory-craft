@@ -35,6 +35,8 @@ This document gives the exact formats behind [ADR-0003](../adr/0003-crosscheck-d
 | `checkpoint-map` | `checkpoint-map.v1` | M1-15 |
 | `numerics` | `l0-numerics.v1` | M0-14 |
 | `moddb` | `l0-moddb.v1` | M1-06 |
+| `l1-parse` | `l1-parse.v1` | M1-12 |
+| `l2-nodes` | `l2-nodes.v1` | M1-12 |
 | `tolerance` | `tolerance.v1` | M0-07 |
 | `oracle-requests` | `oracle-request.v1` (one per line) | M2-33 |
 | `l6-ops` | `l6-ops.v1` | M3-20 |
@@ -1253,7 +1255,7 @@ array of canonical mods (§3.3), `[]` for an empty list, and `null` stands for P
   `modLib.parseMod` for the tree `0_5` nodes and their options: each stat line after the split at
   newlines, and each combination with the following lines that PoB tries, failed ones included.
   `fixture` lines are the non-blank custom-mod lines of the active L4 fixtures, stripped as
-  `ConfigTab` strips them; the script takes the fixture set `L4` (§2). `origin` lists the line's
+  `ConfigTab` strips them (a blank line is left out: `parseMod("")` gives no mods); the script takes the fixture set `L4` (§2). `origin` lists the line's
   origins in the order of the table above.
 - **L1 fields.** `mods` and `extra` are PoB's answer, ModCache included. `special_pattern` and
   `form` come from a second parse of the line with its cache entry set aside, recorded around
@@ -1267,6 +1269,18 @@ array of canonical mods (§3.3), `[]` for an empty list, and `null` stands for P
 - **L2.** `stats` are PoB's stat lines after the split, `mods` the `modList` in `AddMod` order (the
   `Tree:<id>` sources and the class-start mods included), and `unparsed` the stat lines whose
   entry in `mods[i]` has no list or an `extra`.
+
+Records match `l1-parse.v1` and `l2-nodes.v1`:
+
+<!-- example: id=l1-parse schema=l1-parse.v1 owner=M1-12 -->
+```json
+{"extra":null,"form":null,"id":"00523be90269ed5deadc16d4eed0600de8dc5e37","line":"Gain 2 Rage on Melee Axe Hit","mods":[{"flags":0,"keywordFlags":0,"name":"Condition:CanGainRage","type":"FLAG","value":true}],"origin":["tree"],"special_pattern":"^gain %d+ rage on ([%D]+)$"}
+```
+
+<!-- example: id=l2-nodes schema=l2-nodes.v1 owner=M1-12 -->
+```json
+{"id":"node:10100/1","mods":[{"flags":0,"keywordFlags":0,"name":"Str","source":"Tree:10100","type":"BASE","value":5}],"stats":["+5 to Strength"],"unparsed":[]}
+```
 
 ### 8.4 Synthetic L1 lines and parser ties
 
@@ -2156,6 +2170,6 @@ between runs of the same PoB:
 - `scan()` in `Modules/ModParser.lua` iterates its pattern tables with `pairs()`; a line whose best
   candidates tie on index, end index and pattern length gets whichever PoB visits first. The L1
   v0 generator (§8.3) checks `specialModList` for the lines of tree `0_5` and finds no such tie;
-  the other pattern lists are measured by the tie capture rule of §8.4 (`tie_full`) when
-  `gen_l1_synth` lands. Until then a `repro` difference in a node's `mods` is investigated as a
+  ties in the other pattern lists (`formList`, `modNameList`, the tag and flag lists) are left
+  to `gen_l1_synth`, which measures them by the tie capture rule of §8.4 (`tie_full`). Until then a `repro` difference in a node's `mods` is investigated as a
   possible tie.
