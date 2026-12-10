@@ -556,7 +556,7 @@ M0-16 is independent.
 - **Acceptance:** L0 helpers are at 100% on native and on WASM; eval kind `l0-helpers` added to
   `kinds.toml`.
 
-### M1-06 · L0 ModDB state and operations corpus ∥
+### M1-06 · L0 ModDB state and operations corpus ∥ · **Done** (#51–#57)
 
 - **Deps:** impl M0-05, M0-20; gate M0-11. **Size:** M.
 - **Scope:**
