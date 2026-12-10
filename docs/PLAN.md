@@ -729,7 +729,7 @@ M0-16 is independent.
   A maintainer regenerates the goldens and traces.
 - **Acceptance:** `repro` is stable, and the schemas validate.
 
-### M1-17 · Setup stages: character, config defaults, tree, custom mods
+### M1-17 · Setup stages: character, config defaults, tree, custom mods · **Done** (#150–#162)
 
 - **Deps:** impl M1-14, M1-10, M1-11, M1-13; gate M1-16. **Size:** M.
 - **Scope:** starts with a design note. Stages for the base character mods, class attributes,
