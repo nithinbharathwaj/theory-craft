@@ -916,6 +916,9 @@ boundary = "coupled"
   Skill, hand and occurrence carry over unchanged, so PoB's
   `defence.exit|player|MeleeUnarmedPlayer|-|main|2` corresponds to our
   `AfterDefence|player|MeleeUnarmedPlayer|-|main|2`.
+- **One step per capture.** The schedule emits exactly one checkpoint step for each PoB capture
+  a row maps, so our occurrences count as PoB's do: one more step, or one fewer, shifts every
+  later occurrence of that key.
 - A test asserts that, for every mapped row, each PoB instance on the validation fixtures has a
   matching instance from our engine with the same key.
 - **Instance input.** PoB's instances are the `captures` of a `trace.v1` document (§7.2), in
