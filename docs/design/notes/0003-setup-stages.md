@@ -301,7 +301,8 @@ Setup charges before it works (design note 0002 §5):
   - the resolved node list and the diagnostics reserve before growth.
 - `ScheduleSteps`: one per invocation and checkpoint (10 + 2).
 - `ModSource::parse` receives the request budget through `StageCtx::parse`. `OracleModSource`
-  charges its lookups and clones from M1-28. Setup makes no ModDB queries in M1.
+  charges a `ParsedLines` per lookup and reserves its clones (design note 0005 §6). Setup makes
+  no ModDB queries in M1.
 
 ## 8. Test plan
 
