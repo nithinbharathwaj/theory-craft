@@ -299,6 +299,23 @@
   gap: var(--tc-space-2);
 }
 
+@media (max-width: 1023px) {
+  .sidebar {
+    position: static;
+    width: auto;
+    max-width: none;
+    height: auto;
+  }
+
+  .scroll {
+    overflow-y: visible;
+  }
+
+  .kpis {
+    display: none;
+  }
+}
+
 @media (forced-colors: active) {
   .sidebar,
   .popover {

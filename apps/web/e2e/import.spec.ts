@@ -23,7 +23,7 @@ async function importCode(page: Page, code: string): Promise<void> {
   await page.getByLabel("Build code or XML").fill(code);
   await expect(page.getByText("Path of Building code detected")).toBeVisible();
   await page.getByRole("button", { name: "Import build" }).click();
-  await expect(page.getByRole("heading", { name: "Build overview" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "Imported build" })).toBeVisible();
 }
 
 test.describe("import page", () => {
@@ -52,6 +52,7 @@ test.describe("import page", () => {
 
     const diagnostics = page.getByRole("region", { name: "Diagnostics" });
     await expect(diagnostics).toContainText(UNSUPPORTED_LINE);
+    await diagnostics.getByRole("button", { name: "View all" }).click();
     await expect(diagnostics).toContainText("unparsed-mod");
     await expect(page.getByRole("complementary", { name: "Build stats" })).toContainText(
       "Limited support",
