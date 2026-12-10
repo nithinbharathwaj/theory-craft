@@ -8,6 +8,7 @@ use tc_modparser as _;
 
 pub mod compare;
 pub mod driver;
+pub mod inventory;
 pub mod records;
 pub mod tolerance;
 
