@@ -1,18 +1,22 @@
 //! Turns the raw PoB data dump into the committed `data/` tree and the assets package.
 //!
 //! [`generate`] reads the dump that `harness/lua/dump_data.lua` writes
-//! (`docs/design/crosscheck.md` §15) through a caller-supplied reader, checks it, and returns
-//! the files of `data/pob-<sha8>/` (ADR-0002 §1, §2):
+//! (`docs/design/crosscheck.md` §15) through a caller-supplied reader, and the L1 parse corpus
+//! that `harness/lua/gen_l1.lua` writes (§8.3), checks them, and returns the files of
+//! `data/pob-<sha8>/` (ADR-0002 §1, §2, §5):
 //!
 //! - every dump line must be canonical, and is kept byte for byte;
 //! - every mod at the dump's mod paths must convert to a [`Modifier`](tc_core::model::Modifier)
 //!   and back to the same bytes (design note 0001 §6);
 //! - the node parts are joined into one file, and every file is named by its sha256;
+//! - PoB's answer for each corpus line, `mods` and `extra`, becomes one record of the oracle parse
+//!   file `oracle/parse.<sha256-16>.jsonl`, ascending by line, each mod round-tripped as above;
 //! - the result must load with [`tc_data::GameData::load`], whose counts must equal the dump's.
 
 mod dump;
 mod error;
 mod mods;
+mod oracle;
 
 use std::collections::BTreeMap;
 use std::io;
@@ -43,20 +47,24 @@ pub struct DataDir {
     pub name: String,
     /// Every file of the directory, `manifest.json` included, by name.
     pub files: BTreeMap<String, Vec<u8>>,
-    /// How many mods were round-tripped.
+    /// How many mods of the dump were round-tripped.
     pub mods: usize,
+    /// How many mod lines the oracle parse file answers.
+    pub oracle_lines: usize,
 }
 
-/// Generates the data directory from the dump at `pin`. `read` gives the bytes of a dump file
-/// by its path relative to the dump directory.
+/// Generates the data directory from the dump at `pin` and the L1 parse corpus `parse_corpus`,
+/// the bytes of `gen_l1`'s `parse.jsonl`. `read` gives the bytes of a dump file by its path
+/// relative to the dump directory.
 ///
 /// # Errors
 ///
-/// [`Error::Read`] when `read` fails; any other [`Error`] when the dump breaks a check listed in
-/// the crate documentation.
+/// [`Error::Read`] when `read` fails; any other [`Error`] when the dump or the corpus breaks a
+/// check listed in the crate documentation.
 pub fn generate(
     pin: Pin<'_>,
     mut read: impl FnMut(&str) -> io::Result<Vec<u8>>,
+    parse_corpus: &[u8],
 ) -> Result<DataDir, Error> {
     let name = dir_name(pin.commit)?;
     let mut read = |path: &str| {
@@ -87,24 +95,16 @@ pub fn generate(
         lines.extend(records.into_iter().map(|(line, _)| line.to_vec()));
     }
     let mods = check.finish()?;
+    let (mut oracle, oracle_lines) = oracle::parse_file(parse_corpus)?;
     let mut files = BTreeMap::new();
     let mut entries = Vec::new();
     for name in FileName::ALL {
-        let lines = parts.remove(&name).unwrap_or_default();
-        let found = dump
-            .files
-            .iter()
-            .filter(|f| f.data_file() == Some(name))
-            .count();
-        if found == 0 || (found > 1 && name != FileName::Nodes) {
-            return Err(Error::FileCount { file: name, found });
-        }
-        let bytes: Vec<u8> = lines
-            .iter()
-            .flat_map(|line| line.iter().chain(b"\n"))
-            .copied()
-            .collect();
-        let entry = FileEntry::new(name, &bytes, lines.len());
+        let (bytes, records) = if name == FileName::OracleParse {
+            (std::mem::take(&mut oracle), oracle_lines)
+        } else {
+            dumped_file(&dump, &mut parts, name)?
+        };
+        let entry = FileEntry::new(name, &bytes, records);
         files.insert(entry.path.clone(), bytes);
         entries.push(entry);
     }
@@ -122,7 +122,36 @@ pub fn generate(
     })
     .map_err(Error::Load)?;
     files.insert(MANIFEST.to_owned(), manifest.into_bytes());
-    Ok(DataDir { name, files, mods })
+    Ok(DataDir {
+        name,
+        files,
+        mods,
+        oracle_lines,
+    })
+}
+
+/// The bytes and line count of the data file `name`, joined from its parts in the dump, which
+/// has one file for it, or one or more for the nodes.
+fn dumped_file(
+    dump: &DumpManifest,
+    parts: &mut BTreeMap<FileName, Vec<Vec<u8>>>,
+    name: FileName,
+) -> Result<(Vec<u8>, usize), Error> {
+    let lines = parts.remove(&name).unwrap_or_default();
+    let found = dump
+        .files
+        .iter()
+        .filter(|f| f.data_file() == Some(name))
+        .count();
+    if found == 0 || (found > 1 && name != FileName::Nodes) {
+        return Err(Error::FileCount { file: name, found });
+    }
+    let bytes = lines
+        .iter()
+        .flat_map(|line| line.iter().chain(b"\n"))
+        .copied()
+        .collect();
+    Ok((bytes, lines.len()))
 }
 
 /// `pob-` and the first 8 digits of `commit`.
@@ -142,6 +171,7 @@ mod tests {
 
     const COMMIT: &str = "0ed218c5477844352ee8b1465ae895a64245a6e1";
     const FIXTURE: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/dump");
+    const CORPUS: &[u8] = include_bytes!("../tests/fixtures/gen_l1/parse.jsonl");
     const PARTS: [&str; 2] = ["nodes/part-000.jsonl", "nodes/part-001.jsonl"];
 
     /// The fixture dump's files, by path.
@@ -174,11 +204,15 @@ mod tests {
     }
 
     fn generate_from(pin: Pin<'_>, dump: &BTreeMap<String, String>) -> Result<DataDir, Error> {
-        generate(pin, |path| {
-            dump.get(path)
-                .map(|text| text.clone().into_bytes())
-                .ok_or_else(|| io::Error::from(io::ErrorKind::NotFound))
-        })
+        generate(
+            pin,
+            |path| {
+                dump.get(path)
+                    .map(|text| text.clone().into_bytes())
+                    .ok_or_else(|| io::Error::from(io::ErrorKind::NotFound))
+            },
+            CORPUS,
+        )
     }
 
     fn edited(path: &str, from: &str, to: &str) -> Result<DataDir, Error> {
@@ -208,6 +242,17 @@ mod tests {
         assert_eq!(dir.files[&nodes.path], want.as_bytes());
         let classes = manifest.file(FileName::Classes).unwrap();
         assert_eq!(dir.files[&classes.path], dump()["classes.json"].as_bytes());
+        let oracle = manifest.file(FileName::OracleParse).unwrap();
+        assert!(oracle.path.starts_with("oracle/parse."), "{}", oracle.path);
+        assert_eq!((oracle.records, dir.oracle_lines), (2, 2));
+        let want = concat!(
+            r#"{"line":"+5 to Strength","mods":[{"flags":0,"keywordFlags":0,"name":"Str","#,
+            r#""type":"BASE","value":5}]}"#,
+            "\n",
+            r#"{"extra":"Gain Rage ","line":"Gain Rage"}"#,
+            "\n",
+        );
+        assert_eq!(dir.files[&oracle.path], want.as_bytes());
     }
 
     #[test]
@@ -223,7 +268,7 @@ mod tests {
         let tree = r#"{"path":"tree.json","records":1},"#;
         let tree_twice = format!("{tree}{tree}");
         type Expect = fn(&Error) -> bool;
-        let cases: [(&str, &str, &str, Expect); 12] = [
+        let cases: [(&str, &str, &str, Expect); 13] = [
             (MANIFEST, "{", "[", |e| {
                 matches!(e, Error::ManifestSyntax { .. })
             }),
@@ -238,6 +283,12 @@ mod tests {
                 "tree.json",
                 "trees.json",
                 |e| matches!(e, Error::UnknownFile { path } if path == "trees.json"),
+            ),
+            (
+                MANIFEST,
+                "tree.json",
+                "parse.json",
+                |e| matches!(e, Error::UnknownFile { path } if path == "parse.json"),
             ),
             (MANIFEST, "part-001", "part-x", |e| {
                 matches!(e, Error::UnknownFile { .. })

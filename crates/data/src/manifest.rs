@@ -9,13 +9,13 @@ use sha2::{Digest, Sha256};
 use crate::error::{Error, ManifestProblem};
 
 /// The manifest schema this crate reads and writes.
-pub const SCHEMA: &str = "tc-data.v0";
+pub const SCHEMA: &str = "tc-data.v1";
 
 /// How many hex digits of a file's sha256 its name carries.
 const NAME_DIGITS: usize = 16;
 
 /// The largest manifest [`Manifest::parse`] reads, in bytes. A manifest of schema [`SCHEMA`]
-/// lists six files and is under 2 KiB.
+/// lists seven files and is under 2 KiB.
 pub const MAX_MANIFEST_BYTES: usize = 64 * 1024;
 
 /// The manifest of a data directory such as `data/pob-0ed218c5/`.
@@ -69,7 +69,8 @@ pub struct Counts {
 pub struct FileEntry {
     /// What the file holds.
     pub name: FileName,
-    /// The file's name in the data directory: `<stem>.<first 16 hex digits of sha256>.<ext>`.
+    /// The file's path in the data directory:
+    /// `[<dir>/]<stem>.<first 16 hex digits of sha256>.<ext>`.
     pub path: String,
     /// How many records (lines) the file holds.
     pub records: usize,
@@ -93,17 +94,21 @@ pub enum FileName {
     Tree,
     /// One passive tree node per line, ascending by id.
     Nodes,
+    /// The oracle parse table, `oracle/parse`: PoB's answer for one mod line per line, ascending
+    /// by line (ADR-0002 §5).
+    OracleParse,
 }
 
 impl FileName {
     /// Every file, in manifest order.
-    pub const ALL: [Self; 6] = [
+    pub const ALL: [Self; 7] = [
         Self::Constants,
         Self::Enums,
         Self::Classes,
         Self::HighPrecisionMods,
         Self::Tree,
         Self::Nodes,
+        Self::OracleParse,
     ];
 
     /// The name the file has before its content address, such as `high_precision_mods`.
@@ -116,6 +121,21 @@ impl FileName {
             Self::HighPrecisionMods => "high_precision_mods",
             Self::Tree => "tree",
             Self::Nodes => "nodes",
+            Self::OracleParse => "parse",
+        }
+    }
+
+    /// The subdirectory of the data directory the file is in, if any, such as `oracle`.
+    #[must_use]
+    pub fn dir(self) -> Option<&'static str> {
+        match self {
+            Self::OracleParse => Some("oracle"),
+            Self::Constants
+            | Self::Enums
+            | Self::Classes
+            | Self::HighPrecisionMods
+            | Self::Tree
+            | Self::Nodes => None,
         }
     }
 
@@ -123,7 +143,7 @@ impl FileName {
     #[must_use]
     pub fn extension(self) -> &'static str {
         match self {
-            Self::Nodes => "jsonl",
+            Self::Nodes | Self::OracleParse => "jsonl",
             Self::Constants
             | Self::Enums
             | Self::Classes
@@ -135,6 +155,9 @@ impl FileName {
 
 impl fmt::Display for FileName {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        if let Some(dir) = self.dir() {
+            write!(f, "{dir}/")?;
+        }
         f.write_str(self.stem())
     }
 }
@@ -232,7 +255,11 @@ fn sha256_hex(bytes: &[u8]) -> String {
 
 fn content_path(name: FileName, sha256: &str) -> String {
     let digits = sha256.get(..NAME_DIGITS).unwrap_or(sha256);
-    format!("{}.{digits}.{}", name.stem(), name.extension())
+    let file = format!("{}.{digits}.{}", name.stem(), name.extension());
+    match name.dir() {
+        Some(dir) => format!("{dir}/{file}"),
+        None => file,
+    }
 }
 
 #[cfg(test)]
@@ -269,6 +296,9 @@ mod tests {
         assert_eq!(entry.path, "high_precision_mods.ba7816bf8f01cfea.json");
         assert!(entry.matches(b"abc"));
         assert!(!entry.matches(b"abd"));
+        let oracle = FileEntry::new(FileName::OracleParse, b"abc", 1);
+        assert_eq!(oracle.path, "oracle/parse.ba7816bf8f01cfea.jsonl");
+        assert_eq!(FileName::OracleParse.to_string(), "oracle/parse");
     }
 
     #[test]
@@ -277,7 +307,7 @@ mod tests {
         let cases: [(&str, Edit, ManifestProblem); 6] = [
             (
                 "other schema",
-                |m| m.schema = "tc-data.v1".to_owned(),
+                |m| m.schema = "tc-data.v0".to_owned(),
                 ManifestProblem::Schema,
             ),
             (

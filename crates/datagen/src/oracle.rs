@@ -1,0 +1,142 @@
+//! The oracle parse file, from the L1 parse corpus that `harness/lua/gen_l1.lua` writes
+//! (`docs/design/crosscheck.md` §8.3, ADR-0002 §5).
+
+use std::collections::BTreeMap;
+
+use serde::Deserialize;
+use serde_json::value::RawValue;
+use tc_core::canon::{self, CanonKey, CanonValue, TypedPath};
+
+use crate::dump::{canonical, lines};
+use crate::error::Error;
+use crate::mods::{index_keys, round_trip};
+
+/// The L1 parse corpus, as errors name it: relative to `.cache/harness/`.
+pub(crate) const CORPUS: &str = "gen_l1/parse.jsonl";
+
+/// The fields of an `l1-parse.v1` record the oracle keeps: PoB's answer for `line`.
+#[derive(Deserialize)]
+struct L1Record<'a> {
+    line: String,
+    #[serde(borrow)]
+    mods: Option<Vec<&'a RawValue>>,
+    extra: Option<String>,
+}
+
+/// The oracle parse file built from the L1 corpus `corpus`, and its number of lines.
+///
+/// Each corpus record becomes one canon record `{extra, line, mods}`, with `mods` and `extra`
+/// left out where PoB returned nil, ascending by line. Every mod must be canonical and
+/// round-trip through the model.
+pub(crate) fn parse_file(corpus: &[u8]) -> Result<(Vec<u8>, usize), Error> {
+    let mut entries = BTreeMap::new();
+    for (line, text) in (1..).zip(lines(corpus)) {
+        let record: L1Record<'_> =
+            serde_json::from_slice(text).map_err(|source| Error::CorpusSyntax { line, source })?;
+        let mut fields = BTreeMap::new();
+        if let Some(mods) = record.mods {
+            let at = TypedPath::default().join(&field("mods"));
+            let values = index_keys()
+                .zip(mods)
+                .map(|(key, raw)| {
+                    let value = canonical(CORPUS, line, raw.get().as_bytes())?;
+                    round_trip(&value, CORPUS, line, at.join(&key))?;
+                    Ok(value)
+                })
+                .collect::<Result<Vec<_>, Error>>()?;
+            let list = if values.is_empty() {
+                CanonValue::Empty
+            } else {
+                CanonValue::Array(values)
+            };
+            fields.insert(field("mods"), list);
+        }
+        if let Some(extra) = record.extra {
+            fields.insert(field("extra"), CanonValue::Str(extra));
+        }
+        fields.insert(field("line"), CanonValue::Str(record.line.clone()));
+        if entries
+            .insert(record.line, CanonValue::Object(fields))
+            .is_some()
+        {
+            return Err(Error::DuplicateLine { line });
+        }
+    }
+    let count = entries.len();
+    let bytes = entries
+        .values()
+        .flat_map(|record| canon::encode(record).into_bytes().into_iter().chain(*b"\n"))
+        .collect();
+    Ok((bytes, count))
+}
+
+fn field(name: &str) -> CanonKey {
+    CanonKey::Str(name.to_owned())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const LIFE: &str = r#"{"flags":0,"keywordFlags":0,"name":"Life","type":"BASE","value":10}"#;
+
+    fn record(line: &str, mods: &str, extra: &str) -> String {
+        format!(
+            r#"{{"extra":{extra},"form":null,"id":"00","line":"{line}","mods":{mods},"origin":["tree"],"special_pattern":null}}"#
+        )
+    }
+
+    fn generated(records: &[String]) -> Result<(String, usize), Error> {
+        let corpus: String = records.iter().map(|r| format!("{r}\n")).collect();
+        parse_file(corpus.as_bytes())
+            .map(|(bytes, count)| (String::from_utf8(bytes).unwrap(), count))
+    }
+
+    #[test]
+    fn parse_file_keeps_pob_answer_per_line_in_line_order() {
+        let (text, count) = generated(&[
+            record("b", &format!("[{LIFE}]"), "null"),
+            record("a \\\"x\\\"", "null", r#""a ""#),
+            record("c", "[]", r#"" c ""#),
+            record("d", "null", "null"),
+        ])
+        .unwrap();
+        let want = [
+            r#"{"extra":"a ","line":"a \"x\""}"#.to_owned(),
+            format!(r#"{{"line":"b","mods":[{LIFE}]}}"#),
+            r#"{"extra":" c ","line":"c","mods":{"$t":"empty"}}"#.to_owned(),
+            r#"{"line":"d"}"#.to_owned(),
+        ];
+        assert_eq!(text, format!("{}\n", want.join("\n")));
+        assert_eq!(count, 4);
+        assert_eq!(generated(&[]).unwrap(), (String::new(), 0));
+    }
+
+    #[test]
+    fn parse_file_corpus_that_fails_a_check_is_an_error() {
+        let life = format!("[{LIFE}]");
+        let spaced = format!("[{}]", LIFE.replace(":0,", ": 0,"));
+        let bad_kind = format!("[{}]", LIFE.replace("BASE", "Base"));
+        type Expect = fn(&Error) -> bool;
+        let cases: [(Vec<String>, Expect); 4] = [
+            (vec!["{".to_owned()], |e| {
+                matches!(e, Error::CorpusSyntax { line: 1, .. })
+            }),
+            (
+                vec![record("a", &life, "null"), record("a", "null", "null")],
+                |e| matches!(e, Error::DuplicateLine { line: 2 }),
+            ),
+            (vec![record("a", &spaced, "null")], |e| {
+                matches!(e, Error::NotCanonical { line: 1, .. })
+            }),
+            (
+                vec![record("a", &bad_kind, "null")],
+                |e| matches!(e, Error::InvalidMod { line: 1, at, .. } if at.as_str() == "/mods/#1"),
+            ),
+        ];
+        for (records, want) in cases {
+            let err = generated(&records).unwrap_err();
+            assert!(want(&err), "{records:?}: {err:?}");
+        }
+    }
+}

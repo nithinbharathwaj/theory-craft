@@ -220,6 +220,8 @@ mod tests {
     const CLASSES: &str = r##"{"classes":[{"ascendancies":{"#0":{"name":"None"}},"base_dex":7,"base_int":7,"base_str":15,"integerId":1,"name":"Warrior","startNodeId":1}]}"##;
     const NODES: &str = r#"{"id":1,"linkedId":[2],"modList":{"$t":"empty"},"sd":{"$t":"empty"},"tree":{"name":"Warrior"},"type":"ClassStart"}
 {"id":2,"linkedId":[1],"modList":{"$t":"empty"},"sd":["+5 to Strength"],"tree":{"name":"Strength"},"type":"Normal"}"#;
+    const ORACLE: &str = r#"{"line":"+5 to Strength","mods":[{"flags":0,"keywordFlags":0,"name":"Str","type":"BASE","value":5}]}
+{"extra":"Rage ","line":"Rage"}"#;
 
     struct Fixture {
         files: BTreeMap<FileName, String>,
@@ -235,6 +237,7 @@ mod tests {
                 (FileName::HighPrecisionMods, r#"{"defaultHighPrecision":1}"#),
                 (FileName::Tree, r#"{"treeVersion":"0_5"}"#),
                 (FileName::Nodes, NODES),
+                (FileName::OracleParse, ORACLE),
             ]);
             Self {
                 files: files

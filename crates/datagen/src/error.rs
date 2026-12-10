@@ -7,8 +7,9 @@ use tc_data::FileName;
 
 /// Why the data directory could not be generated from a dump.
 ///
-/// A problem in a dump file is named by the file's path in the dump, the one-based line and,
-/// for a mod, its typed path in the line; no variant carries dump text.
+/// A problem in an input file is named by its path, relative to the dump directory or, for the
+/// L1 parse corpus, `gen_l1/parse.jsonl`; the one-based line; and, for a mod, its typed path in
+/// the line. No variant carries input text.
 #[derive(Debug, thiserror::Error)]
 #[non_exhaustive]
 pub enum Error {
@@ -70,7 +71,7 @@ pub enum Error {
     /// A dump line is not a canon document.
     #[error("{path}:{line} is not canon")]
     NotCanon {
-        /// The file, relative to the dump directory.
+        /// The file.
         path: String,
         /// One-based line.
         line: usize,
@@ -81,7 +82,7 @@ pub enum Error {
     /// A dump line decodes but is not in canonical form, so its bytes cannot be kept.
     #[error("{path}:{line} is not in canonical form")]
     NotCanonical {
-        /// The file, relative to the dump directory.
+        /// The file.
         path: String,
         /// One-based line.
         line: usize,
@@ -89,7 +90,7 @@ pub enum Error {
     /// A table at a mod path is not a valid mod.
     #[error("{path}:{line} {at}: invalid mod")]
     InvalidMod {
-        /// The file, relative to the dump directory.
+        /// The file.
         path: String,
         /// One-based line.
         line: usize,
@@ -102,7 +103,7 @@ pub enum Error {
     /// A mod converts to the model and back to other bytes (design note 0001 §6).
     #[error("{path}:{line} {at}: mod does not round-trip byte-identically")]
     ModBytesDiffer {
-        /// The file, relative to the dump directory.
+        /// The file.
         path: String,
         /// One-based line.
         line: usize,
@@ -113,7 +114,7 @@ pub enum Error {
     /// its typed shape (design note 0001 §6).
     #[error("{path}:{line} {at}: tag falls back on field {field}")]
     UnexpectedShape {
-        /// The file, relative to the dump directory.
+        /// The file.
         path: String,
         /// One-based line.
         line: usize,
@@ -139,6 +140,21 @@ pub enum Error {
         group: String,
         /// The path.
         glob: String,
+    },
+    /// A line of the L1 parse corpus is not an `l1-parse.v1` record.
+    #[error("{path}:{line} is not an L1 parse record", path = crate::oracle::CORPUS)]
+    CorpusSyntax {
+        /// One-based line.
+        line: usize,
+        /// The parser's error.
+        #[source]
+        source: serde_json::Error,
+    },
+    /// The L1 parse corpus holds the mod line of an earlier record again.
+    #[error("{path}:{line} repeats the mod line of an earlier record", path = crate::oracle::CORPUS)]
+    DuplicateLine {
+        /// One-based line.
+        line: usize,
     },
     /// The generated directory does not load.
     #[error("generated data does not load")]
