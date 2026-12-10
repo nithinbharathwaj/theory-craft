@@ -109,6 +109,29 @@ pub enum Error {
         /// The mod's typed path in the line.
         at: TypedPath,
     },
+    /// A tag of a mod, at any depth, falls back to its raw table because a field does not fit
+    /// its typed shape (design note 0001 §6).
+    #[error("{path}:{line} {at}: tag falls back on field {field}")]
+    UnexpectedShape {
+        /// The file, relative to the dump directory.
+        path: String,
+        /// One-based line.
+        line: usize,
+        /// The tag's typed path in the line.
+        at: TypedPath,
+        /// The field that does not fit, a PoB tag field name.
+        field: Box<str>,
+    },
+    /// No mod was found at any mod path of the dump.
+    #[error("the dump's mod paths match no mod")]
+    NoMods,
+    /// A path `tc-data` reads node mods from is not a mod path of the dump, so its mods would
+    /// load unchecked.
+    #[error("tc-data reads node mods at {glob}, which is not a mod path of the dump")]
+    LoadedModPathMissing {
+        /// The path.
+        glob: String,
+    },
     /// A mod path of the dump manifest matches no mod.
     #[error("mod path {glob} of {group} matches no mod")]
     UnusedModPath {

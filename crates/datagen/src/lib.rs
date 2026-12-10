@@ -192,7 +192,7 @@ mod tests {
     #[test]
     fn generate_fixture_dump_keeps_its_bytes_under_content_addressed_names() {
         let dir = generate_from(pin(), &dump()).unwrap();
-        assert_eq!((dir.name.as_str(), dir.mods), ("pob-0ed218c5", 1));
+        assert_eq!((dir.name.as_str(), dir.mods), ("pob-0ed218c5", 9));
         let manifest = Manifest::parse(&dir.files[MANIFEST]).unwrap();
         assert_eq!(manifest.pob_commit, COMMIT);
         assert_eq!(manifest.pob_image, "image@sha256:00");
@@ -223,7 +223,7 @@ mod tests {
         let tree = r#"{"path":"tree.json","records":1},"#;
         let tree_twice = format!("{tree}{tree}");
         type Expect = fn(&Error) -> bool;
-        let cases: [(&str, &str, &str, Expect); 13] = [
+        let cases: [(&str, &str, &str, Expect); 12] = [
             (MANIFEST, "{", "[", |e| {
                 matches!(e, Error::ManifestSyntax { .. })
             }),
@@ -265,7 +265,7 @@ mod tests {
             }),
             (
                 MANIFEST,
-                "/modList/*",
+                "/mods/*/list/*",
                 "/x/*",
                 |e| matches!(e, Error::UnusedModPath { glob, .. } if glob == "/x/*"),
             ),
@@ -285,17 +285,62 @@ mod tests {
             ("constants.json", ":1", ": 1", |e| {
                 matches!(e, Error::NotCanonical { line: 1, .. })
             }),
-            (
-                "nodes/part-000.jsonl",
-                "BASE",
-                "Base",
-                |e| matches!(e, Error::InvalidMod { at, .. } if at.as_str() == "/modList/#1"),
-            ),
         ];
         for (path, from, to, want) in cases {
             let err = edited(path, from, to).unwrap_err();
             assert!(want(&err), "{to}: {err:?}");
         }
+    }
+
+    #[test]
+    fn generate_mods_against_design_note_0001_are_errors_at_their_path() {
+        const NEG: &str = r##""#1":{"neg":false,"type":"Condition","var":"FullLife"},"##;
+        const LIFE: &str = r#"{"flags":0,"keywordFlags":0,"name":"Life""#;
+        let tagged = format!(r#"{{{NEG}"flags":0,"keywordFlags":0,"name":"Life""#);
+        let cases = [
+            (
+                "nodes/part-000.jsonl",
+                r#""BASE""#,
+                r#""Base""#,
+                "/modList/#1",
+                "invalid",
+            ),
+            (
+                "nodes/part-000.jsonl",
+                LIFE,
+                &tagged,
+                "/modList/#1/#1",
+                "neg",
+            ),
+            (
+                "nodes/part-001.jsonl",
+                LIFE,
+                &tagged,
+                "/modList/#1/value/mod/#1",
+                "neg",
+            ),
+        ];
+        for (path, from, to, want_at, want) in cases {
+            let err = edited(path, from, to).unwrap_err();
+            let (at, what) = match &err {
+                Error::InvalidMod { at, .. } => (at, "invalid"),
+                Error::UnexpectedShape { at, field, .. } => (at, &**field),
+                _ => panic!("{to}: {err:?}"),
+            };
+            assert_eq!((at.as_str(), what), (want_at, want), "{to}");
+        }
+    }
+
+    #[test]
+    fn generate_with_mod_paths_that_check_nothing_or_miss_a_loaded_path_is_an_error() {
+        let paths = r#"["/keystoneMod","/modList/*","/mods/*/list/*","/options/*/modList/*","/options/*/mods/*/list/*"]"#;
+        let err = edited(MANIFEST, &format!(r#"{{"nodes":{paths}}}"#), "{}").unwrap_err();
+        assert!(matches!(err, Error::NoMods), "{err:?}");
+        let err = edited(MANIFEST, r#""/keystoneMod","#, "").unwrap_err();
+        assert!(
+            matches!(&err, Error::LoadedModPathMissing { glob } if glob == "/keystoneMod"),
+            "{err:?}"
+        );
     }
 
     #[test]
