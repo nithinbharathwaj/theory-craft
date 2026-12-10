@@ -22,15 +22,17 @@ impl GameData {
     /// Loads a data directory: the bytes of its `manifest.json`, and `file`, which gives the
     /// bytes of each file the manifest lists by its path, or `None` if it has none.
     ///
-    /// Every file must have the sha256 and record count the manifest lists, and the classes and
-    /// nodes must number what the manifest counts.
+    /// Every file must have the sha256 and record count the manifest lists, the tree must be of
+    /// the manifest's tree version, and the classes and nodes must number what the manifest
+    /// counts.
     ///
     /// # Errors
     ///
     /// [`Error::ManifestSyntax`] and [`Error::Manifest`] for the manifest,
     /// [`Error::MissingFile`] when `file` gives no bytes, [`Error::Digest`] and
     /// [`Error::Records`] when the bytes do not match the manifest, [`Error::Record`] for a
-    /// record that does not hold what its file must, and [`Error::Count`].
+    /// record that does not hold what its file must, [`Error::TreeVersion`] and
+    /// [`Error::Count`].
     pub fn load<'a>(
         manifest: &[u8],
         file: impl Fn(&str) -> Option<&'a [u8]>,
@@ -40,6 +42,13 @@ impl GameData {
         let (constants, enums) = (single(FileName::Constants)?, single(FileName::Enums)?);
         let high_precision_mods = single(FileName::HighPrecisionMods)?;
         let tree = single(FileName::Tree)?;
+        let version = At::root(&tree)
+            .field("treeVersion")
+            .and_then(|version| version.str())
+            .map_err(in_record(FileName::Tree, 1))?;
+        if version != manifest.tree_version {
+            return Err(Error::TreeVersion);
+        }
         let classes = Class::read_all(&At::root(&single(FileName::Classes)?))
             .map_err(in_record(FileName::Classes, 1))?;
         let nodes = records(&manifest, FileName::Nodes, &file)?;
@@ -365,6 +374,18 @@ mod tests {
             assert_eq!(*file, name, "{to}");
             assert_eq!(format!("{record} {path} {problem}"), want, "{to}");
         }
+    }
+
+    #[test]
+    fn load_tree_of_another_version_than_the_manifest_is_an_error() {
+        let other = Fixture::new().edit(FileName::Tree, "0_5", "0_4");
+        assert!(matches!(other.load(), Err(Error::TreeVersion)));
+        let missing = Fixture::new().edit(FileName::Tree, "treeVersion", "version");
+        let err = missing.load().unwrap_err();
+        let Error::Record { file, path, .. } = &err else {
+            panic!("{err}");
+        };
+        assert_eq!((*file, path.as_str()), (FileName::Tree, "/treeVersion"));
     }
 
     #[test]

@@ -43,6 +43,11 @@ pub struct Ascendancy {
     pub name: Box<str>,
     /// The node the ascendancy starts from; PoB's index 0 has none.
     pub start_node: Option<NodeId>,
+    /// The ascendancy this one is an alternative form of, PoB's `replace`; the two share a
+    /// start node.
+    pub replaces: Option<Box<str>>,
+    /// The alternative form of this ascendancy, PoB's `replaceBy`.
+    pub replaced_by: Option<Box<str>>,
 }
 
 impl Class {
@@ -90,10 +95,13 @@ impl Ascendancy {
             Some(id) => Some(NodeId::new(id.u32()?)),
             None => None,
         };
+        let text = |name| at.opt_field(name)?.map(|field| field.text()).transpose();
         Ok(Self {
             index,
             name: at.field("name")?.text()?,
             start_node,
+            replaces: text("replace")?,
+            replaced_by: text("replaceBy")?,
         })
     }
 }
@@ -104,7 +112,7 @@ mod tests {
 
     use super::*;
 
-    const WARRIOR: &str = r##"{"ascendancies":{"#0":{"name":"None"},"#1":{"name":"Titan","startNodeId":4}},"base_dex":7,"base_int":8,"base_str":15,"integerId":6,"name":"Warrior","startNodeId":1}"##;
+    const WARRIOR: &str = r##"{"ascendancies":{"#0":{"name":"None"},"#1":{"name":"Titan","replaceBy":"Ascended Titan","startNodeId":4},"#2":{"name":"Ascended Titan","replace":"Titan","startNodeId":4}},"base_dex":7,"base_int":8,"base_str":15,"integerId":6,"name":"Warrior","startNodeId":1}"##;
 
     fn read_all(text: &str) -> Result<Box<[Class]>, Problem> {
         Class::read_all(&At::root(&canon::decode(text.as_bytes()).unwrap()))
@@ -126,19 +134,37 @@ mod tests {
             dexterity: 7,
             intelligence: 8,
         };
-        let titan = |index, name: &str, start_node| Ascendancy {
-            index,
-            name: name.into(),
-            start_node,
-        };
+        let titan =
+            |index, name: &str, start_node, replaces: Option<&str>, replaced_by: Option<&str>| {
+                Ascendancy {
+                    index,
+                    name: name.into(),
+                    start_node,
+                    replaces: replaces.map(Box::from),
+                    replaced_by: replaced_by.map(Box::from),
+                }
+            };
         let want = Class {
             id: 6,
             name: "Warrior".into(),
             start_node: NodeId::new(1),
             base,
             ascendancies: Box::new([
-                titan(0, "None", None),
-                titan(1, "Titan", Some(NodeId::new(4))),
+                titan(0, "None", None, None, None),
+                titan(
+                    1,
+                    "Titan",
+                    Some(NodeId::new(4)),
+                    None,
+                    Some("Ascended Titan"),
+                ),
+                titan(
+                    2,
+                    "Ascended Titan",
+                    Some(NodeId::new(4)),
+                    Some("Titan"),
+                    None,
+                ),
             ]),
         };
         assert_eq!(*warrior, want);
