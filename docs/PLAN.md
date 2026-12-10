@@ -760,7 +760,7 @@ M0-16 is independent.
   byte for byte, order included (crosscheck.md §9.5). The `SetupModDb` checkpoints are emitted
   and schedule-tested (Q5).
 
-### M1-18 · Attribute stage
+### M1-18 · Attribute stage · **Done** (#TBD)
 
 - **Deps:** impl M1-17, M1-09; gate M1-16. **Size:** M.
 - **Scope:** the attribute stage, including PoB's double evaluation as an explicit repeated pass,
