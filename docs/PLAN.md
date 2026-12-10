@@ -346,7 +346,9 @@ all in place.
   - `crates/core/src/calc/pob_math/lua.rs`: `floor`, `ceil`, `modf`, `abs`, `min`/`max` with Lua's
     NaN behaviour, `sqrt`, trig, `rad`, `pow` and `^`, Lua `%`, `tonumber` (string and number
     inputs, `None` for non-numeric), and the 53-bit flag operations;
-  - the L0 numerics runner over typed tuples;
+  - the L0 numerics runner over typed tuples. It scores each `fn` separately and reports a `fn`
+    it has no implementation for as **unimplemented**, not as failed; it prints the scores of the
+    M1-04 helper files too (design note §8.1);
   - `numerics-exceptions.toml` (empty, or with measured entries).
 - **Acceptance:**
   - finite and zero cases are bit-exact, apart from approved exceptions that carry measured ULP
@@ -354,7 +356,9 @@ all in place.
   - the infinite and NaN classes match;
   - this holds on native **and** on wasm32;
   - the eval kind `l0-numerics` is added to the driver's `kinds.toml`, so the records join the
-    protected inventory once this task is merged (design note §14.5);
+    protected inventory once this task is merged (design note §14.5). The helper `fn`s stay out of
+    it: their eval kind is `l0-helpers` (M1-05);
+  - the runner prints per-`fn` scores, helpers included, and reports unimplemented `fn`s as such;
   - the tolerance note (confirmation or amendment) is attached to ADR-0003 §4.
 
 ### M0-16 · `tc-build`: hardened codes and XML ∥ · **Done** (#5, #6, #8)
@@ -544,7 +548,7 @@ M0-16 is independent.
     entry and zero in another, and nested `MainHand` tables; a planted index swap is detected;
   - `codegen --check` exits clean.
 
-### M1-04 · L0 helpers corpus and runner · **Done** (#TBD)
+### M1-04 · L0 helpers corpus and runner · corpus done (#74); helper scores print with M0-15
 
 - **Deps:** impl M0-14. **Size:** S.
 - **Scope:** add the `Common.lua` helpers (`round`, `floor`, `roundSymmetric`, `floorSymmetric`,

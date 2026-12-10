@@ -1,7 +1,8 @@
 -- Numerics corpus (docs/design/crosscheck.md §8.1, schema l0-numerics.v1). For every Lua function,
 -- arithmetic operator and Common.lua rounding helper in
--- tests/crosscheck/meta/numerics_inventory.toml, it evaluates at least 10,000 seeded cases with PoB's own functions, after PoB has booted, and
--- records typed argument and result tuples. Run it with `cargo xtask harness run gen_numerics`.
+-- tests/crosscheck/meta/numerics_inventory.toml, it evaluates at least 10,000 seeded cases with
+-- PoB's own functions, after PoB has booted, and records typed argument and result tuples. Run it
+-- with `cargo xtask harness run gen_numerics`.
 --
 -- Output: one JSON Lines file per function or operator, .cache/harness/gen_numerics/<fn>.jsonl.
 -- Each line is a canon-encoded record {id, fn, args, results}; ids are "<fn>#<6 digits>", so the
@@ -457,9 +458,10 @@ end
 -- Rounding helpers (Modules/Common.lua) ----------------------------------------------------------
 
 -- The decimal places PoB passes (0..4 nearly always, 6 at most) and wider ones it could pass:
--- 10^dec stops being exact past 22 and inverts for negative dec.
+-- 10^dec stops being exact past 22 (23 and -23 pin how the power is computed) and inverts for
+-- negative dec.
 local DECS = { 0, 1, 2, 3, 4 }
-local WIDE_DECS = { 5, 6, 8, 10, 15, -1, -2, -3 }
+local WIDE_DECS = { 5, 6, 8, 10, 15, 23, -1, -2, -3, -23 }
 -- Integer parts of the ties and floor boundaries below.
 local TIE_UNITS = { 0, 1, 2, 3, 4, 5, 9, 12, 99, 100, 1000, 123456 }
 -- Decimal ties a double cannot hold, with their places: 1.005 is 1.00499999999999989…
@@ -579,7 +581,9 @@ local function step_helper(name, fn)
 	return spec
 end
 
--- PoB's global helpers, read after boot; `floor` here is the module's math.floor alias.
+-- PoB's global helpers, read after boot. This file's local `floor` is math.floor, so PoB's global
+-- floor(val, dec) is read through _G.
+assert(_G.floor ~= math.floor, "gen_numerics: PoB's global floor is math.floor")
 local HELPER = {
 	-- Behaviour reference: Modules/Common.lua round @ 0ed218c5
 	round = round,
