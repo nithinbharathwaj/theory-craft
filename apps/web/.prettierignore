@@ -1,3 +1,5 @@
 dist
 public/fonts
 src/styles/tokens.*
+public/mock
+public/samples

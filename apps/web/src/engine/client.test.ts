@@ -1,0 +1,219 @@
+import { expose, wrap } from "comlink";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import type { EngineClient } from "./Engine.ts";
+import { EngineError } from "./EngineError.ts";
+import { type WorkerHandle, createEngineClient } from "./client.ts";
+import type { BuildText, CalcResult, EngineImpl, EngineInfo, Reply } from "./contract.ts";
+
+const INFO: EngineInfo = { kind: "mock", pobCommit: "0ed218c5", treeVersion: "0_5" };
+const RESULT: CalcResult = {
+  output: { Life: 683, FireResist: -50 },
+  diagnostics: [],
+  timings: { totalMs: 3 },
+};
+const BUILD: BuildText = { format: "code", text: "eJw" };
+const TIMEOUT_MS = 1_000;
+
+type Calculate = (build: BuildText) => Promise<Reply<CalcResult> | Record<string, unknown>>;
+
+interface FakeWorker {
+  readonly calculate: Calculate;
+  loads: number;
+  terminated: boolean;
+  crash: (cause: unknown) => void;
+}
+
+function harness(behaviours: readonly Calculate[]) {
+  const workers: FakeWorker[] = [];
+  const spawn = (): WorkerHandle => {
+    const behaviour = behaviours[Math.min(workers.length, behaviours.length - 1)];
+    if (behaviour === undefined) throw new Error("harness needs at least one behaviour");
+    const { port1, port2 } = new MessageChannel();
+    const listeners: ((cause: unknown) => void)[] = [];
+    const worker: FakeWorker = {
+      calculate: behaviour,
+      loads: 0,
+      terminated: false,
+      crash: (cause) => {
+        listeners.forEach((listener) => {
+          listener(cause);
+        });
+      },
+    };
+    const impl = {
+      load: (): Promise<Reply<EngineInfo>> => {
+        worker.loads += 1;
+        return Promise.resolve({ ok: true, value: INFO });
+      },
+      calculate: (build: BuildText) => worker.calculate(build),
+    };
+    expose(impl, port1);
+    workers.push(worker);
+    return {
+      api: wrap<EngineImpl>(port2),
+      terminate: () => {
+        worker.terminated = true;
+        port1.close();
+        port2.close();
+      },
+      onCrash: (listener) => listeners.push(listener),
+    };
+  };
+  return { workers, spawn };
+}
+
+function deferred<T>() {
+  let settle: (value: T) => void = () => undefined;
+  const promise = new Promise<T>((resolve) => {
+    settle = resolve;
+  });
+  return {
+    promise,
+    resolve: (value: T) => {
+      settle(value);
+    },
+  };
+}
+
+const answers = (reply: Reply<CalcResult> | Record<string, unknown>): Calculate => {
+  return () => Promise.resolve(reply);
+};
+const hangs: Calculate = () => new Promise(() => undefined);
+const throws: Calculate = () => Promise.reject(new Error("RuntimeError: unreachable"));
+
+async function failure(promise: Promise<unknown>): Promise<EngineError> {
+  const err: unknown = await promise.then(
+    () => undefined,
+    (e: unknown) => e,
+  );
+  if (!(err instanceof EngineError)) throw new Error("expected an EngineError rejection");
+  return err;
+}
+
+describe("createEngineClient", () => {
+  let client: EngineClient | undefined;
+
+  afterEach(() => {
+    client?.dispose();
+    vi.useRealTimers();
+  });
+
+  it("calculate loads the engine once and returns the parsed result", async () => {
+    const { workers, spawn } = harness([answers({ ok: true, value: RESULT })]);
+    client = createEngineClient({ spawn, timeoutMs: TIMEOUT_MS });
+
+    await expect(client.load()).resolves.toEqual(INFO);
+    await expect(client.calculate(BUILD)).resolves.toEqual(RESULT);
+    expect(workers.map((w) => w.loads)).toEqual([1]);
+  });
+
+  it("calculate drops output keys outside the contract", async () => {
+    const reply = { ok: true, value: { ...RESULT, output: { Life: 683, Unknown: 1 } } };
+    const { spawn } = harness([answers(reply)]);
+    client = createEngineClient({ spawn, timeoutMs: TIMEOUT_MS });
+
+    await expect(client.calculate(BUILD)).resolves.toEqual({ ...RESULT, output: { Life: 683 } });
+  });
+
+  it("calculate rejects with the typed build error and keeps the worker", async () => {
+    const { workers, spawn } = harness([
+      answers({ ok: false, error: { source: "build", error: { kind: "Corrupt" } } }),
+    ]);
+    client = createEngineClient({ spawn, timeoutMs: TIMEOUT_MS });
+
+    const err = await failure(client.calculate(BUILD));
+
+    expect(err.failure).toEqual({ source: "build", error: { kind: "Corrupt" } });
+    expect(client.restarts).toBe(0);
+    expect(workers).toHaveLength(1);
+  });
+
+  it("calculate rejects with the typed calc error for a budget overrun", async () => {
+    const error = { kind: "BudgetExceeded", stage: "attributes", counter: "Iterations" };
+    const { spawn } = harness([answers({ ok: false, error: { source: "calc", error } })]);
+    client = createEngineClient({ spawn, timeoutMs: TIMEOUT_MS });
+
+    expect((await failure(client.calculate(BUILD))).failure).toEqual({ source: "calc", error });
+  });
+
+  it("calculate reports a reply outside the contract as an invalid response", async () => {
+    const { spawn } = harness([
+      answers({ ok: false, error: { source: "build", error: { kind: "NewVariant" } } }),
+    ]);
+    client = createEngineClient({ spawn, timeoutMs: TIMEOUT_MS });
+
+    const err = await failure(client.calculate(BUILD));
+
+    expect(err.failure).toEqual({ source: "worker", kind: "invalid-response" });
+    expect(client.restarts).toBe(0);
+  });
+
+  describe("when the worker fails", () => {
+    beforeEach(() => {
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    });
+
+    it("a call past the timeout rejects, terminates the worker and respawns it", async () => {
+      const { workers, spawn } = harness([hangs, answers({ ok: true, value: RESULT })]);
+      client = createEngineClient({ spawn, timeoutMs: TIMEOUT_MS });
+      await client.load();
+
+      const pending = failure(client.calculate(BUILD));
+      await vi.advanceTimersByTimeAsync(TIMEOUT_MS);
+      const err = await pending;
+
+      expect(err.failure).toEqual({ source: "worker", kind: "timeout" });
+      expect(client.restarts).toBe(1);
+      expect(workers.map((w) => w.terminated)).toEqual([true, false]);
+      await expect(client.calculate(BUILD)).resolves.toEqual(RESULT);
+      expect(workers.map((w) => w.loads)).toEqual([1, 1]);
+    });
+
+    it("a call one millisecond inside the timeout still succeeds", async () => {
+      const reached = deferred<undefined>();
+      const answer = deferred<Reply<CalcResult>>();
+      const slow: Calculate = () => {
+        reached.resolve(undefined);
+        return answer.promise;
+      };
+      const { spawn } = harness([slow]);
+      client = createEngineClient({ spawn, timeoutMs: TIMEOUT_MS });
+      await client.load();
+
+      const pending = client.calculate(BUILD);
+      await reached.promise;
+      await vi.advanceTimersByTimeAsync(TIMEOUT_MS - 1);
+      answer.resolve({ ok: true, value: RESULT });
+
+      await expect(pending).resolves.toEqual(RESULT);
+      expect(client.restarts).toBe(0);
+    });
+
+    it("a panic inside the engine rejects as crashed and the next call uses a new worker", async () => {
+      const { workers, spawn } = harness([throws, answers({ ok: true, value: RESULT })]);
+      client = createEngineClient({ spawn, timeoutMs: TIMEOUT_MS });
+
+      const err = await failure(client.calculate(BUILD));
+
+      expect(err.failure).toEqual({ source: "worker", kind: "crashed" });
+      expect(client.restarts).toBe(1);
+      await expect(client.calculate(BUILD)).resolves.toEqual(RESULT);
+      expect(workers).toHaveLength(2);
+    });
+
+    it("a worker error event rejects the pending call as crashed and respawns", async () => {
+      const { workers, spawn } = harness([hangs, answers({ ok: true, value: RESULT })]);
+      client = createEngineClient({ spawn, timeoutMs: TIMEOUT_MS });
+      await client.load();
+
+      const pending = failure(client.calculate(BUILD));
+      workers[0]?.crash(new Error("worker script failed"));
+      const err = await pending;
+
+      expect(err.failure).toEqual({ source: "worker", kind: "crashed" });
+      expect(client.restarts).toBe(1);
+      await expect(client.calculate(BUILD)).resolves.toEqual(RESULT);
+    });
+  });
+});
