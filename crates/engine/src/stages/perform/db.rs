@@ -42,8 +42,31 @@ impl Db {
         kind: ModKind,
         names: &[ModName],
     ) -> Result<f64, CalcError> {
+        self.sum_cfg(ctx, kind, &QueryCfg::default(), names)
+    }
+
+    /// `modDB:Sum(kind, cfg, names…)`, the names in PoB's order.
+    pub(super) fn sum_cfg(
+        self,
+        ctx: &mut StageCtx<'_>,
+        kind: ModKind,
+        cfg: &QueryCfg,
+        names: &[ModName],
+    ) -> Result<f64, CalcError> {
+        ctx.query(|world, budget| world.sum(self.store, kind, cfg, names, budget))
+    }
+
+    /// `calcLib.mods(modDB, nil, names…)`: `modDB:Sum("INC", nil, names…)`, then
+    /// `modDB:More(nil, names…)`.
+    pub(super) fn scaler_names(
+        self,
+        ctx: &mut StageCtx<'_>,
+        names: &[ModName],
+    ) -> Result<Scaler, CalcError> {
+        let increased = self.sum_names(ctx, ModKind::Inc, names)?;
         let cfg = QueryCfg::default();
-        ctx.query(|world, budget| world.sum(self.store, kind, &cfg, names, budget))
+        let more = ctx.query(|world, budget| world.more(self.store, &cfg, names, budget))?;
+        Ok(Scaler::new(increased, more))
     }
 
     /// `modDB:Sum("INC", nil, name)` and `modDB:More(nil, name)`, in that order.
@@ -91,21 +114,21 @@ impl Db {
         Ok(held.unwrap_or(false))
     }
 
-    /// `modDB:Override(nil, name)`, read as a number by `number`.
+    /// `modDB:Override(nil, names…)`, read as a number by `number`.
     ///
     /// # Errors
     ///
-    /// [`CalcError::NotANumber`] when `number` gives no number for the value.
+    /// [`CalcError::NotANumber`], naming `name`, when `number` gives no number for the value.
     fn override_as(
         self,
         ctx: &mut StageCtx<'_>,
+        names: &[ModName],
         name: &'static str,
         number: fn(&ModValue) -> Option<f64>,
     ) -> Result<Option<f64>, CalcError> {
-        let names = [ModName::from_pob(name)];
         let cfg = QueryCfg::default();
         let value = ctx.query(|world, budget| {
-            let value = world.override_value(self.store, &cfg, &names, budget)?;
+            let value = world.override_value(self.store, &cfg, names, budget)?;
             Ok(value.map(|value| number(value.as_ref())))
         })?;
         value
@@ -129,11 +152,23 @@ impl Db {
         ctx: &mut StageCtx<'_>,
         name: &'static str,
     ) -> Result<Option<f64>, CalcError> {
-        self.override_as(ctx, name, |value| match value {
-            ModValue::Number(number) => Some(*number),
-            ModValue::Str(text) => Numeral::new(text).map(|numeral| numeral.value()),
-            _ => None,
-        })
+        let names = [ModName::from_pob(name)];
+        self.override_as(ctx, &names, name, lua_number)
+    }
+
+    /// `modDB:Override(nil, names…)` as [`override_number`](Self::override_number) reads it; an
+    /// error names the first name.
+    pub(super) fn override_number_names(
+        self,
+        ctx: &mut StageCtx<'_>,
+        names: &[ModName],
+    ) -> Result<Option<f64>, CalcError> {
+        let name = match names.first() {
+            Some(ModName::Stat(stat)) => stat.pob_name(),
+            Some(ModName::Condition(var) | ModName::Multiplier(var)) => var.pob_name(),
+            None => "",
+        };
+        self.override_as(ctx, names, name, lua_number)
     }
 
     /// `modDB:Override(nil, name)` where PoB writes it to the output as it is: a number.
@@ -146,9 +181,19 @@ impl Db {
         ctx: &mut StageCtx<'_>,
         name: &'static str,
     ) -> Result<Option<f64>, CalcError> {
-        self.override_as(ctx, name, |value| match value {
+        let names = [ModName::from_pob(name)];
+        self.override_as(ctx, &names, name, |value| match value {
             ModValue::Number(number) => Some(*number),
             _ => None,
         })
+    }
+}
+
+/// A value PoB does arithmetic on: a number, or a numeral string as Lua converts it.
+fn lua_number(value: &ModValue) -> Option<f64> {
+    match value {
+        ModValue::Number(number) => Some(*number),
+        ModValue::Str(text) => Numeral::new(text).map(|numeral| numeral.value()),
+        _ => None,
     }
 }

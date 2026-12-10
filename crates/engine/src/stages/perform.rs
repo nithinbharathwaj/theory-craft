@@ -10,6 +10,7 @@ mod attributes;
 mod charms;
 mod db;
 mod pools;
+mod resistances;
 mod unmodelled;
 
 use std::fmt;
@@ -20,6 +21,7 @@ use crate::{ActorRef, CalcError, CheckpointId, Schedule, Scope, SkillRef, Stage}
 
 pub use self::attributes::Attributes;
 pub use self::pools::Pools;
+pub use self::resistances::Resistances;
 
 /// The checkpoint after the defence stages, per actor: PoB's `calcs.defence` exit.
 pub const AFTER_DEFENCE: CheckpointId = CheckpointId::new("AfterDefence");
