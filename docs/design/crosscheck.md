@@ -77,11 +77,14 @@ tests/crosscheck/
   meta/checkpoint_map.toml              # PoB capture points ⇄ our checkpoints/stages, many-to-many (§7)
   meta/stages.static.toml               # static scan helper, freshness only
   meta/headline_keys.toml  meta/parser_sections.toml
+  meta/numerics_inventory.toml          # numeric functions and operators PoB's calc path uses (§8.1)
   meta/mechanic_discovery.toml          # generated, pin-specific discovery manifest (PLAN M5-01)
   meta/mechanics.toml                   # every discovered entry → supported | deferred | non-mechanic
   selftest/                             # synthetic expected/actual corpus for the gate self-test (§14)
   numerics-exceptions.toml  tolerance.toml  known-divergences.toml   # LOCKED
   schema/*.json  schema/landed.toml     # landed.toml: example owners whose schemas must exist (preamble)
+.cache/harness/<script>/                # batch script outputs (§2), for example
+  gen_numerics/<fn>.jsonl               #   the numerics corpus, one file per function or operator (§8.1)
 ```
 
 **Locked paths.** The locked (protected) paths are exactly the CODEOWNERS paths listed in
@@ -183,7 +186,12 @@ staged file to a hidden `.tc-<pid>-<n>` in its destination directory; if any mov
 files and the created directories are removed and nothing has changed. Finally each hidden file is
 renamed to its name in the same directory, replacing the old file atomically. SIGINT and SIGTERM
 wait until the commit is done. Hidden files left by a commit killed with SIGKILL are removed, under
-the script's output directories, at the start of its next run once their process is gone. `harness run` prints the written paths, one per line.
+the script's output directories, at the start of its next run once their process is gone. After the
+renames have succeeded, every other regular file under the script's output directories is removed,
+so a file the script no longer writes does not outlive the run; a failed commit removes nothing.
+This never follows a symlink, skips an output directory reached through one, never touches a path
+outside the output directories, and leaves hidden `.tc-` files to the sweep above. `harness run`
+prints the written paths, one per line.
 
 This removes both the unbounded output directory and the UID 65534 ownership problem. The
 remaining UID requirement is that the read-only mounts are world-readable; the runner checks this
@@ -834,6 +842,56 @@ Further lines in the same file, for example:
 - Approved finite exceptions live in `numerics-exceptions.toml`. Each entry gives a `fn`, a measured
   `max_ulps`, a corpus range and the issue that approved it.
 
+**Corpus layout** (`harness/lua/gen_numerics.lua`, `cargo xtask harness run gen_numerics`).
+
+- One file per function or operator, `.cache/harness/gen_numerics/<fn>.jsonl`, so every file stays
+  far below the 64 MiB per-file cap of §2 (the largest is about 2.7 MB). Lines are canon-encoded
+  (§3) and sorted by id; ids are `<fn>#<6 digits>` (for example `math.modf#000001`).
+- Functions keep their Lua names (`math.floor`, `bit.band`, `tonumber`, `AND64`). Operators are
+  named after their metamethods: `op.add`, `op.sub`, `op.mul`, `op.div`, `op.mod`, `op.pow` and
+  `op.unm` (unary minus).
+- `args` and `results` each hold at least one item: canon has no encoding for an empty array.
+  `class` appears on `f64` results only, never on arguments, and the schema checks it against the
+  bits.
+- Every function or operator gets at least 10,000 cases: the edge cases (±0, subnormals, the
+  largest finite value, ±inf, NaN, `.5` boundaries and their neighbours, 2^52 − 0.5, 2^53 and its
+  neighbours) alone and in every ordered pair, then seeded random cases. The random stream of a
+  function depends only on its name.
+- A NaN argument is always LuaJIT's canonical NaN. Lua numbers cannot hold other NaN payloads:
+  LuaJIT tags its non-number values inside NaN bit patterns, so a raw payload read through the FFI
+  can come back as a different value.
+- Domains, where LuaJIT defines the results:
+  - `math.*` and the operators: any double;
+  - `bit.*`: integers within ±(2^51 − 1);
+  - `AND64`, `OR64`, `NOT64`: flag sets, integers in [0, 2^53);
+  - `tonumber`: strings (alone, or with a base of 16, 10, 2 or 36), doubles, `nil` and booleans.
+    With a base, LuaJIT parses through the C library's `strtoul`, which accepts a `0x` prefix in
+    base 16 and saturates on overflow.
+- The corpus is computed with the JIT in its default state. A run with `jit.off()` produced
+  byte-identical output at the pin.
+
+**Inventory** (`cargo xtask numerics-scan` → `meta/numerics_inventory.toml`). The scan reads
+`Modules/Calc*.lua`, the ModDB, ModList and ModStore classes, `Modules/Common.lua` and
+`Data/Global.lua` at the pin as data. It records every numeric function referenced (members of
+`math` and `bit`, `tonumber`, and the `AND64` family), through local aliases, with the argument
+counts of its calls, and every arithmetic operator. It then fails unless the corpus has at least
+10,000 cases per inventoried function and operator, a case for every exact call arity, and one at
+or above every lower bound. Its known limits:
+
+- It works on tokens, not a parse tree. Any Lua scanner of PoB's sources must accept the PoB
+  LuaJIT fork's extra syntax: compound assignments (`x += 1`) and short lambdas (`|a, b| -> expr`).
+- A call whose last argument can expand (a call or `...`) gives only a lower bound on its arity.
+- What it cannot follow fails the scan instead of undercounting: an alias that is reassigned, a
+  numeric alias assigned outside `local`, `math` or `bit` used as a whole table or indexed
+  dynamically, a `local` with a computed value that shadows a numeric name, and a lambda
+  parameter that hides one.
+- Not followed: aliases stored in table fields (the reference counts, the arity of calls through
+  the field does not), multiple assignment that rebinds an alias, names shared across files,
+  `repeat`-body locals used in `until`, and `\z` string escapes that span a line.
+- Comparison, `..` and `#` are not inventoried. Arithmetic is counted whatever its operand types.
+- Members the sources define themselves (`function math.average`) are PoB helpers, listed as
+  `defined`, not inventoried.
+
 ### 8.2 ModDB (schema `l0-moddb.v1`)
 
 <!-- example: id=moddb schema=l0-moddb.v1 owner=M1-06 -->
@@ -1277,7 +1335,7 @@ item's applicable records (from its slice, so never from the candidate's output)
 **Producer manifest.** `harness/producers.toml` lists every producer of a committed artefact:
 container scripts **and** host-side generators (for example `golden/MANIFEST.json`, `trace
 aggregate` → `meta/writers.toml` and `meta/dispatch.toml`, `datagen` normalisation). Each entry names
-its output prefixes and the task that introduced it:
+its output prefixes, relative to the repository root, and the task that introduced it:
 
 ```toml
 schema = "producers.v1"
@@ -1319,7 +1377,9 @@ since = "M0-10"
   `golden` outputs and copies them into `tests/crosscheck/golden/L4/`, renaming `build.xml.txt` to
   `build.xml` (§5.4).
 - Producers of uncommitted cache data under `.cache/harness/` that a later stage reads (for
-  example `dump_data`) are listed too.
+  example `dump_data` and `gen_numerics`) are listed too.
+- A host command that writes under `tests/crosscheck/` is a host producer, for example
+  `numerics-scan` → `tests/crosscheck/meta/numerics_inventory.toml`.
 - A test fails if a `batch` script in `scripts.toml`, or an `xtask` command marked `produces`, writes
   under `tests/crosscheck/` or `data/` and is not in the manifest.
 - **Order of proof.** M0-11 builds the checker against a synthetic producer (one deterministic, one
