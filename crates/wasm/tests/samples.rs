@@ -51,6 +51,7 @@ fn samples() -> Vec<(&'static str, String)> {
     let manifest = read(&format!("{}/manifest.json", data_dir()));
     let data_error = GameData::load(&manifest, |_| None).unwrap_err();
     let one_step = BudgetLimits::default().with(Counter::ScheduleSteps, 1);
+    let one_node = BudgetLimits::default().with(Counter::XmlNodes, 1);
     vec![
         ("result-clean.json", xml_reply(&build_xml("empty-witch-l1"))),
         (
@@ -66,6 +67,13 @@ fn samples() -> Vec<(&'static str, String)> {
             reply(
                 BuildInput::Xml(&build_xml("empty-witch-l1")),
                 &mut RequestBudget::new(one_step),
+            ),
+        ),
+        (
+            "error-build-budget-exceeded.json",
+            reply(
+                BuildInput::Xml(&build_xml("empty-witch-l1")),
+                &mut RequestBudget::new(one_node),
             ),
         ),
     ]

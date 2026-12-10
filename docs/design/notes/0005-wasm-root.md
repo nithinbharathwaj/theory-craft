@@ -71,8 +71,9 @@ class Engine {
   `{source: "data", error: {kind: "NotBytes", path}}`; an absent path is `MissingFile`.
 - **Contract samples.** tc-wasm owns the payload shape; the web's schemas follow it.
   `crates/wasm/tests/samples/` holds one payload per shape: `result-clean`,
-  `result-pruned-nodes`, `result-mod-line`, `error-invalid-build`, `error-build`, `error-data`
-  and `error-budget-exceeded` (`.json`, one line each). `tests/samples.rs` regenerates them on
+  `result-pruned-nodes`, `result-mod-line`, `error-invalid-build`, `error-build`, `error-data`,
+  `error-budget-exceeded` (the calculation's) and `error-build-budget-exceeded` (import's)
+  (`.json`, one line each). `tests/samples.rs` regenerates them on
   native and `wasm32` and fails on any byte of difference; `TC_BLESS_SAMPLES=1 cargo test -p
   tc-wasm --test samples` rewrites them, and the diff is reviewed with the change that caused it.
 - Rust callers use the same pieces without `wasm-bindgen`: `tc_wasm::calculate`,
@@ -118,18 +119,27 @@ Binding: ADR-0001 §6, design note 0002 §5, design note 0003 §7.
   with the parser (M2).
 - **Import** (`tc-build`). `decode`, `parse` and `Build::from_xml` take the request's budget and
   name their stage while they run:
-  - `import.code`: memory for the base64 output, then `InflateBytes` per inflated chunk before it is
-    kept and memory for each new output buffer, the whole buffer, since the old one lives until
-    it is copied;
+  - `import.code`: memory for the base64 output; then, for each inflated chunk within the local
+    cap, `InflateBytes` before it is kept, and memory for each new output buffer, the whole
+    buffer, since the old one lives until it is copied;
   - `import.xml`: one `XmlNodes` per tag or CDATA section before it is read, and memory for the
     comment-free copy, every name, value and text, and every child or attribute list growth;
-  - `import.model`: memory for every string, list and map entry the model copies from the tree.
-    A `BTreeMap` insertion reserves one whole node (`reserve_btree_entry`), since a map never
-    holds more nodes than it has had insertions; `enemyIsBoss`'s rewrite reserves 16 bytes per
-    byte plus 32 for its four live strings.
+  - `import.model`: memory for every string, list and map entry the model copies from the tree,
+    and for the default block a config set gets when it has none. A `BTreeMap` insertion reserves
+    one whole node (`reserve_btree_entry`), since a map never holds more nodes than it has had
+    insertions; `enemyIsBoss`'s rewrite reserves 16 bytes per byte plus 32 for its four live
+    strings. A failed allocation after a reservation is `OutOfMemory`, as in the other stages.
+    `Iterations` is charged before the loops over the config section's sets and over each set's
+    entries, one per child.
 
-  The local `Limits` stay and are checked first, so with the defaults they are the tighter
-  bound. Exhaustion is `BuildError::BudgetExceeded`, written at the boundary as
+  Model reading is linear in the tree. Config sets are found by id through a map from the id's
+  bits (ids are never NaN, and `-0` is folded into `0`) to the set's position, which keeps
+  document order; the first version scanned the sets read so far for each set, which took
+  7.4 s in release for 110,000 sets. The other passes (specs, overrides, weapon sets, sockets,
+  party buffs, and the sections the model keeps as elements) each visit an element's children a
+  fixed number of times, so `XmlNodes` bounds them.
+
+  The local `Limits` stay and are checked first. Exhaustion is `BuildError::BudgetExceeded`, written at the boundary as
   `{"source":"build","error":{"kind":"BudgetExceeded","stage":…,"counter":…}}`.
 - **Oracle.** `OracleModSource::parse` charges one `ParsedLines` before each lookup and reserves
   its copy (the mod list, each mod's heap and the unparsed part) before making it.
@@ -138,12 +148,18 @@ Binding: ADR-0001 §6, design note 0002 §5, design note 0003 §7.
   `BudgetLimits::zero()`, so it holds only `ModEvals` whatever counters exist.
 - **Defaults.** Every `M1-23` fixture uses less than a tenth of each default limit; the largest
   use is 19 schedule steps, about 1,700 mod evaluations, 14,000 iterations, 0.5 MB, 14 KB
-  inflated, 257 XML nodes and 38 parsed lines. `InflateBytes` defaults to 32 MiB, above the
-  16 MiB local cap.
+  inflated, 257 XML nodes and 38 parsed lines. Memory defaults to 256 MiB: reservations come
+  before growth, so a hostile request grows the WASM heap to about that much before it stops,
+  and WASM memory never shrinks. `InflateBytes` defaults to 16 MiB, the local per-code cap,
+  which is checked first: it is a backstop that binds only across several inputs or under a
+  lower limit.
+- **Follow-up: shared mod sources.** Each custom mod copies its block's `Custom:<title>` source,
+  and `Modifier::heap_bytes` reserves that copy per mod, so a long title costs its length per
+  line. Sharing the source (`Arc<str>`) would need `heap_bytes` to count a shared string once
+  per request, which the model does not track; the memory limit bounds the cost meanwhile.
 - **Not metered.** Per-line and per-node temporaries (a custom-mod line's escape-stripped copy,
   a tree node's split lines) are freed before the next and bounded by the local field and text
-  caps, so they are part of the fixed overhead. Model reading is linear in the tree, which
-  `XmlNodes` already bounds.
+  caps, so they are part of the fixed overhead.
 - **Tests** (`crates/wasm/tests/budget.rs`, native and `wasm32`, with a thread-local counting
   allocator that counts a reallocation's new block before it frees the old one):
   - each counter is charged by a tree fixture, its exact use passes, and one less gives the
@@ -157,4 +173,5 @@ Binding: ADR-0001 §6, design note 0002 §5, design note 0003 §7.
   - every `M1-23` fixture uses less than a tenth of each default.
 
   `tc-build`'s `tests/limits.rs` covers each import counter and stage, many valid elements
-  running out of `XmlNodes`, and import's peak against its reservations.
+  running out of `XmlNodes`, import's peak against its reservations, and 100,000 config sets
+  read with linear charged `Iterations` and reserved memory.
