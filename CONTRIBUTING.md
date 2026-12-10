@@ -109,6 +109,14 @@ module=target/wasm32-unknown-unknown/release/tc_wasm.wasm
 test -s "$module" && size=$(set -o pipefail; gzip -c "$module" | wc -c) && test "$size" -le 3000000
 ```
 
+When touching `.github/workflows/`, also lint the workflows (the `crosscheck-gate` trust rules and
+SHA pinning are in `xtask/tests/workflow_lint.rs`):
+
+```sh
+cargo test -p xtask --test workflow_lint
+docker run --rm -v "$PWD:/repo:ro" --workdir /repo rhysd/actionlint:1.7.12
+```
+
 Add the task's own acceptance command from [docs/PLAN.md](docs/PLAN.md). The `ci` workflow runs the same checks, plus
 the WASM build and coverage floors ([ADR-0005](docs/adr/0005-repo-ci-quality-gates.md)).
 
@@ -121,9 +129,12 @@ also runs alone), the generators of `tests/crosscheck/meta/` (`trace aggregate`,
 compare without writing),
 `crosscheck producers` (the producer manifest check) and
 `crosscheck repro --runs N [--producer <name>…]` (the reproducibility check); see
-[design note §5.4 and §10](docs/design/crosscheck.md). **Not yet available:**
-`--update-baseline`, the PR-size guard, the crosscheck gate and `/crosscheck approve` arrive with
-PLAN tasks M0-03 onward. Until then a maintainer checks these rules in review.
+[design note §5.4 and §10](docs/design/crosscheck.md). The `crosscheck-gate` workflow runs the
+guard (`cargo xtask guard --base <sha> --head <sha>`: protected paths, PR size and pin-bump scope)
+and publishes `crosscheck/gate`, which also fails when a floored crate loses more than 0.5 pp of
+line coverage against BASE ([design note §14.2](docs/design/crosscheck.md)). **Not yet
+available:** `--update-baseline` and `/crosscheck approve` arrive with later PLAN tasks; until
+then a protected-path change fails the guard, and a maintainer checks it in review.
 
 1. **One task, stage, handler group or screen per PR.** Start the title with the task ID, for
    example `M0-01: workspace skeleton`. Keep the PR under about 600 changed lines, excluding
