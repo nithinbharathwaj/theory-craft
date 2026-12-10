@@ -4,6 +4,30 @@
   min-height: 100vh;
 }
 
+.flow {
+  grid-template-rows: var(--tc-size-topbar) minmax(0, 1fr);
+  height: 100dvh;
+  min-height: 0;
+}
+
+.flow > .main {
+  display: grid;
+  min-height: 0;
+}
+
+.cancel {
+  padding: var(--tc-space-2) var(--tc-space-3);
+  border-radius: 8px;
+  color: var(--tc-color-text-secondary);
+  font-weight: var(--tc-font-weight-semibold);
+  text-decoration: none;
+}
+
+.cancel:hover {
+  background: var(--tc-color-surface-hover);
+  color: var(--tc-color-text-primary);
+}
+
 .skipLink {
   position: absolute;
   top: var(--tc-space-2);
