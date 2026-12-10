@@ -3,10 +3,11 @@
 //! The model keeps what a calculation reads: the character level, the active passive spec and the
 //! active config set. Skills and items stay as raw elements until they are typed.
 //!
-//! Reading fails closed: a missing or unreadable field PoB2 always writes, an unsupported passive
-//! tree version, or a feature the model does not cover yet (jewel sockets, mastery effects,
-//! legacy config) is a [`BuildError`], never a guess. Where PoB2 is lenient (it reads any digit
-//! runs as a node list, or any number text Lua accepts), the model is strict.
+//! Reading gives the result PoB2's loader gives, including where it is lenient: it clamps the
+//! level and the active spec index, reads any digit runs as a node list, and skips config entries
+//! it cannot read. It fails closed, with a [`BuildError`] and never a guess, where PoB2 itself
+//! fails or its result is not modelled: an unknown or unsupported passive tree version, a missing
+//! field PoB2 cannot load without, or a feature not covered yet (jewel sockets, mastery effects).
 
 use std::collections::BTreeMap;
 use std::str::FromStr;
@@ -60,17 +61,23 @@ impl TryFrom<Element> for Build {
     type Error = BuildError;
 
     /// Reads the model from a parsed `PathOfBuilding2` root element.
-    // Behaviour reference: src/Modules/Build.lua LoadDB, Load @ 0ed218c5
+    // Behaviour reference: src/Modules/Build.lua LoadDB, Init § savers and legacyLoaders @ 0ed218c5
     fn try_from(root: Element) -> Result<Self, BuildError> {
         if root.name != "PathOfBuilding2" {
             return Err(BuildError::NotABuild);
         }
-        // PoB2 reads the first `Build`; every other section's loader resets its state, so the
-        // last of each wins.
+        // A root-level `Spec` is a legacy passive tree that replaces the `Tree` section.
+        if elements(&root).any(|e| e.name == "Spec") {
+            return Err(BuildError::Unsupported {
+                feature: "root-level passive spec",
+            });
+        }
+        // PoB2 reads the first `Build`. The tree and config loaders reset their state, so the
+        // last of each wins; the items loader merges repeated sections, which is not modelled.
         let build = elements(&root)
             .find(|e| e.name == "Build")
             .ok_or(BuildError::MissingElement { element: "Build" })?;
-        let level = Level::read(required(build, "Build", "level")?)?;
+        let level = read_level(build)?;
         let tree = last(&root, "Tree").ok_or(BuildError::MissingElement { element: "Tree" })?;
         let passive_spec = active_spec(tree)?;
         let config = last(&root, "Config")
@@ -80,10 +87,15 @@ impl TryFrom<Element> for Build {
         let (mut skills, mut items) = (None, None);
         for node in root.children {
             if let Node::Element(element) = node {
-                match element.name.as_str() {
-                    "Skills" => skills = Some(element),
-                    "Items" => items = Some(element),
-                    _ => {}
+                let slot = match element.name.as_str() {
+                    "Skills" => &mut skills,
+                    "Items" => &mut items,
+                    _ => continue,
+                };
+                if slot.replace(element).is_some() {
+                    return Err(BuildError::Unsupported {
+                        feature: "repeated skills or items section",
+                    });
                 }
             }
         }
@@ -95,6 +107,18 @@ impl TryFrom<Element> for Build {
             items,
         })
     }
+}
+
+/// The saved level, unless PoB2 derives the level itself (automatic level mode), which is not
+/// modelled.
+// Behaviour reference: src/Modules/Build.lua Load § characterLevelAutoMode, EstimatePlayerProgress @ 0ed218c5
+fn read_level(build: &Element) -> Result<Level, BuildError> {
+    if attr(build, "characterLevelAutoMode") == Some("true") {
+        return Err(BuildError::Unsupported {
+            feature: "automatic character level",
+        });
+    }
+    Level::read(attr(build, "level"))
 }
 
 /// A character level, from 1 to 100.
@@ -114,13 +138,20 @@ impl Level {
         self.0
     }
 
-    fn read(text: &str) -> Result<Self, BuildError> {
-        integer(text)
-            .and_then(|n| u8::try_from(n).ok())
-            .and_then(Self::new)
+    /// Reads a saved level as PoB2 does: a missing or blank level is 1, and others are clamped to
+    /// 1 to 100. A level still fractional after clamping is not modelled.
+    // Behaviour reference: src/Modules/Build.lua Load § characterLevel @ 0ed218c5
+    fn read(text: Option<&str>) -> Result<Self, BuildError> {
+        let level = lua_number(text, "Build", "level")?.unwrap_or(1.0);
+        position(level.clamp(1.0, 100.0), 100)
+            .and_then(|level| u8::try_from(level).ok())
+            .map(Self)
             .ok_or(invalid("Build", "level"))
     }
 }
+
+/// Every passive tree version PoB2 knows; others make it refuse the build.
+const KNOWN_TREE_VERSIONS: [&str; 5] = ["0_1", "0_2", "0_3", "0_4", "0_5"];
 
 /// A passive tree version the model supports.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -181,6 +212,7 @@ pub enum Attribute {
 
 /// The weapon set a passive node is allocated for.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[non_exhaustive]
 pub enum WeaponSet {
     /// Weapon set 1.
     First,
@@ -205,30 +237,39 @@ pub struct PassiveSpec {
     pub nodes: Vec<NodeId>,
     /// The attribute chosen for each switched attribute node.
     pub attribute_overrides: BTreeMap<NodeId, Attribute>,
-    /// The weapon set of each node allocated for one.
+    /// The weapon set of each node saved with one. As saved, it may name nodes that are not in
+    /// [`Self::nodes`]; PoB2 applies a weapon set only to allocated nodes, so intersect.
     pub weapon_sets: BTreeMap<NodeId, WeaponSet>,
 }
 
-// Behaviour reference: src/Classes/TreeTab.lua Load @ 0ed218c5
+/// Reads the active spec. PoB2 refuses a build with any spec on a tree version it does not
+/// know, and clamps the requested spec index to the last spec.
+// Behaviour reference: src/Classes/TreeTab.lua Load, SetActiveSpec @ 0ed218c5
 fn active_spec(tree: &Element) -> Result<PassiveSpec, BuildError> {
-    let specs = elements(tree)
-        .filter(|e| e.name == "Spec")
-        .map(passive_spec)
-        .collect::<Result<Vec<_>, _>>()?;
-    if specs.is_empty() {
-        return Err(BuildError::MissingElement { element: "Spec" });
+    let specs: Vec<&Element> = elements(tree).filter(|e| e.name == "Spec").collect();
+    if specs
+        .iter()
+        .filter_map(|spec| attr(spec, "treeVersion"))
+        .any(|version| !KNOWN_TREE_VERSIONS.contains(&version))
+    {
+        return Err(BuildError::UnsupportedTreeVersion);
     }
-    let active = attr(tree, "activeSpec").map_or(Some(1), integer);
-    active
-        .and_then(|n| usize::try_from(n).ok()?.checked_sub(1))
-        .and_then(|index| specs.into_iter().nth(index))
-        .ok_or(invalid("Tree", "activeSpec"))
+    let last = u32::try_from(specs.len())
+        .ok()
+        .filter(|&n| n > 0)
+        .ok_or(BuildError::MissingElement { element: "Spec" })?;
+    let requested = lua_number(attr(tree, "activeSpec"), "Tree", "activeSpec")?.unwrap_or(1.0);
+    let active = position(requested.min(f64::from(last)), specs.len())
+        .and_then(|n| specs.get(n - 1))
+        .ok_or(invalid("Tree", "activeSpec"))?;
+    passive_spec(active)
 }
 
 // Behaviour reference: src/Classes/PassiveSpec.lua Load @ 0ed218c5
 fn passive_spec(spec: &Element) -> Result<PassiveSpec, BuildError> {
     const SPEC: &str = "Spec";
-    let tree_version = required(spec, SPEC, "treeVersion")?.parse()?;
+    // PoB2 loads a spec with no version as tree 0_1.
+    let tree_version = attr(spec, "treeVersion").unwrap_or("0_1").parse()?;
     let class = integer(required(spec, SPEC, "classInternalId")?)
         .map(ClassId)
         .ok_or(invalid(SPEC, "classInternalId"))?;
@@ -258,24 +299,40 @@ fn passive_spec(spec: &Element) -> Result<PassiveSpec, BuildError> {
                     feature: "jewel sockets",
                 });
             }
-            name if name.starts_with("WeaponSet") => {
-                let set = match name {
-                    "WeaponSet1" => WeaponSet::First,
-                    "WeaponSet2" => WeaponSet::Second,
-                    _ => {
-                        return Err(BuildError::Unsupported {
-                            feature: "weapon set",
-                        });
-                    }
-                };
-                for node in node_list(child, "WeaponSet", "nodes")? {
-                    out.weapon_sets.insert(node, set);
-                }
+            name if let Some(suffix) = name.strip_prefix("WeaponSet") => {
+                read_weapon_set(child, suffix, &mut out.weapon_sets)?;
             }
             _ => {}
         }
     }
     Ok(out)
+}
+
+/// Reads a `WeaponSet<suffix>` element. PoB2 takes the set number from the suffix's first
+/// character; with no digit there it clears the nodes' weapon set.
+fn read_weapon_set(
+    element: &Element,
+    suffix: &str,
+    out: &mut BTreeMap<NodeId, WeaponSet>,
+) -> Result<(), BuildError> {
+    let nodes = node_list(element, "WeaponSet", "nodes")?;
+    let set = match suffix.bytes().next() {
+        Some(b'1') => Some(WeaponSet::First),
+        Some(b'2') => Some(WeaponSet::Second),
+        Some(b'0' | b'3'..=b'9') => {
+            return Err(BuildError::Unsupported {
+                feature: "weapon set",
+            });
+        }
+        _ => None,
+    };
+    for node in nodes {
+        match set {
+            Some(set) => out.insert(node, set),
+            None => out.remove(&node),
+        };
+    }
+    Ok(())
 }
 
 /// Reads `AttributeOverride` children; a node listed twice keeps the last attribute.
@@ -341,17 +398,45 @@ fn integer(text: &str) -> Option<u32> {
     text.parse().ok()
 }
 
-/// A required comma-separated node list; empty text is an empty list.
+/// A required node list, read as PoB2 does: every run of ASCII digits is a node id, whatever
+/// separates them. An id beyond `u32` is not modelled.
+// Behaviour reference: src/Classes/PassiveSpec.lua Load § gmatch("%d+") @ 0ed218c5
 fn node_list(
     element: &Element,
     context: &'static str,
     field: &'static str,
 ) -> Result<Vec<NodeId>, BuildError> {
-    let text = required(element, context, field)?;
-    if text.is_empty() {
-        return Ok(Vec::new());
-    }
-    text.split(',')
-        .map(|id| integer(id).map(NodeId).ok_or(invalid(context, field)))
+    required(element, context, field)?
+        .split(|c: char| !c.is_ascii_digit())
+        .filter(|run| !run.is_empty())
+        .map(|run| run.parse().map(NodeId).map_err(|_| invalid(context, field)))
         .collect()
+}
+
+/// Lua's `tonumber` on an optional attribute: `None` where Lua gives nil (no attribute, or blank
+/// text), else the number. Text outside the syntax read here is an error, not a guess.
+// TODO(M0-15): use `tc_core::calc::pob_math::lua::tonumber` once it lands, so that hex and any
+// other syntax Lua accepts read as Lua reads them instead of failing.
+fn lua_number(
+    text: Option<&str>,
+    element: &'static str,
+    field: &'static str,
+) -> Result<Option<f64>, BuildError> {
+    let Some(text) = text.filter(|t| !t.trim_matches(is_lua_space).is_empty()) else {
+        return Ok(None);
+    };
+    match text.trim_matches(is_lua_space).parse::<f64>() {
+        Ok(n) if n.is_finite() => Ok(Some(n)),
+        _ => Err(invalid(element, field)),
+    }
+}
+
+/// The integer `1..=len` equal to `value`, if any: Lua's lookup of a list item by a number key.
+fn position(value: f64, len: usize) -> Option<usize> {
+    (1..=len).find(|&n| u32::try_from(n).is_ok_and(|n| f64::from(n).total_cmp(&value).is_eq()))
+}
+
+/// Lua's `%s`: space, tab, line feed, vertical tab, form feed and carriage return.
+fn is_lua_space(c: char) -> bool {
+    matches!(c, ' ' | '\t' | '\n' | '\x0b' | '\x0c' | '\r')
 }

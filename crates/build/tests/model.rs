@@ -73,181 +73,228 @@ fn from_xml_tree_fixture_reads_class_nodes_and_overrides() {
     assert!(spec.weapon_sets.is_empty());
 }
 
-const SPEC_ERRORS: &[(&str, &str, BuildError)] = &[
-    (
-        "unsupported tree version",
-        r#"<Spec treeVersion="0_4" classInternalId="1" ascendancyInternalId="" nodes=""/>"#,
-        BuildError::UnsupportedTreeVersion,
-    ),
-    (
-        "missing tree version",
-        r#"<Spec classInternalId="1" ascendancyInternalId="" nodes=""/>"#,
-        BuildError::MissingField {
-            element: "Spec",
-            field: "treeVersion",
-        },
-    ),
-    (
-        "legacy class id only",
-        r#"<Spec treeVersion="0_5" classId="1" ascendancyInternalId="" nodes=""/>"#,
-        BuildError::MissingField {
-            element: "Spec",
-            field: "classInternalId",
-        },
-    ),
-    (
-        "empty node in list",
-        r#"<Spec treeVersion="0_5" classInternalId="1" ascendancyInternalId="" nodes="1,,2"/>"#,
-        BuildError::InvalidField {
-            element: "Spec",
-            field: "nodes",
-        },
-    ),
-    (
-        "node id over u32",
-        r#"<Spec treeVersion="0_5" classInternalId="1" ascendancyInternalId="" nodes="4294967296"/>"#,
-        BuildError::InvalidField {
-            element: "Spec",
-            field: "nodes",
-        },
-    ),
-    (
-        "mastery effects",
-        r#"<Spec treeVersion="0_5" classInternalId="1" ascendancyInternalId="" nodes="" masteryEffects="{1,2}"/>"#,
-        BuildError::Unsupported {
-            feature: "mastery effects",
-        },
-    ),
-    (
-        "jewel socket",
-        r#"<Spec treeVersion="0_5" classInternalId="1" ascendancyInternalId="" nodes=""><Sockets><Socket nodeId="1" itemId="3"/></Sockets></Spec>"#,
-        BuildError::Unsupported {
-            feature: "jewel sockets",
-        },
-    ),
-    (
-        "third weapon set",
-        r#"<Spec treeVersion="0_5" classInternalId="1" ascendancyInternalId="" nodes=""><WeaponSet3 nodes="1"/></Spec>"#,
-        BuildError::Unsupported {
-            feature: "weapon set",
-        },
-    ),
-    (
-        "override list missing",
-        r#"<Spec treeVersion="0_5" classInternalId="1" ascendancyInternalId="" nodes=""><Overrides><AttributeOverride strNodes="" dexNodes=""/></Overrides></Spec>"#,
-        BuildError::MissingField {
-            element: "AttributeOverride",
-            field: "intNodes",
-        },
-    ),
-    (
-        "no spec",
-        "",
-        BuildError::MissingElement { element: "Spec" },
-    ),
-];
+/// A `Spec` on tree 0_5 with the given extra attributes and children.
+fn spec(attributes: &str, children: &str) -> String {
+    format!(
+        r#"<Spec treeVersion="0_5" classInternalId="1" ascendancyInternalId="" nodes="" {attributes}>{children}</Spec>"#
+    )
+}
 
 #[test]
 fn from_xml_spec_errors() {
-    for (name, specs, want) in SPEC_ERRORS {
-        let got = with_tree(specs, "").unwrap_err();
+    let cases = [
+        (
+            "active spec on a known but unsupported version",
+            r#"<Spec treeVersion="0_4" classInternalId="1" ascendancyInternalId="" nodes=""/>"#
+                .to_owned(),
+            BuildError::UnsupportedTreeVersion,
+        ),
+        (
+            "active spec with no version, which PoB2 reads as 0_1",
+            r#"<Spec classInternalId="1" ascendancyInternalId="" nodes=""/>"#.to_owned(),
+            BuildError::UnsupportedTreeVersion,
+        ),
+        (
+            "inactive spec on an unknown version",
+            format!(r#"{SPEC}<Spec treeVersion="9_9"/>"#),
+            BuildError::UnsupportedTreeVersion,
+        ),
+        (
+            "legacy class id only",
+            r#"<Spec treeVersion="0_5" classId="1" ascendancyInternalId="" nodes=""/>"#.to_owned(),
+            BuildError::MissingField { element: "Spec", field: "classInternalId" },
+        ),
+        (
+            "node id over u32",
+            r#"<Spec treeVersion="0_5" classInternalId="1" ascendancyInternalId="" nodes="4294967296"/>"#
+                .to_owned(),
+            BuildError::InvalidField { element: "Spec", field: "nodes" },
+        ),
+        (
+            "mastery effects",
+            spec(r#"masteryEffects="{1,2}""#, ""),
+            BuildError::Unsupported { feature: "mastery effects" },
+        ),
+        (
+            "jewel socket",
+            spec("", r#"<Sockets><Socket nodeId="1" itemId="3"/></Sockets>"#),
+            BuildError::Unsupported { feature: "jewel sockets" },
+        ),
+        (
+            "third weapon set",
+            spec("", r#"<WeaponSet3 nodes="1"/>"#),
+            BuildError::Unsupported { feature: "weapon set" },
+        ),
+        (
+            "weapon set with no nodes",
+            spec("", "<WeaponSetX/>"),
+            BuildError::MissingField { element: "WeaponSet", field: "nodes" },
+        ),
+        (
+            "override list missing",
+            spec("", r#"<Overrides><AttributeOverride strNodes="" dexNodes=""/></Overrides>"#),
+            BuildError::MissingField { element: "AttributeOverride", field: "intNodes" },
+        ),
+        ("no spec", String::new(), BuildError::MissingElement { element: "Spec" }),
+    ];
+    for (name, specs, want) in cases {
+        let got = with_tree(&specs, "").unwrap_err();
         assert_eq!(format!("{got:?}"), format!("{want:?}"), "{name}");
     }
 }
 
 #[test]
 fn from_xml_build_errors() {
-    let cases: &[(&str, &str, BuildError)] = &[
-        ("wrong root", "<PathOfBuilding/>", BuildError::NotABuild),
+    let tree = format!("<Tree>{SPEC}</Tree>");
+    let cases = [
+        (
+            "wrong root",
+            "<PathOfBuilding/>".to_owned(),
+            BuildError::NotABuild,
+        ),
         (
             "no build element",
-            &format!("<PathOfBuilding2><Tree>{SPEC}</Tree></PathOfBuilding2>"),
+            format!("<PathOfBuilding2>{tree}</PathOfBuilding2>"),
             BuildError::MissingElement { element: "Build" },
         ),
         (
             "no tree",
-            r#"<PathOfBuilding2><Build level="1"/></PathOfBuilding2>"#,
+            r#"<PathOfBuilding2><Build level="1"/></PathOfBuilding2>"#.to_owned(),
             BuildError::MissingElement { element: "Tree" },
         ),
         (
-            "level 0",
-            &format!(r#"<PathOfBuilding2><Build level="0"/><Tree>{SPEC}</Tree></PathOfBuilding2>"#),
-            BuildError::InvalidField {
-                element: "Build",
-                field: "level",
-            },
-        ),
-        (
-            "level 101",
-            &format!(
-                r#"<PathOfBuilding2><Build level="101"/><Tree>{SPEC}</Tree></PathOfBuilding2>"#
+            "automatic level",
+            format!(
+                r#"<PathOfBuilding2><Build level="5" characterLevelAutoMode="true"/>{tree}</PathOfBuilding2>"#
             ),
-            BuildError::InvalidField {
-                element: "Build",
-                field: "level",
+            BuildError::Unsupported {
+                feature: "automatic character level",
             },
         ),
         (
-            "signed level",
-            &format!(
-                r#"<PathOfBuilding2><Build level="+5"/><Tree>{SPEC}</Tree></PathOfBuilding2>"#
+            "root-level legacy spec",
+            format!(r#"<PathOfBuilding2><Build level="5"/>{tree}{SPEC}</PathOfBuilding2>"#),
+            BuildError::Unsupported {
+                feature: "root-level passive spec",
+            },
+        ),
+        (
+            "repeated items",
+            format!(
+                r#"<PathOfBuilding2><Build level="5"/>{tree}<Items/><Items/></PathOfBuilding2>"#
             ),
-            BuildError::InvalidField {
-                element: "Build",
-                field: "level",
+            BuildError::Unsupported {
+                feature: "repeated skills or items section",
             },
         ),
         (
-            "missing level",
-            &format!("<PathOfBuilding2><Build/><Tree>{SPEC}</Tree></PathOfBuilding2>"),
-            BuildError::MissingField {
-                element: "Build",
-                field: "level",
-            },
-        ),
-        (
-            "active spec past the end",
-            &format!(
-                r#"<PathOfBuilding2><Build level="1"/><Tree activeSpec="2">{SPEC}</Tree></PathOfBuilding2>"#
+            "repeated skills",
+            format!(
+                r#"<PathOfBuilding2><Build level="5"/>{tree}<Skills/><Skills/></PathOfBuilding2>"#
             ),
-            BuildError::InvalidField {
-                element: "Tree",
-                field: "activeSpec",
-            },
-        ),
-        (
-            "active spec zero",
-            &format!(
-                r#"<PathOfBuilding2><Build level="1"/><Tree activeSpec="0">{SPEC}</Tree></PathOfBuilding2>"#
-            ),
-            BuildError::InvalidField {
-                element: "Tree",
-                field: "activeSpec",
+            BuildError::Unsupported {
+                feature: "repeated skills or items section",
             },
         ),
     ];
     for (name, xml, want) in cases {
-        let got = read(xml).unwrap_err();
+        let got = read(&xml).unwrap_err();
         assert_eq!(format!("{got:?}"), format!("{want:?}"), "{name}");
     }
 }
 
+/// The level read from `attributes` on the `Build` element.
+fn level(attributes: &str) -> Result<u8, BuildError> {
+    let xml =
+        format!(r#"<PathOfBuilding2><Build {attributes}/><Tree>{SPEC}</Tree></PathOfBuilding2>"#);
+    read(&xml).map(|build| build.level.get())
+}
+
 #[test]
-fn from_xml_level_bounds_are_inclusive() {
-    for level in [1, 100] {
-        let xml = format!(
-            r#"<PathOfBuilding2><Build level="{level}"/><Tree>{SPEC}</Tree></PathOfBuilding2>"#
-        );
-        assert_eq!(read(&xml).unwrap().level.get(), level);
+fn from_xml_level_is_clamped_and_defaulted_as_pob_does() {
+    let cases = [
+        ("missing", "", 1),
+        ("blank", r#"level="""#, 1),
+        ("lowest", r#"level="1""#, 1),
+        ("highest", r#"level="100""#, 100),
+        ("zero clamps up", r#"level="0""#, 1),
+        ("negative clamps up", r#"level="-7""#, 1),
+        ("above 100 clamps down", r#"level="101""#, 100),
+        ("fraction above 100 clamps down", r#"level="250.5""#, 100),
+        ("signed", r#"level="+5""#, 5),
+        ("padded", "level=\" 7\t\"", 7),
+        ("float form", r#"level="5e1""#, 50),
+        (
+            "manual mode",
+            r#"level="9" characterLevelAutoMode="false""#,
+            9,
+        ),
+    ];
+    for (name, attributes, want) in cases {
+        assert_eq!(level(attributes).unwrap(), want, "{name}");
     }
 }
 
 #[test]
-fn from_xml_reads_active_spec_ascendancy_and_weapon_sets() {
-    let specs = r#"<Spec treeVersion="0_4" classInternalId="1" ascendancyInternalId="" nodes=""/>"#;
-    let err = with_tree(&format!(r#"{specs}{SPEC}"#), "").unwrap_err();
-    assert!(matches!(err, BuildError::UnsupportedTreeVersion), "{err:?}");
+fn from_xml_level_not_modelled_is_an_error() {
+    // A fractional level is kept by PoB2 but not modelled; hex waits for Lua's tonumber (M0-15).
+    for text in ["50.5", "abc", "0x10", "inf", "nan"] {
+        let got = level(&format!(r#"level="{text}""#)).unwrap_err();
+        assert!(
+            matches!(
+                got,
+                BuildError::InvalidField {
+                    element: "Build",
+                    field: "level"
+                }
+            ),
+            "{text}: {got:?}"
+        );
+    }
+}
 
+#[test]
+fn from_xml_active_spec_is_clamped_to_the_last_spec() {
+    let other = r#"<Spec treeVersion="0_5" classInternalId="2" ascendancyInternalId="" nodes=""/>"#;
+    let class = |active: &str| {
+        let tree = format!(r#"<Tree {active}>{SPEC}{other}</Tree>"#);
+        read(&format!(
+            r#"<PathOfBuilding2><Build level="5"/>{tree}</PathOfBuilding2>"#
+        ))
+        .map(|build| build.passive_spec.class)
+    };
+    assert_eq!(class("").unwrap(), ClassId(1));
+    assert_eq!(class(r#"activeSpec="""#).unwrap(), ClassId(1));
+    assert_eq!(class(r#"activeSpec="2""#).unwrap(), ClassId(2));
+    assert_eq!(class(r#"activeSpec="9""#).unwrap(), ClassId(2));
+    assert_eq!(class(r#"activeSpec="2.5""#).unwrap(), ClassId(2));
+    for active in ["0", "-1", "1.5"] {
+        let got = class(&format!(r#"activeSpec="{active}""#)).unwrap_err();
+        assert!(
+            matches!(
+                got,
+                BuildError::InvalidField {
+                    element: "Tree",
+                    field: "activeSpec"
+                }
+            ),
+            "{active}: {got:?}"
+        );
+    }
+}
+
+#[test]
+fn from_xml_inactive_spec_on_a_known_version_is_skipped() {
+    let old = r#"<Spec treeVersion="0_1" nodes="x"><WeaponSet9/></Spec><Spec/>"#;
+    let build = read(&format!(
+        r#"<PathOfBuilding2><Build level="5"/><Tree activeSpec="3">{old}{SPEC}</Tree></PathOfBuilding2>"#
+    ))
+    .unwrap();
+    assert_eq!(build.passive_spec.nodes, [1, 2].map(NodeId));
+}
+
+#[test]
+fn from_xml_reads_active_spec_ascendancy_and_weapon_sets() {
     let second = r#"<Spec treeVersion="0_5" classInternalId="3" ascendancyInternalId="Witch1" nodes="7,8,9">
         <WeaponSet1 nodes="7"/><WeaponSet2 nodes="8,9"/>
         <Overrides><AttributeOverride strNodes="7" dexNodes="" intNodes="7"/></Overrides></Spec>"#;
@@ -274,17 +321,45 @@ fn from_xml_reads_active_spec_ascendancy_and_weapon_sets() {
 }
 
 #[test]
-fn from_xml_later_sections_replace_earlier_ones() {
+fn from_xml_node_lists_take_every_digit_run_as_pob_does() {
+    let children = r#"<WeaponSet1x nodes="3 4"/><WeaponSetX nodes="4"/>
+        <Overrides><AttributeOverride strNodes="5;6" dexNodes="" intNodes=""/></Overrides>"#;
+    let specs = format!(
+        r#"<Spec treeVersion="0_5" classInternalId="1" ascendancyInternalId="" nodes="a1,,02 3;x4,">{children}</Spec>"#
+    );
+    let spec = with_tree(&specs, "").unwrap().passive_spec;
+    assert_eq!(spec.nodes, [1, 2, 3, 4].map(NodeId));
+    assert_eq!(
+        spec.weapon_sets,
+        BTreeMap::from([(NodeId(3), WeaponSet::First)])
+    );
+    let overrides = [5, 6].map(|id| (NodeId(id), Attribute::Strength));
+    assert_eq!(spec.attribute_overrides, BTreeMap::from(overrides));
+}
+
+#[test]
+fn from_xml_first_build_and_last_tree_and_config_win() {
     let other = r#"<Spec treeVersion="0_5" classInternalId="2" ascendancyInternalId="" nodes=""/>"#;
+    let config = |value: u8| {
+        format!(
+            r#"<Config><ConfigSet id="1"><Input name="a" number="{value}"/></ConfigSet></Config>"#
+        )
+    };
     let build = read(&format!(
         r#"<PathOfBuilding2><Build level="7"/><Build level="8"/><Tree>{SPEC}</Tree><Tree>{other}</Tree>
-        <Items id="a"/><Items id="b"/></PathOfBuilding2>"#
+        {}{}<Items id="a"/></PathOfBuilding2>"#,
+        config(1),
+        config(2),
     ))
     .unwrap();
     assert_eq!(build.level.get(), 7);
     assert_eq!(build.passive_spec.class, ClassId(2));
+    assert_eq!(
+        build.config.inputs.get("a"),
+        Some(&ConfigValue::Number(2.0))
+    );
     let items = build.items.unwrap();
-    assert_eq!(items.attributes, [("id".to_owned(), "b".to_owned())]);
+    assert_eq!(items.attributes, [("id".to_owned(), "a".to_owned())]);
     assert!(build.skills.is_none());
 }
 
@@ -336,48 +411,45 @@ const CONFIG_ERRORS: &[(&str, &str, BuildError)] = &[
         },
     ),
     (
-        "input with no value",
-        r#"<Config><ConfigSet id="1"><Input name="a"/></ConfigSet></Config>"#,
-        BuildError::MissingField {
-            element: "Input",
-            field: "value",
-        },
-    ),
-    (
-        "unreadable boolean",
-        r#"<Config><ConfigSet id="1"><Input name="a" boolean="yes"/></ConfigSet></Config>"#,
+        "hex placeholder, until Lua's tonumber lands",
+        r#"<Config><ConfigSet id="1"><Placeholder name="a" number="0x10"/></ConfigSet></Config>"#,
         BuildError::InvalidField {
-            element: "Input",
-            field: "boolean",
-        },
-    ),
-    (
-        "placeholder with no value",
-        r#"<Config><ConfigSet id="1"><Placeholder name="a"/></ConfigSet></Config>"#,
-        BuildError::MissingField {
             element: "Placeholder",
             field: "number",
         },
     ),
     (
-        "duplicate config set",
-        r#"<Config><ConfigSet id="1"/><ConfigSet id="1"/></Config>"#,
-        BuildError::InvalidField {
+        "config set with no id",
+        r#"<Config><ConfigSet/></Config>"#,
+        BuildError::MissingField {
             element: "ConfigSet",
             field: "id",
         },
     ),
     (
-        "active config set absent",
-        r#"<Config activeConfigSet="2"><ConfigSet id="1"/></Config>"#,
-        BuildError::InvalidField {
-            element: "Config",
-            field: "activeConfigSet",
+        "entry outside a config set",
+        r#"<Config><Input name="a" number="1"/></Config>"#,
+        BuildError::Unsupported {
+            feature: "config outside a config set",
         },
     ),
     (
-        "legacy config",
-        r#"<Config><Input name="a" number="1"/></Config>"#,
+        "entry after a config set",
+        r#"<Config><ConfigSet id="1"/><Input name="a" number="1"/></Config>"#,
+        BuildError::Unsupported {
+            feature: "config outside a config set",
+        },
+    ),
+    (
+        "unknown element in config",
+        r#"<Config><ConfigSet id="1"/><Other/></Config>"#,
+        BuildError::Unsupported {
+            feature: "config outside a config set",
+        },
+    ),
+    (
+        "text in config",
+        r#"<Config>x<ConfigSet id="1"/></Config>"#,
         BuildError::Unsupported {
             feature: "config outside a config set",
         },
@@ -388,14 +460,6 @@ const CONFIG_ERRORS: &[(&str, &str, BuildError)] = &[
         BuildError::InvalidField {
             element: "CustomModifierBlock",
             field: "text",
-        },
-    ),
-    (
-        "unreadable block state",
-        r#"<Config><ConfigSet id="1"><CustomModifierBlock enabled="no"/></ConfigSet></Config>"#,
-        BuildError::InvalidField {
-            element: "CustomModifierBlock",
-            field: "enabled",
         },
     ),
     (
@@ -413,6 +477,58 @@ fn from_xml_config_errors() {
     for (name, config, want) in CONFIG_ERRORS {
         let got = with_config(config).unwrap_err();
         assert_eq!(format!("{got:?}"), format!("{want:?}"), "{name}");
+    }
+}
+
+#[test]
+fn from_xml_config_entries_are_read_leniently_as_pob_does() {
+    let config = with_config(
+        r#"<Config><ConfigSet id="1">
+        <Input number="1"/><Input name="noValue"/><Placeholder name="noValue"/>
+        <Input name="flag" boolean="yes"/><Input name="on" boolean="true"/>
+        <Input name="gone" number="3"/><Input name="gone" number=" "/>
+        <Placeholder name="p" number="4"/><Placeholder name="p" number=""/>
+        <Input name="padded" number=" 2.5 "/>
+        <Input name="shared" number="1"/><Placeholder name="shared" string="later"/>
+        <CustomModifierBlock title="A" enabled="no">x</CustomModifierBlock>
+        <CustomModifierBlock title="B">y</CustomModifierBlock>
+        </ConfigSet></Config>"#,
+    )
+    .unwrap()
+    .config;
+    let inputs = BTreeMap::from([
+        ("flag".to_owned(), ConfigValue::Boolean(false)),
+        ("on".to_owned(), ConfigValue::Boolean(true)),
+        ("padded".to_owned(), ConfigValue::Number(2.5)),
+        ("shared".to_owned(), ConfigValue::Text("later".to_owned())),
+    ]);
+    assert_eq!(config.inputs, inputs);
+    assert!(config.placeholders.is_empty());
+    let blocks: Vec<_> = config
+        .custom_mods
+        .iter()
+        .map(|b| (b.title.as_str(), b.enabled))
+        .collect();
+    assert_eq!(blocks, [("A", false), ("B", true)]);
+}
+
+#[test]
+fn from_xml_active_config_set_falls_back_to_the_first_set() {
+    let active = |config: &str| {
+        let inputs = with_config(config).unwrap().config.inputs;
+        inputs.get("a").cloned()
+    };
+    let sets = r#"<ConfigSet id="3"><Input name="a" number="3"/></ConfigSet>
+        <ConfigSet id="1"><Input name="a" number="1"/></ConfigSet>
+        <ConfigSet id="1"><Input name="a" number="10"/></ConfigSet>"#;
+    let cases = [
+        ("named set", r#"activeConfigSet="1.0""#, 10.0),
+        ("missing names set 1", "", 10.0),
+        ("absent set falls back", r#"activeConfigSet="2""#, 3.0),
+    ];
+    for (name, attributes, want) in cases {
+        let got = active(&format!("<Config {attributes}>{sets}</Config>"));
+        assert_eq!(got, Some(ConfigValue::Number(want)), "{name}");
     }
 }
 
