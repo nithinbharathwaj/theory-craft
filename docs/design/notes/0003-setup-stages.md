@@ -115,10 +115,10 @@ possible dead key on 88 node lists (the 48 L4 fixtures and 40 random lists).
 
 **Decision (Q3).** `tc_core::calc::pob_math::lua_table` models LuaJIT 2.1's table for integer keys:
 the array and hash parts, the main position, free slots taken from the top, the rehash and resize,
-nil stores that create keys, `pairs` order, and `copyTable`. `setup.tree` replays steps 1 to 3,
-with step 1 in ascending node id, and merges nodes in the copy's `pairs` order. Within a node, mods
-keep `ProcessStats` order followed by the `ConnectedTo` flags. An L0 corpus checks the model
-against the image's LuaJIT (§6).
+nil stores that create keys, `pairs` order, and `copyTable`. `resolve` replays steps 1 to 3, with
+step 1 in ascending node id, followed by the prune's nil stores (§4), and `setup.tree` merges nodes
+in the copy's `pairs` order. Within a node, mods keep `ProcessStats` order followed by the
+`ConnectedTo` flags. An L0 corpus checks the model against the image's LuaJIT (§6).
 
 ## 4. Resolution and rejection
 
@@ -148,6 +148,18 @@ Node handling, in PoB's order:
 - An attribute override takes `Choices[0..3]` for Str/Dex/Int (`:224-243`). It is ignored on a
   node that is not an attribute node, as `SwitchAttributeNode` does.
 - `allocMode` comes from `weapon_sets` restricted to allocated nodes.
+- **Prune.** `ImportFromNodeList` ends with `BuildAllDependsAndPaths` (`:438`), and `PostLoad`
+  runs it again. Each run deallocates every allocated node with no path to a class or ascendancy
+  start through allocated nodes (`:1868-2036`): a node's search may pass only nodes it can path
+  through (`CanPathThroughAllocMode`, `:897-901`: nodes for both weapon sets, or for its own
+  set), and a search does not count a path that leaves an ascendancy (`FindStartFromNode`,
+  `:1109-1139`). The nodes a failed search visited are pruned with the node. `resolve` replays
+  both runs over the spec table's `pairs` order (`setup/prune.rs`), and each deallocation stores
+  nil in the table model (§3.3). The pruned ids are reported once, in deallocation order, as
+  `DiagnosticKind::PrunedNodes`. The `tree-orphan-*` and `tree-weapon-set-orphan-*` fixtures
+  check it against PoB (`tree.raw`, crosscheck.md §4).
+- The notable counts are the second run's, taken before its prune, so notables the first run
+  pruned do not count; `tree-orphan-notable-warrior-l50` confirms it.
 - `Multiplier:AllocatedNotable` counts allocated `Notable` nodes (`:1860`).
   `Multiplier:AllocatedConnectedNotable` counts those with `applyToArmour`, which `Node` gains (12
   records at the pin).

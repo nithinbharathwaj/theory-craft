@@ -237,6 +237,21 @@ level = "L4"
 status = "active"
 
 [[fixture]]
+id = "tree-orphan-notable-warrior-l50"
+level = "L4"
+status = "active"
+
+[[fixture]]
+id = "tree-orphan-witch-l50"
+level = "L4"
+status = "active"
+
+[[fixture]]
 id = "tree-resist-sorceress-l90"
+level = "L4"
+status = "active"
+
+[[fixture]]
+id = "tree-weapon-set-orphan-witch-l50"
 level = "L4"
 status = "active"

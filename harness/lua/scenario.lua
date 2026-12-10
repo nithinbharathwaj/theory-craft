@@ -271,6 +271,24 @@ function scenario.build(fixture)
 	end
 end
 
+-- Spec: crosscheck.md §4. `tree.raw` nodes are marked allocated without pathing, with their
+-- weapon set, as a hand-edited or imported node list holds them. Only the saved XML has them:
+-- the load prunes those that are not connected to a start node.
+local function allocate_raw(raw)
+	local spec = build.spec
+	for _, entry in ipairs(raw or {}) do
+		local node = spec.nodes[entry.id]
+		if not node then
+			error(format("unknown tree node %d", entry.id))
+		elseif node.alloc then
+			error(format("tree node %d is already allocated", entry.id))
+		end
+		node.alloc = true
+		node.allocMode = entry.weapon_set or 0
+		spec.allocNodes[entry.id] = node
+	end
+end
+
 -- Builds `fixture`, saves it as PoB's build XML, and loads that XML into a fresh build, which
 -- becomes the current, calculated build. Returns the XML. The goldens describe the loaded build,
 -- because the committed build.xml is the engine's input (crosscheck.md §5.4): what a load drops
@@ -279,6 +297,7 @@ end
 -- buildMode:Init (buildXML) @ 0ed218c5
 function scenario.build_loaded(fixture)
 	scenario.build(fixture)
+	allocate_raw(fixture.tree.raw)
 	local xml = build:SaveDB(fixture.id) or error("PoB could not write the build XML")
 	wipeGlobalCache()
 	loadBuildFromXML(xml, fixture.id)

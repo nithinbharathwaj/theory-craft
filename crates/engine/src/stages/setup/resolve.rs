@@ -4,15 +4,22 @@
 // Behaviour reference: src/Classes/PassiveSpec.lua Load, SelectClass, SelectAscendClass,
 // SwitchAttributeNode, BuildAllDependsAndPaths § switchable nodes @ 0ed218c5
 
+use std::collections::BTreeMap;
 use std::mem::size_of;
 
 use tc_build::{Attribute, Build, InactiveSpecClass, LegacyId, NodeId as SavedNode, WeaponSet};
 use tc_core::RequestBudget;
 use tc_core::budget::Counter;
+use tc_core::calc::pob_math::lua_table::LuaTable;
 use tc_core::model::Modifier;
-use tc_data::{Ascendancy, Class, GameData, Node, NodeId, NodeOptions};
+use tc_data::{Ascendancy, Class, GameData, Node, NodeId, NodeKind, NodeOptions};
 
+use super::prune::{Allocated, prune};
+use super::tables::{TREE_CLASSES, Tables};
 use crate::{CalcError, InvalidBuild};
+
+/// The memory reserved per allocated node: the table models, the prune's maps and the order.
+const BYTES_PER_NODE: usize = 160;
 
 /// A build's passive spec, resolved against the game data.
 #[derive(Clone, Debug)]
@@ -23,11 +30,26 @@ pub struct Setup<'d> {
     ascendancy_start: Option<AllocatedNode<'d>>,
     saved: Box<[AllocatedNode<'d>]>,
     unknown: Box<[u32]>,
+    allocated: Box<[AllocatedNode<'d>]>,
+    pruned: Box<[u32]>,
+    notables: Notables,
+}
+
+/// PoB's `allocatedNotableCount` and `allocatedSmithBodyArmourNodeCount`, as the spec holds them
+/// after the load.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct Notables {
+    /// The allocated notables.
+    pub all: u32,
+    /// Those that apply to Body Armour, `applyToArmour`.
+    pub armour: u32,
 }
 
 /// An allocated tree node, with the stats it has for the build's class, ascendancy and
 /// attribute choices.
 #[derive(Clone, Copy, Debug)]
+#[non_exhaustive]
 pub struct AllocatedNode<'d> {
     /// The tree node.
     pub node: &'d Node,
@@ -40,6 +62,20 @@ pub struct AllocatedNode<'d> {
     pub keystone_mod: Option<&'d Modifier>,
     /// The weapon set it is allocated for, if any.
     pub weapon_set: Option<WeaponSet>,
+}
+
+impl AllocatedNode<'_> {
+    /// PoB's `allocMode`: 0 for both weapon sets, else the set's number; `None` for a weapon set
+    /// the engine does not know.
+    #[must_use]
+    pub fn alloc_mode(&self) -> Option<u8> {
+        match self.weapon_set {
+            None => Some(0),
+            Some(WeaponSet::First) => Some(1),
+            Some(WeaponSet::Second) => Some(2),
+            Some(_) => None,
+        }
+    }
 }
 
 impl<'d> Setup<'d> {
@@ -78,6 +114,26 @@ impl<'d> Setup<'d> {
     #[must_use]
     pub fn unknown(&self) -> &[u32] {
         &self.unknown
+    }
+
+    /// The nodes the load leaves allocated, in the order `initEnv` merges them: `pairs` over its
+    /// copy of the spec's node table.
+    #[must_use]
+    pub fn allocated(&self) -> &[AllocatedNode<'d>] {
+        &self.allocated
+    }
+
+    /// The saved nodes the load deallocates because no allocated path reaches a start node, in
+    /// the order PoB deallocates them.
+    #[must_use]
+    pub fn pruned(&self) -> &[u32] {
+        &self.pruned
+    }
+
+    /// The allocated notable counts the spec holds after the load.
+    #[must_use]
+    pub fn notables(&self) -> Notables {
+        self.notables
     }
 }
 
@@ -118,15 +174,7 @@ pub fn resolve<'d>(
             .find(|ascendancy| ascendancy.internal_id.as_deref() == Some(id.0.as_str())),
     }
     .ok_or(CalcError::InvalidBuild(InvalidBuild::UnknownAscendancy))?;
-    budget.charge_iter(Counter::Iterations, build.inactive_spec_classes.len())?;
-    for (index, inactive) in build.inactive_spec_classes.iter().enumerate() {
-        check_inactive(inactive, data, version).map_err(|problem| {
-            CalcError::InvalidBuild(match problem {
-                Inactive::Tree => InvalidBuild::InactiveSpecTree { index },
-                Inactive::Class => InvalidBuild::InactiveSpecClass { index },
-            })
-        })?;
-    }
+    check_inactive_specs(build, data, budget)?;
 
     let resolver = Resolver {
         build,
@@ -159,6 +207,18 @@ pub fn resolve<'d>(
             None => unknown.push(id),
         }
     }
+    let starts = [Some(&class_start), ascendancy_start.as_ref()];
+    let nodes: Vec<&AllocatedNode<'d>> = starts.into_iter().flatten().chain(&saved).collect();
+    let load = Load::replay(data, &nodes, budget)?;
+    let by_id: BTreeMap<u32, AllocatedNode<'d>> = nodes
+        .iter()
+        .map(|allocated| (allocated.node.id.get(), **allocated))
+        .collect();
+    let allocated = load
+        .order
+        .iter()
+        .filter_map(|id| by_id.get(id).copied())
+        .collect();
     Ok(Setup {
         class,
         ascendancy,
@@ -166,7 +226,144 @@ pub fn resolve<'d>(
         ascendancy_start,
         saved: saved.into(),
         unknown: unknown.into(),
+        allocated,
+        pruned: load.pruned.into(),
+        notables: load.notables,
     })
+}
+
+/// What loading the spec leaves: the merge order, the pruned nodes and the notable counts.
+struct Load {
+    order: Vec<u32>,
+    pruned: Vec<u32>,
+    notables: Notables,
+}
+
+impl Load {
+    /// Replays the history of the spec's node table on the LuaJIT table model. `Init` allocates
+    /// the default class's start node; the load stores nil for every node but the start nodes, in
+    /// ascending id (`ResetNodes`), swaps the start nodes (`SelectClass`, `SelectAscendClass`),
+    /// allocates `nodes` in order and prunes (`BuildAllDependsAndPaths`); `PostLoad` counts the
+    /// notables and prunes again. `initEnv` iterates a copy of the table.
+    fn replay(
+        data: &GameData,
+        nodes: &[&AllocatedNode<'_>],
+        budget: &mut RequestBudget,
+    ) -> Result<Self, CalcError> {
+        budget.charge_iter(
+            Counter::Iterations,
+            data.nodes().len().saturating_add(nodes.len()),
+        )?;
+        budget.reserve_bytes(nodes.len().saturating_mul(BYTES_PER_NODE))?;
+        let mut table = loaded_table(data, nodes)?;
+        let mut graph: BTreeMap<u32, Allocated<'_>> = nodes
+            .iter()
+            .map(|allocated| {
+                let node = allocated.node;
+                let mode = allocated.alloc_mode().unwrap_or(0);
+                let start = matches!(node.kind, NodeKind::ClassStart | NodeKind::AscendancyStart);
+                let prune_node = Allocated {
+                    start,
+                    ascendancy: node.ascendancy.is_some(),
+                    mode,
+                    linked: &node.linked,
+                };
+                (node.id.get(), prune_node)
+            })
+            .collect();
+        let mut pruned = Vec::new();
+        let mut notables = Notables::default();
+        for pass in 0..2 {
+            if pass == 1 {
+                let kinds = nodes.iter().map(|allocated| allocated.node);
+                let distinct: BTreeMap<u32, &Node> =
+                    kinds.map(|node| (node.id.get(), node)).collect();
+                for node in distinct.values() {
+                    if node.kind == NodeKind::Notable && graph.contains_key(&node.id.get()) {
+                        notables.all = notables.all.saturating_add(1);
+                        if node.apply_to_armour {
+                            notables.armour = notables.armour.saturating_add(1);
+                        }
+                    }
+                }
+            }
+            let order: Vec<u32> = table.keys().map(i32::unsigned_abs).collect();
+            for id in prune(&order, &mut graph, budget)? {
+                table
+                    .store_nil(key(NodeId::new(id))?)
+                    .map_err(CalcError::LuaTable)?;
+                pruned.push(id);
+            }
+        }
+        let order = table
+            .copied()
+            .map_err(CalcError::LuaTable)?
+            .keys()
+            .map(i32::unsigned_abs)
+            .collect();
+        Ok(Self {
+            order,
+            pruned,
+            notables,
+        })
+    }
+}
+
+/// The spec's node table after the load allocates `nodes`, before it prunes.
+fn loaded_table(data: &GameData, nodes: &[&AllocatedNode<'_>]) -> Result<LuaTable, CalcError> {
+    let dex = Tables::new(data).constant(TREE_CLASSES, "DexClass")?;
+    let initial = data
+        .classes()
+        .iter()
+        .find(|class| f64::from(class.id).total_cmp(&dex).is_eq())
+        .ok_or(CalcError::MissingData {
+            table: TREE_CLASSES,
+            key: "DexClass",
+        })?;
+    let mut table = LuaTable::new();
+    table
+        .insert(key(initial.start_node)?)
+        .map_err(CalcError::LuaTable)?;
+    for node in data.nodes() {
+        if !matches!(node.kind, NodeKind::ClassStart | NodeKind::AscendancyStart) {
+            table
+                .store_nil(key(node.id)?)
+                .map_err(CalcError::LuaTable)?;
+        }
+    }
+    table
+        .store_nil(key(initial.start_node)?)
+        .map_err(CalcError::LuaTable)?;
+    for allocated in nodes {
+        table
+            .insert(key(allocated.node.id)?)
+            .map_err(CalcError::LuaTable)?;
+    }
+    Ok(table)
+}
+
+/// A node id as the table's integer key.
+fn key(id: NodeId) -> Result<i32, CalcError> {
+    i32::try_from(id.get()).map_err(|_| CalcError::LuaTable(tc_core::Error::IntKeyOutOfRange))
+}
+
+/// Rejects the build if an inactive spec makes PoB's load fail.
+fn check_inactive_specs(
+    build: &Build,
+    data: &GameData,
+    budget: &mut RequestBudget,
+) -> Result<(), CalcError> {
+    let version = build.passive_spec.tree_version.as_str();
+    budget.charge_iter(Counter::Iterations, build.inactive_spec_classes.len())?;
+    for (index, inactive) in build.inactive_spec_classes.iter().enumerate() {
+        check_inactive(inactive, data, version).map_err(|problem| {
+            CalcError::InvalidBuild(match problem {
+                Inactive::Tree => InvalidBuild::InactiveSpecTree { index },
+                Inactive::Class => InvalidBuild::InactiveSpecClass { index },
+            })
+        })?;
+    }
+    Ok(())
 }
 
 /// Why an inactive spec makes PoB's load fail.
