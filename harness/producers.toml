@@ -32,3 +32,10 @@ kind = "host"
 command = "crosscheck manifest"
 outputs = ["tests/crosscheck/golden/MANIFEST.json"]
 since = "M0-10"
+
+[[producer]]
+name = "gen_l0"
+kind = "container"
+script = "gen_l0"
+outputs = [".cache/harness/gen_l0/"]
+since = "M1-06"

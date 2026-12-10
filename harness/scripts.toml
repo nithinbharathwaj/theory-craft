@@ -44,3 +44,13 @@ outputs = [".cache/harness/golden"]
 kind = "live"
 args = []
 session_secs = 3600
+
+[scripts.gen_l0]
+kind = "batch"
+args = []
+outputs = [".cache/harness/gen_l0"]
+
+[scripts.test_l0]
+kind = "batch"
+args = []
+outputs = [".cache/harness/test_l0"]
