@@ -1,0 +1,80 @@
+import { z } from "zod";
+
+export const TraceEventSchema = z.object({
+  name: z.string(),
+  ph: z.string(),
+  dur: z.number().optional(),
+  args: z.object({ frame_reporter: z.object({ state: z.string() }).optional() }).optional(),
+});
+
+export type TraceEvent = z.infer<typeof TraceEventSchema>;
+
+export const BUDGETED_TASKS = ["Paint", "Layerize"] as const;
+
+export type BudgetedTask = (typeof BUDGETED_TASKS)[number];
+
+export interface FrameCounts {
+  readonly presented: number;
+  readonly partial: number;
+  readonly dropped: number;
+}
+
+export interface TaskStats {
+  readonly count: number;
+  readonly maxMs: number;
+  readonly p95Ms: number;
+  readonly overBudget: number;
+}
+
+export interface PerfSummary {
+  readonly frames: FrameCounts;
+  readonly tasks: Readonly<Record<BudgetedTask, TaskStats>>;
+  readonly withinBudget: boolean;
+}
+
+const FRAME_STATES = {
+  STATE_PRESENTED_ALL: "presented",
+  STATE_PRESENTED_PARTIAL: "partial",
+  STATE_DROPPED: "dropped",
+} as const satisfies Record<string, keyof FrameCounts>;
+
+function isFrameState(state: string): state is keyof typeof FRAME_STATES {
+  return Object.hasOwn(FRAME_STATES, state);
+}
+
+function countFrames(events: readonly TraceEvent[]): FrameCounts {
+  const counts = { presented: 0, partial: 0, dropped: 0 };
+  for (const event of events) {
+    const state = event.args?.frame_reporter?.state;
+    if (event.name !== "PipelineReporter" || event.ph !== "b" || state === undefined) continue;
+    if (isFrameState(state)) counts[FRAME_STATES[state]] += 1;
+  }
+  return counts;
+}
+
+function taskStats(events: readonly TraceEvent[], name: string, longMs: number): TaskStats {
+  const durations = events
+    .filter((event) => event.name === name && event.ph === "X")
+    .map((event) => (event.dur ?? 0) / 1000)
+    .toSorted((a, b) => a - b);
+  const percentile = durations[Math.ceil(durations.length * 0.95) - 1] ?? 0;
+  return {
+    count: durations.length,
+    maxMs: durations.at(-1) ?? 0,
+    p95Ms: percentile,
+    overBudget: durations.filter((ms) => ms > longMs).length,
+  };
+}
+
+export function summarizeTrace(events: readonly TraceEvent[], longMs: number): PerfSummary {
+  const frames = countFrames(events);
+  const tasks = {
+    Paint: taskStats(events, "Paint", longMs),
+    Layerize: taskStats(events, "Layerize", longMs),
+  };
+  return {
+    frames,
+    tasks,
+    withinBudget: frames.dropped === 0 && BUDGETED_TASKS.every((t) => tasks[t].overBudget === 0),
+  };
+}
