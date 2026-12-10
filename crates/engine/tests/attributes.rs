@@ -17,7 +17,6 @@ use tc_engine::setup::new_state;
 use tc_engine::{
     ActorRef, CalcError, DiagnosticKind, InvocationId, OutStat, PassKind, Stage, StageCtx, State,
 };
-use tc_moddb::Precision;
 
 use common::DATA;
 
@@ -56,7 +55,7 @@ fn invocation(stage: &Attributes<'_>) -> InvocationId {
 
 /// Runs the stage for the player on `given` within `budget`.
 fn run_in(given: Given, budget: &mut RequestBudget) -> (State, Result<(), CalcError>) {
-    let mut state = new_state(Precision::new(2).unwrap(), &mut RequestBudget::default()).unwrap();
+    let mut state = new_state(&DATA, &mut RequestBudget::default()).unwrap();
     let stage = Attributes::new(&DATA);
     let invocation = invocation(&stage);
     let mut setup = RequestBudget::default();

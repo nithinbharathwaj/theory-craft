@@ -19,7 +19,6 @@ use tc_engine::{
     ActorRef, CalcError, CheckpointId, DiagnosticKind, Envs, LineOrigin, LineProblem, PassEnv,
     PassKind, Schedule, ScheduleProblem, Scope, State,
 };
-use tc_moddb::Precision;
 
 use common::{DATA, WITCH, Xml};
 
@@ -38,7 +37,7 @@ fn run_with(
     let setup = resolve(build, &DATA, &mut budget)?;
     let stages = SetupStages::new(build, &DATA, &setup, source);
     let schedule = stages.schedule(&mut budget)?;
-    let mut envs = Envs::new(new_state(Precision::new(2).unwrap(), &mut budget)?);
+    let mut envs = Envs::new(new_state(&DATA, &mut budget)?);
     schedule.run(&mut envs, &mut budget)?;
     Ok(envs)
 }
@@ -89,7 +88,7 @@ fn unsupported(state: &State) -> Vec<&'static str> {
 
 #[test]
 fn setup_links_each_actor_to_the_other_as_enemy_and_both_to_the_player() {
-    let state = new_state(Precision::new(2).unwrap(), &mut RequestBudget::default()).unwrap();
+    let state = new_state(&DATA, &mut RequestBudget::default()).unwrap();
     let (player, enemy) = (ActorRef::Player, ActorRef::Enemy);
     let links = [
         state.resolve(player, ActorLink::Enemy),

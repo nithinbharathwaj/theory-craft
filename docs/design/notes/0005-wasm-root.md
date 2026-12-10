@@ -28,8 +28,12 @@ A request's schedule is built once, in `tc-engine`, and every root runs it:
   path keeps them rather than building a second schedule.
 - The slice tests (`crates/crosscheck/tests/m1_slices.rs`) call `calculate_with` with stub stages
   in the slots that a slice does not test, so the tests and the product share the wiring.
-- The precision is `Precision::new(2)`, as every harness test uses; reading PoB's
-  `highPrecisionMods` table from `tc-data` is a separate task.
+- **Precision is game data.** `setup::new_state(data, budget)` builds the stores' `Precision`
+  with `Precision::from_table(data.high_precision_mods())`: `defaultHighPrecision` (1) for
+  fractional values `ScaleAddMod` scales, and the per-mod digits, such as 4 for the `MORE`
+  product of `ReservationMultiplier` and `SupportManaMultiplier`. It is the one constructor: the
+  L0 ModDB runner reads the dump's table with it, and every harness and slice test builds its
+  state through `new_state`.
 - The budget is a parameter. M1-28 threads it further (import, `OracleModSource`); nothing here
   creates a budget below the root.
 
@@ -63,6 +67,14 @@ class Engine {
 - **Panics** write `tc-wasm panicked: …` to `console.error` from a hook installed at
   instantiation, then trap; the worker sees a `RuntimeError`, terminates and respawns
   (ADR-0004 §2).
+- **`NotBytes`.** A listed path whose map value is not a `Uint8Array` throws
+  `{source: "data", error: {kind: "NotBytes", path}}`; an absent path is `MissingFile`.
+- **Contract samples.** tc-wasm owns the payload shape; the web's schemas follow it.
+  `crates/wasm/tests/samples/` holds one payload per shape: `result-clean`,
+  `result-pruned-nodes`, `result-mod-line`, `error-invalid-build`, `error-build`, `error-data`
+  and `error-budget-exceeded` (`.json`, one line each). `tests/samples.rs` regenerates them on
+  native and `wasm32` and fails on any byte of difference; `TC_BLESS_SAMPLES=1 cargo test -p
+  tc-wasm --test samples` rewrites them, and the diff is reviewed with the change that caused it.
 - Rust callers use the same pieces without `wasm-bindgen`: `tc_wasm::calculate`,
   `calculation_json` and `Error::to_json`, which write the JSON the class parses into objects.
   The JSON is written field by field, so its bytes do not depend on a JSON library's map order.

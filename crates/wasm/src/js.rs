@@ -38,22 +38,25 @@ impl Engine {
     ///
     /// # Errors
     ///
-    /// Throws `{source: "data", error: {kind, message}}` when the data does not load, as
-    /// [`Error::to_json`] writes it.
+    /// Throws `{source: "data", error: {kind, …}}`, as [`Error::to_json`] writes it: `NotBytes`
+    /// when a listed path maps to something other than a `Uint8Array`, `MissingFile` when it is
+    /// not in `files`, and the other data errors when the data does not load.
     pub fn load(
         manifest: &[u8],
         #[wasm_bindgen(unchecked_param_type = "Map<string, Uint8Array>")] files: &Map,
     ) -> Result<Engine, JsValue> {
         let listed = Manifest::parse(manifest).map_err(|error| payload(&Error::Data(error)))?;
-        let bytes: BTreeMap<String, Vec<u8>> = listed
-            .files
-            .into_iter()
-            .filter_map(|entry| {
-                let file = files.get(&JsValue::from_str(&entry.path));
-                let file = file.dyn_into::<Uint8Array>().ok()?;
-                Some((entry.path, file.to_vec()))
-            })
-            .collect();
+        let mut bytes = BTreeMap::new();
+        for entry in listed.files {
+            let file = files.get(&JsValue::from_str(&entry.path));
+            if file.is_undefined() {
+                continue;
+            }
+            let Ok(file) = file.dyn_into::<Uint8Array>() else {
+                return Err(payload(&Error::NotBytes { path: entry.path }));
+            };
+            bytes.insert(entry.path, file.to_vec());
+        }
         GameData::load(manifest, |path| bytes.get(path).map(Vec::as_slice))
             .map(|data| Self { data })
             .map_err(|error| payload(&Error::Data(error)))
