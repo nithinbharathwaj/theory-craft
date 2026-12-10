@@ -71,7 +71,7 @@ test.describe("build overview", () => {
         before.push(name);
       }
       expect(before).toContain("Stats");
-      await expect(page.getByRole("button", { name: "Edit character" })).toBeFocused();
+      await expect(page.getByRole("link", { name: "Edit character" })).toBeFocused();
 
       await toggle.click();
       await expect(toggle).toHaveAttribute("aria-expanded", "true");

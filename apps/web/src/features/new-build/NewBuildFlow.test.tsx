@@ -290,4 +290,12 @@ describe("NewBuildFlow editing", () => {
     expect(where().textContent).toBe("/new/details?class=witch&ascendancy=later&level=1");
     expect(screen.getByRole("button", { name: "Create build" })).toBeInTheDocument();
   });
+
+  it("keeps editing when an unknown ascendancy sends it back a step", async () => {
+    const store = await openBuild();
+    renderFlow("/new/details?class=witch&ascendancy=templar&level=1&edit=b1", fakeEngine(), store);
+
+    await screen.findByRole("radio", { name: /^Decide later/ });
+    expect(where().textContent).toBe("/new/ascendancy?class=witch&edit=b1");
+  });
 });
