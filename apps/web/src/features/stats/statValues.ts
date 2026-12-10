@@ -1,0 +1,64 @@
+import type { NumericOutputKey, Output } from "../../engine/contract.ts";
+import { formatStat } from "../../lib/format/formatStat.ts";
+import { typeset } from "../../lib/format/typography.ts";
+import { type ResistanceRowDef, type StatRowDef, isShown } from "./displayStats.ts";
+
+export const NOT_CALCULATED = "—";
+
+export interface ShownStat {
+  readonly kind: "stat";
+  readonly def: StatRowDef;
+  readonly value: string;
+  readonly warning: string | undefined;
+}
+
+export function shownStat(def: StatRowDef, output: Output): ShownStat | undefined {
+  const raw = output[def.stat];
+  if (raw === undefined || !isShown(def, output)) return undefined;
+  const formatted = formatStat({ fmt: def.fmt }, raw);
+  return {
+    kind: "stat",
+    def,
+    value: formatted === undefined ? NOT_CALCULATED : typeset(formatted.value),
+    warning: def.warn?.(raw, output),
+  };
+}
+
+export interface ShownResistance {
+  readonly kind: "resistance";
+  readonly def: ResistanceRowDef;
+  readonly immune: boolean;
+  readonly raw: number;
+  readonly value: string;
+  readonly overCap: string | undefined;
+  readonly overCapRaw: number;
+  readonly cap: number | undefined;
+}
+
+export function shownResistance(
+  def: ResistanceRowDef,
+  output: Output,
+): ShownResistance | undefined {
+  const immune = def.immune?.(output) ?? false;
+  const raw = output[def.stat];
+  if (raw === undefined) return undefined;
+  const missing = output[def.missingStat];
+  const overCapRaw = output[def.overCapStat] ?? 0;
+  const formatted = formatStat({ fmt: "d%%" }, raw, overCapRaw);
+  return {
+    kind: "resistance",
+    def,
+    immune,
+    raw,
+    value: immune ? "Immune" : formatted === undefined ? NOT_CALCULATED : typeset(formatted.value),
+    overCap: formatted?.overCap,
+    overCapRaw,
+    cap: missing === undefined ? undefined : raw + missing,
+  };
+}
+
+export function kpiValue(output: Output, key: NumericOutputKey): string {
+  const raw = output[key];
+  const formatted = raw === undefined ? undefined : formatStat({ fmt: "d" }, raw);
+  return formatted === undefined ? NOT_CALCULATED : typeset(formatted.value);
+}
