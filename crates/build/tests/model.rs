@@ -135,6 +135,14 @@ fn from_xml_spec_errors() {
             spec("", r#"<Overrides><AttributeOverride strNodes="" dexNodes=""/></Overrides>"#),
             BuildError::MissingField { element: "AttributeOverride", field: "intNodes" },
         ),
+        (
+            "text among overrides",
+            spec("", "<Overrides>x</Overrides>"),
+            BuildError::InvalidField {
+                element: "Overrides",
+                field: "text",
+            },
+        ),
         ("no spec", String::new(), BuildError::MissingElement { element: "Spec" }),
     ];
     for (name, specs, want) in cases {
@@ -184,16 +192,16 @@ fn from_xml_build_errors() {
                 r#"<PathOfBuilding2><Build level="5"/>{tree}<Items/><Items/></PathOfBuilding2>"#
             ),
             BuildError::Unsupported {
-                feature: "repeated skills or items section",
+                feature: "repeated items section",
             },
         ),
         (
-            "repeated skills",
+            "repeated tree, the earlier on an unknown version",
             format!(
-                r#"<PathOfBuilding2><Build level="5"/>{tree}<Skills/><Skills/></PathOfBuilding2>"#
+                r#"<PathOfBuilding2><Build level="5"/><Tree><Spec treeVersion="9_9"/></Tree>{tree}</PathOfBuilding2>"#
             ),
             BuildError::Unsupported {
-                feature: "repeated skills or items section",
+                feature: "repeated tree section",
             },
         ),
     ];
@@ -283,14 +291,47 @@ fn from_xml_active_spec_is_clamped_to_the_last_spec() {
     }
 }
 
+/// The result of a tree whose active third spec is `SPEC`, after the two given inactive specs.
+fn with_inactive(first: &str, second: &str) -> Result<Build, BuildError> {
+    read(&format!(
+        r#"<PathOfBuilding2><Build level="5"/><Tree activeSpec="3">{first}{second}{SPEC}</Tree></PathOfBuilding2>"#
+    ))
+}
+
 #[test]
 fn from_xml_inactive_spec_on_a_known_version_is_skipped() {
-    let old = r#"<Spec treeVersion="0_1" nodes="x"><WeaponSet9/></Spec><Spec/>"#;
-    let build = read(&format!(
-        r#"<PathOfBuilding2><Build level="5"/><Tree activeSpec="3">{old}{SPEC}</Tree></PathOfBuilding2>"#
-    ))
+    let build = with_inactive(
+        r#"<Spec treeVersion="0_1" nodes="x"><WeaponSet9/><Sockets><Socket/></Sockets></Spec>"#,
+        r#"<Spec><Overrides>text<AttributeOverride/></Overrides></Spec>"#,
+    )
     .unwrap();
     assert_eq!(build.passive_spec.nodes, [1, 2].map(NodeId));
+}
+
+#[test]
+fn from_xml_inactive_spec_overrides_that_abort_pob_are_errors() {
+    let cases = [
+        (
+            "override list missing",
+            r#"<Spec nodes=""><Overrides><AttributeOverride strNodes="" dexNodes=""/></Overrides></Spec>"#,
+            BuildError::MissingField {
+                element: "AttributeOverride",
+                field: "intNodes",
+            },
+        ),
+        (
+            "text among overrides",
+            r#"<Spec nodes="1"><Overrides>x</Overrides></Spec>"#,
+            BuildError::InvalidField {
+                element: "Overrides",
+                field: "text",
+            },
+        ),
+    ];
+    for (name, inactive, want) in cases {
+        let got = with_inactive(inactive, "<Spec/>").unwrap_err();
+        assert_eq!(format!("{got:?}"), format!("{want:?}"), "{name}");
+    }
 }
 
 #[test]
@@ -322,7 +363,7 @@ fn from_xml_reads_active_spec_ascendancy_and_weapon_sets() {
 
 #[test]
 fn from_xml_node_lists_take_every_digit_run_as_pob_does() {
-    let children = r#"<WeaponSet1x nodes="3 4"/><WeaponSetX nodes="4"/>
+    let children = r#"<WeaponSet1x nodes="3 4 5"/><WeaponSetX nodes="4"/><WeaponSet0 nodes="5"/>
         <Overrides><AttributeOverride strNodes="5;6" dexNodes="" intNodes=""/></Overrides>"#;
     let specs = format!(
         r#"<Spec treeVersion="0_5" classInternalId="1" ascendancyInternalId="" nodes="a1,,02 3;x4,">{children}</Spec>"#
@@ -338,29 +379,28 @@ fn from_xml_node_lists_take_every_digit_run_as_pob_does() {
 }
 
 #[test]
-fn from_xml_first_build_and_last_tree_and_config_win() {
-    let other = r#"<Spec treeVersion="0_5" classInternalId="2" ascendancyInternalId="" nodes=""/>"#;
+fn from_xml_first_build_and_last_config_and_skills_win() {
     let config = |value: u8| {
         format!(
             r#"<Config><ConfigSet id="1"><Input name="a" number="{value}"/></ConfigSet></Config>"#
         )
     };
     let build = read(&format!(
-        r#"<PathOfBuilding2><Build level="7"/><Build level="8"/><Tree>{SPEC}</Tree><Tree>{other}</Tree>
-        {}{}<Items id="a"/></PathOfBuilding2>"#,
+        r#"<PathOfBuilding2><Build level="7"/><Build level="8"/><Tree>{SPEC}</Tree>
+        {}{}<Items id="a"/><Skills id="s"/><Skills id="t"/></PathOfBuilding2>"#,
         config(1),
         config(2),
     ))
     .unwrap();
     assert_eq!(build.level.get(), 7);
-    assert_eq!(build.passive_spec.class, ClassId(2));
     assert_eq!(
         build.config.inputs.get("a"),
         Some(&ConfigValue::Number(2.0))
     );
     let items = build.items.unwrap();
     assert_eq!(items.attributes, [("id".to_owned(), "a".to_owned())]);
-    assert!(build.skills.is_none());
+    let skills = build.skills.unwrap();
+    assert_eq!(skills.attributes, [("id".to_owned(), "t".to_owned())]);
 }
 
 fn with_config(config: &str) -> Result<Build, BuildError> {
@@ -456,7 +496,7 @@ const CONFIG_ERRORS: &[(&str, &str, BuildError)] = &[
     ),
     (
         "element inside a block",
-        r#"<Config><ConfigSet id="1"><CustomModifierBlock><b/></CustomModifierBlock></ConfigSet></Config>"#,
+        r#"<Config><ConfigSet id="1"><CustomModifierBlock><b>x</b></CustomModifierBlock></ConfigSet></Config>"#,
         BuildError::InvalidField {
             element: "CustomModifierBlock",
             field: "text",
@@ -572,6 +612,54 @@ fn from_xml_enemy_is_boss_is_title_cased_and_renamed() {
         .unwrap();
         let got = build.config.inputs.get("enemyIsBoss");
         assert_eq!(got, Some(&ConfigValue::Text(want.to_owned())), "{saved}");
+    }
+}
+
+#[test]
+fn from_xml_custom_mod_failures_apply_only_when_pob_builds_the_block() {
+    let sets = |first: &str, second: &str| {
+        format!(
+            r#"<Config activeConfigSet="2"><ConfigSet id="1">{first}</ConfigSet><ConfigSet id="2">{second}</ConfigSet></Config>"#
+        )
+    };
+    let table = "<CustomModifierBlock><b>x</b></CustomModifierBlock>";
+    let number = r#"<Input name="customMods" number="5"/>"#;
+    let cases = [
+        ("table block in an inactive set", sets(table, "")),
+        (
+            "disabled table block",
+            sets(
+                "",
+                r#"<CustomModifierBlock enabled="false"><b>x</b></CustomModifierBlock>"#,
+            ),
+        ),
+        (
+            "empty table block",
+            sets("", "<CustomModifierBlock><b/></CustomModifierBlock>"),
+        ),
+        ("numeric legacy mods in an inactive set", sets(number, "")),
+        (
+            "numeric legacy mods beside a non-blank block",
+            sets(
+                "",
+                &format!("{number}<CustomModifierBlock>a</CustomModifierBlock>"),
+            ),
+        ),
+        (
+            "legacy mods beside a lone table block",
+            sets(
+                "",
+                &format!(
+                    "{number}<CustomModifierBlock enabled=\"false\"><b/></CustomModifierBlock>"
+                ),
+            ),
+        ),
+    ];
+    for (name, config) in cases {
+        let build = with_config(&config);
+        assert!(build.is_ok(), "{name}: {build:?}");
+        let inputs = build.unwrap().config.inputs;
+        assert!(!inputs.contains_key("customMods"), "{name}");
     }
 }
 
