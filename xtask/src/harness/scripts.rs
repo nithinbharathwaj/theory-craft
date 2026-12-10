@@ -273,6 +273,10 @@ mod tests {
         let text = include_str!("../../../harness/scripts.toml");
         let allowlist = Allowlist::parse(text).unwrap();
         assert_eq!(allowlist.resolve("hello", &[]).unwrap().0.kind, Kind::Batch);
+        assert_eq!(
+            allowlist.resolve("dump_data", &[]).unwrap().0.kind,
+            Kind::Batch
+        );
         assert_eq!(allowlist.resolve("oracle", &[]).unwrap().0.kind, Kind::Live);
     }
 }

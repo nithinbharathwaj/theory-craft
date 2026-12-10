@@ -25,6 +25,11 @@ kind = "batch"
 args = []
 outputs = [".cache/harness/emit_test"]
 
+[scripts.dump_data]
+kind = "batch"
+args = []
+outputs = [".cache/harness/dump_data"]
+
 [scripts.oracle]
 kind = "live"
 args = []
