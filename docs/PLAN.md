@@ -125,7 +125,7 @@ all in place.
 - **Acceptance:** it runs on a test PR, and a write attempt with the job token in a dry-run step
   fails.
 
-### M0-03 · `crosscheck-gate` workflow and isolated candidate execution · **Done** (#TBD)
+### M0-03 · `crosscheck-gate` workflow and isolated candidate execution · **Done** (#9–#12, #19–#25, #207–#211)
 
 - **Deps:** impl M0-02. **Size:** M.
 - **Scope** (design note §14.2):
