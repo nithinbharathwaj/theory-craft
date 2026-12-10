@@ -7,10 +7,14 @@
 
 mod code;
 mod limits;
+mod model;
 mod xml;
 
 pub use code::{decode, encode};
 pub use limits::Limits;
+pub use model::{
+    AscendancyId, Attribute, Build, ClassId, Level, NodeId, PassiveSpec, TreeVersion, WeaponSet,
+};
 pub use xml::{Element, Node, parse};
 
 /// Why a build code or build XML was rejected.
@@ -84,6 +88,40 @@ pub enum BuildError {
     TreeTooLarge {
         /// The limit.
         max: usize,
+    },
+    /// The root element is not `PathOfBuilding2`.
+    #[error("build XML root is not a PathOfBuilding2 element")]
+    NotABuild,
+    /// A section or element the model needs is missing.
+    #[error("build has no {element} element")]
+    MissingElement {
+        /// The element name.
+        element: &'static str,
+    },
+    /// An element lacks an attribute (or value) that PoB2 always writes.
+    #[error("build {element} element has no {field}")]
+    MissingField {
+        /// The element name.
+        element: &'static str,
+        /// The attribute, or `value` for a config entry with none of its value attributes.
+        field: &'static str,
+    },
+    /// An attribute or text cannot be read as the value it holds.
+    #[error("build {element} element has an invalid {field}")]
+    InvalidField {
+        /// The element name.
+        element: &'static str,
+        /// The attribute, or `text` for element content.
+        field: &'static str,
+    },
+    /// The passive spec uses a tree version the model does not support.
+    #[error("build uses an unsupported passive tree version")]
+    UnsupportedTreeVersion,
+    /// The build uses a feature the model does not read yet.
+    #[error("build uses {feature}, which is not supported yet")]
+    Unsupported {
+        /// The feature.
+        feature: &'static str,
     },
 }
 
