@@ -1155,8 +1155,9 @@ round-trips:
   feed, with no `\r`. There are no empty lines.
 - The header line is exactly `mode`, `level`, `item`, `actor`, `assertion`, `status`, separated by
   single tabs. Each record line has exactly these six fields.
-- `level` is `L0` to `L6`. `actor` is `player`, `minion`, or `-` for an item that is not a build
-  (the L0 to L3 records).
+- `level` is `L0` to `L6`. `actor` is `-` exactly for the L0 to L3 records, whose items are not
+  builds, and `player` or `minion` for L4 to L6. A record breaking this is rejected, when read
+  and when built.
 - `item` is non-empty. Neither `item` nor a typed-path `assertion` holds a C0 control character
   or DEL. A record whose typed path has one cannot be written, and building it is an error.
 - Record lines are in strictly ascending byte order, so no key appears twice. No field holds a
@@ -1201,12 +1202,20 @@ item's applicable records (from its slice, so never from the candidate's output)
 - **Regression rule** (on the `regression` run only): a BASE `PASS` record that is now `FAIL`,
   `MISSING`, `PRESENT`, `SKIP`, `EXCLUDED`, `DIVERGENCE`, `ERROR` or absent. Any regression needs a
   **regression approval** bound to the head SHA and the regression set hash (§14.3).
+  - **New records of a tracked item.** An item is tracked in a mode when the BASE baseline has
+    records of it in that mode. A `regression`-run record the BASE baseline lacks, of a tracked
+    item, is judged by its status: `PASS` is listed as a new record, needs no approval and is
+    not an improvement; any other status (for example `PRESENT` for an extra path under a closed
+    prefix) is a regression whose BASE status is absent. A record of an untracked item is a
+    scope change instead (below).
   - `production` records are exempt: they are never regressions (§9.5).
-  - The **regression set** is every such record with its status in the `regression` run, or
-    `ABSENT` when it is absent. Its **hash** is the lowercase hex sha256 of a TSV document: the
-    §9.5 header line, then one line per regressed record in record order, whose status field is
-    the status now or `ABSENT`. A base update that leaves the set unchanged leaves the hash
-    unchanged; any other regressed record, or another status now, changes it.
+  - The **regression set** is every regressed record with its BASE status (`PASS`, or `ABSENT`
+    for a new record) and its status in the `regression` run (or `ABSENT` when it is absent).
+    Its **hash** is the lowercase hex sha256 of a TSV document: the header line `mode`, `level`,
+    `item`, `actor`, `assertion`, `base`, `status`, then one line per regressed record in record
+    order with those seven fields. A lost `PASS` and a new failure at the same key therefore
+    hash differently. A base update that leaves the set unchanged leaves the hash unchanged; any
+    other regressed record, BASE status or status now changes it.
   - An **improvement** is a BASE record other than `PASS` that is `PASS` in the `regression` run.
     `production` records are never improvements.
 - **Baseline rule** (on the `proposed` run): the PR's committed `baseline/**` must equal the
@@ -1235,7 +1244,17 @@ item's applicable records (from its slice, so never from the candidate's output)
 - When the PR changes no inputs, data, goldens or inventory, the two runs are identical and the gate
   runs once. Precisely: BASE's and the PR's inventories are equal and so are the sha256 of the game
   data each run mounts. Otherwise both runs are selected, each from its own side's inventory; on
-  either side only items whose eval kind BASE supports are selected (§14.5).
+  either side only items whose eval kind BASE supports are selected (§14.5). The records handed
+  to evaluation must match: one record set only for a single run with no inventory changes, two
+  for two runs, and each run's records only for items that run selected. Anything else is an
+  error, not a verdict.
+- **Scope changes.** A change to BASE's eval kinds (§14.5) moves records into or out of the gate
+  without any inventory change in the PR. Evaluation lists them as **scope changes**: each
+  `regression`-run record of an item the BASE baseline does not track in that mode (added;
+  `production` records excepted), and
+  each BASE baseline record whose item the `regression` run no longer selects (retired). A
+  retired record is not an absent regression; the regression rule applies only to BASE records
+  whose items are selected. Scope changes need an **inventory approval**.
 - **Pin bumps.** A `pob-bump` PR may not change engine code (guard). Its `regression` run is
   therefore expected to be unchanged. Its `proposed` run (new data and goldens) is reported as
   **new-pin expectation changes**, separately. Precisely, the listing of inventory changes and
@@ -1528,7 +1547,9 @@ protected path). An item joins the protected inventory when both hold:
 2. its producer has passed `repro` (§10).
 
 Until then the producing task proves its records with a separate, non-gating acceptance check
-(`cargo xtask crosscheck run --kind <k>` in `ci`), and the gate does not select them.
+(`cargo xtask crosscheck run --kind <k>` in `ci`), and the gate does not select them. When a kind
+joins or leaves BASE's `kinds.toml`, the next gate run lists the records it brings in or takes out
+as scope changes (§9.6), which need an inventory approval.
 
 | Eval kind | Joins the protected inventory |
 |---|---|
