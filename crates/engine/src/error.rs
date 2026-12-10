@@ -2,7 +2,7 @@
 
 use tc_core::budget::{BudgetExceeded, REQUEST_STAGE};
 
-use crate::{ActorRef, OutFamily, StageId};
+use crate::{ActorRef, OutFamily, OutStat, StageId};
 
 /// Why a calculation stopped.
 ///
@@ -29,6 +29,15 @@ pub enum CalcError {
         stage: StageId,
         /// The undeclared family.
         family: OutFamily,
+    },
+    /// A stage wrote a stat that is not a number, which the [`StatStore`](crate::StatStore) does
+    /// not hold.
+    #[error("stage {stage} wrote {}, which is not a number", stat.pob_name())]
+    NotANumber {
+        /// The stage.
+        stage: StageId,
+        /// The stat.
+        stat: OutStat,
     },
     /// The actor has not been added to the state.
     #[error("actor {} is not in the state", actor.name())]

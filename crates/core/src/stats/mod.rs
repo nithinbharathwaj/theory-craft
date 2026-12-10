@@ -16,6 +16,8 @@
 //! # Ok::<(), &str>(())
 //! ```
 
+use std::fmt;
+
 #[rustfmt::skip]
 #[allow(
     clippy::too_many_lines,
@@ -27,6 +29,12 @@ pub use generated::{
     Hand, HandStat, OutFamily, OutStat, PREFIXES, SkillDpsEntry, SkillDpsIdentity,
 };
 pub(crate) use generated::{OUT_STAT_NAMES, STAT_ID_NAMES, VAR_ID_NAMES, stat_id, var_id};
+
+impl fmt::Display for OutFamily {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(self.name())
+    }
+}
 
 /// The Lua type of a scalar stat's value.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]

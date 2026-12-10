@@ -42,9 +42,8 @@ uses.
   fails with `UnknownSkill` when it is used. A state identity would need process-wide mutable
   state, as for `World` ids. When a second `PassEnv` lands, a `SkillRef` gains the env it was
   made in, so a ref from one env cannot name a skill of another.
-- Until M1-03 generates `OutStat`, an output family is a named scalar (`OutFamily`), so a
-  `StatStore` maps `OutFamily → f64`. M1-03 replaces the key with `OutStat` and keeps
-  `OutStat::family()` for the write check.
+- A `StatStore` maps `OutStat → f64`, with the generated `OutStat` of `tc_core::stats` (M1-03).
+  A stage declares the `OutFamily`s it writes, and the write check compares `OutStat::family()`.
 
 ## 3. Stages and the schedule (`stage.rs`, `schedule.rs`)
 
@@ -150,8 +149,8 @@ diagnostics and ids; schedule misuse is rejected; a counting allocator bounds pe
   build; queries are charged per mod scanned.
 - **`GetStat` reads a mirror (decided in review).** PoB's tags read `actor.output`, which the
   typed `StatStore` replaces. `StageCtx::set_stat` also writes the value into the `World`'s
-  outputs, reserving its memory, so tags read what stages wrote. Until M1-03, the mirror's key is
-  `OutputName::from_pob(family.name())`; M1-03 swaps in its `OutStat → OutputName` mapping. The
+  outputs, reserving its memory, so tags read what stages wrote. The mirror's key is the stat's
+  `OutputName` (`OutputName::from(OutStat)`, M1-03), which is PoB's output key. The
   mirror must cover every stat a tag reads before any stage whose keys depend on such a tag lands
   (for example `ManaRegen` `PerStat` `Mana`, `CalcSetup.lua:984`).
 - **Q1 · Pass entry state.** ADR-0001 shows `PassBegin { kind, entry_state }`. `PassBegin` names
