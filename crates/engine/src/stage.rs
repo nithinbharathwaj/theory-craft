@@ -77,6 +77,15 @@ impl<'a> StageCtx<'a> {
         Ok(self.budget.charge_iter(Counter::Iterations, n)?)
     }
 
+    /// Reserves `bytes` of memory, before building a value of that size.
+    ///
+    /// # Errors
+    ///
+    /// [`CalcError::BudgetExceeded`].
+    pub fn reserve_bytes(&mut self, bytes: usize) -> Result<(), CalcError> {
+        Ok(self.budget.reserve_bytes(bytes)?)
+    }
+
     /// Runs ModDb queries on any store of the state, such as an actor's
     /// [`mod_db`](State::mod_db) or a skill's [`mod_list`](crate::SkillState::mod_list). Each
     /// query takes the budget it is handed and charges every mod it scans.

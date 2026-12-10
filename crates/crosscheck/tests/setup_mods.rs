@@ -121,3 +121,22 @@ fn setup_matches_the_custom_mod_goldens_byte_for_byte() {
         .collect();
     assert!(failed.is_empty(), "{failed:#?}");
 }
+
+#[test]
+fn setup_matches_the_tree_goldens_byte_for_byte() {
+    let fixtures = [
+        "tree-armour-evasion-mercenary-l50",
+        "tree-armour-warrior-l50",
+        "tree-chaos-druid-l90",
+        "tree-es-witch-l50",
+        "tree-evasion-ranger-l50",
+        "tree-life-witch-l90",
+        "tree-resist-sorceress-l90",
+    ];
+    let failed: Vec<_> = fixtures
+        .iter()
+        .map(|id| (differences(id), id))
+        .filter(|(differences, _)| !differences.is_empty())
+        .collect();
+    assert!(failed.is_empty(), "{failed:#?}");
+}
