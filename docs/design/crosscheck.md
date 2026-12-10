@@ -209,6 +209,9 @@ before starting and fails with a clear message.
   - a fixture is a path, as above, to an L4 fixture named `<id>.toml`. The host validates it
     (§4.1) and stages its JSON form instead of the file, as `/in/<path>` with `.toml` replaced
     by `.json`;
+  - a fixture set is the level `L4`. The host validates every active L4 fixture of
+    `fixtures-inventory/fixtures.toml` and stages their JSON forms, one per line in id order, as
+    `/in/L4.jsonl`;
   - an integer is within the stated bounds.
 
 **Run environment.**
@@ -1238,8 +1241,32 @@ Its known limits:
 | `L0/luapat.jsonl` | `{"id":"…","pattern":"…","subject":"…","init":1,"result":{"start":1,"end":13,"caps":["20"]}}`. `result` is `null` on no match, or `{"error":"too complex"}` |
 | `L1/parse.jsonl` | `{"id":"<sha1 of line>","line":"…","origin":["modcache","tree","unique","itemmod","gem","fixture"],"mods":[…]|null,"extra":"…"|null,"special_pattern":"…"|null,"form":"…"|null}` |
 | `L1/synthetic.jsonl` | Same shape as `parse.jsonl`, plus `"case":"ambiguous|retry_order1|retry_order2|unmatched_suffix|no_match|tie_index|tie_end|tie_patlen|tie_full"` and `"candidates":[{"pattern":"…","start":1,"end":9}]` |
-| `L2/nodes.jsonl` | `{"id":"node:12345","stats":["…"],"mods":[…],"unparsed":["…"]}` |
+| `L2/nodes.jsonl` | `{"id":"node:12345","stats":["…"],"mods":[…],"unparsed":["…"]}`; an option of a switchable or attribute node is its own record, `node:12345/<option key>` |
 | `L3/items.jsonl` | `{"id":"unique:The Anvil#v3","raw":"…","parsed":{…},"lines":[{"line":"…","range":0.5,"mods":[…],"extra":null}],"armourData":{…},"weaponData":{…}}` |
+
+**L1 and L2 v0** (`gen_l1.lua`, `gen_l2.lua`, PLAN M1-12). They write `parse.jsonl` and
+`nodes.jsonl`, each with a `summary.json` of counts, under `.cache/harness/gen_l1/` and
+`.cache/harness/gen_l2/` until regen promotes them. Members are in byte order; `mods` is a JSON
+array of canonical mods (§3.3), `[]` for an empty list, and `null` stands for PoB's `nil`.
+
+- **L1 corpus.** `tree` lines are every string `PassiveTreeClass:ProcessStats` passes to
+  `modLib.parseMod` for the tree `0_5` nodes and their options: each stat line after the split at
+  newlines, and each combination with the following lines that PoB tries, failed ones included.
+  `fixture` lines are the non-blank custom-mod lines of the active L4 fixtures, stripped as
+  `ConfigTab` strips them; the script takes the fixture set `L4` (§2). `origin` lists the line's
+  origins in the order of the table above.
+- **L1 fields.** `mods` and `extra` are PoB's answer, ModCache included. `special_pattern` and
+  `form` come from a second parse of the line with its cache entry set aside, recorded around
+  PoB's own `parseMod` and `scan`: `form` is the `formList` value of the last outermost
+  `parseMod` call, and `special_pattern` the `specialModList` pattern when a whole-line special
+  match ended the parse (`null` otherwise). Among whole-line matches the longest pattern wins;
+  when another pattern of the same length also matches, the record gets `"order_dependent": true`
+  (none at the pin). A line whose second parse differs from PoB's answer is listed by id in
+  `summary.json` `cache_differs`: at the pin only `5% of Physical Damage from Hits taken as Damage
+  of a Random Element`, whose ModCache values are rounded to 14 significant digits.
+- **L2.** `stats` are PoB's stat lines after the split, `mods` the `modList` in `AddMod` order (the
+  `Tree:<id>` sources and the class-start mods included), and `unparsed` the stat lines whose
+  entry in `mods[i]` has no list or an `extra`.
 
 ### 8.4 Synthetic L1 lines and parser ties
 
@@ -2127,7 +2154,8 @@ between runs of the same PoB:
   dump writes `linkedId` sorted. Comparisons of pathing results must not assume PoB's tie order,
   and our engine uses a documented deterministic tie rule.
 - `scan()` in `Modules/ModParser.lua` iterates its pattern tables with `pairs()`; a line whose best
-  candidates tie on index, end index and pattern length gets whichever PoB visits first. Whether
-  any tree `0_5` stat line hits such a tie is not checked by the dump: that is a **known risk**,
-  measured by the tie capture rule of §8.4 (`tie_full`) when the L1 generators land. Until then a
-  `repro` difference in a node's `mods` is investigated as a possible tie.
+  candidates tie on index, end index and pattern length gets whichever PoB visits first. The L1
+  v0 generator (§8.3) checks `specialModList` for the lines of tree `0_5` and finds no such tie;
+  the other pattern lists are measured by the tie capture rule of §8.4 (`tie_full`) when
+  `gen_l1_synth` lands. Until then a `repro` difference in a node's `mods` is investigated as a
+  possible tie.
