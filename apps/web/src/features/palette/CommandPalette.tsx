@@ -155,7 +155,7 @@ export function CommandPalette({ onClose, onRun }: CommandPaletteProps) {
           <button
             type="button"
             tabIndex={-1}
-            aria-label="Close"
+            aria-label="Esc to close"
             className={styles.close}
             onClick={onClose}
           >
