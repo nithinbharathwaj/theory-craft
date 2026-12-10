@@ -12,3 +12,7 @@ workspace = true
 tc-core.workspace = true
 tc-moddb.workspace = true
 thiserror.workspace = true
+
+[dev-dependencies]
+insta.workspace = true
+serde_json = { workspace = true, features = ["float_roundtrip"] }

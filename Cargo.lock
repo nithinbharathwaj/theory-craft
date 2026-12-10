@@ -1205,6 +1205,8 @@ dependencies = [
 name = "tc-engine"
 version = "0.0.0"
 dependencies = [
+ "insta",
+ "serde_json",
  "tc-core",
  "tc-moddb",
  "thiserror",

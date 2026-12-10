@@ -1,8 +1,9 @@
 //! The crate's error type.
 
 use tc_core::budget::{BudgetExceeded, REQUEST_STAGE};
+use tc_core::stats::ValueKind;
 
-use crate::{ActorRef, OutFamily, OutStat, StageId};
+use crate::{ActorRef, OutFamily, StageId};
 
 /// Why a calculation stopped.
 ///
@@ -30,15 +31,19 @@ pub enum CalcError {
         /// The undeclared family.
         family: OutFamily,
     },
-    /// A stage wrote a stat that is not a number, which the [`StatStore`](crate::StatStore) does
-    /// not hold.
-    #[error("stage {stage} wrote {}, which is not a number", stat.pob_name())]
-    NotANumber {
+    /// A stage wrote a stat as a value of another Lua type than the stat's.
+    #[error("stage {stage} wrote {stat} as another Lua type than {expected:?}")]
+    WrongKind {
         /// The stage.
         stage: StageId,
-        /// The stat.
-        stat: OutStat,
+        /// PoB's key of the stat.
+        stat: &'static str,
+        /// The stat's Lua type.
+        expected: ValueKind,
     },
+    /// Projecting results to PoB's output table failed, other than by running out of budget.
+    #[error("output projection")]
+    Projection(#[source] tc_core::Error),
     /// The actor has not been added to the state.
     #[error("actor {} is not in the state", actor.name())]
     UnknownActor {
