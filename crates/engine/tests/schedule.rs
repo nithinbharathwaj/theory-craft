@@ -9,12 +9,15 @@ use tc_core::canon;
 use tc_core::model::{ActorLink, ModKind, ModName, Modifier, OutputName, VarId};
 use tc_engine::{
     ActorRef, CalcError, CheckpointId, DiagnosticKind, Envs, Hand, InvocationId, OutFamily,
-    PassEnv, PassKind, Schedule, ScheduleProblem, Scope, SkillId, Stage, StageCtx, StageId, State,
+    OutStat, PassEnv, PassKind, Schedule, ScheduleProblem, Scope, SkillId, Stage, StageCtx,
+    StageId, State,
 };
 use tc_moddb::{Precision, QueryCfg};
 
-const ORDER: OutFamily = OutFamily::new("Order");
-const LIFE: OutFamily = OutFamily::new("Life");
+const ORDER: OutStat = OutStat::Str;
+const LIFE: OutStat = OutStat::Life;
+const ATTRIBUTES: OutFamily = OutFamily::Attributes;
+const POOLS: OutFamily = OutFamily::Pools;
 
 /// A stage that runs a closure and declares `writes`.
 struct Toy<F> {
@@ -49,7 +52,7 @@ where
 
 /// A stage that appends `digit` to the player's `Order` stat, so the stat spells the run order.
 fn digit(id: &'static str, digit: f64) -> impl Stage {
-    toy(id, &[ORDER], move |ctx, _| {
+    toy(id, &[ATTRIBUTES], move |ctx, _| {
         let player = ctx.state().stats(ActorRef::Player)?;
         let order = player.get(ORDER).unwrap_or(0.0);
         ctx.set_stat(ActorRef::Player, ORDER, order * 10.0 + digit)
@@ -152,7 +155,7 @@ fn invoke_counts_occurrences_per_key_across_passes_and_skills() {
 #[test]
 fn set_stat_of_an_undeclared_family_fails_and_writes_nothing() {
     let mut budget = RequestBudget::default();
-    let stage = toy("pools", &[LIFE], |ctx, _| {
+    let stage = toy("pools", &[POOLS], |ctx, _| {
         ctx.set_stat(ActorRef::Player, LIFE, 1.0)?;
         ctx.set_stat(ActorRef::Player, ORDER, 2.0)
     });
@@ -161,7 +164,7 @@ fn set_stat_of_an_undeclared_family_fails_and_writes_nothing() {
     let err = schedule.run(&mut envs, &mut budget).unwrap_err();
     assert!(matches!(
         err,
-        CalcError::UndeclaredWrite { stage, family } if stage.name() == "pools" && family == ORDER
+        CalcError::UndeclaredWrite { stage, family } if stage.name() == "pools" && family == ATTRIBUTES
     ));
     let stats = main(&envs).stats(ActorRef::Player).unwrap();
     assert_eq!(stats.iter().collect::<Vec<_>>(), [(LIFE, 1.0)]);
@@ -251,7 +254,7 @@ fn actor_condition_reads_the_aliased_actor_a_stage_wrote() {
             &mut budget,
         )
         .unwrap();
-    let stage = toy("routing", &[LIFE], |ctx, _| {
+    let stage = toy("routing", &[POOLS], |ctx, _| {
         ctx.set_condition(ActorRef::Player, VarId::from_pob("Shocked"), true)?;
         let tagged = r##"{"#1":{"type":"ActorCondition","actor":"parent","var":"Shocked"},"flags":0,"keywordFlags":0,"name":"Life","type":"BASE","value":7}"##;
         ctx.add_mod(ActorRef::Minion, decode(tagged))?;
@@ -297,7 +300,7 @@ fn schedule_misuse_is_rejected() {
 
 #[test]
 fn identical_runs_give_identical_results() {
-    let report = toy("report", &[LIFE], |ctx, invocation| {
+    let report = toy("report", &[POOLS], |ctx, invocation| {
         let mechanic = "toy";
         ctx.diagnose(DiagnosticKind::Unsupported { mechanic })?;
         let occurrence = f64::from(invocation.occurrence.get());
@@ -426,7 +429,7 @@ fn query_reads_a_skill_mod_list_and_charges_each_mod_scanned() {
     let mut state = state(&[ActorRef::Player], &mut budget);
     let id = SkillId::new("MeleeUnarmedPlayer").unwrap();
     let skill = state.add_skill(ActorRef::Player, id, &mut budget).unwrap();
-    let stage = toy("skill", &[LIFE], move |ctx, _| {
+    let stage = toy("skill", &[POOLS], move |ctx, _| {
         ctx.add_mod(ActorRef::Player, decode(LIFE_MOD))?;
         ctx.add_mod(ActorRef::Player, decode(LIFE_MOD))?;
         let list = ctx.state().skill(&skill)?.mod_list();
@@ -445,9 +448,28 @@ fn query_reads_a_skill_mod_list_and_charges_each_mod_scanned() {
 }
 
 #[test]
+fn set_stat_of_a_flag_fails_and_writes_nothing() {
+    let mut budget = RequestBudget::default();
+    let stage = toy("pools", &[POOLS], |ctx, _| {
+        ctx.set_stat(ActorRef::Player, OutStat::ChaosInoculation, 1.0)
+    });
+    let schedule = one_pass(&[&stage], &mut budget);
+    let mut envs = envs(&[ActorRef::Player], &mut budget);
+    let err = schedule.run(&mut envs, &mut budget).unwrap_err();
+    assert!(matches!(
+        err,
+        CalcError::NotANumber { stage, stat } if stage.name() == "pools" && stat == OutStat::ChaosInoculation
+    ));
+    assert_eq!(
+        main(&envs).stats(ActorRef::Player).unwrap().iter().count(),
+        0
+    );
+}
+
+#[test]
 fn set_stat_mirrors_every_value_into_the_outputs_get_stat_reads() {
     let mut budget = RequestBudget::default();
-    let stage = toy("pools", &[LIFE, ORDER], |ctx, _| {
+    let stage = toy("pools", &[POOLS, ATTRIBUTES], |ctx, _| {
         for (stat, value) in [(LIFE, 1.0), (ORDER, 2.0), (LIFE, 3.0)] {
             ctx.set_stat(ActorRef::Player, stat, value)?;
         }
@@ -455,9 +477,9 @@ fn set_stat_mirrors_every_value_into_the_outputs_get_stat_reads() {
         let stats: Vec<_> = ctx.state().stats(ActorRef::Player)?.iter().collect();
         let cfg = QueryCfg::default();
         for (stat, value) in stats {
-            let name = OutputName::from_pob(stat.name());
+            let name = OutputName::from_pob(stat.pob_name());
             let mirrored = ctx.query(|world, _| world.stat(store, &name, &cfg))?;
-            assert_eq!(mirrored.to_bits(), value.to_bits(), "{stat}");
+            assert_eq!(mirrored.to_bits(), value.to_bits(), "{stat:?}");
         }
         Ok(())
     });
@@ -469,7 +491,7 @@ fn set_stat_mirrors_every_value_into_the_outputs_get_stat_reads() {
         .unwrap()
         .iter()
         .collect();
-    assert_eq!(stats, [(LIFE, 3.0), (ORDER, 2.0)]);
+    assert_eq!(stats, [(ORDER, 2.0), (LIFE, 3.0)]);
 }
 
 #[test]

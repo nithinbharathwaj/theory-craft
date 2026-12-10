@@ -6,9 +6,10 @@
 
 use tc_core::budget::{BudgetedVec, RequestBudget};
 use tc_core::model::{ActorLink, OutputName};
+use tc_core::stats::OutStat;
 use tc_moddb::{ActorId, Precision, StoreClass, StoreId, World};
 
-use crate::{ActorRef, CalcError, Diagnostic, OutFamily, SkillId, SkillRef, StatStore};
+use crate::{ActorRef, CalcError, Diagnostic, SkillId, SkillRef, StatStore};
 
 /// One actor: its handle in the world, its main ModDb and its results.
 #[derive(Debug)]
@@ -205,12 +206,12 @@ impl State {
     }
 
     /// Sets `actor`'s `stat` in its [`StatStore`] and mirrors it into the world's outputs, keyed
-    /// by the family's name, for `GetStat` tags. A failed write ends the request, so a stat
+    /// by the stat's [`OutputName`], for `GetStat` tags. A failed write ends the request, so a stat
     /// written to one of the two and not the other is never read.
     pub(crate) fn set_stat(
         &mut self,
         actor: ActorRef,
-        stat: OutFamily,
+        stat: OutStat,
         value: f64,
         budget: &mut RequestBudget,
     ) -> Result<(), CalcError> {
@@ -219,7 +220,7 @@ impl State {
             .iter_mut()
             .find(|entry| entry.actor == actor)
             .ok_or(CalcError::UnknownActor { actor })?;
-        let output = OutputName::from_pob(stat.name());
+        let output = OutputName::from(stat);
         if entry.stats.get(stat).is_none() {
             budget.reserve_bytes(output.heap_bytes())?;
         }
