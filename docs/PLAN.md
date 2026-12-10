@@ -348,7 +348,7 @@ all in place.
 - **Note:** three runs of the generator were byte-identical; `repro --producer gen_numerics` itself
   is proven in M0-11, once the checker exists.
 
-### M0-15 · Numerics B: Lua primitives in Rust and conformance
+### M0-15 · Numerics B: Lua primitives in Rust and conformance · **Done** (#TBD)
 
 - **Deps:** impl M0-14, M0-06. **Size:** M.
 - **Scope:**

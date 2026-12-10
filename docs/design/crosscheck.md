@@ -991,8 +991,11 @@ Further lines in the same file, for example:
 - Infinite results match in sign.
 - A NaN result matches if the actual result is NaN. Payload and sign are not contractual.
 - Non-`f64` results are exact.
-- Approved finite exceptions live in `numerics-exceptions.toml`. Each entry gives a `fn`, a measured
-  `max_ulps`, a corpus range and the issue that approved it.
+- Approved finite exceptions live in `numerics-exceptions.toml` (schema `numerics-exceptions.v1`),
+  as `[[exception]]` entries with exactly these fields, all required: `fn`, a measured `max_ulps`,
+  the corpus range `first` and `last` (case ids, inclusive, compared as strings), a `reason` that
+  states the measurement, and the `issue` that approved it. An entry covers only finite, non-zero
+  results of one sign; every other result stays exact. The file has no entries at 0ed218c5.
 
 **Corpus layout** (`harness/lua/gen_numerics.lua`, `cargo xtask harness run gen_numerics`).
 
@@ -1995,6 +1998,19 @@ Until then the producing task proves its records with a separate, non-gating acc
 (`cargo xtask crosscheck run --kind <k>` in `ci`), and the gate does not select them. When a kind
 joins or leaves BASE's `kinds.toml`, the next gate run lists the records it brings in or takes out
 as scope changes (§9.6), which need an inventory approval.
+
+For `l0-numerics` that check is `cargo xtask crosscheck run --kind l0-numerics`, after
+`cargo xtask harness run gen_numerics`. It scores every case under the contract of §8.1 and prints
+one line per `fn`: cases, bit-exact, excepted, the largest ULP distance and the failed ids. A `fn`
+without an implementation is listed as unimplemented, and only a failed case fails the run. At
+0ed218c5 every primitive is bit-exact on the corpus. Two of them needed PoB's own code paths:
+
+- `math.log` and `^`/`math.pow` call the C library, which in the image is musl 1.2.4 with Arm's
+  optimized-routines `log`, `log2` and `pow`. `pob_math` ports those; the `libm` crate's fdlibm
+  versions differed by up to 2 ULPs on about 6% of the `pow` cases.
+- `string.format`'s `%.Nf` in the image's LuaJIT prints a number below about 2^-509 from limbs
+  that its decimal conversion overwrote, not as `0`: `%.0f` of the smallest subnormal is
+  `906459072`. Upstream LuaJIT later guards this case; `pob_math` follows the image.
 
 | Eval kind | Joins the protected inventory |
 |---|---|
