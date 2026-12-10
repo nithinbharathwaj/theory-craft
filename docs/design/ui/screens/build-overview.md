@@ -24,7 +24,7 @@ build's identity, the stats sidebar and the diagnostics.
    4. **Coming next**: what this early version does not do yet (new builds and imports alike).
 
 The overview does not repeat the KPI tiles on wide and medium layouts, where the sidebar shows
-them; on narrow layouts, where the sidebar is a sheet, a **Pools** tile comes second.
+them; below 1024px, where Stats is a collapsed disclosure above the bento, a **Pools** tile carries the KPIs and comes second.
 
 ## Layout
 

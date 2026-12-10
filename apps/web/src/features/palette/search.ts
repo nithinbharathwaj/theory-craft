@@ -70,6 +70,10 @@ function limit(group: PaletteGroupName, query: string): number {
   return SHORT_QUERY_LIMIT;
 }
 
+/**
+ * Filter and rank `items` by `rawQuery`, grouped in the fixed group order.
+ * An empty query keeps input order. Each group is capped.
+ */
 export function searchPalette(items: readonly PaletteItem[], rawQuery: string): PaletteGroup[] {
   const query = rawQuery.trim();
   return GROUP_ORDER.flatMap((name) => {

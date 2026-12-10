@@ -13,10 +13,15 @@ export interface CountUp {
   readonly cancel: () => void;
 }
 
+/** Ease-out curve from 0 to 1 over `t` in 0..1; 1 for `t` at or past 1. */
 export function glide(t: number): number {
   return t >= 1 ? 1 : 1 - 2 ** (-10 * t);
 }
 
+/**
+ * Animate `element`'s text from `from` to `to` and return a handle to read or cancel it.
+ * Finishes at once when the values match or the duration is 0.
+ */
 export function countUp(
   element: HTMLElement,
   from: number,
@@ -81,6 +86,7 @@ export interface CountUpOptions {
   readonly deps?: CountUpDeps;
 }
 
+/** Return a ref whose element counts up to `value` on change. `formatKey` restarts it when the format changes. */
 export function useCountUp<E extends HTMLElement>(
   value: number,
   format: Format,

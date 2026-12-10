@@ -1,5 +1,6 @@
 import type { ArtSubject, ClassArt } from "./manifest.ts";
 
+/** Add a `prefetch` link for each subject's card image, once per URL. Uses the 480px width on high-DPI screens, else 320px. */
 export function prefetchCards(
   art: ClassArt,
   subjects: readonly ArtSubject[],

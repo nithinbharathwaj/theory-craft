@@ -188,6 +188,7 @@ Depends on 8 and 10.
   double-click to advance, the summary card, Create with its busy and failure states, the toast,
   focus on each step's `h1`.
 - **Screenshots and e2e:** every row of new-build.md's tables, in both suites.
+- **Shipped as two PRs:** the step views and their rules, then the routed flow.
 - **Size:** about 900 lines.
 
 ### 12. Stats sidebar 2.1
@@ -242,6 +243,14 @@ Depends on all of the above.
   throttle, hovering across the class grid for 5 seconds with the aurora running: no dropped
   frames on a mid-range laptop and no long Paint or Layerize tasks (see
   [the budget](tokens.md#performance-budget)).
+- **CI:** the `web-art` job caches the art (keyed on `art.lock.json`), runs `pnpm art`, then
+  `e2e/art.spec.ts` with `TC_EXPECT_ART=1`.
+- **`pnpm perf:hover`** (in `apps/web`) records the same hover check headlessly in Chromium
+  (1440×900, 4× CPU throttle, 5s). Start a server first: `pnpm build && pnpm preview`. It reports
+  dropped frames and Paint and Layerize tasks over 8 ms (long tasks). Exit codes: 0 within budget,
+  1 over budget, 2 no frames recorded.
+- **Result:** headless runs report dropped frames. They come from the two backdrop-blur strips
+  (top bar and status bar) under CPU compositing. The manual GPU check is still pending.
 - **Size:** about 400 lines plus baselines.
 
 ## Order at a glance

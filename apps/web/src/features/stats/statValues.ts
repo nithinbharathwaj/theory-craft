@@ -12,6 +12,7 @@ export interface ShownStat {
   readonly warning: string | undefined;
 }
 
+/** Format a stat row, or return `undefined` when it is not shown. */
 export function shownStat(def: StatRowDef, output: Output): ShownStat | undefined {
   const raw = output[def.stat];
   if (raw === undefined || !isShown(def, output)) return undefined;
@@ -35,6 +36,7 @@ export interface ShownResistance {
   readonly cap: number | undefined;
 }
 
+/** Format a resistance row with its over-cap value and cap, or return `undefined` when the stat is absent. */
 export function shownResistance(
   def: ResistanceRowDef,
   output: Output,
@@ -57,11 +59,13 @@ export function shownResistance(
   };
 }
 
+/** Format a KPI as a whole number, typeset. */
 export function formatKpi(value: number): string {
   const formatted = formatStat({ fmt: "d" }, value);
   return formatted === undefined ? NOT_CALCULATED : typeset(formatted.value);
 }
 
+/** Format the KPI `key` of `output`, or the not-calculated placeholder when it is absent. */
 export function kpiValue(output: Output, key: NumericOutputKey): string {
   const raw = output[key];
   return raw === undefined ? NOT_CALCULATED : formatKpi(raw);

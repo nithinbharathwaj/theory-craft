@@ -8,6 +8,7 @@ export type KpiHistory = Readonly<Partial<Record<KpiKey, readonly number[]>>>;
 
 export const HISTORY_LIMIT = 12;
 
+/** Append each finite KPI value of `output`, keeping the last `HISTORY_LIMIT` per KPI. */
 export function appendHistory(history: KpiHistory, output: Output): KpiHistory {
   const next: Partial<Record<KpiKey, readonly number[]>> = { ...history };
   for (const key of KPI_KEYS) {
@@ -20,6 +21,7 @@ export function appendHistory(history: KpiHistory, output: Output): KpiHistory {
 
 export const BUILD_HISTORY_LIMIT = 20;
 
+/** Append `output` to a build's history and mark the build most recent; drop the oldest builds past `BUILD_HISTORY_LIMIT`. */
 export function recordHistory(
   histories: ReadonlyMap<string, KpiHistory>,
   buildId: string,
