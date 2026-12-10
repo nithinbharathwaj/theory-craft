@@ -1144,7 +1144,9 @@ name = "tc-cli"
 version = "0.0.0"
 dependencies = [
  "serde_json",
+ "tc-core",
  "tc-crosscheck",
+ "tc-data",
  "tc-modparser",
 ]
 
@@ -1169,6 +1171,7 @@ dependencies = [
  "serde_json",
  "sha2",
  "tc-core",
+ "tc-data",
  "tc-modparser",
  "thiserror",
  "toml",

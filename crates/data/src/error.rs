@@ -113,6 +113,9 @@ pub enum RecordProblem {
     /// A node id that is not above the previous record's.
     #[error("node ids are not ascending")]
     NodeOrder,
+    /// An oracle parse line that is not above the previous record's, by bytes.
+    #[error("oracle lines are not ascending")]
+    LineOrder,
     /// A mod table that is not a valid mod.
     #[error("invalid mod")]
     Mod(#[source] tc_core::Error),

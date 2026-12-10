@@ -1,0 +1,216 @@
+//! The oracle parse table and [`OracleModSource`], the [`ModSource`] that answers from it
+//! (ADR-0001 §8, ADR-0002 §5).
+
+use tc_core::{ModSource, ParseResult, RequestBudget};
+
+use crate::read::{At, Problem};
+
+/// PoB's own answer for every mod line in the oracle parse table, looked up by exact line.
+///
+/// The table holds what `modLib.parseMod` returned for each line, `extra` included, so a line PoB
+/// parses only in part, or not at all, is still answered: its [`ParseResult`] carries PoB's
+/// `mods` (`None` when PoB returned no list) and `extra`, and turning that into a diagnostic is
+/// the caller's job. Only a line the table does not hold has no answer:
+/// [`lookup`](Self::lookup) gives [`UnsupportedLine`], and [`ModSource::parse`] gives `Ok(None)`.
+///
+/// ```
+/// use tc_core::{ModSource, RequestBudget};
+/// use tc_data::{OracleModSource, UnsupportedLine};
+///
+/// let oracle = OracleModSource::default();
+/// assert_eq!(oracle.lookup("+5 to Strength"), Err(UnsupportedLine));
+/// let answer = oracle.parse("+5 to Strength", &mut RequestBudget::default())?;
+/// assert_eq!(answer, None);
+/// # Ok::<(), tc_core::Error>(())
+/// ```
+#[derive(Clone, Debug, Default)]
+pub struct OracleModSource {
+    /// Ascending by line, without repeats.
+    entries: Box<[(Box<str>, ParseResult)]>,
+}
+
+/// The diagnostic for a mod line the oracle parse table holds no answer for.
+///
+/// It carries no line text: the caller holds the line it asked for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
+#[error("the mod line is not in the oracle parse table")]
+pub struct UnsupportedLine;
+
+impl OracleModSource {
+    /// The table built from entries that ascend strictly by line.
+    pub(crate) fn from_sorted(entries: Vec<(Box<str>, ParseResult)>) -> Self {
+        debug_assert!(entries.is_sorted_by(|(a, _), (b, _)| a < b));
+        Self {
+            entries: entries.into_boxed_slice(),
+        }
+    }
+
+    /// Reads one record of the oracle parse file: the `line`, and PoB's `mods` and `extra` for it,
+    /// each absent when PoB returned nil.
+    pub(crate) fn read_entry(at: &At<'_>) -> Result<(Box<str>, ParseResult), Problem> {
+        let line = at.field("line")?.text()?;
+        let mods = at
+            .opt_field("mods")?
+            .map(|mods| mods.list(At::modifier))
+            .transpose()?
+            .map(Vec::from);
+        let extra = at
+            .opt_field("extra")?
+            .map(|extra| extra.text())
+            .transpose()?;
+        Ok((line, ParseResult { mods, extra }))
+    }
+
+    /// PoB's answer for exactly `line`.
+    ///
+    /// # Errors
+    ///
+    /// [`UnsupportedLine`] when the table does not hold `line`.
+    pub fn lookup(&self, line: &str) -> Result<&ParseResult, UnsupportedLine> {
+        let index = self
+            .entries
+            .binary_search_by(|(known, _)| (**known).cmp(line))
+            .map_err(|_| UnsupportedLine)?;
+        self.entries
+            .get(index)
+            .map(|(_, result)| result)
+            .ok_or(UnsupportedLine)
+    }
+
+    /// How many lines the table answers.
+    #[must_use]
+    pub fn len(&self) -> usize {
+        self.entries.len()
+    }
+
+    /// Whether the table answers no line.
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.entries.is_empty()
+    }
+}
+
+impl ModSource for OracleModSource {
+    /// A copy of [`lookup`](OracleModSource::lookup)'s answer; `Ok(None)` for an
+    /// [`UnsupportedLine`]. Never fails.
+    fn parse(
+        &self,
+        line: &str,
+        _budget: &mut RequestBudget,
+    ) -> Result<Option<ParseResult>, tc_core::Error> {
+        Ok(self.lookup(line).ok().cloned())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use tc_core::canon;
+    use tc_core::model::Modifier;
+
+    use super::*;
+    use crate::error::RecordProblem;
+
+    const LIFE: &str = r#"{"flags":0,"keywordFlags":0,"name":"Life","type":"BASE","value":10}"#;
+
+    fn entry(text: &str) -> Result<(Box<str>, ParseResult), Problem> {
+        OracleModSource::read_entry(&At::root(&canon::decode(text.as_bytes()).unwrap()))
+    }
+
+    fn answer(mods: Option<&[&str]>, extra: Option<&str>) -> ParseResult {
+        let modifier =
+            |text: &str| Modifier::try_from(&canon::decode(text.as_bytes()).unwrap()).unwrap();
+        ParseResult {
+            mods: mods.map(|mods| mods.iter().map(|text| modifier(text)).collect()),
+            extra: extra.map(Box::from),
+        }
+    }
+
+    fn oracle() -> OracleModSource {
+        OracleModSource::from_sorted(vec![
+            ("+10 to Life".into(), answer(Some(&[LIFE]), None)),
+            ("Gain Rage".into(), answer(None, Some("Gain Rage "))),
+            (
+                "Life, and more".into(),
+                answer(Some(&[]), Some(", and more")),
+            ),
+        ])
+    }
+
+    #[test]
+    fn read_entry_keeps_pob_answer_for_parsed_partial_and_unmatched_lines() {
+        let cases = [
+            (
+                format!(r#"{{"line":"+10 to Life","mods":[{LIFE}]}}"#),
+                answer(Some(&[LIFE]), None),
+            ),
+            (
+                r#"{"extra":", and more","line":"x","mods":{"$t":"empty"}}"#.to_owned(),
+                answer(Some(&[]), Some(", and more")),
+            ),
+            (
+                r#"{"extra":"x ","line":"x"}"#.to_owned(),
+                answer(None, Some("x ")),
+            ),
+            (r#"{"line":"x"}"#.to_owned(), answer(None, None)),
+        ];
+        for (text, want) in cases {
+            assert_eq!(entry(&text).unwrap().1, want, "{text}");
+        }
+    }
+
+    #[test]
+    fn read_entry_not_of_the_record_shape_is_an_error_at_its_path() {
+        let cases = [
+            (r#"{"mods":{"$t":"empty"}}"#, "/line missing field"),
+            (r#"{"line":1}"#, "/line wrong value type"),
+            (r#"{"extra":true,"line":"x"}"#, "/extra wrong value type"),
+            (
+                r#"{"line":"x","mods":[{"name":"Life"}]}"#,
+                "/mods/#1 invalid mod",
+            ),
+            (r#"["x"]"#, " wrong value type"),
+        ];
+        for (text, want) in cases {
+            let Problem { path, problem } = entry(text).unwrap_err();
+            assert_eq!(format!("{path} {problem}"), want, "{text}");
+            if want.ends_with("invalid mod") {
+                assert!(matches!(problem, RecordProblem::Mod(_)), "{text}");
+            }
+        }
+    }
+
+    #[test]
+    fn lookup_known_line_gives_pob_answer_even_when_pob_did_not_parse_it() {
+        let oracle = oracle();
+        assert_eq!(
+            oracle.lookup("+10 to Life"),
+            Ok(&answer(Some(&[LIFE]), None))
+        );
+        assert_eq!(
+            oracle.lookup("Gain Rage"),
+            Ok(&answer(None, Some("Gain Rage ")))
+        );
+        assert_eq!(
+            oracle.lookup("Life, and more"),
+            Ok(&answer(Some(&[]), Some(", and more")))
+        );
+        assert_eq!(oracle.len(), 3);
+    }
+
+    #[test]
+    fn lookup_line_not_in_the_table_is_unsupported() {
+        let oracle = oracle();
+        for line in ["", "+10 to life", "+10 to Life ", "Gain Rage\n", "zzz"] {
+            assert_eq!(oracle.lookup(line), Err(UnsupportedLine), "{line:?}");
+        }
+    }
+
+    #[test]
+    fn parse_answers_known_lines_and_gives_none_for_unsupported_ones() {
+        let oracle = oracle();
+        let mut budget = RequestBudget::default();
+        let parsed = oracle.parse("Gain Rage", &mut budget).unwrap();
+        assert_eq!(parsed, Some(answer(None, Some("Gain Rage "))));
+        assert_eq!(oracle.parse("Gain rage", &mut budget).unwrap(), None);
+    }
+}

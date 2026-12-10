@@ -9,6 +9,7 @@ use tc_modparser as _;
 pub mod attribution;
 pub mod baseline;
 pub mod compare;
+pub mod data;
 pub mod driver;
 pub mod inventory;
 pub mod numerics;
@@ -71,6 +72,9 @@ pub enum Error {
     /// A tolerance document, or a comparison under it, is rejected.
     #[error(transparent)]
     Config(#[from] tolerance::ConfigError),
+    /// The game data does not load.
+    #[error("game data does not load: {0}")]
+    Data(#[from] tc_data::Error),
     /// A file system operation failed.
     #[error("{context}: {source}")]
     Io {

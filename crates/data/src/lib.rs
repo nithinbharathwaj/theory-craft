@@ -7,8 +7,8 @@
 //!
 //! Each file holds canon documents (`docs/design/crosscheck.md` §3), one record per line. Nodes
 //! and classes load into typed values, with every node mod converted to a
-//! [`Modifier`](tc_core::model::Modifier); the other tables stay canon values until a consumer
-//! needs them typed.
+//! [`Modifier`](tc_core::model::Modifier), and the oracle parse table loads into
+//! [`OracleModSource`]; the other tables stay canon values until a consumer needs them typed.
 
 #![deny(clippy::indexing_slicing)]
 
@@ -17,6 +17,7 @@ mod error;
 mod game_data;
 mod manifest;
 mod node;
+mod oracle;
 mod read;
 
 pub use class::{Ascendancy, Attributes, Class};
@@ -24,3 +25,4 @@ pub use error::{Counted, Error, ManifestProblem, RecordProblem};
 pub use game_data::GameData;
 pub use manifest::{Counts, FileEntry, FileName, MAX_MANIFEST_BYTES, Manifest, SCHEMA};
 pub use node::{NODE_MOD_PATHS, Node, NodeId, NodeKind, NodeOption, NodeOptions};
+pub use oracle::{OracleModSource, UnsupportedLine};
