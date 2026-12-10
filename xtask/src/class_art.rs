@@ -112,7 +112,8 @@ fn build(root: &Path) -> Result<(String, BTreeMap<String, Vec<u8>>)> {
             .with_context(|| format!("{TREE} has no layer for {}", item.art))?;
         let image = array.decode(*layer)?;
         let at = focus.get(&item.art).copied().unwrap_or(Focus::CENTRE);
-        for (variant, bytes) in render(&image, at)? {
+        let rendered = render(&image, at).with_context(|| format!("rendering {}", item.key))?;
+        for (variant, bytes) in rendered {
             images.push(Image::new(item, variant, bytes));
         }
     }
@@ -445,13 +446,15 @@ mod tests {
 
     const COMMIT: &str = "0ed218c5477844352ee8b1465ae895a64245a6e1";
 
-    fn lock(files: &str, focus: &str) -> ArtLock {
+    fn lock_json(files: &str, decoded: &str, focus: &str) -> String {
         let pob = format!(
             r#"{{"repo":"PathOfBuildingCommunity/PathOfBuilding-PoE2","commit":"{COMMIT}","treeVersion":"0_5"}}"#
         );
-        let json =
-            format!(r#"{{"pob":{pob},"files":[{files}],"decoded":{{}},"focus":{{{focus}}}}}"#);
-        serde_json::from_str(&json).unwrap()
+        format!(r#"{{"pob":{pob},"files":[{files}],"decoded":{{{decoded}}},"focus":{{{focus}}}}}"#)
+    }
+
+    fn lock(files: &str, focus: &str) -> ArtLock {
+        serde_json::from_str(&lock_json(files, "", focus)).unwrap()
     }
 
     fn locked(path: &str, bytes: &[u8]) -> String {
@@ -628,5 +631,76 @@ mod tests {
             ..lock("", "").pob
         };
         assert!(items(root, &other).is_err());
+    }
+
+    /// A repository root with the lock, cached inputs and class data for two items: a texture
+    /// array whose every BC7 block is opaque mode 0, and layers 1 and 2 in `tree.json`.
+    fn repo() -> tempfile::TempDir {
+        let root = tempfile::tempdir().unwrap();
+        let mkdir = |path: &str| {
+            let dir = root.path().join(path);
+            fs::create_dir_all(&dir).unwrap();
+            dir
+        };
+        let mut dds = vec![0xff; 148 + 35 * 3_004_560];
+        dds[..148].fill(0);
+        for (offset, value) in [
+            (0, u32::from_le_bytes(*b"DDS ")),
+            (84, u32::from_le_bytes(*b"DX10")),
+            (128, 98),
+            (132, 3),
+            (12, 1500),
+            (16, 1500),
+            (28, 11),
+            (140, 35),
+        ] {
+            dds[offset..offset + 4].copy_from_slice(&value.to_le_bytes());
+        }
+        let zst = ruzstd::encoding::compress_to_vec(
+            dds.as_slice(),
+            ruzstd::encoding::CompressionLevel::Fastest,
+        );
+        let tree =
+            format!(r#"{{"ddsCoords":{{"{ARRAY}":{{"ClassesWitch":1,"ClassesInfernalist":2}}}}}}"#);
+        let cache = mkdir(".cache/pob-art/0ed218c5");
+        fs::write(cache.join(ARRAY), &zst).unwrap();
+        fs::write(cache.join(TREE), &tree).unwrap();
+        let files = format!("{},{}", locked(TREE, tree.as_bytes()), locked(ARRAY, &zst));
+        let decoded = format!(
+            r#""{}":"{}""#,
+            ARRAY.trim_end_matches(".zst"),
+            sha256_hex(&dds)
+        );
+        let lock = lock_json(&files, &decoded, "");
+        fs::write(mkdir("apps/web").join("art.lock.json"), lock).unwrap();
+        let data = mkdir("data/pob-0ed218c5");
+        let manifest = format!(
+            r#"{{"pob_commit":"{COMMIT}","tree_version":"0_5","files":[{{"name":"classes","path":"classes.json"}}]}}"#
+        );
+        fs::write(data.join(MANIFEST), manifest).unwrap();
+        let classes = r##"{"classes":{"#1":{"name":"Witch","background":{"image":"ClassesWitch"},
+            "ascendancies":{"#0":{"name":"None"},"#1":{"internalId":"Witch1","name":"Infernalist",
+            "background":{"image":"ClassesInfernalist"}}}}}}"##;
+        fs::write(data.join("classes.json"), classes).unwrap();
+        root
+    }
+
+    #[test]
+    fn run_builds_the_directory_and_check_fails_once_a_byte_changes() {
+        let root = repo();
+        run(root.path(), &[]).unwrap();
+        run(root.path(), &["--check"]).unwrap();
+        let dir = root.path().join(OUT).join("pob-0ed218c5");
+        let built = read_dir(&dir).unwrap();
+        assert_eq!(built.len(), 10);
+        let manifest: Value = serde_json::from_slice(&built[MANIFEST]).unwrap();
+        let card = manifest["items"]["ascendancy:Witch1"]["card"]["480"]
+            .as_str()
+            .unwrap();
+        assert!(card.starts_with("infernalist-card-480."), "{card}");
+        let mut bytes = built[card].clone();
+        bytes[20] ^= 1;
+        fs::write(dir.join(card), bytes).unwrap();
+        assert!(run(root.path(), &["--check"]).is_err());
     }
 }

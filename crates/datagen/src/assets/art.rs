@@ -2,7 +2,7 @@
 //! card and medallion WebPs (`docs/design/ui/class-art.md`, What the build makes).
 
 use image::imageops::{self, FilterType};
-use image::{DynamicImage, RgbaImage};
+use image::{DynamicImage, GenericImageView, RgbaImage};
 use image_webp::{ColorType, EncoderParams, WebPEncoder};
 
 use super::texture::LAYER_SIDE;
@@ -12,6 +12,9 @@ const CARD_CROP: (u32, u32) = (900, 1080);
 const MEDALLION_CROP: u32 = 760;
 /// How far above the focal point the medallion is centred, so it frames the upper body.
 const MEDALLION_RAISE: u32 = 90;
+/// The lowest alpha a card crop may hold. BC7 leaves alpha 254 inside the illustrations; a crop
+/// that leaves the round illustration reaches its anti-aliased edge and then 0.
+const CARD_MIN_ALPHA: u8 = 250;
 const CARD_QUALITY: u8 = 76;
 const MEDALLION_QUALITY: u8 = 80;
 
@@ -147,6 +150,7 @@ impl Rect {
 ///
 /// # Errors
 ///
+/// [`Error::CardNotOpaque`] when the card crop has a pixel that is not opaque, and
 /// [`Error::Encode`] when the WebP encoder fails.
 pub fn render(layer: &RgbaImage, focus: Focus) -> Result<Vec<(Variant, Vec<u8>)>, Error> {
     Variant::ALL
@@ -154,6 +158,16 @@ pub fn render(layer: &RgbaImage, focus: Focus) -> Result<Vec<(Variant, Vec<u8>)>
         .map(|variant| {
             let rect = Rect::crop(variant.kind, focus);
             let crop = imageops::crop_imm(layer, rect.x, rect.y, rect.width, rect.height);
+            if variant.kind == Kind::Card
+                && crop
+                    .pixels()
+                    .any(|(_, _, pixel)| pixel.0[3] < CARD_MIN_ALPHA)
+            {
+                return Err(Error::CardNotOpaque {
+                    x: focus.x,
+                    y: focus.y,
+                });
+            }
             let mut image = imageops::resize(
                 &*crop,
                 variant.width,
@@ -257,6 +271,20 @@ mod tests {
         for (x, y) in [(1501, 0), (0, 1501)] {
             assert!(matches!(Focus::new(x, y), Err(Error::Focus { .. })));
         }
+    }
+
+    #[test]
+    fn render_card_crop_with_a_translucent_pixel_is_an_error() {
+        let mut layer = RgbaImage::from_pixel(LAYER_SIDE, LAYER_SIDE, image::Rgba([9, 9, 9, 255]));
+        layer.put_pixel(0, 0, image::Rgba([9, 9, 9, CARD_MIN_ALPHA - 1]));
+        layer.put_pixel(750, 750, image::Rgba([9, 9, 9, 254]));
+        let corner = Focus::new(0, 0).unwrap();
+        let err = render(&layer, corner).unwrap_err();
+        assert!(
+            matches!(err, Error::CardNotOpaque { x: 0, y: 0 }),
+            "{err:?}"
+        );
+        assert!(render(&layer, Focus::CENTRE).is_ok());
     }
 
     #[test]
