@@ -593,7 +593,7 @@ M0-16 is independent.
     `|k| ≤ 2^30`, at most 64 terms) so that every partial sum in every order is exact;
   - a criterion bench exists.
 
-### M1-08 · ModDb B: tag evaluation (M1 tags) · **Done** (#TBD)
+### M1-08 · ModDb B: tag evaluation (M1 tags) · **Done** (#95–#97)
 
 - **Deps:** impl M1-07; gate M1-06. **Size:** M.
 - **Scope:** Condition, ActorCondition, Multiplier (limit, limitTotal, div, base, actor),
