@@ -1,6 +1,6 @@
 //! The `Stage` trait and the context a stage runs in (ADR-0001 §5).
 
-use tc_core::budget::{Counter, RequestBudget};
+use tc_core::budget::{BudgetLimits, Counter, RequestBudget};
 use tc_core::model::{Modifier, VarId};
 use tc_moddb::World;
 
@@ -76,7 +76,11 @@ impl<'a> StageCtx<'a> {
 
     /// Runs ModDb queries on any store of the state, such as an actor's
     /// [`mod_db`](State::mod_db) or a skill's [`mod_list`](crate::SkillState::mod_list). Each
-    /// query takes the budget and charges every mod it scans.
+    /// query takes the budget it is handed and charges every mod it scans.
+    ///
+    /// That budget is a meter scoped to the call: it holds only what is left of the request's
+    /// `ModEvals`, names this stage, and has nothing of any other counter, so a query can spend
+    /// mod evaluations and nothing else. What it spent is then charged to the request.
     ///
     /// # Errors
     ///
@@ -85,17 +89,31 @@ impl<'a> StageCtx<'a> {
         &mut self,
         query: impl FnOnce(&World, &mut RequestBudget) -> Result<T, tc_moddb::Error>,
     ) -> Result<T, CalcError> {
-        let result = query(self.state.world(), self.budget);
+        let evals = self.budget.remaining(Counter::ModEvals);
+        let none = [Counter::ScheduleSteps, Counter::Iterations, Counter::Memory];
+        let limits = none
+            .into_iter()
+            .fold(BudgetLimits::default(), |limits, counter| {
+                limits.with(counter, 0)
+            })
+            .with(Counter::ModEvals, evals);
+        let mut meter = RequestBudget::new(limits);
+        meter.enter_stage(self.budget.stage());
+        let result = query(self.state.world(), &mut meter);
+        let used = usize::try_from(meter.used(Counter::ModEvals)).unwrap_or(usize::MAX);
+        self.budget.charge_iter(Counter::ModEvals, used)?;
         self.in_stage(result)
     }
 
-    /// Appends `modifier` to `actor`'s main ModDb.
+    /// Appends `modifier` to `actor`'s main ModDb, reserving its own heap
+    /// ([`Modifier::heap_bytes`]) and its slot first.
     ///
     /// # Errors
     ///
     /// [`CalcError::BudgetExceeded`]; [`CalcError::UnknownActor`].
     pub fn add_mod(&mut self, actor: ActorRef, modifier: Modifier) -> Result<(), CalcError> {
         let store = self.state.mod_db(actor)?;
+        self.budget.reserve_bytes(modifier.heap_bytes())?;
         let added = self.state.world_mut().add_mod(store, modifier, self.budget);
         self.in_stage(added)
     }
