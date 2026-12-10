@@ -1,0 +1,84 @@
+.shell {
+  display: grid;
+  grid-template-rows: var(--tc-size-topbar) 1fr var(--tc-size-statusbar);
+  min-height: 100vh;
+  background: var(--tc-effect-vignette), var(--tc-color-surface-base);
+}
+
+.skipLink {
+  position: absolute;
+  top: var(--tc-space-2);
+  left: var(--tc-space-2);
+  z-index: var(--tc-zIndex-skipLink);
+  padding: var(--tc-space-2) var(--tc-space-3);
+  background: var(--tc-color-surface-overlay);
+  transform: translateY(-200%);
+}
+
+.skipLink:focus-visible {
+  transform: none;
+}
+
+.topbar {
+  position: sticky;
+  top: 0;
+  z-index: var(--tc-zIndex-topbar);
+  display: flex;
+  align-items: center;
+  gap: var(--tc-space-6);
+  padding: 0 var(--tc-space-6);
+  background: var(--tc-color-surface-base);
+  border-bottom: var(--tc-borderWidth-hairline) solid var(--tc-color-border-subtle);
+}
+
+.wordmark {
+  font-family: var(--tc-font-family-display), "Cinzel Fallback";
+  font-size: var(--tc-font-size-xl);
+  font-weight: var(--tc-font-weight-semibold);
+  letter-spacing: var(--tc-font-letterSpacing-display);
+  color: var(--tc-color-text-accent);
+  text-decoration: none;
+}
+
+.main {
+  min-width: 0;
+}
+
+.main:focus {
+  outline: none;
+}
+
+.statusbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--tc-space-4);
+  padding: 0 var(--tc-space-4);
+  background: var(--tc-color-surface-base);
+  border-top: var(--tc-borderWidth-hairline) solid var(--tc-color-border-subtle);
+}
+
+.status {
+  display: flex;
+  align-items: center;
+  gap: var(--tc-space-3);
+}
+
+.links {
+  display: flex;
+  gap: var(--tc-space-4);
+}
+
+.links a {
+  color: var(--tc-color-text-muted);
+}
+
+@media (forced-colors: active) {
+  .topbar {
+    border-bottom-color: CanvasText;
+  }
+
+  .statusbar {
+    border-top-color: CanvasText;
+  }
+}

@@ -1,0 +1,9 @@
+.link {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--tc-space-1);
+}
+
+.icon {
+  flex: none;
+}
