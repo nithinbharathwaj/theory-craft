@@ -83,7 +83,8 @@ jobs:
     timeout-minutes: 45
     permissions: {}
     environment: >-
-      ${{ contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'),
+      ${{ github.event.pull_request.head.repo.full_name == github.repository
+      && contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'),
       github.event.pull_request.author_association) && 'gate-trusted' || 'gate-external' }}
     outputs:
       artifact-id: ${{ steps.upload.outputs.artifact-id }}
@@ -136,6 +137,10 @@ jobs:
         with:
           artifact-ids: ${{ needs.plan.outputs.artifact-id }}
           path: ${{ runner.temp }}/plan/
+      - name: Check the artifact id from build-candidate
+        env:
+          ARTIFACT_ID: ${{ needs.build-candidate.outputs.artifact-id }}
+        run: '[[ "$ARTIFACT_ID" =~ ^[0-9]+$ ]]'
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           artifact-ids: ${{ needs.build-candidate.outputs.artifact-id }}
@@ -170,10 +175,10 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Install the toolchain from rust-toolchain.toml, plus llvm-tools
-        run: |
-          rustup toolchain install --no-self-update
-          rustup component add llvm-tools
+      - name: Install the toolchain from rust-toolchain.toml
+        run: rustup toolchain install --no-self-update
+      - name: Add llvm-tools
+        run: rustup component add llvm-tools
       - uses: taiki-e/install-action@ddbdb3c12fbe943b2930a6348dda5ca57d70454f # v2.90.18
         with:
           tool: cargo-llvm-cov@0.9.4
@@ -197,7 +202,8 @@ jobs:
     timeout-minutes: 45
     permissions: {}
     environment: >-
-      ${{ contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'),
+      ${{ github.event.pull_request.head.repo.full_name == github.repository
+      && contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'),
       github.event.pull_request.author_association) && 'gate-trusted' || 'gate-external' }}
     outputs:
       artifact-id: ${{ steps.upload.outputs.artifact-id }}
@@ -249,6 +255,11 @@ jobs:
         with:
           artifact-ids: ${{ needs.plan.outputs.artifact-id }}
           path: ${{ runner.temp }}/plan/
+      - name: Check the artifact id from build-candidate
+        if: ${{ needs.build-candidate.outputs.artifact-id != '' }}
+        env:
+          ARTIFACT_ID: ${{ needs.build-candidate.outputs.artifact-id }}
+        run: '[[ "$ARTIFACT_ID" =~ ^[0-9]+$ ]]'
       - if: ${{ needs.build-candidate.outputs.artifact-id != '' }}
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -265,6 +276,11 @@ jobs:
         with:
           artifact-ids: ${{ needs.coverage-base.outputs.artifact-id }}
           path: ${{ runner.temp }}/coverage-base/
+      - name: Check the artifact id from coverage-candidate
+        if: ${{ needs.coverage-candidate.outputs.artifact-id != '' }}
+        env:
+          ARTIFACT_ID: ${{ needs.coverage-candidate.outputs.artifact-id }}
+        run: '[[ "$ARTIFACT_ID" =~ ^[0-9]+$ ]]'
       - if: ${{ needs.coverage-candidate.outputs.artifact-id != '' }}
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
