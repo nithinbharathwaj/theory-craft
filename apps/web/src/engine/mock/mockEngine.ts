@@ -7,6 +7,8 @@ import {
   type ClassInfo,
   ClassListSchema,
   DiagnosticSchema,
+  MAX_CODE_BYTES,
+  MAX_XML_BYTES,
   type EngineImpl,
   type EngineInfo,
   type ErrorPayload,
@@ -16,8 +18,6 @@ import {
 
 export const MOCK_DATA_PATH = "mock/fixtures.json";
 export const MOCK_CLASSES_PATH = "mock/classes.json";
-export const MAX_CODE_BYTES = 2 * 1024 * 1024;
-export const MAX_XML_BYTES = 16 * 1024 * 1024;
 
 const CODE = /^[A-Za-z0-9+/_-]+=*$/;
 const BUILD_XML = /^(<\?xml[^>]*\?>\s*)?<PathOfBuilding2[\s/>]/;

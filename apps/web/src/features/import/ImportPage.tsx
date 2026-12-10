@@ -1,23 +1,33 @@
+import { Check } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 import { useNavigate } from "react-router";
 
 import { EngineError, type EngineFailure } from "../../engine/EngineError.ts";
-import type { BuildFormat, BuildText } from "../../engine/contract.ts";
+import { type BuildFormat, type BuildText, MAX_XML_BYTES } from "../../engine/contract.ts";
 import { useBuildStore } from "../../stores/build.tsx";
 import { Banner } from "../../ui/Banner.tsx";
 import { Button } from "../../ui/Button.tsx";
 import { cx } from "../../ui/cx.ts";
+import glass from "../../ui/glass.module.css";
 import styles from "./ImportPage.module.css";
+import { ImportSteps } from "./ImportSteps.tsx";
 import { LimitedSupportNotice } from "./LimitedSupportNotice.tsx";
 import { OpenFileButton } from "./OpenFileButton.tsx";
 import { SampleList } from "./SampleList.tsx";
 import { describeImportFailure, detectFormat } from "./importErrors.ts";
+import { useFileDrop } from "./useFileDrop.ts";
 
 const DETECTED = { code: "Path of Building code detected", xml: "XML detected" } as const;
 
 type Failure =
   | { readonly kind: "empty" }
   | { readonly kind: "engine"; readonly failure: EngineFailure; readonly format: BuildFormat };
+
+const FILE_TOO_LARGE: Failure = {
+  kind: "engine",
+  failure: { source: "build", error: { kind: "XmlTooLarge", max: MAX_XML_BYTES } },
+  format: "xml",
+};
 
 function describeFailure(failure: Failure, treeVersion: string) {
   return failure.kind === "empty"
@@ -32,6 +42,7 @@ export function ImportPage() {
   const navigate = useNavigate();
   const importBuild = useBuildStore((s) => s.importBuild);
   const treeVersion = useBuildStore((s) => s.engineInfo?.treeVersion ?? "0_5");
+  const engineLoaded = useBuildStore((s) => s.engineInfo !== undefined);
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<Failure | undefined>(undefined);
@@ -40,6 +51,16 @@ export function ImportPage() {
   const fieldId = useId();
   const hintId = useId();
   const format = detectFormat(text);
+  const [finished, setFinished] = useState(false);
+
+  const openFile = (file: File) => {
+    if (file.size > MAX_XML_BYTES) {
+      setFailure(FILE_TOO_LARGE);
+      return;
+    }
+    file.text().then(setText, () => undefined);
+  };
+  const drop = useFileDrop(!busy, openFile);
 
   useEffect(() => {
     document.title = "theory-craft · build planner for Path of Exile 2";
@@ -54,10 +75,13 @@ export function ImportPage() {
   const run = async (build: BuildText) => {
     inFlight.current = true;
     setBusy(true);
+    setFinished(false);
     setFailure(undefined);
     try {
       const loaded = await importBuild(build);
-      if (loaded !== undefined) await navigate(`/b/${loaded.id}`);
+      if (loaded === undefined) return;
+      setFinished(true);
+      await navigate(`/b/${loaded.id}`);
     } catch (err: unknown) {
       if (!(err instanceof EngineError)) throw err;
       setFailure({ kind: "engine", failure: err.failure, format: build.format });
@@ -86,7 +110,7 @@ export function ImportPage() {
     <div className={styles.page}>
       <h1 className="display-hero">Plan your build</h1>
       <p className={styles.subtitle}>A build planner for Path of Exile 2.</p>
-      <div className={styles.panel}>
+      <div className={cx(styles.panel, glass.glass, glass.ring)}>
         {shown !== undefined && (
           <div ref={errorRef} tabIndex={-1} className={styles.error}>
             <Banner
@@ -110,40 +134,57 @@ export function ImportPage() {
         <label htmlFor={fieldId} className={styles.label}>
           Build code or XML
         </label>
-        <textarea
-          id={fieldId}
-          className={styles.code}
-          value={text}
-          readOnly={busy}
-          placeholder="Paste a Path of Building code or XML"
-          aria-describedby={hintId}
-          aria-invalid={failure !== undefined || undefined}
-          spellCheck={false}
-          autoFocus
-          onChange={(e) => {
-            setText(e.target.value);
-          }}
-          onKeyDown={(e) => {
-            if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
-              e.preventDefault();
-              submit();
-            }
-          }}
-        />
+        <div className={cx(styles.codeWrap, drop.dragging && styles.dragging)} {...drop.handlers}>
+          <textarea
+            id={fieldId}
+            className={styles.code}
+            value={text}
+            readOnly={busy}
+            placeholder="Paste a Path of Building code or XML"
+            aria-describedby={hintId}
+            aria-invalid={failure !== undefined || undefined}
+            spellCheck={false}
+            autoFocus
+            onChange={(e) => {
+              setText(e.target.value);
+            }}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
+                e.preventDefault();
+                submit();
+              }
+            }}
+          />
+          {drop.dragging && (
+            <span className={styles.dropHint} aria-hidden="true">
+              Drop to import
+            </span>
+          )}
+        </div>
         <div id={hintId} className={cx(styles.meta, "caption")}>
-          <span>{format === undefined ? "" : DETECTED[format]}</span>
+          <span className={styles.detected}>
+            {format !== undefined && (
+              <>
+                <Check size={14} strokeWidth={1.5} aria-hidden="true" />
+                {DETECTED[format]}
+              </>
+            )}
+          </span>
           <span>{text.length.toLocaleString("en-US")} characters</span>
         </div>
         <div className={styles.actions}>
-          <Button variant="primary" busy={busy} onClick={submit}>
+          <Button variant="primary" size="lg" busy={busy} onClick={submit}>
             Import build
           </Button>
-          <OpenFileButton disabled={busy} onText={setText} />
+          <OpenFileButton disabled={busy} onFile={openFile} />
           <SampleList disabled={busy} onPick={pickSample} />
         </div>
-        <p className="caption">Builds stay in this browser. Nothing is uploaded.</p>
-        <LimitedSupportNotice />
+        {(busy || finished) && (
+          <ImportSteps progress={finished ? "done" : engineLoaded ? "working" : "loading-engine"} />
+        )}
       </div>
+      <LimitedSupportNotice />
+      <p className="caption">Builds stay in this browser. Nothing is uploaded.</p>
     </div>
   );
 }
