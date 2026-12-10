@@ -1,0 +1,214 @@
+//! The setup schedule's own behaviour: what the golden fixtures do not vary, such as the config
+//! diagnostics, the weapon set, the allocated counts and the actor links. The goldens check
+//! every mod byte for byte (`tc-crosscheck`'s `setup_mods` test).
+
+// Tests may unwrap and panic (docs/standards/rust.md); clippy does not see helpers as tests.
+#![allow(clippy::unwrap_used, clippy::panic, clippy::indexing_slicing)]
+
+mod common;
+
+use tc_build::Build;
+use tc_core::RequestBudget;
+use tc_core::budget::{BudgetLimits, Counter};
+use tc_core::canon::{self, CanonKey, CanonValue};
+use tc_core::model::ActorLink;
+use tc_engine::setup::{SetupStages, new_state, resolve};
+use tc_engine::{ActorRef, CalcError, DiagnosticKind, Envs, PassEnv, State};
+use tc_moddb::Precision;
+
+use common::{DATA, WITCH, Xml};
+
+/// Runs setup on `build` within `limits`, and gives the envs.
+fn run(build: &Build, limits: BudgetLimits) -> Result<Envs, CalcError> {
+    let mut budget = RequestBudget::new(limits);
+    let setup = resolve(build, &DATA, &mut budget)?;
+    let stages = SetupStages::new(build, &DATA, &setup);
+    let schedule = stages.schedule(&mut budget)?;
+    let mut envs = Envs::new(new_state(Precision::new(2).unwrap(), &mut budget)?);
+    schedule.run(&mut envs, &mut budget)?;
+    Ok(envs)
+}
+
+/// The main state after setup of `build`, with no budget limits.
+fn set_up(build: &Build) -> Envs {
+    run(build, BudgetLimits::default()).unwrap()
+}
+
+fn witch(nodes: &str, rest: &str) -> Build {
+    let spec = format!(r#"{WITCH} nodes="{nodes}""#);
+    Xml {
+        spec: &spec,
+        rest,
+        ..Xml::default()
+    }
+    .build()
+}
+
+/// The player's mods named `name`, in canon.
+fn player_mods(state: &State, name: &str) -> Option<String> {
+    let snapshot = state.mods_snapshot(ActorRef::Player).unwrap();
+    let CanonValue::Object(actor) = snapshot else {
+        panic!("{snapshot:?}");
+    };
+    let CanonValue::Array(layers) = &actor[&CanonKey::Str("layers".into())] else {
+        panic!("{actor:?}");
+    };
+    let CanonValue::Object(layer) = &layers[0] else {
+        panic!("{layers:?}");
+    };
+    let CanonValue::Object(mods) = &layer[&CanonKey::Str("mods".into())] else {
+        panic!("{layer:?}");
+    };
+    mods.get(&CanonKey::Str(name.into())).map(canon::encode)
+}
+
+fn unsupported(state: &State) -> Vec<&'static str> {
+    state
+        .diagnostics()
+        .iter()
+        .filter_map(|diagnostic| match diagnostic.kind {
+            DiagnosticKind::Unsupported { mechanic } => Some(mechanic),
+            _ => None,
+        })
+        .collect()
+}
+
+#[test]
+fn setup_links_each_actor_to_the_other_as_enemy_and_both_to_the_player() {
+    let state = new_state(Precision::new(2).unwrap(), &mut RequestBudget::default()).unwrap();
+    let (player, enemy) = (ActorRef::Player, ActorRef::Enemy);
+    let links = [
+        state.resolve(player, ActorLink::Enemy),
+        state.resolve(enemy, ActorLink::Enemy),
+        state.resolve(enemy, ActorLink::Player),
+        state.resolve(player, ActorLink::Player),
+    ];
+    assert_eq!(
+        links,
+        [Some(enemy), Some(player), Some(player), Some(player)]
+    );
+}
+
+#[test]
+fn setup_counts_allocated_notables_and_those_that_apply_to_armour() {
+    let envs = set_up(&witch("110,55,94,110", ""));
+    let state = envs.get(PassEnv::Main);
+    let count = |name, value| {
+        format!(r#"[{{"flags":0,"keywordFlags":0,"name":"{name}","type":"BASE","value":{value}}}]"#)
+    };
+    assert_eq!(
+        player_mods(state, "Multiplier:AllocatedNotable"),
+        Some(count("Multiplier:AllocatedNotable", 3))
+    );
+    assert_eq!(
+        player_mods(state, "Multiplier:AllocatedConnectedNotable"),
+        Some(count("Multiplier:AllocatedConnectedNotable", 1))
+    );
+}
+
+#[test]
+fn setup_without_notables_adds_no_counts() {
+    let envs = set_up(&witch("", ""));
+    let state = envs.get(PassEnv::Main);
+    assert_eq!(player_mods(state, "Multiplier:AllocatedNotable"), None);
+    assert_eq!(
+        player_mods(state, "Multiplier:AllocatedConnectedNotable"),
+        None
+    );
+}
+
+#[test]
+fn setup_weapon_set_follows_the_active_item_set() {
+    let cases = [
+        ("", "WeaponSet1"),
+        (
+            r#"<Items activeItemSet="2"><ItemSet id="1"/><ItemSet id="2" useSecondWeaponSet="true"/></Items>"#,
+            "WeaponSet2",
+        ),
+        (
+            r#"<Items activeItemSet="1"><ItemSet id="1"/><ItemSet id="2" useSecondWeaponSet="true"/></Items>"#,
+            "WeaponSet1",
+        ),
+        (
+            r#"<Items activeItemSet="9"><ItemSet id="2" useSecondWeaponSet="true"/></Items>"#,
+            "WeaponSet2",
+        ),
+        (r#"<Items useSecondWeaponSet="true"/>"#, "WeaponSet2"),
+    ];
+    for (items, set) in cases {
+        let envs = set_up(&witch("", items));
+        let state = envs.get(PassEnv::Main);
+        let name = format!("Condition:{set}");
+        let want = format!(
+            r#"[{{"flags":0,"keywordFlags":0,"name":"{name}","source":"Weapon Set","type":"FLAG","value":true}}]"#
+        );
+        assert_eq!(player_mods(state, &name), Some(want), "{items}");
+    }
+}
+
+#[test]
+fn setup_resist_penalty_takes_the_saved_input() {
+    let config = |value: &str| {
+        format!(
+            r#"<Config activeConfigSet="1"><ConfigSet id="1"><Input name="resistancePenalty" {value}/></ConfigSet></Config>"#
+        )
+    };
+    for (input, want) in [
+        (config(r#"number="-30""#), "-30"),
+        (config(r#"boolean="false""#), "-60"),
+        (String::new(), "-60"),
+    ] {
+        let envs = set_up(&witch("", &input));
+        let state = envs.get(PassEnv::Main);
+        let fire = player_mods(state, "FireResist").unwrap();
+        let want = format!(
+            r#"[{{"flags":0,"keywordFlags":0,"name":"FireResist","source":"Base","type":"BASE","value":{want}}},"#
+        );
+        assert!(fire.starts_with(&want), "{input}: {fire}");
+        assert_eq!(unsupported(state), Vec::<&str>::new(), "{input}");
+    }
+}
+
+#[test]
+fn setup_reports_config_options_items_and_skills_it_does_not_read() {
+    let changed = [
+        r#"<Config activeConfigSet="1"><ConfigSet id="1"><Input name="conditionStationary" boolean="true"/></ConfigSet></Config>"#,
+        r#"<Config activeConfigSet="1"><ConfigSet id="1"><Placeholder name="enemyLevel" number="1"/></ConfigSet></Config>"#,
+    ];
+    for config in changed {
+        let envs = set_up(&witch("", config));
+        let state = envs.get(PassEnv::Main);
+        assert_eq!(unsupported(state), ["config.options"], "{config}");
+    }
+    let defaults = r#"<Config activeConfigSet="1"><ConfigSet id="1"><Placeholder name="enemyLevel" number="82"/></ConfigSet></Config>"#;
+    let envs = set_up(&witch("", defaults));
+    let state = envs.get(PassEnv::Main);
+    assert_eq!(unsupported(state), Vec::<&str>::new());
+    let used = r#"<Items><Item id="1">Rarity: NORMAL</Item></Items><Skills><SkillSet id="1"><Skill/></SkillSet></Skills>"#;
+    let envs = set_up(&witch("", used));
+    let state = envs.get(PassEnv::Main);
+    assert_eq!(unsupported(state), ["items", "skills"]);
+}
+
+#[test]
+fn setup_over_the_memory_budget_stops_with_budget_exceeded() {
+    let limits = BudgetLimits::default().with(Counter::Memory, 4096);
+    let err = run(&witch("", ""), limits).unwrap_err();
+    assert!(
+        matches!(&err, CalcError::BudgetExceeded(exceeded) if exceeded.counter == Counter::Memory),
+        "{err:?}"
+    );
+}
+
+#[test]
+fn setup_runs_identically_twice() {
+    let build = witch("110,55", "");
+    let snapshot = |envs: Envs| {
+        let state = envs.get(PassEnv::Main);
+        let actors = [ActorRef::Player, ActorRef::Enemy];
+        let mods = actors.map(|actor| canon::encode(&state.mods_snapshot(actor).unwrap()));
+        (mods, state.diagnostics().to_vec())
+    };
+    let (first, second) = (snapshot(set_up(&build)), snapshot(set_up(&build)));
+    assert_eq!(first, second);
+}

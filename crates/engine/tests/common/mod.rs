@@ -1,0 +1,70 @@
+//! The committed game data, and builds written as XML, for the setup tests.
+
+#![allow(dead_code, reason = "each test crate uses a different part")]
+#![allow(clippy::unwrap_used, clippy::panic)]
+
+use std::collections::BTreeMap;
+use std::fs;
+use std::path::Path;
+use std::sync::LazyLock;
+
+use tc_build::{Build, Limits};
+use tc_data::{GameData, Manifest};
+
+/// The committed data directory, loaded once.
+pub static DATA: LazyLock<GameData> = LazyLock::new(|| {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
+    let dir = fs::read_dir(&root)
+        .unwrap()
+        .map(|entry| entry.unwrap().path())
+        .find(|path| {
+            path.file_name()
+                .unwrap()
+                .to_str()
+                .unwrap()
+                .starts_with("pob-")
+        })
+        .unwrap();
+    let manifest = fs::read(dir.join("manifest.json")).unwrap();
+    let files: BTreeMap<String, Vec<u8>> = Manifest::parse(&manifest)
+        .unwrap()
+        .files
+        .into_iter()
+        .map(|entry| (entry.path.clone(), fs::read(dir.join(&entry.path)).unwrap()))
+        .collect();
+    GameData::load(&manifest, |path| files.get(path).map(Vec::as_slice)).unwrap()
+});
+
+/// The spec attributes of a level-1 Witch with no ascendancy.
+pub const WITCH: &str = r#"classInternalId="1" ascendancyInternalId="""#;
+
+/// A build parts of which are written out: the active spec's attributes and children, the
+/// inactive specs' attributes, and other top-level elements such as `Config` or `Items`.
+#[derive(Default)]
+pub struct Xml<'a> {
+    pub spec: &'a str,
+    pub spec_children: &'a str,
+    pub inactive: &'a [&'a str],
+    pub rest: &'a str,
+}
+
+impl Xml<'_> {
+    pub fn build(&self) -> Build {
+        let mut specs: Vec<String> = self
+            .inactive
+            .iter()
+            .map(|attrs| format!(r#"<Spec {attrs} nodes=""/>"#))
+            .collect();
+        specs.push(format!(
+            r#"<Spec treeVersion="0_5" {}>{}</Spec>"#,
+            self.spec, self.spec_children
+        ));
+        let xml = format!(
+            r#"<PathOfBuilding2><Build level="1" targetVersion="0_1"/><Tree activeSpec="{}">{}</Tree>{}</PathOfBuilding2>"#,
+            specs.len(),
+            specs.concat(),
+            self.rest
+        );
+        Build::from_xml(xml.as_bytes(), &Limits::default()).unwrap()
+    }
+}
