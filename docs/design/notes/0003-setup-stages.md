@@ -122,18 +122,19 @@ against the image's LuaJIT (§6).
 
 ## 4. Resolution and rejection
 
-`setup::resolve(build, data) -> Result<Setup<'_>, CalcError>` runs before the schedule is built
-and does no ModDB work. A rejection is `CalcError::InvalidBuild(InvalidBuild)`, a new
-`#[non_exhaustive]` enum. `tc-build` stays data-free (architecture.md), so these are not
-`BuildError`s.
+`setup::resolve(build, data, budget) -> Result<Setup<'_>, CalcError>` runs before the schedule is
+built and does no ModDB work; it charges an iteration per inactive spec and per saved node. A
+rejection is `CalcError::InvalidBuild(InvalidBuild)`, a new `#[non_exhaustive]` enum that, like
+every `CalcError` variant, carries no input text. `tc-build` stays data-free (architecture.md), so
+these are not `BuildError`s.
 
 | Rule | PoB | Variant |
 |---|---|---|
 | The active spec's tree version is `GameData`'s tree version | data loaded per version | `TreeUnavailable { version }` |
 | The active `ClassId` is a class id of the tree | `PassiveSpec.lua:700` indexes nil and aborts the load | `UnknownClass { class }` |
-| The active ascendancy internal id is one of that class's ascendancies; an id of another class is rejected too, where PoB would select the same index of the current class (`:726-744`) | `:195-202` | `UnknownAscendancy { id }` |
+| The active ascendancy internal id is one of that class's ascendancies; an id of another class is rejected too, where PoB would select the same index of the current class (`:726-744`) | `:195-202` | `UnknownAscendancy` |
 | Each `inactive_spec_classes` entry on a `0_5` spec resolves to a class of the tree, unless `LegacyId` makes PoB skip it | `:700` | `InactiveSpecClass { index }` |
-| An inactive spec on `0_1`–`0_4` that PoB does not certainly skip | no tc-data for that tree | `InactiveSpecTree { index, version }` |
+| An inactive spec on `0_1`–`0_4` that PoB does not certainly skip | no tc-data for that tree | `InactiveSpecTree { index }` |
 
 `Ascendancy` in `tc-data` gains `internal_id`, which is in the classes file but not read today.
 Classes are taken from `tree.classes`, because the pinned tree has no `characterData` (`:973`).
