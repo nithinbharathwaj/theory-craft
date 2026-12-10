@@ -5,7 +5,18 @@
 use proptest::collection::vec;
 use proptest::prelude::*;
 use proptest::test_runner::{Config, RngSeed};
-use tc_build::{Element, Limits, Node, decode, encode, parse};
+use tc_build::{BuildError, Element, Limits, Node, encode};
+use tc_core::RequestBudget;
+
+/// Decodes `code` with a default request budget, so only `limits` can stop it.
+fn decode(code: &str, limits: &Limits) -> Result<Vec<u8>, BuildError> {
+    tc_build::decode(code, limits, &mut RequestBudget::default())
+}
+
+/// Parses `xml` with a default request budget, so only `limits` can stop it.
+fn parse(xml: &[u8], limits: &Limits) -> Result<Element, BuildError> {
+    tc_build::parse(xml, limits, &mut RequestBudget::default())
+}
 
 fn config() -> Config {
     Config {

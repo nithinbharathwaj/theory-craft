@@ -7,6 +7,7 @@
 use std::fmt;
 
 use tc_build::BuildError;
+use tc_core::budget::BudgetExceeded;
 use tc_core::canon::{self, CanonValue};
 use tc_engine::{
     CalcError, Calculation, Diagnostic, DiagnosticKind, InvalidBuild, LineOrigin, StageId,
@@ -152,6 +153,7 @@ fn build(error: &BuildError) -> String {
         E::Unsupported { feature } => Object::kind("Unsupported")
             .text("feature", feature)
             .finish(),
+        E::BudgetExceeded(exceeded) => budget_exceeded(exceeded),
         error => other(error),
     }
 }
@@ -160,9 +162,7 @@ fn calc(error: &CalcError) -> String {
     use CalcError as E;
     let stage = |kind, stage: &StageId| Object::kind(kind).text("stage", stage.name());
     match error {
-        E::BudgetExceeded(exceeded) => Object::kind("BudgetExceeded")
-            .text("stage", exceeded.stage)
-            .text("counter", &format!("{:?}", exceeded.counter)),
+        E::BudgetExceeded(exceeded) => return budget_exceeded(exceeded),
         E::ModDb { stage, .. } => Object::kind("ModDb").raw(
             "stage",
             &stage.map_or_else(|| "null".to_owned(), |stage| text(stage.name())),
@@ -197,6 +197,14 @@ fn calc(error: &CalcError) -> String {
         error => return other(error),
     }
     .finish()
+}
+
+/// `BudgetExceeded`, whether import or the calculation ran out: the stage and the counter.
+fn budget_exceeded(exceeded: &BudgetExceeded) -> String {
+    Object::kind("BudgetExceeded")
+        .text("stage", exceeded.stage)
+        .text("counter", &format!("{:?}", exceeded.counter))
+        .finish()
 }
 
 fn invalid_build(invalid: &InvalidBuild) -> String {
@@ -250,7 +258,7 @@ mod tests {
     use std::num::NonZeroU32;
 
     use tc_build::XmlFault;
-    use tc_core::budget::{BudgetExceeded, Counter};
+    use tc_core::budget::Counter;
     use tc_engine::{ActorRef, InvocationId, PassKind, ScheduleProblem};
 
     use super::*;
@@ -272,6 +280,13 @@ mod tests {
                     field: "nodes",
                 }),
                 r#"{"source":"build","error":{"kind":"MissingField","element":"Spec","field":"nodes"}}"#,
+            ),
+            (
+                Error::Build(BuildError::BudgetExceeded(BudgetExceeded {
+                    stage: "import.xml",
+                    counter: Counter::XmlNodes,
+                })),
+                r#"{"source":"build","error":{"kind":"BudgetExceeded","stage":"import.xml","counter":"XmlNodes"}}"#,
             ),
             (
                 Error::Calc(CalcError::BudgetExceeded(BudgetExceeded {

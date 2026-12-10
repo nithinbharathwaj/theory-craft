@@ -53,8 +53,8 @@ const PRUNED: [(&str, &[u32]); 5] = [
 fn differences(id: &str) -> Vec<(ActorRef, Difference)> {
     let fixture = repo().join("tests/crosscheck/golden/L4").join(id);
     let xml = fs::read(fixture.join("build.xml")).unwrap();
-    let build = Build::from_xml(&xml, &Limits::default()).unwrap();
     let mut budget = RequestBudget::default();
+    let build = Build::from_xml(&xml, &Limits::default(), &mut budget).unwrap();
     let setup = resolve(&build, &DATA, &mut budget).unwrap();
     let stages = SetupStages::new(&build, &DATA, &setup, mod_source(&DATA));
     let schedule = stages.schedule(&mut budget).unwrap();
