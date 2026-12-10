@@ -2,15 +2,16 @@
 
 use std::collections::BTreeMap;
 
-use super::{attr, elements, integer, invalid, missing, required};
+use super::{attr, elements, invalid, is_lua_space, lua_number, missing};
 use crate::{BuildError, Element, Node};
 
 /// A config set: the inputs, placeholders and custom modifier blocks.
 #[derive(Clone, Debug, PartialEq)]
 #[non_exhaustive]
 pub struct ConfigSet {
-    /// Config inputs by name, without `customMods` (moved into [`Self::custom_mods`]). As in PoB2,
-    /// a placeholder with a string value is an input.
+    /// Config inputs by name, as saved, without `customMods` (moved into [`Self::custom_mods`]). As
+    /// in PoB2, a placeholder with a string value is an input. The per-option defaults PoB2 fills
+    /// in when it creates a set are not included; the caller layers them under these.
     pub inputs: BTreeMap<String, ConfigValue>,
     /// Numeric placeholders by name: the defaults shown for inputs left empty.
     pub placeholders: BTreeMap<String, f64>,
@@ -81,31 +82,57 @@ impl CustomModBlock {
     }
 }
 
-// Behaviour reference: src/Classes/ConfigTab.lua Load @ 0ed218c5
+/// Reads the active config set. A set id seen twice keeps the later set, as in PoB2.
+///
+/// Anything else inside `Config` (entries in the format before sets, or text) leaves a gap in
+/// PoB2's set order, after which it skips moving legacy custom mods; that is not modelled.
+// Behaviour reference: src/Classes/ConfigTab.lua Load § configSetOrderList, legacy migration @ 0ed218c5
 pub(super) fn active_config_set(config: &Element) -> Result<ConfigSet, BuildError> {
-    let mut sets: Vec<(u32, ConfigSet)> = Vec::new();
-    for child in elements(config) {
-        match child.name.as_str() {
-            "ConfigSet" => {
-                let id = integer(required(child, "ConfigSet", "id")?)
-                    .filter(|id| sets.iter().all(|(seen, _)| seen != id))
-                    .ok_or(invalid("ConfigSet", "id"))?;
-                sets.push((id, config_set(child)?));
-            }
-            "Input" | "Placeholder" | "CustomModifierBlock" => {
-                return Err(BuildError::Unsupported {
-                    feature: "config outside a config set",
-                });
-            }
-            _ => {}
+    let mut sets: Vec<(f64, ConfigSet)> = Vec::new();
+    for child in &config.children {
+        let Node::Element(child) = child else {
+            return Err(outside_sets());
+        };
+        if child.name != "ConfigSet" {
+            return Err(outside_sets());
+        }
+        // `+ 0.0` folds -0 into 0, which Lua treats as the same key.
+        let id = lua_number(attr(child, "id"), "ConfigSet", "id")?
+            .ok_or(missing("ConfigSet", "id"))?
+            + 0.0;
+        let set = config_set(child)?;
+        match sets
+            .iter_mut()
+            .find(|(seen, _)| seen.total_cmp(&id).is_eq())
+        {
+            Some(slot) => slot.1 = set,
+            None => sets.push((id, set)),
         }
     }
     if sets.is_empty() {
         return Ok(ConfigSet::default());
     }
-    let active = attr(config, "activeConfigSet").map_or(Some(1), integer);
+    choose_active(config, sets)
+}
+
+fn outside_sets() -> BuildError {
+    BuildError::Unsupported {
+        feature: "config outside a config set",
+    }
+}
+
+/// The set `activeConfigSet` names, else the first set in document order, as PoB2 falls back to.
+// Behaviour reference: src/Classes/ConfigTab.lua SetActiveConfigSet @ 0ed218c5
+fn choose_active(config: &Element, sets: Vec<(f64, ConfigSet)>) -> Result<ConfigSet, BuildError> {
+    let requested = lua_number(attr(config, "activeConfigSet"), "Config", "activeConfigSet")?
+        .unwrap_or(1.0)
+        + 0.0;
+    let index = sets
+        .iter()
+        .position(|(seen, _)| seen.total_cmp(&requested).is_eq())
+        .unwrap_or(0);
     sets.into_iter()
-        .find(|(id, _)| Some(*id) == active)
+        .nth(index)
         .map(|(_, set)| set)
         .ok_or(invalid("Config", "activeConfigSet"))
 }
@@ -116,44 +143,61 @@ fn config_set(set: &Element) -> Result<ConfigSet, BuildError> {
         ..ConfigSet::default()
     };
     for child in elements(set) {
-        match child.name.as_str() {
-            "Input" => {
-                let (name, value) = input(child)?;
-                out.inputs.insert(name.to_owned(), value);
-            }
-            "Placeholder" => {
-                const PLACEHOLDER: &str = "Placeholder";
-                let name = required(child, PLACEHOLDER, "name")?.to_owned();
-                if let Some(text) = attr(child, "number") {
-                    let value = number(text).ok_or(invalid(PLACEHOLDER, "number"))?;
-                    out.placeholders.insert(name, value);
-                } else if let Some(text) = attr(child, "string") {
-                    out.inputs.insert(name, ConfigValue::Text(text.to_owned()));
-                } else {
-                    return Err(missing(PLACEHOLDER, "number"));
-                }
-            }
-            "CustomModifierBlock" => out.custom_mods.push(custom_mod_block(child)?),
-            _ => {}
-        }
+        read_entry(child, &mut out)?;
     }
     move_legacy_custom_mods(&mut out)?;
     Ok(out)
 }
 
-fn input(input: &Element) -> Result<(&str, ConfigValue), BuildError> {
-    const INPUT: &str = "Input";
-    let name = required(input, INPUT, "name")?;
-    let value = if let Some(text) = attr(input, "number") {
-        ConfigValue::Number(number(text).ok_or(invalid(INPUT, "number"))?)
-    } else if let Some(text) = attr(input, "string") {
-        ConfigValue::Text(input_text(name, text))
-    } else if let Some(text) = attr(input, "boolean") {
-        ConfigValue::Boolean(boolean(text).ok_or(invalid(INPUT, "boolean"))?)
-    } else {
-        return Err(missing(INPUT, "value"));
-    };
-    Ok((name, value))
+/// Reads an `Input`, `Placeholder` or `CustomModifierBlock` into `set`. As in PoB2, an entry with
+/// no name or no value is skipped, and one whose number Lua reads as nil removes the entry.
+// Behaviour reference: src/Classes/ConfigTab.lua Load § setInputAndPlaceholder @ 0ed218c5
+fn read_entry(entry: &Element, set: &mut ConfigSet) -> Result<(), BuildError> {
+    let name = attr(entry, "name");
+    let number = |element| lua_number(attr(entry, "number"), element, "number");
+    match (entry.name.as_str(), name) {
+        ("CustomModifierBlock", _) => set.custom_mods.push(custom_mod_block(entry)?),
+        ("Input", Some(name)) => {
+            let value = if attr(entry, "number").is_some() {
+                number("Input")?.map(ConfigValue::Number)
+            } else if let Some(text) = attr(entry, "string") {
+                Some(ConfigValue::Text(input_text(name, text)))
+            } else {
+                attr(entry, "boolean").map(|text| ConfigValue::Boolean(text == "true"))
+            };
+            set_or_remove(
+                &mut set.inputs,
+                name,
+                value,
+                attr(entry, "number").is_some(),
+            );
+        }
+        ("Placeholder", Some(name)) => {
+            if attr(entry, "number").is_some() {
+                let value = number("Placeholder")?;
+                set_or_remove(&mut set.placeholders, name, value, true);
+            } else if let Some(text) = attr(entry, "string") {
+                set.inputs
+                    .insert(name.to_owned(), ConfigValue::Text(text.to_owned()));
+            }
+        }
+        _ => {}
+    }
+    Ok(())
+}
+
+/// Stores `value` under `name`; a `None` value removes the entry when `clears` (Lua assigning
+/// nil) and is skipped otherwise.
+fn set_or_remove<V>(map: &mut BTreeMap<String, V>, name: &str, value: Option<V>, clears: bool) {
+    match value {
+        Some(value) => {
+            map.insert(name.to_owned(), value);
+        }
+        None if clears => {
+            map.remove(name);
+        }
+        None => {}
+    }
 }
 
 /// The string PoB2 stores for an input, after its renames of older values.
@@ -186,10 +230,7 @@ fn title_case(text: &str) -> String {
 
 fn custom_mod_block(block: &Element) -> Result<CustomModBlock, BuildError> {
     const BLOCK: &str = "CustomModifierBlock";
-    let enabled = match attr(block, "enabled") {
-        None => true,
-        Some(text) => boolean(text).ok_or(invalid(BLOCK, "enabled"))?,
-    };
+    let enabled = attr(block, "enabled").is_none_or(|text| text == "true");
     let text = match block.children.first() {
         None => String::new(),
         Some(Node::Text(text)) => text.clone(),
@@ -208,7 +249,9 @@ fn move_legacy_custom_mods(set: &mut ConfigSet) -> Result<(), BuildError> {
     let legacy = match set.inputs.remove("customMods") {
         None => String::new(),
         Some(ConfigValue::Text(text)) => text,
-        Some(ConfigValue::Number(_) | ConfigValue::Boolean(_)) => {
+        // Lua's `false or ""` is "": a false legacy input is no text.
+        Some(ConfigValue::Boolean(false)) => String::new(),
+        Some(ConfigValue::Number(_) | ConfigValue::Boolean(true)) => {
             return Err(invalid("Input", "customMods"));
         }
     };
@@ -256,22 +299,4 @@ fn remove_escapes(text: &[u8], len: usize, escape: impl Fn(&[u8]) -> bool) -> Ve
         }
     }
     out
-}
-
-/// Lua's `%s`: space, tab, line feed, vertical tab, form feed and carriage return.
-fn is_lua_space(c: char) -> bool {
-    matches!(c, ' ' | '\t' | '\n' | '\x0b' | '\x0c' | '\r')
-}
-
-/// A finite number in Rust's float syntax, which covers every number PoB2 writes.
-fn number(text: &str) -> Option<f64> {
-    text.parse().ok().filter(|n: &f64| n.is_finite())
-}
-
-fn boolean(text: &str) -> Option<bool> {
-    match text {
-        "true" => Some(true),
-        "false" => Some(false),
-        _ => None,
-    }
 }
