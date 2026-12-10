@@ -77,7 +77,7 @@ fn path(name: &str) -> String {
 
 #[cfg(not(target_arch = "wasm32"))]
 fn bless(name: &str, payload: &str) -> bool {
-    let blessing = std::env::var_os("TC_BLESS_SAMPLES").is_some();
+    let blessing = std::env::var_os("TC_BLESS_SAMPLES").is_some_and(|value| value == "1");
     if blessing {
         std::fs::write(path(name), format!("{payload}\n")).unwrap();
     }
