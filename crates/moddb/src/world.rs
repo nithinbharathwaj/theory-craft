@@ -192,6 +192,24 @@ impl World {
         self.actors.get(actor.0)?.mod_db
     }
 
+    /// The mods of ModDB `store` by name, each name's in insertion order; the names come in no
+    /// particular order. Read-only: what a crosscheck compares with PoB's ModDB.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::UnknownStore`]; [`Error::NotAModDb`] for a ModList.
+    pub fn buckets(
+        &self,
+        store: StoreId,
+    ) -> Result<impl Iterator<Item = (&ModName, impl Iterator<Item = &Modifier>)>, Error> {
+        let Mods::ByName(buckets) = &self.store(store)?.mods else {
+            return Err(Error::NotAModDb);
+        };
+        Ok(buckets
+            .iter()
+            .map(|(name, bucket)| (name, bucket.iter().map(|entry| &entry.modifier))))
+    }
+
     /// Sets an output stat of `actor`, which `GetStat` reads.
     ///
     /// # Errors
@@ -544,6 +562,42 @@ mod tests {
             r#"{{"flags":0,"keywordFlags":0,"name":"{name}","source":"{source}","type":"BASE","value":{value}}}"#
         );
         Modifier::try_from(&canon::decode(json.as_bytes()).unwrap()).unwrap()
+    }
+
+    #[test]
+    fn buckets_give_each_names_mods_in_insertion_order_and_refuse_a_mod_list() {
+        let mut budget = budget();
+        let mut world = World::new(Precision::new(2).unwrap());
+        let actor = world.add_actor(&mut budget).unwrap();
+        let db = world
+            .add_store(actor, StoreClass::ModDb, &mut budget)
+            .unwrap();
+        let list = world
+            .add_store(actor, StoreClass::ModList, &mut budget)
+            .unwrap();
+        for (name, value) in [("Life", 2.0), ("Mana", 1.0), ("Life", 1.0)] {
+            world
+                .add_mod(db, modifier(name, value, "Base"), &mut budget)
+                .unwrap();
+        }
+        let mut buckets: Vec<(String, Vec<f64>)> = world
+            .buckets(db)
+            .unwrap()
+            .map(|(name, mods)| {
+                let values = mods.map(|modifier| match modifier.value {
+                    ModValue::Number(value) => value,
+                    _ => f64::NAN,
+                });
+                (name.to_pob(), values.collect())
+            })
+            .collect();
+        buckets.sort_by(|a, b| a.0.cmp(&b.0));
+        let want = [
+            ("Life".to_owned(), vec![2.0, 1.0]),
+            ("Mana".to_owned(), vec![1.0]),
+        ];
+        assert_eq!(buckets, want);
+        assert!(matches!(world.buckets(list).err(), Some(Error::NotAModDb)));
     }
 
     /// `Condition` evaluation passes over PoB's `countsAsAll1H` weapon branch because an actor

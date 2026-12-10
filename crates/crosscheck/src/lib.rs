@@ -17,6 +17,7 @@ pub mod numerics;
 pub mod records;
 pub mod report;
 pub mod score;
+pub mod setup_mods;
 pub mod todo;
 pub mod tolerance;
 

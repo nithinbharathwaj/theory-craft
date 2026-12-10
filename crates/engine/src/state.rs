@@ -4,7 +4,10 @@
 // Behaviour reference: CalcSetup.lua calcs.initEnv § actors (lines 898-912); CalcActiveSkill.lua
 // minion links (lines 968-972) and skill mod lists (line 510) @ 0ed218c5
 
+use std::collections::BTreeMap;
+
 use tc_core::budget::{BudgetedVec, RequestBudget};
+use tc_core::canon::{CanonKey, CanonValue};
 use tc_core::model::{ActorLink, OutputName};
 use tc_core::stats::OutStat;
 use tc_moddb::{ActorId, Precision, StoreClass, StoreId, World};
@@ -191,6 +194,33 @@ impl State {
         Ok(&self.entry(actor)?.stats)
     }
 
+    /// `actor`'s ModDb as a `mods.json` actor entry (crosscheck.md §5.2): one layer, each
+    /// name's mods in insertion order. Outside every request, so it charges no budget.
+    ///
+    /// # Errors
+    ///
+    /// [`CalcError::UnknownActor`].
+    pub fn mods_snapshot(&self, actor: ActorRef) -> Result<CanonValue, CalcError> {
+        let store = self.mod_db(actor)?;
+        let mods: BTreeMap<CanonKey, CanonValue> = request(self.world.buckets(store))?
+            .map(|(name, bucket)| {
+                let list = bucket.map(CanonValue::from).collect();
+                (CanonKey::Str(name.to_pob()), CanonValue::Array(list))
+            })
+            .collect();
+        let mods = if mods.is_empty() {
+            CanonValue::Empty
+        } else {
+            CanonValue::Object(mods)
+        };
+        let layer = BTreeMap::from([(CanonKey::Str("mods".into()), mods)]);
+        let layers = vec![CanonValue::Object(layer)];
+        Ok(CanonValue::Object(BTreeMap::from([(
+            CanonKey::Str("layers".into()),
+            CanonValue::Array(layers),
+        )])))
+    }
+
     /// The diagnostics reported so far, in the order they were reported.
     #[must_use]
     pub fn diagnostics(&self) -> &[Diagnostic] {
@@ -259,4 +289,47 @@ fn request<T>(result: Result<T, tc_moddb::Error>) -> Result<T, CalcError> {
             source,
         },
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use tc_core::canon;
+    use tc_core::model::Modifier;
+
+    use super::*;
+
+    fn life(value: u8) -> Modifier {
+        let json = format!(
+            r#"{{"flags":0,"keywordFlags":0,"name":"Life","type":"BASE","value":{value}}}"#
+        );
+        Modifier::try_from(&canon::decode(json.as_bytes()).unwrap()).unwrap()
+    }
+
+    #[test]
+    fn mods_snapshot_has_one_layer_with_each_names_mods_in_order() {
+        let mut budget = RequestBudget::default();
+        let mut state = State::new(Precision::new(2).unwrap());
+        state.add_actor(ActorRef::Player, &mut budget).unwrap();
+        let empty = state.mods_snapshot(ActorRef::Player).unwrap();
+        assert_eq!(
+            canon::encode(&empty),
+            r#"{"layers":[{"mods":{"$t":"empty"}}]}"#
+        );
+        let store = state.mod_db(ActorRef::Player).unwrap();
+        for value in [2, 1] {
+            state
+                .world
+                .add_mod(store, life(value), &mut budget)
+                .unwrap();
+        }
+        let snapshot = canon::encode(&state.mods_snapshot(ActorRef::Player).unwrap());
+        let mods = [2, 1].map(|value| canon::encode(&CanonValue::from(&life(value))));
+        let want = format!(
+            r#"{{"layers":[{{"mods":{{"Life":[{}]}}}}]}}"#,
+            mods.join(",")
+        );
+        assert_eq!(snapshot, want);
+        let missing = state.mods_snapshot(ActorRef::Enemy);
+        assert!(matches!(missing, Err(CalcError::UnknownActor { .. })));
+    }
 }

@@ -34,8 +34,9 @@ pub enum Error {
         /// What needed the number.
         operation: Operation,
     },
-    /// `AddDB` needs ModDB stores on both sides; PoB's ModList has no such method.
-    #[error("AddDB needs two ModDB stores")]
+    /// `AddDB` needs ModDB stores on both sides, and [`World::buckets`](crate::World::buckets) a
+    /// ModDB store; PoB's ModList has neither.
+    #[error("operation needs ModDB stores")]
     NotAModDb,
     /// `MergeMod` needs a ModList store; PoB's ModDB has no such method.
     #[error("MergeMod needs a ModList store")]
