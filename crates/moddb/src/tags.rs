@@ -70,8 +70,8 @@ impl<'m> GlobalLimits<'m> {
 }
 
 /// `context:EvalMod(modifier, cfg, limits)` for a tagged mod: each tag in order keeps, scales or
-/// drops (`None`) the value, then the global limits cap what is left. Every tag is checked to be
-/// evaluable before any is evaluated.
+/// drops (`None`) the value, then the global limits cap what is left. A tag after the first drop
+/// is never reached, so it cannot fail.
 pub(crate) fn evaluate<'m>(
     world: &World,
     context: StoreId,
@@ -80,9 +80,6 @@ pub(crate) fn evaluate<'m>(
     limits: Option<&mut GlobalLimits<'m>>,
     depth: Depth,
 ) -> Result<Option<Cow<'m, ModValue>>, Error> {
-    for tag in &modifier.tags {
-        rule(&tag.kind)?;
-    }
     let scope = Scope {
         world,
         store: context,
@@ -92,7 +89,10 @@ pub(crate) fn evaluate<'m>(
     };
     let mut value = Cow::Borrowed(&modifier.value);
     for tag in &modifier.tags {
-        match rule(&tag.kind)?.apply(&scope, value)? {
+        let Some(rule) = rule(&tag.kind)? else {
+            continue;
+        };
+        match rule.apply(&scope, value)? {
             Some(next) => value = next,
             None => return Ok(None),
         }
@@ -113,9 +113,12 @@ trait Rule {
     ) -> Result<Option<Cow<'m, ModValue>>, Error>;
 }
 
-/// The rule for a tag's kind; an error for a tag kept raw.
-fn rule(kind: &TagKind) -> Result<&dyn Rule, Error> {
-    Ok(match kind {
+/// The rule for a tag's kind. A tag whose type PoB does not know has none: no branch of
+/// `EvalMod`'s `elseif` chain matches it, so it leaves the value as it is. Every type `EvalMod`
+/// handles is a PoB tag type, which the model never classifies as unrecognised (pinned by a test
+/// against `EvalMod`'s list). Any other raw tag is an error.
+fn rule(kind: &TagKind) -> Result<Option<&dyn Rule>, Error> {
+    Ok(Some(match kind {
         TagKind::Condition(tag) => tag,
         TagKind::ActorCondition(tag) => tag,
         TagKind::Multiplier(tag) => &**tag,
@@ -125,13 +128,13 @@ fn rule(kind: &TagKind) -> Result<&dyn Rule, Error> {
         TagKind::StatThreshold(tag) => &**tag,
         TagKind::Unknown(raw) => {
             let problem = match raw.reason {
-                Fallback::UnrecognisedType => TagProblem::UnrecognisedType,
+                Fallback::UnrecognisedType => return Ok(None),
                 Fallback::Deferred => TagProblem::Deferred,
                 Fallback::UnexpectedShape { .. } => TagProblem::UnexpectedShape,
             };
             return Err(Error::UnknownTag { problem });
         }
-    })
+    }))
 }
 
 /// What a tag reads from: the evaluating store (PoB's `self`) and its actor, the query's cfg,

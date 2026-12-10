@@ -114,9 +114,6 @@ pub enum Operation {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
 #[non_exhaustive]
 pub enum TagProblem {
-    /// The tag's `type` is missing or names no PoB tag type.
-    #[error("unrecognised type")]
-    UnrecognisedType,
     /// A PoB tag type that this crate does not evaluate yet (PLAN M2-06).
     #[error("kind not evaluated yet")]
     Deferred,
