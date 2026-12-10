@@ -1,5 +1,6 @@
-//! The GitHub REST calls `evaluate` makes: re-querying the PR's head and base, and publishing
-//! the `crosscheck/gate` commit status. The real client shells out to `gh api` with argv.
+//! The GitHub REST calls `evaluate` makes: re-querying the PR's head and base, publishing the
+//! `crosscheck/gate` commit status and the sticky report comment. The real client shells out to
+//! `gh api` with argv.
 
 use std::process::{Command, Stdio};
 
@@ -17,12 +18,27 @@ pub const RESPONSE_CAP: u64 = 4 << 20;
 /// The commit status context the gate publishes.
 pub const STATUS_CONTEXT: &str = "crosscheck/gate";
 
+/// The first line of the gate's sticky comment, which is how the next run finds it.
+pub const COMMENT_MARKER: &str = "<!-- crosscheck/gate -->";
+
+/// The account the workflow token comments as; only its comments are ever edited.
+const COMMENT_AUTHOR: &str = "github-actions[bot]";
+
+/// The longest report posted whole; GitHub caps a comment at 65,536 characters.
+const COMMENT_REPORT_CAP: usize = 60_000;
+
+/// Comments listed per page, and the most pages searched for the sticky comment.
+const COMMENTS_PER_PAGE: usize = 100;
+const MAX_COMMENT_PAGES: usize = 30;
+
 /// The REST API, as `evaluate` uses it.
 pub trait Api {
     /// `GET <path>`, returning the response body.
     fn get(&self, path: &str) -> Result<Vec<u8>>;
     /// `POST <path>` with string `fields`.
     fn post(&self, path: &str, fields: &[(&str, &str)]) -> Result<()>;
+    /// `PATCH <path>` with string `fields`.
+    fn patch(&self, path: &str, fields: &[(&str, &str)]) -> Result<()>;
 }
 
 /// The API through the `gh` command line, authenticated by its `GH_TOKEN`.
@@ -35,13 +51,22 @@ impl Api for GhCli {
     }
 
     fn post(&self, path: &str, fields: &[(&str, &str)]) -> Result<()> {
-        let fields: Vec<String> = fields.iter().map(|(k, v)| format!("{k}={v}")).collect();
-        let mut args = vec!["api", "--method", "POST", path];
-        for field in &fields {
-            args.extend(["--raw-field", field]);
-        }
-        gh(&args).map(drop)
+        send("POST", path, fields)
     }
+
+    fn patch(&self, path: &str, fields: &[(&str, &str)]) -> Result<()> {
+        send("PATCH", path, fields)
+    }
+}
+
+/// `gh api --method <method> <path>` with each field as a `--raw-field`.
+fn send(method: &str, path: &str, fields: &[(&str, &str)]) -> Result<()> {
+    let fields: Vec<String> = fields.iter().map(|(k, v)| format!("{k}={v}")).collect();
+    let mut args = vec!["api", "--method", method, path];
+    for field in &fields {
+        args.extend(["--raw-field", field]);
+    }
+    gh(&args).map(drop)
 }
 
 /// Runs `gh <args>` and returns its stdout, read under [`RESPONSE_CAP`]. Its stderr, GitHub's
@@ -131,6 +156,73 @@ pub fn post_status(
     )
 }
 
+#[derive(Deserialize)]
+struct Comment {
+    id: u64,
+    user: Option<User>,
+    body: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct User {
+    login: String,
+}
+
+/// Posts `report` as the PR's sticky gate comment: edits the workflow account's comment that
+/// starts with [`COMMENT_MARKER`], or creates it. A report too long for a comment is replaced by
+/// its headline and a pointer to the job summary.
+pub fn upsert_comment(
+    api: &impl Api,
+    repository: &str,
+    pr_number: u64,
+    report: &str,
+) -> Result<()> {
+    let report = if report.len() <= COMMENT_REPORT_CAP {
+        report.to_owned()
+    } else {
+        let headline = report.lines().next().unwrap_or_default();
+        format!("{headline}\n\nThe report is too long for a comment; see the job summary.\n")
+    };
+    let body = format!("{COMMENT_MARKER}\n{report}");
+    match find_comment(api, repository, pr_number)? {
+        Some(id) => api.patch(
+            &format!("repos/{repository}/issues/comments/{id}"),
+            &[("body", &body)],
+        ),
+        None => api.post(
+            &format!("repos/{repository}/issues/{pr_number}/comments"),
+            &[("body", &body)],
+        ),
+    }
+}
+
+/// The id of the existing sticky comment, searching at most [`MAX_COMMENT_PAGES`] pages.
+fn find_comment(api: &impl Api, repository: &str, pr_number: u64) -> Result<Option<u64>> {
+    for page in 1..=MAX_COMMENT_PAGES {
+        let path = format!(
+            "repos/{repository}/issues/{pr_number}/comments?per_page={COMMENTS_PER_PAGE}&page={page}"
+        );
+        let comments: Vec<Comment> = get_json(api, &path)?;
+        let sticky = comments.iter().find(|comment| {
+            comment
+                .user
+                .as_ref()
+                .is_some_and(|u| u.login == COMMENT_AUTHOR)
+                && comment
+                    .body
+                    .as_deref()
+                    .is_some_and(|body| body.starts_with(COMMENT_MARKER))
+        });
+        if let Some(comment) = sticky {
+            return Ok(Some(comment.id));
+        }
+        if comments.len() < COMMENTS_PER_PAGE {
+            break;
+        }
+    }
+    Ok(None)
+}
+
 fn get_json<T: DeserializeOwned>(api: &impl Api, path: &str) -> Result<T> {
     let body = api.get(path)?;
     serde_json::from_slice(&body).with_context(|| format!("parsing the response of GET {path}"))
@@ -159,11 +251,20 @@ pub(crate) mod tests {
     /// A recorded POST: its path and fields.
     pub(crate) type Post = (String, Vec<(String, String)>);
 
-    /// Canned GET responses by path, and a record of every POST.
+    /// Canned GET responses by path, and a record of every POST and PATCH.
     #[derive(Default)]
     pub(crate) struct FakeApi {
         pub(crate) responses: BTreeMap<String, Vec<u8>>,
         pub(crate) posts: RefCell<Vec<Post>>,
+        pub(crate) patches: RefCell<Vec<Post>>,
+    }
+
+    fn record(log: &RefCell<Vec<Post>>, path: &str, fields: &[(&str, &str)]) {
+        let fields = fields
+            .iter()
+            .map(|(k, v)| ((*k).to_owned(), (*v).to_owned()))
+            .collect();
+        log.borrow_mut().push((path.to_owned(), fields));
     }
 
     impl Api for FakeApi {
@@ -175,11 +276,12 @@ pub(crate) mod tests {
         }
 
         fn post(&self, path: &str, fields: &[(&str, &str)]) -> Result<()> {
-            let fields = fields
-                .iter()
-                .map(|(k, v)| ((*k).to_owned(), (*v).to_owned()))
-                .collect();
-            self.posts.borrow_mut().push((path.to_owned(), fields));
+            record(&self.posts, path, fields);
+            Ok(())
+        }
+
+        fn patch(&self, path: &str, fields: &[(&str, &str)]) -> Result<()> {
+            record(&self.patches, path, fields);
             Ok(())
         }
     }
@@ -205,8 +307,91 @@ pub(crate) mod tests {
                 format!("repos/owner/theory-craft/git/ref/heads/{branch}"),
                 tip.to_string().into_bytes(),
             );
+            fake.comments(1, &serde_json::json!([]));
             fake
         }
+
+        /// Serves `comments` as page `page` of PR 7's comments.
+        pub(crate) fn comments(&mut self, page: usize, comments: &serde_json::Value) {
+            self.responses.insert(
+                format!("repos/owner/theory-craft/issues/7/comments?per_page=100&page={page}"),
+                comments.to_string().into_bytes(),
+            );
+        }
+    }
+
+    fn comment(id: u64, login: &str, body: &str) -> serde_json::Value {
+        serde_json::json!({ "id": id, "user": { "login": login }, "body": body })
+    }
+
+    fn single(log: &RefCell<Vec<Post>>) -> (String, String) {
+        let log = log.borrow();
+        assert_eq!(log.len(), 1, "{log:?}");
+        let (path, fields) = &log[0];
+        assert_eq!(fields.len(), 1);
+        assert_eq!(fields[0].0, "body");
+        (path.clone(), fields[0].1.clone())
+    }
+
+    #[test]
+    fn upsert_comment_creates_one_when_only_others_carry_the_marker() {
+        let mut api = FakeApi::default();
+        let marked = format!("{COMMENT_MARKER}\nforged");
+        api.comments(
+            1,
+            &serde_json::json!([
+                comment(1, "mallory", &marked),
+                comment(2, COMMENT_AUTHOR, "another bot comment"),
+                { "id": 3, "user": null, "body": null },
+            ]),
+        );
+        upsert_comment(&api, "owner/theory-craft", 7, "## report\n").unwrap();
+        let (path, body) = single(&api.posts);
+        assert_eq!(path, "repos/owner/theory-craft/issues/7/comments");
+        assert_eq!(body, format!("{COMMENT_MARKER}\n## report\n"));
+        assert!(api.patches.borrow().is_empty());
+    }
+
+    #[test]
+    fn upsert_comment_edits_the_sticky_comment_on_a_later_page() {
+        let mut api = FakeApi::default();
+        let others: Vec<_> = (0..100).map(|id| comment(id, "someone", "hi")).collect();
+        api.comments(1, &serde_json::Value::Array(others));
+        let sticky = format!("{COMMENT_MARKER}\nold");
+        api.comments(
+            2,
+            &serde_json::json!([comment(4242, COMMENT_AUTHOR, &sticky)]),
+        );
+        upsert_comment(&api, "owner/theory-craft", 7, "new").unwrap();
+        let (path, body) = single(&api.patches);
+        assert_eq!(path, "repos/owner/theory-craft/issues/comments/4242");
+        assert_eq!(body, format!("{COMMENT_MARKER}\nnew"));
+        assert!(api.posts.borrow().is_empty());
+    }
+
+    #[test]
+    fn upsert_comment_too_long_report_keeps_only_its_headline() {
+        let api = FakeApi::pr(&"a".repeat(40), &"b".repeat(40));
+        let report = format!(
+            "## crosscheck/gate failed\n{}",
+            "x".repeat(COMMENT_REPORT_CAP)
+        );
+        upsert_comment(&api, "owner/theory-craft", 7, &report).unwrap();
+        let (_, body) = single(&api.posts);
+        assert_eq!(
+            body,
+            format!(
+                "{COMMENT_MARKER}\n## crosscheck/gate failed\n\n\
+                 The report is too long for a comment; see the job summary.\n"
+            )
+        );
+    }
+
+    #[test]
+    fn upsert_comment_unreadable_listing_posts_nothing() {
+        let api = FakeApi::default();
+        assert!(upsert_comment(&api, "owner/theory-craft", 7, "r").is_err());
+        assert!(api.posts.borrow().is_empty() && api.patches.borrow().is_empty());
     }
 
     #[test]
