@@ -1,10 +1,11 @@
-import type { ReactNode } from "react";
+import { type ReactNode, useEffect } from "react";
 import { Link, useMatch } from "react-router";
 
 import { SUPPORT_URL } from "../lib/supportUrl.ts";
 import { cx } from "../ui/cx.ts";
 import { ExternalLink } from "../ui/ExternalLink.tsx";
 import { Backdrop } from "../ui/fx/Backdrop.tsx";
+import { installBrowserPointerFx } from "../ui/fx/pointerFx.ts";
 import glass from "../ui/glass.module.css";
 import { ToastRegion } from "../ui/toast/ToastRegion.tsx";
 import styles from "./Shell.module.css";
@@ -16,6 +17,7 @@ interface ShellProps {
 
 export function Shell({ status, children }: ShellProps) {
   const onTree = useMatch("/b/:buildId/tree") !== null;
+  useEffect(installBrowserPointerFx, []);
   return (
     <div className={styles.shell}>
       <Backdrop hidden={onTree} />
