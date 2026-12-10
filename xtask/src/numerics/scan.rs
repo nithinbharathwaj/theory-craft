@@ -1,7 +1,7 @@
 //! Finds the numeric functions a Lua chunk uses: calls and references into `math` and `bit`,
 //! `string.format` (with the numeric conversions of its literal format strings), the globals
-//! `tonumber` and `tostring`, PoB's 53-bit flag family and PoB's rounding helpers, through local
-//! aliases. Locals are tracked per block, so a shadowing local hides an alias.
+//! `tonumber` and `tostring`, PoB's 53-bit flag family, PoB's rounding helpers and `pairs`, whose
+//! order over integer keys PoB's results follow (design note 0003 §3.3), through local aliases. Locals are tracked per block, so a shadowing local hides an alias.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
@@ -14,7 +14,9 @@ const NAMESPACES: &[&str] = &["math", "bit", "string"];
 /// The members of `string` that are primitives; every member of `math` and `bit` is.
 const STRING_PRIMITIVES: &[&str] = &["string.format"];
 /// Global functions that are primitives.
-const GLOBALS: &[&str] = &["tonumber", "tostring", "AND64", "OR64", "XOR64", "NOT64"];
+const GLOBALS: &[&str] = &[
+    "tonumber", "tostring", "AND64", "OR64", "XOR64", "NOT64", "pairs",
+];
 /// PoB's numeric helpers in `Modules/Common.lua` (rounding, `ceil_b`/`floor_b`, `triangular`).
 /// A call to one is recorded like a primitive's and a global definition marks it `defined`, so
 /// the inventory lists their call counts and arities under `defined`; the scan fails if one is not

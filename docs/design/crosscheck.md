@@ -1084,6 +1084,11 @@ Further lines in the same file, for example:
 - `class` on an `f64` result is one of `finite`, `zero`, `inf`, `nan`.
 - The number of results is part of the contract (`modf` returns two; `tonumber("abc")` returns
   `nil`).
+- `pairs` has no table argument in this form. Its one `str` argument is a sequence of stores into
+  a fresh `{}`, separated by spaces (`k` stores `true` at integer key `k`, `!k` stores `nil`),
+  and its two `str` results are the keys in `pairs()` order and those of PoB's `copyTable` copy.
+  It checks `pob_math::lua_table` (design note 0003 §3.3), for example
+  `{"id": "pairs#000011", "fn": "pairs", "args": [{"t": "str", "v": "54447 4203 9485"}], "results": [{"t": "str", "v": "4203 54447 9485"}, {"t": "str", "v": "54447 4203 9485"}]}`.
 
 **Contract (exact primitive tier).**
 

@@ -49,6 +49,14 @@ pub enum Error {
         /// What is wrong there.
         problem: ModProblem,
     },
+    /// A Lua table model would need a hash part larger than LuaJIT allows (2^26 nodes), where
+    /// LuaJIT raises "table overflow".
+    #[error("lua table overflow")]
+    TableOverflow,
+    /// A Lua table model's layout broke an invariant: a chain has a cycle or loses a node, or a
+    /// key found no node after a rehash. A sound table never reports it.
+    #[error("lua table layout is corrupt")]
+    TableInvariant,
     /// The request ran out of budget.
     #[error(transparent)]
     BudgetExceeded(#[from] BudgetExceeded),
