@@ -804,7 +804,10 @@ The 2.1 effects layer ([tokens.md](tokens.md#modern-effects)). Effects are small
 pieces that the components above opt into; none of them carries meaning on its own, and each
 says what it does under reduced motion, reduced transparency, forced colours and coarse pointers.
 
-**Two switches on `<html>`** drive all of them, so CSS needs no media-query duplication:
+**Two switches on `<html>`** drive all of them, and they are the single source of truth: an
+explicit choice in Settings beats the system setting in both directions. CSS and scripts read
+the switches, never the media queries; the only media-query copies are no-JS fallbacks scoped to
+`:root:not([data-motion])` or `:root:not([data-glass])`.
 
 - `data-motion="full" | "reduce"`: set from Settings → "Reduce motion" if the user chose, else
   from `prefers-reduced-motion`.

@@ -4,10 +4,11 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
 import {
-  cssName,
   flattenTokens,
   floorsMissingFromContrast,
   offPaletteHexes,
+  RUNTIME_SELECTOR,
+  cssName,
   renderCss,
   renderTs,
 } from "./tokens.ts";
@@ -60,6 +61,15 @@ describe("flattenTokens", () => {
   });
 });
 
+function block(css: string, opener: string): string {
+  const start = css.indexOf(opener);
+  return start < 0 ? "" : css.slice(start, css.indexOf("\n}", start));
+}
+
+function rootBlock(css: string): string {
+  return block(css, ":root {");
+}
+
 describe("renderCss", () => {
   const css = renderCss(flattenTokens(document), "@generated test");
 
@@ -69,7 +79,7 @@ describe("renderCss", () => {
     expect(css).toContain("  --tc-motion-easing-standard: cubic-bezier(0.2, 0, 0, 1);");
   });
 
-  it.each(["@media (prefers-reduced-motion: reduce) {", ':root[data-motion="reduce"] {'])(
+  it.each([":root:not([data-motion]) {", ':root[data-motion="reduce"] {'])(
     "zeroes only the durations above fast under %s",
     (selector) => {
       const start = css.indexOf(selector);
@@ -80,6 +90,31 @@ describe("renderCss", () => {
       expect(block).not.toContain("--tc-motion-duration-fast");
     },
   );
+
+  it("applies the media query only while the in-app switch is unset", () => {
+    const media = css.slice(css.indexOf("@media (prefers-reduced-motion: reduce)"));
+
+    expect(media.split("\n")[1]).toBe("  :root:not([data-motion]) {");
+  });
+
+  it("declares tokens that read runtime variables on every element, not on the root", () => {
+    const runtime = {
+      color: { $type: "color", gold: { $value: "#ebb353" } },
+      effect: {
+        $type: "string",
+        spot: { $value: "radial-gradient(at var(--mx) var(--my), var(--tc-color-gold))" },
+        edge: { $value: "linear-gradient(var(--tc-color-gold), transparent)" },
+      },
+      motion: { duration: { $type: "duration", fast: { $value: "90ms" } } },
+    };
+    const out = renderCss(flattenTokens(runtime), "@generated test");
+
+    expect(rootBlock(out)).not.toContain("--tc-effect-spot");
+    expect(rootBlock(out)).toContain("--tc-effect-edge");
+    expect(block(out, `${RUNTIME_SELECTOR} {`)).toContain(
+      "--tc-effect-spot: radial-gradient(at var(--mx) var(--my), var(--tc-color-gold));",
+    );
+  });
 });
 
 describe("offPaletteHexes", () => {
@@ -132,6 +167,16 @@ describe("tokens.json", () => {
 
   it("lists every glass and backdrop floor in the contrast surfaces", () => {
     expect(floorsMissingFromContrast(source, tokens)).toEqual([]);
+  });
+
+  it("declares on the root only tokens whose variables all resolve there", () => {
+    const root = rootBlock(renderCss(tokens, "@generated test"));
+    const declared = new Set(tokens.map((t) => cssName(t.path)));
+    const unresolved = [...root.matchAll(/var\(\s*(--[\w-]+)/g)]
+      .map((match) => match[1])
+      .filter((name) => name === undefined || !declared.has(name));
+
+    expect(unresolved).toEqual([]);
   });
 
   it("zeroes the 2.1 durations under the in-app reduced-motion switch", () => {
