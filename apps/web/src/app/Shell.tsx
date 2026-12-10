@@ -6,6 +6,7 @@ import { cx } from "../ui/cx.ts";
 import { ExternalLink } from "../ui/ExternalLink.tsx";
 import { Backdrop } from "../ui/fx/Backdrop.tsx";
 import glass from "../ui/glass.module.css";
+import { ToastRegion } from "../ui/toast/ToastRegion.tsx";
 import styles from "./Shell.module.css";
 
 interface ShellProps {
@@ -41,6 +42,7 @@ export function Shell({ status, children }: ShellProps) {
           )}
         </nav>
       </footer>
+      <ToastRegion />
     </div>
   );
 }
