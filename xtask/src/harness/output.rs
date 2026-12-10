@@ -2,6 +2,7 @@
 //! while the stream is read, then moved into place under the output root by the host, as the
 //! invoking user, only once the whole stream and the run have been accepted.
 
+use std::collections::BTreeSet;
 use std::fs::{self, File, OpenOptions};
 use std::io;
 use std::os::unix::fs::OpenOptionsExt;
@@ -16,15 +17,18 @@ use super::staging::StagedDir;
 /// Staged output files; dropping them without [`Outputs::commit`] leaves nothing behind.
 pub(crate) struct Outputs {
     root: PathBuf,
+    prefixes: Vec<String>,
     staged: StagedDir,
     paths: Vec<String>,
 }
 
 impl Outputs {
-    /// Starts staging outputs that [`Outputs::commit`] moves under `root`.
-    pub(crate) fn create(root: &Path) -> Result<Self> {
+    /// Starts staging outputs that [`Outputs::commit`] moves under `root`; `prefixes` are the
+    /// script's declared output directories, which the commit leaves holding only this run's files.
+    pub(crate) fn create(root: &Path, prefixes: &[String]) -> Result<Self> {
         Ok(Self {
             root: root.to_path_buf(),
+            prefixes: prefixes.to_vec(),
             staged: StagedDir::output(root)?,
             paths: Vec::new(),
         })
@@ -48,7 +52,9 @@ impl Outputs {
     /// symlink, and no destination may be anything but a regular file. Then each file moves to a
     /// hidden name in its destination directory; if any move fails, those files and the
     /// directories created for them are removed and nothing has changed. Only then are they
-    /// renamed within their directories to their final names. A signal waits for all of it.
+    /// renamed within their directories to their final names. Last, every other regular file
+    /// under the declared prefixes is removed (see [`remove_unwritten`]), so a failed commit
+    /// removes nothing. A signal waits for all of it.
     pub(crate) fn commit(self) -> Result<Vec<String>> {
         for path in &self.paths {
             check_destination(&self.root, path)?;
@@ -65,7 +71,8 @@ impl Outputs {
                 }
                 return Err(err);
             }
-            rename_all(&moved, &self.paths)
+            rename_all(&moved, &self.paths)?;
+            remove_unwritten(&self.root, &self.prefixes, &self.paths)
         })?;
         Ok(self.paths)
     }
@@ -122,6 +129,51 @@ fn remove_stale_in(dir: &Path) -> Result<()> {
             .and_then(|rest| rest.split('-').next());
         if kind.is_file() && pid.is_some_and(owner_is_dead) {
             fs::remove_file(&path).with_context(|| format!("removing {}", path.display()))?;
+        }
+    }
+    Ok(())
+}
+
+/// Removes every regular file under the `prefixes` of `root` that is not one of `written`, so an
+/// output a script no longer writes does not outlive its run. A prefix reached through a symlink
+/// is skipped, symlinks under a prefix are neither followed nor removed, and hidden `.tc-` files
+/// are left to [`remove_stale`].
+fn remove_unwritten(root: &Path, prefixes: &[String], written: &[String]) -> Result<()> {
+    let written: BTreeSet<&str> = written.iter().map(String::as_str).collect();
+    for prefix in prefixes {
+        let prefix = prefix.trim_end_matches('/');
+        if is_real_dir(root, prefix) {
+            remove_unwritten_in(&root.join(prefix), prefix, &written)?;
+        }
+    }
+    Ok(())
+}
+
+/// Whether `root/rel` exists and neither it nor a directory on the way is a symlink.
+fn is_real_dir(root: &Path, rel: &str) -> bool {
+    let mut at = root.to_path_buf();
+    rel.split('/').all(|part| {
+        at.push(part);
+        fs::symlink_metadata(&at).is_ok_and(|meta| meta.is_dir())
+    })
+}
+
+fn remove_unwritten_in(dir: &Path, rel: &str, written: &BTreeSet<&str>) -> Result<()> {
+    let entries = fs::read_dir(dir).with_context(|| format!("listing {}", dir.display()))?;
+    for entry in entries {
+        let entry = entry?;
+        let kind = entry.file_type()?;
+        let name = entry.file_name();
+        let Some(name) = name.to_str() else {
+            continue;
+        };
+        let path = format!("{rel}/{name}");
+        if kind.is_dir() {
+            remove_unwritten_in(&entry.path(), &path, written)?;
+        } else if kind.is_file() && !name.starts_with(".tc-") && !written.contains(path.as_str()) {
+            fs::remove_file(entry.path()).with_context(|| {
+                format!("removing {path}, which this run did not write; its outputs are written")
+            })?;
         }
     }
     Ok(())
@@ -206,7 +258,7 @@ mod tests {
     ) -> (TempDir, Result<Vec<String>>) {
         let root = TempDir::new().unwrap();
         setup(root.path());
-        let mut outputs = Outputs::create(root.path()).unwrap();
+        let mut outputs = Outputs::create(root.path(), &["p".to_owned()]).unwrap();
         for (path, bytes) in files {
             outputs.file(path).unwrap().write_all(bytes).unwrap();
         }
@@ -272,6 +324,57 @@ mod tests {
         assert_eq!(fs::read_dir(root.path().join("ro")).unwrap().count(), 0);
         let staged = fs::read_dir(root.path().join(".cache/staged")).unwrap();
         assert_eq!(staged.count(), 0);
+    }
+
+    /// Old outputs under the prefix `p`: one rewritten, one stale at depth, a symlink to a file
+    /// outside the prefix, a hidden commit file, and a file outside the prefix.
+    fn old_outputs(root: &Path) {
+        fs::create_dir_all(root.join("p/d")).unwrap();
+        for file in ["p/kept", "p/d/stale", "p/.tc-1-0", "outside", "target"] {
+            fs::write(root.join(file), "old").unwrap();
+        }
+        symlink(root.join("target"), root.join("p/link")).unwrap();
+    }
+
+    #[test]
+    fn commit_removes_files_under_the_prefixes_that_the_run_did_not_write() {
+        let (root, result) = commit(&[("p/kept", b"new")], old_outputs);
+        assert_eq!(result.unwrap(), ["p/kept"]);
+        let root = root.path();
+        assert_eq!(fs::read(root.join("p/kept")).unwrap(), b"new");
+        assert!(!root.join("p/d/stale").exists());
+        assert!(root.join("p/d").is_dir());
+        for left in ["p/.tc-1-0", "outside", "target"] {
+            assert_eq!(fs::read(root.join(left)).unwrap(), b"old", "{left}");
+        }
+        assert!(
+            fs::symlink_metadata(root.join("p/link"))
+                .unwrap()
+                .is_symlink()
+        );
+    }
+
+    #[test]
+    fn commit_through_a_symlinked_prefix_removes_nothing_behind_it() {
+        let (root, result) = commit(&[], |root| {
+            fs::create_dir(root.join("real")).unwrap();
+            fs::write(root.join("real/old"), "old").unwrap();
+            symlink(root.join("real"), root.join("p")).unwrap();
+        });
+        assert_eq!(result.unwrap(), Vec::<String>::new());
+        assert!(root.path().join("real/old").exists());
+    }
+
+    #[test]
+    fn commit_that_fails_removes_no_old_output() {
+        let (root, result) = commit(&[("p/kept", b"new"), ("ro/b.txt", b"2")], |root| {
+            old_outputs(root);
+            fs::create_dir(root.join("ro")).unwrap();
+            fs::set_permissions(root.join("ro"), fs::Permissions::from_mode(0o555)).unwrap();
+        });
+        assert!(result.is_err());
+        assert_eq!(fs::read(root.path().join("p/kept")).unwrap(), b"old");
+        assert!(root.path().join("p/d/stale").exists());
     }
 
     #[test]

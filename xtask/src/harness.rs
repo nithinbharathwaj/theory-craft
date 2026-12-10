@@ -70,7 +70,7 @@ pub fn run(root: &Path, script: &str, args: &[&str]) -> Result<()> {
     }
     let prefixes = entry.outputs().to_vec();
     output::remove_stale(root, &prefixes)?;
-    let mut outputs = Outputs::create(root)?;
+    let mut outputs = Outputs::create(root, &prefixes)?;
     let read = move |stdout| {
         frame::read(stdout, &prefixes, OUTPUT_CAPS, &mut outputs)
             .context("output stream rejected; nothing was written")?;
@@ -327,7 +327,7 @@ mod tests {
         use std::os::unix::process::ExitStatusExt;
 
         let root = TempDir::new().unwrap();
-        let mut outputs = Outputs::create(root.path()).unwrap();
+        let mut outputs = Outputs::create(root.path(), &["out".to_owned()]).unwrap();
         outputs.file("out/a.txt").unwrap().write_all(b"x").unwrap();
         let err = write_outputs("s", ExitStatus::from_raw(256), outputs).unwrap_err();
         assert!(err.to_string().contains("nothing was written"), "{err}");

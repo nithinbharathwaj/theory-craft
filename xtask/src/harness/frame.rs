@@ -303,7 +303,7 @@ mod tests {
     /// Reads `stream` with the prefix `out` under a fresh root, then commits.
     fn run(stream: &[u8], caps: Caps) -> (TempDir, Result<Vec<String>>) {
         let root = TempDir::new().unwrap();
-        let result = Outputs::create(root.path()).and_then(|mut outputs| {
+        let result = Outputs::create(root.path(), &["out".to_owned()]).and_then(|mut outputs| {
             read(stream, &["out".to_owned()], caps, &mut outputs)?;
             outputs.commit()
         });
