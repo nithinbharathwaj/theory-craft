@@ -1,18 +1,21 @@
-//! `cargo xtask crosscheck run --kind l0-numerics|l0-helpers [--target wasm32]`: the non-gating
-//! acceptance check of an eval kind before it joins the protected inventory
+//! `cargo xtask crosscheck run --kind l0-numerics|l0-helpers|l0-moddb [--target wasm32]`: the
+//! non-gating acceptance check of an eval kind before it joins the protected inventory
 //! (docs/design/crosscheck.md §14.5).
 //!
-//! Both kinds read the numerics corpus in `.cache/harness/gen_numerics/`: `l0-numerics` scores
-//! the Lua primitives and operators, `l0-helpers` the helpers PoB defines. It prints one line per
-//! function of the kind; any failed case, or an unimplemented helper, fails the run. With
-//! `--target wasm32` the scoring runs as WebAssembly: the `l0-numerics` binary of
-//! `tc-crosscheck` is built for `wasm32-wasip1` and run by Node's built-in WASI, with the
-//! repository preopened read-only as `/repo`.
+//! `l0-numerics` and `l0-helpers` read the numerics corpus in `.cache/harness/gen_numerics/`:
+//! `l0-numerics` scores the Lua primitives and operators, `l0-helpers` the helpers PoB defines.
+//! They print one line per function of the kind; any failed case, or an unimplemented helper,
+//! fails the run. `l0-moddb` replays the L0 ModDB corpus in `.cache/harness/gen_l0/` and prints
+//! one line per slice group; any failed record fails the run. With `--target wasm32` the scoring
+//! runs as WebAssembly: the kind's binary of `tc-crosscheck` (`l0-numerics` or `l0-moddb`) is
+//! built for `wasm32-wasip1` and run by Node's built-in WASI, with the repository preopened
+//! read-only as `/repo`.
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use anyhow::{Context, Result, bail, ensure};
+use tc_crosscheck::l0_moddb;
 use tc_crosscheck::numerics::{self, Kind};
 
 use crate::flags::Flags;
@@ -20,13 +23,16 @@ use crate::flags::Flags;
 /// Where the repository appears inside the WASI sandbox.
 const GUEST_ROOT: &str = "/repo";
 
-/// Runs `l0-numerics.wasm` (argv 1) under WASI with `root` (argv 2) preopened as `/repo`
-/// (argv 3) and the eval kind (argv 4), and exits with its exit code.
+/// The eval kind of the L0 ModDB corpus.
+const MODDB: &str = "l0-moddb";
+
+/// Runs the binary `name.wasm` (argv 1, 2) under WASI with `root` (argv 3) preopened as
+/// `/repo` (argv 4) and the binary's further arguments, and exits with its exit code.
 const WASI_RUNNER: &str = r"
 const { WASI } = require('node:wasi');
 const { readFileSync } = require('node:fs');
-const [wasm, root, guest, kind] = process.argv.slice(1);
-const wasi = new WASI({ version: 'preview1', args: ['l0-numerics', guest, kind],
+const [name, wasm, root, guest, ...rest] = process.argv.slice(1);
+const wasi = new WASI({ version: 'preview1', args: [name, guest, ...rest],
   preopens: { [guest]: root }, returnOnExit: true });
 WebAssembly.instantiate(readFileSync(wasm), wasi.getImportObject())
   .then(({ instance }) => { process.exitCode = wasi.start(instance); });
@@ -68,8 +74,14 @@ pub fn command(root: &Path, args: &[&str]) -> Result<()> {
 
 /// Runs the acceptance check of eval kind `kind` on `target`.
 pub fn run(root: &Path, kind: &str, target: Target) -> Result<()> {
+    if kind == MODDB {
+        return match target {
+            Target::Native => run_moddb(root),
+            Target::Wasm32 => run_wasm(root, MODDB, &[]),
+        };
+    }
     let Some(kind) = Kind::parse(kind) else {
-        bail!("crosscheck run supports --kind l0-numerics or l0-helpers, not {kind:?}");
+        bail!("crosscheck run supports --kind l0-numerics, l0-helpers or l0-moddb, not {kind:?}");
     };
     let name = kind.name();
     match target {
@@ -85,38 +97,45 @@ pub fn run(root: &Path, kind: &str, target: Target) -> Result<()> {
             );
             Ok(())
         }
-        Target::Wasm32 => {
-            let wasm = build_wasm(root)?;
-            let status = Command::new("node")
-                .args(["--no-warnings", "-e", WASI_RUNNER])
-                .arg(&wasm)
-                .arg(root)
-                .arg(GUEST_ROOT)
-                .arg(name)
-                .status()
-                .context("starting node")?;
-            ensure!(
-                status.success(),
-                "{name} under wasm32-wasip1 failed: {status}"
-            );
-            Ok(())
-        }
+        Target::Wasm32 => run_wasm(root, "l0-numerics", &[name]),
     }
 }
 
-/// Builds the `l0-numerics` binary for `wasm32-wasip1` (release) and returns its path.
-fn build_wasm(root: &Path) -> Result<PathBuf> {
+fn run_moddb(root: &Path) -> Result<()> {
+    let scores = l0_moddb::score_repo(root).with_context(|| {
+        "scoring the L0 ModDB corpus; run `cargo xtask harness run gen_l0` and `dump_data` first"
+    })?;
+    print!("{}", l0_moddb::report(&scores));
+    let failed = l0_moddb::failed(&scores);
+    ensure!(failed == 0, "{failed} {MODDB} record(s) failed");
+    Ok(())
+}
+
+/// Builds `tc-crosscheck`'s binary `bin` for `wasm32-wasip1` and runs it under Node's WASI with
+/// the repository and `args`.
+fn run_wasm(root: &Path, bin: &str, args: &[&str]) -> Result<()> {
+    let wasm = build_wasm(root, bin)?;
+    let status = Command::new("node")
+        .args(["--no-warnings", "-e", WASI_RUNNER, bin])
+        .arg(&wasm)
+        .arg(root)
+        .arg(GUEST_ROOT)
+        .args(args)
+        .status()
+        .context("starting node")?;
+    ensure!(
+        status.success(),
+        "{bin} under wasm32-wasip1 failed: {status}"
+    );
+    Ok(())
+}
+
+/// Builds `tc-crosscheck`'s binary `bin` for `wasm32-wasip1` (release) and returns its path.
+fn build_wasm(root: &Path, bin: &str) -> Result<PathBuf> {
     let cargo = std::env::var("CARGO").unwrap_or_else(|_| "cargo".to_owned());
     let output = Command::new(cargo)
         .current_dir(root)
-        .args([
-            "build",
-            "--release",
-            "-p",
-            "tc-crosscheck",
-            "--bin",
-            "l0-numerics",
-        ])
+        .args(["build", "--release", "-p", "tc-crosscheck", "--bin", bin])
         .args([
             "--target",
             "wasm32-wasip1",
@@ -133,9 +152,9 @@ fn build_wasm(root: &Path) -> Result<PathBuf> {
     stdout
         .lines()
         .filter_map(|line| serde_json::from_str::<serde_json::Value>(line).ok())
-        .filter(|message| message["target"]["name"] == "l0-numerics")
+        .filter(|message| message["target"]["name"] == bin)
         .find_map(|message| message["executable"].as_str().map(PathBuf::from))
-        .context("cargo build reported no l0-numerics executable")
+        .with_context(|| format!("cargo build reported no {bin} executable"))
 }
 
 #[cfg(test)]
@@ -152,6 +171,7 @@ mod tests {
             &["--kind", "l1-parser"],
             &["--kind", "l0-numerics", "--target", "x86"],
             &["--kind", "l0-helpers", "--target", "arm"],
+            &["--kind", "l0-moddb", "--target", "x86"],
             &["--kind", "l0-numerics", "--extra", "1"],
         ] {
             assert!(command(root, args).is_err(), "{args:?}");
