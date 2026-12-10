@@ -1,0 +1,23 @@
+{
+  "pob": {
+    "repo": "PathOfBuildingCommunity/PathOfBuilding-PoE2",
+    "commit": "0ed218c5477844352ee8b1465ae895a64245a6e1",
+    "treeVersion": "0_5"
+  },
+  "files": [
+    {
+      "path": "tree.json",
+      "url": "https://raw.githubusercontent.com/PathOfBuildingCommunity/PathOfBuilding-PoE2/0ed218c5477844352ee8b1465ae895a64245a6e1/src/TreeData/0_5/tree.json",
+      "sha256": "9839df342fa3a52fa7dd7c8bc790919f606ab85d52d9d6984249ad73e57fa7ec"
+    },
+    {
+      "path": "ascendancy-background_1500_1500_BC7.dds.zst",
+      "url": "https://raw.githubusercontent.com/PathOfBuildingCommunity/PathOfBuilding-PoE2/0ed218c5477844352ee8b1465ae895a64245a6e1/src/TreeData/0_5/ascendancy-background_1500_1500_BC7.dds.zst",
+      "sha256": "2de9093a60deb120e1b0cba7ef231910b6ec6a87fcd8065330861f4eb9eebc7f"
+    }
+  ],
+  "decoded": {
+    "ascendancy-background_1500_1500_BC7.dds": "da2ed65a6b0427d07c3215bcf561d9b71289d3e895216b2d290554ec363a19e4"
+  },
+  "focus": {}
+}

@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use anyhow::{Context, Result, bail};
 use xtask::crosscheck::{self, HostProducer};
 use xtask::{
-    codegen, coverage_check, data, deps_check, doc_examples, harness, headline_keys,
+    class_art, codegen, coverage_check, data, deps_check, doc_examples, harness, headline_keys,
     model_roundtrip, numerics, parser_sections, pob, stages, trace_aggregate,
 };
 
@@ -18,7 +18,7 @@ const USAGE: &str = "usage: cargo xtask <deps-check | doc-examples | coverage-ch
                      | model-roundtrip [--dir <dump directory>] | data <regen | check> \
                      | trace aggregate [--check] | stages scan [--check] \
                      | headline-keys [--check] | parser-sections [--check] \
-                     | codegen [--check] \
+                     | codegen [--check] | class-art [--check] \
                      | gate <plan | collect | evaluate> ... \
                      | guard --base <sha> --head <sha>>";
 
@@ -48,6 +48,7 @@ fn main() -> Result<()> {
         ["headline-keys", "--check"] => headline_keys::run(&root, &["--check"]),
         ["parser-sections", "--check"] => parser_sections::run(&root, &["--check"]),
         ["codegen", "--check"] => codegen::run(&root, &["--check"]),
+        ["class-art", rest @ ..] => class_art::run(&root, rest),
         ["guard", rest @ ..] => xtask::guard::run(&root, rest),
         #[cfg(unix)]
         ["gate", rest @ ..] => xtask::gate::run(&root, rest),

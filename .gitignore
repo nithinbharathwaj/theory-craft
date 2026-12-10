@@ -23,3 +23,4 @@ node_modules/
 /apps/web/public/fonts/**/OFL.txt
 /apps/web/public/mock/
 /apps/web/public/samples/
+/apps/web/public/art/
