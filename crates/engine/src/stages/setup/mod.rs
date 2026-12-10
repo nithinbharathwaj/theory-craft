@@ -6,12 +6,13 @@ mod character;
 mod config;
 mod custom_mods;
 mod new_mod;
+mod prune;
 mod resolve;
 mod tables;
 mod tree;
 mod walk;
 
-pub use resolve::{AllocatedNode, Setup, resolve};
+pub use resolve::{AllocatedNode, Notables, Setup, resolve};
 
 use tc_build::Build;
 use tc_core::model::ActorLink;
@@ -104,8 +105,6 @@ impl<'d> SetupStages<'d> {
             },
             tree: Tree {
                 setup,
-                data,
-                tables,
                 items: build.items.as_ref(),
                 source,
             },

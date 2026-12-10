@@ -1,0 +1,13 @@
+# The Witch start 54447 with 44871 (+10 to maximum Energy Shield), and 38646 (+20 to Armour),
+# which the saved XML lists but which is next to the Warrior start only, so the load prunes it.
+# Control: empty-witch-l50.
+schema = "fixture-l4.v1"
+id = "tree-orphan-witch-l50"
+description = "Level 50 Witch whose saved tree lists an Armour node not connected to her start"
+mechanics = ["tree.orphan_prune"]
+attribution = ""
+items = []
+skills = []
+character = { class = "Witch", ascendancy = "", level = 50 }
+tree = { nodes = [44871], raw = [{ id = 38646 }] }
+config = { custom_mods = "", input = {} }

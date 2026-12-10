@@ -86,6 +86,16 @@ cases = [
 ]
 
 [[mechanic]]
+id = "tree.orphan_prune"
+description = "Saved tree nodes with no path to a start node, which the load deallocates"
+task = "M1-17"
+cases = [
+  { fixture = "tree-orphan-notable-warrior-l50", control = "empty-warrior-l50" },
+  { fixture = "tree-orphan-witch-l50", control = "empty-witch-l50" },
+  { fixture = "tree-weapon-set-orphan-witch-l50", control = "empty-witch-l50" },
+]
+
+[[mechanic]]
 id = "attribute.flat"
 description = "Flat Strength, Dexterity and Intelligence"
 task = "M1-18"
