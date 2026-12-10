@@ -16,10 +16,10 @@ use std::path::Path;
 use anyhow::{Context, Result, ensure};
 use serde::Deserialize;
 
+use crate::schema::SCHEMA_DIR;
 use extract::{Example, ExampleKey, extract_examples, index_table};
 
 const DOC: &str = "docs/design/crosscheck.md";
-const SCHEMA_DIR: &str = "tests/crosscheck/schema";
 
 /// Validates every marked example and fails if any listed owner's example fails.
 pub fn run(root: &Path) -> Result<()> {
