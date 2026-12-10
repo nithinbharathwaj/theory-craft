@@ -7,6 +7,7 @@
 use tc_modparser as _;
 
 pub mod driver;
+pub mod tolerance;
 
 /// Errors of the crosscheck crate. Values taken from untrusted input appear only as
 /// [`driver::excerpt`]s.

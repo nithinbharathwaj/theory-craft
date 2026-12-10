@@ -113,7 +113,7 @@ fn path_of(keys: &[CanonKey]) -> TypedPath {
 }
 
 /// Decodes the keys of a flattened-form path whose leaf adds `leaf_levels` levels of nesting.
-fn decode_path(path: &str, leaf_levels: usize) -> Result<Vec<CanonKey>, Error> {
+pub(crate) fn decode_path(path: &str, leaf_levels: usize) -> Result<Vec<CanonKey>, Error> {
     let Some(encoded) = path.strip_prefix('/') else {
         return Err(NonCanonicalKind::InvalidPath.at(&TypedPath::default()));
     };
