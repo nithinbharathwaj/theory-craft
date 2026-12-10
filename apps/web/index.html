@@ -23,6 +23,27 @@
       crossorigin
     />
     <title>theory-craft · build planner for Path of Exile 2</title>
+    <script>
+      (function () {
+        var stored = {};
+        try {
+          var parsed = JSON.parse(localStorage.getItem("theory-craft.preferences") || "{}");
+          if (parsed && typeof parsed === "object") stored = parsed;
+        } catch (e) {
+          stored = {};
+        }
+        function choose(value, query) {
+          return typeof value === "boolean" ? value : matchMedia(query).matches;
+        }
+        var root = document.documentElement;
+        var motion = choose(stored.reduceMotion, "(prefers-reduced-motion: reduce)");
+        var glass = choose(stored.reduceTransparency, "(prefers-reduced-transparency: reduce)");
+        var fine = matchMedia("(hover: hover) and (pointer: fine)").matches;
+        root.dataset.motion = motion ? "reduce" : "full";
+        root.dataset.glass = glass ? "off" : "on";
+        root.dataset.tilt = stored.tiltCards !== false && fine ? "on" : "off";
+      })();
+    </script>
   </head>
   <body>
     <div id="root"></div>

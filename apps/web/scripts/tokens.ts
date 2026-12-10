@@ -75,27 +75,81 @@ function durationMs(token: Token): number | undefined {
   return match?.[1] === undefined ? undefined : Number(match[1]);
 }
 
+const VAR_REFERENCE = /var\(\s*(--[\w-]+)/g;
+
+export const RUNTIME_SELECTOR = "*, ::before, ::after";
+
+export function runtimeVars(token: Token, tokenNames: ReadonlySet<string>): string[] {
+  if (typeof token.value !== "string") return [];
+  return [...token.value.matchAll(VAR_REFERENCE)]
+    .map((match) => match[1] ?? "")
+    .filter((name) => !tokenNames.has(name));
+}
+
 export function renderCss(tokens: readonly Token[], header: string): string {
   const fastToken = tokens.find((t) => t.path === "motion.duration.fast");
   const fast = fastToken === undefined ? undefined : durationMs(fastToken);
   if (fast === undefined) throw new Error("motion.duration.fast must be a duration in ms");
-  const declarations = tokens.map((t) => `  ${cssName(t.path)}: ${cssValue(t)};`);
+  const tokenNames = new Set(tokens.map((t) => cssName(t.path)));
+  const isRuntime = (t: Token) => runtimeVars(t, tokenNames).length > 0;
+  const declare = (t: Token) => `  ${cssName(t.path)}: ${cssValue(t)};`;
   const reduced = tokens
     .filter((t) => (durationMs(t) ?? 0) > fast)
-    .map((t) => `    ${cssName(t.path)}: 0ms;`);
+    .map((t) => `${cssName(t.path)}: 0ms;`);
   return [
     `/* ${header} */`,
     ":root {",
-    ...declarations,
+    ...tokens.filter((t) => !isRuntime(t)).map(declare),
+    "}",
+    "",
+    `${RUNTIME_SELECTOR} {`,
+    ...tokens.filter(isRuntime).map(declare),
+    "}",
+    "",
+    ':root[data-motion="reduce"] {',
+    ...reduced.map((line) => `  ${line}`),
     "}",
     "",
     "@media (prefers-reduced-motion: reduce) {",
-    "  :root {",
-    ...reduced,
+    "  :root:not([data-motion]) {",
+    ...reduced.map((line) => `    ${line}`),
     "  }",
     "}",
     "",
   ].join("\n");
+}
+
+const HEX = /#[0-9a-f]{6}\b/gi;
+const GRADIENT_GROUPS = ["effect.gradient.", "effect.aurora.", "effect.glow."];
+const FLOOR_GROUPS = ["color.glass.", "color.backdrop."];
+
+function isGradientToken(path: string): boolean {
+  return path === "elevation.lift" || GRADIENT_GROUPS.some((group) => path.startsWith(group));
+}
+
+export function offPaletteHexes(tokens: readonly Token[]): string[] {
+  const palette = new Set(
+    tokens.flatMap((t) =>
+      t.type === "color" && typeof t.value === "string" ? [t.value.toLowerCase()] : [],
+    ),
+  );
+  return tokens.flatMap(({ path, value }) => {
+    if (!isGradientToken(path) || typeof value !== "string") return [];
+    return [...value.matchAll(HEX)]
+      .map((match) => match[0].toLowerCase())
+      .filter((hex) => !palette.has(hex))
+      .map((hex) => `${path}: ${hex}`);
+  });
+}
+
+export function floorsMissingFromContrast(document: unknown, tokens: readonly Token[]): string[] {
+  const contrast = isRecord(document) ? document.contrast : undefined;
+  const surfaces = isRecord(contrast) ? contrast.surfaces : undefined;
+  const listed = new Set<unknown>(Array.isArray(surfaces) ? surfaces : []);
+  return tokens
+    .filter((t) => FLOOR_GROUPS.some((group) => t.path.startsWith(group)))
+    .map((t) => t.path)
+    .filter((path) => !listed.has(path));
 }
 
 export function renderTs(tokens: readonly Token[], header: string): string {

@@ -281,17 +281,26 @@ Hover motion (2.1): ChoiceCards rise 3px and ArtOptionCards and BentoTiles 4px, 
 `duration.slow` with `easing.glide`; see [components.md](components.md#5-effects) for each
 effect. 2.0's "cards in a grid never move" rule is replaced.
 
-**Reduced motion** (`prefers-reduced-motion: reduce`, or the in-app setting, which sets
-`data-motion="reduce"` on `<html>`) sets every duration above `fast` to 0. Opacity fades stay but
+**Reduced motion** (`data-motion="reduce"` on `<html>`) sets every duration above `fast` to 0.
+`data-motion` is the single source of truth: it holds Settings → "Reduce motion" when the user
+chose, else `prefers-reduced-motion`, so an explicit choice beats the system setting in both
+directions. The `@media (prefers-reduced-motion: reduce)` copies apply only to
+`:root:not([data-motion])`, as a fallback when the inline script has not run. Opacity fades stay but
 are capped at 90ms. There is no inertia, no overshoot, no pulsing, no rise on hover and no step
 slide. Zoom and fly-to jump. Count-ups swap instantly. 2.1 adds: the aurora is still; no tilt,
 parallax, art zoom, sheen or press scale; the hover ring and the skeleton shimmer are static
 (`animation: none`, never a 0ms infinite loop); view transitions are skipped. Colour, border and
 opacity changes stay, so hover and selection are still visible. Tests run with reduced motion on.
 
-**Reduced transparency** (`prefers-reduced-transparency: reduce`, or Settings → "Reduce
-transparency", which sets `data-glass="off"`) replaces every glass surface with its opaque
-fallback and hides the aurora and the noise (`surface.base` behind everything).
+**Reduced transparency** (`data-glass="off"`, from Settings → "Reduce transparency" when the
+user chose, else `prefers-reduced-transparency`) replaces every glass surface with its opaque
+fallback and hides the aurora and the noise (`surface.base` behind everything). As with motion,
+the user's choice wins, and the media query applies only to `:root:not([data-glass])`.
+
+**Runtime variables in tokens.** A token whose value reads a variable that is not itself a token
+(the spotlights read `--mx` and `--my`, `effect.gradient.ringActive` reads `--tc-angle`) is
+declared on `*, ::before, ::after` instead of `:root`, so it resolves on the element that uses
+it. A token test fails if a `:root` declaration reads such a variable.
 
 ## Iconography
 

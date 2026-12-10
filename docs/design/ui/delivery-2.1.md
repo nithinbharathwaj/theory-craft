@@ -19,8 +19,11 @@ the stack onto current `main`. Task 5 needs the samples; the others do not.
 
 ### 1. Tokens 2.1 in the app
 
-- `scripts/tokens.ts`: emit the reduced-motion overrides twice, under `@media
-  (prefers-reduced-motion: reduce)` and under `:root[data-motion="reduce"]`.
+- `scripts/tokens.ts`: emit the reduced-motion overrides under `:root[data-motion="reduce"]`,
+  and again under `@media (prefers-reduced-motion: reduce)` scoped to `:root:not([data-motion])`
+  as the no-JS fallback (`data-motion` is the single source of truth; the user's choice beats
+  the system). Declare tokens that read non-token variables (`--mx`, `--my`, `--tc-angle`) on
+  `*, ::before, ::after`, not `:root`.
 - A Vitest check that every `#rrggbb` inside an `effect.gradient.*`, `effect.aurora.*`,
   `effect.glow.*` or `elevation.lift` string is the value of some `color.*` token (so gradients
   cannot drift from the palette), and that every `color.glass.*` and `color.backdrop.*` floor is
@@ -33,7 +36,7 @@ the stack onto current `main`. Task 5 needs the samples; the others do not.
 - Regenerate `tokens.css` and `tokens.ts`; run `pnpm tokens:contrast`.
 - **Tests:** the new token tests; the existing token tests.
 - **Acceptance:** `tokens.css` has every 2.1 token; reduced motion zeroes the long durations
-  under both selectors; the contrast check exits 0. Screenshot baselines change (label
+  under both selectors; no `:root` token reads a variable that only exists on components; the contrast check exits 0. Screenshot baselines change (label
   `update-snapshots`).
 - **Size:** about 300 lines.
 
