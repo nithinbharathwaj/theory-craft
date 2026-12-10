@@ -1166,7 +1166,14 @@ round-trips:
 **Production records.** `production` is never a pass metric (§9.7), so its records never enter
 the ratchet: no baseline file holds them (`baseline/production/` does not exist, and a reader
 rejects such a file), they are never regressions or improvements, and they never enter the
-regression set or its hash (§9.6).
+regression set or its hash (§9.6). They may still appear in the inventory-change listing,
+marked advisory.
+
+**Unrecordable output paths.** An output path that cannot be made into a record, because it holds
+a control character or for any other reason, never fails the whole gate. At evaluation it makes
+its item `ERROR`: every record of the item's mode, level and item is dropped, and each of the
+item's applicable records (from its slice, so never from the candidate's output) is recorded
+`ERROR`. An item without applicable records keeps no record.
 
 ### 9.6 Inventory and the two named runs
 
@@ -1200,6 +1207,8 @@ regression set or its hash (§9.6).
     §9.5 header line, then one line per regressed record in record order, whose status field is
     the status now or `ABSENT`. A base update that leaves the set unchanged leaves the hash
     unchanged; any other regressed record, or another status now, changes it.
+  - An **improvement** is a BASE record other than `PASS` that is `PASS` in the `regression` run.
+    `production` records are never improvements.
 - **Baseline rule** (on the `proposed` run): the PR's committed `baseline/**` must equal the
   `proposed` run's records exactly. Precisely, the committed baseline is one file
   `baseline/<mode>/<level>.tsv` in the TSV form of §9.5 for each mode other than `production` and
@@ -1211,20 +1220,27 @@ regression set or its hash (§9.6).
   has (added) or only BASE has (retired); an item whose eval kind, input sha256 or golden sha256
   differs, or a slice whose sha256 differs (changed); a policy file only one side has, or whose
   sha256 differs. They need an **inventory approval** (§14.3). They are listed, with their
-  `proposed`-run status, and never
-  count as improvements.
+  `proposed`-run status, and never count as improvements. Precisely, the listing holds every
+  record of an added, retired or changed item, and every record whose status differs between the
+  two runs or that only one run has, each with its status in both runs (absent where it has none).
+  `production` records are listed separately, as advisory.
 - **Same-id input change.** A fixture whose id is unchanged but whose input sha256 changed is an
   inventory change. Its `regression` record uses the BASE input; its `proposed` record uses the new
   input. Both are reported.
 - **Approvals are independent.** An inventory approval covers inventory changes only. It never
   approves a regression in the `regression` run; that always needs a regression approval as well.
+  The gate passes only when the baseline is not stale, an inventory approval is present if there
+  are inventory changes, and a regression approval for the current regression set hash is present
+  if there are regressions.
 - When the PR changes no inputs, data, goldens or inventory, the two runs are identical and the gate
   runs once. Precisely: BASE's and the PR's inventories are equal and so are the sha256 of the game
   data each run mounts. Otherwise both runs are selected, each from its own side's inventory; on
   either side only items whose eval kind BASE supports are selected (§14.5).
 - **Pin bumps.** A `pob-bump` PR may not change engine code (guard). Its `regression` run is
   therefore expected to be unchanged. Its `proposed` run (new data and goldens) is reported as
-  **new-pin expectation changes**, separately.
+  **new-pin expectation changes**, separately. Precisely, the listing of inventory changes and
+  their records is headed as new-pin expectation changes instead; the approvals it needs are
+  unchanged.
 
 ### 9.7 Parser mode and fallback
 
