@@ -2,10 +2,12 @@
 //! note 0003).
 
 mod base;
+mod character;
 mod config;
 mod new_mod;
 mod resolve;
 mod tables;
+mod tree;
 
 pub use resolve::{AllocatedNode, Setup, resolve};
 
@@ -16,8 +18,10 @@ use tc_data::GameData;
 use tc_moddb::Precision;
 
 use self::base::{BaseMods, ClassAttributes, Enemy, Level};
+use self::character::Character;
 use self::config::Config;
 use self::tables::Tables;
+use self::tree::Tree;
 use crate::{ActorRef, CalcError, CheckpointId, PassEnv, PassKind, Schedule, Scope, Stage, State};
 
 /// The checkpoint after setup, per actor: the ModDb `calcs.perform` starts from.
@@ -51,8 +55,10 @@ pub struct SetupStages<'d> {
     class_attributes: ClassAttributes<'d>,
     base_mods: BaseMods<'d>,
     level: Level<'d>,
+    character: Character<'d>,
     enemy: Enemy<'d>,
     config: Config<'d>,
+    tree: Tree<'d>,
 }
 
 impl<'d> SetupStages<'d> {
@@ -70,6 +76,11 @@ impl<'d> SetupStages<'d> {
                 level: build.level.get(),
                 tables,
             },
+            character: Character {
+                build,
+                data,
+                tables,
+            },
             enemy: Enemy {
                 level: defaults.enemy_level,
                 tables,
@@ -78,25 +89,31 @@ impl<'d> SetupStages<'d> {
                 saved: &build.config,
                 defaults,
             },
+            tree: Tree {
+                setup,
+                items: build.items.as_ref(),
+            },
         }
     }
 
-    /// The setup schedule: one `main` pass on the main env running stages 1 to 3 and 5 to 7 of
-    /// design note 0003 §2, then the `SetupModDb` checkpoint for the player and the enemy.
+    /// The setup schedule: one `main` pass on the main env running stages 1 to 7 and 9 of design note
+    /// 0003 §2, then the `SetupModDb` checkpoint for the player and the enemy.
     ///
     /// # Errors
     ///
     /// [`CalcError::BudgetExceeded`].
     pub fn schedule(&self, budget: &mut RequestBudget) -> Result<Schedule<'_>, CalcError> {
         let (player, enemy) = (ActorRef::Player, ActorRef::Enemy);
-        let steps: [(&dyn Stage, ActorRef); 7] = [
+        let steps: [(&dyn Stage, ActorRef); 9] = [
             (&self.class_attributes, player),
             (&self.base_mods, player),
             (&self.level, player),
+            (&self.character, player),
             (&self.base_mods, enemy),
             (&self.enemy, enemy),
             (&self.config, player),
             (&self.config, enemy),
+            (&self.tree, player),
         ];
         let mut schedule = Schedule::new();
         schedule.begin_pass(PassKind::Main, PassEnv::Main, budget)?;
