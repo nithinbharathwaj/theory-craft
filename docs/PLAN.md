@@ -470,7 +470,7 @@ all in place.
   new push (invalidates), a base update with an unchanged regression set (still valid) and with a
   changed set (invalid), and an inventory approval presented for a regression (rejected).
 
-### M0-22 · Nightly fuzz job
+### M0-22 · Nightly fuzz job · **Done** (#TBD)
 
 - **Deps:** impl M0-02, M0-16. **Size:** S.
 - **Scope:**
