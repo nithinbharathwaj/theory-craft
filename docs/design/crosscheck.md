@@ -190,8 +190,10 @@ the script's output directories, at the start of its next run once their process
 renames have succeeded, every other regular file under the script's output directories is removed,
 so a file the script no longer writes does not outlive the run; a failed commit removes nothing.
 This never follows a symlink, skips an output directory reached through one, never touches a path
-outside the output directories, and leaves hidden `.tc-` files to the sweep above. `harness run`
-prints the written paths, one per line.
+outside the output directories, and leaves hidden `.tc-` files to the sweep above. Output file
+names may not start with `.`, so no output can be taken for such a hidden file. `harness run`
+prints the written paths, one per line. Two runs of the same script at once are not supported:
+each one's commit removes the files the other has just written.
 
 This removes both the unbounded output directory and the UID 65534 ownership problem. The
 remaining UID requirement is that the read-only mounts are world-readable; the runner checks this
@@ -857,6 +859,10 @@ Further lines in the same file, for example:
   largest finite value, ±inf, NaN, `.5` boundaries and their neighbours, 2^52 − 0.5, 2^53 and its
   neighbours) alone and in every ordered pair, then seeded random cases. The random stream of a
   function depends only on its name.
+- `math.pow` and `op.pow` draw three quarters of their random cases from the powers PoB computes:
+  a base log-uniform in [1e-3, 1e6] with an exponent in [−64, 64] (an integer, a half or any value),
+  or 10^k for k in −6..6, keeping only finite, non-zero results. That gives over 6,000 such cases
+  each; the rest are any doubles.
 - A NaN argument is always LuaJIT's canonical NaN. Lua numbers cannot hold other NaN payloads:
   LuaJIT tags its non-number values inside NaN bit patterns, so a raw payload read through the FFI
   can come back as a different value.
@@ -865,8 +871,9 @@ Further lines in the same file, for example:
   - `bit.*`: integers within ±(2^51 − 1);
   - `AND64`, `OR64`, `NOT64`: flag sets, integers in [0, 2^53);
   - `tonumber`: strings (alone, or with a base of 16, 10, 2 or 36), doubles, `nil` and booleans.
-    With a base, LuaJIT parses through the C library's `strtoul`, which accepts a `0x` prefix in
-    base 16 and saturates on overflow.
+    The strings include every C whitespace byte (`\t`, `\n`, `\v`, `\f`, `\r`, space) and
+    U+00A0, which is not whitespace to LuaJIT. With a base, LuaJIT parses through the C library's
+    `strtoul`, which accepts a `0x` prefix in base 16 and saturates on overflow.
 - The corpus is computed with the JIT in its default state. A run with `jit.off()` produced
   byte-identical output at the pin.
 

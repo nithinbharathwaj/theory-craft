@@ -242,6 +242,7 @@ fn check_output_path(path: &str) -> Result<()> {
         "{path:?} does not end in .{}",
         EXTENSIONS.join(", .")
     );
+    ensure!(!name.starts_with('.'), "{path:?} names a hidden file");
     Ok(())
 }
 
@@ -447,6 +448,14 @@ mod tests {
             "out/x.lua",
         ] {
             assert_rejected(&file(path, b"x"), CAPS, "does not end in .json");
+        }
+    }
+
+    /// Hidden names are the commit's own temporaries (`.tc-…`), which stale-output removal skips.
+    #[test]
+    fn read_hidden_output_name_is_rejected_and_leaves_nothing() {
+        for path in ["out/.x.json", "out/.tc-1-0.txt"] {
+            assert_rejected(&file(path, b"x"), CAPS, "names a hidden file");
         }
     }
 
