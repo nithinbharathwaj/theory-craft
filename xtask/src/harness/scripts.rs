@@ -172,7 +172,7 @@ fn plain_path(name: &str, arg: &str) -> Result<PathBuf> {
 }
 
 /// `^[a-z0-9][a-z0-9._-]{0,63}$`
-fn is_id(text: &str) -> bool {
+pub(crate) fn is_id(text: &str) -> bool {
     let mut bytes = text.bytes();
     bytes
         .next()
