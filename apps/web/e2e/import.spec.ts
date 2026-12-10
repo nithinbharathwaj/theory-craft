@@ -19,7 +19,7 @@ function escapeRegExp(text: string): string {
 }
 
 async function importCode(page: Page, code: string): Promise<void> {
-  await page.goto("./");
+  await page.goto("./import");
   await page.getByLabel("Build code or XML").fill(code);
   await expect(page.getByText("Path of Building code detected")).toBeVisible();
   await page.getByRole("button", { name: "Import build" }).click();
@@ -28,15 +28,15 @@ async function importCode(page: Page, code: string): Promise<void> {
 
 test.describe("import page", () => {
   test("shows the limited import support notice and passes axe", async ({ page }) => {
-    await page.goto("./");
+    await page.goto("./import");
 
-    await expect(page.getByRole("heading", { level: 1, name: "Plan your build" })).toBeVisible();
+    await expect(page.getByRole("heading", { level: 1, name: "Import a build" })).toBeVisible();
     await expect(page.getByText("Early version")).toBeVisible();
     await expectNoSeriousViolations(page);
   });
 
   test("an undecodable code shows the not-decodable error", async ({ page }) => {
-    await page.goto("./");
+    await page.goto("./import");
     await page.getByLabel("Build code or XML").fill("not a build code!");
     await page.getByRole("button", { name: "Import build" }).click();
 
@@ -46,7 +46,7 @@ test.describe("import page", () => {
   });
 
   test("an example build imports and lists its unparsed modifier", async ({ page }) => {
-    await page.goto("./");
+    await page.goto("./import");
     await page.getByRole("button", { name: "Try an example" }).click();
     await page.getByRole("menuitem", { name: "Monk, level 50, custom modifiers" }).click();
 

@@ -5,6 +5,23 @@
   margin: var(--tc-space-12) auto;
 }
 
+.start {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--tc-space-1);
+  justify-self: start;
+  color: var(--tc-color-text-secondary);
+  font-weight: var(--tc-font-weight-semibold);
+  text-decoration: none;
+}
+
+.title {
+  margin: 0;
+  font-size: var(--tc-font-size-3xl);
+  line-height: 36px;
+  letter-spacing: var(--tc-font-letterSpacing-snug);
+}
+
 .subtitle {
   color: var(--tc-color-text-secondary);
 }
@@ -148,8 +165,9 @@
 }
 
 @media (max-width: 767px) {
-  .page :global(.display-hero) {
+  .title {
     font-size: var(--tc-font-size-2xl);
+    line-height: 28px;
   }
 
   .actions {

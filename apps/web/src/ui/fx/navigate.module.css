@@ -1,0 +1,52 @@
+.enter {
+  animation: page-enter var(--tc-motion-duration-slow) var(--tc-motion-easing-glide) backwards;
+}
+
+:root[data-motion="reduce"] .enter {
+  animation: page-fade 90ms linear backwards;
+}
+
+::view-transition-old(root) {
+  animation: page-exit 90ms var(--tc-motion-easing-exit) both;
+}
+
+::view-transition-new(root) {
+  animation: page-enter 280ms var(--tc-motion-easing-glide) both;
+}
+
+::view-transition-group(topbar),
+::view-transition-group(sidebar),
+::view-transition-group(stepper),
+::view-transition-group(flowfoot),
+::view-transition-new(topbar),
+::view-transition-new(sidebar),
+::view-transition-new(stepper),
+::view-transition-new(flowfoot) {
+  animation: none;
+}
+
+::view-transition-old(topbar),
+::view-transition-old(sidebar),
+::view-transition-old(stepper),
+::view-transition-old(flowfoot) {
+  display: none;
+}
+
+@keyframes page-enter {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+}
+
+@keyframes page-fade {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes page-exit {
+  to {
+    opacity: 0;
+  }
+}

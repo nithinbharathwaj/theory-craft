@@ -1,0 +1,223 @@
+.page {
+  display: grid;
+  gap: 40px;
+  width: min(960px, 100% - 2 * var(--tc-space-6));
+  margin: 0 auto;
+  padding: 72px 0 48px;
+}
+
+.hero {
+  display: grid;
+  justify-items: start;
+  gap: var(--tc-space-4);
+}
+
+.eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--tc-space-2);
+  margin: 0;
+  padding: 4px 12px 4px 4px;
+  border-radius: var(--tc-radius-pill);
+  color: var(--tc-color-text-secondary);
+  font-size: var(--tc-font-size-sm);
+}
+
+.badge {
+  padding: 2px 8px;
+  border-radius: var(--tc-radius-pill);
+  background: var(--tc-effect-gradient-accent);
+  color: var(--tc-color-text-onAccent);
+  font-size: var(--tc-font-size-xs);
+  font-weight: var(--tc-font-weight-bold);
+}
+
+.title {
+  margin: 0;
+  font-size: 52px;
+  font-weight: var(--tc-font-weight-bold);
+  line-height: 56px;
+  letter-spacing: -0.025em;
+}
+
+.gradient {
+  background: var(--tc-effect-gradient-text);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+
+.lead {
+  max-width: 60ch;
+  margin: 0;
+  color: var(--tc-color-text-secondary);
+  font-size: 17px;
+  line-height: 26px;
+}
+
+.choices {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 20px;
+}
+
+.tile {
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  border-radius: 12px;
+  background: var(--tc-color-surface-raised);
+  box-shadow: inset 0 0 0 1px var(--tc-color-border-default);
+  color: var(--tc-color-text-accent);
+}
+
+.stack {
+  display: flex;
+}
+
+.pending {
+  position: absolute;
+  visibility: hidden;
+}
+
+.slot {
+  display: flex;
+  border-radius: 50%;
+  box-shadow: 0 0 0 2px var(--tc-color-surface-raised);
+  transition: transform var(--tc-motion-duration-slow) var(--tc-motion-easing-glide);
+}
+
+.slot + .slot {
+  margin-left: -10px;
+}
+
+a:hover .slot {
+  transform: translateX(calc(var(--i) * 5px));
+}
+
+:root[data-motion="reduce"] a:hover .slot {
+  transform: none;
+}
+
+.tip kbd {
+  padding: 1px 6px;
+  border: 1px solid var(--tc-color-border-default);
+  border-radius: var(--tc-radius-xs);
+  font-family: var(--tc-font-family-mono);
+}
+
+.examples {
+  display: grid;
+  gap: var(--tc-space-3);
+}
+
+.examplesLabel {
+  margin: 0;
+  color: var(--tc-color-text-secondary);
+  font-size: var(--tc-font-size-md);
+  font-weight: var(--tc-font-weight-semibold);
+}
+
+.exampleList {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--tc-space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.example {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 48px;
+  padding: 0 18px 0 8px;
+  border: 0;
+  border-radius: var(--tc-radius-pill);
+  color: var(--tc-color-text-primary);
+  text-align: start;
+  cursor: pointer;
+  transition: transform var(--tc-motion-duration-moderate) var(--tc-motion-easing-glide);
+}
+
+.example:hover:not([aria-disabled="true"]) {
+  box-shadow: var(--tc-effect-glass-highlight), var(--tc-elevation-2);
+  transform: translateY(-2px);
+}
+
+.example[aria-disabled="true"] {
+  cursor: progress;
+}
+
+.exampleText {
+  display: grid;
+}
+
+.exampleName {
+  font-size: var(--tc-font-size-md);
+  font-weight: var(--tc-font-weight-semibold);
+}
+
+.exampleMeta {
+  color: var(--tc-color-text-muted);
+  font-size: var(--tc-font-size-xs);
+}
+
+.notice {
+  display: grid;
+  gap: var(--tc-space-3);
+}
+
+@media (max-width: 767px) {
+  .page {
+    gap: 28px;
+    width: calc(100% - 2 * var(--tc-space-4));
+    padding-top: 32px;
+  }
+
+  .title {
+    font-size: var(--tc-font-size-3xl);
+    line-height: 36px;
+  }
+
+  .choices {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .slot:nth-child(n + 6),
+  .tip {
+    display: none;
+  }
+
+  .exampleList,
+  .exampleList li,
+  .example {
+    width: 100%;
+  }
+
+  .exampleList {
+    flex-direction: column;
+  }
+}
+
+@media (forced-colors: active) {
+  .gradient {
+    background: none;
+    color: CanvasText;
+    -webkit-text-fill-color: CanvasText;
+  }
+
+  .example {
+    border: 1px solid ButtonText;
+  }
+
+  .badge,
+  .tile {
+    border: 1px solid CanvasText;
+    background: Canvas;
+    box-shadow: none;
+    color: CanvasText;
+  }
+}

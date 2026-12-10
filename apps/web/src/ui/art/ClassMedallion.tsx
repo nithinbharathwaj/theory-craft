@@ -11,9 +11,10 @@ interface ClassMedallionProps {
   readonly subject: ArtSubject;
   readonly size: MedallionSize;
   readonly className?: string;
+  readonly onSettled?: (loaded: boolean) => void;
 }
 
-export function ClassMedallion({ subject, size, className }: ClassMedallionProps) {
+export function ClassMedallion({ subject, size, className, onSettled }: ClassMedallionProps) {
   const art = useClassArt();
   const failed = useArtStore((state) => state.failed);
   const markFailed = useArtStore((state) => state.markFailed);
@@ -32,8 +33,10 @@ export function ClassMedallion({ subject, size, className }: ClassMedallionProps
           width={px}
           height={px}
           decoding="async"
+          onLoad={() => onSettled?.(true)}
           onError={() => {
             markFailed(source.src);
+            onSettled?.(false);
           }}
         />
       )}
