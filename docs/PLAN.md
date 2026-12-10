@@ -656,7 +656,7 @@ M0-16 is independent.
   `special_pattern` and form) and `gen_l2.lua`.
 - **Acceptance:** deterministic under `repro`.
 
-### M1-13 · Oracle parse table bundle and `OracleModSource`
+### M1-13 · Oracle parse table bundle and `OracleModSource` · **Done** (#TBD)
 
 - **Deps:** impl M1-10, M1-12; gate M1-16. **Size:** M.
 - **Scope:**

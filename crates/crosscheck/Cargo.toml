@@ -7,6 +7,7 @@ publish = false
 
 [dependencies]
 tc-core.workspace = true
+tc-data.workspace = true
 tc-modparser.workspace = true
 serde.workspace = true
 serde_json = { workspace = true, features = ["float_roundtrip"] }

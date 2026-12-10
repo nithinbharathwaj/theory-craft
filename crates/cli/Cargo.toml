@@ -10,7 +10,9 @@ name = "tc"
 path = "src/main.rs"
 
 [dependencies]
+tc-core.workspace = true
 tc-crosscheck.workspace = true
+tc-data.workspace = true
 tc-modparser.workspace = true
 serde_json.workspace = true
 

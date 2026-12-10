@@ -6,6 +6,7 @@ use crate::class::Class;
 use crate::error::{Counted, Error, RecordProblem};
 use crate::manifest::{FileName, Manifest};
 use crate::node::{Node, NodeId};
+use crate::oracle::OracleModSource;
 use crate::read::{At, Problem};
 
 /// The game data of one PoB pin, loaded and checked against its manifest.
@@ -18,6 +19,7 @@ pub struct GameData {
     tree: CanonValue,
     classes: Box<[Class]>,
     nodes: Box<[Node]>,
+    oracle: OracleModSource,
 }
 
 impl GameData {
@@ -25,8 +27,8 @@ impl GameData {
     /// bytes of each file the manifest lists by its path, or `None` if it has none.
     ///
     /// Every file must have the sha256 and record count the manifest lists, the tree must be of
-    /// the manifest's tree version, the nodes must ascend by id, and the classes and nodes must
-    /// number what the manifest counts.
+    /// the manifest's tree version, the nodes must ascend by id, the oracle parse lines by bytes,
+    /// and the classes and nodes must number what the manifest counts.
     ///
     /// # Errors
     ///
@@ -54,6 +56,7 @@ impl GameData {
         let classes = Class::read_all(&At::root(&single(FileName::Classes)?))
             .map_err(in_record(FileName::Classes, 1))?;
         let nodes = read_nodes(&records(&manifest, FileName::Nodes, &file)?)?;
+        let oracle = read_oracle(&records(&manifest, FileName::OracleParse, &file)?)?;
         let counts = [
             (Counted::Classes, classes.len(), manifest.counts.classes),
             (Counted::Nodes, nodes.len(), manifest.counts.nodes),
@@ -75,6 +78,7 @@ impl GameData {
             tree,
             classes,
             nodes,
+            oracle,
         })
     }
 
@@ -125,6 +129,12 @@ impl GameData {
     pub fn node(&self, id: NodeId) -> Option<&Node> {
         let index = self.nodes.binary_search_by_key(&id, |node| node.id).ok()?;
         self.nodes.get(index)
+    }
+
+    /// The oracle parse table: PoB's answer for every mod line the data covers.
+    #[must_use]
+    pub fn oracle(&self) -> &OracleModSource {
+        &self.oracle
     }
 }
 
@@ -191,6 +201,23 @@ fn single_record<'a>(
         }
     })?;
     Ok(record)
+}
+
+/// Reads the oracle parse records, whose lines must ascend by bytes.
+fn read_oracle(records: &[CanonValue]) -> Result<OracleModSource, Error> {
+    let mut entries: Vec<(Box<str>, _)> = Vec::with_capacity(records.len());
+    for (record, value) in (1..).zip(records) {
+        let in_oracle = in_record(FileName::OracleParse, record);
+        let entry = OracleModSource::read_entry(&At::root(value)).map_err(in_oracle)?;
+        if entries.last().is_some_and(|(last, _)| *last >= entry.0) {
+            return Err(in_record(FileName::OracleParse, record)(Problem {
+                path: TypedPath::default(),
+                problem: RecordProblem::LineOrder,
+            }));
+        }
+        entries.push(entry);
+    }
+    Ok(OracleModSource::from_sorted(entries))
 }
 
 /// Reads the node records, which must ascend by id.
@@ -309,6 +336,21 @@ mod tests {
             Some("Strength")
         );
         assert!(data.node(NodeId::new(3)).is_none());
+        assert_eq!(data.oracle().len(), 2);
+        let rage = data.oracle().lookup("Rage").unwrap();
+        assert_eq!(
+            (rage.mods.as_ref(), rage.extra.as_deref()),
+            (None, Some("Rage "))
+        );
+        assert_eq!(
+            data.oracle()
+                .lookup("+5 to Strength")
+                .unwrap()
+                .mods
+                .as_ref()
+                .map(Vec::len),
+            Some(1)
+        );
         assert_eq!(
             data.classes()
                 .iter()
@@ -393,7 +435,7 @@ mod tests {
 
     #[test]
     fn load_records_that_do_not_hold_their_file_are_errors_in_their_record() {
-        use FileName::{Classes, Constants, Nodes};
+        use FileName::{Classes, Constants, Nodes, OracleParse};
         let cases = [
             (Constants, r#"{"a":1}"#, r#"{"a":[]}"#, "1  not canon"),
             (
@@ -413,6 +455,18 @@ mod tests {
                 r#""Normal""#,
                 r#""Mastery""#,
                 "2 /type unknown node type",
+            ),
+            (
+                OracleParse,
+                r#""line":"Rage""#,
+                r#""line":"+5 to Strength""#,
+                "2  oracle lines are not ascending",
+            ),
+            (
+                OracleParse,
+                r#""name":"Str","#,
+                "",
+                "1 /mods/#1 invalid mod",
             ),
         ];
         for (name, from, to, want) in cases {
