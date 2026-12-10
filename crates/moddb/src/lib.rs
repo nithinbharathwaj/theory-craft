@@ -74,6 +74,10 @@
 //! [`Error::UnknownTag`] when evaluation reaches it, and tags whose queries nest
 //! more than 32 deep fail with [`Error::TooDeep`] where PoB recurses until Lua's stack
 //! overflows.
+//!
+//! A tag with a field its kind does not read is one such misfit, although PoB ignores the field:
+//! the model keeps it raw. None occur in the dumped tree mods; PLAN M3-23 re-counts them in
+//! captured runtime mods.
 
 #![deny(clippy::indexing_slicing)]
 
