@@ -30,7 +30,7 @@ importing one. It replaces the Import screen as home; Import moves to `/import`
 │           Plan your build                                    title-hero 40/48│
 │           Start a new character from a class, or bring in…   lead            │ 40
 │           ┌────────────────────────────┐ ┌────────────────────────────┐      │
-│           │ [+]                        │ │ [clipboard]                │      │ ChoiceCard
+│           │ (W)(D)(H)(M)(M)(R)(S)(W)   │ │ [clipboard]                │      │ ChoiceCard
 │           │ New build                  │ │ Import a build             │      │ min-height 236
 │           │ Choose a class and an …    │ │ Paste a Path of Building … │      │
 │           │ Class · Ascendancy · …  [Start a new build →] │ Or press Ctrl V… [Import a build →]
@@ -38,8 +38,9 @@ importing one. It replaces the Import screen as home; Import moves to `/import`
 │           Recent builds                                        View all     │ M4-08
 │           [BuildCard] [BuildCard] [BuildCard]                               │
 │           Or open an example                                    label        │
-│           [emb Monk  Level 50 · example] [emb Mercenary …] [emb Witch …]    │
+│           [(med) Monk  Level 50 · example] [(med) Mercenary …] [(med) Witch …] │
 │           (i) Early version. theory-craft calculates …  What's supported     │ Banner
+│           Class art © Grinding Gear Games, from Path of Building's … About │ caption
 ├──────────────────────────────────────────────────────────────────────────────┤
 │ Engine ready · Tree 0_5 · PoB 0ed218c5                About · Support the project │ status bar 28
 └──────────────────────────────────────────────────────────────────────────────┘
@@ -47,13 +48,18 @@ importing one. It replaces the Import screen as home; Import moves to `/import`
 
 - **Page:** `surface.base` with `effect.backdrop`. The column is `size.startMax` (880px), centred,
   with 72px top padding, 48px bottom padding and a 40px gap between sections.
-- **Choices:** two ChoiceCards in a 2-column grid with a 16px gap.
+- **Choices:** two ChoiceCards in a 2-column grid with a 16px gap. The New build card's top row is
+  the stack of the 8 class medallions (`size.emblem.stack`, 56px; see
+  [components.md](../components.md#choicecard)): the game's own art says "pick a character" before
+  any words do. Import keeps its `clipboard-paste` tile, because it is an action, not a class.
 - **Recent builds** (M4-08): a 3-column grid of BuildCards (see Data), at most 6, with "View all"
   linking to the library.
 - **Examples:** a wrapping row of example links (44px tall, `radius.md`, `surface.raised`, 1px
-  `border.default`). Each has a 32px ClassEmblem, the class in `body-strong` and "Level 50 ·
+  `border.default`). Each has a 32px ClassMedallion, the class in `body-strong` and "Level 50 ·
   example" in `text.muted`. Opening one imports it, as "Try an example" did.
 - **Notice:** the info Banner "Early version" (M1 until the parser lands in M2), not dismissible.
+- **Art credit:** a `caption` line in `text.muted` under the notice, shown only when class art is
+  loaded (see [class-art.md](../class-art.md#credit-and-disclaimer)).
 
 ### Narrow (below 768px)
 
@@ -62,10 +68,11 @@ importing one. It replaces the Import screen as home; Import moves to `/import`
 - The ChoiceCards stack, New build first. Each card's action button becomes full width under the
   text, and the paste tip is hidden (no hardware keyboard is assumed).
 - Recent builds become a list of 64px rows. Examples become full-width rows.
+- The medallion stack shows the first 5 classes, so it never wraps.
 
 ## Components
 
-ChoiceCard, ClassEmblem, Button, Banner, Kbd, BuildCard (M4-08); see
+ChoiceCard, ClassMedallion, Button, Banner, Kbd, BuildCard (M4-08); see
 [components.md](../components.md).
 
 ## Data
@@ -73,8 +80,9 @@ ChoiceCard, ClassEmblem, Button, Banner, Kbd, BuildCard (M4-08); see
 | Element | Source | Format |
 |---|---|---|
 | Choices | static | — |
-| Recent builds (M4-08) | IndexedDB library | Name; ClassEmblem; "Witch · Infernalist · Level 92"; "Edited 2 hours ago" (relative, with the absolute local date and time in a tooltip). The 6 most recent. |
-| Examples | `samples/index.json` (bundled CC0 fixtures) | The class's emblem, the class name and "Level {n} · example". The label comes from the fixture, so the list needs a `className` and `level` field next to `label`. |
+| Choice card medallions | art manifest ([class-art.md](../class-art.md)) | The 8 classes in the class step's order; 192px files. Fallback: one 48px `plus` tile, not 8 monograms. |
+| Recent builds (M4-08) | IndexedDB library | Name; ClassMedallion (ascendancy if any); "Witch · Infernalist · Level 92"; "Edited 2 hours ago" (relative, with the absolute local date and time in a tooltip). The 6 most recent. |
+| Examples | `samples/index.json` (bundled CC0 fixtures) | The class's medallion, the class name and "Level {n} · example". The label comes from the fixture, so the list needs a `className` and `level` field next to `label`. |
 | Status bar | engine info | As in [shell.md](shell.md) |
 
 ## Interactions
@@ -99,6 +107,7 @@ ChoiceCard, ClassEmblem, Button, Banner, Kbd, BuildCard (M4-08); see
 | **Examples failed to load** | The examples row is replaced by the caption "Examples couldn't be loaded." |
 | **Engine starting or unavailable** | The page works. The status bar shows the engine state. Both flows handle the engine themselves. |
 | **Pasted text is not a build** | Nothing happens. A paste is not an error. |
+| **Class art missing or loading** | The New build card shows one `plus` tile until the medallions are ready (no half-loaded stack: the stack appears when all 8 have decoded, or stays a tile if any fails). Example links show monogram medallions. The credit caption is hidden. |
 
 ## Copy
 
@@ -111,6 +120,8 @@ ChoiceCard, ClassEmblem, Button, Banner, Kbd, BuildCard (M4-08); see
   file. Builds stay in this browser.", tip "Or press Ctrl V on this page" (`⌘ V` on macOS), action
   "Import a build".
 - Examples label: "Or open an example".
+- Art credit: "Class art © Grinding Gear Games, from Path of Building's game files. theory-craft is
+  a fan-made tool, not affiliated with or endorsed by Grinding Gear Games." and the link "About".
 - Recent (M4-08): "Recent builds", "View all"; card menu "Open", "Duplicate", "Export code",
   "Delete…". The delete confirmation says "Delete Lightning Deadeye? This can't be undone." with
   the buttons **Delete** (danger) and **Cancel**. `Enter` on a card opens the build; `Shift F10` or

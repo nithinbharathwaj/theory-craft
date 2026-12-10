@@ -22,8 +22,8 @@ where a new build opens straight into the full editor with every tab and control
 
 | # | Route | Title | Control | Required | Default |
 |---|---|---|---|---|---|
-| 1 | `/new/class` | Choose a class | OptionCard radio group, one card per class | yes | none selected |
-| 2 | `/new/ascendancy?class=witch` | Choose an ascendancy | OptionCard radio group: the class's ascendancies, then "Decide later" | yes (a card or "Decide later") | none selected |
+| 1 | `/new/class` | Choose a class | ArtOptionCard radio group, one card per class | yes | none selected |
+| 2 | `/new/ascendancy?class=witch` | Choose an ascendancy | ArtOptionCard radio group: the class's ascendancies, then "Decide later" | yes (a card or "Decide later") | none selected |
 | 3 | `/new/details?class=witch&ascendancy=infernalist` | Name and level | Input (build name) and level field | no | name: "{Ascendancy} build", or "{Class} build" when deciding later; level: 1 |
 
 The steps follow the order the game asks: class, then ascendancy, then everything else. Step 3 is
@@ -99,41 +99,47 @@ because it is where the build is created and where the choices are confirmed.
 │ [tc] theory-craft                                                    Cancel │ top bar 56
 ├──────────────────────────────────────────────────────────────────────────────┤
 │              ← Start                                         link, body-strong
-│              New build                                       label
-│              (1) Class ──── (2) Ascendancy ──── (3) Details optional   Stepper
-│                                                                             │ 20
+│              New build   (1) Class ──── (2) Ascendancy ──── (3) Details optional   label + Stepper, one row
+│                                                                             │ 24
 │              Choose a class                                  title-screen (28/36)
 │              Your class sets your starting attributes and …  lead (16/1.55)
-│                                                                             │ 28
+│                                                                             │ 20
 │              ┌────────┐ ┌────────┐ ┌────────┐ ┌────────┐                    │
-│              │ [emb] ○│ │ [emb] ○│ │ [emb] ○│ │ [emb] ○│    OptionCard grid │
-│              │ Druid  │ │Huntress│ │Mercen. │ │ Monk   │    4 columns, 16 gap│
-│              │ Str+Int│ │ Dex    │ │ Str+Dex│ │ Dex+Int│    min-height 196   │
-│              │ Str 11…│ │ Str 7… │ │ Str 11…│ │ Str 7… │                    │
+│              │    (○) │ │    (○) │ │    (○) │ │    (○) │  ArtOptionCard grid │
+│              │  art   │ │  art   │ │  art   │ │  art   │  4 columns, 16 gap  │
+│              │▓▓▓▓▓▓▓▓│ │▓▓▓▓▓▓▓▓│ │▓▓▓▓▓▓▓▓│ │▓▓▓▓▓▓▓▓│  5:6, 228×274       │
+│              │ Druid  │ │Huntress│ │Mercen. │ │ Monk   │  text on the scrim  │
+│              │ Str+Int│ │ Dex    │ │ Str+Dex│ │ Dex+Int│                     │
+│              │ Str 11…│ │ Str 7… │ │ Str 11…│ │ Str 7… │                     │
 │              └────────┘ └────────┘ └────────┘ └────────┘                    │
-│              ┌────────┐ …                                                   │
+│              ┌────────┐ … second row                                        │
+│              Art © Grinding Gear Games. theory-craft is a fan-made tool, …   caption
 ├──────────────────────────────────────────────────────────────────────────────┤
-│              [emb] Witch                                [ Next: Ascendancy → ] FlowFooter 72
+│              (med) Witch                               [ Next: Ascendancy → ] FlowFooter 72
 │                    Next, pick an ascendancy…                                │
 └──────────────────────────────────────────────────────────────────────────────┘
 ```
+
+At 1440×900 both rows of class cards fit above the footer.
 
 - **Page:** a full-height grid (`height: 100dvh; grid-template-rows: auto 1fr auto`): the top bar,
   the scrolling content, and the FlowFooter as the last row. The footer is therefore always visible
   and never covers content. `surface.base` with `effect.backdrop`. No status bar on flow routes. The
   top bar shows the brand and a ghost **Cancel** button only.
-- **Column:** `size.flowMax` (960px) centred, 24px side padding, 32px top padding, 48px bottom
+- **Column:** `size.flowMax` (960px) centred, 24px side padding, 24px top padding, 32px bottom
   padding.
 - **Footer actions:** step 1 has only the primary (there is nothing to go back to inside the flow;
   "Start" and Cancel leave it). Steps 2 and 3 have Back and the primary.
-- **Vertical rhythm:** "Start" link → 16 → label → 8 → Stepper → 32 → title → 8 → lead → 28 →
-  group.
+- **Vertical rhythm:** "Start" link → 16 → the label and the Stepper on one row (24px apart; the
+  label wraps above the Stepper when the row is too narrow) → 24 → title → 8 → lead → 20 → group →
+  16 → art credit caption. This keeps both rows of class cards above the footer at 1440×900.
 - **Grid:**
-  - Step 1: `repeat(4, 1fr)`, gap `space.4`. Eight classes make two rows.
-  - Step 2: `repeat(4, 1fr)`. "Decide later" is always the last card.
+  - Step 1: `repeat(4, 1fr)`, gap `space.4`. Eight classes make two rows of ArtOptionCards
+    (228×274 at `size.flowMax`).
+  - Step 2: `repeat(4, 1fr)`. "Decide later" is always the last card, the same size as the others.
   - From 768 to 1023px both grids use 3 columns; the cards are the same.
 - **Step 3:** two columns, `minmax(0, size.formMax) 1fr` with a 32px gap. Left: the form. Right:
-  a summary card (`surface.raised`, `radius.lg`, 24px padding): a `lg` ClassEmblem, the class and
+  a summary card (`surface.raised`, `radius.lg`, 24px padding): a `lg` ClassMedallion, the class and
   ascendancy in `name-lg` ("Witch · Infernalist"), the build name in `title-small` under it, then a
   `<dl>` of Class, Ascendancy and Level. Below 1024px the summary card is hidden; the footer summary
   says the same.
@@ -149,19 +155,22 @@ because it is where the build is created and where the choices are confirmed.
 │ (1) Class ── (2) ── (3)       │ only the current label is shown
 │ Choose a class                │ title-screen at 22/28 
 │ Your class sets your …        │ body
-│ ┌───────────────────────────┐ │
-│ │[emb] Druid              ○ │ │ OptionCard, row variant, 76px
-│ │      Str 11 · Dex 7 · Int…│ │
-│ └───────────────────────────┘ │
-│ ┌───────────────────────────┐ │
-│ │[emb] Huntress           ○ │ │
+│ ┌────────────┐ ┌────────────┐ │
+│ │        (○) │ │        (○) │ │ ArtOptionCard, 2 columns,
+│ │    art     │ │    art     │ │ 8px gap, about 175×210
+│ │▓▓▓▓▓▓▓▓▓▓▓▓│ │▓▓▓▓▓▓▓▓▓▓▓▓│ │
+│ │ Druid      │ │ Huntress   │ │ name 16/20
+│ │ Str 11 · … │ │ Str 7 · …  │ │ attribute line 12/16
+│ └────────────┘ └────────────┘ │
 │ …                             │
 ├───────────────────────────────┤
 │ [      Next: Ascendancy     ] │ FlowFooter 64 + safe area
 └───────────────────────────────┘
 ```
 
-- 16px side padding. The grid becomes a single column of row-variant OptionCards with an 8px gap.
+- 16px side padding. The grid becomes two columns of ArtOptionCards with an 8px gap; the focus
+  line is hidden (the attribute line still bolds the highest attribute). Eight classes are four
+  rows; the page scrolls under the footer.
 - The Stepper keeps all three markers but shows only the current step's label.
 - The FlowFooter drops its summary. Back is a 44×44 icon button ("Back"); the primary button fills
   the rest. On step 1 the primary fills the whole width.
@@ -177,35 +186,37 @@ because it is where the build is created and where the choices are confirmed.
 
 - One OptionCard per class, ordered alphabetically by name (as PoB's class dropdown), so the order
   does not depend on the data file's ids.
-- **Card content:**
-  1. ClassEmblem (`md`) with the class glyph (see [components.md](../components.md#classemblem));
-  2. the class name in `name` (Cinzel 18/24);
+- **Card content** (ArtOptionCard, see [components.md](../components.md#optioncard)):
+  1. the class's card art (see [class-art.md](../class-art.md)), or the monogram fallback;
+  2. on the scrim, the class name in `name` (Cinzel 18/24);
   3. the focus line in `body-strong`, `text.secondary`: the attribute or attributes equal to the
      class's highest base attribute, written out ("Intelligence", "Strength and Dexterity");
   4. the attribute line in `dense`, `text.muted`: "Str 7 · Dex 7 · Int 15", with the highest
      values in `text.primary` at 600. The order is always Str, Dex, Int.
 - No descriptions of play style. They would be our editorial claims about the game; the attribute
   line is data and stays correct when the game changes.
-- **Footer summary** while a class is selected: emblem, the class name in `name` at 16px, and the
-  caption "Next, pick an ascendancy or decide later". With nothing selected: the caption "Pick a
-  class to continue" alone.
+- **Footer summary** while a class is selected: a `sm` ClassMedallion, the class name in `name` at
+  16px, and the caption "Next, pick an ascendancy or decide later". With nothing selected: the
+  caption "Pick a class to continue" alone.
 
 ### Step 2: Choose an ascendancy
 
 - Context label above the stepper: "New build · Witch".
 - One OptionCard per ascendancy of the class, in PoB index order (index 1 upwards), then the
   "Decide later" card. PoB's index 0 ("None") is never shown as a card; "Decide later" stands for it.
-- **Card content:** an AscendancyEmblem (monogram), the name in `name`, and a `dense` caption:
+- **Card content:** the ascendancy's card art, the name in `name`, and a `dense` caption:
   "{Class} ascendancy", or "Alternative form of {name}" when the data has `replaces` (today:
   Abyssal Lich, the alternative form of Lich). Alternative forms are listed as ordinary choices,
   as PoB's ascendancy dropdown lists them.
-- **"Decide later" card:** dashed `border.default` outline, transparent fill, the `circle-dashed`
-  glyph, the title "Decide later" in `title-small` (sans: it is not a game name) and the caption
-  "Start without one. You can add it from the build."
+- **"Decide later" card:** the same size as the art cards, dashed `border.default` outline,
+  transparent fill, no art; centred: the `circle-dashed` icon, the title "Decide later" in
+  `title-small` (sans: it is not a game name) and the caption "Start without one. You can add it
+  from the build."
 - **A class with no ascendancies** (possible after a game update): only "Decide later" is shown, it
   is pre-selected, and the lead reads "The {Class} has no ascendancies in this version."
-- **Footer summary:** "Witch · Infernalist" in `name` 16px, caption "Next, name your build and set a
-  level"; with "Decide later", "Witch" and the same caption.
+- **Footer summary:** the ascendancy's medallion (the class's with "Decide later"), "Witch ·
+  Infernalist" in `name` 16px, caption "Next, name your build and set a level"; with "Decide later",
+  "Witch" and the same caption.
 
 ### Step 3: Name and level
 
@@ -272,7 +283,15 @@ interface AscendancyInfo {
 | Ascendancy start node | `Ascendancy::start_node` | `ascendancies.#K.startNodeId` |
 | Alternative form | `Ascendancy::replaces` | `ascendancies.#K.replace` |
 
-`background`, `replaceBy` and the art names are not used. The UI never shows game art for classes.
+`replaceBy` is not used. `background.image` (the art name, `ClassesWitch`) is used only by the
+build-time art step, not by the UI.
+
+### Art
+
+Card and medallion images come from the art manifest (`art/pob-<sha8>/manifest.json`), keyed
+`class:{ClassInfo.name}` and `ascendancy:{AscendancyInfo.internalId}`. Where the art comes from, how
+it is built, its size budget, loading and fallback are in [class-art.md](../class-art.md). The flow
+never waits for art: the cards, their text and validation work the same in fallback mode.
 
 ### How a new build is represented
 
@@ -387,6 +406,10 @@ class at level 1 with "Decide later" and with each ascendancy, and the sidebar e
 | **Mock has no result** | The Create-failed banner with the mock message from Data step 3. |
 | **Unknown slug in the URL** | Redirect and info Banner (see URL and state). |
 | **Class with no ascendancies** | See step 2. |
+| **Art loading** | Cards show their fallback surface and text at once; each image fades in when decoded. Selection and Next work immediately. |
+| **One image failed** | That card uses the monogram fallback; nothing else changes. |
+| **No art** (fallback mode, art off, forced colours) | Every card uses the monogram fallback and the art credit caption is hidden. Same layout and sizes. |
+| **Art for a new class or ascendancy is missing** (data newer than the art) | That card alone uses the fallback. |
 | **Permission denied, partial data** | Not applicable: there are no accounts, and the class data loads whole or not at all. |
 
 ## Copy
@@ -404,6 +427,8 @@ class at level 1 with "Decide later" and with each ascendancy, and the sidebar e
 - Buttons: "Next: Ascendancy", "Next: Details", "Create build", "Back".
 - Card captions: "{Class} ascendancy", "Alternative form of {name}", "Decide later" / "Start without
   one. You can add it from the build."
+- Art credit (steps 1 and 2, asset mode only): "Art © Grinding Gear Games. theory-craft is a
+  fan-made tool, not affiliated with or endorsed by Grinding Gear Games." and the link "About".
 - Default build name: "{Ascendancy} build" or "{Class} build".
 - Toast on success: "Created {name}".
 - `<title>`: "Choose a class · New build · theory-craft" (and the matching step title).
@@ -430,7 +455,10 @@ class at level 1 with "Decide later" and with each ascendancy, and the sidebar e
   so the browser's implicit submission (`Enter` on a radio or an input) runs Next or Create even
   though the button sits outside the `<form>`. Back is `type="button"`.
 - A card's accessible name is the radio's label: "Witch. Intelligence. Strength 7, Dexterity 7,
-  Intelligence 15." The emblem is `aria-hidden`.
+  Intelligence 15." The art and medallions have `alt=""` and are `aria-hidden`: the name is already
+  in the label, and a description of the painting would only slow the list down.
+- The art credit caption follows the fieldset in the DOM, so it is read after the choices, before
+  the footer.
 
 ## Motion
 
@@ -456,6 +484,10 @@ class at level 1 with "Decide later" and with each ascendancy, and the sidebar e
 | `new-loading` | 1440×900 | Engine stubbed to hold `classes()` |
 | `new-class-narrow` | 390×844 | Step 1, Monk selected |
 | `new-details-narrow` | 390×844 | Step 3 |
+| `new-class-image-error` | 1440×900 | `visual:assets`: one card's image request fails (route intercepted) and shows the fallback |
+
+Every row is taken in both suites: `visual:fallback` (required from M1; monogram cards) and
+`visual:assets` (with the class art from the CI cache).
 
 **E2E (mock engine):**
 
@@ -469,15 +501,19 @@ class at level 1 with "Decide later" and with each ascendancy, and the sidebar e
 
 ## Delivery
 
-The flow can ship in M1, on the mock engine, in three slices:
+The flow can ship in M1, on the mock engine, in four slices:
 
 1. **Tokens and components:** the 2.0 tokens and the restyled primitives, plus ChoiceCard,
-   OptionCard, ClassEmblem, Stepper and FlowFooter (`apps/web/src/ui/`), with Vitest tests for
-   their states.
-2. **Engine contract and data:** `EngineImpl.classes()`, the mock's class JSON, `newBuildXml`, the
+   OptionCard (art and plain variants), ClassMedallion, Stepper and FlowFooter
+   (`apps/web/src/ui/`), with Vitest tests for their states, including image error and fallback.
+2. **Class art pipeline** ([class-art.md](../class-art.md)): `art.lock.json`, `pnpm art:fetch`
+   (shared with the fonts' fetch code), `cargo xtask class-art` with its budget and `--check`, the
+   manifest loader, the credit lines, and the `visual:assets` run of the flow screenshots. The
+   flow can ship before this slice in fallback mode.
+3. **Engine contract and data:** `EngineImpl.classes()`, the mock's class JSON, `newBuildXml`, the
    store's `createBuild`, and the fixture script's template hashes for the existing `empty-*`
    goldens.
-3. **Screens:** the Start page, the three steps, and the build view's identity header, with the
+4. **Screens:** the Start page, the three steps, and the build view's identity header, with the
    screenshots and e2e tests above.
 
 The 23 ascendancy fixtures are a separate crosscheck task (fixture TOMLs, golden regeneration by a

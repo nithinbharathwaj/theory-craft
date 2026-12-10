@@ -10,7 +10,9 @@ to this file first.
 - "Asset mode" means the game-art package is loaded; "fallback" means it is not. A component that
   changes between the two says so. Everything else looks identical in both modes.
 - Icons come from [Lucide](https://lucide.dev) (ISC licence) in `currentColor`: 16px at 1.5px
-  stroke, 20 or 24px at 1.75px. Game art is never used as a UI icon.
+  stroke, 20 or 24px at 1.75px. They are for UI actions and states (arrows, check, info, paste).
+  Game art is never used as a UI icon, and icons never stand for a class or ascendancy: those use
+  the game's own art (ArtOptionCard, ClassMedallion).
 - **Surfaces and edges** (2.0): a component that sits on the page has a 1px border
   (`border.default` for cards and panels, `border.subtle` for tiles inside them) and at most
   `elevation.1`. Gold is reserved for "active or chosen" states.
@@ -582,7 +584,7 @@ A large link card that starts a path: the two cards on the Start page.
 
 ```
 ┌──────────────────────────────────┐
-│ [emblem 48]                      │
+│ [medallion stack 56] / [tile 48] │
 │ New build                        │  title-panel at 22/28
 │ Choose a class and an …          │  lead at 15px, text.secondary
 │                                  │
@@ -591,7 +593,13 @@ A large link card that starts a path: the two cards on the Start page.
 ```
 
 - `surface.raised`, 1px `border.default`, `radius.lg`, `elevation.1`, 24px padding (20px narrow),
-  min-height 236px (none on narrow widths). Rows: emblem, 12px, title, 12px, body (grows), action row.
+  min-height 236px (none on narrow widths). Rows: a 56px top row, 12px, title, 12px, body (grows),
+  action row.
+- **Top row:** on New build, the ClassMedallion stack: the 8 class medallions at `size.emblem.stack`
+  (56px), in the class step's order, each overlapping the previous by 10px with a 2px
+  `surface.raised` ring (5 on narrow widths). It is decorative (`aria-hidden`). In fallback mode it
+  is one 48px tile with the `plus` icon. On Import, a 48px tile with `clipboard-paste` (an action,
+  so an icon).
 - The whole card is one `<a>`. The button-shaped element is a `<span aria-hidden="true">` styled as
   a Button (`primary` on the New build card, `secondary` on Import), so the card has one tab stop.
 
@@ -605,75 +613,87 @@ A large link card that starts a path: the two cards on the Start page.
 
 ### OptionCard
 
-A radio button drawn as a card: the class and ascendancy choices.
+A radio button drawn as a card. Class and ascendancy choices use its **art variant**
+(ArtOptionCard); the plain card variant is for choices without game art.
 
 ```
-card variant (grid)                    row variant (narrow)
-┌──────────────────────┐               ┌────────────────────────────────┐
-│ [emblem 64]        ○ │               │ [emblem 48]  Witch           ○ │
-│ Witch                │  name         │              Str 7 · Dex 7 · … │
-│ Intelligence         │  body-strong  └────────────────────────────────┘
+art variant (grid; 2 columns on narrow)   plain card variant
+┌──────────────────────┐                   ┌──────────────────────┐
+│                  (○) │ indicator         │                    ○ │
+│      class art       │ <img>, cover      │ Title                │
+│                      │                   │ Caption              │
+│▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓│ scrim             └──────────────────────┘
+│ Witch                │ name
+│ Intelligence         │ body-strong (hidden on narrow)
 │ Str 7 · Dex 7 · Int 15│ dense
 └──────────────────────┘
 ```
 
-- **Markup:** a `<label>` containing a visually hidden native `<input type="radio">`, the emblem
-  (`aria-hidden`), the text, and the radio indicator (`aria-hidden`). Cards sit in a `<fieldset>`.
-- **Card variant:** `surface.raised`, 1px `border.default`, `radius.md`, `elevation.1`, 20px
-  padding, min-height 196px; emblem, then 14px, then the text block (4px between lines). The
-  indicator sits 16px from the top and right.
-- **Row variant** (below 768px): 76px min-height, 12px padding (48px on the right for the
-  indicator), emblem `48px` on the left, name and attribute line on the right, indicator centred
-  vertically. The focus line is hidden; the attribute line still shows the highest attribute in
-  bold.
-- **Indicator:** a 22px circle. Unselected: 1.5px `border.control`. Selected: `accent.fill` with a
-  14px `text.onAccent` check (2.5px stroke).
-- **"Decide later" variant:** a dashed 1px `border.default`, transparent fill, no shadow, and its
-  emblem without a fill.
+- **Markup (both):** a `<label>` containing a visually hidden native `<input type="radio">`, the
+  art or tile (`aria-hidden`; images have `alt=""`), the text, and the radio indicator
+  (`aria-hidden`). Cards sit in a `<fieldset>`. The label's text is the accessible name; the art
+  adds nothing a screen reader needs.
+
+**Art variant (ArtOptionCard)**
+
+- **Box:** `aspect-ratio: size.artCard.aspect` (5 / 6), `radius.md`, `overflow: hidden`,
+  `isolation: isolate`, 1px `border.default`, `elevation.1`, background `surface.sunken`.
+- **Art:** an `<img>` filling the box (`object-fit: cover`), loaded as in
+  [class-art.md](class-art.md#how-the-app-loads-it).
+- **Text block:** absolutely placed at the bottom, 16px side padding (12px narrow), 14px bottom
+  padding (10px narrow), and `size.artCard.fadePx` (48px) of top padding. Its background is
+  `effect.artScrim`, so every text pixel sits on at least 0.84 alpha of `ink.950` however tall the
+  block grows (zoom, text spacing, long names). Lines, 2px apart:
+  1. the name in `name` (Cinzel 18/24; 16/20 on narrow), `text.primary`;
+  2. a `body-strong` line (14/20) in `text.secondary`, hidden on narrow;
+  3. a `dense` line (13/18; 12/16 on narrow) in `text.muted`, with highlighted parts in
+     `text.primary` at 600.
+- **Indicator:** top right, 12px in (8px narrow): a 28px `effect.artIndicator` backdrop with the
+  22px indicator centred: unselected a 1.5px `text.primary` ring; selected `accent.fill` with a 14px
+  `text.onAccent` check (2.5px stroke).
+- **Fallback** (no art, image failed, forced colours): the same box and text block with no image;
+  the box shows a faint ember glow on `surface.sunken`, and an 88px monogram medallion sits centred
+  in the upper part. No layout change between the modes.
+- **"Decide later":** the same box with a dashed 1px `border.default`, transparent fill, no shadow,
+  no scrim; centred: the `circle-dashed` icon (32px, `text.accent`), the title in `title-small`
+  (sans) and a `dense` caption.
 
 | State | Treatment |
 |---|---|
 | default | As above |
-| hover | `border.strong`, fill one step lighter (`#24221f`, between raised and overlay; decorative), `elevation.2`. No rise: cards in a grid should not jump. |
-| focus-visible | Focus ring around the card (2px `border.focus`, 2px offset, `radius.md` + 2px). Shown when the radio inside has `:focus-visible`. |
-| selected | `surface.selected` fill; 1px `border.accent` plus a 1px inset `border.accent` shadow (2px total, no layout shift); the indicator is checked; the name turns `text.accent`. Three cues, so colour is never the only one. |
-| selected + hover | As selected; the shadow becomes `elevation.2` |
+| hover | `border.strong`, `elevation.2`; the art scales to 1.03 over `duration.base` (none under reduced motion). The text block does not move. |
+| focus-visible | Focus ring around the card (2px `border.focus`, 2px offset, `radius.md` + 2px), when the radio has `:focus-visible`. |
+| selected | 1px `border.accent` border plus a 1px `border.accent` ring outside it (`box-shadow: 0 0 0 1px`), so the 2px outline sits against the page (7.64:1), not on the art; the indicator is checked; the name turns `text.accent`. Three cues, so colour is never the only one. Nothing else on the page dims. |
+| selected + hover | As selected, with `elevation.2` |
+| loading (art) | The fallback surface and the text; the art fades in over `duration.fast` when decoded |
+| loading (data) | A skeleton with the card's aspect ratio and radius, with two text lines at the bottom |
 | invalid (group) | The fieldset's message shows below the grid; cards do not change colour |
 | disabled | Not used. A choice that can't be made is not shown. |
-| loading | A skeleton with the card's size: a 64px block, a 60% line and a 40% line |
-| forced colors | Border `CanvasText`; selected: 3px `Highlight` border and the indicator filled with `Highlight` |
+| forced colors | Art and scrim hidden; border `CanvasText`; selected: 3px `Highlight` border and the indicator filled with `Highlight` |
 
-### ClassEmblem
+**Plain card variant**
 
-A neutral, art-free mark for a class, ascendancy or start choice. It stands in for class portraits,
-which we cannot ship.
+- `surface.raised`, 1px `border.default`, `radius.md`, `elevation.1`, 20px padding, min-height
+  196px; the text block (4px between lines). Indicator 16px from the top and right, as above but
+  without the backdrop. Selected: `surface.selected` fill, the 2px accent outline (1px border plus
+  1px inset shadow), the checked indicator and `text.accent` name. Hover: `border.strong`, fill
+  `#24221f`, `elevation.2`. Forced colours as above.
 
-- A square tile: `surface.sunken`, 1px `border.subtle`, `radius.lg` (10px at 40px). Inside, two
-  decorative rings (`border.subtle` 1px; the outer at 8% inset, the inner at 22% inset and dashed),
-  and the glyph centred in `text.accent`. The tile sets `isolation: isolate` and is `aria-hidden`.
-- Sizes: `sm` 40 (glyph 20), `md` 64 (glyph 30), `lg` 96 (glyph 44); 48 (glyph 24) on ChoiceCards
-  and 32 (glyph 16) in example links.
-- **Class glyphs** (Lucide names; check each exists in the pinned `lucide-react`, and draw ours if
-  one is missing):
+### ClassMedallion
 
-| Class | Glyph | Why |
-|---|---|---|
-| Druid | `paw-print` | Shapeshifting |
-| Huntress | ours: `spear` (a diagonal shaft with a leaf-shaped head, on Lucide's 24px grid) | Spears; Lucide has none |
-| Mercenary | `crosshair` | Crossbows |
-| Monk | `hand-fist` | Unarmed and quarterstaff martial arts |
-| Ranger | `bow-arrow` | Bows |
-| Sorceress | `wand-sparkles` | Elemental spells |
-| Warrior | `hammer` | Maces |
-| Witch | `skull` | Minions and chaos |
-| Any class not in this table | `user-round` | A new class in the data still renders |
+A round image of a class or ascendancy: the game's art in asset mode, a monogram in fallback.
 
-- **AscendancyEmblem:** the same tile with a monogram instead of a glyph: the first letters of the
-  first two capitalised words of the name, in Cinzel 20/600 `text.accent` (`I`, `BM`, `L`, `AL`,
-  `AC` for Acolyte of Chayula, `GL`, `SK`, `DV`).
-- **Decide later:** the `circle-dashed` glyph on a transparent tile.
-- **Start page:** `plus` for New build, `clipboard-paste` for Import.
-- The mapping lives in one module (`apps/web/src/ui/emblems.ts`), keyed by class name.
+- A circle at `size.emblem.*`: `xs` 32 (example links), `sm` 40 (flow footer, BuildIdentity),
+  `stack` 56 (Start page), `md` 64 (build overview header), `lg` 96 (details summary). A 1px
+  `border.default` ring (`box-shadow`, so the image is not inset). `aria-hidden`; `alt=""`.
+- **Asset mode:** the medallion art from [class-art.md](class-art.md) (96px file up to 48px, 192px
+  file above), `object-fit: cover`.
+- **Fallback:** `surface.raised` with the first letter of the name in Cinzel 600 `text.accent`, at
+  45% of the medallion size. The letter is decorative; the name is always written next to it.
+- Shows the ascendancy when one is chosen, otherwise the class.
+- If its image fails, it shows the monogram; it never shows a broken-image icon.
+- The class and ascendancy glyphs and the monogram tiles of version 2.0 are retired:
+  `apps/web/src/ui/emblems.ts` is replaced by a lookup of the art manifest.
 
 ### Stepper
 
@@ -705,9 +725,9 @@ The sticky action bar of a stepped flow.
   row scrolls), at `zIndex.sticky`. Height `size.flowFooter` (72px), or 64px plus
   `env(safe-area-inset-bottom)` on narrow widths. `surface.raised`, a 1px `border.subtle` top
   edge, and `elevation.2` cast upwards (`0 -8px 24px rgba(0,0,0,0.36)`).
-- Its content is aligned to the flow's column (`size.flowMax`). Left: the summary (a `sm` emblem, the
-  choice so far in `name` at 16/20, a `caption` line). Right: Back (`ghost`, `lg`, leading arrow)
-  and the primary action (`primary`, `lg`).
+- Its content is aligned to the flow's column (`size.flowMax`). Left: the summary (a `sm`
+  ClassMedallion, the choice so far in `name` at 16/20, a `caption` line). Right: Back (`ghost`,
+  `lg`, leading arrow) and the primary action (`primary`, `lg`).
 - Step 1 has no Back. Narrow: no summary; Back is a 44×44 icon button with `aria-label="Back"`;
   the primary fills the remaining width.
 - `role="group"` with `aria-label="Step actions"`.
