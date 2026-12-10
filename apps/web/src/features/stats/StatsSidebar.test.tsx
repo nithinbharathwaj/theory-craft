@@ -1,0 +1,121 @@
+import { render, screen, within } from "@testing-library/react";
+import { describe, expect, it } from "vitest";
+
+import type { CalcResult, Output } from "../../engine/contract.ts";
+import { StatsSidebar } from "./StatsSidebar.tsx";
+
+const BASE: Output = {
+  Str: 7,
+  Dex: 11,
+  Int: 11,
+  Life: 1195,
+  LifeUnreserved: 1195,
+  Mana: 424,
+  ManaUnreserved: 424,
+  Spirit: 100,
+  SpiritUnreserved: 100,
+  EnergyShield: 0,
+  Evasion: 7,
+  Armour: 0,
+  FireResist: -50,
+  FireResistOverCap: 0,
+  MissingFireResist: 126,
+  ColdResist: 79,
+  ColdResistOverCap: 21,
+  MissingColdResist: 0,
+  LightningResist: 60,
+  LightningResistOverCap: 0,
+  MissingLightningResist: 15,
+  ChaosResist: 0,
+  ChaosResistOverCap: 0,
+  MissingChaosResist: 75,
+};
+
+function renderSidebar(output: Partial<Output> = {}, mock = false) {
+  const result: CalcResult = {
+    output: { ...BASE, ...output },
+    diagnostics: [],
+    timings: { totalMs: 4 },
+  };
+  render(<StatsSidebar result={result} mock={mock} />);
+  return screen.getByRole("complementary", { name: "Build stats" });
+}
+
+function rowValue(sidebar: HTMLElement, label: string): string {
+  const term = within(sidebar).getByText(label, { selector: "dt" });
+  const values = term.parentElement?.querySelectorAll("dd");
+  return values?.item(values.length - 1).textContent ?? "";
+}
+
+describe("StatsSidebar", () => {
+  it("formats rows like PoB and hides zero rows that have no condition", () => {
+    const sidebar = renderSidebar();
+
+    expect(rowValue(sidebar, "Total Life")).toBe("1,195");
+    expect(rowValue(sidebar, "Fire Resistance")).toBe("−50%, Below 0%");
+    expect(within(sidebar).queryByText("Armour", { selector: "dt" })).toBeNull();
+    expect(within(sidebar).queryByText("Unreserved Life", { selector: "dt" })).toBeNull();
+  });
+
+  it("shows the over-cap figure after a capped resistance and describes the meter", () => {
+    const sidebar = renderSidebar();
+
+    expect(rowValue(sidebar, "Cold Resistance")).toBe("79% (+21%)");
+    expect(within(sidebar).getByRole("meter", { name: "Cold Resistance" })).toHaveAttribute(
+      "aria-valuetext",
+      "79%, capped, 21% over cap",
+    );
+  });
+
+  it("explains a resistance below its cap and clamps a negative meter to zero", () => {
+    const sidebar = renderSidebar();
+
+    expect(within(sidebar).getByRole("meter", { name: "Lightning Resistance" })).toHaveAttribute(
+      "aria-valuetext",
+      "60%, 15% below the 75% cap",
+    );
+    expect(within(sidebar).getByRole("meter", { name: "Fire Resistance" })).toHaveAttribute(
+      "aria-valuenow",
+      "0",
+    );
+  });
+
+  it("shows the unreserved rows and KPI line only when below the total", () => {
+    const sidebar = renderSidebar({ LifeUnreserved: 900, LifeUnreservedPercent: 75 });
+
+    const rows = within(sidebar).getAllByText("Unreserved Life", { selector: "dt" });
+    expect(rows.map((term) => term.nextElementSibling?.textContent)).toEqual(["900", "75%"]);
+    expect(within(sidebar).getByText("Unreserved 900")).toBeInTheDocument();
+  });
+
+  it("collects an unmet attribute requirement into the issues banner", () => {
+    const sidebar = renderSidebar({ ReqStr: 40 });
+
+    expect(within(sidebar).getByRole("status")).toHaveTextContent(
+      "1 issueYou do not meet the Strength requirement.",
+    );
+    expect(rowValue(sidebar, "Strength Required")).toBe(
+      "40, You do not meet the Strength requirement.",
+    );
+  });
+
+  it("shows chaos resistance as immune under Chaos Inoculation", () => {
+    const sidebar = renderSidebar({ ChaosInoculation: true });
+
+    expect(rowValue(sidebar, "Chaos Resistance")).toBe("Immune");
+  });
+
+  it("marks results from the mock engine", () => {
+    const sidebar = renderSidebar({}, true);
+
+    expect(within(sidebar).getByText("Mock engine")).toBeInTheDocument();
+  });
+
+  it("shows a dash for a headline stat that is not a finite number", () => {
+    const sidebar = renderSidebar({ Life: Number.NaN });
+
+    expect(
+      within(sidebar).getByText("Life", { selector: "dt" }).nextElementSibling,
+    ).toHaveTextContent("—");
+  });
+});
