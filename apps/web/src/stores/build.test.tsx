@@ -261,15 +261,20 @@ describe("createBuildStore", () => {
 describe("createBuildStore kpiHistory", () => {
   const result = (life: number): CalcResult => ({ ...RESULT, output: { Life: life } });
 
-  it("appends the headline values of each committed result to that build's history", async () => {
-    const lives = [65, 1187];
+  it("appends each committed result to its own build's history", async () => {
+    const lives = [65, 1187, 683];
+    const ids = ["a", "b", "a"];
     const engine = fakeEngine({ calculate: () => Promise.resolve(result(lives.shift() ?? 0)) });
-    const store = createBuildStore({ engine, newId: () => "b1" });
+    const store = createBuildStore({ engine, newId: () => ids.shift() ?? "z" });
 
     await store.getState().importBuild(BUILD);
+    const afterA = store.getState().kpiHistory.get("a");
+    await store.getState().importBuild(BUILD);
+    expect(store.getState().kpiHistory.get("a")).toBe(afterA);
     await store.getState().importBuild(BUILD);
 
-    expect(store.getState().kpiHistory.get("b1")).toEqual({ Life: [65, 1187] });
+    expect(store.getState().kpiHistory.get("a")).toEqual({ Life: [65, 683] });
+    expect(store.getState().kpiHistory.get("b")).toEqual({ Life: [1187] });
   });
 
   it("records nothing for a failed or superseded calculation", async () => {

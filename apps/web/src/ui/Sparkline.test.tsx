@@ -18,4 +18,18 @@ describe("Sparkline", () => {
 
     expect(screen.getByRole("img")).toHaveAccessibleName("Life this session: 65, 1,187, 683");
   });
+
+  it("draws a flat series as a line across the middle", () => {
+    const { container } = render(<Sparkline label="Life" values={[5, 5]} format={format} />);
+
+    expect(container.querySelector("polyline")).toHaveAttribute("points", "0,14 100,14");
+  });
+
+  it("spans the inset height and puts the dot on the newest point", () => {
+    const { container } = render(<Sparkline label="Life" values={[0, 10]} format={format} />);
+
+    expect(container.querySelector("polyline")).toHaveAttribute("points", "0,23 100,5");
+    const dot = container.querySelector("svg + span");
+    expect(dot).toHaveStyle({ left: "100%", top: `${String((5 / 28) * 100)}%` });
+  });
 });
