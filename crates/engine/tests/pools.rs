@@ -287,3 +287,57 @@ fn skill_scan_is_charged_before_any_pool_is_written() {
     );
     assert_eq!(stats(&state, [OutStat::Life]), [None]);
 }
+
+#[test]
+fn unmodelled_condition_or_multiplier_read_by_a_pool_mod_is_reported_once() {
+    let cases = [
+        (
+            "condition set by doActorMisc",
+            "Life",
+            r##""#1":{"type":"Condition","var":"Fortified"},"##,
+            true,
+        ),
+        (
+            "enemy condition set by a curse",
+            "Mana",
+            r##""#1":{"type":"ActorCondition","actor":"enemy","var":"AffectedByDespair"},"##,
+            true,
+        ),
+        (
+            "multiplier set by doActorCharges",
+            "ExtraLifeReserved",
+            r##""#1":{"type":"Multiplier","var":"PowerCharge"},"##,
+            true,
+        ),
+        (
+            "buff stack multiplier as a threshold",
+            "Spirit",
+            r##""#1":{"type":"MultiplierThreshold","var":"ArcaneSurgeStack","threshold":1},"##,
+            true,
+        ),
+        (
+            "condition the attribute stage sets",
+            "Life",
+            r##""#1":{"type":"Condition","var":"StrHighestAttribute"},"##,
+            false,
+        ),
+        (
+            "mod the stage does not read",
+            "Armour",
+            r##""#1":{"type":"Condition","var":"Fortified"},"##,
+            false,
+        ),
+    ];
+    for (name, stat, tags, reported) in cases {
+        let state = run(vec![
+            modifier(stat, "BASE", "1", tags),
+            modifier(stat, "BASE", "1", tags),
+        ]);
+        let expected: &[&str] = if reported {
+            &["perform.charges_misc_buffs"]
+        } else {
+            &[]
+        };
+        assert_eq!(unsupported(&state), expected, "{name}");
+    }
+}
