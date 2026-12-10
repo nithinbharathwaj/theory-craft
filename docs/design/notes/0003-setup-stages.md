@@ -155,7 +155,10 @@ Node handling, in PoB's order:
 - A keystone, `ExtraSkill`, `CanExplode` or `SmallPassiveSkillEffect` in an allocated node
   records an `Unsupported` diagnostic (`tree.keystones`, `tree.granted_skills`, `tree.explode`,
   `tree.small_passive_effect`): their effects are applied in `perform` or by scaling that M1 does
-  not implement. The `keystoneMod` itself is added.
+  not implement. `PassiveSkillHasNoEffect`, `AllocatedPassiveSkillHasNoEffect`,
+  `PassiveSkillEffect` and `PassiveSkillHasOtherEffect` (`CalcSetup.lua:244-322`) record
+  `tree.node_effects`. Each mechanic is recorded once. The `keystoneMod` and the mods themselves
+  are added.
 
 ## 5. Mod lines and diagnostics
 
@@ -176,7 +179,8 @@ skips blank lines. Blocks are taken in order, and a block that is disabled or em
 
 ### 5.2 Tree stat lines
 
-`walk(stats, source) -> Walk { mods, unparsed }` replays `ProcessStats` (`PassiveTree.lua:476-540`):
+`walk(ctx, source, stats) -> Walk`, either `Mods(mods)` or `NotInSource(line)`, replays
+`ProcessStats` (`PassiveTree.lua:476-540`):
 
 1. Split each entry at `\n` in place.
 2. Parse line `i`. If it gives no list, or an `extra`, try `line .. " " .. sd[i+1] .. … sd[endI]`
@@ -299,16 +303,22 @@ Setup charges before it works (design note 0002 §5):
 4. **`m1-17t-lua-table`** (Q3): `pob_math::lua_table` and its `gen_numerics` corpus.
 5. **`m1-17d-resolve`:** `InvalidBuild`, `resolve`, `ModLine` diagnostics, `StageCtx::parse`,
    `CalcError::ModSource`, and their unit tests.
-6. **`m1-17e-character`:**
-   - stages 1–7, `new_state`, the setup schedule;
-   - `World::buckets`, `mods_snapshot`, the `setup_mods` comparator;
-   - the golden test on the 24 `empty-*` fixtures and `resist-penalty-witch-l50`.
-7. **`m1-17f-walk-custom`:** `walk`, `setup.custom_mods`, the data-wide walk test, the 15
-   custom-mod fixtures, and the budget tests for lines.
-8. **`m1-17g-tree`:** `setup.tree` on `lua_table`, the 7 tree fixtures, and the slice at 100%
-   locally.
+6. **`m1-17e-character`**, in three branches to stay under the size limit:
+   - **`m1-17e1-mods-snapshot`:** `World::buckets`, `mods_snapshot`, the `setup_mods` comparator;
+   - **`m1-17e2-base-mods`:** stages 1–3 and 5–7, `new_state`, the setup schedule, and the golden
+     test on the enemy of the 24 `empty-*` fixtures;
+   - **`m1-17e3-character`:** stage 4, and the part of stage 9 that needs no node mods (the
+     allocated counts and `Condition:WeaponSet<n>`); the golden test covers both actors of the
+     24 `empty-*` fixtures.
+7. **`m1-17f-custom-mods`:** `setup.custom_mods`, the 15 custom-mod fixtures
+   (`resist-penalty-witch-l50` among them, since its golden has a custom mod), and the budget
+   test for lines.
+8. **`m1-17g-tree`:** `walk` and the data-wide walk test, which move here because only
+   `setup.tree` calls the walk; the node mods of `setup.tree` on `lua_table`; the 7 tree
+   fixtures, and the slice at 100% locally.
 
-Order: b, c, t and d run in parallel. e needs b and c. f needs d and e. g needs t, d and e.
+Order: b, c, t and d run in parallel. e needs b and c. f needs d and e. g needs t, d and e. The
+branches are stacked in the order a, t, c, b, d, e1, e2, e3, f, g.
 
 ## 10. Decisions
 
