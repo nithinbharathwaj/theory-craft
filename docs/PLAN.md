@@ -885,7 +885,7 @@ M0-16 is independent.
   - each counter has a test that it is charged;
   - normal M1 fixtures use less than 10% of the default budget.
 
-### M1-29 · UI refresh 2.1 ("Ember glass") and the new-build flow · **Done** (#189–#206, #212)
+### M1-29 · UI refresh 2.1 ("Ember glass") and the new-build flow · **Done** (#189–#206, #209)
 
 - **Deps:** impl M1-26, M1-24 (sign-off on the prototype). **Size:** L.
 - **Scope:** [delivery-2.1.md](design/ui/delivery-2.1.md), 16 tasks:
