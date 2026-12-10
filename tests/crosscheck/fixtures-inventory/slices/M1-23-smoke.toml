@@ -1,0 +1,61 @@
+# tc-wasm smoke subset (PLAN M1-23): five M1-23 fixtures that the web build's e2e test runs
+# (M1-26), with M1-23's assertions: custom mods, a tree build, an ascendancy, charms and an
+# empty level-1 build.
+# The keys are explicit; xtask/tests/fixture_slices.rs checks them against each listed golden
+# and against M1-23.
+schema = "slice.v1"
+name = "M1-23-smoke"
+mode = ["oracle"]
+fixtures = [
+  "custom-defences-monk-l50", "tree-life-witch-l90", "tree-armour-defense-tactician-l90",
+  "tree-charms-shaman-l90", "empty-warrior-l1",
+]
+actors = ["player"]
+keys = [
+  "/Devotion", "/Tribute",
+  "/PresenceRadiusMetres", "/SurroundedRadiusMetres",
+  "/LowLifePercentage", "/FullLifePercentage",
+  "/LifeUnreserved", "/LifeUnreservedPercent", "/LifeReserved", "/LifeReservedPercent",
+  "/LifeCancellableReservation", "/LifeUncancellableReservation",
+  "/ManaUnreserved", "/ManaUnreservedPercent", "/ManaReserved", "/ManaReservedPercent",
+  "/ManaCancellableReservation", "/ManaUncancellableReservation",
+  "/SpiritUnreserved", "/SpiritUnreservedPercent", "/SpiritReserved", "/SpiritReservedPercent",
+  "/SpiritCancellableReservation", "/SpiritUncancellableReservation",
+  "/FireResist", "/FireResistTotal", "/FireResistOverCap",
+  "/FireResistOver75", "/FireResistOverTime", "/MissingFireResist",
+  "/TotemFireResist", "/TotemFireResistTotal",
+  "/TotemFireResistOverCap", "/MissingTotemFireResist",
+  "/ColdResist", "/ColdResistTotal", "/ColdResistOverCap",
+  "/ColdResistOver75", "/ColdResistOverTime", "/MissingColdResist",
+  "/TotemColdResist", "/TotemColdResistTotal",
+  "/TotemColdResistOverCap", "/MissingTotemColdResist",
+  "/LightningResist", "/LightningResistTotal", "/LightningResistOverCap",
+  "/LightningResistOver75", "/LightningResistOverTime", "/MissingLightningResist",
+  "/TotemLightningResist", "/TotemLightningResistTotal",
+  "/TotemLightningResistOverCap", "/MissingTotemLightningResist",
+  "/ChaosResist", "/ChaosResistTotal", "/ChaosResistOverCap",
+  "/ChaosResistOver75", "/ChaosResistOverTime", "/MissingChaosResist",
+  "/TotemChaosResist", "/TotemChaosResistTotal",
+  "/TotemChaosResistOverCap", "/MissingTotemChaosResist",
+  "/PhysicalResist",
+  "/Gear:Armour", "/Gear:Evasion", "/Gear:EnergyShield", "/Gear:Ward",
+  "/ArmourDefense", "/EnergyShieldRecoveryCap",
+]
+exact_keys = [
+  "/EmptyCharms",
+  "/Str", "/Dex", "/Int", "/LowestAttribute", "/TotalAttr",
+  "/PresenceRadius", "/SurroundedRadius",
+  "/Life", "/Mana", "/Spirit", "/LowestOfMaximumLifeAndMaximumMana",
+  "/LifeHasOverride", "/ManaHasOverride", "/SpiritHasOverride",
+  "/Armour", "/Evasion", "/EnergyShield", "/MaximumEnergyShield", "/Ward",
+  "/LowestOfArmourAndEvasion",
+  "/MeleeEvasion", "/ProjectileEvasion", "/SpellEvasion", "/SpellProjectileEvasion",
+]
+absent_keys = [
+  "/Minion",
+  "/PresenceMod", "/SurroundedMod",
+  "/ChaosInoculation", "/EnergyShieldHasOverride", "/LifeConvertToEnergyShield",
+  "/CappingES",
+  "/FireResistMax", "/ColdResistMax", "/LightningResistMax", "/ChaosResistMax",
+]
+setup_mods = true
