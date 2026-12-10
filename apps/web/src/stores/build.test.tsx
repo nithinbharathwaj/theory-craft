@@ -2,24 +2,22 @@ import { describe, expect, it } from "vitest";
 
 import type { EngineClient } from "../engine/Engine.ts";
 import { EngineError } from "../engine/EngineError.ts";
-import type { BuildText, CalcResult, EngineInfo } from "../engine/contract.ts";
-import { createBuildStore } from "./build.tsx";
+import type { BuildText, CalcResult } from "../engine/contract.ts";
+import { CALC_RESULT as RESULT, ENGINE_INFO as INFO, fakeEngine } from "../test/fakeEngine.ts";
+import { type EngineStatus, createBuildStore } from "./build.tsx";
 
-const INFO: EngineInfo = { kind: "mock", pobCommit: "0ed218c5", treeVersion: "0_5" };
-const RESULT: CalcResult = { output: { Life: 100 }, diagnostics: [], timings: { totalMs: 1 } };
 const BUILD: BuildText = { format: "code", text: "eJw" };
 const CORRUPT = new EngineError({ source: "build", error: { kind: "Corrupt" } });
+const CRASHED = new EngineError({ source: "worker", kind: "crashed" });
 
-function fakeEngine(
-  overrides: Partial<Pick<EngineClient, "load" | "calculate">> = {},
-): EngineClient {
-  return {
-    restarts: 0,
-    load: () => Promise.resolve(INFO),
-    calculate: () => Promise.resolve(RESULT),
-    dispose: () => undefined,
-    ...overrides,
-  };
+function deferred<T>() {
+  let settle: (value: T) => void = () => undefined;
+  let fail: (reason: unknown) => void = () => undefined;
+  const promise = new Promise<T>((resolve, reject) => {
+    settle = resolve;
+    fail = reject;
+  });
+  return { promise, resolve: settle, reject: fail };
 }
 
 describe("createBuildStore", () => {
@@ -66,5 +64,77 @@ describe("createBuildStore", () => {
 
     await expect(store.getState().importBuild(BUILD)).rejects.toBe(CORRUPT);
     expect(store.getState()).toMatchObject({ build: first, engineStatus: "ready" });
+  });
+
+  it("importBuild after a failed startEngine records the engine info and marks it ready", async () => {
+    let loads = 0;
+    const engine = fakeEngine({
+      load: () => (++loads === 1 ? Promise.reject(CRASHED) : Promise.resolve(INFO)),
+    });
+    const store = createBuildStore({ engine });
+    await store.getState().startEngine();
+
+    await store.getState().importBuild(BUILD);
+
+    expect(store.getState()).toMatchObject({ engineStatus: "ready", engineInfo: INFO });
+  });
+
+  it.each<[string, Partial<Pick<EngineClient, "load" | "calculate">>, EngineStatus]>([
+    ["the worker crashes", { calculate: () => Promise.reject(CRASHED) }, "ready"],
+    [
+      "the worker times out",
+      {
+        calculate: () => Promise.reject(new EngineError({ source: "worker", kind: "timeout" })),
+      },
+      "ready",
+    ],
+    [
+      "the worker answers outside the contract",
+      {
+        calculate: () =>
+          Promise.reject(new EngineError({ source: "worker", kind: "invalid-response" })),
+      },
+      "ready",
+    ],
+    ["the engine cannot load", { load: () => Promise.reject(CORRUPT) }, "unavailable"],
+  ])("importBuild sets the engine status after %s", async (_, overrides, engineStatus) => {
+    const store = createBuildStore({ engine: fakeEngine(overrides) });
+
+    await expect(store.getState().importBuild(BUILD)).rejects.toBeInstanceOf(EngineError);
+    expect(store.getState().engineStatus).toBe(engineStatus);
+  });
+
+  it("importBuild drops a result that arrives after a later import started", async () => {
+    const first = deferred<CalcResult>();
+    const second = deferred<CalcResult>();
+    const replies = [first, second];
+    const engine = fakeEngine({ calculate: () => replies.shift()?.promise ?? first.promise });
+    let ids = 0;
+    const store = createBuildStore({ engine, newId: () => `b${String(++ids)}` });
+    const stale = store.getState().importBuild(BUILD);
+    const latest = store.getState().importBuild(BUILD);
+
+    first.resolve(RESULT);
+    await expect(stale).resolves.toBeUndefined();
+    expect(store.getState()).toMatchObject({ build: undefined, engineStatus: "calculating" });
+
+    second.resolve(RESULT);
+    const build = await latest;
+    expect(build?.id).toBe("b1");
+    expect(store.getState()).toMatchObject({ build, engineStatus: "ready" });
+  });
+
+  it("importBuild drops a failure that arrives after a later import started", async () => {
+    const first = deferred<CalcResult>();
+    const replies = [first.promise, Promise.resolve(RESULT)];
+    const engine = fakeEngine({ calculate: () => replies.shift() ?? first.promise });
+    const store = createBuildStore({ engine, newId: () => "b1" });
+    const stale = store.getState().importBuild(BUILD);
+    const build = await store.getState().importBuild(BUILD);
+
+    first.reject(CRASHED);
+
+    await expect(stale).resolves.toBeUndefined();
+    expect(store.getState()).toMatchObject({ build, engineStatus: "ready" });
   });
 });

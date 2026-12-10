@@ -821,7 +821,7 @@ M0-16 is independent.
   - gzip size is under 3 MB;
   - the bounded-resource tests pass in WASM.
 
-### M1-24 · Design system and screen specs ∥
+### M1-24 · Design system and screen specs ∥ · **Done** (#187)
 
 - **Deps:** none (may start during M0). **Size:** M.
 - **Scope:** `docs/design/ui/` (largely delivered):
@@ -835,7 +835,7 @@ M0-16 is independent.
 - **Acceptance:** maintainer sign-off, and `node docs/design/ui/scripts/contrast.mjs` passes
   (319/319 pairs at the time of writing).
 
-### M1-25 · Web scaffold, tokens, engine client
+### M1-25 · Web scaffold, tokens, engine client · **Done** (#181–#182)
 
 - **Deps:** impl M1-23, M1-24. **Size:** M.
 - **Scope:** `apps/web`, following `docs/standards/typescript.md`:
