@@ -9,6 +9,7 @@ mod new_mod;
 mod resolve;
 mod tables;
 mod tree;
+mod walk;
 
 pub use resolve::{AllocatedNode, Setup, resolve};
 
@@ -103,7 +104,10 @@ impl<'d> SetupStages<'d> {
             },
             tree: Tree {
                 setup,
+                data,
+                tables,
                 items: build.items.as_ref(),
+                source,
             },
         }
     }

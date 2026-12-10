@@ -336,3 +336,85 @@ fn custom_mods_over_the_iteration_budget_stop_before_parsing() {
         "{err:?}"
     );
 }
+
+#[test]
+fn tree_keystone_adds_only_its_keystone_mod() {
+    let envs = set_up(&witch("52", ""));
+    let state = envs.get(PassEnv::Main);
+    assert_eq!(unsupported(state), ["tree.keystones"]);
+    let want = r#"[{"flags":0,"keywordFlags":0,"name":"Keystone","source":"Tree52","type":"LIST","value":"Zealot's Oath"}]"#;
+    assert_eq!(player_mods(state, "Keystone").as_deref(), Some(want));
+    assert_eq!(player_mods(state, "ZealotsOath"), None);
+}
+
+#[test]
+fn tree_node_mods_carry_its_source_its_connected_flags_and_its_weapon_set() {
+    let build = Xml {
+        spec: &format!(r#"{WITCH} nodes="44871""#),
+        spec_children: r#"<WeaponSet2 nodes="44871"/>"#,
+        ..Xml::default()
+    }
+    .build();
+    let envs = set_up(&build);
+    let state = envs.get(PassEnv::Main);
+    let tag = r##""#1":{"type":"Condition","var":"WeaponSet2"},"##;
+    let energy_shield = format!(
+        r#"[{{{tag}"flags":0,"keywordFlags":0,"name":"EnergyShield","source":"Tree:44871","type":"BASE","value":10}}]"#
+    );
+    assert_eq!(player_mods(state, "EnergyShield"), Some(energy_shield));
+    let flag = |class| {
+        format!(
+            r#"[{{{tag}"flags":0,"keywordFlags":0,"name":"Condition:ConnectedTo{class}Start","source":"Tree:44871","type":"FLAG","value":true}}]"#
+        )
+    };
+    for class in ["Witch", "Sorceress"] {
+        let name = format!("Condition:ConnectedTo{class}Start");
+        assert_eq!(player_mods(state, &name), Some(flag(class)));
+    }
+}
+
+#[test]
+fn tree_node_with_a_line_missing_from_the_source_is_dropped_and_diagnosed() {
+    let envs = run_with(&witch("44871", ""), BudgetLimits::default(), &Fake).unwrap();
+    let state = envs.get(PassEnv::Main);
+    let kinds: Vec<_> = state
+        .diagnostics()
+        .iter()
+        .map(|diagnostic| diagnostic.kind.clone())
+        .collect();
+    let line = DiagnosticKind::ModLine {
+        origin: LineOrigin::TreeNode { node: 44871 },
+        line: "+10 to maximum Energy Shield".into(),
+        problem: LineProblem::NotInSource,
+    };
+    assert_eq!(kinds, [line]);
+    assert_eq!(player_mods(state, "Condition:ConnectedToWitchStart"), None);
+}
+
+#[test]
+fn tree_reports_cluster_nodes_and_node_effects_once() {
+    let envs = set_up(&witch("70000,1739,1988,70001", ""));
+    let state = envs.get(PassEnv::Main);
+    assert_eq!(
+        unsupported(state),
+        ["tree.cluster_nodes", "tree.granted_skills"]
+    );
+}
+
+#[test]
+fn tree_with_every_node_allocated_runs_out_of_iterations_in_the_tree_stage() {
+    let ids: Vec<String> = DATA
+        .nodes()
+        .iter()
+        .map(|node| node.id.get().to_string())
+        .collect();
+    let build = witch(&ids.join(","), "");
+    let count = u64::try_from(ids.len()).unwrap();
+    let limits = BudgetLimits::default().with(Counter::Iterations, 3 * count);
+    let err = run(&build, limits).unwrap_err();
+    assert!(
+        matches!(&err, CalcError::BudgetExceeded(exceeded)
+            if exceeded.counter == Counter::Iterations && exceeded.stage == "setup.tree"),
+        "{err:?}"
+    );
+}

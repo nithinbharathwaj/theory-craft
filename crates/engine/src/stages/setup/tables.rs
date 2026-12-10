@@ -10,11 +10,15 @@ pub(super) const CHARACTER: &str = "characterConstants";
 /// PoB's `data.gameConstants`.
 pub(super) const GAME: &str = "gameConstants";
 
-/// The game data's constant tables (`constants.json`) and enums (`enums.json`).
+/// The tree's class constants, PoB's `tree.constants.classes`.
+pub(super) const TREE_CLASSES: &str = "classes";
+
+/// The game data's constant tables (`constants.json`), enums (`enums.json`) and tree constants.
 #[derive(Clone, Copy, Debug)]
 pub(super) struct Tables<'d> {
     constants: &'d CanonValue,
     enums: &'d CanonValue,
+    tree: &'d CanonValue,
 }
 
 impl<'d> Tables<'d> {
@@ -22,10 +26,12 @@ impl<'d> Tables<'d> {
         Self {
             constants: data.constants(),
             enums: data.enums(),
+            tree: data.tree(),
         }
     }
 
-    /// `table[key]`, a number: `data.<table>[key]`, or a global enum such as `SkillType`.
+    /// `table[key]`, a number: `data.<table>[key]`, a global enum such as `SkillType`, or
+    /// `tree.constants.classes[key]`.
     ///
     /// # Errors
     ///
@@ -55,10 +61,11 @@ impl<'d> Tables<'d> {
 
     fn table(self, table: &str) -> Option<&'d CanonValue> {
         let root = match table {
-            "KeywordFlag" | "ModFlag" | "SkillType" => self.enums,
-            _ => self.constants,
+            "KeywordFlag" | "ModFlag" | "SkillType" => Some(self.enums),
+            TREE_CLASSES => field(Some(self.tree), "constants"),
+            _ => Some(self.constants),
         };
-        field(Some(root), table)
+        field(root, table)
     }
 }
 
@@ -90,18 +97,22 @@ mod tests {
     fn constant_reads_a_number_by_table_and_key_or_reports_it_missing() {
         let constants = decode(r#"{"misc":{"a":2,"text":"x"},"list":[5,6]}"#);
         let enums = decode(r#"{"SkillType":{"Slam":93}}"#);
+        let tree = decode(r#"{"constants":{"classes":{"DexClass":2}}}"#);
         let tables = Tables {
             constants: &constants,
             enums: &enums,
+            tree: &tree,
         };
         assert_eq!(tables.constant("misc", "a").unwrap(), 2.0);
         assert_eq!(tables.constant("SkillType", "Slam").unwrap(), 93.0);
+        assert_eq!(tables.constant(TREE_CLASSES, "DexClass").unwrap(), 2.0);
         assert_eq!(tables.entry("list", 2).unwrap(), 6.0);
         for (table, key) in [
             ("misc", "b"),
             ("misc", "text"),
             ("other", "a"),
             ("misc", "SkillType"),
+            (TREE_CLASSES, "StrClass"),
         ] {
             assert!(
                 matches!(tables.constant(table, key), Err(CalcError::MissingData { table: t, key: k }) if t == table && k == key),
