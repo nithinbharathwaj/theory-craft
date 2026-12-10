@@ -103,9 +103,13 @@ jobs:
       # The module from the release build above, before wasm-bindgen strips it, data excluded
       # (design note 0005 §4).
       - name: Size budget - tc_wasm.wasm gzipped is at most 3,000,000 bytes
+        shell: bash
         run: |
-          size=$(gzip -c target/wasm32-unknown-unknown/release/tc_wasm.wasm | wc -c)
+          module=target/wasm32-unknown-unknown/release/tc_wasm.wasm
+          test -s "$module"
+          size=$(gzip -c "$module" | wc -c)
           echo "tc_wasm.wasm gzipped: $size bytes"
+          test "$size" -gt 0
           test "$size" -le 3000000
 
   coverage:
