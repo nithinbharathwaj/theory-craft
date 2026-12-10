@@ -1,12 +1,13 @@
 //! The stores and actors a query can reach, and every mutation of them.
 
 // Behaviour reference: Classes/ModStore.lua ModStoreClass:ModStore, getActor, NewMod, ReplaceMod,
-// ConvertMod; Classes/ModDB.lua AddList, AddDB; Classes/ModList.lua AddList
+// ConvertMod, ScaleAddMod; Classes/ModDB.lua AddList, AddDB; Classes/ModList.lua AddList
 // @ 0ed218c5
 
 use tc_core::model::{ActorLink, ModName, Modifier, OutputName, VarId};
 
 use crate::Error;
+use crate::scale::{Precision, Rounding, scaled};
 use crate::store::{Map, Mods, Store, StoreClass};
 
 /// A store of a [`World`].
@@ -25,17 +26,28 @@ struct Actor {
     output: Map<OutputName, f64>,
 }
 
-/// Every store and actor a query can reach.
+/// Every store and actor a query can reach, and the precision table its arithmetic reads.
 ///
 /// Stores and actors are only ever added, so an id stays valid for the world that made it.
 /// A child store belongs to its parent's actor, as in PoB.
-#[derive(Debug, Default)]
+#[derive(Debug)]
 pub struct World {
     stores: Vec<Store>,
     actors: Vec<Actor>,
+    pub(crate) precision: Precision,
 }
 
 impl World {
+    /// An empty world whose `More` and `ScaleAddMod` round with `precision`.
+    #[must_use]
+    pub fn new(precision: Precision) -> Self {
+        Self {
+            stores: Vec::new(),
+            actors: Vec::new(),
+            precision,
+        }
+    }
+
     /// Adds an actor with no links, no main store and no stats.
     pub fn add_actor(&mut self) -> ActorId {
         self.actors.push(Actor::default());
@@ -232,6 +244,24 @@ impl World {
         })
     }
 
+    /// Appends `modifier` scaled by `scale` to `store`, and returns the mod it stored (PoB's
+    /// `ScaleAddMod`).
+    ///
+    /// # Errors
+    ///
+    /// [`Error::NotANumber`] or [`Error::ScaledKey`] when a scaled value table does not hold a
+    /// number at its scaled key; [`Error::UnknownStore`] when `store` is not in this world.
+    pub fn scale_add_mod(
+        &mut self,
+        store: StoreId,
+        modifier: Modifier,
+        scale: f64,
+        rounding: Rounding,
+    ) -> Result<&Modifier, Error> {
+        let modifier = scaled(modifier, scale, rounding, &self.precision)?;
+        Ok(self.store_mut(store)?.mods.add(modifier))
+    }
+
     /// Offers `modifier` to `store`, then to each ancestor, until `apply` takes it; appends it to
     /// `store` when none does. Returns whether one took it.
     fn first_in_chain(
@@ -308,7 +338,7 @@ mod tests {
     }
 
     fn world_with(class: StoreClass) -> (World, StoreId) {
-        let mut world = World::default();
+        let mut world = World::new(Precision::new(1).unwrap());
         let actor = world.add_actor();
         let store = world.add_store(actor, class).unwrap();
         (world, store)
@@ -423,8 +453,17 @@ mod tests {
     }
 
     #[test]
+    fn scale_add_mod_stores_and_returns_the_scaled_mod() {
+        let (mut world, list) = world_with(StoreClass::ModList);
+        let stored_mod =
+            world.scale_add_mod(list, modifier("Life", 9.0, "A"), 0.5, Rounding::Truncate);
+        assert_eq!(stored_mod.unwrap().value, ModValue::Number(4.0));
+        assert_eq!(stored(&world, list, "Life"), [(4.0, false)]);
+    }
+
+    #[test]
     fn resolve_player_tries_own_link_then_parent_then_enemy() {
-        let mut world = World::default();
+        let mut world = World::new(Precision::new(1).unwrap());
         let [player, minion, enemy, other] = [(); 4].map(|()| world.add_actor());
         world.link(enemy, ActorLink::Player, player).unwrap();
         world.link(minion, ActorLink::Enemy, enemy).unwrap();
@@ -440,7 +479,7 @@ mod tests {
     #[test]
     fn ids_from_another_world_are_rejected() {
         let (_, foreign) = world_with(StoreClass::ModDb);
-        let mut world = World::default();
+        let mut world = World::new(Precision::new(1).unwrap());
         assert_eq!(
             world.add_mod(foreign, modifier("Life", 1.0, "A")),
             Err(Error::UnknownStore)
