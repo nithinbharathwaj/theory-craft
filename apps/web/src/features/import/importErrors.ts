@@ -5,6 +5,9 @@ export const NOT_DECODABLE =
   "This doesn't look like a Path of Building code. Check that you copied the whole code.";
 export const NOT_READABLE_XML =
   "This isn't Path of Building XML that theory-craft can read. Check that you copied the whole file.";
+export const ENGINE_DATA_FAILED =
+  "The calculation engine couldn't start. Check your connection and reload.";
+export const TOO_COMPLEX = "This build is too large or complex to import.";
 export const CALCULATION_FAILED =
   "The build was read, but the calculation failed. You can try again or report the problem.";
 
@@ -25,6 +28,8 @@ function describeBuildError(error: BuildError, format: BuildFormat, treeVersion:
     case "MissingField":
     case "InvalidField":
       return `This build is missing information theory-craft needs (${error.element}). Export it again from Path of Building.`;
+    case "BudgetExceeded":
+      return TOO_COMPLEX;
     case "Corrupt":
     case "Truncated":
     case "OutOfMemory":
@@ -37,6 +42,7 @@ function describeBuildError(error: BuildError, format: BuildFormat, treeVersion:
     case "TextTooLarge":
     case "TreeTooLarge":
     case "NotABuild":
+    case "Other":
       return format === "code" ? NOT_DECODABLE : NOT_READABLE_XML;
   }
 }
@@ -47,6 +53,8 @@ export function describeImportFailure(
   treeVersion: string,
 ): string {
   switch (failure.source) {
+    case "data":
+      return ENGINE_DATA_FAILED;
     case "build":
       return describeBuildError(failure.error, format, treeVersion);
     case "calc":

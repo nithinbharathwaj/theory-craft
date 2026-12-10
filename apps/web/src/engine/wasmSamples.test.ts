@@ -1,0 +1,94 @@
+// @vitest-environment node
+import { readFileSync, readdirSync } from "node:fs";
+import { describe, expect, it } from "vitest";
+
+import { describeImportFailure } from "../features/import/importErrors.ts";
+import { toCalcResult } from "./adapt.ts";
+import { CalcResultSchema, type NumericOutputKey, OutputSchema } from "./contract.ts";
+import { MECHANIC_MESSAGES } from "./mechanics.ts";
+import { RawCalculationSchema, RawEngineErrorSchema } from "./wasmPayload.ts";
+
+const SAMPLES = new URL("../../../../crates/wasm/tests/samples/", import.meta.url);
+const ENGINE_SOURCE = new URL("../../../../crates/engine/src/", import.meta.url);
+const BARE_MECHANICS = ["items", "skills", "party"];
+
+const NOT_IN_AN_EMPTY_BUILD: readonly NumericOutputKey[] = ["ReqStr", "ReqDex", "ReqInt"];
+
+const files = readdirSync(SAMPLES)
+  .filter((name) => name.endsWith(".json"))
+  .toSorted();
+
+function sample(name: string): unknown {
+  return JSON.parse(readFileSync(new URL(name, SAMPLES), "utf8"));
+}
+
+function withField(value: unknown, path: readonly (string | number)[]): unknown {
+  const copy: unknown = structuredClone(value);
+  let target: unknown = copy;
+  for (const step of path) {
+    if (typeof target !== "object" || target === null) throw new Error("path leaves the sample");
+    target = Object.entries(target).find(([key]) => key === String(step))?.[1];
+  }
+  if (typeof target !== "object" || target === null) throw new Error("path ends at a leaf");
+  Object.assign(target, { added: 1 });
+  return copy;
+}
+
+// No sample has per-hand tables or SkillDPS until skills are calculated (M2); adapt.test.ts
+// covers those output shapes until a result sample carries them.
+describe("engine contract samples", () => {
+  it("finds the samples", () => {
+    expect(files).toContain("result-clean.json");
+  });
+
+  it.each(files)("%s parses and maps to what the UI shows", (name) => {
+    if (name.startsWith("result-")) {
+      const raw = RawCalculationSchema.parse(sample(name));
+      expect(CalcResultSchema.safeParse(toCalcResult(raw, 1)).success).toBe(true);
+    } else if (name.startsWith("error-")) {
+      const failure = RawEngineErrorSchema.parse(sample(name));
+      expect(describeImportFailure(failure, "xml", "0_5")).not.toBe("");
+    } else {
+      throw new Error(`${name} is neither result-*.json nor error-*.json; classify it`);
+    }
+  });
+
+  it("result-clean has every numeric key the sidebar reads", () => {
+    const raw = RawCalculationSchema.parse(sample("result-clean.json"));
+    const keys = Object.keys(OutputSchema.shape).filter(
+      (key) =>
+        key !== "ChaosInoculation" && !NOT_IN_AN_EMPTY_BUILD.some((absent) => absent === key),
+    );
+    expect(keys.filter((key) => typeof raw.output[key] !== "number")).toEqual([]);
+  });
+
+  it.each<[string, string, readonly (string | number)[]]>([
+    ["a calculation", "result-clean.json", []],
+    ["a diagnostic", "result-mod-line.json", ["diagnostics", 0]],
+    ["a line origin", "result-mod-line.json", ["diagnostics", 0, "origin"]],
+    ["an error", "error-build.json", ["error"]],
+    ["a nested build error", "error-invalid-build.json", ["error", "build"]],
+    ["a data error", "error-data.json", ["error"]],
+  ])("rejects a field the contract does not name on %s", (_, name, path) => {
+    const schema = name.startsWith("result-") ? RawCalculationSchema : RawEngineErrorSchema;
+    expect(schema.safeParse(sample(name)).success).toBe(true);
+    expect(schema.safeParse(withField(sample(name), path)).success).toBe(false);
+  });
+
+  it("has words for every Unsupported mechanic the engine reports", () => {
+    const source = readdirSync(ENGINE_SOURCE, { recursive: true, encoding: "utf8" })
+      .filter((path) => path.endsWith(".rs"))
+      .map((path) => readFileSync(new URL(path, ENGINE_SOURCE), "utf8"))
+      .join("\n");
+    const stages = new Set(Array.from(source.matchAll(/StageId::new\("([^"]+)"\)/g), (m) => m[1]));
+    const dotted = Array.from(source.matchAll(/"([a-z]+\.[a-z_]+)"/g), (m) => m[1]).filter(
+      (id) => id !== undefined && !stages.has(id) && !id.endsWith(".json"),
+    );
+    const mechanics = new Set([...BARE_MECHANICS, ...dotted]);
+
+    expect([...mechanics].filter((id) => id !== undefined && !MECHANIC_MESSAGES.has(id))).toEqual(
+      [],
+    );
+    expect([...MECHANIC_MESSAGES.keys()].filter((id) => !mechanics.has(id))).toEqual([]);
+  });
+});

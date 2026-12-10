@@ -539,8 +539,10 @@ The single place that explains what the engine could not do.
 | `tree-version` | error | "This build uses passive tree 0_4. Only 0_5 is supported." |
 | `unsupported-mechanic` | warning | "Triggered skills are not calculated yet. DPS ignores Cast on Critical." |
 | `unparsed-mod` | warning | "1 modifier on Doom Spiral isn't understood and was ignored: ‘…’" |
+| `non-finite-stat` | warning | "Total Life couldn't be calculated (the result was infinite), so it isn't shown." |
 | `unknown-item` / `unknown-gem` | warning | "‘Lightning Arow’ isn't a known gem." |
 | `requirement` | warning | "You do not meet the Strength requirement of Hrimnor's Hymn." |
+| `pruned-nodes` | info | "2 passive nodes aren't connected to the tree and were left out." |
 | `assets-missing` | info | "Game art isn't available, so simplified graphics are shown." |
 
 **Anatomy:**
