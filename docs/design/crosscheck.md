@@ -850,6 +850,14 @@ boundary = "coupled"
 - `boundary = "coupled"`: there is no reliable PoB boundary between the listed stages. The block is
   tested as one unit at the nearest reliable point, and a divergence is reported with **candidate
   stages**, never as a first-divergence attribution.
+- **Shape.** Schema `checkpoint-map.v1`; unknown fields are errors. `schema` is required and
+  `map` may be empty. Each row has `pob = { point, actor, pass }`,
+  `ours = { checkpoint, actor, pass }`, a non-empty `stages` list without repeats and `boundary`.
+  Names match `[A-Za-z0-9][A-Za-z0-9._-]*` and have at most 128 characters. No two rows have the
+  same `pob` and `ours`.
+- **Key correspondence.** A row fixes the point or checkpoint, actor and pass on each side.
+  Skill, hand and occurrence carry over unchanged, so PoB's
+  `defence.exit|player|-|-|main|2` corresponds to our `AfterDefence|player|-|-|main|2`.
 - A test asserts that, for every mapped row, each PoB instance on the validation fixtures has a
   matching instance from our engine with the same key.
 - **Instance input.** PoB's instances are the `captures` of a `trace.v1` document (§7.2), in
