@@ -301,7 +301,7 @@ struct StaleJson {
 
 /// A record key as its five named fields.
 #[derive(Serialize)]
-struct RecordJson<'a> {
+pub(crate) struct RecordJson<'a> {
     mode: &'a str,
     level: &'a str,
     item: &'a str,
@@ -309,7 +309,7 @@ struct RecordJson<'a> {
     assertion: &'a str,
 }
 
-fn record(key: &RecordKey) -> RecordJson<'_> {
+pub(crate) fn record(key: &RecordKey) -> RecordJson<'_> {
     RecordJson {
         mode: key.mode.as_str(),
         level: key.level.as_str(),
