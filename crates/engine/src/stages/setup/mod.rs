@@ -111,13 +111,19 @@ impl<'d> SetupStages<'d> {
         }
     }
 
-    /// The setup schedule: one `main` pass on the main env running stages 1 to 9 of design note 0003
-    /// §2, then the `SetupModDb` checkpoint for the player and the enemy.
+    /// Appends the steps to the open pass of `schedule`: stages 1 to 9 of design note 0003 §2,
+    /// then the `SetupModDb` checkpoint for the player and the enemy. A request's one schedule
+    /// takes setup and then perform in its main pass.
     ///
     /// # Errors
     ///
-    /// [`CalcError::BudgetExceeded`].
-    pub fn schedule(&self, budget: &mut RequestBudget) -> Result<Schedule<'_>, CalcError> {
+    /// [`ScheduleProblem::RunOutsidePass`](crate::ScheduleProblem::RunOutsidePass) when no pass
+    /// is open; [`CalcError::BudgetExceeded`].
+    pub fn push<'s>(
+        &'s self,
+        schedule: &mut Schedule<'s>,
+        budget: &mut RequestBudget,
+    ) -> Result<(), CalcError> {
         let (player, enemy) = (ActorRef::Player, ActorRef::Enemy);
         let steps: [(&dyn Stage, ActorRef); 10] = [
             (&self.class_attributes, player),
@@ -131,14 +137,25 @@ impl<'d> SetupStages<'d> {
             (&self.custom_mods, player),
             (&self.tree, player),
         ];
-        let mut schedule = Schedule::new();
-        schedule.begin_pass(PassKind::Main, PassEnv::Main, budget)?;
         for (stage, actor) in steps {
             schedule.invoke(stage, Scope::actor(actor), budget)?;
         }
         for actor in [player, enemy] {
             schedule.checkpoint(SETUP_MOD_DB, Scope::actor(actor), budget)?;
         }
+        Ok(())
+    }
+
+    /// A schedule of one `main` pass on the main env that runs only setup, [`push`](Self::push)
+    /// inside it.
+    ///
+    /// # Errors
+    ///
+    /// [`CalcError::BudgetExceeded`].
+    pub fn schedule(&self, budget: &mut RequestBudget) -> Result<Schedule<'_>, CalcError> {
+        let mut schedule = Schedule::new();
+        schedule.begin_pass(PassKind::Main, PassEnv::Main, budget)?;
+        self.push(&mut schedule, budget)?;
         schedule.end_pass(budget)?;
         Ok(schedule)
     }

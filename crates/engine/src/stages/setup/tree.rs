@@ -81,6 +81,9 @@ impl Stage for Tree<'_> {
             let mechanic = "tree.cluster_nodes";
             ctx.diagnose(DiagnosticKind::Unsupported { mechanic })?;
         }
+        for &mechanic in setup.unsupported() {
+            ctx.diagnose(DiagnosticKind::Unsupported { mechanic })?;
+        }
         if !setup.pruned().is_empty() {
             ctx.diagnose(DiagnosticKind::PrunedNodes {
                 nodes: setup.pruned().into(),

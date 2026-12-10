@@ -252,6 +252,16 @@ level = "L4"
 status = "active"
 
 [[fixture]]
+id = "tree-unlock-constraint-witch-l50"
+level = "L4"
+status = "active"
+
+[[fixture]]
 id = "tree-weapon-set-orphan-witch-l50"
+level = "L4"
+status = "active"
+
+[[fixture]]
+id = "tree-weapon-set-second-prune-witch-l50"
 level = "L4"
 status = "active"

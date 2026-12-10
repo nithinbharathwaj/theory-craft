@@ -93,6 +93,15 @@ cases = [
   { fixture = "tree-orphan-notable-warrior-l50", control = "empty-warrior-l50" },
   { fixture = "tree-orphan-witch-l50", control = "empty-witch-l50" },
   { fixture = "tree-weapon-set-orphan-witch-l50", control = "empty-witch-l50" },
+  { fixture = "tree-weapon-set-second-prune-witch-l50", control = "empty-witch-l50" },
+]
+
+[[mechanic]]
+id = "tree.unlock_constraint"
+description = "Tree nodes an unlock constraint ties to other nodes, which the load prunes with them"
+task = "M1-17"
+cases = [
+  { fixture = "tree-unlock-constraint-witch-l50", control = "empty-witch-l50" },
 ]
 
 [[mechanic]]

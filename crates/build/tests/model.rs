@@ -50,7 +50,7 @@ fn from_xml_every_l4_fixture_reads() {
         assert!(build.is_ok(), "{build:?}");
         read += 1;
     }
-    assert_eq!(read, 51);
+    assert_eq!(read, 53);
 }
 
 #[cfg(not(target_arch = "wasm32"))]

@@ -6,6 +6,7 @@
 // 897-901), DeallocSingleNode (lines 1052-1060) @ 0ed218c5
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::mem::size_of;
 
 use tc_core::RequestBudget;
 use tc_core::budget::Counter;
@@ -18,6 +19,9 @@ use crate::CalcError;
 pub(super) struct Allocated<'d> {
     /// A class or ascendancy start node.
     pub(super) start: bool,
+    /// The node needs no path to a start node, the tree's `isFreeAllocate`. Unlike a start node,
+    /// it ends no other node's search.
+    pub(super) free: bool,
     /// The node belongs to an ascendancy.
     pub(super) ascendancy: bool,
     /// Its `allocMode`: 0, or the weapon set it is allocated for.
@@ -25,6 +29,25 @@ pub(super) struct Allocated<'d> {
     /// The nodes it is linked to, in PoB's order.
     pub(super) linked: &'d [NodeId],
 }
+
+/// A node one prune deallocates, in PoB's `DeallocSingleNode` order.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) struct Deallocated {
+    pub(super) id: u32,
+    /// The node was allocated; else its deallocation only stores nil for it.
+    pub(super) allocated: bool,
+}
+
+/// The memory one allocated node takes in the replay: its graph entry, its ids in the order,
+/// the depends, the search and the result, its frame, and a slot in each table model.
+pub(super) const BYTES_PER_NODE: usize = size_of::<(u32, Allocated<'_>)>()
+    + size_of::<Frame>()
+    + size_of::<Deallocated>()
+    + size_of::<[u32; 8]>()
+    + 2 * LUA_NODE_BYTES;
+
+/// A node of LuaJIT's hash part: a key, a value and a chain link (`lj_obj.h` `Node`, `LJ_GC64`).
+const LUA_NODE_BYTES: usize = 24;
 
 /// `CanPathThroughAllocMode`: a node allocated for both weapon sets is passable by any node, a
 /// weapon set's node only by nodes of the same set.
@@ -36,62 +59,80 @@ fn can_path(mode: u8, other: &Allocated<'_>) -> bool {
 ///
 /// A node finds a start node through a linked allocated node it can path through, which is a
 /// start node or finds one in turn; a search through an ascendancy node does not count a path that
-/// leaves the ascendancy. A node that finds none is deallocated with the nodes its failed searches
-/// visited, which depend on it. Removes the pruned nodes from `allocated` and gives them in the
-/// order PoB deallocates them.
+/// leaves the ascendancy. A free node needs no path. A node that finds none is deallocated with
+/// the nodes that depend on it: those its failed searches visited, and the nodes `constrained`
+/// lists for it, allocated or not, which PoB adds first. Removes the deallocated nodes from
+/// `allocated`.
 ///
 /// # Errors
 ///
-/// [`CalcError::BudgetExceeded`]: one iteration per link a node or a search looks at.
+/// [`CalcError::BudgetExceeded`]: one iteration per link a node or a search looks at, and per
+/// node it constrains.
 pub(super) fn prune(
     order: &[u32],
     allocated: &mut BTreeMap<u32, Allocated<'_>>,
+    constrained: &BTreeMap<u32, Vec<u32>>,
     budget: &mut RequestBudget,
-) -> Result<Vec<u32>, CalcError> {
-    let mut pruned = Vec::new();
+) -> Result<Vec<Deallocated>, CalcError> {
+    let mut deallocated = Vec::new();
+    let mut search = Search::with_capacity(allocated.len());
     for &id in order {
         let Some(&node) = allocated.get(&id) else {
             continue;
         };
-        budget.charge_iter(Counter::Iterations, node.linked.len())?;
-        let mut depends = vec![id];
-        let mut found = node.start;
+        let constrains = constrained.get(&id).map_or(&[][..], Vec::as_slice);
+        budget.charge_iter(
+            Counter::Iterations,
+            node.linked.len().saturating_add(constrains.len()),
+        )?;
+        let mut depends: Vec<u32> = [id].iter().chain(constrains).copied().collect();
+        let mut depend_set: BTreeSet<u32> = depends.iter().copied().collect();
+        let mut found = node.start || node.free;
         for other in node.linked.iter().map(|other| other.get()) {
             let Some(next) = allocated.get(&other) else {
                 continue;
             };
-            if !can_path(node.mode, next) || depends.contains(&other) {
+            if !can_path(node.mode, next) || depend_set.contains(&other) {
                 continue;
             }
             if next.start {
                 found = true;
                 continue;
             }
-            let mut search = Search::new(allocated, node.mode, id);
-            if search.find(other, budget)? {
+            search.reset(node.mode, id);
+            if search.find(allocated, other, budget)? {
                 found = true;
             } else {
-                depends.extend(search.visited.into_iter().skip(1));
+                for &visited in search.visited.iter().skip(1) {
+                    depends.push(visited);
+                    depend_set.insert(visited);
+                }
             }
         }
         if !found {
+            let mut done = BTreeSet::new();
             for depend in depends {
-                if allocated.remove(&depend).is_some() {
-                    pruned.push(depend);
+                if done.insert(depend) {
+                    let was = allocated.remove(&depend).is_some();
+                    deallocated.push(Deallocated {
+                        id: depend,
+                        allocated: was,
+                    });
                 }
             }
         }
     }
-    Ok(pruned)
+    Ok(deallocated)
 }
 
-/// One `FindStartFromNode` search, which may not pass through the node it starts for.
-struct Search<'a, 'd> {
-    allocated: &'a BTreeMap<u32, Allocated<'d>>,
+/// `FindStartFromNode` searches, which may not pass through the node they start for. The
+/// buffers are kept between searches.
+struct Search {
     mode: u8,
     /// The visited nodes in visiting order, the blocked node first.
     visited: Vec<u32>,
     seen: BTreeSet<u32>,
+    stack: Vec<Frame>,
 }
 
 /// A node whose links the search is going through.
@@ -101,14 +142,23 @@ struct Frame {
     start: usize,
 }
 
-impl<'a, 'd> Search<'a, 'd> {
-    fn new(allocated: &'a BTreeMap<u32, Allocated<'d>>, mode: u8, blocked: u32) -> Self {
+impl Search {
+    fn with_capacity(nodes: usize) -> Self {
         Self {
-            allocated,
-            mode,
-            visited: vec![blocked],
-            seen: BTreeSet::from([blocked]),
+            mode: 0,
+            visited: Vec::with_capacity(nodes),
+            seen: BTreeSet::new(),
+            stack: Vec::with_capacity(nodes),
         }
+    }
+
+    /// Starts a search for a node of `mode` that may not pass through `blocked`.
+    fn reset(&mut self, mode: u8, blocked: u32) {
+        self.mode = mode;
+        self.visited.clear();
+        self.seen.clear();
+        self.stack.clear();
+        self.visit(blocked);
     }
 
     fn visit(&mut self, id: u32) {
@@ -124,16 +174,21 @@ impl<'a, 'd> Search<'a, 'd> {
     }
 
     /// Whether a start node is reachable from `root`, depth first in link order.
-    fn find(&mut self, root: u32, budget: &mut RequestBudget) -> Result<bool, CalcError> {
+    fn find(
+        &mut self,
+        allocated: &BTreeMap<u32, Allocated<'_>>,
+        root: u32,
+        budget: &mut RequestBudget,
+    ) -> Result<bool, CalcError> {
         self.visit(root);
-        let mut stack = vec![Frame {
+        self.stack.push(Frame {
             id: root,
             next: 0,
             start: 0,
-        }];
+        });
         let mut returned = None;
-        while let Some(frame) = stack.last_mut() {
-            let Some(&node) = self.allocated.get(&frame.id) else {
+        while let Some(frame) = self.stack.last_mut() {
+            let Some(&node) = allocated.get(&frame.id) else {
                 return Err(CalcError::LuaTable(tc_core::Error::TableInvariant));
             };
             let reached = match returned.take() {
@@ -143,24 +198,27 @@ impl<'a, 'd> Search<'a, 'd> {
             if let Some(index) = reached {
                 let child = index
                     .and_then(|index| node.linked.get(index))
-                    .and_then(|child| self.allocated.get(&child.get()));
+                    .and_then(|child| allocated.get(&child.get()));
                 if node.ascendancy && child.is_some_and(|child| !child.ascendancy) {
                     let start = frame.start;
                     self.unvisit_from(start);
                 } else {
-                    stack.pop();
+                    self.stack.pop();
                     returned = Some(true);
                     continue;
                 }
             }
+            let Some(frame) = self.stack.last_mut() else {
+                break;
+            };
             let Some(other) = node.linked.get(frame.next).map(|other| other.get()) else {
-                stack.pop();
+                self.stack.pop();
                 returned = Some(false);
                 continue;
             };
             frame.next = frame.next.saturating_add(1);
             budget.charge_iter(Counter::Iterations, 1)?;
-            let Some(next) = self.allocated.get(&other) else {
+            let Some(next) = allocated.get(&other) else {
                 continue;
             };
             if !can_path(self.mode, next) {
@@ -169,12 +227,12 @@ impl<'a, 'd> Search<'a, 'd> {
             frame.start = self.visited.len();
             if next.start {
                 if !(node.ascendancy && !next.ascendancy) {
-                    stack.pop();
+                    self.stack.pop();
                     returned = Some(true);
                 }
             } else if !self.seen.contains(&other) {
                 self.visit(other);
-                stack.push(Frame {
+                self.stack.push(Frame {
                     id: other,
                     next: 0,
                     start: 0,
@@ -194,21 +252,30 @@ mod tests {
     /// A node: its id, whether it is a start, whether it is an ascendancy node, its mode and links.
     type Spec = (u32, bool, bool, u8, &'static [u32]);
 
-    fn run(nodes: &[Spec], order: &[u32], limits: BudgetLimits) -> Result<Vec<u32>, CalcError> {
-        let mut allocated: BTreeMap<u32, Allocated<'static>> = nodes
+    /// The graph of `nodes`, with the `free` ones free.
+    fn graph(nodes: &[Spec], free: &[u32]) -> BTreeMap<u32, Allocated<'static>> {
+        nodes
             .iter()
             .map(|&(id, start, ascendancy, mode, links)| {
                 let linked: Vec<NodeId> = links.iter().map(|&link| NodeId::new(link)).collect();
                 let node = Allocated {
                     start,
+                    free: free.contains(&id),
                     ascendancy,
                     mode,
                     linked: Vec::leak(linked),
                 };
                 (id, node)
             })
-            .collect();
-        prune(order, &mut allocated, &mut RequestBudget::new(limits))
+            .collect()
+    }
+
+    fn run(nodes: &[Spec], order: &[u32], limits: BudgetLimits) -> Result<Vec<u32>, CalcError> {
+        let mut allocated = graph(nodes, &[]);
+        let constrained = BTreeMap::new();
+        let budget = &mut RequestBudget::new(limits);
+        let deallocated = prune(order, &mut allocated, &constrained, budget)?;
+        Ok(deallocated.iter().map(|node| node.id).collect())
     }
 
     fn pruned(nodes: &[Spec], order: &[u32]) -> Vec<u32> {
@@ -270,5 +337,54 @@ mod tests {
         assert!(run(&nodes, &[3], limits(2)).is_ok());
         let err = run(&nodes, &[3], limits(1)).unwrap_err();
         assert!(matches!(err, CalcError::BudgetExceeded(_)), "{err:?}");
+    }
+
+    #[test]
+    fn prune_keeps_a_free_node_but_not_a_node_whose_only_path_is_through_it() {
+        // 1 is the start; 2 is free and unconnected; 3 hangs off 2 only. 2 ends no search, so 3
+        // is pruned, and 2 with it, as 3's search visited it.
+        let nodes: [Spec; 3] = [
+            (1, true, false, 0, &[]),
+            (2, false, true, 0, &[3]),
+            (3, false, true, 0, &[2]),
+        ];
+        let run = |nodes: &[Spec], order: &[u32]| {
+            let mut allocated = graph(nodes, &[2]);
+            let budget = &mut RequestBudget::default();
+            let deallocated = prune(order, &mut allocated, &BTreeMap::new(), budget).unwrap();
+            let ids: Vec<u32> = deallocated.iter().map(|node| node.id).collect();
+            ids
+        };
+        assert_eq!(run(&nodes[..2], &[2]), Vec::<u32>::new());
+        assert_eq!(run(&nodes, &[2, 3]), [3, 2]);
+        assert_eq!(run(&nodes, &[3, 2]), [3, 2]);
+    }
+
+    #[test]
+    fn prune_of_a_constraint_node_deallocates_the_nodes_it_unlocks_connected_or_not() {
+        // 1 is the start; 2 hangs off it and is unlocked by 3, which nothing connects; 9 is
+        // unlocked by 3 too but not allocated.
+        let nodes: [Spec; 3] = [
+            (1, true, false, 0, &[2]),
+            (2, false, false, 0, &[1, 3]),
+            (3, false, false, 0, &[2]),
+        ];
+        let constrained = BTreeMap::from([(3, vec![2, 9])]);
+        let mut allocated = graph(&nodes, &[]);
+        let budget = &mut RequestBudget::default();
+        let deallocated = prune(&[1, 2, 3], &mut allocated, &constrained, budget).unwrap();
+        let ids: Vec<_> = deallocated
+            .iter()
+            .map(|node| (node.id, node.allocated))
+            .collect();
+        assert_eq!(ids, [(3, true), (2, true), (9, false)]);
+        // 3 does not search through 2, which depends on it, so 3 is pruned even though 2 is
+        // connected; without the constraint 3 stays.
+        let mut allocated = graph(&nodes, &[]);
+        let budget = &mut RequestBudget::default();
+        assert_eq!(
+            prune(&[3], &mut allocated, &BTreeMap::new(), budget).unwrap(),
+            []
+        );
     }
 }

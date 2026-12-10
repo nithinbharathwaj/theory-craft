@@ -729,7 +729,7 @@ M0-16 is independent.
   A maintainer regenerates the goldens and traces.
 - **Acceptance:** `repro` is stable, and the schemas validate.
 
-### M1-17 · Setup stages: character, config defaults, tree, custom mods
+### M1-17 · Setup stages: character, config defaults, tree, custom mods · **Done** (#150–#162)
 
 - **Deps:** impl M1-14, M1-10, M1-11, M1-13; gate M1-16. **Size:** M.
 - **Scope:** starts with a design note. Stages for the base character mods, class attributes,
@@ -1080,7 +1080,7 @@ its slice, created by M5-27.
 | M5-17 | Triggers A (meta gems, energy) | M3-16 / M5-27 | M |
 | M5-18 | Triggers B (other trigger handlers) | M5-17 / M5-27 | M |
 | M5-19 | Totems, traps, mines, warcries | M3-16 / M5-27 | M |
-| M5-20 | Radius jewels plus data v2 | M2-26 / M5-27 | M |
+| M5-20 | Radius jewels plus data v2, including `nodesInRadius` and the prune's exemption for nodes an `AllocateFromNodeRadius` mod or an Intuitive Leap-like jewel lets be allocated unconnected (until then `Unsupported { mechanic: "tree.allocate_from_radius" }`, design note 0003 §4) | M2-26 / M5-27 | M |
 | M5-21 | Keystones, masteries, weapon sets | M1-17 / M5-27 | M |
 | M5-22 | Config options A: declarative option data from `ConfigOptions.lua` | M2-26 / — | M |
 | M5-23 | Config options B: option → conditions and mods stage | M5-22 / M5-27 | M |

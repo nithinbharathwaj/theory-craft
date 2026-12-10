@@ -103,6 +103,12 @@ pub struct Node {
     pub options: NodeOptions,
     /// The nodes connected to this one, ascending by id.
     pub linked: Box<[NodeId]>,
+    /// Whether the node counts as connected without a path to a start node, the tree's
+    /// `isFreeAllocate`.
+    pub free_allocate: bool,
+    /// The nodes whose deallocation deallocates this one, the tree's `unlockConstraint.nodes`,
+    /// in the tree's order.
+    pub unlock_constraint: Box<[NodeId]>,
 }
 
 /// The alternatives a node offers in place of its own stats, PoB's `node.options`.
@@ -166,6 +172,11 @@ impl Node {
             keystone_mod,
             options: NodeOptions::read(at, &tree)?,
             linked: at.field("linkedId")?.list(|id| id.u32().map(NodeId))?,
+            free_allocate: flag("isFreeAllocate")?,
+            unlock_constraint: match tree.opt_field("unlockConstraint")? {
+                Some(constraint) => constraint.field("nodes")?.list(|id| id.u32().map(NodeId))?,
+                None => Box::default(),
+            },
         })
     }
 }
@@ -313,8 +324,15 @@ mod tests {
             keystone_mod: Some(modifier(KEYSTONE)),
             options: NodeOptions::None,
             linked: Box::new([NodeId::new(1), NodeId::new(2)]),
+            free_allocate: false,
+            unlock_constraint: Box::default(),
         };
         assert_eq!(node, want);
+        let tree = r#"{"isFreeAllocate":true,"name":"Iron Reflexes","unlockConstraint":{"ascendancy":"Oracle","nodes":[9,4]}}"#;
+        let text = record("").replace(r#"{"name":"Iron Reflexes"}"#, tree);
+        let node = read(&text).unwrap();
+        assert!(node.free_allocate);
+        assert_eq!(*node.unlock_constraint, [NodeId::new(9), NodeId::new(4)]);
     }
 
     #[test]

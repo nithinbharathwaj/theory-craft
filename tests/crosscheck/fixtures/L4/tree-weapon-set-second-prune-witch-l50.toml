@@ -1,0 +1,15 @@
+# A Witch whose saved tree lists 44871, 56216 and 9485 for weapon set 1, a path from the start;
+# 60685 for both sets next to 9485; and the notable Pure Energy (2254) for weapon set 1 next to
+# 60685. 60685 cannot path through weapon set 1 nodes, so the first prune drops it, after 2254
+# found its path through it; the second prune drops 2254, which the notable count, taken before
+# it, still holds. Control: empty-witch-l50.
+schema = "fixture-l4.v1"
+id = "tree-weapon-set-second-prune-witch-l50"
+description = "Level 50 Witch whose saved tree only the second prune finishes pruning"
+mechanics = ["tree.orphan_prune"]
+attribution = ""
+items = []
+skills = []
+character = { class = "Witch", ascendancy = "", level = 50 }
+tree = { nodes = [], raw = [{ id = 44871, weapon_set = 1 }, { id = 56216, weapon_set = 1 }, { id = 9485, weapon_set = 1 }, { id = 60685 }, { id = 2254, weapon_set = 1 }] }
+config = { custom_mods = "", input = {} }
