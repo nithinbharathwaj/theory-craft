@@ -6,6 +6,7 @@
 // The parser edge ADR-0005 §1 allows; this crate wires `RustModParser` as a `ModSource`.
 use tc_modparser as _;
 
+pub mod baseline;
 pub mod compare;
 pub mod driver;
 pub mod inventory;
