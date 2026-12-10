@@ -138,13 +138,15 @@ pub fn observe(
     })
 }
 
-/// Publishes the gate's commit status `state` (`success` or `failure`) on `sha`.
+/// Publishes the gate's commit status `state` (`success` or `failure`) on `sha`, linking to
+/// `target_url`, the workflow run.
 pub fn post_status(
     api: &impl Api,
     repository: &str,
     sha: &str,
     state: &str,
     description: &str,
+    target_url: &str,
 ) -> Result<()> {
     api.post(
         &format!("repos/{repository}/statuses/{sha}"),
@@ -152,6 +154,7 @@ pub fn post_status(
             ("state", state),
             ("context", STATUS_CONTEXT),
             ("description", description),
+            ("target_url", target_url),
         ],
     )
 }
@@ -433,7 +436,8 @@ pub(crate) mod tests {
     #[test]
     fn post_status_sets_the_gate_context_on_the_sha() {
         let api = FakeApi::default();
-        post_status(&api, "o/r", &"a".repeat(40), "failure", "why").unwrap();
+        let run = "https://github.com/o/r/actions/runs/1";
+        post_status(&api, "o/r", &"a".repeat(40), "failure", "why", run).unwrap();
         let posts = api.posts.into_inner();
         let (path, fields) = &posts[0];
         assert_eq!(path, &format!("repos/o/r/statuses/{}", "a".repeat(40)));
@@ -446,7 +450,8 @@ pub(crate) mod tests {
             [
                 ("state", "failure"),
                 ("context", "crosscheck/gate"),
-                ("description", "why")
+                ("description", "why"),
+                ("target_url", run),
             ]
         );
     }
