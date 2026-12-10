@@ -86,12 +86,17 @@ const PROTECTED: &[Pattern] = &[
     Pattern::Under("docs/standards/"),
 ];
 
-/// Generated directories excluded from the size count (ADR-0005 §3); `*.snap`,
+/// Generated directories and files excluded from the size count (ADR-0005 §3); `*.snap`,
 /// `__screenshots__/` at any depth and lockfiles are excluded by [`is_generated`].
 const GENERATED: &[Pattern] = &[
     Pattern::Under("data/"),
     Pattern::Under("tests/crosscheck/golden/"),
     Pattern::Under("tests/crosscheck/baseline/"),
+    Pattern::Exactly("tests/crosscheck/meta/writers.toml"),
+    Pattern::Exactly("tests/crosscheck/meta/dispatch.toml"),
+    Pattern::Exactly("tests/crosscheck/meta/stages.static.toml"),
+    Pattern::Exactly("tests/crosscheck/meta/headline_keys.toml"),
+    Pattern::Exactly("tests/crosscheck/meta/parser_sections.toml"),
 ];
 
 /// What a pin bump may change.
