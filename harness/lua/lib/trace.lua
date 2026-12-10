@@ -1,0 +1,658 @@
+-- Runtime trace of PoB's calculation (docs/design/crosscheck.md §7.1, §7.2):
+-- `require("lib.trace")`, after `boot`. It records every write to the actors' output tables, the
+-- calls PoB makes through the `calcs` table, and capture instances at call entry and exit.
+--
+-- API:
+--   trace.new(calcs, points) -> session
+--     `calcs` is PoB's calcs table (build.calcsTab.calcs). `points` lists the call capture points
+--     as { id = "defence.exit", fn = "defence", when = "entry" | "exit" }; trace.CALL_POINTS is
+--     the default set.
+--   session:install()    wraps the entry points of trace.ENTRY_POINTS in `calcs`.
+--   session:uninstall()  restores `calcs`, the actor tables and their output fields, checks that
+--                        no write bypassed a proxy, and stops recording.
+--   session:check_complete()
+--     Raises an error unless replaying the recorded writes rebuilds every traced output exactly.
+--   trace.check_valid(traced, untraced)
+--     Raises an error unless the two encodings of a run's outputs are equal byte for byte.
+--   session:encode(input) -> string
+--     trace.json (schema trace.v1) for `input` = { id, level, sha256 }.
+--
+-- How it works:
+--   - An actor's `output` field becomes virtual: env.player and env.enemy get a metatable when
+--     calcs.initEnv returns, so `actor.output = {}` in calcs.perform stores a proxy instead. A
+--     proxy is an empty table whose metatable reads from and writes to the real table, its
+--     shadow, and records each write with its writer and the writing function's definition site
+--     (debug.getinfo, both fixed positions in PoB's source). Every alias of the output
+--     (`local output = actor.output`, `pass.output`, `cfg.skillStats`) is the proxy itself.
+--   - Nested record tables (RECORDS: MainHand, OffHand, Minion) are proxied when read; any other
+--     table value is a value, recorded whole when it is written.
+--   - A proxy is invisible to indexing and assignment only. LuaJIT at the pin has no __pairs or
+--     __len, so `pairs`, `next`, `#`, `ipairs`, `rawget`, `rawset` and `table.*` see an empty
+--     table. PoB never applies them to a proxied table (§7.1); the validity and completeness
+--     checks below catch it if it ever does.
+--   - The shadows never hold a proxy, so after uninstall the outputs are PoB's plain tables. A
+--     proxy that PoB stored elsewhere (cfg.skillStats) keeps passing reads and writes through.
+--
+-- Requiring lib.trace creates no globals.
+
+local canon = require("lib.canon")
+local doc = require("lib.doc")
+
+local format = string.format
+local concat = table.concat
+local getinfo = debug.getinfo
+
+local trace = {}
+
+-- The `calcs` functions that are wrapped. `pass` marks a driver: the calls it makes, directly or
+-- not, belong to that pass. `env`, `mode`, `actor` and `skill` name the argument holding each
+-- (`mode` falls back to env.mode); `returns_env` means the first result is the env. `makes_env`:
+-- the returned env's actors are instrumented. `needs_env`: the env must come from `makes_env`.
+-- `owns_outputs`: the outputs created during the call belong to it, and no other call of that kind
+-- may write them while it runs.
+-- Behaviour reference: Modules/Calcs.lua calcs.buildOutput, calcs.calcFullDPS,
+-- calcs.buildActiveSkill; Modules/CalcPerform.lua calcs.perform @ 0ed218c5
+trace.ENTRY_POINTS = {
+	{ fn = "buildOutput", pass = "main", mode = 2, returns_env = true },
+	{ fn = "calcFullDPS", pass = "fulldps", mode = 2 },
+	{ fn = "buildActiveSkill", pass = "skill", env = 1, mode = 2, skill = 3 },
+	{ fn = "initEnv", mode = 2, returns_env = true, makes_env = true },
+	{ fn = "perform", env = 1, needs_env = true, owns_outputs = true },
+	{ fn = "defence", env = 1, actor = 2 },
+	{ fn = "buildDefenceEstimations", env = 1, actor = 2 },
+	{ fn = "triggers", env = 1, actor = 2 },
+	{ fn = "offence", env = 1, actor = 2, skill = 3 },
+}
+
+-- The default capture points (meta/capture_points.toml replaces them in M0-13).
+trace.CALL_POINTS = { { id = "perform.exit", fn = "perform", when = "exit" } }
+for _, fn in ipairs({ "defence", "buildDefenceEstimations", "triggers", "offence" }) do
+	trace.CALL_POINTS[#trace.CALL_POINTS + 1] = { id = fn .. ".entry", fn = fn, when = "entry" }
+	trace.CALL_POINTS[#trace.CALL_POINTS + 1] = { id = fn .. ".exit", fn = fn, when = "exit" }
+end
+
+-- Output keys whose table values are nested output records, and so are proxied too.
+-- Behaviour reference: Modules/CalcOffence.lua calcs.offence (output.MainHand, output.OffHand);
+-- Modules/CalcPerform.lua calcs.perform (output.Minion) @ 0ed218c5
+local RECORDS = { MainHand = true, OffHand = true, Minion = true }
+
+-- A record under the player's output that is another actor's output (golden.json §5.1).
+local ACTOR_RECORDS = { Minion = "minion" }
+
+-- The env actors in capture order.
+local ACTORS = { "player", "enemy", "minion" }
+
+local Session = {}
+Session.__index = Session
+
+-- Proxies ----------------------------------------------------------------------------------------
+
+-- Per proxy: shadow, root, keys (the raw keys from the root) and actor.
+local proxies = setmetatable({}, { __mode = "k" })
+
+local function is_proxy(v)
+	return proxies[v] ~= nil
+end
+
+local function unwrap(v)
+	local state = proxies[v]
+	return state and state.shadow or v
+end
+
+-- A copy of a written value as it is now, for the replay. Proxies are read through.
+local function snapshot(v, open)
+	v = unwrap(v)
+	if type(v) ~= "table" or canon.is_fn(v) then
+		return v
+	end
+	open = open or {}
+	assert(not open[v], "trace: an output value contains itself")
+	open[v] = true
+	local copy = {}
+	for k, item in next, v do
+		copy[k] = snapshot(item, open)
+	end
+	open[v] = nil
+	return copy
+end
+
+-- "<file relative to PoB src/>:<line>" for a getinfo result's source and `line`.
+local function site(info, line)
+	local file = info.source:gsub("^@", ""):gsub("^/pob/src/", ""):gsub("^%./", "")
+	return file .. ":" .. line
+end
+
+local proxy_meta = {}
+
+-- The proxy over `shadow` at `keys` below `root`, made once per shadow table.
+function Session:proxy(shadow, root, keys)
+	local existing = self.proxy_of[shadow]
+	if existing then
+		return existing
+	end
+	local actor = root.actor
+	local first = keys[1]
+	if actor == "player" and ACTOR_RECORDS[first] then
+		actor = ACTOR_RECORDS[first]
+	end
+	local p = setmetatable({}, proxy_meta)
+	proxies[p] = { session = self, shadow = shadow, root = root, keys = keys, actor = actor }
+	self.proxy_of[shadow] = p
+	self.all_proxies[#self.all_proxies + 1] = p
+	return p
+end
+
+function proxy_meta.__index(p, k)
+	local state = proxies[p]
+	local v = state.shadow[k]
+	if type(v) ~= "table" then
+		return v
+	end
+	local existing = state.session.proxy_of[v]
+	if existing then
+		return existing
+	end
+	if RECORDS[k] then
+		local keys = { unpack(state.keys) }
+		keys[#keys + 1] = k
+		return state.session:proxy(v, state.root, keys)
+	end
+	return v
+end
+
+function proxy_meta.__newindex(p, k, v)
+	local state = proxies[p]
+	local session = state.session
+	if session.recording then
+		session:record_write(state, k, v, getinfo(2, "Sl"))
+	end
+	state.shadow[k] = unwrap(v)
+end
+
+-- Writes and calls ------------------------------------------------------------------------------
+
+-- The path of key `k` of the table at `state`, relative to its actor's output.
+local function path_of(state, k)
+	local parts = {}
+	local from = state.actor == state.root.actor and 1 or 2
+	for i = from, #state.keys do
+		parts[#parts + 1] = canon.encode_key(state.keys[i])
+	end
+	local last = canon.encode_key(k)
+	if not last then
+		error(format("trace: output key of type %s has no typed path", type(k)))
+	end
+	parts[#parts + 1] = last
+	return "/" .. concat(parts, "/")
+end
+
+-- The innermost running call that owns outputs (calcs.perform), or nil.
+function Session:output_owner()
+	for i = #self.stack, 1, -1 do
+		if self.stack[i].spec.owns_outputs then
+			return self.stack[i]
+		end
+	end
+end
+
+function Session:record_write(state, k, v, info)
+	local frame = self.stack[#self.stack]
+	local root = state.root
+	local owner = self:output_owner()
+	if owner and owner ~= root.owner then
+		error(format("trace: a write of %s %s from inside another calcs.perform", state.actor, path_of(state, k)))
+	end
+	local write = {
+		segment = self.segment,
+		index = #self.writes + 1,
+		call_seq = frame and frame.seq,
+		actor = state.actor,
+		path = path_of(state, k),
+		class = type(unwrap(v)),
+		writer = site(info, info.currentline),
+		["function"] = site(info, info.linedefined),
+	}
+	self.writes[#self.writes + 1] = write
+	local keys = { unpack(state.keys) }
+	keys[#keys + 1] = k
+	self:check_segment_order(root, keys)
+	-- A table value is copied when its segment closes, so filling it before the next call
+	-- (`output.X = output.X or {}` then table.insert) is part of the write.
+	local entry = { keys = keys, value = unwrap(v) }
+	if type(entry.value) == "table" and not canon.is_fn(entry.value) then
+		self.open_values[#self.open_values + 1] = entry
+	end
+	root.log[#root.log + 1] = entry
+	local pending = root.pending[state.actor] or {}
+	root.pending[state.actor] = pending
+	pending[#pending + 1] = write
+end
+
+-- Ends the current segment: snapshots the table values written in it.
+function Session:close_segment()
+	for _, entry in ipairs(self.open_values) do
+		entry.value = snapshot(entry.value)
+	end
+	self.open_values = {}
+	self.segment = self.segment + 1
+end
+
+-- The trace lists a segment's writes by actor and path (§7.2), which is faithful only if no write
+-- replaces a table whose contents the same segment wrote before.
+function Session:check_segment_order(root, keys)
+	if self.order_segment ~= self.segment then
+		self.order_segment, self.order_paths = self.segment, {}
+	end
+	local parts = { root.id }
+	for i, key in ipairs(keys) do
+		parts[i + 1] = canon.encode_key(key)
+	end
+	local path = concat(parts, "/")
+	local prefix = path .. "/"
+	for earlier in next, self.order_paths do
+		if earlier:sub(1, #prefix) == prefix then
+			error(format("trace: a write of %s replaces values written earlier in the same segment",
+				concat(parts, "/", 2)))
+		end
+	end
+	self.order_paths[path] = true
+end
+
+-- Actors ----------------------------------------------------------------------------------------
+
+-- The proxy for a table just assigned to an actor's `output`: a new root, or `v` itself when it is
+-- already a proxy or nil. A new output must be empty, so every value in it is a recorded write.
+function Session:root_proxy(v, label)
+	if v == nil or is_proxy(v) then
+		return v
+	end
+	if type(v) ~= "table" or next(v) ~= nil then
+		error(format("trace: %s output assigned a %s that is not an empty table", label, type(v)))
+	end
+	local root = { id = #self.roots + 1, actor = label, shadow = v, log = {}, pending = {},
+		owner = self:output_owner() }
+	self.roots[#self.roots + 1] = root
+	return self:proxy(v, root, {})
+end
+
+-- Makes `actor.output` virtual: reading it gives the current proxy, assigning it makes one.
+function Session:instrument_actor(actor, label)
+	if self.actor_slot[actor] then
+		return
+	end
+	if getmetatable(actor) ~= nil or rawget(actor, "output") ~= nil then
+		error(format("trace: the %s actor already has a metatable or an output", label))
+	end
+	local slot = { label = label }
+	self.actor_slot[actor] = slot
+	self.actors[#self.actors + 1] = actor
+	local session = self
+	setmetatable(actor, {
+		__index = function(_, k)
+			if k == "output" then
+				return slot.proxy
+			end
+		end,
+		__newindex = function(t, k, v)
+			if k == "output" then
+				slot.proxy = session:root_proxy(v, label)
+			else
+				rawset(t, k, v)
+			end
+		end,
+	})
+end
+
+-- Behaviour reference: Modules/CalcSetup.lua calcs.initEnv (env.player, env.enemy) @ 0ed218c5
+function Session:instrument_env(env)
+	if not self.env_seen[env] then
+		self.env_seen[env] = true
+		self.envs[#self.envs + 1] = env
+	end
+	self:instrument_actor(env.player, "player")
+	self:instrument_actor(env.enemy, "enemy")
+end
+
+-- "player", "enemy" or "minion": which actor of `env` the table `actor` is.
+local function actor_label(env, actor)
+	for _, label in ipairs(ACTORS) do
+		if env[label] ~= nil and env[label] == actor then
+			return label
+		end
+	end
+	error("trace: a call's actor is none of the env's actors")
+end
+
+local function skill_id(skill)
+	if skill == nil then
+		return nil
+	end
+	local effect = skill.activeEffect
+	local id = effect and effect.grantedEffect and effect.grantedEffect.id
+	if type(id) ~= "string" then
+		error("trace: an active skill has no granted effect id")
+	end
+	return id
+end
+
+-- Captures --------------------------------------------------------------------------------------
+
+local function key_part(v)
+	return v == nil and "-" or tostring(v)
+end
+
+-- The flattened output of `label` in `env` (without the records of other actors), or nil if the
+-- actor has no output.
+local function actor_output(env, label)
+	local actor = env[label]
+	local output = actor and actor.output
+	if output == nil then
+		return nil, nil
+	end
+	local state = proxies[output]
+	if not state then
+		error(format("trace: the %s output is not traced", label))
+	end
+	local view = {}
+	for k, v in next, state.shadow do
+		if not (label == "player" and ACTOR_RECORDS[k]) then
+			view[k] = v
+		end
+	end
+	return next(view) == nil and '{"$t":"empty"}' or canon.encode_flat(view), state.root
+end
+
+function Session:capture_actor(point, frame, env, label)
+	local output, root = actor_output(env, label)
+	local key = concat({ point.id, label, key_part(frame.skill), "-", frame.pass }, "|")
+	local occurrence = (self.occurrences[key] or 0) + 1
+	self.occurrences[key] = occurrence
+	local instance = key .. "|" .. occurrence
+	self.captures[#self.captures + 1] = {
+		point = point.id, actor = label, skill = frame.skill, pass = frame.pass,
+		occurrence = occurrence, call_seq = frame.seq, output = output,
+	}
+	local pending = root and root.pending[label]
+	if pending then
+		for _, write in ipairs(pending) do
+			write.instance = instance
+		end
+		root.pending[label] = nil
+	end
+end
+
+-- A call point yields one instance for the call's actor, or, for a call without one, one per env
+-- actor that has an output at that moment.
+function Session:capture(frame, when, env)
+	local points = self.points_at[frame.spec.fn .. "." .. when]
+	if not points or env == nil then
+		return
+	end
+	for _, point in ipairs(points) do
+		if frame.actor then
+			self:capture_actor(point, frame, env, frame.actor)
+		else
+			for _, label in ipairs(ACTORS) do
+				if env[label] ~= nil and env[label].output ~= nil then
+					self:capture_actor(point, frame, env, label)
+				end
+			end
+		end
+	end
+end
+
+-- Calls -----------------------------------------------------------------------------------------
+
+local function arg(n, ...)
+	if n then
+		return (select(n, ...))
+	end
+end
+
+function Session:enter(spec, ...)
+	local env = arg(spec.env, ...)
+	local parent = self.stack[#self.stack]
+	local actor = arg(spec.actor, ...)
+	if spec.needs_env and not self.actor_slot[env.player] then
+		error(format("trace: calcs.%s on an env that the traced calcs.initEnv did not return", spec.fn))
+	end
+	local skill
+	if spec.skill then
+		skill = arg(spec.skill, ...)
+	elseif actor then
+		skill = actor.mainSkill
+	elseif env then
+		skill = env.player.mainSkill
+	end
+	self.seq = self.seq + 1
+	self:close_segment()
+	local frame = {
+		spec = spec, env = env, seq = self.seq, depth = #self.stack,
+		actor = actor and actor_label(env, actor),
+		skill = skill_id(skill),
+		mode = arg(spec.mode, ...) or env and env.mode,
+		pass = spec.pass or parent and parent.pass or "none",
+	}
+	self.calls[#self.calls + 1] = frame
+	self.stack[#self.stack + 1] = frame
+	self:capture(frame, "entry", env)
+	return frame
+end
+
+function Session:leave(frame, ...)
+	if self.stack[#self.stack] ~= frame then
+		error(format("trace: a call inside calcs.%s raised an error that was caught", frame.spec.fn))
+	end
+	local env = frame.env
+	if frame.spec.returns_env then
+		env = (...)
+		if frame.spec.makes_env then
+			self:instrument_env(env)
+		end
+	end
+	self:capture(frame, "exit", env)
+	self.stack[#self.stack] = nil
+	self:close_segment()
+	return ...
+end
+
+-- Session ---------------------------------------------------------------------------------------
+
+function trace.new(calcs, points)
+	local self = setmetatable({
+		calcs = calcs, points_at = {}, originals = {}, wrappers = {}, open_values = {},
+		proxy_of = setmetatable({}, { __mode = "k" }), all_proxies = {}, roots = {},
+		actor_slot = {}, actors = {}, env_seen = {}, envs = {},
+		stack = {}, seq = 0, segment = 0, calls = {}, writes = {}, captures = {}, occurrences = {},
+		recording = false,
+	}, Session)
+	for _, point in ipairs(points) do
+		local at = point.fn .. "." .. point.when
+		self.points_at[at] = self.points_at[at] or {}
+		table.insert(self.points_at[at], point)
+	end
+	return self
+end
+
+function Session:install()
+	assert(not self.recording, "trace: install called twice")
+	for _, spec in ipairs(trace.ENTRY_POINTS) do
+		local original = self.calcs[spec.fn]
+		if type(original) ~= "function" then
+			error("trace: calcs." .. spec.fn .. " is not a function")
+		end
+		local session = self
+		local wrapper = function(...)
+			return session:leave(session:enter(spec, ...), original(...))
+		end
+		self.originals[spec.fn], self.wrappers[spec.fn] = original, wrapper
+		self.calcs[spec.fn] = wrapper
+	end
+	self.recording = true
+end
+
+-- A proxy's own table must stay empty: anything in it bypassed __newindex (rawset, table.insert).
+local function check_empty(p)
+	local k = next(p)
+	if k ~= nil then
+		local state = proxies[p]
+		error(format("trace: a raw write of key %s bypassed the %s output proxy at %s", tostring(k),
+			state.actor, "/" .. concat(state.keys, "/")))
+	end
+end
+
+function Session:uninstall()
+	assert(self.recording, "trace: uninstall without install")
+	self.recording = false
+	self:close_segment()
+	for _, spec in ipairs(trace.ENTRY_POINTS) do
+		if self.calcs[spec.fn] ~= self.wrappers[spec.fn] then
+			error("trace: calcs." .. spec.fn .. " was replaced while traced")
+		end
+		self.calcs[spec.fn] = self.originals[spec.fn]
+	end
+	for _, actor in ipairs(self.actors) do
+		local slot = self.actor_slot[actor]
+		setmetatable(actor, nil)
+		rawset(actor, "output", unwrap(slot.proxy))
+	end
+	-- Minion actors are plain tables that PoB may reuse across envs (accelerate.skills).
+	local function unwrap_minion(minion)
+		if minion ~= nil and is_proxy(rawget(minion, "output")) then
+			rawset(minion, "output", unwrap(rawget(minion, "output")))
+		end
+	end
+	for _, env in ipairs(self.envs) do
+		unwrap_minion(env.minion)
+		for _, skill in ipairs(env.player.activeSkillList or {}) do
+			unwrap_minion(skill.minion)
+		end
+	end
+	for _, p in ipairs(self.all_proxies) do
+		check_empty(p)
+	end
+end
+
+-- Completeness ----------------------------------------------------------------------------------
+
+-- Replays a root's recorded writes, in order, into a fresh table.
+local function replay(root)
+	local out = {}
+	for _, entry in ipairs(root.log) do
+		local t = out
+		for i = 1, #entry.keys - 1 do
+			t = t[entry.keys[i]]
+			if type(t) ~= "table" then
+				error("trace: a recorded write lies under a value that is not a table")
+			end
+		end
+		t[entry.keys[#entry.keys]] = snapshot(entry.value)
+	end
+	return out
+end
+
+-- Every write has a writer and a call, and each traced output is exactly what its recorded writes
+-- build: a write that bypassed the proxies, or a table value changed in place after it was
+-- written, makes the replay differ.
+-- The bytes of `a` around the first byte where it differs from `b`, and that byte's offset.
+local function first_difference(a, b)
+	local at = 1
+	while a:byte(at) == b:byte(at) do
+		at = at + 1
+	end
+	return a:sub(math.max(1, at - 40), at + 40), at
+end
+
+function Session:check_complete()
+	assert(not self.recording, "trace: check_complete before uninstall")
+	for _, write in ipairs(self.writes) do
+		if write.call_seq == nil or write.writer == nil then
+			error(format("trace: the write of %s %s is not attributed", write.actor, write.path))
+		end
+	end
+	for _, root in ipairs(self.roots) do
+		local want, got = canon.encode(root.shadow), canon.encode(replay(root))
+		if want ~= got then
+			error(format("trace: the %s output holds a value no recorded write explains, near %q",
+				root.actor, (first_difference(want, got))))
+		end
+	end
+end
+
+-- Validity (§7.1): the traced run's encoded outputs must equal the untraced ones byte for byte.
+function trace.check_valid(traced, untraced)
+	if traced ~= untraced then
+		local near, at = first_difference(traced, untraced)
+		error(format("trace: the traced outputs differ from the untraced ones at byte %d: %q", at, near))
+	end
+end
+
+-- Encoding --------------------------------------------------------------------------------------
+
+local leaf, object = doc.leaf, doc.object
+
+local function call_json(c)
+	return object({
+		{ "seq", leaf(c.seq) }, { "fn", leaf("calcs." .. c.spec.fn) }, { "actor", leaf(c.actor) },
+		{ "skill", leaf(c.skill) }, { "mode", leaf(c.mode) }, { "pass", leaf(c.pass) },
+		{ "depth", leaf(c.depth) },
+	})
+end
+
+local function write_json(w)
+	return object({
+		{ "call_seq", leaf(w.call_seq) }, { "actor", leaf(w.actor) }, { "path", leaf(w.path) },
+		{ "class", leaf(w.class) }, { "writer", leaf(w.writer) }, { "function", leaf(w["function"]) },
+		{ "instance", leaf(w.instance) },
+	})
+end
+
+local function capture_json(c)
+	return object({
+		{ "point", leaf(c.point) }, { "actor", leaf(c.actor) }, { "skill", leaf(c.skill) },
+		{ "hand", "null" }, { "pass", leaf(c.pass) }, { "occurrence", leaf(c.occurrence) },
+		{ "call_seq", leaf(c.call_seq) }, { "output", c.output or "null" },
+	})
+end
+
+local ACTOR_ORDER = {}
+for i, label in ipairs(ACTORS) do
+	ACTOR_ORDER[label] = i
+end
+
+-- Spec: crosscheck.md §7.2. Segments in order; within one, by actor and path; writes to one path
+-- in execution order. PoB writes some keys in pairs() order, which changes between processes
+-- (§15), so the order between keys of one segment is not reproducible.
+local function write_order(a, b)
+	if a.segment ~= b.segment then
+		return a.segment < b.segment
+	elseif a.actor ~= b.actor then
+		return ACTOR_ORDER[a.actor] < ACTOR_ORDER[b.actor]
+	elseif a.path ~= b.path then
+		return a.path < b.path
+	end
+	return a.index < b.index
+end
+
+-- Spec: crosscheck.md §7.2
+function Session:encode(input)
+	assert(not self.recording, "trace: encode before uninstall")
+	local writes = {}
+	for i, write in ipairs(self.writes) do
+		writes[i] = write
+	end
+	table.sort(writes, write_order)
+	return object({
+		{ "schema", leaf("trace.v1") },
+		{ "input", object({
+			{ "id", leaf(input.id) }, { "level", leaf(input.level) }, { "sha256", leaf(input.sha256) },
+		}) },
+		{ "calls", doc.array(self.calls, call_json) },
+		{ "writes", doc.array(writes, write_json) },
+		{ "captures", doc.array(self.captures, capture_json) },
+	})
+end
+
+trace.is_proxy = is_proxy
+
+return trace
