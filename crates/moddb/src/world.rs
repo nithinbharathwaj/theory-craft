@@ -4,10 +4,13 @@
 // ConvertMod, ScaleAddMod, ScaleAddList, CopyList; Classes/ModDB.lua AddList, AddDB;
 // Classes/ModList.lua AddList, MergeMod, MergeNewMod @ 0ed218c5
 
-use tc_core::model::{ActorLink, ModKind, ModName, ModValue, Modifier, OutputName, VarId};
+use std::mem::size_of;
+
+use tc_core::budget::{BudgetExceeded, RequestBudget, reserve_vec};
+use tc_core::model::{ActorLink, ModKind, ModName, ModValue, Modifier, OutputName, Tag, VarId};
 
 use crate::scale::{Precision, Rounding, scaled};
-use crate::store::{Map, Mods, Store, StoreClass};
+use crate::store::{Entry, Map, Mods, Store, StoreClass, bucket_for, set};
 use crate::value::arithmetic;
 use crate::{Error, Operation};
 
@@ -43,6 +46,10 @@ struct Actor {
 /// store or actor at the same index, if there is one. The engine builds one world per
 /// calculation and never mixes ids, and a world tag would need process-wide mutable state.
 /// A child store belongs to its parent's actor, as in PoB.
+///
+/// Every mutation that grows the world reserves the growth from the request budget first, and
+/// fails with [`Error::BudgetExceeded`] before changing anything. A mod's own heap (its tags and
+/// source) belongs to whoever built it; a mod this crate copies reserves an estimate of it.
 #[derive(Debug)]
 pub struct World {
     stores: Vec<Store>,
@@ -61,21 +68,54 @@ impl World {
         }
     }
 
+    /// Makes room for `actors` more actors and `stores` more stores, so that adding them
+    /// reserves nothing and cannot fail on the budget.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::BudgetExceeded`].
+    pub fn reserve(
+        &mut self,
+        actors: usize,
+        stores: usize,
+        budget: &mut RequestBudget,
+    ) -> Result<(), Error> {
+        reserve_vec(&mut self.actors, actors, budget)?;
+        reserve_vec(&mut self.stores, stores, budget)?;
+        Ok(())
+    }
+
     /// Adds an actor with no links, no main store and no stats.
-    pub fn add_actor(&mut self) -> ActorId {
+    ///
+    /// # Errors
+    ///
+    /// [`Error::BudgetExceeded`].
+    pub fn add_actor(&mut self, budget: &mut RequestBudget) -> Result<ActorId, Error> {
+        reserve_vec(&mut self.actors, 1, budget)?;
         self.actors.push(Actor::default());
-        ActorId(self.actors.len() - 1)
+        Ok(ActorId(self.actors.len() - 1))
     }
 
     /// Points `actor`'s `link` at `target`, replacing any earlier target.
     ///
     /// # Errors
     ///
-    /// [`Error::UnknownActor`] when either actor is not in this world.
-    pub fn link(&mut self, actor: ActorId, link: ActorLink, target: ActorId) -> Result<(), Error> {
+    /// [`Error::UnknownActor`] when either actor is not in this world;
+    /// [`Error::BudgetExceeded`].
+    pub fn link(
+        &mut self,
+        actor: ActorId,
+        link: ActorLink,
+        target: ActorId,
+        budget: &mut RequestBudget,
+    ) -> Result<(), Error> {
         self.actor(target)?;
-        self.actor_mut(actor)?.links.insert(link, target);
-        Ok(())
+        Ok(set(
+            &mut self.actor_mut(actor)?.links,
+            link,
+            target,
+            budget,
+        )?)
     }
 
     /// The actor `link` names from `actor`, as PoB's `getActor` finds it: `player` through the
@@ -104,9 +144,15 @@ impl World {
     ///
     /// # Errors
     ///
-    /// [`Error::UnknownActor`] when `actor` is not in this world.
-    pub fn add_store(&mut self, actor: ActorId, class: StoreClass) -> Result<StoreId, Error> {
+    /// [`Error::UnknownActor`] when `actor` is not in this world; [`Error::BudgetExceeded`].
+    pub fn add_store(
+        &mut self,
+        actor: ActorId,
+        class: StoreClass,
+        budget: &mut RequestBudget,
+    ) -> Result<StoreId, Error> {
         self.actor(actor)?;
+        reserve_vec(&mut self.stores, 1, budget)?;
         self.stores.push(Store::new(class, actor, None));
         Ok(StoreId(self.stores.len() - 1))
     }
@@ -115,13 +161,15 @@ impl World {
     ///
     /// # Errors
     ///
-    /// [`Error::UnknownStore`] when `parent` is not in this world.
+    /// [`Error::UnknownStore`] when `parent` is not in this world; [`Error::BudgetExceeded`].
     pub fn add_child_store(
         &mut self,
         parent: StoreId,
         class: StoreClass,
+        budget: &mut RequestBudget,
     ) -> Result<StoreId, Error> {
         let actor = self.store(parent)?.actor;
+        reserve_vec(&mut self.stores, 1, budget)?;
         self.stores.push(Store::new(class, actor, Some(parent)));
         Ok(StoreId(self.stores.len() - 1))
     }
@@ -147,39 +195,77 @@ impl World {
     ///
     /// # Errors
     ///
-    /// [`Error::UnknownActor`] when `actor` is not in this world.
-    pub fn set_stat(&mut self, actor: ActorId, stat: OutputName, value: f64) -> Result<(), Error> {
-        self.actor_mut(actor)?.output.insert(stat, value);
-        Ok(())
+    /// [`Error::UnknownActor`] when `actor` is not in this world; [`Error::BudgetExceeded`] for a
+    /// new stat.
+    pub fn set_stat(
+        &mut self,
+        actor: ActorId,
+        stat: OutputName,
+        value: f64,
+        budget: &mut RequestBudget,
+    ) -> Result<(), Error> {
+        Ok(set(
+            &mut self.actor_mut(actor)?.output,
+            stat,
+            value,
+            budget,
+        )?)
     }
 
     /// Sets a condition stored in `store` itself.
     ///
     /// # Errors
     ///
-    /// [`Error::UnknownStore`] when `store` is not in this world.
-    pub fn set_condition(&mut self, store: StoreId, var: VarId, value: bool) -> Result<(), Error> {
-        self.store_mut(store)?.conditions.insert(var, value);
-        Ok(())
+    /// [`Error::UnknownStore`] when `store` is not in this world; [`Error::BudgetExceeded`] for a
+    /// new var.
+    pub fn set_condition(
+        &mut self,
+        store: StoreId,
+        var: VarId,
+        value: bool,
+        budget: &mut RequestBudget,
+    ) -> Result<(), Error> {
+        Ok(set(
+            &mut self.store_mut(store)?.conditions,
+            var,
+            value,
+            budget,
+        )?)
     }
 
     /// Sets a multiplier stored in `store` itself.
     ///
     /// # Errors
     ///
-    /// [`Error::UnknownStore`] when `store` is not in this world.
-    pub fn set_multiplier(&mut self, store: StoreId, var: VarId, value: f64) -> Result<(), Error> {
-        self.store_mut(store)?.multipliers.insert(var, value);
-        Ok(())
+    /// [`Error::UnknownStore`] when `store` is not in this world; [`Error::BudgetExceeded`] for a
+    /// new var.
+    pub fn set_multiplier(
+        &mut self,
+        store: StoreId,
+        var: VarId,
+        value: f64,
+        budget: &mut RequestBudget,
+    ) -> Result<(), Error> {
+        Ok(set(
+            &mut self.store_mut(store)?.multipliers,
+            var,
+            value,
+            budget,
+        )?)
     }
 
     /// Appends `modifier` to `store` (PoB's `AddMod` and `NewMod`).
     ///
     /// # Errors
     ///
-    /// [`Error::UnknownStore`] when `store` is not in this world.
-    pub fn add_mod(&mut self, store: StoreId, modifier: Modifier) -> Result<(), Error> {
-        self.store_mut(store)?.mods.add(modifier);
+    /// [`Error::UnknownStore`] when `store` is not in this world; [`Error::BudgetExceeded`].
+    pub fn add_mod(
+        &mut self,
+        store: StoreId,
+        modifier: Modifier,
+        budget: &mut RequestBudget,
+    ) -> Result<(), Error> {
+        self.store_mut(store)?.mods.add(modifier, budget)?;
         Ok(())
     }
 
@@ -188,15 +274,17 @@ impl World {
     ///
     /// # Errors
     ///
-    /// [`Error::UnknownStore`] when `store` is not in this world.
+    /// [`Error::UnknownStore`] when `store` is not in this world; [`Error::BudgetExceeded`],
+    /// which keeps the mods added before it.
     pub fn add_list(
         &mut self,
         store: StoreId,
         mods: impl IntoIterator<Item = Modifier>,
+        budget: &mut RequestBudget,
     ) -> Result<(), Error> {
         let target = &mut self.store_mut(store)?.mods;
         for modifier in mods {
-            target.add(modifier);
+            target.add(modifier, budget)?;
         }
         Ok(())
     }
@@ -207,20 +295,35 @@ impl World {
     /// # Errors
     ///
     /// [`Error::NotAModDb`] unless both stores are ModDBs; [`Error::UnknownStore`] when either
-    /// is not in this world.
-    pub fn add_db(&mut self, store: StoreId, from: StoreId) -> Result<(), Error> {
+    /// is not in this world; [`Error::BudgetExceeded`] before anything is copied.
+    pub fn add_db(
+        &mut self,
+        store: StoreId,
+        from: StoreId,
+        budget: &mut RequestBudget,
+    ) -> Result<(), Error> {
         if self.store(store)?.mods.class() != StoreClass::ModDb {
             return Err(Error::NotAModDb);
         }
         let Mods::ByName(source) = &self.store(from)?.mods else {
             return Err(Error::NotAModDb);
         };
+        let copies = source.values().flatten().fold(0_usize, |bytes, entry| {
+            bytes.saturating_add(copy_bytes(&entry.modifier))
+        });
+        budget.reserve_bytes(copies)?;
         // Buckets are independent, so the order they are visited in reaches no result.
-        let copied: Vec<_> = source
-            .iter()
-            .map(|(name, bucket)| (name.clone(), bucket.clone()))
-            .collect();
+        let mut copied = Vec::new();
+        reserve_vec(&mut copied, source.len(), budget)?;
+        copied.extend(
+            source
+                .iter()
+                .map(|(name, bucket)| (name.clone(), bucket.clone())),
+        );
         if let Mods::ByName(target) = &mut self.store_mut(store)?.mods {
+            for (name, entries) in &copied {
+                bucket_for(target, name, entries.len(), budget)?;
+            }
             for (name, entries) in copied {
                 target.entry(name).or_default().extend(entries);
             }
@@ -234,9 +337,17 @@ impl World {
     ///
     /// # Errors
     ///
-    /// [`Error::UnknownStore`] when `store` is not in this world.
-    pub fn replace_mod(&mut self, store: StoreId, modifier: Modifier) -> Result<bool, Error> {
-        self.first_in_chain(store, modifier, Mods::replace)
+    /// [`Error::UnknownStore`] when `store` is not in this world; [`Error::BudgetExceeded`] when
+    /// it appends.
+    pub fn replace_mod(
+        &mut self,
+        store: StoreId,
+        modifier: Modifier,
+        budget: &mut RequestBudget,
+    ) -> Result<bool, Error> {
+        self.first_in_chain(store, modifier, budget, |mods, modifier, _| {
+            Ok(mods.replace(modifier).err())
+        })
     }
 
     /// Converts the first unconverted mod named `old` with `modifier`'s type, flags, keyword
@@ -246,15 +357,16 @@ impl World {
     ///
     /// # Errors
     ///
-    /// [`Error::UnknownStore`] when `store` is not in this world.
+    /// [`Error::UnknownStore`] when `store` is not in this world; [`Error::BudgetExceeded`].
     pub fn convert_mod(
         &mut self,
         store: StoreId,
         old: &ModName,
         modifier: Modifier,
+        budget: &mut RequestBudget,
     ) -> Result<bool, Error> {
-        self.first_in_chain(store, modifier, |mods, modifier| {
-            mods.convert(old, modifier)
+        self.first_in_chain(store, modifier, budget, |mods, modifier, budget| {
+            mods.convert(old, modifier, budget)
         })
     }
 
@@ -264,16 +376,18 @@ impl World {
     /// # Errors
     ///
     /// [`Error::NotANumber`] or [`Error::ScaledKey`] when a scaled value table does not hold a
-    /// number at its scaled key; [`Error::UnknownStore`] when `store` is not in this world.
+    /// number at its scaled key; [`Error::UnknownStore`] when `store` is not in this world;
+    /// [`Error::BudgetExceeded`].
     pub fn scale_add_mod(
         &mut self,
         store: StoreId,
         modifier: Modifier,
         scale: f64,
         rounding: Rounding,
+        budget: &mut RequestBudget,
     ) -> Result<&Modifier, Error> {
         let modifier = scaled(modifier, scale, rounding, &self.precision)?;
-        Ok(self.store_mut(store)?.mods.add(modifier))
+        Ok(self.store_mut(store)?.mods.add(modifier, budget)?)
     }
 
     /// Appends `mods` to `store` in order, each scaled by `scale` as
@@ -289,10 +403,11 @@ impl World {
         mods: impl IntoIterator<Item = Modifier>,
         scale: f64,
         rounding: Rounding,
+        budget: &mut RequestBudget,
     ) -> Result<(), Error> {
         self.store(store)?;
         for modifier in mods {
-            self.scale_add_mod(store, modifier, scale, rounding)?;
+            self.scale_add_mod(store, modifier, scale, rounding, budget)?;
         }
         Ok(())
     }
@@ -306,12 +421,13 @@ impl World {
     ///
     /// [`Error::NotAModList`] for a ModDB; [`Error::NotANumber`] when either value is not a
     /// number or numeral string; [`Error::TaggedMod`] when deciding a match needs both mods' tags
-    /// compared; [`Error::UnknownStore`].
+    /// compared; [`Error::UnknownStore`]; [`Error::BudgetExceeded`] when it appends.
     pub fn merge_mod(
         &mut self,
         store: StoreId,
         modifier: Modifier,
         unmerged: Unmerged,
+        budget: &mut RequestBudget,
     ) -> Result<(), Error> {
         let Mods::Flat(list) = &mut self.store_mut(store)?.mods else {
             return Err(Error::NotAModList);
@@ -327,30 +443,36 @@ impl World {
             }
         }
         if unmerged == Unmerged::Append {
+            reserve_vec(list, 1, budget)?;
             list.push(modifier);
         }
         Ok(())
     }
 
-    /// Offers `modifier` to `store`, then to each ancestor, until `apply` takes it; appends it to
-    /// `store` when none does. Returns whether one took it.
+    /// Offers `modifier` to `store`, then to each ancestor, until `apply` takes it (gives
+    /// nothing back); appends it to `store` when none does. Returns whether one took it.
     fn first_in_chain(
         &mut self,
         store: StoreId,
         modifier: Modifier,
-        mut apply: impl FnMut(&mut Mods, Modifier) -> Result<(), Modifier>,
+        budget: &mut RequestBudget,
+        mut apply: impl FnMut(
+            &mut Mods,
+            Modifier,
+            &mut RequestBudget,
+        ) -> Result<Option<Modifier>, BudgetExceeded>,
     ) -> Result<bool, Error> {
         let mut modifier = modifier;
         let mut at = Some(store);
         while let Some(id) = at {
             let current = self.store_mut(id)?;
-            match apply(&mut current.mods, modifier) {
-                Ok(()) => return Ok(true),
-                Err(back) => modifier = back,
+            match apply(&mut current.mods, modifier, budget)? {
+                None => return Ok(true),
+                Some(back) => modifier = back,
             }
             at = current.parent;
         }
-        self.store_mut(store)?.mods.add(modifier);
+        self.store_mut(store)?.mods.add(modifier, budget)?;
         Ok(false)
     }
 
@@ -373,6 +495,19 @@ impl World {
     fn actor_mut(&mut self, id: ActorId) -> Result<&mut Actor, Error> {
         self.actors.get_mut(id.0).ok_or(Error::UnknownActor)
     }
+}
+
+/// The bytes a copy of `modifier` allocates, estimated: its bucket entry, its tags and its
+/// source. Tag payloads that own tables count their inline size only.
+fn copy_bytes(modifier: &Modifier) -> usize {
+    let tags = modifier.tags.len().saturating_mul(size_of::<Tag>());
+    let source = modifier
+        .source
+        .as_ref()
+        .map_or(0, |source| source.as_str().len());
+    size_of::<Entry>()
+        .saturating_add(tags)
+        .saturating_add(source)
 }
 
 /// PoB's `compareModParams`: name, type, flags, keyword flags and tags, but not the source or
@@ -401,6 +536,10 @@ mod tests {
     use tc_core::model::{KeywordFlags, ModFlags, ModValue};
 
     use super::*;
+
+    fn budget() -> RequestBudget {
+        RequestBudget::default()
+    }
 
     fn modifier(name: &str, value: f64, source: &str) -> Modifier {
         let json = format!(
@@ -446,18 +585,24 @@ mod tests {
 
     fn world_with(class: StoreClass) -> (World, StoreId) {
         let mut world = World::new(Precision::new(1).unwrap());
-        let actor = world.add_actor();
-        let store = world.add_store(actor, class).unwrap();
+        let actor = world.add_actor(&mut budget()).unwrap();
+        let store = world.add_store(actor, class, &mut budget()).unwrap();
         (world, store)
     }
 
     #[test]
     fn merge_mod_adds_to_the_first_match_whatever_its_source() {
         let (mut world, list) = world_with(StoreClass::ModList);
-        world.add_mod(list, modifier("Life", 1.0, "A")).unwrap();
-        world.add_mod(list, modifier("Life", 2.0, "B")).unwrap();
+        world
+            .add_mod(list, modifier("Life", 1.0, "A"), &mut budget())
+            .unwrap();
+        world
+            .add_mod(list, modifier("Life", 2.0, "B"), &mut budget())
+            .unwrap();
         let merged = modifier("Life", 5.0, "C");
-        world.merge_mod(list, merged, Unmerged::Append).unwrap();
+        world
+            .merge_mod(list, merged, Unmerged::Append, &mut budget())
+            .unwrap();
         assert_eq!(stored(&world, list, "Life"), [(6.0, false), (2.0, false)]);
         let Mods::Flat(mods) = &world.store(list).unwrap().mods else {
             panic!("not a mod list")
@@ -469,20 +614,34 @@ mod tests {
     #[test]
     fn merge_mod_appends_or_skips_what_it_cannot_merge() {
         let (mut world, list) = world_with(StoreClass::ModList);
-        world.add_mod(list, modifier("Life", 1.0, "A")).unwrap();
+        world
+            .add_mod(list, modifier("Life", 1.0, "A"), &mut budget())
+            .unwrap();
         let mut overriding = modifier("Life", 4.0, "A");
         overriding.kind = ModKind::Override;
         world
-            .merge_mod(list, overriding.clone(), Unmerged::Skip)
+            .merge_mod(list, overriding.clone(), Unmerged::Skip, &mut budget())
             .unwrap();
         world
-            .merge_mod(list, modifier("Mana", 3.0, "A"), Unmerged::Skip)
+            .merge_mod(
+                list,
+                modifier("Mana", 3.0, "A"),
+                Unmerged::Skip,
+                &mut budget(),
+            )
             .unwrap();
         assert_eq!(stored(&world, list, "Life"), [(1.0, false)]);
         assert_eq!(stored(&world, list, "Mana"), []);
-        world.merge_mod(list, overriding, Unmerged::Append).unwrap();
         world
-            .merge_mod(list, modifier("Mana", 3.0, "A"), Unmerged::Append)
+            .merge_mod(list, overriding, Unmerged::Append, &mut budget())
+            .unwrap();
+        world
+            .merge_mod(
+                list,
+                modifier("Mana", 3.0, "A"),
+                Unmerged::Append,
+                &mut budget(),
+            )
             .unwrap();
         assert_eq!(stored(&world, list, "Life"), [(1.0, false), (4.0, false)]);
         assert_eq!(stored(&world, list, "Mana"), [(3.0, false)]);
@@ -491,25 +650,26 @@ mod tests {
     #[test]
     fn merge_mod_coerces_numerals_and_fails_closed() {
         let (mut world, db) = world_with(StoreClass::ModDb);
-        let merge =
-            |world: &mut World, store, modifier| world.merge_mod(store, modifier, Unmerged::Append);
+        let merge = |world: &mut World, store, modifier| {
+            world.merge_mod(store, modifier, Unmerged::Append, &mut budget())
+        };
         let not_a_list = merge(&mut world, db, modifier("Life", 1.0, "A"));
         assert_eq!(not_a_list, Err(Error::NotAModList));
         let (mut world, list) = world_with(StoreClass::ModList);
         let mut numeral = modifier("Life", 0.0, "A");
         numeral.value = ModValue::Str("2".into());
-        world.add_mod(list, numeral).unwrap();
+        world.add_mod(list, numeral, &mut budget()).unwrap();
         merge(&mut world, list, modifier("Life", 1.0, "B")).unwrap();
         assert_eq!(stored(&world, list, "Life"), [(3.0, false)]);
         let mut word = modifier("Mana", 0.0, "A");
         word.value = ModValue::Str("x".into());
-        world.add_mod(list, word).unwrap();
+        world.add_mod(list, word, &mut budget()).unwrap();
         let not_a_number = merge(&mut world, list, modifier("Mana", 1.0, "A"));
         let operation = Operation::Merge;
         assert_eq!(not_a_number, Err(Error::NotANumber { operation }));
         let tagged = r##"{"#1":{"type":"Condition","var":"X"},"flags":0,"keywordFlags":0,"name":"Rage","type":"BASE","value":1}"##;
         let tagged = Modifier::try_from(&canon::decode(tagged.as_bytes()).unwrap()).unwrap();
-        world.add_mod(list, tagged.clone()).unwrap();
+        world.add_mod(list, tagged.clone(), &mut budget()).unwrap();
         assert_eq!(merge(&mut world, list, tagged), Err(Error::TaggedMod));
     }
 
@@ -541,8 +701,12 @@ mod tests {
         ];
         for (case, merged) in cases {
             let (mut world, list) = world_with(StoreClass::ModList);
-            world.add_mod(list, modifier("Life", 1.0, "A")).unwrap();
-            world.merge_mod(list, merged, Unmerged::Append).unwrap();
+            world
+                .add_mod(list, modifier("Life", 1.0, "A"), &mut budget())
+                .unwrap();
+            world
+                .merge_mod(list, merged, Unmerged::Append, &mut budget())
+                .unwrap();
             let want = [(1.0, false), (5.0, false)];
             assert_eq!(stored(&world, list, "Life"), want, "{case}");
         }
@@ -551,10 +715,16 @@ mod tests {
     #[test]
     fn merge_mod_does_not_search_the_parent() {
         let (mut world, parent) = world_with(StoreClass::ModList);
-        let child = world.add_child_store(parent, StoreClass::ModList).unwrap();
-        world.add_mod(parent, modifier("Life", 1.0, "A")).unwrap();
+        let child = world
+            .add_child_store(parent, StoreClass::ModList, &mut budget())
+            .unwrap();
+        world
+            .add_mod(parent, modifier("Life", 1.0, "A"), &mut budget())
+            .unwrap();
         let merged = modifier("Life", 5.0, "A");
-        world.merge_mod(child, merged, Unmerged::Append).unwrap();
+        world
+            .merge_mod(child, merged, Unmerged::Append, &mut budget())
+            .unwrap();
         assert_eq!(stored(&world, parent, "Life"), [(1.0, false)]);
         assert_eq!(stored(&world, child, "Life"), [(5.0, false)]);
     }
@@ -562,10 +732,14 @@ mod tests {
     #[test]
     fn merge_mod_coerces_an_incoming_numeral_string() {
         let (mut world, list) = world_with(StoreClass::ModList);
-        world.add_mod(list, modifier("Life", 1.0, "A")).unwrap();
+        world
+            .add_mod(list, modifier("Life", 1.0, "A"), &mut budget())
+            .unwrap();
         let mut merged = modifier("Life", 0.0, "B");
         merged.value = ModValue::Str("2".into());
-        world.merge_mod(list, merged, Unmerged::Append).unwrap();
+        world
+            .merge_mod(list, merged, Unmerged::Append, &mut budget())
+            .unwrap();
         assert_eq!(stored(&world, list, "Life"), [(3.0, false)]);
     }
 
@@ -580,7 +754,7 @@ mod tests {
             failing,
             modifier("Life", 5.0, "A"),
         ];
-        let result = world.scale_add_list(db, mods, 2.0, Rounding::Truncate);
+        let result = world.scale_add_list(db, mods, 2.0, Rounding::Truncate, &mut budget());
         let operation = Operation::Scale;
         assert_eq!(result, Err(Error::NotANumber { operation }));
         assert_eq!(stored(&world, db, "Life"), [(6.0, false)]);
@@ -591,10 +765,10 @@ mod tests {
         let (mut world, db) = world_with(StoreClass::ModDb);
         let mods = [modifier("Life", 3.0, "A"), modifier("Life", 5.0, "A")];
         world
-            .scale_add_list(db, mods.clone(), 2.0, Rounding::Truncate)
+            .scale_add_list(db, mods.clone(), 2.0, Rounding::Truncate, &mut budget())
             .unwrap();
         world
-            .scale_add_list(db, mods, 1.0, Rounding::Truncate)
+            .scale_add_list(db, mods, 1.0, Rounding::Truncate, &mut budget())
             .unwrap();
         let want = [(6.0, false), (10.0, false), (3.0, false), (5.0, false)];
         assert_eq!(stored(&world, db, "Life"), want);
@@ -603,12 +777,16 @@ mod tests {
     #[test]
     fn convert_mod_in_mod_db_moves_match_to_end_of_new_bucket_marked() {
         let (mut world, db) = world_with(StoreClass::ModDb);
-        world.add_mod(db, modifier("Mana", 1.0, "A")).unwrap();
-        world.add_mod(db, modifier("Life", 2.0, "A")).unwrap();
+        world
+            .add_mod(db, modifier("Mana", 1.0, "A"), &mut budget())
+            .unwrap();
+        world
+            .add_mod(db, modifier("Life", 2.0, "A"), &mut budget())
+            .unwrap();
         let old = ModName::from_pob("Life");
         assert!(
             world
-                .convert_mod(db, &old, modifier("Mana", 3.0, "A"))
+                .convert_mod(db, &old, modifier("Mana", 3.0, "A"), &mut budget())
                 .unwrap()
         );
         assert_eq!(stored(&world, db, "Mana"), [(1.0, false), (3.0, true)]);
@@ -618,16 +796,18 @@ mod tests {
     #[test]
     fn convert_mod_in_mod_db_skips_converted_and_appends_unmarked() {
         let (mut world, db) = world_with(StoreClass::ModDb);
-        world.add_mod(db, modifier("Life", 1.0, "A")).unwrap();
+        world
+            .add_mod(db, modifier("Life", 1.0, "A"), &mut budget())
+            .unwrap();
         let old = ModName::from_pob("Life");
         assert!(
             world
-                .convert_mod(db, &old, modifier("Life", 2.0, "A"))
+                .convert_mod(db, &old, modifier("Life", 2.0, "A"), &mut budget())
                 .unwrap()
         );
         assert!(
             !world
-                .convert_mod(db, &old, modifier("Life", 3.0, "A"))
+                .convert_mod(db, &old, modifier("Life", 3.0, "A"), &mut budget())
                 .unwrap()
         );
         assert_eq!(stored(&world, db, "Life"), [(2.0, true), (3.0, false)]);
@@ -636,12 +816,16 @@ mod tests {
     #[test]
     fn convert_mod_in_mod_list_replaces_in_place_unmarked() {
         let (mut world, list) = world_with(StoreClass::ModList);
-        world.add_mod(list, modifier("Life", 1.0, "A")).unwrap();
-        world.add_mod(list, modifier("Mana", 2.0, "A")).unwrap();
+        world
+            .add_mod(list, modifier("Life", 1.0, "A"), &mut budget())
+            .unwrap();
+        world
+            .add_mod(list, modifier("Mana", 2.0, "A"), &mut budget())
+            .unwrap();
         let old = ModName::from_pob("Life");
         assert!(
             world
-                .convert_mod(list, &old, modifier("Mana", 3.0, "A"))
+                .convert_mod(list, &old, modifier("Mana", 3.0, "A"), &mut budget())
                 .unwrap()
         );
         assert_eq!(stored(&world, list, "Mana"), [(3.0, false), (2.0, false)]);
@@ -650,16 +834,20 @@ mod tests {
     #[test]
     fn replace_mod_falls_back_to_parent_then_appends_to_queried_store() {
         let (mut world, parent) = world_with(StoreClass::ModDb);
-        let child = world.add_child_store(parent, StoreClass::ModList).unwrap();
-        world.add_mod(parent, modifier("Life", 1.0, "A")).unwrap();
+        let child = world
+            .add_child_store(parent, StoreClass::ModList, &mut budget())
+            .unwrap();
+        world
+            .add_mod(parent, modifier("Life", 1.0, "A"), &mut budget())
+            .unwrap();
         assert!(
             world
-                .replace_mod(child, modifier("Life", 2.0, "A"))
+                .replace_mod(child, modifier("Life", 2.0, "A"), &mut budget())
                 .unwrap()
         );
         assert!(
             !world
-                .replace_mod(child, modifier("Life", 3.0, "B"))
+                .replace_mod(child, modifier("Life", 3.0, "B"), &mut budget())
                 .unwrap()
         );
         assert_eq!(stored(&world, parent, "Life"), [(2.0, false)]);
@@ -669,29 +857,41 @@ mod tests {
     #[test]
     fn replace_mod_clears_the_converted_mark() {
         let (mut world, db) = world_with(StoreClass::ModDb);
-        world.add_mod(db, modifier("Life", 1.0, "A")).unwrap();
+        world
+            .add_mod(db, modifier("Life", 1.0, "A"), &mut budget())
+            .unwrap();
         let old = ModName::from_pob("Life");
         world
-            .convert_mod(db, &old, modifier("Life", 5.0, "A"))
+            .convert_mod(db, &old, modifier("Life", 5.0, "A"), &mut budget())
             .unwrap();
         assert_eq!(stored(&world, db, "Life"), [(5.0, true)]);
-        world.replace_mod(db, modifier("Life", 2.0, "A")).unwrap();
+        world
+            .replace_mod(db, modifier("Life", 2.0, "A"), &mut budget())
+            .unwrap();
         assert_eq!(stored(&world, db, "Life"), [(2.0, false)]);
     }
 
     #[test]
     fn add_db_appends_buckets_with_marks_and_doubles_on_itself() {
         let (mut world, from) = world_with(StoreClass::ModDb);
-        let to = world.add_child_store(from, StoreClass::ModDb).unwrap();
-        world.add_mod(from, modifier("Life", 1.0, "A")).unwrap();
-        world.add_mod(from, modifier("Mana", 0.0, "A")).unwrap();
+        let to = world
+            .add_child_store(from, StoreClass::ModDb, &mut budget())
+            .unwrap();
+        world
+            .add_mod(from, modifier("Life", 1.0, "A"), &mut budget())
+            .unwrap();
+        world
+            .add_mod(from, modifier("Mana", 0.0, "A"), &mut budget())
+            .unwrap();
         let old = ModName::from_pob("Mana");
         world
-            .convert_mod(from, &old, modifier("Life", 2.0, "A"))
+            .convert_mod(from, &old, modifier("Life", 2.0, "A"), &mut budget())
             .unwrap();
-        world.add_mod(to, modifier("Life", 3.0, "A")).unwrap();
-        world.add_db(to, from).unwrap();
-        world.add_db(from, from).unwrap();
+        world
+            .add_mod(to, modifier("Life", 3.0, "A"), &mut budget())
+            .unwrap();
+        world.add_db(to, from, &mut budget()).unwrap();
+        world.add_db(from, from, &mut budget()).unwrap();
         assert_eq!(
             stored(&world, to, "Life"),
             [(3.0, false), (1.0, false), (2.0, true)]
@@ -703,16 +903,23 @@ mod tests {
     #[test]
     fn add_db_with_a_mod_list_on_either_side_is_rejected() {
         let (mut world, db) = world_with(StoreClass::ModDb);
-        let list = world.add_child_store(db, StoreClass::ModList).unwrap();
-        assert_eq!(world.add_db(list, db), Err(Error::NotAModDb));
-        assert_eq!(world.add_db(db, list), Err(Error::NotAModDb));
+        let list = world
+            .add_child_store(db, StoreClass::ModList, &mut budget())
+            .unwrap();
+        assert_eq!(world.add_db(list, db, &mut budget()), Err(Error::NotAModDb));
+        assert_eq!(world.add_db(db, list, &mut budget()), Err(Error::NotAModDb));
     }
 
     #[test]
     fn scale_add_mod_stores_and_returns_the_scaled_mod() {
         let (mut world, list) = world_with(StoreClass::ModList);
-        let stored_mod =
-            world.scale_add_mod(list, modifier("Life", 9.0, "A"), 0.5, Rounding::Truncate);
+        let stored_mod = world.scale_add_mod(
+            list,
+            modifier("Life", 9.0, "A"),
+            0.5,
+            Rounding::Truncate,
+            &mut budget(),
+        );
         assert_eq!(stored_mod.unwrap().value, ModValue::Number(4.0));
         assert_eq!(stored(&world, list, "Life"), [(4.0, false)]);
     }
@@ -720,14 +927,25 @@ mod tests {
     #[test]
     fn resolve_player_tries_own_link_then_parent_then_enemy() {
         let mut world = World::new(Precision::new(1).unwrap());
-        let [player, minion, enemy, other] = [(); 4].map(|()| world.add_actor());
-        world.link(enemy, ActorLink::Player, player).unwrap();
-        world.link(minion, ActorLink::Enemy, enemy).unwrap();
+        let [player, minion, enemy, other] =
+            [(); 4].map(|()| world.add_actor(&mut budget()).unwrap());
+        world
+            .link(enemy, ActorLink::Player, player, &mut budget())
+            .unwrap();
+        world
+            .link(minion, ActorLink::Enemy, enemy, &mut budget())
+            .unwrap();
         assert_eq!(world.resolve(minion, ActorLink::Player), Some(player));
-        world.link(other, ActorLink::Player, other).unwrap();
-        world.link(minion, ActorLink::Parent, other).unwrap();
+        world
+            .link(other, ActorLink::Player, other, &mut budget())
+            .unwrap();
+        world
+            .link(minion, ActorLink::Parent, other, &mut budget())
+            .unwrap();
         assert_eq!(world.resolve(minion, ActorLink::Player), Some(other));
-        world.link(minion, ActorLink::Player, minion).unwrap();
+        world
+            .link(minion, ActorLink::Player, minion, &mut budget())
+            .unwrap();
         assert_eq!(world.resolve(minion, ActorLink::Player), Some(minion));
         assert_eq!(world.resolve(minion, ActorLink::Minion), None);
     }
@@ -737,11 +955,11 @@ mod tests {
         let (_, foreign) = world_with(StoreClass::ModDb);
         let mut world = World::new(Precision::new(1).unwrap());
         assert_eq!(
-            world.add_mod(foreign, modifier("Life", 1.0, "A")),
+            world.add_mod(foreign, modifier("Life", 1.0, "A"), &mut budget()),
             Err(Error::UnknownStore)
         );
         assert_eq!(
-            world.add_child_store(foreign, StoreClass::ModDb),
+            world.add_child_store(foreign, StoreClass::ModDb, &mut budget()),
             Err(Error::UnknownStore)
         );
     }

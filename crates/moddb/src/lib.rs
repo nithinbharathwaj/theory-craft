@@ -26,6 +26,12 @@
 //! last: `own + (parent + …)` and `own × (parent × …)`. `Flag`, `Override` and `HasMod` stop at
 //! the first match; a crash case met before it is an error, one after it is never reached.
 //!
+//! # Budget
+//!
+//! Every mutation takes the request's [`RequestBudget`](tc_core::budget::RequestBudget) and
+//! reserves the memory it grows by before it grows, failing with [`Error::BudgetExceeded`]
+//! before any change.
+//!
 //! # Values
 //!
 //! A query reads each visited mod's value through one evaluation step, PoB's
