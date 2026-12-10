@@ -47,6 +47,12 @@ pub enum Error {
         /// Why the tag is not evaluated.
         problem: TagProblem,
     },
+    /// A tag lacks a field that PoB reads whatever the state, and fails on.
+    #[error("a tag lacks a field PoB reads")]
+    MalformedTag,
+    /// A tag reads through an actor that has no main store, which PoB fails on.
+    #[error("a tag reads an actor without a main store")]
+    StorelessActor,
     /// Tag evaluation nested deeper than 32 levels, as a mod whose tags read its own name does.
     #[error("tag evaluation nests deeper than 32 levels")]
     TooDeep,
@@ -93,6 +99,12 @@ pub enum Operation {
     /// Comparing values with 0 in `SumNegativeValues`.
     #[error("SumNegativeValues")]
     SumNegative,
+    /// Scaling a value by a tag in `EvalMod`.
+    #[error("EvalMod")]
+    Tag,
+    /// Comparing a tag's threshold in `EvalMod`, which fails on a numeral string.
+    #[error("a tag threshold")]
+    Threshold,
     /// Adding a value to a global limit's running total in `EvalMod`.
     #[error("a global limit")]
     GlobalLimit,
