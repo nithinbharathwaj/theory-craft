@@ -1,7 +1,16 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
-import { SMOKE_FIXTURES, UNSUPPORTED_LINE, readGolden, sha256Hex } from "./fixtures.ts";
+import { newBuildXml } from "../src/features/new-build/buildXml.ts";
+import { readClasses } from "./classData.ts";
+import {
+  SMOKE_FIXTURES,
+  UNSUPPORTED_LINE,
+  emptyFixtures,
+  newCharacter,
+  readGolden,
+  sha256Hex,
+} from "./fixtures.ts";
 
 const publicDir = new URL("../public/", import.meta.url);
 
@@ -11,15 +20,28 @@ function write(path: string, value: unknown): void {
   writeFileSync(fileURLToPath(target), `${JSON.stringify(value)}\n`);
 }
 
-const builds = SMOKE_FIXTURES.map((fixture) => ({ fixture, golden: readGolden(fixture) }));
+const builds = SMOKE_FIXTURES.map((fixture) => ({
+  fixture,
+  golden: readGolden(fixture),
+  templates: [] as const,
+}));
 const first = builds[0]?.golden;
 if (first === undefined) throw new Error("no smoke fixtures");
+
+const classes = readClasses(first.pobCommit);
+write("mock/classes.json", classes);
+
+const empties = emptyFixtures().map((fixture) => {
+  const golden = readGolden(fixture);
+  const character = newCharacter(fixture, classes);
+  return { fixture, golden, templates: [newBuildXml(character, classes, golden.treeVersion)] };
+});
 
 write("mock/fixtures.json", {
   pobCommit: first.pobCommit,
   treeVersion: first.treeVersion,
-  builds: builds.map(({ fixture, golden }) => ({
-    hashes: [sha256Hex(golden.xml.trim()), sha256Hex(golden.code)],
+  builds: [...builds, ...empties].map(({ fixture, golden, templates }) => ({
+    hashes: [golden.xml.trim(), golden.code, ...templates.map((xml) => xml.trim())].map(sha256Hex),
     output: golden.output,
     diagnostics:
       fixture.extraCustomMod === undefined

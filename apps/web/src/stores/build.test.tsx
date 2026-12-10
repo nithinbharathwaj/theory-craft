@@ -3,7 +3,13 @@ import { describe, expect, it } from "vitest";
 import type { EngineClient } from "../engine/Engine.ts";
 import { EngineError } from "../engine/EngineError.ts";
 import type { BuildText, CalcResult } from "../engine/contract.ts";
-import { CALC_RESULT as RESULT, ENGINE_INFO as INFO, fakeEngine } from "../test/fakeEngine.ts";
+import { newBuildXml } from "../features/new-build/buildXml.ts";
+import {
+  CALC_RESULT as RESULT,
+  ENGINE_INFO as INFO,
+  WITCH,
+  fakeEngine,
+} from "../test/fakeEngine.ts";
 import { type EngineStatus, createBuildStore } from "./build.tsx";
 
 const BUILD: BuildText = { format: "code", text: "eJw" };
@@ -50,7 +56,7 @@ describe("createBuildStore", () => {
 
     const build = await store.getState().importBuild(BUILD);
 
-    expect(build).toEqual({ id: "b1", input: BUILD, result: RESULT });
+    expect(build).toEqual({ id: "b1", origin: "import", input: BUILD, result: RESULT });
     expect(store.getState()).toMatchObject({ build, engineStatus: "ready" });
   });
 
@@ -136,5 +142,55 @@ describe("createBuildStore", () => {
 
     await expect(stale).resolves.toBeUndefined();
     expect(store.getState()).toMatchObject({ build, engineStatus: "ready" });
+  });
+
+  it("createBuild calculates the new-build XML and stores the named character", async () => {
+    const calculated: BuildText[] = [];
+    const engine = fakeEngine({
+      calculate: (input) => {
+        calculated.push(input);
+        return Promise.resolve(RESULT);
+      },
+    });
+    const store = createBuildStore({ engine, newId: () => "n1" });
+    const character = { classId: 1, ascendancy: "Witch1", level: 50 };
+
+    const build = await store.getState().createBuild({ ...character, name: "Fire witch" });
+
+    const input: BuildText = { format: "xml", text: newBuildXml(character, [WITCH], "0_5") };
+    expect(calculated).toEqual([input]);
+    expect(build).toEqual({
+      id: "n1",
+      origin: "new",
+      name: "Fire witch",
+      input,
+      result: RESULT,
+      character: { className: "Witch", ascendancyName: "Infernalist", level: 50 },
+    });
+    expect(store.getState()).toMatchObject({ build, engineStatus: "ready" });
+  });
+
+  it("createBuild with Decide later stores no ascendancy", async () => {
+    const store = createBuildStore({ engine: fakeEngine() });
+
+    const build = await store.getState().createBuild({
+      classId: 1,
+      ascendancy: null,
+      level: 1,
+      name: "Witch build",
+    });
+
+    expect(build?.character).toEqual({ className: "Witch", ascendancyName: null, level: 1 });
+  });
+
+  it("createBuild rethrows a class list failure and keeps the engine ready", async () => {
+    const store = createBuildStore({
+      engine: fakeEngine({ classes: () => Promise.reject(CRASHED) }),
+    });
+
+    await expect(
+      store.getState().createBuild({ classId: 1, ascendancy: null, level: 1, name: "x" }),
+    ).rejects.toBe(CRASHED);
+    expect(store.getState()).toMatchObject({ build: undefined, engineStatus: "ready" });
   });
 });
