@@ -76,6 +76,7 @@ enum ArgSpec {
     Id { name: String },
     Path { name: String },
     Fixture { name: String },
+    Fixtures { name: String },
     Int { name: String, min: i64, max: i64 },
 }
 
@@ -89,6 +90,9 @@ pub enum Arg {
     /// A relative path to an L4 fixture `<id>.toml`: validated, and staged as its JSON form
     /// (docs/design/crosscheck.md §4.1).
     Fixture(PathBuf),
+    /// The level `L4`: every active L4 fixture of the inventory, staged as one JSON-lines file
+    /// of their JSON forms in id order (docs/design/crosscheck.md §2).
+    Fixtures,
 }
 
 impl Allowlist {
@@ -178,6 +182,10 @@ impl ArgSpec {
                 );
                 Ok(Arg::Fixture(path))
             }
+            Self::Fixtures { name } => {
+                ensure!(arg == "L4", "{name}: {arg:?} is not a fixture level (L4)");
+                Ok(Arg::Fixtures)
+            }
             Self::Int { name, min, max } => {
                 let value: i64 = arg.parse().with_context(|| format!("{name}: {arg:?}"))?;
                 ensure!(
@@ -226,6 +234,10 @@ mod tests {
         [scripts.scenario]
         kind = "batch"
         args = [{ name = "fixture", type = "fixture" }]
+
+        [scripts.corpus]
+        kind = "batch"
+        args = [{ name = "fixtures", type = "fixtures" }]
     "#;
 
     fn resolve(name: &str, args: &[&str]) -> Result<Vec<Arg>> {
@@ -277,6 +289,14 @@ mod tests {
         );
         for path in ["L4/a.json", "L4/a", "../L4/a.toml", "/L4/a.toml", ""] {
             assert!(resolve("scenario", &[path]).is_err(), "{path:?}");
+        }
+    }
+
+    #[test]
+    fn fixtures_arguments_name_the_l4_level() {
+        assert_eq!(resolve("corpus", &["L4"]).unwrap(), [Arg::Fixtures]);
+        for level in ["L5", "l4", "L4/", "", "L4/a.toml"] {
+            assert!(resolve("corpus", &[level]).is_err(), "{level:?}");
         }
     }
 
