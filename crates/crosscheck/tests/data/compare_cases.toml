@@ -1,0 +1,1990 @@
+# Comparator case table (docs/design/crosscheck.md §9.2–§9.4, PLAN M0-07), read by
+# `crates/crosscheck/tests/compare.rs`.
+#
+# Format
+# ------
+# `[config.<name>] text = '''…'''` is a tolerance.v1 document that cases share by name.
+#
+# Each `[[case]]` has:
+# - `name`      unique, a short sentence: scenario and expected result;
+# - `category`  one of the categories the runner lists;
+# - `config`    a shared config name, or `config_text` for an inline document;
+# - `level`     the level compared at, "L4" when omitted;
+# - `keys`, `exact_keys`, `absent_keys`  the applicable set (slice.v1 fields), empty when omitted;
+# - `closed`    typed-path prefixes declared `closed = true` in outputs.toml; all others are open;
+# - `expected`, `actual`  flattened outputs (PoB's and ours), typed path → leaf;
+# - `gate`      the exact release-gate verdict per path: Pass | Fail | Missing | Present | Excluded;
+# - `advisory`  the exact advisory finding per path: Differs | Missing | Extra | TruthyExtra.
+#               Matching paths outside the applicable set have no advisory entry;
+# - `error`     instead of `gate`/`advisory`: the configuration error kind the case must raise;
+# - `ulps`      an optional `{ path, distance }` the runner recomputes from the bit patterns of
+#               `expected` and `actual` at `path`, so each boundary below is checked, not trusted.
+#
+# Leaves: a TOML integer or float is a number (TOML spells `-0.0`, `inf`, `-inf`, `nan`);
+# `{ bits = "0x…" }` is the double with that IEEE-754 bit pattern; a boolean or string is itself;
+# `{ empty = true }` is `{"$t":"empty"}`; `{ function = "<site>", key = "<key>" }` is a `$fn` leaf.
+#
+# ULP distance is |m(a) − m(e)| over the monotone integer mapping m(x) = bits(x) for a cleared
+# sign bit and −(bits(x) & 0x7FFF_FFFF_FFFF_FFFF) for a set one, so m(+0) = m(−0) = 0.
+# Reference bit patterns: 1.0 = 0x3FF0000000000000, −1.0 = 0xBFF0000000000000,
+# 2.0 = 0x4000000000000000, 1000.0 = 0x408F400000000000, f64::MAX = 0x7FEFFFFFFFFFFFFF,
+# +inf = 0x7FF0000000000000, smallest subnormal = 0x0000000000000001,
+# largest subnormal = 0x000FFFFFFFFFFFFF, smallest normal = 0x0010000000000000.
+
+[config.default4]
+text = '''
+schema = "tolerance.v1"
+
+[default]
+ulps = 4
+'''
+
+# The normative `tolerance` example of crosscheck.md §9.4, verbatim.
+[config.doc]
+text = '''
+schema = "tolerance.v1"
+
+[default]
+ulps = 4
+
+[[override]]
+keys = ["/TotalEHP", "/*MaximumHitTaken"]
+levels = ["L4", "L5"]
+ulps = 64
+reason = "iterative solver in buildDefenceEstimations; measured max 41 ulps over L4 at 0ed218c5"
+issue = "#123"
+
+[[override]]
+keys = ["/Speed"]
+levels = ["L5"]
+rel = 1e-12
+reason = "measured max relative difference 3e-13 over L5 at 0ed218c5"
+issue = "#124"
+
+[exclude]
+keys = ["/*WarningList/*"]
+'''
+
+# rel = 2^-40 exactly (9.094947017729282e-13 is the shortest round-trip spelling of 0x3D70000000000000),
+# so |a − e| and rel · max(|a|, |e|) are both exact at the boundary below.
+[config.rel_pow2]
+text = '''
+schema = "tolerance.v1"
+
+[default]
+ulps = 4
+
+[[override]]
+keys = ["/X"]
+rel = 9.094947017729282e-13
+reason = "boundary test"
+issue = "#1"
+'''
+
+[config.rel_wide]
+text = '''
+schema = "tolerance.v1"
+
+[default]
+ulps = 4
+
+[[override]]
+keys = ["/X"]
+rel = 4.0
+reason = "sign and zero-ness still apply under a wide rel"
+issue = "#1"
+'''
+
+# The override lists only `rel`, so `ulps` comes from [default] (2, not the built-in 4).
+[config.inherit]
+text = '''
+schema = "tolerance.v1"
+
+[default]
+ulps = 2
+
+[[override]]
+keys = ["/X"]
+rel = 1e-300
+reason = "inheritance test"
+issue = "#1"
+'''
+
+[config.ulps0]
+text = '''
+schema = "tolerance.v1"
+
+[default]
+ulps = 4
+
+[[override]]
+keys = ["/X"]
+ulps = 0
+reason = "bit-exact key"
+issue = "#1"
+'''
+
+# Specificity: fewer `*`, then more literal (non-`*`) characters.
+#   /*          1 star, 1 literal
+#   /Life*      1 star, 5 literals
+#   /*Regen     1 star, 6 literals
+#   /LifeRegen  0 stars
+[config.prec]
+text = '''
+schema = "tolerance.v1"
+
+[default]
+ulps = 4
+
+[[override]]
+keys = ["/*"]
+ulps = 1
+reason = "r"
+issue = "#1"
+
+[[override]]
+keys = ["/Life*"]
+ulps = 8
+reason = "r"
+issue = "#2"
+
+[[override]]
+keys = ["/LifeRegen"]
+ulps = 16
+reason = "r"
+issue = "#3"
+
+[[override]]
+keys = ["/*Regen"]
+ulps = 32
+reason = "r"
+issue = "#4"
+'''
+
+# Specificity is per glob: for /ManaPool the first override matches through its literal glob
+# "/ManaPool" (0 stars), which beats "/Mana*" (1 star). Ranking the override by its first glob
+# "/*Pool" (1 star, 5 literals) would tie with "/Mana*" (1 star, 5 literals).
+[config.multi]
+text = '''
+schema = "tolerance.v1"
+
+[default]
+ulps = 4
+
+[[override]]
+keys = ["/*Pool", "/ManaPool"]
+ulps = 8
+reason = "r"
+issue = "#1"
+
+[[override]]
+keys = ["/Mana*"]
+ulps = 16
+reason = "r"
+issue = "#2"
+'''
+
+# A `levels` restriction only breaks a tie left by the first two criteria.
+[config.levels]
+text = '''
+schema = "tolerance.v1"
+
+[default]
+ulps = 4
+
+[[override]]
+keys = ["/Life"]
+ulps = 8
+reason = "r"
+issue = "#1"
+
+[[override]]
+keys = ["/Life"]
+levels = ["L5"]
+ulps = 16
+reason = "r"
+issue = "#2"
+
+[[override]]
+keys = ["/Mana"]
+ulps = 8
+reason = "r"
+issue = "#3"
+
+[[override]]
+keys = ["/Man*"]
+levels = ["L5"]
+ulps = 64
+reason = "r"
+issue = "#4"
+
+[[override]]
+keys = ["/Energy*"]
+ulps = 8
+reason = "r"
+issue = "#5"
+
+[[override]]
+keys = ["/E*"]
+levels = ["L5"]
+ulps = 64
+reason = "r"
+issue = "#6"
+'''
+
+# "/L*" has 1 star and 2 literals; "/Life*Regen*" has 2 stars and 10 literals. Both match
+# /LifeRegenRate, and the star count decides before the literal count does.
+[config.stars]
+text = '''
+schema = "tolerance.v1"
+
+[default]
+ulps = 4
+
+[[override]]
+keys = ["/L*"]
+ulps = 8
+reason = "r"
+issue = "#1"
+
+[[override]]
+keys = ["/Life*Regen*"]
+ulps = 64
+reason = "r"
+issue = "#2"
+'''
+
+# "/Life*" and "/*Life": 1 star and 5 literals each, no levels. Both match /LifeLife only.
+[config.tie_glob]
+text = '''
+schema = "tolerance.v1"
+
+[default]
+ulps = 4
+
+[[override]]
+keys = ["/Life*"]
+ulps = 8
+reason = "r"
+issue = "#1"
+
+[[override]]
+keys = ["/*Life"]
+ulps = 16
+reason = "r"
+issue = "#2"
+'''
+
+[config.tie_levels]
+text = '''
+schema = "tolerance.v1"
+
+[default]
+ulps = 4
+
+[[override]]
+keys = ["/Life"]
+levels = ["L4"]
+ulps = 8
+reason = "r"
+issue = "#1"
+
+[[override]]
+keys = ["/Life"]
+levels = ["L4", "L5"]
+ulps = 16
+reason = "r"
+issue = "#2"
+'''
+
+[config.tie_same]
+text = '''
+schema = "tolerance.v1"
+
+[default]
+ulps = 4
+
+[[override]]
+keys = ["/Life"]
+ulps = 8
+reason = "r"
+issue = "#1"
+
+[[override]]
+keys = ["/Life"]
+ulps = 16
+reason = "r"
+issue = "#2"
+'''
+
+# "/Li*" and "/*fe" tie (1 star, 3 literals each) but "/Life" (0 stars) beats both.
+[config.tie_below]
+text = '''
+schema = "tolerance.v1"
+
+[default]
+ulps = 4
+
+[[override]]
+keys = ["/Li*"]
+ulps = 1
+reason = "r"
+issue = "#1"
+
+[[override]]
+keys = ["/*fe"]
+ulps = 1
+reason = "r"
+issue = "#2"
+
+[[override]]
+keys = ["/Life"]
+ulps = 8
+reason = "r"
+issue = "#3"
+'''
+
+[config.excl]
+text = '''
+schema = "tolerance.v1"
+
+[default]
+ulps = 4
+
+[exclude]
+keys = ["/Debug*"]
+'''
+
+[config.excl_override]
+text = '''
+schema = "tolerance.v1"
+
+[default]
+ulps = 4
+
+[[override]]
+keys = ["/DebugLife"]
+ulps = 8
+reason = "r"
+issue = "#1"
+
+[exclude]
+keys = ["/Debug*"]
+'''
+
+# ---------------------------------------------------------------------------------------------
+# ulps: the default N = 4 at the boundary (§9.2 rule 2, second bullet)
+# ---------------------------------------------------------------------------------------------
+
+[[case]]
+name = "bit-equal values pass"
+category = "ulps"
+config = "default4"
+keys = ["/X"]
+expected = { "/X" = 1.0 }
+actual = { "/X" = { bits = "0x3FF0000000000000" } }
+gate = { "/X" = "Pass" }
+ulps = { path = "/X", distance = 0 }
+
+# 0x3FF0000000000004 − 0x3FF0000000000000 = 4.
+[[case]]
+name = "four ulps above one passes"
+category = "ulps"
+config = "default4"
+keys = ["/X"]
+expected = { "/X" = 1.0 }
+actual = { "/X" = { bits = "0x3FF0000000000004" } }
+gate = { "/X" = "Pass" }
+ulps = { path = "/X", distance = 4 }
+
+# 0x3FF0000000000005 − 0x3FF0000000000000 = 5.
+[[case]]
+name = "five ulps above one fails"
+category = "ulps"
+config = "default4"
+keys = ["/X"]
+expected = { "/X" = 1.0 }
+actual = { "/X" = { bits = "0x3FF0000000000005" } }
+gate = { "/X" = "Fail" }
+ulps = { path = "/X", distance = 5 }
+
+# 0x3FF0000000000000 − 0x3FEFFFFFFFFFFFFC = 4. The steps below 1.0 are half as wide as above it,
+# so the distance is counted in representable values, not in units of 2^-52.
+[[case]]
+name = "four ulps below one across the exponent boundary passes"
+category = "ulps"
+config = "default4"
+keys = ["/X"]
+expected = { "/X" = 1.0 }
+actual = { "/X" = { bits = "0x3FEFFFFFFFFFFFFC" } }
+gate = { "/X" = "Pass" }
+ulps = { path = "/X", distance = 4 }
+
+# 0x3FF0000000000000 − 0x3FEFFFFFFFFFFFFB = 5.
+[[case]]
+name = "five ulps below one across the exponent boundary fails"
+category = "ulps"
+config = "default4"
+keys = ["/X"]
+expected = { "/X" = 1.0 }
+actual = { "/X" = { bits = "0x3FEFFFFFFFFFFFFB" } }
+gate = { "/X" = "Fail" }
+ulps = { path = "/X", distance = 5 }
+
+# m(−1.0) = −0x3FF0000000000000, m(0xBFF0000000000004) = −0x3FF0000000000004: distance 4.
+[[case]]
+name = "four ulps apart on negative values passes"
+category = "ulps"
+config = "default4"
+keys = ["/X"]
+expected = { "/X" = -1.0 }
+actual = { "/X" = { bits = "0xBFF0000000000004" } }
+gate = { "/X" = "Pass" }
+ulps = { path = "/X", distance = 4 }
+
+[[case]]
+name = "five ulps apart on negative values fails"
+category = "ulps"
+config = "default4"
+keys = ["/X"]
+expected = { "/X" = -1.0 }
+actual = { "/X" = { bits = "0xBFF0000000000005" } }
+gate = { "/X" = "Fail" }
+ulps = { path = "/X", distance = 5 }
+
+# Actual below expected: 0x3FF0000000000005 − 0x3FF0000000000001 = 4.
+[[case]]
+name = "actual four ulps below expected passes"
+category = "ulps"
+config = "default4"
+keys = ["/X"]
+expected = { "/X" = { bits = "0x3FF0000000000005" } }
+actual = { "/X" = { bits = "0x3FF0000000000001" } }
+gate = { "/X" = "Pass" }
+ulps = { path = "/X", distance = 4 }
+
+# Largest subnormal to smallest normal plus 3: 0x0010000000000003 − 0x000FFFFFFFFFFFFF = 4.
+[[case]]
+name = "four ulps across the subnormal to normal boundary passes"
+category = "ulps"
+config = "default4"
+keys = ["/X"]
+expected = { "/X" = { bits = "0x000FFFFFFFFFFFFF" } }
+actual = { "/X" = { bits = "0x0010000000000003" } }
+gate = { "/X" = "Pass" }
+ulps = { path = "/X", distance = 4 }
+
+# 0x7FEFFFFFFFFFFFFF − 0x7FEFFFFFFFFFFFFB = 4.
+[[case]]
+name = "four ulps below the largest finite double passes"
+category = "ulps"
+config = "default4"
+keys = ["/X"]
+expected = { "/X" = { bits = "0x7FEFFFFFFFFFFFFF" } }
+actual = { "/X" = { bits = "0x7FEFFFFFFFFFFFFB" } }
+gate = { "/X" = "Pass" }
+ulps = { path = "/X", distance = 4 }
+
+[[case]]
+name = "integers one apart fail"
+category = "ulps"
+config = "default4"
+keys = ["/Life"]
+expected = { "/Life" = 1234 }
+actual = { "/Life" = 1235 }
+gate = { "/Life" = "Fail" }
+
+# ---------------------------------------------------------------------------------------------
+# zero: ±0, zero crossings, zero-ness and sign agreement
+# ---------------------------------------------------------------------------------------------
+
+# m(+0) = m(−0) = 0: not bit-equal, distance 0, both zero.
+[[case]]
+name = "positive zero against negative zero passes"
+category = "zero"
+config = "default4"
+keys = ["/X"]
+expected = { "/X" = 0.0 }
+actual = { "/X" = -0.0 }
+gate = { "/X" = "Pass" }
+ulps = { path = "/X", distance = 0 }
+
+[[case]]
+name = "negative zero against positive zero passes"
+category = "zero"
+config = "default4"
+keys = ["/X"]
+expected = { "/X" = -0.0 }
+actual = { "/X" = 0 }
+gate = { "/X" = "Pass" }
+ulps = { path = "/X", distance = 0 }
+
+[[case]]
+name = "negative zero against negative zero passes"
+category = "zero"
+config = "default4"
+keys = ["/X"]
+expected = { "/X" = -0.0 }
+actual = { "/X" = -0.0 }
+gate = { "/X" = "Pass" }
+
+# m(0x0000000000000001) − m(+0) = 1, within 4 ulps, but zero-ness differs.
+[[case]]
+name = "zero against the smallest subnormal fails on zero-ness"
+category = "zero"
+config = "default4"
+keys = ["/X"]
+expected = { "/X" = 0.0 }
+actual = { "/X" = { bits = "0x0000000000000001" } }
+gate = { "/X" = "Fail" }
+ulps = { path = "/X", distance = 1 }
+
+[[case]]
+name = "negative smallest subnormal against negative zero fails on zero-ness"
+category = "zero"
+config = "default4"
+keys = ["/X"]
+expected = { "/X" = { bits = "0x8000000000000001" } }
+actual = { "/X" = -0.0 }
+gate = { "/X" = "Fail" }
+ulps = { path = "/X", distance = 1 }
+
+# m(0x0000000000000001) = 1, m(0x8000000000000001) = −1: distance 2, but the signs differ.
+[[case]]
+name = "smallest subnormals of opposite sign fail on sign"
+category = "zero"
+config = "default4"
+keys = ["/X"]
+expected = { "/X" = { bits = "0x0000000000000001" } }
+actual = { "/X" = { bits = "0x8000000000000001" } }
+gate = { "/X" = "Fail" }
+ulps = { path = "/X", distance = 2 }
+
+# 0x0000000000000005 − 0x0000000000000001 = 4.
+[[case]]
+name = "four ulps between subnormals passes"
+category = "zero"
+config = "default4"
+keys = ["/X"]
+expected = { "/X" = { bits = "0x0000000000000001" } }
+actual = { "/X" = { bits = "0x0000000000000005" } }
+gate = { "/X" = "Pass" }
+ulps = { path = "/X", distance = 4 }
+
+[[case]]
+name = "five ulps between subnormals fails"
+category = "zero"
+config = "default4"
+keys = ["/X"]
+expected = { "/X" = { bits = "0x0000000000000001" } }
+actual = { "/X" = { bits = "0x0000000000000006" } }
+gate = { "/X" = "Fail" }
+ulps = { path = "/X", distance = 5 }
+
+# ---------------------------------------------------------------------------------------------
+# nonfinite: NaN and infinities (§9.2 rule 1), decided before any tolerance
+# ---------------------------------------------------------------------------------------------
+
+[[case]]
+name = "nan against nan passes"
+category = "nonfinite"
+config = "default4"
+keys = ["/X"]
+expected = { "/X" = nan }
+actual = { "/X" = nan }
+gate = { "/X" = "Pass" }
+
+[[case]]
+name = "nan expected against a number fails"
+category = "nonfinite"
+config = "default4"
+keys = ["/X"]
+expected = { "/X" = nan }
+actual = { "/X" = 1.0 }
+gate = { "/X" = "Fail" }
+
+[[case]]
+name = "a number expected against nan fails"
+category = "nonfinite"
+config = "default4"
+keys = ["/X"]
+expected = { "/X" = 1.0 }
+actual = { "/X" = nan }
+gate = { "/X" = "Fail" }
+
+[[case]]
+name = "nan against positive infinity fails"
+category = "nonfinite"
+config = "default4"
+keys = ["/X"]
+expected = { "/X" = nan }
+actual = { "/X" = inf }
+gate = { "/X" = "Fail" }
+
+[[case]]
+name = "positive infinity against positive infinity passes"
+category = "nonfinite"
+config = "default4"
+keys = ["/X"]
+expected = { "/X" = inf }
+actual = { "/X" = inf }
+gate = { "/X" = "Pass" }
+
+[[case]]
+name = "negative infinity against negative infinity passes"
+category = "nonfinite"
+config = "default4"
+keys = ["/X"]
+expected = { "/X" = -inf }
+actual = { "/X" = -inf }
+gate = { "/X" = "Pass" }
+
+[[case]]
+name = "positive infinity against negative infinity fails"
+category = "nonfinite"
+config = "default4"
+keys = ["/X"]
+expected = { "/X" = inf }
+actual = { "/X" = -inf }
+gate = { "/X" = "Fail" }
+
+# 0x7FF0000000000000 − 0x7FEFFFFFFFFFFFFF = 1 on the integer mapping, yet an infinity matches only
+# the same infinity.
+[[case]]
+name = "largest finite double against positive infinity fails though one ulp apart"
+category = "nonfinite"
+config = "default4"
+keys = ["/X"]
+expected = { "/X" = { bits = "0x7FEFFFFFFFFFFFFF" } }
+actual = { "/X" = inf }
+gate = { "/X" = "Fail" }
+ulps = { path = "/X", distance = 1 }
+
+[[case]]
+name = "positive infinity against the largest finite double fails though one ulp apart"
+category = "nonfinite"
+config = "default4"
+keys = ["/X"]
+expected = { "/X" = inf }
+actual = { "/X" = { bits = "0x7FEFFFFFFFFFFFFF" } }
+gate = { "/X" = "Fail" }
+ulps = { path = "/X", distance = 1 }
+
+# |inf − MAX| = inf ≤ 4 · inf would hold arithmetically; rule 1 decides first.
+[[case]]
+name = "infinity against the largest finite double fails under a wide rel"
+category = "nonfinite"
+config = "rel_wide"
+keys = ["/X"]
+expected = { "/X" = inf }
+actual = { "/X" = { bits = "0x7FEFFFFFFFFFFFFF" } }
+gate = { "/X" = "Fail" }
+
+[[case]]
+name = "nan against a number fails under a wide rel"
+category = "nonfinite"
+config = "rel_wide"
+keys = ["/X"]
+expected = { "/X" = nan }
+actual = { "/X" = 1.0 }
+gate = { "/X" = "Fail" }
+
+# ---------------------------------------------------------------------------------------------
+# override-ulps: per-key `ulps`, `levels` and glob matching, on the §9.4 example
+# ---------------------------------------------------------------------------------------------
+
+# 0x408F400000000040 − 0x408F400000000000 = 0x40 = 64.
+[[case]]
+name = "doc example total ehp sixty-four ulps at L4 passes"
+category = "override-ulps"
+config = "doc"
+level = "L4"
+keys = ["/TotalEHP"]
+expected = { "/TotalEHP" = 1000.0 }
+actual = { "/TotalEHP" = { bits = "0x408F400000000040" } }
+gate = { "/TotalEHP" = "Pass" }
+ulps = { path = "/TotalEHP", distance = 64 }
+
+[[case]]
+name = "doc example total ehp sixty-five ulps at L4 fails"
+category = "override-ulps"
+config = "doc"
+level = "L4"
+keys = ["/TotalEHP"]
+expected = { "/TotalEHP" = 1000.0 }
+actual = { "/TotalEHP" = { bits = "0x408F400000000041" } }
+gate = { "/TotalEHP" = "Fail" }
+ulps = { path = "/TotalEHP", distance = 65 }
+
+# The override is limited to L4 and L5; at L6 the default of 4 applies to a distance of 5.
+[[case]]
+name = "doc example total ehp five ulps at L6 outside the override levels fails"
+category = "override-ulps"
+config = "doc"
+level = "L6"
+keys = ["/TotalEHP"]
+expected = { "/TotalEHP" = 1000.0 }
+actual = { "/TotalEHP" = { bits = "0x408F400000000005" } }
+gate = { "/TotalEHP" = "Fail" }
+ulps = { path = "/TotalEHP", distance = 5 }
+
+[[case]]
+name = "doc example glob matches physical maximum hit taken at L5 and passes sixty-four ulps"
+category = "override-ulps"
+config = "doc"
+level = "L5"
+keys = ["/PhysicalMaximumHitTaken"]
+expected = { "/PhysicalMaximumHitTaken" = 1000.0 }
+actual = { "/PhysicalMaximumHitTaken" = { bits = "0x408F400000000040" } }
+gate = { "/PhysicalMaximumHitTaken" = "Pass" }
+ulps = { path = "/PhysicalMaximumHitTaken", distance = 64 }
+
+[[case]]
+name = "doc example star matches the empty string so maximum hit taken passes sixty-four ulps"
+category = "override-ulps"
+config = "doc"
+level = "L4"
+keys = ["/MaximumHitTaken"]
+expected = { "/MaximumHitTaken" = 1000.0 }
+actual = { "/MaximumHitTaken" = { bits = "0x408F400000000040" } }
+gate = { "/MaximumHitTaken" = "Pass" }
+ulps = { path = "/MaximumHitTaken", distance = 64 }
+
+# The glob is anchored at both ends: "/*MaximumHitTaken" does not match a trailing "X".
+[[case]]
+name = "doc example glob does not match a longer name so sixty-four ulps fails"
+category = "override-ulps"
+config = "doc"
+level = "L4"
+keys = ["/MaximumHitTakenX"]
+expected = { "/MaximumHitTakenX" = 1000.0 }
+actual = { "/MaximumHitTakenX" = { bits = "0x408F400000000040" } }
+gate = { "/MaximumHitTakenX" = "Fail" }
+ulps = { path = "/MaximumHitTakenX", distance = 64 }
+
+# Reading pinned here: `*` matches within one path segment and never matches `/`.
+[[case]]
+name = "doc example star does not cross a path separator so a nested key fails sixty-four ulps"
+category = "override-ulps"
+config = "doc"
+level = "L4"
+keys = ["/Minion/PhysicalMaximumHitTaken"]
+expected = { "/Minion/PhysicalMaximumHitTaken" = 1000.0 }
+actual = { "/Minion/PhysicalMaximumHitTaken" = { bits = "0x408F400000000040" } }
+gate = { "/Minion/PhysicalMaximumHitTaken" = "Fail" }
+ulps = { path = "/Minion/PhysicalMaximumHitTaken", distance = 64 }
+
+[[case]]
+name = "ulps zero override fails one ulp"
+category = "override-ulps"
+config = "ulps0"
+keys = ["/X"]
+expected = { "/X" = 1.0 }
+actual = { "/X" = { bits = "0x3FF0000000000001" } }
+gate = { "/X" = "Fail" }
+ulps = { path = "/X", distance = 1 }
+
+# Distance 0 ≤ 0 and both are zero: ±0 still passes when only bit-equal values otherwise would.
+[[case]]
+name = "ulps zero override passes positive against negative zero"
+category = "override-ulps"
+config = "ulps0"
+keys = ["/X"]
+expected = { "/X" = 0.0 }
+actual = { "/X" = -0.0 }
+gate = { "/X" = "Pass" }
+ulps = { path = "/X", distance = 0 }
+
+# ---------------------------------------------------------------------------------------------
+# rel: per-key `rel` at the boundary; no `abs`
+# ---------------------------------------------------------------------------------------------
+
+# |a − e| = 2^-40 ≈ 9.09e-13 ≤ 1e-12 · (1 + 2^-40). As ulps: 0x3FF0000000001000 − 0x3FF0000000000000
+# = 4096, so only rel can pass it.
+[[case]]
+name = "doc example speed within rel at L5 passes"
+category = "rel"
+config = "doc"
+level = "L5"
+keys = ["/Speed"]
+expected = { "/Speed" = 1.0 }
+actual = { "/Speed" = { bits = "0x3FF0000000001000" } }
+gate = { "/Speed" = "Pass" }
+ulps = { path = "/Speed", distance = 4096 }
+
+# |a − e| = 2^-39 ≈ 1.82e-12 > 1e-12 · (1 + 2^-39).
+[[case]]
+name = "doc example speed beyond rel at L5 fails"
+category = "rel"
+config = "doc"
+level = "L5"
+keys = ["/Speed"]
+expected = { "/Speed" = 1.0 }
+actual = { "/Speed" = { bits = "0x3FF0000000002000" } }
+gate = { "/Speed" = "Fail" }
+ulps = { path = "/Speed", distance = 8192 }
+
+[[case]]
+name = "doc example speed within rel at L4 outside the override levels fails"
+category = "rel"
+config = "doc"
+level = "L4"
+keys = ["/Speed"]
+expected = { "/Speed" = 1.0 }
+actual = { "/Speed" = { bits = "0x3FF0000000001000" } }
+gate = { "/Speed" = "Fail" }
+ulps = { path = "/Speed", distance = 4096 }
+
+# a = 1 − 2^-40 = 0x3FEFFFFFFFFFE000 exactly. |a − e| = 2^-40 (exact by Sterbenz) and
+# rel · max(|a|, |e|) = 2^-40 · 1 = 2^-40: equality, so `≤` passes. The ulp distance is
+# 0x3FF0000000000000 − 0x3FEFFFFFFFFFE000 = 0x2000 = 8192, far beyond the inherited 4.
+[[case]]
+name = "rel equal to the relative difference passes"
+category = "rel"
+config = "rel_pow2"
+keys = ["/X"]
+expected = { "/X" = 1.0 }
+actual = { "/X" = { bits = "0x3FEFFFFFFFFFE000" } }
+gate = { "/X" = "Pass" }
+ulps = { path = "/X", distance = 8192 }
+
+# a one step lower: |a − e| = 2^-40 + 2^-53 > 2^-40 = rel · 1.
+[[case]]
+name = "rel one step beyond the relative difference fails"
+category = "rel"
+config = "rel_pow2"
+keys = ["/X"]
+expected = { "/X" = 1.0 }
+actual = { "/X" = { bits = "0x3FEFFFFFFFFFDFFF" } }
+gate = { "/X" = "Fail" }
+ulps = { path = "/X", distance = 8193 }
+
+# Swapped: e = 1 − 2^-40, a = 1. rel · max(|a|, |e|) = 2^-40 · 1 = |a − e|, a pass. Scaling by |e|
+# alone would give 2^-40 · (1 − 2^-40) < |a − e|, a fail.
+[[case]]
+name = "rel scales by the larger magnitude of actual and expected"
+category = "rel"
+config = "rel_pow2"
+keys = ["/X"]
+expected = { "/X" = { bits = "0x3FEFFFFFFFFFE000" } }
+actual = { "/X" = 1.0 }
+gate = { "/X" = "Pass" }
+ulps = { path = "/X", distance = 8192 }
+
+[[case]]
+name = "wide rel passes a value well inside it"
+category = "rel"
+config = "rel_wide"
+keys = ["/X"]
+expected = { "/X" = 1.0 }
+actual = { "/X" = 3.0 }
+gate = { "/X" = "Pass" }
+
+# |−1 − 1| = 2 ≤ 4 · 1, but the signs differ.
+[[case]]
+name = "wide rel still fails opposite signs"
+category = "rel"
+config = "rel_wide"
+keys = ["/X"]
+expected = { "/X" = 1.0 }
+actual = { "/X" = -1.0 }
+gate = { "/X" = "Fail" }
+
+# |1e-300 − 0| ≤ 4 · 1e-300, but zero-ness differs: there is no absolute tolerance.
+[[case]]
+name = "wide rel still fails a nonzero value against zero"
+category = "rel"
+config = "rel_wide"
+keys = ["/X"]
+expected = { "/X" = 0.0 }
+actual = { "/X" = 1e-300 }
+gate = { "/X" = "Fail" }
+
+[[case]]
+name = "wide rel still fails zero against a nonzero value"
+category = "rel"
+config = "rel_wide"
+keys = ["/X"]
+expected = { "/X" = 1e-300 }
+actual = { "/X" = -0.0 }
+gate = { "/X" = "Fail" }
+
+# ---------------------------------------------------------------------------------------------
+# inherit: an override sets only the fields it lists
+# ---------------------------------------------------------------------------------------------
+
+# The rel-only override keeps ulps = 2 from [default]. rel · max ≈ 1e-300 is useless here, so a
+# pass can only come from the inherited ulps.
+[[case]]
+name = "rel-only override passes two ulps through ulps inherited from default"
+category = "inherit"
+config = "inherit"
+keys = ["/X"]
+expected = { "/X" = 1.0 }
+actual = { "/X" = { bits = "0x3FF0000000000002" } }
+gate = { "/X" = "Pass" }
+ulps = { path = "/X", distance = 2 }
+
+# Three ulps would pass under the built-in N = 4; the inherited value is the configured 2.
+[[case]]
+name = "rel-only override fails three ulps because default sets two"
+category = "inherit"
+config = "inherit"
+keys = ["/X"]
+expected = { "/X" = 1.0 }
+actual = { "/X" = { bits = "0x3FF0000000000003" } }
+gate = { "/X" = "Fail" }
+ulps = { path = "/X", distance = 3 }
+
+[[case]]
+name = "key without an override uses the default ulps of two"
+category = "inherit"
+config = "inherit"
+keys = ["/Y"]
+expected = { "/Y" = 1.0 }
+actual = { "/Y" = { bits = "0x3FF0000000000003" } }
+gate = { "/Y" = "Fail" }
+ulps = { path = "/Y", distance = 3 }
+
+# ---------------------------------------------------------------------------------------------
+# precedence: the most specific matching glob wins
+# ---------------------------------------------------------------------------------------------
+
+# /LifeRegen matches /*, /Life*, /LifeRegen and /*Regen; the 0-star literal wins (16).
+[[case]]
+name = "literal key beats every starred glob and passes its sixteen ulps"
+category = "precedence"
+config = "prec"
+keys = ["/LifeRegen"]
+expected = { "/LifeRegen" = 1.0 }
+actual = { "/LifeRegen" = { bits = "0x3FF0000000000010" } }
+gate = { "/LifeRegen" = "Pass" }
+ulps = { path = "/LifeRegen", distance = 16 }
+
+# Fails at 17, so the 32 of /*Regen did not win.
+[[case]]
+name = "literal key beats every starred glob and fails seventeen ulps"
+category = "precedence"
+config = "prec"
+keys = ["/LifeRegen"]
+expected = { "/LifeRegen" = 1.0 }
+actual = { "/LifeRegen" = { bits = "0x3FF0000000000011" } }
+gate = { "/LifeRegen" = "Fail" }
+ulps = { path = "/LifeRegen", distance = 17 }
+
+# /LifeRecovery matches /* (1 literal) and /Life* (5 literals): /Life* wins (8).
+[[case]]
+name = "more literal characters win among one-star globs and pass eight ulps"
+category = "precedence"
+config = "prec"
+keys = ["/LifeRecovery"]
+expected = { "/LifeRecovery" = 1.0 }
+actual = { "/LifeRecovery" = { bits = "0x3FF0000000000008" } }
+gate = { "/LifeRecovery" = "Pass" }
+ulps = { path = "/LifeRecovery", distance = 8 }
+
+[[case]]
+name = "more literal characters win among one-star globs and fail nine ulps"
+category = "precedence"
+config = "prec"
+keys = ["/LifeRecovery"]
+expected = { "/LifeRecovery" = 1.0 }
+actual = { "/LifeRecovery" = { bits = "0x3FF0000000000009" } }
+gate = { "/LifeRecovery" = "Fail" }
+ulps = { path = "/LifeRecovery", distance = 9 }
+
+# /LifeXRegen matches /* (1), /Life* (5) and /*Regen (6): /*Regen wins (32), so 32 passes where
+# /Life* would fail it.
+[[case]]
+name = "six literal characters beat five and pass thirty-two ulps"
+category = "precedence"
+config = "prec"
+keys = ["/LifeXRegen"]
+expected = { "/LifeXRegen" = 1.0 }
+actual = { "/LifeXRegen" = { bits = "0x3FF0000000000020" } }
+gate = { "/LifeXRegen" = "Pass" }
+ulps = { path = "/LifeXRegen", distance = 32 }
+
+[[case]]
+name = "six literal characters beat five and fail thirty-three ulps"
+category = "precedence"
+config = "prec"
+keys = ["/LifeXRegen"]
+expected = { "/LifeXRegen" = 1.0 }
+actual = { "/LifeXRegen" = { bits = "0x3FF0000000000021" } }
+gate = { "/LifeXRegen" = "Fail" }
+ulps = { path = "/LifeXRegen", distance = 33 }
+
+# Only /* matches /Mana (ulps 1): any matching override replaces the default 4.
+[[case]]
+name = "catch-all override replaces the default and fails two ulps"
+category = "precedence"
+config = "prec"
+keys = ["/Mana"]
+expected = { "/Mana" = 1.0 }
+actual = { "/Mana" = { bits = "0x3FF0000000000002" } }
+gate = { "/Mana" = "Fail" }
+ulps = { path = "/Mana", distance = 2 }
+
+# For /ManaPool the first override's literal glob "/ManaPool" (0 stars) beats "/Mana*".
+[[case]]
+name = "an override ranks by its most specific matching glob and passes eight ulps"
+category = "precedence"
+config = "multi"
+keys = ["/ManaPool"]
+expected = { "/ManaPool" = 1.0 }
+actual = { "/ManaPool" = { bits = "0x3FF0000000000008" } }
+gate = { "/ManaPool" = "Pass" }
+ulps = { path = "/ManaPool", distance = 8 }
+
+[[case]]
+name = "an override ranks by its most specific matching glob and fails nine ulps"
+category = "precedence"
+config = "multi"
+keys = ["/ManaPool"]
+expected = { "/ManaPool" = 1.0 }
+actual = { "/ManaPool" = { bits = "0x3FF0000000000009" } }
+gate = { "/ManaPool" = "Fail" }
+ulps = { path = "/ManaPool", distance = 9 }
+
+[[case]]
+name = "fewer stars beat more literal characters and pass eight ulps"
+category = "precedence"
+config = "stars"
+keys = ["/LifeRegenRate"]
+expected = { "/LifeRegenRate" = 1.0 }
+actual = { "/LifeRegenRate" = { bits = "0x3FF0000000000008" } }
+gate = { "/LifeRegenRate" = "Pass" }
+ulps = { path = "/LifeRegenRate", distance = 8 }
+
+# Nine fails, so the 64 of "/Life*Regen*" (more literals, more stars) did not win.
+[[case]]
+name = "fewer stars beat more literal characters and fail nine ulps"
+category = "precedence"
+config = "stars"
+keys = ["/LifeRegenRate"]
+expected = { "/LifeRegenRate" = 1.0 }
+actual = { "/LifeRegenRate" = { bits = "0x3FF0000000000009" } }
+gate = { "/LifeRegenRate" = "Fail" }
+ulps = { path = "/LifeRegenRate", distance = 9 }
+
+[[case]]
+name = "levels restriction breaks an equal-glob tie at a listed level and passes sixteen ulps"
+category = "precedence"
+config = "levels"
+level = "L5"
+keys = ["/Life"]
+expected = { "/Life" = 1.0 }
+actual = { "/Life" = { bits = "0x3FF0000000000010" } }
+gate = { "/Life" = "Pass" }
+ulps = { path = "/Life", distance = 16 }
+
+[[case]]
+name = "levels restriction breaks an equal-glob tie at a listed level and fails seventeen ulps"
+category = "precedence"
+config = "levels"
+level = "L5"
+keys = ["/Life"]
+expected = { "/Life" = 1.0 }
+actual = { "/Life" = { bits = "0x3FF0000000000011" } }
+gate = { "/Life" = "Fail" }
+ulps = { path = "/Life", distance = 17 }
+
+[[case]]
+name = "levels-restricted override does not apply at an unlisted level so nine ulps fails"
+category = "precedence"
+config = "levels"
+level = "L4"
+keys = ["/Life"]
+expected = { "/Life" = 1.0 }
+actual = { "/Life" = { bits = "0x3FF0000000000009" } }
+gate = { "/Life" = "Fail" }
+ulps = { path = "/Life", distance = 9 }
+
+[[case]]
+name = "unrestricted override applies at an unlisted level and passes eight ulps"
+category = "precedence"
+config = "levels"
+level = "L4"
+keys = ["/Life"]
+expected = { "/Life" = 1.0 }
+actual = { "/Life" = { bits = "0x3FF0000000000008" } }
+gate = { "/Life" = "Pass" }
+ulps = { path = "/Life", distance = 8 }
+
+# At L5 "/Mana" (0 stars, no levels, 8) beats "/Man*" (1 star, L5, 64): stars rank before levels.
+[[case]]
+name = "fewer stars outrank a levels restriction so nine ulps fails"
+category = "precedence"
+config = "levels"
+level = "L5"
+keys = ["/Mana"]
+expected = { "/Mana" = 1.0 }
+actual = { "/Mana" = { bits = "0x3FF0000000000009" } }
+gate = { "/Mana" = "Fail" }
+ulps = { path = "/Mana", distance = 9 }
+
+# At L5 "/Energy*" (7 literals, no levels, 8) beats "/E*" (2 literals, L5, 64).
+[[case]]
+name = "more literal characters outrank a levels restriction so nine ulps fails"
+category = "precedence"
+config = "levels"
+level = "L5"
+keys = ["/EnergyShield"]
+expected = { "/EnergyShield" = 1.0 }
+actual = { "/EnergyShield" = { bits = "0x3FF0000000000009" } }
+gate = { "/EnergyShield" = "Fail" }
+ulps = { path = "/EnergyShield", distance = 9 }
+
+[[case]]
+name = "levels-restricted glob applies alone at its level and passes sixty-four ulps"
+category = "precedence"
+config = "levels"
+level = "L5"
+keys = ["/Evasion"]
+expected = { "/Evasion" = 1.0 }
+actual = { "/Evasion" = { bits = "0x3FF0000000000040" } }
+gate = { "/Evasion" = "Pass" }
+ulps = { path = "/Evasion", distance = 64 }
+
+# ---------------------------------------------------------------------------------------------
+# tie: equally specific matching overrides are a configuration error
+#      (raised by the loader or by compare: the runner accepts either)
+# ---------------------------------------------------------------------------------------------
+
+[[case]]
+name = "two one-star globs with equal literals matching one key raise an ambiguity error"
+category = "tie"
+config = "tie_glob"
+keys = ["/LifeLife"]
+expected = { "/LifeLife" = 1.0 }
+actual = { "/LifeLife" = { bits = "0x3FF0000000000002" } }
+error = "AmbiguousOverride"
+
+[[case]]
+name = "equally specific globs that never match the same compared key raise no error"
+category = "tie"
+config = "tie_glob"
+keys = ["/LifeRegen"]
+expected = { "/LifeRegen" = 1.0 }
+actual = { "/LifeRegen" = { bits = "0x3FF0000000000008" } }
+gate = { "/LifeRegen" = "Pass" }
+ulps = { path = "/LifeRegen", distance = 8 }
+
+[[case]]
+name = "a tie on a path outside the applicable set still raises an ambiguity error"
+category = "tie"
+config = "tie_glob"
+expected = { "/LifeLife" = 1.0 }
+actual = { "/LifeLife" = { bits = "0x3FF0000000000002" } }
+error = "AmbiguousOverride"
+
+[[case]]
+name = "two levels-restricted overrides on one glob at a shared level raise an ambiguity error"
+category = "tie"
+config = "tie_levels"
+level = "L4"
+keys = ["/Life"]
+expected = { "/Life" = 1.0 }
+actual = { "/Life" = { bits = "0x3FF0000000000002" } }
+error = "AmbiguousOverride"
+
+[[case]]
+name = "two levels-restricted overrides on one glob at a level only one lists raise no error"
+category = "tie"
+config = "tie_levels"
+level = "L5"
+keys = ["/Life"]
+expected = { "/Life" = 1.0 }
+actual = { "/Life" = { bits = "0x3FF0000000000010" } }
+gate = { "/Life" = "Pass" }
+ulps = { path = "/Life", distance = 16 }
+
+[[case]]
+name = "two identical unrestricted overrides raise an ambiguity error"
+category = "tie"
+config = "tie_same"
+keys = ["/Life"]
+expected = { "/Life" = 1.0 }
+actual = { "/Life" = { bits = "0x3FF0000000000002" } }
+error = "AmbiguousOverride"
+
+[[case]]
+name = "a tie between less specific globs is no error when a more specific one wins"
+category = "tie"
+config = "tie_below"
+keys = ["/Life"]
+expected = { "/Life" = 1.0 }
+actual = { "/Life" = { bits = "0x3FF0000000000008" } }
+gate = { "/Life" = "Pass" }
+ulps = { path = "/Life", distance = 8 }
+
+# ---------------------------------------------------------------------------------------------
+# exclude: `[exclude]` keys
+# ---------------------------------------------------------------------------------------------
+
+[[case]]
+name = "excluded applicable key with differing values is excluded"
+category = "exclude"
+config = "excl"
+keys = ["/DebugLife"]
+expected = { "/DebugLife" = 1.0 }
+actual = { "/DebugLife" = 2.0 }
+gate = { "/DebugLife" = "Excluded" }
+
+[[case]]
+name = "excluded applicable key missing from our output is excluded not missing"
+category = "exclude"
+config = "excl"
+keys = ["/DebugLife"]
+expected = { "/DebugLife" = 1.0, "/Life" = 1.0 }
+actual = { "/Life" = 1.0 }
+gate = { "/DebugLife" = "Excluded" }
+
+[[case]]
+name = "excluded exact key with differing booleans is excluded"
+category = "exclude"
+config = "excl"
+exact_keys = ["/DebugFlag"]
+expected = { "/DebugFlag" = true }
+actual = { "/DebugFlag" = false }
+gate = { "/DebugFlag" = "Excluded" }
+
+[[case]]
+name = "excluded paths outside the applicable set produce no advisory findings"
+category = "exclude"
+config = "excl"
+expected = { "/DebugMana" = 1.0, "/DebugGone" = 3.0, "/Life" = 1.0 }
+actual = { "/DebugMana" = 2.0, "/DebugNew" = 1.0, "/Life" = 1.0 }
+
+[[case]]
+name = "doc example warning list entry is excluded"
+category = "exclude"
+config = "doc"
+keys = ["/SkillWarningList/#1"]
+expected = { "/SkillWarningList/#1" = "a" }
+actual = { "/SkillWarningList/#1" = "b" }
+gate = { "/SkillWarningList/#1" = "Excluded" }
+
+[[case]]
+name = "a key matching both exclude and an override raises an error"
+category = "exclude"
+config = "excl_override"
+keys = ["/DebugLife"]
+expected = { "/DebugLife" = 1.0 }
+actual = { "/DebugLife" = 2.0 }
+error = "ExcludedOverride"
+
+# ---------------------------------------------------------------------------------------------
+# exact: bools, strings, exact_keys, and non-numeric leaves under `keys`
+# ---------------------------------------------------------------------------------------------
+
+[[case]]
+name = "exact key equal booleans pass"
+category = "exact"
+config = "default4"
+exact_keys = ["/ChaosInoculation"]
+expected = { "/ChaosInoculation" = true }
+actual = { "/ChaosInoculation" = true }
+gate = { "/ChaosInoculation" = "Pass" }
+
+[[case]]
+name = "exact key differing booleans fail"
+category = "exact"
+config = "default4"
+exact_keys = ["/ChaosInoculation"]
+expected = { "/ChaosInoculation" = true }
+actual = { "/ChaosInoculation" = false }
+gate = { "/ChaosInoculation" = "Fail" }
+
+[[case]]
+name = "exact key equal strings pass"
+category = "exact"
+config = "default4"
+exact_keys = ["/SkillDPS/#1/name"]
+expected = { "/SkillDPS/#1/name" = "Fireball" }
+actual = { "/SkillDPS/#1/name" = "Fireball" }
+gate = { "/SkillDPS/#1/name" = "Pass" }
+
+[[case]]
+name = "exact key string with a trailing space fails"
+category = "exact"
+config = "default4"
+exact_keys = ["/SkillDPS/#1/name"]
+expected = { "/SkillDPS/#1/name" = "Fireball" }
+actual = { "/SkillDPS/#1/name" = "Fireball " }
+gate = { "/SkillDPS/#1/name" = "Fail" }
+
+# Strings compare by bytes: U+00E9 against U+0065 U+0301 is no match.
+[[case]]
+name = "exact key strings equal only under unicode normalisation fail"
+category = "exact"
+config = "default4"
+exact_keys = ["/Name"]
+expected = { "/Name" = "Café" }
+actual = { "/Name" = "Café" }
+gate = { "/Name" = "Fail" }
+
+[[case]]
+name = "exact key equal counts pass"
+category = "exact"
+config = "default4"
+exact_keys = ["/SkillDPS/#1/count"]
+expected = { "/SkillDPS/#1/count" = 2 }
+actual = { "/SkillDPS/#1/count" = 2.0 }
+gate = { "/SkillDPS/#1/count" = "Pass" }
+
+# 0x4000000000000001 − 0x4000000000000000 = 1: within 4 ulps, but exact keys take no tolerance.
+[[case]]
+name = "exact key count one ulp apart fails"
+category = "exact"
+config = "default4"
+exact_keys = ["/SkillDPS/#1/count"]
+expected = { "/SkillDPS/#1/count" = 2 }
+actual = { "/SkillDPS/#1/count" = { bits = "0x4000000000000001" } }
+gate = { "/SkillDPS/#1/count" = "Fail" }
+ulps = { path = "/SkillDPS/#1/count", distance = 1 }
+
+# Reading pinned here: exact means equal canonical encodings, and `0` and `{"$f":"-0"}` differ.
+[[case]]
+name = "exact key zero against negative zero fails"
+category = "exact"
+config = "default4"
+exact_keys = ["/Count"]
+expected = { "/Count" = 0 }
+actual = { "/Count" = -0.0 }
+gate = { "/Count" = "Fail" }
+
+[[case]]
+name = "exact key nan against nan passes"
+category = "exact"
+config = "default4"
+exact_keys = ["/Count"]
+expected = { "/Count" = nan }
+actual = { "/Count" = nan }
+gate = { "/Count" = "Pass" }
+
+[[case]]
+name = "exact key number against its string spelling fails"
+category = "exact"
+config = "default4"
+exact_keys = ["/Count"]
+expected = { "/Count" = 1 }
+actual = { "/Count" = "1" }
+gate = { "/Count" = "Fail" }
+
+[[case]]
+name = "exact key empty table against empty table passes"
+category = "exact"
+config = "default4"
+exact_keys = ["/Buffs"]
+expected = { "/Buffs" = { empty = true } }
+actual = { "/Buffs" = { empty = true } }
+gate = { "/Buffs" = "Pass" }
+
+[[case]]
+name = "exact key function leaves with equal site and key pass"
+category = "exact"
+config = "default4"
+exact_keys = ["/Hook"]
+expected = { "/Hook" = { function = "Modules/CalcOffence.lua:120", key = "hook" } }
+actual = { "/Hook" = { function = "Modules/CalcOffence.lua:120", key = "hook" } }
+gate = { "/Hook" = "Pass" }
+
+[[case]]
+name = "exact key function leaves with different sites fail"
+category = "exact"
+config = "default4"
+exact_keys = ["/Hook"]
+expected = { "/Hook" = { function = "Modules/CalcOffence.lua:120", key = "hook" } }
+actual = { "/Hook" = { function = "Modules/CalcOffence.lua:121", key = "hook" } }
+gate = { "/Hook" = "Fail" }
+
+[[case]]
+name = "numeric key holding differing booleans fails"
+category = "exact"
+config = "default4"
+keys = ["/Flag"]
+expected = { "/Flag" = true }
+actual = { "/Flag" = false }
+gate = { "/Flag" = "Fail" }
+
+[[case]]
+name = "numeric key holding equal strings passes"
+category = "exact"
+config = "default4"
+keys = ["/Name"]
+expected = { "/Name" = "Fireball" }
+actual = { "/Name" = "Fireball" }
+gate = { "/Name" = "Pass" }
+
+[[case]]
+name = "numeric key zero against false fails"
+category = "exact"
+config = "default4"
+keys = ["/X"]
+expected = { "/X" = 0 }
+actual = { "/X" = false }
+gate = { "/X" = "Fail" }
+
+[[case]]
+name = "numeric key number against an empty table fails"
+category = "exact"
+config = "default4"
+keys = ["/X"]
+expected = { "/X" = 1.0 }
+actual = { "/X" = { empty = true } }
+gate = { "/X" = "Fail" }
+
+# ---------------------------------------------------------------------------------------------
+# presence: required-present keys (`MISSING`)
+# ---------------------------------------------------------------------------------------------
+
+[[case]]
+name = "present zero against missing is missing"
+category = "presence"
+config = "default4"
+keys = ["/SkillDPS/#2/dps"]
+expected = { "/SkillDPS/#2/dps" = 0, "/SkillDPS/#2/name" = "Best Ignite DPS" }
+actual = { "/SkillDPS/#2/name" = "Best Ignite DPS" }
+gate = { "/SkillDPS/#2/dps" = "Missing" }
+
+[[case]]
+name = "present zero against present zero passes"
+category = "presence"
+config = "default4"
+keys = ["/SkillDPS/#2/dps"]
+expected = { "/SkillDPS/#2/dps" = 0 }
+actual = { "/SkillDPS/#2/dps" = 0 }
+gate = { "/SkillDPS/#2/dps" = "Pass" }
+
+[[case]]
+name = "exact key missing from our output is missing"
+category = "presence"
+config = "default4"
+exact_keys = ["/ChaosInoculation"]
+expected = { "/ChaosInoculation" = false, "/Life" = 1.0 }
+actual = { "/Life" = 1.0 }
+gate = { "/ChaosInoculation" = "Missing" }
+
+[[case]]
+name = "each applicable key gets its own verdict"
+category = "presence"
+config = "default4"
+keys = ["/Life", "/Mana", "/Spirit"]
+exact_keys = ["/ChaosInoculation"]
+expected = { "/Life" = 1.0, "/Mana" = 1.0, "/Spirit" = 0, "/ChaosInoculation" = false }
+actual = { "/Life" = 1.0, "/Mana" = 2.0, "/ChaosInoculation" = false }
+gate = { "/Life" = "Pass", "/Mana" = "Fail", "/Spirit" = "Missing", "/ChaosInoculation" = "Pass" }
+
+# ---------------------------------------------------------------------------------------------
+# absent: required-absent keys (`PRESENT`), leaves and table prefixes
+# ---------------------------------------------------------------------------------------------
+
+[[case]]
+name = "required-absent leaf absent from both passes"
+category = "absent"
+config = "default4"
+absent_keys = ["/Minion/Life"]
+expected = { "/Life" = 1.0 }
+actual = { "/Life" = 1.0 }
+gate = { "/Minion/Life" = "Pass" }
+
+[[case]]
+name = "required-absent leaf that appears as zero is present"
+category = "absent"
+config = "default4"
+absent_keys = ["/Minion/Life"]
+expected = { "/Life" = 1.0 }
+actual = { "/Life" = 1.0, "/Minion/Life" = 0 }
+gate = { "/Minion/Life" = "Present" }
+
+[[case]]
+name = "required-absent leaf that appears as false is present"
+category = "absent"
+config = "default4"
+absent_keys = ["/Minion/Life"]
+expected = { "/Life" = 1.0 }
+actual = { "/Life" = 1.0, "/Minion/Life" = false }
+gate = { "/Minion/Life" = "Present" }
+
+# The paths under the absent table are covered by its assertion and are not reported again.
+[[case]]
+name = "required-absent table prefix with paths under it is present"
+category = "absent"
+config = "default4"
+absent_keys = ["/Minion"]
+expected = { "/Life" = 1.0 }
+actual = { "/Life" = 1.0, "/Minion/Life" = 10, "/Minion/SkillDPS/#1/dps" = 2.5 }
+gate = { "/Minion" = "Present" }
+
+[[case]]
+name = "required-absent table prefix appearing as an empty table is present"
+category = "absent"
+config = "default4"
+absent_keys = ["/Minion"]
+expected = { "/Life" = 1.0 }
+actual = { "/Life" = 1.0, "/Minion" = { empty = true } }
+gate = { "/Minion" = "Present" }
+
+# Prefixes are matched per segment: /MinionCount is not under /Minion.
+[[case]]
+name = "required-absent table prefix ignores a sibling sharing its name prefix"
+category = "absent"
+config = "default4"
+absent_keys = ["/Minion"]
+expected = { "/Life" = 1.0 }
+actual = { "/Life" = 1.0, "/MinionCount" = 1 }
+gate = { "/Minion" = "Pass" }
+advisory = { "/MinionCount" = "TruthyExtra" }
+
+# ---------------------------------------------------------------------------------------------
+# closure: extra paths under closed and open prefixes
+# ---------------------------------------------------------------------------------------------
+
+[[case]]
+name = "extra collection entry under a closed prefix is present"
+category = "closure"
+config = "default4"
+closed = ["/SkillDPS"]
+expected = { "/SkillDPS/#1/dps" = 812.5, "/SkillDPS/#1/name" = "Fireball" }
+actual = { "/SkillDPS/#1/dps" = 812.5, "/SkillDPS/#1/name" = "Fireball", "/SkillDPS/#2/dps" = 0 }
+gate = { "/SkillDPS/#2/dps" = "Present" }
+
+[[case]]
+name = "extra collection entry under an open prefix is a truthy-extra warning"
+category = "closure"
+config = "default4"
+expected = { "/SkillDPS/#1/dps" = 812.5, "/SkillDPS/#1/name" = "Fireball" }
+actual = { "/SkillDPS/#1/dps" = 812.5, "/SkillDPS/#1/name" = "Fireball", "/SkillDPS/#2/dps" = 0 }
+advisory = { "/SkillDPS/#2/dps" = "TruthyExtra" }
+
+[[case]]
+name = "field pob left unset but we set under a closed prefix is present"
+category = "closure"
+config = "default4"
+closed = ["/SkillDPS"]
+expected = { "/SkillDPS/#1/dps" = 812.5 }
+actual = { "/SkillDPS/#1/dps" = 812.5, "/SkillDPS/#1/source" = "" }
+gate = { "/SkillDPS/#1/source" = "Present" }
+
+[[case]]
+name = "extra false under a closed prefix is present"
+category = "closure"
+config = "default4"
+closed = ["/MainHand"]
+expected = { "/MainHand/PhysicalMin" = 2.5 }
+actual = { "/MainHand/PhysicalMin" = 2.5, "/MainHand/Crit" = false }
+gate = { "/MainHand/Crit" = "Present" }
+
+[[case]]
+name = "extra false under an open prefix is a plain advisory extra"
+category = "closure"
+config = "default4"
+expected = { "/MainHand/PhysicalMin" = 2.5 }
+actual = { "/MainHand/PhysicalMin" = 2.5, "/MainHand/Crit" = false }
+advisory = { "/MainHand/Crit" = "Extra" }
+
+[[case]]
+name = "extra nested path deep under a closed prefix is present"
+category = "closure"
+config = "default4"
+closed = ["/MainHand"]
+expected = { "/MainHand/PhysicalMin" = 2.5 }
+actual = { "/MainHand/PhysicalMin" = 2.5, "/MainHand/Sub/Deep" = 1 }
+gate = { "/MainHand/Sub/Deep" = "Present" }
+
+[[case]]
+name = "path under a closed prefix pob does not produce at all is present"
+category = "closure"
+config = "default4"
+closed = ["/MainHand"]
+expected = { "/Life" = 1.0 }
+actual = { "/Life" = 1.0, "/MainHand/PhysicalMin" = 2.5 }
+gate = { "/MainHand/PhysicalMin" = "Present" }
+
+[[case]]
+name = "sibling sharing a closed prefix's name is not under it"
+category = "closure"
+config = "default4"
+closed = ["/MainHand"]
+expected = { "/MainHand/PhysicalMin" = 2.5 }
+actual = { "/MainHand/PhysicalMin" = 2.5, "/MainHandX/PhysicalMin" = 1 }
+advisory = { "/MainHandX/PhysicalMin" = "TruthyExtra" }
+
+[[case]]
+name = "path pob produces but we lack under a closed prefix is only an advisory missing"
+category = "closure"
+config = "default4"
+closed = ["/SkillDPS"]
+expected = { "/SkillDPS/#1/dps" = 812.5, "/SkillDPS/#2/dps" = 0 }
+actual = { "/SkillDPS/#1/dps" = 812.5 }
+advisory = { "/SkillDPS/#2/dps" = "Missing" }
+
+[[case]]
+name = "applicable key under a closed prefix and an extra sibling are both gated"
+category = "closure"
+config = "default4"
+closed = ["/SkillDPS"]
+keys = ["/SkillDPS/#1/dps"]
+expected = { "/SkillDPS/#1/dps" = 812.5 }
+actual = { "/SkillDPS/#1/dps" = 812.5, "/SkillDPS/#1/trigger" = "x" }
+gate = { "/SkillDPS/#1/dps" = "Pass", "/SkillDPS/#1/trigger" = "Present" }
+
+# ---------------------------------------------------------------------------------------------
+# advisory: comparison outside the applicable set
+# ---------------------------------------------------------------------------------------------
+
+[[case]]
+name = "numeric difference outside the applicable set is advisory"
+category = "advisory"
+config = "default4"
+keys = ["/Life"]
+expected = { "/Life" = 1.0, "/Mana" = 1.0 }
+actual = { "/Life" = 1.0, "/Mana" = { bits = "0x3FF0000000000005" } }
+gate = { "/Life" = "Pass" }
+advisory = { "/Mana" = "Differs" }
+ulps = { path = "/Mana", distance = 5 }
+
+[[case]]
+name = "difference within tolerance outside the applicable set is no finding"
+category = "advisory"
+config = "default4"
+expected = { "/Mana" = 1.0 }
+actual = { "/Mana" = { bits = "0x3FF0000000000004" } }
+ulps = { path = "/Mana", distance = 4 }
+
+[[case]]
+name = "override tolerance applies outside the applicable set"
+category = "advisory"
+config = "doc"
+level = "L4"
+expected = { "/TotalEHP" = 1000.0, "/PhysicalMaximumHitTaken" = 1000.0 }
+actual = { "/TotalEHP" = { bits = "0x408F400000000040" }, "/PhysicalMaximumHitTaken" = { bits = "0x408F400000000041" } }
+advisory = { "/PhysicalMaximumHitTaken" = "Differs" }
+
+[[case]]
+name = "failing applicable key and differing outside key stay in their own tiers"
+category = "advisory"
+config = "default4"
+keys = ["/Life"]
+expected = { "/Life" = 1.0, "/Mana" = 1.0 }
+actual = { "/Life" = 2.0, "/Mana" = 2.0 }
+gate = { "/Life" = "Fail" }
+advisory = { "/Mana" = "Differs" }
+
+[[case]]
+name = "path pob produces but we lack outside the applicable set is an advisory missing"
+category = "advisory"
+config = "default4"
+expected = { "/Life" = 1.0, "/Mana" = 1.0 }
+actual = { "/Life" = 1.0 }
+advisory = { "/Mana" = "Missing" }
+
+# Lua truthiness: everything but nil and false is truthy, so 0 and "" are truthy.
+[[case]]
+name = "extra zero outside the applicable set is a truthy-extra warning"
+category = "advisory"
+config = "default4"
+expected = { "/Life" = 1.0 }
+actual = { "/Life" = 1.0, "/NewStat" = 0 }
+advisory = { "/NewStat" = "TruthyExtra" }
+
+[[case]]
+name = "extra empty string outside the applicable set is a truthy-extra warning"
+category = "advisory"
+config = "default4"
+expected = { "/Life" = 1.0 }
+actual = { "/Life" = 1.0, "/NewName" = "" }
+advisory = { "/NewName" = "TruthyExtra" }
+
+[[case]]
+name = "extra false outside the applicable set is a plain advisory extra"
+category = "advisory"
+config = "default4"
+expected = { "/Life" = 1.0 }
+actual = { "/Life" = 1.0, "/NewFlag" = false }
+advisory = { "/NewFlag" = "Extra" }
+
+[[case]]
+name = "differing booleans outside the applicable set are advisory"
+category = "advisory"
+config = "default4"
+expected = { "/Flag" = true }
+actual = { "/Flag" = false }
+advisory = { "/Flag" = "Differs" }
+
+[[case]]
+name = "nan against a number outside the applicable set is advisory"
+category = "advisory"
+config = "default4"
+expected = { "/X" = 1.0 }
+actual = { "/X" = nan }
+advisory = { "/X" = "Differs" }
+
+[[case]]
+name = "type mismatch outside the applicable set is advisory"
+category = "advisory"
+config = "default4"
+expected = { "/X" = 1 }
+actual = { "/X" = "1" }
+advisory = { "/X" = "Differs" }
+
+[[case]]
+name = "identical outputs with no applicable set give no findings"
+category = "advisory"
+config = "default4"
+expected = { "/Life" = 1.0, "/SkillDPS/#1/name" = "Fireball", "/Flag" = true }
+actual = { "/Life" = 1.0, "/SkillDPS/#1/name" = "Fireball", "/Flag" = true }
+
+# ---------------------------------------------------------------------------------------------
+# config: tolerance.v1 load errors (§9.4)
+# ---------------------------------------------------------------------------------------------
+
+[[case]]
+name = "rel in default is rejected"
+category = "config"
+config_text = '''
+schema = "tolerance.v1"
+[default]
+ulps = 4
+rel = 1e-12
+'''
+error = "RelInDefault"
+
+[[case]]
+name = "abs in default is an unknown field"
+category = "config"
+config_text = '''
+schema = "tolerance.v1"
+[default]
+ulps = 4
+abs = 1e-9
+'''
+error = "UnknownField"
+
+[[case]]
+name = "abs in an override is an unknown field"
+category = "config"
+config_text = '''
+schema = "tolerance.v1"
+[default]
+ulps = 4
+[[override]]
+keys = ["/Life"]
+abs = 1e-9
+reason = "r"
+issue = "#1"
+'''
+error = "UnknownField"
+
+[[case]]
+name = "misspelt override field is an unknown field"
+category = "config"
+config_text = '''
+schema = "tolerance.v1"
+[default]
+ulps = 4
+[[override]]
+keys = ["/Life"]
+ulp = 8
+reason = "r"
+issue = "#1"
+'''
+error = "UnknownField"
+
+[[case]]
+name = "unknown top-level table is an unknown field"
+category = "config"
+config_text = '''
+schema = "tolerance.v1"
+[default]
+ulps = 4
+[defaults]
+ulps = 8
+'''
+error = "UnknownField"
+
+[[case]]
+name = "unknown field in exclude is an unknown field"
+category = "config"
+config_text = '''
+schema = "tolerance.v1"
+[default]
+ulps = 4
+[exclude]
+keys = ["/Debug*"]
+ulps = 8
+'''
+error = "UnknownField"
+
+[[case]]
+name = "override without reason is a missing field"
+category = "config"
+config_text = '''
+schema = "tolerance.v1"
+[default]
+ulps = 4
+[[override]]
+keys = ["/Life"]
+ulps = 8
+issue = "#1"
+'''
+error = "MissingField"
+
+[[case]]
+name = "override without issue is a missing field"
+category = "config"
+config_text = '''
+schema = "tolerance.v1"
+[default]
+ulps = 4
+[[override]]
+keys = ["/Life"]
+ulps = 8
+reason = "r"
+'''
+error = "MissingField"
+
+[[case]]
+name = "document without schema is a missing field"
+category = "config"
+config_text = '''
+[default]
+ulps = 4
+'''
+error = "MissingField"
+
+[[case]]
+name = "another schema version is unsupported"
+category = "config"
+config_text = '''
+schema = "tolerance.v2"
+[default]
+ulps = 4
+'''
+error = "UnsupportedSchema"
+
+[[case]]
+name = "text that is not toml is a syntax error"
+category = "config"
+config_text = '''
+schema = "tolerance.v1"
+[default
+ulps = 4
+'''
+error = "Syntax"
+
+[[case]]
+name = "negative ulps is an invalid value"
+category = "config"
+config_text = '''
+schema = "tolerance.v1"
+[default]
+ulps = -1
+'''
+error = "InvalidValue"
+
+[[case]]
+name = "unknown level in an override is an invalid value"
+category = "config"
+config_text = '''
+schema = "tolerance.v1"
+[default]
+ulps = 4
+[[override]]
+keys = ["/Life"]
+levels = ["L7"]
+ulps = 8
+reason = "r"
+issue = "#1"
+'''
+error = "InvalidValue"
+
+[[case]]
+name = "empty glob is malformed"
+category = "config"
+config_text = '''
+schema = "tolerance.v1"
+[default]
+ulps = 4
+[[override]]
+keys = [""]
+ulps = 8
+reason = "r"
+issue = "#1"
+'''
+error = "MalformedGlob"
+
+[[case]]
+name = "glob without a leading slash is malformed"
+category = "config"
+config_text = '''
+schema = "tolerance.v1"
+[default]
+ulps = 4
+[[override]]
+keys = ["Life"]
+ulps = 8
+reason = "r"
+issue = "#1"
+'''
+error = "MalformedGlob"
+
+[[case]]
+name = "glob with a trailing slash is malformed"
+category = "config"
+config_text = '''
+schema = "tolerance.v1"
+[default]
+ulps = 4
+[[override]]
+keys = ["/Life/"]
+ulps = 8
+reason = "r"
+issue = "#1"
+'''
+error = "MalformedGlob"
+
+[[case]]
+name = "glob with an empty segment is malformed"
+category = "config"
+config_text = '''
+schema = "tolerance.v1"
+[default]
+ulps = 4
+[[override]]
+keys = ["//Life"]
+ulps = 8
+reason = "r"
+issue = "#1"
+'''
+error = "MalformedGlob"
+
+# §3.2: `~` is only ever followed by 0 or 1 (or 2 or 3 first in a key), so "~9" never matches.
+[[case]]
+name = "glob with an invalid key escape is malformed"
+category = "config"
+config_text = '''
+schema = "tolerance.v1"
+[default]
+ulps = 4
+[[override]]
+keys = ["/a~9"]
+ulps = 8
+reason = "r"
+issue = "#1"
+'''
+error = "MalformedGlob"
+
+[[case]]
+name = "malformed glob in exclude is malformed"
+category = "config"
+config_text = '''
+schema = "tolerance.v1"
+[default]
+ulps = 4
+[exclude]
+keys = ["Debug*"]
+'''
+error = "MalformedGlob"
