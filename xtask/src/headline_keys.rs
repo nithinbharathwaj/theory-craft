@@ -140,4 +140,13 @@ mod tests {
             assert!(!root.path().join(HEADLINE).exists(), "{dump}");
         }
     }
+
+    #[test]
+    fn committed_file_is_at_the_pin() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+        let doc: toml::Table =
+            toml::from_str(&fs::read_to_string(root.join(HEADLINE)).unwrap()).unwrap();
+        let lock = PobLock::load(&root).unwrap();
+        assert_eq!(doc["pob_commit"].as_str(), Some(lock.commit.as_str()));
+    }
 }

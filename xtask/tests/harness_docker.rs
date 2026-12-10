@@ -792,3 +792,27 @@ fn gen_l1_and_gen_l2_cover_the_tree_and_fixtures_and_reproduce() -> Result<()> {
     assert!(report.differences.is_empty(), "{:?}", report.differences);
     Ok(())
 }
+
+/// PLAN M0-13: the dumped headline keys, and the generator that reads them, are byte-identical
+/// over three runs.
+#[test]
+#[ignore = "needs Docker and `cargo xtask pob fetch`"]
+fn repro_passes_the_dump_meta_and_headline_keys_producers() -> Result<()> {
+    repro_passes(&["dump-meta", "headline-keys"])
+}
+
+/// PLAN M0-13: the host generators of the M0-13 meta files are byte-identical over three runs.
+#[test]
+#[ignore = "needs `cargo xtask pob fetch`"]
+fn repro_passes_the_meta_generators() -> Result<()> {
+    repro_passes(&["trace-aggregate", "stages-static", "parser-sections"])
+}
+
+fn repro_passes(names: &[&str]) -> Result<()> {
+    let root = repo_root()?;
+    let manifest = fs::read_to_string(root.join("harness/producers.toml"))?;
+    let names: Vec<String> = names.iter().map(|name| (*name).to_owned()).collect();
+    let report = compare(&root, &manifest, &names, 3)?;
+    assert!(report.differences.is_empty(), "{:?}", report.differences);
+    Ok(())
+}
