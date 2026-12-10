@@ -4,7 +4,7 @@
 use std::collections::BTreeMap;
 
 use super::{attr, elements, lua_number, read_overrides};
-use crate::{BuildError, Element, Node};
+use crate::{BuildError, Element};
 
 /// The class and ascendancy ids PoB2's loader selects for an inactive spec, as saved.
 ///
@@ -93,11 +93,11 @@ pub(super) fn inactive_spec(spec: &Element) -> Result<Option<InactiveSpecClass>,
     Ok(Some(class))
 }
 
-/// Whether PoB2's load returns before selecting a class: a `URL` without text, a `Socket` without
-/// `nodeId` or `itemId`, or a `WeaponSet…` element without `nodes`.
+/// Whether PoB2's load returns before selecting a class: a `Socket` without `nodeId` or
+/// `itemId`, or a `WeaponSet…` element without `nodes`. (A `URL` without text also returns early;
+/// the caller has rejected it already.)
 fn returns_early(spec: &Element) -> bool {
     elements(spec).any(|child| match child.name.as_str() {
-        "URL" => !matches!(child.children.first(), Some(Node::Text(_))),
         "Sockets" => elements(child).any(|socket| {
             socket.name == "Socket"
                 && (attr(socket, "nodeId").is_none() || attr(socket, "itemId").is_none())
@@ -129,6 +129,8 @@ fn translate_legacy_class(tree_version: &str, id: LegacyId) -> LegacyId {
     let LegacyId::Number(old) = id else {
         return id;
     };
+    // `+ 0.0` folds -0 into 0, which Lua treats as the same key.
+    let old = old + 0.0;
     (0u8..)
         .zip(map)
         .find(|(key, _)| f64::from(*key).total_cmp(&old).is_eq())

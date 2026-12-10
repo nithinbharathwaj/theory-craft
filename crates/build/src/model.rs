@@ -5,9 +5,10 @@
 //!
 //! Reading gives the result PoB2's loader gives, including where it is lenient: it clamps the
 //! level and the active spec index, reads numbers with Lua's `tonumber`, reads any digit runs as
-//! a node list, and skips config entries it cannot read. It fails closed, with a [`BuildError`] and never a guess, where PoB2 itself
-//! fails or its result is not modelled: an unknown or unsupported passive tree version, a missing
-//! field PoB2 cannot load without, or a feature not covered yet (jewel sockets, mastery effects).
+//! a node list, and skips config entries it cannot read. It fails closed, with a [`BuildError`]
+//! and never a guess, where PoB2 itself fails or its result is not modelled: an unknown or
+//! unsupported passive tree version, a missing field PoB2 cannot load without, a repeated
+//! section, or a feature not covered yet (jewel sockets, mastery effects, legacy tree URLs).
 
 use std::collections::BTreeMap;
 use std::str::FromStr;
@@ -79,10 +80,8 @@ impl TryFrom<Element> for Build {
                 feature: "root-level passive spec",
             });
         }
-        // PoB2 reads the first `Build`. The config and skills loaders reset their state, so the
-        // last of each wins. PoB2 loads every `Tree`, and any of them can abort the load, and it
-        // merges repeated `Items`; neither is modelled.
-        // Behaviour reference: src/Classes/SkillsTab.lua Load; src/Classes/ItemsTab.lua Load @ 0ed218c5
+        reject_repeated_sections(&root)?;
+        // PoB2 reads the first `Build`.
         let build = elements(&root)
             .find(|e| e.name == "Build")
             .ok_or(BuildError::MissingElement { element: "Build" })?;
@@ -90,29 +89,19 @@ impl TryFrom<Element> for Build {
         let tree = elements(&root)
             .find(|e| e.name == "Tree")
             .ok_or(BuildError::MissingElement { element: "Tree" })?;
-        if elements(&root)
-            .filter(|e| e.name == "Tree")
-            .nth(1)
-            .is_some()
-        {
-            return Err(BuildError::Unsupported {
-                feature: "repeated tree section",
-            });
-        }
         let (passive_spec, inactive_spec_classes) = active_spec(tree)?;
-        let config = last(&root, "Config")
+        let config = elements(&root)
+            .find(|e| e.name == "Config")
             .map(config::active_config_set)
             .transpose()?
             .unwrap_or_default();
         let (mut skills, mut items) = (None, None);
         for node in root.children {
             if let Node::Element(element) = node {
-                if element.name == "Skills" {
-                    skills = Some(element);
-                } else if element.name == "Items" && items.replace(element).is_some() {
-                    return Err(BuildError::Unsupported {
-                        feature: "repeated items section",
-                    });
+                match element.name.as_str() {
+                    "Skills" => skills = Some(element),
+                    "Items" => items = Some(element),
+                    _ => {}
                 }
             }
         }
@@ -125,6 +114,29 @@ impl TryFrom<Element> for Build {
             items,
         })
     }
+}
+
+/// Fails on a repeated section PoB2 loads. Each loader runs once per section, and an earlier
+/// section can abort the load (or, for items, merge into the later one), which is not modelled.
+// Behaviour reference: src/Modules/Build.lua Init § savers; src/Classes/ConfigTab.lua Load; src/Classes/SkillsTab.lua LoadSkill; src/Classes/ItemsTab.lua Load @ 0ed218c5
+fn reject_repeated_sections(root: &Element) -> Result<(), BuildError> {
+    const SECTIONS: [(&str, &str); 9] = [
+        ("Config", "repeated Config section"),
+        ("Notes", "repeated Notes section"),
+        ("Party", "repeated Party section"),
+        ("Tree", "repeated Tree section"),
+        ("TreeView", "repeated TreeView section"),
+        ("Items", "repeated Items section"),
+        ("Skills", "repeated Skills section"),
+        ("Calcs", "repeated Calcs section"),
+        ("Import", "repeated Import section"),
+    ];
+    for (name, feature) in SECTIONS {
+        if elements(root).filter(|e| e.name == name).nth(1).is_some() {
+            return Err(BuildError::Unsupported { feature });
+        }
+    }
+    Ok(())
 }
 
 /// The saved level, unless PoB2 derives the level itself (automatic level mode), which is not
@@ -242,7 +254,8 @@ pub enum WeaponSet {
 /// A passive spec: the tree version, class, ascendancy and allocated nodes.
 ///
 /// The ids are as saved; resolving them against the tree data (and dropping overrides on nodes
-/// that are not attribute nodes, as PoB2 does) is the caller's job.
+/// that are not attribute nodes, as PoB2 does) is the caller's job. A class or ascendancy id the
+/// tree data does not resolve must reject the build, not fall back to a default.
 #[derive(Clone, Debug, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct PassiveSpec {
@@ -273,6 +286,11 @@ fn active_spec(tree: &Element) -> Result<(PassiveSpec, Vec<InactiveSpecClass>), 
     {
         return Err(BuildError::UnsupportedTreeVersion);
     }
+    if specs.iter().any(|spec| uses_legacy_url(spec)) {
+        return Err(BuildError::Unsupported {
+            feature: "legacy tree URL",
+        });
+    }
     let last = u32::try_from(specs.len())
         .ok()
         .filter(|&n| n > 0)
@@ -293,6 +311,16 @@ fn active_spec(tree: &Element) -> Result<(PassiveSpec, Vec<InactiveSpecClass>), 
     }
     let active = specs.get(index - 1).ok_or(invalid("Tree", "activeSpec"))?;
     Ok((passive_spec(active)?, inactive))
+}
+
+/// Whether PoB2 would take a spec from its legacy `URL` element: with no node list it decodes the
+/// URL, which can fail, and a `URL` without text makes it keep a default spec instead of the
+/// saved one.
+// Behaviour reference: src/Classes/PassiveSpec.lua Load § URL, DecodeURL @ 0ed218c5
+fn uses_legacy_url(spec: &Element) -> bool {
+    elements(spec).filter(|e| e.name == "URL").any(|url| {
+        attr(spec, "nodes").is_none() || !matches!(url.children.first(), Some(Node::Text(_)))
+    })
 }
 
 // Behaviour reference: src/Classes/PassiveSpec.lua Load @ 0ed218c5
@@ -397,10 +425,6 @@ fn elements(parent: &Element) -> impl Iterator<Item = &Element> {
         Node::Element(element) => Some(element),
         Node::Text(_) => None,
     })
-}
-
-fn last<'a>(parent: &'a Element, name: &str) -> Option<&'a Element> {
-    elements(parent).filter(|e| e.name == name).last()
 }
 
 fn attr<'a>(element: &'a Element, name: &str) -> Option<&'a str> {
