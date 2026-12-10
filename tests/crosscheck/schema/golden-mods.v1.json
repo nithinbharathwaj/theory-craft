@@ -74,7 +74,7 @@
     },
     "mod": {
       "type": "object",
-      "required": ["name", "type", "source"],
+      "required": ["name", "type"],
       "properties": {
         "name": { "type": "string", "minLength": 1 },
         "type": { "type": "string", "minLength": 1 },

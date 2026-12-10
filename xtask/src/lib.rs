@@ -1,6 +1,7 @@
 //! Repository checks behind `cargo xtask`; a library so integration tests can drive them.
 
 pub mod coverage_check;
+pub mod crosscheck;
 pub mod deps_check;
 pub mod doc_examples;
 pub mod fixture;
