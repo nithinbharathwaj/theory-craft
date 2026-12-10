@@ -1,0 +1,193 @@
+import { describe, expect, it } from "vitest";
+
+import { toCalcResult } from "./adapt.ts";
+import { statLabel } from "../features/stats/displayStats.ts";
+import { type Diagnostic, type NumericOutputKey, OutputSchema } from "./contract.ts";
+import { type RawDiagnostic, RawCalculationSchema } from "./wasmPayload.ts";
+
+const INVOCATION = "setup.tree|player|-|-|main|1";
+
+describe("toCalcResult", () => {
+  it("keeps numbers, booleans and -0, and drops empty tables", () => {
+    const result = toCalcResult(
+      {
+        output: {
+          Life: 65,
+          ChaosInoculation: false,
+          Armour: { $f: "-0" },
+          Spirit: { $t: "empty" },
+        },
+        diagnostics: [],
+      },
+      4,
+    );
+
+    expect(result).toEqual({
+      output: { Life: 65, ChaosInoculation: false, Armour: -0 },
+      diagnostics: [],
+      timings: { totalMs: 4 },
+    });
+    expect(Object.is(result.output.Armour, -0)).toBe(true);
+  });
+
+  it.each([
+    ["inf", "infinite"],
+    ["-inf", "negative infinity"],
+    ["nan", "not a number"],
+  ] as const)("turns a shown stat of %s into a warning and no value", (marker, label) => {
+    const result = toCalcResult({ output: { Life: { $f: marker }, Mana: 67 }, diagnostics: [] }, 0);
+
+    expect(result.output).toEqual({ Mana: 67 });
+    expect(result.diagnostics).toEqual([
+      {
+        code: "non-finite-stat",
+        severity: "warning",
+        message: `Total Life couldn't be calculated (the result was ${label}), so it isn't shown.`,
+        source: "Engine",
+      },
+    ]);
+  });
+
+  it("names a resistance's missing amount by its resistance", () => {
+    const result = toCalcResult(
+      { output: { MissingFireResist: { $f: "nan" } }, diagnostics: [] },
+      0,
+    );
+
+    expect(result.diagnostics.map((d) => d.message)).toEqual([
+      "Fire Resistance couldn't be calculated (the result was not a number), so it isn't shown.",
+    ]);
+  });
+
+  it("drops nested tables, lists and strings without a diagnostic", () => {
+    const raw = RawCalculationSchema.parse({
+      output: {
+        Life: 1,
+        MainHand: { Accuracy: 336 },
+        SkillDPS: [{ name: "Spark", dps: 12.5, source: { $fn: "Modules/Calcs.lua:10", key: "k" } }],
+        Name: "x",
+      },
+      diagnostics: [],
+    });
+
+    expect(toCalcResult(raw, 0)).toEqual({
+      output: { Life: 1 },
+      diagnostics: [],
+      timings: { totalMs: 0 },
+    });
+  });
+
+  it("drops a non-finite stat the UI does not show without a diagnostic", () => {
+    const result = toCalcResult({ output: { TotalEHP: { $f: "inf" } }, diagnostics: [] }, 0);
+
+    expect(result).toEqual({ output: {}, diagnostics: [], timings: { totalMs: 0 } });
+  });
+
+  it.each<[string, RawDiagnostic, Diagnostic]>([
+    [
+      "an unsupported mechanic",
+      { kind: "Unsupported", mechanic: "tree.keystones", invocation: INVOCATION },
+      {
+        code: "unsupported-mechanic",
+        severity: "warning",
+        message: "Keystone effects aren't calculated yet.",
+      },
+    ],
+    [
+      "a custom mod line",
+      {
+        kind: "ModLine",
+        origin: { kind: "Custom", block: 0 },
+        line: "unknown",
+        problem: "NotInSource",
+        invocation: INVOCATION,
+      },
+      {
+        code: "unparsed-mod",
+        severity: "warning",
+        message: "1 custom modifier isn't understood and was ignored: ‘unknown’",
+        source: "Config · Custom modifiers",
+      },
+    ],
+    [
+      "a tree node's mod line",
+      {
+        kind: "ModLine",
+        origin: { kind: "TreeNode", node: 7 },
+        line: "say hi",
+        problem: "PartlyParsed",
+        invocation: INVOCATION,
+      },
+      {
+        code: "unparsed-mod",
+        severity: "warning",
+        message: "1 modifier on passive node 7 isn't understood and was ignored: ‘say hi’",
+        source: "Tree",
+      },
+    ],
+    [
+      "a mod line from an origin this version does not know",
+      {
+        kind: "ModLine",
+        origin: { kind: "Other" },
+        line: "x",
+        problem: "NotParsed",
+        invocation: INVOCATION,
+      },
+      {
+        code: "unparsed-mod",
+        severity: "warning",
+        message: "1 modifier isn't understood and was ignored: ‘x’",
+      },
+    ],
+    [
+      "one pruned node",
+      { kind: "PrunedNodes", nodes: [38646], invocation: INVOCATION },
+      {
+        code: "pruned-nodes",
+        severity: "info",
+        message: "1 passive node isn't connected to the tree and was left out.",
+        source: "Tree",
+      },
+    ],
+    [
+      "several pruned nodes",
+      { kind: "PrunedNodes", nodes: [4, 2], invocation: INVOCATION },
+      {
+        code: "pruned-nodes",
+        severity: "info",
+        message: "2 passive nodes aren't connected to the tree and were left out.",
+        source: "Tree",
+      },
+    ],
+    [
+      "a diagnostic this version does not know",
+      { kind: "Other", invocation: INVOCATION },
+      {
+        code: "unsupported-mechanic",
+        severity: "warning",
+        message: "The engine reported a problem this version of theory-craft can't describe.",
+      },
+    ],
+    [
+      "a mechanic this version has no words for",
+      { kind: "Unsupported", mechanic: "future.mechanic", invocation: INVOCATION },
+      {
+        code: "unsupported-mechanic",
+        severity: "warning",
+        message: "This build uses a mechanic that isn't calculated yet.",
+      },
+    ],
+  ])("maps %s", (_, raw, expected) => {
+    expect(toCalcResult({ output: {}, diagnostics: [raw] }, 0).diagnostics).toEqual([expected]);
+  });
+
+  it("has a sidebar label for every numeric stat it can warn about", () => {
+    const keys = Object.keys(OutputSchema.shape).filter(
+      (key): key is NumericOutputKey =>
+        Object.hasOwn(OutputSchema.shape, key) && key !== "ChaosInoculation",
+    );
+
+    expect(keys.filter((key) => statLabel(key) === undefined)).toEqual([]);
+  });
+});
