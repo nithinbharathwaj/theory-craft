@@ -49,9 +49,13 @@ fn entries(value: Option<&CanonValue>) -> impl Iterator<Item = (&str, &CanonValu
 }
 
 fn text<'v>(op: &'v CanonValue, name: &str) -> &'v str {
-    match field(op, name) {
-        Some(CanonValue::Str(text)) => text,
-        other => panic!("{name} is not a string: {other:?}"),
+    text_of(field(op, name).unwrap_or_else(|| panic!("{name} is missing")))
+}
+
+fn text_of(value: &CanonValue) -> &str {
+    match value {
+        CanonValue::Str(text) => text,
+        other => panic!("not a string: {other:?}"),
     }
 }
 
@@ -269,7 +273,7 @@ impl Replay {
     }
 }
 
-/// The cfg fields an untagged query reads; the others are read only by tags (PLAN M1-08).
+/// The cfg fields queries and the M1 tags read; the others are read only by M2 tags.
 fn cfg(value: Option<&CanonValue>) -> QueryCfg {
     let mut cfg = QueryCfg::default();
     for (name, value) in entries(value) {
@@ -296,7 +300,13 @@ fn cfg(value: Option<&CanonValue>) -> QueryCfg {
                     cfg.set_skill_stat(OutputName::from_pob(stat), number(value));
                 }
             }
-            "actor" | "skillName" | "skillCond" | "skillPart" | "skillTypes" | "slotName" => {}
+            "actor" => cfg.actor = Some(ActorLink::from_pob(text_of(value)).unwrap()),
+            "skillCond" => {
+                for (var, value) in entries(Some(value)) {
+                    cfg.set_skill_condition(VarId::from_pob(var), truthy(Some(value)));
+                }
+            }
+            "skillName" | "skillPart" | "skillTypes" | "slotName" => {}
             other => panic!("unknown cfg field {other}"),
         }
     }
@@ -459,31 +469,68 @@ fn replay(record: &CanonValue, precision: &Precision) -> Result<(), String> {
     Ok(())
 }
 
-#[test]
-#[ignore = "needs the generated corpus: cargo xtask harness run gen_l0 and dump_data"]
-fn l0_untagged_slice_matches_pob_bit_for_bit() {
-    let ids = slice_ids("L0-M1-untagged");
+/// Whether a record queries `CalcVal` or `CalcMod`, which PLAN M1-09 gates.
+fn uses_calc(record: &CanonValue) -> bool {
+    let Some(CanonValue::Array(ops)) = field(record, "ops") else {
+        return false;
+    };
+    ops.iter()
+        .any(|op| matches!(field(op, "fn"), Some(CanonValue::Str(f)) if f == "CalcVal" || f == "CalcMod"))
+}
+
+/// The group a record id reports under: generated, generated untagged, or a targeted group.
+fn group(id: &str) -> String {
+    match id.strip_prefix("moddbt#") {
+        Some(rest) => format!("targeted {}", rest.split('-').next().unwrap()),
+        None if id.starts_with("moddb#U") => "generated untagged".to_owned(),
+        None => "generated".to_owned(),
+    }
+}
+
+/// Replays every record of slice `name`; those `gated` selects are counted but may fail.
+fn replay_slice(name: &str, gated: fn(&CanonValue) -> bool) {
+    let ids = slice_ids(name);
     let records = records_in(&root().join(".cache/harness/gen_l0"), &ids);
     assert_eq!(records.len(), ids.len(), "the corpus lacks slice records");
     let precision = precision();
-    let failures: Vec<String> = records
-        .iter()
-        .filter_map(|record| {
-            let id = text(record, "id");
-            replay(record, &precision)
-                .err()
-                .map(|error| format!("{id}: {error}"))
-        })
-        .collect();
-    eprintln!(
-        "L0-M1-untagged: {} of {} records pass",
-        ids.len() - failures.len(),
-        ids.len()
-    );
+    let mut tally: BTreeMap<String, [usize; 2]> = BTreeMap::new();
+    let mut failures = Vec::new();
+    let mut gated_failures = 0;
+    for record in &records {
+        let id = text(record, "id");
+        let label = if gated(record) {
+            "gated (M1-09)".to_owned()
+        } else {
+            group(id)
+        };
+        let row = tally.entry(label).or_default();
+        row[1] += 1;
+        match replay(record, &precision) {
+            Ok(()) => row[0] += 1,
+            Err(_) if gated(record) => gated_failures += 1,
+            Err(error) => failures.push(format!("{id}: {error}")),
+        }
+    }
+    for (label, [passed, total]) in &tally {
+        eprintln!("{name} {label}: {passed} of {total} pass");
+    }
+    eprintln!("{name}: {gated_failures} gated records fail");
     assert!(
         failures.is_empty(),
         "{} failures:\n{}",
         failures.len(),
         failures.join("\n")
     );
+}
+
+#[test]
+#[ignore = "needs the generated corpus: cargo xtask harness run gen_l0 and dump_data"]
+fn l0_untagged_slice_matches_pob_bit_for_bit() {
+    replay_slice("L0-M1-untagged", |_| false);
+}
+
+#[test]
+#[ignore = "needs the generated corpus: cargo xtask harness run gen_l0 and dump_data"]
+fn l0_m1_slice_matches_pob_bit_for_bit_except_calc_records() {
+    replay_slice("L0-M1", uses_calc);
 }
