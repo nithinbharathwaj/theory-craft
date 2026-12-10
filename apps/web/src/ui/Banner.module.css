@@ -1,0 +1,66 @@
+.banner {
+  display: flex;
+  gap: var(--tc-space-3);
+  padding: var(--tc-space-3) var(--tc-space-4);
+  border-left: 3px solid;
+  border-radius: var(--tc-radius-sm);
+}
+
+.info {
+  background: var(--tc-color-status-infoBg);
+  border-left-color: var(--tc-color-status-info);
+}
+
+.warning {
+  background: var(--tc-color-status-warningBg);
+  border-left-color: var(--tc-color-status-warning);
+}
+
+.error {
+  background: var(--tc-color-status-negativeBg);
+  border-left-color: var(--tc-color-status-negative);
+}
+
+.info .icon {
+  color: var(--tc-color-status-info);
+}
+
+.warning .icon {
+  color: var(--tc-color-status-warning);
+}
+
+.error .icon {
+  color: var(--tc-color-status-negative);
+}
+
+.icon {
+  flex: none;
+}
+
+.content {
+  display: grid;
+  gap: var(--tc-space-1);
+}
+
+.title {
+  font-weight: var(--tc-font-weight-semibold);
+}
+
+.body {
+  font-size: var(--tc-font-size-sm);
+  line-height: var(--tc-font-lineHeight-snug);
+  color: var(--tc-color-text-secondary);
+}
+
+.actions {
+  display: flex;
+  gap: var(--tc-space-2);
+  margin-top: var(--tc-space-1);
+}
+
+@media (forced-colors: active) {
+  .banner {
+    border: var(--tc-borderWidth-hairline) solid CanvasText;
+    border-left-width: 3px;
+  }
+}

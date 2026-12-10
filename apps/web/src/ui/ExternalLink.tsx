@@ -7,7 +7,7 @@ import styles from "./ExternalLink.module.css";
 interface ExternalLinkProps {
   readonly href: string;
   readonly children: ReactNode;
-  readonly className?: string;
+  readonly className?: string | undefined;
 }
 
 export function ExternalLink({ href, children, className }: ExternalLinkProps) {
