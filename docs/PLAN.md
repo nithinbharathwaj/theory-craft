@@ -885,6 +885,23 @@ M0-16 is independent.
   - each counter has a test that it is charged;
   - normal M1 fixtures use less than 10% of the default budget.
 
+### M1-29 · UI refresh 2.1 ("Ember glass") and the new-build flow
+
+- **Deps:** impl M1-26, M1-24 (sign-off on the prototype). **Size:** L.
+- **Scope:** [delivery-2.1.md](design/ui/delivery-2.1.md), 16 tasks:
+  - tokens 2.1 with motion and transparency switches, the aurora backdrop and glass surfaces;
+  - primitives (Button, Chip, Banner, Skeleton, Toast), pointer effects and CountUp;
+  - the class art build step (`cargo xtask class-art`), the hash-locked art fetch and
+    ClassMedallion, with no game art committed;
+  - the web contract test against the `tc-wasm` samples;
+  - the Start screen and the three-step new-build flow, with class data from the committed
+    engine data;
+  - the stats sidebar, Import and the command palette in 2.1;
+  - the build overview and the effects acceptance pass.
+- **Acceptance:** each task's tests and acceptance in delivery-2.1.md; e2e with axe on every
+  screen, with and without class art; a forced-colours pass.
+- **Status:** tasks 1–12, 14 and 15 merged (#189–#203); 13 and 16 remain.
+
 **Parallelism:**
 
 - M1-24 starts early.
