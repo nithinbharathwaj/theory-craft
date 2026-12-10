@@ -38,8 +38,13 @@ declares `OutFamily::Attributes` and writes, in PoB's order:
 
 The double evaluation is a repeated step inside the one invocation, not a repeated invocation:
 PoB repeats only `calculateAttributes`, and the checkpoint map row's stage list is
-`perform.attributes` once. Its attribution stays `coupled` (design note 0002 §9): PoB has no
-call between the attributes and `calcs.defence`.
+`perform.attributes` once. Its attribution stays `coupled` (design note 0002 §9): the trace
+captures no call between the attributes and `calcs.defence`, although `perform` runs more in
+that window: attribute requirements (`:1884`), heralds, auras, buffs and curses (`:1988` on),
+`doActorCharges` (`:2946`, `:3260`, `:3376`), guard buffs (`:3111`), `doActorMisc` (`:3261`,
+`:3377`) and the non-damaging ailments (`:3267`). M1 models none of them. They write no attribute
+key, and the M1-19 and M1-20 stages, which read what they would add, carry the diagnostics for
+them.
 
 ## 3. Conditions the stage cannot decide yet
 
@@ -50,9 +55,12 @@ call between the attributes and `calcs.defence`.
   models. The ailment conditions (`CanInflictScorch`, `…Brittle`, `…Sap`) and the exposure
   conditions (`mode_effective`, `CanApply…Exposure` with their `FLAG` mods) are set when the
   actor's own mods decide them; otherwise they depend on the main skill's cfg or mod lists.
-- **Undecided conditions are not set.** After the stage, if any mod of the actor or its enemy has
-  a `Condition` or `ActorCondition` tag that reads one, the stage reports
-  `Unsupported { mechanic: "perform.main_skill_conditions" }` once. No M1 fixture has such a tag,
+- **Undecided conditions are not set.** After the stage, if a tag reads one on the actor, the
+  stage reports `Unsupported { mechanic: "perform.main_skill_conditions" }` once. A tag reads the
+  actor when it is a `Condition` tag, or an `ActorCondition` tag without an actor, on the actor's
+  own mods, or an `ActorCondition` tag on its or its enemy's mods whose link reaches the actor. A
+  mod nested in a value is applied to an actor its consumer chooses, so any such tag in it
+  counts. No M1 fixture has such a tag,
   so the slice stays diagnostic-free. The scan charges a `ModEvals` per mod before reading it.
 - **Shrines and `Gigantic`** add mods the stage does not model: any of their flags reports
   `perform.shrines`.
