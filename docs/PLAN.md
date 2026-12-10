@@ -321,7 +321,7 @@ all in place.
   for the empty fixtures; `--check` exits non-zero on drift; the scan reports zero `pairs`/`rawget` over `output`. Owns examples
   `capture-points` and `dispatch`.
 
-### M0-14 · Numerics A: inventory and corpus (Lua) · **Done** (#TBD)
+### M0-14 · Numerics A: inventory and corpus (Lua) · **Done** (#66–#73)
 
 - **Deps:** impl M0-05, M0-20; gate M0-11. **Size:** M.
 - **Scope:**
