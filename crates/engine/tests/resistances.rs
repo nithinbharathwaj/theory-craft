@@ -105,7 +105,8 @@ fn totem_resistance_reads_the_totem_mods_only() {
     let state = run(vec![
         number("TotemFireResist", "BASE", 50.0),
         number("TotemElementalResist", "BASE", 30.0),
-        number("TotemFireResistMax", "BASE", 75.0),
+        number("TotemFireResistMax", "BASE", 70.0),
+        number("TotemElementalResistMax", "BASE", 5.0),
         number("FireResist", "BASE", 5.0),
     ]);
     let totem = stats(

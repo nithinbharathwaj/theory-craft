@@ -266,8 +266,10 @@ impl Resistances<'_> {
         Ok(())
     }
 
-    /// Every elemental maximum becomes the highest elemental maximum, through an `OVERRIDE` mod
-    /// sourced from that element's Melding of the Flesh (none when no maximum is above 0).
+    /// Overrides every elemental maximum with the highest elemental maximum, through an
+    /// `OVERRIDE` mod sourced from that element's Melding of the Flesh. As in PoB, the mods are
+    /// added even when no maximum is above 0: their value is then 0 and their source names no
+    /// element.
     fn meld_maxima(&self, ctx: &mut StageCtx<'_>, db: Db, limits: Limits) -> Result<(), CalcError> {
         let mut highest = 0.0;
         let mut highest_element = "";

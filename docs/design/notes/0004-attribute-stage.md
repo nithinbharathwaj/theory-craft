@@ -166,8 +166,10 @@ Behaviour reference (PoB @ 0ed218c5): `CalcDefence.lua` `calcs.defence`, the res
 (`:859-994`), the recharge conversions (`:1112-1136`), the resistance-scaled increases
 (`:1137-1200`) and the primary defences (`:1201-1476`). Done is slice `M1-20` (41 resistance
 outputs, the defences, `Gear:*`, `ArmourDefense`, the recovery cap and the evasion ratings exact;
-`RawArmourDefense`, `CappingES` and `…ResistMax` absent) with no diagnostic, and the
-`AfterDefence` capture equal to PoB's `defence.exit` on the `M1-18` to `M1-20` keys.
+`CappingES` and `…ResistMax` absent) and slice `M1-20-armour-defense` (`RawArmourDefense`, which
+PoB writes only under an `ArmourDefense` mod, and which slice `M1-20-no-armour-defense` keeps
+absent for the other fixtures) with no diagnostic, and the `AfterDefence` capture equal to
+PoB's `defence.exit` on the keys of those slices and of `M1-18` and `M1-19`.
 
 - **Stages.** `defence.resists` (`perform::Resistances`, writes `Resistances`) and
   `defence.base_defences` (`perform::BaseDefences`, writes `Defences`) fill their slots after the
@@ -198,7 +200,21 @@ outputs, the defences, `Gear:*`, `ArmourDefense`, the recovery cap and the evasi
   `defence.energy_shield_to_ward` (it changes the ward increase sum), and
   `defence.pool_conversion` when a life or mana share is not 0: PoB recomputes the pools after the
   defences (`CalcDefence.lua:1648`), while the pool stage runs before them.
+- **Before M2 gear.** A conversion rate may read a resistance: "Convert 1% of maximum Life to
+  twice as much Armour per 1% Chaos Resistance above 0%" is `LifeConvertToArmour` and
+  `LifeGainAsArmour` with a `PerStat` tag of `ChaosResist`. Its rate is right only because the
+  resistances run first; when gear brings it, a guard (a test, or a declared read of
+  `ChaosResist` by the base-defence stage) must keep that order.
 - **Tests.** `crates/engine/tests/{resistances,base_defences}.rs` on hand-built ModDbs, through
-  the shared runner `tests/common/stage.rs`; `m1_slices.rs` runs slice `M1-20` with the four real
-  stages, and compares the `AfterDefence` capture with the `defence.exit` capture of the trace on
-  every `M1-18`, `M1-19` and `M1-20` key.
+  the shared runner `tests/common/stage.rs`; `m1_slices.rs` runs slices `M1-20`,
+  `M1-20-armour-defense` and `M1-20-no-armour-defense` with the four real stages, and compares
+  the `AfterDefence` capture with the `defence.exit` capture of the trace on every key of those
+  slices and of `M1-18` and `M1-19`. Two tree fixtures reach the branches the other goldens leave at 0: a Tactician with
+  Evasion Rating gained as Armour, Defend with 200% of Armour and totem resistances, and an
+  Acolyte of Chayula with doubled Chaos Resistance (a `MORE` mod under a multiplier with a
+  global limit), its raised maximum and Life converted to Energy Shield, at a level where
+  rounding the converted share changes the Energy Shield. Keystones (Iron Reflexes, Scarred
+  Faith's `CappingES`, Eldritch Battery) are reported as `tree.keystones` by setup, and PoB
+  finds no path to the totems' maximum resistance nodes (they carry the Oracle's frame), so
+  those paths, resistance conversion (Smith of Kitava) and a pool conversion are covered by the
+  unit tests only.

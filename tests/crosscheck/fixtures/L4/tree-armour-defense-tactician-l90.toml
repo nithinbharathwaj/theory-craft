@@ -1,0 +1,14 @@
+# A Tactician pathed from the Mercenary start 50986 to Hardened Wood (24438, Totems gain +20%
+# to all Elemental Resistances), General's Bindings (17150, Gain 8% of Evasion Rating as extra
+# Armour) through Armour and Evasion nodes, and Stay Light, Use Cover (32637, Defend with 200%
+# of Armour, so PoB writes RawArmourDefense). Control: empty-mercenary-l90.
+schema = "fixture-l4.v1"
+id = "tree-armour-defense-tactician-l90"
+description = "Level 90 Tactician with Evasion gained as Armour, Defend with 200% of Armour and totem resistances"
+mechanics = ["armour.defense", "defence.gain_as", "resist.totem"]
+attribution = ""
+items = []
+skills = []
+character = { class = "Mercenary", ascendancy = "Tactician", level = 90 }
+tree = { nodes = [59779, 42350, 61438, 28510, 45969, 25374, 53589, 48670, 13241, 51921, 4882, 49642, 51206, 46748, 24438, 51299, 35265, 31903, 37612, 13279, 2864, 59480, 3999, 36522, 54099, 23888, 7390, 17150, 54892, 44371, 30151, 32637] }
+config = { custom_mods = "", input = {} }
