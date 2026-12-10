@@ -34,6 +34,13 @@ pub(crate) struct Entry {
     pub(crate) converted: bool,
 }
 
+/// A stored mod as a query sees it.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct EntryRef<'a> {
+    pub(crate) modifier: &'a Modifier,
+    pub(crate) converted: bool,
+}
+
 /// A store's mods, in the class's own layout.
 #[derive(Debug)]
 pub(crate) enum Mods {
@@ -71,6 +78,26 @@ impl Mods {
             }
             Self::Flat(list) => list.push_mut(entry.modifier),
         }
+    }
+
+    /// The entries named `name`, in the order every query visits them.
+    pub(crate) fn named<'a>(&'a self, name: &ModName) -> impl Iterator<Item = EntryRef<'a>> {
+        let (bucket, list): (&[Entry], &[Modifier]) = match self {
+            Self::ByName(buckets) => (buckets.get(name).map_or(&[], Vec::as_slice), &[]),
+            Self::Flat(list) => (&[], list),
+        };
+        let bucket = bucket.iter().map(|entry| EntryRef {
+            modifier: &entry.modifier,
+            converted: entry.converted,
+        });
+        let list = list
+            .iter()
+            .filter(move |modifier| modifier.name == *name)
+            .map(|modifier| EntryRef {
+                modifier,
+                converted: false,
+            });
+        bucket.chain(list)
     }
 
     /// Puts `modifier` in place of the first mod with the same name, type, flags, keyword flags
