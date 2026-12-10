@@ -1,6 +1,7 @@
 //! Local limit tests for hostile build codes and XML, on native and on WASM (Node).
 //!
-//! A counting global allocator measures the peak bytes held while each input is rejected.
+//! A counting global allocator measures the peak bytes held while each input is rejected. It
+//! counts only the thread inside `peak`, so tests running in parallel do not disturb each other.
 
 // Tests may unwrap and panic (docs/standards/rust.md); clippy does not see helpers, or
 // `wasm_bindgen_test` functions, as tests.
