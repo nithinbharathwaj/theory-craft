@@ -53,3 +53,11 @@ kind = "host"
 command = "numerics-scan"
 outputs = ["tests/crosscheck/meta/numerics_inventory.toml"]
 since = "M0-14"
+
+[[producer]]
+name = "selftest-producer"
+kind = "container"
+script = "selftest_producer"
+args = ["stable"]
+outputs = [".cache/harness/selftest_producer/"]
+since = "M0-11"
