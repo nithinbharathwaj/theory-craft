@@ -10,6 +10,7 @@ import {
 } from "../../lib/project.ts";
 import { SUPPORT_URL } from "../../lib/supportUrl.ts";
 import { type BuildState, useBuildStore } from "../../stores/build.tsx";
+import { useClassArt } from "../../ui/art/artStore.tsx";
 import { Button } from "../../ui/Button.tsx";
 import { ExternalLink } from "../../ui/ExternalLink.tsx";
 import { PageTitle } from "../../ui/PageTitle.tsx";
@@ -39,10 +40,14 @@ function dataText({ engineInfo }: BuildState): string {
 export function AboutPage() {
   const data = useBuildStore(dataText);
   const engine = useBuildStore(engineText);
+  const art = useClassArt();
   const versions = [
     ["App", `${__APP_VERSION__} (${__APP_COMMIT__})`],
     ["Data", data],
-    ["Game art", "Not loaded (simplified graphics)"],
+    [
+      "Game art",
+      art === undefined ? "Not loaded (simplified graphics)" : `Class art pob-${art.pob} · loaded`,
+    ],
     ["Engine", engine],
   ] as const;
 
@@ -84,9 +89,9 @@ export function AboutPage() {
       <h3 className={styles.credit}>Grinding Gear Games</h3>
       <p>
         Path of Exile 2 and its game art are the property of Grinding Gear Games. Game art shown in
-        theory-craft (passive tree, gem and slot images) comes from the files exported by Path of
-        Building and is used in a free fan tool. theory-craft is not affiliated with or endorsed by
-        Grinding Gear Games.
+        theory-craft (class and ascendancy art, passive tree, gem and slot images) comes from the
+        files published by Path of Building and is used in a free fan tool. theory-craft is not
+        affiliated with or endorsed by Grinding Gear Games.
       </p>
       <h3 className={styles.credit}>Path of Building Community</h3>
       <p>

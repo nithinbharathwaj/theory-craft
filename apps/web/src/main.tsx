@@ -7,6 +7,7 @@ import { spawnBrowserWorker } from "./engine/browserWorker.ts";
 import { createEngineClient } from "./engine/client.ts";
 import { BuildStoreProvider, createBuildStore } from "./stores/build.tsx";
 import { createPreferencesStore } from "./stores/preferences.ts";
+import { ArtStoreProvider, createArtStore } from "./ui/art/artStore.tsx";
 import "./styles/tokens.css";
 import "./styles/fonts.css";
 import "./styles/base.css";
@@ -14,20 +15,49 @@ import "./styles/base.css";
 const root = document.getElementById("root");
 if (root === null) throw new Error("index.html has no #root element");
 
-createPreferencesStore({
+const preferences = createPreferencesStore({
   storage: () => localStorage,
   matchMedia: (query) => window.matchMedia(query),
   root: document.documentElement,
 });
 
+function saveDataOn(): boolean {
+  const connection: unknown = Reflect.get(navigator, "connection");
+  const saveData =
+    typeof connection === "object" &&
+    connection !== null &&
+    "saveData" in connection &&
+    connection.saveData === true;
+  return saveData || window.matchMedia("(prefers-reduced-data: reduce)").matches;
+}
+
+async function fetchJson(url: URL): Promise<unknown> {
+  const response = await fetch(url, { signal: AbortSignal.timeout(10_000) });
+  if (!response.ok) throw new Error(`${url.href} answered ${String(response.status)}`);
+  const body: unknown = await response.json();
+  return body;
+}
+
+const art = createArtStore({ built: __CLASS_ART_DIRS__, fetchJson, saveData: saveDataOn() });
+const syncGameArt = () => {
+  art.getState().setEnabled(preferences.store.getState().gameArt !== false);
+};
+syncGameArt();
+preferences.store.subscribe(syncGameArt);
+
 const store = createBuildStore({ engine: createEngineClient({ spawn: spawnBrowserWorker }) });
+store.subscribe(({ engineInfo }) => {
+  if (engineInfo !== undefined) void art.getState().load(engineInfo.pobCommit);
+});
 store.getState().startEngine().catch(reportError);
 
 createRoot(root).render(
   <StrictMode>
     <BrowserRouter basename={import.meta.env.BASE_URL}>
       <BuildStoreProvider store={store}>
-        <App />
+        <ArtStoreProvider store={art}>
+          <App />
+        </ArtStoreProvider>
       </BuildStoreProvider>
     </BrowserRouter>
   </StrictMode>,

@@ -9,6 +9,8 @@
   "scripts": {
     "generate": "node scripts/build-tokens.ts && node scripts/build-fixture-data.ts",
     "fonts:fetch": "node scripts/fetch-fonts.ts",
+    "art:fetch": "node scripts/fetch-art.ts",
+    "art": "pnpm art:fetch && cargo xtask class-art",
     "tokens:build": "node scripts/build-tokens.ts",
     "tokens:contrast": "node ../../docs/design/ui/scripts/contrast.mjs --check ../../docs/design/ui/a11y-contrast.md",
     "dev": "pnpm generate && vite",
