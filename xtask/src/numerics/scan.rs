@@ -1,6 +1,7 @@
-//! Finds the numeric functions a Lua chunk uses: calls and references into `math` and `bit`, the
-//! global `tonumber` and PoB's 53-bit flag family, through local aliases. Locals are tracked per
-//! block, so a shadowing local hides an alias.
+//! Finds the numeric functions a Lua chunk uses: calls and references into `math` and `bit`,
+//! `string.format` (with the numeric conversions of its literal format strings), the globals
+//! `tonumber` and `tostring`, PoB's 53-bit flag family and PoB's rounding helpers, through local
+//! aliases. Locals are tracked per block, so a shadowing local hides an alias.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
@@ -8,10 +9,29 @@ use anyhow::{Context, Result, bail, ensure};
 
 use super::lexer::{Kind, Token};
 
-/// Library tables whose members are primitives.
-const NAMESPACES: &[&str] = &["math", "bit"];
+/// Library tables whose members can be primitives.
+const NAMESPACES: &[&str] = &["math", "bit", "string"];
+/// The members of `string` that are primitives; every member of `math` and `bit` is.
+const STRING_PRIMITIVES: &[&str] = &["string.format"];
 /// Global functions that are primitives.
-const GLOBALS: &[&str] = &["tonumber", "AND64", "OR64", "XOR64", "NOT64"];
+const GLOBALS: &[&str] = &["tonumber", "tostring", "AND64", "OR64", "XOR64", "NOT64"];
+/// PoB's numeric helpers in `Modules/Common.lua` (rounding, `ceil_b`/`floor_b`, `triangular`).
+/// A call to one is recorded like a primitive's and a global definition marks it `defined`, so
+/// the inventory lists their call counts and arities under `defined`; the scan fails if one is not
+/// defined. Their corpus belongs to the L0 helpers (PLAN M1-04).
+pub(crate) const HELPERS: &[&str] = &[
+    "round",
+    "floor",
+    "roundSymmetric",
+    "alwaysPositiveRound",
+    "floorSymmetric",
+    "ceilSymmetric",
+    "triangular",
+    "ceil_b",
+    "floor_b",
+];
+/// The `string.format` conversions that format a number.
+const NUMERIC_CONVERSIONS: &[u8] = b"diouxXeEfgGaAc";
 /// Library members that are values, not functions.
 const CONSTANTS: &[&str] = &["math.huge", "math.pi"];
 
@@ -31,8 +51,14 @@ pub(crate) struct Uses {
 pub(crate) struct Findings {
     /// Primitive functions by name (`math.floor`, `tonumber`).
     pub(crate) functions: BTreeMap<String, Uses>,
-    /// Namespace members the chunks define themselves; these are PoB helpers, not primitives.
+    /// Namespace members and [`HELPERS`] the chunks define themselves: PoB helpers, not
+    /// primitives.
     pub(crate) defined: BTreeSet<String>,
+    /// The numeric conversions of literal `string.format` formats, as written (`%.2f`), with
+    /// their occurrences.
+    pub(crate) formats: BTreeMap<String, u64>,
+    /// `string.format` calls whose format is not a literal.
+    pub(crate) dynamic_formats: u64,
 }
 
 /// Scans the tokens of one chunk into `findings`.
@@ -152,7 +178,10 @@ impl<'a> Scanner<'_, 'a> {
                 };
             }
         }
-        (NAMESPACES.contains(&name) || GLOBALS.contains(&name)).then(|| name.to_owned())
+        [NAMESPACES, GLOBALS, HELPERS]
+            .iter()
+            .any(|roots| roots.contains(&name))
+            .then(|| name.to_owned())
     }
 
     /// Resolves the reference `name(.member)*` at `at`: the path it names (if any) and the index
@@ -175,7 +204,12 @@ impl<'a> Scanner<'_, 'a> {
     }
 
     fn record(&mut self, path: &str, call: Option<(usize, bool)>) {
-        if CONSTANTS.contains(&path) {
+        let primitive = path.starts_with("math.")
+            || path.starts_with("bit.")
+            || [STRING_PRIMITIVES, GLOBALS, HELPERS]
+                .iter()
+                .any(|names| names.contains(&path));
+        if !primitive || CONSTANTS.contains(&path) {
             return;
         }
         let uses = self.findings.functions.entry(path.to_owned()).or_default();
@@ -260,7 +294,7 @@ impl<'a> Scanner<'_, 'a> {
             at = next + 1;
         }
         let continues = match self.kind(at) {
-            Some(Kind::Str) => true,
+            Some(Kind::Str(_)) => true,
             Some(Kind::Symbol(s)) => !matches!(s, ")" | "]" | "}" | ";" | "="),
             Some(Kind::Name(s)) => matches!(s, "and" | "or"),
             _ => false,
@@ -274,7 +308,7 @@ impl<'a> Scanner<'_, 'a> {
         self.at += 1;
         if self.name_at(self.at).is_some() {
             let (path, _) = self.reference(self.at);
-            if let Some(path) = path.filter(|p| p.contains('.')) {
+            if let Some(path) = path.filter(|p| p.contains('.') || HELPERS.contains(&p.as_str())) {
                 self.findings.defined.insert(path);
             }
             while self.name_at(self.at).is_some() || self.is(self.at, ".") || self.is(self.at, ":")
@@ -352,17 +386,65 @@ impl<'a> Scanner<'_, 'a> {
             );
         } else {
             let call = self.call_arity(next)?;
+            if path == "string.format" && call.is_some() {
+                self.format(next);
+            }
             self.record(&path, call);
         }
         self.at = next;
         Ok(())
     }
 
+    /// Records the numeric conversions of the `string.format` call starting at `at` if its format
+    /// is literal, and counts it as dynamic otherwise.
+    fn format(&mut self, at: usize) {
+        let pieces = match self.kind(at) {
+            Some(Kind::Str(raw)) => Some(vec![raw]),
+            Some(Kind::Symbol("(")) => self.literal_pieces(at + 1),
+            _ => None,
+        };
+        let Some(pieces) = pieces else {
+            self.findings.dynamic_formats += 1;
+            return;
+        };
+        for spec in pieces.into_iter().flat_map(numeric_specifiers) {
+            *self.findings.formats.entry(spec.to_owned()).or_default() += 1;
+        }
+    }
+
+    /// The string literals of an argument starting at `at` that joins string literals and
+    /// `colorCodes.<name>` (PoB's colour prefixes, which hold no `%`) with `..`, in order; `None`
+    /// for any other argument, which leaves the format dynamic. The literals are returned as
+    /// written, quotes included; a conversion split across two literals is not found.
+    fn literal_pieces(&self, mut at: usize) -> Option<Vec<&'a str>> {
+        let mut pieces = Vec::new();
+        loop {
+            match self.kind(at)? {
+                Kind::Str(raw) => {
+                    pieces.push(raw);
+                    at += 1;
+                }
+                Kind::Name("colorCodes")
+                    if self.is(at + 1, ".") && self.name_at(at + 2).is_some() =>
+                {
+                    at += 3;
+                }
+                _ => return None,
+            }
+            match self.kind(at)? {
+                Kind::Symbol("..") => at += 1,
+                Kind::Symbol("," | ")") => break,
+                _ => return None,
+            }
+        }
+        (!pieces.is_empty()).then_some(pieces)
+    }
+
     /// The argument count of a call starting at `at` and whether its last argument may expand,
     /// or `None` if no call starts there.
     fn call_arity(&self, at: usize) -> Result<Option<(usize, bool)>> {
         match self.kind(at) {
-            Some(Kind::Str | Kind::Symbol("{")) => Ok(Some((1, false))),
+            Some(Kind::Str(_) | Kind::Symbol("{")) => Ok(Some((1, false))),
             Some(Kind::Symbol("(")) => {
                 let close = self.matching(at)?;
                 if close == at + 1 {
@@ -397,7 +479,7 @@ impl<'a> Scanner<'_, 'a> {
         }
         let opener = match self.kind(last) {
             Some(Kind::Symbol(")" | "}")) => self.opening(last, start)?,
-            Some(Kind::Str) => last,
+            Some(Kind::Str(_)) => last,
             _ => return Ok(false),
         };
         Ok(opener > start
@@ -485,6 +567,38 @@ impl<'a> Scanner<'_, 'a> {
         self.at += 2;
         Ok(())
     }
+}
+
+/// The numeric conversions in a format string, as written: `%`, flags, width, precision and a
+/// conversion from [`NUMERIC_CONVERSIONS`]. `%%` and other conversions are skipped.
+fn numeric_specifiers(format: &str) -> Vec<&str> {
+    let bytes = format.as_bytes();
+    let at = |i: usize| bytes.get(i).copied().unwrap_or(0);
+    let mut specs = Vec::new();
+    let mut i = 0;
+    while let Some(offset) = format.get(i..).and_then(|rest| rest.find('%')) {
+        let start = i + offset;
+        let mut end = start + 1;
+        while b"-+ #0".contains(&at(end)) {
+            end += 1;
+        }
+        while at(end).is_ascii_digit() {
+            end += 1;
+        }
+        if at(end) == b'.' {
+            end += 1;
+            while at(end).is_ascii_digit() {
+                end += 1;
+            }
+        }
+        if NUMERIC_CONVERSIONS.contains(&at(end))
+            && let Some(spec) = format.get(start..=end)
+        {
+            specs.push(spec);
+        }
+        i = end + 1;
+    }
+    specs
 }
 
 #[cfg(test)]
@@ -577,7 +691,8 @@ mod tests {
     #[test]
     fn scan_chunk_names_in_comments_strings_fields_and_keys_are_not_references() {
         let findings = scan(
-            "-- math.floor(1)\nlocal s = 'math.ceil(1)'\nlocal t = { tonumber = 1, x = obj.tonumber }\nobj:tonumber()",
+            "-- math.floor(1)\nlocal s = 'math.ceil(1)'\nlocal t = { tonumber = 1, x = obj.tonumber }\n\
+             obj:tonumber()\nx = obj?.tonumber .. obj?:tostring() .. obj?[1]",
         );
         assert!(findings.functions.is_empty());
     }
@@ -586,6 +701,49 @@ mod tests {
     fn scan_chunk_lambda_body_is_scanned_like_any_expression() {
         let findings = scan("local t = { __index = |_, key| -> math.floor(key) }");
         assert_eq!(arities(&findings, "math.floor"), (1, vec![1], None));
+    }
+
+    #[test]
+    fn scan_chunk_literal_formats_give_their_numeric_conversions() {
+        let findings = scan(
+            "local s_format = string.format\n\
+             x = s_format(\"%d%% of %.2f\", a, b) .. s_format('%+d %s %02X', c, d, e)\n\
+             z = s_format(\"%d \"..colorCodes.GEM..\"%.1f\", a, b) .. s_format(colorCodes.X..[[%g]], c)\n\
+             y = string.format(fmt, v) .. s_format(\"^7\"..s, v) .. string.upper('%d')",
+        );
+        let formats: Vec<_> = findings
+            .formats
+            .iter()
+            .map(|(spec, n)| (spec.as_str(), *n))
+            .collect();
+        assert_eq!(
+            formats,
+            [
+                ("%+d", 1),
+                ("%.1f", 1),
+                ("%.2f", 1),
+                ("%02X", 1),
+                ("%d", 2),
+                ("%g", 1)
+            ]
+        );
+        assert_eq!(findings.dynamic_formats, 2);
+        assert_eq!(
+            arities(&findings, "string.format"),
+            (7, vec![2, 3, 4], None)
+        );
+        assert!(!findings.functions.contains_key("string.upper"));
+    }
+
+    #[test]
+    fn scan_chunk_helpers_are_defined_and_their_calls_counted() {
+        let findings = scan(
+            "function round(val, dec) return math.floor(val) end\n\
+             x = round(1.5) + round(2.5, 1) + tostring(3)",
+        );
+        assert!(findings.defined.contains("round"));
+        assert_eq!(arities(&findings, "round"), (2, vec![1, 2], None));
+        assert_eq!(arities(&findings, "tostring"), (1, vec![1], None));
     }
 
     #[test]

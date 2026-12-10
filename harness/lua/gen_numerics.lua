@@ -15,7 +15,8 @@
 -- Domains: math.* and the operators take any double. bit.* take integers within ±(2^51 - 1),
 -- where LuaJIT defines their results. AND64, OR64 and NOT64 take flag sets, integers in
 -- [0, 2^53). tonumber takes strings (alone or with a base in 2..36), doubles, nil and booleans.
--- math.pow and op.pow mostly take moderate powers (pow_spec).
+-- tostring takes doubles; string.format takes each inventoried conversion with a finite double
+-- (1,500 cases per conversion). math.pow and op.pow mostly take moderate powers (pow_spec).
 -- Every NaN argument is LuaJIT's canonical NaN; other NaN payloads cannot be held in a Lua number.
 
 require("boot")
@@ -360,6 +361,96 @@ local function pow_spec(name, fn)
 	return spec
 end
 
+-- Display values: decimals with up to 6 places, their rounding ties and their neighbours.
+local function display(rng)
+	local places = rng.below(7)
+	local x = (rng.below(2 ^ 21) + rng.pick({ 0, 0.5, 0.25 })) / 10 ^ places * rng.sign()
+	return nudge(x, rng.below(3) - 1)
+end
+
+-- Numbers as PoB formats them: any double, display values and integers.
+local function shown(rng)
+	local kind = rng.below(3)
+	if kind == 0 then
+		return float(rng)
+	elseif kind == 1 then
+		return display(rng)
+	end
+	return (rng.below(2 ^ 21) - 2 ^ 20) * rng.pick({ 1, 1, 1000, 1e6 })
+end
+
+-- PoB also passes a second argument, which tostring ignores.
+-- Behaviour reference: Modules/ItemTools.lua itemLib.applyRange § tostring of a rolled value @ 0ed218c5
+local tostring_spec = numeric("tostring", tostring, shown, FLOAT_EDGES, 1, 2)
+
+-- The numeric conversions PoB's literal formats use (numerics_inventory.toml [[format]]), with
+-- the values each is given: %X formats bytes and 32-bit words, %d finite numbers below
+-- 2^63 in magnitude (C leaves larger ones undefined), the rest any finite shown number.
+local FORMATS = { "%d", "%.f", "%.0f", "%.1f", "%.2f", "%.3f", "%.4f", "%g", "%02X", "%08X" }
+local FORMAT_CASES = 1500
+
+-- Whether `x` is in the domain of conversion `spec`: finite, and below 2^63 in magnitude for %d.
+local function formattable(spec, x)
+	local limit = spec == "%d" and 2 ^ 63 or huge
+	return x == x and x < limit and x > -limit
+end
+
+-- A value for conversion `spec`: a byte for %02X, a 32-bit word for %08X, and otherwise a shown
+-- number drawn until it is formattable.
+local function format_value(rng, spec)
+	if spec == "%02X" then
+		return rng.below(256)
+	elseif spec == "%08X" then
+		return rng.u32()
+	end
+	while true do
+		local x = shown(rng)
+		if formattable(spec, x) then
+			return x
+		end
+	end
+end
+
+local format_spec = {
+	name = "string.format",
+	fn = format,
+	cases = FORMAT_CASES * #FORMATS,
+	edges = function(add)
+		for _, spec in ipairs(FORMATS) do
+			if spec:sub(-1) == "X" then
+				for _, v in ipairs({ 0, 1, 15, 16, 255, 2 ^ 31, 2 ^ 32 - 1 }) do
+					add({ spec, v }, 2)
+				end
+			else
+				for _, v in ipairs(FLOAT_EDGES) do
+					if formattable(spec, v) then
+						add({ spec, v }, 2)
+					end
+				end
+			end
+		end
+	end,
+}
+
+do
+	local turn = 0
+	format_spec.random = function(rng)
+		turn = turn % #FORMATS + 1
+		local spec = FORMATS[turn]
+		return { spec, format_value(rng, spec) }, 2
+	end
+end
+
+-- math.log alone, and with the bases PoB passes (10, 2) or any positive base.
+local log_spec = numeric("math.log", math.log, float, FLOAT_EDGES, 1, 2)
+log_spec.random = function(rng)
+	local x = rng.below(4) == 0 and float(rng) or 10 ^ (24 * unit(rng) - 12)
+	if rng.below(2) == 0 then
+		return { x }, 1
+	end
+	return { x, rng.pick({ 10, 10, 2, float(rng), 10 ^ (6 * unit(rng) - 3) }) }, 2
+end
+
 local SPECS = {
 	numeric("math.abs", math.abs, float, FLOAT_EDGES, 1, 1),
 	numeric("math.ceil", math.ceil, float, FLOAT_EDGES, 1, 1),
@@ -367,6 +458,7 @@ local SPECS = {
 	numeric("math.max", math.max, float, FLOAT_EDGES, 1, 8),
 	numeric("math.min", math.min, float, FLOAT_EDGES, 1, 8),
 	numeric("math.modf", math.modf, float, FLOAT_EDGES, 1, 1),
+	log_spec,
 	pow_spec("math.pow", math.pow),
 	numeric("math.sqrt", math.sqrt, float, FLOAT_EDGES, 1, 1),
 	numeric("bit.band", bit.band, int, INT_EDGES, 1, 8),
@@ -377,6 +469,8 @@ local SPECS = {
 	numeric("bit.rshift", bit.rshift, int, INT_EDGES, 2, 2),
 	numeric("bit.tobit", bit.tobit, int, INT_EDGES, 1, 1),
 	tonumber_spec,
+	tostring_spec,
+	format_spec,
 	numeric("AND64", AND64, flags, FLAG_EDGES, 1, 8),
 	numeric("OR64", OR64, flags, FLAG_EDGES, 1, 8),
 	numeric("NOT64", NOT64, flags, FLAG_EDGES, 1, 1),
@@ -411,7 +505,7 @@ local function generate(spec)
 		lines[#lines + 1] = canon.encode(record)
 	end
 	spec.edges(add)
-	while #lines < CASES do
+	while #lines < (spec.cases or CASES) do
 		add(spec.random(rng))
 	end
 	return lines

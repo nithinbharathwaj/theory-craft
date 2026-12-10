@@ -8,10 +8,12 @@ use serde::Serialize;
 
 use super::corpus::Corpus;
 use super::operator::Operator;
-use super::scan::{Findings, Uses};
+use super::scan::{Findings, HELPERS, Uses};
 
 /// The fewest corpus cases per function or operator.
 const MIN_CASES: u64 = 10_000;
+/// The fewest `string.format` cases per inventoried conversion.
+const MIN_FORMAT_CASES: u64 = 1_000;
 
 /// The inventory of one scan: the numeric primitives PoB's sources use at the pin, which the
 /// corpus must cover. Serialised in field order, so the file is stable for `--check`.
@@ -23,14 +25,21 @@ pub(super) struct Inventory {
     pob_commit: String,
     /// The scanned sources, relative to PoB's `src/`, in scan order.
     files: Vec<String>,
-    /// Namespace members PoB defines itself (helpers, not primitives).
-    defined: Vec<String>,
+    /// `string.format` calls whose format is not a literal; their conversions are unknown.
+    dynamic_formats: u64,
     /// The primitive functions, by name.
     #[serde(rename = "function")]
     functions: Vec<FunctionEntry>,
     /// The arithmetic operators, by name.
     #[serde(rename = "operator")]
     operators: Vec<OperatorEntry>,
+    /// The numeric conversions of literal `string.format` formats, by specifier.
+    #[serde(rename = "format")]
+    formats: Vec<FormatEntry>,
+    /// Functions PoB defines itself: namespace members such as `math.average` and the rounding
+    /// helpers of `Modules/Common.lua`, whose corpus is PLAN M1-04's.
+    #[serde(rename = "defined")]
+    defined: Vec<FunctionEntry>,
 }
 
 /// A function: how often the sources refer to it, the argument counts of its calls, and the
@@ -62,6 +71,16 @@ pub(super) struct OperatorEntry {
     references: u64,
 }
 
+/// A numeric `string.format` conversion, as written in a literal format, and its occurrences.
+/// The corpus covers each one with its own `string.format` cases.
+#[derive(Debug, Serialize)]
+pub(super) struct FormatEntry {
+    /// The conversion with its flags, width and precision, such as `%.2f` or `%02X`.
+    specifier: String,
+    /// How many times it appears across all literal formats.
+    references: u64,
+}
+
 impl FunctionEntry {
     /// The entry for the function `name`, from what the scan found.
     fn new(name: String, uses: Uses) -> Self {
@@ -81,21 +100,45 @@ impl FunctionEntry {
 
 impl Inventory {
     /// Builds the inventory from the scan of `files` at `commit`. Functions the sources define
-    /// themselves go to `defined` instead of `function`.
+    /// themselves go to `defined` instead of `function`, with their uses.
+    ///
+    /// # Errors
+    ///
+    /// Fails if a helper of [`HELPERS`] is not defined in the sources.
     pub(super) fn new(
         commit: &str,
         files: Vec<String>,
         findings: Findings,
         operators: BTreeMap<Operator, u64>,
-    ) -> Self {
-        let Findings { functions, defined } = findings;
-        Self {
+    ) -> Result<Self> {
+        let Findings {
+            mut functions,
+            defined,
+            formats,
+            dynamic_formats,
+        } = findings;
+        let missing: Vec<_> = HELPERS
+            .iter()
+            .filter(|helper| !defined.contains(**helper))
+            .collect();
+        ensure!(
+            missing.is_empty(),
+            "helpers not defined in the sources: {missing:?}"
+        );
+        let defined = defined
+            .into_iter()
+            .map(|name| {
+                let uses = functions.remove(&name).unwrap_or_default();
+                FunctionEntry::new(name, uses)
+            })
+            .collect();
+        Ok(Self {
             schema: "numerics-inventory.v1",
             pob_commit: commit.to_owned(),
             files,
+            dynamic_formats,
             functions: functions
                 .into_iter()
-                .filter(|(name, _)| !defined.contains(name))
                 .map(|(name, uses)| FunctionEntry::new(name, uses))
                 .collect(),
             operators: operators
@@ -107,8 +150,15 @@ impl Inventory {
                     references,
                 })
                 .collect(),
-            defined: defined.into_iter().collect(),
-        }
+            formats: formats
+                .into_iter()
+                .map(|(specifier, references)| FormatEntry {
+                    specifier,
+                    references,
+                })
+                .collect(),
+            defined,
+        })
     }
 
     /// The file's text, with its generated-file header.
@@ -130,19 +180,25 @@ impl Inventory {
     /// The entry counts, for the command's output.
     pub(super) fn summary(&self) -> String {
         format!(
-            "{} functions, {} operators, {} defined",
+            "{} functions, {} operators, {} format conversions, {} defined",
             self.functions.len(),
             self.operators.len(),
+            self.formats.len(),
             self.defined.len()
         )
     }
 
     /// Fails unless every function has at least [`MIN_CASES`] cases, a case for each of its call
-    /// arities and one for its smallest open arity or more, and every operator has at least
-    /// [`MIN_CASES`] cases of its arity.
+    /// arities and one for its smallest open arity or more (except `string.format`, whose argument
+    /// count follows its format and is covered per conversion); every operator has at least
+    /// [`MIN_CASES`] cases of its arity; and every format conversion has at least
+    /// [`MIN_FORMAT_CASES`] `string.format` cases.
     pub(super) fn check(&self, corpus: &Corpus) -> Result<()> {
         let mut missing = Vec::new();
         let functions = self.functions.iter().map(|f| {
+            if f.name == "string.format" {
+                return (f.name.as_str(), Vec::new());
+            }
             let open = f.min_open_arity.map(|n| (n, usize::MAX));
             let exact = f.arities.iter().map(|n| (*n, *n));
             (f.name.as_str(), exact.chain(open).collect::<Vec<_>>())
@@ -163,6 +219,15 @@ impl Inventory {
                 }
             }
         }
+        for format in &self.formats {
+            let count = corpus.formats.get(&format.specifier).copied().unwrap_or(0);
+            if count < MIN_FORMAT_CASES {
+                missing.push(format!(
+                    "string.format {:?}: {count} cases, want at least {MIN_FORMAT_CASES}",
+                    format.specifier
+                ));
+            }
+        }
         ensure!(
             missing.is_empty(),
             "the corpus misses inventoried primitives:\n  {}",
@@ -181,7 +246,7 @@ mod tests {
             schema: "numerics-inventory.v1",
             pob_commit: String::new(),
             files: Vec::new(),
-            defined: Vec::new(),
+            dynamic_formats: 0,
             functions: vec![FunctionEntry {
                 name: "math.max".to_owned(),
                 references: 1,
@@ -194,12 +259,17 @@ mod tests {
                 arity: 1,
                 references: 1,
             }],
+            formats: vec![FormatEntry {
+                specifier: "%.2f".to_owned(),
+                references: 1,
+            }],
+            defined: Vec::new(),
         }
     }
 
     type Rows<'a> = &'a [(&'a str, usize, u64)];
 
-    fn corpus(rows: Rows<'_>) -> Corpus {
+    fn corpus(rows: Rows<'_>, format_cases: u64) -> Corpus {
         let mut corpus = Corpus::default();
         for (name, arity, count) in rows {
             corpus
@@ -208,25 +278,28 @@ mod tests {
                 .or_default()
                 .insert(*arity, *count);
         }
+        corpus.formats.insert("%.2f".to_owned(), format_cases);
         corpus
     }
 
+    const FULL: Rows<'static> = &[
+        ("math.max", 2, 5_000),
+        ("math.max", 8, 5_000),
+        ("op.unm", 1, 10_000),
+    ];
+
     #[test]
-    fn check_every_name_arity_and_case_count_covered_passes() {
-        let full = corpus(&[
-            ("math.max", 2, 5_000),
-            ("math.max", 8, 5_000),
-            ("op.unm", 1, 10_000),
-        ]);
-        assert!(inventory().check(&full).is_ok());
+    fn check_every_name_arity_conversion_and_case_count_covered_passes() {
+        assert!(inventory().check(&corpus(FULL, 1_000)).is_ok());
     }
 
     #[test]
     fn check_gaps_in_the_corpus_are_each_reported() {
-        let cases: [(&str, Rows<'_>, &str); 4] = [
+        let cases: [(&str, Rows<'_>, u64, &str); 5] = [
             (
                 "missing operator",
                 &[("math.max", 2, 5_000), ("math.max", 3, 5_000)],
+                1_000,
                 "op.unm: 0 cases",
             ),
             (
@@ -236,11 +309,13 @@ mod tests {
                     ("math.max", 3, 4_999),
                     ("op.unm", 1, 10_000),
                 ],
+                1_000,
                 "math.max: 9999 cases",
             ),
             (
                 "missing exact arity",
                 &[("math.max", 3, 10_000), ("op.unm", 1, 10_000)],
+                1_000,
                 "math.max: no case with 2 argument(s)",
             ),
             (
@@ -250,12 +325,76 @@ mod tests {
                     ("math.max", 2, 5_000),
                     ("op.unm", 1, 10_000),
                 ],
+                1_000,
                 "math.max: no case with 3 argument(s)",
             ),
+            (
+                "too few cases of a conversion",
+                FULL,
+                999,
+                "string.format \"%.2f\": 999 cases",
+            ),
         ];
-        for (why, rows, want) in cases {
-            let err = inventory().check(&corpus(rows)).unwrap_err().to_string();
+        for (why, rows, format_cases, want) in cases {
+            let err = inventory()
+                .check(&corpus(rows, format_cases))
+                .unwrap_err()
+                .to_string();
             assert!(err.contains(want), "{why}: {err}");
         }
+    }
+
+    #[test]
+    fn check_string_format_is_covered_by_conversion_not_by_argument_count() {
+        let mut inventory = inventory();
+        inventory.functions.push(FunctionEntry {
+            name: "string.format".to_owned(),
+            references: 1,
+            arities: vec![3],
+            min_open_arity: Some(5),
+        });
+        let mut rows = FULL.to_vec();
+        rows.push(("string.format", 2, 10_000));
+        assert!(inventory.check(&corpus(&rows, 1_000)).is_ok());
+    }
+
+    #[test]
+    fn new_helper_missing_from_the_sources_is_an_error() {
+        let err = Inventory::new("", Vec::new(), Findings::default(), BTreeMap::new())
+            .unwrap_err()
+            .to_string();
+        assert!(err.contains("round"), "{err}");
+    }
+
+    #[test]
+    fn new_defined_functions_move_to_their_own_section_with_their_uses() {
+        let mut findings = Findings {
+            defined: HELPERS.iter().map(|h| (*h).to_owned()).collect(),
+            ..Findings::default()
+        };
+        findings.functions.insert(
+            "round".to_owned(),
+            Uses {
+                references: 3,
+                ..Uses::default()
+            },
+        );
+        findings
+            .functions
+            .insert("math.floor".to_owned(), Uses::default());
+        let inventory = Inventory::new("", Vec::new(), findings, BTreeMap::new()).unwrap();
+        let functions: Vec<_> = inventory
+            .functions
+            .iter()
+            .map(|f| f.name.as_str())
+            .collect();
+        assert_eq!(functions, ["math.floor"]);
+        let round = inventory
+            .defined
+            .iter()
+            .find(|f| f.name == "round")
+            .unwrap();
+        assert_eq!(round.references, 3);
+        assert_eq!(inventory.defined.len(), HELPERS.len());
     }
 }

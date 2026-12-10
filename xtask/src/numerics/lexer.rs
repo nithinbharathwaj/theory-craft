@@ -17,14 +17,15 @@ pub(crate) enum Kind<'a> {
     Name(&'a str),
     /// A numeric literal.
     Number,
-    /// A quoted or long string literal.
-    Str,
+    /// A quoted or long string literal, as written: quotes or brackets and escapes included.
+    Str(&'a str),
     /// An operator or punctuation, longest match first.
     Symbol(&'a str),
 }
 
 /// Symbols, longest first so `...` wins over `..` and `.`. Besides Lua 5.1's, PoB's LuaJIT accepts
-/// compound assignments (`+=`) and short lambdas (`|a, b| -> expr`).
+/// compound assignments (`+=`) and short lambdas (`|a, b| -> expr`); its safe navigation
+/// (`a?.b`, `a?:m()`, `a?[k]`) lexes as a `?` symbol before the `.`, `:` or `[`.
 const SYMBOLS: &[&str] = &[
     "...", "..=", "..", "==", "~=", "<=", ">=", "::", "->", "+=", "-=", "*=", "/=", "%=", "^=",
     "+", "-", "*", "/", "%", "^", "#", "<", ">", "=", "(", ")", "{", "}", "[", "]", ";", ":", ",",
@@ -100,10 +101,13 @@ impl<'a> Lexer<'a> {
             Kind::Number
         } else if c == b'"' || c == b'\'' {
             self.skip_quoted(c)?;
-            Kind::Str
+            Kind::Str(self.src.get(start..self.pos).unwrap_or_default())
         } else if let Some(level) = self.long_bracket() {
             self.skip_long(level, line)?;
-            Kind::Str
+            Kind::Str(self.src.get(start..self.pos).unwrap_or_default())
+        } else if c == b'?' && matches!(self.peek(1), b'.' | b':' | b'[') {
+            self.bump(1);
+            Kind::Symbol("?")
         } else if let Some(symbol) = SYMBOLS.iter().find(|s| self.rest().starts_with(**s)) {
             self.bump(symbol.len());
             Kind::Symbol(symbol)
@@ -192,16 +196,16 @@ mod tests {
     }
 
     #[test]
-    fn tokenize_comments_and_strings_hide_their_text() {
+    fn tokenize_comments_are_dropped_and_strings_stay_whole() {
         let src = "a --[==[ math.floor ]] ]==] b -- math.ceil\n'x\\'math.abs' [[m_floor]] \"q\"";
         assert_eq!(
             kinds(src),
             [
                 Kind::Name("a"),
                 Kind::Name("b"),
-                Kind::Str,
-                Kind::Str,
-                Kind::Str
+                Kind::Str("'x\\'math.abs'"),
+                Kind::Str("[[m_floor]]"),
+                Kind::Str("\"q\"")
             ]
         );
     }
@@ -237,8 +241,32 @@ mod tests {
     }
 
     #[test]
+    fn tokenize_safe_navigation_is_a_question_mark_before_the_access() {
+        assert_eq!(
+            kinds("a?.b?[c]"),
+            [
+                Kind::Name("a"),
+                Kind::Symbol("?"),
+                Kind::Symbol("."),
+                Kind::Name("b"),
+                Kind::Symbol("?"),
+                Kind::Symbol("["),
+                Kind::Name("c"),
+                Kind::Symbol("]"),
+            ]
+        );
+    }
+
+    #[test]
     fn tokenize_unterminated_or_unknown_input_is_an_error() {
-        for src in ["'abc", "\"a\nb\"", "--[[ open", "[==[ x ]]", "a $ b"] {
+        for src in [
+            "'abc",
+            "\"a\nb\"",
+            "--[[ open",
+            "[==[ x ]]",
+            "a $ b",
+            "a ? b",
+        ] {
             assert!(tokenize(src).is_err(), "{src:?}");
         }
     }
