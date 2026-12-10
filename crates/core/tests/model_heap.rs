@@ -1,0 +1,76 @@
+//! `Modifier::heap_bytes` bounds the heap a mod owns: for every mod of the hand-made corpus, the
+//! bytes still live after building it, measured by a counting global allocator, are at most its
+//! bound.
+
+// Tests may unwrap and panic (docs/standards/rust.md); clippy does not see helpers as tests.
+#![allow(clippy::unwrap_used, clippy::panic)]
+
+use std::alloc::{GlobalAlloc, Layout, System};
+use std::cell::Cell;
+
+use tc_core::canon::{self, CanonKey, CanonValue};
+use tc_core::model::Modifier;
+
+const CORPUS: &str = include_str!("data/model_corpus.jsonl");
+
+thread_local! {
+    static LIVE: Cell<usize> = const { Cell::new(0) };
+}
+
+/// Counts the live heap bytes of each thread.
+struct Counting;
+
+fn count(grew: usize, shrank: usize) {
+    // Nothing to count while the thread tears down its locals.
+    let _ = LIVE.try_with(|live| live.set(live.get().saturating_add(grew).saturating_sub(shrank)));
+}
+
+// SAFETY: every method forwards to `System` with the caller's arguments unchanged, so `System`'s
+// guarantees are this allocator's; counting only touches a thread-local `Cell` that never
+// allocates.
+unsafe impl GlobalAlloc for Counting {
+    unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
+        // SAFETY: the caller upholds `alloc`'s contract for `layout`, which `System` takes as is.
+        let block = unsafe { System.alloc(layout) };
+        if !block.is_null() {
+            count(layout.size(), 0);
+        }
+        block
+    }
+
+    unsafe fn dealloc(&self, block: *mut u8, layout: Layout) {
+        // SAFETY: the caller passes a block this allocator, and so `System`, allocated with
+        // `layout`.
+        unsafe { System.dealloc(block, layout) };
+        count(0, layout.size());
+    }
+
+    unsafe fn realloc(&self, block: *mut u8, layout: Layout, new_size: usize) -> *mut u8 {
+        // SAFETY: the caller passes a block `System` allocated with `layout`, and a valid
+        // `new_size` for it.
+        let moved = unsafe { System.realloc(block, layout, new_size) };
+        if !moved.is_null() {
+            count(new_size, layout.size());
+        }
+        moved
+    }
+}
+
+#[global_allocator]
+static ALLOCATOR: Counting = Counting;
+
+#[test]
+fn heap_bytes_covers_what_building_each_corpus_mod_keeps() {
+    let key = CanonKey::Str("mod".to_owned());
+    for (at, line) in CORPUS.lines().enumerate() {
+        let CanonValue::Object(case) = canon::decode(line.as_bytes()).unwrap() else {
+            panic!("line {}: not an object", at + 1);
+        };
+        let canon = &case[&key];
+        let before = LIVE.with(Cell::get);
+        let modifier = Modifier::try_from(canon).unwrap();
+        let kept = LIVE.with(Cell::get) - before;
+        let bound = modifier.heap_bytes();
+        assert!(kept <= bound, "line {}: kept {kept} over {bound}", at + 1);
+    }
+}
