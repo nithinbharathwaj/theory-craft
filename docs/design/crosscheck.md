@@ -549,7 +549,8 @@ skill_id = "FireballPlayer"
   ```
 
   - `actors` holds `player` and `enemy`. The environment is a fresh
-    `calcs.initEnv(build, "MAIN")`, built after the golden outputs.
+    `calcs.initEnv(build, "MAIN")` of the build loaded from `build.xml` (§5.4), built after the
+    golden outputs.
   - This is the state **after `initEnv`**, for debugging setup and parsing; it is not the final
     state after `calcs.perform`. Minion ModDBs only exist after `perform`, so `mods.json` v1 has
     no `minion`.
@@ -579,8 +580,15 @@ Defined in §7.
   The framed stream (§2) allows no `.xml` output, so the container emits it as `build.xml.txt`
   and the host renames it when it copies the goldens.
 - **The `golden` script** (`cargo xtask harness run golden L4/<id>.toml`, argument type
-  `fixture`) builds one fixture and emits `build.xml.txt`, `golden.json` and `mods.json` under
-  `.cache/harness/golden/L4/<id>/`. Nothing it writes is committed directly.
+  `fixture`) builds one fixture, saves it as `build.xml`, loads that XML into a fresh build
+  through PoB's normal load path (`loadBuildFromXML`), and emits `build.xml.txt` and the loaded
+  build's `golden.json` and `mods.json` under `.cache/harness/golden/L4/<id>/`. Nothing it writes
+  is committed directly.
+- **The goldens describe the loaded build.** The engine's input is the committed `build.xml`, so
+  the oracle is given the same input: whatever a load changes is part of the goldens. Custom mods
+  move into the `Default` block (source `Custom:Default`), and the tree is allocated in the load's
+  order, which decides the order of tree mods (design note 0003 §3.3, §6). The `trace` script
+  traces the same loaded build (§7.1).
 - **Regeneration** (`cargo xtask crosscheck regen --level L4`) is a maintainer action. It runs the
   container producers `golden` and `trace` (step 1) and then the two host producers of §10:
   `cargo xtask crosscheck install --level L4` (steps 2 and 3) and `cargo xtask crosscheck manifest`
