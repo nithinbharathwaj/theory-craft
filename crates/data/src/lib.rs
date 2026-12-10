@@ -1,13 +1,24 @@
 //! Typed game data loaded from bytes, and `OracleModSource`.
 //!
-//! Calculates nothing, and does no I/O. A data directory such as `data/pob-0ed218c5/` lists its
-//! files in a [`Manifest`], each under a content-addressed name with its sha256 and record count
-//! (ADR-0002 §2, §5).
+//! Calculates nothing, and does no I/O: a caller reads or fetches the files of a data directory
+//! such as `data/pob-0ed218c5/` and hands their bytes to [`GameData::load`], on native and WASM
+//! alike. The directory's [`Manifest`] lists each file under a content-addressed name with its
+//! sha256 and record count, and the loader checks the bytes against it (ADR-0002 §2, §5).
+//!
+//! Each file holds canon documents (`docs/design/crosscheck.md` §3), one record per line. Classes
+//! load into typed values; the other tables stay canon values until a consumer needs them typed.
 
 #![deny(clippy::indexing_slicing)]
 
+mod class;
 mod error;
+mod game_data;
 mod manifest;
+mod node;
+mod read;
 
-pub use error::{Error, ManifestProblem};
+pub use class::{Ascendancy, Attributes, Class};
+pub use error::{Counted, Error, ManifestProblem, RecordProblem};
+pub use game_data::GameData;
 pub use manifest::{Counts, FileEntry, FileName, MAX_MANIFEST_BYTES, Manifest, SCHEMA};
+pub use node::NodeId;

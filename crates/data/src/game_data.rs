@@ -1,0 +1,403 @@
+//! Loading a whole data directory from bytes.
+
+use tc_core::canon::{self, CanonValue, TypedPath};
+
+use crate::class::Class;
+use crate::error::{Counted, Error, RecordProblem};
+use crate::manifest::{FileName, Manifest};
+use crate::read::{At, Problem};
+
+/// The game data of one PoB pin, loaded and checked against its manifest.
+#[derive(Clone, Debug)]
+pub struct GameData {
+    manifest: Manifest,
+    constants: CanonValue,
+    enums: CanonValue,
+    high_precision_mods: CanonValue,
+    tree: CanonValue,
+    classes: Box<[Class]>,
+}
+
+impl GameData {
+    /// Loads a data directory: the bytes of its `manifest.json`, and `file`, which gives the
+    /// bytes of each file the manifest lists by its path, or `None` if it has none.
+    ///
+    /// Every file must have the sha256 and record count the manifest lists, and the classes and
+    /// nodes must number what the manifest counts.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::ManifestSyntax`] and [`Error::Manifest`] for the manifest,
+    /// [`Error::MissingFile`] when `file` gives no bytes, [`Error::Digest`] and
+    /// [`Error::Records`] when the bytes do not match the manifest, [`Error::Record`] for a
+    /// record that does not hold what its file must, and [`Error::Count`].
+    pub fn load<'a>(
+        manifest: &[u8],
+        file: impl Fn(&str) -> Option<&'a [u8]>,
+    ) -> Result<Self, Error> {
+        let manifest = Manifest::parse(manifest)?;
+        let single = |name| single_record(&manifest, name, &file);
+        let (constants, enums) = (single(FileName::Constants)?, single(FileName::Enums)?);
+        let high_precision_mods = single(FileName::HighPrecisionMods)?;
+        let tree = single(FileName::Tree)?;
+        let classes = Class::read_all(&At::root(&single(FileName::Classes)?))
+            .map_err(in_record(FileName::Classes, 1))?;
+        let nodes = records(&manifest, FileName::Nodes, &file)?;
+        let counts = [
+            (Counted::Classes, classes.len(), manifest.counts.classes),
+            (Counted::Nodes, nodes.len(), manifest.counts.nodes),
+        ];
+        for (counted, found, listed) in counts {
+            if found != listed {
+                return Err(Error::Count {
+                    counted,
+                    found,
+                    listed,
+                });
+            }
+        }
+        Ok(Self {
+            manifest,
+            constants,
+            enums,
+            high_precision_mods,
+            tree,
+            classes,
+        })
+    }
+
+    /// The manifest the data was checked against.
+    #[must_use]
+    pub fn manifest(&self) -> &Manifest {
+        &self.manifest
+    }
+
+    /// `data.misc` and the other tables of PoB's `Data/Misc.lua`, as dumped.
+    #[must_use]
+    pub fn constants(&self) -> &CanonValue {
+        &self.constants
+    }
+
+    /// PoB's `ModFlag`, `KeywordFlag` and `SkillType` tables, as dumped.
+    #[must_use]
+    pub fn enums(&self) -> &CanonValue {
+        &self.enums
+    }
+
+    /// PoB's `highPrecisionMods` and `defaultHighPrecision`, as dumped.
+    #[must_use]
+    pub fn high_precision_mods(&self) -> &CanonValue {
+        &self.high_precision_mods
+    }
+
+    /// The passive tree's bounds, constants, groups and jewel slots, as dumped.
+    #[must_use]
+    pub fn tree(&self) -> &CanonValue {
+        &self.tree
+    }
+
+    /// Every class, in id order.
+    #[must_use]
+    pub fn classes(&self) -> &[Class] {
+        &self.classes
+    }
+}
+
+/// Places a record problem in record `record` (one-based) of `file`.
+fn in_record(file: FileName, record: usize) -> impl FnOnce(Problem) -> Error {
+    move |Problem { path, problem }| Error::Record {
+        file,
+        record,
+        path,
+        problem,
+    }
+}
+
+/// The records of `name`, after its bytes match the manifest's sha256 and record count.
+fn records<'a>(
+    manifest: &Manifest,
+    name: FileName,
+    file: &impl Fn(&str) -> Option<&'a [u8]>,
+) -> Result<Vec<CanonValue>, Error> {
+    let entry = manifest
+        .file(name)
+        .ok_or(Error::MissingFile { file: name })?;
+    let bytes = file(&entry.path).ok_or(Error::MissingFile { file: name })?;
+    if !entry.matches(bytes) {
+        return Err(Error::Digest { file: name });
+    }
+    let body = bytes.strip_suffix(b"\n").unwrap_or(bytes);
+    let lines: Vec<&[u8]> = if body.is_empty() {
+        Vec::new()
+    } else {
+        body.split(|byte| *byte == b'\n').collect()
+    };
+    if lines.len() != entry.records {
+        return Err(Error::Records {
+            file: name,
+            found: lines.len(),
+            listed: entry.records,
+        });
+    }
+    (1..)
+        .zip(lines)
+        .map(|(record, line)| {
+            canon::decode(line).map_err(|err| Error::Record {
+                file: name,
+                record,
+                path: TypedPath::default(),
+                problem: RecordProblem::Canon(err),
+            })
+        })
+        .collect()
+}
+
+/// The one record of `name`.
+fn single_record<'a>(
+    manifest: &Manifest,
+    name: FileName,
+    file: &impl Fn(&str) -> Option<&'a [u8]>,
+) -> Result<CanonValue, Error> {
+    let [record] = <[CanonValue; 1]>::try_from(records(manifest, name, file)?).map_err(|all| {
+        Error::Records {
+            file: name,
+            found: all.len(),
+            listed: 1,
+        }
+    })?;
+    Ok(record)
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::BTreeMap;
+
+    use super::*;
+    use crate::manifest::{Counts, FileEntry, SCHEMA};
+
+    const CLASSES: &str = r##"{"classes":[{"ascendancies":{"#0":{"name":"None"}},"base_dex":7,"base_int":7,"base_str":15,"integerId":1,"name":"Warrior","startNodeId":1}]}"##;
+    const NODES: &str = r#"{"id":1,"linkedId":[2],"modList":{"$t":"empty"},"sd":{"$t":"empty"},"tree":{"name":"Warrior"},"type":"ClassStart"}
+{"id":2,"linkedId":[1],"modList":{"$t":"empty"},"sd":["+5 to Strength"],"tree":{"name":"Strength"},"type":"Normal"}"#;
+
+    struct Fixture {
+        files: BTreeMap<FileName, String>,
+        counts: Counts,
+    }
+
+    impl Fixture {
+        fn new() -> Self {
+            let files = BTreeMap::from([
+                (FileName::Constants, r#"{"a":1}"#),
+                (FileName::Enums, r#"{"ModFlag":{"Attack":1}}"#),
+                (FileName::Classes, CLASSES),
+                (FileName::HighPrecisionMods, r#"{"defaultHighPrecision":1}"#),
+                (FileName::Tree, r#"{"treeVersion":"0_5"}"#),
+                (FileName::Nodes, NODES),
+            ]);
+            Self {
+                files: files
+                    .into_iter()
+                    .map(|(name, text)| (name, text.to_owned()))
+                    .collect(),
+                counts: Counts {
+                    classes: 1,
+                    nodes: 2,
+                },
+            }
+        }
+
+        fn edit(mut self, name: FileName, from: &str, to: &str) -> Self {
+            let text = self.files.get_mut(&name).unwrap();
+            assert!(text.contains(from), "{from} not in {name}");
+            *text = text.replacen(from, to, 1);
+            self
+        }
+
+        fn bytes(&self, name: FileName) -> Vec<u8> {
+            format!("{}\n", self.files[&name]).into_bytes()
+        }
+
+        fn manifest(&self) -> Manifest {
+            let entry =
+                |name| FileEntry::new(name, &self.bytes(name), self.files[&name].lines().count());
+            Manifest {
+                schema: SCHEMA.to_owned(),
+                pob_commit: "0ed218c5".to_owned(),
+                pob_image: "image@sha256:00".to_owned(),
+                tree_version: "0_5".to_owned(),
+                counts: self.counts,
+                files: FileName::ALL.map(entry).to_vec(),
+            }
+        }
+
+        fn load(&self) -> Result<GameData, Error> {
+            self.load_with(&self.manifest(), None)
+        }
+
+        /// Loads with `manifest`, giving no bytes for the file `missing`.
+        fn load_with(
+            &self,
+            manifest: &Manifest,
+            missing: Option<FileName>,
+        ) -> Result<GameData, Error> {
+            let files: BTreeMap<String, Vec<u8>> = manifest
+                .files
+                .iter()
+                .filter(|entry| Some(entry.name) != missing)
+                .map(|entry| (entry.path.clone(), self.bytes(entry.name)))
+                .collect();
+            GameData::load(manifest.to_json().as_bytes(), |path| {
+                files.get(path).map(Vec::as_slice)
+            })
+        }
+    }
+
+    #[test]
+    fn load_fixture_gives_every_table() {
+        let fixture = Fixture::new();
+        let data = fixture.load().unwrap();
+        assert_eq!(data.manifest(), &fixture.manifest());
+        assert_eq!(
+            data.classes()
+                .iter()
+                .map(|class| &*class.name)
+                .collect::<Vec<_>>(),
+            ["Warrior"]
+        );
+        let tables = [
+            (data.constants(), FileName::Constants),
+            (data.enums(), FileName::Enums),
+            (data.high_precision_mods(), FileName::HighPrecisionMods),
+            (data.tree(), FileName::Tree),
+        ];
+        for (table, name) in tables {
+            assert_eq!(
+                table,
+                &canon::decode(fixture.files[&name].as_bytes()).unwrap(),
+                "{name}"
+            );
+        }
+    }
+
+    #[test]
+    fn load_file_without_bytes_is_missing() {
+        let fixture = Fixture::new();
+        let err = fixture
+            .load_with(&fixture.manifest(), Some(FileName::Tree))
+            .unwrap_err();
+        assert!(
+            matches!(
+                err,
+                Error::MissingFile {
+                    file: FileName::Tree
+                }
+            ),
+            "{err}"
+        );
+    }
+
+    #[test]
+    fn load_bytes_unlike_the_manifest_are_an_error() {
+        let fixture = Fixture::new();
+        let edited = Fixture::new().edit(FileName::Enums, "1", "2");
+        let err = edited.load_with(&fixture.manifest(), None).unwrap_err();
+        assert!(
+            matches!(
+                err,
+                Error::Digest {
+                    file: FileName::Enums
+                }
+            ),
+            "{err}"
+        );
+        let mut manifest = fixture.manifest();
+        manifest.files[5].records = 3;
+        let err = fixture.load_with(&manifest, None).unwrap_err();
+        assert!(
+            matches!(
+                err,
+                Error::Records {
+                    file: FileName::Nodes,
+                    found: 2,
+                    listed: 3
+                }
+            ),
+            "{err}"
+        );
+        let doubled = Fixture::new().edit(FileName::Tree, "}", "}\n{\"a\":1}");
+        let err = doubled.load().unwrap_err();
+        assert!(
+            matches!(
+                err,
+                Error::Records {
+                    file: FileName::Tree,
+                    found: 2,
+                    listed: 1
+                }
+            ),
+            "{err}"
+        );
+    }
+
+    #[test]
+    fn load_records_that_do_not_hold_their_file_are_errors_in_their_record() {
+        use FileName::{Classes, Constants};
+        let cases = [
+            (Constants, r#"{"a":1}"#, r#"{"a":[]}"#, "1  not canon"),
+            (
+                Classes,
+                r#""base_str":15,"#,
+                "",
+                "1 /classes/#1/base_str missing field",
+            ),
+        ];
+        for (name, from, to, want) in cases {
+            let err = Fixture::new().edit(name, from, to).load().unwrap_err();
+            let Error::Record {
+                file,
+                record,
+                path,
+                problem,
+            } = &err
+            else {
+                panic!("{to}: {err}");
+            };
+            assert_eq!(*file, name, "{to}");
+            assert_eq!(format!("{record} {path} {problem}"), want, "{to}");
+        }
+    }
+
+    #[test]
+    fn load_counts_unlike_the_manifest_are_an_error() {
+        let mut fixture = Fixture::new();
+        fixture.counts.nodes = 3;
+        let err = fixture.load().unwrap_err();
+        assert!(
+            matches!(
+                err,
+                Error::Count {
+                    counted: Counted::Nodes,
+                    found: 2,
+                    listed: 3
+                }
+            ),
+            "{err}"
+        );
+        fixture.counts = Counts {
+            classes: 0,
+            nodes: 2,
+        };
+        let err = fixture.load().unwrap_err();
+        assert!(
+            matches!(
+                err,
+                Error::Count {
+                    counted: Counted::Classes,
+                    found: 1,
+                    listed: 0
+                }
+            ),
+            "{err}"
+        );
+    }
+}
