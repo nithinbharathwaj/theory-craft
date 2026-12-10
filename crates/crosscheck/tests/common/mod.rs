@@ -9,10 +9,13 @@ use std::collections::BTreeMap;
 
 use tc_core::canon::TypedPath;
 use tc_crosscheck::attribution::{
-    self, Attribution, CheckpointMap, FixtureRun, Instance, Owners, Trace,
+    self, Attribution, CheckpointMap, FixtureRun, Instance, Owners, Trace, Unscored,
 };
-use tc_crosscheck::records::Actor;
-use tc_crosscheck::tolerance::{Level, Tolerance};
+use tc_crosscheck::baseline::{self, PrKind, Ratchet, Runs};
+use tc_crosscheck::inventory::{InventoryDiff, ItemChange, ItemRef, Selection};
+use tc_crosscheck::records::{Actor, Mode, RecordKey, Records, Status};
+use tc_crosscheck::report::Attributions;
+use tc_crosscheck::tolerance::{ConfigErrorKind, Level, Tolerance};
 
 /// A reliable setup boundary, a reliable attribute boundary PoB passes twice, and a coupled
 /// defence boundary.
@@ -186,4 +189,120 @@ impl Run<'_> {
         };
         attribution::attribute(&self.map, &tolerance(), &owners(), &run).unwrap()
     }
+}
+
+/// A record key from its five written fields.
+pub fn key(item: &str, assertion: &str) -> RecordKey {
+    RecordKey {
+        mode: Mode::Oracle,
+        level: tc_crosscheck::records::Level::L4,
+        item: item.parse().unwrap(),
+        actor: Actor::Player,
+        assertion: assertion.parse().unwrap(),
+    }
+}
+
+pub fn records(pairs: &[(&str, &str, Status)]) -> Records {
+    let mut records = Records::default();
+    for (item, assertion, status) in pairs {
+        records.insert(key(item, assertion), *status).unwrap();
+    }
+    records
+}
+
+pub fn item(id: &str) -> ItemRef {
+    ItemRef {
+        level: tc_crosscheck::records::Level::L4,
+        id: id.parse().unwrap(),
+    }
+}
+
+/// The fixture whose id is hostile to markdown.
+pub const HOSTILE: &str = "evil`|<b>@user";
+
+/// The `proposed` run of [`scenario`]: what the pull request's engine scores now.
+pub fn proposed() -> Records {
+    use Status::{Fail, Missing, Pass};
+    records(&[
+        ("fx-a", "/FireResist", Pass),
+        ("fx-a", "/Life", Fail),
+        ("fx-a", "/MainHand/Speed", Fail),
+        ("fx-a", "/Str", Fail),
+        ("fx-b", "/Life", Pass),
+        ("fx-b", "/Mana", Pass),
+        ("fx-b", "dispatch", Fail),
+        (HOSTILE, "/Life", Missing),
+    ])
+}
+
+/// A pull request that regresses `/Life` and `/Str` of `fx-a`, improves `/FireResist`, adds a
+/// passing `/Mana` record to `fx-b` and adds the fixture [`HOSTILE`], with a stale baseline and
+/// no approvals. `fx-a`'s second attribute pass diverges first; `fx-b` diverges the same way
+/// under an invalid trace, with one path the tolerance cannot score.
+pub fn scenario() -> (Ratchet, Attributions) {
+    use Status::{Fail, Pass};
+    let base = records(&[
+        ("fx-a", "/FireResist", Fail),
+        ("fx-a", "/Life", Pass),
+        ("fx-a", "/MainHand/Speed", Fail),
+        ("fx-a", "/Str", Pass),
+        ("fx-b", "/Life", Pass),
+        ("fx-b", "dispatch", Fail),
+    ]);
+    let proposed = proposed();
+    let mut regression = Records::default();
+    for (key, status) in proposed
+        .iter()
+        .filter(|(key, _)| key.item.as_str() != HOSTILE)
+    {
+        regression.insert(key.clone(), status).unwrap();
+    }
+    let selection = Selection::Twice {
+        regression: vec![item("fx-a"), item("fx-b")],
+        proposed: vec![item("fx-a"), item("fx-b"), item(HOSTILE)],
+    };
+    let diff = InventoryDiff {
+        items: BTreeMap::from([(item(HOSTILE), ItemChange::Added)]),
+        ..InventoryDiff::default()
+    };
+    let committed: BTreeMap<String, Vec<u8>> = baseline::files(&base)
+        .into_iter()
+        .map(|(path, text)| (path, text.into_bytes()))
+        .collect();
+    let named = Runs::Twice {
+        regression,
+        proposed,
+    };
+    let ratchet = Ratchet::evaluate(
+        &base,
+        &selection,
+        &named,
+        diff,
+        &committed,
+        PrKind::Ordinary,
+    )
+    .unwrap();
+    let ours = BTreeMap::from([
+        (2, r#"{"/Str":20}"#),
+        (3, r#"{"/FireResist":-50,"/Life":119,"/Str":20}"#),
+    ]);
+    let (pob, mine) = runs(POB, &ours);
+    let fx_a = attribute(&pob, &mine, &["/Life", "/MainHand/Speed", "/Str"]);
+    let untrusted = Run {
+        map: map(),
+        trace: Trace::Invalid,
+        actors: &[Actor::Player],
+        failing: Vec::new(),
+    };
+    let mut fx_b = untrusted.attribute(&pob, &mine);
+    fx_b.unscored.push(Unscored {
+        ours: mine[0].key.clone(),
+        path: paths(&["/Str"]).remove(0),
+        kind: ConfigErrorKind::AmbiguousOverride,
+    });
+    let attributions = BTreeMap::from([
+        ((Mode::Oracle, item("fx-a")), fx_a),
+        ((Mode::Oracle, item("fx-b")), fx_b),
+    ]);
+    (ratchet, attributions)
 }
