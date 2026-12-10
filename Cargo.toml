@@ -28,6 +28,7 @@ sha2 = "0.11"
 tempfile = "3"
 thiserror = "2"
 toml = "1"
+yaml-rust2 = { version = "0.13", default-features = false }
 
 # Lint levels per docs/standards/rust.md. `indexing_slicing` is denied in the WASM-reachable
 # crates by a crate-level attribute, because a crate cannot extend the workspace lint table.
