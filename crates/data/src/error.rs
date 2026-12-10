@@ -1,10 +1,14 @@
 //! The crate's error type.
 
+use std::fmt;
+
+use tc_core::canon::TypedPath;
+
 use crate::manifest::FileName;
 
 /// Why game data did not load.
 ///
-/// No variant carries data text.
+/// No variant carries data text: a problem is named by file, record and typed path.
 #[derive(Debug, thiserror::Error)]
 #[non_exhaustive]
 pub enum Error {
@@ -22,6 +26,50 @@ pub enum Error {
     /// The manifest parses but breaks a rule of its schema.
     #[error("manifest is invalid: {0}")]
     Manifest(ManifestProblem),
+    /// No bytes were given for a file the manifest lists.
+    #[error("{file} file is missing")]
+    MissingFile {
+        /// The missing file.
+        file: FileName,
+    },
+    /// A file's bytes do not have the sha256 the manifest lists.
+    #[error("{file} file does not match its sha256")]
+    Digest {
+        /// The file whose bytes differ.
+        file: FileName,
+    },
+    /// A file holds another number of records than the manifest lists.
+    #[error("{file} file has {found} records; the manifest lists {listed}")]
+    Records {
+        /// The file.
+        file: FileName,
+        /// Records in the file.
+        found: usize,
+        /// Records in the manifest.
+        listed: usize,
+    },
+    /// A record does not hold what its file must.
+    #[error("{file} record {record} at \"{path}\": {problem}")]
+    Record {
+        /// The file.
+        file: FileName,
+        /// The one-based record (line) number.
+        record: usize,
+        /// Where in the record the problem is; empty for the whole record.
+        path: TypedPath,
+        /// What is wrong there.
+        problem: RecordProblem,
+    },
+    /// The data holds another number of items than the manifest counts.
+    #[error("data has {found} {counted}; the manifest counts {listed}")]
+    Count {
+        /// What was counted.
+        counted: Counted,
+        /// Items in the data.
+        found: usize,
+        /// Items in the manifest.
+        listed: usize,
+    },
 }
 
 /// The schema rule a manifest breaks.
@@ -41,4 +89,38 @@ pub enum ManifestProblem {
         /// The file.
         file: FileName,
     },
+}
+
+/// What is wrong in a record.
+#[derive(Debug, thiserror::Error)]
+#[non_exhaustive]
+pub enum RecordProblem {
+    /// The record is not a canon document (crosscheck.md §3).
+    #[error("not canon")]
+    Canon(#[source] tc_core::Error),
+    /// A required field is absent.
+    #[error("missing field")]
+    MissingField,
+    /// A field holds the wrong kind of value.
+    #[error("wrong value type")]
+    WrongType,
+}
+
+/// An item count of [`Counts`](crate::Counts).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum Counted {
+    /// Character classes.
+    Classes,
+    /// Passive tree nodes.
+    Nodes,
+}
+
+impl fmt::Display for Counted {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            Self::Classes => "classes",
+            Self::Nodes => "nodes",
+        })
+    }
 }
