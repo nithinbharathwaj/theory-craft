@@ -83,8 +83,14 @@ pub fn generate(
     // The dump manifest's schema names only the node mod paths; the config defaults' are
     // tc-data's.
     let mut mod_paths = dump.mod_paths.clone();
+    let group = FileName::ConfigDefaults.stem();
+    if mod_paths.contains_key(group) {
+        return Err(Error::ModPathGroupReserved {
+            group: group.to_owned(),
+        });
+    }
     mod_paths.insert(
-        FileName::ConfigDefaults.stem().to_owned(),
+        group.to_owned(),
         CONFIG_DEFAULTS_MOD_PATHS.map(str::to_owned).to_vec(),
     );
     let mut check = ModCheck::new(&mod_paths);
@@ -425,6 +431,13 @@ mod tests {
         let err = edited(MANIFEST, r#""/keystoneMod","#, "").unwrap_err();
         assert!(
             matches!(&err, Error::LoadedModPathMissing { glob } if glob == "/keystoneMod"),
+            "{err:?}"
+        );
+        let nodes = format!(r#"{{"nodes":{paths}}}"#);
+        let both = format!(r#"{{"config_defaults":["/player/*"],"nodes":{paths}}}"#);
+        let err = edited(MANIFEST, &nodes, &both).unwrap_err();
+        assert!(
+            matches!(&err, Error::ModPathGroupReserved { group } if group == "config_defaults"),
             "{err:?}"
         );
     }

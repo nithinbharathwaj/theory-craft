@@ -11,6 +11,7 @@ use std::fmt;
 
 use tc_build::{Element, Node as XmlNode};
 use tc_core::ModSource;
+use tc_core::calc::pob_math::lua::{Scalar, tonumber};
 use tc_core::model::{ModKind, ModName, Modifier, Tag, TagKind, VarId, VarSet};
 use tc_data::NodeKind;
 
@@ -205,6 +206,11 @@ fn set_weapon_set(modifier: &mut Modifier, mode: Option<u8>) {
     modifier.tags = tags.into();
 }
 
+/// Lua's `tonumber` on an optional attribute: `None` where Lua gives nil.
+fn lua_number(text: Option<&str>) -> Option<f64> {
+    text.and_then(|text| tonumber(Scalar::String(text.as_bytes())))
+}
+
 /// The value of `element`'s attribute `name`.
 fn attr<'e>(element: &'e Element, name: &str) -> Option<&'e str> {
     element
@@ -221,7 +227,7 @@ fn weapon_set(items: Option<&Element>) -> u8 {
         return 1;
     };
     let second = |element: &Element| attr(element, "useSecondWeaponSet") == Some("true");
-    let id = |element: &Element| attr(element, "id").and_then(|id| id.trim().parse::<f64>().ok());
+    let id = |element: &Element| lua_number(attr(element, "id"));
     let sets: Vec<&Element> = items
         .children
         .iter()
@@ -230,9 +236,7 @@ fn weapon_set(items: Option<&Element>) -> u8 {
             _ => None,
         })
         .collect();
-    let active = attr(items, "activeItemSet")
-        .and_then(|id| id.trim().parse::<f64>().ok())
-        .unwrap_or(1.0);
+    let active = lua_number(attr(items, "activeItemSet")).unwrap_or(1.0);
     let by_id = |wanted: f64| {
         sets.iter()
             .rev()

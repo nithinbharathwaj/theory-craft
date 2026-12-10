@@ -200,15 +200,18 @@ impl NodeOptions {
         };
         let tree_options = tree.opt_field("options")?;
         let Ok(named) = options.entries() else {
+            let items = options.items()?;
             let ids = match &tree_options {
                 Some(list) => list.list(|option| option_id(Some(option)))?,
-                None => Box::default(),
+                None => vec![None; items.len()].into(),
             };
-            let choices = options
-                .items()?
+            if ids.len() != items.len() {
+                return options.fail(RecordProblem::OptionCount);
+            }
+            let choices = items
                 .iter()
-                .enumerate()
-                .map(|(index, option)| NodeOption::read(option, ids.get(index).copied().flatten()))
+                .zip(ids)
+                .map(|(option, id)| NodeOption::read(option, id))
                 .collect::<Result<_, _>>()?;
             return Ok(Self::Choices(choices));
         };
@@ -340,6 +343,13 @@ mod tests {
         };
         let ids: Vec<_> = options.iter().map(|option| option.id).collect();
         assert_eq!(ids, [Some(NodeId::new(7)), None]);
+        let short = r#"{"name":"Iron Reflexes","options":[{"id":7}]}"#;
+        let text = record(&choices).replace(r#"{"name":"Iron Reflexes"}"#, short);
+        let Problem { path, problem } = read(&text).unwrap_err();
+        assert_eq!(
+            format!("{path} {problem}"),
+            "/options option count differs from the tree's"
+        );
         let named = format!(r#""options":{{"Lich":{{"modList":{EMPTY},"sd":{EMPTY}}}}},"#);
         let tree = r#"{"name":"Iron Reflexes","options":{"Lich":{"id":25740}}}"#;
         let text = record(&named).replace(r#"{"name":"Iron Reflexes"}"#, tree);
