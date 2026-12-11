@@ -16,6 +16,7 @@ const RESULT: CalcResult = {
 };
 const BUILD: BuildText = { format: "code", text: "eJw" };
 const TIMEOUT_MS = 1_000;
+const LOAD_TIMEOUT_MS = 5_000;
 
 type Calculate = (build: BuildText) => Promise<Reply<CalcResult> | Record<string, unknown>>;
 type Load = (attempt: number) => Promise<Reply<EngineInfo> | Record<string, unknown>>;
@@ -230,7 +231,7 @@ describe("createEngineClient", () => {
     });
 
     it.each<[string, (worker: FakeWorker | undefined) => Promise<unknown>, string]>([
-      ["times out", () => vi.advanceTimersByTimeAsync(TIMEOUT_MS), "timeout"],
+      ["times out", () => vi.advanceTimersByTimeAsync(LOAD_TIMEOUT_MS), "load-timeout"],
       [
         "crashes",
         (worker) => {
@@ -249,7 +250,11 @@ describe("createEngineClient", () => {
         [answers({ ok: true, value: RESULT })],
         [stalls, loadsInfo],
       );
-      client = createEngineClient({ spawn, timeoutMs: TIMEOUT_MS });
+      client = createEngineClient({
+        spawn,
+        timeoutMs: TIMEOUT_MS,
+        loadTimeoutMs: LOAD_TIMEOUT_MS,
+      });
 
       const pending = failure(client.load());
       await reached.promise;
@@ -262,6 +267,46 @@ describe("createEngineClient", () => {
         [1, true],
         [1, false],
       ]);
+    });
+
+    it("a load slower than the calculation timeout but inside its own timeout succeeds", async () => {
+      const reply = deferred<Reply<EngineInfo>>();
+      const { workers, spawn } = harness(
+        [answers({ ok: true, value: RESULT })],
+        [() => reply.promise],
+      );
+      client = createEngineClient({
+        spawn,
+        timeoutMs: TIMEOUT_MS,
+        loadTimeoutMs: LOAD_TIMEOUT_MS,
+      });
+
+      const pending = client.calculate(BUILD);
+      await vi.advanceTimersByTimeAsync(LOAD_TIMEOUT_MS - 1);
+      reply.resolve({ ok: true, value: INFO });
+
+      await expect(pending).resolves.toEqual(RESULT);
+      expect(client.restarts).toBe(0);
+      expect(workers.map((w) => w.terminated)).toEqual([false]);
+    });
+
+    it("a load past its timeout reports the engine data failure copy", async () => {
+      const { spawn } = harness(
+        [answers({ ok: true, value: RESULT })],
+        [() => new Promise(() => undefined)],
+      );
+      client = createEngineClient({
+        spawn,
+        timeoutMs: TIMEOUT_MS,
+        loadTimeoutMs: LOAD_TIMEOUT_MS,
+      });
+
+      const pending = failure(client.calculate(BUILD));
+      await vi.advanceTimersByTimeAsync(LOAD_TIMEOUT_MS);
+      const err = await pending;
+
+      expect(err.failure).toEqual({ source: "worker", kind: "load-timeout" });
+      expect(describeImportFailure(err.failure, "code", "0_5")).toBe(ENGINE_DATA_FAILED);
     });
 
     it("a call queued behind one that times out fails as soon as the worker is terminated", async () => {

@@ -16,6 +16,7 @@ import {
 } from "./contract.ts";
 
 export const DEFAULT_TIMEOUT_MS = 10_000;
+export const DEFAULT_LOAD_TIMEOUT_MS = 60_000;
 
 export interface WorkerHandle {
   readonly api: Remote<EngineImpl>;
@@ -26,6 +27,7 @@ export interface WorkerHandle {
 export interface EngineClientOptions {
   readonly spawn: () => WorkerHandle;
   readonly timeoutMs?: number;
+  readonly loadTimeoutMs?: number;
 }
 
 interface Generation {
@@ -65,6 +67,7 @@ function unwrap<T>(reply: unknown, schema: z.ZodType<T>): T {
 export function createEngineClient({
   spawn,
   timeoutMs = DEFAULT_TIMEOUT_MS,
+  loadTimeoutMs = DEFAULT_LOAD_TIMEOUT_MS,
 }: EngineClientOptions): EngineClient {
   let current: Generation | undefined;
   let restarts = 0;
@@ -83,6 +86,10 @@ export function createEngineClient({
     gen: Generation,
     invoke: (api: Remote<EngineImpl>) => Promise<unknown>,
     schema: z.ZodType<T>,
+    timeout: { readonly ms: number; readonly kind: "timeout" | "load-timeout" } = {
+      ms: timeoutMs,
+      kind: "timeout",
+    },
   ): Promise<T> {
     const previous = gen.idle;
     let release: () => void = () => undefined;
@@ -94,8 +101,8 @@ export function createEngineClient({
       await Promise.race([gen.lost, previous]);
       const timedOut = new Promise<never>((_, reject) => {
         timer = setTimeout(() => {
-          reject(new EngineError({ source: "worker", kind: "timeout" }));
-        }, timeoutMs);
+          reject(new EngineError({ source: "worker", kind: timeout.kind }));
+        }, timeout.ms);
       });
       return unwrap(await Promise.race([invoke(gen.handle.api), timedOut, gen.lost]), schema);
     } catch (err: unknown) {
@@ -114,7 +121,10 @@ export function createEngineClient({
   }
 
   const loaded = (gen: Generation): Promise<EngineInfo> => {
-    gen.info ??= call(gen, (api) => api.load(), EngineInfoSchema).catch((err: unknown) => {
+    gen.info ??= call(gen, (api) => api.load(), EngineInfoSchema, {
+      ms: loadTimeoutMs,
+      kind: "load-timeout",
+    }).catch((err: unknown) => {
       gen.info = undefined;
       throw err;
     });
