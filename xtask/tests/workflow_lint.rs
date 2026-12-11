@@ -22,10 +22,23 @@ const GATE_TRIGGERS: &str = "pull_request_target:
   types: [opened, synchronize, reopened, edited]
 ";
 
-/// The environment of every PR-code job. The names must match the repository's environments
-/// exactly: an unknown name creates a new environment with no required reviewer.
-const AUTHOR_ENVIRONMENT: &str = "${{ contains(fromJSON('[\"OWNER\",\"MEMBER\",\"COLLABORATOR\"]'), \
+/// The environment of every PR-code job: trusted only for a same-repository head branch opened
+/// by an owner, member or collaborator. The PR author does not control a fork's head, and a
+/// deleted fork's null repository compares unequal. The names must match the repository's
+/// environments exactly: an unknown name creates a new environment with no required reviewer.
+const AUTHOR_ENVIRONMENT: &str = "${{ github.event.pull_request.head.repo.full_name == \
+     github.repository && contains(fromJSON('[\"OWNER\",\"MEMBER\",\"COLLABORATOR\"]'), \
      github.event.pull_request.author_association) && 'gate-trusted' || 'gate-external' }}";
+
+/// The gate's PR-code jobs: the only gate jobs exempt from the command allowlist.
+const GATE_PR_CODE_JOBS: &[&str] = &["build-candidate", "coverage-candidate"];
+
+/// Non-gate jobs allowed to write commit statuses, as `(file, job, reason)`.
+const STATUS_WRITERS: &[(&str, &str, &str)] = &[];
+
+/// The step that must precede a download of a PR-code job's artifact: the id, passed in
+/// `env.ARTIFACT_ID`, is digits only.
+const ID_CHECK: &str = r#"[[ "$ARTIFACT_ID" =~ ^[0-9]+$ ]]"#;
 
 /// The jobs that must hold no permissions, whatever code they run.
 const NO_PERMISSION_JOBS: &[&str] = &["build-candidate", "collect"];
@@ -42,6 +55,8 @@ const UNTRUSTED_TRIGGERS: &[&str] = &["pull_request_target", "issue_comment", "w
 /// Commands a privileged job may run, as a whole single-line script.
 const EXACT_COMMANDS: &[&str] = &[
     "cargo build --locked --package xtask",
+    r#"cargo llvm-cov --locked --workspace --json --summary-only --output-path "$RUNNER_TEMP/coverage.json""#,
+    ID_CHECK,
     r#"git -c core.hooksPath=/dev/null fetch --no-tags --quiet origin "$HEAD_SHA""#,
 ];
 
@@ -101,16 +116,19 @@ enum Violation {
     DecompressesPrArtifact(String),
     /// `cargo` or `rustup` runs after the job downloaded or fetched something.
     BuildAfterDownload(String),
-    /// A privileged job runs a command outside the allowlist.
+    /// A privileged job, or a gate job other than the PR-code jobs, runs an unlisted command.
     UnlistedCommand(String),
-    /// A privileged job mentions the candidate outside an xtask command.
+    /// An allowlisted job mentions the candidate outside an xtask command.
     TouchesCandidate(String),
     /// A workflow with an untrusted trigger opts into writing the cache.
     CacheWriteOnUntrustedTrigger,
     /// A job with a write permission may use the cache.
     CacheWithWritePermission(String),
-    /// A workflow other than the gate can write commit statuses.
+    /// A workflow other than the gate can write commit statuses, and the job is not listed in
+    /// [`STATUS_WRITERS`].
     StatusesOutsideGate(String),
+    /// A PR-code job's artifact id is downloaded without a preceding [`ID_CHECK`] step on it.
+    UncheckedArtifactId(String),
 }
 
 fn workspace() -> PathBuf {
@@ -182,9 +200,10 @@ fn has_permissions(node: &Yaml) -> bool {
     node.as_hash().is_none_or(|hash| !hash.is_empty())
 }
 
-/// Whether the job's effective permissions can write. Missing permissions mean the repository
-/// default, which may be write.
-fn can_write(workflow: &Yaml, job: &Yaml) -> bool {
+/// Whether the job's effective permissions (its own, else the workflow's) can write `scope`,
+/// or any scope when `scope` is `None`. Missing permissions mean the repository default, which
+/// may be write, and any string but `read-all` counts as write.
+fn can_write_scope(workflow: &Yaml, job: &Yaml, scope: Option<&str>) -> bool {
     let own = &job["permissions"];
     let permissions = if own.is_badvalue() {
         &workflow["permissions"]
@@ -192,12 +211,16 @@ fn can_write(workflow: &Yaml, job: &Yaml) -> bool {
         own
     };
     match permissions {
-        Yaml::Hash(_) => entries(permissions)
-            .iter()
-            .any(|(_, level)| level.as_str() == Some("write")),
+        Yaml::Hash(_) => entries(permissions).iter().any(|(name, level)| {
+            scope.is_none_or(|scope| scope == *name) && level.as_str() == Some("write")
+        }),
         Yaml::String(all) => all != "read-all",
         _ => true,
     }
+}
+
+fn can_write(workflow: &Yaml, job: &Yaml) -> bool {
+    can_write_scope(workflow, job, None)
 }
 
 fn cache_mode<'a>(workflow: &'a Yaml, job: &'a Yaml) -> Option<&'a str> {
@@ -246,6 +269,24 @@ fn downloads_by_id(with: &Yaml) -> bool {
         && (digest.is_badvalue() || digest.as_str() == Some("error"))
 }
 
+fn id_check(step: &Yaml) -> Option<(&str, Option<&str>)> {
+    let keys = ["name", "if", "env", "run"];
+    let only_keys = entries(step).iter().all(|(key, _)| keys.contains(key));
+    let [("ARTIFACT_ID", id)] = entries(&step["env"])[..] else {
+        return None;
+    };
+    if !only_keys || step["run"].as_str() != Some(ID_CHECK) {
+        return None;
+    }
+    let when = &step["if"];
+    let when = if when.is_badvalue() {
+        None
+    } else {
+        Some(when.as_str()?)
+    };
+    Some((id.as_str()?, when))
+}
+
 fn allowed_command(run: &str) -> bool {
     if run == SUMMARY_SCRIPT {
         return true;
@@ -271,6 +312,12 @@ impl JobCtx<'_> {
             || (self.file == GATE && GATE_PRIVILEGED.contains(&self.name))
     }
 
+    /// Whether the job may run only allowlisted commands: every privileged job, and every gate
+    /// job but the named PR-code jobs, so no BASE gate job can fetch and run PR code.
+    fn allowlisted(&self) -> bool {
+        self.privileged() || (self.file == GATE && !GATE_PR_CODE_JOBS.contains(&self.name))
+    }
+
     fn flag(&self, out: &mut Vec<Violation>, violation: fn(String) -> Violation) {
         out.push(violation(self.name.to_owned()));
     }
@@ -288,23 +335,33 @@ fn lint_job(ctx: &JobCtx<'_>, out: &mut Vec<Violation>) {
     {
         ctx.flag(out, Violation::Runner);
     }
-    if can_write(ctx.workflow, job) {
-        if cache_mode(ctx.workflow, job) != Some("none") {
-            ctx.flag(out, Violation::CacheWithWritePermission);
-        }
-        if ctx.file != GATE && job["permissions"]["statuses"].as_str() == Some("write") {
-            ctx.flag(out, Violation::StatusesOutsideGate);
-        }
+    if can_write(ctx.workflow, job) && cache_mode(ctx.workflow, job) != Some("none") {
+        ctx.flag(out, Violation::CacheWithWritePermission);
+    }
+    let listed = STATUS_WRITERS
+        .iter()
+        .any(|(file, name, _)| *file == ctx.file && *name == ctx.name);
+    if ctx.file != GATE && !listed && can_write_scope(ctx.workflow, job, Some("statuses")) {
+        ctx.flag(out, Violation::StatusesOutsideGate);
     }
     let mut fetched = false;
+    let mut checked_ids = Vec::new();
     for step in steps(job) {
-        lint_step(ctx, step, fetched, out);
+        lint_step(ctx, step, fetched, &checked_ids, out);
         let run = step["run"].as_str().unwrap_or_default();
-        fetched |= action(step) == Some("actions/download-artifact") || run.contains("git fetch");
+        let git_fetch = run.contains("git") && run.split_whitespace().any(|word| word == "fetch");
+        fetched |= action(step) == Some("actions/download-artifact") || git_fetch;
+        checked_ids.extend(id_check(step));
     }
 }
 
-fn lint_step(ctx: &JobCtx<'_>, step: &Yaml, fetched: bool, out: &mut Vec<Violation>) {
+fn lint_step(
+    ctx: &JobCtx<'_>,
+    step: &Yaml,
+    fetched: bool,
+    checked_ids: &[(&str, Option<&str>)],
+    out: &mut Vec<Violation>,
+) {
     let with = &step["with"];
     match action(step) {
         Some("actions/checkout") if with["persist-credentials"].as_bool() != Some(false) => {
@@ -314,10 +371,20 @@ fn lint_step(ctx: &JobCtx<'_>, step: &Yaml, fetched: bool, out: &mut Vec<Violati
             if !downloads_by_id(with) {
                 ctx.flag(out, Violation::DownloadNotById);
             }
-            let source = with["artifact-ids"].as_str().and_then(output_job);
+            let ids = with["artifact-ids"].as_str();
+            let source = ids.and_then(output_job);
             let pr_artifact = source.is_some_and(|job| ctx.pr_jobs.contains(&job));
             if pr_artifact && with["skip-decompress"].as_bool() != Some(true) {
                 ctx.flag(out, Violation::DecompressesPrArtifact);
+            }
+            let condition = step["if"].as_str();
+            let checked = ids.is_some_and(|ids| {
+                checked_ids
+                    .iter()
+                    .any(|&(id, when)| id == ids && when.is_none_or(|when| Some(when) == condition))
+            });
+            if pr_artifact && !checked {
+                ctx.flag(out, Violation::UncheckedArtifactId);
             }
         }
         Some("actions/github-script") if mentions(&with["script"], "${{") => {
@@ -334,7 +401,7 @@ fn lint_step(ctx: &JobCtx<'_>, step: &Yaml, fetched: bool, out: &mut Vec<Violati
     if fetched && (run.contains("cargo ") || run.contains("rustup ")) {
         ctx.flag(out, Violation::BuildAfterDownload);
     }
-    if ctx.privileged() {
+    if ctx.allowlisted() {
         if !allowed_command(run) {
             ctx.flag(out, Violation::UnlistedCommand);
         }
@@ -882,4 +949,121 @@ jobs: {}
             Violation::MissingJob("collect"),
         ]
     );
+}
+
+#[test]
+fn lint_gate_finds_planted_environment_and_head_checkout_violations() {
+    let fetch = "      - run: git -c core.hooksPath=/dev/null fetch --no-tags --quiet origin \"$HEAD_SHA\"\n";
+    assert_found(&[
+        (
+            "the author-only environment",
+            planted_in(
+                GATE,
+                BUILD_CANDIDATE,
+                "${{ github.event.pull_request.head.repo.full_name == github.repository\n      && ",
+                "${{ ",
+            ),
+            vec![Violation::NoEnvironment(name(BUILD_CANDIDATE))],
+        ),
+        (
+            "a fetch and a checkout of the head in separate steps",
+            planted_in(
+                GATE,
+                "collect",
+                "      - name: Build xtask\n",
+                &format!(
+                    "{fetch}      - run: git checkout FETCH_HEAD\n      - name: Build xtask\n"
+                ),
+            ),
+            vec![
+                Violation::UnlistedCommand(name("collect")),
+                Violation::BuildAfterDownload(name("collect")),
+            ],
+        ),
+        (
+            "a worktree of the head",
+            planted_in(
+                GATE,
+                "coverage-base",
+                "      - name: Measure line coverage\n",
+                "      - run: git worktree add ../head \"$HEAD_SHA\"\n      - name: Measure line coverage\n",
+            ),
+            vec![Violation::UnlistedCommand(name("coverage-base"))],
+        ),
+    ]);
+}
+
+#[test]
+fn lint_gate_finds_planted_artifact_id_violations() {
+    assert_found(&[
+        (
+            "an unchecked candidate artifact id",
+            planted_in(
+                GATE,
+                "collect",
+                "        run: '[[ \"$ARTIFACT_ID\" =~ ^[0-9]+$ ]]'\n",
+                "        run: 'true'\n",
+            ),
+            vec![
+                Violation::UnlistedCommand(name("collect")),
+                Violation::UncheckedArtifactId(name("collect")),
+            ],
+        ),
+        (
+            "an id check that never runs",
+            planted_in(
+                GATE,
+                "collect",
+                "      - name: Check the artifact id from build-candidate\n",
+                "      - name: Check the artifact id from build-candidate\n        if: false\n",
+            ),
+            vec![Violation::UncheckedArtifactId(name("collect"))],
+        ),
+        (
+            "an id check whose failure is ignored",
+            planted_in(
+                GATE,
+                "collect",
+                "      - name: Check the artifact id from build-candidate\n",
+                "      - name: Check the artifact id from build-candidate\n        continue-on-error: true\n",
+            ),
+            vec![Violation::UncheckedArtifactId(name("collect"))],
+        ),
+        (
+            "an id check under another condition than its download",
+            planted_in(
+                GATE,
+                "evaluate",
+                "        if: ${{ needs.coverage-candidate.outputs.artifact-id != '' }}\n        env:\n",
+                "        if: ${{ needs.plan.outputs.artifact-id != '' }}\n        env:\n",
+            ),
+            vec![Violation::UncheckedArtifactId(name("evaluate"))],
+        ),
+    ]);
+}
+
+/// Whether `found` flags a status write in job `job`.
+fn flags_statuses(found: &[Violation], job: &str) -> bool {
+    found.contains(&Violation::StatusesOutsideGate(name(job)))
+}
+
+#[test]
+fn lint_finds_status_writes_outside_the_gate_from_effective_permissions() {
+    let top = "\npermissions:\n  contents: read\n";
+    let cases = [
+        (
+            "workflow-level statuses",
+            "\npermissions:\n  contents: read\n  statuses: write\n",
+        ),
+        ("workflow-level write-all", "\npermissions: write-all\n"),
+        ("no permissions block", "\n"),
+    ];
+    for (case, to) in cases {
+        assert!(
+            flags_statuses(&planted("repro.yml", top, to), "repro"),
+            "{case}"
+        );
+    }
+    let read_all = planted("repro.yml", top, "\npermissions: read-all\n");
+    assert!(!flags_statuses(&read_all, "repro"));
 }

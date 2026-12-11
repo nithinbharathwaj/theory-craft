@@ -2157,8 +2157,10 @@ only for the workflow path `.github/workflows/crosscheck-gate.yml`, so no other 
 on that trigger.
 
 **Author environments.** `build-candidate` and `coverage-candidate` run in the environment
-`gate-trusted` when the PR author is an `OWNER`, `MEMBER` or `COLLABORATOR`, and in `gate-external`
-otherwise. Both exist in the repository settings, hold no secrets, and allow deployments only from
+`gate-trusted` only when the head branch is in this repository and the PR author is an `OWNER`,
+`MEMBER` or `COLLABORATOR`, and in `gate-external` otherwise. Fork-headed PRs are always external,
+whoever opened them, since the fork's owner can push to the head; a deleted fork also counts as
+external. Both exist in the repository settings, hold no secrets, and allow deployments only from
 `main`, the branch a `pull_request_target` run is on. `gate-external` has the maintainer as a
 required reviewer, so a maintainer reads an outside PR before its code runs at all; `gate-trusted`
 has no reviewer. The workflow names them exactly; a renamed environment would be created anew
@@ -2169,9 +2171,10 @@ the runner's token, and the outputs of a PR-code job are attacker-chosen. So:
 
 - every artifact is downloaded by the **artifact id** from the uploading job's outputs, never by
   name, into the runner's temporary directory, and only from this run. A PR-code job can still
-  upload artifacts named `plan` or `results`, but nothing reads them; an id it outputs can only
-  name an artifact of this run, which is then checked like any PR byte. Deleting and re-uploading
-  an artifact gives it a new id, so the download fails closed.
+  upload artifacts named `plan` or `results`, but nothing reads them. An id it outputs is checked
+  to be digits only, through `env:`, before it reaches `download-artifact`, and can only name an
+  artifact of this run, which is then checked like any PR byte. Deleting and re-uploading an
+  artifact gives it a new id, so the download fails closed.
 - PR-code jobs upload single unarchived files, and BASE jobs download them with
   `skip-decompress: true`, so no BASE job unzips PR bytes. `evaluate` hashes `candidate-bin` in
   Rust and never runs it.
@@ -2195,11 +2198,14 @@ and for every workflow:
 - every download is by one job-output artifact id from this run into `${{ runner.temp }}/`, with
   the digest check on, and a PR-code job's artifact is not decompressed;
 - no `cargo` or `rustup` runs after a download or `git fetch` in the same job;
-- privileged jobs (any job that can write, plus `plan` and `evaluate`) run only allowlisted
-  commands, and never touch the candidate outside xtask;
+- privileged jobs (any job that can write, plus `plan` and `evaluate`) and every gate job other
+  than `build-candidate` and `coverage-candidate` run only allowlisted commands, so no BASE job can
+  fetch and check out PR code, and they never touch the candidate outside xtask;
+- a download of a PR-code job's artifact follows a step that checks that id is digits only;
 - jobs run on GitHub-hosted `ubuntu-` runners, and none calls a reusable workflow;
 - no workflow with an untrusted trigger writes the cache, every job that can write has
-  `cache-mode: none`, and only this workflow may write commit statuses;
+  `cache-mode: none`, and only this workflow may write commit statuses, judged from the effective
+  permissions (a job's own, else the workflow's; none at all counts as write);
 - every action is pinned by commit SHA.
 
 **Required checks:** `ci` and the commit status `crosscheck/gate`. When branch protection
