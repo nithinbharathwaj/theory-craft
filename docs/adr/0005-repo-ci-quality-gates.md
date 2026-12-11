@@ -125,9 +125,10 @@ paths (`data/**`, `tests/crosscheck/golden/**`, `tests/crosscheck/baseline/**`, 
 
 **CODEOWNERS**, one pattern per line (GitHub CODEOWNERS has no brace alternation). The code that
 dispatches, runs or publishes the judge is protected like the judge itself, and so is every source
-the gate and the guard reach through module paths (a guard test derives that closure) and what
-builds them: the workspace `Cargo.toml`, `.cargo/` and `rust-toolchain.toml`. `Cargo.lock` stays
-unprotected, so Dependabot can update it:
+the gate and the guard reach through module paths, the library root of every crate built into
+`xtask` (each forbids unsafe code), and what builds them: every `Cargo.toml` and `build.rs`,
+`.cargo/` and `rust-toolchain.toml`. A guard test derives the closure and the crate graph.
+`Cargo.lock` stays unprotected, so Dependabot can update it:
 
 ```
 /.github/                                          @nithinbharathwaj
@@ -140,10 +141,7 @@ unprotected, so Dependabot can update it:
 /xtask/src/process.rs                              @nithinbharathwaj
 /xtask/src/coverage_check.rs                       @nithinbharathwaj
 /xtask/src/bin/                                    @nithinbharathwaj
-/xtask/build.rs                                    @nithinbharathwaj
-/xtask/Cargo.toml                                  @nithinbharathwaj
 /crates/crosscheck/src/lib.rs                      @nithinbharathwaj
-/crates/crosscheck/Cargo.toml                      @nithinbharathwaj
 /crates/crosscheck/src/compare.rs                  @nithinbharathwaj
 /crates/crosscheck/src/tolerance.rs                @nithinbharathwaj
 /crates/crosscheck/src/baseline.rs                 @nithinbharathwaj
@@ -153,7 +151,17 @@ unprotected, so Dependabot can update it:
 /crates/cli/src/eval.rs                            @nithinbharathwaj
 /crates/core/src/canon/                            @nithinbharathwaj
 /crates/core/src/lib.rs                            @nithinbharathwaj
-/crates/core/Cargo.toml                            @nithinbharathwaj
+/crates/core/src/error.rs                          @nithinbharathwaj
+/crates/core/src/budget.rs                         @nithinbharathwaj
+/crates/core/src/budget/                           @nithinbharathwaj
+/crates/core/src/model/                            @nithinbharathwaj
+/crates/core/src/stats/                            @nithinbharathwaj
+/crates/data/src/lib.rs                            @nithinbharathwaj
+/crates/data/src/error.rs                          @nithinbharathwaj
+/crates/data/src/manifest.rs                       @nithinbharathwaj
+/crates/datagen/src/lib.rs                         @nithinbharathwaj
+/crates/moddb/src/lib.rs                           @nithinbharathwaj
+/crates/modparser/src/lib.rs                       @nithinbharathwaj
 /tests/crosscheck/schema/                          @nithinbharathwaj
 /tests/crosscheck/meta/                            @nithinbharathwaj
 /tests/crosscheck/fixtures-inventory/              @nithinbharathwaj
@@ -166,7 +174,8 @@ unprotected, so Dependabot can update it:
 /harness/scripts.toml                              @nithinbharathwaj
 /harness/producers.toml                            @nithinbharathwaj
 /docs/standards/                                   @nithinbharathwaj
-/Cargo.toml                                        @nithinbharathwaj
+**/Cargo.toml                                      @nithinbharathwaj
+**/build.rs                                        @nithinbharathwaj
 /.cargo/                                           @nithinbharathwaj
 /rust-toolchain.toml                               @nithinbharathwaj
 ```
