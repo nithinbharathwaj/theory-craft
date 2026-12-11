@@ -17,24 +17,27 @@ fn hash(c: char) -> String {
     c.to_string().repeat(64)
 }
 
-/// Serves comment `id` on PR `pr` of the test repository, by `login`, never edited.
+/// Serves comment `id` on PR `pr` of the test repository, by `login`, never edited. Its
+/// `updated_at` is later than `created_at`, as after a reaction, which is not an edit.
 pub(crate) fn serve_comment(api: &mut FakeApi, id: u64, pr: u64, login: &str, body: &str) {
-    serve_comment_updated(api, id, pr, login, body, "2026-12-11T10:00:00Z");
+    serve_comment_edited(api, id, pr, login, body, None);
 }
 
-/// Serves comment `id`, posted at 10:00 and last updated at `updated_at`.
-fn serve_comment_updated(
+/// Serves comment `id` and its node, with `lastEditedAt` set to `last_edited_at`.
+fn serve_comment_edited(
     api: &mut FakeApi,
     id: u64,
     pr: u64,
     login: &str,
     body: &str,
-    updated_at: &str,
+    last_edited_at: Option<&str>,
 ) {
+    let node_id = format!("IC_{id}");
     let comment = json!({
-        "created_at": "2026-12-11T10:00:00Z",
-        "updated_at": updated_at,
         "id": id,
+        "node_id": node_id,
+        "created_at": "2026-12-11T10:00:00Z",
+        "updated_at": "2026-12-11T10:07:00Z",
         "body": body,
         "user": { "login": login },
         "issue_url": format!("https://api.github.com/repos/{REPO}/issues/{pr}"),
@@ -44,6 +47,11 @@ fn serve_comment_updated(
         format!("repos/{REPO}/issues/comments/{id}"),
         comment.to_string().into_bytes(),
     );
+    let node = json!({ "data": { "node": {
+        "__typename": "IssueComment",
+        "lastEditedAt": last_edited_at,
+    } } });
+    api.nodes.insert(node_id, node.to_string().into_bytes());
 }
 
 /// Serves `login`'s repository role.
@@ -457,7 +465,7 @@ fn comment_id_and_login_accept_only_their_exact_forms() {
 fn approve_an_edited_comment_is_rejected_and_sets_nothing() {
     let mut api = pr();
     let body = inventory_command(&sha('a'));
-    serve_comment_updated(&mut api, 1, 7, "owner", &body, "2026-12-11T10:05:00Z");
+    serve_comment_edited(&mut api, 1, 7, "owner", &body, Some("2026-12-11T10:05:00Z"));
     let err = approve(&api, REPO, 7, 1).unwrap_err();
     assert!(err.to_string().contains("was edited"), "{err}");
     assert!(api.posts.borrow().is_empty());
@@ -473,7 +481,14 @@ fn read_a_comment_edited_after_approval_approves_nothing() {
         regression_command(&sha('a'), &set),
     ];
     for edited in edits {
-        serve_comment_updated(&mut api, 1, 7, "owner", &edited, "2026-12-11T10:05:00Z");
+        serve_comment_edited(
+            &mut api,
+            1,
+            7,
+            "owner",
+            &edited,
+            Some("2026-12-11T10:05:00Z"),
+        );
         let approvals = read(&api, REPO, 7, &sha('a')).unwrap();
         assert_eq!(approvals, Approvals::default(), "{edited}");
     }
@@ -549,4 +564,50 @@ fn read_an_unreadable_comment_or_role_approves_nothing_but_a_broken_api_fails() 
         api.broken.remove(&broken);
     }
     assert!(read(&api, REPO, 7, &sha('a')).unwrap().inventory);
+}
+
+#[test]
+fn approve_a_refused_role_lookup_fails_instead_of_ignoring_the_maintainer() {
+    let mut api = pr();
+    serve_comment(&mut api, 1, 7, "owner", &inventory_command(&sha('a')));
+    let role = format!("repos/{REPO}/collaborators/owner/permission");
+    api.forbidden.insert(role.clone());
+    let err = approve(&api, REPO, 7, 1).unwrap_err();
+    assert!(err.to_string().contains("HTTP 403"), "{err}");
+    assert!(api.posts.borrow().is_empty());
+    api.forbidden.remove(&role);
+    api.responses.remove(&role);
+    assert_eq!(approve(&api, REPO, 7, 1).unwrap(), Outcome::NotMaintainer);
+}
+
+#[test]
+fn read_a_refused_role_or_an_unresolvable_comment_node_approves_nothing() {
+    let (mut api, outcome) = approved("owner", &inventory_command(&sha('a')));
+    outcome.unwrap();
+    let role = format!("repos/{REPO}/collaborators/owner/permission");
+    api.forbidden.insert(role.clone());
+    assert_eq!(
+        read(&api, REPO, 7, &sha('a')).unwrap(),
+        Approvals::default()
+    );
+    api.forbidden.remove(&role);
+    let pull_request = json!({ "data": { "node": { "__typename": "PullRequest" } } });
+    for node in [
+        pull_request,
+        json!({ "data": { "node": null } }),
+        json!({ "errors": [] }),
+    ] {
+        api.nodes
+            .insert("IC_1".to_owned(), node.to_string().into_bytes());
+        assert_eq!(
+            read(&api, REPO, 7, &sha('a')).unwrap(),
+            Approvals::default(),
+            "{node}"
+        );
+    }
+    api.nodes.clear();
+    let err = approve(&api, REPO, 7, 1).unwrap_err();
+    assert!(err.to_string().contains("does not resolve"), "{err}");
+    api.broken.insert("graphql".to_owned());
+    assert!(read(&api, REPO, 7, &sha('a')).is_err());
 }

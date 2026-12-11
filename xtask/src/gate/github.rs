@@ -32,12 +32,35 @@ const COMMENT_REPORT_CAP: usize = 60_000;
 const COMMENTS_PER_PAGE: usize = 100;
 const MAX_COMMENT_PAGES: usize = 30;
 
-/// The REST API, as `evaluate` uses it.
+/// The answer to a GET that the API may refuse or not find.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Lookup<T> {
+    /// A 2xx response.
+    Found(T),
+    /// A 403 response: no access, or a rate limit.
+    Forbidden,
+    /// A 404 response.
+    Missing,
+}
+
+impl<T> Lookup<T> {
+    /// The found value, if any.
+    pub fn found(self) -> Option<T> {
+        match self {
+            Self::Found(value) => Some(value),
+            Self::Forbidden | Self::Missing => None,
+        }
+    }
+}
+
+/// The GitHub API, as the gate jobs use it.
 pub trait Api {
     /// `GET <path>`, returning the response body.
     fn get(&self, path: &str) -> Result<Vec<u8>>;
-    /// `GET <path>`, returning `None` for a 403 or 404 response; other failures are errors.
-    fn get_if_found(&self, path: &str) -> Result<Option<Vec<u8>>>;
+    /// `GET <path>`, telling a 403 or 404 response apart from a body; other failures are errors.
+    fn lookup(&self, path: &str) -> Result<Lookup<Vec<u8>>>;
+    /// A GraphQL `query` with string `variables`, returning the response body.
+    fn graphql(&self, query: &str, variables: &[(&str, &str)]) -> Result<Vec<u8>>;
     /// `POST <path>` with string `fields`.
     fn post(&self, path: &str, fields: &[(&str, &str)]) -> Result<()>;
     /// `PATCH <path>` with string `fields`.
@@ -53,17 +76,28 @@ impl Api for GhCli {
         gh(&["api", "--method", "GET", path])
     }
 
-    fn get_if_found(&self, path: &str) -> Result<Option<Vec<u8>>> {
+    fn lookup(&self, path: &str) -> Result<Lookup<Vec<u8>>> {
         let mut command = Command::new("gh");
         let args = ["api", "--method", "GET", "--include", path];
         command.args(args).stderr(Stdio::inherit());
         let what = format!("gh api {path}");
         let (status, out) = output_capped(&mut command, &what, RESPONSE_CAP)?;
         match split_response(&out)? {
-            (403 | 404, _) => Ok(None),
-            (200..=299, body) if status.success() => Ok(Some(body.to_vec())),
+            (403, _) => Ok(Lookup::Forbidden),
+            (404, _) => Ok(Lookup::Missing),
+            (200..=299, body) if status.success() => Ok(Lookup::Found(body.to_vec())),
             (code, _) => bail!("{what}: HTTP {code}"),
         }
+    }
+
+    fn graphql(&self, query: &str, variables: &[(&str, &str)]) -> Result<Vec<u8>> {
+        let mut fields = vec![format!("query={query}")];
+        fields.extend(variables.iter().map(|(k, v)| format!("{k}={v}")));
+        let mut args = vec!["api", "graphql"];
+        for field in &fields {
+            args.extend(["--raw-field", field]);
+        }
+        gh(&args)
     }
 
     fn post(&self, path: &str, fields: &[(&str, &str)]) -> Result<()> {
@@ -311,6 +345,10 @@ pub(crate) mod tests {
         pub(crate) responses: BTreeMap<String, Vec<u8>>,
         /// Paths whose requests fail as a transport error would.
         pub(crate) broken: std::collections::BTreeSet<String>,
+        /// Paths that answer 403.
+        pub(crate) forbidden: std::collections::BTreeSet<String>,
+        /// GraphQL responses by the `id` variable; any other id resolves to no node.
+        pub(crate) nodes: BTreeMap<String, Vec<u8>>,
         pub(crate) posts: RefCell<Vec<Post>>,
         pub(crate) patches: RefCell<Vec<Post>>,
     }
@@ -325,13 +363,33 @@ pub(crate) mod tests {
 
     impl Api for FakeApi {
         fn get(&self, path: &str) -> Result<Vec<u8>> {
-            self.get_if_found(path)?
-                .with_context(|| format!("404 {path}"))
+            self.lookup(path)?
+                .found()
+                .with_context(|| format!("40x {path}"))
         }
 
-        fn get_if_found(&self, path: &str) -> Result<Option<Vec<u8>>> {
+        fn lookup(&self, path: &str) -> Result<Lookup<Vec<u8>>> {
             ensure!(!self.broken.contains(path), "connection reset: {path}");
-            Ok(self.responses.get(path).cloned())
+            if self.forbidden.contains(path) {
+                return Ok(Lookup::Forbidden);
+            }
+            Ok(self
+                .responses
+                .get(path)
+                .cloned()
+                .map_or(Lookup::Missing, Lookup::Found))
+        }
+
+        fn graphql(&self, _query: &str, variables: &[(&str, &str)]) -> Result<Vec<u8>> {
+            ensure!(
+                !self.broken.contains("graphql"),
+                "connection reset: graphql"
+            );
+            let id = variables.iter().find(|(k, _)| *k == "id").map(|(_, v)| *v);
+            let none = br#"{"data":{"node":null}}"#.to_vec();
+            Ok(id
+                .and_then(|id| self.nodes.get(id).cloned())
+                .unwrap_or(none))
         }
 
         fn post(&self, path: &str, fields: &[(&str, &str)]) -> Result<()> {
