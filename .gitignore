@@ -24,3 +24,5 @@ node_modules/
 /apps/web/public/mock/
 /apps/web/public/samples/
 /apps/web/public/art/
+/apps/web/public/data/
+/apps/web/src/engine/wasm/pkg/

@@ -3,6 +3,8 @@ public/fonts
 src/styles/tokens.*
 public/mock
 public/samples
+public/data
+src/engine/wasm/pkg
 .playwright-browsers
 test-results
 playwright-report

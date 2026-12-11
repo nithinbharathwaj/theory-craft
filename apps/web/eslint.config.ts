@@ -8,6 +8,7 @@ export default defineConfig(
     ignores: [
       "dist",
       "src/styles/tokens.ts",
+      "src/engine/wasm/pkg",
       ".playwright-browsers",
       "test-results",
       "playwright-report",
