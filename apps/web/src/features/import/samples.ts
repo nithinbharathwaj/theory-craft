@@ -14,6 +14,7 @@ const SamplesSchema = z.array(
 
 export type Sample = z.infer<typeof SamplesSchema>[number];
 
+/** Load the bundled example list. Rejects on a non-2xx answer, a bad shape, or after 10s. */
 export async function fetchSamples(): Promise<Sample[]> {
   const response = await fetch(dataUrl("samples/index.json"), {
     signal: AbortSignal.timeout(10_000),

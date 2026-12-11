@@ -20,6 +20,7 @@ export interface ChoiceOption {
   readonly face: ArtOptionFace;
 }
 
+/** Build one choice per class, valued by the class slug. */
 export function classOptions(classes: readonly ClassInfo[]): readonly ChoiceOption[] {
   return classes.map((cls) => {
     const line = attributeLine(cls);
@@ -46,6 +47,7 @@ export function classOptions(classes: readonly ClassInfo[]): readonly ChoiceOpti
   });
 }
 
+/** Build one choice per ascendancy of `cls`, then a "later" choice to start without one. */
 export function ascendancyOptions(cls: ClassInfo): readonly ChoiceOption[] {
   const later = "Start without one. You can add it from the build.";
   return [

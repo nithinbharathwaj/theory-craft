@@ -253,8 +253,9 @@ Short confirmation of something that already happened.
   `radius.md` + 2px, `elevation.3`, a 20px status icon,
   one-line title, optional body,
   an optional single action ("Undo", "View"), and a close button.
-- Position: bottom-right on wide and medium widths; on narrow widths, top centre under the top bar
-  (clear of the bottom nav).
+- Position: bottom-right on wide and medium widths. On narrow widths the stack is full width at
+  the bottom, above the status bar, or above the step actions in `/new/*` (the `--toast-clearance`
+  custom property sets the gap).
 - At most 3 are stacked: past 3, the oldest success or info toast is dropped (never a warning,
   an error or the toast with focus), and older persistent toasts collapse to their title. Past 5
   persistent toasts, the older ones fold into one "+N more" row that shows them all. The stack
@@ -615,7 +616,7 @@ With an empty query it shows the commands, the examples and three classes. The t
 
 - It is portalled to `body` and makes the rest of the page `inert` while open.
 - The dialog handles keys across its whole surface, and a pointer press keeps focus in the input.
-- The `Esc` Kbd is also a pointer-only close button (`tabIndex` −1, "Close").
+- The `Esc` Kbd is also a pointer-only close button (`tabIndex` −1, named "Esc to close").
 - No results: "No matches for “{q}”. Try a class, an example or a command."
 - A failed example opens an error toast titled "Couldn't open the example". Its body is the
   [import](screens/import.md#copy) error copy, or "Something went wrong while opening it. Try

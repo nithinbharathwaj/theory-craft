@@ -60,7 +60,9 @@ system lives in `docs/design/ui/`.
 - **Playwright e2e** covers user flows. Values are asserted against crosscheck goldens, not
   hand-typed numbers.
 - **Visual regression** uses `toHaveScreenshot` in the pinned Playwright container: fallback mode
-  from M1, asset mode as well once the asset package and tree renderer land (M4).
+  from M1, asset mode as well once the asset package and tree renderer land (M4). The
+  effects suite (`e2e/effects.spec.ts`) compares baselines only when `TC_VISUAL=1`.
 - **Accessibility:** `@axe-core/playwright` on every screen; no serious or critical violations; a
-  `forced-colors: active` emulation pass on every screen.
+  `forced-colors: active` emulation pass on every screen. `expectAxeClean` (`e2e/axe.ts`) waits for
+  finite animations to finish before it runs axe.
 - **Performance:** hover-delta and tree frame-time budgets as defined in PLAN M4.

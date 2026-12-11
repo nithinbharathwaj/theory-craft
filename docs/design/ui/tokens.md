@@ -369,7 +369,8 @@ the class grid with the aurora running. Rules:
    uses rAF, which does the same.
 
 The prototype holds these rules; check them in a PR with the Performance panel (no long
-"Paint" or "Layerize" bars while hovering) before merging the effects slice.
+"Paint" or "Layerize" bars while hovering) before merging the effects slice. A long task is over
+8 ms. `pnpm perf:hover` checks it headlessly (it needs a running preview server); see [delivery-2.1.md](delivery-2.1.md#16-effects-acceptance).
 
 ## Changing tokens
 

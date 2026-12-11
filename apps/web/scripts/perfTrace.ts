@@ -2,6 +2,7 @@ import { z } from "zod";
 
 const FrameReporterSchema = z.object({ state: z.string() });
 
+/** The fields of a Chrome trace event that `summarizeTrace` reads. */
 export const TraceEventSchema = z.object({
   name: z.string(),
   ph: z.string(),
@@ -35,6 +36,7 @@ export interface TaskStats {
 
 export type Verdict = "within budget" | "over budget" | "no frames recorded";
 
+/** Frame counts, per-task stats and the verdict for one trace. */
 export interface PerfSummary {
   readonly frames: FrameCounts;
   readonly tasks: Readonly<Record<BudgetedTask, TaskStats>>;
@@ -76,6 +78,10 @@ function taskStats(events: readonly TraceEvent[], name: string, longMs: number):
   };
 }
 
+/**
+ * Count presented and dropped frames and measure Paint and Layerize tasks in a trace.
+ * Tasks longer than `longMs` count as over budget; the verdict is `no frames recorded` for an empty trace.
+ */
 export function summarizeTrace(events: readonly TraceEvent[], longMs: number): PerfSummary {
   const frames = countFrames(events);
   const tasks = {
