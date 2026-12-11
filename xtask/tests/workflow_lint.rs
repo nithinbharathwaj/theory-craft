@@ -22,6 +22,11 @@ const GATE_TRIGGERS: &str = "pull_request_target:
   types: [opened, synchronize, reopened, edited]
 ";
 
+/// The environment of every PR-code job. The names must match the repository's environments
+/// exactly: an unknown name creates a new environment with no required reviewer.
+const AUTHOR_ENVIRONMENT: &str = "${{ contains(fromJSON('[\"OWNER\",\"MEMBER\",\"COLLABORATOR\"]'), \
+     github.event.pull_request.author_association) && 'gate-trusted' || 'gate-external' }}";
+
 /// The jobs that must hold no permissions, whatever code they run.
 const NO_PERMISSION_JOBS: &[&str] = &["build-candidate", "collect"];
 
@@ -78,7 +83,7 @@ enum Violation {
     Downloads(String),
     /// A gate job sets `cache-mode` or uses a cache action.
     CacheEnabled(String),
-    /// A gate PR-code job has no `environment`.
+    /// A gate PR-code job lacks the exact author `environment`.
     NoEnvironment(String),
     /// A job is a reusable-workflow call.
     ReusableWorkflow(String),
@@ -371,7 +376,7 @@ fn lint_gate_job(ctx: &JobCtx<'_>, out: &mut Vec<Violation>) {
     if cache_step || !job["cache-mode"].is_badvalue() {
         ctx.flag(out, Violation::CacheEnabled);
     }
-    if pr_code && job["environment"].is_badvalue() {
+    if pr_code && job["environment"].as_str() != Some(AUTHOR_ENVIRONMENT) {
         ctx.flag(out, Violation::NoEnvironment);
     }
 }
@@ -629,6 +634,11 @@ fn lint_gate_finds_planted_checkout_and_environment_violations() {
                 "    x-environment: >-\n",
             ),
             vec![Violation::NoEnvironment(name("coverage-candidate"))],
+        ),
+        (
+            "a misspelt environment",
+            planted_in(GATE, BUILD_CANDIDATE, "'gate-external'", "'gate-externa1'"),
+            vec![Violation::NoEnvironment(name(BUILD_CANDIDATE))],
         ),
     ]);
 }

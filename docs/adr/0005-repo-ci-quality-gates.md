@@ -82,15 +82,20 @@ This summarises `docs/design/crosscheck.md` §14.
 **`crosscheck-gate`** (`pull_request_target`; definition from the default branch), summarised from
 `docs/design/crosscheck.md` §14:
 
-- `plan` (BASE code) records the run identity, runs the guard (protected paths, approvals, PR size,
-  `pob-bump` scope), and selects items and modes from the protected inventory.
+- `plan` (BASE code, no permissions) records the run identity, runs the guard (protected paths,
+  approvals, PR size, `pob-bump` scope), and selects items and modes from the protected inventory.
+  If it fails, `plan-failed` publishes a fixed `failure` status.
 - `build-candidate` (PR code, no permissions) builds a static `tc` binary with expected-result paths
   deleted first. It never sees the plan, inputs or driver.
 - `collect` (BASE code, no permissions) runs the binary in a sandbox container with only the
   prescribed inputs, over a bounded framed channel, and uploads results.
+- `coverage-base` (BASE code) and `coverage-candidate` (PR code), both without permissions, measure
+  line coverage for the 0.5 pp drop rule.
 - `evaluate` (BASE code) checks the results against the exact plan, rejects stale head or base,
-  recomputes records with the BASE comparator, applies the `regression` and `proposed` runs, and
-  publishes `crosscheck/gate` for the exact head SHA.
+  recomputes records with the BASE comparator, applies the `regression` and `proposed` runs and the
+  coverage drop rule, and publishes `crosscheck/gate` for the exact head SHA.
+- PR-code jobs run in an author environment (`gate-external` needs a maintainer's approval), no
+  job uses the cache, and artifacts pass only by id.
 
 **`crosscheck-approve`** (`issue_comment`; BASE code) turns a maintainer's
 `/crosscheck approve …` comment into an approval status on the exact head SHA. **`gate-selftest`**
