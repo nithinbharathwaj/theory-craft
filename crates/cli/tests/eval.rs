@@ -11,7 +11,7 @@ use tc_crosscheck::driver::session::{Limits, run};
 const TC: &str = env!("CARGO_BIN_EXE_tc");
 
 #[test]
-fn tc_eval_answers_every_item_through_the_session_in_one_process() {
+fn tc_eval_answers_every_item_through_the_session_in_one_process_reading_inputs_at_in() {
     let request = |id: &str, kind: &str| Request {
         id: id.to_owned(),
         kind: kind.to_owned(),
@@ -28,16 +28,20 @@ fn tc_eval_answers_every_item_through_the_session_in_one_process() {
         }
     };
     let results = run(&requests, launch, &Limits::default(), io::sink());
-    let ids: Vec<&str> = results.iter().map(|r| r.id.as_str()).collect();
-    assert_eq!(ids, ["a", "b"]);
-    for result in &results {
-        assert_eq!(
-            result.outcome,
-            Outcome::Error {
-                reason: "candidate: unsupported kind".to_owned()
-            }
-        );
-    }
+    let outcomes: Vec<(&str, &Outcome)> = results
+        .iter()
+        .map(|r| (r.id.as_str(), &r.outcome))
+        .collect();
+    let error = |reason: &str| Outcome::Error {
+        reason: format!("candidate: {reason}"),
+    };
+    assert_eq!(
+        outcomes,
+        [
+            ("a", &error("input unreadable")),
+            ("b", &error("unsupported kind")),
+        ]
+    );
     assert_eq!(spawns, 1);
 }
 
