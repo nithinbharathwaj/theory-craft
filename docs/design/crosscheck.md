@@ -1764,7 +1764,9 @@ always gives the same bytes. A record key is written as `mode`, `level`, `item`,
 **`report.md`** holds the same content for the PR comment:
 
 - Its header carries the verdict, the BASE SHA, the head SHA and the comparator hash. The
-  comparator hash is the sha256 of the BASE `tc` binary the evaluate job ran.
+  comparator hash is the sha256 of the running xtask build, built from BASE by the evaluate job,
+  which holds the comparator; beside it stands the BASE commit the job's checkout was verified
+  at.
 - Each list shows at most 50 entries, then points to `report.json` for the rest. The attribution
   shows at most 50 fixtures, and marks each fixture whose trace is invalid as untrusted.
 - The whole report holds at most 60,000 bytes. A report that would be longer ends at the last
@@ -2147,9 +2149,13 @@ Jobs, in order:
    its target, and posts the sticky comment: the workflow account's comment that starts with
    `<!-- crosscheck/gate -->` is edited, or created if there is none.
 
-   **Until the comparator lands in BASE, `evaluate` only reads the approvals on the plan's head and
-   lists them in the report**, as "unreadable" if the API fails, without blocking the status; no
-   regression approval is enforced yet.
+   Before judging, it checks that its own checkout is at the plan's BASE commit, and rejects the
+   results otherwise, or when there is no checkout; while BASE supports the `selftest` kind it
+   also rejects a plan that selects nothing. Today the protected inventory is the self-test
+   corpus (§14.4): each `selftest` item is judged against BASE's expected output with BASE's
+   tolerance, and an item of any other kind fails, since BASE holds no expected output for it.
+   The approvals on the plan's head are read and listed in the report, as "unreadable" if the API
+   fails, without blocking the status; no regression approval is enforced yet.
 
 The plan and results are bound to one run attempt, so a gate run is retried with **Re-run all
 jobs**. Re-running only the failed jobs mixes attempts, and `evaluate` rejects it.
@@ -2211,6 +2217,8 @@ and for every workflow:
 - no workflow with an untrusted trigger writes the cache, every job that can write has
   `cache-mode: none`, and only this workflow may write commit statuses, judged from the effective
   permissions (a job's own, else the workflow's; none at all counts as write);
+- outside this workflow and `crosscheck-approve.yml`, no job that can write issues or pull
+  requests runs in a workflow with a `pull_request*` or comment trigger;
 - every action is pinned by commit SHA.
 
 **Required checks:** `ci` and the commit status `crosscheck/gate`. When branch protection
@@ -2251,20 +2259,37 @@ Approvals are commit statuses, not labels, so they bind to an exact SHA.
 
 - The required gate must pass on a healthy PR. In M0 its protected inventory holds only the
   **positive** self-test corpus: synthetic items that the stub candidate (`tc eval`, kind
-  `selftest`) answers correctly.
-- **Negative probes** run in a separate job, `gate-selftest` (BASE code; nightly, on every change to
-  gate code on `main`, and on demand). It drives the same `plan`/`collect`/`evaluate` code over
-  controlled probes whose expected outcome is **rejected**:
+  `selftest`) answers correctly. The corpus lives in `tests/crosscheck/selftest/` (protected):
+  `inventory.toml` lists the item names, `tolerance.toml` the tolerance (4 ULPs), and each item
+  has `inputs/<name>.json` (`{"terms": […]}`) and `expected/<name>.json` (`count`, `sum` and
+  `product`, folded left to right). `plan` stages every input under `inputs/selftest/`;
+  `evaluate` loads the corpus from its BASE checkout and compares every answer at L1. An empty
+  inventory, a repeated name or a missing expected output fails the load, and so the run.
+- **Negative probes** run in a separate workflow, `gate-selftest.yml` (BASE code; nightly, on
+  every change on `main` to gate code, the comparator, `crates/core`, the workspace manifests or
+  the toolchain, and on demand): `cargo xtask gate selftest --candidate <probe_candidate> --work
+  <dir>`. It builds a synthetic repository under `<dir>` from the checkout's self-test corpus and
+  comparator source (a `main` base, a plain head changing an unprotected file, a swap head) and
+  serves a synthetic GitHub in memory, so no probe touches the network. The candidate is the
+  `probe_candidate` binary, which answers BASE's expected outputs, skewed by a given number of
+  ULPs. `collect` runs on the host through the real session code; the real sandbox is exercised
+  by `gate_docker`, which the nightly and manual runs also run. It drives the same
+  `guard`/`plan`/`collect`/`evaluate` code over a **healthy control**, correct answers on the
+  plain head that must pass, and controlled probes whose expected outcome is **rejected**:
   - **5-ULP probe:** a probe candidate off by 5 ULPs on one key → record FAIL;
   - **malformed-artifact probe:** truncated, extra-item, duplicate-item and wrong-plan-hash
     `results.json` → rejected by validation;
   - **stale probe:** a plan whose head or base no longer matches → no status;
-  - **comparator-swap probe:** a synthetic PR head whose comparator source accepts everything, with
-    the path guard **satisfied** (a valid approval status on that synthetic SHA) so it reaches
-    evaluation → still FAIL, because the BASE comparator ran; the report shows the BASE comparator
-    hash.
+  - **comparator-swap probe:** a synthetic PR head whose comparator source accepts everything. The
+    guard must refuse it without an approval; with a valid approval status on that synthetic SHA
+    it reaches evaluation → still FAIL, and the report shows the comparator hash and the verified
+    BASE commit. This proves the guard and approval path. It cannot prove that the running build
+    is BASE's: that is guaranteed by the workflow, which `workflow_lint` holds (`evaluate` builds
+    xtask from its BASE checkout and never checks out or fetches PR code);
+  - **judge-not-at-base probe:** correct answers evaluated from a checkout of the swap head
+    instead of BASE → rejected.
 
-  `gate-selftest` passes only if every probe is rejected as expected. It must be green before branch
+  `gate-selftest` passes only if the control passes and every probe is rejected as expected. It must be green before branch
   protection requires the gate (PLAN M0-17), and a failure opens an issue.
 
 ### 14.5 Eval kinds and the protected inventory

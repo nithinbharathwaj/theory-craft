@@ -11,8 +11,11 @@ Each step must be merged and green before the next:
 1. `crosscheck-gate` (PLAN M0-03). It runs on every PR but is not yet required.
 2. `crosscheck-approve` and `.github/CODEOWNERS` (M0-21). From here on, a PR that touches a
    protected path fails the gate's guard until its head carries an inventory approval.
-3. The positive self-test corpus and `gate-selftest` (M0-19).
-4. Branch protection (M0-17), below.
+3. The positive self-test corpus and `gate-selftest` (M0-19). Ready: the gate passes healthy PRs
+   on the corpus. Run `gate-selftest` on demand (Actions → gate-selftest → Run workflow) and
+   confirm it is green before step 4. A failed run on `main` opens a "gate-selftest failed"
+   issue, or comments on the open one; fix it before relying on the gate.
+4. Branch protection (M0-17), below. `gate-selftest` must be green first.
 
 ## Branch protection on `main`
 

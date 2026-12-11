@@ -124,24 +124,36 @@ paths (`data/**`, `tests/crosscheck/golden/**`, `tests/crosscheck/baseline/**`, 
 - `fuzz` (`build`, `item`, `luapat`, 10 minutes each).
 
 **CODEOWNERS**, one pattern per line (GitHub CODEOWNERS has no brace alternation). The code that
-dispatches, runs or publishes the judge is protected like the judge itself:
+dispatches, runs or publishes the judge is protected like the judge itself, and so is every source
+the gate and the guard reach through module paths (a guard test derives that closure) and what
+builds them: the workspace `Cargo.toml`, `.cargo/` and `rust-toolchain.toml`. `Cargo.lock` stays
+unprotected, so Dependabot can update it:
 
 ```
 /.github/                                          @nithinbharathwaj
 /xtask/src/guard/                                  @nithinbharathwaj
 /xtask/src/gate/                                   @nithinbharathwaj
 /xtask/src/main.rs                                 @nithinbharathwaj
+/xtask/src/lib.rs                                  @nithinbharathwaj
 /xtask/src/git.rs                                  @nithinbharathwaj
 /xtask/src/flags.rs                                @nithinbharathwaj
 /xtask/src/process.rs                              @nithinbharathwaj
+/xtask/src/coverage_check.rs                       @nithinbharathwaj
+/xtask/src/bin/                                    @nithinbharathwaj
+/xtask/build.rs                                    @nithinbharathwaj
 /xtask/Cargo.toml                                  @nithinbharathwaj
 /crates/crosscheck/src/lib.rs                      @nithinbharathwaj
 /crates/crosscheck/Cargo.toml                      @nithinbharathwaj
 /crates/crosscheck/src/compare.rs                  @nithinbharathwaj
 /crates/crosscheck/src/tolerance.rs                @nithinbharathwaj
 /crates/crosscheck/src/baseline.rs                 @nithinbharathwaj
+/crates/crosscheck/src/inventory.rs                @nithinbharathwaj
+/crates/crosscheck/src/records.rs                  @nithinbharathwaj
 /crates/crosscheck/src/driver/                     @nithinbharathwaj
 /crates/cli/src/eval.rs                            @nithinbharathwaj
+/crates/core/src/canon/                            @nithinbharathwaj
+/crates/core/src/lib.rs                            @nithinbharathwaj
+/crates/core/Cargo.toml                            @nithinbharathwaj
 /tests/crosscheck/schema/                          @nithinbharathwaj
 /tests/crosscheck/meta/                            @nithinbharathwaj
 /tests/crosscheck/fixtures-inventory/              @nithinbharathwaj
@@ -154,6 +166,9 @@ dispatches, runs or publishes the judge is protected like the judge itself:
 /harness/scripts.toml                              @nithinbharathwaj
 /harness/producers.toml                            @nithinbharathwaj
 /docs/standards/                                   @nithinbharathwaj
+/Cargo.toml                                        @nithinbharathwaj
+/.cargo/                                           @nithinbharathwaj
+/rust-toolchain.toml                               @nithinbharathwaj
 ```
 
 **Branch protection, today.** With one maintainer account, a required code-owner review cannot be
