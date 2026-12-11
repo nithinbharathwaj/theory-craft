@@ -43,17 +43,33 @@ const STATUS_WRITERS: &[(&str, &str, &str)] = &[(
     "sets the approval statuses (crosscheck §14.3)",
 )];
 
-/// Event fields whose text the author of a comment, issue, review or branch controls. They may
-/// appear only in `env:` values and `if:` conditions.
-const UNTRUSTED_TEXT: &[&str] = &[
-    "github.event.comment.body",
-    "github.event.issue.title",
-    "github.event.issue.body",
-    "github.event.pull_request.title",
-    "github.event.pull_request.body",
-    "github.event.review.body",
-    "github.head_ref",
+/// The `github` context properties an expression may use outside `env:`, `if:` and
+/// `concurrency:`. Everything else, `github.event` and `github.head_ref` above all, can carry
+/// text an outside author controls.
+const SAFE_GITHUB_PROPERTIES: &[&str] = &[
+    "event_name",
+    "ref",
+    "repository",
+    "run_attempt",
+    "run_id",
+    "server_url",
+    "sha",
+    "token",
 ];
+
+/// The PR head checkout of the gate's PR-code jobs: a SHA, not text.
+const HEAD_SHA_REF: &str = "${{ github.event.pull_request.head.sha }}";
+
+/// Triggers whose events carry a comment or review an outside author wrote.
+const COMMENT_TRIGGERS: &[&str] = &[
+    "issue_comment",
+    "pull_request_review",
+    "pull_request_review_comment",
+    "discussion_comment",
+];
+
+/// The approve job's exact permissions.
+const APPROVE_PERMISSIONS: &str = "statuses: write\npull-requests: read\n";
 
 /// Words of a `run:` script that fetch or switch to other code.
 const FETCH_WORDS: &[&str] = &["fetch", "pull", "clone", "checkout", "worktree"];
@@ -151,10 +167,13 @@ enum Violation {
     StatusesOutsideGate(String),
     /// A PR-code job's artifact id is downloaded without a preceding [`ID_CHECK`] step on it.
     UncheckedArtifactId(String),
-    /// A job of an `issue_comment` workflow checks out or fetches code other than BASE.
+    /// A job of a [`COMMENT_TRIGGERS`] workflow checks out or fetches code other than BASE.
     PrCodeOnComment(String),
-    /// A job uses an [`UNTRUSTED_TEXT`] field outside `env:` and `if:`.
-    UntrustedTextOutsideEnv(String),
+    /// A job uses `github` in an expression, other than a [`SAFE_GITHUB_PROPERTIES`] property,
+    /// outside `env:`, `if:` and `concurrency:`.
+    EventOutsideEnv(String),
+    /// The approve job's permissions are not exactly [`APPROVE_PERMISSIONS`].
+    ApprovePermissions,
 }
 
 fn workspace() -> PathBuf {
@@ -214,12 +233,13 @@ fn strings<'a>(node: &'a Yaml, out: &mut Vec<&'a str>) {
     }
 }
 
-/// Every string scalar under `node`, keys included, except under `env` and `if` keys.
+/// Every string scalar under `node`, keys included, except under `env`, `if` and `concurrency`
+/// keys.
 fn strings_outside_env<'a>(node: &'a Yaml, out: &mut Vec<&'a str>) {
     match node {
         Yaml::Hash(hash) => hash
             .iter()
-            .filter(|(key, _)| !matches!(key.as_str(), Some("env" | "if")))
+            .filter(|(key, _)| !matches!(key.as_str(), Some("env" | "if" | "concurrency")))
             .for_each(|(key, value)| {
                 strings(key, out);
                 strings_outside_env(value, out);
@@ -227,6 +247,32 @@ fn strings_outside_env<'a>(node: &'a Yaml, out: &mut Vec<&'a str>) {
         Yaml::Array(items) => items.iter().for_each(|item| strings_outside_env(item, out)),
         other => strings(other, out),
     }
+}
+
+/// Whether an expression in `text` uses the `github` context other than through a
+/// [`SAFE_GITHUB_PROPERTIES`] property: `github.event…`, `github['event']`, `toJSON(github)`.
+fn uses_unsafe_github(text: &str) -> bool {
+    let is_word = |c: char| c.is_ascii_alphanumeric() || c == '_' || c == '-';
+    text.split("${{").skip(1).any(|rest| {
+        let expression = rest.split_once("}}").map_or(rest, |(inner, _)| inner);
+        expression.match_indices("github").any(|(at, _)| {
+            let before = expression[..at].chars().next_back();
+            if before.is_some_and(|c| is_word(c) || c == '.') {
+                return false;
+            }
+            let after = &expression[at + "github".len()..];
+            if after.starts_with(is_word) {
+                return false;
+            }
+            let property: String = after
+                .strip_prefix('.')
+                .unwrap_or_default()
+                .chars()
+                .take_while(|&c| is_word(c))
+                .collect();
+            !SAFE_GITHUB_PROPERTIES.contains(&property.as_str())
+        })
+    })
 }
 
 fn mentions(node: &Yaml, needle: &str) -> bool {
@@ -389,16 +435,19 @@ fn lint_job(ctx: &JobCtx<'_>, out: &mut Vec<Violation>) {
     strings_outside_env(job, &mut outside_env);
     if outside_env
         .iter()
-        .any(|text| UNTRUSTED_TEXT.iter().any(|field| text.contains(field)))
+        .any(|text| ![AUTHOR_ENVIRONMENT, HEAD_SHA_REF].contains(text) && uses_unsafe_github(text))
     {
-        ctx.flag(out, Violation::UntrustedTextOutsideEnv);
+        ctx.flag(out, Violation::EventOutsideEnv);
     }
     let fetches = steps(job).iter().any(|step| {
         let run = step["run"].as_str().unwrap_or_default();
         run.split_whitespace()
             .any(|word| FETCH_WORDS.contains(&word))
     });
-    if triggers(ctx.workflow).contains(&"issue_comment") && (runs_pr_code(job) || fetches) {
+    let on_comment = triggers(ctx.workflow)
+        .iter()
+        .any(|trigger| COMMENT_TRIGGERS.contains(trigger));
+    if on_comment && (runs_pr_code(job) || fetches) {
         ctx.flag(out, Violation::PrCodeOnComment);
     }
     let mut fetched = false;
@@ -523,6 +572,20 @@ fn lint(file: &str, doc: &Yaml) -> Vec<Violation> {
             if !jobs.iter().any(|(name, _)| name == required) {
                 out.push(Violation::MissingJob(required));
             }
+        }
+    }
+    if file == APPROVE {
+        let sorted = |node: &Yaml| {
+            let mut all: Vec<(String, Option<String>)> = entries(node)
+                .into_iter()
+                .map(|(scope, level)| (scope.to_owned(), level.as_str().map(str::to_owned)))
+                .collect();
+            all.sort();
+            all
+        };
+        let own = &doc["jobs"]["approve"]["permissions"];
+        if !own.is_hash() || sorted(own) != sorted(&load(APPROVE_PERMISSIONS)) {
+            out.push(Violation::ApprovePermissions);
         }
     }
     let untrusted = triggers(doc).iter().any(|t| UNTRUSTED_TRIGGERS.contains(t));
@@ -734,6 +797,7 @@ fn lint_gate_finds_planted_checkout_and_environment_violations() {
                 ),
             ),
             vec![
+                Violation::EventOutsideEnv(name("evaluate")),
                 Violation::HasPermissions(name("evaluate")),
                 Violation::Secret(name("evaluate")),
                 Violation::PrCodeWithPermissions(name("evaluate")),
@@ -764,7 +828,10 @@ fn lint_gate_finds_planted_checkout_and_environment_violations() {
         (
             "a misspelt environment",
             planted_in(GATE, BUILD_CANDIDATE, "'gate-external'", "'gate-externa1'"),
-            vec![Violation::NoEnvironment(name(BUILD_CANDIDATE))],
+            vec![
+                Violation::EventOutsideEnv(name(BUILD_CANDIDATE)),
+                Violation::NoEnvironment(name(BUILD_CANDIDATE)),
+            ],
         ),
     ]);
 }
@@ -906,7 +973,7 @@ fn lint_gate_finds_planted_candidate_cache_credential_and_script_violations() {
                 "run: echo \"${{ github.event.pull_request.title }}\" && rm -rf",
             ),
             vec![
-                Violation::UntrustedTextOutsideEnv(name(BUILD_CANDIDATE)),
+                Violation::EventOutsideEnv(name(BUILD_CANDIDATE)),
                 Violation::ExpressionInScript(name(BUILD_CANDIDATE)),
             ],
         ),
@@ -918,7 +985,10 @@ fn lint_gate_finds_planted_candidate_cache_credential_and_script_violations() {
                 "sha: process.env.HEAD_SHA,",
                 "sha: '${{ github.event.pull_request.head.sha }}',",
             ),
-            vec![Violation::ExpressionInScript(name("plan-failed"))],
+            vec![
+                Violation::EventOutsideEnv(name("plan-failed")),
+                Violation::ExpressionInScript(name("plan-failed")),
+            ],
         ),
     ]);
 }
@@ -1025,7 +1095,10 @@ fn lint_gate_finds_planted_environment_and_head_checkout_violations() {
                 "${{ github.event.pull_request.head.repo.full_name == github.repository\n      && ",
                 "${{ ",
             ),
-            vec![Violation::NoEnvironment(name(BUILD_CANDIDATE))],
+            vec![
+                Violation::EventOutsideEnv(name(BUILD_CANDIDATE)),
+                Violation::NoEnvironment(name(BUILD_CANDIDATE)),
+            ],
         ),
         (
             "a fetch and a checkout of the head in separate steps",
@@ -1148,7 +1221,10 @@ fn lint_approve_finds_planted_pr_code_and_comment_text_violations() {
                     "{checkout}          ref: refs/pull/${{{{ github.event.issue.number }}}}/head\n"
                 ),
             ),
-            vec![Violation::PrCodeOnComment(name("approve"))],
+            vec![
+                Violation::EventOutsideEnv(name("approve")),
+                Violation::PrCodeOnComment(name("approve")),
+            ],
         ),
         (
             "a fetch of the PR head",
@@ -1166,14 +1242,14 @@ fn lint_approve_finds_planted_pr_code_and_comment_text_violations() {
                 "--comment \"${{ github.event.comment.body }}\"",
             ),
             vec![
-                Violation::UntrustedTextOutsideEnv(name("approve")),
+                Violation::EventOutsideEnv(name("approve")),
                 Violation::ExpressionInScript(name("approve")),
             ],
         ),
         (
             "the comment in an action input",
             planted(APPROVE, approve, &format!("{script_step}{approve}")),
-            vec![Violation::UntrustedTextOutsideEnv(name("approve"))],
+            vec![Violation::EventOutsideEnv(name("approve"))],
         ),
         (
             "the comment through env",
@@ -1183,6 +1259,92 @@ fn lint_approve_finds_planted_pr_code_and_comment_text_violations() {
                 "          BODY: ${{ github.event.comment.body }}\n          COMMENT_ID: ",
             ),
             vec![],
+        ),
+    ]);
+}
+
+#[test]
+fn lint_finds_event_expressions_outside_env_in_any_form() {
+    let id = "--comment-id \"$COMMENT_ID\"";
+    let in_script = |expression: &str| {
+        let found = planted(APPROVE, id, &format!("--comment \"{expression}\""));
+        assert!(found.contains(&Violation::ExpressionInScript(name("approve"))));
+        found.contains(&Violation::EventOutsideEnv(name("approve")))
+    };
+    for expression in [
+        "${{ github['event']['comment']['body'] }}",
+        "${{ github[\"event\"].comment.body }}",
+        "${{ toJSON(github.event) }}",
+        "${{ toJSON(github) }}",
+        "${{ github.head_ref }}",
+        "${{ format('{0}', github.event.comment.body) }}",
+    ] {
+        assert!(in_script(expression), "{expression}");
+    }
+    for expression in [
+        "${{ github.repository }}",
+        "${{ github.run_id }}",
+        "${{ inputs.github }}",
+    ] {
+        assert!(!in_script(expression), "{expression}");
+    }
+    let checkout = "          persist-credentials: false\n";
+    let input = |value: &str| {
+        planted(
+            APPROVE,
+            checkout,
+            &format!("{checkout}          path: {value}\n"),
+        )
+    };
+    assert_eq!(
+        input("${{ github.event.issue.title }}"),
+        [Violation::EventOutsideEnv(name("approve"))]
+    );
+    assert_eq!(input("x-${{ github.sha }}"), []);
+}
+
+#[test]
+fn lint_finds_pr_code_on_every_comment_trigger_and_pins_approve_permissions() {
+    let trigger = "  issue_comment:";
+    let fetch = "      - run: git fetch origin \"refs/pull/$PR_NUMBER/head\"\n";
+    let approve = "      - name: Set the approval status\n";
+    let text = workflow_text(APPROVE).replacen(approve, &format!("{fetch}{approve}"), 1);
+    for other in [
+        "pull_request_review",
+        "pull_request_review_comment",
+        "discussion_comment",
+    ] {
+        let text = text.replacen(trigger, &format!("  {other}:"), 1);
+        let found = lint(APPROVE, &load(&text));
+        assert!(
+            found.contains(&Violation::PrCodeOnComment(name("approve"))),
+            "{other}: {found:?}"
+        );
+    }
+    let permissions = "      statuses: write\n      pull-requests: read\n";
+    assert_found(&[
+        (
+            "a wider token",
+            planted(
+                APPROVE,
+                permissions,
+                &format!("{permissions}      contents: write\n"),
+            ),
+            vec![Violation::ApprovePermissions],
+        ),
+        (
+            "a narrower token",
+            planted(APPROVE, permissions, "      statuses: write\n"),
+            vec![Violation::ApprovePermissions],
+        ),
+        (
+            "write instead of read",
+            planted(
+                APPROVE,
+                permissions,
+                "      statuses: write\n      pull-requests: write\n",
+            ),
+            vec![Violation::ApprovePermissions],
         ),
     ]);
 }
