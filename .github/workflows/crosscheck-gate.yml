@@ -29,13 +29,16 @@ env:
   CARGO_TERM_COLOR: always
 
 jobs:
-  # BASE code. Reads the PR head only as git objects, runs the guard and writes plan.json.
+  # BASE code. Reads the PR head only as git objects, runs the guard and writes plan.json. The
+  # guard reads the approval statuses on the head and the comments they link to.
   plan:
     name: plan
     if: ${{ github.event.action != 'edited' || github.event.changes.base }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
-    permissions: {}
+    permissions:
+      statuses: read
+      pull-requests: read
     outputs:
       plan-sha256: ${{ steps.plan.outputs.plan_sha256 }}
       artifact-id: ${{ steps.upload.outputs.artifact-id }}
@@ -54,9 +57,13 @@ jobs:
         run: git -c core.hooksPath=/dev/null fetch --no-tags --quiet origin "$HEAD_SHA"
       - name: Guard
         env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           BASE_SHA: ${{ github.sha }}
-        run: target/debug/xtask guard --base "$BASE_SHA" --head "$HEAD_SHA"
+        run: >-
+          target/debug/xtask guard --base "$BASE_SHA" --head "$HEAD_SHA"
+          --repository "$GITHUB_REPOSITORY" --pr "$PR_NUMBER"
       - name: Plan
         id: plan
         env:
