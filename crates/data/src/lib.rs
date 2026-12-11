@@ -10,6 +10,7 @@
 //! [`Modifier`](tc_core::model::Modifier), and the oracle parse table loads into
 //! [`OracleModSource`]; the other tables stay canon values until a consumer needs them typed.
 
+#![forbid(unsafe_code)]
 #![deny(clippy::indexing_slicing)]
 
 mod class;

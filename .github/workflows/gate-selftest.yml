@@ -18,8 +18,7 @@ on:
       - .github/workflows/crosscheck-approve.yml
       - .github/workflows/gate-selftest.yml
       - xtask/**
-      - crates/crosscheck/**
-      - crates/core/**
+      - crates/**
       - tests/crosscheck/selftest/**
       - Cargo.toml
       - Cargo.lock

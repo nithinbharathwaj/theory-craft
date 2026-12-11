@@ -2,7 +2,8 @@
 //! (docs/design/crosscheck.md §14.2, job `plan`).
 //!
 //! BASE is `github.sha`, the commit whose code is running, so the identity's base must be the
-//! checked-out commit. The PR head is only ever read as git objects.
+//! checked-out commit, with no change against it after the build. The PR head is only ever read
+//! as git objects.
 
 use std::fs;
 use std::path::Path;
@@ -54,6 +55,10 @@ pub fn write_plan(root: &Path, identity: RunIdentity, out: &Path) -> Result<Stri
         running == identity.base_sha,
         "base {} is not the checked-out commit {running}",
         identity.base_sha
+    );
+    ensure!(
+        git::is_clean(root)?,
+        "the checkout has changes against base {running}"
     );
     let head = git::commit(root, &identity.head_sha)
         .with_context(|| format!("PR head {} is not fetched", identity.head_sha))?;
@@ -154,6 +159,21 @@ mod tests {
         assert!(err.to_string().contains("is not fetched"), "{err}");
         let err = write_plan(dir, identity("HEAD", &base), &out).unwrap_err();
         assert!(err.to_string().contains("head_sha"), "{err}");
+    }
+
+    #[test]
+    fn write_plan_rejects_a_checkout_with_changes_against_base() {
+        let (dir, base, head) = pr_repo("plan-dirty");
+        let dir = dir.path();
+        let scratch = scratch("plan-dirty-out");
+        let out = scratch.path().join("gate");
+        fs::write(dir.join("a.txt"), "changed").unwrap();
+        let err = write_plan(dir, identity(&head, &base), &out).unwrap_err();
+        assert!(
+            err.to_string().contains("has changes against base"),
+            "{err}"
+        );
+        assert!(!out.exists());
     }
 
     #[test]
