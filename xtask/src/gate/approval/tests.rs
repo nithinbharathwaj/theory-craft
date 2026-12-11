@@ -1,8 +1,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use serde_json::{Value, json};
-use tc_crosscheck::baseline::{Blocker, ChangeSet, Changes, Ratchet, RegressionSet};
-use tc_crosscheck::records::Records;
+use tc_judge::baseline::{Blocker, ChangeSet, Changes, Ratchet, RegressionSet};
+use tc_judge::records::Records;
 
 use super::*;
 use crate::gate::github::tests::FakeApi;

@@ -14,11 +14,11 @@ use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result, bail, ensure};
 use sha2::{Digest, Sha256};
-use tc_crosscheck::driver::identity::Observed;
-use tc_crosscheck::driver::kinds::Kinds;
-use tc_crosscheck::driver::plan::{PLAN_CAP, Plan};
-use tc_crosscheck::driver::results::{Outcome, RESULTS_CAP, Results, verify};
-use tc_crosscheck::driver::{excerpt, sha256_hex};
+use tc_judge::driver::identity::Observed;
+use tc_judge::driver::kinds::Kinds;
+use tc_judge::driver::plan::{PLAN_CAP, Plan};
+use tc_judge::driver::results::{Outcome, RESULTS_CAP, Results, verify};
+use tc_judge::driver::{excerpt, sha256_hex};
 
 use super::approval;
 use super::collect::CANDIDATE_CAP;
@@ -322,7 +322,7 @@ pub(crate) fn running_sha256() -> Result<String> {
 
 #[cfg(test)]
 mod tests {
-    use tc_crosscheck::driver::results::{ItemResult, Outcome, ResultsSchema};
+    use tc_judge::driver::results::{ItemResult, Outcome, ResultsSchema};
 
     use super::*;
     use crate::gate::approval::approve;
@@ -427,7 +427,7 @@ mod tests {
         FakeApi::pr(&identity.head_sha, &identity.base_sha)
     }
 
-    fn planned(job: &Evaluate) -> tc_crosscheck::driver::identity::RunIdentity {
+    fn planned(job: &Evaluate) -> tc_judge::driver::identity::RunIdentity {
         Plan::parse(&fs::read(&job.plan).unwrap()).unwrap().identity
     }
 

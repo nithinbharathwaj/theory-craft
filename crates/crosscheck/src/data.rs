@@ -22,7 +22,8 @@ pub fn load_dir(dir: &Path) -> Result<GameData, Error> {
         fs::read(&path).map_err(|source| Error::io(format!("reading {}", path.display()), source))
     };
     let manifest = read("manifest.json")?;
-    let files = Manifest::parse(&manifest)?
+    let files = Manifest::parse(&manifest)
+        .map_err(|err| Error::Data(Box::new(err)))?
         .files
         .into_iter()
         .map(|entry| {
@@ -30,9 +31,8 @@ pub fn load_dir(dir: &Path) -> Result<GameData, Error> {
             Ok((entry.path, bytes))
         })
         .collect::<Result<BTreeMap<_, _>, Error>>()?;
-    Ok(GameData::load(&manifest, |path| {
-        files.get(path).map(Vec::as_slice)
-    })?)
+    GameData::load(&manifest, |path| files.get(path).map(Vec::as_slice))
+        .map_err(|err| Error::Data(Box::new(err)))
 }
 
 /// The [`ModSource`] of oracle mode: PoB's own answers from the data's oracle parse table.

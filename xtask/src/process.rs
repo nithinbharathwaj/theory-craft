@@ -3,7 +3,7 @@
 use std::process::{Command, ExitStatus, Stdio};
 
 use anyhow::{Context, Result, ensure};
-use tc_crosscheck::driver::read_capped;
+use tc_judge::driver::read_capped;
 
 /// Runs `command` with no stdin and returns its stdout. It reads at most `cap + 1` bytes, and
 /// kills the child and fails if there are more. Fails if the child exits unsuccessfully. `what`

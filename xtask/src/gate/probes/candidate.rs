@@ -7,7 +7,7 @@ use std::io::{self, Read, Write};
 use anyhow::{Context, Result};
 use serde_json::Value;
 use tc_canon as canon;
-use tc_crosscheck::driver::protocol::{self, Request, Response};
+use tc_judge::driver::protocol::{self, Request, Response};
 
 use super::super::corpus::Corpus;
 use crate::flags::Flags;

@@ -16,6 +16,7 @@ serde.workspace = true
 serde_json.workspace = true
 sha2.workspace = true
 tc-canon.workspace = true
+tc-judge.workspace = true
 tc-core.workspace = true
 tc-crosscheck.workspace = true
 tc-datagen.workspace = true

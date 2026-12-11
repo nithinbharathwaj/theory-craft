@@ -7,10 +7,10 @@
 
 use std::fmt::Write;
 
-use tc_crosscheck::baseline::Approvals;
-use tc_crosscheck::driver::identity::RunIdentity;
-use tc_crosscheck::driver::plan::{Plan, RunName};
-use tc_crosscheck::driver::{excerpt, is_excerpt};
+use tc_judge::baseline::Approvals;
+use tc_judge::driver::identity::RunIdentity;
+use tc_judge::driver::plan::{Plan, RunName};
+use tc_judge::driver::{excerpt, is_excerpt};
 
 use super::corpus::Judged;
 use crate::coverage_check::Delta;
