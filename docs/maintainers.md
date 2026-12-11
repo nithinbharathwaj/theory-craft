@@ -34,6 +34,8 @@ Approvals are commit statuses on the PR's exact head SHA. Comment on the PR, as 
   regression-set hash from the same report.
 - Only an account with the `maintain` or `admin` role can approve. Other comments are ignored.
 - An approval of any SHA other than the current head fails, and a new push needs a new approval.
+- Editing the comment voids the approval, even an edit that changes nothing. Post a new comment
+  instead.
 - An inventory approval never approves a regression. A regression approval stays valid after a
   base update only while the gate reports the same set hash.
 - After approving, re-run **all jobs** of the PR's latest `crosscheck-gate` run.

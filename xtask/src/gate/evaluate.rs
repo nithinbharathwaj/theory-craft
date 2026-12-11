@@ -146,18 +146,20 @@ pub fn evaluate(api: &impl Api, job: &Evaluate) -> Result<Decision> {
         let unmoved = identity.head_sha == now.head_sha && identity.base_sha == now.base_sha;
         ensure!(unmoved, "{err}, and the PR has moved; publishing nothing");
     }
-    let approvals = approval::read(api, &job.repository, identity.pr_number, &identity.head_sha)?;
+    let approvals = approval::read(api, &job.repository, identity.pr_number, &identity.head_sha)
+        .inspect_err(|err| println!("evaluate: the approvals are unreadable: {err:#}"))
+        .ok();
     let checked = check(&plan_bytes, job, &now).and_then(|results| Ok((results, coverage(job)?)));
     let (verdict, report) = match checked {
         Ok((results, deltas)) => {
             let verdict = score(&results, &deltas);
             let run = Some((&plan, &results, deltas.as_slice()));
-            let report = render(identity, &verdict, &approvals, run);
+            let report = render(identity, &verdict, approvals.as_ref(), run);
             (verdict, report)
         }
         Err(reason) => {
             let verdict = Verdict::Rejected(reason);
-            let report = render(identity, &verdict, &approvals, None);
+            let report = render(identity, &verdict, approvals.as_ref(), None);
             (verdict, report)
         }
     };
@@ -525,6 +527,23 @@ mod tests {
             report.contains("- Approvals on the head: inventory\n"),
             "{report}"
         );
+    }
+
+    #[test]
+    fn evaluate_unreadable_approvals_still_publish_the_verdict() {
+        let (_tmp, job) = job("eval-approvals-down", &empty_plan(), |_| ());
+        let mut api = unmoved();
+        api.broken.insert(format!(
+            "repos/owner/theory-craft/commits/{}/statuses?per_page=100&page=1",
+            "a".repeat(40)
+        ));
+        assert_eq!(
+            evaluate(&api, &job).unwrap(),
+            Decision::Published(Verdict::Pass)
+        );
+        assert_eq!(published(&api), [("a".repeat(40), "success".to_owned())]);
+        let report = fs::read_to_string(&job.report).unwrap();
+        assert!(report.contains("- Approvals on the head: unreadable; see the job log\n"));
     }
 
     #[test]

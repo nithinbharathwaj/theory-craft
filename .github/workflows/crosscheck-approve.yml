@@ -1,6 +1,6 @@
 # Approvals bound to commits (docs/design/crosscheck.md §14.3). A maintainer's PR comment
 # `/crosscheck approve inventory <head-sha>` or `/crosscheck approve regression <head-sha> <set-hash>`
-# becomes a commit status on that exact head SHA.
+# becomes a commit status on that exact head SHA. An edited comment approves nothing.
 #
 # `issue_comment` runs this file and the code it builds from the default branch. No step checks
 # out or fetches PR code. xtask reads the comment, the commenter's role and the PR's head through
@@ -15,10 +15,6 @@ on:
 
 permissions: {}
 cache-mode: none
-
-concurrency:
-  group: crosscheck-approve-${{ github.event.issue.number }}
-  cancel-in-progress: false
 
 jobs:
   # BASE code. The `if` only skips comments that cannot be approvals; xtask checks the role.

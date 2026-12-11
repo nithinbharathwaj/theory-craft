@@ -63,13 +63,14 @@ fn code(text: &str) -> String {
     format!("`{text}`")
 }
 
-/// Renders the report for `identity` with the `approvals` on its head. `run` holds the verified
+/// Renders the report for `identity` with the `approvals` on its head, `None` if they could not
+/// be read. `run` holds the verified
 /// plan and results and the coverage deltas, if any.
 #[must_use]
 pub fn render(
     identity: &RunIdentity,
     verdict: &Verdict,
-    approvals: &Approvals,
+    approvals: Option<&Approvals>,
     run: Option<(&Plan, &Results, &[Delta])>,
 ) -> String {
     let mut out = String::new();
@@ -104,7 +105,10 @@ pub fn render(
 }
 
 /// The approvals that hold, as fixed text and a parsed digest, which cannot leave its code span.
-fn describe(approvals: &Approvals) -> String {
+fn describe(approvals: Option<&Approvals>) -> String {
+    let Some(approvals) = approvals else {
+        return "unreadable; see the job log".to_owned();
+    };
     match (approvals.inventory, approvals.regression) {
         (false, None) => "none".to_owned(),
         (true, None) => "inventory".to_owned(),
@@ -206,7 +210,7 @@ mod tests {
         let report = render(
             &plan.identity,
             &Verdict::Fail(2),
-            &Approvals::default(),
+            Some(&Approvals::default()),
             Some((&plan, &results, &[])),
         );
         assert_eq!(report.matches(&format!("`{hostile}`")).count(), 2);
@@ -216,7 +220,7 @@ mod tests {
         }
         assert!(report.lines().all(|line| !line.starts_with('`')));
         let rejected = Verdict::Rejected(hostile.to_owned());
-        let report = render(&plan.identity, &rejected, &Approvals::default(), None);
+        let report = render(&plan.identity, &rejected, Some(&Approvals::default()), None);
         assert!(report.contains(&format!("- Reason: `{hostile}`\n")));
         assert!(!outside_code(&report).contains("evil"));
     }
@@ -225,7 +229,7 @@ mod tests {
     fn render_text_that_is_not_an_excerpt_is_reduced_before_it_is_shown() {
         let plan = plan();
         let verdict = Verdict::Rejected("a`b <img src=x> | c\n## d".to_owned());
-        let report = render(&plan.identity, &verdict, &Approvals::default(), None);
+        let report = render(&plan.identity, &verdict, Some(&Approvals::default()), None);
         assert!(
             report.contains("- Reason: `a?b ?img src=x? ? c??? d`\n"),
             "{report}"
@@ -244,7 +248,7 @@ mod tests {
         let report = render(
             &plan.identity,
             &Verdict::Fail(2),
-            &Approvals::default(),
+            Some(&Approvals::default()),
             Some((&plan, &results([error, ok]), &[])),
         );
         assert!(report.starts_with("## crosscheck/gate failed\n"));
@@ -277,10 +281,12 @@ mod tests {
                 inventory,
                 regression: regression.map(|set| set.parse().unwrap()),
             };
-            let report = render(&plan.identity, &Verdict::Pass, &approvals, None);
+            let report = render(&plan.identity, &Verdict::Pass, Some(&approvals), None);
             let line = format!("- Approvals on the head: {shown}\n");
             assert!(report.contains(&line), "{report}");
         }
+        let report = render(&plan.identity, &Verdict::Pass, None, None);
+        assert!(report.contains("- Approvals on the head: unreadable; see the job log\n"));
     }
 
     #[test]
