@@ -47,6 +47,8 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 0
+      - name: Refuse a legacy toolchain file, which rustup would read first
+        run: test ! -e rust-toolchain
       - name: Install the toolchain from rust-toolchain.toml
         run: rustup toolchain install --no-self-update
       - name: Build tc-gate
@@ -135,6 +137,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: Refuse a legacy toolchain file, which rustup would read first
+        run: test ! -e rust-toolchain
       - name: Install the toolchain from rust-toolchain.toml
         run: rustup toolchain install --no-self-update
       # The driver is built before any downloaded byte lands, and downloads go under RUNNER_TEMP.
@@ -182,6 +186,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: Refuse a legacy toolchain file, which rustup would read first
+        run: test ! -e rust-toolchain
       - name: Install the toolchain from rust-toolchain.toml
         run: rustup toolchain install --no-self-update
       - name: Add llvm-tools
@@ -254,6 +260,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: Refuse a legacy toolchain file, which rustup would read first
+        run: test ! -e rust-toolchain
       - name: Install the toolchain from rust-toolchain.toml
         run: rustup toolchain install --no-self-update
       - name: Build tc-gate

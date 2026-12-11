@@ -130,7 +130,8 @@ paths (`data/**`, `tests/crosscheck/golden/**`, `tests/crosscheck/baseline/**`, 
 dispatches, runs or publishes the judge is protected like the judge itself: every crate linked into the
 `tc-gate` binary (`crates/gate/`, `crates/judge/`, `crates/canon/`) is protected as a whole
 directory, each forbids unsafe code, and a guard test derives that set from the crate graph. The
-workspace `Cargo.toml`, `.cargo/` and `rust-toolchain.toml` are protected because they build it.
+workspace `Cargo.toml`, `.cargo/`, `rust-toolchain.toml` and a legacy `rust-toolchain` are
+protected because they build it.
 `Cargo.lock` stays unprotected, so Dependabot can update it:
 
 ```
@@ -154,6 +155,7 @@ workspace `Cargo.toml`, `.cargo/` and `rust-toolchain.toml` are protected becaus
 /Cargo.toml                                        @nithinbharathwaj
 /.cargo/                                           @nithinbharathwaj
 /rust-toolchain.toml                               @nithinbharathwaj
+/rust-toolchain                                    @nithinbharathwaj
 ```
 
 **Branch protection, today.** With one maintainer account, a required code-owner review cannot be

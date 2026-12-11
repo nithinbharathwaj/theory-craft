@@ -2142,7 +2142,11 @@ Jobs, in order:
    gate if its line coverage in the PR is more than 0.5 pp below BASE's, compared exactly in
    integers, or if the PR leaves it no instrumented line. A missing or invalid summary rejects the
    run. The PR's summary is PR output, so the
-   rule catches honest regressions, not a PR that fabricates its report (§14.6).
+   rule catches honest regressions, not a PR that fabricates its report (§14.6). BASE's summary
+   is not fully trusted either: `coverage-base` builds and tests every workspace member at BASE,
+   including the build scripts and tests of members outside the protected judge crates. It has no
+   permissions and no secrets, and the workflow lint allows the measurement in that job only, but
+   merged code in an unprotected member can still skew BASE's numbers.
 
    Then it **recomputes every record** with the BASE comparator, applies the regression and baseline
    rules (§9.6), checks approvals (§14.3), writes `report.md` (with the BASE SHA and comparator build
@@ -2234,7 +2238,12 @@ method that shadows a trait method the judge calls. Each crate root and binary c
 `#![forbid(unsafe_code)]`, so nothing in them runs before `main` without review, none is a
 proc-macro, and their manifests and build scripts are inside the protected directories; the
 workspace `Cargo.toml`, `.cargo/` and `rust-toolchain.toml` are protected too. A guard test reads
-the crate graph of `tc-gate` from `cargo metadata` and checks all of this, and `deps-check` allows
+the crate graph of `tc-gate` from `cargo metadata` and checks all of this. rustup reads a legacy
+`rust-toolchain` file before `rust-toolchain.toml`, and that file can name a toolchain by path, so
+it is protected too. Every BASE job of the gate and approve workflows runs `test ! -e
+rust-toolchain` before it installs the toolchain (the workflow lint requires it), since a
+toolchain picked that way would build the gate itself; `plan` and `evaluate` also refuse a
+checkout that holds one. `deps-check` allows
 `tc-gate` no internal dependency but `tc-judge` and `tc-canon`. `tc-crosscheck` and `tc-core`
 re-export the comparator and the codec under their old paths.
 

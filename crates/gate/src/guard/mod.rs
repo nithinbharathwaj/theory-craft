@@ -82,6 +82,7 @@ const PROTECTED: &[Pattern] = &[
     Pattern::Exactly("Cargo.toml"),
     Pattern::Under(".cargo/"),
     Pattern::Exactly("rust-toolchain.toml"),
+    Pattern::Exactly("rust-toolchain"),
 ];
 
 /// Generated directories and files excluded from the size count (ADR-0005 §3); `*.snap`,

@@ -45,6 +45,7 @@ fn assessment_flags_every_protected_pattern_and_nothing_beside_it() {
         "Cargo.toml",
         ".cargo/config.toml",
         "rust-toolchain.toml",
+        "rust-toolchain",
     ];
     let free = [
         "tests/crosscheck/schema.md",
@@ -57,6 +58,7 @@ fn assessment_flags_every_protected_pattern_and_nothing_beside_it() {
         "xtask/Cargo.toml",
         "crates/data/build.rs",
         "Cargo.lock",
+        "rust-toolchain.bak",
         "x/tests/crosscheck/tolerance.toml",
         "x/tests/crosscheck/golden/a",
         "harness/lua/boot.lua",
@@ -523,7 +525,13 @@ fn every_crate_linked_into_the_gate_is_wholly_protected_and_forbids_unsafe_code(
         .flat_map(|k| linked_crate_problems(&root, k))
         .collect();
     assert!(problems.is_empty(), "{problems:#?}");
-    for build_input in ["Cargo.toml", ".cargo/config.toml", "rust-toolchain.toml"] {
+    let build_inputs = [
+        "Cargo.toml",
+        ".cargo/config.toml",
+        "rust-toolchain.toml",
+        "rust-toolchain",
+    ];
+    for build_input in build_inputs {
         assert!(is_protected(build_input), "{build_input}");
     }
 }

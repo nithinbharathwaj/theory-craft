@@ -44,6 +44,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: Refuse a legacy toolchain file, which rustup would read first
+        run: test ! -e rust-toolchain
       - name: Install the toolchain from rust-toolchain.toml
         run: rustup toolchain install --no-self-update
       - name: Build tc-gate and the probe candidate
