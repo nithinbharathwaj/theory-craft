@@ -262,7 +262,7 @@ fn score(statuses: &[Status], deltas: &[Delta]) -> Verdict {
 }
 
 /// sha256 of the running executable: the BASE build whose comparator judges.
-fn running_sha256() -> Result<String> {
+pub(crate) fn running_sha256() -> Result<String> {
     let exe = std::env::current_exe().context("locating the running executable")?;
     let mut file = File::open(&exe).with_context(|| format!("opening {}", exe.display()))?;
     let mut hasher = Sha256::new();
