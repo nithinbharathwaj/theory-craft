@@ -48,7 +48,6 @@ const STATUS_WRITERS: &[(&str, &str, &str)] = &[(
 /// text an outside author controls.
 const SAFE_GITHUB_PROPERTIES: &[&str] = &[
     "event_name",
-    "ref",
     "repository",
     "run_attempt",
     "run_id",
@@ -251,7 +250,9 @@ fn strings_outside_env<'a>(node: &'a Yaml, out: &mut Vec<&'a str>) {
 
 /// Whether an expression in `text` uses the `github` context other than through a
 /// [`SAFE_GITHUB_PROPERTIES`] property: `github.event…`, `github['event']`, `toJSON(github)`.
+/// Expressions are case-insensitive, so `GITHUB.Event` counts too.
 fn uses_unsafe_github(text: &str) -> bool {
+    let text = text.to_ascii_lowercase();
     let is_word = |c: char| c.is_ascii_alphanumeric() || c == '_' || c == '-';
     text.split("${{").skip(1).any(|rest| {
         let expression = rest.split_once("}}").map_or(rest, |(inner, _)| inner);
@@ -1301,6 +1302,19 @@ fn lint_finds_event_expressions_outside_env_in_any_form() {
         [Violation::EventOutsideEnv(name("approve"))]
     );
     assert_eq!(input("x-${{ github.sha }}"), []);
+    for value in [
+        "${{ GITHUB.event.comment.body }}",
+        "${{ Github.Event.Comment.Body }}",
+        "${{ github.ref }}",
+        "${{ github.REF_name }}",
+    ] {
+        assert_eq!(
+            input(value),
+            [Violation::EventOutsideEnv(name("approve"))],
+            "{value}"
+        );
+    }
+    assert_eq!(input("${{ GITHUB.REPOSITORY }}"), []);
 }
 
 #[test]
