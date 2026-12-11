@@ -1,5 +1,6 @@
 //! Lints every workflow (ADR-0005 §3) and the trust boundaries of the `crosscheck-gate` workflow
-//! (docs/design/crosscheck.md §14.2).
+//! (docs/design/crosscheck.md §14.2) and of comment-triggered workflows such as
+//! `crosscheck-approve` (§14.3).
 //!
 //! A job runs PR code when a checkout step sets `ref` or `repository`: under
 //! `pull_request_target` the default checkout is BASE. A job is privileged when it can write
@@ -15,6 +16,8 @@ use std::path::{Path, PathBuf};
 use yaml_rust2::{Yaml, YamlLoader};
 
 const GATE: &str = "crosscheck-gate.yml";
+
+const APPROVE: &str = "crosscheck-approve.yml";
 
 /// The gate's exact `on:`.
 const GATE_TRIGGERS: &str = "pull_request_target:
@@ -34,7 +37,26 @@ const AUTHOR_ENVIRONMENT: &str = "${{ github.event.pull_request.head.repo.full_n
 const GATE_PR_CODE_JOBS: &[&str] = &["build-candidate", "coverage-candidate"];
 
 /// Non-gate jobs allowed to write commit statuses, as `(file, job, reason)`.
-const STATUS_WRITERS: &[(&str, &str, &str)] = &[];
+const STATUS_WRITERS: &[(&str, &str, &str)] = &[(
+    APPROVE,
+    "approve",
+    "sets the approval statuses (crosscheck §14.3)",
+)];
+
+/// Event fields whose text the author of a comment, issue, review or branch controls. They may
+/// appear only in `env:` values and `if:` conditions.
+const UNTRUSTED_TEXT: &[&str] = &[
+    "github.event.comment.body",
+    "github.event.issue.title",
+    "github.event.issue.body",
+    "github.event.pull_request.title",
+    "github.event.pull_request.body",
+    "github.event.review.body",
+    "github.head_ref",
+];
+
+/// Words of a `run:` script that fetch or switch to other code.
+const FETCH_WORDS: &[&str] = &["fetch", "pull", "clone", "checkout", "worktree"];
 
 /// The step that must precede a download of a PR-code job's artifact: the id, passed in
 /// `env.ARTIFACT_ID`, is digits only.
@@ -129,6 +151,10 @@ enum Violation {
     StatusesOutsideGate(String),
     /// A PR-code job's artifact id is downloaded without a preceding [`ID_CHECK`] step on it.
     UncheckedArtifactId(String),
+    /// A job of an `issue_comment` workflow checks out or fetches code other than BASE.
+    PrCodeOnComment(String),
+    /// A job uses an [`UNTRUSTED_TEXT`] field outside `env:` and `if:`.
+    UntrustedTextOutsideEnv(String),
 }
 
 fn workspace() -> PathBuf {
@@ -185,6 +211,21 @@ fn strings<'a>(node: &'a Yaml, out: &mut Vec<&'a str>) {
             strings(v, out);
         }),
         _ => {}
+    }
+}
+
+/// Every string scalar under `node`, keys included, except under `env` and `if` keys.
+fn strings_outside_env<'a>(node: &'a Yaml, out: &mut Vec<&'a str>) {
+    match node {
+        Yaml::Hash(hash) => hash
+            .iter()
+            .filter(|(key, _)| !matches!(key.as_str(), Some("env" | "if")))
+            .for_each(|(key, value)| {
+                strings(key, out);
+                strings_outside_env(value, out);
+            }),
+        Yaml::Array(items) => items.iter().for_each(|item| strings_outside_env(item, out)),
+        other => strings(other, out),
     }
 }
 
@@ -343,6 +384,22 @@ fn lint_job(ctx: &JobCtx<'_>, out: &mut Vec<Violation>) {
         .any(|(file, name, _)| *file == ctx.file && *name == ctx.name);
     if ctx.file != GATE && !listed && can_write_scope(ctx.workflow, job, Some("statuses")) {
         ctx.flag(out, Violation::StatusesOutsideGate);
+    }
+    let mut outside_env = Vec::new();
+    strings_outside_env(job, &mut outside_env);
+    if outside_env
+        .iter()
+        .any(|text| UNTRUSTED_TEXT.iter().any(|field| text.contains(field)))
+    {
+        ctx.flag(out, Violation::UntrustedTextOutsideEnv);
+    }
+    let fetches = steps(job).iter().any(|step| {
+        let run = step["run"].as_str().unwrap_or_default();
+        run.split_whitespace()
+            .any(|word| FETCH_WORDS.contains(&word))
+    });
+    if triggers(ctx.workflow).contains(&"issue_comment") && (runs_pr_code(job) || fetches) {
+        ctx.flag(out, Violation::PrCodeOnComment);
     }
     let mut fetched = false;
     let mut checked_ids = Vec::new();
@@ -515,7 +572,9 @@ fn unpinned(doc: &Yaml) -> Vec<Violation> {
 #[test]
 fn every_workflow_passes_the_lint() {
     let files = workflow_files();
-    assert!(files.contains(&GATE.to_owned()), "{files:?}");
+    for required in [GATE, APPROVE] {
+        assert!(files.contains(&required.to_owned()), "{files:?}");
+    }
     for file in files {
         assert_eq!(lint(&file, &load(&workflow_text(&file))), [], "{file}");
     }
@@ -846,7 +905,10 @@ fn lint_gate_finds_planted_candidate_cache_credential_and_script_violations() {
                 "run: rm -rf",
                 "run: echo \"${{ github.event.pull_request.title }}\" && rm -rf",
             ),
-            vec![Violation::ExpressionInScript(name(BUILD_CANDIDATE))],
+            vec![
+                Violation::UntrustedTextOutsideEnv(name(BUILD_CANDIDATE)),
+                Violation::ExpressionInScript(name(BUILD_CANDIDATE)),
+            ],
         ),
         (
             "an expression in a github-script script",
@@ -1066,4 +1128,61 @@ fn lint_finds_status_writes_outside_the_gate_from_effective_permissions() {
     }
     let read_all = planted("repro.yml", top, "\npermissions: read-all\n");
     assert!(!flags_statuses(&read_all, "repro"));
+}
+
+#[test]
+fn lint_approve_finds_planted_pr_code_and_comment_text_violations() {
+    let checkout = "          persist-credentials: false\n";
+    let fetch = "      - run: git fetch origin \"refs/pull/$PR_NUMBER/head\"\n";
+    let script_step = "      - uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3\n        \
+                       with:\n          script: console.log(process.env.BODY)\n          \
+                       previews: ${{ github.event.comment.body }}\n";
+    let approve = "      - name: Set the approval status\n";
+    assert_found(&[
+        (
+            "a checkout of the PR head",
+            planted(
+                APPROVE,
+                checkout,
+                &format!(
+                    "{checkout}          ref: refs/pull/${{{{ github.event.issue.number }}}}/head\n"
+                ),
+            ),
+            vec![Violation::PrCodeOnComment(name("approve"))],
+        ),
+        (
+            "a fetch of the PR head",
+            planted(APPROVE, approve, &format!("{fetch}{approve}")),
+            vec![
+                Violation::PrCodeOnComment(name("approve")),
+                Violation::UnlistedCommand(name("approve")),
+            ],
+        ),
+        (
+            "the comment interpolated into a script",
+            planted(
+                APPROVE,
+                "--comment-id \"$COMMENT_ID\"",
+                "--comment \"${{ github.event.comment.body }}\"",
+            ),
+            vec![
+                Violation::UntrustedTextOutsideEnv(name("approve")),
+                Violation::ExpressionInScript(name("approve")),
+            ],
+        ),
+        (
+            "the comment in an action input",
+            planted(APPROVE, approve, &format!("{script_step}{approve}")),
+            vec![Violation::UntrustedTextOutsideEnv(name("approve"))],
+        ),
+        (
+            "the comment through env",
+            planted(
+                APPROVE,
+                "          COMMENT_ID: ",
+                "          BODY: ${{ github.event.comment.body }}\n          COMMENT_ID: ",
+            ),
+            vec![],
+        ),
+    ]);
 }
