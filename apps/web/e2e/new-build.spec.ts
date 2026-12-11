@@ -1,8 +1,21 @@
 import { type Page, expect, test } from "@playwright/test";
 
-import { emptyFixtures } from "../scripts/fixtures.ts";
+import { readClasses } from "../scripts/classData.ts";
+import { emptyFixtures, readGolden } from "../scripts/fixtures.ts";
+import { slug } from "../src/features/new-build/flowState.ts";
 import { expectedRows } from "./expected.ts";
 import { expectAxeClean } from "./axe.ts";
+
+async function expectRows(
+  page: Page,
+  rows: ReturnType<typeof expectedRows>["rows"],
+): Promise<void> {
+  const sidebar = page.getByRole("complementary", { name: "Build stats" });
+  for (const row of rows) {
+    const value = sidebar.locator(`dt:text-is("${row.label}") ~ dd`).last();
+    await expect(value, row.label).toHaveText(new RegExp(`^${escapeRegExp(row.value)}(, |$)`));
+  }
+}
 
 function escapeRegExp(text: string): string {
   return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -66,10 +79,23 @@ test.describe("new build flow", () => {
       await page.getByRole("button", { name: "Next: Details" }).click();
       await page.getByRole("button", { name: "Create build" }).click();
 
-      const sidebar = page.getByRole("complementary", { name: "Build stats" });
-      for (const row of rows) {
-        const value = sidebar.locator(`dt:text-is("${row.label}") ~ dd`).last();
-        await expect(value, row.label).toHaveText(new RegExp(`^${escapeRegExp(row.value)}(, |$)`));
+      await expectRows(page, rows);
+    });
+
+    test(`a level 1 ${className} with each ascendancy matches ${fixture.id}`, async ({ page }) => {
+      const { rows } = expectedRows(fixture);
+      const chosen = readClasses(readGolden(fixture).pobCommit).find((c) => c.name === className);
+      if (chosen === undefined) throw new Error(`no class ${className} in the data`);
+      for (const ascendancy of chosen.ascendancies) {
+        await page.goto(
+          `./new/details?class=${slug(className)}&ascendancy=${slug(ascendancy.name)}&level=1`,
+        );
+        const name = `${ascendancy.name} build`;
+        await expect(page.getByRole("textbox", { name: "Build name" })).toHaveValue(name);
+        await page.getByRole("button", { name: "Create build" }).click();
+        await expect(page.getByRole("heading", { level: 1, name })).toBeFocused();
+        await expect(page.getByRole("list", { name: "Character" })).toContainText(ascendancy.name);
+        await expectRows(page, rows);
       }
     });
   }
