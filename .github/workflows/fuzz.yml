@@ -29,6 +29,12 @@ jobs:
       fail-fast: false
       matrix:
         target: [xml_parse, build_from_xml, build_code]
+    # One output per target: a leg sets only its own, and the runner records no empty output.
+    outputs:
+      xml_parse: ${{ matrix.target == 'xml_parse' && steps.upload.outputs.artifact-id || '' }}
+      build_from_xml: >-
+        ${{ matrix.target == 'build_from_xml' && steps.upload.outputs.artifact-id || '' }}
+      build_code: ${{ matrix.target == 'build_code' && steps.upload.outputs.artifact-id || '' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -53,6 +59,7 @@ jobs:
           cargo fuzz run "$TARGET" "corpus/$TARGET" ../crates/build/tests/data -- \
             -max_total_time=600 -timeout=10 2>&1 | tee "artifacts/$TARGET/fuzz.log"
       - if: failure()
+        id: upload
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: crash-${{ matrix.target }}
@@ -86,24 +93,29 @@ jobs:
     permissions:
       contents: read
       issues: write
+    cache-mode: none
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      - if: ${{ needs.fuzz.outputs.xml_parse != '' }}
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          pattern: crash-*
-          path: crashes
+          artifact-ids: ${{ needs.fuzz.outputs.xml_parse }}
+          path: ${{ runner.temp }}/crashes/crash-xml_parse/
+      - if: ${{ needs.fuzz.outputs.build_from_xml != '' }}
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.fuzz.outputs.build_from_xml }}
+          path: ${{ runner.temp }}/crashes/crash-build_from_xml/
+      - if: ${{ needs.fuzz.outputs.build_code != '' }}
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.fuzz.outputs.build_code }}
+          path: ${{ runner.temp }}/crashes/crash-build_code/
       - name: File one issue per new crash
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-        run: |
-          shopt -s nullglob
-          status=0
-          for dir in crashes/crash-*/; do
-            target=$(basename "$dir")
-            .github/scripts/fuzz-issue.sh "${target#crash-}" "$dir" || status=1
-          done
-          exit "$status"
+        run: .github/scripts/fuzz-report.sh "$RUNNER_TEMP/crashes"

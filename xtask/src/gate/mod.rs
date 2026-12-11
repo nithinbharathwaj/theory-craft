@@ -10,7 +10,8 @@ pub mod github;
 pub mod plan;
 pub mod report;
 
-use std::fs::File;
+use std::fs::OpenOptions;
+use std::os::unix::fs::OpenOptionsExt;
 use std::path::Path;
 
 use anyhow::{Context, Result, bail};
@@ -28,9 +29,13 @@ pub fn run(root: &Path, args: &[&str]) -> Result<()> {
     }
 }
 
-/// Reads the file at `path`, failing if it holds more than `cap` bytes.
+/// Reads the file at `path`, failing if it holds more than `cap` bytes or is a symlink.
 pub(crate) fn read_file_capped(path: &Path, cap: u64) -> Result<Vec<u8>> {
-    let file = File::open(path).with_context(|| format!("opening {}", path.display()))?;
+    let file = OpenOptions::new()
+        .read(true)
+        .custom_flags(libc::O_NOFOLLOW)
+        .open(path)
+        .with_context(|| format!("opening {}", path.display()))?;
     read_capped("file", file, cap).with_context(|| format!("reading {}", path.display()))
 }
 
@@ -47,6 +52,16 @@ mod tests {
         assert_eq!(read_file_capped(&path, 4).unwrap(), b"1234");
         assert!(read_file_capped(&path, 3).is_err());
         assert!(read_file_capped(&dir.path().join("missing"), 3).is_err());
+    }
+
+    #[test]
+    fn read_file_capped_refuses_a_symlink() {
+        let dir = scratch("read-capped-link");
+        let target = dir.path().join("target");
+        std::fs::write(&target, b"1234").unwrap();
+        let link = dir.path().join("link");
+        std::os::unix::fs::symlink(&target, &link).unwrap();
+        assert!(read_file_capped(&link, 4).is_err());
     }
 
     #[test]

@@ -9,17 +9,16 @@
 //! `modparser` driver and scan (PLAN M2-07).
 
 use std::collections::BTreeMap;
-use std::fs::{self, File as FsFile};
+use std::fs;
 use std::path::{Component, Path};
 
 use anyhow::{Context, Result, ensure};
 use serde::Deserialize;
-use tc_crosscheck::driver::read_capped;
 
-/// The largest coverage report [`read`] accepts.
+/// The largest coverage report the gate reads.
 pub const REPORT_CAP: u64 = 32 << 20;
 
-/// The largest per-crate line count [`read`] accepts, which keeps [`Delta::dropped`] exact.
+/// The largest per-crate line count [`parse`] accepts, which keeps [`Delta::dropped`] exact.
 const MAX_CRATE_LINES: u64 = 1 << 32;
 
 /// Line coverage floors in percent, keyed by directory under `crates/`. Crates not listed (engine,
@@ -100,12 +99,16 @@ pub struct Delta {
 }
 
 impl Delta {
-    /// Whether line coverage dropped by more than 0.5 percentage points. A drop of exactly
-    /// 0.5 pp passes. Computed in integers, `cc/cn < bc/bn - 1/200` being
-    /// `200·bc·cn > 200·cc·bn + bn·cn`; exact for the counts [`read`] accepts.
+    /// Whether line coverage dropped by more than 0.5 percentage points, or the crate has no
+    /// instrumented line left in the PR. A drop of exactly 0.5 pp passes. Computed in integers,
+    /// `cc/cn < bc/bn - 1/200` being `200·bc·cn > 200·cc·bn + bn·cn`; exact for the counts
+    /// [`parse`] accepts.
     #[must_use]
     pub fn dropped(&self) -> bool {
         let (base, candidate) = (self.base, self.candidate);
+        if candidate.count == 0 {
+            return true;
+        }
         let [bc, bn, cc, cn] =
             [base.covered, base.count, candidate.covered, candidate.count].map(u128::from);
         let product = |a: u128, b: u128| a.saturating_mul(b).saturating_mul(200);
@@ -125,18 +128,15 @@ impl Delta {
     }
 }
 
-/// Reads the `cargo llvm-cov --json --summary-only` report at `path` (at most [`REPORT_CAP`]
-/// bytes) and sums its lines per crate. Rejects a file with more covered than instrumented
-/// lines, and a crate total above 2^32 lines.
-pub fn read(root: &Path, path: &Path) -> Result<BTreeMap<String, Lines>> {
-    let file = FsFile::open(path).with_context(|| format!("opening {}", path.display()))?;
-    let bytes = read_capped("coverage report", file, REPORT_CAP)?;
-    let report: Report = serde_json::from_slice(&bytes).context("parsing llvm-cov JSON report")?;
+/// Parses a `cargo llvm-cov --json --summary-only` report and sums its lines per crate. Rejects
+/// a file with more covered than instrumented lines, and a crate total above 2^32 lines.
+pub fn parse(root: &Path, bytes: &[u8]) -> Result<BTreeMap<String, Lines>> {
+    let report: Report = serde_json::from_slice(bytes).context("parsing llvm-cov JSON report")?;
     lines_per_crate(root, &report)
 }
 
 /// The floored crates that have code at BASE, with their counts at BASE and in the PR. A crate
-/// absent from `candidate` has no code there.
+/// absent from `candidate` has no code there, which [`Delta::dropped`] counts as a drop.
 #[must_use]
 pub fn deltas(base: &BTreeMap<String, Lines>, candidate: &BTreeMap<String, Lines>) -> Vec<Delta> {
     FLOORS
@@ -326,7 +326,7 @@ mod tests {
                 false,
             ),
             ("higher coverage", lines(10, 10), false),
-            ("no code left", lines(0, 0), false),
+            ("no code left", lines(0, 0), true),
         ];
         for (name, candidate, dropped) in cases {
             assert_eq!(delta(base, candidate).dropped(), dropped, "{name}");
@@ -368,10 +368,8 @@ mod tests {
     }
 
     #[test]
-    fn read_rejects_impossible_counts_and_oversized_crates() {
-        let tmp = crate::git::tests::scratch("coverage-read");
-        let path = tmp.path().join("summary.json");
-        let write = |files: &[(&str, u64, u64)]| {
+    fn parse_rejects_impossible_counts_and_oversized_crates() {
+        let json = |files: &[(&str, u64, u64)]| {
             let files: Vec<_> = files
                 .iter()
                 .map(|(name, count, covered)| {
@@ -381,22 +379,20 @@ mod tests {
                     })
                 })
                 .collect();
-            let report = serde_json::json!({ "data": [{ "files": files }] });
-            fs::write(&path, report.to_string()).unwrap();
+            serde_json::json!({ "data": [{ "files": files }] })
+                .to_string()
+                .into_bytes()
         };
         let root = Path::new("/ws");
-        write(&[("/ws/crates/core/src/a.rs", 4, 3)]);
-        let totals = read(root, &path).unwrap();
+        let totals = parse(root, &json(&[("/ws/crates/core/src/a.rs", 4, 3)])).unwrap();
         assert_eq!(totals, BTreeMap::from([("core".to_owned(), lines(4, 3))]));
-        write(&[("/ws/crates/core/src/a.rs", 3, 4)]);
-        assert!(read(root, &path).is_err());
+        assert!(parse(root, &json(&[("/ws/crates/core/src/a.rs", 3, 4)])).is_err());
         let half = MAX_CRATE_LINES / 2 + 1;
-        write(&[
+        let oversized = json(&[
             ("/ws/crates/core/src/a.rs", half, 0),
             ("/ws/crates/core/src/b.rs", half, 0),
         ]);
-        assert!(read(root, &path).is_err());
-        fs::write(&path, b"{").unwrap();
-        assert!(read(root, &path).is_err());
+        assert!(parse(root, &oversized).is_err());
+        assert!(parse(root, b"{").is_err());
     }
 }
