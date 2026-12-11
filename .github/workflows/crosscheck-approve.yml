@@ -3,7 +3,7 @@
 # becomes a commit status on that exact head SHA. An edited comment approves nothing.
 #
 # `issue_comment` runs this file and the code it builds from the default branch. No step checks
-# out or fetches PR code. xtask reads the comment, the commenter's role and the PR's head through
+# out or fetches PR code. tc-gate reads the comment, the commenter's role and the PR's head through
 # the API by id, so no comment text reaches a script. xtask/tests/workflow_lint.rs checks these
 # rules.
 
@@ -17,7 +17,7 @@ permissions: {}
 cache-mode: none
 
 jobs:
-  # BASE code. The `if` only skips comments that cannot be approvals; xtask checks the role.
+  # BASE code. The `if` only skips comments that cannot be approvals; tc-gate checks the role.
   approve:
     name: approve
     if: >-
@@ -36,13 +36,13 @@ jobs:
           persist-credentials: false
       - name: Install the toolchain from rust-toolchain.toml
         run: rustup toolchain install --no-self-update
-      - name: Build xtask
-        run: cargo build --locked --package xtask
+      - name: Build tc-gate
+        run: cargo build --locked --package tc-gate
       - name: Set the approval status
         env:
           GH_TOKEN: ${{ github.token }}
           PR_NUMBER: ${{ github.event.issue.number }}
           COMMENT_ID: ${{ github.event.comment.id }}
         run: >-
-          target/debug/xtask gate approve --repository "$GITHUB_REPOSITORY" --pr "$PR_NUMBER"
+          target/debug/tc-gate approve --repository "$GITHUB_REPOSITORY" --pr "$PR_NUMBER"
           --comment-id "$COMMENT_ID"

@@ -15,6 +15,7 @@ tc-crosscheck = { path = "crates/crosscheck" }
 tc-data = { path = "crates/data" }
 tc-datagen = { path = "crates/datagen" }
 tc-engine = { path = "crates/engine" }
+tc-gate = { path = "crates/gate" }
 tc-judge = { path = "crates/judge" }
 tc-moddb = { path = "crates/moddb" }
 tc-modparser = { path = "crates/modparser" }

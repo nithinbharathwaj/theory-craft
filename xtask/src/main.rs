@@ -51,9 +51,9 @@ fn main() -> Result<()> {
         ["parser-sections", "--check"] => parser_sections::run(&root, &["--check"]),
         ["codegen", "--check"] => codegen::run(&root, &["--check"]),
         ["class-art", rest @ ..] => class_art::run(&root, rest),
-        ["guard", rest @ ..] => xtask::guard::run(&root, rest),
+        ["guard", rest @ ..] => tc_gate::guard::run(&root, rest),
         #[cfg(unix)]
-        ["gate", rest @ ..] => xtask::gate::run(&root, rest),
+        ["gate", rest @ ..] => tc_gate::gate::run(&root, rest),
         _ => bail!("{USAGE}"),
     }
 }

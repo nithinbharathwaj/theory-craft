@@ -1,16 +1,16 @@
-//! Runs `xtask gate selftest` end to end: the real guard, `plan`, `collect` and `evaluate` over
+//! Runs `tc-gate selftest` end to end: the real guard, `plan`, `collect` and `evaluate` over
 //! every probe, with the probe candidate on the host.
 #![cfg(unix)]
 
 use std::process::Command;
 
-use xtask::gate::probes::Probe;
+use tc_gate::gate::probes::Probe;
 
 #[test]
 fn gate_selftest_every_probe_ends_as_expected() {
     let work = tempfile::tempdir().unwrap();
-    let out = Command::new(env!("CARGO_BIN_EXE_xtask"))
-        .args(["gate", "selftest", "--candidate"])
+    let out = Command::new(env!("CARGO_BIN_EXE_tc-gate"))
+        .args(["selftest", "--candidate"])
         .arg(env!("CARGO_BIN_EXE_probe_candidate"))
         .arg("--work")
         .arg(work.path().join("selftest"))
