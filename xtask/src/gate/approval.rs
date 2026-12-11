@@ -3,11 +3,12 @@
 //! `cargo xtask gate approve` turns a maintainer's `/crosscheck approve …` comment into a commit
 //! status on the PR's exact head SHA; [`read`] gives the guard and `evaluate` the approvals that
 //! hold for a head. A status only points at the comment that made it: reading re-checks that the
-//! comment approves exactly this head and scope, and that its author is still a maintainer, so a
-//! status set by any other means approves nothing.
+//! comment was never edited, approves exactly this head and scope, matches the status, and that
+//! its author is still a maintainer, so a status set by any other means approves nothing.
 
 use anyhow::{Context, Result, ensure};
 use serde::Deserialize;
+use serde::de::DeserializeOwned;
 use tc_crosscheck::baseline::Approvals;
 use tc_crosscheck::inventory::Sha256;
 
@@ -103,11 +104,18 @@ struct Comment {
     user: Option<User>,
     issue_url: String,
     html_url: String,
+    created_at: String,
+    updated_at: String,
 }
 
 impl Comment {
     fn author(&self) -> &str {
         self.user.as_ref().map_or("", |user| user.login.as_str())
+    }
+
+    /// Whether anyone changed the comment after posting it; an edit voids it as an approval.
+    fn is_edited(&self) -> bool {
+        self.created_at != self.updated_at
     }
 
     fn is_on(&self, repository: &str, pr_number: u64) -> bool {
@@ -116,8 +124,16 @@ impl Comment {
     }
 }
 
-fn comment(api: &impl Api, repository: &str, id: u64) -> Result<Comment> {
-    get_json(api, &format!("repos/{repository}/issues/comments/{id}"))
+fn comment_path(repository: &str, id: u64) -> String {
+    format!("repos/{repository}/issues/comments/{id}")
+}
+
+/// The response to `GET path` as `T`, or `None` for a 403 or 404.
+fn get_json_if_found<T: DeserializeOwned>(api: &impl Api, path: &str) -> Result<Option<T>> {
+    api.get_if_found(path)?
+        .map(|body| serde_json::from_slice(&body))
+        .transpose()
+        .with_context(|| format!("parsing the response of GET {path}"))
 }
 
 #[derive(Deserialize)]
@@ -131,8 +147,8 @@ fn is_maintainer(api: &impl Api, repository: &str, login: &str) -> Result<bool> 
         return Ok(false);
     }
     let path = format!("repos/{repository}/collaborators/{login}/permission");
-    let permission: Permission = get_json(api, &path)?;
-    Ok(MAINTAINER_ROLES.contains(&permission.role_name.as_str()))
+    let permission: Option<Permission> = get_json_if_found(api, &path)?;
+    Ok(permission.is_some_and(|p| MAINTAINER_ROLES.contains(&p.role_name.as_str())))
 }
 
 /// `cargo xtask gate approve --repository <owner/name> --pr <n> --comment-id <id>`.
@@ -157,14 +173,14 @@ pub fn run(args: &[&str]) -> Result<()> {
 /// maintainer naming the PR's current head, sets the approval status on that head. The status
 /// links to the comment and records the base SHA now and, for regressions, the set hash.
 ///
-/// A malformed command from a maintainer, or one naming another SHA, is an error.
+/// A malformed or edited command from a maintainer, or one naming another SHA, is an error.
 pub fn approve(
     api: &impl Api,
     repository: &str,
     pr_number: u64,
     comment_id: u64,
 ) -> Result<Outcome> {
-    let comment = comment(api, repository, comment_id)?;
+    let comment: Comment = get_json(api, &comment_path(repository, comment_id))?;
     ensure!(
         comment.is_on(repository, pr_number),
         "comment {comment_id} is not on PR {pr_number}"
@@ -175,6 +191,10 @@ pub fn approve(
     if !is_maintainer(api, repository, comment.author())? {
         return Ok(Outcome::NotMaintainer);
     }
+    ensure!(
+        !comment.is_edited(),
+        "comment {comment_id} was edited; post the approval as a new comment"
+    );
     let command = command?;
     let (head, base) = pull_shas(api, repository, pr_number)?;
     ensure!(
@@ -182,10 +202,7 @@ pub fn approve(
         "the approval names {}, but the PR's head is {head}; approve the current head",
         command.head
     );
-    let description = match command.scope {
-        Scope::Inventory => format!("base {base}"),
-        Scope::Regression(hash) => format!("base {base}, set {hash}"),
-    };
+    let description = description(&base, command.scope);
     api.post(
         &format!("repos/{repository}/statuses/{head}"),
         &[
@@ -198,17 +215,35 @@ pub fn approve(
     Ok(Outcome::Approved)
 }
 
+/// The status description of an approval of `scope` given while the base was at `base`.
+fn description(base: &str, scope: Scope) -> String {
+    match scope {
+        Scope::Inventory => format!("base {base}"),
+        Scope::Regression(hash) => format!("base {base}, set {hash}"),
+    }
+}
+
+/// Whether `text` is exactly the [`description`] of `scope` at some base SHA.
+fn describes(text: &str, scope: Scope) -> bool {
+    text.strip_prefix("base ")
+        .and_then(|rest| rest.get(..40))
+        .is_some_and(|base| is_commit_sha(base) && description(base, scope) == text)
+}
+
 #[derive(Deserialize)]
 struct Status {
     context: String,
     state: String,
+    description: Option<String>,
     target_url: Option<String>,
     creator: Option<User>,
 }
 
 /// The approvals that hold for exactly `head` on PR `pr_number`: for each approval context, the
-/// newest status counts if the workflow account set it as `success`, linking to a comment on
-/// this PR by a current maintainer whose command names `head` and that context. The base an
+/// newest status counts if the workflow account set it as `success`, linking to an unedited
+/// comment on this PR by a current maintainer whose command names `head` and that context, and
+/// with the description that command gets. A comment or role that cannot be read (403 or 404)
+/// approves nothing; other API failures are errors. The base an
 /// approval recorded does not matter; a regression approval holds only for its set hash, which
 /// [`tc_crosscheck::baseline::Ratchet::blockers`] compares.
 pub fn read(api: &impl Api, repository: &str, pr_number: u64, head: &str) -> Result<Approvals> {
@@ -262,10 +297,17 @@ fn verify(
     let Some(id) = status.target_url.as_deref().and_then(comment_id) else {
         return Ok(Err("it links to no comment"));
     };
-    let comment = comment(api, repository, id)
-        .with_context(|| format!("reading the comment of {}", status.context))?;
+    let Some(comment) = get_json_if_found::<Comment>(api, &comment_path(repository, id))? else {
+        return Ok(Err("its comment cannot be read"));
+    };
+    if status.target_url.as_deref() != Some(comment.html_url.as_str()) {
+        return Ok(Err("it links to the comment by another URL"));
+    }
     if !comment.is_on(repository, pr_number) {
         return Ok(Err("its comment is on another issue"));
+    }
+    if comment.is_edited() {
+        return Ok(Err("its comment was edited"));
     }
     let Some(Ok(command)) = Command::parse(comment.body.as_deref().unwrap_or_default()) else {
         return Ok(Err("its comment is not an approval command"));
@@ -275,6 +317,13 @@ fn verify(
     }
     if command.scope.context() != status.context {
         return Ok(Err("its comment approves another scope"));
+    }
+    if !status
+        .description
+        .as_deref()
+        .is_some_and(|text| describes(text, command.scope))
+    {
+        return Ok(Err("its description does not match its comment"));
     }
     if !is_maintainer(api, repository, comment.author())? {
         return Ok(Err("its commenter is not a maintainer"));

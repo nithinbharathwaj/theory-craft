@@ -17,9 +17,23 @@ fn hash(c: char) -> String {
     c.to_string().repeat(64)
 }
 
-/// Serves comment `id` on PR `pr` of the test repository, by `login`.
+/// Serves comment `id` on PR `pr` of the test repository, by `login`, never edited.
 pub(crate) fn serve_comment(api: &mut FakeApi, id: u64, pr: u64, login: &str, body: &str) {
+    serve_comment_updated(api, id, pr, login, body, "2026-12-11T10:00:00Z");
+}
+
+/// Serves comment `id`, posted at 10:00 and last updated at `updated_at`.
+fn serve_comment_updated(
+    api: &mut FakeApi,
+    id: u64,
+    pr: u64,
+    login: &str,
+    body: &str,
+    updated_at: &str,
+) {
     let comment = json!({
+        "created_at": "2026-12-11T10:00:00Z",
+        "updated_at": updated_at,
         "id": id,
         "body": body,
         "user": { "login": login },
@@ -41,12 +55,23 @@ pub(crate) fn serve_role(api: &mut FakeApi, login: &str, role: &str) {
     );
 }
 
-/// A status as GitHub lists it.
+/// A status as GitHub lists it, with an inventory approval's description at base `b…`.
 fn status(context: &str, state: &str, creator: &str, target_url: &str) -> Value {
+    let description = format!("base {}", sha('b'));
+    described(context, state, creator, target_url, &description)
+}
+
+fn described(
+    context: &str,
+    state: &str,
+    creator: &str,
+    target_url: &str,
+    description: &str,
+) -> Value {
     json!({
         "context": context,
         "state": state,
-        "description": "base x",
+        "description": description,
         "target_url": target_url,
         "creator": { "login": creator },
     })
@@ -66,11 +91,12 @@ pub(crate) fn serve_posted_statuses(api: &mut FakeApi) {
                 .map(|(_, v)| v.clone())
                 .unwrap()
         };
-        let posted = status(
+        let posted = described(
             &field("context"),
             &field("state"),
             WORKFLOW_ACCOUNT,
             &field("target_url"),
+            &field("description"),
         );
         by_sha.entry(sha.to_owned()).or_default().push(posted);
     }
@@ -425,4 +451,102 @@ fn comment_id_and_login_accept_only_their_exact_forms() {
     for login in ["", "-a", "a-", "a/b", "../a", "bot[bot]", &"a".repeat(40)] {
         assert!(!is_login(login), "{login}");
     }
+}
+
+#[test]
+fn approve_an_edited_comment_is_rejected_and_sets_nothing() {
+    let mut api = pr();
+    let body = inventory_command(&sha('a'));
+    serve_comment_updated(&mut api, 1, 7, "owner", &body, "2026-12-11T10:05:00Z");
+    let err = approve(&api, REPO, 7, 1).unwrap_err();
+    assert!(err.to_string().contains("was edited"), "{err}");
+    assert!(api.posts.borrow().is_empty());
+}
+
+#[test]
+fn read_a_comment_edited_after_approval_approves_nothing() {
+    let set = hash('c');
+    let (mut api, outcome) = approved("owner", &regression_command(&sha('a'), &set));
+    outcome.unwrap();
+    let edits = [
+        regression_command(&sha('a'), &hash('d')),
+        regression_command(&sha('a'), &set),
+    ];
+    for edited in edits {
+        serve_comment_updated(&mut api, 1, 7, "owner", &edited, "2026-12-11T10:05:00Z");
+        let approvals = read(&api, REPO, 7, &sha('a')).unwrap();
+        assert_eq!(approvals, Approvals::default(), "{edited}");
+    }
+}
+
+#[test]
+fn read_requires_the_description_and_link_approve_would_have_written() {
+    let mut api = pr();
+    let link = format!("https://github.com/{REPO}/pull/7#issuecomment-1");
+    serve_comment(
+        &mut api,
+        1,
+        7,
+        "owner",
+        &regression_command(&sha('a'), &hash('c')),
+    );
+    let base = sha('b');
+    let set = |description: &str, url: &str| {
+        described(
+            REGRESSION_CONTEXT,
+            "success",
+            WORKFLOW_ACCOUNT,
+            url,
+            description,
+        )
+    };
+    let good = format!("base {base}, set {}", hash('c'));
+    let rejected = [
+        set(&format!("base {base}, set {}", hash('d')), &link),
+        set(&format!("base {base}"), &link),
+        set(
+            &format!("base {}, set {}", "B".repeat(40), hash('c')),
+            &link,
+        ),
+        set(&format!("{good} "), &link),
+        set(
+            &good,
+            &format!("https://evil.example/{REPO}/pull/7#issuecomment-1"),
+        ),
+        set(&good, &format!("{link}?x")),
+    ];
+    for one in rejected {
+        api.statuses(&sha('a'), &json!([one]));
+        let approvals = read(&api, REPO, 7, &sha('a')).unwrap();
+        assert_eq!(approvals, Approvals::default(), "{one}");
+    }
+    api.statuses(&sha('a'), &json!([set(&good, &link)]));
+    let approvals = read(&api, REPO, 7, &sha('a')).unwrap();
+    assert_eq!(approvals.regression, Some(hash('c').parse().unwrap()));
+}
+
+#[test]
+fn read_an_unreadable_comment_or_role_approves_nothing_but_a_broken_api_fails() {
+    let (mut api, outcome) = approved("owner", &inventory_command(&sha('a')));
+    outcome.unwrap();
+    let comment = format!("repos/{REPO}/issues/comments/1");
+    let role = format!("repos/{REPO}/collaborators/owner/permission");
+    for missing in [&comment, &role] {
+        let mut gone = FakeApi {
+            responses: api.responses.clone(),
+            ..FakeApi::default()
+        };
+        gone.responses.remove(missing);
+        assert_eq!(
+            read(&gone, REPO, 7, &sha('a')).unwrap(),
+            Approvals::default()
+        );
+    }
+    for broken in [comment, role] {
+        api.broken.insert(broken.clone());
+        let err = read(&api, REPO, 7, &sha('a')).unwrap_err();
+        assert!(format!("{err:#}").contains("connection reset"), "{err:#}");
+        api.broken.remove(&broken);
+    }
+    assert!(read(&api, REPO, 7, &sha('a')).unwrap().inventory);
 }
