@@ -7,6 +7,7 @@
 
 pub mod approval;
 pub mod collect;
+pub mod corpus;
 pub mod evaluate;
 pub mod github;
 pub mod plan;
