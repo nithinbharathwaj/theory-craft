@@ -19,7 +19,7 @@ const USAGE: &str = "usage: cargo xtask <deps-check | doc-examples | coverage-ch
                      | trace aggregate [--check] | stages scan [--check] \
                      | headline-keys [--check] | parser-sections [--check] \
                      | codegen [--check] | class-art [--check] \
-                     | gate <plan | collect | evaluate> ... \
+                     | gate <plan | collect | evaluate | approve> ... \
                      | guard --base <sha> --head <sha>>";
 
 fn main() -> Result<()> {
