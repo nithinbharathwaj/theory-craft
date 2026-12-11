@@ -35,6 +35,18 @@ export const SMOKE_FIXTURES: readonly Fixture[] = [
 
 const goldenDir = new URL("../../../tests/crosscheck/golden/L4/", import.meta.url);
 const fixtureDir = new URL("../../../tests/crosscheck/fixtures/L4/", import.meta.url);
+const sliceDir = new URL("../../../tests/crosscheck/fixtures-inventory/slices/", import.meta.url);
+
+const SLICE_FIXTURES = /^fixtures = \[([^\]]*)\]/m;
+
+export function sliceFixtures(slice: string): readonly Fixture[] {
+  const toml = readFileSync(fileURLToPath(new URL(`${slice}.toml`, sliceDir)), "utf8");
+  const list = SLICE_FIXTURES.exec(toml)?.[1];
+  if (list === undefined) throw new Error(`slice ${slice} has no fixtures list`);
+  return [...list.matchAll(/"([^"]+)"/g)].flatMap(([, id]) =>
+    id === undefined ? [] : [{ id, golden: id }],
+  );
+}
 
 export interface FixtureCharacter {
   readonly className: string;
