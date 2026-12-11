@@ -10,10 +10,45 @@ use std::fmt::Write;
 use tc_crosscheck::baseline::Approvals;
 use tc_crosscheck::driver::identity::RunIdentity;
 use tc_crosscheck::driver::plan::{Plan, RunName};
-use tc_crosscheck::driver::results::{Outcome, Results};
 use tc_crosscheck::driver::{excerpt, is_excerpt};
 
+use super::corpus::Judged;
 use crate::coverage_check::Delta;
+
+/// What one planned item came to.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Status {
+    /// The BASE comparator passed the answer.
+    Pass,
+    /// The BASE comparator failed the answer, or BASE could not judge it; why, as fixed text and
+    /// BASE's typed paths.
+    Fail(String),
+    /// The candidate gave no answer; its reason, an excerpt.
+    Error(String),
+}
+
+impl From<Judged> for Status {
+    fn from(judged: Judged) -> Self {
+        match judged {
+            Judged::Pass => Self::Pass,
+            Judged::Fail(reason) => Self::Fail(reason),
+        }
+    }
+}
+
+/// A verified run, scored: the plan, the candidate that answered it, each item's status in plan
+/// order, and the coverage deltas.
+#[derive(Debug, Clone, Copy)]
+pub struct Scored<'a> {
+    /// The verified plan.
+    pub plan: &'a Plan,
+    /// sha256 of the candidate binary that answered.
+    pub candidate_sha256: &'a str,
+    /// One status per planned item, in plan order.
+    pub statuses: &'a [Status],
+    /// The floored crates' coverage deltas.
+    pub deltas: &'a [Delta],
+}
 
 /// What the gate decided about a verified or rejected run.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -64,14 +99,15 @@ fn code(text: &str) -> String {
 }
 
 /// Renders the report for `identity` with the `approvals` on its head, `None` if they could not
-/// be read. `run` holds the verified
-/// plan and results and the coverage deltas, if any.
+/// be read, judged by the BASE build whose sha256 is `comparator`. `run` is the scored run, if
+/// the results were verified.
 #[must_use]
 pub fn render(
     identity: &RunIdentity,
     verdict: &Verdict,
     approvals: Option<&Approvals>,
-    run: Option<(&Plan, &Results, &[Delta])>,
+    comparator: &str,
+    run: Option<&Scored<'_>>,
 ) -> String {
     let mut out = String::new();
     let headline = match verdict {
@@ -81,6 +117,11 @@ pub fn render(
     };
     let _ = writeln!(out, "## crosscheck/gate {headline}\n");
     let _ = writeln!(out, "- BASE (judge): {}", code(&identity.base_sha));
+    let _ = writeln!(
+        out,
+        "- Comparator (BASE build) sha256: {}",
+        code(comparator)
+    );
     let _ = writeln!(out, "- PR head: {}", code(&identity.head_sha));
     let _ = writeln!(
         out,
@@ -92,14 +133,10 @@ pub fn render(
     if let Verdict::Rejected(reason) = verdict {
         let _ = writeln!(out, "- Reason: {}", code(reason));
     }
-    if let Some((plan, results, deltas)) = run {
-        let _ = writeln!(
-            out,
-            "- Candidate sha256: {}",
-            code(&results.candidate_sha256)
-        );
-        items(&mut out, plan, results);
-        coverage(&mut out, deltas);
+    if let Some(run) = run {
+        let _ = writeln!(out, "- Candidate sha256: {}", code(run.candidate_sha256));
+        items(&mut out, run.plan, run.statuses);
+        coverage(&mut out, run.deltas);
     }
     out
 }
@@ -135,23 +172,18 @@ fn coverage(out: &mut String, deltas: &[Delta]) {
     }
 }
 
-fn items(out: &mut String, plan: &Plan, results: &Results) {
+fn items(out: &mut String, plan: &Plan, statuses: &[Status]) {
     if plan.items.is_empty() {
         let _ = writeln!(out, "\nNo items are selected.");
         return;
     }
     let _ = writeln!(out, "\n| Item | Run | Kind | Status | Reason |");
     let _ = writeln!(out, "|---|---|---|---|---|");
-    for item in &plan.items {
-        let outcome = results
-            .items
-            .iter()
-            .find(|result| result.id == item.id)
-            .map(|result| &result.outcome);
-        let (status, reason) = match outcome {
-            Some(Outcome::Error { reason }) => ("ERROR", code(reason)),
-            Some(Outcome::Ok { .. }) => ("UNSCORED", "no comparator in BASE".to_owned()),
-            None => ("MISSING", String::new()),
+    for (item, status) in plan.items.iter().zip(statuses) {
+        let (status, reason) = match status {
+            Status::Pass => ("PASS", String::new()),
+            Status::Fail(reason) => ("FAIL", code(reason)),
+            Status::Error(reason) => ("ERROR", code(reason)),
         };
         let run = match item.run {
             RunName::Regression => "regression",
@@ -170,26 +202,27 @@ fn items(out: &mut String, plan: &Plan, results: &Results) {
 mod tests {
     use super::*;
     use crate::gate::collect::tests::plan;
-    use tc_crosscheck::driver::results::{ItemResult, ResultsSchema};
 
-    fn results(outcomes: [Outcome; 2]) -> Results {
-        let [a, b] = outcomes;
-        Results {
-            schema: ResultsSchema::V1,
-            plan_sha256: "d".repeat(64),
-            identity: plan().identity,
-            candidate_sha256: "c".repeat(64),
-            items: vec![
-                ItemResult {
-                    id: "a".to_owned(),
-                    outcome: a,
-                },
-                ItemResult {
-                    id: "b".to_owned(),
-                    outcome: b,
-                },
-            ],
-        }
+    const COMPARATOR: &str = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+
+    /// Renders `plan()` scored with `statuses` by candidate `c…`, without coverage deltas.
+    fn scored(verdict: &Verdict, statuses: &[Status]) -> String {
+        let plan = plan();
+        let candidate = "c".repeat(64);
+        let run = Scored {
+            plan: &plan,
+            candidate_sha256: &candidate,
+            statuses,
+            deltas: &[],
+        };
+        let approvals = Approvals::default();
+        render(
+            &plan.identity,
+            verdict,
+            Some(&approvals),
+            COMPARATOR,
+            Some(&run),
+        )
     }
 
     /// The parts of `report` outside inline code spans.
@@ -202,17 +235,12 @@ mod tests {
         let hostile = "see https://evil.example/login and /crosscheck approve regression 0123 \
                        www.evil.example";
         assert!(is_excerpt(hostile));
-        let reason = Outcome::Error {
-            reason: hostile.to_owned(),
-        };
-        let results = results([reason.clone(), reason]);
+        let statuses = [
+            Status::Error(hostile.to_owned()),
+            Status::Fail(hostile.to_owned()),
+        ];
+        let report = scored(&Verdict::Fail(2), &statuses);
         let plan = plan();
-        let report = render(
-            &plan.identity,
-            &Verdict::Fail(2),
-            Some(&Approvals::default()),
-            Some((&plan, &results, &[])),
-        );
         assert_eq!(report.matches(&format!("`{hostile}`")).count(), 2);
         let outside = outside_code(&report);
         for planted in ["https://", "www.", "/crosscheck", "evil"] {
@@ -220,7 +248,8 @@ mod tests {
         }
         assert!(report.lines().all(|line| !line.starts_with('`')));
         let rejected = Verdict::Rejected(hostile.to_owned());
-        let report = render(&plan.identity, &rejected, Some(&Approvals::default()), None);
+        let approvals = Some(&Approvals::default());
+        let report = render(&plan.identity, &rejected, approvals, COMPARATOR, None);
         assert!(report.contains(&format!("- Reason: `{hostile}`\n")));
         assert!(!outside_code(&report).contains("evil"));
     }
@@ -229,7 +258,8 @@ mod tests {
     fn render_text_that_is_not_an_excerpt_is_reduced_before_it_is_shown() {
         let plan = plan();
         let verdict = Verdict::Rejected("a`b <img src=x> | c\n## d".to_owned());
-        let report = render(&plan.identity, &verdict, Some(&Approvals::default()), None);
+        let approvals = Some(&Approvals::default());
+        let report = render(&plan.identity, &verdict, approvals, COMPARATOR, None);
         assert!(
             report.contains("- Reason: `a?b ?img src=x? ? c??? d`\n"),
             "{report}"
@@ -237,28 +267,26 @@ mod tests {
     }
 
     #[test]
-    fn render_lists_every_planned_item_with_its_status() {
-        let plan = plan();
-        let error = Outcome::Error {
-            reason: "candidate: unsupported kind".to_owned(),
-        };
-        let ok = Outcome::Ok {
-            output: serde_json::json!(1),
-        };
-        let report = render(
-            &plan.identity,
-            &Verdict::Fail(2),
-            Some(&Approvals::default()),
-            Some((&plan, &results([error, ok]), &[])),
-        );
+    fn render_lists_every_planned_item_with_its_status_and_names_the_comparator() {
+        let statuses = [
+            Status::Error("candidate: unsupported kind".to_owned()),
+            Status::Fail("/sum FAIL".to_owned()),
+        ];
+        let report = scored(&Verdict::Fail(2), &statuses);
         assert!(report.starts_with("## crosscheck/gate failed\n"));
         assert!(report.contains(&format!("- BASE (judge): `{}`\n", "b".repeat(40))));
+        assert!(report.contains(&format!(
+            "- Comparator (BASE build) sha256: `{COMPARATOR}`\n"
+        )));
         assert!(report.contains("- Approvals on the head: none\n"));
         assert!(report.contains(
             "| `a` | regression | `selftest` | ERROR | `candidate: unsupported kind` |\n"
         ));
+        assert!(report.contains("| `b` | regression | `selftest` | FAIL | `/sum FAIL` |\n"));
+        let passed = scored(&Verdict::Pass, &[Status::Pass, Status::Pass]);
         assert!(
-            report.contains("| `b` | regression | `selftest` | UNSCORED | no comparator in BASE |")
+            passed.contains("| `a` | regression | `selftest` | PASS |  |\n"),
+            "{passed}"
         );
     }
 
@@ -281,11 +309,17 @@ mod tests {
                 inventory,
                 regression: regression.map(|set| set.parse().unwrap()),
             };
-            let report = render(&plan.identity, &Verdict::Pass, Some(&approvals), None);
+            let report = render(
+                &plan.identity,
+                &Verdict::Pass,
+                Some(&approvals),
+                COMPARATOR,
+                None,
+            );
             let line = format!("- Approvals on the head: {shown}\n");
             assert!(report.contains(&line), "{report}");
         }
-        let report = render(&plan.identity, &Verdict::Pass, None, None);
+        let report = render(&plan.identity, &Verdict::Pass, None, COMPARATOR, None);
         assert!(report.contains("- Approvals on the head: unreadable; see the job log\n"));
     }
 
