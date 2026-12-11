@@ -6,13 +6,13 @@
 //! comment was never edited, approves exactly this head and scope, matches the status, and that
 //! its author is still a maintainer, so a status set by any other means approves nothing.
 
-use anyhow::{Context, Result, ensure};
+use anyhow::{Context, Result, bail, ensure};
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
 use tc_crosscheck::baseline::Approvals;
 use tc_crosscheck::inventory::Sha256;
 
-use super::github::{Api, GhCli, User, WORKFLOW_ACCOUNT, get_json, pull_shas};
+use super::github::{Api, GhCli, Lookup, User, WORKFLOW_ACCOUNT, get_json, pull_shas};
 use crate::flags::Flags;
 
 /// The status context of an inventory approval.
@@ -104,18 +104,12 @@ struct Comment {
     user: Option<User>,
     issue_url: String,
     html_url: String,
-    created_at: String,
-    updated_at: String,
+    node_id: String,
 }
 
 impl Comment {
     fn author(&self) -> &str {
         self.user.as_ref().map_or("", |user| user.login.as_str())
-    }
-
-    /// Whether anyone changed the comment after posting it; an edit voids it as an approval.
-    fn is_edited(&self) -> bool {
-        self.created_at != self.updated_at
     }
 
     fn is_on(&self, repository: &str, pr_number: u64) -> bool {
@@ -128,12 +122,51 @@ fn comment_path(repository: &str, id: u64) -> String {
     format!("repos/{repository}/issues/comments/{id}")
 }
 
-/// The response to `GET path` as `T`, or `None` for a 403 or 404.
-fn get_json_if_found<T: DeserializeOwned>(api: &impl Api, path: &str) -> Result<Option<T>> {
-    api.get_if_found(path)?
-        .map(|body| serde_json::from_slice(&body))
-        .transpose()
-        .with_context(|| format!("parsing the response of GET {path}"))
+/// The response to `GET path` as `T`, or why there is none.
+fn lookup_json<T: DeserializeOwned>(api: &impl Api, path: &str) -> Result<Lookup<T>> {
+    Ok(match api.lookup(path)? {
+        Lookup::Found(body) => Lookup::Found(
+            serde_json::from_slice(&body)
+                .with_context(|| format!("parsing the response of GET {path}"))?,
+        ),
+        Lookup::Forbidden => Lookup::Forbidden,
+        Lookup::Missing => Lookup::Missing,
+    })
+}
+
+/// Asks for the comment's last edit by its node id. A reaction does not count as an edit.
+const LAST_EDIT_QUERY: &str =
+    "query($id: ID!) { node(id: $id) { __typename ... on IssueComment { lastEditedAt } } }";
+
+#[derive(Deserialize)]
+struct EditResponse {
+    data: Option<EditData>,
+}
+
+#[derive(Deserialize)]
+struct EditData {
+    node: Option<EditNode>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct EditNode {
+    #[serde(rename = "__typename")]
+    typename: String,
+    last_edited_at: Option<String>,
+}
+
+/// Whether anyone edited `comment` after posting it, which voids it as an approval; `None` if
+/// GraphQL does not resolve it to an issue comment.
+fn edited(api: &impl Api, comment: &Comment) -> Result<Option<bool>> {
+    let body = api.graphql(LAST_EDIT_QUERY, &[("id", &comment.node_id)])?;
+    let response: EditResponse =
+        serde_json::from_slice(&body).context("parsing the comment's last edit")?;
+    Ok(response
+        .data
+        .and_then(|data| data.node)
+        .filter(|node| node.typename == "IssueComment")
+        .map(|node| node.last_edited_at.is_some()))
 }
 
 #[derive(Deserialize)]
@@ -141,14 +174,18 @@ struct Permission {
     role_name: String,
 }
 
-/// Whether `login` holds the `maintain` or `admin` role now.
-fn is_maintainer(api: &impl Api, repository: &str, login: &str) -> Result<bool> {
+/// Whether `login` holds the `maintain` or `admin` role now, or why its role cannot be read.
+fn maintainer(api: &impl Api, repository: &str, login: &str) -> Result<Lookup<bool>> {
     if !is_login(login) {
-        return Ok(false);
+        return Ok(Lookup::Found(false));
     }
     let path = format!("repos/{repository}/collaborators/{login}/permission");
-    let permission: Option<Permission> = get_json_if_found(api, &path)?;
-    Ok(permission.is_some_and(|p| MAINTAINER_ROLES.contains(&p.role_name.as_str())))
+    let permission: Lookup<Permission> = lookup_json(api, &path)?;
+    Ok(match permission {
+        Lookup::Found(p) => Lookup::Found(MAINTAINER_ROLES.contains(&p.role_name.as_str())),
+        Lookup::Forbidden => Lookup::Forbidden,
+        Lookup::Missing => Lookup::Missing,
+    })
 }
 
 /// `cargo xtask gate approve --repository <owner/name> --pr <n> --comment-id <id>`.
@@ -188,13 +225,18 @@ pub fn approve(
     let Some(command) = Command::parse(comment.body.as_deref().unwrap_or_default()) else {
         return Ok(Outcome::NotACommand);
     };
-    if !is_maintainer(api, repository, comment.author())? {
-        return Ok(Outcome::NotMaintainer);
+    match maintainer(api, repository, comment.author())? {
+        Lookup::Found(true) => {}
+        Lookup::Found(false) | Lookup::Missing => return Ok(Outcome::NotMaintainer),
+        Lookup::Forbidden => {
+            bail!("reading the commenter's role was refused (HTTP 403, possibly a rate limit)")
+        }
     }
-    ensure!(
-        !comment.is_edited(),
-        "comment {comment_id} was edited; post the approval as a new comment"
-    );
+    match edited(api, &comment)? {
+        Some(false) => {}
+        Some(true) => bail!("comment {comment_id} was edited; post the approval as a new comment"),
+        None => bail!("comment {comment_id} does not resolve to an issue comment"),
+    }
     let command = command?;
     let (head, base) = pull_shas(api, repository, pr_number)?;
     ensure!(
@@ -279,7 +321,7 @@ fn newest(api: &impl Api, repository: &str, head: &str) -> Result<Vec<Status>> {
             return Ok(found);
         }
     }
-    anyhow::bail!("more than {MAX_STATUS_PAGES} pages of statuses on {head}")
+    bail!("more than {MAX_STATUS_PAGES} pages of statuses on {head}")
 }
 
 /// The scope `status` approves for `head`, or why it approves nothing.
@@ -297,7 +339,7 @@ fn verify(
     let Some(id) = status.target_url.as_deref().and_then(comment_id) else {
         return Ok(Err("it links to no comment"));
     };
-    let Some(comment) = get_json_if_found::<Comment>(api, &comment_path(repository, id))? else {
+    let Some(comment) = lookup_json::<Comment>(api, &comment_path(repository, id))?.found() else {
         return Ok(Err("its comment cannot be read"));
     };
     if status.target_url.as_deref() != Some(comment.html_url.as_str()) {
@@ -306,8 +348,10 @@ fn verify(
     if !comment.is_on(repository, pr_number) {
         return Ok(Err("its comment is on another issue"));
     }
-    if comment.is_edited() {
-        return Ok(Err("its comment was edited"));
+    match edited(api, &comment)? {
+        Some(false) => {}
+        Some(true) => return Ok(Err("its comment was edited")),
+        None => return Ok(Err("its comment cannot be read")),
     }
     let Some(Ok(command)) = Command::parse(comment.body.as_deref().unwrap_or_default()) else {
         return Ok(Err("its comment is not an approval command"));
@@ -325,7 +369,7 @@ fn verify(
     {
         return Ok(Err("its description does not match its comment"));
     }
-    if !is_maintainer(api, repository, comment.author())? {
+    if maintainer(api, repository, comment.author())? != Lookup::Found(true) {
         return Ok(Err("its commenter is not a maintainer"));
     }
     Ok(Ok(command.scope))
