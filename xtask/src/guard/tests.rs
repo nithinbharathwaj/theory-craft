@@ -1,6 +1,9 @@
 use std::os::unix::fs::symlink;
 
 use super::*;
+use crate::gate::approval::approve;
+use crate::gate::approval::tests::{serve_comment, serve_posted_statuses, serve_role};
+use crate::gate::github::tests::FakeApi;
 use crate::git::tests::{git, repo};
 
 fn change(path: &str, lines: u64) -> Change {
@@ -166,7 +169,6 @@ fn findings_protected_paths_fail_unless_approved_and_print_as_excerpts() {
         [(Severity::Error, expected.to_owned())]
     );
     assert!(assessment.findings(true).is_empty());
-    assert!(!inventory_approved(&"a".repeat(40)));
 }
 
 #[test]
@@ -204,14 +206,77 @@ fn assessment_pin_bump_may_change_only_pin_data_and_crosscheck_tests() {
     assert!(Assessment::of(&not_a_bump).outside_pin_bump.is_empty());
 }
 
-/// Runs the guard on a repository where `edit` turned `main` into the PR head.
-fn guard_after(name: &str, edit: impl FnOnce(&Path)) -> Result<()> {
+/// Runs the guard on a repository where `edit` turned `main` into the PR head, with no API
+/// response but those `serve` adds for that head.
+fn guard_with(
+    name: &str,
+    edit: impl FnOnce(&Path),
+    serve: impl FnOnce(&mut FakeApi, &str),
+) -> Result<()> {
     let (tmp, base) = repo(name, &[("a.txt", "a\n")]);
     let dir = tmp.path();
     edit(dir);
     git(dir, &["commit", "-q", "--allow-empty", "-m", "head"]);
     let head = git(dir, &["rev-parse", "HEAD"]);
-    run(dir, &["--base", &base, "--head", &head])
+    let mut api = FakeApi::default();
+    serve(&mut api, &head);
+    let flags = ["--base", &base, "--head", &head];
+    check(
+        &api,
+        dir,
+        &[&flags[..], &["--repository", REPO, "--pr", "7"]].concat(),
+    )
+}
+
+/// Runs the guard on a PR whose head carries no approval status.
+fn guard_after(name: &str, edit: impl FnOnce(&Path)) -> Result<()> {
+    guard_with(name, edit, |api, head| {
+        api.statuses(head, &serde_json::json!([]));
+    })
+}
+
+const REPO: &str = "owner/theory-craft";
+
+#[test]
+fn run_protected_path_passes_only_with_an_inventory_approval_on_the_head() {
+    let locked = |dir: &Path| fs_write(dir, "tests/crosscheck/tolerance.toml", b"x\n");
+    let approve_head = |api: &mut FakeApi, head: &str| {
+        let pull = serde_json::json!({ "head": { "sha": head }, "base": { "ref": "main" } });
+        let tip = serde_json::json!({ "object": { "sha": "b".repeat(40), "type": "commit" } });
+        api.responses.insert(
+            format!("repos/{REPO}/pulls/7"),
+            pull.to_string().into_bytes(),
+        );
+        api.responses.insert(
+            format!("repos/{REPO}/git/ref/heads/main"),
+            tip.to_string().into_bytes(),
+        );
+        serve_role(api, "owner", "admin");
+        let body = format!("/crosscheck approve inventory {head}");
+        serve_comment(api, 1, 7, "owner", &body);
+        approve(&*api, REPO, 7, 1).unwrap();
+        serve_posted_statuses(api);
+    };
+    guard_with("guard-approved", locked, approve_head).unwrap();
+    let err = guard_after("guard-unapproved", locked).unwrap_err();
+    assert_eq!(err.to_string(), "guard: 1 error(s)");
+}
+
+#[test]
+fn run_without_protected_changes_reads_no_approval() {
+    guard_with(
+        "guard-no-api",
+        |dir| fs_write(dir, "a.txt", b"b\n"),
+        |_, _| (),
+    )
+    .unwrap();
+    let err = guard_with(
+        "guard-api-down",
+        |dir| fs_write(dir, "harness/scripts.toml", b"x\n"),
+        |_, _| (),
+    )
+    .unwrap_err();
+    assert!(err.to_string().starts_with("404 repos/"), "{err}");
 }
 
 #[test]
@@ -243,7 +308,17 @@ fn run_passes_an_ordinary_pr_and_fails_on_protected_paths_links_and_binaries() {
         assert_eq!(err.to_string(), "guard: 1 error(s)", "{name}");
     }
     let (tmp, base) = repo("guard-bad-rev", &[("a.txt", "a\n")]);
-    assert!(run(tmp.path(), &["--base", &base, "--head", "nope"]).is_err());
+    let flags = [
+        "--base",
+        &base,
+        "--head",
+        "nope",
+        "--repository",
+        REPO,
+        "--pr",
+        "7",
+    ];
+    assert!(check(&FakeApi::default(), tmp.path(), &flags).is_err());
 }
 
 #[test]
@@ -282,4 +357,20 @@ fn gitlink(dir: &Path, path: &str) {
         "0123456789abcdef".repeat(2) + "01234567"
     );
     git(dir, &["update-index", "--add", "--cacheinfo", &entry]);
+}
+
+#[test]
+fn codeowners_lists_exactly_the_protected_paths_for_the_maintainer() {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../.github/CODEOWNERS");
+    let text = std::fs::read_to_string(path).unwrap();
+    let rules: Vec<Vec<&str>> = text
+        .lines()
+        .filter(|line| !line.is_empty() && !line.starts_with('#'))
+        .map(|line| line.split_whitespace().collect())
+        .collect();
+    let expected: Vec<Vec<String>> = PROTECTED
+        .iter()
+        .map(|p| vec![format!("/{}", p.text()), "@nithinbharathwaj".to_owned()])
+        .collect();
+    assert_eq!(rules, expected);
 }

@@ -1,5 +1,6 @@
 //! `cargo xtask gate evaluate`: verifies the results against the exact plan and the PR as it is
-//! now, applies the coverage drop rule against BASE (ADR-0005 §3), writes `report.md`, publishes
+//! now, reads the approvals on the plan's head (§14.3), applies the coverage drop rule against
+//! BASE (ADR-0005 §3), writes `report.md`, publishes
 //! `crosscheck/gate` for the plan's head SHA and posts the report as the sticky PR comment
 //! (docs/design/crosscheck.md §14.2, job `evaluate`).
 //!
@@ -15,6 +16,7 @@ use tc_crosscheck::driver::plan::{PLAN_CAP, Plan};
 use tc_crosscheck::driver::results::{RESULTS_CAP, Results, verify};
 use tc_crosscheck::driver::{excerpt, sha256_hex};
 
+use super::approval;
 use super::collect::CANDIDATE_CAP;
 use super::github::{Api, GhCli, observe, post_status, upsert_comment};
 use super::read_file_capped;
@@ -144,16 +146,18 @@ pub fn evaluate(api: &impl Api, job: &Evaluate) -> Result<Decision> {
         let unmoved = identity.head_sha == now.head_sha && identity.base_sha == now.base_sha;
         ensure!(unmoved, "{err}, and the PR has moved; publishing nothing");
     }
+    let approvals = approval::read(api, &job.repository, identity.pr_number, &identity.head_sha)?;
     let checked = check(&plan_bytes, job, &now).and_then(|results| Ok((results, coverage(job)?)));
     let (verdict, report) = match checked {
         Ok((results, deltas)) => {
             let verdict = score(&results, &deltas);
-            let report = render(identity, &verdict, Some((&plan, &results, &deltas)));
+            let run = Some((&plan, &results, deltas.as_slice()));
+            let report = render(identity, &verdict, &approvals, run);
             (verdict, report)
         }
         Err(reason) => {
             let verdict = Verdict::Rejected(reason);
-            let report = render(identity, &verdict, None);
+            let report = render(identity, &verdict, &approvals, None);
             (verdict, report)
         }
     };
@@ -216,6 +220,8 @@ mod tests {
     use tc_crosscheck::driver::results::{ItemResult, Outcome, ResultsSchema};
 
     use super::*;
+    use crate::gate::approval::approve;
+    use crate::gate::approval::tests::{serve_comment, serve_posted_statuses, serve_role};
     use crate::gate::collect::tests::plan;
     use crate::gate::github::tests::FakeApi;
     use crate::git::tests::{Scratch, scratch};
@@ -502,6 +508,23 @@ mod tests {
             );
             assert_eq!(published(&api), [("a".repeat(40), "failure".to_owned())]);
         }
+    }
+
+    #[test]
+    fn evaluate_reports_the_approvals_on_the_plan_head() {
+        let (_tmp, job) = job("eval-approvals", &empty_plan(), |_| ());
+        let mut api = unmoved();
+        serve_role(&mut api, "owner", "admin");
+        let command = format!("/crosscheck approve inventory {}", "a".repeat(40));
+        serve_comment(&mut api, 1, 7, "owner", &command);
+        approve(&api, "owner/theory-craft", 7, 1).unwrap();
+        serve_posted_statuses(&mut api);
+        evaluate(&api, &job).unwrap();
+        let report = fs::read_to_string(&job.report).unwrap();
+        assert!(
+            report.contains("- Approvals on the head: inventory\n"),
+            "{report}"
+        );
     }
 
     #[test]

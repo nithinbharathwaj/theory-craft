@@ -23,6 +23,8 @@ use tc_crosscheck::driver::excerpt;
 pub use diff::{Change, Lines, changes};
 
 use crate::flags::Flags;
+use crate::gate::approval;
+use crate::gate::github::{Api, GhCli};
 use crate::git;
 
 /// Above this many changed lines the guard warns.
@@ -240,20 +242,28 @@ fn is_allowed_binary(path: &str) -> bool {
     path.starts_with("data/") || is_screenshot(path)
 }
 
-/// Whether a maintainer approved the inventory change at exactly `head_sha`. Approval statuses
-/// arrive with PLAN M0-21; until then there is never one.
-fn inventory_approved(_head_sha: &str) -> bool {
-    false
+/// `cargo xtask guard --base <sha> --head <sha> --repository <owner/name> --pr <n>`: diffs
+/// `base...head` in `root` and fails on any error finding. Approvals are read through `gh`.
+pub fn run(root: &Path, args: &[&str]) -> Result<()> {
+    check(&GhCli, root, args)
 }
 
-/// `cargo xtask guard --base <sha> --head <sha>`: diffs `base...head` in `root` and fails on any
-/// error finding.
-pub fn run(root: &Path, args: &[&str]) -> Result<()> {
-    let flags = Flags::parse(args, &["base", "head"])?;
+/// [`run`], reading the approvals on the head through `api`, and only when a protected path
+/// changed.
+fn check(api: &impl Api, root: &Path, args: &[&str]) -> Result<()> {
+    let flags = Flags::parse(args, &["base", "head", "repository", "pr"])?;
     let base = git::commit(root, flags.get("base")?)?;
     let head = git::commit(root, flags.get("head")?)?;
     let assessment = Assessment::of(&changes(root, &base, &head)?);
-    let findings = assessment.findings(inventory_approved(&head));
+    let inventory_approved = !assessment.protected.is_empty()
+        && approval::read(
+            api,
+            flags.get("repository")?,
+            flags.parse_value("pr")?,
+            &head,
+        )?
+        .inventory;
+    let findings = assessment.findings(inventory_approved);
     for (severity, text) in &findings {
         let label = match severity {
             Severity::Warning => "warning",

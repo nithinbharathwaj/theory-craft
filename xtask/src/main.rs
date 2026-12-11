@@ -20,7 +20,7 @@ const USAGE: &str = "usage: cargo xtask <deps-check | doc-examples | coverage-ch
                      | headline-keys [--check] | parser-sections [--check] \
                      | codegen [--check] | class-art [--check] \
                      | gate <plan | collect | evaluate | approve> ... \
-                     | guard --base <sha> --head <sha>>";
+                     | guard --base <sha> --head <sha> --repository <owner/name> --pr <n>>";
 
 fn main() -> Result<()> {
     let root = workspace_root()?;

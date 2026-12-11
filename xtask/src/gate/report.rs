@@ -7,6 +7,7 @@
 
 use std::fmt::Write;
 
+use tc_crosscheck::baseline::Approvals;
 use tc_crosscheck::driver::identity::RunIdentity;
 use tc_crosscheck::driver::plan::{Plan, RunName};
 use tc_crosscheck::driver::results::{Outcome, Results};
@@ -62,12 +63,13 @@ fn code(text: &str) -> String {
     format!("`{text}`")
 }
 
-/// Renders the report for `identity`. `run` holds the verified plan and results and the
-/// coverage deltas, if any.
+/// Renders the report for `identity` with the `approvals` on its head. `run` holds the verified
+/// plan and results and the coverage deltas, if any.
 #[must_use]
 pub fn render(
     identity: &RunIdentity,
     verdict: &Verdict,
+    approvals: &Approvals,
     run: Option<(&Plan, &Results, &[Delta])>,
 ) -> String {
     let mut out = String::new();
@@ -85,6 +87,7 @@ pub fn render(
         identity.run_id, identity.run_attempt
     );
     let _ = writeln!(out, "- Status: {}", verdict.description());
+    let _ = writeln!(out, "- Approvals on the head: {}", describe(approvals));
     if let Verdict::Rejected(reason) = verdict {
         let _ = writeln!(out, "- Reason: {}", code(reason));
     }
@@ -98,6 +101,16 @@ pub fn render(
         coverage(&mut out, deltas);
     }
     out
+}
+
+/// The approvals that hold, as fixed text and a parsed digest, which cannot leave its code span.
+fn describe(approvals: &Approvals) -> String {
+    match (approvals.inventory, approvals.regression) {
+        (false, None) => "none".to_owned(),
+        (true, None) => "inventory".to_owned(),
+        (false, Some(set)) => format!("regression set `{set}`"),
+        (true, Some(set)) => format!("inventory; regression set `{set}`"),
+    }
 }
 
 /// The line coverage of each floored crate with code at BASE. Crate names and counts come from
@@ -193,6 +206,7 @@ mod tests {
         let report = render(
             &plan.identity,
             &Verdict::Fail(2),
+            &Approvals::default(),
             Some((&plan, &results, &[])),
         );
         assert_eq!(report.matches(&format!("`{hostile}`")).count(), 2);
@@ -202,7 +216,7 @@ mod tests {
         }
         assert!(report.lines().all(|line| !line.starts_with('`')));
         let rejected = Verdict::Rejected(hostile.to_owned());
-        let report = render(&plan.identity, &rejected, None);
+        let report = render(&plan.identity, &rejected, &Approvals::default(), None);
         assert!(report.contains(&format!("- Reason: `{hostile}`\n")));
         assert!(!outside_code(&report).contains("evil"));
     }
@@ -211,7 +225,7 @@ mod tests {
     fn render_text_that_is_not_an_excerpt_is_reduced_before_it_is_shown() {
         let plan = plan();
         let verdict = Verdict::Rejected("a`b <img src=x> | c\n## d".to_owned());
-        let report = render(&plan.identity, &verdict, None);
+        let report = render(&plan.identity, &verdict, &Approvals::default(), None);
         assert!(
             report.contains("- Reason: `a?b ?img src=x? ? c??? d`\n"),
             "{report}"
@@ -230,16 +244,43 @@ mod tests {
         let report = render(
             &plan.identity,
             &Verdict::Fail(2),
+            &Approvals::default(),
             Some((&plan, &results([error, ok]), &[])),
         );
         assert!(report.starts_with("## crosscheck/gate failed\n"));
         assert!(report.contains(&format!("- BASE (judge): `{}`\n", "b".repeat(40))));
+        assert!(report.contains("- Approvals on the head: none\n"));
         assert!(report.contains(
             "| `a` | regression | `selftest` | ERROR | `candidate: unsupported kind` |\n"
         ));
         assert!(
             report.contains("| `b` | regression | `selftest` | UNSCORED | no comparator in BASE |")
         );
+    }
+
+    #[test]
+    fn render_names_the_approvals_on_the_head() {
+        let plan = plan();
+        let set = "c".repeat(64);
+        let cases = [
+            (false, None, "none"),
+            (true, None, "inventory"),
+            (false, Some(&set), &*format!("regression set `{set}`")),
+            (
+                true,
+                Some(&set),
+                &*format!("inventory; regression set `{set}`"),
+            ),
+        ];
+        for (inventory, regression, shown) in cases {
+            let approvals = Approvals {
+                inventory,
+                regression: regression.map(|set| set.parse().unwrap()),
+            };
+            let report = render(&plan.identity, &Verdict::Pass, &approvals, None);
+            let line = format!("- Approvals on the head: {shown}\n");
+            assert!(report.contains(&line), "{report}");
+        }
     }
 
     #[test]
