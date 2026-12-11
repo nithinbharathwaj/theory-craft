@@ -1,7 +1,8 @@
 # The gate's negative probes (PLAN M0-19; docs/design/crosscheck.md §14.4): BASE's own guard,
 # plan, collect and evaluate code, run over a synthetic repository and a synthetic GitHub, must
 # pass the healthy control and reject every probe. Nightly, on every change to gate code on
-# `main`, and on demand. A failure on `main` opens an issue.
+# `main`, and on demand; nightly and on demand it also runs `collect` in the real sandbox. A
+# failure on `main` opens an issue.
 # Untrusted like `ci`: read-only token, no secrets; only the report job can write, to issues.
 
 name: gate-selftest
@@ -18,9 +19,12 @@ on:
       - .github/workflows/gate-selftest.yml
       - xtask/**
       - crates/crosscheck/**
-      - crates/core/src/canon/**
+      - crates/core/**
       - tests/crosscheck/selftest/**
+      - Cargo.toml
       - Cargo.lock
+      - rust-toolchain.toml
+      - .cargo/**
 
 permissions: {}
 
@@ -50,11 +54,17 @@ jobs:
         run: >-
           target/release/xtask gate selftest --candidate target/release/probe_candidate
           --work "$RUNNER_TEMP/gate-selftest"
+      - name: Install the musl target
+        if: github.event_name != 'push'
+        run: rustup target add x86_64-unknown-linux-musl
+      - name: Run collect in the real sandbox
+        if: github.event_name != 'push'
+        run: cargo test --locked --package xtask --test gate_docker -- --ignored
 
   report:
     name: report
     needs: selftest
-    if: always() && needs.selftest.result == 'failure' && github.ref == 'refs/heads/main'
+    if: always() && needs.selftest.result != 'success' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:

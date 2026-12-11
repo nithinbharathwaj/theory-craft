@@ -173,6 +173,9 @@ enum Violation {
     EventOutsideEnv(String),
     /// The approve job's permissions are not exactly [`APPROVE_PERMISSIONS`].
     ApprovePermissions,
+    /// A job outside the gate and approve workflows can write issues or pull requests, and its
+    /// workflow has a `pull_request*` or [`COMMENT_TRIGGERS`] trigger.
+    ThreadWriteOnPrTrigger(String),
 }
 
 fn workspace() -> PathBuf {
@@ -431,6 +434,15 @@ fn lint_job(ctx: &JobCtx<'_>, out: &mut Vec<Violation>) {
         .any(|(file, name, _)| *file == ctx.file && *name == ctx.name);
     if ctx.file != GATE && !listed && can_write_scope(ctx.workflow, job, Some("statuses")) {
         ctx.flag(out, Violation::StatusesOutsideGate);
+    }
+    let pr_triggered = triggers(ctx.workflow)
+        .iter()
+        .any(|t| t.starts_with("pull_request") || COMMENT_TRIGGERS.contains(t));
+    let writes_threads = ["issues", "pull-requests"]
+        .into_iter()
+        .any(|scope| can_write_scope(ctx.workflow, job, Some(scope)));
+    if ![GATE, APPROVE].contains(&ctx.file) && pr_triggered && writes_threads {
+        ctx.flag(out, Violation::ThreadWriteOnPrTrigger);
     }
     let mut outside_env = Vec::new();
     strings_outside_env(job, &mut outside_env);
@@ -1202,6 +1214,34 @@ fn lint_finds_status_writes_outside_the_gate_from_effective_permissions() {
     }
     let read_all = planted("repro.yml", top, "\npermissions: read-all\n");
     assert!(!flags_statuses(&read_all, "repro"));
+}
+
+#[test]
+fn lint_finds_issue_and_pull_request_writes_on_pr_and_comment_triggers() {
+    let schedule = "  schedule:\n";
+    let flagged = Violation::ThreadWriteOnPrTrigger(name("report"));
+    for trigger in [
+        "pull_request",
+        "pull_request_target",
+        "pull_request_review",
+        "issue_comment",
+        "discussion_comment",
+    ] {
+        let found = planted(
+            "gate-selftest.yml",
+            schedule,
+            &format!("  {trigger}:\n{schedule}"),
+        );
+        assert!(found.contains(&flagged), "{trigger}: {found:?}");
+    }
+    let on_pr = |permissions: &str| {
+        let text = workflow_text("gate-selftest.yml")
+            .replacen(schedule, &format!("  pull_request:\n{schedule}"), 1)
+            .replacen("      issues: write\n", permissions, 1);
+        lint("gate-selftest.yml", &load(&text))
+    };
+    assert!(on_pr("      pull-requests: write\n").contains(&flagged));
+    assert!(!on_pr("      issues: read\n").contains(&flagged));
 }
 
 #[test]

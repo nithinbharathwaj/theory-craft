@@ -15,6 +15,7 @@ use std::path::{Path, PathBuf};
 use anyhow::{Context, Result, bail, ensure};
 use sha2::{Digest, Sha256};
 use tc_crosscheck::driver::identity::Observed;
+use tc_crosscheck::driver::kinds::Kinds;
 use tc_crosscheck::driver::plan::{PLAN_CAP, Plan};
 use tc_crosscheck::driver::results::{Outcome, RESULTS_CAP, Results, verify};
 use tc_crosscheck::driver::{excerpt, sha256_hex};
@@ -24,9 +25,10 @@ use super::collect::CANDIDATE_CAP;
 use super::corpus::{self, Corpus};
 use super::github::{Api, GhCli, observe, post_status, upsert_comment};
 use super::read_file_capped;
-use super::report::{Scored, Status, Verdict, render};
+use super::report::{Judge, Scored, Status, Verdict, render};
 use crate::coverage_check::{self, Delta};
 use crate::flags::Flags;
+use crate::git;
 
 const FLAGS: &[&str] = &[
     "repository",
@@ -157,12 +159,18 @@ pub fn evaluate(api: &impl Api, job: &Evaluate) -> Result<Decision> {
     let approvals = approval::read(api, &job.repository, identity.pr_number, &identity.head_sha)
         .inspect_err(|err| println!("evaluate: the approvals are unreadable: {err:#}"))
         .ok();
+    let from_base = built_from_base(job, &identity.base_sha);
     let checked = check(&plan_bytes, job, &now).and_then(|results| {
+        from_base.clone()?;
+        selects_something(&plan)?;
         let statuses = judge(job, &plan, &results)?;
         Ok((results, statuses, coverage(job)?))
     });
     let approvals = approvals.as_ref();
-    let comparator = &job.comparator_sha256;
+    let judged_by = Judge {
+        sha256: &job.comparator_sha256,
+        base: from_base.is_ok().then_some(identity.base_sha.as_str()),
+    };
     let (verdict, report) = match checked {
         Ok((results, statuses, deltas)) => {
             let verdict = score(&statuses, &deltas);
@@ -172,12 +180,12 @@ pub fn evaluate(api: &impl Api, job: &Evaluate) -> Result<Decision> {
                 statuses: &statuses,
                 deltas: &deltas,
             };
-            let report = render(identity, &verdict, approvals, comparator, Some(&scored));
+            let report = render(identity, &verdict, approvals, &judged_by, Some(&scored));
             (verdict, report)
         }
         Err(reason) => {
             let verdict = Verdict::Rejected(reason);
-            let report = render(identity, &verdict, approvals, comparator, None);
+            let report = render(identity, &verdict, approvals, &judged_by, None);
             (verdict, report)
         }
     };
@@ -221,6 +229,31 @@ fn coverage(job: &Evaluate) -> Result<Vec<Delta>, String> {
     let base = read("BASE", &job.coverage_base)?;
     let candidate = read("PR", &job.coverage_candidate)?;
     Ok(coverage_check::deltas(&base, &candidate))
+}
+
+/// Checks that the judge is BASE: the checkout this job runs in, `workspace`, is at the plan's
+/// BASE commit. Any other commit, or none, is a rejection reason, as an excerpt.
+fn built_from_base(job: &Evaluate, base: &str) -> Result<(), String> {
+    match git::commit(&job.workspace, "HEAD") {
+        Ok(head) if head == base => Ok(()),
+        Ok(head) => Err(excerpt(&format!(
+            "the judge's checkout is at {head}, not BASE"
+        ))),
+        Err(err) => Err(excerpt(&format!("the judge's checkout: {err:#}"))),
+    }
+}
+
+/// While BASE supports the self-test kind its corpus is selected, so a plan that selects nothing
+/// is a rejection reason.
+fn selects_something(plan: &Plan) -> Result<(), String> {
+    let supported = Kinds::builtin()
+        .map_err(|err| excerpt(&format!("BASE kinds: {err}")))?
+        .supports(corpus::KIND);
+    if supported && plan.items.is_empty() {
+        Err("the plan selects no item, but BASE supports the self-test kind".to_owned())
+    } else {
+        Ok(())
+    }
 }
 
 /// Each planned item's status, in plan order: the candidate's `ERROR`, or the BASE comparator's
@@ -291,15 +324,17 @@ mod tests {
     use crate::gate::approval::approve;
     use crate::gate::approval::tests::{serve_comment, serve_posted_statuses, serve_role};
     use crate::gate::collect::tests::plan;
+    use crate::gate::corpus::tests::corpus_files;
     use crate::gate::corpus::tests::workspace;
     use crate::gate::github::tests::FakeApi;
-    use crate::git::tests::{Scratch, scratch};
+    use crate::git::tests::{Scratch, commit_files, git, scratch};
 
     const CANDIDATE: &[u8] = b"\x7fELF candidate";
 
-    /// A `cargo llvm-cov` summary with `covered` of 1,000 lines in `crates/core` of this checkout.
-    fn coverage_report(covered: u64) -> String {
-        let filename = workspace().join("crates/core/src/lib.rs");
+    /// A `cargo llvm-cov` summary with `covered` of 1,000 lines in `crates/core` of the checkout
+    /// `workspace`.
+    fn coverage_report(workspace: &Path, covered: u64) -> String {
+        let filename = workspace.join("crates/core/src/lib.rs");
         serde_json::json!({ "data": [{ "files": [{
             "filename": filename,
             "summary": { "lines": { "count": 1000, "covered": covered } },
@@ -309,9 +344,23 @@ mod tests {
 
     /// Writes `plan` and results answering it, edited by `edit`, plus a candidate, into a scratch
     /// directory; returns it and the job for PR 7, run 100, attempt 1.
+    ///
+    /// The judge's checkout is a repository holding the self-test corpus, and the plan's base is
+    /// its commit.
     fn job(name: &str, plan: &Plan, edit: impl FnOnce(&mut Results)) -> (Scratch, Evaluate) {
         let tmp = scratch(name);
         let dir = tmp.path();
+        let ws = dir.join("ws");
+        fs::create_dir(&ws).unwrap();
+        git(&ws, &["init", "-q", "-b", "main"]);
+        let files = corpus_files();
+        let files: Vec<(&str, &str)> = files
+            .iter()
+            .map(|(p, t)| (p.as_str(), t.as_str()))
+            .collect();
+        let mut plan = plan.clone();
+        plan.identity.base_sha = commit_files(&ws, &files);
+        let plan = &plan;
         let plan_bytes = serde_json::to_vec(plan).unwrap();
         let mut results = Results {
             schema: ResultsSchema::V1,
@@ -338,8 +387,8 @@ mod tests {
         )
         .unwrap();
         fs::write(dir.join("tc"), CANDIDATE).unwrap();
-        fs::write(dir.join("base.json"), coverage_report(950)).unwrap();
-        fs::write(dir.join("pr.json"), coverage_report(950)).unwrap();
+        fs::write(dir.join("base.json"), coverage_report(&ws, 950)).unwrap();
+        fs::write(dir.join("pr.json"), coverage_report(&ws, 950)).unwrap();
         let job = Evaluate {
             repository: "owner/theory-craft".to_owned(),
             pr_number: 7,
@@ -350,7 +399,7 @@ mod tests {
             plan_sha256,
             results: dir.join("results.json"),
             candidate: dir.join("tc"),
-            workspace: workspace().to_path_buf(),
+            workspace: ws,
             comparator_sha256: "e".repeat(64),
             coverage_base: dir.join("base.json"),
             coverage_candidate: dir.join("pr.json"),
@@ -359,8 +408,14 @@ mod tests {
         (tmp, job)
     }
 
-    fn unmoved() -> FakeApi {
-        FakeApi::pr(&"a".repeat(40), &"b".repeat(40))
+    /// The PR as `job`'s plan left it.
+    fn unmoved(job: &Evaluate) -> FakeApi {
+        let identity = planned(job);
+        FakeApi::pr(&identity.head_sha, &identity.base_sha)
+    }
+
+    fn planned(job: &Evaluate) -> tc_crosscheck::driver::identity::RunIdentity {
+        Plan::parse(&fs::read(&job.plan).unwrap()).unwrap().identity
     }
 
     /// The statuses published, as `(sha, state)`.
@@ -375,31 +430,56 @@ mod tests {
     }
 
     #[test]
-    fn evaluate_empty_selection_passes_and_publishes_success_on_the_plan_head() {
+    fn evaluate_empty_selection_is_rejected_while_base_supports_the_self_test_kind() {
         let empty = Plan {
             items: vec![],
             files: vec![],
             ..plan()
         };
-        let (_tmp, job) = job("eval-pass", &empty, |_| ());
-        let api = unmoved();
-        assert_eq!(
-            evaluate(&api, &job).unwrap(),
-            Decision::Published(Verdict::Pass)
+        let (_tmp, job) = job("eval-empty", &empty, |_| ());
+        let api = unmoved(&job);
+        let decision = evaluate(&api, &job).unwrap();
+        assert!(
+            matches!(&decision, Decision::Published(Verdict::Rejected(r)) if r.contains("selects no item")),
+            "{decision:?}"
         );
-        assert_eq!(published(&api), [("a".repeat(40), "success".to_owned())]);
+        assert_eq!(published(&api), [("a".repeat(40), "failure".to_owned())]);
+    }
+
+    #[test]
+    fn evaluate_judge_checkout_not_at_base_is_rejected_and_reported_unverified() {
+        let (_tmp, job) = passing_job("eval-not-base");
+        commit_files(&job.workspace, &[("notes.txt", "moved")]);
+        let api = unmoved(&job);
+        let decision = evaluate(&api, &job).unwrap();
+        assert!(
+            matches!(&decision, Decision::Published(Verdict::Rejected(r)) if r.contains("not BASE")),
+            "{decision:?}"
+        );
+        assert_eq!(published(&api), [("a".repeat(40), "failure".to_owned())]);
         let report = fs::read_to_string(&job.report).unwrap();
         assert!(
-            report.starts_with("## crosscheck/gate passed\n"),
+            report.contains("judge's checkout not verified as BASE\n"),
             "{report}"
         );
-        assert!(report.contains("No items are selected."));
+    }
+
+    #[test]
+    fn evaluate_judge_checkout_that_is_no_repository_is_rejected() {
+        let (_tmp, mut job) = passing_job("eval-no-checkout");
+        job.workspace = PathBuf::from("/nonexistent");
+        let api = unmoved(&job);
+        let decision = evaluate(&api, &job).unwrap();
+        assert!(
+            matches!(&decision, Decision::Published(Verdict::Rejected(r)) if r.contains("the judge's checkout")),
+            "{decision:?}"
+        );
     }
 
     #[test]
     fn evaluate_candidate_errors_fail_every_item() {
         let (_tmp, job) = job("eval-fail", &plan(), |_| ());
-        let api = unmoved();
+        let api = unmoved(&job);
         assert_eq!(
             evaluate(&api, &job).unwrap(),
             Decision::Published(Verdict::Fail(2))
@@ -446,14 +526,18 @@ mod tests {
                 answer(r, "selftest.thirds", 4);
             },
         );
-        let api = unmoved();
+        let api = unmoved(&job);
         assert_eq!(
             evaluate(&api, &job).unwrap(),
             Decision::Published(Verdict::Pass)
         );
         assert_eq!(published(&api), [("a".repeat(40), "success".to_owned())]);
         let report = fs::read_to_string(&job.report).unwrap();
-        let comparator = format!("- Comparator (BASE build) sha256: `{}`\n", "e".repeat(64));
+        let comparator = format!(
+            "- Comparator (BASE build) sha256: `{}`, judge built from BASE `{}`\n",
+            "e".repeat(64),
+            planned(&job).base_sha
+        );
         assert!(report.contains(&comparator), "{report}");
         assert!(report.contains("| `selftest.thirds` | regression | `selftest` | PASS |  |\n"));
     }
@@ -467,7 +551,7 @@ mod tests {
                 answer(r, "selftest.thirds", 5);
             },
         );
-        let api = unmoved();
+        let api = unmoved(&job);
         assert_eq!(
             evaluate(&api, &job).unwrap(),
             Decision::Published(Verdict::Fail(1))
@@ -484,11 +568,11 @@ mod tests {
 
     #[test]
     fn evaluate_unreadable_base_corpus_rejects_the_results() {
-        let (_tmp, mut job) = job("eval-no-corpus", &corpus_plan("eval-no-corpus-plan"), |r| {
+        let (_tmp, job) = job("eval-no-corpus", &corpus_plan("eval-no-corpus-plan"), |r| {
             answer(r, "selftest.thirds", 0);
         });
-        job.workspace = PathBuf::from("/nonexistent");
-        let api = unmoved();
+        fs::remove_dir_all(job.workspace.join(corpus::DIR)).unwrap();
+        let api = unmoved(&job);
         let decision = evaluate(&api, &job).unwrap();
         assert!(
             matches!(&decision, Decision::Published(Verdict::Rejected(r)) if r.contains("BASE self-test corpus")),
@@ -513,7 +597,7 @@ mod tests {
         ];
         for (edit, reason) in cases {
             let (_tmp, job) = job("eval-reject", &plan(), edit);
-            let api = unmoved();
+            let api = unmoved(&job);
             let decision = evaluate(&api, &job).unwrap();
             assert!(
                 matches!(&decision, Decision::Published(Verdict::Rejected(r)) if r.contains(reason)),
@@ -529,7 +613,7 @@ mod tests {
     fn evaluate_missing_results_are_rejected_not_ignored() {
         let (_tmp, job) = job("eval-missing", &plan(), |_| ());
         fs::remove_file(&job.results).unwrap();
-        let api = unmoved();
+        let api = unmoved(&job);
         let decision = evaluate(&api, &job).unwrap();
         assert!(matches!(
             decision,
@@ -561,7 +645,7 @@ mod tests {
         ] {
             let (_tmp, mut job) = job("eval-other-run", &plan(), |_| ());
             edit(&mut job);
-            let api = unmoved();
+            let api = unmoved(&job);
             let decision = evaluate(&api, &job).unwrap();
             assert!(matches!(
                 decision,
@@ -573,8 +657,8 @@ mod tests {
     #[test]
     fn evaluate_invalid_plan_is_an_error_and_publishes_nothing() {
         let (_tmp, job) = job("eval-bad-plan", &plan(), |_| ());
+        let api = unmoved(&job);
         fs::write(&job.plan, b"{}").unwrap();
-        let api = unmoved();
         assert!(evaluate(&api, &job).is_err());
         assert!(api.posts.borrow().is_empty());
     }
@@ -593,7 +677,7 @@ mod tests {
         for (edit, expected) in cases {
             let (_tmp, mut job) = job("eval-binding", &plan(), |_| ());
             edit(&mut job);
-            let api = unmoved();
+            let api = unmoved(&job);
             let err = evaluate(&api, &job).unwrap_err();
             assert!(err.to_string().contains(expected), "{err}");
             assert!(api.posts.borrow().is_empty());
@@ -612,19 +696,22 @@ mod tests {
         assert!(!job.report.exists());
     }
 
-    fn empty_plan() -> Plan {
-        Plan {
-            items: vec![],
-            files: vec![],
-            ..plan()
-        }
+    /// A job over the whole self-test corpus whose every answer is the expected one.
+    fn passing_job(name: &str) -> (Scratch, Evaluate) {
+        job(name, &corpus_plan(&format!("{name}-plan")), |r| {
+            answer(r, "", 0);
+        })
     }
 
     #[test]
     fn evaluate_coverage_drop_over_half_a_point_fails_the_gate() {
-        let (_tmp, job) = job("eval-coverage-drop", &empty_plan(), |_| ());
-        fs::write(&job.coverage_candidate, coverage_report(944)).unwrap();
-        let api = unmoved();
+        let (_tmp, job) = passing_job("eval-coverage-drop");
+        fs::write(
+            &job.coverage_candidate,
+            coverage_report(&job.workspace, 944),
+        )
+        .unwrap();
+        let api = unmoved(&job);
         assert_eq!(
             evaluate(&api, &job).unwrap(),
             Decision::Published(Verdict::CoverageDropped(1))
@@ -639,9 +726,13 @@ mod tests {
 
     #[test]
     fn evaluate_coverage_drop_of_half_a_point_passes() {
-        let (_tmp, job) = job("eval-coverage-edge", &empty_plan(), |_| ());
-        fs::write(&job.coverage_candidate, coverage_report(945)).unwrap();
-        let api = unmoved();
+        let (_tmp, job) = passing_job("eval-coverage-edge");
+        fs::write(
+            &job.coverage_candidate,
+            coverage_report(&job.workspace, 945),
+        )
+        .unwrap();
+        let api = unmoved(&job);
         assert_eq!(
             evaluate(&api, &job).unwrap(),
             Decision::Published(Verdict::Pass)
@@ -656,9 +747,9 @@ mod tests {
     #[test]
     fn evaluate_missing_coverage_report_is_rejected() {
         for side in ["base.json", "pr.json"] {
-            let (tmp, job) = job("eval-coverage-missing", &empty_plan(), |_| ());
+            let (tmp, job) = passing_job("eval-coverage-missing");
             fs::remove_file(tmp.path().join(side)).unwrap();
-            let api = unmoved();
+            let api = unmoved(&job);
             let decision = evaluate(&api, &job).unwrap();
             assert!(
                 matches!(&decision, Decision::Published(Verdict::Rejected(r)) if r.contains("coverage report")),
@@ -670,8 +761,8 @@ mod tests {
 
     #[test]
     fn evaluate_reports_the_approvals_on_the_plan_head() {
-        let (_tmp, job) = job("eval-approvals", &empty_plan(), |_| ());
-        let mut api = unmoved();
+        let (_tmp, job) = passing_job("eval-approvals");
+        let mut api = unmoved(&job);
         serve_role(&mut api, "owner", "admin");
         let command = format!("/crosscheck approve inventory {}", "a".repeat(40));
         serve_comment(&mut api, 1, 7, "owner", &command);
@@ -687,8 +778,8 @@ mod tests {
 
     #[test]
     fn evaluate_unreadable_approvals_still_publish_the_verdict() {
-        let (_tmp, job) = job("eval-approvals-down", &empty_plan(), |_| ());
-        let mut api = unmoved();
+        let (_tmp, job) = passing_job("eval-approvals-down");
+        let mut api = unmoved(&job);
         api.broken.insert(format!(
             "repos/owner/theory-craft/commits/{}/statuses?per_page=100&page=1",
             "a".repeat(40)
@@ -704,8 +795,8 @@ mod tests {
 
     #[test]
     fn evaluate_posts_the_report_as_the_sticky_comment() {
-        let (_tmp, job) = job("eval-comment", &empty_plan(), |_| ());
-        let api = unmoved();
+        let (_tmp, job) = passing_job("eval-comment");
+        let api = unmoved(&job);
         evaluate(&api, &job).unwrap();
         let report = fs::read_to_string(&job.report).unwrap();
         let posts = api.posts.borrow();
