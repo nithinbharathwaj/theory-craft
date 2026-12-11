@@ -7,8 +7,8 @@ use std::process::{Command, Stdio};
 use anyhow::{Context, Result, bail, ensure};
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
-use tc_crosscheck::driver::excerpt;
-use tc_crosscheck::driver::identity::Observed;
+use tc_judge::driver::excerpt;
+use tc_judge::driver::identity::Observed;
 
 use crate::process::{output_capped, stdout_capped};
 

@@ -1269,6 +1269,7 @@ dependencies = [
  "tc-core",
  "tc-data",
  "tc-engine",
+ "tc-judge",
  "tc-moddb",
  "tc-modparser",
  "thiserror",
@@ -1321,6 +1322,18 @@ dependencies = [
 [[package]]
 name = "tc-item"
 version = "0.0.0"
+
+[[package]]
+name = "tc-judge"
+version = "0.0.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "sha2",
+ "tc-canon",
+ "thiserror",
+ "toml",
+]
 
 [[package]]
 name = "tc-luapat"
@@ -1684,6 +1697,7 @@ dependencies = [
  "tc-core",
  "tc-crosscheck",
  "tc-datagen",
+ "tc-judge",
  "tempfile",
  "toml",
  "yaml-rust2",

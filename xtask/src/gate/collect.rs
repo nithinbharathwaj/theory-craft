@@ -12,13 +12,13 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
 use anyhow::{Context, Result, ensure};
-use tc_crosscheck::driver::plan::{PLAN_CAP, Plan};
-use tc_crosscheck::driver::protocol::Request;
-use tc_crosscheck::driver::results::{Results, ResultsSchema};
-use tc_crosscheck::driver::sandbox::{Launch, SANDBOX_IMAGE, Sandbox};
-use tc_crosscheck::driver::session::{self, Limits};
-use tc_crosscheck::driver::sha256_hex;
-use tc_crosscheck::driver::staging::stage_verified;
+use tc_judge::driver::plan::{PLAN_CAP, Plan};
+use tc_judge::driver::protocol::Request;
+use tc_judge::driver::results::{Results, ResultsSchema};
+use tc_judge::driver::sandbox::{Launch, SANDBOX_IMAGE, Sandbox};
+use tc_judge::driver::session::{self, Limits};
+use tc_judge::driver::sha256_hex;
+use tc_judge::driver::staging::stage_verified;
 
 use super::read_file_capped;
 use crate::flags::Flags;
@@ -155,9 +155,9 @@ fn make_world_readable(dir: &Path) -> Result<()> {
 
 #[cfg(test)]
 pub(crate) mod tests {
-    use tc_crosscheck::driver::identity::RunIdentity;
-    use tc_crosscheck::driver::plan::{PlanItem, PlanSchema, RunName, StagedFile};
-    use tc_crosscheck::driver::results::Outcome;
+    use tc_judge::driver::identity::RunIdentity;
+    use tc_judge::driver::plan::{PlanItem, PlanSchema, RunName, StagedFile};
+    use tc_judge::driver::results::Outcome;
 
     use super::*;
     use crate::git::tests::scratch;

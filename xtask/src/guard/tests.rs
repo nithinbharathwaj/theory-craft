@@ -37,12 +37,7 @@ fn assessment_flags_every_protected_pattern_and_nothing_beside_it() {
         "xtask/src/bin/probe_candidate.rs",
         "crates/data/build.rs",
         "crates/crosscheck/src/lib.rs",
-        "crates/crosscheck/src/compare.rs",
-        "crates/crosscheck/src/tolerance.rs",
-        "crates/crosscheck/src/baseline.rs",
-        "crates/crosscheck/src/inventory.rs",
-        "crates/crosscheck/src/records.rs",
-        "crates/crosscheck/src/driver/kinds.toml",
+        "crates/judge/src/driver/kinds.toml",
         "crates/cli/src/eval.rs",
         "crates/canon/src/flat.rs",
         "crates/core/src/lib.rs",
@@ -674,7 +669,7 @@ fn every_file_the_gate_or_the_guard_reaches_is_protected() {
     let closure = judge_closure(&root, &linked_crates(&root));
     for reached in [
         "crates/canon/src/flat.rs",
-        "crates/core/src/error.rs",
+        "crates/judge/src/compare.rs",
         "xtask/src/coverage_check.rs",
     ] {
         assert!(

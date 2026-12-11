@@ -18,7 +18,7 @@ mod diff;
 use std::path::Path;
 
 use anyhow::{Result, bail};
-use tc_crosscheck::driver::excerpt;
+use tc_judge::driver::excerpt;
 
 pub use diff::{Change, Lines, changes};
 
@@ -77,12 +77,7 @@ const PROTECTED: &[Pattern] = &[
     Pattern::Exactly("xtask/src/coverage_check.rs"),
     Pattern::Under("xtask/src/bin/"),
     Pattern::Exactly("crates/crosscheck/src/lib.rs"),
-    Pattern::Exactly("crates/crosscheck/src/compare.rs"),
-    Pattern::Exactly("crates/crosscheck/src/tolerance.rs"),
-    Pattern::Exactly("crates/crosscheck/src/baseline.rs"),
-    Pattern::Exactly("crates/crosscheck/src/inventory.rs"),
-    Pattern::Exactly("crates/crosscheck/src/records.rs"),
-    Pattern::Under("crates/crosscheck/src/driver/"),
+    Pattern::Under("crates/judge/"),
     Pattern::Exactly("crates/cli/src/eval.rs"),
     Pattern::Under("crates/canon/"),
     Pattern::Exactly("crates/core/src/lib.rs"),
