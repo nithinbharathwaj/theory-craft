@@ -1,9 +1,9 @@
-import type { BuildError, CalcError, DataError } from "./contract.ts";
+import type { BuildError, CalcError, DataError, FetchError } from "./contract.ts";
 
 export type WorkerFailureKind = "timeout" | "crashed" | "invalid-response";
 
 export type EngineFailure =
-  | { readonly source: "data"; readonly error: DataError }
+  | { readonly source: "data"; readonly error: DataError | FetchError }
   | { readonly source: "build"; readonly error: BuildError }
   | { readonly source: "calc"; readonly error: CalcError }
   | { readonly source: "worker"; readonly kind: WorkerFailureKind };
