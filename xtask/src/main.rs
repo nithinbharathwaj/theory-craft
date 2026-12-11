@@ -1,5 +1,7 @@
 //! Repository automation, run as `cargo xtask <command>`.
 
+#![forbid(unsafe_code)]
+
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result, bail};

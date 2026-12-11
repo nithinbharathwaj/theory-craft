@@ -55,6 +55,26 @@ pub fn commit(repo: &Path, rev: &str) -> Result<String> {
     Ok(String::from_utf8_lossy(&out).trim_end().to_owned())
 }
 
+/// Whether the work tree and index of `repo` match its HEAD: no staged, modified, deleted or
+/// untracked file, and no index entry marked assume-unchanged or skip-worktree, which `status`
+/// would not look at. Ignored files, such as the build's `target/`, do not count.
+pub fn is_clean(repo: &Path) -> Result<bool> {
+    let status = [
+        "status",
+        "--porcelain",
+        "--untracked-files=all",
+        "--ignore-submodules=none",
+    ];
+    if !output(repo, &status, 1 << 20)?.is_empty() {
+        return Ok(false);
+    }
+    let entries = output(repo, &["ls-files", "-v", "-z"], 1 << 26)?;
+    Ok(entries
+        .split(|b| *b == 0)
+        .filter(|entry| !entry.is_empty())
+        .all(|entry| entry.starts_with(b"H ")))
+}
+
 #[cfg(test)]
 pub(crate) mod tests {
     use std::path::PathBuf;
@@ -155,6 +175,35 @@ pub(crate) mod tests {
         assert!(!marker.exists());
         git(dir, &["status", "--porcelain"]);
         assert!(marker.exists(), "the hook is live without the hardening");
+    }
+
+    #[test]
+    fn is_clean_counts_changed_and_untracked_files_but_not_ignored_ones() {
+        let (dir, _) = repo("git-clean", &[("a.txt", "a"), (".gitignore", "target/\n")]);
+        let dir = dir.path();
+        std::fs::create_dir(dir.join("target")).unwrap();
+        std::fs::write(dir.join("target/out"), "built").unwrap();
+        assert!(is_clean(dir).unwrap());
+        std::fs::write(dir.join("a.txt"), "b").unwrap();
+        assert!(!is_clean(dir).unwrap());
+        git(dir, &["checkout", "--", "a.txt"]);
+        std::fs::write(dir.join("new.rs"), "").unwrap();
+        assert!(!is_clean(dir).unwrap());
+        std::fs::remove_file(dir.join("new.rs")).unwrap();
+        for hide in ["--assume-unchanged", "--skip-worktree"] {
+            git(dir, &["update-index", hide, "a.txt"]);
+            std::fs::write(dir.join("a.txt"), "hidden").unwrap();
+            assert!(!is_clean(dir).unwrap(), "{hide}");
+            git(
+                dir,
+                &["update-index", &hide.replacen("--", "--no-", 1), "a.txt"],
+            );
+            git(dir, &["checkout", "--", "a.txt"]);
+        }
+        assert!(is_clean(dir).unwrap());
+        git(dir, &["rm", "-q", "--cached", "a.txt"]);
+        assert!(!is_clean(dir).unwrap());
+        assert!(is_clean(&dir.join("no-such-repo")).is_err());
     }
 
     #[test]

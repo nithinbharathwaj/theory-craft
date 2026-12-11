@@ -86,6 +86,7 @@
 //! the model keeps it raw. None occur in the dumped tree mods; PLAN M3-23 re-counts them in
 //! captured runtime mods.
 
+#![forbid(unsafe_code)]
 #![deny(clippy::indexing_slicing)]
 
 pub mod calc;
