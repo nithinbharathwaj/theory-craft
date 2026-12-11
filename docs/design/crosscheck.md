@@ -2080,20 +2080,23 @@ executed inside a sandbox container in `collect`, and tested in `coverage-candid
 can reach the plan, the driver or other inputs, and none can change what the BASE jobs download.
 Jobs, in order:
 
-1. **`plan`** (BASE code only; `contents: read`). Checks out the **BASE** SHA and builds `xtask`
+1. **`plan`** (BASE code only; `permissions: {}`, since the repository is public). Checks out the **BASE** SHA and builds `xtask`
    from it. Records the run identity: repository, PR number, **head SHA**, **base SHA**, run id and
    run attempt. Reads PR-head files (inventory, slices, goldens, tolerance, baseline, data) with
    `git show`, as data, and validates schemas and size limits. Runs the guard (protected paths and
    approvals §14.3, PR size, `pob-bump` scope). **Selects the items and modes** for both named runs
    (§9.6), restricted to the protected inventory (§14.5). Stages their inputs and data directories.
    Uploads `plan.json` (identity, selection, sha256 of every staged file) and the staged inputs.
-   A guard failure fails this job, so no status is published; until approvals exist (PLAN M0-21),
-   every PR that touches a protected path stops here.
+   If this job fails (the guard, or setup), **`plan-failed`** (BASE code, no checkout,
+   `statuses: write`) publishes a fixed-text `failure` status on the head SHA. Until approvals
+   exist (PLAN M0-21), every PR that touches a protected path stops here.
 2. **`build-candidate`** (PR code; `permissions: {}`; no secrets; `persist-credentials: false`;
-   cache namespace `untrusted-…` that no other job restores). Checks out the **head SHA**, deletes
-   every expected-result path (`tests/crosscheck/golden/**`, `baseline/**`, `selftest/**`) **before
+   no cache; an author environment, below). Checks out the **head SHA**, deletes every
+   expected-result path (`tests/crosscheck/golden/**`, `baseline/**`, `selftest/**`) **before
    building**, and builds one static binary, `tc` (`--target x86_64-unknown-linux-musl`). Uploads it
-   as the artifact `candidate-bin`. It never downloads `plan.json`, the inputs or the driver.
+   unarchived as `candidate-bin`. It never downloads `plan.json`, the inputs or the driver. The
+   deletion keeps expected values out of the build by accident; it is **not** a secrecy boundary,
+   since the goldens are public and the PR can carry copies under other names (§14.6).
 3. **`collect`** (BASE code; `permissions: {}`; no secrets). Builds the driver from BASE, downloads
    `plan.json`, the staged inputs and `candidate-bin` from **this run id and attempt**, and verifies
    the staged files against `plan.json`. Runs the candidate as:
@@ -2117,10 +2120,9 @@ Jobs, in order:
    driver writes `results.json` (identity from `plan.json`, `candidate-bin` sha256, one result per
    item) and uploads it. The upload happens **outside** the container, so candidate code has no
    access to the artifact channel.
-4. **`coverage-base`** (BASE code; `permissions: {}`; no cache) and **`coverage-candidate`** (PR
-   code; like `build-candidate`, but nothing deleted and cache namespace `untrusted-coverage-…`)
-   each run `cargo llvm-cov --workspace --json --summary-only` and upload the summary. They run in
-   parallel with the jobs above.
+4. **`coverage-base`** (BASE code; `permissions: {}`) and **`coverage-candidate`** (PR code; like
+   `build-candidate`, but nothing deleted) each run `cargo llvm-cov --workspace --json
+   --summary-only` and upload the summary. They run in parallel with the jobs above.
 5. **`evaluate`** (BASE code; `statuses: write`, `pull-requests: write`). Runs whenever `plan`
    succeeded, so a failed PR-code job ends as a rejection rather than a missing status. Downloads
    `plan.json`, `results.json`, `candidate-bin` and both coverage summaries from this run.
@@ -2134,37 +2136,75 @@ Jobs, in order:
 
    It applies the **coverage drop rule** (ADR-0005 §3): a floored crate with code at BASE fails the
    gate if its line coverage in the PR is more than 0.5 pp below BASE's, compared exactly in
-   integers. A missing or invalid summary rejects the run. The PR's summary is PR output, so the
+   integers, or if the PR leaves it no instrumented line. A missing or invalid summary rejects the
+   run. The PR's summary is PR output, so the
    rule catches honest regressions, not a PR that fabricates its report (§14.6).
 
    Then it **recomputes every record** with the BASE comparator, applies the regression and baseline
    rules (§9.6), checks approvals (§14.3), writes `report.md` (with the BASE SHA and comparator build
-   hash), publishes the commit status `crosscheck/gate` for the exact head SHA, and posts the sticky
-   comment: the workflow account's comment that starts with `<!-- crosscheck/gate -->` is edited,
-   or created if there is none.
+   hash), publishes the commit status `crosscheck/gate` for the exact head SHA with the run's URL as
+   its target, and posts the sticky comment: the workflow account's comment that starts with
+   `<!-- crosscheck/gate -->` is edited, or created if there is none.
 
-**Artifacts and caches.** Any job can upload artifacts and write caches through the runner's
-token, including a PR-code job, so:
+The plan and results are bound to one run attempt, so a gate run is retried with **Re-run all
+jobs**. Re-running only the failed jobs mixes attempts, and `evaluate` rejects it.
+
+**Events.** The gate runs on `opened`, `synchronize`, `reopened` and `edited`; an `edited` event
+runs the jobs only when it changes the base branch, and a title or body edit gets its own
+concurrency group so it cancels nothing. The repository's Actions event policy "Allow
+pull_request_target for crosscheck-gate only" (enforcement active) allows `pull_request_target`
+only for the workflow path `.github/workflows/crosscheck-gate.yml`, so no other workflow can run
+on that trigger.
+
+**Author environments.** `build-candidate` and `coverage-candidate` run in the environment
+`gate-trusted` when the PR author is an `OWNER`, `MEMBER` or `COLLABORATOR`, and in `gate-external`
+otherwise. Both exist in the repository settings, hold no secrets, and allow deployments only from
+`main`, the branch a `pull_request_target` run is on. `gate-external` has the maintainer as a
+required reviewer, so a maintainer reads an outside PR before its code runs at all; `gate-trusted`
+has no reviewer. The workflow names them exactly; a renamed environment would be created anew
+without its reviewer.
+
+**Artifacts.** Any job, including a PR-code job, can upload and delete artifacts of its run through
+the runner's token, and the outputs of a PR-code job are attacker-chosen. So:
 
 - every artifact is downloaded by the **artifact id** from the uploading job's outputs, never by
-  name, and only from this run. A PR-code job can still upload artifacts named `plan` or
-  `results`, but nothing reads them. Deleting and re-uploading an artifact under the same name
-  gives it a new id, so the download fails closed.
-- BASE jobs restore no cache. PR-code jobs restore and save only keys starting with `untrusted-`.
+  name, into the runner's temporary directory, and only from this run. A PR-code job can still
+  upload artifacts named `plan` or `results`, but nothing reads them; an id it outputs can only
+  name an artifact of this run, which is then checked like any PR byte. Deleting and re-uploading
+  an artifact gives it a new id, so the download fails closed.
+- PR-code jobs upload single unarchived files, and BASE jobs download them with
+  `skip-decompress: true`, so no BASE job unzips PR bytes. `evaluate` hashes `candidate-bin` in
+  Rust and never runs it.
+
+**Caches.** The workflow sets `cache-mode: none`, so no job restores or saves a cache. GitHub
+already gives `pull_request_target` runs a read-only cache token unless a workflow asks for
+`cache-mode: write`; `none` also keeps PR-code jobs from restoring entries that another run wrote.
 
 **Event values** (the head SHA and PR number) reach scripts only through `env:`, never as
-`${{ … }}` inside `run:`. Every checkout sets `persist-credentials: false`, and only PR-code jobs
-set `ref`. `xtask/tests/workflow_lint.rs` checks that:
+`${{ … }}` inside `run:` or a `github-script` script. Every checkout sets `persist-credentials:
+false`, and only PR-code jobs set `ref`. `xtask/tests/workflow_lint.rs` checks, for this workflow:
 
-- the workflow-level `permissions` is `{}` and every job declares its own;
+- its exact `on:`, `permissions: {}` and `cache-mode: none` at workflow level, and every job
+  declaring its own permissions and no cache;
 - `build-candidate` and `collect` have `permissions: {}` and read no secret or token;
 - `build-candidate` neither downloads nor depends on another job;
-- no job with permissions checks out PR code or switches its tree with git;
-- every download is by one job-output artifact id from this run, with the digest check on;
-- the cache, credential and `run:` rules above hold;
-- every action in every workflow is pinned by commit SHA.
+- no job with permissions checks out PR code, and PR-code jobs have an environment;
 
-**Required checks:** `ci` and the commit status `crosscheck/gate`.
+and for every workflow:
+
+- every download is by one job-output artifact id from this run into `${{ runner.temp }}/`, with
+  the digest check on, and a PR-code job's artifact is not decompressed;
+- no `cargo` or `rustup` runs after a download or `git fetch` in the same job;
+- privileged jobs (any job that can write, plus `plan` and `evaluate`) run only allowlisted
+  commands, and never touch the candidate outside xtask;
+- jobs run on GitHub-hosted `ubuntu-` runners, and none calls a reusable workflow;
+- no workflow with an untrusted trigger writes the cache, every job that can write has
+  `cache-mode: none`, and only this workflow may write commit statuses;
+- every action is pinned by commit SHA.
+
+**Required checks:** `ci` and the commit status `crosscheck/gate`. When branch protection
+requires the status (PLAN M0-17), it pins the source to GitHub Actions (`integration_id` 15368),
+so no other app can satisfy it.
 
 ### 14.3 Approvals bound to commits
 
