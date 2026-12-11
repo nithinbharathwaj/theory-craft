@@ -174,11 +174,20 @@ describe("createWasmEngine", () => {
     expect(violation(await impl.load())).toMatch(/^data load error: /);
   });
 
-  it("load rejects when instantiating the module throws an Error", async () => {
+  it("load rejects when instantiating the module throws an Error, and the next load retries", async () => {
     const trap = new WebAssembly.RuntimeError("unreachable");
-    const { impl } = setup({ instantiate: () => Promise.reject(trap) });
+    let attempts = 0;
+    const calculator = new FakeCalculator();
+    const { impl } = setup({
+      instantiate: () => {
+        attempts += 1;
+        return attempts === 1 ? Promise.reject(trap) : Promise.resolve(calculator);
+      },
+    });
 
     await expect(impl.load()).rejects.toBe(trap);
+    await expect(impl.load()).resolves.toMatchObject({ ok: true });
+    expect(attempts).toBe(2);
   });
 
   it("classes reads the class list from the data's classes file", async () => {

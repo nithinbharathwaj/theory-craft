@@ -109,10 +109,15 @@ export function createWasmEngine(deps: WasmEngineDeps): EngineImpl {
   };
 
   const loaded = async (): Promise<Reply<Loaded>> => {
-    loading ??= load();
-    const reply = await loading;
-    if (!reply.ok) loading = undefined;
-    return reply;
+    const current = (loading ??= load());
+    let ok = false;
+    try {
+      const reply = await current;
+      ok = reply.ok;
+      return reply;
+    } finally {
+      if (!ok && loading === current) loading = undefined;
+    }
   };
 
   const readClasses = ({ files, manifest }: Loaded): Reply<readonly ClassInfo[]> => {
