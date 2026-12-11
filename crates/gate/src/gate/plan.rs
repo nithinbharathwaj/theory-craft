@@ -15,6 +15,7 @@ use tc_judge::driver::plan::{Plan, PlanSchema};
 use tc_judge::driver::sha256_hex;
 
 use super::corpus::{self, Corpus};
+use super::{LEGACY_TOOLCHAIN, has_legacy_toolchain};
 use crate::flags::Flags;
 use crate::git;
 
@@ -59,6 +60,10 @@ pub fn write_plan(root: &Path, identity: RunIdentity, out: &Path) -> Result<Stri
     ensure!(
         git::is_clean(root)?,
         "the checkout has changes against base {running}"
+    );
+    ensure!(
+        !has_legacy_toolchain(root),
+        "the checkout holds a {LEGACY_TOOLCHAIN} file, which could pick the toolchain"
     );
     let head = git::commit(root, &identity.head_sha)
         .with_context(|| format!("PR head {} is not fetched", identity.head_sha))?;
@@ -173,6 +178,18 @@ mod tests {
             err.to_string().contains("has changes against base"),
             "{err}"
         );
+        assert!(!out.exists());
+    }
+
+    #[test]
+    fn write_plan_rejects_a_base_with_a_legacy_toolchain_file() {
+        let (dir, _, head) = pr_repo("plan-toolchain");
+        let dir = dir.path();
+        let base = commit_files(dir, &[(LEGACY_TOOLCHAIN, "[toolchain]\npath = \"/x\"\n")]);
+        let scratch = scratch("plan-toolchain-out");
+        let out = scratch.path().join("gate");
+        let err = write_plan(dir, identity(&head, &base), &out).unwrap_err();
+        assert!(err.to_string().contains("rust-toolchain file"), "{err}");
         assert!(!out.exists());
     }
 

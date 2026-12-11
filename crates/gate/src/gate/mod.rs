@@ -36,6 +36,19 @@ pub fn run(root: &Path, args: &[&str]) -> Result<()> {
     }
 }
 
+/// The legacy toolchain file, which rustup reads before `rust-toolchain.toml` and which can name
+/// a toolchain by path.
+pub(crate) const LEGACY_TOOLCHAIN: &str = "rust-toolchain";
+
+/// Whether the checkout at `root` may hold a legacy toolchain file: it exists, or cannot be ruled
+/// out.
+pub(crate) fn has_legacy_toolchain(root: &Path) -> bool {
+    !matches!(
+        std::fs::symlink_metadata(root.join(LEGACY_TOOLCHAIN)),
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound
+    )
+}
+
 /// Reads the file at `path`, failing if it holds more than `cap` bytes or is a symlink.
 pub(crate) fn read_file_capped(path: &Path, cap: u64) -> Result<Vec<u8>> {
     let file = OpenOptions::new()
