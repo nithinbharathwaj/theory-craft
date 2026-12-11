@@ -1,0 +1,85 @@
+# The gate's negative probes (PLAN M0-19; docs/design/crosscheck.md §14.4): BASE's own guard,
+# plan, collect and evaluate code, run over a synthetic repository and a synthetic GitHub, must
+# pass the healthy control and reject every probe. Nightly, on every change to gate code on
+# `main`, and on demand. A failure on `main` opens an issue.
+# Untrusted like `ci`: read-only token, no secrets; only the report job can write, to issues.
+
+name: gate-selftest
+
+on:
+  schedule:
+    - cron: "29 4 * * *"
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/crosscheck-gate.yml
+      - .github/workflows/crosscheck-approve.yml
+      - .github/workflows/gate-selftest.yml
+      - xtask/**
+      - crates/crosscheck/**
+      - crates/core/src/canon/**
+      - tests/crosscheck/selftest/**
+      - Cargo.lock
+
+permissions: {}
+
+concurrency:
+  group: gate-selftest-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  selftest:
+    name: gate-selftest
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install the toolchain from rust-toolchain.toml
+        run: rustup toolchain install --no-self-update
+      - name: Build xtask and the probe candidate
+        run: cargo build --locked --release --package xtask
+      - name: Run the probes
+        run: >-
+          target/release/xtask gate selftest --candidate target/release/probe_candidate
+          --work "$RUNNER_TEMP/gate-selftest"
+
+  report:
+    name: report
+    needs: selftest
+    if: always() && needs.selftest.result == 'failure' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    cache-mode: none
+    steps:
+      - uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        env:
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        with:
+          script: |
+            const title = 'gate-selftest failed';
+            const open = await github.paginate(github.rest.issues.listForRepo, {
+              ...context.repo,
+              state: 'open',
+              creator: 'github-actions[bot]',
+            });
+            const body = `A gate probe did not end as expected: ${process.env.RUN_URL}`;
+            const existing = open.find((issue) => issue.title === title);
+            if (existing) {
+              await github.rest.issues.createComment({
+                ...context.repo,
+                issue_number: existing.number,
+                body,
+              });
+            } else {
+              await github.rest.issues.create({ ...context.repo, title, body });
+            }
