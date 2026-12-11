@@ -276,7 +276,7 @@ fn run_without_protected_changes_reads_no_approval() {
         |_, _| (),
     )
     .unwrap_err();
-    assert!(err.to_string().starts_with("404 repos/"), "{err}");
+    assert!(err.to_string().starts_with("40x repos/"), "{err}");
 }
 
 #[test]

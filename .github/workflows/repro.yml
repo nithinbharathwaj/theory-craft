@@ -45,7 +45,7 @@ jobs:
         run: rustup toolchain install --no-self-update
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
-          save-if: ${{ github.ref == 'refs/heads/main' }}
+          save-if: ${{ github.event_name == 'push' || github.event_name == 'schedule' }}
       - run: cargo xtask pob fetch
       # No --producer: every producer, containers first, then hosts, each in manifest order. A
       # producer that leaves any listed output missing or empty fails the run.
