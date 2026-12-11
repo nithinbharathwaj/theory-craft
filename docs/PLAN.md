@@ -453,7 +453,7 @@ all in place.
 - **Acceptance:** an oversized file, an oversized run, a `../` path, an absolute path and a sha256
   mismatch are each rejected; a normal run reproduces the files exactly.
 
-### M0-21 · Approvals bound to commits, CODEOWNERS · **Done** (#TBD)
+### M0-21 · Approvals bound to commits, CODEOWNERS · **Done** (#214, #215)
 
 - **Deps:** impl M0-03, M0-08. **Size:** M.
 - **Scope** (design note §14.3):

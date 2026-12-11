@@ -2229,11 +2229,13 @@ Approvals are commit statuses, not labels, so they bind to an exact SHA.
   description is `base <base-sha>` or `base <base-sha>, set <set-hash>`: the base SHA at approval
   time and, for regressions, the hash of the approved regression record set (shown in the gate
   report). Its target URL is the comment. xtask reads the comment by id through the API, so no
-  comment text reaches a script.
+  comment text reaches a script. A 403 on the commenter's role, which may be a rate limit, fails
+  the run instead of being taken for a non-maintainer.
 - **Statuses point at comments.** Readers (the guard and `evaluate`) take the newest status of each
   approval context on the head, and count it only if the workflow account set it as `success`,
   its target URL is exactly the comment's URL, the comment is on this PR and was never edited
-  (`updated_at` equals `created_at`), its command names this head and this context, the
+  (GraphQL `lastEditedAt` is null; a reaction is not an edit), its command names this head and
+  this context, the
   description is exactly what that command produces, and its author holds `maintain` or `admin`
   now. A comment or role that answers 403 or 404 approves nothing; other API failures are errors.
   **Editing the comment voids the approval.**
