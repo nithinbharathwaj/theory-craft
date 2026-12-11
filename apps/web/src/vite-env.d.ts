@@ -11,3 +11,4 @@ interface ImportMeta {
 declare const __APP_VERSION__: string;
 declare const __APP_COMMIT__: string;
 declare const __CLASS_ART_DIRS__: readonly string[];
+declare const __ENGINE_DATA_DIR__: string;

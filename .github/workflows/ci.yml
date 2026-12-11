@@ -143,11 +143,21 @@ jobs:
   web:
     name: web
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      # The web build compiles tc-wasm and binds it with wasm-bindgen (pnpm engine).
+      - name: Install the toolchain from rust-toolchain.toml
+        run: rustup toolchain install --no-self-update
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          save-if: ${{ github.event_name == 'push' }}
+      # The CLI version must match wasm-bindgen in Cargo.lock.
+      - uses: taiki-e/install-action@ddbdb3c12fbe943b2930a6348dda5ca57d70454f # v2.90.18
+        with:
+          tool: wasm-bindgen@0.2.130
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 26
@@ -158,6 +168,7 @@ jobs:
           corepack enable
       - run: pnpm install --frozen-lockfile
       - run: pnpm --dir apps/web tokens:contrast
+      - run: pnpm --dir apps/web engine
       - run: pnpm -r typecheck
       - run: pnpm -r lint
       - run: pnpm -r test
@@ -178,6 +189,10 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           save-if: ${{ github.event_name == 'push' }}
+      # The e2e server's pnpm build runs pnpm engine; the CLI version must match Cargo.lock.
+      - uses: taiki-e/install-action@ddbdb3c12fbe943b2930a6348dda5ca57d70454f # v2.90.18
+        with:
+          tool: wasm-bindgen@0.2.130
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 26
