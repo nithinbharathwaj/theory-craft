@@ -2080,16 +2080,17 @@ executed inside a sandbox container in `collect`, and tested in `coverage-candid
 can reach the plan, the driver or other inputs, and none can change what the BASE jobs download.
 Jobs, in order:
 
-1. **`plan`** (BASE code only; `permissions: {}`, since the repository is public). Checks out the **BASE** SHA and builds `xtask`
+1. **`plan`** (BASE code only; `statuses: read` and `pull-requests: read`, for the guard's approval
+   check). Checks out the **BASE** SHA and builds `xtask`
    from it. Records the run identity: repository, PR number, **head SHA**, **base SHA**, run id and
    run attempt. Reads PR-head files (inventory, slices, goldens, tolerance, baseline, data) with
    `git show`, as data, and validates schemas and size limits. Runs the guard (protected paths and
-   approvals §14.3, PR size, `pob-bump` scope). **Selects the items and modes** for both named runs
+   approvals §14.3, read only when a protected path changed; PR size, `pob-bump` scope). **Selects the items and modes** for both named runs
    (§9.6), restricted to the protected inventory (§14.5). Stages their inputs and data directories.
    Uploads `plan.json` (identity, selection, sha256 of every staged file) and the staged inputs.
    If this job fails (the guard, or setup), **`plan-failed`** (BASE code, no checkout,
-   `statuses: write`) publishes a fixed-text `failure` status on the head SHA. Until approvals
-   exist (PLAN M0-21), every PR that touches a protected path stops here.
+   `statuses: write`) publishes a fixed-text `failure` status on the head SHA. A PR that touches a
+   protected path stops here until its head carries an inventory approval.
 2. **`build-candidate`** (PR code; `permissions: {}`; no secrets; `persist-credentials: false`;
    no cache; an author environment, below). Checks out the **head SHA**, deletes every
    expected-result path (`tests/crosscheck/golden/**`, `baseline/**`, `selftest/**`) **before
@@ -2145,6 +2146,10 @@ Jobs, in order:
    hash), publishes the commit status `crosscheck/gate` for the exact head SHA with the run's URL as
    its target, and posts the sticky comment: the workflow account's comment that starts with
    `<!-- crosscheck/gate -->` is edited, or created if there is none.
+
+   **Until the comparator lands in BASE, `evaluate` only reads the approvals on the plan's head and
+   lists them in the report**, as "unreadable" if the API fails, without blocking the status; no
+   regression approval is enforced yet.
 
 The plan and results are bound to one run attempt, so a gate run is retried with **Re-run all
 jobs**. Re-running only the failed jobs mixes attempts, and `evaluate` rejects it.
@@ -2221,8 +2226,19 @@ Approvals are commit statuses, not labels, so they bind to an exact SHA.
   `crosscheck-approve.yml` (`issue_comment`) checks that the commenter has `maintain` or `admin`
   permission and that `<head-sha>` is the PR's current head, then sets the status
   `crosscheck/approval-inventory` or `crosscheck/approval-regression` **on that SHA**. Its
-  description records the base SHA at approval time and, for regressions, the hash of the approved
-  regression record set (shown in the gate report).
+  description is `base <base-sha>` or `base <base-sha>, set <set-hash>`: the base SHA at approval
+  time and, for regressions, the hash of the approved regression record set (shown in the gate
+  report). Its target URL is the comment. xtask reads the comment by id through the API, so no
+  comment text reaches a script.
+- **Statuses point at comments.** Readers (the guard and `evaluate`) take the newest status of each
+  approval context on the head, and count it only if the workflow account set it as `success`,
+  its target URL is exactly the comment's URL, the comment is on this PR and was never edited
+  (`updated_at` equals `created_at`), its command names this head and this context, the
+  description is exactly what that command produces, and its author holds `maintain` or `admin`
+  now. A comment or role that answers 403 or 404 approves nothing; other API failures are errors.
+  **Editing the comment voids the approval.**
+- **Approving does not re-run the gate.** The maintainer re-runs all jobs of the PR's latest gate
+  run (`docs/maintainers.md`).
 - **Pushes invalidate.** A new push creates a new head SHA, which has no approval status.
 - **Base updates re-run.** The gate re-runs when the base moves (branch protection requires branches
   to be up to date). An inventory approval on an unchanged head stays valid; a regression approval

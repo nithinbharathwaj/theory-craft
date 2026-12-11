@@ -143,11 +143,13 @@ compare without writing),
 `crosscheck producers` (the producer manifest check) and
 `crosscheck repro --runs N [--producer <name>…]` (the reproducibility check); see
 [design note §5.4 and §10](docs/design/crosscheck.md). The `crosscheck-gate` workflow runs the
-guard (`cargo xtask guard --base <sha> --head <sha>`: protected paths, PR size and pin-bump scope)
+guard (`cargo xtask guard --base <sha> --head <sha> --repository <owner/name> --pr <n>`: protected
+paths, PR size and pin-bump scope)
 and publishes `crosscheck/gate`, which also fails when a floored crate loses more than 0.5 pp of
-line coverage against BASE ([design note §14.2](docs/design/crosscheck.md)). **Not yet
-available:** `--update-baseline` and `/crosscheck approve` arrive with later PLAN tasks; until
-then a protected-path change fails the guard, and a maintainer checks it in review.
+line coverage against BASE ([design note §14.2](docs/design/crosscheck.md)). A protected-path
+change fails the guard until a maintainer approves the exact head SHA with `/crosscheck approve`
+([docs/maintainers.md](docs/maintainers.md)). **Not yet available:** `--update-baseline` arrives
+with a later PLAN task.
 
 1. **One task, stage, handler group or screen per PR.** Start the title with the task ID, for
    example `M0-01: workspace skeleton`. Keep the PR under about 600 changed lines, excluding
