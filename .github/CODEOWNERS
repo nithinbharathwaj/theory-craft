@@ -1,0 +1,29 @@
+# The protected paths of ADR-0005 §3, one pattern per line. xtask's guard (PROTECTED in
+# xtask/src/guard/mod.rs) protects exactly these paths; a test keeps the two lists equal.
+/.github/                                          @nithinbharathwaj
+/xtask/src/guard/                                  @nithinbharathwaj
+/xtask/src/gate/                                   @nithinbharathwaj
+/xtask/src/main.rs                                 @nithinbharathwaj
+/xtask/src/git.rs                                  @nithinbharathwaj
+/xtask/src/flags.rs                                @nithinbharathwaj
+/xtask/src/process.rs                              @nithinbharathwaj
+/xtask/Cargo.toml                                  @nithinbharathwaj
+/crates/crosscheck/src/lib.rs                      @nithinbharathwaj
+/crates/crosscheck/Cargo.toml                      @nithinbharathwaj
+/crates/crosscheck/src/compare.rs                  @nithinbharathwaj
+/crates/crosscheck/src/tolerance.rs                @nithinbharathwaj
+/crates/crosscheck/src/baseline.rs                 @nithinbharathwaj
+/crates/crosscheck/src/driver/                     @nithinbharathwaj
+/crates/cli/src/eval.rs                            @nithinbharathwaj
+/tests/crosscheck/schema/                          @nithinbharathwaj
+/tests/crosscheck/meta/                            @nithinbharathwaj
+/tests/crosscheck/fixtures-inventory/              @nithinbharathwaj
+/tests/crosscheck/golden/                          @nithinbharathwaj
+/tests/crosscheck/selftest/                        @nithinbharathwaj
+/tests/crosscheck/tolerance.toml                   @nithinbharathwaj
+/tests/crosscheck/known-divergences.toml           @nithinbharathwaj
+/tests/crosscheck/numerics-exceptions.toml         @nithinbharathwaj
+/harness/pob.lock.toml                             @nithinbharathwaj
+/harness/scripts.toml                              @nithinbharathwaj
+/harness/producers.toml                            @nithinbharathwaj
+/docs/standards/                                   @nithinbharathwaj
