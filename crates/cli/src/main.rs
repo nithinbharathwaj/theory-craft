@@ -1,8 +1,9 @@
 //! The `tc` binary. Today it only serves `tc eval --protocol 1`, the candidate the crosscheck gate
-//! runs in its sandbox.
+//! runs in its sandbox, with the staged inputs at `/in`.
 
 use std::ffi::OsStr;
 use std::io;
+use std::path::Path;
 use std::process::ExitCode;
 
 use tc_cli::eval;
@@ -16,7 +17,11 @@ fn main() -> ExitCode {
         eprintln!("{USAGE}");
         return ExitCode::from(2);
     }
-    match eval::serve(&mut io::stdin().lock(), &mut io::stdout().lock()) {
+    match eval::serve(
+        Path::new(eval::INPUTS),
+        &mut io::stdin().lock(),
+        &mut io::stdout().lock(),
+    ) {
         Ok(()) => ExitCode::SUCCESS,
         Err(err) => {
             eprintln!("tc eval: {err}");

@@ -1,0 +1,8 @@
+# The positive self-test corpus (docs/design/crosscheck.md §14.4, §14.5). LOCKED.
+#
+# Item `<name>` gives `tc eval` kind `selftest` the input `inputs/<name>.json`, whose `terms` it
+# folds left to right into `count`, `sum` (from 0) and `product` (from 1). `expected/<name>.json`
+# is the answer the BASE comparator holds it to under `tolerance.toml`. The candidate's build
+# deletes this directory, so it computes every answer.
+schema = "selftest.v1"
+items = ["cancellation", "single", "sum-tenths", "thirds"]
