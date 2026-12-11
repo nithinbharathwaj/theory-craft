@@ -12,8 +12,8 @@ use anyhow::{Context, Result, bail, ensure};
 
 /// A dependency rule that `cargo tree` can decide.
 enum Rule {
-    /// `.0` depends on no other `tc-` crate.
-    NoInternalDeps(&'static str),
+    /// `.0` reaches no `tc-` crate but those in `.1`.
+    InternalDepsOnly(&'static str, &'static [&'static str]),
     /// `.0` does not reach `.1`, directly or transitively.
     MustNotReach(&'static str, &'static str),
     /// Only the crates in `.1` depend directly on `.0`.
@@ -21,7 +21,8 @@ enum Rule {
 }
 
 const RULES: &[Rule] = &[
-    Rule::NoInternalDeps("tc-core"),
+    Rule::InternalDepsOnly("tc-canon", &[]),
+    Rule::InternalDepsOnly("tc-core", &["tc-canon"]),
     Rule::MustNotReach("tc-engine", "tc-modparser"),
     Rule::MustNotReach("tc-item", "tc-modparser"),
     Rule::OnlyUsedBy("tc-modparser", &["tc-wasm", "tc-cli", "tc-crosscheck"]),
@@ -145,19 +146,20 @@ fn check(graph: &DepGraph, rules: &[Rule]) -> Vec<String> {
 }
 
 fn violations(graph: &DepGraph, rule: &Rule) -> Vec<String> {
-    let (Rule::NoInternalDeps(krate) | Rule::MustNotReach(krate, _) | Rule::OnlyUsedBy(krate, _)) =
-        rule;
+    let (Rule::InternalDepsOnly(krate, _)
+    | Rule::MustNotReach(krate, _)
+    | Rule::OnlyUsedBy(krate, _)) = rule;
     if !graph.contains(krate) {
         return vec![format!(
             "{krate} is named in a rule but is not in the workspace"
         )];
     }
     match rule {
-        Rule::NoInternalDeps(_) => graph
+        Rule::InternalDepsOnly(_, allowed) => graph
             .reachable(krate)
             .into_iter()
-            .filter(|dep| dep.starts_with("tc-"))
-            .map(|dep| format!("{krate} must not depend on any tc- crate, but reaches {dep}"))
+            .filter(|dep| dep.starts_with("tc-") && !allowed.contains(dep))
+            .map(|dep| format!("{krate} must not depend on {dep}"))
             .collect(),
         Rule::MustNotReach(_, banned) => graph
             .reachable(krate)
@@ -185,7 +187,9 @@ mod tests {
 1tc-modparser v0.0.0 (/w/crates/modparser)
 2tc-luapat v0.0.0 (/w/crates/luapat)
 
+0tc-canon v0.0.0 (/w/crates/canon)
 0tc-core v0.0.0 (/w/crates/core)
+1tc-canon v0.0.0 (/w/crates/canon)
 0tc-data v0.0.0 (/w/crates/data)
 0tc-engine v0.0.0 (/w/crates/engine)
 1tc-core v0.0.0 (/w/crates/core)
@@ -236,10 +240,7 @@ mod tests {
     fn core_depending_on_workspace_crate_fails() {
         let tree = format!("{CLEAN}0tc-core v0.0.0\n1serde v1.0.0\n2tc-moddb v0.0.0\n");
         let found = check_tree(&tree);
-        assert_eq!(
-            found,
-            vec!["tc-core must not depend on any tc- crate, but reaches tc-moddb"]
-        );
+        assert_eq!(found, vec!["tc-core must not depend on tc-moddb"]);
     }
 
     #[test]

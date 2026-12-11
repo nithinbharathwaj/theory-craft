@@ -3,8 +3,8 @@
 use std::collections::BTreeMap;
 use std::num::FpCategory;
 
-use crate::canon::number::push_g17;
-use crate::canon::{CanonKey, CanonValue, is_sequence};
+use crate::number::push_g17;
+use crate::{CanonKey, CanonValue, is_sequence};
 
 const EMPTY: &str = r#"{"$t":"empty"}"#;
 

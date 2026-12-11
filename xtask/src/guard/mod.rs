@@ -84,7 +84,7 @@ const PROTECTED: &[Pattern] = &[
     Pattern::Exactly("crates/crosscheck/src/records.rs"),
     Pattern::Under("crates/crosscheck/src/driver/"),
     Pattern::Exactly("crates/cli/src/eval.rs"),
-    Pattern::Under("crates/core/src/canon/"),
+    Pattern::Under("crates/canon/"),
     Pattern::Exactly("crates/core/src/lib.rs"),
     Pattern::Exactly("crates/core/src/error.rs"),
     Pattern::Exactly("crates/core/src/budget.rs"),
