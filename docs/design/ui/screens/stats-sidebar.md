@@ -60,6 +60,7 @@ deltas ship in M4-07.
   `surface.raised`) with a 1px white inner edge at 6% on the right. The header is 48px with 16px side
   padding and a 1px `border.subtle` bottom edge; the scroll area has 12px padding and 16px between
   groups; the footer is 36px with a 1px `border.subtle` top edge.
+- The stats body is a focusable region named "Build stats" only while it overflows (`useOverflows`).
 - The sidebar scrolls as one region. The header and footer stick. The KPI grid scrolls away, but
   while it is out of view a one-line **KPI strip** sticks under the header ("Life 4,812 · ES 1,020 ·
   DPS 184.3K").
@@ -72,8 +73,10 @@ deltas ship in M4-07.
 
 ### Medium and narrow
 
-- **Medium:** the same content in a drawer or docked at 280px (see [shell.md](shell.md)).
-- **Narrow:** a bottom sheet (`surface.raised`, `radius.lg` top corners, `elevation.4`). The peek (88px) shows the KPI strip with up to 3 KPIs; half height shows
+- **Below 1024px:** Stats is a collapsed disclosure above the bento (the "Stats" heading is its
+  toggle). The [Pools tile](build-overview.md) carries the KPIs there.
+- **Medium (as designed, not built):** the same content in a drawer or docked at 280px (see [shell.md](shell.md)).
+- **Narrow (as designed, not built):** a bottom sheet (`surface.raised`, `radius.lg` top corners, `elevation.4`). The peek (88px) shows the KPI strip with up to 3 KPIs; half height shows
   the KPI grid and Issues; full height shows everything. Delta chips still appear in the peek strip when
   previewing, so the effect of a tap on the tree is visible without opening the sheet.
 

@@ -22,6 +22,7 @@ interface Frame {
 const MOTION_PROPERTIES = ["--rx", "--ry", "--px", "--py"] as const;
 const TILTING = fx.tilting ?? "tilting";
 
+/** Read the hover tilt and parallax limits from the token custom properties; 0 when unset. */
 export function readHoverLimits(style: Pick<CSSStyleDeclaration, "getPropertyValue">): HoverLimits {
   const read = (name: string) => {
     const value = Number.parseFloat(style.getPropertyValue(name));
@@ -42,6 +43,7 @@ function reset(card: HTMLElement): void {
   card.classList.remove(TILTING);
 }
 
+/** Install the one pointer listener for every card and return its cleanup. Ignores touch, pen and non-fine pointers. */
 export function installPointerFx(deps: PointerFxDeps): () => void {
   const { doc, limits, requestFrame, cancelFrame, finePointer } = deps;
   const root = doc.documentElement;
@@ -118,6 +120,7 @@ export function installPointerFx(deps: PointerFxDeps): () => void {
   };
 }
 
+/** Install pointer effects with the browser's `document`, `requestAnimationFrame` and `(pointer: fine)` query. */
 export function installBrowserPointerFx(): () => void {
   const root = document.documentElement;
   const fine = window.matchMedia("(hover: hover) and (pointer: fine)");

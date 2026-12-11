@@ -5,6 +5,10 @@ const SETTLED = `document.getAnimations().every((animation) =>
   animation.playState !== "running" ||
   animation.effect?.getComputedTiming().iterations === Infinity)`;
 
+/**
+ * Assert the page has no serious or critical axe violations.
+ * Waits for finite animations to finish first, so mid-fade colours are not measured.
+ */
 export async function expectAxeClean(page: Page): Promise<void> {
   await page.waitForFunction(SETTLED);
   const { violations } = await new AxeBuilder({ page }).analyze();

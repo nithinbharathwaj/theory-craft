@@ -6,6 +6,7 @@ import styles from "./navigate.module.css";
 
 const ENTER = styles.enter ?? "enter";
 
+/** Run `update` inside a view transition when motion is full, else replay the page-enter class on `#main`. */
 export function transitionUpdate(update: () => void, doc: Document): ViewTransition | undefined {
   if (doc.documentElement.dataset.motion === "full" && "startViewTransition" in doc) {
     const transition = doc.startViewTransition(() => {
@@ -26,6 +27,7 @@ export function transitionUpdate(update: () => void, doc: Document): ViewTransit
 
 export type TransitionNavigate = (to: To | number, options?: NavigateOptions) => void;
 
+/** Return a `navigate` that animates the route change and skips a transition still running. */
 export function useTransitionNavigate(): TransitionNavigate {
   const navigate = useNavigate();
   const running = useRef<ViewTransition | undefined>(undefined);

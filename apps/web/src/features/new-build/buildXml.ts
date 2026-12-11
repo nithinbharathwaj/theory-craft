@@ -33,12 +33,14 @@ export class NewCharacterError extends Error {
   override readonly name = "NewCharacterError";
 }
 
+/** Throw `NewCharacterError` unless `level` is a whole number from 1 to 100. */
 export function checkLevel(level: number): void {
   if (!Number.isInteger(level) || level < 1 || level > 100) {
     throw new NewCharacterError(`level ${String(level)} is not a whole number from 1 to 100`);
   }
 }
 
+/** Look up the class and ascendancy of `character` in `classes`. Throws `NewCharacterError` for an unknown choice or a bad level. */
 export function resolveCharacter(
   character: NewCharacter,
   classes: readonly ClassInfo[],
@@ -59,6 +61,7 @@ export function resolveCharacter(
   return { class: found, ascendancy, level };
 }
 
+/** Return the XML of an empty build for `character`, with the class and ascendancy start nodes allocated. Throws `NewCharacterError` as `resolveCharacter` does. */
 export function newBuildXml(
   character: NewCharacter,
   classes: readonly ClassInfo[],

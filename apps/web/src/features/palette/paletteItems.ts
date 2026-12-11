@@ -23,6 +23,7 @@ export const COMMANDS: readonly PaletteItem[] = [
   },
 ];
 
+/** Build one "Examples" palette item per bundled sample. */
 export function exampleItems(samples: readonly Sample[]): PaletteItem[] {
   return samples.map((sample) => ({
     id: `example-${sample.id}`,
@@ -33,6 +34,7 @@ export function exampleItems(samples: readonly Sample[]): PaletteItem[] {
   }));
 }
 
+/** Build one "Classes" palette item per class; it opens that class's ascendancy step. */
 export function classItems(classes: readonly ClassInfo[]): PaletteItem[] {
   return classes.map((info) => ({
     id: `class-${String(info.id)}`,

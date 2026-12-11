@@ -90,7 +90,9 @@ isn't saved in this browser."
 - The top bar keeps the brand, a shortened BuildIdentity ("Lightning Deadeye · Level 92"), the tabs
   and the palette button. New build, Import and Export move into the overflow menu.
 - From 1024px up, the sidebar is docked at 280px. Below 1024px it is an overlay drawer opened by a
-  "Stats" button at the left of the top bar, with a scrim; focus moves into the drawer.
+  "Stats" button at the left of the top bar, with a scrim; focus moves into the drawer. (As designed,
+  not built: below 1024px Stats is a collapsed disclosure above the bento; see
+  [stats-sidebar.md](stats-sidebar.md#medium-and-narrow).)
 - The status bar stays.
 
 ### Narrow (< 768px)
@@ -195,7 +197,7 @@ Use the reference fixture, reduced motion, fonts loaded and DPR 1. Run every sho
 |---|---|---|
 | `shell-wide` | 1440×900 | Tree route, build loaded, idle |
 | `shell-medium-drawer-open` | 1024×768 | Sidebar docked at 280px |
-| `shell-medium-768-drawer` | 768×1024 | Stats drawer open |
+| `shell-medium-768-drawer` | 768×1024 | Stats drawer open (as designed, not built) |
 | `shell-narrow` | 390×844 | Tree, sheet at peek |
 | `shell-narrow-more` | 390×844 | More sheet open (shows the Support link) |
 | `shell-engine-restarted` | 1440×900 | Forced worker panic → toast plus stale sidebar (fallback only) |

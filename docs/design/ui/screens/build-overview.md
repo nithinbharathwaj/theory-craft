@@ -23,8 +23,9 @@ build's identity, the stats sidebar and the diagnostics.
       anything could not be;
    4. **Coming next**: what this early version does not do yet (new builds and imports alike).
 
-The overview does not repeat the KPI tiles on wide and medium layouts, where the sidebar shows
-them; on narrow layouts, where the sidebar is a sheet, a **Pools** tile comes second.
+The overview does not repeat the KPI tiles from 1024px up, where the sidebar shows them. Below
+1024px, Stats is a collapsed disclosure above the bento and a **Pools** tile carries the KPIs and
+comes second.
 
 ## Layout
 
@@ -73,6 +74,9 @@ them; on narrow layouts, where the sidebar is a sheet, a **Pools** tile comes se
 | Coming next | 4 × 1 | Three dashed tiles (Passive tree, Skills, Items) with a 24px icon, the name and "Coming in a later version"; "What's supported" link on the right. | None |
 
 ### Medium (768–1279px) and narrow
+
+The drawer and the stats sheet below are as designed, not built. What ships below 1024px is in
+[stats-sidebar.md](stats-sidebar.md#medium-and-narrow) ("Below 1024px").
 
 - **Medium:** the sidebar docks at 280px from 1024px; the grid has 4 columns from 1024px and 2
   below. Below 1024px the sidebar is a drawer and the **Pools** tile appears (span 2).
