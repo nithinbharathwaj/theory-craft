@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { ErrorPayloadSchema } from "./contract.ts";
+import { EngineErrorPayloadSchema } from "./contract.ts";
 
 export const FloatMarkerSchema = z.strictObject({ $f: z.enum(["-0", "inf", "-inf", "nan"]) });
 
@@ -67,6 +67,6 @@ export const RawCalculationSchema = z.strictObject({
 
 export type RawCalculation = z.infer<typeof RawCalculationSchema>;
 
-export const RawEngineErrorSchema = ErrorPayloadSchema;
+export const RawEngineErrorSchema = EngineErrorPayloadSchema;
 
 export type RawEngineError = z.infer<typeof RawEngineErrorSchema>;
