@@ -5,10 +5,11 @@
 //! `plan` stages each item's input from BASE's checkout; `evaluate` holds each answer to the
 //! item's expected output with the BASE comparator. Expected outputs never leave BASE.
 
+use std::collections::BTreeSet;
 use std::fs;
 use std::path::Path;
 
-use anyhow::{Context, Result, ensure};
+use anyhow::{Context, Result, bail, ensure};
 use serde::Deserialize;
 use tc_core::canon::{self, CanonValue, TypedPath};
 use tc_crosscheck::compare::{Applicable, ClosedPrefixes, Scope, Verdict, compare};
@@ -79,6 +80,14 @@ impl Corpus {
             .context("reading the self-test tolerance.toml")?;
         let tolerance =
             Tolerance::from_toml(&tolerance).context("loading the self-test tolerance.toml")?;
+        ensure!(
+            !inventory.items.is_empty(),
+            "the self-test inventory lists no item"
+        );
+        let mut names = BTreeSet::new();
+        if let Some(twice) = inventory.items.iter().find(|n| !names.insert(*n)) {
+            bail!("the self-test inventory lists {twice:?} twice");
+        }
         let items = inventory
             .items
             .into_iter()
@@ -330,7 +339,7 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn load_rejects_a_bad_inventory_name_or_a_missing_expected_output() {
+    fn load_rejects_a_bad_empty_or_repeating_inventory_or_a_missing_expected_output() {
         let cases = [
             (
                 "schema = \"selftest.v1\"\nitems = [\"../x\"]\n",
@@ -341,6 +350,11 @@ pub(crate) mod tests {
                 "expected/absent.json",
             ),
             ("schema = \"selftest.v2\"\nitems = []\n", "inventory.toml"),
+            ("schema = \"selftest.v1\"\nitems = []\n", "lists no item"),
+            (
+                "schema = \"selftest.v1\"\nitems = [\"single\", \"thirds\", \"single\"]\n",
+                "lists \"single\" twice",
+            ),
         ];
         for (inventory, expected) in cases {
             let tmp = scratch("corpus-bad");
