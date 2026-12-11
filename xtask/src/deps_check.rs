@@ -24,6 +24,7 @@ const RULES: &[Rule] = &[
     Rule::InternalDepsOnly("tc-canon", &[]),
     Rule::InternalDepsOnly("tc-core", &["tc-canon"]),
     Rule::InternalDepsOnly("tc-judge", &["tc-canon"]),
+    Rule::InternalDepsOnly("tc-gate", &["tc-judge", "tc-canon"]),
     Rule::MustNotReach("tc-engine", "tc-modparser"),
     Rule::MustNotReach("tc-item", "tc-modparser"),
     Rule::OnlyUsedBy("tc-modparser", &["tc-wasm", "tc-cli", "tc-crosscheck"]),
@@ -194,6 +195,9 @@ mod tests {
 0tc-data v0.0.0 (/w/crates/data)
 0tc-engine v0.0.0 (/w/crates/engine)
 1tc-core v0.0.0 (/w/crates/core)
+0tc-gate v0.0.0 (/w/crates/gate)
+1tc-judge v0.0.0 (/w/crates/judge)
+2tc-canon v0.0.0 (/w/crates/canon)
 0tc-item v0.0.0 (/w/crates/item)
 0tc-judge v0.0.0 (/w/crates/judge)
 1tc-canon v0.0.0 (/w/crates/canon)

@@ -17,7 +17,6 @@ on:
       - .github/workflows/crosscheck-gate.yml
       - .github/workflows/crosscheck-approve.yml
       - .github/workflows/gate-selftest.yml
-      - xtask/**
       - crates/**
       - tests/crosscheck/selftest/**
       - Cargo.toml
@@ -47,18 +46,18 @@ jobs:
           persist-credentials: false
       - name: Install the toolchain from rust-toolchain.toml
         run: rustup toolchain install --no-self-update
-      - name: Build xtask and the probe candidate
-        run: cargo build --locked --release --package xtask
+      - name: Build tc-gate and the probe candidate
+        run: cargo build --locked --release --package tc-gate
       - name: Run the probes
         run: >-
-          target/release/xtask gate selftest --candidate target/release/probe_candidate
+          target/release/tc-gate selftest --candidate target/release/probe_candidate
           --work "$RUNNER_TEMP/gate-selftest"
       - name: Install the musl target
         if: github.event_name != 'push'
         run: rustup target add x86_64-unknown-linux-musl
       - name: Run collect in the real sandbox
         if: github.event_name != 'push'
-        run: cargo test --locked --package xtask --test gate_docker -- --ignored
+        run: cargo test --locked --package tc-gate --test gate_docker -- --ignored
 
   report:
     name: report

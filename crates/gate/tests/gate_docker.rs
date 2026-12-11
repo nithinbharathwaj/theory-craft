@@ -1,19 +1,19 @@
 //! Runs `gate collect` against the real sandbox with the `tc` candidate.
 //!
 //! Needs Docker, network access for the pinned image, and the `x86_64-unknown-linux-musl` target:
-//! `cargo test -p xtask --test gate_docker -- --ignored`.
+//! `cargo test -p tc-gate --test gate_docker -- --ignored`.
 #![cfg(unix)]
 
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
+use tc_gate::gate::collect::{collect, stage};
 use tc_judge::driver::identity::RunIdentity;
 use tc_judge::driver::plan::{Plan, PlanItem, PlanSchema, RunName, StagedFile};
 use tc_judge::driver::results::Outcome;
 use tc_judge::driver::sandbox::SANDBOX_IMAGE;
 use tc_judge::driver::sha256_hex;
-use xtask::gate::collect::{collect, stage};
 
 const MUSL: &str = "x86_64-unknown-linux-musl";
 
@@ -32,7 +32,10 @@ impl Drop for RemoveOnDrop {
 #[test]
 #[ignore = "needs Docker and the musl target"]
 fn collect_runs_tc_in_the_sandbox_on_the_staged_selftest_input() {
-    let root = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .ancestors()
+        .nth(2)
+        .unwrap();
     let status = Command::new(env!("CARGO"))
         .current_dir(root)
         .args([
@@ -49,7 +52,7 @@ fn collect_runs_tc_in_the_sandbox_on_the_staged_selftest_input() {
         .unwrap();
     assert!(status.success(), "building tc for {MUSL}");
     let candidate = root.join("target").join(MUSL).join("release/tc");
-    let dir = std::env::temp_dir().join(format!("xtask-gate-docker-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("tc-gate-docker-{}", std::process::id()));
     let _ = fs::remove_dir_all(&dir);
     let _cleanup = RemoveOnDrop(dir.clone());
     fs::create_dir_all(dir.join("artifact/items")).unwrap();

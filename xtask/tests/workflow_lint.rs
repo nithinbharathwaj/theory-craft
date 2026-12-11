@@ -91,7 +91,7 @@ const UNTRUSTED_TRIGGERS: &[&str] = &["pull_request_target", "issue_comment", "w
 
 /// Commands a privileged job may run, as a whole single-line script.
 const EXACT_COMMANDS: &[&str] = &[
-    "cargo build --locked --package xtask",
+    "cargo build --locked --package tc-gate",
     r#"cargo llvm-cov --locked --workspace --json --summary-only --output-path "$RUNNER_TEMP/coverage.json""#,
     ID_CHECK,
     r#"git -c core.hooksPath=/dev/null fetch --no-tags --quiet origin "$HEAD_SHA""#,
@@ -100,7 +100,7 @@ const EXACT_COMMANDS: &[&str] = &[
 /// Prefixes of the other single-line commands a privileged job may run.
 const COMMAND_PREFIXES: &[&str] = &[
     "rustup ",
-    "target/debug/xtask ",
+    "target/debug/tc-gate ",
     ".github/scripts/fuzz-report.sh ",
 ];
 
@@ -155,7 +155,7 @@ enum Violation {
     BuildAfterDownload(String),
     /// A privileged job, or a gate job other than the PR-code jobs, runs an unlisted command.
     UnlistedCommand(String),
-    /// An allowlisted job mentions the candidate outside an xtask command.
+    /// An allowlisted job mentions the candidate outside a tc-gate command.
     TouchesCandidate(String),
     /// A workflow with an untrusted trigger opts into writing the cache.
     CacheWriteOnUntrustedTrigger,
@@ -524,7 +524,7 @@ fn lint_step(
         if !allowed_command(run) {
             ctx.flag(out, Violation::UnlistedCommand);
         }
-        if !run.starts_with("target/debug/xtask ") && run.contains("candidate") {
+        if !run.starts_with("target/debug/tc-gate ") && run.contains("candidate") {
             ctx.flag(out, Violation::TouchesCandidate);
         }
     }
@@ -915,7 +915,7 @@ fn lint_gate_finds_planted_download_violations() {
                 GATE,
                 "collect",
                 "      - name: Run the candidate",
-                "      - run: cargo build --locked --package xtask\n      - name: Run the candidate",
+                "      - run: cargo build --locked --package tc-gate\n      - name: Run the candidate",
             ),
             vec![Violation::BuildAfterDownload(name("collect"))],
         ),
@@ -1118,9 +1118,9 @@ fn lint_gate_finds_planted_environment_and_head_checkout_violations() {
             planted_in(
                 GATE,
                 "collect",
-                "      - name: Build xtask\n",
+                "      - name: Build tc-gate\n",
                 &format!(
-                    "{fetch}      - run: git checkout FETCH_HEAD\n      - name: Build xtask\n"
+                    "{fetch}      - run: git checkout FETCH_HEAD\n      - name: Build tc-gate\n"
                 ),
             ),
             vec![
