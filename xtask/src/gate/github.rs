@@ -4,13 +4,13 @@
 
 use std::process::{Command, Stdio};
 
-use anyhow::{Context, Result, ensure};
+use anyhow::{Context, Result, bail, ensure};
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
 use tc_crosscheck::driver::excerpt;
 use tc_crosscheck::driver::identity::Observed;
 
-use crate::process::stdout_capped;
+use crate::process::{output_capped, stdout_capped};
 
 /// The largest API response accepted.
 pub const RESPONSE_CAP: u64 = 4 << 20;
@@ -36,6 +36,8 @@ const MAX_COMMENT_PAGES: usize = 30;
 pub trait Api {
     /// `GET <path>`, returning the response body.
     fn get(&self, path: &str) -> Result<Vec<u8>>;
+    /// `GET <path>`, returning `None` for a 403 or 404 response; other failures are errors.
+    fn get_if_found(&self, path: &str) -> Result<Option<Vec<u8>>>;
     /// `POST <path>` with string `fields`.
     fn post(&self, path: &str, fields: &[(&str, &str)]) -> Result<()>;
     /// `PATCH <path>` with string `fields`.
@@ -49,6 +51,19 @@ pub struct GhCli;
 impl Api for GhCli {
     fn get(&self, path: &str) -> Result<Vec<u8>> {
         gh(&["api", "--method", "GET", path])
+    }
+
+    fn get_if_found(&self, path: &str) -> Result<Option<Vec<u8>>> {
+        let mut command = Command::new("gh");
+        let args = ["api", "--method", "GET", "--include", path];
+        command.args(args).stderr(Stdio::inherit());
+        let what = format!("gh api {path}");
+        let (status, out) = output_capped(&mut command, &what, RESPONSE_CAP)?;
+        match split_response(&out)? {
+            (403 | 404, _) => Ok(None),
+            (200..=299, body) if status.success() => Ok(Some(body.to_vec())),
+            (code, _) => bail!("{what}: HTTP {code}"),
+        }
     }
 
     fn post(&self, path: &str, fields: &[(&str, &str)]) -> Result<()> {
@@ -68,6 +83,31 @@ fn send(method: &str, path: &str, fields: &[(&str, &str)]) -> Result<()> {
         args.extend(["--raw-field", field]);
     }
     gh(&args).map(drop)
+}
+
+/// The HTTP status code and body of a `gh api --include` output. Output without a status line,
+/// such as after a transport failure, is an error.
+fn split_response(out: &[u8]) -> Result<(u16, &[u8])> {
+    let end = [&b"\r\n\r\n"[..], b"\n\n"]
+        .iter()
+        .filter_map(|blank| {
+            out.windows(blank.len())
+                .position(|w| w == *blank)
+                .map(|at| (at, at + blank.len()))
+        })
+        .min();
+    let (head, body) = match end {
+        Some((at, from)) => (&out[..at], &out[from..]),
+        None => (out, &out[out.len()..]),
+    };
+    let head = String::from_utf8_lossy(head);
+    let mut words = head.split_ascii_whitespace();
+    let code = match (words.next(), words.next()) {
+        (Some(version), Some(code)) if version.starts_with("HTTP/") => code.parse().ok(),
+        _ => None,
+    };
+    let code = code.context("no HTTP status in the gh api output")?;
+    Ok((code, body))
 }
 
 /// Runs `gh <args>` and returns its stdout, read under [`RESPONSE_CAP`]. Its stderr, GitHub's
@@ -269,6 +309,8 @@ pub(crate) mod tests {
     #[derive(Default)]
     pub(crate) struct FakeApi {
         pub(crate) responses: BTreeMap<String, Vec<u8>>,
+        /// Paths whose requests fail as a transport error would.
+        pub(crate) broken: std::collections::BTreeSet<String>,
         pub(crate) posts: RefCell<Vec<Post>>,
         pub(crate) patches: RefCell<Vec<Post>>,
     }
@@ -283,10 +325,13 @@ pub(crate) mod tests {
 
     impl Api for FakeApi {
         fn get(&self, path: &str) -> Result<Vec<u8>> {
-            self.responses
-                .get(path)
-                .cloned()
+            self.get_if_found(path)?
                 .with_context(|| format!("404 {path}"))
+        }
+
+        fn get_if_found(&self, path: &str) -> Result<Option<Vec<u8>>> {
+            ensure!(!self.broken.contains(path), "connection reset: {path}");
+            Ok(self.responses.get(path).cloned())
         }
 
         fn post(&self, path: &str, fields: &[(&str, &str)]) -> Result<()> {
@@ -354,6 +399,22 @@ pub(crate) mod tests {
         assert_eq!(fields.len(), 1);
         assert_eq!(fields[0].0, "body");
         (path.clone(), fields[0].1.clone())
+    }
+
+    #[test]
+    fn split_response_reads_the_status_and_body_and_rejects_output_without_one() {
+        let crlf = b"HTTP/2.0 404 Not Found\r\nX-A: 1\r\n\r\n{\"m\":1}";
+        assert_eq!(split_response(crlf).unwrap(), (404, &b"{\"m\":1}"[..]));
+        let lf = b"HTTP/2.0 200 OK\nX-A: 1\n\n[]";
+        assert_eq!(split_response(lf).unwrap(), (200, &b"[]"[..]));
+        assert_eq!(split_response(b"HTTP/1.1 403").unwrap(), (403, &b""[..]));
+        for out in [
+            &b""[..],
+            b"error connecting to api.github.com\n\n",
+            b"HTTP/2.0 x\n\n",
+        ] {
+            assert!(split_response(out).is_err());
+        }
     }
 
     #[test]
