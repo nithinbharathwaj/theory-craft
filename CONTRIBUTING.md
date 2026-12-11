@@ -62,11 +62,11 @@ cargo xtask harness run gen_numerics && cargo xtask numerics-scan --check
 cargo xtask harness run dump_meta && cargo xtask headline-keys --check
 ```
 
-When touching the gate (`xtask/src/gate/`, `xtask/src/guard/`, `crates/crosscheck/`,
+When touching the gate (`crates/gate/`, `crates/judge/`, `crates/canon/`,
 `tests/crosscheck/selftest/` or the gate workflows), also run its negative probes:
 
 ```sh
-cargo test -p xtask --test gate_selftest
+cargo test -p tc-gate --test gate_selftest
 ```
 
 When touching `harness/` or the `xtask` harness code (`xtask/src/pob.rs`, `xtask/src/harness*`),

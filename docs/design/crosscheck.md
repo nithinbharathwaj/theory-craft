@@ -1764,7 +1764,7 @@ always gives the same bytes. A record key is written as `mode`, `level`, `item`,
 **`report.md`** holds the same content for the PR comment:
 
 - Its header carries the verdict, the BASE SHA, the head SHA and the comparator hash. The
-  comparator hash is the sha256 of the running xtask build, built from BASE by the evaluate job,
+  comparator hash is the sha256 of the running `tc-gate` build, built from BASE by the evaluate job,
   which holds the comparator; beside it stands the BASE commit the job's checkout was verified
   at.
 - Each list shows at most 50 entries, then points to `report.json` for the rest. The attribution
@@ -2083,7 +2083,7 @@ can reach the plan, the driver or other inputs, and none can change what the BAS
 Jobs, in order:
 
 1. **`plan`** (BASE code only; `statuses: read` and `pull-requests: read`, for the guard's approval
-   check). Checks out the **BASE** SHA and builds `xtask`
+   check). Checks out the **BASE** SHA and builds `tc-gate`
    from it; the plan is refused unless the checkout is still at BASE with no change against it
    after the build. Records the run identity: repository, PR number, **head SHA**, **base SHA**, run id and
    run attempt. Reads PR-head files (inventory, slices, goldens, tolerance, baseline, data) with
@@ -2224,14 +2224,19 @@ and for every workflow:
   requests runs in a workflow with a `pull_request*` or comment trigger;
 - every action is pinned by commit SHA.
 
-**What builds the judge.** Every workspace crate built into `xtask` (through normal or build
-dependencies, read from `cargo metadata`) has a protected manifest and library root, uses the
-workspace lints, and its root, like xtask's binaries, carries `#![forbid(unsafe_code)]`. So no
-unprotected file linked into `xtask` can run code before `main` (an `.init_array` entry needs
-`link_section`, `no_mangle`, `export_name` or `global_asm!`, all of which the lint rejects), and
-no crate built into it may be a proc-macro. Every `Cargo.toml` and `build.rs` at any depth is
-protected, so no PR adds or changes code that runs while `xtask` builds. A guard test checks all
-of this, and the module closure of the gate and the guard.
+**What builds the judge.** The BASE jobs build and run one binary, `tc-gate` (`crates/gate`),
+which links only three workspace crates: `tc-gate` itself (the guard and the gate jobs),
+`tc-judge` (`crates/judge`: the driver protocol, plan and results, the comparator, tolerance,
+inventory, records and baseline rules) and `tc-canon` (`crates/canon`: the canon codec). Each is
+protected as a whole directory, so no unprotected file is compiled into the judge: per-file
+protection inside a crate cannot work, since safe code anywhere in a crate can add an inherent
+method that shadows a trait method the judge calls. Each crate root and binary carries
+`#![forbid(unsafe_code)]`, so nothing in them runs before `main` without review, none is a
+proc-macro, and their manifests and build scripts are inside the protected directories; the
+workspace `Cargo.toml`, `.cargo/` and `rust-toolchain.toml` are protected too. A guard test reads
+the crate graph of `tc-gate` from `cargo metadata` and checks all of this, and `deps-check` allows
+`tc-gate` no internal dependency but `tc-judge` and `tc-canon`. `tc-crosscheck` and `tc-core`
+re-export the comparator and the codec under their old paths.
 
 **Required checks:** `ci` and the commit status `crosscheck/gate`. When branch protection
 requires the status (PLAN M0-17), it pins the source to GitHub Actions (`integration_id` 15368),
@@ -2279,7 +2284,7 @@ Approvals are commit statuses, not labels, so they bind to an exact SHA.
   inventory, a repeated name or a missing expected output fails the load, and so the run.
 - **Negative probes** run in a separate workflow, `gate-selftest.yml` (BASE code; nightly, on
   every change on `main` to gate code, any crate, the workspace manifests or
-  the toolchain, and on demand): `cargo xtask gate selftest --candidate <probe_candidate> --work
+  the toolchain, and on demand): `tc-gate selftest --candidate <probe_candidate> --work
   <dir>`. It builds a synthetic repository under `<dir>` from the checkout's self-test corpus and
   comparator source (a `main` base, a plain head changing an unprotected file, a swap head) and
   serves a synthetic GitHub in memory, so no probe touches the network. The candidate is the
