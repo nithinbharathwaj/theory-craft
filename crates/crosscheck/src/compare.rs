@@ -3,7 +3,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use tc_core::canon::{CanonValue, TypedPath};
+use tc_canon::{CanonValue, TypedPath};
 
 use crate::tolerance::{ConfigError, ConfigErrorKind, Level, Rule, Tolerance};
 

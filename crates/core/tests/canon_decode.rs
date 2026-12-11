@@ -4,7 +4,7 @@
 // Tests may unwrap and panic (docs/standards/rust.md); clippy does not see helpers as tests.
 #![allow(clippy::unwrap_used, clippy::panic)]
 
-use tc_core::Error;
+use tc_core::canon::Error;
 use tc_core::canon::{self, CanonValue, MAX_DEPTH, NonCanonicalKind};
 
 /// Exactly halfway between 1 and the next double, 1 + 2^-52.

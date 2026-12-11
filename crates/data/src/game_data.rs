@@ -192,7 +192,7 @@ fn records<'a>(
                 file: name,
                 record,
                 path: TypedPath::default(),
-                problem: RecordProblem::Canon(err),
+                problem: RecordProblem::Canon(err.into()),
             })
         })
         .collect()

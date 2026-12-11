@@ -4,11 +4,9 @@ use std::collections::BTreeMap;
 use std::collections::btree_map::Entry;
 
 use crate::Error;
-use crate::canon::decode::{Json, parse, value};
-use crate::canon::encode::{push_string, push_value};
-use crate::canon::{
-    CanonKey, CanonValue, IntKey, MAX_DEPTH, NonCanonicalKind, TypedPath, is_sequence,
-};
+use crate::decode::{Json, parse, value};
+use crate::encode::{push_string, push_value};
+use crate::{CanonKey, CanonValue, IntKey, MAX_DEPTH, NonCanonicalKind, TypedPath, is_sequence};
 
 /// The leaves of `table`, keyed by typed path. An empty table nested in `table` is a leaf.
 ///

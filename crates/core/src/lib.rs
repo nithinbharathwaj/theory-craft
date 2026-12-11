@@ -9,7 +9,6 @@
 
 pub mod budget;
 pub mod calc;
-pub mod canon;
 mod error;
 pub mod model;
 mod modsource;
@@ -18,3 +17,4 @@ pub mod stats;
 pub use budget::RequestBudget;
 pub use error::{Error, ModProblem};
 pub use modsource::{ModSource, ParseResult};
+pub use tc_canon as canon;

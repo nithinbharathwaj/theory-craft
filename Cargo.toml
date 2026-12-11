@@ -9,6 +9,7 @@ license = "MIT"
 
 [workspace.dependencies]
 tc-build = { path = "crates/build" }
+tc-canon = { path = "crates/canon" }
 tc-core = { path = "crates/core" }
 tc-crosscheck = { path = "crates/crosscheck" }
 tc-data = { path = "crates/data" }

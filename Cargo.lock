@@ -1223,6 +1223,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "tc-canon"
+version = "0.0.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "thiserror",
+]
+
+[[package]]
 name = "tc-cli"
 version = "0.0.0"
 dependencies = [
@@ -1243,6 +1252,7 @@ dependencies = [
  "proptest",
  "serde",
  "serde_json",
+ "tc-canon",
  "thiserror",
 ]
 
@@ -1255,6 +1265,7 @@ dependencies = [
  "serde_json",
  "sha2",
  "tc-build",
+ "tc-canon",
  "tc-core",
  "tc-data",
  "tc-engine",
@@ -1669,6 +1680,7 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2",
+ "tc-canon",
  "tc-core",
  "tc-crosscheck",
  "tc-datagen",
