@@ -4,13 +4,13 @@
 
 use std::process::{Command, Stdio};
 
-use anyhow::{Context, Result, ensure};
+use anyhow::{Context, Result, bail, ensure};
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
 use tc_crosscheck::driver::excerpt;
 use tc_crosscheck::driver::identity::Observed;
 
-use crate::process::stdout_capped;
+use crate::process::{output_capped, stdout_capped};
 
 /// The largest API response accepted.
 pub const RESPONSE_CAP: u64 = 4 << 20;
@@ -21,8 +21,9 @@ pub const STATUS_CONTEXT: &str = "crosscheck/gate";
 /// The first line of the gate's sticky comment, which is how the next run finds it.
 pub const COMMENT_MARKER: &str = "<!-- crosscheck/gate -->";
 
-/// The account the workflow token comments as; only its comments are ever edited.
-const COMMENT_AUTHOR: &str = "github-actions[bot]";
+/// The account the workflow token comments and sets statuses as; only its comments are ever
+/// edited.
+pub(super) const WORKFLOW_ACCOUNT: &str = "github-actions[bot]";
 
 /// The longest report posted whole; GitHub caps a comment at 65,536 characters.
 const COMMENT_REPORT_CAP: usize = 60_000;
@@ -31,10 +32,35 @@ const COMMENT_REPORT_CAP: usize = 60_000;
 const COMMENTS_PER_PAGE: usize = 100;
 const MAX_COMMENT_PAGES: usize = 30;
 
-/// The REST API, as `evaluate` uses it.
+/// The answer to a GET that the API may refuse or not find.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Lookup<T> {
+    /// A 2xx response.
+    Found(T),
+    /// A 403 response: no access, or a rate limit.
+    Forbidden,
+    /// A 404 response.
+    Missing,
+}
+
+impl<T> Lookup<T> {
+    /// The found value, if any.
+    pub fn found(self) -> Option<T> {
+        match self {
+            Self::Found(value) => Some(value),
+            Self::Forbidden | Self::Missing => None,
+        }
+    }
+}
+
+/// The GitHub API, as the gate jobs use it.
 pub trait Api {
     /// `GET <path>`, returning the response body.
     fn get(&self, path: &str) -> Result<Vec<u8>>;
+    /// `GET <path>`, telling a 403 or 404 response apart from a body; other failures are errors.
+    fn lookup(&self, path: &str) -> Result<Lookup<Vec<u8>>>;
+    /// A GraphQL `query` with string `variables`, returning the response body.
+    fn graphql(&self, query: &str, variables: &[(&str, &str)]) -> Result<Vec<u8>>;
     /// `POST <path>` with string `fields`.
     fn post(&self, path: &str, fields: &[(&str, &str)]) -> Result<()>;
     /// `PATCH <path>` with string `fields`.
@@ -48,6 +74,30 @@ pub struct GhCli;
 impl Api for GhCli {
     fn get(&self, path: &str) -> Result<Vec<u8>> {
         gh(&["api", "--method", "GET", path])
+    }
+
+    fn lookup(&self, path: &str) -> Result<Lookup<Vec<u8>>> {
+        let mut command = Command::new("gh");
+        let args = ["api", "--method", "GET", "--include", path];
+        command.args(args).stderr(Stdio::inherit());
+        let what = format!("gh api {path}");
+        let (status, out) = output_capped(&mut command, &what, RESPONSE_CAP)?;
+        match split_response(&out)? {
+            (403, _) => Ok(Lookup::Forbidden),
+            (404, _) => Ok(Lookup::Missing),
+            (200..=299, body) if status.success() => Ok(Lookup::Found(body.to_vec())),
+            (code, _) => bail!("{what}: HTTP {code}"),
+        }
+    }
+
+    fn graphql(&self, query: &str, variables: &[(&str, &str)]) -> Result<Vec<u8>> {
+        let mut fields = vec![format!("query={query}")];
+        fields.extend(variables.iter().map(|(k, v)| format!("{k}={v}")));
+        let mut args = vec!["api", "graphql"];
+        for field in &fields {
+            args.extend(["--raw-field", field]);
+        }
+        gh(&args)
     }
 
     fn post(&self, path: &str, fields: &[(&str, &str)]) -> Result<()> {
@@ -67,6 +117,31 @@ fn send(method: &str, path: &str, fields: &[(&str, &str)]) -> Result<()> {
         args.extend(["--raw-field", field]);
     }
     gh(&args).map(drop)
+}
+
+/// The HTTP status code and body of a `gh api --include` output. Output without a status line,
+/// such as after a transport failure, is an error.
+fn split_response(out: &[u8]) -> Result<(u16, &[u8])> {
+    let end = [&b"\r\n\r\n"[..], b"\n\n"]
+        .iter()
+        .filter_map(|blank| {
+            out.windows(blank.len())
+                .position(|w| w == *blank)
+                .map(|at| (at, at + blank.len()))
+        })
+        .min();
+    let (head, body) = match end {
+        Some((at, from)) => (&out[..at], &out[from..]),
+        None => (out, &out[out.len()..]),
+    };
+    let head = String::from_utf8_lossy(head);
+    let mut words = head.split_ascii_whitespace();
+    let code = match (words.next(), words.next()) {
+        (Some(version), Some(code)) if version.starts_with("HTTP/") => code.parse().ok(),
+        _ => None,
+    };
+    let code = code.context("no HTTP status in the gh api output")?;
+    Ok((code, body))
 }
 
 /// Runs `gh <args>` and returns its stdout, read under [`RESPONSE_CAP`]. Its stderr, GitHub's
@@ -107,8 +182,7 @@ struct RefObject {
     kind: String,
 }
 
-/// What `evaluate` observes now: the PR's head from the pull request, and the tip of its base
-/// branch from the branch ref (never the pull request's `base.sha`, which lags behind).
+/// What `evaluate` observes now: the PR's head and base, as [`pull_shas`].
 pub fn observe(
     api: &impl Api,
     repository: &str,
@@ -116,6 +190,23 @@ pub fn observe(
     run_id: u64,
     run_attempt: u32,
 ) -> Result<Observed> {
+    let (head_sha, base_sha) = pull_shas(api, repository, pr_number)?;
+    Ok(Observed {
+        repository: repository.to_owned(),
+        run_id,
+        run_attempt,
+        head_sha,
+        base_sha,
+    })
+}
+
+/// The PR's head SHA from the pull request, and the tip of its base branch from the branch ref
+/// (never the pull request's `base.sha`, which lags behind).
+pub(super) fn pull_shas(
+    api: &impl Api,
+    repository: &str,
+    pr_number: u64,
+) -> Result<(String, String)> {
     let pull: Pull = get_json(api, &format!("repos/{repository}/pulls/{pr_number}"))?;
     let branch = pull.base.branch;
     ensure!(
@@ -129,13 +220,7 @@ pub fn observe(
         "base branch points at a {:?}",
         excerpt(&base.object.kind)
     );
-    Ok(Observed {
-        repository: repository.to_owned(),
-        run_id,
-        run_attempt,
-        head_sha: pull.head.sha,
-        base_sha: base.object.sha,
-    })
+    Ok((pull.head.sha, base.object.sha))
 }
 
 /// Publishes the gate's commit status `state` (`success` or `failure`) on `sha`, linking to
@@ -167,8 +252,8 @@ struct Comment {
 }
 
 #[derive(Deserialize)]
-struct User {
-    login: String,
+pub(super) struct User {
+    pub(super) login: String,
 }
 
 /// Posts `report` as the PR's sticky gate comment: edits the workflow account's comment that
@@ -210,7 +295,7 @@ fn find_comment(api: &impl Api, repository: &str, pr_number: u64) -> Result<Opti
             comment
                 .user
                 .as_ref()
-                .is_some_and(|u| u.login == COMMENT_AUTHOR)
+                .is_some_and(|u| u.login == WORKFLOW_ACCOUNT)
                 && comment
                     .body
                     .as_deref()
@@ -226,7 +311,7 @@ fn find_comment(api: &impl Api, repository: &str, pr_number: u64) -> Result<Opti
     Ok(None)
 }
 
-fn get_json<T: DeserializeOwned>(api: &impl Api, path: &str) -> Result<T> {
+pub(super) fn get_json<T: DeserializeOwned>(api: &impl Api, path: &str) -> Result<T> {
     let body = api.get(path)?;
     serde_json::from_slice(&body).with_context(|| format!("parsing the response of GET {path}"))
 }
@@ -258,6 +343,12 @@ pub(crate) mod tests {
     #[derive(Default)]
     pub(crate) struct FakeApi {
         pub(crate) responses: BTreeMap<String, Vec<u8>>,
+        /// Paths whose requests fail as a transport error would.
+        pub(crate) broken: std::collections::BTreeSet<String>,
+        /// Paths that answer 403.
+        pub(crate) forbidden: std::collections::BTreeSet<String>,
+        /// GraphQL responses by the `id` variable; any other id resolves to no node.
+        pub(crate) nodes: BTreeMap<String, Vec<u8>>,
         pub(crate) posts: RefCell<Vec<Post>>,
         pub(crate) patches: RefCell<Vec<Post>>,
     }
@@ -272,10 +363,33 @@ pub(crate) mod tests {
 
     impl Api for FakeApi {
         fn get(&self, path: &str) -> Result<Vec<u8>> {
-            self.responses
+            self.lookup(path)?
+                .found()
+                .with_context(|| format!("40x {path}"))
+        }
+
+        fn lookup(&self, path: &str) -> Result<Lookup<Vec<u8>>> {
+            ensure!(!self.broken.contains(path), "connection reset: {path}");
+            if self.forbidden.contains(path) {
+                return Ok(Lookup::Forbidden);
+            }
+            Ok(self
+                .responses
                 .get(path)
                 .cloned()
-                .with_context(|| format!("404 {path}"))
+                .map_or(Lookup::Missing, Lookup::Found))
+        }
+
+        fn graphql(&self, _query: &str, variables: &[(&str, &str)]) -> Result<Vec<u8>> {
+            ensure!(
+                !self.broken.contains("graphql"),
+                "connection reset: graphql"
+            );
+            let id = variables.iter().find(|(k, _)| *k == "id").map(|(_, v)| *v);
+            let none = br#"{"data":{"node":null}}"#.to_vec();
+            Ok(id
+                .and_then(|id| self.nodes.get(id).cloned())
+                .unwrap_or(none))
         }
 
         fn post(&self, path: &str, fields: &[(&str, &str)]) -> Result<()> {
@@ -311,7 +425,16 @@ pub(crate) mod tests {
                 tip.to_string().into_bytes(),
             );
             fake.comments(1, &serde_json::json!([]));
+            fake.statuses(head, &serde_json::json!([]));
             fake
+        }
+
+        /// Serves `statuses` as the first page of the statuses on `sha`.
+        pub(crate) fn statuses(&mut self, sha: &str, statuses: &serde_json::Value) {
+            self.responses.insert(
+                format!("repos/owner/theory-craft/commits/{sha}/statuses?per_page=100&page=1"),
+                statuses.to_string().into_bytes(),
+            );
         }
 
         /// Serves `comments` as page `page` of PR 7's comments.
@@ -337,6 +460,22 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn split_response_reads_the_status_and_body_and_rejects_output_without_one() {
+        let crlf = b"HTTP/2.0 404 Not Found\r\nX-A: 1\r\n\r\n{\"m\":1}";
+        assert_eq!(split_response(crlf).unwrap(), (404, &b"{\"m\":1}"[..]));
+        let lf = b"HTTP/2.0 200 OK\nX-A: 1\n\n[]";
+        assert_eq!(split_response(lf).unwrap(), (200, &b"[]"[..]));
+        assert_eq!(split_response(b"HTTP/1.1 403").unwrap(), (403, &b""[..]));
+        for out in [
+            &b""[..],
+            b"error connecting to api.github.com\n\n",
+            b"HTTP/2.0 x\n\n",
+        ] {
+            assert!(split_response(out).is_err());
+        }
+    }
+
+    #[test]
     fn upsert_comment_creates_one_when_only_others_carry_the_marker() {
         let mut api = FakeApi::default();
         let marked = format!("{COMMENT_MARKER}\nforged");
@@ -344,7 +483,7 @@ pub(crate) mod tests {
             1,
             &serde_json::json!([
                 comment(1, "mallory", &marked),
-                comment(2, COMMENT_AUTHOR, "another bot comment"),
+                comment(2, WORKFLOW_ACCOUNT, "another bot comment"),
                 { "id": 3, "user": null, "body": null },
             ]),
         );
@@ -363,7 +502,7 @@ pub(crate) mod tests {
         let sticky = format!("{COMMENT_MARKER}\nold");
         api.comments(
             2,
-            &serde_json::json!([comment(4242, COMMENT_AUTHOR, &sticky)]),
+            &serde_json::json!([comment(4242, WORKFLOW_ACCOUNT, &sticky)]),
         );
         upsert_comment(&api, "owner/theory-craft", 7, "new").unwrap();
         let (path, body) = single(&api.patches);

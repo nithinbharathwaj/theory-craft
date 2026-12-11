@@ -1,6 +1,6 @@
 //! Runs a child process and reads its stdout under a byte cap.
 
-use std::process::{Command, Stdio};
+use std::process::{Command, ExitStatus, Stdio};
 
 use anyhow::{Context, Result, ensure};
 use tc_crosscheck::driver::read_capped;
@@ -9,6 +9,13 @@ use tc_crosscheck::driver::read_capped;
 /// kills the child and fails if there are more. Fails if the child exits unsuccessfully. `what`
 /// names the command in errors. Stderr is left as the caller configured it.
 pub fn stdout_capped(command: &mut Command, what: &str, cap: u64) -> Result<Vec<u8>> {
+    let (status, out) = output_capped(command, what, cap)?;
+    ensure!(status.success(), "{what} failed: {status}");
+    Ok(out)
+}
+
+/// [`stdout_capped`], returning the exit status instead of failing on an unsuccessful one.
+pub fn output_capped(command: &mut Command, what: &str, cap: u64) -> Result<(ExitStatus, Vec<u8>)> {
     let mut child = command
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
@@ -27,8 +34,7 @@ pub fn stdout_capped(command: &mut Command, what: &str, cap: u64) -> Result<Vec<
     let status = child
         .wait()
         .with_context(|| format!("waiting for {what}"))?;
-    ensure!(status.success(), "{what} failed: {status}");
-    Ok(out)
+    Ok((status, out))
 }
 
 #[cfg(test)]
@@ -55,5 +61,11 @@ mod tests {
         let err = stdout_capped(&mut sh("exit 3"), "exit", 4).unwrap_err();
         assert!(err.to_string().contains("exit failed"), "{err}");
         assert!(stdout_capped(&mut Command::new("/nonexistent/x"), "x", 4).is_err());
+    }
+
+    #[test]
+    fn output_capped_returns_a_failing_status_with_its_output() {
+        let (status, out) = output_capped(&mut sh("printf ab; exit 3"), "sh", 4).unwrap();
+        assert_eq!((status.code(), out.as_slice()), (Some(3), &b"ab"[..]));
     }
 }
