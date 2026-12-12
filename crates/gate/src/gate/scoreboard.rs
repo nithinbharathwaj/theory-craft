@@ -39,6 +39,7 @@ const SCORE_CAP: u64 = 64 << 10;
 /// Parses the flags of `score`, scores the commit checked out at `root` and writes `score.json`.
 pub fn run_score(root: &Path, args: &[&str]) -> Result<()> {
     let flags = Flags::parse(args, &["candidate", "work", "out"])?;
+    ensure!(git::is_clean(root)?, "the checkout is not clean");
     let commit = git::commit(root, "HEAD")?;
     let work = flags.path("work")?;
     let candidate = flags.path("candidate")?;
@@ -80,19 +81,25 @@ fn score(
 pub fn run_append(args: &[&str]) -> Result<()> {
     let flags = Flags::parse(args, &["score", "repository", "commit"])?;
     let line = read_file_capped(&flags.path("score")?, SCORE_CAP)?;
-    append(
-        &GhCli,
-        flags.get("repository")?,
-        flags.get("commit")?,
-        &line,
-    )
+    let git_ref = std::env::var("GITHUB_REF").unwrap_or_default();
+    let target = Target {
+        repository: flags.get("repository")?,
+        commit: flags.get("commit")?,
+        git_ref: &git_ref,
+    };
+    append(&GhCli, &target, &line)
 }
 
-#[derive(Deserialize)]
-struct Line<'a> {
-    schema: &'a str,
+/// Where a score goes: the repository, and the commit and ref of the workflow run.
+#[derive(Debug, Clone, Copy)]
+struct Target<'a> {
+    repository: &'a str,
     commit: &'a str,
+    git_ref: &'a str,
 }
+
+/// The only ref whose runs may append: `main`.
+const MAIN: &str = "refs/heads/main";
 
 #[derive(Deserialize)]
 struct Contents {
@@ -101,17 +108,26 @@ struct Contents {
     content: String,
 }
 
-/// Appends `line` to [`HISTORY`] on [`BRANCH`] of `repository`, once it is checked to be one
-/// `score.v1` line of `commit`.
-fn append(api: &impl Api, repository: &str, commit: &str, line: &[u8]) -> Result<()> {
+/// Appends the score in `line` to [`HISTORY`] on [`BRANCH`] of the target's repository, as
+/// [`Score::to_json`] writes it, once it is checked to be one `score.v1` line of the target's
+/// commit that the history does not hold yet, from a run on [`MAIN`].
+fn append(api: &impl Api, target: &Target<'_>, line: &[u8]) -> Result<()> {
+    let Target {
+        repository,
+        commit,
+        git_ref,
+    } = *target;
+    ensure!(
+        git_ref == MAIN,
+        "the scoreboard takes scores of {MAIN} only"
+    );
     let text = std::str::from_utf8(line).context("score.json is not UTF-8")?;
     let body = text
         .strip_suffix('\n')
         .context("score.json does not end its line")?;
     ensure!(!body.contains('\n'), "score.json holds more than one line");
-    let parsed: Line<'_> = serde_json::from_str(body).context("score.json")?;
-    ensure!(parsed.schema == "score.v1", "score.json is not score.v1");
-    ensure!(parsed.commit == commit, "score.json scores another commit");
+    let score = Score::parse(body).context("score.json")?;
+    ensure!(score.commit() == commit, "score.json scores another commit");
     let path = format!("repos/{repository}/contents/{HISTORY}");
     let (mut history, sha) = match api.lookup(&format!("{path}?ref={BRANCH}"))? {
         Lookup::Found(bytes) => {
@@ -129,7 +145,15 @@ fn append(api: &impl Api, repository: &str, commit: &str, line: &[u8]) -> Result
         history.is_empty() || history.ends_with(b"\n"),
         "the history does not end its last line"
     );
-    history.extend_from_slice(line);
+    for old in history.split(|b| *b == b'\n').filter(|old| !old.is_empty()) {
+        let old: serde_json::Value =
+            serde_json::from_slice(old).context("a history line that is not JSON")?;
+        ensure!(
+            old["commit"] != commit,
+            "the history already scores {commit}"
+        );
+    }
+    history.extend_from_slice(score.to_json().as_bytes());
     let mut put = serde_json::json!({
         "message": format!("scoreboard: {commit}"),
         "content": base64::encode(&history),

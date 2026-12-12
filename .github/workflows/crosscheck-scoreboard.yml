@@ -38,12 +38,12 @@ jobs:
         run: |
           rustup toolchain install --no-self-update
           rustup target add x86_64-unknown-linux-musl
+      - name: Build tc-gate
+        run: cargo build --locked --package tc-gate
       - name: Build a static tc
         run: >-
           cargo build --locked --release --package tc-cli --bin tc
           --target x86_64-unknown-linux-musl
-      - name: Build tc-gate
-        run: cargo build --locked --package tc-gate
       - name: Score the L4 fixtures in the sandbox
         run: >-
           target/debug/tc-gate score
@@ -60,6 +60,8 @@ jobs:
   append:
     name: append
     needs: score
+    if: ${{ github.ref == 'refs/heads/main' }}
+    environment: scoreboard
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
