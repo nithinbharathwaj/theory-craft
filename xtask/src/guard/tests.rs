@@ -1,3 +1,4 @@
+use std::collections::BTreeSet;
 use std::os::unix::fs::symlink;
 
 use super::*;
@@ -28,17 +29,26 @@ fn assessment_flags_every_protected_pattern_and_nothing_beside_it() {
         "xtask/src/guard/mod.rs",
         "xtask/src/gate/evaluate.rs",
         "xtask/src/main.rs",
+        "xtask/src/lib.rs",
         "xtask/src/git.rs",
         "xtask/src/flags.rs",
         "xtask/src/process.rs",
+        "xtask/src/coverage_check.rs",
+        "xtask/src/bin/probe_candidate.rs",
+        "xtask/build.rs",
         "xtask/Cargo.toml",
         "crates/crosscheck/src/lib.rs",
         "crates/crosscheck/Cargo.toml",
         "crates/crosscheck/src/compare.rs",
         "crates/crosscheck/src/tolerance.rs",
         "crates/crosscheck/src/baseline.rs",
+        "crates/crosscheck/src/inventory.rs",
+        "crates/crosscheck/src/records.rs",
         "crates/crosscheck/src/driver/kinds.toml",
         "crates/cli/src/eval.rs",
+        "crates/core/src/canon/flat.rs",
+        "crates/core/src/lib.rs",
+        "crates/core/Cargo.toml",
         "tests/crosscheck/schema/landed.toml",
         "tests/crosscheck/meta/writers.toml",
         "tests/crosscheck/fixtures-inventory/fixtures.toml",
@@ -51,12 +61,19 @@ fn assessment_flags_every_protected_pattern_and_nothing_beside_it() {
         "harness/scripts.toml",
         "harness/producers.toml",
         "docs/standards/rust.md",
+        "Cargo.toml",
+        ".cargo/config.toml",
+        "rust-toolchain.toml",
     ];
     let free = [
         "tests/crosscheck/schema.md",
         "crates/crosscheck/src/driver.rs",
         "crates/cli/src/main.rs",
-        "xtask/src/lib.rs",
+        "xtask/src/crosscheck.rs",
+        "crates/core/src/canonical.rs",
+        "crates/core/src/calc/mod.rs",
+        "Cargo.lock",
+        "x/Cargo.toml",
         "x/tests/crosscheck/tolerance.toml",
         "x/tests/crosscheck/golden/a",
         "harness/lua/boot.lua",
@@ -373,4 +390,114 @@ fn codeowners_lists_exactly_the_protected_paths_for_the_maintainer() {
         .map(|p| vec![format!("/{}", p.text()), "@nithinbharathwaj".to_owned()])
         .collect();
     assert_eq!(rules, expected);
+}
+
+/// The crates whose module paths the judge closure follows, and where their sources are.
+const SOURCE_ROOTS: &[(&str, &str)] = &[
+    ("crate::", ""),
+    ("tc_crosscheck::", "crates/crosscheck/src"),
+    ("tc_core::", "crates/core/src"),
+];
+
+/// The modules a source text names after `prefix`: `prefix` followed by a lowercase module name,
+/// or by a `{…}` group whose items start with one.
+fn named_modules<'a>(text: &'a str, prefix: &str) -> Vec<&'a str> {
+    let module = |item: &'a str| {
+        let item = item.trim_start_matches(|c: char| c.is_whitespace() || c == '{');
+        let end = item
+            .find(|c: char| !(c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_'))
+            .unwrap_or(item.len());
+        (end > 0 && item.starts_with(|c: char| c.is_ascii_lowercase())).then(|| &item[..end])
+    };
+    let mut found = Vec::new();
+    for (at, _) in text.match_indices(prefix) {
+        let rest = &text[at + prefix.len()..];
+        if let Some(group) = rest.strip_prefix('{') {
+            let group = &group[..group.find('}').unwrap_or(group.len())];
+            found.extend(group.split(',').filter_map(module));
+        } else {
+            found.extend(module(rest));
+        }
+    }
+    found
+}
+
+/// Every `.rs` file under `dir` in the checkout at `root`, as paths relative to `root`.
+fn rust_files(root: &Path, dir: &str) -> Vec<String> {
+    let mut files = Vec::new();
+    for entry in std::fs::read_dir(root.join(dir)).unwrap() {
+        let entry = entry.unwrap();
+        let path = format!("{dir}/{}", entry.file_name().to_str().unwrap());
+        if entry.file_type().unwrap().is_dir() {
+            files.extend(rust_files(root, &path));
+        } else if path.ends_with(".rs") {
+            files.push(path);
+        }
+    }
+    files
+}
+
+/// The source files the gate and the guard reach: their own modules, then every module named by
+/// a `crate::`, `tc_crosscheck::` or `tc_core::` path in a reached file, file by file. Items
+/// re-exported from a crate root are reached through the root only.
+fn judge_closure(root: &Path) -> BTreeSet<String> {
+    let mut todo = vec![
+        "xtask/src/main.rs".to_owned(),
+        "xtask/src/lib.rs".to_owned(),
+    ];
+    todo.extend(rust_files(root, "xtask/src/gate"));
+    todo.extend(rust_files(root, "xtask/src/guard"));
+    let mut reached = BTreeSet::new();
+    while let Some(file) = todo.pop() {
+        if !reached.insert(file.clone()) {
+            continue;
+        }
+        let text = std::fs::read_to_string(root.join(&file)).unwrap();
+        let own = SOURCE_ROOTS[1..]
+            .iter()
+            .find(|(_, dir)| file.starts_with(dir))
+            .map_or("xtask/src", |(_, dir)| dir);
+        for (prefix, dir) in SOURCE_ROOTS {
+            let dir = if dir.is_empty() { own } else { dir };
+            todo.push(format!("{dir}/lib.rs"));
+            for module in named_modules(&text, prefix) {
+                let path = format!("{dir}/{module}");
+                if root.join(&path).is_dir() {
+                    todo.extend(rust_files(root, &path));
+                }
+                if root.join(format!("{path}.rs")).is_file() {
+                    todo.push(format!("{path}.rs"));
+                }
+            }
+        }
+    }
+    reached
+}
+
+#[test]
+fn named_modules_reads_single_paths_and_groups() {
+    let text = "use crate::{git, guard::x, Error};\nuse tc_core::canon::{self};\n\
+                let _ = crate::Error;";
+    assert_eq!(named_modules(text, "crate::"), ["git", "guard"]);
+    assert_eq!(named_modules(text, "tc_core::"), ["canon"]);
+}
+
+#[test]
+fn every_file_the_gate_or_the_guard_reaches_is_protected() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+    let closure = judge_closure(&root);
+    for reached in [
+        "crates/core/src/canon/flat.rs",
+        "xtask/src/coverage_check.rs",
+    ] {
+        assert!(
+            closure.contains(reached),
+            "{reached} not reached: {closure:?}"
+        );
+    }
+    let unprotected: Vec<&String> = closure.iter().filter(|f| !is_protected(f)).collect();
+    assert!(
+        unprotected.is_empty(),
+        "unprotected judge sources: {unprotected:?}"
+    );
 }

@@ -57,23 +57,34 @@ impl Pattern {
     }
 }
 
-/// The protected paths: exactly the CODEOWNERS list of ADR-0005 §3.
+/// The protected paths: exactly the CODEOWNERS list of ADR-0005 §3. It covers every source the
+/// gate and the guard reach through module paths (a test derives that closure), the workspace
+/// manifests and toolchain that build them, and the expected results.
 const PROTECTED: &[Pattern] = &[
     Pattern::Under(".github/"),
     Pattern::Under("xtask/src/guard/"),
     Pattern::Under("xtask/src/gate/"),
     Pattern::Exactly("xtask/src/main.rs"),
+    Pattern::Exactly("xtask/src/lib.rs"),
     Pattern::Exactly("xtask/src/git.rs"),
     Pattern::Exactly("xtask/src/flags.rs"),
     Pattern::Exactly("xtask/src/process.rs"),
+    Pattern::Exactly("xtask/src/coverage_check.rs"),
+    Pattern::Under("xtask/src/bin/"),
+    Pattern::Exactly("xtask/build.rs"),
     Pattern::Exactly("xtask/Cargo.toml"),
     Pattern::Exactly("crates/crosscheck/src/lib.rs"),
     Pattern::Exactly("crates/crosscheck/Cargo.toml"),
     Pattern::Exactly("crates/crosscheck/src/compare.rs"),
     Pattern::Exactly("crates/crosscheck/src/tolerance.rs"),
     Pattern::Exactly("crates/crosscheck/src/baseline.rs"),
+    Pattern::Exactly("crates/crosscheck/src/inventory.rs"),
+    Pattern::Exactly("crates/crosscheck/src/records.rs"),
     Pattern::Under("crates/crosscheck/src/driver/"),
     Pattern::Exactly("crates/cli/src/eval.rs"),
+    Pattern::Under("crates/core/src/canon/"),
+    Pattern::Exactly("crates/core/src/lib.rs"),
+    Pattern::Exactly("crates/core/Cargo.toml"),
     Pattern::Under("tests/crosscheck/schema/"),
     Pattern::Under("tests/crosscheck/meta/"),
     Pattern::Under("tests/crosscheck/fixtures-inventory/"),
@@ -86,6 +97,9 @@ const PROTECTED: &[Pattern] = &[
     Pattern::Exactly("harness/scripts.toml"),
     Pattern::Exactly("harness/producers.toml"),
     Pattern::Under("docs/standards/"),
+    Pattern::Exactly("Cargo.toml"),
+    Pattern::Under(".cargo/"),
+    Pattern::Exactly("rust-toolchain.toml"),
 ];
 
 /// Generated directories and files excluded from the size count (ADR-0005 §3); `*.snap`,
