@@ -36,13 +36,45 @@ Each step must be merged and green before the next:
 
 ## GitHub Pages
 
-The `pages` workflow deploys the web app (PLAN M1-27). Before its first run on `main`:
+The `pages` workflow deploys the web app (PLAN M1-27). Its `if:` conditions don't protect
+anything, since a branch can edit its own copy of the workflow. The `github-pages` environment's
+branch policy is what keeps other branches from deploying. Merging the workflow before the
+policy exists would create the environment with no policy. So do steps 1 to 3 **before merging
+the workflow**:
 
 1. Settings → Pages → Build and deployment → **Source: GitHub Actions**.
-2. Settings → Environments → `github-pages` (Pages creates it) → Deployment branches and tags:
-   **Selected branches and tags**, with the single rule `main`. Add no secrets and no reviewers.
-3. The actions it uses are GitHub-owned (`actions/configure-pages`, `actions/upload-pages-artifact`,
-   `actions/deploy-pages`), so the Actions allowlist already covers them.
+2. Settings → Environments → `github-pages` (create it with this exact name if Pages did not) →
+   Deployment branches and tags: **Selected branches and tags**, with the single rule `main` of
+   type branch. Add no secrets and no reviewers.
+3. Check the policy. This command:
+
+   ```sh
+   gh api repos/nithinbharathwaj/theory-craft/environments/github-pages \
+     --jq .deployment_branch_policy
+   ```
+
+   must print exactly:
+
+   ```
+   {"protected_branches":false,"custom_branch_policies":true}
+   ```
+
+   and this command:
+
+   ```sh
+   gh api repos/nithinbharathwaj/theory-craft/environments/github-pages/deployment-branch-policies \
+     --jq '.branch_policies[]|{name,type}'
+   ```
+
+   must print exactly one line:
+
+   ```
+   {"name":"main","type":"branch"}
+   ```
+
+The actions the workflow uses are GitHub-owned (`actions/configure-pages`,
+`actions/upload-pages-artifact`, `actions/deploy-pages`), so the Actions allowlist already covers
+them.
 
 ## Deployment
 
@@ -63,7 +95,20 @@ jobs and their permissions.
 Pages serves every file with a ten-minute cache lifetime, which a repository cannot change. The
 engine data lives under `data/pob-<sha8>/`, and every file the manifest lists has its content
 hash in its name, so the app reads those from the HTTP cache. `manifest.json` is the one name
-whose content can change, so the app revalidates it on every load.
+whose content can change, so the app revalidates it on every load and checks it against the
+SHA-256 the app was built with. A file whose cached copy fails, or whose content fails its hash, is
+fetched once more past the cache; after that the app reports that the engine couldn't start.
+
+If `smoke` fails, the broken build is already live. Recover in one of two ways:
+
+- **Revert on `main`.** Revert the offending merge through a PR. Merging it deploys the reverted
+  tree.
+- **Redeploy a known-good commit.** Actions → pages, open the run of the last commit whose
+  `smoke` passed, then **Re-run all jobs**. A re-run builds and deploys that run's own commit from
+  `main`, so the branch policy allows it. Run workflow always builds the branch tip, so it only
+  helps once `main` is good again.
+
+Check that the recovering run's `smoke` job passes.
 
 To smoke-test a local build the same way:
 
