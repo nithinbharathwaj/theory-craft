@@ -81,8 +81,10 @@ them.
 Every push to `main`, or a manual run (Actions → pages → Run workflow, on `main`), runs three
 jobs:
 
-- `build` (`contents: read`) builds `apps/web` under the base path `/theory-craft/` and copies
-  `index.html` to `404.html`, so a deep link boots the app at its route.
+- `build` (`contents: read`) builds the class art with `pnpm --dir apps/web art`, builds
+  `apps/web` under the base path `/theory-craft/` and copies `index.html` to `404.html`, so a deep
+  link boots the app at its route. It fails before the upload if the site has no
+  `art/pob-<sha8>/manifest.json`: the deployed site never ships without its class art.
 - `deploy` (`pages: write`, `id-token: write`, environment `github-pages`, `main` only) publishes
   the build.
 - `smoke` (`contents: read`) runs `pnpm --dir apps/web e2e:deployed` against the URL `deploy`
@@ -90,7 +92,12 @@ jobs:
   golden, and that an unsupported line shows a diagnostic.
 
 Runs queue one at a time and are never cancelled midway. The workflow lint pins its triggers, its
-jobs and their permissions.
+jobs and their permissions, the art build and check before the upload, and the smoke test.
+
+No Pages job uses a cache (`cache-mode: none`, no cache actions). `build` fetches the class art
+fresh from Path of Building at the pin on every run and builds without a Rust cache, so a
+poisoned cache entry can never reach the deployed site. This is slower than the CI `web-art` job,
+which caches the fetched art.
 
 Pages serves every file with a ten-minute cache lifetime, which a repository cannot change. The
 engine data lives under `data/pob-<sha8>/`, and every file the manifest lists has its content
