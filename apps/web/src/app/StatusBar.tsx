@@ -44,7 +44,6 @@ export function StatusBar() {
       {info !== undefined && (
         <span className={styles.statusItem}>
           Tree {info.treeVersion} · PoB {info.pobCommit.slice(0, 8)}
-          {info.kind === "mock" && <strong className={styles.mock}>· Mock engine</strong>}
         </span>
       )}
     </>

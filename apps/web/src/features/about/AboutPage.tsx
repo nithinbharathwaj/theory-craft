@@ -26,10 +26,7 @@ const FONTS = [
 function engineText({ engineStatus, engineInfo, restarts }: BuildState): string {
   if (engineStatus === "unavailable") return "Unavailable";
   if (engineInfo === undefined) return "Checking…";
-  const kind = engineInfo.kind === "mock" ? "Mock" : "WASM";
-  return restarts > 0
-    ? `${kind} · restarted ${String(restarts)} times this session`
-    : `${kind} · ready`;
+  return restarts > 0 ? `WASM · restarted ${String(restarts)} times this session` : "WASM · ready";
 }
 
 function dataText({ engineInfo }: BuildState): string {

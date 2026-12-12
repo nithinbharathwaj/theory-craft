@@ -1,4 +1,4 @@
-import { ChevronDown, TriangleAlert } from "lucide-react";
+import { ChevronDown } from "lucide-react";
 import { type ReactNode, useId, useRef, useState } from "react";
 
 import type { CalcResult } from "../../engine/contract.ts";
@@ -17,7 +17,6 @@ import type { KpiHistory } from "./kpiHistory.ts";
 
 interface StatsSidebarProps {
   readonly result: CalcResult | undefined;
-  readonly mock: boolean;
   readonly history: KpiHistory;
 }
 
@@ -102,7 +101,7 @@ function LimitedSupport({ unparsed }: { readonly unparsed: number }) {
   );
 }
 
-export function StatsSidebar({ result, mock, history }: StatsSidebarProps) {
+export function StatsSidebar({ result, history }: StatsSidebarProps) {
   const [open, setOpen] = useState(false);
   const bodyId = useId();
   return (
@@ -131,7 +130,7 @@ export function StatsSidebar({ result, mock, history }: StatsSidebarProps) {
         {result === undefined ? (
           <span className="caption">Calculating…</span>
         ) : (
-          <HeaderTags mock={mock} result={result} />
+          <HeaderTags result={result} />
         )}
       </header>
       <StatsBody id={bodyId} open={open} busy={result === undefined}>
@@ -145,16 +144,10 @@ export function StatsSidebar({ result, mock, history }: StatsSidebarProps) {
   );
 }
 
-function HeaderTags({ mock, result }: { readonly mock: boolean; readonly result: CalcResult }) {
+function HeaderTags({ result }: { readonly result: CalcResult }) {
   const unparsed = result.diagnostics.filter((d) => d.code === "unparsed-mod").length;
   return (
     <div className={styles.tags}>
-      {mock && (
-        <Tag tone="warning">
-          <TriangleAlert size={12} strokeWidth={1.5} aria-hidden="true" />
-          Mock engine
-        </Tag>
-      )}
       <LimitedSupport unparsed={unparsed} />
     </div>
   );

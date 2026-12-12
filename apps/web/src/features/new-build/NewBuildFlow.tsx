@@ -395,11 +395,7 @@ function Flow({ step, list, retry, editing }: FlowProps) {
             </>
           }
         >
-          {engineInfo?.kind === "mock" &&
-          failure.source === "build" &&
-          failure.error.kind === "Unsupported"
-            ? `The mock engine has no result for a level ${levelText} ${ascendancy?.name ?? cls?.name ?? ""} yet. Try level 1, 50 or 90 without an ascendancy, or level 1 with one.`
-            : describeImportFailure(failure, "xml", engineInfo?.treeVersion ?? "0_5")}
+          {describeImportFailure(failure, "xml", engineInfo?.treeVersion ?? "0_5")}
         </Banner>
       </div>
     );
@@ -459,7 +455,6 @@ function Flow({ step, list, retry, editing }: FlowProps) {
               levelText={levelText}
               errors={errors}
               busy={busy}
-              mock={engineInfo?.kind === "mock"}
               banner={banner}
               nameRef={nameRef}
               levelRef={levelRef}

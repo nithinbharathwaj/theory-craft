@@ -1,7 +1,7 @@
 import type { EngineClient } from "../engine/Engine.ts";
 import type { CalcResult, ClassInfo, EngineInfo } from "../engine/contract.ts";
 
-export const ENGINE_INFO: EngineInfo = { kind: "mock", pobCommit: "0ed218c5", treeVersion: "0_5" };
+export const ENGINE_INFO: EngineInfo = { kind: "wasm", pobCommit: "0ed218c5", treeVersion: "0_5" };
 export const CALC_RESULT: CalcResult = {
   output: { Life: 100 },
   diagnostics: [],
