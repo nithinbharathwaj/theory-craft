@@ -52,9 +52,11 @@ export interface FixtureCharacter {
 
 const CHARACTER = /^character = \{ class = "([^"]+)", ascendancy = "([^"]*)", level = (\d+) \}$/m;
 
+const CLASS_BASELINE = /^empty-[a-z]+-l\d+$/;
+
 export function emptyFixtures(): readonly Fixture[] {
   return readdirSync(goldenDir)
-    .filter((id) => id.startsWith("empty-"))
+    .filter((id) => CLASS_BASELINE.test(id))
     .toSorted()
     .map((id) => ({ id, golden: id }));
 }
