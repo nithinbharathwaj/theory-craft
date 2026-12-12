@@ -26,6 +26,7 @@
     "src/features/new-build/flowState.ts",
     "vite.config.ts",
     "playwright.config.ts",
+    "playwright.deployed.config.ts",
     "eslint.config.ts"
   ]
 }

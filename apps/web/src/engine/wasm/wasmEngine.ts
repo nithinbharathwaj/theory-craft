@@ -24,7 +24,7 @@ export type DataFiles = ReadonlyMap<string, Uint8Array>;
 
 export interface WasmEngineDeps {
   readonly dataDir: string;
-  readonly fetchBytes: (url: URL) => Promise<Uint8Array>;
+  readonly fetchBytes: (url: URL, cache: RequestCache) => Promise<Uint8Array>;
   readonly instantiate: (manifest: Uint8Array, files: DataFiles) => Promise<WasmCalculator>;
   readonly now: () => number;
 }
@@ -79,21 +79,21 @@ export function createWasmEngine(deps: WasmEngineDeps): EngineImpl {
 
   const url = (path: string) => dataUrl(`data/${deps.dataDir}/${path}`);
 
-  const fetchFile = async (path: string): Promise<Uint8Array | undefined> => {
+  const fetchFile = async (path: string, cache: RequestCache): Promise<Uint8Array | undefined> => {
     try {
-      return await deps.fetchBytes(url(path));
+      return await deps.fetchBytes(url(path), cache);
     } catch {
       return undefined;
     }
   };
 
   const load = async (): Promise<Reply<Loaded>> => {
-    const manifestBytes = await fetchFile("manifest.json");
+    const manifestBytes = await fetchFile("manifest.json", "no-cache");
     if (manifestBytes === undefined) return fetchFailed("manifest.json");
     const manifest = readManifest(manifestBytes);
     const paths = manifest?.files.map((file) => file.path) ?? [];
     const fetched = await Promise.all(
-      paths.map(async (path) => [path, await fetchFile(path)] as const),
+      paths.map(async (path) => [path, await fetchFile(path, "force-cache")] as const),
     );
     const files = new Map<string, Uint8Array>();
     for (const [path, bytes] of fetched) {

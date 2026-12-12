@@ -1,0 +1,103 @@
+# Deploys main's web app to GitHub Pages, then smoke-tests the live site (PLAN M1-27).
+# `build` and `smoke` hold read-only tokens; only `deploy` can write Pages, in the
+# `github-pages` environment, which accepts main only.
+
+name: pages
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  build:
+    name: build
+    if: ${{ github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install the toolchain from rust-toolchain.toml
+        run: rustup toolchain install --no-self-update
+      # The CLI version must match wasm-bindgen in Cargo.lock.
+      - uses: taiki-e/install-action@ddbdb3c12fbe943b2930a6348dda5ca57d70454f # v2.90.18
+        with:
+          tool: wasm-bindgen@0.2.130
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26
+      - name: Enable pnpm through corepack
+        run: |
+          npm install --global corepack@0.37.0
+          corepack enable
+      - run: pnpm install --frozen-lockfile
+      - name: Build the site under the Pages base path
+        env:
+          TC_BASE_PATH: /theory-craft/
+        run: pnpm --dir apps/web build
+      # Pages has no rewrites: a deep link gets 404.html, which boots the app at that route.
+      - name: Serve the app for deep links
+        run: cp apps/web/dist/index.html apps/web/dist/404.html
+      - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+        with:
+          path: apps/web/dist/
+
+  deploy:
+    name: deploy
+    needs: build
+    if: ${{ github.ref == 'refs/heads/main' }}
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      pages: write
+      id-token: write
+    cache-mode: none
+    outputs:
+      page-url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
+      - uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
+        id: deployment
+
+  smoke:
+    name: smoke
+    needs: deploy
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26
+      - name: Enable pnpm through corepack
+        run: |
+          npm install --global corepack@0.37.0
+          corepack enable
+      - run: pnpm install --frozen-lockfile
+      - name: Install Chromium for Playwright
+        run: pnpm --dir apps/web exec playwright install --with-deps chromium
+      - name: Smoke-test the deployed site
+        env:
+          TC_DEPLOYED_URL: ${{ needs.deploy.outputs.page-url }}
+          TC_EXPECT_COMMIT: ${{ github.sha }}
+        run: pnpm --dir apps/web e2e:deployed

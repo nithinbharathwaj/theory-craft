@@ -34,6 +34,47 @@ Each step must be merged and green before the next:
 - Do not require code-owner review while there is one maintainer; the guard enforces the
   protected paths instead.
 
+## GitHub Pages
+
+The `pages` workflow deploys the web app (PLAN M1-27). Before its first run on `main`:
+
+1. Settings → Pages → Build and deployment → **Source: GitHub Actions**.
+2. Settings → Environments → `github-pages` (Pages creates it) → Deployment branches and tags:
+   **Selected branches and tags**, with the single rule `main`. Add no secrets and no reviewers.
+3. The actions it uses are GitHub-owned (`actions/configure-pages`, `actions/upload-pages-artifact`,
+   `actions/deploy-pages`), so the Actions allowlist already covers them.
+
+## Deployment
+
+Every push to `main`, or a manual run (Actions → pages → Run workflow, on `main`), runs three
+jobs:
+
+- `build` (`contents: read`) builds `apps/web` under the base path `/theory-craft/` and copies
+  `index.html` to `404.html`, so a deep link boots the app at its route.
+- `deploy` (`pages: write`, `id-token: write`, environment `github-pages`, `main` only) publishes
+  the build.
+- `smoke` (`contents: read`) runs `pnpm --dir apps/web e2e:deployed` against the URL `deploy`
+  reports. It checks that the site serves this commit, that a custom-modifier fixture matches its
+  golden, and that an unsupported line shows a diagnostic.
+
+Runs queue one at a time and are never cancelled midway. The workflow lint pins its triggers, its
+jobs and their permissions.
+
+Pages serves every file with a ten-minute cache lifetime, which a repository cannot change. The
+engine data lives under `data/pob-<sha8>/`, and every file the manifest lists has its content
+hash in its name, so the app reads those from the HTTP cache. `manifest.json` is the one name
+whose content can change, so the app revalidates it on every load.
+
+To smoke-test a local build the same way:
+
+```sh
+cd apps/web
+TC_BASE_PATH=/theory-craft/ pnpm build
+TC_BASE_PATH=/theory-craft/ pnpm preview --host 127.0.0.1 --port 4317 &
+TC_DEPLOYED_URL=http://127.0.0.1:4317/theory-craft/ TC_EXPECT_COMMIT=$(git rev-parse HEAD) \
+  pnpm e2e:deployed
+```
+
 ## Approving
 
 Approvals are commit statuses on the PR's exact head SHA. Comment on the PR, as one line:
