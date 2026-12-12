@@ -133,6 +133,7 @@ impl Corpus {
                 run: RunName::Regression,
                 kind: KIND.to_owned(),
                 input: path.clone(),
+                data: None,
             });
             files.push(StagedFile {
                 path,

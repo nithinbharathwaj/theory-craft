@@ -16,6 +16,7 @@ fn tc_eval_answers_every_item_through_the_session_in_one_process_reading_inputs_
         id: id.to_owned(),
         kind: kind.to_owned(),
         input: "items/x.json".to_owned(),
+        data: None,
     };
     let requests = [request("a", "selftest"), request("b", "l4-oracle")];
     let mut spawns = 0;

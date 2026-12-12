@@ -157,6 +157,7 @@ mod tests {
             id: "a".to_owned(),
             kind: "k".to_owned(),
             input: "x".to_owned(),
+            data: None,
         };
         let Response::Error { message, .. } = error(&request, "no <kind> `x`") else {
             panic!("expected an error response");
