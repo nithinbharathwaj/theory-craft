@@ -26,6 +26,7 @@ jobs:
     timeout-minutes: 30
     permissions:
       contents: read
+    cache-mode: none
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -51,6 +52,9 @@ jobs:
       # Pages has no rewrites: a deep link gets 404.html, which boots the app at that route.
       - name: Serve the app for deep links
         run: cp apps/web/dist/index.html apps/web/dist/404.html
+      # Game art is never published from this repository.
+      - name: Refuse to publish game art
+        run: test ! -e apps/web/dist/art
       - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
         with:
           path: apps/web/dist/
@@ -82,6 +86,7 @@ jobs:
     timeout-minutes: 15
     permissions:
       contents: read
+    cache-mode: none
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
