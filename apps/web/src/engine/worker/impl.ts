@@ -13,6 +13,7 @@ async function fetchBytes(url: URL, cache: RequestCache): Promise<Uint8Array> {
 export function createEngineImpl(): EngineImpl {
   return createWasmEngine({
     dataDir: __ENGINE_DATA_DIR__,
+    manifestSha256: __ENGINE_MANIFEST_SHA256__,
     fetchBytes,
     instantiate: async (manifest, files) => {
       await init();

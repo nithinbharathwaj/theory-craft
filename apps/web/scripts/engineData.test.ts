@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { engineDataDir } from "./engineData.ts";
+import { engineDataDir, engineManifestSha256 } from "./engineData.ts";
 
 const roots: string[] = [];
 
@@ -39,5 +39,15 @@ describe("engineDataDir", () => {
     ["two data directories", { "pob-0ed218c5": true, "pob-11111111": true }],
   ])("throws for %s", (_, dirs) => {
     expect(() => engineDataDir(dataRoot(dirs))).toThrow(/exactly one pob-<sha8>/);
+  });
+});
+
+describe("engineManifestSha256", () => {
+  it("hashes the data directory's manifest bytes", () => {
+    const root = dataRoot({ "pob-0ed218c5": true });
+
+    expect(engineManifestSha256(root)).toBe(
+      "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+    );
   });
 });
