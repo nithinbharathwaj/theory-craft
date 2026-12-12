@@ -53,6 +53,9 @@ pub enum CliError {
     /// The calculation stopped.
     #[error("calculating the build")]
     Calc(#[source] CalcError),
+    /// The fixture's answer, as `tc eval` gives it, could not be made.
+    #[error("answering the fixture as tc eval does: {0}")]
+    Answer(&'static str),
 }
 
 impl CliError {
