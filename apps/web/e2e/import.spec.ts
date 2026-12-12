@@ -1,6 +1,12 @@
 import { type Page, expect, test } from "@playwright/test";
 
-import { SMOKE_FIXTURES, UNSUPPORTED_LINE } from "../scripts/fixtures.ts";
+import {
+  SMOKE_FIXTURES,
+  UNSUPPORTED_LINE,
+  readGolden,
+  sliceFixtures,
+} from "../scripts/fixtures.ts";
+import { ENGINE_DATA_FAILED } from "../src/features/import/importErrors.ts";
 import { expectedRows } from "./expected.ts";
 import { expectAxeClean } from "./axe.ts";
 
@@ -35,6 +41,24 @@ test.describe("import page", () => {
     );
   });
 
+  test("a failed game data download shows the engine error, and a retry imports", async ({
+    page,
+  }) => {
+    const [fixture] = SMOKE_FIXTURES;
+    if (fixture === undefined) throw new Error("no smoke fixtures");
+    await page.route("**/data/pob-*/**", (route) => route.abort());
+    await page.goto("./import");
+    await page.getByLabel("Build code or XML").fill(readGolden(fixture).code);
+    const importButton = page.getByRole("button", { name: "Import build" });
+    await importButton.click();
+
+    await expect(page.getByRole("main").getByRole("alert")).toContainText(ENGINE_DATA_FAILED);
+
+    await page.unrouteAll();
+    await importButton.click();
+    await expect(page.getByRole("heading", { level: 1, name: "Imported build" })).toBeVisible();
+  });
+
   test("an example build imports and lists its unparsed modifier", async ({ page }) => {
     await page.goto("./import");
     await page.getByRole("button", { name: "Try an example" }).click();
@@ -51,8 +75,12 @@ test.describe("import page", () => {
   });
 });
 
+const GOLDEN_FIXTURES = [...sliceFixtures("M1-23-smoke"), ...SMOKE_FIXTURES].filter(
+  (fixture, at, all) => all.findIndex((f) => f.id === fixture.id) === at,
+);
+
 test.describe("stats sidebar matches the goldens", () => {
-  for (const fixture of SMOKE_FIXTURES) {
+  for (const fixture of GOLDEN_FIXTURES) {
     test(fixture.id, async ({ page }) => {
       const { code, rows } = expectedRows(fixture);
       await importCode(page, code);

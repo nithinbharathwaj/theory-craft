@@ -3,6 +3,8 @@ import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { defineConfig } from "vitest/config";
 
+import { engineDataDir } from "./scripts/engineData.ts";
+
 function appVersion(): string {
   const pkg: unknown = JSON.parse(readFileSync(new URL("./package.json", import.meta.url), "utf8"));
   if (
@@ -41,6 +43,7 @@ export default defineConfig({
     __APP_VERSION__: JSON.stringify(appVersion()),
     __APP_COMMIT__: JSON.stringify(appCommit()),
     __CLASS_ART_DIRS__: JSON.stringify(builtClassArt()),
+    __ENGINE_DATA_DIR__: JSON.stringify(engineDataDir()),
   },
   test: {
     environment: "jsdom",
