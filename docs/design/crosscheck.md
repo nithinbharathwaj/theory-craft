@@ -2084,7 +2084,8 @@ Jobs, in order:
 
 1. **`plan`** (BASE code only; `statuses: read` and `pull-requests: read`, for the guard's approval
    check). Checks out the **BASE** SHA and builds `xtask`
-   from it. Records the run identity: repository, PR number, **head SHA**, **base SHA**, run id and
+   from it; the plan is refused unless the checkout is still at BASE with no change against it
+   after the build. Records the run identity: repository, PR number, **head SHA**, **base SHA**, run id and
    run attempt. Reads PR-head files (inventory, slices, goldens, tolerance, baseline, data) with
    `git show`, as data, and validates schemas and size limits. Runs the guard (protected paths and
    approvals §14.3, read only when a protected path changed; PR size, `pob-bump` scope). **Selects the items and modes** for both named runs
@@ -2149,8 +2150,10 @@ Jobs, in order:
    its target, and posts the sticky comment: the workflow account's comment that starts with
    `<!-- crosscheck/gate -->` is edited, or created if there is none.
 
-   Before judging, it checks that its own checkout is at the plan's BASE commit, and rejects the
-   results otherwise, or when there is no checkout; while BASE supports the `selftest` kind it
+   Before judging, it checks that its own checkout is at the plan's BASE commit with no change
+   against it after the build (`git status` shows nothing, ignored files such as `target/`
+   aside, and no index entry hides a file from it), and rejects the results otherwise, or when
+   there is no checkout; while BASE supports the `selftest` kind it
    also rejects a plan that selects nothing. Today the protected inventory is the self-test
    corpus (§14.4): each `selftest` item is judged against BASE's expected output with BASE's
    tolerance, and an item of any other kind fails, since BASE holds no expected output for it.
@@ -2221,6 +2224,15 @@ and for every workflow:
   requests runs in a workflow with a `pull_request*` or comment trigger;
 - every action is pinned by commit SHA.
 
+**What builds the judge.** Every workspace crate built into `xtask` (through normal or build
+dependencies, read from `cargo metadata`) has a protected manifest and library root, uses the
+workspace lints, and its root, like xtask's binaries, carries `#![forbid(unsafe_code)]`. So no
+unprotected file linked into `xtask` can run code before `main` (an `.init_array` entry needs
+`link_section`, `no_mangle`, `export_name` or `global_asm!`, all of which the lint rejects), and
+no crate built into it may be a proc-macro. Every `Cargo.toml` and `build.rs` at any depth is
+protected, so no PR adds or changes code that runs while `xtask` builds. A guard test checks all
+of this, and the module closure of the gate and the guard.
+
 **Required checks:** `ci` and the commit status `crosscheck/gate`. When branch protection
 requires the status (PLAN M0-17), it pins the source to GitHub Actions (`integration_id` 15368),
 so no other app can satisfy it.
@@ -2266,7 +2278,7 @@ Approvals are commit statuses, not labels, so they bind to an exact SHA.
   `evaluate` loads the corpus from its BASE checkout and compares every answer at L1. An empty
   inventory, a repeated name or a missing expected output fails the load, and so the run.
 - **Negative probes** run in a separate workflow, `gate-selftest.yml` (BASE code; nightly, on
-  every change on `main` to gate code, the comparator, `crates/core`, the workspace manifests or
+  every change on `main` to gate code, any crate, the workspace manifests or
   the toolchain, and on demand): `cargo xtask gate selftest --candidate <probe_candidate> --work
   <dir>`. It builds a synthetic repository under `<dir>` from the checkout's self-test corpus and
   comparator source (a `main` base, a plain head changing an unprotected file, a swap head) and
@@ -2287,7 +2299,9 @@ Approvals are commit statuses, not labels, so they bind to an exact SHA.
     is BASE's: that is guaranteed by the workflow, which `workflow_lint` holds (`evaluate` builds
     xtask from its BASE checkout and never checks out or fetches PR code);
   - **judge-not-at-base probe:** correct answers evaluated from a checkout of the swap head
-    instead of BASE → rejected.
+    instead of BASE → rejected;
+  - **dirty-judge probe:** answers 5 ULPs off, evaluated from a BASE checkout whose comparator
+    source was rewritten to accept everything, as a build script could → rejected.
 
   `gate-selftest` passes only if the control passes and every probe is rejected as expected. It must be green before branch
   protection requires the gate (PLAN M0-17), and a failure opens an issue.

@@ -232,13 +232,17 @@ fn coverage(job: &Evaluate) -> Result<Vec<Delta>, String> {
 }
 
 /// Checks that the judge is BASE: the checkout this job runs in, `workspace`, is at the plan's
-/// BASE commit. Any other commit, or none, is a rejection reason, as an excerpt.
+/// BASE commit and, after the build, has no change against it. Any other commit, a change, or no
+/// checkout is a rejection reason, as an excerpt.
 fn built_from_base(job: &Evaluate, base: &str) -> Result<(), String> {
-    match git::commit(&job.workspace, "HEAD") {
-        Ok(head) if head == base => Ok(()),
-        Ok(head) => Err(excerpt(&format!(
+    let checked = git::commit(&job.workspace, "HEAD")
+        .and_then(|head| Ok((head, git::is_clean(&job.workspace)?)));
+    match checked {
+        Ok((head, _)) if head != base => Err(excerpt(&format!(
             "the judge's checkout is at {head}, not BASE"
         ))),
+        Ok((_, true)) => Ok(()),
+        Ok((_, false)) => Err("the judge's checkout has changes against BASE".to_owned()),
         Err(err) => Err(excerpt(&format!("the judge's checkout: {err:#}"))),
     }
 }
@@ -348,12 +352,21 @@ mod tests {
     /// The judge's checkout is a repository holding the self-test corpus, and the plan's base is
     /// its commit.
     fn job(name: &str, plan: &Plan, edit: impl FnOnce(&mut Results)) -> (Scratch, Evaluate) {
+        job_at(name, plan, &corpus_files(), edit)
+    }
+
+    /// [`job`], with a checkout holding `files` instead of the corpus.
+    fn job_at(
+        name: &str,
+        plan: &Plan,
+        files: &[(String, String)],
+        edit: impl FnOnce(&mut Results),
+    ) -> (Scratch, Evaluate) {
         let tmp = scratch(name);
         let dir = tmp.path();
         let ws = dir.join("ws");
         fs::create_dir(&ws).unwrap();
         git(&ws, &["init", "-q", "-b", "main"]);
-        let files = corpus_files();
         let files: Vec<(&str, &str)> = files
             .iter()
             .map(|(p, t)| (p.as_str(), t.as_str()))
@@ -465,6 +478,26 @@ mod tests {
     }
 
     #[test]
+    fn evaluate_judge_checkout_with_changes_against_base_is_rejected() {
+        let changes: [fn(&Path) -> std::io::Result<()>; 2] = [
+            |ws| fs::write(ws.join(corpus::DIR).join("tolerance.toml"), "x"),
+            |ws| fs::write(ws.join("build.rs"), "fn main() {}"),
+        ];
+        for change in changes {
+            let (_tmp, job) = passing_job("eval-dirty");
+            change(&job.workspace).unwrap();
+            let api = unmoved(&job);
+            let decision = evaluate(&api, &job).unwrap();
+            assert!(
+                matches!(&decision, Decision::Published(Verdict::Rejected(r)) if r.contains("has changes against BASE")),
+                "{decision:?}"
+            );
+            let report = fs::read_to_string(&job.report).unwrap();
+            assert!(report.contains("judge's checkout not verified as BASE\n"));
+        }
+    }
+
+    #[test]
     fn evaluate_judge_checkout_that_is_no_repository_is_rejected() {
         let (_tmp, mut job) = passing_job("eval-no-checkout");
         job.workspace = PathBuf::from("/nonexistent");
@@ -568,10 +601,16 @@ mod tests {
 
     #[test]
     fn evaluate_unreadable_base_corpus_rejects_the_results() {
-        let (_tmp, job) = job("eval-no-corpus", &corpus_plan("eval-no-corpus-plan"), |r| {
+        let mut files = corpus_files();
+        for (path, text) in &mut files {
+            if path.ends_with("/inventory.toml") {
+                *text = "not an inventory".to_owned();
+            }
+        }
+        let plan = corpus_plan("eval-no-corpus-plan");
+        let (_tmp, job) = job_at("eval-no-corpus", &plan, &files, |r| {
             answer(r, "selftest.thirds", 0);
         });
-        fs::remove_dir_all(job.workspace.join(corpus::DIR)).unwrap();
         let api = unmoved(&job);
         let decision = evaluate(&api, &job).unwrap();
         assert!(

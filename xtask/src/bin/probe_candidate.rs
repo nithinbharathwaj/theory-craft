@@ -1,5 +1,7 @@
 //! The probe candidate of `cargo xtask gate selftest`: `xtask::gate::probes::candidate`.
 
+#![forbid(unsafe_code)]
+
 use anyhow::Result;
 
 fn main() -> Result<()> {

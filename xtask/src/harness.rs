@@ -16,7 +16,7 @@ pub(crate) use staging::meta_json;
 use std::fs;
 use std::io;
 use std::os::unix::fs::PermissionsExt;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::ExitStatus;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -210,15 +210,16 @@ fn unique_name(prefix: &str) -> String {
     format!("{prefix}-{}-{nanos}", std::process::id())
 }
 
-/// Whether `pid` names a process that no longer exists. Anything that is not a positive pid is
-/// not known to be dead.
+/// Whether `pid` names a process that no longer exists: `/proc` is mounted and has no entry for
+/// it. Anything that is not a positive pid, and any pid where there is no `/proc`, is not known
+/// to be dead.
 pub(crate) fn owner_is_dead(pid: &str) -> bool {
     let Some(pid) = pid.parse::<libc::pid_t>().ok().filter(|pid| *pid > 0) else {
         return false;
     };
-    // SAFETY: signal 0 sends nothing; `kill` only checks that the positive `pid` exists.
-    let result = unsafe { libc::kill(pid, 0) };
-    result == -1 && io::Error::last_os_error().raw_os_error() == Some(libc::ESRCH)
+    let proc = Path::new("/proc");
+    let missing = |path: PathBuf| matches!(fs::symlink_metadata(path), Err(err) if err.kind() == io::ErrorKind::NotFound);
+    !missing(proc.join("self")) && missing(proc.join(pid.to_string()))
 }
 
 /// Container output for a terminal or an error message: control characters other than newline
