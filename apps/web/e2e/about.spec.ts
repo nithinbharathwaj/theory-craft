@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 
+import { SMOKE_FIXTURES, readGolden } from "../scripts/fixtures.ts";
 import { DISCLAIMER } from "../src/lib/project.ts";
 import { SUPPORT_URL } from "./env.ts";
 import { expectAxeClean } from "./axe.ts";
@@ -22,6 +23,19 @@ test.describe("about page", () => {
       await expect(links).toHaveAttribute("href", SUPPORT_URL);
       await expect(links).toHaveAttribute("rel", "noopener noreferrer");
     }
+  });
+
+  test("reports the WASM engine and the data it loaded", async ({ page }) => {
+    const [fixture] = SMOKE_FIXTURES;
+    if (fixture === undefined) throw new Error("no smoke fixtures");
+    const { pobCommit, treeVersion } = readGolden(fixture);
+    await page.goto("./about");
+
+    const main = page.getByRole("main");
+    await expect(main).toContainText("WASM · ready");
+    await expect(main).toContainText(
+      `Path of Building PoE2 ${pobCommit.slice(0, 8)} · tree ${treeVersion}`,
+    );
   });
 
   test("keeps Path of Exile 2 out of the top bar", async ({ page }) => {

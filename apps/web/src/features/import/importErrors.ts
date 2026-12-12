@@ -64,6 +64,8 @@ export function describeImportFailure(
       switch (failure.kind) {
         case "timeout":
           return "The calculation took longer than 10 seconds and was stopped.";
+        case "load-timeout":
+          return ENGINE_DATA_FAILED;
         case "crashed":
           return "The calculation engine crashed and was restarted. Your build is safe; results may be missing.";
         case "invalid-response":

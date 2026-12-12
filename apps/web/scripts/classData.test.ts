@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 
 import { readClasses } from "./classData.ts";
-import { emptyFixtures, readCharacter } from "./fixtures.ts";
+import { emptyFixtures, readCharacter, sliceFixtures } from "./fixtures.ts";
 
 const POB_COMMIT = "0ed218c5477844352ee8b1465ae895a64245a6e1";
 
@@ -48,5 +48,21 @@ describe("readCharacter", () => {
       level: 50,
     });
     expect(fixtures.map(readCharacter).every((c) => c.ascendancyName === null)).toBe(true);
+  });
+});
+
+describe("sliceFixtures", () => {
+  it("lists the fixtures of the M1-23-smoke slice in file order", () => {
+    expect(sliceFixtures("M1-23-smoke").map((f) => f.id)).toEqual([
+      "custom-defences-monk-l50",
+      "tree-life-witch-l90",
+      "tree-armour-defense-tactician-l90",
+      "tree-charms-shaman-l90",
+      "empty-warrior-l1",
+    ]);
+  });
+
+  it("throws for a slice that does not exist", () => {
+    expect(() => sliceFixtures("M0-00-missing")).toThrow();
   });
 });

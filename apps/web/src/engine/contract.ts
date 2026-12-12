@@ -215,16 +215,28 @@ export const DataErrorSchema = z.discriminatedUnion("kind", [
 
 export type DataError = z.infer<typeof DataErrorSchema>;
 
-export const ErrorPayloadSchema = z.discriminatedUnion("source", [
-  z.strictObject({ source: z.literal("data"), error: DataErrorSchema }),
-  z.strictObject({ source: z.literal("build"), error: BuildErrorSchema }),
-  z.strictObject({ source: z.literal("calc"), error: CalcErrorSchema }),
-]);
+export const FetchErrorSchema = z.strictObject({ kind: z.literal("Fetch"), path: z.string() });
+
+export type FetchError = z.infer<typeof FetchErrorSchema>;
+
+function errorPayloadSchema<D extends z.ZodType>(data: D) {
+  return z.discriminatedUnion("source", [
+    z.strictObject({ source: z.literal("data"), error: data }),
+    z.strictObject({ source: z.literal("build"), error: BuildErrorSchema }),
+    z.strictObject({ source: z.literal("calc"), error: CalcErrorSchema }),
+  ]);
+}
+
+export const EngineErrorPayloadSchema = errorPayloadSchema(DataErrorSchema);
+
+export const ErrorPayloadSchema = errorPayloadSchema(z.union([DataErrorSchema, FetchErrorSchema]));
 
 export type ErrorPayload = z.infer<typeof ErrorPayloadSchema>;
 
 export type Reply<T> =
-  { readonly ok: true; readonly value: T } | { readonly ok: false; readonly error: ErrorPayload };
+  | { readonly ok: true; readonly value: T }
+  | { readonly ok: false; readonly error: ErrorPayload }
+  | { readonly ok: false; readonly violation: string };
 
 export interface EngineImpl {
   load(): Promise<Reply<EngineInfo>>;

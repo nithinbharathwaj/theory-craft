@@ -846,7 +846,7 @@ M0-16 is independent.
 - **Acceptance:** Vitest covers the engine client (calc, error, timeout and respawn paths), and
   `pnpm -r typecheck lint test` is green.
 
-### M1-26 · Import page and stats sidebar (slice)
+### M1-26 · Import page and stats sidebar (slice) · **Done** (#183–#186, #188, #216)
 
 - **Deps:** impl M1-25. **Size:** M.
 - **Scope:**

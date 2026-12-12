@@ -19,9 +19,11 @@
     "src/engine/mechanics.ts",
     "src/features/stats/displayStats.ts",
     "src/engine/contract.ts",
+    "src/engine/classes.ts",
     "src/engine/EngineError.ts",
     "src/features/import/importErrors.ts",
     "src/features/new-build/buildXml.ts",
+    "src/features/new-build/flowState.ts",
     "vite.config.ts",
     "playwright.config.ts",
     "eslint.config.ts"
