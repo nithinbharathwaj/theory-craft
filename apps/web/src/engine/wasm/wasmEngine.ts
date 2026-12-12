@@ -10,8 +10,11 @@ import type {
   EngineInfo,
   Reply,
 } from "../contract.ts";
+import { DEFAULT_LOAD_TIMEOUT_MS } from "../client.ts";
 import { dataUrl } from "../dataUrl.ts";
 import { RawCalculationSchema, RawEngineErrorSchema } from "../wasmPayload.ts";
+
+export const LOAD_FETCH_BUDGET_MS = DEFAULT_LOAD_TIMEOUT_MS / 2;
 
 export interface WasmCalculator {
   readonly pobCommit: string;
@@ -33,7 +36,7 @@ export interface WasmEngineDeps {
    * `force-cache` reads the content-hashed files from the cache; `reload` bypasses the cache
    * after a cached read failed or did not match its hash.
    */
-  readonly fetchBytes: (url: URL, cache: RequestCache) => Promise<Uint8Array>;
+  readonly fetchBytes: (url: URL, cache: RequestCache, signal: AbortSignal) => Promise<Uint8Array>;
   readonly instantiate: (manifest: Uint8Array, files: DataFiles) => Promise<WasmCalculator>;
   readonly now: () => number;
 }
@@ -83,9 +86,27 @@ function isDigestError(reply: Reply<unknown>): boolean {
   );
 }
 
-async function sha256Hex(bytes: Uint8Array<ArrayBuffer>): Promise<string> {
-  const digest = await crypto.subtle.digest("SHA-256", bytes);
+function subtleCrypto(): SubtleCrypto | undefined {
+  const subtle: SubtleCrypto | undefined = globalThis.crypto.subtle;
+  return subtle;
+}
+
+async function sha256Hex(subtle: SubtleCrypto, bytes: Uint8Array<ArrayBuffer>): Promise<string> {
+  const digest = await subtle.digest("SHA-256", bytes);
   return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+function downloadDeadline(): { readonly signal: AbortSignal; readonly clear: () => void } {
+  const controller = new AbortController();
+  const timer = setTimeout(() => {
+    controller.abort(new DOMException("the data download budget is spent", "TimeoutError"));
+  }, LOAD_FETCH_BUDGET_MS);
+  return {
+    signal: controller.signal,
+    clear: () => {
+      clearTimeout(timer);
+    },
+  };
 }
 
 function fromThrown(thrown: unknown, what: string): Failure {
@@ -110,19 +131,28 @@ export function createWasmEngine(deps: WasmEngineDeps): EngineImpl {
 
   const url = (path: string) => dataUrl(`data/${deps.dataDir}/${path}`);
 
-  const fetchFile = async (path: string, cache: RequestCache): Promise<Uint8Array | undefined> => {
+  const fetchFile = async (
+    path: string,
+    cache: RequestCache,
+    signal: AbortSignal,
+  ): Promise<Uint8Array | undefined> => {
+    if (signal.aborted) return undefined;
     try {
-      return await deps.fetchBytes(url(path), cache);
+      return await deps.fetchBytes(url(path), cache, signal);
     } catch {
-      return cache === "force-cache" ? fetchFile(path, "reload") : undefined;
+      return cache === "force-cache" ? fetchFile(path, "reload", signal) : undefined;
     }
   };
 
-  const fetchManifest = async (): Promise<Reply<Uint8Array>> => {
+  const fetchManifest = async (signal: AbortSignal): Promise<Reply<Uint8Array>> => {
+    const subtle = subtleCrypto();
     for (const cache of ["no-cache", "reload"] as const) {
-      const bytes = await fetchFile("manifest.json", cache);
+      const bytes = await fetchFile("manifest.json", cache, signal);
       if (bytes === undefined) return fetchFailed("manifest.json");
-      if ((await sha256Hex(new Uint8Array(bytes))) === deps.manifestSha256) {
+      if (
+        subtle === undefined ||
+        (await sha256Hex(subtle, new Uint8Array(bytes))) === deps.manifestSha256
+      ) {
         return { ok: true, value: bytes };
       }
     }
@@ -132,9 +162,10 @@ export function createWasmEngine(deps: WasmEngineDeps): EngineImpl {
   const fetchAll = async (
     paths: readonly string[],
     cache: RequestCache,
+    signal: AbortSignal,
   ): Promise<Reply<DataFiles>> => {
     const fetched = await Promise.all(
-      paths.map(async (path) => [path, await fetchFile(path, cache)] as const),
+      paths.map(async (path) => [path, await fetchFile(path, cache, signal)] as const),
     );
     const files = new Map<string, Uint8Array>();
     for (const [path, bytes] of fetched) {
@@ -155,21 +186,30 @@ export function createWasmEngine(deps: WasmEngineDeps): EngineImpl {
     }
   };
 
-  const load = async (): Promise<Reply<Loaded>> => {
-    const manifestBytes = await fetchManifest();
+  const loadWithin = async (signal: AbortSignal): Promise<Reply<Loaded>> => {
+    const manifestBytes = await fetchManifest(signal);
     if (!manifestBytes.ok) return manifestBytes;
     const manifest = readManifest(manifestBytes.value);
     const paths = manifest?.files.map((file) => file.path) ?? [];
-    let files = await fetchAll(paths, "force-cache");
+    let files = await fetchAll(paths, "force-cache", signal);
     if (!files.ok) return files;
     let engine = await instantiate(manifestBytes.value, files.value);
     if (isDigestError(engine)) {
-      files = await fetchAll(paths, "reload");
+      files = await fetchAll(paths, "reload", signal);
       if (!files.ok) return files;
       engine = await instantiate(manifestBytes.value, files.value);
     }
     if (!engine.ok) return engine;
     return { ok: true, value: { engine: engine.value, files: files.value, manifest } };
+  };
+
+  const load = async (): Promise<Reply<Loaded>> => {
+    const deadline = downloadDeadline();
+    try {
+      return await loadWithin(deadline.signal);
+    } finally {
+      deadline.clear();
+    }
   };
 
   const loaded = async (): Promise<Reply<Loaded>> => {

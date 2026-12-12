@@ -1,7 +1,13 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { DEFAULT_LOAD_TIMEOUT_MS } from "../client.ts";
 import type { BuildText, Reply } from "../contract.ts";
-import { type DataFiles, type WasmCalculator, createWasmEngine } from "./wasmEngine.ts";
+import {
+  type DataFiles,
+  LOAD_FETCH_BUDGET_MS,
+  type WasmCalculator,
+  createWasmEngine,
+} from "./wasmEngine.ts";
 
 const DATA_DIR = "pob-0ed218c5";
 const MANIFEST = {
@@ -87,6 +93,8 @@ interface Setup {
   readonly cached?: Readonly<Record<string, unknown>>;
   readonly manifestSha256?: string;
   readonly failing?: Set<string>;
+  readonly hanging?: ReadonlySet<string>;
+  readonly latencyMs?: number;
   readonly instantiate?: (manifest: Uint8Array, files: DataFiles) => Promise<WasmCalculator>;
 }
 
@@ -95,6 +103,8 @@ function setup({
   cached = {},
   manifestSha256 = MANIFEST_SHA256,
   failing = new Set(),
+  hanging = new Set(),
+  latencyMs = 0,
   instantiate,
 }: Setup = {}) {
   const served: Readonly<Record<string, unknown>> = files ?? {
@@ -109,14 +119,26 @@ function setup({
   const impl = createWasmEngine({
     dataDir: DATA_DIR,
     manifestSha256,
-    fetchBytes: (url, cache) => {
+    fetchBytes: (url, cache, signal) => {
       requested.push(`${cache} ${url.pathname}`);
       const path = url.pathname.replace(`/data/${DATA_DIR}/`, "");
       const body = cache !== "reload" && path in cached ? cached[path] : served[path];
-      if (failing.has(path) || body === undefined || body === null) {
-        return Promise.reject(new Error(`${url.href} answered 404`));
-      }
-      return Promise.resolve(bytes(body));
+      const answer = (): Promise<Uint8Array> =>
+        failing.has(path) || body === undefined || body === null
+          ? Promise.reject(new Error(`${url.href} answered 404`))
+          : Promise.resolve(bytes(body));
+      if (!hanging.has(path) && latencyMs === 0) return answer();
+      return new Promise((resolve, reject) => {
+        const abort = () => {
+          reject(new DOMException("aborted", "TimeoutError"));
+        };
+        signal.addEventListener("abort", abort, { once: true });
+        if (hanging.has(path)) return;
+        setTimeout(() => {
+          signal.removeEventListener("abort", abort);
+          answer().then(resolve, reject);
+        }, latencyMs);
+      });
     },
     instantiate:
       instantiate ??
@@ -129,7 +151,20 @@ function setup({
   return { impl, requested, instances, calculator };
 }
 
+function settledReply(pending: Promise<Reply<unknown>>): () => Reply<unknown> | undefined {
+  let reply: Reply<unknown> | undefined;
+  void pending.then((value) => {
+    reply = value;
+  });
+  return () => reply;
+}
+
 describe("createWasmEngine", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
   it("load revalidates the manifest, reads every listed file from the HTTP cache, from the base path, once", async () => {
     const { impl, requested, instances } = setup();
 
@@ -156,13 +191,16 @@ describe("createWasmEngine", () => {
     "load reports a failed download of %s as a data error and retries on the next load",
     async (path) => {
       const failing = new Set([path]);
-      const { impl, instances } = setup({ failing });
+      const { impl, requested, instances } = setup({ failing });
 
       await expect(impl.load()).resolves.toEqual({
         ok: false,
         error: { source: "data", error: { kind: "Fetch", path } },
       });
       expect(instances).toHaveLength(0);
+      expect(requested.filter((r) => r.endsWith(`/${path}`)).length).toBe(
+        path === "manifest.json" ? 1 : 2,
+      );
 
       failing.delete(path);
       await expect(impl.load()).resolves.toMatchObject({ ok: true });
@@ -197,6 +235,71 @@ describe("createWasmEngine", () => {
       `force-cache ${parse}`,
       `reload ${parse}`,
     ]);
+  });
+
+  it("load stops a download at the budget without a reload and reports a fetch error before the client's load timeout", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    vi.stubGlobal("crypto", {});
+    const path = "oracle/parse.be9a3af43bc6f712.jsonl";
+    const { impl, requested, instances } = setup({ hanging: new Set([path]) });
+
+    const reply = settledReply(impl.load());
+    await vi.advanceTimersByTimeAsync(LOAD_FETCH_BUDGET_MS - 1);
+    expect(reply()).toBeUndefined();
+    await vi.advanceTimersByTimeAsync(DEFAULT_LOAD_TIMEOUT_MS - LOAD_FETCH_BUDGET_MS);
+
+    expect(reply()).toEqual({
+      ok: false,
+      error: { source: "data", error: { kind: "Fetch", path } },
+    });
+    expect(requested.filter((r) => r.endsWith(`/${path}`))).toEqual([
+      `force-cache /data/${DATA_DIR}/${path}`,
+    ]);
+    expect(instances).toHaveLength(0);
+  });
+
+  it("load spends one download budget across its retries and reports a fetch error before the client's load timeout", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    vi.stubGlobal("crypto", {});
+    const path = "oracle/parse.be9a3af43bc6f712.jsonl";
+    const { impl, requested, instances } = setup({
+      cached: { [path]: null },
+      latencyMs: LOAD_FETCH_BUDGET_MS * 0.4,
+    });
+
+    const reply = settledReply(impl.load());
+    await vi.advanceTimersByTimeAsync(DEFAULT_LOAD_TIMEOUT_MS - 1);
+
+    expect(reply()).toEqual({
+      ok: false,
+      error: { source: "data", error: { kind: "Fetch", path } },
+    });
+    expect(requested).toEqual([
+      `no-cache /data/${DATA_DIR}/manifest.json`,
+      `force-cache /data/${DATA_DIR}/classes.ed5ac66f6d7774cf.json`,
+      `force-cache /data/${DATA_DIR}/${path}`,
+      `reload /data/${DATA_DIR}/${path}`,
+    ]);
+    expect(instances).toHaveLength(0);
+  });
+
+  it("load without WebCrypto skips the manifest hash check and loads the revalidated manifest", async () => {
+    vi.stubGlobal("crypto", {});
+    const { impl, requested, instances } = setup({ manifestSha256: "0".repeat(64) });
+
+    await expect(impl.load()).resolves.toMatchObject({ ok: true });
+    expect(requested[0]).toBe(`no-cache /data/${DATA_DIR}/manifest.json`);
+    expect(requested.filter((r) => r.endsWith("/manifest.json"))).toHaveLength(1);
+    expect(instances[0]?.manifest).toBe(JSON.stringify(MANIFEST));
+  });
+
+  it("load without WebCrypto still returns the engine's digest error", async () => {
+    vi.stubGlobal("crypto", {});
+    const { impl } = setup({
+      instantiate: () => Promise.resolve().then(() => throwPayload(DIGEST_ERROR)),
+    });
+
+    await expect(impl.load()).resolves.toEqual({ ok: false, error: DIGEST_ERROR });
   });
 
   it("load refetches every listed file with a reload once when the engine reports a digest mismatch", async () => {
