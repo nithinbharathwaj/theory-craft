@@ -1,5 +1,7 @@
 //! Repository checks behind `cargo xtask`; a library so integration tests can drive them.
 
+#![forbid(unsafe_code)]
+
 pub mod class_art;
 pub mod codegen;
 pub mod coverage_check;

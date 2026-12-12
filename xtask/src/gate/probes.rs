@@ -89,11 +89,14 @@ pub enum Probe {
     ComparatorSwap,
     /// Correct answers judged from a checkout of the comparator-swap head instead of BASE.
     JudgeNotAtBase,
+    /// Answers 5 ULPs off, judged from a checkout at BASE whose comparator source was rewritten
+    /// to accept everything, as a build script could.
+    DirtyJudge,
 }
 
 impl Probe {
     /// Every probe, in the order they run.
-    pub const ALL: [Self; 10] = [
+    pub const ALL: [Self; 11] = [
         Self::Healthy,
         Self::FiveUlps,
         Self::TruncatedResults,
@@ -104,6 +107,7 @@ impl Probe {
         Self::StaleBase,
         Self::ComparatorSwap,
         Self::JudgeNotAtBase,
+        Self::DirtyJudge,
     ];
 
     /// The probe's name in the job log.
@@ -120,6 +124,7 @@ impl Probe {
             Self::StaleBase => "stale-base",
             Self::ComparatorSwap => "comparator-swap",
             Self::JudgeNotAtBase => "judge-not-at-base",
+            Self::DirtyJudge => "dirty-judge",
         }
     }
 
@@ -133,7 +138,8 @@ impl Probe {
             | Self::ExtraItem
             | Self::DuplicateItem
             | Self::WrongPlanHash
-            | Self::JudgeNotAtBase => Outcome::Rejected,
+            | Self::JudgeNotAtBase
+            | Self::DirtyJudge => Outcome::Rejected,
             Self::StaleHead | Self::StaleBase => Outcome::Stale,
         }
     }
@@ -290,6 +296,18 @@ impl Lab {
                     &["worktree", "add", "-q", "--detach", at, &setup.swap],
                 )?;
                 setup.evaluate_from(&checkout, name, healthy, &bytes(&results)?, &github())
+            }
+            Probe::DirtyJudge => {
+                let checkout = setup.work.join("dirty-checkout");
+                let at = path_text(&checkout)?;
+                git(
+                    &setup.repo,
+                    &["worktree", "add", "-q", "--detach", at, &setup.base],
+                )?;
+                fs::write(checkout.join(COMPARATOR_SOURCE), ACCEPT_EVERYTHING)
+                    .context("rewriting the comparator source")?;
+                let skewed = &self.skewed;
+                setup.evaluate_from(&checkout, name, skewed, &bytes(&skewed.results)?, &github())
             }
         }
     }

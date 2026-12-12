@@ -4,6 +4,7 @@
 //!
 //! Depends on no other `tc-` crate and never queries a `ModDb`.
 
+#![forbid(unsafe_code)]
 #![deny(clippy::indexing_slicing)]
 
 pub mod budget;

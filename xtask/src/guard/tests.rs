@@ -35,10 +35,8 @@ fn assessment_flags_every_protected_pattern_and_nothing_beside_it() {
         "xtask/src/process.rs",
         "xtask/src/coverage_check.rs",
         "xtask/src/bin/probe_candidate.rs",
-        "xtask/build.rs",
-        "xtask/Cargo.toml",
+        "crates/data/build.rs",
         "crates/crosscheck/src/lib.rs",
-        "crates/crosscheck/Cargo.toml",
         "crates/crosscheck/src/compare.rs",
         "crates/crosscheck/src/tolerance.rs",
         "crates/crosscheck/src/baseline.rs",
@@ -48,7 +46,17 @@ fn assessment_flags_every_protected_pattern_and_nothing_beside_it() {
         "crates/cli/src/eval.rs",
         "crates/core/src/canon/flat.rs",
         "crates/core/src/lib.rs",
-        "crates/core/Cargo.toml",
+        "crates/core/src/error.rs",
+        "crates/core/src/budget.rs",
+        "crates/core/src/budget/containers.rs",
+        "crates/core/src/model/value.rs",
+        "crates/core/src/stats/generated.rs",
+        "crates/data/src/lib.rs",
+        "crates/data/src/error.rs",
+        "crates/data/src/manifest.rs",
+        "crates/datagen/src/lib.rs",
+        "crates/moddb/src/lib.rs",
+        "crates/modparser/src/lib.rs",
         "tests/crosscheck/schema/landed.toml",
         "tests/crosscheck/meta/writers.toml",
         "tests/crosscheck/fixtures-inventory/fixtures.toml",
@@ -73,7 +81,9 @@ fn assessment_flags_every_protected_pattern_and_nothing_beside_it() {
         "crates/core/src/canonical.rs",
         "crates/core/src/calc/mod.rs",
         "Cargo.lock",
-        "x/Cargo.toml",
+        "x/Cargo.toml.orig",
+        "xtask/src/build/mod.rs",
+        "crates/engine/src/lib.rs",
         "x/tests/crosscheck/tolerance.toml",
         "x/tests/crosscheck/golden/a",
         "harness/lua/boot.lua",
@@ -387,39 +397,185 @@ fn codeowners_lists_exactly_the_protected_paths_for_the_maintainer() {
         .collect();
     let expected: Vec<Vec<String>> = PROTECTED
         .iter()
-        .map(|p| vec![format!("/{}", p.text()), "@nithinbharathwaj".to_owned()])
+        .map(|p| {
+            let text = p.text();
+            let rule = if text.starts_with("**/") {
+                text
+            } else {
+                format!("/{text}")
+            };
+            vec![rule, "@nithinbharathwaj".to_owned()]
+        })
         .collect();
     assert_eq!(rules, expected);
 }
 
-/// The crates whose module paths the judge closure follows, and where their sources are.
-const SOURCE_ROOTS: &[(&str, &str)] = &[
-    ("crate::", ""),
-    ("tc_crosscheck::", "crates/crosscheck/src"),
-    ("tc_core::", "crates/core/src"),
-];
+/// A workspace crate built into xtask, through normal or build dependencies.
+#[derive(Debug)]
+struct Linked {
+    /// The crate's name in paths, such as `tc_core`.
+    name: String,
+    /// Its manifest, relative to the workspace root.
+    manifest: String,
+    /// Its library's source directory, relative to the workspace root.
+    src: Option<String>,
+    /// Its targets built for xtask, as `(kind, root file relative to the workspace root)`:
+    /// the library, xtask's binaries, build scripts and proc-macros.
+    targets: Vec<(String, String)>,
+}
 
-/// The modules a source text names after `prefix`: `prefix` followed by a lowercase module name,
-/// or by a `{…}` group whose items start with one.
-fn named_modules<'a>(text: &'a str, prefix: &str) -> Vec<&'a str> {
-    let module = |item: &'a str| {
+/// The workspace crates xtask is built from, read from `cargo metadata` of the checkout at
+/// `root`.
+fn linked_crates(root: &Path) -> Vec<Linked> {
+    let cargo = std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into());
+    let out = std::process::Command::new(cargo)
+        .current_dir(root)
+        .args(["metadata", "--format-version", "1", "--locked", "--offline"])
+        .output()
+        .unwrap();
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let meta: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
+    let base = meta["workspace_root"].as_str().unwrap().to_owned() + "/";
+    let relative = |path: &serde_json::Value| {
+        path.as_str()
+            .unwrap()
+            .strip_prefix(&base)
+            .unwrap()
+            .to_owned()
+    };
+    let members: BTreeSet<&str> = meta["workspace_members"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|id| id.as_str().unwrap())
+        .collect();
+    let packages = meta["packages"].as_array().unwrap();
+    let xtask = packages.iter().find(|p| p["name"] == "xtask").unwrap()["id"]
+        .as_str()
+        .unwrap();
+    let nodes = meta["resolve"]["nodes"].as_array().unwrap();
+    let mut linked = BTreeSet::from([xtask]);
+    let mut todo = vec![xtask];
+    while let Some(id) = todo.pop() {
+        let node = nodes.iter().find(|n| n["id"] == id).unwrap();
+        for dep in node["deps"].as_array().unwrap() {
+            let built = dep["dep_kinds"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|k| k["kind"] != "dev");
+            let pkg = dep["pkg"].as_str().unwrap();
+            if built && members.contains(pkg) && linked.insert(pkg) {
+                todo.push(pkg);
+            }
+        }
+    }
+    packages
+        .iter()
+        .filter(|p| linked.contains(p["id"].as_str().unwrap()))
+        .map(|p| {
+            let is_xtask = p["name"] == "xtask";
+            let mut src = None;
+            let mut targets = Vec::new();
+            for target in p["targets"].as_array().unwrap() {
+                for kind in target["kind"].as_array().unwrap() {
+                    let kind = kind.as_str().unwrap();
+                    let path = relative(&target["src_path"]);
+                    if kind == "lib" {
+                        src = path.rsplit_once('/').map(|(dir, _)| dir.to_owned());
+                    }
+                    let built = matches!(kind, "lib" | "custom-build" | "proc-macro")
+                        || (kind == "bin" && is_xtask);
+                    if built {
+                        targets.push((kind.to_owned(), path));
+                    }
+                }
+            }
+            Linked {
+                name: p["name"].as_str().unwrap().replace('-', "_"),
+                manifest: relative(&p["manifest_path"]),
+                src,
+                targets,
+            }
+        })
+        .collect()
+}
+
+/// What makes a crate built into xtask unsafe to trust: an unprotected manifest, no workspace
+/// lints, an unprotected target root, a library or binary root that does not forbid unsafe code,
+/// or a proc-macro.
+fn linked_crate_problems(root: &Path, krate: &Linked) -> Vec<String> {
+    let mut problems = Vec::new();
+    if !is_protected(&krate.manifest) {
+        problems.push(format!("{} is not protected", krate.manifest));
+    }
+    let manifest: toml::Table =
+        toml::from_str(&std::fs::read_to_string(root.join(&krate.manifest)).unwrap()).unwrap();
+    if manifest
+        .get("lints")
+        .and_then(|lints| lints.get("workspace"))
+        .and_then(toml::Value::as_bool)
+        != Some(true)
+    {
+        problems.push(format!(
+            "{} does not use the workspace lints",
+            krate.manifest
+        ));
+    }
+    for (kind, path) in &krate.targets {
+        if !is_protected(path) {
+            problems.push(format!("{kind} root {path} is not protected"));
+        }
+        let text = std::fs::read_to_string(root.join(path)).unwrap();
+        let forbids = text.lines().any(|line| line == "#![forbid(unsafe_code)]");
+        if matches!(kind.as_str(), "lib" | "bin") && !forbids {
+            problems.push(format!("{kind} root {path} does not forbid unsafe code"));
+        }
+        if kind == "proc-macro" {
+            problems.push(format!("{path} is a proc-macro"));
+        }
+    }
+    problems
+}
+
+/// The leading path segment of every path in `text` that starts with `prefix`, or of every item
+/// of a `{…}` group after it: a module, or an item the crate root re-exports.
+fn named_items<'a>(text: &'a str, prefix: &str) -> Vec<&'a str> {
+    let first = |item: &'a str| {
         let item = item.trim_start_matches(|c: char| c.is_whitespace() || c == '{');
         let end = item
-            .find(|c: char| !(c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_'))
+            .find(|c: char| !(c.is_ascii_alphanumeric() || c == '_'))
             .unwrap_or(item.len());
-        (end > 0 && item.starts_with(|c: char| c.is_ascii_lowercase())).then(|| &item[..end])
+        (end > 0 && item.starts_with(|c: char| c.is_ascii_alphabetic())).then(|| &item[..end])
     };
     let mut found = Vec::new();
     for (at, _) in text.match_indices(prefix) {
         let rest = &text[at + prefix.len()..];
         if let Some(group) = rest.strip_prefix('{') {
             let group = &group[..group.find('}').unwrap_or(group.len())];
-            found.extend(group.split(',').filter_map(module));
+            found.extend(group.split(',').filter_map(first));
         } else {
-            found.extend(module(rest));
+            found.extend(first(rest));
         }
     }
     found
+}
+
+/// The modules of a crate root `lib` that re-export `item` with `pub use <module>::…;`.
+fn reexporting_modules<'a>(lib: &'a str, item: &str) -> Vec<&'a str> {
+    lib.split(';')
+        .filter_map(|statement| statement.trim_start().strip_prefix("pub use "))
+        .filter(|statement| {
+            statement
+                .split(|c: char| !(c.is_ascii_alphanumeric() || c == '_'))
+                .any(|word| word == item)
+        })
+        .filter_map(|statement| statement.split_once("::").map(|(module, _)| module))
+        .collect()
 }
 
 /// Every `.rs` file under `dir` in the checkout at `root`, as paths relative to `root`.
@@ -438,9 +594,14 @@ fn rust_files(root: &Path, dir: &str) -> Vec<String> {
 }
 
 /// The source files the gate and the guard reach: their own modules, then every module named by
-/// a `crate::`, `tc_crosscheck::` or `tc_core::` path in a reached file, file by file. Items
-/// re-exported from a crate root are reached through the root only.
-fn judge_closure(root: &Path) -> BTreeSet<String> {
+/// a `crate::` or `<linked crate>::` path in a reached file, file by file. `xtask::` paths are
+/// not followed: they are the binary's dispatch, which reaches every command. An item named after
+/// the crate (`crate::Error`) reaches the modules the crate root re-exports it from.
+fn judge_closure(root: &Path, linked: &[Linked]) -> BTreeSet<String> {
+    let crates: Vec<(String, &str)> = linked
+        .iter()
+        .filter_map(|k| Some((format!("{}::", k.name), k.src.as_deref()?)))
+        .collect();
     let mut todo = vec![
         "xtask/src/main.rs".to_owned(),
         "xtask/src/lib.rs".to_owned(),
@@ -453,20 +614,34 @@ fn judge_closure(root: &Path) -> BTreeSet<String> {
             continue;
         }
         let text = std::fs::read_to_string(root.join(&file)).unwrap();
-        let own = SOURCE_ROOTS[1..]
+        let own = crates
             .iter()
-            .find(|(_, dir)| file.starts_with(dir))
-            .map_or("xtask/src", |(_, dir)| dir);
-        for (prefix, dir) in SOURCE_ROOTS {
-            let dir = if dir.is_empty() { own } else { dir };
-            todo.push(format!("{dir}/lib.rs"));
-            for module in named_modules(&text, prefix) {
-                let path = format!("{dir}/{module}");
-                if root.join(&path).is_dir() {
-                    todo.extend(rust_files(root, &path));
-                }
-                if root.join(format!("{path}.rs")).is_file() {
-                    todo.push(format!("{path}.rs"));
+            .filter(|(_, dir)| file.starts_with(&format!("{dir}/")))
+            .map(|(_, dir)| *dir)
+            .max_by_key(|dir| dir.len());
+        let prefixes = crates
+            .iter()
+            .filter(|(prefix, _)| prefix != "xtask::")
+            .map(|(prefix, dir)| (prefix.as_str(), *dir))
+            .chain(own.map(|dir| ("crate::", dir)));
+        for (prefix, dir) in prefixes {
+            let lib = format!("{dir}/lib.rs");
+            let lib_text = std::fs::read_to_string(root.join(&lib)).unwrap();
+            for item in named_items(&text, prefix) {
+                todo.push(lib.clone());
+                let modules = if item.starts_with(|c: char| c.is_ascii_uppercase()) {
+                    reexporting_modules(&lib_text, item)
+                } else {
+                    vec![item]
+                };
+                for module in modules {
+                    let path = format!("{dir}/{module}");
+                    if root.join(&path).is_dir() {
+                        todo.extend(rust_files(root, &path));
+                    }
+                    if root.join(format!("{path}.rs")).is_file() {
+                        todo.push(format!("{path}.rs"));
+                    }
                 }
             }
         }
@@ -475,19 +650,31 @@ fn judge_closure(root: &Path) -> BTreeSet<String> {
 }
 
 #[test]
-fn named_modules_reads_single_paths_and_groups() {
+fn named_items_reads_single_paths_and_groups() {
     let text = "use crate::{git, guard::x, Error};\nuse tc_core::canon::{self};\n\
                 let _ = crate::Error;";
-    assert_eq!(named_modules(text, "crate::"), ["git", "guard"]);
-    assert_eq!(named_modules(text, "tc_core::"), ["canon"]);
+    assert_eq!(
+        named_items(text, "crate::"),
+        ["git", "guard", "Error", "Error"]
+    );
+    assert_eq!(named_items(text, "tc_core::"), ["canon"]);
+}
+
+#[test]
+fn reexporting_modules_finds_the_module_behind_a_root_item() {
+    let lib = "mod error;\npub use budget::RequestBudget;\npub use error::{Error, ModProblem};\n";
+    assert_eq!(reexporting_modules(lib, "Error"), ["error"]);
+    assert_eq!(reexporting_modules(lib, "ModProblem"), ["error"]);
+    assert!(reexporting_modules(lib, "Request").is_empty());
 }
 
 #[test]
 fn every_file_the_gate_or_the_guard_reaches_is_protected() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
-    let closure = judge_closure(&root);
+    let closure = judge_closure(&root, &linked_crates(&root));
     for reached in [
         "crates/core/src/canon/flat.rs",
+        "crates/core/src/error.rs",
         "xtask/src/coverage_check.rs",
     ] {
         assert!(
@@ -500,4 +687,26 @@ fn every_file_the_gate_or_the_guard_reaches_is_protected() {
         unprotected.is_empty(),
         "unprotected judge sources: {unprotected:?}"
     );
+}
+
+#[test]
+fn every_crate_built_into_xtask_is_protected_and_forbids_unsafe_code() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+    let linked = linked_crates(&root);
+    let names: Vec<&str> = linked.iter().map(|k| k.name.as_str()).collect();
+    for name in [
+        "xtask",
+        "tc_crosscheck",
+        "tc_core",
+        "tc_data",
+        "tc_modparser",
+    ] {
+        assert!(names.contains(&name), "{name} not linked: {names:?}");
+    }
+    assert!(!names.contains(&"tc_wasm"), "{names:?}");
+    let problems: Vec<String> = linked
+        .iter()
+        .flat_map(|k| linked_crate_problems(&root, k))
+        .collect();
+    assert!(problems.is_empty(), "{problems:#?}");
 }
