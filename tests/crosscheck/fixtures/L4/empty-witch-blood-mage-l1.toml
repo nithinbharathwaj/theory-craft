@@ -1,0 +1,13 @@
+# Ascendancy baseline: Blood Mage (Witch) at level 1 with only the class and ascendancy start
+# nodes allocated and nothing configured, equipped or socketed. PoB gives it the output and
+# setup mods of empty-witch-l1: the ascendancy start node carries no stats.
+schema = "fixture-l4.v1"
+id = "empty-witch-blood-mage-l1"
+description = "Level 1 Blood Mage with no tree nodes, config, items or skills"
+mechanics = ["character.base"]
+attribution = ""
+items = []
+skills = []
+character = { class = "Witch", ascendancy = "Blood Mage", level = 1 }
+tree = { nodes = [] }
+config = { custom_mods = "", input = {} }

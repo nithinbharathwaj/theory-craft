@@ -1,0 +1,13 @@
+# Ascendancy baseline: Disciple of Varashta (Sorceress) at level 1 with only the class and
+# ascendancy start nodes allocated and nothing configured, equipped or socketed. PoB gives it
+# the output and setup mods of empty-sorceress-l1: the ascendancy start node carries no stats.
+schema = "fixture-l4.v1"
+id = "empty-sorceress-disciple-of-varashta-l1"
+description = "Level 1 Disciple of Varashta with no tree nodes, config, items or skills"
+mechanics = ["character.base"]
+attribution = ""
+items = []
+skills = []
+character = { class = "Sorceress", ascendancy = "Disciple of Varashta", level = 1 }
+tree = { nodes = [] }
+config = { custom_mods = "", input = {} }

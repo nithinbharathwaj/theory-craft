@@ -37,6 +37,21 @@ level = "L4"
 status = "active"
 
 [[fixture]]
+id = "empty-druid-oracle-l1"
+level = "L4"
+status = "active"
+
+[[fixture]]
+id = "empty-druid-shaman-l1"
+level = "L4"
+status = "active"
+
+[[fixture]]
+id = "empty-huntress-amazon-l1"
+level = "L4"
+status = "active"
+
+[[fixture]]
 id = "empty-huntress-l1"
 level = "L4"
 status = "active"
@@ -48,6 +63,21 @@ status = "active"
 
 [[fixture]]
 id = "empty-huntress-l90"
+level = "L4"
+status = "active"
+
+[[fixture]]
+id = "empty-huntress-ritualist-l1"
+level = "L4"
+status = "active"
+
+[[fixture]]
+id = "empty-huntress-spirit-walker-l1"
+level = "L4"
+status = "active"
+
+[[fixture]]
+id = "empty-mercenary-gemling-legionnaire-l1"
 level = "L4"
 status = "active"
 
@@ -67,6 +97,26 @@ level = "L4"
 status = "active"
 
 [[fixture]]
+id = "empty-mercenary-tactician-l1"
+level = "L4"
+status = "active"
+
+[[fixture]]
+id = "empty-mercenary-witchhunter-l1"
+level = "L4"
+status = "active"
+
+[[fixture]]
+id = "empty-monk-acolyte-of-chayula-l1"
+level = "L4"
+status = "active"
+
+[[fixture]]
+id = "empty-monk-invoker-l1"
+level = "L4"
+status = "active"
+
+[[fixture]]
 id = "empty-monk-l1"
 level = "L4"
 status = "active"
@@ -78,6 +128,16 @@ status = "active"
 
 [[fixture]]
 id = "empty-monk-l90"
+level = "L4"
+status = "active"
+
+[[fixture]]
+id = "empty-monk-martial-artist-l1"
+level = "L4"
+status = "active"
+
+[[fixture]]
+id = "empty-ranger-deadeye-l1"
 level = "L4"
 status = "active"
 
@@ -97,6 +157,21 @@ level = "L4"
 status = "active"
 
 [[fixture]]
+id = "empty-ranger-pathfinder-l1"
+level = "L4"
+status = "active"
+
+[[fixture]]
+id = "empty-sorceress-chronomancer-l1"
+level = "L4"
+status = "active"
+
+[[fixture]]
+id = "empty-sorceress-disciple-of-varashta-l1"
+level = "L4"
+status = "active"
+
+[[fixture]]
 id = "empty-sorceress-l1"
 level = "L4"
 status = "active"
@@ -108,6 +183,11 @@ status = "active"
 
 [[fixture]]
 id = "empty-sorceress-l90"
+level = "L4"
+status = "active"
+
+[[fixture]]
+id = "empty-sorceress-stormweaver-l1"
 level = "L4"
 status = "active"
 
@@ -127,6 +207,36 @@ level = "L4"
 status = "active"
 
 [[fixture]]
+id = "empty-warrior-smith-of-kitava-l1"
+level = "L4"
+status = "active"
+
+[[fixture]]
+id = "empty-warrior-titan-l1"
+level = "L4"
+status = "active"
+
+[[fixture]]
+id = "empty-warrior-warbringer-l1"
+level = "L4"
+status = "active"
+
+[[fixture]]
+id = "empty-witch-abyssal-lich-l1"
+level = "L4"
+status = "active"
+
+[[fixture]]
+id = "empty-witch-blood-mage-l1"
+level = "L4"
+status = "active"
+
+[[fixture]]
+id = "empty-witch-infernalist-l1"
+level = "L4"
+status = "active"
+
+[[fixture]]
 id = "empty-witch-l1"
 level = "L4"
 status = "active"
@@ -138,6 +248,11 @@ status = "active"
 
 [[fixture]]
 id = "empty-witch-l90"
+level = "L4"
+status = "active"
+
+[[fixture]]
+id = "empty-witch-lich-l1"
 level = "L4"
 status = "active"
 
