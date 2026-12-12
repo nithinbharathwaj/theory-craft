@@ -172,6 +172,10 @@ impl Api for SyntheticGithub {
         Ok(())
     }
 
+    fn put(&self, path: &str, _body: &Value) -> Result<()> {
+        bail!("synthetic GitHub: no PUT {path}")
+    }
+
     fn patch(&self, path: &str, _fields: &[(&str, &str)]) -> Result<()> {
         bail!("synthetic GitHub: no PATCH {path}")
     }

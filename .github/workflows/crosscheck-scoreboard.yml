@@ -1,0 +1,88 @@
+name: crosscheck-scoreboard
+
+# Nightly, main's L4 score is appended to history.jsonl on the scoreboard branch
+# (docs/design/crosscheck.md §9.8, §14.6). `score` runs main's tc in the sandbox with a token that
+# cannot write; `append` builds tc-gate from main, checks score.json and pushes it.
+
+on:
+  schedule:
+    - cron: "11 5 * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: crosscheck-scoreboard
+  cancel-in-progress: false
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  score:
+    name: score
+    if: ${{ github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    outputs:
+      artifact-id: ${{ steps.upload.outputs.artifact-id }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Refuse a legacy toolchain file, which rustup would read first
+        run: test ! -e rust-toolchain
+      - name: Install the toolchain from rust-toolchain.toml, plus the musl target
+        run: |
+          rustup toolchain install --no-self-update
+          rustup target add x86_64-unknown-linux-musl
+      - name: Build a static tc
+        run: >-
+          cargo build --locked --release --package tc-cli --bin tc
+          --target x86_64-unknown-linux-musl
+      - name: Build tc-gate
+        run: cargo build --locked --package tc-gate
+      - name: Score the L4 fixtures in the sandbox
+        run: >-
+          target/debug/tc-gate score
+          --candidate target/x86_64-unknown-linux-musl/release/tc
+          --work "$RUNNER_TEMP/work" --out "$RUNNER_TEMP/score.json"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        id: upload
+        with:
+          path: ${{ runner.temp }}/score.json
+          archive: false
+          if-no-files-found: error
+          retention-days: 7
+
+  append:
+    name: append
+    needs: score
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    cache-mode: none
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Refuse a legacy toolchain file, which rustup would read first
+        run: test ! -e rust-toolchain
+      - name: Install the toolchain from rust-toolchain.toml
+        run: rustup toolchain install --no-self-update
+      - name: Build tc-gate
+        run: cargo build --locked --package tc-gate
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.score.outputs.artifact-id }}
+          path: ${{ runner.temp }}/score/
+          skip-decompress: true
+      - name: Append score.json to the history
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: >-
+          target/debug/tc-gate scoreboard --score "$RUNNER_TEMP/score/score.json"
+          --repository "$GITHUB_REPOSITORY" --commit "$GITHUB_SHA"
