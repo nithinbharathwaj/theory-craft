@@ -904,7 +904,7 @@ M0-16 is independent.
   screen, with and without class art; a forced-colours pass.
 - **Status:** all 16 tasks merged, plus editing a new build's character.
 
-### M1-30 · Per-ascendancy level 1 fixtures
+### M1-30 · Per-ascendancy level 1 fixtures · **Done** (#233)
 
 - **Deps:** impl M0-10, M1-16; the fixtures inventory (M0-08). **Size:** S.
 - **Scope:** 23 fixtures `empty-<class>-<ascendancy>-l1` captured from PoB, written like
@@ -912,6 +912,9 @@ M0-16 is independent.
 - **Why:** only one fixture (`tree-orphan-notable-warrior-l50`) has an ascendancy, so ascendancy
   resolution in setup is barely tested. The new-build e2e test compares against `empty-<class>-l1`
   and so assumes ascendancy start nodes carry no stats; these fixtures check that.
+- **Result:** each of the 23 fixtures has exactly the output and setup mods of its
+  `empty-<class>-l1` in PoB, so ascendancy start nodes carry no stats. Lich and Abyssal Lich share
+  start node 23710 but are separate ascendancies.
 
 **Parallelism:**
 
