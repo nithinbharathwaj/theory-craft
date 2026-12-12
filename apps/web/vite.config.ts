@@ -3,7 +3,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { defineConfig } from "vitest/config";
 
-import { engineDataDir } from "./scripts/engineData.ts";
+import { engineDataDir, engineManifestSha256 } from "./scripts/engineData.ts";
 
 function appVersion(): string {
   const pkg: unknown = JSON.parse(readFileSync(new URL("./package.json", import.meta.url), "utf8"));
@@ -44,6 +44,7 @@ export default defineConfig({
     __APP_COMMIT__: JSON.stringify(appCommit()),
     __CLASS_ART_DIRS__: JSON.stringify(builtClassArt()),
     __ENGINE_DATA_DIR__: JSON.stringify(engineDataDir()),
+    __ENGINE_MANIFEST_SHA256__: JSON.stringify(engineManifestSha256()),
   },
   test: {
     environment: "jsdom",

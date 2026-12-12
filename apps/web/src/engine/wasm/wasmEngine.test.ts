@@ -54,6 +54,17 @@ function bytes(value: unknown): Uint8Array {
   return new TextEncoder().encode(typeof value === "string" ? value : JSON.stringify(value));
 }
 
+async function sha256(value: unknown): Promise<string> {
+  const digest = await crypto.subtle.digest("SHA-256", new Uint8Array(bytes(value)));
+  return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+const MANIFEST_SHA256 = await sha256(MANIFEST);
+const DIGEST_ERROR = {
+  source: "data",
+  error: { kind: "Digest", message: "classes.ed5ac66f6d7774cf.json: sha256 mismatch" },
+} as const;
+
 class FakeCalculator implements WasmCalculator {
   readonly pobCommit = MANIFEST.pob_commit;
   readonly treeVersion = "0_5";
@@ -73,11 +84,19 @@ class FakeCalculator implements WasmCalculator {
 
 interface Setup {
   readonly files?: Readonly<Record<string, unknown>>;
+  readonly cached?: Readonly<Record<string, unknown>>;
+  readonly manifestSha256?: string;
   readonly failing?: Set<string>;
   readonly instantiate?: (manifest: Uint8Array, files: DataFiles) => Promise<WasmCalculator>;
 }
 
-function setup({ files, failing = new Set(), instantiate }: Setup = {}) {
+function setup({
+  files,
+  cached = {},
+  manifestSha256 = MANIFEST_SHA256,
+  failing = new Set(),
+  instantiate,
+}: Setup = {}) {
   const served: Readonly<Record<string, unknown>> = files ?? {
     "manifest.json": MANIFEST,
     "classes.ed5ac66f6d7774cf.json": CLASSES,
@@ -89,11 +108,12 @@ function setup({ files, failing = new Set(), instantiate }: Setup = {}) {
   let clock = 0;
   const impl = createWasmEngine({
     dataDir: DATA_DIR,
+    manifestSha256,
     fetchBytes: (url, cache) => {
       requested.push(`${cache} ${url.pathname}`);
       const path = url.pathname.replace(`/data/${DATA_DIR}/`, "");
-      const body = served[path];
-      if (failing.has(path) || body === undefined) {
+      const body = cache !== "reload" && path in cached ? cached[path] : served[path];
+      if (failing.has(path) || body === undefined || body === null) {
         return Promise.reject(new Error(`${url.href} answered 404`));
       }
       return Promise.resolve(bytes(body));
@@ -155,6 +175,7 @@ describe("createWasmEngine", () => {
     let given: DataFiles | undefined;
     const { impl } = setup({
       files: { "manifest.json": "not json" },
+      manifestSha256: await sha256("not json"),
       instantiate: (_, files) => {
         given = files;
         return Promise.resolve().then(() => throwPayload(thrown));
@@ -163,6 +184,74 @@ describe("createWasmEngine", () => {
 
     await expect(impl.load()).resolves.toEqual({ ok: false, error: thrown });
     expect(given?.size).toBe(0);
+  });
+
+  it("load rereads a listed file that failed from the HTTP cache with a reload", async () => {
+    const parse = `/data/${DATA_DIR}/oracle/parse.be9a3af43bc6f712.jsonl`;
+    const { impl, requested } = setup({
+      cached: { "oracle/parse.be9a3af43bc6f712.jsonl": null },
+    });
+
+    await expect(impl.load()).resolves.toMatchObject({ ok: true });
+    expect(requested.filter((r) => r.endsWith(parse))).toEqual([
+      `force-cache ${parse}`,
+      `reload ${parse}`,
+    ]);
+  });
+
+  it("load refetches every listed file with a reload once when the engine reports a digest mismatch", async () => {
+    const answers = [
+      () => Promise.resolve().then(() => throwPayload(DIGEST_ERROR)),
+      () => Promise.resolve(new FakeCalculator()),
+    ];
+    const { impl, requested } = setup({
+      instantiate: () => answers.shift()?.() ?? Promise.reject(new Error("instantiated again")),
+    });
+
+    await expect(impl.load()).resolves.toMatchObject({ ok: true });
+    expect(requested.slice(3)).toEqual([
+      `reload /data/${DATA_DIR}/classes.ed5ac66f6d7774cf.json`,
+      `reload /data/${DATA_DIR}/oracle/parse.be9a3af43bc6f712.jsonl`,
+    ]);
+  });
+
+  it("load returns the digest error when the reloaded files still mismatch", async () => {
+    let attempts = 0;
+    const { impl } = setup({
+      instantiate: () => {
+        attempts += 1;
+        return Promise.resolve().then(() => throwPayload(DIGEST_ERROR));
+      },
+    });
+
+    await expect(impl.load()).resolves.toEqual({ ok: false, error: DIGEST_ERROR });
+    expect(attempts).toBe(2);
+  });
+
+  it("load rereads a cached manifest that does not match the app with a reload", async () => {
+    const { impl, requested, instances } = setup({
+      cached: { "manifest.json": { ...MANIFEST, files: [] } },
+    });
+
+    await expect(impl.load()).resolves.toMatchObject({ ok: true });
+    expect(requested.slice(0, 2)).toEqual([
+      `no-cache /data/${DATA_DIR}/manifest.json`,
+      `reload /data/${DATA_DIR}/manifest.json`,
+    ]);
+    expect(instances[0]?.manifest).toBe(JSON.stringify(MANIFEST));
+  });
+
+  it("load reports a digest error without instantiating when the manifest never matches the app", async () => {
+    const { impl, instances } = setup({ manifestSha256: "0".repeat(64) });
+
+    await expect(impl.load()).resolves.toEqual({
+      ok: false,
+      error: {
+        source: "data",
+        error: { kind: "Digest", message: "manifest.json does not match this version of the app" },
+      },
+    });
+    expect(instances).toHaveLength(0);
   });
 
   it("load reports a thrown value outside the contract as a violation", async () => {
