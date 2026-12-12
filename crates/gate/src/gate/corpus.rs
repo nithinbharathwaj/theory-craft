@@ -248,7 +248,7 @@ pub(crate) mod tests {
 
     /// The checkout this test runs in.
     pub(crate) fn workspace() -> &'static Path {
-        Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/.."))
+        Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../.."))
     }
 
     /// Every corpus file, as `(path from the checkout, text)`.

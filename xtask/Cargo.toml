@@ -4,7 +4,6 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 publish = false
-default-run = "xtask"
 
 [dependencies]
 anyhow.workspace = true
@@ -20,9 +19,11 @@ tc-judge.workspace = true
 tc-core.workspace = true
 tc-crosscheck.workspace = true
 tc-datagen.workspace = true
+tc-gate.workspace = true
 toml.workspace = true
 
 [dev-dependencies]
+tc-gate = { workspace = true, features = ["test-support"] }
 ruzstd = { version = "0.9", default-features = false, features = ["std"] }
 tempfile.workspace = true
 yaml-rust2.workspace = true

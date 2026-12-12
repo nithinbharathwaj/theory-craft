@@ -24,10 +24,12 @@ const MAX_CRATE_LINES: u64 = 1 << 32;
 /// Line coverage floors in percent, keyed by directory under `crates/`. Crates not listed (engine,
 /// data, datagen, wasm, cli) are reported but not floored.
 const FLOORS: &[(&str, f64)] = &[
+    ("canon", 90.0),
     ("core", 90.0),
     ("moddb", 90.0),
     ("luapat", 90.0),
     ("crosscheck", 90.0),
+    ("judge", 90.0),
     ("build", 90.0),
     ("modparser", 85.0),
     ("item", 85.0),

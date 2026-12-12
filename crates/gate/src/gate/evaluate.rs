@@ -24,8 +24,8 @@ use super::approval;
 use super::collect::CANDIDATE_CAP;
 use super::corpus::{self, Corpus};
 use super::github::{Api, GhCli, observe, post_status, upsert_comment};
-use super::read_file_capped;
 use super::report::{Judge, Scored, Status, Verdict, render};
+use super::{LEGACY_TOOLCHAIN, has_legacy_toolchain, read_file_capped};
 use crate::coverage_check::{self, Delta};
 use crate::flags::Flags;
 use crate::git;
@@ -232,8 +232,8 @@ fn coverage(job: &Evaluate) -> Result<Vec<Delta>, String> {
 }
 
 /// Checks that the judge is BASE: the checkout this job runs in, `workspace`, is at the plan's
-/// BASE commit and, after the build, has no change against it. Any other commit, a change, or no
-/// checkout is a rejection reason, as an excerpt.
+/// BASE commit, has no change against it after the build, and holds no legacy toolchain file.
+/// Any other commit, a change, such a file, or no checkout is a rejection reason, as an excerpt.
 fn built_from_base(job: &Evaluate, base: &str) -> Result<(), String> {
     let checked = git::commit(&job.workspace, "HEAD")
         .and_then(|head| Ok((head, git::is_clean(&job.workspace)?)));
@@ -241,6 +241,9 @@ fn built_from_base(job: &Evaluate, base: &str) -> Result<(), String> {
         Ok((head, _)) if head != base => Err(excerpt(&format!(
             "the judge's checkout is at {head}, not BASE"
         ))),
+        Ok((_, true)) if has_legacy_toolchain(&job.workspace) => Err(format!(
+            "the judge's checkout holds a {LEGACY_TOOLCHAIN} file, which could pick the toolchain"
+        )),
         Ok((_, true)) => Ok(()),
         Ok((_, false)) => Err("the judge's checkout has changes against BASE".to_owned()),
         Err(err) => Err(excerpt(&format!("the judge's checkout: {err:#}"))),
@@ -495,6 +498,20 @@ mod tests {
             let report = fs::read_to_string(&job.report).unwrap();
             assert!(report.contains("judge's checkout not verified as BASE\n"));
         }
+    }
+
+    #[test]
+    fn evaluate_judge_checkout_with_a_legacy_toolchain_file_is_rejected() {
+        let mut files = corpus_files();
+        files.push((LEGACY_TOOLCHAIN.to_owned(), "1.100.1\n".to_owned()));
+        let plan = corpus_plan("eval-toolchain-plan");
+        let (_tmp, job) = job_at("eval-toolchain", &plan, &files, |r| answer(r, "", 0));
+        let api = unmoved(&job);
+        let decision = evaluate(&api, &job).unwrap();
+        assert!(
+            matches!(&decision, Decision::Published(Verdict::Rejected(r)) if r.contains("rust-toolchain file")),
+            "{decision:?}"
+        );
     }
 
     #[test]

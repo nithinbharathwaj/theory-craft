@@ -91,16 +91,28 @@ const UNTRUSTED_TRIGGERS: &[&str] = &["pull_request_target", "issue_comment", "w
 
 /// Commands a privileged job may run, as a whole single-line script.
 const EXACT_COMMANDS: &[&str] = &[
-    "cargo build --locked --package xtask",
-    r#"cargo llvm-cov --locked --workspace --json --summary-only --output-path "$RUNNER_TEMP/coverage.json""#,
+    TOOLCHAIN_CHECK,
+    "cargo build --locked --package tc-gate",
     ID_CHECK,
     r#"git -c core.hooksPath=/dev/null fetch --no-tags --quiet origin "$HEAD_SHA""#,
 ];
 
+/// The step that must come before any toolchain install in a BASE job of the gate or approve
+/// workflow: rustup reads a legacy `rust-toolchain` file before `rust-toolchain.toml`, and that
+/// file can name a toolchain by path.
+const TOOLCHAIN_CHECK: &str = "test ! -e rust-toolchain";
+
+/// The job that measures BASE's coverage, the only job that may run [`COVERAGE_COMMAND`]: it
+/// builds and tests every workspace member.
+const COVERAGE_JOB: &str = "coverage-base";
+
+/// The coverage measurement, allowed in [`COVERAGE_JOB`] of the gate only.
+const COVERAGE_COMMAND: &str = r#"cargo llvm-cov --locked --workspace --json --summary-only --output-path "$RUNNER_TEMP/coverage.json""#;
+
 /// Prefixes of the other single-line commands a privileged job may run.
 const COMMAND_PREFIXES: &[&str] = &[
     "rustup ",
-    "target/debug/xtask ",
+    "target/debug/tc-gate ",
     ".github/scripts/fuzz-report.sh ",
 ];
 
@@ -155,7 +167,7 @@ enum Violation {
     BuildAfterDownload(String),
     /// A privileged job, or a gate job other than the PR-code jobs, runs an unlisted command.
     UnlistedCommand(String),
-    /// An allowlisted job mentions the candidate outside an xtask command.
+    /// An allowlisted job mentions the candidate outside a tc-gate command.
     TouchesCandidate(String),
     /// A workflow with an untrusted trigger opts into writing the cache.
     CacheWriteOnUntrustedTrigger,
@@ -176,6 +188,9 @@ enum Violation {
     /// A job outside the gate and approve workflows can write issues or pull requests, and its
     /// workflow has a `pull_request*` or [`COMMENT_TRIGGERS`] trigger.
     ThreadWriteOnPrTrigger(String),
+    /// A BASE job of the gate or approve workflow installs the toolchain without a preceding
+    /// [`TOOLCHAIN_CHECK`] step.
+    UncheckedToolchain(String),
 }
 
 fn workspace() -> PathBuf {
@@ -435,6 +450,18 @@ fn lint_job(ctx: &JobCtx<'_>, out: &mut Vec<Violation>) {
     if ctx.file != GATE && !listed && can_write_scope(ctx.workflow, job, Some("statuses")) {
         ctx.flag(out, Violation::StatusesOutsideGate);
     }
+    if [GATE, APPROVE].contains(&ctx.file) && !GATE_PR_CODE_JOBS.contains(&ctx.name) {
+        let runs: Vec<&str> = steps(job)
+            .iter()
+            .filter_map(|s| s["run"].as_str())
+            .collect();
+        let install = runs
+            .iter()
+            .position(|run| run.starts_with("rustup toolchain install"));
+        if install.is_some_and(|at| !runs[..at].contains(&TOOLCHAIN_CHECK)) {
+            ctx.flag(out, Violation::UncheckedToolchain);
+        }
+    }
     let pr_triggered = triggers(ctx.workflow)
         .iter()
         .any(|t| t.starts_with("pull_request") || COMMENT_TRIGGERS.contains(t));
@@ -521,10 +548,11 @@ fn lint_step(
         ctx.flag(out, Violation::BuildAfterDownload);
     }
     if ctx.allowlisted() {
-        if !allowed_command(run) {
+        let coverage = ctx.file == GATE && ctx.name == COVERAGE_JOB && run == COVERAGE_COMMAND;
+        if !coverage && !allowed_command(run) {
             ctx.flag(out, Violation::UnlistedCommand);
         }
-        if !run.starts_with("target/debug/xtask ") && run.contains("candidate") {
+        if !run.starts_with("target/debug/tc-gate ") && run.contains("candidate") {
             ctx.flag(out, Violation::TouchesCandidate);
         }
     }
@@ -915,7 +943,7 @@ fn lint_gate_finds_planted_download_violations() {
                 GATE,
                 "collect",
                 "      - name: Run the candidate",
-                "      - run: cargo build --locked --package xtask\n      - name: Run the candidate",
+                "      - run: cargo build --locked --package tc-gate\n      - name: Run the candidate",
             ),
             vec![Violation::BuildAfterDownload(name("collect"))],
         ),
@@ -1118,9 +1146,9 @@ fn lint_gate_finds_planted_environment_and_head_checkout_violations() {
             planted_in(
                 GATE,
                 "collect",
-                "      - name: Build xtask\n",
+                "      - name: Build tc-gate\n",
                 &format!(
-                    "{fetch}      - run: git checkout FETCH_HEAD\n      - name: Build xtask\n"
+                    "{fetch}      - run: git checkout FETCH_HEAD\n      - name: Build tc-gate\n"
                 ),
             ),
             vec![
@@ -1137,6 +1165,24 @@ fn lint_gate_finds_planted_environment_and_head_checkout_violations() {
                 "      - run: git worktree add ../head \"$HEAD_SHA\"\n      - name: Measure line coverage\n",
             ),
             vec![Violation::UnlistedCommand(name("coverage-base"))],
+        ),
+        (
+            "a toolchain install before the legacy toolchain check",
+            planted_in(
+                GATE,
+                "evaluate",
+                "        run: test ! -e rust-toolchain\n",
+                "        run: echo skipped\n",
+            ),
+            vec![
+                Violation::UncheckedToolchain(name("evaluate")),
+                Violation::UnlistedCommand(name("evaluate")),
+            ],
+        ),
+        (
+            "the coverage measurement outside coverage-base",
+            plant_step("evaluate", &format!("      - run: {COVERAGE_COMMAND}\n")),
+            vec![Violation::UnlistedCommand(name("evaluate"))],
         ),
     ]);
 }
