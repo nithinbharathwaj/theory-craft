@@ -18,7 +18,11 @@ fn tc_eval_answers_every_item_through_the_session_in_one_process_reading_inputs_
         input: "items/x.json".to_owned(),
         data: None,
     };
-    let requests = [request("a", "selftest"), request("b", "l4-oracle")];
+    let requests = [
+        request("a", "selftest"),
+        request("b", "l4-oracle"),
+        request("c", "l4-parser"),
+    ];
     let mut spawns = 0;
     let launch = |_| {
         spawns += 1;
@@ -40,7 +44,8 @@ fn tc_eval_answers_every_item_through_the_session_in_one_process_reading_inputs_
         outcomes,
         [
             ("a", &error("input unreadable")),
-            ("b", &error("unsupported kind")),
+            ("b", &error("no data directory")),
+            ("c", &error("unsupported kind")),
         ]
     );
     assert_eq!(spawns, 1);
