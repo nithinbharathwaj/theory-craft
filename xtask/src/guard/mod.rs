@@ -264,7 +264,7 @@ pub fn run(root: &Path, args: &[&str]) -> Result<()> {
 
 /// [`run`], reading the approvals on the head through `api`, and only when a protected path
 /// changed.
-fn check(api: &impl Api, root: &Path, args: &[&str]) -> Result<()> {
+pub(crate) fn check(api: &impl Api, root: &Path, args: &[&str]) -> Result<()> {
     let flags = Flags::parse(args, &["base", "head", "repository", "pr"])?;
     let base = git::commit(root, flags.get("base")?)?;
     let head = git::commit(root, flags.get("head")?)?;
