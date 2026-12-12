@@ -1235,6 +1235,7 @@ dependencies = [
 name = "tc-cli"
 version = "0.0.0"
 dependencies = [
+ "insta",
  "serde",
  "serde_json",
  "tc-build",
@@ -1243,6 +1244,8 @@ dependencies = [
  "tc-data",
  "tc-engine",
  "tc-modparser",
+ "tempfile",
+ "thiserror",
  "toml",
 ]
 
