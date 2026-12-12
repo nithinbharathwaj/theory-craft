@@ -25,6 +25,18 @@ fixtures = [
   "tree-evasion-ranger-l50", "tree-life-witch-l90", "tree-orphan-notable-warrior-l50",
   "tree-orphan-witch-l50", "tree-resist-sorceress-l90", "tree-unlock-constraint-witch-l50",
   "tree-weapon-set-orphan-witch-l50", "tree-weapon-set-second-prune-witch-l50",
+  "empty-druid-oracle-l1", "empty-druid-shaman-l1",
+  "empty-huntress-amazon-l1", "empty-huntress-ritualist-l1",
+  "empty-huntress-spirit-walker-l1", "empty-mercenary-gemling-legionnaire-l1",
+  "empty-mercenary-tactician-l1", "empty-mercenary-witchhunter-l1",
+  "empty-monk-acolyte-of-chayula-l1", "empty-monk-invoker-l1",
+  "empty-monk-martial-artist-l1", "empty-ranger-deadeye-l1",
+  "empty-ranger-pathfinder-l1", "empty-sorceress-chronomancer-l1",
+  "empty-sorceress-disciple-of-varashta-l1", "empty-sorceress-stormweaver-l1",
+  "empty-warrior-smith-of-kitava-l1", "empty-warrior-titan-l1",
+  "empty-warrior-warbringer-l1", "empty-witch-abyssal-lich-l1",
+  "empty-witch-blood-mage-l1", "empty-witch-infernalist-l1",
+  "empty-witch-lich-l1",
 ]
 actors = ["player"]
 keys = []
