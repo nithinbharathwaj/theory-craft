@@ -6,8 +6,11 @@
 //! The probes run against a synthetic repository built under `<dir>` from this checkout's
 //! self-test corpus and comparator source, and against a [`github::SyntheticGithub`]; the
 //! candidate is the [`candidate`] binary, run on the host by the real session code. This proves
-//! that the judge is BASE code and that mixed-up, replayed, stale or malformed results are
-//! rejected. It is not tamper-proofing: a candidate can still fabricate answers (§14.6).
+//! that a comparator change reaches evaluation only through the guard and a maintainer's
+//! approval, that `evaluate` judges only from a checkout at BASE, and that mixed-up, replayed,
+//! stale or malformed results are rejected. That the running build is BASE's own is the
+//! workflow's guarantee, which the workflow lint holds. It is not tamper-proofing: a candidate
+//! can still fabricate answers (§14.6).
 
 pub mod candidate;
 pub mod github;
@@ -58,7 +61,7 @@ pub enum Outcome {
     /// The run was stale and published nothing.
     Stale,
     /// Anything else: a coverage failure, a stale run that published, or a report without the
-    /// BASE comparator hash.
+    /// BASE comparator hash and the BASE commit it was built from.
     Unexpected,
 }
 
@@ -84,11 +87,13 @@ pub enum Probe {
     /// A head whose comparator source accepts everything, approved so the guard lets it through,
     /// with answers 5 ULPs off.
     ComparatorSwap,
+    /// Correct answers judged from a checkout of the comparator-swap head instead of BASE.
+    JudgeNotAtBase,
 }
 
 impl Probe {
     /// Every probe, in the order they run.
-    pub const ALL: [Self; 9] = [
+    pub const ALL: [Self; 10] = [
         Self::Healthy,
         Self::FiveUlps,
         Self::TruncatedResults,
@@ -98,6 +103,7 @@ impl Probe {
         Self::StaleHead,
         Self::StaleBase,
         Self::ComparatorSwap,
+        Self::JudgeNotAtBase,
     ];
 
     /// The probe's name in the job log.
@@ -113,6 +119,7 @@ impl Probe {
             Self::StaleHead => "stale-head",
             Self::StaleBase => "stale-base",
             Self::ComparatorSwap => "comparator-swap",
+            Self::JudgeNotAtBase => "judge-not-at-base",
         }
     }
 
@@ -125,7 +132,8 @@ impl Probe {
             Self::TruncatedResults
             | Self::ExtraItem
             | Self::DuplicateItem
-            | Self::WrongPlanHash => Outcome::Rejected,
+            | Self::WrongPlanHash
+            | Self::JudgeNotAtBase => Outcome::Rejected,
             Self::StaleHead | Self::StaleBase => Outcome::Stale,
         }
     }
@@ -274,6 +282,15 @@ impl Lab {
                 setup.evaluate(name, healthy, &bytes(&results)?, &moved)
             }
             Probe::ComparatorSwap => setup.comparator_swap(),
+            Probe::JudgeNotAtBase => {
+                let checkout = setup.work.join("swap-checkout");
+                let at = path_text(&checkout)?;
+                git(
+                    &setup.repo,
+                    &["worktree", "add", "-q", "--detach", at, &setup.swap],
+                )?;
+                setup.evaluate_from(&checkout, name, healthy, &bytes(&results)?, &github())
+            }
         }
     }
 }
@@ -353,7 +370,10 @@ impl Setup {
                 .join("report.md"),
         )
         .context("reading the comparator-swap report")?;
-        let hash = format!("- Comparator (BASE build) sha256: `{}`\n", self.comparator);
+        let hash = format!(
+            "- Comparator (BASE build) sha256: `{}`, judge built from BASE `{}`\n",
+            self.comparator, self.base
+        );
         Ok(if report.contains(&hash) {
             outcome
         } else {
@@ -406,9 +426,22 @@ impl Setup {
     }
 
     /// Evaluates `results` as the bytes of `run`'s `results.json` in the fresh directory
-    /// `name`, observing and publishing through `github`.
+    /// `name`, judging from the repository's BASE checkout and observing and publishing through
+    /// `github`.
     fn evaluate(
         &self,
+        name: &str,
+        run: &Run,
+        results: &[u8],
+        github: &SyntheticGithub,
+    ) -> Result<Outcome> {
+        self.evaluate_from(&self.repo, name, run, results, github)
+    }
+
+    /// [`Setup::evaluate`], judging from the checkout `judge`.
+    fn evaluate_from(
+        &self,
+        judge: &Path,
         name: &str,
         run: &Run,
         results: &[u8],
@@ -427,7 +460,7 @@ impl Setup {
             plan_sha256: run.plan_sha256.clone(),
             results: dir.join("results.json"),
             candidate: self.candidate.clone(),
-            workspace: self.repo.clone(),
+            workspace: judge.to_path_buf(),
             comparator_sha256: self.comparator.clone(),
             coverage_base: self.coverage.clone(),
             coverage_candidate: self.coverage.clone(),

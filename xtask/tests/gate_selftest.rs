@@ -31,7 +31,7 @@ fn gate_selftest_every_probe_ends_as_expected() {
         assert!(stdout.contains(&line), "{line}{stdout}");
     }
     assert!(
-        stdout.ends_with("gate-selftest: all 9 probes ended as expected\n"),
+        stdout.ends_with("gate-selftest: all 10 probes ended as expected\n"),
         "{stdout}"
     );
 }

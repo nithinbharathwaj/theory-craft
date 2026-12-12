@@ -423,7 +423,7 @@ all in place.
   3 runs cover 3 checkout paths. A listed output that is missing, or a directory with no files,
   now fails the run.
 
-### M0-19 · Gate bootstrap: positive corpus and `gate-selftest` probes
+### M0-19 · Gate bootstrap: positive corpus and `gate-selftest` probes · **Done** (#TBD)
 
 - **Deps:** impl M0-03, M0-08, M0-21. **Size:** M.
 - **Scope:**
@@ -439,8 +439,10 @@ all in place.
   - a healthy test PR gets `crosscheck/gate` = success;
   - `gate-selftest` is green, and turning any probe's expected outcome around makes it red;
   - the comparator-swap probe's report shows the BASE comparator hash.
-- **What this proves:** that the judge is BASE code and that mixed-up, replayed, stale or malformed
-  results are rejected. It is **not** tamper-proofing: the candidate is PR code and can still
+- **What this proves:** that a comparator change reaches evaluation only through the guard and an
+  approval, that `evaluate` judges only from a checkout at BASE, and that mixed-up, replayed, stale
+  or malformed results are rejected. That the running build is BASE's own is held by the workflow
+  lint. It is **not** tamper-proofing: the candidate is PR code and can still
   fabricate answers inside its sandbox. That residual limit is covered by mandatory code review
   (design note §14.6).
 
