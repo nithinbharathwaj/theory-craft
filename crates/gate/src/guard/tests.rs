@@ -1,4 +1,4 @@
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::os::unix::fs::symlink;
 
 use super::*;
@@ -398,7 +398,8 @@ fn linked_crates(root: &Path) -> Vec<Linked> {
     let cargo = std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into());
     let out = std::process::Command::new(cargo)
         .current_dir(root)
-        .args(["metadata", "--format-version", "1", "--locked", "--offline"])
+        .args(["metadata", "--format-version", "1", "--no-deps"])
+        .args(["--locked", "--offline"])
         .output()
         .unwrap();
     assert!(
@@ -415,30 +416,26 @@ fn linked_crates(root: &Path) -> Vec<Linked> {
             .unwrap()
             .to_owned()
     };
-    let members: BTreeSet<&str> = meta["workspace_members"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|id| id.as_str().unwrap())
-        .collect();
     let packages = meta["packages"].as_array().unwrap();
-    let gate = packages.iter().find(|p| p["name"] == "tc-gate").unwrap()["id"]
-        .as_str()
-        .unwrap();
-    let nodes = meta["resolve"]["nodes"].as_array().unwrap();
-    let mut linked = BTreeSet::from([gate]);
+    let by_dir: BTreeMap<String, &serde_json::Value> = packages
+        .iter()
+        .map(|p| {
+            let manifest = p["manifest_path"].as_str().unwrap();
+            let dir = manifest.strip_suffix("/Cargo.toml").unwrap().to_owned();
+            (dir, p)
+        })
+        .collect();
+    let gate = packages.iter().find(|p| p["name"] == "tc-gate").unwrap();
+    let id = |p: &serde_json::Value| p["id"].as_str().unwrap().to_owned();
+    let mut linked = BTreeSet::from([id(gate)]);
     let mut todo = vec![gate];
-    while let Some(id) = todo.pop() {
-        let node = nodes.iter().find(|n| n["id"] == id).unwrap();
-        for dep in node["deps"].as_array().unwrap() {
-            let built = dep["dep_kinds"]
-                .as_array()
-                .unwrap()
-                .iter()
-                .any(|k| k["kind"] != "dev");
-            let pkg = dep["pkg"].as_str().unwrap();
-            if built && members.contains(pkg) && linked.insert(pkg) {
-                todo.push(pkg);
+    while let Some(package) = todo.pop() {
+        for dep in package["dependencies"].as_array().unwrap() {
+            let path = dep["path"].as_str().filter(|_| dep["kind"] != "dev");
+            if let Some(&member) = path.and_then(|path| by_dir.get(path))
+                && linked.insert(id(member))
+            {
+                todo.push(member);
             }
         }
     }
