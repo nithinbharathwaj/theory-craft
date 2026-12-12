@@ -272,8 +272,8 @@ enum Violation {
     PagesArtGuard,
     /// The Pages `build` job's upload `path` is not [`PAGES_DIST`].
     PagesUploadPath,
-    /// The Pages `smoke` job does not need `deploy`, can fail without failing the run, or has no
-    /// [`PAGES_SMOKE`] step, or one with an `if:`, `continue-on-error` or another environment
+    /// The Pages `smoke` job does not need `deploy`, has an `if:`, can fail without failing the
+    /// run, or has no [`PAGES_SMOKE`] step, or one with an `if:`, `continue-on-error` or another environment
     /// than [`PAGES_SMOKE_ENV`].
     PagesSmoke,
     /// A workflow with a `pull_request*` trigger has a job that can write contents.
@@ -873,8 +873,8 @@ fn lint_pages_build(build: &Yaml, out: &mut Vec<Violation>) {
     }
 }
 
-/// The Pages `smoke` job runs after `deploy` and fails the run when the deployed site fails
-/// [`PAGES_SMOKE`].
+/// The Pages `smoke` job runs whenever `deploy` succeeds and fails the run when the deployed site
+/// fails [`PAGES_SMOKE`].
 fn lint_pages_smoke(smoke: &Yaml, out: &mut Vec<Violation>) {
     let needs = &smoke["needs"];
     let needs_deploy = needs.as_str() == Some("deploy")
@@ -892,7 +892,7 @@ fn lint_pages_smoke(smoke: &Yaml, out: &mut Vec<Violation>) {
                     .iter()
                     .all(|(key, value)| step["env"][*key].as_str() == Some(value))
         });
-    if !needs_deploy || !smoke["continue-on-error"].is_badvalue() || !smoked {
+    if !needs_deploy || !unconditional(smoke) || !smoked {
         out.push(Violation::PagesSmoke);
     }
 }
@@ -1994,6 +1994,16 @@ fn lint_requires_the_pages_smoke_test_of_the_deployed_commit() {
                 "smoke",
                 "    needs: deploy\n",
                 "    needs: deploy\n    continue-on-error: true\n",
+            ),
+            vec![Violation::PagesSmoke],
+        ),
+        (
+            "a skipped smoke job",
+            planted_in(
+                PAGES,
+                "smoke",
+                "    needs: deploy\n",
+                "    needs: deploy\n    if: ${{ false }}\n",
             ),
             vec![Violation::PagesSmoke],
         ),
