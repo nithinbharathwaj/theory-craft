@@ -17,6 +17,8 @@ Thanks for helping. Start with [docs/PLAN.md](docs/PLAN.md) to find a task, and 
 4. To see class art, run `pnpm --dir apps/web art` once, before `pnpm dev` or `pnpm build`
    (restart a running dev server). It downloads the art from the pinned Path of Building commit
    into the gitignored `apps/web/public/art/`. It is a manual step: `pnpm build` does not run it.
+   If an old checkout has an untracked `apps/web/public/mock/`, delete it: it is no longer
+   gitignored and Vite would copy it into `dist`.
    The art is never committed (Art © Grinding Gear Games, not affiliated). Without it the app runs in [fallback mode](docs/design/ui/class-art.md#how-the-app-loads-it).
 5. Install Docker only if you work on the harness or live crosscheck. Everything else runs without it.
 

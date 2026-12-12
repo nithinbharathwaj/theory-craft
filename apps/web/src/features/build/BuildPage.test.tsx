@@ -80,7 +80,7 @@ function renderOverview({ build = NEW_BUILD, loading = false, art }: Setup = {})
       <BuildOverview
         build={build}
         result={loading ? undefined : build.result}
-        engine="mock"
+        engine="wasm"
         history={{}}
       />
     </MemoryRouter>
@@ -150,7 +150,7 @@ describe("BuildOverview", () => {
     expect(diagnostics).toHaveAttribute("id", "diagnostics");
     expect(diagnostics).toHaveTextContent("0 problems");
     expect(within(diagnostics).getByRole("heading", { name: "No problems found" })).toBeVisible();
-    expect(diagnostics).toHaveTextContent("Calculated in 3 ms · Mock engine");
+    expect(diagnostics).toHaveTextContent("Calculated in 3 ms · WASM engine");
     expect(within(diagnostics).queryByRole("button", { name: "View all" })).toBeNull();
   });
 

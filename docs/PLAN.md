@@ -904,6 +904,15 @@ M0-16 is independent.
   screen, with and without class art; a forced-colours pass.
 - **Status:** all 16 tasks merged, plus editing a new build's character.
 
+### M1-30 · Per-ascendancy level 1 fixtures
+
+- **Deps:** impl M0-10, M1-16; the fixtures inventory (M0-08). **Size:** S.
+- **Scope:** 23 fixtures `empty-<class>-<ascendancy>-l1` captured from PoB, written like
+  `empty-witch-l1.toml` with `ascendancy` set, and the inventory approval they need.
+- **Why:** only one fixture (`tree-orphan-notable-warrior-l50`) has an ascendancy, so ascendancy
+  resolution in setup is barely tested. The new-build e2e test compares against `empty-<class>-l1`
+  and so assumes ascendancy start nodes carry no stats; these fixtures check that.
+
 **Parallelism:**
 
 - M1-24 starts early.

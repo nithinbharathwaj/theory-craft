@@ -13,8 +13,7 @@ interface DiagnosticsTileProps {
 }
 
 function engineName(engine: EngineInfo["kind"] | undefined): string | undefined {
-  if (engine === undefined) return undefined;
-  return engine === "mock" ? "Mock engine" : "WASM engine";
+  return engine === undefined ? undefined : "WASM engine";
 }
 
 const TARGET = "#diagnostics";

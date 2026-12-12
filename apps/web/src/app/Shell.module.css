@@ -160,8 +160,3 @@
   gap: var(--tc-space-1);
   color: var(--tc-color-text-muted);
 }
-
-.mock {
-  color: var(--tc-color-status-warning);
-  font-weight: var(--tc-font-weight-semibold);
-}

@@ -76,7 +76,7 @@ export const CalcResultSchema = z.object({
 export type CalcResult = z.infer<typeof CalcResultSchema>;
 
 export const EngineInfoSchema = z.object({
-  kind: z.enum(["mock", "wasm"]),
+  kind: z.literal("wasm"),
   pobCommit: z.string(),
   treeVersion: z.string(),
 });
