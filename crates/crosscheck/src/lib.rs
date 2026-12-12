@@ -17,4 +17,4 @@ pub mod score;
 pub mod setup_mods;
 pub mod todo;
 
-pub use tc_judge::{Error, Mismatch, baseline, compare, driver, inventory, records, tolerance};
+pub use tc_judge::{Error, Mismatch, baseline, compare, driver, inventory, l4, records, tolerance};

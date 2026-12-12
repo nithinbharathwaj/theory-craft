@@ -1237,10 +1237,13 @@ version = "0.0.0"
 dependencies = [
  "serde",
  "serde_json",
+ "tc-build",
  "tc-core",
  "tc-crosscheck",
  "tc-data",
+ "tc-engine",
  "tc-modparser",
+ "toml",
 ]
 
 [[package]]

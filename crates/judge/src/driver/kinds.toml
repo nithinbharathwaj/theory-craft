@@ -1,6 +1,7 @@
 # Eval kinds BASE's driver supports (docs/design/crosscheck.md §14.5). LOCKED.
 # The gate selects only items of these kinds. `selftest` (the positive self-test corpus) joined
 # with PLAN M0-19; `l0-numerics` (the numerics functions and operators) joins with M0-15,
-# `l0-helpers` (the Common.lua helpers) with M1-05, `l0-moddb` (the ModDB records) with M1-09.
+# `l0-helpers` (the Common.lua helpers) with M1-05, `l0-moddb` (the ModDB records) with M1-09,
+# `l4-oracle` (the L4 scenario fixtures' setup mods and outputs) with M1-21.
 schema = "kinds.v1"
-kinds = ["selftest", "l0-numerics", "l0-helpers", "l0-moddb"]
+kinds = ["selftest", "l0-numerics", "l0-helpers", "l0-moddb", "l4-oracle"]
