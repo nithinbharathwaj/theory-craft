@@ -4,6 +4,10 @@
 //! BASE is `github.sha`, the commit whose code is running, so the identity's base must be the
 //! checked-out commit, with no change against it after the build. The PR head is only ever read
 //! as git objects.
+//!
+//! [`l4_items`] and [`stage_run`] lay out the L4 fixtures of a selection (§9.6): each run's
+//! fixtures under `inputs/<run>/l4/<id>/build.xml`, with the run's game data under
+//! `inputs/<run>/data/`.
 
 use std::fs;
 use std::path::Path;
@@ -11,10 +15,13 @@ use std::path::Path;
 use anyhow::{Context, Result, ensure};
 use tc_judge::driver::identity::RunIdentity;
 use tc_judge::driver::kinds::Kinds;
-use tc_judge::driver::plan::{Plan, PlanSchema};
-use tc_judge::driver::sha256_hex;
+use tc_judge::driver::plan::{Plan, PlanItem, PlanSchema, RunName, StagedFile};
+use tc_judge::driver::{check_rel_path, sha256_hex};
+use tc_judge::inventory::{ItemRef, Selection};
+use tc_judge::l4;
 
 use super::corpus::{self, Corpus};
+use super::side::{Files, Side};
 use super::{LEGACY_TOOLCHAIN, has_legacy_toolchain};
 use crate::flags::Flags;
 use crate::git;
@@ -82,6 +89,7 @@ pub fn write_plan(root: &Path, identity: RunIdentity, out: &Path) -> Result<Stri
         identity,
         items,
         files,
+        proposed: None,
     };
     let bytes = serde_json::to_vec_pretty(&plan).context("serialising plan.json")?;
     Plan::parse(&bytes).context("the written plan does not validate")?;
@@ -89,11 +97,97 @@ pub fn write_plan(root: &Path, identity: RunIdentity, out: &Path) -> Result<Stri
     Ok(sha256_hex(&bytes))
 }
 
+/// The word a run is written as in item ids and staged paths.
+fn run_word(run: RunName) -> &'static str {
+    match run {
+        RunName::Regression => "regression",
+        RunName::Proposed => "proposed",
+    }
+}
+
+/// The L4 plan items of `selection`, each with its fixture, in run order and then item order:
+/// item `<run>-<n>` reads `<run>/l4/<id>/build.xml` with the game data in `<run>/data`.
+#[must_use]
+pub fn l4_items(selection: &Selection) -> Vec<(PlanItem, ItemRef)> {
+    let runs: [(RunName, &[ItemRef]); 2] = match selection {
+        Selection::Once(items) => [(RunName::Regression, items), (RunName::Proposed, &[])],
+        Selection::Twice {
+            regression,
+            proposed,
+        } => [
+            (RunName::Regression, regression),
+            (RunName::Proposed, proposed),
+        ],
+    };
+    runs.into_iter()
+        .flat_map(|(run, refs)| {
+            let word = run_word(run);
+            refs.iter().enumerate().map(move |(n, item)| {
+                let planned = PlanItem {
+                    id: format!("{word}-{n}"),
+                    run,
+                    kind: l4::KIND.to_owned(),
+                    input: format!("{word}/l4/{}/build.xml", item.id),
+                    data: Some(format!("{word}/data")),
+                };
+                (planned, item.clone())
+            })
+        })
+        .collect()
+}
+
+/// Stages the inputs of `run`'s items among `planned` under `inputs`: each fixture's
+/// `build.xml` from `side`, and the game data `data` once, if the run has an item.
+pub fn stage_run(
+    inputs: &Path,
+    run: RunName,
+    side: &Side,
+    data: &Files,
+    planned: &[(PlanItem, ItemRef)],
+) -> Result<Vec<StagedFile>> {
+    let mut staged = Vec::new();
+    let mut items = planned
+        .iter()
+        .filter(|(item, _)| item.run == run)
+        .peekable();
+    if items.peek().is_none() {
+        return Ok(staged);
+    }
+    let word = run_word(run);
+    for (path, bytes) in data {
+        staged.push(stage_file(inputs, &format!("{word}/data/{path}"), bytes)?);
+    }
+    for (item, fixture) in items {
+        staged.push(stage_file(
+            inputs,
+            &item.input,
+            side.build_xml(&fixture.id)?,
+        )?);
+    }
+    Ok(staged)
+}
+
+/// Writes `bytes` to `inputs/<path>`, a path the plan validates.
+fn stage_file(inputs: &Path, path: &str, bytes: &[u8]) -> Result<StagedFile> {
+    check_rel_path("staged path", path)?;
+    let to = inputs.join(path);
+    if let Some(parent) = to.parent() {
+        fs::create_dir_all(parent).with_context(|| format!("creating {}", parent.display()))?;
+    }
+    fs::write(&to, bytes).with_context(|| format!("staging {path}"))?;
+    Ok(StagedFile {
+        path: path.to_owned(),
+        sha256: sha256_hex(bytes),
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::gate::corpus::tests::corpus_files;
+    use crate::gate::side::tests::l4_files;
     use crate::git::tests::{Scratch, commit_files, git, repo, scratch};
+    use tc_judge::driver::plan::StagedFile;
 
     fn identity(head_sha: &str, base_sha: &str) -> RunIdentity {
         RunIdentity {
@@ -145,6 +239,89 @@ mod tests {
         assert_eq!((plan.items, plan.files), (items, files));
         let staged = fs::read(out.join("inputs/selftest/single.json")).unwrap();
         assert_eq!(staged, b"{\"terms\":[2.5]}\n");
+    }
+
+    /// Stages `run` of `selection` from the L4 side of [`l4_files`] at `commit`.
+    fn stage(name: &str, selection: &Selection, run: RunName) -> (Scratch, Vec<StagedFile>) {
+        let files = l4_files();
+        let files: Vec<(&str, &str)> = files
+            .iter()
+            .map(|(p, t)| (p.as_str(), t.as_str()))
+            .collect();
+        let (dir, sha) = repo(name, &files);
+        let (side, data) = Side::read(dir.path(), &sha).unwrap();
+        let out = scratch(&format!("{name}-out"));
+        let staged = stage_run(out.path(), run, &side, &data, &l4_items(selection)).unwrap();
+        (out, staged)
+    }
+
+    fn fixture(id: &str) -> ItemRef {
+        ItemRef {
+            level: tc_judge::records::Level::L4,
+            id: id.parse().unwrap(),
+        }
+    }
+
+    #[test]
+    fn l4_items_numbers_each_run_and_names_its_input_and_data() {
+        let twice = Selection::Twice {
+            regression: vec![fixture("a"), fixture("b")],
+            proposed: vec![fixture("a")],
+        };
+        let items: Vec<(String, RunName, String, Option<String>)> = l4_items(&twice)
+            .into_iter()
+            .map(|(i, _)| (i.id, i.run, i.input, i.data))
+            .collect();
+        let item = |id: &str, run, input: &str, data: &str| {
+            (id.to_owned(), run, input.to_owned(), Some(data.to_owned()))
+        };
+        assert_eq!(
+            items,
+            [
+                item(
+                    "regression-0",
+                    RunName::Regression,
+                    "regression/l4/a/build.xml",
+                    "regression/data"
+                ),
+                item(
+                    "regression-1",
+                    RunName::Regression,
+                    "regression/l4/b/build.xml",
+                    "regression/data"
+                ),
+                item(
+                    "proposed-0",
+                    RunName::Proposed,
+                    "proposed/l4/a/build.xml",
+                    "proposed/data"
+                ),
+            ]
+        );
+        let once = l4_items(&Selection::Once(vec![fixture("a")]));
+        assert_eq!(once.len(), 1);
+        assert_eq!(once[0].0.run, RunName::Regression);
+    }
+
+    #[test]
+    fn stage_run_writes_the_inputs_and_game_data_but_no_golden() {
+        let selection = Selection::Once(vec![fixture("a")]);
+        let (out, staged) = stage("stage-run", &selection, RunName::Regression);
+        let paths: Vec<&str> = staged.iter().map(|f| f.path.as_str()).collect();
+        assert_eq!(
+            paths,
+            [
+                "regression/data/manifest.json",
+                "regression/data/x.1.json",
+                "regression/l4/a/build.xml"
+            ]
+        );
+        for file in &staged {
+            let bytes = fs::read(out.path().join(&file.path)).unwrap();
+            assert_eq!(sha256_hex(&bytes), file.sha256, "{}", file.path);
+        }
+        let (_, none) = stage("stage-run-none", &selection, RunName::Proposed);
+        assert!(none.is_empty());
     }
 
     #[test]

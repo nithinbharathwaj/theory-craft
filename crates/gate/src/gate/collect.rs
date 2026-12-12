@@ -187,6 +187,7 @@ pub(crate) mod tests {
                 path: "items/x.json".to_owned(),
                 sha256: sha256_hex(b"{}"),
             }],
+            proposed: None,
         }
     }
 

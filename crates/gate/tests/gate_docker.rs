@@ -79,6 +79,7 @@ fn collect_runs_tc_in_the_sandbox_on_the_staged_selftest_input() {
             path: "items/x.json".to_owned(),
             sha256: sha256_hex(INPUT),
         }],
+        proposed: None,
     };
     let bytes = serde_json::to_vec(&plan).unwrap();
     fs::write(dir.join("plan.json"), &bytes).unwrap();
