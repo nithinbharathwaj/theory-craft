@@ -1,5 +1,5 @@
 import { ChevronDown } from "lucide-react";
-import { type KeyboardEvent, useEffect, useId, useRef, useState } from "react";
+import { type KeyboardEvent, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 
 import { Button } from "./Button.tsx";
 import { cx } from "./cx.ts";
@@ -55,7 +55,7 @@ export function Menu({ label, disabled, content, onOpen, onSelect }: MenuProps) 
     menuItems(menu.current)[index]?.focus();
   };
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!open) return;
     (menuItems(menu.current)[0] ?? menu.current)?.focus();
   }, [open, items.length]);

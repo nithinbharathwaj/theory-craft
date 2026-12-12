@@ -123,6 +123,18 @@ describe("ImportPage", () => {
     expect(builds).toEqual([{ format: "code", text: "eJxS" }]);
   });
 
+  it("focuses the first example once the examples load", async () => {
+    const samples = [
+      { id: "witch", label: "Witch example", code: "eJxS", className: "Witch", level: 50 },
+    ];
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(Response.json(samples));
+    renderImportPage(fakeEngine());
+
+    fireEvent.click(screen.getByRole("button", { name: "Try an example" }));
+
+    expect(await screen.findByRole("menuitem", { name: "Witch example" })).toHaveFocus();
+  });
+
   it.each([
     ["has loaded", true, ["Decoding", "Reading build", "Calculating"]],
     ["is still loading", false, ["Loading engine"]],
