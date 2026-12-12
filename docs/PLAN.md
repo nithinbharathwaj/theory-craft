@@ -805,7 +805,7 @@ M0-16 is independent.
   - a test PR adding a fixture with an inventory approval on its head SHA shows it under inventory
     changes, and its committed baseline must match the `proposed` run.
 
-### M1-22 · `tc-cli`
+### M1-22 · `tc-cli` · **Done** (#236, #237)
 
 - **Deps:** impl M1-21. **Size:** S.
 - **Scope:** `tc calc <xml|code|fixture-id>` and `tc diff <fixture-id>`, which shows the first
