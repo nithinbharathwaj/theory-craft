@@ -6,6 +6,7 @@
 use tc_modparser as _;
 
 pub mod calc;
+pub mod diff;
 mod error;
 pub mod eval;
 pub mod l4;

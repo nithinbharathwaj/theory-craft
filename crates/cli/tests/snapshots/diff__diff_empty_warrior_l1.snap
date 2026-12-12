@@ -1,0 +1,6 @@
+---
+source: crates/cli/tests/diff.rs
+expression: stdout(&out)
+---
+fixture empty-warrior-l1: 109 records pass, 0 do not
+first divergence: none
