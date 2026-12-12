@@ -2346,8 +2346,8 @@ Approvals are commit statuses, not labels, so they bind to an exact SHA.
   file, a swap head), and
   serves a synthetic GitHub in memory, so no probe touches the network. The candidate is the
   `probe_candidate` binary, which answers BASE's expected outputs, skewed by a given number of
-  ULPs. For L4 items it answers as `--l4 <answers>` says (`healthy`, `flip`, `skewed`,
-  `proposed-off` or `goldens`) from the staged inputs at `--inputs <dir>`. `collect` runs on the host through the real session code; the real sandbox is exercised
+  ULPs. For L4 items it answers as `--l4 <answers>` says (`healthy`, `flip`, `proposed-off`,
+  `proposed-skewed` or `goldens`) from the staged inputs at `--inputs <dir>`. `collect` runs on the host through the real session code; the real sandbox is exercised
   by `gate_docker`, which the nightly and manual runs also run. It drives the same
   `guard`/`plan`/`collect`/`evaluate` code over a **healthy control**, correct answers on the
   plain head that must pass, and controlled probes whose expected outcome is **rejected**:
@@ -2366,17 +2366,23 @@ Approvals are commit statuses, not labels, so they bind to an exact SHA.
   - **dirty-judge probe:** answers 5 ULPs off, evaluated from a BASE checkout whose comparator
     source was rewritten to accept everything, as a build script could → rejected.
 
-  Eight more probes cover the L4 ratchet, for 19 runs in all with the control. Each ends in a
-  gate failure unless noted:
+  Eight more probes cover the L4 ratchet, for 19 runs in all with the control. Each must end in
+  a gate failure with exactly the ratchet blockers listed, unless noted:
 
-  - **l4-flip:** an answer that turns a passing record into a failing one;
-  - **loose-tolerance:** a head that loosens the tolerance, without an inventory approval;
-  - **golden-edit:** a head that edits a golden to match the answers, without an approval;
-  - **stale-baseline:** a head whose committed baseline is not the `proposed` run's;
+  - **l4-flip:** an answer that turns a passing record into a failing one → stale baseline and
+    unapproved regressions;
+  - **loose-tolerance:** a head that loosens the tolerance, without an inventory approval. Its
+    answers are healthy in the `regression` run and 5 ULPs off, within the loosened tolerance,
+    in the `proposed` run → unapproved inventory changes only;
+  - **golden-edit:** a head that edits a golden, without an approval. Its answers match BASE's
+    golden in the `regression` run and the edited one in the `proposed` run → unapproved
+    inventory changes only;
+  - **stale-baseline:** a head whose committed baseline is not the `proposed` run's → stale
+    baseline;
   - **data-only:** a head that changes only the game data and commits the baseline the
-    `proposed` run moved to, without an approval;
+    `proposed` run moved to, without an approval → unapproved inventory changes only;
   - **golden-reader:** a candidate that answers from any `golden.json` among its staged inputs
-    finds none;
+    finds none → stale baseline and unapproved regressions;
   - **proposed-mismatch:** a `proposed.json` that is not the plan's → rejected;
   - **plan-mismatch:** a plan without the inventories' L4 items → rejected.
 
