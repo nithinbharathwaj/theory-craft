@@ -1,6 +1,6 @@
-//! `cargo xtask gate <plan | collect | evaluate | approve>`: the BASE-code jobs of the
-//! `crosscheck-gate` and `crosscheck-approve` workflows (docs/design/crosscheck.md §14.2, §14.3),
-//! built on the driver in `tc_crosscheck::driver`.
+//! `cargo xtask gate <plan | collect | evaluate | approve | selftest>`: the BASE-code jobs of the
+//! `crosscheck-gate`, `crosscheck-approve` and `gate-selftest` workflows
+//! (docs/design/crosscheck.md §14.2 to §14.4), built on the driver in `tc_crosscheck::driver`.
 //!
 //! Nothing here builds or executes PR code: PR files are read as data, and the candidate runs
 //! only inside the sandbox.
@@ -11,6 +11,7 @@ pub mod corpus;
 pub mod evaluate;
 pub mod github;
 pub mod plan;
+pub mod probes;
 pub mod report;
 
 use std::fs::OpenOptions;
@@ -21,7 +22,7 @@ use anyhow::{Context, Result, bail};
 use tc_crosscheck::driver::read_capped;
 
 const USAGE: &str =
-    "usage: cargo xtask gate <plan | collect | evaluate | approve> --<flag> <value>...";
+    "usage: cargo xtask gate <plan | collect | evaluate | approve | selftest> --<flag> <value>...";
 
 /// Runs the gate subcommand named by `args[0]` with the flags that follow.
 pub fn run(root: &Path, args: &[&str]) -> Result<()> {
@@ -30,6 +31,7 @@ pub fn run(root: &Path, args: &[&str]) -> Result<()> {
         ["collect", flags @ ..] => collect::run(flags),
         ["evaluate", flags @ ..] => evaluate::run(root, flags),
         ["approve", flags @ ..] => approval::run(flags),
+        ["selftest", flags @ ..] => probes::run(root, flags),
         _ => bail!("{USAGE}"),
     }
 }

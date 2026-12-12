@@ -142,11 +142,20 @@ impl Corpus {
         Ok((items, files))
     }
 
+    /// The expected output of item `id`, if the corpus holds it.
+    #[must_use]
+    pub fn expected(&self, id: &str) -> Option<&CanonValue> {
+        self.items
+            .iter()
+            .find(|item| item_id(&item.name) == id)
+            .map(|item| &item.expected)
+    }
+
     /// Holds `output`, the candidate's answer for item `id`, to the item's expected output: every
     /// expected key must be present and match within the self-test tolerance.
     #[must_use]
     pub fn judge(&self, id: &str, output: &serde_json::Value) -> Judged {
-        let Some(item) = self.items.iter().find(|item| item_id(&item.name) == id) else {
+        let Some(expected) = self.expected(id) else {
             return Judged::Fail("no such item in BASE's self-test corpus".to_owned());
         };
         let actual = serde_json::to_vec(output)
@@ -158,7 +167,7 @@ impl Corpus {
         let Ok(actual) = canon::flatten(&actual) else {
             return Judged::Fail("the output is not a table".to_owned());
         };
-        match self.compare(&item.expected, &actual) {
+        match self.compare(expected, &actual) {
             Ok(failed) if failed.is_empty() => Judged::Pass,
             Ok(failed) => Judged::Fail(failed.join(", ")),
             Err(reason) => Judged::Fail(reason),
