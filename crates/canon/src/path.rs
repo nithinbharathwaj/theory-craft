@@ -2,9 +2,9 @@
 
 use std::fmt;
 
+use crate::CanonKey;
 use crate::Error;
-use crate::canon::CanonKey;
-use crate::canon::flat::decode_path;
+use crate::flat::decode_path;
 
 /// A typed path: each table key on the way to a value, written as `/` and the encoded key, for
 /// example `/SkillDPS/#1/dps`. The empty path is the root.
@@ -28,20 +28,20 @@ impl TypedPath {
     /// path with at least one key.
     ///
     /// ```
-    /// use tc_core::canon::{CanonKey, IntKey, TypedPath};
+    /// use tc_canon::{CanonKey, IntKey, TypedPath};
     ///
     /// let path = TypedPath::default()
     ///     .join(&CanonKey::Str("a/b".into()))
     ///     .join(&CanonKey::Int(IntKey::try_from(1)?));
     /// assert_eq!(path.as_str(), "/a~1b/#1");
     /// assert_eq!(TypedPath::parse("/a~1b/#1")?, path);
-    /// # Ok::<(), tc_core::Error>(())
+    /// # Ok::<(), tc_canon::Error>(())
     /// ```
     ///
     /// # Errors
     ///
     /// [`Error::NonCanonical`] for the empty path, a missing leading `/`, a key the §3.2 encoder
-    /// never writes, or more keys than [`MAX_DEPTH`](crate::canon::MAX_DEPTH);
+    /// never writes, or more keys than [`MAX_DEPTH`](crate::MAX_DEPTH);
     /// [`Error::IntKeyOutOfRange`] for `#k` with `|k| > 2^53`.
     pub fn parse(path: &str) -> Result<Self, Error> {
         decode_path(path, 0)?;

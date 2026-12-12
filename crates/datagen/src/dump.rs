@@ -112,7 +112,7 @@ pub(crate) fn canonical(path: &str, line: usize, text: &[u8]) -> Result<CanonVal
     let value = canon::decode(text).map_err(|source| Error::NotCanon {
         path: path.to_owned(),
         line,
-        source,
+        source: source.into(),
     })?;
     if canon::encode(&value).as_bytes() != text {
         return Err(Error::NotCanonical {

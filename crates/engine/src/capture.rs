@@ -36,7 +36,7 @@ impl Capture {
         } = &self.instance;
         let output = match &self.output {
             CanonValue::Empty => canon::encode(&CanonValue::Empty),
-            table => canon::encode_flat(table).map_err(CalcError::Projection)?,
+            table => canon::encode_flat(table).map_err(|err| CalcError::Projection(err.into()))?,
         };
         let skill = skill.as_ref().map(|skill| skill.id().as_str());
         Ok(format!(

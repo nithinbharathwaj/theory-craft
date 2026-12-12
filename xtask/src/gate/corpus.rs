@@ -11,7 +11,7 @@ use std::path::Path;
 
 use anyhow::{Context, Result, bail, ensure};
 use serde::Deserialize;
-use tc_core::canon::{self, CanonValue, TypedPath};
+use tc_canon::{self as canon, CanonValue, TypedPath};
 use tc_crosscheck::compare::{Applicable, ClosedPrefixes, Scope, Verdict, compare};
 use tc_crosscheck::driver::plan::{PlanItem, RunName, StagedFile};
 use tc_crosscheck::driver::sha256_hex;

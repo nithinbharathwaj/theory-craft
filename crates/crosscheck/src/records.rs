@@ -10,7 +10,7 @@ use std::collections::BTreeMap;
 use std::fmt;
 use std::str::FromStr;
 
-use tc_core::canon::TypedPath;
+use tc_canon::TypedPath;
 
 use crate::Error;
 use crate::compare::Verdict;

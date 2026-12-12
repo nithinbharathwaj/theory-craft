@@ -44,7 +44,7 @@ fn assessment_flags_every_protected_pattern_and_nothing_beside_it() {
         "crates/crosscheck/src/records.rs",
         "crates/crosscheck/src/driver/kinds.toml",
         "crates/cli/src/eval.rs",
-        "crates/core/src/canon/flat.rs",
+        "crates/canon/src/flat.rs",
         "crates/core/src/lib.rs",
         "crates/core/src/error.rs",
         "crates/core/src/budget.rs",
@@ -673,7 +673,7 @@ fn every_file_the_gate_or_the_guard_reaches_is_protected() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
     let closure = judge_closure(&root, &linked_crates(&root));
     for reached in [
-        "crates/core/src/canon/flat.rs",
+        "crates/canon/src/flat.rs",
         "crates/core/src/error.rs",
         "xtask/src/coverage_check.rs",
     ] {

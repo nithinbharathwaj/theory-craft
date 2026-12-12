@@ -6,7 +6,7 @@
 //!
 //! ```
 //! use std::collections::BTreeMap;
-//! use tc_core::canon::{self, CanonKey, CanonValue, IntKey};
+//! use tc_canon::{self as canon, CanonKey, CanonValue, IntKey};
 //!
 //! let table = CanonValue::Object(BTreeMap::from([
 //!     (CanonKey::Int(IntKey::try_from(1)?), CanonValue::Number(0.1)),
@@ -18,7 +18,7 @@
 //!     r##"{"#1":0.10000000000000001,"a~1b":{"$t":"empty"},"~21":{"$f":"-0"}}"##,
 //! );
 //! assert_eq!(canon::decode(canon::encode(&table).as_bytes())?, table);
-//! # Ok::<(), tc_core::Error>(())
+//! # Ok::<(), tc_canon::Error>(())
 //! ```
 //!
 //! Decoding is correctly rounded, so every encoded number decodes to the double it came from.
@@ -30,7 +30,7 @@
 //!
 //! ```
 //! use std::collections::BTreeMap;
-//! use tc_core::canon::{self, CanonKey, CanonValue};
+//! use tc_canon::{self as canon, CanonKey, CanonValue};
 //!
 //! let dps = (CanonKey::Str("dps".into()), CanonValue::Number(2.5));
 //! let skill = CanonValue::Object(BTreeMap::from([dps]));
@@ -41,8 +41,10 @@
 //! let flat = canon::encode_flat(&table)?;
 //! assert_eq!(flat, r##"{"/SkillDPS/#1/dps":2.5,"/a~1b":{"$t":"empty"}}"##);
 //! assert_eq!(canon::decode_flat(flat.as_bytes())?, table);
-//! # Ok::<(), tc_core::Error>(())
+//! # Ok::<(), tc_canon::Error>(())
 //! ```
+
+#![forbid(unsafe_code)]
 
 mod decode;
 mod encode;
@@ -140,8 +142,41 @@ impl NonCanonicalKind {
     }
 }
 
+/// Why canon input or a canon value is rejected.
+///
+/// No variant carries input text.
+#[derive(Debug, thiserror::Error)]
+#[non_exhaustive]
+pub enum Error {
+    /// Canon input is not valid JSON. This includes invalid UTF-8, a number outside the `f64`
+    /// range and trailing data.
+    #[error("canon input is not valid JSON (line {line}, column {column})")]
+    CanonSyntax {
+        /// One-based line of the error.
+        line: usize,
+        /// One-based column of the error.
+        column: usize,
+    },
+    /// Canon input is valid JSON but breaks a rule of the canonical form.
+    #[error("canon input is not canonical at path \"{path}\": {problem}")]
+    NonCanonical {
+        /// Where the problem is: the value, or the table whose keys break the rule. It holds
+        /// table keys only, never other input values.
+        path: TypedPath,
+        /// The rule that is broken.
+        problem: NonCanonicalKind,
+    },
+    /// An integer table key is outside `[-2^53, 2^53]`.
+    #[error("integer table key is outside ±2^53")]
+    IntKeyOutOfRange,
+    /// The flattened form was given a root that is not a non-empty table. Crosscheck §3.4
+    /// requires a non-empty table at the root, so both directions fail closed.
+    #[error("flattened form needs a non-empty table at the root")]
+    FlatRoot,
+}
+
 /// Whether a table's keys are exactly `1..n` with `n ≥ 1`, which makes it an array (§3.3).
-pub(crate) fn is_sequence(table: &BTreeMap<CanonKey, CanonValue>) -> bool {
+pub fn is_sequence(table: &BTreeMap<CanonKey, CanonValue>) -> bool {
     !table.is_empty()
         && table
             .keys()
