@@ -14,18 +14,20 @@ use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result, bail, ensure};
 use sha2::{Digest, Sha256};
+use tc_judge::baseline::Blocker;
 use tc_judge::driver::identity::Observed;
 use tc_judge::driver::kinds::Kinds;
 use tc_judge::driver::plan::{PLAN_CAP, Plan};
 use tc_judge::driver::results::{Outcome, RESULTS_CAP, Results, verify};
 use tc_judge::driver::{excerpt, sha256_hex};
+use tc_judge::l4;
 
-use super::approval;
 use super::collect::CANDIDATE_CAP;
 use super::corpus::{self, Corpus};
 use super::github::{Api, GhCli, observe, post_status, upsert_comment};
 use super::report::{Judge, Scored, Status, Verdict, render};
 use super::{LEGACY_TOOLCHAIN, has_legacy_toolchain, read_file_capped};
+use super::{approval, ratchet};
 use crate::coverage_check::{self, Delta};
 use crate::flags::Flags;
 use crate::git;
@@ -164,31 +166,29 @@ pub fn evaluate(api: &impl Api, job: &Evaluate) -> Result<Decision> {
         from_base.clone()?;
         selects_something(&plan)?;
         let statuses = judge(job, &plan, &results)?;
-        Ok((results, statuses, coverage(job)?))
+        let ratchet = ratchet::evaluate(&job.workspace, &job.plan, &plan, &results)?;
+        Ok((results, statuses, ratchet, coverage(job)?))
     });
     let approvals = approvals.as_ref();
     let judged_by = Judge {
         sha256: &job.comparator_sha256,
         base: from_base.is_ok().then_some(identity.base_sha.as_str()),
     };
-    let (verdict, report) = match checked {
-        Ok((results, statuses, deltas)) => {
-            let verdict = score(&statuses, &deltas);
+    let (verdict, scored) = match &checked {
+        Ok((results, statuses, ratchet, deltas)) => {
+            let blockers = (ratchet.ratchet).blockers(&approvals.copied().unwrap_or_default());
             let scored = Scored {
                 plan: &plan,
                 candidate_sha256: &results.candidate_sha256,
-                statuses: &statuses,
-                deltas: &deltas,
+                statuses,
+                ratchet,
+                deltas,
             };
-            let report = render(identity, &verdict, approvals, &judged_by, Some(&scored));
-            (verdict, report)
+            (score(statuses, blockers, deltas), Some(scored))
         }
-        Err(reason) => {
-            let verdict = Verdict::Rejected(reason);
-            let report = render(identity, &verdict, approvals, &judged_by, None);
-            (verdict, report)
-        }
+        Err(reason) => (Verdict::Rejected(reason.clone()), None),
     };
+    let report = render(identity, &verdict, approvals, &judged_by, scored.as_ref());
     fs::write(&job.report, &report).context("writing report.md")?;
     post_status(
         api,
@@ -263,9 +263,10 @@ fn selects_something(plan: &Plan) -> Result<(), String> {
     }
 }
 
-/// Each planned item's status, in plan order: the candidate's `ERROR`, or the BASE comparator's
-/// judgement of its answer against BASE's expected output. An answer of a kind BASE holds no
-/// expected outputs for cannot pass. An unreadable corpus is a rejection reason, as an excerpt.
+/// Each planned item's status, in plan order, but the L4 items, which the ratchet scores: the
+/// candidate's `ERROR`, or the BASE comparator's judgement of its answer against BASE's expected
+/// output. An answer of a kind BASE holds no expected outputs for cannot pass. An unreadable
+/// corpus is a rejection reason, as an excerpt.
 fn judge(job: &Evaluate, plan: &Plan, results: &Results) -> Result<Vec<Status>, String> {
     let corpus = Corpus::load(&job.workspace)
         .map_err(|e| excerpt(&format!("BASE self-test corpus: {e:#}")))?;
@@ -283,21 +284,24 @@ fn judge(job: &Evaluate, plan: &Plan, results: &Results) -> Result<Vec<Status>, 
     Ok(plan
         .items
         .iter()
+        .filter(|item| item.kind != l4::KIND)
         .map(|item| status(&item.id, &item.kind))
         .collect())
 }
 
-/// Every item must pass; then the gate passes unless a floored crate's coverage dropped.
-fn score(statuses: &[Status], deltas: &[Delta]) -> Verdict {
+/// Every judged item must pass and the ratchet must have no blocker; then the gate passes unless
+/// a floored crate's coverage dropped.
+fn score(statuses: &[Status], blockers: Vec<Blocker>, deltas: &[Delta]) -> Verdict {
     let failed = statuses
         .iter()
         .filter(|status| **status != Status::Pass)
         .count();
     let dropped = deltas.iter().filter(|delta| delta.dropped()).count();
-    match (failed, dropped) {
-        (0, 0) => Verdict::Pass,
-        (0, dropped) => Verdict::CoverageDropped(dropped),
-        (failed, _) => Verdict::Fail(failed),
+    match (failed, blockers.is_empty(), dropped) {
+        (0, true, 0) => Verdict::Pass,
+        (0, true, dropped) => Verdict::CoverageDropped(dropped),
+        (0, false, _) => Verdict::Blocked(blockers),
+        (failed, _, _) => Verdict::Fail(failed),
     }
 }
 
@@ -334,7 +338,13 @@ mod tests {
     use crate::gate::corpus::tests::corpus_files;
     use crate::gate::corpus::tests::workspace;
     use crate::gate::github::tests::FakeApi;
+    use crate::gate::plan::write_plan;
+    use crate::gate::side::FIXTURES;
+    use crate::gate::side::Side;
+    use crate::gate::side::tests::{GOLDEN_JSON, MODS_JSON, l4_files};
     use crate::git::tests::{Scratch, commit_files, git, scratch};
+    use tc_judge::driver::identity::RunIdentity;
+    use tc_judge::driver::plan::RunName;
 
     const CANDIDATE: &[u8] = b"\x7fELF candidate";
 
@@ -376,6 +386,10 @@ mod tests {
             .collect();
         let mut plan = plan.clone();
         plan.identity.base_sha = commit_files(&ws, &files);
+        let (side, _) = Side::read(&ws, &plan.identity.base_sha).unwrap();
+        let proposed = side.to_proposed().unwrap();
+        fs::write(dir.join("proposed.json"), &proposed).unwrap();
+        plan.proposed = Some(sha256_hex(&proposed));
         let plan = &plan;
         let plan_bytes = serde_json::to_vec(plan).unwrap();
         let mut results = Results {
@@ -555,7 +569,9 @@ mod tests {
     /// away from zero.
     fn answer(results: &mut Results, skewed: &str, ulps: u64) {
         for item in &mut results.items {
-            let name = item.id.strip_prefix("selftest.").unwrap();
+            let Some(name) = item.id.strip_prefix("selftest.") else {
+                continue;
+            };
             let path = workspace().join(format!("{}/expected/{name}.json", corpus::DIR));
             let mut output: serde_json::Value =
                 serde_json::from_slice(&fs::read(path).unwrap()).unwrap();
@@ -750,6 +766,262 @@ mod tests {
         assert!(err.to_string().contains("the PR has moved"), "{err}");
         assert!(api.posts.borrow().is_empty());
         assert!(!job.report.exists());
+    }
+
+    const BASELINE: &str = "tests/crosscheck/baseline/oracle/L4.tsv";
+
+    /// The baseline of fixtures `ids`, each with `/Life` and `setup-mods` passing.
+    fn l4_baseline(ids: &[&str]) -> String {
+        let mut text = "mode\tlevel\titem\tactor\tassertion\tstatus\n".to_owned();
+        for id in ids {
+            for assertion in ["/Life", "setup-mods"] {
+                text.push_str(&format!("oracle\tL4\t{id}\tplayer\t{assertion}\tPASS\n"));
+            }
+        }
+        text
+    }
+
+    /// A gate run of PR 7 over a repository whose `main` holds the corpus, the L4 side of
+    /// [`l4_files`] and its baseline, and whose head commits `edits`: every self-test item is
+    /// answered right, and every L4 item with player `Life` = `life` and empty setup mods.
+    fn l4_job(name: &str, edits: &[(&str, String)], life: f64) -> (Scratch, Scratch, Evaluate) {
+        l4_job_with(name, edits, [life, life], |_| ())
+    }
+
+    /// [`l4_job`], with the written plan edited by `edit`.
+    fn l4_job_with(
+        name: &str,
+        edits: &[(&str, String)],
+        life: [f64; 2],
+        edit: fn(&mut Plan),
+    ) -> (Scratch, Scratch, Evaluate) {
+        let mut files = corpus_files();
+        files.extend(l4_files());
+        files.push((BASELINE.to_owned(), l4_baseline(&["a"])));
+        let files: Vec<(&str, &str)> = files
+            .iter()
+            .map(|(p, t)| (p.as_str(), t.as_str()))
+            .collect();
+        let (checkout, base) = crate::git::tests::repo(name, &files);
+        git(checkout.path(), &["checkout", "-q", "-b", "pr"]);
+        let edits: Vec<(&str, &str)> = edits.iter().map(|(p, t)| (*p, t.as_str())).collect();
+        let head = commit_files(checkout.path(), &edits);
+        git(checkout.path(), &["checkout", "-q", "main"]);
+        let tmp = scratch(&format!("{name}-run"));
+        let dir = tmp.path();
+        let identity = RunIdentity {
+            head_sha: head,
+            base_sha: base,
+            ..plan().identity
+        };
+        write_plan(checkout.path(), identity, &dir.join("plan")).unwrap();
+        let mut planned = Plan::parse(&fs::read(dir.join("plan/plan.json")).unwrap()).unwrap();
+        edit(&mut planned);
+        let plan_bytes = serde_json::to_vec(&planned).unwrap();
+        fs::write(dir.join("plan/plan.json"), &plan_bytes).unwrap();
+        let plan_sha256 = sha256_hex(&plan_bytes);
+        let entry = serde_json::json!({ "layers": [{ "mods": { "$t": "empty" } }] });
+        let l4 = |run| {
+            let life = if run == RunName::Regression {
+                life[0]
+            } else {
+                life[1]
+            };
+            serde_json::json!({
+                "output": { "Life": life },
+                "mods": { "enemy": entry, "player": entry },
+            })
+        };
+        let mut results = Results {
+            schema: ResultsSchema::V1,
+            plan_sha256: plan_sha256.clone(),
+            identity: planned.identity.clone(),
+            candidate_sha256: sha256_hex(CANDIDATE),
+            items: planned
+                .items
+                .iter()
+                .map(|item| ItemResult {
+                    id: item.id.clone(),
+                    outcome: Outcome::Ok {
+                        output: l4(item.run),
+                    },
+                })
+                .collect(),
+        };
+        answer(&mut results, "", 0);
+        fs::write(
+            dir.join("results.json"),
+            serde_json::to_vec(&results).unwrap(),
+        )
+        .unwrap();
+        fs::write(dir.join("tc"), CANDIDATE).unwrap();
+        fs::write(dir.join("base.json"), coverage_report(checkout.path(), 950)).unwrap();
+        let job = Evaluate {
+            plan: dir.join("plan/plan.json"),
+            plan_sha256,
+            results: dir.join("results.json"),
+            candidate: dir.join("tc"),
+            workspace: checkout.path().to_path_buf(),
+            coverage_base: dir.join("base.json"),
+            coverage_candidate: dir.join("base.json"),
+            report: dir.join("report.md"),
+            ..passing_job(&format!("{name}-template")).1
+        };
+        (checkout, tmp, job)
+    }
+
+    /// Approves the inventory of `job`'s head on `api`, as the maintainer.
+    fn approve_inventory(api: &mut FakeApi, job: &Evaluate) {
+        serve_role(api, "owner", "admin");
+        let command = format!("/crosscheck approve inventory {}", planned(job).head_sha);
+        serve_comment(api, 1, 7, "owner", &command);
+        approve(api, "owner/theory-craft", 7, 1).unwrap();
+        serve_posted_statuses(api);
+    }
+
+    #[test]
+    fn evaluate_l4_answers_that_keep_every_pass_pass_the_gate() {
+        let (_checkout, _tmp, job) = l4_job("eval-l4-pass", &[("a.txt", "b".to_owned())], 10.0);
+        let api = unmoved(&job);
+        assert_eq!(
+            evaluate(&api, &job).unwrap(),
+            Decision::Published(Verdict::Pass)
+        );
+        let report = fs::read_to_string(&job.report).unwrap();
+        assert!(
+            report.contains("- Improvements: 0; new passing records: 0\n"),
+            "{report}"
+        );
+    }
+
+    #[test]
+    fn evaluate_l4_answer_that_flips_a_pass_to_fail_is_rejected() {
+        let (_checkout, _tmp, job) = l4_job("eval-l4-flip", &[("a.txt", "b".to_owned())], 11.0);
+        let api = unmoved(&job);
+        assert_eq!(
+            evaluate(&api, &job).unwrap(),
+            Decision::Published(Verdict::Blocked(vec![
+                Blocker::StaleBaseline,
+                Blocker::UnapprovedRegressions
+            ]))
+        );
+        assert_eq!(
+            published(&api),
+            [(planned(&job).head_sha, "failure".to_owned())]
+        );
+        let report = fs::read_to_string(&job.report).unwrap();
+        assert!(
+            report.contains("- oracle L4 `a` player `/Life`: PASS → FAIL\n"),
+            "{report}"
+        );
+    }
+
+    #[test]
+    fn evaluate_l4_plan_or_proposed_side_that_is_not_the_planned_one_is_rejected() {
+        let edits = [("a.txt", "b".to_owned())];
+        let (_checkout, _tmp, job) = l4_job_with("eval-l4-plan", &edits, [10.0; 2], |plan| {
+            plan.items.retain(|item| item.kind != l4::KIND);
+        });
+        let decision = evaluate(&unmoved(&job), &job).unwrap();
+        assert!(
+            matches!(&decision, Decision::Published(Verdict::Rejected(r)) if r.contains("not the inventories' selection")),
+            "{decision:?}"
+        );
+        let (_checkout, tmp, job) = l4_job("eval-l4-proposed", &edits, 10.0);
+        fs::write(tmp.path().join("plan/proposed.json"), "{}").unwrap();
+        let decision = evaluate(&unmoved(&job), &job).unwrap();
+        assert!(
+            matches!(&decision, Decision::Published(Verdict::Rejected(r)) if r.contains("proposed.json does not match")),
+            "{decision:?}"
+        );
+    }
+
+    #[test]
+    fn evaluate_l4_data_only_change_that_moves_the_proposed_run_needs_an_inventory_approval() {
+        let mut failing = l4_baseline(&["a"]);
+        failing = failing.replacen("/Life\tPASS", "/Life\tFAIL", 1);
+        let edits = [
+            ("data/pob-01234567/x.1.json", "[2]".to_owned()),
+            (BASELINE, failing),
+        ];
+        let (_checkout, _tmp, job) = l4_job_with("eval-l4-data", &edits, [10.0, 11.0], |_| ());
+        let api = unmoved(&job);
+        assert_eq!(
+            evaluate(&api, &job).unwrap(),
+            Decision::Published(Verdict::Blocked(vec![Blocker::UnapprovedInventory]))
+        );
+        let report = fs::read_to_string(&job.report).unwrap();
+        assert!(report.contains("- game data: BASE `"), "{report}");
+        assert!(
+            report.contains(
+                "- record oracle L4 `a` player `/Life`: regression PASS, proposed FAIL\n"
+            ),
+            "{report}"
+        );
+    }
+
+    /// The edits that add fixture `b` to the inventory and to slice `s`, and the baseline
+    /// `baseline`.
+    fn add_fixture_b(baseline: String) -> Vec<(&'static str, String)> {
+        let files = l4_files();
+        let text = |path: &str| files.iter().find(|(p, _)| p == path).unwrap().1.clone();
+        let fixtures =
+            text(FIXTURES) + "[[fixture]]\nid = \"b\"\nlevel = \"L4\"\nstatus = \"active\"\n";
+        let slice = "tests/crosscheck/fixtures-inventory/slices/s.toml";
+        vec![
+            (FIXTURES, fixtures),
+            (slice, text(slice).replace("[\"a\"]", "[\"a\", \"b\"]")),
+            (
+                "tests/crosscheck/golden/L4/b/build.xml",
+                "<PathOfBuilding2/>".to_owned(),
+            ),
+            (
+                "tests/crosscheck/golden/L4/b/golden.json",
+                GOLDEN_JSON.to_owned(),
+            ),
+            (
+                "tests/crosscheck/golden/L4/b/mods.json",
+                MODS_JSON.to_owned(),
+            ),
+            (BASELINE, baseline),
+        ]
+    }
+
+    #[test]
+    fn evaluate_l4_added_fixture_with_an_inventory_approval_is_listed_and_passes() {
+        let edits = add_fixture_b(l4_baseline(&["a", "b"]));
+        let (_checkout, _tmp, job) = l4_job("eval-l4-added", &edits, 10.0);
+        let mut api = unmoved(&job);
+        approve_inventory(&mut api, &job);
+        assert_eq!(
+            evaluate(&api, &job).unwrap(),
+            Decision::Published(Verdict::Pass)
+        );
+        let report = fs::read_to_string(&job.report).unwrap();
+        assert!(report.contains("Inventory changes:\n"), "{report}");
+        assert!(report.contains("- item L4 `b`: Added\n"), "{report}");
+        assert!(report.contains("- slice `s`: Changed\n"), "{report}");
+    }
+
+    #[test]
+    fn evaluate_l4_added_fixture_needs_its_approval_and_a_baseline_matching_the_proposed_run() {
+        let edits = add_fixture_b(l4_baseline(&["a", "b"]));
+        let (_checkout, _tmp, job) = l4_job("eval-l4-unapproved", &edits, 10.0);
+        let api = unmoved(&job);
+        assert_eq!(
+            evaluate(&api, &job).unwrap(),
+            Decision::Published(Verdict::Blocked(vec![Blocker::UnapprovedInventory]))
+        );
+        let edits = add_fixture_b(l4_baseline(&["a"]));
+        let (_checkout, _tmp, job) = l4_job("eval-l4-stale", &edits, 10.0);
+        let mut api = unmoved(&job);
+        approve_inventory(&mut api, &job);
+        assert_eq!(
+            evaluate(&api, &job).unwrap(),
+            Decision::Published(Verdict::Blocked(vec![Blocker::StaleBaseline]))
+        );
+        let report = fs::read_to_string(&job.report).unwrap();
+        assert!(report.contains("- `oracle/L4.tsv`: differs\n"), "{report}");
     }
 
     /// A job over the whole self-test corpus whose every answer is the expected one.

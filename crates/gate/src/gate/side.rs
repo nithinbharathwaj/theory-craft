@@ -13,7 +13,7 @@ use serde::{Deserialize, Serialize};
 use tc_judge::driver::staging::STAGED_FILE_CAP;
 use tc_judge::driver::{check_rel_path, excerpt};
 use tc_judge::inventory::{Inventory, Item, ItemRef, PolicyFile, RunInputs, Sha256};
-use tc_judge::l4::{self, Slice};
+use tc_judge::l4::{self, Golden, Slice};
 use tc_judge::records::{ItemId, Level};
 use tc_judge::tolerance::Tolerance;
 
@@ -240,6 +240,41 @@ impl Side {
     /// The input of L4 fixture `id`, its `build.xml`.
     pub fn build_xml(&self, id: &ItemId) -> Result<&[u8]> {
         file(&self.files, &format!("{GOLDEN}{id}/build.xml"))
+    }
+
+    /// The goldens of L4 fixture `id`.
+    pub fn golden(&self, id: &ItemId) -> Result<Golden> {
+        let read = |name: &str| file(&self.files, &format!("{GOLDEN}{id}/{name}"));
+        Golden::parse(read("golden.json")?, read("mods.json")?)
+            .with_context(|| format!("the goldens of {}", excerpt(id.as_str())))
+    }
+
+    /// The side's slices that apply in oracle mode.
+    pub fn slices(&self) -> Result<Vec<Slice>> {
+        let mut slices = Vec::new();
+        for name in self.inventory.slices.keys() {
+            let path = format!("{SLICES}{}.toml", name.as_str());
+            let text = std::str::from_utf8(file(&self.files, &path)?)?;
+            slices.extend(Slice::parse(name, text)?);
+        }
+        Ok(slices)
+    }
+
+    /// The committed baseline files, by path under [`BASELINE`].
+    #[must_use]
+    pub fn baseline(&self) -> BTreeMap<String, Vec<u8>> {
+        self.files
+            .iter()
+            .filter_map(|(path, bytes)| {
+                Some((path.strip_prefix(BASELINE)?.to_owned(), bytes.clone()))
+            })
+            .collect()
+    }
+
+    /// The pin's bytes, if the side has one.
+    #[must_use]
+    pub fn pin(&self) -> Option<&[u8]> {
+        self.files.get(PIN).map(Vec::as_slice)
     }
 
     /// The side's tolerance, if it has a tolerance file.
