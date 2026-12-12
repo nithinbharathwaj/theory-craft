@@ -14,6 +14,7 @@ import { DEFAULT_LOAD_TIMEOUT_MS } from "../client.ts";
 import { dataUrl } from "../dataUrl.ts";
 import { RawCalculationSchema, RawEngineErrorSchema } from "../wasmPayload.ts";
 
+/** Half the client's load timeout; the other half is kept for compiling and instantiating the module. */
 export const LOAD_FETCH_BUDGET_MS = DEFAULT_LOAD_TIMEOUT_MS / 2;
 
 export interface WasmCalculator {
@@ -34,7 +35,8 @@ export interface WasmEngineDeps {
    * Fetch `url`, rejecting on a non-OK answer. `cache` is the HTTP cache mode: `no-cache`
    * revalidates manifest.json, the one data file whose content can change under its name;
    * `force-cache` reads the content-hashed files from the cache; `reload` bypasses the cache
-   * after a cached read failed or did not match its hash.
+   * after a cached read failed or did not match its hash. `signal` aborts when the load's shared
+   * download budget (`LOAD_FETCH_BUDGET_MS`) runs out.
    */
   readonly fetchBytes: (url: URL, cache: RequestCache, signal: AbortSignal) => Promise<Uint8Array>;
   readonly instantiate: (manifest: Uint8Array, files: DataFiles) => Promise<WasmCalculator>;
@@ -86,6 +88,8 @@ function isDigestError(reply: Reply<unknown>): boolean {
   );
 }
 
+// Insecure contexts (plain http off localhost) have no `crypto.subtle`; there the manifest is
+// trusted through `no-cache` revalidation plus the engine's per-file digests.
 function subtleCrypto(): SubtleCrypto | undefined {
   const subtle: SubtleCrypto | undefined = globalThis.crypto.subtle;
   return subtle;

@@ -141,7 +141,7 @@ Depends on 1; the visual-assets suite also needs 6.
   `artUrl(kind, name, variant)`; `game art` setting; fallback when missing.
 - ClassMedallion (all sizes, monogram fallback, never a broken image) and the art credit
   caption.
-- CI: cache the built art by the lock file's hash for `visual:assets` and the Pages build.
+- CI: cache the built art by the lock file's hash for `visual:assets`. The Pages build fetches and builds art fresh, with no cache.
 - **Tests:** manifest lookup and fallback; medallion falls back on image error.
 - **Size:** about 600 lines.
 
