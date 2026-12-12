@@ -5,12 +5,12 @@
 //! `count`, their `sum` from 0 and their `product` from 1, so the order of the additions shows in
 //! the bits of the result.
 
-use std::fs::File;
 use std::path::Path;
 
 use serde::Deserialize;
 use serde_json::{Value, json};
-use tc_crosscheck::driver::read_capped;
+
+use crate::read_input;
 
 /// The largest input file read.
 pub const INPUT_CAP: u64 = 1 << 20;
@@ -24,15 +24,7 @@ struct Input {
 /// Answers the item whose input is `input`, a path relative to `inputs`. The error is a short
 /// fixed message.
 pub fn answer(inputs: &Path, input: &str) -> Result<Value, &'static str> {
-    let relative = !input.is_empty()
-        && input
-            .split('/')
-            .all(|part| !part.is_empty() && part != "." && part != "..");
-    if !relative {
-        return Err("input path is not relative");
-    }
-    let file = File::open(inputs.join(input)).map_err(|_| "input unreadable")?;
-    let bytes = read_capped("input", file, INPUT_CAP).map_err(|_| "input unreadable")?;
+    let bytes = read_input(inputs, input, INPUT_CAP)?;
     let Input { terms } =
         serde_json::from_slice(&bytes).map_err(|_| "input is not a selftest input")?;
     let mut sum = 0.0;

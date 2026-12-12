@@ -10,12 +10,17 @@ name = "tc"
 path = "src/main.rs"
 
 [dependencies]
+tc-build.workspace = true
 tc-core.workspace = true
 tc-crosscheck.workspace = true
 tc-data.workspace = true
+tc-engine.workspace = true
 tc-modparser.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+
+[dev-dependencies]
+toml.workspace = true
 
 [lints]
 workspace = true

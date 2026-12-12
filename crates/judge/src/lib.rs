@@ -11,6 +11,7 @@ pub mod driver;
 pub mod inventory;
 pub mod l4;
 pub mod records;
+pub mod score;
 pub mod tolerance;
 
 /// Errors of the comparator side of the crosscheck. Values taken from untrusted input appear only as
