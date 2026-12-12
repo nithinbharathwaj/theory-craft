@@ -2,7 +2,8 @@
 
 How the refreshed UI ships on top of the existing web stack (M1-25 and M1-26: `apps/web` with the
 shell, the engine worker and mock, the build store, the stats sidebar, Import, the build page and
-About). The stack still uses the 1.x tokens, so these tasks bring in 2.0 and 2.1 together.
+About). The mock engine named here was replaced by the real engine in M1-26 (#216) and removed
+later; this page keeps the original plan. The stack still uses the 1.x tokens, so these tasks bring in 2.0 and 2.1 together.
 
 Each task is one PR of 1,000 changed lines or fewer (generated files and screenshot baselines
 excluded), in this order. A task names what it depends on; tasks without a dependency between
@@ -148,10 +149,8 @@ Depends on 1; the visual-assets suite also needs 6.
 
 Depends on 5 only if the real engine is wired in by then; otherwise on nothing.
 
-[new-build.md, Data](screens/new-build.md#data): `EngineImpl.classes()`, the mock's class JSON
-from `build-fixture-data.ts`, `newBuildXml` (byte-stable, with snapshot tests for a Witch with
-Infernalist and with "Decide later"), the store's `createBuild`, and the template hashes added to
-the existing `empty-*` goldens in `mock/fixtures.json`.
+[new-build.md, Data](screens/new-build.md#data): `EngineImpl.classes()`, the class list read from the engine's data, `newBuildXml` (byte-stable, with snapshot tests for a Witch with
+Infernalist and with "Decide later") and the store's `createBuild`.
 
 - **Size:** about 700 lines.
 
