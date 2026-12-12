@@ -1,0 +1,14 @@
+---
+source: crates/cli/tests/calc_diff.rs
+expression: stdout(&out)
+---
+fixture empty-warrior-l1: 107 records pass, 2 do not
+  FAIL player /Life
+  FAIL player /Mana
+first divergence: none
+candidate stages at a coupled boundary: ours AfterDefence|player|MeleeUnarmedPlayer|-|main|1, PoB defence.exit|player|MeleeUnarmedPlayer|-|main|1
+  stages: perform.attributes, defence.pools, defence.resists, defence.base_defences
+  /Life FAIL: PoB 81, ours 82
+    PoB writers: Modules/CalcDefence.lua:96, Modules/CalcDefence.lua:1365
+unmapped player /Mana: candidate stages defence.pools
+  PoB writers: Modules/CalcDefence.lua:96, Modules/CalcDefence.lua:1365
