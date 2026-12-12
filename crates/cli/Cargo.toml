@@ -18,9 +18,12 @@ tc-engine.workspace = true
 tc-modparser.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+thiserror.workspace = true
+toml.workspace = true
 
 [dev-dependencies]
-toml.workspace = true
+insta.workspace = true
+tempfile.workspace = true
 
 [lints]
 workspace = true

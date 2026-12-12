@@ -52,12 +52,22 @@ fn tc_eval_answers_every_item_through_the_session_in_one_process_reading_inputs_
 }
 
 #[test]
-fn tc_without_the_eval_arguments_exits_with_usage() {
-    let cases: [&[&str]; 4] = [&[], &["eval"], &["eval", "--protocol", "2"], &["run"]];
+fn tc_without_a_command_s_arguments_exits_with_usage() {
+    let cases: [&[&str]; 6] = [
+        &[],
+        &["eval"],
+        &["eval", "--protocol", "2"],
+        &["run"],
+        &["calc"],
+        &["diff", "a", "b"],
+    ];
     for args in cases {
         let out = Command::new(TC).args(args).output().unwrap();
         assert_eq!(out.status.code(), Some(2), "{args:?}");
-        assert_eq!(out.stderr, b"usage: tc eval --protocol 1\n");
+        assert_eq!(
+            out.stderr,
+            b"usage: tc eval --protocol 1 | tc calc <xml|code|fixture-id> | tc diff <fixture-id>\n"
+        );
     }
 }
 
