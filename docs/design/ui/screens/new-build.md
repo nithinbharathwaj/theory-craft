@@ -366,8 +366,9 @@ the engine reports it (see [build-overview.md](build-overview.md#data)).
 
 The WASM engine calculates the template for any class, ascendancy and level, so no per-level data
 is needed. An e2e test creates each class at level 1 with "Decide later" and with each ascendancy,
-and the sidebar equals the matching `empty-*` golden. The 23 `empty-<class>-<ascendancy>-l1`
-fixtures stay a separate crosscheck task.
+and the sidebar equals the matching `empty-*` golden. Only one existing fixture has an ascendancy, so
+[M1-30](../../../PLAN.md#m1-30--per-ascendancy-level-1-fixtures) adds the 23
+`empty-<class>-<ascendancy>-l1` fixtures.
 
 ## States
 
@@ -499,5 +500,4 @@ real engine in M1-26 and later removed):
 4. **Screens:** the Start page, the three steps, and the build view's identity header, with the
    screenshots and e2e tests above.
 
-The 23 ascendancy fixtures are a separate crosscheck task (fixture TOMLs, golden regeneration by a
-maintainer, inventory approval).
+The 23 ascendancy fixtures are [M1-30](../../../PLAN.md#m1-30--per-ascendancy-level-1-fixtures).
