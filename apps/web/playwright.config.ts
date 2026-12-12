@@ -6,6 +6,7 @@ const BASE_PATH = "/theory-craft/";
 
 export default defineConfig({
   testDir: "e2e",
+  testIgnore: "deployed/**",
   snapshotPathTemplate: "{testDir}/__screenshots__/{testFilePath}/{arg}{ext}",
   forbidOnly: process.env.CI !== undefined,
   reporter: "list",

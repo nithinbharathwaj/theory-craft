@@ -89,8 +89,8 @@ function setup({ files, failing = new Set(), instantiate }: Setup = {}) {
   let clock = 0;
   const impl = createWasmEngine({
     dataDir: DATA_DIR,
-    fetchBytes: (url) => {
-      requested.push(url.pathname);
+    fetchBytes: (url, cache) => {
+      requested.push(`${cache} ${url.pathname}`);
       const path = url.pathname.replace(`/data/${DATA_DIR}/`, "");
       const body = served[path];
       if (failing.has(path) || body === undefined) {
@@ -110,7 +110,7 @@ function setup({ files, failing = new Set(), instantiate }: Setup = {}) {
 }
 
 describe("createWasmEngine", () => {
-  it("load fetches the manifest and every listed file from the base path, once", async () => {
+  it("load revalidates the manifest, reads every listed file from the HTTP cache, from the base path, once", async () => {
     const { impl, requested, instances } = setup();
 
     await expect(impl.load()).resolves.toEqual({
@@ -120,9 +120,9 @@ describe("createWasmEngine", () => {
     await impl.load();
 
     expect(requested).toEqual([
-      `/data/${DATA_DIR}/manifest.json`,
-      `/data/${DATA_DIR}/classes.ed5ac66f6d7774cf.json`,
-      `/data/${DATA_DIR}/oracle/parse.be9a3af43bc6f712.jsonl`,
+      `no-cache /data/${DATA_DIR}/manifest.json`,
+      `force-cache /data/${DATA_DIR}/classes.ed5ac66f6d7774cf.json`,
+      `force-cache /data/${DATA_DIR}/oracle/parse.be9a3af43bc6f712.jsonl`,
     ]);
     expect(instances).toEqual([
       {

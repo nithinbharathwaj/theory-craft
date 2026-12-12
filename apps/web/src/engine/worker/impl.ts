@@ -4,8 +4,8 @@ import { createWasmEngine } from "../wasm/wasmEngine.ts";
 
 const FETCH_TIMEOUT_MS = 30_000;
 
-async function fetchBytes(url: URL): Promise<Uint8Array> {
-  const response = await fetch(url, { signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) });
+async function fetchBytes(url: URL, cache: RequestCache): Promise<Uint8Array> {
+  const response = await fetch(url, { cache, signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) });
   if (!response.ok) throw new Error(`${url.href} answered ${String(response.status)}`);
   return new Uint8Array(await response.arrayBuffer());
 }

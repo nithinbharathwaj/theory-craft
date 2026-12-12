@@ -35,6 +35,24 @@ const SCOREBOARD_PERMISSIONS: &[(&str, &str)] = &[
 const MAIN_ONLY: &str = "${{ github.ref == 'refs/heads/main' }}";
 const SCOREBOARD_ENVIRONMENT: &str = "scoreboard";
 
+const PAGES: &str = "pages.yml";
+
+/// The Pages deploy's exact `on:`: pushes to `main` and by hand, never a pull request.
+const PAGES_TRIGGERS: &str = "push:
+  branches: [main]
+workflow_dispatch:
+";
+
+/// The Pages deploy's jobs, exactly, and the exact permissions of each.
+const PAGES_PERMISSIONS: &[(&str, &str)] = &[
+    ("build", "contents: read\n"),
+    ("deploy", "pages: write\nid-token: write\n"),
+    ("smoke", "contents: read\n"),
+];
+
+/// The environment the Pages `deploy` job must run in, with [`MAIN_ONLY`].
+const PAGES_ENVIRONMENT: &str = "github-pages";
+
 /// The gate's exact `on:`.
 const GATE_TRIGGERS: &str = "pull_request_target:
   branches: [main]
@@ -216,6 +234,13 @@ enum Violation {
     /// The scoreboard's `append` job does not run only on `main`, in the
     /// [`SCOREBOARD_ENVIRONMENT`].
     ScoreboardNotMainOnly,
+    /// The Pages deploy's `on:` is not exactly [`PAGES_TRIGGERS`].
+    PagesTriggers,
+    /// A Pages job is missing or unlisted, or its permissions are not exactly its
+    /// [`PAGES_PERMISSIONS`] entry.
+    PagesPermissions(String),
+    /// The Pages `deploy` job does not run only on `main`, in the [`PAGES_ENVIRONMENT`].
+    PagesNotMainOnly,
     /// A workflow with a `pull_request*` trigger has a job that can write contents.
     ContentsWriteOnPullRequest(String),
     /// A job outside the gate and approve workflows can write issues or pull requests, and its
@@ -667,6 +692,9 @@ fn lint(file: &str, doc: &Yaml) -> Vec<Violation> {
     if file == SCOREBOARD {
         lint_scoreboard(doc, &mut out);
     }
+    if file == PAGES {
+        lint_pages(doc, &mut out);
+    }
     if triggers(doc).iter().any(|t| t.starts_with("pull_request")) {
         for (name, job) in &jobs {
             if can_write_scope(doc, job, Some("contents")) {
@@ -735,6 +763,30 @@ fn lint_scoreboard(doc: &Yaml, out: &mut Vec<Violation>) {
     }
 }
 
+/// The Pages deploy's own rules: its triggers, its jobs and their permissions, and `deploy` on
+/// `main` only, in its environment.
+fn lint_pages(doc: &Yaml, out: &mut Vec<Violation>) {
+    if doc["on"] != load(PAGES_TRIGGERS) {
+        out.push(Violation::PagesTriggers);
+    }
+    for (job, permissions) in PAGES_PERMISSIONS {
+        if !exactly(&doc["jobs"][*job]["permissions"], permissions) {
+            out.push(Violation::PagesPermissions((*job).to_owned()));
+        }
+    }
+    for (name, _) in entries(&doc["jobs"]) {
+        if !PAGES_PERMISSIONS.iter().any(|(job, _)| *job == name) {
+            out.push(Violation::PagesPermissions(name.to_owned()));
+        }
+    }
+    let deploy = &doc["jobs"]["deploy"];
+    if deploy["if"].as_str() != Some(MAIN_ONLY)
+        || deploy["environment"]["name"].as_str() != Some(PAGES_ENVIRONMENT)
+    {
+        out.push(Violation::PagesNotMainOnly);
+    }
+}
+
 /// `uses:` values not pinned to a 40-hex commit SHA. Local and Docker actions are not allowed.
 fn unpinned(doc: &Yaml) -> Vec<Violation> {
     let is_sha =
@@ -754,7 +806,7 @@ fn unpinned(doc: &Yaml) -> Vec<Violation> {
 #[test]
 fn every_workflow_passes_the_lint() {
     let files = workflow_files();
-    for required in [GATE, APPROVE, SCOREBOARD] {
+    for required in [GATE, APPROVE, SCOREBOARD, PAGES] {
         assert!(files.contains(&required.to_owned()), "{files:?}");
     }
     for file in files {
@@ -1631,6 +1683,73 @@ fn lint_requires_the_expected_results_deleted_before_the_candidate_build() {
             "cargo before the delete",
             planted_in(GATE, BUILD_CANDIDATE, &delete, early),
             vec![Violation::ExpectedNotDeleted],
+        ),
+    ]);
+}
+
+#[test]
+fn lint_pins_the_pages_triggers_permissions_and_main_only_deploy() {
+    let read = "      contents: read\n";
+    let deploy = "      pages: write\n      id-token: write\n";
+    let main_only = format!("    if: {MAIN_ONLY}\n");
+    assert_found(&[
+        (
+            "a pull request trigger",
+            planted(PAGES, "  workflow_dispatch:\n", "  pull_request:\n"),
+            vec![Violation::PagesTriggers],
+        ),
+        (
+            "a push from any branch",
+            planted(PAGES, "    branches: [main]\n", ""),
+            vec![Violation::PagesTriggers],
+        ),
+        (
+            "a schedule",
+            planted(
+                PAGES,
+                "  workflow_dispatch:\n",
+                "  workflow_dispatch:\n  schedule:\n    - cron: \"0 0 * * *\"\n",
+            ),
+            vec![Violation::PagesTriggers],
+        ),
+        (
+            "a build with another scope",
+            planted_in(PAGES, "build", read, &format!("{read}      pages: read\n")),
+            vec![Violation::PagesPermissions(name("build"))],
+        ),
+        (
+            "a deploy without its OIDC token",
+            planted_in(PAGES, "deploy", deploy, "      pages: write\n"),
+            vec![Violation::PagesPermissions(name("deploy"))],
+        ),
+        (
+            "a smoke test with another scope",
+            planted_in(PAGES, "smoke", read, &format!("{read}      issues: read\n")),
+            vec![Violation::PagesPermissions(name("smoke"))],
+        ),
+        (
+            "an unlisted job",
+            planted(
+                PAGES,
+                "  smoke:\n",
+                "  extra:\n    runs-on: ubuntu-24.04\n    permissions: {}\n  smoke:\n",
+            ),
+            vec![Violation::PagesPermissions(name("extra"))],
+        ),
+        (
+            "a deploy on any ref",
+            planted_in(PAGES, "deploy", &main_only, ""),
+            vec![Violation::PagesNotMainOnly],
+        ),
+        (
+            "a deploy outside its environment",
+            planted_in(
+                PAGES,
+                "deploy",
+                "      name: github-pages\n",
+                "      name: preview\n",
+            ),
+            vec![Violation::PagesNotMainOnly],
         ),
     ]);
 }

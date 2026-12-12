@@ -1,4 +1,4 @@
-import { type Page, expect, test } from "@playwright/test";
+import { expect, test } from "@playwright/test";
 
 import {
   SMOKE_FIXTURES,
@@ -9,18 +9,7 @@ import {
 import { ENGINE_DATA_FAILED } from "../src/features/import/importErrors.ts";
 import { expectedRows } from "./expected.ts";
 import { expectAxeClean } from "./axe.ts";
-
-function escapeRegExp(text: string): string {
-  return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-}
-
-async function importCode(page: Page, code: string): Promise<void> {
-  await page.goto("./import");
-  await page.getByLabel("Build code or XML").fill(code);
-  await expect(page.getByText("Path of Building code detected")).toBeVisible();
-  await page.getByRole("button", { name: "Import build" }).click();
-  await expect(page.getByRole("heading", { level: 1, name: "Imported build" })).toBeVisible();
-}
+import { expectStats, importCode } from "./importBuild.ts";
 
 test.describe("import page", () => {
   test("shows the limited import support notice and passes axe", async ({ page }) => {
@@ -84,12 +73,7 @@ test.describe("stats sidebar matches the goldens", () => {
     test(fixture.id, async ({ page }) => {
       const { code, rows } = expectedRows(fixture);
       await importCode(page, code);
-      const sidebar = page.getByRole("complementary", { name: "Build stats" });
-
-      for (const row of rows) {
-        const value = sidebar.locator(`dt:text-is("${row.label}") ~ dd`).last();
-        await expect(value, row.label).toHaveText(new RegExp(`^${escapeRegExp(row.value)}(, |$)`));
-      }
+      await expectStats(page, rows);
     });
   }
 });

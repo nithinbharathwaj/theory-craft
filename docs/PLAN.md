@@ -863,13 +863,16 @@ M0-16 is independent.
   - screenshots in **fallback** mode (the asset-mode gate starts in M4-03);
   - axe, and a `forced-colors` emulation pass.
 
-### M1-27 · Pages deploy and deployed-site smoke test
+### M1-27 · Pages deploy and deployed-site smoke test · **Implemented, pending Pages enablement**
 
 - **Deps:** impl M1-26, M0-17. **Size:** S.
 - **Scope:** a deploy workflow from `main` to GitHub Pages (base path, content-addressed data), and
   a post-deploy Playwright smoke test against the live URL.
 - **Acceptance:** on the deployed site, a custom-mod fixture code calculates and matches its golden,
   and an unsupported line shows a diagnostic.
+- **Status:** the `pages` workflow and its `smoke` job are in place. Acceptance is checked by the
+  first green `pages` run on `main`, once a maintainer has enabled Pages
+  ([maintainers](maintainers.md#github-pages)).
 
 ### M1-28 · Request budget threading and aggregate exhaustion tests · **Done** (#178–#180)
 
