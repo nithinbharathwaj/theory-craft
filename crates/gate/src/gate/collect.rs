@@ -12,9 +12,9 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
 use anyhow::{Context, Result, ensure};
-use tc_judge::driver::plan::{PLAN_CAP, Plan};
+use tc_judge::driver::plan::{PLAN_CAP, Plan, PlanItem};
 use tc_judge::driver::protocol::Request;
-use tc_judge::driver::results::{Results, ResultsSchema};
+use tc_judge::driver::results::{ItemResult, Results, ResultsSchema};
 use tc_judge::driver::sandbox::{Launch, SANDBOX_IMAGE, Sandbox};
 use tc_judge::driver::session::{self, Limits};
 use tc_judge::driver::sha256_hex;
@@ -63,13 +63,19 @@ pub fn collect(staged: &Staged, image: &str) -> Result<Results> {
     let identity = &staged.plan.identity;
     let prefix = format!("tc-cand-{}-{}", identity.run_id, identity.run_attempt);
     let sandbox = Sandbox::new(image, &staged.candidate, &staged.inputs, &prefix)?;
+    pull(image)?;
+    Ok(run_items(staged, |spawn| sandbox.launch(spawn)))
+}
+
+/// Pulls `image`, which the sandbox runs with `--pull never`.
+pub fn pull(image: &str) -> Result<()> {
     let status = Command::new("docker")
         .args(["pull", "--quiet", image])
         .stdin(Stdio::null())
         .status()
         .context("starting docker pull")?;
     ensure!(status.success(), "docker pull {image} failed: {status}");
-    Ok(run_items(staged, |spawn| sandbox.launch(spawn)))
+    Ok(())
 }
 
 /// Verifies the plan against `plan_sha256`, then stages its inputs and the candidate into the
@@ -92,32 +98,49 @@ pub fn stage(
     let staged_inputs = work.join("in");
     stage_verified(&plan, inputs, &staged_inputs)?;
     make_world_readable(&staged_inputs)?;
-    let binary = read_file_capped(candidate, CANDIDATE_CAP)?;
-    let staged_candidate = work.join("tc");
-    OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .mode(0o555)
-        .open(&staged_candidate)
-        .and_then(|mut file| file.write_all(&binary))
-        .context("staging the candidate")?;
-    fs::set_permissions(&staged_candidate, Permissions::from_mode(0o555))
-        .context("making the candidate executable")?;
+    let (candidate, candidate_sha256) = stage_candidate(candidate, work)?;
     Ok(Staged {
         plan,
         plan_sha256: actual,
         inputs: staged_inputs,
-        candidate: staged_candidate,
-        candidate_sha256: sha256_hex(&binary),
+        candidate,
+        candidate_sha256,
     })
+}
+
+/// Copies the binary `candidate` to `work/tc`, executable by the sandbox's unprivileged user,
+/// and returns that path and the binary's sha256.
+pub fn stage_candidate(candidate: &Path, work: &Path) -> Result<(PathBuf, String)> {
+    let binary = read_file_capped(candidate, CANDIDATE_CAP)?;
+    let staged = work.join("tc");
+    OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .mode(0o555)
+        .open(&staged)
+        .and_then(|mut file| file.write_all(&binary))
+        .context("staging the candidate")?;
+    fs::set_permissions(&staged, Permissions::from_mode(0o555))
+        .context("making the candidate executable")?;
+    Ok((staged, sha256_hex(&binary)))
 }
 
 /// Runs every planned item through a session started by `launch`; candidate stderr goes to this
 /// process's stderr, escaped, and nowhere else.
 pub fn run_items(staged: &Staged, launch: impl FnMut(u32) -> Launch) -> Results {
-    let requests: Vec<Request> = staged
-        .plan
-        .items
+    Results {
+        schema: ResultsSchema::V1,
+        plan_sha256: staged.plan_sha256.clone(),
+        identity: staged.plan.identity.clone(),
+        candidate_sha256: staged.candidate_sha256.clone(),
+        items: answers(&staged.plan.items, launch),
+    }
+}
+
+/// The answers to `items`, in order, from a session started by `launch`; candidate stderr goes
+/// to this process's stderr, escaped, and nowhere else.
+pub fn answers(items: &[PlanItem], launch: impl FnMut(u32) -> Launch) -> Vec<ItemResult> {
+    let requests: Vec<Request> = items
         .iter()
         .map(|item| Request {
             id: item.id.clone(),
@@ -126,18 +149,12 @@ pub fn run_items(staged: &Staged, launch: impl FnMut(u32) -> Launch) -> Results 
             data: item.data.clone(),
         })
         .collect();
-    Results {
-        schema: ResultsSchema::V1,
-        plan_sha256: staged.plan_sha256.clone(),
-        identity: staged.plan.identity.clone(),
-        candidate_sha256: staged.candidate_sha256.clone(),
-        items: session::run(&requests, launch, &Limits::default(), io::stderr()),
-    }
+    session::run(&requests, launch, &Limits::default(), io::stderr())
 }
 
 /// Sets directories under `dir` (and `dir` itself) to 0755 and files to 0644. `stage_verified`
 /// refuses symlinks, so everything here is a plain directory or file.
-fn make_world_readable(dir: &Path) -> Result<()> {
+pub(crate) fn make_world_readable(dir: &Path) -> Result<()> {
     fs::set_permissions(dir, Permissions::from_mode(0o755))
         .with_context(|| format!("setting permissions on {}", dir.display()))?;
     for entry in fs::read_dir(dir).with_context(|| format!("listing {}", dir.display()))? {
