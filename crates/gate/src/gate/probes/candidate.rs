@@ -1,8 +1,10 @@
 //! The probe candidate (docs/design/crosscheck.md §14.4): a stand-in for `tc eval --protocol 1`
 //! that answers each self-test item with BASE's expected output, its first numeric key moved
-//! `--skew-ulps` doubles away from zero. With a skew of 0 it is a healthy candidate.
+//! `--skew-ulps` doubles away from zero, and each L4 item as `--l4` chooses. With a skew of 0
+//! and `--l4 healthy` it is a healthy candidate.
 
 use std::io::{self, Read, Write};
+use std::path::Path;
 
 use anyhow::{Context, Result};
 use serde_json::Value;
@@ -10,30 +12,46 @@ use tc_canon as canon;
 use tc_judge::driver::protocol::{self, Request, Response};
 
 use super::super::corpus::Corpus;
+use super::l4::Answers;
 use crate::flags::Flags;
 
 /// The largest request frame accepted.
 const REQUEST_CAP: u32 = 64 << 10;
 
-/// `probe_candidate --root <checkout> --skew-ulps <n>`: serves protocol v1 on stdin and stdout,
-/// answering from the self-test corpus of `<checkout>`.
+/// `probe_candidate --root <checkout> --skew-ulps <n> --l4 <answers> --inputs <dir>`: serves
+/// protocol v1 on stdin and stdout, answering from the self-test corpus of `<checkout>`, and L4
+/// items as `<answers>` chooses given the staged inputs `<dir>`, all the sandbox would mount.
 pub fn run(args: &[&str]) -> Result<()> {
-    let flags = Flags::parse(args, &["root", "skew-ulps"])?;
+    let flags = Flags::parse(args, &["root", "skew-ulps", "l4", "inputs"])?;
     let corpus = Corpus::load(&flags.path("root")?)?;
     let skew = flags.parse_value("skew-ulps")?;
+    let l4: (Answers, _) = (flags.get("l4")?.parse()?, flags.path("inputs")?);
     serve(
         &corpus,
         skew,
+        (l4.0, &l4.1),
         &mut io::stdin().lock(),
         &mut io::stdout().lock(),
     )
 }
 
-/// Answers every request frame on `input` with one response frame on `output`.
-fn serve(corpus: &Corpus, skew: u64, input: &mut impl Read, output: &mut impl Write) -> Result<()> {
+/// Answers every request frame on `input` with one response frame on `output`, L4 requests
+/// with `l4`'s answers and staged inputs.
+fn serve(
+    corpus: &Corpus,
+    skew: u64,
+    l4: (Answers, &Path),
+    input: &mut impl Read,
+    output: &mut impl Write,
+) -> Result<()> {
     while let Some(frame) = protocol::read_frame(input, REQUEST_CAP)? {
         let request: Request = serde_json::from_slice(&frame).context("parsing a request")?;
-        let response = match answer(corpus, &request.id, skew) {
+        let answered = if request.kind == tc_judge::l4::KIND {
+            l4.0.answer(&request.id, l4.1).ok()
+        } else {
+            answer(corpus, &request.id, skew)
+        };
+        let response = match answered {
             Some(output) => Response::Ok {
                 id: request.id,
                 output,
@@ -81,7 +99,8 @@ mod tests {
             protocol::write_frame(&mut input, &serde_json::to_vec(&request).unwrap()).unwrap();
         }
         let mut output = Vec::new();
-        serve(&corpus, skew, &mut input.as_slice(), &mut output).unwrap();
+        let l4 = (Answers::Healthy, Path::new("/nonexistent"));
+        serve(&corpus, skew, l4, &mut input.as_slice(), &mut output).unwrap();
         let mut reader = output.as_slice();
         let mut responses = Vec::new();
         while let Some(frame) = protocol::read_frame(&mut reader, u32::MAX).unwrap() {

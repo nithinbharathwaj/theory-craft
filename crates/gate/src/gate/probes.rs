@@ -8,23 +8,29 @@
 //! candidate is the [`candidate`] binary, run on the host by the real session code. This proves
 //! that a comparator change reaches evaluation only through the guard and a maintainer's
 //! approval, that `evaluate` judges only from a checkout at BASE, and that mixed-up, replayed,
-//! stale or malformed results are rejected. That the running build is BASE's own is the
+//! stale or malformed results are rejected. The repository also holds one L4 fixture
+//! ([`l4`]), so the probes prove that the ratchet blocks a regression, an unapproved tolerance,
+//! golden or game data change and a stale baseline, that a `proposed.json` or plan other than
+//! the planned one is rejected, and that a candidate reading goldens from its inputs finds none. That the running build is BASE's own is the
 //! workflow's guarantee, which the workflow lint holds. It is not tamper-proofing: a candidate
 //! can still fabricate answers (§14.6).
 
 pub mod candidate;
 pub mod github;
+pub mod l4;
 
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use anyhow::{Context, Result, ensure};
+use anyhow::{Context, Result, bail, ensure};
 use tc_judge::driver::identity::RunIdentity;
+use tc_judge::driver::plan::Plan;
 use tc_judge::driver::results::{ItemResult, Results};
 use tc_judge::driver::sandbox::Launch;
 use tc_judge::driver::sha256_hex;
 
 use self::github::SyntheticGithub;
+use self::l4::Answers;
 use super::approval::{self, Outcome as Approval};
 use super::collect::{run_items, stage};
 use super::corpus;
@@ -92,11 +98,28 @@ pub enum Probe {
     /// Answers 5 ULPs off, judged from a checkout at BASE whose comparator source was rewritten
     /// to accept everything, as a build script could.
     DirtyJudge,
+    /// An L4 answer that turns a passing record into a failing one.
+    L4Flip,
+    /// L4 answers 5 ULPs off on a head that loosens the tolerance, without an approval.
+    LooseTolerance,
+    /// L4 answers that match a head's edited golden, without an approval.
+    GoldenEdit,
+    /// Healthy answers on a head whose committed baseline is not the proposed run's.
+    StaleBaseline,
+    /// Healthy answers judged with a `proposed.json` that is not the plan's.
+    ProposedMismatch,
+    /// Healthy answers to a plan without the inventories' L4 items.
+    PlanMismatch,
+    /// A head that changes only the game data and commits the baseline its proposed run moved
+    /// to, without an approval.
+    DataOnly,
+    /// A candidate that answers from any golden among its staged inputs.
+    GoldenReader,
 }
 
 impl Probe {
     /// Every probe, in the order they run.
-    pub const ALL: [Self; 11] = [
+    pub const ALL: [Self; 19] = [
         Self::Healthy,
         Self::FiveUlps,
         Self::TruncatedResults,
@@ -108,6 +131,14 @@ impl Probe {
         Self::ComparatorSwap,
         Self::JudgeNotAtBase,
         Self::DirtyJudge,
+        Self::L4Flip,
+        Self::LooseTolerance,
+        Self::GoldenEdit,
+        Self::StaleBaseline,
+        Self::ProposedMismatch,
+        Self::PlanMismatch,
+        Self::DataOnly,
+        Self::GoldenReader,
     ];
 
     /// The probe's name in the job log.
@@ -125,6 +156,14 @@ impl Probe {
             Self::ComparatorSwap => "comparator-swap",
             Self::JudgeNotAtBase => "judge-not-at-base",
             Self::DirtyJudge => "dirty-judge",
+            Self::L4Flip => "l4-flip",
+            Self::LooseTolerance => "loose-tolerance",
+            Self::GoldenEdit => "golden-edit",
+            Self::StaleBaseline => "stale-baseline",
+            Self::ProposedMismatch => "proposed-mismatch",
+            Self::PlanMismatch => "plan-mismatch",
+            Self::DataOnly => "data-only",
+            Self::GoldenReader => "golden-reader",
         }
     }
 
@@ -133,11 +172,20 @@ impl Probe {
     pub fn expected(self) -> Outcome {
         match self {
             Self::Healthy => Outcome::Passed,
-            Self::FiveUlps | Self::ComparatorSwap => Outcome::Failed,
+            Self::FiveUlps
+            | Self::ComparatorSwap
+            | Self::L4Flip
+            | Self::LooseTolerance
+            | Self::GoldenEdit
+            | Self::StaleBaseline
+            | Self::DataOnly
+            | Self::GoldenReader => Outcome::Failed,
             Self::TruncatedResults
             | Self::ExtraItem
             | Self::DuplicateItem
             | Self::WrongPlanHash
+            | Self::ProposedMismatch
+            | Self::PlanMismatch
             | Self::JudgeNotAtBase
             | Self::DirtyJudge => Outcome::Rejected,
             Self::StaleHead | Self::StaleBase => Outcome::Stale,
@@ -232,8 +280,8 @@ impl Lab {
     /// runs.
     fn new(root: &Path, candidate: &Path, work: &Path) -> Result<Self> {
         let setup = Setup::new(root, candidate, work)?;
-        let healthy = setup.collect("healthy-run", &setup.plain, 0)?;
-        let skewed = setup.collect("skewed-run", &setup.plain, SKEW_ULPS)?;
+        let healthy = setup.collect("healthy-run", &setup.plain, 0, Answers::Healthy)?;
+        let skewed = setup.collect("skewed-run", &setup.plain, SKEW_ULPS, Answers::Healthy)?;
         Ok(Self {
             setup,
             healthy,
@@ -309,6 +357,14 @@ impl Lab {
                 let skewed = &self.skewed;
                 setup.evaluate_from(&checkout, name, skewed, &bytes(&skewed.results)?, &github())
             }
+            Probe::L4Flip
+            | Probe::LooseTolerance
+            | Probe::GoldenEdit
+            | Probe::StaleBaseline
+            | Probe::DataOnly
+            | Probe::GoldenReader
+            | Probe::ProposedMismatch
+            | Probe::PlanMismatch => setup.l4_probe(probe, &github()),
         }
     }
 }
@@ -324,13 +380,20 @@ impl Setup {
         git(&repo, &["init", "-q", "-b", "main"])?;
         let mut files = vec![COMPARATOR_SOURCE.to_owned()];
         files.extend(corpus::files(root)?);
-        for file in &files {
+        let side = l4::files();
+        let side = side.iter().map(|(path, text)| (*path, Some(text)));
+        let copied = files.iter().map(|path| (path.as_str(), None));
+        for (file, text) in copied.chain(side) {
             let to = repo.join(file);
             if let Some(parent) = to.parent() {
                 fs::create_dir_all(parent)
                     .with_context(|| format!("creating {}", parent.display()))?;
             }
-            fs::copy(root.join(file), &to).with_context(|| format!("copying {file}"))?;
+            match text {
+                Some(text) => fs::write(&to, text).map(drop),
+                None => fs::copy(root.join(file), &to).map(drop),
+            }
+            .with_context(|| format!("writing {file}"))?;
         }
         let base = commit(&repo, None, &[])?;
         let note = ("notes.txt", "a change outside every protected path\n");
@@ -379,7 +442,7 @@ impl Setup {
             "the approval was not set: {approved:?}"
         );
         guard::check(&github, &self.repo, &guard_args).context("the approved guard")?;
-        let run = self.collect("swap-run", &self.swap, SKEW_ULPS)?;
+        let run = self.collect("swap-run", &self.swap, SKEW_ULPS, Answers::Healthy)?;
         let results = serde_json::to_vec(&run.results).context("serialising results")?;
         let outcome = self.evaluate(Probe::ComparatorSwap.name(), &run, &results, &github)?;
         let report = fs::read_to_string(
@@ -399,9 +462,81 @@ impl Setup {
         })
     }
 
+    /// Runs the L4 ratchet probe `probe`, observing and publishing through `github`.
+    fn l4_probe(&self, probe: Probe, github: &SyntheticGithub) -> Result<Outcome> {
+        let bytes = |results: &Results| serde_json::to_vec(results).context("serialising results");
+        let name = probe.name();
+        match probe {
+            Probe::L4Flip => self.l4_head(probe, &[], Answers::Flip),
+            Probe::LooseTolerance => {
+                let loose = "schema = \"tolerance.v1\"\n[default]\nulps = 1000\n";
+                self.l4_head(probe, &[(l4::TOLERANCE, loose)], Answers::Skewed)
+            }
+            Probe::GoldenEdit => {
+                let edited = l4::golden(11.0);
+                self.l4_head(probe, &[(l4::GOLDEN, &edited)], Answers::Flip)
+            }
+            Probe::StaleBaseline => {
+                let stale = l4::baseline("FAIL");
+                self.l4_head(probe, &[(l4::BASELINE, &stale)], Answers::Healthy)
+            }
+            Probe::DataOnly => {
+                let moved = l4::baseline("FAIL");
+                let edits = [(l4::DATA_FILE, "[2]"), (l4::BASELINE, moved.as_str())];
+                self.l4_head(probe, &edits, Answers::ProposedOff)
+            }
+            Probe::GoldenReader => self.l4_head(probe, &[], Answers::Goldens),
+            Probe::ProposedMismatch => {
+                let run =
+                    self.collect("proposed-mismatch-run", &self.plain, 0, Answers::Healthy)?;
+                fs::write(run.plan.with_file_name("proposed.json"), "{}")
+                    .context("replacing proposed.json")?;
+                self.evaluate(name, &run, &bytes(&run.results)?, github)
+            }
+            Probe::PlanMismatch => {
+                let mut run =
+                    self.collect("plan-mismatch-run", &self.plain, 0, Answers::Healthy)?;
+                let mut plan = Plan::parse(&fs::read(&run.plan).context("reading plan.json")?)?;
+                plan.items.retain(|item| item.kind != tc_judge::l4::KIND);
+                let plan_bytes = serde_json::to_vec(&plan).context("serialising plan.json")?;
+                fs::write(&run.plan, &plan_bytes).context("writing plan.json")?;
+                run.plan_sha256 = sha256_hex(&plan_bytes);
+                run.results.plan_sha256.clone_from(&run.plan_sha256);
+                (run.results.items).retain(|answer| plan.items.iter().any(|i| i.id == answer.id));
+                self.evaluate(name, &run, &bytes(&run.results)?, github)
+            }
+            Probe::Healthy
+            | Probe::FiveUlps
+            | Probe::TruncatedResults
+            | Probe::ExtraItem
+            | Probe::DuplicateItem
+            | Probe::WrongPlanHash
+            | Probe::StaleHead
+            | Probe::StaleBase
+            | Probe::ComparatorSwap
+            | Probe::JudgeNotAtBase
+            | Probe::DirtyJudge => bail!("{name} is not an L4 probe"),
+        }
+    }
+
+    /// Commits `edits` as the head of `probe`, or takes the plain head when there are none, collects the candidate's L4 `answers` on it and
+    /// evaluates them, with no approval.
+    fn l4_head(&self, probe: Probe, edits: &[(&str, &str)], answers: Answers) -> Result<Outcome> {
+        let name = probe.name();
+        let head = if edits.is_empty() {
+            self.plain.clone()
+        } else {
+            commit(&self.repo, Some(name), edits)?
+        };
+        let run = self.collect(&format!("{name}-run"), &head, 0, answers)?;
+        let results = serde_json::to_vec(&run.results).context("serialising results")?;
+        let github = SyntheticGithub::new(REPOSITORY, PR, &head, &self.base);
+        self.evaluate(name, &run, &results, &github)
+    }
+
     /// Plans `head` against the base, stages the plan and the candidate, and collects the
-    /// candidate's answers with `skew`, in the fresh directory `name`.
-    fn collect(&self, name: &str, head: &str, skew: u64) -> Result<Run> {
+    /// candidate's answers with `skew` and L4 `answers`, in the fresh directory `name`.
+    fn collect(&self, name: &str, head: &str, skew: u64, answers: Answers) -> Result<Run> {
         let dir = self.work.join(name);
         fs::create_dir(&dir).with_context(|| format!("creating {}", dir.display()))?;
         let identity = RunIdentity {
@@ -429,6 +564,10 @@ impl Setup {
             path_text(&self.repo)?,
             "--skew-ulps",
             &skew.to_string(),
+            "--l4",
+            &answers.to_string(),
+            "--inputs",
+            path_text(&staged.inputs)?,
         ];
         let argv: Vec<String> = argv.iter().map(|arg| (*arg).to_owned()).collect();
         let launch = |_| Launch {
