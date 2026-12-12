@@ -53,6 +53,13 @@ const PAGES_PERMISSIONS: &[(&str, &str)] = &[
 /// The environment the Pages `deploy` job must run in, with [`MAIN_ONLY`].
 const PAGES_ENVIRONMENT: &str = "github-pages";
 
+/// The step the Pages `build` job must run before it uploads the site, so game art is never
+/// published.
+const NO_ART: &str = "test ! -e apps/web/dist/art";
+
+/// Words of a `run:` script that build or fetch game art.
+const ART_WORDS: &[&str] = &["art", "art:fetch", "class-art"];
+
 /// The gate's exact `on:`.
 const GATE_TRIGGERS: &str = "pull_request_target:
   branches: [main]
@@ -241,6 +248,12 @@ enum Violation {
     PagesPermissions(String),
     /// The Pages `deploy` job does not run only on `main`, in the [`PAGES_ENVIRONMENT`].
     PagesNotMainOnly,
+    /// The Pages workflow's own `permissions` is not `{}`, or its runs can cancel one another.
+    PagesWorkflowSettings,
+    /// A Pages job does not set `cache-mode: none`, or uses a cache action.
+    PagesCache(String),
+    /// A Pages job builds game art, or `build` uploads without a preceding [`NO_ART`] step.
+    PagesArt(String),
     /// A workflow with a `pull_request*` trigger has a job that can write contents.
     ContentsWriteOnPullRequest(String),
     /// A job outside the gate and approve workflows can write issues or pull requests, and its
@@ -784,6 +797,35 @@ fn lint_pages(doc: &Yaml, out: &mut Vec<Violation>) {
         || deploy["environment"]["name"].as_str() != Some(PAGES_ENVIRONMENT)
     {
         out.push(Violation::PagesNotMainOnly);
+    }
+    if has_permissions(&doc["permissions"])
+        || doc["concurrency"]["cancel-in-progress"].as_bool() != Some(false)
+    {
+        out.push(Violation::PagesWorkflowSettings);
+    }
+    for (name, job) in entries(&doc["jobs"]) {
+        let cache_step = steps(job).iter().any(|step| {
+            action(step)
+                .is_some_and(|a| a.starts_with("actions/cache") || a.ends_with("rust-cache"))
+        });
+        if cache_step || job["cache-mode"].as_str() != Some("none") {
+            out.push(Violation::PagesCache(name.to_owned()));
+        }
+        let builds_art = steps(job).iter().any(|step| {
+            let run = step["run"].as_str().unwrap_or_default();
+            run.split_whitespace().any(|word| ART_WORDS.contains(&word))
+        });
+        let guarded = steps(job)
+            .iter()
+            .position(|step| step["run"].as_str() == Some(NO_ART));
+        let upload = steps(job)
+            .iter()
+            .position(|step| action(step) == Some("actions/upload-pages-artifact"));
+        let unguarded = name == "build"
+            && !upload.is_some_and(|upload| guarded.is_some_and(|guard| guard < upload));
+        if builds_art || unguarded {
+            out.push(Violation::PagesArt(name.to_owned()));
+        }
     }
 }
 
@@ -1732,7 +1774,7 @@ fn lint_pins_the_pages_triggers_permissions_and_main_only_deploy() {
             planted(
                 PAGES,
                 "  smoke:\n",
-                "  extra:\n    runs-on: ubuntu-24.04\n    permissions: {}\n  smoke:\n",
+                "  extra:\n    runs-on: ubuntu-24.04\n    permissions: {}\n    cache-mode: none\n  smoke:\n",
             ),
             vec![Violation::PagesPermissions(name("extra"))],
         ),
@@ -1750,6 +1792,65 @@ fn lint_pins_the_pages_triggers_permissions_and_main_only_deploy() {
                 "      name: preview\n",
             ),
             vec![Violation::PagesNotMainOnly],
+        ),
+    ]);
+}
+
+#[test]
+fn lint_pins_the_pages_workflow_settings_cache_and_art() {
+    assert_found(&[
+        (
+            "a workflow-level token",
+            planted(
+                PAGES,
+                "\npermissions: {}\n",
+                "\npermissions:\n  contents: read\n",
+            ),
+            vec![Violation::PagesWorkflowSettings],
+        ),
+        (
+            "runs that cancel one another",
+            planted(
+                PAGES,
+                "  cancel-in-progress: false\n",
+                "  cancel-in-progress: true\n",
+            ),
+            vec![Violation::PagesWorkflowSettings],
+        ),
+        (
+            "a build that may use the cache",
+            planted_in(PAGES, "build", "    cache-mode: none\n", ""),
+            vec![Violation::PagesCache(name("build"))],
+        ),
+        (
+            "a cache action in the build",
+            planted_in(
+                PAGES,
+                "build",
+                "      - run: pnpm install --frozen-lockfile\n",
+                "      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0\n      - run: pnpm install --frozen-lockfile\n",
+            ),
+            vec![Violation::PagesCache(name("build"))],
+        ),
+        (
+            "a build of the game art",
+            planted_in(
+                PAGES,
+                "build",
+                "      - run: pnpm install --frozen-lockfile\n",
+                "      - run: pnpm install --frozen-lockfile\n      - run: pnpm --dir apps/web art\n",
+            ),
+            vec![Violation::PagesArt(name("build"))],
+        ),
+        (
+            "an upload without the art check",
+            planted_in(
+                PAGES,
+                "build",
+                &format!("        run: {NO_ART}\n"),
+                "        run: true\n",
+            ),
+            vec![Violation::PagesArt(name("build"))],
         ),
     ]);
 }
