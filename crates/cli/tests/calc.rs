@@ -1,0 +1,48 @@
+//! `tc calc`, run as the binary in a checkout: its report, errors and exit codes.
+
+mod common;
+
+use std::fs;
+use std::path::Path;
+
+use common::{FIXTURE, assert_failures, repo, stderr, stdout, tc};
+
+#[test]
+fn tc_calc_fixture_prints_the_player_output_as_its_xml_and_code_do() {
+    let out = tc(&repo().join("crates"), &["calc", FIXTURE]);
+    assert_eq!(out.status.code(), Some(0), "{}", stderr(&out));
+    insta::assert_snapshot!("calc_empty_warrior_l1", stdout(&out));
+
+    let xml_path = repo().join(format!("tests/crosscheck/golden/L4/{FIXTURE}/build.xml"));
+    let from_xml = tc(&repo(), &["calc", xml_path.to_str().unwrap()]);
+    assert_eq!(from_xml.stdout, out.stdout);
+    let code = tc_build::encode(&fs::read(&xml_path).unwrap());
+    let from_code = tc(&repo(), &["calc", &code]);
+    assert_eq!(from_code.stdout, out.stdout);
+    let dir = tempfile::tempdir().unwrap();
+    let code_file = dir.path().join("build.txt");
+    fs::write(&code_file, format!("{code}\n")).unwrap();
+    let from_code_file = tc(&repo(), &["calc", code_file.to_str().unwrap()]);
+    assert_eq!(from_code_file.stdout, out.stdout);
+}
+
+#[test]
+fn tc_calc_errors_name_what_failed_and_exit_with_failure() {
+    assert_failures(&[
+        (
+            &repo(),
+            &["calc", "no-such-fixture"],
+            "tc calc: no L4 fixture no-such-fixture\n",
+        ),
+        (
+            &repo(),
+            &["calc", "eJ!!"],
+            "tc calc: reading the build: build code is truncated\n",
+        ),
+        (
+            Path::new("/"),
+            &["calc", FIXTURE],
+            "tc calc: no theory-craft checkout at or above /\n",
+        ),
+    ]);
+}
