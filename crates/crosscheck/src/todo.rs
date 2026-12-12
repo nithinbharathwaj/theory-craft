@@ -7,7 +7,7 @@ use serde::Serialize;
 
 use crate::attribution::{Attribution, Name};
 use crate::inventory::ItemRef;
-use crate::records::{Actor, Assertion, Mode, RecordKey, Records, Status};
+use crate::records::{Actor, Assertion, Mode, RecordKey, Records};
 use crate::report::Attributions;
 
 /// The most example records one cluster line lists.
@@ -38,12 +38,7 @@ pub struct Cluster {
     pub records: BTreeSet<RecordKey>,
 }
 
-/// Whether a record with `status` is a failure to work on: anything but `PASS`, `SKIP` and
-/// `EXCLUDED`.
-#[must_use]
-pub fn is_failure(status: Status) -> bool {
-    !matches!(status, Status::Pass | Status::Skip | Status::Excluded)
-}
+pub use tc_judge::score::is_failure;
 
 /// The clusters of the failing records of `records`, `production` ones excepted, ranked by
 /// record count, most first, ties in [`Target`] order.
@@ -148,17 +143,4 @@ struct Line<'a> {
     records: usize,
     items: usize,
     examples: Vec<crate::report::RecordJson<'a>>,
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn only_pass_skip_and_excluded_are_not_failures() {
-        for status in Status::ALL {
-            let expected = !matches!(status, Status::Pass | Status::Skip | Status::Excluded);
-            assert_eq!(is_failure(*status), expected, "{status}");
-        }
-    }
 }

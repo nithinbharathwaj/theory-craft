@@ -6,9 +6,14 @@
 use tc_modparser as _;
 
 pub mod eval;
+pub mod l4;
 pub mod selftest;
 
+use std::fs::File;
+use std::path::Path;
+
 use tc_core::ModSource;
+use tc_crosscheck::driver::read_capped;
 use tc_data::GameData;
 
 /// The [`ModSource`] the `tc` commands hand the engine: PoB's own answers from the data's oracle
@@ -16,4 +21,22 @@ use tc_data::GameData;
 #[must_use]
 pub fn mod_source(data: &GameData) -> &dyn ModSource {
     data.oracle()
+}
+
+/// Whether `path` is relative and names no `.` or `..` component: a path under the inputs.
+pub(crate) fn is_relative(path: &str) -> bool {
+    !path.is_empty()
+        && path
+            .split('/')
+            .all(|part| !part.is_empty() && part != "." && part != "..")
+}
+
+/// Reads the input `input`, a path relative to `inputs`, of at most `cap` bytes. The error is a
+/// short fixed message.
+pub(crate) fn read_input(inputs: &Path, input: &str, cap: u64) -> Result<Vec<u8>, &'static str> {
+    if !is_relative(input) {
+        return Err("input path is not relative");
+    }
+    let file = File::open(inputs.join(input)).map_err(|_| "input unreadable")?;
+    read_capped("input", file, cap).map_err(|_| "input unreadable")
 }

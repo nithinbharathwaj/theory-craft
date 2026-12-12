@@ -2,7 +2,8 @@
 //! (docs/design/crosscheck.md §14.2).
 //!
 //! Reads request frames until the end of input and answers each with one response frame. Kind
-//! `selftest` is answered by [`crate::selftest`]; any other kind gets an `unsupported kind` error.
+//! `selftest` is answered by [`crate::selftest`] and kind `l4-oracle` by [`crate::l4`], with the
+//! game data the request names; any other kind gets an `unsupported kind` error.
 
 use std::io::{Read, Write};
 use std::path::Path;
@@ -11,7 +12,7 @@ use tc_crosscheck::Error;
 use tc_crosscheck::driver::excerpt;
 use tc_crosscheck::driver::protocol::{self, Request, Response};
 
-use crate::selftest;
+use crate::{l4, selftest};
 
 /// The largest request frame accepted.
 pub const REQUEST_CAP: u32 = 64 << 10;
@@ -23,16 +24,18 @@ pub const INPUTS: &str = "/in";
 /// of input, reading item inputs under `inputs`. A malformed request stops serving: its id is
 /// unknown, so it cannot be answered.
 pub fn serve(inputs: &Path, input: &mut impl Read, output: &mut impl Write) -> Result<(), Error> {
+    let mut l4 = l4::Evaluator::default();
     while let Some(frame) = protocol::read_frame(input, REQUEST_CAP)? {
         let request: Request = serde_json::from_slice(&frame).map_err(|source| Error::Schema {
             what: "request",
             source: source.into(),
         })?;
-        let payload =
-            serde_json::to_vec(&answer(inputs, &request)).map_err(|source| Error::Schema {
+        let payload = serde_json::to_vec(&answer(inputs, &request, &mut l4)).map_err(|source| {
+            Error::Schema {
                 what: "response",
                 source: source.into(),
-            })?;
+            }
+        })?;
         protocol::write_frame(output, &payload).map_err(|source| Error::Io {
             context: "writing a response".to_owned(),
             source,
@@ -41,16 +44,18 @@ pub fn serve(inputs: &Path, input: &mut impl Read, output: &mut impl Write) -> R
     Ok(())
 }
 
-fn answer(inputs: &Path, request: &Request) -> Response {
-    match request.kind.as_str() {
-        "selftest" => match selftest::answer(inputs, &request.input) {
-            Ok(output) => Response::Ok {
-                id: request.id.clone(),
-                output,
-            },
-            Err(message) => error(request, message),
+fn answer(inputs: &Path, request: &Request, l4: &mut l4::Evaluator) -> Response {
+    let answered = match request.kind.as_str() {
+        "selftest" => selftest::answer(inputs, &request.input),
+        "l4-oracle" => l4.answer(inputs, &request.input, request.data.as_deref()),
+        _ => Err("unsupported kind"),
+    };
+    match answered {
+        Ok(output) => Response::Ok {
+            id: request.id.clone(),
+            output,
         },
-        _ => error(request, "unsupported kind"),
+        Err(message) => error(request, message),
     }
 }
 
@@ -98,7 +103,7 @@ mod tests {
     fn serve_answers_each_request_in_order_by_its_kind() {
         let input = framed(&[
             br#"{"id":"a","kind":"selftest","input":"single.json"}"#,
-            br#"{"id":"<b>","kind":"l4-oracle","input":"single.json"}"#,
+            br#"{"id":"<b>","kind":"l4-parser","input":"single.json"}"#,
             br#"{"id":"c","kind":"selftest","input":"missing.json"}"#,
         ]);
         let (result, responses) = served(&input);

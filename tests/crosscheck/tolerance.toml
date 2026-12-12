@@ -1,0 +1,6 @@
+# Release-gate tolerances (docs/design/crosscheck.md §9.4). LOCKED: a change is an inventory change
+# and needs an inventory approval. Every compared number of the L4 records is held to 4 ULPs.
+schema = "tolerance.v1"
+
+[default]
+ulps = 4
