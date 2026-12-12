@@ -78,14 +78,16 @@ pub fn is_clean(repo: &Path) -> Result<bool> {
 }
 
 /// The regular files of `commit` under `prefixes` (each a directory ending in `/`, or a file)
-/// that `wanted` keeps, by path, each read whole as a blob of at most `cap` bytes. A symlink or
-/// submodule under a prefix is an error, as is a path that is not UTF-8.
+/// that `wanted` keeps, by path, each read whole as a blob of at most `cap` bytes, and all of
+/// them at most `total` bytes. A symlink or submodule under a prefix is an error, as is a path
+/// that is not UTF-8.
 pub fn read_tree(
     repo: &Path,
     commit: &str,
     prefixes: &[&str],
     wanted: impl Fn(&str) -> bool,
     cap: u64,
+    total: u64,
 ) -> Result<BTreeMap<String, Vec<u8>>> {
     let mut args = vec![
         "ls-tree",
@@ -99,6 +101,7 @@ pub fn read_tree(
     args.extend(prefixes);
     let listing = output(repo, &args, 1 << 24)?;
     let mut files = BTreeMap::new();
+    let mut left = total;
     for entry in listing.split(|b| *b == 0).filter(|entry| !entry.is_empty()) {
         let entry = std::str::from_utf8(entry).context("a path that is not UTF-8")?;
         let Some((meta, path)) = entry.split_once('\t') else {
@@ -119,10 +122,9 @@ pub fn read_tree(
             excerpt(path)
         );
         if wanted(path) {
-            files.insert(
-                path.to_owned(),
-                output(repo, &["cat-file", "blob", oid], cap)?,
-            );
+            let blob = output(repo, &["cat-file", "blob", oid], cap.min(left))?;
+            left = left.saturating_sub(u64::try_from(blob.len()).unwrap_or(u64::MAX));
+            files.insert(path.to_owned(), blob);
         }
     }
     Ok(files)
@@ -277,7 +279,7 @@ pub mod tests {
         ];
         let (dir, sha) = repo("git-tree", &files);
         let dir = dir.path();
-        let read = read_tree(dir, &sha, &["d/", "e.txt"], |p| p != "d/skip", 8).unwrap();
+        let read = read_tree(dir, &sha, &["d/", "e.txt"], |p| p != "d/skip", 8, 64).unwrap();
         let read: Vec<(&str, &[u8])> = read.iter().map(|(p, b)| (p.as_str(), &b[..])).collect();
         assert_eq!(
             read,
@@ -287,10 +289,11 @@ pub mod tests {
                 ("e.txt", b"e")
             ]
         );
-        assert!(read_tree(dir, &sha, &["d/"], |_| true, 0).is_err());
+        assert!(read_tree(dir, &sha, &["d/"], |_| true, 0, 64).is_err());
+        assert!(read_tree(dir, &sha, &["d/", "e.txt"], |_| true, 8, 2).is_err());
         std::os::unix::fs::symlink("a.txt", dir.join("d/link")).unwrap();
         let linked = commit_files(dir, &[]);
-        let err = read_tree(dir, &linked, &["d/"], |_| true, 8).unwrap_err();
+        let err = read_tree(dir, &linked, &["d/"], |_| true, 8, 64).unwrap_err();
         assert!(err.to_string().contains("not a regular file"), "{err}");
     }
 
