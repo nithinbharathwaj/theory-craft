@@ -15,6 +15,16 @@ use tc_crosscheck::driver::{excerpt, is_excerpt};
 use super::corpus::Judged;
 use crate::coverage_check::Delta;
 
+/// The BASE build that judged: its sha256, and the BASE commit its checkout was verified at, if
+/// it was.
+#[derive(Debug, Clone, Copy)]
+pub struct Judge<'a> {
+    /// sha256 of the running BASE build, which holds the comparator.
+    pub sha256: &'a str,
+    /// The BASE commit the judge's checkout is at, once verified.
+    pub base: Option<&'a str>,
+}
+
 /// What one planned item came to.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Status {
@@ -99,14 +109,13 @@ fn code(text: &str) -> String {
 }
 
 /// Renders the report for `identity` with the `approvals` on its head, `None` if they could not
-/// be read, judged by the BASE build whose sha256 is `comparator`. `run` is the scored run, if
-/// the results were verified.
+/// be read, judged by `judge`. `run` is the scored run, if the results were verified.
 #[must_use]
 pub fn render(
     identity: &RunIdentity,
     verdict: &Verdict,
     approvals: Option<&Approvals>,
-    comparator: &str,
+    judge: &Judge<'_>,
     run: Option<&Scored<'_>>,
 ) -> String {
     let mut out = String::new();
@@ -117,11 +126,15 @@ pub fn render(
     };
     let _ = writeln!(out, "## crosscheck/gate {headline}\n");
     let _ = writeln!(out, "- BASE (judge): {}", code(&identity.base_sha));
-    let _ = writeln!(
+    let _ = write!(
         out,
         "- Comparator (BASE build) sha256: {}",
-        code(comparator)
+        code(judge.sha256)
     );
+    let _ = match judge.base {
+        Some(base) => writeln!(out, ", judge built from BASE {}", code(base)),
+        None => writeln!(out, ", judge's checkout not verified as BASE"),
+    };
     let _ = writeln!(out, "- PR head: {}", code(&identity.head_sha));
     let _ = writeln!(
         out,
@@ -205,6 +218,14 @@ mod tests {
 
     const COMPARATOR: &str = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
 
+    /// The judge `COMPARATOR`, verified at BASE `b…`.
+    fn judge() -> Judge<'static> {
+        Judge {
+            sha256: COMPARATOR,
+            base: Some("bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"),
+        }
+    }
+
     /// Renders `plan()` scored with `statuses` by candidate `c…`, without coverage deltas.
     fn scored(verdict: &Verdict, statuses: &[Status]) -> String {
         let plan = plan();
@@ -220,7 +241,7 @@ mod tests {
             &plan.identity,
             verdict,
             Some(&approvals),
-            COMPARATOR,
+            &judge(),
             Some(&run),
         )
     }
@@ -249,7 +270,7 @@ mod tests {
         assert!(report.lines().all(|line| !line.starts_with('`')));
         let rejected = Verdict::Rejected(hostile.to_owned());
         let approvals = Some(&Approvals::default());
-        let report = render(&plan.identity, &rejected, approvals, COMPARATOR, None);
+        let report = render(&plan.identity, &rejected, approvals, &judge(), None);
         assert!(report.contains(&format!("- Reason: `{hostile}`\n")));
         assert!(!outside_code(&report).contains("evil"));
     }
@@ -259,7 +280,7 @@ mod tests {
         let plan = plan();
         let verdict = Verdict::Rejected("a`b <img src=x> | c\n## d".to_owned());
         let approvals = Some(&Approvals::default());
-        let report = render(&plan.identity, &verdict, approvals, COMPARATOR, None);
+        let report = render(&plan.identity, &verdict, approvals, &judge(), None);
         assert!(
             report.contains("- Reason: `a?b ?img src=x? ? c??? d`\n"),
             "{report}"
@@ -276,7 +297,16 @@ mod tests {
         assert!(report.starts_with("## crosscheck/gate failed\n"));
         assert!(report.contains(&format!("- BASE (judge): `{}`\n", "b".repeat(40))));
         assert!(report.contains(&format!(
-            "- Comparator (BASE build) sha256: `{COMPARATOR}`\n"
+            "- Comparator (BASE build) sha256: `{COMPARATOR}`, judge built from BASE `{}`\n",
+            "b".repeat(40)
+        )));
+        let unverified = Judge {
+            base: None,
+            ..judge()
+        };
+        let unverified = render(&plan().identity, &Verdict::Pass, None, &unverified, None);
+        assert!(unverified.contains(&format!(
+            "- Comparator (BASE build) sha256: `{COMPARATOR}`, judge's checkout not verified as BASE\n"
         )));
         assert!(report.contains("- Approvals on the head: none\n"));
         assert!(report.contains(
@@ -313,13 +343,13 @@ mod tests {
                 &plan.identity,
                 &Verdict::Pass,
                 Some(&approvals),
-                COMPARATOR,
+                &judge(),
                 None,
             );
             let line = format!("- Approvals on the head: {shown}\n");
             assert!(report.contains(&line), "{report}");
         }
-        let report = render(&plan.identity, &Verdict::Pass, None, COMPARATOR, None);
+        let report = render(&plan.identity, &Verdict::Pass, None, &judge(), None);
         assert!(report.contains("- Approvals on the head: unreadable; see the job log\n"));
     }
 
