@@ -2,6 +2,7 @@
 //! `crosscheck/gate` commit status and the sticky report comment. The real client shells out to
 //! `gh api` with argv.
 
+use std::fs;
 use std::process::{Command, Stdio};
 
 use anyhow::{Context, Result, bail, ensure};
@@ -65,6 +66,8 @@ pub trait Api {
     fn post(&self, path: &str, fields: &[(&str, &str)]) -> Result<()>;
     /// `PATCH <path>` with string `fields`.
     fn patch(&self, path: &str, fields: &[(&str, &str)]) -> Result<()>;
+    /// `PUT <path>` with the JSON `body`.
+    fn put(&self, path: &str, body: &serde_json::Value) -> Result<()>;
 }
 
 /// The API through the `gh` command line, authenticated by its `GH_TOKEN`.
@@ -106,6 +109,19 @@ impl Api for GhCli {
 
     fn patch(&self, path: &str, fields: &[(&str, &str)]) -> Result<()> {
         send("PATCH", path, fields)
+    }
+
+    fn put(&self, path: &str, body: &serde_json::Value) -> Result<()> {
+        let file = std::env::temp_dir().join(format!("tc-gate-put-{}.json", std::process::id()));
+        let bytes = serde_json::to_vec(body).context("serialising the request body")?;
+        fs::write(&file, bytes).with_context(|| format!("writing {}", file.display()))?;
+        let input = file
+            .to_str()
+            .context("the temporary directory is not UTF-8")?;
+        let sent = gh(&["api", "--method", "PUT", path, "--input", input]).map(drop);
+        let removed =
+            fs::remove_file(&file).with_context(|| format!("removing {}", file.display()));
+        sent.and(removed)
     }
 }
 
@@ -351,6 +367,7 @@ pub(crate) mod tests {
         pub(crate) nodes: BTreeMap<String, Vec<u8>>,
         pub(crate) posts: RefCell<Vec<Post>>,
         pub(crate) patches: RefCell<Vec<Post>>,
+        pub(crate) puts: RefCell<Vec<(String, serde_json::Value)>>,
     }
 
     fn record(log: &RefCell<Vec<Post>>, path: &str, fields: &[(&str, &str)]) {
@@ -399,6 +416,11 @@ pub(crate) mod tests {
 
         fn patch(&self, path: &str, fields: &[(&str, &str)]) -> Result<()> {
             record(&self.patches, path, fields);
+            Ok(())
+        }
+
+        fn put(&self, path: &str, body: &serde_json::Value) -> Result<()> {
+            self.puts.borrow_mut().push((path.to_owned(), body.clone()));
             Ok(())
         }
     }
