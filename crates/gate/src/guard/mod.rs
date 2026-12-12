@@ -35,20 +35,17 @@ pub const MAX_LINES: u64 = 1000;
 /// The pin whose change makes a PR a pin bump.
 const PIN: &str = "harness/pob.lock.toml";
 
-/// A path rule: a directory prefix ending in `/`, one exact path, or a file name at any depth
-/// (`**/<name>`).
+/// A path rule: a directory prefix ending in `/`, or one exact path.
 #[derive(Debug, Clone, Copy)]
 enum Pattern {
     Under(&'static str),
     Exactly(&'static str),
-    Named(&'static str),
 }
 
 impl Pattern {
-    fn text(self) -> String {
+    fn text(self) -> &'static str {
         match self {
-            Self::Under(text) | Self::Exactly(text) => text.to_owned(),
-            Self::Named(name) => format!("**/{name}"),
+            Self::Under(text) | Self::Exactly(text) => text,
         }
     }
 
@@ -56,42 +53,20 @@ impl Pattern {
         match self {
             Self::Under(prefix) => path.starts_with(prefix),
             Self::Exactly(exact) => path == exact,
-            Self::Named(name) => file_name(path) == name,
         }
     }
 }
 
-/// The protected paths: exactly the CODEOWNERS list of ADR-0005 §3. It covers every source the
-/// gate and the guard reach through module paths, the root of every crate linked into xtask
-/// (each forbids unsafe code), every manifest and build script, the toolchain, and the expected
-/// results; a test derives the closure and the crate graph.
+/// The protected paths: exactly the CODEOWNERS list of ADR-0005 §3. It covers, whole, every
+/// crate linked into the `tc-gate` binary (each forbids unsafe code; a test derives that set from
+/// the crate graph), the workspace manifest and toolchain that build them, the workflows, the
+/// candidate's eval entry point, and the expected results.
 const PROTECTED: &[Pattern] = &[
     Pattern::Under(".github/"),
-    Pattern::Under("xtask/src/guard/"),
-    Pattern::Under("xtask/src/gate/"),
-    Pattern::Exactly("xtask/src/main.rs"),
-    Pattern::Exactly("xtask/src/lib.rs"),
-    Pattern::Exactly("xtask/src/git.rs"),
-    Pattern::Exactly("xtask/src/flags.rs"),
-    Pattern::Exactly("xtask/src/process.rs"),
-    Pattern::Exactly("xtask/src/coverage_check.rs"),
-    Pattern::Under("xtask/src/bin/"),
-    Pattern::Exactly("crates/crosscheck/src/lib.rs"),
+    Pattern::Under("crates/gate/"),
     Pattern::Under("crates/judge/"),
-    Pattern::Exactly("crates/cli/src/eval.rs"),
     Pattern::Under("crates/canon/"),
-    Pattern::Exactly("crates/core/src/lib.rs"),
-    Pattern::Exactly("crates/core/src/error.rs"),
-    Pattern::Exactly("crates/core/src/budget.rs"),
-    Pattern::Under("crates/core/src/budget/"),
-    Pattern::Under("crates/core/src/model/"),
-    Pattern::Under("crates/core/src/stats/"),
-    Pattern::Exactly("crates/data/src/lib.rs"),
-    Pattern::Exactly("crates/data/src/error.rs"),
-    Pattern::Exactly("crates/data/src/manifest.rs"),
-    Pattern::Exactly("crates/datagen/src/lib.rs"),
-    Pattern::Exactly("crates/moddb/src/lib.rs"),
-    Pattern::Exactly("crates/modparser/src/lib.rs"),
+    Pattern::Exactly("crates/cli/src/eval.rs"),
     Pattern::Under("tests/crosscheck/schema/"),
     Pattern::Under("tests/crosscheck/meta/"),
     Pattern::Under("tests/crosscheck/fixtures-inventory/"),
@@ -104,10 +79,10 @@ const PROTECTED: &[Pattern] = &[
     Pattern::Exactly("harness/scripts.toml"),
     Pattern::Exactly("harness/producers.toml"),
     Pattern::Under("docs/standards/"),
-    Pattern::Named("Cargo.toml"),
-    Pattern::Named("build.rs"),
+    Pattern::Exactly("Cargo.toml"),
     Pattern::Under(".cargo/"),
     Pattern::Exactly("rust-toolchain.toml"),
+    Pattern::Exactly("rust-toolchain"),
 ];
 
 /// Generated directories and files excluded from the size count (ADR-0005 §3); `*.snap`,

@@ -22,7 +22,8 @@ prefix.
 theory-craft/
 ├─ Cargo.toml  rust-toolchain.toml (1.100.1 + wasm32-unknown-unknown)  deny.toml  clippy.toml  .gitignore
 ├─ crates/
-│  ├─ core/        tc-core       domain model (StatId, ModName, Modifier, Tag, OutStat), canon codec, ModSource trait, RequestBudget, pure calc blocks (pob_math, Scaler, ConversionMatrix, pools)
+│  ├─ canon/       tc-canon      canon codec (re-exported as tc_core::canon)
+│  ├─ core/        tc-core       domain model (StatId, ModName, Modifier, Tag, OutStat), ModSource trait, RequestBudget, pure calc blocks (pob_math, Scaler, ConversionMatrix, pools)
 │  ├─ moddb/       tc-moddb      ModDb with PoB-exact semantics, actor links; calc adapters (calc_val, calc_mod)
 │  ├─ luapat/      tc-luapat     Lua 5.1 pattern matcher behind PatternMatcher (budgeted)
 │  ├─ data/        tc-data       typed game data from bytes; OracleModSource
@@ -30,9 +31,11 @@ theory-craft/
 │  ├─ build/       tc-build      build code ⇄ XML ⇄ Build model; publication allowlist; ops
 │  ├─ item/        tc-item       item text → Item → mods (via ModSource)
 │  ├─ engine/      tc-engine     explicit schedule, stages, state stores, StatStore, projection, checkpoints
+│  ├─ judge/       tc-judge      crosscheck comparator side: driver, comparison, tolerance, records (re-exported by tc-crosscheck)
+│  ├─ gate/        tc-gate       the gate binary: guard, plan, collect, evaluate, approve, selftest
 │  ├─ wasm/  cli/  crosscheck/   composition roots
 │  └─ datagen/     tc-datagen    raw dump → data/, assets package
-├─ xtask/          pob fetch, harness run, data regen, crosscheck, codegen, guard, deps-check
+├─ xtask/          pob fetch, harness run, data regen, crosscheck, codegen, deps-check; guard and gate via tc-gate
 ├─ harness/        pob.lock.toml, scripts.toml, lua/
 ├─ data/pob-<sha8>/            generated, committed
 ├─ tests/crosscheck/           see docs/design/crosscheck.md §1
@@ -76,7 +79,7 @@ This summarises `docs/design/crosscheck.md` §14.
 |---|---|
 | rust | `cargo fmt --check`; `clippy -D warnings`; `cargo test --workspace`; `cargo deny check`; `cargo xtask deps-check`; `cargo xtask doc-examples`; `typos` |
 | wasm | release build of `tc-wasm`; size budget (gzip under 3 MB, excluding data); `wasm-bindgen-test` |
-| coverage | `cargo llvm-cov`. Floors: **90%** for core, moddb, luapat, crosscheck and build; **85%** for modparser and item, with **90%** for the `modparser` driver and scan; engine is reported, not floored. No floored crate may drop more than 0.5 pp |
+| coverage | `cargo llvm-cov`. Floors: **90%** for canon, core, moddb, luapat, crosscheck, judge and build; **85%** for modparser and item, with **90%** for the `modparser` driver and scan; engine is reported, not floored. No floored crate may drop more than 0.5 pp |
 | web (from M1) | `pnpm -r typecheck lint test`; Playwright e2e and axe; screenshots in **fallback** mode from M1, and in **asset** mode once M4-03 lands |
 
 **`crosscheck-gate`** (`pull_request_target`; definition from the default branch), summarised from
@@ -124,44 +127,19 @@ paths (`data/**`, `tests/crosscheck/golden/**`, `tests/crosscheck/baseline/**`, 
 - `fuzz` (`build`, `item`, `luapat`, 10 minutes each).
 
 **CODEOWNERS**, one pattern per line (GitHub CODEOWNERS has no brace alternation). The code that
-dispatches, runs or publishes the judge is protected like the judge itself, and so is every source
-the gate and the guard reach through module paths, the library root of every crate built into
-`xtask` (each forbids unsafe code), and what builds them: every `Cargo.toml` and `build.rs`,
-`.cargo/` and `rust-toolchain.toml`. A guard test derives the closure and the crate graph.
+dispatches, runs or publishes the judge is protected like the judge itself: every crate linked into the
+`tc-gate` binary (`crates/gate/`, `crates/judge/`, `crates/canon/`) is protected as a whole
+directory, each forbids unsafe code, and a guard test derives that set from the crate graph. The
+workspace `Cargo.toml`, `.cargo/`, `rust-toolchain.toml` and a legacy `rust-toolchain` are
+protected because they build it.
 `Cargo.lock` stays unprotected, so Dependabot can update it:
 
 ```
 /.github/                                          @nithinbharathwaj
-/xtask/src/guard/                                  @nithinbharathwaj
-/xtask/src/gate/                                   @nithinbharathwaj
-/xtask/src/main.rs                                 @nithinbharathwaj
-/xtask/src/lib.rs                                  @nithinbharathwaj
-/xtask/src/git.rs                                  @nithinbharathwaj
-/xtask/src/flags.rs                                @nithinbharathwaj
-/xtask/src/process.rs                              @nithinbharathwaj
-/xtask/src/coverage_check.rs                       @nithinbharathwaj
-/xtask/src/bin/                                    @nithinbharathwaj
-/crates/crosscheck/src/lib.rs                      @nithinbharathwaj
-/crates/crosscheck/src/compare.rs                  @nithinbharathwaj
-/crates/crosscheck/src/tolerance.rs                @nithinbharathwaj
-/crates/crosscheck/src/baseline.rs                 @nithinbharathwaj
-/crates/crosscheck/src/inventory.rs                @nithinbharathwaj
-/crates/crosscheck/src/records.rs                  @nithinbharathwaj
-/crates/crosscheck/src/driver/                     @nithinbharathwaj
+/crates/gate/                                      @nithinbharathwaj
+/crates/judge/                                     @nithinbharathwaj
+/crates/canon/                                     @nithinbharathwaj
 /crates/cli/src/eval.rs                            @nithinbharathwaj
-/crates/core/src/canon/                            @nithinbharathwaj
-/crates/core/src/lib.rs                            @nithinbharathwaj
-/crates/core/src/error.rs                          @nithinbharathwaj
-/crates/core/src/budget.rs                         @nithinbharathwaj
-/crates/core/src/budget/                           @nithinbharathwaj
-/crates/core/src/model/                            @nithinbharathwaj
-/crates/core/src/stats/                            @nithinbharathwaj
-/crates/data/src/lib.rs                            @nithinbharathwaj
-/crates/data/src/error.rs                          @nithinbharathwaj
-/crates/data/src/manifest.rs                       @nithinbharathwaj
-/crates/datagen/src/lib.rs                         @nithinbharathwaj
-/crates/moddb/src/lib.rs                           @nithinbharathwaj
-/crates/modparser/src/lib.rs                       @nithinbharathwaj
 /tests/crosscheck/schema/                          @nithinbharathwaj
 /tests/crosscheck/meta/                            @nithinbharathwaj
 /tests/crosscheck/fixtures-inventory/              @nithinbharathwaj
@@ -174,10 +152,10 @@ the gate and the guard reach through module paths, the library root of every cra
 /harness/scripts.toml                              @nithinbharathwaj
 /harness/producers.toml                            @nithinbharathwaj
 /docs/standards/                                   @nithinbharathwaj
-**/Cargo.toml                                      @nithinbharathwaj
-**/build.rs                                        @nithinbharathwaj
+/Cargo.toml                                        @nithinbharathwaj
 /.cargo/                                           @nithinbharathwaj
 /rust-toolchain.toml                               @nithinbharathwaj
+/rust-toolchain                                    @nithinbharathwaj
 ```
 
 **Branch protection, today.** With one maintainer account, a required code-owner review cannot be

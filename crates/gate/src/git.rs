@@ -75,18 +75,26 @@ pub fn is_clean(repo: &Path) -> Result<bool> {
         .all(|entry| entry.starts_with(b"H ")))
 }
 
-#[cfg(test)]
-pub(crate) mod tests {
+/// Git fixtures for tests: scratch directories and repositories with fixed identities. Built for
+/// this crate's tests and, through the `test-support` feature, for xtask's.
+#[cfg(any(test, feature = "test-support"))]
+#[allow(
+    clippy::unwrap_used,
+    reason = "a fixture that cannot be set up stops the test that asked for it"
+)]
+pub mod tests {
     use std::path::PathBuf;
     use std::process::Command;
 
     use super::*;
 
     /// A fresh directory under the system temp dir, removed when dropped, even on a panic.
-    pub(crate) struct Scratch(PathBuf);
+    pub struct Scratch(PathBuf);
 
     impl Scratch {
-        pub(crate) fn path(&self) -> &Path {
+        /// The directory.
+        #[must_use]
+        pub fn path(&self) -> &Path {
             &self.0
         }
     }
@@ -98,7 +106,7 @@ pub(crate) mod tests {
     }
 
     /// A fresh [`Scratch`] named after `name` and this process.
-    pub(crate) fn scratch(name: &str) -> Scratch {
+    pub fn scratch(name: &str) -> Scratch {
         let dir = std::env::temp_dir().join(format!("xtask-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
@@ -106,7 +114,7 @@ pub(crate) mod tests {
     }
 
     /// Runs git in `repo` with a fixed identity and no user or system configuration.
-    pub(crate) fn git(repo: &Path, args: &[&str]) -> String {
+    pub fn git(repo: &Path, args: &[&str]) -> String {
         let out = Command::new("git")
             .arg("-C")
             .arg(repo)
@@ -128,7 +136,7 @@ pub(crate) mod tests {
     }
 
     /// A new repository at `scratch(name)` with one commit holding `files`.
-    pub(crate) fn repo(name: &str, files: &[(&str, &str)]) -> (Scratch, String) {
+    pub fn repo(name: &str, files: &[(&str, &str)]) -> (Scratch, String) {
         let dir = scratch(name);
         git(dir.path(), &["init", "-q", "-b", "main"]);
         let sha = commit_files(dir.path(), files);
@@ -136,7 +144,7 @@ pub(crate) mod tests {
     }
 
     /// Writes `files` and commits them, returning the new commit.
-    pub(crate) fn commit_files(repo: &Path, files: &[(&str, &str)]) -> String {
+    pub fn commit_files(repo: &Path, files: &[(&str, &str)]) -> String {
         for (path, text) in files {
             let path = repo.join(path);
             std::fs::create_dir_all(path.parent().unwrap()).unwrap();

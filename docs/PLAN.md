@@ -423,7 +423,7 @@ all in place.
   3 runs cover 3 checkout paths. A listed output that is missing, or a directory with no files,
   now fails the run.
 
-### M0-19 · Gate bootstrap: positive corpus and `gate-selftest` probes · **Done** (#TBD)
+### M0-19 · Gate bootstrap: positive corpus and `gate-selftest` probes · **Done** (#217–#224)
 
 - **Deps:** impl M0-03, M0-08, M0-21. **Size:** M.
 - **Scope:**
