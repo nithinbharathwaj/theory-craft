@@ -10,7 +10,13 @@ use crate::Error;
 use crate::driver::check_hex;
 use crate::inventory::Sha256;
 use crate::records::{Level, Mode, Records, Status};
-use crate::todo::is_failure;
+
+/// Whether a record with `status` is a failure to work on: anything but `PASS`, `SKIP` and
+/// `EXCLUDED`.
+#[must_use]
+pub fn is_failure(status: Status) -> bool {
+    !matches!(status, Status::Pass | Status::Skip | Status::Excluded)
+}
 
 /// The score of one commit's records, by mode and level. `production` records are never a pass
 /// metric and are left out.
@@ -126,6 +132,14 @@ impl Serialize for Counts<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_pass_skip_and_excluded_are_not_failures() {
+        for status in Status::ALL {
+            let expected = !matches!(status, Status::Pass | Status::Skip | Status::Excluded);
+            assert_eq!(is_failure(*status), expected, "{status}");
+        }
+    }
 
     #[test]
     fn the_commit_must_be_a_full_lowercase_sha() {
