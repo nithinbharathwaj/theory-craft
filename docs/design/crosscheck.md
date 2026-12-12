@@ -1636,6 +1636,9 @@ item's applicable records (from its slice, so never from the candidate's output)
   - each **item**, keyed by level and id (a fixture id, or an L0 to L3 golden id), with its eval
     kind, the sha256 of its input and the sha256 of its goldens;
   - each **slice**, keyed by name, with the sha256 of its file;
+  - the **game data**: the identity of the data directory the run mounts, the sha256 of one
+    `<path>\t<sha256>\n` line per file the data manifest lists (plus `manifest.json`), in path
+    order;
   - the **scoring policy**: the sha256 of each policy file, whole. The policy files are exactly
     `tolerance.toml`, `numerics-exceptions.toml`, `known-divergences.toml`,
     `crates/core/stats/outputs.toml` (closed prefixes) and `meta/dispatch.toml`. A file that
@@ -1680,11 +1683,13 @@ item's applicable records (from its slice, so never from the candidate's output)
   fixtures, slices, exclusions, goldens and scoring policy. Precisely: an item or slice only the PR
   has (added) or only BASE has (retired); an item whose eval kind, input sha256 or golden sha256
   differs, or a slice whose sha256 differs (changed); a policy file only one side has, or whose
-  sha256 differs. They need an **inventory approval** (§14.3). They are listed, with their
+  sha256 differs; or game data whose identity differs (`InventoryDiff.data`, computed by
+  `RunInputs::diff`). They need an **inventory approval** (§14.3). They are listed, with their
   `proposed`-run status, and never count as improvements. Precisely, the listing holds every
   record of an added, retired or changed item, and every record whose status differs between the
   two runs or that only one run has, each with its status in both runs (absent where it has none).
-  `production` records are listed separately, as advisory.
+  `production` records are listed separately, as advisory. The report also lists the game data
+  change, and the selected fixtures that have no oracle record (§14.2).
 - **Same-id input change.** A fixture whose id is unchanged but whose input sha256 changed is an
   inventory change. Its `regression` record uses the BASE input; its `proposed` record uses the new
   input. Both are reported.
@@ -1801,6 +1806,19 @@ appends it, as is, to `history.jsonl`. It holds:
   - `statuses`, every status of §9.5 in that order, zeros included;
   - `items`, and `items_passing`, the items with no failing record (`SKIP` and `EXCLUDED` do
     not count against an item).
+
+The `crosscheck-scoreboard` workflow (`schedule`, nightly, and `workflow_dispatch`; `main` only)
+produces and appends the line in two jobs (§14.6):
+
+- `tc-gate score --candidate <tc> --work <dir> --out <file>` (job `score`, `contents: read`)
+  runs the candidate built from the checked-out commit over that commit's L4 fixtures in the
+  sandbox, scores them with that commit's goldens and policy, and writes `score.json`.
+- `tc-gate scoreboard --score <file> --repository <owner/name> --commit <sha>` (job `append`,
+  `contents: write`, environment `scoreboard`, tc-gate built from `main`) accepts the file only
+  if `Score::parse` accepts it as one `score.v1` line of `<sha>`, and `GITHUB_REF` is
+  `refs/heads/main`. It refuses a commit the history already scores, then writes the line
+  `Score::to_json` produces (not the file's bytes) to `history.jsonl` on the `scoreboard` branch
+  through the contents API.
 
 ## 10. Reproducibility check
 
@@ -2086,11 +2104,20 @@ Jobs, in order:
    check). Checks out the **BASE** SHA and builds `tc-gate`
    from it; the plan is refused unless the checkout is still at BASE with no change against it
    after the build. Records the run identity: repository, PR number, **head SHA**, **base SHA**, run id and
-   run attempt. Reads PR-head files (inventory, slices, goldens, tolerance, baseline, data) with
-   `git show`, as data, and validates schemas and size limits. Runs the guard (protected paths and
+   run attempt. Reads each side's files (inventory, slices, goldens, tolerance, baseline, pin) from git
+   objects, as data, with `read_tree`: each file at most 64 MiB (`STAGED_FILE_CAP`) and a side's
+   files together at most 256 MiB (`PROPOSED_CAP`). It reads the game data directory the pin
+   names (`data/pob-<sha8>/`) in two steps, `manifest.json` alone first, then only the files the
+   manifest lists. It validates schemas and size limits. Runs the guard (protected paths and
    approvals §14.3, read only when a protected path changed; PR size, `pob-bump` scope). **Selects the items and modes** for both named runs
-   (§9.6), restricted to the protected inventory (§14.5). Stages their inputs and data directories.
-   Uploads `plan.json` (identity, selection, sha256 of every staged file) and the staged inputs.
+   (§9.6), restricted to the protected inventory (§14.5). Stages their inputs and data directories: each
+   run's fixtures at `inputs/<run>/l4/<id>/build.xml`, its game data at `inputs/<run>/data/`, and
+   no golden. Each L4 request names its `build.xml` and its game data directory (the `data`
+   field), so one candidate answers both runs.
+   Writes the PR side's other files, its expected results among them, to `proposed.json`
+   (`proposed.v1`), outside the staged inputs. Uploads `plan.json` (identity, selection,
+   `proposed`, the sha256 of `proposed.json`, and the sha256 of every staged file), `proposed.json`
+   and the staged inputs.
    If this job fails (the guard, or setup), **`plan-failed`** (BASE code, no checkout,
    `statuses: write`) publishes a fixed-text `failure` status on the head SHA. A PR that touches a
    protected path stops here until its head carries an inventory approval.
@@ -2158,11 +2185,28 @@ Jobs, in order:
    against it after the build (`git status` shows nothing, ignored files such as `target/`
    aside, and no index entry hides a file from it), and rejects the results otherwise, or when
    there is no checkout; while BASE supports the `selftest` kind it
-   also rejects a plan that selects nothing. Today the protected inventory is the self-test
-   corpus (§14.4): each `selftest` item is judged against BASE's expected output with BASE's
-   tolerance, and an item of any other kind fails, since BASE holds no expected output for it.
-   The approvals on the plan's head are read and listed in the report, as "unreadable" if the API
-   fails, without blocking the status; no regression approval is enforced yet.
+   also rejects a plan that selects nothing. The protected inventory is the self-test corpus
+   (§14.4) and the L4 fixtures (§14.5):
+
+   - each `selftest` item is judged against BASE's expected output with BASE's tolerance, and an
+     item of any other kind fails, since BASE holds no expected output for it;
+   - the L4 items are judged by the ratchet (§9.6). BASE's side is read from the commit of
+     `evaluate`'s own checkout, so BASE is whatever the verified checkout holds. The PR's side
+     comes from `proposed.json`, accepted only if its sha256 equals the plan's `proposed`. The
+     selection is recomputed from the two inventories and the plan must hold exactly its L4
+     items. The `regression` run is scored with BASE's goldens, slices and policy, the `proposed`
+     run with the PR's.
+
+   The approvals on the plan's head are read. A regression, an inventory change or a scope change
+   without its approval, or a stale baseline, ends as `Blocked`: the status fails and names the
+   reasons. If the approvals cannot be read, they count as absent and the report says
+   "unreadable".
+
+   **The L4 section of the report** (`### L4 records`) holds, each list capped at 50 entries:
+   the regressions with the set hash; the number of improvements and new passing records; the
+   inventory changes (or new-pin expectation changes), headed by the game data change, then
+   items, slices, policy files, every record that differs between the runs, and scope changes;
+   the selected fixtures with no oracle record; and the stale baseline files.
 
 The plan and results are bound to one run attempt, so a gate run is retried with **Re-run all
 jobs**. Re-running only the failed jobs mixes attempts, and `evaluate` rejects it.
@@ -2208,7 +2252,10 @@ false`, and only PR-code jobs set `ref`. `xtask/tests/workflow_lint.rs` checks, 
 - its exact `on:`, `permissions: {}` and `cache-mode: none` at workflow level, and every job
   declaring its own permissions and no cache;
 - `build-candidate` and `collect` have `permissions: {}` and read no secret or token;
-- `build-candidate` neither downloads nor depends on another job;
+- `build-candidate` neither downloads nor depends on another job, and deletes the
+  expected-result paths (`ExpectedNotDeleted`: a step running exactly `rm -rf
+  tests/crosscheck/golden tests/crosscheck/baseline tests/crosscheck/selftest`, before any
+  `cargo` step);
 - no job with permissions checks out PR code, and PR-code jobs have an environment;
 
 and for every workflow:
@@ -2283,8 +2330,8 @@ Approvals are commit statuses, not labels, so they bind to an exact SHA.
 
 ### 14.4 Bootstrap profile and negative probes
 
-- The required gate must pass on a healthy PR. In M0 its protected inventory holds only the
-  **positive** self-test corpus: synthetic items that the stub candidate (`tc eval`, kind
+- The required gate must pass on a healthy PR. Its protected inventory holds the **positive**
+  self-test corpus, and since M1-21 the L4 fixtures (§14.5). The corpus: synthetic items that the stub candidate (`tc eval`, kind
   `selftest`) answers correctly. The corpus lives in `tests/crosscheck/selftest/` (protected):
   `inventory.toml` lists the item names, `tolerance.toml` the tolerance (4 ULPs), and each item
   has `inputs/<name>.json` (`{"terms": […]}`) and `expected/<name>.json` (`count`, `sum` and
@@ -2295,10 +2342,12 @@ Approvals are commit statuses, not labels, so they bind to an exact SHA.
   every change on `main` to gate code, any crate, the workspace manifests or
   the toolchain, and on demand): `tc-gate selftest --candidate <probe_candidate> --work
   <dir>`. It builds a synthetic repository under `<dir>` from the checkout's self-test corpus and
-  comparator source (a `main` base, a plain head changing an unprotected file, a swap head) and
+  comparator source, plus one L4 fixture (a `main` base, a plain head changing an unprotected
+  file, a swap head), and
   serves a synthetic GitHub in memory, so no probe touches the network. The candidate is the
   `probe_candidate` binary, which answers BASE's expected outputs, skewed by a given number of
-  ULPs. `collect` runs on the host through the real session code; the real sandbox is exercised
+  ULPs. For L4 items it answers as `--l4 <answers>` says (`healthy`, `flip`, `skewed`,
+  `proposed-off` or `goldens`) from the staged inputs at `--inputs <dir>`. `collect` runs on the host through the real session code; the real sandbox is exercised
   by `gate_docker`, which the nightly and manual runs also run. It drives the same
   `guard`/`plan`/`collect`/`evaluate` code over a **healthy control**, correct answers on the
   plain head that must pass, and controlled probes whose expected outcome is **rejected**:
@@ -2317,10 +2366,27 @@ Approvals are commit statuses, not labels, so they bind to an exact SHA.
   - **dirty-judge probe:** answers 5 ULPs off, evaluated from a BASE checkout whose comparator
     source was rewritten to accept everything, as a build script could → rejected.
 
+  Eight more probes cover the L4 ratchet, for 19 runs in all with the control. Each ends in a
+  gate failure unless noted:
+
+  - **l4-flip:** an answer that turns a passing record into a failing one;
+  - **loose-tolerance:** a head that loosens the tolerance, without an inventory approval;
+  - **golden-edit:** a head that edits a golden to match the answers, without an approval;
+  - **stale-baseline:** a head whose committed baseline is not the `proposed` run's;
+  - **data-only:** a head that changes only the game data and commits the baseline the
+    `proposed` run moved to, without an approval;
+  - **golden-reader:** a candidate that answers from any `golden.json` among its staged inputs
+    finds none;
+  - **proposed-mismatch:** a `proposed.json` that is not the plan's → rejected;
+  - **plan-mismatch:** a plan without the inventories' L4 items → rejected.
+
   `gate-selftest` passes only if the control passes and every probe is rejected as expected. It must be green before branch
   protection requires the gate (PLAN M0-17), and a failure opens an issue.
 
 ### 14.5 Eval kinds and the protected inventory
+
+The protected inventory includes the game data, `data/`: a change to its identity is an inventory
+change (§9.6).
 
 The gate selects only items whose **eval kind** BASE's driver supports (`driver/kinds.toml`, a
 protected path). An item joins the protected inventory when both hold:
@@ -2331,7 +2397,8 @@ protected path). An item joins the protected inventory when both hold:
 Until then the producing task proves its records with a separate, non-gating acceptance check
 (`cargo xtask crosscheck run --kind <k>` in `ci`), and the gate does not select them. When a kind
 joins or leaves BASE's `kinds.toml`, the next gate run lists the records it brings in or takes out
-as scope changes (§9.6), which need an inventory approval.
+as scope changes (§9.6), which need an inventory approval. The first gate run that selects
+`l4-oracle` needs one.
 
 For `l0-numerics` and `l0-helpers` that check is `cargo xtask crosscheck run --kind <kind>`, after
 `cargo xtask harness run gen_numerics`; `--target wasm32` runs the same scoring as `wasm32-wasip1`
@@ -2361,7 +2428,7 @@ needed PoB's own code paths:
 | `l0-numerics` | after M0-15 |
 | `l0-helpers` | after M1-05 |
 | `l0-moddb` (`L0-M1`, then all) | after M1-09, then after M2-06 |
-| `l4-oracle` (setup-mods, outputs) | after M1-21 |
+| `l4-oracle` (setup-mods, outputs) | M1-21 |
 | `l1-parser`, `l2-parser` | after M2-07, M2-34 |
 | `l3` | after M2-29 |
 | `injected` | after M3-02 |
@@ -2380,6 +2447,11 @@ identity are not under the PR's control.
 - Live, pin-bump and drift jobs follow the same split: a credential-free job runs the oracle, and a
   separate BASE-code job validates identity and artefacts, then opens a PR or issue, or pushes to
   `scoreboard`.
+- `crosscheck-scoreboard` is pinned by `xtask/tests/workflow_lint.rs`: exactly the triggers
+  `schedule` and `workflow_dispatch`, `contents: read` for
+  `score` and `contents: write` for `append`, and `append` runs only on `main`
+  (`if: github.ref == 'refs/heads/main'`) in the `scoreboard` environment. `score` runs the
+  candidate in the sandbox with a token that cannot write; `append` is the only writer (§9.8).
 
 ## 15. Data dump v0 (`harness/lua/dump_data.lua`)
 

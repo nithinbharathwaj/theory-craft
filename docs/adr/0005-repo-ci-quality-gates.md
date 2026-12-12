@@ -148,6 +148,7 @@ protected because they build it.
 /tests/crosscheck/tolerance.toml                   @nithinbharathwaj
 /tests/crosscheck/known-divergences.toml           @nithinbharathwaj
 /tests/crosscheck/numerics-exceptions.toml         @nithinbharathwaj
+/data/                                             @nithinbharathwaj
 /harness/pob.lock.toml                             @nithinbharathwaj
 /harness/scripts.toml                              @nithinbharathwaj
 /harness/producers.toml                            @nithinbharathwaj

@@ -789,7 +789,7 @@ M0-16 is independent.
   - Behaviour reference: the resistance and defence sections of `CalcDefence.lua` `calcs.defence`.
 - **Acceptance:** slice `M1-20` is 100%, and the `AfterDefence` instances match for the M1 keys.
 
-### M1-21 · Crosscheck gate on the real engine
+### M1-21 · Crosscheck gate on the real engine · **Done** (#227–#232)
 
 - **Deps:** impl M0-19, M0-09, M1-15. **Size:** M.
 - **Scope:**
