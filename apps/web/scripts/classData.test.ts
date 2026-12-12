@@ -51,6 +51,15 @@ describe("readCharacter", () => {
   });
 });
 
+describe("emptyFixtures", () => {
+  it("leaves out the ascendancy fixtures", () => {
+    const ids = emptyFixtures().map((f) => f.id);
+
+    expect(ids).toContain("empty-witch-l1");
+    expect(ids).not.toContain("empty-witch-lich-l1");
+  });
+});
+
 describe("sliceFixtures", () => {
   it("lists the fixtures of the M1-23-smoke slice in file order", () => {
     expect(sliceFixtures("M1-23-smoke").map((f) => f.id)).toEqual([
