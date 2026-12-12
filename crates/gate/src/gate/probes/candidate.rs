@@ -76,6 +76,7 @@ mod tests {
                 id: (*id).to_owned(),
                 kind: "selftest".to_owned(),
                 input: "selftest/x.json".to_owned(),
+                data: None,
             };
             protocol::write_frame(&mut input, &serde_json::to_vec(&request).unwrap()).unwrap();
         }

@@ -46,6 +46,10 @@ pub struct PlanItem {
     pub kind: String,
     /// The input, a staged file path relative to `/in`.
     pub input: String,
+    /// The game data directory the item is evaluated with, relative to `/in`: a staged
+    /// directory holding `manifest.json`. Only kinds that read game data have one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub data: Option<String>,
 }
 
 /// The two named runs of design note §9.6.
@@ -96,6 +100,12 @@ impl Plan {
             if !paths.contains(item.input.as_str()) {
                 return Err(Error::invalid("unstaged item input", &item.input));
             }
+            if let Some(data) = &item.data {
+                check_rel_path("item data", data)?;
+                if !paths.contains(format!("{data}/manifest.json").as_str()) {
+                    return Err(Error::invalid("unstaged item data", data));
+                }
+            }
         }
         Ok(())
     }
@@ -113,6 +123,7 @@ pub(crate) mod tests {
             run: RunName::Regression,
             kind: "selftest".to_owned(),
             input: "in/x.json".to_owned(),
+            data: None,
         };
         Plan {
             schema: PlanSchema::V1,
@@ -129,13 +140,26 @@ pub(crate) mod tests {
     fn a_valid_plan_round_trips() {
         let bytes = serde_json::to_vec(&plan()).unwrap();
         assert!(String::from_utf8_lossy(&bytes).contains(r#""schema":"plan.v1""#));
+        assert!(!String::from_utf8_lossy(&bytes).contains("data"));
         assert_eq!(Plan::parse(&bytes).unwrap(), plan());
+    }
+
+    #[test]
+    fn plan_parse_item_data_with_a_staged_manifest_round_trips() {
+        let mut with_data = plan();
+        with_data.items[0].data = Some("in/data".to_owned());
+        with_data.files.push(StagedFile {
+            path: "in/data/manifest.json".to_owned(),
+            sha256: sha256_hex(b"{}"),
+        });
+        let bytes = serde_json::to_vec(&with_data).unwrap();
+        assert_eq!(Plan::parse(&bytes).unwrap(), with_data);
     }
 
     #[test]
     fn invalid_plans_are_rejected() {
         type Edit = fn(&mut Plan);
-        let cases: [(&str, Edit); 7] = [
+        let cases: [(&str, Edit); 9] = [
             ("head_sha", |p| p.identity.head_sha = "HEAD".to_owned()),
             ("file path", |p| p.files[0].path = "../x.json".to_owned()),
             ("file sha256", |p| p.files[0].sha256 = "0".repeat(63)),
@@ -144,6 +168,10 @@ pub(crate) mod tests {
             ("item kind", |p| p.items[0].kind = "Self Test".to_owned()),
             ("unstaged item input", |p| {
                 p.items[0].input = "in/y.json".to_owned()
+            }),
+            ("item data", |p| p.items[0].data = Some("../in".to_owned())),
+            ("unstaged item data", |p| {
+                p.items[0].data = Some("in".to_owned())
             }),
         ];
         for (expected, edit) in cases {

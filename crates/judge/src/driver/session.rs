@@ -309,6 +309,7 @@ mod tests {
             id: id.into(),
             kind: "selftest".into(),
             input: "x".into(),
+            data: None,
         };
         ids.iter().map(|id| request(id)).collect()
     }
@@ -528,6 +529,7 @@ mod tests {
             id: id.clone(),
             kind: "selftest".into(),
             input: "x".repeat(200),
+            data: None,
         };
         let requests: Vec<Request> = ids.iter().map(big).collect();
         let limits =
