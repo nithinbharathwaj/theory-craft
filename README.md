@@ -11,6 +11,12 @@ Early development: the workspace skeleton and project tooling are in place; see 
 - [docs/standards/](docs/standards/), the engineering standards
 - [CONTRIBUTING.md](CONTRIBUTING.md), how to contribute
 
+## Command line
+
+`tc calc <xml|code|fixture-id>` calculates a build; `tc diff <fixture-id>` compares an L4
+fixture with Path of Building and points to the stages that diverge. Run them inside a checkout.
+See [docs/cli.md](docs/cli.md).
+
 ## What makes it different
 
 - One Rust engine for web and desktop.
