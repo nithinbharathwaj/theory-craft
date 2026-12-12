@@ -1,9 +1,11 @@
 //! Runs `git` as data access: argv only, no shell, no checkout, output size-capped.
 
+use std::collections::BTreeMap;
 use std::path::Path;
 use std::process::{Command, Stdio};
 
-use anyhow::Result;
+use anyhow::{Context, Result, bail, ensure};
+use tc_judge::driver::excerpt;
 
 use crate::process::stdout_capped;
 
@@ -73,6 +75,59 @@ pub fn is_clean(repo: &Path) -> Result<bool> {
         .split(|b| *b == 0)
         .filter(|entry| !entry.is_empty())
         .all(|entry| entry.starts_with(b"H ")))
+}
+
+/// The regular files of `commit` under `prefixes` (each a directory ending in `/`, or a file)
+/// that `wanted` keeps, by path, each read whole as a blob of at most `cap` bytes, and all of
+/// them at most `total` bytes. A symlink or submodule under a prefix is an error, as is a path
+/// that is not UTF-8.
+pub fn read_tree(
+    repo: &Path,
+    commit: &str,
+    prefixes: &[&str],
+    wanted: impl Fn(&str) -> bool,
+    cap: u64,
+    total: u64,
+) -> Result<BTreeMap<String, Vec<u8>>> {
+    let mut args = vec![
+        "ls-tree",
+        "-r",
+        "-z",
+        "--full-tree",
+        "--end-of-options",
+        commit,
+        "--",
+    ];
+    args.extend(prefixes);
+    let listing = output(repo, &args, 1 << 24)?;
+    let mut files = BTreeMap::new();
+    let mut left = total;
+    for entry in listing.split(|b| *b == 0).filter(|entry| !entry.is_empty()) {
+        let entry = std::str::from_utf8(entry).context("a path that is not UTF-8")?;
+        let Some((meta, path)) = entry.split_once('\t') else {
+            bail!("unexpected ls-tree output");
+        };
+        if !prefixes
+            .iter()
+            .any(|p| path == *p || (p.ends_with('/') && path.starts_with(p)))
+        {
+            continue;
+        }
+        let [mode, _, oid] = meta.split(' ').collect::<Vec<_>>()[..] else {
+            bail!("unexpected ls-tree output");
+        };
+        ensure!(
+            matches!(mode, "100644" | "100755"),
+            "{} is not a regular file",
+            excerpt(path)
+        );
+        if wanted(path) {
+            let blob = output(repo, &["cat-file", "blob", oid], cap.min(left))?;
+            left = left.saturating_sub(u64::try_from(blob.len()).unwrap_or(u64::MAX));
+            files.insert(path.to_owned(), blob);
+        }
+    }
+    Ok(files)
 }
 
 /// Git fixtures for tests: scratch directories and repositories with fixed identities. Built for
@@ -212,6 +267,34 @@ pub mod tests {
         git(dir, &["rm", "-q", "--cached", "a.txt"]);
         assert!(!is_clean(dir).unwrap());
         assert!(is_clean(&dir.join("no-such-repo")).is_err());
+    }
+
+    #[test]
+    fn read_tree_reads_the_wanted_files_under_the_prefixes_only() {
+        let files = [
+            ("d/a.txt", "a"),
+            ("d/sub/b.txt", "b"),
+            ("d/skip", "s"),
+            ("e.txt", "e"),
+        ];
+        let (dir, sha) = repo("git-tree", &files);
+        let dir = dir.path();
+        let read = read_tree(dir, &sha, &["d/", "e.txt"], |p| p != "d/skip", 8, 64).unwrap();
+        let read: Vec<(&str, &[u8])> = read.iter().map(|(p, b)| (p.as_str(), &b[..])).collect();
+        assert_eq!(
+            read,
+            [
+                ("d/a.txt", &b"a"[..]),
+                ("d/sub/b.txt", b"b"),
+                ("e.txt", b"e")
+            ]
+        );
+        assert!(read_tree(dir, &sha, &["d/"], |_| true, 0, 64).is_err());
+        assert!(read_tree(dir, &sha, &["d/", "e.txt"], |_| true, 8, 2).is_err());
+        std::os::unix::fs::symlink("a.txt", dir.join("d/link")).unwrap();
+        let linked = commit_files(dir, &[]);
+        let err = read_tree(dir, &linked, &["d/"], |_| true, 8, 64).unwrap_err();
+        assert!(err.to_string().contains("not a regular file"), "{err}");
     }
 
     #[test]

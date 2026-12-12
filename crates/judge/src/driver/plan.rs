@@ -24,6 +24,10 @@ pub struct Plan {
     pub items: Vec<PlanItem>,
     /// Every staged file with its sha256.
     pub files: Vec<StagedFile>,
+    /// The sha256 of `proposed.json` beside `plan.json`: the PR side's expected results and
+    /// scoring files, which `evaluate` reads and the candidate never sees.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub proposed: Option<String>,
 }
 
 /// The `plan.json` schema versions.
@@ -82,6 +86,9 @@ impl Plan {
 
     fn validate(&self) -> Result<(), Error> {
         self.identity.validate()?;
+        if let Some(proposed) = &self.proposed {
+            check_hex("proposed sha256", proposed, 64)?;
+        }
         let mut paths = BTreeSet::new();
         for file in &self.files {
             check_rel_path("file path", &file.path)?;
@@ -133,6 +140,7 @@ pub(crate) mod tests {
                 path: "in/x.json".to_owned(),
                 sha256: sha256_hex(b"{}"),
             }],
+            proposed: None,
         }
     }
 
@@ -159,7 +167,7 @@ pub(crate) mod tests {
     #[test]
     fn invalid_plans_are_rejected() {
         type Edit = fn(&mut Plan);
-        let cases: [(&str, Edit); 9] = [
+        let cases: [(&str, Edit); 10] = [
             ("head_sha", |p| p.identity.head_sha = "HEAD".to_owned()),
             ("file path", |p| p.files[0].path = "../x.json".to_owned()),
             ("file sha256", |p| p.files[0].sha256 = "0".repeat(63)),
@@ -170,6 +178,7 @@ pub(crate) mod tests {
                 p.items[0].input = "in/y.json".to_owned()
             }),
             ("item data", |p| p.items[0].data = Some("../in".to_owned())),
+            ("proposed sha256", |p| p.proposed = Some("A".repeat(64))),
             ("unstaged item data", |p| {
                 p.items[0].data = Some("in".to_owned())
             }),

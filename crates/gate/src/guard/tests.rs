@@ -38,6 +38,7 @@ fn assessment_flags_every_protected_pattern_and_nothing_beside_it() {
         "tests/crosscheck/tolerance.toml",
         "tests/crosscheck/known-divergences.toml",
         "tests/crosscheck/numerics-exceptions.toml",
+        "data/pob-01234567/manifest.json",
         "harness/pob.lock.toml",
         "harness/scripts.toml",
         "harness/producers.toml",
@@ -64,6 +65,8 @@ fn assessment_flags_every_protected_pattern_and_nothing_beside_it() {
         "harness/lua/boot.lua",
         "docs/standards.md",
         "github/x.yml",
+        "database/x.json",
+        "x/data/a.json",
     ];
     assert_eq!(protected.len(), PROTECTED.len());
     let changes: Vec<Change> = protected

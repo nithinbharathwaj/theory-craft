@@ -121,7 +121,7 @@ pub(crate) fn check_id(field: &'static str, value: &str) -> Result<(), Error> {
 }
 
 /// Checks a relative path whose components are ids: no root, no `..`, no empty component.
-pub(crate) fn check_rel_path(field: &'static str, value: &str) -> Result<(), Error> {
+pub fn check_rel_path(field: &'static str, value: &str) -> Result<(), Error> {
     let ok = value.len() <= 256
         && value
             .split('/')

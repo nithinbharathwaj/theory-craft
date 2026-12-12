@@ -227,13 +227,18 @@ pub struct InventoryDiff {
     pub slices: BTreeMap<SliceName, Change>,
     /// The added, retired and changed policy files.
     pub policy: BTreeMap<PolicyFile, Change>,
+    /// The game data identities of BASE and the pull request, when they differ.
+    pub data: Option<(Sha256, Sha256)>,
 }
 
 impl InventoryDiff {
     /// Whether the pull request changes nothing in the inventory.
     #[must_use]
     pub fn is_empty(&self) -> bool {
-        self.items.is_empty() && self.slices.is_empty() && self.policy.is_empty()
+        self.items.is_empty()
+            && self.slices.is_empty()
+            && self.policy.is_empty()
+            && self.data.is_none()
     }
 }
 
@@ -278,6 +283,20 @@ impl Inventory {
             items,
             slices,
             policy,
+            data: None,
+        }
+    }
+}
+
+impl RunInputs {
+    /// The changes from `base` to `pr`: their inventories', and their game data's.
+    ///
+    /// Spec: crosscheck.md §9.6.
+    #[must_use]
+    pub fn diff(base: &Self, pr: &Self) -> InventoryDiff {
+        InventoryDiff {
+            data: (base.data != pr.data).then_some((base.data, pr.data)),
+            ..Inventory::diff(&base.inventory, &pr.inventory)
         }
     }
 }
@@ -534,6 +553,16 @@ pub(crate) mod tests {
             diff.slices,
             BTreeMap::from([("M1-19".parse().unwrap(), Change::Retired)])
         );
+    }
+
+    #[test]
+    fn run_inputs_diff_counts_a_game_data_change_as_an_inventory_change() {
+        let same = RunInputs::diff(&inputs(base(), "d"), &inputs(base(), "d"));
+        assert!(same.is_empty());
+        let moved = RunInputs::diff(&inputs(base(), "d"), &inputs(base(), "d2"));
+        assert_eq!(moved.data, Some((Sha256::of(b"d"), Sha256::of(b"d2"))));
+        assert!(!moved.is_empty());
+        assert_eq!(moved.items, BTreeMap::new());
     }
 
     #[test]

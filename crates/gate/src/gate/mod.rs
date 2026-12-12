@@ -13,6 +13,7 @@ pub mod github;
 pub mod plan;
 pub mod probes;
 pub mod report;
+pub mod side;
 
 use std::fs::OpenOptions;
 use std::os::unix::fs::OpenOptionsExt;
