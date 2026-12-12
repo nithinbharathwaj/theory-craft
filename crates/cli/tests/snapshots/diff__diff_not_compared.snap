@@ -1,0 +1,5 @@
+---
+source: crates/cli/tests/diff.rs
+expression: stdout(&out)
+---
+no oracle slice scores proj-dual-wield-warrior-l50

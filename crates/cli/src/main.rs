@@ -6,23 +6,26 @@
 //! - `tc diff <fixture-id>` prints an L4 fixture's records and their attribution.
 //!
 //! `calc` and `diff` read the theory-craft checkout at or above the current directory. The exit
-//! code is 0 on success, 1 when a command fails, 2 for a usage error and 3 when `tc diff` finds
-//! a divergence.
+//! code is 0 on success, 1 when a command fails, 2 for a usage error, 3 when `tc diff` finds
+//! a divergence and 4 when no oracle slice scores its fixture.
 
-use std::error::Error;
 use std::io::{self, Write};
 use std::path::Path;
 use std::process::ExitCode;
 
 use tc_cli::calc::{self, BuildInput};
+use tc_cli::diff::{self, Verdict};
 use tc_cli::workspace::Workspace;
-use tc_cli::{CliError, diff, eval};
+use tc_cli::{CliError, eval};
 
 const USAGE: &str =
     "usage: tc eval --protocol 1 | tc calc <xml|code|fixture-id> | tc diff <fixture-id>";
 
 /// The exit code of a `tc diff` that finds a divergence.
 const DIVERGED: u8 = 3;
+
+/// The exit code of a `tc diff` whose fixture no oracle slice scores.
+const NOT_COMPARED: u8 = 4;
 
 fn main() -> ExitCode {
     let args: Vec<String> = match std::env::args_os()
@@ -80,10 +83,10 @@ fn run_diff(fixture: &str) -> Result<(String, ExitCode), CliError> {
     let workspace = workspace()?;
     workspace.fixture(fixture)?;
     let diff = diff::run(&workspace, &workspace.data()?, fixture)?;
-    let code = if diff.diverges() {
-        ExitCode::from(DIVERGED)
-    } else {
-        ExitCode::SUCCESS
+    let code = match diff.verdict() {
+        Verdict::Matches => ExitCode::SUCCESS,
+        Verdict::Diverges => ExitCode::from(DIVERGED),
+        Verdict::NotCompared => ExitCode::from(NOT_COMPARED),
     };
     Ok((diff.to_string(), code))
 }
@@ -100,13 +103,7 @@ fn report(command: &str, result: Result<(String, ExitCode), CliError>) -> ExitCo
             }
         },
         Err(err) => {
-            let mut message = format!("tc {command}: {err}");
-            let mut source = err.source();
-            while let Some(cause) = source {
-                message.push_str(&format!(": {cause}"));
-                source = cause.source();
-            }
-            eprintln!("{message}");
+            eprintln!("tc {command}: {}", err.chain());
             ExitCode::FAILURE
         }
     }

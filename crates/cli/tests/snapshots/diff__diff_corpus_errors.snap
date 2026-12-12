@@ -1,0 +1,15 @@
+---
+source: crates/cli/tests/diff.rs
+expression: reports.concat()
+---
+map_malformed: tc diff: loading checkpoint_map.toml: checkpoint map does not match its schema: TOML parse error at line 1, column 7
+  |
+1 | [[map]
+  |       ^
+unclosed array table, expected `]`
+
+map_missing: tc diff: reading <checkout>/tests/crosscheck/meta/checkpoint_map.toml: No such file or directory (os error 2)
+writers_schema: tc diff: loading writers.toml: the schema is not writers.v1
+slice_under_absent: tc diff: loading the slices: invalid applicable key under an absent key: "/Minion/Life"
+slice_minion: tc diff: loading Z: tc diff compares only the player, not minion
+slice_exact_conflict: tc diff: loading Z: /Life is exact in one slice and not in another

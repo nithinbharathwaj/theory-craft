@@ -53,12 +53,26 @@ pub enum CliError {
     /// The calculation stopped.
     #[error("calculating the build")]
     Calc(#[source] CalcError),
-    /// The fixture's answer, as `tc eval` gives it, could not be made.
-    #[error("answering the fixture as tc eval does: {0}")]
-    Answer(&'static str),
 }
 
 impl CliError {
+    /// The error and each of its sources, joined by `: `. A source whose message already ends
+    /// the text is left out: some errors repeat their source in their own message.
+    #[must_use]
+    pub fn chain(&self) -> String {
+        let mut message = self.to_string();
+        let mut source = std::error::Error::source(self);
+        while let Some(cause) = source {
+            let cause_text = cause.to_string();
+            if !message.ends_with(&cause_text) {
+                message.push_str(": ");
+                message.push_str(&cause_text);
+            }
+            source = cause.source();
+        }
+        message
+    }
+
     /// A [`CliError::Corpus`] for `what`.
     pub(crate) fn corpus(
         what: impl Into<String>,
