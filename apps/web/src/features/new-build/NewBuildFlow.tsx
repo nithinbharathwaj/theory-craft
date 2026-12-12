@@ -1,5 +1,5 @@
 import { ArrowLeft } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { Link, Navigate, useLocation, useParams, useSearchParams } from "react-router";
 import { z } from "zod";
 
@@ -190,7 +190,7 @@ function Flow({ step, list, retry, editing }: FlowProps) {
           ? "later"
           : (params.get("ascendancy") ?? undefined)
         : undefined;
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (failure !== undefined) failureRef.current?.focus();
   }, [failure]);
 

@@ -1,5 +1,5 @@
 import { ArrowLeft, Check } from "lucide-react";
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router";
 import { z } from "zod";
 
@@ -70,7 +70,7 @@ export function ImportPage() {
     document.title = "Import a build · theory-craft";
   }, []);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (failure !== undefined) errorRef.current?.focus();
   }, [failure]);
 
