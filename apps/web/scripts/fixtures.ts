@@ -1,10 +1,6 @@
-import { createHash } from "node:crypto";
 import { readFileSync, readdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { deflateSync } from "node:zlib";
-
-import type { ClassInfo } from "../src/engine/contract.ts";
-import type { NewCharacter } from "../src/features/new-build/buildXml.ts";
 
 export const UNSUPPORTED_LINE = "This line is not a modifier";
 
@@ -85,10 +81,6 @@ export function encodeBuildCode(xml: string): string {
   return base64.replaceAll("+", "-").replaceAll("/", "_");
 }
 
-export function sha256Hex(text: string): string {
-  return createHash("sha256").update(text, "utf8").digest("hex");
-}
-
 function withCustomMod(xml: string, line: string): string {
   const marker = '<Input name="customMods" string="';
   if (!xml.includes(marker)) throw new Error("fixture has no customMods input");
@@ -134,17 +126,4 @@ export function readGolden(fixture: Fixture): GoldenBuild {
     treeVersion: text(field(pob, "tree_version"), "pob.tree_version"),
     output,
   };
-}
-
-export function newCharacter(fixture: Fixture, classes: readonly ClassInfo[]): NewCharacter {
-  const character = readCharacter(fixture);
-  const chosen = classes.find((c) => c.name === character.className);
-  if (chosen === undefined) throw new Error(`no class ${character.className} in the data`);
-  const { ascendancyName } = character;
-  if (ascendancyName === null) {
-    return { classId: chosen.id, ascendancy: null, level: character.level };
-  }
-  const ascendancy = chosen.ascendancies.find((a) => a.name === ascendancyName);
-  if (ascendancy === undefined) throw new Error(`no ascendancy ${ascendancyName} in the data`);
-  return { classId: chosen.id, ascendancy: ascendancy.internalId, level: character.level };
 }

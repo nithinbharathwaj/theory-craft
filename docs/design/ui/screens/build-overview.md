@@ -47,14 +47,14 @@ comes second.
 │ …            │  │ Attributes   ││ Defences     │ │ Diagnostics       0 problems │        │
 │ Resistances  │  │ • Strength 7 ││ • Armour   0 │ │ (✓) No problems found        │        │
 │ [meters]     │  │ • Dex      7 ││ • Evasion  7 │ │     Every modifier …         │        │
-│              │  │ • Int     15 ││ • ES       0 │ │     Calculated in 1 ms · Mock│        │
+│              │  │ • Int     15 ││ • ES       0 │ │     Calculated in 1 ms · WASM engine│ │
 │ Calculated … │  └──────────────┘└──────────────┘ └──────────────────────────────┘        │
 │              │  ┌─────────────────────────────────────────────────────────────────┐      │
 │              │  │ Coming next                                   What's supported  │      │
 │              │  │ [▦ Passive tree] [◇ Skills] [⛨ Items]  (dashed, "Coming in a…") │      │
 │              │  └─────────────────────────────────────────────────────────────────┘      │
 ├──────────────┴───────────────────────────────────────────────────────────────────────────┤
-│ ● Engine ready · Tree 0_5 · PoB 0ed218c5 · Mock engine            About · Support the project │ glass chrome 28
+│ ● Engine ready · Tree 0_5 · PoB 0ed218c5                          About · Support the project │ glass chrome 28
 └──────────────────────────────────────────────────────────────────────────────────────────┘
 ```
 
@@ -101,7 +101,7 @@ The drawer and the stats sheet below are as designed, not built. What ships belo
 
 For imports, `character` comes from the engine: `CalcResult` gains `character: { className,
 ascendancyName: string | null, level }`, which the setup stage already knows after resolving the
-ids. The mock reads it from the fixture TOML's `character` line. Until it is there, imported builds
+ids. The WASM engine does not report it yet. Until it does, imported builds
 show the name only and no chips.
 
 ## Edit character

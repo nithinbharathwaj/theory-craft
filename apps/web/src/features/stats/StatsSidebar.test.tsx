@@ -31,13 +31,13 @@ const BASE: Output = {
   MissingChaosResist: 75,
 };
 
-function renderSidebar(output: Partial<Output> = {}, mock = false) {
+function renderSidebar(output: Partial<Output> = {}) {
   const result: CalcResult = {
     output: { ...BASE, ...output },
     diagnostics: [],
     timings: { totalMs: 4 },
   };
-  render(<StatsSidebar result={result} mock={mock} history={{}} />);
+  render(<StatsSidebar result={result} history={{}} />);
   return screen.getByRole("complementary", { name: "Build stats" });
 }
 
@@ -105,12 +105,6 @@ describe("StatsSidebar", () => {
     expect(rowValue(sidebar, "Chaos Resistance")).toBe("Immune");
   });
 
-  it("marks results from the mock engine", () => {
-    const sidebar = renderSidebar({}, true);
-
-    expect(within(sidebar).getByText("Mock engine")).toBeInTheDocument();
-  });
-
   it("shows a dash for a headline stat that is not a finite number", () => {
     const sidebar = renderSidebar({ Life: Number.NaN });
 
@@ -148,16 +142,16 @@ describe("StatsSidebar KPI tiles", () => {
   });
 
   it("shows the first value as is, without counting", () => {
-    render(<StatsSidebar result={result(1195)} mock={false} history={{}} />);
+    render(<StatsSidebar result={result(1195)} history={{}} />);
 
     expect(frames).not.toHaveBeenCalled();
     expect(lifeTile().querySelector("[aria-hidden]")).toHaveTextContent("1,195");
   });
 
   it("counts towards a committed change while naming the new value at once", () => {
-    const { rerender } = render(<StatsSidebar result={result(1195)} mock={false} history={{}} />);
+    const { rerender } = render(<StatsSidebar result={result(1195)} history={{}} />);
 
-    rerender(<StatsSidebar result={result(1300)} mock={false} history={{}} />);
+    rerender(<StatsSidebar result={result(1300)} history={{}} />);
 
     expect(frames).toHaveBeenCalled();
     expect(lifeTile().querySelector("[aria-hidden]")).toHaveTextContent("1,195");
@@ -167,7 +161,7 @@ describe("StatsSidebar KPI tiles", () => {
 
 describe("StatsSidebar loading", () => {
   it("shows skeletons and says it is calculating before the first result", () => {
-    render(<StatsSidebar result={undefined} mock={false} history={{}} />);
+    render(<StatsSidebar result={undefined} history={{}} />);
     const sidebar = screen.getByRole("complementary", { name: "Build stats" });
 
     expect(sidebar).toHaveTextContent("Calculating…");

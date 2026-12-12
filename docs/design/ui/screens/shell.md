@@ -80,8 +80,8 @@ isn't saved in this browser."
   canvas has `effect.vignette` and hides the backdrop. Panels on it are glass. No grain in the
   chrome; the backdrop's static noise sits under the content at 2.5%.
 - **Status bar** (2.1: `effect.glass.chrome` with a hairline top edge, 28px, `caption` type, hidden on New build flow routes, where the
-  FlowFooter takes its place): it acts as the footer. The mock engine shows as a warning Tag
-  "Mock engine". It holds the single
+  FlowFooter takes its place): it acts as the footer. It shows the engine state
+  ("Engine ready", "Calculating…", "Engine unavailable"). It holds the single
   persistent **"Support the project"** link (`text.muted`, underlined, external icon) at the far
   right, next to "About".
 

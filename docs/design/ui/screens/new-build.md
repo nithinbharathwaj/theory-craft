@@ -230,8 +230,6 @@ At 1440×900 both rows of class cards fit above the footer.
   level". `inputmode="numeric"`. Arrow keys step 1, Shift+arrows and PageUp/PageDown step 10,
   Home/End go to 1 and 100. Next to it, quick-pick Chips "1", "50", "90" and "100"; the chip
   matching the value is selected.
-- **Mock engine** (`EngineInfo.kind === "mock"`): an info hint under the level field: "The mock
-  engine only has results for level 1, 50 or 90 without an ascendancy, and level 1 with one."
 - **Footer:** the summary "Witch · Infernalist" with the caption "Level 1 · Ready to create"; Back;
   primary **Create build**.
 
@@ -252,8 +250,8 @@ start node.
 ### What the UI needs
 
 The engine exposes the list through a new `EngineImpl.classes(): Promise<Reply<ClassInfo[]>>`,
-so the list always comes from the same data the engine calculates with. The mock engine serves a
-JSON file that `build-fixture-data.ts` writes from the classes data file.
+so the list always comes from the same data the engine calculates with. The WASM engine reads the
+list from its classes data file (`apps/web/src/engine/classes.ts`).
 
 ```ts
 interface ClassInfo {
@@ -314,8 +312,8 @@ function newBuildXml(character: NewCharacter, classes: readonly ClassInfo[], tre
 ```
 
 `newBuildXml` is a pure function in `apps/web/src/features/new-build/buildXml.ts`. Its output is
-byte-stable (LF line ends, two-space indent, attributes in this order), because the mock engine
-looks results up by its hash:
+byte-stable (LF line ends, two-space indent, attributes in this order), so the same choices always give the same
+input:
 
 ```xml
 <?xml version="1.0" encoding="UTF-8"?>
@@ -364,38 +362,13 @@ level outside 1 to 100 or a class or ascendancy that is not in the data; that re
 a running engine marked ready. Imported builds get the same `character` field once
 the engine reports it (see [build-overview.md](build-overview.md#data)).
 
-### Stats for a new build before the real engine
+### Stats for a new build
 
-The mock engine answers only for inputs whose hash it has a golden for, and no golden exists for
-our template. The recommendation is to keep the mock unchanged and extend its data:
-
-1. **Reuse the 24 class goldens that already exist.** `tests/crosscheck/golden/L4/` has
-   `empty-<class>-l1`, `-l50` and `-l90` for all 8 classes: no ascendancy, no tree, items, skills
-   or config. `build-fixture-data.ts` reads each `empty-*` fixture's `character` line from
-   `tests/crosscheck/fixtures/L4/<id>.toml`, renders `newBuildXml` for it, and adds that hash to
-   the golden's `hashes` in `mock/fixtures.json`. A new Witch at level 1, 50 or 90 with "Decide
-   later" then shows PoB's exact numbers with no change to the mock's code.
-2. **Add 23 fixtures `empty-<class>-<ascendancy>-l1`**, one per ascendancy, written like
-   `empty-witch-l1.toml` with `ascendancy` set. A maintainer regenerates the goldens. They:
-   - give every class-and-ascendancy pair at level 1 a PoB result in the mock;
-   - add crosscheck coverage that is missing today: only one fixture
-     (`tree-orphan-notable-warrior-l50`) has an ascendancy, so ascendancy resolution in setup
-     (M1-17) is barely tested.
-   The fixtures go into the `M1-17` slice and need an inventory approval like any fixture.
-3. **Do not derive results.** The mock does not reuse a class result for a different ascendancy or
-   level, even though ascendancy start nodes carry no stats. A combination without a golden fails
-   with `Unsupported`, and step 3 shows "The mock engine has no result for a level {n} {Ascendancy
-   or Class} yet. Try level 1, 50 or 90 without an ascendancy, or level 1 with one." The level hint
-   (above) says the same before you press Create.
-
-Generating goldens for every level was considered and rejected: 31 class-and-ascendancy
-combinations (8 without an ascendancy, 23 with one) × 100 levels is 3,100 goldens of about 550 KB
-each, for a stand-in that the WASM engine (M1-23) replaces.
-
-**When the real engine is wired in** (`impl.ts` swaps to the WASM engine), the same template is
-calculated for any class, ascendancy and level. Acceptance for that swap: an e2e test creates each
-class at level 1 with "Decide later" and with each ascendancy, and the sidebar equals the matching
-`empty-*` golden.
+The WASM engine calculates the template for any class, ascendancy and level, so no per-level data
+is needed. An e2e test creates each class at level 1 with "Decide later" and with each ascendancy,
+and the sidebar equals the matching `empty-*` golden. Only one existing fixture has an ascendancy, so
+[M1-30](../../../PLAN.md#m1-30--per-ascendancy-level-1-fixtures) adds the 23
+`empty-<class>-<ascendancy>-l1` fixtures.
 
 ## States
 
@@ -408,7 +381,7 @@ class at level 1 with "Decide later" and with each ascendancy, and the sidebar e
 | **Engine starting** | The flow works. Create shows its busy state and runs when the engine is ready (as Import). |
 | **Engine unavailable** | On step 3, an error Banner above the form: "The calculation engine isn't running, so the build can't be created." Action: **Reload**. The choices stay in the URL, so a reload returns here. |
 | **Create failed** | An error Banner above the form, focused: "The build couldn't be calculated." with the specific engine message as the body (the same mapping as Import's `describeImportFailure`). Actions: **Try again**, **Copy error details**. |
-| **Mock has no result** | The Create-failed banner with the mock message from Data step 3. |
+| **Engine has no result** | The Create-failed banner, with the message from `describeImportFailure`. |
 | **Unknown slug in the URL** | Redirect and info Banner (see URL and state). |
 | **Class with no ascendancies** | See step 2. |
 | **Art loading** | Cards show their fallback surface and text at once; each image fades in when decoded. Selection and Next work immediately. |
@@ -491,7 +464,7 @@ class at level 1 with "Decide later" and with each ascendancy, and the sidebar e
 | `new-ascendancy-later` | 1440×900 | Step 2 for Druid, "Decide later" selected |
 | `new-details` | 1440×900 | Step 3, defaults |
 | `new-details-error` | 1440×900 | Level "0" and Create pressed |
-| `new-create-failed` | 1440×900 | Mock with no result (level 37) |
+| `new-create-failed` | 1440×900 | Engine failure on Create (stubbed) |
 | `new-loading` | 1440×900 | Engine stubbed to hold `classes()` |
 | `new-class-narrow` | 390×844 | Step 1, Monk selected |
 | `new-details-narrow` | 390×844 | Step 3 |
@@ -500,7 +473,7 @@ class at level 1 with "Decide later" and with each ascendancy, and the sidebar e
 Every row is taken in both suites: `visual:fallback` (required from M1; monogram cards) and
 `visual:assets` (with the class art from the CI cache).
 
-**E2E (mock engine):**
+**E2E (WASM engine):**
 
 - For each class: Start → New build → pick the class → Decide later → Create gives sidebar values
   equal to `empty-<class>-l1`.
@@ -512,7 +485,8 @@ Every row is taken in both suites: `visual:fallback` (required from M1; monogram
 
 ## Delivery
 
-The flow can ship in M1, on the mock engine, in four slices:
+The flow shipped in M1 in four slices (historical; the mock engine named below was replaced by the
+real engine in M1-26 and later removed):
 
 1. **Tokens and components:** the 2.0 tokens and the restyled primitives, plus ChoiceCard,
    OptionCard (art and plain variants), ClassMedallion, Stepper and FlowFooter
@@ -521,11 +495,9 @@ The flow can ship in M1, on the mock engine, in four slices:
    (shared with the fonts' fetch code), `cargo xtask class-art` with its budget and `--check`, the
    manifest loader, the credit lines, and the `visual:assets` run of the flow screenshots. The
    flow can ship before this slice in fallback mode.
-3. **Engine contract and data:** `EngineImpl.classes()`, the mock's class JSON, `newBuildXml`, the
-   store's `createBuild`, and the fixture script's template hashes for the existing `empty-*`
-   goldens.
+3. **Engine contract and data:** `EngineImpl.classes()`, `newBuildXml` and the
+   store's `createBuild`.
 4. **Screens:** the Start page, the three steps, and the build view's identity header, with the
    screenshots and e2e tests above.
 
-The 23 ascendancy fixtures are a separate crosscheck task (fixture TOMLs, golden regeneration by a
-maintainer, inventory approval).
+The 23 ascendancy fixtures are [M1-30](../../../PLAN.md#m1-30--per-ascendancy-level-1-fixtures).

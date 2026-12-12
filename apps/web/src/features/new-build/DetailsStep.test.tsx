@@ -16,7 +16,6 @@ function Harness({ level }: { readonly level: string }) {
       levelText={levelText}
       errors={{}}
       busy={false}
-      mock
       banner={undefined}
       nameRef={createRef()}
       levelRef={createRef()}
