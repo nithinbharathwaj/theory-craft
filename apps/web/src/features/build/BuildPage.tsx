@@ -23,7 +23,7 @@ export function BuildOverview({ build, result, engine, history }: BuildOverviewP
   const output = result?.output;
   return (
     <div className={styles.layout}>
-      <StatsSidebar result={result} mock={engine === "mock"} history={history} />
+      <StatsSidebar result={result} history={history} />
       <div className={styles.content}>
         <BentoGrid>
           <IdentityTile build={build} />

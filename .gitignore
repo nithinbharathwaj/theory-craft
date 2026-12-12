@@ -21,7 +21,6 @@ node_modules/
 /apps/web/playwright-report/
 /apps/web/.playwright-browsers/
 /apps/web/public/fonts/**/OFL.txt
-/apps/web/public/mock/
 /apps/web/public/samples/
 /apps/web/public/art/
 /apps/web/public/data/

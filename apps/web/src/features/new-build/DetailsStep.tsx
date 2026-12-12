@@ -1,4 +1,4 @@
-import { CircleAlert, Info, Minus, Plus } from "lucide-react";
+import { CircleAlert, Minus, Plus } from "lucide-react";
 import { type SubmitEvent, type KeyboardEvent, type ReactNode, type RefObject, useId } from "react";
 
 import type { AscendancyInfo, ClassInfo } from "../../engine/contract.ts";
@@ -26,7 +26,6 @@ interface DetailsStepProps {
   readonly levelText: string;
   readonly errors: DetailsErrors;
   readonly busy: boolean;
-  readonly mock: boolean;
   readonly banner: ReactNode;
   readonly nameRef: RefObject<HTMLInputElement | null>;
   readonly levelRef: RefObject<HTMLInputElement | null>;
@@ -163,20 +162,7 @@ export function DetailsStep({ nameRef, levelRef, ...props }: DetailsStepProps) {
               }}
             />
           </Field>
-          <Field
-            id={levelId}
-            label="Character level"
-            error={props.errors.level}
-            hint={
-              props.mock && (
-                <p className={styles.hint}>
-                  <Info size={16} strokeWidth={1.5} aria-hidden="true" />
-                  The mock engine only has results for level 1, 50 or 90 without an ascendancy, and
-                  level 1 with one.
-                </p>
-              )
-            }
-          >
+          <Field id={levelId} label="Character level" error={props.errors.level}>
             <div className={styles.levelRow}>
               <span className={styles.number}>
                 <button

@@ -8,7 +8,7 @@ import { type WorkerHandle, createEngineClient } from "./client.ts";
 import { WITCH } from "../test/fakeEngine.ts";
 import type { BuildText, CalcResult, EngineImpl, EngineInfo, Reply } from "./contract.ts";
 
-const INFO: EngineInfo = { kind: "mock", pobCommit: "0ed218c5", treeVersion: "0_5" };
+const INFO: EngineInfo = { kind: "wasm", pobCommit: "0ed218c5", treeVersion: "0_5" };
 const RESULT: CalcResult = {
   output: { Life: 683, FireResist: -50 },
   diagnostics: [],

@@ -232,7 +232,7 @@ describe("NewBuildFlow", () => {
     press("Create build");
 
     const alert = await screen.findByRole("alert");
-    expect(alert).toHaveTextContent("The mock engine has no result for a level 37 Witch yet.");
+    expect(alert).toHaveTextContent("theory-craft can't read this build yet: it uses x.");
     expect(alert.parentElement).toHaveFocus();
     expect(screen.getByRole("textbox", { name: "Character level" })).toHaveValue("37");
   });
