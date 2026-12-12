@@ -37,6 +37,11 @@ in order:
   writers;
 - instances that a row maps to a key the other side lacks, and paths the tolerance cannot score.
 
+When the engine rejects the build or cannot calculate it, every record is `ERROR`, as the gate
+scores it, and a note says why attribution was skipped. A fixture no oracle slice lists prints
+`no oracle slice scores <id>`. Slices that list the fixture must assert only the player, and
+must not list a key as exact in one slice and not in another.
+
 ## Exit codes
 
 | Code | Meaning |
@@ -45,6 +50,7 @@ in order:
 | 1 | The command failed. The message on standard error names what it was doing and why. |
 | 2 | Usage error. |
 | 3 | `tc diff` found a divergence. |
+| 4 | `tc diff` did not compare: no oracle slice scores the fixture. |
 
 `tc eval --protocol 1` is the candidate the crosscheck gate runs in its sandbox
 ([crosscheck.md §14.2](design/crosscheck.md)); it is not meant to be run by hand.

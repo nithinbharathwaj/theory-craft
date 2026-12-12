@@ -25,7 +25,7 @@ use tc_engine::perform::{Attributes, BaseDefences, PerformStages, Pools, Resista
 use tc_engine::{Stage, calculate_with, instances_json};
 
 use crate::calc::BuildInput;
-use crate::workspace::Workspace;
+use crate::workspace::{Workspace, read_file};
 use crate::{CliError, mod_source};
 
 const SLICES: &str = "tests/crosscheck/fixtures-inventory/slices";
@@ -35,26 +35,48 @@ const META: &str = "tests/crosscheck/meta";
 type StageWrites = BTreeMap<Name, Vec<(Actor, TypedPath)>>;
 
 /// One fixture's records and their attribution.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Default)]
 pub struct Diff {
     fixture: String,
+    sliced: bool,
     passing: usize,
     failing: Vec<(RecordKey, Status)>,
-    attribution: Attribution,
+    notes: Vec<String>,
+    attribution: Option<Attribution>,
     pob: Vec<Instance>,
     ours: Vec<Instance>,
     writers: BTreeMap<(Actor, TypedPath), Vec<String>>,
 }
 
+/// What a [`Diff`] found.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Verdict {
+    /// Every record passes and no mapped checkpoint instance diverges.
+    Matches,
+    /// A record does not pass, a mapped checkpoint instance diverges, or the candidate could not
+    /// be attributed.
+    Diverges,
+    /// No oracle slice scores the fixture.
+    NotCompared,
+}
+
 impl Diff {
-    /// Whether any record does not pass, or any mapped checkpoint instance diverges.
+    /// What the diff found.
     #[must_use]
-    pub fn diverges(&self) -> bool {
-        let a = &self.attribution;
-        !(self.failing.is_empty()
-            && a.first.is_none()
-            && a.candidates.is_empty()
-            && a.unmapped.is_empty())
+    pub fn verdict(&self) -> Verdict {
+        let Some(a) = self.attribution.as_ref().filter(|_| self.sliced) else {
+            return if self.sliced {
+                Verdict::Diverges
+            } else {
+                Verdict::NotCompared
+            };
+        };
+        let clean = a.first.is_none() && a.candidates.is_empty() && a.unmapped.is_empty();
+        if self.failing.is_empty() && clean {
+            Verdict::Matches
+        } else {
+            Verdict::Diverges
+        }
     }
 }
 
@@ -63,15 +85,38 @@ impl Diff {
 /// # Errors
 ///
 /// [`CliError::NoFixture`] for an id no fixture has; [`CliError::Io`] or [`CliError::Corpus`]
-/// when a crosscheck file cannot be read or does not load; [`CliError::Build`],
-/// [`CliError::Calc`] or [`CliError::Answer`] when the fixture cannot be calculated.
+/// when a crosscheck file cannot be read or does not load, or the slices that list the fixture
+/// disagree. A build the engine rejects or cannot calculate is reported in the diff.
 pub fn run(workspace: &Workspace, data: &GameData, id: &str) -> Result<Diff, CliError> {
     let dir = workspace.fixture(id)?;
     let item: ItemId = id
         .parse()
         .map_err(|err| CliError::corpus("fixture id", err))?;
     let slices = Slices::load(workspace, id)?;
-    let records = score(workspace, &dir, &item, &slices.applicable)?;
+    let mut diff = Diff {
+        fixture: id.to_owned(),
+        sliced: !slices.actors.is_empty(),
+        ..Diff::default()
+    };
+    if !diff.sliced {
+        return Ok(diff);
+    }
+    let answer = crate::l4::Evaluator::default().answer(
+        workspace.root(),
+        &format!("{dir}/build.xml"),
+        Some(&workspace.data_dir()?),
+    );
+    if let Err(err) = answer {
+        diff.notes
+            .push(format!("the candidate answers with an error: {err}"));
+    }
+    let records = score(
+        workspace,
+        &dir,
+        &item,
+        &slices.applicable,
+        answer.as_ref().ok(),
+    )?;
     let (failing, passing): (Vec<_>, Vec<_>) = records
         .into_iter()
         .partition(|(_, status)| !matches!(status, Status::Pass | Status::Skip | Status::Excluded));
@@ -81,11 +126,20 @@ pub fn run(workspace: &Workspace, data: &GameData, id: &str) -> Result<Diff, Cli
             _ => None,
         })
         .collect();
-    let (ours, writes) = our_instances(workspace, &dir, data)?;
+    diff.passing = passing.len();
+    diff.failing = failing;
+    let ours = match our_instances(workspace, &dir, data) {
+        Ok(ours) => ours,
+        Err(err) => {
+            diff.notes
+                .push(format!("attribution skipped: {}", err.chain()));
+            return Ok(diff);
+        }
+    };
     let trace = workspace.read(&format!("{dir}/trace.json"))?;
     let pob = parse_trace_captures(&trace).map_err(|err| CliError::corpus("trace.json", err))?;
     let owners = Owners {
-        writes,
+        writes: stage_writes(data)?,
         pob_writers: pob_writers(workspace)?,
     };
     let map =
@@ -104,13 +158,11 @@ pub fn run(workspace: &Workspace, data: &GameData, id: &str) -> Result<Diff, Cli
     let attribution = attribution::attribute(&map, &tolerance(workspace)?, &owners, &run)
         .map_err(|err| CliError::corpus("the attribution", err))?;
     Ok(Diff {
-        fixture: id.to_owned(),
-        passing: passing.len(),
-        failing,
-        attribution,
+        attribution: Some(attribution),
         pob,
         ours,
         writers: owners.pob_writers,
+        ..diff
     })
 }
 
@@ -156,19 +208,35 @@ impl Slices {
     }
 
     fn add(&mut self, name: &str, keys: &SliceKeys) -> Result<(), CliError> {
+        let refuse = |why: String| CliError::corpus(name, why);
         for actor in &keys.actors {
-            let actor: Actor = actor.parse().map_err(|err| CliError::corpus(name, err))?;
-            push_new(&mut self.actors, actor);
-        }
-        for (list, into) in [
-            (&keys.keys, &mut self.keys),
-            (&keys.exact_keys, &mut self.exact_keys),
-        ] {
-            for key in list {
-                let path = TypedPath::parse(key).map_err(|err| CliError::corpus(name, err))?;
-                push_new(into, path);
+            if actor != Actor::Player.as_str() {
+                return Err(refuse(format!(
+                    "tc diff compares only the player, not {}",
+                    excerpt(actor)
+                )));
             }
+            push_new(&mut self.actors, Actor::Player);
         }
+        let parse = |list: &[String]| -> Result<Vec<TypedPath>, CliError> {
+            (list.iter())
+                .map(|key| TypedPath::parse(key).map_err(|err| CliError::corpus(name, err)))
+                .collect()
+        };
+        let (present, exact) = (parse(&keys.keys)?, parse(&keys.exact_keys)?);
+        let conflict = (present.iter().find(|path| self.exact_keys.contains(path)))
+            .or_else(|| exact.iter().find(|path| self.keys.contains(path)));
+        if let Some(path) = conflict {
+            return Err(refuse(format!(
+                "{path} is exact in one slice and not in another"
+            )));
+        }
+        present
+            .into_iter()
+            .for_each(|path| push_new(&mut self.keys, path));
+        exact
+            .into_iter()
+            .for_each(|path| push_new(&mut self.exact_keys, path));
         Ok(())
     }
 }
@@ -201,14 +269,8 @@ fn score(
     dir: &str,
     item: &ItemId,
     slices: &[Slice],
+    answer: Option<&serde_json::Value>,
 ) -> Result<Vec<(RecordKey, Status)>, CliError> {
-    let answer = crate::l4::Evaluator::default()
-        .answer(
-            workspace.root(),
-            &format!("{dir}/build.xml"),
-            Some(&workspace.data_dir()?),
-        )
-        .map_err(CliError::Answer)?;
     let golden = Golden::parse(
         &workspace.read(&format!("{dir}/golden.json"))?,
         &workspace.read(&format!("{dir}/mods.json"))?,
@@ -223,12 +285,10 @@ fn score(
         tolerance: &tolerance(workspace)?,
         closed: &closed,
     };
-    let records = l4::score(item, &applicability, &golden, Some(&answer), policy)
+    let records = l4::score(item, &applicability, &golden, answer, policy)
         .map_err(|err| CliError::corpus("the records", err))?;
-    Ok(records
-        .iter()
-        .map(|(key, status)| (key.clone(), status))
-        .collect())
+    let records = records.iter().map(|(key, status)| (key.clone(), status));
+    Ok(records.collect())
 }
 
 fn tolerance(workspace: &Workspace) -> Result<Tolerance, CliError> {
@@ -236,22 +296,20 @@ fn tolerance(workspace: &Workspace) -> Result<Tolerance, CliError> {
     Tolerance::from_toml(&workspace.read_text(path)?).map_err(|err| CliError::corpus(path, err))
 }
 
-fn our_instances(
-    workspace: &Workspace,
-    dir: &str,
-    data: &GameData,
-) -> Result<(Vec<Instance>, StageWrites), CliError> {
-    let xml = BuildInput::Xml(workspace.read(&format!("{dir}/build.xml"))?);
-    let (attributes, pools) = (Attributes::new(data), Pools::new(data));
-    let (resistances, base_defences) = (Resistances::new(data), BaseDefences::new());
-    let perform = PerformStages {
-        attributes: &attributes,
-        pools: &pools,
-        resistances: &resistances,
-        base_defences: &base_defences,
-    };
+/// The M1 perform stages, in schedule order.
+fn perform_stages(data: &GameData) -> (Attributes<'_>, Pools<'_>, Resistances<'_>, BaseDefences) {
+    (
+        Attributes::new(data),
+        Pools::new(data),
+        Resistances::new(data),
+        BaseDefences::new(),
+    )
+}
+
+fn stage_writes(data: &GameData) -> Result<StageWrites, CliError> {
+    let (attributes, pools, resistances, base_defences) = perform_stages(data);
     let stages: [&dyn Stage; 4] = [&attributes, &pools, &resistances, &base_defences];
-    let writes = stages
+    stages
         .iter()
         .map(|stage| {
             let name: Name =
@@ -259,15 +317,32 @@ fn our_instances(
             let paths = stage.writes().iter().flat_map(|f| family_paths(*f));
             Ok((name, paths.map(|path| (Actor::Player, path)).collect()))
         })
-        .collect::<Result<_, CliError>>()?;
+        .collect()
+}
+
+/// Our checkpoint instances of the fixture, in schedule order. Every error is the candidate's.
+fn our_instances(
+    workspace: &Workspace,
+    dir: &str,
+    data: &GameData,
+) -> Result<Vec<Instance>, CliError> {
+    let xml = read_file(
+        &workspace.path(&format!("{dir}/build.xml")),
+        crate::l4::BUILD_CAP,
+    )?;
+    let (attributes, pools, resistances, base_defences) = perform_stages(data);
+    let perform = PerformStages {
+        attributes: &attributes,
+        pools: &pools,
+        resistances: &resistances,
+        base_defences: &base_defences,
+    };
     let budget = &mut RequestBudget::default();
-    let build = xml.build(budget)?;
+    let build = BuildInput::Xml(xml).build(budget)?;
     let calculation =
         calculate_with(&build, data, mod_source(data), perform, budget).map_err(CliError::Calc)?;
     let json = instances_json(calculation.captures()).map_err(CliError::Calc)?;
-    let ours =
-        parse_instances(json.as_bytes()).map_err(|err| CliError::corpus("our instances", err))?;
-    Ok((ours, writes))
+    parse_instances(json.as_bytes()).map_err(|err| CliError::corpus("our instances", err))
 }
 
 /// The typed paths of the keys of `family`: its stats, each hand's stats, or the skill DPS list.
@@ -316,7 +391,9 @@ fn pob_writers(
 
 impl fmt::Display for Diff {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let a = &self.attribution;
+        if !self.sliced {
+            return writeln!(f, "no oracle slice scores {}", self.fixture);
+        }
         writeln!(
             f,
             "fixture {}: {} records pass, {} do not",
@@ -327,6 +404,12 @@ impl fmt::Display for Diff {
         for (key, status) in &self.failing {
             writeln!(f, "  {status} {} {}", key.actor, key.assertion.as_str())?;
         }
+        for note in &self.notes {
+            writeln!(f, "{note}")?;
+        }
+        let Some(a) = &self.attribution else {
+            return Ok(());
+        };
         match &a.first {
             Some(first) => {
                 self.divergence(f, "first divergence at a reliable checkpoint", first)?

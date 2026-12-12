@@ -11,6 +11,51 @@ use std::path::Path;
 
 use common::{FIXTURE, assert_failures, repo, stderr, stdout, tc};
 
+const GOLDEN: &str = "tests/crosscheck/golden/L4/empty-warrior-l1";
+const META: &str = "tests/crosscheck/meta";
+const SLICES: &str = "tests/crosscheck/fixtures-inventory/slices";
+
+/// A checkout with copies of the meta files, the slices and `empty-warrior-l1`'s goldens, which a
+/// test may change, and links to the rest it reads.
+fn checkout() -> tempfile::TempDir {
+    let root = tempfile::tempdir().unwrap();
+    for path in [
+        "data",
+        "crates/core/stats/outputs.toml",
+        "tests/crosscheck/tolerance.toml",
+    ] {
+        let to = root.path().join(path);
+        fs::create_dir_all(to.parent().unwrap()).unwrap();
+        symlink(repo().join(path), to).unwrap();
+    }
+    for dir in [GOLDEN, META, SLICES] {
+        fs::create_dir_all(root.path().join(dir)).unwrap();
+        for entry in fs::read_dir(repo().join(dir)).unwrap() {
+            let from = entry.unwrap().path();
+            fs::copy(&from, root.path().join(dir).join(from.file_name().unwrap())).unwrap();
+        }
+    }
+    root
+}
+
+/// Replaces every `from` with `to` in the checkout's file `path`, which must hold `from`.
+fn edit(root: &Path, path: &str, from: &str, to: &str) {
+    let text = fs::read_to_string(root.join(path)).unwrap();
+    assert!(text.contains(from), "{path}: {from}");
+    fs::write(root.join(path), text.replace(from, to)).unwrap();
+}
+
+/// Runs `tc diff empty-warrior-l1` in a checkout that `change` has changed, checks its exit code
+/// and returns its report.
+fn diff_in(change: impl FnOnce(&Path), code: i32) -> String {
+    let checkout = checkout();
+    change(checkout.path());
+    let out = tc(checkout.path(), &["diff", FIXTURE]);
+    assert_eq!(out.status.code(), Some(code), "{}", stderr(&out));
+    let root = checkout.path().to_str().unwrap();
+    stdout(&out).to_owned() + &stderr(&out).replace(root, "<checkout>")
+}
+
 #[test]
 fn tc_diff_matching_fixture_reports_no_divergence_and_succeeds() {
     let out = tc(&repo(), &["diff", FIXTURE]);
@@ -18,52 +63,61 @@ fn tc_diff_matching_fixture_reports_no_divergence_and_succeeds() {
     insta::assert_snapshot!("diff_empty_warrior_l1", stdout(&out));
 }
 
-/// A checkout whose `empty-warrior-l1` goldens say PoB's life is 81, at the end and at every
-/// capture, and its mana 49 at the end only; everything else is the repository's.
-fn diverging_checkout() -> tempfile::TempDir {
-    let root = tempfile::tempdir().unwrap();
-    for path in [
-        "data",
-        "crates/core/stats/outputs.toml",
-        "tests/crosscheck/meta",
-        "tests/crosscheck/fixtures-inventory",
-        "tests/crosscheck/tolerance.toml",
-    ] {
-        let to = root.path().join(path);
-        fs::create_dir_all(to.parent().unwrap()).unwrap();
-        symlink(repo().join(path), to).unwrap();
-    }
-    let golden = format!("tests/crosscheck/golden/L4/{FIXTURE}");
-    fs::create_dir_all(root.path().join(&golden)).unwrap();
-    let edits: [(&str, &[(&str, &str)]); 4] = [
-        ("build.xml", &[]),
-        ("mods.json", &[]),
-        (
-            "golden.json",
-            &[
-                (r#""/Life":82"#, r#""/Life":81"#),
-                (r#""/Mana":50"#, r#""/Mana":49"#),
-            ],
-        ),
-        ("trace.json", &[(r#""/Life":82"#, r#""/Life":81"#)]),
-    ];
-    for (file, replacements) in edits {
-        let mut text = fs::read_to_string(repo().join(&golden).join(file)).unwrap();
-        for (from, to) in replacements {
-            assert!(text.contains(from), "{file}: {from}");
-            text = text.replace(from, to);
-        }
-        fs::write(root.path().join(&golden).join(file), text).unwrap();
-    }
-    root
+#[test]
+fn tc_diff_diverging_fixture_names_candidate_stages_values_and_pob_writers() {
+    let report = diff_in(
+        |root| {
+            let golden = format!("{GOLDEN}/golden.json");
+            edit(root, &golden, r#""/Life":82"#, r#""/Life":81"#);
+            edit(root, &golden, r#""/Mana":50"#, r#""/Mana":49"#);
+            edit(
+                root,
+                &format!("{GOLDEN}/trace.json"),
+                r#""/Life":82"#,
+                r#""/Life":81"#,
+            );
+        },
+        3,
+    );
+    insta::assert_snapshot!("diff_diverging", report);
 }
 
 #[test]
-fn tc_diff_diverging_fixture_names_candidate_stages_values_and_pob_writers() {
-    let checkout = diverging_checkout();
-    let out = tc(checkout.path(), &["diff", FIXTURE]);
-    assert_eq!(out.status.code(), Some(3), "{}", stderr(&out));
-    insta::assert_snapshot!("diff_diverging", stdout(&out));
+fn tc_diff_divergence_only_at_a_checkpoint_still_diverges() {
+    let report = diff_in(
+        |root| {
+            edit(
+                root,
+                &format!("{GOLDEN}/trace.json"),
+                r#""/Life":82"#,
+                r#""/Life":81"#,
+            )
+        },
+        3,
+    );
+    insta::assert_snapshot!("diff_trace_only", report);
+}
+
+#[test]
+fn tc_diff_build_the_engine_rejects_scores_every_record_as_error_and_diverges() {
+    let report = diff_in(
+        |root| {
+            fs::write(
+                root.join(format!("{GOLDEN}/build.xml")),
+                "<PathOfBuilding2>",
+            )
+            .unwrap()
+        },
+        3,
+    );
+    insta::assert_snapshot!("diff_rejected_build", report);
+}
+
+#[test]
+fn tc_diff_fixture_no_oracle_slice_scores_is_not_compared() {
+    let out = tc(&repo(), &["diff", "proj-dual-wield-warrior-l50"]);
+    assert_eq!(out.status.code(), Some(4), "{}", stderr(&out));
+    insta::assert_snapshot!("diff_not_compared", stdout(&out));
 }
 
 #[test]
@@ -80,4 +134,57 @@ fn tc_diff_errors_name_what_failed_and_exit_with_failure() {
             "tc diff: no theory-craft checkout at or above /\n",
         ),
     ]);
+}
+
+/// A change to a checkout.
+type Change = fn(&Path);
+
+/// A slice that lists `empty-warrior-l1` with `fields`.
+fn add_slice(root: &Path, fields: &str) {
+    let text = format!(
+        "schema = \"slice.v1\"\nname = \"Z\"\nmode = [\"oracle\"]\nfixtures = [\"{FIXTURE}\"]\n{fields}\n"
+    );
+    fs::write(root.join(format!("{SLICES}/Z.toml")), text).unwrap();
+}
+
+#[test]
+fn tc_diff_broken_or_disagreeing_corpus_files_exit_with_failure() {
+    let cases: [(Change, &str); 6] = [
+        (
+            |root| fs::write(root.join(format!("{META}/checkpoint_map.toml")), "[[map]").unwrap(),
+            "map_malformed",
+        ),
+        (
+            |root| fs::remove_file(root.join(format!("{META}/checkpoint_map.toml"))).unwrap(),
+            "map_missing",
+        ),
+        (
+            |root| {
+                edit(
+                    root,
+                    &format!("{META}/writers.toml"),
+                    "writers.v1",
+                    "writers.v2",
+                )
+            },
+            "writers_schema",
+        ),
+        (
+            |root| add_slice(root, "actors = [\"player\"]\nkeys = [\"/Minion/Life\"]"),
+            "slice_under_absent",
+        ),
+        (
+            |root| add_slice(root, "actors = [\"minion\"]\nkeys = [\"/Life\"]"),
+            "slice_minion",
+        ),
+        (
+            |root| add_slice(root, "actors = [\"player\"]\nkeys = [\"/Life\"]"),
+            "slice_exact_conflict",
+        ),
+    ];
+    let reports: Vec<String> = cases
+        .iter()
+        .map(|(change, name)| format!("{name}: {}", diff_in(change, 1)))
+        .collect();
+    insta::assert_snapshot!("diff_corpus_errors", reports.concat());
 }
