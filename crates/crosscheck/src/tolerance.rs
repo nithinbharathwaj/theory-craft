@@ -5,7 +5,7 @@ use std::cmp::Reverse;
 use std::fmt;
 use std::str::FromStr;
 
-use tc_core::canon::TypedPath;
+use tc_canon::TypedPath;
 use toml::{Table, Value};
 
 use crate::driver::excerpt;

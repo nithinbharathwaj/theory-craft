@@ -9,6 +9,7 @@ publish = false
 workspace = true
 
 [dependencies]
+tc-canon.workspace = true
 bitflags = { version = "2", default-features = false }
 libm = { version = "0.2", default-features = false }
 serde = { workspace = true }

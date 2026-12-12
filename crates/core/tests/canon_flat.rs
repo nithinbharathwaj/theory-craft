@@ -6,7 +6,7 @@
 
 use std::collections::BTreeMap;
 
-use tc_core::Error;
+use tc_core::canon::Error;
 use tc_core::canon::{self, CanonKey, CanonValue, IntKey, MAX_DEPTH, NonCanonicalKind, TypedPath};
 
 #[cfg(not(target_arch = "wasm32"))]

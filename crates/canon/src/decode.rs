@@ -10,9 +10,7 @@ use std::fmt;
 use serde::de::{DeserializeSeed, Deserializer, IgnoredAny, MapAccess, SeqAccess, Visitor};
 
 use crate::Error;
-use crate::canon::{
-    CanonKey, CanonValue, IntKey, MAX_DEPTH, NonCanonicalKind, TypedPath, is_sequence,
-};
+use crate::{CanonKey, CanonValue, IntKey, MAX_DEPTH, NonCanonicalKind, TypedPath, is_sequence};
 
 /// Decodes canonical nested bytes into a [`CanonValue`].
 ///

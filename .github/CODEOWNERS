@@ -18,7 +18,7 @@
 /crates/crosscheck/src/records.rs                  @nithinbharathwaj
 /crates/crosscheck/src/driver/                     @nithinbharathwaj
 /crates/cli/src/eval.rs                            @nithinbharathwaj
-/crates/core/src/canon/                            @nithinbharathwaj
+/crates/canon/                                     @nithinbharathwaj
 /crates/core/src/lib.rs                            @nithinbharathwaj
 /crates/core/src/error.rs                          @nithinbharathwaj
 /crates/core/src/budget.rs                         @nithinbharathwaj

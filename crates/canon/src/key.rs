@@ -1,7 +1,7 @@
 //! Table keys and their escapes (crosscheck §3.2).
 
 use crate::Error;
-use crate::canon::{NonCanonicalKind, TypedPath};
+use crate::{NonCanonicalKind, TypedPath};
 
 /// The largest integer key magnitude, `2^53`: every integer up to it is an exact `f64`.
 const MAX_INT_KEY: i64 = 1 << 53;
