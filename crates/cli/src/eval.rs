@@ -1,30 +1,38 @@
 //! `tc eval --protocol 1`: the candidate side of eval protocol v1
 //! (docs/design/crosscheck.md §14.2).
 //!
-//! Reads request frames until the end of input and answers each with one response frame. No eval
-//! kind is supported yet, so every request gets an `unsupported kind` error.
+//! Reads request frames until the end of input and answers each with one response frame. Kind
+//! `selftest` is answered by [`crate::selftest`]; any other kind gets an `unsupported kind` error.
 
 use std::io::{Read, Write};
+use std::path::Path;
 
 use tc_crosscheck::Error;
 use tc_crosscheck::driver::excerpt;
 use tc_crosscheck::driver::protocol::{self, Request, Response};
 
+use crate::selftest;
+
 /// The largest request frame accepted.
 pub const REQUEST_CAP: u32 = 64 << 10;
 
+/// Where the sandbox mounts the staged inputs that request paths are relative to.
+pub const INPUTS: &str = "/in";
+
 /// Answers every request frame on `input` with one response frame on `output`, until a clean end
-/// of input. A malformed request stops serving: its id is unknown, so it cannot be answered.
-pub fn serve(input: &mut impl Read, output: &mut impl Write) -> Result<(), Error> {
+/// of input, reading item inputs under `inputs`. A malformed request stops serving: its id is
+/// unknown, so it cannot be answered.
+pub fn serve(inputs: &Path, input: &mut impl Read, output: &mut impl Write) -> Result<(), Error> {
     while let Some(frame) = protocol::read_frame(input, REQUEST_CAP)? {
         let request: Request = serde_json::from_slice(&frame).map_err(|source| Error::Schema {
             what: "request",
             source: source.into(),
         })?;
-        let payload = serde_json::to_vec(&answer(&request)).map_err(|source| Error::Schema {
-            what: "response",
-            source: source.into(),
-        })?;
+        let payload =
+            serde_json::to_vec(&answer(inputs, &request)).map_err(|source| Error::Schema {
+                what: "response",
+                source: source.into(),
+            })?;
         protocol::write_frame(output, &payload).map_err(|source| Error::Io {
             context: "writing a response".to_owned(),
             source,
@@ -33,8 +41,17 @@ pub fn serve(input: &mut impl Read, output: &mut impl Write) -> Result<(), Error
     Ok(())
 }
 
-fn answer(request: &Request) -> Response {
-    error(request, "unsupported kind")
+fn answer(inputs: &Path, request: &Request) -> Response {
+    match request.kind.as_str() {
+        "selftest" => match selftest::answer(inputs, &request.input) {
+            Ok(output) => Response::Ok {
+                id: request.id.clone(),
+                output,
+            },
+            Err(message) => error(request, message),
+        },
+        _ => error(request, "unsupported kind"),
+    }
 }
 
 /// An error response; the message is reduced to an excerpt, as the driver requires.
@@ -59,7 +76,9 @@ mod tests {
 
     fn served(input: &[u8]) -> (Result<(), Error>, Vec<Response>) {
         let mut output = Vec::new();
-        let result = serve(&mut &input[..], &mut output);
+        let inputs =
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/crosscheck/selftest/inputs");
+        let result = serve(&inputs, &mut &input[..], &mut output);
         let mut reader = output.as_slice();
         let mut responses = Vec::new();
         while let Some(frame) = protocol::read_frame(&mut reader, u32::MAX).unwrap() {
@@ -76,14 +95,23 @@ mod tests {
     }
 
     #[test]
-    fn serve_each_request_gets_one_unsupported_kind_answer_in_order() {
+    fn serve_answers_each_request_in_order_by_its_kind() {
         let input = framed(&[
-            br#"{"id":"a","kind":"selftest","input":"x"}"#,
-            br#"{"id":"<b>","kind":"l4-oracle","input":"y"}"#,
+            br#"{"id":"a","kind":"selftest","input":"single.json"}"#,
+            br#"{"id":"<b>","kind":"l4-oracle","input":"single.json"}"#,
+            br#"{"id":"c","kind":"selftest","input":"missing.json"}"#,
         ]);
         let (result, responses) = served(&input);
         result.unwrap();
-        assert_eq!(responses, [unsupported("a"), unsupported("<b>")]);
+        let single = Response::Ok {
+            id: "a".to_owned(),
+            output: serde_json::json!({ "count": 1, "sum": 2.5, "product": 2.5 }),
+        };
+        let unreadable = Response::Error {
+            id: "c".to_owned(),
+            message: "input unreadable".to_owned(),
+        };
+        assert_eq!(responses, [single, unsupported("<b>"), unreadable]);
     }
 
     #[test]

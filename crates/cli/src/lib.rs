@@ -6,6 +6,7 @@
 use tc_modparser as _;
 
 pub mod eval;
+pub mod selftest;
 
 use tc_core::ModSource;
 use tc_data::GameData;

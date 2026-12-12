@@ -1226,6 +1226,7 @@ dependencies = [
 name = "tc-cli"
 version = "0.0.0"
 dependencies = [
+ "serde",
  "serde_json",
  "tc-core",
  "tc-crosscheck",

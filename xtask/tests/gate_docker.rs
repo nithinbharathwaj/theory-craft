@@ -1,4 +1,4 @@
-//! Runs `gate collect` against the real sandbox with the `tc` stub candidate.
+//! Runs `gate collect` against the real sandbox with the `tc` candidate.
 //!
 //! Needs Docker, network access for the pinned image, and the `x86_64-unknown-linux-musl` target:
 //! `cargo test -p xtask --test gate_docker -- --ignored`.
@@ -17,6 +17,9 @@ use xtask::gate::collect::{collect, stage};
 
 const MUSL: &str = "x86_64-unknown-linux-musl";
 
+/// A `selftest` input the candidate reads from `/in`.
+const INPUT: &[u8] = br#"{"terms":[0.1,0.2]}"#;
+
 /// Removes its directory when dropped, even if the test panics.
 struct RemoveOnDrop(PathBuf);
 
@@ -28,7 +31,7 @@ impl Drop for RemoveOnDrop {
 
 #[test]
 #[ignore = "needs Docker and the musl target"]
-fn collect_runs_the_stub_candidate_in_the_sandbox() {
+fn collect_runs_tc_in_the_sandbox_on_the_staged_selftest_input() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
     let status = Command::new(env!("CARGO"))
         .current_dir(root)
@@ -50,7 +53,7 @@ fn collect_runs_the_stub_candidate_in_the_sandbox() {
     let _ = fs::remove_dir_all(&dir);
     let _cleanup = RemoveOnDrop(dir.clone());
     fs::create_dir_all(dir.join("artifact/items")).unwrap();
-    fs::write(dir.join("artifact/items/x.json"), b"{}").unwrap();
+    fs::write(dir.join("artifact/items/x.json"), INPUT).unwrap();
     let item = |id: &str| PlanItem {
         id: id.to_owned(),
         run: RunName::Regression,
@@ -70,7 +73,7 @@ fn collect_runs_the_stub_candidate_in_the_sandbox() {
         items: vec![item("a"), item("b")],
         files: vec![StagedFile {
             path: "items/x.json".to_owned(),
-            sha256: sha256_hex(b"{}"),
+            sha256: sha256_hex(INPUT),
         }],
     };
     let bytes = serde_json::to_vec(&plan).unwrap();
@@ -90,13 +93,13 @@ fn collect_runs_the_stub_candidate_in_the_sandbox() {
         results.candidate_sha256,
         sha256_hex(&fs::read(&candidate).unwrap())
     );
-    let unsupported = Outcome::Error {
-        reason: "candidate: unsupported kind".to_owned(),
+    let answer = Outcome::Ok {
+        output: serde_json::json!({ "count": 2, "sum": 0.30000000000000004, "product": 0.020000000000000004 }),
     };
     let ids: Vec<&str> = results.items.iter().map(|r| r.id.as_str()).collect();
     assert_eq!(ids, ["a", "b"]);
     assert!(
-        results.items.iter().all(|r| r.outcome == unsupported),
+        results.items.iter().all(|r| r.outcome == answer),
         "{results:?}"
     );
 }

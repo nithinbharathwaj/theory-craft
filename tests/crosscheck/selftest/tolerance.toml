@@ -1,0 +1,5 @@
+# The self-test tolerance: 4 ULPs passes, 5 fails (docs/design/crosscheck.md §9.2, §14.4).
+schema = "tolerance.v1"
+
+[default]
+ulps = 4
