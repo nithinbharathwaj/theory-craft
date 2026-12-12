@@ -1,17 +1,18 @@
 use std::collections::BTreeMap;
 
-use tc_judge::inventory::{InventoryDiff, ItemChange};
+use tc_judge::baseline::Blocker;
+use tc_judge::inventory::{InventoryDiff, ItemChange, Sha256};
 use tc_judge::records::{Actor, Level, Mode};
 
 use super::*;
 
 /// The ratchet of a run with no record and no change.
-pub(crate) fn empty() -> Ratchet {
+pub(crate) fn empty() -> Ratcheted {
     let records = Records::default();
     let selection = Selection::Once(Vec::new());
     let runs = Runs::Once(Records::default());
     let diff = InventoryDiff::default();
-    Ratchet::evaluate(
+    let ratchet = Ratchet::evaluate(
         &records,
         &selection,
         &runs,
@@ -19,7 +20,11 @@ pub(crate) fn empty() -> Ratchet {
         &BTreeMap::new(),
         PrKind::Ordinary,
     )
-    .unwrap()
+    .unwrap();
+    Ratcheted {
+        ratchet,
+        unscored: Vec::new(),
+    }
 }
 
 fn key(item: &str, assertion: &str) -> RecordKey {
@@ -78,9 +83,13 @@ fn render_lists_regressions_changes_and_stale_files_in_code_spans() {
     let committed = BTreeMap::from([("oracle/L4.tsv".to_owned(), b"x".to_vec())]);
     let ratchet =
         Ratchet::evaluate(&base, &selection, &runs, diff, &committed, PrKind::Ordinary).unwrap();
-    let mut out = String::new();
-    render(&mut out, &ratchet);
     let hash = ratchet.regressions.hash();
+    let unscored = vec![ItemRef {
+        level: Level::L4,
+        id: "c".parse().unwrap(),
+    }];
+    let mut out = String::new();
+    render(&mut out, &Ratcheted { ratchet, unscored });
     assert!(
         out.contains(&format!("Regressions, set hash `{hash}`:")),
         "{out}"
@@ -100,6 +109,10 @@ fn render_lists_regressions_changes_and_stale_files_in_code_spans() {
         out.contains("- oracle L4 `x?y` player `/Life`: PASS → MISSING\n"),
         "{out}"
     );
+    assert!(
+        out.contains("Selected fixtures with no oracle record:\n\n- L4 `c`\n"),
+        "{out}"
+    );
     assert!(!out.contains(hostile));
 }
 
@@ -115,4 +128,73 @@ fn render_quiet_ratchet_shows_only_the_counts_and_long_lists_are_capped() {
     list(&mut long, (0..53).map(|n| n.to_string()));
     assert_eq!(long.lines().count(), 51);
     assert!(long.ends_with("- 49\n- … and 3 more\n"), "{long}");
+}
+
+#[test]
+fn render_lists_a_game_data_change_and_the_records_it_moves() {
+    let (old, new) = (Sha256::of(b"d"), Sha256::of(b"d2"));
+    let fixture = ItemRef {
+        level: Level::L4,
+        id: "a".parse().unwrap(),
+    };
+    let diff = InventoryDiff {
+        data: Some((old, new)),
+        ..InventoryDiff::default()
+    };
+    let selection = Selection::Twice {
+        regression: vec![fixture.clone()],
+        proposed: vec![fixture],
+    };
+    let runs = Runs::Twice {
+        regression: records(&[("a", "/Life", Status::Pass)]),
+        proposed: records(&[("a", "/Life", Status::Fail)]),
+    };
+    let base = records(&[("a", "/Life", Status::Pass)]);
+    let ratchet = Ratchet::evaluate(
+        &base,
+        &selection,
+        &runs,
+        diff,
+        &BTreeMap::new(),
+        PrKind::Ordinary,
+    )
+    .unwrap();
+    let mut out = String::new();
+    let ratcheted = Ratcheted {
+        ratchet,
+        unscored: Vec::new(),
+    };
+    render(&mut out, &ratcheted);
+    assert!(
+        out.contains(&format!("- game data: BASE `{old}`, PR `{new}`\n")),
+        "{out}"
+    );
+    assert!(
+        out.contains("- record oracle L4 `a` player `/Life`: regression PASS, proposed FAIL\n"),
+        "{out}"
+    );
+    let blockers = ratcheted.ratchet.blockers(&Default::default());
+    assert!(
+        blockers.contains(&Blocker::UnapprovedInventory),
+        "{blockers:?}"
+    );
+}
+
+#[test]
+fn render_lists_changed_records_even_without_an_inventory_change() {
+    let mut set = empty();
+    let Changes::Inventory(changes) = &mut set.ratchet.changes else {
+        panic!("an ordinary ratchet");
+    };
+    let statuses = tc_judge::baseline::RunStatuses {
+        regression: Some(Status::Pass),
+        proposed: Some(Status::Fail),
+    };
+    changes.records.insert(key("a", "/Life"), statuses);
+    let mut out = String::new();
+    render(&mut out, &set);
+    assert!(
+        out.contains("- record oracle L4 `a` player `/Life`: regression PASS, proposed FAIL\n"),
+        "{out}"
+    );
 }

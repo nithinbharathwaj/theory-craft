@@ -7,13 +7,14 @@
 
 use std::fmt::Write;
 
-use tc_judge::baseline::{Approvals, Blocker, Ratchet};
+use tc_judge::baseline::{Approvals, Blocker};
 use tc_judge::driver::identity::RunIdentity;
 use tc_judge::driver::plan::{Plan, RunName};
 use tc_judge::driver::{excerpt, is_excerpt};
 use tc_judge::l4;
 
 use super::corpus::Judged;
+use super::ratchet::Ratcheted;
 use crate::coverage_check::Delta;
 
 /// The BASE build that judged: its sha256, and the BASE commit its checkout was verified at, if
@@ -58,7 +59,7 @@ pub struct Scored<'a> {
     /// One status per planned item but the L4 items, in plan order.
     pub statuses: &'a [Status],
     /// The ratchet over the L4 records.
-    pub ratchet: &'a Ratchet,
+    pub ratchet: &'a Ratcheted,
     /// The floored crates' coverage deltas.
     pub deltas: &'a [Delta],
 }
