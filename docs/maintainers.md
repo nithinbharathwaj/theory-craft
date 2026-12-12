@@ -17,6 +17,16 @@ Each step must be merged and green before the next:
    issue, or comments on the open one; fix it before relying on the gate.
 4. Branch protection (M0-17), below. `gate-selftest` must be green first.
 
+## One-time settings for the L4 gate and scoreboard (M1-21)
+
+- **First L4 gate run.** The first PR whose gate run selects `l4-oracle` lists the L4 baseline as
+  scope changes. It needs an inventory approval before it can pass.
+- **`scoreboard` environment.** Create it (Settings → Environments) with deployment branches
+  limited to `main`. The `crosscheck-scoreboard` `append` job runs in it.
+- **`scoreboard` branch.** Create an orphan branch `scoreboard`, and give it a ruleset that blocks
+  force-push and deletion. The nightly `append` job writes `history.jsonl` there.
+- **Merge order.** The M1-21 stack (#227–#232) merges in order, a through f, each green first.
+
 ## Branch protection on `main`
 
 - Require the status checks `ci` and `crosscheck/gate`.

@@ -99,6 +99,11 @@ const NO_PERMISSION_JOBS: &[&str] = &["build-candidate", "collect"];
 /// The job that builds the candidate and must download nothing.
 const BUILD_CANDIDATE: &str = "build-candidate";
 
+/// The step that deletes the expected results from the PR checkout before the candidate is
+/// built, so neither its build nor its binary can read them.
+const DELETE_EXPECTED: &str =
+    "rm -rf tests/crosscheck/golden tests/crosscheck/baseline tests/crosscheck/selftest";
+
 /// Gate jobs that are privileged even without a write permission: they produce what is trusted.
 const GATE_PRIVILEGED: &[&str] = &["plan", "evaluate"];
 
@@ -201,6 +206,8 @@ enum Violation {
     EventOutsideEnv(String),
     /// The approve job's permissions are not exactly [`APPROVE_PERMISSIONS`].
     ApprovePermissions,
+    /// The candidate build runs cargo before a [`DELETE_EXPECTED`] step.
+    ExpectedNotDeleted,
     /// The scoreboard's `on:` is not exactly [`SCOREBOARD_TRIGGERS`].
     ScoreboardTriggers,
     /// A scoreboard job is missing or its permissions are not exactly its
@@ -587,6 +594,19 @@ fn lint_step(
 /// The gate's own rules for one job.
 fn lint_gate_job(ctx: &JobCtx<'_>, out: &mut Vec<Violation>) {
     let (name, job) = (ctx.name, ctx.job);
+    if name == BUILD_CANDIDATE {
+        let runs: Vec<&str> = steps(job)
+            .iter()
+            .filter_map(|s| s["run"].as_str())
+            .collect();
+        let deleted = runs
+            .iter()
+            .position(|run| run.trim_end() == DELETE_EXPECTED);
+        let built = runs.iter().position(|run| run.contains("cargo"));
+        if deleted.is_none_or(|deleted| built.is_some_and(|built| built < deleted)) {
+            out.push(Violation::ExpectedNotDeleted);
+        }
+    }
     let pr_code = runs_pr_code(job);
     let permissions = &job["permissions"];
     if permissions.is_badvalue() {
@@ -1068,8 +1088,8 @@ fn lint_gate_finds_planted_candidate_cache_credential_and_script_violations() {
             planted_in(
                 GATE,
                 "build-candidate",
-                "run: rm -rf",
-                "run: echo \"${{ github.event.pull_request.title }}\" && rm -rf",
+                "run: cp target/",
+                "run: echo \"${{ github.event.pull_request.title }}\" && cp target/",
             ),
             vec![
                 Violation::EventOutsideEnv(name(BUILD_CANDIDATE)),
@@ -1585,4 +1605,32 @@ jobs:
         "{:?}",
         lint("other.yml", &doc)
     );
+}
+
+#[test]
+fn lint_requires_the_expected_results_deleted_before_the_candidate_build() {
+    let delete = format!("        run: {DELETE_EXPECTED}\n");
+    let early = "        run: cargo fetch --locked\n";
+    assert_found(&[
+        (
+            "no delete step",
+            planted_in(GATE, BUILD_CANDIDATE, &delete, "        run: true\n"),
+            vec![Violation::ExpectedNotDeleted],
+        ),
+        (
+            "a narrower delete",
+            planted_in(
+                GATE,
+                BUILD_CANDIDATE,
+                &delete,
+                "        run: rm -rf tests/crosscheck/golden\n",
+            ),
+            vec![Violation::ExpectedNotDeleted],
+        ),
+        (
+            "cargo before the delete",
+            planted_in(GATE, BUILD_CANDIDATE, &delete, early),
+            vec![Violation::ExpectedNotDeleted],
+        ),
+    ]);
 }

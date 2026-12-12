@@ -160,6 +160,11 @@ change fails the guard until a maintainer approves the exact head SHA with `/cro
 ([docs/maintainers.md](docs/maintainers.md)). **Not yet available:** `--update-baseline` arrives
 with a later PLAN task.
 
+The L4 baseline, `tests/crosscheck/baseline/oracle/L4.tsv`, is regenerated with
+`TC_UPDATE_BASELINE=1 cargo test -p tc-cli --test l4_oracle`. Do it when your change moves an L4
+record, or adds or retires a fixture, and commit the result: the gate fails a PR whose baseline
+is not its `proposed` run's records.
+
 1. **One task, stage, handler group or screen per PR.** Start the title with the task ID, for
    example `M0-01: workspace skeleton`. Keep the PR under about 600 changed lines, excluding
    generated files. The guard warns above 600 and fails above 1,000.
