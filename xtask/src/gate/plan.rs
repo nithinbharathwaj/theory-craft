@@ -9,10 +9,10 @@ use std::fs;
 use std::path::Path;
 
 use anyhow::{Context, Result, ensure};
-use tc_crosscheck::driver::identity::RunIdentity;
-use tc_crosscheck::driver::kinds::Kinds;
-use tc_crosscheck::driver::plan::{Plan, PlanSchema};
-use tc_crosscheck::driver::sha256_hex;
+use tc_judge::driver::identity::RunIdentity;
+use tc_judge::driver::kinds::Kinds;
+use tc_judge::driver::plan::{Plan, PlanSchema};
+use tc_judge::driver::sha256_hex;
 
 use super::corpus::{self, Corpus};
 use crate::flags::Flags;

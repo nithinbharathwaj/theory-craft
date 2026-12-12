@@ -8,11 +8,11 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use tc_crosscheck::driver::identity::RunIdentity;
-use tc_crosscheck::driver::plan::{Plan, PlanItem, PlanSchema, RunName, StagedFile};
-use tc_crosscheck::driver::results::Outcome;
-use tc_crosscheck::driver::sandbox::SANDBOX_IMAGE;
-use tc_crosscheck::driver::sha256_hex;
+use tc_judge::driver::identity::RunIdentity;
+use tc_judge::driver::plan::{Plan, PlanItem, PlanSchema, RunName, StagedFile};
+use tc_judge::driver::results::Outcome;
+use tc_judge::driver::sandbox::SANDBOX_IMAGE;
+use tc_judge::driver::sha256_hex;
 use xtask::gate::collect::{collect, stage};
 
 const MUSL: &str = "x86_64-unknown-linux-musl";

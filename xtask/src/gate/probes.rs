@@ -19,10 +19,10 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result, ensure};
-use tc_crosscheck::driver::identity::RunIdentity;
-use tc_crosscheck::driver::results::{ItemResult, Results};
-use tc_crosscheck::driver::sandbox::Launch;
-use tc_crosscheck::driver::sha256_hex;
+use tc_judge::driver::identity::RunIdentity;
+use tc_judge::driver::results::{ItemResult, Results};
+use tc_judge::driver::sandbox::Launch;
+use tc_judge::driver::sha256_hex;
 
 use self::github::SyntheticGithub;
 use super::approval::{self, Outcome as Approval};
@@ -40,7 +40,7 @@ const PR: u64 = 1;
 const RUN_ID: u64 = 1;
 
 /// The comparator source the comparator-swap head replaces.
-const COMPARATOR_SOURCE: &str = "crates/crosscheck/src/compare.rs";
+const COMPARATOR_SOURCE: &str = "crates/judge/src/compare.rs";
 
 /// The comparator-swap head's comparator, which accepts every answer.
 const ACCEPT_EVERYTHING: &str = "//! A comparator that accepts every answer.\n\n\

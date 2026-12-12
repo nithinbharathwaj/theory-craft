@@ -77,7 +77,7 @@ pub fn read_capped(what: &'static str, reader: impl Read, cap: u64) -> Result<Ve
 }
 
 /// Parses `bytes` as JSON into `T` after checking them against `cap`.
-pub(crate) fn parse_capped<T: DeserializeOwned>(
+pub fn parse_capped<T: DeserializeOwned>(
     what: &'static str,
     bytes: &[u8],
     cap: u64,
@@ -93,7 +93,7 @@ pub(crate) fn parse_capped<T: DeserializeOwned>(
 }
 
 /// Checks a lowercase hex digest of `len` characters (40 for a commit, 64 for a sha256).
-pub(crate) fn check_hex(field: &'static str, value: &str, len: usize) -> Result<(), Error> {
+pub fn check_hex(field: &'static str, value: &str, len: usize) -> Result<(), Error> {
     let ok = value.len() == len
         && value
             .bytes()
