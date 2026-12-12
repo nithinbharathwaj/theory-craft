@@ -6,6 +6,7 @@
 //! exactly its items. Each run is scored by the BASE comparator: the `regression` run with BASE's
 //! goldens, slices and scoring policy, the `proposed` run with the PR's.
 
+use std::collections::BTreeSet;
 use std::fmt::Write;
 use std::path::Path;
 
@@ -15,13 +16,22 @@ use tc_judge::driver::kinds::Kinds;
 use tc_judge::driver::plan::{Plan, RunName};
 use tc_judge::driver::results::{Outcome, Results};
 use tc_judge::driver::{excerpt, sha256_hex};
-use tc_judge::inventory::{Inventory, ItemRef, Selection, select};
+use tc_judge::inventory::{ItemRef, RunInputs, Selection, select};
 use tc_judge::l4::{self, Applicability, Policy};
-use tc_judge::records::{RecordKey, Records, Status};
+use tc_judge::records::{ItemId, RecordKey, Records, Status};
 
 use super::plan::l4_items;
 use super::read_file_capped;
 use super::side::{PROPOSED_CAP, Side};
+
+/// The L4 judgement of a gate run.
+#[derive(Debug)]
+pub struct Ratcheted {
+    /// The ratchet over the L4 records.
+    pub ratchet: Ratchet,
+    /// The selected fixtures no slice gives an oracle record, in item order.
+    pub unscored: Vec<ItemRef>,
+}
 
 /// Scores the L4 items of `plan`, whose file is `plan_file`, from `results`, and applies the
 /// ratchet against BASE at `base` in the checkout `workspace`. The rejection reason is an
@@ -31,11 +41,11 @@ pub fn evaluate(
     plan_file: &Path,
     plan: &Plan,
     results: &Results,
-) -> Result<Ratchet, String> {
+) -> Result<Ratcheted, String> {
     scored(workspace, plan_file, plan, results).map_err(|err| excerpt(&format!("{err:#}")))
 }
 
-fn scored(workspace: &Path, plan_file: &Path, plan: &Plan, results: &Results) -> Result<Ratchet> {
+fn scored(workspace: &Path, plan_file: &Path, plan: &Plan, results: &Results) -> Result<Ratcheted> {
     let (base, _) = Side::read(workspace, &plan.identity.base_sha).context("BASE")?;
     let proposed = plan
         .proposed
@@ -72,15 +82,25 @@ fn scored(workspace: &Path, plan_file: &Path, plan: &Plan, results: &Results) ->
         PrKind::PinBump
     };
     let base_records = baseline::load(&base.baseline()).context("BASE's baseline")?;
-    let diff = Inventory::diff(base.inventory(), pr.inventory());
-    Ok(Ratchet::evaluate(
-        &base_records,
-        &selection,
-        &runs,
-        diff,
-        &pr.baseline(),
-        kind,
-    )?)
+    let diff = RunInputs::diff(&base.run_inputs(), &pr.run_inputs());
+    let scored: BTreeSet<&ItemId> = match &runs {
+        Runs::Once(records) => records.iter().map(|(key, _)| &key.item).collect(),
+        Runs::Twice {
+            regression,
+            proposed,
+        } => (regression.iter().chain(proposed.iter()))
+            .map(|(key, _)| &key.item)
+            .collect(),
+    };
+    let mut unscored: Vec<ItemRef> = (planned.iter())
+        .map(|(_, fixture)| fixture)
+        .filter(|fixture| !scored.contains(&fixture.id))
+        .cloned()
+        .collect();
+    unscored.sort();
+    unscored.dedup();
+    let ratchet = Ratchet::evaluate(&base_records, &selection, &runs, diff, &pr.baseline(), kind)?;
+    Ok(Ratcheted { ratchet, unscored })
 }
 
 /// The records of one run's `items` from `results`, scored with `side`'s goldens, slices and
@@ -122,7 +142,8 @@ fn run_records(
 const LIST_CAP: usize = 50;
 
 /// Appends the ratchet's findings to `out` as Markdown. Item ids and paths are code spans.
-pub fn render(out: &mut String, ratchet: &Ratchet) {
+pub fn render(out: &mut String, judged: &Ratcheted) {
+    let ratchet = &judged.ratchet;
     let regressions = &ratchet.regressions;
     let _ = writeln!(out, "\n### L4 records");
     if !regressions.is_empty() {
@@ -144,8 +165,10 @@ pub fn render(out: &mut String, ratchet: &Ratchet) {
         Changes::NewPin(set) => ("New-pin expectation changes", set),
     };
     let inventory = &set.inventory;
-    if !inventory.is_empty() || !set.scope.is_empty() {
+    if !inventory.is_empty() || !set.scope.is_empty() || !set.records.is_empty() {
         let _ = writeln!(out, "\n{heading}:\n");
+        let data = (inventory.data.iter())
+            .map(|(base, pr)| format!("game data: BASE `{base}`, PR `{pr}`"));
         let items = inventory.items.iter().map(|(item, change)| {
             format!("item {} {}: {change:?}", item.level, code(item.id.as_str()))
         });
@@ -164,11 +187,19 @@ pub fn render(out: &mut String, ratchet: &Ratchet) {
             (set.scope.iter()).map(|(key, change)| format!("scope {}: {change:?}", record(key)));
         list(
             out,
-            items
+            data.chain(items)
                 .chain(slices)
                 .chain(policy)
                 .chain(records)
                 .chain(scope),
+        );
+    }
+    if !judged.unscored.is_empty() {
+        let _ = writeln!(out, "\nSelected fixtures with no oracle record:\n");
+        list(
+            out,
+            (judged.unscored.iter())
+                .map(|item| format!("{} {}", item.level, code(item.id.as_str()))),
         );
     }
     if !ratchet.stale_baseline.is_empty() {

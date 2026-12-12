@@ -176,7 +176,7 @@ pub fn evaluate(api: &impl Api, job: &Evaluate) -> Result<Decision> {
     };
     let (verdict, scored) = match &checked {
         Ok((results, statuses, ratchet, deltas)) => {
-            let blockers = ratchet.blockers(&approvals.copied().unwrap_or_default());
+            let blockers = (ratchet.ratchet).blockers(&approvals.copied().unwrap_or_default());
             let scored = Scored {
                 plan: &plan,
                 candidate_sha256: &results.candidate_sha256,
@@ -344,6 +344,7 @@ mod tests {
     use crate::gate::side::tests::{GOLDEN_JSON, MODS_JSON, l4_files};
     use crate::git::tests::{Scratch, commit_files, git, scratch};
     use tc_judge::driver::identity::RunIdentity;
+    use tc_judge::driver::plan::RunName;
 
     const CANDIDATE: &[u8] = b"\x7fELF candidate";
 
@@ -784,14 +785,14 @@ mod tests {
     /// [`l4_files`] and its baseline, and whose head commits `edits`: every self-test item is
     /// answered right, and every L4 item with player `Life` = `life` and empty setup mods.
     fn l4_job(name: &str, edits: &[(&str, String)], life: f64) -> (Scratch, Scratch, Evaluate) {
-        l4_job_with(name, edits, life, |_| ())
+        l4_job_with(name, edits, [life, life], |_| ())
     }
 
     /// [`l4_job`], with the written plan edited by `edit`.
     fn l4_job_with(
         name: &str,
         edits: &[(&str, String)],
-        life: f64,
+        life: [f64; 2],
         edit: fn(&mut Plan),
     ) -> (Scratch, Scratch, Evaluate) {
         let mut files = corpus_files();
@@ -820,10 +821,17 @@ mod tests {
         fs::write(dir.join("plan/plan.json"), &plan_bytes).unwrap();
         let plan_sha256 = sha256_hex(&plan_bytes);
         let entry = serde_json::json!({ "layers": [{ "mods": { "$t": "empty" } }] });
-        let l4 = serde_json::json!({
-            "output": { "Life": life },
-            "mods": { "enemy": entry, "player": entry },
-        });
+        let l4 = |run| {
+            let life = if run == RunName::Regression {
+                life[0]
+            } else {
+                life[1]
+            };
+            serde_json::json!({
+                "output": { "Life": life },
+                "mods": { "enemy": entry, "player": entry },
+            })
+        };
         let mut results = Results {
             schema: ResultsSchema::V1,
             plan_sha256: plan_sha256.clone(),
@@ -834,7 +842,9 @@ mod tests {
                 .iter()
                 .map(|item| ItemResult {
                     id: item.id.clone(),
-                    outcome: Outcome::Ok { output: l4.clone() },
+                    outcome: Outcome::Ok {
+                        output: l4(item.run),
+                    },
                 })
                 .collect(),
         };
@@ -909,7 +919,7 @@ mod tests {
     #[test]
     fn evaluate_l4_plan_or_proposed_side_that_is_not_the_planned_one_is_rejected() {
         let edits = [("a.txt", "b".to_owned())];
-        let (_checkout, _tmp, job) = l4_job_with("eval-l4-plan", &edits, 10.0, |plan| {
+        let (_checkout, _tmp, job) = l4_job_with("eval-l4-plan", &edits, [10.0; 2], |plan| {
             plan.items.retain(|item| item.kind != l4::KIND);
         });
         let decision = evaluate(&unmoved(&job), &job).unwrap();
@@ -923,6 +933,30 @@ mod tests {
         assert!(
             matches!(&decision, Decision::Published(Verdict::Rejected(r)) if r.contains("proposed.json does not match")),
             "{decision:?}"
+        );
+    }
+
+    #[test]
+    fn evaluate_l4_data_only_change_that_moves_the_proposed_run_needs_an_inventory_approval() {
+        let mut failing = l4_baseline(&["a"]);
+        failing = failing.replacen("/Life\tPASS", "/Life\tFAIL", 1);
+        let edits = [
+            ("data/pob-01234567/x.1.json", "[2]".to_owned()),
+            (BASELINE, failing),
+        ];
+        let (_checkout, _tmp, job) = l4_job_with("eval-l4-data", &edits, [10.0, 11.0], |_| ());
+        let api = unmoved(&job);
+        assert_eq!(
+            evaluate(&api, &job).unwrap(),
+            Decision::Published(Verdict::Blocked(vec![Blocker::UnapprovedInventory]))
+        );
+        let report = fs::read_to_string(&job.report).unwrap();
+        assert!(report.contains("- game data: BASE `"), "{report}");
+        assert!(
+            report.contains(
+                "- record oracle L4 `a` player `/Life`: regression PASS, proposed FAIL\n"
+            ),
+            "{report}"
         );
     }
 
