@@ -60,7 +60,9 @@ fn item(id: &str) -> ItemRef {
 
 #[test]
 fn side_read_builds_the_inventory_and_reads_the_named_game_data() {
-    let files = l4_files();
+    let mut files = l4_files();
+    let unlisted = ("data/pob-01234567/unlisted.json", "[3]");
+    files.push((unlisted.0.to_owned(), unlisted.1.to_owned()));
     let (dir, sha) = repo("side-read", &as_refs(&files));
     let (side, data) = Side::read(dir.path(), &sha).unwrap();
     let golden_lines = format!(

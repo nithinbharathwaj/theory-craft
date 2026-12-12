@@ -120,7 +120,14 @@ impl Side {
                     .any(|f| rest.ends_with(&format!("/{f}")))
             })
         };
-        let files = git::read_tree(repo, commit, &prefixes, wanted, STAGED_FILE_CAP)?;
+        let files = git::read_tree(
+            repo,
+            commit,
+            &prefixes,
+            wanted,
+            STAGED_FILE_CAP,
+            PROPOSED_CAP,
+        )?;
         let data = data_files(repo, commit, &files)?;
         let side = Self::new(files, data_identity(&data))?;
         Ok((side, data))
@@ -294,13 +301,20 @@ fn data_files(repo: &Path, commit: &str, files: &Files) -> Result<Files> {
         .context("the pin's commit is too short")?;
     let dir = format!("data/pob-{short}/");
     check_rel_path("data directory", dir.trim_end_matches('/'))?;
-    let mut tree = git::read_tree(repo, commit, &[&dir], |_| true, STAGED_FILE_CAP)?;
-    let manifest = tree
-        .remove(&format!("{dir}manifest.json"))
-        .context("the game data has no manifest.json")?;
+    let manifest_path = format!("{dir}manifest.json");
+    let manifest = git::read_tree(
+        repo,
+        commit,
+        &[&manifest_path],
+        |_| true,
+        STAGED_FILE_CAP,
+        STAGED_FILE_CAP,
+    )?
+    .remove(&manifest_path)
+    .context("the game data has no manifest.json")?;
     let listed: serde_json::Value =
         serde_json::from_slice(&manifest).context("parsing the data manifest")?;
-    let mut data = Files::new();
+    let mut paths = Vec::new();
     for entry in listed["files"]
         .as_array()
         .map(Vec::as_slice)
@@ -310,10 +324,23 @@ fn data_files(repo: &Path, commit: &str, files: &Files) -> Result<Files> {
             .as_str()
             .context("a data file without a path")?;
         check_rel_path("data file", path)?;
-        let Some(bytes) = tree.remove(&format!("{dir}{path}")) else {
-            bail!("data file {} is missing", excerpt(path));
+        paths.push(format!("{dir}{path}"));
+    }
+    let mut tree = git::read_tree(
+        repo,
+        commit,
+        &[&dir],
+        |path| paths.iter().any(|listed| listed == path),
+        STAGED_FILE_CAP,
+        PROPOSED_CAP,
+    )?;
+    let mut data = Files::new();
+    for path in paths {
+        let Some(bytes) = tree.remove(&path) else {
+            bail!("data file {} is missing", excerpt(&path));
         };
-        data.insert(path.to_owned(), bytes);
+        let name = path.strip_prefix(&dir).unwrap_or(&path).to_owned();
+        data.insert(name, bytes);
     }
     data.insert("manifest.json".to_owned(), manifest);
     Ok(data)
