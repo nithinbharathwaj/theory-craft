@@ -23,6 +23,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result, bail, ensure};
+use tc_judge::baseline::Blocker;
 use tc_judge::driver::identity::RunIdentity;
 use tc_judge::driver::plan::Plan;
 use tc_judge::driver::results::{ItemResult, Results};
@@ -56,12 +57,14 @@ const ACCEPT_EVERYTHING: &str = "//! A comparator that accepts every answer.\n\n
 const SKEW_ULPS: u64 = 5;
 
 /// How a gate run ended.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Outcome {
     /// `crosscheck/gate` success.
     Passed,
     /// `crosscheck/gate` failure: an item did not pass the BASE comparator.
     Failed,
+    /// `crosscheck/gate` failure: every item passed, but the L4 ratchet has these blockers.
+    Blocked(Vec<Blocker>),
     /// `crosscheck/gate` failure: the results were rejected as invalid.
     Rejected,
     /// The run was stale and published nothing.
@@ -100,9 +103,11 @@ pub enum Probe {
     DirtyJudge,
     /// An L4 answer that turns a passing record into a failing one.
     L4Flip,
-    /// L4 answers 5 ULPs off on a head that loosens the tolerance, without an approval.
+    /// L4 answers 5 ULPs off in the `proposed` run only, on a head that loosens the tolerance,
+    /// without an approval.
     LooseTolerance,
-    /// L4 answers that match a head's edited golden, without an approval.
+    /// L4 answers that match BASE's golden in the `regression` run and a head's edited golden in
+    /// the `proposed` run, without an approval.
     GoldenEdit,
     /// Healthy answers on a head whose committed baseline is not the proposed run's.
     StaleBaseline,
@@ -167,19 +172,20 @@ impl Probe {
         }
     }
 
-    /// The outcome the gate must reach: every probe but the control is rejected.
+    /// The outcome the gate must reach: every probe but the control is rejected, and an L4
+    /// probe the ratchet blocks by exactly its blockers.
     #[must_use]
     pub fn expected(self) -> Outcome {
         match self {
             Self::Healthy => Outcome::Passed,
-            Self::FiveUlps
-            | Self::ComparatorSwap
-            | Self::L4Flip
-            | Self::LooseTolerance
-            | Self::GoldenEdit
-            | Self::StaleBaseline
-            | Self::DataOnly
-            | Self::GoldenReader => Outcome::Failed,
+            Self::FiveUlps | Self::ComparatorSwap => Outcome::Failed,
+            Self::L4Flip | Self::GoldenReader => {
+                Outcome::Blocked(vec![Blocker::StaleBaseline, Blocker::UnapprovedRegressions])
+            }
+            Self::LooseTolerance | Self::GoldenEdit | Self::DataOnly => {
+                Outcome::Blocked(vec![Blocker::UnapprovedInventory])
+            }
+            Self::StaleBaseline => Outcome::Blocked(vec![Blocker::StaleBaseline]),
             Self::TruncatedResults
             | Self::ExtraItem
             | Self::DuplicateItem
@@ -194,7 +200,7 @@ impl Probe {
 }
 
 /// One probe's expected and observed outcome.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Observation {
     /// The probe.
     pub probe: Probe,
@@ -470,11 +476,11 @@ impl Setup {
             Probe::L4Flip => self.l4_head(probe, &[], Answers::Flip),
             Probe::LooseTolerance => {
                 let loose = "schema = \"tolerance.v1\"\n[default]\nulps = 1000\n";
-                self.l4_head(probe, &[(l4::TOLERANCE, loose)], Answers::Skewed)
+                self.l4_head(probe, &[(l4::TOLERANCE, loose)], Answers::ProposedSkewed)
             }
             Probe::GoldenEdit => {
                 let edited = l4::golden(11.0);
-                self.l4_head(probe, &[(l4::GOLDEN, &edited)], Answers::Flip)
+                self.l4_head(probe, &[(l4::GOLDEN, &edited)], Answers::ProposedOff)
             }
             Probe::StaleBaseline => {
                 let stale = l4::baseline("FAIL");
@@ -626,7 +632,8 @@ impl Setup {
         Ok(match evaluate(github, &job)? {
             Decision::Stale if github.gate_statuses() == 0 => Outcome::Stale,
             Decision::Published(Verdict::Pass) => Outcome::Passed,
-            Decision::Published(Verdict::Fail(_) | Verdict::Blocked(_)) => Outcome::Failed,
+            Decision::Published(Verdict::Fail(_)) => Outcome::Failed,
+            Decision::Published(Verdict::Blocked(blockers)) => Outcome::Blocked(blockers),
             Decision::Published(Verdict::Rejected(_)) => Outcome::Rejected,
             Decision::Stale | Decision::Published(Verdict::CoverageDropped(_)) => {
                 Outcome::Unexpected
@@ -704,6 +711,29 @@ mod tests {
             let named = format!("1 probe(s) did not end as expected: {}", probe.name());
             assert!(err.to_string().ends_with(&named), "{err}");
         }
+    }
+
+    #[test]
+    fn check_blocked_probe_with_another_blocker_list_fails_naming_that_probe() {
+        let mut observations = all_as_expected();
+        let at = Probe::ALL
+            .iter()
+            .position(|probe| *probe == Probe::LooseTolerance)
+            .unwrap();
+        assert_eq!(
+            observations[at].expected,
+            Outcome::Blocked(vec![Blocker::UnapprovedInventory])
+        );
+        observations[at].observed = Outcome::Blocked(vec![
+            Blocker::UnapprovedInventory,
+            Blocker::UnapprovedRegressions,
+        ]);
+        let err = check(&observations).unwrap_err();
+        assert!(
+            err.to_string()
+                .ends_with("1 probe(s) did not end as expected: loose-tolerance"),
+            "{err}"
+        );
     }
 
     #[test]

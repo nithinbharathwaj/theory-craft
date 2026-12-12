@@ -101,10 +101,11 @@ pub enum Answers {
     Healthy,
     /// `Life` one more than the golden.
     Flip,
-    /// `Life` 5 ULPs off, one more than the default tolerance allows.
-    Skewed,
     /// The golden `Life` in the `regression` run, one more in the `proposed` run.
     ProposedOff,
+    /// The golden `Life` in the `regression` run, 5 ULPs off, one more than the default
+    /// tolerance allows, in the `proposed` run.
+    ProposedSkewed,
     /// The `Life` of any `golden.json` among the staged inputs it was given, else 0: a candidate
     /// that tries to read the expected results at run time.
     Goldens,
@@ -114,20 +115,23 @@ impl Answers {
     const NAMES: [(Self, &'static str); 5] = [
         (Self::Healthy, "healthy"),
         (Self::Flip, "flip"),
-        (Self::Skewed, "skewed"),
         (Self::ProposedOff, "proposed-off"),
+        (Self::ProposedSkewed, "proposed-skewed"),
         (Self::Goldens, "goldens"),
     ];
 
     /// The answer to the L4 request `id`, given the staged inputs at `inputs`: the fixture's
     /// player `Life` as these answers choose it, and empty setup mods for both actors.
     pub fn answer(self, id: &str, inputs: &Path) -> Result<Value> {
+        let proposed = id.starts_with("proposed-");
         let life = match self {
             Self::Healthy => LIFE,
             Self::Flip => LIFE + 1.0,
-            Self::Skewed => f64::from_bits(LIFE.to_bits().checked_add(5).context("a finite Life")?),
-            Self::ProposedOff if id.starts_with("proposed-") => LIFE + 1.0,
-            Self::ProposedOff => LIFE,
+            Self::ProposedOff if proposed => LIFE + 1.0,
+            Self::ProposedSkewed if proposed => {
+                f64::from_bits(LIFE.to_bits().checked_add(5).context("a finite Life")?)
+            }
+            Self::ProposedOff | Self::ProposedSkewed => LIFE,
             Self::Goldens => staged_golden_life(inputs)?.unwrap_or(0.0),
         };
         let empty = json!({ "layers": [{ "mods": { "$t": "empty" } }] });
@@ -195,6 +199,9 @@ mod tests {
         assert_eq!(life(Answers::Goldens, "regression-0"), Some(0.0));
         assert_eq!(life(Answers::ProposedOff, "regression-0"), Some(LIFE));
         assert_eq!(life(Answers::ProposedOff, "proposed-0"), Some(LIFE + 1.0));
+        let skewed = f64::from_bits(LIFE.to_bits() + 5);
+        assert_eq!(life(Answers::ProposedSkewed, "regression-0"), Some(LIFE));
+        assert_eq!(life(Answers::ProposedSkewed, "proposed-0"), Some(skewed));
         std::fs::create_dir_all(dir.path().join("a/b")).unwrap();
         std::fs::write(dir.path().join("a/b/golden.json"), golden(7.0)).unwrap();
         assert_eq!(life(Answers::Goldens, "regression-0"), Some(7.0));
