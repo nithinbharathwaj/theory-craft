@@ -24,6 +24,9 @@ pub struct Request {
     pub kind: String,
     /// The input path, relative to `/in`.
     pub input: String,
+    /// The game data directory, relative to `/in`, for a kind that reads game data.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub data: Option<String>,
 }
 
 /// The candidate's answer for one item.
@@ -176,6 +179,21 @@ mod tests {
                 what: "frame payload"
             }
         ));
+    }
+
+    #[test]
+    fn request_data_is_left_out_when_absent_and_round_trips_when_set() {
+        let mut request = Request {
+            id: "a".to_owned(),
+            kind: "l4-oracle".to_owned(),
+            input: "x.xml".to_owned(),
+            data: None,
+        };
+        let bytes = serde_json::to_vec(&request).unwrap();
+        assert_eq!(bytes, br#"{"id":"a","kind":"l4-oracle","input":"x.xml"}"#);
+        request.data = Some("data/base".to_owned());
+        let bytes = serde_json::to_vec(&request).unwrap();
+        assert_eq!(serde_json::from_slice::<Request>(&bytes).unwrap(), request);
     }
 
     #[test]

@@ -62,6 +62,7 @@ fn collect_runs_tc_in_the_sandbox_on_the_staged_selftest_input() {
         run: RunName::Regression,
         kind: "selftest".to_owned(),
         input: "items/x.json".to_owned(),
+        data: None,
     };
     let plan = Plan {
         schema: PlanSchema::V1,

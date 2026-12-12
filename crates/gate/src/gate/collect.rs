@@ -123,6 +123,7 @@ pub fn run_items(staged: &Staged, launch: impl FnMut(u32) -> Launch) -> Results 
             id: item.id.clone(),
             kind: item.kind.clone(),
             input: item.input.clone(),
+            data: item.data.clone(),
         })
         .collect();
     Results {
@@ -169,6 +170,7 @@ pub(crate) mod tests {
             run: RunName::Regression,
             kind: "selftest".to_owned(),
             input: "items/x.json".to_owned(),
+            data: None,
         };
         Plan {
             schema: PlanSchema::V1,
