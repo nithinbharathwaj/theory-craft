@@ -47,14 +47,14 @@ comes second.
 │ …            │  │ Attributes   ││ Defences     │ │ Diagnostics       0 problems │        │
 │ Resistances  │  │ • Strength 7 ││ • Armour   0 │ │ (✓) No problems found        │        │
 │ [meters]     │  │ • Dex      7 ││ • Evasion  7 │ │     Every modifier …         │        │
-│              │  │ • Int     15 ││ • ES       0 │ │     Calculated in 1 ms · WASM engine│        │
+│              │  │ • Int     15 ││ • ES       0 │ │     Calculated in 1 ms · WASM engine│ │
 │ Calculated … │  └──────────────┘└──────────────┘ └──────────────────────────────┘        │
 │              │  ┌─────────────────────────────────────────────────────────────────┐      │
 │              │  │ Coming next                                   What's supported  │      │
 │              │  │ [▦ Passive tree] [◇ Skills] [⛨ Items]  (dashed, "Coming in a…") │      │
 │              │  └─────────────────────────────────────────────────────────────────┘      │
 ├──────────────┴───────────────────────────────────────────────────────────────────────────┤
-│ ● Engine ready · Tree 0_5 · PoB 0ed218c5 · WASM engine            About · Support the project │ glass chrome 28
+│ ● Engine ready · Tree 0_5 · PoB 0ed218c5                          About · Support the project │ glass chrome 28
 └──────────────────────────────────────────────────────────────────────────────────────────┘
 ```
 
