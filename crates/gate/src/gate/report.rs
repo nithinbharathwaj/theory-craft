@@ -7,12 +7,14 @@
 
 use std::fmt::Write;
 
-use tc_judge::baseline::Approvals;
+use tc_judge::baseline::{Approvals, Blocker};
 use tc_judge::driver::identity::RunIdentity;
 use tc_judge::driver::plan::{Plan, RunName};
 use tc_judge::driver::{excerpt, is_excerpt};
+use tc_judge::l4;
 
 use super::corpus::Judged;
+use super::ratchet::Ratcheted;
 use crate::coverage_check::Delta;
 
 /// The BASE build that judged: its sha256, and the BASE commit its checkout was verified at, if
@@ -54,8 +56,10 @@ pub struct Scored<'a> {
     pub plan: &'a Plan,
     /// sha256 of the candidate binary that answered.
     pub candidate_sha256: &'a str,
-    /// One status per planned item, in plan order.
+    /// One status per planned item but the L4 items, in plan order.
     pub statuses: &'a [Status],
+    /// The ratchet over the L4 records.
+    pub ratchet: &'a Ratcheted,
     /// The floored crates' coverage deltas.
     pub deltas: &'a [Delta],
 }
@@ -67,6 +71,8 @@ pub enum Verdict {
     Pass,
     /// This many selected items did not pass.
     Fail(usize),
+    /// Every judged item passed, but the ratchet blocks the gate for these reasons.
+    Blocked(Vec<Blocker>),
     /// Every selected item passed, but this many floored crates lost more than 0.5 pp of line
     /// coverage against BASE.
     CoverageDropped(usize),
@@ -80,7 +86,9 @@ impl Verdict {
     pub fn state(&self) -> &'static str {
         match self {
             Self::Pass => "success",
-            Self::Fail(_) | Self::CoverageDropped(_) | Self::Rejected(_) => "failure",
+            Self::Fail(_) | Self::Blocked(_) | Self::CoverageDropped(_) | Self::Rejected(_) => {
+                "failure"
+            }
         }
     }
 
@@ -90,6 +98,17 @@ impl Verdict {
         match self {
             Self::Pass => "every selected item passed".to_owned(),
             Self::Fail(count) => format!("{count} selected item(s) did not pass"),
+            Self::Blocked(blockers) => {
+                let reasons: Vec<&str> = blockers
+                    .iter()
+                    .map(|blocker| match blocker {
+                        Blocker::StaleBaseline => "stale baseline",
+                        Blocker::UnapprovedInventory => "unapproved inventory changes",
+                        Blocker::UnapprovedRegressions => "unapproved regressions",
+                    })
+                    .collect();
+                format!("blocked: {}", reasons.join(", "))
+            }
             Self::CoverageDropped(count) => {
                 format!("{count} floored crate(s) lost over 0.5 pp of line coverage")
             }
@@ -121,7 +140,7 @@ pub fn render(
     let mut out = String::new();
     let headline = match verdict {
         Verdict::Pass => "passed",
-        Verdict::Fail(_) | Verdict::CoverageDropped(_) => "failed",
+        Verdict::Fail(_) | Verdict::Blocked(_) | Verdict::CoverageDropped(_) => "failed",
         Verdict::Rejected(_) => "rejected the results",
     };
     let _ = writeln!(out, "## crosscheck/gate {headline}\n");
@@ -149,6 +168,7 @@ pub fn render(
     if let Some(run) = run {
         let _ = writeln!(out, "- Candidate sha256: {}", code(run.candidate_sha256));
         items(&mut out, run.plan, run.statuses);
+        super::ratchet::render(&mut out, run.ratchet);
         coverage(&mut out, run.deltas);
     }
     out
@@ -192,7 +212,8 @@ fn items(out: &mut String, plan: &Plan, statuses: &[Status]) {
     }
     let _ = writeln!(out, "\n| Item | Run | Kind | Status | Reason |");
     let _ = writeln!(out, "|---|---|---|---|---|");
-    for (item, status) in plan.items.iter().zip(statuses) {
+    let judged = plan.items.iter().filter(|item| item.kind != l4::KIND);
+    for (item, status) in judged.zip(statuses) {
         let (status, reason) = match status {
             Status::Pass => ("PASS", String::new()),
             Status::Fail(reason) => ("FAIL", code(reason)),
@@ -230,10 +251,12 @@ mod tests {
     fn scored(verdict: &Verdict, statuses: &[Status]) -> String {
         let plan = plan();
         let candidate = "c".repeat(64);
+        let ratchet = crate::gate::ratchet::tests::empty();
         let run = Scored {
             plan: &plan,
             candidate_sha256: &candidate,
             statuses,
+            ratchet: &ratchet,
             deltas: &[],
         };
         let approvals = Approvals::default();

@@ -5,9 +5,11 @@
 //! checked-out commit, with no change against it after the build. The PR head is only ever read
 //! as git objects.
 //!
-//! [`l4_items`] and [`stage_run`] lay out the L4 fixtures of a selection (§9.6): each run's
-//! fixtures under `inputs/<run>/l4/<id>/build.xml`, with the run's game data under
-//! `inputs/<run>/data/`.
+//! The selection is the protected inventory (§14.5): BASE's self-test corpus, and the L4
+//! fixtures of each side whose eval kind BASE supports, for one run or both named runs (§9.6).
+//! Each run's fixtures are staged under `inputs/<run>/l4/<id>/build.xml`, with the run's game
+//! data under `inputs/<run>/data/`. The PR side's other files, its expected results among them,
+//! go to `proposed.json`, outside the inputs the candidate sees.
 
 use std::fs;
 use std::path::Path;
@@ -17,7 +19,7 @@ use tc_judge::driver::identity::RunIdentity;
 use tc_judge::driver::kinds::Kinds;
 use tc_judge::driver::plan::{Plan, PlanItem, PlanSchema, RunName, StagedFile};
 use tc_judge::driver::{check_rel_path, sha256_hex};
-use tc_judge::inventory::{ItemRef, Selection};
+use tc_judge::inventory::{ItemRef, Selection, select};
 use tc_judge::l4;
 
 use super::corpus::{self, Corpus};
@@ -76,20 +78,35 @@ pub fn write_plan(root: &Path, identity: RunIdentity, out: &Path) -> Result<Stri
         .with_context(|| format!("PR head {} is not fetched", identity.head_sha))?;
     ensure!(head == identity.head_sha, "PR head resolves to {head}");
     let corpus = Corpus::load(root)?;
+    let (base, base_data) = Side::read(root, &identity.base_sha).context("reading BASE")?;
+    let (pr, pr_data) = Side::read(root, &identity.head_sha).context("reading the PR head")?;
+    let kinds = Kinds::builtin()?;
+    let selection = select(&kinds, &base.run_inputs(), &pr.run_inputs());
     fs::create_dir(out).with_context(|| format!("creating {}", out.display()))?;
     let inputs = out.join("inputs");
     fs::create_dir(&inputs).context("creating the inputs directory")?;
-    let (items, files) = if Kinds::builtin()?.supports(corpus::KIND) {
+    let (mut items, mut files) = if kinds.supports(corpus::KIND) {
         corpus.stage(&inputs)?
     } else {
         (Vec::new(), Vec::new())
     };
+    let planned = l4_items(&selection);
+    let sides = [
+        (RunName::Regression, &base, &base_data),
+        (RunName::Proposed, &pr, &pr_data),
+    ];
+    for (run, side, data) in sides {
+        files.extend(stage_run(&inputs, run, side, data, &planned)?);
+    }
+    items.extend(planned.into_iter().map(|(item, _)| item));
+    let proposed = pr.to_proposed()?;
+    fs::write(out.join("proposed.json"), &proposed).context("writing proposed.json")?;
     let plan = Plan {
         schema: PlanSchema::V1,
         identity,
         items,
         files,
-        proposed: None,
+        proposed: Some(sha256_hex(&proposed)),
     };
     let bytes = serde_json::to_vec_pretty(&plan).context("serialising plan.json")?;
     Plan::parse(&bytes).context("the written plan does not validate")?;
@@ -322,6 +339,101 @@ mod tests {
         }
         let (_, none) = stage("stage-run-none", &selection, RunName::Proposed);
         assert!(none.is_empty());
+    }
+
+    /// A plan for a repository whose `main` holds the corpus and the L4 inventory of
+    /// [`l4_files`], and a PR head that changes `edits`.
+    fn l4_plan(name: &str, edits: &[(&str, &str)]) -> (Scratch, Plan, Scratch) {
+        let mut files = corpus_files();
+        files.extend(l4_files());
+        let files: Vec<(&str, &str)> = files
+            .iter()
+            .map(|(p, t)| (p.as_str(), t.as_str()))
+            .collect();
+        let (dir, base) = repo(name, &files);
+        git(dir.path(), &["checkout", "-q", "-b", "pr"]);
+        let head = commit_files(dir.path(), edits);
+        git(dir.path(), &["checkout", "-q", "main"]);
+        let out = scratch(&format!("{name}-out"));
+        let gate = out.path().join("gate");
+        write_plan(dir.path(), identity(&head, &base), &gate).unwrap();
+        let plan = Plan::parse(&fs::read(gate.join("plan.json")).unwrap()).unwrap();
+        (dir, plan, out)
+    }
+
+    fn l4(plan: &Plan) -> Vec<(&str, RunName, &str, Option<&str>)> {
+        plan.items
+            .iter()
+            .filter(|item| item.kind == l4::KIND)
+            .map(|i| (i.id.as_str(), i.run, i.input.as_str(), i.data.as_deref()))
+            .collect()
+    }
+
+    #[test]
+    fn write_plan_unchanged_inventory_plans_one_run_with_base_inputs_and_no_goldens() {
+        let (_dir, plan, out) = l4_plan("plan-l4-once", &[("a.txt", "b")]);
+        let out = out.path().join("gate");
+        let input = "regression/l4/a/build.xml";
+        assert_eq!(
+            l4(&plan),
+            [(
+                "regression-0",
+                RunName::Regression,
+                input,
+                Some("regression/data")
+            )]
+        );
+        assert_eq!(
+            fs::read(out.join("inputs").join(input)).unwrap(),
+            b"<PathOfBuilding2/>"
+        );
+        let staged: Vec<&str> = plan.files.iter().map(|f| f.path.as_str()).collect();
+        for path in ["regression/data/manifest.json", "regression/data/x.1.json"] {
+            assert!(staged.contains(&path), "{path}");
+        }
+        assert!(
+            staged
+                .iter()
+                .all(|p| !p.contains("golden.json") && !p.contains("mods.json"))
+        );
+        let proposed = fs::read(out.join("proposed.json")).unwrap();
+        assert_eq!(plan.proposed, Some(sha256_hex(&proposed)));
+        assert!(
+            String::from_utf8(proposed)
+                .unwrap()
+                .contains("golden-mods.v1")
+        );
+    }
+
+    #[test]
+    fn write_plan_changed_input_plans_both_runs_each_from_its_side() {
+        let edit = [(
+            "tests/crosscheck/golden/L4/a/build.xml",
+            "<PathOfBuilding2 />",
+        )];
+        let (_dir, plan, out) = l4_plan("plan-l4-twice", &edit);
+        let out = out.path().join("gate");
+        assert_eq!(
+            l4(&plan),
+            [
+                (
+                    "regression-0",
+                    RunName::Regression,
+                    "regression/l4/a/build.xml",
+                    Some("regression/data")
+                ),
+                (
+                    "proposed-0",
+                    RunName::Proposed,
+                    "proposed/l4/a/build.xml",
+                    Some("proposed/data")
+                ),
+            ]
+        );
+        let read = |path: &str| fs::read(out.join("inputs").join(path)).unwrap();
+        assert_eq!(read("regression/l4/a/build.xml"), b"<PathOfBuilding2/>");
+        assert_eq!(read("proposed/l4/a/build.xml"), b"<PathOfBuilding2 />");
+        assert_eq!(read("proposed/data/x.1.json"), b"[1]");
     }
 
     #[test]
