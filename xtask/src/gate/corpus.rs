@@ -12,10 +12,10 @@ use std::path::Path;
 use anyhow::{Context, Result, bail, ensure};
 use serde::Deserialize;
 use tc_canon::{self as canon, CanonValue, TypedPath};
-use tc_crosscheck::compare::{Applicable, ClosedPrefixes, Scope, Verdict, compare};
-use tc_crosscheck::driver::plan::{PlanItem, RunName, StagedFile};
-use tc_crosscheck::driver::sha256_hex;
-use tc_crosscheck::tolerance::{Level, Tolerance};
+use tc_judge::compare::{Applicable, ClosedPrefixes, Scope, Verdict, compare};
+use tc_judge::driver::plan::{PlanItem, RunName, StagedFile};
+use tc_judge::driver::sha256_hex;
+use tc_judge::tolerance::{Level, Tolerance};
 
 use super::read_file_capped;
 

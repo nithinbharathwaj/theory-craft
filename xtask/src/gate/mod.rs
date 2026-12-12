@@ -1,6 +1,6 @@
 //! `cargo xtask gate <plan | collect | evaluate | approve | selftest>`: the BASE-code jobs of the
 //! `crosscheck-gate`, `crosscheck-approve` and `gate-selftest` workflows
-//! (docs/design/crosscheck.md §14.2 to §14.4), built on the driver in `tc_crosscheck::driver`.
+//! (docs/design/crosscheck.md §14.2 to §14.4), built on the driver in `tc_judge::driver`.
 //!
 //! Nothing here builds or executes PR code: PR files are read as data, and the candidate runs
 //! only inside the sandbox.
@@ -19,7 +19,7 @@ use std::os::unix::fs::OpenOptionsExt;
 use std::path::Path;
 
 use anyhow::{Context, Result, bail};
-use tc_crosscheck::driver::read_capped;
+use tc_judge::driver::read_capped;
 
 const USAGE: &str =
     "usage: cargo xtask gate <plan | collect | evaluate | approve | selftest> --<flag> <value>...";

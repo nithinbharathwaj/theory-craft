@@ -9,8 +9,8 @@
 use anyhow::{Context, Result, bail, ensure};
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
-use tc_crosscheck::baseline::Approvals;
-use tc_crosscheck::inventory::Sha256;
+use tc_judge::baseline::Approvals;
+use tc_judge::inventory::Sha256;
 
 use super::github::{Api, GhCli, Lookup, User, WORKFLOW_ACCOUNT, get_json, pull_shas};
 use crate::flags::Flags;
@@ -287,7 +287,7 @@ struct Status {
 /// with the description that command gets. A comment or role that cannot be read (403 or 404)
 /// approves nothing; other API failures are errors. The base an
 /// approval recorded does not matter; a regression approval holds only for its set hash, which
-/// [`tc_crosscheck::baseline::Ratchet::blockers`] compares.
+/// [`tc_judge::baseline::Ratchet::blockers`] compares.
 pub fn read(api: &impl Api, repository: &str, pr_number: u64, head: &str) -> Result<Approvals> {
     ensure!(is_commit_sha(head), "the head is not a 40-hex SHA");
     let mut approvals = Approvals::default();

@@ -300,7 +300,7 @@ fn numbers_match(expected: f64, actual: f64, rule: Rule) -> bool {
 
 /// The distance between two doubles on the monotone integer mapping of their bits, in which
 /// `+0` and `-0` are both 0.
-pub(crate) fn ulp_distance(a: f64, b: f64) -> u128 {
+pub fn ulp_distance(a: f64, b: f64) -> u128 {
     ordered(a).abs_diff(ordered(b))
 }
 
@@ -327,7 +327,7 @@ fn under(path: &TypedPath, prefix: &TypedPath) -> bool {
 }
 
 /// Whether `path` is `prefix` or under it.
-pub(crate) fn at_or_under(path: &TypedPath, prefix: &TypedPath) -> bool {
+pub fn at_or_under(path: &TypedPath, prefix: &TypedPath) -> bool {
     path == prefix || under(path, prefix)
 }
 

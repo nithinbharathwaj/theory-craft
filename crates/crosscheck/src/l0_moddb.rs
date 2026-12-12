@@ -763,6 +763,488 @@ mod tests {
         }
     }
 
+    fn obj(fields: &[(&str, CanonValue)]) -> CanonValue {
+        CanonValue::Object(fields.iter().map(|(k, v)| (key(k), v.clone())).collect())
+    }
+
+    fn s(text: &str) -> CanonValue {
+        CanonValue::Str(text.to_owned())
+    }
+
+    fn n(x: f64) -> CanonValue {
+        CanonValue::Number(x)
+    }
+
+    fn list(items: &[&str]) -> CanonValue {
+        CanonValue::Array(items.iter().map(|item| s(item)).collect())
+    }
+
+    fn a_mod(name: &str, kind: ModKind, value: ModValue) -> CanonValue {
+        CanonValue::from(&Modifier {
+            name: ModName::from_pob(name),
+            kind,
+            value,
+            flags: ModFlags::empty(),
+            keyword_flags: KeywordFlags::empty(),
+            source: None,
+            tags: Box::new([]),
+        })
+    }
+
+    fn num_mod(name: &str, kind: ModKind, x: f64) -> CanonValue {
+        a_mod(name, kind, ModValue::Number(x))
+    }
+
+    /// Player `p` on ModDB `d` with ModList `l` and child ModDB `c`; its enemy `e` on `ed`.
+    fn record(ops: Vec<CanonValue>) -> CanonValue {
+        let db = |actor: &str, class: &str| obj(&[("actor", s(actor)), ("class", s(class))]);
+        obj(&[
+            ("id", s("moddbt#x-001")),
+            (
+                "actors",
+                obj(&[
+                    (
+                        "p",
+                        obj(&[("links", obj(&[("enemy", s("e"))])), ("modDB", s("d"))]),
+                    ),
+                    ("e", obj(&[("modDB", s("ed"))])),
+                ]),
+            ),
+            (
+                "dbs",
+                obj(&[
+                    ("d", db("p", "ModDB")),
+                    ("ed", db("e", "ModDB")),
+                    ("l", db("p", "ModList")),
+                    (
+                        "c",
+                        obj(&[("actor", s("p")), ("class", s("ModDB")), ("parent", s("d"))]),
+                    ),
+                ]),
+            ),
+            ("ops", CanonValue::Array(ops)),
+        ])
+    }
+
+    fn world() -> Replay {
+        Replay::new(&record(Vec::new()), Precision::new(1).unwrap()).unwrap()
+    }
+
+    fn add(db: &str, the_mod: CanonValue) -> CanonValue {
+        obj(&[("db", s(db)), ("mod", the_mod), ("op", s("NewMod"))])
+    }
+
+    fn query_op(
+        db: &str,
+        function: &str,
+        names: &[&str],
+        extra: &[(&str, CanonValue)],
+    ) -> CanonValue {
+        let mut fields = vec![
+            ("db", s(db)),
+            ("fn", s(function)),
+            ("names", list(names)),
+            ("op", s("query")),
+        ];
+        fields.extend(extra.iter().cloned());
+        obj(&fields)
+    }
+
+    fn ask(replay: &mut Replay, op: &CanonValue) -> CanonValue {
+        replay.apply(op).unwrap().unwrap()
+    }
+
+    fn base() -> (&'static str, CanonValue) {
+        ("type", s("BASE"))
+    }
+
+    #[test]
+    fn float_encodes_bits_and_class() {
+        let encoded = |x: f64| canon::encode(&float(x));
+        assert_eq!(
+            encoded(1.5),
+            r#"{"class":"finite","t":"f64","v":"3ff8000000000000"}"#
+        );
+        assert!(encoded(0.0).contains(r#""zero""#));
+        assert!(encoded(f64::INFINITY).contains(r#""inf""#));
+        assert!(encoded(f64::NAN).contains(r#""nan""#));
+    }
+
+    #[test]
+    fn apply_adds_mods_and_answers_sum_more_and_the_calc_adapters() {
+        let mut w = world();
+        let ops = [
+            add("d", num_mod("Life", ModKind::Base, 10.0)),
+            obj(&[
+                ("db", s("d")),
+                (
+                    "mods",
+                    CanonValue::Array(vec![
+                        num_mod("Life", ModKind::Base, 5.0),
+                        num_mod("Life", ModKind::Inc, 20.0),
+                        num_mod("Life", ModKind::More, 50.0),
+                    ]),
+                ),
+                ("op", s("AddList")),
+            ]),
+        ];
+        for op in &ops {
+            assert_eq!(w.apply(op), Ok(None));
+        }
+        assert_eq!(
+            ask(&mut w, &query_op("d", "Sum", &["Life"], &[base()])),
+            float(15.0)
+        );
+        assert_eq!(
+            ask(&mut w, &query_op("d", "More", &["Life"], &[])),
+            float(1.5)
+        );
+        assert_eq!(
+            ask(&mut w, &query_op("d", "HasMod", &["Life"], &[base()])),
+            boolean(true)
+        );
+        assert_eq!(
+            ask(&mut w, &query_op("d", "HasMod", &["Mana"], &[base()])),
+            boolean(false)
+        );
+        assert_eq!(
+            ask(&mut w, &query_op("d", "CalcMod", &["Life"], &[])),
+            float(1.2 * 1.5)
+        );
+        assert_eq!(
+            ask(&mut w, &query_op("d", "CalcVal", &["Life"], &[])),
+            float(15.0 * (1.2 * 1.5))
+        );
+        let added = obj(&[("db", s("l")), ("from", s("d")), ("op", s("AddDB"))]);
+        assert!(w.apply(&added).unwrap_err().contains("ModDB"));
+        let doubled = obj(&[("db", s("d")), ("from", s("d")), ("op", s("AddDB"))]);
+        assert_eq!(w.apply(&doubled), Ok(None));
+        assert_eq!(
+            ask(&mut w, &query_op("d", "Sum", &["Life"], &[base()])),
+            float(30.0)
+        );
+    }
+
+    #[test]
+    fn apply_answers_flag_override_list_max_and_tabulate() {
+        let mut w = world();
+        assert_eq!(
+            ask(&mut w, &query_op("d", "Flag", &["Onslaught"], &[])),
+            nil()
+        );
+        assert_eq!(
+            ask(&mut w, &query_op("d", "Override", &["Speed"], &[])),
+            nil()
+        );
+        assert_eq!(ask(&mut w, &query_op("d", "Max", &["Cap"], &[])), nil());
+        for the_mod in [
+            a_mod("Onslaught", ModKind::Flag, ModValue::Bool(true)),
+            num_mod("Speed", ModKind::Override, 3.0),
+            a_mod("Keys", ModKind::List, ModValue::Str("a".into())),
+            num_mod("Cap", ModKind::Max, 4.0),
+            num_mod("Cap", ModKind::Max, 7.0),
+        ] {
+            assert_eq!(w.apply(&add("d", the_mod)), Ok(None));
+        }
+        assert_eq!(
+            ask(&mut w, &query_op("d", "Flag", &["Onslaught"], &[])),
+            boolean(true)
+        );
+        assert_eq!(
+            ask(&mut w, &query_op("d", "Override", &["Speed"], &[])),
+            float(3.0)
+        );
+        assert_eq!(
+            ask(&mut w, &query_op("d", "List", &["Keys"], &[])),
+            typed("list", CanonValue::Array(vec![typed("str", s("a"))]))
+        );
+        assert_eq!(
+            ask(&mut w, &query_op("d", "Max", &["Cap"], &[])),
+            float(7.0)
+        );
+        let row = |x: f64| {
+            obj(&[
+                ("mod", num_mod("Cap", ModKind::Max, x)),
+                ("value", float(x)),
+            ])
+        };
+        let rows = typed("tabulate", CanonValue::Array(vec![row(4.0), row(7.0)]));
+        assert_eq!(ask(&mut w, &query_op("d", "Tabulate", &["Cap"], &[])), rows);
+        let max = ("type", s("MAX"));
+        assert_eq!(
+            ask(&mut w, &query_op("d", "Tabulate", &["Cap"], &[max])),
+            rows
+        );
+        let empty = typed("tabulate", CanonValue::Array(Vec::new()));
+        assert_eq!(
+            ask(&mut w, &query_op("d", "Tabulate", &["Cap"], &[base()])),
+            empty
+        );
+    }
+
+    #[test]
+    fn apply_replaces_converts_and_scales_mods() {
+        let mut w = world();
+        let replace = |x: f64| {
+            obj(&[
+                ("db", s("d")),
+                ("mod", num_mod("Life", ModKind::Base, x)),
+                ("op", s("ReplaceMod")),
+            ])
+        };
+        assert_eq!(w.apply(&replace(10.0)), Ok(Some(boolean(false))));
+        assert_eq!(w.apply(&replace(12.0)), Ok(Some(boolean(true))));
+        assert_eq!(
+            ask(&mut w, &query_op("d", "Sum", &["Life"], &[base()])),
+            float(12.0)
+        );
+        let convert = obj(&[
+            ("db", s("d")),
+            ("mod", num_mod("Mana", ModKind::Base, 4.0)),
+            ("old_name", s("Life")),
+            ("op", s("ConvertMod")),
+        ]);
+        assert_eq!(w.apply(&convert), Ok(Some(boolean(true))));
+        assert_eq!(
+            ask(&mut w, &query_op("d", "Sum", &["Mana"], &[base()])),
+            float(4.0)
+        );
+        let scale = |rounding: bool| {
+            obj(&[
+                ("db", s("d")),
+                ("mod", num_mod("Armour", ModKind::Base, 3.0)),
+                ("op", s("ScaleAddMod")),
+                ("roundToNearest", CanonValue::Bool(rounding)),
+                ("scale", n(1.5)),
+            ])
+        };
+        let stored = |x: f64| Some(typed("mod", num_mod("Armour", ModKind::Base, x)));
+        assert_eq!(w.apply(&scale(false)), Ok(stored(4.0)));
+        assert_eq!(w.apply(&scale(true)), Ok(stored(5.0)));
+    }
+
+    #[test]
+    fn apply_sets_and_reads_conditions_multipliers_stats_and_the_enemy() {
+        let mut w = world();
+        let set = |op: &str, value: CanonValue| {
+            obj(&[
+                ("db", s("d")),
+                ("op", s(op)),
+                ("value", value),
+                ("var", s("Moving")),
+            ])
+        };
+        assert_eq!(
+            w.apply(&set("SetCondition", CanonValue::Bool(true))),
+            Ok(None)
+        );
+        assert_eq!(w.apply(&set("SetMultiplier", n(3.0))), Ok(None));
+        let stat = obj(&[
+            ("actor", s("p")),
+            ("op", s("SetStat")),
+            ("stat", s("Life")),
+            ("value", n(80.0)),
+        ]);
+        assert_eq!(w.apply(&stat), Ok(None));
+        let no_mod = ("noMod", CanonValue::Bool(true));
+        assert_eq!(
+            ask(
+                &mut w,
+                &query_op(
+                    "d",
+                    "GetCondition",
+                    &["Moving"],
+                    std::slice::from_ref(&no_mod)
+                )
+            ),
+            boolean(true)
+        );
+        assert_eq!(
+            ask(&mut w, &query_op("d", "GetMultiplier", &["Moving"], &[])),
+            float(3.0)
+        );
+        assert_eq!(
+            ask(&mut w, &query_op("d", "GetStat", &["Life"], &[])),
+            float(80.0)
+        );
+        assert_eq!(
+            ask(
+                &mut w,
+                &query_op("d", "GetCondition", &["Still"], &[no_mod])
+            ),
+            boolean(false)
+        );
+        let eval = ("mod", num_mod("Life", ModKind::Base, 5.0));
+        assert_eq!(
+            ask(&mut w, &query_op("d", "EvalMod", &[], &[eval])),
+            float(5.0)
+        );
+        assert_eq!(
+            w.apply(&add("ed", num_mod("Life", ModKind::Base, 7.0))),
+            Ok(None)
+        );
+        let enemy = ("actor_lookup", s("enemy"));
+        assert_eq!(
+            ask(&mut w, &query_op("d", "Sum", &["Life"], &[base(), enemy])),
+            float(7.0)
+        );
+        let minion = ("actor_lookup", s("minion"));
+        let missing = w.apply(&query_op("d", "Sum", &["Life"], &[base(), minion]));
+        assert!(missing.unwrap_err().contains("does not resolve"));
+    }
+
+    #[test]
+    fn cfg_reads_every_known_field_and_rejects_the_rest() {
+        let full = obj(&[
+            ("flags", n(4.0)),
+            ("keywordFlags", n(2.0)),
+            ("source", s("Item:1")),
+            ("ignoreSourceInCheckConditions", CanonValue::Bool(true)),
+            ("overrideCond", obj(&[("Moving", CanonValue::Bool(true))])),
+            ("skillStats", obj(&[("Life", n(1.0))])),
+            ("actor", s("enemy")),
+            ("skillCond", obj(&[("Hit", CanonValue::Bool(true))])),
+            ("skillName", s("Spark")),
+        ]);
+        let cfg = cfg(Some(&full)).unwrap();
+        assert_eq!(cfg.flags, ModFlags::from_bits_retain(4));
+        assert_eq!(cfg.keyword_flags, KeywordFlags::from_bits_retain(2));
+        assert_eq!(cfg.source.as_deref(), Some("Item:1"));
+        assert!(cfg.ignore_source_in_conditions);
+        assert_eq!(cfg.actor, Some(ActorLink::Enemy));
+        for bad in [
+            obj(&[("color", s("red"))]),
+            obj(&[("overrideCond", obj(&[("Moving", n(1.0))]))]),
+            obj(&[("actor", s("stranger"))]),
+            obj(&[("flags", n(-1.0))]),
+            s("not a table"),
+        ] {
+            assert!(super::cfg(Some(&bad)).is_err(), "{bad:?}");
+        }
+    }
+
+    #[test]
+    fn apply_rejects_unknown_ops_queries_and_stores() {
+        let mut w = world();
+        let unknown_op = obj(&[("db", s("d")), ("op", s("Explode"))]);
+        assert_eq!(w.apply(&unknown_op), Err("unknown op Explode".to_owned()));
+        let unknown_fn = query_op("d", "Guess", &["Life"], &[]);
+        assert_eq!(w.apply(&unknown_fn), Err("unknown query Guess".to_owned()));
+        let unknown_db = query_op("zz", "Sum", &["Life"], &[base()]);
+        assert_eq!(w.apply(&unknown_db), Err("unknown db zz".to_owned()));
+        let unnamed = query_op("d", "GetCondition", &[], &[]);
+        assert_eq!(w.apply(&unnamed), Err("names is empty".to_owned()));
+        let bad_kind = query_op("d", "Sum", &["Life"], &[("type", s("HUGE"))]);
+        assert_eq!(w.apply(&bad_kind), Err("unknown mod type HUGE".to_owned()));
+        let bad_list = obj(&[("db", s("d")), ("mods", s("x")), ("op", s("AddList"))]);
+        assert_eq!(w.apply(&bad_list), Err("mods is not an array".to_owned()));
+        let bad_mod = add("d", s("x"));
+        assert!(w.apply(&bad_mod).unwrap_err().starts_with("bad mod"));
+    }
+
+    #[test]
+    fn replay_rejects_malformed_worlds() {
+        let precision = Precision::new(1).unwrap();
+        let with = |name: &str, value: CanonValue| {
+            let CanonValue::Object(mut fields) = record(Vec::new()) else {
+                unreachable!()
+            };
+            fields.insert(key(name), value);
+            CanonValue::Object(fields)
+        };
+        let cycle = obj(&[
+            (
+                "a",
+                obj(&[("actor", s("p")), ("class", s("ModDB")), ("parent", s("b"))]),
+            ),
+            (
+                "b",
+                obj(&[("actor", s("p")), ("class", s("ModDB")), ("parent", s("a"))]),
+            ),
+            ("d", obj(&[("actor", s("p")), ("class", s("ModDB"))])),
+            ("ed", obj(&[("actor", s("e")), ("class", s("ModDB"))])),
+        ]);
+        let class = obj(&[("d", obj(&[("actor", s("p")), ("class", s("Heap"))]))]);
+        let link = obj(&[(
+            "p",
+            obj(&[("links", obj(&[("rival", s("p"))])), ("modDB", s("d"))]),
+        )]);
+        for (record, want) in [
+            (with("dbs", cycle), "db parents form a cycle"),
+            (with("dbs", class), "unknown class Heap"),
+            (with("actors", link), "unknown actor link rival"),
+            (with("ops", s("x")), "ops is not an array"),
+            (with("actors", s("x")), "not a table"),
+        ] {
+            assert_eq!(replay(&record, &precision), Err(want.to_owned()));
+        }
+        let calc = query_op("d", "CalcMod", &["Life"], &[("result", float(1.0))]);
+        assert_eq!(replay(&record(vec![calc]), &precision), Ok(1));
+    }
+
+    #[test]
+    fn score_repo_scores_each_slice_record_and_rejects_repeated_ids() {
+        let root = std::env::temp_dir().join(format!("tc-l0-moddb-{}", std::process::id()));
+        let corpus_dir = root.join(CORPUS_DIR);
+        fs::create_dir_all(&corpus_dir).unwrap();
+        fs::create_dir_all(root.join(PRECISION).parent().unwrap()).unwrap();
+        fs::create_dir_all(root.join(SLICE_DIR)).unwrap();
+        fs::write(
+            root.join(PRECISION),
+            r#"{"defaultHighPrecision":1,"highPrecisionMods":{"Life":{"BASE":2}}}"#,
+        )
+        .unwrap();
+        let line = |id: &str, result: &CanonValue| {
+            let op = query_op("d", "Sum", &["Life"], &[base(), ("result", result.clone())]);
+            let CanonValue::Object(mut fields) = record(vec![op]) else {
+                unreachable!()
+            };
+            fields.insert(key("id"), s(id));
+            canon::encode(&CanonValue::Object(fields))
+        };
+        let lines = [
+            line("moddb#000001", &float(0.0)),
+            line("moddbt#fp-001", &nil()),
+        ];
+        fs::write(
+            corpus_dir.join("a.jsonl"),
+            format!("{}\n{}\n", lines[0], lines[1]),
+        )
+        .unwrap();
+        fs::write(corpus_dir.join("notes.txt"), "not a corpus file").unwrap();
+        fs::write(
+            root.join(SLICE_DIR).join("L0-M1.toml"),
+            "records = [\"moddb#000001\", \"moddbt#fp-001\", \"moddbt#fp-404\"]\n",
+        )
+        .unwrap();
+        fs::write(
+            root.join(SLICE_DIR).join("L0-M1-untagged.toml"),
+            "records = []\n",
+        )
+        .unwrap();
+        let scores = score_repo(&root);
+        fs::write(corpus_dir.join("b.jsonl"), format!("{}\n", lines[0])).unwrap();
+        let repeated = Corpus::load(&root);
+        fs::write(root.join(SLICE_DIR).join("L0-M1.toml"), "records = 1\n").unwrap();
+        fs::remove_file(corpus_dir.join("b.jsonl")).unwrap();
+        let bad_slice = score_repo(&root);
+        fs::remove_dir_all(&root).unwrap();
+        let scores = scores.unwrap();
+        let generated = &scores[&("L0-M1".to_owned(), "generated".to_owned())];
+        assert_eq!((generated.records, generated.matched), (1, 1));
+        let targeted = &scores[&("L0-M1".to_owned(), "targeted fp".to_owned())];
+        assert_eq!((targeted.records, targeted.matched), (2, 0));
+        assert!(targeted.failures[0].starts_with("moddbt#fp-001: op 0: want"));
+        assert_eq!(targeted.failures[1], "moddbt#fp-404: not in the corpus");
+        assert_eq!(failed(&scores), 2);
+        assert!(matches!(repeated, Err(Error::Invalid { .. })));
+        assert!(matches!(bad_slice, Err(Error::Invalid { .. })));
+        assert!(matches!(
+            score_repo(Path::new("/nonexistent")),
+            Err(Error::Io { .. })
+        ));
+    }
+
     #[test]
     fn replay_reports_a_differing_result_at_its_op() {
         let record = canon::decode(
