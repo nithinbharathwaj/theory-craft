@@ -1,26 +1,30 @@
 //! `cargo xtask gate evaluate`: verifies the results against the exact plan and the PR as it is
-//! now, reads the approvals on the plan's head (§14.3), applies the coverage drop rule against
-//! BASE (ADR-0005 §3), writes `report.md`, publishes
+//! now, holds every answer to BASE's expected output with the BASE comparator, reads the
+//! approvals on the plan's head (§14.3), applies the coverage drop rule against BASE
+//! (ADR-0005 §3), writes `report.md`, publishes
 //! `crosscheck/gate` for the plan's head SHA and posts the report as the sticky PR comment
 //! (docs/design/crosscheck.md §14.2, job `evaluate`).
 //!
 //! A moved head or base makes the run stale: nothing is written or published, and the job exits
 //! successfully so that the fresh run decides.
 
-use std::fs;
+use std::fs::{self, File};
+use std::io::Read;
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result, bail, ensure};
+use sha2::{Digest, Sha256};
 use tc_crosscheck::driver::identity::Observed;
 use tc_crosscheck::driver::plan::{PLAN_CAP, Plan};
-use tc_crosscheck::driver::results::{RESULTS_CAP, Results, verify};
+use tc_crosscheck::driver::results::{Outcome, RESULTS_CAP, Results, verify};
 use tc_crosscheck::driver::{excerpt, sha256_hex};
 
 use super::approval;
 use super::collect::CANDIDATE_CAP;
+use super::corpus::{self, Corpus};
 use super::github::{Api, GhCli, observe, post_status, upsert_comment};
 use super::read_file_capped;
-use super::report::{Verdict, render};
+use super::report::{Scored, Status, Verdict, render};
 use crate::coverage_check::{self, Delta};
 use crate::flags::Flags;
 
@@ -60,8 +64,11 @@ pub struct Evaluate {
     pub results: PathBuf,
     /// The downloaded `candidate-bin` binary.
     pub candidate: PathBuf,
-    /// The checkout both coverage reports were measured in: their file names are under it.
+    /// The BASE checkout: the self-test corpus is read from it, and both coverage reports were
+    /// measured in it, so their file names are under it.
     pub workspace: PathBuf,
+    /// sha256 of the BASE build whose comparator judges, shown in the report.
+    pub comparator_sha256: String,
     /// The `cargo llvm-cov` summary of BASE, measured by BASE code in this run.
     pub coverage_base: PathBuf,
     /// The `cargo llvm-cov` summary of the PR, measured by PR code in this run.
@@ -94,6 +101,7 @@ pub fn run(root: &Path, args: &[&str]) -> Result<()> {
         results: flags.path("results")?,
         candidate: flags.path("candidate")?,
         workspace: root.to_path_buf(),
+        comparator_sha256: running_sha256()?,
         coverage_base: flags.path("coverage-base")?,
         coverage_candidate: flags.path("coverage-candidate")?,
         report: flags.path("report")?,
@@ -149,17 +157,27 @@ pub fn evaluate(api: &impl Api, job: &Evaluate) -> Result<Decision> {
     let approvals = approval::read(api, &job.repository, identity.pr_number, &identity.head_sha)
         .inspect_err(|err| println!("evaluate: the approvals are unreadable: {err:#}"))
         .ok();
-    let checked = check(&plan_bytes, job, &now).and_then(|results| Ok((results, coverage(job)?)));
+    let checked = check(&plan_bytes, job, &now).and_then(|results| {
+        let statuses = judge(job, &plan, &results)?;
+        Ok((results, statuses, coverage(job)?))
+    });
+    let approvals = approvals.as_ref();
+    let comparator = &job.comparator_sha256;
     let (verdict, report) = match checked {
-        Ok((results, deltas)) => {
-            let verdict = score(&results, &deltas);
-            let run = Some((&plan, &results, deltas.as_slice()));
-            let report = render(identity, &verdict, approvals.as_ref(), run);
+        Ok((results, statuses, deltas)) => {
+            let verdict = score(&statuses, &deltas);
+            let scored = Scored {
+                plan: &plan,
+                candidate_sha256: &results.candidate_sha256,
+                statuses: &statuses,
+                deltas: &deltas,
+            };
+            let report = render(identity, &verdict, approvals, comparator, Some(&scored));
             (verdict, report)
         }
         Err(reason) => {
             let verdict = Verdict::Rejected(reason);
-            let report = render(identity, &verdict, approvals.as_ref(), None);
+            let report = render(identity, &verdict, approvals, comparator, None);
             (verdict, report)
         }
     };
@@ -205,16 +223,64 @@ fn coverage(job: &Evaluate) -> Result<Vec<Delta>, String> {
     Ok(coverage_check::deltas(&base, &candidate))
 }
 
-/// No comparator is in BASE yet (PLAN M0-07), so no item can pass: an `ERROR` is a non-pass and
-/// an answer cannot be scored. An empty selection passes unless a floored crate's coverage
-/// dropped.
-fn score(results: &Results, deltas: &[Delta]) -> Verdict {
+/// Each planned item's status, in plan order: the candidate's `ERROR`, or the BASE comparator's
+/// judgement of its answer against BASE's expected output. An answer of a kind BASE holds no
+/// expected outputs for cannot pass. An unreadable corpus is a rejection reason, as an excerpt.
+fn judge(job: &Evaluate, plan: &Plan, results: &Results) -> Result<Vec<Status>, String> {
+    let corpus = Corpus::load(&job.workspace)
+        .map_err(|e| excerpt(&format!("BASE self-test corpus: {e:#}")))?;
+    let status = |id: &str, kind: &str| {
+        let outcome = results.items.iter().find(|result| result.id == id);
+        match outcome.map(|result| &result.outcome) {
+            Some(Outcome::Error { reason }) => Status::Error(reason.clone()),
+            Some(Outcome::Ok { output }) if kind == corpus::KIND => {
+                Status::from(corpus.judge(id, output))
+            }
+            Some(Outcome::Ok { .. }) => Status::Fail("BASE holds no expected output".to_owned()),
+            None => Status::Fail("no result".to_owned()),
+        }
+    };
+    Ok(plan
+        .items
+        .iter()
+        .map(|item| status(&item.id, &item.kind))
+        .collect())
+}
+
+/// Every item must pass; then the gate passes unless a floored crate's coverage dropped.
+fn score(statuses: &[Status], deltas: &[Delta]) -> Verdict {
+    let failed = statuses
+        .iter()
+        .filter(|status| **status != Status::Pass)
+        .count();
     let dropped = deltas.iter().filter(|delta| delta.dropped()).count();
-    match (results.items.len(), dropped) {
+    match (failed, dropped) {
         (0, 0) => Verdict::Pass,
         (0, dropped) => Verdict::CoverageDropped(dropped),
-        (not_passing, _) => Verdict::Fail(not_passing),
+        (failed, _) => Verdict::Fail(failed),
     }
+}
+
+/// sha256 of the running executable: the BASE build whose comparator judges.
+fn running_sha256() -> Result<String> {
+    let exe = std::env::current_exe().context("locating the running executable")?;
+    let mut file = File::open(&exe).with_context(|| format!("opening {}", exe.display()))?;
+    let mut hasher = Sha256::new();
+    let mut buffer = vec![0; 1 << 16];
+    loop {
+        let read = file
+            .read(&mut buffer)
+            .with_context(|| format!("hashing {}", exe.display()))?;
+        match buffer.get(..read) {
+            Some([]) | None => break,
+            Some(chunk) => hasher.update(chunk),
+        }
+    }
+    Ok(hasher
+        .finalize()
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect())
 }
 
 #[cfg(test)]
@@ -225,15 +291,17 @@ mod tests {
     use crate::gate::approval::approve;
     use crate::gate::approval::tests::{serve_comment, serve_posted_statuses, serve_role};
     use crate::gate::collect::tests::plan;
+    use crate::gate::corpus::tests::workspace;
     use crate::gate::github::tests::FakeApi;
     use crate::git::tests::{Scratch, scratch};
 
     const CANDIDATE: &[u8] = b"\x7fELF candidate";
 
-    /// A `cargo llvm-cov` summary with `covered` of 1,000 lines in `crates/core` under `/ws`.
+    /// A `cargo llvm-cov` summary with `covered` of 1,000 lines in `crates/core` of this checkout.
     fn coverage_report(covered: u64) -> String {
+        let filename = workspace().join("crates/core/src/lib.rs");
         serde_json::json!({ "data": [{ "files": [{
-            "filename": "/ws/crates/core/src/lib.rs",
+            "filename": filename,
             "summary": { "lines": { "count": 1000, "covered": covered } },
         }] }] })
         .to_string()
@@ -282,7 +350,8 @@ mod tests {
             plan_sha256,
             results: dir.join("results.json"),
             candidate: dir.join("tc"),
-            workspace: PathBuf::from("/ws"),
+            workspace: workspace().to_path_buf(),
+            comparator_sha256: "e".repeat(64),
             coverage_base: dir.join("base.json"),
             coverage_candidate: dir.join("pr.json"),
             report: dir.join("report.md"),
@@ -328,7 +397,7 @@ mod tests {
     }
 
     #[test]
-    fn evaluate_items_cannot_pass_without_a_comparator() {
+    fn evaluate_candidate_errors_fail_every_item() {
         let (_tmp, job) = job("eval-fail", &plan(), |_| ());
         let api = unmoved();
         assert_eq!(
@@ -338,6 +407,93 @@ mod tests {
         assert_eq!(published(&api), [("a".repeat(40), "failure".to_owned())]);
         let report = fs::read_to_string(&job.report).unwrap();
         assert!(report.contains("| ERROR | `candidate: unsupported kind` |"));
+    }
+
+    /// `plan()` selecting the whole self-test corpus, staged under a scratch directory `name`.
+    fn corpus_plan(name: &str) -> Plan {
+        let tmp = scratch(name);
+        let corpus = Corpus::load(workspace()).unwrap();
+        let (items, files) = corpus.stage(tmp.path()).unwrap();
+        Plan {
+            items,
+            files,
+            ..plan()
+        }
+    }
+
+    /// Answers every item with its expected output, `sum` of item `skewed` moved `ulps` doubles
+    /// away from zero.
+    fn answer(results: &mut Results, skewed: &str, ulps: u64) {
+        for item in &mut results.items {
+            let name = item.id.strip_prefix("selftest.").unwrap();
+            let path = workspace().join(format!("{}/expected/{name}.json", corpus::DIR));
+            let mut output: serde_json::Value =
+                serde_json::from_slice(&fs::read(path).unwrap()).unwrap();
+            if item.id == skewed {
+                let sum = output["sum"].as_f64().unwrap();
+                output["sum"] = f64::from_bits(sum.to_bits() + ulps).into();
+            }
+            item.outcome = Outcome::Ok { output };
+        }
+    }
+
+    #[test]
+    fn evaluate_expected_answers_pass_with_the_comparator_hash_in_the_report() {
+        let (_tmp, job) = job(
+            "eval-corpus-pass",
+            &corpus_plan("eval-corpus-pass-plan"),
+            |r| {
+                answer(r, "selftest.thirds", 4);
+            },
+        );
+        let api = unmoved();
+        assert_eq!(
+            evaluate(&api, &job).unwrap(),
+            Decision::Published(Verdict::Pass)
+        );
+        assert_eq!(published(&api), [("a".repeat(40), "success".to_owned())]);
+        let report = fs::read_to_string(&job.report).unwrap();
+        let comparator = format!("- Comparator (BASE build) sha256: `{}`\n", "e".repeat(64));
+        assert!(report.contains(&comparator), "{report}");
+        assert!(report.contains("| `selftest.thirds` | regression | `selftest` | PASS |  |\n"));
+    }
+
+    #[test]
+    fn evaluate_answer_five_ulps_off_fails_its_item() {
+        let (_tmp, job) = job(
+            "eval-corpus-fail",
+            &corpus_plan("eval-corpus-fail-plan"),
+            |r| {
+                answer(r, "selftest.thirds", 5);
+            },
+        );
+        let api = unmoved();
+        assert_eq!(
+            evaluate(&api, &job).unwrap(),
+            Decision::Published(Verdict::Fail(1))
+        );
+        assert_eq!(published(&api), [("a".repeat(40), "failure".to_owned())]);
+        let report = fs::read_to_string(&job.report).unwrap();
+        assert!(
+            report
+                .contains("| `selftest.thirds` | regression | `selftest` | FAIL | `/sum FAIL` |\n"),
+            "{report}"
+        );
+        assert!(report.contains("| `selftest.single` | regression | `selftest` | PASS |  |\n"));
+    }
+
+    #[test]
+    fn evaluate_unreadable_base_corpus_rejects_the_results() {
+        let (_tmp, mut job) = job("eval-no-corpus", &corpus_plan("eval-no-corpus-plan"), |r| {
+            answer(r, "selftest.thirds", 0);
+        });
+        job.workspace = PathBuf::from("/nonexistent");
+        let api = unmoved();
+        let decision = evaluate(&api, &job).unwrap();
+        assert!(
+            matches!(&decision, Decision::Published(Verdict::Rejected(r)) if r.contains("BASE self-test corpus")),
+            "{decision:?}"
+        );
     }
 
     #[test]

@@ -10,9 +10,10 @@ use std::path::Path;
 use anyhow::{Context, Result, ensure};
 use tc_crosscheck::driver::identity::RunIdentity;
 use tc_crosscheck::driver::kinds::Kinds;
-use tc_crosscheck::driver::plan::{Plan, PlanItem, PlanSchema};
+use tc_crosscheck::driver::plan::{Plan, PlanSchema};
 use tc_crosscheck::driver::sha256_hex;
 
+use super::corpus::{self, Corpus};
 use crate::flags::Flags;
 use crate::git;
 
@@ -43,7 +44,9 @@ pub fn run(root: &Path, args: &[&str]) -> Result<()> {
 }
 
 /// Checks `identity` against the checkout at `root`, then writes `plan.json` and the staged
-/// inputs directory `inputs/` into the fresh directory `out`. Returns the plan's sha256.
+/// inputs directory `inputs/` into the fresh directory `out`. The selection is the protected
+/// inventory: the self-test corpus of `root`, BASE's, while BASE supports its kind. Returns the
+/// plan's sha256.
 pub fn write_plan(root: &Path, identity: RunIdentity, out: &Path) -> Result<String> {
     identity.validate()?;
     let running = git::commit(root, "HEAD")?;
@@ -55,18 +58,20 @@ pub fn write_plan(root: &Path, identity: RunIdentity, out: &Path) -> Result<Stri
     let head = git::commit(root, &identity.head_sha)
         .with_context(|| format!("PR head {} is not fetched", identity.head_sha))?;
     ensure!(head == identity.head_sha, "PR head resolves to {head}");
-    let kinds = Kinds::builtin()?;
-    let items: Vec<PlanItem> = inventory()
-        .into_iter()
-        .filter(|item| kinds.supports(&item.kind))
-        .collect();
+    let corpus = Corpus::load(root)?;
     fs::create_dir(out).with_context(|| format!("creating {}", out.display()))?;
-    fs::create_dir(out.join("inputs")).context("creating the inputs directory")?;
+    let inputs = out.join("inputs");
+    fs::create_dir(&inputs).context("creating the inputs directory")?;
+    let (items, files) = if Kinds::builtin()?.supports(corpus::KIND) {
+        corpus.stage(&inputs)?
+    } else {
+        (Vec::new(), Vec::new())
+    };
     let plan = Plan {
         schema: PlanSchema::V1,
         identity,
         items,
-        files: Vec::new(),
+        files,
     };
     let bytes = serde_json::to_vec_pretty(&plan).context("serialising plan.json")?;
     Plan::parse(&bytes).context("the written plan does not validate")?;
@@ -74,15 +79,10 @@ pub fn write_plan(root: &Path, identity: RunIdentity, out: &Path) -> Result<Stri
     Ok(sha256_hex(&bytes))
 }
 
-/// The protected inventory BASE knows. It is empty until the first eval kind joins it (PLAN
-/// M0-19), so every plan selects nothing and stages no files.
-fn inventory() -> Vec<PlanItem> {
-    Vec::new()
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::gate::corpus::tests::corpus_files;
     use crate::git::tests::{Scratch, commit_files, git, repo, scratch};
 
     fn identity(head_sha: &str, base_sha: &str) -> RunIdentity {
@@ -96,9 +96,16 @@ mod tests {
         }
     }
 
-    /// A repository whose `main` is checked out, plus a fetched PR head commit.
+    /// A repository whose `main`, holding the self-test corpus, is checked out, plus a fetched PR
+    /// head commit.
     fn pr_repo(name: &str) -> (Scratch, String, String) {
-        let (dir, base) = repo(name, &[("a.txt", "a")]);
+        let files = corpus_files();
+        let mut files: Vec<(&str, &str)> = files
+            .iter()
+            .map(|(p, t)| (p.as_str(), t.as_str()))
+            .collect();
+        files.push(("a.txt", "a"));
+        let (dir, base) = repo(name, &files);
         git(dir.path(), &["checkout", "-q", "-b", "pr"]);
         let head = commit_files(dir.path(), &[("a.txt", "b")]);
         git(dir.path(), &["checkout", "-q", "main"]);
@@ -106,8 +113,14 @@ mod tests {
     }
 
     #[test]
-    fn write_plan_records_the_identity_and_selects_nothing_yet() {
-        let (dir, base, head) = pr_repo("plan-ok");
+    fn write_plan_records_the_identity_and_selects_the_base_self_test_corpus() {
+        let (dir, base, _) = pr_repo("plan-ok");
+        git(dir.path(), &["checkout", "-q", "pr"]);
+        let pr_input = dir.path().join(corpus::DIR).join("inputs/single.json");
+        fs::write(&pr_input, "{\"terms\":[9]}\n").unwrap();
+        git(dir.path(), &["commit", "-qam", "pr"]);
+        let head = git(dir.path(), &["rev-parse", "HEAD"]);
+        git(dir.path(), &["checkout", "-q", "main"]);
         let scratch = scratch("plan-ok-out");
         let out = scratch.path().join("gate");
         let sha = write_plan(dir.path(), identity(&head, &base), &out).unwrap();
@@ -115,8 +128,13 @@ mod tests {
         assert_eq!(sha, sha256_hex(&bytes));
         let plan = Plan::parse(&bytes).unwrap();
         assert_eq!(plan.identity, identity(&head, &base));
-        assert!(plan.items.is_empty() && plan.files.is_empty());
-        assert_eq!(fs::read_dir(out.join("inputs")).unwrap().count(), 0);
+        let (items, files) = Corpus::load(dir.path())
+            .unwrap()
+            .stage(scratch.path())
+            .unwrap();
+        assert_eq!((plan.items, plan.files), (items, files));
+        let staged = fs::read(out.join("inputs/selftest/single.json")).unwrap();
+        assert_eq!(staged, b"{\"terms\":[2.5]}\n");
     }
 
     #[test]
