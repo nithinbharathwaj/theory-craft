@@ -487,7 +487,7 @@ impl Setup {
         Ok(match evaluate(github, &job)? {
             Decision::Stale if github.gate_statuses() == 0 => Outcome::Stale,
             Decision::Published(Verdict::Pass) => Outcome::Passed,
-            Decision::Published(Verdict::Fail(_)) => Outcome::Failed,
+            Decision::Published(Verdict::Fail(_) | Verdict::Blocked(_)) => Outcome::Failed,
             Decision::Published(Verdict::Rejected(_)) => Outcome::Rejected,
             Decision::Stale | Decision::Published(Verdict::CoverageDropped(_)) => {
                 Outcome::Unexpected

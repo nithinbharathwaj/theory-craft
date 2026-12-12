@@ -12,6 +12,7 @@ pub mod evaluate;
 pub mod github;
 pub mod plan;
 pub mod probes;
+pub mod ratchet;
 pub mod report;
 pub mod side;
 
