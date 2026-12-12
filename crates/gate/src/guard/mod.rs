@@ -75,6 +75,7 @@ const PROTECTED: &[Pattern] = &[
     Pattern::Exactly("tests/crosscheck/tolerance.toml"),
     Pattern::Exactly("tests/crosscheck/known-divergences.toml"),
     Pattern::Exactly("tests/crosscheck/numerics-exceptions.toml"),
+    Pattern::Under("data/"),
     Pattern::Exactly(PIN),
     Pattern::Exactly("harness/scripts.toml"),
     Pattern::Exactly("harness/producers.toml"),
