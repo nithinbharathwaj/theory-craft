@@ -13,8 +13,8 @@ use std::path::Path;
 use anyhow::{Context, Result, ensure};
 use tc_judge::baseline::{self, Changes, FileProblem, PrKind, Ratchet, Runs};
 use tc_judge::driver::kinds::Kinds;
-use tc_judge::driver::plan::{Plan, RunName};
-use tc_judge::driver::results::{Outcome, Results};
+use tc_judge::driver::plan::{Plan, PlanItem, RunName};
+use tc_judge::driver::results::{ItemResult, Outcome, Results};
 use tc_judge::driver::{excerpt, sha256_hex};
 use tc_judge::inventory::{ItemRef, RunInputs, Selection, select};
 use tc_judge::l4::{self, Applicability, Policy};
@@ -67,7 +67,7 @@ fn scored(workspace: &Path, plan_file: &Path, plan: &Plan, results: &Results) ->
     );
     let score = |run, side: &Side| -> Result<Records> {
         let items: Vec<_> = planned.iter().filter(|(item, _)| item.run == run).collect();
-        run_records(side, results, &items)
+        run_records(side, &results.items, &items)
     };
     let runs = match &selection {
         Selection::Once(_) => Runs::Once(score(RunName::Regression, &base)?),
@@ -103,12 +103,12 @@ fn scored(workspace: &Path, plan_file: &Path, plan: &Plan, results: &Results) ->
     Ok(Ratcheted { ratchet, unscored })
 }
 
-/// The records of one run's `items` from `results`, scored with `side`'s goldens, slices and
+/// The records of one run's `items` from `answers`, scored with `side`'s goldens, slices and
 /// scoring policy.
-fn run_records(
+pub(crate) fn run_records(
     side: &Side,
-    results: &Results,
-    items: &[&(tc_judge::driver::plan::PlanItem, ItemRef)],
+    answers: &[ItemResult],
+    items: &[&(PlanItem, ItemRef)],
 ) -> Result<Records> {
     let mut records = Records::default();
     if items.is_empty() {
@@ -122,7 +122,7 @@ fn run_records(
         closed: &closed,
     };
     for (item, fixture) in items {
-        let answer = results.items.iter().find(|r| r.id == item.id);
+        let answer = answers.iter().find(|r| r.id == item.id);
         let output = match answer.map(|r| &r.outcome) {
             Some(Outcome::Ok { output }) => Some(output),
             Some(Outcome::Error { .. }) | None => None,

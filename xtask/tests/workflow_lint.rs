@@ -19,6 +19,22 @@ const GATE: &str = "crosscheck-gate.yml";
 
 const APPROVE: &str = "crosscheck-approve.yml";
 
+const SCOREBOARD: &str = "crosscheck-scoreboard.yml";
+
+/// The scoreboard's triggers, exactly: nightly and by hand, never a pull request.
+const SCOREBOARD_TRIGGERS: &[&str] = &["schedule", "workflow_dispatch"];
+
+/// The scoreboard's jobs and the exact permissions of each.
+const SCOREBOARD_PERMISSIONS: &[(&str, &str)] = &[
+    ("score", "contents: read\n"),
+    ("append", "contents: write\n"),
+];
+
+/// The condition and environment the scoreboard's `append` job must have, so only runs on
+/// `main` write the history.
+const MAIN_ONLY: &str = "${{ github.ref == 'refs/heads/main' }}";
+const SCOREBOARD_ENVIRONMENT: &str = "scoreboard";
+
 /// The gate's exact `on:`.
 const GATE_TRIGGERS: &str = "pull_request_target:
   branches: [main]
@@ -185,6 +201,16 @@ enum Violation {
     EventOutsideEnv(String),
     /// The approve job's permissions are not exactly [`APPROVE_PERMISSIONS`].
     ApprovePermissions,
+    /// The scoreboard's `on:` is not exactly [`SCOREBOARD_TRIGGERS`].
+    ScoreboardTriggers,
+    /// A scoreboard job is missing or its permissions are not exactly its
+    /// [`SCOREBOARD_PERMISSIONS`] entry.
+    ScoreboardPermissions(String),
+    /// The scoreboard's `append` job does not run only on `main`, in the
+    /// [`SCOREBOARD_ENVIRONMENT`].
+    ScoreboardNotMainOnly,
+    /// A workflow with a `pull_request*` trigger has a job that can write contents.
+    ContentsWriteOnPullRequest(String),
     /// A job outside the gate and approve workflows can write issues or pull requests, and its
     /// workflow has a `pull_request*` or [`COMMENT_TRIGGERS`] trigger.
     ThreadWriteOnPrTrigger(String),
@@ -615,18 +641,17 @@ fn lint(file: &str, doc: &Yaml) -> Vec<Violation> {
             }
         }
     }
-    if file == APPROVE {
-        let sorted = |node: &Yaml| {
-            let mut all: Vec<(String, Option<String>)> = entries(node)
-                .into_iter()
-                .map(|(scope, level)| (scope.to_owned(), level.as_str().map(str::to_owned)))
-                .collect();
-            all.sort();
-            all
-        };
-        let own = &doc["jobs"]["approve"]["permissions"];
-        if !own.is_hash() || sorted(own) != sorted(&load(APPROVE_PERMISSIONS)) {
-            out.push(Violation::ApprovePermissions);
+    if file == APPROVE && !exactly(&doc["jobs"]["approve"]["permissions"], APPROVE_PERMISSIONS) {
+        out.push(Violation::ApprovePermissions);
+    }
+    if file == SCOREBOARD {
+        lint_scoreboard(doc, &mut out);
+    }
+    if triggers(doc).iter().any(|t| t.starts_with("pull_request")) {
+        for (name, job) in &jobs {
+            if can_write_scope(doc, job, Some("contents")) {
+                out.push(Violation::ContentsWriteOnPullRequest((*name).to_owned()));
+            }
         }
     }
     let untrusted = triggers(doc).iter().any(|t| UNTRUSTED_TRIGGERS.contains(t));
@@ -657,6 +682,39 @@ fn lint(file: &str, doc: &Yaml) -> Vec<Violation> {
     out
 }
 
+/// Whether `permissions` is a mapping of exactly the scopes and levels of `want`.
+fn exactly(permissions: &Yaml, want: &str) -> bool {
+    let sorted = |node: &Yaml| {
+        let mut all: Vec<(String, Option<String>)> = entries(node)
+            .into_iter()
+            .map(|(scope, level)| (scope.to_owned(), level.as_str().map(str::to_owned)))
+            .collect();
+        all.sort();
+        all
+    };
+    permissions.is_hash() && sorted(permissions) == sorted(&load(want))
+}
+
+/// The scoreboard's own rules: its triggers, its jobs' permissions, and `append` on `main` only.
+fn lint_scoreboard(doc: &Yaml, out: &mut Vec<Violation>) {
+    let mut on = triggers(doc);
+    on.sort_unstable();
+    if on != SCOREBOARD_TRIGGERS {
+        out.push(Violation::ScoreboardTriggers);
+    }
+    for (job, permissions) in SCOREBOARD_PERMISSIONS {
+        if !exactly(&doc["jobs"][*job]["permissions"], permissions) {
+            out.push(Violation::ScoreboardPermissions((*job).to_owned()));
+        }
+    }
+    let append = &doc["jobs"]["append"];
+    if append["if"].as_str() != Some(MAIN_ONLY)
+        || append["environment"].as_str() != Some(SCOREBOARD_ENVIRONMENT)
+    {
+        out.push(Violation::ScoreboardNotMainOnly);
+    }
+}
+
 /// `uses:` values not pinned to a 40-hex commit SHA. Local and Docker actions are not allowed.
 fn unpinned(doc: &Yaml) -> Vec<Violation> {
     let is_sha =
@@ -676,7 +734,7 @@ fn unpinned(doc: &Yaml) -> Vec<Violation> {
 #[test]
 fn every_workflow_passes_the_lint() {
     let files = workflow_files();
-    for required in [GATE, APPROVE] {
+    for required in [GATE, APPROVE, SCOREBOARD] {
         assert!(files.contains(&required.to_owned()), "{files:?}");
     }
     for file in files {
@@ -1447,4 +1505,84 @@ fn lint_finds_pr_code_on_every_comment_trigger_and_pins_approve_permissions() {
             vec![Violation::ApprovePermissions],
         ),
     ]);
+}
+
+#[test]
+fn lint_pins_the_scoreboard_triggers_permissions_and_main_only_append() {
+    let score = "      contents: read\n";
+    let append = "      contents: write\n";
+    let main_only = format!("    if: {MAIN_ONLY}\n");
+    assert_found(&[
+        (
+            "a pull request trigger",
+            planted(SCOREBOARD, "  workflow_dispatch:\n", "  pull_request:\n"),
+            vec![
+                Violation::ScoreboardTriggers,
+                Violation::ContentsWriteOnPullRequest(name("append")),
+            ],
+        ),
+        (
+            "an extra trigger",
+            planted(
+                SCOREBOARD,
+                "  workflow_dispatch:\n",
+                "  workflow_dispatch:\n  push:\n",
+            ),
+            vec![Violation::ScoreboardTriggers],
+        ),
+        (
+            "a score job with another scope",
+            planted_in(
+                SCOREBOARD,
+                "score",
+                score,
+                &format!("{score}      issues: read\n"),
+            ),
+            vec![Violation::ScoreboardPermissions(name("score"))],
+        ),
+        (
+            "an append job with more than contents",
+            planted_in(
+                SCOREBOARD,
+                "append",
+                append,
+                &format!("{append}      issues: write\n"),
+            ),
+            vec![Violation::ScoreboardPermissions(name("append"))],
+        ),
+        (
+            "an append job on any ref",
+            planted_in(SCOREBOARD, "append", &main_only, ""),
+            vec![Violation::ScoreboardNotMainOnly],
+        ),
+        (
+            "an append job outside its environment",
+            planted_in(SCOREBOARD, "append", "    environment: scoreboard\n", ""),
+            vec![Violation::ScoreboardNotMainOnly],
+        ),
+    ]);
+}
+
+#[test]
+fn lint_finds_a_contents_writer_in_any_pull_request_workflow() {
+    let doc = load(
+        "on:
+  pull_request_target:
+permissions: {}
+jobs:
+  a:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    cache-mode: none
+    steps:
+      - run: test ! -e rust-toolchain
+",
+    );
+    assert!(
+        lint("other.yml", &doc).contains(&Violation::ContentsWriteOnPullRequest(name("a"))),
+        "{:?}",
+        lint("other.yml", &doc)
+    );
 }

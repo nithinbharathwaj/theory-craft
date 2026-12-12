@@ -10,7 +10,7 @@ use serde::de::DeserializeOwned;
 use tc_judge::driver::excerpt;
 use tc_judge::driver::identity::Observed;
 
-use crate::process::{output_capped, stdout_capped};
+use crate::process::{output_capped, stdout_capped, stdout_capped_with_input};
 
 /// The largest API response accepted.
 pub const RESPONSE_CAP: u64 = 4 << 20;
@@ -65,6 +65,8 @@ pub trait Api {
     fn post(&self, path: &str, fields: &[(&str, &str)]) -> Result<()>;
     /// `PATCH <path>` with string `fields`.
     fn patch(&self, path: &str, fields: &[(&str, &str)]) -> Result<()>;
+    /// `PUT <path>` with the JSON `body`.
+    fn put(&self, path: &str, body: &serde_json::Value) -> Result<()>;
 }
 
 /// The API through the `gh` command line, authenticated by its `GH_TOKEN`.
@@ -106,6 +108,15 @@ impl Api for GhCli {
 
     fn patch(&self, path: &str, fields: &[(&str, &str)]) -> Result<()> {
         send("PATCH", path, fields)
+    }
+
+    fn put(&self, path: &str, body: &serde_json::Value) -> Result<()> {
+        let body = serde_json::to_vec(body).context("serialising the request body")?;
+        let mut command = Command::new("gh");
+        let args = ["api", "--method", "PUT", path, "--input", "-"];
+        command.args(args).stderr(Stdio::inherit());
+        let what = format!("gh api {path}");
+        stdout_capped_with_input(&mut command, &body, &what, RESPONSE_CAP).map(drop)
     }
 }
 
@@ -351,6 +362,7 @@ pub(crate) mod tests {
         pub(crate) nodes: BTreeMap<String, Vec<u8>>,
         pub(crate) posts: RefCell<Vec<Post>>,
         pub(crate) patches: RefCell<Vec<Post>>,
+        pub(crate) puts: RefCell<Vec<(String, serde_json::Value)>>,
     }
 
     fn record(log: &RefCell<Vec<Post>>, path: &str, fields: &[(&str, &str)]) {
@@ -399,6 +411,11 @@ pub(crate) mod tests {
 
         fn patch(&self, path: &str, fields: &[(&str, &str)]) -> Result<()> {
             record(&self.patches, path, fields);
+            Ok(())
+        }
+
+        fn put(&self, path: &str, body: &serde_json::Value) -> Result<()> {
+            self.puts.borrow_mut().push((path.to_owned(), body.clone()));
             Ok(())
         }
     }

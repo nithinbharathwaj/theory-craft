@@ -7,7 +7,8 @@ use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result, bail};
 
-const USAGE: &str = "usage: tc-gate <plan | collect | evaluate | approve | selftest> ... \
+const USAGE: &str = "usage: tc-gate <plan | collect | evaluate | approve | selftest | score \
+                     | scoreboard> ... \
                      | guard --base <sha> --head <sha> --repository <owner/name> --pr <n>";
 
 fn main() -> Result<()> {
