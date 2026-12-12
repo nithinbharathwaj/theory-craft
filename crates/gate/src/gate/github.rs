@@ -2,7 +2,6 @@
 //! `crosscheck/gate` commit status and the sticky report comment. The real client shells out to
 //! `gh api` with argv.
 
-use std::fs;
 use std::process::{Command, Stdio};
 
 use anyhow::{Context, Result, bail, ensure};
@@ -11,7 +10,7 @@ use serde::de::DeserializeOwned;
 use tc_judge::driver::excerpt;
 use tc_judge::driver::identity::Observed;
 
-use crate::process::{output_capped, stdout_capped};
+use crate::process::{output_capped, stdout_capped, stdout_capped_with_input};
 
 /// The largest API response accepted.
 pub const RESPONSE_CAP: u64 = 4 << 20;
@@ -112,16 +111,12 @@ impl Api for GhCli {
     }
 
     fn put(&self, path: &str, body: &serde_json::Value) -> Result<()> {
-        let file = std::env::temp_dir().join(format!("tc-gate-put-{}.json", std::process::id()));
-        let bytes = serde_json::to_vec(body).context("serialising the request body")?;
-        fs::write(&file, bytes).with_context(|| format!("writing {}", file.display()))?;
-        let input = file
-            .to_str()
-            .context("the temporary directory is not UTF-8")?;
-        let sent = gh(&["api", "--method", "PUT", path, "--input", input]).map(drop);
-        let removed =
-            fs::remove_file(&file).with_context(|| format!("removing {}", file.display()));
-        sent.and(removed)
+        let body = serde_json::to_vec(body).context("serialising the request body")?;
+        let mut command = Command::new("gh");
+        let args = ["api", "--method", "PUT", path, "--input", "-"];
+        command.args(args).stderr(Stdio::inherit());
+        let what = format!("gh api {path}");
+        stdout_capped_with_input(&mut command, &body, &what, RESPONSE_CAP).map(drop)
     }
 }
 

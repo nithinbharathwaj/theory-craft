@@ -9,8 +9,18 @@ const COMMIT: &str = "0123456789abcdef0123456789abcdef01234567";
 
 /// A `score.v1` line of `commit`.
 fn line(commit: &str) -> String {
-    format!("{{\"schema\":\"score.v1\",\"commit\":\"{commit}\",\"groups\":[]}}\n")
+    let comparator = "c".repeat(64);
+    format!(
+        "{{\"schema\":\"score.v1\",\"commit\":\"{commit}\",\"comparator\":\"{comparator}\",\"groups\":[]}}\n"
+    )
 }
+
+/// A run of `main` at [`COMMIT`] in `o/r`.
+const MAIN_RUN: Target<'static> = Target {
+    repository: "o/r",
+    commit: COMMIT,
+    git_ref: "refs/heads/main",
+};
 
 /// A fake whose `history.jsonl` on the scoreboard branch holds `history` with blob sha `abc`.
 fn with_history(history: &[u8]) -> FakeApi {
@@ -32,7 +42,7 @@ fn append_extends_the_history_on_the_scoreboard_branch() {
     let old = line(&"a".repeat(40));
     let api = with_history(old.as_bytes());
     let new = line(COMMIT);
-    append(&api, "o/r", COMMIT, new.as_bytes()).unwrap();
+    append(&api, &MAIN_RUN, new.as_bytes()).unwrap();
     let puts = api.puts.borrow();
     let [(path, body)] = puts.as_slice() else {
         panic!("{puts:?}");
@@ -47,7 +57,7 @@ fn append_extends_the_history_on_the_scoreboard_branch() {
 #[test]
 fn append_creates_a_missing_history_without_a_blob_sha() {
     let api = FakeApi::default();
-    append(&api, "o/r", COMMIT, line(COMMIT).as_bytes()).unwrap();
+    append(&api, &MAIN_RUN, line(COMMIT).as_bytes()).unwrap();
     let puts = api.puts.borrow();
     assert_eq!(puts.len(), 1);
     assert!(puts[0].1.get("sha").is_none());
@@ -63,14 +73,24 @@ fn append_refuses_a_line_that_is_not_one_score_of_the_commit_and_writes_nothing(
     let unended = line(COMMIT).trim_end().to_owned();
     for bad in [other, two, schema, unended, "{}\n".to_owned()] {
         let api = FakeApi::default();
-        assert!(
-            append(&api, "o/r", COMMIT, bad.as_bytes()).is_err(),
-            "{bad}"
-        );
+        assert!(append(&api, &MAIN_RUN, bad.as_bytes()).is_err(), "{bad}");
         assert!(api.puts.borrow().is_empty());
     }
-    let api = with_history(b"{}");
-    assert!(append(&api, "o/r", COMMIT, line(COMMIT).as_bytes()).is_err());
+    let refused = [
+        with_history(b"{}"),
+        with_history(line(COMMIT).as_bytes()),
+        with_history(b"not json\n"),
+    ];
+    for api in refused {
+        assert!(append(&api, &MAIN_RUN, line(COMMIT).as_bytes()).is_err());
+        assert!(api.puts.borrow().is_empty());
+    }
+    let branch = Target {
+        git_ref: "refs/heads/feature",
+        ..MAIN_RUN
+    };
+    let api = FakeApi::default();
+    assert!(append(&api, &branch, line(COMMIT).as_bytes()).is_err());
     assert!(api.puts.borrow().is_empty());
 }
 

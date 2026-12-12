@@ -1,5 +1,6 @@
 //! Runs a child process and reads its stdout under a byte cap.
 
+use std::io::Write as _;
 use std::process::{Command, ExitStatus, Stdio};
 
 use anyhow::{Context, Result, ensure};
@@ -16,17 +17,56 @@ pub fn stdout_capped(command: &mut Command, what: &str, cap: u64) -> Result<Vec<
 
 /// [`stdout_capped`], returning the exit status instead of failing on an unsuccessful one.
 pub fn output_capped(command: &mut Command, what: &str, cap: u64) -> Result<(ExitStatus, Vec<u8>)> {
+    run_capped(command, None, what, cap)
+}
+
+/// [`stdout_capped`], with `input` written to the child's stdin and stdin closed after it.
+pub fn stdout_capped_with_input(
+    command: &mut Command,
+    input: &[u8],
+    what: &str,
+    cap: u64,
+) -> Result<Vec<u8>> {
+    let (status, out) = run_capped(command, Some(input), what, cap)?;
+    ensure!(status.success(), "{what} failed: {status}");
+    Ok(out)
+}
+
+/// Runs `command` with `input` on its stdin, or none, and reads its stdout under `cap`.
+fn run_capped(
+    command: &mut Command,
+    input: Option<&[u8]>,
+    what: &str,
+    cap: u64,
+) -> Result<(ExitStatus, Vec<u8>)> {
+    let stdin = if input.is_some() {
+        Stdio::piped()
+    } else {
+        Stdio::null()
+    };
     let mut child = command
-        .stdin(Stdio::null())
+        .stdin(stdin)
         .stdout(Stdio::piped())
         .spawn()
         .with_context(|| format!("starting {what}"))?;
+    let writer = child.stdin.take();
     let stdout = child.stdout.take().context("stdout is piped")?;
-    let out = match read_capped("process output", stdout, cap) {
+    let (written, out) = std::thread::scope(|scope| {
+        let written = scope.spawn(move || match (writer, input) {
+            (Some(mut writer), Some(input)) => writer.write_all(input),
+            _ => Ok(()),
+        });
+        let out = read_capped("process output", stdout, cap);
+        if out.is_err() {
+            // The read already failed; the child is only being cleaned up, which also ends
+            // a write blocked on its stdin.
+            let _ = child.kill();
+        }
+        (written.join(), out)
+    });
+    let out = match out {
         Ok(out) => out,
         Err(err) => {
-            // The read already failed; the child is only being cleaned up.
-            let _ = child.kill();
             let _ = child.wait();
             return Err(err).with_context(|| format!("reading the output of {what}"));
         }
@@ -34,7 +74,11 @@ pub fn output_capped(command: &mut Command, what: &str, cap: u64) -> Result<(Exi
     let status = child
         .wait()
         .with_context(|| format!("waiting for {what}"))?;
-    Ok((status, out))
+    match written {
+        Ok(Ok(())) => Ok((status, out)),
+        Ok(Err(err)) => Err(err).with_context(|| format!("writing the input of {what}")),
+        Err(_) => anyhow::bail!("writing the input of {what} panicked"),
+    }
 }
 
 #[cfg(test)]
@@ -45,6 +89,16 @@ mod tests {
         let mut command = Command::new("sh");
         command.args(["-c", script]);
         command
+    }
+
+    #[test]
+    fn stdout_capped_with_input_feeds_the_child_its_stdin() {
+        let input = vec![b'x'; 1 << 20];
+        let out = stdout_capped_with_input(&mut sh("wc -c"), &input, "wc", 64).unwrap();
+        assert_eq!(String::from_utf8(out).unwrap().trim(), "1048576");
+        let err = stdout_capped_with_input(&mut sh("cat"), &input, "cat", 16).unwrap_err();
+        assert!(format!("{err:#}").contains("over the cap of 16"), "{err:#}");
+        assert!(stdout_capped_with_input(&mut sh("cat >/dev/null; exit 3"), b"x", "f", 8).is_err());
     }
 
     #[test]
