@@ -6,7 +6,9 @@
 -- to 38646 only; "Titan" is a Warrior ascendancy whose start 32534 is next to 29323 (Armour),
 -- which is next to 24807 (Stone Skin). conditionEnemyExitedPresenceRecently is defined twice in
 -- PoB's config options. The Deadeye variant node 42416 is next to 61461, which is next to the
--- Deadeye start; its options are 59542 (Far Shot, the first) and 41875 (Point Blank).
+-- Deadeye start; its options are 59542 (Far Shot, the first) and 41875 (Point Blank). The Master
+-- at Arms variant node 635 is next to 42459, which is next to its start; 635's first option is
+-- 19007, and 52449, next to 635, requires 635 with 19007.
 
 require("boot")
 local before = {}
@@ -232,6 +234,10 @@ local rejected = {
 	{ "a variant effect the node does not have", function(f) deadeye(f) f.tree.variants = { { node = 42416, effect = 1 } } end, "tree node 42416 has no variant 1" },
 	{ "a variant of an unallocated node", function(f) f.tree.variants = { { node = 42416, effect = 41875 } } end, "variant node 42416 is not allocated" },
 	{ "two variants of one node", function(f) deadeye(f) f.tree.variants = { { node = 42416, effect = 41875 }, { node = 42416, effect = 59542 } } end, "tree node 42416 has more than one variant" },
+	{ "a variant that hides a listed node", function(f)
+		f.character = { class = "Duelist", ascendancy = "Master at Arms", level = 50 }
+		f.tree = { nodes = { 42459, 635, 52449 }, variants = { { node = 635, effect = 20051 } } }
+	end, "a listed tree node is not allocated" },
 	{ "two main skills", function(f) f.skills = { { paste = "Spark 20/0  1", main = true }, { paste = "Fireball 20/0  1", main = true } } end, "more than one skill is main" },
 }
 for _, case in ipairs(rejected) do
