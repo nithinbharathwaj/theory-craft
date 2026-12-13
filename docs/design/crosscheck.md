@@ -429,8 +429,8 @@ skill_id = "FireballPlayer"
   `"OffHand"`, a hand table the main skill fills, with `MainHand` first when both are listed. The
   harness ignores the field; it is part of the input hash like every other field.
 - `scenario.lua` builds the scenario through PoB's own API, in this order, after `newBuild()`:
-  class, ascendancy, level, tree nodes (in the listed order), config, items, skills. Anything
-  PoB does not recognise is an error, never a silent skip:
+  class, ascendancy, level, tree nodes (in the listed order), tree variants, config, items,
+  skills. Anything PoB does not recognise is an error, never a silent skip:
   - an unknown class, ascendancy, node, config option or gem;
   - a config value its PoB control cannot hold: a `check` takes a boolean, a `list` one of its
     values, a `text` a string, a `count` a non-negative integer, an `integer` or
@@ -451,6 +451,16 @@ skill_id = "FireballPlayer"
   before it is saved, so only the saved XML has them. The load then prunes every one that has no
   path to a start node (`PassiveSpec:BuildAllDependsAndPaths`), which is what such a fixture
   tests. An unknown or already allocated node is an error.
+- `tree.variants`, optional, picks the option of a multiple-choice variant node:
+  `{ node = <node>, effect = <effect id> }`. Allocation gives a variant node its first option;
+  right after `tree.nodes` are allocated, and before config, `scenario.lua` switches each listed
+  node in order (`PassiveSpec:SwitchVariantNode`), then rebuilds the tree
+  (`BuildAllDependsAndPaths`), as PoB's variant popup does for an allocated node. The save writes
+  each switch as a `VariantOverride`. Afterwards the allocated set must still be exactly the
+  listed nodes plus the start nodes. These are errors: an unknown node, a node that is not
+  allocated, a node listed twice, and a node or effect that `SwitchVariantNode` rejects. A
+  requirement node of a non-default option goes in `tree.raw`, since nothing can path to it
+  before the switch.
 
 ### 4.1 JSON form, input hash and inventory
 
@@ -1331,11 +1341,15 @@ Its known limits:
   link, how often such a tag passes, and the run fails below 30. The generator keeps tag
   evaluation finite: a mod named `Condition:<v>` or `Multiplier:<v>` only reads lower-ranked vars.
 - **Errors.** PoB raises one known error: a mod without a `source` under a `cfg.source` filter
-  crashes every query except a `ModDB`'s `Sum`, which guards `mod.source`
-  (`attempt to index field 'source' (a nil value)`). Only a case that adds such a mod and filters on
-  `cfg.source` with that message is drawn again from the next seed, at most 2% of cases; any other
-  error fails the run, so no record contains an error. Rust must fail closed on that input: such a
-  query returns an error, never a value.
+  crashes every query, with two exceptions that return a value: a `ModDB`'s `Sum`, which guards
+  `mod.source`, and a `ModDB`'s `Flag` (so `GetCondition` through it) when
+  `cfg.ignoreSourceInCheckConditions` is set, which skips the source check. `Tabulate` and `Max`
+  raise it through `modLib.getSourceType` (`Modifier is missing its source.`); the other queries
+  index the nil source (`attempt to index field 'source' (a nil value)`). Only a case that adds such
+  a mod and filters on `cfg.source` with one of those messages is drawn again from the next seed, at
+  most 2% of cases; any other error fails the run, so no record contains an error. Rust must fail
+  closed on every query that crashes: it returns an error, never a value. The two exceptions return
+  PoB's value.
 - **Targeted fixtures** (`moddb_targeted.jsonl`, ids `moddbt#<group>-NNN`) cover:
   - OVERRIDE precedence;
   - ReplaceMod falling back to the parent;

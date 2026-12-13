@@ -207,7 +207,7 @@ pub fn resolve<'d>(
     let saves_variant_node = saved.iter().any(|AllocatedNode { node, .. }| {
         matches!(node.options, NodeOptions::Variants(_)) || node.variant_requirement.is_some()
     });
-    if spec.variant_overrides || saves_variant_node {
+    if !spec.variant_overrides.is_empty() || saves_variant_node {
         load.unsupported.push("tree.variant");
     }
     let by_id: BTreeMap<u32, AllocatedNode<'d>> = nodes
