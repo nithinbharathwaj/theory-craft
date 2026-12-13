@@ -168,6 +168,22 @@ local record, err = l0.run(crash)
 check("source crash fails", record == nil)
 check("source crash is redrawable", l0.redrawable(err, crash), err)
 
+-- Tabulate reports the same crash through modLib.getSourceType, with its own message.
+local tabulate_crash = world({
+	New("db", mod("Damage", "MORE", 10, nil)),
+	Q("db", "Tabulate", { "Damage" }, { type = "MORE", cfg = { source = "Tree" } }),
+})
+record, err = l0.run(tabulate_crash)
+check("tabulate source crash fails", record == nil)
+check("tabulate source crash is redrawable", l0.redrawable(err, tabulate_crash), err)
+
+-- An empty source is a source: getSourceType filters it out without an error.
+record, err = l0.run(world({
+	New("db", mod("Damage", "MORE", 10, "")),
+	Q("db", "Tabulate", { "Damage" }, { type = "MORE", cfg = { source = "Tree" } }),
+}))
+check("tabulate with an empty source runs", record ~= nil, err)
+
 -- Any other error must fail the run, even with the same message, when the case cannot crash so.
 local planted = world({ Q("nowhere", "Sum", { "Life" }, { type = "BASE" }) })
 record, err = l0.run(planted)
@@ -175,6 +191,8 @@ check("planted error fails", record == nil)
 check("planted error is not redrawable", not l0.redrawable(err, planted), err)
 check("a source message without a source-less mod is not redrawable",
 	not l0.redrawable("x: attempt to index field 'source' (a nil value)", planted))
+check("a getSourceType message without a source-less mod is not redrawable",
+	not l0.redrawable("x: Modifier is missing its source.", planted))
 
 -- Summary ---------------------------------------------------------------------------------------
 
