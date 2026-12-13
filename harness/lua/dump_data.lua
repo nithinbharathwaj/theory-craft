@@ -26,6 +26,7 @@
 require("boot")
 local canon = require("lib.canon")
 local emit = require("lib.emit")
+local latest = require("lib.latest_tree")
 local pob_value = require("lib.pob_value")
 
 local plain, sorted_keys = pob_value.plain, pob_value.sorted_keys
@@ -33,8 +34,7 @@ local plain, sorted_keys = pob_value.plain, pob_value.sorted_keys
 local OUT = ".cache/harness/dump_data/"
 -- Spec: crosscheck.md §2. Half the 64 MiB per-file cap, so a part never nears it.
 local PART_BYTES = 32 * 1024 * 1024
--- harness/pob.lock.toml `tree_version`.
-local TREE_VERSION = "0_5"
+local TREE_VERSION, tree = latest.version, latest.tree
 
 -- Where the mods are in a node line; `*` matches any one key (crosscheck.md §3.2 encoded).
 local NODE_MOD_PATHS = {
@@ -95,10 +95,6 @@ end
 local function write_json(name, value)
 	write(name, canon.encode(value) .. "\n", 1)
 end
-
-assert(latestTreeVersion == TREE_VERSION, "dump_data: latest tree is " .. tostring(latestTreeVersion))
-local tree = main.tree[TREE_VERSION]
-assert(tree, "dump_data: tree " .. TREE_VERSION .. " is not loaded")
 
 -- The tree exactly as PoB read it, before PassiveTree added its own fields to the same tables.
 -- Behaviour reference: Classes/PassiveTree.lua PassiveTreeClass:PassiveTree @ 0ed218c5 (tree.lua load)

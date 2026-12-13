@@ -1,14 +1,16 @@
 //! The input directory mounted read-only at `/in`. It lives under the repository's
 //! `.cache/staged`, so it is reachable by the container user, and path arguments are copied
-//! into it from `tests/crosscheck/fixtures`. Output files are staged next to it before they
+//! into it from `tests/crosscheck/fixtures`; every script run also gets the pin of
+//! `harness/pob.lock.toml` as `/in/pob.json`. Output files are staged next to it before they
 //! move into place.
 
 use std::fs::{self, File, OpenOptions};
-use std::io::{self, Read};
+use std::io::{self, Read, Write};
 use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result, ensure};
+use tc_core::canon;
 
 use super::container::with_staged;
 use super::scripts::Arg;
@@ -112,6 +114,25 @@ impl StagedInput {
         let json = meta_json(root, name, schema)?;
         let path = Path::new("meta").join(name).with_extension("json");
         write_staged(self.path(), &path, &mut json.as_bytes()).map(drop)
+    }
+}
+
+/// The staged pin, `/in/pob.json`, relative to the staged directory.
+const PIN: &str = "pob.json";
+
+impl StagedInput {
+    /// Stages the pin of `lock` at `/in/pob.json` as the goldens record it (§5.1), for scripts to
+    /// check what they read against it. An input already staged under that name is an error.
+    pub(crate) fn stage_pin(&self, lock: &PobLock) -> Result<()> {
+        let dest = self.path().join(PIN);
+        let mut file = OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .custom_flags(libc::O_NOFOLLOW)
+            .open(&dest)
+            .with_context(|| format!("staging the pin at /in/{PIN}"))?;
+        file.write_all(canon::encode(&fixture::pin(lock)).as_bytes())
+            .with_context(|| format!("staging the pin at /in/{PIN}"))
     }
 }
 
@@ -273,6 +294,24 @@ mod tests {
         );
         let missing = Arg::Fixture("L4/missing.toml".into());
         assert!(staged.stage(&repo, &lock, missing).is_err());
+    }
+
+    #[test]
+    fn stage_pin_writes_the_lock_pin_once() {
+        let repo = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+        let lock = PobLock::load(&repo).unwrap();
+        let cache = TempDir::new().unwrap();
+        let staged = StagedInput::create(cache.path()).unwrap();
+        staged.stage_pin(&lock).unwrap();
+        let text = fs::read_to_string(staged.path().join("pob.json")).unwrap();
+        assert_eq!(text, canon::encode(&fixture::pin(&lock)));
+        let pin: serde_json::Value = serde_json::from_str(&text).unwrap();
+        assert_eq!(pin["tree_version"], lock.tree_version.as_str());
+        assert!(staged.stage_pin(&lock).is_err());
+        assert_eq!(
+            fs::read_to_string(staged.path().join("pob.json")).unwrap(),
+            text
+        );
     }
 
     #[test]

@@ -59,6 +59,7 @@ pub fn run(root: &Path, script: &str, args: &[&str]) -> Result<()> {
     for input in entry.meta() {
         staged.stage_meta(root, &input.file, &input.schema)?;
     }
+    staged.stage_pin(&lock)?;
     let invocation = Invocation::Script {
         kind: entry.kind,
         name: script,

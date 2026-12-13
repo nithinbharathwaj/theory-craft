@@ -133,6 +133,10 @@ docker create --rm --name tc-harness-<pid>-<nanos> --label tc-harness.owner=<pid
   `tc-harness` containers whose owner process is gone.
 - `--mount … readonly` fails if a source is missing, where `-v` would create it.
 - `--init` makes PID 1 an init process that forwards signals and reaps children.
+- Every run stages the lock's pin (the object goldens record as `pob`, §5.1: `commit`, `image`,
+  `harness_version`, `tree_version`) at `/in/pob.json`. The name is reserved: an input staged
+  there fails the run. `harness/lua/lib/latest_tree.lua` fails a script whose PoB latest tree
+  differs from the pinned `tree_version`.
 
 **Batch** (`kind = "batch"`): common part, then
 `-w /pob/src <image> timeout -s KILL <limit> luajit /harness/lua/<script>.lua <arg>…`. stdin is
@@ -1368,7 +1372,7 @@ Its known limits:
 array of canonical mods (§3.3), `[]` for an empty list, and `null` stands for PoB's `nil`.
 
 - **L1 corpus.** `tree` lines are every string `PassiveTreeClass:ProcessStats` passes to
-  `modLib.parseMod` for the tree `0_5` nodes and their options: each stat line after the split at
+  `modLib.parseMod` for the nodes of PoB's latest tree (which must equal the lock's `tree_version`) and their options: each stat line after the split at
   newlines, and each combination with the following lines that PoB tries, failed ones included.
   `fixture` lines are the non-blank custom-mod lines of the active L4 fixtures, stripped as
   `ConfigTab` strips them (a blank line is left out: `parseMod("")` gives no mods); the script takes the fixture set `L4` (§2). `origin` lists the line's
