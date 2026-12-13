@@ -64,15 +64,21 @@ fn slices() -> Vec<Slice> {
 }
 
 /// The records of fixture `id`, answered by `evaluator` and scored as the gate scores them: an
-/// answer that fails scores every applicable record `ERROR`.
-fn records(evaluator: &mut Evaluator, id: &str, slices: &[Slice], policy: Policy<'_>) -> Records {
+/// answer that fails scores every applicable record `ERROR`, and its reason is returned with them.
+fn records(
+    evaluator: &mut Evaluator,
+    id: &str,
+    slices: &[Slice],
+    policy: Policy<'_>,
+) -> (Records, Option<&'static str>) {
     let build = format!("{GOLDEN}/{id}/build.xml");
-    let answer = evaluator.answer(&repo(), &build, Some(&data_dir())).ok();
+    let answer = evaluator.answer(&repo(), &build, Some(&data_dir()));
     let read = |file: &str| fs::read(repo().join(format!("{GOLDEN}/{id}/{file}"))).unwrap();
     let golden = Golden::parse(&read("golden.json"), &read("mods.json")).unwrap();
     let item: ItemId = id.parse().unwrap();
     let applicability = Applicability::of(&item, slices).unwrap();
-    score(&item, &applicability, &golden, answer.as_ref(), policy).unwrap()
+    let records = score(&item, &applicability, &golden, answer.as_ref().ok(), policy).unwrap();
+    (records, answer.err())
 }
 
 /// The committed baseline files, by path under [`BASELINE`].
@@ -113,9 +119,14 @@ fn l4_oracle_every_active_fixture_passes_and_matches_the_baseline() {
     let fixtures = active_fixtures();
     assert!(fixtures.len() > 50, "{} active fixtures", fixtures.len());
     let mut all = Records::default();
+    let mut errors = Vec::new();
     for id in &fixtures {
-        for (key, status) in records(&mut evaluator, id, &slices, policy).iter() {
+        let (records, error) = records(&mut evaluator, id, &slices, policy);
+        for (key, status) in records.iter() {
             all.insert(key.clone(), status).unwrap();
+        }
+        if let Some(reason) = error {
+            errors.push((id.as_str(), reason));
         }
     }
     assert!(all.len() > 1000, "{} records", all.len());
@@ -132,7 +143,10 @@ fn l4_oracle_every_active_fixture_passes_and_matches_the_baseline() {
         .filter(|(_, status)| *status != Status::Pass)
         .map(|(key, status)| format!("{}\t{}\t{status}", key.item, key.assertion))
         .collect();
-    assert!(failures.is_empty(), "{failures:#?}");
+    assert!(
+        failures.is_empty() && errors.is_empty(),
+        "{failures:#?}\nanswer errors: {errors:#?}"
+    );
     assert!(
         committed_baseline() == expected,
         "the baseline is stale; run with TC_UPDATE_BASELINE=1"
