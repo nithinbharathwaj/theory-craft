@@ -47,6 +47,19 @@
               "weapon_set": { "enum": [0, 1, 2] }
             }
           }
+        },
+        "variants": {
+          "description": "The option each listed multiple-choice variant node takes, by its effect id, applied after `nodes` (§4).",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["node", "effect"],
+            "properties": {
+              "node": { "type": "integer", "minimum": 0, "maximum": 9007199254740992 },
+              "effect": { "type": "integer", "minimum": 0, "maximum": 9007199254740992 }
+            }
+          }
         }
       }
     },
