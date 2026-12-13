@@ -108,6 +108,33 @@ local function allocate(nodes)
 	check_allocated(spec, nodes)
 end
 
+-- Spec: crosscheck.md §4. Each entry gives an allocated variant node another option, as PoB's
+-- variant popup does for an allocated node; `AllocNode` gave the node its first option. The
+-- allocated set must still be exactly the listed nodes plus the start nodes.
+-- Behaviour reference: Classes/TreeTab.lua TreeTabClass:ModifyVariantPopup and
+-- Classes/PassiveSpec.lua PassiveSpecClass:SwitchVariantNode @ 868135ae
+local function switch_variants(variants, listed)
+	local spec = build.spec
+	local seen = {}
+	for _, entry in ipairs(variants or {}) do
+		local node = spec.nodes[entry.node]
+		if not node then
+			error(format("unknown tree node %d", entry.node))
+		elseif seen[entry.node] then
+			error(format("tree node %d has more than one variant", entry.node))
+		elseif not node.alloc then
+			error(format("variant node %d is not allocated", entry.node))
+		elseif not spec:SwitchVariantNode(entry.node, entry.effect) then
+			error(format("tree node %d has no variant %d", entry.node, entry.effect))
+		end
+		seen[entry.node] = true
+		spec:BuildAllDependsAndPaths()
+		spec:AddUndoState()
+		build.buildFlag = true
+	end
+	check_allocated(spec, listed)
+end
+
 local function check_config_value(name, value)
 	local varData = config_vars[name]
 	if varData == nil then
@@ -259,6 +286,7 @@ function scenario.build(fixture)
 	select_class(fixture.character.class, fixture.character.ascendancy)
 	set_level(fixture.character.level)
 	allocate(fixture.tree.nodes)
+	switch_variants(fixture.tree.variants, fixture.tree.nodes)
 	configure(fixture.config)
 	add_items(fixture.items)
 	local pasted, main = paste_skills(fixture.skills)

@@ -5,7 +5,8 @@
 -- At the pin: node 38646 (+20 to Armour) is next to the Warrior start 47175 and node 1913 is next
 -- to 38646 only; "Titan" is a Warrior ascendancy whose start 32534 is next to 29323 (Armour),
 -- which is next to 24807 (Stone Skin). conditionEnemyExitedPresenceRecently is defined twice in
--- PoB's config options.
+-- PoB's config options. The Deadeye variant node 42416 is next to 61461, which is next to the
+-- Deadeye start; its options are 59542 (Far Shot, the first) and 41875 (Point Blank).
 
 require("boot")
 local before = {}
@@ -187,6 +188,25 @@ check("raw tree nodes reach the saved XML and the load prunes the unconnected", 
 	and allocated() == "38646,47175" and build.spec.nodes[38646].allocMode == 1,
 	loaded and ("allocated " .. allocated()) or ("raised " .. tostring(xml)))
 
+-- A Ranger Deadeye with 42416 switched to Point Blank.
+local function deadeye(f)
+	f.character = { class = "Ranger", ascendancy = "Deadeye", level = 50 }
+	f.tree.nodes = { 61461, 42416 }
+end
+
+run = run + 1
+local switched, saved = pcall(scenario.build_loaded, fixture(function(f)
+	deadeye(f)
+	f.id = "variant"
+	f.tree.variants = { { node = 42416, effect = 41875 } }
+end))
+local point_blank = switched and build.spec.nodes[42416]
+check("a variant reaches the saved XML and the loaded node takes its option", point_blank
+	and tostring(saved):find('<VariantOverride [^>]*nodeId="42416"') and tostring(saved):find('<VariantOverride [^>]*effectId="41875"')
+	and point_blank.alloc and build.spec.hashOverrides[42416].variantEffectId == 41875
+	and tostring(point_blank.sd[1]):find("20% more Hit damage", 1, true),
+	switched and ("node 42416 has " .. tostring(point_blank.sd[1])) or ("raised " .. tostring(saved)))
+
 local rejected = {
 	{ "an unknown class", function(f) f.character.class = "Bard" end, 'unknown class "Bard"' },
 	{ "an ascendancy of another class", function(f) f.character.ascendancy = "Stormweaver" end, 'Warrior has no ascendancy "Stormweaver"' },
@@ -208,6 +228,10 @@ local rejected = {
 	{ "a jewel", function(f) f.items = { { raw = "Rarity: NORMAL\nRuby" } } end, "item 1 is a jewel; fixture-l4.v1 takes no jewels" },
 	{ "a paste without a gem line", function(f) f.skills = { { paste = "not a gem" } } end, "skill 1: PoB read no gem" },
 	{ "an unknown gem", function(f) f.skills = { { paste = "No Such Gem 20/0  1" } } end, 'skill 1: unknown gem "No Such Gem"' },
+	{ "a variant of a node that has none", function(f) f.tree = { nodes = { 38646 }, variants = { { node = 38646, effect = 41875 } } } end, "tree node 38646 has no variant 41875" },
+	{ "a variant effect the node does not have", function(f) deadeye(f) f.tree.variants = { { node = 42416, effect = 1 } } end, "tree node 42416 has no variant 1" },
+	{ "a variant of an unallocated node", function(f) f.tree.variants = { { node = 42416, effect = 41875 } } end, "variant node 42416 is not allocated" },
+	{ "two variants of one node", function(f) deadeye(f) f.tree.variants = { { node = 42416, effect = 41875 }, { node = 42416, effect = 59542 } } end, "tree node 42416 has more than one variant" },
 	{ "two main skills", function(f) f.skills = { { paste = "Spark 20/0  1", main = true }, { paste = "Fireball 20/0  1", main = true } } end, "more than one skill is main" },
 }
 for _, case in ipairs(rejected) do
