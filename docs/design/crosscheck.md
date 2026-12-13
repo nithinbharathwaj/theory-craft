@@ -1697,8 +1697,10 @@ item's applicable records (from its slice, so never from the candidate's output)
 - **Same-id input change.** A fixture whose id is unchanged but whose input sha256 changed is an
   inventory change. Its `regression` record uses the BASE input; its `proposed` record uses the new
   input. Both are reported.
-- **Approvals are independent.** An inventory approval covers inventory changes only. It never
-  approves a regression in the `regression` run; that always needs a regression approval as well.
+- **Approvals are independent.** An inventory approval covers inventory changes, scope changes,
+  protected-path changes (§14.3) and a pin bump's paths outside its scope (below), and nothing
+  else. It never approves a regression in the `regression` run; that always needs a regression
+  approval as well.
   The gate passes only when the baseline is not stale, an inventory approval is present if there
   are inventory changes, and a regression approval for the current regression set hash is present
   if there are regressions.
