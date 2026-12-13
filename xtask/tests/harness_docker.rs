@@ -14,6 +14,7 @@ use std::time::Duration;
 use anyhow::{Context, Result};
 use serde_json::Value;
 use xtask::crosscheck::repro::compare;
+use xtask::pob::PobLock;
 
 fn xtask(args: &[&str], stdin: &str, env: &[(&str, &str)]) -> Result<(Output, u32)> {
     let mut child = Command::new(env!("CARGO_BIN_EXE_xtask"))
@@ -84,7 +85,8 @@ fn batch_hello_writes_json() -> Result<()> {
     let dir = emitted("hello", &[], &["hello.json"])?;
     let value: serde_json::Value = serde_json::from_slice(&fs::read(dir.join("hello.json"))?)?;
     assert_eq!(value["ok"], true);
-    assert_eq!(value["tree_version"], "0_5");
+    let lock = PobLock::load(&repo_root()?)?;
+    assert_eq!(value["tree_version"], lock.tree_version.as_str());
     Ok(())
 }
 
