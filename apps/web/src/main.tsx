@@ -38,17 +38,19 @@ async function fetchJson(url: URL): Promise<unknown> {
   return body;
 }
 
-const art = createArtStore({ built: __CLASS_ART_DIRS__, fetchJson, saveData: saveDataOn() });
+const art = createArtStore({
+  directory: __CLASS_ART_DIR__,
+  fetchJson,
+  saveData: saveDataOn(),
+});
 const syncGameArt = () => {
   art.getState().setEnabled(preferences.store.getState().gameArt !== false);
 };
 syncGameArt();
 preferences.store.subscribe(syncGameArt);
+void art.getState().load();
 
 const store = createBuildStore({ engine: createEngineClient({ spawn: spawnBrowserWorker }) });
-store.subscribe(({ engineInfo }) => {
-  if (engineInfo !== undefined) void art.getState().load(engineInfo.pobCommit);
-});
 store.getState().startEngine().catch(reportError);
 
 createRoot(root).render(

@@ -2,56 +2,50 @@ import { type ReactNode, createContext, useContext } from "react";
 import { type StoreApi, createStore, useStore } from "zustand";
 
 import { dataUrl } from "../../engine/dataUrl.ts";
-import {
-  ArtManifestSchema,
-  type ClassArt,
-  artDirectory,
-  createClassArt,
-  manifestPath,
-} from "./manifest.ts";
+import { ArtManifestSchema, type ClassArt, createClassArt, manifestPath } from "./manifest.ts";
 
 export interface ArtState {
   readonly loaded: ClassArt | undefined;
   readonly enabled: boolean;
   readonly saveData: boolean;
   readonly failed: ReadonlySet<string>;
-  readonly load: (pobCommit: string) => Promise<void>;
+  readonly load: () => Promise<void>;
   readonly setEnabled: (enabled: boolean) => void;
   readonly markFailed: (src: string) => void;
 }
 
 export interface ArtStoreDeps {
-  readonly built: readonly string[];
+  /** The built art directory of the art pin, `pob-<sha8>`, or `null` when no art was built. */
+  readonly directory: string | null;
   readonly fetchJson: (url: URL) => Promise<unknown>;
   readonly saveData?: boolean;
   readonly base?: string;
 }
 
 export function createArtStore({
-  built,
+  directory,
   fetchJson,
   saveData = false,
   base,
 }: ArtStoreDeps): StoreApi<ArtState> {
-  let requested: string | undefined;
+  let requested = false;
   return createStore<ArtState>()((set) => ({
     loaded: undefined,
     enabled: true,
     saveData,
     failed: new Set(),
-    load: async (pobCommit) => {
-      const directory = artDirectory(pobCommit);
-      if (requested === directory || !built.includes(directory)) return;
-      requested = directory;
+    load: async () => {
+      if (directory === null || requested) return;
+      requested = true;
       let body: unknown;
       try {
-        body = await fetchJson(dataUrl(manifestPath(pobCommit), base));
+        body = await fetchJson(dataUrl(manifestPath(directory), base));
       } catch {
         return;
       }
       const parsed = ArtManifestSchema.safeParse(body);
       if (!parsed.success || `pob-${parsed.data.pob}` !== directory) return;
-      if (requested === directory) set({ loaded: createClassArt(parsed.data, base) });
+      set({ loaded: createClassArt(parsed.data, base) });
     },
     setEnabled: (enabled) => {
       set({ enabled });
@@ -63,7 +57,7 @@ export function createArtStore({
 }
 
 const FALLBACK = createArtStore({
-  built: [],
+  directory: null,
   fetchJson: () => Promise.reject(new Error("no class art")),
 });
 
