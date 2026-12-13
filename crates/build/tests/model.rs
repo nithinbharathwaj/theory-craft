@@ -162,6 +162,24 @@ fn from_xml_spec_errors() {
 }
 
 #[test]
+fn from_xml_reads_active_and_inactive_specs_on_trees_0_5_and_1_0() {
+    for (version, want) in [("0_5", TreeVersion::V0_5), ("1_0", TreeVersion::V1_0)] {
+        let spec = format!(
+            r#"<Spec treeVersion="{version}" classInternalId="1" ascendancyInternalId="" nodes=""/>"#
+        );
+        let build = with_tree(&format!("{spec}{spec}"), "").unwrap();
+        assert_eq!(build.passive_spec.tree_version, want, "{version}");
+        assert_eq!(want.as_str(), version);
+        let inactive: Vec<_> = build
+            .inactive_spec_classes
+            .iter()
+            .map(|c| c.tree_version.as_str())
+            .collect();
+        assert_eq!(inactive, [version]);
+    }
+}
+
+#[test]
 fn from_xml_build_errors() {
     let tree = format!("<Tree>{SPEC}</Tree>");
     let cases = [

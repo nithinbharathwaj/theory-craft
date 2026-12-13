@@ -8,19 +8,22 @@
 
 mod common;
 
+use std::collections::BTreeMap;
+
 use tc_build::Build;
 use tc_core::budget::{BudgetLimits, Counter};
 use tc_core::canon::{self, CanonKey, CanonValue};
 use tc_core::model::ActorLink;
 use tc_core::model::{Modifier, VarId};
 use tc_core::{ModSource, ParseResult, RequestBudget};
+use tc_data::{FileName, GameData};
 use tc_engine::setup::{SetupStages, new_state, resolve};
 use tc_engine::{
     ActorRef, CalcError, CheckpointId, DiagnosticKind, Envs, LineOrigin, LineProblem, PassEnv,
     PassKind, Schedule, ScheduleProblem, Scope, State,
 };
 
-use common::{DATA, WITCH, Xml};
+use common::{DATA, WITCH, Xml, data_with};
 
 /// Runs setup on `build` within `limits`, and gives the envs.
 fn run(build: &Build, limits: BudgetLimits) -> Result<Envs, CalcError> {
@@ -33,11 +36,21 @@ fn run_with(
     limits: BudgetLimits,
     source: &dyn ModSource,
 ) -> Result<Envs, CalcError> {
+    run_on(build, limits, &DATA, source)
+}
+
+/// Runs setup on `build` against `data` within `limits`, parsing with `source`.
+fn run_on(
+    build: &Build,
+    limits: BudgetLimits,
+    data: &GameData,
+    source: &dyn ModSource,
+) -> Result<Envs, CalcError> {
     let mut budget = RequestBudget::new(limits);
-    let setup = resolve(build, &DATA, &mut budget)?;
-    let stages = SetupStages::new(build, &DATA, &setup, source);
+    let setup = resolve(build, data, &mut budget)?;
+    let stages = SetupStages::new(build, data, &setup, source);
     let schedule = stages.schedule(&mut budget)?;
-    let mut envs = Envs::new(new_state(&DATA, &mut budget)?);
+    let mut envs = Envs::new(new_state(data, &mut budget)?);
     schedule.run(&mut envs, &mut budget)?;
     Ok(envs)
 }
@@ -189,6 +202,90 @@ fn setup_resist_penalty_takes_the_saved_input() {
         assert!(fire.starts_with(&want), "{input}: {fire}");
         assert_eq!(unsupported(state), Vec::<&str>::new(), "{input}");
     }
+}
+
+/// The base `ActiveTrapLimit` and `ActiveMineLimit` mods after setup against `data`.
+fn trap_and_mine_limits(data: &GameData) -> [String; 2] {
+    let build = witch("", "");
+    let envs = run_on(&build, BudgetLimits::default(), data, data.oracle()).unwrap();
+    let state = envs.get(PassEnv::Main);
+    ["ActiveTrapLimit", "ActiveMineLimit"].map(|name| player_mods(state, name).unwrap())
+}
+
+/// The committed data with the character constants changed by `edit`.
+fn with_character_constants(edit: impl FnOnce(&mut BTreeMap<CanonKey, CanonValue>)) -> GameData {
+    data_with(FileName::Constants, |record| {
+        let CanonValue::Object(tables) = record else {
+            panic!("{record:?}");
+        };
+        let Some(CanonValue::Object(character)) =
+            tables.get_mut(&CanonKey::Str("characterConstants".into()))
+        else {
+            panic!("{tables:?}");
+        };
+        edit(character);
+    })
+}
+
+#[test]
+fn setup_trap_and_mine_limits_fall_back_as_pob_does_when_the_constants_are_gone() {
+    let limit = |name: &str, value: u32| {
+        format!(
+            r#"[{{"flags":0,"keywordFlags":0,"name":"{name}","source":"Base","type":"BASE","value":{value}}}]"#
+        )
+    };
+    let remove = |character: &mut BTreeMap<CanonKey, CanonValue>| {
+        for key in [
+            "base_number_of_traps_allowed",
+            "base_number_of_remote_mines_allowed",
+        ] {
+            assert!(
+                character.remove(&CanonKey::Str(key.into())).is_some(),
+                "{key}"
+            );
+        }
+    };
+    let gone = with_character_constants(remove);
+    let trap_base = with_character_constants(|character| {
+        remove(character);
+        character.insert(
+            CanonKey::Str("TrapBaseLimit".into()),
+            CanonValue::Number(5.0),
+        );
+    });
+    for (case, data, trap, mine) in [
+        ("committed data", &*DATA, 15, 15),
+        ("both constants gone, as in PoE2 1.0", &gone, 0, 0),
+        ("TrapBaseLimit a character constant", &trap_base, 5, 0),
+    ] {
+        let want = [
+            limit("ActiveTrapLimit", trap),
+            limit("ActiveMineLimit", mine),
+        ];
+        assert_eq!(trap_and_mine_limits(data), want, "{case}");
+    }
+}
+
+#[test]
+fn setup_with_a_trap_limit_constant_that_is_not_a_number_is_missing_data() {
+    let data = with_character_constants(|character| {
+        character.insert(
+            CanonKey::Str("base_number_of_traps_allowed".into()),
+            CanonValue::Str("x".into()),
+        );
+    });
+    let build = witch("", "");
+    let err = run_on(&build, BudgetLimits::default(), &data, data.oracle()).unwrap_err();
+    assert!(
+        matches!(
+            err,
+            CalcError::MissingData {
+                table: "characterConstants",
+                key: "base_number_of_traps_allowed"
+            }
+        ),
+        "{err:?}"
+    );
 }
 
 #[test]

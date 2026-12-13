@@ -10,7 +10,8 @@ use std::sync::LazyLock;
 
 use tc_build::{Build, Limits};
 use tc_core::RequestBudget;
-use tc_data::{GameData, Manifest};
+use tc_core::canon::{self, CanonValue};
+use tc_data::{FileEntry, FileName, GameData, Manifest};
 
 /// The committed data directory, loaded once.
 pub static DATA: LazyLock<GameData> = LazyLock::new(|| {
@@ -39,6 +40,32 @@ pub fn data_dir() -> PathBuf {
                 .starts_with("pob-")
         })
         .unwrap()
+}
+
+/// The committed data, with the one record of the file `name` changed by `edit`.
+pub fn data_with(name: FileName, edit: impl FnOnce(&mut CanonValue)) -> GameData {
+    let dir = data_dir();
+    let manifest = fs::read_to_string(dir.join("manifest.json")).unwrap();
+    let entries = Manifest::parse(manifest.as_bytes()).unwrap().files;
+    let old = entries.iter().find(|entry| entry.name == name).unwrap();
+    let bytes = fs::read(dir.join(&old.path)).unwrap();
+    let mut record = canon::decode(bytes.strip_suffix(b"\n").unwrap()).unwrap();
+    edit(&mut record);
+    let bytes = format!("{}\n", canon::encode(&record)).into_bytes();
+    let new = FileEntry::new(name, &bytes, 1);
+    let manifest = manifest
+        .replacen(&old.path, &new.path, 1)
+        .replacen(&old.sha256, &new.sha256, 1);
+    let mut files: BTreeMap<String, Vec<u8>> = entries
+        .iter()
+        .filter(|entry| entry.name != name)
+        .map(|entry| (entry.path.clone(), fs::read(dir.join(&entry.path)).unwrap()))
+        .collect();
+    files.insert(new.path, bytes);
+    GameData::load(manifest.as_bytes(), |path| {
+        files.get(path).map(Vec::as_slice)
+    })
+    .unwrap()
 }
 
 /// The spec attributes of a level-1 Witch with no ascendancy.
