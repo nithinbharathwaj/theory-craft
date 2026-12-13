@@ -70,6 +70,30 @@ impl Character<'_> {
         }
     }
 
+    /// The base trap limit: the character constant `base_number_of_traps_allowed`, else
+    /// `TrapBaseLimit`, else 0. The data of PoE2 1.0 has neither character constant, so its
+    /// limit is 0.
+    // Behaviour reference: src/Modules/CalcSetup.lua calcs.initEnv § ActiveTrapLimit @ 0ed218c5,
+    // @ d6633d642 (the constant gone, else 0), @ ca83891fd (TrapBaseLimit)
+    fn trap_limit(&self) -> Result<f64, CalcError> {
+        let character = |key| self.tables.optional_constant(CHARACTER, key);
+        Ok(match character("base_number_of_traps_allowed")? {
+            Some(limit) => limit,
+            None => character("TrapBaseLimit")?.unwrap_or(0.0),
+        })
+    }
+
+    /// The base mine limit: the character constant `base_number_of_remote_mines_allowed`, else 0,
+    /// as for the data of PoE2 1.0.
+    // Behaviour reference: src/Modules/CalcSetup.lua calcs.initEnv § ActiveMineLimit @ 0ed218c5,
+    // @ d6633d642 (the constant gone, else 0)
+    fn mine_limit(&self) -> Result<f64, CalcError> {
+        let limit = self
+            .tables
+            .optional_constant(CHARACTER, "base_number_of_remote_mines_allowed")?;
+        Ok(limit.unwrap_or(0.0))
+    }
+
     #[expect(
         clippy::too_many_lines,
         reason = "one row per PoB `NewMod`, in its order"
@@ -145,11 +169,8 @@ impl Character<'_> {
             inc("Speed", 5.0)
                 .flags(ModFlags::CAST)
                 .tag(multiplier("SoulEater").into()),
-            NewMod::base("ActiveTrapLimit", character("base_number_of_traps_allowed")?),
-            NewMod::base(
-                "ActiveMineLimit",
-                character("base_number_of_remote_mines_allowed")?,
-            ),
+            NewMod::base("ActiveTrapLimit", self.trap_limit()?),
+            NewMod::base("ActiveMineLimit", self.mine_limit()?),
             NewMod::base("MineThrowCount", 1.0),
             NewMod::base("TrapThrowCount", 1.0),
             NewMod::base("ActiveBrandLimit", 3.0),

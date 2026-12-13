@@ -222,8 +222,11 @@ impl Level {
     }
 }
 
-/// Every passive tree version PoB2 knows; others make it refuse the build.
-const KNOWN_TREE_VERSIONS: [&str; 5] = ["0_1", "0_2", "0_3", "0_4", "0_5"];
+/// Every passive tree version PoB2 knows; others make it refuse the build. PoB2 knows `1_0`
+/// from 868135ae4 on; with game data of an older tree, a spec on `1_0` is still refused when
+/// the engine resolves it against that data.
+// Behaviour reference: src/GameVersions.lua treeVersionList @ 0ed218c5, @ 868135ae4
+const KNOWN_TREE_VERSIONS: [&str; 6] = ["0_1", "0_2", "0_3", "0_4", "0_5", "1_0"];
 
 /// A passive tree version the model supports.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -231,6 +234,8 @@ const KNOWN_TREE_VERSIONS: [&str; 5] = ["0_1", "0_2", "0_3", "0_4", "0_5"];
 pub enum TreeVersion {
     /// Tree `0_5`.
     V0_5,
+    /// Tree `1_0`, the tree of PoE2 1.0.
+    V1_0,
 }
 
 impl TreeVersion {
@@ -239,6 +244,7 @@ impl TreeVersion {
     pub fn as_str(self) -> &'static str {
         match self {
             Self::V0_5 => "0_5",
+            Self::V1_0 => "1_0",
         }
     }
 }
@@ -254,6 +260,7 @@ impl FromStr for TreeVersion {
     fn from_str(text: &str) -> Result<Self, BuildError> {
         match text {
             "0_5" => Ok(Self::V0_5),
+            "1_0" => Ok(Self::V1_0),
             _ => Err(BuildError::UnsupportedTreeVersion),
         }
     }
