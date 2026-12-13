@@ -2,7 +2,8 @@
 //! 0003 §4).
 
 // Behaviour reference: src/Classes/PassiveSpec.lua Load, SelectClass, SelectAscendClass,
-// SwitchAttributeNode, BuildAllDependsAndPaths § switchable nodes @ 0ed218c5
+// SwitchAttributeNode, BuildAllDependsAndPaths § switchable nodes @ 0ed218c5; Load's final
+// BuildAllDependsAndPaths (line 276) @ 868135ae
 
 use std::collections::BTreeMap;
 use std::mem::size_of;
@@ -138,7 +139,9 @@ impl<'d> Setup<'d> {
     /// `tree.allocate_from_radius` when an allocated ascendancy node lets nodes near keystones be
     /// allocated unconnected, `tree.unlock_constraint` when a pruned node's dependents change the
     /// table's layout mid-iteration. With either, [`pruned`](Self::pruned) and
-    /// [`allocated`](Self::allocated) may differ from PoB's.
+    /// [`allocated`](Self::allocated) may differ from PoB's. `tree.variant` when a saved node is a
+    /// multiple-choice variant node or depends on a variant choice, or the spec saves a variant
+    /// override: the engine models no variant, so such a node's stats and paths may differ.
     #[must_use]
     pub fn unsupported(&self) -> &[&'static str] {
         &self.unsupported
@@ -200,7 +203,10 @@ pub fn resolve<'d>(
     }
     let starts = [Some(&class_start), ascendancy_start.as_ref()];
     let nodes: Vec<&AllocatedNode<'d>> = starts.into_iter().flatten().chain(&saved).collect();
-    let load = Load::replay(data, &nodes, budget)?;
+    let mut load = Load::replay(data, &nodes, budget)?;
+    if spec.variant_overrides || saved.iter().any(|allocated| allocated.node.is_variant) {
+        load.unsupported.push("tree.variant");
+    }
     let by_id: BTreeMap<u32, AllocatedNode<'d>> = nodes
         .iter()
         .map(|allocated| (allocated.node.id.get(), **allocated))
@@ -262,9 +268,10 @@ struct Load {
 impl Load {
     /// Replays the history of the spec's node table on the LuaJIT table model. `Init` allocates
     /// the default class's start node; the load stores nil for every node but the start nodes, in
-    /// ascending id (`ResetNodes`), swaps the start nodes (`SelectClass`, `SelectAscendClass`),
-    /// allocates `nodes` in order and prunes (`BuildAllDependsAndPaths`); `PostLoad` counts the
-    /// notables and prunes again. `initEnv` iterates a copy of the table.
+    /// ascending id (`ResetNodes`), swaps the start nodes (`SelectClass`, `SelectAscendClass`) and
+    /// allocates `nodes` in order. Then [`REBUILDS`] passes of `BuildAllDependsAndPaths` each
+    /// count the allocated notables and prune; the spec keeps the last pass's counts, taken after
+    /// every earlier prune. `initEnv` iterates a copy of the table.
     fn replay(
         data: &GameData,
         nodes: &[&AllocatedNode<'_>],
@@ -303,22 +310,14 @@ impl Load {
         if leaps {
             unsupported.push("tree.allocate_from_radius");
         }
+        let distinct: BTreeMap<u32, &Node> = nodes
+            .iter()
+            .map(|allocated| (allocated.node.id.get(), allocated.node))
+            .collect();
         let mut pruned = Vec::new();
         let mut notables = Notables::default();
-        for pass in 0..2 {
-            if pass == 1 {
-                let kinds = nodes.iter().map(|allocated| allocated.node);
-                let distinct: BTreeMap<u32, &Node> =
-                    kinds.map(|node| (node.id.get(), node)).collect();
-                for node in distinct.values() {
-                    if node.kind == NodeKind::Notable && graph.contains_key(&node.id.get()) {
-                        notables.all = notables.all.saturating_add(1);
-                        if node.apply_to_armour {
-                            notables.armour = notables.armour.saturating_add(1);
-                        }
-                    }
-                }
-            }
+        for _ in 0..REBUILDS {
+            notables = count_notables(&distinct, &graph);
             let order: Vec<u32> = table.keys().map(i32::unsigned_abs).collect();
             for node in prune(&order, &mut graph, &constrained, budget)? {
                 let key = key(NodeId::new(node.id))?;
@@ -345,6 +344,29 @@ impl Load {
             unsupported,
         })
     }
+}
+
+/// The `BuildAllDependsAndPaths` passes a load runs: `ImportFromNodeList`'s, the one that ends
+/// `Load`, and `PostLoad`'s, through `BuildClusterJewelGraphs`.
+// Behaviour reference: PassiveSpec.lua Load (line 276), ImportFromNodeList (line 492),
+// BuildClusterJewelGraphs (line 2329) @ 868135ae
+const REBUILDS: usize = 3;
+
+/// The allocated notables among `nodes` that `graph` still holds, and those that apply to Body
+/// Armour.
+// Behaviour reference: PassiveSpec.lua BuildAllDependsAndPaths (lines 1953-1997) @ 868135ae
+fn count_notables(nodes: &BTreeMap<u32, &Node>, graph: &BTreeMap<u32, Allocated<'_>>) -> Notables {
+    let mut notables = Notables::default();
+    let allocated = nodes
+        .iter()
+        .filter(|(id, node)| node.kind == NodeKind::Notable && graph.contains_key(id));
+    for (_, node) in allocated {
+        notables.all = notables.all.saturating_add(1);
+        if node.apply_to_armour {
+            notables.armour = notables.armour.saturating_add(1);
+        }
+    }
+    notables
 }
 
 /// Whether `modifier` is an `AllocateFromNodeRadius` mod, Entwined Realities' rule.

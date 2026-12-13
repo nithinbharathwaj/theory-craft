@@ -91,7 +91,7 @@ numbers = [
 flags = ["CappingES"]
 
 # Every key PoB writes into a hand table for the M1 fixtures. PLAN M3 splits it by stage.
-# Behaviour reference: CalcOffence.lua calcs.offence, the per-pass output @ 0ed218c5
+# Behaviour reference: CalcOffence.lua calcs.offence, the per-pass output @ 868135ae
 [[family]]
 name = "HandOffence"
 scope = "hand"
@@ -101,11 +101,17 @@ numbers = [
   "{damage}StoredHitMin", "{damage}StoredHitMax", "{damage}StoredHitAvg",
   "{damage}StoredCritMin", "{damage}StoredCritMax", "{damage}StoredCritAvg",
   "{damage}StoredCombinedAvg",
+  "{damage}Min", "{damage}Max", "{damage}CritMin", "{damage}CritMax",
   "HeavyStunPhysicalMin", "HeavyStunPhysicalMax", "HeavyStunLightningMin",
   "HeavyStunLightningMax", "HeavyStunFireMin", "HeavyStunFireMax", "HeavyStunChaosMin",
   "HeavyStunChaosMax",
-  "{leech}Leech", "{leech}LeechDuration", "{leech}LeechInstances", "{leech}LeechInstant",
-  "{leech}LeechInstantProportion", "{leech}LeechInstantRate",
+  "{leech}LeechDuration", "{leech}LeechInstances", "{leech}LeechInstantProportion",
+  "{leech}LeechActiveInstances", "{leech}LeechCritActiveChance",
+  "{leech}LeechBaseMin", "{leech}LeechBaseMax", "{leech}LeechBaseEffective",
+  "{leech}LeechAmountHitMin", "{leech}LeechAmountHitMax", "{leech}LeechAmountHitAvg",
+  "{leech}LeechAmountCritMin", "{leech}LeechAmountCritMax", "{leech}LeechAmountCritAvg",
+  "{leech}LeechAmountAvg",
+  "LifeLeechFrom{damage}", "ManaLeechFrom{damage}", "EnergyShieldLeechFrom{damage}",
   "{leech}OnHit", "{leech}OnHitRate", "{leech}OnKill",
   "Accuracy", "AccuracyHitChance", "HitChance", "enemyBlockChance",
   "AncestralCallDamageEffect", "AncestralEmpowermentDamageEffect",

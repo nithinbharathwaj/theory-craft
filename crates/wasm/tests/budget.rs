@@ -124,7 +124,7 @@ fn code(nodes: &str, lines: usize, title: &str) -> String {
     let xml = format!(
         concat!(
             r#"<PathOfBuilding2><Build level="90" targetVersion="0_1"/><Tree activeSpec="1">"#,
-            r#"<Spec treeVersion="0_5" classInternalId="1" ascendancyInternalId="" "#,
+            r#"<Spec treeVersion="1_0" classInternalId="1" ascendancyInternalId="" "#,
             r#"nodes="{nodes}"/></Tree><Config activeConfigSet="1"><ConfigSet id="1">"#,
             r#"<CustomModifierBlock enabled="true" title="{title}">{lines}</CustomModifierBlock>"#,
             r#"</ConfigSet></Config></PathOfBuilding2>"#,

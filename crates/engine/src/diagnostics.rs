@@ -34,7 +34,7 @@ pub enum DiagnosticKind {
     /// Saved tree nodes the load deallocates because no allocated path connects them to a start
     /// node, or because they depend on such a node. They are PoB's when no `tree.*` prune rule is
     /// also reported [`Unsupported`](Self::Unsupported) (`tree.allocate_from_radius`,
-    /// `tree.unlock_constraint`); PoB's tree shows them unallocated.
+    /// `tree.unlock_constraint`, `tree.variant`); PoB's tree shows them unallocated.
     PrunedNodes {
         /// The node ids, in deallocation order. PoB's own order between nodes is not fixed where
         /// an ascendancy node links to the main tree.

@@ -5,7 +5,7 @@ runs in the browser (as WASM in a Web Worker) and later on the desktop (Tauri). 
 own clean architecture and produces **the same results as Path of Building PoE2 (PoB2)**. The
 **crosscheck** suite enforces this.
 
-- Upstream pin: PoB2 `0ed218c5477844352ee8b1465ae895a64245a6e1` (2026-12-09).
+- Upstream pin: PoB2 `868135ae474ee4014a32e3bd6a4a1d7a6e1ad4e9` (2026-12-12), PoE2 1.0, passive tree `1_0`.
 - Harness image: `ghcr.io/pathofbuildingcommunity/pathofbuilding-tests@sha256:171dc3da…5daf`.
 - Toolchain: Rust 1.100.1 with `wasm32-unknown-unknown`.
 

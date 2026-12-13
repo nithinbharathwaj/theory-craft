@@ -22,7 +22,7 @@ fn xml(class: u32, config: &str) -> String {
     format!(
         concat!(
             r#"<PathOfBuilding2><Build level="1" targetVersion="0_1"/><Tree activeSpec="1">"#,
-            r#"<Spec treeVersion="0_5" classInternalId="{class}" ascendancyInternalId="" "#,
+            r#"<Spec treeVersion="1_0" classInternalId="{class}" ascendancyInternalId="" "#,
             r#"nodes=""/></Tree>{config}</PathOfBuilding2>"#,
         ),
         class = class,
@@ -59,7 +59,7 @@ fn samples() -> Vec<(&'static str, String)> {
             xml_reply(&build_xml("tree-orphan-witch-l50")),
         ),
         ("result-mod-line.json", xml_reply(&xml(1, unknown_line))),
-        ("error-invalid-build.json", xml_reply(&xml(3, ""))),
+        ("error-invalid-build.json", xml_reply(&xml(5, ""))),
         ("error-build.json", xml_reply("<PathOfBuilding2>")),
         ("error-data.json", Error::Data(data_error).to_json()),
         (

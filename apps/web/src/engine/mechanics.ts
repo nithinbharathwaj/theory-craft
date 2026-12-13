@@ -27,6 +27,8 @@ export const MECHANIC_MESSAGES: ReadonlyMap<string, string> = new Map(
     "tree.small_passive_effect": "Increased effect of small passives isn't calculated yet.",
     "tree.unlock_constraint":
       "Some passive tree connections aren't checked yet, so allocated passives may differ.",
+    "tree.variant":
+      "This build uses choice passives from the 1.0 tree, which aren't calculated yet.",
     "tree.weapon_sets": "Weapon set passives aren't calculated yet.",
   }),
 );

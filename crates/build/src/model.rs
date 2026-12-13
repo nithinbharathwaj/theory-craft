@@ -321,6 +321,9 @@ pub struct PassiveSpec {
     /// The weapon set of each node saved with one. As saved, it may name nodes that are not in
     /// [`Self::nodes`]; PoB2 applies a weapon set only to allocated nodes, so intersect.
     pub weapon_sets: BTreeMap<NodeId, WeaponSet>,
+    /// Whether the spec saves any `VariantOverride`, a variant picked for a multiple-choice
+    /// variant node. The model keeps no more of it than that.
+    pub variant_overrides: bool,
 }
 
 /// Reads the active spec. PoB2 refuses a build with any spec on a tree version it does not
@@ -404,10 +407,14 @@ fn passive_spec(spec: &Element, budget: &mut RequestBudget) -> Result<PassiveSpe
         nodes,
         attribute_overrides: BTreeMap::new(),
         weapon_sets: BTreeMap::new(),
+        variant_overrides: false,
     };
     for child in elements(spec) {
         match child.name.as_str() {
-            "Overrides" => read_overrides(child, &mut out.attribute_overrides, budget)?,
+            "Overrides" => {
+                out.variant_overrides |=
+                    read_overrides(child, &mut out.attribute_overrides, budget)?;
+            }
             "Sockets" if elements(child).any(|s| s.name == "Socket") => {
                 return Err(BuildError::Unsupported {
                     feature: "jewel sockets",
@@ -455,33 +462,40 @@ fn read_weapon_set(
     Ok(())
 }
 
-/// Reads `AttributeOverride` children; a node listed twice keeps the last attribute.
+/// Reads `AttributeOverride` children; a node listed twice keeps the last attribute. Returns
+/// whether any child is a `VariantOverride`.
+// Behaviour reference: src/Classes/PassiveSpec.lua Load § Overrides (lines 224-238, 262-276)
+// @ 868135ae
 fn read_overrides(
     overrides: &Element,
     out: &mut BTreeMap<NodeId, Attribute>,
     budget: &mut RequestBudget,
-) -> Result<(), BuildError> {
+) -> Result<bool, BuildError> {
     const LISTS: [(&str, Attribute); 3] = [
         ("strNodes", Attribute::Strength),
         ("dexNodes", Attribute::Dexterity),
         ("intNodes", Attribute::Intelligence),
     ];
+    let mut variant = false;
     for child in &overrides.children {
         // PoB2 aborts on text here: it logs the child's element name, which text lacks.
         let Node::Element(element) = child else {
             return Err(invalid("Overrides", "text"));
         };
-        if element.name != "AttributeOverride" {
-            continue;
-        }
-        for (field, attribute) in LISTS {
-            for node in node_list(element, "AttributeOverride", field, budget)? {
-                reserve_btree_entry::<NodeId, Attribute>(budget)?;
-                out.insert(node, attribute);
+        match element.name.as_str() {
+            "VariantOverride" => variant = true,
+            "AttributeOverride" => {
+                for (field, attribute) in LISTS {
+                    for node in node_list(element, "AttributeOverride", field, budget)? {
+                        reserve_btree_entry::<NodeId, Attribute>(budget)?;
+                        out.insert(node, attribute);
+                    }
+                }
             }
+            _ => {}
         }
     }
-    Ok(())
+    Ok(variant)
 }
 
 fn elements(parent: &Element) -> impl Iterator<Item = &Element> {

@@ -204,7 +204,7 @@ config = { custom_mods = "", input = { enemyLevel = 84, boss = "None" } }
         let fixture = parse(MINIMAL).unwrap();
         let staged = fixture.staged(&lock);
         let expected = format!(
-            r#"{{"fixture":{},"pob":{{"commit":"{}","harness_version":1,"image":"sha256:{}","tree_version":"0_5"}}}}"#,
+            r#"{{"fixture":{},"pob":{{"commit":"{}","harness_version":1,"image":"sha256:{}","tree_version":"1_0"}}}}"#,
             fixture.canonical(),
             lock.commit,
             lock.image.rsplit_once(":").unwrap().1,
