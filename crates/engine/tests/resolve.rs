@@ -321,3 +321,33 @@ fn resolve_free_node_stays_without_a_path() {
             .any(|node| node.node.id.get() == 9988)
     );
 }
+
+#[test]
+fn resolve_with_a_variant_override_reports_the_variant_unsupported() {
+    // Deadeye: Projectile Speed (61461), then Projectile Proximity Specialisation (42416), a
+    // multiple-choice variant node, with a variant picked; then the override alone.
+    let spec = r#"classInternalId="2" ascendancyInternalId="Ranger1" nodes="61461,42416""#;
+    let children = r#"<Overrides><VariantOverride nodeId="42416" effectId="41875"/></Overrides>"#;
+    let setup = resolved(&build(spec, children, &[])).unwrap();
+    assert_eq!(setup.unsupported(), ["tree.variant"]);
+    let spec = r#"classInternalId="2" ascendancyInternalId="Ranger1" nodes="61461""#;
+    let setup = resolved(&build(spec, children, &[])).unwrap();
+    assert_eq!(setup.unsupported(), ["tree.variant"]);
+}
+
+#[test]
+fn resolve_with_variant_nodes_and_no_override_reports_the_variant_unsupported() {
+    // Master at Arms: Attack Speed (42459), Lessons in War (635), a multiple-choice variant
+    // node, and The Storm Lord (9029) and Forged in Pain (52449), which require its variants.
+    let spec =
+        r#"classInternalId="3" ascendancyInternalId="Duelist1" nodes="42459,635,9029,52449""#;
+    let setup = resolved(&build(spec, "", &[])).unwrap();
+    assert_eq!(setup.unsupported(), ["tree.variant"]);
+}
+
+#[test]
+fn resolve_without_variant_nodes_reports_no_variant() {
+    let spec = r#"classInternalId="2" ascendancyInternalId="Ranger1" nodes="61461""#;
+    let setup = resolved(&build(spec, "", &[])).unwrap();
+    assert_eq!(setup.unsupported(), [] as [&str; 0]);
+}

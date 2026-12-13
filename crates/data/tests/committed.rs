@@ -58,6 +58,7 @@ fn committed_nodes_hold_the_dumped_kinds_options_and_flags() {
     let switchable = |node: &Node| matches!(node.options, NodeOptions::Switchable(_));
     assert_eq!(count(&data, switchable), 175);
     assert_eq!(count(&data, |node| node.options != NodeOptions::None), 480);
+    assert_eq!(count(&data, |node| node.is_variant), 31);
     let free: Vec<u32> = data
         .nodes()
         .iter()

@@ -109,6 +109,10 @@ pub struct Node {
     /// The nodes whose deallocation deallocates this one, the tree's `unlockConstraint.nodes`,
     /// in the tree's order.
     pub unlock_constraint: Box<[NodeId]>,
+    /// Whether the node takes part in the tree's variant choices: a node the player picks a
+    /// variant of (the tree's `isMultipleChoiceVariant`) or one shown only for a variant (the
+    /// tree's `variantRequirement`).
+    pub is_variant: bool,
 }
 
 /// The alternatives a node offers in place of its own stats, PoB's `node.options`.
@@ -177,6 +181,8 @@ impl Node {
                 Some(constraint) => constraint.field("nodes")?.list(|id| id.u32().map(NodeId))?,
                 None => Box::default(),
             },
+            is_variant: flag("isMultipleChoiceVariant")?
+                || tree.opt_field("variantRequirement")?.is_some(),
         })
     }
 }
@@ -326,6 +332,7 @@ mod tests {
             linked: Box::new([NodeId::new(1), NodeId::new(2)]),
             free_allocate: false,
             unlock_constraint: Box::default(),
+            is_variant: false,
         };
         assert_eq!(node, want);
         let tree = r#"{"isFreeAllocate":true,"name":"Iron Reflexes","unlockConstraint":{"ascendancy":"Oracle","nodes":[9,4]}}"#;
@@ -333,6 +340,18 @@ mod tests {
         let node = read(&text).unwrap();
         assert!(node.free_allocate);
         assert_eq!(*node.unlock_constraint, [NodeId::new(9), NodeId::new(4)]);
+    }
+
+    #[test]
+    fn read_variant_node_from_either_tree_field() {
+        let trees = [
+            r#"{"isMultipleChoiceVariant":true,"name":"Iron Reflexes"}"#,
+            r#"{"name":"Iron Reflexes","variantRequirement":{"nodeId":635}}"#,
+        ];
+        for tree in trees {
+            let text = record("").replace(r#"{"name":"Iron Reflexes"}"#, tree);
+            assert!(read(&text).unwrap().is_variant, "{tree}");
+        }
     }
 
     #[test]

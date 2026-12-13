@@ -81,6 +81,7 @@ fn from_xml_tree_fixture_reads_class_nodes_and_overrides() {
         .into();
     assert_eq!(spec.attribute_overrides, overrides);
     assert!(spec.weapon_sets.is_empty());
+    assert!(!spec.variant_overrides);
 }
 
 /// A `Spec` on tree 0_5 with the given extra attributes and children.
@@ -507,6 +508,18 @@ fn from_xml_reads_active_spec_ascendancy_and_weapon_sets() {
     assert_eq!(
         spec.attribute_overrides,
         BTreeMap::from([(NodeId(7), Attribute::Intelligence)])
+    );
+}
+
+#[test]
+fn from_xml_variant_override_beside_attribute_override_reads_both() {
+    let children = r#"<Overrides><VariantOverride nodeId="42416" effectId="41875"/>
+        <AttributeOverride strNodes="5" dexNodes="" intNodes=""/></Overrides>"#;
+    let spec = with_tree(&spec("", children), "").unwrap().passive_spec;
+    assert!(spec.variant_overrides);
+    assert_eq!(
+        spec.attribute_overrides,
+        BTreeMap::from([(NodeId(5), Attribute::Strength)])
     );
 }
 

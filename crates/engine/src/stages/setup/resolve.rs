@@ -139,7 +139,9 @@ impl<'d> Setup<'d> {
     /// `tree.allocate_from_radius` when an allocated ascendancy node lets nodes near keystones be
     /// allocated unconnected, `tree.unlock_constraint` when a pruned node's dependents change the
     /// table's layout mid-iteration. With either, [`pruned`](Self::pruned) and
-    /// [`allocated`](Self::allocated) may differ from PoB's.
+    /// [`allocated`](Self::allocated) may differ from PoB's. `tree.variant` when a saved node is a
+    /// multiple-choice variant node or depends on a variant choice, or the spec saves a variant
+    /// override: the engine models no variant, so such a node's stats and paths may differ.
     #[must_use]
     pub fn unsupported(&self) -> &[&'static str] {
         &self.unsupported
@@ -201,7 +203,10 @@ pub fn resolve<'d>(
     }
     let starts = [Some(&class_start), ascendancy_start.as_ref()];
     let nodes: Vec<&AllocatedNode<'d>> = starts.into_iter().flatten().chain(&saved).collect();
-    let load = Load::replay(data, &nodes, budget)?;
+    let mut load = Load::replay(data, &nodes, budget)?;
+    if spec.variant_overrides || saved.iter().any(|allocated| allocated.node.is_variant) {
+        load.unsupported.push("tree.variant");
+    }
     let by_id: BTreeMap<u32, AllocatedNode<'d>> = nodes
         .iter()
         .map(|allocated| (allocated.node.id.get(), **allocated))
