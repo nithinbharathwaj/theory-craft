@@ -8386,4 +8386,4 @@ oracle	L4	tree-weapon-set-second-prune-witch-l50	player	/TotemLightningResistOve
 oracle	L4	tree-weapon-set-second-prune-witch-l50	player	/TotemLightningResistTotal	PASS
 oracle	L4	tree-weapon-set-second-prune-witch-l50	player	/Tribute	PASS
 oracle	L4	tree-weapon-set-second-prune-witch-l50	player	/Ward	PASS
-oracle	L4	tree-weapon-set-second-prune-witch-l50	player	setup-mods	FAIL
+oracle	L4	tree-weapon-set-second-prune-witch-l50	player	setup-mods	PASS
