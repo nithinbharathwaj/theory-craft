@@ -395,7 +395,7 @@ function Flow({ step, list, retry, editing }: FlowProps) {
             </>
           }
         >
-          {describeImportFailure(failure, "xml", engineInfo?.treeVersion ?? "0_5")}
+          {describeImportFailure(failure, "xml", engineInfo?.treeVersion)}
         </Banner>
       </div>
     );

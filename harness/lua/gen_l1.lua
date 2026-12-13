@@ -7,7 +7,7 @@
 --
 -- The corpus is
 --   - tree: every line PoB's PassiveTreeClass:ProcessStats passes to modLib.parseMod for the
---     nodes of tree 0_5 and their switchable or attribute options, combinations included;
+--     nodes of PoB's latest tree and their switchable or attribute options, combinations included;
 --   - fixture: every non-blank custom-mod line of the active L4 fixtures (staged, one per line).
 --
 -- A record's `mods` and `extra` are PoB's answer (modLib.parseMod, the ModCache included). Its
@@ -22,6 +22,7 @@ require("boot")
 local canon = require("lib.canon")
 local doc = require("lib.doc")
 local emit = require("lib.emit")
+local latest = require("lib.latest_tree")
 local pob_value = require("lib.pob_value")
 local sha2 = require("sha2")
 
@@ -30,8 +31,6 @@ local leaf, object = doc.leaf, doc.object
 local plain, sorted_keys = pob_value.plain, pob_value.sorted_keys
 
 local OUT = ".cache/harness/gen_l1/"
--- harness/pob.lock.toml `tree_version`.
-local TREE_VERSION = "0_5"
 -- Spec: crosscheck.md §8.3. Every origin a record may list, in the order it lists them.
 local ORIGINS = { "modcache", "tree", "unique", "itemmod", "gem", "fixture" }
 
@@ -177,8 +176,7 @@ end
 -- Tree: re-run ProcessStats on every node and option, in id and option-key order, recording each
 -- line it hands the parser. The results are the ones PoB computed at load.
 -- Behaviour reference: Classes/PassiveTree.lua PassiveTreeClass:ProcessStats, ProcessNode @ 0ed218c5
-assert(latestTreeVersion == TREE_VERSION, "gen_l1: latest tree is " .. tostring(latestTreeVersion))
-local tree = assert(main.tree[TREE_VERSION], "gen_l1: tree " .. TREE_VERSION .. " is not loaded")
+local tree = latest.tree
 modLib.parseMod = function(line, ...)
 	add(line, "tree")
 	return parse_line(line, ...)
@@ -230,4 +228,4 @@ emit.file(OUT .. "parse.jsonl", table.concat(lines))
 emit.file(OUT .. "summary.json", canon.encode(summary) .. "\n")
 emit.finish()
 io.stderr:write(format("gen_l1: %d lines (%d special), from %d fixtures and tree %s\n", #records,
-	summary.special, fixtures, TREE_VERSION))
+	summary.special, fixtures, latest.version))

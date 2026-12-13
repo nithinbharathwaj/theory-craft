@@ -547,7 +547,7 @@ The single place that explains what the engine could not do.
 |---|---|---|
 | `engine-panic` | error | "The calculation engine crashed and was restarted. Your build is safe; results may be missing." |
 | `engine-timeout` | error | "The calculation took longer than 10 seconds and was stopped." |
-| `tree-version` | error | "This build uses passive tree 0_4. Only 0_5 is supported." |
+| `tree-version` | error | "This build uses passive tree 0_4, and theory-craft currently supports passive tree 0_5. Open it in the current Path of Building, convert the tree, then export it again." (copy per [Import](screens/import.md)) |
 | `unsupported-mechanic` | warning | "Triggered skills are not calculated yet. DPS ignores Cast on Critical." |
 | `unparsed-mod` | warning | "1 modifier on Doom Spiral isn't understood and was ignored: ‘…’" |
 | `non-finite-stat` | warning | "Total Life couldn't be calculated (the result was infinite), so it isn't shown." |
@@ -676,8 +676,8 @@ A large link card that starts a path: the two cards on the Start page.
 - A GlassSurface with the Spotlight (2.1), 16px radius, `elevation.1`, 24px padding (20px
   narrow), min-height 260px (none on narrow widths). Rows: a 64px top row, 14px, title (22/28,
   600), 14px, body (grows), action row.
-- **Top row:** on New build, the ClassMedallion stack: the 8 class medallions at `size.emblem.stack`
-  (56px), in the class step's order, each overlapping the previous by 10px with a 2px
+- **Top row:** on New build, the ClassMedallion stack: the class medallions the art has at
+  `size.emblem.stack` (56px), in the class step's order, each overlapping the previous by 10px with a 2px
   `surface.raised` ring (5 on narrow widths). It is decorative (`aria-hidden`). In fallback mode it
   is one 48px tile with the `plus` icon. On Import, a 48px tile with `clipboard-paste` (an action,
   so an icon).

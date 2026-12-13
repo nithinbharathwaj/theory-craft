@@ -24,6 +24,11 @@ const SCHEMA: &str = "dump-data-manifest.v0";
 const MANIFEST: &str = "manifest.json";
 const ENUMS: &str = "enums.json";
 
+/// Flag constants of the model that a PoB newer than the pin added, as `(table, constant)`: a
+/// dump of the pinned PoB may lack them, but a dump that has one must give it the model's value.
+// Behaviour reference: Data/Global.lua ModFlag.Trap @ 868548716 (added after 0ed218c5)
+const NEWER_THAN_PIN: [(&str, &str); 1] = [("ModFlag", "TRAP")];
+
 /// The fallback reasons of a raw tag, in report order.
 const RAW_REASONS: [&str; 3] = ["Deferred", "UnrecognisedType", "UnexpectedShape"];
 
@@ -112,8 +117,9 @@ struct DumpFile {
 }
 
 /// Checks the dump in `dir`: every declared file is canonical with its declared record count,
-/// the flag tables in `enums.json` equal the model's constants both ways, and every mod at the
-/// mod paths round-trips byte-identically. `root` holds the manifest schema.
+/// the flag tables in `enums.json` equal the model's constants both ways (but for
+/// [`NEWER_THAN_PIN`]), and every mod at the mod paths round-trips byte-identically. `root`
+/// holds the manifest schema.
 ///
 /// Spec: crosscheck.md §15 (data dump v0), design note 0001 §6 (dump acceptance).
 pub fn check(root: &Path, dir: &Path) -> Result<Report> {
@@ -337,7 +343,8 @@ fn check_flags(enums: &CanonValue) -> Result<BTreeMap<&'static str, usize>> {
 }
 
 /// Fails unless the PoB table `dumped` has exactly the constants of `F`, name for name and value
-/// for value. Returns the number of constants.
+/// for value, except that it may lack a constant of [`NEWER_THAN_PIN`]. Returns the number of
+/// constants in `dumped`.
 fn same_flags<F: Flags<Bits = u64>>(name: &str, dumped: &CanonValue) -> Result<usize> {
     let CanonValue::Object(entries) = dumped else {
         bail!("{ENUMS} {name} is not a table");
@@ -364,6 +371,7 @@ fn same_flags<F: Flags<Bits = u64>>(name: &str, dumped: &CanonValue) -> Result<u
         .keys()
         .chain(ours.keys())
         .filter(|flag| pob.get(*flag) != ours.get(*flag))
+        .filter(|flag| pob.contains_key(*flag) || !NEWER_THAN_PIN.contains(&(name, flag.as_str())))
         .map(String::as_str)
         .collect();
     ensure!(
@@ -371,7 +379,7 @@ fn same_flags<F: Flags<Bits = u64>>(name: &str, dumped: &CanonValue) -> Result<u
         "{name} differs from PoB's table at {}",
         differ.into_iter().collect::<Vec<_>>().join(", ")
     );
-    Ok(ours.len())
+    Ok(pob.len())
 }
 
 /// The model's name for a PoB flag: `MeleeHit` is `MELEE_HIT` and `Weapon1H` is `WEAPON_1H`.
@@ -602,6 +610,18 @@ mod tests {
     }
 
     #[test]
+    fn check_flag_table_of_a_newer_pob_with_its_added_flag_passes() {
+        let report = check_edited(
+            ENUMS,
+            r#""Thorns":32,"#,
+            r#""Thorns":32,"Trap":2147483648,"#,
+        )
+        .unwrap();
+        let want = BTreeMap::from([("KeywordFlag", 30), ("ModFlag", 34)]);
+        assert_eq!(report.flags, want);
+    }
+
+    #[test]
     fn check_flag_tables_unlike_the_model_are_an_error() {
         let cases = [
             (
@@ -611,6 +631,18 @@ mod tests {
                 "MELEE_HIT",
             ),
             (ENUMS, r#""MatchAll":1073741824,"#, "", "MATCH_ALL"),
+            (
+                ENUMS,
+                r#""Thorns":32,"#,
+                r#""Thorns":32,"Trap":4096,"#,
+                "TRAP",
+            ),
+            (
+                ENUMS,
+                r#""Trap":4096,"#,
+                "",
+                "KeywordFlag differs from PoB's table at TRAP",
+            ),
             (ENUMS, r#""Aura":1"#, r#""Aura":-1"#, "Aura"),
             (
                 ENUMS,

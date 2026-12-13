@@ -1,9 +1,11 @@
 //! `ModFlags` and `KeywordFlags` with PoB's exact bit values.
 //!
 //! The constants are written by hand because code names them; the M1-01 dump check compares
-//! them with PoB's tables in both directions (design note 0001 §6). Unknown bits are kept.
+//! them with PoB's tables in both directions (design note 0001 §6), allowing a pinned PoB to lack
+//! a constant a newer PoB added. Unknown bits are kept.
 
 // Behaviour reference: Data/Global.lua ModFlag, KeywordFlag (lines 231-306) @ 0ed218c5
+// Behaviour reference: Data/Global.lua ModFlag.Trap @ 868548716 (added after 0ed218c5)
 
 use crate::canon::CanonValue;
 use crate::error::ModProblem;
@@ -73,6 +75,8 @@ bitflags::bitflags! {
         const WARSTAFF = 0x0000_0000_2000_0000;
         /// PoB `ModFlag.Talisman`.
         const TALISMAN = 0x0000_0000_4000_0000;
+        /// PoB `ModFlag.Trap`, from PoB 868548716 on.
+        const TRAP = 0x0000_0000_8000_0000;
         /// PoB `ModFlag.WeaponMelee`.
         const WEAPON_MELEE = 0x0000_0001_0000_0000;
         /// PoB `ModFlag.WeaponRanged`.

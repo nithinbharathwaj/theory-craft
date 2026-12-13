@@ -23,7 +23,7 @@ export function PaletteButton() {
   const [open, setOpen] = useState(false);
   const navigate = useNavigate();
   const importBuild = useBuildStore((s) => s.importBuild);
-  const treeVersion = useBuildStore((s) => s.engineInfo?.treeVersion ?? "0_5");
+  const treeVersion = useBuildStore((s) => s.engineInfo?.treeVersion);
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {

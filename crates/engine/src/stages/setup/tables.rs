@@ -44,6 +44,26 @@ impl<'d> Tables<'d> {
         number(field(self.table(table), key)).ok_or(CalcError::MissingData { table, key })
     }
 
+    /// `table[key]` as [`Self::constant`] reads it, or `None` when the table has no `key`.
+    ///
+    /// # Errors
+    ///
+    /// [`CalcError::MissingData`] when there is no such table, or `key` holds no number.
+    pub(super) fn optional_constant(
+        self,
+        table: &'static str,
+        key: &'static str,
+    ) -> Result<Option<f64>, CalcError> {
+        let missing = CalcError::MissingData { table, key };
+        let Some(CanonValue::Object(fields)) = self.table(table) else {
+            return Err(missing);
+        };
+        fields
+            .get(&CanonKey::Str(key.to_owned()))
+            .map(|value| number(Some(value)).ok_or(missing))
+            .transpose()
+    }
+
     /// `data.<table>[index]`, a number in a list indexed from 1.
     ///
     /// # Errors
@@ -128,6 +148,25 @@ mod tests {
                 tables.entry("list", index),
                 Err(CalcError::MissingData { .. })
             ));
+        }
+    }
+
+    #[test]
+    fn optional_constant_is_none_only_when_the_table_lacks_the_key() {
+        let constants = decode(r#"{"misc":{"a":2,"text":"x"},"list":[5,6]}"#);
+        let unused = decode(r#"{"x":1}"#);
+        let tables = Tables {
+            constants: &constants,
+            enums: &unused,
+            tree: &unused,
+        };
+        assert_eq!(tables.optional_constant("misc", "a").unwrap(), Some(2.0));
+        assert_eq!(tables.optional_constant("misc", "b").unwrap(), None);
+        for (table, key) in [("misc", "text"), ("other", "a"), ("list", "a")] {
+            assert!(
+                matches!(tables.optional_constant(table, key), Err(CalcError::MissingData { table: t, key: k }) if t == table && k == key),
+                "{table}.{key}"
+            );
         }
     }
 }

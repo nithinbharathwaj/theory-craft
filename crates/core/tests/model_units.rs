@@ -64,8 +64,9 @@ fn mod_kinds_are_pobs_exact_type_strings() {
     assert_eq!(failure(table), ("/type".into(), ModProblem::UnknownModKind));
 }
 
-/// PoB `ModFlag`, copied from `Data/Global.lua` (lines 231-266) @ 0ed218c5.
-const POB_MOD_FLAGS: [(&str, u64); 33] = [
+/// PoB `ModFlag`, copied from `Data/Global.lua` (lines 231-266) @ 0ed218c5, with `Trap` added
+/// @ 868548716.
+const POB_MOD_FLAGS: [(&str, u64); 34] = [
     ("ATTACK", 0x0000000000000001),
     ("SPELL", 0x0000000000000002),
     ("HIT", 0x0000000000000004),
@@ -94,6 +95,7 @@ const POB_MOD_FLAGS: [(&str, u64); 33] = [
     ("SPEAR", 0x0000000010000000),
     ("WARSTAFF", 0x0000000020000000),
     ("TALISMAN", 0x0000000040000000),
+    ("TRAP", 0x0000000080000000),
     ("WEAPON_MELEE", 0x0000000100000000),
     ("WEAPON_RANGED", 0x0000000200000000),
     ("WEAPON_1H", 0x0000000400000000),

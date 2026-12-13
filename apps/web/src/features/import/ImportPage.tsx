@@ -32,7 +32,7 @@ const FILE_TOO_LARGE: Failure = {
   format: "xml",
 };
 
-function describeFailure(failure: Failure, treeVersion: string) {
+function describeFailure(failure: Failure, treeVersion: string | undefined) {
   return failure.kind === "empty"
     ? { message: "Paste a build code or XML first.", details: "empty input" }
     : {
@@ -44,7 +44,7 @@ function describeFailure(failure: Failure, treeVersion: string) {
 export function ImportPage() {
   const navigate = useNavigate();
   const importBuild = useBuildStore((s) => s.importBuild);
-  const treeVersion = useBuildStore((s) => s.engineInfo?.treeVersion ?? "0_5");
+  const treeVersion = useBuildStore((s) => s.engineInfo?.treeVersion);
   const engineLoaded = useBuildStore((s) => s.engineInfo !== undefined);
   const pasted = PastedSchema.safeParse(useLocation().state);
   const [text, setText] = useState(pasted.success ? pasted.data.text : "");

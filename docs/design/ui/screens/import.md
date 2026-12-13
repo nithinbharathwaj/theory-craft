@@ -104,8 +104,21 @@ first. The Panel loses its border and padding (the form sits directly on the pag
   - Not decodable: "This doesn't look like a Path of Building code. Check that you copied the whole
     code."
   - A PoE1 build: "This is a Path of Exile 1 build. theory-craft only supports Path of Exile 2."
-  - Wrong tree version: "This build uses passive tree {v}. Only {supported} is supported. Open it in
-    Path of Building and convert the tree, then export again."
+  - Wrong tree version. `{supported}` is the tree of the loaded game data (the engine's tree
+    version), never a fixed value; without it, the clause naming it is left out.
+    - Active tree older than `{supported}`: "This build uses passive tree {v}, and theory-craft
+      currently supports passive tree {supported}. Open it in the current Path of Building, convert
+      the tree, then export it again."
+    - Active tree newer than `{supported}`: "This build uses passive tree {v}, and theory-craft
+      currently supports passive tree {supported}. Support for passive tree {v} is coming."
+    - Tree version the build reader refuses (the version is not reported): "This build uses a
+      passive tree version theory-craft doesn't support; it currently supports passive tree
+      {supported}. If the build is older, open it in the current Path of Building, convert the
+      tree, then export it again. If it's newer, support is coming."
+    - Another (inactive) tree spec on an unsupported version: "Another passive tree in this build
+      uses a tree version theory-craft doesn't support; it currently supports passive tree
+      {supported}. Open the build in the current Path of Building, convert or delete that tree, then
+      export it again."
   - Too large (over 2 MB): "This build is too large to import (over 2 MB)."
   - Engine error: "The build was read, but the calculation failed. It has been saved; you can try
     again or report the problem." Actions: **Try again**, **Copy error details**.
