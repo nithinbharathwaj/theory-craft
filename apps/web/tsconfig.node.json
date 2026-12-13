@@ -21,6 +21,8 @@
     "src/engine/contract.ts",
     "src/engine/classes.ts",
     "src/engine/EngineError.ts",
+    "src/engine/Engine.ts",
+    "src/engine/client.ts",
     "src/features/import/importErrors.ts",
     "src/features/new-build/buildXml.ts",
     "src/features/new-build/flowState.ts",

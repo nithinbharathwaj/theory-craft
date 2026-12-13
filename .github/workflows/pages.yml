@@ -110,3 +110,9 @@ jobs:
           TC_DEPLOYED_URL: ${{ needs.deploy.outputs.page-url }}
           TC_EXPECT_COMMIT: ${{ github.sha }}
         run: pnpm --dir apps/web e2e:deployed
+      - if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: smoke-results
+          path: apps/web/test-results/
+          if-no-files-found: ignore
