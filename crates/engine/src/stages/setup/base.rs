@@ -1,8 +1,8 @@
 //! The base mods setup gives every character and enemy: stages 1, 2, 3, 5 and 6 of design note
 //! 0003 §2.
 
-// Behaviour reference: src/Modules/CalcSetup.lua calcs.initModDB (lines 26-117), calcs.initEnv
-// (lines 973-990, 1049-1051) @ 0ed218c5
+// Behaviour reference: src/Modules/CalcSetup.lua calcs.initModDB (lines 26-111), calcs.initEnv
+// (lines 968-985, 1044-1046) @ 868135ae
 
 use tc_core::model::{ActorLink, ModFlags, ModKind, VarId};
 use tc_data::Class;
@@ -107,16 +107,10 @@ impl BaseMods<'_> {
             ("AbsorptionChargesMax", 0.0),
             ("AfflictionChargesMax", 0.0),
             ("BloodChargesMax", 5.0),
-            ("MaxLifeLeechRate", 20.0),
-            ("MaxManaLeechRate", 20.0),
             ("ImpaleStacksMax", 5.0),
             ("IgniteStacksMax", 1.0),
             ("BleedStacksMax", 1.0),
             ("PoisonStacksMax", 1.0),
-            ("MaxEnergyShieldLeechRate", 10.0),
-            ("MaxLifeLeechInstance", 10.0),
-            ("MaxManaLeechInstance", 10.0),
-            ("MaxEnergyShieldLeechInstance", 10.0),
             ("DodgeRollDistance", 4.6),
             ("DodgeRollTime", 1.0),
             ("MonsterPower", 20.0),

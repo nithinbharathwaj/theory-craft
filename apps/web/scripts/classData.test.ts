@@ -4,14 +4,14 @@ import { describe, expect, it } from "vitest";
 import { readClasses } from "./classData.ts";
 import { emptyFixtures, readCharacter, sliceFixtures } from "./fixtures.ts";
 
-const POB_COMMIT = "0ed218c5477844352ee8b1465ae895a64245a6e1";
+const POB_COMMIT = "868135ae474ee4014a32e3bd6a4a1d7a6e1ad4e9";
 
 describe("readClasses", () => {
   it("reads every class and ascendancy of the committed data, leaving out index 0", () => {
     const classes = readClasses(POB_COMMIT);
 
-    expect(classes).toHaveLength(8);
-    expect(classes.flatMap((c) => c.ascendancies)).toHaveLength(23);
+    expect(classes).toHaveLength(10);
+    expect(classes.flatMap((c) => c.ascendancies)).toHaveLength(27);
     expect(classes.find((c) => c.name === "Witch")).toEqual({
       id: 1,
       name: "Witch",

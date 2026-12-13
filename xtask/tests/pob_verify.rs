@@ -110,7 +110,7 @@ fn harness_run_refuses_a_dirty_checkout() -> Result<()> {
     fs::create_dir_all(root.path().join("harness/lua"))?;
     for file in ["harness/scripts.toml", "harness/pob.lock.toml"] {
         let text = fs::read_to_string(repo.join(file))?;
-        let text = text.replace("0ed218c5477844352ee8b1465ae895a64245a6e1", &head);
+        let text = text.replace("868135ae474ee4014a32e3bd6a4a1d7a6e1ad4e9", &head);
         fs::write(root.path().join(file), text)?;
     }
     fs::create_dir_all(root.path().join(".cache/pob"))?;

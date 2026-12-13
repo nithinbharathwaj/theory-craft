@@ -156,7 +156,8 @@ guard (`cargo xtask guard --base <sha> --head <sha> --repository <owner/name> --
 paths, PR size and pin-bump scope)
 and publishes `crosscheck/gate`, which also fails when a floored crate loses more than 0.5 pp of
 line coverage against BASE ([design note §14.2](docs/design/crosscheck.md)). A protected-path
-change fails the guard until a maintainer approves the exact head SHA with `/crosscheck approve`
+change, or a pin bump's change outside its scope, fails the guard until a maintainer approves the
+exact head SHA with `/crosscheck approve`
 ([docs/maintainers.md](docs/maintainers.md)). **Not yet available:** `--update-baseline` arrives
 with a later PLAN task.
 

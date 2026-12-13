@@ -54,7 +54,7 @@ fn calculate_code_gives_the_result_of_its_xml() {
 fn calculate_line_not_in_the_source_writes_a_mod_line_diagnostic() {
     let xml = concat!(
         r#"<PathOfBuilding2><Build level="1" targetVersion="0_1"/><Tree activeSpec="1">"#,
-        r#"<Spec treeVersion="0_5" classInternalId="1" ascendancyInternalId="" nodes=""/></Tree>"#,
+        r#"<Spec treeVersion="1_0" classInternalId="1" ascendancyInternalId="" nodes=""/></Tree>"#,
         r#"<Config activeConfigSet="1"><ConfigSet id="1">"#,
         r#"<CustomModifierBlock enabled="true" title="A">unknown</CustomModifierBlock>"#,
         r#"</ConfigSet></Config></PathOfBuilding2>"#,

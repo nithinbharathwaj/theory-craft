@@ -192,7 +192,7 @@ mod tests {
     #[test]
     fn committed_lock_is_valid() {
         let lock = PobLock::parse(&committed()).unwrap();
-        assert_eq!(lock.commit, "0ed218c5477844352ee8b1465ae895a64245a6e1");
+        assert_eq!(lock.commit, "868135ae474ee4014a32e3bd6a4a1d7a6e1ad4e9");
         assert_eq!(
             lock.image_digest(),
             "sha256:171dc3da232b8c874882e4ae3b3aa4a6e130a6c9450a31904b312435a6bf5daf"
@@ -203,7 +203,7 @@ mod tests {
     fn rejects_unpinned_image_and_short_commit() {
         let tag = committed().replace("@sha256:", ":latest@sha:");
         assert!(PobLock::parse(&tag).is_err());
-        let short = committed().replace("0ed218c5477844352ee8b1465ae895a64245a6e1", "0ed218c5");
+        let short = committed().replace("868135ae474ee4014a32e3bd6a4a1d7a6e1ad4e9", "0ed218c5");
         assert!(PobLock::parse(&short).is_err());
     }
 }

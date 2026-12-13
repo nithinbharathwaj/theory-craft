@@ -23,7 +23,7 @@ use tc_engine::{
     PassKind, Schedule, ScheduleProblem, Scope, State,
 };
 
-use common::{DATA, WITCH, Xml, data_with};
+use common::{DATA, WITCH, Xml, data_with, data_with_each};
 
 /// Runs setup on `build` within `limits`, and gives the envs.
 fn run(build: &Build, limits: BudgetLimits) -> Result<Envs, CalcError> {
@@ -115,25 +115,59 @@ fn setup_links_each_actor_to_the_other_as_enemy_and_both_to_the_player() {
     );
 }
 
-#[test]
-fn setup_counts_allocated_notables_and_those_that_apply_to_armour() {
+/// The player's `Multiplier:AllocatedNotable` and `Multiplier:AllocatedConnectedNotable` mods
+/// after setup against `data` of a Smith of Kitava with three distinct notables, two of them
+/// ascendancy notables next to Smith's Masterwork (9988), and one saved twice.
+fn smith_notable_counts(data: &GameData) -> [Option<String>; 2] {
     let build = Xml {
         spec: r#"classInternalId="6" ascendancyInternalId="Warrior3" nodes="9988,110,8525,110,55""#,
         ..Xml::default()
     }
     .build();
-    let envs = set_up(&build);
+    let envs = run_on(&build, BudgetLimits::default(), data, data.oracle()).unwrap();
     let state = envs.get(PassEnv::Main);
-    let count = |name, value| {
-        format!(r#"[{{"flags":0,"keywordFlags":0,"name":"{name}","type":"BASE","value":{value}}}]"#)
-    };
+    [
+        "Multiplier:AllocatedNotable",
+        "Multiplier:AllocatedConnectedNotable",
+    ]
+    .map(|name| player_mods(state, name))
+}
+
+fn notable_count(name: &str, value: u32) -> String {
+    format!(r#"[{{"flags":0,"keywordFlags":0,"name":"{name}","type":"BASE","value":{value}}}]"#)
+}
+
+#[test]
+fn setup_counts_allocated_notables_and_none_apply_to_armour_on_tree_1_0() {
+    let [all, armour] = smith_notable_counts(&DATA);
+    assert_eq!(all, Some(notable_count("Multiplier:AllocatedNotable", 3)));
+    // Tree 1_0 marks no node `applyToArmour`, so PoB adds no connected-notable count.
+    assert_eq!(armour, None);
+}
+
+#[test]
+fn setup_counts_allocated_notables_that_apply_to_armour() {
+    let data = data_with_each(FileName::Nodes, |node| {
+        let CanonValue::Object(fields) = node else {
+            panic!("{node:?}");
+        };
+        let id = fields.get(&CanonKey::Str("id".into()));
+        if !matches!(id, Some(CanonValue::Number(id)) if [110.0, 8525.0].contains(id)) {
+            return;
+        }
+        let Some(CanonValue::Object(tree)) = fields.get_mut(&CanonKey::Str("tree".into())) else {
+            panic!("{fields:?}");
+        };
+        tree.insert(
+            CanonKey::Str("applyToArmour".into()),
+            CanonValue::Bool(true),
+        );
+    });
+    let [all, armour] = smith_notable_counts(&data);
+    assert_eq!(all, Some(notable_count("Multiplier:AllocatedNotable", 3)));
     assert_eq!(
-        player_mods(state, "Multiplier:AllocatedNotable"),
-        Some(count("Multiplier:AllocatedNotable", 3))
-    );
-    assert_eq!(
-        player_mods(state, "Multiplier:AllocatedConnectedNotable"),
-        Some(count("Multiplier:AllocatedConnectedNotable", 2))
+        armour,
+        Some(notable_count("Multiplier:AllocatedConnectedNotable", 2))
     );
 }
 
@@ -234,28 +268,33 @@ fn setup_trap_and_mine_limits_fall_back_as_pob_does_when_the_constants_are_gone(
             r#"[{{"flags":0,"keywordFlags":0,"name":"{name}","source":"Base","type":"BASE","value":{value}}}]"#
         )
     };
-    let remove = |character: &mut BTreeMap<CanonKey, CanonValue>| {
+    let present = with_character_constants(|character| {
         for key in [
             "base_number_of_traps_allowed",
             "base_number_of_remote_mines_allowed",
         ] {
-            assert!(
-                character.remove(&CanonKey::Str(key.into())).is_some(),
-                "{key}"
-            );
+            character.insert(CanonKey::Str(key.into()), CanonValue::Number(15.0));
         }
-    };
-    let gone = with_character_constants(remove);
+    });
     let trap_base = with_character_constants(|character| {
-        remove(character);
         character.insert(
             CanonKey::Str("TrapBaseLimit".into()),
             CanonValue::Number(5.0),
         );
     });
     for (case, data, trap, mine) in [
-        ("committed data", &*DATA, 15, 15),
-        ("both constants gone, as in PoE2 1.0", &gone, 0, 0),
+        (
+            "committed data: both constants gone, as in PoE2 1.0",
+            &*DATA,
+            0,
+            0,
+        ),
+        (
+            "both constants present, as before PoE2 1.0",
+            &present,
+            15,
+            15,
+        ),
         ("TrapBaseLimit a character constant", &trap_base, 5, 0),
     ] {
         let want = [
@@ -473,7 +512,7 @@ fn custom_mods_over_the_iteration_budget_stop_before_parsing() {
 
 #[test]
 fn tree_keystone_adds_only_its_keystone_mod() {
-    let path = "44871,56216,9485,60685,1826,39037,57710,8616,46819,61419,49512,15885,42680";
+    let path = "44871,56216,9485,60685,1826,39037,57710,8616,46819,14543,49512,15885,42680";
     let envs = set_up(&witch(path, ""));
     let state = envs.get(PassEnv::Main);
     assert_eq!(unsupported(state), ["tree.keystones"]);

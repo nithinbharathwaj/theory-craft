@@ -427,7 +427,7 @@ mod tests {
                 "golden.json names another input",
             ),
             (
-                golden.replace("0_5", "0_4"),
+                golden.replace("1_0", "0_4"),
                 mods.clone(),
                 xml(),
                 "golden.json names another pin",

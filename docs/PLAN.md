@@ -5,7 +5,7 @@ runs in the browser (as WASM in a Web Worker) and later on the desktop (Tauri). 
 own clean architecture and produces **the same results as Path of Building PoE2 (PoB2)**. The
 **crosscheck** suite enforces this.
 
-- Upstream pin: PoB2 `0ed218c5477844352ee8b1465ae895a64245a6e1` (2026-12-09).
+- Upstream pin: PoB2 `868135ae474ee4014a32e3bd6a4a1d7a6e1ad4e9` (2026-12-12), PoE2 1.0, passive tree `1_0`.
 - Harness image: `ghcr.io/pathofbuildingcommunity/pathofbuilding-tests@sha256:171dc3da…5daf`.
 - Toolchain: Rust 1.100.1 with `wasm32-unknown-unknown`.
 
@@ -1198,15 +1198,22 @@ See [CONTRIBUTING.md](../CONTRIBUTING.md).
 
 1. `pob-bump(commit)` runs in a credential-free job: PoB's busted suite, data regen, golden and
    trace regen, the capture-point fingerprint check, the mechanic discovery diff, and `repro`.
-2. A BASE-code job validates the run identity and artefacts and opens a `pob-bump` PR. The PR
-   contains no engine changes. The gate reports:
-   - the `regression` run (BASE data and goldens; unchanged by construction);
+2. A BASE-code job validates the run identity and artefacts and opens a `pob-bump` PR. The
+   preferred PR contains no engine changes. The gate reports:
+   - the `regression` run (BASE data and goldens; unchanged when the bump changes no engine code);
    - the `proposed` run (new data and goldens) as **new-pin expectation changes**;
    - inventory changes, capture points disabled by fingerprint mismatch, newly discovered unmapped
      mechanics;
    - writer and dispatch diffs, mapped through `checkpoint_map.toml` to our stages.
 3. Failures become tasks. Release once the headline score has recovered.
 4. Publish a new asset package. Bump `assets.lock.json`.
+
+Until that job exists, or when the new pin needs engine changes to match, a bump may change paths
+outside its scope (engine code and tests) with an inventory approval on its head; the guard then
+lists them as warnings. Any regression in the `regression` run still needs a regression approval.
+Engine changes that are additive at the old pin land first, in their own PRs (ADR-0003 §7).
+Follow-up: tests that hard-code the pin, tree version or data counts should read the lock and
+`data/` instead, so a bump can stay in scope.
 
 ---
 

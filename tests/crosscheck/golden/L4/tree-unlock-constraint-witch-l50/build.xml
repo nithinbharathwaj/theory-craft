@@ -33,41 +33,47 @@
 		<PlayerStat stat="WardPerSecondCost" value="0"/>
 		<PlayerStat stat="RageCost" value="0"/>
 		<PlayerStat stat="SoulCost" value="0"/>
-		<PlayerStat stat="Str" value="82"/>
+		<PlayerStat stat="Str" value="87"/>
 		<PlayerStat stat="Dex" value="7"/>
 		<PlayerStat stat="Int" value="15"/>
 		<PlayerStat stat="Devotion" value="0"/>
 		<PlayerStat stat="Tribute" value="0"/>
-		<PlayerStat stat="TotalEHP" value="628.68296310066"/>
-		<PlayerStat stat="PhysicalMaximumHitTaken" value="851"/>
-		<PlayerStat stat="LightningMaximumHitTaken" value="567"/>
-		<PlayerStat stat="FireMaximumHitTaken" value="587"/>
-		<PlayerStat stat="ColdMaximumHitTaken" value="567"/>
-		<PlayerStat stat="ChaosMaximumHitTaken" value="890"/>
+		<PlayerStat stat="TotalEHP" value="636.86216191096"/>
+		<PlayerStat stat="PhysicalMaximumHitTaken" value="862"/>
+		<PlayerStat stat="LightningMaximumHitTaken" value="575"/>
+		<PlayerStat stat="FireMaximumHitTaken" value="594"/>
+		<PlayerStat stat="ColdMaximumHitTaken" value="575"/>
+		<PlayerStat stat="ChaosMaximumHitTaken" value="902"/>
 		<PlayerStat stat="MainHandAccuracy" value="336"/>
-		<PlayerStat stat="Darkness" value="0"/>
-		<PlayerStat stat="ReservedDarkness" value="0"/>
+		<PlayerStat stat="Nightguard" value="0"/>
+		<PlayerStat stat="ReservedNightguard" value="0"/>
 		<PlayerStat stat="Spirit" value="100"/>
 		<PlayerStat stat="SpiritUnreserved" value="100"/>
 		<PlayerStat stat="SpiritUnreservedPercent" value="100"/>
-		<PlayerStat stat="Life" value="840"/>
+		<PlayerStat stat="Life" value="851"/>
 		<PlayerStat stat="Spec:LifeInc" value="5"/>
-		<PlayerStat stat="LifeUnreserved" value="840"/>
-		<PlayerStat stat="LifeRecoverable" value="840"/>
+		<PlayerStat stat="LifeUnreserved" value="851"/>
+		<PlayerStat stat="LifeRecoverable" value="851"/>
 		<PlayerStat stat="LifeUnreservedPercent" value="100"/>
 		<PlayerStat stat="LifeRegenRecovery" value="0"/>
 		<PlayerStat stat="LifeLeechGainRate" value="0"/>
+		<PlayerStat stat="LifeLeechAmountTotal" value="0"/>
+		<PlayerStat stat="LifeLeechDuration" value="1"/>
 		<PlayerStat stat="Mana" value="273"/>
 		<PlayerStat stat="Spec:ManaInc" value="0"/>
 		<PlayerStat stat="ManaUnreserved" value="273"/>
 		<PlayerStat stat="ManaUnreservedPercent" value="100"/>
 		<PlayerStat stat="ManaRegenRecovery" value="10.9"/>
 		<PlayerStat stat="ManaLeechGainRate" value="0"/>
+		<PlayerStat stat="ManaLeechAmountTotal" value="0"/>
+		<PlayerStat stat="ManaLeechDuration" value="1"/>
 		<PlayerStat stat="EnergyShield" value="11"/>
 		<PlayerStat stat="EnergyShieldRecoveryCap" value="11"/>
 		<PlayerStat stat="Spec:EnergyShieldInc" value="12"/>
 		<PlayerStat stat="EnergyShieldRegenRecovery" value="0"/>
 		<PlayerStat stat="EnergyShieldLeechGainRate" value="0"/>
+		<PlayerStat stat="EnergyShieldLeechAmountTotal" value="0"/>
+		<PlayerStat stat="EnergyShieldLeechDuration" value="1"/>
 		<PlayerStat stat="Ward" value="0"/>
 		<PlayerStat stat="WardRegenRecovery" value="0"/>
 		<PlayerStat stat="RageRegenRecovery" value="0"/>
@@ -125,6 +131,7 @@
 		<Section collapsed="false" id="Poison" subsection="Poison"/>
 		<Section collapsed="false" id="Ignite" subsection="Ignite"/>
 		<Section collapsed="false" id="Decay" subsection="Decay"/>
+		<Section collapsed="false" id="DecayDebuff" subsection="DecayDebuff"/>
 		<Section collapsed="false" id="LeechGain" subsection="LeechGainonHit"/>
 		<Section collapsed="false" id="EleAilments" subsection="NonDamagingAilments"/>
 		<Section collapsed="false" id="MiscEffects" subsection="OtherEffects"/>
@@ -205,12 +212,14 @@
 		</ConfigSet>
 	</Config>
 	<Import exportParty="false" useGeneratedItemText="true"/>
-	<Items activeItemSet="1" showStatDifferences="true" useSecondWeaponSet="nil">
-		<ItemSet id="1" title="Default" useSecondWeaponSet="nil">
+	<Items activeItemSet="1" showStatDifferences="true" weaponSet="1">
+		<ItemSet id="1" title="Default" weaponSet="1">
 			<Slot itemId="0" itemPbURL="" name="Weapon 1"/>
 			<Slot itemId="0" itemPbURL="" name="Weapon 1 Swap"/>
+			<Slot itemId="0" itemPbURL="" name="Weapon 1 Set 3"/>
 			<Slot itemId="0" itemPbURL="" name="Weapon 2"/>
 			<Slot itemId="0" itemPbURL="" name="Weapon 2 Swap"/>
+			<Slot itemId="0" itemPbURL="" name="Weapon 2 Set 3"/>
 			<Slot itemId="0" itemPbURL="" name="Helmet"/>
 			<Slot itemId="0" itemPbURL="" name="Body Armour"/>
 			<Slot itemId="0" itemPbURL="" name="Gloves"/>
@@ -229,7 +238,8 @@
 			<Slot itemId="0" itemPbURL="" name="Arm 2"/>
 			<Slot itemId="0" itemPbURL="" name="Leg 1"/>
 			<Slot itemId="0" itemPbURL="" name="Leg 2"/>
-			<SocketIdURL itemPbURL="" name="Jewel 61834" nodeId="61834"/>
+			<Slot itemId="0" itemPbURL="" name="Prospero&apos;s Coin 1"/>
+			<Slot itemId="0" itemPbURL="" name="Prospero&apos;s Coin 2"/>
 			<RuneSlot runeName="None" slotName="Helmet Rune #1"/>
 			<RuneSlot runeName="None" slotName="Body Armour Rune #1"/>
 			<RuneSlot runeName="None" slotName="Body Armour Rune #2"/>
@@ -245,13 +255,13 @@
 		<SkillSet id="1"/>
 	</Skills>
 	<Tree activeSpec="1">
-		<Spec ascendClassId="0" ascendancyInternalId="" classId="1" classInternalId="1" masteryEffects="" nodes="4203,8975,9485,11604,17088,24958,26556,30555,33463,41877,42078,42736,44871,49356,53960,54447,56045,56216,58593,59657,60685,61196,61834" secondaryAscendClassId="nil" treeVersion="0_5">
+		<Spec ascendClassId="0" ascendancyInternalId="" classId="1" classInternalId="1" masteryEffects="" nodes="4203,8975,9485,11604,16387,17088,24958,26556,30555,33463,41877,42078,42736,44871,49356,53960,54447,56045,56216,58593,59657,60685,61196" secondaryAscendClassId="nil" treeVersion="1_0">
 			<URL>
-				https://www.pathofexile.com/passive-skill-tree/AAAABgEAFhBrIw8lDS1UQsBhfme8d1uCt6OVpF6m8K9HwMzSyNrt25jk4ekJ7Q3vDPGKAAA=
+				https://www.pathofexile.com/passive-skill-tree/AAAABgEAFhBrIw8lDS1UQANCwGF-Z7x3W4K3o5WkXqbwr0fAzNLI2u3bmOTh6QntDe8MAAA=
 			</URL>
 			<Sockets/>
 			<Overrides>
-				<AttributeOverride dexNodes="" intNodes="" strNodes="4203,8975,9485,11604,17088,24958,30555,33463,41877,42736,53960,56045,56216,60685,61196"/>
+				<AttributeOverride dexNodes="" intNodes="" strNodes="4203,8975,9485,11604,16387,17088,24958,30555,33463,41877,42736,53960,56045,56216,60685,61196"/>
 			</Overrides>
 		</Spec>
 	</Tree>

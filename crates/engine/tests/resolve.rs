@@ -103,12 +103,12 @@ fn resolve_against_data_of_another_tree_version_is_rejected() {
         .unwrap();
     let tree = String::from_utf8(files.remove(&old.path).unwrap())
         .unwrap()
-        .replacen(r#""treeVersion":"0_5""#, r#""treeVersion":"0_4""#, 1)
+        .replacen(r#""treeVersion":"1_0""#, r#""treeVersion":"0_4""#, 1)
         .into_bytes();
     let new = FileEntry::new(FileName::Tree, &tree, old.records);
     let manifest = String::from_utf8(manifest)
         .unwrap()
-        .replacen(r#""tree_version": "0_5""#, r#""tree_version": "0_4""#, 1)
+        .replacen(r#""tree_version": "1_0""#, r#""tree_version": "0_4""#, 1)
         .replacen(&old.path, &new.path, 1)
         .replacen(&old.sha256, &new.sha256, 1);
     files.insert(new.path, tree);
@@ -122,7 +122,7 @@ fn resolve_against_data_of_another_tree_version_is_rejected() {
     assert!(
         matches!(
             err,
-            CalcError::InvalidBuild(InvalidBuild::TreeUnavailable { version: "0_5" })
+            CalcError::InvalidBuild(InvalidBuild::TreeUnavailable { version: "1_0" })
         ),
         "{err:?}"
     );
@@ -131,11 +131,11 @@ fn resolve_against_data_of_another_tree_version_is_rejected() {
 #[test]
 fn resolve_unknown_class_is_rejected() {
     let build = build(
-        r#"classInternalId="3" ascendancyInternalId="" nodes="""#,
+        r#"classInternalId="5" ascendancyInternalId="" nodes="""#,
         "",
         &[],
     );
-    assert_eq!(rejection(&build), InvalidBuild::UnknownClass { class: 3 });
+    assert_eq!(rejection(&build), InvalidBuild::UnknownClass { class: 5 });
 }
 
 #[test]
@@ -151,8 +151,8 @@ fn resolve_ascendancy_of_another_class_is_rejected() {
 #[test]
 fn resolve_inactive_spec_with_a_class_the_tree_lacks_is_rejected() {
     let inactive = [
-        r#"treeVersion="0_5" classInternalId="1" ascendancyInternalId="""#,
-        r#"treeVersion="0_5" classInternalId="3" classId="3" ascendancyInternalId="""#,
+        r#"treeVersion="1_0" classInternalId="1" ascendancyInternalId="""#,
+        r#"treeVersion="1_0" classInternalId="5" classId="5" ascendancyInternalId="""#,
     ];
     let build = build(&format!(r#"{WITCH} nodes="""#), "", &inactive);
     assert_eq!(
@@ -164,14 +164,14 @@ fn resolve_inactive_spec_with_a_class_the_tree_lacks_is_rejected() {
 #[test]
 fn resolve_inactive_spec_whose_ascendancy_ends_absent_is_skipped() {
     let skipped =
-        r#"treeVersion="0_5" classInternalId="3" classId="3" ascendancyInternalId="Nobody""#;
+        r#"treeVersion="1_0" classInternalId="5" classId="5" ascendancyInternalId="Nobody""#;
     let build = build(&format!(r#"{WITCH} nodes="""#), "", &[skipped]);
     assert!(resolved(&build).is_ok());
 }
 
 #[test]
 fn resolve_inactive_spec_with_an_unreadable_legacy_class_is_rejected() {
-    let unreadable = r#"treeVersion="0_5" classId="x" ascendClassId="0""#;
+    let unreadable = r#"treeVersion="1_0" classId="x" ascendClassId="0""#;
     let build = build(&format!(r#"{WITCH} nodes="""#), "", &[unreadable]);
     assert_eq!(
         rejection(&build),
@@ -250,8 +250,8 @@ fn resolve_charges_each_saved_node_before_reading_it() {
 fn resolve_second_prune_drops_a_node_whose_path_the_first_pruned() {
     // 44871-56216-9485 is a weapon set 1 path from the Witch start. 2254 (set 1) reaches it
     // through 60685 (both sets), which cannot path through set 1 nodes: the first prune keeps
-    // 2254, visited before 60685, and drops 60685; the second drops 2254, counted first. The
-    // saved order is ascending, as PoB saves it.
+    // 2254, visited before 60685, and drops 60685; the second drops 2254, and the last pass
+    // counts the notables after it. The saved order is ascending, as PoB saves it.
     let build = build(
         &format!(r#"{WITCH} nodes="2254,9485,44871,56216,60685""#),
         r#"<WeaponSet1 nodes="2254,9485,44871,56216"/>"#,
@@ -259,7 +259,7 @@ fn resolve_second_prune_drops_a_node_whose_path_the_first_pruned() {
     );
     let setup = resolved(&build).unwrap();
     assert_eq!(setup.pruned(), [60685, 2254]);
-    assert_eq!(setup.notables().all, 1);
+    assert_eq!(setup.notables().all, 0);
     assert_eq!(setup.unsupported(), [] as [&str; 0]);
 }
 
@@ -295,7 +295,7 @@ fn resolve_prune_that_stores_nil_for_unallocated_unlocked_nodes_reports_it_unsup
 fn resolve_prune_of_a_constraint_node_deallocates_what_it_unlocks() {
     // 42078 hangs off 59657, on a path from the Witch start, and is unlocked by 59657 and
     // 49356; 49356 is allocated with no path, so its prune takes 42078 with it.
-    let path = "44871,56216,9485,60685,42736,4203,30555,53960,8975,61196,56045,11604,17088,61834,24958,41877,33463,58593,26556,59657";
+    let path = "44871,56216,9485,60685,42736,4203,30555,53960,8975,61196,56045,11604,17088,16387,24958,41877,33463,58593,26556,59657";
     let build = build(&format!(r#"{WITCH} nodes="{path},42078,49356""#), "", &[]);
     let setup = resolved(&build).unwrap();
     let mut pruned = setup.pruned().to_vec();
@@ -320,4 +320,34 @@ fn resolve_free_node_stays_without_a_path() {
             .iter()
             .any(|node| node.node.id.get() == 9988)
     );
+}
+
+#[test]
+fn resolve_with_a_variant_override_reports_the_variant_unsupported() {
+    // Deadeye: Projectile Speed (61461), then Projectile Proximity Specialisation (42416), a
+    // multiple-choice variant node, with a variant picked; then the override alone.
+    let spec = r#"classInternalId="2" ascendancyInternalId="Ranger1" nodes="61461,42416""#;
+    let children = r#"<Overrides><VariantOverride nodeId="42416" effectId="41875"/></Overrides>"#;
+    let setup = resolved(&build(spec, children, &[])).unwrap();
+    assert_eq!(setup.unsupported(), ["tree.variant"]);
+    let spec = r#"classInternalId="2" ascendancyInternalId="Ranger1" nodes="61461""#;
+    let setup = resolved(&build(spec, children, &[])).unwrap();
+    assert_eq!(setup.unsupported(), ["tree.variant"]);
+}
+
+#[test]
+fn resolve_with_variant_nodes_and_no_override_reports_the_variant_unsupported() {
+    // Master at Arms: Attack Speed (42459), Lessons in War (635), a multiple-choice variant
+    // node, and The Storm Lord (9029) and Forged in Pain (52449), which require its variants.
+    let spec =
+        r#"classInternalId="3" ascendancyInternalId="Duelist1" nodes="42459,635,9029,52449""#;
+    let setup = resolved(&build(spec, "", &[])).unwrap();
+    assert_eq!(setup.unsupported(), ["tree.variant"]);
+}
+
+#[test]
+fn resolve_without_variant_nodes_reports_no_variant() {
+    let spec = r#"classInternalId="2" ascendancyInternalId="Ranger1" nodes="61461""#;
+    let setup = resolved(&build(spec, "", &[])).unwrap();
+    assert_eq!(setup.unsupported(), [] as [&str; 0]);
 }

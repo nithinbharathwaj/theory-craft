@@ -99,7 +99,7 @@ fn calculate_line_not_in_the_source_is_a_diagnostic_of_the_result() {
 #[test]
 fn calculate_class_not_in_the_tree_returns_invalid_build() {
     let build = Xml {
-        spec: r#"classInternalId="3" ascendancyInternalId="" nodes="""#,
+        spec: r#"classInternalId="5" ascendancyInternalId="" nodes="""#,
         ..Xml::default()
     }
     .build();
@@ -107,7 +107,7 @@ fn calculate_class_not_in_the_tree_returns_invalid_build() {
     assert!(
         matches!(
             err,
-            CalcError::InvalidBuild(InvalidBuild::UnknownClass { class: 3 })
+            CalcError::InvalidBuild(InvalidBuild::UnknownClass { class: 5 })
         ),
         "{err:?}"
     );

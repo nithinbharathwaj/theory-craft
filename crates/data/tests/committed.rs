@@ -35,8 +35,8 @@ fn encode(modifier: &Modifier) -> String {
 fn committed_data_loads_with_the_counts_of_its_manifest() {
     let data = load(&files());
     let counts = data.manifest().counts;
-    assert_eq!((counts.classes, counts.nodes), (8, 4914));
-    assert_eq!((data.classes().len(), data.nodes().len()), (8, 4914));
+    assert_eq!((counts.classes, counts.nodes), (10, 5422));
+    assert_eq!((data.classes().len(), data.nodes().len()), (10, 5422));
     let dir = common::committed_dir();
     let name = dir.file_name().unwrap().to_str().unwrap();
     assert_eq!(name, format!("pob-{}", &data.manifest().pob_commit[..8]));
@@ -46,27 +46,33 @@ fn committed_data_loads_with_the_counts_of_its_manifest() {
 fn committed_nodes_hold_the_dumped_kinds_options_and_flags() {
     let data = load(&files());
     let keystone = |node: &Node| node.kind == NodeKind::Keystone;
-    assert_eq!(count(&data, keystone), 33);
+    assert_eq!(count(&data, keystone), 38);
     assert_eq!(
         count(&data, |node| keystone(node) && node.keystone_mod.is_some()),
-        33
+        38
     );
-    assert_eq!(count(&data, |node| node.ascendancy.is_some()), 431);
+    assert_eq!(count(&data, |node| node.ascendancy.is_some()), 506);
     let choices = |node: &Node| matches!(node.options, NodeOptions::Choices(_));
-    assert_eq!(count(&data, |node| node.is_attribute), 293);
-    assert_eq!(count(&data, |node| node.is_attribute && choices(node)), 293);
+    assert_eq!(count(&data, |node| node.is_attribute), 305);
+    assert_eq!(count(&data, |node| node.is_attribute && choices(node)), 305);
     let switchable = |node: &Node| matches!(node.options, NodeOptions::Switchable(_));
-    assert_eq!(count(&data, switchable), 78);
-    assert_eq!(count(&data, |node| node.options != NodeOptions::None), 371);
+    assert_eq!(count(&data, switchable), 175);
+    assert_eq!(count(&data, |node| node.options != NodeOptions::None), 480);
+    assert_eq!(count(&data, |node| node.is_variant), 31);
     let free: Vec<u32> = data
         .nodes()
         .iter()
         .filter(|node| node.free_allocate)
         .map(|node| node.id.get())
         .collect();
-    assert_eq!(free, [8415, 9988, 28254]);
+    assert_eq!(
+        free,
+        [
+            8415, 8478, 9988, 13437, 18262, 18378, 28254, 32805, 46444, 49122
+        ]
+    );
     let constrained = |node: &Node| !node.unlock_constraint.is_empty();
-    assert_eq!(count(&data, constrained), 200);
+    assert_eq!(count(&data, constrained), 213);
     let hollowkeeper = data
         .nodes()
         .iter()
@@ -150,7 +156,7 @@ fn committed_ascendancies_options_and_armour_flags_have_their_ids() {
         .filter_map(|a| a.internal_id.as_deref())
         .collect();
     assert!(internal.contains(&"Witch1"), "{internal:?}");
-    assert_eq!(count(&data, |node| node.apply_to_armour), 12);
+    assert_eq!(count(&data, |node| node.apply_to_armour), 0);
     let switch = data.node(NodeId::new(64299)).unwrap();
     let druid = switch.switched_to("Druid", None).unwrap();
     assert_eq!(druid.id, Some(NodeId::new(56845)));
