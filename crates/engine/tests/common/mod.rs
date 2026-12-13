@@ -44,15 +44,29 @@ pub fn data_dir() -> PathBuf {
 
 /// The committed data, with the one record of the file `name` changed by `edit`.
 pub fn data_with(name: FileName, edit: impl FnOnce(&mut CanonValue)) -> GameData {
+    let mut edit = Some(edit);
+    data_with_each(name, |record| {
+        if let Some(edit) = edit.take() {
+            edit(record);
+        }
+    })
+}
+
+/// The committed data, with every record of the file `name`, one per line, changed by `edit`.
+pub fn data_with_each(name: FileName, mut edit: impl FnMut(&mut CanonValue)) -> GameData {
     let dir = data_dir();
     let manifest = fs::read_to_string(dir.join("manifest.json")).unwrap();
     let entries = Manifest::parse(manifest.as_bytes()).unwrap().files;
     let old = entries.iter().find(|entry| entry.name == name).unwrap();
-    let bytes = fs::read(dir.join(&old.path)).unwrap();
-    let mut record = canon::decode(bytes.strip_suffix(b"\n").unwrap()).unwrap();
-    edit(&mut record);
-    let bytes = format!("{}\n", canon::encode(&record)).into_bytes();
-    let new = FileEntry::new(name, &bytes, 1);
+    let text = fs::read_to_string(dir.join(&old.path)).unwrap();
+    let mut bytes = Vec::with_capacity(text.len());
+    for line in text.lines() {
+        let mut record = canon::decode(line.as_bytes()).unwrap();
+        edit(&mut record);
+        bytes.extend_from_slice(canon::encode(&record).as_bytes());
+        bytes.push(b'\n');
+    }
+    let new = FileEntry::new(name, &bytes, old.records);
     let manifest = manifest
         .replacen(&old.path, &new.path, 1)
         .replacen(&old.sha256, &new.sha256, 1);
