@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import type { EngineClient } from "../engine/Engine.ts";
 import { EngineError } from "../engine/EngineError.ts";
-import type { BuildText, CalcResult, ClassInfo } from "../engine/contract.ts";
+import type { BuildText, CalcResult, ClassInfo, EngineInfo } from "../engine/contract.ts";
 import { NewCharacterError, newBuildXml } from "../features/new-build/buildXml.ts";
 import {
   CALC_RESULT as RESULT,
@@ -89,6 +89,32 @@ describe("createBuildStore", () => {
     await store.getState().importBuild(BUILD);
 
     expect(store.getState()).toMatchObject({ engineStatus: "ready", engineInfo: INFO });
+  });
+
+  it("importBuild while startEngine is loading stays calculating until its result arrives", async () => {
+    const load = deferred<EngineInfo>();
+    const result = deferred<CalcResult>();
+    const calculated: BuildText[] = [];
+    const engine = fakeEngine({
+      load: () => load.promise,
+      calculate: (input) => {
+        calculated.push(input);
+        return result.promise;
+      },
+    });
+    const store = createBuildStore({ engine, newId: () => "b1" });
+    const startup = store.getState().startEngine();
+    const imported = store.getState().importBuild(BUILD);
+
+    load.resolve(INFO);
+    await startup;
+    expect(store.getState()).toMatchObject({ build: undefined, engineStatus: "calculating" });
+
+    result.resolve(RESULT);
+    const build = await imported;
+    expect(calculated).toEqual([BUILD]);
+    expect(build?.id).toBe("b1");
+    expect(store.getState()).toMatchObject({ build, engineStatus: "ready", engineInfo: INFO });
   });
 
   it.each<[string, Partial<Pick<EngineClient, "load" | "calculate">>, EngineStatus]>([

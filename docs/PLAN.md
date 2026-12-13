@@ -410,6 +410,7 @@ all in place.
   - GitHub Pages enabled;
   - a discussion opened with the PoB Community team.
 - **Acceptance:** the settings match `docs/maintainers.md`.
+- **Status:** Pages is enabled, and `ci` and `crosscheck/gate` (strict, up to date) are required on the `main` ruleset (2026-12-13). Labels and the PoB Community discussion remain.
 
 ### M0-18 · M0 reproducibility gate · **Done** (#134)
 
@@ -863,16 +864,14 @@ M0-16 is independent.
   - screenshots in **fallback** mode (the asset-mode gate starts in M4-03);
   - axe, and a `forced-colors` emulation pass.
 
-### M1-27 · Pages deploy and deployed-site smoke test · **Implemented, pending Pages enablement**
+### M1-27 · Pages deploy and deployed-site smoke test · **Done** (#239, #240)
 
 - **Deps:** impl M1-26, M0-17. **Size:** S.
 - **Scope:** a deploy workflow from `main` to GitHub Pages (base path, content-addressed data), and
   a post-deploy Playwright smoke test against the live URL.
 - **Acceptance:** on the deployed site, a custom-mod fixture code calculates and matches its golden,
   and an unsupported line shows a diagnostic.
-- **Status:** the `pages` workflow and its `smoke` job are in place. Acceptance is checked by the
-  first green `pages` run on `main`, once a maintainer has enabled Pages
-  ([maintainers](maintainers.md#github-pages)).
+- **Status:** live at https://nithinbharathwaj.github.io/theory-craft/; the first smoke run was flaky and now waits for engine readiness before importing.
 
 ### M1-28 · Request budget threading and aggregate exhaustion tests · **Done** (#178–#180)
 

@@ -90,6 +90,9 @@ jobs:
 - `smoke` (`contents: read`) runs `pnpm --dir apps/web e2e:deployed` against the URL `deploy`
   reports. It checks that the site serves this commit, that a custom-modifier fixture matches its
   golden, and that an unsupported line shows a diagnostic.
+  Before importing it waits for "Engine ready", up to the app's engine load budget
+  (`DEFAULT_LOAD_TIMEOUT_MS` in `apps/web/src/engine/client.ts`). A failing run uploads a
+  `smoke-results` artifact with the page snapshot and a Playwright trace.
 
 Runs queue one at a time and are never cancelled midway. The workflow lint pins its triggers, its
 jobs and their permissions, the art build and check before the upload, and the smoke test.
