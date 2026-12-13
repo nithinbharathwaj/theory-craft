@@ -146,6 +146,9 @@
 {"expect":"UnexpectedShape:var","mod":{"#1":{"type":"Condition"},"flags":0,"keywordFlags":0,"name":"Life","type":"BASE","value":10}}
 {"expect":"UnexpectedShape:neg","mod":{"#1":{"neg":false,"type":"Condition","var":"A"},"flags":0,"keywordFlags":0,"name":"Life","type":"BASE","value":10}}
 {"expect":"UnexpectedShape:skillName","mod":{"#1":{"skillName":"Fireball","type":"Condition","var":"A"},"flags":0,"keywordFlags":0,"name":"Life","type":"BASE","value":10}}
+{"expect":"Condition","mod":{"#1":{"actor":"enemy","type":"Condition","var":"HaveTotem"},"flags":0,"keywordFlags":0,"name":"Life","type":"BASE","value":10}}
+{"expect":"UnexpectedShape:actor","mod":{"#1":{"actor":"Enemy","type":"Condition","var":"HaveTotem"},"flags":0,"keywordFlags":0,"name":"Life","type":"BASE","value":10}}
+{"expect":"","mod":{"flags":0,"keywordFlags":0,"name":"EnemyModifier","type":"LIST","value":{"mod":{"#1":{"actor":"enemy","type":"Condition","var":"HaveTotem"},"#2":{"type":"Condition","var":"HaveTotem"},"flags":0,"keywordFlags":16384,"name":"Armour","type":"MORE","value":50}}}}
 {"expect":"ActorCondition","mod":{"#1":{"actor":"enemy","neg":true,"type":"ActorCondition","varList":["Shocked","Chilled"]},"flags":0,"keywordFlags":0,"name":"Life","type":"BASE","value":10}}
 {"expect":"ActorCondition","mod":{"#1":{"actor":"parent","type":"ActorCondition"},"flags":0,"keywordFlags":0,"name":"Life","type":"BASE","value":10}}
 {"expect":"ActorCondition","mod":{"#1":{"actor":"partyMembers","type":"ActorCondition","var":"X"},"flags":0,"keywordFlags":0,"name":"Life","type":"BASE","value":10}}

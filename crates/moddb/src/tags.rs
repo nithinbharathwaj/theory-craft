@@ -277,6 +277,8 @@ fn any<T>(
 // PoB passes over a negated var that a weapon counting as every one-handed type added
 // (`countsAsAll1H`); actors here hold no weapons, so that branch never applies. The test
 // `world::tests::actor_holds_no_weapon_data` stops compiling when an actor gains a field.
+// PoB's `Condition` branch never reads the tag's `actor`, so the condition is read on the
+// evaluating store whatever actor the tag names.
 impl Rule for ConditionTag {
     fn apply<'m>(
         &self,

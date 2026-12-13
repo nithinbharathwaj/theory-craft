@@ -553,6 +553,19 @@ mod tests {
     }
 
     #[test]
+    fn check_condition_with_an_actor_in_an_enemy_modifier_round_trips() {
+        let report = check_edited(
+            NODES,
+            r#"{"mod":{"flags":0"#,
+            r##"{"mod":{"#1":{"actor":"enemy","type":"Condition","var":"HaveTotem"},"flags":0"##,
+        )
+        .unwrap();
+        assert_eq!(report.failures, []);
+        let want = BTreeMap::from([("Condition", 3), ("PercentStat", 2)]);
+        assert_eq!(report.typed_tags, want);
+    }
+
+    #[test]
     fn check_dump_that_breaks_its_manifest_is_an_error() {
         let globs = r#""/options/*/mods/*/list/*"]"#;
         let cases = [

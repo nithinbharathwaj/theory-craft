@@ -6,7 +6,8 @@
 // Behaviour reference: ModStore.lua getActor (lines 73-80), ModStoreClass:EvalMod (Multiplier
 // :496, MultiplierThreshold :574, PerStat :605, PercentStat :654, StatThreshold :704,
 // Condition :742, ActorCondition :773); ModParser.lua numeral tag fields from captures after the
-// first, which stay strings (lines 6610, 6646; for example 5291-5292) @ 0ed218c5
+// first, which stay strings (lines 6610, 6646; for example 5291-5292), and the `actor` that
+// parseMod sets on the first tag of an `EnemyModifier`'s mod (line 7001) @ 0ed218c5
 
 use crate::model::tag::TagKind;
 use crate::model::tag::fields::{Misfit, Reader, Writer, required};
@@ -180,6 +181,10 @@ pub struct Limit {
 /// it does not.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ConditionTag {
+    /// `actor`, which PoB's parser sets on the first tag of a mod it applies to the enemy for
+    /// text "against you" (`actorEnemy`), whatever the tag's type. PoB's `EvalMod` does not read
+    /// it for a `Condition`: the condition is still read on the evaluating store.
+    pub actor: Option<ActorLink>,
     /// `var` or `varList`.
     pub vars: VarSet,
     /// `neg`: inverts the match.
@@ -240,6 +245,7 @@ pub struct MultiplierThresholdTag {
 impl ConditionTag {
     fn read(fields: &mut Reader) -> Result<Self, Misfit> {
         Ok(Self {
+            actor: fields.actor("actor")?,
             vars: required(fields.vars()?, "var")?,
             neg: fields.switch("neg")?,
         })
@@ -247,6 +253,7 @@ impl ConditionTag {
 
     fn write(&self) -> LuaTable {
         let mut fields = Writer::new("Condition");
+        fields.actor("actor", self.actor);
         fields.vars(Some(&self.vars));
         fields.switch("neg", self.neg);
         fields.finish()
