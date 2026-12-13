@@ -192,14 +192,22 @@ pub(crate) fn drift(
 mod tests {
     use super::*;
 
-    /// A repository root holding the pin and the dump fixture of `tc-datagen`.
+    /// A pin at the commit and tree version of the dump fixture of `tc-datagen`.
+    const FIXTURE_LOCK: &str = r#"schema = "pob-lock.v1"
+repo = "https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2"
+commit = "0ed218c5477844352ee8b1465ae895a64245a6e1"
+image = "ghcr.io/pathofbuildingcommunity/pathofbuilding-tests@sha256:171dc3da232b8c874882e4ae3b3aa4a6e130a6c9450a31904b312435a6bf5daf"
+harness_version = 1
+tree_version = "0_5"
+"#;
+
+    /// A repository root holding [`FIXTURE_LOCK`] and the dump fixture of `tc-datagen`.
     fn repo() -> tempfile::TempDir {
         let manifest_dir = Path::new(env!("CARGO_MANIFEST_DIR"));
         let fixture = manifest_dir.join("../crates/datagen/tests/fixtures/dump");
         let root = tempfile::tempdir().unwrap();
         fs::create_dir(root.path().join("harness")).unwrap();
-        let lock = "harness/pob.lock.toml";
-        fs::copy(manifest_dir.join("..").join(lock), root.path().join(lock)).unwrap();
+        fs::write(root.path().join("harness/pob.lock.toml"), FIXTURE_LOCK).unwrap();
         let dump = root.path().join(DUMP_DIR);
         fs::create_dir_all(dump.join("nodes")).unwrap();
         let corpus = root.path().join(PARSE_CORPUS);

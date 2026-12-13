@@ -89,7 +89,7 @@ impl Xml<'_> {
             .map(|attrs| format!(r#"<Spec {attrs} nodes=""/>"#))
             .collect();
         specs.push(format!(
-            r#"<Spec treeVersion="0_5" {}>{}</Spec>"#,
+            r#"<Spec treeVersion="1_0" {}>{}</Spec>"#,
             self.spec, self.spec_children
         ));
         let xml = format!(

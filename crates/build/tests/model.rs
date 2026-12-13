@@ -69,7 +69,7 @@ fn from_xml_tree_fixture_reads_class_nodes_and_overrides() {
     let build = fixture("tree-life-witch-l90");
     let spec = &build.passive_spec;
     assert_eq!(build.level.get(), 90);
-    assert_eq!(spec.tree_version, TreeVersion::V0_5);
+    assert_eq!(spec.tree_version, TreeVersion::V1_0);
     assert_eq!(spec.class, ClassId(1));
     assert_eq!(spec.ascendancy, None);
     let ids = [

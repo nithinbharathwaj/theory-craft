@@ -176,7 +176,7 @@ fn check_nodes(text: &str) -> Result<Vec<Value>> {
         .iter()
         .filter_map(|node| node["id"].as_u64())
         .collect();
-    assert_eq!(ids.len(), 4914);
+    assert_eq!(ids.len(), 5422);
     assert!(
         ids.windows(2).all(|pair| pair[0] < pair[1]),
         "ids not ascending"
@@ -188,16 +188,16 @@ fn check_nodes(text: &str) -> Result<Vec<Value>> {
             .count()
     };
     let flagged = |field: &str| nodes.iter().filter(|node| node[field] == true).count();
-    assert_eq!(count("keystoneMod"), 33);
-    assert_eq!(count("options"), 371);
-    assert_eq!(flagged("unknown"), 217);
-    assert_eq!(flagged("extra"), 283);
+    assert_eq!(count("keystoneMod"), 38);
+    assert_eq!(count("options"), 480);
+    assert_eq!(flagged("unknown"), 356);
+    assert_eq!(flagged("extra"), 406);
     let mod_list_len: usize = nodes
         .iter()
         .filter_map(|node| node["modList"].as_array())
         .map(Vec::len)
         .sum();
-    assert_eq!(mod_list_len, 5688);
+    assert_eq!(mod_list_len, 5900);
 
     // Node 4: its only mod, and PoB's x/y exactly as canon writes them (%.17g).
     let node4 = text
@@ -215,7 +215,7 @@ fn check_nodes(text: &str) -> Result<Vec<Value>> {
 
 /// Checks the manifest against its schema and that each of its node mod paths finds a mod.
 fn check_manifest(manifest: &Value, nodes: &[Value]) -> Result<()> {
-    assert_eq!(manifest["counts"]["nodes"], 4914);
+    assert_eq!(manifest["counts"]["nodes"], 5422);
     let schema: Value = serde_json::from_slice(&fs::read(
         repo_root()?.join("tests/crosscheck/schema/dump-data-manifest.v0.json"),
     )?)?;
@@ -240,7 +240,7 @@ fn check_manifest(manifest: &Value, nodes: &[Value]) -> Result<()> {
     Ok(())
 }
 
-/// PLAN M1-01 at the pin: every tree `0_5` node and class, the content counts of crosscheck.md
+/// PLAN M1-01 at the pin: every tree `1_0` node and class, the content counts of crosscheck.md
 /// §15, a schema-valid manifest whose mod paths each find mods, and byte-identical node lines from
 /// a second run in a fresh container.
 #[test]
@@ -279,10 +279,12 @@ fn dump_data_has_every_node_and_class() -> Result<()> {
     names.sort_unstable();
     let expected = [
         "Druid",
+        "Duelist",
         "Huntress",
         "Mercenary",
         "Monk",
         "Ranger",
+        "Shadow",
         "Sorceress",
         "Warrior",
         "Witch",
@@ -309,12 +311,12 @@ fn model_roundtrip_converts_every_dumped_mod() -> Result<()> {
     let lines: Vec<&str> = stdout.lines().collect();
     assert_eq!(
         lines.first().copied(),
-        Some("model-roundtrip: 13585 mods at the mod paths, 655 nested in them, 0 failures"),
+        Some("model-roundtrip: 14710 mods at the mod paths, 661 nested in them, 0 failures"),
         "{stdout}"
     );
     assert!(lines.contains(&"  UnexpectedShape tags: 0 ()"), "{stdout}");
     assert!(
-        lines.contains(&"  flag tables equal to PoB's both ways: 63 (KeywordFlag 30, ModFlag 33)"),
+        lines.contains(&"  flag tables equal to PoB's both ways: 64 (KeywordFlag 30, ModFlag 34)"),
         "{stdout}"
     );
     Ok(())
