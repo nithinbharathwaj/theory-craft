@@ -164,7 +164,7 @@ fn resolve_inactive_spec_with_a_class_the_tree_lacks_is_rejected() {
 #[test]
 fn resolve_inactive_spec_whose_ascendancy_ends_absent_is_skipped() {
     let skipped =
-        r#"treeVersion="1_0" classInternalId="3" classId="3" ascendancyInternalId="Nobody""#;
+        r#"treeVersion="1_0" classInternalId="5" classId="5" ascendancyInternalId="Nobody""#;
     let build = build(&format!(r#"{WITCH} nodes="""#), "", &[skipped]);
     assert!(resolved(&build).is_ok());
 }
