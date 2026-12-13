@@ -5,6 +5,7 @@
 use std::collections::BTreeSet;
 use std::fs;
 use std::io::Write;
+use std::os::unix::fs::PermissionsExt;
 use std::path::PathBuf;
 use std::process::{Command, Output, Stdio};
 use std::sync::Mutex;
@@ -793,6 +794,56 @@ fn gen_l1_and_gen_l2_cover_the_tree_and_fixtures_and_reproduce() -> Result<()> {
     let producers = ["gen_l1".to_owned(), "gen_l2".to_owned()];
     let report = compare(&root, &manifest, &producers, 3)?;
     assert!(report.differences.is_empty(), "{:?}", report.differences);
+    Ok(())
+}
+
+/// A checkout at `target/` holding this repository's `harness/` and the pinned PoB checkout,
+/// world-searchable as the container user needs.
+fn harness_copy() -> Result<tempfile::TempDir> {
+    let repo = repo_root()?;
+    let target = repo.join("target");
+    fs::create_dir_all(&target)?;
+    let root = tempfile::Builder::new()
+        .prefix("tree-pin-")
+        .tempdir_in(&target)?;
+    fs::set_permissions(root.path(), fs::Permissions::from_mode(0o755))?;
+    let pob = PobLock::load(&repo)?.checkout(&repo);
+    let pob_parent = root.path().join(".cache/pob");
+    fs::create_dir_all(&pob_parent)?;
+    for (src, dest) in [
+        (repo.join("harness"), root.path()),
+        (pob, pob_parent.as_path()),
+    ] {
+        let status = Command::new("cp").arg("-a").arg(&src).arg(dest).status()?;
+        assert!(status.success(), "copying {}", src.display());
+    }
+    Ok(root)
+}
+
+/// The harness stages the lock's pin for every run, and a script that reads the tree stops before
+/// it writes anything when the lock names another tree than PoB's latest.
+#[test]
+#[ignore = "needs Docker and `cargo xtask pob fetch`; takes about 1 minute"]
+fn gen_l2_under_a_lock_naming_another_tree_writes_nothing() -> Result<()> {
+    let root = harness_copy()?;
+    let out = root.path().join(".cache/harness/gen_l2");
+    xtask::harness::run(root.path(), "gen_l2", &[])?;
+    assert!(out.join("summary.json").is_file());
+    fs::remove_dir_all(&out)?;
+    let lock_path = root.path().join("harness/pob.lock.toml");
+    let lock = fs::read_to_string(&lock_path)?;
+    let pinned = format!(
+        "tree_version = \"{}\"",
+        PobLock::load(root.path())?.tree_version
+    );
+    assert!(lock.contains(&pinned), "{lock}");
+    fs::write(&lock_path, lock.replace(&pinned, "tree_version = \"0_0\""))?;
+    let err = xtask::harness::run(root.path(), "gen_l2", &[]).unwrap_err();
+    assert!(
+        format!("{err:#}").contains("nothing was written"),
+        "{err:#}"
+    );
+    assert!(!out.exists());
     Ok(())
 }
 
