@@ -918,6 +918,27 @@ M0-16 is independent.
   `empty-<class>-l1` in PoB, so ascendancy start nodes carry no stats. Lich and Abyssal Lich share
   start node 23710 but are separate ascendancies.
 
+### M1-31 · Tree variant nodes
+
+- **Deps:** impl M1-17 and the `868135ae` pin (passive tree `1_0`); gate M1-21. **Size:** M, in
+  five branches (design note 0006 §9).
+- **Scope:** starts with design note 0006. Tree `1_0`'s 15 multiple-choice variant nodes and the 16
+  nodes that require one of their variants, which the pin reports as
+  `Unsupported { mechanic: "tree.variant" }`.
+  - Behaviour reference: `PassiveSpec.lua` `Load` (`VariantOverride`), `SwitchVariantNode`,
+    `RestoreVariantsFromAllocations`, `IsNodeVariantVisible` and the start of
+    `BuildAllDependsAndPaths`.
+  - Data: variant options are dumped, parsed into the oracle table and read as
+    `NodeOptions::Variants`; `Node::variant_requirement`.
+  - Build model: `PassiveSpec::variant_overrides` holds each saved `VariantOverride`.
+  - Resolve: overrides, inference from allocated requirement nodes (a conflict chooses nothing),
+    the chosen option's stats sourced with the node id, and the deallocation of unmet
+    requirement nodes before each pass's notable count and prune. `tree.variant` is removed;
+    `AlternateClassStart` (Path Seeker) records `tree.alternate_class_start`.
+  - Fixtures: `fixture-l4.v1` gains the optional `tree.variants`; the variant fixtures of note 0006
+    §7 and `empty-duelist-l50`.
+- **Acceptance:** slice `M1-31` is 100% on its setup-mods records, and no other L4 record regresses.
+
 **Parallelism:**
 
 - M1-24 starts early.
@@ -1058,13 +1079,13 @@ is not ready yet. Each screen starts with a design note that references the desi
 | M4-01 | Asset package pipeline | M1-10 / — | `tc-datagen assets` (zstd → DDS → BC1/BC7 → WebP, content-addressed names, `assets-manifest.json`, `NOTICE-ASSETS.md`) over `TreeData/0_5`, `Data/Skills` gem icons **and PoB's `src/Assets/*.png`** (item card headers, separators, slot icons `icon_<slot>.png`, tooltip art); release workflow; `assets.lock.json` and `pnpm assets:fetch` (sha256); base-path URLs | Reproducible sha256; fetch verifies; manifest lists every `src/Assets` image used by the UI spec; fallback when absent | M |
 | M4-02 | Tree geometry | M1-10 / — | Group, orbit and index → x/y; edges and arcs; exposed through WASM | Equal to PoB-computed x/y for every node | M |
 | M4-03 | Tree renderer | M4-02, M1-25, M4-01 / — | Design note. PixiJS scene, culling, inertial pan and zoom, sprites (asset mode, primary) and glyphs (fallback), path glow. **Masteries as in PoB:** static group-centre art (371 `isOnlyImage` nodes), and each notable's `activeEffectImage` drawn at the notable's position at 15% opacity, 100% when allocated or on the hovered path (261 notables) | Screenshots in both modes, and the asset visual gate switched on as required; frame-time budget; screenshots of a notable's effect unallocated, allocated and on a hovered path | M |
-| M4-04 | Tree pathing (Rust) | M3-20, M1-11 / M2-33 | Design note. `tc_build::pathing`: PoB-equivalent shortest-path allocation and deallocation (dependent nodes), producing `tc_build::ops` lists; exposed through WASM | A live check agrees with PoB on 500 seeded allocations and deallocations | M |
+| M4-04 | Tree pathing (Rust) | M3-20, M1-11 / M2-33 | Design note. `tc_build::pathing`: PoB-equivalent shortest-path allocation and deallocation (dependent nodes), producing `tc_build::ops` lists; exposed through WASM. Variant nodes as in design note 0006 §6: unmet requirement nodes are unpathable, a path step takes the first option, deallocation clears the override, and `SetVariant` | A live check agrees with PoB on 500 seeded allocations and deallocations | M |
 | M4-05 | Stats sidebar (full) | M1-26 / — | `displayStats` formats, conditions and overcap; diagnostics | Formatter table tests; screenshots | M |
 | M4-06 | Calcs panel (breakdowns) | M1-15 / — | Engine `explain(stat)` from ModDb `tabulate` with sources, plus UI | Engine unit tests; e2e on 3 stats | M |
 | M4-07 | Hover deltas | M4-10 / — | Engine `diff`: full recalculation against a cached base (incremental recalculation is M6), plus motion | p95 under 50 ms; e2e | M |
 | M4-08 | Local builds and export | M0-16 / — | IndexedDB library; export code | Round-trip e2e; the exported code loads in PoB (live check) | M |
 | M4-09 | Shell polish | M4-05 / — | Routing, keyboard navigation, PWA, About (credit, disclaimer, support link), `forced-colors` refinements | axe; `forced-colors` pass; screenshots; offline reload | M |
-| M4-10 | Tree interaction (UI) | M4-03, M4-04 / — | Allocate and deallocate through `tc_build::pathing`; search; ascendancy selection | e2e allocate/deallocate flows match the live-checked paths; screenshots | M |
+| M4-10 | Tree interaction (UI) | M4-03, M4-04 / — | Allocate and deallocate through `tc_build::pathing`; search; ascendancy selection; the variant picker (design note 0006 §6) | e2e allocate/deallocate flows match the live-checked paths; screenshots | M |
 
 ---
 
