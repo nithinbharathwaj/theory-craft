@@ -1,7 +1,8 @@
 # ADR-0003: Crosscheck, a first-class differential test suite against PoB2
 
 - Status: Proposed
-- Date: 2026-12-09 (revised after two external review rounds; §4 tolerance note added by M0-15)
+- Date: 2026-12-09 (revised after two external review rounds; §4 tolerance note added by M0-15;
+  §7 pin-bump rule amended 2026-12-13)
 - Exact formats, protocols and the CI flow: [`docs/design/crosscheck.md`](../design/crosscheck.md)
 
 ## Context
@@ -137,8 +138,21 @@ not change the answer; trace completeness is checked separately, per slice.
 - **Inventory changes** (including a same-id fixture whose input hash changed) need an inventory
   approval, are listed with their `proposed` status, and never count as improvements. That approval
   never approves a regression.
-- **Pin bumps** may not change engine code. Their `regression` run is unchanged by construction; their
-  `proposed` run is the new-pin expectation report.
+- **Pin bumps** (a change to `harness/pob.lock.toml`) may change only the pin, `data/` and
+  `tests/crosscheck/`, unless the head carries an inventory approval. With one, they may also change
+  other paths, engine code and tests included; the guard lists each as a warning so the review still
+  sees it. Without one, each is an error. Their `proposed` run is the new-pin expectation report.
+  Their `regression` run is unchanged only when they stay in scope; any BASE `PASS` they lose needs
+  a regression approval, as in any PR.
+- **Pin-bump amendment (2026-12-13, PoB 1.0).** This rule used to forbid engine changes outright,
+  assuming an automated `pob-bump` job that opens engine-free PRs. That job does not exist, and
+  the bump to 1.0 could not be engine-free: about 30 tests outside `tests/crosscheck/` hard-code
+  the pin, the tree version or data counts; the PoB-comparison tests in `ci` assert that every
+  check passes; and matching 1.0 needed three engine changes. With `ci` and `crosscheck/gate`
+  required and no bypass, such a bump could not merge. An in-scope bump stays the preferred shape
+  once the job exists; pin-coupled tests that read the lock and data instead of literals would
+  make it possible again. Engine changes that are additive at the old pin land first, in their own
+  PRs; the rest match PoB only at the new pin, so they ride with the bump.
 
 ### 8. Trust model
 
