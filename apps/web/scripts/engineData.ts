@@ -1,4 +1,5 @@
-import { existsSync, readdirSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { existsSync, readFileSync, readdirSync } from "node:fs";
 
 export const DATA_ROOT = new URL("../../../data/", import.meta.url);
 
@@ -14,4 +15,10 @@ export function engineDataDir(root: URL = DATA_ROOT): string {
     );
   }
   return only;
+}
+
+/** The hex SHA-256 of the data directory's manifest.json, which the app checks before loading. */
+export function engineManifestSha256(root: URL = DATA_ROOT): string {
+  const manifest = readFileSync(new URL(`${engineDataDir(root)}/manifest.json`, root));
+  return createHash("sha256").update(manifest).digest("hex");
 }

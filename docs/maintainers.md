@@ -34,6 +34,99 @@ Each step must be merged and green before the next:
 - Do not require code-owner review while there is one maintainer; the guard enforces the
   protected paths instead.
 
+## GitHub Pages
+
+The `pages` workflow deploys the web app (PLAN M1-27). Its `if:` conditions don't protect
+anything, since a branch can edit its own copy of the workflow. The `github-pages` environment's
+branch policy is what keeps other branches from deploying. Merging the workflow before the
+policy exists would create the environment with no policy. So do steps 1 to 3 **before merging
+the workflow**:
+
+1. Settings → Pages → Build and deployment → **Source: GitHub Actions**.
+2. Settings → Environments → `github-pages` (create it with this exact name if Pages did not) →
+   Deployment branches and tags: **Selected branches and tags**, with the single rule `main` of
+   type branch. Add no secrets and no reviewers.
+3. Check the policy. This command:
+
+   ```sh
+   gh api repos/nithinbharathwaj/theory-craft/environments/github-pages \
+     --jq .deployment_branch_policy
+   ```
+
+   must print exactly:
+
+   ```
+   {"protected_branches":false,"custom_branch_policies":true}
+   ```
+
+   and this command:
+
+   ```sh
+   gh api repos/nithinbharathwaj/theory-craft/environments/github-pages/deployment-branch-policies \
+     --jq '.branch_policies[]|{name,type}'
+   ```
+
+   must print exactly one line:
+
+   ```
+   {"name":"main","type":"branch"}
+   ```
+
+The actions the workflow uses are GitHub-owned (`actions/configure-pages`,
+`actions/upload-pages-artifact`, `actions/deploy-pages`), so the Actions allowlist already covers
+them.
+
+## Deployment
+
+Every push to `main`, or a manual run (Actions → pages → Run workflow, on `main`), runs three
+jobs:
+
+- `build` (`contents: read`) builds the class art with `pnpm --dir apps/web art`, builds
+  `apps/web` under the base path `/theory-craft/` and copies `index.html` to `404.html`, so a deep
+  link boots the app at its route. It fails before the upload if the site has no
+  `art/pob-<sha8>/manifest.json`: the deployed site never ships without its class art.
+- `deploy` (`pages: write`, `id-token: write`, environment `github-pages`, `main` only) publishes
+  the build.
+- `smoke` (`contents: read`) runs `pnpm --dir apps/web e2e:deployed` against the URL `deploy`
+  reports. It checks that the site serves this commit, that a custom-modifier fixture matches its
+  golden, and that an unsupported line shows a diagnostic.
+
+Runs queue one at a time and are never cancelled midway. The workflow lint pins its triggers, its
+jobs and their permissions, the art build and check before the upload, and the smoke test.
+
+No Pages job uses a cache (`cache-mode: none`, no cache actions). `build` fetches the class art
+fresh from Path of Building at the pin on every run and builds without a Rust cache, so a
+poisoned cache entry can never reach the deployed site. This is slower than the CI `web-art` job,
+which caches the fetched art.
+
+Pages serves every file with a ten-minute cache lifetime, which a repository cannot change. The
+engine data lives under `data/pob-<sha8>/`, and every file the manifest lists has its content
+hash in its name, so the app reads those from the HTTP cache. `manifest.json` is the one name
+whose content can change, so the app revalidates it on every load and checks it against the
+SHA-256 the app was built with. A file whose cached copy fails, or whose content fails its hash, is
+fetched once more past the cache; after that the app reports that the engine couldn't start.
+
+If `smoke` fails, the broken build is already live. Recover in one of two ways:
+
+- **Revert on `main`.** Revert the offending merge through a PR. Merging it deploys the reverted
+  tree.
+- **Redeploy a known-good commit.** Actions → pages, open the run of the last commit whose
+  `smoke` passed, then **Re-run all jobs**. A re-run builds and deploys that run's own commit from
+  `main`, so the branch policy allows it. Run workflow always builds the branch tip, so it only
+  helps once `main` is good again.
+
+Check that the recovering run's `smoke` job passes.
+
+To smoke-test a local build the same way:
+
+```sh
+cd apps/web
+TC_BASE_PATH=/theory-craft/ pnpm build
+TC_BASE_PATH=/theory-craft/ pnpm preview --host 127.0.0.1 --port 4317 &
+TC_DEPLOYED_URL=http://127.0.0.1:4317/theory-craft/ TC_EXPECT_COMMIT=$(git rev-parse HEAD) \
+  pnpm e2e:deployed
+```
+
 ## Approving
 
 Approvals are commit statuses on the PR's exact head SHA. Comment on the PR, as one line:

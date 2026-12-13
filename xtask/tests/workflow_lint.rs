@@ -35,6 +35,44 @@ const SCOREBOARD_PERMISSIONS: &[(&str, &str)] = &[
 const MAIN_ONLY: &str = "${{ github.ref == 'refs/heads/main' }}";
 const SCOREBOARD_ENVIRONMENT: &str = "scoreboard";
 
+const PAGES: &str = "pages.yml";
+
+/// The Pages deploy's exact `on:`: pushes to `main` and by hand, never a pull request.
+const PAGES_TRIGGERS: &str = "push:
+  branches: [main]
+workflow_dispatch:
+";
+
+/// The Pages deploy's jobs, exactly, and the exact permissions of each.
+const PAGES_PERMISSIONS: &[(&str, &str)] = &[
+    ("build", "contents: read\n"),
+    ("deploy", "pages: write\nid-token: write\n"),
+    ("smoke", "contents: read\n"),
+];
+
+/// The environment the Pages `deploy` job must run in, with [`MAIN_ONLY`].
+const PAGES_ENVIRONMENT: &str = "github-pages";
+
+/// The step that builds the class art, which the Pages `build` job must run before it uploads
+/// the site (docs/design/ui/class-art.md, "Where it runs").
+const PAGES_ART_BUILD: &str = "pnpm --dir apps/web art";
+
+/// The step that fails the Pages `build` job when the site has no class art manifest. It must run,
+/// unconditionally, before the upload.
+const PAGES_ART_GUARD: &str = "ls apps/web/dist/art/pob-*/manifest.json";
+
+/// The directory the Pages `build` job uploads: the built site, which the art guard checked.
+const PAGES_DIST: &str = "apps/web/dist/";
+
+/// The step the Pages `smoke` job must run, unconditionally, against the deployed site.
+const PAGES_SMOKE: &str = "pnpm --dir apps/web e2e:deployed";
+
+/// The environment the [`PAGES_SMOKE`] step must set: the URL `deploy` reported and this commit.
+const PAGES_SMOKE_ENV: &[(&str, &str)] = &[
+    ("TC_DEPLOYED_URL", "${{ needs.deploy.outputs.page-url }}"),
+    ("TC_EXPECT_COMMIT", "${{ github.sha }}"),
+];
+
 /// The gate's exact `on:`.
 const GATE_TRIGGERS: &str = "pull_request_target:
   branches: [main]
@@ -216,6 +254,28 @@ enum Violation {
     /// The scoreboard's `append` job does not run only on `main`, in the
     /// [`SCOREBOARD_ENVIRONMENT`].
     ScoreboardNotMainOnly,
+    /// The Pages deploy's `on:` is not exactly [`PAGES_TRIGGERS`].
+    PagesTriggers,
+    /// A Pages job is missing or unlisted, or its permissions are not exactly its
+    /// [`PAGES_PERMISSIONS`] entry.
+    PagesPermissions(String),
+    /// The Pages `deploy` job does not run only on `main`, in the [`PAGES_ENVIRONMENT`].
+    PagesNotMainOnly,
+    /// The Pages workflow's own `permissions` is not `{}`, or its runs can cancel one another.
+    PagesWorkflowSettings,
+    /// A Pages job does not set `cache-mode: none`, or uses a cache action.
+    PagesCache(String),
+    /// The Pages `build` job uploads without first running [`PAGES_ART_BUILD`].
+    PagesArtBuild,
+    /// The Pages `build` job has no [`PAGES_ART_GUARD`] step, or one after the upload or with an
+    /// `if:` or `continue-on-error`.
+    PagesArtGuard,
+    /// The Pages `build` job's upload `path` is not [`PAGES_DIST`].
+    PagesUploadPath,
+    /// The Pages `smoke` job does not need `deploy`, has an `if:`, can fail without failing the
+    /// run, or has no [`PAGES_SMOKE`] step, or one with an `if:`, `continue-on-error` or another environment
+    /// than [`PAGES_SMOKE_ENV`].
+    PagesSmoke,
     /// A workflow with a `pull_request*` trigger has a job that can write contents.
     ContentsWriteOnPullRequest(String),
     /// A job outside the gate and approve workflows can write issues or pull requests, and its
@@ -667,6 +727,9 @@ fn lint(file: &str, doc: &Yaml) -> Vec<Violation> {
     if file == SCOREBOARD {
         lint_scoreboard(doc, &mut out);
     }
+    if file == PAGES {
+        lint_pages(doc, &mut out);
+    }
     if triggers(doc).iter().any(|t| t.starts_with("pull_request")) {
         for (name, job) in &jobs {
             if can_write_scope(doc, job, Some("contents")) {
@@ -735,6 +798,105 @@ fn lint_scoreboard(doc: &Yaml, out: &mut Vec<Violation>) {
     }
 }
 
+/// The Pages deploy's own rules: its triggers, its jobs and their permissions, `deploy` on `main`
+/// only, in its environment, no cache, the class art in the uploaded site, and the smoke test
+/// after `deploy`.
+fn lint_pages(doc: &Yaml, out: &mut Vec<Violation>) {
+    if doc["on"] != load(PAGES_TRIGGERS) {
+        out.push(Violation::PagesTriggers);
+    }
+    for (job, permissions) in PAGES_PERMISSIONS {
+        if !exactly(&doc["jobs"][*job]["permissions"], permissions) {
+            out.push(Violation::PagesPermissions((*job).to_owned()));
+        }
+    }
+    for (name, _) in entries(&doc["jobs"]) {
+        if !PAGES_PERMISSIONS.iter().any(|(job, _)| *job == name) {
+            out.push(Violation::PagesPermissions(name.to_owned()));
+        }
+    }
+    let deploy = &doc["jobs"]["deploy"];
+    if deploy["if"].as_str() != Some(MAIN_ONLY)
+        || deploy["environment"]["name"].as_str() != Some(PAGES_ENVIRONMENT)
+    {
+        out.push(Violation::PagesNotMainOnly);
+    }
+    if has_permissions(&doc["permissions"])
+        || doc["concurrency"]["cancel-in-progress"].as_bool() != Some(false)
+    {
+        out.push(Violation::PagesWorkflowSettings);
+    }
+    for (name, job) in entries(&doc["jobs"]) {
+        let cache_step = steps(job).iter().any(|step| {
+            action(step)
+                .is_some_and(|a| a.starts_with("actions/cache") || a.ends_with("rust-cache"))
+        });
+        if cache_step || job["cache-mode"].as_str() != Some("none") {
+            out.push(Violation::PagesCache(name.to_owned()));
+        }
+    }
+    lint_pages_build(&doc["jobs"]["build"], out);
+    lint_pages_smoke(&doc["jobs"]["smoke"], out);
+}
+
+/// Whether `step` always runs and fails its job when it fails: no `if:` and no
+/// `continue-on-error`.
+fn unconditional(step: &Yaml) -> bool {
+    step["if"].is_badvalue() && step["continue-on-error"].is_badvalue()
+}
+
+/// The Pages `build` job builds the class art, checks it is in the site before the upload, and
+/// uploads the site directory.
+fn lint_pages_build(build: &Yaml, out: &mut Vec<Violation>) {
+    let steps = steps(build);
+    let upload = steps
+        .iter()
+        .position(|step| action(step) == Some("actions/upload-pages-artifact"));
+    let before_upload = &steps[..upload.unwrap_or(0)];
+    if !before_upload
+        .iter()
+        .any(|step| step["run"].as_str() == Some(PAGES_ART_BUILD))
+    {
+        out.push(Violation::PagesArtBuild);
+    }
+    let guards: Vec<usize> = (0..steps.len())
+        .filter(|&i| steps[i]["run"].as_str() == Some(PAGES_ART_GUARD))
+        .collect();
+    let misplaced = guards
+        .iter()
+        .any(|&i| upload.is_none_or(|upload| i > upload) || !unconditional(&steps[i]));
+    if guards.is_empty() || misplaced {
+        out.push(Violation::PagesArtGuard);
+    }
+    if upload.is_none_or(|i| steps[i]["with"]["path"].as_str() != Some(PAGES_DIST)) {
+        out.push(Violation::PagesUploadPath);
+    }
+}
+
+/// The Pages `smoke` job runs whenever `deploy` succeeds and fails the run when the deployed site
+/// fails [`PAGES_SMOKE`].
+fn lint_pages_smoke(smoke: &Yaml, out: &mut Vec<Violation>) {
+    let needs = &smoke["needs"];
+    let needs_deploy = needs.as_str() == Some("deploy")
+        || needs
+            .as_vec()
+            .is_some_and(|jobs| jobs.iter().any(|job| job.as_str() == Some("deploy")));
+    let runs: Vec<&Yaml> = steps(smoke)
+        .iter()
+        .filter(|step| step["run"].as_str() == Some(PAGES_SMOKE))
+        .collect();
+    let smoked = !runs.is_empty()
+        && runs.iter().all(|step| {
+            unconditional(step)
+                && PAGES_SMOKE_ENV
+                    .iter()
+                    .all(|(key, value)| step["env"][*key].as_str() == Some(value))
+        });
+    if !needs_deploy || !unconditional(smoke) || !smoked {
+        out.push(Violation::PagesSmoke);
+    }
+}
+
 /// `uses:` values not pinned to a 40-hex commit SHA. Local and Docker actions are not allowed.
 fn unpinned(doc: &Yaml) -> Vec<Violation> {
     let is_sha =
@@ -754,7 +916,7 @@ fn unpinned(doc: &Yaml) -> Vec<Violation> {
 #[test]
 fn every_workflow_passes_the_lint() {
     let files = workflow_files();
-    for required in [GATE, APPROVE, SCOREBOARD] {
+    for required in [GATE, APPROVE, SCOREBOARD, PAGES] {
         assert!(files.contains(&required.to_owned()), "{files:?}");
     }
     for file in files {
@@ -1631,6 +1793,264 @@ fn lint_requires_the_expected_results_deleted_before_the_candidate_build() {
             "cargo before the delete",
             planted_in(GATE, BUILD_CANDIDATE, &delete, early),
             vec![Violation::ExpectedNotDeleted],
+        ),
+    ]);
+}
+
+#[test]
+fn lint_pins_the_pages_triggers_permissions_and_main_only_deploy() {
+    let read = "      contents: read\n";
+    let deploy = "      pages: write\n      id-token: write\n";
+    let main_only = format!("    if: {MAIN_ONLY}\n");
+    assert_found(&[
+        (
+            "a pull request trigger",
+            planted(PAGES, "  workflow_dispatch:\n", "  pull_request:\n"),
+            vec![Violation::PagesTriggers],
+        ),
+        (
+            "a push from any branch",
+            planted(PAGES, "    branches: [main]\n", ""),
+            vec![Violation::PagesTriggers],
+        ),
+        (
+            "a schedule",
+            planted(
+                PAGES,
+                "  workflow_dispatch:\n",
+                "  workflow_dispatch:\n  schedule:\n    - cron: \"0 0 * * *\"\n",
+            ),
+            vec![Violation::PagesTriggers],
+        ),
+        (
+            "a build with another scope",
+            planted_in(PAGES, "build", read, &format!("{read}      pages: read\n")),
+            vec![Violation::PagesPermissions(name("build"))],
+        ),
+        (
+            "a deploy without its OIDC token",
+            planted_in(PAGES, "deploy", deploy, "      pages: write\n"),
+            vec![Violation::PagesPermissions(name("deploy"))],
+        ),
+        (
+            "a smoke test with another scope",
+            planted_in(PAGES, "smoke", read, &format!("{read}      issues: read\n")),
+            vec![Violation::PagesPermissions(name("smoke"))],
+        ),
+        (
+            "an unlisted job",
+            planted(
+                PAGES,
+                "  smoke:\n",
+                "  extra:\n    runs-on: ubuntu-24.04\n    permissions: {}\n    cache-mode: none\n  smoke:\n",
+            ),
+            vec![Violation::PagesPermissions(name("extra"))],
+        ),
+        (
+            "a deploy on any ref",
+            planted_in(PAGES, "deploy", &main_only, ""),
+            vec![Violation::PagesNotMainOnly],
+        ),
+        (
+            "a deploy outside its environment",
+            planted_in(
+                PAGES,
+                "deploy",
+                "      name: github-pages\n",
+                "      name: preview\n",
+            ),
+            vec![Violation::PagesNotMainOnly],
+        ),
+    ]);
+}
+
+#[test]
+fn lint_pins_the_pages_workflow_settings_and_cache() {
+    assert_found(&[
+        (
+            "a workflow-level token",
+            planted(
+                PAGES,
+                "\npermissions: {}\n",
+                "\npermissions:\n  contents: read\n",
+            ),
+            vec![Violation::PagesWorkflowSettings],
+        ),
+        (
+            "runs that cancel one another",
+            planted(
+                PAGES,
+                "  cancel-in-progress: false\n",
+                "  cancel-in-progress: true\n",
+            ),
+            vec![Violation::PagesWorkflowSettings],
+        ),
+        (
+            "a build that may use the cache",
+            planted_in(PAGES, "build", "    cache-mode: none\n", ""),
+            vec![Violation::PagesCache(name("build"))],
+        ),
+        (
+            "a cache action in the build",
+            planted_in(
+                PAGES,
+                "build",
+                "      - run: pnpm install --frozen-lockfile\n",
+                "      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0\n      - run: pnpm install --frozen-lockfile\n",
+            ),
+            vec![Violation::PagesCache(name("build"))],
+        ),
+    ]);
+}
+
+#[test]
+fn lint_requires_the_class_art_in_the_uploaded_pages_site() {
+    let art = format!("        run: {PAGES_ART_BUILD}\n");
+    let guard = format!(
+        "      - name: Check the class art is in the site\n        run: {PAGES_ART_GUARD}\n"
+    );
+    let upload = "      - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0\n        with:\n          path: apps/web/dist/\n";
+    assert_found(&[
+        (
+            "no class art build",
+            planted_in(PAGES, "build", &art, "        run: true\n"),
+            vec![Violation::PagesArtBuild],
+        ),
+        (
+            "the class art built after the upload",
+            {
+                let text = workflow_text(PAGES)
+                    .replacen(&art, "        run: true\n", 1)
+                    .replacen(
+                        upload,
+                        &format!("{upload}      - run: {PAGES_ART_BUILD}\n"),
+                        1,
+                    );
+                lint(PAGES, &load(&text))
+            },
+            vec![Violation::PagesArtBuild],
+        ),
+        (
+            "no art guard",
+            planted_in(PAGES, "build", &guard, ""),
+            vec![Violation::PagesArtGuard],
+        ),
+        (
+            "the art guard after the upload",
+            planted_in(
+                PAGES,
+                "build",
+                &format!("{guard}{upload}"),
+                &format!("{upload}{guard}"),
+            ),
+            vec![Violation::PagesArtGuard],
+        ),
+        (
+            "a conditional art guard",
+            planted_in(
+                PAGES,
+                "build",
+                &guard,
+                &format!("{guard}        if: false\n"),
+            ),
+            vec![Violation::PagesArtGuard],
+        ),
+        (
+            "an art guard that may fail",
+            planted_in(
+                PAGES,
+                "build",
+                &guard,
+                &format!("{guard}        continue-on-error: true\n"),
+            ),
+            vec![Violation::PagesArtGuard],
+        ),
+        (
+            "an upload of another directory",
+            planted_in(
+                PAGES,
+                "build",
+                "          path: apps/web/dist/\n",
+                "          path: .\n",
+            ),
+            vec![Violation::PagesUploadPath],
+        ),
+    ]);
+}
+
+#[test]
+fn lint_requires_the_pages_smoke_test_of_the_deployed_commit() {
+    let smoke = format!("        run: {PAGES_SMOKE}\n");
+    assert_found(&[
+        (
+            "a smoke test before the deploy",
+            planted_in(PAGES, "smoke", "    needs: deploy\n", ""),
+            vec![Violation::PagesSmoke],
+        ),
+        (
+            "a smoke test that may fail",
+            planted_in(
+                PAGES,
+                "smoke",
+                "    needs: deploy\n",
+                "    needs: deploy\n    continue-on-error: true\n",
+            ),
+            vec![Violation::PagesSmoke],
+        ),
+        (
+            "a skipped smoke job",
+            planted_in(
+                PAGES,
+                "smoke",
+                "    needs: deploy\n",
+                "    needs: deploy\n    if: ${{ false }}\n",
+            ),
+            vec![Violation::PagesSmoke],
+        ),
+        (
+            "no smoke step",
+            planted_in(PAGES, "smoke", &smoke, "        run: true\n"),
+            vec![Violation::PagesSmoke],
+        ),
+        (
+            "a conditional smoke step",
+            planted_in(
+                PAGES,
+                "smoke",
+                &smoke,
+                &format!("{smoke}        if: false\n"),
+            ),
+            vec![Violation::PagesSmoke],
+        ),
+        (
+            "a smoke step that may fail",
+            planted_in(
+                PAGES,
+                "smoke",
+                &smoke,
+                &format!("{smoke}        continue-on-error: true\n"),
+            ),
+            vec![Violation::PagesSmoke],
+        ),
+        (
+            "a smoke test of another commit",
+            planted_in(
+                PAGES,
+                "smoke",
+                "          TC_EXPECT_COMMIT: ${{ github.sha }}\n",
+                "          TC_EXPECT_COMMIT: main\n",
+            ),
+            vec![Violation::PagesSmoke],
+        ),
+        (
+            "a smoke test of another site",
+            planted_in(
+                PAGES,
+                "smoke",
+                "          TC_DEPLOYED_URL: ${{ needs.deploy.outputs.page-url }}\n",
+                "          TC_DEPLOYED_URL: https://example.com/\n",
+            ),
+            vec![Violation::PagesSmoke],
         ),
     ]);
 }
