@@ -9,8 +9,8 @@
 --     written. `world` is {actors, dbs}: PoB's actor tables and stores after the last op. A Lua
 --     error in any op returns nil and the message.
 --   l0.redrawable(err, case) -> boolean
---     True only for PoB's known crash on a source-less mod under a cfg.source filter: the message
---     matches, `case` adds a mod without a source and queries with cfg.source. It is the one error
+--     True only for PoB's known crash on a source-less mod under a cfg.source filter: one of its two
+--     messages matches, `case` adds a mod without a source and queries with cfg.source. It is the one error
 --     a generator may answer by drawing the case again.
 --   l0.subset(case) -> "M1" | "M2"
 --     "M2" when any mod, nested mods included, has a tag outside the M1 kinds or a globalLimit.
@@ -91,10 +91,27 @@ function l0.subset(case)
 	return "M1"
 end
 
+-- The two messages of the known source crash: indexing the nil source, and, in Tabulate,
+-- getSourceType refusing a mod without one.
+-- Behaviour reference: Classes/ModList.lua SumInternal, Classes/ModDB.lua TabulateInternal,
+-- Modules/ModTools.lua getSourceType @ 868135ae
+local SOURCE_CRASH = { "attempt to index field 'source' %(a nil value%)", "Modifier is missing its source%." }
+
+local function is_source_crash(err)
+	if type(err) ~= "string" then
+		return false
+	end
+	for _, pattern in ipairs(SOURCE_CRASH) do
+		if err:find(pattern) then
+			return true
+		end
+	end
+	return false
+end
+
 -- Spec: crosscheck.md §8.2 (errors). Every other error is a bug and must fail the run.
--- Behaviour reference: Classes/ModList.lua SumInternal @ 0ed218c5
 function l0.redrawable(err, case)
-	if type(err) ~= "string" or not err:find("attempt to index field 'source' %(a nil value%)") then
+	if not is_source_crash(err) then
 		return false
 	end
 	local sourceless, filtered = false, false

@@ -1331,11 +1331,15 @@ Its known limits:
   link, how often such a tag passes, and the run fails below 30. The generator keeps tag
   evaluation finite: a mod named `Condition:<v>` or `Multiplier:<v>` only reads lower-ranked vars.
 - **Errors.** PoB raises one known error: a mod without a `source` under a `cfg.source` filter
-  crashes every query except a `ModDB`'s `Sum`, which guards `mod.source`
-  (`attempt to index field 'source' (a nil value)`). Only a case that adds such a mod and filters on
-  `cfg.source` with that message is drawn again from the next seed, at most 2% of cases; any other
-  error fails the run, so no record contains an error. Rust must fail closed on that input: such a
-  query returns an error, never a value.
+  crashes every query, with two exceptions that return a value: a `ModDB`'s `Sum`, which guards
+  `mod.source`, and a `ModDB`'s `Flag` (so `GetCondition` through it) when
+  `cfg.ignoreSourceInCheckConditions` is set, which skips the source check. `Tabulate` and `Max`
+  raise it through `modLib.getSourceType` (`Modifier is missing its source.`); the other queries
+  index the nil source (`attempt to index field 'source' (a nil value)`). Only a case that adds such
+  a mod and filters on `cfg.source` with one of those messages is drawn again from the next seed, at
+  most 2% of cases; any other error fails the run, so no record contains an error. Rust must fail
+  closed on every query that crashes: it returns an error, never a value. The two exceptions return
+  PoB's value.
 - **Targeted fixtures** (`moddb_targeted.jsonl`, ids `moddbt#<group>-NNN`) cover:
   - OVERRIDE precedence;
   - ReplaceMod falling back to the parent;
