@@ -19,12 +19,13 @@ export function MedallionStack({
 }) {
   const art = useClassArt();
   const [settled, setSettled] = useState<Settled>({ loaded: 0, failed: false });
-  const subjects = (classes ?? []).map((c) => ({ kind: "class", name: c.name }) as const);
-  const available =
-    art !== undefined &&
-    subjects.length > 0 &&
-    subjects.every((subject) => art.artSource("medallion", subject) !== undefined);
-  const loading = available && !settled.failed;
+  const subjects =
+    art === undefined
+      ? []
+      : (classes ?? [])
+          .map((c) => ({ kind: "class", name: c.name }) as const)
+          .filter((subject) => art.artSource("medallion", subject) !== undefined);
+  const loading = subjects.length > 0 && !settled.failed;
   const shown = loading && settled.loaded === subjects.length;
   const settle = (ok: boolean) => {
     setSettled((prev) => (ok ? { ...prev, loaded: prev.loaded + 1 } : { ...prev, failed: true }));

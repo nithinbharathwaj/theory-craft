@@ -2,6 +2,9 @@
 //! publishes at the pin into the card and medallion WebPs of `apps/web/public/art/pob-<sha8>/`
 //! (`docs/design/ui/class-art.md`, The pipeline §2). The art is never committed: its inputs are
 //! fetched into `.cache/pob-art/<sha8>/` and checked against `apps/web/art.lock.json`.
+//!
+//! The art pin is independent of the data pin: the list of classes and ascendancies comes from the
+//! locked `tree.json` itself, never from `data/pob-<sha8>/`.
 
 use std::collections::BTreeMap;
 use std::fs;
@@ -22,6 +25,7 @@ const OUT: &str = "apps/web/public/art";
 const TREE: &str = "tree.json";
 const ARRAY: &str = "ascendancy-background_1500_1500_BC7.dds.zst";
 const MANIFEST: &str = "manifest.json";
+const RAW: &str = "https://raw.githubusercontent.com";
 const NOTICE: &str = "NOTICE-ASSETS.md";
 const CREDIT: &str = "Art © Grinding Gear Games";
 
@@ -97,13 +101,14 @@ fn build(root: &Path) -> Result<(String, BTreeMap<String, Vec<u8>>)> {
             .get(name)
             .with_context(|| format!("{LOCK} lists no {name}"))
     };
-    let layers = layers(input(TREE)?)?;
+    let tree = Tree::parse(input(TREE)?)?;
+    let layers = tree.layers()?;
     let dds = decompress(input(ARRAY)?)?;
     let dds_name = ARRAY.trim_end_matches(".zst");
     let want = lock.decoded.get(dds_name).context("no decoded hash")?;
     verify(dds_name, &dds, want)?;
     let array = TextureArray::parse(&dds)?;
-    let items = items(root, &lock.pob)?;
+    let items = tree.items()?;
     let focus = lock.focus(&items)?;
     let mut images = Vec::new();
     for item in &items {
@@ -154,11 +159,27 @@ impl ArtLock {
         let text = fs::read(root.join(LOCK)).with_context(|| format!("reading {LOCK}"))?;
         let lock: Self =
             serde_json::from_slice(&text).with_context(|| format!("parsing {LOCK}"))?;
-        let hex = lock.pob.commit.bytes().all(|b| b.is_ascii_hexdigit());
+        let Pin {
+            repo,
+            commit,
+            tree_version,
+        } = &lock.pob;
+        let hex = commit.bytes().all(|b| b.is_ascii_hexdigit());
         ensure!(
-            hex && lock.pob.commit.len() == 40,
+            hex && commit.len() == 40,
             "{LOCK} commit is not a commit id"
         );
+        for file in &lock.files {
+            let want = format!(
+                "{RAW}/{repo}/{commit}/src/TreeData/{tree_version}/{}",
+                file.path
+            );
+            ensure!(
+                file.url == want,
+                "{LOCK} url of {} is not {want}, the file at the pin",
+                file.path
+            );
+        }
         Ok(lock)
     }
 
@@ -203,28 +224,74 @@ fn verify(name: &str, bytes: &[u8], want: &str) -> Result<()> {
     Ok(())
 }
 
-/// The 0-based texture layer of each art name, from `tree.json`'s 1-based `ddsCoords`.
-fn layers(tree: &[u8]) -> Result<BTreeMap<String, u32>> {
-    #[derive(Deserialize)]
-    struct Tree {
-        #[serde(rename = "ddsCoords")]
-        coords: BTreeMap<String, Value>,
+/// What the art build reads of `tree.json`: the classes with their ascendancies, and the art
+/// names' texture layers.
+#[derive(Debug, Deserialize)]
+struct Tree {
+    classes: Vec<TreeClass>,
+    #[serde(rename = "ddsCoords")]
+    coords: BTreeMap<String, Value>,
+}
+
+#[derive(Debug, Deserialize)]
+struct TreeClass {
+    name: String,
+    background: Background,
+    #[serde(default)]
+    ascendancies: Vec<TreeAscendancy>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct TreeAscendancy {
+    internal_id: String,
+    name: String,
+    background: Background,
+}
+
+#[derive(Debug, Deserialize)]
+struct Background {
+    image: String,
+}
+
+impl Tree {
+    fn parse(bytes: &[u8]) -> Result<Self> {
+        serde_json::from_slice(bytes).with_context(|| format!("parsing {TREE}"))
     }
-    let tree: Tree = serde_json::from_slice(tree).with_context(|| format!("parsing {TREE}"))?;
-    let coords = tree
-        .coords
-        .get(ARRAY)
-        .with_context(|| format!("{TREE} has no {ARRAY}"))?;
-    BTreeMap::<String, u32>::deserialize(coords)
-        .with_context(|| format!("parsing the layers of {ARRAY}"))?
-        .into_iter()
-        .map(|(art, layer)| {
-            let layer = layer
-                .checked_sub(1)
-                .with_context(|| format!("{art} has layer 0"))?;
-            Ok((art, layer))
-        })
-        .collect()
+
+    /// The 0-based texture layer of each art name, from the 1-based `ddsCoords`.
+    fn layers(&self) -> Result<BTreeMap<String, u32>> {
+        let coords = self
+            .coords
+            .get(ARRAY)
+            .with_context(|| format!("{TREE} has no {ARRAY}"))?;
+        BTreeMap::<String, u32>::deserialize(coords)
+            .with_context(|| format!("parsing the layers of {ARRAY}"))?
+            .into_iter()
+            .map(|(art, layer)| {
+                let layer = layer
+                    .checked_sub(1)
+                    .with_context(|| format!("{art} has layer 0"))?;
+                Ok((art, layer))
+            })
+            .collect()
+    }
+
+    /// Every class and every ascendancy of the tree.
+    fn items(&self) -> Result<Vec<Item>> {
+        let mut items = Vec::new();
+        for class in &self.classes {
+            let art = &class.background.image;
+            items.push(Item::new(Group::Class, &class.name, &class.name, art)?);
+            for ascendancy in &class.ascendancies {
+                let (id, name) = (&ascendancy.internal_id, &ascendancy.name);
+                let art = &ascendancy.background.image;
+                items.push(Item::new(Group::Ascendancy, id, name, art)?);
+            }
+        }
+        ensure!(!items.is_empty(), "{TREE} has no classes");
+        Ok(items)
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -233,7 +300,7 @@ enum Group {
     Ascendancy,
 }
 
-/// A class or ascendancy of the committed class data.
+/// A class or ascendancy of the art pin's tree.
 #[derive(Debug)]
 struct Item {
     group: Group,
@@ -245,16 +312,12 @@ struct Item {
 }
 
 impl Item {
-    fn read(group: Group, value: &Value) -> Result<Option<Self>> {
-        let text = |field: &str| value.get(field).and_then(Value::as_str);
-        let (prefix, id) = match group {
-            Group::Class => ("class", text("name")),
-            Group::Ascendancy => ("ascendancy", text("internalId")),
+    /// The item `id` names in its group, with the file name slug of its display `name`.
+    fn new(group: Group, id: &str, name: &str, art: &str) -> Result<Self> {
+        let prefix = match group {
+            Group::Class => "class",
+            Group::Ascendancy => "ascendancy",
         };
-        let Some(id) = id else {
-            return Ok(None);
-        };
-        let name = text("name").context("an item has no name")?;
         let slug = name
             .chars()
             .map(|c| match c {
@@ -264,60 +327,13 @@ impl Item {
                 _ => bail!("{name:?} has a character a file name cannot hold"),
             })
             .collect::<Result<String>>()?;
-        let art = value.pointer("/background/image").and_then(Value::as_str);
-        Ok(Some(Self {
+        Ok(Self {
             group,
             key: format!("{prefix}:{id}"),
             slug,
-            art: art
-                .with_context(|| format!("{name} has no background image"))?
-                .to_owned(),
-        }))
+            art: art.to_owned(),
+        })
     }
-}
-
-/// Every class and every ascendancy but PoB's `None` in the committed data of `pin`.
-fn items(root: &Path, pin: &Pin) -> Result<Vec<Item>> {
-    let dir = root
-        .join("data")
-        .join(format!("pob-{}", pin.commit.get(..8).unwrap_or("")));
-    let read = |name: &str| -> Result<Value> {
-        let bytes = fs::read(dir.join(name)).with_context(|| format!("reading {name}"))?;
-        serde_json::from_slice(&bytes).with_context(|| format!("parsing {name}"))
-    };
-    let manifest = read(MANIFEST)?;
-    let field = |name: &str| manifest.get(name).and_then(Value::as_str);
-    ensure!(
-        field("pob_commit") == Some(&pin.commit)
-            && field("tree_version") == Some(&pin.tree_version),
-        "{} is not of the pin and tree version of {LOCK}",
-        dir.display()
-    );
-    let classes = manifest
-        .get("files")
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
-        .find(|file| file.get("name").and_then(Value::as_str) == Some("classes"))
-        .and_then(|file| file.get("path")?.as_str())
-        .context("the data manifest lists no classes file")?;
-    let classes = read(classes)?;
-    let mut items = Vec::new();
-    for class in values(classes.get("classes")) {
-        items.extend(Item::read(Group::Class, class)?);
-        for ascendancy in values(class.get("ascendancies")) {
-            items.extend(Item::read(Group::Ascendancy, ascendancy)?);
-        }
-    }
-    ensure!(!items.is_empty(), "the class data has no classes");
-    Ok(items)
-}
-
-fn values(object: Option<&Value>) -> impl Iterator<Item = &Value> {
-    object
-        .and_then(Value::as_object)
-        .into_iter()
-        .flat_map(|map| map.values())
 }
 
 /// One encoded WebP.
@@ -445,11 +461,10 @@ mod tests {
     use super::*;
 
     const COMMIT: &str = "0ed218c5477844352ee8b1465ae895a64245a6e1";
+    const REPO: &str = "PathOfBuildingCommunity/PathOfBuilding-PoE2";
 
     fn lock_json(files: &str, decoded: &str, focus: &str) -> String {
-        let pob = format!(
-            r#"{{"repo":"PathOfBuildingCommunity/PathOfBuilding-PoE2","commit":"{COMMIT}","treeVersion":"0_5"}}"#
-        );
+        let pob = format!(r#"{{"repo":"{REPO}","commit":"{COMMIT}","treeVersion":"0_5"}}"#);
         format!(r#"{{"pob":{pob},"files":[{files}],"decoded":{{{decoded}}},"focus":{{{focus}}}}}"#)
     }
 
@@ -457,9 +472,22 @@ mod tests {
         serde_json::from_str(&lock_json(files, "", focus)).unwrap()
     }
 
-    fn locked(path: &str, bytes: &[u8]) -> String {
+    fn url(path: &str) -> String {
+        format!("{RAW}/{REPO}/{COMMIT}/src/TreeData/0_5/{path}")
+    }
+
+    fn locked_at(path: &str, url: &str, bytes: &[u8]) -> String {
         let sha = sha256_hex(bytes);
-        format!(r#"{{"path":"{path}","url":"https://example.invalid/{path}","sha256":"{sha}"}}"#)
+        format!(r#"{{"path":"{path}","url":"{url}","sha256":"{sha}"}}"#)
+    }
+
+    fn locked(path: &str, bytes: &[u8]) -> String {
+        locked_at(path, &url(path), bytes)
+    }
+
+    /// A tree whose classes are `classes` and whose array layers are `layers`.
+    fn tree_json(classes: &str, layers: &str) -> String {
+        format!(r#"{{"classes":[{classes}],"ddsCoords":{{"{ARRAY}":{{{layers}}}}}}}"#)
     }
 
     fn item(group: Group, id: &str, slug: &str) -> Item {
@@ -483,12 +511,10 @@ mod tests {
         fs::write(cache.path().join("tree.json"), b"tree").unwrap();
         let ok = lock(&locked("tree.json", b"tree"), "");
         assert_eq!(ok.read_inputs(cache.path()).unwrap()["tree.json"], b"tree");
+        let download = format!("download {}", url("missing.json"));
         let cases = [
             (locked("tree.json", b"other"), "pins"),
-            (
-                locked("missing.json", b""),
-                "download https://example.invalid/missing.json",
-            ),
+            (locked("missing.json", b""), download.as_str()),
             (locked("../tree.json", b"tree"), "is not a file name"),
         ];
         for (file, want) in cases {
@@ -498,18 +524,42 @@ mod tests {
     }
 
     #[test]
+    fn load_rejects_a_lock_file_that_is_not_at_its_pin() {
+        let root = tempfile::tempdir().unwrap();
+        fs::create_dir_all(root.path().join("apps/web")).unwrap();
+        let write = |files: &str| {
+            let lock = lock_json(files, "", "");
+            fs::write(root.path().join(LOCK), lock).unwrap();
+        };
+        write(&locked(TREE, b"tree"));
+        ArtLock::load(root.path()).unwrap();
+        let other_pin = url(TREE).replace("/0_5/", "/1_0/");
+        for file in [
+            locked_at(TREE, "https://example.invalid/tree.json", b"tree"),
+            locked_at(TREE, &other_pin, b"tree"),
+            locked_at(TREE, &url(ARRAY), b"tree"),
+        ] {
+            write(&file);
+            let err = ArtLock::load(root.path()).unwrap_err();
+            assert!(
+                format!("{err:#}").contains("the file at the pin"),
+                "{err:#}"
+            );
+        }
+    }
+
+    #[test]
     fn layers_are_one_based_in_the_tree_and_zero_based_here() {
+        let layers = |tree: &str| Tree::parse(tree.as_bytes()).unwrap().layers();
         let tree = format!(
-            r#"{{"ddsCoords":{{"{ARRAY}":{{"ClassesWitch":34,"ClassesA":1}},"x.dds":{{"y":[1]}}}}}}"#
+            r#"{{"classes":[],"ddsCoords":{{"{ARRAY}":{{"ClassesWitch":34,"ClassesA":1}},"x.dds":{{"y":[1]}}}}}}"#
         );
-        let got = layers(tree.as_bytes()).unwrap();
         assert_eq!(
-            got,
+            layers(&tree).unwrap(),
             BTreeMap::from([("ClassesA".to_owned(), 0), ("ClassesWitch".to_owned(), 33)])
         );
-        let zero = format!(r#"{{"ddsCoords":{{"{ARRAY}":{{"ClassesA":0}}}}}}"#);
-        assert!(layers(zero.as_bytes()).is_err());
-        assert!(layers(br#"{"ddsCoords":{}}"#).is_err());
+        assert!(layers(&tree_json("", r#""ClassesA":0"#)).is_err());
+        assert!(layers(r#"{"classes":[],"ddsCoords":{}}"#).is_err());
     }
 
     #[test]
@@ -613,28 +663,41 @@ mod tests {
     }
 
     #[test]
-    fn items_are_every_class_and_ascendancy_of_the_committed_data() {
-        let root = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
-        let pin = lock("", "").pob;
-        let found = items(root, &pin).unwrap();
-        let count = |group| found.iter().filter(|item| item.group == group).count();
-        assert_eq!((count(Group::Class), count(Group::Ascendancy)), (8, 23));
-        let find = |key: &str| found.iter().find(|item| item.key == key).unwrap();
-        assert_eq!(find("class:Witch").art, "ClassesWitch");
-        let lich = find("ascendancy:Witch3b");
+    fn items_are_every_class_and_ascendancy_of_the_tree() {
+        let items = |classes: &str| Tree::parse(tree_json(classes, "").as_bytes())?.items();
+        let witch = r#"{"name":"Witch","background":{"image":"ClassesWitch"},"ascendancies":[
+            {"id":"Abyssal Lich","internalId":"Witch3b","name":"Abyssal Lich",
+             "background":{"image":"ClassesAbyssal Lich"}}]}"#;
+        let monk = r#"{"name":"Monk","background":{"image":"ClassesMonk"}}"#;
+        let found = items(&format!("{witch},{monk}")).unwrap();
+        let got: Vec<_> = found
+            .iter()
+            .map(|item| (item.group, &*item.key, &*item.slug, &*item.art))
+            .collect();
         assert_eq!(
-            (lich.slug.as_str(), lich.art.as_str()),
-            ("abyssal-lich", "ClassesAbyssal Lich")
+            got,
+            [
+                (Group::Class, "class:Witch", "witch", "ClassesWitch"),
+                (
+                    Group::Ascendancy,
+                    "ascendancy:Witch3b",
+                    "abyssal-lich",
+                    "ClassesAbyssal Lich"
+                ),
+                (Group::Class, "class:Monk", "monk", "ClassesMonk"),
+            ]
         );
-        let other = Pin {
-            tree_version: "0_4".to_owned(),
-            ..lock("", "").pob
-        };
-        assert!(items(root, &other).is_err());
+        assert!(items("").is_err());
+        let unnamed = r#"{"name":"Witch","background":{"image":"ClassesWitch"},
+            "ascendancies":[{"name":"Lich","background":{"image":"ClassesLich"}}]}"#;
+        assert!(items(unnamed).is_err());
+        let slash = r#"{"name":"Wi/tch","background":{"image":"ClassesWitch"}}"#;
+        assert!(items(slash).is_err());
     }
 
-    /// A repository root with the lock, cached inputs and class data for two items: a texture
-    /// array whose every BC7 block is opaque mode 0, and layers 1 and 2 in `tree.json`.
+    /// A repository root with the lock and the cached inputs for two items, and no `data/`: a
+    /// texture array whose every BC7 block is opaque mode 0, and a `tree.json` with a class and its
+    /// ascendancy on layers 1 and 2.
     fn repo() -> tempfile::TempDir {
         let root = tempfile::tempdir().unwrap();
         let mkdir = |path: &str| {
@@ -660,8 +723,9 @@ mod tests {
             dds.as_slice(),
             ruzstd::encoding::CompressionLevel::Fastest,
         );
-        let tree =
-            format!(r#"{{"ddsCoords":{{"{ARRAY}":{{"ClassesWitch":1,"ClassesInfernalist":2}}}}}}"#);
+        let classes = r#"{"name":"Witch","background":{"image":"ClassesWitch"},"ascendancies":[
+            {"internalId":"Witch1","name":"Infernalist","background":{"image":"ClassesInfernalist"}}]}"#;
+        let tree = tree_json(classes, r#""ClassesWitch":1,"ClassesInfernalist":2"#);
         let cache = mkdir(".cache/pob-art/0ed218c5");
         fs::write(cache.join(ARRAY), &zst).unwrap();
         fs::write(cache.join(TREE), &tree).unwrap();
@@ -673,15 +737,6 @@ mod tests {
         );
         let lock = lock_json(&files, &decoded, "");
         fs::write(mkdir("apps/web").join("art.lock.json"), lock).unwrap();
-        let data = mkdir("data/pob-0ed218c5");
-        let manifest = format!(
-            r#"{{"pob_commit":"{COMMIT}","tree_version":"0_5","files":[{{"name":"classes","path":"classes.json"}}]}}"#
-        );
-        fs::write(data.join(MANIFEST), manifest).unwrap();
-        let classes = r##"{"classes":{"#1":{"name":"Witch","background":{"image":"ClassesWitch"},
-            "ascendancies":{"#0":{"name":"None"},"#1":{"internalId":"Witch1","name":"Infernalist",
-            "background":{"image":"ClassesInfernalist"}}}}}}"##;
-        fs::write(data.join("classes.json"), classes).unwrap();
         root
     }
 

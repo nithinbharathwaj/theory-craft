@@ -3,13 +3,11 @@ import { describe, expect, it } from "vitest";
 import { ART_MANIFEST, loadedArtStore } from "../../test/classArt.ts";
 import { createArtStore } from "./artStore.tsx";
 
-const COMMIT = "0ed218c5477844352ee8b1465ae895a64245a6e1";
-
 describe("createArtStore", () => {
-  it("loads the manifest of the engine's pin from the base path", async () => {
+  it("loads the manifest of the built art directory from the base path once", async () => {
     const urls: string[] = [];
     const store = createArtStore({
-      built: ["pob-0ed218c5"],
+      directory: "pob-0ed218c5",
       base: "/tc/",
       fetchJson: (url) => {
         urls.push(url.pathname);
@@ -17,24 +15,24 @@ describe("createArtStore", () => {
       },
     });
 
-    await store.getState().load(COMMIT);
-    await store.getState().load(COMMIT);
+    await store.getState().load();
+    await store.getState().load();
 
     expect(urls).toEqual(["/tc/art/pob-0ed218c5/manifest.json"]);
     expect(store.getState().loaded?.pob).toBe("0ed218c5");
   });
 
-  it("never requests a manifest the build did not produce", async () => {
+  it("never requests a manifest when the build made no art", async () => {
     const urls: URL[] = [];
     const store = createArtStore({
-      built: [],
+      directory: null,
       fetchJson: (url) => {
         urls.push(url);
         return Promise.resolve(ART_MANIFEST);
       },
     });
 
-    await store.getState().load(COMMIT);
+    await store.getState().load();
 
     expect(urls).toEqual([]);
     expect(store.getState().loaded).toBeUndefined();
@@ -58,11 +56,11 @@ describe("createArtStore", () => {
 
   it("stays in fallback mode when the manifest cannot be fetched", async () => {
     const store = createArtStore({
-      built: ["pob-0ed218c5"],
+      directory: "pob-0ed218c5",
       fetchJson: () => Promise.reject(new Error("404")),
     });
 
-    await expect(store.getState().load(COMMIT)).resolves.toBeUndefined();
+    await expect(store.getState().load()).resolves.toBeUndefined();
     expect(store.getState().loaded).toBeUndefined();
   });
 });

@@ -43,14 +43,9 @@ export interface ClassArt {
   readonly artSource: (kind: ArtKind, subject: ArtSubject) => ArtSource | undefined;
 }
 
-/** Name the art folder for a PoB commit: `pob-` plus its first 8 characters. */
-export function artDirectory(pobCommit: string): string {
-  return `pob-${pobCommit.slice(0, 8)}`;
-}
-
-/** Return the manifest path, relative to the data base, for a PoB commit. */
-export function manifestPath(pobCommit: string): string {
-  return `art/${artDirectory(pobCommit)}/manifest.json`;
+/** Return the manifest path, relative to the data base, of an art directory (`pob-<sha8>`). */
+export function manifestPath(directory: string): string {
+  return `art/${directory}/manifest.json`;
 }
 
 function artKey(subject: ArtSubject): string {

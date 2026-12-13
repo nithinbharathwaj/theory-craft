@@ -676,8 +676,8 @@ A large link card that starts a path: the two cards on the Start page.
 - A GlassSurface with the Spotlight (2.1), 16px radius, `elevation.1`, 24px padding (20px
   narrow), min-height 260px (none on narrow widths). Rows: a 64px top row, 14px, title (22/28,
   600), 14px, body (grows), action row.
-- **Top row:** on New build, the ClassMedallion stack: the 8 class medallions at `size.emblem.stack`
-  (56px), in the class step's order, each overlapping the previous by 10px with a 2px
+- **Top row:** on New build, the ClassMedallion stack: the class medallions the art has at
+  `size.emblem.stack` (56px), in the class step's order, each overlapping the previous by 10px with a 2px
   `surface.raised` ring (5 on narrow widths). It is decorative (`aria-hidden`). In fallback mode it
   is one 48px tile with the `plus` icon. On Import, a 48px tile with `clipboard-paste` (an action,
   so an icon).

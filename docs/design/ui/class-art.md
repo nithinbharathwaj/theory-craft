@@ -18,15 +18,15 @@ At the pinned commit `0ed218c5477844352ee8b1465ae895a64245a6e1` of
 | File | Bytes | sha256 | What it holds |
 |---|---:|---|---|
 | `src/TreeData/0_5/ascendancy-background_1500_1500_BC7.dds.zst` | 42,800,999 | `2de9093a60deb120e1b0cba7ef231910b6ec6a87fcd8065330861f4eb9eebc7f` | The art. A zstd-compressed DDS texture array: 35 layers of 1500×1500 BC7, 11 mip levels each. Every layer is one round illustration (the disc drawn behind the ascendancy tree in the game). |
-| `src/TreeData/0_5/tree.json` | 2,052,797 | `9839df342fa3a52fa7dd7c8bc790919f606ab85d52d9d6984249ad73e57fa7ec` | The map from art name to layer: `ddsCoords["ascendancy-background_1500_1500_BC7.dds.zst"]`, e.g. `"ClassesWitch": 34`. |
+| `src/TreeData/0_5/tree.json` | 2,052,797 | `9839df342fa3a52fa7dd7c8bc790919f606ab85d52d9d6984249ad73e57fa7ec` | The classes and ascendancies (`classes`), and the map from art name to layer: `ddsCoords["ascendancy-background_1500_1500_BC7.dds.zst"]`, e.g. `"ClassesWitch": 34`. |
 
 Raw URLs have the form
 `https://raw.githubusercontent.com/PathOfBuildingCommunity/PathOfBuilding-PoE2/0ed218c5477844352ee8b1465ae895a64245a6e1/src/TreeData/0_5/<file>`.
 After zstd the DDS is 105,159,748 bytes, sha256
 `da2ed65a6b0427d07c3215bcf561d9b71289d3e895216b2d290554ec363a19e4`.
 
-**Name to layer.** Each class and ascendancy in the committed class data
-(`data/pob-0ed218c5/classes.*.json`) has `background.image`, which is `"Classes" + name`
+**Name to layer.** Each class in `tree.json`'s `classes`, and each of its `ascendancies`, has
+`background.image`, which is `"Classes" + name`
 (`ClassesWitch`, `ClassesBlood Mage`, `ClassesAcolyte of Chayula`). That name keys `ddsCoords`, whose
 value is the **1-based** array layer. The layer order is not alphabetical (Abyssal Lich is 13, Lich
 is 14), so it must always be read from `tree.json`.
@@ -47,7 +47,7 @@ is 14), so it must always be read from `tree.json`.
 | 12 | Invoker | 24 | Shaman | | |
 
 The four classes not yet in PoE2 (Duelist, Marauder, Shadow, Templar) have a grey placeholder
-silhouette. They are not in the class data, so they are never exported.
+silhouette. They are not in `tree.json`'s `classes`, so they are never exported.
 
 **Other art at the pin, and why it is not used.**
 
@@ -138,6 +138,9 @@ Two steps, so that the toolchain stays Rust plus Node and networking stays in on
 - `pnpm art:fetch` downloads each file to `.cache/pob-art/0ed218c5/` (already ignored by the
   root `.gitignore`), checks the sha256 and refuses anything else, with the same code as
   `fetch-fonts.ts`. Factor that code into one `scripts/fetch-locked.ts` used by both.
+- Every file's `url` must be the raw URL of its `path` at `pob.repo`, `pob.commit` and
+  `pob.treeVersion`; `cargo xtask class-art` refuses the lock otherwise, so the source named in
+  `NOTICE-ASSETS.md` is the source of every input.
 - A file already in the cache with the right hash is not downloaded again. CI caches the directory
   keyed on the lock file's hash, so the 43 MB download happens once per pin bump.
 
@@ -148,7 +151,9 @@ M4-01 reuses it; `xtask` only wires the paths. The step reads files and writes f
 network access.
 
 1. **Inputs:** the cached files, checked against `art.lock.json` again (both the `.zst` and the
-   decoded DDS hash), and the committed class data for the list of classes and ascendancies.
+   decoded DDS hash). The list of classes and ascendancies comes from the same `tree.json`, never
+   from the committed game data in `data/`, so the step does not need `data/pob-<sha8>/` to exist
+   (see [Relation to the M4-01 asset package](#relation-to-the-m4-01-asset-package)).
 2. **zstd → DDS** with `ruzstd` (pure Rust).
 3. **DDS header**, parsed by hand (it is 148 bytes) and checked strictly: magic `DDS `, a `DX10`
    extension, `dxgiFormat` 98 (BC7_UNORM), `resourceDimension` 3 (2D), 1500×1500, 11 mips,
@@ -167,7 +172,7 @@ network access.
    - content-addressed names, `<slug>-card-480.<sha256 first 16 hex>.webp`;
    - `manifest.json` (below);
    - `NOTICE-ASSETS.md` with the credit and disclaimer.
-9. **Check the budget** and that every class and ascendancy in the class data has all four files.
+9. **Check the budget** and that every class and ascendancy in `tree.json` has all four files.
    Either failure stops the build.
 
 All new crates must pass `cargo deny` (MIT, Apache-2.0, BSD-3-Clause and Zlib are already allowed).
@@ -219,10 +224,22 @@ maintainer decided the class cards should not wait for it. The two meet cleanly:
 - when the package lands, class art can move into it or stay a direct fetch. That choice is an ADR
   0004 amendment, not a UI change.
 
+**The art pin is not the data pin.** `art.lock.json` pins the art on its own, and the art pipeline
+reads nothing from `data/`. A game data bump (`data/pob-<sha8>/`, `harness/pob.lock`) leaves the art
+at its pin, and moving the art is a separate change to `art.lock.json`. This matters because a data
+bump replaces the old `data/pob-<sha8>/` directory, and because newer tree versions (`1_0` and
+later) no longer publish `tree.json` or the DDS texture array, only WebP files; moving the art past
+`0_5` needs a new source format, which is M4-01 work. Until then the art stays at
+`0ed218c5`, whatever the data pin is. The asset package of M4-01 keeps this split: its pin is the
+art lock's, and the app takes the art directory from the build, not from the engine.
+
 ## How the app loads it
 
-- At start-up the app fetches `art/pob-<sha8>/manifest.json` from the base path (the `<sha8>` is
-  `EngineInfo.pobCommit`, so art and data always come from the same pin). If it is missing or
+- At start-up the app fetches `art/pob-<sha8>/manifest.json` from the base path. The `<sha8>` is
+  the art lock's pin, which the Vite build reads from `art.lock.json` (`__CLASS_ART_DIR__`, `null`
+  when `cargo xtask class-art` has not built that directory). It is not `EngineInfo.pobCommit`: the
+  art and the game data can come from different pins, and the app does not wait for the engine to
+  load the art. If it is missing or
   invalid, or game art is turned off in Settings, the app is in **fallback mode** for class art.
   No message: the About page and the status bar already say "Simplified graphics"
   ([shell.md](screens/shell.md)).
@@ -246,7 +263,7 @@ maintainer decided the class cards should not wait for it. The two meet cleanly:
 | **One image fails** (`error` event) | That card switches to its fallback for the session: a 88px round monogram tile (Cinzel, `text.accent` on `surface.raised`) above the text. The other cards keep their art. One `assets-missing` info diagnostic is logged, as for any missing asset. |
 | **Fallback mode** (no manifest, art off, dev and tests) | Every card and medallion uses the monogram. Medallions show the first letter of the class or ascendancy name; the Start page's stack becomes one 48px `plus` tile. The art credit lines are hidden, because no art is shown; the GGG credit on About stays. |
 | **Forced colours** | Art hidden (`display: none` under `forced-colors: active`) and the fallback layout used, because the scrim is removed in that mode and text would sit on the bare image. |
-| **A class or ascendancy not in the manifest** (a newer data pin than the art) | Fallback for that item only. |
+| **A class or ascendancy not in the manifest** (a newer data pin than the art, such as a class the art pin does not have) | Fallback for that item only. The Start page's stack leaves that class out and shows the classes that have a medallion, because the art pin can lag the data pin until M4-01; with none, it shows its `plus` tile. |
 
 ## Credit and disclaimer
 

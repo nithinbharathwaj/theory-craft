@@ -56,7 +56,7 @@ importing one. It replaces the Import screen as home; Import moves to `/import`
   the lead at 17/26 in `text.secondary`, at most 60ch.
 - **Choices:** two ChoiceCards (glass, Spotlight, Lift, optional Tilt; see
   [components.md](../components.md#choicecard)) in a 2-column grid with a 20px gap. The New build card's top row is
-  the stack of the 8 class medallions (`size.emblem.stack`, 56px; see
+  the stack of the class medallions the art has (`size.emblem.stack`, 56px; see
   [components.md](../components.md#choicecard)): the game's own art says "pick a character" before
   any words do. Import keeps its `clipboard-paste` tile, because it is an action, not a class.
 - **Recent builds** (M4-08): a 3-column grid of BuildCards (see Data), at most 6, with "View all"
@@ -88,7 +88,7 @@ ChoiceCard, ClassMedallion, Button, Banner, Kbd, BuildCard (M4-08); see
 | Element | Source | Format |
 |---|---|---|
 | Choices | static | — |
-| Choice card medallions | art manifest ([class-art.md](../class-art.md)) | The 8 classes in the class step's order; 192px files. Fallback: one 48px `plus` tile, not 8 monograms. |
+| Choice card medallions | art manifest ([class-art.md](../class-art.md)) | The classes that have a medallion in the manifest, in the class step's order; 192px files. A class without one is left out, because the art pin can lag the data pin until M4-01. Fallback (no class has one): one 48px `plus` tile, not monograms. |
 | Recent builds (M4-08) | IndexedDB library | Name; ClassMedallion (ascendancy if any); "Witch · Infernalist · Level 92"; "Edited 2 hours ago" (relative, with the absolute local date and time in a tooltip). The 6 most recent. |
 | Examples | `samples/index.json` (bundled CC0 fixtures) | The class's medallion, the class name and "Level {n} · example". The label comes from the fixture, Each entry has `id`, `label`, `code`, `className` and `level`; `build-fixture-data.ts` writes the last two from the fixture's character table. |
 | Status bar | engine info | As in [shell.md](shell.md) |
@@ -115,7 +115,7 @@ ChoiceCard, ClassMedallion, Button, Banner, Kbd, BuildCard (M4-08); see
 | **Examples failed to load** | The examples row is replaced by the caption "Examples couldn't be loaded." |
 | **Engine starting or unavailable** | The page works. The status bar shows the engine state. Both flows handle the engine themselves. |
 | **Pasted text is not a build** | Nothing happens. A paste is not an error. |
-| **Class art missing or loading** | The New build card shows one `plus` tile until the medallions are ready (no half-loaded stack: the stack appears when all 8 have decoded, or stays a tile if any fails). Example links show monogram medallions. The credit caption is hidden. |
+| **Class art missing or loading** | The New build card shows one `plus` tile until the medallions are ready (no half-loaded stack: the stack appears when every medallion in it has decoded, or stays a tile if any fails; classes without a medallion are left out of the stack, not shown as monograms). Example links show monogram medallions. The credit caption is hidden. |
 
 ## Copy
 
