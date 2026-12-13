@@ -304,14 +304,14 @@ impl NodeOptions {
 
     /// Reads the node's computed `options`, each with its id from the tree's own `options`.
     fn read(node: &At<'_>, tree: &At<'_>) -> Result<Self, Problem> {
-        let Some(options) = node.opt_field("options")? else {
-            return Ok(Self::None);
-        };
         if let Some(variant) = tree.opt_field("isMultipleChoiceVariant")?
             && variant.bool()?
         {
-            return Self::read_variants(&options, &tree.field("options")?);
+            return Self::read_variants(&node.field("options")?, &tree.field("options")?);
         }
+        let Some(options) = node.opt_field("options")? else {
+            return Ok(Self::None);
+        };
         let tree_options = tree.opt_field("options")?;
         let Ok(named) = options.entries() else {
             let items = options.items()?;
@@ -517,6 +517,10 @@ mod tests {
             let Problem { path, problem } = read(&variant_record(tree_options)).unwrap_err();
             assert_eq!(format!("{path} {problem}"), want, "{tree_options}");
         }
+        let tree =
+            r#"{"isMultipleChoiceVariant":true,"name":"Iron Reflexes","options":[{"effectId":9}]}"#;
+        let Problem { path, problem } = read(&with_tree("", tree)).unwrap_err();
+        assert_eq!(format!("{path} {problem}"), "/options missing field");
         let tree = format!(
             r#"{{"isMultipleChoiceVariant":true,"name":"Iron Reflexes","options":{EMPTY}}}"#
         );
@@ -544,15 +548,29 @@ mod tests {
                 effect: None
             })
         );
-        let text = with_tree(
-            "",
-            r#"{"name":"Iron Reflexes","variantRequirement":{"effectId":7}}"#,
-        );
-        let Problem { path, problem } = read(&text).unwrap_err();
-        assert_eq!(
-            format!("{path} {problem}"),
-            "/tree/variantRequirement/nodeId missing field"
-        );
+        let cases = [
+            (
+                r#"{"effectId":7}"#,
+                "/tree/variantRequirement/nodeId missing field",
+            ),
+            (
+                r#"{"effectId":1.5,"nodeId":635}"#,
+                "/tree/variantRequirement/effectId wrong value type",
+            ),
+            (
+                r#"{"effectId":"7","nodeId":635}"#,
+                "/tree/variantRequirement/effectId wrong value type",
+            ),
+            (
+                r#"{"effectId":-1,"nodeId":635}"#,
+                "/tree/variantRequirement/effectId wrong value type",
+            ),
+        ];
+        for (requirement, want) in cases {
+            let tree = format!(r#"{{"name":"Iron Reflexes","variantRequirement":{requirement}}}"#);
+            let Problem { path, problem } = read(&with_tree("", &tree)).unwrap_err();
+            assert_eq!(format!("{path} {problem}"), want, "{requirement}");
+        }
     }
 
     #[test]
