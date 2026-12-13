@@ -31,10 +31,10 @@ export async function loadedArtStore(
   manifest: unknown = ART_MANIFEST,
 ): Promise<StoreApi<ArtState>> {
   const store = createArtStore({
-    built: ["pob-0ed218c5"],
+    directory: "pob-0ed218c5",
     fetchJson: () => Promise.resolve(manifest),
     base: ART_BASE,
   });
-  await store.getState().load("0ed218c5477844352ee8b1465ae895a64245a6e1");
+  await store.getState().load();
   return store;
 }
