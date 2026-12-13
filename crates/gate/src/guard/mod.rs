@@ -8,8 +8,9 @@
 //! - Binary changes are allowed only for screenshots (images under `__screenshots__/`) and the
 //!   root `data/`, since git counts no lines for them.
 //! - The PR may change at most 1,000 lines outside generated paths, and gets a warning above 600.
-//! - A pin bump (a change to `harness/pob.lock.toml`) may change only the pin, `data/` and
-//!   `tests/crosscheck/`, so it cannot change engine code.
+//! - A pin bump (a change to `harness/pob.lock.toml`) is scoped to the pin, `data/` and
+//!   `tests/crosscheck/`. Each path it changes outside that scope is an error unless the head
+//!   carries an inventory approval; with one, it is a warning, so a reviewer still sees it.
 //!
 //! Paths are PR-controlled text: they are printed only as excerpts, after fixed text.
 
@@ -157,30 +158,46 @@ impl Assessment {
     }
 
     /// The findings as log lines, each marked [`Severity::Warning`] or [`Severity::Error`].
-    /// `inventory_approved` says whether the protected-path changes are approved.
+    /// `inventory_approved` says whether the head carries the inventory approval, which clears
+    /// the protected-path changes and turns a pin bump's out-of-scope paths into warnings.
     #[must_use]
     pub fn findings(&self, inventory_approved: bool) -> Vec<(Severity, String)> {
         let mut found = Vec::new();
-        let mut each = |paths: &[String], what: &str| {
+        let mut each = |severity: Severity, paths: &[String], what: &str| {
             for path in paths {
-                found.push((Severity::Error, format!("{what}: {}", excerpt(path))));
+                found.push((severity, format!("{what}: {}", excerpt(path))));
             }
         };
         if !inventory_approved {
             each(
+                Severity::Error,
                 &self.protected,
                 "protected path changed without an inventory approval",
             );
         }
-        each(&self.links, "symlink or submodule added or changed");
         each(
+            Severity::Error,
+            &self.links,
+            "symlink or submodule added or changed",
+        );
+        each(
+            Severity::Error,
             &self.binaries,
             "binary change outside screenshots and data/",
         );
-        each(
-            &self.outside_pin_bump,
-            "pin bump changes a path outside its scope",
-        );
+        if inventory_approved {
+            each(
+                Severity::Warning,
+                &self.outside_pin_bump,
+                "pin bump changes a path outside its scope (approved)",
+            );
+        } else {
+            each(
+                Severity::Error,
+                &self.outside_pin_bump,
+                "pin bump changes a path outside its scope",
+            );
+        }
         let lines = self.lines;
         if lines > MAX_LINES {
             let text = format!("{lines} changed lines, over the limit of {MAX_LINES}");

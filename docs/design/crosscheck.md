@@ -1697,8 +1697,10 @@ item's applicable records (from its slice, so never from the candidate's output)
 - **Same-id input change.** A fixture whose id is unchanged but whose input sha256 changed is an
   inventory change. Its `regression` record uses the BASE input; its `proposed` record uses the new
   input. Both are reported.
-- **Approvals are independent.** An inventory approval covers inventory changes only. It never
-  approves a regression in the `regression` run; that always needs a regression approval as well.
+- **Approvals are independent.** An inventory approval covers inventory changes, scope changes,
+  protected-path changes (§14.3) and a pin bump's paths outside its scope (below), and nothing
+  else. It never approves a regression in the `regression` run; that always needs a regression
+  approval as well.
   The gate passes only when the baseline is not stale, an inventory approval is present if there
   are inventory changes, and a regression approval for the current regression set hash is present
   if there are regressions.
@@ -1716,11 +1718,16 @@ item's applicable records (from its slice, so never from the candidate's output)
   each BASE baseline record whose item the `regression` run no longer selects (retired). A
   retired record is not an absent regression; the regression rule applies only to BASE records
   whose items are selected. Scope changes need an **inventory approval**.
-- **Pin bumps.** A `pob-bump` PR may not change engine code (guard). Its `regression` run is
-  therefore expected to be unchanged. Its `proposed` run (new data and goldens) is reported as
-  **new-pin expectation changes**, separately. Precisely, the listing of inventory changes and
-  their records is headed as new-pin expectation changes instead; the approvals it needs are
-  unchanged.
+- **Pin bumps** (ADR-0003 §7, amended 2026-12-13). A pin bump is a PR that changes
+  `harness/pob.lock.toml`. Its scope is the pin, `data/` and `tests/crosscheck/`. The guard
+  reports each changed path outside that scope, engine code and tests included, as an error, or
+  as a warning when the head carries an inventory approval (§14.3), so the review still sees it.
+  Its `proposed` run (new data and goldens) is reported as **new-pin expectation changes**,
+  separately. Precisely, the listing of inventory changes and their records is headed as new-pin
+  expectation changes instead; the approvals it needs are unchanged. An in-scope bump's
+  `regression` run is expected to be unchanged. One that changes engine code has no such
+  expectation: each BASE `PASS` it loses is a regression and needs a regression approval, as in
+  any PR.
 
 ### 9.7 Parser mode and fallback
 

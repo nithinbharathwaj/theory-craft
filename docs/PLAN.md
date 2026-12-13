@@ -1177,15 +1177,22 @@ See [CONTRIBUTING.md](../CONTRIBUTING.md).
 
 1. `pob-bump(commit)` runs in a credential-free job: PoB's busted suite, data regen, golden and
    trace regen, the capture-point fingerprint check, the mechanic discovery diff, and `repro`.
-2. A BASE-code job validates the run identity and artefacts and opens a `pob-bump` PR. The PR
-   contains no engine changes. The gate reports:
-   - the `regression` run (BASE data and goldens; unchanged by construction);
+2. A BASE-code job validates the run identity and artefacts and opens a `pob-bump` PR. The
+   preferred PR contains no engine changes. The gate reports:
+   - the `regression` run (BASE data and goldens; unchanged when the bump changes no engine code);
    - the `proposed` run (new data and goldens) as **new-pin expectation changes**;
    - inventory changes, capture points disabled by fingerprint mismatch, newly discovered unmapped
      mechanics;
    - writer and dispatch diffs, mapped through `checkpoint_map.toml` to our stages.
 3. Failures become tasks. Release once the headline score has recovered.
 4. Publish a new asset package. Bump `assets.lock.json`.
+
+Until that job exists, or when the new pin needs engine changes to match, a bump may change paths
+outside its scope (engine code and tests) with an inventory approval on its head; the guard then
+lists them as warnings. Any regression in the `regression` run still needs a regression approval.
+Engine changes that are additive at the old pin land first, in their own PRs (ADR-0003 §7).
+Follow-up: tests that hard-code the pin, tree version or data counts should read the lock and
+`data/` instead, so a bump can stay in scope.
 
 ---
 
