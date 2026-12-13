@@ -117,6 +117,7 @@ fn var(name: &str) -> VarId {
 /// `{ type = "Condition", var = name }`.
 pub(super) fn condition(name: &str) -> TagKind {
     TagKind::Condition(ConditionTag {
+        actor: None,
         vars: OneOrList::One(var(name)),
         neg: false,
     })
@@ -125,6 +126,7 @@ pub(super) fn condition(name: &str) -> TagKind {
 /// `{ type = "Condition", var = name, neg = true }`.
 pub(super) fn not_condition(name: &str) -> TagKind {
     TagKind::Condition(ConditionTag {
+        actor: None,
         vars: OneOrList::One(var(name)),
         neg: true,
     })

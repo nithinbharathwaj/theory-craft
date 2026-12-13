@@ -99,7 +99,7 @@ falls back with `UnexpectedShape` instead of being typed with a switch PoB does 
 
 | Kind (typed in PR b) | Payload |
 |---|---|
-| `Condition` | `vars: VarSet`, `neg` |
+| `Condition` | `actor: Option<ActorLink>` (carried, never evaluated; §10), `vars: VarSet`, `neg` |
 | `ActorCondition` | `actor: Option<ActorLink>`, `vars: Option<VarSet>` (actor-only matches `cfg.actor`, `:791`), `neg` |
 | `Multiplier` | `actor`, `limit_actor`, `vars`, `div: Option<Number>`, `div_var: Option<VarId>`, `limit: Option<Limit>`, `invert`, `base: Option<Number>` |
 | `MultiplierThreshold` | `actor`, `threshold_actor`, `vars`, `threshold: Amount`, `upper`, `equals` |
@@ -324,3 +324,25 @@ The vocabularies in §1 were checked at `0ed218c5` (types, flag tables, 25 + 2 t
   - Flag stats (`LifeHasOverride`, `ChaosInoculation`, …) get a second small store,
     `BudgetedMap<OutStat, bool>`, in M1-15. Until then `StageCtx::set_stat` rejects a stat that
     is not a number (`CalcError::NotANumber`).
+
+## 10. Amendment: `actor` on `Condition` tags (PoB pin bump to 1.0)
+
+- **Where it comes from.** For text with "against you" (`actorEnemy`), `parseMod` wraps each mod
+  in an `EnemyModifier` LIST and sets `actor = "enemy"` on the first tag of the wrapped mod,
+  whatever that tag's type (`ModParser.lua:6999-7002` @ 0ed218c5, `:7100-7103` @ 868135ae4).
+  No dump mod at 0ed218c5 has a `Condition` tag first in such a mod. At 868135ae4 one does:
+  passive 25823's merged text "50% more Armour from Equipped Boots while you have a Totem Hits
+  against you have …" gives `{"actor":"enemy","type":"Condition","var":"HaveTotem"}` as the
+  first tag of the `EnemyModifier`'s mod (`Data/ModCache.lua:5283` @ 868135ae4). Before this
+  amendment the tag fell back with `UnexpectedShape { field: "actor" }`, which the dump check
+  (§6) rejects.
+- **How PoB reads it.** `EvalMod`'s `Condition` branch never reads `tag.actor`
+  (`Classes/ModStore.lua:742-772`, the same at both pins): the condition is read on the
+  evaluating store through `GetCondition(self, …)`, as if `actor` were absent. The config-usage
+  scan (`Modules/Calcs.lua:643`, `:704` @ 0ed218c5) ignores it too; only the breakdown label
+  reads it (`Classes/CalcBreakdownControl.lua:492` @ 0ed218c5).
+- **Decision.** `ConditionTag` gains `actor: Option<ActorLink>`, decoded and encoded under the §2
+  rules: an actor string outside `ActorLink` still falls back with `UnexpectedShape`. The ModDb
+  rule for `Condition` does not read it, which is PoB's result; this is not an unsupported
+  semantic, so it raises no diagnostic. No result at 0ed218c5 changes, because no mod there
+  carries the field. `size_of::<Tag>()` is unchanged.

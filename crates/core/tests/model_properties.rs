@@ -141,8 +141,8 @@ fn typed_kind() -> impl Strategy<Value = TagKind> {
 fn var_kind() -> impl Strategy<Value = TagKind> {
     let switch = any::<bool>;
     let base = || proptest::option::of(tag_number());
-    let condition = (one_or_list(var()), switch())
-        .prop_map(|(vars, neg)| TagKind::Condition(ConditionTag { vars, neg }));
+    let condition = (actor(), one_or_list(var()), switch())
+        .prop_map(|(actor, vars, neg)| TagKind::Condition(ConditionTag { actor, vars, neg }));
     let actor_condition = (actor(), proptest::option::of(one_or_list(var())), switch()).prop_map(
         |(actor, vars, neg)| TagKind::ActorCondition(ActorConditionTag { actor, vars, neg }),
     );

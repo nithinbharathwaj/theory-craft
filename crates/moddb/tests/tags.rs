@@ -364,6 +364,52 @@ fn eval_mod_actor_without_a_main_store_fails_only_where_pob_reads_through_it() {
 }
 
 #[test]
+fn eval_mod_condition_reads_the_evaluating_store_whatever_its_actor() {
+    let mut fixture = Fixture::new();
+    let enemy = fixture.world.add_actor(&mut budget()).unwrap();
+    let enemy_store = fixture
+        .world
+        .add_store(enemy, StoreClass::ModDb, &mut budget())
+        .unwrap();
+    fixture.world.set_mod_db(enemy, enemy_store).unwrap();
+    fixture
+        .world
+        .link(fixture.player, ActorLink::Enemy, enemy, &mut budget())
+        .unwrap();
+    let set = |fixture: &mut Fixture, store, var: &str| {
+        let var = VarId::from_pob(var);
+        fixture
+            .world
+            .set_condition(store, var, true, &mut budget())
+            .unwrap();
+    };
+    let own = fixture.store;
+    set(&mut fixture, own, "HaveTotem");
+    set(&mut fixture, enemy_store, "Shocked");
+    let cases = [
+        (
+            "the evaluating store's condition holds",
+            r#"{"actor":"enemy","type":"Condition","var":"HaveTotem"}"#,
+            number(1.0),
+        ),
+        (
+            "the named actor's condition is not read",
+            r#"{"actor":"enemy","type":"Condition","var":"Shocked"}"#,
+            Ok(None),
+        ),
+        (
+            "an actor condition does read the named actor",
+            r#"{"actor":"enemy","type":"ActorCondition","var":"Shocked"}"#,
+            number(1.0),
+        ),
+    ];
+    for (case, tag, want) in cases {
+        let got = fixture.eval(&base("1", &[tag]), &QueryCfg::default());
+        assert_eq!(got, want, "{case}");
+    }
+}
+
+#[test]
 fn queries_fail_too_deep_on_a_tag_that_reads_its_own_mod() {
     let mut fixture = Fixture::new();
     let power = tagged("BASE", "1", &[POWER]);

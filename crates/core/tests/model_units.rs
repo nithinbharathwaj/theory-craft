@@ -446,8 +446,21 @@ fn condition_payloads_hold_each_field() {
         ("neg", CanonValue::Bool(true)),
     ]);
     let want = ConditionTag {
+        actor: None,
         vars: OneOrList::One(VarId::from_pob("FullLife")),
         neg: true,
+    };
+    assert_eq!(kind, TagKind::Condition(want));
+
+    let kind = tag_kind(vec![
+        ("actor", text("enemy")),
+        ("type", text("Condition")),
+        ("var", text("HaveTotem")),
+    ]);
+    let want = ConditionTag {
+        actor: Some(ActorLink::Enemy),
+        vars: OneOrList::One(VarId::from_pob("HaveTotem")),
+        neg: false,
     };
     assert_eq!(kind, TagKind::Condition(want));
 
