@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 
 use tc_core::{ModSource, ParseResult, RequestBudget};
 use tc_crosscheck::data;
-use tc_data::{GameData, NodeOptions, UnsupportedLine};
+use tc_data::{GameData, UnsupportedLine};
 
 /// Lua's `%s` class: the ASCII whitespace PoB trims custom-mod lines by.
 const LUA_SPACE: [char; 6] = [' ', '\t', '\n', '\x0b', '\x0c', '\r'];
@@ -95,13 +95,7 @@ fn mod_source_resolves_every_tree_and_fixture_line_and_the_table_holds_no_other(
     let mut seen = BTreeSet::new();
     for node in data.nodes() {
         resolve_stats(source, &node.stats, &mut seen);
-        let options: Vec<_> = match &node.options {
-            NodeOptions::Choices(options) => options.iter().collect(),
-            NodeOptions::Switchable(named) => named.iter().map(|(_, option)| option).collect(),
-            NodeOptions::None => Vec::new(),
-            _ => panic!("node {}: unknown options form", node.id),
-        };
-        for option in options {
+        for option in node.options.iter() {
             resolve_stats(source, &option.stats, &mut seen);
         }
     }

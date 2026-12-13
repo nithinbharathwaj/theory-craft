@@ -122,6 +122,9 @@ pub enum RecordProblem {
     /// A node's computed options and its tree options differ in number.
     #[error("option count differs from the tree's")]
     OptionCount,
+    /// A multiple-choice variant node with two options of one effect id.
+    #[error("repeated effect id")]
+    RepeatedEffect,
     /// A mod table that is not a valid mod.
     #[error("invalid mod")]
     Mod(#[source] tc_core::Error),

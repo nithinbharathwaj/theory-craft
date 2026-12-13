@@ -32,6 +32,30 @@ impl fmt::Display for NodeId {
     }
 }
 
+/// A variant's id within its multiple-choice variant node, PoB's `effectId`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct EffectId(u32);
+
+impl EffectId {
+    /// The variant with PoB effect id `id`.
+    #[must_use]
+    pub const fn new(id: u32) -> Self {
+        Self(id)
+    }
+
+    /// PoB's effect id.
+    #[must_use]
+    pub const fn get(self) -> u32 {
+        self.0
+    }
+}
+
+impl fmt::Display for EffectId {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        self.0.fmt(f)
+    }
+}
+
 /// What a node is, PoB's `node.type`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[non_exhaustive]
@@ -109,16 +133,39 @@ pub struct Node {
     /// The nodes whose deallocation deallocates this one, the tree's `unlockConstraint.nodes`,
     /// in the tree's order.
     pub unlock_constraint: Box<[NodeId]>,
-    /// Whether the node takes part in the tree's variant choices: a node the player picks a
-    /// variant of (the tree's `isMultipleChoiceVariant`) or one shown only for a variant (the
-    /// tree's `variantRequirement`).
-    pub is_variant: bool,
+    /// The variant choice the node is shown for, the tree's `variantRequirement`; `None` for a
+    /// node that is always shown.
+    pub variant_requirement: Option<VariantRequirement>,
+}
+
+/// The variant choice a node needs to be shown and stay allocated, the tree's
+/// `variantRequirement`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct VariantRequirement {
+    /// The multiple-choice variant node whose choice decides, the tree's `nodeId`.
+    pub node: NodeId,
+    /// The variant that node must have, the tree's `effectId`; `None` for a requirement no
+    /// choice meets.
+    pub effect: Option<EffectId>,
+}
+
+// Behaviour reference: Classes/PassiveSpec.lua PassiveSpec:IsNodeVariantVisible and its callers
+// § variantRequirement (lines 974-979, 1004, 1051, 1572, 1612) @ 868135ae
+impl VariantRequirement {
+    /// Whether the requirement is met when its parent [`node`](Self::node) is allocated or not
+    /// and has the chosen variant `parent_choice`: only when the requirement names an effect,
+    /// the parent is allocated and its choice is that effect. A node whose requirement is not
+    /// met is deallocated and is never a path target or step.
+    #[must_use]
+    pub fn is_met(self, parent_allocated: bool, parent_choice: Option<EffectId>) -> bool {
+        parent_allocated && self.effect.is_some() && parent_choice == self.effect
+    }
 }
 
 /// The alternatives a node offers in place of its own stats, PoB's `node.options`.
 ///
 /// A node record whose `options` is the empty table is rejected: PoB gives no node an empty
-/// options table at the pin, and neither form has a meaning for one.
+/// options table at the pin, and no form has a meaning for one.
 #[derive(Clone, Debug, PartialEq)]
 #[non_exhaustive]
 pub enum NodeOptions {
@@ -129,6 +176,10 @@ pub enum NodeOptions {
     /// A switchable node (PoB's `isSwitchable`): the stats it has for a character of the named
     /// class or ascendancy, in name order. [`Node::switched_to`] applies PoB's precedence.
     Switchable(Box<[(Box<str>, NodeOption)]>),
+    /// A multiple-choice variant node (the tree's `isMultipleChoiceVariant`): the variants the
+    /// player picks from, each with its effect id, in the tree's order. The first is the one PoB
+    /// gives the node when it is allocated without a choice. [`Node::variant`] finds one.
+    Variants(Box<[(EffectId, NodeOption)]>),
 }
 
 /// One alternative of [`NodeOptions`].
@@ -181,8 +232,35 @@ impl Node {
                 Some(constraint) => constraint.field("nodes")?.list(|id| id.u32().map(NodeId))?,
                 None => Box::default(),
             },
-            is_variant: flag("isMultipleChoiceVariant")?
-                || tree.opt_field("variantRequirement")?.is_some(),
+            variant_requirement: match tree.opt_field("variantRequirement")? {
+                Some(requirement) => Some(VariantRequirement::read(&requirement)?),
+                None => None,
+            },
+        })
+    }
+
+    /// The variant of effect `effect` of a multiple-choice variant node; `None` when the node
+    /// has no such variant or is not a variant node.
+    #[must_use]
+    pub fn variant(&self, effect: EffectId) -> Option<&NodeOption> {
+        let NodeOptions::Variants(variants) = &self.options else {
+            return None;
+        };
+        variants
+            .iter()
+            .find(|(id, _)| *id == effect)
+            .map(|(_, option)| option)
+    }
+}
+
+impl VariantRequirement {
+    fn read(at: &At<'_>) -> Result<Self, Problem> {
+        Ok(Self {
+            node: NodeId(at.field("nodeId")?.u32()?),
+            effect: match at.opt_field("effectId")? {
+                Some(effect) => Some(EffectId(effect.u32()?)),
+                None => None,
+            },
         })
     }
 }
@@ -210,11 +288,30 @@ impl Node {
 }
 
 impl NodeOptions {
+    /// Every option, of whichever form, in its form's order.
+    pub fn iter(&self) -> impl Iterator<Item = &NodeOption> {
+        let (choices, named, variants): (&[_], &[_], &[_]) = match self {
+            Self::None => (&[], &[], &[]),
+            Self::Choices(choices) => (choices, &[], &[]),
+            Self::Switchable(named) => (&[], named, &[]),
+            Self::Variants(variants) => (&[], &[], variants),
+        };
+        choices
+            .iter()
+            .chain(named.iter().map(|(_, option)| option))
+            .chain(variants.iter().map(|(_, option)| option))
+    }
+
     /// Reads the node's computed `options`, each with its id from the tree's own `options`.
     fn read(node: &At<'_>, tree: &At<'_>) -> Result<Self, Problem> {
         let Some(options) = node.opt_field("options")? else {
             return Ok(Self::None);
         };
+        if let Some(variant) = tree.opt_field("isMultipleChoiceVariant")?
+            && variant.bool()?
+        {
+            return Self::read_variants(&options, &tree.field("options")?);
+        }
         let tree_options = tree.opt_field("options")?;
         let Ok(named) = options.entries() else {
             let items = options.items()?;
@@ -250,6 +347,30 @@ impl NodeOptions {
             })
             .collect::<Result<_, _>>()?;
         Ok(Self::Switchable(named))
+    }
+
+    /// Reads a multiple-choice variant node's options, each with the `effectId` of the tree
+    /// option at its position.
+    fn read_variants(options: &At<'_>, tree_options: &At<'_>) -> Result<Self, Problem> {
+        let items = options.items()?;
+        if items.is_empty() {
+            return options.fail(RecordProblem::WrongType);
+        }
+        let tree_items = tree_options.items()?;
+        if tree_items.len() != items.len() {
+            return options.fail(RecordProblem::OptionCount);
+        }
+        let mut variants: Vec<(EffectId, NodeOption)> = Vec::with_capacity(items.len());
+        for (option, tree_option) in items.iter().zip(&tree_items) {
+            let effect_at = tree_option.field("effectId")?;
+            let effect = EffectId(effect_at.u32()?);
+            if variants.iter().any(|(seen, _)| *seen == effect) {
+                return effect_at.fail(RecordProblem::RepeatedEffect);
+            }
+            let id = option_id(Some(tree_option))?;
+            variants.push((effect, NodeOption::read(option, id)?));
+        }
+        Ok(Self::Variants(variants.into()))
     }
 }
 
@@ -332,7 +453,7 @@ mod tests {
             linked: Box::new([NodeId::new(1), NodeId::new(2)]),
             free_allocate: false,
             unlock_constraint: Box::default(),
-            is_variant: false,
+            variant_requirement: None,
         };
         assert_eq!(node, want);
         let tree = r#"{"isFreeAllocate":true,"name":"Iron Reflexes","unlockConstraint":{"ascendancy":"Oracle","nodes":[9,4]}}"#;
@@ -342,15 +463,148 @@ mod tests {
         assert_eq!(*node.unlock_constraint, [NodeId::new(9), NodeId::new(4)]);
     }
 
+    fn with_tree(fields: &str, tree: &str) -> String {
+        record(fields).replace(r#"{"name":"Iron Reflexes"}"#, tree)
+    }
+
+    fn variant_record(tree_options: &str) -> String {
+        let options = format!(
+            r#""options":[{{"modList":[{LIFE}],"sd":["b"]}},{{"modList":{EMPTY},"sd":["a"]}}],"#
+        );
+        let tree = format!(
+            r#"{{"isMultipleChoiceVariant":true,"name":"Iron Reflexes","options":{tree_options}}}"#
+        );
+        with_tree(&options, &tree)
+    }
+
     #[test]
-    fn read_variant_node_from_either_tree_field() {
-        let trees = [
-            r#"{"isMultipleChoiceVariant":true,"name":"Iron Reflexes"}"#,
-            r#"{"name":"Iron Reflexes","variantRequirement":{"nodeId":635}}"#,
+    fn read_variant_options_keeps_their_effects_in_tree_order() {
+        let node = read(&variant_record(r#"[{"effectId":9},{"effectId":4}]"#)).unwrap();
+        let want = [
+            (EffectId::new(9), option(&["b"], &[LIFE])),
+            (EffectId::new(4), option(&["a"], &[])),
         ];
-        for tree in trees {
-            let text = record("").replace(r#"{"name":"Iron Reflexes"}"#, tree);
-            assert!(read(&text).unwrap().is_variant, "{tree}");
+        assert_eq!(node.options, NodeOptions::Variants(Box::new(want)));
+        let stats = |effect| {
+            node.variant(EffectId::new(effect))
+                .map(|option| &*option.stats[0])
+        };
+        assert_eq!((stats(4), stats(9), stats(5)), (Some("a"), Some("b"), None));
+        assert_eq!(node.variant_requirement, None);
+    }
+
+    #[test]
+    fn read_variant_option_without_a_unique_integer_effect_is_a_problem() {
+        let cases = [
+            (
+                r#"[{"effectId":9},{"name":"x"}]"#,
+                "/tree/options/#2/effectId missing field",
+            ),
+            (
+                r#"[{"effectId":9},{"effectId":9}]"#,
+                "/tree/options/#2/effectId repeated effect id",
+            ),
+            (
+                r#"[{"effectId":9},{"effectId":1.5}]"#,
+                "/tree/options/#2/effectId wrong value type",
+            ),
+            (
+                r#"[{"effectId":9}]"#,
+                "/options option count differs from the tree's",
+            ),
+        ];
+        for (tree_options, want) in cases {
+            let Problem { path, problem } = read(&variant_record(tree_options)).unwrap_err();
+            assert_eq!(format!("{path} {problem}"), want, "{tree_options}");
+        }
+        let tree = format!(
+            r#"{{"isMultipleChoiceVariant":true,"name":"Iron Reflexes","options":{EMPTY}}}"#
+        );
+        let Problem { path, problem } =
+            read(&with_tree(&format!(r#""options":{EMPTY},"#), &tree)).unwrap_err();
+        assert_eq!(format!("{path} {problem}"), "/options wrong value type");
+    }
+
+    #[test]
+    fn read_variant_requirement_with_and_without_an_effect() {
+        let requirement = |tree: &str| read(&with_tree("", tree)).unwrap().variant_requirement;
+        assert_eq!(
+            requirement(
+                r#"{"name":"Iron Reflexes","variantRequirement":{"effectId":7,"nodeId":635}}"#
+            ),
+            Some(VariantRequirement {
+                node: NodeId::new(635),
+                effect: Some(EffectId::new(7))
+            })
+        );
+        assert_eq!(
+            requirement(r#"{"name":"Iron Reflexes","variantRequirement":{"nodeId":635}}"#),
+            Some(VariantRequirement {
+                node: NodeId::new(635),
+                effect: None
+            })
+        );
+        let text = with_tree(
+            "",
+            r#"{"name":"Iron Reflexes","variantRequirement":{"effectId":7}}"#,
+        );
+        let Problem { path, problem } = read(&text).unwrap_err();
+        assert_eq!(
+            format!("{path} {problem}"),
+            "/tree/variantRequirement/nodeId missing field"
+        );
+    }
+
+    #[test]
+    fn is_met_only_when_the_parent_is_allocated_with_the_required_effect() {
+        let wanted = Some(EffectId::new(7));
+        let other = Some(EffectId::new(8));
+        let with_effect = VariantRequirement {
+            node: NodeId::new(635),
+            effect: wanted,
+        };
+        let without_effect = VariantRequirement {
+            effect: None,
+            ..with_effect
+        };
+        let cases = [
+            (with_effect, true, wanted, true),
+            (with_effect, true, other, false),
+            (with_effect, true, None, false),
+            (with_effect, false, wanted, false),
+            (with_effect, false, other, false),
+            (with_effect, false, None, false),
+            (without_effect, true, None, false),
+            (without_effect, true, wanted, false),
+            (without_effect, false, None, false),
+            (without_effect, false, wanted, false),
+        ];
+        for (requirement, allocated, choice, want) in cases {
+            assert_eq!(
+                requirement.is_met(allocated, choice),
+                want,
+                "{requirement:?} {allocated} {choice:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn options_iter_gives_every_option_of_each_form_in_order() {
+        let (a, b) = (option(&["a"], &[]), option(&["b"], &[]));
+        let forms = [
+            NodeOptions::None,
+            NodeOptions::Choices(Box::new([a.clone(), b.clone()])),
+            NodeOptions::Switchable(Box::new([("x".into(), a.clone()), ("y".into(), b.clone())])),
+            NodeOptions::Variants(Box::new([
+                (EffectId::new(2), a.clone()),
+                (EffectId::new(1), b.clone()),
+            ])),
+        ];
+        for (options, want) in forms
+            .iter()
+            .zip([vec![], vec![&a, &b], vec![&a, &b], vec![&a, &b]])
+        {
+            assert_eq!(options.iter().collect::<Vec<_>>(), want, "{options:?}");
         }
     }
 

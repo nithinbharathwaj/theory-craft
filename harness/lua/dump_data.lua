@@ -16,10 +16,11 @@
 -- A node line holds `tree` (the node exactly as TreeData/<ver>/tree.lua gives it) and PoB's
 -- computed fields under PoB's names: id, type, x, y, angle, linkedId, sd, mods (one entry per
 -- stat line: list, extra, combined), modList, modKey, unknown, extra, keystoneMod, and `options`
--- (the same stat fields for each switchable or attribute option). `modList`, `sd`, the per-line
--- `mods` and each parser result keep PoB's order: ModDB sums run in AddMod order, so `modList` is
--- not re-sorted. `linkedId` is a set, sorted ascending: PoB builds it by `pairs()` over the node
--- table, whose order depends on LuaJIT's per-process string hash seed (the "root" key).
+-- (the same stat fields for each switchable, attribute or multiple-choice variant option).
+-- `modList`, `sd`, the per-line `mods` and each parser result keep PoB's order: ModDB sums run in
+-- AddMod order, so `modList` is not re-sorted. `linkedId` is a set, sorted ascending: PoB builds it
+-- by `pairs()` over the node table, whose order depends on LuaJIT's per-process string hash seed
+-- (the "root" key).
 --
 -- Spec: crosscheck.md §15 (the normative description of these files).
 
@@ -75,7 +76,7 @@ local function node_record(node, raw)
 	rec.linkedId = plain(node.linkedId, key .. "/linkedId")
 	table.sort(rec.linkedId)
 	rec.keystoneMod = node.keystoneMod and plain(node.keystoneMod, key .. "/keystoneMod")
-	if node.isSwitchable or node.isAttribute then
+	if latest.has_options(node) then
 		rec.options = {}
 		for _, name in ipairs(sorted_keys(node.options)) do
 			rec.options[name] = stat_fields(node.options[name], key .. "/options/" .. tostring(name))

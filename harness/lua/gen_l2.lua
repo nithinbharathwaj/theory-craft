@@ -1,6 +1,7 @@
 -- L2 node corpus v0 (PLAN M1-12; docs/design/crosscheck.md §8.3). Records, for every node of PoB's
--- latest tree and every option of a switchable or attribute node, PoB's stat lines and the mods PoB
--- combined from them at load, and emits through lib/emit.lua under .cache/harness/gen_l2/:
+-- latest tree and every option of a switchable, attribute or multiple-choice variant node, PoB's
+-- stat lines and the mods PoB combined from them at load, and emits through lib/emit.lua under
+-- .cache/harness/gen_l2/:
 --   nodes.jsonl    one record per node or option, sorted by id
 --   summary.json   counts of records, of records with unparsed lines and of mods
 --
@@ -56,7 +57,7 @@ for _, id in ipairs(sorted_keys(tree.nodes)) do
 	local node = tree.nodes[id]
 	local key = "node:" .. id
 	records[#records + 1] = { id = key, text = record(key, node) }
-	if node.isSwitchable or node.isAttribute then
+	if latest.has_options(node) then
 		for _, name in ipairs(sorted_keys(node.options)) do
 			local option = key .. "/" .. tostring(name)
 			records[#records + 1] = { id = option, text = record(option, node.options[name]) }
