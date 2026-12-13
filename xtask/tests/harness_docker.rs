@@ -189,7 +189,7 @@ fn check_nodes(text: &str) -> Result<Vec<Value>> {
     };
     let flagged = |field: &str| nodes.iter().filter(|node| node[field] == true).count();
     assert_eq!(count("keystoneMod"), 38);
-    assert_eq!(count("options"), 480);
+    assert_eq!(count("options"), 495);
     assert_eq!(flagged("unknown"), 356);
     assert_eq!(flagged("extra"), 406);
     let mod_list_len: usize = nodes
@@ -311,7 +311,7 @@ fn model_roundtrip_converts_every_dumped_mod() -> Result<()> {
     let lines: Vec<&str> = stdout.lines().collect();
     assert_eq!(
         lines.first().copied(),
-        Some("model-roundtrip: 14710 mods at the mod paths, 661 nested in them, 0 failures"),
+        Some("model-roundtrip: 14817 mods at the mod paths, 661 nested in them, 0 failures"),
         "{stdout}"
     );
     assert!(lines.contains(&"  UnexpectedShape tags: 0 ()"), "{stdout}");
