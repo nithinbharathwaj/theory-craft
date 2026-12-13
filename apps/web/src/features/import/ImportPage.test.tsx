@@ -105,7 +105,9 @@ describe("ImportPage", () => {
 
     fireEvent.click(importButton());
 
-    expect(await screen.findByRole("alert")).toHaveTextContent("Only 0_4 is supported.");
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "it currently supports passive tree 0_4.",
+    );
   });
 
   it("imports a picked example as a build code", async () => {

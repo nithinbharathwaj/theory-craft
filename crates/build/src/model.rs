@@ -228,7 +228,8 @@ impl Level {
 // Behaviour reference: src/GameVersions.lua treeVersionList @ 0ed218c5, @ 868135ae4
 const KNOWN_TREE_VERSIONS: [&str; 6] = ["0_1", "0_2", "0_3", "0_4", "0_5", "1_0"];
 
-/// A passive tree version the model supports.
+/// A passive tree version the model parses. Whether a build on it can be calculated is decided
+/// by the loaded game data, which has exactly one tree.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 pub enum TreeVersion {

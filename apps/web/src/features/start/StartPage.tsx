@@ -31,7 +31,7 @@ export type LoadSamples = () => Promise<readonly Sample[]>;
 function Examples({ loadSamples }: { readonly loadSamples: LoadSamples }) {
   const navigate = useTransitionNavigate();
   const importBuild = useBuildStore((s) => s.importBuild);
-  const treeVersion = useBuildStore((s) => s.engineInfo?.treeVersion ?? "0_5");
+  const treeVersion = useBuildStore((s) => s.engineInfo?.treeVersion);
   const [samples, setSamples] = useState<readonly Sample[] | "failed" | undefined>(undefined);
   const [busy, setBusy] = useState(false);
 

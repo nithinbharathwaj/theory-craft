@@ -547,7 +547,7 @@ The single place that explains what the engine could not do.
 |---|---|---|
 | `engine-panic` | error | "The calculation engine crashed and was restarted. Your build is safe; results may be missing." |
 | `engine-timeout` | error | "The calculation took longer than 10 seconds and was stopped." |
-| `tree-version` | error | "This build uses passive tree 0_4. Only 0_5 is supported." |
+| `tree-version` | error | "This build uses passive tree 0_4, and theory-craft currently supports passive tree 0_5. Open it in the current Path of Building, convert the tree, then export it again." (copy per [Import](screens/import.md)) |
 | `unsupported-mechanic` | warning | "Triggered skills are not calculated yet. DPS ignores Cast on Critical." |
 | `unparsed-mod` | warning | "1 modifier on Doom Spiral isn't understood and was ignored: ‘…’" |
 | `non-finite-stat` | warning | "Total Life couldn't be calculated (the result was infinite), so it isn't shown." |

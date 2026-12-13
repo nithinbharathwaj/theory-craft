@@ -271,7 +271,9 @@ front. One is introduced by design note when the third family needs the same reg
 - No `HashMap` iteration order may reach a numeric result.
 - PoB's own order-dependence (`pairs()`, for example full parser ties) is captured by the rule in
   ADR-0003 §9 and recorded, never imposed silently.
-- Only the pinned PoB's `latestTreeVersion` (`0_5`) is supported (decided by the user, 2026-12-09).
+- The build model parses every tree version the pinned PoB knows. The engine supports only the
+  tree in the loaded game data (the pinned PoB's `latestTreeVersion`); a build on any other tree is
+  refused with a tree-version diagnostic (decided by the user, 2026-12-09).
 
 ### 11. Behaviour references
 
