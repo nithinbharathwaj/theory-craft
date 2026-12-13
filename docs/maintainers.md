@@ -147,6 +147,9 @@ Approvals are commit statuses on the PR's exact head SHA. Comment on the PR, as 
   instead.
 - An inventory approval never approves a regression. A regression approval stays valid after a
   base update only while the gate reports the same set hash.
+- A pin bump that changes paths outside its scope (engine code, tests) needs an inventory
+  approval too; the guard then lists those paths as warnings. Review them as engine changes
+  ([crosscheck §9.6](design/crosscheck.md)).
 - After approving, re-run **all jobs** of the PR's latest `crosscheck-gate` run.
 
 ## A second maintainer
