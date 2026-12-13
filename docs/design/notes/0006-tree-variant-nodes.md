@@ -14,8 +14,9 @@ notables, each with an inline `options` list of `{ effectId, name, icon, stats }
 Proximity Specialisation, 635 Lessons in War, 57008, 52121, 36189, 57141, 3781, 60287 and 7
 more). 16 nodes carry a `variantRequirement { nodeId, effectId? }`; all 16 require 635 (Master at
 Arms), and 4 of them (2714, 36093, 56149, 65349, the "Warband" nodes) have no `effectId`, so they
-are never visible. `PassiveTree:ProcessNode` processes each option like an attribute option: its
-`id` is the node's own, so its mods are sourced `Tree:<node id>` (`PassiveTree.lua:593-610`).
+can never be allocated, though PoB draws them while 635 has no override ("Hide" below).
+`PassiveTree:ProcessNode` processes each option like an attribute option: its `id` is the node's
+own, so its mods are sourced `Tree:<node id>` (`PassiveTree.lua:593-610`).
 
 | Step | PoB (`PassiveSpec.lua` unless named) |
 |---|---|
@@ -23,10 +24,10 @@ are never visible. `PassiveTree:ProcessNode` processes each option like an attri
 | Reset, reapply | `ImportFromNodeList` → `ResetNodes` resets every variant node (`:960-972`), then reapplies the overrides (`:452-466`) |
 | Infer | `RestoreVariantsFromAllocations` (`:496-514`, called at `:490`, after the saved nodes are allocated and before any prune): for each allocated node whose requirement has an `effectId`, whose parent is allocated and has no override, the parent gets that effect; two different effects for one parent give it none |
 | Replace stats | `SwitchVariantNode` → `ReplaceNode` (`:2240-2257`): the node takes the option's `sd` and `modList`; its own stats are gone. Each rebuild resets every node to the tree's (`:1677`) and reapplies `hashOverrides` (`:1755-1766`), so the option holds after every pass |
-| Hide | `IsNodeVariantVisible` (`:974-979`): a requirement is met iff its parent is allocated and the parent's chosen effect equals its `effectId` |
-| Deallocate | every `BuildAllDependsAndPaths` begins by deallocating, in `pairs(self.allocNodes)` order, each allocated node whose requirement is not met (`:1611-1615`), before the alternate starts (`:1636-1642`), the notable count (`:1954-1997`) and the prune (`:2005-2017`). A load runs three passes: `ImportFromNodeList`'s (`:492`), `Load`'s (`:276`) and `PostLoad`'s |
+| Hide | Two predicates. **Visible**, `IsNodeVariantVisible` (`:974-979`): the requirement's `effectId` equals the parent's chosen effect, where an unallocated parent or one with no override counts as nil; so a requirement with no `effectId` is visible exactly while the parent has no override, allocated or not. **Met**, the guard at every allocation caller (`:1004`, `:1051`, `:1572`, `:1612`): `effectId` is set and the requirement is visible, that is, the parent is allocated with that effect chosen. The tree view draws with the raw visible predicate, unguarded (`PassiveTreeView.lua:306`, `:808`, `:949`), so it draws the Warband nodes while 635 has no override |
+| Deallocate | every `BuildAllDependsAndPaths` begins by deallocating, in `pairs(self.allocNodes)` order, each allocated node whose requirement is not met (`:1611-1615`; a saved Warband node always goes in the first pass), before the alternate starts (`:1636-1642`), the notable count (`:1954-1997`) and the prune (`:2005-2017`). A load runs three passes: `ImportFromNodeList`'s (`:492`), `Load`'s (`:276`) and `PostLoad`'s |
 | Unpathable | a node whose requirement is not met is never a path target or step (`GetAllocationPath` `:1004`, `:1051`; `BuildNodePathsToRootNodes` `:1572`) |
-| Editing | clicking an unallocated variant node opens `TreeTab:ModifyVariantPopup` (`TreeTab.lua:854-895`), which switches, then allocates (or rebuilds, if allocated); right-clicking an allocated one reopens it (`PassiveTreeView.lua:558-559`, `:587-588`); a variant node allocated as a step of another node's path, with no override, takes `options[1]` (`AllocNode` `:1109-1111`, `:1122-1123`); deallocating one clears its override (`DeallocSingleNode` `:1154-1157`, `DeallocNode` `:1169`); `Save` writes one `VariantOverride` per variant `hashOverrides` entry, ascending by node id, before the `AttributeOverride` (`:377-398`), inferred choices included; the tree view hides unmet nodes and their connectors (`PassiveTreeView.lua:306`, `:808`, `:949`) |
+| Editing | clicking an unallocated variant node opens `TreeTab:ModifyVariantPopup` (`TreeTab.lua:854-895`), which switches, then allocates (or rebuilds, if allocated); right-clicking an allocated one reopens it (`PassiveTreeView.lua:558-559`, `:587-588`); a variant node allocated as a step of another node's path, with no override, takes `options[1]` (`AllocNode` `:1109-1111`, `:1122-1123`); deallocating one clears its override (`DeallocSingleNode` `:1154-1157`, `DeallocNode` `:1169`); `Save` writes one `VariantOverride` per variant `hashOverrides` entry, ascending by node id, before the `AttributeOverride` (`:377-398`), inferred choices included; the tree view hides nodes that are not visible, and their connectors ("Hide") |
 
 Path Seeker (16433) options 12795 and 57253 parse to `AlternateClassStart` (`ModParser.lua:2846`),
 which makes another class's start a root of the prune (`:1636-1642`, `:2010-2017`). No other node
@@ -52,7 +53,10 @@ at the pin has that mod.
   - `Node::variant_requirement: Option<VariantRequirement>`, with
     `VariantRequirement { node: NodeId, effect: Option<EffectId> }` and
     `VariantRequirement::is_met(parent_allocated: bool, parent_choice: Option<EffectId>) -> bool`,
-    the one statement of `IsNodeVariantVisible` that resolve and M4-04's pathing both call;
+    the guarded predicate ("Met", §1): `effect.is_some()`, the parent allocated and its choice
+    equal to `effect`. Resolve's deallocation and M4-04's pathing call it. For drawing, M4
+    adds `VariantRequirement::is_visible` with the same arguments, the raw `IsNodeVariantVisible`
+    (`effect == parent_choice`, an unallocated parent's choice being `None`), when it needs it;
   - `Node::variant(effect) -> Option<&NodeOption>` and `NodeOptions::iter()` over every option of
     any form, which the oracle and walk tests use so that a new form cannot fall into a wildcard
     arm.
@@ -84,13 +88,13 @@ nodes, before any prune.
    chosen stats, which the load's rule checks (`AllocateFromNodeRadius`, `AlternateClassStart`)
    read instead of `node.mods`. A variant node with no choice keeps its own stats.
 4. **Deallocation.** Each of `Load::replay`'s `REBUILDS` passes first visits the table's keys in
-   order and, for each node whose requirement is not met (the parent is not in the graph, or its
-   choice is absent or another effect), stores nil, removes it from the graph and appends it to
-   `pruned`; then it counts notables and prunes as today. Visibility is evaluated against the
-   graph of that moment, so a variant node the previous pass pruned hides its dependents, as
-   PoB's reset override does.
-5. **Pathing.** The prune searches allocated nodes only, and unmet nodes are gone before it runs,
-   so resolve needs nothing more; the unpathable rule binds M4-04 (§6).
+   order and, for each node whose requirement is not met (`is_met` false: the requirement has no
+   effect, the parent is not in the graph, or its choice is absent or another effect), stores
+   nil, removes it from the graph and appends it to `pruned`; then it counts notables and prunes
+   as today. `is_met` is evaluated against the graph of that moment, so a variant node the
+   previous pass pruned takes its dependents, as PoB's reset override does.
+5. **Pathing.** The prune searches allocated nodes only, and nodes not met are gone before it
+   runs, so resolve needs nothing more; the unpathable rule binds M4-04 (§6).
 6. **Notables.** Counted after step 4. A variant node stays a `Notable`, chosen or not.
 7. **Diagnostics.** `tree.variant` is removed. A saved node deallocated by step 4 is reported in
    the existing `PrunedNodes` list, in deallocation order, since PoB's tree shows it unallocated
@@ -113,8 +117,8 @@ option's lines through the walk gives the same mods in the same order. The node'
 
 ## 6. Web UI (later: M4-04, M4-10; screen detail by the tree screen spec)
 
-- **Pathing (M4-04).** A node whose requirement is not met is neither a target nor a step; a
-  variant node allocated as a step of another node's path, without an override, records
+- **Pathing (M4-04).** A node whose requirement is not met (`is_met`) is neither a target nor a
+  step; a variant node allocated as a step of another node's path, without an override, records
   `options[0]` as its override; deallocating it removes its override; changing a variant
   deallocates the allocated requirement nodes of the old effect. Ops gain
   `SetVariant { node, effect }`, and the XML writer emits the overrides as PoB's `Save` does,
@@ -123,10 +127,12 @@ option's lines through the walk gives the same mods in the same order. The node'
   before anything is allocated: the options as a radio group, each with its name and stat lines,
   the first selected; confirming sets the variant, then allocates the path. On an allocated variant
   node the context menu gains "Choose variant…", which reopens it with the current one selected.
-  The tooltip shows the chosen option; an unallocated node's lists all options. Unmet requirement
-  nodes and their connectors are not drawn. A change that drops allocated nodes previews the
-  removal and uses the "Removed N nodes" toast with Undo. The tree data the screen reads must
-  carry each option's `effectId`, name, icon and stats, and each `variantRequirement`.
+  The tooltip shows the chosen option; an unallocated node's lists all options. Requirement nodes
+  that are not visible, by PoB's raw predicate (§1, "Hide"), and their connectors are not drawn,
+  so the Warband nodes are drawn while 635 has no override, as in PoB, yet cannot be allocated.
+  A change that drops allocated nodes previews the removal and uses the "Removed N nodes" toast
+  with Undo. The tree data the screen reads must carry each option's `effectId`, name, icon and
+  stats, and each `variantRequirement`.
 
 ## 7. Crosscheck
 
@@ -157,15 +163,17 @@ option's lines through the walk gives the same mods in the same order. The node'
 ## 8. Tests
 
 - `tc-data`: each option form read, a variant option without `effectId` or with a repeated one
-  rejected, `is_met` truth table; committed counts (15 `Variants`, 16 requirements, 4 without an
-  effect).
+  rejected, `is_met` truth table, including `is_met(true, None)` and `is_met(false, None)`, both
+  false, for a requirement with no effect; committed counts (15 `Variants`, 16 requirements, 4
+  without an effect).
 - `tc-build`: document order across two `Overrides` elements, repeats, `tonumber` forms, missing
   attributes, budget.
 - `variants.rs`: last valid override wins; invalid node or effect ignored; inference, conflict,
   override beats votes, requirement without effect never votes, parent not allocated.
 - `resolve`: the five fixture trees above, with `pruned`, `notables`, `variants` and `unsupported`;
-  a variant parent pruned for want of a path takes its requirement nodes; a requirement node on the
-  table's first key; Path Seeker records `tree.alternate_class_start`.
+  a variant parent pruned for want of a path takes its requirement nodes; a saved Warband node
+  (2714 with 635 allocated and no override) deallocated in the first pass; a requirement node on
+  the table's first key; Path Seeker records `tree.alternate_class_start`.
 - Oracle and walk data-wide tests over `NodeOptions::iter()`, with zero `NotInSource`.
 - `test_scenario.lua`: `tree.variants` applied, and an invalid entry is an error.
 
@@ -177,8 +185,8 @@ option's lines through the walk gives the same mods in the same order. The node'
 3. `tree-variants-model`: `tc-build` (§3). Parallel with 2.
 4. `tree-variants-fixture-field`: the schema field, `scenario.lua`, its harness test and
    crosscheck.md §4. Parallel with 2 and 3.
-5. `tree-variants-resolve`: §4 and §5, the mechanic message in the web's mechanic table, unit and
-   resolve tests. Needs 2 and 3.
+5. `tree-variants-resolve`: §4 and §5, the web's mechanic table (the `tree.variant` message out,
+   a `tree.alternate_class_start` one in), unit and resolve tests. Needs 2 and 3.
 6. `tree-variants-fixtures`: the fixtures, `empty-duelist-l50`, goldens, `mechanics.toml`, slice
    `M1-31` (inventory approval) and the baseline. Needs 4 and 5.
 
