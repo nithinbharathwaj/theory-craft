@@ -864,7 +864,7 @@ M0-16 is independent.
   - screenshots in **fallback** mode (the asset-mode gate starts in M4-03);
   - axe, and a `forced-colors` emulation pass.
 
-### M1-27 · Pages deploy and deployed-site smoke test · **Done** (#239, #NNN)
+### M1-27 · Pages deploy and deployed-site smoke test · **Done** (#239, #240)
 
 - **Deps:** impl M1-26, M0-17. **Size:** S.
 - **Scope:** a deploy workflow from `main` to GitHub Pages (base path, content-addressed data), and

@@ -2,11 +2,30 @@ import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
 import { EngineError } from "../engine/EngineError.ts";
-import { BuildStoreProvider, createBuildStore } from "../stores/build.tsx";
+import { BuildStoreProvider, type EngineStatus, createBuildStore } from "../stores/build.tsx";
 import { fakeEngine } from "../test/fakeEngine.ts";
 import { StatusBar } from "./StatusBar.tsx";
 
 describe("StatusBar", () => {
+  it.each<[EngineStatus, number, string]>([
+    ["starting", 0, "Starting engine…"],
+    ["calculating", 0, "Calculating…"],
+    ["unavailable", 0, "Engine unavailable"],
+    ["ready", 0, "Engine ready"],
+    ["ready", 1, "Engine restarted"],
+  ])("reads the %s engine after %i restarts as %s", (engineStatus, restarts, label) => {
+    const store = createBuildStore({ engine: fakeEngine() });
+    store.setState({ engineStatus, restarts });
+
+    render(
+      <BuildStoreProvider store={store}>
+        <StatusBar />
+      </BuildStoreProvider>,
+    );
+
+    expect(screen.getByRole("status")).toHaveTextContent(new RegExp(`^${label}$`));
+  });
+
   it("reads Engine restarted after a calculation crashes the worker", async () => {
     const crashed = new EngineError({ source: "worker", kind: "crashed" });
     const engine = { ...fakeEngine({ calculate: () => Promise.reject(crashed) }), restarts: 1 };

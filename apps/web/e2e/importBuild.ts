@@ -1,5 +1,6 @@
 import { type Page, expect } from "@playwright/test";
 
+import { ENGINE_LABELS, SETTLED_ENGINE_LABELS } from "../src/app/engineLabels.ts";
 import type { ExpectedRow } from "./expected.ts";
 
 function escapeRegExp(text: string): string {
@@ -13,8 +14,9 @@ export interface EngineWait {
 export async function expectEngineReady(page: Page, wait: EngineWait = {}): Promise<void> {
   const status = page.getByRole("contentinfo").getByRole("status");
   const settled = wait.engineLoadTimeout === undefined ? {} : { timeout: wait.engineLoadTimeout };
-  await expect(status).toHaveText(/^Engine /, settled);
-  await expect(status).toHaveText("Engine ready");
+  const anySettled = new RegExp(`^(${SETTLED_ENGINE_LABELS.map(escapeRegExp).join("|")})$`);
+  await expect(status).toHaveText(anySettled, settled);
+  await expect(status).toHaveText(ENGINE_LABELS.ready);
 }
 
 export async function importCode(page: Page, code: string, wait: EngineWait = {}): Promise<void> {

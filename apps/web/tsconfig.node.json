@@ -13,6 +13,7 @@
     "e2e",
     "src/lib/format",
     "src/lib/project.ts",
+    "src/app/engineLabels.ts",
     "src/engine/wasmSamples.test.ts",
     "src/engine/wasmPayload.ts",
     "src/engine/adapt.ts",

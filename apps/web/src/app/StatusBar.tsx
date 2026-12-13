@@ -3,17 +3,18 @@ import { CircleAlert, CircleCheck, LoaderCircle, TriangleAlert } from "lucide-re
 import { diagnosticsSummary } from "../features/diagnostics/DiagnosticsPanel.tsx";
 import { type BuildState, useBuildStore } from "../stores/build.tsx";
 import styles from "./Shell.module.css";
+import { ENGINE_LABELS } from "./engineLabels.ts";
 
 function engineLabel(state: Pick<BuildState, "engineStatus" | "restarts">): string {
   switch (state.engineStatus) {
     case "starting":
-      return "Starting engine…";
+      return ENGINE_LABELS.starting;
     case "calculating":
-      return "Calculating…";
+      return ENGINE_LABELS.calculating;
     case "unavailable":
-      return "Engine unavailable";
+      return ENGINE_LABELS.unavailable;
     case "ready":
-      return state.restarts > 0 ? "Engine restarted" : "Engine ready";
+      return state.restarts > 0 ? ENGINE_LABELS.restarted : ENGINE_LABELS.ready;
   }
 }
 
