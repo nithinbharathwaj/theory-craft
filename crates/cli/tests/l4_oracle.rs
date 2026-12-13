@@ -63,16 +63,16 @@ fn slices() -> Vec<Slice> {
         .collect()
 }
 
-/// The records of fixture `id`, answered by `evaluator` and scored as the gate scores them.
+/// The records of fixture `id`, answered by `evaluator` and scored as the gate scores them: an
+/// answer that fails scores every applicable record `ERROR`.
 fn records(evaluator: &mut Evaluator, id: &str, slices: &[Slice], policy: Policy<'_>) -> Records {
     let build = format!("{GOLDEN}/{id}/build.xml");
-    let answer = evaluator.answer(&repo(), &build, Some(&data_dir()));
-    let answer = answer.unwrap_or_else(|reason| panic!("{id}: {reason}"));
+    let answer = evaluator.answer(&repo(), &build, Some(&data_dir())).ok();
     let read = |file: &str| fs::read(repo().join(format!("{GOLDEN}/{id}/{file}"))).unwrap();
     let golden = Golden::parse(&read("golden.json"), &read("mods.json")).unwrap();
     let item: ItemId = id.parse().unwrap();
     let applicability = Applicability::of(&item, slices).unwrap();
-    score(&item, &applicability, &golden, Some(&answer), policy).unwrap()
+    score(&item, &applicability, &golden, answer.as_ref(), policy).unwrap()
 }
 
 /// The committed baseline files, by path under [`BASELINE`].
@@ -97,7 +97,9 @@ fn committed_baseline() -> BTreeMap<String, String> {
 }
 
 /// Every active fixture's records pass, and the committed baseline holds exactly them. With
-/// `TC_UPDATE_BASELINE=1` the test writes the baseline instead.
+/// `TC_UPDATE_BASELINE=1` the test first writes the baseline: every record, scored as the gate
+/// scores it, so a fixture the engine cannot answer is `ERROR` and the baseline still equals the
+/// gate's `proposed` run.
 #[test]
 fn l4_oracle_every_active_fixture_passes_and_matches_the_baseline() {
     let tolerance = Tolerance::from_toml(&text("tests/crosscheck/tolerance.toml")).unwrap();
@@ -116,12 +118,6 @@ fn l4_oracle_every_active_fixture_passes_and_matches_the_baseline() {
             all.insert(key.clone(), status).unwrap();
         }
     }
-    let failures: Vec<String> = all
-        .iter()
-        .filter(|(_, status)| *status != Status::Pass)
-        .map(|(key, status)| format!("{}\t{}\t{status}", key.item, key.assertion))
-        .collect();
-    assert!(failures.is_empty(), "{failures:#?}");
     assert!(all.len() > 1000, "{} records", all.len());
     let expected = baseline::files(&all);
     if std::env::var_os("TC_UPDATE_BASELINE").is_some_and(|value| value == "1") {
@@ -131,6 +127,12 @@ fn l4_oracle_every_active_fixture_passes_and_matches_the_baseline() {
             fs::write(path, text).unwrap();
         }
     }
+    let failures: Vec<String> = all
+        .iter()
+        .filter(|(_, status)| *status != Status::Pass)
+        .map(|(key, status)| format!("{}\t{}\t{status}", key.item, key.assertion))
+        .collect();
+    assert!(failures.is_empty(), "{failures:#?}");
     assert!(
         committed_baseline() == expected,
         "the baseline is stale; run with TC_UPDATE_BASELINE=1"
