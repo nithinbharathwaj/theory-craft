@@ -250,8 +250,8 @@ fn resolve_charges_each_saved_node_before_reading_it() {
 fn resolve_second_prune_drops_a_node_whose_path_the_first_pruned() {
     // 44871-56216-9485 is a weapon set 1 path from the Witch start. 2254 (set 1) reaches it
     // through 60685 (both sets), which cannot path through set 1 nodes: the first prune keeps
-    // 2254, visited before 60685, and drops 60685; the second drops 2254, counted first. The
-    // saved order is ascending, as PoB saves it.
+    // 2254, visited before 60685, and drops 60685; the second drops 2254, and the last pass
+    // counts the notables after it. The saved order is ascending, as PoB saves it.
     let build = build(
         &format!(r#"{WITCH} nodes="2254,9485,44871,56216,60685""#),
         r#"<WeaponSet1 nodes="2254,9485,44871,56216"/>"#,
@@ -259,7 +259,7 @@ fn resolve_second_prune_drops_a_node_whose_path_the_first_pruned() {
     );
     let setup = resolved(&build).unwrap();
     assert_eq!(setup.pruned(), [60685, 2254]);
-    assert_eq!(setup.notables().all, 1);
+    assert_eq!(setup.notables().all, 0);
     assert_eq!(setup.unsupported(), [] as [&str; 0]);
 }
 
