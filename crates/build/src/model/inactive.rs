@@ -94,7 +94,7 @@ pub(super) fn inactive_spec(
         return Ok(None);
     }
     for overrides in elements(spec).filter(|e| e.name == "Overrides") {
-        read_overrides(overrides, &mut BTreeMap::new(), budget)?;
+        read_overrides(overrides, &mut BTreeMap::new(), &mut Vec::new(), budget)?;
     }
     Ok(Some(class))
 }

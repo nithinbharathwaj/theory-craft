@@ -271,6 +271,22 @@ impl FromStr for TreeVersion {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct NodeId(pub u32);
 
+/// The id of a multiple-choice variant node's option (PoB2's `effectId`), unique within its node.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct EffectId(pub u32);
+
+/// A saved `VariantOverride`: the option picked for a multiple-choice variant node.
+///
+/// As saved, it may name a node that is not a variant node or an effect the node does not have;
+/// PoB2 ignores such an override, so checking it against the tree data is the caller's job.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct VariantOverride {
+    /// The variant node.
+    pub node: NodeId,
+    /// The option picked for it.
+    pub effect: EffectId,
+}
+
 /// A class's integer id in the tree data.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct ClassId(pub u32);
@@ -321,9 +337,10 @@ pub struct PassiveSpec {
     /// The weapon set of each node saved with one. As saved, it may name nodes that are not in
     /// [`Self::nodes`]; PoB2 applies a weapon set only to allocated nodes, so intersect.
     pub weapon_sets: BTreeMap<NodeId, WeaponSet>,
-    /// Whether the spec saves any `VariantOverride`, a variant picked for a multiple-choice
-    /// variant node. The model keeps no more of it than that.
-    pub variant_overrides: bool,
+    /// Every saved `VariantOverride`, in document order across all `Overrides` elements, repeats
+    /// kept. PoB2 applies them in this order and ignores the invalid ones, so the last valid
+    /// override of a node wins.
+    pub variant_overrides: Vec<VariantOverride>,
 }
 
 /// Reads the active spec. PoB2 refuses a build with any spec on a tree version it does not
@@ -407,14 +424,16 @@ fn passive_spec(spec: &Element, budget: &mut RequestBudget) -> Result<PassiveSpe
         nodes,
         attribute_overrides: BTreeMap::new(),
         weapon_sets: BTreeMap::new(),
-        variant_overrides: false,
+        variant_overrides: Vec::new(),
     };
     for child in elements(spec) {
         match child.name.as_str() {
-            "Overrides" => {
-                out.variant_overrides |=
-                    read_overrides(child, &mut out.attribute_overrides, budget)?;
-            }
+            "Overrides" => read_overrides(
+                child,
+                &mut out.attribute_overrides,
+                &mut out.variant_overrides,
+                budget,
+            )?,
             "Sockets" if elements(child).any(|s| s.name == "Socket") => {
                 return Err(BuildError::Unsupported {
                     feature: "jewel sockets",
@@ -462,40 +481,51 @@ fn read_weapon_set(
     Ok(())
 }
 
-/// Reads `AttributeOverride` children; a node listed twice keeps the last attribute. Returns
-/// whether any child is a `VariantOverride`.
+/// Reads `AttributeOverride` children into `attributes`, where a node listed twice keeps the last
+/// attribute, and appends each `VariantOverride` to `variants`. A variant override whose
+/// `nodeId` or `effectId` Lua's `tonumber` does not read as an integer in `u32` range is dropped,
+/// since no node or option can match it.
 // Behaviour reference: src/Classes/PassiveSpec.lua Load § Overrides (lines 224-238, 262-276)
 // @ 868135ae
 fn read_overrides(
     overrides: &Element,
-    out: &mut BTreeMap<NodeId, Attribute>,
+    attributes: &mut BTreeMap<NodeId, Attribute>,
+    variants: &mut Vec<VariantOverride>,
     budget: &mut RequestBudget,
-) -> Result<bool, BuildError> {
+) -> Result<(), BuildError> {
     const LISTS: [(&str, Attribute); 3] = [
         ("strNodes", Attribute::Strength),
         ("dexNodes", Attribute::Dexterity),
         ("intNodes", Attribute::Intelligence),
     ];
-    let mut variant = false;
     for child in &overrides.children {
         // PoB2 aborts on text here: it logs the child's element name, which text lacks.
         let Node::Element(element) = child else {
             return Err(invalid("Overrides", "text"));
         };
         match element.name.as_str() {
-            "VariantOverride" => variant = true,
+            "VariantOverride" => {
+                let id = |field| lua_number(attr(element, field)).and_then(lua_u32);
+                if let (Some(node), Some(effect)) = (id("nodeId"), id("effectId")) {
+                    reserve_items(variants, 1, budget)?;
+                    variants.push(VariantOverride {
+                        node: NodeId(node),
+                        effect: EffectId(effect),
+                    });
+                }
+            }
             "AttributeOverride" => {
                 for (field, attribute) in LISTS {
                     for node in node_list(element, "AttributeOverride", field, budget)? {
                         reserve_btree_entry::<NodeId, Attribute>(budget)?;
-                        out.insert(node, attribute);
+                        attributes.insert(node, attribute);
                     }
                 }
             }
             _ => {}
         }
     }
-    Ok(variant)
+    Ok(())
 }
 
 fn elements(parent: &Element) -> impl Iterator<Item = &Element> {
@@ -589,6 +619,20 @@ fn owned(text: &str, budget: &mut RequestBudget) -> Result<String, BuildError> {
 /// missing attribute.
 fn lua_number(text: Option<&str>) -> Option<f64> {
     text.and_then(|text| tonumber(Scalar::String(text.as_bytes())))
+}
+
+/// `value` as a `u32`, if it is an integer in range: a Lua number that can equal a node or
+/// effect id.
+fn lua_u32(value: f64) -> Option<u32> {
+    if value.fract() != 0.0 || !(0.0..=f64::from(u32::MAX)).contains(&value) {
+        return None;
+    }
+    #[expect(
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
+        reason = "value is an integer in the u32 range, checked above"
+    )]
+    Some(value as u32)
 }
 
 /// The integer `1..=len` equal to `value`, if any: Lua's lookup of a list item by a number key.
