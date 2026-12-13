@@ -7,10 +7,11 @@
 use std::collections::BTreeMap;
 
 use tc_build::{
-    AscendancyId, Attribute, Build, BuildError, ClassId, ConfigValue, LegacyId, Limits, NodeId,
-    TreeVersion, WeaponSet,
+    AscendancyId, Attribute, Build, BuildError, ClassId, ConfigValue, EffectId, LegacyId, Limits,
+    NodeId, TreeVersion, VariantOverride, WeaponSet,
 };
 use tc_core::RequestBudget;
+use tc_core::budget::{BudgetExceeded, BudgetLimits, Counter};
 #[cfg(target_arch = "wasm32")]
 use wasm_bindgen_test::wasm_bindgen_test as test;
 
@@ -81,7 +82,7 @@ fn from_xml_tree_fixture_reads_class_nodes_and_overrides() {
         .into();
     assert_eq!(spec.attribute_overrides, overrides);
     assert!(spec.weapon_sets.is_empty());
-    assert!(!spec.variant_overrides);
+    assert!(spec.variant_overrides.is_empty());
 }
 
 /// A `Spec` on tree 0_5 with the given extra attributes and children.
@@ -516,10 +517,107 @@ fn from_xml_variant_override_beside_attribute_override_reads_both() {
     let children = r#"<Overrides><VariantOverride nodeId="42416" effectId="41875"/>
         <AttributeOverride strNodes="5" dexNodes="" intNodes=""/></Overrides>"#;
     let spec = with_tree(&spec("", children), "").unwrap().passive_spec;
-    assert!(spec.variant_overrides);
+    assert_eq!(spec.variant_overrides, [variant(42416, 41875)]);
     assert_eq!(
         spec.attribute_overrides,
         BTreeMap::from([(NodeId(5), Attribute::Strength)])
+    );
+}
+
+fn variant(node: u32, effect: u32) -> VariantOverride {
+    VariantOverride {
+        node: NodeId(node),
+        effect: EffectId(effect),
+    }
+}
+
+/// The variant overrides read from a spec with the given `Overrides` children.
+fn variant_overrides(children: &str) -> Vec<VariantOverride> {
+    with_tree(&spec("", children), "")
+        .unwrap()
+        .passive_spec
+        .variant_overrides
+}
+
+#[test]
+fn from_xml_variant_overrides_keep_document_order_and_repeats_across_elements() {
+    let children = r#"<Overrides><VariantOverride nodeId="635" effectId="20051"/>
+        <VariantOverride nodeId="42416" effectId="41875"/></Overrides>
+        <Overrides><VariantOverride nodeId="635" effectId="19007"/>
+        <VariantOverride nodeId="635" effectId="20051"/></Overrides>"#;
+    let want = [
+        variant(635, 20051),
+        variant(42416, 41875),
+        variant(635, 19007),
+        variant(635, 20051),
+    ];
+    assert_eq!(variant_overrides(children), want);
+}
+
+#[test]
+fn from_xml_variant_override_ids_are_read_with_lua_tonumber() {
+    let kept = [
+        r#"nodeId="42416.0" effectId="41875""#,
+        r#"nodeId=" 42416 " effectId="41875""#,
+        r#"nodeId="42416" effectId="4.1875e4""#,
+    ];
+    for attributes in kept {
+        let children = format!("<Overrides><VariantOverride {attributes}/></Overrides>");
+        assert_eq!(
+            variant_overrides(&children),
+            [variant(42416, 41875)],
+            "{attributes}"
+        );
+    }
+    let dropped = [
+        r#"nodeId="abc" effectId="41875""#,
+        r#"nodeId="-1" effectId="41875""#,
+        r#"nodeId="4294967296" effectId="41875""#,
+        r#"nodeId="42416.5" effectId="41875""#,
+        r#"effectId="41875""#,
+        r#"nodeId="42416" effectId="abc""#,
+        r#"nodeId="42416" effectId="-1""#,
+        r#"nodeId="42416" effectId="4294967296""#,
+        r#"nodeId="42416""#,
+    ];
+    for attributes in dropped {
+        let children = format!(
+            r#"<Overrides><VariantOverride {attributes}/><VariantOverride nodeId="4294967295" effectId="0"/></Overrides>"#
+        );
+        assert_eq!(
+            variant_overrides(&children),
+            [variant(u32::MAX, 0)],
+            "{attributes}"
+        );
+    }
+}
+
+#[test]
+fn from_xml_variant_overrides_are_reserved_against_the_budget() {
+    let n = 1000;
+    let build = |node: &str| {
+        let overrides = format!(r#"<VariantOverride nodeId="{node}" effectId="2"/>"#).repeat(n);
+        let specs = spec("", &format!("<Overrides>{overrides}</Overrides>"));
+        format!(r#"<PathOfBuilding2><Build level="50"/><Tree>{specs}</Tree></PathOfBuilding2>"#)
+    };
+    let (valid, invalid) = (build("1"), build("x"));
+    let used = |xml: &str| {
+        let budget = &mut RequestBudget::default();
+        Build::from_xml(xml.as_bytes(), &Limits::default(), budget).unwrap();
+        budget.used(Counter::Memory)
+    };
+    let (kept, dropped) = (used(&valid), used(&invalid));
+    let entries = u64::try_from(n * size_of::<VariantOverride>()).unwrap();
+    assert!(kept >= dropped + entries, "{kept} {dropped}");
+    let budget = &mut RequestBudget::new(BudgetLimits::default().with(Counter::Memory, kept - 1));
+    let err = Build::from_xml(valid.as_bytes(), &Limits::default(), budget).unwrap_err();
+    let want = BudgetExceeded {
+        stage: "import.model",
+        counter: Counter::Memory,
+    };
+    assert!(
+        matches!(err, BuildError::BudgetExceeded(got) if got == want),
+        "{err:?}"
     );
 }
 
