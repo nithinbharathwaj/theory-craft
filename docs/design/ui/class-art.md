@@ -263,7 +263,7 @@ art lock's, and the app takes the art directory from the build, not from the eng
 | **One image fails** (`error` event) | That card switches to its fallback for the session: a 88px round monogram tile (Cinzel, `text.accent` on `surface.raised`) above the text. The other cards keep their art. One `assets-missing` info diagnostic is logged, as for any missing asset. |
 | **Fallback mode** (no manifest, art off, dev and tests) | Every card and medallion uses the monogram. Medallions show the first letter of the class or ascendancy name; the Start page's stack becomes one 48px `plus` tile. The art credit lines are hidden, because no art is shown; the GGG credit on About stays. |
 | **Forced colours** | Art hidden (`display: none` under `forced-colors: active`) and the fallback layout used, because the scrim is removed in that mode and text would sit on the bare image. |
-| **A class or ascendancy not in the manifest** (a newer data pin than the art, such as a class the art pin does not have) | Fallback for that item only. The Start page's stack needs every class's medallion, so it shows its `plus` tile. |
+| **A class or ascendancy not in the manifest** (a newer data pin than the art, such as a class the art pin does not have) | Fallback for that item only. The Start page's stack leaves that class out and shows the classes that have a medallion, because the art pin can lag the data pin until M4-01; with none, it shows its `plus` tile. |
 
 ## Credit and disclaimer
 

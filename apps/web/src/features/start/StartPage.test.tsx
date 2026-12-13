@@ -128,6 +128,25 @@ describe("StartPage", () => {
     expect(screen.getByText(/Class art © Grinding Gear Games/)).toBeInTheDocument();
   });
 
+  it("stacks only the classes the art has a medallion for", async () => {
+    renderStart({
+      art: await loadedArtStore(),
+      classes: [WITCH, DRUID],
+      samples: () => Promise.resolve([]),
+    });
+    const link = screen.getByRole("link", { name: /^New build/ });
+    await waitFor(() => {
+      expect(link.querySelectorAll("img")).toHaveLength(1);
+    });
+    const medallion = link.querySelector("img");
+    if (medallion === null) throw new Error("no medallion rendered");
+    expect(medallion.getAttribute("src")).toContain("witch-medallion");
+
+    fireEvent.load(medallion);
+
+    expect(link.querySelectorAll("svg.lucide-plus")).toHaveLength(0);
+  });
+
   it("keeps the plus tile when a medallion fails", async () => {
     renderStart({ art: await loadedArtStore(), samples: () => Promise.resolve([]) });
     const link = screen.getByRole("link", { name: /^New build/ });
