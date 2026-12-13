@@ -176,39 +176,81 @@ fn findings_protected_paths_fail_unless_approved_and_print_as_excerpts() {
     assert!(assessment.findings(true).is_empty());
 }
 
+/// A pin bump that changes only the pin, `data/` and `tests/crosscheck/`.
+const IN_SCOPE_BUMP: [&str; 3] = [
+    PIN,
+    "data/pob-2/tree.json",
+    "tests/crosscheck/meta/writers.toml",
+];
+
+/// [`IN_SCOPE_BUMP`] plus engine code and a path that must print as an excerpt.
+fn out_of_scope_bump() -> Assessment {
+    let extra = ["crates/engine/src/lib.rs", "Cargo.toml <a href=x>"];
+    let changes: Vec<Change> = IN_SCOPE_BUMP
+        .iter()
+        .chain(&extra)
+        .map(|path| change(path, 1))
+        .collect();
+    Assessment::of(&changes)
+}
+
+/// The findings of `assessment` for `inventory_approved` other than protected-path ones.
+fn non_protected_findings(
+    assessment: &Assessment,
+    inventory_approved: bool,
+) -> Vec<(Severity, String)> {
+    assessment
+        .findings(inventory_approved)
+        .into_iter()
+        .filter(|(_, text)| !text.starts_with("protected path changed"))
+        .collect()
+}
+
 #[test]
-fn assessment_pin_bump_may_change_only_pin_data_and_crosscheck_tests() {
-    let bump = [
-        change(PIN, 2),
-        change("data/pob-2/tree.json", 1),
-        change("tests/crosscheck/meta/writers.toml", 1),
-    ];
-    assert!(Assessment::of(&bump).outside_pin_bump.is_empty());
-    let mut with_engine = bump.to_vec();
-    with_engine.push(change("crates/engine/src/lib.rs", 1));
-    with_engine.push(change("Cargo.toml <a href=x>", 1));
-    let assessment = Assessment::of(&with_engine);
+fn assessment_in_scope_pin_bump_has_no_out_of_scope_paths() {
+    let assessment = Assessment::of(&IN_SCOPE_BUMP.map(|path| change(path, 1)));
+    assert!(assessment.outside_pin_bump.is_empty());
+    assert!(non_protected_findings(&assessment, false).is_empty());
+    assert!(assessment.findings(true).is_empty());
+}
+
+#[test]
+fn findings_unapproved_pin_bump_fails_each_path_outside_its_scope() {
+    let assessment = out_of_scope_bump();
     assert_eq!(
         assessment.outside_pin_bump,
         ["crates/engine/src/lib.rs", "Cargo.toml <a href=x>"]
     );
-    let findings: Vec<String> = assessment
-        .findings(true)
-        .into_iter()
-        .map(|(severity, text)| {
-            assert_eq!(severity, Severity::Error);
-            text
-        })
-        .collect();
+    let error = |text: &str| (Severity::Error, text.to_owned());
     assert_eq!(
-        findings,
+        non_protected_findings(&assessment, false),
         [
-            "pin bump changes a path outside its scope: crates/engine/src/lib.rs",
-            "pin bump changes a path outside its scope: Cargo.toml ?a href=x?",
+            error("pin bump changes a path outside its scope: crates/engine/src/lib.rs"),
+            error("pin bump changes a path outside its scope: Cargo.toml ?a href=x?"),
         ]
     );
-    let not_a_bump = [change("crates/engine/src/lib.rs", 1)];
-    assert!(Assessment::of(&not_a_bump).outside_pin_bump.is_empty());
+}
+
+#[test]
+fn findings_approved_pin_bump_warns_each_path_outside_its_scope() {
+    let warning = |text: &str| (Severity::Warning, text.to_owned());
+    assert_eq!(
+        out_of_scope_bump().findings(true),
+        [
+            warning(
+                "pin bump changes a path outside its scope (approved): crates/engine/src/lib.rs"
+            ),
+            warning("pin bump changes a path outside its scope (approved): Cargo.toml ?a href=x?"),
+        ]
+    );
+}
+
+#[test]
+fn findings_non_bump_pr_has_no_pin_bump_findings() {
+    let assessment = Assessment::of(&[change("crates/engine/src/lib.rs", 1)]);
+    assert!(assessment.outside_pin_bump.is_empty());
+    assert!(assessment.findings(false).is_empty());
+    assert!(assessment.findings(true).is_empty());
 }
 
 /// Runs the guard on a repository where `edit` turned `main` into the PR head, with no API
@@ -242,29 +284,42 @@ fn guard_after(name: &str, edit: impl FnOnce(&Path)) -> Result<()> {
 
 const REPO: &str = "owner/theory-craft";
 
+/// Serves an owner's inventory approval of `head` on PR 7, and the status it posts.
+fn approve_head(api: &mut FakeApi, head: &str) {
+    let pull = serde_json::json!({ "head": { "sha": head }, "base": { "ref": "main" } });
+    let tip = serde_json::json!({ "object": { "sha": "b".repeat(40), "type": "commit" } });
+    api.responses.insert(
+        format!("repos/{REPO}/pulls/7"),
+        pull.to_string().into_bytes(),
+    );
+    api.responses.insert(
+        format!("repos/{REPO}/git/ref/heads/main"),
+        tip.to_string().into_bytes(),
+    );
+    serve_role(api, "owner", "admin");
+    let body = format!("/crosscheck approve inventory {head}");
+    serve_comment(api, 1, 7, "owner", &body);
+    approve(&*api, REPO, 7, 1).unwrap();
+    serve_posted_statuses(api);
+}
+
 #[test]
 fn run_protected_path_passes_only_with_an_inventory_approval_on_the_head() {
     let locked = |dir: &Path| fs_write(dir, "tests/crosscheck/tolerance.toml", b"x\n");
-    let approve_head = |api: &mut FakeApi, head: &str| {
-        let pull = serde_json::json!({ "head": { "sha": head }, "base": { "ref": "main" } });
-        let tip = serde_json::json!({ "object": { "sha": "b".repeat(40), "type": "commit" } });
-        api.responses.insert(
-            format!("repos/{REPO}/pulls/7"),
-            pull.to_string().into_bytes(),
-        );
-        api.responses.insert(
-            format!("repos/{REPO}/git/ref/heads/main"),
-            tip.to_string().into_bytes(),
-        );
-        serve_role(api, "owner", "admin");
-        let body = format!("/crosscheck approve inventory {head}");
-        serve_comment(api, 1, 7, "owner", &body);
-        approve(&*api, REPO, 7, 1).unwrap();
-        serve_posted_statuses(api);
-    };
     guard_with("guard-approved", locked, approve_head).unwrap();
     let err = guard_after("guard-unapproved", locked).unwrap_err();
     assert_eq!(err.to_string(), "guard: 1 error(s)");
+}
+
+#[test]
+fn run_pin_bump_outside_its_scope_passes_only_with_an_inventory_approval() {
+    let bump = |dir: &Path| {
+        fs_write(dir, PIN, b"commit = \"x\"\n");
+        fs_write(dir, "crates/engine/src/lib.rs", b"fn x() {}\n");
+    };
+    guard_with("guard-bump-approved", bump, approve_head).unwrap();
+    let err = guard_after("guard-bump-unapproved", bump).unwrap_err();
+    assert_eq!(err.to_string(), "guard: 2 error(s)");
 }
 
 #[test]
