@@ -1,5 +1,5 @@
--- L2 node corpus v0 (PLAN M1-12; docs/design/crosscheck.md §8.3). Records, for every node of tree
--- 0_5 and every option of a switchable or attribute node, PoB's stat lines and the mods PoB
+-- L2 node corpus v0 (PLAN M1-12; docs/design/crosscheck.md §8.3). Records, for every node of PoB's
+-- latest tree and every option of a switchable or attribute node, PoB's stat lines and the mods PoB
 -- combined from them at load, and emits through lib/emit.lua under .cache/harness/gen_l2/:
 --   nodes.jsonl    one record per node or option, sorted by id
 --   summary.json   counts of records, of records with unparsed lines and of mods
@@ -13,6 +13,7 @@ require("boot")
 local canon = require("lib.canon")
 local doc = require("lib.doc")
 local emit = require("lib.emit")
+local latest = require("lib.latest_tree")
 local pob_value = require("lib.pob_value")
 
 local format = string.format
@@ -20,8 +21,6 @@ local leaf, object = doc.leaf, doc.object
 local plain, sorted_keys = pob_value.plain, pob_value.sorted_keys
 
 local OUT = ".cache/harness/gen_l2/"
--- harness/pob.lock.toml `tree_version`.
-local TREE_VERSION = "0_5"
 
 local summary = { records = 0, options = 0, with_unparsed = 0, mods = 0 }
 
@@ -50,8 +49,7 @@ local function record(id, node)
 	}) .. "\n"
 end
 
-assert(latestTreeVersion == TREE_VERSION, "gen_l2: latest tree is " .. tostring(latestTreeVersion))
-local tree = assert(main.tree[TREE_VERSION], "gen_l2: tree " .. TREE_VERSION .. " is not loaded")
+local tree = latest.tree
 
 local records = {}
 for _, id in ipairs(sorted_keys(tree.nodes)) do
