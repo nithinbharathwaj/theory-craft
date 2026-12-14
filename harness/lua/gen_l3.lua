@@ -1,24 +1,29 @@
--- L3 item corpus v1 (PLAN M2-27; docs/design/crosscheck.md §8.3). `gen_l3.lua /in/L4.jsonl`
--- records how PoB parses item text and emits through lib/emit.lua under .cache/harness/gen_l3/:
+-- L3 item corpus v1 (PLAN M2-27; docs/design/crosscheck.md §8.3).
+-- `gen_l3.lua /in/L4.jsonl /in/L3/paste.jsonl` records how PoB parses item text and emits through lib/emit.lua under .cache/harness/gen_l3/:
 --   items.jsonl    one record per item and variant selection, sorted by id
---   summary.json   counts of records by source, of lines by section and of unparsed lines
+--   summary.json   counts of records by source, of lines by section, of unparsed lines and of
+--                  pasted texts without a base
 --
 -- The items are those of PoB's unique and rare databases, built as Main.lua's loadItemDBs builds
--- them, and the items of the active L4 fixtures. Each unique is recorded once per variant
+-- them, the items of the active L4 fixtures, and the pasted item texts of the committed paste
+-- corpus (the game's copied item text, its advanced form, and PoB's own spec texts). Each unique is recorded once per variant
 -- selection: every variant, alternate variant, version, variant group option and base variant,
 -- each with the other selections at their defaults; an item with versions and independent
 -- variants is recorded once per pair. A selection's text is the item's BuildRaw with that
--- selection, the form a saved build holds; a fixture item's text is its `raw`.
+-- selection, the form a saved build holds; a fixture item's text is its `raw`, and a pasted text is
+-- read as the Items tab reads a paste. A pasted text PoB finds no base for is recorded with
+-- `parsed` null and no lines.
 --
 -- A record is {"armourData","id","lines","parsed","raw","weaponData"}: `raw` the text, `parsed`
 -- the item fields PoB's ParseRaw read from it, `lines` the mod lines its selections include, in
 -- BuildModList's section order, with the mods BuildModList left on each, and
 -- `armourData`/`weaponData` what BuildModList computed for slot 1. A line no selection of the
--- record includes appears in the records whose selections do. Ids are "unique:<name>", "rare:<name>" or "fixture:<fixture id>#<n>", a
+-- record includes appears in the records whose selections do. Ids are "unique:<name>",
+-- "rare:<name>", "fixture:<fixture id>#<n>" or "paste:<paste id>", a
 -- unique's followed by "#<selection>" (for example "unique:The Anvil#v3").
 
 -- Read before boot: PoB's launch code replaces the global `arg`.
-local staged_path = arg[1]
+local staged_path, paste_path = arg[1], arg[2]
 
 require("boot")
 local canon = require("lib.canon")
@@ -42,7 +47,7 @@ local SECTIONS = {
 -- The alternate variant slots, by the suffix of their item fields.
 local ALT_SLOTS = { "", "2", "3", "4", "5" }
 
-local summary = { records = {}, sections = {}, unparsed = 0 }
+local summary = { no_base = 0, records = {}, sections = {}, unparsed = 0 }
 local function count(t, key)
 	t[key] = (t[key] or 0) + 1
 end
@@ -184,7 +189,18 @@ end
 -- Behaviour reference: Classes/Item.lua ItemClass:ParseRaw, BuildModList @ 868135ae
 local function record(id, raw)
 	local item = new("Item"):Item(raw)
-	assert(item.base, "gen_l3: PoB found no base for " .. id)
+	if not item.base then
+		assert(id:match("^paste:"), "gen_l3: PoB found no base for " .. id)
+		summary.no_base = summary.no_base + 1
+		return object({
+			{ "armourData", "null" },
+			{ "id", leaf(id) },
+			{ "lines", "[]" },
+			{ "parsed", "null" },
+			{ "raw", leaf(raw) },
+			{ "weaponData", "null" },
+		}) .. "\n"
+	end
 	local lines = {}
 	for _, section in ipairs(SECTIONS) do
 		for _, line in ipairs(item[section[2]]) do
@@ -345,6 +361,16 @@ for text in staged:lines() do
 	end
 end
 staged:close()
+
+-- Pasted texts: each read as ItemsTab's CreateDisplayItemFromRaw reads a paste.
+-- Behaviour reference: Classes/ItemsTab.lua ItemsTabClass:CreateDisplayItemFromRaw @ 868135ae
+local usage = "usage: gen_l3.lua /in/L4.jsonl /in/L3/paste.jsonl"
+local pastes = assert(io.open(assert(paste_path, usage), "rb"))
+for text in pastes:lines() do
+	local paste = canon.decode(text)
+	add_record("paste:" .. paste.id, paste.text, "paste")
+end
+pastes:close()
 
 local ids = sorted_keys(records)
 local lines = {}
