@@ -353,11 +353,12 @@ fn model_roundtrip_converts_every_dumped_mod() -> Result<()> {
 fn live_hello_gets_its_response() -> Result<()> {
     let requests = "{\"request_id\":7,\"op\":\"hello\"}\n{\"request_id\":8,\"op\":\"nope\"}\n";
     let stdout = stdout_of(&["harness", "run", "oracle"], requests)?;
+    let pin = tc_core::canon::encode(&xtask::fixture::pin(&PobLock::load(&repo_root()?)?));
     assert_eq!(
         stdout.lines().collect::<Vec<_>>(),
         [
-            r#"{"request_id":7,"ok":true,"op":"hello"}"#,
-            r#"{"request_id":8,"ok":false,"error":"unknown op \"nope\""}"#,
+            format!(r#"{{"request_id":7,"ok":true,"op":"hello","pob":{pin}}}"#),
+            r#"{"request_id":8,"ok":false,"error":"unknown op \"nope\""}"#.to_owned(),
         ]
     );
     Ok(())
