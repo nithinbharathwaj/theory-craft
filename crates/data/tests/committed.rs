@@ -325,3 +325,11 @@ fn committed_parser_files_hold_the_entries_their_manifest_counts() {
         .filter(|f| f.key.starts_with("local:"));
     assert_eq!(helpers.count(), 20);
 }
+
+#[test]
+fn committed_parser_patterns_decode_into_their_tables() {
+    let files = files();
+    let data = load(&files);
+    tc_data::check_parser_patterns(data.manifest(), |path| files.get(path).map(Vec::as_slice))
+        .unwrap();
+}
