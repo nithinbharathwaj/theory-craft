@@ -1397,9 +1397,19 @@ array of canonical mods (§3.3), `[]` for an empty list, and `null` stands for P
   `parseMod` call, and `special_pattern` the `specialModList` pattern when a whole-line special
   match ended the parse (`null` otherwise). Among whole-line matches the longest pattern wins;
   when another pattern of the same length also matches, the record gets `"order_dependent": true`
-  (none at the pin). A line whose second parse differs from PoB's answer is listed by id in
-  `summary.json` `cache_differs`: at the pin only `5% of Physical Damage from Hits taken as Damage
-  of a Random Element`, whose ModCache values are rounded to 14 significant digits.
+  (none at the pin) and is scored by the tie rule of §8.4. A line whose second parse differs from
+  PoB's answer is listed by id in `summary.json` `cache_differs`: at the pin only `5% of Physical
+  Damage from Hits taken as Damage of a Random Element`, whose ModCache values are rounded to 14
+  significant digits. From M2-03 on, such a record also carries the second parse's answer as
+  `uncached` (`{"mods": …, "extra": …}`). Parser mode answers without ModCache (ADR-0001 §8:
+  our parser comes first, PoB's cache first), so there a result equal to `uncached` is
+  `DIVERGENCE`, equal to `mods`/`extra` is `PASS`, and anything else is `FAIL`; oracle mode is
+  unaffected.
+- **Pure tables.** PoB's `DOUBLED` form writes into the `modNameList` entry it matched
+  (`ModParser.lua:6974-6983` @ 868135ae), so a later line can see a changed table. Our parser
+  never mutates its tables. From M2-03 on, the L1 generators snapshot every parser table before
+  the corpus, compare after each line, restore the snapshot on a change and list the line in
+  `summary.json` `mutates_tables`; records are therefore answers from unchanged tables.
 - **L2.** `stats` are PoB's stat lines after the split, `mods` the `modList` in `AddMod` order (the
   `Tree:<id>` sources and the class-start mods included), and `unparsed` the stat lines whose
   entry in `mods[i]` has no list or an `extra`.
@@ -1422,16 +1432,22 @@ Records match `l1-parse.v1` and `l2-nodes.v1`:
   answered from the cache instead, so `gen_l1_synth.lua` **asserts the synthetic corpus is disjoint
   from the ModCache keys** at the pin and fails otherwise. The same check runs in the generator's
   test.
-- `tie_full` marks lines where two candidates tie on index, end index and pattern length. PoB then
-  depends on `pairs()` order over `specialModList`.
-- **Tie capture rule.** For each `tie_full` line, the generator records the full candidate set and
-  PoB's chosen result in every run of the reproducibility check (§10, at least 3 fresh processes):
-  - if the chosen result is identical in every run, the line is an ordinary golden marked
-    `"order_dependent": true`. It is compared and counted like any other line, because users see that
-    result;
-  - if it differs between runs, the line gets a `known-divergences.toml` entry listing the observed
-    results. Our result must be one of them (status `DIVERGENCE` if so, `FAIL` otherwise), and it is
-    never counted as a pass.
+- `tie_full` marks lines where, in some `scan` of the parse, the best candidates tie on index, end
+  index and pattern length. PoB then keeps whichever `pairs()` visits first, and LuaJIT seeds its
+  string hash per process (§15), so the choice is random per run: agreeing over a few runs proves
+  nothing (two tied candidates agree over 3 runs one time in four). Full ties arise only in
+  pattern-scanned tables: in a plain table (`modNameList`, `modFlagList`, `suffixTypes`,
+  `penTypes`, the cost tables) two keys matching the same span are the same string.
+- **Tie rule (amended by design note 0007).** Every line with a full tie, synthetic or not, is a
+  known divergence whose allowed results are **computed, not observed**: the generator replaces
+  PoB's `scan` with one that, on a full tie, takes a forced candidate, and runs `parseMod` (both
+  retry orders, as the wrapper does) once per combination of tied candidates across the parse's
+  scans. The distinct answers, sorted by canonical encoding, are the record's `tie_results`; a
+  line with more than 64 combinations is left out of the corpus and counted in `summary.json`.
+  The record is marked `"order_dependent": true`. Our result must be one of `tie_results`
+  (status `DIVERGENCE`), otherwise `FAIL`; it is never counted as a pass, and it needs no
+  `known-divergences.toml` entry because the record carries the allowed set. Our parser breaks a
+  full tie by the lowest pattern bytes (design note 0007 §4.3).
 
 ## 9. Comparison, records, inventory, ratchet
 
@@ -2566,6 +2582,6 @@ between runs of the same PoB:
 - `scan()` in `Modules/ModParser.lua` iterates its pattern tables with `pairs()`; a line whose best
   candidates tie on index, end index and pattern length gets whichever PoB visits first. The L1
   v0 generator (§8.3) checks `specialModList` for the lines of tree `0_5` and finds no such tie;
-  ties in the other pattern lists (`formList`, `modNameList`, the tag and flag lists) are left
-  to `gen_l1_synth`, which measures them by the tie capture rule of §8.4 (`tie_full`). Until then a `repro` difference in a node's `mods` is investigated as a
-  possible tie.
+  ties in the other pattern-scanned lists (`formList`, the pre-flag, tag, skill-name and flag
+  lists) are found by the generators of M2-03 and M2-04 and scored by the tie rule of §8.4. Until
+  then a `repro` difference in a node's `mods` is investigated as a possible tie.
