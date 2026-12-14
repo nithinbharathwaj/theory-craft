@@ -52,7 +52,8 @@ the way it is. [`architecture.md`](architecture.md) explains where code goes.
 ## State and determinism
 
 - No global mutable state: no `static mut`, and no lazily mutated globals except interning tables
-  that are thread-safe and do not affect results.
+  that are thread-safe and do not affect results. The one exception is their process-wide cap:
+  `Error::InternFull` is the only error that depends on earlier requests (design note 0007 §5).
 - Engine-side crates do no I/O, use no `std::time` and no randomness, and never let `HashMap`
   iteration order reach a result. Use `BTreeMap` or `IndexMap` when order matters.
 - Extension points are traits (`Stage`, `SpecialHandler`, `PatternMatcher`, `ModSource`) plus, where
