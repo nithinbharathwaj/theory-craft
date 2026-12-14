@@ -62,8 +62,18 @@ pub struct Gem {
     pub base_flags: Option<BTreeSet<Box<str>>>,
 }
 
-/// The game id of each gem by base name, as `calcLib.getGameIdFromGemName(name, true)` finds it:
-/// a Vaal gem's is its base gem's.
+/// The game id of each gem by base name, as `calcLib.getGameIdFromGemName(name, true)` finds it.
+///
+/// Whoever builds it from game data must reproduce that function exactly, for every key of
+/// `data.gemForBaseName`:
+///
+/// - The keys are `data.gemForBaseName`'s: each gem's name in lower case, with ` support` added
+///   for a support other than `SupportBarrage`, and its `baseTypeName` in lower case where that
+///   differs; gems that are `uniqueTriggered` add none.
+/// - Where several gems give one key, `data.gemForBaseName` keeps whichever `Data.lua` wrote
+///   last, in its `pairs` order over `data.gems`: the builder must pick the gem PoB picks.
+/// - A Vaal gem's name gives its base gem's id: `data.gemVaalGemIdForBaseGemId[gemId]`, the gem
+///   whose `grantedEffectId` is the Vaal gem's `secondaryGrantedEffectId`.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct GemIds(Vec<(Box<str>, Box<str>)>);
 
