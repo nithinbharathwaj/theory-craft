@@ -63,8 +63,9 @@
   added **after** the wrap (some unanchored, some closures over `skillName`). In all, 7,874
   entries and 1,678 functions. Function bodies read module locals (`gemIdLookup`, `dmgTypes`, …),
   helpers (`mod`, `flag`, `explodeFunc`, `grantedExtraSkill`, `extraSupport`, …, `:2197-2320`) and
-  globals (`data.nonDamagingAilment` 12 times, `data.nonDamagingAilmentTypeList`,
-  `data.gemForBaseName`, `data.skills`, `data.gems`).
+  globals (`data.nonDamagingAilmentTypeList`, `data.gemForBaseName`, `data.skills`,
+  `data.gems`). `data.nonDamagingAilment` is read 12 times, but only in static table values,
+  which are evaluated when the module loads and dumped as values, not in function bodies.
 
 ## 2. Crates and dependencies
 
