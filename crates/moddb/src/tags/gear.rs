@@ -24,7 +24,7 @@ impl Rule for SocketedInTag {
             && self.keyword.is_none()
             && self.socket_color.is_none()
             && self.slot_type.is_none();
-        if scope.cfg.form == CfgForm::Nil || reads_nothing {
+        if scope.cfg.form() == CfgForm::Nil || reads_nothing {
             return Ok(None);
         }
         let skill = &scope.cfg.skill;
@@ -140,25 +140,44 @@ impl Rule for ItemConditionTag {
     ) -> Result<Option<Cow<'m, ModValue>>, Error> {
         let slot = self.item_slot.trim_matches(is_lua_space);
         let read = Read::of(self, slot, scope)?;
+        let mut own_buffer = [0; LOWERED];
+        let own = lowered(slot, &mut own_buffer);
         // Every test made must differ from `neg`; the order they are made in reaches no result.
         let holds = |matched: bool| matched != self.neg;
         let searched = self.search.as_ref().is_none_or(|search| {
+            let mut text_buffer = [0; LOWERED];
+            let text = lowered(&search.text, &mut text_buffer);
             let made = |&(_, own, item): &(&str, bool, &Arc<dyn EquippedItem>)| {
                 let jewel = self.slots == ItemSlots::All && item.is_jewel();
                 (!jewel && !own) || !search.exclude_self
             };
-            (read.each(slot).filter(made))
-                .all(|(key, _, item)| holds(item.has_mod_text(&search.text, key)))
+            (read.each(slot, &own).filter(made))
+                .all(|(lower, _, item)| holds(item.has_mod_text(&text, lower)))
         });
         let rarity = self.rarity.as_deref().is_none_or(|rarity| {
-            (read.each(slot)).all(|(_, _, item)| holds(item.rarity() == Some(rarity)))
+            (read.each(slot, &own)).all(|(_, _, item)| holds(item.rarity() == Some(rarity)))
         });
-        let corrupted =
-            !self.corrupted || (read.each(slot)).all(|(_, _, item)| holds(item.is_corrupted()));
+        let corrupted = !self.corrupted
+            || (read.each(slot, &own)).all(|(_, _, item)| holds(item.is_corrupted()));
         let matched = searched && rarity && corrupted;
-        let any = read.each(slot).next().is_some();
+        let any = read.each(slot, &own).next().is_some();
         Ok((matched && (any || self.neg)).then_some(value))
     }
+}
+
+/// The length a slot name or search text is lower-cased in place up to; a longer one is
+/// lower-cased on the heap.
+const LOWERED: usize = 64;
+
+/// `text` in ASCII lower case, written to `buffer` when it fits.
+fn lowered<'b>(text: &str, buffer: &'b mut [u8; LOWERED]) -> Cow<'b, str> {
+    let Some(out) = buffer.get_mut(..text.len()) else {
+        return Cow::Owned(text.to_ascii_lowercase());
+    };
+    out.copy_from_slice(text.as_bytes());
+    out.make_ascii_lowercase();
+    // Lower-casing ASCII bytes keeps UTF-8 valid, so this always borrows.
+    str::from_utf8(out).map_or_else(|_| Cow::Owned(text.to_ascii_lowercase()), Cow::Borrowed)
 }
 
 /// The items an `ItemCondition` tag reads.
@@ -167,7 +186,8 @@ enum Read<'w> {
     Nothing,
     /// `allSlots`: every item of the actor's list.
     All(&'w ItemList),
-    /// `bothSlots`: the items read under the slots 1 and 2 of the pair.
+    /// `bothSlots`: the items read under the slots 1 and 2 of the pair, with those slots' names
+    /// in lower case.
     Pair([(&'w str, &'w Arc<dyn EquippedItem>); 2]),
     /// The item read under the tag's own slot.
     One(&'w Arc<dyn EquippedItem>),
@@ -185,43 +205,44 @@ impl<'w> Read<'w> {
         };
         if tag.slots == ItemSlots::Both {
             let [one, two] = [" 1", " 2"].map(|pair| list.find(|key| is_slot(key, slot, pair)));
-            let (Some((key1, item1)), Some((key2, item2))) = (one, two) else {
+            let (Some((_, lower1, item1)), Some((_, lower2, item2))) = (one, two) else {
                 return Ok(Read::Nothing);
             };
             let first = if is_kalandra(&item1) { item2 } else { item1 };
             let second = if is_kalandra(&item2) { first } else { item2 };
-            return Ok(Read::Pair([(key1, first), (key2, second)]));
+            return Ok(Read::Pair([(lower1, first), (lower2, second)]));
         }
         let fallback = scope.cfg.item.as_ref();
         let own = list
             .find(|key| is_slot(key, slot, ""))
-            .map(|(_, item)| item);
+            .map(|(_, _, item)| item);
         let mut item = own.or(fallback);
         if item.is_some_and(|item| is_kalandra(&item)) {
-            item = (list.find(|key| is_other_of_pair(key, slot))).map(|(_, item)| item);
+            item = (list.find(|key| is_other_of_pair(key, slot))).map(|(_, _, item)| item);
         }
         Ok(item.or(fallback).map_or(Read::Nothing, Read::One))
     }
 
-    /// Each item read, with the slot PoB names it by (`slot` for the tag's own) and whether that
-    /// is the tag's own slot.
+    /// Each item read, with the name in lower case of the slot PoB reads it under (`own` for the
+    /// tag's own, `slot` lower-cased) and whether that is the tag's own slot.
     fn each<'s>(
         &'s self,
         slot: &'s str,
+        own: &'s str,
     ) -> impl Iterator<Item = (&'s str, bool, &'s Arc<dyn EquippedItem>)> + 's {
         let all = match self {
             Read::All(list) => Some(list.iter()),
             Read::Nothing | Read::Pair(_) | Read::One(_) => None,
         };
-        let all =
-            (all.into_iter().flatten()).map(move |(key, item)| (key, is_slot(key, slot, ""), item));
+        let all = (all.into_iter().flatten())
+            .map(move |(key, lower, item)| (lower, is_slot(key, slot, ""), item));
         let pair = match self {
             Read::Pair(pair) => Some(*pair),
             Read::Nothing | Read::All(_) | Read::One(_) => None,
         };
-        let pair = (pair.into_iter().flatten()).map(|(key, item)| (key, false, item));
+        let pair = (pair.into_iter().flatten()).map(|(lower, item)| (lower, false, item));
         let one = match self {
-            Read::One(item) => Some((slot, true, *item)),
+            Read::One(item) => Some((own, true, *item)),
             Read::Nothing | Read::All(_) | Read::Pair(_) => None,
         };
         all.chain(pair).chain(one)
@@ -275,6 +296,18 @@ mod tests {
         assert_eq!(titled("abc1def-ghi"), "Abc1def-Ghi");
         assert_eq!(titled("kalandra's"), "Kalandra'S");
         assert_eq!(titled("ÄbÖ x"), "ÄBÖ X");
+    }
+
+    #[test]
+    fn lowered_borrows_its_buffer_up_to_the_limit_then_allocates() {
+        let mut buffer = [0; LOWERED];
+        let short = lowered("Body ÄRMOUR", &mut buffer);
+        assert!(matches!(short, Cow::Borrowed("body Ärmour")));
+        let long = "X".repeat(LOWERED + 1);
+        let mut buffer = [0; LOWERED];
+        assert_eq!(lowered(&long, &mut buffer), "x".repeat(LOWERED + 1));
+        let mut buffer = [0; LOWERED];
+        assert!(matches!(lowered(&long[1..], &mut buffer), Cow::Borrowed(_)));
     }
 
     #[test]

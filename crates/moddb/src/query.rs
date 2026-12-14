@@ -90,6 +90,7 @@ impl QueryCfg {
             && !self.ignore_source_in_conditions
             && self.actor.is_none()
             && self.skill == SkillCfg::default()
+            && self.item.is_none()
             && self.override_conditions.is_empty()
             && self.skill_conditions.is_empty()
             && self.skill_stats.is_empty();
