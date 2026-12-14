@@ -872,3 +872,58 @@ fn repro_passes(names: &[&str]) -> Result<()> {
     assert!(report.differences.is_empty(), "{:?}", report.differences);
     Ok(())
 }
+
+/// PLAN M2-02 at the pin: the luapat corpus samples every pattern list parseMod searches, has
+/// hand-picked and random cases, reaches the depth limit and every other matcher error, and
+/// reproduces over three fresh containers.
+#[test]
+#[ignore = "needs Docker and `cargo xtask pob fetch`; takes about 3 minutes"]
+fn gen_luapat_covers_every_pattern_list_and_error_and_reproduces() -> Result<()> {
+    let dir = emitted("gen_luapat", &[], &["luapat.jsonl", "summary.json"])?;
+    let summary: Value = serde_json::from_str(&fs::read_to_string(dir.join("summary.json"))?)?;
+    for source in [
+        "jewelFuncList",
+        "specialModList",
+        "preFlagList",
+        "preSkillNameList",
+        "formList",
+        "modTagList",
+        "skillNameList",
+        "flagTypes",
+        "penTypes",
+        "modNameList",
+        "baseCostTypes",
+        "costTypes",
+        "modFlagList",
+        "suffixTypes",
+        "targeted",
+        "random",
+    ] {
+        let tally = &summary["sources"][source];
+        assert!(tally["match"].as_u64() > Some(0), "{source}: {tally}");
+        assert!(tally["miss"].as_u64() > Some(0), "{source}: {tally}");
+    }
+    let errors = summary["errors"].as_object().context("no errors")?;
+    assert_eq!(errors.len(), 9, "{errors:?}");
+    assert!(errors.contains_key("pattern too complex"), "{errors:?}");
+    let mut last = String::new();
+    for line in fs::read_to_string(dir.join("luapat.jsonl"))?.lines() {
+        let record: Value = serde_json::from_str(line)?;
+        let id = record["id"].as_str().context("no id")?.to_owned();
+        assert!(id > last, "{id} after {last}");
+        assert!(
+            record["init"].is_i64() && record["plain"].is_boolean(),
+            "{record}"
+        );
+        assert!(
+            record["pattern"].is_string() && record["subject"].is_string(),
+            "{record}"
+        );
+        last = id;
+    }
+    let root = repo_root()?;
+    let manifest = fs::read_to_string(root.join("harness/producers.toml"))?;
+    let report = compare(&root, &manifest, &["gen_luapat".to_owned()], 3)?;
+    assert!(report.differences.is_empty(), "{:?}", report.differences);
+    Ok(())
+}
