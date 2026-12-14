@@ -918,7 +918,7 @@ M0-16 is independent.
   `empty-<class>-l1` in PoB, so ascendancy start nodes carry no stats. Lich and Abyssal Lich share
   start node 23710 but are separate ascendancies.
 
-### M1-31 · Tree variant nodes
+### M1-31 · Tree variant nodes · **Done** (#247–#253)
 
 - **Deps:** impl M1-17 and the `868135ae` pin (passive tree `1_0`); gate M1-21. **Size:** M, in
   five branches (design note 0006 §9).
@@ -938,8 +938,8 @@ M0-16 is independent.
   - Fixtures: `fixture-l4.v1` gains the optional `tree.variants`; the variant fixtures of note 0006
     §7 and `empty-duelist-l50`.
 - **Acceptance:** slice `M1-31` is 100% on its setup-mods records, and no other L4 record regresses.
-- **Status:** the design note (#247), build model (#248), fixture field (#249), data (#251) and
-  resolve (#252) are merged; the last branch adds the six fixtures, their goldens and slice `M1-31`.
+- **Status:** done: the design note (#247), build model (#248), fixture field (#249), data (#251),
+  resolve (#252) and the six fixtures with slice `M1-31` (#253). The slice is 100% against PoB.
 
 **Parallelism:**
 
@@ -992,7 +992,7 @@ tags, and live mode.
 | M2-32 | Gear fixtures and slices | M0-10 / — | At least 30 L4 fixtures, including attributed ports from `TestDefence`, `TestItemMods` and `TestItemParse`; slices `M2-30`, `M2-31`, `M2-09`, `M2-10` and the group slices | `repro` stable | M |
 | M2-33 | Live mode v1 | M1-21 / — | `oracle.lua` server (with `request_id`) on the live argv (`-i`); Rust client (restart, timeout, size limits); credential-free nightly job (`permissions: {}`); BASE-code reporting job that validates run identity and artefacts | Verifies all goldens; a container kill is recovered; drift issue filed by the reporting job only; owns example `oracle-requests` | M |
 | M2-34 | Passive node stage | M2-07 / M1-12 | Node stat combination (behaviour reference `PassiveTree.lua` `ProcessStats`, lines 467–546) | L2 parser mode ≥ 95% | M |
-| M2-35 | Typed payloads for the 14 `EvalMod` tag kinds of M2-06 | M1-02 / M1-01 | SkillType, SkillName, SkillId, SkillPart, SlotName, SocketedIn, ItemCondition, GemTag, MonsterTag, DistanceRamp, Limit, BaseFlag, ModFlagOr, KeywordFlagAnd: payloads under design note 0001's rules (exact or fall back); hand-corpus lines move from `Deferred` to typed | `xtask model-roundtrip` on the dump shows no `UnexpectedShape` fallback for these kinds; unit and property tests as in note 0001 §6 | M |
+| M2-35 | Typed payloads for the 14 `EvalMod` tag kinds of M2-06 · **Done** (#255–#257) | M1-02 / M1-01 | SkillType, SkillName, SkillId, SkillPart, SlotName, SocketedIn, ItemCondition, GemTag, MonsterTag, DistanceRamp, Limit, BaseFlag, ModFlagOr, KeywordFlagAnd: payloads under design note 0001's rules (exact or fall back); hand-corpus lines move from `Deferred` to typed | `xtask model-roundtrip` on the dump shows no `UnexpectedShape` fallback for these kinds; unit and property tests as in note 0001 §6 | M |
 
 **Handler groups.** Domains, with their PoB behaviour reference. The `specialModList` line numbers
 are at the pin and are informative; the authority is `meta/parser_sections.toml`.
