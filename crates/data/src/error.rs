@@ -128,6 +128,9 @@ pub enum RecordProblem {
     /// A mod table that is not a valid mod.
     #[error("invalid mod")]
     Mod(#[source] tc_core::Error),
+    /// A record that lacks a field its file's type reads, or holds it with the wrong type.
+    #[error("record does not have the shape of its file")]
+    Shape(#[source] serde_json::Error),
 }
 
 /// An item count of [`Counts`](crate::Counts).
@@ -138,6 +141,16 @@ pub enum Counted {
     Classes,
     /// Passive tree nodes.
     Nodes,
+    /// Item bases.
+    Bases,
+    /// Unique item texts.
+    Uniques,
+    /// Rare item templates.
+    Rares,
+    /// Item mods.
+    ItemMods,
+    /// Runes and soul cores.
+    Runes,
 }
 
 impl fmt::Display for Counted {
@@ -145,6 +158,11 @@ impl fmt::Display for Counted {
         f.write_str(match self {
             Self::Classes => "classes",
             Self::Nodes => "nodes",
+            Self::Bases => "item bases",
+            Self::Uniques => "uniques",
+            Self::Rares => "rare templates",
+            Self::ItemMods => "item mods",
+            Self::Runes => "runes",
         })
     }
 }

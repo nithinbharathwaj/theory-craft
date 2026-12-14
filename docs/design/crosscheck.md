@@ -2498,6 +2498,11 @@ Every file is one canon document in the nested form (§3.3), or one per line for
 | `high_precision_mods.json` | `highPrecisionMods` and `defaultHighPrecision` |
 | `tree.json` | `treeVersion`, PoB's `scaleImage` and `size`, and from `tree.lua`: `min_x`, `max_x`, `min_y`, `max_y`, `constants`, `groups`, `jewelSlots` |
 | `nodes/part-NNN.jsonl` | one node per line, ascending by id, split so that no part exceeds 32 MiB |
+| `bases.jsonl` | one item base per line, `data.itemBases[id]` as PoB holds it after `Modules/Data.lua` (with its `id` and `implicitLines`), ascending by id |
+| `uniques.jsonl` | one unique item per line, `{"text": …, "type": …}`: its text and the name of its `data.uniques` list (`axe`, …, `race`, `generated`, `new`), by list name and then in PoB's list order |
+| `rares.jsonl` | one rare template per line, `{"text": …}`, in `data.rares` order |
+| `item_mods.jsonl` | one item mod per line, `{"id": …, "mod": …, "set": …}`: every `data.itemMods` set but `Runes` (`Item`, `Flask`, `Charm`, `Jewel`, `Corruption`, …), by set and then id |
+| `runes.jsonl` | one rune or soul core per line, `{"name": …, "slots": …}`: `data.itemMods.Runes[name]`, its mod per slot kind, ascending by name |
 | `config_defaults.json` | the config tab of a new build after `ConfigTab:BuildModList`: `player` and `enemy` (its mod lists in insertion order), `enemyLevel`, and the active set's `inputs` (the options' default states) and `placeholders` (design note 0003 §5.3). Its mods are at `/player/*` and `/enemy/*`, which datagen round-trips like the node mods; the manifest's `mod_paths` names only the node files |
 | `manifest.json` | schema `dump-data-manifest.v0`, below |
 
@@ -2538,7 +2543,7 @@ which `*` matches any one key: `/keystoneMod`, `/modList/*`, `/mods/*/list/*`,
 
 <!-- example: id=dump-manifest schema=dump-data-manifest.v0 owner=M1-01 -->
 ```json
-{"counts":{"classes":8,"nodes":4914},"files":[{"path":"constants.json","records":1},{"path":"enums.json","records":1},{"path":"classes.json","records":1},{"path":"high_precision_mods.json","records":1},{"path":"tree.json","records":1},{"path":"nodes/part-000.jsonl","records":4914}],"mod_paths":{"nodes":["/keystoneMod","/modList/*","/mods/*/list/*","/options/*/modList/*","/options/*/mods/*/list/*"]},"schema":"dump-data-manifest.v0","tree_version":"0_5"}
+{"counts":{"bases":1910,"classes":10,"item_mods":10515,"nodes":5422,"rares":118,"runes":318,"uniques":443},"files":[{"path":"constants.json","records":1},{"path":"enums.json","records":1},{"path":"classes.json","records":1},{"path":"high_precision_mods.json","records":1},{"path":"tree.json","records":1},{"path":"nodes/part-000.jsonl","records":5422},{"path":"bases.jsonl","records":1910},{"path":"uniques.jsonl","records":443},{"path":"rares.jsonl","records":118},{"path":"item_mods.jsonl","records":10515},{"path":"runes.jsonl","records":318},{"path":"config_defaults.json","records":1}],"mod_paths":{"nodes":["/keystoneMod","/modList/*","/mods/*/list/*","/options/*/modList/*","/options/*/mods/*/list/*"]},"schema":"dump-data-manifest.v0","tree_version":"1_0"}
 ```
 
 **Not dumped, deliberately:** rendering fields (`overlay`, `sprites`, `targetSize`, `rsq`, `size`

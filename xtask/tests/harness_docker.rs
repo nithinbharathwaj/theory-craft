@@ -49,13 +49,18 @@ fn repo_root() -> Result<PathBuf> {
 /// Held by the tests that write `.cache/harness/dump_data`, which share that directory.
 static DUMP_DATA: Mutex<()> = Mutex::new(());
 
-const DUMP_FILES: [&str; 8] = [
+const DUMP_FILES: [&str; 13] = [
     "constants.json",
     "enums.json",
     "classes.json",
     "high_precision_mods.json",
     "tree.json",
     "nodes/part-000.jsonl",
+    "bases.jsonl",
+    "uniques.jsonl",
+    "rares.jsonl",
+    "item_mods.jsonl",
+    "runes.jsonl",
     "config_defaults.json",
     "manifest.json",
 ];
@@ -291,6 +296,18 @@ fn dump_data_has_every_node_and_class() -> Result<()> {
     ];
     assert_eq!(names, expected);
     assert_eq!(manifest["counts"]["classes"], expected.len());
+    let items = [
+        ("bases", 1910),
+        ("uniques", 443),
+        ("rares", 118),
+        ("item_mods", 10515),
+        ("runes", 318),
+    ];
+    for (name, count) in items {
+        assert_eq!(manifest["counts"][name], count, "{name}");
+        let lines = fs::read_to_string(dir.join(format!("{name}.jsonl")))?;
+        assert_eq!(lines.lines().count(), count, "{name}");
+    }
 
     emitted("dump_data", &[], &DUMP_FILES)?;
     assert!(

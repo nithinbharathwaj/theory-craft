@@ -8,6 +8,13 @@
 --   classes.json                 {"classes": tree.classes} after PoB's processing (by integerId)
 --   high_precision_mods.json     data.highPrecisionMods and data.defaultHighPrecision
 --   tree.json                    tree-level geometry: constants, groups, bounds, scaleImage, size
+--   bases.jsonl                  one item base per line (data.itemBases), ascending by id
+--   uniques.jsonl                one unique item text per line: {type, text}, by data.uniques list
+--                                name, then in PoB's list order
+--   rares.jsonl                  one rare template text per line (data.rares), in PoB's order
+--   item_mods.jsonl              one item mod per line: {set, id, mod}, by data.itemMods set name,
+--                                then id; the Runes set is runes.jsonl
+--   runes.jsonl                  one rune or soul core per line: {name, slots}, ascending by name
 --   config_defaults.json         the config tab of a new build: its player and enemy mods, enemy
 --                                level and placeholders (design note 0003 §5.3)
 --   nodes/part-NNN.jsonl         one node per line, ascending by id, split below PART_BYTES
@@ -163,6 +170,72 @@ for i, id in ipairs(ids) do
 end
 flush(#ids)
 
+-- Writes `records` as the one-per-line file `name`.
+local function write_lines(name, records)
+	local lines = {}
+	for i, record in ipairs(records) do
+		lines[i] = canon.encode(record) .. "\n"
+	end
+	local text = table.concat(lines)
+	assert(#text <= PART_BYTES, "dump_data: " .. name .. " is larger than a part")
+	write(name, text, #records)
+end
+
+-- The items of the sequence `list`, which must be exactly 1..n.
+local function sequence(list, what)
+	assert(#list == #sorted_keys(list), "dump_data: " .. what .. " is not a sequence")
+	return list
+end
+
+-- The item data PoB holds once Modules/Data.lua has loaded, before any build reads it.
+-- Behaviour reference: Modules/Data.lua (item bases, rare templates, uniques, item mods) @ 868135ae
+local counts = { nodes = #ids, classes = #sorted_keys(classes) }
+
+local bases = {}
+for _, id in ipairs(sorted_keys(data.itemBases)) do
+	bases[#bases + 1] = plain(data.itemBases[id], "base:" .. id)
+end
+counts.bases = #bases
+write_lines("bases.jsonl", bases)
+
+local uniques = {}
+for _, list in ipairs(sorted_keys(data.uniques)) do
+	for _, text in ipairs(sequence(data.uniques[list], "data.uniques." .. list)) do
+		assert(type(text) == "string", "dump_data: a unique of " .. list .. " is not text")
+		uniques[#uniques + 1] = { type = list, text = text }
+	end
+end
+counts.uniques = #uniques
+write_lines("uniques.jsonl", uniques)
+
+local rares = {}
+for i, text in ipairs(sequence(data.rares, "data.rares")) do
+	assert(type(text) == "string", "dump_data: rare template " .. i .. " is not text")
+	rares[i] = { text = text }
+end
+counts.rares = #rares
+write_lines("rares.jsonl", rares)
+
+local RUNES = "Runes"
+local item_mods = {}
+for _, set in ipairs(sorted_keys(data.itemMods)) do
+	if set ~= RUNES then
+		for _, id in ipairs(sorted_keys(data.itemMods[set])) do
+			local mod = plain(data.itemMods[set][id], "itemMod:" .. set .. "/" .. id)
+			item_mods[#item_mods + 1] = { set = set, id = id, mod = mod }
+		end
+	end
+end
+counts.item_mods = #item_mods
+write_lines("item_mods.jsonl", item_mods)
+
+local runes = {}
+for _, name in ipairs(sorted_keys(data.itemMods[RUNES])) do
+	runes[#runes + 1] = { name = name, slots = plain(data.itemMods[RUNES][name], "rune:" .. name) }
+end
+counts.runes = #runes
+write_lines("runes.jsonl", runes)
+
 -- The config tab of a new build, which every M1 build keeps: BuildModList's player and enemy
 -- lists in insertion order, the enemy level it sets, and the inputs (the options' default
 -- states, which a saved build omits) and placeholders of the active set.
@@ -195,7 +268,7 @@ write_json("config_defaults.json", config_defaults())
 write_json("manifest.json", {
 	schema = "dump-data-manifest.v0",
 	tree_version = TREE_VERSION,
-	counts = { nodes = #ids, classes = #sorted_keys(classes) },
+	counts = counts,
 	files = files,
 	mod_paths = { nodes = NODE_MOD_PATHS },
 })

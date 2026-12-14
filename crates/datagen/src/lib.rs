@@ -201,9 +201,12 @@ mod tests {
             "config_defaults",
         ];
         let paths = names.map(|name| format!("{name}.json"));
+        let lines = ["bases", "uniques", "rares", "item_mods", "runes"];
+        let line_paths = lines.map(|name| format!("{name}.jsonl"));
         [MANIFEST.to_owned()]
             .into_iter()
             .chain(paths)
+            .chain(line_paths)
             .chain(PARTS.map(str::to_owned))
             .map(|path| {
                 let text = std::fs::read_to_string(format!("{FIXTURE}/{path}")).unwrap();
@@ -259,6 +262,12 @@ mod tests {
         assert_eq!(dir.files[&nodes.path], want.as_bytes());
         let classes = manifest.file(FileName::Classes).unwrap();
         assert_eq!(dir.files[&classes.path], dump()["classes.json"].as_bytes());
+        assert_eq!((manifest.counts.uniques, manifest.counts.runes), (2, 1));
+        let uniques = manifest.file(FileName::Uniques).unwrap();
+        assert!(uniques.path.starts_with("uniques."), "{}", uniques.path);
+        assert!(uniques.path.ends_with(".jsonl"), "{}", uniques.path);
+        assert_eq!(uniques.records, 2);
+        assert_eq!(dir.files[&uniques.path], dump()["uniques.jsonl"].as_bytes());
         let oracle = manifest.file(FileName::OracleParse).unwrap();
         assert!(oracle.path.starts_with("oracle/parse."), "{}", oracle.path);
         assert_eq!((oracle.records, dir.oracle_lines), (2, 2));
@@ -302,7 +311,7 @@ mod tests {
         let tree = r#"{"path":"tree.json","records":1},"#;
         let tree_twice = format!("{tree}{tree}");
         type Expect = fn(&Error) -> bool;
-        let cases: [(&str, &str, &str, Expect); 13] = [
+        let cases: [(&str, &str, &str, Expect); 15] = [
             (MANIFEST, "{", "[", |e| {
                 matches!(e, Error::ManifestSyntax { .. })
             }),
@@ -324,6 +333,21 @@ mod tests {
                 "parse.json",
                 |e| matches!(e, Error::UnknownFile { path } if path == "parse.json"),
             ),
+            (
+                MANIFEST,
+                "bases.jsonl",
+                "bases.json",
+                |e| matches!(e, Error::UnknownFile { path } if path == "bases.json"),
+            ),
+            (MANIFEST, r#""uniques":2"#, r#""uniques":3"#, |e| {
+                matches!(
+                    e,
+                    Error::Load(tc_data::Error::Count {
+                        counted: tc_data::Counted::Uniques,
+                        ..
+                    })
+                )
+            }),
             (MANIFEST, "part-001", "part-x", |e| {
                 matches!(e, Error::UnknownFile { .. })
             }),
