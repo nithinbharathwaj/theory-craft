@@ -1,0 +1,16 @@
+Item Class: Amulets
+Rarity: Unique
+Test Torc
+Gold Amulet
+--------
+Item Level: 80
+--------
+{ Implicit Modifier }
+12(12-20)% increased Rarity of Items found (implicit)
+{ Enhancement Modifier }
++10% to Chaos Resistance
+--------
+{ Unique Modifier }
++30 to Intelligence
+{ Vaal Unique Modifier - Life }
++60 to maximum Life

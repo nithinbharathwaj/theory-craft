@@ -52,14 +52,17 @@ jobs:
       - uses: taiki-e/install-action@ddbdb3c12fbe943b2930a6348dda5ca57d70454f # v2.90.18
         with:
           tool: ${{ env.CARGO_FUZZ }}
-      # The tc-build test XML seeds the XML targets; a timeout over 10 s counts as a crash.
+      # A target's committed seeds (fuzz/seeds/<target>/), else the tc-build test XML, seed it;
+      # a timeout over 10 s counts as a crash.
       - name: Fuzz for 10 minutes
         working-directory: fuzz
         env:
           TARGET: ${{ matrix.target }}
         run: |
           mkdir -p "corpus/$TARGET" "artifacts/$TARGET"
-          cargo fuzz run "$TARGET" "corpus/$TARGET" ../crates/build/tests/data -- \
+          seeds=../crates/build/tests/data
+          if [ -d "seeds/$TARGET" ]; then seeds="seeds/$TARGET"; fi
+          cargo fuzz run "$TARGET" "corpus/$TARGET" "$seeds" -- \
             -max_total_time=600 -timeout=10 2>&1 | tee "artifacts/$TARGET/fuzz.log"
       - if: failure()
         id: upload
