@@ -226,7 +226,16 @@ tree_version = "0_5"
             "config_defaults.json",
         ])
         .chain(["nodes/part-000.jsonl", "nodes/part-001.jsonl"])
-        {
+        .chain([
+            "bases.jsonl",
+            "uniques.jsonl",
+            "rares.jsonl",
+            "item_mods.jsonl",
+            "runes.jsonl",
+            "skills.jsonl",
+            "gems.jsonl",
+            "skill_stat_map.jsonl",
+        ]) {
             fs::copy(fixture.join(entry), dump.join(entry)).unwrap();
         }
         root
@@ -249,7 +258,7 @@ tree_version = "0_5"
         assert!(dir.ends_with("pob-0ed218c5"), "{}", dir.display());
         assert_eq!(fs::read_to_string(data.join("README.md")).unwrap(), "kept");
         let files = read_dir(&dir).unwrap();
-        assert_eq!(files.len(), 9);
+        assert_eq!(files.len(), 18);
         assert_eq!(
             files
                 .keys()
