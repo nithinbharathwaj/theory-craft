@@ -82,7 +82,8 @@ fn skill_field(cfg: &mut QueryCfg, name: &str, value: &CanonValue) -> Replayed<b
 }
 
 /// An item of a record (crosscheck.md §8.2): it has a mod line naming `text` in `slot` exactly
-/// when its `search` list holds `<text>@<slot>` in lower case, as the harness's fake item answers.
+/// when its `search` list holds `<text>@<slot>`, as the harness's fake item answers. ItemCondition
+/// passes both in lower case, as the harness's search keys are.
 #[derive(Debug)]
 struct RecordItem {
     name: Box<str>,
@@ -110,8 +111,7 @@ impl EquippedItem for RecordItem {
     }
 
     fn has_mod_text(&self, text: &str, slot: &str) -> bool {
-        self.search
-            .contains(&format!("{text}@{slot}").to_ascii_lowercase())
+        self.search.contains(&format!("{text}@{slot}"))
     }
 }
 
