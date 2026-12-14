@@ -1,0 +1,2 @@
+{"id":"ArcPlayer","name":"Arc","preDamageFunc":{"$fn":"Data/Skills/act_int.lua:1873","key":"skill:ArcPlayer/preDamageFunc"},"statSets":[{"label":"Arc","statMap":{"$t":"empty"}}]}
+{"id":"FireballPlayer","name":"Fireball","statSets":[{"label":"Fireball","preDamageFunc":{"$fn":"Data/Skills/act_int.lua:9060","key":"skill:FireballPlayer/statSets/1/preDamageFunc"}}]}
