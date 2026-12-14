@@ -10,6 +10,7 @@ mod prune;
 mod resolve;
 pub(in crate::stages) mod tables;
 mod tree;
+mod variants;
 mod walk;
 
 pub use resolve::{AllocatedNode, Notables, Setup, resolve};

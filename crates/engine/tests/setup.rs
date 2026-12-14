@@ -548,6 +548,24 @@ fn tree_node_mods_carry_its_source_its_connected_flags_and_its_weapon_set() {
 }
 
 #[test]
+fn tree_variant_node_adds_its_chosen_variants_mods_with_its_own_source() {
+    // Deadeye: 61461, then Projectile Proximity Specialisation (42416) with Point Blank (41875).
+    let build = Xml {
+        spec: r#"classInternalId="2" ascendancyInternalId="Ranger1" nodes="61461,42416""#,
+        spec_children: r#"<Overrides><VariantOverride nodeId="42416" effectId="41875"/></Overrides>"#,
+        ..Xml::default()
+    }
+    .build();
+    let envs = set_up(&build);
+    let state = envs.get(PassEnv::Main);
+    let point_blank = r##"{"#1":{"ramp":[[35,0.20000000000000001],[70,0]],"type":"DistanceRamp"},"flags":1028,"keywordFlags":0,"name":"Damage","source":"Tree:42416","type":"MORE","value":100}]"##;
+    let damage = player_mods(state, "Damage").unwrap();
+    assert!(damage.ends_with(point_blank), "{damage}");
+    assert_eq!(damage.matches("Tree:").count(), 1, "{damage}");
+    assert_eq!(unsupported(state), [] as [&str; 0]);
+}
+
+#[test]
 fn tree_node_with_a_line_missing_from_the_source_is_dropped_and_diagnosed() {
     let envs = run_with(&witch("44871", ""), BudgetLimits::default(), &Fake).unwrap();
     let state = envs.get(PassEnv::Main);

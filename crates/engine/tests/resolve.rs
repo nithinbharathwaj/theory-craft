@@ -12,8 +12,8 @@ use std::fs;
 use tc_build::{Build, WeaponSet};
 use tc_core::RequestBudget;
 use tc_core::budget::{BudgetLimits, Counter};
-use tc_data::{FileEntry, FileName, GameData, Manifest, NodeId, NodeOptions};
-use tc_engine::setup::{Setup, resolve};
+use tc_data::{EffectId, FileEntry, FileName, GameData, Manifest, NodeId, NodeOptions};
+use tc_engine::setup::{AllocatedNode, Setup, resolve};
 use tc_engine::{CalcError, InvalidBuild};
 
 use common::{DATA, WITCH, Xml};
@@ -322,32 +322,144 @@ fn resolve_free_node_stays_without_a_path() {
     );
 }
 
+/// A Master at Arms with the saved nodes `nodes` and the spec children `children`. 42459 links
+/// the ascendancy start to Lessons in War (635), whose variants the nodes linked to it require:
+/// 9029 and 5252 Brinerot (20051), 52449 Redblade (19007), and the Warband nodes 2714, 36093,
+/// 56149 and 65349 none.
+fn master_at_arms(nodes: &str, children: &str) -> Setup<'static> {
+    let spec = format!(r#"classInternalId="3" ascendancyInternalId="Duelist1" nodes="{nodes}""#);
+    resolved(&build(&spec, children, &[])).unwrap()
+}
+
+/// Spec children with a `VariantOverride` of each `(node, effect)`.
+fn overrides(pairs: &[(u32, u32)]) -> String {
+    let overrides: String = pairs
+        .iter()
+        .map(|(node, effect)| format!(r#"<VariantOverride nodeId="{node}" effectId="{effect}"/>"#))
+        .collect();
+    format!("<Overrides>{overrides}</Overrides>")
+}
+
+fn variants(setup: &Setup<'_>) -> Vec<(u32, u32)> {
+    setup
+        .variants()
+        .iter()
+        .map(|(node, effect)| (node.get(), effect.get()))
+        .collect()
+}
+
+fn allocated_node<'s>(setup: &'s Setup<'_>, id: u32) -> &'s AllocatedNode<'s> {
+    setup
+        .allocated()
+        .iter()
+        .find(|allocated| allocated.node.id.get() == id)
+        .unwrap()
+}
+
 #[test]
-fn resolve_with_a_variant_override_reports_the_variant_unsupported() {
-    // Deadeye: Projectile Speed (61461), then Projectile Proximity Specialisation (42416), a
-    // multiple-choice variant node, with a variant picked; then the override alone.
+fn resolve_variant_override_gives_the_node_its_variants_stats() {
+    // Deadeye: Projectile Speed (61461), then Projectile Proximity Specialisation (42416) with
+    // Point Blank (41875).
     let spec = r#"classInternalId="2" ascendancyInternalId="Ranger1" nodes="61461,42416""#;
-    let children = r#"<Overrides><VariantOverride nodeId="42416" effectId="41875"/></Overrides>"#;
-    let setup = resolved(&build(spec, children, &[])).unwrap();
-    assert_eq!(setup.unsupported(), ["tree.variant"]);
-    let spec = r#"classInternalId="2" ascendancyInternalId="Ranger1" nodes="61461""#;
-    let setup = resolved(&build(spec, children, &[])).unwrap();
-    assert_eq!(setup.unsupported(), ["tree.variant"]);
+    let setup = resolved(&build(spec, &overrides(&[(42416, 41875)]), &[])).unwrap();
+    let node = allocated_node(&setup, 42416);
+    let option = node.node.variant(EffectId::new(41875)).unwrap();
+    assert_eq!((node.stats, node.mods), (&*option.stats, &*option.mods));
+    assert_eq!(node.source, NodeId::new(42416));
+    assert!(node.keystone_mod.is_none());
+    assert_eq!(variants(&setup), [(42416, 41875)]);
+    assert_eq!(setup.pruned(), [] as [u32; 0]);
+    assert_eq!(setup.unsupported(), [] as [&str; 0]);
 }
 
 #[test]
-fn resolve_with_variant_nodes_and_no_override_reports_the_variant_unsupported() {
-    // Master at Arms: Attack Speed (42459), Lessons in War (635), a multiple-choice variant
-    // node, and The Storm Lord (9029) and Forged in Pain (52449), which require its variants.
-    let spec =
-        r#"classInternalId="3" ascendancyInternalId="Duelist1" nodes="42459,635,9029,52449""#;
-    let setup = resolved(&build(spec, "", &[])).unwrap();
-    assert_eq!(setup.unsupported(), ["tree.variant"]);
+fn resolve_variant_overrides_keep_the_last_valid_one_of_each_node_allocated_or_not() {
+    let children = overrides(&[
+        (42416, 41875),
+        (42416, 59542),
+        (42416, 1),
+        (61461, 41875),
+        (9_999_999, 41875),
+    ]);
+    let spec = r#"classInternalId="2" ascendancyInternalId="Ranger1" nodes="61461""#;
+    let setup = resolved(&build(spec, &children, &[])).unwrap();
+    assert_eq!(variants(&setup), [(42416, 59542)]);
 }
 
 #[test]
-fn resolve_without_variant_nodes_reports_no_variant() {
-    let spec = r#"classInternalId="2" ascendancyInternalId="Ranger1" nodes="61461""#;
+fn resolve_conflicting_requirement_nodes_choose_no_variant_and_are_deallocated() {
+    let setup = master_at_arms("42459,635,9029,52449", "");
+    assert_eq!(variants(&setup), []);
+    let lessons = allocated_node(&setup, 635);
+    assert_eq!(lessons.stats, &*lessons.node.stats);
+    assert_eq!(setup.pruned(), [9029, 52449]);
+    assert_eq!(setup.notables().all, 1);
+    assert_eq!(setup.unsupported(), [] as [&str; 0]);
+}
+
+#[test]
+fn resolve_agreeing_requirement_nodes_infer_their_variant() {
+    let setup = master_at_arms("42459,635,9029,5252", "");
+    assert_eq!(variants(&setup), [(635, 20051)]);
+    let lessons = allocated_node(&setup, 635);
+    let option = lessons.node.variant(EffectId::new(20051)).unwrap();
+    assert_eq!(lessons.stats, &*option.stats);
+    assert_eq!(setup.pruned(), [] as [u32; 0]);
+    assert_eq!(setup.notables().all, 3);
+}
+
+#[test]
+fn resolve_variant_override_beats_the_requirement_nodes_votes() {
+    let setup = master_at_arms("42459,635,9029,52449", &overrides(&[(635, 20051)]));
+    assert_eq!(variants(&setup), [(635, 20051)]);
+    assert_eq!(setup.pruned(), [52449]);
+    assert_eq!(setup.notables().all, 2);
+}
+
+#[test]
+fn resolve_requirement_nodes_without_an_effect_never_vote_and_go_before_the_prune() {
+    // The Warband nodes require no effect, so they are deallocated in the first pass, before
+    // the prune drops 1200, which no path reaches.
+    let setup = master_at_arms("42459,635,2714,36093,56149,65349,1200", "");
+    assert_eq!(variants(&setup), []);
+    let mut warband = setup.pruned().to_vec();
+    assert_eq!(warband.pop(), Some(1200));
+    warband.sort_unstable();
+    assert_eq!(warband, [2714, 36093, 56149, 65349]);
+}
+
+#[test]
+fn resolve_unmet_requirement_node_on_the_tables_first_key_is_deallocated() {
+    // 5252 (Brinerot) is the first key of this spec's node table; 635 is set to Redblade.
+    let setup = master_at_arms("42459,635,5252", &overrides(&[(635, 19007)]));
+    assert_eq!(setup.pruned(), [5252]);
+    assert_eq!(variants(&setup), [(635, 19007)]);
+    assert_eq!(setup.notables().all, 1);
+}
+
+#[test]
+fn resolve_requirement_node_without_its_variant_node_casts_no_vote() {
+    let setup = master_at_arms("42459,9029", "");
+    assert_eq!(variants(&setup), []);
+    assert_eq!(setup.pruned(), [9029]);
+}
+
+#[test]
+fn resolve_pruned_variant_node_takes_its_requirement_nodes_and_its_variant() {
+    let setup = master_at_arms("635,9029", &overrides(&[(635, 20051)]));
+    let mut pruned = setup.pruned().to_vec();
+    pruned.sort_unstable();
+    assert_eq!(pruned, [635, 9029]);
+    assert_eq!(variants(&setup), []);
+}
+
+#[test]
+fn resolve_with_an_alternate_class_start_variant_reports_it_unsupported() {
+    // Pathfinder: Passive Points (12183), then Path Seeker (16433), whose Path of the
+    // Sorceress (12795) allocates from the Sorceress's start.
+    let spec = r#"classInternalId="2" ascendancyInternalId="Ranger3" nodes="12183,16433""#;
+    let setup = resolved(&build(spec, &overrides(&[(16433, 12795)]), &[])).unwrap();
+    assert_eq!(setup.unsupported(), ["tree.alternate_class_start"]);
     let setup = resolved(&build(spec, "", &[])).unwrap();
     assert_eq!(setup.unsupported(), [] as [&str; 0]);
 }

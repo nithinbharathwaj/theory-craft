@@ -19,6 +19,8 @@ export const MECHANIC_MESSAGES: ReadonlyMap<string, string> = new Map(
     "perform.shrines": "Shrine effects aren't calculated yet.",
     "tree.allocate_from_radius":
       "Allocating passives near keystones without a connection isn't calculated yet.",
+    "tree.alternate_class_start":
+      "Allocating passives from another class's starting point isn't checked yet, so allocated passives may differ.",
     "tree.cluster_nodes": "Cluster jewel passives aren't calculated yet.",
     "tree.explode": "Passives that make enemies explode aren't calculated yet.",
     "tree.granted_skills": "Skills granted by passives aren't calculated yet.",
@@ -27,8 +29,6 @@ export const MECHANIC_MESSAGES: ReadonlyMap<string, string> = new Map(
     "tree.small_passive_effect": "Increased effect of small passives isn't calculated yet.",
     "tree.unlock_constraint":
       "Some passive tree connections aren't checked yet, so allocated passives may differ.",
-    "tree.variant":
-      "This build uses choice passives from the 1.0 tree, which aren't calculated yet.",
     "tree.weapon_sets": "Weapon set passives aren't calculated yet.",
   }),
 );

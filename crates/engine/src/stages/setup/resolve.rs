@@ -3,7 +3,8 @@
 
 // Behaviour reference: src/Classes/PassiveSpec.lua Load, SelectClass, SelectAscendClass,
 // SwitchAttributeNode, BuildAllDependsAndPaths § switchable nodes @ 0ed218c5; Load's final
-// BuildAllDependsAndPaths (line 276) @ 868135ae
+// BuildAllDependsAndPaths (line 276), BuildAllDependsAndPaths § AlternateClassStart (lines
+// 1636-1642) @ 868135ae
 
 use std::collections::BTreeMap;
 use std::mem::size_of;
@@ -13,10 +14,11 @@ use tc_core::RequestBudget;
 use tc_core::budget::Counter;
 use tc_core::calc::pob_math::lua_table::LuaTable;
 use tc_core::model::{ModName, Modifier};
-use tc_data::{Ascendancy, Class, GameData, Node, NodeId, NodeKind, NodeOptions};
+use tc_data::{Ascendancy, Class, EffectId, GameData, Node, NodeId, NodeKind, NodeOptions};
 
 use super::prune::{Allocated, BYTES_PER_NODE, prune};
 use super::tables::{TREE_CLASSES, Tables};
+use super::variants::Variants;
 use crate::{CalcError, InvalidBuild};
 
 /// A build's passive spec, resolved against the game data.
@@ -32,6 +34,7 @@ pub struct Setup<'d> {
     pruned: Box<[u32]>,
     notables: Notables,
     unsupported: Box<[&'static str]>,
+    variants: BTreeMap<NodeId, EffectId>,
 }
 
 /// PoB's `allocatedNotableCount` and `allocatedSmithBodyArmourNodeCount`, as the spec holds them
@@ -53,8 +56,10 @@ pub struct AllocatedNode<'d> {
     /// The tree node.
     pub node: &'d Node,
     /// Its stat lines: its own, a switchable node's option for the class, or the chosen
-    /// attribute's.
+    /// attribute's or variant's.
     pub stats: &'d [Box<str>],
+    /// The mods the data holds for [`stats`](Self::stats).
+    pub mods: &'d [Modifier],
     /// The id its mods are sourced with, `Tree:<id>`.
     pub source: NodeId,
     /// Its keystone mod; a replaced node has none.
@@ -122,8 +127,8 @@ impl<'d> Setup<'d> {
         &self.allocated
     }
 
-    /// The saved nodes the load deallocates because no allocated path reaches a start node, in
-    /// the order PoB deallocates them.
+    /// The saved nodes the load deallocates because no allocated path reaches a start node or
+    /// the variant they require is not chosen, in the order PoB deallocates them.
     #[must_use]
     pub fn pruned(&self) -> &[u32] {
         &self.pruned
@@ -139,12 +144,19 @@ impl<'d> Setup<'d> {
     /// `tree.allocate_from_radius` when an allocated ascendancy node lets nodes near keystones be
     /// allocated unconnected, `tree.unlock_constraint` when a pruned node's dependents change the
     /// table's layout mid-iteration. With either, [`pruned`](Self::pruned) and
-    /// [`allocated`](Self::allocated) may differ from PoB's. `tree.variant` when a saved node is a
-    /// multiple-choice variant node or depends on a variant choice, or the spec saves a variant
-    /// override: the engine models no variant, so such a node's stats and paths may differ.
+    /// [`allocated`](Self::allocated) may differ from PoB's. `tree.alternate_class_start` when an
+    /// allocated node lets nodes be allocated from another class's start, which the prune does
+    /// not model either.
     #[must_use]
     pub fn unsupported(&self) -> &[&'static str] {
         &self.unsupported
+    }
+
+    /// The variant each multiple-choice variant node has after the load, saved or inferred from
+    /// the allocated nodes that require it; a deallocated node has none.
+    #[must_use]
+    pub fn variants(&self) -> &BTreeMap<NodeId, EffectId> {
+        &self.variants
     }
 }
 
@@ -203,13 +215,12 @@ pub fn resolve<'d>(
     }
     let starts = [Some(&class_start), ascendancy_start.as_ref()];
     let nodes: Vec<&AllocatedNode<'d>> = starts.into_iter().flatten().chain(&saved).collect();
-    let mut load = Load::replay(data, &nodes, budget)?;
-    let saves_variant_node = saved.iter().any(|AllocatedNode { node, .. }| {
-        matches!(node.options, NodeOptions::Variants(_)) || node.variant_requirement.is_some()
-    });
-    if !spec.variant_overrides.is_empty() || saves_variant_node {
-        load.unsupported.push("tree.variant");
+    let mut variants = Variants::choose(spec, data, &nodes, budget)?;
+    for allocated in &mut saved {
+        variants.apply(allocated);
     }
+    let nodes: Vec<&AllocatedNode<'d>> = starts.into_iter().flatten().chain(&saved).collect();
+    let load = Load::replay(data, &nodes, &mut variants, budget)?;
     let by_id: BTreeMap<u32, AllocatedNode<'d>> = nodes
         .iter()
         .map(|allocated| (allocated.node.id.get(), **allocated))
@@ -230,6 +241,7 @@ pub fn resolve<'d>(
         pruned: load.pruned.into(),
         notables: load.notables,
         unsupported: load.unsupported.into(),
+        variants: variants.into_chosen(),
     })
 }
 
@@ -273,11 +285,13 @@ impl Load {
     /// the default class's start node; the load stores nil for every node but the start nodes, in
     /// ascending id (`ResetNodes`), swaps the start nodes (`SelectClass`, `SelectAscendClass`) and
     /// allocates `nodes` in order. Then [`REBUILDS`] passes of `BuildAllDependsAndPaths` each
-    /// count the allocated notables and prune; the spec keeps the last pass's counts, taken after
-    /// every earlier prune. `initEnv` iterates a copy of the table.
+    /// deallocate the nodes whose variant requirement is not met, count the allocated notables
+    /// and prune; the spec keeps the last pass's counts, taken after every earlier prune.
+    /// `initEnv` iterates a copy of the table.
     fn replay(
         data: &GameData,
         nodes: &[&AllocatedNode<'_>],
+        variants: &mut Variants,
         budget: &mut RequestBudget,
     ) -> Result<Self, CalcError> {
         budget.charge_iter(
@@ -307,28 +321,42 @@ impl Load {
         // Behaviour reference: PassiveSpec.lua BuildAllDependsAndPaths, intuitiveLeapLikeNodes
         // (lines 1524-1531) and the prune's exemption (lines 2010-2033) @ 0ed218c5
         let leaps = nodes.iter().any(|allocated| {
-            let node = allocated.node;
-            node.ascendancy.is_some() && node.mods.iter().any(allocates_from_radius)
+            allocated.node.ascendancy.is_some() && allocated.mods.iter().any(allocates_from_radius)
         });
         if leaps {
             unsupported.push("tree.allocate_from_radius");
         }
-        let distinct: BTreeMap<u32, &Node> = nodes
+        if nodes
             .iter()
-            .map(|allocated| (allocated.node.id.get(), allocated.node))
+            .any(|allocated| allocated.mods.iter().any(starts_elsewhere))
+        {
+            unsupported.push("tree.alternate_class_start");
+        }
+        let distinct: BTreeMap<u32, &AllocatedNode<'_>> = nodes
+            .iter()
+            .map(|&allocated| (allocated.node.id.get(), allocated))
             .collect();
         let mut pruned = Vec::new();
         let mut notables = Notables::default();
         for _ in 0..REBUILDS {
-            notables = count_notables(&distinct, &graph);
             let order: Vec<u32> = table.keys().map(i32::unsigned_abs).collect();
+            budget.charge_iter(Counter::Iterations, order.len())?;
+            for id in variants.deallocate_unmet(&order, &distinct, &mut graph) {
+                table
+                    .store_nil(key(NodeId::new(id))?)
+                    .map_err(CalcError::LuaTable)?;
+                pruned.push(id);
+            }
+            notables = count_notables(&distinct, &graph);
             for node in prune(&order, &mut graph, &constrained, budget)? {
-                let key = key(NodeId::new(node.id))?;
+                let id = NodeId::new(node.id);
+                let key = key(id)?;
                 let moves = !table.has_slot(key).map_err(CalcError::LuaTable)?;
                 if moves && !unsupported.contains(&"tree.unlock_constraint") {
                     unsupported.push("tree.unlock_constraint");
                 }
                 table.store_nil(key).map_err(CalcError::LuaTable)?;
+                variants.forget(id);
                 if node.allocated {
                     pruned.push(node.id);
                 }
@@ -358,12 +386,16 @@ const REBUILDS: usize = 3;
 /// The allocated notables among `nodes` that `graph` still holds, and those that apply to Body
 /// Armour.
 // Behaviour reference: PassiveSpec.lua BuildAllDependsAndPaths (lines 1953-1997) @ 868135ae
-fn count_notables(nodes: &BTreeMap<u32, &Node>, graph: &BTreeMap<u32, Allocated<'_>>) -> Notables {
+fn count_notables(
+    nodes: &BTreeMap<u32, &AllocatedNode<'_>>,
+    graph: &BTreeMap<u32, Allocated<'_>>,
+) -> Notables {
     let mut notables = Notables::default();
     let allocated = nodes
-        .iter()
-        .filter(|(id, node)| node.kind == NodeKind::Notable && graph.contains_key(id));
-    for (_, node) in allocated {
+        .values()
+        .map(|allocated| allocated.node)
+        .filter(|node| node.kind == NodeKind::Notable && graph.contains_key(&node.id.get()));
+    for node in allocated {
         notables.all = notables.all.saturating_add(1);
         if node.apply_to_armour {
             notables.armour = notables.armour.saturating_add(1);
@@ -375,6 +407,12 @@ fn count_notables(nodes: &BTreeMap<u32, &Node>, graph: &BTreeMap<u32, Allocated<
 /// Whether `modifier` is an `AllocateFromNodeRadius` mod, Entwined Realities' rule.
 fn allocates_from_radius(modifier: &Modifier) -> bool {
     matches!(&modifier.name, ModName::Stat(stat) if stat.pob_name() == "AllocateFromNodeRadius")
+}
+
+/// Whether `modifier` is an `AlternateClassStart` mod, which lets nodes be allocated from another
+/// class's start.
+fn starts_elsewhere(modifier: &Modifier) -> bool {
+    matches!(&modifier.name, ModName::Stat(stat) if stat.pob_name() == "AlternateClassStart")
 }
 
 /// The nodes each node's prune deallocates with it, the tree's `unlockConstraint` turned
@@ -517,6 +555,7 @@ impl<'d> Resolver<'_, 'd> {
         let own = AllocatedNode {
             node,
             stats: &node.stats,
+            mods: &node.mods,
             source: node.id,
             keystone_mod: node.keystone_mod.as_ref(),
             weapon_set,
@@ -525,6 +564,7 @@ impl<'d> Resolver<'_, 'd> {
             .switched_to(&self.class.name, Some(&self.ascendancy.name))
             .map_or(own, |option| AllocatedNode {
                 stats: &option.stats,
+                mods: &option.mods,
                 source: option.id.unwrap_or(node.id),
                 keystone_mod: None,
                 ..own
@@ -546,6 +586,7 @@ impl<'d> Resolver<'_, 'd> {
             });
         Some(chosen.map_or(switched, |option| AllocatedNode {
             stats: &option.stats,
+            mods: &option.mods,
             source: node.id,
             keystone_mod: None,
             ..own
