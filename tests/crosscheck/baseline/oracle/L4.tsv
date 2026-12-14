@@ -980,6 +980,8 @@ oracle	L4	empty-druid-shaman-l1	player	/TotemLightningResistTotal	PASS
 oracle	L4	empty-druid-shaman-l1	player	/Tribute	PASS
 oracle	L4	empty-druid-shaman-l1	player	/Ward	PASS
 oracle	L4	empty-druid-shaman-l1	player	setup-mods	PASS
+oracle	L4	empty-duelist-l50	player	/Minion	PASS
+oracle	L4	empty-duelist-l50	player	setup-mods	PASS
 oracle	L4	empty-huntress-amazon-l1	player	/Armour	PASS
 oracle	L4	empty-huntress-amazon-l1	player	/ArmourDefense	PASS
 oracle	L4	empty-huntress-amazon-l1	player	/CappingES	PASS
@@ -8171,6 +8173,16 @@ oracle	L4	tree-unlock-constraint-witch-l50	player	/TotemLightningResistTotal	PAS
 oracle	L4	tree-unlock-constraint-witch-l50	player	/Tribute	PASS
 oracle	L4	tree-unlock-constraint-witch-l50	player	/Ward	PASS
 oracle	L4	tree-unlock-constraint-witch-l50	player	setup-mods	PASS
+oracle	L4	tree-variant-conflict-duelist-l50	player	/Minion	PASS
+oracle	L4	tree-variant-conflict-duelist-l50	player	setup-mods	PASS
+oracle	L4	tree-variant-inferred-duelist-l50	player	/Minion	PASS
+oracle	L4	tree-variant-inferred-duelist-l50	player	setup-mods	PASS
+oracle	L4	tree-variant-option-stats-mercenary-l50	player	/Minion	PASS
+oracle	L4	tree-variant-option-stats-mercenary-l50	player	setup-mods	PASS
+oracle	L4	tree-variant-override-deadeye-l50	player	/Minion	PASS
+oracle	L4	tree-variant-override-deadeye-l50	player	setup-mods	PASS
+oracle	L4	tree-variant-override-hides-duelist-l50	player	/Minion	PASS
+oracle	L4	tree-variant-override-hides-duelist-l50	player	setup-mods	PASS
 oracle	L4	tree-weapon-set-orphan-witch-l50	player	/Armour	PASS
 oracle	L4	tree-weapon-set-orphan-witch-l50	player	/ArmourDefense	PASS
 oracle	L4	tree-weapon-set-orphan-witch-l50	player	/CappingES	PASS

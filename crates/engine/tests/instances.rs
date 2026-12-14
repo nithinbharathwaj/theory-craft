@@ -151,7 +151,8 @@ fn read_toml(rel: &str) -> toml::Table {
 }
 
 /// The fixtures of the M1 slices, each checked to have no skill, so that PoB's main skill is
-/// the default one.
+/// the default one; a fixture whose tree grants a skill, which PoB makes the main skill, is
+/// left out.
 fn m1_fixtures() -> BTreeSet<String> {
     let dir = root().join("tests/crosscheck/fixtures-inventory/slices");
     let mut fixtures = BTreeSet::new();
@@ -170,11 +171,14 @@ fn m1_fixtures() -> BTreeSet<String> {
                 .map(|id| id.as_str().unwrap().to_owned()),
         );
     }
-    for id in &fixtures {
+    fixtures.retain(|id| {
         let fixture = read_toml(&format!("tests/crosscheck/fixtures/L4/{id}.toml"));
         let skills = fixture.get("skills").and_then(toml::Value::as_array);
         assert!(skills.is_none_or(Vec::is_empty), "{id} has a skill");
-    }
+        let mechanics = fixture.get("mechanics").and_then(toml::Value::as_array);
+        let granted = toml::Value::from("tree.granted_skills");
+        !mechanics.is_some_and(|mechanics| mechanics.contains(&granted))
+    });
     assert!(fixtures.len() >= 20, "{} M1 fixtures", fixtures.len());
     fixtures
 }

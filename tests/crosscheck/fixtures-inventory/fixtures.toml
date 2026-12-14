@@ -47,6 +47,11 @@ level = "L4"
 status = "active"
 
 [[fixture]]
+id = "empty-duelist-l50"
+level = "L4"
+status = "active"
+
+[[fixture]]
 id = "empty-huntress-amazon-l1"
 level = "L4"
 status = "active"
@@ -383,6 +388,31 @@ status = "active"
 
 [[fixture]]
 id = "tree-unlock-constraint-witch-l50"
+level = "L4"
+status = "active"
+
+[[fixture]]
+id = "tree-variant-conflict-duelist-l50"
+level = "L4"
+status = "active"
+
+[[fixture]]
+id = "tree-variant-inferred-duelist-l50"
+level = "L4"
+status = "active"
+
+[[fixture]]
+id = "tree-variant-option-stats-mercenary-l50"
+level = "L4"
+status = "active"
+
+[[fixture]]
+id = "tree-variant-override-deadeye-l50"
+level = "L4"
+status = "active"
+
+[[fixture]]
+id = "tree-variant-override-hides-duelist-l50"
 level = "L4"
 status = "active"
 

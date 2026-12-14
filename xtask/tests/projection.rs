@@ -255,13 +255,20 @@ fn expected(id: &str) -> Option<Expected> {
                 .get("full_dps")
                 .is_some_and(|on| on.as_bool() == Some(true))
         });
-        // Without Full DPS, PoB writes an empty `SkillDPS`, and the main skill fills only its
-        // main hand.
+        // Without Full DPS, PoB writes an empty `SkillDPS`. The main skill, the default attack,
+        // fills only its main hand, unless the tree grants a skill, which PoB makes the main
+        // skill and whose hands the fixture does not declare.
+        let granted = strings(fixture.get("mechanics")).contains(&"tree.granted_skills".to_owned());
+        let (hands, empty_hands) = if granted {
+            (Vec::new(), Vec::new())
+        } else {
+            (vec![Hand::MainHand], vec![Hand::OffHand])
+        };
         return (!full_dps).then(|| Expected {
             id: id.to_owned(),
             skill_dps: Some(Vec::new()),
-            hands: vec![Hand::MainHand],
-            empty_hands: vec![Hand::OffHand],
+            hands,
+            empty_hands,
         });
     };
     let skill_dps = collections.get("SkillDPS").map(|entries| {
