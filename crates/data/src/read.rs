@@ -100,6 +100,14 @@ impl<'a> At<'a> {
         }
     }
 
+    /// A number.
+    pub(crate) fn number(&self) -> Result<f64, Problem> {
+        match self.value {
+            CanonValue::Number(n) => Ok(*n),
+            _ => self.fail(RecordProblem::WrongType),
+        }
+    }
+
     /// Flag bits: an integer in `[0, 2^53]`, the integers a Lua number holds exactly.
     pub(crate) fn bits(&self) -> Result<u64, Problem> {
         const MAX: f64 = 9_007_199_254_740_992.0;
