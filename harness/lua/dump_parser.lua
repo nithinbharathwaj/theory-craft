@@ -6,7 +6,7 @@
 -- Files:
 --   patterns.jsonl   one entry per line: {list, pattern, value}, by list name, then pattern
 --   functions.jsonl  one function of the dumped values per line, by key:
---                    {key, site, last_line, source_sha256, upvalues}
+--                    {key, site, last_line, source_digest, upvalues}
 --   locals.json      the module locals: every table upvalue name, of those functions and the
 --                    helper functions they reach, that holds one table in all of them and is
 --                    not a dumped list; by name, its functions keyed `local:<name>[/<key>…]`
@@ -26,9 +26,9 @@
 --
 -- A function record's `upvalues` are in index order: a string, number or boolean, or a table the
 -- closure captured (its name holds other tables in other closures), as {name, value}; a module
--- local, a dumped list or a function as {name}. `source_sha256` is the sha256 of its source
--- lines, `site` through `last_line`, with each run of whitespace made one space and the ends
--- trimmed, so that a handler can notice when PoB changes the function.
+-- local, a dumped list or a function as {name}. `source_digest` is the first 16 hex digits of
+-- the sha256 of its source lines, `site` through `last_line`, with each run of whitespace made
+-- one space and the ends trimmed, so that a handler can notice when PoB changes the function.
 
 require("boot")
 local canon = require("lib.canon")
@@ -233,7 +233,7 @@ local function function_record(f, key)
 		key = key,
 		site = site,
 		last_line = info.lastlinedefined,
-		source_sha256 = sha2.sha256(text),
+		source_digest = sha2.sha256(text):sub(1, 16),
 		upvalues = upvalue_records(f, key),
 	}
 end

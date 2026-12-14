@@ -378,6 +378,16 @@ fn dump_parser_has_every_pattern_table() -> Result<()> {
     assert_eq!(patterns.matches(r#"{"$fn":"#).count(), 1678);
     let functions = read("functions.jsonl")?;
     assert_eq!(functions.lines().count(), 1678);
+    for line in functions.lines() {
+        let record: Value = serde_json::from_str(line)?;
+        let digest = record["source_digest"]
+            .as_str()
+            .context("no source digest")?;
+        assert!(
+            digest.len() == 16 && digest.bytes().all(|b| b.is_ascii_hexdigit()),
+            "{line}"
+        );
+    }
     let locals: Value = serde_json::from_str(&read("locals.json")?)?;
     let names: Vec<&String> = locals.as_object().context("no locals")?.keys().collect();
     assert_eq!(
