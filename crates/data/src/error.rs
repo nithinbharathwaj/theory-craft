@@ -151,6 +151,14 @@ pub enum Counted {
     ItemMods,
     /// Runes and soul cores.
     Runes,
+    /// Skills.
+    Skills,
+    /// Gems.
+    Gems,
+    /// Stats of the skill stat map.
+    SkillStatMap,
+    /// Functions embedded in the data.
+    Functions,
 }
 
 impl fmt::Display for Counted {
@@ -163,6 +171,10 @@ impl fmt::Display for Counted {
             Self::Rares => "rare templates",
             Self::ItemMods => "item mods",
             Self::Runes => "runes",
+            Self::Skills => "skills",
+            Self::Gems => "gems",
+            Self::SkillStatMap => "skill stat map stats",
+            Self::Functions => "embedded functions",
         })
     }
 }
