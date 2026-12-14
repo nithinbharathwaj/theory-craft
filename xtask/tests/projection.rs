@@ -135,6 +135,11 @@ fn every_applicable_slice_key_is_a_declared_stat_of_the_type_pob_writes() {
     }
 }
 
+/// The tables that hold the source of each highest attribute requirement, and the identity
+/// fields golden.json writes into them (crosscheck.md §5.1).
+const REQUIREMENT_SOURCES: [&str; 3] = ["ReqStrItem", "ReqDexItem", "ReqIntItem"];
+const REQUIREMENT_FIELDS: [&str; 3] = ["source", "slot", "skill_id"];
+
 /// The fields of a `SkillDPS` entry, as the projection of an entry with every field set shows.
 fn skill_dps_fields() -> Vec<String> {
     let text = Some("x".to_owned());
@@ -174,6 +179,9 @@ fn every_table_prefix_pob_writes_is_declared_with_declared_paths_under_it() {
                         index.starts_with('#') && fields.iter().any(|f| f == field),
                         "{id}: {path}"
                     );
+                }
+                [source, field] if REQUIREMENT_SOURCES.contains(&source) => {
+                    assert!(REQUIREMENT_FIELDS.contains(&field), "{id}: {path}");
                 }
                 [hand, stat] => {
                     assert!(
