@@ -5,10 +5,12 @@
 --                             optional one, each the first byte of `first`, then of BYTES, that
 --                             the item matches; nil when the pattern has `%b`, `%f` or a back
 --                             reference
---   overlaps(list)            the strings on which two patterns of `list` of equal length both
---                             match from the same start, as { kind, text, patterns }: kind `full`
---                             when they end together (a full tie of PoB's scan), else `patlen`;
---                             and the number of patterns left out as unsupported
+--   overlaps(list)            for each pair of patterns of `list` of equal length, the strings
+--                             on which both match from the same start, as { kind, text, patterns }:
+--                             kind `full` for any string both match wholly (a possible full tie
+--                             of PoB's scan, whatever `find` makes of that string), `patlen` for
+--                             one that one matches wholly and the other, by `find`, up to a
+--                             proper prefix; and the number of patterns left out as unsupported
 --   cases(trace, encode)      the cases of a lib/l1_parse.lua trace, each with its candidates
 --
 -- A line's cases:
@@ -32,12 +34,14 @@ local sorted_keys = pob_value.sorted_keys
 
 local l1_synth = {}
 
--- The bytes a lowered line may hold, in order of preference: no control bytes, no capitals.
+-- The bytes a lowered line may hold, no capitals, in order of preference: control bytes last.
 local BYTES = { "x", "2", " " }
-for b = 33, 255 do
-	local c = string.char(b)
-	if b ~= 127 and not c:find("[A-Z2x]") then
-		BYTES[#BYTES + 1] = c
+for _, range in ipairs({ { 33, 126 }, { 128, 255 }, { 0, 31 }, { 127, 127 } }) do
+	for b = range[1], range[2] do
+		local c = string.char(b)
+		if not c:find("[A-Z2x]") then
+			BYTES[#BYTES + 1] = c
+		end
 	end
 end
 
@@ -191,8 +195,12 @@ function l1_synth.overlaps(list)
 			local a = group[x]
 			for y = x + 1, #group do
 				local b = group[y]
-				for _, try in ipairs({ { a, b, false }, { a, b, true }, { b, a, true } }) do
-					local text = overlap(try[1][2], try[2][2], try[3])
+				local text = overlap(a[2], b[2], false)
+				if text then
+					found[#found + 1] = { kind = "full", text = text, patterns = { a[1], b[1] } }
+				end
+				for _, try in ipairs({ { a, b }, { b, a } }) do
+					text = overlap(try[1][2], try[2][2], true)
 					local s1, e1, s2, e2
 					if text then
 						s1, e1 = text:find(a[1])
