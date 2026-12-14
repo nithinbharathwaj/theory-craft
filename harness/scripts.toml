@@ -38,6 +38,11 @@ kind = "batch"
 args = []
 outputs = [".cache/harness/dump_data"]
 
+[scripts.dump_parser]
+kind = "batch"
+args = []
+outputs = [".cache/harness/dump_parser"]
+
 [scripts.dump_meta]
 kind = "batch"
 args = []

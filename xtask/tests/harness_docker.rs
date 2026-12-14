@@ -326,6 +326,82 @@ fn dump_data_has_every_node_and_class() -> Result<()> {
     Ok(())
 }
 
+/// The files `dump_parser` writes, in order.
+const PARSER_FILES: [&str; 5] = [
+    "patterns.jsonl",
+    "locals.json",
+    "globals.json",
+    "functions.jsonl",
+    "manifest.json",
+];
+
+/// PLAN M2-05 at the pin (design note 0007 §3.1): every table `parseMod` reads with the entries
+/// Lua counts, a record for every function, the locals and `data` fields they read, and the same
+/// bytes from a second run in a fresh container, whose string hash seed differs.
+#[test]
+#[ignore = "needs Docker and `cargo xtask pob fetch`"]
+fn dump_parser_has_every_pattern_table() -> Result<()> {
+    let dir = emitted("dump_parser", &[], &PARSER_FILES)?;
+    let read = |name: &str| -> Result<String> { Ok(fs::read_to_string(dir.join(name))?) };
+    let manifest: Value = serde_json::from_str(&read("manifest.json")?)?;
+    let tables = [
+        ("baseCostTypes", 34),
+        ("costTypes", 34),
+        ("degenTypes", 34),
+        ("dmgTypes", 5),
+        ("flagTypes", 26),
+        ("formList", 96),
+        ("jewelFuncList", 125),
+        ("modFlagList", 209),
+        ("modNameList", 788),
+        ("modTagList", 714),
+        ("penTypes", 6),
+        ("preFlagList", 221),
+        ("preSkillNameList", 2248),
+        ("regenTypes", 34),
+        ("skillNameList", 524),
+        ("specialModList", 2721),
+        ("statusToEffectMap", 13),
+        ("suffixTypes", 41),
+        ("unsupportedModList", 1),
+    ];
+    let counts: Vec<(&str, u64)> = manifest["counts"]
+        .as_object()
+        .context("no counts")?
+        .iter()
+        .map(|(table, count)| (table.as_str(), count.as_u64().unwrap_or(0)))
+        .collect();
+    assert_eq!(counts, tables);
+    let patterns = read("patterns.jsonl")?;
+    let entries: u64 = tables.iter().map(|(_, count)| count).sum();
+    assert_eq!(u64::try_from(patterns.lines().count())?, entries);
+    assert_eq!(patterns.matches(r#"{"$fn":"#).count(), 1678);
+    let functions = read("functions.jsonl")?;
+    assert_eq!(functions.lines().count(), 1678);
+    let locals: Value = serde_json::from_str(&read("locals.json")?)?;
+    let names: Vec<&String> = locals.as_object().context("no locals")?.keys().collect();
+    assert_eq!(
+        names,
+        ["conquerorList", "gemIdLookup", "triggeredGemIdLookup"]
+    );
+    let globals: Value = serde_json::from_str(&read("globals.json")?)?;
+    let dumped: Vec<&String> = globals["data"]
+        .as_object()
+        .context("no data")?
+        .keys()
+        .collect();
+    assert_eq!(dumped, ["gemForBaseName", "nonDamagingAilmentTypeList"]);
+
+    emitted("dump_parser", &[], &PARSER_FILES)?;
+    for (name, before) in [
+        ("patterns.jsonl", &patterns),
+        ("functions.jsonl", &functions),
+    ] {
+        assert!(&read(name)? == before, "{name} differs between two runs");
+    }
+    Ok(())
+}
+
 /// PLAN M1-02 at the pin: every mod of a fresh dump converts to the model and back to the same
 /// bytes, with no `UnexpectedShape` tag and flag tables equal to PoB's.
 #[test]

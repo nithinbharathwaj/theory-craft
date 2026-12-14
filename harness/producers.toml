@@ -17,6 +17,13 @@ outputs = [".cache/harness/dump_data/"]
 since = "M1-01"
 
 [[producer]]
+name = "dump-parser"
+kind = "container"
+script = "dump_parser"
+outputs = [".cache/harness/dump_parser/"]
+since = "M2-05"
+
+[[producer]]
 name = "data"
 kind = "host"
 command = "data regen"
