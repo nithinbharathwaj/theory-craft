@@ -46,7 +46,8 @@ fn assert_kept(world: &World, store: StoreId, cases: &[(&str, &str, &QueryCfg, b
     }
 }
 
-/// An item with a mod line naming each `"<text>@<slot>"` of `mods`, in lower case.
+/// An item with a mod line naming each `"<text>@<slot>"` of `mods`, matched exactly: the tag
+/// passes both normalised.
 #[derive(Debug, Default)]
 struct FakeItem {
     name: &'static str,
@@ -74,8 +75,7 @@ impl EquippedItem for FakeItem {
     }
 
     fn has_mod_text(&self, text: &str, slot: &str) -> bool {
-        let key = format!("{text}@{slot}").to_ascii_lowercase();
-        self.mods.contains(&key.as_str())
+        self.mods.contains(&format!("{text}@{slot}").as_str())
     }
 }
 
@@ -296,6 +296,7 @@ fn equipped() -> ItemList {
                 name: "Stone Ring",
                 rarity: Some("MAGIC"),
                 corrupted: true,
+                mods: &["life@ring 1", "life@ring 2"],
                 ..FakeItem::default()
             },
         ),
@@ -354,6 +355,12 @@ fn eval_mod_item_condition_reads_one_slot_with_kalandra_and_cfg_fallback() {
         (
             "both rings, kalandra copies the other",
             r#""itemSlot":"ring","bothSlots":true,"corruptedCond":true"#,
+            &none,
+            true,
+        ),
+        (
+            "both rings searched under their slots in lower case",
+            r#""itemSlot":"RING","bothSlots":true,"searchCond":"Life""#,
             &none,
             true,
         ),

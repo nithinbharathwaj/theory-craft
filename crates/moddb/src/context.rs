@@ -76,8 +76,18 @@ pub struct Gem {
     pub base_flags: Option<BTreeSet<Box<str>>>,
 }
 
-/// The game id of each gem by base name, as `calcLib.getGameIdFromGemName(name, true)` finds it:
-/// a Vaal gem's is its base gem's.
+/// The game id of each gem by base name, as `calcLib.getGameIdFromGemName(name, true)` finds it.
+///
+/// Whoever builds it from game data must reproduce that function exactly, for every key of
+/// `data.gemForBaseName`:
+///
+/// - The keys are `data.gemForBaseName`'s: each gem's name in lower case, with ` support` added
+///   for a support other than `SupportBarrage`, and its `baseTypeName` in lower case where that
+///   differs; gems that are `uniqueTriggered` add none.
+/// - Where several gems give one key, `data.gemForBaseName` keeps whichever `Data.lua` wrote
+///   last, in its `pairs` order over `data.gems`: the builder must pick the gem PoB picks.
+/// - A Vaal gem's name gives its base gem's id: `data.gemVaalGemIdForBaseGemId[gemId]`, the gem
+///   whose `grantedEffectId` is the Vaal gem's `secondaryGrantedEffectId`.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct GemIds(Vec<(Box<str>, Box<str>)>);
 
@@ -116,35 +126,49 @@ pub trait EquippedItem: fmt::Debug + Send + Sync {
     fn is_corrupted(&self) -> bool;
     /// Whether the item is a jewel.
     fn is_jewel(&self) -> bool;
-    /// PoB's `item:FindModifierSubstring(text:lower(), slot:lower())`: whether a mod line of the
-    /// item names `text` for the item in `slot`, both read in ASCII lower case.
+    /// PoB's `item:FindModifierSubstring(text, slot)`: whether a mod line of the item names
+    /// `text` for the item read under `slot`. Both arrive normalised as PoB passes them: in ASCII
+    /// lower case, `slot` being the slot's name as the item list keys it (a tag's own slot
+    /// title-cased and trimmed first), so an implementer compares them as given.
     fn has_mod_text(&self, text: &str, slot: &str) -> bool;
 }
 
 /// An actor's equipped items by slot name (PoB's `actor.itemList`).
 #[derive(Clone, Debug, Default)]
-pub struct ItemList(Vec<(Box<str>, Arc<dyn EquippedItem>)>);
+pub struct ItemList(Vec<Equipped>);
+
+/// An item of an [`ItemList`], under its slot name and that name in ASCII lower case.
+#[derive(Clone, Debug)]
+struct Equipped {
+    slot: Box<str>,
+    lower: Box<str>,
+    item: Arc<dyn EquippedItem>,
+}
+
+/// An equipped item as a tag reads it: its slot's name, that name in ASCII lower case, and the
+/// item.
+pub(crate) type Slotted<'l> = (&'l str, &'l str, &'l Arc<dyn EquippedItem>);
 
 impl ItemList {
     /// Equips `item` in `slot`, replacing any item there.
     pub fn insert(&mut self, slot: Box<str>, item: Arc<dyn EquippedItem>) {
-        match self.0.iter_mut().find(|(key, _)| *key == slot) {
-            Some(entry) => entry.1 = item,
-            None => self.0.push((slot, item)),
+        match self.0.iter_mut().find(|equipped| equipped.slot == slot) {
+            Some(equipped) => equipped.item = item,
+            None => {
+                let lower = slot.to_ascii_lowercase().into();
+                self.0.push(Equipped { slot, lower, item });
+            }
         }
     }
 
-    /// The first slot that `is_slot` accepts, and its item.
-    pub(crate) fn find(
-        &self,
-        is_slot: impl Fn(&str) -> bool,
-    ) -> Option<(&str, &Arc<dyn EquippedItem>)> {
-        self.iter().find(|(slot, _)| is_slot(slot))
+    /// The first slot whose name `is_slot` accepts.
+    pub(crate) fn find(&self, is_slot: impl Fn(&str) -> bool) -> Option<Slotted<'_>> {
+        self.iter().find(|(slot, _, _)| is_slot(slot))
     }
 
-    /// Every slot and its item, in no particular order.
-    pub(crate) fn iter(&self) -> impl Iterator<Item = (&str, &Arc<dyn EquippedItem>)> {
-        self.0.iter().map(|(slot, item)| (&**slot, item))
+    /// Every slot, in no particular order.
+    pub(crate) fn iter(&self) -> impl Iterator<Item = Slotted<'_>> {
+        (self.0.iter()).map(|equipped| (&*equipped.slot, &*equipped.lower, &equipped.item))
     }
 }
 

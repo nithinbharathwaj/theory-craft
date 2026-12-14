@@ -82,7 +82,7 @@ impl Rule for SkillPart<'_> {
         scope: &Scope<'_>,
         value: Cow<'m, ModValue>,
     ) -> Result<Option<Cow<'m, ModValue>>, Error> {
-        if scope.cfg.form == CfgForm::Nil {
+        if scope.cfg.form() == CfgForm::Nil {
             return Ok(None);
         }
         let part = scope.cfg.skill.part;
@@ -100,7 +100,7 @@ impl Rule for SlotName<'_> {
         scope: &Scope<'_>,
         value: Cow<'m, ModValue>,
     ) -> Result<Option<Cow<'m, ModValue>>, Error> {
-        if scope.cfg.form == CfgForm::Nil {
+        if scope.cfg.form() == CfgForm::Nil {
             return Ok(None);
         }
         let slot = scope.cfg.skill.slot_name.as_deref();
