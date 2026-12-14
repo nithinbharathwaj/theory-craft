@@ -76,13 +76,6 @@ impl From<BudgetExceeded> for Stop {
 /// # Errors
 ///
 /// [`Error::Budget`] when the budget runs out.
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "the driver (design note 0007 §4.6) is the first caller"
-    )
-)]
 pub(crate) fn parse_mod(
     rules: &Rules,
     text: &str,
