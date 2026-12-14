@@ -30,10 +30,6 @@ pub(crate) struct Scanned<'r> {
     pub(crate) form: Form,
     /// The form's captures; for [`Form::Flag`], `flag` stands in for the first.
     pub(crate) form_captures: Vec<Captured>,
-    #[cfg_attr(
-        not(test),
-        expect(dead_code, reason = "the FLAG form (design note 0007 §4.4) reads it")
-    )]
     pub(crate) flag: Option<&'r FlagType>,
     pub(crate) pre_flag: Option<&'r Fragment>,
     pub(crate) skill: Option<&'r Fragment>,
@@ -88,8 +84,8 @@ pub(crate) fn parse_mod(
     order: Order,
     budget: &mut RequestBudget,
 ) -> Result<Option<ParseResult>, Error> {
-    let answer =
-        scan_line(rules, text, order, budget).and_then(|scanned| forms::apply(&scanned, budget));
+    let answer = scan_line(rules, text, order, budget)
+        .and_then(|mut scanned| forms::apply(rules, &mut scanned, budget));
     match answer {
         Ok(answer) | Err(Stop::Early(answer)) => Ok(Some(answer)),
         Err(Stop::Unanswered) => Ok(None),
