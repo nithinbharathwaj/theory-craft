@@ -173,3 +173,20 @@ closed = true
 [[table]]
 pob = "Minion"
 closed = true
+
+# The source of each highest attribute requirement. PoB stores the requirement table entry of the
+# item or gem, which golden.json holds as its identity: `source`, then `slot` for an item or
+# `skill_id` for a gem (crosscheck.md §5.1).
+# Behaviour reference: CalcPerform.lua calcs.perform, attribute requirements (lines 2094-2196)
+# @ 868135ae
+[[table]]
+pob = "ReqStrItem"
+closed = true
+
+[[table]]
+pob = "ReqDexItem"
+closed = true
+
+[[table]]
+pob = "ReqIntItem"
+closed = true
