@@ -47,7 +47,7 @@ local function upvalue(f, name)
 	end
 end
 
--- Behaviour reference: Modules/ModParser.lua parseMod, scan, the returned cached parser @ 0ed218c5
+-- Behaviour reference: Modules/ModParser.lua parseMod, scan, the returned cached parser @ 868135ae
 local parse_line = modLib.parseMod
 local cache = modLib.parseModCache
 local parse_index, parse_mod = upvalue(parse_line, "parseMod")
@@ -176,7 +176,7 @@ end
 
 -- Tree: re-run ProcessStats on every node and option, in id and option-key order, recording each
 -- line it hands the parser. The results are the ones PoB computed at load.
--- Behaviour reference: Classes/PassiveTree.lua PassiveTreeClass:ProcessStats, ProcessNode @ 0ed218c5
+-- Behaviour reference: Classes/PassiveTree.lua PassiveTreeClass:ProcessStats, ProcessNode @ 868135ae
 local tree = latest.tree
 modLib.parseMod = function(line, ...)
 	add(line, "tree")
@@ -194,7 +194,7 @@ end
 modLib.parseMod = parse_line
 
 -- Fixtures: each line as ConfigTab feeds it to the parser, blank lines left out.
--- Behaviour reference: Classes/ConfigTab.lua ConfigTabClass:BuildModList (custom modifiers) @ 0ed218c5
+-- Behaviour reference: Classes/ConfigTab.lua ConfigTabClass:BuildModList (custom modifiers) @ 868135ae
 local staged = assert(io.open(assert(staged_path, "usage: gen_l1.lua /in/L4.jsonl"), "rb"))
 local fixtures = 0
 for text in staged:lines() do
