@@ -250,7 +250,7 @@ impl GameData {
 }
 
 /// Places a record problem in record `record` (one-based) of `file`.
-fn in_record(file: FileName, record: usize) -> impl FnOnce(Problem) -> Error {
+pub(crate) fn in_record(file: FileName, record: usize) -> impl FnOnce(Problem) -> Error {
     move |Problem { path, problem }| Error::Record {
         file,
         record,
@@ -260,7 +260,7 @@ fn in_record(file: FileName, record: usize) -> impl FnOnce(Problem) -> Error {
 }
 
 /// The records of `name`, after its bytes match the manifest's sha256 and record count.
-fn records<'a>(
+pub(crate) fn records<'a>(
     manifest: &Manifest,
     name: FileName,
     file: &impl Fn(&str) -> Option<&'a [u8]>,
