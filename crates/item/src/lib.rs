@@ -24,6 +24,11 @@ mod model;
 mod modline;
 #[allow(
     dead_code,
+    reason = "the reader's line handling and `parse`, which land next, use the reader state"
+)]
+mod parse;
+#[allow(
+    dead_code,
     reason = "the item reader, which lands with `parse`, reads lines with these"
 )]
 mod text;
