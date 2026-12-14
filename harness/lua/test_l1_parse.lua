@@ -177,6 +177,13 @@ check("equal-length patterns that end together are a full overlap, others a patl
 	table.concat(kinds, "; ") == 'patlen "a2 b" ^a%d+ b|^a(%d+); full "2 x" ^(%d+) x|^(%w+) x',
 	table.concat(kinds, "; "))
 check("a pattern the search cannot read is counted", unsupported == 1)
+kinds = {}
+for i, o in ipairs(l1_synth.overlaps({ ["x.-x"] = 1, ["x%ax"] = 2 })) do
+	kinds[i] = format("%s %q", o.kind, o.text)
+end
+check("a string both match wholly is a full overlap even where find ends them apart",
+	kinds[1] == 'full "xxx"' and ("xxx"):find("x.-x") == 1 and select(2, ("xxx"):find("x.-x")) == 2,
+	table.concat(kinds, "; "))
 check("a table without overlaps has none", #l1_synth.overlaps({ ["^ab"] = 1, ["^cd"] = 2 }) == 0)
 
 -- A trace of one order, its scans given by candidate lists, answering `list` and `extra`.
