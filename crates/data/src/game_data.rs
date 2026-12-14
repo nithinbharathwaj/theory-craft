@@ -11,6 +11,7 @@ use crate::manifest::{FileName, Manifest};
 use crate::node::{Node, NodeId};
 use crate::oracle::OracleModSource;
 use crate::read::{At, Problem};
+use crate::skill::{EmbeddedFunction, Gem, Skill, StatMapEntry};
 
 /// The game data of one PoB pin, loaded and checked against its manifest.
 #[derive(Clone, Debug)]
@@ -29,6 +30,10 @@ pub struct GameData {
     rares: Box<[RareTemplate]>,
     item_mods: Box<[ItemMod]>,
     runes: Box<[Rune]>,
+    skills: Box<[Skill]>,
+    gems: Box<[Gem]>,
+    skill_stat_map: Box<[StatMapEntry]>,
+    functions: Box<[EmbeddedFunction]>,
 }
 
 impl GameData {
@@ -73,6 +78,11 @@ impl GameData {
         let rares: Box<[RareTemplate]> = identities(&manifest, FileName::Rares, &file)?;
         let item_mods: Box<[ItemMod]> = identities(&manifest, FileName::ItemMods, &file)?;
         let runes: Box<[Rune]> = identities(&manifest, FileName::Runes, &file)?;
+        let skills: Box<[Skill]> = identities(&manifest, FileName::Skills, &file)?;
+        let gems: Box<[Gem]> = identities(&manifest, FileName::Gems, &file)?;
+        let skill_stat_map: Box<[StatMapEntry]> =
+            identities(&manifest, FileName::SkillStatMap, &file)?;
+        let functions: Box<[EmbeddedFunction]> = identities(&manifest, FileName::Functions, &file)?;
         let listed = manifest.counts;
         let counts = [
             (Counted::Classes, classes.len(), listed.classes),
@@ -82,6 +92,14 @@ impl GameData {
             (Counted::Rares, rares.len(), listed.rares),
             (Counted::ItemMods, item_mods.len(), listed.item_mods),
             (Counted::Runes, runes.len(), listed.runes),
+            (Counted::Skills, skills.len(), listed.skills),
+            (Counted::Gems, gems.len(), listed.gems),
+            (
+                Counted::SkillStatMap,
+                skill_stat_map.len(),
+                listed.skill_stat_map,
+            ),
+            (Counted::Functions, functions.len(), listed.functions),
         ];
         for (counted, found, listed) in counts {
             if found != listed {
@@ -107,6 +125,10 @@ impl GameData {
             rares,
             item_mods,
             runes,
+            skills,
+            gems,
+            skill_stat_map,
+            functions,
         })
     }
 
@@ -199,6 +221,31 @@ impl GameData {
     #[must_use]
     pub fn runes(&self) -> &[Rune] {
         &self.runes
+    }
+
+    /// Every skill, ascending by id.
+    #[must_use]
+    pub fn skills(&self) -> &[Skill] {
+        &self.skills
+    }
+
+    /// Every gem, ascending by id.
+    #[must_use]
+    pub fn gems(&self) -> &[Gem] {
+        &self.gems
+    }
+
+    /// Every stat of the skill stat map, ascending by stat.
+    #[must_use]
+    pub fn skill_stat_map(&self) -> &[StatMapEntry] {
+        &self.skill_stat_map
+    }
+
+    /// Every function the data embeds, ascending by key: each needs an implementation in the
+    /// engine (ADR-0002 §4).
+    #[must_use]
+    pub fn functions(&self) -> &[EmbeddedFunction] {
+        &self.functions
     }
 }
 
@@ -373,6 +420,22 @@ mod tests {
                     FileName::Runes,
                     r#"{"name":"Iron Rune","slots":{"armour":{"type":"Rune"}}}"#,
                 ),
+                (
+                    FileName::Skills,
+                    r#"{"id":"ArcPlayer","name":"Arc","preDamageFunc":{"$fn":"Data/A.lua:3","key":"skill:ArcPlayer/preDamageFunc"}}"#,
+                ),
+                (
+                    FileName::Gems,
+                    r#"{"grantedEffectId":"ArcPlayer","id":"Metadata/Arc","name":"Arc"}"#,
+                ),
+                (
+                    FileName::SkillStatMap,
+                    r#"{"map":{"div":1000},"stat":"base_duration"}"#,
+                ),
+                (
+                    FileName::Functions,
+                    r#"{"key":"skill:ArcPlayer/preDamageFunc","site":"Data/A.lua:3"}"#,
+                ),
             ]);
             Self {
                 files: files
@@ -387,6 +450,10 @@ mod tests {
                     rares: 1,
                     item_mods: 2,
                     runes: 1,
+                    skills: 1,
+                    gems: 1,
+                    skill_stat_map: 1,
+                    functions: 1,
                 },
             }
         }
@@ -483,6 +550,10 @@ mod tests {
         let mods: Vec<&str> = data.item_mods().iter().map(|m| &*m.id).collect();
         assert_eq!(mods, ["Strength1", "Strength2"]);
         assert_eq!(&*data.runes()[0].name, "Iron Rune");
+        assert_eq!(&*data.skills()[0].id, "ArcPlayer");
+        assert_eq!(&*data.gems()[0].granted_effect, "ArcPlayer");
+        assert_eq!(&*data.skill_stat_map()[0].stat, "base_duration");
+        assert_eq!(&*data.functions()[0].key, "skill:ArcPlayer/preDamageFunc");
         for (table, name) in tables {
             assert_eq!(
                 table,
@@ -662,6 +733,20 @@ mod tests {
                     counted: Counted::ItemMods,
                     found: 2,
                     listed: 3
+                }
+            ),
+            "{err}"
+        );
+        fixture.counts.item_mods = 2;
+        fixture.counts.functions = 0;
+        let err = fixture.load().unwrap_err();
+        assert!(
+            matches!(
+                err,
+                Error::Count {
+                    counted: Counted::Functions,
+                    found: 1,
+                    listed: 0
                 }
             ),
             "{err}"
