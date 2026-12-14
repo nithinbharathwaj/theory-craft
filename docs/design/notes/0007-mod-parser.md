@@ -74,30 +74,33 @@ are unchanged.
 It reaches `parseMod` and `scan` through `debug.getupvalue`, as `gen_l1.lua` does, and writes,
 canon nested form, under `.cache/harness/dump_parser/`:
 
-1. **One file per table**, `parser/<table>.jsonl`, one record `{"key": …, "value": …}` per entry,
-   ascending by key bytes, for: `formList`, `modNameList`, `modFlagList`, `preFlagList`,
-   `modTagList`, `specialModList`, `preSkillNameList`, `skillNameList`, `suffixTypes`, `penTypes`,
-   `costTypes`, `baseCostTypes`, `flagTypes`, `jewelFuncList`, `regenTypes`, `degenTypes`,
-   `dmgTypes`, `statusToEffectMap`, `unsupportedModList`. Keys are the tables' final keys (after
-   the `^…$` wrap and the gem loops). A function value is the marker
-   `{"$fn":"Modules/ModParser.lua:<linedefined>","key":"parser:<table>/<key>"}`, the key encoded
-   by crosscheck §3.2. `jewelFuncList` values keep `type` and mark `func` the same way.
+1. **`patterns.jsonl`**, one record `{"list": …, "pattern": …, "value": …}` per entry,
+   ascending by list name and then pattern bytes, for: `formList`, `modNameList`, `modFlagList`,
+   `preFlagList`, `modTagList`, `specialModList`, `preSkillNameList`, `skillNameList`,
+   `suffixTypes`, `penTypes`, `costTypes`, `baseCostTypes`, `flagTypes`, `jewelFuncList`,
+   `regenTypes`, `degenTypes`, `dmgTypes`, `statusToEffectMap`, `unsupportedModList`. Patterns
+   are the tables' final keys (after the `^…$` wrap and the gem loops). A function value is the
+   marker
+   `{"$fn":"Modules/ModParser.lua:<linedefined>","key":"parser:<list>/<pattern>[/<path>]"}`, the
+   path naming a function nested in the value (`jewelFuncList`'s `func`). No pattern contains `/`
+   at the pin; datagen rejects one that does, so keys stay unambiguous.
 2. **Function records** joining M2-26's functions file, each with its **upvalues**: a string,
    number or boolean upvalue as `{"name": …, "value": …}`, a table or function upvalue as
    `{"name": …}` only (for example `skillName = "Fireball"`, then `mod`).
-3. **`parser/locals.json`**: every table upvalue of a dumped function that is not itself a dumped
+3. **`locals.json`**: every table upvalue of a dumped function that is not itself a dumped
    table, by name (`gemIdLookup`, `triggeredGemIdLookup`, `conquerorList`, …). A local that cannot
    be encoded fails the dump.
 4. **Counts** per table in the dump manifest (`specialModList` 2,542 at the pin).
 
-Datagen (M2-05) checks keys ascend without repeats, every `$fn` key names its own table and key,
-every site is in `Modules/ModParser.lua`, and the static values decode into the §3.2 types; it
-writes `data/pob-<sha8>/parser/<table>.<sha256-16>.jsonl` and `parser/locals`, and lists them in
-the manifest. The fragment decoder fails closed on any key outside the ones `parseMod` reads
-(`flags`, `keywordFlags`, `tag`, `tagList`, per-mod `[i].tag`/`[i].tagList`, `modSuffix`,
-`addToAura`, `onlyAddToBanners`, `newAura`, `newAuraOnlyAllies`, `addToMinion`, `playerTag`,
-`addToMinionTag`, `playerTagList`, `addToSkill`, `applyToEnemy`, `actorEnemy`) and an explicit
-list of inert keys, so a pin bump that adds a key is reviewed.
+Datagen (M2-05) checks entries ascend without repeats, every `$fn` key names its own list,
+pattern and path, every site is in `Modules/ModParser.lua`, and the static values decode into the
+§3.2 types; it writes the patterns and locals files to `data/pob-<sha8>/` under content-addressed
+names and lists them, with per-list counts, in the manifest. The fragment decoder fails closed on
+any key outside the ones `parseMod` reads (`flags`, `keywordFlags`, `tag`, `tagList`, per-mod
+`[i].tag`/`[i].tagList`, `modSuffix`, `addToAura`, `onlyAddToBanners`, `newAura`,
+`newAuraOnlyAllies`, `addToMinion`, `playerTag`, `addToMinionTag`, `playerTagList`, `addToSkill`,
+`applyToEnemy`, `actorEnemy`) and an explicit list of inert keys, so a pin bump that adds a key is
+reviewed.
 
 ### 3.2 Types (`tc_data::parser`)
 
