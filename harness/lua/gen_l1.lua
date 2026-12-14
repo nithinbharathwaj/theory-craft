@@ -24,23 +24,23 @@
 -- ModCache included. `special_pattern` and `form` come from a parse with the line's cache entry
 -- set aside. A line whose parse ties gets `order_dependent` and every answer of its tie
 -- combinations as `tie_results`; one with more than 64 combinations is left out. Otherwise a
--- line whose uncached answer differs from its answer gets it as `uncached`.
+-- line whose uncached answer differs from its answer gets it as `uncached` (lib/l1_record.lua).
+-- The run fails unless a second, unpatched ModParser gives every untied line the same answer.
 
 -- Read before boot: PoB's launch code replaces the global `arg`.
 local staged_path = arg[1]
 
 require("boot")
 local canon = require("lib.canon")
-local doc = require("lib.doc")
 local emit = require("lib.emit")
 local l1_parse = require("lib.l1_parse")
+local l1_record = require("lib.l1_record")
 local latest = require("lib.latest_tree")
 local pob_value = require("lib.pob_value")
 local sha2 = require("sha2")
 
 local format = string.format
-local leaf, object = doc.leaf, doc.object
-local plain, sorted_keys = pob_value.plain, pob_value.sorted_keys
+local sorted_keys = pob_value.sorted_keys
 
 local OUT = ".cache/harness/gen_l1/"
 -- Spec: crosscheck.md §8.3. Every origin a record may list, in the order it lists them.
@@ -153,15 +153,6 @@ for text in staged:lines() do
 end
 staged:close()
 
-local function encode_mods(list, key)
-	if list == nil then
-		return "null"
-	end
-	return doc.array(list, function(mod)
-		return canon.encode(plain(mod, key))
-	end)
-end
-
 local summary = {
 	origins = {}, outcomes = {}, forms = {}, special = 0, order_dependent = {}, cache_differs = {},
 	mutates_tables = {}, tie_excluded = 0,
@@ -170,67 +161,52 @@ local function count(t, key)
 	t[key] = (t[key] or 0) + 1
 end
 
--- One parse.jsonl line for `line`, or nil when it has too many tie combinations.
-local function record(line, origins)
-	local id = sha2.sha1(line)
-	local key = "l1:" .. id
-	local function answer(list, extra)
-		return object({ { "extra", leaf(extra) }, { "mods", encode_mods(list, key) } })
-	end
-	local list, extra = parse_line(line)
-	local probe = parser.uncached(line, answer)
-	if not probe then
-		summary.tie_excluded = summary.tie_excluded + 1
-		io.stderr:write(format("gen_l1: too many tie combinations in %q\n", line))
-		return nil
-	end
-	local own = answer(list, extra)
-	local fields = {
-		{ "extra", leaf(extra) },
-		{ "form", leaf(probe.form) },
-		{ "id", leaf(id) },
-		{ "line", leaf(line) },
-		{ "mods", encode_mods(list, key) },
-	}
-	local results, among = {}, false
-	for i, result in ipairs(probe.answers) do
-		results[i] = result.key
-		among = among or result.key == own
-	end
-	assert(among or not probe.tied, "gen_l1: the answer of a tied line is none of its tie results")
-	if probe.tied then
-		table.insert(summary.order_dependent, id)
-		fields[#fields + 1] = { "order_dependent", "true" }
-	end
-	local origin = {}
-	for _, name in ipairs(ORIGINS) do
-		if origins[name] then
-			origin[#origin + 1] = name
-			count(summary.origins, name)
-		end
-	end
-	fields[#fields + 1] = { "origin", canon.encode(origin) }
-	fields[#fields + 1] = { "special_pattern", leaf(probe.special) }
-	if probe.tied then
-		fields[#fields + 1] = { "tie_results", "[" .. table.concat(results, ",") .. "]" }
-	elseif results[1] ~= own then
-		table.insert(summary.cache_differs, id)
-		io.stderr:write(format("gen_l1: ModCache differs from the parser on %q\n", line))
-		fields[#fields + 1] = { "uncached", results[1] }
-	end
-	count(summary.outcomes, list == nil and "unmatched" or extra and "partial" or "parsed")
-	count(summary.forms, probe.form or "none")
-	summary.special = summary.special + (probe.special and 1 or 0)
-	return id, object(fields) .. "\n"
-end
+-- Unpatched PoB: a second ModParser with its own, empty cache, so every line is parsed by PoB's
+-- own scan. Every untied record must equal its answer: the recorded one for a line that is not
+-- a ModCache key, the uncached one for a key.
+-- Behaviour reference: Modules/ModTools.lua (modLib.parseMod) @ 868135ae
+local unpatched = LoadModule("Modules/ModParser")
+local mismatches = {}
 
 local records = {}
 for _, line in ipairs(sorted_keys(corpus)) do
-	local id, text = record(line, corpus[line])
-	if id then
-		records[#records + 1] = { id = id, text = text }
+	local origin = {}
+	for _, name in ipairs(ORIGINS) do
+		if corpus[line][name] then
+			origin[#origin + 1] = name
+		end
+	end
+	local r = l1_record.build(parser, line, origin)
+	if not r then
+		summary.tie_excluded = summary.tie_excluded + 1
+		io.stderr:write(format("gen_l1: too many tie combinations in %q\n", line))
+	else
+		local probe = r.probe
+		for _, name in ipairs(origin) do
+			count(summary.origins, name)
+		end
+		if probe.tied then
+			table.insert(summary.order_dependent, r.id)
+		else
+			if r.results[1] ~= r.own then
+				table.insert(summary.cache_differs, r.id)
+				io.stderr:write(format("gen_l1: ModCache differs from the parser on %q\n", line))
+			end
+			local want = parser.modcache[line] and r.results[1] or r.own
+			if r.answer(unpatched(line)) ~= want then
+				mismatches[#mismatches + 1] = line
+			end
+		end
+		count(summary.outcomes, r.list == nil and "unmatched" or r.extra and "partial" or "parsed")
+		count(summary.forms, probe.form or "none")
+		summary.special = summary.special + (probe.special and 1 or 0)
+		records[#records + 1] = { id = r.id, text = r.text }
 	end
 end
+for _, line in ipairs(mismatches) do
+	io.stderr:write(format("gen_l1: unpatched PoB answers differently on %q\n", line))
+end
+assert(#mismatches == 0, format("gen_l1: unpatched PoB differs on %d lines", #mismatches))
 table.sort(records, function(a, b)
 	return a.id < b.id
 end)
@@ -249,5 +225,6 @@ summary.records, summary.fixtures = #records, fixtures
 emit.file(OUT .. "parse.jsonl", table.concat(lines))
 emit.file(OUT .. "summary.json", canon.encode(summary) .. "\n")
 emit.finish()
-io.stderr:write(format("gen_l1: %d lines (%d special, %d tied, %d left out), from %d fixtures and tree %s\n",
-	#records, summary.special, #summary.order_dependent, summary.tie_excluded, fixtures, latest.version))
+io.stderr:write(format("gen_l1: %d lines (%d special, %d tied, %d left out), from %d fixtures and tree %s; "
+	.. "unpatched PoB agrees on all %d untied lines\n", #records, summary.special, #summary.order_dependent,
+	summary.tie_excluded, fixtures, latest.version, #records - #summary.order_dependent))

@@ -2,8 +2,10 @@
 -- `local l1_parse = require("lib.l1_parse")` after `require("boot")`. Requiring it creates no
 -- globals.
 --
--- `l1_parse.new()` loads a fresh copy of Modules/ModParser, with pristine tables, and its cache
--- preloaded from Data/ModCache.lua as Main:Init loads it, and returns a parser `p`:
+-- `l1_parse.new(prepare)` loads a fresh copy of Modules/ModParser, with pristine tables, and its
+-- cache preloaded from Data/ModCache.lua as Main:Init loads it, calls `prepare`, when given, with
+-- parseMod's tables by upvalue name before it snapshots them (tests use it to add entries), and
+-- returns a parser `p`:
 --   p.parse_line     PoB's cached parser (modLib.parseMod), made pure: after any line that
 --                    changed a parser table, the tables are restored and the line is listed in
 --                    p.mutated
@@ -159,7 +161,7 @@ local function first()
 	return 1
 end
 
-function l1_parse.new()
+function l1_parse.new(prepare)
 	-- Behaviour reference: Modules/ModTools.lua (modLib.parseMod) @ 868135ae
 	local cached, cache = LoadModule("Modules/ModParser")
 	-- Behaviour reference: Modules/Main.lua main:Init (Load mod cache) @ 868135ae
@@ -174,14 +176,18 @@ function l1_parse.new()
 	local scan_index = upvalue(parse_mod, "scan")
 	local _, special_list = upvalue(parse_mod, "specialModList")
 	local _, form_list = upvalue(parse_mod, "formList")
-	local roots = {}
+	local roots, named = {}, {}
 	for i = 1, math.huge do
 		local n, v = debug.getupvalue(parse_mod, i)
 		if n == nil then
 			break
 		elseif type(v) == "table" then
 			roots[#roots + 1] = v
+			named[n] = v
 		end
+	end
+	if prepare then
+		prepare(named)
 	end
 	local tables = snapshot(roots)
 

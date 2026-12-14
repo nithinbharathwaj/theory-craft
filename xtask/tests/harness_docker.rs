@@ -880,7 +880,7 @@ fn check_l2(lines: &Lines) -> Result<()> {
 /// parses fully, every L2 stat line is covered by L1, and both producers reproduce over three
 /// fresh containers.
 #[test]
-#[ignore = "needs Docker and `cargo xtask pob fetch`; takes about 7 minutes"]
+#[ignore = "needs Docker and `cargo xtask pob fetch`; takes about 10 minutes"]
 fn gen_l1_and_gen_l2_cover_the_tree_and_fixtures_and_reproduce() -> Result<()> {
     let (lines, summary) = gen_l1_records()?;
     check_sources_ties_and_cache(&lines, &summary)?;

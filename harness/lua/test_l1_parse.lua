@@ -9,6 +9,7 @@ require("boot")
 local canon = require("lib.canon")
 local emit = require("lib.emit")
 local l1_parse = require("lib.l1_parse")
+local l1_record = require("lib.l1_record")
 local pob_value = require("lib.pob_value")
 
 local format = string.format
@@ -117,6 +118,33 @@ probe, answer = only(rounded)
 check("the cached answer is ModCache's, the uncached one the parser's",
 	#probe.answers == 1 and answer.key ~= cached, cached)
 check("setting the cache entry aside restores it", encode(p.parse_line(rounded)) == cached)
+
+-- A full tie end to end: two whole-line specials of the same length, added before the snapshot.
+local TIE_D, TIE_W = "^zzq tie (%d)$", "^zzq tie (%w)$"
+local tied = l1_parse.new(function(tables)
+	tables.specialModList[TIE_D] = { modLib.createMod("Life", "BASE", 1) }
+	tables.specialModList[TIE_W] = { modLib.createMod("Mana", "BASE", 1) }
+end)
+local tie_line = "Zzq Tie 7"
+probe = assert(tied.uncached(tie_line, encode))
+check("a tied line is tied", probe.tied == true)
+check("a tied line has both answers in key order", #probe.answers == 2
+	and probe.answers[1].key < probe.answers[2].key
+	and probe.answers[1].list[1].name ~= probe.answers[2].list[1].name)
+check("the first combination names the lowest pattern", probe.special == TIE_D, tostring(probe.special))
+check("a tied line changes no table", next(tied.mutated) == nil)
+check("the parser answers choice 1", tied.parse_line(tie_line)[1].name == "Life")
+local r = assert(l1_record.build(tied, tie_line, { "fixture" }))
+local life, mana = r.answer({ modLib.createMod("Life", "BASE", 1) }), r.answer({ modLib.createMod("Mana", "BASE", 1) })
+check("a tied record is order dependent with both tie results",
+	r.text:find('"order_dependent":true,', 1, true) ~= nil
+	and r.text:find('"tie_results":[' .. life .. "," .. mana .. "]", 1, true) ~= nil
+	and r.text:find('"uncached"', 1, true) == nil, r.text)
+check("a tied record's answer is choice 1", r.own == life)
+r = assert(l1_record.build(tied, rounded, { "modcache" }))
+check("an untied record carries no tie results and its uncached answer",
+	r.text:find('"order_dependent"', 1, true) == nil and r.text:find('"tie_results"', 1, true) == nil
+	and r.text:find('"uncached":' .. r.results[1] .. "}", 1, true) ~= nil, r.text)
 
 -- Summary ---------------------------------------------------------------------------------------
 
