@@ -531,6 +531,16 @@ fn selftest_passes_every_busted_test() -> Result<()> {
 
 #[test]
 #[ignore = "needs Docker and `cargo xtask pob fetch`"]
+fn test_dump_parser_passes_every_case() -> Result<()> {
+    let dir = emitted("test_dump_parser", &[], &["result.json"])?;
+    let text = fs::read_to_string(dir.join("result.json"))?;
+    let value: Value = serde_json::from_str(&text)?;
+    assert_eq!(value["ok"], true, "{text}");
+    Ok(())
+}
+
+#[test]
+#[ignore = "needs Docker and `cargo xtask pob fetch`"]
 fn test_l0_passes_every_case() -> Result<()> {
     let dir = emitted("test_l0", &[], &["result.json"])?;
     let text = fs::read_to_string(dir.join("result.json"))?;
