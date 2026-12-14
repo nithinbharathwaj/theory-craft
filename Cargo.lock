@@ -1359,6 +1359,11 @@ dependencies = [
 [[package]]
 name = "tc-luapat"
 version = "0.0.0"
+dependencies = [
+ "tc-core",
+ "thiserror",
+ "wasm-bindgen-test",
+]
 
 [[package]]
 name = "tc-moddb"
