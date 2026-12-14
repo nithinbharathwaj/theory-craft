@@ -152,7 +152,10 @@ impl Reader {
 }
 
 /// A sequence: keys exactly `1..n`, every value read by `item`, and no nested mod.
-fn sequence<T>(table: &LuaTable, item: impl Fn(&ModValue) -> Option<T>) -> Option<Vec<T>> {
+pub(super) fn sequence<T>(
+    table: &LuaTable,
+    item: impl Fn(&ModValue) -> Option<T>,
+) -> Option<Vec<T>> {
     if table.nested_mod().is_some() {
         return None;
     }

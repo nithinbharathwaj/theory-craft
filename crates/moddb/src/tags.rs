@@ -190,8 +190,8 @@ trait Rule {
 /// The rule for a tag's kind. A tag whose type no branch of `EvalMod`'s `elseif` chain names has
 /// none, so it leaves the value as it is: a type PoB does not know, which the model never confuses
 /// with a type in [`EVAL_MOD_TAG_TYPES`] (pinned by a test), or a deferred kind outside that
-/// list. A kind `EvalMod` handles that this crate does not evaluate yet (PLAN M2-06), typed or
-/// deferred, or a tag whose fields do not fit, is an error.
+/// list. A kind `EvalMod` handles that this crate does not evaluate yet (PLAN M2-06), or a tag
+/// whose fields do not fit, is an error.
 fn rule(kind: &TagKind) -> Result<Option<&dyn Rule>, Error> {
     Ok(Some(match kind {
         TagKind::Condition(tag) => tag,
@@ -210,7 +210,11 @@ fn rule(kind: &TagKind) -> Result<Option<&dyn Rule>, Error> {
         | TagKind::MonsterTag(_)
         | TagKind::BaseFlag(_)
         | TagKind::ModFlagOr(_)
-        | TagKind::KeywordFlagAnd(_) => {
+        | TagKind::KeywordFlagAnd(_)
+        | TagKind::Limit(_)
+        | TagKind::DistanceRamp(_)
+        | TagKind::SocketedIn(_)
+        | TagKind::ItemCondition(_) => {
             return Err(Error::UnknownTag {
                 problem: TagProblem::Deferred,
             });

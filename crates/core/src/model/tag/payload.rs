@@ -12,6 +12,8 @@
 
 use crate::model::tag::TagKind;
 use crate::model::tag::fields::{Misfit, Reader, Writer, required};
+use crate::model::tag::gear::{ItemConditionTag, SocketedInTag};
+use crate::model::tag::scale::{DistanceRampTag, LimitTag};
 use crate::model::tag::skill::{
     AnyOfTag, BaseFlagTag, GEM_TAG, KeywordFlagAndTag, MONSTER_TAG, ModFlagOrTag, SKILL_PART,
     SLOT_NAME, SkillIdTag, SkillNameTag, SkillTypeTag, index, index_value, name, name_value,
@@ -529,6 +531,12 @@ pub(super) fn decode(kind: &str, table: &LuaTable) -> Option<Result<TagKind, Mis
         "BaseFlag" => exact(table, BaseFlagTag::read).map(TagKind::BaseFlag),
         "ModFlagOr" => exact(table, ModFlagOrTag::read).map(TagKind::ModFlagOr),
         "KeywordFlagAnd" => exact(table, KeywordFlagAndTag::read).map(TagKind::KeywordFlagAnd),
+        "Limit" => exact(table, LimitTag::read).map(TagKind::Limit),
+        "DistanceRamp" => exact(table, DistanceRampTag::read).map(TagKind::DistanceRamp),
+        "SocketedIn" => exact(table, SocketedInTag::read).map(|t| TagKind::SocketedIn(Box::new(t))),
+        "ItemCondition" => {
+            exact(table, ItemConditionTag::read).map(|t| TagKind::ItemCondition(Box::new(t)))
+        }
         _ => return None,
     })
 }
@@ -553,6 +561,10 @@ pub(super) fn encode(kind: &TagKind) -> LuaTable {
         TagKind::BaseFlag(tag) => tag.write(),
         TagKind::ModFlagOr(tag) => tag.write(),
         TagKind::KeywordFlagAnd(tag) => tag.write(),
+        TagKind::Limit(tag) => tag.write(),
+        TagKind::DistanceRamp(tag) => tag.write(),
+        TagKind::SocketedIn(tag) => tag.write(),
+        TagKind::ItemCondition(tag) => tag.write(),
         TagKind::Unknown(raw) => raw.table.clone(),
     }
 }
