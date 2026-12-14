@@ -377,17 +377,7 @@ fn dump_parser_has_every_pattern_table() -> Result<()> {
     assert_eq!(u64::try_from(patterns.lines().count())?, entries);
     assert_eq!(patterns.matches(r#"{"$fn":"#).count(), 1678);
     let functions = read("functions.jsonl")?;
-    assert_eq!(functions.lines().count(), 1678);
-    for line in functions.lines() {
-        let record: Value = serde_json::from_str(line)?;
-        let digest = record["source_digest"]
-            .as_str()
-            .context("no source digest")?;
-        assert!(
-            digest.len() == 16 && digest.bytes().all(|b| b.is_ascii_hexdigit()),
-            "{line}"
-        );
-    }
+    check_parser_functions(&functions)?;
     let locals: Value = serde_json::from_str(&read("locals.json")?)?;
     let names: Vec<&String> = locals.as_object().context("no locals")?.keys().collect();
     assert_eq!(
@@ -406,6 +396,70 @@ fn dump_parser_has_every_pattern_table() -> Result<()> {
     emitted("dump_parser", &[], &PARSER_FILES)?;
     for (name, before) in PARSER_FILES.into_iter().zip(first) {
         assert!(read(name)? == before?, "{name} differs between two runs");
+    }
+    Ok(())
+}
+
+/// The parser dump's function records: 1,678 functions of the tables, 30 closures they capture
+/// (the jewelOtherFuncs entries each radius jewel function wraps), distinct, with their
+/// arguments, and 20 helpers they share.
+fn check_parser_functions(functions: &str) -> Result<()> {
+    assert_eq!(functions.lines().count(), 1728);
+    let mut jewel_closures = std::collections::BTreeSet::new();
+    for line in functions.lines() {
+        let record: Value = serde_json::from_str(line)?;
+        let digest = record["source_digest"]
+            .as_str()
+            .context("no source digest")?;
+        assert!(
+            digest.len() == 16 && digest.bytes().all(|b| b.is_ascii_hexdigit()),
+            "{line}"
+        );
+        let key = record["key"].as_str().context("no key")?;
+        if key.ends_with("/func/upvalue:v") {
+            jewel_closures.insert((digest.to_owned(), record["upvalues"].to_string()));
+        }
+    }
+    assert_eq!(jewel_closures.len(), 30, "jewel closures are not distinct");
+    // The arguments of each wrapped getSimpleConv are in its closure's record, so an edit to one
+    // changes the dump.
+    let str_to_dex = "parser:jewelFuncList/strength from passives in radius is transformed to \
+                      dexterity/func/upvalue:v";
+    let record = functions
+        .lines()
+        .map(serde_json::from_str::<Value>)
+        .collect::<Result<Vec<_>, _>>()?
+        .into_iter()
+        .find(|record| record["key"] == str_to_dex)
+        .context("no Str to Dex closure")?;
+    let upvalue = |name: &str| {
+        record["upvalues"]
+            .as_array()
+            .and_then(|all| all.iter().find(|upvalue| upvalue["name"] == name))
+            .cloned()
+    };
+    assert_eq!(
+        upvalue("srcList").map(|u| u["value"].clone()),
+        Some(serde_json::json!(["Str"]))
+    );
+    assert_eq!(
+        upvalue("dst").map(|u| u["value"].clone()),
+        Some(serde_json::json!("Dex"))
+    );
+    assert_eq!(
+        upvalue("factor").map(|u| u["nil"].clone()),
+        Some(Value::Bool(true))
+    );
+    for helper in [
+        "local:extraSupport",
+        "local:explodeFunc",
+        "local:getThreshold",
+    ] {
+        let line = format!(r#"{{"key":"{helper}","#);
+        assert!(
+            functions.lines().any(|record| record.starts_with(&line)),
+            "{helper}"
+        );
     }
     Ok(())
 }
