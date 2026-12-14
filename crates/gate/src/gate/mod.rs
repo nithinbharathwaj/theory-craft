@@ -12,6 +12,7 @@ pub mod collect;
 pub mod corpus;
 pub mod evaluate;
 pub mod github;
+pub mod live;
 pub mod plan;
 pub mod probes;
 pub mod ratchet;
@@ -26,8 +27,8 @@ use std::path::Path;
 use anyhow::{Context, Result, bail};
 use tc_judge::driver::read_capped;
 
-const USAGE: &str = "usage: cargo xtask gate <plan | collect | evaluate | approve | selftest | score | scoreboard> \
-     --<flag> <value>...";
+const USAGE: &str = "usage: cargo xtask gate <plan | collect | evaluate | approve | selftest | score \
+     | scoreboard | live-report> --<flag> <value>...";
 
 /// Runs the gate subcommand named by `args[0]` with the flags that follow.
 pub fn run(root: &Path, args: &[&str]) -> Result<()> {
@@ -39,6 +40,7 @@ pub fn run(root: &Path, args: &[&str]) -> Result<()> {
         ["selftest", flags @ ..] => probes::run(root, flags),
         ["score", flags @ ..] => scoreboard::run_score(root, flags),
         ["scoreboard", flags @ ..] => scoreboard::run_append(flags),
+        ["live-report", flags @ ..] => live::run(root, flags),
         _ => bail!("{USAGE}"),
     }
 }

@@ -35,6 +35,22 @@ const SCOREBOARD_PERMISSIONS: &[(&str, &str)] = &[
 const MAIN_ONLY: &str = "${{ github.ref == 'refs/heads/main' }}";
 const SCOREBOARD_ENVIRONMENT: &str = "scoreboard";
 
+const LIVE: &str = "crosscheck-live.yml";
+
+/// Live mode's triggers, exactly: nightly and by hand, never a pull request.
+const LIVE_TRIGGERS: &[&str] = SCOREBOARD_TRIGGERS;
+
+/// Live mode's jobs, exactly, and the exact permissions of each: the job that runs the oracle
+/// holds none, and only the reporting job may write, to issues.
+const LIVE_PERMISSIONS: &[(&str, &str)] = &[
+    ("live", "{}"),
+    ("report", "contents: read\nissues: write\n"),
+];
+
+/// The condition of live mode's `report` job: after the `live` job whatever its outcome, and on
+/// `main` only.
+const LIVE_REPORT_IF: &str = "${{ always() && github.ref == 'refs/heads/main' }}";
+
 const PAGES: &str = "pages.yml";
 
 /// The Pages deploy's exact `on:`: pushes to `main` and by hand, never a pull request.
@@ -254,6 +270,16 @@ enum Violation {
     /// The scoreboard's `append` job does not run only on `main`, in the
     /// [`SCOREBOARD_ENVIRONMENT`].
     ScoreboardNotMainOnly,
+    /// Live mode's `on:` is not exactly [`LIVE_TRIGGERS`], or its workflow-level `permissions`
+    /// is not `{}`.
+    LiveSettings,
+    /// A live-mode job is missing or unlisted, or its permissions are not exactly its
+    /// [`LIVE_PERMISSIONS`] entry.
+    LivePermissions(String),
+    /// Live mode's `live` job reads a secret or the workflow token.
+    LiveCredentials,
+    /// Live mode's `report` job's condition is not exactly [`LIVE_REPORT_IF`].
+    LiveReportNotMainOnly,
     /// The Pages deploy's `on:` is not exactly [`PAGES_TRIGGERS`].
     PagesTriggers,
     /// A Pages job is missing or unlisted, or its permissions are not exactly its
@@ -727,6 +753,9 @@ fn lint(file: &str, doc: &Yaml) -> Vec<Violation> {
     if file == SCOREBOARD {
         lint_scoreboard(doc, &mut out);
     }
+    if file == LIVE {
+        lint_live(doc, &mut out);
+    }
     if file == PAGES {
         lint_pages(doc, &mut out);
     }
@@ -795,6 +824,36 @@ fn lint_scoreboard(doc: &Yaml, out: &mut Vec<Violation>) {
         || append["environment"].as_str() != Some(SCOREBOARD_ENVIRONMENT)
     {
         out.push(Violation::ScoreboardNotMainOnly);
+    }
+}
+
+/// The live workflow's own rules: its triggers, no workflow-level permissions, exactly its two
+/// jobs with their permissions, no credential in `live`, and `report` on `main` only.
+fn lint_live(doc: &Yaml, out: &mut Vec<Violation>) {
+    let mut on = triggers(doc);
+    on.sort_unstable();
+    if on != LIVE_TRIGGERS || has_permissions(&doc["permissions"]) {
+        out.push(Violation::LiveSettings);
+    }
+    for (job, permissions) in LIVE_PERMISSIONS {
+        if !exactly(&doc["jobs"][*job]["permissions"], permissions) {
+            out.push(Violation::LivePermissions((*job).to_owned()));
+        }
+    }
+    for (name, _) in entries(&doc["jobs"]) {
+        if !LIVE_PERMISSIONS.iter().any(|(job, _)| *job == name) {
+            out.push(Violation::LivePermissions(name.to_owned()));
+        }
+    }
+    let live = &doc["jobs"]["live"];
+    if mentions(live, "secrets.")
+        || mentions(live, "github.token")
+        || !live["secrets"].is_badvalue()
+    {
+        out.push(Violation::LiveCredentials);
+    }
+    if doc["jobs"]["report"]["if"].as_str() != Some(LIVE_REPORT_IF) {
+        out.push(Violation::LiveReportNotMainOnly);
     }
 }
 
@@ -916,7 +975,7 @@ fn unpinned(doc: &Yaml) -> Vec<Violation> {
 #[test]
 fn every_workflow_passes_the_lint() {
     let files = workflow_files();
-    for required in [GATE, APPROVE, SCOREBOARD, PAGES] {
+    for required in [GATE, APPROVE, SCOREBOARD, LIVE, PAGES] {
         assert!(files.contains(&required.to_owned()), "{files:?}");
     }
     for file in files {
@@ -1743,6 +1802,85 @@ fn lint_pins_the_scoreboard_triggers_permissions_and_main_only_append() {
             vec![Violation::ScoreboardNotMainOnly],
         ),
     ]);
+}
+
+#[test]
+fn lint_pins_live_mode_triggers_permissions_credentials_and_main_only_report() {
+    let fetch = "      - run: cargo xtask pob fetch\n";
+    let with_env = |env: &str| format!("{fetch}        env:\n          {env}\n");
+    let cases = [
+        (
+            "pull_request trigger",
+            planted(
+                LIVE,
+                "  workflow_dispatch:\n",
+                "  workflow_dispatch:\n  pull_request:\n",
+            ),
+            vec![
+                Violation::LiveSettings,
+                Violation::ThreadWriteOnPrTrigger(name("report")),
+            ],
+        ),
+        (
+            "workflow permissions",
+            planted(
+                LIVE,
+                "\npermissions: {}\n",
+                "\npermissions:\n  contents: read\n",
+            ),
+            vec![Violation::LiveSettings],
+        ),
+        (
+            "live with a token scope",
+            planted_in(
+                LIVE,
+                "live",
+                "    permissions: {}\n",
+                "    permissions:\n      contents: read\n",
+            ),
+            vec![Violation::LivePermissions(name("live"))],
+        ),
+        (
+            "report writing contents",
+            planted_in(
+                LIVE,
+                "report",
+                "      contents: read\n",
+                "      contents: write\n",
+            ),
+            vec![Violation::LivePermissions(name("report"))],
+        ),
+        (
+            "an extra job",
+            planted(
+                LIVE,
+                "\n  report:\n",
+                "\n  extra:\n    runs-on: ubuntu-24.04\n    permissions: {}\n\n  report:\n",
+            ),
+            vec![Violation::LivePermissions(name("extra"))],
+        ),
+        (
+            "live reading the token",
+            planted_in(LIVE, "live", fetch, &with_env("T: ${{ github.token }}")),
+            vec![Violation::LiveCredentials],
+        ),
+        (
+            "live reading a secret",
+            planted_in(LIVE, "live", fetch, &with_env("T: ${{ secrets.T }}")),
+            vec![Violation::LiveCredentials],
+        ),
+        (
+            "report off main",
+            planted_in(
+                LIVE,
+                "report",
+                "    if: ${{ always() && github.ref == 'refs/heads/main' }}\n",
+                "    if: ${{ always() }}\n",
+            ),
+            vec![Violation::LiveReportNotMainOnly],
+        ),
+    ];
+    assert_found(&cases);
 }
 
 #[test]
