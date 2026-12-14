@@ -10,7 +10,10 @@
     "counts": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["nodes", "classes", "bases", "uniques", "rares", "item_mods", "runes"],
+      "required": [
+        "nodes", "classes", "bases", "uniques", "rares", "item_mods", "runes",
+        "skills", "gems", "skill_stat_map", "functions"
+      ],
       "properties": {
         "nodes": { "type": "integer", "minimum": 1 },
         "classes": { "type": "integer", "minimum": 1 },
@@ -18,7 +21,11 @@
         "uniques": { "type": "integer", "minimum": 1 },
         "rares": { "type": "integer", "minimum": 1 },
         "item_mods": { "type": "integer", "minimum": 1 },
-        "runes": { "type": "integer", "minimum": 1 }
+        "runes": { "type": "integer", "minimum": 1 },
+        "skills": { "type": "integer", "minimum": 1 },
+        "gems": { "type": "integer", "minimum": 1 },
+        "skill_stat_map": { "type": "integer", "minimum": 1 },
+        "functions": { "type": "integer", "minimum": 0 }
       }
     },
     "files": {
