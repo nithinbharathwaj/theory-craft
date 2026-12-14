@@ -23,7 +23,8 @@ fn pattern() -> impl Strategy<Value = Vec<u8>> {
     let tokens = select(vec![
         "a", "b", "x", "%a", "%d", "%%", "%(", "%.", "%q", ".", "[ab]", "[^a]", "[%a(]", "(", ")",
         "()", "%1", "%2", "%0", "%b()", "%f[a]", "%f[^a]", "^", "$", "*", "+", "-", "?", "%", "[",
-        "%f", "%b", "]", "\0",
+        "%f", "%b", "]", "\0", "[]]", "[^]a]", "[a-]", "[a-c]", "[%a-]", "%bab", "%f[]a]", "%z",
+        "%e",
     ]);
     vec(tokens, 0..12).prop_map(|tokens| tokens.concat().into_bytes())
 }

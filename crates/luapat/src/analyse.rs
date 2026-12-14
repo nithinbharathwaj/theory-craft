@@ -163,7 +163,7 @@ mod tests {
     use tc_core::RequestBudget;
 
     use super::*;
-    use crate::{LuaPatterns, PatternMatcher};
+    use crate::{Found, LuaPatterns, PatternMatcher};
 
     fn literal(pattern: &str) -> Result<String, PatError> {
         let analysis = analyse(pattern.as_bytes(), Search::Pattern)?;
@@ -215,7 +215,6 @@ mod tests {
 
     #[test]
     fn analyse_malformed_pattern_returns_the_error_find_would_raise() {
-        let too_many = "()".repeat(MAX_CAPTURES + 1);
         let cases = [
             ("a.%", PatError::EndsWithEscape),
             ("a.[b", PatError::MissingBracket),
@@ -228,7 +227,6 @@ mod tests {
             ("a.)", PatError::InvalidPatternCapture),
             ("(a", PatError::UnfinishedCapture),
             ("(a$", PatError::UnfinishedCapture),
-            (&too_many, PatError::TooManyCaptures),
         ];
         for (pattern, want) in cases {
             assert_eq!(literal(pattern), Err(want), "{pattern:?}");
@@ -237,30 +235,65 @@ mod tests {
 
     #[test]
     fn analyse_well_formed_captures_and_references_are_accepted() {
-        let most = "()".repeat(MAX_CAPTURES);
-        for pattern in ["()%1", "(a(b)%2)%1", "[%]]+", "%b)(", most.as_str()] {
+        for pattern in ["()%1", "(a(b)%2)%1", "[%]]+", "%b)("] {
             assert!(literal(pattern).is_ok(), "{pattern:?}");
         }
     }
 
+    fn find(pattern: &str, subject: &str) -> Result<Option<Found>, PatError> {
+        let budget = &mut RequestBudget::default();
+        LuaPatterns.find(
+            subject.as_bytes(),
+            pattern.as_bytes(),
+            0,
+            Search::Pattern,
+            budget,
+        )
+    }
+
+    /// `n` items alternating `a` and `b` under `quantifier`, and the subject each matches once.
+    fn quantified_chain(quantifier: &str, n: usize) -> (String, String) {
+        let letters = || ["a", "b"].into_iter().cycle().take(n);
+        let pattern = letters()
+            .map(|letter| format!("{letter}{quantifier}"))
+            .collect();
+        (pattern, letters().collect())
+    }
+
     #[test]
     fn analyse_depth_bound_at_the_limit_accepts_and_one_more_is_too_complex() {
-        let find = |pattern: &str, subject: &str| {
-            let budget = &mut RequestBudget::default();
-            LuaPatterns.find(
-                subject.as_bytes(),
-                pattern.as_bytes(),
-                0,
-                Search::Pattern,
-                budget,
-            )
-        };
+        for (quantifier, want) in [("*", ""), ("-", ""), ("?", ""), ("+", "a")] {
+            let (deepest, subject) = quantified_chain(quantifier, MAX_DEPTH - 1);
+            assert_eq!(literal(&deepest), Ok(want.to_owned()), "{deepest}");
+            assert!(find(&deepest, &subject).unwrap().is_some(), "{deepest}");
+            let (too_deep, subject) = quantified_chain(quantifier, MAX_DEPTH);
+            assert_eq!(literal(&too_deep), Err(PatError::TooComplex), "{too_deep}");
+            assert_eq!(
+                find(&too_deep, &subject),
+                Err(PatError::TooComplex),
+                "{too_deep}"
+            );
+        }
+        let captured = |n| format!("{}({})", "()".repeat(MAX_CAPTURES - 1), "a?".repeat(n));
         let subject = "a".repeat(MAX_DEPTH);
-        let deepest = format!("({})", "a?".repeat(MAX_DEPTH - 3));
+        let deepest = captured(MAX_DEPTH - MAX_CAPTURES - 2);
         assert_eq!(literal(&deepest), Ok(String::new()));
         assert!(find(&deepest, &subject).unwrap().is_some());
-        let too_deep = format!("({})", "a?".repeat(MAX_DEPTH - 2));
+        let too_deep = captured(MAX_DEPTH - MAX_CAPTURES - 1);
         assert_eq!(literal(&too_deep), Err(PatError::TooComplex));
         assert_eq!(find(&too_deep, &subject), Err(PatError::TooComplex));
+    }
+
+    #[test]
+    fn analyse_capture_count_at_the_limit_accepts_and_one_more_is_too_many() {
+        let most = "()".repeat(MAX_CAPTURES);
+        assert_eq!(literal(&most), Ok(String::new()));
+        assert_eq!(
+            find(&most, "").unwrap().unwrap().captures.len(),
+            MAX_CAPTURES
+        );
+        let too_many = "()".repeat(MAX_CAPTURES + 1);
+        assert_eq!(literal(&too_many), Err(PatError::TooManyCaptures));
+        assert_eq!(find(&too_many, ""), Err(PatError::TooManyCaptures));
     }
 }
