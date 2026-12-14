@@ -1,9 +1,11 @@
-# Port: increased bonuses from the left ring apply to the sum of its matching lines.
-# Control: empty-witch-l50.
+# Port: a ring with three rarity lines and increased bonuses from the left ring. The bonus is not
+# observable in the goldens: PoB computes /EffectiveLootRarityMod before it adds the ring's bonus
+# copies, and mods.json is the setup modDB, so both show the plain 3 x 16%. The port covers the
+# ring's item mods only. Control: empty-witch-l50.
 schema = "fixture-l4.v1"
 id = "port-itemmods-ring-rarity-bonus-witch-l50"
 description = "Level 50 Witch with increased bonuses from the left ring and a Ruby Ring with three rarity lines"
-mechanics = ["gear.ring_bonus"]
+mechanics = ["gear.item_mods"]
 attribution = "Path of Building Community (PoE2), MIT licence: spec/System/TestItemMods_spec.lua, \"aggregates matching ring item rarity lines before applying ring bonus effect\", at 868135ae"
 character = { class = "Witch", ascendancy = "", level = 50 }
 tree = { nodes = [] }
