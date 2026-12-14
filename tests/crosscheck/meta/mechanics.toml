@@ -513,6 +513,7 @@ cases = [
   { fixture = "port-defence-ward-rune-mana-regen-witch-l50", control = "empty-witch-l50" },
   { fixture = "port-itemmods-global-limit-sceptre-sorceress-l50", control = "empty-sorceress-l50" },
   { fixture = "port-itemmods-jarngreipr-melee-weapon-warrior-l50", control = "empty-warrior-l50" },
+  { fixture = "port-itemmods-ring-rarity-bonus-witch-l50", control = "empty-witch-l50" },
   { fixture = "port-itemmods-sacrosanctum-warrior-l90", control = "empty-warrior-l90" },
 ]
 
@@ -537,7 +538,6 @@ id = "gear.ring_bonus"
 description = "Increased bonuses gained from an equipped ring, applied to the sum of its matching lines"
 task = "M2-30"
 cases = [
-  { fixture = "port-itemmods-ring-rarity-bonus-witch-l50", control = "empty-witch-l50" },
   { fixture = "port-itemmods-ring-resist-bonus-witch-l50", control = "empty-witch-l50" },
 ]
 

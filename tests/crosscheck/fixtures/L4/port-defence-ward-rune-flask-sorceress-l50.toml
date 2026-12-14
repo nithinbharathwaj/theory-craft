@@ -1,5 +1,7 @@
-# Port: runeforged gloves whose rune applies life flask recovery to Runic Ward, and a life flask
-# (not activated). Control: empty-sorceress-l50.
+# Port: runeforged gloves whose rune applies life flask recovery to Runic Ward, and a life flask.
+# The test's WardRecovery = 0.15 x LifeRecovery assertion is not reproduced: the fixture schema
+# cannot activate a flask, so only the setup mod LifeFlaskRecoveryAppliesToWard is observable.
+# Control: empty-sorceress-l50.
 schema = "fixture-l4.v1"
 id = "port-defence-ward-rune-flask-sorceress-l50"
 description = "Level 50 Sorceress with Ball Lightning, Runeforged Stocky Mitts with a Warding Rune of Nourishment and a life flask"
