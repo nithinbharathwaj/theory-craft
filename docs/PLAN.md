@@ -918,7 +918,7 @@ M0-16 is independent.
   `empty-<class>-l1` in PoB, so ascendancy start nodes carry no stats. Lich and Abyssal Lich share
   start node 23710 but are separate ascendancies.
 
-### M1-31 · Tree variant nodes
+### M1-31 · Tree variant nodes · **Done** (#247–#253)
 
 - **Deps:** impl M1-17 and the `868135ae` pin (passive tree `1_0`); gate M1-21. **Size:** M, in
   five branches (design note 0006 §9).
@@ -938,8 +938,8 @@ M0-16 is independent.
   - Fixtures: `fixture-l4.v1` gains the optional `tree.variants`; the variant fixtures of note 0006
     §7 and `empty-duelist-l50`.
 - **Acceptance:** slice `M1-31` is 100% on its setup-mods records, and no other L4 record regresses.
-- **Status:** the design note (#247), build model (#248), fixture field (#249), data (#251) and
-  resolve (#252) are merged; the last branch adds the six fixtures, their goldens and slice `M1-31`.
+- **Status:** done: the design note (#247), build model (#248), fixture field (#249), data (#251),
+  resolve (#252) and the six fixtures with slice `M1-31` (#253). The slice is 100% against PoB.
 
 **Parallelism:**
 
