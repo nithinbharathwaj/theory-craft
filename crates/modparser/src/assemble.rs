@@ -13,18 +13,58 @@ use tc_data::{Fragment, Misc, TagSpec};
 use crate::line::LineBuf;
 use crate::pipeline::{Scanned, Stop, mod_bytes};
 
-/// What a form's value logic hands assembly: PoB's `modName`, `modType`, `modValue` and
-/// `modSuffix` after the form's branch.
+/// What a form's value logic hands assembly: PoB's `modName`, `modType`, `modValue`,
+/// `modSuffix` and `modExtraTags` after the form's branch.
 pub(crate) struct Formed<'r> {
     pub(crate) names: Cow<'r, OneOrList<ModName>>,
     /// The fields of the `modName` table, merged first; `None` when it is a string.
-    pub(crate) name_fragment: Option<&'r Fragment>,
-    pub(crate) kind: ModKind,
+    pub(crate) name_fragment: Option<Cow<'r, Fragment>>,
+    pub(crate) kinds: PerMod<ModKind>,
     /// `None` is a `nil` value, which no mod can hold.
-    pub(crate) value: Option<ModValue>,
+    pub(crate) values: PerMod<Option<ModValue>>,
     pub(crate) suffix: Option<&'r str>,
     /// `modExtraTags`, merged last.
     pub(crate) extra_tags: Option<Fragment>,
+    /// What `modFlag or { … }` gives when no flag phrase matched.
+    pub(crate) default_mod_flag: Option<Fragment>,
+}
+
+impl<'r> Formed<'r> {
+    /// Mods of `names`, all of `kind` and `value`, with nothing else.
+    pub(crate) fn new(
+        names: Cow<'r, OneOrList<ModName>>,
+        kind: ModKind,
+        value: Option<ModValue>,
+    ) -> Self {
+        Self {
+            names,
+            name_fragment: None,
+            kinds: PerMod::All(kind),
+            values: PerMod::All(value),
+            suffix: None,
+            extra_tags: None,
+            default_mod_flag: None,
+        }
+    }
+}
+
+/// A mod field PoB sets once for every mod, or as a table read by the mod's index.
+pub(crate) enum PerMod<T> {
+    /// The same for every mod.
+    All(T),
+    /// The `i`-th for the `i`-th mod.
+    Each(Vec<T>),
+}
+
+impl<T> PerMod<T> {
+    /// `type(t) == "table" and t[i] or t`; `None` where PoB falls back to the whole table,
+    /// which no mod field can hold.
+    fn at(&self, index: usize) -> Option<&T> {
+        match self {
+            Self::All(value) => Some(value),
+            Self::Each(values) => values.get(index),
+        }
+    }
 }
 
 /// The flags, tags and `misc` of every fragment of a line, merged in PoB's order.
@@ -92,9 +132,9 @@ pub(crate) fn assemble(
     budget: &mut RequestBudget,
 ) -> Result<ParseResult, Stop> {
     let fragments = [
-        formed.name_fragment,
+        formed.name_fragment.as_deref(),
         scanned.pre_flag,
-        scanned.mod_flag,
+        scanned.mod_flag.or(formed.default_mod_flag.as_ref()),
         scanned.mod_tag,
         scanned.mod_tag2,
         scanned.skill,
@@ -112,8 +152,8 @@ pub(crate) fn assemble(
     for (index, name) in names.iter().enumerate() {
         let modifier = Modifier {
             name: suffixed(name, suffix, budget)?,
-            kind: formed.kind,
-            value: formed.value.clone().ok_or(Stop::Unanswered)?,
+            kind: *formed.kinds.at(index).ok_or(Stop::Unanswered)?,
+            value: (formed.values.at(index).cloned().flatten()).ok_or(Stop::Unanswered)?,
             flags: merged.flags,
             keyword_flags: merged.keyword_flags,
             source: None,
