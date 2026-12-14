@@ -41,9 +41,14 @@ describe("readCharacter", () => {
   it("reads the class, no ascendancy and the level of each empty fixture", () => {
     const fixtures = emptyFixtures();
 
-    expect(fixtures).toHaveLength(24);
+    expect(fixtures).toHaveLength(25);
     expect(readCharacter({ id: "empty-witch-l50", golden: "empty-witch-l50" })).toEqual({
       className: "Witch",
+      ascendancyName: null,
+      level: 50,
+    });
+    expect(readCharacter({ id: "empty-duelist-l50", golden: "empty-duelist-l50" })).toEqual({
+      className: "Duelist",
       ascendancyName: null,
       level: 50,
     });
