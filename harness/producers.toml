@@ -143,3 +143,11 @@ kind = "container"
 script = "gen_luapat"
 outputs = [".cache/harness/gen_luapat/"]
 since = "M2-02"
+
+[[producer]]
+name = "gen_l3"
+kind = "container"
+script = "gen_l3"
+args = ["L4"]
+outputs = [".cache/harness/gen_l3/"]
+since = "M2-27"

@@ -1,0 +1,104 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "l3-items.v1: an item's text, the fields PoB parsed from it and its mod lines (docs/design/crosscheck.md §8.3)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["armourData", "id", "lines", "parsed", "raw", "weaponData"],
+  "$defs": {
+    "ids": { "type": ["array", "null"], "items": { "type": "integer", "minimum": 0 } },
+    "strings": { "type": ["array", "null"], "items": { "type": "string" } },
+    "count": { "type": ["integer", "null"], "minimum": 0 },
+    "affix": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["fractured", "modId", "range"],
+      "properties": {
+        "fractured": { "type": "boolean" },
+        "modId": { "type": "string" },
+        "range": {}
+      }
+    },
+    "line": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["bases", "extra", "flags", "groups", "line", "mods", "range", "section", "tags", "variants", "versions"],
+      "properties": {
+        "bases": { "$ref": "#/$defs/ids" },
+        "extra": { "type": ["string", "null"] },
+        "flags": { "type": "array", "items": { "type": "string" } },
+        "groups": { "$ref": "#/$defs/ids" },
+        "line": { "type": "string" },
+        "mods": { "type": ["array", "null"], "items": { "type": "object" } },
+        "range": {},
+        "section": { "enum": ["enchant", "rune", "classRequirement", "implicit", "explicit"] },
+        "tags": { "type": "array", "items": { "type": "string" } },
+        "variants": { "$ref": "#/$defs/ids" },
+        "versions": { "$ref": "#/$defs/ids" }
+      }
+    }
+  },
+  "properties": {
+    "id": { "type": "string", "pattern": "^(unique|rare):[^#]+(#[a-z0-9.]+)?$|^fixture:[a-z0-9][a-z0-9._-]*#[1-9][0-9]*$" },
+    "raw": { "type": "string" },
+    "armourData": { "type": ["object", "null"] },
+    "weaponData": { "type": ["object", "null"] },
+    "lines": { "type": "array", "items": { "$ref": "#/$defs/line" } },
+    "parsed": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "base", "baseList", "baseName", "classRestriction", "corrupted", "crafted", "desecrated",
+        "doubleCorrupted", "fractured", "itemLevel", "itemSocketCount", "jewelRadiusLabel",
+        "jewelSocketCount", "league", "limit", "mirrored", "mutated", "name", "namePrefix",
+        "nameSuffix", "prefixes", "quality", "rarity", "runes", "sanctified", "selectedBase",
+        "selectedVersion", "suffixes", "title", "variant", "variantAlt", "variantAlt2",
+        "variantAlt3", "variantAlt4", "variantAlt5", "variantGroupSelections", "variantList",
+        "versionList"
+      ],
+      "properties": {
+        "base": { "type": "string" },
+        "baseList": { "$ref": "#/$defs/strings" },
+        "baseName": { "type": "string" },
+        "classRestriction": { "type": ["string", "null"] },
+        "corrupted": { "type": "boolean" },
+        "crafted": { "type": "boolean" },
+        "desecrated": { "type": "boolean" },
+        "doubleCorrupted": { "type": "boolean" },
+        "fractured": { "type": "boolean" },
+        "itemLevel": { "type": ["number", "null"] },
+        "itemSocketCount": { "type": "integer", "minimum": 0 },
+        "jewelRadiusLabel": { "type": ["string", "null"] },
+        "jewelSocketCount": { "type": "integer", "minimum": 0 },
+        "league": { "type": ["string", "null"] },
+        "limit": { "type": ["number", "null"] },
+        "mirrored": { "type": "boolean" },
+        "mutated": { "type": "boolean" },
+        "name": { "type": "string" },
+        "namePrefix": { "type": "string" },
+        "nameSuffix": { "type": "string" },
+        "prefixes": { "type": "array", "items": { "$ref": "#/$defs/affix" } },
+        "quality": { "type": ["number", "null"] },
+        "rarity": { "type": "string" },
+        "runes": { "type": "array", "items": { "type": "string" } },
+        "sanctified": { "type": "boolean" },
+        "selectedBase": { "$ref": "#/$defs/count" },
+        "selectedVersion": { "$ref": "#/$defs/count" },
+        "suffixes": { "type": "array", "items": { "$ref": "#/$defs/affix" } },
+        "title": { "type": ["string", "null"] },
+        "variant": { "$ref": "#/$defs/count" },
+        "variantAlt": { "$ref": "#/$defs/count" },
+        "variantAlt2": { "$ref": "#/$defs/count" },
+        "variantAlt3": { "$ref": "#/$defs/count" },
+        "variantAlt4": { "$ref": "#/$defs/count" },
+        "variantAlt5": { "$ref": "#/$defs/count" },
+        "variantGroupSelections": {
+          "type": ["object", "null"],
+          "propertyNames": { "pattern": "^[0-9]+$" },
+          "additionalProperties": { "type": "integer", "minimum": 1 }
+        },
+        "variantList": { "$ref": "#/$defs/strings" },
+        "versionList": { "$ref": "#/$defs/strings" }
+      }
+    }
+  }
+}
