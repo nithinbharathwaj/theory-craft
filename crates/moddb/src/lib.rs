@@ -90,6 +90,7 @@
 #![deny(clippy::indexing_slicing)]
 
 pub mod calc;
+mod context;
 mod error;
 mod query;
 mod scale;
@@ -98,6 +99,7 @@ mod tags;
 mod value;
 mod world;
 
+pub use context::{CfgForm, Gem, SkillCfg};
 pub use error::{Error, Operation, TagProblem};
 pub use query::{Combined, KindFilter, ModLookup, QueryCfg, Tabulated};
 pub use scale::{Precision, Rounding};
