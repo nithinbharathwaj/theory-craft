@@ -1344,6 +1344,12 @@ dependencies = [
 [[package]]
 name = "tc-item"
 version = "0.0.0"
+dependencies = [
+ "serde_json",
+ "tc-core",
+ "tc-data",
+ "thiserror",
+]
 
 [[package]]
 name = "tc-judge"

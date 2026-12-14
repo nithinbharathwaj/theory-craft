@@ -1,0 +1,292 @@
+//! The parsed item: what an item's text says, before any mod line is parsed.
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::fmt;
+
+/// An item's rarity.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Rarity {
+    /// A normal item.
+    Normal,
+    /// A magic item.
+    Magic,
+    /// A rare item.
+    Rare,
+    /// A unique item, and the rarity of text that names none.
+    Unique,
+    /// A relic: a unique whose text mentions a foil.
+    Relic,
+}
+
+impl Rarity {
+    /// The rarity `word` names, as the text's `Rarity:` line spells it in any case.
+    #[must_use]
+    pub fn from_word(word: &str) -> Option<Self> {
+        [
+            Self::Normal,
+            Self::Magic,
+            Self::Rare,
+            Self::Unique,
+            Self::Relic,
+        ]
+        .into_iter()
+        .find(|rarity| rarity.name().eq_ignore_ascii_case(word))
+    }
+
+    /// PoB's name of the rarity, such as `UNIQUE`.
+    #[must_use]
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::Normal => "NORMAL",
+            Self::Magic => "MAGIC",
+            Self::Rare => "RARE",
+            Self::Unique => "UNIQUE",
+            Self::Relic => "RELIC",
+        }
+    }
+}
+
+impl fmt::Display for Rarity {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(self.name())
+    }
+}
+
+/// Which list of an item a mod line belongs to.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub enum Section {
+    /// An enchantment.
+    Enchant,
+    /// A rune's or soul core's mod.
+    Rune,
+    /// A `Requires Class` line.
+    ClassRequirement,
+    /// An implicit mod.
+    Implicit,
+    /// An explicit mod.
+    Explicit,
+}
+
+/// A marker a mod line carries, as `{crafted}` or a trailing ` (crafted)`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub enum LineFlag {
+    /// `bonded`: a rune's bonded mod.
+    Bonded,
+    /// `crafted`.
+    Crafted,
+    /// `custom`.
+    Custom,
+    /// `desecrated`.
+    Desecrated,
+    /// `disabled`: the line adds no mods.
+    Disabled,
+    /// `enchant`.
+    Enchant,
+    /// `fractured`.
+    Fractured,
+    /// `implicit`.
+    Implicit,
+    /// `mutated`.
+    Mutated,
+    /// `prefix`.
+    Prefix,
+    /// `rune`.
+    Rune,
+    /// `suffix`.
+    Suffix,
+    /// `unscalable`: quality and magnitude do not scale the line.
+    Unscalable,
+}
+
+impl LineFlag {
+    /// Every flag, in name order.
+    pub const ALL: [Self; 13] = [
+        Self::Bonded,
+        Self::Crafted,
+        Self::Custom,
+        Self::Desecrated,
+        Self::Disabled,
+        Self::Enchant,
+        Self::Fractured,
+        Self::Implicit,
+        Self::Mutated,
+        Self::Prefix,
+        Self::Rune,
+        Self::Suffix,
+        Self::Unscalable,
+    ];
+
+    /// The flag's name in item text, such as `crafted`.
+    #[must_use]
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::Bonded => "bonded",
+            Self::Crafted => "crafted",
+            Self::Custom => "custom",
+            Self::Desecrated => "desecrated",
+            Self::Disabled => "disabled",
+            Self::Enchant => "enchant",
+            Self::Fractured => "fractured",
+            Self::Implicit => "implicit",
+            Self::Mutated => "mutated",
+            Self::Prefix => "prefix",
+            Self::Rune => "rune",
+            Self::Suffix => "suffix",
+            Self::Unscalable => "unscalable",
+        }
+    }
+
+    /// The flag item text writes as `name`; `bonded` is never written, so it is not one.
+    #[must_use]
+    pub fn from_name(name: &str) -> Option<Self> {
+        Self::ALL
+            .into_iter()
+            .find(|flag| *flag != Self::Bonded && flag.name() == name)
+    }
+}
+
+/// A set of 1-based ids, such as the variants a mod line belongs to.
+pub type IdSet = BTreeSet<u32>;
+
+/// The selections a mod line is limited to: it applies only when each one it names is chosen.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct LineSelection {
+    /// `{variant:…}`: the variants.
+    pub variants: Option<IdSet>,
+    /// `{version:…}`: the versions.
+    pub versions: Option<IdSet>,
+    /// `{group:…}`: the variant groups.
+    pub groups: Option<IdSet>,
+    /// `{base:…}`: the base variants.
+    pub bases: Option<IdSet>,
+}
+
+/// One mod line of an item, its text not yet parsed into mods.
+#[derive(Clone, Debug, PartialEq)]
+pub struct ModLine {
+    /// The list the line belongs to.
+    pub section: Section,
+    /// The line, its markers removed.
+    pub text: Box<str>,
+    /// Where the line's rolls sit between their minimum (0) and maximum (1), if known.
+    pub range: Option<f64>,
+    /// The line's markers.
+    pub flags: BTreeSet<LineFlag>,
+    /// The mod tags of `{tags:…}`, in order.
+    pub tags: Vec<Box<str>>,
+    /// The selections the line is limited to.
+    pub selection: LineSelection,
+    /// Whether the item's selections include the line.
+    pub active: bool,
+}
+
+/// How far an affix's rolls sit between their minimum (0) and maximum (1).
+#[derive(Clone, Debug, PartialEq)]
+pub enum AffixRange {
+    /// One position for every roll.
+    All(f64),
+    /// One position per roll, in order.
+    PerRoll(Vec<f64>),
+}
+
+/// A crafted affix: a `Prefix:` or `Suffix:` line naming an item mod.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Affix {
+    /// The item mod's id, or `None` for an empty slot.
+    pub mod_id: Box<str>,
+    /// Where its rolls sit; an empty slot has none.
+    pub range: Option<AffixRange>,
+    /// Whether the affix is fractured.
+    pub fractured: bool,
+}
+
+/// The variant choices an item offers and the ones selected.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Variants {
+    /// The `Variant:` names, in order.
+    pub names: Vec<Box<str>>,
+    /// The selected variant, 1-based, when the item has variants.
+    pub selected: Option<u32>,
+    /// The selected alternate variants, for the slots the item enables.
+    pub alternates: [Option<u32>; 5],
+    /// The `Version:` names, in order.
+    pub versions: Vec<Box<str>>,
+    /// The selected version, 1-based, when the item has versions.
+    pub selected_version: Option<u32>,
+    /// The `Base Variant:` names, in order.
+    pub bases: Vec<Box<str>>,
+    /// The selected base variant, 1-based, when the item has base variants.
+    pub selected_base: Option<u32>,
+    /// The selected variant of each variant group, by group id.
+    pub groups: BTreeMap<u32, u32>,
+}
+
+/// Item-wide markers.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct ItemState {
+    /// `Corrupted` or `Twice Corrupted`.
+    pub corrupted: bool,
+    /// `Twice Corrupted`.
+    pub double_corrupted: bool,
+    /// `Mirrored`.
+    pub mirrored: bool,
+    /// `Sanctified`.
+    pub sanctified: bool,
+    /// A fractured mod line.
+    pub fractured: bool,
+    /// A desecrated affix or mod line.
+    pub desecrated: bool,
+    /// A mutated mod line.
+    pub mutated: bool,
+    /// `Crafted: true`: the affixes are listed as `Prefix:` and `Suffix:` lines.
+    pub crafted: bool,
+}
+
+/// An item, as its text describes it.
+#[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
+pub struct Item {
+    /// The rarity.
+    pub rarity: Rarity,
+    /// The display name: the title and base name of a rare or unique, else the name line.
+    pub name: Box<str>,
+    /// A rare's or unique's own name.
+    pub title: Option<Box<str>>,
+    /// The base's id.
+    pub base: Box<str>,
+    /// The base's name.
+    pub base_name: Box<str>,
+    /// What a magic item's name holds before its base name.
+    pub name_prefix: Box<str>,
+    /// What a magic item's name holds after its base name.
+    pub name_suffix: Box<str>,
+    /// The quality, when the text or the base gives one.
+    pub quality: Option<f64>,
+    /// `Item Level:`.
+    pub item_level: Option<f64>,
+    /// Item-wide markers.
+    pub state: ItemState,
+    /// The number of rune sockets.
+    pub sockets: u32,
+    /// The number of jewel sockets.
+    pub jewel_sockets: u32,
+    /// The `Rune:` names, one per filled or empty socket.
+    pub runes: Vec<Box<str>>,
+    /// The variant choices and selections.
+    pub variants: Variants,
+    /// The crafted prefixes, in order.
+    pub prefixes: Vec<Affix>,
+    /// The crafted suffixes, in order.
+    pub suffixes: Vec<Affix>,
+    /// `League:`.
+    pub league: Option<Box<str>>,
+    /// A jewel's `Limited to:`.
+    pub limit: Option<f64>,
+    /// A jewel's `Radius:` label.
+    pub jewel_radius_label: Option<Box<str>>,
+    /// `Requires Class`.
+    pub class_restriction: Option<Box<str>>,
+    /// The mod lines, by section in the order enchant, rune, class requirement, implicit,
+    /// explicit, each in text order.
+    pub lines: Vec<ModLine>,
+}

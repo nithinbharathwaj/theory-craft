@@ -29,7 +29,7 @@ pub use class::{Ascendancy, Attributes, Class};
 pub use config::{CONFIG_DEFAULTS_MOD_PATHS, ConfigDefaults, ConfigInput};
 pub use error::{Counted, Error, ManifestProblem, RecordProblem};
 pub use game_data::GameData;
-pub use item::{ItemBase, ItemMod, RareTemplate, Rune, UniqueItem};
+pub use item::{BaseRequirements, ItemBase, ItemMod, RareTemplate, Rune, UniqueItem};
 pub use manifest::{Counts, FileEntry, FileName, MAX_MANIFEST_BYTES, Manifest, SCHEMA};
 pub use node::{
     EffectId, NODE_MOD_PATHS, Node, NodeId, NodeKind, NodeOption, NodeOptions, VariantRequirement,
