@@ -7,10 +7,11 @@
 use std::mem::size_of;
 
 use super::{
-    ActorConditionTag, Amount, ConditionTag, Fallback, FnRef, GlobalLimit, Limit, ModName,
-    ModValue, Modifier, MultiplierTag, MultiplierThresholdTag, Number, OneOrList, OutputName,
-    PerStatTag, PercentStatTag, RawTag, StatAmount, StatId, StatThresholdTag, TableKey, Tag,
-    TagKind, VarId,
+    ActorConditionTag, Amount, AnyOfTag, BaseFlagTag, ConditionTag, DistanceRampTag, Fallback,
+    FnRef, GlobalLimit, ItemConditionTag, ItemSearch, Limit, LimitTag, ModName, ModValue, Modifier,
+    MultiplierTag, MultiplierThresholdTag, Number, OneOrList, OutputName, PerStatTag,
+    PercentStatTag, RampPoint, RawTag, SkillIdTag, SkillNameTag, SkillTypeId, SkillTypeTag,
+    SocketedInTag, Sockets, StatAmount, StatId, StatThresholdTag, TableKey, Tag, TagKind, VarId,
 };
 
 /// The most heap bytes a value owns, beyond its inline size.
@@ -142,6 +143,17 @@ impl Heap for TagKind {
             Self::PerStat(tag) => boxed(&**tag),
             Self::PercentStat(tag) => boxed(&**tag),
             Self::StatThreshold(tag) => boxed(&**tag),
+            Self::SkillType(tag) => tag.heap(),
+            Self::SkillName(tag) => tag.heap(),
+            Self::SkillId(tag) => tag.heap(),
+            Self::SkillPart(tag) => tag.heap(),
+            Self::SlotName(tag) | Self::GemTag(tag) | Self::MonsterTag(tag) => tag.heap(),
+            Self::BaseFlag(tag) => tag.heap(),
+            Self::ModFlagOr(_) | Self::KeywordFlagAnd(_) => 0,
+            Self::Limit(tag) => tag.heap(),
+            Self::DistanceRamp(tag) => tag.heap(),
+            Self::SocketedIn(tag) => boxed(&**tag),
+            Self::ItemCondition(tag) => boxed(&**tag),
             Self::Unknown(tag) => tag.heap(),
         }
     }
@@ -262,5 +274,102 @@ impl Heap for StatThresholdTag {
             self.threshold.heap(),
             self.threshold_percent.heap(),
         ])
+    }
+}
+
+impl Heap for Box<str> {
+    fn heap(&self) -> usize {
+        self.len()
+    }
+}
+
+impl Heap for u32 {
+    fn heap(&self) -> usize {
+        0
+    }
+}
+
+impl Heap for SkillTypeId {
+    fn heap(&self) -> usize {
+        0
+    }
+}
+
+impl<T: Heap> Heap for AnyOfTag<T> {
+    fn heap(&self) -> usize {
+        self.items.heap()
+    }
+}
+
+impl Heap for SkillTypeTag {
+    fn heap(&self) -> usize {
+        self.types.heap()
+    }
+}
+
+impl Heap for SkillNameTag {
+    fn heap(&self) -> usize {
+        self.names.heap()
+    }
+}
+
+impl Heap for SkillIdTag {
+    fn heap(&self) -> usize {
+        self.skill_id.heap()
+    }
+}
+
+impl Heap for BaseFlagTag {
+    fn heap(&self) -> usize {
+        self.flag.heap()
+    }
+}
+
+impl Heap for LimitTag {
+    fn heap(&self) -> usize {
+        self.amount.heap()
+    }
+}
+
+impl Heap for DistanceRampTag {
+    fn heap(&self) -> usize {
+        self.ramp.capacity().saturating_mul(size_of::<RampPoint>())
+    }
+}
+
+impl Heap for SocketedInTag {
+    fn heap(&self) -> usize {
+        sum([
+            self.slot_name.heap(),
+            self.slot_type.heap(),
+            self.keyword.heap(),
+            self.socket_color.heap(),
+            self.sockets.heap(),
+        ])
+    }
+}
+
+impl Heap for Sockets {
+    fn heap(&self) -> usize {
+        match self {
+            Self::All | Self::Fewer(_) => 0,
+            Self::Numbered(numbers) => numbers.capacity().saturating_mul(size_of::<u32>()),
+        }
+    }
+}
+
+impl Heap for ItemConditionTag {
+    fn heap(&self) -> usize {
+        sum([
+            self.item_slot.heap(),
+            self.search.heap(),
+            self.rarity.heap(),
+        ])
+    }
+}
+
+impl Heap for ItemSearch {
+    fn heap(&self) -> usize {
+        self.text.heap()
     }
 }
