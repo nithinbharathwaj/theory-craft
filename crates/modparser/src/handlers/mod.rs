@@ -10,6 +10,7 @@ mod ascendancy_b;
 mod ascendancy_c;
 mod bleed_poison_deflection;
 mod buffs;
+mod combinators;
 mod explode_keystones;
 mod extra_skill_conversion_crit;
 mod fragments;
