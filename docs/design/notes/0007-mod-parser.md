@@ -125,9 +125,10 @@ canon nested form, under `.cache/harness/dump_parser/`:
    `data`: `gemForBaseName` and `nonDamagingAilmentTypeList` at the pin), `data_dump` (an M2-26
    file: `gems`, `skills`) or `absent` (a field of a local named `data`, such as a radius jewel
    function's parameter). The detection is **textual**: it would miss `local d = data` or
-   `data["x"]`, so the dump fails when a recorded function indexes `data` with `[` or assigns it
-   to a variable, unless that function declares its own `data` (a parameter, loop variable or
-   local).
+   `data["x"]`, so the dump fails when a recorded function uses the `data` token other than as
+   `data.<field>`, unless its site is on a reviewed list of the sites that declare a `data` of
+   their own (a parameter, loop variable or local; 20 at the pin), so a new one fails closed
+   (crosscheck §16).
 
    `gemForBaseName` is filtered to the `… support` names. PoB fills it in `pairs()` order over
    the gems, and two gems may claim one name, so the full table is not reproducible across runs

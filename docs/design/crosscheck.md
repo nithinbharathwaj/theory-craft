@@ -2619,7 +2619,13 @@ and the rules they hold to.
   handler bound to a digest is unbound when PoB edits its source, including a helper or closure
   it captures, since those are records of their own.
 - **`data` reads** are found in the source text as `data.<field>`. The dump fails if a recorded
-  function indexes `data` with `[` or assigns it to a variable, unless it declares its own `data`.
+  function uses the `data` token any other way (an alias, an index with `[`, a call argument, a
+  return value, a table item, a declaration), unless its site is on the dump's reviewed list of
+  sites that declare a `data` of their own (20 at 868135ae: parseMod's loop variable and the
+  radius jewel functions' parameter). A new such site fails the dump until it is reviewed.
+- **Tests.** `cargo xtask harness run test_dump_parser` checks these guards on synthetic
+  closures (`lib/parser_functions.lua`): helper cycles, a name holding several functions, one
+  function under two helper names (refused) and each use of `data`.
 - **Determinism.** Every file is byte-identical across runs (the Docker test runs the dump
   twice). `data.gemForBaseName`, which PoB fills in `pairs()` order (§15), is cut to the
   `… support` names, each of which the dump asserts exactly one gem claims.
