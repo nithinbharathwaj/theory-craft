@@ -38,13 +38,13 @@
     }
   },
   "properties": {
-    "id": { "type": "string", "pattern": "^(unique|rare):[^#]+(#[a-z0-9.]+)?$|^fixture:[a-z0-9][a-z0-9._-]*#[1-9][0-9]*$" },
+    "id": { "type": "string", "pattern": "^(unique|rare):[^#]+(#[a-z0-9.]+)?$|^fixture:[a-z0-9][a-z0-9._-]*#[1-9][0-9]*$|^paste:[a-z0-9][a-z0-9._-]*$" },
     "raw": { "type": "string" },
     "armourData": { "type": ["object", "null"] },
     "weaponData": { "type": ["object", "null"] },
     "lines": { "type": "array", "items": { "$ref": "#/$defs/line" } },
     "parsed": {
-      "type": "object",
+      "type": ["object", "null"],
       "additionalProperties": false,
       "required": [
         "base", "baseList", "baseName", "classRestriction", "corrupted", "crafted", "desecrated",
