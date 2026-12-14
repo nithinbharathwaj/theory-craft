@@ -154,9 +154,9 @@ mod tests {
 
     #[test]
     fn cfg_absent_is_nil_and_present_is_a_table() {
-        assert_eq!(cfg(None).unwrap().form, CfgForm::Nil);
+        assert_eq!(cfg(None).unwrap().form(), CfgForm::Nil);
         let empty = cfg(Some(&CanonValue::Empty)).unwrap();
-        assert_eq!(empty.form, CfgForm::Table);
+        assert_eq!(empty.form(), CfgForm::Table);
         assert_eq!(empty.keyword_flags, None);
     }
 

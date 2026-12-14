@@ -9,8 +9,10 @@ use std::borrow::Cow;
 
 use tc_core::budget::RequestBudget;
 use tc_core::canon;
-use tc_core::model::{KeywordFlags, ModFlags, ModValue, Modifier, SkillTypeId, VarId};
-use tc_moddb::{Error, Gem, GemIds, Operation, Precision, QueryCfg, StoreClass, StoreId, World};
+use tc_core::model::{KeywordFlags, ModFlags, ModValue, Modifier, OutputName, SkillTypeId, VarId};
+use tc_moddb::{
+    CfgForm, Error, Gem, GemIds, Operation, Precision, QueryCfg, StoreClass, StoreId, World,
+};
 
 fn budget() -> RequestBudget {
     RequestBudget::default()
@@ -477,4 +479,37 @@ fn eval_mod_distance_ramp_interpolates_between_points_in_order() {
     let nan = world.eval_mod(store, &modifier, &at(f64::NAN), &mut budget());
     let operation = Operation::Tag;
     assert_eq!(nan, Err(Error::NotANumber { operation }), "a NaN distance");
+}
+
+/// A cfg built from the nil default is a table once anything is set on it, as the PoB table that
+/// holds the field would be.
+#[test]
+fn query_cfg_with_a_field_set_is_a_table_not_nil() {
+    let (world, store) = world();
+    let mut part = QueryCfg::default();
+    part.skill.part = Some(1.0);
+    let mut flagged = QueryCfg::default();
+    flagged.flags = ModFlags::ATTACK;
+    let mut stat = QueryCfg::default();
+    stat.set_skill_stat(OutputName::from_pob("Life"), 1.0);
+    for cfg in [&part, &flagged, &stat, &QueryCfg::table()] {
+        assert_eq!(cfg.form(), CfgForm::Table);
+    }
+    assert_eq!(QueryCfg::default().form(), CfgForm::Nil);
+    let skill_part = r#"{"type":"SkillPart","skillPart":1}"#;
+    let not_slot = r#"{"type":"SlotName","slotName":"Ring 1","neg":true}"#;
+    assert_kept(
+        &world,
+        store,
+        &[
+            ("part set on a default cfg", skill_part, &part, true),
+            (
+                "neg slot on a flagged default cfg",
+                not_slot,
+                &flagged,
+                true,
+            ),
+            ("neg slot on nil", not_slot, &QueryCfg::default(), false),
+        ],
+    );
 }

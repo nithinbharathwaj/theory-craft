@@ -23,12 +23,11 @@ const MAX_NAMES: usize = 8;
 /// The settings of one query: the part of PoB's `cfg` that queries and tags read.
 ///
 /// The default is PoB's `nil` cfg: no flags, no keyword flags, no source filter, no skill.
-/// [`QueryCfg::table`] is an empty cfg table.
+/// [`QueryCfg::table`] is an empty cfg table, and a cfg with anything set is a table too (see
+/// [`QueryCfg::form`]).
 #[derive(Clone, Debug)]
 #[non_exhaustive]
 pub struct QueryCfg {
-    /// Whether the cfg is `nil` or a table.
-    pub form: CfgForm,
     /// The query's mod flags; a mod matches when it has no flag outside them (`cfg.flags`).
     pub flags: ModFlags,
     /// The query's keyword flags (`cfg.keywordFlags`). Queries read `None` as no flags; a
@@ -50,12 +49,12 @@ pub struct QueryCfg {
     override_conditions: Map<VarId, bool>,
     skill_conditions: Map<VarId, bool>,
     skill_stats: Map<OutputName, f64>,
+    table: bool,
 }
 
 impl Default for QueryCfg {
     fn default() -> Self {
         Self {
-            form: CfgForm::Nil,
             flags: ModFlags::empty(),
             keyword_flags: None,
             source: None,
@@ -66,6 +65,7 @@ impl Default for QueryCfg {
             override_conditions: Map::default(),
             skill_conditions: Map::default(),
             skill_stats: Map::default(),
+            table: false,
         }
     }
 }
@@ -75,8 +75,28 @@ impl QueryCfg {
     #[must_use]
     pub fn table() -> Self {
         Self {
-            form: CfgForm::Table,
+            table: true,
             ..Self::default()
+        }
+    }
+
+    /// Whether the cfg is PoB's `nil`: only a cfg with nothing set that [`QueryCfg::table`] did
+    /// not build is; any field or setter makes it a table.
+    #[must_use]
+    pub fn form(&self) -> CfgForm {
+        let empty = self.flags.is_empty()
+            && self.keyword_flags.is_none()
+            && self.source.is_none()
+            && !self.ignore_source_in_conditions
+            && self.actor.is_none()
+            && self.skill == SkillCfg::default()
+            && self.override_conditions.is_empty()
+            && self.skill_conditions.is_empty()
+            && self.skill_stats.is_empty();
+        if self.table || !empty {
+            CfgForm::Table
+        } else {
+            CfgForm::Nil
         }
     }
 
