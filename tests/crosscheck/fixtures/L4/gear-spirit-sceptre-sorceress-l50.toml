@@ -1,0 +1,16 @@
+# A sceptre's base Spirit. Control: empty-sorceress-l50.
+schema = "fixture-l4.v1"
+id = "gear-spirit-sceptre-sorceress-l50"
+description = "Level 50 Sorceress with a normal Rattling Sceptre"
+mechanics = ["gear.spirit"]
+attribution = ""
+character = { class = "Sorceress", ascendancy = "", level = 50 }
+tree = { nodes = [] }
+skills = []
+config = { custom_mods = "", input = {} }
+
+[[items]]
+raw = """
+Rarity: NORMAL
+Rattling Sceptre
+"""
