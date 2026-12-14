@@ -2684,10 +2684,13 @@ impl SkillDpsEntry {
 }
 
 /// Every table prefix of an actor's output and its closure, by key in byte order.
-pub const PREFIXES: [Prefix; 4] = [
+pub const PREFIXES: [Prefix; 7] = [
     Prefix { key: "MainHand", closure: Closure::Closed },
     Prefix { key: "Minion", closure: Closure::Closed },
     Prefix { key: "OffHand", closure: Closure::Closed },
+    Prefix { key: "ReqDexItem", closure: Closure::Closed },
+    Prefix { key: "ReqIntItem", closure: Closure::Closed },
+    Prefix { key: "ReqStrItem", closure: Closure::Closed },
     Prefix { key: "SkillDPS", closure: Closure::Closed },
 ];
 

@@ -4,6 +4,7 @@
 
 local canon = require("lib.canon")
 local doc = require("lib.doc")
+local output_identity = require("lib.output_identity")
 local sha2 = require("sha2")
 
 local leaf, object = doc.leaf, doc.object
@@ -17,12 +18,13 @@ local function actor(output)
 	return object({ { "output", canon.encode_flat(output) } })
 end
 
--- The player's output without its Minion table, which golden.json holds as the minion actor.
+-- The player's output without its Minion table, which golden.json holds as the minion actor, and
+-- with each value the encoding cannot hold projected to its identity.
 local function player_output(output)
 	local player = {}
 	for key, value in pairs(output) do
 		if key ~= "Minion" then
-			player[key] = value
+			player[key] = output_identity.project(key, value)
 		end
 	end
 	return player
