@@ -148,6 +148,6 @@ since = "M2-02"
 name = "gen_l3"
 kind = "container"
 script = "gen_l3"
-args = ["L4"]
+args = ["L4", "L3/paste.jsonl"]
 outputs = [".cache/harness/gen_l3/"]
 since = "M2-27"
