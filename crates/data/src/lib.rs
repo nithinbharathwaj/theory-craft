@@ -8,8 +8,9 @@
 //! Each file holds canon documents (`docs/design/crosscheck.md` §3), one record per line. Nodes
 //! and classes load into typed values, with every node mod converted to a
 //! [`Modifier`](tc_core::model::Modifier), and the oracle parse table loads into
-//! [`OracleModSource`]. Item bases, unique and rare item texts, item mods and runes load as typed
-//! values that hold the identity of each record. The other tables stay canon values until a
+//! [`OracleModSource`]. Item bases, unique and rare item texts, item mods, runes, skills, gems,
+//! the skill stat map and the functions the data embeds load as typed values that hold the
+//! identity of each record. The other tables stay canon values until a
 //! consumer needs them typed.
 
 #![forbid(unsafe_code)]
@@ -24,6 +25,7 @@ mod manifest;
 mod node;
 mod oracle;
 mod read;
+mod skill;
 
 pub use class::{Ascendancy, Attributes, Class};
 pub use config::{CONFIG_DEFAULTS_MOD_PATHS, ConfigDefaults, ConfigInput};
@@ -35,3 +37,4 @@ pub use node::{
     EffectId, NODE_MOD_PATHS, Node, NodeId, NodeKind, NodeOption, NodeOptions, VariantRequirement,
 };
 pub use oracle::{OracleModSource, UnsupportedLine};
+pub use skill::{EmbeddedFunction, Gem, Skill, StatMapEntry};
