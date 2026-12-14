@@ -101,5 +101,5 @@ outputs = [".cache/harness/gen_luapat"]
 
 [scripts.gen_l3]
 kind = "batch"
-args = [{ name = "fixtures", type = "fixtures" }]
+args = [{ name = "fixtures", type = "fixtures" }, { name = "paste", type = "path" }]
 outputs = [".cache/harness/gen_l3"]
