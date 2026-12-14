@@ -99,9 +99,21 @@ pub struct HandlerRef {
 pub struct Upvalue {
     /// Its name in ModParser.lua.
     pub name: Box<str>,
-    /// Its value when a string, number, boolean or captured table; `None` for a module local, a
-    /// pattern table or a function, which are named only.
-    pub value: Option<CanonValue>,
+    /// What the function captured.
+    pub value: Captured,
+}
+
+/// The value of an [`Upvalue`].
+#[derive(Clone, Debug, PartialEq)]
+pub enum Captured {
+    /// A string, number, boolean or captured table, or the marker of a Lua function's own record
+    /// in the functions file: `local:<name>` for a helper the parser's functions share, or
+    /// `<key>/upvalue:<name>` for a closure of this function's own.
+    Value(CanonValue),
+    /// `nil`.
+    Nil,
+    /// A module local, a pattern table, a dumped list or a C function, named only.
+    Named,
 }
 
 /// A radius jewel function of `jewelFuncList` (M5-20).
@@ -342,7 +354,8 @@ impl ParserTables {
     }
 }
 
-/// A special entry: a function, a list of mods, or a list the model cannot hold.
+/// A special entry: a function, a list of mods, or a list the model cannot hold because a mod
+/// in it has gapped tags; every other mod in that list must still decode.
 fn special(
     value: &At<'_>,
     handler: impl Fn(&At<'_>) -> Result<HandlerRef, Problem>,
@@ -350,20 +363,28 @@ fn special(
     if let CanonValue::Function { .. } = value.value() {
         return handler(value).map(Entry::Function);
     }
-    match value.list(At::modifier) {
-        Ok(mods) => Ok(Entry::Static(mods)),
-        Err(Problem {
-            problem:
-                RecordProblem::Mod(CoreError::InvalidMod {
-                    problem: ModProblem::GappedTags,
-                    ..
-                }),
-            ..
-        }) => Ok(Entry::Unrepresentable {
-            reason: Unrepresentable::GappedTags,
-        }),
-        Err(problem) => Err(problem),
+    let (mut mods, mut gapped) = (Vec::new(), false);
+    for item in value.items()? {
+        match item.modifier() {
+            Ok(modifier) => mods.push(modifier),
+            Err(Problem {
+                problem:
+                    RecordProblem::Mod(CoreError::InvalidMod {
+                        problem: ModProblem::GappedTags,
+                        ..
+                    }),
+                ..
+            }) => gapped = true,
+            Err(problem) => return Err(problem),
+        }
     }
+    Ok(if gapped {
+        Entry::Unrepresentable {
+            reason: Unrepresentable::GappedTags,
+        }
+    } else {
+        Entry::Static(mods.into_boxed_slice())
+    })
 }
 
 /// A table of strings by string key.
@@ -377,44 +398,80 @@ fn lookup(at: &At<'_>) -> Result<Lookup, Problem> {
         .collect()
 }
 
-/// The parser's function records of the functions file, by key.
+/// The parser's function records of the functions file, by key: those of its tables, the
+/// closures they capture and the helpers they share (keyed `local:`). Each function upvalue must
+/// be bound to a record.
 fn handlers<'a>(
     manifest: &Manifest,
     file: &impl Fn(&str) -> Option<&'a [u8]>,
 ) -> Result<BTreeMap<Box<str>, HandlerRef>, Error> {
     let name = FileName::Functions;
+    let values = records(manifest, name, file)?;
     let mut handlers = BTreeMap::new();
-    for (record, value) in (1..).zip(records(manifest, name, file)?) {
-        let at = At::root(&value);
+    for (record, value) in (1..).zip(&values) {
+        let at = At::root(value);
         let read = || -> Result<Option<HandlerRef>, Problem> {
             let key = at.field("key")?.text()?;
-            if !key.starts_with("parser:") {
+            if !key.starts_with("parser:") && !key.starts_with("local:") {
                 return Ok(None);
             }
-            let fields = ["key", "last_line", "site", "source_digest", "upvalues"];
-            only_fields(&at, &fields)?;
-            let upvalues = at.field("upvalues")?.list(|upvalue| {
-                only_fields(upvalue, &["name", "value"])?;
-                Ok(Upvalue {
-                    name: upvalue.field("name")?.text()?,
-                    value: upvalue
-                        .opt_field("value")?
-                        .map(|value| value.value().clone()),
-                })
-            })?;
-            Ok(Some(HandlerRef {
-                key,
-                site: at.field("site")?.text()?,
-                last_line: at.field("last_line")?.u32()?,
-                source_digest: at.field("source_digest")?.text()?,
-                upvalues,
-            }))
+            handler_ref(&at, key).map(Some)
         };
         if let Some(handler) = read().map_err(in_record(name, record))? {
             handlers.insert(handler.key.clone(), handler);
         }
     }
+    for (record, value) in (1..).zip(&values) {
+        let at = At::root(value);
+        let key = at.field("key").and_then(|key| key.text());
+        if key.is_ok_and(|key| handlers.contains_key(&key)) {
+            bound(&at, &handlers).map_err(in_record(name, record))?;
+        }
+    }
     Ok(handlers)
+}
+
+/// Checks that each function upvalue of the function record `at` is bound to one of `handlers`.
+fn bound(at: &At<'_>, handlers: &BTreeMap<Box<str>, HandlerRef>) -> Result<(), Problem> {
+    for upvalue in at.field("upvalues")?.items()? {
+        if let Some(func) = upvalue.opt_field("value")?
+            && let CanonValue::Function { key, .. } = func.value()
+            && !handlers.contains_key(key.as_str())
+        {
+            return func.fail(RecordProblem::NoFunctionRecord);
+        }
+    }
+    Ok(())
+}
+
+/// The function record `at`, keyed `key`.
+fn handler_ref(at: &At<'_>, key: Box<str>) -> Result<HandlerRef, Problem> {
+    let fields = ["key", "last_line", "site", "source_digest", "upvalues"];
+    only_fields(at, &fields)?;
+    let upvalues = at.field("upvalues")?.list(|upvalue| {
+        only_fields(upvalue, &["name", "nil", "value"])?;
+        let nil = upvalue
+            .opt_field("nil")?
+            .map(|nil| nil.bool())
+            .transpose()?;
+        let value = match (upvalue.opt_field("value")?, nil) {
+            (Some(value), None) => Captured::Value(value.value().clone()),
+            (None, Some(true)) => Captured::Nil,
+            (None, None) => Captured::Named,
+            (_, Some(_)) => return upvalue.fail(RecordProblem::UnexpectedField),
+        };
+        Ok(Upvalue {
+            name: upvalue.field("name")?.text()?,
+            value,
+        })
+    })?;
+    Ok(HandlerRef {
+        key,
+        site: at.field("site")?.text()?,
+        last_line: at.field("last_line")?.u32()?,
+        source_digest: at.field("source_digest")?.text()?,
+        upvalues,
+    })
 }
 
 #[cfg(test)]
@@ -433,7 +490,7 @@ mod tests {
             source_digest: "0123456789abcdef".into(),
             upvalues: Box::from([Upvalue {
                 name: "skillName".into(),
-                value: Some(CanonValue::Str("Arc".into())),
+                value: Captured::Value(CanonValue::Str("Arc".into())),
             }]),
         }
     }
@@ -455,6 +512,8 @@ mod tests {
     #[test]
     fn add_puts_each_entry_in_its_table_and_binds_its_function() {
         const GAPPED: &str = r##"[{"#2":{"type":"Condition","var":"X"},"flags":0,"keywordFlags":0,"name":"A","type":"BASE","value":1}]"##;
+        let one = &GAPPED[1..GAPPED.len() - 1];
+        let twice_gapped = format!("[{one},{one}]");
         let mut tables = ParserTables::default();
         let records = [
             ("formList", "^(%d+)%% increased", r#""INC""#),
@@ -465,6 +524,7 @@ mod tests {
             ),
             ("specialModList", "^a$", r#"{"$t":"empty"}"#),
             ("specialModList", "^tornado$", GAPPED),
+            ("specialModList", "^twice gapped$", twice_gapped.as_str()),
             ("specialModList", "^x$", FUNC),
         ];
         add_all(&mut tables, &records).unwrap();
@@ -485,10 +545,62 @@ mod tests {
             })
         );
         assert_eq!(
+            tables.specials.get("^twice gapped$"),
+            tables.specials.get("^tornado$")
+        );
+        assert_eq!(
             tables.specials.get("^x$"),
             Some(&Entry::Function(handler()))
         );
-        assert_eq!(tables.specials.len(), 3);
+        assert_eq!(tables.specials.len(), 4);
+    }
+
+    #[test]
+    fn function_records_read_each_upvalue_and_bind_its_functions() {
+        let record = |upvalues: &str| {
+            let text = format!(
+                r#"{{"key":"parser:x","last_line":2,"site":"Modules/ModParser.lua:1","source_digest":"0123456789abcdef","upvalues":{upvalues}}}"#
+            );
+            canon::decode(text.as_bytes()).unwrap()
+        };
+        let helper = r#"{"$fn":"Data/Global.lua:1","key":"local:and2"}"#;
+        let value = record(&format!(
+            r#"[{{"name":"f","value":{helper}}},{{"name":"factor","nil":true}},{{"name":"mod"}}]"#
+        ));
+        let read = handler_ref(&At::root(&value), "parser:x".into()).unwrap();
+        let captured: Vec<&Captured> = read.upvalues.iter().map(|u| &u.value).collect();
+        assert!(matches!(
+            captured[..],
+            [
+                Captured::Value(CanonValue::Function { .. }),
+                Captured::Nil,
+                Captured::Named
+            ]
+        ));
+        let named = |key: &str| (Box::from(key), read.clone());
+        let fail = |found: &Result<(), Problem>| {
+            found
+                .as_ref()
+                .map_err(|Problem { path, problem }| format!("{path} {problem}"))
+                .err()
+        };
+        let handlers = BTreeMap::from([named("parser:x"), named("local:and2")]);
+        assert_eq!(fail(&bound(&At::root(&value), &handlers)), None);
+        let handlers = BTreeMap::from([named("parser:x")]);
+        assert_eq!(
+            fail(&bound(&At::root(&value), &handlers)).as_deref(),
+            Some("/upvalues/#1/value function has no record")
+        );
+        for bad in [
+            r#"[{"name":"f","nil":false}]"#,
+            r#"[{"name":"f","nil":true,"value":1}]"#,
+        ] {
+            let value = record(bad);
+            assert!(
+                handler_ref(&At::root(&value), "parser:x".into()).is_err(),
+                "{bad}"
+            );
+        }
     }
 
     #[test]
@@ -500,6 +612,14 @@ mod tests {
                 "/list wrong value type",
             ),
             (vec![("formList", "^a", FUNC)], "/value wrong value type"),
+            (
+                vec![(
+                    "specialModList",
+                    "^tornado$",
+                    r##"[{"#2":{"type":"Condition","var":"X"},"flags":0,"keywordFlags":0,"name":"A","type":"BASE","value":1},{"name":"Life"}]"##,
+                )],
+                "/value/#2 invalid mod",
+            ),
             (
                 vec![("specialModList", "^y$", unbound)],
                 "/value function has no record",

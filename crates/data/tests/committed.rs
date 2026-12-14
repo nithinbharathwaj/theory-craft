@@ -11,8 +11,8 @@ use std::collections::BTreeMap;
 use tc_core::canon::{self, CanonKey, CanonValue};
 use tc_core::model::Modifier;
 use tc_data::{
-    Entry, FileName, GameData, Node, NodeId, NodeKind, NodeOptions, ParserTables, PatternList,
-    Unrepresentable,
+    Captured, Entry, FileName, GameData, Node, NodeId, NodeKind, NodeOptions, ParserTables,
+    PatternList, Unrepresentable,
 };
 
 fn files() -> BTreeMap<String, Vec<u8>> {
@@ -369,6 +369,13 @@ fn committed_parser_tables_load_with_every_function_bound_to_its_record() {
     }
     assert_eq!(bound, 1385);
     assert_eq!(tables.jewel_funcs.len(), 125);
+    let closures = tables.jewel_funcs.entries().iter().filter(|(_, jewel)| {
+        jewel.func.upvalues.iter().any(|upvalue| {
+            matches!(&upvalue.value, Captured::Value(CanonValue::Function { key, .. })
+                if key.ends_with("/upvalue:v"))
+        })
+    });
+    assert_eq!(closures.count(), 30);
     assert_eq!(
         (
             tables.gem_id_lookup.len(),
