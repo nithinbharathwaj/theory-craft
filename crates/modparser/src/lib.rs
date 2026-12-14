@@ -15,6 +15,7 @@ mod line;
 mod pipeline;
 mod scan;
 mod table;
+mod tag;
 #[cfg(test)]
 mod testing;
 

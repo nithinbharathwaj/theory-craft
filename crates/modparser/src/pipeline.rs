@@ -179,10 +179,7 @@ fn whole_line(
                     budget,
                     tables: &rules.tables,
                 };
-                let answer = handler.apply(&args, &mut cx).map_err(Stop::from)?;
-                let mods = answer.mods.as_deref().unwrap_or_default();
-                budget.reserve_bytes(mods.iter().map(mod_bytes).fold(0, usize::saturating_add))?;
-                Stop::Early(answer)
+                Stop::Early(handler.apply(&args, &mut cx)?)
             }
             Bound::Unanswered => Stop::Unanswered,
         });
