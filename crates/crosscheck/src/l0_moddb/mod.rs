@@ -4,9 +4,9 @@
 //!
 //! The corpus (`.cache/harness/gen_l0/`) and the precision table it needs
 //! (`.cache/harness/dump_data/`) are not committed: `cargo xtask harness run gen_l0` and
-//! `cargo xtask harness run dump_data` generate them. The scored records are the committed
-//! slices in [`SLICES`]. A record passes when every op's result matches, and fails at its first
-//! op that differs or errors.
+//! `cargo xtask harness run dump_data` generate them. Every record is scored: those of the
+//! committed slices in [`SLICES`] under their slice, the rest under [`REST`]. A record passes
+//! when every op's result matches, and fails at its first op that differs or errors.
 
 // Behaviour reference: Classes/ModDB.lua, Classes/ModList.lua, Classes/ModStore.lua,
 // Modules/CalcTools.lua calcLib.mod, calcLib.val (through tc-moddb) @ 0ed218c5
@@ -27,7 +27,7 @@ use tc_moddb::{
     World,
 };
 
-use self::cfg::cfg;
+use self::cfg::{cfg, gem_ids, items};
 use crate::Error;
 
 mod cfg;
@@ -36,8 +36,11 @@ const CORPUS_DIR: &str = ".cache/harness/gen_l0";
 const PRECISION: &str = ".cache/harness/dump_data/high_precision_mods.json";
 const SLICE_DIR: &str = "tests/crosscheck/fixtures-inventory/slices";
 
-/// The slices the kind scores, until M2-06 widens it to every record.
+/// The committed slices the kind scores by name.
 pub const SLICES: &[&str] = &["L0-M1", "L0-M1-untagged"];
+
+/// The name the records of no slice in [`SLICES`] score under: the rest of the M2 subset.
+pub const REST: &str = "L0-M2";
 
 /// At most this many failed record ids are shown per report row.
 const SHOWN_FAILURES: usize = 10;
@@ -111,8 +114,19 @@ impl Corpus {
     ///
     /// [`Error::Io`] or [`Error::Invalid`] when the slice cannot be read.
     pub fn score_slice(&self, root: &Path, name: &str) -> Result<Scores, Error> {
+        Ok(self.score(name, slice_ids(root, name)?))
+    }
+
+    /// Replays every record whose id is not in `scored`, under [`REST`].
+    #[must_use]
+    pub fn score_rest(&self, scored: &BTreeSet<String>) -> Scores {
+        let rest = self.records.keys().filter(|id| !scored.contains(*id));
+        self.score(REST, rest.cloned().collect())
+    }
+
+    fn score(&self, name: &str, ids: BTreeSet<String>) -> Scores {
         let mut scores = Scores::new();
-        for id in slice_ids(root, name)? {
+        for id in ids {
             let score = scores.entry((name.to_owned(), group(&id))).or_default();
             score.records += 1;
             match self.replay(&id) {
@@ -123,11 +137,11 @@ impl Corpus {
                 Err(reason) => score.failures.push(format!("{id}: {reason}")),
             }
         }
-        Ok(scores)
+        scores
     }
 }
 
-/// Scores every slice in [`SLICES`] under the repository `root`.
+/// Scores every slice in [`SLICES`] under the repository `root`, then every other record.
 ///
 /// # Errors
 ///
@@ -135,9 +149,13 @@ impl Corpus {
 pub fn score_repo(root: &Path) -> Result<Scores, Error> {
     let corpus = Corpus::load(root)?;
     let mut scores = Scores::new();
+    let mut scored = BTreeSet::new();
     for name in SLICES {
-        scores.append(&mut corpus.score_slice(root, name)?);
+        let ids = slice_ids(root, name)?;
+        scores.append(&mut corpus.score(name, ids.clone()));
+        scored.extend(ids);
     }
+    scores.append(&mut corpus.score_rest(&scored));
     Ok(scores)
 }
 
@@ -174,12 +192,14 @@ pub fn report(scores: &Scores) -> String {
     out
 }
 
-/// The group a record id reports under: `generated`, `generated untagged`, or `targeted <kind>`.
+/// The group a record id reports under: `generated`, `generated untagged`, `generated skill`, or
+/// `targeted <kind>`.
 #[must_use]
 pub fn group(id: &str) -> String {
     match id.strip_prefix("moddbt#") {
         Some(rest) => format!("targeted {}", rest.split('-').next().unwrap_or(rest)),
         None if id.starts_with("moddb#U") => "generated untagged".to_owned(),
+        None if id.starts_with("moddb#S") => "generated skill".to_owned(),
         None => "generated".to_owned(),
     }
 }
@@ -349,7 +369,16 @@ impl Replay {
             actors,
             stores: BTreeMap::new(),
         };
+        replay.world.set_gem_ids(gem_ids(field(record, "gems"))?);
         for (name, spec) in &specs {
+            let actor = replay.actor(name)?;
+            if let Some(list) = field(spec, "items") {
+                replay.world.set_items(actor, items(list)?).map_err(err)?;
+            }
+            if let Some(tags) = field(spec, "monsterTags") {
+                let tags = monster_tags(tags)?;
+                replay.world.set_monster_tags(actor, tags).map_err(err)?;
+            }
             for (link_name, target) in entries(field(spec, "links"))? {
                 let (from, to) = (replay.actor(name)?, replay.actor(text_of(target)?)?);
                 (replay.world.link(from, link(link_name)?, to, &mut budget())).map_err(err)?;
@@ -480,6 +509,15 @@ impl Replay {
             other => return Err(format!("unknown op {other}")),
         };
         result.map_err(err)
+    }
+}
+
+/// An actor's `monsterTags`: a list of names, or an empty table.
+fn monster_tags(value: &CanonValue) -> Replayed<Box<[Box<str>]>> {
+    match value {
+        CanonValue::Empty => Ok(Box::new([])),
+        CanonValue::Array(tags) => tags.iter().map(|tag| Ok(text_of(tag)?.into())).collect(),
+        _ => Err("monsterTags is not a list".to_owned()),
     }
 }
 
@@ -683,9 +721,10 @@ mod tests {
     use super::*;
 
     #[test]
-    fn group_names_generated_untagged_and_targeted_records() {
+    fn group_names_generated_untagged_skill_and_targeted_records() {
         assert_eq!(group("moddb#000001"), "generated");
         assert_eq!(group("moddb#U0001"), "generated untagged");
+        assert_eq!(group("moddb#S000001"), "generated skill");
         assert_eq!(group("moddbt#fp-003"), "targeted fp");
     }
 
@@ -1141,10 +1180,11 @@ mod tests {
         let lines = [
             line("moddb#000001", &float(0.0)),
             line("moddbt#fp-001", &nil()),
+            line("moddb#S000001", &float(0.0)),
         ];
         fs::write(
             corpus_dir.join("a.jsonl"),
-            format!("{}\n{}\n", lines[0], lines[1]),
+            format!("{}\n{}\n{}\n", lines[0], lines[1], lines[2]),
         )
         .unwrap();
         fs::write(corpus_dir.join("notes.txt"), "not a corpus file").unwrap();
@@ -1172,6 +1212,9 @@ mod tests {
         assert_eq!((targeted.records, targeted.matched), (2, 0));
         assert!(targeted.failures[0].starts_with("moddbt#fp-001: op 0: want"));
         assert_eq!(targeted.failures[1], "moddbt#fp-404: not in the corpus");
+        let rest = &scores[&(REST.to_owned(), "generated skill".to_owned())];
+        assert_eq!((rest.records, rest.matched), (1, 1));
+        assert_eq!(scores.len(), 3);
         assert_eq!(failed(&scores), 2);
         assert!(matches!(repeated, Err(Error::Invalid { .. })));
         assert!(matches!(bad_slice, Err(Error::Invalid { .. })));

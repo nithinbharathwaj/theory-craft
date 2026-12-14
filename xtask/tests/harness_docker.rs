@@ -395,6 +395,7 @@ fn gen_l0_records_validate_and_reproduce() -> Result<()> {
         "moddb-0002.jsonl",
         "moddb-0003.jsonl",
         "moddb-u0001.jsonl",
+        "moddb-s0001.jsonl",
         "moddb_targeted.jsonl",
         "L0-M1.toml",
         "L0-M1-untagged.toml",
@@ -419,7 +420,7 @@ fn gen_l0_records_validate_and_reproduce() -> Result<()> {
             count += 1;
         }
     }
-    assert_eq!(count, 4038);
+    assert_eq!(count, 5044);
 
     let slices = schema("slice.v1.json")?;
     let committed = repo_root()?.join("tests/crosscheck/fixtures-inventory/slices");

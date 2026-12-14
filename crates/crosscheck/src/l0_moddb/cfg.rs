@@ -1,11 +1,12 @@
 //! A query's `cfg` as a record writes it: absent for PoB's `nil`, else the table of the fields
-//! that queries and tags read.
+//! that queries and tags read; and the items and gem ids of a record's world.
 
 use std::collections::BTreeSet;
+use std::sync::Arc;
 
 use tc_core::canon::{CanonKey, CanonValue};
 use tc_core::model::{KeywordFlags, ModFlags, OutputName, SkillTypeId, VarId};
-use tc_moddb::{Gem, QueryCfg};
+use tc_moddb::{EquippedItem, Gem, GemIds, ItemList, QueryCfg};
 
 use super::{Replayed, bits, entries, field, link, number, text, text_of, truthy};
 
@@ -69,9 +70,88 @@ fn skill_field(cfg: &mut QueryCfg, name: &str, value: &CanonValue) -> Replayed<b
         "baseFlags" => skill.base_flags = truths(value)?,
         "skillDist" => skill.distance = Some(number(value)?),
         "slotName" => skill.slot_name = name_of(value)?,
+        "socketColor" => skill.socket_color = name_of(value)?,
+        "socketNum" => skill.socket = Some(number(value)?),
+        "strengthGems" => skill.strength_gems = number(value)?,
+        "dexterityGems" => skill.dexterity_gems = number(value)?,
+        "intelligenceGems" => skill.intelligence_gems = number(value)?,
+        "item" => cfg.item = Some(Arc::new(item(value)?)),
         _ => return Ok(false),
     }
     Ok(true)
+}
+
+/// An item of a record (crosscheck.md §8.2): it has a mod line naming `text` in `slot` exactly
+/// when its `search` list holds `<text>@<slot>` in lower case, as the harness's fake item answers.
+#[derive(Debug)]
+struct RecordItem {
+    name: Box<str>,
+    rarity: Option<Box<str>>,
+    corrupted: bool,
+    jewel: bool,
+    search: BTreeSet<String>,
+}
+
+impl EquippedItem for RecordItem {
+    fn name(&self) -> &str {
+        &self.name
+    }
+
+    fn rarity(&self) -> Option<&str> {
+        self.rarity.as_deref()
+    }
+
+    fn is_corrupted(&self) -> bool {
+        self.corrupted
+    }
+
+    fn is_jewel(&self) -> bool {
+        self.jewel
+    }
+
+    fn has_mod_text(&self, text: &str, slot: &str) -> bool {
+        self.search
+            .contains(&format!("{text}@{slot}").to_ascii_lowercase())
+    }
+}
+
+fn item(value: &CanonValue) -> Replayed<RecordItem> {
+    let search = match field(value, "search") {
+        Some(CanonValue::Array(keys)) => keys
+            .iter()
+            .map(|key| Ok(text_of(key)?.to_owned()))
+            .collect::<Replayed<_>>()?,
+        Some(_) => return Err("search is not a list".to_owned()),
+        None => BTreeSet::new(),
+    };
+    Ok(RecordItem {
+        name: text(value, "name")?.into(),
+        rarity: field(value, "rarity")
+            .map(text_of)
+            .transpose()?
+            .map(Box::from),
+        corrupted: truthy(field(value, "corrupted")),
+        jewel: field(value, "type").map(text_of).transpose()? == Some("Jewel"),
+        search,
+    })
+}
+
+/// An actor's `items`, by slot.
+pub(super) fn items(value: &CanonValue) -> Replayed<ItemList> {
+    let mut items = ItemList::default();
+    for (slot, spec) in entries(Some(value))? {
+        items.insert(slot.into(), Arc::new(item(spec)?));
+    }
+    Ok(items)
+}
+
+/// A record's `gems`: the game id of each skill name, by lower-case name.
+pub(super) fn gem_ids(value: Option<&CanonValue>) -> Replayed<GemIds> {
+    let mut ids = GemIds::default();
+    for (name, id) in entries(value)? {
+        ids.insert(name.into(), text_of(id)?.into());
+    }
+    Ok(ids)
 }
 
 /// The names a table holds true.
