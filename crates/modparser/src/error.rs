@@ -23,4 +23,16 @@ pub enum Error {
     /// The request budget ran out.
     #[error(transparent)]
     Budget(#[from] BudgetExceeded),
+    /// A mod name could not be interned: its namespace is full.
+    #[error("intern mod name")]
+    Intern(#[source] tc_core::Error),
+}
+
+impl From<tc_core::Error> for Error {
+    fn from(error: tc_core::Error) -> Self {
+        match error {
+            tc_core::Error::BudgetExceeded(exceeded) => Self::Budget(exceeded),
+            error => Self::Intern(error),
+        }
+    }
 }
