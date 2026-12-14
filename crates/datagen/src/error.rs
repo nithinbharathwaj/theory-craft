@@ -148,6 +148,14 @@ pub enum Error {
         /// The path.
         glob: String,
     },
+    /// A function marker of the dump has the key of an earlier one.
+    #[error("{path}:{line} repeats the key of an earlier function")]
+    DuplicateFunction {
+        /// The file.
+        path: String,
+        /// One-based line.
+        line: usize,
+    },
     /// A line of the L1 parse corpus is not an `l1-parse.v1` record.
     #[error("{path}:{line} is not an L1 parse record", path = crate::oracle::CORPUS)]
     CorpusSyntax {
