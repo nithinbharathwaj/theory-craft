@@ -1,22 +1,24 @@
 -- L1 synthetic corpus (PLAN M2-04; docs/design/crosscheck.md §8.3, §8.4).
 -- `gen_l1_synth.lua` emits through lib/emit.lua under .cache/harness/gen_l1_synth/:
 --   synthetic.jsonl  one record per line, sorted by id
---   summary.json     the lines per case; the pool lines traced and those PoB's parser raised on;
---                    per pattern-scanned table, the equal-length overlaps found (lib/l1_synth.lua)
---                    and the patterns too complex to search; the lines left out for too many tie
---                    combinations; and the ids of `order_dependent` lines and of lines that
---                    changed a parser table
+--   summary.json     the lines and signatures per case; the pool lines traced and those PoB's
+--                    parser raised on; per pattern-scanned table, the equal-length overlaps found
+--                    (lib/l1_synth.lua) and the patterns too complex to search; the lines left out
+--                    for too many tie combinations; and the ids of `order_dependent` lines and of
+--                    lines that changed a parser table
 --
 -- The pool comes from PoB's own tables: each pattern of a pattern-scanned table made into a string
 -- it matches, twice, and each equal-length overlap with every digit 1 to 9, placed where that
 -- table's scan sees it; each plain key of the name and flag tables in a few line shapes; and the
 -- ModCache keys whose sha1 starts with 0, with a noise word after and before. ModCache keys are
 -- left out of the pool, and the corpus is asserted disjoint from them. Every pool line is traced
--- once (lib/l1_parse.lua) and given its cases (lib/l1_synth.lua); lines go to the rarest case
--- first, at most CAP per case, in byte order. A record is lib/l1_record.lua's with origin
--- "synthetic", its `case` and the `candidates` of its case scan. The run fails unless every
--- `tie_full` line is `order_dependent` and an unpatched ModParser gives every untied record the
--- same answer.
+-- once (lib/l1_parse.lua) and given its cases (lib/l1_synth.lua). Cases take lines rarest first,
+-- at most CAP each, one per signature in turn (docs/design/crosscheck.md §8.4). A record is
+-- lib/l1_record.lua's with origin "synthetic", its `case` and the `candidates` of its case scan.
+-- The run fails unless it meets PLAN M2-04: an unpatched ModParser gives every untied record the
+-- same answer, every `tie_full` line is `order_dependent`, candidates are in PoB's order, the
+-- overlap search reads every pattern, and every case has FLOOR lines and MIN_SIGNATURES
+-- signatures, but `tie_full` none when no table has a full overlap.
 
 require("boot")
 local canon = require("lib.canon")
@@ -34,6 +36,8 @@ local sorted_keys = pob_value.sorted_keys
 
 local OUT = ".cache/harness/gen_l1_synth/"
 local CAP = 80
+-- Spec: PLAN M2-04 acceptance. Lines and distinct signatures every case must have.
+local FLOOR, MIN_SIGNATURES = 50, 5
 -- Spec: crosscheck.md §8.3. Rarest first.
 local CASES = {
 	"tie_full", "tie_patlen", "tie_end", "retry_order1", "tie_index", "retry_order2",
@@ -104,12 +108,31 @@ for _, key in ipairs(sorted_keys(parser.modcache)) do
 end
 
 local summary = {
-	cases = {}, traced = 0, raised = 0, overlaps = overlaps, tie_excluded = 0, order_dependent = {},
-	mutates_tables = {},
+	cases = {}, signatures = {}, traced = 0, raised = 0, overlaps = overlaps, tie_excluded = 0,
+	order_dependent = {}, mutates_tables = {},
 }
-local chosen = {}
+
+-- A case's signature: the scan case's list of best candidates, the first two; for the others the
+-- best pattern of every scan of the answering order that found one.
+local SCAN_CASES = { ambiguous = true, tie_index = true, tie_patlen = true, tie_end = true, tie_full = true }
+local function signature(case, candidates, trace)
+	local parts = {}
+	if SCAN_CASES[case] then
+		parts = { candidates[1].pattern, candidates[2].pattern }
+	else
+		for _, scan in ipairs(trace.orders[trace.retried and 2 or 1].scans) do
+			if scan.candidates[1] then
+				parts[#parts + 1] = scan.list .. "=" .. scan.candidates[1].pattern
+			end
+		end
+	end
+	return table.concat(parts, "\n")
+end
+
+-- Every pool line that shows each case, by signature, in byte order.
+local eligible = {}
 for _, case in ipairs(CASES) do
-	chosen[case] = {}
+	eligible[case] = {}
 end
 for _, line in ipairs(sorted_keys(pool)) do
 	summary.traced = summary.traced + 1
@@ -117,14 +140,54 @@ for _, line in ipairs(sorted_keys(pool)) do
 	if not trace then
 		summary.raised = summary.raised + 1
 	else
-		local cases = l1_synth.cases(trace, l1_record.encoder(sha2.sha1(line)))
-		for _, case in ipairs(CASES) do
-			if cases[case] and #chosen[case] < CAP then
-				table.insert(chosen[case], { line = line, candidates = cases[case] })
-				break
+		for case, candidates in next, l1_synth.cases(trace, l1_record.encoder(sha2.sha1(line))) do
+			local key = signature(case, candidates, trace)
+			eligible[case][key] = eligible[case][key] or {}
+			table.insert(eligible[case][key], { line = line, candidates = candidates })
+		end
+	end
+end
+
+-- Rarest case first, each takes up to CAP lines not taken yet, one per signature in turn.
+local chosen, taken = {}, {}
+for _, case in ipairs(CASES) do
+	local queues, picks, used = {}, {}, {}
+	for _, key in ipairs(sorted_keys(eligible[case])) do
+		queues[#queues + 1] = { key = key, lines = eligible[case][key], next = 1 }
+	end
+	local progress = true
+	while #picks < CAP and progress do
+		progress = false
+		for _, queue in ipairs(queues) do
+			local pick = queue.lines[queue.next]
+			while pick and taken[pick.line] do
+				queue.next = queue.next + 1
+				pick = queue.lines[queue.next]
+			end
+			if pick and #picks < CAP then
+				queue.next, taken[pick.line], used[queue.key] = queue.next + 1, true, true
+				picks[#picks + 1] = pick
+				progress = true
 			end
 		end
 	end
+	local n = 0
+	for _ in next, used do
+		n = n + 1
+	end
+	chosen[case], summary.signatures[case] = picks, n
+end
+
+-- Whether candidate `a` comes before `b` in PoB's order of preference.
+local function precedes(a, b)
+	if a.start ~= b.start then
+		return a.start < b.start
+	elseif a["end"] ~= b["end"] then
+		return a["end"] > b["end"]
+	elseif #a.pattern ~= #b.pattern then
+		return #a.pattern > #b.pattern
+	end
+	return a.pattern < b.pattern
 end
 
 local function candidate(c)
@@ -141,6 +204,9 @@ for _, case in ipairs(CASES) do
 	for _, pick in ipairs(chosen[case]) do
 		local line = pick.line
 		assert(not parser.modcache[line], "gen_l1_synth: a ModCache key in the corpus")
+		for i = 2, #pick.candidates do
+			assert(precedes(pick.candidates[i - 1], pick.candidates[i]), "gen_l1_synth: candidates out of order")
+		end
 		local r = l1_record.build(parser, line, { "synthetic" }, {
 			{ "candidates", doc.array(pick.candidates, candidate) }, { "case", leaf(case) },
 		})
@@ -163,6 +229,24 @@ for _, line in ipairs(mismatches) do
 	io.stderr:write(format("gen_l1_synth: unpatched PoB answers differently on %q\n", line))
 end
 assert(#mismatches == 0, format("gen_l1_synth: unpatched PoB differs on %d lines", #mismatches))
+
+-- The acceptance, checked by every run. With no full overlap in any table a full tie is
+-- impossible, so `tie_full` must have no line.
+local full = 0
+for _, name in ipairs(sorted_keys(overlaps)) do
+	assert(overlaps[name].unsupported == 0, "gen_l1_synth: the overlap search cannot read a pattern of " .. name)
+	full = full + overlaps[name].full
+end
+for _, case in ipairs(CASES) do
+	local lines, signatures = summary.cases[case], summary.signatures[case]
+	io.stderr:write(format("gen_l1_synth: %s %d lines, %d signatures\n", case, lines, signatures))
+	if case == "tie_full" and full == 0 then
+		assert(lines == 0, "gen_l1_synth: a full tie without a full overlap")
+	else
+		assert(lines >= FLOOR and signatures >= MIN_SIGNATURES,
+			format("gen_l1_synth: %s has %d lines and %d signatures", case, lines, signatures))
+	end
+end
 table.sort(records, function(a, b)
 	return a.id < b.id
 end)

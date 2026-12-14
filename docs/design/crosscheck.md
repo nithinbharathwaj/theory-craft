@@ -1457,27 +1457,38 @@ Records match `l1-parse.v1` and `l2-nodes.v1`:
   | `unmatched_suffix` | the answer has mods and an `extra` |
   | `no_match` | the answer has no mod list |
 
-  Each line gets one case, the first it shows in this order, rarest first (`tie_full`, `tie_patlen`, `tie_end`, `retry_order1`, `tie_index`, `retry_order2`,
-  `unmatched_suffix`, `no_match`, `ambiguous`); each case takes at most 80 lines, in byte order.
-  `candidates` are the candidates of the case scan, in PoB's order of preference (start
-  ascending, end descending, pattern length descending, then pattern bytes): for a scan case the
-  first scan that shows it, for the others the last scan of the order that answers.
-- **Records and summary.** A record is built as in §8.3 (ModCache set aside, tie rule below) and
-  the run fails unless an unpatched ModParser gives every untied record the same answer and
-  every `tie_full` record is `order_dependent`. `summary.json` holds `cases` (lines per case),
+  A case's **signature** is, for a scan case, the first two patterns of its case scan, and for
+  the others the best pattern of every scan of the answering order that found one. Cases take
+  lines rarest first (`tie_full`, `tie_patlen`, `tie_end`, `retry_order1`, `tie_index`,
+  `retry_order2`, `unmatched_suffix`, `no_match`, `ambiguous`), each at most 80, from the lines
+  showing it that no earlier case took: one line per signature in turn, signatures in byte
+  order, lines in byte order within each. `candidates` are the candidates of the case scan, in
+  PoB's order of preference (start ascending, end descending, pattern length descending, then
+  pattern bytes): for a scan case the first scan that shows it, for the others the last scan of
+  the order that answers.
+- **Records and summary.** A record is built as in §8.3 (ModCache set aside, tie rule below).
+  `summary.json` holds `cases` (lines per case), `signatures` (distinct signatures per case),
   `records`, `traced` (pool lines), `raised` (pool lines PoB's parser raised on), `overlaps` (per
   pattern-scanned table, the `full` and `patlen` overlaps found and the patterns the search could
   not read, `unsupported`), `tie_excluded`, and the ids of `order_dependent` and
   `mutates_tables` lines.
+- **Checks.** The generator itself fails, so every `repro` run enforces PLAN M2-04, unless: an
+  unpatched ModParser gives every untied record the same answer; every `tie_full` record is
+  `order_dependent`; every record's candidates are in PoB's order of preference; no pattern is
+  `unsupported`; and every case has at least 50 lines and 5 signatures, except that `tie_full`
+  must have no line when no table has a `full` overlap. At `868135ae`: `tie_patlen` 80 lines (38
+  signatures), `tie_end` 54 (22), `retry_order1` 63 (49), `no_match` 80 (42), and `tie_index`,
+  `retry_order2`, `unmatched_suffix` and `ambiguous` 80 (80 each); `tie_full` none.
 - **Equal-length overlaps.** For every pair of patterns of equal length in a pattern-scanned
-  table, the generator searches breadth-first over both patterns' items for a string both match
-  from the same start, checked with LuaJIT's `find`: `full` when they end together (a full tie),
-  `patlen` when they end apart. At `868135ae` it finds 40 `patlen` overlaps and **no `full`
-  one**, with no pattern left unread, and an earlier search over every byte found no string any
-  two equal-length patterns both match. A full tie is therefore impossible at the pin and
-  `tie_full` has no line. The generator's test asserts at least 50 lines for every case, except
-  that `tie_full` must have exactly 0 lines when the search finds no `full` overlap; a pin that
-  brings one gets its lines, scored by the tie rule.
+  table, the generator searches breadth-first over both patterns' items (control bytes tried
+  last, capitals never, as a lowered line has none). Any string both match wholly is a `full`
+  overlap, a possible full tie, whatever LuaJIT's `find` makes of that string (`x.-x` and
+  `x%ax` both match `xxx`); a string one matches wholly and the other, by `find`, only up to a
+  proper prefix is a `patlen` overlap. Every overlap's string, with each digit 1 to 9, joins the
+  pool. At `868135ae` the search finds 40 `patlen` overlaps and **no `full` one**, with no
+  pattern left unread: no two equal-length patterns of a table match any common string, so a
+  full tie is impossible at the pin and `tie_full` has no line. A pin that brings a `full`
+  overlap gets its lines, which must then reach the 50-line floor, scored by the tie rule.
 - `tie_full` marks lines where, in some `scan` of the parse, the best candidates tie on index, end
   index and pattern length. PoB then keeps whichever `pairs()` visits first, and LuaJIT seeds its
   string hash per process (§15), so the choice is random per run: agreeing over a few runs proves
