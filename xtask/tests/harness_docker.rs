@@ -327,13 +327,74 @@ fn model_roundtrip_converts_every_dumped_mod() -> Result<()> {
 fn live_hello_gets_its_response() -> Result<()> {
     let requests = "{\"request_id\":7,\"op\":\"hello\"}\n{\"request_id\":8,\"op\":\"nope\"}\n";
     let stdout = stdout_of(&["harness", "run", "oracle"], requests)?;
+    let pin = tc_core::canon::encode(&xtask::fixture::pin(&PobLock::load(&repo_root()?)?));
     assert_eq!(
         stdout.lines().collect::<Vec<_>>(),
         [
-            r#"{"request_id":7,"ok":true,"op":"hello"}"#,
-            r#"{"request_id":8,"ok":false,"error":"unknown op \"nope\""}"#,
+            format!(r#"{{"request_id":7,"ok":true,"op":"hello","pob":{pin}}}"#),
+            r#"{"request_id":8,"ok":false,"error":"unknown op \"nope\""}"#.to_owned(),
         ]
     );
+    Ok(())
+}
+
+/// Kills every container this process owns, as an OOM kill or a crash would.
+fn kill_own_containers() -> Result<()> {
+    let filter = format!("label=tc-harness.owner={}", std::process::id());
+    let ps = Command::new("docker")
+        .args(["ps", "-q", "--filter", &filter])
+        .output()?;
+    let ids = String::from_utf8(ps.stdout)?;
+    let ids: Vec<&str> = ids.split_whitespace().collect();
+    assert_eq!(ids.len(), 1, "{ids:?}");
+    let killed = Command::new("docker").arg("kill").args(&ids).output()?;
+    assert!(killed.status.success(), "{killed:?}");
+    Ok(())
+}
+
+/// The live client restarts a killed container and retries the request on the new one, whose
+/// build of a fixture reproduces its committed goldens.
+#[test]
+#[ignore = "needs Docker and `cargo xtask pob fetch`"]
+fn the_oracle_client_recovers_from_a_killed_container() -> Result<()> {
+    use xtask::harness::oracle::{Answer, Oracle, Request};
+
+    let repo = repo_root()?;
+    let id = "empty-warrior-l1";
+    let text = fs::read_to_string(repo.join(format!("tests/crosscheck/fixtures/L4/{id}.toml")))?;
+    let fixture = xtask::fixture::Fixture::parse(&repo, &text, id)?;
+    let mut oracle = Oracle::start(&repo)?;
+    assert!(matches!(
+        oracle.call::<Value>(&Request::Hello)?,
+        Answer::Served(_)
+    ));
+    kill_own_containers()?;
+    let Answer::Served(files) = oracle.scenario(fixture.json())? else {
+        panic!("the oracle refused {id}");
+    };
+    let golden = repo.join("tests/crosscheck/golden/L4").join(id);
+    assert_eq!(
+        files.golden,
+        fs::read_to_string(golden.join("golden.json"))?
+    );
+    assert_eq!(files.mods, fs::read_to_string(golden.join("mods.json"))?);
+    assert_eq!(
+        files.build_xml,
+        fs::read_to_string(golden.join("build.xml"))?
+    );
+    Ok(())
+}
+
+/// Live mode builds every active L4 fixture and reproduces all of its goldens.
+#[test]
+#[ignore = "needs Docker and `cargo xtask pob fetch`; takes several minutes"]
+fn live_mode_reproduces_every_golden() -> Result<()> {
+    let stdout = stdout_of(&["crosscheck", "live"], "")?;
+    let lines: Vec<&str> = stdout.lines().collect();
+    assert!(!lines.is_empty());
+    for line in lines {
+        assert!(line.ends_with(": match"), "{line}");
+    }
     Ok(())
 }
 
