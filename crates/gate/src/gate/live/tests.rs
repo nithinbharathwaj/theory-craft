@@ -41,8 +41,13 @@ fn lock() -> String {
 
 /// A repository whose commit holds the pin and the inventory, and that commit.
 fn checkout(name: &str) -> (crate::git::tests::Scratch, String) {
+    checkout_with(name, FIXTURES_TOML)
+}
+
+/// A repository whose commit holds the pin and the inventory `fixtures`, and that commit.
+fn checkout_with(name: &str, fixtures: &str) -> (crate::git::tests::Scratch, String) {
     let lock = lock();
-    repo(name, &[(PIN, lock.as_str()), (FIXTURES, FIXTURES_TOML)])
+    repo(name, &[(PIN, lock.as_str()), (FIXTURES, fixtures)])
 }
 
 fn report(commit: &str, b: Verdict) -> LiveReport {
@@ -85,6 +90,18 @@ fn a_report_of_matches_is_clean_and_a_drift_is_drift() {
         judge(dir.path(), &commit, &path).unwrap(),
         Finding::Drift(drift)
     );
+}
+
+/// The report lists fixtures in id order, whatever order the inventory lists them in.
+#[test]
+fn an_inventory_out_of_id_order_still_accepts_the_report() {
+    let reordered = "schema = \"fixtures.v1\"\n\n\
+        [[fixture]]\nid = \"b-l1\"\nlevel = \"L4\"\nstatus = \"active\"\n\n\
+        [[fixture]]\nid = \"a-l1\"\nlevel = \"L4\"\nstatus = \"active\"\n";
+    let (dir, commit) = checkout_with("live-reordered", reordered);
+    let path = dir.path().join("live.json");
+    std::fs::write(&path, report(&commit, Verdict::Match).to_json()).unwrap();
+    assert_eq!(judge(dir.path(), &commit, &path).unwrap(), Finding::Clean);
 }
 
 #[test]

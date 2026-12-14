@@ -103,7 +103,9 @@ fn judge(root: &Path, commit: &str, path: &Path) -> Result<Finding> {
         commit: lock.commit,
         image: digest.to_owned(),
     };
-    let fixtures = active_fixtures(&files)?;
+    let mut fixtures = active_fixtures(&files)?;
+    fixtures.sort_unstable();
+    fixtures.dedup();
     let report = match std::str::from_utf8(&bytes)
         .context("live.json is not UTF-8")
         .and_then(|text| LiveReport::parse(text).context("live.json"))

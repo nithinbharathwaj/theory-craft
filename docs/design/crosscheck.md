@@ -2515,7 +2515,7 @@ identity are not under the PR's control.
     `{id, verdict}` per active L4 fixture in id order, with `files` for a `drift`. It holds no
     oracle error text.
   - `report` (`contents: read`, `issues: write`; on `main` only, after `live` whatever its
-    outcome) builds `tc-gate` from the same commit and runs `tc-gate live-report`. It reads
+    outcome unless the run was cancelled) checks that the artifact id is digits only, builds `tc-gate` from the same commit and runs `tc-gate live-report`. It reads
     `live.json` as untrusted data and accepts it only from a clean checkout of the run's commit,
     and only if the report names that commit, the pin of its `harness/pob.lock.toml` and exactly
     its active L4 fixtures. Unless every fixture matched, it opens the issue
@@ -2524,8 +2524,10 @@ identity are not under the PR's control.
     are filed the same way; the issue text is built from validated values only. It is the only
     job that files the issue.
   - `xtask/tests/workflow_lint.rs` pins the triggers, `permissions: {}` at workflow level and on
-    `live`, exactly these two jobs with these permissions, no secret or token in `live`, and the
-    `report` condition `always() && github.ref == 'refs/heads/main'`.
+    `live`, exactly these two jobs with these permissions, no secret or token in `live` or the
+    workflow-level `env` in any expression form, an unarchived upload and a download with
+    `skip-decompress: true`, the legacy toolchain check before `report` installs the toolchain,
+    and the `report` condition `!cancelled() && github.ref == 'refs/heads/main'`.
 - `crosscheck-scoreboard` is pinned by `xtask/tests/workflow_lint.rs`: exactly the triggers
   `schedule` and `workflow_dispatch`, `contents: read` for
   `score` and `contents: write` for `append`, and `append` runs only on `main`
