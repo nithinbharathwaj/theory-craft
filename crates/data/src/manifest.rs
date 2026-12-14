@@ -1,12 +1,14 @@
 //! `manifest.json`: the PoB pin, the counts and the content-addressed file list of a data
 //! directory (ADR-0002 §2, §5).
 
+use std::collections::BTreeMap;
 use std::fmt;
 
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
 use crate::error::{Error, ManifestProblem};
+use crate::parser::PatternList;
 
 /// The manifest schema this crate reads and writes.
 pub const SCHEMA: &str = "tc-data.v1";
@@ -15,21 +17,23 @@ pub const SCHEMA: &str = "tc-data.v1";
 const NAME_DIGITS: usize = 16;
 
 /// The largest manifest [`Manifest::parse`] reads, in bytes. A manifest of schema [`SCHEMA`]
-/// lists seven files and is under 2 KiB.
+/// lists twenty files and is under 8 KiB.
 pub const MAX_MANIFEST_BYTES: usize = 64 * 1024;
 
 /// The manifest of a data directory such as `data/pob-0ed218c5/`.
 ///
 /// ```
-/// use tc_data::{Counts, FileEntry, FileName, Manifest};
+/// use tc_data::{Counts, FileEntry, FileName, Manifest, ParserFiles};
 ///
+/// let entries = |names: &[FileName]| names.iter().map(|&name| FileEntry::new(name, b"", 0)).collect();
 /// let manifest = Manifest {
 ///     schema: tc_data::SCHEMA.to_owned(),
 ///     pob_commit: "0ed218c5".to_owned(),
 ///     pob_image: "image@sha256:00".to_owned(),
 ///     tree_version: "0_5".to_owned(),
-///     counts: Counts { classes: 0, nodes: 0 },
-///     files: FileName::ALL.map(|name| FileEntry::new(name, b"", 0)).to_vec(),
+///     counts: Counts::default(),
+///     files: entries(&FileName::ALL),
+///     parser: ParserFiles { counts: Default::default(), files: entries(&FileName::PARSER) },
 /// };
 /// let nodes = manifest.file(FileName::Nodes).map(|entry| entry.path.as_str());
 /// assert_eq!(nodes, Some("nodes.e3b0c44298fc1c14.jsonl"));
@@ -49,18 +53,50 @@ pub struct Manifest {
     pub tree_version: String,
     /// What the data holds, as the dump counted it.
     pub counts: Counts,
-    /// Every data file, in [`FileName`] order.
+    /// Every data file every root loads, in [`FileName::ALL`] order.
+    pub files: Vec<FileEntry>,
+    /// The mod parser's tables, which only a root that parses mod lines loads.
+    pub parser: ParserFiles,
+}
+
+/// The files and counts of the mod parser's tables (design note 0007 §3), listed apart from
+/// [`Manifest::files`] so that a root that does not parse mod lines, such as the web app, does
+/// not fetch them.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ParserFiles {
+    /// The entries of each pattern table, as the parser dump counted them.
+    pub counts: BTreeMap<PatternList, usize>,
+    /// Every parser file, in [`FileName::PARSER`] order.
     pub files: Vec<FileEntry>,
 }
 
 /// The item counts a loader checks the data against.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Counts {
     /// Character classes.
     pub classes: usize,
     /// Passive tree nodes.
     pub nodes: usize,
+    /// Item bases.
+    pub bases: usize,
+    /// Unique item texts, over every list.
+    pub uniques: usize,
+    /// Rare item templates.
+    pub rares: usize,
+    /// Item mods, over every set but the runes.
+    pub item_mods: usize,
+    /// Runes and soul cores.
+    pub runes: usize,
+    /// Skills.
+    pub skills: usize,
+    /// Gems.
+    pub gems: usize,
+    /// Stats of the skill stat map.
+    pub skill_stat_map: usize,
+    /// Functions embedded in the data.
+    pub functions: usize,
 }
 
 /// One data file.
@@ -99,11 +135,37 @@ pub enum FileName {
     /// The oracle parse table, `oracle/parse`: PoB's answer for one mod line per line, ascending
     /// by line (ADR-0002 §5).
     OracleParse,
+    /// One item base per line, ascending by id.
+    Bases,
+    /// One unique item text per line, by list name, then in PoB's list order.
+    Uniques,
+    /// One rare item template text per line, in PoB's order.
+    Rares,
+    /// One item mod per line, by set, then id.
+    ItemMods,
+    /// One rune or soul core per line, ascending by name.
+    Runes,
+    /// One skill per line, ascending by id.
+    Skills,
+    /// One gem per line, ascending by id.
+    Gems,
+    /// One stat of the skill stat map per line, ascending by stat.
+    SkillStatMap,
+    /// `parser/patterns`: one entry of a parser pattern table per line, by table, then by
+    /// pattern bytes.
+    ParserPatterns,
+    /// `parser/locals`: the module locals the parser's functions read, by name; one record.
+    ParserLocals,
+    /// `parser/globals`: the fields of PoB's `data` the parser's functions read that no other
+    /// file holds; one record.
+    ParserGlobals,
+    /// One function embedded in the data per line, ascending by key (ADR-0002 §4).
+    Functions,
 }
 
 impl FileName {
-    /// Every file, in manifest order.
-    pub const ALL: [Self; 8] = [
+    /// Every file every root loads, in manifest order.
+    pub const ALL: [Self; 17] = [
         Self::Constants,
         Self::Enums,
         Self::Classes,
@@ -112,6 +174,22 @@ impl FileName {
         Self::ConfigDefaults,
         Self::Nodes,
         Self::OracleParse,
+        Self::Bases,
+        Self::Uniques,
+        Self::Rares,
+        Self::ItemMods,
+        Self::Runes,
+        Self::Skills,
+        Self::Gems,
+        Self::SkillStatMap,
+        Self::Functions,
+    ];
+
+    /// The parser files, in manifest order.
+    pub const PARSER: [Self; 3] = [
+        Self::ParserPatterns,
+        Self::ParserLocals,
+        Self::ParserGlobals,
     ];
 
     /// The name the file has before its content address, such as `high_precision_mods`.
@@ -126,6 +204,18 @@ impl FileName {
             Self::ConfigDefaults => "config_defaults",
             Self::Nodes => "nodes",
             Self::OracleParse => "parse",
+            Self::Bases => "bases",
+            Self::Uniques => "uniques",
+            Self::Rares => "rares",
+            Self::ItemMods => "item_mods",
+            Self::Runes => "runes",
+            Self::Skills => "skills",
+            Self::Gems => "gems",
+            Self::SkillStatMap => "skill_stat_map",
+            Self::ParserPatterns => "patterns",
+            Self::ParserLocals => "locals",
+            Self::ParserGlobals => "globals",
+            Self::Functions => "functions",
         }
     }
 
@@ -134,13 +224,23 @@ impl FileName {
     pub fn dir(self) -> Option<&'static str> {
         match self {
             Self::OracleParse => Some("oracle"),
+            Self::ParserPatterns | Self::ParserLocals | Self::ParserGlobals => Some("parser"),
             Self::Constants
             | Self::Enums
             | Self::Classes
             | Self::HighPrecisionMods
             | Self::Tree
             | Self::ConfigDefaults
-            | Self::Nodes => None,
+            | Self::Nodes
+            | Self::Bases
+            | Self::Uniques
+            | Self::Rares
+            | Self::ItemMods
+            | Self::Runes
+            | Self::Skills
+            | Self::Gems
+            | Self::SkillStatMap
+            | Self::Functions => None,
         }
     }
 
@@ -148,13 +248,26 @@ impl FileName {
     #[must_use]
     pub fn extension(self) -> &'static str {
         match self {
-            Self::Nodes | Self::OracleParse => "jsonl",
+            Self::Nodes
+            | Self::OracleParse
+            | Self::Bases
+            | Self::Uniques
+            | Self::Rares
+            | Self::ItemMods
+            | Self::Runes
+            | Self::Skills
+            | Self::Gems
+            | Self::SkillStatMap
+            | Self::ParserPatterns
+            | Self::Functions => "jsonl",
             Self::Constants
             | Self::Enums
             | Self::Classes
             | Self::HighPrecisionMods
             | Self::Tree
-            | Self::ConfigDefaults => "json",
+            | Self::ConfigDefaults
+            | Self::ParserLocals
+            | Self::ParserGlobals => "json",
         }
     }
 }
@@ -215,10 +328,11 @@ impl Manifest {
             return Err(ManifestProblem::Schema);
         }
         let names = self.files.iter().map(|entry| entry.name);
-        if !names.eq(FileName::ALL) {
+        let parser = self.parser.files.iter().map(|entry| entry.name);
+        if !names.eq(FileName::ALL) || !parser.eq(FileName::PARSER) {
             return Err(ManifestProblem::FileList);
         }
-        for entry in &self.files {
+        for entry in self.files.iter().chain(&self.parser.files) {
             let hex = entry
                 .sha256
                 .bytes()
@@ -245,10 +359,14 @@ impl Manifest {
         text
     }
 
-    /// The entry of file `name`. [`Manifest::parse`] guarantees one.
+    /// The entry of file `name`, among the files or the parser files. [`Manifest::parse`]
+    /// guarantees one.
     #[must_use]
     pub fn file(&self, name: FileName) -> Option<&FileEntry> {
-        self.files.iter().find(|entry| entry.name == name)
+        self.files
+            .iter()
+            .chain(&self.parser.files)
+            .find(|entry| entry.name == name)
     }
 }
 
@@ -281,11 +399,18 @@ mod tests {
             counts: Counts {
                 classes: 1,
                 nodes: 2,
+                ..Counts::default()
             },
-            files: FileName::ALL
-                .map(|name| FileEntry::new(name, name.stem().as_bytes(), 1))
-                .to_vec(),
+            files: FileName::ALL.map(entry).to_vec(),
+            parser: ParserFiles {
+                counts: BTreeMap::from([(PatternList::Form, 1)]),
+                files: FileName::PARSER.map(entry).to_vec(),
+            },
         }
+    }
+
+    fn entry(name: FileName) -> FileEntry {
+        FileEntry::new(name, name.stem().as_bytes(), 1)
     }
 
     fn parse_edited(edit: impl FnOnce(&mut Manifest)) -> Result<Manifest, Error> {
@@ -305,12 +430,14 @@ mod tests {
         let oracle = FileEntry::new(FileName::OracleParse, b"abc", 1);
         assert_eq!(oracle.path, "oracle/parse.ba7816bf8f01cfea.jsonl");
         assert_eq!(FileName::OracleParse.to_string(), "oracle/parse");
+        let locals = FileEntry::new(FileName::ParserLocals, b"abc", 1);
+        assert_eq!(locals.path, "parser/locals.ba7816bf8f01cfea.json");
     }
 
     #[test]
     fn parse_manifest_that_breaks_its_schema_is_an_error() {
         type Edit = fn(&mut Manifest);
-        let cases: [(&str, Edit, ManifestProblem); 6] = [
+        let cases: [(&str, Edit, ManifestProblem); 9] = [
             (
                 "other schema",
                 |m| m.schema = "tc-data.v0".to_owned(),
@@ -330,6 +457,26 @@ mod tests {
                 "a file listed twice",
                 |m| m.files.push(m.files[5].clone()),
                 ManifestProblem::FileList,
+            ),
+            (
+                "a parser file missing",
+                |m| drop(m.parser.files.pop()),
+                ManifestProblem::FileList,
+            ),
+            (
+                "a parser file among the files",
+                |m| {
+                    let patterns = m.parser.files.remove(0);
+                    m.files.push(patterns);
+                },
+                ManifestProblem::FileList,
+            ),
+            (
+                "parser path not the content address",
+                |m| m.parser.files[2].path = "parser/globals.json".to_owned(),
+                ManifestProblem::ContentAddress {
+                    file: FileName::ParserGlobals,
+                },
             ),
             (
                 "path not the content address",

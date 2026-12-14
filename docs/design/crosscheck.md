@@ -1397,9 +1397,19 @@ array of canonical mods (§3.3), `[]` for an empty list, and `null` stands for P
   `parseMod` call, and `special_pattern` the `specialModList` pattern when a whole-line special
   match ended the parse (`null` otherwise). Among whole-line matches the longest pattern wins;
   when another pattern of the same length also matches, the record gets `"order_dependent": true`
-  (none at the pin). A line whose second parse differs from PoB's answer is listed by id in
-  `summary.json` `cache_differs`: at the pin only `5% of Physical Damage from Hits taken as Damage
-  of a Random Element`, whose ModCache values are rounded to 14 significant digits.
+  (none at the pin) and is scored by the tie rule of §8.4. A line whose second parse differs from
+  PoB's answer is listed by id in `summary.json` `cache_differs`: at the pin only `5% of Physical
+  Damage from Hits taken as Damage of a Random Element`, whose ModCache values are rounded to 14
+  significant digits. From M2-03 on, such a record also carries the second parse's answer as
+  `uncached` (`{"mods": …, "extra": …}`). Parser mode answers without ModCache (ADR-0001 §8:
+  our parser comes first, PoB's cache first), so there a result equal to `uncached` is
+  `DIVERGENCE`, equal to `mods`/`extra` is `PASS`, and anything else is `FAIL`; oracle mode is
+  unaffected.
+- **Pure tables.** PoB's `DOUBLED` form writes into the `modNameList` entry it matched
+  (`ModParser.lua:6974-6983` @ 868135ae), so a later line can see a changed table. Our parser
+  never mutates its tables. From M2-03 on, the L1 generators snapshot every parser table before
+  the corpus, compare after each line, restore the snapshot on a change and list the line in
+  `summary.json` `mutates_tables`; records are therefore answers from unchanged tables.
 - **L2.** `stats` are PoB's stat lines after the split, `mods` the `modList` in `AddMod` order (the
   `Tree:<id>` sources and the class-start mods included), and `unparsed` the stat lines whose
   entry in `mods[i]` has no list or an `extra`.
@@ -1422,16 +1432,22 @@ Records match `l1-parse.v1` and `l2-nodes.v1`:
   answered from the cache instead, so `gen_l1_synth.lua` **asserts the synthetic corpus is disjoint
   from the ModCache keys** at the pin and fails otherwise. The same check runs in the generator's
   test.
-- `tie_full` marks lines where two candidates tie on index, end index and pattern length. PoB then
-  depends on `pairs()` order over `specialModList`.
-- **Tie capture rule.** For each `tie_full` line, the generator records the full candidate set and
-  PoB's chosen result in every run of the reproducibility check (§10, at least 3 fresh processes):
-  - if the chosen result is identical in every run, the line is an ordinary golden marked
-    `"order_dependent": true`. It is compared and counted like any other line, because users see that
-    result;
-  - if it differs between runs, the line gets a `known-divergences.toml` entry listing the observed
-    results. Our result must be one of them (status `DIVERGENCE` if so, `FAIL` otherwise), and it is
-    never counted as a pass.
+- `tie_full` marks lines where, in some `scan` of the parse, the best candidates tie on index, end
+  index and pattern length. PoB then keeps whichever `pairs()` visits first, and LuaJIT seeds its
+  string hash per process (§15), so the choice is random per run: agreeing over a few runs proves
+  nothing (two tied candidates agree over 3 runs one time in four). Full ties arise only in
+  pattern-scanned tables: in a plain table (`modNameList`, `modFlagList`, `suffixTypes`,
+  `penTypes`, the cost tables) two keys matching the same span are the same string.
+- **Tie rule (amended by design note 0007).** Every line with a full tie, synthetic or not, is a
+  known divergence whose allowed results are **computed, not observed**: the generator replaces
+  PoB's `scan` with one that, on a full tie, takes a forced candidate, and runs `parseMod` (both
+  retry orders, as the wrapper does) once per combination of tied candidates across the parse's
+  scans. The distinct answers, sorted by canonical encoding, are the record's `tie_results`; a
+  line with more than 64 combinations is left out of the corpus and counted in `summary.json`.
+  The record is marked `"order_dependent": true`. Our result must be one of `tie_results`
+  (status `DIVERGENCE`), otherwise `FAIL`; it is never counted as a pass, and it needs no
+  `known-divergences.toml` entry because the record carries the allowed set. Our parser breaks a
+  full tie by the lowest pattern bytes (design note 0007 §4.3).
 
 ## 9. Comparison, records, inventory, ratchet
 
@@ -2498,6 +2514,14 @@ Every file is one canon document in the nested form (§3.3), or one per line for
 | `high_precision_mods.json` | `highPrecisionMods` and `defaultHighPrecision` |
 | `tree.json` | `treeVersion`, PoB's `scaleImage` and `size`, and from `tree.lua`: `min_x`, `max_x`, `min_y`, `max_y`, `constants`, `groups`, `jewelSlots` |
 | `nodes/part-NNN.jsonl` | one node per line, ascending by id, split so that no part exceeds 32 MiB |
+| `bases.jsonl` | one item base per line, `data.itemBases[id]` as PoB holds it after `Modules/Data.lua` (with its `id` and `implicitLines`), ascending by id |
+| `uniques.jsonl` | one unique item per line, `{"text": …, "type": …}`: its text and the name of its `data.uniques` list (`axe`, …, `race`, `generated`, `new`), by list name and then in PoB's list order |
+| `rares.jsonl` | one rare template per line, `{"text": …}`, in `data.rares` order |
+| `item_mods.jsonl` | one item mod per line, `{"id": …, "mod": …, "set": …}`: every `data.itemMods` set but `Runes` (`Item`, `Flask`, `Charm`, `Jewel`, `Corruption`, …), by set and then id |
+| `runes.jsonl` | one rune or soul core per line, `{"name": …, "slots": …}`: `data.itemMods.Runes[name]`, its mod per slot kind, ascending by name |
+| `skills.jsonl` | one skill per line, `data.skills[id]` as PoB holds it after `Modules/Data.lua` (with its `id`, `modSource` and processed mods), ascending by id. Each `statMap` holds only its own stats, without the `_grantedEffect` back-reference PoB sets on it; the stats its metatable copies in from `data.skillStatMap` on first read are not in it. Functions are `$fn` markers keyed `skill:<id>/<path>` |
+| `gems.jsonl` | one gem per line, `data.gems[id]` after `setupGem`, ascending by id. PoB's `grantedEffect`, `grantedEffectList` and `additionalGrantedEffects` hold skill tables; the record leaves them out and has `grantedEffectIds`, the ids of `grantedEffectList` in its order |
+| `skill_stat_map.jsonl` | one stat per line, `{"map": …, "stat": …}`: `data.skillStatMap[stat]`, ascending by stat. Its mods are templates whose `value` is optional: flag mods (`flag`) and skill-data mods (`skill`, `LIST`) carry theirs, as do a few with a fixed value; the others have none, and the skill's stat value supplies it (374 of the 1,087 mods at the pin have a `value`) |
 | `config_defaults.json` | the config tab of a new build after `ConfigTab:BuildModList`: `player` and `enemy` (its mod lists in insertion order), `enemyLevel`, and the active set's `inputs` (the options' default states) and `placeholders` (design note 0003 §5.3). Its mods are at `/player/*` and `/enemy/*`, which datagen round-trips like the node mods; the manifest's `mod_paths` names only the node files |
 | `manifest.json` | schema `dump-data-manifest.v0`, below |
 
@@ -2538,7 +2562,7 @@ which `*` matches any one key: `/keystoneMod`, `/modList/*`, `/mods/*/list/*`,
 
 <!-- example: id=dump-manifest schema=dump-data-manifest.v0 owner=M1-01 -->
 ```json
-{"counts":{"classes":8,"nodes":4914},"files":[{"path":"constants.json","records":1},{"path":"enums.json","records":1},{"path":"classes.json","records":1},{"path":"high_precision_mods.json","records":1},{"path":"tree.json","records":1},{"path":"nodes/part-000.jsonl","records":4914}],"mod_paths":{"nodes":["/keystoneMod","/modList/*","/mods/*/list/*","/options/*/modList/*","/options/*/mods/*/list/*"]},"schema":"dump-data-manifest.v0","tree_version":"0_5"}
+{"counts":{"bases":1910,"classes":10,"functions":15,"gems":1244,"item_mods":10515,"nodes":5422,"rares":118,"runes":318,"skill_stat_map":1015,"skills":1842,"uniques":443},"files":[{"path":"constants.json","records":1},{"path":"enums.json","records":1},{"path":"classes.json","records":1},{"path":"high_precision_mods.json","records":1},{"path":"tree.json","records":1},{"path":"nodes/part-000.jsonl","records":5422},{"path":"bases.jsonl","records":1910},{"path":"uniques.jsonl","records":443},{"path":"rares.jsonl","records":118},{"path":"item_mods.jsonl","records":10515},{"path":"runes.jsonl","records":318},{"path":"skills.jsonl","records":1842},{"path":"gems.jsonl","records":1244},{"path":"skill_stat_map.jsonl","records":1015},{"path":"config_defaults.json","records":1}],"mod_paths":{"nodes":["/keystoneMod","/modList/*","/mods/*/list/*","/options/*/modList/*","/options/*/mods/*/list/*"]},"schema":"dump-data-manifest.v0","tree_version":"1_0"}
 ```
 
 **Not dumped, deliberately:** rendering fields (`overlay`, `sprites`, `targetSize`, `rsq`, `size`
@@ -2566,6 +2590,46 @@ between runs of the same PoB:
 - `scan()` in `Modules/ModParser.lua` iterates its pattern tables with `pairs()`; a line whose best
   candidates tie on index, end index and pattern length gets whichever PoB visits first. The L1
   v0 generator (§8.3) checks `specialModList` for the lines of tree `0_5` and finds no such tie;
-  ties in the other pattern lists (`formList`, `modNameList`, the tag and flag lists) are left
-  to `gen_l1_synth`, which measures them by the tie capture rule of §8.4 (`tie_full`). Until then a `repro` difference in a node's `mods` is investigated as a
-  possible tie.
+  ties in the other pattern-scanned lists (`formList`, the pre-flag, tag, skill-name and flag
+  lists) are found by the generators of M2-03 and M2-04 and scored by the tie rule of §8.4. Until
+  then a `repro` difference in a node's `mods` is investigated as a possible tie.
+
+## 16. Parser dump (`harness/lua/dump_parser.lua`)
+
+`cargo xtask harness run dump_parser` writes the pattern tables of `Modules/ModParser.lua`, which
+it reaches through `debug.getupvalue` on `parseMod`, to `.cache/harness/dump_parser/`, in nested
+canon form (§3.3). Design note 0007 §3.1 gives the record shapes; this section gives the files
+and the rules they hold to.
+
+| File | Records | Content |
+|---|---|---|
+| `patterns.jsonl` | 7,874 | `{list, pattern, value}` per entry of the 19 lists, ascending by list name and then pattern bytes |
+| `locals.json` | 1 | the module locals the functions read: `conquerorList`, `gemIdLookup`, `triggeredGemIdLookup` |
+| `globals.json` | 1 | `{data, reads}`: the `data` fields no other file carries, and where each field read is |
+| `functions.jsonl` | 1,728 | `{key, site, last_line, source_digest, upvalues}` per recorded function, ascending by key |
+| `manifest.json` | — | schema `dump-parser-manifest.v0`: per-list `counts` and the `files` above |
+
+- **Function keys.** `parser:<list>/<pattern>[/<path>]` for a function in a table, with the
+  pattern and path escaped as canon keys (§3.2); `<owner key>/upvalue:<name>` for a closure a
+  recorded function captures; `local:<name>` for a helper all functions share, recorded once.
+  Every `$fn` marker matches exactly one record by key and site, and every record one marker;
+  datagen fails otherwise.
+- **Digests.** `source_digest` is the first 16 hex digits of the SHA-256 of the source lines
+  `linedefined..last_line`, whitespace runs collapsed to one space and the ends trimmed. A
+  handler bound to a digest is unbound when PoB edits its source, including a helper or closure
+  it captures, since those are records of their own.
+- **`data` reads** are found in the source text as `data.<field>`. The dump fails if a recorded
+  function uses the `data` token any other way (an alias, an index with `[`, a call argument, a
+  return value, a table item, a declaration), unless its site is on the dump's reviewed list of
+  sites that declare a `data` of their own (20 at 868135ae: parseMod's loop variable and the
+  radius jewel functions' parameter). A new such site fails the dump until it is reviewed.
+- **Tests.** `cargo xtask harness run test_dump_parser` checks these guards on synthetic
+  closures (`lib/parser_functions.lua`): helper cycles, a name holding several functions, one
+  function under two helper names (refused) and each use of `data`.
+- **Determinism.** Every file is byte-identical across runs (the Docker test runs the dump
+  twice). `data.gemForBaseName`, which PoB fills in `pairs()` order (§15), is cut to the
+  `… support` names, each of which the dump asserts exactly one gem claims.
+
+Datagen copies the patterns, locals and globals files to `data/pob-<sha8>/parser/` and the
+function records into the functions file, and lists the parser files in the manifest's `parser`
+section, apart from the `files` the web app fetches.

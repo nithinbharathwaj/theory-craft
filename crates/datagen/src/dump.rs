@@ -3,6 +3,7 @@
 use std::collections::BTreeMap;
 
 use serde::Deserialize;
+use serde::de::DeserializeOwned;
 use tc_core::canon::{self, CanonValue};
 use tc_data::{Counts, FileName};
 
@@ -36,16 +37,23 @@ pub(crate) struct DumpFile {
 
 impl DumpManifest {
     pub(crate) fn parse(bytes: &[u8]) -> Result<Self, Error> {
-        let manifest: Self =
-            serde_json::from_slice(bytes).map_err(|err| Error::ManifestSyntax {
-                line: err.line(),
-                column: err.column(),
-            })?;
+        let manifest: Self = parse_manifest(MANIFEST, bytes)?;
         if manifest.schema != SCHEMA {
-            return Err(Error::Schema);
+            return Err(Error::Schema {
+                path: MANIFEST.to_owned(),
+            });
         }
         Ok(manifest)
     }
+}
+
+/// The dump manifest `path` of type `T`, from its bytes.
+pub(crate) fn parse_manifest<T: DeserializeOwned>(path: &str, bytes: &[u8]) -> Result<T, Error> {
+    serde_json::from_slice(bytes).map_err(|err| Error::ManifestSyntax {
+        path: path.to_owned(),
+        line: err.line(),
+        column: err.column(),
+    })
 }
 
 impl DumpFile {
@@ -61,8 +69,10 @@ impl DumpFile {
             return Some(FileName::Nodes);
         }
         FileName::ALL.into_iter().find(|name| {
-            !matches!(name, FileName::Nodes | FileName::OracleParse)
-                && path == format!("{}.json", name.stem())
+            !matches!(
+                name,
+                FileName::Nodes | FileName::OracleParse | FileName::Functions
+            ) && path == format!("{}.{}", name.stem(), name.extension())
         })
     }
 

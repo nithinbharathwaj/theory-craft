@@ -38,6 +38,11 @@ kind = "batch"
 args = []
 outputs = [".cache/harness/dump_data"]
 
+[scripts.dump_parser]
+kind = "batch"
+args = []
+outputs = [".cache/harness/dump_parser"]
+
 [scripts.dump_meta]
 kind = "batch"
 args = []
@@ -67,6 +72,11 @@ outputs = [".cache/harness/gen_l0"]
 kind = "batch"
 args = []
 outputs = [".cache/harness/test_l0"]
+
+[scripts.test_dump_parser]
+kind = "batch"
+args = []
+outputs = [".cache/harness/test_dump_parser"]
 
 [scripts.selftest_producer]
 kind = "batch"
