@@ -32,6 +32,10 @@ fn label(kind: &TagKind) -> String {
         TagKind::BaseFlag(_) => "BaseFlag",
         TagKind::ModFlagOr(_) => "ModFlagOr",
         TagKind::KeywordFlagAnd(_) => "KeywordFlagAnd",
+        TagKind::Limit(_) => "Limit",
+        TagKind::DistanceRamp(_) => "DistanceRamp",
+        TagKind::SocketedIn(_) => "SocketedIn",
+        TagKind::ItemCondition(_) => "ItemCondition",
         TagKind::Unknown(raw) => match &raw.reason {
             Fallback::UnrecognisedType => "UnrecognisedType",
             Fallback::Deferred => "Deferred",
@@ -91,6 +95,10 @@ fn corpus_round_trips_byte_for_byte() {
         "BaseFlag",
         "ModFlagOr",
         "KeywordFlagAnd",
+        "Limit",
+        "DistanceRamp",
+        "SocketedIn",
+        "ItemCondition",
     ];
     for kind in typed {
         assert!(seen.contains(kind), "the corpus covers typed {kind}");

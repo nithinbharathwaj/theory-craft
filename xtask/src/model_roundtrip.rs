@@ -321,6 +321,10 @@ fn typed_name(kind: &TagKind) -> &'static str {
         TagKind::BaseFlag(_) => "BaseFlag",
         TagKind::ModFlagOr(_) => "ModFlagOr",
         TagKind::KeywordFlagAnd(_) => "KeywordFlagAnd",
+        TagKind::Limit(_) => "Limit",
+        TagKind::DistanceRamp(_) => "DistanceRamp",
+        TagKind::SocketedIn(_) => "SocketedIn",
+        TagKind::ItemCondition(_) => "ItemCondition",
         TagKind::Unknown(_) => "Unknown",
     }
 }

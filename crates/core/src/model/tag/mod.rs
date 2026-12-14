@@ -7,14 +7,18 @@
 // ModStoreClass:ScaleAddMod (unscalable, lines 84-88) @ 0ed218c5
 
 mod fields;
+mod gear;
 mod payload;
+mod scale;
 mod skill;
 
+pub use gear::{ItemConditionTag, ItemSearch, ItemSlots, SocketedInTag, Sockets};
 pub use payload::{
     ActorConditionTag, ActorLink, Amount, ConditionTag, Limit, LimitMode, MultiplierTag,
     MultiplierThresholdTag, Number, Numeral, OneOrList, PerStatTag, PercentStatTag, StatAmount,
     StatSet, StatThresholdTag, VarSet,
 };
+pub use scale::{DistanceRampTag, LimitTag, RampPoint};
 pub use skill::{
     AnyOfTag, BaseFlagTag, KeywordFlagAndTag, ModFlagOrTag, NameMatch, SkillIdTag, SkillNameTag,
     SkillTypeId, SkillTypeTag,
@@ -117,6 +121,14 @@ pub enum TagKind {
     ModFlagOr(ModFlagOrTag),
     /// `KeywordFlagAnd`.
     KeywordFlagAnd(KeywordFlagAndTag),
+    /// `Limit`.
+    Limit(LimitTag),
+    /// `DistanceRamp`.
+    DistanceRamp(DistanceRampTag),
+    /// `SocketedIn`.
+    SocketedIn(Box<SocketedInTag>),
+    /// `ItemCondition`.
+    ItemCondition(Box<ItemConditionTag>),
     /// A tag kept as its raw table, with why it is not typed.
     Unknown(RawTag),
 }

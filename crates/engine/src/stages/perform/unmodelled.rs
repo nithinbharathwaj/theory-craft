@@ -262,6 +262,10 @@ impl Reads<'_> {
             | TagKind::BaseFlag(_)
             | TagKind::ModFlagOr(_)
             | TagKind::KeywordFlagAnd(_)
+            | TagKind::Limit(_)
+            | TagKind::DistanceRamp(_)
+            | TagKind::SocketedIn(_)
+            | TagKind::ItemCondition(_)
             | TagKind::Unknown(_) => false,
         }
     }
