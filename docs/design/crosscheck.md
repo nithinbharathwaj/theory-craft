@@ -56,7 +56,7 @@ harness/
   lua/lib/emit.lua              # framed output stream to stdout (§2)
   lua/oracle.lua                # live JSON-lines server (§11)
   lua/golden.lua lua/scenario.lua lua/trace.lua
-  lua/gen_numerics.lua gen_l0.lua gen_l1.lua gen_l1_synth.lua gen_l2.lua gen_l3.lua
+  lua/gen_numerics.lua gen_l0.lua gen_luapat.lua gen_l1.lua gen_l1_synth.lua gen_l2.lua gen_l3.lua
   lua/dump_data.lua dump_parser.lua dump_meta.lua
 tests/crosscheck/
   fixtures/L4/<id>.toml                 # editable scenario inputs
@@ -1374,7 +1374,7 @@ Its known limits:
 
 | File | Line shape |
 |---|---|
-| `L0/luapat.jsonl` | `{"id":"…","pattern":"…","subject":"…","init":1,"result":{"start":1,"end":13,"caps":["20"]}}`. `result` is `null` on no match, or `{"error":"too complex"}` |
+| `L0/luapat.jsonl` | `{"id":"…","pattern":"…","subject":"…","init":1,"plain":false,"result":{"start":1,"end":13,"caps":["20"]}}`. `plain` is the `find` argument parseMod passes for the pattern's list. `result` is `null` on no match, or `{"error":"<message>"}` with LuaJIT's exact message, location prefix removed (e.g. `"pattern too complex"`) |
 | `L1/parse.jsonl` | `{"id":"<sha1 of line>","line":"…","origin":["modcache","tree","unique","itemmod","gem","fixture"],"mods":[…]|null,"extra":"…"|null,"special_pattern":"…"|null,"form":"…"|null}` |
 | `L1/synthetic.jsonl` | Same shape as `parse.jsonl`, plus `"case":"ambiguous|retry_order1|retry_order2|unmatched_suffix|no_match|tie_index|tie_end|tie_patlen|tie_full"` and `"candidates":[{"pattern":"…","start":1,"end":9}]` |
 | `L2/nodes.jsonl` | `{"id":"node:12345","stats":["…"],"mods":[…],"unparsed":["…"]}`; an option of a switchable, attribute or multiple-choice variant node is its own record, `node:12345/<option key>` |

@@ -970,8 +970,8 @@ tags, and live mode.
 
 | ID | Title | Deps (impl / gate) | Scope | Acceptance | Size |
 |---|---|---|---|---|---|
-| M2-01 | `tc-luapat` with budgets | M0-01 / M2-02 | Lua 5.1 matcher behind `PatternMatcher`; depth limit 200 ("too complex", as LuaJIT); steps charged to the request budget; typed `PatError` | L0 luapat 100%; depth and step-charge tests on native and WASM; 10-minute fuzz | M |
-| M2-02 | L0 luapat corpus (Lua) | M0-05 / — | Patterns from the ModParser upvalues (read from PoB directly) × the line corpus; error cases | Deterministic | S |
+| M2-01 | `tc-luapat` with budgets · **Done** (#261–#263) | M0-01 / M2-02 | Lua 5.1 matcher behind `PatternMatcher`; depth limit 200 ("too complex", as LuaJIT); steps charged to the request budget; typed `PatError` | L0 luapat 100%; depth and step-charge tests on native and WASM; 10-minute fuzz | M |
+| M2-02 | L0 luapat corpus (Lua) · **Done** (#261–#263) | M0-05 / — | Patterns from the ModParser upvalues (read from PoB directly) × the line corpus; error cases | Deterministic | S |
 | M2-03 | L1 generator v1 (Lua) | M1-12 / — | **Reads PoB directly in the harness**: ModCache, uniques and rares DBs, `data.itemMods` `tradeHashes` at 0.5, gem lines. Does not depend on M2-26 | At least 10,000 lines; deterministic | M |
 | M2-04 | L1 synthetic and tie cases (Lua) | M2-03 / — | Uses PoB's own `scan` upvalue to enumerate candidates: ambiguous, retry orders 1 and 2, unmatched suffix, no match, ties on index, end and pattern length; corpus **asserted disjoint from the `ModCache.lua` keys**; `tie_full` lines handled by the tie capture rule (design note §8.4) | Every case class has at least 50 lines; disjointness test; every `tie_full` line is either `order_dependent` (stable over 3 runs) or a known divergence listing observed results; `repro` stable | M |
 | M2-05 | Parser table dump and data types | M1-10 / — | `dump_parser.lua` (upvalues of `parseMod`); datagen `parser/*.json`, with function keys | Counts equal Lua's (`specialModList` 2,542) | M |
