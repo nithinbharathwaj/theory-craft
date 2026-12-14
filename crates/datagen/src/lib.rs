@@ -11,6 +11,8 @@
 //! - the node parts are joined into one file, and every file is named by its sha256;
 //! - PoB's answer for each corpus line, `mods` and `extra`, becomes one record of the oracle parse
 //!   file `oracle/parse.<sha256-16>.jsonl`, ascending by line, each mod round-tripped as above;
+//! - every function marker of the dump becomes one record `{key, site}` of the functions file,
+//!   ascending by key, and no key may repeat (ADR-0002 §4);
 //! - the result must load with [`tc_data::GameData::load`], whose counts must equal the dump's.
 
 #![forbid(unsafe_code)]
@@ -18,6 +20,7 @@
 pub mod assets;
 mod dump;
 mod error;
+mod functions;
 mod mods;
 mod oracle;
 
@@ -30,6 +33,7 @@ pub use error::Error;
 pub use mods::values_at;
 
 use crate::dump::{DumpManifest, MANIFEST};
+use crate::functions::Functions;
 use crate::mods::ModCheck;
 
 /// The PoB pin a dump was made at, from `harness/pob.lock.toml`.
@@ -98,6 +102,7 @@ pub fn generate(
     );
     let mut check = ModCheck::new(&mod_paths);
     let mut parts: BTreeMap<FileName, Vec<Vec<u8>>> = BTreeMap::new();
+    let mut functions = Functions::default();
     for file in &dump.files {
         let Some(target) = file.data_file() else {
             return Err(Error::UnknownFile {
@@ -107,18 +112,22 @@ pub fn generate(
         let bytes = read(&file.path)?;
         let records = file.records(&bytes)?;
         check.check(file.group(), &file.path, &records)?;
+        functions.collect(&file.path, &records)?;
         let lines = parts.entry(target).or_default();
         lines.extend(records.into_iter().map(|(line, _)| line.to_vec()));
     }
     let mods = check.finish()?;
-    let (mut oracle, oracle_lines) = oracle::parse_file(parse_corpus)?;
+    let (oracle, oracle_lines) = oracle::parse_file(parse_corpus)?;
+    let mut generated = BTreeMap::from([
+        (FileName::OracleParse, (oracle, oracle_lines)),
+        (FileName::Functions, functions.into_file()),
+    ]);
     let mut files = BTreeMap::new();
     let mut entries = Vec::new();
     for name in FileName::ALL {
-        let (bytes, records) = if name == FileName::OracleParse {
-            (std::mem::take(&mut oracle), oracle_lines)
-        } else {
-            dumped_file(&dump, &mut parts, name)?
+        let (bytes, records) = match generated.remove(&name) {
+            Some(file) => file,
+            None => dumped_file(&dump, &mut parts, name)?,
         };
         let entry = FileEntry::new(name, &bytes, records);
         files.insert(entry.path.clone(), bytes);
@@ -201,9 +210,21 @@ mod tests {
             "config_defaults",
         ];
         let paths = names.map(|name| format!("{name}.json"));
+        let lines = [
+            "bases",
+            "uniques",
+            "rares",
+            "item_mods",
+            "runes",
+            "skills",
+            "gems",
+            "skill_stat_map",
+        ];
+        let line_paths = lines.map(|name| format!("{name}.jsonl"));
         [MANIFEST.to_owned()]
             .into_iter()
             .chain(paths)
+            .chain(line_paths)
             .chain(PARTS.map(str::to_owned))
             .map(|path| {
                 let text = std::fs::read_to_string(format!("{FIXTURE}/{path}")).unwrap();
@@ -259,6 +280,22 @@ mod tests {
         assert_eq!(dir.files[&nodes.path], want.as_bytes());
         let classes = manifest.file(FileName::Classes).unwrap();
         assert_eq!(dir.files[&classes.path], dump()["classes.json"].as_bytes());
+        assert_eq!((manifest.counts.uniques, manifest.counts.runes), (2, 1));
+        let uniques = manifest.file(FileName::Uniques).unwrap();
+        assert!(uniques.path.starts_with("uniques."), "{}", uniques.path);
+        assert!(uniques.path.ends_with(".jsonl"), "{}", uniques.path);
+        assert_eq!(uniques.records, 2);
+        assert_eq!(dir.files[&uniques.path], dump()["uniques.jsonl"].as_bytes());
+        let functions = manifest.file(FileName::Functions).unwrap();
+        assert_eq!((functions.records, manifest.counts.functions), (2, 2));
+        let want = concat!(
+            r#"{"key":"skill:ArcPlayer/preDamageFunc","site":"Data/Skills/act_int.lua:1873"}"#,
+            "\n",
+            r#"{"key":"skill:FireballPlayer/statSets/1/preDamageFunc","#,
+            r#""site":"Data/Skills/act_int.lua:9060"}"#,
+            "\n",
+        );
+        assert_eq!(dir.files[&functions.path], want.as_bytes());
         let oracle = manifest.file(FileName::OracleParse).unwrap();
         assert!(oracle.path.starts_with("oracle/parse."), "{}", oracle.path);
         assert_eq!((oracle.records, dir.oracle_lines), (2, 2));
@@ -302,7 +339,7 @@ mod tests {
         let tree = r#"{"path":"tree.json","records":1},"#;
         let tree_twice = format!("{tree}{tree}");
         type Expect = fn(&Error) -> bool;
-        let cases: [(&str, &str, &str, Expect); 13] = [
+        let cases: [(&str, &str, &str, Expect); 15] = [
             (MANIFEST, "{", "[", |e| {
                 matches!(e, Error::ManifestSyntax { .. })
             }),
@@ -324,6 +361,21 @@ mod tests {
                 "parse.json",
                 |e| matches!(e, Error::UnknownFile { path } if path == "parse.json"),
             ),
+            (
+                MANIFEST,
+                "bases.jsonl",
+                "bases.json",
+                |e| matches!(e, Error::UnknownFile { path } if path == "bases.json"),
+            ),
+            (MANIFEST, r#""uniques":2"#, r#""uniques":3"#, |e| {
+                matches!(
+                    e,
+                    Error::Load(tc_data::Error::Count {
+                        counted: tc_data::Counted::Uniques,
+                        ..
+                    })
+                )
+            }),
             (MANIFEST, "part-001", "part-x", |e| {
                 matches!(e, Error::UnknownFile { .. })
             }),
@@ -370,6 +422,38 @@ mod tests {
             ("constants.json", ":1", ": 1", |e| {
                 matches!(e, Error::NotCanonical { line: 1, .. })
             }),
+        ];
+        for (path, from, to, want) in cases {
+            let err = edited(path, from, to).unwrap_err();
+            assert!(want(&err), "{to}: {err:?}");
+        }
+    }
+
+    #[test]
+    fn generate_dump_whose_functions_break_a_check_is_an_error() {
+        type Expect = fn(&Error) -> bool;
+        let cases: [(&str, &str, &str, Expect); 3] = [
+            (
+                "skills.jsonl",
+                "skill:FireballPlayer/statSets/1/preDamageFunc",
+                "skill:ArcPlayer/preDamageFunc",
+                |e| matches!(e, Error::DuplicateFunction { path, line: 2 } if path == "skills.jsonl"),
+            ),
+            (MANIFEST, r#""functions":2"#, r#""functions":1"#, |e| {
+                matches!(
+                    e,
+                    Error::Load(tc_data::Error::Count {
+                        counted: tc_data::Counted::Functions,
+                        ..
+                    })
+                )
+            }),
+            (
+                MANIFEST,
+                "skills.jsonl",
+                "functions.jsonl",
+                |e| matches!(e, Error::UnknownFile { path } if path == "functions.jsonl"),
+            ),
         ];
         for (path, from, to, want) in cases {
             let err = edited(path, from, to).unwrap_err();
