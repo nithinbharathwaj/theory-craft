@@ -15,7 +15,7 @@ pub const SCHEMA: &str = "tc-data.v1";
 const NAME_DIGITS: usize = 16;
 
 /// The largest manifest [`Manifest::parse`] reads, in bytes. A manifest of schema [`SCHEMA`]
-/// lists seven files and is under 2 KiB.
+/// lists seventeen files and is under 4 KiB.
 pub const MAX_MANIFEST_BYTES: usize = 64 * 1024;
 
 /// The manifest of a data directory such as `data/pob-0ed218c5/`.
@@ -28,7 +28,7 @@ pub const MAX_MANIFEST_BYTES: usize = 64 * 1024;
 ///     pob_commit: "0ed218c5".to_owned(),
 ///     pob_image: "image@sha256:00".to_owned(),
 ///     tree_version: "0_5".to_owned(),
-///     counts: Counts { classes: 0, nodes: 0 },
+///     counts: Counts::default(),
 ///     files: FileName::ALL.map(|name| FileEntry::new(name, b"", 0)).to_vec(),
 /// };
 /// let nodes = manifest.file(FileName::Nodes).map(|entry| entry.path.as_str());
@@ -54,13 +54,31 @@ pub struct Manifest {
 }
 
 /// The item counts a loader checks the data against.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Counts {
     /// Character classes.
     pub classes: usize,
     /// Passive tree nodes.
     pub nodes: usize,
+    /// Item bases.
+    pub bases: usize,
+    /// Unique item texts, over every list.
+    pub uniques: usize,
+    /// Rare item templates.
+    pub rares: usize,
+    /// Item mods, over every set but the runes.
+    pub item_mods: usize,
+    /// Runes and soul cores.
+    pub runes: usize,
+    /// Skills.
+    pub skills: usize,
+    /// Gems.
+    pub gems: usize,
+    /// Stats of the skill stat map.
+    pub skill_stat_map: usize,
+    /// Functions embedded in the data.
+    pub functions: usize,
 }
 
 /// One data file.
@@ -99,11 +117,29 @@ pub enum FileName {
     /// The oracle parse table, `oracle/parse`: PoB's answer for one mod line per line, ascending
     /// by line (ADR-0002 §5).
     OracleParse,
+    /// One item base per line, ascending by id.
+    Bases,
+    /// One unique item text per line, by list name, then in PoB's list order.
+    Uniques,
+    /// One rare item template text per line, in PoB's order.
+    Rares,
+    /// One item mod per line, by set, then id.
+    ItemMods,
+    /// One rune or soul core per line, ascending by name.
+    Runes,
+    /// One skill per line, ascending by id.
+    Skills,
+    /// One gem per line, ascending by id.
+    Gems,
+    /// One stat of the skill stat map per line, ascending by stat.
+    SkillStatMap,
+    /// One function embedded in the data per line, ascending by key (ADR-0002 §4).
+    Functions,
 }
 
 impl FileName {
     /// Every file, in manifest order.
-    pub const ALL: [Self; 8] = [
+    pub const ALL: [Self; 17] = [
         Self::Constants,
         Self::Enums,
         Self::Classes,
@@ -112,6 +148,15 @@ impl FileName {
         Self::ConfigDefaults,
         Self::Nodes,
         Self::OracleParse,
+        Self::Bases,
+        Self::Uniques,
+        Self::Rares,
+        Self::ItemMods,
+        Self::Runes,
+        Self::Skills,
+        Self::Gems,
+        Self::SkillStatMap,
+        Self::Functions,
     ];
 
     /// The name the file has before its content address, such as `high_precision_mods`.
@@ -126,6 +171,15 @@ impl FileName {
             Self::ConfigDefaults => "config_defaults",
             Self::Nodes => "nodes",
             Self::OracleParse => "parse",
+            Self::Bases => "bases",
+            Self::Uniques => "uniques",
+            Self::Rares => "rares",
+            Self::ItemMods => "item_mods",
+            Self::Runes => "runes",
+            Self::Skills => "skills",
+            Self::Gems => "gems",
+            Self::SkillStatMap => "skill_stat_map",
+            Self::Functions => "functions",
         }
     }
 
@@ -140,7 +194,16 @@ impl FileName {
             | Self::HighPrecisionMods
             | Self::Tree
             | Self::ConfigDefaults
-            | Self::Nodes => None,
+            | Self::Nodes
+            | Self::Bases
+            | Self::Uniques
+            | Self::Rares
+            | Self::ItemMods
+            | Self::Runes
+            | Self::Skills
+            | Self::Gems
+            | Self::SkillStatMap
+            | Self::Functions => None,
         }
     }
 
@@ -148,7 +211,17 @@ impl FileName {
     #[must_use]
     pub fn extension(self) -> &'static str {
         match self {
-            Self::Nodes | Self::OracleParse => "jsonl",
+            Self::Nodes
+            | Self::OracleParse
+            | Self::Bases
+            | Self::Uniques
+            | Self::Rares
+            | Self::ItemMods
+            | Self::Runes
+            | Self::Skills
+            | Self::Gems
+            | Self::SkillStatMap
+            | Self::Functions => "jsonl",
             Self::Constants
             | Self::Enums
             | Self::Classes
@@ -281,6 +354,7 @@ mod tests {
             counts: Counts {
                 classes: 1,
                 nodes: 2,
+                ..Counts::default()
             },
             files: FileName::ALL
                 .map(|name| FileEntry::new(name, name.stem().as_bytes(), 1))

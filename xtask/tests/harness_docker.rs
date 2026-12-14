@@ -49,13 +49,21 @@ fn repo_root() -> Result<PathBuf> {
 /// Held by the tests that write `.cache/harness/dump_data`, which share that directory.
 static DUMP_DATA: Mutex<()> = Mutex::new(());
 
-const DUMP_FILES: [&str; 8] = [
+const DUMP_FILES: [&str; 16] = [
     "constants.json",
     "enums.json",
     "classes.json",
     "high_precision_mods.json",
     "tree.json",
     "nodes/part-000.jsonl",
+    "bases.jsonl",
+    "uniques.jsonl",
+    "rares.jsonl",
+    "item_mods.jsonl",
+    "runes.jsonl",
+    "skills.jsonl",
+    "gems.jsonl",
+    "skill_stat_map.jsonl",
     "config_defaults.json",
     "manifest.json",
 ];
@@ -291,6 +299,24 @@ fn dump_data_has_every_node_and_class() -> Result<()> {
     ];
     assert_eq!(names, expected);
     assert_eq!(manifest["counts"]["classes"], expected.len());
+    let items = [
+        ("bases", 1910),
+        ("uniques", 443),
+        ("rares", 118),
+        ("item_mods", 10515),
+        ("runes", 318),
+        ("skills", 1842),
+        ("gems", 1244),
+        ("skill_stat_map", 1015),
+    ];
+    for (name, count) in items {
+        assert_eq!(manifest["counts"][name], count, "{name}");
+        let lines = fs::read_to_string(dir.join(format!("{name}.jsonl")))?;
+        assert_eq!(lines.lines().count(), count, "{name}");
+    }
+    let skills = fs::read_to_string(dir.join("skills.jsonl"))?;
+    assert_eq!(skills.matches(r#"{"$fn":"#).count(), 15);
+    assert_eq!(manifest["counts"]["functions"], 15);
 
     emitted("dump_data", &[], &DUMP_FILES)?;
     assert!(
@@ -369,6 +395,16 @@ fn selftest_passes_every_busted_test() -> Result<()> {
 #[ignore = "needs Docker and `cargo xtask pob fetch`"]
 fn test_l0_passes_every_case() -> Result<()> {
     let dir = emitted("test_l0", &[], &["result.json"])?;
+    let text = fs::read_to_string(dir.join("result.json"))?;
+    let value: Value = serde_json::from_str(&text)?;
+    assert_eq!(value["ok"], true, "{text}");
+    Ok(())
+}
+
+#[test]
+#[ignore = "needs Docker and `cargo xtask pob fetch`"]
+fn test_l1_parse_passes_every_case() -> Result<()> {
+    let dir = emitted("test_l1_parse", &[], &["result.json"])?;
     let text = fs::read_to_string(dir.join("result.json"))?;
     let value: Value = serde_json::from_str(&text)?;
     assert_eq!(value["ok"], true, "{text}");
@@ -616,8 +652,8 @@ fn records_by_id(text: &str) -> Result<Vec<Value>> {
 
 type Lines = std::collections::BTreeMap<String, Value>;
 
-/// Runs `gen_l1` and checks its records; returns them by line.
-fn gen_l1_records() -> Result<Lines> {
+/// Runs `gen_l1` and checks its records; returns them by line, and the summary.
+fn gen_l1_records() -> Result<(Lines, Value)> {
     let dir = emitted("gen_l1", &["L4"], &["parse.jsonl", "summary.json"])?;
     let parse = records_by_id(&fs::read_to_string(dir.join("parse.jsonl"))?)?;
     let summary: Value = serde_json::from_slice(&fs::read(dir.join("summary.json"))?)?;
@@ -636,7 +672,63 @@ fn gen_l1_records() -> Result<Lines> {
         let line = record["line"].as_str().context("no line")?.to_owned();
         lines.insert(line, record);
     }
-    Ok(lines)
+    Ok((lines, summary))
+}
+
+/// The ids a summary lists under `name`; canon encodes an empty list as `{"$t":"empty"}`.
+fn summary_ids<'a>(summary: &'a Value, name: &str) -> BTreeSet<&'a str> {
+    let ids = summary[name].as_array().into_iter().flatten();
+    ids.filter_map(Value::as_str).collect()
+}
+
+/// PLAN M2-03: at least 10,000 lines, every origin present, and tie results, `uncached` answers
+/// and the summary's id lists consistent with the records.
+fn check_sources_ties_and_cache(lines: &Lines, summary: &Value) -> Result<()> {
+    assert!(lines.len() >= 10_000, "{} lines", lines.len());
+    let origins = [
+        "modcache", "tree", "unique", "rare", "itemmod", "gem", "fixture",
+    ];
+    for origin in origins {
+        assert!(
+            summary["origins"][origin].as_u64() > Some(0),
+            "no {origin} line"
+        );
+    }
+    let tied = summary_ids(summary, "order_dependent");
+    let differs = summary_ids(summary, "cache_differs");
+    let ids: BTreeSet<&str> = lines.values().filter_map(|r| r["id"].as_str()).collect();
+    for record in lines.values() {
+        let id = record["id"].as_str().context("no id")?;
+        let own = serde_json::json!({ "extra": record["extra"], "mods": record["mods"] });
+        let results = record["tie_results"].as_array();
+        assert_eq!(results.is_some(), tied.contains(id), "{record}");
+        if let Some(results) = results {
+            assert!(results.contains(&own), "{record}");
+            let distinct: BTreeSet<String> = results.iter().map(Value::to_string).collect();
+            assert_eq!(distinct.len(), results.len(), "{record}");
+        }
+        assert_eq!(
+            record.get("uncached").is_some(),
+            differs.contains(id),
+            "{record}"
+        );
+        if let Some(uncached) = record.get("uncached") {
+            assert_ne!(uncached, &own, "{record}");
+        }
+    }
+    for id in summary_ids(summary, "mutates_tables") {
+        assert!(
+            ids.contains(id),
+            "{id} changed a parser table but has no record"
+        );
+    }
+    let rounded = "5% of Physical Damage from Hits taken as Damage of a Random Element";
+    let record = lines.get(rounded).context("no ModCache-rounded line")?;
+    assert!(
+        has_origin(record, "modcache") && record.get("uncached").is_some(),
+        "{record}"
+    );
+    Ok(())
 }
 
 fn assert_valid(validator: &jsonschema::Validator, record: &Value) {
@@ -783,12 +875,15 @@ fn check_l2(lines: &Lines) -> Result<()> {
     Ok(())
 }
 
-/// PLAN M1-12 at the pin: every record matches its schema, every non-blank custom-mod line of the active fixtures parses fully,
-/// every L2 stat line is covered by L1, and both producers reproduce over three fresh containers.
+/// PLAN M1-12 and M2-03 at the pin: every record matches its schema, the corpus has every origin
+/// and consistent tie and cache records, every non-blank custom-mod line of the active fixtures
+/// parses fully, every L2 stat line is covered by L1, and both producers reproduce over three
+/// fresh containers.
 #[test]
-#[ignore = "needs Docker and `cargo xtask pob fetch`; takes about 1 minute"]
+#[ignore = "needs Docker and `cargo xtask pob fetch`; takes about 10 minutes"]
 fn gen_l1_and_gen_l2_cover_the_tree_and_fixtures_and_reproduce() -> Result<()> {
-    let lines = gen_l1_records()?;
+    let (lines, summary) = gen_l1_records()?;
+    check_sources_ties_and_cache(&lines, &summary)?;
     check_fixture_lines(&lines)?;
     check_l2(&lines)?;
     let root = repo_root()?;

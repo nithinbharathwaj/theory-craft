@@ -188,3 +188,103 @@ fn committed_node_ids_are_at_least_3() {
     let data = load(&files());
     assert_eq!(count(&data, |node| node.id.get() < 3), 0);
 }
+
+#[test]
+fn committed_item_data_loads_with_the_counts_of_its_manifest() {
+    let data = load(&files());
+    let counts = data.manifest().counts;
+    let listed = (
+        counts.bases,
+        counts.uniques,
+        counts.rares,
+        counts.item_mods,
+        counts.runes,
+    );
+    assert_eq!(listed, (1910, 443, 118, 10515, 318));
+    let loaded = (
+        data.item_bases().len(),
+        data.uniques().len(),
+        data.rares().len(),
+        data.item_mods().len(),
+        data.runes().len(),
+    );
+    assert_eq!(loaded, listed);
+}
+
+#[test]
+fn committed_item_data_is_in_its_documented_order() {
+    let data = load(&files());
+    let ids: Vec<&str> = data.item_bases().iter().map(|base| &*base.id).collect();
+    assert!(ids.is_sorted(), "item bases are not ascending by id");
+    let lists: Vec<&str> = data.uniques().iter().map(|unique| &*unique.list).collect();
+    assert!(lists.is_sorted(), "uniques are not grouped by list name");
+    let generated = lists.iter().filter(|list| **list == "generated").count();
+    assert_eq!(generated, 8);
+    let mods: Vec<(&str, &str)> = data
+        .item_mods()
+        .iter()
+        .map(|item_mod| (&*item_mod.set, &*item_mod.id))
+        .collect();
+    assert!(mods.is_sorted(), "item mods are not by set, then id");
+    assert!(mods.iter().all(|(set, _)| *set != "Runes"));
+    let names: Vec<&str> = data.runes().iter().map(|rune| &*rune.name).collect();
+    assert!(names.is_sorted(), "runes are not ascending by name");
+    assert!(names.contains(&"Adept Rune"), "{names:?}");
+}
+
+#[test]
+fn committed_skill_data_loads_with_the_counts_of_its_manifest() {
+    let data = load(&files());
+    let counts = data.manifest().counts;
+    let listed = (
+        counts.skills,
+        counts.gems,
+        counts.skill_stat_map,
+        counts.functions,
+    );
+    assert_eq!(listed, (1842, 1244, 1015, 15));
+    let loaded = (
+        data.skills().len(),
+        data.gems().len(),
+        data.skill_stat_map().len(),
+        data.functions().len(),
+    );
+    assert_eq!(loaded, listed);
+}
+
+#[test]
+fn committed_gems_grant_known_skills_and_functions_are_skill_keys() {
+    let data = load(&files());
+    let skills: Vec<&str> = data.skills().iter().map(|skill| &*skill.id).collect();
+    assert!(skills.is_sorted(), "skills are not ascending by id");
+    let gems: Vec<&str> = data.gems().iter().map(|gem| &*gem.id).collect();
+    assert!(gems.is_sorted(), "gems are not ascending by id");
+    let unknown: Vec<&str> = data
+        .gems()
+        .iter()
+        .map(|gem| &*gem.granted_effect)
+        .filter(|id| skills.binary_search(id).is_err())
+        .collect();
+    assert_eq!(unknown, Vec::<&str>::new());
+    let stats: Vec<&str> = data.skill_stat_map().iter().map(|e| &*e.stat).collect();
+    assert!(stats.is_sorted(), "stat map is not ascending by stat");
+    let keys: Vec<&str> = data.functions().iter().map(|f| &*f.key).collect();
+    assert!(keys.is_sorted(), "functions are not ascending by key");
+    for function in data.functions() {
+        let skill = function
+            .key
+            .strip_prefix("skill:")
+            .and_then(|rest| rest.split_once('/'))
+            .map(|(id, _)| id);
+        assert!(
+            skill.is_some_and(|id| skills.binary_search(&id).is_ok()),
+            "{}",
+            function.key
+        );
+        assert!(
+            function.site.starts_with("Data/Skills/"),
+            "{}",
+            function.site
+        );
+    }
+}
