@@ -988,7 +988,7 @@ fn item_condition_payloads_hold_each_field() {
         ("searchCond", text("chaos")),
         ("excludeSelf", ON),
         ("rarityCond", text("UNIQUE")),
-        ("corruptedCond", CanonValue::Bool(false)),
+        ("corruptedCond", ON),
         ("neg", ON),
     ]);
     let want = ItemConditionTag {
@@ -999,7 +999,7 @@ fn item_condition_payloads_hold_each_field() {
             exclude_self: true,
         }),
         rarity: Some("UNIQUE".into()),
-        corrupted: Some(false),
+        corrupted: true,
         neg: true,
     };
     assert_eq!(kind, TagKind::ItemCondition(Box::new(want)));
@@ -1014,7 +1014,7 @@ fn item_condition_payloads_hold_each_field() {
         slots: ItemSlots::Both,
         search: None,
         rarity: None,
-        corrupted: None,
+        corrupted: false,
         neg: false,
     };
     assert_eq!(kind, TagKind::ItemCondition(Box::new(want)));

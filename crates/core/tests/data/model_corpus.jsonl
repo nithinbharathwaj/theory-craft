@@ -243,7 +243,8 @@
 {"expect":"UnexpectedShape:sockets","mod":{"#1":{"slotName":"{SlotName}","sockets":[1.5],"type":"SocketedIn"},"flags":0,"keywordFlags":0,"name":"Life","type":"BASE","value":10}}
 {"expect":"ItemCondition","mod":{"#1":{"itemSlot":"Body Armour","rarityCond":"NORMAL","type":"ItemCondition"},"flags":0,"keywordFlags":0,"name":"Life","type":"BASE","value":10}}
 {"expect":"ItemCondition","mod":{"#1":{"allSlots":true,"excludeSelf":true,"itemSlot":"{SlotName}","neg":true,"searchCond":"chaos","type":"ItemCondition"},"flags":0,"keywordFlags":0,"name":"Life","type":"BASE","value":10}}
-{"expect":"ItemCondition","mod":{"#1":{"bothSlots":true,"corruptedCond":false,"itemSlot":"Ring","type":"ItemCondition"},"flags":0,"keywordFlags":0,"name":"Life","type":"BASE","value":10}}
+{"expect":"ItemCondition","mod":{"#1":{"corruptedCond":true,"itemSlot":"{SlotName}","type":"ItemCondition"},"flags":0,"keywordFlags":0,"name":"Life","type":"BASE","value":10}}
+{"expect":"UnexpectedShape:corruptedCond","mod":{"#1":{"bothSlots":true,"corruptedCond":false,"itemSlot":"Ring","type":"ItemCondition"},"flags":0,"keywordFlags":0,"name":"Life","type":"BASE","value":10}}
 {"expect":"UnexpectedShape:bothSlots","mod":{"#1":{"allSlots":true,"bothSlots":true,"itemSlot":"Ring","type":"ItemCondition"},"flags":0,"keywordFlags":0,"name":"Life","type":"BASE","value":10}}
 {"expect":"UnexpectedShape:excludeSelf","mod":{"#1":{"excludeSelf":true,"itemSlot":"Ring","type":"ItemCondition"},"flags":0,"keywordFlags":0,"name":"Life","type":"BASE","value":10}}
 {"expect":"UnexpectedShape:corruptedCond","mod":{"#1":{"corruptedCond":1,"itemSlot":"Ring","type":"ItemCondition"},"flags":0,"keywordFlags":0,"name":"Life","type":"BASE","value":10}}

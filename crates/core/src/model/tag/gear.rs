@@ -50,8 +50,8 @@ pub struct ItemConditionTag {
     pub search: Option<ItemSearch>,
     /// `rarityCond`: the rarity the items must have, such as `NORMAL`.
     pub rarity: Option<Box<str>>,
-    /// `corruptedCond`: whether the items must be corrupted.
-    pub corrupted: Option<bool>,
+    /// `corruptedCond`: the items must be corrupted.
+    pub corrupted: bool,
     /// `neg`: inverts every match.
     pub neg: bool,
 }
@@ -144,10 +144,7 @@ impl ItemConditionTag {
             slots,
             search,
             rarity: fields.name("rarityCond", |s| s.into())?,
-            corrupted: fields.field("corruptedCond", |value| match value {
-                ModValue::Bool(b) => Some(*b),
-                _ => None,
-            })?,
+            corrupted: fields.switch("corruptedCond")?,
             neg: fields.switch("neg")?,
         })
     }
@@ -162,9 +159,7 @@ impl ItemConditionTag {
             fields.switch("excludeSelf", search.exclude_self);
         }
         fields.name("rarityCond", self.rarity.as_deref());
-        if let Some(corrupted) = self.corrupted {
-            fields.value("corruptedCond", ModValue::Bool(corrupted));
-        }
+        fields.switch("corruptedCond", self.corrupted);
         fields.switch("neg", self.neg);
         fields.finish()
     }
