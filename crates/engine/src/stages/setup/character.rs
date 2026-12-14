@@ -3,11 +3,12 @@
 // Behaviour reference: src/Modules/CalcSetup.lua calcs.initEnv (lines 984-1045) @ 0ed218c5
 
 use tc_build::{Build, ConfigValue, Element, Node as XmlNode};
-use tc_core::model::{ActorLink, KeywordFlags, ModFlags, ModKind, ModValue};
+use tc_core::model::{ActorLink, KeywordFlags, ModFlags, ModKind, ModValue, SkillTypeId};
 use tc_data::{ConfigInput, GameData};
 
 use super::new_mod::{
-    NewMod, actor_condition, condition, multiplier, not_condition, per_stat, raw, text,
+    NewMod, actor_condition, condition, multiplier, not_condition, not_skill_type, per_stat,
+    skill_type,
 };
 use super::tables::{CHARACTER, GAME, Tables};
 use crate::{CalcError, DiagnosticKind, InvocationId, OutFamily, Stage, StageCtx, StageId};
@@ -113,16 +114,10 @@ impl Character<'_> {
         let tailwind = || multiplier("Tailwind").limit(10.0).into();
         let boosted = || condition("AncestrallyBoosted");
         let slam = self.tables.constant("SkillType", "Slam")?;
-        let skill_type = |neg: bool| {
-            let mut fields = vec![
-                ("type", text("SkillType")),
-                ("skillType", ModValue::Number(slam)),
-            ];
-            if neg {
-                fields.push(("neg", ModValue::Bool(true)));
-            }
-            raw(&fields)
-        };
+        let slam = SkillTypeId::from_pob(slam).ok_or(CalcError::MissingData {
+            table: "SkillType",
+            key: "Slam",
+        })?;
         let penalty = self.resist_penalty();
         let mut mods = vec![
             NewMod::base("ManaRegen", self.tables.constant("misc", "ManaRegenBase")?)
@@ -228,17 +223,17 @@ impl Character<'_> {
             NewMod::base("Multiplier:AncestralBoostEffect", 1.0).tag(boosted()),
             NewMod::base("AncestralBoostMoreDamage", 30.0).tags([
                 multiplier("AncestralBoostEffect").into(),
-                skill_type(false),
+                skill_type(slam),
                 boosted(),
             ]),
             inc("AncestralBoostAreaOfEffect", 25.0).tags([
                 multiplier("AncestralBoostEffect").into(),
-                skill_type(false),
+                skill_type(slam),
                 boosted(),
             ]),
             NewMod::base("AdditionalStrikeTarget", 2.0).tags([
                 multiplier("AncestralBoostEffect").into(),
-                skill_type(true),
+                not_skill_type(slam),
                 boosted(),
             ]),
             NewMod::new("Condition:Empowered", ModKind::Flag, 1.0)
