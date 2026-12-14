@@ -15,6 +15,11 @@
 --   item_mods.jsonl              one item mod per line: {set, id, mod}, by data.itemMods set name,
 --                                then id; the Runes set is runes.jsonl
 --   runes.jsonl                  one rune or soul core per line: {name, slots}, ascending by name
+--   skills.jsonl                 one skill per line (data.skills), ascending by id, each statMap
+--                                without its _grantedEffect back-reference
+--   gems.jsonl                   one gem per line (data.gems), ascending by id, its skills named by
+--                                id in grantedEffectIds instead of PoB's skill tables
+--   skill_stat_map.jsonl         one stat per line: {stat, map} (data.skillStatMap), ascending
 --   config_defaults.json         the config tab of a new build: its player and enemy mods, enemy
 --                                level and placeholders (design note 0003 §5.3)
 --   nodes/part-NNN.jsonl         one node per line, ascending by id, split below PART_BYTES
@@ -93,6 +98,23 @@ local function node_record(node, raw)
 end
 
 local files = {}
+-- Every function marker the dump writes, which datagen lists in the functions file.
+local functions = 0
+
+-- How many function markers `value` holds, at any depth.
+local function functions_in(value)
+	if canon.is_fn(value) then
+		return 1
+	elseif type(value) ~= "table" then
+		return 0
+	end
+	local n = 0
+	for _, child in next, value do
+		n = n + functions_in(child)
+	end
+	return n
+end
+
 
 local function write(name, text, records)
 	emit.file(OUT .. name, text)
@@ -101,6 +123,7 @@ local function write(name, text, records)
 end
 
 local function write_json(name, value)
+	functions = functions + functions_in(value)
 	write(name, canon.encode(value) .. "\n", 1)
 end
 
@@ -160,7 +183,9 @@ local function flush(last)
 	end
 end
 for i, id in ipairs(ids) do
-	local line = canon.encode(node_record(tree.nodes[id], raw.nodes[id])) .. "\n"
+	local record = node_record(tree.nodes[id], raw.nodes[id])
+	functions = functions + functions_in(record)
+	local line = canon.encode(record) .. "\n"
 	assert(#line <= PART_BYTES, "dump_data: node " .. id .. " is larger than a part")
 	if size + #line > PART_BYTES then
 		flush(i - 1)
@@ -174,6 +199,7 @@ flush(#ids)
 local function write_lines(name, records)
 	local lines = {}
 	for i, record in ipairs(records) do
+		functions = functions + functions_in(record)
 		lines[i] = canon.encode(record) .. "\n"
 	end
 	local text = table.concat(lines)
@@ -236,6 +262,70 @@ end
 counts.runes = #runes
 write_lines("runes.jsonl", runes)
 
+-- The table `t` without the key `skip`.
+local function without(t, skip)
+	local copy = {}
+	for k, v in next, t do
+		if k ~= skip then
+			copy[k] = v
+		end
+	end
+	return copy
+end
+
+-- A skill and each of its stat sets, with each statMap less the `_grantedEffect` back-reference
+-- that Data.lua installs on it.
+-- Behaviour reference: Modules/Data.lua (skills: statMap metatable and _grantedEffect) @ 868135ae
+local function skill_record(id, skill)
+	local copy = without(skill, "statSets")
+	copy.statMap = skill.statMap and without(skill.statMap, "_grantedEffect")
+	copy.statSets = {}
+	for i, set in next, skill.statSets do
+		local set_copy = without(set, "statMap")
+		set_copy.statMap = set.statMap and without(set.statMap, "_grantedEffect")
+		copy.statSets[i] = set_copy
+	end
+	return plain(copy, "skill:" .. id)
+end
+
+-- A gem with its skills named by id: PoB's grantedEffect, grantedEffectList and
+-- additionalGrantedEffects hold the skill tables themselves.
+-- Behaviour reference: Modules/Data.lua setupGem @ 868135ae
+local function gem_record(id, gem)
+	local copy = without(gem, "grantedEffect")
+	copy.additionalGrantedEffects = nil
+	copy.grantedEffectList = nil
+	copy.grantedEffectIds = {}
+	for i, skill in ipairs(sequence(gem.grantedEffectList, "gem " .. id .. " grantedEffectList")) do
+		copy.grantedEffectIds[i] = skill.id
+	end
+	return plain(copy, "gem:" .. id)
+end
+
+-- The skill data PoB holds once Modules/Data.lua has loaded, before any build reads it: the
+-- statMaps hold only their own stats, not the ones the metatable copies in from data.skillStatMap.
+-- Behaviour reference: Modules/Data.lua (skills, gems, skillStatMap) @ 868135ae
+local skills = {}
+for _, id in ipairs(sorted_keys(data.skills)) do
+	skills[#skills + 1] = skill_record(id, data.skills[id])
+end
+counts.skills = #skills
+write_lines("skills.jsonl", skills)
+
+local gems = {}
+for _, id in ipairs(sorted_keys(data.gems)) do
+	gems[#gems + 1] = gem_record(id, data.gems[id])
+end
+counts.gems = #gems
+write_lines("gems.jsonl", gems)
+
+local stat_map = {}
+for _, stat in ipairs(sorted_keys(data.skillStatMap)) do
+	stat_map[#stat_map + 1] = { stat = stat, map = plain(data.skillStatMap[stat], "statMap:" .. stat) }
+end
+counts.skill_stat_map = #stat_map
+write_lines("skill_stat_map.jsonl", stat_map)
+
 -- The config tab of a new build, which every M1 build keeps: BuildModList's player and enemy
 -- lists in insertion order, the enemy level it sets, and the inputs (the options' default
 -- states, which a saved build omits) and placeholders of the active set.
@@ -264,6 +354,7 @@ local function config_defaults()
 	}
 end
 write_json("config_defaults.json", config_defaults())
+counts.functions = functions
 
 write_json("manifest.json", {
 	schema = "dump-data-manifest.v0",
