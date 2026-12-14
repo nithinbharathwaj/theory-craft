@@ -1,0 +1,32 @@
+# Port: runeforged gloves whose rune applies life flask recovery to Runic Ward, and a life flask
+# (not activated). Control: empty-sorceress-l50.
+schema = "fixture-l4.v1"
+id = "port-defence-ward-rune-flask-sorceress-l50"
+description = "Level 50 Sorceress with Ball Lightning, Runeforged Stocky Mitts with a Warding Rune of Nourishment and a life flask"
+mechanics = ["gear.runes", "gear.ward"]
+attribution = "Path of Building Community (PoE2), MIT licence: spec/System/TestDefence_spec.lua, \"applies life flask recovery to runic ward through Warding Rune of Nourishment\", at 868135ae"
+character = { class = "Sorceress", ascendancy = "", level = 50 }
+tree = { nodes = [] }
+config = { custom_mods = "", input = {} }
+
+[[items]]
+raw = """
+Test Gloves
+Runeforged Stocky Mitts
+Sockets: S
+Rune: Warding Rune of Nourishment
+Implicits: 2
+{enchant}{rune}15% Life Recovery from Flasks also applies to Runic Ward
+{enchant}{rune}Bonded: 15% increased Life Recovery from Flasks
+"""
+
+[[items]]
+raw = """
+Test Flask
+Ultimate Life Flask
+Life Flask Effects are not removed when Unreserved Life is Filled
+"""
+
+[[skills]]
+paste = "Ball Lightning 1/0  1"
+main = true

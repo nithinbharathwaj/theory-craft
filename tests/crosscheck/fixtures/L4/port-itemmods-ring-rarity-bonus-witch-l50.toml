@@ -1,0 +1,26 @@
+# Port: increased bonuses from the left ring apply to the sum of its matching lines.
+# Control: empty-witch-l50.
+schema = "fixture-l4.v1"
+id = "port-itemmods-ring-rarity-bonus-witch-l50"
+description = "Level 50 Witch with increased bonuses from the left ring and a Ruby Ring with three rarity lines"
+mechanics = ["gear.ring_bonus"]
+attribution = "Path of Building Community (PoE2), MIT licence: spec/System/TestItemMods_spec.lua, \"aggregates matching ring item rarity lines before applying ring bonus effect\", at 868135ae"
+character = { class = "Witch", ascendancy = "", level = 50 }
+tree = { nodes = [] }
+skills = []
+
+[config]
+custom_mods = """
+30% increased bonuses gained from left Equipped Ring
+"""
+input = {}
+
+[[items]]
+raw = """
+New Item
+Ruby Ring
+Implicits: 0
+16% increased Rarity of Items found
+16% increased Rarity of Items found
+16% increased Rarity of Items found
+"""

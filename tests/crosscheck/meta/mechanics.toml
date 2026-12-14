@@ -417,6 +417,10 @@ cases = [
   { fixture = "gear-requirements-witch-l50", control = "empty-witch-l50" },
   { fixture = "gear-shield-block-warrior-l50", control = "empty-warrior-l50" },
   { fixture = "gear-ward-body-witch-l50", control = "empty-witch-l50" },
+  { fixture = "port-itemmods-global-limit-armour-warrior-l50", control = "gear-armour-body-warrior-l50" },
+  { fixture = "port-itemmods-ironbound-ranger-l90", control = "empty-ranger-l90" },
+  { fixture = "port-itemmods-jarngreipr-melee-skill-warrior-l50", control = "empty-warrior-l50" },
+  { fixture = "port-itemmods-sacrosanctum-warrior-l90", control = "empty-warrior-l90" },
 ]
 
 [[mechanic]]
@@ -426,6 +430,7 @@ task = "M2-31"
 cases = [
   { fixture = "gear-evasion-boots-ranger-l50", control = "empty-ranger-l50" },
   { fixture = "gear-evasion-local-ranger-l50", control = "gear-evasion-boots-ranger-l50" },
+  { fixture = "port-itemmods-jarngreipr-melee-skill-warrior-l50", control = "empty-warrior-l50" },
 ]
 
 [[mechanic]]
@@ -435,6 +440,8 @@ task = "M2-31"
 cases = [
   { fixture = "gear-es-helmet-sorceress-l50", control = "empty-sorceress-l50" },
   { fixture = "gear-es-local-sorceress-l50", control = "gear-es-helmet-sorceress-l50" },
+  { fixture = "port-defence-geofris-sanctuary-warrior-l50", control = "empty-warrior-l50" },
+  { fixture = "port-itemmods-sacrosanctum-warrior-l90", control = "empty-warrior-l90" },
 ]
 
 [[mechanic]]
@@ -443,6 +450,7 @@ description = "Runic Ward from equipped items: a runeforged armour item's base a
 task = "M2-31"
 cases = [
   { fixture = "gear-ward-body-witch-l50", control = "empty-witch-l50" },
+  { fixture = "port-defence-ward-rune-flask-sorceress-l50", control = "empty-sorceress-l50" },
 ]
 
 [[mechanic]]
@@ -453,6 +461,7 @@ cases = [
   { fixture = "gear-shield-block-mods-warrior-l50", control = "gear-shield-block-warrior-l50" },
   { fixture = "gear-shield-block-warrior-l50", control = "empty-warrior-l50" },
   { fixture = "gear-spell-block-warrior-l50", control = "gear-shield-block-warrior-l50" },
+  { fixture = "port-itemmods-ironbound-ranger-l90", control = "empty-ranger-l90" },
 ]
 
 [[mechanic]]
@@ -482,6 +491,15 @@ cases = [
 ]
 
 [[mechanic]]
+id = "gear.runes"
+description = "Socketed runes and soul cores: their mod lines, Bonded lines and increased effect"
+task = "M2-29"
+cases = [
+  { fixture = "port-defence-ward-rune-flask-sorceress-l50", control = "empty-sorceress-l50" },
+  { fixture = "port-defence-ward-rune-mana-regen-witch-l50", control = "empty-witch-l50" },
+]
+
+[[mechanic]]
 id = "gear.item_mods"
 description = "Global mods of equipped items, added to the player in setup"
 task = "M2-30"
@@ -490,6 +508,12 @@ cases = [
   { fixture = "gear-evasion-local-ranger-l50", control = "gear-evasion-boots-ranger-l50" },
   { fixture = "gear-jewellery-mods-mercenary-l50", control = "empty-mercenary-l50" },
   { fixture = "gear-shield-block-mods-warrior-l50", control = "gear-shield-block-warrior-l50" },
+  { fixture = "port-defence-geofris-sanctuary-warrior-l50", control = "empty-warrior-l50" },
+  { fixture = "port-defence-resist-per-item-warrior-l50", control = "empty-warrior-l50" },
+  { fixture = "port-defence-ward-rune-mana-regen-witch-l50", control = "empty-witch-l50" },
+  { fixture = "port-itemmods-global-limit-sceptre-sorceress-l50", control = "empty-sorceress-l50" },
+  { fixture = "port-itemmods-jarngreipr-melee-weapon-warrior-l50", control = "empty-warrior-l50" },
+  { fixture = "port-itemmods-sacrosanctum-warrior-l90", control = "empty-warrior-l90" },
 ]
 
 [[mechanic]]
@@ -501,10 +525,32 @@ cases = [
 ]
 
 [[mechanic]]
+id = "gear.item_conditions"
+description = "Mods conditional on the equipped items, such as a bonus per equipped item with a given modifier"
+task = "M2-30"
+cases = [
+  { fixture = "port-defence-resist-per-item-warrior-l50", control = "empty-warrior-l50" },
+]
+
+[[mechanic]]
+id = "gear.ring_bonus"
+description = "Increased bonuses gained from an equipped ring, applied to the sum of its matching lines"
+task = "M2-30"
+cases = [
+  { fixture = "port-itemmods-ring-rarity-bonus-witch-l50", control = "empty-witch-l50" },
+  { fixture = "port-itemmods-ring-resist-bonus-witch-l50", control = "empty-witch-l50" },
+]
+
+[[mechanic]]
 id = "gear.requirements"
 description = "Attribute requirements of equipped items and gems, and the source of each highest requirement"
 task = "M2-30"
 cases = [
   { fixture = "gear-armour-local-warrior-l50", control = "gear-armour-body-warrior-l50" },
   { fixture = "gear-requirements-witch-l50", control = "empty-witch-l50" },
+  { fixture = "port-itemmods-global-limit-armour-warrior-l50", control = "gear-armour-body-warrior-l50" },
+  { fixture = "port-itemmods-global-limit-sceptre-sorceress-l50", control = "empty-sorceress-l50" },
+  { fixture = "port-itemmods-ironbound-ranger-l90", control = "empty-ranger-l90" },
+  { fixture = "port-itemmods-jarngreipr-melee-skill-warrior-l50", control = "empty-warrior-l50" },
+  { fixture = "port-itemmods-jarngreipr-melee-weapon-warrior-l50", control = "empty-warrior-l50" },
 ]
