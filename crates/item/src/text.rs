@@ -236,8 +236,8 @@ mod tests {
 
     #[test]
     fn sanitise_strips_markup_replaces_dashes_and_accents_and_masks_the_rest() {
-        let text = "<b>Kaom\u{2019}s</b> \u{2013} M\u{f6}rder \u{2022} x <unclosed".as_bytes();
-        assert_eq!(sanitise(text), b"Kaom???s - Morder x <unclosed");
+        let text = "<b>Kaom\u{2019}s</b> \u{2013} Sch\u{f6}n \u{2022} x <unclosed".as_bytes();
+        assert_eq!(sanitise(text), b"Kaom???s - Schon x <unclosed");
         assert_eq!(sanitise(b"a<<b>c>d"), b"ad");
         assert_eq!(sanitise(b"\x96\xff"), b"-?");
     }
