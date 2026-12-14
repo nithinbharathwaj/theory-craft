@@ -316,5 +316,12 @@ fn committed_parser_files_hold_the_entries_their_manifest_counts() {
             .clone()
             .all(|f| f.site.starts_with("Modules/ModParser.lua:"))
     );
-    assert_eq!(parser_functions.count(), 1678);
+    // The 1,678 functions of the tables and the 30 jewel closures they wrap; the 20 helpers they
+    // share are keyed `local:`.
+    assert_eq!(parser_functions.count(), 1708);
+    let helpers = data
+        .functions()
+        .iter()
+        .filter(|f| f.key.starts_with("local:"));
+    assert_eq!(helpers.count(), 20);
 }
