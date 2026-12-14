@@ -1276,6 +1276,7 @@ dependencies = [
  "tc-data",
  "tc-engine",
  "tc-judge",
+ "tc-luapat",
  "tc-moddb",
  "tc-modparser",
  "thiserror",
