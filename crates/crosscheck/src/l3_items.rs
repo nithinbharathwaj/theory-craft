@@ -4,7 +4,9 @@
 //! flags, tags and selection lists. Mods are not compared here.
 //!
 //! The corpus (`.cache/harness/gen_l3/items.jsonl`) is not committed:
-//! `cargo xtask harness run gen_l3 L4` generates it.
+//! `cargo xtask harness run gen_l3 L4 L3/paste.jsonl` generates it. [`check`] holds the scores to
+//! the committed [`Baseline`]: every item field at 100% unless the baseline lists its misses, and
+//! the line fields' share of matches never below the baseline's.
 
 use std::collections::BTreeMap;
 use std::fs;
@@ -29,7 +31,7 @@ const LINE_FIELDS: [&str; 9] = [
 struct Record {
     id: String,
     raw: String,
-    parsed: Map<String, Value>,
+    parsed: Option<Map<String, Value>>,
     lines: Vec<Map<String, Value>>,
 }
 
@@ -72,11 +74,83 @@ fn share(part: usize, whole: usize) -> f64 {
     }
 }
 
-/// The scores keyed by source: `unique`, `rare` or `fixture`.
+/// The scores keyed by source: `unique`, `rare`, `fixture` or `paste`.
 pub type Scores = BTreeMap<String, Score>;
 
-/// The share of fields that must match for the kind to pass (PLAN M2-28).
-pub const FLOOR: f64 = 0.95;
+/// Where the committed baseline lives, relative to the repository root.
+pub const BASELINE: &str = "tests/crosscheck/acceptance/l3-items.toml";
+
+/// The ratchet the scores are held to.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Baseline {
+    /// Line fields: how many matched, of how many compared.
+    pub lines: Tally,
+    /// Item fields known to miss, as `<source>/<field>`, with how many records may miss each.
+    #[serde(default)]
+    pub item_misses: BTreeMap<String, usize>,
+}
+
+/// A count of matched fields of those compared.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Tally {
+    /// Fields that matched.
+    pub matched: usize,
+    /// Fields compared.
+    pub fields: usize,
+}
+
+impl Baseline {
+    /// Reads the baseline TOML `text`.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Invalid`] when `text` is not a baseline.
+    pub fn parse(text: &str) -> Result<Self, Error> {
+        toml::from_str(text).map_err(|_| Error::invalid("l3-items baseline", text))
+    }
+}
+
+/// The line fields of every source: how many matched, of how many compared.
+#[must_use]
+pub fn line_tally(scores: &Scores) -> Tally {
+    scores.values().fold(Tally::default(), |tally, s| Tally {
+        matched: tally.matched + s.matched - s.item_matched,
+        fields: tally.fields + s.fields - s.item_fields,
+    })
+}
+
+/// Where `scores` fall short of `baseline`: an item field that misses more records than the
+/// baseline lists (none when unlisted), or a share of matched line fields below the baseline's.
+#[must_use]
+pub fn check(scores: &Scores, baseline: &Baseline) -> Vec<String> {
+    let mut failures = Vec::new();
+    for (source, score) in scores {
+        for (field, &missed) in &score.misses {
+            if field.starts_with("lines/") {
+                continue;
+            }
+            let key = format!("{source}/{field}");
+            let allowed = baseline.item_misses.get(&key).copied().unwrap_or(0);
+            if missed > allowed {
+                failures.push(format!(
+                    "item field {key}: {missed} records miss, {allowed} allowed"
+                ));
+            }
+        }
+    }
+    let now = line_tally(scores);
+    let was = baseline.lines;
+    let widen = |n: usize| u128::try_from(n).unwrap_or(u128::MAX);
+    if widen(now.matched) * widen(was.fields) < widen(was.matched) * widen(now.fields) {
+        failures.push(format!(
+            "line fields: {} of {} matched, under the baseline's {} of {}",
+            now.matched, now.fields, was.matched, was.fields
+        ));
+    }
+    failures
+}
 
 /// At most this many example records per source.
 const EXAMPLES: usize = 5;
@@ -132,8 +206,15 @@ fn compare(record: &Record, ours: Option<&Item>, score: &mut Score) -> Option<St
             first.get_or_insert(name);
         }
     };
+    let Some(want_parsed) = &record.parsed else {
+        let hit = ours.is_none();
+        score.item_fields += 1;
+        score.item_matched += usize::from(hit);
+        tally("base".to_owned(), hit, score);
+        return first;
+    };
     let parsed = ours.map(parsed_fields).unwrap_or_default();
-    for (name, want) in &record.parsed {
+    for (name, want) in want_parsed {
         let hit = parsed.get(name).is_some_and(|got| same(got, want));
         score.item_fields += 1;
         score.item_matched += usize::from(hit);
@@ -296,9 +377,13 @@ pub fn report(scores: &Scores) -> String {
     let (fields, matched) = scores
         .values()
         .fold((0, 0), |(f, m), s| (f + s.item_fields, m + s.item_matched));
+    let lines = line_tally(scores);
     out.push_str(&format!(
-        "item fields {:.2}%, all fields {:.2}%\n",
+        "item fields {:.2}%, line fields {:.2}% ({} of {}), all fields {:.2}%\n",
         share(matched, fields) * 100.0,
+        share(lines.matched, lines.fields) * 100.0,
+        lines.matched,
+        lines.fields,
         ratio(scores) * 100.0
     ));
     out
@@ -356,6 +441,69 @@ mod tests {
         let scores = score(&unknown, &catalog).unwrap();
         assert_eq!((scores["rare"].fields, scores["rare"].matched), (12, 0));
         assert!(matches!(score("{", &catalog), Err(Error::Invalid { .. })));
+    }
+
+    #[test]
+    fn a_text_without_a_base_matches_when_ours_is_rejected_too() {
+        let bases = bases();
+        let catalog = BaseCatalog::new(&bases);
+        let rejected =
+            r#"{"id":"paste:x","raw":"Rarity: RARE\nX\nNo Base","lines":[],"parsed":null}"#;
+        let accepted =
+            r#"{"id":"paste:y","raw":"Rarity: NORMAL\nFine Belt","lines":[],"parsed":null}"#;
+        let scores = score(&format!("{rejected}\n{accepted}\n"), &catalog).unwrap();
+        let paste = &scores["paste"];
+        assert_eq!(
+            (paste.item_fields, paste.item_matched, paste.exact),
+            (2, 1, 1)
+        );
+        assert_eq!(paste.misses, BTreeMap::from([("base".to_owned(), 1)]));
+    }
+
+    fn scored(source: &str, item_misses: &[(&str, usize)], lines: (usize, usize)) -> Scores {
+        let mut misses: BTreeMap<String, usize> = item_misses
+            .iter()
+            .map(|&(f, n)| (f.to_owned(), n))
+            .collect();
+        misses.insert("lines/line".to_owned(), lines.1 - lines.0);
+        let score = Score {
+            fields: lines.1 + 10,
+            matched: lines.0 + 10,
+            item_fields: 10,
+            item_matched: 10,
+            misses,
+            ..Score::default()
+        };
+        Scores::from([(source.to_owned(), score)])
+    }
+
+    #[test]
+    fn check_fails_an_unlisted_item_miss_and_a_listed_one_that_grew() {
+        let baseline = Baseline::parse(
+            "[lines]\nmatched = 9\nfields = 10\n[item_misses]\n\"paste/runes\" = 2\n",
+        )
+        .unwrap();
+        assert!(check(&scored("paste", &[("runes", 2)], (9, 10)), &baseline).is_empty());
+        let grew = check(&scored("paste", &[("runes", 3)], (9, 10)), &baseline);
+        assert_eq!(grew, ["item field paste/runes: 3 records miss, 2 allowed"]);
+        let unlisted = check(&scored("unique", &[("runes", 1)], (9, 10)), &baseline);
+        assert_eq!(
+            unlisted,
+            ["item field unique/runes: 1 records miss, 0 allowed"]
+        );
+    }
+
+    #[test]
+    fn check_holds_the_line_share_to_the_baseline() {
+        let baseline = Baseline::parse("[lines]\nmatched = 9\nfields = 10\n").unwrap();
+        assert!(check(&scored("rare", &[], (90, 100)), &baseline).is_empty());
+        assert!(check(&scored("rare", &[], (95, 100)), &baseline).is_empty());
+        let dropped = check(&scored("rare", &[], (89, 100)), &baseline);
+        assert_eq!(
+            dropped,
+            ["line fields: 89 of 100 matched, under the baseline's 9 of 10"]
+        );
+        assert!(Baseline::parse("[lines]\nmatched = 1\n").is_err());
     }
 
     #[test]

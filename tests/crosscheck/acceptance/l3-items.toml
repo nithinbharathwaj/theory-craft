@@ -1,0 +1,48 @@
+# The ratchet of `cargo xtask crosscheck run --kind l3-items` (docs/design/crosscheck.md §8.3).
+# Every item field must match on every record, except the `<source>/<field>` misses listed under
+# [item_misses], which may not grow. The line fields' share of matches may not drop below
+# lines.matched / lines.fields. Raise the counts here when the scores improve.
+
+[lines]
+matched = 133099
+fields = 140274
+
+[item_misses]
+"paste/base" = 1
+"paste/baseList" = 1
+"paste/baseName" = 1
+"paste/classRestriction" = 1
+"paste/corrupted" = 1
+"paste/crafted" = 14
+"paste/desecrated" = 2
+"paste/doubleCorrupted" = 1
+"paste/fractured" = 3
+"paste/itemLevel" = 1
+"paste/itemSocketCount" = 1
+"paste/jewelRadiusLabel" = 1
+"paste/jewelSocketCount" = 1
+"paste/league" = 1
+"paste/limit" = 1
+"paste/mirrored" = 1
+"paste/mutated" = 2
+"paste/name" = 1
+"paste/namePrefix" = 1
+"paste/nameSuffix" = 1
+"paste/prefixes" = 14
+"paste/quality" = 1
+"paste/rarity" = 1
+"paste/runes" = 10
+"paste/sanctified" = 1
+"paste/selectedBase" = 1
+"paste/selectedVersion" = 1
+"paste/suffixes" = 14
+"paste/title" = 1
+"paste/variant" = 1
+"paste/variantAlt" = 1
+"paste/variantAlt2" = 1
+"paste/variantAlt3" = 1
+"paste/variantAlt4" = 1
+"paste/variantAlt5" = 1
+"paste/variantGroupSelections" = 1
+"paste/variantList" = 1
+"paste/versionList" = 1

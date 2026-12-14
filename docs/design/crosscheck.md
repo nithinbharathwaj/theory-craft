@@ -1418,8 +1418,9 @@ Records match `l1-parse.v1` and `l2-nodes.v1`:
 ```
 
 **L3 v1** (`gen_l3.lua`, PLAN M2-27). It writes `items.jsonl`, sorted by `id`, and a
-`summary.json` of counts (records by source, included lines by section, unparsed lines) under
-`.cache/harness/gen_l3/`; the script takes the fixture set `L4` (§2). Like L1 and L2, members are
+`summary.json` of counts (records by source, included lines by section, unparsed lines, pasted
+texts without a base) under `.cache/harness/gen_l3/`; the script takes the fixture set `L4` (§2)
+and the paste corpus: `cargo xtask harness run gen_l3 L4 L3/paste.jsonl`. Like L1 and L2, members are
 in byte order, `[]` is an empty list and `null` stands for `nil`.
 
 - **Corpus.** Every unique and rare of PoB's item databases, built as `Main.lua` builds them at load
@@ -1430,14 +1431,23 @@ in byte order, `[]` is an empty list and `null` stands for `nil`.
   others left at their defaults, and a text that another selection already gave is recorded once.
   An item with no selections has no suffix. Fixture items are `fixture:<fixture id>#<n>`, the item's
   position in the fixture.
+- **Paste corpus.** `fixtures/L3/paste.jsonl` (schema `l3-paste.v1`, sorted by `id`) holds pasted
+  item texts, `{"attribution","id","text"}`: the game's copied item text (`Item Class:`,
+  separators, `(augmented)` values, `Requires:` lines, rune, implicit and enchant suffixes, item
+  states), its advanced form with `{ … Modifier … }` headers, and saved texts with alternate
+  variants. Most are taken verbatim from PoB's own spec tests at the pin, each attributed to its
+  file and line (MIT, see `NOTICE`); the rest are written to cover what those leave thin. Each is
+  recorded as `paste:<id>`, read as the Items tab reads a paste (`CreateDisplayItemFromRaw`).
 - **`raw`** is the item's text as PoB saves it in a build (`BuildRaw`), with its base lines in
-  base-name order: PoB writes them in `pairs` order, which varies between runs.
+  base-name order: PoB writes them in `pairs` order, which varies between runs. A pasted text is
+  recorded as it stands.
 - **`parsed`** is what `Item:ParseRaw` read from `raw`: base id and name, rarity, name, title, name
   prefix and suffix, quality, item level, the item states (corrupted, mirrored, fractured, …),
   socket and jewel socket counts, runes, league, limit, jewel radius label, class restriction,
   crafted `prefixes` and `suffixes` (`{"fractured","modId","range"}`), and the variant, version,
   base variant, alternate variant and variant group lists and selections. An alternate variant is
-  `null` unless the item enables it; `variantGroupSelections` maps group id to variant.
+  `null` unless the item enables it; `variantGroupSelections` maps group id to variant. A pasted
+  text PoB finds no base for has `parsed` null and no lines.
 - **`lines`** holds **only the lines the item's selections include** (`CheckModLineVariant`), in
   section order: enchant, rune, class requirement, implicit, explicit. Each line has its `section`,
   `line` text, `range`, `flags` (crafted, fractured, … and `bonded`), `tags`, its selection lists
@@ -1454,14 +1464,24 @@ Records match `l3-items.v1`:
 ```
 
 The non-gating acceptance check of M2-28 reads each record's `raw` with `tc_item::parse` and
-compares the result field by field: `cargo xtask harness run gen_l3 L4`, then `cargo xtask
-crosscheck run --kind l3-items` (native only). It loads the bases of the committed game data
-(`data/pob-<sha8>/`), prints one line per source (records, exact records, the share of `parsed`
-fields and of all fields matched, the most missed fields and the first records that missed), and
-fails when under 95% of all fields match. Line fields are compared by position, all but `mods` and
+compares the result field by field: `cargo xtask harness run gen_l3 L4 L3/paste.jsonl`, then
+`cargo xtask crosscheck run --kind l3-items` (native only). It loads the bases of the committed
+game data (`data/pob-<sha8>/`) and prints one line per source (records, exact records, the share
+of `parsed` fields and of all fields matched, the most missed fields and the first records that
+missed), then the shares of item, line and all fields. A record with `parsed` null matches when
+`tc_item::parse` rejects the text too. Line fields are compared by position, all but `mods` and
 `extra`, which M2-29 compares once mod lines go through a `ModSource`; numbers compare by value.
-At 868135ae the `parsed` fields match 100% and all fields 97.49%; the line divergences are listed
-in PLAN M2-28.
+
+The run holds the scores to the committed ratchet `tests/crosscheck/acceptance/l3-items.toml`:
+
+- **Item fields** must match on every record, field by field: a `parsed` field that misses even
+  one record fails the run, unless `[item_misses]` lists it as `"<source>/<field>" = <records>`,
+  and then it fails when more records miss it than listed.
+- **Line fields** fail the run when their share of matches drops below `lines.matched` of
+  `lines.fields`.
+
+A change that improves the scores lowers the listed misses and raises the line counts in the same
+change. The remaining divergences are listed in PLAN M2-28.
 
 ### 8.4 Synthetic L1 lines and parser ties
 

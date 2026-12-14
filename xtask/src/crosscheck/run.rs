@@ -10,7 +10,8 @@
 //! corpus in `.cache/harness/gen_luapat/` natively and prints one line per source; any failed
 //! record fails the run. `l3-items` reads the L3 item corpus in `.cache/harness/gen_l3/` with
 //! `tc-item` and the bases of the committed game data, prints one line per source, and fails
-//! when under [`l3_items::FLOOR`] of the fields match. With `--target wasm32` the scoring
+//! when the scores fall short of the committed baseline [`l3_items::BASELINE`]
+//! ([`l3_items::check`]). With `--target wasm32` the scoring
 //! runs as WebAssembly: the kind's binary of `tc-crosscheck` (`l0-numerics` or `l0-moddb`) is
 //! built for `wasm32-wasip1` and run by Node's built-in WASI, with the repository preopened
 //! read-only as `/repo`.
@@ -151,15 +152,22 @@ fn run_l3_items(root: &Path) -> Result<()> {
     let data =
         load_dir(&root.join("data").join(dir)).with_context(|| format!("loading data/{dir}"))?;
     let bases = BaseCatalog::new(data.item_bases());
-    let scores = l3_items::score_repo(root, &bases)
-        .context("scoring the L3 item corpus; run `cargo xtask harness run gen_l3 L4` first")?;
+    let scores = l3_items::score_repo(root, &bases).context(
+        "scoring the L3 item corpus; run `cargo xtask harness run gen_l3 L4 L3/paste.jsonl` first",
+    )?;
     print!("{}", l3_items::report(&scores));
-    let ratio = l3_items::ratio(&scores);
+    let path = root.join(l3_items::BASELINE);
+    let text =
+        std::fs::read_to_string(&path).with_context(|| format!("reading {}", path.display()))?;
+    let failures = l3_items::check(&scores, &l3_items::Baseline::parse(&text)?);
+    for failure in &failures {
+        eprintln!("{L3_ITEMS}: {failure}");
+    }
     ensure!(
-        ratio >= l3_items::FLOOR,
-        "{L3_ITEMS}: {:.2}% of fields matched, under {:.0}%",
-        ratio * 100.0,
-        l3_items::FLOOR * 100.0
+        failures.is_empty(),
+        "{L3_ITEMS}: {} shortfall(s) against {}",
+        failures.len(),
+        l3_items::BASELINE
     );
     Ok(())
 }
