@@ -1,0 +1,2 @@
+{"key":"parser:jewelFuncList/1~12 of (%d+)/func","last_line":7459,"site":"Modules/ModParser.lua:7450","source_digest":"ca978112ca1bbdca","upvalues":[{"name":"v"}]}
+{"key":"parser:specialModList/^(%d+)%% increased throwing speed$","last_line":6617,"site":"Modules/ModParser.lua:6617","source_digest":"3e23e8160039594a","upvalues":[{"name":"mod"},{"name":"skillName","value":"Fireball"}]}

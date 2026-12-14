@@ -242,7 +242,7 @@ fn committed_skill_data_loads_with_the_counts_of_its_manifest() {
         counts.skill_stat_map,
         counts.functions,
     );
-    assert_eq!(listed, (1842, 1244, 1015, 15));
+    assert_eq!(listed, (1842, 1244, 1015, 15 + 1678));
     let loaded = (
         data.skills().len(),
         data.gems().len(),
@@ -270,7 +270,11 @@ fn committed_gems_grant_known_skills_and_functions_are_skill_keys() {
     assert!(stats.is_sorted(), "stat map is not ascending by stat");
     let keys: Vec<&str> = data.functions().iter().map(|f| &*f.key).collect();
     assert!(keys.is_sorted(), "functions are not ascending by key");
-    for function in data.functions() {
+    let of_skills = data
+        .functions()
+        .iter()
+        .filter(|function| !function.key.starts_with("parser:"));
+    for function in of_skills {
         let skill = function
             .key
             .strip_prefix("skill:")
