@@ -131,6 +131,13 @@ outputs = [".cache/harness/gen_l1/"]
 since = "M1-12"
 
 [[producer]]
+name = "gen_l1_synth"
+kind = "container"
+script = "gen_l1_synth"
+outputs = [".cache/harness/gen_l1_synth/"]
+since = "M2-04"
+
+[[producer]]
 name = "gen_l2"
 kind = "container"
 script = "gen_l2"
