@@ -370,4 +370,6 @@ under the §2 rules. Only `Global` and `GlobalEffect` stay `Deferred` (§8). The
   `Fewer` (a number: fewer gems of the tag's colour than it are socketed).
 - **`ItemCondition` fallbacks.** `allSlots` together with `bothSlots` falls back (`ItemSlots` is
   `One`, `Both` or `All`). `excludeSelf` without `searchCond` falls back, because
-  `ItemSearch` owns both.
+  `ItemSearch` owns both. `corruptedCond` is a switch: PoB tests it with `if tag.corruptedCond`
+  (`Classes/ModStore.lua:835` @ 868135ae), so `false` means the same as an absent field and falls
+  back like any other switch set to `false`.
