@@ -10,7 +10,10 @@ use std::collections::BTreeMap;
 
 use tc_core::canon::{self, CanonKey, CanonValue};
 use tc_core::model::Modifier;
-use tc_data::{FileName, GameData, Node, NodeId, NodeKind, NodeOptions, PatternList};
+use tc_data::{
+    Entry, FileName, GameData, Node, NodeId, NodeKind, NodeOptions, ParserTables, PatternList,
+    Unrepresentable,
+};
 
 fn files() -> BTreeMap<String, Vec<u8>> {
     common::read_files(&common::committed_dir())
@@ -318,4 +321,61 @@ fn committed_parser_files_hold_the_entries_their_manifest_counts() {
             .all(|f| f.site.starts_with("Modules/ModParser.lua:"))
     );
     assert_eq!(parser_functions.count(), 1678);
+}
+
+#[test]
+fn committed_parser_tables_load_with_every_function_bound_to_its_record() {
+    let files = files();
+    let data = load(&files);
+    let tables =
+        ParserTables::load(data.manifest(), |path| files.get(path).map(Vec::as_slice)).unwrap();
+    assert_eq!(tables.specials.len(), 2721);
+    assert_eq!(tables.forms.len(), 96);
+    let tornado = "^tornado shot fires an additional secondary projectile$";
+    assert_eq!(
+        tables.specials.get(tornado),
+        Some(&Entry::Unrepresentable {
+            reason: Unrepresentable::GappedTags
+        })
+    );
+    let unrepresentable = tables
+        .specials
+        .entries()
+        .iter()
+        .filter(|(_, entry)| matches!(entry, Entry::Unrepresentable { .. }))
+        .count();
+    assert_eq!(unrepresentable, 1);
+    let functions = (tables.specials.entries().iter().map(|(_, entry)| entry)).filter_map(
+        |entry| match entry {
+            Entry::Function(handler) => Some(handler),
+            _ => None,
+        },
+    );
+    let mut bound = 0;
+    for handler in functions {
+        assert!(
+            handler.site.starts_with("Modules/ModParser.lua:"),
+            "{}",
+            handler.key
+        );
+        assert_eq!(handler.source_digest.len(), 16, "{}", handler.key);
+        bound += 1;
+    }
+    assert_eq!(bound, 1385);
+    assert_eq!(tables.jewel_funcs.len(), 125);
+    assert_eq!(
+        (
+            tables.gem_id_lookup.len(),
+            tables.triggered_gem_id_lookup.len(),
+            tables.conquerors.len()
+        ),
+        (1228, 11, 8)
+    );
+    assert_eq!(tables.gem_for_base_name.len(), 658);
+    let ailments: Vec<&str> = tables
+        .non_damaging_ailment_types
+        .iter()
+        .map(AsRef::as_ref)
+        .collect();
+    assert_eq!(ailments, ["Chill", "Freeze", "Shock"]);
 }
