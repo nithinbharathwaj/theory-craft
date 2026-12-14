@@ -17,6 +17,7 @@ tc-datagen = { path = "crates/datagen" }
 tc-engine = { path = "crates/engine" }
 tc-gate = { path = "crates/gate" }
 tc-judge = { path = "crates/judge" }
+tc-luapat = { path = "crates/luapat" }
 tc-moddb = { path = "crates/moddb" }
 tc-modparser = { path = "crates/modparser" }
 
