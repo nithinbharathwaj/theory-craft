@@ -171,17 +171,58 @@ impl<'k, 'c> Reader<'k, 'c> {
         let found = if self.bases.named(&self.name).is_some() {
             Some(self.name.clone())
         } else {
-            budget.charge_iter(Counter::Iterations, self.bases.len())?;
-            self.bases.longest_within(&self.name).map(|(base, start)| {
-                let end = start + base.len();
-                self.name_prefix = self.name.get(..start).unwrap_or_default().to_owned();
-                self.name_suffix = self.name.get(end..).unwrap_or_default().to_owned();
-                base.to_owned()
-            })
+            self.longest_base_in_name(budget)?
         };
         self.name = without_parenthesis(&self.name);
         Ok(found)
     }
+}
+
+impl Reader<'_, '_> {
+    /// The longest base name inside the item's name, setting the name's prefix and suffix
+    /// around it. PoB searches again on every line while the item has no base; the search is
+    /// kept for the name it ran on, so it runs again only when the name changed.
+    fn longest_base_in_name(
+        &mut self,
+        budget: &mut RequestBudget,
+    ) -> Result<Option<String>, ItemError> {
+        let cached = self
+            .name_match
+            .as_ref()
+            .filter(|(name, _)| *name == self.name)
+            .map(|(_, found)| found.clone());
+        let found = match cached {
+            Some(found) => found,
+            None => {
+                let work = self.bases.len().saturating_mul(self.name.len().max(1));
+                budget.charge_iter(Counter::Iterations, work)?;
+                budget.reserve_bytes(self.name.len().saturating_mul(4))?;
+                let found = self.bases.longest_within(&self.name).map(|(base, start)| {
+                    let end = start + base.len();
+                    NameMatch {
+                        base: base.to_owned(),
+                        prefix: self.name.get(..start).unwrap_or_default().to_owned(),
+                        suffix: self.name.get(end..).unwrap_or_default().to_owned(),
+                    }
+                });
+                self.name_match = Some((self.name.clone(), found.clone()));
+                found
+            }
+        };
+        Ok(found.map(|found| {
+            self.name_prefix = found.prefix;
+            self.name_suffix = found.suffix;
+            found.base
+        }))
+    }
+}
+
+/// A base name found inside an item's name, with the name's text before and after it.
+#[derive(Clone, Debug)]
+pub(super) struct NameMatch {
+    base: String,
+    prefix: String,
+    suffix: String,
 }
 
 /// The range a line gets when its text gives none.

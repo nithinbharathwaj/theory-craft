@@ -1,7 +1,7 @@
 //! The small grammars of the lines the reader tells apart: rarity, variant and requirement
 //! lines, granted skills and braces.
 
-use crate::text::{is_space, spec_number};
+use crate::text::{is_space, spec_number, strip_balanced};
 
 /// `^Rarity: (%a+)`.
 pub(super) fn rarity_word(line: &str) -> Option<&str> {
@@ -68,27 +68,8 @@ pub(super) fn in_list(id: u32, len: usize) -> bool {
 
 /// `line` without its `{…}` groups (Lua's `gsub("%b{}", "")`).
 pub(super) fn without_braces(line: &str) -> String {
-    let mut out = String::with_capacity(line.len());
-    let mut depth = 0usize;
-    let mut pending = String::new();
-    for c in line.chars() {
-        match c {
-            '{' => {
-                depth += 1;
-                pending.push(c);
-            }
-            '}' if depth > 0 => {
-                depth -= 1;
-                pending.push(c);
-                if depth == 0 {
-                    pending.clear();
-                }
-            }
-            _ if depth > 0 => pending.push(c),
-            _ => out.push(c),
-        }
-    }
-    out + &pending
+    let kept = strip_balanced(line.as_bytes(), b'{', b'}');
+    String::from_utf8_lossy(&kept).into_owned()
 }
 
 /// Whether `line` is the `Grants Skill:` implicit `implicit` with each `(a-b)` range rolled to
@@ -142,46 +123,88 @@ pub(super) fn level_requirement(line: &str) -> Option<f64> {
     rest.get(..len).filter(|d| !d.is_empty())?.parse().ok()
 }
 
-/// Every `(%d+) ?%(?%a*%)? (%a%a%a)` of a requirements line: the attribute, lowercased, and
-/// its value.
+/// Every `(%d+) ?%(?%a*%)? (%a%a%a)` of a requirements line, as Lua's `gmatch` finds them:
+/// the attribute, lowercased, and its value.
 pub(super) fn attribute_requirements(line: &str) -> Vec<(String, f64)> {
     let mut found = Vec::new();
-    let bytes = line.as_bytes();
     let mut at = 0;
-    while at < bytes.len() {
-        match attribute_at(line, at) {
-            Some((end, attribute, value)) => {
-                found.push((attribute, value));
-                at = end;
+    while let Some(s) = line.get(at..).filter(|s| !s.is_empty()) {
+        let digits = s.find(|c: char| !c.is_ascii_digit()).unwrap_or(s.len());
+        if digits == 0 {
+            at += s.chars().next().map_or(1, char::len_utf8);
+            continue;
+        }
+        // A match starting inside the run ends its digits where this one does, so it fails
+        // or succeeds alike: the run is tried once.
+        match attribute_after(s.get(digits..).unwrap_or_default()) {
+            Some((len, word)) => {
+                if let Ok(value) = s.get(..digits).unwrap_or_default().parse() {
+                    found.push((word.to_ascii_lowercase(), value));
+                }
+                at += digits + len;
             }
-            None => at += 1,
+            None => at += digits,
         }
     }
     found
 }
 
-fn attribute_at(line: &str, start: usize) -> Option<(usize, String, f64)> {
-    let s = line.get(start..)?;
-    let digits = s.find(|c: char| !c.is_ascii_digit()).unwrap_or(s.len());
-    if digits == 0 {
-        return None;
+/// ` ?%(?%a*%)? (%a%a%a)` at the start of `s`, trying the optional parts as Lua backtracks
+/// through them, longest first: the length matched and the attribute word.
+fn attribute_after(s: &str) -> Option<(usize, &str)> {
+    let optional =
+        |s: &str, c: char| -> [usize; 2] { if s.starts_with(c) { [1, 0] } else { [0, 0] } };
+    for space in optional(s, ' ') {
+        let s1 = s.get(space..)?;
+        for open in optional(s1, '(') {
+            let s2 = s1.get(open..)?;
+            let letters = s2
+                .find(|c: char| !c.is_ascii_alphabetic())
+                .unwrap_or(s2.len());
+            for taken in (0..=letters).rev() {
+                let s3 = s2.get(taken..)?;
+                for close in optional(s3, ')') {
+                    let Some(word) = s3.get(close..).and_then(|t| t.strip_prefix(' ')) else {
+                        continue;
+                    };
+                    let Some(word) = word
+                        .get(..3)
+                        .filter(|w| w.bytes().all(|b| b.is_ascii_alphabetic()))
+                    else {
+                        continue;
+                    };
+                    return Some((space + open + taken + close + 4, word));
+                }
+            }
+        }
     }
-    let mut rest = s.get(digits..)?;
-    rest = rest.strip_prefix(' ').unwrap_or(rest);
-    rest = rest.strip_prefix('(').unwrap_or(rest);
-    let letters = rest
-        .find(|c: char| !c.is_ascii_alphabetic())
-        .unwrap_or(rest.len());
-    rest = rest.get(letters..)?;
-    rest = rest.strip_prefix(')').unwrap_or(rest);
-    let word = rest.strip_prefix(' ')?.get(..3)?;
-    if !word.bytes().all(|b| b.is_ascii_alphabetic()) {
-        return None;
+    None
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn attribute_requirements_backtrack_through_the_optional_space_like_lua() {
+        let read = |line| attribute_requirements(line);
+        // TestItemParse_spec.lua:390 @ 868135ae (Path of Building Community, MIT, see NOTICE)
+        assert_eq!(
+            read("Requires: Level 78, 89 Str, 89 Dex"),
+            [("str".to_owned(), 89.0), ("dex".to_owned(), 89.0)]
+        );
+        // TestItemParse_spec.lua:240 @ 868135ae
+        assert_eq!(
+            read("Requires: Level 59, 33 Str, 81 (unmet) Dex"),
+            [("str".to_owned(), 33.0), ("dex".to_owned(), 81.0)]
+        );
+        assert_eq!(read("Requires Level 10 15 Int"), [("int".to_owned(), 15.0)]);
+        assert!(read("Requires: Level 90 (unmet)").is_empty());
     }
-    let end = line.len() - rest.len() + 4;
-    Some((
-        end,
-        word.to_ascii_lowercase(),
-        s.get(..digits)?.parse().ok()?,
-    ))
+
+    #[test]
+    fn without_braces_keeps_an_unclosed_brace_and_drops_the_groups_after_it() {
+        assert_eq!(without_braces("{a{b}c"), "{ac");
+        assert_eq!(without_braces("x{y{z}}w}"), "xw}");
+    }
 }

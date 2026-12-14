@@ -99,6 +99,10 @@ const BYTES_PER_TEXT_BYTE: usize = 32;
 /// How many times reading walks the lines.
 const PASSES: usize = 3;
 
+/// A bound on how many times reading scans each byte of the text: cleaning's passes, unescaping,
+/// and the linear scans each line gets (markers, rolls, ranges, requirements, specs).
+const SCANS_PER_BYTE: usize = 64;
+
 pub(crate) fn parse(
     text: &str,
     bases: &BaseCatalog<'_>,
@@ -111,6 +115,10 @@ pub(crate) fn parse(
         });
     }
     budget.reserve_bytes(text.len().saturating_mul(2))?;
+    budget.charge_iter(
+        Counter::Iterations,
+        text.len().saturating_mul(SCANS_PER_BYTE),
+    )?;
     let clean = text::sanitise(text.as_bytes());
     let clean = String::from_utf8_lossy(&clean);
     let count = text::lines(&clean).count();
@@ -206,6 +214,8 @@ struct Reader<'k, 'c> {
     level_requirement: Option<f64>,
     imported_level: Option<f64>,
     attribute_requirements: BTreeMap<String, f64>,
+    /// The name the base search inside the name last ran on, and what it found.
+    name_match: Option<(String, Option<lines::NameMatch>)>,
 }
 
 impl<'k, 'c> Reader<'k, 'c> {
@@ -253,6 +263,7 @@ impl<'k, 'c> Reader<'k, 'c> {
             level_requirement: None,
             imported_level: None,
             attribute_requirements: BTreeMap::new(),
+            name_match: None,
         }
     }
 
