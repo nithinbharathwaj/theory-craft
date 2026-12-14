@@ -275,11 +275,10 @@ all in place.
   and a layered `mods.json`, all valid against their schemas. Owns examples `fixture-l4` and
   `golden-build`.
 - **Follow-ups** (not part of this task):
-  - `golden.lua` cannot encode `/ReqStrItem`, `/ReqDexItem` and `/ReqIntItem` (crosscheck §5.1):
-    harness v1 fails on any build whose item or gem has an attribute requirement. Before the first
-    such fixture (M2-32 gear, M3 gems), the golden writer projects each to an identity (its source
-    kind plus the item slot or gem id) or excludes it explicitly. No task owns the stage that writes
-    them, the attribute-requirement block of `calcs.perform` (`CalcPerform.lua:1884–1985`).
+  - `golden.lua` could not encode `/ReqStrItem`, `/ReqDexItem` and `/ReqIntItem`. Since M2-32 the
+    golden writer and the trace project each to an identity, its source kind plus the item slot or
+    gem id (crosscheck §5.1). No task owns the stage that writes them, the attribute-requirement
+    block of `calcs.perform` (`CalcPerform.lua:2094–2196` at `868135ae`).
 
 ### M0-11 · Reproducibility checker and producer manifest · **Done** (#75–#77)
 
