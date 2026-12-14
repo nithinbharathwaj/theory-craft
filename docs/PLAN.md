@@ -1039,6 +1039,9 @@ are at the pin and are informative; the authority is `meta/parser_sections.toml`
   weapon stats with a copy parsed on each base, local mods applied (M2-29).
 - **Recraft.** Serialized affixes trimmed by a lowered affix limit make PoB rebuild the item's
   explicit lines (`Craft`); this needs the affixes' mods.
+- **L3 check in CI.** `cargo xtask crosscheck run --kind l3-items` needs `gen_l3`'s corpus from
+  the harness, so no workflow runs it yet; add it to the nightly live crosscheck workflow once
+  that lands (PR #284), after `harness run gen_l3 L4 L3/paste.jsonl`.
 - **Not implemented:** the rune rebuild of advanced item text (`UpdateRunes`) and rarity words
   other than normal, magic, rare, unique and relic.
 

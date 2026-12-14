@@ -257,12 +257,12 @@ mod tests {
     #[test]
     fn attribute_requirements_backtrack_through_the_optional_space_like_lua() {
         let read = |line| attribute_requirements(line);
-        // TestItemParse_spec.lua:390 @ 868135ae (Path of Building Community, MIT, see NOTICE)
+        // TestItemParse_spec.lua:481 @ 868135ae (Path of Building Community, MIT, see NOTICE)
         assert_eq!(
             read("Requires: Level 78, 89 Str, 89 Dex"),
             [("str".to_owned(), 89.0), ("dex".to_owned(), 89.0)]
         );
-        // TestItemParse_spec.lua:240 @ 868135ae
+        // TestItemParse_spec.lua:331 @ 868135ae
         assert_eq!(
             read("Requires: Level 59, 33 Str, 81 (unmet) Dex"),
             [("str".to_owned(), 33.0), ("dex".to_owned(), 81.0)]

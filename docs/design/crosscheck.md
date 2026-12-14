@@ -92,8 +92,9 @@ tests/crosscheck/
 
 **Locked paths.** The locked (protected) paths are exactly the CODEOWNERS paths listed in
 [ADR-0005 §3](../adr/0005-repo-ci-quality-gates.md); that list is the only definition. Under
-`tests/crosscheck/` it covers `golden/`, `fixtures-inventory/`, `meta/`, `selftest/`, `schema/`
-and the three policy files. Changes need an **inventory approval** bound to the exact head SHA
+`tests/crosscheck/` it covers `golden/`, `fixtures-inventory/`, `meta/`, `selftest/`, `schema/`,
+`acceptance/` (the L3 ratchet, §8.3), `fixtures/L3/` (the L3 paste corpus) and the three policy
+files. Changes need an **inventory approval** bound to the exact head SHA
 (§14.3), checked by the guard (`cargo xtask guard`) in the protected gate. The guard also treats
 an ancestor of a locked path (for example a file named `harness`) as locked, and rejects any
 added or changed symlink or submodule.
@@ -1479,9 +1480,16 @@ The run holds the scores to the committed ratchet `tests/crosscheck/acceptance/l
   and then it fails when more records miss it than listed.
 - **Line fields** fail the run when their share of matches drops below `lines.matched` of
   `lines.fields`.
+- **Records** fail the run when a source has fewer than `[records]` lists.
+- **The ratchet itself** may only tighten: the run reads the file's copy at the merge base of
+  `HEAD` and `--base` (`origin/main` by default) and fails when this copy lists a miss that grew
+  or is new, a lower line share, or fewer records of a source. It skips this when the merge base
+  has no copy.
 
 A change that improves the scores lowers the listed misses and raises the line counts in the same
-change. The remaining divergences are listed in PLAN M2-28.
+change. `acceptance/` and `fixtures/L3/` are locked paths (§2), so a change to the ratchet or the
+paste corpus needs an inventory approval. The check needs the harness, so no workflow runs it yet
+(PLAN M2-28). The remaining divergences are listed in PLAN M2-28.
 
 ### 8.4 Synthetic L1 lines and parser ties
 

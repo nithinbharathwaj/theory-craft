@@ -89,6 +89,9 @@ pub struct Baseline {
     /// Item fields known to miss, as `<source>/<field>`, with how many records may miss each.
     #[serde(default)]
     pub item_misses: BTreeMap<String, usize>,
+    /// The records of each source: the corpus may not lose any.
+    #[serde(default)]
+    pub records: BTreeMap<String, usize>,
 }
 
 /// A count of matched fields of those compared.
@@ -121,10 +124,12 @@ pub fn line_tally(scores: &Scores) -> Tally {
     })
 }
 
-/// Where `scores` fall short of `baseline`: an item field that misses more records than the
-/// baseline lists (none when unlisted), or a share of matched line fields below the baseline's.
+/// Where `scores` fall short of `baseline`, and `baseline` of `base`, the baseline the change
+/// started from: an item field that misses more records than listed (none when unlisted), a
+/// share of matched line fields below the one listed, or fewer records of a source than listed.
+/// `base` is `None` when the change adds the baseline.
 #[must_use]
-pub fn check(scores: &Scores, baseline: &Baseline) -> Vec<String> {
+pub fn check(scores: &Scores, baseline: &Baseline, base: Option<&Baseline>) -> Vec<String> {
     let mut failures = Vec::new();
     for (source, score) in scores {
         for (field, &missed) in &score.misses {
@@ -140,16 +145,61 @@ pub fn check(scores: &Scores, baseline: &Baseline) -> Vec<String> {
             }
         }
     }
-    let now = line_tally(scores);
-    let was = baseline.lines;
-    let widen = |n: usize| u128::try_from(n).unwrap_or(u128::MAX);
-    if widen(now.matched) * widen(was.fields) < widen(was.matched) * widen(now.fields) {
+    for (source, &listed) in &baseline.records {
+        let records = scores.get(source).map_or(0, |score| score.records);
+        if records < listed {
+            failures.push(format!(
+                "source {source}: {records} records, {listed} in the baseline"
+            ));
+        }
+    }
+    if share_dropped(line_tally(scores), baseline.lines) {
+        let (now, was) = (line_tally(scores), baseline.lines);
         failures.push(format!(
             "line fields: {} of {} matched, under the baseline's {} of {}",
             now.matched, now.fields, was.matched, was.fields
         ));
     }
+    if let Some(base) = base {
+        failures.extend(loosened(baseline, base));
+    }
     failures
+}
+
+/// Where `baseline` allows more than `base` did: a listed item miss that grew or is new, a
+/// lower share of matched line fields, or fewer records of a source.
+fn loosened(baseline: &Baseline, base: &Baseline) -> Vec<String> {
+    let mut failures = Vec::new();
+    for (key, &allowed) in &baseline.item_misses {
+        let before = base.item_misses.get(key).copied().unwrap_or(0);
+        if allowed > before {
+            failures.push(format!(
+                "baseline item_misses {key}: {allowed} allowed, {before} at the base"
+            ));
+        }
+    }
+    if share_dropped(baseline.lines, base.lines) {
+        let (now, was) = (baseline.lines, base.lines);
+        failures.push(format!(
+            "baseline lines: {} of {}, under the base's {} of {}",
+            now.matched, now.fields, was.matched, was.fields
+        ));
+    }
+    for (source, &before) in &base.records {
+        let records = baseline.records.get(source).copied().unwrap_or(0);
+        if records < before {
+            failures.push(format!(
+                "baseline records {source}: {records}, {before} at the base"
+            ));
+        }
+    }
+    failures
+}
+
+/// Whether `now`'s share of matches is below `was`'s.
+fn share_dropped(now: Tally, was: Tally) -> bool {
+    let widen = |n: usize| u128::try_from(n).unwrap_or(u128::MAX);
+    widen(now.matched) * widen(was.fields) < widen(was.matched) * widen(now.fields)
 }
 
 /// At most this many example records per source.
@@ -483,10 +533,10 @@ mod tests {
             "[lines]\nmatched = 9\nfields = 10\n[item_misses]\n\"paste/runes\" = 2\n",
         )
         .unwrap();
-        assert!(check(&scored("paste", &[("runes", 2)], (9, 10)), &baseline).is_empty());
-        let grew = check(&scored("paste", &[("runes", 3)], (9, 10)), &baseline);
+        assert!(check(&scored("paste", &[("runes", 2)], (9, 10)), &baseline, None).is_empty());
+        let grew = check(&scored("paste", &[("runes", 3)], (9, 10)), &baseline, None);
         assert_eq!(grew, ["item field paste/runes: 3 records miss, 2 allowed"]);
-        let unlisted = check(&scored("unique", &[("runes", 1)], (9, 10)), &baseline);
+        let unlisted = check(&scored("unique", &[("runes", 1)], (9, 10)), &baseline, None);
         assert_eq!(
             unlisted,
             ["item field unique/runes: 1 records miss, 0 allowed"]
@@ -496,14 +546,61 @@ mod tests {
     #[test]
     fn check_holds_the_line_share_to_the_baseline() {
         let baseline = Baseline::parse("[lines]\nmatched = 9\nfields = 10\n").unwrap();
-        assert!(check(&scored("rare", &[], (90, 100)), &baseline).is_empty());
-        assert!(check(&scored("rare", &[], (95, 100)), &baseline).is_empty());
-        let dropped = check(&scored("rare", &[], (89, 100)), &baseline);
+        assert!(check(&scored("rare", &[], (90, 100)), &baseline, None).is_empty());
+        assert!(check(&scored("rare", &[], (95, 100)), &baseline, None).is_empty());
+        let dropped = check(&scored("rare", &[], (89, 100)), &baseline, None);
         assert_eq!(
             dropped,
             ["line fields: 89 of 100 matched, under the baseline's 9 of 10"]
         );
         assert!(Baseline::parse("[lines]\nmatched = 1\n").is_err());
+    }
+
+    #[test]
+    fn check_fails_a_source_that_lost_records() {
+        let baseline =
+            Baseline::parse("[lines]\nmatched = 9\nfields = 10\n[records]\nrare = 1\nunique = 2\n")
+                .unwrap();
+        let mut scores = scored("rare", &[], (9, 10));
+        scores.get_mut("rare").unwrap().records = 1;
+        assert_eq!(
+            check(&scores, &baseline, None),
+            ["source unique: 0 records, 2 in the baseline"]
+        );
+    }
+
+    #[test]
+    fn check_fails_a_baseline_loosened_against_its_base() {
+        let base = Baseline::parse(
+            "[lines]\nmatched = 9\nfields = 10\n[item_misses]\n\"paste/runes\" = 2\n\
+             [records]\npaste = 5\n",
+        )
+        .unwrap();
+        let mut scores = scored("paste", &[("runes", 2)], (9, 10));
+        scores.get_mut("paste").unwrap().records = 5;
+        assert!(check(&scores, &base, Some(&base)).is_empty());
+        let tightened = Baseline::parse(
+            "[lines]\nmatched = 19\nfields = 20\n[item_misses]\n\"paste/runes\" = 1\n\
+             [records]\npaste = 6\n",
+        )
+        .unwrap();
+        assert!(loosened(&tightened, &base).is_empty());
+        let loose = Baseline::parse(
+            "[lines]\nmatched = 8\nfields = 10\n[item_misses]\n\"paste/runes\" = 3\n\
+             \"paste/crafted\" = 1\n[records]\npaste = 4\n",
+        )
+        .unwrap();
+        assert_eq!(
+            loosened(&loose, &base),
+            [
+                "baseline item_misses paste/crafted: 1 allowed, 0 at the base",
+                "baseline item_misses paste/runes: 3 allowed, 2 at the base",
+                "baseline lines: 8 of 10, under the base's 9 of 10",
+                "baseline records paste: 4, 5 at the base",
+            ]
+        );
+        let failures = check(&scores, &loose, Some(&base));
+        assert!(failures.iter().any(|f| f.starts_with("baseline lines")));
     }
 
     #[test]

@@ -404,7 +404,7 @@ fn a_magic_item_clamps_each_changed_limit_between_none_and_two() {
     assert!(item.suffixes.is_empty());
 }
 
-/// TestItemParse_spec.lua:736 @ 868135ae: a level raised by mods leaves the attributes to tell
+/// TestItemParse_spec.lua:776 @ 868135ae: a level raised by mods leaves the attributes to tell
 /// same-named bases apart, however the requirement line marks them.
 #[test]
 fn same_named_bases_are_told_apart_by_the_attributes_required() {

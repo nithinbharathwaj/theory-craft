@@ -1,7 +1,9 @@
 # The ratchet of `cargo xtask crosscheck run --kind l3-items` (docs/design/crosscheck.md §8.3).
 # Every item field must match on every record, except the `<source>/<field>` misses listed under
-# [item_misses], which may not grow. The line fields' share of matches may not drop below
-# lines.matched / lines.fields. Raise the counts here when the scores improve.
+# [item_misses]. The line fields' share of matches may not drop below lines.matched /
+# lines.fields, and no source may have fewer records than [records] lists. The run also fails
+# when this file allows more than its copy at the merge base with main: a listed miss that grew
+# or is new, a lower line share, or fewer records.
 
 [lines]
 matched = 133149
@@ -46,3 +48,9 @@ fields = 140220
 "paste/variantGroupSelections" = 1
 "paste/variantList" = 1
 "paste/versionList" = 1
+
+[records]
+fixture = 2
+paste = 267
+rare = 120
+unique = 3054
