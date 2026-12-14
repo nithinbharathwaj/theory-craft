@@ -12,9 +12,11 @@
 //! - the node parts are joined into one file, and every file is named by its sha256;
 //! - PoB's answer for each corpus line, `mods` and `extra`, becomes one record of the oracle parse
 //!   file `oracle/parse.<sha256-16>.jsonl`, ascending by line, each mod round-tripped as above;
-//! - the parser dump passes the checks of design note 0007 §3.1: entries ascend without repeats,
-//!   every function marker is keyed by its place and has the dump's record of it, a pattern's
-//!   function is defined in ModParser.lua, and the dumped `data` fields are those read;
+//! - the parser dump's pattern, locals and globals files become the parser files of the manifest
+//!   (`parser/patterns`, `parser/locals`, `parser/globals`) as they are, after the checks of
+//!   design note 0007 §3.1: entries ascend without repeats, every function marker is keyed by its
+//!   place and has the dump's record of it, a pattern's function is defined in ModParser.lua, and
+//!   each table has the entries the parser dump counts;
 //! - every function marker of the data dump becomes one record `{key, site}` of the functions
 //!   file, and every one of the parser dump the dump's record, ascending by key, and no key may
 //!   repeat (ADR-0002 §4);
@@ -33,7 +35,9 @@ mod parser;
 use std::collections::BTreeMap;
 use std::io;
 
-use tc_data::{CONFIG_DEFAULTS_MOD_PATHS, Counts, FileEntry, FileName, GameData, Manifest};
+use tc_data::{
+    CONFIG_DEFAULTS_MOD_PATHS, Counts, FileEntry, FileName, GameData, Manifest, ParserFiles,
+};
 
 pub use error::{Error, ParserProblem};
 pub use mods::values_at;
@@ -97,33 +101,43 @@ pub fn generate(
     }
     let mut functions = Functions::default();
     let (mut parts, mods) = read_data_dump(&dump, &mut read, &mut functions)?;
-    let parser_functions = parser::read(read_parser, &mut functions)?;
+    let parser = parser::read(read_parser, &mut functions)?;
     let (oracle, oracle_lines) = oracle::parse_file(parse_corpus)?;
-    let mut generated = BTreeMap::from([
-        (FileName::OracleParse, (oracle, oracle_lines)),
-        (FileName::Functions, functions.into_file()),
-    ]);
+    let mut generated = parser.files;
+    generated.insert(FileName::OracleParse, (oracle, oracle_lines));
+    generated.insert(FileName::Functions, functions.into_file());
     let mut files = BTreeMap::new();
-    let mut entries = Vec::new();
-    for name in FileName::ALL {
+    let mut entry = |name| -> Result<FileEntry, Error> {
         let (bytes, records) = match generated.remove(&name) {
             Some(file) => file,
             None => dumped_file(&dump, &mut parts, name)?,
         };
         let entry = FileEntry::new(name, &bytes, records);
         files.insert(entry.path.clone(), bytes);
-        entries.push(entry);
-    }
+        Ok(entry)
+    };
+    let entries = FileName::ALL
+        .map(&mut entry)
+        .into_iter()
+        .collect::<Result<_, _>>()?;
+    let parser_entries = FileName::PARSER
+        .map(&mut entry)
+        .into_iter()
+        .collect::<Result<_, _>>()?;
     let manifest = Manifest {
         schema: tc_data::SCHEMA.to_owned(),
         pob_commit: pin.commit.to_owned(),
         pob_image: pin.image.to_owned(),
         tree_version: dump.tree_version,
         counts: Counts {
-            functions: dump.counts.functions.saturating_add(parser_functions),
+            functions: dump.counts.functions.saturating_add(parser.functions),
             ..dump.counts
         },
         files: entries,
+        parser: ParserFiles {
+            counts: parser.counts,
+            files: parser_entries,
+        },
     }
     .to_json();
     GameData::load(manifest.as_bytes(), |path| {
@@ -222,6 +236,8 @@ fn dir_name(commit: &str) -> Result<String, Error> {
 
 #[cfg(test)]
 mod tests {
+    use tc_data::PatternList;
+
     use super::*;
 
     const COMMIT: &str = "0ed218c5477844352ee8b1465ae895a64245a6e1";
@@ -327,7 +343,10 @@ mod tests {
         assert_eq!((manifest.counts.classes, manifest.counts.nodes), (1, 2));
         let mut names: Vec<&str> = dir.files.keys().map(String::as_str).collect();
         names.retain(|name| *name != MANIFEST);
-        let listed: Vec<&str> = manifest.files.iter().map(|f| f.path.as_str()).collect();
+        let listed: Vec<&str> = (manifest.files.iter())
+            .chain(&manifest.parser.files)
+            .map(|f| f.path.as_str())
+            .collect();
         assert_eq!(names.len(), listed.len());
         assert!(listed.iter().all(|path| names.contains(path)), "{listed:?}");
         let nodes = manifest.file(FileName::Nodes).unwrap();
@@ -355,6 +374,32 @@ mod tests {
         ]
         .concat();
         assert_eq!(dir.files[&functions.path], want.as_bytes());
+        let parser: Vec<(&str, usize)> = manifest
+            .parser
+            .files
+            .iter()
+            .map(|entry| (entry.path.as_str(), entry.records))
+            .collect();
+        assert!(parser[0].0.starts_with("parser/patterns."), "{parser:?}");
+        assert_eq!((parser[0].1, parser[1].1, parser[2].1), (3, 1, 1));
+        for (entry, name) in parser
+            .iter()
+            .zip(["patterns.jsonl", "locals.json", "globals.json"])
+        {
+            assert_eq!(dir.files[entry.0], parser_dump()[name].as_bytes(), "{name}");
+        }
+        assert!(
+            !manifest
+                .files
+                .iter()
+                .any(|entry| entry.path.starts_with("parser/"))
+        );
+        let tables = BTreeMap::from([
+            (PatternList::Form, 1),
+            (PatternList::JewelFunc, 1),
+            (PatternList::Special, 1),
+        ]);
+        assert_eq!(manifest.parser.counts, tables);
         let oracle = manifest.file(FileName::OracleParse).unwrap();
         assert!(oracle.path.starts_with("oracle/parse."), "{}", oracle.path);
         assert_eq!((oracle.records, dir.oracle_lines), (2, 2));
@@ -538,12 +583,15 @@ mod tests {
     #[test]
     fn generate_parser_dump_manifest_that_fails_a_check_is_an_error() {
         type Expect = fn(&Error) -> bool;
-        let cases: [(&str, &str, Expect); 4] = [
+        let cases: [(&str, &str, Expect); 7] = [
             (
                 "{",
                 "[",
                 |e| matches!(e, Error::ManifestSyntax { path, .. } if path == AT_MANIFEST),
             ),
+            ("formList", "fooList", |e| {
+                matches!(e, Error::ManifestSyntax { .. })
+            }),
             (
                 "parser-manifest.v0",
                 "parser-manifest.v1",
@@ -557,6 +605,26 @@ mod tests {
                 r#""records":4"#,
                 |e| matches!(e, Error::Records { path, found: 3, listed: 4 } if path == AT_PATTERNS),
             ),
+            (r#""specialModList":1"#, r#""specialModList":2"#, |e| {
+                matches!(
+                    e,
+                    Error::ParserCount {
+                        list: PatternList::Special,
+                        found: 1,
+                        listed: 2
+                    }
+                )
+            }),
+            (r#""formList":1,"#, "", |e| {
+                matches!(
+                    e,
+                    Error::ParserCount {
+                        list: PatternList::Form,
+                        found: 1,
+                        listed: 0
+                    }
+                )
+            }),
         ];
         for (from, to, want) in cases {
             let err = edited_parser(MANIFEST, from, to).unwrap_err();
@@ -582,13 +650,7 @@ mod tests {
         let local_fn =
             |key: &str| format!(r#"{{"arc":{{"$fn":"Modules/A.lua:1","key":"{key}"}}}}"#);
         vec![
-            (
-                "patterns.jsonl",
-                r#""pattern":"#,
-                r#""patterns":"#.to_owned(),
-                1,
-                Shape,
-            ),
+            ("patterns.jsonl", "formList", "fooList".to_owned(), 1, Shape),
             (
                 "patterns.jsonl",
                 "specialModList",
@@ -642,6 +704,20 @@ mod tests {
                 "globals.json",
                 r#""dumped""#,
                 r#""absent""#.to_owned(),
+                1,
+                Reads,
+            ),
+            (
+                "globals.json",
+                r#""modList""#,
+                r#""modLists""#.to_owned(),
+                1,
+                Reads,
+            ),
+            (
+                "globals.json",
+                r#""skills""#,
+                r#""uniques""#.to_owned(),
                 1,
                 Reads,
             ),

@@ -10,7 +10,7 @@ use std::collections::BTreeMap;
 
 use tc_core::canon::{self, CanonKey, CanonValue};
 use tc_core::model::Modifier;
-use tc_data::{FileName, GameData, Node, NodeId, NodeKind, NodeOptions};
+use tc_data::{FileName, GameData, Node, NodeId, NodeKind, NodeOptions, PatternList};
 
 fn files() -> BTreeMap<String, Vec<u8>> {
     common::read_files(&common::committed_dir())
@@ -291,4 +291,31 @@ fn committed_gems_grant_known_skills_and_functions_are_skill_keys() {
             function.site
         );
     }
+}
+
+#[test]
+fn committed_parser_files_hold_the_entries_their_manifest_counts() {
+    let files = files();
+    let data = load(&files);
+    let parser = &data.manifest().parser;
+    let patterns = data.manifest().file(FileName::ParserPatterns).unwrap();
+    let mut found = BTreeMap::new();
+    for line in std::str::from_utf8(&files[&patterns.path]).unwrap().lines() {
+        let record: serde_json::Value = serde_json::from_str(line).unwrap();
+        let list: PatternList = serde_json::from_value(record["list"].clone()).unwrap();
+        *found.entry(list).or_insert(0) += 1;
+    }
+    assert_eq!(found, parser.counts);
+    assert_eq!(parser.counts[&PatternList::Special], 2721);
+    assert_eq!(found.values().sum::<usize>(), 7874);
+    let parser_functions = data
+        .functions()
+        .iter()
+        .filter(|f| f.key.starts_with("parser:"));
+    assert!(
+        parser_functions
+            .clone()
+            .all(|f| f.site.starts_with("Modules/ModParser.lua:"))
+    );
+    assert_eq!(parser_functions.count(), 1678);
 }

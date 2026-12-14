@@ -119,5 +119,48 @@
       "records": 1693,
       "sha256": "f79de9744db94c38bd84c406e25ffa766f9adae1763d91475416d785c1d5f9c4"
     }
-  ]
+  ],
+  "parser": {
+    "counts": {
+      "baseCostTypes": 34,
+      "costTypes": 34,
+      "degenTypes": 34,
+      "dmgTypes": 5,
+      "flagTypes": 26,
+      "formList": 96,
+      "jewelFuncList": 125,
+      "modFlagList": 209,
+      "modNameList": 788,
+      "modTagList": 714,
+      "penTypes": 6,
+      "preFlagList": 221,
+      "preSkillNameList": 2248,
+      "regenTypes": 34,
+      "skillNameList": 524,
+      "specialModList": 2721,
+      "statusToEffectMap": 13,
+      "suffixTypes": 41,
+      "unsupportedModList": 1
+    },
+    "files": [
+      {
+        "name": "parser_patterns",
+        "path": "parser/patterns.b0fb095d9c71d084.jsonl",
+        "records": 7874,
+        "sha256": "b0fb095d9c71d0848c6e3128aef6b0923550dd108deceb86e49d045e8ae8d784"
+      },
+      {
+        "name": "parser_locals",
+        "path": "parser/locals.f5e94c22384853f6.json",
+        "records": 1,
+        "sha256": "f5e94c22384853f6e91bb46f7d1a9631bdb7a9b5f1893de4ea9a871bfe32077c"
+      },
+      {
+        "name": "parser_globals",
+        "path": "parser/globals.064a24e1309ee8fa.json",
+        "records": 1,
+        "sha256": "064a24e1309ee8fa9da52bcbc3c290445d0360f196aabaa37e7cc8c19e00dc0e"
+      }
+    ]
+  }
 }

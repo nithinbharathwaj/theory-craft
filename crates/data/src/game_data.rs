@@ -382,7 +382,7 @@ mod tests {
     use std::collections::BTreeMap;
 
     use super::*;
-    use crate::manifest::{Counts, FileEntry, SCHEMA};
+    use crate::manifest::{Counts, FileEntry, ParserFiles, SCHEMA};
 
     const CLASSES: &str = r##"{"classes":[{"ascendancies":{"#0":{"name":"None"}},"base_dex":7,"base_int":7,"base_str":15,"integerId":1,"name":"Warrior","startNodeId":1}]}"##;
     const NODES: &str = r#"{"id":1,"linkedId":[2],"modList":{"$t":"empty"},"sd":{"$t":"empty"},"tree":{"name":"Warrior"},"type":"ClassStart"}
@@ -479,6 +479,12 @@ mod tests {
                 tree_version: "0_5".to_owned(),
                 counts: self.counts,
                 files: FileName::ALL.map(entry).to_vec(),
+                parser: ParserFiles {
+                    counts: BTreeMap::new(),
+                    files: FileName::PARSER
+                        .map(|name| FileEntry::new(name, b"", 0))
+                        .to_vec(),
+                },
             }
         }
 
@@ -561,6 +567,29 @@ mod tests {
                 "{name}"
             );
         }
+    }
+
+    #[test]
+    fn load_reads_no_parser_file() {
+        let fixture = Fixture::new();
+        let manifest = fixture.manifest();
+        let read = std::cell::RefCell::new(Vec::new());
+        let files: BTreeMap<String, Vec<u8>> = manifest
+            .files
+            .iter()
+            .map(|entry| (entry.path.clone(), fixture.bytes(entry.name)))
+            .collect();
+        GameData::load(manifest.to_json().as_bytes(), |path| {
+            read.borrow_mut().push(path.to_owned());
+            files.get(path).map(Vec::as_slice)
+        })
+        .unwrap();
+        let read = read.into_inner();
+        assert_eq!(read.len(), FileName::ALL.len());
+        assert!(
+            read.iter().all(|path| !path.starts_with("parser/")),
+            "{read:?}"
+        );
     }
 
     #[test]
