@@ -12,7 +12,7 @@ use tc_core::model::{ActorLink, ModKind, ModName, ModValue, Modifier, OutputName
 use crate::scale::{Precision, Rounding, scaled};
 use crate::store::{Entry, Map, Mods, Store, StoreClass, bucket_for, set};
 use crate::value::arithmetic;
-use crate::{Error, Operation};
+use crate::{Error, GemIds, Operation};
 
 /// A store of a [`World`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -39,7 +39,8 @@ struct Actor {
     output: Map<OutputName, f64>,
 }
 
-/// Every store and actor a query can reach, and the precision table its arithmetic reads.
+/// Every store and actor a query can reach, the precision table its arithmetic reads, and the gem
+/// ids a transfigured `SkillName` tag matches by.
 ///
 /// Stores and actors are only ever added, so an id stays valid for the world that made it. Ids
 /// are plain indices and carry no world identity: an id from another world names this world's
@@ -56,6 +57,7 @@ pub struct World {
     stores: Vec<Store>,
     actors: Vec<Actor>,
     pub(crate) precision: Precision,
+    pub(crate) gem_ids: GemIds,
 }
 
 impl World {
@@ -66,7 +68,14 @@ impl World {
             stores: Vec::new(),
             actors: Vec::new(),
             precision,
+            gem_ids: GemIds::default(),
         }
+    }
+
+    /// Sets the gem ids a transfigured `SkillName` tag matches by, replacing any earlier ones.
+    /// Their heap belongs to whoever built them, who reserves it.
+    pub fn set_gem_ids(&mut self, gem_ids: GemIds) {
+        self.gem_ids = gem_ids;
     }
 
     /// Makes room for `actors` more actors and `stores` more stores, so that adding them

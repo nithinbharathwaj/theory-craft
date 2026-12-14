@@ -539,7 +539,7 @@ fn stat_gives_mana_for_a_nan_unreserved_mana() {
 #[test]
 fn queries_fail_closed_on_tags_and_more_than_eight_names() {
     let mut chain = Chain::new(&[ModDb]);
-    let tagged = r##"{"#1":{"type":"SkillName","skillName":"X"},"flags":0,"keywordFlags":0,"name":"Life","type":"BASE","value":1}"##;
+    let tagged = r##"{"#1":{"type":"SkillName"},"flags":0,"keywordFlags":0,"name":"Life","type":"BASE","value":1}"##;
     let tagged = Modifier::try_from(&canon::decode(tagged.as_bytes()).unwrap()).unwrap();
     chain
         .world
@@ -554,16 +554,16 @@ fn queries_fail_closed_on_tags_and_more_than_eight_names() {
             &mut budget(),
         )
     };
-    let deferred = Err(Error::UnknownTag {
-        problem: TagProblem::Deferred,
+    let misshapen = Err(Error::UnknownTag {
+        problem: TagProblem::UnexpectedShape,
     });
-    assert_eq!(chain.sum(&none(), &["Life"]), deferred);
+    assert_eq!(chain.sum(&none(), &["Life"]), misshapen);
     let eval_mod = |modifier| {
         chain
             .world
             .eval_mod(chain.leaf(), modifier, &none(), &mut budget())
     };
-    assert_eq!(eval_mod(&tagged), deferred.map(|_: f64| None));
+    assert_eq!(eval_mod(&tagged), misshapen.map(|_: f64| None));
     let untagged = new_mod("Life BASE 2");
     let want = Cow::Borrowed(&ModValue::Number(2.0));
     assert_eq!(eval_mod(&untagged), Ok(Some(want)));
@@ -623,7 +623,7 @@ fn flags_drop_bit_53_and_keywords_honour_match_all() {
             .unwrap();
         let mut cfg = none();
         cfg.flags = ModFlags::from_bits_retain(cfg_flags);
-        cfg.keyword_flags = KeywordFlags::from_bits_retain(cfg_keywords);
+        cfg.keyword_flags = Some(KeywordFlags::from_bits_retain(cfg_keywords));
         assert_eq!(chain.sum(&cfg, &["Life"]), want, "{case}");
     }
 }
