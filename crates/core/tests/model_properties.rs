@@ -359,11 +359,8 @@ fn gear_kind() -> impl Strategy<Value = TagKind> {
     let search = proptest::option::of(
         (text(), switch()).prop_map(|(text, exclude_self)| ItemSearch { text, exclude_self }),
     );
-    let item_condition = (
-        (text(), slots, search),
-        (name(), proptest::option::of(any::<bool>()), switch()),
-    )
-        .prop_map(|((item_slot, slots, search), (rarity, corrupted, neg))| {
+    let item_condition = ((text(), slots, search), (name(), switch(), switch())).prop_map(
+        |((item_slot, slots, search), (rarity, corrupted, neg))| {
             TagKind::ItemCondition(Box::new(ItemConditionTag {
                 item_slot,
                 slots,
@@ -372,7 +369,8 @@ fn gear_kind() -> impl Strategy<Value = TagKind> {
                 corrupted,
                 neg,
             }))
-        });
+        },
+    );
     prop_oneof![
         limit.boxed(),
         ramp.boxed(),
