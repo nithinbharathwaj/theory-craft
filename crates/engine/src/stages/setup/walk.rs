@@ -351,18 +351,14 @@ mod tests {
         let mut checked = 0;
         for node in data.nodes() {
             let own = (node.id, &node.stats, &node.mods);
-            let options: Vec<_> = match &node.options {
-                NodeOptions::None => Vec::new(),
-                NodeOptions::Choices(choices) => choices
-                    .iter()
-                    .map(|option| (node.id, &option.stats, &option.mods))
-                    .collect(),
-                NodeOptions::Switchable(named) => named
-                    .iter()
-                    .map(|(_, option)| (option.id.unwrap_or(node.id), &option.stats, &option.mods))
-                    .collect(),
-                _ => panic!("node {}: options of an unknown form", node.id.get()),
-            };
+            let switchable = matches!(node.options, NodeOptions::Switchable(_));
+            let options = node.options.iter().map(|option| {
+                let id = match option.id {
+                    Some(id) if switchable => id,
+                    _ => node.id,
+                };
+                (id, &option.stats, &option.mods)
+            });
             for (id, stats, expected) in std::iter::once(own).chain(options) {
                 let walked = walk_with(
                     data.oracle(),

@@ -57,8 +57,18 @@ fn committed_nodes_hold_the_dumped_kinds_options_and_flags() {
     assert_eq!(count(&data, |node| node.is_attribute && choices(node)), 305);
     let switchable = |node: &Node| matches!(node.options, NodeOptions::Switchable(_));
     assert_eq!(count(&data, switchable), 175);
-    assert_eq!(count(&data, |node| node.options != NodeOptions::None), 480);
-    assert_eq!(count(&data, |node| node.is_variant), 31);
+    let variants = |node: &Node| matches!(node.options, NodeOptions::Variants(_));
+    assert_eq!(count(&data, variants), 15);
+    assert_eq!(count(&data, |node| node.options != NodeOptions::None), 495);
+    let requirement = |node: &Node| node.variant_requirement;
+    assert_eq!(count(&data, |node| requirement(node).is_some()), 16);
+    let without_effect: Vec<u32> = data
+        .nodes()
+        .iter()
+        .filter(|node| requirement(node).is_some_and(|req| req.effect.is_none()))
+        .map(|node| node.id.get())
+        .collect();
+    assert_eq!(without_effect, [2714, 36093, 56149, 65349]);
     let free: Vec<u32> = data
         .nodes()
         .iter()
@@ -163,15 +173,12 @@ fn committed_ascendancies_options_and_armour_flags_have_their_ids() {
     let options_without_ids = data
         .nodes()
         .iter()
-        .flat_map(|node| match &node.options {
-            NodeOptions::Choices(options) => options.iter().collect::<Vec<_>>(),
-            NodeOptions::Switchable(named) => named.iter().map(|(_, option)| option).collect(),
-            _ => Vec::new(),
-        })
+        .flat_map(|node| node.options.iter())
         .filter(|option| option.id.is_none())
         .count();
-    // The six Abyssal Lich options of node 59 and its kin change only the frame, and have no id.
-    assert_eq!(options_without_ids, 6);
+    // The six Abyssal Lich options of node 59 and its kin change only the frame, and the 47
+    // options of the 15 variant nodes take their node's id: none has an id of its own.
+    assert_eq!(options_without_ids, 6 + 47);
 }
 
 /// The determinism argument of design note 0003 §3.3 holds for node ids of 3 and up: smaller

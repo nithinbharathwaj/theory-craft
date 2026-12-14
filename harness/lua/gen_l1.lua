@@ -7,7 +7,8 @@
 --
 -- The corpus is
 --   - tree: every line PoB's PassiveTreeClass:ProcessStats passes to modLib.parseMod for the
---     nodes of PoB's latest tree and their switchable or attribute options, combinations included;
+--     nodes of PoB's latest tree and their switchable, attribute or multiple-choice variant
+--     options, combinations included;
 --   - fixture: every non-blank custom-mod line of the active L4 fixtures (staged, one per line).
 --
 -- A record's `mods` and `extra` are PoB's answer (modLib.parseMod, the ModCache included). Its
@@ -184,7 +185,7 @@ end
 for _, id in ipairs(sorted_keys(tree.nodes)) do
 	local node = tree.nodes[id]
 	tree:ProcessStats(node)
-	if node.isSwitchable or node.isAttribute then
+	if latest.has_options(node) then
 		for _, name in ipairs(sorted_keys(node.options)) do
 			tree:ProcessStats(node.options[name])
 		end

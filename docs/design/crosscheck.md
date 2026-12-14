@@ -1377,7 +1377,7 @@ Its known limits:
 | `L0/luapat.jsonl` | `{"id":"…","pattern":"…","subject":"…","init":1,"result":{"start":1,"end":13,"caps":["20"]}}`. `result` is `null` on no match, or `{"error":"too complex"}` |
 | `L1/parse.jsonl` | `{"id":"<sha1 of line>","line":"…","origin":["modcache","tree","unique","itemmod","gem","fixture"],"mods":[…]|null,"extra":"…"|null,"special_pattern":"…"|null,"form":"…"|null}` |
 | `L1/synthetic.jsonl` | Same shape as `parse.jsonl`, plus `"case":"ambiguous|retry_order1|retry_order2|unmatched_suffix|no_match|tie_index|tie_end|tie_patlen|tie_full"` and `"candidates":[{"pattern":"…","start":1,"end":9}]` |
-| `L2/nodes.jsonl` | `{"id":"node:12345","stats":["…"],"mods":[…],"unparsed":["…"]}`; an option of a switchable or attribute node is its own record, `node:12345/<option key>` |
+| `L2/nodes.jsonl` | `{"id":"node:12345","stats":["…"],"mods":[…],"unparsed":["…"]}`; an option of a switchable, attribute or multiple-choice variant node is its own record, `node:12345/<option key>` |
 | `L3/items.jsonl` | `{"id":"unique:The Anvil#v3","raw":"…","parsed":{…},"lines":[{"line":"…","range":0.5,"mods":[…],"extra":null}],"armourData":{…},"weaponData":{…}}` |
 
 **L1 and L2 v0** (`gen_l1.lua`, `gen_l2.lua`, PLAN M1-12). They write `parse.jsonl` and
@@ -1386,7 +1386,7 @@ Its known limits:
 array of canonical mods (§3.3), `[]` for an empty list, and `null` stands for PoB's `nil`.
 
 - **L1 corpus.** `tree` lines are every string `PassiveTreeClass:ProcessStats` passes to
-  `modLib.parseMod` for the nodes of PoB's latest tree (which must equal the lock's `tree_version`) and their options: each stat line after the split at
+  `modLib.parseMod` for the nodes of PoB's latest tree (which must equal the lock's `tree_version`) and the options of each switchable, attribute or multiple-choice variant node: each stat line after the split at
   newlines, and each combination with the following lines that PoB tries, failed ones included.
   `fixture` lines are the non-blank custom-mod lines of the active L4 fixtures, stripped as
   `ConfigTab` strips them (a blank line is left out: `parseMod("")` gives no mods); the script takes the fixture set `L4` (§2). `origin` lists the line's
@@ -2503,11 +2503,11 @@ Every file is one canon document in the nested form (§3.3), or one per line for
 
 **Node line.** `tree` is the node exactly as `TreeData/<ver>/tree.lua` gives it; the script
 re-reads that file, because PoB changes the loaded tables in place (it splits `stats`, replaces
-`group` with a table and overwrites the `id` of attribute options). PoB's computed fields keep
+`group` with a table and overwrites the `id` of attribute and variant options). PoB's computed fields keep
 PoB's names: `id`, `type`, `x`, `y`, `angle`, `linkedId`, `sd`, `mods` (one entry per stat line:
 `list`, `extra`, `combined`), `modList`, `modKey`, `unknown`, `extra`, `keystoneMod`, and `options`
-(the same stat fields for each option of a switchable or attribute node, read without inheriting
-the parent's).
+(the same stat fields for each option of a switchable, attribute or multiple-choice variant node,
+read without inheriting the parent's).
 
 **Order.** `modList` keeps PoB's `AddMod` order: the mods of each fully parsed line in line order,
 then the class-start `Condition:ConnectedTo<Class>Start` mods. ModDB sums run in insertion order

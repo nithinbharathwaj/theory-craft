@@ -38,6 +38,10 @@
 {"extra":"   and Evasion on Equipped Body Armour ","line":"+1 to maximum Runic Ward per 5 Armour and Evasion on Equipped Body Armour","mods":[{"#1":{"div":5,"stat":"Armour","type":"PerStat"},"flags":0,"keywordFlags":0,"name":"Ward","type":"BASE","value":1}]}
 {"extra":"   and Evasion on Equipped Body Armour +2 to maximum Runic Ward per 5 Energy Shield on Equipped Body Armour ","line":"+1 to maximum Runic Ward per 5 Armour and Evasion on Equipped Body Armour +2 to maximum Runic Ward per 5 Energy Shield on Equipped Body Armour","mods":[{"#1":{"div":5,"stat":"Armour","type":"PerStat"},"flags":0,"keywordFlags":0,"name":"Ward","type":"BASE","value":1}]}
 {"extra":"   and Evasion on Equipped Body Armour +2 to maximum Runic Ward per 5 Energy Shield on Equipped Body Armour Chosen Skill has 100% increased Runic Ward Cost Efficiency and no Reservation ","line":"+1 to maximum Runic Ward per 5 Armour and Evasion on Equipped Body Armour +2 to maximum Runic Ward per 5 Energy Shield on Equipped Body Armour Chosen Skill has 100% increased Runic Ward Cost Efficiency and no Reservation","mods":[{"#1":{"div":5,"stat":"Armour","type":"PerStat"},"flags":0,"keywordFlags":0,"name":"Ward","type":"BASE","value":1}]}
+{"extra":"   and Evasion on Equipped Body Armour +2 to maximum Runic Ward per 5 Energy Shield on Equipped Body Armour Chosen Skill has 100% increased Runic Ward Cost Efficiency and no Reservation Grants Skill:","line":"+1 to maximum Runic Ward per 5 Armour and Evasion on Equipped Body Armour +2 to maximum Runic Ward per 5 Energy Shield on Equipped Body Armour Chosen Skill has 100% increased Runic Ward Cost Efficiency and no Reservation Grants Skill: Conductive Runes","mods":[{"#1":{"div":5,"stat":"Armour","type":"PerStat"},"#2":{"includeTransfigured":true,"skillName":"Conductive Runes","type":"SkillName"},"flags":0,"keywordFlags":0,"name":"Ward","type":"BASE","value":1}]}
+{"extra":"   and Evasion on Equipped Body Armour +2 to maximum Runic Ward per 5 Energy Shield on Equipped Body Armour Chosen Skill has 100% increased Runic Ward Cost Efficiency and no Reservation Grants Skill:","line":"+1 to maximum Runic Ward per 5 Armour and Evasion on Equipped Body Armour +2 to maximum Runic Ward per 5 Energy Shield on Equipped Body Armour Chosen Skill has 100% increased Runic Ward Cost Efficiency and no Reservation Grants Skill: Fragments Of The Past","mods":[{"#1":{"div":5,"stat":"Armour","type":"PerStat"},"#2":{"includeTransfigured":true,"skillName":"Fragments of the Past","type":"SkillName"},"flags":0,"keywordFlags":0,"name":"Ward","type":"BASE","value":1}]}
+{"extra":"   and Evasion on Equipped Body Armour +2 to maximum Runic Ward per 5 Energy Shield on Equipped Body Armour Chosen Skill has 100% increased Runic Ward Cost Efficiency and no Reservation Grants Skill:","line":"+1 to maximum Runic Ward per 5 Armour and Evasion on Equipped Body Armour +2 to maximum Runic Ward per 5 Energy Shield on Equipped Body Armour Chosen Skill has 100% increased Runic Ward Cost Efficiency and no Reservation Grants Skill: Leylines","mods":[{"#1":{"div":5,"stat":"Armour","type":"PerStat"},"#2":{"includeTransfigured":true,"skillName":"Leylines","type":"SkillName"},"flags":0,"keywordFlags":0,"name":"Ward","type":"BASE","value":1}]}
+{"extra":"   and Evasion on Equipped Body Armour +2 to maximum Runic Ward per 5 Energy Shield on Equipped Body Armour Chosen Skill has 100% increased Runic Ward Cost Efficiency and no Reservation Grants Skill:","line":"+1 to maximum Runic Ward per 5 Armour and Evasion on Equipped Body Armour +2 to maximum Runic Ward per 5 Energy Shield on Equipped Body Armour Chosen Skill has 100% increased Runic Ward Cost Efficiency and no Reservation Grants Skill: Remnants of Kalguur","mods":[{"#1":{"div":5,"stat":"Armour","type":"PerStat"},"#2":{"includeTransfigured":true,"skillName":"Remnants of Kalguur","type":"SkillName"},"flags":0,"keywordFlags":0,"name":"Ward","type":"BASE","value":1}]}
 {"extra":" maximum number of Elemental Infusions ","line":"+1 to maximum number of Elemental Infusions","mods":{"$t":"empty"}}
 {"line":"+1 to maximum number of Summoned Totems","mods":[{"flags":0,"keywordFlags":0,"name":"ActiveTotemLimit","type":"BASE","value":1}]}
 {"line":"+1 to maximum number of Summoned Totems which use Melee Attacks","mods":[{"#1":{"skillType":20,"type":"SkillType"},"#2":{"skillType":1,"type":"SkillType"},"flags":0,"keywordFlags":0,"name":"ActiveTotemLimit","type":"BASE","value":1}]}
@@ -107,12 +111,19 @@
 {"line":"+17% to Chaos Resistance","mods":[{"flags":0,"keywordFlags":0,"name":"ChaosResist","type":"BASE","value":17}]}
 {"line":"+2 to Ailment Threshold per Dexterity","mods":[{"#1":{"stat":"Dex","type":"PerStat"},"flags":0,"keywordFlags":0,"name":"AilmentThreshold","type":"BASE","value":2}]}
 {"line":"+2 to Armour per 1 Item Energy Shield on Equipped Boots","mods":[{"#1":{"div":1,"stat":"EnergyShieldOnBoots","type":"PerStat"},"flags":0,"keywordFlags":0,"name":"Armour","type":"BASE","value":2}]}
+{"line":"+2 to Level of all Skills with a Dexterity requirement","mods":[{"flags":0,"keywordFlags":0,"name":"GemProperty","type":"LIST","value":{"gemRequirements":{"reqDex":1},"key":"level","keyOfScaledMod":"value","keyword":"all","value":2}}]}
+{"line":"+2 to Level of all Skills with a Strength requirement","mods":[{"flags":0,"keywordFlags":0,"name":"GemProperty","type":"LIST","value":{"gemRequirements":{"reqStr":1},"key":"level","keyOfScaledMod":"value","keyword":"all","value":2}}]}
+{"line":"+2 to Level of all Skills with an Intelligence requirement","mods":[{"flags":0,"keywordFlags":0,"name":"GemProperty","type":"LIST","value":{"gemRequirements":{"reqInt":1},"key":"level","keyOfScaledMod":"value","keyword":"all","value":2}}]}
 {"line":"+2 to Limit for Elemental Skills","mods":[{"#1":{"skillTypeList":[29,28,30],"type":"SkillType"},"flags":0,"keywordFlags":0,"name":"AdditionalCooldownUses","type":"BASE","value":2}]}
 {"extra":" Maximum Darkness ","line":"+2 to Maximum Darkness","mods":{"$t":"empty"}}
 {"line":"+2 to Maximum Rage","mods":[{"flags":0,"keywordFlags":0,"name":"MaximumRage","type":"BASE","value":2}]}
 {"line":"+2 to Stun Threshold per Strength","mods":[{"#1":{"stat":"Str","type":"PerStat"},"flags":0,"keywordFlags":0,"name":"StunThreshold","type":"BASE","value":2}]}
 {"extra":"  per 5 Energy Shield on Equipped Body Armour ","line":"+2 to maximum Runic Ward per 5 Energy Shield on Equipped Body Armour","mods":[{"flags":0,"keywordFlags":0,"name":"Ward","type":"BASE","value":2}]}
 {"extra":"  per 5 Energy Shield on Equipped Body Armour Chosen Skill has 100% increased Runic Ward Cost Efficiency and no Reservation ","line":"+2 to maximum Runic Ward per 5 Energy Shield on Equipped Body Armour Chosen Skill has 100% increased Runic Ward Cost Efficiency and no Reservation","mods":[{"flags":0,"keywordFlags":0,"name":"Ward","type":"BASE","value":2}]}
+{"extra":"  per 5 Energy Shield on Equipped Body Armour Chosen Skill has 100% increased Runic Ward Cost Efficiency and no Reservation Grants Skill:","line":"+2 to maximum Runic Ward per 5 Energy Shield on Equipped Body Armour Chosen Skill has 100% increased Runic Ward Cost Efficiency and no Reservation Grants Skill: Conductive Runes","mods":[{"#1":{"includeTransfigured":true,"skillName":"Conductive Runes","type":"SkillName"},"flags":0,"keywordFlags":0,"name":"Ward","type":"BASE","value":2}]}
+{"extra":"  per 5 Energy Shield on Equipped Body Armour Chosen Skill has 100% increased Runic Ward Cost Efficiency and no Reservation Grants Skill:","line":"+2 to maximum Runic Ward per 5 Energy Shield on Equipped Body Armour Chosen Skill has 100% increased Runic Ward Cost Efficiency and no Reservation Grants Skill: Fragments Of The Past","mods":[{"#1":{"includeTransfigured":true,"skillName":"Fragments of the Past","type":"SkillName"},"flags":0,"keywordFlags":0,"name":"Ward","type":"BASE","value":2}]}
+{"extra":"  per 5 Energy Shield on Equipped Body Armour Chosen Skill has 100% increased Runic Ward Cost Efficiency and no Reservation Grants Skill:","line":"+2 to maximum Runic Ward per 5 Energy Shield on Equipped Body Armour Chosen Skill has 100% increased Runic Ward Cost Efficiency and no Reservation Grants Skill: Leylines","mods":[{"#1":{"includeTransfigured":true,"skillName":"Leylines","type":"SkillName"},"flags":0,"keywordFlags":0,"name":"Ward","type":"BASE","value":2}]}
+{"extra":"  per 5 Energy Shield on Equipped Body Armour Chosen Skill has 100% increased Runic Ward Cost Efficiency and no Reservation Grants Skill:","line":"+2 to maximum Runic Ward per 5 Energy Shield on Equipped Body Armour Chosen Skill has 100% increased Runic Ward Cost Efficiency and no Reservation Grants Skill: Remnants of Kalguur","mods":[{"#1":{"includeTransfigured":true,"skillName":"Remnants of Kalguur","type":"SkillName"},"flags":0,"keywordFlags":0,"name":"Ward","type":"BASE","value":2}]}
 {"line":"+2% to Cold Resistance","mods":[{"flags":0,"keywordFlags":0,"name":"ColdResist","type":"BASE","value":2}]}
 {"line":"+2% to Lightning Resistance","mods":[{"flags":0,"keywordFlags":0,"name":"LightningResist","type":"BASE","value":2}]}
 {"line":"+2% to Maximum Cold Resistance if you have at least 5 Blue Support Gems Socketed","mods":[{"#1":{"threshold":5,"type":"MultiplierThreshold","var":"BlueSupportGems"},"flags":0,"keywordFlags":0,"name":"ColdResistMax","type":"BASE","value":2}]}
@@ -722,11 +733,16 @@
 {"line":"15% increased maximum Energy Shield","mods":[{"#1":{"type":"Global"},"flags":0,"keywordFlags":0,"name":"EnergyShield","type":"INC","value":15}]}
 {"line":"15% increased maximum Mana","mods":[{"flags":0,"keywordFlags":0,"name":"Mana","type":"INC","value":15}]}
 {"extra":" speed of Recoup s ","line":"15% increased speed of Recoup Effects","mods":[{"flags":0,"keywordFlags":0,"name":"LocalEffect","type":"INC","value":15}]}
+{"line":"15% less Damage taken while Surrounded","mods":[{"#1":{"type":"Condition","var":"Surrounded"},"flags":0,"keywordFlags":0,"name":"DamageTaken","type":"MORE","value":-15}]}
+{"extra":"  while a single Rare or Unique enemy is in your Presence ","line":"15% less Damage taken while a single Rare or Unique enemy is in your Presence","mods":[{"flags":0,"keywordFlags":0,"name":"DamageTaken","type":"MORE","value":-15}]}
 {"line":"15% less maximum Life","mods":[{"flags":0,"keywordFlags":0,"name":"Life","type":"MORE","value":-15}]}
 {"line":"15% less maximum Mana","mods":[{"flags":0,"keywordFlags":0,"name":"Mana","type":"MORE","value":-15}]}
 {"extra":"  against Enemies affected by Blood Boils ","line":"15% more Damage against Enemies affected by Blood Boils","mods":[{"flags":0,"keywordFlags":0,"name":"Damage","type":"MORE","value":15}]}
 {"extra":"  against Enemies affected by Blood Boils Grants Skill:","line":"15% more Damage against Enemies affected by Blood Boils Grants Skill: Blood Boil","mods":[{"#1":{"includeTransfigured":true,"skillName":"Blood Boil","type":"SkillName"},"flags":0,"keywordFlags":0,"name":"Damage","type":"MORE","value":15}]}
 {"line":"15% more Damage against Rare and Unique enemies","mods":[{"#1":{"actor":"enemy","type":"ActorCondition","var":"RareOrUnique"},"flags":0,"keywordFlags":0,"name":"Damage","type":"MORE","value":15}]}
+{"line":"15% more Damage while Surrounded","mods":[{"#1":{"type":"Condition","var":"Surrounded"},"flags":0,"keywordFlags":0,"name":"Damage","type":"MORE","value":15}]}
+{"extra":"  while a single Rare or Unique enemy is in your Presence ","line":"15% more Damage while a single Rare or Unique enemy is in your Presence","mods":[{"flags":0,"keywordFlags":0,"name":"Damage","type":"MORE","value":15}]}
+{"extra":"  while a single Rare or Unique enemy is in your Presence 15% less Damage taken  ","line":"15% more Damage while a single Rare or Unique enemy is in your Presence 15% less Damage taken while Surrounded","mods":[{"#1":{"type":"Condition","var":"Surrounded"},"flags":0,"keywordFlags":0,"name":"Damage","type":"MORE","value":15}]}
 {"line":"15% more Maximum Life","mods":[{"flags":0,"keywordFlags":0,"name":"Life","type":"MORE","value":15}]}
 {"line":"15% of Elemental Damage taken Recouped as Energy Shield","mods":[{"flags":0,"keywordFlags":0,"name":"LightningEnergyShieldRecoup","type":"BASE","value":15},{"flags":0,"keywordFlags":0,"name":"ColdEnergyShieldRecoup","type":"BASE","value":15},{"flags":0,"keywordFlags":0,"name":"FireEnergyShieldRecoup","type":"BASE","value":15}]}
 {"line":"15% of Physical Damage taken as Fire Damage","mods":[{"flags":0,"keywordFlags":0,"name":"PhysicalDamageTakenAsFire","type":"BASE","value":15}]}
@@ -1378,6 +1394,7 @@
 {"line":"30% increased maximum Energy Shield","mods":[{"#1":{"type":"Global"},"flags":0,"keywordFlags":0,"name":"EnergyShield","type":"INC","value":30}]}
 {"line":"30% increased maximum Energy Shield if you've consumed a Power Charge Recently","mods":[{"#1":{"limit":1,"type":"Multiplier","var":"RemovablePowerCharge"},"flags":0,"keywordFlags":0,"name":"EnergyShield","type":"INC","value":30}]}
 {"line":"30% increased penalty to Accuracy Rating at range","mods":[{"flags":0,"keywordFlags":0,"name":"AccuracyPenalty","type":"INC","value":30}]}
+{"extra":" s of Rage ","line":"30% less effects of Rage","mods":[{"flags":0,"keywordFlags":0,"name":"LocalEffect","type":"MORE","value":-30}]}
 {"line":"30% more Recovery from Flasks","mods":[{"flags":0,"keywordFlags":0,"name":"FlaskLifeRecovery","type":"MORE","value":30},{"flags":0,"keywordFlags":0,"name":"FlaskManaRecovery","type":"MORE","value":30}]}
 {"line":"30% more Reservation Efficiency of Companion Skills","mods":[{"#1":{"skillType":219,"type":"SkillType"},"flags":0,"keywordFlags":0,"name":"ReservationEfficiency","type":"MORE","value":30}]}
 {"line":"30% more Stun Buildup with Critical Hits","mods":[{"#1":{"type":"Condition","var":"CriticalStrike"},"flags":0,"keywordFlags":0,"name":"EnemyHeavyStunBuildup","type":"MORE","value":30}]}
@@ -1900,6 +1917,7 @@
 {"line":"80% increased Flammability Magnitude","mods":[{"flags":0,"keywordFlags":0,"name":"EnemyIgniteChance","type":"INC","value":80}]}
 {"line":"80% increased Stun Recovery","mods":[{"flags":0,"keywordFlags":0,"name":"StunRecovery","type":"INC","value":80}]}
 {"extra":"  for Blocked Hits ","line":"80% less Knockback Distance for Blocked Hits","mods":[{"flags":0,"keywordFlags":0,"name":"EnemyKnockbackDistance","type":"MORE","value":-80}]}
+{"line":"80% less amount of Life Leeched while on Full Life","mods":[{"#1":{"type":"Condition","var":"FullLife"},"flags":0,"keywordFlags":0,"name":"LifeLeechAmount","type":"MORE","value":-80}]}
 {"line":"80% reduced Grenade Damage","mods":[{"#1":{"skillType":159,"type":"SkillType"},"flags":0,"keywordFlags":0,"name":"Damage","type":"INC","value":-80}]}
 {"line":"9% increased Attack Speed","mods":[{"flags":1,"keywordFlags":0,"name":"Speed","type":"INC","value":9}]}
 {"line":"9% increased Presence Area of Effect","mods":[{"flags":0,"keywordFlags":0,"name":"PresenceArea","type":"INC","value":9}]}
@@ -1926,6 +1944,9 @@
 {"line":"All Damage from Hits Contributes to Chill Magnitude","mods":[{"flags":0,"keywordFlags":0,"name":"CanChill","type":"FLAG","value":true}]}
 {"line":"All Damage from Hits Contributes to Shock Chance","mods":[{"flags":0,"keywordFlags":0,"name":"PhysicalCanShock","type":"FLAG","value":true},{"flags":0,"keywordFlags":0,"name":"FireCanShock","type":"FLAG","value":true},{"flags":0,"keywordFlags":0,"name":"ColdCanShock","type":"FLAG","value":true},{"flags":0,"keywordFlags":0,"name":"ChaosCanShock","type":"FLAG","value":true}]}
 {"line":"All Damage is taken from Mana before Life","mods":[{"flags":0,"keywordFlags":0,"name":"DamageTakenFromManaBeforeLife","type":"BASE","value":100}]}
+{"line":"All Flames of Chayula that you manifest are Blue","mods":[{"flags":0,"keywordFlags":0,"name":"BreachFlameOnlyBlue","type":"FLAG","value":true}]}
+{"line":"All Flames of Chayula that you manifest are Purple","mods":[{"flags":0,"keywordFlags":0,"name":"BreachFlameOnlyPurple","type":"FLAG","value":true}]}
+{"line":"All Flames of Chayula that you manifest are Red","mods":[{"flags":0,"keywordFlags":0,"name":"BreachFlameOnlyRed","type":"FLAG","value":true}]}
 {"line":"All bonuses from Equipped Amulet apply to your Minions instead of you","mods":{"$t":"empty"}}
 {"line":"Allies in your Presence Regenerate 1% of your Maximum Life per second","mods":[{"flags":0,"keywordFlags":0,"name":"ExtraAura","type":"LIST","value":{"mod":{"flags":0,"keywordFlags":0,"name":"LifeRegenPercent","type":"BASE","value":1},"onlyAllies":true}}]}
 {"line":"Allies in your Presence Regenerate 2% of your Maximum Life per second","mods":[{"flags":0,"keywordFlags":0,"name":"ExtraAura","type":"LIST","value":{"mod":{"flags":0,"keywordFlags":0,"name":"LifeRegenPercent","type":"BASE","value":2},"onlyAllies":true}}]}
@@ -2056,6 +2077,8 @@
 {"line":"Buffs on you expire 10% slower","mods":[{"#1":{"skillType":5,"type":"SkillType"},"flags":0,"keywordFlags":0,"name":"Duration","type":"INC","value":10}]}
 {"extra":"Burning Enemies you kill have a 5% chance to Explode, dealing a ","line":"Burning Enemies you kill have a 5% chance to Explode, dealing a"}
 {"line":"Burning Enemies you kill have a 5% chance to Explode, dealing a tenth of their maximum Life as Fire Damage","mods":[{"#1":{"actor":"enemy","type":"ActorCondition","var":"Burning"},"flags":0,"keywordFlags":0,"name":"ExplodeMod","type":"LIST","value":{"amount":10,"keyOfScaledMod":"value","type":"Fire","value":5}},{"flags":0,"keywordFlags":0,"name":"CanExplode","type":"FLAG","value":true}]}
+{"line":"Can Allocate Passive Skills from the Sorceress's starting point","mods":[{"flags":0,"keywordFlags":0,"name":"AlternateClassStart","type":"LIST","value":"Sorceress"}]}
+{"line":"Can Allocate Passive Skills from the Warrior's starting point","mods":[{"flags":0,"keywordFlags":0,"name":"AlternateClassStart","type":"LIST","value":"Warrior"}]}
 {"extra":"Can Attack as though using a Quarterstaff while both of your hand slots are empty ","line":"Can Attack as though using a Quarterstaff while both of your hand slots are empty"}
 {"extra":"Can Attack as though using a Quarterstaff while both of your hand slots are empty Unarmed Attacks that would use an Equipped Quarterstaff's damage have: ","line":"Can Attack as though using a Quarterstaff while both of your hand slots are empty Unarmed Attacks that would use an Equipped Quarterstaff's damage have:"}
 {"extra":"Can Attack as though using a Quarterstaff while both of your hand slots are empty Unarmed Attacks that would use an Equipped Quarterstaff's damage have: Base Unarmed Physical damage replaced with damage based on their Skill Level ","line":"Can Attack as though using a Quarterstaff while both of your hand slots are empty Unarmed Attacks that would use an Equipped Quarterstaff's damage have: Base Unarmed Physical damage replaced with damage based on their Skill Level"}
@@ -2094,6 +2117,9 @@
 {"line":"Channelling Skills deal 6% increased Damage","mods":[{"#1":{"skillType":48,"type":"SkillType"},"flags":0,"keywordFlags":0,"name":"Damage","type":"INC","value":6}]}
 {"line":"Channelling Skills deal 8% increased Damage","mods":[{"#1":{"skillType":48,"type":"SkillType"},"flags":0,"keywordFlags":0,"name":"Damage","type":"INC","value":8}]}
 {"line":"Chaos Damage from Fire Spells Contributes to Flammability and Ignite Magnitudes","mods":[{"#1":{"skillType":2,"type":"SkillType"},"#2":{"skillType":28,"type":"SkillType"},"flags":0,"keywordFlags":0,"name":"ChaosCanIgnite","type":"FLAG","value":true}]}
+{"extra":"Chaos Damage from Hits also Contributes to Flammability and Ignite Magnitudes ","line":"Chaos Damage from Hits also Contributes to Flammability and Ignite Magnitudes"}
+{"line":"Chaos Damage from Hits also Contributes to Freeze Buildup","mods":[{"flags":0,"keywordFlags":0,"name":"ChaosCanFreeze","type":"FLAG","value":true}]}
+{"line":"Chaos Damage from Hits also Contributes to Shock Chance","mods":[{"flags":0,"keywordFlags":0,"name":"ChaosCanShock","type":"FLAG","value":true}]}
 {"line":"Chaos Resistance is doubled","mods":[{"#1":{"globalLimit":100,"globalLimitKey":"ChaosResistDoubledLimit","type":"Multiplier","var":"ChaosResistDoubled"},"flags":0,"keywordFlags":0,"name":"ChaosResist","type":"MORE","value":100},{"flags":0,"keywordFlags":0,"name":"Multiplier:ChaosResistDoubled","type":"OVERRIDE","value":1}]}
 {"extra":"Chaos area damage dealt when Extracting Impales inflicts Neurotoxin ","line":"Chaos area damage dealt when Extracting Impales inflicts Neurotoxin"}
 {"line":"Charms applied to you have 10% increased Effect","mods":[{"#1":{"actor":"player","type":"ActorCondition"},"flags":0,"keywordFlags":0,"name":"CharmEffect","type":"INC","value":10}]}
@@ -2102,6 +2128,10 @@
 {"line":"Charms gain 0.2 charges per Second","mods":[{"flags":0,"keywordFlags":0,"name":"CharmChargesGenerated","type":"BASE","value":0.20000000000000001}]}
 {"extra":"Choose a culture from which to learn and unlock passive benefits ","line":"Choose a culture from which to learn and unlock passive benefits"}
 {"extra":"Chosen Skill has 100% increased Runic Ward Cost Efficiency and no Reservation ","line":"Chosen Skill has 100% increased Runic Ward Cost Efficiency and no Reservation"}
+{"extra":"Chosen Skill has 100% increased Runic Ward Cost Efficiency and no Reservation Grants Skill: Conductive Runes ","line":"Chosen Skill has 100% increased Runic Ward Cost Efficiency and no Reservation Grants Skill: Conductive Runes"}
+{"extra":"Chosen Skill has 100% increased Runic Ward Cost Efficiency and no Reservation Grants Skill: Fragments Of The Past ","line":"Chosen Skill has 100% increased Runic Ward Cost Efficiency and no Reservation Grants Skill: Fragments Of The Past"}
+{"extra":"Chosen Skill has 100% increased Runic Ward Cost Efficiency and no Reservation Grants Skill: Leylines ","line":"Chosen Skill has 100% increased Runic Ward Cost Efficiency and no Reservation Grants Skill: Leylines"}
+{"extra":"Chosen Skill has 100% increased Runic Ward Cost Efficiency and no Reservation Grants Skill: Remnants of Kalguur ","line":"Chosen Skill has 100% increased Runic Ward Cost Efficiency and no Reservation Grants Skill: Remnants of Kalguur"}
 {"extra":"Cold Damage from Hits also Contributes to Flammability and Ignite Magnitudes ","line":"Cold Damage from Hits also Contributes to Flammability and Ignite Magnitudes"}
 {"extra":"Cold Damage from Hits also Contributes to Flammability and Ignite Magnitudes Hits from your Sand Disks inflict 1 Wind Blade ","line":"Cold Damage from Hits also Contributes to Flammability and Ignite Magnitudes Hits from your Sand Disks inflict 1 Wind Blade"}
 {"extra":"Cold Damage from Hits also Contributes to Flammability and Ignite Magnitudes Hits from your Sand Disks inflict 1 Wind Blade 15% increased Strength ","line":"Cold Damage from Hits also Contributes to Flammability and Ignite Magnitudes Hits from your Sand Disks inflict 1 Wind Blade 15% increased Strength"}
@@ -2219,9 +2249,16 @@
 {"line":"Defend with 200% of Armour","mods":[{"flags":0,"keywordFlags":0,"name":"ArmourDefense","type":"MAX","value":100}]}
 {"extra":"Defend with 200% of Armour against Critical Hits ","line":"Defend with 200% of Armour against Critical Hits"}
 {"extra":"Defend with 200% of Armour against Critical Hits +15 to Strength ","line":"Defend with 200% of Armour against Critical Hits +15 to Strength"}
+{"extra":"Deflect Hits you take if you haven't Deflected Recently ","line":"Deflect Hits you take if you haven't Deflected Recently"}
+{"extra":"Deflect Hits you take if you haven't Deflected Recently Deflecting grants a Frenzy Charge if you haven't Deflected Recently ","line":"Deflect Hits you take if you haven't Deflected Recently Deflecting grants a Frenzy Charge if you haven't Deflected Recently"}
+{"extra":"Deflect all Hits while in Stealth ","line":"Deflect all Hits while in Stealth"}
+{"extra":"Deflect all Hits while in Stealth Grants Skill: Into The Shadows ","line":"Deflect all Hits while in Stealth Grants Skill: Into The Shadows"}
 {"extra":"Deflected Hits cannot inflict Bleeding on you ","line":"Deflected Hits cannot inflict Bleeding on you"}
 {"extra":"Deflected Hits cannot inflict Maim on you ","line":"Deflected Hits cannot inflict Maim on you"}
 {"extra":"Deflected Hits cannot inflict Maim on you Deflected Hits cannot inflict Bleeding on you ","line":"Deflected Hits cannot inflict Maim on you Deflected Hits cannot inflict Bleeding on you"}
+{"extra":"Deflected Hits do not break Stealth ","line":"Deflected Hits do not break Stealth"}
+{"extra":"Deflected Hits do not break Stealth Grants Skill: Into The Shadows ","line":"Deflected Hits do not break Stealth Grants Skill: Into The Shadows"}
+{"extra":"Deflecting grants a Frenzy Charge if you haven't Deflected Recently ","line":"Deflecting grants a Frenzy Charge if you haven't Deflected Recently"}
 {"line":"Demonflame has no maximum","mods":[{"flags":0,"keywordFlags":0,"name":"Multiplier:DemonFlameMaximum","type":"BASE","value":999}]}
 {"line":"Detonator skills have 10% increased Area of Effect","mods":[{"#1":{"skillType":241,"type":"SkillType"},"flags":0,"keywordFlags":0,"name":"AreaOfEffect","type":"INC","value":10}]}
 {"line":"Detonator skills have 40% increased Area of Effect","mods":[{"#1":{"skillType":241,"type":"SkillType"},"flags":0,"keywordFlags":0,"name":"AreaOfEffect","type":"INC","value":40}]}
@@ -2511,17 +2548,29 @@
 {"extra":"Grant Elemental Archon to your Minions for 5 seconds when they Revive ","line":"Grant Elemental Archon to your Minions for 5 seconds when they Revive"}
 {"line":"Grants 1 Passive Skill Point","mods":[{"flags":0,"keywordFlags":0,"name":"ExtraPoints","type":"BASE","value":1}]}
 {"line":"Grants 2 additional Skill Slots","mods":[{"flags":0,"keywordFlags":0,"name":"SkillSlots","type":"BASE","value":2}]}
+{"line":"Grants 4 Passive Skill Points","mods":[{"flags":0,"keywordFlags":0,"name":"ExtraPoints","type":"BASE","value":4}]}
+{"extra":"Grants Item: Maligaro's Perfection ","line":"Grants Item: Maligaro's Perfection"}
 {"extra":"Grants Sands of Time ","line":"Grants Sands of Time"}
 {"line":"Grants Skill: Abyssal Apparition","mods":[{"flags":0,"keywordFlags":0,"name":"ExtraSkill","type":"LIST","value":{"level":1,"skillId":"TriggeredAbyssalApparitionPlayer"}}]}
+{"line":"Grants Skill: Acidic Concoction","mods":[{"flags":0,"keywordFlags":0,"name":"ExtraSkill","type":"LIST","value":{"level":1,"skillId":"AcidicConcoctionPlayer"}}]}
 {"line":"Grants Skill: Align Fate","mods":[{"flags":0,"keywordFlags":0,"name":"ExtraSkill","type":"LIST","value":{"level":1,"skillId":"AlignFatePlayer"}}]}
 {"line":"Grants Skill: Ancestral Spirits","mods":[{"flags":0,"keywordFlags":0,"name":"ExtraSkill","type":"LIST","value":{"level":1,"skillId":"AncestralSpiritsPlayer"}}]}
 {"line":"Grants Skill: Apocalypse","mods":[{"flags":0,"keywordFlags":0,"name":"ExtraSkill","type":"LIST","value":{"level":1,"skillId":"ApocalypsePlayer"}}]}
 {"line":"Grants Skill: Archon of Chayula","mods":[{"flags":0,"keywordFlags":0,"name":"ExtraSkill","type":"LIST","value":{"level":1,"skillId":"ArchonOfChayulaPlayer"}}]}
 {"line":"Grants Skill: Assassin's Mark","mods":[{"flags":0,"keywordFlags":0,"name":"ExtraSkill","type":"LIST","value":{"level":1,"skillId":"AssassinsMarkPlayer"}}]}
+{"line":"Grants Skill: Blades of the Blackguard","mods":[{"flags":0,"keywordFlags":0,"name":"ExtraSkill","type":"LIST","value":{"level":1,"skillId":"WeaponmasterTriggeredBladePillarPlayer"}}]}
+{"line":"Grants Skill: Bleeding Concoction","mods":[{"flags":0,"keywordFlags":0,"name":"ExtraSkill","type":"LIST","value":{"level":1,"skillId":"BleedingConcoctionPlayer"}}]}
 {"line":"Grants Skill: Blood Boil","mods":[{"flags":0,"keywordFlags":0,"name":"ExtraSkill","type":"LIST","value":{"level":1,"skillId":"BloodBoilPlayer"}}]}
 {"line":"Grants Skill: Blood Reservoir","mods":[{"flags":0,"keywordFlags":0,"name":"ExtraSkill","type":"LIST","value":{"level":1,"skillId":"LeechBearerPlayer"}}]}
+{"line":"Grants Skill: Blood of the Arena","mods":[{"flags":0,"keywordFlags":0,"name":"ExtraSkill","type":"LIST","value":{"level":1,"skillId":"WeaponmasterBloodLossReservationPlayer"}}]}
 {"line":"Grants Skill: Bloodstalker","mods":[{"flags":0,"keywordFlags":0,"name":"ExtraSkill","type":"LIST","value":{"level":1,"skillId":"BloodstalkerPlayer"}}]}
+{"line":"Grants Skill: Cadigan's Masterwork","mods":[{"flags":0,"keywordFlags":0,"name":"ExtraSkill","type":"LIST","value":{"level":1,"skillId":"CadigansMasterworkPlayer"}}]}
 {"line":"Grants Skill: Called Shots","mods":[{"flags":0,"keywordFlags":0,"name":"ExtraSkill","type":"LIST","value":{"level":1,"skillId":"MetaDeadeyeMarksPlayer"}}]}
+{"line":"Grants Skill: Conductive Runes","mods":[{"flags":0,"keywordFlags":0,"name":"ExtraSkill","type":"LIST","value":{"level":1,"skillId":"ConductiveRunesPlayer"}}]}
+{"line":"Grants Skill: Conduit of the Stormy Seas","mods":[{"flags":0,"keywordFlags":0,"name":"ExtraSkill","type":"LIST","value":{"level":1,"skillId":"BrinerotConduitPlayer"}}]}
+{"line":"Grants Skill: Covenant of Beidat","mods":[{"flags":0,"keywordFlags":0,"name":"ExtraSkill","type":"LIST","value":{"level":1,"skillId":"CovenantOfBeidatPlayer"}}]}
+{"line":"Grants Skill: Covenant of Ghorr","mods":[{"flags":0,"keywordFlags":0,"name":"ExtraSkill","type":"LIST","value":{"level":1,"skillId":"CovenantOfGhorrPlayer"}}]}
+{"line":"Grants Skill: Covenant of K'Tash","mods":[{"flags":0,"keywordFlags":0,"name":"ExtraSkill","type":"LIST","value":{"level":1,"skillId":"CovenantOfKtashPlayer"}}]}
 {"line":"Grants Skill: Dart Traps","mods":[{"flags":0,"keywordFlags":0,"name":"ExtraSkill","type":"LIST","value":{"level":1,"skillId":"ReleaseDartsPlayer"}}]}
 {"line":"Grants Skill: Demon Form","mods":[{"flags":0,"keywordFlags":0,"name":"ExtraSkill","type":"LIST","value":{"level":1,"skillId":"DemonFormPlayer"}}]}
 {"line":"Grants Skill: Demon Magus","mods":[{"flags":0,"keywordFlags":0,"name":"ExtraSkill","type":"LIST","value":{"level":1,"skillId":"DemonMagusPlayer"}}]}
@@ -2531,8 +2580,13 @@
 {"line":"Grants Skill: Elemental Storm","mods":[{"flags":0,"keywordFlags":0,"name":"ExtraSkill","type":"LIST","value":{"level":1,"skillId":"ElementalStormPlayer"}}]}
 {"line":"Grants Skill: Elemental Surge","mods":[{"flags":0,"keywordFlags":0,"name":"ExtraSkill","type":"LIST","value":{"level":1,"skillId":"AmazonTriggerElementalSurgePlayer"}}]}
 {"line":"Grants Skill: Encase in Jade","mods":[{"flags":0,"keywordFlags":0,"name":"ExtraSkill","type":"LIST","value":{"level":1,"skillId":"EncaseInJadePlayer"}}]}
+{"line":"Grants Skill: Explosive Concoction","mods":[{"flags":0,"keywordFlags":0,"name":"ExtraSkill","type":"LIST","value":{"level":1,"skillId":"ExplosiveConcoctionPlayer"}}]}
 {"line":"Grants Skill: Exsanguinate","mods":[{"flags":0,"keywordFlags":0,"name":"ExtraSkill","type":"LIST","value":{"level":1,"skillId":"ExsanguinatePlayer"}}]}
+{"line":"Grants Skill: Ezomyte Standard","mods":[{"flags":0,"keywordFlags":0,"name":"ExtraSkill","type":"LIST","value":{"level":1,"skillId":"CulturalBannerEzomytePlayer"}}]}
 {"line":"Grants Skill: Fire Spell on Hit","mods":[{"flags":0,"keywordFlags":0,"name":"ExtraSkill","type":"LIST","value":{"level":1,"skillId":"MetaCastFireSpellOnHitPlayer"}}]}
+{"line":"Grants Skill: Forge of the Molten One","mods":[{"flags":0,"keywordFlags":0,"name":"ExtraSkill","type":"LIST","value":{"level":1,"skillId":"RedbladeForgePlayer"}}]}
+{"line":"Grants Skill: Fragments Of The Past","mods":[{"flags":0,"keywordFlags":0,"name":"ExtraSkill","type":"LIST","value":{"level":1,"skillId":"FragmentsOfThePastPlayer"}}]}
+{"line":"Grants Skill: Fulminating Concoction","mods":[{"flags":0,"keywordFlags":0,"name":"ExtraSkill","type":"LIST","value":{"level":1,"skillId":"FulminatingConcoctionPlayer"}}]}
 {"line":"Grants Skill: Herald of Chayula","mods":[{"flags":0,"keywordFlags":0,"name":"ExtraSkill","type":"LIST","value":{"level":1,"skillId":"HeraldOfChayulaPlayer"}}]}
 {"line":"Grants Skill: Hollow Focus","mods":[{"flags":0,"keywordFlags":0,"name":"ExtraSkill","type":"LIST","value":{"level":1,"skillId":"HollowFocusPlayer"}}]}
 {"line":"Grants Skill: Hollow Form","mods":[{"flags":0,"keywordFlags":0,"name":"ExtraSkill","type":"LIST","value":{"level":1,"skillId":"MetaHollowFormPlayer"}}]}
@@ -2541,14 +2595,19 @@
 {"line":"Grants Skill: Inevitable Agony","mods":[{"flags":0,"keywordFlags":0,"name":"ExtraSkill","type":"LIST","value":{"level":1,"skillId":"InevitableAgonyPlayer"}}]}
 {"line":"Grants Skill: Into The Shadows","mods":[{"flags":0,"keywordFlags":0,"name":"ExtraSkill","type":"LIST","value":{"level":1,"skillId":"IntoTheShadowsPlayer"}}]}
 {"line":"Grants Skill: Into the Breach","mods":[{"flags":0,"keywordFlags":0,"name":"ExtraSkill","type":"LIST","value":{"level":1,"skillId":"IntoTheBreachPlayer"}}]}
+{"line":"Grants Skill: Izaro's Prototype","mods":[{"flags":0,"keywordFlags":0,"name":"ExtraSkill","type":"LIST","value":{"level":1,"skillId":"IzarosPrototypePlayer"}}]}
+{"line":"Grants Skill: Kalguuran Standard","mods":[{"flags":0,"keywordFlags":0,"name":"ExtraSkill","type":"LIST","value":{"level":1,"skillId":"CulturalBannerKalguurPlayer"}}]}
+{"line":"Grants Skill: Karui Standard","mods":[{"flags":0,"keywordFlags":0,"name":"ExtraSkill","type":"LIST","value":{"level":1,"skillId":"CulturalBannerKaruiPlayer"}}]}
 {"line":"Grants Skill: Keeper of the Flame","mods":[{"flags":0,"keywordFlags":0,"name":"ExtraSkill","type":"LIST","value":{"level":1,"skillId":"ChayulaClonePlayer"}}]}
 {"line":"Grants Skill: Kelari's Deception"}
 {"line":"Grants Skill: Kelari's Judgement"}
 {"line":"Grants Skill: Kelari's Malediction","mods":[{"flags":0,"keywordFlags":0,"name":"ExtraSkill","type":"LIST","value":{"level":1,"skillId":"CorpseBeetlesPlayer"}}]}
 {"line":"Grants Skill: Kelari, the Tainted Sands","mods":[{"flags":0,"keywordFlags":0,"name":"ExtraSkill","type":"LIST","value":{"level":1,"skillId":"SummonSandDjinnPlayer"}}]}
+{"line":"Grants Skill: Leylines","mods":[{"flags":0,"keywordFlags":0,"name":"ExtraSkill","type":"LIST","value":{"level":1,"skillId":"LeylinesPlayer"}}]}
 {"line":"Grants Skill: Liberator's Chariot","mods":[{"flags":0,"keywordFlags":0,"name":"ExtraSkill","type":"LIST","value":{"level":1,"skillId":"MountedChargePlayer"}}]}
 {"line":"Grants Skill: Life Remnants","mods":[{"flags":0,"keywordFlags":0,"name":"ExtraSkill","type":"LIST","value":{"level":1,"skillId":"LifeRemnantsPlayer"}}]}
 {"line":"Grants Skill: Manifest Weapon","mods":[{"flags":0,"keywordFlags":0,"name":"ExtraSkill","type":"LIST","value":{"level":1,"skillId":"ManifestWeaponPlayer"}}]}
+{"line":"Grants Skill: Maraketh Standard","mods":[{"flags":0,"keywordFlags":0,"name":"ExtraSkill","type":"LIST","value":{"level":1,"skillId":"CulturalBannerMarakethPlayer"}}]}
 {"line":"Grants Skill: Meditate","mods":[{"flags":0,"keywordFlags":0,"name":"ExtraSkill","type":"LIST","value":{"level":1,"skillId":"MeditatePlayer"}}]}
 {"line":"Grants Skill: Mirage Deadeye","mods":[{"flags":0,"keywordFlags":0,"name":"ExtraSkill","type":"LIST","value":{"level":1,"skillId":"MetaMirageDeadeyePlayer"}}]}
 {"line":"Grants Skill: Moment of Vulnerability","mods":[{"flags":0,"keywordFlags":0,"name":"ExtraSkill","type":"LIST","value":{"level":1,"skillId":"MomentOfVulnerabilityPlayer"}}]}
@@ -2559,26 +2618,32 @@
 {"line":"Grants Skill: Primal Bounty","mods":[{"flags":0,"keywordFlags":0,"name":"ExtraSkill","type":"LIST","value":{"level":1,"skillId":"PrimalBountyPlayer"}}]}
 {"line":"Grants Skill: Pyromantic Pact","mods":[{"flags":0,"keywordFlags":0,"name":"ExtraSkill","type":"LIST","value":{"level":1,"skillId":"PyromanticPactPlayer"}}]}
 {"line":"Grants Skill: Queen's Procession"}
+{"line":"Grants Skill: Remnants of Kalguur","mods":[{"flags":0,"keywordFlags":0,"name":"ExtraSkill","type":"LIST","value":{"level":1,"skillId":"MetaRemnantsOfKalguurPlayer"}}]}
 {"line":"Grants Skill: Ritual Sacrifice","mods":[{"flags":0,"keywordFlags":0,"name":"ExtraSkill","type":"LIST","value":{"level":1,"skillId":"RitualSacrificePlayer"}}]}
 {"line":"Grants Skill: Ruzhan's Fury"}
 {"line":"Grants Skill: Ruzhan's Gambit"}
 {"line":"Grants Skill: Ruzhan's Reckoning"}
 {"line":"Grants Skill: Ruzhan, the Blazing Sword","mods":[{"flags":0,"keywordFlags":0,"name":"ExtraSkill","type":"LIST","value":{"level":1,"skillId":"SummonFireDjinnPlayer"}}]}
+{"line":"Grants Skill: Sand of the Dunes","mods":[{"flags":0,"keywordFlags":0,"name":"ExtraSkill","type":"LIST","value":{"level":1,"skillId":"SandDiskPlayer"}}]}
 {"line":"Grants Skill: Scapegoat","mods":[{"flags":0,"keywordFlags":0,"name":"ExtraSkill","type":"LIST","value":{"level":1,"skillId":"ScapegoatPlayer"}}]}
+{"line":"Grants Skill: Shattering Concoction","mods":[{"flags":0,"keywordFlags":0,"name":"ExtraSkill","type":"LIST","value":{"level":1,"skillId":"ShatteringConcoctionPlayer"}}]}
 {"line":"Grants Skill: Sorcery Ward","mods":[{"flags":0,"keywordFlags":0,"name":"Condition:SorceryWard","type":"FLAG","value":true},{"flags":0,"keywordFlags":0,"name":"ExtraSkill","type":"LIST","value":{"level":1,"skillId":"SorceryWardPlayer"}}]}
 {"line":"Grants Skill: Summon Infernal Hound","mods":[{"flags":0,"keywordFlags":0,"name":"ExtraSkill","type":"LIST","value":{"level":1,"skillId":"SummonInfernalHoundPlayer"}}]}
 {"line":"Grants Skill: Summon Squire","mods":[{"flags":0,"keywordFlags":0,"name":"ExtraSkill","type":"LIST","value":{"level":1,"skillId":"SquireCompanionPlayer"}}]}
 {"line":"Grants Skill: Supporting Fire","mods":[{"flags":0,"keywordFlags":0,"name":"ExtraSkill","type":"LIST","value":{"level":1,"skillId":"SupportingFirePlayer"}}]}
 {"line":"Grants Skill: Temper Weapon","mods":[{"flags":0,"keywordFlags":0,"name":"ExtraSkill","type":"LIST","value":{"level":1,"skillId":"TemperWeaponPlayer"}}]}
+{"line":"Grants Skill: Tempest of the Snowy Peaks","mods":[{"flags":0,"keywordFlags":0,"name":"ExtraSkill","type":"LIST","value":{"level":1,"skillId":"MutewindTempestPlayer"}}]}
 {"line":"Grants Skill: Temporal Rift","mods":[{"flags":0,"keywordFlags":0,"name":"ExtraSkill","type":"LIST","value":{"level":1,"skillId":"TemporalRiftPlayer"}}]}
 {"line":"Grants Skill: Time Freeze","mods":[{"flags":0,"keywordFlags":0,"name":"ExtraSkill","type":"LIST","value":{"level":1,"skillId":"TimeFreezePlayer"}}]}
 {"line":"Grants Skill: Time Snap","mods":[{"flags":0,"keywordFlags":0,"name":"ExtraSkill","type":"LIST","value":{"level":1,"skillId":"TimeSnapPlayer"}}]}
 {"line":"Grants Skill: Unbound Avatar","mods":[{"flags":0,"keywordFlags":0,"name":"ExtraSkill","type":"LIST","value":{"level":1,"skillId":"UnboundAvatarPlayer"}}]}
+{"line":"Grants Skill: Vaal Standard","mods":[{"flags":0,"keywordFlags":0,"name":"ExtraSkill","type":"LIST","value":{"level":1,"skillId":"CulturalBannerVaalPlayer"}}]}
 {"line":"Grants Skill: Virtuous Barrier","mods":[{"flags":0,"keywordFlags":0,"name":"ExtraSkill","type":"LIST","value":{"level":1,"skillId":"VirtuousBarrierPlayer"}}]}
 {"line":"Grants Skill: Vivid Stampede","mods":[{"flags":0,"keywordFlags":0,"name":"ExtraSkill","type":"LIST","value":{"level":1,"skillId":"VividStampedePlayer"}}]}
 {"line":"Grants Skill: Void Illusion","mods":[{"flags":0,"keywordFlags":0,"name":"ExtraSkill","type":"LIST","value":{"level":1,"skillId":"VoidIllusionPlayer"}}]}
 {"line":"Grants Skill: Wild Protector","mods":[{"flags":0,"keywordFlags":0,"name":"ExtraSkill","type":"LIST","value":{"level":1,"skillId":"WildProtectorPlayer"}}]}
 {"extra":"Grants Thaumaturgical Dynamism ","line":"Grants Thaumaturgical Dynamism"}
+{"line":"Grants Unravelling","mods":[{"flags":0,"keywordFlags":0,"name":"Unravelling","type":"FLAG","value":true}]}
 {"line":"Green: 40% less Movement Speed Penalty from using Skills while Moving","mods":[{"#1":{"type":"Condition","var":"MostNumerousGreenSocketedSupports"},"flags":0,"keywordFlags":0,"name":"MovementSpeedPenalty","type":"MORE","value":-40}]}
 {"line":"Green: Shock","mods":[{"#1":{"type":"Condition","var":"MajorityGreenSocketedSupports"},"flags":0,"keywordFlags":0,"name":"ShockImmune","type":"FLAG","value":true}]}
 {"line":"Grenade Skills Fire an additional Projectile","mods":[{"#1":{"skillType":159,"type":"SkillType"},"flags":1024,"keywordFlags":0,"name":"ProjectileCount","type":"BASE","value":1}]}
@@ -2694,6 +2759,8 @@
 {"line":"Life Flasks applied to you grant Guard for 4 seconds equal to 8% of the Life Recovery they apply","mods":[{"flags":0,"keywordFlags":0,"name":"GuardFromLifeFlaskRecovery","type":"BASE","value":8}]}
 {"line":"Life Flasks gain 0.25 charges per Second","mods":[{"flags":0,"keywordFlags":0,"name":"LifeFlaskChargesGenerated","type":"BASE","value":0.25}]}
 {"line":"Life Flasks gain 0.33 charges per Second","mods":[{"flags":0,"keywordFlags":0,"name":"LifeFlaskChargesGenerated","type":"BASE","value":0.33000000000000002}]}
+{"extra":"Life Leech can Overflow maximum Life ","line":"Life Leech can Overflow maximum Life"}
+{"extra":"Life Leech can Overflow maximum Life 80% less amount of Life Leeched while on Full Life ","line":"Life Leech can Overflow maximum Life 80% less amount of Life Leeched while on Full Life"}
 {"line":"Life Leech effects are not removed when Unreserved Life is Filled","mods":[{"flags":0,"keywordFlags":0,"name":"CanLeechLifeOnFullLife","type":"FLAG","value":true}]}
 {"line":"Life Leech recovers based on your Elemental damage as well as Physical damage","mods":[{"flags":0,"keywordFlags":0,"name":"LifeLeechBasedOnElementalDamage","type":"FLAG","value":true}]}
 {"line":"Life Leech recovers based on your Fire damage as well as Physical damage","mods":[{"flags":0,"keywordFlags":0,"name":"LifeLeechBasedOnFireDamage","type":"FLAG","value":true}]}
@@ -2857,12 +2924,17 @@
 {"extra":"Prevent +15% of Damage from Deflected Critical Hits ","line":"Prevent +15% of Damage from Deflected Critical Hits"}
 {"line":"Prevent +3% of Damage from Deflected Hits","mods":[{"flags":0,"keywordFlags":0,"name":"DeflectEffect","type":"BASE","value":3}]}
 {"line":"Prevent +6% of Damage from Deflected Hits","mods":[{"flags":0,"keywordFlags":0,"name":"DeflectEffect","type":"BASE","value":6}]}
+{"extra":"Prevent 0.5% of Life Loss from Hits per Rage, up to a maximum of 50%, then lose ","line":"Prevent 0.5% of Life Loss from Hits per Rage, up to a maximum of 50%, then lose"}
+{"extra":"Prevent 0.5% of Life Loss from Hits per Rage, up to a maximum of 50%, then lose that much Life over 4 seconds ","line":"Prevent 0.5% of Life Loss from Hits per Rage, up to a maximum of 50%, then lose that much Life over 4 seconds"}
+{"extra":"Prevent 0.5% of Life Loss from Hits per Rage, up to a maximum of 50%, then lose that much Life over 4 seconds 30% less effects of Rage ","line":"Prevent 0.5% of Life Loss from Hits per Rage, up to a maximum of 50%, then lose that much Life over 4 seconds 30% less effects of Rage"}
 {"extra":"Projectile Attacks have a 12% chance to fire two additional Projectiles while moving ","line":"Projectile Attacks have a 12% chance to fire two additional Projectiles while moving"}
 {"line":"Projectile Damage builds Pin","mods":[{"flags":1024,"keywordFlags":0,"name":"CanPin","type":"FLAG","value":true}]}
 {"line":"Projectiles Pierce enemies with Fully Broken Armour","mods":[{"#1":{"type":"Condition","var":"ArmourFullyBroken"},"flags":0,"keywordFlags":0,"name":"PierceCount","type":"BASE","value":1}]}
+{"line":"Projectiles deal 0% more Hit damage to targets in the first 3.5 metres of their movement, scaling up with distance travelled to reach 20% after 7 metres","mods":[{"#1":{"ramp":[[35,0],[70,0.20000000000000001]],"type":"DistanceRamp"},"flags":1028,"keywordFlags":0,"name":"Damage","type":"MORE","value":100}]}
 {"line":"Projectiles deal 15% increased Damage with Hits against Enemies further than 6m","mods":[{"#1":{"threshold":60,"type":"MultiplierThreshold","var":"enemyDistance"},"flags":1024,"keywordFlags":262144,"name":"Damage","type":"INC","value":15}]}
 {"line":"Projectiles deal 15% increased Damage with Hits against Enemies within 2m","mods":[{"#1":{"threshold":20,"type":"MultiplierThreshold","upper":true,"var":"enemyDistance"},"flags":1024,"keywordFlags":262144,"name":"Damage","type":"INC","value":15}]}
 {"line":"Projectiles deal 15% increased Damage with Hits for each time they have Pierced","mods":[{"#1":{"stat":"PiercedCount","type":"PerStat"},"flags":1024,"keywordFlags":262144,"name":"Damage","type":"INC","value":15}]}
+{"line":"Projectiles deal 20% more Hit damage to targets in the first 3.5 metres of their movement, scaling down with distance travelled to reach 0% after 7 metres","mods":[{"#1":{"ramp":[[35,0.20000000000000001],[70,0]],"type":"DistanceRamp"},"flags":1028,"keywordFlags":0,"name":"Damage","type":"MORE","value":100}]}
 {"line":"Projectiles deal 25% increased Damage with Hits against Enemies further than 6m","mods":[{"#1":{"threshold":60,"type":"MultiplierThreshold","var":"enemyDistance"},"flags":1024,"keywordFlags":262144,"name":"Damage","type":"INC","value":25}]}
 {"line":"Projectiles deal 25% increased Damage with Hits against Enemies within 2m","mods":[{"#1":{"threshold":20,"type":"MultiplierThreshold","upper":true,"var":"enemyDistance"},"flags":1024,"keywordFlags":262144,"name":"Damage","type":"INC","value":25}]}
 {"line":"Projectiles deal 5% increased Damage with Hits for each time they have Pierced","mods":[{"#1":{"stat":"PiercedCount","type":"PerStat"},"flags":1024,"keywordFlags":262144,"name":"Damage","type":"INC","value":5}]}
@@ -2939,6 +3011,9 @@
 {"extra":"Remnants can be collected from 25% further away ","line":"Remnants can be collected from 25% further away"}
 {"extra":"Remnants can be collected from 30% further away ","line":"Remnants can be collected from 30% further away"}
 {"extra":"Remnants can be collected from 50% further away ","line":"Remnants can be collected from 50% further away"}
+{"extra":"Remnants can be collected from 50% further away All Flames of Chayula that you manifest are Blue ","line":"Remnants can be collected from 50% further away All Flames of Chayula that you manifest are Blue"}
+{"extra":"Remnants can be collected from 50% further away All Flames of Chayula that you manifest are Purple ","line":"Remnants can be collected from 50% further away All Flames of Chayula that you manifest are Purple"}
+{"extra":"Remnants can be collected from 50% further away All Flames of Chayula that you manifest are Red ","line":"Remnants can be collected from 50% further away All Flames of Chayula that you manifest are Red"}
 {"extra":"Remnants can be collected from 50% further away Remnants you create reappear once, 3 seconds after being collected ","line":"Remnants can be collected from 50% further away Remnants you create reappear once, 3 seconds after being collected"}
 {"line":"Remnants you create have 10% increased effect","mods":[{"flags":0,"keywordFlags":0,"name":"RemnantEffect","type":"INC","value":10}]}
 {"line":"Remnants you create have 20% increased effect","mods":[{"flags":0,"keywordFlags":0,"name":"RemnantEffect","type":"INC","value":20}]}
@@ -3040,6 +3115,10 @@
 {"extra":"Skills which create Fissures have 10% increased Duration ","line":"Skills which create Fissures have 10% increased Duration"}
 {"extra":"Skills which require Glory generate 1 Glory every 2 seconds ","line":"Skills which require Glory generate 1 Glory every 2 seconds"}
 {"extra":"Skills which require Glory generate 3 Glory every 2 seconds ","line":"Skills which require Glory generate 3 Glory every 2 seconds"}
+{"extra":"Skills which require Glory generate 3 Glory every 2 seconds 15% more Damage while Surrounded ","line":"Skills which require Glory generate 3 Glory every 2 seconds 15% more Damage while Surrounded"}
+{"extra":"Skills which require Glory generate 3 Glory every 2 seconds 15% more Damage while Surrounded 15% less Damage taken while a single Rare or Unique enemy is in your Presence ","line":"Skills which require Glory generate 3 Glory every 2 seconds 15% more Damage while Surrounded 15% less Damage taken while a single Rare or Unique enemy is in your Presence"}
+{"extra":"Skills which require Glory generate 3 Glory every 2 seconds 15% more Damage while a single Rare or Unique enemy is in your Presence ","line":"Skills which require Glory generate 3 Glory every 2 seconds 15% more Damage while a single Rare or Unique enemy is in your Presence"}
+{"extra":"Skills which require Glory generate 3 Glory every 2 seconds 15% more Damage while a single Rare or Unique enemy is in your Presence 15% less Damage taken while Surrounded ","line":"Skills which require Glory generate 3 Glory every 2 seconds 15% more Damage while a single Rare or Unique enemy is in your Presence 15% less Damage taken while Surrounded"}
 {"line":"Slam Skills have 8% increased Area of Effect","mods":[{"#1":{"skillType":93,"type":"SkillType"},"flags":0,"keywordFlags":0,"name":"AreaOfEffect","type":"INC","value":8}]}
 {"extra":"Slam Skills you use yourself have 30% increased Aftershock Area of Effect ","line":"Slam Skills you use yourself have 30% increased Aftershock Area of Effect"}
 {"extra":"Slams have 25% chance to cause an additional Aftershock ","line":"Slams have 25% chance to cause an additional Aftershock"}
@@ -3262,6 +3341,8 @@
 {"extra":"apply to amount of Mana Recovered by Flasks ","line":"apply to amount of Mana Recovered by Flasks"}
 {"extra":"being Shapeshifted for at least 8 seconds ","line":"being Shapeshifted for at least 8 seconds"}
 {"extra":"stay within 1.5 metres for 0.5 seconds ","line":"stay within 1.5 metres for 0.5 seconds"}
+{"extra":"that much Life over 4 seconds ","line":"that much Life over 4 seconds"}
+{"extra":"that much Life over 4 seconds 30% less effects of Rage ","line":"that much Life over 4 seconds 30% less effects of Rage"}
 {"extra":"their Explicit Modifiers are transformed into more powerful related Modifiers ","line":"their Explicit Modifiers are transformed into more powerful related Modifiers"}
 {"extra":"their Explicit Modifiers are transformed into more powerful related Modifiers Ignore Attribute Requirements to equip Gloves ","line":"their Explicit Modifiers are transformed into more powerful related Modifiers Ignore Attribute Requirements to equip Gloves"}
 {"extra":"your maximum number of Power Charges ","line":"your maximum number of Power Charges"}

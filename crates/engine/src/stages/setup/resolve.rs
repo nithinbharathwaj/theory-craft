@@ -204,8 +204,10 @@ pub fn resolve<'d>(
     let starts = [Some(&class_start), ascendancy_start.as_ref()];
     let nodes: Vec<&AllocatedNode<'d>> = starts.into_iter().flatten().chain(&saved).collect();
     let mut load = Load::replay(data, &nodes, budget)?;
-    if !spec.variant_overrides.is_empty() || saved.iter().any(|allocated| allocated.node.is_variant)
-    {
+    let saves_variant_node = saved.iter().any(|AllocatedNode { node, .. }| {
+        matches!(node.options, NodeOptions::Variants(_)) || node.variant_requirement.is_some()
+    });
+    if !spec.variant_overrides.is_empty() || saves_variant_node {
         load.unsupported.push("tree.variant");
     }
     let by_id: BTreeMap<u32, AllocatedNode<'d>> = nodes
