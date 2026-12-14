@@ -1,7 +1,7 @@
-//! `cargo xtask gate <plan | collect | evaluate | approve | selftest | score | scoreboard>`: the
-//! BASE-code jobs of the `crosscheck-gate`, `crosscheck-approve`, `gate-selftest` and
-//! `crosscheck-scoreboard` workflows
-//! (docs/design/crosscheck.md §14.2 to §14.4), built on the driver in `tc_judge::driver`.
+//! `cargo xtask gate <plan | collect | evaluate | approve | selftest | score | scoreboard
+//! | live-report>`: the BASE-code jobs of the `crosscheck-gate`, `crosscheck-approve`,
+//! `gate-selftest`, `crosscheck-scoreboard` and `crosscheck-live` workflows
+//! (docs/design/crosscheck.md §14.2 to §14.4, §14.6), built on the driver in `tc_judge::driver`.
 //!
 //! Nothing here builds or executes PR code: PR files are read as data, and the candidate runs
 //! only inside the sandbox.

@@ -54,7 +54,8 @@ harness/
   lua/lib/canon.lua             # canonical encoding (§3)
   lua/lib/trace.lua             # output proxy, call recorder, capture points (§7.1)
   lua/lib/emit.lua              # framed output stream to stdout (§2)
-  lua/oracle.lua                # live JSON-lines server (§11)
+  lua/lib/golden_build.lua      # a fixture's golden files (§5), shared by golden.lua and oracle.lua
+  lua/oracle.lua                # live JSON-lines server (§11); client in xtask/src/harness/oracle.rs
   lua/golden.lua lua/scenario.lua lua/trace.lua
   lua/gen_numerics.lua gen_l0.lua gen_luapat.lua gen_l1.lua gen_l1_synth.lua gen_l2.lua gen_l3.lua
   lua/dump_data.lua dump_parser.lua dump_meta.lua
@@ -2032,12 +2033,40 @@ Each request is one `oracle-request.v1` object:
 - success: `{"request_id":n,"ok":true,…}`;
 - failure: `{"request_id":n,"ok":false,"error":"…"}`. The server keeps running after a failure.
 
+**Served ops.** The server answers two ops; every other op, including `parse`, `node`, `item`
+and `build` of the schema, gets `ok:false` with the error `unknown op "<op>"` until the task that
+consumes it adds it.
+
+- `hello` answers `{"request_id":n,"ok":true,"op":"hello","pob":<pin>}`, where `<pin>` is the pin
+  the host staged at `/in/pob.json` (§2), byte for byte. The client checks it against
+  `harness/pob.lock.toml` before it uses a new container.
+- `scenario` builds the fixture (`fixture-l4.v1`, in its JSON form; the host validates it first)
+  exactly as `golden.lua` does, through `lib/golden_build.lua`, and answers with its golden files
+  as JSON strings: `"op":"scenario","build_xml":…,"golden":…,"mods":…`, the bytes of `build.xml`,
+  `golden.json` and `mods.json` (§5).
+
 **Limits.**
 
 - One request is at most 4 MB, and one response at most 32 MB.
 - The client restarts the container on EOF, after a 30 s per-request timeout, and when the
   container hits its resource limits.
 - The runner calls `newBuild()` before each build request.
+
+**Client** (`xtask::harness::oracle::Oracle`). Requests go one at a time, with increasing
+`request_id`s; a request over 4 MB is refused before any container starts.
+
+- A transport failure (the container exits or is killed, a timeout, a byte cap, a response that is
+  not JSON or names another `request_id`, or an unsolicited line) removes the container, and the
+  request is retried **once** on a fresh one. If the retry fails too, the request fails; the next
+  request starts another container.
+- An `ok:false` answer is a result, not a failure: the container is kept.
+- **Session rotation.** A container older than its `session_secs` (§2) minus the request timeout is
+  replaced before the next request, so no request can outlive the in-container limit.
+
+**Verification.** `cargo xtask crosscheck live` asks the oracle to build every active L4 fixture
+and compares each answer with the committed goldens byte for byte, printing one verdict per
+fixture (`match`, drift in the named files, refused, failed); it fails unless all match. With
+`--out <file>`, run on a clean checkout, it also writes the report of §14.6.
 
 ## 12. Perturbation (L6), minimisation, replay fixtures
 
@@ -2478,6 +2507,25 @@ identity are not under the PR's control.
 - Live, pin-bump and drift jobs follow the same split: a credential-free job runs the oracle, and a
   separate BASE-code job validates identity and artefacts, then opens a PR or issue, or pushes to
   `scoreboard`.
+- **`crosscheck-live`** (`schedule`, nightly, and `workflow_dispatch`; workflow-level
+  `permissions: {}`) is that split for live mode (§11):
+  - `live` (`permissions: {}`, no token, no secret) runs `cargo xtask crosscheck live --out` and
+    uploads `live.json` unarchived. The report (`tc_judge::live::LiveReport`, `live-report.v1`) is
+    one JSON line: `schema`, `commit`, `pob` (`commit` and the image digest) and `fixtures`, one
+    `{id, verdict}` per active L4 fixture in id order, with `files` for a `drift`. It holds no
+    oracle error text.
+  - `report` (`contents: read`, `issues: write`; on `main` only, after `live` whatever its
+    outcome) builds `tc-gate` from the same commit and runs `tc-gate live-report`. It reads
+    `live.json` as untrusted data and accepts it only from a clean checkout of the run's commit,
+    and only if the report names that commit, the pin of its `harness/pob.lock.toml` and exactly
+    its active L4 fixtures. Unless every fixture matched, it opens the issue
+    `crosscheck-live: live PoB differs from the goldens`, or comments on the open one the workflow
+    opened, and fails the run. A missing report (the `live` job uploaded none) and a rejected one
+    are filed the same way; the issue text is built from validated values only. It is the only
+    job that files the issue.
+  - `xtask/tests/workflow_lint.rs` pins the triggers, `permissions: {}` at workflow level and on
+    `live`, exactly these two jobs with these permissions, no secret or token in `live`, and the
+    `report` condition `always() && github.ref == 'refs/heads/main'`.
 - `crosscheck-scoreboard` is pinned by `xtask/tests/workflow_lint.rs`: exactly the triggers
   `schedule` and `workflow_dispatch`, `contents: read` for
   `score` and `contents: write` for `append`, and `append` runs only on `main`

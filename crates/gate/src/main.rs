@@ -1,5 +1,5 @@
-//! `tc-gate`: the binary the `crosscheck-gate`, `crosscheck-approve` and `gate-selftest`
-//! workflows build from BASE and run.
+//! `tc-gate`: the binary the `crosscheck-gate`, `crosscheck-approve`, `gate-selftest`,
+//! `crosscheck-scoreboard` and `crosscheck-live` workflows build from BASE and run.
 
 #![forbid(unsafe_code)]
 
