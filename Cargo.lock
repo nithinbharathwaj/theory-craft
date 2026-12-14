@@ -1361,6 +1361,7 @@ dependencies = [
 name = "tc-luapat"
 version = "0.0.0"
 dependencies = [
+ "proptest",
  "tc-core",
  "thiserror",
  "wasm-bindgen-test",
