@@ -1381,6 +1381,13 @@ dependencies = [
 [[package]]
 name = "tc-modparser"
 version = "0.0.0"
+dependencies = [
+ "aho-corasick",
+ "proptest",
+ "tc-core",
+ "tc-luapat",
+ "thiserror",
+]
 
 [[package]]
 name = "tc-wasm"
