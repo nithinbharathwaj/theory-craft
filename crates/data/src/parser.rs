@@ -13,8 +13,8 @@ use serde::{Deserialize, Serialize};
 pub use fragment::{Fragment, Misc, TagSpec};
 pub use names::{FlagType, Form, NameEntry};
 pub use tables::{
-    Conqueror, Entry, HandlerRef, JewelFunc, Lookup, ParserTables, PatternTable, Unrepresentable,
-    Upvalue,
+    Captured, Conqueror, Entry, HandlerRef, JewelFunc, Lookup, ParserTables, PatternTable,
+    Unrepresentable, Upvalue,
 };
 
 /// A pattern table of PoB's mod parser, an upvalue of `parseMod` in `Modules/ModParser.lua`.

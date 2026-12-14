@@ -25,8 +25,11 @@
 -- (crosscheck.md §15), so the entries are sorted; values keep their sequences in PoB's order.
 --
 -- A function record's `upvalues` are in index order: a string, number or boolean, or a table the
--- closure captured (its name holds other tables in other closures), as {name, value}; a module
--- local, a dumped list or a function as {name}. `source_digest` is the first 16 hex digits of
+-- closure captured (its name holds other tables in other closures), as {name, value}; a Lua
+-- function as {name, value} with a `$fn` marker of its own record, keyed `local:<name>` for a
+-- helper every closure shares (the name holds one function in all of them, recorded once) and
+-- `<owner key>/upvalue:<name>` for any other; nil as {name, nil = true}; a module local, a
+-- dumped list or a C function as {name}. `source_digest` is the first 16 hex digits of
 -- the sha256 of its source lines, `site` through `last_line`, with each run of whitespace made
 -- one space and the ends trimmed, so that a handler can notice when PoB changes the function.
 
@@ -114,7 +117,7 @@ end
 -- the `data` fields their sources read.
 -- A table upvalue name that holds one table is a module local (locals.json); one that holds a
 -- different table in different closures is data each closure captured, which its record holds.
-local seen, names, data_reads = {}, {}, {}
+local seen, names, fn_names, data_reads = {}, {}, {}, {}
 
 local function discover(v)
 	if (type(v) ~= "function" and type(v) ~= "table") or seen[v] then
@@ -135,6 +138,14 @@ local function discover(v)
 	for field in text:gmatch("%f[%w_.]data%.([%a_][%w_]*)") do
 		data_reads[field] = true
 	end
+	-- The reads are found by their text, so PoB's `data` must not be indexed otherwise or aliased.
+	-- A function that declares its own `data` (a parameter, a loop variable or a local, as parseMod
+	-- and the radius jewel functions do) indexes that one.
+	local own = text:find("local%s+data%f[^%w_]") or text:find("for%s[^=]-%f[%w_]data%f[^%w_][^=]-%sin%s")
+		or text:find("function%s*[%w_.:]*%s*%([^)]-%f[%w_]data%f[^%w_][^)]-%)")
+	local aliased = text:find("%f[%w_.]data%s*%[") or text:find("=%s*data%f[^%w_]%s*[^%.%s]")
+		or text:find("=%s*data%s*$")
+	assert(own or not aliased, "dump_parser: " .. pob_value.fn_site(v) .. " reads data other than as data.<field>")
 	local i = 1
 	while true do
 		local name, value = debug.getupvalue(v, i)
@@ -146,6 +157,8 @@ local function discover(v)
 			names[name][value] = true
 			discover(value)
 		elseif type(value) == "function" then
+			fn_names[name] = fn_names[name] or {}
+			fn_names[name][value] = true
 			discover(value)
 		end
 		i = i + 1
@@ -199,10 +212,43 @@ local function captured(v, where, open)
 	return copy
 end
 
-local functions = {}
+local functions, function_keys = {}, {}
 
--- A function's upvalues in index order: a string, number or boolean, or a captured table, with
--- its value; a module local, a dumped list or a function by name only.
+-- Adds `record` to the function records; a key may name one function only.
+local function add_function(record)
+	assert(not function_keys[record.key], "dump_parser: two functions are keyed " .. record.key)
+	function_keys[record.key] = true
+	functions[#functions + 1] = record
+end
+
+-- The key of each shared helper recorded so far, and of each closure being recorded.
+local helper_keys, recording = {}, {}
+
+local function_record
+
+-- The marker of the Lua function `f`, upvalue `name` of the function at `owner`, after recording
+-- it: a helper every closure shares (the name holds one function in all of them) once, keyed
+-- `local:<name>`; any other closure keyed `<owner>/upvalue:<name>`.
+local function upvalue_function(f, name, owner)
+	local key
+	if next(fn_names[name], next(fn_names[name])) == nil then
+		key = "local:" .. canon.encode_key(name)
+		if not helper_keys[f] then
+			helper_keys[f] = key
+			add_function(function_record(f, key))
+		end
+	else
+		key = recording[f] or owner .. "/" .. canon.encode_key("upvalue:" .. name)
+		if not recording[f] then
+			add_function(function_record(f, key))
+		end
+	end
+	return canon.fn(pob_value.fn_site(f), key)
+end
+
+-- A function's upvalues in index order: a string, number or boolean, a captured table, or a Lua
+-- function (as a marker of its own record), with its value; a module local, a dumped list or a C
+-- function by name only.
 local function upvalue_records(f, key)
 	local records = {}
 	local i = 1
@@ -212,9 +258,13 @@ local function upvalue_records(f, key)
 			return records
 		end
 		local kind = type(value)
-		assert(kind ~= "nil" and kind ~= "userdata" and kind ~= "thread", "dump_parser: upvalue " .. name .. " of " .. key .. " is a " .. kind)
-		if kind == "table" and not dumped[value] and not is_local(name) then
+		assert(kind ~= "userdata" and kind ~= "thread", "dump_parser: upvalue " .. name .. " of " .. key .. " is a " .. kind)
+		if kind == "nil" then
+			records[i] = { name = name, ["nil"] = true }
+		elseif kind == "table" and not dumped[value] and not is_local(name) then
 			records[i] = { name = name, value = captured(value, key .. " upvalue " .. name) }
+		elseif kind == "function" and debug.getinfo(value, "S").what == "Lua" then
+			records[i] = { name = name, value = upvalue_function(value, name, key) }
 		elseif kind == "table" or kind == "function" then
 			records[i] = { name = name }
 		else
@@ -225,17 +275,20 @@ local function upvalue_records(f, key)
 end
 
 -- The record of the function `f` at `key`.
-local function function_record(f, key)
+function function_record(f, key)
 	local info = debug.getinfo(f, "S")
 	local site = pob_value.fn_site(f)
 	local text = source_text(site:match("^(.*):%d+$"), info.linedefined, info.lastlinedefined)
-	return {
+	recording[f] = key
+	local record = {
 		key = key,
 		site = site,
 		last_line = info.lastlinedefined,
 		source_digest = sha2.sha256(text):sub(1, 16),
 		upvalues = upvalue_records(f, key),
 	}
+	recording[f] = nil
+	return record
 end
 
 -- A copy of `v` with no metatables, each function a canon.fn marker keyed `key` and its typed
@@ -243,8 +296,8 @@ end
 local function plain(v, key, open)
 	local kind = type(v)
 	if kind == "function" then
-		functions[#functions + 1] = function_record(v, key)
-		return canon.fn(functions[#functions].site, key)
+		add_function(function_record(v, key))
+		return canon.fn(pob_value.fn_site(v), key)
 	elseif kind ~= "table" then
 		return v
 	end

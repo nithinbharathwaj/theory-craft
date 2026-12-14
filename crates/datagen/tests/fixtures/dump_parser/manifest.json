@@ -1,1 +1,1 @@
-{"counts":{"formList":1,"jewelFuncList":1,"specialModList":1},"files":[{"path":"patterns.jsonl","records":3},{"path":"locals.json","records":1},{"path":"globals.json","records":1},{"path":"functions.jsonl","records":2}],"schema":"dump-parser-manifest.v0"}
+{"counts":{"formList":1,"jewelFuncList":1,"specialModList":1},"files":[{"path":"patterns.jsonl","records":3},{"path":"locals.json","records":1},{"path":"globals.json","records":1},{"path":"functions.jsonl","records":4}],"schema":"dump-parser-manifest.v0"}
