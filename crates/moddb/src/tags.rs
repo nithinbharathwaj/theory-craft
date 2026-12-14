@@ -204,7 +204,13 @@ fn rule(kind: &TagKind) -> Result<Option<&dyn Rule>, Error> {
         TagKind::SkillType(_)
         | TagKind::SkillName(_)
         | TagKind::SkillId(_)
-        | TagKind::BaseFlag(_) => {
+        | TagKind::SkillPart(_)
+        | TagKind::SlotName(_)
+        | TagKind::GemTag(_)
+        | TagKind::MonsterTag(_)
+        | TagKind::BaseFlag(_)
+        | TagKind::ModFlagOr(_)
+        | TagKind::KeywordFlagAnd(_) => {
             return Err(Error::UnknownTag {
                 problem: TagProblem::Deferred,
             });

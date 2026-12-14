@@ -185,5 +185,10 @@ pub(crate) fn whole_number(x: f64) -> Option<u64> {
 
 /// Encodes flag bits as a canon number. Bits above 2^53 cannot come from PoB.
 pub(crate) fn encode_bits(bits: u64) -> CanonValue {
-    CanonValue::Number(bits as f64)
+    CanonValue::Number(bits_number(bits))
+}
+
+/// Flag bits as PoB's number. Bits above 2^53 cannot come from PoB.
+pub(crate) fn bits_number(bits: u64) -> f64 {
+    bits as f64
 }

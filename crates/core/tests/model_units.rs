@@ -8,11 +8,12 @@ use std::collections::BTreeMap;
 use bitflags::Flags;
 use tc_core::canon::{CanonKey, CanonValue, IntKey};
 use tc_core::model::{
-    ActorConditionTag, ActorLink, Amount, BaseFlagTag, ConditionTag, Fallback, GlobalLimit,
-    KeywordFlags, Limit, LimitMode, LuaTable, ModFlags, ModKind, ModName, ModValue, Modifier,
-    MultiplierTag, MultiplierThresholdTag, NameMatch, Number, Numeral, OneOrList, OutputName,
-    PerStatTag, PercentStatTag, SkillIdTag, SkillNameTag, SkillTypeId, SkillTypeTag, Source,
-    StatAmount, StatId, StatThresholdTag, TableKey, TagKind, VarId,
+    ActorConditionTag, ActorLink, Amount, AnyOfTag, BaseFlagTag, ConditionTag, Fallback,
+    GlobalLimit, KeywordFlagAndTag, KeywordFlags, Limit, LimitMode, LuaTable, ModFlagOrTag,
+    ModFlags, ModKind, ModName, ModValue, Modifier, MultiplierTag, MultiplierThresholdTag,
+    NameMatch, Number, Numeral, OneOrList, OutputName, PerStatTag, PercentStatTag, SkillIdTag,
+    SkillNameTag, SkillTypeId, SkillTypeTag, Source, StatAmount, StatId, StatThresholdTag,
+    TableKey, TagKind, VarId,
 };
 use tc_core::{Error, ModProblem, ModSource, ParseResult, RequestBudget};
 
@@ -834,4 +835,77 @@ fn skill_id_and_base_flag_payloads_hold_each_field() {
         neg: true,
     };
     assert_eq!(kind, TagKind::BaseFlag(want));
+}
+
+#[test]
+fn any_of_payloads_hold_each_field() {
+    let kind = tag_kind(vec![
+        ("type", text("SkillPart")),
+        ("skillPart", num(2.0)),
+        ("neg", ON),
+    ]);
+    let want = AnyOfTag {
+        items: OneOrList::One(2),
+        neg: true,
+    };
+    assert_eq!(kind, TagKind::SkillPart(want));
+
+    let list = CanonValue::Array(vec![num(1.0), num(3.0)]);
+    let kind = tag_kind(vec![("type", text("SkillPart")), ("skillPartList", list)]);
+    let want = AnyOfTag {
+        items: OneOrList::List(vec![1, 3]),
+        neg: false,
+    };
+    assert_eq!(kind, TagKind::SkillPart(want));
+
+    let names = |items: &[&str]| OneOrList::List(items.iter().map(|&s| s.into()).collect());
+    let cases = [
+        ("SlotName", "slotName", "slotNameList"),
+        ("GemTag", "gemTag", "gemTagList"),
+        ("MonsterTag", "monsterTag", "monsterTagList"),
+    ];
+    for (kind_name, one, list) in cases {
+        let one_kind = tag_kind(vec![("type", text(kind_name)), (one, text("A"))]);
+        let list_kind = tag_kind(vec![
+            ("type", text(kind_name)),
+            (list, texts(&["A", "B"])),
+            ("neg", ON),
+        ]);
+        let one_want = AnyOfTag {
+            items: OneOrList::One("A".into()),
+            neg: false,
+        };
+        let list_want = AnyOfTag {
+            items: names(&["A", "B"]),
+            neg: true,
+        };
+        let (one_want, list_want) = match kind_name {
+            "SlotName" => (TagKind::SlotName(one_want), TagKind::SlotName(list_want)),
+            "GemTag" => (TagKind::GemTag(one_want), TagKind::GemTag(list_want)),
+            _ => (
+                TagKind::MonsterTag(one_want),
+                TagKind::MonsterTag(list_want),
+            ),
+        };
+        assert_eq!(one_kind, one_want, "{kind_name}");
+        assert_eq!(list_kind, list_want, "{kind_name}");
+    }
+}
+
+#[test]
+fn flag_tag_payloads_hold_each_field() {
+    let kind = tag_kind(vec![("type", text("ModFlagOr")), ("modFlags", num(1024.0))]);
+    let want = ModFlagOrTag {
+        flags: ModFlags::from_bits_retain(1024),
+    };
+    assert_eq!(kind, TagKind::ModFlagOr(want));
+
+    let kind = tag_kind(vec![
+        ("type", text("KeywordFlagAnd")),
+        ("keywordFlags", num(TWO_53)),
+    ]);
+    let want = KeywordFlagAndTag {
+        flags: KeywordFlags::from_bits_retain(1 << 53),
+    };
+    assert_eq!(kind, TagKind::KeywordFlagAnd(want));
 }

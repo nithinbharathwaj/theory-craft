@@ -314,7 +314,13 @@ fn typed_name(kind: &TagKind) -> &'static str {
         TagKind::SkillType(_) => "SkillType",
         TagKind::SkillName(_) => "SkillName",
         TagKind::SkillId(_) => "SkillId",
+        TagKind::SkillPart(_) => "SkillPart",
+        TagKind::SlotName(_) => "SlotName",
+        TagKind::GemTag(_) => "GemTag",
+        TagKind::MonsterTag(_) => "MonsterTag",
         TagKind::BaseFlag(_) => "BaseFlag",
+        TagKind::ModFlagOr(_) => "ModFlagOr",
+        TagKind::KeywordFlagAnd(_) => "KeywordFlagAnd",
         TagKind::Unknown(_) => "Unknown",
     }
 }

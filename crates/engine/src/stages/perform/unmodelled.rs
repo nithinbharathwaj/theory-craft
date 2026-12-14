@@ -255,7 +255,13 @@ impl Reads<'_> {
             TagKind::SkillType(_)
             | TagKind::SkillName(_)
             | TagKind::SkillId(_)
+            | TagKind::SkillPart(_)
+            | TagKind::SlotName(_)
+            | TagKind::GemTag(_)
+            | TagKind::MonsterTag(_)
             | TagKind::BaseFlag(_)
+            | TagKind::ModFlagOr(_)
+            | TagKind::KeywordFlagAnd(_)
             | TagKind::Unknown(_) => false,
         }
     }

@@ -12,11 +12,12 @@ use proptest::prelude::*;
 use proptest::test_runner::{Config, RngSeed};
 use tc_core::canon::{self, CanonKey, CanonValue, IntKey};
 use tc_core::model::{
-    ActorConditionTag, ActorLink, Amount, BaseFlagTag, ConditionTag, Fallback, FnRef, GlobalLimit,
-    KeywordFlags, Limit, LimitMode, LuaTable, ModFlags, ModKind, ModName, ModValue, Modifier,
-    MultiplierTag, MultiplierThresholdTag, NameMatch, Number, Numeral, OneOrList, OutputName,
-    PerStatTag, PercentStatTag, RawTag, SkillIdTag, SkillNameTag, SkillTypeId, SkillTypeTag,
-    Source, StatAmount, StatId, StatThresholdTag, TableKey, Tag, TagKind, VarId,
+    ActorConditionTag, ActorLink, Amount, AnyOfTag, BaseFlagTag, ConditionTag, Fallback, FnRef,
+    GlobalLimit, KeywordFlagAndTag, KeywordFlags, Limit, LimitMode, LuaTable, ModFlagOrTag,
+    ModFlags, ModKind, ModName, ModValue, Modifier, MultiplierTag, MultiplierThresholdTag,
+    NameMatch, Number, Numeral, OneOrList, OutputName, PerStatTag, PercentStatTag, RawTag,
+    SkillIdTag, SkillNameTag, SkillTypeId, SkillTypeTag, Source, StatAmount, StatId,
+    StatThresholdTag, TableKey, Tag, TagKind, VarId,
 };
 
 const TWO_53: u64 = 1 << 53;
@@ -263,7 +264,7 @@ fn stat_kind() -> impl Strategy<Value = TagKind> {
     ]
 }
 
-/// The typed kinds that match the skill a query is for.
+/// The typed kinds that match the skill, slot, minion or flags a query is for.
 fn skill_kind() -> impl Strategy<Value = TagKind> {
     let switch = any::<bool>;
     let skill_type = (0..=u32::MAX).prop_map(|id| SkillTypeId::from_pob(f64::from(id)).unwrap());
@@ -288,11 +289,35 @@ fn skill_kind() -> impl Strategy<Value = TagKind> {
         proptest::option::of(text()).prop_map(|skill_id| TagKind::SkillId(SkillIdTag { skill_id }));
     let base_flag =
         (text(), switch()).prop_map(|(flag, neg)| TagKind::BaseFlag(BaseFlagTag { flag, neg }));
+    let skill_part = (one_or_list(any::<u32>()), switch())
+        .prop_map(|(items, neg)| TagKind::SkillPart(AnyOfTag { items, neg }));
+    let names = (one_or_list(text()), switch(), 0..3_u8).prop_map(|(items, neg, kind)| {
+        let tag = AnyOfTag { items, neg };
+        match kind {
+            0 => TagKind::SlotName(tag),
+            1 => TagKind::GemTag(tag),
+            _ => TagKind::MonsterTag(tag),
+        }
+    });
+    let flags = (0..=TWO_53, any::<bool>()).prop_map(|(bits, or)| {
+        if or {
+            TagKind::ModFlagOr(ModFlagOrTag {
+                flags: ModFlags::from_bits_retain(bits),
+            })
+        } else {
+            TagKind::KeywordFlagAnd(KeywordFlagAndTag {
+                flags: KeywordFlags::from_bits_retain(bits),
+            })
+        }
+    });
     prop_oneof![
+        flags.boxed(),
         skill_type.boxed(),
         skill_name.boxed(),
         skill_id.boxed(),
-        base_flag.boxed()
+        base_flag.boxed(),
+        skill_part.boxed(),
+        names.boxed()
     ]
 }
 
@@ -362,7 +387,13 @@ const TYPED_TAGS: &[&str] = &[
     "SkillType",
     "SkillName",
     "SkillId",
+    "SkillPart",
+    "SlotName",
+    "GemTag",
+    "MonsterTag",
     "BaseFlag",
+    "ModFlagOr",
+    "KeywordFlagAnd",
 ];
 
 /// The field names of the typed payloads.
@@ -397,7 +428,12 @@ const PAYLOAD_FIELDS: &[&str] = &[
     "partialMatch",
     "includeTransfigured",
     "summonSkill",
+    "skillPartList",
+    "slotNameList",
+    "gemTagList",
+    "monsterTagList",
     "baseFlag",
+    "modFlags",
 ];
 
 /// Strings a payload field may hold.
@@ -489,8 +525,14 @@ fn read_field(kind: &str, read: &str) -> (&'static str, CanonValue) {
     let name = |name| (name, CanonValue::Str(read.into()));
     match kind {
         "SkillType" => ("skillType", CanonValue::Number(2.0)),
+        "SkillPart" => ("skillPart", CanonValue::Number(1.0)),
+        "ModFlagOr" => ("modFlags", CanonValue::Number(4.0)),
+        "KeywordFlagAnd" => ("keywordFlags", CanonValue::Number(4.0)),
         "SkillName" => name("skillName"),
         "SkillId" => name("skillId"),
+        "SlotName" => name("slotName"),
+        "GemTag" => name("gemTag"),
+        "MonsterTag" => name("monsterTag"),
         "BaseFlag" => name("baseFlag"),
         kind if kind.contains("Stat") => name("stat"),
         _ => name("var"),

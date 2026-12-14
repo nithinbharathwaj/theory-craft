@@ -12,7 +12,10 @@
 
 use crate::model::tag::TagKind;
 use crate::model::tag::fields::{Misfit, Reader, Writer, required};
-use crate::model::tag::skill::{BaseFlagTag, SkillIdTag, SkillNameTag, SkillTypeTag};
+use crate::model::tag::skill::{
+    AnyOfTag, BaseFlagTag, GEM_TAG, KeywordFlagAndTag, MONSTER_TAG, ModFlagOrTag, SKILL_PART,
+    SLOT_NAME, SkillIdTag, SkillNameTag, SkillTypeTag, index, index_value, name, name_value,
+};
 use crate::model::{LuaTable, OutputName, VarId};
 
 /// The actor a tag reads from, as PoB's `getActor` resolves it.
@@ -515,7 +518,17 @@ pub(super) fn decode(kind: &str, table: &LuaTable) -> Option<Result<TagKind, Mis
         "SkillType" => exact(table, SkillTypeTag::read).map(TagKind::SkillType),
         "SkillName" => exact(table, SkillNameTag::read).map(TagKind::SkillName),
         "SkillId" => exact(table, SkillIdTag::read).map(TagKind::SkillId),
+        "SkillPart" => {
+            exact(table, |t| AnyOfTag::read(t, &SKILL_PART, index)).map(TagKind::SkillPart)
+        }
+        "SlotName" => exact(table, |t| AnyOfTag::read(t, &SLOT_NAME, name)).map(TagKind::SlotName),
+        "GemTag" => exact(table, |t| AnyOfTag::read(t, &GEM_TAG, name)).map(TagKind::GemTag),
+        "MonsterTag" => {
+            exact(table, |t| AnyOfTag::read(t, &MONSTER_TAG, name)).map(TagKind::MonsterTag)
+        }
         "BaseFlag" => exact(table, BaseFlagTag::read).map(TagKind::BaseFlag),
+        "ModFlagOr" => exact(table, ModFlagOrTag::read).map(TagKind::ModFlagOr),
+        "KeywordFlagAnd" => exact(table, KeywordFlagAndTag::read).map(TagKind::KeywordFlagAnd),
         _ => return None,
     })
 }
@@ -533,7 +546,13 @@ pub(super) fn encode(kind: &TagKind) -> LuaTable {
         TagKind::SkillType(tag) => tag.write(),
         TagKind::SkillName(tag) => tag.write(),
         TagKind::SkillId(tag) => tag.write(),
+        TagKind::SkillPart(tag) => tag.write(&SKILL_PART, index_value),
+        TagKind::SlotName(tag) => tag.write(&SLOT_NAME, |s| name_value(s)),
+        TagKind::GemTag(tag) => tag.write(&GEM_TAG, |s| name_value(s)),
+        TagKind::MonsterTag(tag) => tag.write(&MONSTER_TAG, |s| name_value(s)),
         TagKind::BaseFlag(tag) => tag.write(),
+        TagKind::ModFlagOr(tag) => tag.write(),
+        TagKind::KeywordFlagAnd(tag) => tag.write(),
         TagKind::Unknown(raw) => raw.table.clone(),
     }
 }
