@@ -17,6 +17,16 @@
 )]
 mod catalog;
 mod model;
+#[allow(
+    dead_code,
+    reason = "the item reader, which lands with `parse`, reads lines with these"
+)]
+mod modline;
+#[allow(
+    dead_code,
+    reason = "the item reader, which lands with `parse`, reads lines with these"
+)]
+mod text;
 
 use tc_core::budget::BudgetExceeded;
 
