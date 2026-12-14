@@ -18,9 +18,9 @@ mod select;
 mod spec;
 
 use grammar::{
-    attribute_requirements, group_selection, in_list, is_flask_property, is_reminder,
-    level_requirement, rarity_word, selection_number, skill_line_matches, variant_name,
-    without_braces,
+    AffixKind, affix_limit_change, attribute_requirements, group_selection, in_list,
+    is_flask_property, is_reminder, level_requirement, rarity_word, selection_number,
+    skill_line_matches, variant_name, without_braces,
 };
 
 use crate::catalog::BaseCatalog;
@@ -235,6 +235,9 @@ struct Reader<'k, 'c> {
     charm_buffs: Option<BTreeSet<&'c str>>,
     catalyst: Option<Catalyst>,
     catalyst_quality: Option<f64>,
+    /// The changes the lines make to the prefixes and suffixes allowed, if any does.
+    prefix_limit: Option<i64>,
+    suffix_limit: Option<i64>,
 }
 
 impl<'k, 'c> Reader<'k, 'c> {
@@ -289,6 +292,8 @@ impl<'k, 'c> Reader<'k, 'c> {
             charm_buffs: None,
             catalyst: None,
             catalyst_quality: None,
+            prefix_limit: None,
+            suffix_limit: None,
         }
     }
 
@@ -505,6 +510,17 @@ impl<'k, 'c> Reader<'k, 'c> {
             self.read_mod_line(line, base_implicit, budget)?;
         }
         Ok(skip_next)
+    }
+
+    /// Adds the change a mod line makes to the affixes allowed, as PoB's addAffixLimitChange.
+    fn change_affix_limit(&mut self, text: &str) {
+        if let Some((kind, change)) = affix_limit_change(&text.to_lowercase()) {
+            let limit = match kind {
+                AffixKind::Prefix => &mut self.prefix_limit,
+                AffixKind::Suffix => &mut self.suffix_limit,
+            };
+            *limit = Some(limit.unwrap_or(0).saturating_add(change));
+        }
     }
 
     /// The part-by-part state of a pasted item, after a separator.

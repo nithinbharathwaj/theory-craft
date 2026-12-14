@@ -21,7 +21,10 @@ const BASES: &str = r#"[
 {"id":"Robe1","name":"Arcane Raiment","req":{},"type":"Body Armour","armour":{},"quality":20},
 {"id":"Amulet9","name":"Stellar Amulet","req":{},"type":"Amulet","implicitLines":["+(5-7) to all Attributes"]},
 {"id":"Flask1","name":"Ultimate Life Flask","req":{},"type":"Flask","quality":20,"flask":{"life":920}},
-{"id":"Charm1","name":"Topaz Charm","req":{},"type":"Charm","quality":20,"charm":{"buff":["+25% to Lightning Resistance"]}}
+{"id":"Charm1","name":"Topaz Charm","req":{},"type":"Charm","quality":20,"charm":{"buff":["+25% to Lightning Resistance"]}},
+{"id":"JewelInt","name":"Sapphire","req":{},"type":"Jewel"},
+{"id":"FourBodyDexInt1Cruel","name":"Ascetic Garb","req":{"dex":41,"int":41,"level":45},"type":"Body Armour","armour":{}},
+{"id":"FourBodyDexInt8","name":"Ascetic Garb","req":{"dex":45,"int":45,"level":51},"type":"Body Armour","armour":{}}
 ]"#;
 
 fn bases() -> Vec<ItemBase> {
@@ -360,4 +363,64 @@ fn a_corrupted_range_tag_is_kept_on_its_line() {
     .unwrap();
     assert_eq!(item.lines[0].corrupted_range, Some(0.5));
     assert_eq!(&*item.lines[0].text, "+(10-20) to Strength");
+}
+
+fn mod_ids(list: &[tc_item::Affix]) -> Vec<&str> {
+    list.iter().map(|affix| &*affix.mod_id).collect()
+}
+
+/// TestItemParse_spec.lua:627 @ 868135ae: a line allowing another prefix raises the jewel's
+/// prefix limit to 3; disabled, it allows none and the third prefix goes.
+#[test]
+fn a_line_allowing_another_prefix_raises_the_prefix_limit_unless_disabled() {
+    let text = |flag: &str| {
+        format!(
+            "Rarity: Rare\nTest Subject\nSapphire\nCrafted: true\nPrefix: None\nPrefix: None\n\
+             Prefix: {{range:1}}JewelChaosDamage\nSuffix: CraftedJewelAdditionalPrefixAllowed\n\
+             Implicits: 0\n{flag}{{suffix}}+1 Prefix Modifier allowed\n{{prefix}}13% increased Chaos Damage"
+        )
+    };
+    let item = parse(&text("")).unwrap();
+    assert_eq!(
+        mod_ids(&item.prefixes),
+        ["None", "None", "JewelChaosDamage"]
+    );
+    assert_eq!(
+        mod_ids(&item.suffixes),
+        ["CraftedJewelAdditionalPrefixAllowed", "None"]
+    );
+    let disabled = parse(&text("{disabled}")).unwrap();
+    assert_eq!(mod_ids(&disabled.prefixes), ["None", "None"]);
+}
+
+#[test]
+fn a_magic_item_clamps_each_changed_limit_between_none_and_two() {
+    let item = parse(
+        "Rarity: Magic\nFine Belt\nCrafted: true\nPrefix: A\nSuffix: B\n\
+         -1 Suffix Modifier allowed\n+5 Prefix Modifiers allowed",
+    )
+    .unwrap();
+    assert_eq!(mod_ids(&item.prefixes), ["A", "None"]);
+    assert!(item.suffixes.is_empty());
+}
+
+/// TestItemParse_spec.lua:736 @ 868135ae: a level raised by mods leaves the attributes to tell
+/// same-named bases apart, however the requirement line marks them.
+#[test]
+fn same_named_bases_are_told_apart_by_the_attributes_required() {
+    for (id, attribute) in [("FourBodyDexInt1Cruel", 41), ("FourBodyDexInt8", 45)] {
+        for requires in [
+            format!(
+                "Requires: Level 60 (unmet), {attribute} (unmet) Dex, {attribute} (augmented) Int"
+            ),
+            format!("Requires: Level 78, {attribute} Dex, {attribute} Int"),
+        ] {
+            let item = parse(&format!(
+                "Item Class: Body Armours\nRarity: Rare\nGrim Shell\nAscetic Garb\n--------\n\
+                 {requires}\n--------\nItem Level: 60\n--------\n+80 to maximum Life"
+            ))
+            .unwrap();
+            assert_eq!(&*item.base, id, "{requires}");
+        }
+    }
 }
