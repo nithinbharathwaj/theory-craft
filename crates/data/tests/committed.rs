@@ -188,3 +188,46 @@ fn committed_node_ids_are_at_least_3() {
     let data = load(&files());
     assert_eq!(count(&data, |node| node.id.get() < 3), 0);
 }
+
+#[test]
+fn committed_item_data_loads_with_the_counts_of_its_manifest() {
+    let data = load(&files());
+    let counts = data.manifest().counts;
+    let listed = (
+        counts.bases,
+        counts.uniques,
+        counts.rares,
+        counts.item_mods,
+        counts.runes,
+    );
+    assert_eq!(listed, (1910, 443, 118, 10515, 318));
+    let loaded = (
+        data.item_bases().len(),
+        data.uniques().len(),
+        data.rares().len(),
+        data.item_mods().len(),
+        data.runes().len(),
+    );
+    assert_eq!(loaded, listed);
+}
+
+#[test]
+fn committed_item_data_is_in_its_documented_order() {
+    let data = load(&files());
+    let ids: Vec<&str> = data.item_bases().iter().map(|base| &*base.id).collect();
+    assert!(ids.is_sorted(), "item bases are not ascending by id");
+    let lists: Vec<&str> = data.uniques().iter().map(|unique| &*unique.list).collect();
+    assert!(lists.is_sorted(), "uniques are not grouped by list name");
+    let generated = lists.iter().filter(|list| **list == "generated").count();
+    assert_eq!(generated, 8);
+    let mods: Vec<(&str, &str)> = data
+        .item_mods()
+        .iter()
+        .map(|item_mod| (&*item_mod.set, &*item_mod.id))
+        .collect();
+    assert!(mods.is_sorted(), "item mods are not by set, then id");
+    assert!(mods.iter().all(|(set, _)| *set != "Runes"));
+    let names: Vec<&str> = data.runes().iter().map(|rune| &*rune.name).collect();
+    assert!(names.is_sorted(), "runes are not ascending by name");
+    assert!(names.contains(&"Adept Rune"), "{names:?}");
+}

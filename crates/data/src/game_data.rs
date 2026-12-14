@@ -1,10 +1,12 @@
 //! Loading a whole data directory from bytes.
 
+use serde::de::DeserializeOwned;
 use tc_core::canon::{self, CanonValue, TypedPath};
 
 use crate::class::Class;
 use crate::config::ConfigDefaults;
 use crate::error::{Counted, Error, RecordProblem};
+use crate::item::{ItemBase, ItemMod, RareTemplate, Rune, UniqueItem};
 use crate::manifest::{FileName, Manifest};
 use crate::node::{Node, NodeId};
 use crate::oracle::OracleModSource;
@@ -22,6 +24,11 @@ pub struct GameData {
     config_defaults: ConfigDefaults,
     nodes: Box<[Node]>,
     oracle: OracleModSource,
+    item_bases: Box<[ItemBase]>,
+    uniques: Box<[UniqueItem]>,
+    rares: Box<[RareTemplate]>,
+    item_mods: Box<[ItemMod]>,
+    runes: Box<[Rune]>,
 }
 
 impl GameData {
@@ -30,7 +37,7 @@ impl GameData {
     ///
     /// Every file must have the sha256 and record count the manifest lists, the tree must be of
     /// the manifest's tree version, the nodes must ascend by id, the oracle parse lines by bytes,
-    /// and the classes and nodes must number what the manifest counts.
+    /// and everything the manifest counts must number what it counts.
     ///
     /// # Errors
     ///
@@ -61,9 +68,20 @@ impl GameData {
             .map_err(in_record(FileName::ConfigDefaults, 1))?;
         let nodes = read_nodes(&records(&manifest, FileName::Nodes, &file)?)?;
         let oracle = read_oracle(&records(&manifest, FileName::OracleParse, &file)?)?;
+        let item_bases: Box<[ItemBase]> = identities(&manifest, FileName::Bases, &file)?;
+        let uniques: Box<[UniqueItem]> = identities(&manifest, FileName::Uniques, &file)?;
+        let rares: Box<[RareTemplate]> = identities(&manifest, FileName::Rares, &file)?;
+        let item_mods: Box<[ItemMod]> = identities(&manifest, FileName::ItemMods, &file)?;
+        let runes: Box<[Rune]> = identities(&manifest, FileName::Runes, &file)?;
+        let listed = manifest.counts;
         let counts = [
-            (Counted::Classes, classes.len(), manifest.counts.classes),
-            (Counted::Nodes, nodes.len(), manifest.counts.nodes),
+            (Counted::Classes, classes.len(), listed.classes),
+            (Counted::Nodes, nodes.len(), listed.nodes),
+            (Counted::Bases, item_bases.len(), listed.bases),
+            (Counted::Uniques, uniques.len(), listed.uniques),
+            (Counted::Rares, rares.len(), listed.rares),
+            (Counted::ItemMods, item_mods.len(), listed.item_mods),
+            (Counted::Runes, runes.len(), listed.runes),
         ];
         for (counted, found, listed) in counts {
             if found != listed {
@@ -84,6 +102,11 @@ impl GameData {
             config_defaults,
             nodes,
             oracle,
+            item_bases,
+            uniques,
+            rares,
+            item_mods,
+            runes,
         })
     }
 
@@ -147,6 +170,36 @@ impl GameData {
     pub fn oracle(&self) -> &OracleModSource {
         &self.oracle
     }
+
+    /// Every item base, ascending by id.
+    #[must_use]
+    pub fn item_bases(&self) -> &[ItemBase] {
+        &self.item_bases
+    }
+
+    /// Every unique item text, by list name, then in PoB's list order.
+    #[must_use]
+    pub fn uniques(&self) -> &[UniqueItem] {
+        &self.uniques
+    }
+
+    /// Every rare item template, in PoB's order.
+    #[must_use]
+    pub fn rares(&self) -> &[RareTemplate] {
+        &self.rares
+    }
+
+    /// Every item mod but the runes, by set, then id.
+    #[must_use]
+    pub fn item_mods(&self) -> &[ItemMod] {
+        &self.item_mods
+    }
+
+    /// Every rune and soul core, ascending by name.
+    #[must_use]
+    pub fn runes(&self) -> &[Rune] {
+        &self.runes
+    }
 }
 
 /// Places a record problem in record `record` (one-based) of `file`.
@@ -165,6 +218,45 @@ fn records<'a>(
     name: FileName,
     file: &impl Fn(&str) -> Option<&'a [u8]>,
 ) -> Result<Vec<CanonValue>, Error> {
+    (1..)
+        .zip(lines(manifest, name, file)?)
+        .map(|(record, line)| {
+            canon::decode(line).map_err(|err| Error::Record {
+                file: name,
+                record,
+                path: TypedPath::default(),
+                problem: RecordProblem::Canon(err.into()),
+            })
+        })
+        .collect()
+}
+
+/// The identity of each record of `name`, read straight from its JSON, after the file's bytes
+/// match the manifest's sha256 and record count.
+fn identities<'a, T: DeserializeOwned>(
+    manifest: &Manifest,
+    name: FileName,
+    file: &impl Fn(&str) -> Option<&'a [u8]>,
+) -> Result<Box<[T]>, Error> {
+    (1..)
+        .zip(lines(manifest, name, file)?)
+        .map(|(record, line)| {
+            serde_json::from_slice(line).map_err(|err| Error::Record {
+                file: name,
+                record,
+                path: TypedPath::default(),
+                problem: RecordProblem::Shape(err),
+            })
+        })
+        .collect()
+}
+
+/// The lines of `name`, after its bytes match the manifest's sha256 and record count.
+fn lines<'a>(
+    manifest: &Manifest,
+    name: FileName,
+    file: &impl Fn(&str) -> Option<&'a [u8]>,
+) -> Result<Vec<&'a [u8]>, Error> {
     let entry = manifest
         .file(name)
         .ok_or(Error::MissingFile { file: name })?;
@@ -185,17 +277,7 @@ fn records<'a>(
             listed: entry.records,
         });
     }
-    (1..)
-        .zip(lines)
-        .map(|(record, line)| {
-            canon::decode(line).map_err(|err| Error::Record {
-                file: name,
-                record,
-                path: TypedPath::default(),
-                problem: RecordProblem::Canon(err.into()),
-            })
-        })
-        .collect()
+    Ok(lines)
 }
 
 /// The one record of `name`.
@@ -261,6 +343,8 @@ mod tests {
     const CONFIG: &str = r#"{"enemy":{"$t":"empty"},"enemyLevel":82,"inputs":{"$t":"empty"},"placeholders":{"$t":"empty"},"player":[{"flags":0,"keywordFlags":0,"name":"Life","type":"BASE","value":1}]}"#;
     const ORACLE: &str = r#"{"line":"+5 to Strength","mods":[{"flags":0,"keywordFlags":0,"name":"Str","type":"BASE","value":5}]}
 {"extra":"Rage ","line":"Rage"}"#;
+    const ITEM_MODS: &str = r##"{"id":"Strength1","mod":{"#1":"+5 to Strength","type":"Suffix"},"set":"Item"}
+{"id":"Strength2","mod":{"#1":"+9 to Strength","type":"Suffix"},"set":"Item"}"##;
 
     struct Fixture {
         files: BTreeMap<FileName, String>,
@@ -278,6 +362,17 @@ mod tests {
                 (FileName::ConfigDefaults, CONFIG),
                 (FileName::Nodes, NODES),
                 (FileName::OracleParse, ORACLE),
+                (
+                    FileName::Bases,
+                    r#"{"id":"Metadata/A","name":"Iron Hat","type":"Helmet"}"#,
+                ),
+                (FileName::Uniques, r#"{"text":"The Anvil","type":"amulet"}"#),
+                (FileName::Rares, r#"{"text":"Armour Helmet"}"#),
+                (FileName::ItemMods, ITEM_MODS),
+                (
+                    FileName::Runes,
+                    r#"{"name":"Iron Rune","slots":{"armour":{"type":"Rune"}}}"#,
+                ),
             ]);
             Self {
                 files: files
@@ -287,6 +382,11 @@ mod tests {
                 counts: Counts {
                     classes: 1,
                     nodes: 2,
+                    bases: 1,
+                    uniques: 1,
+                    rares: 1,
+                    item_mods: 2,
+                    runes: 1,
                 },
             }
         }
@@ -377,6 +477,12 @@ mod tests {
             (data.high_precision_mods(), FileName::HighPrecisionMods),
             (data.tree(), FileName::Tree),
         ];
+        assert_eq!(&*data.item_bases()[0].id, "Metadata/A");
+        assert_eq!(&*data.uniques()[0].list, "amulet");
+        assert_eq!(&*data.rares()[0].text, "Armour Helmet");
+        let mods: Vec<&str> = data.item_mods().iter().map(|m| &*m.id).collect();
+        assert_eq!(mods, ["Strength1", "Strength2"]);
+        assert_eq!(&*data.runes()[0].name, "Iron Rune");
         for (table, name) in tables {
             assert_eq!(
                 table,
@@ -481,6 +587,12 @@ mod tests {
                 "",
                 "1 /mods/#1 invalid mod",
             ),
+            (
+                FileName::ItemMods,
+                r#"9 to Strength","type":"Suffix"},"set":"Item""#,
+                r#"9 to Strength","type":"Suffix"},"set":1"#,
+                "2  record does not have the shape of its file",
+            ),
         ];
         for (name, from, to, want) in cases {
             let err = Fixture::new().edit(name, from, to).load().unwrap_err();
@@ -526,10 +638,8 @@ mod tests {
             ),
             "{err}"
         );
-        fixture.counts = Counts {
-            classes: 0,
-            nodes: 2,
-        };
+        fixture.counts.nodes = 2;
+        fixture.counts.classes = 0;
         let err = fixture.load().unwrap_err();
         assert!(
             matches!(
@@ -538,6 +648,20 @@ mod tests {
                     counted: Counted::Classes,
                     found: 1,
                     listed: 0
+                }
+            ),
+            "{err}"
+        );
+        fixture.counts.classes = 1;
+        fixture.counts.item_mods = 3;
+        let err = fixture.load().unwrap_err();
+        assert!(
+            matches!(
+                err,
+                Error::Count {
+                    counted: Counted::ItemMods,
+                    found: 2,
+                    listed: 3
                 }
             ),
             "{err}"

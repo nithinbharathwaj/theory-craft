@@ -5,7 +5,12 @@
   "tree_version": "1_0",
   "counts": {
     "classes": 10,
-    "nodes": 5422
+    "nodes": 5422,
+    "bases": 1910,
+    "uniques": 443,
+    "rares": 118,
+    "item_mods": 10515,
+    "runes": 318
   },
   "files": [
     {
@@ -55,6 +60,36 @@
       "path": "oracle/parse.1362d21dbb369869.jsonl",
       "records": 3348,
       "sha256": "1362d21dbb36986989c3e3e6b23f66834fb209c19793fdc2219ced77d3c61b8c"
+    },
+    {
+      "name": "bases",
+      "path": "bases.bdc5315a32fbd07d.jsonl",
+      "records": 1910,
+      "sha256": "bdc5315a32fbd07d44b0f0dfc7d63bab0b05735364b34caf060a86ac5b4022bd"
+    },
+    {
+      "name": "uniques",
+      "path": "uniques.017eeb98893151dc.jsonl",
+      "records": 443,
+      "sha256": "017eeb98893151dc5755b1cebd819f89814742bba5cc5bb68c0e5904943d555a"
+    },
+    {
+      "name": "rares",
+      "path": "rares.2f632341712d310e.jsonl",
+      "records": 118,
+      "sha256": "2f632341712d310e5a3c989f0adbd591014f4018eefa085fe700f234877b0aec"
+    },
+    {
+      "name": "item_mods",
+      "path": "item_mods.b68fd5b24dcdb504.jsonl",
+      "records": 10515,
+      "sha256": "b68fd5b24dcdb504ece457edf2c5a87c4c38120e81bee69b1b044a3c2f671720"
+    },
+    {
+      "name": "runes",
+      "path": "runes.02b2b4fc4fdd56b3.jsonl",
+      "records": 318,
+      "sha256": "02b2b4fc4fdd56b392295e7e04c1e6d011545eeaa4752ccda52ef887ddf331a3"
     }
   ]
 }

@@ -62,7 +62,7 @@ impl DumpFile {
         }
         FileName::ALL.into_iter().find(|name| {
             !matches!(name, FileName::Nodes | FileName::OracleParse)
-                && path == format!("{}.json", name.stem())
+                && path == format!("{}.{}", name.stem(), name.extension())
         })
     }
 
