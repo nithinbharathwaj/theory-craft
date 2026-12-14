@@ -1,6 +1,8 @@
 // Behaviour reference: Modules/ModParser.lua parseMod, the value logic per form
 // (lines 6795-6992) @ 868135ae
 
+mod immune;
+
 use std::borrow::Cow;
 use std::collections::BTreeMap;
 
@@ -84,7 +86,7 @@ fn formed<'r>(
             thorns_base(rules, scanned, Some(extra), budget)?
         }
         Form::Doubled => doubled(scanned.name, budget)?,
-        Form::Immune => return Err(Stop::Unanswered),
+        Form::Immune => immune::immune(rules, scanned, budget)?,
     })
 }
 
