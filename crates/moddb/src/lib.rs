@@ -99,7 +99,7 @@ mod tags;
 mod value;
 mod world;
 
-pub use context::{CfgForm, Gem, GemIds, SkillCfg};
+pub use context::{CfgForm, EquippedItem, Gem, GemIds, ItemList, SkillCfg};
 pub use error::{Error, Operation, TagProblem};
 pub use query::{Combined, KindFilter, ModLookup, QueryCfg, Tabulated};
 pub use scale::{Precision, Rounding};

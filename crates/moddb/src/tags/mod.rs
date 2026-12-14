@@ -7,6 +7,7 @@
 // MultiplierThreshold :574, PerStat :605, PercentStat :654, StatThreshold :704, Condition :742,
 // ActorCondition :773, global limits :1071) @ 0ed218c5
 
+mod gear;
 mod scale;
 mod skill;
 
@@ -217,11 +218,9 @@ fn step<'m>(
         TagKind::KeywordFlagAnd(tag) => tag.apply(scope, value),
         TagKind::Limit(tag) => tag.apply(scope, value),
         TagKind::DistanceRamp(tag) => tag.apply(scope, value),
-        TagKind::MonsterTag(_) | TagKind::SocketedIn(_) | TagKind::ItemCondition(_) => {
-            Err(Error::UnknownTag {
-                problem: TagProblem::Deferred,
-            })
-        }
+        TagKind::MonsterTag(tag) => gear::MonsterTag(tag).apply(scope, value),
+        TagKind::SocketedIn(tag) => tag.apply(scope, value),
+        TagKind::ItemCondition(tag) => tag.apply(scope, value),
         TagKind::Unknown(raw) => match raw.reason {
             Fallback::UnrecognisedType | Fallback::Deferred => Ok(Some(value)),
             Fallback::UnexpectedShape { .. } => Err(Error::UnknownTag {
@@ -229,6 +228,18 @@ fn step<'m>(
             }),
         },
     }
+}
+
+/// The value, kept when `matched` differs from `neg` (PoB's `if tag.neg then match = not
+/// match end; if not match then return end`).
+fn kept(matched: bool, neg: bool, value: Cow<'_, ModValue>) -> Option<Cow<'_, ModValue>> {
+    (matched != neg).then_some(value)
+}
+
+/// Whether `key` is `text` with its ASCII letters in lower case, as Lua's `text:lower()` gives it.
+fn lower_case_of(key: &str, text: &str) -> bool {
+    key.len() == text.len()
+        && (key.bytes().zip(text.bytes())).all(|(key, text)| key == text.to_ascii_lowercase())
 }
 
 /// The items of a one-or-list field, in PoB's order.

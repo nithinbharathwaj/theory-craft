@@ -1,11 +1,15 @@
-//! What the skill-matching tags read beyond a ModDB: the skill a query is for, its gem, and the
-//! gem data a transfigured skill name is matched by.
+//! What the skill, gear and minion tags read beyond a ModDB: the skill a query is for, its gem
+//! and socket, the gem data a transfigured skill name is matched by, and the items an actor has
+//! equipped.
 
 // Behaviour reference: Classes/ModStore.lua ModStoreClass:EvalMod (SkillName, SkillId,
-// SkillPart, SkillType, GemTag, BaseFlag, SlotName, DistanceRamp); Modules/CalcTools.lua
+// SkillPart, SkillType, GemTag, BaseFlag, SlotName, DistanceRamp, SocketedIn, ItemCondition);
+// Classes/Item.lua ItemClass:FindModifierSubstring; Modules/CalcTools.lua
 // calcLib.getGameIdFromGemName @ 868135ae
 
 use std::collections::BTreeSet;
+use std::fmt;
+use std::sync::Arc;
 
 use tc_core::model::SkillTypeId;
 
@@ -45,6 +49,16 @@ pub struct SkillCfg {
     pub distance: Option<f64>,
     /// `cfg.slotName`: the item slot the gem is socketed in.
     pub slot_name: Option<Box<str>>,
+    /// `cfg.socketColor`: the colour of the gem's socket, such as `R`.
+    pub socket_color: Option<Box<str>>,
+    /// `cfg.socketNum`: the gem's socket.
+    pub socket: Option<f64>,
+    /// `cfg.strengthGems`: how many red gems the item holds; PoB reads `nil` as 0.
+    pub strength_gems: f64,
+    /// `cfg.dexterityGems`: how many green gems the item holds.
+    pub dexterity_gems: f64,
+    /// `cfg.intelligenceGems`: how many blue gems the item holds.
+    pub intelligence_gems: f64,
 }
 
 /// A skill's gem, as `cfg.skillGem` holds it.
@@ -88,6 +102,49 @@ impl GemIds {
             .binary_search_by(|(key, _)| key.bytes().cmp(lower()))
             .ok()?;
         self.0.get(at).map(|(_, id)| &**id)
+    }
+}
+
+/// An item an actor has equipped, as the `ItemCondition` tag reads it: the port through which
+/// whoever owns items answers for them.
+pub trait EquippedItem: fmt::Debug + Send + Sync {
+    /// The item's name.
+    fn name(&self) -> &str;
+    /// The item's rarity, such as `RARE`.
+    fn rarity(&self) -> Option<&str>;
+    /// Whether the item is corrupted.
+    fn is_corrupted(&self) -> bool;
+    /// Whether the item is a jewel.
+    fn is_jewel(&self) -> bool;
+    /// PoB's `item:FindModifierSubstring(text:lower(), slot:lower())`: whether a mod line of the
+    /// item names `text` for the item in `slot`, both read in ASCII lower case.
+    fn has_mod_text(&self, text: &str, slot: &str) -> bool;
+}
+
+/// An actor's equipped items by slot name (PoB's `actor.itemList`).
+#[derive(Clone, Debug, Default)]
+pub struct ItemList(Vec<(Box<str>, Arc<dyn EquippedItem>)>);
+
+impl ItemList {
+    /// Equips `item` in `slot`, replacing any item there.
+    pub fn insert(&mut self, slot: Box<str>, item: Arc<dyn EquippedItem>) {
+        match self.0.iter_mut().find(|(key, _)| *key == slot) {
+            Some(entry) => entry.1 = item,
+            None => self.0.push((slot, item)),
+        }
+    }
+
+    /// The first slot that `is_slot` accepts, and its item.
+    pub(crate) fn find(
+        &self,
+        is_slot: impl Fn(&str) -> bool,
+    ) -> Option<(&str, &Arc<dyn EquippedItem>)> {
+        self.iter().find(|(slot, _)| is_slot(slot))
+    }
+
+    /// Every slot and its item, in no particular order.
+    pub(crate) fn iter(&self) -> impl Iterator<Item = (&str, &Arc<dyn EquippedItem>)> {
+        self.0.iter().map(|(slot, item)| (&**slot, item))
     }
 }
 
