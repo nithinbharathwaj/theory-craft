@@ -343,7 +343,7 @@ mod tests {
         assert_eq!(uniques.records, 2);
         assert_eq!(dir.files[&uniques.path], dump()["uniques.jsonl"].as_bytes());
         let functions = manifest.file(FileName::Functions).unwrap();
-        assert_eq!((functions.records, manifest.counts.functions), (4, 4));
+        assert_eq!((functions.records, manifest.counts.functions), (6, 6));
         let parser_functions = parser_dump()["functions.jsonl"].clone();
         let want = [
             parser_functions.as_str(),
@@ -574,10 +574,7 @@ mod tests {
     /// Edits of the parser fixture that break a check: the file, the text replaced, its
     /// replacement, and the line and problem of the error.
     fn parser_record_cases() -> Vec<(&'static str, &'static str, String, usize, ParserProblem)> {
-        use ParserProblem::{
-            FunctionKey, FunctionSite, NoFunctionRecord, NoMarker, Order, Reads, Shape,
-        };
-        const JEWEL_KEY: &str = "parser:jewelFuncList/1~12 of (%d+)/func";
+        use ParserProblem::{FunctionKey, FunctionSite, NoFunctionRecord, Order, Reads, Shape};
         const LOCAL: &str = r#"{"arc":"ArcPlayer"}"#;
         let local_fn =
             |key: &str| format!(r#"{{"arc":{{"$fn":"Modules/A.lua:1","key":"{key}"}}}}"#);
@@ -611,20 +608,6 @@ mod tests {
                 FunctionSite,
             ),
             (
-                "functions.jsonl",
-                JEWEL_KEY,
-                "parser:jewelFuncList/x/func".to_owned(),
-                1,
-                NoMarker,
-            ),
-            (
-                "functions.jsonl",
-                "ModParser.lua:6617",
-                "ModParser.lua:1".to_owned(),
-                2,
-                NoMarker,
-            ),
-            (
                 "locals.json",
                 LOCAL,
                 local_fn("local:gemIdLookup/arc"),
@@ -644,6 +627,52 @@ mod tests {
                 r#""absent""#.to_owned(),
                 1,
                 Reads,
+            ),
+        ]
+        .into_iter()
+        .chain(parser_function_cases())
+        .collect()
+    }
+
+    /// [`parser_record_cases`] of `functions.jsonl`.
+    fn parser_function_cases() -> Vec<(&'static str, &'static str, String, usize, ParserProblem)> {
+        use ParserProblem::{FunctionKey, NoMarker};
+        const JEWEL_KEY: &str = "parser:jewelFuncList/1~12 of (%d+)/func";
+        vec![
+            (
+                "functions.jsonl",
+                JEWEL_KEY,
+                "parser:jewelFuncList/x/func".to_owned(),
+                2,
+                FunctionKey,
+            ),
+            (
+                "functions.jsonl",
+                "ModParser.lua:6617",
+                "ModParser.lua:1".to_owned(),
+                4,
+                NoMarker,
+            ),
+            (
+                "functions.jsonl",
+                r#"{"key":"local:mod""#,
+                r#"{"key":"local:mo""#.to_owned(),
+                1,
+                NoMarker,
+            ),
+            (
+                "functions.jsonl",
+                r#""key":"local:mod"}"#,
+                r#""key":"local:mods"}"#.to_owned(),
+                4,
+                FunctionKey,
+            ),
+            (
+                "functions.jsonl",
+                r#"Modules/ModParser.lua:100","key":"local:mod"}"#,
+                r#"Modules/ModParser.lua:101","key":"local:mod"}"#.to_owned(),
+                1,
+                NoMarker,
             ),
         ]
     }
