@@ -10,6 +10,7 @@ use tc_core::RequestBudget;
 use tc_core::budget::Counter;
 use tc_data::ItemBase;
 
+mod advanced;
 mod finish;
 mod grammar;
 mod lines;
@@ -17,12 +18,13 @@ mod select;
 mod spec;
 
 use grammar::{
-    attribute_requirements, group_selection, in_list, is_reminder, level_requirement, rarity_word,
-    selection_number, skill_line_matches, variant_name, without_braces,
+    attribute_requirements, group_selection, in_list, is_flask_property, is_reminder,
+    level_requirement, rarity_word, selection_number, skill_line_matches, variant_name,
+    without_braces,
 };
 
 use crate::catalog::BaseCatalog;
-use crate::model::{Affix, Item, ItemState, LineSelection, ModLine, Rarity, Variants};
+use crate::model::{Affix, Catalyst, Item, ItemState, LineSelection, ModLine, Rarity, Variants};
 use crate::modline;
 use crate::text;
 use crate::{ItemError, Limits};
@@ -222,6 +224,17 @@ struct Reader<'k, 'c> {
     attribute_requirements: BTreeMap<String, f64>,
     /// The name the base search inside the name last ran on, and what it found.
     name_match: Option<(String, Option<lines::NameMatch>)>,
+    /// The last advanced copy affix header's markers, put before each line after it.
+    line_prefix: String,
+    /// What the last advanced copy affix header puts after each line.
+    line_postfix: &'static str,
+    /// The base's flask buff lines not yet met, once a base line sets the base: the first
+    /// line equal to each is the base's property, not a mod.
+    flask_buffs: Option<BTreeSet<&'c str>>,
+    /// The same for a charm's buff lines.
+    charm_buffs: Option<BTreeSet<&'c str>>,
+    catalyst: Option<Catalyst>,
+    catalyst_quality: Option<f64>,
 }
 
 impl<'k, 'c> Reader<'k, 'c> {
@@ -270,6 +283,12 @@ impl<'k, 'c> Reader<'k, 'c> {
             imported_level: None,
             attribute_requirements: BTreeMap::new(),
             name_match: None,
+            line_prefix: String::new(),
+            line_postfix: "",
+            flask_buffs: None,
+            charm_buffs: None,
+            catalyst: None,
+            catalyst_quality: None,
         }
     }
 
@@ -396,7 +415,10 @@ impl<'k, 'c> Reader<'k, 'c> {
     fn read_body(&mut self, budget: &mut RequestBudget) -> Result<(), ItemError> {
         while let Some(line) = self.line(self.at) {
             match line {
+                _ if take(&mut self.flask_buffs, line) || take(&mut self.charm_buffs, line) => {}
                 SEPARATOR => {
+                    self.line_prefix.clear();
+                    self.line_postfix = "";
                     self.check_section = true;
                     self.in_granted_skills = false;
                 }
@@ -409,16 +431,33 @@ impl<'k, 'c> Reader<'k, 'c> {
                 }
                 "Desecrated Prefix" | "Desecrated Suffix" => self.state.desecrated = true,
                 "Requirements:" => {}
-                // Advanced copies' affix headers name item mods, which this reader does not
-                // look up; the lines they head are read as they stand.
-                _ if line.starts_with("{ ") => {}
                 _ if is_reminder(line) => {
                     while self.line(self.at).is_some_and(|l| !l.ends_with(')')) {
                         self.at += 1;
                     }
                 }
+                _ if self.base.is_some_and(|base| base.flask.is_some())
+                    && is_flask_property(line) => {}
+                _ if line.starts_with("{ ") => {
+                    self.state.crafted = true;
+                    let header = advanced::header(line, self.base.is_some());
+                    self.line_prefix = header.prefix;
+                    self.line_postfix = header.postfix;
+                }
                 _ => {
-                    if self.read_line(line, budget)? {
+                    let skip_next = if self.line_prefix.is_empty() && self.line_postfix.is_empty() {
+                        self.read_line(line, budget)?
+                    } else {
+                        let added = self.line_prefix.len() + self.line_postfix.len();
+                        budget.charge_iter(
+                            Counter::Iterations,
+                            added.saturating_mul(SCANS_PER_BYTE),
+                        )?;
+                        budget.reserve_bytes(added.saturating_mul(BYTES_PER_TEXT_BYTE))?;
+                        let line = format!("{}{line}{}", self.line_prefix, self.line_postfix);
+                        self.read_line(&line, budget)?
+                    };
+                    if skip_next {
                         self.at += 1;
                     }
                 }
@@ -429,7 +468,7 @@ impl<'k, 'c> Reader<'k, 'c> {
     }
 
     /// Reads a line that is a spec, a base or a mod; `true` when the next line is skipped.
-    fn read_line(&mut self, line: &'k str, budget: &mut RequestBudget) -> Result<bool, ItemError> {
+    fn read_line(&mut self, line: &str, budget: &mut RequestBudget) -> Result<bool, ItemError> {
         let base_implicit =
             self.mode == Mode::Game && !self.state.crafted && self.is_base_implicit(line);
         if self.check_section {
@@ -529,4 +568,9 @@ impl<'k, 'c> Reader<'k, 'c> {
                     && (**implicit == *line || skill_line_matches(implicit, line))
             })
     }
+}
+
+/// Takes `line` out of `buffs` if it is there: PoB skips the first line equal to each buff line.
+fn take(buffs: &mut Option<BTreeSet<&str>>, line: &str) -> bool {
+    buffs.as_mut().is_some_and(|buffs| buffs.remove(line))
 }

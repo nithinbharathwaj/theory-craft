@@ -4,8 +4,8 @@
 # lines.matched / lines.fields. Raise the counts here when the scores improve.
 
 [lines]
-matched = 133099
-fields = 140274
+matched = 133149
+fields = 140220
 
 [item_misses]
 "paste/base" = 1
@@ -13,10 +13,10 @@ fields = 140274
 "paste/baseName" = 1
 "paste/classRestriction" = 1
 "paste/corrupted" = 1
-"paste/crafted" = 14
-"paste/desecrated" = 2
+"paste/crafted" = 1
+"paste/desecrated" = 1
 "paste/doubleCorrupted" = 1
-"paste/fractured" = 3
+"paste/fractured" = 1
 "paste/itemLevel" = 1
 "paste/itemSocketCount" = 1
 "paste/jewelRadiusLabel" = 1
@@ -24,18 +24,18 @@ fields = 140274
 "paste/league" = 1
 "paste/limit" = 1
 "paste/mirrored" = 1
-"paste/mutated" = 2
+"paste/mutated" = 1
 "paste/name" = 1
 "paste/namePrefix" = 1
 "paste/nameSuffix" = 1
-"paste/prefixes" = 14
+"paste/prefixes" = 7
 "paste/quality" = 1
 "paste/rarity" = 1
 "paste/runes" = 10
 "paste/sanctified" = 1
 "paste/selectedBase" = 1
 "paste/selectedVersion" = 1
-"paste/suffixes" = 14
+"paste/suffixes" = 2
 "paste/title" = 1
 "paste/variant" = 1
 "paste/variantAlt" = 1

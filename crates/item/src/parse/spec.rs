@@ -4,9 +4,9 @@
 use super::grammar::selection_number;
 use super::lines::DEFAULT_RANGE;
 use super::{ALTERNATES, IGNORED_SPECS, MORE_IGNORED_SPECS, Reader, SpecOutcome, Stage};
-use crate::model::{Affix, AffixRange};
+use crate::model::{Affix, AffixRange, Catalyst};
 use crate::modline;
-use crate::text::spec_number;
+use crate::text::{is_space, spec_number};
 
 impl<'k, 'c> Reader<'k, 'c> {
     /// Reads a `Name: value` line.
@@ -31,7 +31,20 @@ impl<'k, 'c> Reader<'k, 'c> {
             }
             "Item Level" => self.item_level = number(),
             "Requires Class" => self.class_restriction = Some(value.to_owned()),
-            _ if is_catalyst_quality(name) => {}
+            _ if is_catalyst_quality(name) => {
+                let percent = value.find('%').and_then(|end| {
+                    let head = value.get(..end)?;
+                    let start = head.trim_end_matches(|c: char| c.is_ascii_digit()).len();
+                    head.get(start..).filter(|digits| !digits.is_empty())
+                });
+                self.catalyst_quality = percent.and_then(spec_number);
+                if let Some(catalyst) = Catalyst::ALL
+                    .into_iter()
+                    .find(|c| catalyst_kind(name) == Some(c.kind()))
+                {
+                    self.catalyst = Some(catalyst);
+                }
+            }
             "Quality" => self.quality = number(),
             "Sockets" => {
                 for c in value.chars() {
@@ -49,6 +62,12 @@ impl<'k, 'c> Reader<'k, 'c> {
             "Requires Level" | "LevelReq" => self.level_requirement = number(),
             "Has Variants" | "Selected Variants" => return SpecOutcome::SkipNext,
             "League" => self.league = Some(value.to_owned()),
+            "Catalyst" => {
+                if let Some(catalyst) = Catalyst::ALL.into_iter().find(|c| c.name() == value) {
+                    self.catalyst = Some(catalyst);
+                }
+            }
+            "CatalystQuality" => self.catalyst_quality = number(),
             "Crafted" => self.state.crafted = true,
             "Prefix" => self.prefixes.push(affix(value)),
             "Suffix" => self.suffixes.push(affix(value)),
@@ -95,6 +114,21 @@ fn is_catalyst_quality(name: &str) -> bool {
             && rest
                 .get(len..)
                 .is_some_and(|t| t.starts_with(" Modifiers)"))
+    })
+}
+
+/// The kind of a catalyst quality spec: the first `Quality %(([%a%s]+) Modifiers%)`.
+fn catalyst_kind(name: &str) -> Option<&str> {
+    name.match_indices("Quality (").find_map(|(at, _)| {
+        let rest = name.get(at + 9..)?;
+        let len = rest
+            .find(|c: char| !(c.is_ascii_alphabetic() || is_space(c)))
+            .unwrap_or(rest.len());
+        // The run takes in " Modifiers" too; Lua backtracks out of it when `)` follows.
+        rest.get(len..)?.starts_with(')').then_some(())?;
+        rest.get(..len)?
+            .strip_suffix(" Modifiers")
+            .filter(|kind| !kind.is_empty())
     })
 }
 

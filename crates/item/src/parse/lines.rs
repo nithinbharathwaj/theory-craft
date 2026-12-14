@@ -28,6 +28,7 @@ impl<'k, 'c> Reader<'k, 'c> {
             tags,
             selection,
             range: tagged_range,
+            corrupted_range,
         } = modline::mark(line, tagged);
         if flags.contains(&LineFlag::Rune) {
             flags.insert(LineFlag::Enchant);
@@ -75,6 +76,7 @@ impl<'k, 'c> Reader<'k, 'c> {
             flags,
             tags,
             selection,
+            corrupted_range,
             active: false,
         });
         self.after_mod_line();
@@ -151,6 +153,15 @@ impl<'k, 'c> Reader<'k, 'c> {
             }
             self.candidates = (candidates.len() > 1).then_some(candidates);
             self.base = Some(preferred);
+            let buffs = |usable: Option<&'c tc_data::Usable>| {
+                usable.map(|usable| usable.buff.iter().map(|line| &**line).collect())
+            };
+            if self.flask_buffs.is_none() {
+                self.flask_buffs = buffs(preferred.flask.as_ref());
+            }
+            if self.charm_buffs.is_none() {
+                self.charm_buffs = buffs(preferred.charm.as_ref());
+            }
         }
         Ok(true)
     }
