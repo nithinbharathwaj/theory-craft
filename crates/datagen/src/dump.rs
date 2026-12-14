@@ -61,8 +61,10 @@ impl DumpFile {
             return Some(FileName::Nodes);
         }
         FileName::ALL.into_iter().find(|name| {
-            !matches!(name, FileName::Nodes | FileName::OracleParse)
-                && path == format!("{}.{}", name.stem(), name.extension())
+            !matches!(
+                name,
+                FileName::Nodes | FileName::OracleParse | FileName::Functions
+            ) && path == format!("{}.{}", name.stem(), name.extension())
         })
     }
 
