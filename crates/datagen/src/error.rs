@@ -23,17 +23,22 @@ pub enum Error {
         #[source]
         source: io::Error,
     },
-    /// The dump manifest is not JSON of its shape.
-    #[error("dump manifest does not parse (line {line}, column {column})")]
+    /// A dump manifest is not JSON of its shape.
+    #[error("dump manifest {path} does not parse (line {line}, column {column})")]
     ManifestSyntax {
+        /// The manifest.
+        path: String,
         /// One-based line of the problem.
         line: usize,
         /// One-based column of the problem.
         column: usize,
     },
-    /// The dump manifest is not of schema `dump-data-manifest.v0`.
-    #[error("dump manifest has an unknown schema")]
-    Schema,
+    /// A dump manifest is not of its schema.
+    #[error("dump manifest {path} has an unknown schema")]
+    Schema {
+        /// The manifest.
+        path: String,
+    },
     /// The dump is of another passive tree version than the pin.
     #[error("dump tree version {dump} is not the pinned {pinned}")]
     TreeVersion {
