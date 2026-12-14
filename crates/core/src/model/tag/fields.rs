@@ -28,6 +28,18 @@ impl Reader {
         self.0.remove(&key(name))
     }
 
+    /// A field read by `item`.
+    pub(super) fn field<T>(
+        &mut self,
+        name: &str,
+        item: impl FnOnce(&ModValue) -> Option<T>,
+    ) -> Result<Option<T>, Misfit> {
+        match self.take(name) {
+            None => Ok(None),
+            Some(value) => Ok(Some(item(&value).ok_or(name)?)),
+        }
+    }
+
     /// A Lua number, or a string that is a [`Numeral`].
     pub(super) fn number(&mut self, name: &str) -> Result<Option<Number>, Misfit> {
         match self.take(name) {
@@ -79,10 +91,7 @@ impl Reader {
         list: &str,
         item: impl Fn(&ModValue) -> Option<T>,
     ) -> Result<Option<OneOrList<T>>, Misfit> {
-        let single = match self.take(one) {
-            None => None,
-            Some(value) => Some(item(&value).ok_or(one)?),
-        };
+        let single = self.field(one, &item)?;
         let items = match self.take(list) {
             None => None,
             Some(ModValue::Table(table)) => Some(sequence(&table, item).ok_or(list)?),
@@ -207,6 +216,10 @@ impl Writer {
         if let Some(s) = value {
             self.0.insert_field(name, ModValue::Str(s.into()));
         }
+    }
+
+    pub(super) fn value(&mut self, name: &'static str, value: ModValue) {
+        self.0.insert_field(name, value);
     }
 
     pub(super) fn switch(&mut self, name: &'static str, on: bool) {

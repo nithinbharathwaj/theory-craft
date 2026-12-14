@@ -1,7 +1,7 @@
 //! Mod tags: the fields PoB reads on every tag, and the tag's kind.
 //!
-//! The kinds that `EvalMod` evaluates decode into typed payloads when they fit exactly; every
-//! other tag is kept raw, with the reason it is raw (design note 0001 §2).
+//! The kinds with a typed payload decode into it when they fit exactly; every other tag is kept
+//! raw, with the reason it is raw (design note 0001 §2).
 
 // Behaviour reference: ModStore.lua ModStoreClass:EvalMod (global limits, lines 1071-1082),
 // ModStoreClass:ScaleAddMod (unscalable, lines 84-88) @ 0ed218c5
@@ -15,7 +15,10 @@ pub use payload::{
     MultiplierThresholdTag, Number, Numeral, OneOrList, PerStatTag, PercentStatTag, StatAmount,
     StatSet, StatThresholdTag, VarSet,
 };
-pub use skill::{BaseFlagTag, NameMatch, SkillIdTag, SkillNameTag, SkillTypeId, SkillTypeTag};
+pub use skill::{
+    AnyOfTag, BaseFlagTag, KeywordFlagAndTag, ModFlagOrTag, NameMatch, SkillIdTag, SkillNameTag,
+    SkillTypeId, SkillTypeTag,
+};
 
 use crate::canon::CanonValue;
 use crate::model::value::{decode_table, encode_table};
@@ -100,8 +103,20 @@ pub enum TagKind {
     SkillName(SkillNameTag),
     /// `SkillId`.
     SkillId(SkillIdTag),
+    /// `SkillPart`: the skill part's number.
+    SkillPart(AnyOfTag<u32>),
+    /// `SlotName`: the item slot's name.
+    SlotName(AnyOfTag<Box<str>>),
+    /// `GemTag`: a tag of the skill's gem.
+    GemTag(AnyOfTag<Box<str>>),
+    /// `MonsterTag`: a monster tag of the minion.
+    MonsterTag(AnyOfTag<Box<str>>),
     /// `BaseFlag`.
     BaseFlag(BaseFlagTag),
+    /// `ModFlagOr`.
+    ModFlagOr(ModFlagOrTag),
+    /// `KeywordFlagAnd`.
+    KeywordFlagAnd(KeywordFlagAndTag),
     /// A tag kept as its raw table, with why it is not typed.
     Unknown(RawTag),
 }

@@ -1,13 +1,15 @@
-//! Typed payloads of the tag kinds that match the skill a query is for: `SkillType`,
-//! `SkillName`, `SkillId` and `BaseFlag` (design note 0001 §2).
+//! Typed payloads of the tag kinds that match the skill, gem, slot, minion or flags a query is
+//! for: `SkillType`, `SkillName`, `SkillId`, `SkillPart`, `SlotName`, `GemTag`, `MonsterTag`,
+//! `BaseFlag`, `ModFlagOr` and `KeywordFlagAnd` (design note 0001 §2).
 
 // Behaviour reference: ModStore.lua ModStoreClass:EvalMod (SkillName :892, SkillId :927,
-// SkillType :952, BaseFlag :989) @ 868135ae
+// SkillPart :931, SkillType :952, GemTag :970, BaseFlag :989, SlotName :1002, ModFlagOr :1023,
+// KeywordFlagAnd :1030, MonsterTag :1037) @ 868135ae
 
-use crate::model::flags::whole_number;
+use crate::model::flags::{bits_number, whole_number};
 use crate::model::tag::fields::{Misfit, Reader, Writer, required, text};
 use crate::model::tag::payload::OneOrList;
-use crate::model::{LuaTable, ModValue};
+use crate::model::{KeywordFlags, LuaTable, ModFlags, ModValue};
 
 /// A value of PoB's `SkillType` table, such as `SkillType.Attack` (1).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -81,8 +83,33 @@ pub struct BaseFlagTag {
     pub neg: bool,
 }
 
+/// `ModFlagOr`: the mod applies to a query whose mod flags share a bit with `flags`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ModFlagOrTag {
+    /// `modFlags`.
+    pub flags: ModFlags,
+}
+
+/// `KeywordFlagAnd`: the mod applies to a query whose keyword flags have every bit of `flags`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct KeywordFlagAndTag {
+    /// `keywordFlags`.
+    pub flags: KeywordFlags,
+}
+
+/// A tag that matches when a value of the query is one of `items`, or, with `neg`, none of them:
+/// the skill part for `SkillPart`, the item slot for `SlotName`, the gem's tags for `GemTag`
+/// and the minion's monster tags for `MonsterTag`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct AnyOfTag<T> {
+    /// The single field (`skillPart`, …) or the list (`skillPartList`, …).
+    pub items: OneOrList<T>,
+    /// `neg`: inverts the match.
+    pub neg: bool,
+}
+
 /// The type of a tag kind and its single and list fields.
-struct Keys {
+pub(super) struct Keys {
     kind: &'static str,
     one: &'static str,
     list: &'static str,
@@ -98,6 +125,26 @@ const SKILL_NAME: Keys = Keys {
     one: "skillName",
     list: "skillNameList",
 };
+pub(super) const SKILL_PART: Keys = Keys {
+    kind: "SkillPart",
+    one: "skillPart",
+    list: "skillPartList",
+};
+pub(super) const SLOT_NAME: Keys = Keys {
+    kind: "SlotName",
+    one: "slotName",
+    list: "slotNameList",
+};
+pub(super) const GEM_TAG: Keys = Keys {
+    kind: "GemTag",
+    one: "gemTag",
+    list: "gemTagList",
+};
+pub(super) const MONSTER_TAG: Keys = Keys {
+    kind: "MonsterTag",
+    one: "monsterTag",
+    list: "monsterTagList",
+};
 
 /// A whole number that fits a `u32`.
 fn whole(x: f64) -> Option<u32> {
@@ -105,21 +152,47 @@ fn whole(x: f64) -> Option<u32> {
 }
 
 /// A Lua number that is a whole number in `u32`.
-fn index(value: &ModValue) -> Option<u32> {
+pub(super) fn index(value: &ModValue) -> Option<u32> {
     match value {
         ModValue::Number(x) => whole(*x),
         _ => None,
     }
 }
 
+/// The Lua value of an index.
+pub(super) fn index_value(index: &u32) -> ModValue {
+    ModValue::Number(f64::from(*index))
+}
+
 /// A Lua string, kept as its text.
-fn name(value: &ModValue) -> Option<Box<str>> {
+pub(super) fn name(value: &ModValue) -> Option<Box<str>> {
     text(value).map(Box::from)
 }
 
 /// The Lua value of a name.
-fn name_value(name: &str) -> ModValue {
+pub(super) fn name_value(name: &str) -> ModValue {
     ModValue::Str(name.into())
+}
+
+impl<T> AnyOfTag<T> {
+    pub(super) fn read(
+        fields: &mut Reader,
+        keys: &Keys,
+        item: impl Fn(&ModValue) -> Option<T>,
+    ) -> Result<Self, Misfit> {
+        let items = fields.one_or_list_of(keys.one, keys.list, item)?;
+        Ok(Self {
+            items: required(items, keys.one)?,
+            neg: fields.switch("neg")?,
+        })
+    }
+
+    pub(super) fn write(&self, keys: &Keys, item: impl Fn(&T) -> ModValue) -> LuaTable {
+        let mut fields = Writer::new(keys.kind);
+        fields.one_or_list_of(keys.one, keys.list, Some(&self.items), item);
+        fields.switch("neg", self.neg);
+        fields.finish()
+    }
 }
 
 impl SkillTypeTag {
@@ -198,6 +271,44 @@ impl BaseFlagTag {
         let mut fields = Writer::new("BaseFlag");
         fields.name("baseFlag", Some(&*self.flag));
         fields.switch("neg", self.neg);
+        fields.finish()
+    }
+}
+
+/// Flag bits: a Lua number that is a whole number in `[0, 2^53]`.
+fn flag_bits(fields: &mut Reader, name: &str) -> Result<u64, Misfit> {
+    let bits = fields.field(name, |value| match value {
+        ModValue::Number(x) => whole_number(*x),
+        _ => None,
+    })?;
+    required(bits, name)
+}
+
+impl ModFlagOrTag {
+    pub(super) fn read(fields: &mut Reader) -> Result<Self, Misfit> {
+        Ok(Self {
+            flags: ModFlags::from_bits_retain(flag_bits(fields, "modFlags")?),
+        })
+    }
+
+    pub(super) fn write(&self) -> LuaTable {
+        let mut fields = Writer::new("ModFlagOr");
+        fields.value("modFlags", ModValue::Number(bits_number(self.flags.bits())));
+        fields.finish()
+    }
+}
+
+impl KeywordFlagAndTag {
+    pub(super) fn read(fields: &mut Reader) -> Result<Self, Misfit> {
+        Ok(Self {
+            flags: KeywordFlags::from_bits_retain(flag_bits(fields, "keywordFlags")?),
+        })
+    }
+
+    pub(super) fn write(&self) -> LuaTable {
+        let mut fields = Writer::new("KeywordFlagAnd");
+        let bits = bits_number(self.flags.bits());
+        fields.value("keywordFlags", ModValue::Number(bits));
         fields.finish()
     }
 }

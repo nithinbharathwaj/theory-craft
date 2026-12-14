@@ -7,8 +7,8 @@
 use std::mem::size_of;
 
 use super::{
-    ActorConditionTag, Amount, BaseFlagTag, ConditionTag, Fallback, FnRef, GlobalLimit, Limit,
-    ModName, ModValue, Modifier, MultiplierTag, MultiplierThresholdTag, Number, OneOrList,
+    ActorConditionTag, Amount, AnyOfTag, BaseFlagTag, ConditionTag, Fallback, FnRef, GlobalLimit,
+    Limit, ModName, ModValue, Modifier, MultiplierTag, MultiplierThresholdTag, Number, OneOrList,
     OutputName, PerStatTag, PercentStatTag, RawTag, SkillIdTag, SkillNameTag, SkillTypeId,
     SkillTypeTag, StatAmount, StatId, StatThresholdTag, TableKey, Tag, TagKind, VarId,
 };
@@ -145,7 +145,10 @@ impl Heap for TagKind {
             Self::SkillType(tag) => tag.heap(),
             Self::SkillName(tag) => tag.heap(),
             Self::SkillId(tag) => tag.heap(),
+            Self::SkillPart(tag) => tag.heap(),
+            Self::SlotName(tag) | Self::GemTag(tag) | Self::MonsterTag(tag) => tag.heap(),
             Self::BaseFlag(tag) => tag.heap(),
+            Self::ModFlagOr(_) | Self::KeywordFlagAnd(_) => 0,
             Self::Unknown(tag) => tag.heap(),
         }
     }
@@ -275,9 +278,21 @@ impl Heap for Box<str> {
     }
 }
 
+impl Heap for u32 {
+    fn heap(&self) -> usize {
+        0
+    }
+}
+
 impl Heap for SkillTypeId {
     fn heap(&self) -> usize {
         0
+    }
+}
+
+impl<T: Heap> Heap for AnyOfTag<T> {
+    fn heap(&self) -> usize {
+        self.items.heap()
     }
 }
 
