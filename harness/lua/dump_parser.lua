@@ -36,6 +36,7 @@
 require("boot")
 local canon = require("lib.canon")
 local emit = require("lib.emit")
+local parser_functions = require("lib.parser_functions")
 local pob_value = require("lib.pob_value")
 local sha2 = require("sha2")
 
@@ -112,61 +113,41 @@ local function gem_map(t)
 	return ids
 end
 
+-- The sites whose functions use `data` other than as `data.<field>`, each reviewed: every one
+-- declares a `data` of its own (parseMod's loop variable, the `data` parameter of the radius
+-- jewel functions and the helpers that build them), whose fields `reads` lists as absent.
+local EXEMPT_SITES = {}
+for _, line in ipairs({ 29, 30, 2964, 2972, 6679, 7166, 7196, 7204, 7212, 7230, 7249, 7256, 7261, 7266, 7275, 7283, 7295, 7337, 7356, 7358 }) do
+	EXEMPT_SITES["Modules/ModParser.lua:" .. line] = true
+end
+
+local function info(f)
+	return debug.getinfo(f, "S")
+end
+
 -- Discovery: every Lua function reachable from the lists through values and upvalues (helpers
 -- such as `extraSupport` included), the tables each upvalue name holds across all of them, and
 -- the `data` fields their sources read.
 -- A table upvalue name that holds one table is a module local (locals.json); one that holds a
 -- different table in different closures is data each closure captured, which its record holds.
-local seen, names, fn_names, data_reads = {}, {}, {}, {}
-
-local function discover(v)
-	if (type(v) ~= "function" and type(v) ~= "table") or seen[v] then
-		return
-	end
-	seen[v] = true
-	if type(v) == "table" then
-		for _, child in next, v do
-			discover(child)
-		end
-		return
-	end
-	local info = debug.getinfo(v, "S")
-	if info.what ~= "Lua" then
-		return
-	end
-	local text = source_text(pob_value.fn_site(v):match("^(.*):%d+$"), info.linedefined, info.lastlinedefined)
-	for field in text:gmatch("%f[%w_.]data%.([%a_][%w_]*)") do
-		data_reads[field] = true
-	end
-	-- The reads are found by their text, so PoB's `data` must not be indexed otherwise or aliased.
-	-- A function that declares its own `data` (a parameter, a loop variable or a local, as parseMod
-	-- and the radius jewel functions do) indexes that one.
-	local own = text:find("local%s+data%f[^%w_]") or text:find("for%s[^=]-%f[%w_]data%f[^%w_][^=]-%sin%s")
-		or text:find("function%s*[%w_.:]*%s*%([^)]-%f[%w_]data%f[^%w_][^)]-%)")
-	local aliased = text:find("%f[%w_.]data%s*%[") or text:find("=%s*data%f[^%w_]%s*[^%.%s]")
-		or text:find("=%s*data%s*$")
-	assert(own or not aliased, "dump_parser: " .. pob_value.fn_site(v) .. " reads data other than as data.<field>")
-	local i = 1
-	while true do
-		local name, value = debug.getupvalue(v, i)
-		if not name then
-			return
-		end
-		if type(value) == "table" and not dumped[value] then
-			names[name] = names[name] or {}
-			names[name][value] = true
-			discover(value)
-		elseif type(value) == "function" then
-			fn_names[name] = fn_names[name] or {}
-			fn_names[name][value] = true
-			discover(value)
-		end
-		i = i + 1
-	end
-end
+local recorder = parser_functions.recorder({
+	source = function(f)
+		return source_text(pob_value.fn_site(f):match("^(.*):%d+$"), info(f).linedefined, info(f).lastlinedefined)
+	end,
+	site = pob_value.fn_site,
+	last_line = function(f)
+		return info(f).lastlinedefined
+	end,
+	digest = function(text)
+		return sha2.sha256(text):sub(1, 16)
+	end,
+	dumped = dumped,
+	exempt = EXEMPT_SITES,
+})
+local names, data_reads, is_local = recorder.names, recorder.data_reads, recorder.is_local
 
 for _, list in next, lists do
-	discover(list)
+	recorder.discover(list)
 end
 -- Each `data` field read: `dumped` into globals.json, in the `data_dump`, or `absent` from PoB's
 -- `data` (a variable of the function's own named `data`). A dumped field can read more.
@@ -183,121 +164,19 @@ repeat
 			else
 				reads[field] = "dumped"
 				if not gem_map(data[field]) then
-					discover(data[field])
+					recorder.discover(data[field])
 				end
 			end
 		end
 	end
 until not found
 
--- Whether the upvalue table name `name` is a module local.
-local function is_local(name)
-	return next(names[name], next(names[name])) == nil
-end
-
--- A copy of the captured table `v`, which must hold no function.
-local function captured(v, where, open)
-	if type(v) ~= "table" then
-		assert(type(v) ~= "function", "dump_parser: a function in captured data at " .. where)
-		return v
-	end
-	open = open or {}
-	assert(not open[v], "dump_parser: cycle at " .. where)
-	open[v] = true
-	local copy = {}
-	for k, child in next, v do
-		copy[k] = captured(child, where, open)
-	end
-	open[v] = nil
-	return copy
-end
-
-local functions, function_keys = {}, {}
-
--- Adds `record` to the function records; a key may name one function only.
-local function add_function(record)
-	assert(not function_keys[record.key], "dump_parser: two functions are keyed " .. record.key)
-	function_keys[record.key] = true
-	functions[#functions + 1] = record
-end
-
--- The key of each shared helper recorded so far, and of each closure being recorded.
-local helper_keys, recording = {}, {}
-
-local function_record
-
--- The marker of the Lua function `f`, upvalue `name` of the function at `owner`, after recording
--- it: a helper every closure shares (the name holds one function in all of them) once, keyed
--- `local:<name>`; any other closure keyed `<owner>/upvalue:<name>`.
-local function upvalue_function(f, name, owner)
-	local key
-	if next(fn_names[name], next(fn_names[name])) == nil then
-		key = "local:" .. canon.encode_key(name)
-		if not helper_keys[f] then
-			helper_keys[f] = key
-			add_function(function_record(f, key))
-		end
-	else
-		key = recording[f] or owner .. "/" .. canon.encode_key("upvalue:" .. name)
-		if not recording[f] then
-			add_function(function_record(f, key))
-		end
-	end
-	return canon.fn(pob_value.fn_site(f), key)
-end
-
--- A function's upvalues in index order: a string, number or boolean, a captured table, or a Lua
--- function (as a marker of its own record), with its value; a module local, a dumped list or a C
--- function by name only.
-local function upvalue_records(f, key)
-	local records = {}
-	local i = 1
-	while true do
-		local name, value = debug.getupvalue(f, i)
-		if not name then
-			return records
-		end
-		local kind = type(value)
-		assert(kind ~= "userdata" and kind ~= "thread", "dump_parser: upvalue " .. name .. " of " .. key .. " is a " .. kind)
-		if kind == "nil" then
-			records[i] = { name = name, ["nil"] = true }
-		elseif kind == "table" and not dumped[value] and not is_local(name) then
-			records[i] = { name = name, value = captured(value, key .. " upvalue " .. name) }
-		elseif kind == "function" and debug.getinfo(value, "S").what == "Lua" then
-			records[i] = { name = name, value = upvalue_function(value, name, key) }
-		elseif kind == "table" or kind == "function" then
-			records[i] = { name = name }
-		else
-			records[i] = { name = name, value = value }
-		end
-		i = i + 1
-	end
-end
-
--- The record of the function `f` at `key`.
-function function_record(f, key)
-	local info = debug.getinfo(f, "S")
-	local site = pob_value.fn_site(f)
-	local text = source_text(site:match("^(.*):%d+$"), info.linedefined, info.lastlinedefined)
-	recording[f] = key
-	local record = {
-		key = key,
-		site = site,
-		last_line = info.lastlinedefined,
-		source_digest = sha2.sha256(text):sub(1, 16),
-		upvalues = upvalue_records(f, key),
-	}
-	recording[f] = nil
-	return record
-end
-
 -- A copy of `v` with no metatables, each function a canon.fn marker keyed `key` and its typed
--- path in `v`, and recorded in `functions`. A cycle is an error.
+-- path in `v`, and recorded. A cycle is an error.
 local function plain(v, key, open)
 	local kind = type(v)
 	if kind == "function" then
-		add_function(function_record(v, key))
-		return canon.fn(pob_value.fn_site(v), key)
+		return recorder.record(v, key)
 	elseif kind ~= "table" then
 		return v
 	end
@@ -380,6 +259,7 @@ write("patterns.jsonl", table.concat(lines), #lines)
 write("locals.json", canon.encode(local_values) .. "\n", 1)
 write("globals.json", canon.encode({ data = globals, reads = reads }) .. "\n", 1)
 
+local functions = recorder.functions
 table.sort(functions, function(a, b)
 	return a.key < b.key
 end)
