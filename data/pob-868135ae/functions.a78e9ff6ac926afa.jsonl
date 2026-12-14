@@ -1,0 +1,15 @@
+{"key":"skill:BonestormPlayer/preDamageFunc","site":"Data/Skills/act_int.lua:1873"}
+{"key":"skill:ChaosFrogExplosionPlayer/preDamageFunc","site":"Data/Skills/sup_int.lua:3195"}
+{"key":"skill:DetonatingArrowPlayer/preDamageFunc","site":"Data/Skills/act_dex.lua:1187"}
+{"key":"skill:EnemyExplode/preDamageFunc","site":"Data/Skills/other.lua:21378"}
+{"key":"skill:FlameblastPlayer/preDamageFunc","site":"Data/Skills/act_int.lua:9060"}
+{"key":"skill:FlickerStrikePlayer/preDamageFunc","site":"Data/Skills/act_int.lua:9215"}
+{"key":"skill:GatheringStormPlayer/preDamageFunc","site":"Data/Skills/act_int.lua:11042"}
+{"key":"skill:IncineratePlayer/preDamageFunc","site":"Data/Skills/act_int.lua:14174"}
+{"key":"skill:MinionInstability/preDamageFunc","site":"Data/Skills/minion.lua:1106"}
+{"key":"skill:PerfectStrikePlayer/preDamageFunc","site":"Data/Skills/act_str.lua:15114"}
+{"key":"skill:PlasmaBlastPlayer/preDamageFunc","site":"Data/Skills/act_str.lua:11671"}
+{"key":"skill:ShieldChargePlayer/preDamageFunc","site":"Data/Skills/act_str.lua:17124"}
+{"key":"skill:SnipePlayer/preDamageFunc","site":"Data/Skills/act_dex.lua:7281"}
+{"key":"skill:SuperchargedSlamPlayer/preDamageFunc","site":"Data/Skills/act_str.lua:18941"}
+{"key":"skill:TemperWeaponPlayer/preDamageFunc","site":"Data/Skills/other.lua:18466"}

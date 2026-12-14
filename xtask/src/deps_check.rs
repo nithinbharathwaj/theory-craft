@@ -28,7 +28,7 @@ const RULES: &[Rule] = &[
     Rule::MustNotReach("tc-engine", "tc-modparser"),
     Rule::MustNotReach("tc-item", "tc-modparser"),
     Rule::OnlyUsedBy("tc-modparser", &["tc-wasm", "tc-cli", "tc-crosscheck"]),
-    Rule::OnlyUsedBy("tc-luapat", &["tc-modparser"]),
+    Rule::OnlyUsedBy("tc-luapat", &["tc-modparser", "tc-crosscheck"]),
     Rule::MustNotReach("tc-moddb", "tc-engine"),
     Rule::MustNotReach("tc-data", "tc-engine"),
     Rule::MustNotReach("tc-build", "tc-engine"),
