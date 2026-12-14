@@ -1,6 +1,6 @@
 //! Every fixture of every `M1-*` fixture slice through `tc_wasm::calculate`, on native and on
 //! `wasm32` (Node): the output JavaScript receives must match the golden on each of the slice's
-//! keys, byte for byte, with no diagnostic but the pruned nodes PoB also drops. Both targets passing the same assertions is the
+//! keys, byte for byte, with no diagnostic but the expected ones. Both targets passing the same assertions is the
 //! native-and-WASM equality of PLAN M1-23 (design note 0005 §5).
 
 // Tests may unwrap and panic (docs/standards/rust.md); clippy does not see helpers, or
@@ -24,27 +24,86 @@ use common::{DATA, REPO, build_xml, list, text};
 
 const SLICES: &str = "tests/crosscheck/fixtures-inventory/slices";
 
-/// The fixtures whose load prunes saved nodes, with the one diagnostic that reports them, which
-/// `crates/crosscheck/tests/setup_mods.rs` checks against the goldens. Every other fixture has
-/// no diagnostic.
-const PRUNED: [(&str, &str); 5] = [
-    ("tree-orphan-notable-warrior-l50", "[55,110]"),
-    ("tree-orphan-witch-l50", "[38646]"),
-    ("tree-unlock-constraint-witch-l50", "[49356,42078]"),
-    ("tree-weapon-set-orphan-witch-l50", "[30346]"),
-    ("tree-weapon-set-second-prune-witch-l50", "[60685,2254]"),
+/// A diagnostic a fixture must have, with the setup stage that reports it.
+#[derive(Clone, Copy)]
+enum Expected {
+    /// The pruned nodes, which `crates/crosscheck/tests/setup_mods.rs` checks against the
+    /// goldens.
+    Pruned(&'static str),
+    /// An unsupported mechanic.
+    Unsupported(&'static str, &'static str),
+}
+
+impl Expected {
+    /// The diagnostic as `calculation_json` writes it.
+    fn json(self) -> String {
+        let (stage, fields) = match self {
+            Self::Pruned(nodes) => ("tree", format!(r#""kind":"PrunedNodes","nodes":{nodes}"#)),
+            Self::Unsupported(stage, mechanic) => (
+                stage,
+                format!(r#""kind":"Unsupported","mechanic":"{mechanic}""#),
+            ),
+        };
+        format!(r#"{{{fields},"invocation":"setup.{stage}|player|-|-|main|1"}}"#)
+    }
+}
+
+/// The diagnostics of each fixture that has any, in order: the nodes its load prunes, and the
+/// mechanics a granted skill reports. Every other fixture has no diagnostic.
+const DIAGNOSTICS: [(&str, &[Expected]); 9] = [
+    (
+        "tree-orphan-notable-warrior-l50",
+        &[Expected::Pruned("[55,110]")],
+    ),
+    ("tree-orphan-witch-l50", &[Expected::Pruned("[38646]")]),
+    (
+        "tree-unlock-constraint-witch-l50",
+        &[Expected::Pruned("[49356,42078]")],
+    ),
+    (
+        "tree-weapon-set-orphan-witch-l50",
+        &[Expected::Pruned("[30346]")],
+    ),
+    (
+        "tree-weapon-set-second-prune-witch-l50",
+        &[Expected::Pruned("[60685,2254]")],
+    ),
+    (
+        "tree-variant-conflict-duelist-l50",
+        &[Expected::Pruned("[9029,52449]")],
+    ),
+    (
+        "tree-variant-inferred-duelist-l50",
+        &[Expected::Unsupported("tree", "tree.granted_skills")],
+    ),
+    (
+        "tree-variant-option-stats-mercenary-l50",
+        &[
+            Expected::Unsupported("character", "skills"),
+            Expected::Unsupported("tree", "tree.granted_skills"),
+        ],
+    ),
+    (
+        "tree-variant-override-hides-duelist-l50",
+        &[
+            Expected::Unsupported("character", "skills"),
+            Expected::Pruned("[52449]"),
+            Expected::Unsupported("tree", "tree.granted_skills"),
+        ],
+    ),
 ];
 
 /// The diagnostics fixture `id` must have, as `calculation_json` writes them.
 fn diagnostics(id: &str) -> String {
-    PRUNED.iter().find(|(fixture, _)| *fixture == id).map_or_else(
-        || "[]".to_owned(),
-        |(_, nodes)| {
-            format!(
-                r#"[{{"kind":"PrunedNodes","nodes":{nodes},"invocation":"setup.tree|player|-|-|main|1"}}]"#
-            )
-        },
-    )
+    let expected = DIAGNOSTICS
+        .iter()
+        .find(|(fixture, _)| *fixture == id)
+        .map_or(&[][..], |(_, expected)| expected);
+    let json: Vec<String> = expected
+        .iter()
+        .map(|diagnostic| diagnostic.json())
+        .collect();
+    format!("[{}]", json.join(","))
 }
 
 /// A fixture slice's name, fixtures and assertions, every present key compared exactly.
