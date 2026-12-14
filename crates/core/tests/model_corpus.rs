@@ -22,6 +22,10 @@ fn label(kind: &TagKind) -> String {
         TagKind::PerStat(_) => "PerStat",
         TagKind::PercentStat(_) => "PercentStat",
         TagKind::StatThreshold(_) => "StatThreshold",
+        TagKind::SkillType(_) => "SkillType",
+        TagKind::SkillName(_) => "SkillName",
+        TagKind::SkillId(_) => "SkillId",
+        TagKind::BaseFlag(_) => "BaseFlag",
         TagKind::Unknown(raw) => match &raw.reason {
             Fallback::UnrecognisedType => "UnrecognisedType",
             Fallback::Deferred => "Deferred",
@@ -71,6 +75,10 @@ fn corpus_round_trips_byte_for_byte() {
         "PerStat",
         "PercentStat",
         "StatThreshold",
+        "SkillType",
+        "SkillName",
+        "SkillId",
+        "BaseFlag",
     ];
     for kind in typed {
         assert!(seen.contains(kind), "the corpus covers typed {kind}");
