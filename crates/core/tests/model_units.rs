@@ -8,12 +8,13 @@ use std::collections::BTreeMap;
 use bitflags::Flags;
 use tc_core::canon::{CanonKey, CanonValue, IntKey};
 use tc_core::model::{
-    ActorConditionTag, ActorLink, Amount, AnyOfTag, BaseFlagTag, ConditionTag, Fallback,
-    GlobalLimit, KeywordFlagAndTag, KeywordFlags, Limit, LimitMode, LuaTable, ModFlagOrTag,
-    ModFlags, ModKind, ModName, ModValue, Modifier, MultiplierTag, MultiplierThresholdTag,
-    NameMatch, Number, Numeral, OneOrList, OutputName, PerStatTag, PercentStatTag, SkillIdTag,
-    SkillNameTag, SkillTypeId, SkillTypeTag, Source, StatAmount, StatId, StatThresholdTag,
-    TableKey, TagKind, VarId,
+    ActorConditionTag, ActorLink, Amount, AnyOfTag, BaseFlagTag, ConditionTag, DistanceRampTag,
+    Fallback, GlobalLimit, ItemConditionTag, ItemSearch, ItemSlots, KeywordFlagAndTag,
+    KeywordFlags, Limit, LimitMode, LimitTag, LuaTable, ModFlagOrTag, ModFlags, ModKind, ModName,
+    ModValue, Modifier, MultiplierTag, MultiplierThresholdTag, NameMatch, Number, Numeral,
+    OneOrList, OutputName, PerStatTag, PercentStatTag, RampPoint, SkillIdTag, SkillNameTag,
+    SkillTypeId, SkillTypeTag, SocketedInTag, Sockets, Source, StatAmount, StatId,
+    StatThresholdTag, TableKey, TagKind, VarId,
 };
 use tc_core::{Error, ModProblem, ModSource, ParseResult, RequestBudget};
 
@@ -908,4 +909,113 @@ fn flag_tag_payloads_hold_each_field() {
         flags: KeywordFlags::from_bits_retain(1 << 53),
     };
     assert_eq!(kind, TagKind::KeywordFlagAnd(want));
+}
+
+#[test]
+fn scaling_tag_payloads_hold_each_field() {
+    let kind = tag_kind(vec![
+        ("type", text("Limit")),
+        ("limit", num(90.0)),
+        ("neg", ON),
+    ]);
+    let want = LimitTag {
+        amount: Amount::Value(90.0.into()),
+        neg: true,
+    };
+    assert_eq!(kind, TagKind::Limit(want));
+    let kind = tag_kind(vec![("type", text("Limit")), ("limitVar", text("L"))]);
+    let want = LimitTag {
+        amount: Amount::Var(VarId::from_pob("L")),
+        neg: false,
+    };
+    assert_eq!(kind, TagKind::Limit(want));
+
+    let point =
+        |distance: f64, multiplier: f64| CanonValue::Array(vec![num(distance), num(multiplier)]);
+    let ramp = CanonValue::Array(vec![point(35.0, 0.2), point(70.0, 0.0)]);
+    let kind = tag_kind(vec![("type", text("DistanceRamp")), ("ramp", ramp)]);
+    let want = DistanceRampTag {
+        ramp: vec![
+            RampPoint {
+                distance: 35.0,
+                multiplier: 0.2,
+            },
+            RampPoint {
+                distance: 70.0,
+                multiplier: 0.0,
+            },
+        ],
+    };
+    assert_eq!(kind, TagKind::DistanceRamp(want));
+}
+
+#[test]
+fn socketed_in_payloads_hold_each_field() {
+    let kind = tag_kind(vec![
+        ("type", text("SocketedIn")),
+        ("slotName", text("{SlotName}")),
+        ("slotType", text("Weapon")),
+        ("keyword", text("strength")),
+        ("socketColor", text("R")),
+        ("sockets", CanonValue::Array(vec![num(1.0), num(2.0)])),
+        ("neg", ON),
+    ]);
+    let want = SocketedInTag {
+        slot_name: Some("{SlotName}".into()),
+        slot_type: Some("Weapon".into()),
+        keyword: Some("strength".into()),
+        socket_color: Some("R".into()),
+        sockets: Some(Sockets::Numbered(vec![1, 2])),
+        neg: true,
+    };
+    assert_eq!(kind, TagKind::SocketedIn(Box::new(want)));
+
+    for (value, want) in [(text("all"), Sockets::All), (num(3.0), Sockets::Fewer(3.0))] {
+        let kind = tag_kind(vec![("type", text("SocketedIn")), ("sockets", value)]);
+        let TagKind::SocketedIn(payload) = kind else {
+            panic!("not a typed socketed-in tag: {kind:?}");
+        };
+        assert_eq!(payload.sockets, Some(want));
+    }
+}
+
+#[test]
+fn item_condition_payloads_hold_each_field() {
+    let kind = tag_kind(vec![
+        ("type", text("ItemCondition")),
+        ("itemSlot", text("{SlotName}")),
+        ("allSlots", ON),
+        ("searchCond", text("chaos")),
+        ("excludeSelf", ON),
+        ("rarityCond", text("UNIQUE")),
+        ("corruptedCond", ON),
+        ("neg", ON),
+    ]);
+    let want = ItemConditionTag {
+        item_slot: "{SlotName}".into(),
+        slots: ItemSlots::All,
+        search: Some(ItemSearch {
+            text: "chaos".into(),
+            exclude_self: true,
+        }),
+        rarity: Some("UNIQUE".into()),
+        corrupted: true,
+        neg: true,
+    };
+    assert_eq!(kind, TagKind::ItemCondition(Box::new(want)));
+
+    let kind = tag_kind(vec![
+        ("type", text("ItemCondition")),
+        ("itemSlot", text("Ring")),
+        ("bothSlots", ON),
+    ]);
+    let want = ItemConditionTag {
+        item_slot: "Ring".into(),
+        slots: ItemSlots::Both,
+        search: None,
+        rarity: None,
+        corrupted: false,
+        neg: false,
+    };
+    assert_eq!(kind, TagKind::ItemCondition(Box::new(want)));
 }

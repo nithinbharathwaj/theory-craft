@@ -19,11 +19,12 @@ pub use mod_name::{ModName, OutputName, StatId, VarId};
 pub use modifier::{ModKind, Modifier};
 pub use source::Source;
 pub use tag::{
-    ActorConditionTag, ActorLink, Amount, AnyOfTag, BaseFlagTag, ConditionTag, Fallback,
-    GlobalLimit, KeywordFlagAndTag, Limit, LimitMode, ModFlagOrTag, MultiplierTag,
-    MultiplierThresholdTag, NameMatch, Number, Numeral, OneOrList, PerStatTag, PercentStatTag,
-    RawTag, SkillIdTag, SkillNameTag, SkillTypeId, SkillTypeTag, StatAmount, StatSet,
-    StatThresholdTag, Tag, TagKind, VarSet,
+    ActorConditionTag, ActorLink, Amount, AnyOfTag, BaseFlagTag, ConditionTag, DistanceRampTag,
+    Fallback, GlobalLimit, ItemConditionTag, ItemSearch, ItemSlots, KeywordFlagAndTag, Limit,
+    LimitMode, LimitTag, ModFlagOrTag, MultiplierTag, MultiplierThresholdTag, NameMatch, Number,
+    Numeral, OneOrList, PerStatTag, PercentStatTag, RampPoint, RawTag, SkillIdTag, SkillNameTag,
+    SkillTypeId, SkillTypeTag, SocketedInTag, Sockets, StatAmount, StatSet, StatThresholdTag, Tag,
+    TagKind, VarSet,
 };
 pub use value::{FnRef, LuaTable, ModValue, TableKey};
 
