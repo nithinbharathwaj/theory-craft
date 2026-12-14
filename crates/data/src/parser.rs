@@ -11,6 +11,7 @@ use fragment::only_fields;
 
 use serde::{Deserialize, Serialize};
 use tc_core::canon::CanonValue;
+use tc_core::model::Modifier;
 use tc_core::{Error as CoreError, ModProblem};
 
 use crate::error::{Error, RecordProblem};
@@ -144,13 +145,23 @@ impl PatternList {
         Self::ALL.into_iter().find(|list| list.pob_name() == name)
     }
 
-    /// Checks that the value of an entry of this table, unless a function, decodes into the
-    /// table's type. A special entry may hold a mod with gapped tags, which PoB's
-    /// `mod(name, type, value, nil, tag)` builds and the model cannot hold (design note 0007
-    /// §4.6: the parser answers no result for it).
+    /// Whether an entry of this table may be a function: those of the special, mod tag and
+    /// pre-flag tables (a jewel function entry holds one in its `func` field).
+    fn may_be_function(self) -> bool {
+        matches!(self, Self::Special | Self::ModTag | Self::PreFlag)
+    }
+
+    /// Checks that the value of an entry of this table decodes into the table's type, or is a
+    /// function where the table may hold one. A special entry may hold mods with gapped tags,
+    /// which PoB's `mod(name, type, value, nil, tag)` builds and the model cannot hold (design
+    /// note 0007 §4.6: the parser answers no result for it); its other mods must decode.
     fn check_static(self, value: &At<'_>) -> Result<(), Problem> {
         if let CanonValue::Function { .. } = value.value() {
-            return Ok(());
+            return if self.may_be_function() {
+                Ok(())
+            } else {
+                value.fail(RecordProblem::WrongType)
+            };
         }
         match self {
             Self::Form => Form::decode(value).map(drop),
@@ -164,17 +175,7 @@ impl PatternList {
                 Fragment::decode(value).map(drop)
             }
             Self::Flag => FlagType::decode(value).map(drop),
-            Self::Special => match value.list(At::modifier) {
-                Err(Problem {
-                    problem:
-                        RecordProblem::Mod(CoreError::InvalidMod {
-                            problem: ModProblem::GappedTags,
-                            ..
-                        }),
-                    ..
-                }) => Ok(()),
-                result => result.map(drop),
-            },
+            Self::Special => special_mods(value).map(drop),
             Self::DamageType | Self::StatusEffect | Self::Suffix => value.str().map(drop),
             Self::Unsupported => value.bool().map(drop),
             Self::JewelFunc => {
@@ -188,6 +189,27 @@ impl PatternList {
             }
         }
     }
+}
+
+/// The mods of the special entry `value`, unless one has gapped tags; checks that every mod
+/// decodes or has gapped tags.
+fn special_mods(value: &At<'_>) -> Result<Option<Box<[Modifier]>>, Problem> {
+    let (mut mods, mut gapped) = (Vec::new(), false);
+    for item in value.items()? {
+        match item.modifier() {
+            Ok(modifier) => mods.push(modifier),
+            Err(Problem {
+                problem:
+                    RecordProblem::Mod(CoreError::InvalidMod {
+                        problem: ModProblem::GappedTags,
+                        ..
+                    }),
+                ..
+            }) => gapped = true,
+            Err(problem) => return Err(problem),
+        }
+    }
+    Ok((!gapped).then(|| mods.into_boxed_slice()))
 }
 
 /// Checks that the static value of every entry of the parser patterns file listed in
@@ -239,7 +261,8 @@ mod tests {
     #[test]
     fn check_static_decodes_each_table_into_its_type_and_skips_functions() {
         use PatternList::{
-            DamageType, Flag, Form, JewelFunc, ModFlag, ModName, Special, Unsupported,
+            DamageType, Flag, Form, JewelFunc, ModFlag, ModName, ModTag, PreFlag, Special,
+            Unsupported,
         };
         let check = |list: PatternList, text: &str| {
             let value = tc_core::canon::decode(text.as_bytes()).unwrap();
@@ -254,6 +277,8 @@ mod tests {
             (Flag, r#""Condition:Onslaught""#.to_owned()),
             (Special, r#"{"$t":"empty"}"#.to_owned()),
             (Special, FUNC.to_owned()),
+            (ModTag, FUNC.to_owned()),
+            (PreFlag, FUNC.to_owned()),
             (
                 Special,
                 r##"[{"#2":{"type":"Condition","var":"X"},"flags":0,"keywordFlags":0,"name":"A","type":"BASE","value":1}]"##.to_owned(),
@@ -279,6 +304,13 @@ mod tests {
             ),
             (DamageType, "1".to_owned(), " wrong value type"),
             (Unsupported, r#""yes""#.to_owned(), " wrong value type"),
+            (DamageType, FUNC.to_owned(), " wrong value type"),
+            (ModFlag, FUNC.to_owned(), " wrong value type"),
+            (
+                Special,
+                r##"[{"#2":{"type":"Condition","var":"X"},"flags":0,"keywordFlags":0,"name":"A","type":"BASE","value":1},{"name":"Life"}]"##.to_owned(),
+                "/#2 invalid mod",
+            ),
             (
                 JewelFunc,
                 r#"{"func":1,"type":"Other"}"#.to_owned(),

@@ -326,6 +326,60 @@ fn check_markers_in(
     Ok(sites)
 }
 
+/// Adds the marker of each function upvalue of the function record `record`, at line `line`:
+/// keyed `local:<name>` for a helper the closures share, which many records may name, or
+/// `<record key>/upvalue:<name>` for a closure of this record's own.
+fn check_upvalue_markers(
+    line: usize,
+    record: &CanonValue,
+    markers: &mut BTreeMap<String, Marker>,
+) -> Result<(), Error> {
+    let fail = |kind| problem(FUNCTIONS, line, kind);
+    let field = |value: &'_ CanonValue, name: &str| match value {
+        CanonValue::Object(fields) => fields.get(&CanonKey::Str(name.to_owned())).cloned(),
+        _ => None,
+    };
+    let Some(CanonValue::Str(owner)) = field(record, "key") else {
+        return Err(fail(ParserProblem::Shape));
+    };
+    let upvalues = match field(record, "upvalues") {
+        Some(CanonValue::Array(upvalues)) => upvalues,
+        Some(CanonValue::Empty) => Vec::new(),
+        _ => return Err(fail(ParserProblem::Shape)),
+    };
+    for upvalue in &upvalues {
+        let (Some(CanonValue::Str(name)), Some(CanonValue::Function { site, key })) =
+            (field(upvalue, "name"), field(upvalue, "value"))
+        else {
+            continue;
+        };
+        let segment = |text: String| TypedPath::default().join(&CanonKey::Str(text));
+        let helper = format!("local:{}", &segment(name.clone()).as_str()[1..]);
+        let own = format!("{owner}{}", segment(format!("upvalue:{name}")));
+        let marker = Marker {
+            site: site.clone(),
+            path: at(FUNCTIONS),
+            line,
+        };
+        if key == helper {
+            if markers.get(&key).is_some_and(|known| known.site != site) {
+                return Err(fail(ParserProblem::NoMarker));
+            }
+            markers.entry(key).or_insert(marker);
+        } else if key == own {
+            if markers.insert(key, marker).is_some() {
+                return Err(Error::DuplicateFunction {
+                    path: at(FUNCTIONS),
+                    line,
+                });
+            }
+        } else {
+            return Err(fail(ParserProblem::FunctionKey));
+        }
+    }
+    Ok(())
+}
+
 /// Appends the typed path, site and key of every function marker in `value`, at `place`.
 fn collect<'a>(
     value: &'a CanonValue,
@@ -350,13 +404,16 @@ fn collect<'a>(
     }
 }
 
-/// Checks that the function records ascend by key and match the markers one to one, and adds
-/// them to `functions`.
+/// Checks that the function records ascend by key and match the markers one to one, the markers
+/// of their function upvalues included, and adds them to `functions`.
 fn add_functions(
     lines: &[(&[u8], CanonValue)],
     mut markers: BTreeMap<String, Marker>,
     functions: &mut Functions,
 ) -> Result<(), Error> {
+    for (line, (_, record)) in (1..).zip(lines) {
+        check_upvalue_markers(line, record, &mut markers)?;
+    }
     let mut last: Option<String> = None;
     for (line, (text, record)) in (1..).zip(lines) {
         let fail = |kind| problem(FUNCTIONS, line, kind);
