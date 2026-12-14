@@ -113,6 +113,15 @@ cargo xtask crosscheck run --kind l0-moddb
 cargo xtask crosscheck run --kind l0-moddb --target wasm32
 ```
 
+When touching `crates/luapat` or the L0 luapat runner, also replay the luapat corpus (native only;
+every record must pass), run the crate's tests on WASM, and fuzz the matcher (nightly Rust):
+
+```sh
+cargo xtask harness run gen_luapat && cargo xtask crosscheck run --kind l0-luapat
+cargo test -p tc-luapat --target wasm32-unknown-unknown
+cargo fuzz run luapat_find   # from fuzz/
+```
+
 When touching `crates/wasm` or anything it builds on, also run its tests in Node and check the
 module's size budget (needs `wasm-bindgen-test-runner` at the `wasm-bindgen` version in
 `Cargo.lock`, and Node):

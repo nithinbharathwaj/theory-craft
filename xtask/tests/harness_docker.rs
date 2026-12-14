@@ -49,13 +49,21 @@ fn repo_root() -> Result<PathBuf> {
 /// Held by the tests that write `.cache/harness/dump_data`, which share that directory.
 static DUMP_DATA: Mutex<()> = Mutex::new(());
 
-const DUMP_FILES: [&str; 8] = [
+const DUMP_FILES: [&str; 16] = [
     "constants.json",
     "enums.json",
     "classes.json",
     "high_precision_mods.json",
     "tree.json",
     "nodes/part-000.jsonl",
+    "bases.jsonl",
+    "uniques.jsonl",
+    "rares.jsonl",
+    "item_mods.jsonl",
+    "runes.jsonl",
+    "skills.jsonl",
+    "gems.jsonl",
+    "skill_stat_map.jsonl",
     "config_defaults.json",
     "manifest.json",
 ];
@@ -291,6 +299,24 @@ fn dump_data_has_every_node_and_class() -> Result<()> {
     ];
     assert_eq!(names, expected);
     assert_eq!(manifest["counts"]["classes"], expected.len());
+    let items = [
+        ("bases", 1910),
+        ("uniques", 443),
+        ("rares", 118),
+        ("item_mods", 10515),
+        ("runes", 318),
+        ("skills", 1842),
+        ("gems", 1244),
+        ("skill_stat_map", 1015),
+    ];
+    for (name, count) in items {
+        assert_eq!(manifest["counts"][name], count, "{name}");
+        let lines = fs::read_to_string(dir.join(format!("{name}.jsonl")))?;
+        assert_eq!(lines.lines().count(), count, "{name}");
+    }
+    let skills = fs::read_to_string(dir.join("skills.jsonl"))?;
+    assert_eq!(skills.matches(r#"{"$fn":"#).count(), 15);
+    assert_eq!(manifest["counts"]["functions"], 15);
 
     emitted("dump_data", &[], &DUMP_FILES)?;
     assert!(
@@ -869,6 +895,61 @@ fn repro_passes(names: &[&str]) -> Result<()> {
     let manifest = fs::read_to_string(root.join("harness/producers.toml"))?;
     let names: Vec<String> = names.iter().map(|name| (*name).to_owned()).collect();
     let report = compare(&root, &manifest, &names, 3)?;
+    assert!(report.differences.is_empty(), "{:?}", report.differences);
+    Ok(())
+}
+
+/// PLAN M2-02 at the pin: the luapat corpus samples every pattern list parseMod searches, has
+/// hand-picked and random cases, reaches the depth limit and every other matcher error, and
+/// reproduces over three fresh containers.
+#[test]
+#[ignore = "needs Docker and `cargo xtask pob fetch`; takes about 3 minutes"]
+fn gen_luapat_covers_every_pattern_list_and_error_and_reproduces() -> Result<()> {
+    let dir = emitted("gen_luapat", &[], &["luapat.jsonl", "summary.json"])?;
+    let summary: Value = serde_json::from_str(&fs::read_to_string(dir.join("summary.json"))?)?;
+    for source in [
+        "jewelFuncList",
+        "specialModList",
+        "preFlagList",
+        "preSkillNameList",
+        "formList",
+        "modTagList",
+        "skillNameList",
+        "flagTypes",
+        "penTypes",
+        "modNameList",
+        "baseCostTypes",
+        "costTypes",
+        "modFlagList",
+        "suffixTypes",
+        "targeted",
+        "random",
+    ] {
+        let tally = &summary["sources"][source];
+        assert!(tally["match"].as_u64() > Some(0), "{source}: {tally}");
+        assert!(tally["miss"].as_u64() > Some(0), "{source}: {tally}");
+    }
+    let errors = summary["errors"].as_object().context("no errors")?;
+    assert_eq!(errors.len(), 9, "{errors:?}");
+    assert!(errors.contains_key("pattern too complex"), "{errors:?}");
+    let mut last = String::new();
+    for line in fs::read_to_string(dir.join("luapat.jsonl"))?.lines() {
+        let record: Value = serde_json::from_str(line)?;
+        let id = record["id"].as_str().context("no id")?.to_owned();
+        assert!(id > last, "{id} after {last}");
+        assert!(
+            record["init"].is_i64() && record["plain"].is_boolean(),
+            "{record}"
+        );
+        assert!(
+            record["pattern"].is_string() && record["subject"].is_string(),
+            "{record}"
+        );
+        last = id;
+    }
+    let root = repo_root()?;
+    let manifest = fs::read_to_string(root.join("harness/producers.toml"))?;
+    let report = compare(&root, &manifest, &["gen_luapat".to_owned()], 3)?;
     assert!(report.differences.is_empty(), "{:?}", report.differences);
     Ok(())
 }
