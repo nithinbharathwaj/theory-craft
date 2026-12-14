@@ -277,10 +277,40 @@ for _, name in ipairs(sorted_keys(names)) do
 	end
 end
 
+-- PoB fills data.gemForBaseName in pairs() order over data.gems (Data.lua setupGem), so a name
+-- two gems share maps to either, varying between processes (crosscheck.md §15). ModParser.lua
+-- reads it only at `<skill name> support` (extraSupport), so the dump keeps those names, and
+-- asserts that no two gems claim one by setupGem's rule, unique triggered gems included: a
+-- support's name and " Support" (Barrage excepted), another gem's name, or its base type name.
+local function support_names(map)
+	local claims = {}
+	for id, gem in next, data.gems do
+		local base = gem.name
+		if data.skills[gem.grantedEffectId].support and gem.grantedEffectId ~= "SupportBarrage" then
+			base = base .. " Support"
+		end
+		for _, name in ipairs({ base, gem.baseTypeName }) do
+			local key = name:lower()
+			claims[key] = claims[key] or {}
+			claims[key][id] = true
+		end
+	end
+	local kept = {}
+	for name, id in next, map do
+		if name:match(" support$") then
+			assert(next(claims[name]) == id and next(claims[name], id) == nil,
+				"dump_parser: two gems claim gemForBaseName[" .. name .. "]")
+			kept[name] = id
+		end
+	end
+	return kept
+end
+
 local globals = {}
 for _, field in ipairs(sorted_keys(reads)) do
 	if reads[field] == "dumped" then
-		globals[field] = gem_map(data[field]) or plain(data[field], "data:" .. canon.encode_key(field))
+		local value = field == "gemForBaseName" and support_names(data[field]) or data[field]
+		globals[field] = gem_map(value) or plain(value, "data:" .. canon.encode_key(field))
 	end
 end
 

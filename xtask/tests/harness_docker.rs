@@ -402,12 +402,10 @@ fn dump_parser_has_every_pattern_table() -> Result<()> {
         .collect();
     assert_eq!(dumped, ["gemForBaseName", "nonDamagingAilmentTypeList"]);
 
+    let first = PARSER_FILES.map(read);
     emitted("dump_parser", &[], &PARSER_FILES)?;
-    for (name, before) in [
-        ("patterns.jsonl", &patterns),
-        ("functions.jsonl", &functions),
-    ] {
-        assert!(&read(name)? == before, "{name} differs between two runs");
+    for (name, before) in PARSER_FILES.into_iter().zip(first) {
+        assert!(read(name)? == before?, "{name} differs between two runs");
     }
     Ok(())
 }
