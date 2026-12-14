@@ -4,7 +4,8 @@
 use std::borrow::Cow;
 
 use tc_core::model::{
-    KeywordFlags, ModFlags, ModKind, ModName, ModValue, Modifier, OneOrList, Tag,
+    ActorLink, KeywordFlags, LuaTable, ModFlags, ModKind, ModName, ModValue, Modifier, OneOrList,
+    TableKey, Tag, TagKind,
 };
 use tc_core::{ParseResult, RequestBudget};
 use tc_data::{Fragment, Misc, TagSpec};
@@ -61,20 +62,6 @@ impl<'f> Merged<'f> {
         }
         merged
     }
-
-    /// Whether a `misc` wrapper applies (`addToAura`, `newAura`, `addToMinion`, `addToSkill`,
-    /// `applyToEnemy`).
-    fn wraps(&self) -> bool {
-        let misc = &self.misc;
-        [
-            misc.add_to_aura,
-            misc.new_aura,
-            misc.add_to_minion,
-            misc.apply_to_enemy,
-        ]
-        .contains(&Some(true))
-            || misc.add_to_skill.is_some()
-    }
 }
 
 fn overlay(misc: &mut Misc, over: &Misc) {
@@ -118,9 +105,6 @@ pub(crate) fn assemble(
         OneOrList::One(name) => std::slice::from_ref(name),
         OneOrList::List(names) => names,
     };
-    if !names.is_empty() && merged.wraps() {
-        return Err(Stop::Unanswered);
-    }
     let suffix = (formed.suffix)
         .or(merged.misc.mod_suffix.as_deref())
         .unwrap_or_default();
@@ -138,10 +122,112 @@ pub(crate) fn assemble(
         budget.reserve_bytes(mod_bytes(&modifier))?;
         mods.push(modifier);
     }
+    if !mods.is_empty() {
+        mods = wrap(&merged.misc, mods)?;
+        for modifier in &mods {
+            budget.reserve_bytes(mod_bytes(modifier))?;
+        }
+    }
     Ok(ParseResult {
         mods: Some(mods),
         extra: final_extra(&scanned.line, budget)?,
     })
+}
+
+/// PoB's special handling of `misc`: the first wrapper that applies wraps every mod in a LIST
+/// mod holding it as `value.mod`.
+fn wrap(misc: &Misc, mods: Vec<Modifier>) -> Result<Vec<Modifier>, Stop> {
+    let truthy = |flag: Option<bool>| flag == Some(true);
+    if truthy(misc.add_to_aura) {
+        if truthy(misc.only_add_to_banners) {
+            return Err(Stop::Unanswered);
+        }
+        mods.into_iter()
+            .map(|effect| wrapper("ExtraAuraEffect", nested(effect), Vec::new()))
+            .collect()
+    } else if truthy(misc.new_aura) {
+        mods.into_iter()
+            .map(|mut effect| {
+                let tags = std::mem::take(&mut effect.tags).into_vec();
+                let mut table = nested(effect);
+                if let Some(only) = misc.new_aura_only_allies {
+                    let key = TableKey::Str("onlyAllies".into());
+                    table
+                        .insert(key, ModValue::Bool(only))
+                        .map_err(|_| Stop::Unanswered)?;
+                }
+                wrapper("ExtraAura", table, tags)
+            })
+            .collect()
+    } else if truthy(misc.add_to_minion) {
+        let minion = misc.player_tag.iter().chain(&misc.add_to_minion_tag);
+        let tags: Vec<Tag> = minion.chain(player_list(misc)).cloned().collect();
+        mods.into_iter()
+            .map(|effect| wrapper("MinionModifier", nested(effect), tags.clone()))
+            .collect()
+    } else if let Some(skill) = &misc.add_to_skill {
+        mods.into_iter()
+            .map(|effect| wrapper("ExtraSkillMod", nested(effect), vec![skill.clone()]))
+            .collect()
+    } else if truthy(misc.apply_to_enemy) {
+        let tags: Vec<Tag> = misc
+            .player_tag
+            .iter()
+            .chain(player_list(misc))
+            .cloned()
+            .collect();
+        mods.into_iter()
+            .map(|mut effect| {
+                if truthy(misc.actor_enemy)
+                    && let Some(first) = effect.tags.first_mut()
+                {
+                    against_enemy(first)?;
+                }
+                wrapper("EnemyModifier", nested(effect), tags.clone())
+            })
+            .collect()
+    } else {
+        Ok(mods)
+    }
+}
+
+fn player_list(misc: &Misc) -> &[Tag] {
+    misc.player_tag_list.as_deref().unwrap_or_default()
+}
+
+/// `{ mod = effect }`.
+fn nested(effect: Modifier) -> LuaTable {
+    let mut table = LuaTable::new();
+    table.set_nested_mod(Some(effect));
+    table
+}
+
+/// `mod(name, "LIST", table, unpack(tags))`.
+fn wrapper(name: &str, table: LuaTable, tags: Vec<Tag>) -> Result<Modifier, Stop> {
+    Ok(Modifier {
+        name: ModName::from_pob(name),
+        kind: ModKind::List,
+        value: ModValue::Table(table),
+        flags: ModFlags::empty(),
+        keyword_flags: KeywordFlags::empty(),
+        source: None,
+        tags: tags.into(),
+    })
+}
+
+/// `newMod[1]["actor"] = "enemy"`; a tag type the model holds no actor for is unanswered.
+fn against_enemy(tag: &mut Tag) -> Result<(), Stop> {
+    let actor = match &mut tag.kind {
+        TagKind::Condition(condition) => &mut condition.actor,
+        TagKind::ActorCondition(condition) => &mut condition.actor,
+        TagKind::Multiplier(multiplier) => &mut multiplier.actor,
+        TagKind::MultiplierThreshold(threshold) => &mut threshold.actor,
+        TagKind::PerStat(per_stat) => &mut per_stat.actor,
+        TagKind::PercentStat(percent) => &mut percent.actor,
+        _ => return Err(Stop::Unanswered),
+    };
+    *actor = Some(ActorLink::Enemy);
+    Ok(())
 }
 
 /// `name .. suffix`, interned with the budget when the suffix is not empty.
@@ -187,6 +273,7 @@ mod tests {
     use tc_luapat::Search;
 
     use super::*;
+    use crate::Rules;
     use crate::testing::{answer, list_mod, parse, rules, table};
 
     fn tag(var: &str) -> Tag {
@@ -270,21 +357,109 @@ mod tests {
         );
     }
 
-    #[test]
-    fn assemble_wrapper_is_unanswered_unless_a_later_false_or_no_mod() {
+    /// Rules whose pre-flag `^w ` sets `misc` and whose tag ` not` clears `addToMinion`.
+    fn wrapping(misc: Misc) -> Rules {
         let mut rules = rules();
-        let pre = tagged(TagSpec::None, minion(true));
-        rules.pre_flags = table(vec![("^minions ", Entry::Static(pre))], Search::Pattern);
+        let pre = tagged(TagSpec::One(tag("A")), misc);
+        rules.pre_flags = table(vec![("^w ", Entry::Static(pre))], Search::Pattern);
         let not = tagged(TagSpec::None, minion(false));
         rules.mod_tags = table(vec![(" not", Entry::Static(not))], Search::Pattern);
         let none = names(&[], Fragment::default());
         rules.mod_names = table(vec![("damage", name_one()), ("zero", none)], Search::Plain);
-        assert_eq!(parse(&rules, "Minions 10% increased Damage"), None);
-        let answered = answer(Some(vec![inc("Damage", &[])]), None);
-        assert_eq!(parse(&rules, "Minions 10% increased Damage not"), answered);
+        rules
+    }
+
+    fn wrapped(name: &str, table: LuaTable, tags: &[Tag]) -> Option<ParseResult> {
+        let mut modifier = list_mod(name, ModKind::List, ModValue::Table(table));
+        modifier.tags = tags.into();
+        answer(Some(vec![modifier]), None)
+    }
+
+    fn effect(tags: &[Tag]) -> LuaTable {
+        nested(inc("Damage", tags))
+    }
+
+    #[test]
+    fn assemble_wraps_by_the_first_misc_wrapper_that_applies() {
+        let line = "W 10% increased Damage";
+        let aura = Misc {
+            add_to_aura: Some(true),
+            add_to_minion: Some(true),
+            ..Misc::default()
+        };
+        let got = parse(&wrapping(aura.clone()), line);
+        assert_eq!(got, wrapped("ExtraAuraEffect", effect(&[tag("A")]), &[]));
+        let banners = Misc {
+            only_add_to_banners: Some(true),
+            ..aura
+        };
+        assert_eq!(parse(&wrapping(banners), line), None);
+        let new_aura = Misc {
+            new_aura: Some(true),
+            new_aura_only_allies: Some(false),
+            ..Misc::default()
+        };
+        let mut table = effect(&[]);
+        table
+            .insert(TableKey::Str("onlyAllies".into()), ModValue::Bool(false))
+            .unwrap();
         assert_eq!(
-            parse(&rules, "Minions 10% increased Zero"),
+            parse(&wrapping(new_aura), line),
+            wrapped("ExtraAura", table, &[tag("A")])
+        );
+        let minion = Misc {
+            player_tag: Some(tag("P")),
+            add_to_minion_tag: Some(tag("M")),
+            player_tag_list: Some(Box::from([tag("L")])),
+            ..minion(true)
+        };
+        let want = wrapped(
+            "MinionModifier",
+            effect(&[tag("A")]),
+            &[tag("P"), tag("M"), tag("L")],
+        );
+        assert_eq!(parse(&wrapping(minion.clone()), line), want);
+        assert_eq!(
+            parse(&wrapping(minion.clone()), "W 10% increased Damage not"),
+            answer(Some(vec![inc("Damage", &[tag("A")])]), None)
+        );
+        assert_eq!(
+            parse(&wrapping(minion), "W 10% increased Zero"),
             answer(Some(vec![]), None)
+        );
+        let skill = Misc {
+            add_to_skill: Some(tag("S")),
+            ..Misc::default()
+        };
+        assert_eq!(
+            parse(&wrapping(skill), line),
+            wrapped("ExtraSkillMod", effect(&[tag("A")]), &[tag("S")])
+        );
+    }
+
+    #[test]
+    fn assemble_apply_to_enemy_sets_the_enemy_actor_on_the_first_tag() {
+        let line = "W 10% increased Damage";
+        let enemy = Misc {
+            apply_to_enemy: Some(true),
+            actor_enemy: Some(true),
+            player_tag: Some(tag("P")),
+            ..Misc::default()
+        };
+        let mut against = tag("A");
+        against_enemy(&mut against).unwrap();
+        assert!(
+            matches!(&against.kind, TagKind::Condition(c) if c.actor == Some(ActorLink::Enemy))
+        );
+        let want = wrapped("EnemyModifier", effect(&[against]), &[tag("P")]);
+        assert_eq!(parse(&wrapping(enemy.clone()), line), want);
+        let plain = Misc {
+            actor_enemy: None,
+            ..enemy
+        };
+        assert_eq!(
+            parse(&wrapping(plain), line),
+            wrapped("EnemyModifier", effect(&[tag("A")]), &[tag("P")])
         );
     }
 
