@@ -133,10 +133,10 @@ pub(crate) fn assemble(
 ) -> Result<ParseResult, Stop> {
     let fragments = [
         formed.name_fragment.as_deref(),
-        scanned.pre_flag,
+        scanned.pre_flag.as_deref(),
         scanned.mod_flag.or(formed.default_mod_flag.as_ref()),
-        scanned.mod_tag,
-        scanned.mod_tag2,
+        scanned.mod_tag.as_deref(),
+        scanned.mod_tag2.as_deref(),
         scanned.skill,
         formed.extra_tags.as_ref(),
     ];
@@ -309,11 +309,12 @@ fn final_extra(line: &LineBuf, budget: &mut RequestBudget) -> Result<Option<Box<
 #[cfg(test)]
 mod tests {
     use tc_core::canon;
-    use tc_data::{Entry, NameEntry};
+    use tc_data::NameEntry;
     use tc_luapat::Search;
 
     use super::*;
     use crate::Rules;
+    use crate::handlers::Bound;
     use crate::testing::{answer, list_mod, parse, rules, table};
 
     fn tag(var: &str) -> Tag {
@@ -364,7 +365,7 @@ mod tests {
             flags: ModFlags::from_bits_retain(2),
             ..tagged(TagSpec::One(tag("A")), suffix("X"))
         };
-        rules.pre_flags = table(vec![("^hits ", Entry::Static(pre))], Search::Pattern);
+        rules.pre_flags = table(vec![("^hits ", Bound::Static(pre))], Search::Pattern);
         let axes = Fragment {
             flags: ModFlags::from_bits_retain(4),
             keyword_flags: KeywordFlags::from_bits_retain(8),
@@ -376,7 +377,7 @@ mod tests {
         rules.mod_flags = table(vec![("with axes", axes)], Search::Plain);
         let life = tagged(TagSpec::One(tag("D")), suffix("Y"));
         rules.mod_tags = table(
-            vec![(" on full life", Entry::Static(life))],
+            vec![(" on full life", Bound::Static(life))],
             Search::Pattern,
         );
         let damage = names(&["Damage"], tagged(TagSpec::One(tag("N")), Misc::default()));
@@ -401,9 +402,9 @@ mod tests {
     fn wrapping(misc: Misc) -> Rules {
         let mut rules = rules();
         let pre = tagged(TagSpec::One(tag("A")), misc);
-        rules.pre_flags = table(vec![("^w ", Entry::Static(pre))], Search::Pattern);
+        rules.pre_flags = table(vec![("^w ", Bound::Static(pre))], Search::Pattern);
         let not = tagged(TagSpec::None, minion(false));
-        rules.mod_tags = table(vec![(" not", Entry::Static(not))], Search::Pattern);
+        rules.mod_tags = table(vec![(" not", Bound::Static(not))], Search::Pattern);
         let none = names(&[], Fragment::default());
         rules.mod_names = table(vec![("damage", name_one()), ("zero", none)], Search::Plain);
         rules
@@ -511,7 +512,7 @@ mod tests {
     fn assemble_per_mod_tags_append_exactly_one_tag_to_their_mod() {
         let mut rules = rules();
         let per_mod = |tags: Vec<Box<[Tag]>>| {
-            Entry::Static(tagged(TagSpec::PerMod(tags.into()), Misc::default()))
+            Bound::Static(tagged(TagSpec::PerMod(tags.into()), Misc::default()))
         };
         let tags = vec![
             (" one", per_mod(vec![Box::from([tag("X")])])),

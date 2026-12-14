@@ -20,6 +20,12 @@ pub enum Error {
     /// The prefilter automaton could not search a line.
     #[error("search prefilter automaton")]
     PrefilterSearch(#[source] aho_corasick::MatchError),
+    /// Two handlers bind the same function of the parser tables.
+    #[error("two handlers bind {key}")]
+    DuplicateBinding {
+        /// The function's key.
+        key: Box<str>,
+    },
     /// The request budget ran out.
     #[error(transparent)]
     Budget(#[from] BudgetExceeded),

@@ -10,6 +10,7 @@ mod assemble;
 mod driver;
 mod error;
 mod forms;
+mod handlers;
 mod line;
 mod pipeline;
 mod scan;
@@ -25,6 +26,7 @@ use tc_luapat::Search;
 
 pub use error::Error;
 
+use crate::handlers::{BindingReport, Bound, FragmentHandler, Registry, SpecialHandler};
 use crate::table::CompiledTable;
 
 /// The parser tables `parseMod` reads, compiled for scanning.
@@ -32,11 +34,11 @@ use crate::table::CompiledTable;
 pub(crate) struct Rules {
     pub(crate) jewel_funcs: CompiledTable<()>,
     pub(crate) unsupported: BTreeSet<Box<[u8]>>,
-    pub(crate) specials: CompiledTable<Entry<Box<[Modifier]>>>,
-    pub(crate) pre_flags: CompiledTable<Entry<Fragment>>,
+    pub(crate) specials: CompiledTable<Bound<Box<[Modifier]>, dyn SpecialHandler>>,
+    pub(crate) pre_flags: CompiledTable<Bound<Fragment, dyn FragmentHandler>>,
     pub(crate) pre_skill_names: CompiledTable<Fragment>,
     pub(crate) forms: CompiledTable<Form>,
-    pub(crate) mod_tags: CompiledTable<Entry<Fragment>>,
+    pub(crate) mod_tags: CompiledTable<Bound<Fragment, dyn FragmentHandler>>,
     pub(crate) skill_names: CompiledTable<Fragment>,
     pub(crate) penetrations: CompiledTable<NameEntry>,
     pub(crate) base_costs: CompiledTable<NameEntry>,
@@ -49,15 +51,19 @@ pub(crate) struct Rules {
     pub(crate) degens: BTreeMap<Box<str>, NameEntry>,
     pub(crate) damage_types: BTreeMap<Box<str>, Box<str>>,
     pub(crate) status_effects: BTreeMap<Box<str>, Box<str>>,
+    /// The tables themselves, which handlers read.
+    pub(crate) tables: ParserTables,
 }
 
 impl Rules {
-    /// Compiles every table `parseMod` scans, each the way PoB's `scan` reads it.
+    /// Compiles every table `parseMod` scans, each the way PoB's `scan` reads it, and binds
+    /// every function entry to its handler; reports the functions left without one.
     ///
     /// # Errors
     ///
     /// [`Error::Pattern`] for a pattern matching could raise; [`Error::Prefilter`] when a
-    /// table's prefilter cannot be built.
+    /// table's prefilter cannot be built; [`Error::DuplicateBinding`] when two handlers bind
+    /// one function.
     #[cfg_attr(
         not(test),
         expect(
@@ -65,9 +71,10 @@ impl Rules {
             reason = "RustModParser (design note 0007 §4.1) compiles the loaded tables"
         )
     )]
-    pub(crate) fn compile(tables: &ParserTables) -> Result<Self, Error> {
+    pub(crate) fn compile(tables: ParserTables) -> Result<(Self, BindingReport), Error> {
+        let mut registry = Registry::all()?;
         let jewel_funcs = tables.jewel_funcs.entries().iter();
-        Ok(Self {
+        let rules = Self {
             jewel_funcs: CompiledTable::new(
                 jewel_funcs.map(|(key, _)| (key.clone(), ())).collect(),
                 Search::Pattern,
@@ -76,11 +83,11 @@ impl Rules {
                 .filter(|(_, unsupported)| *unsupported)
                 .map(|(key, _)| Box::from(key.as_bytes()))
                 .collect(),
-            specials: compile(&tables.specials, Search::Pattern)?,
-            pre_flags: compile(&tables.pre_flags, Search::Pattern)?,
+            specials: bind(&tables.specials, |entry| registry.special(entry))?,
+            pre_flags: bind(&tables.pre_flags, |entry| registry.fragment(entry))?,
             pre_skill_names: compile(&tables.pre_skill_names, Search::Pattern)?,
             forms: compile(&tables.forms, Search::Pattern)?,
-            mod_tags: compile(&tables.mod_tags, Search::Pattern)?,
+            mod_tags: bind(&tables.mod_tags, |entry| registry.fragment(entry))?,
             skill_names: compile(&tables.skill_names, Search::Pattern)?,
             penetrations: compile(&tables.penetrations, Search::Plain)?,
             base_costs: compile(&tables.base_costs, Search::Plain)?,
@@ -93,12 +100,25 @@ impl Rules {
             degens: lookup(&tables.degens),
             damage_types: lookup(&tables.damage_types),
             status_effects: lookup(&tables.status_effects),
-        })
+            tables,
+        };
+        Ok((rules, registry.finish()))
     }
 }
 
 fn compile<V: Clone>(table: &PatternTable<V>, search: Search) -> Result<CompiledTable<V>, Error> {
     CompiledTable::new(lookup(table), search)
+}
+
+/// A table whose entries may be functions, compiled for pattern scans with each entry bound.
+fn bind<V, B>(
+    table: &PatternTable<Entry<V>>,
+    mut bound: impl FnMut(&Entry<V>) -> B,
+) -> Result<CompiledTable<B>, Error> {
+    let entries = (table.entries().iter())
+        .map(|(pattern, entry)| (pattern.clone(), bound(entry)))
+        .collect();
+    CompiledTable::new(entries, Search::Pattern)
 }
 
 /// A table PoB indexes by key rather than scans.

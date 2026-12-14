@@ -53,7 +53,7 @@ mod tests {
 
     /// A `PEN` form whose penetration table never matches, and `skill` as the skill name.
     fn rules(skill: &str) -> Rules {
-        let mut rules = Rules::compile(&ParserTables::default()).unwrap();
+        let mut rules = Rules::compile(ParserTables::default()).unwrap().0;
         rules.forms = table(vec![("^(%d+)%% pen", Form::Pen)], Search::Pattern);
         let cold = NameEntry {
             names: OneOrList::One(ModName::from_pob("ColdPenetration")),
@@ -139,7 +139,12 @@ mod tests {
             let file = |path: &str| files.get(path).map(Vec::as_slice);
             let data = GameData::load(&files["manifest.json"], file).unwrap();
             let tables = ParserTables::load(data.manifest(), file).unwrap();
-            let rules = Rules::compile(&tables).unwrap();
+            let (rules, report) = Rules::compile(tables).unwrap();
+            assert_eq!(
+                (report.changed.len(), report.stale.len()),
+                (0, 0),
+                "{report:?}"
+            );
             let (_, oracle) = files
                 .iter()
                 .find(|(path, _)| path.starts_with("oracle/"))
