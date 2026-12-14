@@ -7,29 +7,83 @@
 #![deny(clippy::indexing_slicing)]
 
 mod error;
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "the pipeline (design note 0007 §4.4) is the first caller"
-    )
-)]
+mod forms;
 mod line;
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "the pipeline (design note 0007 §4.4) is the first caller"
-    )
-)]
+mod pipeline;
 mod scan;
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "the pipeline (design note 0007 §4.4) is the first caller"
-    )
-)]
 mod table;
 
+use std::collections::{BTreeMap, BTreeSet};
+
+use tc_core::model::Modifier;
+use tc_data::{Entry, FlagType, Form, Fragment, NameEntry, ParserTables, PatternTable};
+use tc_luapat::Search;
+
 pub use error::Error;
+
+use crate::table::CompiledTable;
+
+/// The parser tables `parseMod` reads, compiled for scanning.
+#[derive(Debug)]
+pub(crate) struct Rules {
+    pub(crate) jewel_funcs: CompiledTable<()>,
+    pub(crate) unsupported: BTreeSet<Box<[u8]>>,
+    pub(crate) specials: CompiledTable<Entry<Box<[Modifier]>>>,
+    pub(crate) pre_flags: CompiledTable<Entry<Fragment>>,
+    pub(crate) pre_skill_names: CompiledTable<Fragment>,
+    pub(crate) forms: CompiledTable<Form>,
+    pub(crate) mod_tags: CompiledTable<Entry<Fragment>>,
+    pub(crate) skill_names: CompiledTable<Fragment>,
+    pub(crate) penetrations: CompiledTable<NameEntry>,
+    pub(crate) base_costs: CompiledTable<NameEntry>,
+    pub(crate) costs: CompiledTable<NameEntry>,
+    pub(crate) flag_types: CompiledTable<FlagType>,
+    pub(crate) mod_names: CompiledTable<NameEntry>,
+    pub(crate) mod_flags: CompiledTable<Fragment>,
+}
+
+impl Rules {
+    /// Compiles every table `parseMod` scans, each the way PoB's `scan` reads it.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Pattern`] for a pattern matching could raise; [`Error::Prefilter`] when a
+    /// table's prefilter cannot be built.
+    #[cfg_attr(
+        not(test),
+        expect(
+            dead_code,
+            reason = "RustModParser (design note 0007 §4.1) compiles the loaded tables"
+        )
+    )]
+    pub(crate) fn compile(tables: &ParserTables) -> Result<Self, Error> {
+        let jewel_funcs = tables.jewel_funcs.entries().iter();
+        Ok(Self {
+            jewel_funcs: CompiledTable::new(
+                jewel_funcs.map(|(key, _)| (key.clone(), ())).collect(),
+                Search::Pattern,
+            )?,
+            unsupported: (tables.unsupported.entries().iter())
+                .filter(|(_, unsupported)| *unsupported)
+                .map(|(key, _)| Box::from(key.as_bytes()))
+                .collect(),
+            specials: compile(&tables.specials, Search::Pattern)?,
+            pre_flags: compile(&tables.pre_flags, Search::Pattern)?,
+            pre_skill_names: compile(&tables.pre_skill_names, Search::Pattern)?,
+            forms: compile(&tables.forms, Search::Pattern)?,
+            mod_tags: compile(&tables.mod_tags, Search::Pattern)?,
+            skill_names: compile(&tables.skill_names, Search::Pattern)?,
+            penetrations: compile(&tables.penetrations, Search::Plain)?,
+            base_costs: compile(&tables.base_costs, Search::Plain)?,
+            costs: compile(&tables.costs, Search::Plain)?,
+            flag_types: compile(&tables.flag_types, Search::Pattern)?,
+            mod_names: compile(&tables.mod_names, Search::Plain)?,
+            mod_flags: compile(&tables.mod_flags, Search::Plain)?,
+        })
+    }
+}
+
+fn compile<V: Clone>(table: &PatternTable<V>, search: Search) -> Result<CompiledTable<V>, Error> {
+    let entries: BTreeMap<_, _> = table.entries().iter().cloned().collect();
+    CompiledTable::new(entries, search)
+}

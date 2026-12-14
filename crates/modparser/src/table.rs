@@ -73,6 +73,13 @@ impl<V> CompiledTable<V> {
             .map(|(pattern, value)| (&**pattern, value))
     }
 
+    /// Whether `key` is one of the patterns, byte for byte, as a Lua table lookup by key.
+    pub(crate) fn contains(&self, key: &[u8]) -> bool {
+        self.entries
+            .binary_search_by(|(pattern, _)| pattern.as_bytes().cmp(key))
+            .is_ok()
+    }
+
     /// The indexes of the patterns that could match `lowered`. Charges [`Counter::Iterations`]
     /// for the automaton pass (the line's length) and one per literal occurrence it reports.
     pub(crate) fn candidates(
