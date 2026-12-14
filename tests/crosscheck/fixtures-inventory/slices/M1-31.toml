@@ -1,0 +1,20 @@
+# Tree variant nodes (PLAN M1-31, design note 0006 §7): the setup modDB after initEnv
+# (mods.json) of each variant fixture and of the Duelist control. As M1-17, the slice
+# asserts the setup mods and that no minion output exists.
+# The keys are explicit; xtask/tests/fixture_slices.rs checks them against each listed golden.
+schema = "slice.v1"
+name = "M1-31"
+mode = ["oracle"]
+fixtures = [
+  "empty-duelist-l50",
+  "tree-variant-conflict-duelist-l50", "tree-variant-inferred-duelist-l50",
+  "tree-variant-option-stats-mercenary-l50", "tree-variant-override-deadeye-l50",
+  "tree-variant-override-hides-duelist-l50",
+]
+actors = ["player"]
+keys = []
+exact_keys = []
+absent_keys = [
+  "/Minion",
+]
+setup_mods = true

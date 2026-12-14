@@ -1,0 +1,16 @@
+# A Master at Arms with 59779 (+10 to Armour, +8 to Evasion Rating) next to the Duelist start
+# 50986, then 42459 and 635 Lessons in War from the ascendancy start 62386, switched to
+# Brinerot (20051) and saved as a VariantOverride. The saved XML also lists 9029 The Storm
+# Lord, which wants Brinerot, and 52449 Forged in Pain, which wants Redblade (19007). The
+# override wins over 52449's vote: the load deallocates 52449 and keeps 9029.
+# Control: empty-duelist-l50.
+schema = "fixture-l4.v1"
+id = "tree-variant-override-hides-duelist-l50"
+description = "Level 50 Master at Arms whose variant override deallocates a requirement node"
+mechanics = ["tree.variant", "tree.granted_skills"]
+attribution = ""
+items = []
+skills = []
+character = { class = "Duelist", ascendancy = "Master at Arms", level = 50 }
+tree = { nodes = [59779, 42459, 635], variants = [{ node = 635, effect = 20051 }], raw = [{ id = 9029 }, { id = 52449 }] }
+config = { custom_mods = "", input = {} }

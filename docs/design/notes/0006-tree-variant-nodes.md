@@ -1,6 +1,6 @@
 # 0006 · Tree variant nodes (M1-31)
 
-- Status: proposed.
+- Status: accepted (Q1 to Q3 decided as proposed, §10); implemented by M1-31.
 - Task: PLAN M1-31 (consumed by M4-04 and M4-10)
 - Requires: the `868135ae` pin (PoE2 1.0, passive tree `1_0`), which adds the variant nodes and
   the interim `Unsupported { mechanic: "tree.variant" }` diagnostic this note removes.

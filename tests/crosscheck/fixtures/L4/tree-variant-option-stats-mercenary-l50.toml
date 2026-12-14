@@ -1,0 +1,16 @@
+# A Gemling Legionnaire with 59779 (+10 to Armour, +8 to Evasion Rating) next to the Mercenary
+# start 50986, then 34882, 11641 Essence of Virtue (a granted skill), 55582 and the variant
+# notable 60287 Implanted Gems from the ascendancy start 55536. Allocation gives 60287 its
+# first option; the fixture switches it to Motoric Implants (63259), whose line "+2 to Level of
+# all Skills with a Dexterity requirement" PoB parses, so its mod is sourced Tree:60287.
+# Control: empty-mercenary-l50.
+schema = "fixture-l4.v1"
+id = "tree-variant-option-stats-mercenary-l50"
+description = "Level 50 Gemling Legionnaire whose variant notable takes a parsed option"
+mechanics = ["tree.variant", "tree.granted_skills"]
+attribution = ""
+items = []
+skills = []
+character = { class = "Mercenary", ascendancy = "Gemling Legionnaire", level = 50 }
+tree = { nodes = [59779, 34882, 11641, 55582, 60287], variants = [{ node = 60287, effect = 63259 }] }
+config = { custom_mods = "", input = {} }

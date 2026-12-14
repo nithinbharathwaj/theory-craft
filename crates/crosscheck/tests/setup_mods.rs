@@ -41,13 +41,48 @@ static DATA: LazyLock<GameData> = LazyLock::new(|| {
 /// The nodes each fixture's load prunes, as a set: PoB's order is not fixed where an
 /// ascendancy node links to the main tree. Every other fixture prunes none. The goldens confirm
 /// each: a pruned node's mods are absent from them, and every other node's are present.
-const PRUNED: [(&str, &[u32]); 5] = [
+const PRUNED: [(&str, &[u32]); 7] = [
     ("tree-orphan-notable-warrior-l50", &[55, 110]),
     ("tree-orphan-witch-l50", &[38646]),
     ("tree-weapon-set-orphan-witch-l50", &[30346]),
     ("tree-unlock-constraint-witch-l50", &[42078, 49356]),
     ("tree-weapon-set-second-prune-witch-l50", &[2254, 60685]),
+    ("tree-variant-conflict-duelist-l50", &[9029, 52449]),
+    ("tree-variant-override-hides-duelist-l50", &[52449]),
 ];
+
+/// The variant requirement nodes each fixture's load deallocates, in PoB's order, which is
+/// fixed: PoB visits its allocated nodes by integer key (`PassiveSpec.lua:1611-1615`).
+const DEALLOCATED: [(&str, &[u32]); 2] = [
+    ("tree-variant-conflict-duelist-l50", &[9029, 52449]),
+    ("tree-variant-override-hides-duelist-l50", &[52449]),
+];
+
+/// The unsupported mechanics each fixture reports; every other fixture reports none. A node
+/// that grants a skill reports `tree.granted_skills`, and PoB saves the skill an allocated node
+/// grants as a socket group, which reports `skills`.
+const UNSUPPORTED: [(&str, &[&str]); 3] = [
+    (
+        "tree-variant-inferred-duelist-l50",
+        &["tree.granted_skills"],
+    ),
+    (
+        "tree-variant-option-stats-mercenary-l50",
+        &["skills", "tree.granted_skills"],
+    ),
+    (
+        "tree-variant-override-hides-duelist-l50",
+        &["skills", "tree.granted_skills"],
+    ),
+];
+
+/// The entry of `table` for fixture `id`, or nothing.
+fn listed<T: Copy>(table: &[(&str, &'static [T])], id: &str) -> &'static [T] {
+    table
+        .iter()
+        .find(|(fixture, _)| *fixture == id)
+        .map_or(&[], |(_, entry)| entry)
+}
 
 /// The engine's and the golden's differences for fixture `id`, per actor.
 fn differences(id: &str) -> Vec<(ActorRef, Difference)> {
@@ -64,20 +99,24 @@ fn differences(id: &str) -> Vec<(ActorRef, Difference)> {
     let golden = canon::decode(&fs::read(fixture.join("mods.json")).unwrap()).unwrap();
     let state = envs.get(tc_engine::PassEnv::Main);
     let mut pruned = BTreeSet::new();
+    let mut unsupported = Vec::new();
     let mut reported = Vec::new();
     for diagnostic in state.diagnostics() {
         match &diagnostic.kind {
             DiagnosticKind::PrunedNodes { nodes } => pruned.extend(nodes.iter().copied()),
+            DiagnosticKind::Unsupported { mechanic } => unsupported.push(*mechanic),
             _ => reported.push(diagnostic),
         }
     }
     assert_eq!(reported, Vec::<&Diagnostic>::new(), "{id}");
-    let want = PRUNED
-        .iter()
-        .find(|(fixture, _)| *fixture == id)
-        .map_or(BTreeSet::new(), |(_, nodes)| {
-            nodes.iter().copied().collect()
-        });
+    assert_eq!(unsupported, listed(&UNSUPPORTED, id), "{id}");
+    let deallocated = listed(&DEALLOCATED, id);
+    assert_eq!(
+        setup.pruned().get(..deallocated.len()),
+        Some(deallocated),
+        "{id}"
+    );
+    let want: BTreeSet<u32> = listed(&PRUNED, id).iter().copied().collect();
     assert_eq!(pruned, want, "{id}");
     let golden_text = String::from_utf8(fs::read(fixture.join("mods.json")).unwrap()).unwrap();
     for node in &pruned {
@@ -105,15 +144,22 @@ fn actor_entry<'g>(golden: &'g CanonValue, actor: &str) -> &'g CanonValue {
     field(field(golden, "actors"), actor)
 }
 
-/// The fixtures of slice `M1-17`, whose acceptance is these setup-mods records.
+/// The fixtures of slices `M1-17` and `M1-31`, whose acceptance is these setup-mods records.
 fn slice_fixtures() -> Vec<String> {
-    let path = repo().join("tests/crosscheck/fixtures-inventory/slices/M1-17.toml");
-    let slice: toml::Table = toml::from_str(&fs::read_to_string(path).unwrap()).unwrap();
-    slice["fixtures"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|id| id.as_str().unwrap().to_owned())
+    ["M1-17", "M1-31"]
+        .into_iter()
+        .flat_map(|name| {
+            let path = repo().join(format!(
+                "tests/crosscheck/fixtures-inventory/slices/{name}.toml"
+            ));
+            let slice: toml::Table = toml::from_str(&fs::read_to_string(path).unwrap()).unwrap();
+            slice["fixtures"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|id| id.as_str().unwrap().to_owned())
+                .collect::<Vec<_>>()
+        })
         .collect()
 }
 

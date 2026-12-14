@@ -31,6 +31,7 @@ cases = [
   { fixture = "empty-druid-l90", control = "empty-druid-l1" },
   { fixture = "empty-druid-oracle-l1", control = "empty-huntress-l1" },
   { fixture = "empty-druid-shaman-l1", control = "empty-huntress-l1" },
+  { fixture = "empty-duelist-l50", control = "empty-warrior-l50" },
   { fixture = "empty-huntress-amazon-l1", control = "empty-mercenary-l1" },
   { fixture = "empty-huntress-l1", control = "empty-mercenary-l1" },
   { fixture = "empty-huntress-l50", control = "empty-huntress-l1" },
@@ -382,4 +383,26 @@ description = "Totem resistances from TotemElementalResist"
 task = "M1-20"
 cases = [
   { fixture = "tree-armour-defense-tactician-l90", control = "empty-mercenary-l90" },
+]
+
+[[mechanic]]
+id = "tree.variant"
+description = "Multiple-choice variant nodes: saved and inferred options, and the requirement nodes the load deallocates"
+task = "M1-31"
+cases = [
+  { fixture = "tree-variant-conflict-duelist-l50", control = "empty-duelist-l50" },
+  { fixture = "tree-variant-inferred-duelist-l50", control = "empty-duelist-l50" },
+  { fixture = "tree-variant-option-stats-mercenary-l50", control = "empty-mercenary-l50" },
+  { fixture = "tree-variant-override-deadeye-l50", control = "empty-ranger-l50" },
+  { fixture = "tree-variant-override-hides-duelist-l50", control = "empty-duelist-l50" },
+]
+
+[[mechanic]]
+id = "tree.granted_skills"
+description = "Skills a tree node grants (ExtraSkill), whose mods setup adds but whose skills it does not set up"
+task = "M3-04"
+cases = [
+  { fixture = "tree-variant-inferred-duelist-l50", control = "empty-duelist-l50" },
+  { fixture = "tree-variant-option-stats-mercenary-l50", control = "empty-mercenary-l50" },
+  { fixture = "tree-variant-override-hides-duelist-l50", control = "empty-duelist-l50" },
 ]

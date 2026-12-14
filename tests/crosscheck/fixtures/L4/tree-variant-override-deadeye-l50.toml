@@ -1,0 +1,15 @@
+# A Deadeye with 13828 (+16 to Evasion Rating) next to the Ranger start 50459, and 61461 then
+# the variant notable 42416 Projectile Proximity Specialisation from the Deadeye start 46990.
+# Allocation gives 42416 its first option, Far Shot (59542); the fixture switches it to Point
+# Blank (41875), which the save writes as a VariantOverride, so the loaded 42416 carries Point
+# Blank's stats. Control: empty-ranger-l50.
+schema = "fixture-l4.v1"
+id = "tree-variant-override-deadeye-l50"
+description = "Level 50 Deadeye whose variant notable is switched to its second option"
+mechanics = ["tree.variant"]
+attribution = ""
+items = []
+skills = []
+character = { class = "Ranger", ascendancy = "Deadeye", level = 50 }
+tree = { nodes = [13828, 61461, 42416], variants = [{ node = 42416, effect = 41875 }] }
+config = { custom_mods = "", input = {} }

@@ -938,6 +938,8 @@ M0-16 is independent.
   - Fixtures: `fixture-l4.v1` gains the optional `tree.variants`; the variant fixtures of note 0006
     §7 and `empty-duelist-l50`.
 - **Acceptance:** slice `M1-31` is 100% on its setup-mods records, and no other L4 record regresses.
+- **Status:** the design note (#247), build model (#248), fixture field (#249), data (#251) and
+  resolve (#252) are merged; the last branch adds the six fixtures, their goldens and slice `M1-31`.
 
 **Parallelism:**
 
