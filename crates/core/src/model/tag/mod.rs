@@ -1,6 +1,6 @@
 //! Mod tags: the fields PoB reads on every tag, and the tag's kind.
 //!
-//! The seven kinds that M1 evaluates decode into typed payloads when they fit exactly; every
+//! The kinds that `EvalMod` evaluates decode into typed payloads when they fit exactly; every
 //! other tag is kept raw, with the reason it is raw (design note 0001 §2).
 
 // Behaviour reference: ModStore.lua ModStoreClass:EvalMod (global limits, lines 1071-1082),
@@ -8,12 +8,14 @@
 
 mod fields;
 mod payload;
+mod skill;
 
 pub use payload::{
     ActorConditionTag, ActorLink, Amount, ConditionTag, Limit, LimitMode, MultiplierTag,
     MultiplierThresholdTag, Number, Numeral, OneOrList, PerStatTag, PercentStatTag, StatAmount,
     StatSet, StatThresholdTag, VarSet,
 };
+pub use skill::{BaseFlagTag, NameMatch, SkillIdTag, SkillNameTag, SkillTypeId, SkillTypeTag};
 
 use crate::canon::CanonValue;
 use crate::model::value::{decode_table, encode_table};
@@ -92,6 +94,14 @@ pub enum TagKind {
     PercentStat(Box<PercentStatTag>),
     /// `StatThreshold`.
     StatThreshold(Box<StatThresholdTag>),
+    /// `SkillType`.
+    SkillType(SkillTypeTag),
+    /// `SkillName`.
+    SkillName(SkillNameTag),
+    /// `SkillId`.
+    SkillId(SkillIdTag),
+    /// `BaseFlag`.
+    BaseFlag(BaseFlagTag),
     /// A tag kept as its raw table, with why it is not typed.
     Unknown(RawTag),
 }

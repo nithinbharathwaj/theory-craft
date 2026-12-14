@@ -8,10 +8,11 @@ use std::collections::BTreeMap;
 use bitflags::Flags;
 use tc_core::canon::{CanonKey, CanonValue, IntKey};
 use tc_core::model::{
-    ActorConditionTag, ActorLink, Amount, ConditionTag, Fallback, GlobalLimit, KeywordFlags, Limit,
-    LimitMode, LuaTable, ModFlags, ModKind, ModName, ModValue, Modifier, MultiplierTag,
-    MultiplierThresholdTag, Number, Numeral, OneOrList, OutputName, PerStatTag, PercentStatTag,
-    Source, StatAmount, StatId, StatThresholdTag, TableKey, TagKind, VarId,
+    ActorConditionTag, ActorLink, Amount, BaseFlagTag, ConditionTag, Fallback, GlobalLimit,
+    KeywordFlags, Limit, LimitMode, LuaTable, ModFlags, ModKind, ModName, ModValue, Modifier,
+    MultiplierTag, MultiplierThresholdTag, NameMatch, Number, Numeral, OneOrList, OutputName,
+    PerStatTag, PercentStatTag, SkillIdTag, SkillNameTag, SkillTypeId, SkillTypeTag, Source,
+    StatAmount, StatId, StatThresholdTag, TableKey, TagKind, VarId,
 };
 use tc_core::{Error, ModProblem, ModSource, ParseResult, RequestBudget};
 
@@ -716,4 +717,121 @@ fn numeral_tag_fields_are_kept_as_text() {
         Some(Amount::Value(numeral("150")))
     );
     assert_eq!(payload.base.as_ref().map(Number::value), Some(2.5));
+}
+
+#[test]
+fn skill_type_id_accepts_only_whole_numbers_in_u32() {
+    let cases = [
+        (0.0, true),
+        (93.0, true),
+        (4_294_967_295.0, true),
+        (4_294_967_296.0, false),
+        (1.5, false),
+        (-1.0, false),
+        (-0.0, false),
+        (f64::NAN, false),
+        (f64::INFINITY, false),
+    ];
+    for (value, valid) in cases {
+        let id = SkillTypeId::from_pob(value);
+        assert_eq!(id.is_some(), valid, "{value:?}");
+        if let Some(id) = id {
+            assert_eq!(id.pob_value().to_bits(), value.to_bits(), "{value:?}");
+        }
+    }
+}
+
+fn skill_type(value: f64) -> SkillTypeId {
+    SkillTypeId::from_pob(value).unwrap()
+}
+
+#[test]
+fn skill_type_payloads_hold_each_field() {
+    let kind = tag_kind(vec![
+        ("type", text("SkillType")),
+        ("skillType", num(52.0)),
+        ("neg", ON),
+    ]);
+    let want = SkillTypeTag {
+        types: Some(OneOrList::One(skill_type(52.0))),
+        neg: true,
+    };
+    assert_eq!(kind, TagKind::SkillType(want));
+
+    let list = CanonValue::Array(vec![num(29.0), num(28.0)]);
+    let kind = tag_kind(vec![("type", text("SkillType")), ("skillTypeList", list)]);
+    let want = SkillTypeTag {
+        types: Some(OneOrList::List(vec![skill_type(29.0), skill_type(28.0)])),
+        neg: false,
+    };
+    assert_eq!(kind, TagKind::SkillType(want));
+
+    let kind = tag_kind(vec![("type", text("SkillType"))]);
+    let want = SkillTypeTag {
+        types: None,
+        neg: false,
+    };
+    assert_eq!(kind, TagKind::SkillType(want));
+}
+
+#[test]
+fn skill_name_payloads_hold_each_field() {
+    let kind = tag_kind(vec![
+        ("type", text("SkillName")),
+        ("skillNameList", texts(&["Bone Offering", "Pain Offering"])),
+        ("partialMatch", ON),
+        ("summonSkill", ON),
+        ("neg", ON),
+    ]);
+    let want = SkillNameTag {
+        names: OneOrList::List(vec!["Bone Offering".into(), "Pain Offering".into()]),
+        matching: NameMatch::Partial,
+        summon: true,
+        neg: true,
+    };
+    assert_eq!(kind, TagKind::SkillName(want));
+
+    let kind = tag_kind(vec![
+        ("type", text("SkillName")),
+        ("skillName", text("Scapegoat")),
+        ("includeTransfigured", ON),
+    ]);
+    let want = SkillNameTag {
+        names: OneOrList::One("Scapegoat".into()),
+        matching: NameMatch::Transfigured,
+        summon: false,
+        neg: false,
+    };
+    assert_eq!(kind, TagKind::SkillName(want));
+
+    let kind = tag_kind(vec![("type", text("SkillName")), ("skillName", text("X"))]);
+    let TagKind::SkillName(payload) = kind else {
+        panic!("not a typed skill name: {kind:?}");
+    };
+    assert_eq!(payload.matching, NameMatch::Exact);
+}
+
+#[test]
+fn skill_id_and_base_flag_payloads_hold_each_field() {
+    let kind = tag_kind(vec![
+        ("type", text("SkillId")),
+        ("skillId", text("ElementalStormPlayer")),
+    ]);
+    let want = SkillIdTag {
+        skill_id: Some("ElementalStormPlayer".into()),
+    };
+    assert_eq!(kind, TagKind::SkillId(want));
+    let kind = tag_kind(vec![("type", text("SkillId"))]);
+    assert_eq!(kind, TagKind::SkillId(SkillIdTag { skill_id: None }));
+
+    let kind = tag_kind(vec![
+        ("type", text("BaseFlag")),
+        ("baseFlag", text("duration")),
+        ("neg", ON),
+    ]);
+    let want = BaseFlagTag {
+        flag: "duration".into(),
+        neg: true,
+    };
+    assert_eq!(kind, TagKind::BaseFlag(want));
 }

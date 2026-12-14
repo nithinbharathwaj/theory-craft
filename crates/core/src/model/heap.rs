@@ -7,10 +7,10 @@
 use std::mem::size_of;
 
 use super::{
-    ActorConditionTag, Amount, ConditionTag, Fallback, FnRef, GlobalLimit, Limit, ModName,
-    ModValue, Modifier, MultiplierTag, MultiplierThresholdTag, Number, OneOrList, OutputName,
-    PerStatTag, PercentStatTag, RawTag, StatAmount, StatId, StatThresholdTag, TableKey, Tag,
-    TagKind, VarId,
+    ActorConditionTag, Amount, BaseFlagTag, ConditionTag, Fallback, FnRef, GlobalLimit, Limit,
+    ModName, ModValue, Modifier, MultiplierTag, MultiplierThresholdTag, Number, OneOrList,
+    OutputName, PerStatTag, PercentStatTag, RawTag, SkillIdTag, SkillNameTag, SkillTypeId,
+    SkillTypeTag, StatAmount, StatId, StatThresholdTag, TableKey, Tag, TagKind, VarId,
 };
 
 /// The most heap bytes a value owns, beyond its inline size.
@@ -142,6 +142,10 @@ impl Heap for TagKind {
             Self::PerStat(tag) => boxed(&**tag),
             Self::PercentStat(tag) => boxed(&**tag),
             Self::StatThreshold(tag) => boxed(&**tag),
+            Self::SkillType(tag) => tag.heap(),
+            Self::SkillName(tag) => tag.heap(),
+            Self::SkillId(tag) => tag.heap(),
+            Self::BaseFlag(tag) => tag.heap(),
             Self::Unknown(tag) => tag.heap(),
         }
     }
@@ -262,5 +266,41 @@ impl Heap for StatThresholdTag {
             self.threshold.heap(),
             self.threshold_percent.heap(),
         ])
+    }
+}
+
+impl Heap for Box<str> {
+    fn heap(&self) -> usize {
+        self.len()
+    }
+}
+
+impl Heap for SkillTypeId {
+    fn heap(&self) -> usize {
+        0
+    }
+}
+
+impl Heap for SkillTypeTag {
+    fn heap(&self) -> usize {
+        self.types.heap()
+    }
+}
+
+impl Heap for SkillNameTag {
+    fn heap(&self) -> usize {
+        self.names.heap()
+    }
+}
+
+impl Heap for SkillIdTag {
+    fn heap(&self) -> usize {
+        self.skill_id.heap()
+    }
+}
+
+impl Heap for BaseFlagTag {
+    fn heap(&self) -> usize {
+        self.flag.heap()
     }
 }

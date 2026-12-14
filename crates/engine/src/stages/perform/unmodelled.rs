@@ -252,7 +252,11 @@ impl Reads<'_> {
                     || outputs(&tag.stats)
                     || tag.threshold_percent.as_ref().is_some_and(amount)
             }
-            TagKind::Unknown(_) => false,
+            TagKind::SkillType(_)
+            | TagKind::SkillName(_)
+            | TagKind::SkillId(_)
+            | TagKind::BaseFlag(_)
+            | TagKind::Unknown(_) => false,
         }
     }
 

@@ -12,10 +12,11 @@ use proptest::prelude::*;
 use proptest::test_runner::{Config, RngSeed};
 use tc_core::canon::{self, CanonKey, CanonValue, IntKey};
 use tc_core::model::{
-    ActorConditionTag, ActorLink, Amount, ConditionTag, Fallback, FnRef, GlobalLimit, KeywordFlags,
-    Limit, LimitMode, LuaTable, ModFlags, ModKind, ModName, ModValue, Modifier, MultiplierTag,
-    MultiplierThresholdTag, Number, Numeral, OneOrList, OutputName, PerStatTag, PercentStatTag,
-    RawTag, Source, StatAmount, StatId, StatThresholdTag, TableKey, Tag, TagKind, VarId,
+    ActorConditionTag, ActorLink, Amount, BaseFlagTag, ConditionTag, Fallback, FnRef, GlobalLimit,
+    KeywordFlags, Limit, LimitMode, LuaTable, ModFlags, ModKind, ModName, ModValue, Modifier,
+    MultiplierTag, MultiplierThresholdTag, NameMatch, Number, Numeral, OneOrList, OutputName,
+    PerStatTag, PercentStatTag, RawTag, SkillIdTag, SkillNameTag, SkillTypeId, SkillTypeTag,
+    Source, StatAmount, StatId, StatThresholdTag, TableKey, Tag, TagKind, VarId,
 };
 
 const TWO_53: u64 = 1 << 53;
@@ -37,7 +38,7 @@ fn number() -> impl Strategy<Value = f64> {
     ]
 }
 
-fn text() -> impl Strategy<Value = Box<str>> {
+fn text() -> impl Strategy<Value = Box<str>> + Clone {
     "[a-zA-Z:~/#$ ]{0,6}".prop_map(String::into_boxed_str)
 }
 
@@ -134,7 +135,7 @@ fn upper_limit() -> impl Strategy<Value = Option<Limit>> {
 
 /// Every typed kind, with every field drawn independently.
 fn typed_kind() -> impl Strategy<Value = TagKind> {
-    prop_oneof![var_kind(), stat_kind()]
+    prop_oneof![var_kind(), stat_kind(), skill_kind()]
 }
 
 /// The typed kinds that read conditions and multipliers.
@@ -262,9 +263,42 @@ fn stat_kind() -> impl Strategy<Value = TagKind> {
     ]
 }
 
+/// The typed kinds that match the skill a query is for.
+fn skill_kind() -> impl Strategy<Value = TagKind> {
+    let switch = any::<bool>;
+    let skill_type = (0..=u32::MAX).prop_map(|id| SkillTypeId::from_pob(f64::from(id)).unwrap());
+    let skill_type = (proptest::option::of(one_or_list(skill_type)), switch())
+        .prop_map(|(types, neg)| TagKind::SkillType(SkillTypeTag { types, neg }));
+    let matching = prop::sample::select(vec![
+        NameMatch::Exact,
+        NameMatch::Partial,
+        NameMatch::Transfigured,
+    ]);
+    let skill_name = (one_or_list(text()), matching, switch(), switch()).prop_map(
+        |(names, matching, summon, neg)| {
+            TagKind::SkillName(SkillNameTag {
+                names,
+                matching,
+                summon,
+                neg,
+            })
+        },
+    );
+    let skill_id =
+        proptest::option::of(text()).prop_map(|skill_id| TagKind::SkillId(SkillIdTag { skill_id }));
+    let base_flag =
+        (text(), switch()).prop_map(|(flag, neg)| TagKind::BaseFlag(BaseFlagTag { flag, neg }));
+    prop_oneof![
+        skill_type.boxed(),
+        skill_name.boxed(),
+        skill_id.boxed(),
+        base_flag.boxed()
+    ]
+}
+
 /// A raw tag as decoding leaves it: a deferred or unrecognised type, the reason matching it.
 fn raw_kind() -> impl Strategy<Value = TagKind> {
-    let kind = prop::sample::select(vec!["SkillType", "GlobalEffect", "Bogus"]);
+    let kind = prop::sample::select(vec!["InSlot", "GlobalEffect", "Bogus"]);
     (kind, text()).prop_map(|(kind, var)| {
         let mut table = LuaTable::new();
         let typ = ModValue::Str(kind.into());
@@ -325,6 +359,10 @@ const TYPED_TAGS: &[&str] = &[
     "PerStat",
     "PercentStat",
     "StatThreshold",
+    "SkillType",
+    "SkillName",
+    "SkillId",
+    "BaseFlag",
 ];
 
 /// The field names of the typed payloads.
@@ -354,6 +392,12 @@ const PAYLOAD_FIELDS: &[&str] = &[
     "thresholdStat",
     "thresholdPercent",
     "thresholdPercentVar",
+    "skillTypeList",
+    "skillNameList",
+    "partialMatch",
+    "includeTransfigured",
+    "summonSkill",
+    "baseFlag",
 ];
 
 /// Strings a payload field may hold.
@@ -432,11 +476,25 @@ fn tag_shaped() -> impl Strategy<Value = CanonValue> {
     (kind, read, fields).prop_map(|(kind, read, mut fields)| {
         fields.insert(CanonKey::Str("type".into()), CanonValue::Str(kind.into()));
         if let Some(read) = read {
-            let name = if kind.contains("Stat") { "stat" } else { "var" };
-            fields.insert(CanonKey::Str(name.into()), CanonValue::Str(read.into()));
+            let (name, value) = read_field(kind, read);
+            fields.insert(CanonKey::Str(name.into()), value);
         }
         CanonValue::Object(fields)
     })
+}
+
+/// The field a tag of `kind` names what it reads with, holding `read`, or a number for the kinds
+/// that read numbers.
+fn read_field(kind: &str, read: &str) -> (&'static str, CanonValue) {
+    let name = |name| (name, CanonValue::Str(read.into()));
+    match kind {
+        "SkillType" => ("skillType", CanonValue::Number(2.0)),
+        "SkillName" => name("skillName"),
+        "SkillId" => name("skillId"),
+        "BaseFlag" => name("baseFlag"),
+        kind if kind.contains("Stat") => name("stat"),
+        _ => name("var"),
+    }
 }
 
 fn mod_shaped() -> impl Strategy<Value = CanonValue> {

@@ -69,10 +69,23 @@ impl Reader {
         list: &str,
         make: fn(&str) -> T,
     ) -> Result<Option<OneOrList<T>>, Misfit> {
-        let single = self.name(one, make)?;
+        self.one_or_list_of(one, list, |value| text(value).map(make))
+    }
+
+    /// `one` or `list`, never both, each item read by `item`.
+    pub(super) fn one_or_list_of<T>(
+        &mut self,
+        one: &str,
+        list: &str,
+        item: impl Fn(&ModValue) -> Option<T>,
+    ) -> Result<Option<OneOrList<T>>, Misfit> {
+        let single = match self.take(one) {
+            None => None,
+            Some(value) => Some(item(&value).ok_or(one)?),
+        };
         let items = match self.take(list) {
             None => None,
-            Some(ModValue::Table(table)) => Some(strings(&table, make).ok_or(list)?),
+            Some(ModValue::Table(table)) => Some(sequence(&table, item).ok_or(list)?),
             Some(_) => return Err(list.into()),
         };
         match (single, items) {
@@ -129,19 +142,27 @@ impl Reader {
     }
 }
 
-/// A sequence of strings: keys exactly `1..n`, every value a string, and no nested mod.
-fn strings<T>(table: &LuaTable, make: fn(&str) -> T) -> Option<Vec<T>> {
+/// A sequence: keys exactly `1..n`, every value read by `item`, and no nested mod.
+fn sequence<T>(table: &LuaTable, item: impl Fn(&ModValue) -> Option<T>) -> Option<Vec<T>> {
     if table.nested_mod().is_some() {
         return None;
     }
     table
         .iter()
         .zip(1..)
-        .map(|((key, value), index)| match (key, value) {
-            (TableKey::Int(k), ModValue::Str(s)) if k.get() == index => Some(make(s)),
+        .map(|((key, value), index)| match key {
+            TableKey::Int(k) if k.get() == index => item(value),
             _ => None,
         })
         .collect()
+}
+
+/// A Lua string.
+pub(super) fn text(value: &ModValue) -> Option<&str> {
+    match value {
+        ModValue::Str(s) => Some(&**s),
+        _ => None,
+    }
 }
 
 /// A Lua number, or a string that is a [`Numeral`]; `None` for any other value.
@@ -205,12 +226,22 @@ impl Writer {
         value: Option<&OneOrList<T>>,
         name: fn(&T) -> &str,
     ) {
+        self.one_or_list_of(one, list, value, |item| ModValue::Str(name(item).into()));
+    }
+
+    /// `one` or `list`, each item written by `item`.
+    pub(super) fn one_or_list_of<T>(
+        &mut self,
+        one: &'static str,
+        list: &'static str,
+        value: Option<&OneOrList<T>>,
+        item: impl Fn(&T) -> ModValue,
+    ) {
         match value {
             None => {}
-            Some(OneOrList::One(item)) => self.name(one, Some(name(item))),
+            Some(OneOrList::One(single)) => self.0.insert_field(one, item(single)),
             Some(OneOrList::List(items)) => {
-                let names = items.iter().map(|item| ModValue::Str(name(item).into()));
-                let table = LuaTable::sequence(names);
+                let table = LuaTable::sequence(items.iter().map(item));
                 self.0.insert_field(list, ModValue::Table(table));
             }
         }
