@@ -4,7 +4,8 @@
 //! [`tc_engine::calculate`] on it, with the data's oracle parse table as the mod source
 //! (ADR-0001 §8). Results and errors cross the boundary as JSON: [`calculation_json`] and
 //! [`Error::to_json`] write it, and on `wasm32` the exported `Engine` class hands it to
-//! JavaScript as plain objects (design note 0005).
+//! JavaScript as plain objects (design note 0005). [`tree_geometry_json`] writes the passive
+//! tree's node positions and edges for the tree renderer.
 //!
 //! ```
 //! use tc_build::BuildError;
@@ -19,11 +20,13 @@
 #![deny(clippy::indexing_slicing)]
 
 mod error;
+mod geometry;
 #[cfg(target_arch = "wasm32")]
 mod js;
 mod json;
 
 pub use error::Error;
+pub use geometry::tree_geometry_json;
 #[cfg(target_arch = "wasm32")]
 pub use js::Engine;
 pub use json::calculation_json;
