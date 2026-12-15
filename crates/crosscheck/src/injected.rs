@@ -2,7 +2,7 @@
 //! 0011 §2, §3): the capture's state, with its references resolved through the object pool, in
 //! the form [`tc_engine::testkit::ctx_from_checkpoint`] builds a state from.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use serde_json::{Map, Value};
 use tc_core::canon::{self, CanonKey, CanonValue};
@@ -28,9 +28,11 @@ const ACTORS: [(&str, ActorRef); 3] = [
 /// # Errors
 ///
 /// [`Error::TooLarge`] above [`INSTANCES_CAP`]; [`Error::Schema`] for a document that is not
-/// JSON; [`Error::Invalid`] for a document that is not `trace.v2`, no capture or a capture
-/// without state at `key`, an unresolved reference or a layer of another class, or a mod,
-/// condition or multiplier the model does not read.
+/// JSON; [`Error::Invalid`] for a document that is not `trace.v2`, no capture at `key` or one
+/// whose state lacks `data`, `refs`, `stats`, the layers of its actor, another actor's stats or
+/// the ModList of its skill; an unresolved reference, a layer of another class, a cycle of
+/// layers, a layer without its `mods`, `conditions` or `multipliers`, or a mod, condition or
+/// multiplier the model does not read.
 pub fn checkpoint(bytes: &[u8], key: &InstanceKey) -> Result<Checkpoint, Error> {
     let trace: Value = crate::driver::parse_capped("trace", bytes, INSTANCES_CAP)?;
     if trace["schema"] != "trace.v2" {
@@ -47,7 +49,18 @@ pub fn checkpoint(bytes: &[u8], key: &InstanceKey) -> Result<Checkpoint, Error> 
         .find(|capture| instance_id(capture) == wanted)
         .ok_or_else(|| Error::invalid("capture", &wanted))?;
     let state = &capture["state"];
+    for kind in ["data", "refs", "stats"] {
+        if state.get(kind).is_none() {
+            return Err(Error::invalid(
+                "capture state",
+                &format!("{wanted}: no {kind}"),
+            ));
+        }
+    }
     let refs = refs(&state["refs"])?;
+    if !refs.contains_key(&format!("/layers/{}", key.actor)) {
+        return Err(Error::invalid("actor layers", &wanted));
+    }
     let pool = Pool(trace["objects"].as_object());
     let mut actors = Vec::new();
     let mut layer_ids = BTreeMap::new();
@@ -58,7 +71,9 @@ pub fn checkpoint(bytes: &[u8], key: &InstanceKey) -> Result<Checkpoint, Error> 
         let output = if key.actor.as_str() == name {
             &capture["output"]
         } else {
-            &state["stats"][name]
+            state["stats"]
+                .get(name)
+                .ok_or_else(|| Error::invalid("actor stats", name))?
         };
         actors.push(ActorCheckpoint {
             actor,
@@ -83,7 +98,8 @@ pub fn checkpoint(bytes: &[u8], key: &InstanceKey) -> Result<Checkpoint, Error> 
                 layers: pool.skill_layers(id, mod_db)?,
             })
         }
-        _ => None,
+        (Some(_), None) => return Err(Error::invalid("skill modList", &wanted)),
+        (None, _) => None,
     };
     Ok(Checkpoint { actors, skill }.canonical())
 }
@@ -133,8 +149,12 @@ impl Pool<'_> {
     /// The ModDb `reference` and its parent ModDbs, the nearest first.
     fn mod_db_layers(&self, reference: &str) -> Result<Vec<Layer>, Error> {
         let mut layers = Vec::new();
+        let mut seen = BTreeSet::new();
         let mut at = Some(reference.to_owned());
         while let Some(reference) = at {
+            if !seen.insert(reference.clone()) {
+                return Err(Error::invalid("layer cycle", &reference));
+            }
             let (object, refs) = self.object(&reference)?;
             if object["class"] != "ModDB" {
                 return Err(Error::invalid("ModDb layer", &reference));
@@ -151,8 +171,12 @@ impl Pool<'_> {
     /// The ModList layers from `reference` up to the ModDb `mod_db`, which is not listed.
     fn skill_layers(&self, reference: &str, mod_db: Option<&str>) -> Result<Vec<Layer>, Error> {
         let mut layers = Vec::new();
+        let mut seen = BTreeSet::new();
         let mut at = reference.to_owned();
         while Some(at.as_str()) != mod_db {
+            if !seen.insert(at.clone()) {
+                return Err(Error::invalid("layer cycle", &at));
+            }
             let (object, refs) = self.object(&at)?;
             if object["class"] != "ModList" {
                 return Err(Error::invalid("skill layer", &at));
@@ -180,14 +204,16 @@ fn layer(data: &Value, class: LayerClass) -> Result<Layer, Error> {
     let data = canon::decode(data.to_string().as_bytes())
         .map_err(|_| Error::invalid("layer data", "not canon"))?;
     let entries = table(&data);
-    let field = |name: &str| entries.get(&CanonKey::Str(name.to_owned()));
+    let field = |name: &'static str| {
+        entries
+            .get(&CanonKey::Str(name.to_owned()))
+            .ok_or_else(|| Error::invalid("layer field", name))
+    };
     let decode = |value: &CanonValue| {
         Modifier::try_from(value).map_err(|err| Error::invalid("mod", &err.to_string()))
     };
     let mods = match class {
-        LayerClass::ModDb => field("mods")
-            .map(table)
-            .unwrap_or_default()
+        LayerClass::ModDb => table(field("mods")?)
             .values()
             .flat_map(items)
             .map(decode)
@@ -201,22 +227,22 @@ fn layer(data: &Value, class: LayerClass) -> Result<Layer, Error> {
                 .collect::<Result<_, _>>()?,
         },
     };
-    let vars = |name: &str| -> Vec<(VarId, CanonValue)> {
-        let named = field(name).map(table).unwrap_or_default();
-        let vars = named.into_iter().filter_map(|(key, value)| match key {
-            CanonKey::Str(var) => Some((VarId::from_pob(&var), value)),
-            CanonKey::Int(_) => None,
+    let vars = |name: &'static str| -> Result<Vec<(VarId, CanonValue)>, Error> {
+        let named = table(field(name)?);
+        let vars = named.into_iter().map(|(key, value)| match key {
+            CanonKey::Str(var) => Ok((VarId::from_pob(&var), value)),
+            CanonKey::Int(_) => Err(Error::invalid("var", name)),
         });
         vars.collect()
     };
-    let conditions = vars("conditions")
+    let conditions = vars("conditions")?
         .into_iter()
         .map(|(var, value)| match value {
             CanonValue::Bool(set) => Ok((var, set)),
             _ => Err(Error::invalid("condition", var.pob_name())),
         })
         .collect::<Result<_, _>>()?;
-    let multipliers = vars("multipliers")
+    let multipliers = vars("multipliers")?
         .into_iter()
         .map(|(var, value)| match value {
             CanonValue::Number(n) => Ok((var, n)),
