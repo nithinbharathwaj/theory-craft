@@ -10,6 +10,7 @@ pub mod compare;
 pub mod driver;
 pub mod inventory;
 pub mod l4;
+pub mod live;
 pub mod records;
 pub mod score;
 pub mod tolerance;

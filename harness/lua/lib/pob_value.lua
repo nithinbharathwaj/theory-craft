@@ -21,7 +21,7 @@ function pob_value.sorted_keys(t)
 end
 
 -- Spec: crosscheck.md §3.1. "<file relative to PoB src/>:<linedefined>".
-local function fn_site(f)
+function pob_value.fn_site(f)
 	local info = debug.getinfo(f, "S")
 	local file = info.source:gsub("^@", ""):gsub("^/pob/src/", ""):gsub("^%./", "")
 	assert(info.what == "Lua" and not file:find("^/"), "pob_value: function outside PoB src/: " .. file)
@@ -33,7 +33,7 @@ end
 function pob_value.plain(v, key, open)
 	local kind = type(v)
 	if kind == "function" then
-		return canon.fn(fn_site(v), key)
+		return canon.fn(pob_value.fn_site(v), key)
 	elseif kind ~= "table" then
 		return v
 	end

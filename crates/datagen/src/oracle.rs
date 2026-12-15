@@ -14,6 +14,10 @@ use crate::mods::{index_keys, round_trip};
 /// The L1 parse corpus, as errors name it: relative to `.cache/harness/`.
 pub(crate) const CORPUS: &str = "gen_l1/parse.jsonl";
 
+/// The origins of the lines the oracle answers: the tree's node lines and the fixtures' custom
+/// mods (ADR-0002 §5).
+const ORACLE_ORIGINS: [&str; 2] = ["tree", "fixture"];
+
 /// The fields of an `l1-parse.v1` record the oracle keeps: PoB's answer for `line`.
 #[derive(Deserialize)]
 struct L1Record<'a> {
@@ -21,6 +25,7 @@ struct L1Record<'a> {
     #[serde(borrow)]
     mods: Option<Vec<&'a RawValue>>,
     extra: Option<String>,
+    origin: Vec<String>,
 }
 
 /// The oracle parse file built from the L1 corpus `corpus`, and its number of lines.
@@ -33,6 +38,13 @@ pub(crate) fn parse_file(corpus: &[u8]) -> Result<(Vec<u8>, usize), Error> {
     for (line, text) in (1..).zip(lines(corpus)) {
         let record: L1Record<'_> =
             serde_json::from_slice(text).map_err(|source| Error::CorpusSyntax { line, source })?;
+        if !record
+            .origin
+            .iter()
+            .any(|origin| ORACLE_ORIGINS.contains(&origin.as_str()))
+        {
+            continue;
+        }
         let mut fields = BTreeMap::new();
         if let Some(mods) = record.mods {
             let at = TypedPath::default().join(&field("mods"));
@@ -110,6 +122,22 @@ mod tests {
         assert_eq!(text, format!("{}\n", want.join("\n")));
         assert_eq!(count, 4);
         assert_eq!(generated(&[]).unwrap(), (String::new(), 0));
+    }
+
+    #[test]
+    fn parse_file_answers_only_tree_and_fixture_lines() {
+        let with_origin =
+            |line: &str, origin: &str| record(line, "null", "null").replace(r#"["tree"]"#, origin);
+        let (text, count) = generated(&[
+            with_origin("a", r#"["modcache","unique","rare","itemmod","gem"]"#),
+            with_origin("b", r#"["modcache","tree"]"#),
+            with_origin("c", r#"["unique","fixture"]"#),
+            // Left out before its mods are checked: they are not canonical.
+            record("d", "[{ }]", "null").replace(r#"["tree"]"#, r#"["itemmod"]"#),
+        ])
+        .unwrap();
+        assert_eq!(text, "{\"line\":\"b\"}\n{\"line\":\"c\"}\n");
+        assert_eq!(count, 2);
     }
 
     #[test]

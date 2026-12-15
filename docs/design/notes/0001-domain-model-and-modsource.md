@@ -315,11 +315,12 @@ The vocabularies in §1 were checked at `0ed218c5` (types, flag tables, 25 + 2 t
   PoB inserts one entry per Full DPS group, so two entries may share it (the same gem in two
   untriggered groups); entries are compared by index, never matched by identity.
 - **Decisions (review of M1-03).**
-  - Interning keeps one global table per namespace. Before M2-07 parses user text, each
-    namespace gets a hard cap that returns an error, and the parser and user-text paths intern
-    through a fallible `from_pob` variant that charges new names' bytes to the
-    `RequestBudget`. M2-07 does that work; until then interned names are never freed and their
-    growth is not charged, and `heap_bytes` counts each name's string as if it were new.
+  - Interning keeps one global table per namespace. Interned names are never freed, and
+    `heap_bytes` counts each name's string as if it were new. Amended by note 0007 §5 (M2-07):
+    the parser and user-text paths intern through the fallible `intern(name, budget)`, which
+    charges the name's bytes to the `RequestBudget` on every call, new name or not. Each
+    namespace has a process-wide cap of 2^20 names, and `Error::InternFull` is the one
+    history-dependent error. Trusted names keep the infallible, uncharged `from_pob`.
   - M1-15 threads `&mut RequestBudget` through `Projection::set_skill_dps` and `to_canon`.
   - Flag stats (`LifeHasOverride`, `ChaosInoculation`, …) get a second small store,
     `BudgetedMap<OutStat, bool>`, in M1-15. Until then `StageCtx::set_stat` rejects a stat that
