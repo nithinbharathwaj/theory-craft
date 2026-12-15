@@ -90,6 +90,17 @@ fn unclosed_brackets_and_markup_are_scanned_once() {
 }
 
 #[test]
+fn a_catalysed_line_of_numbers_is_read_in_linear_time() {
+    for unit in ["1", "9 ", "1.", "-1."] {
+        let line = unit.repeat(SIZE / unit.len());
+        let text = format!("Rarity: RARE\nX\nFine Belt\nCatalyst: Flesh\n{{tags:life}}{line}\n");
+        let (result, used) = read(&text);
+        assert!(result.is_ok(), "{unit:?}: {result:?}");
+        assert!(used < 20_000_000, "{unit:?}: {used}");
+    }
+}
+
+#[test]
 fn many_selection_tags_on_one_line_are_read_once() {
     let variants: String = (1..=200).map(|v| format!("Variant: V{v}\n")).collect();
     let tags = "{variant:1,2,3,4,5,6,7,8,9,10}".repeat(5000);

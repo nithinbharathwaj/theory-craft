@@ -424,6 +424,9 @@ impl Rolls<'_> {
         budget: &mut RequestBudget,
     ) -> Result<Option<(String, Vec<String>)>, ItemError> {
         let n = values.len();
+        if n > self.scalability.max_numbers() {
+            return Ok(None);
+        }
         for count in (1..=n).rev() {
             budget.charge_iter(Counter::Iterations, count)?;
             let mut chosen: Vec<usize> = (0..count).collect();
@@ -556,14 +559,19 @@ fn has_loose_number(line: &str) -> bool {
     let mut at = 0;
     while let Some(rest) = line.get(at..) {
         let Some(c) = rest.chars().next() else { break };
-        if c.is_ascii_digit()
-            && let Some(len) = number_len(rest)
-        {
-            let after = rest.get(len..).unwrap_or_default();
-            if after.starts_with(' ') || after.starts_with("% ") {
-                return true;
+        if c.is_ascii_digit() {
+            if let Some(len) = number_len(rest) {
+                let after = rest.get(len..).unwrap_or_default();
+                if after.starts_with(' ') || after.starts_with("% ") {
+                    return true;
+                }
             }
-            // A shorter match ends at a digit, never before a space.
+            // A shorter match ends at a digit, never before a space, and a match from inside
+            // the run of digits ends where the run's own does.
+            at += rest
+                .find(|c: char| !c.is_ascii_digit())
+                .unwrap_or(rest.len());
+            continue;
         }
         at += c.len_utf8();
     }
@@ -870,8 +878,8 @@ mod tests {
     }
 
     #[test]
-    fn a_line_with_many_numbers_runs_out_of_budget() {
-        let scalability = scalability(NONE);
+    fn a_line_with_more_numbers_than_any_rule_skips_the_search() {
+        let scalability = scalability(STRENGTH);
         let precision = precision();
         let source = Answers(BTreeMap::new());
         let rolls = Rolls {
@@ -880,11 +888,12 @@ mod tests {
             source: &source,
         };
         let line = "1 ".repeat(64);
-        let limits = BudgetLimits::default().with(Counter::Iterations, 1 << 16);
+        let limits = BudgetLimits::default().with(Counter::Iterations, 1 << 12);
         let mut budget = RequestBudget::new(limits);
-        assert!(matches!(
-            rolls.apply(&line, 1.0, PLAIN, &mut budget),
-            Err(ItemError::Budget(_))
-        ));
+        let got = rolls.apply(&line, 1.0, PLAIN, &mut budget).unwrap();
+        assert_eq!(got, line);
+        let few = "1 ".repeat(2);
+        let got = rolls.apply(&few, 1.0, PLAIN, &mut RequestBudget::new(limits));
+        assert_eq!(got.unwrap(), few);
     }
 }
