@@ -13,6 +13,7 @@ use super::grammar::without_braces;
 use crate::ItemError;
 use crate::catalog::without_parenthesis;
 use crate::model::{Affix, Item, LineFlag, Rarity, Section};
+use crate::order::sort_explicit;
 
 impl<'c> Reader<'_, 'c> {
     /// Settles the variant selections: a legacy item without a selection takes its last
@@ -95,6 +96,11 @@ impl<'c> Reader<'_, 'c> {
             line.active = self.includes(&line.selection);
         }
         lines.sort_by_key(|line| line.section);
+        if self.advanced_copy {
+            let unique = matches!(self.rarity, Rarity::Unique | Rarity::Relic)
+                && !self.uses_versions_or_groups();
+            sort_explicit(&mut lines, self.orders, unique);
+        }
         self.apply_magnitudes(&mut lines, crafted, budget)?;
         self.parse_at_ranges(&mut lines, budget)?;
         Ok(Item {

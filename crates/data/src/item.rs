@@ -211,13 +211,51 @@ pub struct RareTemplate {
 }
 
 /// An item mod, from one of PoB's `data.itemMods` sets other than `Runes`.
-#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+#[serde(from = "RawItemMod")]
 #[non_exhaustive]
 pub struct ItemMod {
     /// The set, such as `Item`, `Jewel` or `Corruption`.
     pub set: Box<str>,
     /// The mod's id in its set, such as `Strength1`.
     pub id: Box<str>,
+    /// The mod's lines, in order, such as `+(5-8) to Strength`.
+    pub lines: Box<[Box<str>]>,
+    /// PoB's `statOrder`: the display order of each line's stat.
+    pub stat_order: Box<[f64]>,
+}
+
+/// An item mod record as the data holds it: the mod's lines are its `#1`, `#2`, … fields.
+#[derive(Deserialize)]
+struct RawItemMod {
+    set: Box<str>,
+    id: Box<str>,
+    #[serde(rename = "mod")]
+    body: RawModBody,
+}
+
+/// The `mod` table of an item mod record.
+#[derive(Deserialize)]
+struct RawModBody {
+    #[serde(rename = "statOrder", default)]
+    stat_order: Box<[f64]>,
+    #[serde(flatten)]
+    fields: BTreeMap<String, serde_json::Value>,
+}
+
+impl From<RawItemMod> for ItemMod {
+    fn from(raw: RawItemMod) -> Self {
+        let line = |at: usize| match raw.body.fields.get(&format!("#{at}")) {
+            Some(serde_json::Value::String(line)) => Some(Box::from(line.as_str())),
+            _ => None,
+        };
+        Self {
+            lines: (1..).map_while(line).collect(),
+            set: raw.set,
+            id: raw.id,
+            stat_order: raw.body.stat_order,
+        }
+    }
 }
 
 /// A rune or soul core, from PoB's `data.itemMods.Runes`.
@@ -231,6 +269,20 @@ pub struct Rune {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn item_mod_reads_its_lines_in_order_and_its_stat_order() {
+        let text = r##"{"id":"X1","mod":{"#2":"Gain 1 Life","#1":"+(5-8) to Strength","statOrder":[10,12.5]},"set":"Exclusive"}"##;
+        let got: ItemMod = serde_json::from_str(text).unwrap();
+        let lines = [Box::from("+(5-8) to Strength"), "Gain 1 Life".into()];
+        assert_eq!(
+            (&*got.lines, &*got.stat_order),
+            (&lines[..], &[10.0, 12.5][..])
+        );
+        let bare = r#"{"id":"Y","mod":{"type":"Prefix"},"set":"Item"}"#;
+        let got: ItemMod = serde_json::from_str(bare).unwrap();
+        assert!(got.lines.is_empty() && got.stat_order.is_empty());
+    }
 
     #[test]
     fn item_base_reads_the_buff_of_a_flask_or_charm() {
