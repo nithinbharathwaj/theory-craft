@@ -13,7 +13,7 @@ use serde_json::Value;
 use tc_core::canon::{self, CanonKey, CanonValue};
 use tc_crosscheck::Error;
 use tc_crosscheck::attribution::{InstanceKey, parse_trace_captures};
-use tc_crosscheck::injected::checkpoint;
+use tc_crosscheck::injected::{InjectedPoints, checkpoint, instance_pairs};
 use tc_engine::ActorRef;
 use tc_engine::testkit::{Layer, ctx_from_checkpoint};
 use tc_moddb::Precision;
@@ -146,4 +146,58 @@ fn checkpoint_refuses_a_missing_key_and_a_trace_v1() {
             ..
         })
     ));
+}
+
+fn points(entry: &str, exit: &str, pass: &str) -> InjectedPoints {
+    InjectedPoints {
+        entry: entry.parse().unwrap(),
+        exit: exit.parse().unwrap(),
+        pass: pass.parse().unwrap(),
+    }
+}
+
+#[test]
+fn offence_entry_and_exit_pair_on_every_skill_of_the_round_trip_fixtures() {
+    let offence = points("offence.entry", "offence.exit", "main");
+    for id in FIXTURES {
+        let pairs = instance_pairs(&trace(id), &offence, &"player".parse().unwrap()).unwrap();
+        assert!(!pairs.is_empty(), "{id}");
+        for (entry, exit) in pairs {
+            assert_eq!(
+                (entry.point.as_str(), exit.point.as_str()),
+                ("offence.entry", "offence.exit")
+            );
+            assert_eq!(
+                (entry.skill, entry.hand, entry.occurrence),
+                (exit.skill, exit.hand, exit.occurrence)
+            );
+        }
+    }
+}
+
+#[test]
+fn a_slice_whose_entry_or_exit_point_lacks_an_instance_is_rejected() {
+    let bytes = trace(FIXTURES[0]);
+    let player = "player".parse().unwrap();
+    let cases = [
+        (
+            points("offence.entry", "buildDefenceEstimations.exit", "fulldps"),
+            "injected exit",
+        ),
+        (
+            points("buildDefenceEstimations.entry", "offence.exit", "fulldps"),
+            "injected entry",
+        ),
+        (
+            points("offence.entry", "offence.exit", "nopass"),
+            "injected entry",
+        ),
+    ];
+    for (points, field) in cases {
+        let err = instance_pairs(&bytes, &points, &player).unwrap_err();
+        assert!(
+            matches!(err, Error::Invalid { field: f, .. } if f == field),
+            "{points:?}: {err}"
+        );
+    }
 }

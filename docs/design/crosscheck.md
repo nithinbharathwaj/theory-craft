@@ -707,7 +707,10 @@ Schema `slice.v1`. Any field not listed here is an error.
   - `actors` is a non-empty list, without repeats, of `player` and `minion`;
   - optional `keys`, `exact_keys` and `absent_keys` are lists of typed paths (§3.4), without
     repeats;
-  - optional `setup_mods` is a boolean.
+  - optional `setup_mods` is a boolean;
+  - `injected`, present exactly when `mode` lists `injected`, is a table of the capture points
+    the injected run enters and leaves at (§7.4): `entry` and `exit`, each a point id of
+    `meta/capture_points.toml`, and the `pass` both belong to.
 - **Record slice:**
   - `level` is one of `L0` to `L3`;
   - `records` is a non-empty list of non-empty record ids.
@@ -1092,9 +1095,13 @@ The first row shows the form a trace v2 state capture allows; the committed v1 m
   - conditions, multipliers and stats;
   - for the instance's skill: flags, cfg, data, skill-modList layers and weapon data per hand;
   - the named locals listed by the point.
-- Each injected slice declares an **entry** point and an **exit** point and the instance key it
-  uses: `(actor, skill, hand, pass, occurrence)` plus the required state. The slice is invalid if
-  either point lacks an instance for any of its fixtures.
+- Each injected slice declares an **entry** point, an **exit** point and a pass (§6). On each
+  fixture and actor of the slice, `tc_crosscheck::injected::instance_pairs` pairs every entry
+  instance of the actor in the pass with the exit instance of the same skill, hand and
+  occurrence. The slice is invalid if the entry point has no such instance, or an entry or exit
+  instance has no partner, on any of its fixtures; `xtask/tests/fixture_slices.rs` checks every
+  committed injected slice against the goldens. The judge reads the points and skips the slice
+  in oracle mode; eval kind `injected` is in `kinds.toml` (§14.5).
 - `tc_engine::testkit::ctx_from_checkpoint` (feature `testkit`) builds the state a `StageCtx`
   runs on from the entry state; the block runs; its outputs and intermediate totals are compared
   with the exit capture. `tc_crosscheck::injected::checkpoint` reads the entry state from a
