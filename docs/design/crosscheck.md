@@ -418,6 +418,11 @@ skill_id = "FireballPlayer"
   `expect_collection`. At most one skill is `main`. `full_dps` puts the skill's group in PoB's
   Full DPS (`includeInFullDPS`), which is what fills `/SkillDPS`. `ascendancy = ""` means none.
   `config.input` maps PoB config option names to their values. The file name is `<id>.toml`.
+- `attribution` is empty for a fixture written here. A fixture ported from one of Path of
+  Building's own tests names its source, licence, test and commit:
+  `Path of Building Community (PoE2), MIT licence: spec/System/TestDefence_spec.lua, "<test
+  name>", at 868135ae`. A port builds the state the test checks, through the fixture's fields; its
+  comment says what it leaves out.
 - `mechanics` names the mechanics the fixture exercises. `meta/mechanics.toml` (schema
   `mechanics.v1`) maps each id to its task and its cases: every fixture that names it, each with a
   control fixture whose PoB output differs. A test checks the mapping against the goldens; PLAN
@@ -522,11 +527,12 @@ skill_id = "FireballPlayer"
 - Outputs are in flattened form (§3.4). A collection such as `SkillDPS` appears as `#n` entries in
   PoB's insertion order. A field PoB did not set is **absent**, which differs from `0`: entry `#1`
   above has no `source`, entry `#2` has `dps = 0`.
-- **Not encodable in harness v1:** `/ReqStrItem`, `/ReqDexItem` and `/ReqIntItem`
-  (`CalcPerform.lua:1978–1981`). PoB stores the item or gem that sets the requirement there, a
-  table that refers back to itself, so the golden writer fails on any build whose item or gem has
-  an attribute requirement. Until the writer projects them to an identity or excludes them (PLAN
-  M0-10 follow-ups), fixtures use requirement-free items and level 1 gems.
+- **Requirement sources.** In `/ReqStrItem`, `/ReqDexItem` and `/ReqIntItem`
+  (`CalcPerform.lua:2190` at `868135ae`) PoB stores the entry of the item or gem that sets the
+  highest requirement, a table that refers back to itself. The golden writer and the trace
+  (`lib/output_identity.lua`) hold its identity instead: `{source = "Item", slot = <slot name>}`,
+  `{source = "Gem", skill_id = <granted effect id>}` or `{source = "Support Gems"}`, so the
+  golden has `/ReqStrItem/source` and `/ReqStrItem/slot`. Any other source is an error.
 - **Actors.** `player.output` is PoB's main player output after the build's calculation, without
   its `Minion` table. `minion` is `{"output": …}` holding that table, PoB's minion output, or
   `null` when the main skill has no minion. An output with no keys has no flattened form, so it
@@ -1376,7 +1382,7 @@ Its known limits:
 |---|---|
 | `L0/luapat.jsonl` | `{"id":"…","pattern":"…","subject":"…","init":1,"plain":false,"result":{"start":1,"end":13,"caps":["20"]}}`. `plain` is the `find` argument parseMod passes for the pattern's list. `result` is `null` on no match, or `{"error":"<message>"}` with LuaJIT's exact message, location prefix removed (e.g. `"pattern too complex"`) |
 | `L1/parse.jsonl` | `{"id":"<sha1 of line>","line":"…","origin":["modcache","tree","unique","itemmod","gem","fixture"],"mods":[…]|null,"extra":"…"|null,"special_pattern":"…"|null,"form":"…"|null}` |
-| `L1/synthetic.jsonl` | Same shape as `parse.jsonl`, plus `"case":"ambiguous|retry_order1|retry_order2|unmatched_suffix|no_match|tie_index|tie_end|tie_patlen|tie_full"` and `"candidates":[{"pattern":"…","start":1,"end":9}]` |
+| `L1/synthetic.jsonl` | Same shape as `parse.jsonl` with `"origin":["synthetic"]`, plus `"case":"ambiguous|retry_order1|retry_order2|unmatched_suffix|no_match|tie_index|tie_end|tie_patlen|tie_full"` and `"candidates":[{"pattern":"…","start":1,"end":9}]` (§8.4) |
 | `L2/nodes.jsonl` | `{"id":"node:12345","stats":["…"],"mods":[…],"unparsed":["…"]}`; an option of a switchable, attribute or multiple-choice variant node is its own record, `node:12345/<option key>` |
 | `L3/items.jsonl` | `{"id":"unique:The Anvil#v3","raw":"…","parsed":{…},"lines":[{"line":"…","range":0.5,"mods":[…],"extra":null}],"armourData":{…},"weaponData":{…}}` |
 
@@ -1397,9 +1403,19 @@ array of canonical mods (§3.3), `[]` for an empty list, and `null` stands for P
   `parseMod` call, and `special_pattern` the `specialModList` pattern when a whole-line special
   match ended the parse (`null` otherwise). Among whole-line matches the longest pattern wins;
   when another pattern of the same length also matches, the record gets `"order_dependent": true`
-  (none at the pin). A line whose second parse differs from PoB's answer is listed by id in
-  `summary.json` `cache_differs`: at the pin only `5% of Physical Damage from Hits taken as Damage
-  of a Random Element`, whose ModCache values are rounded to 14 significant digits.
+  (none at the pin) and is scored by the tie rule of §8.4. A line whose second parse differs from
+  PoB's answer is listed by id in `summary.json` `cache_differs`: at the pin only `5% of Physical
+  Damage from Hits taken as Damage of a Random Element`, whose ModCache values are rounded to 14
+  significant digits. From M2-03 on, such a record also carries the second parse's answer as
+  `uncached` (`{"mods": …, "extra": …}`). Parser mode answers without ModCache (ADR-0001 §8:
+  our parser comes first, PoB's cache first), so there a result equal to `uncached` is
+  `DIVERGENCE`, equal to `mods`/`extra` is `PASS`, and anything else is `FAIL`; oracle mode is
+  unaffected.
+- **Pure tables.** PoB's `DOUBLED` form writes into the `modNameList` entry it matched
+  (`ModParser.lua:6974-6983` @ 868135ae), so a later line can see a changed table. Our parser
+  never mutates its tables. From M2-03 on, the L1 generators snapshot every parser table before
+  the corpus, compare after each line, restore the snapshot on a change and list the line in
+  `summary.json` `mutates_tables`; records are therefore answers from unchanged tables.
 - **L2.** `stats` are PoB's stat lines after the split, `mods` the `modList` in `AddMod` order (the
   `Tree:<id>` sources and the class-start mods included), and `unparsed` the stat lines whose
   entry in `mods[i]` has no list or an `extra`.
@@ -1421,17 +1437,82 @@ Records match `l1-parse.v1` and `l2-nodes.v1`:
 - Synthetic lines exist to exercise `scan`. A line that is a key of PoB's `ModCache.lua` would be
   answered from the cache instead, so `gen_l1_synth.lua` **asserts the synthetic corpus is disjoint
   from the ModCache keys** at the pin and fails otherwise. The same check runs in the generator's
-  test.
-- `tie_full` marks lines where two candidates tie on index, end index and pattern length. PoB then
-  depends on `pairs()` order over `specialModList`.
-- **Tie capture rule.** For each `tie_full` line, the generator records the full candidate set and
-  PoB's chosen result in every run of the reproducibility check (§10, at least 3 fresh processes):
-  - if the chosen result is identical in every run, the line is an ordinary golden marked
-    `"order_dependent": true`. It is compared and counted like any other line, because users see that
-    result;
-  - if it differs between runs, the line gets a `known-divergences.toml` entry listing the observed
-    results. Our result must be one of them (status `DIVERGENCE` if so, `FAIL` otherwise), and it is
-    never counted as a pass.
+  test, against the keys read from `Data/ModCache.lua` on the host.
+- **Pool.** `gen_l1_synth.lua` (M2-04) builds its candidate lines from PoB's own parser tables:
+  each pattern of a pattern-scanned table (`specialModList`, `preFlagList`, `preSkillNameList`,
+  `formList`, `modTagList`, `skillNameList`, `flagTypes`) made into a string it matches, twice,
+  and placed in a line shape where that table's scan sees it; each equal-length overlap (below)
+  with every digit 1 to 9, placed the same way; each `modNameList` key in nine form shapes and
+  each `modFlagList` key in one; and the ModCache keys whose sha1 starts with `0`, with a noise
+  word after and before. ModCache keys are dropped from the pool. Each pool line is parsed once
+  with PoB's `scan` traced through its upvalue: every outermost scan's candidates and both retry
+  orders. Lines PoB's parser raises on are dropped and counted.
+- **Cases.** A line's cases come from the scans PoB runs (order 1's, and order 2's when it
+  retries) and from its answer:
+
+  | Case | The line |
+  |---|---|
+  | `ambiguous` | a scan has two candidates or more, one of them starting first |
+  | `tie_index` | a scan's best candidates share their start; one of them ends last |
+  | `tie_patlen` | a scan has a candidate at the best start with the best pattern's length that ends elsewhere |
+  | `tie_end` | a scan's best candidates share start and end; one pattern is longest |
+  | `tie_full` | a scan's best candidates share start, end and pattern length |
+  | `retry_order1` | order 1 answers without `extra`, and order 2 would answer otherwise |
+  | `retry_order2` | order 1 answers with mods and `extra`, so PoB answers with order 2 |
+  | `unmatched_suffix` | the answer has mods and an `extra` |
+  | `no_match` | the answer has no mod list |
+
+  A case's **signature** is, for a scan case, the first two patterns of its case scan, and for
+  the others the best pattern of every scan of the answering order that found one. Cases take
+  lines rarest first (`tie_full`, `tie_patlen`, `tie_end`, `retry_order1`, `tie_index`,
+  `retry_order2`, `unmatched_suffix`, `no_match`, `ambiguous`), each at most 80, from the lines
+  showing it that no earlier case took: one line per signature in turn, signatures in byte
+  order, lines in byte order within each. `candidates` are the candidates of the case scan, in
+  PoB's order of preference (start ascending, end descending, pattern length descending, then
+  pattern bytes): for a scan case the first scan that shows it, for the others the last scan of
+  the order that answers.
+- **Records and summary.** A record is built as in §8.3 (ModCache set aside, tie rule below).
+  `summary.json` holds `cases` (lines per case), `signatures` (distinct signatures per case),
+  `records`, `traced` (pool lines), `raised` (pool lines PoB's parser raised on), `overlaps` (per
+  pattern-scanned table, the `full` and `patlen` overlaps found and the patterns the search could
+  not read, `unsupported`), `tie_excluded`, and the ids of `order_dependent` and
+  `mutates_tables` lines.
+- **Checks.** The generator itself fails, so every `repro` run enforces PLAN M2-04, unless: an
+  unpatched ModParser gives every untied record the same answer; every `tie_full` record is
+  `order_dependent`; every record's candidates are in PoB's order of preference; no pattern is
+  `unsupported`; and every case has at least 50 lines and 5 signatures, except that `tie_full`
+  must have no line when no table has a `full` overlap. At `868135ae`: `tie_patlen` 80 lines (38
+  signatures), `tie_end` 54 (22), `retry_order1` 63 (49), `no_match` 80 (42), and `tie_index`,
+  `retry_order2`, `unmatched_suffix` and `ambiguous` 80 (80 each); `tie_full` none.
+- **Equal-length overlaps.** For every pair of patterns of equal length in a pattern-scanned
+  table, the generator searches breadth-first over both patterns' items (control bytes tried
+  last, capitals never, as a lowered line has none). Any string both match wholly is a `full`
+  overlap, a possible full tie, whatever LuaJIT's `find` makes of that string (`x.-x` and
+  `x%ax` both match `xxx`); a string one matches wholly and the other, by `find`, only up to a
+  proper prefix is a `patlen` overlap. Every overlap's string, with each digit 1 to 9, joins the
+  pool. At `868135ae` the search finds 40 `patlen` overlaps and **no `full` one**, with no
+  pattern left unread: no two equal-length patterns of a table match any common string, so a
+  full tie is impossible at the pin and `tie_full` has no line. A pin that brings a `full`
+  overlap gets its lines, which must then reach the 50-line floor, scored by the tie rule.
+- `tie_full` marks lines where, in some `scan` of the parse, the best candidates tie on index, end
+  index and pattern length. PoB then keeps whichever `pairs()` visits first, and LuaJIT seeds its
+  string hash per process (§15), so the choice is random per run: agreeing over a few runs proves
+  nothing (two tied candidates agree over 3 runs one time in four). Full ties arise only in
+  pattern-scanned tables: in a plain table (`modNameList`, `modFlagList`, `suffixTypes`,
+  `penTypes`, the cost tables) two keys matching the same span are the same string.
+- **Tie rule (amended by design note 0007).** Every line with a full tie, synthetic or not, is a
+  known divergence whose allowed results are **computed, not observed**: the generator replaces
+  PoB's `scan` with one that, on a full tie, takes a forced candidate, and runs `parseMod` (both
+  retry orders, as the wrapper does) once per combination of tied candidates across the parse's
+  scans. The distinct answers, sorted by canonical encoding, are the record's `tie_results`; a
+  line with more than 64 combinations is left out of the corpus and counted in `summary.json`.
+  The record is marked `"order_dependent": true`. Our result must be one of `tie_results`
+  (status `DIVERGENCE`), otherwise `FAIL`; it is never counted as a pass, and it needs no
+  `known-divergences.toml` entry because the record carries the allowed set. Our parser breaks a
+  full tie by the lowest pattern bytes (design note 0007 §4.3).
+- `parseMod` also takes the first capturing `jewelFuncList` pattern in `pairs()` order, outside
+  `scan`. This is not a tie: our parser answers every `jewelFuncList` line with `None` (design
+  note 0007 §4.6), so the order cannot change the answer, and neither generator marks it.
 
 ## 9. Comparison, records, inventory, ratchet
 
@@ -2574,6 +2655,46 @@ between runs of the same PoB:
 - `scan()` in `Modules/ModParser.lua` iterates its pattern tables with `pairs()`; a line whose best
   candidates tie on index, end index and pattern length gets whichever PoB visits first. The L1
   v0 generator (§8.3) checks `specialModList` for the lines of tree `0_5` and finds no such tie;
-  ties in the other pattern lists (`formList`, `modNameList`, the tag and flag lists) are left
-  to `gen_l1_synth`, which measures them by the tie capture rule of §8.4 (`tie_full`). Until then a `repro` difference in a node's `mods` is investigated as a
-  possible tie.
+  ties in the other pattern-scanned lists (`formList`, the pre-flag, tag, skill-name and flag
+  lists) are found by the generators of M2-03 and M2-04 and scored by the tie rule of §8.4. Until
+  then a `repro` difference in a node's `mods` is investigated as a possible tie.
+
+## 16. Parser dump (`harness/lua/dump_parser.lua`)
+
+`cargo xtask harness run dump_parser` writes the pattern tables of `Modules/ModParser.lua`, which
+it reaches through `debug.getupvalue` on `parseMod`, to `.cache/harness/dump_parser/`, in nested
+canon form (§3.3). Design note 0007 §3.1 gives the record shapes; this section gives the files
+and the rules they hold to.
+
+| File | Records | Content |
+|---|---|---|
+| `patterns.jsonl` | 7,874 | `{list, pattern, value}` per entry of the 19 lists, ascending by list name and then pattern bytes |
+| `locals.json` | 1 | the module locals the functions read: `conquerorList`, `gemIdLookup`, `triggeredGemIdLookup` |
+| `globals.json` | 1 | `{data, reads}`: the `data` fields no other file carries, and where each field read is |
+| `functions.jsonl` | 1,728 | `{key, site, last_line, source_digest, upvalues}` per recorded function, ascending by key |
+| `manifest.json` | — | schema `dump-parser-manifest.v0`: per-list `counts` and the `files` above |
+
+- **Function keys.** `parser:<list>/<pattern>[/<path>]` for a function in a table, with the
+  pattern and path escaped as canon keys (§3.2); `<owner key>/upvalue:<name>` for a closure a
+  recorded function captures; `local:<name>` for a helper all functions share, recorded once.
+  Every `$fn` marker matches exactly one record by key and site, and every record one marker;
+  datagen fails otherwise.
+- **Digests.** `source_digest` is the first 16 hex digits of the SHA-256 of the source lines
+  `linedefined..last_line`, whitespace runs collapsed to one space and the ends trimmed. A
+  handler bound to a digest is unbound when PoB edits its source, including a helper or closure
+  it captures, since those are records of their own.
+- **`data` reads** are found in the source text as `data.<field>`. The dump fails if a recorded
+  function uses the `data` token any other way (an alias, an index with `[`, a call argument, a
+  return value, a table item, a declaration), unless its site is on the dump's reviewed list of
+  sites that declare a `data` of their own (20 at 868135ae: parseMod's loop variable and the
+  radius jewel functions' parameter). A new such site fails the dump until it is reviewed.
+- **Tests.** `cargo xtask harness run test_dump_parser` checks these guards on synthetic
+  closures (`lib/parser_functions.lua`): helper cycles, a name holding several functions, one
+  function under two helper names (refused) and each use of `data`.
+- **Determinism.** Every file is byte-identical across runs (the Docker test runs the dump
+  twice). `data.gemForBaseName`, which PoB fills in `pairs()` order (§15), is cut to the
+  `… support` names, each of which the dump asserts exactly one gem claims.
+
+Datagen copies the patterns, locals and globals files to `data/pob-<sha8>/parser/` and the
+function records into the functions file, and lists the parser files in the manifest's `parser`
+section, apart from the `files` the web app fetches.
