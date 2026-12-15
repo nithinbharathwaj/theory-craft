@@ -11,7 +11,7 @@ mod granted;
 use tc_build::{Build, SocketGroup};
 use tc_core::RequestBudget;
 use tc_core::budget::Counter;
-use tc_data::GameData;
+use tc_data::{GameData, Skill};
 
 pub use gems::GemInstance;
 
@@ -98,7 +98,7 @@ impl<'d> Group<'d> {
         let gems = saved
             .gems
             .iter()
-            .map(|gem| GemInstance::load(gem, data, unsupported))
+            .map(|gem| GemInstance::load(gem, data, unsupported, budget))
             .collect::<Result<_, _>>()?;
         Ok(Self {
             source: saved.source.as_deref().map(Into::into),
@@ -213,6 +213,21 @@ pub fn resolve_skills<'d>(
         weapon_set,
         unsupported: unsupported.0.into(),
     })
+}
+
+/// The bytes reserved per byte of a skill's record before reading it: the decoded record and
+/// the skill it builds.
+const BYTES_PER_RECORD_BYTE: usize = 4;
+
+/// The skill `id`, read after reserving what reading it allocates.
+fn read_skill(
+    data: &GameData,
+    id: &str,
+    budget: &mut RequestBudget,
+) -> Result<Option<Skill>, CalcError> {
+    let len = data.skill_record_len(id).unwrap_or(0);
+    budget.reserve_bytes(len.saturating_mul(BYTES_PER_RECORD_BYTE))?;
+    data.skill(id).map_err(CalcError::SkillData)
 }
 
 /// `m_min(m_max(#socketGroupList, 1), main)`.

@@ -14,7 +14,7 @@ use tc_core::model::{ModName, ModValue, TableKey};
 use tc_data::{GameData, NodeKind, Skill};
 
 use super::gems::{GemInstance, gem_for_skill, valid_level};
-use super::{AllocatedNode, Group, Unsupported, position};
+use super::{AllocatedNode, Group, Unsupported, position, read_skill};
 use crate::CalcError;
 
 /// What the granted groups read besides the groups.
@@ -75,10 +75,7 @@ pub(super) fn apply<'d>(
     let mut taken: Vec<&RemovedKey> = Vec::new();
     for grant in grants(allocated, unsupported) {
         budget.charge_iter(Counter::Iterations, entries.len().saturating_add(1))?;
-        let skill = cx
-            .data
-            .skill(&grant.skill_id)
-            .map_err(CalcError::SkillData)?;
+        let skill = read_skill(cx.data, &grant.skill_id, budget)?;
         let gem = gem_for_skill(cx.data, &grant.skill_id);
         let (Some(skill), Some(gem)) = (skill, gem) else {
             unsupported.add("skills.granted_unknown");
@@ -107,7 +104,14 @@ pub(super) fn apply<'d>(
         };
         if let Some(entry) = entries.get_mut(index) {
             entry.marked = true;
-            update(&mut entry.group, &grant, level, cx.data, unsupported)?;
+            update(
+                &mut entry.group,
+                &grant,
+                level,
+                cx.data,
+                unsupported,
+                budget,
+            )?;
         }
     }
     let mut new_main = None;
@@ -268,6 +272,7 @@ fn update<'d>(
     level: f64,
     data: &'d GameData,
     unsupported: &mut Unsupported,
+    budget: &mut RequestBudget,
 ) -> Result<(), CalcError> {
     group.source = Some(grant.source.clone());
     group.slot = None;
@@ -289,7 +294,7 @@ fn update<'d>(
     }
     for gem in &mut group.gems {
         let level = gem.level;
-        gem.process(data, Some(level), unsupported)?;
+        gem.process(data, Some(level), unsupported, budget)?;
     }
     Ok(())
 }
