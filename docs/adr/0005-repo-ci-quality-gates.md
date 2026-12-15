@@ -145,6 +145,8 @@ protected because they build it.
 /tests/crosscheck/fixtures-inventory/              @nithinbharathwaj
 /tests/crosscheck/golden/                          @nithinbharathwaj
 /tests/crosscheck/selftest/                        @nithinbharathwaj
+/tests/crosscheck/acceptance/                      @nithinbharathwaj
+/tests/crosscheck/fixtures/L3/                     @nithinbharathwaj
 /tests/crosscheck/tolerance.toml                   @nithinbharathwaj
 /tests/crosscheck/known-divergences.toml           @nithinbharathwaj
 /tests/crosscheck/numerics-exceptions.toml         @nithinbharathwaj
