@@ -60,6 +60,9 @@ struct FixtureEntry {
     status: FixtureStatus,
     #[serde(rename = "reason")]
     _reason: Option<String>,
+    /// Whether the fixture's trace records engine state at the injection points; it changes no gated item.
+    #[serde(rename = "trace_state", default)]
+    _trace_state: bool,
 }
 
 #[derive(Deserialize)]
@@ -299,7 +302,7 @@ impl Side {
 }
 
 /// The ids of the active L4 fixtures; none without a fixture inventory.
-fn active_fixtures(files: &Files) -> Result<Vec<String>> {
+pub(crate) fn active_fixtures(files: &Files) -> Result<Vec<String>> {
     let Some(bytes) = files.get(FIXTURES) else {
         return Ok(Vec::new());
     };

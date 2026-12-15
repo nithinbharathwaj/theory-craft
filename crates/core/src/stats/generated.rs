@@ -1267,18 +1267,28 @@ pub enum HandStat {
     AllMult,
     /// PoB's `PhysicalEffMult`, in family `HandOffence`.
     PhysicalEffMult,
+    /// PoB's `LightningEffMult`, in family `HandOffence`.
+    LightningEffMult,
+    /// PoB's `ColdEffMult`, in family `HandOffence`.
+    ColdEffMult,
     /// PoB's `FireEffMult`, in family `HandOffence`.
     FireEffMult,
+    /// PoB's `ChaosEffMult`, in family `HandOffence`.
+    ChaosEffMult,
     /// PoB's `DpsMultiplier`, in family `HandOffence`.
     DpsMultiplier,
     /// PoB's `Repeats`, in family `HandOffence`.
     Repeats,
+    /// PoB's `AverageBurstHits`, in family `HandOffence`.
+    AverageBurstHits,
     /// PoB's `Speed`, in family `HandOffence`.
     Speed,
     /// PoB's `CastRate`, in family `HandOffence`.
     CastRate,
     /// PoB's `Time`, in family `HandOffence`.
     Time,
+    /// PoB's `Cooldown`, in family `HandOffence`.
+    Cooldown,
     /// PoB's `CritChance`, in family `HandOffence`.
     CritChance,
     /// PoB's `CritEffect`, in family `HandOffence`.
@@ -1293,6 +1303,8 @@ pub enum HandStat {
     PreEffectiveCritMultiplier,
     /// PoB's `PreBifurcateCritChance`, in family `HandOffence`.
     PreBifurcateCritChance,
+    /// PoB's `CritBifurcates`, in family `HandOffence`.
+    CritBifurcates,
     /// PoB's `DoubleDamageChance`, in family `HandOffence`.
     DoubleDamageChance,
     /// PoB's `DoubleDamageChanceOnCrit`, in family `HandOffence`.
@@ -1335,6 +1347,12 @@ pub enum HandStat {
     ShockLightningMin,
     /// PoB's `ShockLightningMax`, in family `HandOffence`.
     ShockLightningMax,
+    /// PoB's `ShockChance`, in family `HandOffence`.
+    ShockChance,
+    /// PoB's `ShockDuration`, in family `HandOffence`.
+    ShockDuration,
+    /// PoB's `ShockEffectMod`, in family `HandOffence`.
+    ShockEffectMod,
     /// PoB's `ChillChanceOnHit`, in family `HandOffence`.
     ChillChanceOnHit,
     /// PoB's `ChillChanceOnCrit`, in family `HandOffence`.
@@ -1381,7 +1399,7 @@ pub enum HandStat {
 
 impl HandStat {
     /// Every stat, in declaration order.
-    pub const ALL: [Self; 233] = [
+    pub const ALL: [Self; 242] = [
         Self::PhysicalCritAverage,
         Self::LightningCritAverage,
         Self::ColdCritAverage,
@@ -1560,12 +1578,17 @@ impl HandStat {
         Self::TotalDPS,
         Self::AllMult,
         Self::PhysicalEffMult,
+        Self::LightningEffMult,
+        Self::ColdEffMult,
         Self::FireEffMult,
+        Self::ChaosEffMult,
         Self::DpsMultiplier,
         Self::Repeats,
+        Self::AverageBurstHits,
         Self::Speed,
         Self::CastRate,
         Self::Time,
+        Self::Cooldown,
         Self::CritChance,
         Self::CritEffect,
         Self::CritMultiplier,
@@ -1573,6 +1596,7 @@ impl HandStat {
         Self::PreEffectiveCritChance,
         Self::PreEffectiveCritMultiplier,
         Self::PreBifurcateCritChance,
+        Self::CritBifurcates,
         Self::DoubleDamageChance,
         Self::DoubleDamageChanceOnCrit,
         Self::DoubleDamageEffect,
@@ -1594,6 +1618,9 @@ impl HandStat {
         Self::ShockChanceOnCrit,
         Self::ShockLightningMin,
         Self::ShockLightningMax,
+        Self::ShockChance,
+        Self::ShockDuration,
+        Self::ShockEffectMod,
         Self::ChillChanceOnHit,
         Self::ChillChanceOnCrit,
         Self::ChillMinimumThreshold,
@@ -1799,12 +1826,17 @@ impl HandStat {
             Self::TotalDPS => "TotalDPS",
             Self::AllMult => "allMult",
             Self::PhysicalEffMult => "PhysicalEffMult",
+            Self::LightningEffMult => "LightningEffMult",
+            Self::ColdEffMult => "ColdEffMult",
             Self::FireEffMult => "FireEffMult",
+            Self::ChaosEffMult => "ChaosEffMult",
             Self::DpsMultiplier => "DpsMultiplier",
             Self::Repeats => "Repeats",
+            Self::AverageBurstHits => "AverageBurstHits",
             Self::Speed => "Speed",
             Self::CastRate => "CastRate",
             Self::Time => "Time",
+            Self::Cooldown => "Cooldown",
             Self::CritChance => "CritChance",
             Self::CritEffect => "CritEffect",
             Self::CritMultiplier => "CritMultiplier",
@@ -1812,6 +1844,7 @@ impl HandStat {
             Self::PreEffectiveCritChance => "PreEffectiveCritChance",
             Self::PreEffectiveCritMultiplier => "PreEffectiveCritMultiplier",
             Self::PreBifurcateCritChance => "PreBifurcateCritChance",
+            Self::CritBifurcates => "CritBifurcates",
             Self::DoubleDamageChance => "DoubleDamageChance",
             Self::DoubleDamageChanceOnCrit => "DoubleDamageChanceOnCrit",
             Self::DoubleDamageEffect => "DoubleDamageEffect",
@@ -1833,6 +1866,9 @@ impl HandStat {
             Self::ShockChanceOnCrit => "ShockChanceOnCrit",
             Self::ShockLightningMin => "ShockLightningMin",
             Self::ShockLightningMax => "ShockLightningMax",
+            Self::ShockChance => "ShockChance",
+            Self::ShockDuration => "ShockDuration",
+            Self::ShockEffectMod => "ShockEffectMod",
             Self::ChillChanceOnHit => "ChillChanceOnHit",
             Self::ChillChanceOnCrit => "ChillChanceOnCrit",
             Self::ChillMinimumThreshold => "chillMinimumThreshold",
@@ -2039,12 +2075,17 @@ impl HandStat {
             Self::TotalDPS => OutFamily::HandOffence,
             Self::AllMult => OutFamily::HandOffence,
             Self::PhysicalEffMult => OutFamily::HandOffence,
+            Self::LightningEffMult => OutFamily::HandOffence,
+            Self::ColdEffMult => OutFamily::HandOffence,
             Self::FireEffMult => OutFamily::HandOffence,
+            Self::ChaosEffMult => OutFamily::HandOffence,
             Self::DpsMultiplier => OutFamily::HandOffence,
             Self::Repeats => OutFamily::HandOffence,
+            Self::AverageBurstHits => OutFamily::HandOffence,
             Self::Speed => OutFamily::HandOffence,
             Self::CastRate => OutFamily::HandOffence,
             Self::Time => OutFamily::HandOffence,
+            Self::Cooldown => OutFamily::HandOffence,
             Self::CritChance => OutFamily::HandOffence,
             Self::CritEffect => OutFamily::HandOffence,
             Self::CritMultiplier => OutFamily::HandOffence,
@@ -2052,6 +2093,7 @@ impl HandStat {
             Self::PreEffectiveCritChance => OutFamily::HandOffence,
             Self::PreEffectiveCritMultiplier => OutFamily::HandOffence,
             Self::PreBifurcateCritChance => OutFamily::HandOffence,
+            Self::CritBifurcates => OutFamily::HandOffence,
             Self::DoubleDamageChance => OutFamily::HandOffence,
             Self::DoubleDamageChanceOnCrit => OutFamily::HandOffence,
             Self::DoubleDamageEffect => OutFamily::HandOffence,
@@ -2073,6 +2115,9 @@ impl HandStat {
             Self::ShockChanceOnCrit => OutFamily::HandOffence,
             Self::ShockLightningMin => OutFamily::HandOffence,
             Self::ShockLightningMax => OutFamily::HandOffence,
+            Self::ShockChance => OutFamily::HandOffence,
+            Self::ShockDuration => OutFamily::HandOffence,
+            Self::ShockEffectMod => OutFamily::HandOffence,
             Self::ChillChanceOnHit => OutFamily::HandOffence,
             Self::ChillChanceOnCrit => OutFamily::HandOffence,
             Self::ChillMinimumThreshold => OutFamily::HandOffence,
@@ -2279,12 +2324,17 @@ impl HandStat {
             Self::TotalDPS => ValueKind::Number,
             Self::AllMult => ValueKind::Number,
             Self::PhysicalEffMult => ValueKind::Number,
+            Self::LightningEffMult => ValueKind::Number,
+            Self::ColdEffMult => ValueKind::Number,
             Self::FireEffMult => ValueKind::Number,
+            Self::ChaosEffMult => ValueKind::Number,
             Self::DpsMultiplier => ValueKind::Number,
             Self::Repeats => ValueKind::Number,
+            Self::AverageBurstHits => ValueKind::Number,
             Self::Speed => ValueKind::Number,
             Self::CastRate => ValueKind::Number,
             Self::Time => ValueKind::Number,
+            Self::Cooldown => ValueKind::Number,
             Self::CritChance => ValueKind::Number,
             Self::CritEffect => ValueKind::Number,
             Self::CritMultiplier => ValueKind::Number,
@@ -2292,6 +2342,7 @@ impl HandStat {
             Self::PreEffectiveCritChance => ValueKind::Number,
             Self::PreEffectiveCritMultiplier => ValueKind::Number,
             Self::PreBifurcateCritChance => ValueKind::Number,
+            Self::CritBifurcates => ValueKind::Number,
             Self::DoubleDamageChance => ValueKind::Number,
             Self::DoubleDamageChanceOnCrit => ValueKind::Number,
             Self::DoubleDamageEffect => ValueKind::Number,
@@ -2313,6 +2364,9 @@ impl HandStat {
             Self::ShockChanceOnCrit => ValueKind::Number,
             Self::ShockLightningMin => ValueKind::Number,
             Self::ShockLightningMax => ValueKind::Number,
+            Self::ShockChance => ValueKind::Number,
+            Self::ShockDuration => ValueKind::Number,
+            Self::ShockEffectMod => ValueKind::Number,
             Self::ChillChanceOnHit => ValueKind::Number,
             Self::ChillChanceOnCrit => ValueKind::Number,
             Self::ChillMinimumThreshold => ValueKind::Number,
@@ -2348,12 +2402,13 @@ impl HandStat {
 }
 
 /// Every `HandStat` by its PoB output key, in byte order.
-const HAND_STAT_BY_NAME: [(&str, HandStat); 233] = [
+const HAND_STAT_BY_NAME: [(&str, HandStat); 242] = [
     ("Accuracy", HandStat::Accuracy),
     ("AccuracyHitChance", HandStat::AccuracyHitChance),
     ("AncestralCallDamageEffect", HandStat::AncestralCallDamageEffect),
     ("AncestralEmpowermentCombinedDamageEffect", HandStat::AncestralEmpowermentCombinedDamageEffect),
     ("AncestralEmpowermentDamageEffect", HandStat::AncestralEmpowermentDamageEffect),
+    ("AverageBurstHits", HandStat::AverageBurstHits),
     ("AverageDamage", HandStat::AverageDamage),
     ("AverageHit", HandStat::AverageHit),
     ("BleedChanceOnCrit", HandStat::BleedChanceOnCrit),
@@ -2364,6 +2419,7 @@ const HAND_STAT_BY_NAME: [(&str, HandStat); 233] = [
     ("ChaosCritAverage", HandStat::ChaosCritAverage),
     ("ChaosCritMax", HandStat::ChaosCritMax),
     ("ChaosCritMin", HandStat::ChaosCritMin),
+    ("ChaosEffMult", HandStat::ChaosEffMult),
     ("ChaosHitAverage", HandStat::ChaosHitAverage),
     ("ChaosMax", HandStat::ChaosMax),
     ("ChaosMaxBase", HandStat::ChaosMaxBase),
@@ -2384,6 +2440,7 @@ const HAND_STAT_BY_NAME: [(&str, HandStat); 233] = [
     ("ColdCritAverage", HandStat::ColdCritAverage),
     ("ColdCritMax", HandStat::ColdCritMax),
     ("ColdCritMin", HandStat::ColdCritMin),
+    ("ColdEffMult", HandStat::ColdEffMult),
     ("ColdHitAverage", HandStat::ColdHitAverage),
     ("ColdMax", HandStat::ColdMax),
     ("ColdMaxBase", HandStat::ColdMaxBase),
@@ -2398,6 +2455,8 @@ const HAND_STAT_BY_NAME: [(&str, HandStat); 233] = [
     ("ColdStoredHitMin", HandStat::ColdStoredHitMin),
     ("ColdSummedMaxBase", HandStat::ColdSummedMaxBase),
     ("ColdSummedMinBase", HandStat::ColdSummedMinBase),
+    ("Cooldown", HandStat::Cooldown),
+    ("CritBifurcates", HandStat::CritBifurcates),
     ("CritChance", HandStat::CritChance),
     ("CritEffect", HandStat::CritEffect),
     ("CritMultiplier", HandStat::CritMultiplier),
@@ -2503,6 +2562,7 @@ const HAND_STAT_BY_NAME: [(&str, HandStat); 233] = [
     ("LightningCritAverage", HandStat::LightningCritAverage),
     ("LightningCritMax", HandStat::LightningCritMax),
     ("LightningCritMin", HandStat::LightningCritMin),
+    ("LightningEffMult", HandStat::LightningEffMult),
     ("LightningHitAverage", HandStat::LightningHitAverage),
     ("LightningMax", HandStat::LightningMax),
     ("LightningMaxBase", HandStat::LightningMaxBase),
@@ -2567,8 +2627,11 @@ const HAND_STAT_BY_NAME: [(&str, HandStat); 233] = [
     ("SappedChance", HandStat::SappedChance),
     ("ScaledDamageEffect", HandStat::ScaledDamageEffect),
     ("ScorchChance", HandStat::ScorchChance),
+    ("ShockChance", HandStat::ShockChance),
     ("ShockChanceOnCrit", HandStat::ShockChanceOnCrit),
     ("ShockChanceOnHit", HandStat::ShockChanceOnHit),
+    ("ShockDuration", HandStat::ShockDuration),
+    ("ShockEffectMod", HandStat::ShockEffectMod),
     ("ShockLightningMax", HandStat::ShockLightningMax),
     ("ShockLightningMin", HandStat::ShockLightningMin),
     ("Speed", HandStat::Speed),
