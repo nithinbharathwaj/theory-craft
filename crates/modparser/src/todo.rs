@@ -12,7 +12,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 use serde_json::{Value, json};
-use tc_core::canon;
+use tc_core::canon::{self, CanonValue};
 use tc_core::model::Modifier;
 use tc_core::{ParseResult, RequestBudget};
 use tc_data::{Entry, Fragment, HandlerRef};
@@ -245,14 +245,40 @@ impl Report {
         report
     }
 
-    /// `todo.jsonl`: one `{rank, target, group, records, examples}` line per cluster, ranked by
-    /// record count, then by target.
-    fn todo(&self) -> Vec<(&str, &Cluster)> {
-        let mut ranked: Vec<_> = (self.clusters.iter())
-            .map(|(target, cluster)| (target.as_str(), cluster))
-            .collect();
+    /// `todo.jsonl`, one `{rank, target, group, records, examples}` line per cluster ranked by
+    /// record count, then by target; and the summary: the first 30 clusters, the answered share
+    /// overall and by origin, and the lines and targets of each group.
+    fn render(&self) -> (String, String) {
+        let mut ranked: Vec<_> = self.clusters.iter().collect();
         ranked.sort_by(|(a, x), (b, y)| y.lines.len().cmp(&x.lines.len()).then(a.cmp(b)));
-        ranked
+        let (mut todo, mut summary) = (String::new(), String::new());
+        let mut tasks: BTreeMap<&str, (usize, usize)> = BTreeMap::new();
+        for (rank, (target, cluster)) in (1..).zip(ranked) {
+            let (task, records) = (cluster.task, cluster.lines.len());
+            let examples = &cluster.lines[..records.min(5)];
+            let line = json!({"rank": rank, "target": target, "group": task,
+                "records": records, "examples": examples});
+            todo += &format!("{line}\n");
+            let counts = tasks.entry(task).or_default();
+            counts.0 += records;
+            counts.1 += 1;
+            if rank <= 30 {
+                summary += &format!("{rank:>3} {records:>5}  {task:<34} {target}\n");
+            }
+        }
+        let (records, answered) = (self.records, self.answered);
+        let disagree = self.disagree.len();
+        let share = percent(answered, records);
+        summary +=
+            &format!("records {records}, answered {answered} ({share}), disagree {disagree}\n");
+        for (origin, &(all, some)) in &self.origins {
+            let share = percent(some, all);
+            summary += &format!("origin {origin:<9} {some:>6} / {all:<6} ({share})\n");
+        }
+        for (task, (lines, targets)) in &tasks {
+            summary += &format!("group {task:<34} {lines:>5} lines, {targets:>4} targets\n");
+        }
+        (todo, summary)
     }
 }
 
@@ -276,41 +302,11 @@ fn todo_report_ranks_the_unanswered_l1_lines_by_blocking_function() {
     probe(&mut rules, &last);
     let corpus = fs::read_to_string(&corpus).unwrap();
     let report = Report::measure(&rules, &last, &sections(&root), &corpus);
-
-    let mut todo = String::new();
-    let mut tasks: BTreeMap<&str, (usize, usize)> = BTreeMap::new();
-    for (rank, (target, cluster)) in (1..).zip(report.todo()) {
-        let (task, records) = (cluster.task, cluster.lines.len());
-        let examples = &cluster.lines[..records.min(5)];
-        let line = json!({"rank": rank, "target": target, "group": task,
-            "records": records, "examples": examples});
-        todo += &format!("{line}\n");
-        let counts = tasks.entry(task).or_default();
-        counts.0 += records;
-        counts.1 += 1;
-        if rank <= 30 {
-            println!("{rank:>3} {records:>5}  {task:<34} {target}");
-        }
-    }
+    let (todo, summary) = report.render();
     let out = root.join(".cache/parser-todo");
     fs::create_dir_all(&out).unwrap();
     fs::write(out.join("todo.jsonl"), todo).unwrap();
-
-    let (records, answered) = (report.records, report.answered);
-    let disagree = report.disagree.len();
-    println!(
-        "records {records}, answered {answered} ({}), disagree {disagree}",
-        percent(answered, records)
-    );
-    for (origin, &(all, some)) in &report.origins {
-        println!(
-            "origin {origin:<9} {some:>6} / {all:<6} ({})",
-            percent(some, all)
-        );
-    }
-    for (task, (lines, targets)) in &tasks {
-        println!("group {task:<34} {lines:>5} lines, {targets:>4} targets");
-    }
+    print!("{summary}");
     assert!(report.disagree.is_empty(), "{:#?}", report.disagree);
 }
 
@@ -355,4 +351,72 @@ fn probe_notes_the_unbound_function_that_leaves_a_committed_line_unanswered() {
         task("parser:modTagList/x", &BTreeMap::new(), &sections),
         FRAGMENTS
     );
+}
+
+/// `record` with PoB's answer `answer`.
+fn with_answer(mut record: Value, answer: &ParseResult) -> Value {
+    let encode = |modifier: &Modifier| canon::encode(&CanonValue::from(modifier));
+    let mods = answer.mods.as_ref().map(|mods| {
+        let mods = mods
+            .iter()
+            .map(|modifier| serde_json::from_str(&encode(modifier)));
+        mods.collect::<Result<Vec<Value>, _>>().unwrap()
+    });
+    record["mods"] = json!(mods);
+    record["extra"] = json!(answer.extra);
+    record
+}
+
+#[test]
+fn report_ranks_each_blocker_and_lists_the_answers_pob_does_not_allow() {
+    let (_, tables) = load(&committed_files());
+    let (mut rules, _) = Rules::compile(tables).unwrap();
+    let last = Last::default();
+    probe(&mut rules, &last);
+    let line = "10% increased Fire Damage";
+    let got = parse_line(&rules, line, &mut RequestBudget::default()).unwrap();
+    let got = got.unwrap();
+    let wrong = ParseResult {
+        mods: Some(Vec::new()),
+        extra: None,
+    };
+    let tie = with_answer(json!({}), &got);
+    let galvanic = "Grants Skill: Level 20 Galvanic Field";
+    let radius = "15% increased Effect of Small Passive Skills in Radius";
+    let records = [
+        with_answer(json!({"line": line, "origin": ["tree"]}), &got),
+        with_answer(
+            json!({"line": line, "origin": ["item"], "tie_results": [tie]}),
+            &wrong,
+        ),
+        with_answer(json!({"line": line, "origin": ["item"]}), &wrong),
+        json!({"line": galvanic, "origin": ["item"]}),
+        json!({"line": "Grants Skill: Level 1 Arc", "origin": ["item"]}),
+        json!({"line": radius, "origin": ["tree"], "mods": [{"name": "JewelFunc"}]}),
+    ];
+    let corpus = records.map(|record| format!("{record}\n")).concat();
+    let report = Report::measure(&rules, &last, &[(0, u64::MAX)], &corpus);
+    assert_eq!(report.disagree, [line]);
+    let (todo, summary) = report.render();
+    let grants = "parser:specialModList/^grants skill: level (%d+) (.+)$";
+    let want_todo = [
+        json!({"rank": 1, "target": grants, "group": "M2-11 explode_keystones", "records": 2,
+            "examples": [galvanic, "Grants Skill: Level 1 Arc"]}),
+        json!({"rank": 2, "target": "jewelFuncList", "group": RADIUS_JEWELS, "records": 1,
+            "examples": [radius]}),
+    ];
+    assert_eq!(todo, want_todo.map(|line| format!("{line}\n")).concat());
+    let want_summary = [
+        format!("  1     2  M2-11 explode_keystones            {grants}"),
+        format!("  2     1  {RADIUS_JEWELS:<34} jewelFuncList"),
+        "records 6, answered 3 (50.00%), disagree 1".into(),
+        "origin item           2 / 4      (50.00%)".into(),
+        "origin tree           1 / 2      (50.00%)".into(),
+        format!(
+            "group {:<34}     2 lines,    1 targets",
+            "M2-11 explode_keystones"
+        ),
+        format!("group {RADIUS_JEWELS:<34}     1 lines,    1 targets"),
+    ];
+    assert_eq!(summary, want_summary.map(|line| line + "\n").concat());
 }
