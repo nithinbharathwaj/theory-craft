@@ -418,6 +418,11 @@ skill_id = "FireballPlayer"
   `expect_collection`. At most one skill is `main`. `full_dps` puts the skill's group in PoB's
   Full DPS (`includeInFullDPS`), which is what fills `/SkillDPS`. `ascendancy = ""` means none.
   `config.input` maps PoB config option names to their values. The file name is `<id>.toml`.
+- `attribution` is empty for a fixture written here. A fixture ported from one of Path of
+  Building's own tests names its source, licence, test and commit:
+  `Path of Building Community (PoE2), MIT licence: spec/System/TestDefence_spec.lua, "<test
+  name>", at 868135ae`. A port builds the state the test checks, through the fixture's fields; its
+  comment says what it leaves out.
 - `mechanics` names the mechanics the fixture exercises. `meta/mechanics.toml` (schema
   `mechanics.v1`) maps each id to its task and its cases: every fixture that names it, each with a
   control fixture whose PoB output differs. A test checks the mapping against the goldens; PLAN

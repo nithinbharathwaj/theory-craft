@@ -1267,6 +1267,8 @@ pub enum HandStat {
     AllMult,
     /// PoB's `PhysicalEffMult`, in family `HandOffence`.
     PhysicalEffMult,
+    /// PoB's `FireEffMult`, in family `HandOffence`.
+    FireEffMult,
     /// PoB's `DpsMultiplier`, in family `HandOffence`.
     DpsMultiplier,
     /// PoB's `Repeats`, in family `HandOffence`.
@@ -1313,6 +1315,10 @@ pub enum HandStat {
     PoisonChanceOnCrit,
     /// PoB's `ChaosPoisonChance`, in family `HandOffence`.
     ChaosPoisonChance,
+    /// PoB's `IgniteChance`, in family `HandOffence`.
+    IgniteChance,
+    /// PoB's `IgniteDPS`, in family `HandOffence`.
+    IgniteDPS,
     /// PoB's `IgniteChanceOnHit`, in family `HandOffence`.
     IgniteChanceOnHit,
     /// PoB's `IgniteChanceOnCrit`, in family `HandOffence`.
@@ -1375,7 +1381,7 @@ pub enum HandStat {
 
 impl HandStat {
     /// Every stat, in declaration order.
-    pub const ALL: [Self; 230] = [
+    pub const ALL: [Self; 233] = [
         Self::PhysicalCritAverage,
         Self::LightningCritAverage,
         Self::ColdCritAverage,
@@ -1554,6 +1560,7 @@ impl HandStat {
         Self::TotalDPS,
         Self::AllMult,
         Self::PhysicalEffMult,
+        Self::FireEffMult,
         Self::DpsMultiplier,
         Self::Repeats,
         Self::Speed,
@@ -1577,6 +1584,8 @@ impl HandStat {
         Self::PoisonChanceOnHit,
         Self::PoisonChanceOnCrit,
         Self::ChaosPoisonChance,
+        Self::IgniteChance,
+        Self::IgniteDPS,
         Self::IgniteChanceOnHit,
         Self::IgniteChanceOnCrit,
         Self::IgniteFireMin,
@@ -1790,6 +1799,7 @@ impl HandStat {
             Self::TotalDPS => "TotalDPS",
             Self::AllMult => "allMult",
             Self::PhysicalEffMult => "PhysicalEffMult",
+            Self::FireEffMult => "FireEffMult",
             Self::DpsMultiplier => "DpsMultiplier",
             Self::Repeats => "Repeats",
             Self::Speed => "Speed",
@@ -1813,6 +1823,8 @@ impl HandStat {
             Self::PoisonChanceOnHit => "PoisonChanceOnHit",
             Self::PoisonChanceOnCrit => "PoisonChanceOnCrit",
             Self::ChaosPoisonChance => "ChaosPoisonChance",
+            Self::IgniteChance => "IgniteChance",
+            Self::IgniteDPS => "IgniteDPS",
             Self::IgniteChanceOnHit => "IgniteChanceOnHit",
             Self::IgniteChanceOnCrit => "IgniteChanceOnCrit",
             Self::IgniteFireMin => "IgniteFireMin",
@@ -2027,6 +2039,7 @@ impl HandStat {
             Self::TotalDPS => OutFamily::HandOffence,
             Self::AllMult => OutFamily::HandOffence,
             Self::PhysicalEffMult => OutFamily::HandOffence,
+            Self::FireEffMult => OutFamily::HandOffence,
             Self::DpsMultiplier => OutFamily::HandOffence,
             Self::Repeats => OutFamily::HandOffence,
             Self::Speed => OutFamily::HandOffence,
@@ -2050,6 +2063,8 @@ impl HandStat {
             Self::PoisonChanceOnHit => OutFamily::HandOffence,
             Self::PoisonChanceOnCrit => OutFamily::HandOffence,
             Self::ChaosPoisonChance => OutFamily::HandOffence,
+            Self::IgniteChance => OutFamily::HandOffence,
+            Self::IgniteDPS => OutFamily::HandOffence,
             Self::IgniteChanceOnHit => OutFamily::HandOffence,
             Self::IgniteChanceOnCrit => OutFamily::HandOffence,
             Self::IgniteFireMin => OutFamily::HandOffence,
@@ -2264,6 +2279,7 @@ impl HandStat {
             Self::TotalDPS => ValueKind::Number,
             Self::AllMult => ValueKind::Number,
             Self::PhysicalEffMult => ValueKind::Number,
+            Self::FireEffMult => ValueKind::Number,
             Self::DpsMultiplier => ValueKind::Number,
             Self::Repeats => ValueKind::Number,
             Self::Speed => ValueKind::Number,
@@ -2287,6 +2303,8 @@ impl HandStat {
             Self::PoisonChanceOnHit => ValueKind::Number,
             Self::PoisonChanceOnCrit => ValueKind::Number,
             Self::ChaosPoisonChance => ValueKind::Number,
+            Self::IgniteChance => ValueKind::Number,
+            Self::IgniteDPS => ValueKind::Number,
             Self::IgniteChanceOnHit => ValueKind::Number,
             Self::IgniteChanceOnCrit => ValueKind::Number,
             Self::IgniteFireMin => ValueKind::Number,
@@ -2330,7 +2348,7 @@ impl HandStat {
 }
 
 /// Every `HandStat` by its PoB output key, in byte order.
-const HAND_STAT_BY_NAME: [(&str, HandStat); 230] = [
+const HAND_STAT_BY_NAME: [(&str, HandStat); 233] = [
     ("Accuracy", HandStat::Accuracy),
     ("AccuracyHitChance", HandStat::AccuracyHitChance),
     ("AncestralCallDamageEffect", HandStat::AncestralCallDamageEffect),
@@ -2418,6 +2436,7 @@ const HAND_STAT_BY_NAME: [(&str, HandStat); 230] = [
     ("FireCritAverage", HandStat::FireCritAverage),
     ("FireCritMax", HandStat::FireCritMax),
     ("FireCritMin", HandStat::FireCritMin),
+    ("FireEffMult", HandStat::FireEffMult),
     ("FireHitAverage", HandStat::FireHitAverage),
     ("FireMax", HandStat::FireMax),
     ("FireMaxBase", HandStat::FireMaxBase),
@@ -2447,8 +2466,10 @@ const HAND_STAT_BY_NAME: [(&str, HandStat); 230] = [
     ("HeavyStunPhysicalMax", HandStat::HeavyStunPhysicalMax),
     ("HeavyStunPhysicalMin", HandStat::HeavyStunPhysicalMin),
     ("HitChance", HandStat::HitChance),
+    ("IgniteChance", HandStat::IgniteChance),
     ("IgniteChanceOnCrit", HandStat::IgniteChanceOnCrit),
     ("IgniteChanceOnHit", HandStat::IgniteChanceOnHit),
+    ("IgniteDPS", HandStat::IgniteDPS),
     ("IgniteFireMax", HandStat::IgniteFireMax),
     ("IgniteFireMin", HandStat::IgniteFireMin),
     ("ImpaleChance", HandStat::ImpaleChance),

@@ -1,0 +1,25 @@
+# Port: increased bonuses from the left ring apply to the sum of its Chaos Resistance lines.
+# Control: empty-witch-l50.
+schema = "fixture-l4.v1"
+id = "port-itemmods-ring-resist-bonus-witch-l50"
+description = "Level 50 Witch with increased bonuses from the left ring and an Amethyst Ring with two Chaos Resistance lines"
+mechanics = ["gear.ring_bonus"]
+attribution = "Path of Building Community (PoE2), MIT licence: spec/System/TestItemMods_spec.lua, \"aggregates matching ring resistance lines before applying ring bonus effect\", at 868135ae"
+character = { class = "Witch", ascendancy = "", level = 50 }
+tree = { nodes = [] }
+skills = []
+
+[config]
+custom_mods = """
+80% increased bonuses gained from left Equipped Ring
+"""
+input = {}
+
+[[items]]
+raw = """
+New Item
+Amethyst Ring
+Implicits: 0
++12% to Chaos Resistance
++26% to Chaos Resistance
+"""
