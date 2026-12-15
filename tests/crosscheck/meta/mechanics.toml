@@ -581,6 +581,7 @@ description = "Damage conversion between damage types, its scaling and rounding"
 task = "M3-11"
 cases = [
   { fixture = "port-offence-conversion-fractional-sorceress-l50", control = "port-offence-conversion-rounding-sorceress-l50" },
+  { fixture = "offence-conversion-skill-global-ranger-l50", control = "empty-ranger-l50" },
   { fixture = "port-offence-conversion-rounding-sorceress-l50", control = "empty-sorceress-l50" },
 ]
 

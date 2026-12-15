@@ -357,6 +357,11 @@ level = "L4"
 status = "active"
 
 [[fixture]]
+id = "offence-conversion-skill-global-ranger-l50"
+level = "L4"
+status = "active"
+
+[[fixture]]
 id = "pass-dual-wield-maces-warrior-l50"
 level = "L4"
 status = "active"

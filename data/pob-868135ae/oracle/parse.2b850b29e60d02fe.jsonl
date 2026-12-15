@@ -1737,6 +1737,7 @@
 {"line":"50% more Magnitude of Bleeding you inflict","mods":[{"flags":0,"keywordFlags":4194304,"name":"AilmentMagnitude","type":"MORE","value":50}]}
 {"line":"50% more Mana Cost of Skills if you have no Energy Shield","mods":[{"#1":{"neg":true,"type":"Condition","var":"HaveEnergyShield"},"flags":0,"keywordFlags":0,"name":"ManaCost","type":"MORE","value":50}]}
 {"line":"50% more amount of Life Leeched","mods":[{"flags":0,"keywordFlags":0,"name":"LifeLeechAmount","type":"MORE","value":50}]}
+{"line":"50% of Lightning Damage Converted to Cold Damage","mods":[{"flags":0,"keywordFlags":0,"name":"LightningDamageConvertToCold","type":"BASE","value":50}]}
 {"line":"50% of Skill Mana costs Converted to Life Costs if you've used a Life Flask in the past 8 seconds","mods":[{"#1":{"type":"Condition","var":"UsingLifeFlask"},"flags":0,"keywordFlags":0,"name":"HybridManaAndLifeCost_Life","type":"BASE","value":50}]}
 {"extra":"  Break taken ","line":"50% reduced Armour Break taken","mods":[{"flags":0,"keywordFlags":0,"name":"Armour","type":"INC","value":-50}]}
 {"extra":"  Break taken 10% reduced Slowing Potency of Debuffs on You ","line":"50% reduced Armour Break taken 10% reduced Slowing Potency of Debuffs on You","mods":[{"flags":0,"keywordFlags":0,"name":"Armour","type":"INC","value":-50}]}
