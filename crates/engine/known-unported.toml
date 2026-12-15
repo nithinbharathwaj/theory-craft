@@ -1,0 +1,64 @@
+# Embedded functions of the data (ADR-0002 §4) that the engine does not implement yet, ascending
+# by key; design note 0008 §3. Each needs the active skill state, which M3-06 creates.
+
+schema = "known-unported.v1"
+
+[[function]]
+key = "skill:BonestormPlayer/preDamageFunc"
+site = "Data/Skills/act_int.lua:1873"
+
+[[function]]
+key = "skill:ChaosFrogExplosionPlayer/preDamageFunc"
+site = "Data/Skills/sup_int.lua:3195"
+
+[[function]]
+key = "skill:DetonatingArrowPlayer/preDamageFunc"
+site = "Data/Skills/act_dex.lua:1187"
+
+[[function]]
+key = "skill:EnemyExplode/preDamageFunc"
+site = "Data/Skills/other.lua:21378"
+
+[[function]]
+key = "skill:FlameblastPlayer/preDamageFunc"
+site = "Data/Skills/act_int.lua:9060"
+
+[[function]]
+key = "skill:FlickerStrikePlayer/preDamageFunc"
+site = "Data/Skills/act_int.lua:9215"
+
+[[function]]
+key = "skill:GatheringStormPlayer/preDamageFunc"
+site = "Data/Skills/act_int.lua:11042"
+
+[[function]]
+key = "skill:IncineratePlayer/preDamageFunc"
+site = "Data/Skills/act_int.lua:14174"
+
+[[function]]
+key = "skill:MinionInstability/preDamageFunc"
+site = "Data/Skills/minion.lua:1106"
+
+[[function]]
+key = "skill:PerfectStrikePlayer/preDamageFunc"
+site = "Data/Skills/act_str.lua:15114"
+
+[[function]]
+key = "skill:PlasmaBlastPlayer/preDamageFunc"
+site = "Data/Skills/act_str.lua:11671"
+
+[[function]]
+key = "skill:ShieldChargePlayer/preDamageFunc"
+site = "Data/Skills/act_str.lua:17124"
+
+[[function]]
+key = "skill:SnipePlayer/preDamageFunc"
+site = "Data/Skills/act_dex.lua:7281"
+
+[[function]]
+key = "skill:SuperchargedSlamPlayer/preDamageFunc"
+site = "Data/Skills/act_str.lua:18941"
+
+[[function]]
+key = "skill:TemperWeaponPlayer/preDamageFunc"
+site = "Data/Skills/other.lua:18466"
