@@ -11,7 +11,7 @@ use tc_engine::testkit::{ActorCheckpoint, Checkpoint, Layer, SkillCheckpoint};
 use tc_engine::{ActorRef, SkillId};
 
 use crate::Error;
-use crate::attribution::{INSTANCES_CAP, InstanceKey};
+use crate::attribution::{INSTANCES_CAP, InstanceKey, Name, parse_trace_captures};
 
 /// The env actors a capture's state may hold layers of, in [`ActorRef`] order.
 const ACTORS: [(&str, ActorRef); 3] = [
@@ -294,4 +294,89 @@ fn stats(output: &Value) -> Result<Vec<(OutputName, f64)>, Error> {
             _ => None,
         })
         .collect())
+}
+
+/// The capture points an injected slice runs between (docs/design/crosscheck.md §6, §7.4).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct InjectedPoints {
+    /// The point whose state is injected.
+    pub entry: Name,
+    /// The point whose output the run is compared with.
+    pub exit: Name,
+    /// The pass both instances belong to.
+    pub pass: Name,
+}
+
+/// The `(entry, exit)` instance pairs of `actor` in `points.pass` in the trace `bytes`: each
+/// entry instance with the exit instance of the same skill, hand and occurrence, in capture
+/// order.
+///
+/// # Errors
+///
+/// Every error of [`parse_trace_captures`]; [`Error::Invalid`] for a trace that is not
+/// `trace.v2`, when the entry point has no instance of `actor` in the pass, an entry instance
+/// carries no state, an entry instance has no exit instance or an exit instance no entry
+/// instance, or an exit instance is captured before its entry instance.
+pub fn instance_pairs(
+    bytes: &[u8],
+    points: &InjectedPoints,
+    actor: &Name,
+) -> Result<Vec<(InstanceKey, InstanceKey)>, Error> {
+    let trace: Value = crate::driver::parse_capped("trace", bytes, INSTANCES_CAP)?;
+    if trace["schema"] != "trace.v2" {
+        return Err(Error::invalid(
+            "trace.v2 schema",
+            &trace["schema"].to_string(),
+        ));
+    }
+    let captures = trace["captures"].as_array().into_iter().flatten();
+    let raw: BTreeMap<String, (usize, &Value)> = captures
+        .enumerate()
+        .map(|(at, capture)| (instance_id(capture), (at, capture)))
+        .collect();
+    let capture = |key: &InstanceKey| {
+        let id = key.to_string();
+        raw.get(&id)
+            .copied()
+            .ok_or_else(|| Error::invalid("capture", &id))
+    };
+    let keys: Vec<InstanceKey> = parse_trace_captures(bytes)?
+        .into_iter()
+        .map(|instance| instance.key)
+        .filter(|key| key.actor == *actor && key.pass == points.pass)
+        .collect();
+    let at = |point: &Name| -> Vec<InstanceKey> {
+        keys.iter()
+            .filter(|key| key.point == *point)
+            .cloned()
+            .collect()
+    };
+    let entries = at(&points.entry);
+    let mut exits = at(&points.exit);
+    if entries.is_empty() {
+        return Err(Error::invalid("injected entry", &points.entry.to_string()));
+    }
+    let mut pairs = Vec::with_capacity(entries.len());
+    for entry in entries {
+        let (entry_at, entry_capture) = capture(&entry)?;
+        if entry_capture.get("state").is_none() {
+            return Err(Error::invalid("injected entry state", &entry.to_string()));
+        }
+        let partner = InstanceKey {
+            point: points.exit.clone(),
+            ..entry.clone()
+        };
+        let Some(at) = exits.iter().position(|exit| *exit == partner) else {
+            return Err(Error::invalid("injected exit", &entry.to_string()));
+        };
+        let exit = exits.remove(at);
+        if capture(&exit)?.0 <= entry_at {
+            return Err(Error::invalid("injected exit order", &exit.to_string()));
+        }
+        pairs.push((entry, exit));
+    }
+    match exits.first() {
+        Some(exit) => Err(Error::invalid("injected entry", &exit.to_string())),
+        None => Ok(pairs),
+    }
 }
