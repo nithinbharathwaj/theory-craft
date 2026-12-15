@@ -2,6 +2,7 @@
 //! pinned checkout, so they are ignored by default. Run them with
 //! `cargo xtask pob fetch && cargo test -p xtask --test harness_docker -- --ignored`.
 
+use std::cmp::Reverse;
 use std::collections::BTreeSet;
 use std::fs;
 use std::io::Write;
@@ -1047,6 +1048,112 @@ fn gen_l1_and_gen_l2_cover_the_tree_and_fixtures_and_reproduce() -> Result<()> {
     let report = compare(&root, &manifest, &producers, 3)?;
     assert!(report.differences.is_empty(), "{:?}", report.differences);
     Ok(())
+}
+
+/// The keys of PoB's `Data/ModCache.lua` at the pin: each `c["<key>"]=` line, unescaped.
+fn modcache_keys() -> Result<BTreeSet<String>> {
+    let root = repo_root()?;
+    let path = PobLock::load(&root)?
+        .checkout(&root)
+        .join("src/Data/ModCache.lua");
+    let mut keys = BTreeSet::new();
+    for line in fs::read_to_string(path)?.lines() {
+        let Some(rest) = line.strip_prefix("c[\"") else {
+            continue;
+        };
+        let (quoted, _) = rest.split_once("\"]=").context("no end of key")?;
+        let mut key = String::new();
+        let mut chars = quoted.chars();
+        while let Some(c) = chars.next() {
+            let c = if c == '\\' {
+                match chars.next() {
+                    Some('n') => '\n',
+                    Some(e @ ('\\' | '"')) => e,
+                    other => anyhow::bail!("escape {other:?} in {line}"),
+                }
+            } else {
+                c
+            };
+            key.push(c);
+        }
+        keys.insert(key);
+    }
+    Ok(keys)
+}
+
+/// The cases of `synthetic.jsonl` (docs/design/crosscheck.md §8.3).
+const SYNTHETIC_CASES: [&str; 9] = [
+    "ambiguous",
+    "retry_order1",
+    "retry_order2",
+    "unmatched_suffix",
+    "no_match",
+    "tie_index",
+    "tie_end",
+    "tie_patlen",
+    "tie_full",
+];
+
+/// PLAN M2-04 at the pin: every record matches its schema and is no ModCache key, its candidates
+/// come in PoB's order of preference, every case but `tie_full` has at least 50 lines, `tie_full`
+/// has none because no two patterns of equal length overlap, tied lines carry their tie results,
+/// and the producer reproduces over three fresh containers.
+#[test]
+#[ignore = "needs Docker and `cargo xtask pob fetch`; takes about 15 minutes"]
+fn gen_l1_synth_covers_every_case_apart_from_modcache_and_reproduces() -> Result<()> {
+    let dir = emitted("gen_l1_synth", &[], &["synthetic.jsonl", "summary.json"])?;
+    let records = records_by_id(&fs::read_to_string(dir.join("synthetic.jsonl"))?)?;
+    let summary: Value = serde_json::from_slice(&fs::read(dir.join("summary.json"))?)?;
+    assert_eq!(summary["records"], records.len());
+    let validator = schema("l1-parse.v1.json")?;
+    let modcache = modcache_keys()?;
+    assert!(modcache.len() > 10_000, "{} ModCache keys", modcache.len());
+    let tied = summary_ids(&summary, "order_dependent");
+    let mut counts = std::collections::BTreeMap::<&str, usize>::new();
+    for record in &records {
+        assert_valid(&validator, record);
+        assert_eq!(
+            record["origin"],
+            serde_json::json!(["synthetic"]),
+            "{record}"
+        );
+        let line = record["line"].as_str().context("no line")?;
+        assert!(!modcache.contains(line), "a ModCache key: {line:?}");
+        let id = record["id"].as_str().context("no id")?;
+        let case = record["case"].as_str().context("no case")?;
+        assert_eq!(
+            record.get("tie_results").is_some(),
+            tied.contains(id),
+            "{record}"
+        );
+        assert!(case != "tie_full" || tied.contains(id), "{record}");
+        *counts.entry(case).or_default() += 1;
+        let candidates = record["candidates"].as_array().context("no candidates")?;
+        let rank = |c: &Value| {
+            let length = c["pattern"].as_str().map(str::len);
+            (
+                c["start"].as_u64(),
+                Reverse(c["end"].as_u64()),
+                Reverse(length),
+            )
+        };
+        assert!(
+            candidates.windows(2).all(|w| rank(&w[0]) <= rank(&w[1])),
+            "{record}"
+        );
+    }
+    let overlaps = summary["overlaps"].as_object().context("no overlaps")?;
+    let full: u64 = overlaps.values().filter_map(|t| t["full"].as_u64()).sum();
+    for case in SYNTHETIC_CASES {
+        let count = counts.get(case).copied().unwrap_or(0);
+        assert_eq!(summary["cases"][case], count, "{case}");
+        if case == "tie_full" && full == 0 {
+            assert_eq!(count, 0, "a full tie without an equal-length overlap");
+        } else {
+            assert!(count >= 50, "{case}: {count} lines");
+        }
+    }
+    repro_passes(&["gen_l1_synth"])
 }
 
 /// A checkout at `target/` holding this repository's `harness/` and the pinned PoB checkout,
