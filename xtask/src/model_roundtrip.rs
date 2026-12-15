@@ -203,7 +203,7 @@ fn index_keys() -> impl Iterator<Item = CanonKey> {
 
 impl Report {
     /// Round-trips the mod `value` at `path` of `file:line`, recording any failure.
-    fn check_mod(
+    pub(crate) fn check_mod(
         &mut self,
         value: &CanonValue,
         path: &TypedPath,
@@ -455,7 +455,7 @@ impl fmt::Display for Report {
 }
 
 /// `total (name count, …)`.
-fn counts<K: fmt::Display>(by_name: &BTreeMap<K, usize>) -> String {
+pub(crate) fn counts<K: fmt::Display>(by_name: &BTreeMap<K, usize>) -> String {
     let total: usize = by_name.values().sum();
     let parts: Vec<String> = by_name
         .iter()

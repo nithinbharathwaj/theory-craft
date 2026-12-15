@@ -1,0 +1,16 @@
+# One main pass: the player's calls with the defence estimations, then perform's player and
+# enemy outputs.
+schema = "instances.v1"
+fixture = "port-skills-inverted-resist-lowest-sorceress-l50"
+keys = [
+  "defence.entry|player|FireballPlayer|-|main|1",
+  "defence.exit|player|FireballPlayer|-|main|1",
+  "buildDefenceEstimations.entry|player|FireballPlayer|-|main|1",
+  "buildDefenceEstimations.exit|player|FireballPlayer|-|main|1",
+  "triggers.entry|player|FireballPlayer|-|main|1",
+  "triggers.exit|player|FireballPlayer|-|main|1",
+  "offence.entry|player|FireballPlayer|-|main|1",
+  "offence.exit|player|FireballPlayer|-|main|1",
+  "perform.exit|player|FireballPlayer|-|main|1",
+  "perform.exit|enemy|FireballPlayer|-|main|1",
+]

@@ -1,0 +1,21 @@
+# Port: a Heavy Bow with 25% increased Critical Damage Bonus, so the bow attack's critical
+# multiplier is 2.25. Control: port-attacks-heavy-bow-crit-chance-ranger-l50.
+# As in the test, the build has no skill: PoB grants a bow no default attack, so the main skill
+# falls back to MeleeUnarmedPlayer (CalcSetup.lua:2564-2575), which attacks with the bow's
+# weapon data.
+schema = "fixture-l4.v1"
+id = "port-attacks-heavy-bow-crit-damage-ranger-l50"
+description = "Level 50 Ranger with a Heavy Bow with increased Critical Damage Bonus"
+mechanics = ["offence.crit"]
+attribution = "Path of Building Community (PoE2), MIT licence: spec/System/TestAttacks_spec.lua, \"creates an item and has the correct crit multi\", at 868135ae"
+character = { class = "Ranger", ascendancy = "", level = 50 }
+tree = { nodes = [] }
+skills = []
+config = { custom_mods = "", input = {} }
+
+[[items]]
+raw = """
+New Item
+Heavy Bow
+25% increased Critical Damage Bonus
+"""
