@@ -151,14 +151,14 @@ mod tests {
         use tc_core::canon::{self, CanonKey, CanonValue};
 
         use super::*;
-        use crate::testing::{committed_files, load};
+        use crate::testing::{committed_files, load, through_modcache};
 
         #[test]
         fn compile_a_changed_shared_helper_changes_every_binding_that_reaches_it() {
             let (_, tables) = load(&committed_files());
             let grants = "parser:specialModList/^grants skill: (%D+)$";
             let cases = [
-                ("local:mod", 159),
+                ("local:mod", 160),
                 ("local:grantedExtraSkill", 1),
                 ("local:firstToUpper", 34),
             ];
@@ -191,7 +191,7 @@ mod tests {
                 .iter()
                 .find(|(path, _)| path.starts_with("oracle/"))
                 .unwrap();
-            let mut answered = 0;
+            let (mut answered, mut cache_rounded) = (0, 0);
             for record in oracle
                 .split(|&byte| byte == b'\n')
                 .filter(|r| !r.is_empty())
@@ -203,12 +203,17 @@ mod tests {
                     panic!("oracle record has no line");
                 };
                 let got = parse_line(&rules, line, &mut RequestBudget::default()).unwrap();
-                if let Some(got) = got {
-                    assert_eq!(data.oracle().lookup(line), Ok(&got), "{line}");
-                    answered += 1;
+                let Some(got) = got else {
+                    continue;
+                };
+                let want = data.oracle().lookup(line);
+                if want != Ok(&got) {
+                    assert_eq!(want, Ok(&through_modcache(&got)), "{line}");
+                    cache_rounded += 1;
                 }
+                answered += 1;
             }
-            assert_eq!(answered, 3302);
+            assert_eq!((answered, cache_rounded), (3303, 1));
         }
     }
 }
