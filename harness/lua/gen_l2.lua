@@ -26,7 +26,7 @@ local OUT = ".cache/harness/gen_l2/"
 local summary = { records = 0, options = 0, with_unparsed = 0, mods = 0 }
 
 -- The record of `node`, a tree node or an option, whose fields ProcessStats set raw.
--- Behaviour reference: Classes/PassiveTree.lua PassiveTreeClass:ProcessStats, ProcessNode @ 0ed218c5
+-- Behaviour reference: Classes/PassiveTree.lua PassiveTreeClass:ProcessStats, ProcessNode @ 868135ae
 local function record(id, node)
 	local stats, unparsed = node.sd or {}, {}
 	local entries = rawget(node, "mods")
