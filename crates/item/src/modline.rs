@@ -381,6 +381,50 @@ mod tests {
     }
 
     #[test]
+    fn mark_reads_version_base_and_positive_group_tags() {
+        let got = mark("{version:2}{base:1,4}{group:0,3}x", None);
+        assert_eq!(
+            got.selection,
+            LineSelection {
+                variants: None,
+                versions: Some([2].into()),
+                groups: Some([3].into()),
+                bases: Some([1, 4].into()),
+            }
+        );
+        let tagged = selection_tags("{version:5}{base:6}{group:7}x").unwrap();
+        assert_eq!(
+            mark("{version:1}{base:1}{group:1}x", Some(&tagged)).selection,
+            tagged
+        );
+    }
+
+    #[test]
+    fn mark_keeps_parentheses_that_are_not_a_lone_lowercase_word() {
+        assert_eq!(
+            mark("Adds (1-2) Fire (to foes) (crafted)", None).text,
+            "Adds (1-2) Fire (to foes)"
+        );
+        assert_eq!(mark("Hits (Fire) (x", None).text, "Hits (Fire) (x");
+    }
+
+    #[test]
+    fn resolve_rolls_reads_decimal_and_fixed_and_narrower_rolls() {
+        assert_eq!(
+            resolve_rolls("1.5(1.0-2.0)% more"),
+            ("(1.0-2.0)% more".to_owned(), Some(0.5))
+        );
+        assert_eq!(
+            resolve_rolls("5(5-5) Life"),
+            ("(5-5) Life".to_owned(), Some(0.5))
+        );
+        assert_eq!(
+            resolve_rolls("5(1-9) to 3(1-5)"),
+            ("(1-9) to (1-5)".to_owned(), Some(0.5))
+        );
+    }
+
+    #[test]
     fn resolve_rolls_turns_values_into_a_range_position() {
         let (line, range) = resolve_rolls("Adds 5(1-9) to 30(20-40) Damage");
         assert_eq!(line, "Adds (1-9) to (20-40) Damage");
