@@ -201,6 +201,7 @@ fn rule(kind: &TagKind) -> Result<Option<&dyn Rule>, Error> {
         TagKind::PerStat(tag) => &**tag,
         TagKind::PercentStat(tag) => &**tag,
         TagKind::StatThreshold(tag) => &**tag,
+        TagKind::Global => return Ok(None),
         TagKind::SkillType(_)
         | TagKind::SkillName(_)
         | TagKind::SkillId(_)

@@ -129,6 +129,9 @@ pub enum TagKind {
     SocketedIn(Box<SocketedInTag>),
     /// `ItemCondition`.
     ItemCondition(Box<ItemConditionTag>),
+    /// `Global`: no payload. Any tag keeps an item's mod from being local, so this one only
+    /// marks a mod global.
+    Global,
     /// A tag kept as its raw table, with why it is not typed.
     Unknown(RawTag),
 }

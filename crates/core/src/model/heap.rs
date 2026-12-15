@@ -149,7 +149,7 @@ impl Heap for TagKind {
             Self::SkillPart(tag) => tag.heap(),
             Self::SlotName(tag) | Self::GemTag(tag) | Self::MonsterTag(tag) => tag.heap(),
             Self::BaseFlag(tag) => tag.heap(),
-            Self::ModFlagOr(_) | Self::KeywordFlagAnd(_) => 0,
+            Self::ModFlagOr(_) | Self::KeywordFlagAnd(_) | Self::Global => 0,
             Self::Limit(tag) => tag.heap(),
             Self::DistanceRamp(tag) => tag.heap(),
             Self::SocketedIn(tag) => boxed(&**tag),

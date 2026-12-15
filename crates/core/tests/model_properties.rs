@@ -375,7 +375,8 @@ fn gear_kind() -> impl Strategy<Value = TagKind> {
         limit.boxed(),
         ramp.boxed(),
         socketed_in.boxed(),
-        item_condition.boxed()
+        item_condition.boxed(),
+        Just(TagKind::Global).boxed()
     ]
 }
 
