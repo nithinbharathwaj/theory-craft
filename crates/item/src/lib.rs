@@ -1,38 +1,23 @@
 //! Item text to `Item` to mods, through `&dyn ModSource`.
 //!
-//! An [`Item`] is an item as its text describes it: its header, rarity, base, quality, sockets
-//! and runes, variants, crafted affixes and mod lines with their roll ranges. Mod lines stay
-//! text; turning them into mods is a later step. Item text is untrusted: [`Limits`] bound it, the
-//! request's budget meters the work and memory, and a bad input fails with a typed
-//! [`ItemError`], never a panic.
+//! [`parse`] reads an item's text, as a build or a paste holds it, into an [`Item`]: its header,
+//! rarity, base, quality, sockets and runes, variants, crafted affixes and mod lines with their
+//! roll ranges. Mod lines stay text; turning them into mods is a later step. The text is
+//! untrusted: [`Limits`] bound it, the request's [`RequestBudget`] meters the work and memory,
+//! and a bad input fails with a typed [`ItemError`], never a panic.
 //!
 //! Must not depend on `tc-modparser`.
 
 #![forbid(unsafe_code)]
 #![deny(clippy::indexing_slicing)]
 
-#[allow(
-    dead_code,
-    reason = "the item reader, which lands with `parse`, calls the crate-internal helpers"
-)]
 mod catalog;
 mod model;
-#[allow(
-    dead_code,
-    reason = "the item reader, which lands with `parse`, reads lines with these"
-)]
 mod modline;
-#[allow(
-    dead_code,
-    reason = "the reader's line handling and `parse`, which land next, use the reader state"
-)]
 mod parse;
-#[allow(
-    dead_code,
-    reason = "the item reader, which lands with `parse`, reads lines with these"
-)]
 mod text;
 
+use tc_core::RequestBudget;
 use tc_core::budget::BudgetExceeded;
 
 pub use catalog::BaseCatalog;
@@ -81,6 +66,22 @@ pub enum ItemError {
     /// The request's budget ran out.
     #[error("reading item text")]
     Budget(#[from] BudgetExceeded),
+}
+
+/// Reads an item's text, finding its base in `bases`.
+///
+/// # Errors
+///
+/// [`ItemError::TooLarge`] and [`ItemError::TooManyLines`] for text over `limits`,
+/// [`ItemError::NoBase`] when no line names a known base, and [`ItemError::Budget`] when
+/// `budget` runs out.
+pub fn parse(
+    text: &str,
+    bases: &BaseCatalog<'_>,
+    limits: &Limits,
+    budget: &mut RequestBudget,
+) -> Result<Item, ItemError> {
+    parse::parse(text, bases, limits, budget)
 }
 
 #[cfg(test)]

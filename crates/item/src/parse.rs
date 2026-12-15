@@ -6,6 +6,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::mem::size_of;
 
+use tc_core::RequestBudget;
+use tc_core::budget::Counter;
 use tc_data::ItemBase;
 
 mod finish;
@@ -14,8 +16,16 @@ mod lines;
 mod select;
 mod spec;
 
+use grammar::{
+    attribute_requirements, group_selection, in_list, is_reminder, level_requirement, rarity_word,
+    selection_number, skill_line_matches, variant_name, without_braces,
+};
+
 use crate::catalog::BaseCatalog;
-use crate::model::{Affix, ItemState, LineSelection, ModLine, Rarity, Variants};
+use crate::model::{Affix, Item, ItemState, LineSelection, ModLine, Rarity, Variants};
+use crate::modline;
+use crate::text;
+use crate::{ItemError, Limits};
 
 /// The line that separates the parts of a pasted item.
 const SEPARATOR: &str = "--------";
@@ -88,6 +98,38 @@ const BYTES_PER_TEXT_BYTE: usize = 32;
 
 /// How many times reading walks the lines.
 const PASSES: usize = 3;
+
+pub(crate) fn parse(
+    text: &str,
+    bases: &BaseCatalog<'_>,
+    limits: &Limits,
+    budget: &mut RequestBudget,
+) -> Result<Item, ItemError> {
+    if text.len() > limits.max_text_bytes {
+        return Err(ItemError::TooLarge {
+            max: limits.max_text_bytes,
+        });
+    }
+    budget.reserve_bytes(text.len().saturating_mul(2))?;
+    let clean = text::sanitise(text.as_bytes());
+    let clean = String::from_utf8_lossy(&clean);
+    let count = text::lines(&clean).count();
+    if count > limits.max_lines {
+        return Err(ItemError::TooManyLines {
+            max: limits.max_lines,
+        });
+    }
+    budget.charge_iter(Counter::Iterations, count.saturating_mul(PASSES))?;
+    let per_line = count.saturating_mul(BYTES_PER_LINE);
+    budget
+        .reserve_bytes(per_line.saturating_add(clean.len().saturating_mul(BYTES_PER_TEXT_BYTE)))?;
+    let lines: Vec<String> = text::lines(&clean).map(text::unescape).collect();
+    let mut reader = Reader::new(bases, &lines);
+    reader.header();
+    reader.read_selections();
+    reader.read_body(budget)?;
+    reader.finish()
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Mode {
@@ -212,6 +254,254 @@ impl<'k, 'c> Reader<'k, 'c> {
             imported_level: None,
             attribute_requirements: BTreeMap::new(),
         }
+    }
+
+    fn line(&self, at: usize) -> Option<&'k str> {
+        self.lines.get(at).map(String::as_str)
+    }
+
+    /// The item class, rarity and name lines.
+    fn header(&mut self) {
+        if let Some(line) = self.line(self.at)
+            && line.starts_with("Item Class:")
+        {
+            self.item_class = Some(line);
+            self.at += 1;
+        }
+        if let Some(word) = self.line(self.at).and_then(rarity_word) {
+            self.mode = Mode::Game;
+            if let Some(rarity) = Rarity::from_word(word) {
+                self.rarity = rarity;
+            }
+            if self.rarity == Rarity::Unique && self.lines.iter().any(|l| l.contains("Foil Unique"))
+            {
+                self.rarity = Rarity::Relic;
+            }
+            self.at += 1;
+        }
+        if self.line(self.at) == Some(SEPARATOR) {
+            self.at += 1;
+        }
+        let Some(name) = self.line(self.at) else {
+            return;
+        };
+        let mut unidentified = self.lines.iter().any(|l| l == "Unidentified");
+        self.name = name.to_owned();
+        if self.rarity == Rarity::Unique
+            && let Some(base) = self.bases.lookup(name)
+            && self
+                .line(self.at + 1)
+                .and_then(|next| self.bases.lookup(next))
+                .is_none()
+        {
+            unidentified = true;
+            "Unidentified item".clone_into(&mut self.name);
+            self.base_name = Some(base.name.to_string());
+            self.base = Some(base);
+        }
+        if !(matches!(self.rarity, Rarity::Normal | Rarity::Magic) || unidentified) {
+            self.at += 1;
+        }
+    }
+
+    /// The variant, version and base variant specs and every line's selection tags, which
+    /// apply before any line is read.
+    fn read_selections(&mut self) {
+        for line in self.lines {
+            if let Some((name, value)) = text::spec(line) {
+                self.selection_spec(name, value);
+            }
+            self.tagged.push(modline::selection_tags(line));
+        }
+        for tags in self.tagged.iter().flatten() {
+            let (Some(groups), Some(variants)) = (&tags.groups, &tags.variants) else {
+                continue;
+            };
+            for &group in groups {
+                for &variant in variants {
+                    if !in_list(variant, self.variants.names.len()) {
+                        continue;
+                    }
+                    let versions = self
+                        .groups
+                        .entry(group)
+                        .or_default()
+                        .entry(variant)
+                        .or_default();
+                    match &tags.versions {
+                        Some(listed) => versions.extend(
+                            listed
+                                .iter()
+                                .filter(|&&v| in_list(v, self.variants.versions.len())),
+                        ),
+                        None => {
+                            versions.insert(0);
+                        }
+                    }
+                }
+            }
+        }
+        if self.uses_versions_or_groups() {
+            self.normalise_selections();
+        }
+    }
+
+    fn selection_spec(&mut self, name: &str, value: &str) {
+        let variants = &mut self.variants;
+        match name {
+            "Version" => variants.versions.push(value.into()),
+            "Base Variant" => {
+                variants.selected_base.get_or_insert(1);
+                variants.bases.push(value.into());
+            }
+            "Variant" => variants.names.push(variant_name(value).into()),
+            "Selected Version" => variants.selected_version = selection_number(value),
+            "Selected Variant" => variants.selected = selection_number(value),
+            "Selected Base Variant" => variants.selected_base = selection_number(value),
+            "Selected Variant Group" => {
+                if let Some((group, variant)) = group_selection(value) {
+                    variants.groups.insert(group, variant);
+                }
+            }
+            _ => {}
+        }
+    }
+
+    fn read_body(&mut self, budget: &mut RequestBudget) -> Result<(), ItemError> {
+        while let Some(line) = self.line(self.at) {
+            match line {
+                SEPARATOR => {
+                    self.check_section = true;
+                    self.in_granted_skills = false;
+                }
+                "Sanctified" => self.state.sanctified = true,
+                "Mirrored" => self.state.mirrored = true,
+                "Corrupted" => self.state.corrupted = true,
+                "Twice Corrupted" => {
+                    self.state.corrupted = true;
+                    self.state.double_corrupted = true;
+                }
+                "Desecrated Prefix" | "Desecrated Suffix" => self.state.desecrated = true,
+                "Requirements:" => {}
+                // Advanced copies' affix headers name item mods, which this reader does not
+                // look up; the lines they head are read as they stand.
+                _ if line.starts_with("{ ") => {}
+                _ if is_reminder(line) => {
+                    while self.line(self.at).is_some_and(|l| !l.ends_with(')')) {
+                        self.at += 1;
+                    }
+                }
+                _ => {
+                    if self.read_line(line, budget)? {
+                        self.at += 1;
+                    }
+                }
+            }
+            self.at += 1;
+        }
+        Ok(())
+    }
+
+    /// Reads a line that is a spec, a base or a mod; `true` when the next line is skipped.
+    fn read_line(&mut self, line: &'k str, budget: &mut RequestBudget) -> Result<bool, ItemError> {
+        let base_implicit =
+            self.mode == Mode::Game && !self.state.crafted && self.is_base_implicit(line);
+        if self.check_section {
+            self.change_section(line, base_implicit);
+        }
+        if let Some(level) = level_requirement(line) {
+            self.level_requirement = Some(level);
+            self.attribute_requirements
+                .extend(attribute_requirements(line));
+            return Ok(false);
+        }
+        let spec = text::spec(line);
+        let mut skip_next = false;
+        if let Some((name, value)) = spec {
+            match self.read_spec(name, value) {
+                SpecOutcome::Consumed => return Ok(false),
+                SpecOutcome::Read => {}
+                SpecOutcome::SkipNext => skip_next = true,
+                SpecOutcome::Unknown => {
+                    let in_name = self.name.contains(&name.replace(['(', ')'], ""))
+                        && self.name.contains(value);
+                    if !base_implicit && !self.in_granted_skills && !in_name {
+                        self.found_explicit = true;
+                        self.stage = Stage::Explicit;
+                    }
+                }
+            }
+        }
+        if line == "Prefixes:" {
+            self.found_explicit = true;
+            self.stage = Stage::Explicit;
+        }
+        if spec.is_none() || self.found_explicit || self.found_implicit || base_implicit {
+            self.read_mod_line(line, base_implicit, budget)?;
+        }
+        Ok(skip_next)
+    }
+
+    /// The part-by-part state of a pasted item, after a separator.
+    fn change_section(&mut self, line: &str, base_implicit: bool) {
+        let open = !matches!(self.stage, Stage::Explicit | Stage::Done);
+        if self.mode == Mode::Game && open && self.is_granted_skill_section() {
+            self.stage = Stage::Implicit;
+            self.found_implicit = true;
+            self.in_granted_skills = true;
+        } else if self.stage == Stage::Implicit {
+            if self.found_implicit && !base_implicit {
+                self.stage = Stage::Explicit;
+                self.found_explicit = true;
+            } else {
+                self.stage = Stage::FindExplicit;
+            }
+        } else if self.stage == Stage::Explicit {
+            self.stage = Stage::Done;
+        } else if self.stage == Stage::FindImplicit
+            && self.item_level.is_some()
+            && !line.contains(" (implicit)")
+            && !line.contains(" (enchant)")
+            && !line.contains("Talisman Tier")
+        {
+            self.stage = Stage::Explicit;
+            self.found_explicit = true;
+        }
+        self.check_section = false;
+    }
+
+    /// Whether the part from the current line to the next separator lists only granted
+    /// skills, at least one.
+    fn is_granted_skill_section(&self) -> bool {
+        let mut found = false;
+        for line in self
+            .lines
+            .iter()
+            .skip(self.at)
+            .take_while(|l| *l != SEPARATOR)
+        {
+            let line = without_braces(line);
+            if !line.is_empty() {
+                if !line.starts_with("Grants Skill:") {
+                    return false;
+                }
+                found = true;
+            }
+        }
+        found
+    }
+
+    /// Whether `line` is a `Grants Skill:` implicit of the base or of one of its candidates.
+    fn is_base_implicit(&self, line: &str) -> bool {
+        let listed = self.candidates.unwrap_or_default().iter().copied();
+        let own = self.base.filter(|_| self.candidates.is_none());
+        listed
+            .chain(own)
+            .flat_map(|base| base.implicit_lines.iter())
+            .any(|implicit| {
+                implicit.starts_with("Grants Skill:")
+                    && (**implicit == *line || skill_line_matches(implicit, line))
+            })
     }
 }
 
