@@ -54,7 +54,8 @@ harness/
   lua/lib/canon.lua             # canonical encoding (§3)
   lua/lib/trace.lua             # output proxy, call recorder, capture points (§7.1)
   lua/lib/emit.lua              # framed output stream to stdout (§2)
-  lua/oracle.lua                # live JSON-lines server (§11)
+  lua/lib/golden_build.lua      # a fixture's golden files (§5), shared by golden.lua and oracle.lua
+  lua/oracle.lua                # live JSON-lines server (§11); client in xtask/src/harness/oracle.rs
   lua/golden.lua lua/scenario.lua lua/trace.lua
   lua/gen_numerics.lua gen_l0.lua gen_luapat.lua gen_l1.lua gen_l1_synth.lua gen_l2.lua gen_l3.lua
   lua/dump_data.lua dump_parser.lua dump_meta.lua
@@ -418,6 +419,11 @@ skill_id = "FireballPlayer"
   `expect_collection`. At most one skill is `main`. `full_dps` puts the skill's group in PoB's
   Full DPS (`includeInFullDPS`), which is what fills `/SkillDPS`. `ascendancy = ""` means none.
   `config.input` maps PoB config option names to their values. The file name is `<id>.toml`.
+- `attribution` is empty for a fixture written here. A fixture ported from one of Path of
+  Building's own tests names its source, licence, test and commit:
+  `Path of Building Community (PoE2), MIT licence: spec/System/TestDefence_spec.lua, "<test
+  name>", at 868135ae`. A port builds the state the test checks, through the fixture's fields; its
+  comment says what it leaves out.
 - `mechanics` names the mechanics the fixture exercises. `meta/mechanics.toml` (schema
   `mechanics.v1`) maps each id to its task and its cases: every fixture that names it, each with a
   control fixture whose PoB output differs. A test checks the mapping against the goldens; PLAN
@@ -1377,7 +1383,7 @@ Its known limits:
 |---|---|
 | `L0/luapat.jsonl` | `{"id":"…","pattern":"…","subject":"…","init":1,"plain":false,"result":{"start":1,"end":13,"caps":["20"]}}`. `plain` is the `find` argument parseMod passes for the pattern's list. `result` is `null` on no match, or `{"error":"<message>"}` with LuaJIT's exact message, location prefix removed (e.g. `"pattern too complex"`) |
 | `L1/parse.jsonl` | `{"id":"<sha1 of line>","line":"…","origin":["modcache","tree","unique","itemmod","gem","fixture"],"mods":[…]|null,"extra":"…"|null,"special_pattern":"…"|null,"form":"…"|null}` |
-| `L1/synthetic.jsonl` | Same shape as `parse.jsonl`, plus `"case":"ambiguous|retry_order1|retry_order2|unmatched_suffix|no_match|tie_index|tie_end|tie_patlen|tie_full"` and `"candidates":[{"pattern":"…","start":1,"end":9}]` |
+| `L1/synthetic.jsonl` | Same shape as `parse.jsonl` with `"origin":["synthetic"]`, plus `"case":"ambiguous|retry_order1|retry_order2|unmatched_suffix|no_match|tie_index|tie_end|tie_patlen|tie_full"` and `"candidates":[{"pattern":"…","start":1,"end":9}]` (§8.4) |
 | `L2/nodes.jsonl` | `{"id":"node:12345","stats":["…"],"mods":[…],"unparsed":["…"]}`; an option of a switchable, attribute or multiple-choice variant node is its own record, `node:12345/<option key>` |
 | `L3/items.jsonl` | `{"id":"unique:The Anvil#v3","raw":"…","parsed":{…},"lines":[{"line":"…","range":0.5,"mods":[…],"extra":null}],"armourData":{…},"weaponData":{…}}` |
 
@@ -1432,7 +1438,63 @@ Records match `l1-parse.v1` and `l2-nodes.v1`:
 - Synthetic lines exist to exercise `scan`. A line that is a key of PoB's `ModCache.lua` would be
   answered from the cache instead, so `gen_l1_synth.lua` **asserts the synthetic corpus is disjoint
   from the ModCache keys** at the pin and fails otherwise. The same check runs in the generator's
-  test.
+  test, against the keys read from `Data/ModCache.lua` on the host.
+- **Pool.** `gen_l1_synth.lua` (M2-04) builds its candidate lines from PoB's own parser tables:
+  each pattern of a pattern-scanned table (`specialModList`, `preFlagList`, `preSkillNameList`,
+  `formList`, `modTagList`, `skillNameList`, `flagTypes`) made into a string it matches, twice,
+  and placed in a line shape where that table's scan sees it; each equal-length overlap (below)
+  with every digit 1 to 9, placed the same way; each `modNameList` key in nine form shapes and
+  each `modFlagList` key in one; and the ModCache keys whose sha1 starts with `0`, with a noise
+  word after and before. ModCache keys are dropped from the pool. Each pool line is parsed once
+  with PoB's `scan` traced through its upvalue: every outermost scan's candidates and both retry
+  orders. Lines PoB's parser raises on are dropped and counted.
+- **Cases.** A line's cases come from the scans PoB runs (order 1's, and order 2's when it
+  retries) and from its answer:
+
+  | Case | The line |
+  |---|---|
+  | `ambiguous` | a scan has two candidates or more, one of them starting first |
+  | `tie_index` | a scan's best candidates share their start; one of them ends last |
+  | `tie_patlen` | a scan has a candidate at the best start with the best pattern's length that ends elsewhere |
+  | `tie_end` | a scan's best candidates share start and end; one pattern is longest |
+  | `tie_full` | a scan's best candidates share start, end and pattern length |
+  | `retry_order1` | order 1 answers without `extra`, and order 2 would answer otherwise |
+  | `retry_order2` | order 1 answers with mods and `extra`, so PoB answers with order 2 |
+  | `unmatched_suffix` | the answer has mods and an `extra` |
+  | `no_match` | the answer has no mod list |
+
+  A case's **signature** is, for a scan case, the first two patterns of its case scan, and for
+  the others the best pattern of every scan of the answering order that found one. Cases take
+  lines rarest first (`tie_full`, `tie_patlen`, `tie_end`, `retry_order1`, `tie_index`,
+  `retry_order2`, `unmatched_suffix`, `no_match`, `ambiguous`), each at most 80, from the lines
+  showing it that no earlier case took: one line per signature in turn, signatures in byte
+  order, lines in byte order within each. `candidates` are the candidates of the case scan, in
+  PoB's order of preference (start ascending, end descending, pattern length descending, then
+  pattern bytes): for a scan case the first scan that shows it, for the others the last scan of
+  the order that answers.
+- **Records and summary.** A record is built as in §8.3 (ModCache set aside, tie rule below).
+  `summary.json` holds `cases` (lines per case), `signatures` (distinct signatures per case),
+  `records`, `traced` (pool lines), `raised` (pool lines PoB's parser raised on), `overlaps` (per
+  pattern-scanned table, the `full` and `patlen` overlaps found and the patterns the search could
+  not read, `unsupported`), `tie_excluded`, and the ids of `order_dependent` and
+  `mutates_tables` lines.
+- **Checks.** The generator itself fails, so every `repro` run enforces PLAN M2-04, unless: an
+  unpatched ModParser gives every untied record the same answer; every `tie_full` record is
+  `order_dependent`; every record's candidates are in PoB's order of preference; no pattern is
+  `unsupported`; and every case has at least 50 lines and 5 signatures, except that `tie_full`
+  must have no line when no table has a `full` overlap. At `868135ae`: `tie_patlen` 80 lines (38
+  signatures), `tie_end` 54 (22), `retry_order1` 63 (49), `no_match` 80 (42), and `tie_index`,
+  `retry_order2`, `unmatched_suffix` and `ambiguous` 80 (80 each); `tie_full` none.
+- **Equal-length overlaps.** For every pair of patterns of equal length in a pattern-scanned
+  table, the generator searches breadth-first over both patterns' items (control bytes tried
+  last, capitals never, as a lowered line has none). Any string both match wholly is a `full`
+  overlap, a possible full tie, whatever LuaJIT's `find` makes of that string (`x.-x` and
+  `x%ax` both match `xxx`); a string one matches wholly and the other, by `find`, only up to a
+  proper prefix is a `patlen` overlap. Every overlap's string, with each digit 1 to 9, joins the
+  pool. At `868135ae` the search finds 40 `patlen` overlaps and **no `full` one**, with no
+  pattern left unread: no two equal-length patterns of a table match any common string, so a
+  full tie is impossible at the pin and `tie_full` has no line. A pin that brings a `full`
+  overlap gets its lines, which must then reach the 50-line floor, scored by the tie rule.
 - `tie_full` marks lines where, in some `scan` of the parse, the best candidates tie on index, end
   index and pattern length. PoB then keeps whichever `pairs()` visits first, and LuaJIT seeds its
   string hash per process (§15), so the choice is random per run: agreeing over a few runs proves
@@ -1449,6 +1511,9 @@ Records match `l1-parse.v1` and `l2-nodes.v1`:
   (status `DIVERGENCE`), otherwise `FAIL`; it is never counted as a pass, and it needs no
   `known-divergences.toml` entry because the record carries the allowed set. Our parser breaks a
   full tie by the lowest pattern bytes (design note 0007 §4.3).
+- `parseMod` also takes the first capturing `jewelFuncList` pattern in `pairs()` order, outside
+  `scan`. This is not a tie: our parser answers every `jewelFuncList` line with `None` (design
+  note 0007 §4.6), so the order cannot change the answer, and neither generator marks it.
 
 ## 9. Comparison, records, inventory, ratchet
 
@@ -2049,12 +2114,40 @@ Each request is one `oracle-request.v1` object:
 - success: `{"request_id":n,"ok":true,…}`;
 - failure: `{"request_id":n,"ok":false,"error":"…"}`. The server keeps running after a failure.
 
+**Served ops.** The server answers two ops; every other op, including `parse`, `node`, `item`
+and `build` of the schema, gets `ok:false` with the error `unknown op "<op>"` until the task that
+consumes it adds it.
+
+- `hello` answers `{"request_id":n,"ok":true,"op":"hello","pob":<pin>}`, where `<pin>` is the pin
+  the host staged at `/in/pob.json` (§2), byte for byte. The client checks it against
+  `harness/pob.lock.toml` before it uses a new container.
+- `scenario` builds the fixture (`fixture-l4.v1`, in its JSON form; the host validates it first)
+  exactly as `golden.lua` does, through `lib/golden_build.lua`, and answers with its golden files
+  as JSON strings: `"op":"scenario","build_xml":…,"golden":…,"mods":…`, the bytes of `build.xml`,
+  `golden.json` and `mods.json` (§5).
+
 **Limits.**
 
 - One request is at most 4 MB, and one response at most 32 MB.
 - The client restarts the container on EOF, after a 30 s per-request timeout, and when the
   container hits its resource limits.
 - The runner calls `newBuild()` before each build request.
+
+**Client** (`xtask::harness::oracle::Oracle`). Requests go one at a time, with increasing
+`request_id`s; a request over 4 MB is refused before any container starts.
+
+- A transport failure (the container exits or is killed, a timeout, a byte cap, a response that is
+  not JSON or names another `request_id`, or an unsolicited line) removes the container, and the
+  request is retried **once** on a fresh one. If the retry fails too, the request fails; the next
+  request starts another container.
+- An `ok:false` answer is a result, not a failure: the container is kept.
+- **Session rotation.** A container older than its `session_secs` (§2) minus the request timeout is
+  replaced before the next request, so no request can outlive the in-container limit.
+
+**Verification.** `cargo xtask crosscheck live` asks the oracle to build every active L4 fixture
+and compares each answer with the committed goldens byte for byte, printing one verdict per
+fixture (`match`, drift in the named files, refused, failed); it fails unless all match. With
+`--out <file>`, run on a clean checkout, it also writes the report of §14.6.
 
 ## 12. Perturbation (L6), minimisation, replay fixtures
 
@@ -2495,6 +2588,27 @@ identity are not under the PR's control.
 - Live, pin-bump and drift jobs follow the same split: a credential-free job runs the oracle, and a
   separate BASE-code job validates identity and artefacts, then opens a PR or issue, or pushes to
   `scoreboard`.
+- **`crosscheck-live`** (`schedule`, nightly, and `workflow_dispatch`; workflow-level
+  `permissions: {}`) is that split for live mode (§11):
+  - `live` (`permissions: {}`, no token, no secret) runs `cargo xtask crosscheck live --out` and
+    uploads `live.json` unarchived. The report (`tc_judge::live::LiveReport`, `live-report.v1`) is
+    one JSON line: `schema`, `commit`, `pob` (`commit` and the image digest) and `fixtures`, one
+    `{id, verdict}` per active L4 fixture in id order, with `files` for a `drift`. It holds no
+    oracle error text.
+  - `report` (`contents: read`, `issues: write`; on `main` only, after `live` whatever its
+    outcome unless the run was cancelled) checks that the artifact id is digits only, builds `tc-gate` from the same commit and runs `tc-gate live-report`. It reads
+    `live.json` as untrusted data and accepts it only from a clean checkout of the run's commit,
+    and only if the report names that commit, the pin of its `harness/pob.lock.toml` and exactly
+    its active L4 fixtures. Unless every fixture matched, it opens the issue
+    `crosscheck-live: live PoB differs from the goldens`, or comments on the open one the workflow
+    opened, and fails the run. A missing report (the `live` job uploaded none) and a rejected one
+    are filed the same way; the issue text is built from validated values only. It is the only
+    job that files the issue.
+  - `xtask/tests/workflow_lint.rs` pins the triggers, `permissions: {}` at workflow level and on
+    `live`, exactly these two jobs with these permissions, no secret or token in `live` or the
+    workflow-level `env` in any expression form, an unarchived upload and a download with
+    `skip-decompress: true`, the legacy toolchain check before `report` installs the toolchain,
+    and the `report` condition `!cancelled() && github.ref == 'refs/heads/main'`.
 - `crosscheck-scoreboard` is pinned by `xtask/tests/workflow_lint.rs`: exactly the triggers
   `schedule` and `workflow_dispatch`, `contents: read` for
   `score` and `contents: write` for `append`, and `append` runs only on `main`
@@ -2594,3 +2708,43 @@ between runs of the same PoB:
   ties in the other pattern-scanned lists (`formList`, the pre-flag, tag, skill-name and flag
   lists) are found by the generators of M2-03 and M2-04 and scored by the tie rule of §8.4. Until
   then a `repro` difference in a node's `mods` is investigated as a possible tie.
+
+## 16. Parser dump (`harness/lua/dump_parser.lua`)
+
+`cargo xtask harness run dump_parser` writes the pattern tables of `Modules/ModParser.lua`, which
+it reaches through `debug.getupvalue` on `parseMod`, to `.cache/harness/dump_parser/`, in nested
+canon form (§3.3). Design note 0007 §3.1 gives the record shapes; this section gives the files
+and the rules they hold to.
+
+| File | Records | Content |
+|---|---|---|
+| `patterns.jsonl` | 7,874 | `{list, pattern, value}` per entry of the 19 lists, ascending by list name and then pattern bytes |
+| `locals.json` | 1 | the module locals the functions read: `conquerorList`, `gemIdLookup`, `triggeredGemIdLookup` |
+| `globals.json` | 1 | `{data, reads}`: the `data` fields no other file carries, and where each field read is |
+| `functions.jsonl` | 1,728 | `{key, site, last_line, source_digest, upvalues}` per recorded function, ascending by key |
+| `manifest.json` | — | schema `dump-parser-manifest.v0`: per-list `counts` and the `files` above |
+
+- **Function keys.** `parser:<list>/<pattern>[/<path>]` for a function in a table, with the
+  pattern and path escaped as canon keys (§3.2); `<owner key>/upvalue:<name>` for a closure a
+  recorded function captures; `local:<name>` for a helper all functions share, recorded once.
+  Every `$fn` marker matches exactly one record by key and site, and every record one marker;
+  datagen fails otherwise.
+- **Digests.** `source_digest` is the first 16 hex digits of the SHA-256 of the source lines
+  `linedefined..last_line`, whitespace runs collapsed to one space and the ends trimmed. A
+  handler bound to a digest is unbound when PoB edits its source, including a helper or closure
+  it captures, since those are records of their own.
+- **`data` reads** are found in the source text as `data.<field>`. The dump fails if a recorded
+  function uses the `data` token any other way (an alias, an index with `[`, a call argument, a
+  return value, a table item, a declaration), unless its site is on the dump's reviewed list of
+  sites that declare a `data` of their own (20 at 868135ae: parseMod's loop variable and the
+  radius jewel functions' parameter). A new such site fails the dump until it is reviewed.
+- **Tests.** `cargo xtask harness run test_dump_parser` checks these guards on synthetic
+  closures (`lib/parser_functions.lua`): helper cycles, a name holding several functions, one
+  function under two helper names (refused) and each use of `data`.
+- **Determinism.** Every file is byte-identical across runs (the Docker test runs the dump
+  twice). `data.gemForBaseName`, which PoB fills in `pairs()` order (§15), is cut to the
+  `… support` names, each of which the dump asserts exactly one gem claims.
+
+Datagen copies the patterns, locals and globals files to `data/pob-<sha8>/parser/` and the
+function records into the functions file, and lists the parser files in the manifest's `parser`
+section, apart from the `files` the web app fetches.

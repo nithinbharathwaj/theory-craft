@@ -357,6 +357,111 @@ level = "L4"
 status = "active"
 
 [[fixture]]
+id = "port-defence-geofris-sanctuary-warrior-l50"
+level = "L4"
+status = "active"
+
+[[fixture]]
+id = "port-defence-resist-per-item-warrior-l50"
+level = "L4"
+status = "active"
+
+[[fixture]]
+id = "port-defence-ward-rune-flask-sorceress-l50"
+level = "L4"
+status = "active"
+
+[[fixture]]
+id = "port-defence-ward-rune-mana-regen-witch-l50"
+level = "L4"
+status = "active"
+
+[[fixture]]
+id = "port-itemmods-global-limit-armour-warrior-l50"
+level = "L4"
+status = "active"
+
+[[fixture]]
+id = "port-itemmods-global-limit-sceptre-sorceress-l50"
+level = "L4"
+status = "active"
+
+[[fixture]]
+id = "port-itemmods-ironbound-ranger-l90"
+level = "L4"
+status = "active"
+
+[[fixture]]
+id = "port-itemmods-jarngreipr-melee-skill-warrior-l50"
+level = "L4"
+status = "active"
+
+[[fixture]]
+id = "port-itemmods-jarngreipr-melee-weapon-warrior-l50"
+level = "L4"
+status = "active"
+
+[[fixture]]
+id = "port-itemmods-ring-rarity-bonus-witch-l50"
+level = "L4"
+status = "active"
+
+[[fixture]]
+id = "port-itemmods-ring-resist-bonus-witch-l50"
+level = "L4"
+status = "active"
+
+[[fixture]]
+id = "port-itemmods-sacrosanctum-warrior-l90"
+level = "L4"
+status = "active"
+
+[[fixture]]
+id = "port-itemparse-attribute-converted-monk-l90"
+level = "L4"
+status = "active"
+
+[[fixture]]
+id = "port-itemparse-augment-effect-sorceress-l50"
+level = "L4"
+status = "active"
+
+[[fixture]]
+id = "port-itemparse-bonded-rune-warrior-l50"
+level = "L4"
+status = "active"
+
+[[fixture]]
+id = "port-itemparse-catalyst-quality-warrior-l50"
+level = "L4"
+status = "active"
+
+[[fixture]]
+id = "port-itemparse-implicit-magnitude-sorceress-l90"
+level = "L4"
+status = "active"
+
+[[fixture]]
+id = "port-itemparse-magic-item-warrior-l50"
+level = "L4"
+status = "active"
+
+[[fixture]]
+id = "port-itemparse-quality-augmented-witch-l50"
+level = "L4"
+status = "active"
+
+[[fixture]]
+id = "port-itemparse-quality-gloves-warrior-l50"
+level = "L4"
+status = "active"
+
+[[fixture]]
+id = "port-itemparse-rune-effect-sorceress-l50"
+level = "L4"
+status = "active"
+
+[[fixture]]
 id = "proj-dual-wield-warrior-l50"
 level = "L4"
 status = "active"
