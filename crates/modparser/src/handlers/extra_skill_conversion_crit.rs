@@ -5,7 +5,6 @@
 // (lines 2254-2288) and specialModList (lines 3675, 3676, 3678, 3679) @ 868135ae
 
 use tc_core::ParseResult;
-use tc_core::calc::pob_math::lua::{Scalar, tonumber};
 use tc_core::canon::CanonValue;
 use tc_core::model::ModValue;
 
@@ -113,11 +112,7 @@ fn extra_support(
         Arg::Nil => "{SlotName}".to_owned(),
         Arg::Number(_) => return Err(HandlerError::Unrepresentable),
     };
-    let level = match level {
-        Arg::Number(level) => Some(level),
-        Arg::Text(level) => tonumber(Scalar::String(level)),
-        Arg::Nil => None,
-    };
+    let level = level.to_number();
     let (tables, data) = (cx.tables, cx.gems);
     let gems = &tables.gem_id_lookup;
     let skill_id = (gems.get(name))
