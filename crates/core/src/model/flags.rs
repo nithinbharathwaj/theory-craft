@@ -165,20 +165,30 @@ pub(crate) fn decode_bits(value: &CanonValue) -> Result<u64, Fault> {
     let CanonValue::Number(x) = *value else {
         return Err(Fault::new(ModProblem::WrongType));
     };
+    whole_number(x).ok_or_else(|| Fault::new(ModProblem::InvalidFlags))
+}
+
+/// `x` as an integer, if it is one in `[0, 2^53]` that re-encodes to the same number.
+pub(crate) fn whole_number(x: f64) -> Option<u64> {
     // 2^53 is an exact f64, so the bound check is exact. `-0` passes it but would re-encode as
     // `0`, so its sign is checked too.
     let in_range = (0.0..=MAX_FLAGS as f64).contains(&x) && x.is_sign_positive();
     if !in_range || x.fract() != 0.0 {
-        return Err(Fault::new(ModProblem::InvalidFlags));
+        return None;
     }
     #[expect(
         clippy::cast_possible_truncation,
         reason = "x is an integer in [0, 2^53], checked above, so the cast is exact"
     )]
-    Ok(x as u64)
+    Some(x as u64)
 }
 
 /// Encodes flag bits as a canon number. Bits above 2^53 cannot come from PoB.
 pub(crate) fn encode_bits(bits: u64) -> CanonValue {
-    CanonValue::Number(bits as f64)
+    CanonValue::Number(bits_number(bits))
+}
+
+/// Flag bits as PoB's number. Bits above 2^53 cannot come from PoB.
+pub(crate) fn bits_number(bits: u64) -> f64 {
+    bits as f64
 }

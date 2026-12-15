@@ -190,7 +190,8 @@ trait Rule {
 /// The rule for a tag's kind. A tag whose type no branch of `EvalMod`'s `elseif` chain names has
 /// none, so it leaves the value as it is: a type PoB does not know, which the model never confuses
 /// with a type in [`EVAL_MOD_TAG_TYPES`] (pinned by a test), or a deferred kind outside that
-/// list. A deferred kind `EvalMod` handles, or a tag whose fields do not fit, is an error.
+/// list. A kind `EvalMod` handles that this crate does not evaluate yet (PLAN M2-06), or a tag
+/// whose fields do not fit, is an error.
 fn rule(kind: &TagKind) -> Result<Option<&dyn Rule>, Error> {
     Ok(Some(match kind {
         TagKind::Condition(tag) => tag,
@@ -200,6 +201,24 @@ fn rule(kind: &TagKind) -> Result<Option<&dyn Rule>, Error> {
         TagKind::PerStat(tag) => &**tag,
         TagKind::PercentStat(tag) => &**tag,
         TagKind::StatThreshold(tag) => &**tag,
+        TagKind::SkillType(_)
+        | TagKind::SkillName(_)
+        | TagKind::SkillId(_)
+        | TagKind::SkillPart(_)
+        | TagKind::SlotName(_)
+        | TagKind::GemTag(_)
+        | TagKind::MonsterTag(_)
+        | TagKind::BaseFlag(_)
+        | TagKind::ModFlagOr(_)
+        | TagKind::KeywordFlagAnd(_)
+        | TagKind::Limit(_)
+        | TagKind::DistanceRamp(_)
+        | TagKind::SocketedIn(_)
+        | TagKind::ItemCondition(_) => {
+            return Err(Error::UnknownTag {
+                problem: TagProblem::Deferred,
+            });
+        }
         TagKind::Unknown(raw) => {
             let problem = match raw.reason {
                 Fallback::UnrecognisedType => return Ok(None),
