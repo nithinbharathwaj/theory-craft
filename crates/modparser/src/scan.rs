@@ -5,7 +5,7 @@ use std::ops::Range;
 
 use tc_core::RequestBudget;
 use tc_core::budget::{BudgetExceeded, Counter};
-use tc_luapat::{Capture, Found, LuaPatterns, PatError, PatternMatcher};
+use tc_luapat::{Capture, Found, LuaPatterns, PatternMatcher};
 
 use crate::Error;
 use crate::line::LineBuf;
@@ -167,13 +167,7 @@ fn find<V>(
 ) -> Result<Option<Found>, Error> {
     LuaPatterns
         .find(lowered, pattern.as_bytes(), 0, table.search(), budget)
-        .map_err(|source| match source {
-            PatError::Budget(exceeded) => Error::Budget(exceeded),
-            source => Error::Pattern {
-                pattern: pattern.into(),
-                source,
-            },
-        })
+        .map_err(|source| Error::pattern(pattern, source))
 }
 
 fn copy_capture(
@@ -193,8 +187,6 @@ fn copy_capture(
 
 #[cfg(test)]
 mod tests {
-    use std::collections::BTreeMap;
-
     use tc_core::budget::BudgetLimits;
     use tc_luapat::Search;
 
@@ -352,9 +344,23 @@ mod tests {
         assert_eq!(copied, 4);
     }
 
+    #[test]
+    fn scan_over_the_memory_limit_for_the_copied_captures_fails_and_keeps_the_line() {
+        let table = table(&["(%a+)"], Search::Pattern);
+        let fits = &mut RequestBudget::default();
+        scan(&table, &mut LineBuf::new("fire", fits).unwrap(), fits).unwrap();
+        let limit = fits.used(Counter::Memory) - 1;
+        let budget = &mut RequestBudget::new(BudgetLimits::default().with(Counter::Memory, limit));
+        let mut line = LineBuf::new("fire", budget).unwrap();
+        let error = scan(&table, &mut line, budget).unwrap_err();
+        assert!(matches!(error, Error::Budget(exceeded) if exceeded.counter == Counter::Memory));
+        assert_eq!(line.original(), b"fire");
+    }
+
     #[cfg(not(target_arch = "wasm32"))]
     mod properties {
         use std::cmp::Reverse;
+        use std::collections::BTreeMap;
 
         use proptest::collection::{btree_set, vec};
         use proptest::prelude::*;
