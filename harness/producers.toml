@@ -7,7 +7,7 @@
 # smoke tests read. `cargo xtask crosscheck producers` checks this file, and
 # `cargo xtask crosscheck repro` re-runs the producers.
 schema = "producers.v1"
-test_scripts = ["canon_roundtrip", "emit_test", "hello", "test_canon", "test_l0", "test_scenario", "test_trace"]
+test_scripts = ["canon_roundtrip", "emit_test", "hello", "test_canon", "test_dump_parser", "test_l0", "test_l1_parse", "test_scenario", "test_trace"]
 
 [[producer]]
 name = "dump-data"
@@ -15,6 +15,13 @@ kind = "container"
 script = "dump_data"
 outputs = [".cache/harness/dump_data/"]
 since = "M1-01"
+
+[[producer]]
+name = "dump-parser"
+kind = "container"
+script = "dump_parser"
+outputs = [".cache/harness/dump_parser/"]
+since = "M2-05"
 
 [[producer]]
 name = "data"
@@ -129,6 +136,13 @@ script = "gen_l1"
 args = ["L4"]
 outputs = [".cache/harness/gen_l1/"]
 since = "M1-12"
+
+[[producer]]
+name = "gen_l1_synth"
+kind = "container"
+script = "gen_l1_synth"
+outputs = [".cache/harness/gen_l1_synth/"]
+since = "M2-04"
 
 [[producer]]
 name = "gen_l2"
