@@ -81,7 +81,8 @@ and forced colours. Allocation changes the fill, rim and halo together.
 
 ## 4. Edges and arcs
 
-- **Geometry** comes from M4-02 (`tree_geometry`):
+- **Geometry** comes from M4-02 (`tree_geometry`, JS `treeGeometry()`; shape and conventions in
+  §4.1):
   - an edge between two nodes on the same group and orbit is an arc on that orbit;
   - an edge with a non-zero connection `orbit` is an arc of that orbit's radius;
   - all other edges are straight.
@@ -103,6 +104,23 @@ and forced colours. Allocation changes the fill, rim and halo together.
 - **Widths** stay roughly constant on screen: width = clamp(token px, 1, 3) / zoom, so lines
   never turn into ribbons when zoomed in.
 - **Caps** are round. Joins are handled by tessellation; no miter spikes.
+
+### 4.1 `treeGeometry` shape and conventions
+
+`treeGeometry()` returns a plain object (`crates/wasm/src/geometry.rs`), values bit for bit PoB's:
+
+```json
+{"nodes":[{"id":1,"x":0,"y":0,"angle":0}],
+ "edges":[{"from":1,"to":2,"shape":"line"},
+          {"from":2,"to":3,"shape":"arc","orbit":2,"centre":[0,0],"radius":162,"start":0,"sweep":1.5}]}
+```
+
+- `nodes` ascend by `id`; `edges` by `from`, then `to`. A non-finite number is `null`.
+- `x` grows right and `y` down. Angles are radians, clockwise from up, and **not normalised**: a
+  node at angle `a` on a circle of radius `r` is at `centre + r * (sin a, -cos a)`.
+- An arc is `start` plus a full clockwise `sweep` (at most pi). PoB's art covers 90 degrees, so it
+  draws a `sweep` over pi/2 as two quads of half the sweep each (the second mirrored); a renderer
+  can derive that split, or draw one polyline over the whole sweep.
 
 ## 5. States
 
