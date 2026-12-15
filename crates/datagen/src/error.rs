@@ -3,14 +3,15 @@
 use std::io;
 
 use tc_core::canon::TypedPath;
-use tc_data::FileName;
+use tc_data::{FileName, PatternList};
 
 /// Why the data directory could not be generated from a dump, or the class art from the texture
 /// array.
 ///
-/// A problem in an input file is named by its path, relative to the dump directory or, for the
-/// L1 parse corpus, `gen_l1/parse.jsonl`; the one-based line; and, for a mod, its typed path in
-/// the line. No variant carries input text.
+/// A problem in an input file is named by its path, relative to the data dump directory, or for
+/// the parser dump `dump_parser/` and its path there, or for the L1 parse corpus
+/// `gen_l1/parse.jsonl`; the one-based line; and, for a mod, its typed path in the line. No
+/// variant carries input text.
 #[derive(Debug, thiserror::Error)]
 #[non_exhaustive]
 pub enum Error {
@@ -23,17 +24,23 @@ pub enum Error {
         #[source]
         source: io::Error,
     },
-    /// The dump manifest is not JSON of its shape.
-    #[error("dump manifest does not parse (line {line}, column {column})")]
+    /// A dump manifest is not JSON of its shape.
+    #[error("dump manifest {path} does not parse (line {line}, column {column})")]
     ManifestSyntax {
+        /// The manifest.
+        path: String,
         /// One-based line of the problem.
         line: usize,
         /// One-based column of the problem.
         column: usize,
     },
-    /// The dump manifest is not of schema `dump-data-manifest.v0`.
-    #[error("dump manifest has an unknown schema")]
-    Schema,
+    /// A dump manifest is not of its schema: `dump-data-manifest.v0` for the data dump,
+    /// `dump-parser-manifest.v0` for the parser dump.
+    #[error("dump manifest {path} has an unknown schema")]
+    Schema {
+        /// The manifest.
+        path: String,
+    },
     /// The dump is of another passive tree version than the pin.
     #[error("dump tree version {dump} is not the pinned {pinned}")]
     TreeVersion {
@@ -51,7 +58,7 @@ pub enum Error {
         /// The file, relative to the dump directory.
         path: String,
     },
-    /// The dump has no file for a data file, or several for one other than the nodes.
+    /// The dumps have no file for a data file, or several for one other than the nodes.
     #[error("the dump has {found} file(s) for {file}")]
     FileCount {
         /// The data file.
@@ -156,6 +163,30 @@ pub enum Error {
         /// One-based line.
         line: usize,
     },
+    /// The parser dump manifest does not list `patterns.jsonl`, `locals.json`, `globals.json`
+    /// and `functions.jsonl`, in that order.
+    #[error("the parser dump manifest does not list the parser dump's four files in order")]
+    ParserFiles,
+    /// A record of the parser dump breaks one of its rules.
+    #[error("{path}:{line}: {problem}")]
+    Parser {
+        /// The file.
+        path: String,
+        /// One-based line.
+        line: usize,
+        /// The rule it breaks.
+        problem: ParserProblem,
+    },
+    /// A pattern table has another number of entries than the parser dump manifest counts.
+    #[error("{} has {found} entries; the parser dump manifest counts {listed}", list.pob_name())]
+    ParserCount {
+        /// The table.
+        list: PatternList,
+        /// Entries in `patterns.jsonl`.
+        found: usize,
+        /// Entries in the manifest.
+        listed: usize,
+    },
     /// A line of the L1 parse corpus is not an `l1-parse.v1` record.
     #[error("{path}:{line} is not an L1 parse record", path = crate::oracle::CORPUS)]
     CorpusSyntax {
@@ -208,4 +239,32 @@ pub enum Error {
     /// The WebP encoder failed.
     #[error("encoding WebP")]
     Encode(#[source] image_webp::EncodingError),
+}
+
+/// The rule of the parser dump a record breaks.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
+#[non_exhaustive]
+pub enum ParserProblem {
+    /// The record does not have its file's shape, or names an unknown pattern table.
+    #[error("record does not have the shape of its file")]
+    Shape,
+    /// The record is not above the previous one: patterns by table and then by bytes,
+    /// functions by key.
+    #[error("records are not ascending")]
+    Order,
+    /// A function marker is not keyed by its place.
+    #[error("a function marker is not keyed by its place")]
+    FunctionKey,
+    /// A function of a pattern table is not defined in `Modules/ModParser.lua`.
+    #[error("a pattern function is not defined in ModParser.lua")]
+    FunctionSite,
+    /// A function marker has no function record.
+    #[error("a function marker has no function record")]
+    NoFunctionRecord,
+    /// A function record has no marker of its key and site.
+    #[error("a function record has no marker")]
+    NoMarker,
+    /// The `data` fields read as dumped are not those `globals.json` holds.
+    #[error("the dumped data fields are not those read")]
+    Reads,
 }

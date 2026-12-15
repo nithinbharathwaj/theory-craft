@@ -1,0 +1,21 @@
+# Port: increased effect of socketed runes scaling a wand's rune. Control: empty-sorceress-l50.
+schema = "fixture-l4.v1"
+id = "port-itemparse-rune-effect-sorceress-l50"
+description = "Level 50 Sorceress with a Runic Fork whose Lesser Desert Rune has 200% increased effect"
+mechanics = ["gear.runes"]
+attribution = "Path of Building Community (PoE2), MIT licence: spec/System/TestItemParse_spec.lua, \"applies increased effect of socketed runes\", at 868135ae"
+character = { class = "Sorceress", ascendancy = "", level = 50 }
+tree = { nodes = [] }
+skills = []
+config = { custom_mods = "", input = {} }
+
+[[items]]
+raw = """
+Test Wand
+Runic Fork
+Sockets: S
+Rune: Lesser Desert Rune
+Implicits: 1
+{enchant}{rune}Gain 6% of Damage as Extra Fire Damage
+200% increased effect of Socketed Runes
+"""
