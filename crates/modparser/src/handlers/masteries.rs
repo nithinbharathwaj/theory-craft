@@ -1,14 +1,16 @@
 //! The "Masteries" to "Leech Related" sections of `specialModList`
 //! (design note 0007 §7.4, M2-12).
 
-// Behaviour reference: Modules/ModParser.lua specialModList (lines 2708, 2721, 2724, 2730, 2755,
-// 2757, 2758, 2776, 2779, 2785, 2788, 2794, 2806, 2818) @ 868135ae
+// Behaviour reference: Modules/ModParser.lua specialModList (lines 2708, 2716, 2721, 2724, 2727,
+// 2730, 2755, 2757, 2758, 2776, 2779, 2785, 2788, 2794, 2806, 2818) @ 868135ae
 
 use tc_core::ParseResult;
+use tc_core::calc::pob_math::lua::{Scalar, tonumber};
 use tc_core::model::ModFlags;
 
+use super::combinators::Field::{Bool, Str};
 use super::combinators::Source::Cap;
-use super::combinators::{Mods, Stat, flag, lit, num, stat, stat_upper, while_};
+use super::combinators::{Mods, Stat, TagLit, flag, lit, num, stat, stat_upper, table, while_};
 use super::{Arg, Args, Binding, HandlerCx, HandlerError, SpecialHandler};
 
 pub(super) const BINDINGS: &[Binding] = &[
@@ -26,6 +28,24 @@ pub(super) const BINDINGS: &[Binding] = &[
         "^defend with (%d+)%% of armour during effect$",
         "0b289c9b37d6592a",
         &OfNum(|num| stat("ArmourDefense").max(lit(num - 100.0))),
+    ),
+    Binding::special(
+        "^(%d+)%% chance to defend with (%d+)%% of armour$",
+        "3cfd0ad34e0e051d",
+        &ChanceToDefend,
+    ),
+    Binding::special(
+        "^defend with (%d+)%% of armour while not on low energy shield$",
+        "46a89ea12a34d371",
+        &OfNum(|num| {
+            (stat("ArmourDefense").max(lit(num - 100.0)))
+                .source("Armour and Energy Shield Mastery")
+                .tag(table(&[
+                    ("type", Str("Condition")),
+                    ("var", Str("LowEnergyShield")),
+                    ("neg", Bool(true)),
+                ]))
+        }),
     ),
     Binding::special(
         "^defend with (%d+)%% of armour while you have energy shield$",
@@ -133,6 +153,54 @@ impl SpecialHandler for OfNum {
     }
 }
 
+/// `{ type = "Condition", var = "ArmourMax", neg = true }`.
+const NOT_MAX: TagLit = table(&[
+    ("type", Str("Condition")),
+    ("var", Str("ArmourMax")),
+    ("neg", Bool(true)),
+]);
+
+/// `{ type = "Condition", var = "ArmourAvg", neg = true }`.
+const NOT_AVERAGE: TagLit = table(&[
+    ("type", Str("Condition")),
+    ("var", Str("ArmourAvg")),
+    ("neg", Bool(true)),
+]);
+
+/// `function(numChance, _, numArmourMultiplier)`: the armour bonus `tonumber(multiplier) - 100`
+/// for the maximum, scaled by `math.min(numChance / 100, 1.0)` for the average and by
+/// `math.min(math.floor(numChance / 100), 1.0)` for the minimum calculation.
+#[derive(Debug)]
+struct ChanceToDefend;
+
+impl SpecialHandler for ChanceToDefend {
+    fn apply(&self, args: &Args<'_>, cx: &mut HandlerCx<'_>) -> Result<ParseResult, HandlerError> {
+        let multiplier = match args.cap(2) {
+            Arg::Number(number) => Some(number),
+            Arg::Text(text) => tonumber(Scalar::String(text)),
+            Arg::Nil => None,
+        };
+        let (Arg::Number(chance), Some(multiplier)) = (args.first(), multiplier) else {
+            return Err(HandlerError::Lua);
+        };
+        let bonus = multiplier - 100.0;
+        let share = chance / 100.0;
+        Mods([
+            (stat("ArmourDefense").max(lit(bonus)))
+                .source("Armour Mastery: Max Calc")
+                .tag(while_("ArmourMax")),
+            (stat("ArmourDefense").max(lit(share.min(1.0) * bonus)))
+                .source("Armour Mastery: Average Calc")
+                .tag(while_("ArmourAvg")),
+            (stat("ArmourDefense").max(lit(share.floor().min(1.0) * bonus)))
+                .source("Armour Mastery: Min Calc")
+                .tag(NOT_MAX)
+                .tags(&[NOT_AVERAGE]),
+        ])
+        .apply(args, cx)
+    }
+}
+
 /// `resourceTable[resource]` of the leech functions, `resource` the first capture: the mods of
 /// life, mana and energy shield in that order, and `{ nil }`, no mods, for any other.
 struct ByResource([&'static dyn SpecialHandler; 3]);
@@ -184,6 +252,38 @@ mod tests {
         let want = list_mod("ArmourDefense", ModKind::Max, ModValue::Number(50.0));
         assert_eq!(got.mods, Some(vec![want]));
         assert!(matches!(apply(&handler, &["x"]), Err(HandlerError::Lua)));
+    }
+
+    #[test]
+    fn chance_to_defend_scales_the_bonus_for_the_average_and_minimum() {
+        let values = |chance, multiplier| {
+            let mods = apply(&ChanceToDefend, &[chance, multiplier])
+                .unwrap()
+                .mods
+                .unwrap();
+            mods.iter()
+                .map(|m| (m.value.clone(), m.source.clone().unwrap()))
+                .collect::<Vec<_>>()
+        };
+        let value = |number| ModValue::Number(number);
+        let source = tc_core::model::Source::new;
+        assert_eq!(
+            values("25", "300"),
+            [
+                (value(200.0), source("Armour Mastery: Max Calc")),
+                (value(50.0), source("Armour Mastery: Average Calc")),
+                (value(0.0), source("Armour Mastery: Min Calc")),
+            ]
+        );
+        let certain = values("150", "200");
+        assert_eq!(
+            certain.iter().map(|(v, _)| v.clone()).collect::<Vec<_>>(),
+            [value(100.0), value(100.0), value(100.0)]
+        );
+        assert!(matches!(
+            apply(&ChanceToDefend, &["x", "200"]),
+            Err(HandlerError::Lua)
+        ));
     }
 
     #[test]
