@@ -1145,6 +1145,9 @@ Further lines in the same file, for example:
   The corpus check reads only `<fn>.jsonl` files of inventoried names, `defined` helpers included,
   and fails on any other file, on a line whose `fn` is not the file's, and on an id that does not
   start with `<fn>#` or does not follow the line before (so ids are unique).
+- The corpus includes `math.sin`, `math.cos`, `math.tan`, `math.atan2` and `math.rad`, which PoB's
+  tree geometry (`Classes/PassiveTree.lua`) uses for node and arc positions (PLAN M4-02). They pin
+  `pob_math`'s `libm` ports to the image's musl, which glibc differs from by 1 ulp on some angles.
 - Functions keep their Lua names (`math.floor`, `bit.band`, `tonumber`, `AND64`). Operators are
   named after their metamethods: `op.add`, `op.sub`, `op.mul`, `op.div`, `op.mod`, `op.pow` and
   `op.unm` (unary minus).
