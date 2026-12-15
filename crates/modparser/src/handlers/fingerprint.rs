@@ -5,7 +5,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use sha2::{Digest, Sha256};
 use tc_core::canon::{CanonKey, CanonValue, encode};
-use tc_data::{Captured, HandlerRef};
+use tc_data::{Captured, Enums, HandlerRef};
 
 /// How many hex digits of the sha256 a fingerprint keeps, as `source_digest` does.
 const DIGITS: usize = 16;
@@ -37,12 +37,30 @@ pub(crate) fn fingerprint(functions: &BTreeMap<Box<str>, HandlerRef>, key: &str)
         hasher.update(encode(&record(function)));
         hasher.update(b"\n");
     }
-    let hex: String = hasher
+    Some(hex(hasher))
+}
+
+/// The fingerprint of the `ModFlag`, `KeywordFlag` and `SkillType` globals: the first 16 hex
+/// digits of the sha256 of every constant, one `<table>.<name>=<value>` per line in name order.
+pub(crate) fn globals(enums: &Enums) -> String {
+    let mut hasher = Sha256::new();
+    for (table, constants) in enums {
+        for (name, value) in constants {
+            hasher.update(format!("{table}.{name}={value}\n"));
+        }
+    }
+    hex(hasher)
+}
+
+/// The first [`DIGITS`] hex digits of `hasher`'s digest.
+fn hex(hasher: Sha256) -> String {
+    let mut hex: String = hasher
         .finalize()
         .iter()
         .map(|byte| format!("{byte:02x}"))
         .collect();
-    hex.get(..DIGITS).map(str::to_owned)
+    hex.truncate(DIGITS);
+    hex
 }
 
 /// The parts of a record that define what the function does: its key, its source digest and

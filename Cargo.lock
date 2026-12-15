@@ -1287,6 +1287,7 @@ dependencies = [
 name = "tc-data"
 version = "0.0.0"
 dependencies = [
+ "bitflags",
  "criterion",
  "serde",
  "serde_json",
