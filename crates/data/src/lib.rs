@@ -39,7 +39,7 @@ pub use node::{
 };
 pub use oracle::{OracleModSource, UnsupportedLine};
 pub use skill::{
-    EmbeddedFunction, Gem, Interpolation, Levels, Skill, SkillLevel, StatSet, StatSetLevel,
-    StatValue,
+    Colour, EmbeddedFunction, Gem, Interpolation, Levels, Skill, SkillLevel, StatSet, StatSetLevel,
+    StatValue, SupportContext,
 };
 pub use stat_map::{MapPart, Scale, StatMap, StatMapping};
