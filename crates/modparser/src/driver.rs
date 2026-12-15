@@ -158,9 +158,9 @@ mod tests {
             let (_, tables) = load(&committed_files());
             let grants = "parser:specialModList/^grants skill: (%D+)$";
             let cases = [
-                ("local:mod", 219),
+                ("local:mod", 247),
                 ("local:grantedExtraSkill", 1),
-                ("local:firstToUpper", 21),
+                ("local:firstToUpper", 38),
             ];
             for (helper, count) in cases {
                 let mut edited = tables.clone();
@@ -208,7 +208,7 @@ mod tests {
                     answered += 1;
                 }
             }
-            assert_eq!(answered, 3287);
+            assert_eq!(answered, 3299);
         }
     }
 }
