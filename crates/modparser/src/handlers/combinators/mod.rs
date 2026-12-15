@@ -7,7 +7,6 @@
 mod tags;
 
 use tc_core::ParseResult;
-use tc_core::calc::pob_math::lua::{Scalar, tonumber};
 use tc_core::canon::CanonValue;
 use tc_core::model::{
     KeywordFlags, LuaTable, ModFlags, ModKind, ModName, ModValue, Modifier, Source as ModSource,
@@ -102,12 +101,7 @@ impl Num {
                 Arg::Nil => Err(HandlerError::Unrepresentable),
             };
         }
-        let number = match arg {
-            Arg::Number(number) => Some(number),
-            Arg::Text(text) => tonumber(Scalar::String(text)),
-            Arg::Nil => None,
-        };
-        number
+        (arg.to_number())
             .map(|number| ModValue::Number(-number))
             .ok_or(HandlerError::Lua)
     }
@@ -126,7 +120,7 @@ impl Num {
             (Some(CanonValue::Number(number)), false) => Ok(ModValue::Number(number)),
             (Some(CanonValue::Number(number)), true) => Ok(ModValue::Number(-number)),
             (Some(CanonValue::Str(text)), false) => Ok(ModValue::Str(text.into())),
-            (Some(CanonValue::Str(text)), true) => tonumber(Scalar::String(text.as_bytes()))
+            (Some(CanonValue::Str(text)), true) => (Arg::Text(text.as_bytes()).to_number())
                 .map(|number| ModValue::Number(-number))
                 .ok_or(HandlerError::Lua),
             (Some(CanonValue::Bool(value)), false) => Ok(ModValue::Bool(value)),
