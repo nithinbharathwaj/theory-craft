@@ -1,0 +1,21 @@
+# Local flat and increased Energy Shield on a helmet, with a global maximum Energy Shield mod.
+# Control: gear-es-helmet-sorceress-l50.
+schema = "fixture-l4.v1"
+id = "gear-es-local-sorceress-l50"
+description = "Level 50 Sorceress wearing a rare Twig Circlet with local and global Energy Shield mods"
+mechanics = ["gear.energy_shield", "gear.local_defence", "gear.item_mods"]
+attribution = ""
+character = { class = "Sorceress", ascendancy = "", level = 50 }
+tree = { nodes = [] }
+skills = []
+config = { custom_mods = "", input = {} }
+
+[[items]]
+raw = """
+Rarity: RARE
+Mind Halo
+Twig Circlet
++25 to maximum Energy Shield
+40% increased Energy Shield
+10% increased maximum Energy Shield
+"""
