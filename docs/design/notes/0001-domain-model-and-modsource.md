@@ -107,7 +107,7 @@ falls back with `UnexpectedShape` instead of being typed with a switch PoB does 
 | `PercentStat` | `actor`, `stats`, `percent: Option<Amount>`, `floor`, `limit` (never `NegTotal`), `base` |
 | `StatThreshold` | `stats`, `threshold: StatAmount` (`threshold \| thresholdStat`), `threshold_percent: Option<Amount>`, `upper` |
 
-The other 20 kinds stay `Deferred` and are typed by their consumers under the same rules (§8).
+The other 20 kinds stay `Deferred` and are typed by their consumers under the same rules (§8). M2-35 types 14 of them (§11); only `Global` and `GlobalEffect` remain `Deferred`.
 
 ## 3. Canon boundary and byte-identical round trip
 
@@ -254,7 +254,7 @@ The vocabularies in §1 were checked at `0ed218c5` (types, flag tables, 25 + 2 t
   request owns its budget; parallel callers (M6) use one per request.
 - **How many tag kinds does M1-02 type?** Only the 7 that M1 evaluates; typing all 27 now is
   machinery ahead of need. The rest are `Deferred`, losslessly, and typed by their consumers: the 14
-  `EvalMod` kinds in M2-35 (before M2-06), `DisablesItem`, `InSlot` and `SlotNumber` in M2-30,
+  `EvalMod` kinds in M2-35 (before M2-06; done, §11), `DisablesItem`, `InSlot` and `SlotNumber` in M2-30,
   `Global` in M2-29, `GlobalEffect` and `IgnoreCond` in M5-02.
 - **Which new dependencies?** `thiserror` and `bitflags`. `smallvec` is dropped: tags never grow
   after setup, `Box<[Tag]>` costs nothing for the common tag-less mod, and inline tags would enlarge
@@ -315,11 +315,12 @@ The vocabularies in §1 were checked at `0ed218c5` (types, flag tables, 25 + 2 t
   PoB inserts one entry per Full DPS group, so two entries may share it (the same gem in two
   untriggered groups); entries are compared by index, never matched by identity.
 - **Decisions (review of M1-03).**
-  - Interning keeps one global table per namespace. Before M2-07 parses user text, each
-    namespace gets a hard cap that returns an error, and the parser and user-text paths intern
-    through a fallible `from_pob` variant that charges new names' bytes to the
-    `RequestBudget`. M2-07 does that work; until then interned names are never freed and their
-    growth is not charged, and `heap_bytes` counts each name's string as if it were new.
+  - Interning keeps one global table per namespace. Interned names are never freed, and
+    `heap_bytes` counts each name's string as if it were new. Amended by note 0007 §5 (M2-07):
+    the parser and user-text paths intern through the fallible `intern(name, budget)`, which
+    charges the name's bytes to the `RequestBudget` on every call, new name or not. Each
+    namespace has a process-wide cap of 2^20 names, and `Error::InternFull` is the one
+    history-dependent error. Trusted names keep the infallible, uncharged `from_pob`.
   - M1-15 threads `&mut RequestBudget` through `Projection::set_skill_dps` and `to_canon`.
   - Flag stats (`LifeHasOverride`, `ChaosInoculation`, …) get a second small store,
     `BudgetedMap<OutStat, bool>`, in M1-15. Until then `StageCtx::set_stat` rejects a stat that
@@ -346,3 +347,30 @@ The vocabularies in §1 were checked at `0ed218c5` (types, flag tables, 25 + 2 t
   rule for `Condition` does not read it, which is PoB's result; this is not an unsupported
   semantic, so it raises no diagnostic. No result at 0ed218c5 changes, because no mod there
   carries the field. `size_of::<Tag>()` is unchanged.
+
+## 11. Amendment: M2-35 (typed payloads for 14 more tag kinds)
+
+M2-35 types `SkillType`, `SkillName`, `SkillId`, `SkillPart`, `SlotName`, `GemTag`, `MonsterTag`,
+`BaseFlag`, `ModFlagOr`, `KeywordFlagAnd`, `SocketedIn`, `ItemCondition`, `Limit` and `DistanceRamp`
+under the §2 rules. Only `Global` and `GlobalEffect` stay `Deferred` (§8). The code is split into
+`tag/skill.rs`, `tag/gear.rs` and `tag/scale.rs`; the hand corpus lines of these kinds are typed.
+
+- **nil `skillType` / `skillId`.** A tag whose table lacks the field leaves PoB's field nil, so no
+  skill matches. The payload keeps this as `None`; it is not a fallback.
+- **`SkillName` matching.** `NameMatch` (`Exact`, `Partial`, `Transfigured`) replaces the
+  `partialMatch` and `includeTransfigured` switches. PoB reads only `includeTransfigured` when both
+  are set, so that shape falls back instead of being given a meaning.
+- **`AnyOfTag<T>`.** `SkillPart`, `SlotName`, `GemTag` and `MonsterTag` share one payload: a list of
+  items and `neg`.
+- **Flags.** `ModFlagOr` and `KeywordFlagAnd` read `flags` with the same integer check as the mod
+  flags (a whole number in `[0, 2^53]`); anything else falls back.
+- **`Limit` and `DistanceRamp`.** `Limit` is an `Amount` (`limit` or `limitVar`) plus `neg`.
+  `DistanceRamp` keeps PoB's point order; the ramp is non-empty and each point is exactly two
+  numbers, otherwise it falls back.
+- **`Sockets`.** `SocketedIn.sockets` is `All` (`"all"`), `Numbered` (a list of socket numbers) or
+  `Fewer` (a number: fewer gems of the tag's colour than it are socketed).
+- **`ItemCondition` fallbacks.** `allSlots` together with `bothSlots` falls back (`ItemSlots` is
+  `One`, `Both` or `All`). `excludeSelf` without `searchCond` falls back, because
+  `ItemSearch` owns both. `corruptedCond` is a switch: PoB tests it with `if tag.corruptedCond`
+  (`Classes/ModStore.lua:835` @ 868135ae), so `false` means the same as an absent field and falls
+  back like any other switch set to `false`.

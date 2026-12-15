@@ -97,6 +97,8 @@ jobs:
         with:
           node-version: 24
       - run: cargo test --locked -p tc-build --target wasm32-unknown-unknown
+      # tc-luapat's depth limit and step budget on WASM (PLAN M2-01).
+      - run: cargo test --locked -p tc-luapat --target wasm32-unknown-unknown
       # tc-wasm on WASM: every M1 slice fixture against its golden, the API and its limits
       # (PLAN M1-23).
       - run: cargo test --locked -p tc-wasm --target wasm32-unknown-unknown
