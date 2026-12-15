@@ -1,0 +1,15 @@
+# One main pass: PoB grants the bow no default attack at the pin, so no skill pass follows.
+schema = "instances.v1"
+fixture = "offence-conversion-skill-global-ranger-l50"
+keys = [
+  "defence.entry|player|ElectrocutingArrowPlayer|-|main|1",
+  "defence.exit|player|ElectrocutingArrowPlayer|-|main|1",
+  "buildDefenceEstimations.entry|player|ElectrocutingArrowPlayer|-|main|1",
+  "buildDefenceEstimations.exit|player|ElectrocutingArrowPlayer|-|main|1",
+  "triggers.entry|player|ElectrocutingArrowPlayer|-|main|1",
+  "triggers.exit|player|ElectrocutingArrowPlayer|-|main|1",
+  "offence.entry|player|ElectrocutingArrowPlayer|-|main|1",
+  "offence.exit|player|ElectrocutingArrowPlayer|-|main|1",
+  "perform.exit|player|ElectrocutingArrowPlayer|-|main|1",
+  "perform.exit|enemy|ElectrocutingArrowPlayer|-|main|1",
+]
