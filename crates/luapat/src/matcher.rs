@@ -10,6 +10,7 @@
 use tc_core::RequestBudget;
 use tc_core::budget::Counter;
 
+use crate::pattern::{Class, Item, Pattern, Quantifier};
 use crate::{Capture, Found, MAX_CAPTURES, MAX_DEPTH, PatError};
 
 type Step = Result<Option<usize>, PatError>;
@@ -30,7 +31,7 @@ struct Slot {
 
 struct Matcher<'a> {
     subject: &'a [u8],
-    pattern: &'a [u8],
+    pattern: Pattern<'a>,
     budget: &'a mut RequestBudget,
     depth: usize,
     level: usize,
@@ -44,14 +45,10 @@ pub(crate) fn find(
     from: usize,
     budget: &mut RequestBudget,
 ) -> Result<Option<Found>, PatError> {
-    let pattern = pattern.split(|&c| c == 0).next().unwrap_or_default();
-    let (anchored, body) = match pattern.strip_prefix(b"^") {
-        Some(body) => (true, body),
-        None => (false, pattern),
-    };
+    let pattern = Pattern::new(pattern);
     let mut matcher = Matcher {
         subject,
-        pattern: body,
+        pattern,
         budget,
         depth: 0,
         level: 0,
@@ -69,7 +66,7 @@ pub(crate) fn find(
                 captures: matcher.captures()?,
             }));
         }
-        if anchored {
+        if pattern.anchored() {
             break;
         }
     }
@@ -77,10 +74,6 @@ pub(crate) fn find(
 }
 
 impl Matcher<'_> {
-    fn pat(&self, p: usize) -> u8 {
-        self.pattern.get(p).copied().unwrap_or(0)
-    }
-
     fn byte(&self, s: usize) -> u8 {
         self.subject.get(s).copied().unwrap_or(0)
     }
@@ -104,124 +97,62 @@ impl Matcher<'_> {
     fn items(&mut self, mut s: usize, mut p: usize) -> Step {
         loop {
             self.step()?;
-            match (self.pat(p), self.pat(p + 1)) {
-                (0, _) => return Ok(Some(s)),
-                (b'(', b')') => return self.open(s, p + 2, Span::Position),
-                (b'(', _) => return self.open(s, p + 1, Span::Open),
-                (b')', _) => return self.close(s, p + 1),
-                (b'$', 0) => return Ok((s == self.subject.len()).then_some(s)),
-                (b'%', b'b') => match self.balanced(s, p + 2)? {
-                    Some(end) => (s, p) = (end, p + 4),
+            match self.pattern.item(p)? {
+                Item::End => return Ok(Some(s)),
+                Item::EndAnchor => return Ok((s == self.subject.len()).then_some(s)),
+                Item::Position { next } => return self.open(s, next, Span::Position),
+                Item::Open { next } => return self.open(s, next, Span::Open),
+                Item::Close { next } => return self.close(s, next),
+                Item::Balanced { open, close, next } => match self.balanced(s, open, close)? {
+                    Some(end) => (s, p) = (end, next),
                     None => return Ok(None),
                 },
-                (b'%', b'f') => {
-                    p += 2;
-                    if self.pat(p) != b'[' {
-                        return Err(PatError::FrontierWithoutSet);
-                    }
-                    let next = self.item_end(p)?;
+                Item::Frontier { set, next } => {
                     let before = s.checked_sub(1).map_or(0, |i| self.byte(i));
-                    if self.in_set(before, p, next - 1) || !self.in_set(self.byte(s), p, next - 1) {
+                    if self.pattern.in_set(before, set) || !self.pattern.in_set(self.byte(s), set) {
                         return Ok(None);
                     }
                     p = next;
                 }
-                (b'%', digit @ b'0'..=b'9') => match self.back_reference(s, digit)? {
-                    Some(end) => (s, p) = (end, p + 2),
+                Item::BackReference { digit, next } => match self.back_reference(s, digit)? {
+                    Some(end) => (s, p) = (end, next),
                     None => return Ok(None),
                 },
-                _ => {
-                    let next = self.item_end(p)?;
-                    let here = self.single_at(s, p, next);
-                    match self.pat(next) {
-                        b'?' => {
-                            if here && let Some(end) = self.descend(s + 1, next + 1)? {
+                Item::Single {
+                    class,
+                    quantifier,
+                    next,
+                } => {
+                    let here = self.single_at(s, class);
+                    match quantifier {
+                        Quantifier::Optional => {
+                            if here && let Some(end) = self.descend(s + 1, next)? {
                                 return Ok(Some(end));
                             }
-                            p = next + 1;
+                            p = next;
                         }
-                        b'*' => return self.longest(s, p, next),
-                        b'+' if here => return self.longest(s + 1, p, next),
-                        b'+' => return Ok(None),
-                        b'-' => return self.shortest(s, p, next),
-                        _ if here => (s, p) = (s + 1, next),
-                        _ => return Ok(None),
+                        Quantifier::Star => return self.longest(s, class, next),
+                        Quantifier::Plus if here => return self.longest(s + 1, class, next),
+                        Quantifier::Plus => return Ok(None),
+                        Quantifier::Lazy => return self.shortest(s, class, next),
+                        Quantifier::One if here => (s, p) = (s + 1, next),
+                        Quantifier::One => return Ok(None),
                     }
                 }
             }
         }
     }
 
-    /// The offset just past the single-character item at `p`.
-    fn item_end(&self, p: usize) -> Result<usize, PatError> {
-        match self.pat(p) {
-            b'%' if self.pat(p + 1) == 0 => Err(PatError::EndsWithEscape),
-            b'%' => Ok(p + 2),
-            b'[' => {
-                let mut q = p + 1 + usize::from(self.pat(p + 1) == b'^');
-                loop {
-                    let c = self.pat(q);
-                    if c == 0 {
-                        return Err(PatError::MissingBracket);
-                    }
-                    q += 1;
-                    if c == b'%' && self.pat(q) != 0 {
-                        q += 1;
-                    }
-                    if self.pat(q) == b']' {
-                        return Ok(q + 1);
-                    }
-                }
-            }
-            _ => Ok(p + 1),
-        }
-    }
-
-    /// Whether the subject byte at `s` exists and matches the item spanning `p..next`.
-    fn single_at(&self, s: usize, p: usize, next: usize) -> bool {
+    /// Whether the subject byte at `s` exists and matches `class`.
+    fn single_at(&self, s: usize, class: Class) -> bool {
         self.subject
             .get(s)
-            .is_some_and(|&c| self.single(c, p, next))
+            .is_some_and(|&c| self.pattern.matches(c, class))
     }
 
-    fn single(&self, c: u8, p: usize, next: usize) -> bool {
-        match self.pat(p) {
-            b'.' => true,
-            b'%' => in_class(c, self.pat(p + 1)),
-            b'[' => self.in_set(c, p, next - 1),
-            literal => literal == c,
-        }
-    }
-
-    /// Whether `c` is in the set from `[` at `open` to `]` at `close`.
-    fn in_set(&self, c: u8, open: usize, close: usize) -> bool {
-        let negated = self.pat(open + 1) == b'^';
-        let mut p = open + usize::from(negated) + 1;
-        while p < close {
-            let item = self.pat(p);
-            let found = if item == b'%' {
-                p += 1;
-                in_class(c, self.pat(p))
-            } else if self.pat(p + 1) == b'-' && p + 2 < close {
-                p += 2;
-                (item..=self.pat(p)).contains(&c)
-            } else {
-                item == c
-            };
-            if found {
-                return !negated;
-            }
-            p += 1;
-        }
-        negated
-    }
-
-    /// `%b` with the delimiters at `p`: the end of the balanced run starting at `s`, if any.
-    fn balanced(&mut self, s: usize, p: usize) -> Step {
-        let (open, close) = (self.pat(p), self.pat(p + 1));
-        if open == 0 || close == 0 {
-            return Err(PatError::Unbalanced);
-        }
+    /// `%b` with delimiters `open` and `close`: the end of the balanced run starting at `s`, if
+    /// any.
+    fn balanced(&mut self, s: usize, open: u8, close: u8) -> Step {
         if self.byte(s) != open {
             return Ok(None);
         }
@@ -286,28 +217,28 @@ impl Matcher<'_> {
         Ok(end)
     }
 
-    /// `*` and `+`: the longest run of the item at `p` from `s` that lets the rest match.
-    fn longest(&mut self, s: usize, p: usize, next: usize) -> Step {
+    /// `*` and `+`: the longest run of `class` from `s` that lets the rest, from `next`, match.
+    fn longest(&mut self, s: usize, class: Class, next: usize) -> Step {
         let mut run = 0;
-        while self.single_at(s + run, p, next) {
+        while self.single_at(s + run, class) {
             self.step()?;
             run += 1;
         }
         for len in (0..=run).rev() {
-            if let Some(end) = self.descend(s + len, next + 1)? {
+            if let Some(end) = self.descend(s + len, next)? {
                 return Ok(Some(end));
             }
         }
         Ok(None)
     }
 
-    /// `-`: the shortest run of the item at `p` from `s` that lets the rest match.
-    fn shortest(&mut self, mut s: usize, p: usize, next: usize) -> Step {
+    /// `-`: the shortest run of `class` from `s` that lets the rest, from `next`, match.
+    fn shortest(&mut self, mut s: usize, class: Class, next: usize) -> Step {
         loop {
-            if let Some(end) = self.descend(s, next + 1)? {
+            if let Some(end) = self.descend(s, next)? {
                 return Ok(Some(end));
             }
-            if !self.single_at(s, p, next) {
+            if !self.single_at(s, class) {
                 return Ok(None);
             }
             s += 1;
@@ -327,24 +258,4 @@ impl Matcher<'_> {
             })
             .collect()
     }
-}
-
-/// Whether `c` is in the class `%<class>`: LuaJIT's ASCII classes (Lua 5.1's and `%g`), upper
-/// case for the complement; any other character stands for itself.
-fn in_class(c: u8, class: u8) -> bool {
-    let member = match class.to_ascii_lowercase() {
-        b'a' => c.is_ascii_alphabetic(),
-        b'c' => c.is_ascii_control(),
-        b'd' => c.is_ascii_digit(),
-        b'g' => c.is_ascii_graphic(),
-        b'l' => c.is_ascii_lowercase(),
-        b'p' => c.is_ascii_punctuation(),
-        b's' => matches!(c, b'\t'..=b'\r' | b' '),
-        b'u' => c.is_ascii_uppercase(),
-        b'w' => c.is_ascii_alphanumeric(),
-        b'x' => c.is_ascii_hexdigit(),
-        b'z' => c == 0,
-        _ => return class == c,
-    };
-    member != class.is_ascii_uppercase()
 }
