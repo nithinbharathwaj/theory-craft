@@ -77,6 +77,13 @@ impl<'a> At<'a> {
         }
     }
 
+    pub(crate) fn number(&self) -> Result<f64, Problem> {
+        match self.value {
+            CanonValue::Number(n) => Ok(*n),
+            _ => self.fail(RecordProblem::WrongType),
+        }
+    }
+
     pub(crate) fn str(&self) -> Result<&'a str, Problem> {
         match self.value {
             CanonValue::Str(text) => Ok(text),

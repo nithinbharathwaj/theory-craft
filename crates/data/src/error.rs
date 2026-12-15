@@ -119,6 +119,10 @@ pub enum RecordProblem {
     /// An oracle parse line that is not above the previous record's, by bytes.
     #[error("oracle lines are not ascending")]
     LineOrder,
+    /// A record whose key (a skill or gem id, or a stat) is not above the previous record's, by
+    /// bytes.
+    #[error("keys are not ascending")]
+    KeyOrder,
     /// A node's computed options and its tree options differ in number.
     #[error("option count differs from the tree's")]
     OptionCount,
