@@ -743,6 +743,7 @@ mod tests {
             bases: BaseCatalog::new(&bases),
             scalability: &scalability,
             precision: HighPrecision::default(),
+            stat_order: StatOrder::default(),
         };
         let raw = "Rarity: RARE\nGrim Clasp\nFine Belt\nCrafted: true\nPrefix: {range:0.25}Life1\n\
                    Prefix: {fractured}{range:0.1,0.9}Fire1\nVariant: A\nVariant: B\nImplicits: 0\n\

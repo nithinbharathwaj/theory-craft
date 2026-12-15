@@ -140,7 +140,7 @@ fn rolls() -> Rolls<'static> {
 }
 
 fn reader<'k, 'c>(catalog: &'k BaseCatalog<'c>) -> Reader<'k, 'c> {
-    Reader::new(catalog, rolls(), &[])
+    Reader::new(catalog, Box::leak(Box::default()), rolls(), &[])
 }
 
 fn finished(reader: Reader<'_, '_>) -> Result<Item, ItemError> {
