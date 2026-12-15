@@ -4,6 +4,7 @@
 // Behaviour reference: Modules/ModTools.lua modLib.createMod, as `mod(name, "LIST", { … }, …)`
 // calls it @ 868135ae
 
+use tc_core::canon::IntKey;
 use tc_core::model::{
     KeywordFlags, LuaTable, ModFlags, ModKind, ModName, ModValue, Modifier, TableKey, Tag,
 };
@@ -21,6 +22,18 @@ pub(crate) fn fields<'a>(
             (table.insert(TableKey::Str(key.into()), value))
                 .map_err(|_| HandlerError::Unrepresentable)?;
         }
+    }
+    Ok(table)
+}
+
+/// The table literal `{ items[1], items[2], … }`.
+pub(crate) fn sequence(
+    items: impl IntoIterator<Item = ModValue>,
+) -> Result<LuaTable, HandlerError> {
+    let mut table = LuaTable::new();
+    for (index, item) in (1..).zip(items) {
+        let key = IntKey::try_from(index).map_err(|_| HandlerError::Unrepresentable)?;
+        (table.insert(TableKey::Int(key), item)).map_err(|_| HandlerError::Unrepresentable)?;
     }
     Ok(table)
 }
@@ -54,11 +67,15 @@ mod tests {
     use super::*;
 
     #[test]
-    fn fields_leave_out_nil_and_refuse_the_mod_key() {
+    fn fields_leave_out_nil_and_sequence_counts_from_one() {
         let table = fields([("level", Some(ModValue::Number(1.0))), ("noSupports", None)]).unwrap();
         let level = TableKey::Str("level".into());
         assert_eq!(table.len(), 1);
         assert_eq!(table.get(&level), Some(&ModValue::Number(1.0)));
+        let words = sequence(["a", "b"].map(|word| ModValue::Str(word.into()))).unwrap();
+        let second = TableKey::Int(IntKey::try_from(2).unwrap());
+        assert_eq!(words.get(&second), Some(&ModValue::Str("b".into())));
+        assert_eq!(words.len(), 2);
         let mod_key = fields([("mod", Some(ModValue::Bool(true)))]);
         assert!(matches!(mod_key, Err(HandlerError::Unrepresentable)));
     }
