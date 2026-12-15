@@ -35,6 +35,7 @@ pub fn read_text(src: impl Read) -> Result<String> {
 /// A validated L4 fixture in its canonical form.
 #[derive(Debug)]
 pub struct Fixture {
+    json: Value,
     value: CanonValue,
 }
 
@@ -52,8 +53,14 @@ impl Fixture {
             "the fixture's id differs from its file name {id}.toml"
         );
         Ok(Self {
-            value: to_canon(json)?,
+            value: to_canon(json.clone())?,
+            json,
         })
+    }
+
+    /// The JSON form, as validated against `fixture-l4.v1`.
+    pub fn json(&self) -> &Value {
+        &self.json
     }
 
     /// The canonical form: the nested canon encoding of the fixture.

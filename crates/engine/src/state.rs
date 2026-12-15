@@ -10,7 +10,7 @@ use tc_core::budget::{BudgetedVec, RequestBudget};
 use tc_core::canon::{CanonKey, CanonValue};
 use tc_core::model::{ActorLink, OutputName, VarId};
 use tc_core::stats::OutStat;
-use tc_moddb::{ActorId, ModLookup, Precision, QueryCfg, StoreClass, StoreId, World};
+use tc_moddb::{ActorId, ItemList, ModLookup, Precision, QueryCfg, StoreClass, StoreId, World};
 
 use crate::{ActorRef, CalcError, Diagnostic, SkillId, SkillRef, StatStore};
 
@@ -75,7 +75,8 @@ impl State {
         }
     }
 
-    /// Adds `actor` with an empty ModDb, no links and no results.
+    /// Adds `actor` with an empty ModDb, no links and no results. The player also gets an empty
+    /// item list, as PoB gives it one before any item is equipped; other actors have none.
     ///
     /// # Errors
     ///
@@ -115,6 +116,10 @@ impl State {
         }
         chain.reverse();
         request(self.world.set_mod_db(id, mod_db))?;
+        // Behaviour reference: Modules/CalcSetup.lua initEnv (env.player.itemList) @ 868135ae
+        if actor == ActorRef::Player {
+            request(self.world.set_items(id, ItemList::default()))?;
+        }
         let stats = StatStore::default();
         let entry = Actor {
             actor,
@@ -283,11 +288,13 @@ impl State {
     }
 
     /// The world's handle of `actor`.
+    #[cfg(feature = "testkit")]
     pub(crate) fn actor_id(&self, actor: ActorRef) -> Result<ActorId, CalcError> {
         Ok(self.entry(actor)?.id)
     }
 
     /// Every actor of the state, in the order they were added.
+    #[cfg(feature = "testkit")]
     pub(crate) fn actors(&self) -> impl Iterator<Item = ActorRef> {
         self.actors.iter().map(|entry| entry.actor)
     }
@@ -359,7 +366,7 @@ fn request<T>(result: Result<T, tc_moddb::Error>) -> Result<T, CalcError> {
 #[cfg(test)]
 mod tests {
     use tc_core::canon;
-    use tc_core::model::Modifier;
+    use tc_core::model::{ModKind, ModName, Modifier};
 
     use super::*;
 
@@ -396,5 +403,28 @@ mod tests {
         assert_eq!(snapshot, want);
         let missing = state.mods_snapshot(ActorRef::Enemy);
         assert!(matches!(missing, Err(CalcError::UnknownActor { .. })));
+    }
+
+    /// A negated `allSlots` `ItemCondition` keeps its mod on the player, whose item list PoB
+    /// creates empty, and fails on the enemy, which PoB gives none.
+    #[test]
+    fn player_has_an_empty_item_list_and_the_enemy_none() {
+        let mut budget = RequestBudget::default();
+        let mut state = State::new(Precision::new(1).unwrap());
+        for actor in [ActorRef::Player, ActorRef::Enemy] {
+            state.add_actor(actor, &mut budget).unwrap();
+        }
+        let json = r##"{"#1":{"type":"ItemCondition","itemSlot":"Ring 1","allSlots":true,"searchCond":"life","excludeSelf":true,"neg":true},"flags":0,"keywordFlags":0,"name":"Life","type":"BASE","value":3}"##;
+        let tagged = Modifier::try_from(&canon::decode(json.as_bytes()).unwrap()).unwrap();
+        let life = [ModName::from_pob("Life")];
+        let sum = |state: &mut State, actor, budget: &mut RequestBudget| {
+            let store = state.mod_db(actor).unwrap();
+            state.world.add_mod(store, tagged.clone(), budget).unwrap();
+            let cfg = QueryCfg::default();
+            state.world.sum(store, ModKind::Base, &cfg, &life, budget)
+        };
+        assert_eq!(sum(&mut state, ActorRef::Player, &mut budget), Ok(3.0));
+        let enemy = sum(&mut state, ActorRef::Enemy, &mut budget);
+        assert!(matches!(enemy, Err(tc_moddb::Error::NoItemList)));
     }
 }
