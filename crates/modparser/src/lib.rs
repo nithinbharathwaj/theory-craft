@@ -44,6 +44,10 @@ pub(crate) struct Rules {
     pub(crate) flag_types: CompiledTable<FlagType>,
     pub(crate) mod_names: CompiledTable<NameEntry>,
     pub(crate) mod_flags: CompiledTable<Fragment>,
+    pub(crate) suffixes: CompiledTable<Box<str>>,
+    pub(crate) regens: BTreeMap<Box<str>, NameEntry>,
+    pub(crate) degens: BTreeMap<Box<str>, NameEntry>,
+    pub(crate) damage_types: BTreeMap<Box<str>, Box<str>>,
 }
 
 impl Rules {
@@ -83,11 +87,19 @@ impl Rules {
             flag_types: compile(&tables.flag_types, Search::Pattern)?,
             mod_names: compile(&tables.mod_names, Search::Plain)?,
             mod_flags: compile(&tables.mod_flags, Search::Plain)?,
+            suffixes: compile(&tables.suffixes, Search::Plain)?,
+            regens: lookup(&tables.regens),
+            degens: lookup(&tables.degens),
+            damage_types: lookup(&tables.damage_types),
         })
     }
 }
 
 fn compile<V: Clone>(table: &PatternTable<V>, search: Search) -> Result<CompiledTable<V>, Error> {
-    let entries: BTreeMap<_, _> = table.entries().iter().cloned().collect();
-    CompiledTable::new(entries, search)
+    CompiledTable::new(lookup(table), search)
+}
+
+/// A table PoB indexes by key rather than scans.
+fn lookup<V: Clone>(table: &PatternTable<V>) -> BTreeMap<Box<str>, V> {
+    table.entries().iter().cloned().collect()
 }

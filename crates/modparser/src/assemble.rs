@@ -1,6 +1,8 @@
 // Behaviour reference: Modules/ModParser.lua parseMod, "Combine flags and tags" and "Generate
 // modifier list" to its final return (lines 6994-7110) @ 868135ae
 
+use std::borrow::Cow;
+
 use tc_core::model::{
     KeywordFlags, ModFlags, ModKind, ModName, ModValue, Modifier, OneOrList, Tag,
 };
@@ -13,13 +15,15 @@ use crate::pipeline::{Scanned, Stop, mod_bytes};
 /// What a form's value logic hands assembly: PoB's `modName`, `modType`, `modValue` and
 /// `modSuffix` after the form's branch.
 pub(crate) struct Formed<'r> {
-    pub(crate) names: &'r OneOrList<ModName>,
-    /// The fields of the `modName` table, merged first.
-    pub(crate) name_fragment: &'r Fragment,
+    pub(crate) names: Cow<'r, OneOrList<ModName>>,
+    /// The fields of the `modName` table, merged first; `None` when it is a string.
+    pub(crate) name_fragment: Option<&'r Fragment>,
     pub(crate) kind: ModKind,
     /// `None` is a `nil` value, which no mod can hold.
     pub(crate) value: Option<ModValue>,
     pub(crate) suffix: Option<&'r str>,
+    /// `modExtraTags`, merged last.
+    pub(crate) extra_tags: Option<Fragment>,
 }
 
 /// The flags, tags and `misc` of every fragment of a line, merged in PoB's order.
@@ -101,15 +105,16 @@ pub(crate) fn assemble(
     budget: &mut RequestBudget,
 ) -> Result<ParseResult, Stop> {
     let fragments = [
-        Some(formed.name_fragment),
+        formed.name_fragment,
         scanned.pre_flag,
         scanned.mod_flag,
         scanned.mod_tag,
         scanned.mod_tag2,
         scanned.skill,
+        formed.extra_tags.as_ref(),
     ];
     let merged = Merged::new(fragments.into_iter().flatten());
-    let names: &[ModName] = match formed.names {
+    let names: &[ModName] = match &*formed.names {
         OneOrList::One(name) => std::slice::from_ref(name),
         OneOrList::List(names) => names,
     };
