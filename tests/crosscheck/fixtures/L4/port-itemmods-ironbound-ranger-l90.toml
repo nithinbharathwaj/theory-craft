@@ -1,0 +1,52 @@
+# Port: a bow with increased block chance per 100 item Armour on equipped armour, with a
+# Champion Cuirass and block chance. Control: empty-ranger-l90.
+schema = "fixture-l4.v1"
+id = "port-itemmods-ironbound-ranger-l90"
+description = "Level 90 Ranger with an Ironbound bow, a Champion Cuirass and 10% block chance"
+mechanics = ["gear.block", "gear.armour", "gear.requirements"]
+attribution = "Path of Building Community (PoE2), MIT licence: spec/System/TestItemMods_spec.lua, \"ironbound\", at 868135ae"
+character = { class = "Ranger", ascendancy = "", level = 90 }
+tree = { nodes = [] }
+skills = []
+
+[config]
+custom_mods = """
+10% chance to block
+"""
+input = {}
+
+[[items]]
+raw = """
+Rarity: UNIQUE
+Ironbound Test
+Gemini Bow
+Quality: 20
+Sockets: S S S S
+Rune: None
+Rune: None
+Rune: None
+Rune: None
+LevelReq: 78
+Implicits: 1
+23% chance to chain an additional time
+5% increased Block Chance per 100 Total Item Armour on Equipped Armour Items
+Hits with this Weapon have 1 to 4 Added Physical Damage per 1% Block Chance
+"""
+
+[[items]]
+raw = """
+Rarity: RARE
+Armour Chest
+Champion Cuirass
+Armour: 526
+Crafted: true
+Prefix: None
+Prefix: None
+Prefix: None
+Suffix: None
+Suffix: None
+Suffix: None
+Quality: 18
+LevelReq: 65
+Implicits: 0
+"""
