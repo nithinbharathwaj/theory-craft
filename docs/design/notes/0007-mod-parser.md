@@ -553,6 +553,7 @@ budget: no panic, bounded work.
 | 16a | `m2-10a-fragments-tags` | 16 | `Tags` and `Field`, with the 38 tag-table `preFlagList` and `modTagList` functions the oracle reaches |
 | 16b | `m2-08c-helper-digests` | 16a | `ParserTables::functions` and `enums`, fingerprints over the reached records and the globals |
 | 16c | `m2-08d-combinators-domain` | 16b | `stat_upper`, `.inside` wrappers, the `Upper` tag field; 29 more bindings |
+| 16d | `m2-24a-todo-report` | 16c | ignored test: L1 answered/agree totals, `.cache/parser-todo/todo.jsonl` ranked by blocking function and group |
 | 17 | `m2-08c-combinators-domain` | 16 | `convert`, `gain_as`, `extra_skill` |
 | 18 | `m2-08d-report` | 15, 14 | `parser-handlers` report, per-group files, group slices in the runner |
 
