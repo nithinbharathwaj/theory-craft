@@ -11,7 +11,7 @@ use crate::model::heap::{self, Heap};
 use crate::model::{Fault, JewelFunc, Modifier, field};
 
 /// The table key under which PoB nests a whole mod in a value (`value.mod`).
-const MOD_KEY: &str = "mod";
+pub(crate) const MOD_KEY: &str = "mod";
 
 /// A mod's `value`, or a value inside a value table.
 ///
@@ -230,7 +230,7 @@ pub(crate) fn decode_table(value: &CanonValue) -> Result<LuaTable, Fault> {
 }
 
 impl LuaTable {
-    fn decode_entry(&mut self, key: &CanonKey, item: &CanonValue) -> Result<(), Fault> {
+    pub(crate) fn decode_entry(&mut self, key: &CanonKey, item: &CanonValue) -> Result<(), Fault> {
         let key = match key {
             CanonKey::Int(k) => TableKey::Int(*k),
             CanonKey::Str(k) if k == MOD_KEY => {

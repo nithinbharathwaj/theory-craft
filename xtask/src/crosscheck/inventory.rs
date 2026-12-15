@@ -1,5 +1,5 @@
-//! `tests/crosscheck/fixtures-inventory/fixtures.toml`: every fixture, its level and status
-//! (docs/design/crosscheck.md §4.1).
+//! `tests/crosscheck/fixtures-inventory/fixtures.toml`: every fixture, its level and status, and
+//! whether its trace captures state (docs/design/crosscheck.md §4.1).
 
 use std::collections::BTreeSet;
 use std::fs;
@@ -28,6 +28,17 @@ struct Entry {
     level: Level,
     status: Status,
     reason: Option<String>,
+    #[serde(default)]
+    trace_state: bool,
+}
+
+/// What the trace of a fixture captures at the injection points (crosscheck §4.1, §7.1).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum TraceState {
+    /// Output only, at every point: the trace is `trace.v1`.
+    OutputOnly,
+    /// The state each point lists: the trace is `trace.v2` when a point lists more than output.
+    Listed,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
@@ -82,6 +93,20 @@ impl Inventory {
             .map(|entry| entry.id.as_str())
             .collect()
     }
+
+    /// What the trace of the fixture `id` captures: the listed state only if the inventory opts
+    /// it in with `trace_state = true`.
+    pub(crate) fn trace_state(&self, id: &str) -> TraceState {
+        let listed = self
+            .fixtures
+            .iter()
+            .any(|entry| entry.id == id && entry.trace_state);
+        if listed {
+            TraceState::Listed
+        } else {
+            TraceState::OutputOnly
+        }
+    }
 }
 
 #[cfg(test)]
@@ -109,6 +134,22 @@ mod tests {
             parsed.active_l4().into_iter().collect::<Vec<_>>(),
             ["a-l1", "b-l1"]
         );
+    }
+
+    #[test]
+    fn trace_state_is_listed_only_for_fixtures_that_opt_in() {
+        let text = inventory(&[
+            format!("{}trace_state = true\n", entry("a-l1", "active", None)),
+            format!("{}trace_state = false\n", entry("b-l1", "active", None)),
+            entry("c-l1", "active", None),
+        ]);
+        let parsed = Inventory::parse(&text).unwrap();
+        assert_eq!(parsed.trace_state("a-l1"), TraceState::Listed);
+        for id in ["b-l1", "c-l1", "missing-l1"] {
+            assert_eq!(parsed.trace_state(id), TraceState::OutputOnly, "{id}");
+        }
+        let wrong = format!("{}trace_state = \"yes\"\n", entry("a", "active", None));
+        assert!(Inventory::parse(&inventory(&[wrong])).is_err());
     }
 
     #[test]

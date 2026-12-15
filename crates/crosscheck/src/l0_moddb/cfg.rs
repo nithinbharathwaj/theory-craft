@@ -1,11 +1,12 @@
 //! A query's `cfg` as a record writes it: absent for PoB's `nil`, else the table of the fields
-//! that queries and tags read.
+//! that queries and tags read; and the items and gem ids of a record's world.
 
 use std::collections::BTreeSet;
+use std::sync::Arc;
 
 use tc_core::canon::{CanonKey, CanonValue};
 use tc_core::model::{KeywordFlags, ModFlags, OutputName, SkillTypeId, VarId};
-use tc_moddb::{Gem, QueryCfg};
+use tc_moddb::{EquippedItem, Gem, GemIds, ItemList, QueryCfg};
 
 use super::{Replayed, bits, entries, field, link, number, text, text_of, truthy};
 
@@ -69,9 +70,88 @@ fn skill_field(cfg: &mut QueryCfg, name: &str, value: &CanonValue) -> Replayed<b
         "baseFlags" => skill.base_flags = truths(value)?,
         "skillDist" => skill.distance = Some(number(value)?),
         "slotName" => skill.slot_name = name_of(value)?,
+        "socketColor" => skill.socket_color = name_of(value)?,
+        "socketNum" => skill.socket = Some(number(value)?),
+        "strengthGems" => skill.strength_gems = number(value)?,
+        "dexterityGems" => skill.dexterity_gems = number(value)?,
+        "intelligenceGems" => skill.intelligence_gems = number(value)?,
+        "item" => cfg.item = Some(Arc::new(item(value)?)),
         _ => return Ok(false),
     }
     Ok(true)
+}
+
+/// An item of a record (crosscheck.md §8.2): it has a mod line naming `text` in `slot` exactly
+/// when its `search` list holds `<text>@<slot>`, as the harness's fake item answers. ItemCondition
+/// passes both in lower case, as the harness's search keys are.
+#[derive(Debug)]
+struct RecordItem {
+    name: Box<str>,
+    rarity: Option<Box<str>>,
+    corrupted: bool,
+    jewel: bool,
+    search: BTreeSet<String>,
+}
+
+impl EquippedItem for RecordItem {
+    fn name(&self) -> &str {
+        &self.name
+    }
+
+    fn rarity(&self) -> Option<&str> {
+        self.rarity.as_deref()
+    }
+
+    fn is_corrupted(&self) -> bool {
+        self.corrupted
+    }
+
+    fn is_jewel(&self) -> bool {
+        self.jewel
+    }
+
+    fn has_mod_text(&self, text: &str, slot: &str) -> bool {
+        self.search.contains(&format!("{text}@{slot}"))
+    }
+}
+
+fn item(value: &CanonValue) -> Replayed<RecordItem> {
+    let search = match field(value, "search") {
+        Some(CanonValue::Array(keys)) => keys
+            .iter()
+            .map(|key| Ok(text_of(key)?.to_owned()))
+            .collect::<Replayed<_>>()?,
+        Some(_) => return Err("search is not a list".to_owned()),
+        None => BTreeSet::new(),
+    };
+    Ok(RecordItem {
+        name: text(value, "name")?.into(),
+        rarity: field(value, "rarity")
+            .map(text_of)
+            .transpose()?
+            .map(Box::from),
+        corrupted: truthy(field(value, "corrupted")),
+        jewel: field(value, "type").map(text_of).transpose()? == Some("Jewel"),
+        search,
+    })
+}
+
+/// An actor's `items`, by slot.
+pub(super) fn items(value: &CanonValue) -> Replayed<ItemList> {
+    let mut items = ItemList::default();
+    for (slot, spec) in entries(Some(value))? {
+        items.insert(slot.into(), Arc::new(item(spec)?));
+    }
+    Ok(items)
+}
+
+/// A record's `gems`: the game id of each skill name, by lower-case name.
+pub(super) fn gem_ids(value: Option<&CanonValue>) -> Replayed<GemIds> {
+    let mut ids = GemIds::default();
+    for (name, id) in entries(value)? {
+        ids.insert(name.into(), text_of(id)?.into());
+    }
+    Ok(ids)
 }
 
 /// The names a table holds true.
@@ -239,5 +319,72 @@ mod tests {
         ] {
             assert!(super::cfg(Some(&bad)).is_err(), "{bad:?}");
         }
+    }
+
+    #[test]
+    fn cfg_reads_the_socket_and_the_item_a_gem_is_in() {
+        let search = CanonValue::Array(vec![s("life@ring 1"), s("mana@ring 1")]);
+        let item = obj(&[
+            ("name", s("Sapphire Ring")),
+            ("rarity", s("MAGIC")),
+            ("corrupted", TRUE),
+            ("type", s("Jewel")),
+            ("search", search),
+        ]);
+        let full = obj(&[
+            ("socketColor", s("G")),
+            ("socketNum", n(3.0)),
+            ("strengthGems", n(1.0)),
+            ("dexterityGems", n(2.0)),
+            ("intelligenceGems", n(4.0)),
+            ("item", item),
+        ]);
+        let cfg = cfg(Some(&full)).unwrap();
+        let skill = &cfg.skill;
+        assert_eq!(skill.socket_color.as_deref(), Some("G"));
+        assert_eq!(skill.socket, Some(3.0));
+        assert_eq!(skill.strength_gems, 1.0);
+        assert_eq!(skill.dexterity_gems, 2.0);
+        assert_eq!(skill.intelligence_gems, 4.0);
+        let item = cfg.item.as_deref().unwrap();
+        assert_eq!(item.name(), "Sapphire Ring");
+        assert_eq!(item.rarity(), Some("MAGIC"));
+        assert!(item.is_corrupted() && item.is_jewel());
+        assert!(item.has_mod_text("life", "ring 1"));
+        assert!(item.has_mod_text("mana", "ring 1"));
+        assert!(!item.has_mod_text("life", "ring 2"));
+        assert!(!item.has_mod_text("Life", "ring 1"));
+    }
+
+    #[test]
+    fn item_with_only_a_name_has_no_rarity_corruption_or_mod_text() {
+        let plain = item(&obj(&[("name", s("Iron Ring")), ("type", s("Ring"))])).unwrap();
+        assert_eq!(plain.name(), "Iron Ring");
+        assert_eq!(plain.rarity(), None);
+        assert!(!plain.is_corrupted() && !plain.is_jewel());
+        assert!(!plain.has_mod_text("life", "ring 1"));
+    }
+
+    #[test]
+    fn item_rejects_a_malformed_name_rarity_type_or_search() {
+        let named = |field: &str, value| obj(&[("name", s("x")), (field, value)]);
+        let not_text = CanonValue::Array(vec![n(1.0)]);
+        for (bad, want) in [
+            (obj(&[("rarity", s("RARE"))]), "name is missing"),
+            (obj(&[("name", n(1.0))]), "not a string"),
+            (named("rarity", n(1.0)), "not a string"),
+            (named("type", TRUE), "not a string"),
+            (named("search", s("life")), "search is not a list"),
+            (named("search", not_text), "not a string"),
+        ] {
+            assert_eq!(item(&bad).unwrap_err(), want, "{bad:?}");
+        }
+        let in_cfg = obj(&[("item", obj(&[("search", s("life"))]))]);
+        assert!(cfg(Some(&in_cfg)).is_err());
+    }
+
+    #[test]
+    fn items_rejects_a_list_that_is_not_a_table() {
+        assert_eq!(items(&s("x")).unwrap_err(), "not a table");
     }
 }
