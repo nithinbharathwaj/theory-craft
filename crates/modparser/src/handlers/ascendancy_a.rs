@@ -1,10 +1,13 @@
 //! The "Amazon" to "Elementalist" sections of `specialModList`
 //! (design note 0007 §7.4, M2-13).
 
-// Behaviour reference: Modules/ModParser.lua specialModList (lines 2844, 2934, 3013, 3035) @ 868135ae
+// Behaviour reference: Modules/ModParser.lua specialModList (lines 2844, 2929, 2934, 3013, 3035) @
+// 868135ae
 
 use super::Binding;
-use super::combinators::{Mods, num, stat};
+use super::combinators::Field::{Arg, Str};
+use super::combinators::Source::First;
+use super::combinators::{Mods, lit, num, stat, table};
 
 pub(super) const BINDINGS: &[Binding] = &[
     Binding::special(
@@ -26,5 +29,14 @@ pub(super) const BINDINGS: &[Binding] = &[
         "^exposure you inflict lowers resistances by an additional (%-?%d+)%%$",
         "761989b83b4ffc44",
         &Mods([stat("ExtraExposure").base(num())]),
+    ),
+    Binding::special(
+        "^gain additional maximum life equal to (%d+)%% of the (i?t?e?m? ?)energy shield on equipped body armour$",
+        "b1ab3572ded3f7c9",
+        &Mods([stat("Life").base(lit(1.0)).tag(table(&[
+            ("type", Str("PercentStat")),
+            ("stat", Str("EnergyShieldOnBody Armour")),
+            ("percent", Arg(First)),
+        ]))]),
     ),
 ];

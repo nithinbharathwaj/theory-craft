@@ -1,10 +1,10 @@
 //! The "Generic Ailments" to "Elemental Ailments" sections of `specialModList`
 //! (design note 0007 §7.4, M2-18).
 
-// Behaviour reference: Modules/ModParser.lua specialModList (lines 3992, 4002) @ 868135ae
+// Behaviour reference: Modules/ModParser.lua specialModList (lines 3990, 3992, 4002) @ 868135ae
 
 use super::Binding;
-use super::combinators::{Mods, num, stat};
+use super::combinators::{Mods, flag, num, stat};
 
 pub(super) const BINDINGS: &[Binding] = &[
     Binding::special(
@@ -20,5 +20,10 @@ pub(super) const BINDINGS: &[Binding] = &[
         "^ignites you inflict deal damage (%d+)%% faster$",
         "b2909df0d77449d9",
         &Mods([stat("IgniteFaster").inc(num())]),
+    ),
+    Binding::special(
+        "^targets can be affected by %+(%d+) of your poisons at the same time$",
+        "cc9afbf218834f2a",
+        &Mods([flag("PoisonCanStack"), stat("PoisonStacks").base(num())]),
     ),
 ];

@@ -20,7 +20,7 @@ pub(crate) enum Source {
 }
 
 impl Source {
-    fn arg<'a>(self, args: &Args<'a>) -> Arg<'a> {
+    pub(super) fn arg<'a>(self, args: &Args<'a>) -> Arg<'a> {
         match self {
             Self::First => args.first(),
             Self::Cap(n) => args.cap(n),
@@ -51,7 +51,7 @@ pub(crate) enum Field {
 
 impl Field {
     /// The field's value, `None` for `nil`.
-    fn value(self, args: &Args<'_>) -> Result<Option<CanonValue>, HandlerError> {
+    pub(super) fn value(self, args: &Args<'_>) -> Result<Option<CanonValue>, HandlerError> {
         Ok(Some(match self {
             Self::Str(text) => CanonValue::Str(text.into()),
             Self::Strs(texts) => CanonValue::Array(
@@ -107,7 +107,7 @@ fn utf8(text: &[u8]) -> Result<&str, HandlerError> {
 /// The fields of one tag table, in source order.
 pub(crate) type TagTable = &'static [(&'static str, Field)];
 
-fn tag(table: TagTable, args: &Args<'_>) -> Result<Tag, HandlerError> {
+pub(super) fn tag(table: TagTable, args: &Args<'_>) -> Result<Tag, HandlerError> {
     let mut fields = Vec::with_capacity(table.len());
     for &(key, field) in table {
         if let Some(value) = field.value(args)? {

@@ -9,39 +9,68 @@ mod tags;
 use tc_core::ParseResult;
 use tc_core::calc::pob_math::lua::{Scalar, tonumber};
 use tc_core::canon::CanonValue;
-use tc_core::model::{KeywordFlags, ModFlags, ModKind, ModName, ModValue, Modifier, Tag};
+use tc_core::model::{KeywordFlags, LuaTable, ModFlags, ModKind, ModName, ModValue, Modifier, Tag};
 
 use super::{Arg, Args, HandlerCx, HandlerError, SpecialHandler};
 use crate::pipeline::mod_bytes;
 use crate::tag::lua_tag;
 
-pub(crate) use tags::{Field, Source, Tags};
+pub(crate) use tags::{Field, Source, TagTable, Tags};
 
-/// The function's first parameter, `num`, as a mod value: negated, `-num`, when `negate`.
+/// Where a mod value comes from.
+#[derive(Clone, Copy, Debug)]
+enum NumSource {
+    /// A parameter of the function.
+    Arg(Source),
+    /// A number literal.
+    Lit(f64),
+    /// `true`, the value `flag` gives.
+    True,
+}
+
+/// A mod value: a parameter, a literal or `true`, negated when `negate`.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Num {
+    source: NumSource,
     negate: bool,
 }
 
-/// `num`.
+/// `num`, the function's first parameter.
 pub(crate) const fn num() -> Num {
-    Num { negate: false }
+    Num {
+        source: NumSource::Arg(Source::First),
+        negate: false,
+    }
+}
+
+/// The number literal `value`.
+pub(crate) const fn lit(value: f64) -> Num {
+    Num {
+        source: NumSource::Lit(value),
+        negate: false,
+    }
 }
 
 impl Num {
-    /// `-num`.
+    /// `-x`.
     pub(crate) const fn neg(self) -> Self {
         Self {
             negate: !self.negate,
+            ..self
         }
     }
 
-    /// The value for `args`: `num` is passed on as it is; `-num` coerces a string as Lua's
+    /// The value for `args`: a parameter is passed on as it is; `-x` coerces a string as Lua's
     /// arithmetic does and raises on anything else.
     fn value(self, args: &Args<'_>) -> Result<ModValue, HandlerError> {
-        let first = args.first();
+        let arg = match self.source {
+            NumSource::Lit(value) => Arg::Number(value),
+            NumSource::True if self.negate => return Err(HandlerError::Lua),
+            NumSource::True => return Ok(ModValue::Bool(true)),
+            NumSource::Arg(source) => source.arg(args),
+        };
         if !self.negate {
-            return match first {
+            return match arg {
                 Arg::Number(number) => Ok(ModValue::Number(number)),
                 Arg::Text(text) => (str::from_utf8(text))
                     .map(|text| ModValue::Str(text.into()))
@@ -49,7 +78,7 @@ impl Num {
                 Arg::Nil => Err(HandlerError::Unrepresentable),
             };
         }
-        let number = match first {
+        let number = match arg {
             Arg::Number(number) => Some(number),
             Arg::Text(text) => tonumber(Scalar::String(text)),
             Arg::Nil => None,
@@ -67,6 +96,8 @@ pub(crate) enum TagLit {
     Condition(&'static str),
     /// `{ type = "Global" }`.
     Global,
+    /// Any table, its fields read from the arguments as [`Tags`] reads them.
+    Table(TagTable),
 }
 
 /// `{ type = "Condition", var = var }`.
@@ -79,25 +110,59 @@ pub(crate) const fn global() -> TagLit {
     TagLit::Global
 }
 
+/// The table `fields`.
+pub(crate) const fn table(fields: TagTable) -> TagLit {
+    TagLit::Table(fields)
+}
+
 impl TagLit {
-    fn tag(self) -> Option<Tag> {
+    fn tag(self, args: &Args<'_>) -> Result<Tag, HandlerError> {
         let kind = |kind: &str| ("type", CanonValue::Str(kind.into()));
         match self {
             Self::Condition(var) => {
                 lua_tag([kind("Condition"), ("var", CanonValue::Str(var.into()))])
+                    .ok_or(HandlerError::Unrepresentable)
             }
-            Self::Global => lua_tag([kind("Global")]),
+            Self::Global => lua_tag([kind("Global")]).ok_or(HandlerError::Unrepresentable),
+            Self::Table(fields) => tags::tag(fields, args),
         }
     }
 }
 
+/// A mod's name: a literal, or `prefix .. firstToUpper(x) .. suffix`.
+#[derive(Clone, Copy, Debug)]
+enum Name {
+    Fixed(&'static str),
+    Upper(&'static str, Source, &'static str),
+}
+
 /// A mod name awaiting its type and value.
 #[derive(Clone, Copy, Debug)]
-pub(crate) struct StatName(&'static str);
+pub(crate) struct StatName(Name);
 
 /// `mod(name, …)`.
 pub(crate) const fn stat(name: &'static str) -> StatName {
-    StatName(name)
+    StatName(Name::Fixed(name))
+}
+
+/// `mod(prefix .. firstToUpper(x) .. suffix, …)`.
+pub(crate) const fn stat_upper(
+    prefix: &'static str,
+    source: Source,
+    suffix: &'static str,
+) -> StatName {
+    StatName(Name::Upper(prefix, source, suffix))
+}
+
+/// `flag(name)`: `mod(name, "FLAG", true)`.
+pub(crate) const fn flag(name: &'static str) -> Stat {
+    stat(name).of(
+        ModKind::Flag,
+        Num {
+            source: NumSource::True,
+            negate: false,
+        },
+    )
 }
 
 impl StatName {
@@ -108,6 +173,7 @@ impl StatName {
             value,
             flags: ModFlags::empty(),
             tag: None,
+            inside: None,
         }
     }
 
@@ -132,14 +198,16 @@ impl StatName {
     }
 }
 
-/// One `mod(name, type, value, nil, flags, 0, tag)` of a handler.
+/// One `mod(name, type, value, nil, flags, 0, tag)` of a handler, possibly inside
+/// `mod(wrapper, "LIST", { mod = … })`.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Stat {
-    name: &'static str,
+    name: Name,
     kind: ModKind,
     value: Num,
     flags: ModFlags,
     tag: Option<TagLit>,
+    inside: Option<&'static str>,
 }
 
 impl Stat {
@@ -156,19 +224,52 @@ impl Stat {
         }
     }
 
-    fn build(self, args: &Args<'_>) -> Result<Modifier, HandlerError> {
+    /// Wrapped as `mod(wrapper, "LIST", { mod = … })`.
+    pub(crate) const fn inside(self, wrapper: &'static str) -> Self {
+        Self {
+            inside: Some(wrapper),
+            ..self
+        }
+    }
+
+    fn build(self, args: &Args<'_>, cx: &mut HandlerCx<'_>) -> Result<Modifier, HandlerError> {
         let tags = match self.tag {
-            Some(tag) => Box::from([tag.tag().ok_or(HandlerError::Unrepresentable)?]),
+            Some(tag) => Box::from([tag.tag(args)?]),
             None => Box::default(),
         };
-        Ok(Modifier {
-            name: ModName::from_pob(self.name),
+        let name = match self.name {
+            Name::Fixed(name) => ModName::from_pob(name),
+            Name::Upper(prefix, source, suffix) => {
+                let Some(CanonValue::Str(name)) =
+                    Field::Upper(prefix, source, suffix).value(args)?
+                else {
+                    return Err(HandlerError::Lua);
+                };
+                ModName::intern(&name, cx.budget)?
+            }
+        };
+        let modifier = Modifier {
+            name,
             kind: self.kind,
             value: self.value.value(args)?,
             flags: self.flags,
             keyword_flags: KeywordFlags::empty(),
             source: None,
             tags,
+        };
+        let Some(wrapper) = self.inside else {
+            return Ok(modifier);
+        };
+        let mut table = LuaTable::new();
+        table.set_nested_mod(Some(modifier));
+        Ok(Modifier {
+            name: ModName::from_pob(wrapper),
+            kind: ModKind::List,
+            value: ModValue::Table(table),
+            flags: ModFlags::empty(),
+            keyword_flags: KeywordFlags::empty(),
+            source: None,
+            tags: Box::default(),
         })
     }
 }
@@ -181,7 +282,7 @@ impl<const N: usize> SpecialHandler for Mods<N> {
     fn apply(&self, args: &Args<'_>, cx: &mut HandlerCx<'_>) -> Result<ParseResult, HandlerError> {
         let mut mods = Vec::with_capacity(N);
         for stat in &self.0 {
-            let modifier = stat.build(args)?;
+            let modifier = stat.build(args, cx)?;
             cx.budget.reserve_bytes(mod_bytes(&modifier))?;
             mods.push(modifier);
         }
@@ -310,6 +411,83 @@ mod tests {
                 vec![],
             ]
         );
+    }
+
+    #[test]
+    fn mods_read_names_values_tags_and_wrappers_from_the_arguments() {
+        let handler = Mods([
+            stat_upper("ArmourAppliesTo", Source::Cap(2), "DamageTaken").base(num()),
+            flag("PoisonCanStack"),
+            stat("Life").base(lit(1.0)).tag(table(&[
+                ("type", Field::Str("PercentStat")),
+                ("stat", Field::Str("EnergyShield")),
+                ("percent", Field::Arg(Source::First)),
+            ])),
+            stat("LifeRecoup").base(num()).inside("MinionModifier"),
+        ]);
+        let tables = ParserTables::default();
+        let mut budget = RequestBudget::default();
+        let mut cx = HandlerCx {
+            budget: &mut budget,
+            tables: &tables,
+        };
+        let captures = [text("7"), text("fire")];
+        let mods = handler
+            .apply(&Args::special(&captures), &mut cx)
+            .unwrap()
+            .mods
+            .unwrap();
+        let names: Vec<_> = mods.iter().map(|m| m.name.to_pob()).collect();
+        assert_eq!(
+            names,
+            [
+                "ArmourAppliesToFireDamageTaken",
+                "PoisonCanStack",
+                "Life",
+                "MinionModifier"
+            ]
+        );
+        let values: Vec<_> = mods[..3]
+            .iter()
+            .map(|m| (m.kind, m.value.clone()))
+            .collect();
+        assert_eq!(
+            values,
+            [
+                (ModKind::Base, ModValue::Number(7.0)),
+                (ModKind::Flag, ModValue::Bool(true)),
+                (ModKind::Base, ModValue::Number(1.0)),
+            ]
+        );
+        let percent = lua_tag([
+            ("type", CanonValue::Str("PercentStat".into())),
+            ("stat", CanonValue::Str("EnergyShield".into())),
+            ("percent", CanonValue::Number(7.0)),
+        ]);
+        assert_eq!(mods[2].tags.to_vec(), vec![percent.unwrap()]);
+        let ModValue::Table(wrapped) = &mods[3].value else {
+            panic!("MinionModifier holds a table");
+        };
+        let inner = wrapped.nested_mod().unwrap();
+        assert_eq!(
+            (inner.name.to_pob(), inner.value.clone()),
+            ("LifeRecoup".into(), ModValue::Number(7.0))
+        );
+        assert_eq!((mods[3].kind, mods[3].tags.len()), (ModKind::List, 0));
+    }
+
+    #[test]
+    fn mods_name_from_a_number_raises() {
+        let tables = ParserTables::default();
+        let mut budget = RequestBudget::default();
+        let mut cx = HandlerCx {
+            budget: &mut budget,
+            tables: &tables,
+        };
+        let upper = Mods([stat_upper("", Source::First, "Threshold").base(num())]);
+        let captures = [text("7")];
+        let got = upper.apply(&Args::special(&captures), &mut cx);
+        assert!(matches!(got, Err(HandlerError::Lua)));
     }
 
     #[test]
