@@ -440,3 +440,36 @@ fn report_ranks_each_blocker_and_lists_the_answers_pob_does_not_allow() {
     ];
     assert_eq!(summary, want_summary.map(|line| line + "\n").concat());
 }
+
+#[test]
+fn render_keeps_five_examples_a_cluster_and_prints_the_first_30_clusters() {
+    let lines = |count: usize| (0..count).map(|n| format!("line {n}")).collect();
+    let clusters = (0..31).map(|n| {
+        let cluster = Cluster {
+            task: ENGINE,
+            lines: lines(if n == 0 { 6 } else { 1 }),
+        };
+        (format!("t{n:02}"), cluster)
+    });
+    let report = Report {
+        clusters: clusters.collect(),
+        ..Report::default()
+    };
+    let (todo, summary) = report.render();
+    let todo: Vec<Value> = (todo.lines().map(serde_json::from_str))
+        .collect::<Result<_, _>>()
+        .unwrap();
+    let ranked: Vec<_> = todo
+        .iter()
+        .map(|line| line["target"].as_str().unwrap())
+        .collect();
+    assert_eq!(ranked.len(), 31);
+    assert_eq!((ranked[0], ranked[1], ranked[30]), ("t00", "t01", "t30"));
+    let examples = json!(["line 0", "line 1", "line 2", "line 3", "line 4"]);
+    assert_eq!(
+        (&todo[0]["examples"], &todo[0]["records"]),
+        (&examples, &json!(6))
+    );
+    assert!(summary.contains(" t29\n") && !summary.contains(" t30\n"));
+    assert!(summary.contains("records 0, answered 0 (0.00%), disagree 0\n"));
+}
