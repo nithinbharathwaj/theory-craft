@@ -1,11 +1,12 @@
-//! Skill setup: the env's socket groups, with their gems resolved, and the env's main socket
-//! group and weapon set (design note 0009 §4).
+//! Skill setup: the env's socket groups, with their gems resolved and the groups that allocated
+//! tree nodes grant, and the env's main socket group and weapon set (design note 0009 §4).
 
-// Behaviour reference: src/Modules/CalcSetup.lua calcs.initEnv (lines 1079-1090, 2167-2182),
+// Behaviour reference: src/Modules/CalcSetup.lua calcs.initEnv (lines 1079-1090, 1889-2182),
 // src/Classes/SkillsTab.lua ProcessSocketGroup (lines 1396-1416), GetSocketGroupWeaponSet
 // (lines 1425-1436) @ 868135ae
 
 mod gems;
+mod granted;
 
 use tc_build::{Build, SocketGroup};
 use tc_core::RequestBudget;
@@ -14,6 +15,7 @@ use tc_data::GameData;
 
 pub use gems::GemInstance;
 
+use super::AllocatedNode;
 use crate::CalcError;
 
 /// A build's skill setup, resolved against the game data.
@@ -26,7 +28,8 @@ pub struct SkillSetup<'d> {
 }
 
 impl<'d> SkillSetup<'d> {
-    /// The env's socket groups, in order.
+    /// The env's socket groups, in order: the saved ones, updated by the skills that tree nodes
+    /// grant, then the groups created for them.
     #[must_use]
     pub fn groups(&self) -> &[Group<'d>] {
         &self.groups
@@ -109,6 +112,20 @@ impl<'d> Group<'d> {
         })
     }
 
+    /// The group `initEnv` creates for a granted skill without one.
+    fn granted() -> Self {
+        Self {
+            source: None,
+            slot: None,
+            enabled: true,
+            include_in_full_dps: false,
+            weapon_sets: [true; 3],
+            main_active_skill: 1.0,
+            no_supports: false,
+            gems: Vec::new(),
+        }
+    }
+
     /// `GetSocketGroupWeaponSet`: `active` if the group allows it, else the first set it allows.
     fn weapon_set(&self, active: u8) -> u8 {
         let allows = |set: u8| {
@@ -147,8 +164,9 @@ impl Unsupported {
     }
 }
 
-/// Resolves `build`'s skill setup against `data`, with `active` as the active item set's weapon
-/// set, charging `budget` for each group and gem.
+/// Resolves `build`'s skill setup against `data`, with the tree nodes `allocated` in the order
+/// `initEnv` merges them and `active` as the active item set's weapon set, charging `budget`
+/// for each group and gem.
 ///
 /// # Errors
 ///
@@ -157,6 +175,7 @@ impl Unsupported {
 pub fn resolve_skills<'d>(
     build: &Build,
     data: &'d GameData,
+    allocated: &[AllocatedNode<'d>],
     active: u8,
     has_items: bool,
     budget: &mut RequestBudget,
@@ -167,11 +186,24 @@ pub fn resolve_skills<'d>(
     }
     let saved = &build.skills.groups;
     budget.charge_iter(Counter::Iterations, saved.len())?;
-    let groups = saved
+    let mut groups = saved
         .iter()
         .map(|group| Group::load(group, data, &mut unsupported, budget))
         .collect::<Result<Vec<_>, _>>()?;
-    let main = clamp_main(build.main_socket_group, groups.len());
+    let level = f64::from(build.level.get());
+    let main = granted::apply(
+        &mut groups,
+        &build.skills.removed,
+        allocated,
+        &granted::Context {
+            data,
+            level,
+            main: build.main_socket_group,
+        },
+        &mut unsupported,
+        budget,
+    )?;
+    let main = clamp_main(main, groups.len());
     let weapon_set = position(main, groups.len())
         .and_then(|index| groups.get(index))
         .map_or(active, |group| group.weapon_set(active));

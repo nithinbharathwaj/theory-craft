@@ -85,6 +85,24 @@ impl<'d> GemInstance<'d> {
         Ok(instance)
     }
 
+    /// A gem a granted skill puts first in its group.
+    pub(super) fn granted(skill_id: &str, level: f64, no_supports: bool) -> Self {
+        Self {
+            gem: None,
+            skill: None,
+            skill_id: Some(skill_id.into()),
+            name_spec: Box::default(),
+            level,
+            quality: 0.0,
+            enabled: true,
+            enable_global: [true, true],
+            corrupt_level: 0.0,
+            stat_sets: Vec::new(),
+            from_tree: true,
+            no_supports,
+        }
+    }
+
     /// Resolves the gem data and skill from the gem's id, else from its skill id, and
     /// validates `level`, as `ProcessSocketGroup` does. A gem whose level Lua reads as nil cannot
     /// be validated; PoB fails on it.
