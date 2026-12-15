@@ -9,6 +9,7 @@ publish = false
 tc-canon.workspace = true
 tc-core.workspace = true
 tc-data.workspace = true
+tc-engine = { workspace = true, features = ["testkit"] }
 tc-item.workspace = true
 tc-judge.workspace = true
 tc-luapat.workspace = true
@@ -23,7 +24,6 @@ toml.workspace = true
 [dev-dependencies]
 insta.workspace = true
 tc-build.workspace = true
-tc-engine.workspace = true
 
 [lints]
 workspace = true
