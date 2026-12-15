@@ -42,6 +42,7 @@ mod tests {
     use tc_luapat::Search;
 
     use super::*;
+    use crate::handlers::{Args, Bound, FragmentHandler, HandlerCx, HandlerError};
     use crate::table::CompiledTable;
 
     fn table<V>(entries: Vec<(&str, V)>, search: Search) -> CompiledTable<V> {
@@ -107,6 +108,42 @@ mod tests {
             budget.used(Counter::Iterations),
             once.used(Counter::Iterations)
         );
+    }
+
+    /// Reserves more bytes than any budget holds.
+    fn greedy(cx: &mut HandlerCx<'_>) -> Result<(), HandlerError> {
+        Ok(cx.budget.reserve_bytes(usize::MAX)?)
+    }
+
+    fn greedy_special(_: &Args<'_>, cx: &mut HandlerCx<'_>) -> Result<ParseResult, HandlerError> {
+        greedy(cx)?;
+        Ok(ParseResult {
+            mods: None,
+            extra: None,
+        })
+    }
+
+    fn greedy_tag(_: &Args<'_>, cx: &mut HandlerCx<'_>) -> Result<Option<Fragment>, HandlerError> {
+        greedy(cx)?;
+        Ok(None)
+    }
+
+    #[test]
+    fn parse_line_handler_over_the_budget_fails_the_request() {
+        let mut rules = crate::testing::rules();
+        rules.specials = table(
+            vec![("^greedy$", Bound::Handler(&greedy_special))],
+            Search::Pattern,
+        );
+        let tag: &dyn FragmentHandler = &greedy_tag;
+        rules.mod_tags = table(vec![(" (greedy)", Bound::Handler(tag))], Search::Pattern);
+        for line in ["Greedy", "1% increased Damage greedy"] {
+            let got = parse_line(&rules, line, &mut RequestBudget::default());
+            assert!(
+                matches!(&got, Err(Error::Budget(e)) if e.counter == Counter::Memory),
+                "{line}: {got:?}"
+            );
+        }
     }
 
     #[cfg(not(target_arch = "wasm32"))]
