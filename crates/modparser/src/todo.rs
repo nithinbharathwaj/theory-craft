@@ -19,7 +19,7 @@ use tc_data::{Entry, Fragment, HandlerRef, ParserTables};
 
 use crate::driver::parse_line;
 use crate::handlers::{
-    Args, Bound, FragmentHandler, HandlerCx, HandlerError, Registry, SpecialHandler,
+    Args, Bound, FragmentHandler, GemData, HandlerCx, HandlerError, Registry, SpecialHandler,
 };
 use crate::testing::{committed_files, load};
 use crate::{Rules, bind};
@@ -270,8 +270,8 @@ fn todo_report_ranks_the_unanswered_l1_lines_by_blocking_function() {
         || root.join(".cache/harness/gen_l1/parse.jsonl"),
         PathBuf::from,
     );
-    let (_, tables) = load(&committed_files());
-    let (mut rules, _) = Rules::compile(tables).unwrap();
+    let (data, tables) = load(&committed_files());
+    let (mut rules, _) = Rules::compile(tables, GemData::new(&data)).unwrap();
     let last = Last::default();
     probe(&mut rules, &last, |tables| Registry::all(tables).unwrap());
     let corpus = fs::read_to_string(&corpus).unwrap();
@@ -316,8 +316,8 @@ fn todo_report_ranks_the_unanswered_l1_lines_by_blocking_function() {
 
 #[test]
 fn probe_notes_the_unbound_function_that_leaves_a_committed_line_unanswered() {
-    let (_, tables) = load(&committed_files());
-    let (mut rules, _) = Rules::compile(tables).unwrap();
+    let (data, tables) = load(&committed_files());
+    let (mut rules, _) = Rules::compile(tables, GemData::new(&data)).unwrap();
     let last = Last::default();
     probe(&mut rules, &last, |tables| {
         Registry::new(&[], "", tables).unwrap()

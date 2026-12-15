@@ -121,6 +121,7 @@ mod tests {
     use tc_data::ParserTables;
 
     use super::*;
+    use crate::handlers::GemData;
     use crate::scan::Captured;
 
     /// The payload of `+1 to <property> of all <kind> skills? <requirement>` with `minion` known.
@@ -132,6 +133,7 @@ mod tests {
         let mut cx = HandlerCx {
             budget: &mut RequestBudget::default(),
             tables: &tables,
+            gems: &GemData::default(),
         };
         let captures =
             ["+1", property, kind, requirement].map(|text| Captured::Text(text.as_bytes().into()));

@@ -65,6 +65,7 @@ mod tests {
     use tc_data::ParserTables;
 
     use super::*;
+    use crate::handlers::GemData;
 
     #[test]
     fn fields_leave_out_nil_and_sequence_counts_from_one() {
@@ -87,6 +88,7 @@ mod tests {
             let mut cx = HandlerCx {
                 budget,
                 tables: &tables,
+                gems: &GemData::default(),
             };
             list_mod("ExtraSkill", LuaTable::new(), Box::default(), &mut cx)
         };

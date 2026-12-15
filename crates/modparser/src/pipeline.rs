@@ -178,6 +178,7 @@ fn whole_line(
                 let mut cx = HandlerCx {
                     budget,
                     tables: &rules.tables,
+                    gems: &rules.gems,
                 };
                 Stop::Early(handler.apply(&args, &mut cx)?)
             }
@@ -236,6 +237,7 @@ fn fragment<'r>(
             let mut cx = HandlerCx {
                 budget,
                 tables: &rules.tables,
+                gems: &rules.gems,
             };
             Ok(handler.apply(args, &mut cx)?.map(Cow::Owned))
         }

@@ -15,6 +15,7 @@ mod explode_keystones;
 mod extra_skill_conversion_crit;
 mod fingerprint;
 mod fragments;
+mod gem_data;
 mod item_skill;
 mod masteries;
 mod projectiles_defences;
@@ -34,6 +35,7 @@ use crate::Error;
 use crate::scan::Captured;
 
 use fingerprint::{fingerprint, globals};
+pub(crate) use gem_data::GemData;
 
 /// A `specialModList` function: the whole line to PoB's two return values. It charges the
 /// budget for the mods it returns.
@@ -148,6 +150,7 @@ impl<'a> Args<'a> {
 pub(crate) struct HandlerCx<'a> {
     pub(crate) budget: &'a mut RequestBudget,
     pub(crate) tables: &'a ParserTables,
+    pub(crate) gems: &'a GemData,
 }
 
 /// Why a handler gives no fragment or mods.

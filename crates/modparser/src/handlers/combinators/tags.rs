@@ -214,6 +214,7 @@ mod tests {
     };
     use super::Source::{Cap, First};
     use super::*;
+    use crate::handlers::GemData;
     use crate::scan::Captured;
 
     fn args(first: Arg<'static>, captures: &'static [Captured]) -> Args<'static> {
@@ -306,6 +307,7 @@ mod tests {
         let mut cx = HandlerCx {
             budget: &mut RequestBudget::default(),
             tables: &tables,
+            gems: &GemData::default(),
         };
         let got = handler.apply(&args(Arg::Text(b"shocked"), &[]), &mut cx);
         let fragment = got.unwrap().unwrap();
@@ -348,6 +350,7 @@ mod tests {
         let mut cx = HandlerCx {
             budget: &mut budget,
             tables: &tables,
+            gems: &GemData::default(),
         };
         tags.apply(args, &mut cx)
     }

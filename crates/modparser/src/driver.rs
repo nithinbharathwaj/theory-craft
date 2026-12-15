@@ -42,7 +42,7 @@ mod tests {
     use tc_luapat::Search;
 
     use super::*;
-    use crate::handlers::{Args, Bound, FragmentHandler, HandlerCx, HandlerError};
+    use crate::handlers::{Args, Bound, FragmentHandler, GemData, HandlerCx, HandlerError};
     use crate::table::CompiledTable;
 
     fn table<V>(entries: Vec<(&str, V)>, search: Search) -> CompiledTable<V> {
@@ -54,7 +54,9 @@ mod tests {
 
     /// A `PEN` form whose penetration table never matches, and `skill` as the skill name.
     fn rules(skill: &str) -> Rules {
-        let mut rules = Rules::compile(ParserTables::default()).unwrap().0;
+        let mut rules = Rules::compile(ParserTables::default(), GemData::default())
+            .unwrap()
+            .0;
         rules.forms = table(vec![("^(%d+)%% pen", Form::Pen)], Search::Pattern);
         let cold = NameEntry {
             names: OneOrList::One(ModName::from_pob("ColdPenetration")),
@@ -166,7 +168,7 @@ mod tests {
                 let mut edited = tables.clone();
                 let record = edited.functions.get_mut(helper).unwrap();
                 record.source_digest = "0000000000000000".into();
-                let (_, report) = Rules::compile(edited).unwrap();
+                let (_, report) = Rules::compile(edited, GemData::default()).unwrap();
                 assert_eq!(report.changed.len(), count, "{helper}");
                 assert_eq!(
                     report.changed.iter().any(|key| &**key == grants),
@@ -181,7 +183,7 @@ mod tests {
         fn parse_line_answers_each_committed_oracle_line_as_pob_did_or_not_at_all() {
             let files = committed_files();
             let (data, tables) = load(&files);
-            let (rules, report) = Rules::compile(tables).unwrap();
+            let (rules, report) = Rules::compile(tables, GemData::new(&data)).unwrap();
             assert_eq!(
                 (report.changed.len(), report.stale.len()),
                 (0, 0),

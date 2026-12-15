@@ -3,6 +3,8 @@
 //! Like the item data, each type holds the identity of its record, read straight from the
 //! record's JSON with the rest skipped unparsed.
 
+use std::collections::BTreeMap;
+
 use serde::Deserialize;
 
 /// A skill, PoB's granted effect, from `data.skills`.
@@ -13,10 +15,14 @@ pub struct Skill {
     pub id: Box<str>,
     /// The skill's name.
     pub name: Box<str>,
+    /// Whether the skill is a support, PoB's `support`.
+    #[serde(default)]
+    pub support: bool,
 }
 
 /// A gem, from PoB's `data.gems`.
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+#[serde(try_from = "RawGem")]
 #[non_exhaustive]
 pub struct Gem {
     /// PoB's key, such as `Metadata/Items/Gems/SkillGemArc`.
@@ -26,6 +32,41 @@ pub struct Gem {
     /// The id of the [`Skill`] the gem grants first, PoB's `grantedEffectId`.
     #[serde(rename = "grantedEffectId")]
     pub granted_effect: Box<str>,
+    /// The ids of the other skills the gem grants, PoB's `additionalGrantedEffectId1`, `…2`, …
+    /// up to the first one missing.
+    pub additional_granted_effects: Box<[Box<str>]>,
+}
+
+/// A gem record as it is dumped: the fields [`Gem`] reads, and the rest by name.
+#[derive(Deserialize)]
+struct RawGem {
+    id: Box<str>,
+    name: Box<str>,
+    #[serde(rename = "grantedEffectId")]
+    granted_effect: Box<str>,
+    #[serde(flatten)]
+    rest: BTreeMap<String, serde_json::Value>,
+}
+
+impl TryFrom<RawGem> for Gem {
+    type Error = &'static str;
+
+    fn try_from(raw: RawGem) -> Result<Self, Self::Error> {
+        let additional = (1..)
+            .map_while(|i| raw.rest.get(&format!("additionalGrantedEffectId{i}")))
+            .map(|id| {
+                id.as_str()
+                    .map(Box::from)
+                    .ok_or("additionalGrantedEffectId is not a string")
+            })
+            .collect::<Result<_, _>>()?;
+        Ok(Self {
+            id: raw.id,
+            name: raw.name,
+            granted_effect: raw.granted_effect,
+            additional_granted_effects: additional,
+        })
+    }
 }
 
 /// The mods a skill stat maps to, from PoB's `data.skillStatMap`.
