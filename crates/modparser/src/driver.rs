@@ -327,7 +327,7 @@ mod tests {
         fn parse_line_answers_each_committed_oracle_line_as_pob_did_or_not_at_all() {
             let files = committed_files();
             let (data, tables) = load(&files);
-            let (rules, report) = Rules::compile(tables, GemData::new(&data)).unwrap();
+            let (rules, report) = Rules::compile(tables, GemData::new(&data).unwrap()).unwrap();
             assert_eq!(
                 (report.changed.len(), report.stale.len()),
                 (0, 0),
@@ -346,7 +346,7 @@ mod tests {
                 }
                 answered += 1;
             }
-            assert_eq!((answered, cache_rounded), (3727, 1));
+            assert_eq!((answered, cache_rounded), (3756, 1));
         }
 
         /// A handler counts once it runs in the pass that answers a line with a non-empty mod
@@ -357,7 +357,7 @@ mod tests {
         fn parse_line_puts_every_bound_handler_result_in_an_oracle_answer_as_pob_did() {
             let files = committed_files();
             let (data, tables) = load(&files);
-            let (mut rules, _) = Rules::compile(tables, GemData::new(&data)).unwrap();
+            let (mut rules, _) = Rules::compile(tables, GemData::new(&data).unwrap()).unwrap();
             let log = Log::default();
             let bound = witness(&mut rules, &log);
             let mut reached = BTreeSet::new();
