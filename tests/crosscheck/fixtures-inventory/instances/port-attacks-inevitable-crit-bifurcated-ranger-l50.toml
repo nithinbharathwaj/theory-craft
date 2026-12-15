@@ -1,0 +1,15 @@
+# One main pass for the unarmed attack, the main skill.
+schema = "instances.v1"
+fixture = "port-attacks-inevitable-crit-bifurcated-ranger-l50"
+keys = [
+  "defence.entry|player|MeleeUnarmedPlayer|-|main|1",
+  "defence.exit|player|MeleeUnarmedPlayer|-|main|1",
+  "buildDefenceEstimations.entry|player|MeleeUnarmedPlayer|-|main|1",
+  "buildDefenceEstimations.exit|player|MeleeUnarmedPlayer|-|main|1",
+  "triggers.entry|player|MeleeUnarmedPlayer|-|main|1",
+  "triggers.exit|player|MeleeUnarmedPlayer|-|main|1",
+  "offence.entry|player|MeleeUnarmedPlayer|-|main|1",
+  "offence.exit|player|MeleeUnarmedPlayer|-|main|1",
+  "perform.exit|player|MeleeUnarmedPlayer|-|main|1",
+  "perform.exit|enemy|MeleeUnarmedPlayer|-|main|1",
+]

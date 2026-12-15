@@ -1,0 +1,16 @@
+# One main pass: PoB grants the bow and quiver no default attack at the
+# pin, so no skill pass follows.
+schema = "instances.v1"
+fixture = "port-attacks-drillneck-pierce-ranger-l50"
+keys = [
+  "defence.entry|player|LightningArrowPlayer|-|main|1",
+  "defence.exit|player|LightningArrowPlayer|-|main|1",
+  "buildDefenceEstimations.entry|player|LightningArrowPlayer|-|main|1",
+  "buildDefenceEstimations.exit|player|LightningArrowPlayer|-|main|1",
+  "triggers.entry|player|LightningArrowPlayer|-|main|1",
+  "triggers.exit|player|LightningArrowPlayer|-|main|1",
+  "offence.entry|player|LightningArrowPlayer|-|main|1",
+  "offence.exit|player|LightningArrowPlayer|-|main|1",
+  "perform.exit|player|LightningArrowPlayer|-|main|1",
+  "perform.exit|enemy|LightningArrowPlayer|-|main|1",
+]
