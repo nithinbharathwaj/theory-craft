@@ -1013,6 +1013,38 @@ are at the pin and are informative; the authority is `meta/parser_sections.toml`
 | M2-22 | Projectiles, strikes, leech and gain-on-hit, defences | 4872–5399 |
 | M2-23 | Remaining (knockback, culling, …) | 5400–6328 |
 
+**M2-28 follow-ups** (L3 divergences of `tc_item::parse`, not part of M2-28; at 868135ae the
+`parsed` fields match 99.96%, the line fields 94.96% and all fields 97.37%, held by the ratchet in
+`tests/crosscheck/acceptance/l3-items.toml`):
+
+- **Line order.** A `{range:…}` tag sets PoB's `advancedCopy`, and `ParseRaw` then sorts a
+  unique's explicit lines by the stat order of its unique mods (`sortCraftedModLines`, with orders
+  from `data.itemMods.Exclusive`, `Item.lua:1653–1673`); `tc-item` keeps text order. This needs the
+  mods' stat orders in the base catalog's data; about 1,300 unique records differ.
+- **Combined lines** (M2-29). PoB joins a line with the next when the joined text parses as one
+  mod; this needs mod lines through a `ModSource`.
+- **Range of unparsed lines** (M2-29). PoB gives a line the default range only when its mod parse
+  succeeds; `tc-item` gives every line 0.5 (about 1,100 lines differ).
+- **Affix lookup of advanced copy headers.** A `{ … Modifier "Name" … }` header's affix is looked
+  up among the base's mods: the match becomes a crafted prefix or suffix with the next line's
+  range, and no match marks the lines `{custom}`. This needs the item mods' affix names; 7 pasted
+  records miss their prefixes and 2 their suffixes.
+- **Rune inference.** PoB names the runes of pasted `(rune)` lines and counts the affix capacity
+  of named runes from their mods; this needs the runes' mod lines. 10 pasted records miss their
+  runes.
+- **Renamed bases.** PoB reads a base's old name (`data.renamedBases`, such as `Slayer Armour`
+  for `Overclad Armour`); the game data does not carry the renames yet. One pasted record finds
+  no base.
+- **Weapon-stat tie-break.** Among same-named weapon bases that tie, PoB compares a pasted item's
+  weapon stats with a copy parsed on each base, local mods applied (M2-29).
+- **Recraft.** Serialized affixes trimmed by a lowered affix limit make PoB rebuild the item's
+  explicit lines (`Craft`); this needs the affixes' mods.
+- **L3 check in CI.** `cargo xtask crosscheck run --kind l3-items` needs `gen_l3`'s corpus from
+  the harness, so no workflow runs it yet; add it to the nightly live crosscheck workflow once
+  that lands (PR #284), after `harness run gen_l3 L4 L3/paste.jsonl`.
+- **Not implemented:** the rune rebuild of advanced item text (`UpdateRunes`) and rarity words
+  other than normal, magic, rare, unique and relic.
+
 ---
 
 ## M3: Offence slice

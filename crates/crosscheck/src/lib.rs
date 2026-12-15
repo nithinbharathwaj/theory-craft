@@ -10,8 +10,10 @@ use tc_modparser as _;
 
 pub mod attribution;
 pub mod data;
+pub mod injected;
 pub mod l0_luapat;
 pub mod l0_moddb;
+pub mod l3_items;
 pub mod numerics;
 pub mod report;
 pub mod setup_mods;
