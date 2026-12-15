@@ -1,0 +1,589 @@
+//! PLAN M3-02: the injected state of an `offence.entry` capture, re-projected, equals the
+//! capture, on three pass-validation fixtures (a dual wield, Full DPS with two skills, and a
+//! minion with the enemy).
+
+// Tests may unwrap and panic (docs/standards/rust.md); clippy does not see helpers as tests.
+#![allow(clippy::unwrap_used, clippy::panic, clippy::indexing_slicing)]
+
+use std::collections::BTreeMap;
+use std::fs;
+use std::path::{Path, PathBuf};
+
+use serde_json::Value;
+use tc_core::canon::{self, CanonKey, CanonValue, IntKey};
+use tc_core::model::{OutputName, VarId};
+use tc_crosscheck::Error;
+use tc_crosscheck::attribution::{InstanceKey, parse_trace_captures};
+use tc_crosscheck::injected::{InjectedPoints, checkpoint, instance_pairs};
+use tc_engine::ActorRef;
+use tc_engine::testkit::{Checkpoint, Layer, ctx_from_checkpoint};
+use tc_moddb::Precision;
+
+const FIXTURES: [&str; 3] = [
+    "pass-dual-wield-maces-warrior-l50",
+    "pass-fulldps-two-skills-sorceress-l50",
+    "pass-minion-enemy-witch-l50",
+];
+
+fn trace(id: &str) -> Vec<u8> {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let path: PathBuf = root.join(format!("tests/crosscheck/golden/L4/{id}/trace.json"));
+    fs::read(&path).unwrap_or_else(|err| panic!("{}: {err}", path.display()))
+}
+
+/// The `offence.entry` keys of a trace, in capture order.
+fn entry_keys(bytes: &[u8]) -> Vec<InstanceKey> {
+    let captures = parse_trace_captures(bytes).unwrap();
+    captures
+        .into_iter()
+        .map(|instance| instance.key)
+        .filter(|key| key.point.as_str() == "offence.entry")
+        .collect()
+}
+
+/// The capture `key` of the trace document.
+fn capture<'d>(doc: &'d Value, key: &InstanceKey) -> &'d Value {
+    doc["captures"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|capture| {
+            capture["point"] == key.point.as_str()
+                && capture["pass"] == key.pass.as_str()
+                && capture["actor"] == key.actor.as_str()
+                && capture["skill"] == key.skill.as_ref().map_or("", |s| s.as_str())
+                && capture["occurrence"] == key.occurrence.get()
+        })
+        .unwrap()
+}
+
+/// The pooled object `reference` names.
+fn object<'d>(doc: &'d Value, reference: &str) -> &'d Value {
+    &doc["objects"][reference.strip_prefix("object:").unwrap()]
+}
+
+/// The canon of each layer object's data from `reference` until `stop`, as the trace holds it,
+/// without a ModDb's `parent` marker and `actor` (an empty table on Full DPS's setup ModDb).
+fn raw_layers(doc: &Value, reference: &str, stop: Option<&str>) -> Vec<String> {
+    let mut layers = Vec::new();
+    let mut at = Some(reference);
+    while let Some(reference) = at.filter(|at| Some(*at) != stop) {
+        let object = object(doc, reference);
+        let mut data = object["data"].clone();
+        let fields = data.as_object_mut().unwrap();
+        fields.remove("parent");
+        fields.remove("actor");
+        let data = canon::decode(data.to_string().as_bytes()).unwrap();
+        layers.push(canon::encode(&data));
+        at = object["refs"]["/parent"].as_str();
+    }
+    layers
+}
+
+/// A table's value as canon holds it: empty, a sequence for keys `1..n`, or an object.
+fn table_value(entries: BTreeMap<CanonKey, CanonValue>) -> CanonValue {
+    let sequence = (1..).zip(entries.keys()).all(|(index, key)| {
+        matches!(key, CanonKey::Int(_)) && *key == CanonKey::Int(IntKey::try_from(index).unwrap())
+    });
+    match () {
+        () if entries.is_empty() => CanonValue::Empty,
+        () if sequence => CanonValue::Array(entries.into_values().collect()),
+        () => CanonValue::Object(entries),
+    }
+}
+
+/// A var table: each var by its PoB name.
+fn vars<'v, T: 'v>(
+    vars: impl IntoIterator<Item = &'v (VarId, T)>,
+    value: impl Fn(&T) -> CanonValue,
+) -> CanonValue {
+    let entries = vars
+        .into_iter()
+        .map(|(var, v)| (CanonKey::Str(var.pob_name().to_owned()), value(v)));
+    table_value(entries.collect())
+}
+
+/// A layer projected back to PoB's table: a ModDb's mods as a list per name or a ModList's mods
+/// as its array part, then its conditions and multipliers.
+fn projected_layer(layer: &Layer, class: &str) -> String {
+    let mut entries = BTreeMap::new();
+    if class == "ModDB" {
+        let mut by_name: BTreeMap<CanonKey, Vec<CanonValue>> = BTreeMap::new();
+        for modifier in &layer.mods {
+            let name = CanonKey::Str(modifier.name.to_pob());
+            by_name.entry(name).or_default().push(modifier.into());
+        }
+        let lists = by_name.into_iter().map(|(k, v)| (k, CanonValue::Array(v)));
+        entries.insert(
+            CanonKey::Str("mods".to_owned()),
+            table_value(lists.collect()),
+        );
+    } else {
+        for (index, modifier) in (1..).zip(&layer.mods) {
+            entries.insert(
+                CanonKey::Int(IntKey::try_from(index).unwrap()),
+                modifier.into(),
+            );
+        }
+    }
+    let conditions = vars(&layer.conditions, |set| CanonValue::Bool(*set));
+    let multipliers = vars(&layer.multipliers, |n| CanonValue::Number(*n));
+    entries.insert(CanonKey::Str("conditions".to_owned()), conditions);
+    entries.insert(CanonKey::Str("multipliers".to_owned()), multipliers);
+    canon::encode(&table_value(entries))
+}
+
+/// The numbers at the top level of a flattened output, each decoded on its own, by typed path.
+fn raw_stats(output: &Value) -> BTreeMap<String, f64> {
+    let entries = output.as_object().into_iter().flatten();
+    let top = entries.filter(|(path, _)| path.matches('/').count() == 1);
+    let number = |value: &Value| match canon::decode(value.to_string().as_bytes()) {
+        Ok(CanonValue::Number(n)) => Some(n),
+        _ => None,
+    };
+    top.filter_map(|(path, value)| Some((path.clone(), number(value)?)))
+        .collect()
+}
+
+/// Output numbers by typed path.
+fn projected_stats(stats: &[(OutputName, f64)]) -> BTreeMap<String, f64> {
+    stats
+        .iter()
+        .map(|(name, n)| (format!("/{}", name.pob_name()), *n))
+        .collect()
+}
+
+/// Checks the checkpoint of `key` against the raw trace: each actor's layers, conditions and
+/// multipliers, its output numbers, and the skill's ModList layers.
+fn assert_matches_trace(doc: &Value, key: &InstanceKey, got: &Checkpoint) {
+    let capture = capture(doc, key);
+    let refs = &capture["state"]["refs"];
+    for actor in &got.actors {
+        let name = actor.actor.name();
+        let id = refs[format!("/layers/{name}")].as_str().unwrap();
+        let projected: Vec<String> = actor
+            .layers
+            .iter()
+            .map(|l| projected_layer(l, "ModDB"))
+            .collect();
+        assert_eq!(projected, raw_layers(doc, id, None), "{key}: {name} layers");
+        let output = if name == key.actor.as_str() {
+            &capture["output"]
+        } else {
+            &capture["state"]["stats"][name]
+        };
+        assert_eq!(
+            projected_stats(&actor.stats),
+            raw_stats(output),
+            "{key}: {name} stats"
+        );
+    }
+    let skill = got.skill.as_ref().unwrap();
+    let mod_db = refs[format!("/layers/{}", key.actor)].as_str();
+    let list = refs["/skill/modList"].as_str().unwrap();
+    let projected: Vec<String> = skill
+        .layers
+        .iter()
+        .map(|l| projected_layer(l, "ModList"))
+        .collect();
+    assert_eq!(
+        projected,
+        raw_layers(doc, list, mod_db),
+        "{key}: skill layers"
+    );
+}
+
+#[test]
+fn injected_offence_entry_state_re_projects_to_the_capture() {
+    let mut checked = 0;
+    for id in FIXTURES {
+        let bytes = trace(id);
+        let doc: Value = serde_json::from_slice(&bytes).unwrap();
+        let keys = entry_keys(&bytes);
+        assert!(!keys.is_empty(), "{id}: no offence.entry capture");
+        for key in keys {
+            let wanted = checkpoint(&bytes, &key).unwrap_or_else(|err| panic!("{key}: {err}"));
+            assert!(wanted.skill.is_some(), "{key}: no skill");
+            let injected = ctx_from_checkpoint(&wanted, Precision::new(2).unwrap()).unwrap();
+            let got = injected.checkpoint().unwrap();
+            assert_eq!(got, wanted, "{key}");
+            assert_matches_trace(&doc, &key, &got);
+            checked += 1;
+        }
+    }
+    assert!(checked >= FIXTURES.len(), "{checked}");
+}
+
+/// The checkpoint of the first `offence.entry` capture of the dual-wield trace after `edit`
+/// changes its state and objects.
+fn edited(edit: impl FnOnce(&mut Value, &str, &str)) -> Result<Checkpoint, Error> {
+    let bytes = trace(FIXTURES[0]);
+    let key = entry_keys(&bytes).remove(0);
+    let mut doc: Value = serde_json::from_slice(&bytes).unwrap();
+    let refs = capture(&doc, &key)["state"]["refs"].clone();
+    let player = refs["/layers/player"].as_str().unwrap();
+    let list = refs["/skill/modList"].as_str().unwrap();
+    edit(&mut doc, player, list);
+    checkpoint(serde_json::to_vec(&doc).unwrap().as_slice(), &key)
+}
+
+fn invalid_field<T: std::fmt::Debug>(result: Result<T, Error>) -> &'static str {
+    match result {
+        Err(Error::Invalid { field, .. }) => field,
+        other => panic!("expected an Invalid error, got {other:?}"),
+    }
+}
+
+fn object_mut<'d>(doc: &'d mut Value, reference: &str) -> &'d mut Value {
+    &mut doc["objects"][reference.strip_prefix("object:").unwrap()]
+}
+
+#[test]
+fn checkpoint_refuses_a_cycle_of_layers() {
+    let self_parent = edited(|doc, player, _| {
+        object_mut(doc, player)["refs"] =
+            serde_json::json!({ "/actor": "actor:player", "/parent": player });
+    });
+    assert_eq!(invalid_field(self_parent), "layer cycle");
+    let list_cycle = edited(|doc, _, list| {
+        object_mut(doc, list)["refs"]["/parent"] = Value::from(list);
+    });
+    assert_eq!(invalid_field(list_cycle), "layer cycle");
+}
+
+#[test]
+fn checkpoint_refuses_state_whose_kinds_are_missing() {
+    let no_conditions = edited(|doc, player, _| {
+        object_mut(doc, player)["data"]
+            .as_object_mut()
+            .unwrap()
+            .remove("conditions");
+    });
+    assert_eq!(invalid_field(no_conditions), "layer field");
+    let no_mods = edited(|doc, player, _| {
+        object_mut(doc, player)["data"]
+            .as_object_mut()
+            .unwrap()
+            .remove("mods");
+    });
+    assert_eq!(invalid_field(no_mods), "layer field");
+    let no_multipliers = edited(|doc, _, list| {
+        object_mut(doc, list)["data"]
+            .as_object_mut()
+            .unwrap()
+            .remove("multipliers");
+    });
+    assert_eq!(invalid_field(no_multipliers), "layer field");
+    let no_skill = edited(|doc, _, _| {
+        for capture in doc["captures"].as_array_mut().unwrap() {
+            if let Some(refs) = capture["state"]["refs"].as_object_mut() {
+                refs.remove("/skill/modList");
+            }
+        }
+    });
+    assert_eq!(invalid_field(no_skill), "skill modList");
+    let no_stats = edited(|doc, _, _| {
+        for capture in doc["captures"].as_array_mut().unwrap() {
+            if let Some(state) = capture["state"].as_object_mut() {
+                state.remove("stats");
+            }
+        }
+    });
+    assert_eq!(invalid_field(no_stats), "capture state");
+}
+
+#[test]
+fn a_minion_entry_injects_the_minion_with_its_skill_on_its_own_mod_db() {
+    let bytes = trace("pass-minion-enemy-witch-l50");
+    let key = entry_keys(&bytes)
+        .into_iter()
+        .find(|key| key.actor.as_str() == "minion")
+        .expect("a minion offence.entry");
+    let state = checkpoint(&bytes, &key).unwrap();
+    let actors: Vec<ActorRef> = state.actors.iter().map(|actor| actor.actor).collect();
+    assert_eq!(
+        actors,
+        [ActorRef::Player, ActorRef::Enemy, ActorRef::Minion]
+    );
+    assert_eq!(state.skill.as_ref().unwrap().actor, ActorRef::Minion);
+}
+
+#[test]
+fn checkpoint_refuses_a_missing_key_and_a_trace_v1() {
+    let bytes = trace(FIXTURES[0]);
+    let mut key = entry_keys(&bytes).remove(0);
+    key.occurrence = key.occurrence.saturating_add(9);
+    assert!(matches!(
+        checkpoint(&bytes, &key),
+        Err(Error::Invalid {
+            field: "capture",
+            ..
+        })
+    ));
+    let v1 = trace("empty-warrior-l1");
+    let key = parse_trace_captures(&v1).unwrap().remove(0).key;
+    assert!(matches!(
+        checkpoint(&v1, &key),
+        Err(Error::Invalid {
+            field: "trace.v2 schema",
+            ..
+        })
+    ));
+}
+
+fn points(entry: &str, exit: &str, pass: &str) -> InjectedPoints {
+    InjectedPoints {
+        entry: entry.parse().unwrap(),
+        exit: exit.parse().unwrap(),
+        pass: pass.parse().unwrap(),
+    }
+}
+
+#[test]
+fn offence_entry_and_exit_pair_on_every_skill_of_the_round_trip_fixtures() {
+    let offence = points("offence.entry", "offence.exit", "main");
+    for id in FIXTURES {
+        let pairs = instance_pairs(&trace(id), &offence, &"player".parse().unwrap()).unwrap();
+        assert!(!pairs.is_empty(), "{id}");
+        for (entry, exit) in pairs {
+            assert_eq!(
+                (entry.point.as_str(), exit.point.as_str()),
+                ("offence.entry", "offence.exit")
+            );
+            assert_eq!(
+                (entry.skill, entry.hand, entry.occurrence),
+                (exit.skill, exit.hand, exit.occurrence)
+            );
+        }
+    }
+}
+
+#[test]
+fn a_slice_whose_entry_or_exit_point_lacks_an_instance_is_rejected() {
+    let bytes = trace(FIXTURES[0]);
+    let player = "player".parse().unwrap();
+    let cases = [
+        (
+            points("offence.entry", "buildDefenceEstimations.exit", "fulldps"),
+            "injected exit",
+        ),
+        (
+            points("buildDefenceEstimations.entry", "offence.exit", "fulldps"),
+            "injected entry",
+        ),
+        (
+            points("offence.entry", "offence.exit", "nopass"),
+            "injected entry",
+        ),
+        (
+            points("defence.entry", "defence.exit", "main"),
+            "injected entry state",
+        ),
+        (
+            points("offence.entry", "defence.exit", "main"),
+            "injected exit order",
+        ),
+    ];
+    for (points, field) in cases {
+        let err = instance_pairs(&bytes, &points, &player).unwrap_err();
+        assert!(
+            matches!(err, Error::Invalid { field: f, .. } if f == field),
+            "{points:?}: {err}"
+        );
+    }
+    let v1 = trace("empty-warrior-l1");
+    let offence = points("offence.entry", "offence.exit", "main");
+    let err = instance_pairs(&v1, &offence, &player).unwrap_err();
+    assert!(
+        matches!(
+            err,
+            Error::Invalid {
+                field: "trace.v2 schema",
+                ..
+            }
+        ),
+        "{err}"
+    );
+}
+
+/// The checkpoint of the first `offence.entry` capture of the dual-wield trace after `edit_key`
+/// changes its key and `edit` changes the capture itself.
+fn edited_capture(
+    edit_key: impl FnOnce(&mut InstanceKey),
+    edit: impl FnOnce(&mut Value),
+) -> Result<Checkpoint, Error> {
+    let bytes = trace(FIXTURES[0]);
+    let mut key = entry_keys(&bytes).remove(0);
+    let mut doc: Value = serde_json::from_slice(&bytes).unwrap();
+    let at = doc["captures"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .position(|c| std::ptr::eq(c, capture(&doc, &key)))
+        .unwrap();
+    edit(&mut doc["captures"][at]);
+    edit_key(&mut key);
+    checkpoint(serde_json::to_vec(&doc).unwrap().as_slice(), &key)
+}
+
+fn refs_mut(capture: &mut Value) -> &mut serde_json::Map<String, Value> {
+    capture["state"]["refs"].as_object_mut().unwrap()
+}
+
+#[test]
+fn checkpoint_refuses_a_capture_without_its_actor_layers_or_another_actors_stats() {
+    let no_layers = edited_capture(
+        |_| {},
+        |capture| {
+            refs_mut(capture).remove("/layers/player");
+        },
+    );
+    assert_eq!(invalid_field(no_layers), "actor layers");
+    let no_enemy_stats = edited_capture(
+        |_| {},
+        |capture| {
+            capture["state"]["stats"]
+                .as_object_mut()
+                .unwrap()
+                .remove("enemy");
+        },
+    );
+    assert_eq!(invalid_field(no_enemy_stats), "actor stats");
+}
+
+#[test]
+fn checkpoint_refuses_a_skill_of_an_actor_outside_the_env() {
+    let totem = edited_capture(
+        |key| key.actor = "totem".parse().unwrap(),
+        |capture| {
+            capture["actor"] = Value::from("totem");
+            let refs = refs_mut(capture);
+            let player = refs.remove("/layers/player").unwrap();
+            refs.insert("/layers/totem".to_owned(), player);
+        },
+    );
+    assert_eq!(invalid_field(totem), "skill actor");
+}
+
+#[test]
+fn a_capture_without_a_skill_injects_its_actors_only() {
+    let state = edited_capture(
+        |key| key.skill = None,
+        |capture| capture["skill"] = Value::Null,
+    )
+    .unwrap();
+    assert_eq!(state.skill, None);
+    let actors: Vec<ActorRef> = state.actors.iter().map(|actor| actor.actor).collect();
+    assert_eq!(actors, [ActorRef::Player, ActorRef::Enemy]);
+}
+
+#[test]
+fn checkpoint_refuses_refs_that_do_not_resolve() {
+    let not_a_table = edited_capture(|_| {}, |capture| capture["state"]["refs"] = Value::from(5));
+    assert_eq!(invalid_field(not_a_table), "refs");
+    let not_a_string = edited_capture(
+        |_| {},
+        |capture| {
+            refs_mut(capture).insert("/layers/enemy".to_owned(), Value::from(5));
+        },
+    );
+    assert_eq!(invalid_field(not_a_string), "reference");
+    for target in ["object:0000000000000000", "gem:Metadata/Items/Gems/X"] {
+        let unresolved = edited_capture(
+            |_| {},
+            |capture| {
+                refs_mut(capture).insert("/layers/enemy".to_owned(), Value::from(target));
+            },
+        );
+        assert_eq!(invalid_field(unresolved), "object reference", "{target}");
+    }
+}
+
+#[test]
+fn checkpoint_refuses_layers_of_the_wrong_class_or_parent() {
+    let list_as_mod_db = edited(|doc, player, _| {
+        object_mut(doc, player)["class"] = Value::from("ModList");
+    });
+    assert_eq!(invalid_field(list_as_mod_db), "ModDb layer");
+    let lost_parent = edited(|doc, player, _| {
+        object_mut(doc, player)["data"]["parent"] = Value::from(true);
+    });
+    assert_eq!(invalid_field(lost_parent), "ModDb parent");
+    let mod_db_as_list = edited(|doc, _, list| {
+        object_mut(doc, list)["class"] = Value::from("ModDB");
+    });
+    assert_eq!(invalid_field(mod_db_as_list), "skill layer");
+    let orphan_list = edited(|doc, _, list| {
+        object_mut(doc, list)["refs"]
+            .as_object_mut()
+            .unwrap()
+            .remove("/parent");
+    });
+    assert_eq!(invalid_field(orphan_list), "skill layer parent");
+}
+
+#[test]
+fn checkpoint_refuses_layer_data_the_model_does_not_read() {
+    let not_canon = edited(|doc, player, _| {
+        object_mut(doc, player)["data"]["multipliers"] = Value::Null;
+    });
+    assert_eq!(invalid_field(not_canon), "layer data");
+    let bad_db_mod = edited(|doc, player, _| {
+        object_mut(doc, player)["data"]["mods"]["Life"] = serde_json::json!([5]);
+    });
+    assert_eq!(invalid_field(bad_db_mod), "mod");
+    let bad_list_mod = edited(|doc, _, list| {
+        object_mut(doc, list)["data"]["#1"] = Value::from(5);
+    });
+    assert_eq!(invalid_field(bad_list_mod), "mod");
+    let bad_array_mod = edited(|doc, _, list| {
+        object_mut(doc, list)["data"] = serde_json::json!([5]);
+    });
+    assert_eq!(invalid_field(bad_array_mod), "mod");
+    let int_var = edited(|doc, player, _| {
+        object_mut(doc, player)["data"]["conditions"] = serde_json::json!({ "#2": true });
+    });
+    assert_eq!(invalid_field(int_var), "var");
+    let number_condition = edited(|doc, player, _| {
+        object_mut(doc, player)["data"]["conditions"]["Combat"] = Value::from(1);
+    });
+    assert_eq!(invalid_field(number_condition), "condition");
+    let bool_multiplier = edited(|doc, _, list| {
+        object_mut(doc, list)["data"]["multipliers"] = serde_json::json!({ "Rage": true });
+    });
+    assert_eq!(invalid_field(bool_multiplier), "multiplier");
+}
+
+#[test]
+fn a_mod_db_name_with_an_empty_list_contributes_no_mods() {
+    let state = edited(|doc, player, _| {
+        object_mut(doc, player)["data"]["mods"] = serde_json::json!({ "Life": { "$t": "empty" } });
+    })
+    .unwrap();
+    let player = state
+        .actors
+        .iter()
+        .find(|actor| actor.actor == ActorRef::Player)
+        .unwrap();
+    assert!(player.layers[0].mods.is_empty(), "{:?}", player.layers[0]);
+}
+
+#[test]
+fn an_empty_output_gives_an_actor_no_stats_and_a_non_flat_one_is_refused() {
+    let state = edited_capture(
+        |_| {},
+        |capture| capture["state"]["stats"]["enemy"] = serde_json::json!({ "$t": "empty" }),
+    )
+    .unwrap();
+    let enemy = state
+        .actors
+        .iter()
+        .find(|actor| actor.actor == ActorRef::Enemy)
+        .unwrap();
+    assert!(enemy.stats.is_empty(), "{:?}", enemy.stats);
+    let null_leaf = edited_capture(
+        |_| {},
+        |capture| capture["state"]["stats"]["enemy"] = serde_json::json!({ "/Life": null }),
+    );
+    assert_eq!(invalid_field(null_leaf), "output");
+}

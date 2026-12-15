@@ -1,0 +1,257 @@
+//! Settling the item once every line is read.
+//!
+//! Behaviour reference: Classes/Item.lua ItemClass:ParseRaw, ResolveBaseCandidate,
+//! NormaliseQuality @ 868135ae
+
+use std::collections::BTreeSet;
+
+use tc_data::ItemBase;
+
+use super::Reader;
+use super::grammar::without_braces;
+use crate::ItemError;
+use crate::catalog::without_parenthesis;
+use crate::model::{Affix, Item, LineFlag, Rarity, Section};
+
+impl<'c> Reader<'_, 'c> {
+    /// Settles the variant selections: a legacy item without a selection takes its last
+    /// variant, and a selection of a list the item lacks is dropped.
+    fn settle_variants(&mut self) {
+        let legacy = !self.uses_versions_or_groups();
+        let len = u32::try_from(self.variants.names.len()).unwrap_or(u32::MAX);
+        let last = |selected: Option<u32>| Some(selected.unwrap_or(len).min(len));
+        if legacy && len > 0 {
+            self.variants.selected = last(self.variants.selected);
+        }
+        for (alt, on) in self
+            .variants
+            .alternates
+            .iter_mut()
+            .zip(self.alternates_enabled)
+        {
+            *alt = match (on, legacy && len > 0) {
+                (false, _) => None,
+                (true, true) => last(*alt),
+                (true, false) => *alt,
+            };
+        }
+        if len == 0 {
+            self.variants.selected = None;
+        }
+        if self.variants.versions.is_empty() {
+            self.variants.selected_version = None;
+        }
+        if self.variants.bases.is_empty() {
+            self.variants.selected_base = None;
+        }
+        if self.groups.is_empty() {
+            self.variants.groups.clear();
+        }
+    }
+
+    /// Settles the selections, base, name, sockets, affixes and quality once every line is
+    /// read.
+    pub(super) fn finish(mut self) -> Result<Item, ItemError> {
+        self.settle_variants();
+        if self.candidates.is_some() {
+            self.base = self.resolve_base().or(self.base);
+        }
+        let (Some(base), Some(base_name)) = (self.base, self.base_name.take()) else {
+            return Err(ItemError::NoBase);
+        };
+        let name = match &self.title {
+            Some(title) => format!("{title}, {}", without_parenthesis(&base_name)),
+            None => std::mem::take(&mut self.name),
+        };
+        let socketable = base.weapon
+            || base.armour
+            || ["wand", "staff", "sceptre"]
+                .iter()
+                .any(|tag| base.has_tag(tag))
+            || self.sockets > 0;
+        if !socketable {
+            self.sockets = 0;
+            self.runes.clear();
+        }
+        let runes: Vec<String> = self
+            .lines_read
+            .iter()
+            .filter(|line| {
+                line.flags.contains(&LineFlag::Rune)
+                    && !line.flags.contains(&LineFlag::Disabled)
+                    && self.includes(&line.selection)
+            })
+            .map(|line| line.text.to_string())
+            .collect();
+        for rune in &runes {
+            self.change_affix_limit(rune);
+        }
+        self.limit_affixes(base);
+        let quality = self.quality.or(base.quality.map(|_| 0.0));
+        let mut lines = std::mem::take(&mut self.lines_read);
+        for line in &mut lines {
+            line.active = self.includes(&line.selection);
+        }
+        lines.sort_by_key(|line| line.section);
+        Ok(Item {
+            rarity: self.rarity,
+            name: name.into(),
+            title: self.title.map(Into::into),
+            base: base.id.clone(),
+            base_name: base_name.into(),
+            name_prefix: self.name_prefix.into(),
+            name_suffix: self.name_suffix.into(),
+            quality,
+            item_level: self.item_level,
+            state: self.state,
+            sockets: self.sockets,
+            jewel_sockets: self.jewel_sockets,
+            runes: self.runes,
+            variants: self.variants,
+            prefixes: self.prefixes,
+            suffixes: self.suffixes,
+            league: self.league.map(Into::into),
+            limit: self.limit,
+            jewel_radius_label: self.radius_label.map(Into::into),
+            class_restriction: self.class_restriction.map(Into::into),
+            catalyst: self.catalyst,
+            catalyst_quality: self.catalyst_quality,
+            lines,
+        })
+    }
+
+    /// The base among same-named candidates that the saved id names, else the one that best
+    /// fits the implicits and requirements.
+    fn resolve_base(&self) -> Option<&'c ItemBase> {
+        let candidates = self.candidates?;
+        let saved = self.saved_base_id.as_deref().or_else(|| {
+            let selected = self.variants.selected_base?;
+            self.base_type_ids.get(&selected).map(String::as_str)
+        });
+        if let Some(found) = candidates.iter().find(|base| Some(&*base.id) == saved) {
+            return Some(found);
+        }
+        let implicits: BTreeSet<String> = self
+            .lines_read
+            .iter()
+            .filter(|line| line.section == Section::Implicit && self.includes(&line.selection))
+            .map(|line| implicit_key(&line.text))
+            .collect();
+        let level = self.level_requirement.or(self.imported_level);
+        let mut best: Option<(i64, &'c ItemBase)> = None;
+        for &base in candidates {
+            let score = self.base_score(base, &implicits, level);
+            if best.is_none_or(|(top, _)| score > top) {
+                best = Some((score, base));
+            }
+        }
+        best.map(|(_, base)| base)
+    }
+
+    #[expect(
+        clippy::float_cmp,
+        reason = "requirements are whole numbers, compared exactly as PoB's `==` does"
+    )]
+    fn base_score(&self, base: &ItemBase, implicits: &BTreeSet<String>, level: Option<f64>) -> i64 {
+        let point = |hit: bool| if hit { 1 } else { -1 };
+        let mut score: i64 = base
+            .implicit_lines
+            .iter()
+            .map(|line| point(implicits.contains(&implicit_key(line))))
+            .sum();
+        if let Some(level) = level {
+            let own = f64::from(base.req.level.unwrap_or(1));
+            if own == level {
+                score += 1;
+            } else if own > level {
+                score -= 1;
+            }
+        }
+        for (attribute, &value) in &self.attribute_requirements {
+            let own = match attribute.as_str() {
+                "str" => base.req.str,
+                "dex" => base.req.dex,
+                "int" => base.req.int,
+                _ => None,
+            };
+            score += point(f64::from(own.unwrap_or(0)) == value);
+        }
+        score
+    }
+
+    /// Trims and pads a crafted item's affix lists to what its rarity allows; only magic and
+    /// rare items stay crafted.
+    fn limit_affixes(&mut self, base: &ItemBase) {
+        if !self.state.crafted {
+            return;
+        }
+        let (total, ceiling, each) = match self.rarity {
+            Rarity::Magic => (2, 2, 1),
+            Rarity::Rare => {
+                let abyss = base.sub_type.as_deref() == Some("Abyss");
+                let total = if &*base.kind == "Jewel" && !(abyss && self.state.corrupted) {
+                    4
+                } else {
+                    6
+                };
+                (total, total, total / 2)
+            }
+            Rarity::Normal | Rarity::Unique | Rarity::Relic => {
+                self.state.crafted = false;
+                return;
+            }
+        };
+        // A change to either list sets both, each from its own change, clamped to the rarity's
+        // ceiling.
+        let changed = self.prefix_limit.is_some() || self.suffix_limit.is_some();
+        let limit = |change: Option<i64>| {
+            let limit = change.unwrap_or(0).saturating_add(each).clamp(0, ceiling);
+            usize::try_from(limit).unwrap_or_default()
+        };
+        let limits = if changed {
+            [limit(self.prefix_limit), limit(self.suffix_limit)]
+        } else {
+            [total / 2; 2].map(|n| usize::try_from(n).unwrap_or_default())
+        };
+        for (list, limit) in [&mut self.prefixes, &mut self.suffixes]
+            .into_iter()
+            .zip(limits)
+        {
+            list.truncate(limit);
+            list.resize_with(limit, || Affix {
+                mod_id: "None".into(),
+                range: None,
+                fractured: false,
+            });
+        }
+    }
+}
+
+/// A mod line's text as same-named bases are told apart by their implicits: braces removed,
+/// numbers and `(#-#)` ranges as `#`, lowercased, newlines as spaces.
+fn implicit_key(line: &str) -> String {
+    let text = without_braces(line);
+    let mut numbered = String::with_capacity(text.len());
+    let mut chars = text.char_indices().peekable();
+    while let Some((at, c)) = chars.next() {
+        if !c.is_ascii_digit() {
+            numbered.push(c);
+            continue;
+        }
+        let rest = text.get(at..).unwrap_or_default();
+        let int = rest
+            .find(|c: char| !c.is_ascii_digit())
+            .unwrap_or(rest.len());
+        let after = rest.get(int..).unwrap_or_default();
+        let frac = after.strip_prefix('.').map_or(0, |f| {
+            1 + f.find(|c: char| !c.is_ascii_digit()).unwrap_or(f.len())
+        });
+        numbered.push('#');
+        while chars.next_if(|&(next, _)| next < at + int + frac).is_some() {}
+    }
+    numbered
+        .replace("(-#-#)", "#")
+        .replace("(#-#)", "#")
+        .to_ascii_lowercase()
+        .replace('\n', " ")
+}
