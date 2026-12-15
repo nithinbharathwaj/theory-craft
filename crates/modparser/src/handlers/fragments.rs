@@ -1,10 +1,12 @@
 //! The functions of `preFlagList` and `modTagList` (design note 0007 §7.4, M2-10).
 
 // Behaviour reference: Modules/ModParser.lua preFlagList and modTagList, the functions at
-// lines 1366 to 2186 bound below @ 868135ae
+// lines 1366 to 2190 bound below @ 868135ae
 
 use super::Binding;
-use super::combinators::Field::{Arg, Bool, Num, SkillType, Str, Strs, Times, ToNumber, Upper};
+use super::combinators::Field::{
+    Arg, Bool, List, Num, Over, SkillType, Str, Strs, Times, ToNumber, Upper,
+};
 use super::combinators::Source::{Cap, First};
 use super::combinators::{OnEnemy, Tags};
 
@@ -426,6 +428,274 @@ pub(super) const BINDINGS: &[Binding] = &[
                 ("type", Str("SkillType")),
                 ("skillType", SkillType("ComboStacking")),
             ],
+        ]),
+    ),
+    Binding::mod_tag(
+        "per (%d+) player levels",
+        "81636a46c53f5a34",
+        &Tags::One(&[
+            ("type", Str("Multiplier")),
+            ("var", Str("Level")),
+            ("div", Arg(First)),
+        ]),
+    ),
+    Binding::mod_tag(
+        "per equipped item with a (%a+) resistance modifier",
+        "f6d2e221ff17b608",
+        &Tags::One(&[
+            ("type", Str("Multiplier")),
+            ("var", Upper("", First, "ResistModItem")),
+        ]),
+    ),
+    Binding::mod_tag(
+        "for each poison on you up to a maximum of (%d+)%%",
+        "75a67c708d91418b",
+        &Tags::One(&[
+            ("type", Str("Multiplier")),
+            ("var", Str("PoisonStacks")),
+            ("limit", ToNumber(First)),
+            ("limitTotal", Bool(true)),
+        ]),
+    ),
+    Binding::mod_tag(
+        "per (%d+) rampage kills",
+        "ce852d84b73e80bc",
+        &Tags::One(&[
+            ("type", Str("Multiplier")),
+            ("var", Str("Rampage")),
+            ("div", Arg(First)),
+            ("limit", Over(1000.0, First)),
+            ("limitTotal", Bool(true)),
+        ]),
+    ),
+    Binding::mod_tag(
+        "for each (%d+) total mana y?o?u? ?h?a?v?e? ?spent recently",
+        "c4ed9a6cb9babe65",
+        &Tags::One(&[
+            ("type", Str("Multiplier")),
+            ("var", Str("ManaSpentRecently")),
+            ("div", Arg(First)),
+        ]),
+    ),
+    Binding::mod_tag(
+        "per (%d+) life spent in the past 4 seconds",
+        "f3421977292fc8d7",
+        &Tags::One(&[
+            ("type", Str("Multiplier")),
+            ("var", Str("LifeSpentRecently")),
+            ("div", Arg(First)),
+        ]),
+    ),
+    Binding::mod_tag(
+        "for every (%d+) intelligence",
+        "8d0239bc8e80a020",
+        &Tags::One(&[
+            ("type", Str("PerStat")),
+            ("stat", Str("Int")),
+            ("div", Arg(First)),
+        ]),
+    ),
+    Binding::mod_tag(
+        "per (%d+) total attributes",
+        "487a70f02477d04e",
+        &Tags::One(&[
+            ("type", Str("PerStat")),
+            ("statList", Strs(&["Str", "Dex", "Int"])),
+            ("div", Arg(First)),
+        ]),
+    ),
+    Binding::mod_tag(
+        "per (%d+) evasion rating",
+        "8881dad1215903fa",
+        &Tags::One(&[
+            ("type", Str("PerStat")),
+            ("stat", Str("Evasion")),
+            ("div", Arg(First)),
+        ]),
+    ),
+    Binding::mod_tag(
+        "per (%d+) evasion rating, up to (%d+)%%",
+        "0c43ed57dc757f5e",
+        &Tags::One(&[
+            ("type", Str("PerStat")),
+            ("stat", Str("Evasion")),
+            ("div", Arg(First)),
+            ("limit", ToNumber(Cap(2))),
+            ("limitTotal", Bool(true)),
+        ]),
+    ),
+    Binding::mod_tag(
+        "per (%d+) life cost",
+        "2c9c92a27e4f6d5d",
+        &Tags::One(&[
+            ("type", Str("PerStat")),
+            ("stat", Str("LifeCost")),
+            ("div", Arg(First)),
+        ]),
+    ),
+    Binding::mod_tag(
+        "per (%d+) runic ward cost",
+        "f0468ab6c1585a37",
+        &Tags::One(&[
+            ("type", Str("PerStat")),
+            ("stat", Str("WardCost")),
+            ("div", Arg(First)),
+        ]),
+    ),
+    Binding::mod_tag(
+        "equal to (%d+)%% of (y?o?u?r? ?) maximum mana",
+        "4c5613f306a187ad",
+        &Tags::One(&[
+            ("type", Str("PercentStat")),
+            ("stat", Str("Mana")),
+            ("percent", Arg(First)),
+        ]),
+    ),
+    Binding::mod_tag(
+        "per (%d+) spirit",
+        "76f9bcaddfa19f97",
+        &Tags::One(&[
+            ("type", Str("PerStat")),
+            ("stat", Str("Spirit")),
+            ("div", Arg(First)),
+        ]),
+    ),
+    Binding::mod_tag(
+        "per (%d+) accuracy rating",
+        "6ef49d2819058b38",
+        &Tags::One(&[
+            ("type", Str("PerStat")),
+            ("stat", Str("Accuracy")),
+            ("div", Arg(First)),
+        ]),
+    ),
+    Binding::mod_tag(
+        "per (%d+)%% block chance",
+        "34fa06342b8d7409",
+        &Tags::One(&[
+            ("type", Str("PerStat")),
+            ("stat", Str("BlockChance")),
+            ("div", Arg(First)),
+        ]),
+    ),
+    Binding::mod_tag(
+        "per (%d+) of the lowest of armour and evasion rating",
+        "4e1e378fd909447a",
+        &Tags::One(&[
+            ("type", Str("PerStat")),
+            ("stat", Str("LowestOfArmourAndEvasion")),
+            ("div", Arg(First)),
+        ]),
+    ),
+    Binding::mod_tag(
+        "per (%d+) t?o?t?a?l? ?(i?t?e?m? ?)armour on equipped armour items",
+        "d39bb609968cd7ad",
+        &Tags::One(&[
+            ("type", Str("PerStat")),
+            ("stat", Str("ArmourOnAllArmourItems")),
+            ("div", Arg(First)),
+        ]),
+    ),
+    Binding::mod_tag(
+        "per (%d+)%% (%a+) resistance above 75%%",
+        "dec5ccf34d66b26f",
+        &Tags::One(&[
+            ("type", Str("PerStat")),
+            ("stat", Upper("", Cap(2), "ResistOver75")),
+            ("div", Arg(First)),
+        ]),
+    ),
+    Binding::mod_tag(
+        "per (%d+) devotion",
+        "f3051738ecf29aea",
+        &Tags::One(&[
+            ("type", Str("PerStat")),
+            ("stat", Str("Devotion")),
+            ("actor", Str("parent")),
+            ("div", Arg(First)),
+        ]),
+    ),
+    Binding::mod_tag(
+        "per (%d+) tribute",
+        "0abdc986fc383dff",
+        &Tags::One(&[
+            ("type", Str("PerStat")),
+            ("stat", Str("Tribute")),
+            ("actor", Str("parent")),
+            ("div", Arg(First)),
+        ]),
+    ),
+    Binding::mod_tag(
+        "w?h?i[lf]e? you have at least (%d+) strength",
+        "a6f0342117097ab7",
+        &Tags::One(&[
+            ("type", Str("StatThreshold")),
+            ("stat", Str("Str")),
+            ("threshold", Arg(First)),
+        ]),
+    ),
+    Binding::mod_tag(
+        "w?h?i[lf]e? you have at least (%d+) dexterity",
+        "8bdfb93d6b364da5",
+        &Tags::One(&[
+            ("type", Str("StatThreshold")),
+            ("stat", Str("Dex")),
+            ("threshold", Arg(First)),
+        ]),
+    ),
+    Binding::mod_tag(
+        "w?h?i[lf]e? you have at least (%d+) intelligence",
+        "52bd40c88ac8727a",
+        &Tags::One(&[
+            ("type", Str("StatThreshold")),
+            ("stat", Str("Int")),
+            ("threshold", Arg(First)),
+        ]),
+    ),
+    Binding::mod_tag(
+        "w?h?i[lf]e? you have at least (%d+) devotion",
+        "009fadb062067fc0",
+        &Tags::One(&[
+            ("type", Str("StatThreshold")),
+            ("stat", Str("Devotion")),
+            ("threshold", Arg(First)),
+        ]),
+    ),
+    Binding::mod_tag(
+        "while holding a (%w+)",
+        "6521c9fd6e7ff4d9",
+        &Tags::One(&[
+            ("type", Str("Condition")),
+            ("varList", List(&[Upper("Using", Cap(1), "")])),
+        ]),
+    ),
+    Binding::mod_tag(
+        "if you have (%d+) primordial items socketed or equipped",
+        "1b70ff2d24849a16",
+        &Tags::One(&[
+            ("type", Str("MultiplierThreshold")),
+            ("var", Str("PrimordialItem")),
+            ("threshold", Arg(First)),
+        ]),
+    ),
+    Binding::mod_tag(
+        "against enemies affected by at least (%d+) poisons",
+        "2f4fdd8667495c11",
+        &Tags::One(&[
+            ("type", Str("MultiplierThreshold")),
+            ("actor", Str("enemy")),
+            ("var", Str("PoisonStacks")),
+            ("threshold", Arg(First)),
+        ]),
+    ),
+    Binding::mod_tag(
+        "per (%d+)%% chill magnitude on enemy",
+        "d230dd846e9346bd",
+        &Tags::One(&[
+            ("type", Str("Multiplier")),
+            ("var", Str("ChillEffect")),
+            ("actor", Str("enemy")),
+            ("div", Arg(First)),
         ]),
     ),
 ];

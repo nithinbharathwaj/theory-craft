@@ -160,7 +160,7 @@ mod tests {
             let cases = [
                 ("local:mod", 104),
                 ("local:grantedExtraSkill", 1),
-                ("local:firstToUpper", 13),
+                ("local:firstToUpper", 16),
             ];
             for (helper, count) in cases {
                 let mut edited = tables.clone();
@@ -208,7 +208,7 @@ mod tests {
                     answered += 1;
                 }
             }
-            assert_eq!(answered, 3270);
+            assert_eq!(answered, 3273);
         }
     }
 }
