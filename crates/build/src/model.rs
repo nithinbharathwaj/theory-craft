@@ -1,7 +1,7 @@
 //! The typed build model, read from the element tree of [`parse`](crate::parse).
 //!
-//! The model keeps what a calculation reads: the character level, the active passive spec and the
-//! active config set. Skills and items stay as raw elements until they are typed.
+//! The model keeps what a calculation reads: the character level, the active passive spec, the
+//! active config set and the active skill set. Items stay a raw element until they are typed.
 //!
 //! Reading gives the result PoB2's loader gives, including where it is lenient: it clamps the
 //! level and the active spec index, reads numbers with Lua's `tonumber`, reads any digit runs as
@@ -20,11 +20,13 @@ use tc_core::calc::pob_math::lua::{Scalar, tonumber};
 
 pub use config::{ConfigSet, ConfigValue, CustomModBlock};
 pub use inactive::{InactiveSpecClass, LegacyId};
+pub use skills::{RemovedKey, SavedGem, Skills, SocketGroup};
 
 use crate::{BuildError, Element, Limits, Node, parse};
 
 mod config;
 mod inactive;
+mod skills;
 
 /// The stage [`Build::from_xml`] names when reading the model exhausts the request budget.
 const STAGE: &str = "import.model";
@@ -39,8 +41,11 @@ pub struct Build {
     pub passive_spec: PassiveSpec,
     /// The active config set.
     pub config: ConfigSet,
-    /// The `Skills` element as saved, if any. Not yet typed.
-    pub skills: Option<Element>,
+    /// The active skill set; empty without a `Skills` section.
+    pub skills: Skills,
+    /// The main socket group's index, from 1, as Lua reads it; the engine clamps it to the
+    /// groups.
+    pub main_socket_group: f64,
     /// The `Items` element as saved, if any. Not yet typed.
     pub items: Option<Element>,
     /// For each inactive spec PoB2 selects a class for, the ids it selects. Every class id must be
@@ -104,6 +109,7 @@ impl Build {
             .find(|e| e.name == "Build")
             .ok_or(BuildError::MissingElement { element: "Build" })?;
         let level = read_level(build)?;
+        let main_socket_group = main_socket_group(build);
         let tree = elements(&root)
             .find(|e| e.name == "Tree")
             .ok_or(BuildError::MissingElement { element: "Tree" })?;
@@ -116,14 +122,17 @@ impl Build {
         let party_buffs = elements(&root)
             .find(|e| e.name == "Party")
             .is_some_and(imports_buffs);
-        let (mut skills, mut items) = (None, None);
+        let skills = elements(&root)
+            .find(|e| e.name == "Skills")
+            .map(|section| skills::active_skill_set(section, budget))
+            .transpose()?
+            .unwrap_or_default();
+        let mut items = None;
         for node in root.children {
-            if let Node::Element(element) = node {
-                match element.name.as_str() {
-                    "Skills" => skills = Some(element),
-                    "Items" => items = Some(element),
-                    _ => {}
-                }
+            if let Node::Element(element) = node
+                && element.name == "Items"
+            {
+                items = Some(element);
             }
         }
         Ok(Self {
@@ -132,6 +141,7 @@ impl Build {
             config,
             inactive_spec_classes,
             skills,
+            main_socket_group,
             items,
             party_buffs,
         })
@@ -178,6 +188,14 @@ fn reject_repeated_sections(root: &Element) -> Result<(), BuildError> {
         }
     }
     Ok(())
+}
+
+/// The main socket group: `mainSkillIndex`, else `mainSocketGroup`, else 1.
+// Behaviour reference: src/Modules/Build.lua Load (line 1154) @ 868135ae
+fn main_socket_group(build: &Element) -> f64 {
+    lua_number(attr(build, "mainSkillIndex"))
+        .or_else(|| lua_number(attr(build, "mainSocketGroup")))
+        .unwrap_or(1.0)
 }
 
 /// The saved level, unless PoB2 derives the level itself (automatic level mode), which is not
