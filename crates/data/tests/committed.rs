@@ -8,9 +8,14 @@ mod common;
 
 use std::collections::BTreeMap;
 
+use bitflags::Flags;
+
 use tc_core::canon::{self, CanonKey, CanonValue};
-use tc_core::model::Modifier;
-use tc_data::{FileName, GameData, Node, NodeId, NodeKind, NodeOptions};
+use tc_core::model::{KeywordFlags, ModFlags, Modifier};
+use tc_data::{
+    Captured, Entry, FileName, GameData, Node, NodeId, NodeKind, NodeOptions, ParserTables,
+    PatternList, Unrepresentable,
+};
 
 fn files() -> BTreeMap<String, Vec<u8>> {
     common::read_files(&common::committed_dir())
@@ -242,7 +247,7 @@ fn committed_skill_data_loads_with_the_counts_of_its_manifest() {
         counts.skill_stat_map,
         counts.functions,
     );
-    assert_eq!(listed, (1842, 1244, 1015, 15));
+    assert_eq!(listed, (1842, 1244, 1015, 15 + 1728));
     let loaded = (
         data.skills().len(),
         data.gems().len(),
@@ -270,7 +275,10 @@ fn committed_gems_grant_known_skills_and_functions_are_skill_keys() {
     assert!(stats.is_sorted(), "stat map is not ascending by stat");
     let keys: Vec<&str> = data.functions().iter().map(|f| &*f.key).collect();
     assert!(keys.is_sorted(), "functions are not ascending by key");
-    for function in data.functions() {
+    let of_skills = data.functions().iter().filter(|function| {
+        !function.key.starts_with("parser:") && !function.key.starts_with("local:")
+    });
+    for function in of_skills {
         let skill = function
             .key
             .strip_prefix("skill:")
@@ -287,4 +295,156 @@ fn committed_gems_grant_known_skills_and_functions_are_skill_keys() {
             function.site
         );
     }
+}
+
+#[test]
+fn committed_parser_files_hold_the_entries_their_manifest_counts() {
+    let files = files();
+    let data = load(&files);
+    let parser = &data.manifest().parser;
+    let patterns = data.manifest().file(FileName::ParserPatterns).unwrap();
+    let mut found = BTreeMap::new();
+    for line in std::str::from_utf8(&files[&patterns.path]).unwrap().lines() {
+        let record: serde_json::Value = serde_json::from_str(line).unwrap();
+        let list: PatternList = serde_json::from_value(record["list"].clone()).unwrap();
+        *found.entry(list).or_insert(0) += 1;
+    }
+    assert_eq!(found, parser.counts);
+    assert_eq!(parser.counts[&PatternList::Special], 2721);
+    assert_eq!(found.values().sum::<usize>(), 7874);
+    let parser_functions = data
+        .functions()
+        .iter()
+        .filter(|f| f.key.starts_with("parser:"));
+    assert!(
+        parser_functions
+            .clone()
+            .all(|f| f.site.starts_with("Modules/ModParser.lua:"))
+    );
+    // The 1,678 functions of the tables and the 30 jewel closures they wrap; the 20 helpers they
+    // share are keyed `local:`.
+    assert_eq!(parser_functions.count(), 1708);
+    let helpers = data
+        .functions()
+        .iter()
+        .filter(|f| f.key.starts_with("local:"));
+    assert_eq!(helpers.count(), 20);
+}
+
+#[test]
+fn committed_parser_tables_load_with_every_function_bound_to_its_record() {
+    let files = files();
+    let data = load(&files);
+    let tables =
+        ParserTables::load(data.manifest(), |path| files.get(path).map(Vec::as_slice)).unwrap();
+    assert_eq!(tables.specials.len(), 2721);
+    assert_eq!(tables.forms.len(), 96);
+    let tornado = "^tornado shot fires an additional secondary projectile$";
+    assert_eq!(
+        tables.specials.get(tornado),
+        Some(&Entry::Unrepresentable {
+            reason: Unrepresentable::GappedTags
+        })
+    );
+    let unrepresentable = tables
+        .specials
+        .entries()
+        .iter()
+        .filter(|(_, entry)| matches!(entry, Entry::Unrepresentable { .. }))
+        .count();
+    assert_eq!(unrepresentable, 1);
+    let functions = (tables.specials.entries().iter().map(|(_, entry)| entry)).filter_map(
+        |entry| match entry {
+            Entry::Function(handler) => Some(handler),
+            _ => None,
+        },
+    );
+    let mut bound = 0;
+    for handler in functions {
+        assert!(
+            handler.site.starts_with("Modules/ModParser.lua:"),
+            "{}",
+            handler.key
+        );
+        assert_eq!(handler.source_digest.len(), 16, "{}", handler.key);
+        bound += 1;
+    }
+    assert_eq!(bound, 1385);
+    assert_eq!(tables.functions.len(), 1728);
+    let reached = (tables.functions.values()).flat_map(|function| {
+        function
+            .upvalues
+            .iter()
+            .filter_map(|upvalue| match &upvalue.value {
+                Captured::Value(CanonValue::Function { key, .. }) => Some(key.as_str()),
+                _ => None,
+            })
+    });
+    for key in reached {
+        assert!(tables.functions.contains_key(key), "{key}");
+    }
+    assert_eq!(tables.jewel_funcs.len(), 125);
+    let closures = tables.jewel_funcs.entries().iter().filter(|(_, jewel)| {
+        jewel.func.upvalues.iter().any(|upvalue| {
+            matches!(&upvalue.value, Captured::Value(CanonValue::Function { key, .. })
+                if key.ends_with("/upvalue:v"))
+        })
+    });
+    assert_eq!(closures.count(), 30);
+    assert_eq!(
+        (
+            tables.gem_id_lookup.len(),
+            tables.triggered_gem_id_lookup.len(),
+            tables.conquerors.len()
+        ),
+        (1228, 11, 8)
+    );
+    assert_eq!(tables.gem_for_base_name.len(), 658);
+    let ailments: Vec<&str> = tables
+        .non_damaging_ailment_types
+        .iter()
+        .map(AsRef::as_ref)
+        .collect();
+    assert_eq!(ailments, ["Chill", "Freeze", "Shock"]);
+}
+
+/// PoB's constant `name` as the model spells it: `MeleeHit` is `MELEE_HIT`, `Weapon1H` is
+/// `WEAPON_1H`.
+fn constant(name: &str) -> String {
+    let mut constant = String::new();
+    let mut previous: Option<char> = None;
+    for c in name.chars() {
+        if previous.is_some_and(|p| {
+            (c.is_ascii_uppercase() && p.is_ascii_lowercase())
+                || (c.is_ascii_digit() && p.is_ascii_alphabetic())
+        }) {
+            constant.push('_');
+        }
+        constant.push(c.to_ascii_uppercase());
+        previous = Some(c);
+    }
+    constant
+}
+
+/// The model's constants of `F`, masks included.
+fn constants<F: Flags<Bits = u64>>() -> BTreeMap<String, u64> {
+    (F::FLAGS.iter())
+        .map(|flag| (flag.name().to_owned(), flag.value().bits()))
+        .collect()
+}
+
+#[test]
+fn committed_flag_globals_equal_the_model_flag_constants() {
+    let files = files();
+    let data = load(&files);
+    let tables =
+        ParserTables::load(data.manifest(), |path| files.get(path).map(Vec::as_slice)).unwrap();
+    let dumped = |table: &str| -> BTreeMap<String, u64> {
+        (tables.enums[table].iter())
+            .map(|(name, &value)| (constant(name), value))
+            .collect()
+    };
+    assert_eq!(dumped("ModFlag"), constants::<ModFlags>());
+    assert_eq!(dumped("KeywordFlag"), constants::<KeywordFlags>());
+    assert_eq!(tables.enums["SkillType"].len(), 338);
 }
