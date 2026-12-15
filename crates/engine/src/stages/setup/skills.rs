@@ -10,17 +10,19 @@ mod active;
 mod gem_property;
 mod gems;
 mod granted;
+mod records;
 mod stage;
 
 use tc_build::{Build, SocketGroup};
 use tc_core::RequestBudget;
 use tc_core::budget::Counter;
-use tc_data::{GameData, Skill};
+use tc_data::GameData;
 
 pub use active::{ActiveEffect, MoteCounts, SupportEffect};
 pub use gems::GemInstance;
 pub(super) use stage::SkillsStage;
 
+use self::records::SkillRecords;
 use super::AllocatedNode;
 use crate::CalcError;
 
@@ -127,7 +129,7 @@ impl<'d> Group<'d> {
     /// Loads a saved group as `LoadSkill` does, its gems resolved.
     fn load(
         saved: &SocketGroup,
-        data: &'d GameData,
+        records: &mut SkillRecords<'d>,
         unsupported: &mut Unsupported,
         budget: &mut RequestBudget,
     ) -> Result<Self, CalcError> {
@@ -135,7 +137,7 @@ impl<'d> Group<'d> {
         let gems = saved
             .gems
             .iter()
-            .map(|gem| GemInstance::load(gem, data, unsupported, budget))
+            .map(|gem| GemInstance::load(gem, records, unsupported, budget))
             .collect::<Result<_, _>>()?;
         Ok(Self {
             source: saved.source.as_deref().map(Into::into),
@@ -235,6 +237,7 @@ pub fn resolve_skills<'d>(
     if has_items {
         unsupported.add("skills.item_granted");
     }
+    let mut records = SkillRecords::new(data);
     let saved = &build.skills.groups;
     budget.charge_iter(Counter::Iterations, saved.len())?;
     if saved
@@ -245,15 +248,15 @@ pub fn resolve_skills<'d>(
     }
     let mut groups = saved
         .iter()
-        .map(|group| Group::load(group, data, &mut unsupported, budget))
+        .map(|group| Group::load(group, &mut records, &mut unsupported, budget))
         .collect::<Result<Vec<_>, _>>()?;
     let level = f64::from(build.level.get());
     let main = granted::apply(
         &mut groups,
         &build.skills.removed,
         allocated,
+        &mut records,
         &granted::Context {
-            data,
             level,
             main: build.main_socket_group,
         },
@@ -268,7 +271,7 @@ pub fn resolve_skills<'d>(
         active,
         env: weapon_set,
     };
-    let found = active::activate(&groups, main, sets, data, &mut unsupported, budget)?;
+    let found = active::activate(&groups, main, sets, &mut records, &mut unsupported, budget)?;
     Ok(SkillSetup {
         groups: groups.into(),
         main_socket_group: main,
@@ -284,21 +287,6 @@ pub fn resolve_skills<'d>(
 
 /// The source of the group PoB creates for thorns damage.
 const THORNS_SOURCE: &str = "Thorns";
-
-/// The bytes reserved per byte of a skill's record before reading it: the decoded record and
-/// the skill it builds.
-const BYTES_PER_RECORD_BYTE: usize = 4;
-
-/// The skill `id`, read after reserving what reading it allocates.
-fn read_skill(
-    data: &GameData,
-    id: &str,
-    budget: &mut RequestBudget,
-) -> Result<Option<Skill>, CalcError> {
-    let len = data.skill_record_len(id).unwrap_or(0);
-    budget.reserve_bytes(len.saturating_mul(BYTES_PER_RECORD_BYTE))?;
-    data.skill(id).map_err(CalcError::SkillData)
-}
 
 /// `m_min(m_max(#socketGroupList, 1), main)`.
 fn clamp_main(main: f64, groups: usize) -> f64 {
