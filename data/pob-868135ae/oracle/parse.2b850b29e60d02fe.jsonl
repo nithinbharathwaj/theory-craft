@@ -477,6 +477,7 @@
 {"extra":"  during Empowered Attacks ","line":"100% increased Stun Threshold during Empowered Attacks","mods":[{"flags":0,"keywordFlags":0,"name":"StunThreshold","type":"INC","value":100}]}
 {"extra":"  during Empowered Attacks Empowered Attacks have 50% increased Stun Buildup ","line":"100% increased Stun Threshold during Empowered Attacks Empowered Attacks have 50% increased Stun Buildup","mods":[{"flags":0,"keywordFlags":0,"name":"StunThreshold","type":"INC","value":100}]}
 {"line":"100% increased Stun Threshold for each time you've been Stunned Recently","mods":[{"#1":{"type":"Multiplier","var":"StunnedRecently"},"flags":0,"keywordFlags":0,"name":"StunThreshold","type":"INC","value":100}]}
+{"line":"100% increased attack speed","mods":[{"flags":1,"keywordFlags":0,"name":"Speed","type":"INC","value":100}]}
 {"line":"100% more Maximum Rage","mods":[{"flags":0,"keywordFlags":0,"name":"MaximumRage","type":"MORE","value":100}]}
 {"line":"100% of Elemental Damage is taken from Mana before Life","mods":[{"flags":0,"keywordFlags":0,"name":"LightningDamageTakenFromManaBeforeLife","type":"BASE","value":100},{"flags":0,"keywordFlags":0,"name":"ColdDamageTakenFromManaBeforeLife","type":"BASE","value":100},{"flags":0,"keywordFlags":0,"name":"FireDamageTakenFromManaBeforeLife","type":"BASE","value":100}]}
 {"line":"11% increased Chaos Damage","mods":[{"flags":0,"keywordFlags":0,"name":"ChaosDamage","type":"INC","value":11}]}
@@ -1736,6 +1737,7 @@
 {"line":"50% more Magnitude of Bleeding you inflict","mods":[{"flags":0,"keywordFlags":4194304,"name":"AilmentMagnitude","type":"MORE","value":50}]}
 {"line":"50% more Mana Cost of Skills if you have no Energy Shield","mods":[{"#1":{"neg":true,"type":"Condition","var":"HaveEnergyShield"},"flags":0,"keywordFlags":0,"name":"ManaCost","type":"MORE","value":50}]}
 {"line":"50% more amount of Life Leeched","mods":[{"flags":0,"keywordFlags":0,"name":"LifeLeechAmount","type":"MORE","value":50}]}
+{"line":"50% of Lightning Damage Converted to Cold Damage","mods":[{"flags":0,"keywordFlags":0,"name":"LightningDamageConvertToCold","type":"BASE","value":50}]}
 {"line":"50% of Skill Mana costs Converted to Life Costs if you've used a Life Flask in the past 8 seconds","mods":[{"#1":{"type":"Condition","var":"UsingLifeFlask"},"flags":0,"keywordFlags":0,"name":"HybridManaAndLifeCost_Life","type":"BASE","value":50}]}
 {"extra":"  Break taken ","line":"50% reduced Armour Break taken","mods":[{"flags":0,"keywordFlags":0,"name":"Armour","type":"INC","value":-50}]}
 {"extra":"  Break taken 10% reduced Slowing Potency of Debuffs on You ","line":"50% reduced Armour Break taken 10% reduced Slowing Potency of Debuffs on You","mods":[{"flags":0,"keywordFlags":0,"name":"Armour","type":"INC","value":-50}]}
@@ -3100,6 +3102,7 @@
 {"line":"Skeletal Minions you would create instead grant you Umbral Souls for each Minion you would have created","mods":[{"flags":0,"keywordFlags":0,"name":"UmbralWell","type":"FLAG","value":true}]}
 {"line":"Skill Mana Costs Converted to Life Costs","mods":[{"flags":0,"keywordFlags":0,"name":"HybridManaAndLifeCost_Life","type":"BASE","value":100}]}
 {"line":"Skills Cost Life instead of 15% of Mana Cost","mods":[{"flags":0,"keywordFlags":0,"name":"HybridManaAndLifeCost_Life","type":"BASE","value":15}]}
+{"line":"Skills Cost Life instead of Mana","mods":[{"flags":0,"keywordFlags":0,"name":"CostLifeInsteadOfMana","type":"FLAG","value":true}]}
 {"extra":"Skills can build and retain Combo regardless of Weapon Set ","line":"Skills can build and retain Combo regardless of Weapon Set"}
 {"extra":"Skills can build and retain Combo regardless of Weapon Set Gain Combo from all Attack Hits ","line":"Skills can build and retain Combo regardless of Weapon Set Gain Combo from all Attack Hits"}
 {"extra":"Skills can store up to  their maximum Glory ","line":"Skills can store up to double their maximum Glory","mods":{"$t":"empty"}}

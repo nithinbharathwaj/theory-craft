@@ -357,6 +357,11 @@ level = "L4"
 status = "active"
 
 [[fixture]]
+id = "offence-conversion-skill-global-ranger-l50"
+level = "L4"
+status = "active"
+
+[[fixture]]
 id = "pass-dual-wield-maces-warrior-l50"
 level = "L4"
 status = "active"
@@ -368,6 +373,11 @@ status = "active"
 
 [[fixture]]
 id = "pass-minion-enemy-witch-l50"
+level = "L4"
+status = "active"
+
+[[fixture]]
+id = "pass-minion-fulldps-witch-l50"
 level = "L4"
 status = "active"
 
@@ -592,6 +602,16 @@ level = "L4"
 status = "active"
 
 [[fixture]]
+id = "port-skills-barrage-ice-shot-ranger-l50"
+level = "L4"
+status = "active"
+
+[[fixture]]
+id = "port-skills-barrage-spiral-volley-ranger-l50"
+level = "L4"
+status = "active"
+
+[[fixture]]
 id = "port-skills-contagion-cost-efficiency-witch-l50"
 level = "L4"
 status = "active"
@@ -603,6 +623,26 @@ status = "active"
 
 [[fixture]]
 id = "port-skills-cost-efficiency-stacked-sorceress-l50"
+level = "L4"
+status = "active"
+
+[[fixture]]
+id = "port-skills-culmination-combo-cap-monk-l50"
+level = "L4"
+status = "active"
+
+[[fixture]]
+id = "port-skills-flame-breath-attack-speed-druid-l50"
+level = "L4"
+status = "active"
+
+[[fixture]]
+id = "port-skills-flicker-strike-power-charges-monk-l50"
+level = "L4"
+status = "active"
+
+[[fixture]]
+id = "port-skills-fractional-count-fulldps-sorceress-l50"
 level = "L4"
 status = "active"
 
@@ -637,12 +677,27 @@ level = "L4"
 status = "active"
 
 [[fixture]]
+id = "port-skills-life-instead-of-mana-added-sorceress-l50"
+level = "L4"
+status = "active"
+
+[[fixture]]
 id = "port-skills-partial-life-cost-added-sorceress-l50"
 level = "L4"
 status = "active"
 
 [[fixture]]
 id = "port-skills-partial-life-cost-reduced-sorceress-l50"
+level = "L4"
+status = "active"
+
+[[fixture]]
+id = "port-skills-pinnacle-of-power-sorceress-l50"
+level = "L4"
+status = "active"
+
+[[fixture]]
+id = "port-skills-thunderstorm-added-cooldown-sorceress-l50"
 level = "L4"
 status = "active"
 
