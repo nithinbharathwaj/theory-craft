@@ -641,6 +641,7 @@ fn gen_l0_records_validate_and_reproduce() -> Result<()> {
         "moddb-0002.jsonl",
         "moddb-0003.jsonl",
         "moddb-u0001.jsonl",
+        "moddb-s0001.jsonl",
         "moddb_targeted.jsonl",
         "L0-M1.toml",
         "L0-M1-untagged.toml",
@@ -665,7 +666,7 @@ fn gen_l0_records_validate_and_reproduce() -> Result<()> {
             count += 1;
         }
     }
-    assert_eq!(count, 4038);
+    assert_eq!(count, 5044);
 
     let slices = schema("slice.v1.json")?;
     let committed = repo_root()?.join("tests/crosscheck/fixtures-inventory/slices");
@@ -760,14 +761,17 @@ fn repro_passes_the_stable_producer_and_reports_the_planted_one() -> Result<()> 
     Ok(())
 }
 
-/// PLAN M0-12: the trace of each empty fixture validates against `trace.v1`, its traced
-/// `golden.json` and the trace equal the committed ones byte for byte, its captures are at points of
-/// `meta/capture_points.toml`, and the script's own completeness and validity checks passed (it
-/// exits non-zero otherwise).
+/// PLAN M0-12: the trace of each empty fixture validates against the trace schema it names, its
+/// traced `golden.json` and the trace equal the committed ones byte for byte, its captures are at
+/// points of `meta/capture_points.toml`, and the script's own completeness and validity checks
+/// passed (it exits non-zero otherwise).
 #[test]
 #[ignore = "needs Docker and `cargo xtask pob fetch`; takes about 2 minutes"]
 fn trace_of_each_empty_fixture_is_valid_and_matches_its_golden() -> Result<()> {
-    let validator = schema("trace.v1.json")?;
+    let validators = [
+        ("trace.v1", schema("trace.v1.json")?),
+        ("trace.v2", schema("trace.v2.json")?),
+    ];
     let points: toml::Table = toml::from_str(&fs::read_to_string(
         repo_root()?.join("tests/crosscheck/meta/capture_points.toml"),
     )?)?;
@@ -796,6 +800,10 @@ fn trace_of_each_empty_fixture_is_valid_and_matches_its_golden() -> Result<()> {
             "{id}: the trace differs from the committed one"
         );
         let trace: Value = serde_json::from_slice(&fs::read(dir.join("trace.json"))?)?;
+        let (_, validator) = validators
+            .iter()
+            .find(|(name, _)| trace["schema"] == *name)
+            .with_context(|| format!("{id}: the trace names no known schema"))?;
         let errors: Vec<String> = validator
             .iter_errors(&trace)
             .map(|err| err.to_string())

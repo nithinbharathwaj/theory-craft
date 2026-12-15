@@ -1205,6 +1205,7 @@
 {"line":"25% more damage against enemies with an Open Weakness","mods":[{"#1":{"type":"Condition","var":"EnemyHasOpenWeakness"},"flags":0,"keywordFlags":0,"name":"Damage","type":"MORE","value":25}]}
 {"line":"25% of Armour also applies to Elemental Damage while you have a Totem","mods":[{"#1":{"type":"Condition","var":"HaveTotem"},"flags":0,"keywordFlags":0,"name":"ArmourAppliesToFireDamageTaken","type":"BASE","value":25},{"#1":{"type":"Condition","var":"HaveTotem"},"flags":0,"keywordFlags":0,"name":"ArmourAppliesToColdDamageTaken","type":"BASE","value":25},{"#1":{"type":"Condition","var":"HaveTotem"},"flags":0,"keywordFlags":0,"name":"ArmourAppliesToLightningDamageTaken","type":"BASE","value":25}]}
 {"line":"25% of Life Loss from Hits is prevented, then that much Life is lost over 4 seconds instead","mods":[{"flags":0,"keywordFlags":0,"name":"LifeLossPrevented","type":"BASE","value":25}]}
+{"line":"25% of Physical Damage Converted to Cold Damage","mods":[{"flags":0,"keywordFlags":0,"name":"PhysicalDamageConvertToCold","type":"BASE","value":25}]}
 {"line":"25% of Spell Mana Cost Converted to Life Cost","mods":[{"#1":{"skillType":2,"type":"SkillType"},"flags":0,"keywordFlags":0,"name":"HybridManaAndLifeCost_Life","type":"BASE","value":25}]}
 {"extra":"  Break taken ","line":"25% reduced Armour Break taken","mods":[{"flags":0,"keywordFlags":0,"name":"Armour","type":"INC","value":-25}]}
 {"extra":"  Break taken Banner Skills have 15% increased Aura Magnitudes ","line":"25% reduced Armour Break taken Banner Skills have 15% increased Aura Magnitudes","mods":[{"flags":0,"keywordFlags":0,"name":"Armour","type":"INC","value":-25}]}
@@ -1563,6 +1564,9 @@
 {"line":"40% more Immobilisation buildup","mods":[{"flags":0,"keywordFlags":0,"name":"EnemyImmobilisationBuildup","type":"MORE","value":40}]}
 {"extra":"  Flask Recovery applied Instantly  ","line":"40% of Life Flask Recovery applied Instantly when on Low Life","mods":[{"#1":{"type":"Condition","var":"LowLife"},"flags":0,"keywordFlags":0,"name":"Life","type":"BASE","value":40}]}
 {"extra":"  Flask Recovery applied Instantly  Remove Bleeding on you when you use a Life Flask ","line":"40% of Life Flask Recovery applied Instantly when on Low Life Remove Bleeding on you when you use a Life Flask","mods":[{"#1":{"type":"Condition","var":"LowLife"},"flags":0,"keywordFlags":0,"name":"Life","type":"BASE","value":40}]}
+{"line":"40% of Physical Damage Converted to Cold Damage","mods":[{"flags":0,"keywordFlags":0,"name":"PhysicalDamageConvertToCold","type":"BASE","value":40}]}
+{"line":"40% of Physical Damage Converted to Fire Damage","mods":[{"flags":0,"keywordFlags":0,"name":"PhysicalDamageConvertToFire","type":"BASE","value":40}]}
+{"line":"40% of Physical Damage Converted to Lightning Damage","mods":[{"flags":0,"keywordFlags":0,"name":"PhysicalDamageConvertToLightning","type":"BASE","value":40}]}
 {"line":"40% reduced Effect of Chill on you","mods":[{"flags":0,"keywordFlags":0,"name":"SelfChillEffect","type":"INC","value":-40}]}
 {"line":"40% reduced Magnitude of Ignite on you","mods":[{"flags":0,"keywordFlags":0,"name":"SelfIgniteEffect","type":"INC","value":-40}]}
 {"line":"40% reduced Presence Area of Effect","mods":[{"flags":0,"keywordFlags":0,"name":"PresenceArea","type":"INC","value":-40}]}
