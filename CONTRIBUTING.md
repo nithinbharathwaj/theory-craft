@@ -79,6 +79,13 @@ cargo xtask pob fetch && cargo test -p xtask --test harness_docker -- --ignored
 cargo test -p tc-core -- --ignored
 ```
 
+When touching the live oracle (`harness/lua/oracle.lua`, `harness/lua/lib/golden_build.lua` or the
+xtask live client), also rebuild every active L4 fixture live and compare it with the goldens:
+
+```sh
+cargo xtask crosscheck live
+```
+
 When touching `tc_core::model` or the data dump (`harness/lua/dump_data.lua`), also convert every
 dumped mod to the model and back (the Docker suite above runs the same check at the pin):
 
