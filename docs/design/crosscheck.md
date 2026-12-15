@@ -1319,6 +1319,15 @@ Its known limits:
   `ConvertMod` replaces the first match in place without checking or setting `converted`, where a
   `ModDB`'s skips converted mods and moves the match to the end of the new name's bucket. Conditions and multipliers belong to a DB, as
   they do in PoB; stats belong to the actor (`actor.output`).
+- **Items, monster tags and gems** (M2 records). An actor may hold `items`, which become its
+  `itemList`, keyed by slot name, and `monsterTags`, which become its `minionData.monsterTags`.
+  An item has a `name`, a `type`, and optionally a `rarity`, `corrupted` and `search`. PoB's own
+  `Item:FindModifierSubstring` is tc-item's to match, not the ModDB's: a record's item answers
+  `FindModifierSubstring(text, slot)` true exactly when its `search` list holds the string
+  `"<text>@<slot>"`, both in lower case, as `ItemCondition` passes them. A cfg's `item` follows
+  the same rule. The record's top-level `gems` maps each lower-case skill name of its cfgs and
+  `includeTransfigured` `SkillName` tags to the game id `calcLib.getGameIdFromGemName(name, true)`
+  gives it. It is present only when such a tag exists and a name has an id.
 - Ops are applied in order. Mutations: `NewMod`, `ReplaceMod`, `ConvertMod` (with `old_name`),
   `ScaleAddMod` (with `scale` and `roundToNearest`), `AddList`, `AddDB` (`from` a `ModDB`),
   `SetCondition`, `SetMultiplier` (on a DB), `SetStat` (on an actor). `ReplaceMod` and `ConvertMod`
@@ -1329,8 +1338,16 @@ Its known limits:
   `names` holds the mod names in argument order (one var or stat for `GetCondition`,
   `GetMultiplier`, `GetStat` and `CalcVal`); `type` is the mod type for `Sum` and `HasMod`, and for
   `Tabulate`, where it may be absent (every type); `noMod` is the third argument of `GetCondition` and
-  `GetMultiplier`; `EvalMod` evaluates its `mod`. An absent `cfg` is `nil`. A query may set
-  `actor_lookup` to run on the `modDB` of the actor that link resolves to.
+  `GetMultiplier`; `EvalMod` evaluates its `mod`. An absent `cfg` is `nil`. Besides `flags`,
+  `keywordFlags`, `source`, `actor` and the condition and stat fields, a cfg may hold the fields
+  the M2 tags read:
+  - `skillName`, `summonSkillName`, `skillTypes` and `skillGrantedEffect.id`;
+  - `skillPart`, `skillDist`, `slotName` and `baseFlags`;
+  - `skillGem`, with `name`, `tags`, `corrupted` and `grantedEffect.statSets[1].baseFlags`;
+  - `socketColor`, `socketNum`, `strengthGems`, `dexterityGems` and `intelligenceGems`;
+  - `item`.
+
+  A query may set `actor_lookup` to run on the `modDB` of the actor that link resolves to.
 - Every op that returns something records `result` as a typed value (§8.1), extended with `str`,
   `table` (a canonical nested table) and structured values for collections, in PoB's order:
   - `List` → `{"t": "list", "v": [<typed>, …]}`;
@@ -1346,6 +1363,12 @@ Its known limits:
   so cross-actor tags pass as well as fail; `summary.json` counts, per tag kind, actor field and
   link, how often such a tag passes, and the run fails below 30. The generator keeps tag
   evaluation finite: a mod named `Condition:<v>` or `Multiplier:<v>` only reads lower-ranked vars.
+  The skill set (`moddb#SNNNNNN`) draws tags from every kind `EvalMod` handles, with skill cfgs,
+  gems, sockets and `globalLimit`. Its worlds give every actor at least one item (an `allSlots`
+  `ItemCondition` crashes PoB on an actor without an item list) and sometimes monster tags. Its
+  skill names are gem names whose game id does not depend on the order in which `Data.lua` fills
+  `data.gemForBaseName`. Two pairs share a game id, so a transfigured match can pass between
+  different names.
 - **Errors.** PoB raises one known error: a mod without a `source` under a `cfg.source` filter
   crashes every query, with two exceptions that return a value: a `ModDB`'s `Sum`, which guards
   `mod.source`, and a `ModDB`'s `Flag` (so `GetCondition` through it) when
@@ -1362,19 +1385,26 @@ Its known limits:
   - parent lookup with `noMod`;
   - cross-actor routing: `ActorCondition` on `enemy` and `parent`, missing links, aliased links;
   - `limit` and `limitTotal`; `globalLimit` interactions (M2 subset);
+  - the skill tags (`skill`): a nil cfg against a table, transfigured and partial names, gem tags
+    and base flags, distance ramps, and `Limit` with a `globalLimit`;
+  - the gear tags (`gear`): slot normalisation, Kalandra's Touch, `bothSlots`, `allSlots` with
+    `excludeSelf` and jewels, the cfg's item, socket colours and counts, and monster tags;
   - mod and keyword flags: `MatchAll` against part or all of its bits, a mod with more flag bits
     than the cfg, and the `0x100000000` bit;
   - adversarial FP insertion sequences (for example `[1e16, 1, -1e16]`) against PoB's own traversal
     order.
 - **Files.** `gen_l0` writes `moddb-NNNN.jsonl` (1,000 generated records each), `moddb-uNNNN.jsonl`
-  (the untagged records), `moddb_targeted.jsonl`, the slices `L0-M1.toml` and
-  `L0-M1-untagged.toml`, and `summary.json` under `.cache/harness/gen_l0/`. They stay there until
-  M0-11's regen promotes them to `golden/L0/`; the slices are committed under
+  (the untagged records), `moddb-sNNNN.jsonl` (the skill set), `moddb_targeted.jsonl`, the slices
+  `L0-M1.toml` and `L0-M1-untagged.toml`, and `summary.json` under `.cache/harness/gen_l0/`. They
+  stay there until M0-11's regen promotes them to `golden/L0/`; the slices are committed under
   `fixtures-inventory/slices/`.
 - **Subsets.** `subset` is `M2` when a mod in the record, nested mods included, has a tag kind
   that M1 does not evaluate (the M2-06 tags) or a `globalLimit`; otherwise `M1`. The M1 subset is
   the slice `L0-M1` (§6), listed by record id. The M2 subset is all records. The slice
-  `L0-M1-untagged` lists every record whose mods have no tags; M1-07 is judged on it.
+  `L0-M1-untagged` lists every record whose mods have no tags; M1-07 is judged on it. Neither
+  slice lists the skill set's records, even those that draw no M2 tag. The `l0-moddb` kind
+  scores every record: the slices' records under their slice, and every other record under
+  `L0-M2`.
 
 ### 8.3 Other levels
 
@@ -2480,7 +2510,7 @@ needed PoB's own code paths:
 | `selftest` | M0-19 |
 | `l0-numerics` | after M0-15 |
 | `l0-helpers` | after M1-05 |
-| `l0-moddb` (`L0-M1`, then all) | after M1-09, then after M2-06 |
+| `l0-moddb` (all records) | after M1-09 (`L0-M1`), all since M2-06 |
 | `l4-oracle` (setup-mods, outputs) | M1-21 |
 | `l1-parser`, `l2-parser` | after M2-07, M2-34 |
 | `l3` | after M2-29 |
