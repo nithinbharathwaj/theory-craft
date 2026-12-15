@@ -83,6 +83,9 @@ pub enum CalcError {
         /// The key in it.
         key: &'static str,
     },
+    /// A skill record of the game data does not decode.
+    #[error("game data skill record")]
+    SkillData(#[source] tc_data::Error),
     /// The mod source failed, other than by running out of budget.
     #[error("mod source in {stage}")]
     ModSource {
