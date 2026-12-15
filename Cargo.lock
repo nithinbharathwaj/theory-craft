@@ -1392,6 +1392,7 @@ dependencies = [
  "aho-corasick",
  "proptest",
  "tc-core",
+ "tc-data",
  "tc-luapat",
  "thiserror",
 ]

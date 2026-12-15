@@ -513,4 +513,93 @@ mod tests {
         assert!(!same(&json!({"a": 1}), &json!({"a": 1, "b": 2})));
         assert!(!same(&json!("1"), &json!(1)));
     }
+
+    #[test]
+    fn score_keeps_the_first_five_examples_and_score_repo_reads_the_corpus() {
+        let bases = bases();
+        let catalog = BaseCatalog::new(&bases);
+        let differing =
+            record("rare:D", "D", "+5 to Strength").replace(r#""range":0.5"#, r#""range":1"#);
+        let corpus = vec![differing; 6].join("\n");
+        assert_eq!(score(&corpus, &catalog).unwrap()["rare"].examples.len(), 5);
+        let root = std::env::temp_dir().join(format!("tc-l3-items-{}", std::process::id()));
+        let path = root.join(CORPUS);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(&path, record("rare:A", "A", "+5 to Strength")).unwrap();
+        let scores = score_repo(&root, &catalog).unwrap();
+        fs::remove_dir_all(&root).unwrap();
+        assert_eq!((scores["rare"].records, scores["rare"].exact), (1, 1));
+        assert!(matches!(score_repo(&root, &catalog), Err(Error::Io { .. })));
+    }
+
+    #[test]
+    fn parsed_and_line_fields_take_the_shape_of_a_record() {
+        let bases = bases();
+        let catalog = BaseCatalog::new(&bases);
+        let raw = "Rarity: RARE\nGrim Clasp\nFine Belt\nCrafted: true\nPrefix: {range:0.25}Life1\n\
+                   Prefix: {fractured}{range:0.1,0.9}Fire1\nVariant: A\nVariant: B\nImplicits: 0\n\
+                   {enchant}+1 Charm\n{rune}+5 Str\n{implicit}+3 Dex\nRequires Class Monk\n\
+                   {group:1}{variant:2}{tags:life}+5 to Life";
+        let budget = &mut RequestBudget::default();
+        let item = tc_item::parse(raw, &catalog, &Limits::default(), budget).unwrap();
+        let parsed = parsed_fields(&item);
+        let field = |name: &str| parsed.get(name).cloned().unwrap_or_default();
+        assert_eq!(
+            field("prefixes"),
+            json!([
+                {"fractured": false, "modId": "Life1", "range": 0.25},
+                {"fractured": true, "modId": "Fire1", "range": [0.1, 0.9]},
+                {"fractured": false, "modId": "None", "range": null},
+            ])
+        );
+        assert_eq!(field("variantList"), json!(["A", "B"]));
+        assert_eq!(field("versionList"), Value::Null);
+        assert_eq!(field("variantGroupSelections"), json!({"1": 2}));
+        assert_eq!(
+            (field("rarity"), field("variantAlt5")),
+            (json!("RARE"), Value::Null)
+        );
+        let lines: Vec<Map<String, Value>> = item.lines.iter().map(line_fields).collect();
+        let sections: Vec<&Value> = lines
+            .iter()
+            .filter_map(|line| line.get("section"))
+            .collect();
+        assert_eq!(
+            sections,
+            [
+                &json!("enchant"),
+                &json!("rune"),
+                &json!("classRequirement"),
+                &json!("implicit"),
+                &json!("explicit")
+            ]
+        );
+        let last = lines.last().unwrap();
+        assert_eq!(
+            (&last["groups"], &last["variants"], &last["tags"]),
+            (&json!([1]), &json!([2]), &json!(["life"]))
+        );
+        assert_eq!(
+            (&last["line"], &last["range"], &last["bases"]),
+            (&json!("+5 to Life"), &json!(0.5), &Value::Null)
+        );
+    }
+
+    #[test]
+    fn report_shows_each_source_its_examples_and_the_totals() {
+        let mut scores = scored("rare", &[("runes", 1)], (9, 10));
+        if let Some(rare) = scores.get_mut("rare") {
+            rare.examples.push("rare:A (runes)".to_owned());
+        }
+        assert_eq!(
+            report(&scores),
+            "source   records  exact     item   fields  most missed\n\
+             rare           0      0  100.00%   95.00%  lines/line=1 runes=1\n\
+             \x20        rare:A (runes)\n\
+             item fields 100.00%, line fields 90.00% (9 of 10), all fields 95.00%\n"
+        );
+        assert!(
+            report(&Scores::new()).ends_with("line fields 100.00% (0 of 0), all fields 100.00%\n")
+        );
+    }
 }

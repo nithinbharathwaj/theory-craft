@@ -574,3 +574,6 @@ impl<'k, 'c> Reader<'k, 'c> {
 fn take(buffs: &mut Option<BTreeSet<&str>>, line: &str) -> bool {
     buffs.as_mut().is_some_and(|buffs| buffs.remove(line))
 }
+
+#[cfg(test)]
+mod tests;
