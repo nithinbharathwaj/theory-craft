@@ -290,6 +290,7 @@ fn line(section: Section, text: &str, selection: LineSelection) -> ModLine {
         flags: [].into(),
         tags: Vec::new(),
         selection,
+        corrupted_range: None,
         active: false,
     }
 }

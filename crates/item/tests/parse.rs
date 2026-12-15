@@ -6,7 +6,9 @@
 use tc_core::RequestBudget;
 use tc_core::budget::{BudgetLimits, Counter};
 use tc_data::ItemBase;
-use tc_item::{AffixRange, BaseCatalog, Item, ItemError, Limits, LineFlag, Rarity, Section};
+use tc_item::{
+    AffixRange, BaseCatalog, Catalyst, Item, ItemError, Limits, LineFlag, Rarity, Section,
+};
 
 const BASES: &str = r#"[
 {"id":"Amulet1","name":"Crimson Amulet","req":{},"type":"Amulet","implicitLines":["(2-4) Life Regeneration per second"]},
@@ -16,6 +18,10 @@ const BASES: &str = r#"[
 {"id":"Belt1","name":"Fine Belt","req":{},"type":"Belt"},
 {"id":"Coat1","name":"Pathfinder Coat","req":{},"type":"Body Armour","armour":{},"quality":20},
 {"id":"Coat2","name":"Runeforged Pathfinder Coat","req":{},"type":"Body Armour","armour":{},"quality":20},
+{"id":"Robe1","name":"Arcane Raiment","req":{},"type":"Body Armour","armour":{},"quality":20},
+{"id":"Amulet9","name":"Stellar Amulet","req":{},"type":"Amulet","implicitLines":["+(5-7) to all Attributes"]},
+{"id":"Flask1","name":"Ultimate Life Flask","req":{},"type":"Flask","quality":20,"flask":{"life":920}},
+{"id":"Charm1","name":"Topaz Charm","req":{},"type":"Charm","quality":20,"charm":{"buff":["+25% to Lightning Resistance"]}},
 {"id":"Wand1","name":"Fire Wand","req":{},"type":"Wand","implicitLines":["Grants Skill: Level (1-20) Fireball","Grants Skill: Level 1 Spark"]}
 ]"#;
 
@@ -229,6 +235,148 @@ fn limits_and_the_budget_stop_oversized_text() {
     assert!(matches!(err, Err(ItemError::Budget(_))));
 }
 
+/// `raw` of TestItemParse_spec.lua @ 868135ae (Path of Building Community, MIT, see NOTICE),
+/// whose item texts the tests below take.
+fn raw(lines: &str, base: &str) -> String {
+    format!("Rarity: Rare\nName\n{base}\n{lines}")
+}
+
+fn flags(item: &Item, at: usize) -> Vec<LineFlag> {
+    item.lines[at].flags.iter().copied().collect()
+}
+
+#[test]
+fn an_advanced_copy_header_marks_the_lines_under_it_until_a_separator() {
+    let item = parse(&raw(
+        "{ Prefix Modifier \"Warlock's\" (Tier: 4) \u{2014} Mana, Damage, Caster }\n\
+         32(30-37)% increased Spell Damage\n+46(42-47) to maximum Mana\n--------\n+15 to maximum life",
+        "Arcane Raiment",
+    ))
+    .unwrap();
+    assert!(item.state.crafted);
+    assert_eq!(flags(&item, 0), [LineFlag::Prefix]);
+    assert_eq!(
+        item.lines[1].tags,
+        ["mana", "damage", "caster"].map(Box::from)
+    );
+    assert!(item.lines[2].flags.is_empty() && item.lines[2].tags.is_empty());
+}
+
+#[test]
+fn an_enhancement_header_enchants_the_lines_under_it_until_a_separator() {
+    let item = parse(&raw(
+        "{ Corruption Enhancement \u{2014} Mana }\n24(20-30)% increased Mana Regeneration Rate\n\
+         --------\n+15 to maximum life",
+        "Arcane Raiment",
+    ))
+    .unwrap();
+    let sections: Vec<Section> = item.lines.iter().map(|line| line.section).collect();
+    assert_eq!(sections, [Section::Enchant, Section::Explicit]);
+    assert_eq!(item.lines[0].tags, [Box::from("mana")]);
+}
+
+#[test]
+fn a_header_with_flag_words_marks_its_lines_with_those_flags() {
+    let item = parse(&raw(
+        "{ Fractured Desecrated Suffix Modifier \"of the Lich\" }\n+10 to Intelligence\n\
+         { Vaal Unique Modifier }\n+5 to Strength",
+        "Arcane Raiment",
+    ))
+    .unwrap();
+    assert_eq!(
+        flags(&item, 0),
+        [LineFlag::Desecrated, LineFlag::Fractured, LineFlag::Suffix]
+    );
+    assert_eq!(flags(&item, 1), [LineFlag::Mutated]);
+    let state = item.state;
+    assert!(state.fractured && state.desecrated && state.mutated);
+}
+
+#[test]
+fn a_flask_skips_its_state_and_property_lines() {
+    // TestItemParse_spec.lua:1717 @ 868135ae
+    let item = parse(
+        "Rarity: Unique\nOpportunity\nUltimate Life Flask\n\
+         Recovers 2061 (augmented) Life over 4.20 Seconds\n\
+         Consumes 4 (augmented) of 75 Charges on use\nCurrently has 0 Charges\n\
+         { Unique Modifier }\nCannot be Used manually\nRecovers 5 Life",
+    )
+    .unwrap();
+    assert_eq!(
+        active_lines(&item),
+        [
+            ("Cannot be Used manually", Section::Explicit),
+            ("Recovers 5 Life", Section::Explicit)
+        ]
+    );
+}
+
+#[test]
+fn a_charm_skips_the_first_line_of_its_buff_only() {
+    let item = parse(
+        "Rarity: Magic\nTopaz Charm\n+25% to Lightning Resistance\n+25% to Lightning Resistance",
+    )
+    .unwrap();
+    assert_eq!(
+        active_lines(&item),
+        [("+25% to Lightning Resistance", Section::Explicit)]
+    );
+}
+
+#[test]
+fn a_property_line_on_a_base_that_is_no_flask_is_a_mod() {
+    let item = parse("Rarity: Normal\nTopaz Charm\nCurrently has 0 Charges").unwrap();
+    assert_eq!(
+        active_lines(&item),
+        [("Currently has 0 Charges", Section::Explicit)]
+    );
+}
+
+#[test]
+fn catalyst_quality_names_the_catalyst_and_its_quality() {
+    // TestItemParse_spec.lua:1498 @ 868135ae
+    let item = parse(&raw(
+        "Quality (Attribute Modifiers): +19% (augmented)\n\
+         { Unique Modifier \u{2014} Attribute  \u{2014} 19% Increased }\n\
+         +120(80-100) to all Attributes\n(Attributes are Strength, Dexterity, and Intelligence)",
+        "Stellar Amulet",
+    ))
+    .unwrap();
+    assert_eq!(
+        (item.catalyst, item.catalyst_quality),
+        (Some(Catalyst::Adaptive), Some(19.0))
+    );
+    let saved = parse(&raw(
+        "Catalyst: Uul-Netol's\nCatalystQuality: 12",
+        "Stellar Amulet",
+    ))
+    .unwrap();
+    assert_eq!(
+        (saved.catalyst, saved.catalyst_quality),
+        (Some(Catalyst::UulNetol), Some(12.0))
+    );
+    let unknown = parse(&raw("Catalyst: Nothing", "Stellar Amulet")).unwrap();
+    assert_eq!(unknown.catalyst, None);
+    let minion = parse(&raw("Quality (Minion Modifiers): +7%", "Stellar Amulet")).unwrap();
+    assert_eq!(
+        (minion.catalyst, minion.catalyst_quality),
+        (Some(Catalyst::Necrotic), Some(7.0))
+    );
+    let bogus = parse(&raw("Quality (Bogus Modifiers): +5%", "Stellar Amulet")).unwrap();
+    assert_eq!(bogus.catalyst, None);
+}
+
+#[test]
+fn a_corrupted_range_tag_is_kept_on_its_line() {
+    let item = parse(&raw(
+        "{corruptedRange:0.5}+(10-20) to Strength",
+        "Stellar Amulet",
+    ))
+    .unwrap();
+    assert_eq!(item.lines[0].corrupted_range, Some(0.5));
+    assert_eq!(&*item.lines[0].text, "+(10-20) to Strength");
+}
+
 #[test]
 fn a_pasted_rare_reads_requirements_implicits_explicits_and_markers() {
     let item = parse(
@@ -309,7 +457,7 @@ fn variant_groups_select_their_lines_for_the_selected_version() {
     let item = parse(
         "Rarity: Unique\nGrim Hat\nIron Hat\nVariant: A\nVariant: B\nVersion: Old\nVersion: New\n\
          Selected Version: 1\nSelected Variant Group: 1=2\nSelected Variant Group: x\nImplicits: 0\n{group:1}{variant:1}Line A\n\
-         {group:1}{variant:2,3}{version:1,2,3}Line B\n{group:1}{variant:2}{version:2}Line C",
+         {group:1}{variant:2,3}{version:1,2,3}Line B\n{group:1}{variant:2}{version:2}Line C\n{group:1}{variant:}Line D",
     )
     .unwrap();
     assert_eq!(item.variants.selected_version, Some(1));

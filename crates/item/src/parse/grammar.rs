@@ -181,6 +181,37 @@ fn attribute_after(s: &str) -> Option<(usize, &str)> {
     None
 }
 
+/// Whether a flask's line is one of its properties as the game shows them:
+/// `^Recovers .+ over .+ Seconds?$`, `^Consumes %d+.- of %d+.- Charges on use$` or
+/// `^Currently has %d+ Charges$`.
+pub(super) fn is_flask_property(line: &str) -> bool {
+    let digit_first = |s: &str| s.starts_with(|c: char| c.is_ascii_digit());
+    if let Some(rest) = line.strip_prefix("Recovers ") {
+        let Some(middle) = rest
+            .strip_suffix("Seconds")
+            .or_else(|| rest.strip_suffix("Second"))
+        else {
+            return false;
+        };
+        return middle
+            .get(1..)
+            .and_then(|tail| tail.find(" over "))
+            .is_some_and(|at| at + 1 + 6 < middle.len());
+    }
+    if let Some(middle) = line
+        .strip_prefix("Consumes ")
+        .and_then(|rest| rest.strip_suffix(" Charges on use"))
+    {
+        return digit_first(middle)
+            && middle
+                .match_indices(" of ")
+                .any(|(at, _)| middle.get(at + 4..).is_some_and(digit_first));
+    }
+    line.strip_prefix("Currently has ")
+        .and_then(|rest| rest.strip_suffix(" Charges"))
+        .is_some_and(|digits| !digits.is_empty() && digits.bytes().all(|b| b.is_ascii_digit()))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -200,6 +231,22 @@ mod tests {
         );
         assert_eq!(read("Requires Level 10 15 Int"), [("int".to_owned(), 15.0)]);
         assert!(read("Requires: Level 90 (unmet)").is_empty());
+    }
+
+    #[test]
+    fn flask_properties_are_told_from_mod_lines() {
+        // TestItemParse_spec.lua @ 868135ae (Path of Building Community, MIT, see NOTICE)
+        assert!(is_flask_property("Recovers 1,000 Life over 3 Seconds"));
+        assert!(is_flask_property("Recovers 50 Mana over 1 Second"));
+        assert!(is_flask_property("Consumes 10 of 75 Charges on use"));
+        assert!(is_flask_property(
+            "Consumes 15 (augmented) of 60 Charges on use"
+        ));
+        assert!(is_flask_property("Currently has 75 Charges"));
+        assert!(!is_flask_property("Recovers over 3 Seconds"));
+        assert!(!is_flask_property("Consumes 10 of all Charges on use"));
+        assert!(!is_flask_property("Currently has  Charges"));
+        assert!(!is_flask_property("50% increased Life Recovered"));
     }
 
     #[test]

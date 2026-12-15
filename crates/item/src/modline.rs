@@ -21,6 +21,8 @@ pub(crate) struct Marked {
     pub selection: LineSelection,
     /// `{range:…}`.
     pub range: Option<f64>,
+    /// `{corruptedRange:…}`.
+    pub corrupted_range: Option<f64>,
 }
 
 /// The selection tags of a raw line, as read before any line is parsed: the first
@@ -105,6 +107,7 @@ fn apply_tag(marked: &mut Marked, key: &str, value: &str, tagged: Option<&LineSe
                 .map(Box::from),
         ),
         "range" => marked.range = lua_number(value),
+        "corruptedRange" => marked.corrupted_range = lua_number(value),
         _ => {
             if let Some(flag) = LineFlag::from_name(key) {
                 marked.flags.insert(flag);

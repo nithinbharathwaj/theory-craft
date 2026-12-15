@@ -22,8 +22,8 @@ use tc_core::budget::BudgetExceeded;
 
 pub use catalog::BaseCatalog;
 pub use model::{
-    Affix, AffixRange, IdSet, Item, ItemState, LineFlag, LineSelection, ModLine, Rarity, Section,
-    Variants,
+    Affix, AffixRange, Catalyst, IdSet, Item, ItemState, LineFlag, LineSelection, ModLine, Rarity,
+    Section, Variants,
 };
 
 /// Bounds on one item's text, each checked before the work it guards.

@@ -14,9 +14,9 @@ use crate::catalog::without_parenthesis;
 use crate::model::{Affix, Item, Rarity, Section};
 
 impl<'c> Reader<'_, 'c> {
-    /// Settles the selections, base, name, sockets, affixes and quality once every line is
-    /// read.
-    pub(super) fn finish(mut self) -> Result<Item, ItemError> {
+    /// Settles the variant selections: a legacy item without a selection takes its last
+    /// variant, and a selection of a list the item lacks is dropped.
+    fn settle_variants(&mut self) {
         let legacy = !self.uses_versions_or_groups();
         let len = u32::try_from(self.variants.names.len()).unwrap_or(u32::MAX);
         let last = |selected: Option<u32>| Some(selected.unwrap_or(len).min(len));
@@ -47,6 +47,12 @@ impl<'c> Reader<'_, 'c> {
         if self.groups.is_empty() {
             self.variants.groups.clear();
         }
+    }
+
+    /// Settles the selections, base, name, sockets, affixes and quality once every line is
+    /// read.
+    pub(super) fn finish(mut self) -> Result<Item, ItemError> {
+        self.settle_variants();
         if self.candidates.is_some() {
             self.base = self.resolve_base().or(self.base);
         }
@@ -95,6 +101,8 @@ impl<'c> Reader<'_, 'c> {
             limit: self.limit,
             jewel_radius_label: self.radius_label.map(Into::into),
             class_restriction: self.class_restriction.map(Into::into),
+            catalyst: self.catalyst,
+            catalyst_quality: self.catalyst_quality,
             lines,
         })
     }
