@@ -67,22 +67,14 @@ impl<'c> Reader<'_, 'c> {
             Some(title) => format!("{title}, {}", without_parenthesis(&base_name)),
             None => std::mem::take(&mut self.name),
         };
-        let socketable = base.weapon.is_some()
-            || base.armour.is_some()
-            || ["wand", "staff", "sceptre"]
-                .iter()
-                .any(|tag| base.has_tag(tag))
-            || self.sockets > 0;
-        if !socketable {
-            self.sockets = 0;
-            self.runes.clear();
-        }
+        self.settle_runes(base, budget)?;
         let runes: Vec<String> = self
             .lines_read
             .iter()
             .filter(|line| {
                 line.flags.contains(&LineFlag::Rune)
                     && !line.flags.contains(&LineFlag::Disabled)
+                    && !line.flags.contains(&LineFlag::Bonded)
                     && self.includes(&line.selection)
             })
             .map(|line| line.text.to_string())

@@ -58,6 +58,7 @@ fn parse(head: &str, lines: &str) -> Item {
         precision: HighPrecision::default(),
         stat_order: StatOrder::default(),
         affixes: AffixCatalog::new(&mods),
+        runes: tc_item::RuneCatalog::default(),
     };
     let text = format!("Rarity: Rare\nName\nSuede Bracers\n{head}Implicits: 0\n{lines}");
     let budget = &mut RequestBudget::default();

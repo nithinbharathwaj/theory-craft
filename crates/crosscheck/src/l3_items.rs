@@ -242,6 +242,7 @@ pub fn score_repo(root: &Path, data: &GameData) -> Result<Scores, Error> {
         precision: HighPrecision::from_table(data.high_precision_mods()),
         stat_order: StatOrder::new(data.item_mods()),
         affixes: AffixCatalog::new(data.item_mods()),
+        runes: tc_item::RuneCatalog::new(data.runes()),
     };
     score(&read(CORPUS)?, &items, &oracle)
 }
@@ -664,6 +665,7 @@ mod tests {
             precision: HighPrecision::default(),
             stat_order: StatOrder::default(),
             affixes: AffixCatalog::default(),
+            runes: tc_item::RuneCatalog::default(),
         };
         score(text, &data, &Empty)
     }

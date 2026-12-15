@@ -1024,9 +1024,11 @@ are at the pin and are informative; the authority is `meta/parser_sections.toml`
   and reports `ItemDiagnostic::AffixTie`. No L3 record has one.
 - **Gapped tags** (Doomfletch's "gain … as extra damage of each element", slot 1 empty): done in
   M2-29. The unique records all match (design note 0001 §3).
-- **Rune inference.** PoB names the runes of pasted `(rune)` lines and counts the affix capacity
-  of named runes from their mods; this needs the runes' mod lines. 10 pasted records miss their
-  runes.
+- **Rune rebuild**: done in M2-29. When every named rune is known, the rune lines are rebuilt
+  from the rune data (`UpdateRunes`), with the item's augment types and the lines of one stat
+  combined.
+- **Rune inference.** PoB names the runes of pasted `(rune)` lines from the rune data
+  (`findRuneCombination`), then rebuilds the lines. 9 pasted records miss their runes.
 - **Renamed bases.** PoB reads a base's old name (`data.renamedBases`, such as `Slayer Armour`
   for `Overclad Armour`); the game data does not carry the renames yet. One pasted record finds
   no base.
@@ -1040,8 +1042,9 @@ are at the pin and are informative; the authority is `meta/parser_sections.toml`
 - **L3 check in CI.** `cargo xtask crosscheck run --kind l3-items` needs `gen_l3`'s corpus from
   the harness, so no workflow runs it yet; add it to the nightly live crosscheck workflow once
   that lands (PR #284), after `harness run gen_l3 L4 L3/paste.jsonl`.
-- **Not implemented:** the rune rebuild of advanced item text (`UpdateRunes`) and rarity words
-  other than normal, magic, rare, unique and relic.
+- **Not implemented:** the display scalars of socketed rune effects
+  (`ApplySocketedRuneDisplayScalars`) and rarity words other than normal, magic, rare, unique
+  and relic.
 
 ---
 
