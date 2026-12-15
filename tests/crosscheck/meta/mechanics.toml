@@ -638,5 +638,5 @@ description = "Main-hand and off-hand passes of a dual-wield attack and their co
 task = "M3-15"
 cases = [
   { fixture = "port-attacks-dual-wield-alternating-warrior-l50", control = "port-attacks-dual-wield-double-warrior-l50" },
-  { fixture = "port-attacks-dual-wield-double-warrior-l50", control = "empty-warrior-l50" },
+  { fixture = "port-attacks-dual-wield-double-warrior-l50", control = "port-attacks-dual-wield-alternating-warrior-l50" },
 ]
