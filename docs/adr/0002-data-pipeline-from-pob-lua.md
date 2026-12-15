@@ -70,8 +70,10 @@ including its derived fields.
      - later: the full L1 set.
 
      Datagen builds it from the L1 parse corpus (`gen_l1`). Each line is one canon record
-     `{"extra":…,"line":…,"mods":[…]}`, ascending by line bytes. `mods` is left out when PoB
-     returned nil, and an empty list is the empty table. `extra` is left out when nil. The manifest
+     `{"extra":…,"line":…,"mods":[…],"origin":…}`, ascending by line bytes. `mods` is left out when
+     PoB returned nil, and an empty list is the empty table. `extra` is left out when nil.
+     `origin` is the first of the line's corpus origins in the order `tree`, `fixture`, `forms`,
+     `bindings` (crosscheck §8.3), so a synthetic line is told from a tree or fixture one. The manifest
      (schema `tc-data.v1`) lists the file under its subdirectory, with its sha256 and record count.
      
      `OracleModSource` loads it in native and WASM roots alike.
