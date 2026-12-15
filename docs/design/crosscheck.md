@@ -37,6 +37,7 @@ This document gives the exact formats behind [ADR-0003](../adr/0003-crosscheck-d
 | `moddb` | `l0-moddb.v1` | M1-06 |
 | `l1-parse` | `l1-parse.v1` | M1-12 |
 | `l2-nodes` | `l2-nodes.v1` | M1-12 |
+| `l3-items` | `l3-items.v1` | M2-27 |
 | `tolerance` | `tolerance.v1` | M0-07 |
 | `oracle-requests` | `oracle-request.v1` (one per line) | M2-33 |
 | `l6-ops` | `l6-ops.v1` | M3-20 |
@@ -93,8 +94,9 @@ tests/crosscheck/
 
 **Locked paths.** The locked (protected) paths are exactly the CODEOWNERS paths listed in
 [ADR-0005 §3](../adr/0005-repo-ci-quality-gates.md); that list is the only definition. Under
-`tests/crosscheck/` it covers `golden/`, `fixtures-inventory/`, `meta/`, `selftest/`, `schema/`
-and the three policy files. Changes need an **inventory approval** bound to the exact head SHA
+`tests/crosscheck/` it covers `golden/`, `fixtures-inventory/`, `meta/`, `selftest/`, `schema/`,
+`acceptance/` (the L3 ratchet, §8.3), `fixtures/L3/` (the L3 paste corpus) and the three policy
+files. Changes need an **inventory approval** bound to the exact head SHA
 (§14.3), checked by the guard (`cargo xtask guard`) in the protected gate. The guard also treats
 an ancestor of a locked path (for example a file named `harness`) as locked, and rejects any
 added or changed symlink or submodule.
@@ -468,6 +470,18 @@ skill_id = "FireballPlayer"
   allocated, a node listed twice, and a node or effect that `SwitchVariantNode` rejects. A
   requirement node of a non-default option goes in `tree.raw`, since nothing can path to it
   before the switch.
+- `skills[].enabled`, optional and `true` by default, disables the pasted group when `false`.
+  `skills[].main_active_skill`, optional and 1 by default, sets the group's `mainActiveSkill`,
+  from 1. Both are set right after the group is pasted, before the build is calculated. PoB clamps
+  the main group's `mainActiveSkill` to its active skills on every calculation and keeps the
+  clamped value, so a value above that count survives only on a group that is never the main
+  group during the build.
+- `save`, optional, holds state that only the saved XML has: `main_socket_group` (0 to 100), the
+  build's `mainSocketGroup`, which may name no group, and `weapon_set` (1, 2 or 3), the active
+  item set's weapon set. `scenario.lua` sets them after `tree.raw` and just before the build is
+  saved, so the build is never calculated with them before the save; the load then reads them
+  as it reads a hand-edited or imported build, clamping the main socket group to the saved
+  groups.
 
 ### 4.1 JSON form, input hash and inventory
 
@@ -709,7 +723,10 @@ Schema `slice.v1`. Any field not listed here is an error.
   - `actors` is a non-empty list, without repeats, of `player` and `minion`;
   - optional `keys`, `exact_keys` and `absent_keys` are lists of typed paths (§3.4), without
     repeats;
-  - optional `setup_mods` is a boolean.
+  - optional `setup_mods` is a boolean;
+  - `injected`, present exactly when `mode` lists `injected`, is a table of the capture points
+    the injected run enters and leaves at (§7.4): `entry` and `exit`, each a point id of
+    `meta/capture_points.toml`, and the `pass` both belong to.
 - **Record slice:**
   - `level` is one of `L0` to `L3`;
   - `records` is a non-empty list of non-empty record ids.
@@ -1094,11 +1111,31 @@ The first row shows the form a trace v2 state capture allows; the committed v1 m
   - conditions, multipliers and stats;
   - for the instance's skill: flags, cfg, data, skill-modList layers and weapon data per hand;
   - the named locals listed by the point.
-- Each injected slice declares an **entry** point and an **exit** point and the instance key it
-  uses: `(actor, skill, hand, pass, occurrence)` plus the required state. The slice is invalid if
-  either point lacks an instance for any of its fixtures.
-- `tc_engine::testkit::ctx_from_checkpoint` builds a `StageCtx` from the entry state; the block runs;
-  its outputs and intermediate totals are compared with the exit capture.
+- Each injected slice declares an **entry** point, an **exit** point and a pass (§6). On each
+  fixture and actor of the slice, `tc_crosscheck::injected::instance_pairs` pairs every entry
+  instance of the actor in the pass with the exit instance of the same skill, hand and
+  occurrence. The slice is invalid if its fixture's trace is not `trace.v2` (the fixture is not
+  opted into state capture, §4.1), if the entry point has no such instance or an entry instance
+  carries no state (a point whose `state` lists only `output`), if an entry or exit instance has
+  no partner, or if an exit instance is captured before its entry, on any of its
+  fixtures; `xtask/tests/fixture_slices.rs` checks every committed injected slice against the
+  goldens. The judge reads the points and skips the slice in oracle mode; eval kind `injected` is
+  in `kinds.toml` (§14.5).
+- `tc_engine::testkit::ctx_from_checkpoint` (feature `testkit`) builds the state a `StageCtx` runs
+  on from the entry state; the block runs; its outputs and intermediate totals are compared with the
+  exit capture. `tc_crosscheck::injected::checkpoint` reads the entry state from a `trace.v2`
+  capture, resolving its references through the object pool, as a `testkit::Checkpoint`. It holds
+  what the engine state models: each env actor's ModDb and its parent ModDbs (a Full DPS pass layers
+  one over the setup ModDb), with their conditions and multipliers, the top-level output numbers
+  `GetStat` reads (the capture's `output` for its actor, its `stats` for the others), and the
+  capture's skill with its ModList layers down to the actor's ModDb. The skill's flags, cfg, data
+  and weapon data join it when a stage reads them. It fails closed: a capture without `data`, `refs`
+  or `stats`, without its actor's layers, another actor's stats or its skill's ModList, a layer
+  without `mods` (a ModDb), `conditions` or `multipliers`, a cycle of layers, a layer of another
+  class, or a mod the model does not decode, is refused. `Injected::checkpoint` reads the state back
+  in the same form, and the round trip on three pass-validation fixtures checks that it equals the
+  capture, and that each layer's mods, conditions and multipliers and each actor's output numbers,
+  projected back to canon, equal the trace's own objects (`crates/crosscheck/tests/injected.rs`).
 - Where no reliable entry or exit exists, the slice tests the coupled block (§7.3).
 - End-to-end claims are reserved for integration tasks.
 
@@ -1447,7 +1484,7 @@ Its known limits:
 | `oracle/parse.<sha256-16>.jsonl` (committed data, ADR-0002 §5) | `{"extra":"…","line":"…","mods":[…],"origin":"tree|fixture|forms|bindings"}` for each `parse.jsonl` record of one of those origins, `mods` and `extra` left out when `null`; `origin` is the first of the record's origins in the order `tree`, `fixture`, `forms`, `bindings` |
 | `L1/synthetic.jsonl` | Same shape as `parse.jsonl` with `"origin":["synthetic"]`, plus `"case":"ambiguous|retry_order1|retry_order2|unmatched_suffix|no_match|tie_index|tie_end|tie_patlen|tie_full"` and `"candidates":[{"pattern":"…","start":1,"end":9}]` (§8.4) |
 | `L2/nodes.jsonl` | `{"id":"node:12345","stats":["…"],"mods":[…],"unparsed":["…"]}`; an option of a switchable, attribute or multiple-choice variant node is its own record, `node:12345/<option key>` |
-| `L3/items.jsonl` | `{"id":"unique:The Anvil#v3","raw":"…","parsed":{…},"lines":[{"line":"…","range":0.5,"mods":[…],"extra":null}],"armourData":{…},"weaponData":{…}}` |
+| `L3/items.jsonl` | `{"id":"unique:The Anvil, Bloodstone Amulet#v3","raw":"…","parsed":{…},"lines":[{"line":"…","section":"explicit","range":0.5,"mods":[…],"extra":null,…}],"armourData":{…}\|null,"weaponData":{…}\|null}` |
 
 **L1 and L2 v0** (`gen_l1.lua`, `gen_l2.lua`, PLAN M1-12). They write `parse.jsonl` and
 `nodes.jsonl`, each with a `summary.json` of counts, under `.cache/harness/gen_l1/` and
@@ -1516,6 +1553,79 @@ Records match `l1-parse.v1` and `l2-nodes.v1`:
 ```json
 {"id":"node:10100/1","mods":[{"flags":0,"keywordFlags":0,"name":"Str","source":"Tree:10100","type":"BASE","value":5}],"stats":["+5 to Strength"],"unparsed":[]}
 ```
+
+**L3 v1** (`gen_l3.lua`, PLAN M2-27). It writes `items.jsonl`, sorted by `id`, and a
+`summary.json` of counts (records by source, included lines by section, unparsed lines, pasted
+texts without a base) under `.cache/harness/gen_l3/`; the script takes the fixture set `L4` (§2)
+and the paste corpus: `cargo xtask harness run gen_l3 L4 L3/paste.jsonl`. Like L1 and L2, members are
+in byte order, `[]` is an empty list and `null` stands for `nil`.
+
+- **Corpus.** Every unique and rare of PoB's item databases, built as `Main.lua` builds them at load
+  (uniques with their runeforged base variants, crafted rares crafted), and every item of the
+  active L4 fixtures. A database item gives one record per selection it offers: each base variant
+  (`#base<b>`), version (`#ver<s>`, or `#ver<s>.v<v>` with independent variants), variant group
+  option (`#g<g>.v<v>`), variant (`#v<v>`) and alternate variant (`#alt<k>.v<v>`), each set with the
+  others left at their defaults, and a text that another selection already gave is recorded once.
+  An item with no selections has no suffix. Fixture items are `fixture:<fixture id>#<n>`, the item's
+  position in the fixture.
+- **Paste corpus.** `fixtures/L3/paste.jsonl` (schema `l3-paste.v1`, sorted by `id`) holds pasted
+  item texts, `{"attribution","id","text"}`: the game's copied item text (`Item Class:`,
+  separators, `(augmented)` values, `Requires:` lines, rune, implicit and enchant suffixes, item
+  states), its advanced form with `{ … Modifier … }` headers, and saved texts with alternate
+  variants. Most are taken verbatim from PoB's own spec tests at the pin, each attributed to its
+  file and line (MIT, see `NOTICE`); the rest are written to cover what those leave thin. Each is
+  recorded as `paste:<id>`, read as the Items tab reads a paste (`CreateDisplayItemFromRaw`).
+- **`raw`** is the item's text as PoB saves it in a build (`BuildRaw`), with its base lines in
+  base-name order: PoB writes them in `pairs` order, which varies between runs. A pasted text is
+  recorded as it stands.
+- **`parsed`** is what `Item:ParseRaw` read from `raw`: base id and name, rarity, name, title, name
+  prefix and suffix, quality, item level, the item states (corrupted, mirrored, fractured, …),
+  socket and jewel socket counts, runes, league, limit, jewel radius label, class restriction,
+  crafted `prefixes` and `suffixes` (`{"fractured","modId","range"}`), and the variant, version,
+  base variant, alternate variant and variant group lists and selections. An alternate variant is
+  `null` unless the item enables it; `variantGroupSelections` maps group id to variant. A pasted
+  text PoB finds no base for has `parsed` null and no lines.
+- **`lines`** holds **only the lines the item's selections include** (`CheckModLineVariant`), in
+  section order: enchant, rune, class requirement, implicit, explicit. Each line has its `section`,
+  `line` text, `range`, `flags` (crafted, fractured, … and `bonded`), `tags`, its selection lists
+  `variants`, `versions`, `groups` and `bases` (`null` when the line has none), and PoB's mod parse:
+  `mods` without sources and `extra`. `mods` is `null` when PoB kept no mod list.
+- **`armourData`** and **`weaponData`** are PoB's computed armour values and first weapon slot
+  values, `null` when the base has none.
+
+Records match `l3-items.v1`:
+
+<!-- example: id=l3-items schema=l3-items.v1 owner=M2-27 -->
+```json
+{"armourData":null,"id":"unique:Kalandra's Touch, Ring","lines":[{"bases":null,"extra":null,"flags":[],"groups":null,"line":"Reflects opposite Ring","mods":[],"range":0.5,"section":"explicit","tags":[],"variants":null,"versions":null}],"parsed":{"base":"Metadata/Items/Rings/FourRingBase","baseList":null,"baseName":"Ring","classRestriction":null,"corrupted":false,"crafted":false,"desecrated":false,"doubleCorrupted":false,"fractured":false,"itemLevel":null,"itemSocketCount":0,"jewelRadiusLabel":null,"jewelSocketCount":0,"league":null,"limit":null,"mirrored":true,"mutated":false,"name":"Kalandra's Touch, Ring","namePrefix":"","nameSuffix":"","prefixes":[],"quality":null,"rarity":"UNIQUE","runes":[],"sanctified":false,"selectedBase":null,"selectedVersion":null,"suffixes":[],"title":"Kalandra's Touch","variant":null,"variantAlt":null,"variantAlt2":null,"variantAlt3":null,"variantAlt4":null,"variantAlt5":null,"variantGroupSelections":null,"variantList":null,"versionList":null},"raw":"Rarity: UNIQUE\nKalandra's Touch\nRing\nLevelReq: 0\nImplicits: 0\nReflects opposite Ring\nMirrored","weaponData":null}
+```
+
+The non-gating acceptance check of M2-28 reads each record's `raw` with `tc_item::parse` and
+compares the result field by field: `cargo xtask harness run gen_l3 L4 L3/paste.jsonl`, then
+`cargo xtask crosscheck run --kind l3-items` (native only). It loads the bases of the committed
+game data (`data/pob-<sha8>/`) and prints one line per source (records, exact records, the share
+of `parsed` fields and of all fields matched, the most missed fields and the first records that
+missed), then the shares of item, line and all fields. A record with `parsed` null matches when
+`tc_item::parse` rejects the text too. Line fields are compared by position, all but `mods` and
+`extra`, which M2-29 compares once mod lines go through a `ModSource`; numbers compare by value.
+
+The run holds the scores to the committed ratchet `tests/crosscheck/acceptance/l3-items.toml`:
+
+- **Item fields** must match on every record, field by field: a `parsed` field that misses even
+  one record fails the run, unless `[item_misses]` lists it as `"<source>/<field>" = <records>`,
+  and then it fails when more records miss it than listed.
+- **Line fields** fail the run when their share of matches drops below `lines.matched` of
+  `lines.fields`.
+- **Records** fail the run when a source has fewer than `[records]` lists.
+- **The ratchet itself** may only tighten: the run reads the file's copy at the merge base of
+  `HEAD` and `--base` (`origin/main` by default) and fails when this copy lists a miss that grew
+  or is new, a lower line share, or fewer records of a source. It skips this when the merge base
+  has no copy.
+
+A change that improves the scores lowers the listed misses and raises the line counts in the same
+change. `acceptance/` and `fixtures/L3/` are locked paths (§2), so a change to the ratchet or the
+paste corpus needs an inventory approval. The check needs the harness, so no workflow runs it yet
+(PLAN M2-28). The remaining divergences are listed in PLAN M2-28.
 
 ### 8.4 Synthetic L1 lines and parser ties
 

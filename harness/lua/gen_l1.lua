@@ -78,7 +78,7 @@ for line in next, parser.modcache do
 end
 
 -- Tree: re-run ProcessStats on every node and option, in id and option-key order.
--- Behaviour reference: Classes/PassiveTree.lua PassiveTreeClass:ProcessStats, ProcessNode @ 0ed218c5
+-- Behaviour reference: Classes/PassiveTree.lua PassiveTreeClass:ProcessStats, ProcessNode @ 868135ae
 local tree = latest.tree
 collect("tree", function()
 	for _, id in ipairs(sorted_keys(tree.nodes)) do
@@ -145,7 +145,7 @@ for _, id in ipairs(sorted_keys(data.gems)) do
 end
 
 -- Fixtures: each line as ConfigTab feeds it to the parser, blank lines left out.
--- Behaviour reference: Classes/ConfigTab.lua ConfigTabClass:BuildModList (custom modifiers) @ 0ed218c5
+-- Behaviour reference: Classes/ConfigTab.lua ConfigTabClass:BuildModList (custom modifiers) @ 868135ae
 local staged = assert(io.open(assert(staged_path, "usage: gen_l1.lua /in/L4.jsonl"), "rb"))
 local fixtures = 0
 for text in staged:lines() do

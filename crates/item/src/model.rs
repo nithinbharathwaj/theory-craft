@@ -176,6 +176,8 @@ pub struct ModLine {
     pub tags: Vec<Box<str>>,
     /// The selections the line is limited to.
     pub selection: LineSelection,
+    /// `{corruptedRange:…}`: where the line's corruption moved its rolls, if it says.
+    pub corrupted_range: Option<f64>,
     /// Whether the item's selections include the line.
     pub active: bool,
 }
@@ -219,6 +221,98 @@ pub struct Variants {
     pub selected_base: Option<u32>,
     /// The selected variant of each variant group, by group id.
     pub groups: BTreeMap<u32, u32>,
+}
+
+/// A catalyst, which raises the quality of the item's mods of one kind.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+#[non_exhaustive]
+pub enum Catalyst {
+    /// Flesh: life mods.
+    Flesh,
+    /// Neural: mana mods.
+    Neural,
+    /// Carapace: defence mods.
+    Carapace,
+    /// Uul-Netol's: physical mods.
+    UulNetol,
+    /// Xoph's: fire mods.
+    Xoph,
+    /// Tul's: cold mods.
+    Tul,
+    /// Esh's: lightning mods.
+    Esh,
+    /// Chayula's: chaos mods.
+    Chayula,
+    /// Reaver: attack mods.
+    Reaver,
+    /// Sibilant: caster mods.
+    Sibilant,
+    /// Skittering: speed mods.
+    Skittering,
+    /// Adaptive: attribute mods.
+    Adaptive,
+    /// Necrotic: minion mods.
+    Necrotic,
+}
+
+impl Catalyst {
+    /// Every catalyst, in PoB's order.
+    pub const ALL: [Self; 13] = [
+        Self::Flesh,
+        Self::Neural,
+        Self::Carapace,
+        Self::UulNetol,
+        Self::Xoph,
+        Self::Tul,
+        Self::Esh,
+        Self::Chayula,
+        Self::Reaver,
+        Self::Sibilant,
+        Self::Skittering,
+        Self::Adaptive,
+        Self::Necrotic,
+    ];
+
+    /// The catalyst's name, as a `Catalyst:` line gives it, such as `Uul-Netol's`.
+    #[must_use]
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::Flesh => "Flesh",
+            Self::Neural => "Neural",
+            Self::Carapace => "Carapace",
+            Self::UulNetol => "Uul-Netol's",
+            Self::Xoph => "Xoph's",
+            Self::Tul => "Tul's",
+            Self::Esh => "Esh's",
+            Self::Chayula => "Chayula's",
+            Self::Reaver => "Reaver",
+            Self::Sibilant => "Sibilant",
+            Self::Skittering => "Skittering",
+            Self::Adaptive => "Adaptive",
+            Self::Necrotic => "Necrotic",
+        }
+    }
+
+    /// The kind of mod it raises, as a `Quality (<kind> Modifiers):` line gives it, such as
+    /// `Life`.
+    #[must_use]
+    pub const fn kind(self) -> &'static str {
+        match self {
+            Self::Flesh => "Life",
+            Self::Neural => "Mana",
+            Self::Carapace => "Defence",
+            Self::UulNetol => "Physical",
+            Self::Xoph => "Fire",
+            Self::Tul => "Cold",
+            Self::Esh => "Lightning",
+            Self::Chayula => "Chaos",
+            Self::Reaver => "Attack",
+            Self::Sibilant => "Caster",
+            Self::Skittering => "Speed",
+            Self::Adaptive => "Attribute",
+            Self::Necrotic => "Minion",
+        }
+    }
 }
 
 /// Item-wide markers.
@@ -286,6 +380,10 @@ pub struct Item {
     pub jewel_radius_label: Option<Box<str>>,
     /// `Requires Class`.
     pub class_restriction: Option<Box<str>>,
+    /// The catalyst applied, from `Catalyst:` or `Quality (<kind> Modifiers):`.
+    pub catalyst: Option<Catalyst>,
+    /// The catalyst's quality, from `CatalystQuality:` or `Quality (<kind> Modifiers):`.
+    pub catalyst_quality: Option<f64>,
     /// The mod lines, by section in the order enchant, rune, class requirement, implicit,
     /// explicit, each in text order.
     pub lines: Vec<ModLine>,
