@@ -411,20 +411,41 @@ lists `const BINDINGS: &[Binding]`, built by `Binding::special("^…$", "3f2a…
 as in §3.1), so a pattern two lists share needs a binding per list. Closures the gem loop
 makes share one site, one digest and differ only by upvalue, so they bind as a **family**:
 `g.special_family("^{skillName} fires (%d+) additional arrows?", "…", handler)`, where each `{name}`
-is the ASCII-lowered string upvalue `name` of the entry, and the handler receives the upvalues.
-At `Rules::compile`, a function entry binds if exactly one key or one family instantiation equals
-its key; two matches are `Error::DuplicateBinding`; none leaves it **unbound**. A binding whose key
-is absent from the data is **stale**; one whose fingerprint differs from the data's is
-**changed** and answers `Ok(None)` until reviewed. The **fingerprint** of a function is the first
-16 hex digits of the sha256 over the canonical encoding (crosscheck §3.1) of `{ key,
-source_digest, upvalues }` of every record it reaches through function upvalues, itself included,
-one per line in key order (`ParserTables::functions` holds the `parser:` and `local:` records).
-Sites and lines stay out, so moving code changes nothing, while an edit to a shared helper
-(`local:mod` reaches 56 bindings at the pin) or to a captured closure or value marks every
-binding that reaches it changed; a reached record that is missing does too. `BindingReport` lists unbound, stale and changed
-keys; the committed-data test fails on any stale or changed key, so a pin bump that edits a
-handler's Lua is reviewed like a removed one. Sites (line numbers) never bind; they only assign
-sections (§7.5).
+is the ASCII-lowered string upvalue `name` of the entry, and the handler receives the upvalues
+as the family's instance. At `Rules::compile`, a function entry binds if exactly one key or one
+family instantiation equals its key; two matches are `Error::DuplicateBinding`; none leaves it
+**unbound**. A binding whose key is absent from the data is **stale**; one whose fingerprint
+differs from the data's is **changed** and answers `Ok(None)` until reviewed.
+
+The **fingerprint** of a function is the first 16 hex digits of the sha256 over the canonical
+encoding (crosscheck §3.1) of `{ key, source_digest, upvalues }` of every record it reaches
+through function upvalues, itself included, one per line in key order (`ParserTables::functions`
+holds the `parser:` and `local:` records). Sites and lines stay out, so moving code changes
+nothing, while an edit to a shared helper (`local:mod` reaches 56 bindings at the pin) or to a
+captured closure or value marks every binding that reaches it changed; a reached record that is
+missing does too. A **family fingerprint** hashes the same records with each `{name}` upvalue's
+value left out (its name stays): the key pattern with its `{name}` placeholders, the source
+digest, every upvalue name and the values of the other upvalues, so the instances differ only by
+what becomes their instance and one digest covers them all.
+
+The globals `ModFlag`, `KeywordFlag` and `SkillType` are not upvalues, so no record holds what a
+function reads from them. Every binding is written against one more fingerprint, `GLOBALS` in
+`handlers/mod.rs`: the first 16 hex digits of the sha256 of every constant of the three tables
+(`ParserTables::enums`, from `enums.json`), one `<table>.<name>=<value>` line each in name order.
+When it differs, every binding is changed, whichever constants its function reads. A
+committed-data test also asserts that `tc_core`'s `ModFlags` and `KeywordFlags` equal the dumped
+tables both ways, masks included, since handlers build flags from those constants.
+
+Covered: a function's own source, its upvalue values, every record it reaches through function
+upvalues, and the three enum tables. Not covered: other globals (`data`, whose fields the parser
+reads are dumped and typed in §3.2 and compared by the committed-data tests, and the Lua and PoB
+libraries: `string`, `math`, `table`, `tonumber`, `pairs`), and functions a body reaches other
+than through an upvalue (a global function such as `copyTable`); a pin bump that changes them is
+caught only by the L1 and oracle comparisons.
+
+`BindingReport` lists unbound, stale and changed keys; the committed-data test fails on any stale
+or changed key, so a pin bump that edits a handler's Lua is reviewed like a removed one. Sites
+(line numbers) never bind; they only assign sections (§7.5).
 
 ### 7.4 Groups, and how they work in parallel
 
