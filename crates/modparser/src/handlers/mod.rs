@@ -215,6 +215,20 @@ impl Binding {
         }
     }
 
+    /// A handler of the `preFlagList` function at `pattern`.
+    pub(crate) const fn pre_flag(
+        pattern: &'static str,
+        digest: &'static str,
+        handler: &'static dyn FragmentHandler,
+    ) -> Self {
+        Self {
+            list: "preFlagList",
+            pattern,
+            digest,
+            handler: Handler::Fragment(handler),
+        }
+    }
+
     /// The function key it binds to, `parser:<list>/<pattern>` with `~` and `/` escaped.
     fn key(&self) -> String {
         let pattern = self.pattern.replace('~', "~0").replace('/', "~1");
@@ -380,6 +394,7 @@ mod tests {
             Binding::special("^changed$", "fedcba9876543210", &nothing),
             Binding::special("^gone$", DIGEST, &nothing),
             Binding::mod_tag("^a/b~c$", DIGEST, &none),
+            Binding::pre_flag("^a/b~c$", DIGEST, &none),
         ]))
     }
 
@@ -407,14 +422,16 @@ mod tests {
             special.apply(&args, cx).unwrap().extra.as_deref(),
             Some("special")
         );
-        let tag = Entry::Function(HandlerRef {
-            key: "parser:modTagList/^a~1b~0c$".into(),
-            ..function()
-        });
-        let Bound::Handler(tag) = registry.fragment(&tag) else {
-            panic!("modTagList function unbound");
-        };
-        assert_eq!(tag.apply(&args, cx).unwrap(), Some(Fragment::default()));
+        for list in ["modTagList", "preFlagList"] {
+            let tag = Entry::Function(HandlerRef {
+                key: format!("parser:{list}/^a~1b~0c$").into(),
+                ..function()
+            });
+            let Bound::Handler(tag) = registry.fragment(&tag) else {
+                panic!("{list} function unbound");
+            };
+            assert_eq!(tag.apply(&args, cx).unwrap(), Some(Fragment::default()));
+        }
         let changed = registry.special(&entry("parser:specialModList/^changed$"));
         assert!(matches!(changed, Bound::Unanswered));
         let unbound = registry.special(&entry("parser:specialModList/^new$"));
