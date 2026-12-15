@@ -8,9 +8,11 @@
 // ActorCondition :773, global limits :1071) @ 0ed218c5
 
 mod scale;
+mod skill;
 
 use std::borrow::Cow;
 use std::cell::Cell;
+use std::slice;
 
 use tc_core::budget::{BudgetExceeded, Counter, RequestBudget};
 use tc_core::model::{
@@ -190,8 +192,7 @@ trait Rule {
 /// One tag's step of `EvalMod`: the value after it, or `None` when it drops the mod. A tag whose
 /// type no branch of `EvalMod`'s `elseif` chain names leaves the value as it is: a type PoB does
 /// not know, or a kind the model defers, none of which is a type in [`EVAL_MOD_TAG_TYPES`] (both
-/// pinned by a test). A tag whose fields do not fit its kind, or of a kind this crate does not
-/// evaluate yet (PLAN M2-06), is an error.
+/// pinned by a test). A tag whose fields do not fit its kind is an error.
 fn step<'m>(
     kind: &TagKind,
     scope: &Scope<'_>,
@@ -205,28 +206,36 @@ fn step<'m>(
         TagKind::PerStat(tag) => tag.apply(scope, value),
         TagKind::PercentStat(tag) => tag.apply(scope, value),
         TagKind::StatThreshold(tag) => tag.apply(scope, value),
+        TagKind::SkillType(tag) => tag.apply(scope, value),
+        TagKind::SkillName(tag) => tag.apply(scope, value),
+        TagKind::SkillId(tag) => tag.apply(scope, value),
+        TagKind::SkillPart(tag) => skill::SkillPart(tag).apply(scope, value),
+        TagKind::SlotName(tag) => skill::SlotName(tag).apply(scope, value),
+        TagKind::GemTag(tag) => skill::GemTag(tag).apply(scope, value),
+        TagKind::BaseFlag(tag) => tag.apply(scope, value),
+        TagKind::ModFlagOr(tag) => tag.apply(scope, value),
+        TagKind::KeywordFlagAnd(tag) => tag.apply(scope, value),
         TagKind::Limit(tag) => tag.apply(scope, value),
         TagKind::DistanceRamp(tag) => tag.apply(scope, value),
-        TagKind::SkillType(_)
-        | TagKind::SkillName(_)
-        | TagKind::SkillId(_)
-        | TagKind::SkillPart(_)
-        | TagKind::SlotName(_)
-        | TagKind::GemTag(_)
-        | TagKind::BaseFlag(_)
-        | TagKind::ModFlagOr(_)
-        | TagKind::KeywordFlagAnd(_)
-        | TagKind::MonsterTag(_)
-        | TagKind::SocketedIn(_)
-        | TagKind::ItemCondition(_) => Err(Error::UnknownTag {
-            problem: TagProblem::Deferred,
-        }),
+        TagKind::MonsterTag(_) | TagKind::SocketedIn(_) | TagKind::ItemCondition(_) => {
+            Err(Error::UnknownTag {
+                problem: TagProblem::Deferred,
+            })
+        }
         TagKind::Unknown(raw) => match raw.reason {
             Fallback::UnrecognisedType | Fallback::Deferred => Ok(Some(value)),
             Fallback::UnexpectedShape { .. } => Err(Error::UnknownTag {
                 problem: TagProblem::UnexpectedShape,
             }),
         },
+    }
+}
+
+/// The items of a one-or-list field, in PoB's order.
+fn items<T>(list: &OneOrList<T>) -> &[T] {
+    match list {
+        OneOrList::One(item) => slice::from_ref(item),
+        OneOrList::List(items) => items,
     }
 }
 
