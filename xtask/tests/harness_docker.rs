@@ -807,7 +807,7 @@ type Lines = std::collections::BTreeMap<String, Value>;
 /// answer with their function's result, and every other record was shown to be unchanged but for
 /// its `bindings` origin. A change of pin, fixtures, `forms` or `bindings` lines updates it.
 const GEN_L1_PARSE_SHA256: &str =
-    "b9a5842a8392eba9c2053b2d5cc7172a76dd9fa80af90c751175d1a76292d9c4";
+    "e3dc77a3ee2ce4d585594e6eff6d998a8d99ec8f8bf38782eb56fa135c28f1eb";
 
 fn gen_l1_records() -> Result<(Lines, Value)> {
     let dir = emitted("gen_l1", &["L4"], &["parse.jsonl", "summary.json"])?;
