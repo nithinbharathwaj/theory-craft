@@ -1,12 +1,15 @@
-//! Skill setup: gem resolution and level validation, the main socket group and the weapon set
-//! it implies.
+//! Skill setup: gem resolution and level validation, the groups that tree nodes grant, the main
+//! socket group and the weapon set it implies, checked against PoB's committed goldens.
 
 // Tests may unwrap and panic (docs/standards/rust.md); clippy does not see helpers as tests.
 #![allow(clippy::unwrap_used, clippy::panic, clippy::indexing_slicing)]
 
 mod common;
 
-use tc_build::Build;
+use std::fs;
+use std::path::Path;
+
+use tc_build::{Build, Limits};
 use tc_core::RequestBudget;
 use tc_core::budget::{BudgetLimits, Counter};
 use tc_engine::CalcError;
@@ -43,6 +46,111 @@ fn gem(attributes: &str) -> (GemInstance<'static>, Vec<&'static str>) {
         skills.groups()[0].gems[0].clone(),
         skills.unsupported().to_vec(),
     )
+}
+
+/// The committed L4 golden directory of fixture `id`.
+fn golden_dir(id: &str) -> std::path::PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join(format!("../../tests/crosscheck/golden/L4/{id}"))
+}
+
+/// The build of fixture `id`, with `edit` applied to its XML.
+fn fixture(id: &str, edit: impl FnOnce(String) -> String) -> Build {
+    let xml = edit(fs::read_to_string(golden_dir(id).join("build.xml")).unwrap());
+    Build::from_xml(
+        xml.as_bytes(),
+        &Limits::default(),
+        &mut RequestBudget::default(),
+    )
+    .unwrap()
+}
+
+/// A fixture whose tree grants Brinerot Conduit from node 635 at level 50.
+const GRANTS_BRINEROT: &str = "tree-variant-inferred-duelist-l50";
+
+/// A fixture whose tree grants Virtuous Barrier, a skill only the tree grants, from node 11641
+/// at level 50.
+const GRANTS_BARRIER: &str = "tree-variant-option-stats-mercenary-l50";
+
+/// Fixture `id` with `skills` as its active skill set and `mainSocketGroup` `main`.
+fn with_skills(id: &str, skills: &str, main: &str) -> Build {
+    fixture(id, |xml| {
+        let start = xml.find("<Skills").unwrap();
+        let end = xml.find("</Skills>").map_or_else(
+            || start + xml[start..].find("/>").unwrap() + 2,
+            |end| end + "</Skills>".len(),
+        );
+        let skills =
+            format!(r#"<Skills activeSkillSet="1"><SkillSet id="1">{skills}</SkillSet></Skills>"#);
+        let xml = format!("{}{skills}{}", &xml[..start], &xml[end..]);
+        let main = format!(r#"mainSocketGroup="{main}""#);
+        xml.replacen(r#"mainSocketGroup="1""#, &main, 1)
+    })
+}
+
+/// `GRANTS_BRINEROT` with `skills` and `mainSocketGroup` `main`.
+fn brinerot_with(skills: &str, main: &str) -> Build {
+    with_skills(GRANTS_BRINEROT, skills, main)
+}
+
+/// The level the tree grants `skill_id` at to a level-50 character: the highest up to its
+/// gem's natural maximum whose requirement is met.
+fn granted_level(skill_id: &str) -> u32 {
+    let skill = DATA.skill(skill_id).unwrap().unwrap();
+    let gems = DATA.gems().iter();
+    let max = gems
+        .filter(|gem| &*gem.granted_effect == skill_id)
+        .map(|gem| gem.natural_max_level);
+    (1..=max.max().unwrap())
+        .rev()
+        .find(|&n| skill.levels.get(n).unwrap().level_requirement.unwrap() <= 50.0)
+        .unwrap()
+}
+
+/// The skill ids of each group's gems.
+fn group_skills(setup: &Setup<'_>) -> Vec<Vec<String>> {
+    let groups = setup.skills().groups().iter();
+    groups
+        .map(|group| {
+            let gems = group.gems.iter();
+            gems.map(|gem| gem.skill_id.as_deref().unwrap_or("-").to_owned())
+                .collect()
+        })
+        .collect()
+}
+
+#[test]
+fn skill_setup_main_group_matches_every_golden_main_skill() {
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/crosscheck/golden/L4");
+    let mut checked = 0;
+    for entry in fs::read_dir(dir).unwrap() {
+        let path = entry.unwrap().path();
+        let id = path.file_name().unwrap().to_str().unwrap().to_owned();
+        let golden: serde_json::Value =
+            serde_json::from_slice(&fs::read(path.join("golden.json")).unwrap()).unwrap();
+        let main = &golden["main_skill"];
+        let skill_id = main["skill_id"].as_str().unwrap();
+        let build = fixture(&id, |xml| xml);
+        let setup = setup(&build);
+        let skills = setup.skills();
+        if skill_id == "MeleeUnarmedPlayer" {
+            assert!(skills.main_group().is_none(), "{id}");
+        } else {
+            assert_eq!(
+                skills.main_socket_group(),
+                main["group"].as_f64().unwrap(),
+                "{id}"
+            );
+            let group = skills.main_group().unwrap();
+            let gems = group.gems.iter();
+            let found = gems.filter_map(|gem| gem.skill.as_ref());
+            assert!(
+                found.into_iter().any(|skill| &*skill.id == skill_id),
+                "{id}"
+            );
+        }
+        checked += 1;
+    }
+    assert!(checked >= 100, "{checked} goldens");
 }
 
 #[test]
@@ -153,6 +261,69 @@ fn skill_setup_items_are_reported_unsupported() {
 }
 
 #[test]
+fn skill_setup_tree_node_grants_a_group_at_the_character_level() {
+    let build = brinerot_with("", "1");
+    let setup = setup(&build);
+    let skills = setup.skills();
+    assert_eq!(group_skills(&setup), [["BrinerotConduitPlayer"]]);
+    let group = &skills.groups()[0];
+    assert_eq!(group.source.as_deref(), Some("Tree:635"));
+    assert_eq!(
+        group.gems[0].level,
+        f64::from(granted_level("BrinerotConduitPlayer"))
+    );
+    assert!(group.gems[0].from_tree && group.gems[0].skill.is_some());
+    assert_eq!(skills.main_socket_group(), 1.0);
+}
+
+#[test]
+fn skill_setup_granted_group_updates_its_saved_group_and_keeps_its_supports() {
+    let saved = r#"<Skill source="Tree:635" label="kept"><Gem skillId="BrinerotConduitPlayer" level="1"/>
+        <Gem skillId="FireballPlayer" level="2"/></Skill>"#;
+    let setup = setup(&brinerot_with(saved, "1"));
+    assert_eq!(
+        group_skills(&setup),
+        [["BrinerotConduitPlayer", "FireballPlayer"]]
+    );
+    assert!(setup.skills().groups()[0].gems[0].level > 1.0);
+}
+
+#[test]
+fn skill_setup_drops_a_sourced_group_no_grant_matches() {
+    let saved = r#"<Skill source="Tree:1"><Gem skillId="ArcPlayer"/></Skill>
+        <Skill><Gem skillId="FireballPlayer"/></Skill>"#;
+    let setup = setup(&brinerot_with(saved, "2"));
+    assert_eq!(
+        group_skills(&setup),
+        [vec!["FireballPlayer"], vec!["BrinerotConduitPlayer"]]
+    );
+    assert_eq!(setup.skills().main_socket_group(), 1.0);
+}
+
+#[test]
+fn skill_setup_keeps_the_saved_main_when_the_main_group_is_dropped() {
+    let saved = r#"<Skill><Gem skillId="FireballPlayer"/></Skill>
+        <Skill source="Tree:1"><Gem skillId="ArcPlayer"/></Skill>"#;
+    let setup = setup(&brinerot_with(saved, "2"));
+    assert_eq!(setup.skills().main_socket_group(), 2.0);
+    assert_eq!(
+        group_skills(&setup),
+        [vec!["FireballPlayer"], vec!["BrinerotConduitPlayer"]]
+    );
+}
+
+#[test]
+fn skill_setup_granted_group_restores_its_removed_group() {
+    let removed = r#"<Skill removed="true" removedSource="Tree:635" removedSkillId="BrinerotConduitPlayer"
+        label="cached"><Gem skillId="FireballPlayer" level="4"/></Skill>"#;
+    let setup = setup(&brinerot_with(removed, "1"));
+    assert_eq!(
+        group_skills(&setup),
+        [["BrinerotConduitPlayer", "FireballPlayer"]]
+    );
+}
+
+#[test]
 fn skill_setup_charges_the_budget_for_groups_and_gems() {
     let build = witch(r#"<Skill><Gem skillId="FireballPlayer"/></Skill>"#, "1", "");
     let mut used = RequestBudget::default();
@@ -161,4 +332,39 @@ fn skill_setup_charges_the_budget_for_groups_and_gems() {
     let limits = BudgetLimits::default().with(Counter::Iterations, limit);
     let err = resolve(&build, &DATA, &mut RequestBudget::new(limits)).unwrap_err();
     assert!(matches!(err, CalcError::BudgetExceeded(_)), "{err:?}");
+}
+
+#[test]
+fn skill_setup_granted_group_merges_into_the_players_own_group_of_a_tree_skill() {
+    let level = granted_level("VirtuousBarrierPlayer");
+    let saved = format!(
+        r#"<Skill><Gem skillId="VirtuousBarrierPlayer" level="{level}"/><Gem skillId="ArcPlayer"/></Skill>
+        <Skill source="Tree:11641"><Gem skillId="VirtuousBarrierPlayer"/><Gem skillId="ArcPlayer"/>
+        <Gem skillId="FireballPlayer"/></Skill>"#
+    );
+    let setup = setup(&with_skills(GRANTS_BARRIER, &saved, "2"));
+    assert_eq!(
+        group_skills(&setup),
+        [["VirtuousBarrierPlayer", "ArcPlayer", "FireballPlayer"]]
+    );
+    let skills = setup.skills();
+    assert_eq!(skills.groups()[0].source.as_deref(), Some("Tree:11641"));
+    assert_eq!(skills.main_socket_group(), 1.0);
+}
+
+#[test]
+fn skill_setup_granted_group_takes_no_player_group_at_another_level_or_of_a_gem_skill() {
+    let barrier = r#"<Skill><Gem skillId="VirtuousBarrierPlayer" level="1"/></Skill>"#;
+    let setup_barrier = setup(&with_skills(GRANTS_BARRIER, barrier, "1"));
+    let level = granted_level("BrinerotConduitPlayer");
+    let brinerot =
+        format!(r#"<Skill><Gem skillId="BrinerotConduitPlayer" level="{level}"/></Skill>"#);
+    let setup_brinerot = setup(&brinerot_with(&brinerot, "1"));
+    for (setup, skill) in [
+        (setup_barrier, "VirtuousBarrierPlayer"),
+        (setup_brinerot, "BrinerotConduitPlayer"),
+    ] {
+        assert_eq!(group_skills(&setup), [[skill], [skill]]);
+        assert_eq!(setup.skills().groups()[0].source, None);
+    }
 }

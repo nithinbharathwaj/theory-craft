@@ -240,7 +240,14 @@ pub fn resolve<'d>(
         .filter_map(|id| by_id.get(id).copied())
         .collect();
     let items = build.items.as_ref();
-    let skills = resolve_skills(build, data, weapon_set(items), items.is_some(), budget)?;
+    let skills = resolve_skills(
+        build,
+        data,
+        &allocated,
+        weapon_set(items),
+        items.is_some(),
+        budget,
+    )?;
     Ok(Setup {
         class,
         ascendancy,

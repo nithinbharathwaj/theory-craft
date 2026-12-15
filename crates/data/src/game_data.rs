@@ -263,6 +263,17 @@ impl GameData {
             .map_err(in_skills)
     }
 
+    /// The length in bytes of the record of the skill with id `id`, if there is one: a measure
+    /// of what [`skill`](Self::skill) allocates to read it.
+    #[must_use]
+    pub fn skill_record_len(&self, id: &str) -> Option<usize> {
+        let index = self
+            .skills
+            .binary_search_by(|skill| (*skill.id).cmp(id))
+            .ok()?;
+        self.skills.get(index).map(|skill| skill.line.len())
+    }
+
     /// The gem with id `id`.
     #[must_use]
     pub fn gem(&self, id: &str) -> Option<&Gem> {
