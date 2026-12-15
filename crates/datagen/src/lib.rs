@@ -20,7 +20,9 @@
 //! - every function marker of the data dump becomes one record `{key, site}` of the functions
 //!   file, and every one of the parser dump the dump's record, ascending by key, and no key may
 //!   repeat (ADR-0002 §4);
-//! - the result must load with [`tc_data::GameData::load`], whose counts must equal the dump's.
+//! - the result must load with [`tc_data::GameData::load`], whose counts must equal the dump's,
+//!   and the static value of every parser table entry must decode into its table's type
+//!   ([`tc_data::check_parser_patterns`]).
 
 #![forbid(unsafe_code)]
 
@@ -138,12 +140,8 @@ pub fn generate(
             counts: parser.counts,
             files: parser_entries,
         },
-    }
-    .to_json();
-    GameData::load(manifest.as_bytes(), |path| {
-        files.get(path).map(Vec::as_slice)
-    })
-    .map_err(Error::Load)?;
+    };
+    let manifest = loaded(&manifest, &files)?;
     files.insert(MANIFEST.to_owned(), manifest.into_bytes());
     Ok(DataDir {
         name,
@@ -151,6 +149,16 @@ pub fn generate(
         mods,
         oracle_lines,
     })
+}
+
+/// The JSON of `manifest`, after the data it lists in `files` loads with
+/// [`GameData::load`] and the static values of the parser's tables decode.
+fn loaded(manifest: &Manifest, files: &BTreeMap<String, Vec<u8>>) -> Result<String, Error> {
+    let json = manifest.to_json();
+    let file = |path: &str| files.get(path).map(Vec::as_slice);
+    GameData::load(json.as_bytes(), file).map_err(Error::Load)?;
+    tc_data::check_parser_patterns(manifest, file).map_err(Error::Load)?;
+    Ok(json)
 }
 
 /// The lines of each data file of the data dump.
@@ -763,6 +771,19 @@ mod tests {
                 "{to}: {err:?}"
             );
         }
+        let err = edited_parser("patterns.jsonl", r#""Other""#, "1").unwrap_err();
+        assert!(
+            matches!(
+                &err,
+                Error::Load(tc_data::Error::Record {
+                    file: FileName::ParserPatterns,
+                    record: 2,
+                    problem: tc_data::RecordProblem::WrongType,
+                    ..
+                })
+            ),
+            "{err:?}"
+        );
         let err = edited_parser("patterns.jsonl", r#":"INC""#, r#": "INC""#).unwrap_err();
         assert!(
             matches!(&err, Error::NotCanonical { path, line: 1 } if path == AT_PATTERNS),

@@ -1,7 +1,7 @@
 //! Reading typed values out of a canon record, keeping the typed path of any problem.
 
 use tc_core::canon::{CanonKey, CanonValue, IntKey, TypedPath};
-use tc_core::model::Modifier;
+use tc_core::model::{Modifier, Tag};
 
 use crate::error::RecordProblem;
 
@@ -98,6 +98,28 @@ impl<'a> At<'a> {
             }
             _ => self.fail(RecordProblem::WrongType),
         }
+    }
+
+    /// Flag bits: an integer in `[0, 2^53]`, the integers a Lua number holds exactly.
+    pub(crate) fn bits(&self) -> Result<u64, Problem> {
+        const MAX: f64 = 9_007_199_254_740_992.0;
+        match self.value {
+            CanonValue::Number(n) if n.fract() == 0.0 && n.is_sign_positive() && *n <= MAX =>
+            {
+                #[expect(
+                    clippy::cast_possible_truncation,
+                    clippy::cast_sign_loss,
+                    reason = "n is an integer in [0, 2^53], checked above, so the cast is exact"
+                )]
+                Ok(*n as u64)
+            }
+            _ => self.fail(RecordProblem::WrongType),
+        }
+    }
+
+    /// A mod tag table.
+    pub(crate) fn tag(&self) -> Result<Tag, Problem> {
+        Tag::try_from(self.value).or_else(|err| self.fail(RecordProblem::Mod(err)))
     }
 
     /// The items of a sequence, in order; the empty table is the empty sequence.

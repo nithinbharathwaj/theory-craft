@@ -40,5 +40,5 @@ pub use node::{
     EffectId, NODE_MOD_PATHS, Node, NodeId, NodeKind, NodeOption, NodeOptions, VariantRequirement,
 };
 pub use oracle::{OracleModSource, UnsupportedLine};
-pub use parser::PatternList;
+pub use parser::{Fragment, Misc, PatternList, TagSpec, check_parser_patterns};
 pub use skill::{EmbeddedFunction, Gem, Skill, StatMapEntry};
