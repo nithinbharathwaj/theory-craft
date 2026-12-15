@@ -19,6 +19,13 @@
 --     `pairs` walks it in index order. Other keys are copied in sorted order.
 --   l0.f64(x) -> typed
 --     {t = "f64", v = <16 lowercase hex digits of the bits>, class = finite|zero|inf|nan}.
+--
+-- An actor's `items` become its `itemList` and its `monsterTags` its `minionData.monsterTags`. An
+-- item, and a cfg's `item`, answers `FindModifierSubstring(text, slot)` true exactly when its
+-- `search` list holds "<text>@<slot>": the Item class's own search is tc-item's to match, not the
+-- ModDB's. The record's `gems` holds the game id `calcLib.getGameIdFromGemName(name, true)` gives
+-- for each skill name of its cfgs and transfigured SkillName tags, by lower-case name, where there
+-- is one; only a case with such a tag has it.
 
 local ffi = require("ffi")
 
@@ -198,6 +205,23 @@ end
 
 -- World ------------------------------------------------------------------------------------------
 
+-- Spec: crosscheck.md §8.2 (items). The fake behind Item:FindModifierSubstring.
+local Item = {}
+Item.__index = Item
+
+function Item:FindModifierSubstring(text, slot)
+	for _, key in ipairs(self.search or {}) do
+		if key == text .. "@" .. slot then
+			return true
+		end
+	end
+	return false
+end
+
+local function as_item(spec)
+	return spec and setmetatable(spec, Item)
+end
+
 local function sorted_keys(t)
 	local keys = {}
 	for k in pairs(t) do
@@ -212,7 +236,17 @@ end
 local function build_world(case)
 	local actors, dbs = {}, {}
 	for _, name in ipairs(sorted_keys(case.actors)) do
+		local spec = case.actors[name]
 		actors[name] = { output = {} }
+		if spec.items then
+			actors[name].itemList = {}
+			for _, slot in ipairs(sorted_keys(spec.items)) do
+				actors[name].itemList[slot] = as_item(l0.clone(spec.items[slot]))
+			end
+		end
+		if spec.monsterTags then
+			actors[name].minionData = { monsterTags = l0.clone(spec.monsterTags) }
+		end
 	end
 	for _, name in ipairs(sorted_keys(case.actors)) do
 		for _, link in ipairs(sorted_keys(case.actors[name].links or {})) do
@@ -359,15 +393,61 @@ local function apply(op, actors, dbs)
 		if op.actor_lookup then
 			db = lookup(db, op.actor_lookup)
 		end
-		return assert(QUERIES[op.fn], "unknown query")(db, op, op.cfg and l0.clone(op.cfg))
+		local cfg = op.cfg and l0.clone(op.cfg)
+		if cfg then
+			cfg.item = as_item(cfg.item)
+		end
+		return assert(QUERIES[op.fn], "unknown query")(db, op, cfg)
 	end
 	return assert(MUTATIONS[op.op], "unknown op")(db, op, dbs)
+end
+
+-- Every skill name a cfg or an includeTransfigured SkillName tag of `case` names, nested mods
+-- included; nil without such a tag.
+local function skill_names(case)
+	local names, transfigured = {}, false
+	local function from_mod(mod)
+		for _, tag in ipairs(mod) do
+			if tag.type == "SkillName" and tag.includeTransfigured then
+				transfigured = true
+				for _, name in ipairs(tag.skillNameList or { tag.skillName }) do
+					names[#names + 1] = name
+				end
+			end
+		end
+		if type(mod.value) == "table" and type(mod.value.mod) == "table" then
+			from_mod(mod.value.mod)
+		end
+	end
+	for _, op in ipairs(case.ops) do
+		for _, mod in ipairs(op.mods or { op.mod }) do
+			from_mod(mod)
+		end
+		names[#names + 1] = op.cfg and op.cfg.skillName
+		names[#names + 1] = op.cfg and op.cfg.summonSkillName
+	end
+	return transfigured and names or nil
+end
+
+-- Spec: crosscheck.md §8.2 (gems). Nil when no name has a game id.
+-- Behaviour reference: Modules/CalcTools.lua calcLib.getGameIdFromGemName @ 868135ae
+local function gem_ids(case)
+	local ids
+	for _, name in pairs(skill_names(case) or {}) do
+		local id = calcLib.getGameIdFromGemName(name, true)
+		if id then
+			ids = ids or {}
+			ids[name:lower()] = id
+		end
+	end
+	return ids
 end
 
 local function run(case)
 	local actors, dbs = build_world(case)
 	local record = l0.clone(case)
 	record.subset = l0.subset(case)
+	record.gems = gem_ids(case)
 	for i, op in ipairs(case.ops) do
 		local result = apply(op, actors, dbs)
 		if result ~= nil then
