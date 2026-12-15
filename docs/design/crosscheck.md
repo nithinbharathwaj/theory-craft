@@ -803,7 +803,13 @@ does, then recalculates it once more under the trace: `wipeGlobalCache()` and on
     silent empty value. The point belongs to the innermost traced call and takes its actor,
     skill and pass; it must run inside a call with an actor. Optional `hand` names a listed
     local holding `calcs.offence`'s pass: `Main Hand` and `Off Hand` give the instance's hand,
-    `Skill` (a skill with no weapon) none, and anything else fails the trace. Introduced in
+    `Skill` (a skill with no weapon) none, and anything else fails the trace. LuaJIT's compiled
+    code does not call the hook, so while a line point is enabled the trace turns the JIT off
+    and flushes the code compiled before it. A point must be on a one-line statement that is no
+    loop header (`for`, `while`, `repeat`, `until`) and defines no function, which `trace.new`
+    checks against the pinned source and refuses otherwise: LuaJIT reports such lines more than
+    once per run of the statement. The trace fails if no function of a point's file ran, or if a
+    function holding the point's line ran and the hook never took the line. Introduced in
     M3-01.
 
 <!-- example: id=capture-points schema=capture-points.v1 owner=M0-13 -->

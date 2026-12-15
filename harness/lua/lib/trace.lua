@@ -20,7 +20,13 @@
 --     The sha256 of lines line-2..line+2 of the file at `path`, each with its line feed; nil if
 --     the file cannot be read or has fewer lines.
 --   session:check_complete()
---     Raises an error unless replaying the recorded writes rebuilds every traced output exactly.
+--     Raises an error unless replaying the recorded writes rebuilds every traced output exactly,
+--     or if an enabled line point's file never ran a function, or a function holding its line ran
+--     without the hook taking the line.
+--   trace.statement_problem(text, line) -> string or nil
+--     Why a line point at `line` of the source `text` would not be taken once per pass: a loop
+--     header, a function defined on the line, or a statement spanning lines. trace.new refuses
+--     such points.
 --   trace.check_valid(traced, untraced)
 --     Raises an error unless the two encodings of a run's outputs are equal byte for byte.
 --   session:encode(input, points_sha256) -> string
@@ -42,6 +48,8 @@
 --     checks below catch it if it ever does.
 --   - The shadows never hold a proxy, so after uninstall the outputs are PoB's plain tables. A
 --     proxy that PoB stored elsewhere (cfg.skillStats) keeps passing reads and writes through.
+--   - With a line point, install turns the JIT off and flushes the compiled code until uninstall:
+--     compiled code does not call the hook.
 --   - A line point is a debug.sethook line hook, taken before its line runs, inside the innermost
 --     traced call, whose actor, skill and pass it takes. Its listed locals are read with
 --     debug.getlocal, and a missing one fails the trace. `hand` names the local holding the
@@ -473,22 +481,61 @@ function Session:capture_line(points, level)
 			end
 			hand = hand or nil
 		end
+		point.hits = point.hits + 1
 		local capture = self:capture_actor(point, frame, frame.env, frame.actor, hand)
 		-- Kept for the state captures of trace v2 (§7.4); trace.v1 does not encode them.
 		capture.locals = locals
 	end
 end
 
+-- The hook of an install with line points. Line events take the points of their line; call
+-- events note which line points' files ran, and which points' functions were called, for
+-- check_lines.
 function Session:line_hook()
-	local by_line, session = self.line_points, self
-	return function(_, line)
-		local at = by_line[line]
-		if at == nil then
-			return
+	local by_line, by_file, session = self.line_points, self.lines_by_file, self
+	local files = {}
+	return function(event, line)
+		if event == "line" then
+			local at = by_line[line]
+			if at == nil then
+				return
+			end
+			local points = at[source_file(getinfo(2, "S").source)]
+			if points then
+				session:capture_line(points, 2)
+			end
+		elseif event ~= "return" then
+			local info = getinfo(2, "S")
+			local file = files[info.source]
+			if file == nil then
+				file = source_file(info.source)
+				files[info.source] = file
+			end
+			local points = by_file[file]
+			if points then
+				session.files_run[file] = true
+				for _, point in ipairs(points) do
+					if info.linedefined <= point.line and point.line <= info.lastlinedefined then
+						point.reached = true
+					end
+				end
+			end
 		end
-		local points = at[source_file(getinfo(2, "S").source)]
-		if points then
-			session:capture_line(points, 2)
+	end
+end
+
+-- Raises an error for an enabled line point whose file never ran a function, or whose function
+-- ran without its line being hooked: a line hook can miss lines (compiled code, a wrong file),
+-- and a missing capture must not pass silently.
+function Session:check_lines()
+	for file, points in pairs(self.lines_by_file) do
+		for _, point in ipairs(points) do
+			if not self.files_run[file] then
+				error(format("trace: line point %s: no function of %s ran", point.id, file))
+			elseif point.reached and point.hits == 0 then
+				error(format("trace: line point %s: a function holding %s:%d ran, but the line hook never "
+					.. "reached that line", point.id, file, point.line))
+			end
 		end
 	end
 end
@@ -572,6 +619,118 @@ function trace.fingerprint(path, line)
 	return sha2.sha256(concat(parts))
 end
 
+-- One source line without its strings and comment, strings kept as empty quotes; nil when the
+-- line opens a long bracket, which this does not read.
+local function code_of(text)
+	local out, i, n = {}, 1, #text
+	while i <= n do
+		local c = text:sub(i, i)
+		if text:find("^%[=*%[", i) or text:find("^%-%-%[=*%[", i) then
+			return nil
+		elseif c == "-" and text:sub(i + 1, i + 1) == "-" then
+			break
+		elseif c == '"' or c == "'" then
+			local j = i + 1
+			while j <= n and text:sub(j, j) ~= c do
+				j = j + (text:sub(j, j) == "\\" and 2 or 1)
+			end
+			out[#out + 1] = c .. c
+			i = j + 1
+		else
+			out[#out + 1] = c
+			i = i + 1
+		end
+	end
+	return concat(out)
+end
+
+-- Whether code ends in a way that continues the statement on the next line.
+local function continues(code)
+	return code:match("[,%(%{%[=<>~%+%-%*/%%%^%.]%s*$") ~= nil
+		or code:match("%f[%w_]and%s*$") ~= nil or code:match("%f[%w_]or%s*$") ~= nil
+		or code:match("%f[%w_]not%s*$") ~= nil
+end
+
+-- Whether code begins by continuing the statement of the line before.
+local function continued(code)
+	return code:match("^%s*[%)%}%]%.,=<>~%+%*/%%%^]") ~= nil
+		or code:match("^%s*and%f[^%w_]") ~= nil or code:match("^%s*or%f[^%w_]") ~= nil
+		or code:match("^%s*then%f[^%w_]") ~= nil or code:match("^%s*do%f[^%w_]") ~= nil
+end
+
+-- The bracket depth after `code`, from `depth` before it. A function body starts at depth 0,
+-- even inside a call's brackets, and the depth outside comes back at its `end`; `blocks` is the
+-- stack of open blocks, each with the depth to restore or false.
+local function scan_depth(code, depth, blocks)
+	local i, n = 1, #code
+	while i <= n do
+		local word = code:match("^[%a_][%w_]*", i)
+		if word then
+			if word == "function" then
+				blocks[#blocks + 1] = depth
+				depth = 0
+			elseif word == "if" or word == "do" or word == "repeat" then
+				blocks[#blocks + 1] = false
+			elseif (word == "end" or word == "until") and #blocks > 0 then
+				local outside = table.remove(blocks)
+				if outside then
+					depth = outside
+				end
+			end
+			i = i + #word
+		else
+			local c = code:sub(i, i)
+			if c == "(" or c == "{" or c == "[" then
+				depth = depth + 1
+			elseif c == ")" or c == "}" or c == "]" then
+				depth = depth - 1
+			end
+			i = i + 1
+		end
+	end
+	return depth
+end
+
+-- Why the hook cannot take line `line` of `text` once per pass, or nil if it can. LuaJIT reports
+-- a statement spanning lines again on its first line when the call runs, a loop header once per
+-- iteration and once more at the end, and every line of a function defined on the line; so a
+-- point must be on a one-line statement that is no loop header and defines no function.
+function trace.statement_problem(text, line)
+	local depth, previous, codes, n, blocks = 0, "", {}, 0, {}
+	for raw in (text .. "\n"):gmatch("([^\n]*)\n") do
+		n = n + 1
+		local code = code_of(raw)
+		if code == nil then
+			return "a long bracket opens on or before it"
+		end
+		codes[n] = { code = code, depth = depth, after = previous }
+		depth = scan_depth(code, depth, blocks)
+		if code:match("%S") then
+			previous = code
+		end
+		if n > line then
+			break
+		end
+	end
+	local here, next_line = codes[line], codes[line + 1]
+	if here == nil then
+		return "the file has no such line"
+	end
+	local code = here.code
+	if code:match("%f[%w_]for%f[^%w_]") or code:match("%f[%w_]while%f[^%w_]")
+		or code:match("%f[%w_]repeat%f[^%w_]") or code:match("%f[%w_]until%f[^%w_]") then
+		return "it holds a loop header"
+	elseif code:match("%f[%w_]function%f[^%w_]") then
+		return "it defines a function"
+	elseif here.depth ~= 0 or continues(here.after) or continued(code) then
+		return "it continues a statement of an earlier line"
+	elseif (next_line and next_line.depth ~= 0) or continues(code)
+		or (next_line and continued(next_line.code)) then
+		return "its statement continues on the next line"
+	end
+	return nil
+end
+
 -- Checks a point's common fields and that it captures `output` only.
 local function check_point(point, id)
 	if point.when ~= "entry" and point.when ~= "exit" then
@@ -611,12 +770,20 @@ local function line_point(point, id)
 			point.file, point.line, actual))
 		return nil
 	end
-	return { id = id, file = point.file, line = point.line, locals = locals, hand = point.hand }
+	local f = assert(io.open(point.file, "rb"))
+	local problem = trace.statement_problem(f:read("*a"), point.line)
+	f:close()
+	if problem then
+		error(format("trace: line point %s cannot be taken once per pass at %s:%d: %s", id, point.file,
+			point.line, problem))
+	end
+	return { id = id, file = point.file, line = point.line, locals = locals, hand = point.hand, hits = 0 }
 end
 
 function trace.new(calcs, points)
 	local self = setmetatable({
-		calcs = calcs, points_at = {}, line_points = {}, has_lines = false, disabled = {},
+		calcs = calcs, points_at = {}, line_points = {}, lines_by_file = {}, files_run = {},
+		has_lines = false, disabled = {},
 		originals = {}, wrappers = {}, open_values = {},
 		proxy_of = setmetatable({}, { __mode = "k" }), all_proxies = {}, roots = {},
 		actor_slot = {}, actors = {}, env_seen = {}, envs = {},
@@ -649,6 +816,8 @@ function trace.new(calcs, points)
 				self.line_points[line.line] = at
 				at[line.file] = at[line.file] or {}
 				table.insert(at[line.file], line)
+				self.lines_by_file[line.file] = self.lines_by_file[line.file] or {}
+				table.insert(self.lines_by_file[line.file], line)
 				self.has_lines = true
 			else
 				self.disabled[#self.disabled + 1] = id
@@ -678,7 +847,12 @@ function Session:install()
 		if debug.gethook() ~= nil then
 			error("trace: another debug hook is set")
 		end
-		debug.sethook(self:line_hook(), "l")
+		-- LuaJIT runs compiled traces without calling the hook, so the line points need the
+		-- interpreter: drop the compiled code and compile no more until uninstall.
+		self.jit_was_on = jit.status()
+		jit.off()
+		jit.flush()
+		debug.sethook(self:line_hook(), "cl")
 	end
 	self.recording = true
 end
@@ -698,6 +872,9 @@ function Session:uninstall()
 	self.recording = false
 	if self.has_lines then
 		debug.sethook()
+		if self.jit_was_on then
+			jit.on()
+		end
 	end
 	self:close_segment()
 	for _, spec in ipairs(trace.ENTRY_POINTS) do
@@ -772,6 +949,7 @@ end
 
 function Session:check_complete()
 	assert(not self.recording, "trace: check_complete before uninstall")
+	self:check_lines()
 	for _, write in ipairs(self.writes) do
 		if write.call_seq == nil or write.writer == nil then
 			error(format("trace: the write of %s %s is not attributed", write.actor, write.path))
