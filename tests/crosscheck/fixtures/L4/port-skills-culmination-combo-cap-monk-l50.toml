@@ -1,0 +1,24 @@
+# Port: Quarterstaff Strike with Culmination I at 50 Combo, past its cap of 10 stacks; the
+# test's second step. Control: empty-monk-l50.
+schema = "fixture-l4.v1"
+id = "port-skills-culmination-combo-cap-monk-l50"
+description = "Level 50 Monk with Quarterstaff Strike and Culmination I at 50 Combo"
+mechanics = ["offence.hit_damage"]
+attribution = "Path of Building Community (PoE2), MIT licence: spec/System/TestSkills_spec.lua, \"Culmination I caps combo damage at 10 stacks\", at 868135ae"
+character = { class = "Monk", ascendancy = "", level = 50 }
+tree = { nodes = [] }
+config = { custom_mods = "", input = { multiplierCombo = 50 } }
+
+[[items]]
+raw = """
+New Item
+Razor Quarterstaff
+Quality: 0
+"""
+
+[[skills]]
+paste = """
+skillId:MeleeQuarterstaffPlayer Quarterstaff Strike 20/0  1
+Culmination I 20/0  1
+"""
+main = true
