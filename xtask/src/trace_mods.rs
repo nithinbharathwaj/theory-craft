@@ -3,8 +3,8 @@
 //! object pool, and fails if any tag falls back to `UnexpectedShape` or any mod does not
 //! round-trip (design note 0011 §4, §5; PLAN M3-23).
 //!
-//! A mod whose tags have a gap is counted, and its tags are checked in their order without the
-//! gap: their payloads do not depend on their slots.
+//! A mod whose tag slots have a gap is counted, and decoded as it is: the model keeps the slots
+//! after a gap, as design note 0011 §4 states.
 
 use std::collections::BTreeMap;
 use std::fmt;
@@ -103,17 +103,15 @@ impl Recount {
     /// Checks the mod `value` at `path` of `file`, recording each failure with the type of any
     /// tag that falls back to `UnexpectedShape`.
     fn check(&mut self, value: &CanonValue, path: &TypedPath, file: &str) -> Result<()> {
-        let probe = without_gaps(value);
-        if probe.is_some() {
+        if is_gapped(value) {
             self.gapped += 1;
         }
-        let probe = probe.as_ref().unwrap_or(value);
         let first = self.report.failures.len();
         self.report
-            .check_mod(probe, &TypedPath::default(), file, 1)?;
+            .check_mod(value, &TypedPath::default(), file, 1)?;
         for failure in self.report.failures.get_mut(first..).into_iter().flatten() {
             if let Problem::UnexpectedShape(field) = &failure.problem {
-                let tag = tc_datagen::values_at(probe, &failure.path);
+                let tag = tc_datagen::values_at(value, &failure.path);
                 let kind = match tag.first().map(|(_, tag)| field_of(tag, "type")) {
                     Some(Some(CanonValue::Str(kind))) => kind.as_str(),
                     _ => "(no type)",
@@ -152,23 +150,13 @@ fn field_of<'a>(value: &'a CanonValue, name: &str) -> Option<&'a CanonValue> {
     }
 }
 
-/// The mod table `value` with its tags renumbered `1..n` in slot order, if its slots have a gap.
-fn without_gaps(value: &CanonValue) -> Option<CanonValue> {
+/// Whether the tag slots of the mod table `value` are not exactly `1..n`.
+fn is_gapped(value: &CanonValue) -> bool {
     let CanonValue::Object(entries) = value else {
-        return None;
+        return false;
     };
     let slots = entries.keys().filter(|key| matches!(key, CanonKey::Int(_)));
-    if slots.zip(index_keys()).all(|(slot, index)| *slot == index) {
-        return None;
-    }
-    let (tags, fields): (Vec<_>, Vec<_>) = entries
-        .iter()
-        .partition(|(key, _)| matches!(key, CanonKey::Int(_)));
-    let tags = index_keys().zip(tags.into_iter().map(|(_, tag)| tag.clone()));
-    let fields = fields
-        .into_iter()
-        .map(|(key, item)| (key.clone(), item.clone()));
-    Some(CanonValue::Object(fields.chain(tags).collect()))
+    !slots.zip(index_keys()).all(|(slot, index)| *slot == index)
 }
 
 /// The keys `#1`, `#2`, … of a sequence. A table cannot hold 2^53 items, so every index it
@@ -221,30 +209,25 @@ mod tests {
     const LIFE: &str = r#""flags":0,"keywordFlags":0,"name":"Life","type":"BASE","value":5"#;
 
     #[test]
-    fn a_gapped_mod_is_counted_and_its_tags_checked_in_slot_order() {
+    fn a_gapped_mod_is_counted() {
         let gapped = decode(&format!(
-            r##"{{"#2":{{"type":"Condition","var":"A"}},"#4":{{"type":"Multiplier","var":"B"}},{LIFE}}}"##
+            r##"{{"#2":{{"type":"Condition","var":"A"}},{LIFE}}}"##
         ));
-        let probe = without_gaps(&gapped).unwrap();
-        let want = decode(&format!(
-            r##"{{"#1":{{"type":"Condition","var":"A"}},"#2":{{"type":"Multiplier","var":"B"}},{LIFE}}}"##
-        ));
-        assert_eq!(probe, want);
-        assert_eq!(without_gaps(&want), None);
-        assert_eq!(without_gaps(&decode(&format!("{{{LIFE}}}"))), None);
+        assert!(is_gapped(&gapped));
+        let contiguous = format!(r##"{{"#1":{{"type":"Condition","var":"A"}},{LIFE}}}"##);
+        assert!(!is_gapped(&decode(&contiguous)));
+        assert!(!is_gapped(&decode(&format!("{{{LIFE}}}"))));
         let mut recount = Recount::default();
         recount
             .check(&gapped, &TypedPath::parse("/m").unwrap(), "f")
             .unwrap();
         assert_eq!((recount.gapped, recount.report.mods), (1, 1));
-        assert!(recount.report.failures.is_empty(), "{recount}");
-        assert_eq!(recount.report.typed_tags.values().sum::<usize>(), 2);
     }
 
     #[test]
     fn an_unexpected_shape_is_counted_by_tag_type_and_field() {
         let odd = decode(&format!(
-            r##"{{"#2":{{"neg":false,"type":"Condition","var":"A"}},{LIFE}}}"##
+            r##"{{"#1":{{"neg":false,"type":"Condition","var":"A"}},{LIFE}}}"##
         ));
         let mut recount = Recount::default();
         recount

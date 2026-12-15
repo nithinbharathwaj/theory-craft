@@ -75,12 +75,17 @@ each capture (`layers`, `skill`, `locals`) and adds `stats`.
 is decided once, on the item stack (`m2-29k`, PLAN M2-29), for parsed and runtime mods alike;
 M3-23 does not change `tc_core::Modifier` or the tags of `tc-moddb`. The decision:
 
-- **Representation.** A mod keeps PoB's raw positional tag slots: slot 1 may be empty, and a
-  tag after a gap keeps its slot, so the canon round trip is lossless.
-- **Evaluation.** Evaluators read only the visible contiguous prefix, the tags from slot 1 up to
-  the first gap, as `ipairs` does (`ModStore.lua:495`).
-- **Length.** `lua_len` reproduces LuaJIT's `#` of the mod, which `compareModParams` compares
-  (`ModTools.lua:144-145`).
+- **Representation.** `Modifier.tags` holds the visible prefix, the tags from slot 1 up to the
+  first gap, and `Modifier.hidden_tags` holds the slots after it, empty ones included
+  (`is_gapped()`, `slots()`, `fill_first_slot()`). Decoding and encoding keep the `#k` keys, so
+  the canon round trip is lossless.
+- **Evaluation.** Evaluators read only the visible prefix, as `ipairs` does
+  (`ModStore.lua:495`).
+- **Length.** LuaJIT's `#` of a gapped table depends on how the table was built and changed, not
+  on its contents: `{nil, A}` gives 0, `{nil, A, B}` gives 3, and a copy can differ. No function
+  of the slots reproduces it, so every reader of `#` fails closed on a gapped mod: `MergeMod`
+  (`compareModParams`, `ModTools.lua:144-145`) and the global limits give `GappedTags`, and the
+  `WeaponSet` pass of `CalcSetup.lua:342` gives `tree.gapped_tags`.
 
 The trace side keeps what that decoding needs: a state capture encodes each mod table as it is
 (§3), with each tag under its raw slot `#k` and no slot renumbered or filled. `test_trace` pins
@@ -94,9 +99,9 @@ sites of §1 are not reached by them.
 
 `cargo xtask trace mods` decodes every mod of the committed goldens with the typed model: the
 setup mods of every `mods.json`, and the ModDb and ModList layers of every trace.v2 object pool.
-It counts gapped mods, checking their tags in slot order without the gap, since a tag's payload
-does not depend on its slot. It counts by tag type and field the tags that fall back to
-`UnexpectedShape` because of a field their payload does not read. It writes nothing, and fails on
+It counts gapped mods and decodes them as they are, through the representation of §4. It
+counts by tag type and field the tags that fall back to `UnexpectedShape` because of a field
+their payload does not read. It writes nothing, and fails on
 any such tag and on any mod that does not decode or round-trip.
 
 At the pin it reads 70,848 mods: 51,594 setup and 19,254 state in 48 trace.v2 documents. None
@@ -135,8 +140,7 @@ new kind of fallback fails it.
 - `test_trace.lua`: state encoding (plain, inlined, layers filtered by kind, `__index`, each
   reference kind), refusal of an unknown metatable, a cycle and a value canon cannot encode; the
   pool deduplicates; state kinds filter layers; a v2 document validates against `trace.v2.json`.
-- Rust: `parse_trace_captures` accepts v1 and v2; the recount counts a gapped mod and checks
-  its tags in slot order; it counts an `UnexpectedShape` tag by type and field; on the committed
+- Rust: `parse_trace_captures` accepts v1 and v2; the recount counts a gapped mod; it counts an `UnexpectedShape` tag by type and field; on the committed
   goldens it finds only the two kinds of §5. The `Modifier` round trip of a gapped mod belongs to
   the representation work (§4).
 - Docker: on every M3-17 fixture the traced output equals the untraced (the `trace` script's
