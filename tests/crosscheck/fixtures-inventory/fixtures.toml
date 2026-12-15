@@ -372,6 +372,46 @@ level = "L4"
 status = "active"
 
 [[fixture]]
+id = "port-attacks-accuracy-long-distance-warrior-l50"
+level = "L4"
+status = "active"
+
+[[fixture]]
+id = "port-attacks-drillneck-pierce-ranger-l50"
+level = "L4"
+status = "active"
+
+[[fixture]]
+id = "port-attacks-heavy-bow-crit-chance-ranger-l50"
+level = "L4"
+status = "active"
+
+[[fixture]]
+id = "port-attacks-heavy-bow-crit-damage-ranger-l50"
+level = "L4"
+status = "active"
+
+[[fixture]]
+id = "port-attacks-life-added-chaos-warrior-l50"
+level = "L4"
+status = "active"
+
+[[fixture]]
+id = "port-attacks-local-crit-spell-base-monk-l50"
+level = "L4"
+status = "active"
+
+[[fixture]]
+id = "port-attacks-local-crit-spell-local-monk-l50"
+level = "L4"
+status = "active"
+
+[[fixture]]
+id = "port-attacks-spell-damage-to-attacks-witch-l50"
+level = "L4"
+status = "active"
+
+[[fixture]]
 id = "port-defence-geofris-sanctuary-warrior-l50"
 level = "L4"
 status = "active"
@@ -473,6 +513,21 @@ status = "active"
 
 [[fixture]]
 id = "port-itemparse-rune-effect-sorceress-l50"
+level = "L4"
+status = "active"
+
+[[fixture]]
+id = "port-offence-armour-break-fulldps-witch-l50"
+level = "L4"
+status = "active"
+
+[[fixture]]
+id = "port-offence-conversion-fractional-sorceress-l50"
+level = "L4"
+status = "active"
+
+[[fixture]]
+id = "port-offence-conversion-rounding-sorceress-l50"
 level = "L4"
 status = "active"
 

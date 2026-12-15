@@ -574,3 +574,43 @@ cases = [
   { fixture = "port-itemparse-implicit-magnitude-sorceress-l90", control = "empty-sorceress-l90" },
   { fixture = "port-itemparse-quality-augmented-witch-l50", control = "empty-witch-l50" },
 ]
+
+[[mechanic]]
+id = "offence.conversion"
+description = "Damage conversion between damage types, its scaling and rounding"
+task = "M3-11"
+cases = [
+  { fixture = "port-offence-conversion-fractional-sorceress-l50", control = "port-offence-conversion-rounding-sorceress-l50" },
+  { fixture = "port-offence-conversion-rounding-sorceress-l50", control = "empty-sorceress-l50" },
+]
+
+[[mechanic]]
+id = "offence.hit_damage"
+description = "Hit damage: added and scaled damage, and the enemy resistances and armour it meets"
+task = "M3-12"
+cases = [
+  { fixture = "port-attacks-drillneck-pierce-ranger-l50", control = "empty-ranger-l50" },
+  { fixture = "port-attacks-life-added-chaos-warrior-l50", control = "empty-warrior-l50" },
+  { fixture = "port-attacks-spell-damage-to-attacks-witch-l50", control = "empty-witch-l50" },
+  { fixture = "port-offence-armour-break-fulldps-witch-l50", control = "empty-witch-l50" },
+]
+
+[[mechanic]]
+id = "offence.crit"
+description = "Critical hit chance and damage, forced and bifurcated critical hits"
+task = "M3-13"
+cases = [
+  { fixture = "port-attacks-drillneck-pierce-ranger-l50", control = "empty-ranger-l50" },
+  { fixture = "port-attacks-heavy-bow-crit-chance-ranger-l50", control = "empty-ranger-l50" },
+  { fixture = "port-attacks-heavy-bow-crit-damage-ranger-l50", control = "port-attacks-heavy-bow-crit-chance-ranger-l50" },
+  { fixture = "port-attacks-local-crit-spell-base-monk-l50", control = "empty-monk-l50" },
+  { fixture = "port-attacks-local-crit-spell-local-monk-l50", control = "empty-monk-l50" },
+]
+
+[[mechanic]]
+id = "offence.hit_chance"
+description = "Accuracy and the chance to hit the enemy"
+task = "M3-14"
+cases = [
+  { fixture = "port-attacks-accuracy-long-distance-warrior-l50", control = "empty-warrior-l50" },
+]
