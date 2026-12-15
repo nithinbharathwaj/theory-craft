@@ -15,7 +15,7 @@ use serde_json::{Value, json};
 use tc_core::canon;
 use tc_core::model::Modifier;
 use tc_core::{ParseResult, RequestBudget};
-use tc_data::{Entry, Fragment, HandlerRef};
+use tc_data::{Entry, Fragment, HandlerRef, ParserTables};
 
 use crate::driver::parse_line;
 use crate::handlers::{
@@ -90,9 +90,9 @@ impl FragmentHandler for Probe {
     }
 }
 
-/// Binds every function left unanswered to a probe that notes its key in `last`.
-fn probe(rules: &mut Rules, last: &Last) {
-    let mut registry = Registry::all(&rules.tables).unwrap();
+/// Binds every function `registry` leaves unanswered to a probe that notes its key in `last`.
+fn probe(rules: &mut Rules, last: &Last, registry: fn(&ParserTables) -> Registry<'_>) {
+    let mut registry = registry(&rules.tables);
     let specials = bind(&rules.tables.specials, |entry| {
         match registry.special(entry) {
             Bound::Unanswered => Probe::leak(entry, last).map_or(Bound::Unanswered, |probe| {
@@ -273,7 +273,7 @@ fn todo_report_ranks_the_unanswered_l1_lines_by_blocking_function() {
     let (_, tables) = load(&committed_files());
     let (mut rules, _) = Rules::compile(tables).unwrap();
     let last = Last::default();
-    probe(&mut rules, &last);
+    probe(&mut rules, &last, |tables| Registry::all(tables).unwrap());
     let corpus = fs::read_to_string(&corpus).unwrap();
     let report = Report::measure(&rules, &last, &sections(&root), &corpus);
 
@@ -319,7 +319,9 @@ fn probe_notes_the_unbound_function_that_leaves_a_committed_line_unanswered() {
     let (_, tables) = load(&committed_files());
     let (mut rules, _) = Rules::compile(tables).unwrap();
     let last = Last::default();
-    probe(&mut rules, &last);
+    probe(&mut rules, &last, |tables| {
+        Registry::new(&[], "", tables).unwrap()
+    });
     let got = parse_line(
         &rules,
         "Grants Skill: Level 20 Galvanic Field",
