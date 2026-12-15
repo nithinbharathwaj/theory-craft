@@ -609,11 +609,11 @@ budget: no panic, bounded work.
 | 16k | `m2-12b-armour-sources` | 16j | `.source` on a mod; the two armour-mastery specials that carry one |
 | 16l | `m2-24b-lua-coercion` | 16k | `Arg::to_number`, the one `tonumber` coercion every field and value shares; no answer changes |
 | 16m | `m2-24c-binding-lines` | 16l, M2-04 | `bindings` L1 lines for the bound functions no oracle line reached, checked in PoB; the committed test that every bound function runs on an oracle line answered as PoB does |
-| 16n | `m2-14b-unholy-might` | 16l | the Unholy Might special through a local `WrapperEntry` (a wrapper table's extra entry) |
+| 16n | `m2-14b-unholy-might` | 16m | the Unholy Might special through a local `WrapperEntry` (a wrapper table's extra entry) |
 | 16o | `m2-24c-modcache-divergence` | 16n | the random-element special; the oracle test scores its ModCache rounding |
 | 16p | `m2-24d-banner-auras` | 16o | `onlyAddToBanners` tags its `ExtraAuraEffect` mods with `SkillType.Banner` |
 | 16q | `m2-24e-jewel-value` | 16p | `ModValue::JewelFunc`, its canon projection and heap bound |
-| 16r | `m2-24f-merge-binding-lines` | 16q, 16m | the binding-line oracle under the stack; both tests accept a ModCache-rounded answer |
+| 16r | `m2-24f-merge-binding-lines` | 16q | the binding-line oracle under the stack; both tests accept a ModCache-rounded answer |
 | 16s | `m2-24g-jewel-bindings` | 16r | `JewelFunc` answers (§7.6) and 23 `Binding::jewel`s; L1 scoring compares a closure by site (crosscheck §9.3) |
 | 16t | `m2-24h-jewel-binding-lines` | 16s | `bindings` L1 lines for the 23 jewel functions, checked in PoB; the reach test and the oracle test over `JewelFunc` answers |
 | 17 | `m2-08c-combinators-domain` | 16 | `convert`, `gain_as`, `extra_skill` |

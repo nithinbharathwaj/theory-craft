@@ -19,6 +19,7 @@ pub mod pob;
 pub mod schema;
 pub mod stages;
 pub mod trace_aggregate;
+pub mod trace_mods;
 mod traces;
 
 pub use tc_gate::{coverage_check, flags, git, process};
