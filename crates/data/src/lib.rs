@@ -8,11 +8,11 @@
 //! Each file holds canon documents (`docs/design/crosscheck.md` §3), one record per line. Nodes
 //! and classes load into typed values, with every node mod converted to a
 //! [`Modifier`](tc_core::model::Modifier), and the oracle parse table loads into
-//! [`OracleModSource`]. The tree's node positions and edges are computed at load, as PoB
+//! [`OracleModSource`]. Skills, gems and the skill stat map load typed, stat maps as mod templates
+//! (design note 0008), and the tree's node positions and edges are computed at load, as PoB
 //! computes them when it loads the tree, into [`TreeGeometry`]. Item bases, unique and rare item
-//! texts, item mods, runes, skills, gems, the skill stat map and the functions the data embeds
-//! load as typed values that hold the identity of each record. The other tables stay canon
-//! values until a consumer needs them typed.
+//! texts, item mods, runes and the functions the data embeds load as typed values that hold the
+//! identity of each record. The other tables stay canon values until a consumer needs them typed.
 
 #![forbid(unsafe_code)]
 #![deny(clippy::indexing_slicing)]
@@ -30,6 +30,7 @@ mod parser;
 mod read;
 mod scalability;
 mod skill;
+mod stat_map;
 
 pub use class::{Ascendancy, Attributes, Class};
 pub use config::{CONFIG_DEFAULTS_MOD_PATHS, ConfigDefaults, ConfigInput};
@@ -52,4 +53,8 @@ pub use parser::{
     NameEntry, ParserTables, PatternList, PatternTable, TagSpec, Unrepresentable, Upvalue,
 };
 pub use scalability::{ModScalability, Scalability};
-pub use skill::{EmbeddedFunction, Gem, Skill, StatMapEntry};
+pub use skill::{
+    Colour, EmbeddedFunction, Gem, Interpolation, Levels, Skill, SkillLevel, StatSet, StatSetLevel,
+    StatValue, SupportContext,
+};
+pub use stat_map::{MapPart, Scale, StatMap, StatMapping};
