@@ -272,6 +272,71 @@ level = "L4"
 status = "active"
 
 [[fixture]]
+id = "gear-armour-body-warrior-l50"
+level = "L4"
+status = "active"
+
+[[fixture]]
+id = "gear-armour-local-warrior-l50"
+level = "L4"
+status = "active"
+
+[[fixture]]
+id = "gear-es-helmet-sorceress-l50"
+level = "L4"
+status = "active"
+
+[[fixture]]
+id = "gear-es-local-sorceress-l50"
+level = "L4"
+status = "active"
+
+[[fixture]]
+id = "gear-evasion-boots-ranger-l50"
+level = "L4"
+status = "active"
+
+[[fixture]]
+id = "gear-evasion-local-ranger-l50"
+level = "L4"
+status = "active"
+
+[[fixture]]
+id = "gear-jewellery-mods-mercenary-l50"
+level = "L4"
+status = "active"
+
+[[fixture]]
+id = "gear-requirements-witch-l50"
+level = "L4"
+status = "active"
+
+[[fixture]]
+id = "gear-shield-block-mods-warrior-l50"
+level = "L4"
+status = "active"
+
+[[fixture]]
+id = "gear-shield-block-warrior-l50"
+level = "L4"
+status = "active"
+
+[[fixture]]
+id = "gear-spell-block-warrior-l50"
+level = "L4"
+status = "active"
+
+[[fixture]]
+id = "gear-spirit-sceptre-sorceress-l50"
+level = "L4"
+status = "active"
+
+[[fixture]]
+id = "gear-ward-body-witch-l50"
+level = "L4"
+status = "active"
+
+[[fixture]]
 id = "int-mana-sorceress-l50"
 level = "L4"
 status = "active"
