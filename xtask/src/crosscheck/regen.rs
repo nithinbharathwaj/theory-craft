@@ -13,13 +13,14 @@ use serde_json::{Value, json};
 use tc_core::canon;
 
 use super::GOLDEN_DIR;
-use super::inventory::Inventory;
+use super::inventory::{Inventory, TraceState};
 use super::manifest::{self, Pin};
 use crate::fixture::{self, Fixture};
 use crate::harness::scripts::Allowlist;
 use crate::harness::{self, INPUT_ROOT, check_destination, create_parents};
 use crate::pob::PobLock;
 use crate::schema::Schema;
+use crate::traces::TraceSchema;
 
 /// Where the `golden` script streams its outputs, relative to the repository root.
 const CACHE: &str = ".cache/harness/golden";
@@ -40,30 +41,43 @@ struct Expected {
     pin: Value,
     golden: Schema,
     mods: Schema,
-    trace: Schema,
-    /// The sha256 of the capture points the `trace` script is given now, as staged JSON.
-    points_sha256: String,
+    trace: TraceSchema,
+    /// The sha256 of the capture points the `trace` script is given now, as staged JSON, for a
+    /// fixture whose trace captures output only.
+    output_only_sha256: String,
+    /// The same for a fixture whose trace captures the listed state.
+    listed_sha256: String,
     /// The ids of those capture points.
     point_ids: BTreeSet<String>,
 }
 
 impl Expected {
     fn load(root: &Path) -> Result<Self> {
-        let (points_sha256, point_ids) = capture_points(root)?;
+        let (output_only_sha256, point_ids) = capture_points(root, TraceState::OutputOnly)?;
+        let (listed_sha256, _) = capture_points(root, TraceState::Listed)?;
         Ok(Self {
             pin: serde_json::to_value(Pin::from(&PobLock::load(root)?))?,
             golden: Schema::load(root, "golden-build.v1")?,
             mods: Schema::load(root, "golden-mods.v1")?,
-            trace: Schema::load(root, "trace.v1")?,
-            points_sha256,
+            trace: TraceSchema::load(root)?,
+            output_only_sha256,
+            listed_sha256,
             point_ids,
         })
+    }
+
+    /// The sha256 of the capture points a trace capturing `state` runs with.
+    fn points_sha256(&self, state: TraceState) -> &str {
+        match state {
+            TraceState::OutputOnly => &self.output_only_sha256,
+            TraceState::Listed => &self.listed_sha256,
+        }
     }
 }
 
 /// The sha256 of the `trace` script's one meta input, the capture points, as the harness stages
-/// it, and the ids of its points.
-fn capture_points(root: &Path) -> Result<(String, BTreeSet<String>)> {
+/// it for a trace capturing `state`, and the ids of its points.
+fn capture_points(root: &Path, state: TraceState) -> Result<(String, BTreeSet<String>)> {
     let allowlist = Allowlist::load(root)?;
     let script = allowlist
         .script("trace")
@@ -71,7 +85,7 @@ fn capture_points(root: &Path) -> Result<(String, BTreeSet<String>)> {
     let [input] = script.meta() else {
         bail!("the trace script must read exactly one meta file, its capture points");
     };
-    let json = harness::meta_json(root, &input.file, &input.schema)?;
+    let json = harness::meta_json(root, &input.file, &input.schema, state)?;
     let doc: Value = serde_json::from_str(&json)?;
     let ids = doc["point"].as_array().into_iter().flatten();
     let ids = ids.filter_map(|point| point["id"].as_str().map(str::to_owned));
@@ -121,7 +135,8 @@ pub(super) fn install_from_cache(root: &Path) -> Result<()> {
         )
         .with_context(|| format!("golden outputs of {id}"))?;
         let trace_dir = root.join(TRACE_CACHE).join("L4").join(id);
-        let trace = check_trace(&trace_dir, id, &sha256, &golden.1, &expected)
+        let state = inventory.trace_state(id);
+        let trace = check_trace(&trace_dir, id, &sha256, &golden.1, &expected, state)
             .with_context(|| format!("trace outputs of {id}"))?;
         checked.push((id, [xml, golden, mods, ("trace.json", trace)]));
     }
@@ -190,14 +205,15 @@ fn check(
 // Spec: crosscheck.md §7.2. A trace is installed only beside the golden its traced run
 // reproduced: the traced `golden.json` must equal the one being installed byte for byte.
 /// Reads and checks the `trace.json` in `dir` of the fixture `id`: it must have run with the
-/// committed capture points and capture only at declared points, and the traced `golden.json`
-/// beside it must equal `golden`. Returns the trace's bytes.
+/// committed capture points as staged for a trace capturing `state` and capture only at declared
+/// points, and the traced `golden.json` beside it must equal `golden`. Returns the trace's bytes.
 fn check_trace(
     dir: &Path,
     id: &str,
     sha256: &str,
     golden: &[u8],
     expected: &Expected,
+    state: TraceState,
 ) -> Result<Vec<u8>> {
     let trace = read(dir, "trace.json")?;
     let doc: Value = serde_json::from_slice(&trace).context("trace.json is not JSON")?;
@@ -207,7 +223,7 @@ fn check_trace(
         "trace.json names another input"
     );
     ensure!(
-        doc.get("capture_points").and_then(Value::as_str) == Some(&expected.points_sha256),
+        doc.get("capture_points").and_then(Value::as_str) == Some(expected.points_sha256(state)),
         "trace.json ran with other capture points than meta/capture_points.toml; regenerate it"
     );
     let points = doc["captures"].as_array().into_iter().flatten();
@@ -330,7 +346,7 @@ fn fixture_dirs(dest: &Path) -> Result<Vec<String>> {
 
 /// Writes `bytes` to a new hidden file beside `root/path`, never through a symlink, and renames
 /// it into place.
-fn write_new(root: &Path, path: &str, bytes: &[u8]) -> Result<()> {
+pub(super) fn write_new(root: &Path, path: &str, bytes: &[u8]) -> Result<()> {
     let dest = create_parents(root, path, &mut Vec::new())?;
     let name = dest
         .file_name()
@@ -360,6 +376,9 @@ mod tests {
     fn root() -> std::path::PathBuf {
         Path::new(env!("CARGO_MANIFEST_DIR")).join("..")
     }
+
+    const OUTPUT: TraceState = TraceState::OutputOnly;
+    const LISTED: TraceState = TraceState::Listed;
 
     fn expected() -> Expected {
         Expected::load(&root()).unwrap()
@@ -654,7 +673,7 @@ mod tests {
     }
 
     fn trace_json() -> String {
-        let points = expected().points_sha256;
+        let points = expected().output_only_sha256;
         format!(
             r#"{{"schema":"trace.v1","input":{{"id":"a-l1","level":"L4","sha256":"{SHA}"}},"capture_points":"{points}","calls":[{{"seq":1,"fn":"calcs.perform","actor":null,"skill":null,"mode":"MAIN","pass":"main","depth":0}}],"writes":[],"captures":[{{"point":"perform.exit","actor":"player","skill":null,"hand":null,"pass":"main","occurrence":1,"call_seq":1,"output":null}}]}}"#
         )
@@ -663,8 +682,29 @@ mod tests {
     #[test]
     fn check_trace_accepts_a_trace_beside_the_golden_being_installed() {
         let dir = trace_outputs(&trace_json(), "g");
-        let trace = check_trace(dir.path(), "a-l1", SHA, b"g", &expected()).unwrap();
+        let trace = check_trace(dir.path(), "a-l1", SHA, b"g", &expected(), OUTPUT).unwrap();
         assert_eq!(trace, trace_json().into_bytes());
+    }
+
+    #[test]
+    fn check_trace_accepts_a_v2_trace_with_state_and_its_object_pool() {
+        let state = r#""output":null,"state":{"data":{"skill":{"data":{"attackTime":500}}},"refs":{"/skill/modList":"object:0123456789abcdef"},"stats":{"enemy":{"$t":"empty"}}}"#;
+        let object = r#"{"0123456789abcdef":{"class":"ModList","data":{"parent":false},"refs":{"/actor":"actor:player"}}}"#;
+        let expected = expected();
+        let v1 = trace_json()
+            .replace("trace.v1", "trace.v2")
+            .replace(&expected.output_only_sha256, &expected.listed_sha256)
+            .replace(r#""output":null"#, state);
+        let trace = format!(r#"{},"objects":{object}}}"#, v1.strip_suffix('}').unwrap());
+        let dir = trace_outputs(&trace, "g");
+        let checked = check_trace(dir.path(), "a-l1", SHA, b"g", &expected, LISTED).unwrap();
+        assert_eq!(checked, trace.into_bytes());
+        let err = check_trace(dir.path(), "a-l1", SHA, b"g", &expected, OUTPUT).unwrap_err();
+        assert!(
+            format!("{err:#}").contains("other capture points"),
+            "{err:#}"
+        );
+        assert_ne!(expected.output_only_sha256, expected.listed_sha256);
     }
 
     #[test]
@@ -678,21 +718,31 @@ mod tests {
                 "names another input",
             ),
             (
-                trace.replace("trace.v1", "trace.v2"),
+                trace.replace("trace.v1", "trace.v3"),
                 "g",
                 "invalid against trace.v1",
             ),
+            (
+                trace.replace("trace.v1", "trace.v2"),
+                "g",
+                "invalid against trace.v2",
+            ),
             ("[".to_owned(), "g", "not JSON"),
             (
-                trace.replace(&expected().points_sha256, &"3".repeat(64)),
+                trace.replace(&expected().output_only_sha256, &"3".repeat(64)),
                 "g",
                 "other capture points",
             ),
             (
                 trace.replace(
-                    &format!(",\"capture_points\":\"{}\"", expected().points_sha256),
+                    &format!(",\"capture_points\":\"{}\"", expected().output_only_sha256),
                     "",
                 ),
+                "g",
+                "other capture points",
+            ),
+            (
+                trace.replace(&expected().output_only_sha256, &expected().listed_sha256),
                 "g",
                 "other capture points",
             ),
@@ -709,11 +759,11 @@ mod tests {
         ];
         for (trace, golden, reason) in cases {
             let dir = trace_outputs(&trace, golden);
-            let err = check_trace(dir.path(), "a-l1", SHA, b"g", &expected()).unwrap_err();
+            let err = check_trace(dir.path(), "a-l1", SHA, b"g", &expected(), OUTPUT).unwrap_err();
             assert!(format!("{err:#}").contains(reason), "{reason}: {err:#}");
         }
         let missing = TempDir::new().unwrap();
-        assert!(check_trace(missing.path(), "a-l1", SHA, b"g", &expected()).is_err());
+        assert!(check_trace(missing.path(), "a-l1", SHA, b"g", &expected(), OUTPUT).is_err());
     }
 
     #[test]
@@ -759,8 +809,15 @@ mod tests {
             let dir = golden.join("L4").join(id);
             let [_, (_, bytes), _] = check(&dir, "build.xml", id, &sha256, &expected)
                 .unwrap_or_else(|err| panic!("{id}: {err:#}"));
-            check_trace(&dir, id, &sha256, &bytes, &expected)
-                .unwrap_or_else(|err| panic!("{id}: {err:#}"));
+            check_trace(
+                &dir,
+                id,
+                &sha256,
+                &bytes,
+                &expected,
+                inventory.trace_state(id),
+            )
+            .unwrap_or_else(|err| panic!("{id}: {err:#}"));
         }
     }
 }
