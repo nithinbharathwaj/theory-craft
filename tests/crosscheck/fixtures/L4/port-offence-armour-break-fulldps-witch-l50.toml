@@ -1,0 +1,21 @@
+# Port: Bonestorm in Full DPS against a 1000-armour enemy whose armour is broken. The test then
+# adds a passive through the calculator to break the armour below zero; the fixture keeps the
+# build the test starts from, without that hypothetical node. Control: empty-witch-l50.
+schema = "fixture-l4.v1"
+id = "port-offence-armour-break-fulldps-witch-l50"
+description = "Level 50 Witch with Bonestorm in Full DPS against broken enemy armour"
+mechanics = ["offence.hit_damage"]
+attribution = "Path of Building Community (PoE2), MIT licence: spec/System/TestOffence_spec.lua, \"keeps below-zero armour break within its hypothetical Full DPS calculation\", at 868135ae"
+items = []
+character = { class = "Witch", ascendancy = "", level = 50 }
+tree = { nodes = [] }
+config = { custom_mods = "", input = { enemyArmour = 1000, conditionEnemyArmourBroken = true } }
+
+[[skills]]
+paste = "Bonestorm 20/0  1"
+main = true
+full_dps = true
+
+[[expect_collection.SkillDPS]]
+group = 1
+skill_id = "BonestormPlayer"

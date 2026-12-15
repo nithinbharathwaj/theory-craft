@@ -23,6 +23,8 @@ mod stage;
 mod stages;
 mod state;
 mod stats;
+#[cfg(feature = "testkit")]
+pub mod testkit;
 
 pub use calculation::{Calculation, calculate, calculate_with};
 pub use capture::{Capture, instances_json};
