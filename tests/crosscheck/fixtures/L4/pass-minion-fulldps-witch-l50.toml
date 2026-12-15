@@ -1,0 +1,33 @@
+# Pass validation (docs/design/crosscheck.md §7.1, §7.5): Spark as the main skill and Raise
+# Zombie, both in Full DPS, so the minion's calls first run in the second Full DPS round, on the
+# env initEnv rebuilt after the first, and again in the skill pass that caches Raise Zombie's
+# cost. The gems are level 1, so the skills have no attribute requirement. Spark comes first:
+# the sidebar sorts SkillDPS by DPS in place (Modules/Build.lua:2402), and the trace's own
+# recalculation does not, so the two runs agree only when Full DPS order is already sorted.
+schema = "fixture-l4.v1"
+id = "pass-minion-fulldps-witch-l50"
+description = "Level 50 Witch with Spark and Raise Zombie in Full DPS"
+mechanics = []
+attribution = ""
+items = []
+character = { class = "Witch", ascendancy = "", level = 50 }
+tree = { nodes = [] }
+config = { custom_mods = "", input = {} }
+
+[[skills]]
+paste = "Spark 1/0  1"
+main = true
+full_dps = true
+
+[[skills]]
+paste = "Raise Zombie 1/0  1"
+full_dps = true
+
+[[expect_collection.SkillDPS]]
+group = 1
+skill_id = "SparkPlayer"
+
+[[expect_collection.SkillDPS]]
+group = 2
+skill_id = "RaiseZombiePlayer"
+skill_part = "Raised Zombie: Basic Attack"
