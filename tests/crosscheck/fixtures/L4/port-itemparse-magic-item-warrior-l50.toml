@@ -1,0 +1,18 @@
+# Port: a magic item whose name has a prefix and a suffix around its base.
+# Control: empty-warrior-l50.
+schema = "fixture-l4.v1"
+id = "port-itemparse-magic-item-warrior-l50"
+description = "Level 50 Warrior wearing magic Rope Cuffs with chance to Ignite"
+mechanics = ["gear.armour", "gear.item_mods"]
+attribution = "Path of Building Community (PoE2), MIT licence: spec/System/TestItemParse_spec.lua, \"magic item\", at 868135ae"
+character = { class = "Warrior", ascendancy = "", level = 50 }
+tree = { nodes = [] }
+skills = []
+config = { custom_mods = "", input = {} }
+
+[[items]]
+raw = """
+Rarity: MAGIC
+Name Prefix Rope Cuffs -> +50 ignite chance
++50% chance to Ignite
+"""

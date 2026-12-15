@@ -25,12 +25,16 @@
 #![forbid(unsafe_code)]
 #![deny(clippy::indexing_slicing)]
 
+mod analyse;
 mod matcher;
+mod pattern;
 
 use std::ops::Range;
 
 use tc_core::RequestBudget;
 use tc_core::budget::{BudgetExceeded, Counter};
+
+pub use analyse::{Analysis, analyse};
 
 /// The deepest nesting of match calls before "pattern too complex" (LuaJIT's `LJ_MAX_XLEVEL`).
 pub const MAX_DEPTH: usize = 200;
