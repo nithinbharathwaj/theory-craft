@@ -100,6 +100,30 @@ impl<'a> At<'a> {
         }
     }
 
+    /// A finite number.
+    pub(crate) fn f64(&self) -> Result<f64, Problem> {
+        match self.value {
+            CanonValue::Number(n) if n.is_finite() => Ok(*n),
+            _ => self.fail(RecordProblem::WrongType),
+        }
+    }
+
+    /// A number that is an integer in `i32` range.
+    pub(crate) fn i32(&self) -> Result<i32, Problem> {
+        match self.value {
+            CanonValue::Number(n)
+                if n.fract() == 0.0 && (f64::from(i32::MIN)..=f64::from(i32::MAX)).contains(n) =>
+            {
+                #[expect(
+                    clippy::cast_possible_truncation,
+                    reason = "n is an integer in i32's range, checked above, so the cast is exact"
+                )]
+                Ok(*n as i32)
+            }
+            _ => self.fail(RecordProblem::WrongType),
+        }
+    }
+
     /// The items of a sequence, in order; the empty table is the empty sequence.
     pub(crate) fn items(&self) -> Result<Vec<Self>, Problem> {
         match self.value {
@@ -165,5 +189,31 @@ mod tests {
             assert_eq!(read(n), None, "{n}");
         }
         assert!(At::root(&CanonValue::Str("1".into())).u32().is_err());
+    }
+
+    #[test]
+    fn i32_accepts_integers_in_range_only() {
+        let read = |n: f64| At::root(&CanonValue::Number(n)).i32().ok();
+        assert_eq!(read(-2_147_483_648.0), Some(i32::MIN));
+        assert_eq!(read(2_147_483_647.0), Some(i32::MAX));
+        assert_eq!(read(-0.0), Some(0));
+        for n in [
+            2_147_483_648.0,
+            -2_147_483_649.0,
+            0.5,
+            f64::NAN,
+            f64::INFINITY,
+        ] {
+            assert_eq!(read(n), None, "{n}");
+        }
+    }
+
+    #[test]
+    fn f64_accepts_finite_numbers_only() {
+        let read = |n: f64| At::root(&CanonValue::Number(n)).f64().ok();
+        assert_eq!(read(-1.5), Some(-1.5));
+        for n in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
+            assert_eq!(read(n), None, "{n}");
+        }
     }
 }
