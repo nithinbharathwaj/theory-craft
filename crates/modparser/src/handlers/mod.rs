@@ -277,6 +277,16 @@ impl Binding {
     }
 }
 
+/// The special handler of the one binding in `bindings` whose pattern holds `part`.
+#[cfg(test)]
+pub(crate) fn bound_special(bindings: &[Binding], part: &str) -> &'static dyn SpecialHandler {
+    let mut matching = bindings.iter().filter(|b| b.pattern.contains(part));
+    match (matching.next().map(|b| b.handler), matching.next()) {
+        (Some(Handler::Special(handler)), None) => handler,
+        _ => panic!("no one special binding holds {part:?}"),
+    }
+}
+
 /// The fingerprint of the globals every binding is written against (design note 0007 §7.3).
 const GLOBALS: &str = "a69fadc20efea797";
 

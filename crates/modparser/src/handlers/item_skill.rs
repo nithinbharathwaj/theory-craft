@@ -124,12 +124,18 @@ mod tests {
     use crate::handlers::GemData;
     use crate::scan::Captured;
 
-    /// The payload of `+1 to <property> of all <kind> skills? <requirement>` with `minion` known.
+    /// The payload of `+1 to <property> of all <kind> skills? <requirement>` with a gem known
+    /// by its name, one by `load <name>` and one by `<name> minion`.
     fn payload(property: &str, kind: &str, requirement: &str) -> LuaTable {
         let mut tables = ParserTables::default();
-        tables
-            .gem_id_lookup
-            .insert("raise zombie minion".into(), "RaiseZombie".into());
+        let gems = [
+            ("lightning arrow", "LightningArrow"),
+            ("load shield charge", "ShieldCharge"),
+            ("raise zombie minion", "RaiseZombie"),
+        ];
+        for (name, id) in gems {
+            tables.gem_id_lookup.insert(name.into(), id.into());
+        }
         let mut cx = HandlerCx {
             budget: &mut RequestBudget::default(),
             tables: &tables,
@@ -155,9 +161,12 @@ mod tests {
 
     #[test]
     fn gem_property_keys_by_known_gem_one_word_or_word_list() {
+        for kind in ["lightning arrow", "shield charge", "raise zombie"] {
+            let known = payload("quality", kind, "s");
+            assert_eq!(field(&known, "keyword").cloned(), text(kind), "{kind}");
+            assert_eq!(field(&known, "key").cloned(), text("level"), "{kind}");
+        }
         let known = payload("quality", "raise zombie", "s");
-        assert_eq!(field(&known, "keyword").cloned(), text("raise zombie"));
-        assert_eq!(field(&known, "key").cloned(), text("level"));
         assert_eq!(field(&known, "value"), Some(&ModValue::Number(1.0)));
         assert_eq!(field(&known, "keyOfScaledMod").cloned(), text("value"));
         let all = payload("level", "", "intelligence");
