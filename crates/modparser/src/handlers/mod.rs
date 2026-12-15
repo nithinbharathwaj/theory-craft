@@ -31,7 +31,8 @@ use tc_data::{Entry, Fragment, HandlerRef, ParserTables};
 use crate::Error;
 use crate::scan::Captured;
 
-/// A `specialModList` function: the whole line to PoB's two return values.
+/// A `specialModList` function: the whole line to PoB's two return values. It charges the
+/// budget for the mods it returns.
 pub(crate) trait SpecialHandler: Send + Sync {
     /// The function's answer for `args`.
     fn apply(&self, args: &Args<'_>, cx: &mut HandlerCx<'_>) -> Result<ParseResult, HandlerError>;
@@ -129,20 +130,17 @@ impl<'a> Args<'a> {
     }
 
     /// The function's first parameter.
-    #[cfg_attr(not(test), expect(dead_code, reason = "no group binds a handler yet"))]
     pub(crate) fn first(&self) -> Arg<'a> {
         self.first
     }
 
     /// The `n`-th capture, numbered from 1 as Lua does.
-    #[cfg_attr(not(test), expect(dead_code, reason = "no group binds a handler yet"))]
     pub(crate) fn cap(&self, n: usize) -> Arg<'a> {
         Arg::from(n.checked_sub(1).and_then(|index| self.captures.get(index)))
     }
 }
 
 /// What a handler may read and charge.
-#[expect(dead_code, reason = "no group binds a handler yet")]
 pub(crate) struct HandlerCx<'a> {
     pub(crate) budget: &'a mut RequestBudget,
     pub(crate) tables: &'a ParserTables,
@@ -150,7 +148,6 @@ pub(crate) struct HandlerCx<'a> {
 
 /// Why a handler gives no fragment or mods.
 #[derive(Debug)]
-#[cfg_attr(not(test), expect(dead_code, reason = "no group binds a handler yet"))]
 pub(crate) enum HandlerError {
     /// The request ends.
     Request(Error),
@@ -190,7 +187,6 @@ pub(crate) enum Handler {
 
 impl Binding {
     /// A handler of the `specialModList` function at `pattern`.
-    #[cfg_attr(not(test), expect(dead_code, reason = "no group binds a handler yet"))]
     pub(crate) const fn special(
         pattern: &'static str,
         digest: &'static str,
@@ -205,7 +201,6 @@ impl Binding {
     }
 
     /// A handler of the `modTagList` function at `pattern`.
-    #[cfg_attr(not(test), expect(dead_code, reason = "no group binds a handler yet"))]
     pub(crate) const fn mod_tag(
         pattern: &'static str,
         digest: &'static str,

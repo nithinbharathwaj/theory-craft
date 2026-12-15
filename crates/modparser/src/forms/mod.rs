@@ -7,7 +7,7 @@ use std::borrow::Cow;
 use std::collections::BTreeMap;
 
 use tc_core::calc::pob_math::lua::{Scalar, tonumber};
-use tc_core::canon::{CanonKey, CanonValue};
+use tc_core::canon::CanonValue;
 use tc_core::model::{
     ConditionTag, KeywordFlags, ModFlags, ModKind, ModName, ModValue, OneOrList, Tag, TagKind,
     VarId,
@@ -19,6 +19,7 @@ use crate::Rules;
 use crate::assemble::{Formed, PerMod, assemble};
 use crate::pipeline::{Scanned, Stop, early};
 use crate::scan::{Captured, scan};
+use crate::tag::tag;
 
 /// The form's value logic, then assembly; [`Stop::Unanswered`] for a form not implemented.
 pub(crate) fn apply<'r>(
@@ -271,15 +272,6 @@ fn doubled<'r>(
         extra_tags: Some(extra),
         ..Formed::new(Cow::Owned(OneOrList::List(names)), ModKind::More, None)
     }))
-}
-
-/// The tag of a PoB tag table; one the model cannot hold is unanswered.
-fn tag<const N: usize>(fields: [(&str, CanonValue); N]) -> Result<Tag, Stop> {
-    let table = fields
-        .into_iter()
-        .map(|(key, value)| (CanonKey::Str(key.into()), value))
-        .collect();
-    Tag::try_from(&CanonValue::Object(table)).map_err(|_| Stop::Unanswered)
 }
 
 /// The `FLAG` form: the flag type's name, type and value, or a `FLAG` mod set to `true`.
