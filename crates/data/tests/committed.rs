@@ -300,7 +300,8 @@ fn committed_skills_read_gems_grant_known_skills_and_functions_are_skill_keys() 
     let unknown: Vec<&str> = data
         .gems()
         .iter()
-        .map(|gem| &*gem.granted_effect)
+        .flat_map(|gem| gem.skills.iter().chain([&gem.granted_effect]))
+        .map(|id| &**id)
         .filter(|id| skills.binary_search(id).is_err())
         .collect();
     assert_eq!(unknown, Vec::<&str>::new());

@@ -84,7 +84,7 @@ impl GameData {
         let item_mods: Box<[ItemMod]> = identities(&manifest, FileName::ItemMods, &file)?;
         let runes: Box<[Rune]> = identities(&manifest, FileName::Runes, &file)?;
         let skills = read_skills(&lines(&manifest, FileName::Skills, &file)?)?;
-        let gems: Box<[Gem]> = identities(&manifest, FileName::Gems, &file)?;
+        let gems = read_keyed(&manifest, FileName::Gems, &file, Gem::read, |g| &g.id)?;
         let skill_stat_map = StatMap::from_sorted(read_keyed(
             &manifest,
             FileName::SkillStatMap,
@@ -129,7 +129,7 @@ impl GameData {
             item_mods,
             runes,
             skills,
-            gems,
+            gems: gems.into_boxed_slice(),
             skill_stat_map,
             functions,
         })
@@ -259,6 +259,13 @@ impl GameData {
         })?;
         let in_skills = in_record(FileName::Skills, index.saturating_add(1));
         Skill::read(&At::root(&record)).map(Some).map_err(in_skills)
+    }
+
+    /// The gem with id `id`.
+    #[must_use]
+    pub fn gem(&self, id: &str) -> Option<&Gem> {
+        let index = self.gems.binary_search_by(|gem| (*gem.id).cmp(id)).ok()?;
+        self.gems.get(index)
     }
 
     /// Every gem, ascending by id.
@@ -541,7 +548,7 @@ mod tests {
                 ),
                 (
                     FileName::Gems,
-                    r#"{"grantedEffectId":"ArcPlayer","id":"Metadata/Arc","name":"Arc"}"#,
+                    r#"{"gameId":"Metadata/G","gemType":"Spell","grantedEffectId":"ArcPlayer","grantedEffectIds":["ArcPlayer"],"id":"Metadata/Arc","name":"Arc","naturalMaxLevel":20,"reqDex":0,"reqInt":100,"reqStr":0,"tags":{"spell":true},"variantId":"Arc"}"#,
                 ),
                 (
                     FileName::SkillStatMap,
@@ -677,7 +684,12 @@ mod tests {
         assert_eq!(arc.levels.len(), 1);
         assert!(data.skill("Arc").unwrap().is_none());
         assert_eq!(data.skill_ids().collect::<Vec<_>>(), ["ArcPlayer"]);
-        assert_eq!(&*data.gems()[0].granted_effect, "ArcPlayer");
+        let gem = data.gem("Metadata/Arc").unwrap();
+        assert_eq!(
+            (&*gem.skills, gem.requirements.intelligence),
+            (&["ArcPlayer".into()][..], 100)
+        );
+        assert!(data.gem("Metadata/Fireball").is_none());
         let duration = data.skill_stat_map().get("base_duration").unwrap();
         assert_eq!(duration.scale.div, Some(1000.0));
         assert_eq!(&*data.functions()[0].key, "skill:ArcPlayer/preDamageFunc");
