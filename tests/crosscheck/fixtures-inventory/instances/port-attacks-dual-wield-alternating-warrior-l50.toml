@@ -1,0 +1,24 @@
+# The main pass for Armour Breaker, then a skill pass that caches the cost of the two maces'
+# default attack. Call points carry no hand, so both hands share these keys.
+schema = "instances.v1"
+fixture = "port-attacks-dual-wield-alternating-warrior-l50"
+keys = [
+  "defence.entry|player|ArmourBreakerPlayer|-|main|1",
+  "defence.exit|player|ArmourBreakerPlayer|-|main|1",
+  "buildDefenceEstimations.entry|player|ArmourBreakerPlayer|-|main|1",
+  "buildDefenceEstimations.exit|player|ArmourBreakerPlayer|-|main|1",
+  "triggers.entry|player|ArmourBreakerPlayer|-|main|1",
+  "triggers.exit|player|ArmourBreakerPlayer|-|main|1",
+  "offence.entry|player|ArmourBreakerPlayer|-|main|1",
+  "offence.exit|player|ArmourBreakerPlayer|-|main|1",
+  "perform.exit|player|ArmourBreakerPlayer|-|main|1",
+  "perform.exit|enemy|ArmourBreakerPlayer|-|main|1",
+  "defence.entry|player|MeleeMaceMacePlayer|-|skill|1",
+  "defence.exit|player|MeleeMaceMacePlayer|-|skill|1",
+  "triggers.entry|player|MeleeMaceMacePlayer|-|skill|1",
+  "triggers.exit|player|MeleeMaceMacePlayer|-|skill|1",
+  "offence.entry|player|MeleeMaceMacePlayer|-|skill|1",
+  "offence.exit|player|MeleeMaceMacePlayer|-|skill|1",
+  "perform.exit|player|MeleeMaceMacePlayer|-|skill|1",
+  "perform.exit|enemy|MeleeMaceMacePlayer|-|skill|1",
+]
