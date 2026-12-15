@@ -4,6 +4,7 @@
 mod argv;
 mod container;
 mod frame;
+pub mod oracle;
 mod output;
 mod relay;
 pub mod scripts;
@@ -11,7 +12,7 @@ mod staging;
 
 pub(crate) use frame::check_path;
 pub(crate) use output::{check_destination, create_parents};
-pub(crate) use staging::meta_json;
+pub(crate) use staging::{meta_json, read_fixture};
 
 use std::fs;
 use std::io;

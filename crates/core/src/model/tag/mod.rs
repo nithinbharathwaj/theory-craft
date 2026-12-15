@@ -194,6 +194,20 @@ impl Tag {
     }
 }
 
+impl TryFrom<&CanonValue> for Tag {
+    type Error = crate::Error;
+
+    /// Decodes a canon tag table, as a mod's tags decode.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::InvalidMod`](crate::Error::InvalidMod) with the path of the first problem: a
+    /// value that is not a table, or a key or value no Lua table can hold.
+    fn try_from(value: &CanonValue) -> Result<Self, Self::Error> {
+        Self::decode(value).map_err(Fault::into_error)
+    }
+}
+
 fn key(name: &str) -> TableKey {
     TableKey::Str(name.into())
 }
@@ -244,5 +258,21 @@ fn take_unscalable(table: &mut LuaTable) -> (bool, Option<&'static str>) {
             (true, None)
         }
         Some(_) => (false, Some(UNSCALABLE)),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::canon;
+
+    #[test]
+    fn tag_try_from_decodes_a_tag_table_and_rejects_anything_else() {
+        let table = canon::decode(br#"{"type":"Condition","var":"FullLife"}"#).unwrap();
+        let tag = Tag::try_from(&table).unwrap();
+        assert!(matches!(tag.kind, TagKind::Condition(_)), "{tag:?}");
+        assert_eq!(tag.encode(), table);
+        let err = Tag::try_from(&CanonValue::Str("FullLife".into())).unwrap_err();
+        assert!(matches!(err, crate::Error::InvalidMod { .. }), "{err}");
     }
 }

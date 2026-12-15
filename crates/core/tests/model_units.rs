@@ -6,6 +6,7 @@
 use std::collections::BTreeMap;
 
 use bitflags::Flags;
+use tc_core::budget::Counter;
 use tc_core::canon::{CanonKey, CanonValue, IntKey};
 use tc_core::model::{
     ActorConditionTag, ActorLink, Amount, AnyOfTag, BaseFlagTag, ConditionTag, DistanceRampTag,
@@ -253,6 +254,19 @@ fn mod_name_splits_only_the_two_pob_prefixes() {
     ] {
         assert_eq!(ModName::from_pob(name).to_pob(), name);
     }
+}
+
+#[test]
+fn intern_gives_the_from_pob_id_and_charges_every_call() {
+    let mut budget = RequestBudget::default();
+    let stat = StatId::intern("InternedStat", &mut budget).unwrap();
+    assert_eq!(stat, StatId::from_pob("InternedStat"));
+    assert_eq!(StatId::intern("Life", &mut budget).unwrap(), StatId::LIFE);
+    let var = VarId::intern("InternedStat", &mut budget).unwrap();
+    assert_eq!(var, VarId::from_pob("InternedStat"));
+    let output = OutputName::intern("Life", &mut budget).unwrap();
+    assert_eq!(output, OutputName::from_pob("Life"));
+    assert_eq!(budget.used(Counter::Memory), 12 + 4 + 12 + 4);
 }
 
 #[test]

@@ -64,6 +64,10 @@ pub enum Error {
     /// A tag reads through an actor that has no main store, which PoB fails on.
     #[error("a tag reads an actor without a main store")]
     StorelessActor,
+    /// An `ItemCondition` tag reads every item of an actor without an item list, which PoB fails
+    /// on.
+    #[error("a tag reads every item of an actor without an item list")]
+    NoItemList,
     /// Tag evaluation nested deeper than 32 levels, as a mod whose tags read its own name does.
     #[error("tag evaluation nests deeper than 32 levels")]
     TooDeep,
@@ -128,9 +132,6 @@ pub enum Operation {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
 #[non_exhaustive]
 pub enum TagProblem {
-    /// A tag type `EvalMod` handles that this crate does not evaluate yet (PLAN M2-06).
-    #[error("kind not evaluated yet")]
-    Deferred,
     /// A field of the tag does not fit its kind.
     #[error("a field does not fit its kind")]
     UnexpectedShape,

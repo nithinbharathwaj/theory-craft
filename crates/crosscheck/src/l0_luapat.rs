@@ -1,6 +1,8 @@
 //! Eval kind `l0-luapat` (docs/design/crosscheck.md §8.3): replays the L0 luapat corpus against
 //! `tc-luapat` and compares every recorded `string.find` result with ours: the match, its
-//! captures, or the error message.
+//! captures, or the error message. It also holds `analyse` to LuaJIT's results: a pattern
+//! LuaJIT raised on is rejected, every LuaJIT match contains the pattern's literal, and every
+//! pattern from a parser list is accepted.
 //!
 //! The corpus (`.cache/harness/gen_luapat/luapat.jsonl`) is not committed:
 //! `cargo xtask harness run gen_luapat` generates it.
@@ -11,11 +13,14 @@ use std::path::Path;
 
 use serde::Deserialize;
 use tc_core::RequestBudget;
-use tc_luapat::{Capture, LuaPatterns, PatternMatcher, Search, init_offset};
+use tc_luapat::{Capture, LuaPatterns, PatternMatcher, Search, analyse, init_offset};
 
 use crate::Error;
 
 const CORPUS: &str = ".cache/harness/gen_luapat/luapat.jsonl";
+
+/// The sources of generated patterns; every other source is a parser list.
+const GENERATED_SOURCES: [&str; 2] = ["targeted", "random"];
 
 /// At most this many failed record ids are shown per report row.
 const SHOWN_FAILURES: usize = 10;
@@ -58,7 +63,8 @@ enum Cap {
 pub struct Score {
     /// Records from the source.
     pub records: usize,
-    /// One `<id>: <our result>` per record whose result differs.
+    /// One `<id>: <our result>` per record whose result differs, or `<id>: analyse <why>` per
+    /// record `analyse` disagrees with.
     pub failures: Vec<String>,
 }
 
@@ -93,18 +99,52 @@ pub fn score(text: &str) -> Result<Scores, Error> {
         let ours = replay(&record);
         if ours != record.result {
             score.failures.push(format!("{}: {ours:?}", record.id));
+        } else if let Some(why) = analysis_failure(source, &record) {
+            score.failures.push(format!("{}: analyse {why}", record.id));
         }
     }
     Ok(scores)
 }
 
-fn replay(record: &Record) -> Option<Outcome> {
-    let subject = record.subject.as_bytes();
-    let search = if record.plain {
+fn search(record: &Record) -> Search {
+    if record.plain {
         Search::Plain
     } else {
         Search::Pattern
-    };
+    }
+}
+
+/// How `analyse` contradicts LuaJIT's result for `record`, if it does.
+fn analysis_failure(source: &str, record: &Record) -> Option<String> {
+    let analysis = analyse(record.pattern.as_bytes(), search(record));
+    match (&analysis, &record.result) {
+        (Ok(_), Some(Outcome::Error { error })) => Some(format!("accepted, LuaJIT raised {error}")),
+        (Ok(analysis), Some(Outcome::Found { start, end, .. })) => {
+            let literal = analysis.literal();
+            let matched = (start.checked_sub(1))
+                .and_then(|start| record.subject.as_bytes().get(start..*end))
+                .unwrap_or_default();
+            let contains = literal.is_empty()
+                || matched
+                    .windows(literal.len())
+                    .any(|window| window == literal);
+            (!contains).then(|| {
+                format!(
+                    "literal {:?} not in the match",
+                    String::from_utf8_lossy(literal)
+                )
+            })
+        }
+        (Err(error), _) if !GENERATED_SOURCES.contains(&source) => {
+            Some(format!("rejected a list pattern: {error}"))
+        }
+        _ => None,
+    }
+}
+
+fn replay(record: &Record) -> Option<Outcome> {
+    let subject = record.subject.as_bytes();
+    let search = search(record);
     let from = init_offset(record.init, subject.len());
     let budget = &mut RequestBudget::default();
     match LuaPatterns.find(subject, record.pattern.as_bytes(), from, search, budget) {
@@ -170,10 +210,53 @@ mod tests {
         ];
         let scores = score(&corpus.join("\n")).unwrap();
         assert_eq!(scores["formList"].records, 1);
+        assert_eq!(
+            scores["formList"].failures,
+            ["formList#000001: analyse rejected a list pattern: malformed pattern (ends with '%')"]
+        );
         let targeted = &scores["targeted"];
         assert_eq!(targeted.records, 2);
         assert_eq!(targeted.failures, ["targeted#000002: None"]);
-        assert_eq!(failed(&scores), 1);
+        assert_eq!(failed(&scores), 2);
         assert!(report(&scores).contains("FAIL targeted#000002: None"));
+    }
+
+    fn analysis_failure_of(line: &str) -> Option<String> {
+        let record: Record = serde_json::from_str(line).unwrap();
+        let source = record.id.split('#').next().unwrap_or_default().to_owned();
+        analysis_failure(&source, &record)
+    }
+
+    #[test]
+    fn analysis_failure_flags_each_contradiction_with_luajit() {
+        let cases = [
+            (
+                r#"{"id":"random#1","init":1,"pattern":"a.","plain":false,"result":{"error":"unfinished capture"},"subject":"ab"}"#,
+                Some("accepted, LuaJIT raised unfinished capture"),
+            ),
+            (
+                r#"{"id":"random#2","init":1,"pattern":"ab.","plain":false,"result":{"caps":[],"end":3,"start":2},"subject":"xabc"}"#,
+                None,
+            ),
+            (
+                r#"{"id":"random#3","init":1,"pattern":"ab.","plain":false,"result":{"caps":[],"end":4,"start":3},"subject":"xabc"}"#,
+                Some(r#"literal "ab" not in the match"#),
+            ),
+            (
+                r#"{"id":"formList#1","init":1,"pattern":"(a","plain":false,"result":{"error":"unfinished capture"},"subject":"a"}"#,
+                Some("rejected a list pattern: unfinished capture"),
+            ),
+            (
+                r#"{"id":"targeted#1","init":1,"pattern":"(a","plain":false,"result":{"error":"unfinished capture"},"subject":"a"}"#,
+                None,
+            ),
+            (
+                r#"{"id":"formList#2","init":1,"pattern":"(%d+)%%","plain":false,"result":null,"subject":"x"}"#,
+                None,
+            ),
+        ];
+        for (line, want) in cases {
+            assert_eq!(analysis_failure_of(line).as_deref(), want, "{line}");
+        }
     }
 }
