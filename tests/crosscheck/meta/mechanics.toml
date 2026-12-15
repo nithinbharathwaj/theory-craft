@@ -594,6 +594,10 @@ cases = [
   { fixture = "port-attacks-life-added-chaos-warrior-l50", control = "empty-warrior-l50" },
   { fixture = "port-attacks-spell-damage-to-attacks-witch-l50", control = "empty-witch-l50" },
   { fixture = "port-offence-armour-break-fulldps-witch-l50", control = "empty-witch-l50" },
+  { fixture = "port-skills-inverted-resist-frozen-half-sorceress-l50", control = "port-skills-inverted-resist-frozen-sorceress-l50" },
+  { fixture = "port-skills-inverted-resist-frozen-sorceress-l50", control = "port-skills-inverted-resist-penetration-sorceress-l50" },
+  { fixture = "port-skills-inverted-resist-lowest-sorceress-l50", control = "port-skills-inverted-resist-penetration-sorceress-l50" },
+  { fixture = "port-skills-inverted-resist-penetration-sorceress-l50", control = "empty-sorceress-l50" },
 ]
 
 [[mechanic]]
@@ -638,5 +642,19 @@ description = "Main-hand and off-hand passes of a dual-wield attack and their co
 task = "M3-15"
 cases = [
   { fixture = "port-attacks-dual-wield-alternating-warrior-l50", control = "port-attacks-dual-wield-double-warrior-l50" },
-  { fixture = "port-attacks-dual-wield-double-warrior-l50", control = "empty-warrior-l50" },
+  { fixture = "port-attacks-dual-wield-double-warrior-l50", control = "port-attacks-dual-wield-alternating-warrior-l50" },
+]
+
+[[mechanic]]
+id = "offence.costs"
+description = "Skill costs: cost efficiency, cost multipliers and Mana cost paid with Life"
+task = "M3-10"
+cases = [
+  { fixture = "port-skills-contagion-cost-efficiency-witch-l50", control = "empty-witch-l50" },
+  { fixture = "port-skills-cost-efficiency-increased-cost-sorceress-l50", control = "port-skills-cost-efficiency-stacked-sorceress-l50" },
+  { fixture = "port-skills-cost-efficiency-stacked-sorceress-l50", control = "empty-sorceress-l50" },
+  { fixture = "port-skills-full-life-cost-added-sorceress-l50", control = "port-skills-partial-life-cost-added-sorceress-l50" },
+  { fixture = "port-skills-full-life-cost-reduced-sorceress-l50", control = "port-skills-full-life-cost-added-sorceress-l50" },
+  { fixture = "port-skills-partial-life-cost-added-sorceress-l50", control = "port-skills-full-life-cost-added-sorceress-l50" },
+  { fixture = "port-skills-partial-life-cost-reduced-sorceress-l50", control = "port-skills-partial-life-cost-added-sorceress-l50" },
 ]

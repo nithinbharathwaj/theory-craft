@@ -1,0 +1,22 @@
+# Port: Ball Lightning's 9 Mana cost with 25% increased Cost Efficiency and 25% increased
+# Mana Cost Efficiency, which stack additively to 6; the test's last step.
+# Control: empty-sorceress-l50.
+schema = "fixture-l4.v1"
+id = "port-skills-cost-efficiency-stacked-sorceress-l50"
+description = "Level 50 Sorceress with Ball Lightning and generic and Mana Cost Efficiency"
+mechanics = ["offence.costs"]
+attribution = "Path of Building Community (PoE2), MIT licence: spec/System/TestSkills_spec.lua, \"Test cost efficiency modifiers\", at 868135ae"
+items = []
+character = { class = "Sorceress", ascendancy = "", level = 50 }
+tree = { nodes = [] }
+
+[config]
+custom_mods = """
+25% increased Cost Efficiency
+25% increased Mana Cost Efficiency
+"""
+input = {}
+
+[[skills]]
+paste = "Ball Lightning 1/0  1"
+main = true
