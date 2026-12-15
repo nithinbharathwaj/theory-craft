@@ -103,6 +103,12 @@ const PASSES: usize = 3;
 /// and the linear scans each line gets (markers, rolls, ranges, requirements, specs).
 const SCANS_PER_BYTE: usize = 64;
 
+/// The bytes one variant group entry holds: its node in the group's map and its version set.
+const BYTES_PER_GROUP_ENTRY: usize = 96;
+
+/// The bytes one version adds to a variant group entry's set.
+const BYTES_PER_GROUP_VERSION: usize = 32;
+
 pub(crate) fn parse(
     text: &str,
     bases: &BaseCatalog<'_>,
@@ -134,7 +140,7 @@ pub(crate) fn parse(
     let lines: Vec<String> = text::lines(&clean).map(text::unescape).collect();
     let mut reader = Reader::new(bases, &lines);
     reader.header();
-    reader.read_selections();
+    reader.read_selections(budget)?;
     reader.read_body(budget)?;
     reader.finish()
 }
@@ -317,7 +323,7 @@ impl<'k, 'c> Reader<'k, 'c> {
 
     /// The variant, version and base variant specs and every line's selection tags, which
     /// apply before any line is read.
-    fn read_selections(&mut self) {
+    fn read_selections(&mut self, budget: &mut RequestBudget) -> Result<(), ItemError> {
         for line in self.lines {
             if let Some((name, value)) = text::spec(line) {
                 self.selection_spec(name, value);
@@ -328,17 +334,25 @@ impl<'k, 'c> Reader<'k, 'c> {
             let (Some(groups), Some(variants)) = (&tags.groups, &tags.variants) else {
                 continue;
             };
+            if variants.is_empty() {
+                continue;
+            }
+            let pairs = groups.len().saturating_mul(variants.len());
+            let versions_each = tags
+                .versions
+                .as_ref()
+                .map_or(1, |listed| listed.len().max(1));
+            budget.charge_iter(Counter::Iterations, pairs.saturating_mul(versions_each))?;
+            budget.reserve_bytes(pairs.saturating_mul(
+                BYTES_PER_GROUP_ENTRY + versions_each.saturating_mul(BYTES_PER_GROUP_VERSION),
+            ))?;
             for &group in groups {
+                let group = self.groups.entry(group).or_default();
                 for &variant in variants {
                     if !in_list(variant, self.variants.names.len()) {
                         continue;
                     }
-                    let versions = self
-                        .groups
-                        .entry(group)
-                        .or_default()
-                        .entry(variant)
-                        .or_default();
+                    let versions = group.entry(variant).or_default();
                     match &tags.versions {
                         Some(listed) => versions.extend(
                             listed
@@ -353,8 +367,9 @@ impl<'k, 'c> Reader<'k, 'c> {
             }
         }
         if self.uses_versions_or_groups() {
-            self.normalise_selections();
+            self.normalise_selections(budget)?;
         }
+        Ok(())
     }
 
     fn selection_spec(&mut self, name: &str, value: &str) {

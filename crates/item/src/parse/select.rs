@@ -5,7 +5,13 @@
 
 use std::collections::BTreeSet;
 
+use std::mem::size_of;
+
+use tc_core::RequestBudget;
+use tc_core::budget::Counter;
+
 use super::Reader;
+use crate::ItemError;
 use crate::model::{IdSet, LineSelection};
 
 impl<'k, 'c> Reader<'k, 'c> {
@@ -77,7 +83,13 @@ impl<'k, 'c> Reader<'k, 'c> {
 
     /// Clamps the version and independent variant and gives each variant group an eligible
     /// variant no other group has.
-    pub(super) fn normalise_selections(&mut self) {
+    pub(super) fn normalise_selections(
+        &mut self,
+        budget: &mut RequestBudget,
+    ) -> Result<(), ItemError> {
+        let options = self.groups.len().saturating_mul(self.variants.names.len());
+        budget.charge_iter(Counter::Iterations, options.saturating_mul(2))?;
+        budget.reserve_bytes(self.variants.names.len().saturating_mul(size_of::<u32>()))?;
         let clamp = |selected: Option<u32>, len: usize| {
             let len = u32::try_from(len).unwrap_or(u32::MAX);
             (len > 0).then(|| selected.unwrap_or(len).clamp(1, len))
@@ -117,6 +129,7 @@ impl<'k, 'c> Reader<'k, 'c> {
                 }
             }
         }
+        Ok(())
     }
 }
 

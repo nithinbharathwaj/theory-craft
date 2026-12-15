@@ -218,16 +218,22 @@ fn includes_with_groups_follows_each_groups_selection() {
 fn normalise_selections_clamps_the_version_and_independent_variant() {
     let catalog = BaseCatalog::default();
     let mut reader = Reader::new(&catalog, &[]);
-    reader.normalise_selections();
+    reader
+        .normalise_selections(&mut RequestBudget::default())
+        .unwrap();
     assert_eq!(reader.variants.selected_version, None);
     reader.variants.versions = names(3);
     reader.variants.names = names(2);
-    reader.normalise_selections();
+    reader
+        .normalise_selections(&mut RequestBudget::default())
+        .unwrap();
     assert_eq!(reader.variants.selected_version, Some(3));
     assert_eq!(reader.variants.selected, Some(2));
     reader.variants.selected_version = Some(0);
     reader.variants.selected = Some(9);
-    reader.normalise_selections();
+    reader
+        .normalise_selections(&mut RequestBudget::default())
+        .unwrap();
     assert_eq!(reader.variants.selected_version, Some(1));
     assert_eq!(reader.variants.selected, Some(2));
 }
@@ -254,7 +260,9 @@ fn normalise_selections_gives_each_group_an_eligible_unused_variant() {
         (5, BTreeMap::from([(9, BTreeSet::from([0]))])),
     ]);
     reader.variants.groups = BTreeMap::from([(1, 1), (2, 1), (3, 4), (7, 1)]);
-    reader.normalise_selections();
+    reader
+        .normalise_selections(&mut RequestBudget::default())
+        .unwrap();
     assert_eq!(
         reader.variants.groups,
         BTreeMap::from([(1, 1), (3, 4), (4, 2)])
