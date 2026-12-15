@@ -51,6 +51,8 @@ pub(crate) enum Field {
     SkillType(&'static str),
     /// `SkillType[firstToUpper(x)]`; a name the table lacks leaves the field out.
     SkillTypeUpper(Source),
+    /// `gemIdLookup[x]`; a name the table lacks leaves the field out.
+    GemId(Source),
 }
 
 impl Field {
@@ -112,6 +114,18 @@ impl Field {
                     return Err(HandlerError::Lua);
                 };
                 return skill_type(&name, tables);
+            }
+            Self::GemId(source) => {
+                let Arg::Text(name) = source.arg(args) else {
+                    return Ok(None);
+                };
+                let id = str::from_utf8(name)
+                    .ok()
+                    .and_then(|name| tables.gem_id_lookup.get(name));
+                let Some(id) = id else {
+                    return Ok(None);
+                };
+                CanonValue::Str(id.to_string())
             }
         }))
     }
@@ -210,7 +224,8 @@ mod tests {
     use tc_data::ParserTables;
 
     use super::Field::{
-        Arg as Param, Bool, Num, SkillType, SkillTypeUpper, Str, Strs, Times, ToNumber, Upper,
+        Arg as Param, Bool, GemId, Num, SkillType, SkillTypeUpper, Str, Strs, Times, ToNumber,
+        Upper,
     };
     use super::Source::{Cap, First};
     use super::*;
@@ -294,6 +309,20 @@ mod tests {
         );
         let undumped = SkillType("Meta").value(&args(Arg::Nil, &[]), &ParserTables::default());
         assert!(matches!(undumped, Err(HandlerError::Lua)));
+    }
+
+    #[test]
+    fn gem_id_looks_the_name_up_and_leaves_out_one_the_table_lacks() {
+        let mut tables = ParserTables::default();
+        let id = "Metadata/Items/Gems/SkillGemConductivity";
+        tables
+            .gem_id_lookup
+            .insert("conductivity".into(), id.into());
+        let value = |first| GemId(First).value(&args(first, &[]), &tables);
+        assert_eq!(value(Arg::Text(b"conductivity")).unwrap(), text(id));
+        assert_eq!(value(Arg::Text(b"despair")).unwrap(), None);
+        assert_eq!(value(Arg::Number(1.0)).unwrap(), None);
+        assert_eq!(value(Arg::Nil).unwrap(), None);
     }
 
     #[test]
