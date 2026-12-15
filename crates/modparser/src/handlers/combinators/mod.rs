@@ -165,7 +165,8 @@ pub(crate) const fn table(fields: TagTable) -> TagLit {
 }
 
 impl TagLit {
-    fn tag(self, args: &Args<'_>, tables: &ParserTables) -> Result<Tag, HandlerError> {
+    /// The tag for `args`; `tables` holds the globals its fields read.
+    pub(crate) fn tag(self, args: &Args<'_>, tables: &ParserTables) -> Result<Tag, HandlerError> {
         let kind = |kind: &str| ("type", CanonValue::Str(kind.into()));
         match self {
             Self::Condition(var) => {
