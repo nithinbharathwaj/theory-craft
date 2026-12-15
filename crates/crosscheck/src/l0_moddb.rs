@@ -27,7 +27,10 @@ use tc_moddb::{
     World,
 };
 
+use self::cfg::cfg;
 use crate::Error;
+
+mod cfg;
 
 const CORPUS_DIR: &str = ".cache/harness/gen_l0";
 const PRECISION: &str = ".cache/harness/dump_data/high_precision_mods.json";
@@ -487,43 +490,6 @@ fn budget() -> RequestBudget {
 
 fn err(error: tc_moddb::Error) -> String {
     error.to_string()
-}
-
-/// The cfg fields queries and the M1 tags read; the others are read only by M2 tags.
-fn cfg(value: Option<&CanonValue>) -> Replayed<QueryCfg> {
-    let mut cfg = QueryCfg::default();
-    for (name, value) in entries(value)? {
-        match name {
-            "flags" => cfg.flags = ModFlags::from_bits_retain(bits(value)?),
-            "keywordFlags" => cfg.keyword_flags = KeywordFlags::from_bits_retain(bits(value)?),
-            "source" => cfg.source = Some(text_of(value)?.to_owned()),
-            "ignoreSourceInCheckConditions" => {
-                cfg.ignore_source_in_conditions = truthy(Some(value));
-            }
-            "overrideCond" => {
-                for (var, value) in entries(Some(value))? {
-                    let CanonValue::Bool(value) = value else {
-                        return Err(format!("bad override of {var}"));
-                    };
-                    cfg.override_condition(VarId::from_pob(var), *value);
-                }
-            }
-            "skillStats" => {
-                for (stat, value) in entries(Some(value))? {
-                    cfg.set_skill_stat(OutputName::from_pob(stat), number(value)?);
-                }
-            }
-            "actor" => cfg.actor = Some(link(text_of(value)?)?),
-            "skillCond" => {
-                for (var, value) in entries(Some(value))? {
-                    cfg.set_skill_condition(VarId::from_pob(var), truthy(Some(value)));
-                }
-            }
-            "skillName" | "skillPart" | "skillTypes" | "slotName" => {}
-            other => return Err(format!("unknown cfg field {other}")),
-        }
-    }
-    Ok(cfg)
 }
 
 fn query(world: &World, store: StoreId, op: &CanonValue) -> Replayed<CanonValue> {
@@ -1093,36 +1059,6 @@ mod tests {
         let minion = ("actor_lookup", s("minion"));
         let missing = w.apply(&query_op("d", "Sum", &["Life"], &[base(), minion]));
         assert!(missing.unwrap_err().contains("does not resolve"));
-    }
-
-    #[test]
-    fn cfg_reads_every_known_field_and_rejects_the_rest() {
-        let full = obj(&[
-            ("flags", n(4.0)),
-            ("keywordFlags", n(2.0)),
-            ("source", s("Item:1")),
-            ("ignoreSourceInCheckConditions", CanonValue::Bool(true)),
-            ("overrideCond", obj(&[("Moving", CanonValue::Bool(true))])),
-            ("skillStats", obj(&[("Life", n(1.0))])),
-            ("actor", s("enemy")),
-            ("skillCond", obj(&[("Hit", CanonValue::Bool(true))])),
-            ("skillName", s("Spark")),
-        ]);
-        let cfg = cfg(Some(&full)).unwrap();
-        assert_eq!(cfg.flags, ModFlags::from_bits_retain(4));
-        assert_eq!(cfg.keyword_flags, KeywordFlags::from_bits_retain(2));
-        assert_eq!(cfg.source.as_deref(), Some("Item:1"));
-        assert!(cfg.ignore_source_in_conditions);
-        assert_eq!(cfg.actor, Some(ActorLink::Enemy));
-        for bad in [
-            obj(&[("color", s("red"))]),
-            obj(&[("overrideCond", obj(&[("Moving", n(1.0))]))]),
-            obj(&[("actor", s("stranger"))]),
-            obj(&[("flags", n(-1.0))]),
-            s("not a table"),
-        ] {
-            assert!(super::cfg(Some(&bad)).is_err(), "{bad:?}");
-        }
     }
 
     #[test]

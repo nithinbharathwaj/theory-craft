@@ -1,172 +1,54 @@
--- L1 parse corpus v0 (PLAN M1-12; docs/design/crosscheck.md §8.3). `gen_l1.lua /in/L4.jsonl`
--- records PoB's parse of every line in its corpus and emits through lib/emit.lua under
--- .cache/harness/gen_l1/:
+-- L1 parse corpus v1 (PLAN M1-12, M2-03; docs/design/crosscheck.md §8.3, §8.4).
+-- `gen_l1.lua /in/L4.jsonl` records PoB's parse of every line in its corpus and emits through
+-- lib/emit.lua under .cache/harness/gen_l1/:
 --   parse.jsonl    one record per distinct line, sorted by id (the sha1 of the line)
---   summary.json   counts by origin, outcome and form, the number of special-pattern lines, and
---                  the ids of `order_dependent` lines and of lines whose ModCache entry differs
+--   summary.json   counts by origin, outcome and form, the number of special-pattern lines, the
+--                  number of lines left out for too many tie combinations, and the ids of
+--                  `order_dependent` lines, of lines whose ModCache entry differs and of lines
+--                  that changed a parser table
 --
 -- The corpus is
+--   - modcache: every key of Data/ModCache.lua;
 --   - tree: every line PoB's PassiveTreeClass:ProcessStats passes to modLib.parseMod for the
 --     nodes of PoB's latest tree and their switchable, attribute or multiple-choice variant
 --     options, combinations included;
+--   - unique, rare: every line the Item class passes to modLib.parseMod while Main loads the
+--     uniques and rares DBs, combinations included;
+--   - itemmod: every `tradeHashes` line of every mod of data.itemMods with its ranges at 0.5, as
+--     Main parses them to rebuild the ModCache;
+--   - gem: "Grants Skill: Level 20 <name>" for every gem, by the name the parser looks it up by;
 --   - fixture: every non-blank custom-mod line of the active L4 fixtures (staged, one per line).
 --
--- A record's `mods` and `extra` are PoB's answer (modLib.parseMod, the ModCache included). Its
--- `special_pattern` and `form` come from a parse of the same line with its cache entry set
--- aside, recorded around PoB's own `parseMod` and `scan`. A line on which that parse differs from
--- PoB's answer (a ModCache entry the parser no longer gives) is listed in summary.json.
+-- The parser is lib/l1_parse.lua's: a fresh ModParser with its ModCache, pure tables, and full
+-- ties broken by the lowest pattern bytes. A record's `mods` and `extra` are its answer, the
+-- ModCache included. `special_pattern` and `form` come from a parse with the line's cache entry
+-- set aside. A line whose parse ties gets `order_dependent` and every answer of its tie
+-- combinations as `tie_results`; one with more than 64 combinations is left out. Otherwise a
+-- line whose uncached answer differs from its answer gets it as `uncached` (lib/l1_record.lua).
+-- The run fails unless a second, unpatched ModParser gives every untied line the same answer.
 
 -- Read before boot: PoB's launch code replaces the global `arg`.
 local staged_path = arg[1]
 
 require("boot")
 local canon = require("lib.canon")
-local doc = require("lib.doc")
 local emit = require("lib.emit")
+local l1_parse = require("lib.l1_parse")
+local l1_record = require("lib.l1_record")
 local latest = require("lib.latest_tree")
 local pob_value = require("lib.pob_value")
 local sha2 = require("sha2")
 
 local format = string.format
-local leaf, object = doc.leaf, doc.object
-local plain, sorted_keys = pob_value.plain, pob_value.sorted_keys
+local sorted_keys = pob_value.sorted_keys
 
 local OUT = ".cache/harness/gen_l1/"
 -- Spec: crosscheck.md §8.3. Every origin a record may list, in the order it lists them.
-local ORIGINS = { "modcache", "tree", "unique", "itemmod", "gem", "fixture" }
+local ORIGINS = { "modcache", "tree", "unique", "rare", "itemmod", "gem", "fixture" }
 
--- The upvalue `name` of `f`: its index and value.
-local function upvalue(f, name)
-	for i = 1, math.huge do
-		local n, v = debug.getupvalue(f, i)
-		if n == nil then
-			error("gen_l1: no upvalue " .. name)
-		elseif n == name then
-			return i, v
-		end
-	end
-end
-
--- Behaviour reference: Modules/ModParser.lua parseMod, scan, the returned cached parser @ 868135ae
-local parse_line = modLib.parseMod
-local cache = modLib.parseModCache
-local parse_index, parse_mod = upvalue(parse_line, "parseMod")
-local scan_index, scan = upvalue(parse_mod, "scan")
-local _, special_list = upvalue(parse_mod, "specialModList")
-local _, form_list = upvalue(parse_mod, "formList")
-local special_patterns = sorted_keys(special_list)
-
--- Recording: the outermost parseMod call's scans of specialModList and formList. The parser
--- tries order 1 and then order 2 on a partial parse, so the last outermost call is the answer.
-local depth, seen = 0, nil
-debug.setupvalue(parse_line, parse_index, function(line, order)
-	depth = depth + 1
-	if depth == 1 and seen then
-		seen.special, seen.form = nil, nil
-	end
-	local list, extra = parse_mod(line, order)
-	depth = depth - 1
-	return list, extra
-end)
-debug.setupvalue(parse_mod, scan_index, function(line, list, plain_find)
-	local value, rest, caps = scan(line, list, plain_find)
-	if seen and depth == 1 then
-		if list == special_list then
-			seen.special = { line = line, value = value, rest = rest }
-		elseif list == form_list then
-			seen.form = value
-		end
-	end
-	return value, rest, caps
-end)
--- LuaJIT compiles an upvalue that is never assigned as a constant, so traces recorded during boot
--- would still call the original functions.
-jit.flush()
-
--- The specialModList pattern PoB applied, or nil if parseMod went past specialModList, and
--- whether another pattern ties with it. Only a whole-line match ends the parse there, and scan
--- keeps the earliest, then longest match, then the longest pattern: among whole-line matches the
--- longest wins, and patterns of equal length leave the choice to pairs() order (§8.4).
-local function special_pattern(special)
-	if not special or special.value == nil or #special.rest > 0 then
-		return nil, false
-	end
-	local lower = special.line:lower()
-	local best, found, ties = -1, nil, 0
-	for _, pattern in ipairs(special_patterns) do
-		local first, last = lower:find(pattern)
-		if first == 1 and last == #lower and #pattern >= best then
-			if #pattern > best then
-				best, found, ties = #pattern, nil, 0
-			end
-			ties = ties + 1
-			if rawequal(special_list[pattern], special.value) then
-				found = found or pattern
-			end
-		end
-	end
-	return assert(found, "gen_l1: no pattern for " .. special.line), ties > 1
-end
-
-local function encode_mods(list, key)
-	if list == nil then
-		return "null"
-	end
-	return doc.array(list, function(mod)
-		return canon.encode(plain(mod, key))
-	end)
-end
-
-local summary = {
-	origins = {}, outcomes = {}, forms = {}, special = 0, order_dependent = {}, cache_differs = {},
-}
-local function count(t, key)
-	t[key] = (t[key] or 0) + 1
-end
-
--- One parse.jsonl line for `line`: PoB's answer, and the special pattern and form of a parse
--- with the line's cache entry set aside.
-local function record(line, origins)
-	local id = sha2.sha1(line)
-	local key = "l1:" .. id
-	local list, extra = parse_line(line)
-	local saved = cache[line]
-	cache[line] = nil
-	seen = {}
-	local again, again_extra = parse_line(line)
-	local probe = seen
-	seen, cache[line] = nil, saved
-	local mods = encode_mods(list, key)
-	if mods ~= encode_mods(again, key) or extra ~= again_extra then
-		table.insert(summary.cache_differs, id)
-		io.stderr:write(format("gen_l1: ModCache differs from the parser on %q\n", line))
-	end
-	local pattern, tied = special_pattern(probe.special)
-	count(summary.outcomes, list == nil and "unmatched" or extra and "partial" or "parsed")
-	count(summary.forms, probe.form or "none")
-	summary.special = summary.special + (pattern and 1 or 0)
-	local origin = {}
-	for _, name in ipairs(ORIGINS) do
-		if origins[name] then
-			origin[#origin + 1] = name
-			count(summary.origins, name)
-		end
-	end
-	local fields = {
-		{ "extra", leaf(extra) },
-		{ "form", leaf(probe.form) },
-		{ "id", leaf(id) },
-		{ "line", leaf(line) },
-		{ "mods", mods },
-	}
-	if tied then
-		table.insert(summary.order_dependent, id)
-		fields[#fields + 1] = { "order_dependent", "true" }
-	end
-	fields[#fields + 1] = { "origin", canon.encode(origin) }
-	fields[#fields + 1] = { "special_pattern", leaf(pattern) }
-	return id, object(fields) .. "\n"
-end
+local parser = l1_parse.new()
+local parse_line = parser.parse_line
+modLib.parseMod = parse_line
 
 local corpus = {}
 local function add(line, origin)
@@ -174,24 +56,86 @@ local function add(line, origin)
 	corpus[line][origin] = true
 end
 
--- Tree: re-run ProcessStats on every node and option, in id and option-key order, recording each
--- line it hands the parser. The results are the ones PoB computed at load.
+-- Runs `f`, adding every line it hands modLib.parseMod to the corpus under `origin`.
+local function collect(origin, f)
+	modLib.parseMod = function(line, ...)
+		add(line, origin)
+		return parse_line(line, ...)
+	end
+	f()
+	modLib.parseMod = parse_line
+end
+
+for line in next, parser.modcache do
+	add(line, "modcache")
+end
+
+-- Tree: re-run ProcessStats on every node and option, in id and option-key order.
 -- Behaviour reference: Classes/PassiveTree.lua PassiveTreeClass:ProcessStats, ProcessNode @ 868135ae
 local tree = latest.tree
-modLib.parseMod = function(line, ...)
-	add(line, "tree")
-	return parse_line(line, ...)
-end
-for _, id in ipairs(sorted_keys(tree.nodes)) do
-	local node = tree.nodes[id]
-	tree:ProcessStats(node)
-	if latest.has_options(node) then
-		for _, name in ipairs(sorted_keys(node.options)) do
-			tree:ProcessStats(node.options[name])
+collect("tree", function()
+	for _, id in ipairs(sorted_keys(tree.nodes)) do
+		local node = tree.nodes[id]
+		tree:ProcessStats(node)
+		if latest.has_options(node) then
+			for _, name in ipairs(sorted_keys(node.options)) do
+				tree:ProcessStats(node.options[name])
+			end
+		end
+	end
+end)
+
+-- Uniques and rares: build every item of the DBs as Main does, in key order.
+-- Behaviour reference: Modules/Main.lua main:Init (loadItemDBs) @ 868135ae
+collect("unique", function()
+	for _, kind in ipairs(sorted_keys(data.uniques)) do
+		local list = data.uniques[kind]
+		for _, i in ipairs(sorted_keys(list)) do
+			local item = new("Item"):Item(list[i], "UNIQUE", true)
+			if item.base then
+				itemLib.addRuneforgingBaseVariants(item)
+			end
+		end
+	end
+end)
+collect("rare", function()
+	for _, i in ipairs(sorted_keys(data.rares)) do
+		local item = new("Item"):Item(data.rares[i], "RARE", true)
+		if item.base and item.crafted then
+			if item.base.implicit and #item.implicitModLines == 0 then
+				local index = 1
+				for line in item.base.implicit:gmatch("[^\n]+") do
+					local tags = item.base.implicitModTypes and item.base.implicitModTypes[index]
+					table.insert(item.implicitModLines, { line = line, modTags = tags or {} })
+					index = index + 1
+				end
+			end
+			item:Craft()
+		end
+	end
+end)
+
+-- Item mods: each stat description's lines joined, its ranges at 0.5, as the ModCache rebuild
+-- parses them. Mods without `tradeHashes` (runes) have none.
+-- Behaviour reference: Modules/Main.lua main:Init (saveNewModCache) @ 868135ae
+for _, category in ipairs(sorted_keys(data.itemMods)) do
+	local mods = data.itemMods[category]
+	for _, name in ipairs(sorted_keys(mods)) do
+		local hashes = mods[name].tradeHashes or {}
+		for _, hash in ipairs(sorted_keys(hashes)) do
+			add(itemLib.applyRange(table.concat(hashes[hash], " "), 0.5), "itemmod")
 		end
 	end
 end
-modLib.parseMod = parse_line
+
+-- Gems: the line that grants each gem's skill, named as the parser's gem lookup names it.
+-- Behaviour reference: Modules/ModParser.lua gemIdLookup, "grants skill: level (%d+) (.+)" @ 868135ae
+for _, id in ipairs(sorted_keys(data.gems)) do
+	local gem = data.gems[id]
+	local effect = gem.grantedEffect
+	local name = effect.fromItem and effect.baseTypeName or gem.name
+	add("Grants Skill: Level 20 " .. name, "gem")
+end
 
 -- Fixtures: each line as ConfigTab feeds it to the parser, blank lines left out.
 -- Behaviour reference: Classes/ConfigTab.lua ConfigTabClass:BuildModList (custom modifiers) @ 868135ae
@@ -209,11 +153,60 @@ for text in staged:lines() do
 end
 staged:close()
 
+local summary = {
+	origins = {}, outcomes = {}, forms = {}, special = 0, order_dependent = {}, cache_differs = {},
+	mutates_tables = {}, tie_excluded = 0,
+}
+local function count(t, key)
+	t[key] = (t[key] or 0) + 1
+end
+
+-- Unpatched PoB: a second ModParser with its own, empty cache, so every line is parsed by PoB's
+-- own scan. Every untied record must equal its answer: the recorded one for a line that is not
+-- a ModCache key, the uncached one for a key.
+-- Behaviour reference: Modules/ModTools.lua (modLib.parseMod) @ 868135ae
+local unpatched = LoadModule("Modules/ModParser")
+local mismatches = {}
+
 local records = {}
 for _, line in ipairs(sorted_keys(corpus)) do
-	local id, text = record(line, corpus[line])
-	records[#records + 1] = { id = id, text = text }
+	local origin = {}
+	for _, name in ipairs(ORIGINS) do
+		if corpus[line][name] then
+			origin[#origin + 1] = name
+		end
+	end
+	local r = l1_record.build(parser, line, origin)
+	if not r then
+		summary.tie_excluded = summary.tie_excluded + 1
+		io.stderr:write(format("gen_l1: too many tie combinations in %q\n", line))
+	else
+		local probe = r.probe
+		for _, name in ipairs(origin) do
+			count(summary.origins, name)
+		end
+		if probe.tied then
+			table.insert(summary.order_dependent, r.id)
+		else
+			if r.results[1] ~= r.own then
+				table.insert(summary.cache_differs, r.id)
+				io.stderr:write(format("gen_l1: ModCache differs from the parser on %q\n", line))
+			end
+			local want = parser.modcache[line] and r.results[1] or r.own
+			if r.answer(unpatched(line)) ~= want then
+				mismatches[#mismatches + 1] = line
+			end
+		end
+		count(summary.outcomes, r.list == nil and "unmatched" or r.extra and "partial" or "parsed")
+		count(summary.forms, probe.form or "none")
+		summary.special = summary.special + (probe.special and 1 or 0)
+		records[#records + 1] = { id = r.id, text = r.text }
+	end
 end
+for _, line in ipairs(mismatches) do
+	io.stderr:write(format("gen_l1: unpatched PoB answers differently on %q\n", line))
+end
+assert(#mismatches == 0, format("gen_l1: unpatched PoB differs on %d lines", #mismatches))
 table.sort(records, function(a, b)
 	return a.id < b.id
 end)
@@ -222,11 +215,16 @@ for i, r in ipairs(records) do
 	assert(i == 1 or r.id ~= records[i - 1].id, "gen_l1: sha1 collision")
 	lines[i] = r.text
 end
+for line in next, parser.mutated do
+	table.insert(summary.mutates_tables, sha2.sha1(line))
+end
 table.sort(summary.cache_differs)
 table.sort(summary.order_dependent)
+table.sort(summary.mutates_tables)
 summary.records, summary.fixtures = #records, fixtures
 emit.file(OUT .. "parse.jsonl", table.concat(lines))
 emit.file(OUT .. "summary.json", canon.encode(summary) .. "\n")
 emit.finish()
-io.stderr:write(format("gen_l1: %d lines (%d special), from %d fixtures and tree %s\n", #records,
-	summary.special, fixtures, latest.version))
+io.stderr:write(format("gen_l1: %d lines (%d special, %d tied, %d left out), from %d fixtures and tree %s; "
+	.. "unpatched PoB agrees on all %d untied lines\n", #records, summary.special, #summary.order_dependent,
+	summary.tie_excluded, fixtures, latest.version, #records - #summary.order_dependent))
