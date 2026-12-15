@@ -12,7 +12,7 @@ use tc_core::model::{ActorLink, ModKind, ModName, ModValue, Modifier, OutputName
 use crate::scale::{Precision, Rounding, scaled};
 use crate::store::{Entry, Map, Mods, Store, StoreClass, bucket_for, set};
 use crate::value::arithmetic;
-use crate::{Error, Operation};
+use crate::{Error, GemIds, ItemList, Operation};
 
 /// A store of a [`World`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -31,15 +31,19 @@ pub enum Unmerged {
     Skip,
 }
 
-/// An actor's links to other actors, its main store and its output stats.
+/// An actor's links to other actors, its main store, its output stats, its equipped items and,
+/// for a minion, its monster tags.
 #[derive(Debug, Default)]
 struct Actor {
     links: Map<ActorLink, ActorId>,
     mod_db: Option<StoreId>,
     output: Map<OutputName, f64>,
+    items: Option<ItemList>,
+    monster_tags: Option<Box<[Box<str>]>>,
 }
 
-/// Every store and actor a query can reach, and the precision table its arithmetic reads.
+/// Every store and actor a query can reach, the precision table its arithmetic reads, and the gem
+/// ids a transfigured `SkillName` tag matches by.
 ///
 /// Stores and actors are only ever added, so an id stays valid for the world that made it. Ids
 /// are plain indices and carry no world identity: an id from another world names this world's
@@ -56,6 +60,7 @@ pub struct World {
     stores: Vec<Store>,
     actors: Vec<Actor>,
     pub(crate) precision: Precision,
+    pub(crate) gem_ids: GemIds,
 }
 
 impl World {
@@ -66,7 +71,14 @@ impl World {
             stores: Vec::new(),
             actors: Vec::new(),
             precision,
+            gem_ids: GemIds::default(),
         }
+    }
+
+    /// Sets the gem ids a transfigured `SkillName` tag matches by, replacing any earlier ones.
+    /// Their heap belongs to whoever built them, who reserves it.
+    pub fn set_gem_ids(&mut self, gem_ids: GemIds) {
+        self.gem_ids = gem_ids;
     }
 
     /// Makes room for `actors` more actors and `stores` more stores, so that adding them
@@ -287,6 +299,38 @@ impl World {
             value,
             budget,
         )?)
+    }
+
+    /// Gives `actor` the item list `items` (PoB's `actor.itemList`), replacing any earlier one.
+    /// Its heap belongs to whoever built it, who reserves it.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::UnknownActor`] when `actor` is not in this world.
+    pub fn set_items(&mut self, actor: ActorId, items: ItemList) -> Result<(), Error> {
+        self.actor_mut(actor)?.items = Some(items);
+        Ok(())
+    }
+
+    /// The item list of `actor`, if it has one.
+    pub(crate) fn items(&self, actor: ActorId) -> Option<&ItemList> {
+        self.actors.get(actor.0)?.items.as_ref()
+    }
+
+    /// Gives `actor` the monster tags `tags` (PoB's `actor.minionData.monsterTags`), replacing any
+    /// earlier ones. Their heap belongs to whoever built them, who reserves it.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::UnknownActor`] when `actor` is not in this world.
+    pub fn set_monster_tags(&mut self, actor: ActorId, tags: Box<[Box<str>]>) -> Result<(), Error> {
+        self.actor_mut(actor)?.monster_tags = Some(tags);
+        Ok(())
+    }
+
+    /// The monster tags of `actor`, if it has any.
+    pub(crate) fn monster_tags(&self, actor: ActorId) -> Option<&[Box<str>]> {
+        self.actors.get(actor.0)?.monster_tags.as_deref()
     }
 
     /// Sets a condition stored in `store` itself.
@@ -710,15 +754,18 @@ mod tests {
 
     /// `Condition` evaluation passes over PoB's `countsAsAll1H` weapon branch because an actor
     /// holds no weapon data. This exhaustive pattern stops compiling when [`Actor`] gains a
-    /// field, so a new field must be checked against that branch in `tags.rs` first.
+    /// field, so a new field must be checked against that branch in `tags/mod.rs` first.
     #[test]
     fn actor_holds_no_weapon_data() {
         let Actor {
             links,
             mod_db,
             output,
+            items,
+            monster_tags,
         } = Actor::default();
         assert!(links.is_empty() && mod_db.is_none() && output.is_empty());
+        assert!(items.is_none() && monster_tags.is_none());
     }
 
     /// The values and `converted` marks stored under `name`, in order.
