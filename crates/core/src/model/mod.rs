@@ -12,6 +12,7 @@ mod mod_name;
 mod modifier;
 mod source;
 mod tag;
+mod template;
 mod value;
 
 pub use flags::{KeywordFlags, ModFlags};
@@ -26,6 +27,7 @@ pub use tag::{
     SkillTypeId, SkillTypeTag, SocketedInTag, Sockets, StatAmount, StatSet, StatThresholdTag, Tag,
     TagKind, VarSet,
 };
+pub use template::{ModTemplate, TemplateValue};
 pub use value::{FnRef, LuaTable, ModValue, TableKey};
 
 use crate::Error;
