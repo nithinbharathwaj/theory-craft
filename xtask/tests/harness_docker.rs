@@ -326,6 +326,144 @@ fn dump_data_has_every_node_and_class() -> Result<()> {
     Ok(())
 }
 
+/// The files `dump_parser` writes, in order.
+const PARSER_FILES: [&str; 5] = [
+    "patterns.jsonl",
+    "locals.json",
+    "globals.json",
+    "functions.jsonl",
+    "manifest.json",
+];
+
+/// PLAN M2-05 at the pin (design note 0007 §3.1): every table `parseMod` reads with the entries
+/// Lua counts, a record for every function, the locals and `data` fields they read, and the same
+/// bytes from a second run in a fresh container, whose string hash seed differs.
+#[test]
+#[ignore = "needs Docker and `cargo xtask pob fetch`"]
+fn dump_parser_has_every_pattern_table() -> Result<()> {
+    let dir = emitted("dump_parser", &[], &PARSER_FILES)?;
+    let read = |name: &str| -> Result<String> { Ok(fs::read_to_string(dir.join(name))?) };
+    let manifest: Value = serde_json::from_str(&read("manifest.json")?)?;
+    let tables = [
+        ("baseCostTypes", 34),
+        ("costTypes", 34),
+        ("degenTypes", 34),
+        ("dmgTypes", 5),
+        ("flagTypes", 26),
+        ("formList", 96),
+        ("jewelFuncList", 125),
+        ("modFlagList", 209),
+        ("modNameList", 788),
+        ("modTagList", 714),
+        ("penTypes", 6),
+        ("preFlagList", 221),
+        ("preSkillNameList", 2248),
+        ("regenTypes", 34),
+        ("skillNameList", 524),
+        ("specialModList", 2721),
+        ("statusToEffectMap", 13),
+        ("suffixTypes", 41),
+        ("unsupportedModList", 1),
+    ];
+    let counts: Vec<(&str, u64)> = manifest["counts"]
+        .as_object()
+        .context("no counts")?
+        .iter()
+        .map(|(table, count)| (table.as_str(), count.as_u64().unwrap_or(0)))
+        .collect();
+    assert_eq!(counts, tables);
+    let patterns = read("patterns.jsonl")?;
+    let entries: u64 = tables.iter().map(|(_, count)| count).sum();
+    assert_eq!(u64::try_from(patterns.lines().count())?, entries);
+    assert_eq!(patterns.matches(r#"{"$fn":"#).count(), 1678);
+    let functions = read("functions.jsonl")?;
+    check_parser_functions(&functions)?;
+    let locals: Value = serde_json::from_str(&read("locals.json")?)?;
+    let names: Vec<&String> = locals.as_object().context("no locals")?.keys().collect();
+    assert_eq!(
+        names,
+        ["conquerorList", "gemIdLookup", "triggeredGemIdLookup"]
+    );
+    let globals: Value = serde_json::from_str(&read("globals.json")?)?;
+    let dumped: Vec<&String> = globals["data"]
+        .as_object()
+        .context("no data")?
+        .keys()
+        .collect();
+    assert_eq!(dumped, ["gemForBaseName", "nonDamagingAilmentTypeList"]);
+
+    let first = PARSER_FILES.map(read);
+    emitted("dump_parser", &[], &PARSER_FILES)?;
+    for (name, before) in PARSER_FILES.into_iter().zip(first) {
+        assert!(read(name)? == before?, "{name} differs between two runs");
+    }
+    Ok(())
+}
+
+/// The parser dump's function records: 1,678 functions of the tables, 30 closures they capture
+/// (the jewelOtherFuncs entries each radius jewel function wraps), distinct, with their
+/// arguments, and 20 helpers they share.
+fn check_parser_functions(functions: &str) -> Result<()> {
+    assert_eq!(functions.lines().count(), 1728);
+    let mut jewel_closures = std::collections::BTreeSet::new();
+    for line in functions.lines() {
+        let record: Value = serde_json::from_str(line)?;
+        let digest = record["source_digest"]
+            .as_str()
+            .context("no source digest")?;
+        assert!(
+            digest.len() == 16 && digest.bytes().all(|b| b.is_ascii_hexdigit()),
+            "{line}"
+        );
+        let key = record["key"].as_str().context("no key")?;
+        if key.ends_with("/func/upvalue:v") {
+            jewel_closures.insert((digest.to_owned(), record["upvalues"].to_string()));
+        }
+    }
+    assert_eq!(jewel_closures.len(), 30, "jewel closures are not distinct");
+    // The arguments of each wrapped getSimpleConv are in its closure's record, so an edit to one
+    // changes the dump.
+    let str_to_dex = "parser:jewelFuncList/strength from passives in radius is transformed to \
+                      dexterity/func/upvalue:v";
+    let record = functions
+        .lines()
+        .map(serde_json::from_str::<Value>)
+        .collect::<Result<Vec<_>, _>>()?
+        .into_iter()
+        .find(|record| record["key"] == str_to_dex)
+        .context("no Str to Dex closure")?;
+    let upvalue = |name: &str| {
+        record["upvalues"]
+            .as_array()
+            .and_then(|all| all.iter().find(|upvalue| upvalue["name"] == name))
+            .cloned()
+    };
+    assert_eq!(
+        upvalue("srcList").map(|u| u["value"].clone()),
+        Some(serde_json::json!(["Str"]))
+    );
+    assert_eq!(
+        upvalue("dst").map(|u| u["value"].clone()),
+        Some(serde_json::json!("Dex"))
+    );
+    assert_eq!(
+        upvalue("factor").map(|u| u["nil"].clone()),
+        Some(Value::Bool(true))
+    );
+    for helper in [
+        "local:extraSupport",
+        "local:explodeFunc",
+        "local:getThreshold",
+    ] {
+        let line = format!(r#"{{"key":"{helper}","#);
+        assert!(
+            functions.lines().any(|record| record.starts_with(&line)),
+            "{helper}"
+        );
+    }
+    Ok(())
+}
+
 /// PLAN M1-02 at the pin: every mod of a fresh dump converts to the model and back to the same
 /// bytes, with no `UnexpectedShape` tag and flag tables equal to PoB's.
 #[test]
@@ -393,8 +531,28 @@ fn selftest_passes_every_busted_test() -> Result<()> {
 
 #[test]
 #[ignore = "needs Docker and `cargo xtask pob fetch`"]
+fn test_dump_parser_passes_every_case() -> Result<()> {
+    let dir = emitted("test_dump_parser", &[], &["result.json"])?;
+    let text = fs::read_to_string(dir.join("result.json"))?;
+    let value: Value = serde_json::from_str(&text)?;
+    assert_eq!(value["ok"], true, "{text}");
+    Ok(())
+}
+
+#[test]
+#[ignore = "needs Docker and `cargo xtask pob fetch`"]
 fn test_l0_passes_every_case() -> Result<()> {
     let dir = emitted("test_l0", &[], &["result.json"])?;
+    let text = fs::read_to_string(dir.join("result.json"))?;
+    let value: Value = serde_json::from_str(&text)?;
+    assert_eq!(value["ok"], true, "{text}");
+    Ok(())
+}
+
+#[test]
+#[ignore = "needs Docker and `cargo xtask pob fetch`"]
+fn test_l1_parse_passes_every_case() -> Result<()> {
+    let dir = emitted("test_l1_parse", &[], &["result.json"])?;
     let text = fs::read_to_string(dir.join("result.json"))?;
     let value: Value = serde_json::from_str(&text)?;
     assert_eq!(value["ok"], true, "{text}");
@@ -642,8 +800,8 @@ fn records_by_id(text: &str) -> Result<Vec<Value>> {
 
 type Lines = std::collections::BTreeMap<String, Value>;
 
-/// Runs `gen_l1` and checks its records; returns them by line.
-fn gen_l1_records() -> Result<Lines> {
+/// Runs `gen_l1` and checks its records; returns them by line, and the summary.
+fn gen_l1_records() -> Result<(Lines, Value)> {
     let dir = emitted("gen_l1", &["L4"], &["parse.jsonl", "summary.json"])?;
     let parse = records_by_id(&fs::read_to_string(dir.join("parse.jsonl"))?)?;
     let summary: Value = serde_json::from_slice(&fs::read(dir.join("summary.json"))?)?;
@@ -662,7 +820,63 @@ fn gen_l1_records() -> Result<Lines> {
         let line = record["line"].as_str().context("no line")?.to_owned();
         lines.insert(line, record);
     }
-    Ok(lines)
+    Ok((lines, summary))
+}
+
+/// The ids a summary lists under `name`; canon encodes an empty list as `{"$t":"empty"}`.
+fn summary_ids<'a>(summary: &'a Value, name: &str) -> BTreeSet<&'a str> {
+    let ids = summary[name].as_array().into_iter().flatten();
+    ids.filter_map(Value::as_str).collect()
+}
+
+/// PLAN M2-03: at least 10,000 lines, every origin present, and tie results, `uncached` answers
+/// and the summary's id lists consistent with the records.
+fn check_sources_ties_and_cache(lines: &Lines, summary: &Value) -> Result<()> {
+    assert!(lines.len() >= 10_000, "{} lines", lines.len());
+    let origins = [
+        "modcache", "tree", "unique", "rare", "itemmod", "gem", "fixture",
+    ];
+    for origin in origins {
+        assert!(
+            summary["origins"][origin].as_u64() > Some(0),
+            "no {origin} line"
+        );
+    }
+    let tied = summary_ids(summary, "order_dependent");
+    let differs = summary_ids(summary, "cache_differs");
+    let ids: BTreeSet<&str> = lines.values().filter_map(|r| r["id"].as_str()).collect();
+    for record in lines.values() {
+        let id = record["id"].as_str().context("no id")?;
+        let own = serde_json::json!({ "extra": record["extra"], "mods": record["mods"] });
+        let results = record["tie_results"].as_array();
+        assert_eq!(results.is_some(), tied.contains(id), "{record}");
+        if let Some(results) = results {
+            assert!(results.contains(&own), "{record}");
+            let distinct: BTreeSet<String> = results.iter().map(Value::to_string).collect();
+            assert_eq!(distinct.len(), results.len(), "{record}");
+        }
+        assert_eq!(
+            record.get("uncached").is_some(),
+            differs.contains(id),
+            "{record}"
+        );
+        if let Some(uncached) = record.get("uncached") {
+            assert_ne!(uncached, &own, "{record}");
+        }
+    }
+    for id in summary_ids(summary, "mutates_tables") {
+        assert!(
+            ids.contains(id),
+            "{id} changed a parser table but has no record"
+        );
+    }
+    let rounded = "5% of Physical Damage from Hits taken as Damage of a Random Element";
+    let record = lines.get(rounded).context("no ModCache-rounded line")?;
+    assert!(
+        has_origin(record, "modcache") && record.get("uncached").is_some(),
+        "{record}"
+    );
+    Ok(())
 }
 
 fn assert_valid(validator: &jsonschema::Validator, record: &Value) {
@@ -809,12 +1023,15 @@ fn check_l2(lines: &Lines) -> Result<()> {
     Ok(())
 }
 
-/// PLAN M1-12 at the pin: every record matches its schema, every non-blank custom-mod line of the active fixtures parses fully,
-/// every L2 stat line is covered by L1, and both producers reproduce over three fresh containers.
+/// PLAN M1-12 and M2-03 at the pin: every record matches its schema, the corpus has every origin
+/// and consistent tie and cache records, every non-blank custom-mod line of the active fixtures
+/// parses fully, every L2 stat line is covered by L1, and both producers reproduce over three
+/// fresh containers.
 #[test]
-#[ignore = "needs Docker and `cargo xtask pob fetch`; takes about 1 minute"]
+#[ignore = "needs Docker and `cargo xtask pob fetch`; takes about 10 minutes"]
 fn gen_l1_and_gen_l2_cover_the_tree_and_fixtures_and_reproduce() -> Result<()> {
-    let lines = gen_l1_records()?;
+    let (lines, summary) = gen_l1_records()?;
+    check_sources_ties_and_cache(&lines, &summary)?;
     check_fixture_lines(&lines)?;
     check_l2(&lines)?;
     let root = repo_root()?;
