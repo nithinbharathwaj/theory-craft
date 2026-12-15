@@ -806,7 +806,7 @@ type Lines = std::collections::BTreeMap<String, Value>;
 /// lines, recorded when the `forms` lines were added and every earlier record was shown to be
 /// unchanged. A change of pin, fixtures or `forms` lines updates it.
 const GEN_L1_PARSE_SHA256: &str =
-    "fa4ed04b7739cb479ad9d0a4ce92b45ded1ac28e5a99627914c224da72db83b6";
+    "54e2838b922e53c1fd3bd183192b9eaef45b231bce34d92b9150408e57a6b715";
 
 fn gen_l1_records() -> Result<(Lines, Value)> {
     let dir = emitted("gen_l1", &["L4"], &["parse.jsonl", "summary.json"])?;
