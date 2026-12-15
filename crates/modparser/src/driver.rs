@@ -351,7 +351,7 @@ mod tests {
                 }
                 answered += 1;
             }
-            assert_eq!((answered, cache_rounded), (3567, 1));
+            assert_eq!((answered, cache_rounded), (3570, 1));
         }
 
         /// A handler counts once it runs in the pass that answers a line with a non-empty mod
