@@ -15,6 +15,7 @@
 mod calculation;
 mod capture;
 mod diagnostics;
+mod embedded;
 mod error;
 mod ids;
 mod projection;
@@ -29,6 +30,7 @@ pub mod testkit;
 pub use calculation::{Calculation, calculate, calculate_with};
 pub use capture::{Capture, instances_json};
 pub use diagnostics::{Diagnostic, DiagnosticKind, LineOrigin, LineProblem};
+pub use embedded::{EmbeddedHook, embedded_hook};
 pub use error::{CalcError, InvalidBuild, ScheduleProblem};
 pub use ids::{
     ActorRef, CheckpointId, CheckpointInstance, Hand, InvocationId, PassEnv, PassKind, SkillId,

@@ -293,6 +293,50 @@ fn committed_stat_map_has_two_invalid_mods_and_typed_templates() {
     );
 }
 
+/// Every skill and stat set stat map is valid, and 30 skills take a global effect from the skill
+/// stat map beside the 114 whose own mods have one (design note 0008 §2).
+#[test]
+fn committed_skill_stat_maps_are_valid_and_global_effects_include_inherited_ones() {
+    let data = load(&files());
+    let skills: Vec<Skill> = data
+        .skill_ids()
+        .map(|id| data.skill(id).unwrap().unwrap())
+        .collect();
+    let invalid: Vec<String> = skills
+        .iter()
+        .flat_map(|skill| {
+            let sets = skill.stat_sets.iter().enumerate();
+            [(String::from("-"), &skill.stat_map)]
+                .into_iter()
+                .chain(sets.map(|(i, set)| (i.to_string(), &set.stat_map)))
+                .flat_map(move |(set, map)| {
+                    map.iter()
+                        .flat_map(|(stat, mapping)| mapping.parts.iter().map(move |p| (stat, p)))
+                        .filter_map(move |(stat, part)| match part {
+                            MapPart::Invalid { path, .. } => {
+                                Some(format!("{} {set} {stat} {}", skill.id, path.as_str()))
+                            }
+                            MapPart::Mod(_) | MapPart::Group { .. } => None,
+                        })
+                })
+        })
+        .collect();
+    assert_eq!(invalid, Vec::<String>::new());
+    let global: Vec<&str> = skills
+        .iter()
+        .filter(|skill| skill.has_global_effect)
+        .map(|skill| &*skill.id)
+        .collect();
+    assert_eq!(global.len(), 114 + 30);
+    for id in [
+        "PrimalStrikesPlayer",
+        "StaffConsecratePlayer",
+        "SupportRagePlayer",
+    ] {
+        assert!(global.contains(&id), "{id}");
+    }
+}
+
 #[test]
 fn committed_skills_read_gems_grant_known_skills_and_functions_are_skill_keys() {
     let data = load(&files());
