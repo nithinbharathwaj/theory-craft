@@ -1,0 +1,33 @@
+# Port: Lightning Arrow from a Shortbow with Drillneck, whose damage and critical hit chance grow
+# with each pierce; the test steps the pierce count from 0 to 2, and the fixture takes the
+# last step. Control: empty-ranger-l50.
+schema = "fixture-l4.v1"
+id = "port-attacks-drillneck-pierce-ranger-l50"
+description = "Level 50 Ranger with Lightning Arrow, a Shortbow and Drillneck at 2 pierces"
+mechanics = ["offence.crit", "offence.hit_damage"]
+attribution = "Path of Building Community (PoE2), MIT licence: spec/System/TestAttacks_spec.lua, \"scales Drillneck per-pierce damage and crit chance with times pierced\", at 868135ae"
+character = { class = "Ranger", ascendancy = "", level = 50 }
+tree = { nodes = [] }
+config = { custom_mods = "", input = { skillPierceCount = 2 } }
+
+[[items]]
+raw = """
+New Item
+Shortbow
+"""
+
+[[items]]
+raw = """
+Rarity: Unique
+Drillneck
+Penetrating Quiver
+Implicits: 0
+100% chance to Pierce an Enemy
+Projectiles Pierce an additional Target
+Projectiles deal 50% increased Damage with Hits for each time they have Pierced
+Projectiles have 50% increased Critical Hit chance for each time they have Pierced
+"""
+
+[[skills]]
+paste = "Lightning Arrow 1/0  1"
+main = true

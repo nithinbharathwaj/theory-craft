@@ -1,0 +1,22 @@
+# Port: Ball Lightning costing Life instead of 15% of its Mana cost, with -7 to Total
+# Mana Cost on non-channelling skills, which stays with Mana.
+# Control: port-skills-partial-life-cost-added-sorceress-l50.
+schema = "fixture-l4.v1"
+id = "port-skills-partial-life-cost-reduced-sorceress-l50"
+description = "Level 50 Sorceress with Ball Lightning and 15% of Mana cost as Life and -7 Mana cost"
+mechanics = ["offence.costs"]
+attribution = "Path of Building Community (PoE2), MIT licence: spec/System/TestSkills_spec.lua, \"does not convert negative flat Mana cost to partial Life cost\", at 868135ae"
+items = []
+character = { class = "Sorceress", ascendancy = "", level = 50 }
+tree = { nodes = [] }
+
+[config]
+custom_mods = """
+Skills Cost Life instead of 15% of Mana Cost
+Non-Channelling Skills have -7 to Total Mana Cost
+"""
+input = {}
+
+[[skills]]
+paste = "Ball Lightning 1/0  1"
+main = true

@@ -1,0 +1,27 @@
+# Port: a wand adds 2 to 2 Physical Damage to Spells and a quarter of it converts to Cold, so
+# the converted base stays fractional (0.5) until the destination type is calculated.
+# Control: port-offence-conversion-rounding-sorceress-l50.
+schema = "fixture-l4.v1"
+id = "port-offence-conversion-fractional-sorceress-l50"
+description = "Level 50 Sorceress with Fireball, an Attuned Wand and 25% Physical to Cold"
+mechanics = ["offence.conversion"]
+attribution = "Path of Building Community (PoE2), MIT licence: spec/System/TestOffence_spec.lua, \"keeps converted damage fractional until destination calculation\", at 868135ae"
+character = { class = "Sorceress", ascendancy = "", level = 50 }
+tree = { nodes = [] }
+
+[config]
+custom_mods = """
+25% of Physical Damage Converted to Cold Damage
+"""
+input = {}
+
+[[items]]
+raw = """
+New Item
+Attuned Wand
+Adds 2 to 2 Physical Damage to Spells
+"""
+
+[[skills]]
+paste = "Fireball 20/0  1"
+main = true
