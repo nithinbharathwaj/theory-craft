@@ -5,13 +5,15 @@
 -- API:
 --   trace.new(calcs, points) -> session
 --     `calcs` is PoB's calcs table (build.calcsTab.calcs). `points` lists the capture points as
---     meta/capture_points.toml (schema capture-points.v1) gives them, capturing `output`:
---     `call` points { id = "defence.exit", kind = "call", fn = "calcs.defence",
---     when = "entry" | "exit", state = { "output" } }, and `line` points { id, kind = "line",
+--     meta/capture_points.toml (schema capture-points.v1) gives them: `call` points
+--     { id = "defence.exit", kind = "call", fn = "calcs.defence", when = "entry" | "exit",
+--     state = { "output" } }, and `line` points { id, kind = "line",
 --     file = "Modules/CalcOffence.lua", line = 2847, fingerprint = <sha256>, when = "entry",
---     locals = { "pass" }, hand = "pass", state = { "output" } }. Anything else is an error. A line
---     point whose fingerprint (trace.fingerprint) does not match the source is disabled and
---     listed in session.disabled.
+--     locals = { "pass" }, hand = "pass", state = { "output" } }. `state` lists "output" first,
+--     then any of lib.state's KINDS once each; a point with more than output is an injection
+--     point, whose captures carry `state`. Anything else is an error. A line point whose
+--     fingerprint (trace.fingerprint) does not match the source is disabled and listed in
+--     session.disabled.
 --   session:install()    wraps the entry points of trace.ENTRY_POINTS in `calcs`, and sets the
 --                        line hook when a line point is enabled.
 --   session:uninstall()  restores `calcs`, the line hook, the actor tables and their output
@@ -30,8 +32,10 @@
 --   trace.check_valid(traced, untraced)
 --     Raises an error unless the two encodings of a run's outputs are equal byte for byte.
 --   session:encode(input, points_sha256) -> string
---     trace.json (schema trace.v1) for `input` = { id, level, sha256 }. `points_sha256`, when
---     given, is the sha256 of the capture points the session ran with, as staged JSON.
+--     trace.json for `input` = { id, level, sha256 }: schema trace.v1, or trace.v2 with the
+--     injection points' `state` and the `objects` pool when any point captures state.
+--     `points_sha256`, when given, is the sha256 of the capture points the session ran with, as
+--     staged JSON.
 --
 -- How it works:
 --   - An actor's `output` field becomes virtual: env.player and env.enemy get a metatable when
@@ -55,12 +59,18 @@
 --     debug.getlocal, and a missing one fails the trace. `hand` names the local holding the
 --     offence pass, whose label gives the hand: "Main Hand" is MainHand, "Off Hand" OffHand, and
 --     "Skill" (a pass of no weapon) none. A line capture ends the segment, as a call does.
+--   - An injection point's capture also encodes, with lib.state (note 0011 §2, §3), per kind: the
+--     env actors' ModDb layers (modDB, conditions, multipliers), the other actors' flattened
+--     outputs (stats), the call's skill (skill: flags, cfg, data, ModList and per hand its weapon
+--     data and cfg) and a line point's listed locals. The env, its actors, the outputs and the
+--     game data's skills and gems are references by name.
 --
 -- Requiring lib.trace creates no globals.
 
 local canon = require("lib.canon")
 local doc = require("lib.doc")
 local output_identity = require("lib.output_identity")
+local state_lib = require("lib.state")
 
 local sha2 = require("sha2")
 
@@ -392,7 +402,92 @@ local function actor_output(env, label)
 	return next(view) == nil and '{"$t":"empty"}' or canon.encode_flat(view), state.root
 end
 
-function Session:capture_actor(point, frame, env, label, hand)
+-- The name of each table a state capture refers to instead of encoding: the env, its actors, the
+-- outputs (and their records) and the game data's skills and gems (note 0011 §3).
+function Session:names(env)
+	local names = { [env] = "env" }
+	for _, label in ipairs(ACTORS) do
+		if env[label] ~= nil then
+			names[env[label]] = "actor:" .. label
+		end
+	end
+	local data = env.data
+	if data ~= nil then
+		local by_data = self.data_names[data]
+		if by_data == nil then
+			by_data = { [data] = "data" }
+			for id, skill in pairs(data.skills or {}) do
+				by_data[skill] = "skill:" .. id
+			end
+			for id, gem in pairs(data.gems or {}) do
+				by_data[gem] = "gem:" .. id
+			end
+			self.data_names[data] = by_data
+		end
+		setmetatable(names, { __index = by_data })
+	end
+	return function(t)
+		local proxy = proxies[t]
+		if proxy then
+			return "output:" .. proxy.actor .. (#proxy.keys > 0 and "/" .. concat(proxy.keys, "/") or "")
+		end
+		return names[t]
+	end
+end
+
+-- The tables of the capture's kinds, as the plain table state_lib.capture encodes.
+-- Behaviour reference: Modules/CalcOffence.lua calcs.offence (lines 670-686, 2666-2750);
+-- Modules/CalcActiveSkill.lua (lines 704-725) @ 868135ae
+local function state_root(kinds, frame, env, label, locals)
+	local root = {}
+	if kinds.modDB or kinds.conditions or kinds.multipliers then
+		root.layers = {}
+		for _, actor in ipairs(ACTORS) do
+			if env[actor] ~= nil then
+				root.layers[actor] = env[actor].modDB
+			end
+		end
+	end
+	local skill = frame.skill_table
+	if kinds.skill and skill ~= nil then
+		local actor = env[label]
+		local effect = skill.activeEffect
+		local set = env.mode == "CALCS" and effect.statSetCalcs or effect.statSet
+		root.skill = {
+			flags = set and set.skillFlags, cfg = skill.skillCfg, data = skill.skillData,
+			modList = skill.skillModList, weapons = {
+				MainHand = skill.weapon1Cfg and { data = actor.weaponData1, cfg = skill.weapon1Cfg },
+				OffHand = skill.weapon2Cfg and { data = actor.weaponData2, cfg = skill.weapon2Cfg },
+			},
+		}
+	end
+	root.locals = locals
+	return root
+end
+
+-- The `state` member of a capture of `label` at a point with state kinds.
+function Session:capture_state(kinds, frame, env, label, locals)
+	local root = state_root(kinds, frame, env, label, locals)
+	local ok, members = pcall(state_lib.capture, self.pool, root, { name = self:names(env), kinds = kinds })
+	if not ok then
+		error(format("trace: the state of %s at calcs.%s: %s", label, frame.spec.fn, tostring(members)))
+	end
+	if kinds.stats then
+		local stats = {}
+		for _, other in ipairs(ACTORS) do
+			if other ~= label then
+				local output = actor_output(env, other)
+				if output ~= nil then
+					stats[#stats + 1] = { other, output }
+				end
+			end
+		end
+		members[#members + 1] = { "stats", doc.object(stats) }
+	end
+	return doc.object(members)
+end
+
+function Session:capture_actor(point, frame, env, label, hand, locals)
 	local output, root = actor_output(env, label)
 	local key = concat({ point.id, label, key_part(frame.skill), key_part(hand), frame.pass }, "|")
 	local occurrence = (self.occurrences[key] or 0) + 1
@@ -401,6 +496,7 @@ function Session:capture_actor(point, frame, env, label, hand)
 	self.captures[#self.captures + 1] = {
 		point = point.id, actor = label, skill = frame.skill, hand = hand, pass = frame.pass,
 		occurrence = occurrence, call_seq = frame.seq, output = output,
+		state = point.kinds and self:capture_state(point.kinds, frame, env, label, locals),
 	}
 	local pending = root and root.pending[label]
 	if pending then
@@ -482,9 +578,7 @@ function Session:capture_line(points, level)
 			hand = hand or nil
 		end
 		point.hits = point.hits + 1
-		local capture = self:capture_actor(point, frame, frame.env, frame.actor, hand)
-		-- Kept for the state captures of trace v2 (§7.4); trace.v1 does not encode them.
-		capture.locals = locals
+		self:capture_actor(point, frame, frame.env, frame.actor, hand, locals)
 	end
 end
 
@@ -568,7 +662,7 @@ function Session:enter(spec, ...)
 	local frame = {
 		spec = spec, env = env, seq = self.seq, depth = #self.stack,
 		actor = actor and actor_label(env, actor),
-		skill = skill_id(skill),
+		skill = skill_id(skill), skill_table = skill,
 		mode = arg(spec.mode, ...) or env and env.mode,
 		pass = spec.pass or parent and parent.pass or "none",
 	}
@@ -732,17 +826,33 @@ function trace.statement_problem(text, line)
 end
 
 -- Checks a point's common fields and that it captures `output` only.
+local STATE_KINDS = {}
+for _, kind in ipairs(state_lib.KINDS) do
+	STATE_KINDS[kind] = true
+end
+
+-- Checks a point's `when` and `state`; returns the set of its state kinds besides output, or nil
+-- when it captures output only.
 local function check_point(point, id)
 	if point.when ~= "entry" and point.when ~= "exit" then
 		error(format("trace: capture point %s has no entry or exit", id))
-	elseif type(point.state) ~= "table" or #point.state ~= 1 or point.state[1] ~= "output" then
-		error(format("trace: capture point %s captures state other than output; that needs trace v2", id))
+	elseif type(point.state) ~= "table" or point.state[1] ~= "output" then
+		error(format("trace: capture point %s does not capture output first", id))
 	end
+	local kinds, n = {}, 0
+	for i = 2, #point.state do
+		local kind = point.state[i]
+		if not STATE_KINDS[kind] or kinds[kind] then
+			error(format("trace: capture point %s lists the state %s, unknown or twice", id, tostring(kind)))
+		end
+		kinds[kind], n = true, n + 1
+	end
+	return n > 0 and kinds or nil
 end
 
 -- Checks a line point; returns it in the form the hook reads, or nil if its fingerprint does not
 -- match the source.
-local function line_point(point, id)
+local function line_point(point, id, kinds)
 	if point.when ~= "entry" then
 		error(format("trace: line point %s is not taken at entry, before its line runs", id))
 	elseif type(point.file) ~= "string" or type(point.line) ~= "number" or point.line < 3
@@ -777,7 +887,10 @@ local function line_point(point, id)
 		error(format("trace: line point %s cannot be taken once per pass at %s:%d: %s", id, point.file,
 			point.line, problem))
 	end
-	return { id = id, file = point.file, line = point.line, locals = locals, hand = point.hand, hits = 0 }
+	return {
+		id = id, file = point.file, line = point.line, locals = locals, hand = point.hand, kinds = kinds,
+		hits = 0,
+	}
 end
 
 function trace.new(calcs, points)
@@ -788,7 +901,7 @@ function trace.new(calcs, points)
 		proxy_of = setmetatable({}, { __mode = "k" }), all_proxies = {}, roots = {},
 		actor_slot = {}, actors = {}, env_seen = {}, envs = {},
 		stack = {}, seq = 0, segment = 0, calls = {}, writes = {}, captures = {}, occurrences = {},
-		recording = false,
+		recording = false, has_state = false, pool = state_lib.pool(), data_names = {},
 	}, Session)
 	local wrapped, ids = {}, {}
 	for _, spec in ipairs(trace.ENTRY_POINTS) do
@@ -800,7 +913,8 @@ function trace.new(calcs, points)
 			error(format("trace: capture point %s is listed twice", id))
 		end
 		ids[id] = true
-		check_point(point, id)
+		local kinds = check_point(point, id)
+		self.has_state = self.has_state or kinds ~= nil
 		if point.kind == "call" then
 			local fn = wrapped[point.fn]
 			if not fn then
@@ -808,9 +922,9 @@ function trace.new(calcs, points)
 			end
 			local at = fn .. "." .. point.when
 			self.points_at[at] = self.points_at[at] or {}
-			table.insert(self.points_at[at], { id = id })
+			table.insert(self.points_at[at], { id = id, kinds = kinds })
 		elseif point.kind == "line" then
-			local line = line_point(point, id)
+			local line = line_point(point, id, kinds)
 			if line then
 				local at = self.line_points[line.line] or {}
 				self.line_points[line.line] = at
@@ -993,11 +1107,15 @@ local function write_json(w)
 end
 
 local function capture_json(c)
-	return object({
+	local members = {
 		{ "point", leaf(c.point) }, { "actor", leaf(c.actor) }, { "skill", leaf(c.skill) },
 		{ "hand", leaf(c.hand) }, { "pass", leaf(c.pass) }, { "occurrence", leaf(c.occurrence) },
 		{ "call_seq", leaf(c.call_seq) }, { "output", c.output or "null" },
-	})
+	}
+	if c.state then
+		members[#members + 1] = { "state", c.state }
+	end
+	return object(members)
 end
 
 local ACTOR_ORDER = {}
@@ -1028,7 +1146,7 @@ function Session:encode(input, points_sha256)
 	end
 	table.sort(writes, write_order)
 	local members = {
-		{ "schema", leaf("trace.v1") },
+		{ "schema", leaf(self.has_state and "trace.v2" or "trace.v1") },
 		{ "input", object({
 			{ "id", leaf(input.id) }, { "level", leaf(input.level) }, { "sha256", leaf(input.sha256) },
 		}) },
@@ -1039,6 +1157,9 @@ function Session:encode(input, points_sha256)
 	members[#members + 1] = { "calls", doc.array(self.calls, call_json) }
 	members[#members + 1] = { "writes", doc.array(writes, write_json) }
 	members[#members + 1] = { "captures", doc.array(self.captures, capture_json) }
+	if self.has_state then
+		members[#members + 1] = { "objects", self.pool:encode() }
+	end
 	return object(members)
 end
 
