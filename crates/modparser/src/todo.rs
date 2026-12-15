@@ -114,6 +114,20 @@ fn probe(rules: &mut Rules, last: &Last) {
     rules.mod_tags = mod_tags.unwrap();
 }
 
+/// The committed rules with every function left unanswered bound to a probe noting its key.
+fn probed() -> (Rules, Last) {
+    let (_, tables) = load(&committed_files());
+    let (mut rules, _) = Rules::compile(tables).unwrap();
+    let last = Last::default();
+    probe(&mut rules, &last);
+    (rules, last)
+}
+
+/// The repository root.
+fn root() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
+}
+
 /// The `first`/`last` line ranges of `parser_sections.toml`, in order.
 fn sections(root: &Path) -> Vec<(u64, u64)> {
     let text = fs::read_to_string(root.join("tests/crosscheck/meta/parser_sections.toml")).unwrap();
@@ -291,15 +305,12 @@ fn percent(part: usize, whole: usize) -> String {
 #[test]
 #[ignore = "reads gen_l1's corpus from .cache; run with --ignored"]
 fn todo_report_ranks_the_unanswered_l1_lines_by_blocking_function() {
-    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let root = root();
     let corpus = std::env::var_os("TC_L1_CORPUS").map_or_else(
         || root.join(".cache/harness/gen_l1/parse.jsonl"),
         PathBuf::from,
     );
-    let (_, tables) = load(&committed_files());
-    let (mut rules, _) = Rules::compile(tables).unwrap();
-    let last = Last::default();
-    probe(&mut rules, &last);
+    let (rules, last) = probed();
     let corpus = fs::read_to_string(&corpus).unwrap();
     let report = Report::measure(&rules, &last, &sections(&root), &corpus);
     let (todo, summary) = report.render();
@@ -312,10 +323,7 @@ fn todo_report_ranks_the_unanswered_l1_lines_by_blocking_function() {
 
 #[test]
 fn probe_notes_the_unbound_function_that_leaves_a_committed_line_unanswered() {
-    let (_, tables) = load(&committed_files());
-    let (mut rules, _) = Rules::compile(tables).unwrap();
-    let last = Last::default();
-    probe(&mut rules, &last);
+    let (rules, last) = probed();
     let got = parse_line(
         &rules,
         "Grants Skill: Level 20 Galvanic Field",
@@ -323,6 +331,17 @@ fn probe_notes_the_unbound_function_that_leaves_a_committed_line_unanswered() {
     );
     assert_eq!(got.unwrap(), None);
     let key = last.lock().unwrap().take().unwrap();
+    let tag = Probe::leak(
+        &Entry::<Fragment>::Function(crate::testing::function()),
+        &last,
+    );
+    let cx = &mut HandlerCx {
+        budget: &mut RequestBudget::default(),
+        tables: &rules.tables,
+    };
+    let raised = FragmentHandler::apply(tag.unwrap(), &Args::pre_flag(&[]), cx);
+    assert!(matches!(raised, Err(HandlerError::Lua)));
+    assert_eq!(last.lock().unwrap().as_deref(), Some("parser:x"));
     assert_eq!(
         &*key,
         "parser:specialModList/^grants skill: level (%d+) (.+)$"
@@ -369,10 +388,7 @@ fn with_answer(mut record: Value, answer: &ParseResult) -> Value {
 
 #[test]
 fn report_ranks_each_blocker_and_lists_the_answers_pob_does_not_allow() {
-    let (_, tables) = load(&committed_files());
-    let (mut rules, _) = Rules::compile(tables).unwrap();
-    let last = Last::default();
-    probe(&mut rules, &last);
+    let (rules, last) = probed();
     let line = "10% increased Fire Damage";
     let got = parse_line(&rules, line, &mut RequestBudget::default()).unwrap();
     let got = got.unwrap();
@@ -383,6 +399,7 @@ fn report_ranks_each_blocker_and_lists_the_answers_pob_does_not_allow() {
     let tie = with_answer(json!({}), &got);
     let galvanic = "Grants Skill: Level 20 Galvanic Field";
     let radius = "15% increased Effect of Small Passive Skills in Radius";
+    let tornado = "Tornado Shot fires an additional secondary Projectile";
     let records = [
         with_answer(json!({"line": line, "origin": ["tree"]}), &got),
         with_answer(
@@ -393,30 +410,33 @@ fn report_ranks_each_blocker_and_lists_the_answers_pob_does_not_allow() {
         json!({"line": galvanic, "origin": ["item"]}),
         json!({"line": "Grants Skill: Level 1 Arc", "origin": ["item"]}),
         json!({"line": radius, "origin": ["tree"], "mods": [{"name": "JewelFunc"}]}),
+        json!({"line": tornado, "origin": ["item"], "form": "FLAG"}),
     ];
     let corpus = records.map(|record| format!("{record}\n")).concat();
-    let report = Report::measure(&rules, &last, &[(0, u64::MAX)], &corpus);
+    let report = Report::measure(&rules, &last, &sections(&root()), &corpus);
     assert_eq!(report.disagree, [line]);
     let (todo, summary) = report.render();
     let grants = "parser:specialModList/^grants skill: level (%d+) (.+)$";
+    let group = "M2-17 extra_skill_conversion_crit";
     let want_todo = [
-        json!({"rank": 1, "target": grants, "group": "M2-11 explode_keystones", "records": 2,
+        json!({"rank": 1, "target": grants, "group": group, "records": 2,
             "examples": [galvanic, "Grants Skill: Level 1 Arc"]}),
-        json!({"rank": 2, "target": "jewelFuncList", "group": RADIUS_JEWELS, "records": 1,
+        json!({"rank": 2, "target": "form:FLAG", "group": ENGINE, "records": 1,
+            "examples": [tornado]}),
+        json!({"rank": 3, "target": "jewelFuncList", "group": RADIUS_JEWELS, "records": 1,
             "examples": [radius]}),
     ];
     assert_eq!(todo, want_todo.map(|line| format!("{line}\n")).concat());
     let want_summary = [
-        format!("  1     2  M2-11 explode_keystones            {grants}"),
-        format!("  2     1  {RADIUS_JEWELS:<34} jewelFuncList"),
-        "records 6, answered 3 (50.00%), disagree 1".into(),
-        "origin item           2 / 4      (50.00%)".into(),
+        format!("  1     2  {group:<34} {grants}"),
+        format!("  2     1  {ENGINE:<34} form:FLAG"),
+        format!("  3     1  {RADIUS_JEWELS:<34} jewelFuncList"),
+        "records 7, answered 3 (42.85%), disagree 1".into(),
+        "origin item           2 / 5      (40.00%)".into(),
         "origin tree           1 / 2      (50.00%)".into(),
-        format!(
-            "group {:<34}     2 lines,    1 targets",
-            "M2-11 explode_keystones"
-        ),
+        format!("group {group:<34}     2 lines,    1 targets"),
         format!("group {RADIUS_JEWELS:<34}     1 lines,    1 targets"),
+        format!("group {ENGINE:<34}     1 lines,    1 targets"),
     ];
     assert_eq!(summary, want_summary.map(|line| line + "\n").concat());
 }
