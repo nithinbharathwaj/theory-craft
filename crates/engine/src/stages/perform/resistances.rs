@@ -6,7 +6,7 @@
 use std::slice;
 
 use tc_core::calc::pob_math::lua;
-use tc_core::model::{ModFlags, ModKind, ModName};
+use tc_core::model::{KeywordFlags, ModFlags, ModKind, ModName};
 use tc_data::GameData;
 use tc_moddb::QueryCfg;
 
@@ -338,8 +338,9 @@ fn resistance(
         Some(total) => (total, None),
         None => {
             let (total, modifier) = scaled(ctx, db, &names.resist)?;
-            let mut dot = QueryCfg::default();
+            let mut dot = QueryCfg::table();
             dot.flags = ModFlags::DOT;
+            dot.keyword_flags = Some(KeywordFlags::empty());
             let dot_base = db.sum_cfg(ctx, ModKind::Base, &dot, &names.resist)?;
             (total, Some(dot_base * modifier))
         }

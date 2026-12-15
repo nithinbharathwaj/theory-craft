@@ -1,0 +1,66 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "oracle-request.v1: one request line to the live oracle (docs/design/crosscheck.md §11)",
+  "type": "object",
+  "required": ["request_id", "op"],
+  "properties": {
+    "request_id": { "type": "integer", "minimum": 0, "maximum": 9007199254740992 },
+    "op": { "enum": ["hello", "parse", "node", "item", "build", "scenario"] }
+  },
+  "oneOf": [
+    {
+      "additionalProperties": false,
+      "properties": { "request_id": true, "op": { "const": "hello" } }
+    },
+    {
+      "additionalProperties": false,
+      "required": ["line"],
+      "properties": { "request_id": true, "op": { "const": "parse" }, "line": { "type": "string" } }
+    },
+    {
+      "additionalProperties": false,
+      "required": ["node_id"],
+      "properties": {
+        "request_id": true,
+        "op": { "const": "node" },
+        "node_id": { "type": "integer", "minimum": 0 }
+      }
+    },
+    {
+      "additionalProperties": false,
+      "required": ["raw"],
+      "properties": { "request_id": true, "op": { "const": "item" }, "raw": { "type": "string" } }
+    },
+    {
+      "additionalProperties": false,
+      "required": ["xml", "ops"],
+      "properties": {
+        "request_id": true,
+        "op": { "const": "build" },
+        "xml": { "type": "string" },
+        "ops": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["op"],
+            "properties": { "op": { "type": "string", "minLength": 1 } }
+          }
+        }
+      }
+    },
+    {
+      "additionalProperties": false,
+      "required": ["scenario"],
+      "properties": {
+        "request_id": true,
+        "op": { "const": "scenario" },
+        "scenario": {
+          "description": "A fixture in its JSON form; the host validates it against fixture-l4.v1 before sending it",
+          "type": "object",
+          "required": ["schema", "id"],
+          "properties": { "schema": { "const": "fixture-l4.v1" } }
+        }
+      }
+    }
+  ]
+}
