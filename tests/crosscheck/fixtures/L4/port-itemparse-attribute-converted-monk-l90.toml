@@ -1,0 +1,28 @@
+# Port: soul cores converting a quarterstaff's attribute requirements. Control: empty-monk-l90.
+schema = "fixture-l4.v1"
+id = "port-itemparse-attribute-converted-monk-l90"
+description = "Level 90 Monk with an Aegis Quarterstaff whose soul cores convert its requirements"
+mechanics = ["gear.requirements", "gear.runes", "gear.block"]
+attribution = "Path of Building Community (PoE2), MIT licence: spec/System/TestItemParse_spec.lua, \"attribute converted\", at 868135ae"
+character = { class = "Monk", ascendancy = "", level = 90 }
+tree = { nodes = [] }
+skills = []
+config = { custom_mods = "", input = {} }
+
+[[items]]
+raw = """
+Test Item
+Aegis Quarterstaff
+Quality: 20
+Sockets: S S S
+Rune: Soul Core of Cholotl
+Rune: Soul Core of Zantipi
+Rune: Soul Core of Atmohua
+LevelReq: 79
+Implicits: 4
+{enchant}{rune}Convert 40% of Requirements to Dexterity
+{enchant}{rune}Convert 40% of Requirements to Intelligence
+{enchant}{rune}Convert 40% of Requirements to Strength
+{tags:block}{range:1}+(10-15)% to Block chance
+Corrupted
+"""

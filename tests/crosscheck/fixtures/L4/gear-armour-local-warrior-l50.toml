@@ -1,0 +1,21 @@
+# Local flat and increased Armour and quality on a body armour that has a Strength requirement.
+# Control: gear-armour-body-warrior-l50.
+schema = "fixture-l4.v1"
+id = "gear-armour-local-warrior-l50"
+description = "Level 50 Warrior wearing a rare Fur Plate with local Armour mods and 20% quality"
+mechanics = ["gear.armour", "gear.local_defence", "gear.requirements"]
+attribution = ""
+character = { class = "Warrior", ascendancy = "", level = 50 }
+tree = { nodes = [] }
+skills = []
+config = { custom_mods = "", input = {} }
+
+[[items]]
+raw = """
+Rarity: RARE
+Stone Shell
+Fur Plate
+Quality: 20
++40 to Armour
+60% increased Armour
+"""
