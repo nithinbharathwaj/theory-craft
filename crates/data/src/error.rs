@@ -5,6 +5,7 @@ use std::fmt;
 use tc_core::canon::TypedPath;
 
 use crate::manifest::FileName;
+use crate::parser::PatternList;
 
 /// Why game data did not load.
 ///
@@ -131,6 +132,15 @@ pub enum RecordProblem {
     /// A mod table that is not a valid mod.
     #[error("invalid mod")]
     Mod(#[source] tc_core::Error),
+    /// A form name that is not one of PoB's mod forms.
+    #[error("unknown form")]
+    UnknownForm,
+    /// A pattern that is not above the previous one of its table, by bytes.
+    #[error("patterns are not ascending")]
+    PatternOrder,
+    /// A function marker with no record in the functions file.
+    #[error("function has no record")]
+    NoFunctionRecord,
     /// A record that lacks a field its file's type reads, or holds it with the wrong type.
     #[error("record does not have the shape of its file")]
     Shape(#[source] serde_json::Error),
@@ -162,6 +172,8 @@ pub enum Counted {
     SkillStatMap,
     /// Functions embedded in the data.
     Functions,
+    /// Entries of a parser pattern table.
+    ParserEntries(PatternList),
 }
 
 impl fmt::Display for Counted {
@@ -178,6 +190,7 @@ impl fmt::Display for Counted {
             Self::Gems => "gems",
             Self::SkillStatMap => "skill stat map stats",
             Self::Functions => "embedded functions",
+            Self::ParserEntries(list) => return write!(f, "{} entries", list.pob_name()),
         })
     }
 }
