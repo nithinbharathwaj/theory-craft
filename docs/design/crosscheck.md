@@ -418,6 +418,11 @@ skill_id = "FireballPlayer"
   `expect_collection`. At most one skill is `main`. `full_dps` puts the skill's group in PoB's
   Full DPS (`includeInFullDPS`), which is what fills `/SkillDPS`. `ascendancy = ""` means none.
   `config.input` maps PoB config option names to their values. The file name is `<id>.toml`.
+- `attribution` is empty for a fixture written here. A fixture ported from one of Path of
+  Building's own tests names its source, licence, test and commit:
+  `Path of Building Community (PoE2), MIT licence: spec/System/TestDefence_spec.lua, "<test
+  name>", at 868135ae`. A port builds the state the test checks, through the fixture's fields; its
+  comment says what it leaves out.
 - `mechanics` names the mechanics the fixture exercises. `meta/mechanics.toml` (schema
   `mechanics.v1`) maps each id to its task and its cases: every fixture that names it, each with a
   control fixture whose PoB output differs. A test checks the mapping against the goldens; PLAN
@@ -2624,3 +2629,43 @@ between runs of the same PoB:
   ties in the other pattern-scanned lists (`formList`, the pre-flag, tag, skill-name and flag
   lists) are found by the generators of M2-03 and M2-04 and scored by the tie rule of §8.4. Until
   then a `repro` difference in a node's `mods` is investigated as a possible tie.
+
+## 16. Parser dump (`harness/lua/dump_parser.lua`)
+
+`cargo xtask harness run dump_parser` writes the pattern tables of `Modules/ModParser.lua`, which
+it reaches through `debug.getupvalue` on `parseMod`, to `.cache/harness/dump_parser/`, in nested
+canon form (§3.3). Design note 0007 §3.1 gives the record shapes; this section gives the files
+and the rules they hold to.
+
+| File | Records | Content |
+|---|---|---|
+| `patterns.jsonl` | 7,874 | `{list, pattern, value}` per entry of the 19 lists, ascending by list name and then pattern bytes |
+| `locals.json` | 1 | the module locals the functions read: `conquerorList`, `gemIdLookup`, `triggeredGemIdLookup` |
+| `globals.json` | 1 | `{data, reads}`: the `data` fields no other file carries, and where each field read is |
+| `functions.jsonl` | 1,728 | `{key, site, last_line, source_digest, upvalues}` per recorded function, ascending by key |
+| `manifest.json` | — | schema `dump-parser-manifest.v0`: per-list `counts` and the `files` above |
+
+- **Function keys.** `parser:<list>/<pattern>[/<path>]` for a function in a table, with the
+  pattern and path escaped as canon keys (§3.2); `<owner key>/upvalue:<name>` for a closure a
+  recorded function captures; `local:<name>` for a helper all functions share, recorded once.
+  Every `$fn` marker matches exactly one record by key and site, and every record one marker;
+  datagen fails otherwise.
+- **Digests.** `source_digest` is the first 16 hex digits of the SHA-256 of the source lines
+  `linedefined..last_line`, whitespace runs collapsed to one space and the ends trimmed. A
+  handler bound to a digest is unbound when PoB edits its source, including a helper or closure
+  it captures, since those are records of their own.
+- **`data` reads** are found in the source text as `data.<field>`. The dump fails if a recorded
+  function uses the `data` token any other way (an alias, an index with `[`, a call argument, a
+  return value, a table item, a declaration), unless its site is on the dump's reviewed list of
+  sites that declare a `data` of their own (20 at 868135ae: parseMod's loop variable and the
+  radius jewel functions' parameter). A new such site fails the dump until it is reviewed.
+- **Tests.** `cargo xtask harness run test_dump_parser` checks these guards on synthetic
+  closures (`lib/parser_functions.lua`): helper cycles, a name holding several functions, one
+  function under two helper names (refused) and each use of `data`.
+- **Determinism.** Every file is byte-identical across runs (the Docker test runs the dump
+  twice). `data.gemForBaseName`, which PoB fills in `pairs()` order (§15), is cut to the
+  `… support` names, each of which the dump asserts exactly one gem claims.
+
+Datagen copies the patterns, locals and globals files to `data/pob-<sha8>/parser/` and the
+function records into the functions file, and lists the parser files in the manifest's `parser`
+section, apart from the `files` the web app fetches.
