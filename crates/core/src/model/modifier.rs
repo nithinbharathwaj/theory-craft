@@ -12,11 +12,11 @@ use crate::model::flags::{decode_bits, encode_bits};
 use crate::model::heap::{Heap, slice};
 use crate::model::{Fault, KeywordFlags, ModFlags, ModName, ModValue, Source, Tag, field};
 
-const NAME: &str = "name";
+pub(crate) const NAME: &str = "name";
 const TYPE: &str = "type";
 const VALUE: &str = "value";
-const FLAGS: &str = "flags";
-const KEYWORD_FLAGS: &str = "keywordFlags";
+pub(crate) const FLAGS: &str = "flags";
+pub(crate) const KEYWORD_FLAGS: &str = "keywordFlags";
 const SOURCE: &str = "source";
 
 /// How a mod combines with others of the same name: PoB's mod `type`.
@@ -256,31 +256,22 @@ impl From<&Modifier> for CanonValue {
     }
 }
 
-/// The fields of a mod table, filled while reading its keys.
-#[derive(Default)]
-struct Fields {
-    name: Option<ModName>,
-    kind: Option<ModKind>,
-    value: Option<ModValue>,
-    flags: Option<u64>,
-    keyword_flags: Option<u64>,
-    source: Option<Source>,
-    slots: Vec<Option<Tag>>,
+/// The fields of a mod table, filled while reading its keys; `V` is the type of its value.
+pub(crate) struct Fields<V> {
+    pub(crate) name: Option<ModName>,
+    pub(crate) kind: Option<ModKind>,
+    pub(crate) value: Option<V>,
+    pub(crate) flags: Option<u64>,
+    pub(crate) keyword_flags: Option<u64>,
+    pub(crate) source: Option<Source>,
+    /// Its tag slots from slot 1 to the last set one, `None` for an empty slot.
+    pub(crate) slots: Vec<Option<Tag>>,
     empty_slots: usize,
 }
 
 impl Modifier {
     pub(crate) fn decode(value: &CanonValue) -> Result<Self, Fault> {
-        let CanonValue::Object(entries) = value else {
-            return Err(Fault::new(ModProblem::WrongType));
-        };
-        let mut fields = Fields::default();
-        for (key, item) in entries {
-            fields
-                .read(key, item)
-                .map_err(|fault| fault.within(key.clone()))?;
-        }
-        let missing = |name: &str| Fault::new(ModProblem::MissingField).within(field(name));
+        let fields = Fields::read(value, ModValue::decode)?;
         let mut modifier = Self {
             name: fields.name.ok_or_else(|| missing(NAME))?,
             kind: fields.kind.ok_or_else(|| missing(TYPE))?,
@@ -298,10 +289,40 @@ impl Modifier {
     }
 }
 
-impl Fields {
-    /// Reads one key of the mod table. Integer keys come first, in order, so each tag lands
-    /// in its slot, any skipped slot left empty.
-    fn read(&mut self, key: &CanonKey, item: &CanonValue) -> Result<(), Fault> {
+impl<V> Fields<V> {
+    /// Reads every key of the mod table `table`, its value with `decode_value`. Integer keys
+    /// come first, in order, so each tag lands in its slot, any skipped slot left empty.
+    pub(crate) fn read(
+        table: &CanonValue,
+        decode_value: impl Fn(&CanonValue) -> Result<V, Fault>,
+    ) -> Result<Self, Fault> {
+        let CanonValue::Object(entries) = table else {
+            return Err(Fault::new(ModProblem::WrongType));
+        };
+        let mut fields = Self {
+            name: None,
+            kind: None,
+            value: None,
+            flags: None,
+            keyword_flags: None,
+            source: None,
+            slots: Vec::new(),
+            empty_slots: 0,
+        };
+        for (key, item) in entries {
+            fields
+                .read_key(key, item, &decode_value)
+                .map_err(|fault| fault.within(key.clone()))?;
+        }
+        Ok(fields)
+    }
+
+    fn read_key(
+        &mut self,
+        key: &CanonKey,
+        item: &CanonValue,
+        decode_value: impl Fn(&CanonValue) -> Result<V, Fault>,
+    ) -> Result<(), Fault> {
         let name = match key {
             CanonKey::Int(index) => return self.read_slot(index.get(), item),
             CanonKey::Str(name) => name.as_str(),
@@ -312,7 +333,7 @@ impl Fields {
                 let kind = ModKind::from_pob(string(item)?);
                 self.kind = Some(kind.ok_or(Fault::new(ModProblem::UnknownModKind))?);
             }
-            VALUE => self.value = Some(ModValue::decode(item)?),
+            VALUE => self.value = Some(decode_value(item)?),
             FLAGS => self.flags = Some(decode_bits(item)?),
             KEYWORD_FLAGS => self.keyword_flags = Some(decode_bits(item)?),
             SOURCE => self.source = Some(Source::new(string(item)?)),
@@ -322,7 +343,7 @@ impl Fields {
     }
 }
 
-impl Fields {
+impl<V> Fields<V> {
     /// Reads tag slot `index`, emptying the slots it skips.
     fn read_slot(&mut self, index: i64, item: &CanonValue) -> Result<(), Fault> {
         let gapped = || Fault::new(ModProblem::GappedTags);
@@ -339,6 +360,28 @@ impl Fields {
         self.slots.push(Some(Tag::decode(item)?));
         Ok(())
     }
+}
+
+/// The tags of `slots` when they are numbered exactly `1..n`; a [`ModProblem::GappedTags`]
+/// fault at the first tag past an empty slot otherwise.
+pub(crate) fn contiguous(slots: Vec<Option<Tag>>) -> Result<Box<[Tag]>, Fault> {
+    let Some(gap) = slots.iter().position(Option::is_none) else {
+        return Ok(slots.into_iter().flatten().collect());
+    };
+    let gapped = Fault::new(ModProblem::GappedTags);
+    let after_gap = (1..)
+        .zip(&slots)
+        .skip(gap)
+        .find_map(|(index, slot)| slot.as_ref().and_then(|_| IntKey::try_from(index).ok()));
+    Err(match after_gap {
+        Some(key) => gapped.within(CanonKey::Int(key)),
+        None => gapped,
+    })
+}
+
+/// The fault for the absent mod field `name`.
+pub(crate) fn missing(name: &str) -> Fault {
+    Fault::new(ModProblem::MissingField).within(field(name))
 }
 
 fn string(value: &CanonValue) -> Result<&str, Fault> {
