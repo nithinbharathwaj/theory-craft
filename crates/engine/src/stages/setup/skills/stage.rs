@@ -1,10 +1,13 @@
 //! Stage 10, `setup.skills`: the virtuous mote multipliers, the gem properties and the records of
 //! the active effects, and the skill diagnostics.
 
-// Behaviour reference: src/Modules/CalcSetup.lua calcs.initEnv (lines 2250-2254, 2296-2305,
-// 2318-2322, 2366-2370, 2666-2669), processGrantedEffect (lines 627-649) @ 868135ae
+// Behaviour reference: src/Modules/CalcSetup.lua modDBHasThornsDamage (lines 736-749),
+// calcs.initEnv (lines 2094, 2250-2254, 2296-2305, 2318-2322, 2366-2370, 2606-2609, 2666-2669),
+// processGrantedEffect (lines 627-649), src/Classes/ItemsTab.lua GetWeaponSetCount
+// (lines 1607-1611) @ 868135ae
 
-use tc_core::model::{ModKind, ModName, VarId};
+use tc_core::budget::Counter;
+use tc_core::model::{ModFlags, ModKind, ModName, VarId};
 use tc_data::GameData;
 use tc_moddb::{KindFilter, QueryCfg};
 
@@ -15,6 +18,20 @@ use crate::{
     ActorRef, CalcError, DiagnosticKind, EffectState, InvocationId, OutFamily, Stage, StageCtx,
     StageId, SupportState,
 };
+
+/// The damage stats a thorns mod adds to.
+const THORNS_STATS: [&str; 10] = [
+    "PhysicalMin",
+    "PhysicalMax",
+    "FireMin",
+    "FireMax",
+    "ColdMin",
+    "ColdMax",
+    "LightningMin",
+    "LightningMax",
+    "ChaosMin",
+    "ChaosMax",
+];
 
 /// Sets the actor's `StrengthMoteSkillCount`, `DexterityMoteSkillCount` and
 /// `IntelligenceMoteSkillCount` multipliers, records each active effect with gem properties
@@ -37,6 +54,7 @@ impl Stage for SkillsStage<'_> {
     }
 
     fn run(&self, ctx: &mut StageCtx<'_>, invocation: &InvocationId) -> Result<(), CalcError> {
+        let actor = invocation.actor;
         let skills = self.setup.skills();
         let motes = skills.motes();
         for (name, count) in [
@@ -44,10 +62,19 @@ impl Stage for SkillsStage<'_> {
             ("DexterityMoteSkillCount", motes.dexterity),
             ("IntelligenceMoteSkillCount", motes.intelligence),
         ] {
-            ctx.set_multiplier(invocation.actor, VarId::from_pob(name), count)?;
+            ctx.set_multiplier(actor, VarId::from_pob(name), count)?;
         }
         let mut unsupported = skills.unsupported().to_vec();
-        let properties = self.properties(ctx, invocation.actor, &mut unsupported)?;
+        if !unsupported.contains(&"skills.thorns") && has_thorns_damage(ctx, actor)? {
+            unsupported.push("skills.thorns");
+        }
+        if skills.third_set_contexts
+            && !unsupported.contains(&"skills.weapon_set_contexts")
+            && has_third_set(ctx, actor)?
+        {
+            unsupported.push("skills.weapon_set_contexts");
+        }
+        let properties = self.properties(ctx, actor, &mut unsupported)?;
         record_effects(ctx, skills, &properties, &mut unsupported)?;
         for mechanic in unsupported {
             ctx.diagnose(DiagnosticKind::Unsupported { mechanic })?;
@@ -183,4 +210,35 @@ fn note(unsupported: &mut Vec<&'static str>, mechanic: &'static str) {
     if !unsupported.contains(&mechanic) {
         unsupported.push(mechanic);
     }
+}
+
+/// `modDBHasThornsDamage`: whether the actor's ModDb holds a `BASE` mod with the `Thorns` flag
+/// on a damage stat, whatever its tags. Charges a `ModEvals` per name and per mod it visits.
+fn has_thorns_damage(ctx: &mut StageCtx<'_>, actor: ActorRef) -> Result<bool, CalcError> {
+    let store = ctx.state().mod_db(actor)?;
+    ctx.query(|world, budget| {
+        for (name, bucket) in world.buckets(store)? {
+            budget.charge_iter(Counter::ModEvals, 1)?;
+            let ModName::Stat(stat) = name else {
+                continue;
+            };
+            if !THORNS_STATS.contains(&stat.pob_name()) {
+                continue;
+            }
+            for modifier in bucket {
+                budget.charge_iter(Counter::ModEvals, 1)?;
+                if modifier.kind == ModKind::Base && modifier.flags.contains(ModFlags::THORNS) {
+                    return Ok(true);
+                }
+            }
+        }
+        Ok(false)
+    })
+}
+
+/// `modDB:Flag(nil, "AdditionalWeaponSet")`.
+fn has_third_set(ctx: &mut StageCtx<'_>, actor: ActorRef) -> Result<bool, CalcError> {
+    let store = ctx.state().mod_db(actor)?;
+    let names = [ModName::from_pob("AdditionalWeaponSet")];
+    ctx.query(|world, budget| world.flag(store, &QueryCfg::default(), &names, budget))
 }

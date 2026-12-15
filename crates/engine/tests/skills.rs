@@ -8,10 +8,13 @@ mod common;
 
 use std::fs;
 use std::path::Path;
+use std::time::{Duration, Instant};
 
 use tc_build::{Build, Limits};
-use tc_core::RequestBudget;
 use tc_core::budget::{BudgetLimits, Counter};
+use tc_core::canon;
+use tc_core::model::Modifier;
+use tc_core::{ModSource, ParseResult, RequestBudget};
 use tc_engine::CalcError;
 use tc_engine::setup::{GemInstance, Setup, SetupStages, new_state, resolve};
 use tc_engine::{DiagnosticKind, Envs, PassEnv, StageId};
@@ -236,23 +239,30 @@ fn skill_setup_main_group_is_clamped_to_the_groups() {
 fn skill_setup_weapon_set_is_the_first_the_main_group_allows() {
     let items = r#"<Items activeItemSet="1"><ItemSet id="1"/></Items>"#;
     for (sets, want) in [
-        ("", 1),
-        (r#"set1="false""#, 2),
-        (r#"set1="false" set2="false" set3="true""#, 3),
-        (r#"set1="false" set2="false""#, 1),
-        (r#"set1="false" set2="false" set3="false""#, 1),
+        ("", 1.0),
+        (r#"set1="false""#, 2.0),
+        (r#"set1="false" set2="false" set3="true""#, 3.0),
+        (r#"set1="false" set2="false""#, 1.0),
+        (r#"set1="false" set2="false" set3="false""#, 1.0),
     ] {
         let group = format!(r#"<Skill {sets}><Gem skillId="FireballPlayer"/></Skill>"#);
         let build = witch(&group, "1", items);
         assert_eq!(setup(&build).skills().weapon_set(), want, "{sets}");
     }
-    let second = r#"<Items activeItemSet="1"><ItemSet id="1" useSecondWeaponSet="true"/></Items>"#;
-    let build = witch(
-        r#"<Skill set1="false"><Gem skillId="FireballPlayer"/></Skill>"#,
-        "1",
-        second,
-    );
-    assert_eq!(setup(&build).skills().weapon_set(), 2);
+    for (set, want) in [
+        (r#"useSecondWeaponSet="true""#, 2.0),
+        (r#"weaponSet="2""#, 2.0),
+        (r#"weaponSet="3""#, 3.0),
+        (r#"weaponSet="4""#, 4.0),
+    ] {
+        let items = format!(r#"<Items activeItemSet="1"><ItemSet id="1" {set}/></Items>"#);
+        let build = witch(
+            r#"<Skill set1="false" set3="true"><Gem skillId="FireballPlayer"/></Skill>"#,
+            "1",
+            &items,
+        );
+        assert_eq!(setup(&build).skills().weapon_set(), want, "{set}");
+    }
 }
 
 #[test]
@@ -490,6 +500,26 @@ fn skill_setup_reports_supports_and_other_weapon_set_groups() {
     assert_eq!(effects(other_set).2, ["skills.weapon_set_contexts"]);
 }
 
+/// The mechanics `setup.skills` reports for `build`, parsing mod lines with `source`.
+fn stage_mechanics(build: &Build, source: &dyn ModSource) -> Vec<&'static str> {
+    let setup = setup(build);
+    let stages = SetupStages::new(build, &DATA, &setup, source);
+    let mut budget = RequestBudget::default();
+    let schedule = stages.schedule(&mut budget).unwrap();
+    let mut envs = Envs::new(new_state(&DATA, &mut budget).unwrap());
+    schedule.run(&mut envs, &mut budget).unwrap();
+    let state = envs.get(PassEnv::Main);
+    state
+        .diagnostics()
+        .iter()
+        .filter(|d| d.invocation.stage == StageId::new("setup.skills"))
+        .map(|d| match d.kind {
+            DiagnosticKind::Unsupported { mechanic } => mechanic,
+            ref other => panic!("{other:?}"),
+        })
+        .collect()
+}
+
 #[test]
 fn skill_setup_stage_reports_the_skill_mechanics() {
     let build = witch(
@@ -497,25 +527,7 @@ fn skill_setup_stage_reports_the_skill_mechanics() {
         "1",
         "",
     );
-    let setup = setup(&build);
-    let stages = SetupStages::new(&build, &DATA, &setup, DATA.oracle());
-    let mut budget = RequestBudget::default();
-    let schedule = stages.schedule(&mut budget).unwrap();
-    let mut envs = Envs::new(new_state(&DATA, &mut budget).unwrap());
-    schedule.run(&mut envs, &mut budget).unwrap();
-    let state = envs.get(PassEnv::Main);
-    let reported: Vec<_> = state
-        .diagnostics()
-        .iter()
-        .filter(|d| d.invocation.stage == StageId::new("setup.skills"))
-        .map(|d| &d.kind)
-        .collect();
-    assert_eq!(
-        reported,
-        [&DiagnosticKind::Unsupported {
-            mechanic: "skills.supports"
-        }]
-    );
+    assert_eq!(stage_mechanics(&build, DATA.oracle()), ["skills.supports"]);
 }
 
 #[test]
@@ -577,4 +589,171 @@ fn skill_setup_stage_records_the_groups_supports_with_gem_properties() {
         (0, 1.0, 11.0)
     );
     assert!(arc.supports.is_empty());
+}
+
+#[test]
+fn skill_setup_clamps_the_saved_main_group_before_the_tree_grants_one() {
+    let groups = r#"<Skill><Gem skillId="FireballPlayer" level="1"/></Skill>
+        <Skill><Gem skillId="ArcPlayer" level="1"/></Skill>"#;
+    for main in ["3", "1e999"] {
+        let setup = setup(&brinerot_with(groups, main));
+        let skills = setup.skills();
+        assert_eq!(
+            group_skills(&setup),
+            [
+                vec!["FireballPlayer"],
+                vec!["ArcPlayer"],
+                vec!["BrinerotConduitPlayer"]
+            ],
+            "main {main}"
+        );
+        assert_eq!(skills.main_socket_group(), 2.0, "main {main}");
+        let main_skill = skills.main_skill().map(|e| &*e.skill.id);
+        assert_eq!(main_skill, Some("ArcPlayer"), "main {main}");
+    }
+}
+
+#[test]
+fn skill_setup_merge_of_many_unresolved_gems_stays_fast() {
+    let level = granted_level("VirtuousBarrierPlayer");
+    let n = 40_000;
+    let named = |prefix: &str| -> String {
+        (0..n)
+            .map(|i| format!(r#"<Gem nameSpec="{prefix}{i}"/>"#))
+            .collect()
+    };
+    let (own, granted) = (named("a"), named("b"));
+    let saved = format!(
+        r#"<Skill><Gem skillId="VirtuousBarrierPlayer" level="{level}"/>{own}</Skill>
+        <Skill source="Tree:11641"><Gem skillId="VirtuousBarrierPlayer"/>{granted}</Skill>"#
+    );
+    let build = with_skills(GRANTS_BARRIER, &saved, "1");
+    let start = Instant::now();
+    let setup = setup(&build);
+    let elapsed = start.elapsed();
+    let groups = setup.skills().groups();
+    assert_eq!(groups.len(), 1);
+    let gems = &groups[0].gems;
+    assert_eq!(gems.len(), 2 * n + 1);
+    assert_eq!(&*gems[2 * n].name_spec, format!("b{}", n - 1));
+    assert!(elapsed < Duration::from_secs(3), "{elapsed:?}");
+}
+
+/// A mod source for custom mod lines: thorns damage, which PoB checks whatever the mod's tags,
+/// two mods that are not thorns damage, and the third weapon set.
+struct Lines;
+
+impl ModSource for Lines {
+    fn parse(
+        &self,
+        line: &str,
+        _: &mut RequestBudget,
+    ) -> Result<Option<ParseResult>, tc_core::Error> {
+        let json = match line {
+            "thorns" => {
+                r##"{"#1":{"type":"Condition","var":"Never"},"flags":32,"keywordFlags":0,"name":"PhysicalMax","type":"BASE","value":1}"##
+            }
+            "increased thorns" => {
+                r#"{"flags":32,"keywordFlags":0,"name":"PhysicalMax","type":"INC","value":1}"#
+            }
+            "chaos" => r#"{"flags":0,"keywordFlags":0,"name":"ChaosMin","type":"BASE","value":1}"#,
+            "third set" => {
+                r#"{"flags":0,"keywordFlags":0,"name":"AdditionalWeaponSet","type":"FLAG","value":true}"#
+            }
+            _ => return Ok(None),
+        };
+        let modifier = Modifier::try_from(&canon::decode(json.as_bytes()).unwrap()).unwrap();
+        Ok(Some(ParseResult {
+            mods: Some(vec![modifier]),
+            extra: None,
+        }))
+    }
+}
+
+/// A Witch with the groups `skills`, main group 1, the custom mod lines `lines` and the items
+/// `items`.
+fn witch_with_lines(skills: &str, lines: &str, items: &str) -> Build {
+    let config = format!(
+        r#"<Config activeConfigSet="1"><ConfigSet id="1"><CustomModifierBlock enabled="true" title="T">{lines}</CustomModifierBlock></ConfigSet></Config>{items}"#
+    );
+    witch(skills, "1", &config)
+}
+
+#[test]
+fn skill_setup_stage_reports_thorns_damage_in_the_mod_db_whatever_its_tags() {
+    let fireball = r#"<Skill><Gem skillId="FireballPlayer" level="1"/></Skill>"#;
+    for (lines, want) in [
+        ("thorns", &["skills.thorns"][..]),
+        ("increased thorns\nchaos", &[]),
+    ] {
+        let build = witch_with_lines(fireball, lines, "");
+        assert_eq!(stage_mechanics(&build, &Lines), want, "{lines}");
+    }
+}
+
+#[test]
+fn skill_setup_reports_a_saved_thorns_group_and_thorns_gems_of_dropped_groups() {
+    let thorns_group =
+        r#"<Skill source="Thorns"><Gem skillId="FireballPlayer" level="1"/></Skill>"#;
+    let dropped = r#"<Skill source="Tree:1" enabled="true"><Gem skillId="ScavengedPlatingPlayer" level="1"/></Skill>"#;
+    for groups in [thorns_group, dropped] {
+        let setup = setup(&brinerot_with(groups, "1"));
+        assert_eq!(group_skills(&setup), [["BrinerotConduitPlayer"]]);
+        assert!(
+            setup.skills().unsupported().contains(&"skills.thorns"),
+            "{groups}"
+        );
+    }
+}
+
+#[test]
+fn skill_setup_reports_a_third_set_group_only_when_the_player_has_a_third_set() {
+    let groups = r#"<Skill><Gem skillId="FireballPlayer" level="1"/></Skill>
+        <Skill enabled="true" set1="false" set2="false" set3="true"><Gem skillId="ArcPlayer" level="1"/></Skill>"#;
+    let contexts: &[&str] = &["skills.weapon_set_contexts"];
+    for (lines, want) in [("third set", contexts), ("", &[])] {
+        let build = witch_with_lines(groups, lines, "");
+        assert_eq!(stage_mechanics(&build, &Lines), want, "{lines:?}");
+    }
+    let active_third = r#"<Items activeItemSet="1"><ItemSet id="1" weaponSet="3"/></Items>"#;
+    let main_off_third = r#"<Skill set3="false"><Gem skillId="FireballPlayer" level="1"/></Skill>
+        <Skill enabled="true" set1="false" set2="false" set3="true"><Gem skillId="ArcPlayer" level="1"/></Skill>"#;
+    let build = witch_with_lines(main_off_third, "", active_third);
+    assert_eq!(setup(&build).skills().weapon_set(), 1.0);
+    assert_eq!(stage_mechanics(&build, &Lines), contexts);
+}
+
+/// The mote counts of `build`, as (strength, dexterity, intelligence).
+fn motes(build: &Build) -> (f64, f64, f64) {
+    let motes = setup(build).skills().motes();
+    (motes.strength, motes.dexterity, motes.intelligence)
+}
+
+#[test]
+fn skill_setup_counts_motes_per_gem_as_pob_does() {
+    let two_attributes = r#"<Skill><Gem skillId="ArcticCyclonePlayer" level="1"/></Skill>"#;
+    let multi_effect = format!(r#"<Skill><Gem {ANCESTRAL_CRY}/></Skill>"#);
+    let disabled_main =
+        r#"<Skill enabled="false"><Gem skillId="FireballPlayer" level="1"/></Skill>"#;
+    for (groups, want) in [
+        (two_attributes, (4.0, 4.0, 3.0)),
+        (&multi_effect, (5.0, 3.0, 3.0)),
+        (disabled_main, (3.0, 3.0, 5.0)),
+    ] {
+        assert_eq!(motes(&witch(groups, "1", "")), want, "{groups}");
+    }
+    let tree_group = r#"<Skill source="Tree:635"><Gem skillId="BrinerotConduitPlayer" level="1"/>
+        <Gem skillId="FireballPlayer" level="1"/></Skill>"#;
+    assert_eq!(motes(&brinerot_with(tree_group, "1")), (3.0, 3.0, 5.0));
+    let own_barrier = r#"<Skill><Gem skillId="VirtuousBarrierPlayer" level="1"/>
+        <Gem skillId="FireballPlayer" level="1"/></Skill>"#;
+    let build = with_skills(GRANTS_BARRIER, own_barrier, "1");
+    assert_eq!(
+        group_skills(&setup(&build)),
+        [
+            vec!["VirtuousBarrierPlayer", "FireballPlayer"],
+            vec!["VirtuousBarrierPlayer"]
+        ]
+    );
+    assert_eq!(motes(&build), (3.0, 3.0, 5.0));
 }
