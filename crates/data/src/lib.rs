@@ -35,7 +35,7 @@ pub use config::{CONFIG_DEFAULTS_MOD_PATHS, ConfigDefaults, ConfigInput};
 pub use error::{Counted, Error, ManifestProblem, RecordProblem};
 pub use game_data::GameData;
 pub use geometry::{Edge, EdgeShape, NodePosition, OrbitArc, Point, TreeGeometry};
-pub use item::{ItemBase, ItemMod, RareTemplate, Rune, UniqueItem};
+pub use item::{BaseRequirements, ItemBase, ItemMod, RareTemplate, Rune, UniqueItem};
 pub use manifest::{
     Counts, FileEntry, FileName, MAX_MANIFEST_BYTES, Manifest, ParserFiles, SCHEMA,
 };
