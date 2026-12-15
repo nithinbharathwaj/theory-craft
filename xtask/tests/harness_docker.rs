@@ -1345,3 +1345,51 @@ fn gen_luapat_covers_every_pattern_list_and_error_and_reproduces() -> Result<()>
     assert!(report.differences.is_empty(), "{:?}", report.differences);
     Ok(())
 }
+
+/// PLAN M2-27 at the pin: every record matches `l3-items.v1`, each variant of a unique is its own
+/// record with that variant selected, every item of the active fixtures is recorded, and the
+/// producer reproduces over three fresh containers.
+#[test]
+#[ignore = "needs Docker and `cargo xtask pob fetch`; takes about 15 minutes"]
+fn gen_l3_records_every_variant_and_fixture_item_and_reproduces() -> Result<()> {
+    let dir = emitted(
+        "gen_l3",
+        &["L4", "L3/paste.jsonl"],
+        &["items.jsonl", "summary.json"],
+    )?;
+    let items = records_by_id(&fs::read_to_string(dir.join("items.jsonl"))?)?;
+    let summary: Value = serde_json::from_slice(&fs::read(dir.join("summary.json"))?)?;
+    assert_eq!(summary["total"], items.len());
+    let validator = schema("l3-items.v1.json")?;
+    for item in &items {
+        assert_valid(&validator, item);
+    }
+    let by_id = |id: &str| items.iter().find(|item| item["id"] == id);
+    for v in 1..=3 {
+        let anvil = by_id(&format!("unique:The Anvil, Bloodstone Amulet#v{v}"));
+        assert_eq!(anvil.context("no Anvil variant")?["parsed"]["variant"], v);
+    }
+    let club = by_id("fixture:proj-dual-wield-warrior-l50#1").context("no fixture item")?;
+    assert_eq!(club["parsed"]["baseName"], "Wooden Club");
+    assert!(summary["records"]["rare"].as_u64() > Some(100), "{summary}");
+    let root = repo_root()?;
+    let pastes = records_by_id(&fs::read_to_string(
+        root.join("tests/crosscheck/fixtures/L3/paste.jsonl"),
+    )?)?;
+    let paste_schema = schema("l3-paste.v1.json")?;
+    for paste in &pastes {
+        assert_valid(&paste_schema, paste);
+    }
+    assert_eq!(summary["records"]["paste"], pastes.len());
+    let pasted = by_id("paste:game-rare-armour-runes-fractured-desecrated").context("no paste")?;
+    let parsed = &pasted["parsed"];
+    assert_eq!(
+        (&parsed["fractured"], &parsed["desecrated"]),
+        (&Value::Bool(true), &Value::Bool(true))
+    );
+    assert_eq!(parsed["itemSocketCount"], 2);
+    let manifest = fs::read_to_string(root.join("harness/producers.toml"))?;
+    let report = compare(&root, &manifest, &["gen_l3".to_owned()], 3)?;
+    assert!(report.differences.is_empty(), "{:?}", report.differences);
+    Ok(())
+}
