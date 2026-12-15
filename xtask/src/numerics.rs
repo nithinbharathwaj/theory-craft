@@ -30,6 +30,7 @@ const SCHEMA: &str = "tests/crosscheck/schema/l0-numerics.v1.json";
 /// The sources scanned besides `Modules/Calc*.lua`, relative to PoB's `src/`.
 const SOURCES: &[&str] = &[
     "Classes/Item.lua",
+    "Classes/PassiveTree.lua",
     "Classes/ModDB.lua",
     "Classes/ModList.lua",
     "Classes/ModStore.lua",
