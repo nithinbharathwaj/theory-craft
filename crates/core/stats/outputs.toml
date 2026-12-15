@@ -90,7 +90,8 @@ numbers = [
 ]
 flags = ["CappingES"]
 
-# Every key PoB writes into a hand table for the M1 and M2-32 fixtures. PLAN M3 splits it by stage.
+# Every key PoB writes into a hand table for the M1, M2-32 and M3-17 fixtures. PLAN M3 splits it
+# by stage.
 # Behaviour reference: CalcOffence.lua calcs.offence, the per-pass output @ 868135ae
 [[family]]
 name = "HandOffence"
@@ -117,7 +118,7 @@ numbers = [
   "AncestralCallDamageEffect", "AncestralEmpowermentDamageEffect",
   "AncestralEmpowermentCombinedDamageEffect", "FistOfWarDamageEffect", "ScaledDamageEffect",
   "AverageHit", "AverageDamage", "TotalMin", "TotalMax", "TotalDPS", "allMult",
-  "PhysicalEffMult", "FireEffMult", "DpsMultiplier", "Repeats", "Speed", "CastRate", "Time",
+  "{damage}EffMult", "DpsMultiplier", "Repeats", "Speed", "CastRate", "Time",
   "CritChance", "CritEffect", "CritMultiplier", "BonusCritDotMultiplier",
   "PreEffectiveCritChance", "PreEffectiveCritMultiplier", "PreBifurcateCritChance",
   "DoubleDamageChance", "DoubleDamageChanceOnCrit", "DoubleDamageEffect",
@@ -125,7 +126,8 @@ numbers = [
   "BleedChanceOnHit", "BleedChanceOnCrit", "PoisonChanceOnHit", "PoisonChanceOnCrit",
   "ChaosPoisonChance", "IgniteChance", "IgniteDPS", "IgniteChanceOnHit", "IgniteChanceOnCrit",
   "IgniteFireMin", "IgniteFireMax", "ShockChanceOnHit", "ShockChanceOnCrit", "ShockLightningMin",
-  "ShockLightningMax", "ChillChanceOnHit", "ChillChanceOnCrit", "chillMinimumThreshold",
+  "ShockLightningMax", "ShockChance", "ShockDuration", "ShockEffectMod", "ChillChanceOnHit",
+  "ChillChanceOnCrit", "chillMinimumThreshold",
   "FreezeChanceOnHit", "FreezeChanceOnCrit", "FreezeColdMin", "FreezeColdMax",
   "FreezeDurationMod", "BrittleChance", "SappedChance", "ScorchChance",
   "ImpaleChance", "ImpaleChanceOnCrit",
