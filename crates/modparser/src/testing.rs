@@ -1,10 +1,12 @@
 //! Hand tables and answers for the unit tests.
 
 use std::collections::BTreeMap;
+use std::fs;
+use std::path::Path;
 
 use tc_core::model::{KeywordFlags, ModFlags, ModKind, ModName, ModValue, Modifier, OneOrList};
 use tc_core::{ParseResult, RequestBudget};
-use tc_data::{Form, Fragment, HandlerRef, NameEntry, ParserTables};
+use tc_data::{Form, Fragment, GameData, HandlerRef, NameEntry, ParserTables};
 use tc_luapat::Search;
 
 use crate::Rules;
@@ -80,4 +82,32 @@ pub(crate) fn parse(rules: &Rules, text: &str) -> Option<ParseResult> {
 pub(crate) fn answer(mods: Option<Vec<Modifier>>, extra: Option<&str>) -> Option<ParseResult> {
     let extra = extra.map(Box::from);
     Some(ParseResult { mods, extra })
+}
+
+fn read_files(dir: &Path, prefix: &str, files: &mut BTreeMap<String, Vec<u8>>) {
+    for entry in fs::read_dir(dir).unwrap() {
+        let entry = entry.unwrap();
+        let name = format!("{prefix}{}", entry.file_name().to_str().unwrap());
+        if entry.file_type().unwrap().is_dir() {
+            read_files(&entry.path(), &format!("{name}/"), files);
+        } else {
+            files.insert(name, fs::read(entry.path()).unwrap());
+        }
+    }
+}
+
+/// The committed data files of the pin, by path under `data/pob-868135ae/`.
+pub(crate) fn committed_files() -> BTreeMap<String, Vec<u8>> {
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data/pob-868135ae");
+    let mut files = BTreeMap::new();
+    read_files(&dir, "", &mut files);
+    files
+}
+
+/// The game data and parser tables of `files`.
+pub(crate) fn load(files: &BTreeMap<String, Vec<u8>>) -> (GameData, ParserTables) {
+    let file = |path: &str| files.get(path).map(Vec::as_slice);
+    let data = GameData::load(&files["manifest.json"], file).unwrap();
+    let tables = ParserTables::load(data.manifest(), file).unwrap();
+    (data, tables)
 }

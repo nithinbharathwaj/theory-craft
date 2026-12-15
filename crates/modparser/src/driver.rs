@@ -143,39 +143,10 @@ mod tests {
 
     #[cfg(not(target_arch = "wasm32"))]
     mod committed {
-        use std::fs;
-        use std::path::Path;
-
         use tc_core::canon::{self, CanonKey, CanonValue};
-        use tc_data::GameData;
 
         use super::*;
-
-        fn read_files(dir: &Path, prefix: &str, files: &mut BTreeMap<String, Vec<u8>>) {
-            for entry in fs::read_dir(dir).unwrap() {
-                let entry = entry.unwrap();
-                let name = format!("{prefix}{}", entry.file_name().to_str().unwrap());
-                if entry.file_type().unwrap().is_dir() {
-                    read_files(&entry.path(), &format!("{name}/"), files);
-                } else {
-                    files.insert(name, fs::read(entry.path()).unwrap());
-                }
-            }
-        }
-
-        fn committed_files() -> BTreeMap<String, Vec<u8>> {
-            let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data/pob-868135ae");
-            let mut files = BTreeMap::new();
-            read_files(&dir, "", &mut files);
-            files
-        }
-
-        fn load(files: &BTreeMap<String, Vec<u8>>) -> (GameData, ParserTables) {
-            let file = |path: &str| files.get(path).map(Vec::as_slice);
-            let data = GameData::load(&files["manifest.json"], file).unwrap();
-            let tables = ParserTables::load(data.manifest(), file).unwrap();
-            (data, tables)
-        }
+        use crate::testing::{committed_files, load};
 
         #[test]
         fn compile_a_changed_shared_helper_changes_every_binding_that_reaches_it() {
