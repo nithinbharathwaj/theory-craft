@@ -3,18 +3,21 @@
 //! `StatId`, `VarId` and `OutputName` are ids into one interning table each
 //! ([`intern`](super::intern)): the names `outputs.toml` declares have fixed ids and constants
 //! (`StatId::LIFE`), and every other name gets an id when it is first seen. They are
-//! deliberately not `Ord`, because an interning order must never reach a result.
+//! deliberately not `Ord`, because an interning order must never reach a result. Names built
+//! from untrusted text go through the budgeted, capped `intern`; `from_pob` is for trusted names.
 
 // Behaviour reference: ModStore.lua multiplierName, conditionName (lines 21-28) @ 0ed218c5
 
 use std::fmt;
 
-use super::intern::Names;
+use super::intern::{MAX_NAMES, Names};
+use crate::Error;
+use crate::budget::RequestBudget;
 use crate::stats::{self, OutStat};
 
-static STAT_IDS: Names = Names::new(&stats::STAT_ID_NAMES, stats::stat_id);
-static VAR_IDS: Names = Names::new(&stats::VAR_ID_NAMES, stats::var_id);
-static OUTPUT_NAMES: Names = Names::new(&stats::OUT_STAT_NAMES, out_stat_id);
+static STAT_IDS: Names = Names::new(&stats::STAT_ID_NAMES, stats::stat_id, MAX_NAMES);
+static VAR_IDS: Names = Names::new(&stats::VAR_ID_NAMES, stats::var_id, MAX_NAMES);
+static OUTPUT_NAMES: Names = Names::new(&stats::OUT_STAT_NAMES, out_stat_id, MAX_NAMES);
 
 /// The id of the output name `name` when it is an [`OutStat`]: its position in declaration
 /// order, which is also its position in [`stats::OUT_STAT_NAMES`].
@@ -33,6 +36,20 @@ macro_rules! interned_name {
             #[must_use]
             pub fn from_pob(name: &str) -> Self {
                 Self($names.id(name))
+            }
+
+            /// The name for PoB's string `name` built from untrusted text, such as a mod line.
+            ///
+            /// Charges the name's bytes to [`Counter::Memory`](crate::budget::Counter::Memory) on
+            /// every call, whether the name is new or not, so the cost never depends on what
+            /// earlier requests interned.
+            ///
+            /// # Errors
+            ///
+            /// [`Error::BudgetExceeded`] when the bytes do not fit `budget`, and
+            /// [`Error::InternFull`] when `name` is new and its namespace is full.
+            pub fn intern(name: &str, budget: &mut RequestBudget) -> Result<Self, Error> {
+                $names.intern(name, budget).map(Self)
             }
 
             /// PoB's string for this name.
