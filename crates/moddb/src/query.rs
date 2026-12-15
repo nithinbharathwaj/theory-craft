@@ -2,6 +2,7 @@
 //! query folds the visited mods with.
 
 use std::borrow::Cow;
+use std::sync::Arc;
 use std::{iter, slice};
 
 use tc_core::model::{
@@ -14,7 +15,7 @@ use tc_core::budget::RequestBudget;
 
 use crate::tags::{self, Depth, GlobalLimits, metered};
 use crate::value::{arithmetic, lua_eq, truthy};
-use crate::{CfgForm, Error, Operation, SkillCfg, StoreId, World};
+use crate::{CfgForm, EquippedItem, Error, Operation, SkillCfg, StoreId, World};
 
 /// PoB's limit on the names of one query (`nameAt`).
 const MAX_NAMES: usize = 8;
@@ -43,6 +44,8 @@ pub struct QueryCfg {
     pub actor: Option<ActorLink>,
     /// The skill the query is for, which the skill-matching tags read.
     pub skill: SkillCfg,
+    /// `cfg.item`: the item an `ItemCondition` tag reads when the actor has none in its slot.
+    pub item: Option<Arc<dyn EquippedItem>>,
     override_conditions: Map<VarId, bool>,
     skill_conditions: Map<VarId, bool>,
     skill_stats: Map<OutputName, f64>,
@@ -58,6 +61,7 @@ impl Default for QueryCfg {
             ignore_source_in_conditions: false,
             actor: None,
             skill: SkillCfg::default(),
+            item: None,
             override_conditions: Map::default(),
             skill_conditions: Map::default(),
             skill_stats: Map::default(),
@@ -86,6 +90,7 @@ impl QueryCfg {
             && !self.ignore_source_in_conditions
             && self.actor.is_none()
             && self.skill == SkillCfg::default()
+            && self.item.is_none()
             && self.override_conditions.is_empty()
             && self.skill_conditions.is_empty()
             && self.skill_stats.is_empty();

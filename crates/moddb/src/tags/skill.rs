@@ -12,15 +12,9 @@ use tc_core::model::{
     SkillNameTag, SkillTypeTag,
 };
 
-use super::{Rule, Scope, items};
+use super::{Rule, Scope, items, kept, lower_case_of};
 use crate::query::flags_match;
 use crate::{CfgForm, Error};
-
-/// The value, kept when `matched` differs from `neg` (PoB's `if tag.neg then match = not
-/// match end; if not match then return end`).
-fn kept(matched: bool, neg: bool, value: Cow<'_, ModValue>) -> Option<Cow<'_, ModValue>> {
-    (matched != neg).then_some(value)
-}
 
 impl Rule for SkillTypeTag {
     fn apply<'m>(
@@ -181,10 +175,4 @@ fn contains_ignoring_case(haystack: &str, needle: &str) -> bool {
     needle.is_empty()
         || (haystack.as_bytes().windows(needle.len()))
             .any(|window| window.eq_ignore_ascii_case(needle))
-}
-
-/// Whether `key` is `text` with its ASCII letters in lower case, as Lua's `text:lower()` gives it.
-fn lower_case_of(key: &str, text: &str) -> bool {
-    key.len() == text.len()
-        && (key.bytes().zip(text.bytes())).all(|(key, text)| key == text.to_ascii_lowercase())
 }
