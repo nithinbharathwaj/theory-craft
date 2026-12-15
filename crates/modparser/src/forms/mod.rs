@@ -5,12 +5,16 @@ use std::borrow::Cow;
 use std::collections::BTreeMap;
 
 use tc_core::calc::pob_math::lua::{Scalar, tonumber};
-use tc_core::model::{ConditionTag, ModKind, ModName, ModValue, OneOrList, Tag, TagKind, VarId};
+use tc_core::canon::{CanonKey, CanonValue};
+use tc_core::model::{
+    ConditionTag, KeywordFlags, ModFlags, ModKind, ModName, ModValue, OneOrList, Tag, TagKind,
+    VarId,
+};
 use tc_core::{ParseResult, RequestBudget};
 use tc_data::{FlagType, Form, Fragment, NameEntry, TagSpec};
 
 use crate::Rules;
-use crate::assemble::{Formed, assemble};
+use crate::assemble::{Formed, PerMod, assemble};
 use crate::pipeline::{Scanned, Stop, early};
 use crate::scan::{Captured, scan};
 
@@ -58,15 +62,29 @@ fn formed<'r>(
         Form::DegenFlat => by_capture(&rules.degens, scanned, value?, None)?,
         Form::Degen => return degen(rules, scanned, value?, budget),
         Form::Flag => scanned.flag.map(flag),
-        Form::Dmg
-        | Form::DmgAttacks
-        | Form::DmgBoth
-        | Form::DmgSpells
-        | Form::DmgThorns
-        | Form::DmgThornsBase
-        | Form::DmgThornsLife
-        | Form::Doubled
-        | Form::Immune => return Err(Stop::Unanswered),
+        Form::Dmg => damage(rules, scanned, None, budget)?,
+        Form::DmgAttacks => damage(rules, scanned, Some(keyword(KeywordFlags::ATTACK)), budget)?,
+        Form::DmgSpells => damage(rules, scanned, Some(keyword(KeywordFlags::SPELL)), budget)?,
+        Form::DmgBoth => {
+            let both = keyword(KeywordFlags::ATTACK | KeywordFlags::SPELL);
+            damage(rules, scanned, Some(both), budget)?
+        }
+        Form::DmgThorns => damage(rules, scanned, Some(thorns()), budget)?,
+        Form::DmgThornsBase => thorns_base(rules, scanned, None, budget)?,
+        Form::DmgThornsLife => {
+            damage_type(rules, scanned, 0, budget)?;
+            let percents = [2, 3].map(|n| capture_number(scanned.form_captures.get(n - 1)));
+            let tags = percents.map(|percent| life_percent(percent).map(|tag| Box::from([tag])));
+            let [first, second] = tags;
+            let tags = TagSpec::PerMod(Box::from([first?, second?]));
+            let extra = Fragment {
+                tags,
+                ..Fragment::default()
+            };
+            thorns_base(rules, scanned, Some(extra), budget)?
+        }
+        Form::Doubled => doubled(scanned.name, budget)?,
+        Form::Immune => return Err(Stop::Unanswered),
     })
 }
 
@@ -77,12 +95,8 @@ fn named<'r>(
     value: Option<ModValue>,
 ) -> Option<Formed<'r>> {
     name.map(|name| Formed {
-        names: Cow::Borrowed(&name.names),
-        name_fragment: Some(&name.fragment),
-        kind,
-        value,
-        suffix: None,
-        extra_tags: None,
+        name_fragment: Some(Cow::Borrowed(&name.fragment)),
+        ..Formed::new(Cow::Borrowed(&name.names), kind, value)
     })
 }
 
@@ -111,7 +125,7 @@ fn by_capture<'r>(
     value: Option<ModValue>,
     suffix: Option<&'r str>,
 ) -> Result<Option<Formed<'r>>, Stop> {
-    let name = second_capture(scanned)?.and_then(|key| table.get(key));
+    let name = capture_key(scanned, 1)?.and_then(|key| table.get(key));
     Ok(named(name, ModKind::Base, value).map(|formed| Formed { suffix, ..formed }))
 }
 
@@ -123,19 +137,147 @@ fn degen<'r>(
     value: Option<ModValue>,
     budget: &mut RequestBudget,
 ) -> Result<Option<Formed<'r>>, Stop> {
-    let damage = second_capture(scanned)?.and_then(|key| rules.damage_types.get(key));
-    let Some(damage) = damage else {
-        return Err(early(Some(Vec::new()), &scanned.line, budget));
-    };
+    let damage = damage_type(rules, scanned, 1, budget)?;
     let name = ModName::intern(&format!("{damage}Degen"), budget)?;
     Ok(Some(Formed {
-        names: Cow::Owned(OneOrList::One(name)),
-        name_fragment: None,
-        kind: ModKind::Base,
-        value,
         suffix: Some(""),
-        extra_tags: None,
+        ..Formed::new(Cow::Owned(OneOrList::One(name)), ModKind::Base, value)
     }))
+}
+
+/// `dmgTypes[formCap[n + 1]]`; `{}` and the line when it is unknown.
+fn damage_type<'r>(
+    rules: &'r Rules,
+    scanned: &Scanned<'_>,
+    n: usize,
+    budget: &mut RequestBudget,
+) -> Result<&'r str, Stop> {
+    let damage = capture_key(scanned, n)?.and_then(|key| rules.damage_types.get(key));
+    damage
+        .map(|damage| &**damage)
+        .ok_or_else(|| early(Some(Vec::new()), &scanned.line, budget))
+}
+
+/// `{ damageType.."Min", damageType.."Max" }` of `dmgTypes[formCap[3]]`, valued
+/// `{ tonumber(formCap[1]), tonumber(formCap[2]) }`; `modFlag or default_flag`.
+fn damage<'r>(
+    rules: &'r Rules,
+    scanned: &Scanned<'r>,
+    default_flag: Option<Fragment>,
+    budget: &mut RequestBudget,
+) -> Result<Option<Formed<'r>>, Stop> {
+    let damage = damage_type(rules, scanned, 2, budget)?;
+    let number = |n| capture_number(scanned.form_captures.get(n)).map(ModValue::Number);
+    Ok(Some(Formed {
+        values: PerMod::Each(vec![number(0), number(1)]),
+        default_mod_flag: default_flag,
+        ..Formed::new(min_max(damage, budget)?, ModKind::Base, None)
+    }))
+}
+
+/// Thorns damage of `dmgTypes[formCap[1]]` valued `{ 1, 1 }`, its name table and default flag
+/// both `ModFlag.Thorns`.
+fn thorns_base<'r>(
+    rules: &'r Rules,
+    scanned: &Scanned<'r>,
+    extra_tags: Option<Fragment>,
+    budget: &mut RequestBudget,
+) -> Result<Option<Formed<'r>>, Stop> {
+    let damage = damage_type(rules, scanned, 0, budget)?;
+    let one = Some(ModValue::Number(1.0));
+    Ok(Some(Formed {
+        name_fragment: Some(Cow::Owned(thorns())),
+        values: PerMod::Each(vec![one.clone(), one]),
+        extra_tags,
+        default_mod_flag: Some(thorns()),
+        ..Formed::new(min_max(damage, budget)?, ModKind::Base, None)
+    }))
+}
+
+fn min_max<'r>(
+    damage: &str,
+    budget: &mut RequestBudget,
+) -> Result<Cow<'r, OneOrList<ModName>>, Stop> {
+    let min = ModName::intern(&format!("{damage}Min"), budget)?;
+    let max = ModName::intern(&format!("{damage}Max"), budget)?;
+    Ok(Cow::Owned(OneOrList::List(vec![min, max])))
+}
+
+fn keyword(keyword_flags: KeywordFlags) -> Fragment {
+    Fragment {
+        keyword_flags,
+        ..Fragment::default()
+    }
+}
+
+fn thorns() -> Fragment {
+    Fragment {
+        flags: ModFlags::THORNS,
+        ..Fragment::default()
+    }
+}
+
+/// `{ type = "PercentStat", stat = "Life", percent = percent }`; without a percent the model
+/// holds no such tag.
+fn life_percent(percent: Option<f64>) -> Result<Tag, Stop> {
+    let percent = percent.ok_or(Stop::Unanswered)?;
+    tag([
+        ("type", CanonValue::Str("PercentStat".into())),
+        ("stat", CanonValue::Str("Life".into())),
+        ("percent", CanonValue::Number(percent)),
+    ])
+}
+
+/// The scanned name and `Multiplier:<name>Doubled`, a `MORE` 100 and an `OVERRIDE` 1, the
+/// first tagged by the multiplier with a global limit of 100. PoB writes the second name into
+/// the `modNameList` entry; this builds a new list instead.
+fn doubled<'r>(
+    name: Option<&'r NameEntry>,
+    budget: &mut RequestBudget,
+) -> Result<Option<Formed<'r>>, Stop> {
+    let Some(name) = name else {
+        return Ok(None);
+    };
+    let mut names = match &name.names {
+        OneOrList::One(first) => vec![first.clone()],
+        OneOrList::List(names) => names.clone(),
+    };
+    let base = names.first().ok_or(Stop::Unanswered)?.to_pob();
+    let multiplier = ModName::intern(&format!("Multiplier:{base}Doubled"), budget)?;
+    match names.get_mut(1) {
+        Some(second) => *second = multiplier,
+        None => names.push(multiplier),
+    }
+    let limit = tag([
+        ("type", CanonValue::Str("Multiplier".into())),
+        ("var", CanonValue::Str(format!("{base}Doubled"))),
+        ("globalLimit", CanonValue::Number(100.0)),
+        (
+            "globalLimitKey",
+            CanonValue::Str(format!("{base}DoubledLimit")),
+        ),
+    ])?;
+    let extra = Fragment {
+        tags: TagSpec::PerMod(Box::from([Box::from([limit])])),
+        ..Fragment::default()
+    };
+    let number = |value| Some(ModValue::Number(value));
+    Ok(Some(Formed {
+        name_fragment: Some(Cow::Borrowed(&name.fragment)),
+        kinds: PerMod::Each(vec![ModKind::More, ModKind::Override]),
+        values: PerMod::Each(vec![number(100.0), number(1.0)]),
+        extra_tags: Some(extra),
+        ..Formed::new(Cow::Owned(OneOrList::List(names)), ModKind::More, None)
+    }))
+}
+
+/// The tag of a PoB tag table; one the model cannot hold is unanswered.
+fn tag<const N: usize>(fields: [(&str, CanonValue); N]) -> Result<Tag, Stop> {
+    let table = fields
+        .into_iter()
+        .map(|(key, value)| (CanonKey::Str(key.into()), value))
+        .collect();
+    Tag::try_from(&CanonValue::Object(table)).map_err(|_| Stop::Unanswered)
 }
 
 /// The `FLAG` form: the flag type's name, type and value, or a `FLAG` mod set to `true`.
@@ -144,20 +286,13 @@ fn flag(flag: &FlagType) -> Formed<'_> {
         FlagType::Name(name) => (name, ModKind::Flag, ModValue::Bool(true)),
         FlagType::Mod { name, kind, value } => (name, *kind, ModValue::Number(*value)),
     };
-    Formed {
-        names: Cow::Owned(OneOrList::One(name.clone())),
-        name_fragment: None,
-        kind,
-        value: Some(value),
-        suffix: None,
-        extra_tags: None,
-    }
+    Formed::new(Cow::Owned(OneOrList::One(name.clone())), kind, Some(value))
 }
 
-/// `formCap[2]` as a table key: its text, `None` for `nil` or a position (a number key no
+/// `formCap[n + 1]` as a table key: its text, `None` for `nil` or a position (a number key no
 /// table holds).
-fn second_capture<'s>(scanned: &'s Scanned<'_>) -> Result<Option<&'s str>, Stop> {
-    match scanned.form_captures.get(1) {
+fn capture_key<'s>(scanned: &'s Scanned<'_>, n: usize) -> Result<Option<&'s str>, Stop> {
+    match scanned.form_captures.get(n) {
         Some(Captured::Text(text)) => str::from_utf8(text).map(Some).map_err(|_| Stop::Unanswered),
         Some(Captured::Position(_)) | None => Ok(None),
     }
@@ -192,6 +327,14 @@ fn form_value(capture: Option<&Captured>) -> Result<Option<ModValue>, Stop> {
     })
 }
 
+/// `tonumber(capture)`.
+fn capture_number(capture: Option<&Captured>) -> Option<f64> {
+    match capture? {
+        Captured::Text(text) => tonumber(Scalar::String(text)),
+        Captured::Position(at) => position(*at).ok(),
+    }
+}
+
 /// A position capture as a Lua number.
 fn position(at: usize) -> Result<f64, Stop> {
     u32::try_from(at)
@@ -216,7 +359,7 @@ mod tests {
     use tc_luapat::Search;
 
     use super::*;
-    use crate::testing::{answer, list_mod, name, parse, rules, table};
+    use crate::testing::{answer, fragment, list_mod, name, parse, rules, table};
 
     fn damage(kind: ModKind, value: ModValue) -> Option<ParseResult> {
         answer(Some(vec![list_mod("Damage", kind, value)]), None)
@@ -401,6 +544,102 @@ mod tests {
         assert_eq!(parse(&rules, "You have Onslaught"), one(flag));
         let more = list_mod("CurseEffectOnSelf", ModKind::More, ModValue::Number(-100.0));
         assert_eq!(parse(&rules, "You have Hexproof"), one(more));
+    }
+
+    fn decoded(json: &str) -> Tag {
+        Tag::try_from(&canon::decode(json.as_bytes()).unwrap()).unwrap()
+    }
+
+    fn flagged(mut modifier: Modifier, flags: u64, keyword_flags: u64, tags: &[Tag]) -> Modifier {
+        modifier.flags = ModFlags::from_bits_retain(flags);
+        modifier.keyword_flags = KeywordFlags::from_bits_retain(keyword_flags);
+        modifier.tags = tags.into();
+        modifier
+    }
+
+    #[test]
+    fn apply_damage_forms_give_min_and_max_with_the_form_default_flag() {
+        let mut rules = rules();
+        let forms = [
+            ("^(%d+)-(%d+) (%a+) dmg", Form::Dmg),
+            ("^(%d+)-(%d+) (%a+) atk", Form::DmgAttacks),
+            ("^(%d+)-(%d+) (%a+) spl", Form::DmgSpells),
+            ("^(%d+)-(%d+) (%a+) both", Form::DmgBoth),
+            ("^(%d+)-(%d+) (%a+) thorns", Form::DmgThorns),
+            ("^(%a+) base thorns", Form::DmgThornsBase),
+            ("^(%a+) life thorns (%d+) (%d+)", Form::DmgThornsLife),
+        ];
+        rules.forms = table(forms.to_vec(), Search::Pattern);
+        rules.damage_types = BTreeMap::from([("fire".into(), "Fire".into())]);
+        rules.mod_flags = table(vec![("with axes", fragment(16))], Search::Plain);
+        let pair = |min: f64, max: f64, flags: u64, keyword: u64, tags: [&[Tag]; 2]| {
+            let min = flagged(base("FireMin", min, &[]), flags, keyword, tags[0]);
+            let max = flagged(base("FireMax", max, &[]), flags, keyword, tags[1]);
+            answer(Some(vec![min, max]), None)
+        };
+        let (attack, spell, thorns) = (65_536, 131_072, 32);
+        let cases = [
+            ("1-2 Fire dmg", pair(1.0, 2.0, 0, 0, [&[], &[]])),
+            ("1-2 Fire atk", pair(1.0, 2.0, 0, attack, [&[], &[]])),
+            ("1-2 Fire spl", pair(1.0, 2.0, 0, spell, [&[], &[]])),
+            (
+                "1-2 Fire both",
+                pair(1.0, 2.0, 0, attack | spell, [&[], &[]]),
+            ),
+            ("1-2 Fire thorns", pair(1.0, 2.0, thorns, 0, [&[], &[]])),
+            ("1-2 Fire atk with Axes", pair(1.0, 2.0, 16, 0, [&[], &[]])),
+            ("Fire base thorns", pair(1.0, 1.0, thorns, 0, [&[], &[]])),
+            (
+                "Fire base thorns with Axes",
+                pair(1.0, 1.0, thorns | 16, 0, [&[], &[]]),
+            ),
+        ];
+        for (line, want) in cases {
+            assert_eq!(parse(&rules, line), want, "{line}");
+        }
+        let life = |percent: u32| {
+            decoded(&format!(
+                r#"{{"percent":{percent},"stat":"Life","type":"PercentStat"}}"#
+            ))
+        };
+        let want = pair(1.0, 1.0, thorns, 0, [&[life(5)], &[life(10)]]);
+        assert_eq!(parse(&rules, "Fire life thorns 5 10"), want);
+        assert_eq!(
+            parse(&rules, "1-2 Cold dmg"),
+            answer(Some(vec![]), Some(" "))
+        );
+    }
+
+    #[test]
+    fn apply_doubled_form_adds_a_limited_multiplier_without_touching_the_table() {
+        let mut rules = rules();
+        rules.forms = table(vec![("^doubled ", Form::Doubled)], Search::Pattern);
+        let three = suffix_misc(&["Life", "Mana", "Spirit"], "");
+        let names = vec![("damage", name("Damage")), ("three", three)];
+        rules.mod_names = table(names, Search::Plain);
+        let limit = decoded(
+            r#"{"globalLimit":100,"globalLimitKey":"DamageDoubledLimit","type":"Multiplier","var":"DamageDoubled"}"#,
+        );
+        let mut more = list_mod("Damage", ModKind::More, ModValue::Number(100.0));
+        more.tags = Box::from([limit]);
+        let mark = list_mod(
+            "Multiplier:DamageDoubled",
+            ModKind::Override,
+            ModValue::Number(1.0),
+        );
+        assert_eq!(
+            parse(&rules, "Doubled Damage"),
+            answer(Some(vec![more.clone(), mark.clone()]), None)
+        );
+        assert_eq!(
+            parse(&rules, "Doubled Damage"),
+            answer(Some(vec![more, mark]), None)
+        );
+        assert_eq!(parse(&rules, "Doubled Three"), None);
+        assert_eq!(
+            parse(&rules, "Doubled Life"),
+            answer(Some(vec![]), Some("Life "))
+        );
     }
 
     #[test]
