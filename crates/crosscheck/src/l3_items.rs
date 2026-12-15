@@ -1,8 +1,9 @@
 //! Eval kind `l3-items` (docs/design/crosscheck.md §8.3): reads every L3 item's text with
 //! `tc-item` and compares the fields PoB parsed from it, field by field: the item's `parsed`
 //! fields and, for each mod line the item's selections include, its text, section, range,
-//! flags, tags and selection lists. Mod lines are answered in oracle mode, from the parse table
-//! gen_l3 records beside the corpus. Mods are not compared here.
+//! flags, tags, selection lists, mods and unparsed part. Mod lines are answered in oracle mode,
+//! from the parse table gen_l3 records beside the corpus; mods are compared without their
+//! source, which names the item.
 //!
 //! The corpus (`.cache/harness/gen_l3/items.jsonl`) is not committed:
 //! `cargo xtask harness run gen_l3 L4 L3/paste.jsonl` generates it. [`check`] holds the scores to
@@ -15,6 +16,8 @@ use std::path::Path;
 
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
+use tc_core::canon::CanonValue;
+use tc_core::model::Modifier;
 use tc_core::{ModSource, RequestBudget, canon};
 use tc_data::{GameData, OracleModSource};
 use tc_item::{
@@ -30,8 +33,9 @@ const CORPUS: &str = ".cache/harness/gen_l3/items.jsonl";
 const PARSE_TABLE: &str = ".cache/harness/gen_l3/parse.jsonl";
 
 /// The line fields compared, as the corpus names them.
-const LINE_FIELDS: [&str; 9] = [
-    "bases", "flags", "groups", "line", "range", "section", "tags", "variants", "versions",
+const LINE_FIELDS: [&str; 11] = [
+    "bases", "extra", "flags", "groups", "line", "mods", "range", "section", "tags", "variants",
+    "versions",
 ];
 
 /// One corpus record: the fields read here.
@@ -263,8 +267,13 @@ pub fn oracle(text: &str) -> Result<OracleModSource, Error> {
 pub fn score(text: &str, data: &ItemData<'_>, mods: &dyn ModSource) -> Result<Scores, Error> {
     let mut scores = Scores::new();
     for line in text.lines() {
-        let record: Record =
+        let mut record: Record =
             serde_json::from_str(line).map_err(|_| Error::invalid("l3-items record", line))?;
+        for line in &mut record.lines {
+            if let Some(mods) = line.get_mut("mods") {
+                strip_sources(mods);
+            }
+        }
         let source = record.id.split(':').next().unwrap_or_default().to_owned();
         let score = scores.entry(source).or_default();
         score.records += 1;
@@ -403,6 +412,30 @@ fn parsed_fields(item: &Item) -> Map<String, Value> {
     map
 }
 
+/// `value` without what names where a mod was read rather than what it is: the `source` of any
+/// mod in it, and the key of any function, which is its path in the record.
+fn strip_sources(value: &mut Value) {
+    match value {
+        Value::Array(items) => items.iter_mut().for_each(strip_sources),
+        Value::Object(map) => {
+            map.remove("source");
+            if map.contains_key("$fn") {
+                map.remove("key");
+            }
+            map.values_mut().for_each(strip_sources);
+        }
+        _ => {}
+    }
+}
+
+/// A mod in its canonical JSON shape, as the corpus writes it.
+fn mod_json(modifier: &Modifier) -> Value {
+    let mut value =
+        serde_json::from_str(&canon::encode(&CanonValue::from(modifier))).unwrap_or(Value::Null);
+    strip_sources(&mut value);
+    value
+}
+
 /// One of our mod lines in the shape of a record's line.
 fn line_fields(line: &ModLine) -> Map<String, Value> {
     let section = match line.section {
@@ -416,7 +449,9 @@ fn line_fields(line: &ModLine) -> Map<String, Value> {
     let sel = &line.selection;
     let fields = json!({
         "bases": ids(sel.bases.as_ref()), "flags": flags, "groups": ids(sel.groups.as_ref()),
-        "line": &*line.text, "range": number(line.range), "section": section,
+        "extra": line.extra.as_deref(), "line": &*line.text,
+        "mods": line.mods.iter().map(mod_json).collect::<Vec<_>>(),
+        "range": number(line.range), "section": section,
         "tags": &line.tags, "variants": ids(sel.variants.as_ref()),
         "versions": ids(sel.versions.as_ref()),
     });
@@ -518,7 +553,7 @@ mod tests {
     fn record(id: &str, name: &str, line: &str) -> String {
         let raw = format!("Rarity: RARE\\n{name}\\nFine Belt\\nImplicits: 0\\n{line}");
         let line = format!(
-            r#"{{"bases":null,"flags":[],"groups":null,"line":"{line}","range":0.5,"section":"explicit","tags":[],"variants":null,"versions":null}}"#
+            r#"{{"bases":null,"extra":null,"flags":[],"groups":null,"line":"{line}","mods":[],"range":0.5,"section":"explicit","tags":[],"variants":null,"versions":null}}"#
         );
         format!(
             r#"{{"id":"{id}","raw":"{raw}","lines":[{line}],"parsed":{{"name":"{name}, Fine Belt","rarity":"RARE","itemLevel":null}}}}"#
@@ -535,17 +570,17 @@ mod tests {
         let rare = &scores["rare"];
         assert_eq!(
             (rare.records, rare.exact, rare.fields, rare.matched),
-            (1, 1, 12, 12)
+            (1, 1, 14, 14)
         );
         assert_eq!((rare.item_fields, rare.item_matched), (3, 3));
         let unique = &scores["unique"];
-        assert_eq!((unique.records, unique.exact, unique.matched), (1, 0, 11));
+        assert_eq!((unique.records, unique.exact, unique.matched), (1, 0, 13));
         assert_eq!(
             unique.misses,
             BTreeMap::from([("lines/line".to_owned(), 1)])
         );
         assert_eq!(unique.examples, ["unique:B (lines/line)"]);
-        assert!((ratio(&scores) - 23.0 / 24.0).abs() < 1e-12);
+        assert!((ratio(&scores) - 27.0 / 28.0).abs() < 1e-12);
     }
 
     #[test]
@@ -553,7 +588,7 @@ mod tests {
         let bases = bases();
         let unknown = record("rare:C", "C", "+5 to Strength").replace("Fine Belt\\n", "");
         let scores = score_with(&unknown, &bases).unwrap();
-        assert_eq!((scores["rare"].fields, scores["rare"].matched), (12, 0));
+        assert_eq!((scores["rare"].fields, scores["rare"].matched), (14, 0));
         assert!(matches!(
             score_with("{", &bases),
             Err(Error::Invalid { .. })
