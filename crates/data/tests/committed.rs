@@ -11,8 +11,8 @@ use std::collections::BTreeMap;
 use tc_core::canon::{self, CanonKey, CanonValue};
 use tc_core::model::Modifier;
 use tc_data::{
-    Captured, Entry, FileName, GameData, Node, NodeId, NodeKind, NodeOptions, ParserTables,
-    PatternList, Unrepresentable,
+    Captured, Entry, FileName, GameData, MapPart, Node, NodeId, NodeKind, NodeOptions,
+    ParserTables, PatternList, Unrepresentable,
 };
 
 fn files() -> BTreeMap<String, Vec<u8>> {
@@ -256,6 +256,42 @@ fn committed_skill_data_loads_with_the_counts_of_its_manifest() {
 }
 
 #[test]
+fn committed_stat_map_has_two_invalid_mods_and_typed_templates() {
+    let data = load(&files());
+    let map = data.skill_stat_map();
+    let invalid: Vec<(&str, &str)> = map
+        .iter()
+        .flat_map(|(stat, mapping)| mapping.parts.iter().map(move |part| (stat, part)))
+        .filter_map(|(stat, part)| match part {
+            MapPart::Invalid { path, .. } => Some((stat, path.as_str())),
+            MapPart::Mod(_) | MapPart::Group { .. } => None,
+        })
+        .collect();
+    assert_eq!(
+        invalid,
+        [
+            ("cannot_be_stunned_while_leeching", "/flags"),
+            ("spell_damage_+%_per_10_int", "/#1"),
+        ]
+    );
+    let arrows = map.get("base_number_of_arrows").unwrap();
+    assert_eq!(arrows.scale.base, Some(-1.0));
+    let MapPart::Group { mods, scale } =
+        &map.get("ancestral_slam_interval_duration").unwrap().parts[0]
+    else {
+        panic!("not a group");
+    };
+    assert_eq!((mods.len(), scale.div), (1, Some(1000.0)));
+    assert_eq!(
+        map.get("skill_can_fire_arrows")
+            .unwrap()
+            .skill_flag
+            .as_deref(),
+        Some("arrow")
+    );
+}
+
+#[test]
 fn committed_gems_grant_known_skills_and_functions_are_skill_keys() {
     let data = load(&files());
     let skills: Vec<&str> = data.skills().iter().map(|skill| &*skill.id).collect();
@@ -269,8 +305,6 @@ fn committed_gems_grant_known_skills_and_functions_are_skill_keys() {
         .filter(|id| skills.binary_search(id).is_err())
         .collect();
     assert_eq!(unknown, Vec::<&str>::new());
-    let stats: Vec<&str> = data.skill_stat_map().iter().map(|e| &*e.stat).collect();
-    assert!(stats.is_sorted(), "stat map is not ascending by stat");
     let keys: Vec<&str> = data.functions().iter().map(|f| &*f.key).collect();
     assert!(keys.is_sorted(), "functions are not ascending by key");
     let of_skills = data.functions().iter().filter(|function| {

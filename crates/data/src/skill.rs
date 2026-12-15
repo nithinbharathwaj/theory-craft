@@ -1,4 +1,4 @@
-//! Skill data: skills, gems, the skill stat map, and the functions the data embeds.
+//! Skill data: skills, gems, and the functions the data embeds.
 //!
 //! Like the item data, each type holds the identity of its record, read straight from the
 //! record's JSON with the rest skipped unparsed.
@@ -26,14 +26,6 @@ pub struct Gem {
     /// The id of the [`Skill`] the gem grants first, PoB's `grantedEffectId`.
     #[serde(rename = "grantedEffectId")]
     pub granted_effect: Box<str>,
-}
-
-/// The mods a skill stat maps to, from PoB's `data.skillStatMap`.
-#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
-#[non_exhaustive]
-pub struct StatMapEntry {
-    /// The stat, such as `base_skill_effect_duration`.
-    pub stat: Box<str>,
 }
 
 /// A Lua function in the data, which the engine implements under its key (ADR-0002 §4).
@@ -66,9 +58,6 @@ mod tests {
             (&*gem.id, &*gem.name, &*gem.granted_effect),
             ("Metadata/Arc", "Arc", "ArcPlayer")
         );
-        let entry: StatMapEntry =
-            serde_json::from_str(r#"{"map":{"div":1000},"stat":"base_duration"}"#).unwrap();
-        assert_eq!(&*entry.stat, "base_duration");
         let function: EmbeddedFunction = serde_json::from_str(
             r#"{"key":"skill:A/preDamageFunc","site":"Data/Skills/act_int.lua:7"}"#,
         )

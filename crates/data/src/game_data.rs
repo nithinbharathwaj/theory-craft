@@ -12,7 +12,8 @@ use crate::manifest::{FileName, Manifest};
 use crate::node::{Node, NodeId};
 use crate::oracle::OracleModSource;
 use crate::read::{At, Problem};
-use crate::skill::{EmbeddedFunction, Gem, Skill, StatMapEntry};
+use crate::skill::{EmbeddedFunction, Gem, Skill};
+use crate::stat_map::StatMap;
 
 /// The game data of one PoB pin, loaded and checked against its manifest.
 #[derive(Clone, Debug)]
@@ -34,7 +35,7 @@ pub struct GameData {
     runes: Box<[Rune]>,
     skills: Box<[Skill]>,
     gems: Box<[Gem]>,
-    skill_stat_map: Box<[StatMapEntry]>,
+    skill_stat_map: StatMap,
     functions: Box<[EmbeddedFunction]>,
 }
 
@@ -83,8 +84,7 @@ impl GameData {
         let runes: Box<[Rune]> = identities(&manifest, FileName::Runes, &file)?;
         let skills: Box<[Skill]> = identities(&manifest, FileName::Skills, &file)?;
         let gems: Box<[Gem]> = identities(&manifest, FileName::Gems, &file)?;
-        let skill_stat_map: Box<[StatMapEntry]> =
-            identities(&manifest, FileName::SkillStatMap, &file)?;
+        let skill_stat_map = read_stat_map(&records(&manifest, FileName::SkillStatMap, &file)?)?;
         let functions: Box<[EmbeddedFunction]> = identities(&manifest, FileName::Functions, &file)?;
         let listed = manifest.counts;
         let counts = [
@@ -245,9 +245,9 @@ impl GameData {
         &self.gems
     }
 
-    /// Every stat of the skill stat map, ascending by stat.
+    /// PoB's skill stat map: the stats any skill shares.
     #[must_use]
-    pub fn skill_stat_map(&self) -> &[StatMapEntry] {
+    pub fn skill_stat_map(&self) -> &StatMap {
         &self.skill_stat_map
     }
 
@@ -368,6 +368,23 @@ fn read_oracle(records: &[CanonValue]) -> Result<OracleModSource, Error> {
         entries.push(entry);
     }
     Ok(OracleModSource::from_sorted(entries))
+}
+
+/// Reads the skill stat map records, whose stats must ascend by bytes.
+fn read_stat_map(records: &[CanonValue]) -> Result<StatMap, Error> {
+    let mut entries: Vec<(Box<str>, _)> = Vec::with_capacity(records.len());
+    for (record, value) in (1..).zip(records) {
+        let in_map = in_record(FileName::SkillStatMap, record);
+        let entry = StatMap::read_record(&At::root(value)).map_err(in_map)?;
+        if entries.last().is_some_and(|(last, _)| *last >= entry.0) {
+            return Err(in_record(FileName::SkillStatMap, record)(Problem {
+                path: TypedPath::default(),
+                problem: RecordProblem::KeyOrder,
+            }));
+        }
+        entries.push(entry);
+    }
+    Ok(StatMap::from_sorted(entries))
 }
 
 /// Reads the node records, which must ascend by id, and places them in `layout`.
@@ -575,7 +592,8 @@ mod tests {
         assert_eq!(&*data.runes()[0].name, "Iron Rune");
         assert_eq!(&*data.skills()[0].id, "ArcPlayer");
         assert_eq!(&*data.gems()[0].granted_effect, "ArcPlayer");
-        assert_eq!(&*data.skill_stat_map()[0].stat, "base_duration");
+        let duration = data.skill_stat_map().get("base_duration").unwrap();
+        assert_eq!(duration.scale.div, Some(1000.0));
         assert_eq!(&*data.functions()[0].key, "skill:ArcPlayer/preDamageFunc");
         for (table, name) in tables {
             assert_eq!(
@@ -703,6 +721,18 @@ mod tests {
                 r#""name":"Str","#,
                 "",
                 "1 /mods/#1 invalid mod",
+            ),
+            (
+                FileName::SkillStatMap,
+                r#"{"div":1000}"#,
+                r#"{"div":"x"}"#,
+                "1 /map/div wrong value type",
+            ),
+            (
+                FileName::SkillStatMap,
+                r#""stat":"base_duration"}"#,
+                "\"stat\":\"base_duration\"}\n{\"map\":{\"$t\":\"empty\"},\"stat\":\"a\"}",
+                "2  keys are not ascending",
             ),
             (
                 FileName::ItemMods,
