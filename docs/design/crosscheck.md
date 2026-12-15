@@ -1097,8 +1097,21 @@ The first row shows the form a trace v2 state capture allows; the committed v1 m
 - Each injected slice declares an **entry** point and an **exit** point and the instance key it
   uses: `(actor, skill, hand, pass, occurrence)` plus the required state. The slice is invalid if
   either point lacks an instance for any of its fixtures.
-- `tc_engine::testkit::ctx_from_checkpoint` builds a `StageCtx` from the entry state; the block runs;
-  its outputs and intermediate totals are compared with the exit capture.
+- `tc_engine::testkit::ctx_from_checkpoint` (feature `testkit`) builds the state a `StageCtx` runs
+  on from the entry state; the block runs; its outputs and intermediate totals are compared with the
+  exit capture. `tc_crosscheck::injected::checkpoint` reads the entry state from a `trace.v2`
+  capture, resolving its references through the object pool, as a `testkit::Checkpoint`. It holds
+  what the engine state models: each env actor's ModDb and its parent ModDbs (a Full DPS pass layers
+  one over the setup ModDb), with their conditions and multipliers, the top-level output numbers
+  `GetStat` reads (the capture's `output` for its actor, its `stats` for the others), and the
+  capture's skill with its ModList layers down to the actor's ModDb. The skill's flags, cfg, data
+  and weapon data join it when a stage reads them. It fails closed: a capture without `data`, `refs`
+  or `stats`, without its actor's layers, another actor's stats or its skill's ModList, a layer
+  without `mods` (a ModDb), `conditions` or `multipliers`, a cycle of layers, a layer of another
+  class, or a mod the model does not decode, is refused. `Injected::checkpoint` reads the state back
+  in the same form, and the round trip on three pass-validation fixtures checks that it equals the
+  capture, and that each layer's mods, conditions and multipliers and each actor's output numbers,
+  projected back to canon, equal the trace's own objects (`crates/crosscheck/tests/injected.rs`).
 - Where no reliable entry or exit exists, the slice tests the coupled block (§7.3).
 - End-to-end claims are reserved for integration tasks.
 
