@@ -18,8 +18,9 @@
 | Tags are `mod[1..n]`; `createMod` puts them after the fixed fields with `select`, so a `nil` argument before them leaves a gap (`[1] = nil, [2] = tag`) | `Modules/ModTools.lua:56-90`; gapped calls: `CalcActiveSkill.lua:928-929`, `CalcPerform.lua:1580`, `:1588`, `ModParser.lua:3749-3751`, `:4963-4965` |
 | Tag evaluation walks `ipairs(mod)`, which stops at the first gap; the global-limit pass walks `1..#mod`, whose border with a gap depends on how the table was built | `Classes/ModStore.lua:495`, `:1072`; `Modules/CalcSetup.lua:342` |
 
-Fixtures: the 50 M3-17 fixtures (46 ports and four `pass-` fixtures), whose instance files pin
-the keys each injection point must capture.
+Fixtures: the 48 M3-17 fixtures (43 ports, four `pass-` fixtures and
+`offence-conversion-skill-global-ranger-l50`), whose instance files pin the keys each injection
+point must capture.
 
 ## 2. What a v2 trace adds
 
@@ -97,8 +98,16 @@ reports zero otherwise, as M1-08 found for the dumped tree mods.
 - `offence.entry` becomes an injection point with every kind. Its instances are already pinned
   by the M3-17 instance files, so the acceptance test checks that each pinned `offence.entry`
   key carries `state` with every kind, and that no capture of a non-injection point does.
+- **State capture is opt-in per fixture.** State would add 10–25 MB to the goldens if every
+  fixture captured it, and only the offence fixtures feed injected slices. The inventory's
+  `trace_state = true` (crosscheck.md §4.1) opts a fixture in. The 48 M3-17 fixtures with
+  instance files opt in. For any other fixture, the host stages each capture point with
+  `state = ["output"]` (§7.1). Its staged bytes, and so its trace, stay those of trace.v1,
+  byte for byte. Only the opted-in traces regenerate. `crosscheck install` checks each trace
+  against the capture points' sha256 as staged for its fixture. The acceptance test
+  (`xtask/tests/fixture_instances.rs`) checks that state appears at exactly the pinned
+  injection keys of the opted-in fixtures, and that every other trace is trace.v1.
 - Per-pass line points (M3-01) gain kinds when M3-24 declares the slices that use them.
-- Every trace regenerates: the capture points' sha256 changes.
 
 ## 7. Test plan
 
@@ -108,5 +117,6 @@ reports zero otherwise, as M1-08 found for the dumped tree mods.
 - Rust: `parse_trace_captures` accepts v1 and v2; `Modifier` round-trips a gapped mod
   byte-identically, and `tc-moddb` ignores its later tags; the recount on a fixture with a
   gapped mod.
-- Docker: on every M3-17 fixture the traced output equals the untraced, and each pinned
-  `offence.entry` instance carries state.
+- Docker: on every M3-17 fixture the traced output equals the untraced (the `trace` script's
+  validity check during regeneration). The committed traces: each pinned `offence.entry`
+  instance of an opted-in fixture carries state, and nothing else does.
