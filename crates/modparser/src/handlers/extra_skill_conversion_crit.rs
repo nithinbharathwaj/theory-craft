@@ -192,6 +192,7 @@ mod tests {
 
     use super::*;
     use crate::handlers::GemData;
+    use crate::handlers::gem_data::{GemRecord, SkillRecord};
     use crate::pipeline::mod_bytes;
     use crate::scan::Captured;
 
@@ -297,17 +298,20 @@ mod tests {
             ("ArcNova", "Nova", false),
             ("ZapPlayer", "Zap", false),
         ];
-        let skills = skills.map(|(id, name, support)| {
-            serde_json::from_value(serde_json::json!({"id": id, "name": name, "support": support}))
-                .unwrap()
+        let skills = skills.map(|(id, name, support)| SkillRecord {
+            id: id.into(),
+            name: name.into(),
+            support,
         });
-        let gem = serde_json::json!({
-            "id": "Gems/ArcSupport", "name": "Arc", "grantedEffectId": "SupportArcPlayer",
-            "additionalGrantedEffectId1": "ArcEchoSupport",
-            "additionalGrantedEffectId2": "ArcMissing",
-            "additionalGrantedEffectId3": "ArcNova",
-        });
-        let gems = GemData::from_records(&skills, &[serde_json::from_value(gem).unwrap()]);
+        let gem = GemRecord {
+            id: "Gems/ArcSupport".into(),
+            name: "Arc".into(),
+            granted_effect: "SupportArcPlayer".into(),
+            additional_granted_effects: ["ArcEchoSupport", "ArcMissing", "ArcNova"]
+                .map(Box::from)
+                .into(),
+        };
+        let gems = GemData::from_records(&skills, &[gem]);
         let mut cx = HandlerCx {
             budget: &mut RequestBudget::default(),
             tables: &tables,

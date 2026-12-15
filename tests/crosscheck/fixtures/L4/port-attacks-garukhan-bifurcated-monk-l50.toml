@@ -1,0 +1,38 @@
+# Port: a 1-damage Razor Quarterstaff with no critical hit chance, +50% critical hit chance and
+# a huge critical damage bonus; the test compares two builds, and this is
+# Quarterstaff Strike supported by Garukhan's Resolve, which bifurcates critical hits.
+# Control: port-attacks-garukhan-normal-monk-l50.
+schema = "fixture-l4.v1"
+id = "port-attacks-garukhan-bifurcated-monk-l50"
+description = "Level 50 Monk with Quarterstaff Strike, Garukhan's Resolve and a 1-damage staff"
+mechanics = ["offence.crit"]
+attribution = "Path of Building Community (PoE2), MIT licence: spec/System/TestAttacks_spec.lua, \"correctly calculates Garukhan's Resolve bifurcated critical hit damage\", at 868135ae"
+character = { class = "Monk", ascendancy = "", level = 50 }
+tree = { nodes = [] }
+
+[config]
+custom_mods = """
++50% to critical hit chance
+your critical damage bonus is 1000000%
++4000 to accuracy
+"""
+input = {}
+
+[[items]]
+raw = """
+New Item
+Razor Quarterstaff
+Quality: 0
+This Weapon's Critical Hit Chance is 0%
+-100% increased physical damage
+adds 1 to 1 physical damage to attacks
+nearby enemies have 100% less armour
+nearby enemies have 100% less evasion
+"""
+
+[[skills]]
+paste = """
+skillId:MeleeQuarterstaffPlayer Quarterstaff Strike 1/0  1
+Garukhan's Resolve 1/0  1
+"""
+main = true
