@@ -3,7 +3,7 @@
 //!
 //! Transcendental functions are computed here and nowhere else (`clippy.toml`): `log`, `log2`
 //! and `pow` by a port of the image's musl, which the `libm` crate does not match bit for bit,
-//! and `sin`, `cos` and `atan2` by the `libm` crate, whose ports of them are musl's.
+//! and `sin`, `cos`, `tan` and `atan2` by the `libm` crate, whose ports of them are musl's.
 
 pub mod helpers;
 pub mod lua;

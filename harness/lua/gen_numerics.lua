@@ -18,6 +18,10 @@
 -- [0, 2^53). tonumber takes strings (alone or with a base in 2..36), doubles, nil and booleans.
 -- tostring takes doubles; string.format takes each inventoried conversion with a finite double
 -- (1,500 cases per conversion). math.pow and op.pow mostly take moderate powers (pow_spec).
+-- math.sin, math.cos and math.tan take the float edges, multiples of pi/4 and every angle of the
+-- latest tree's orbitAnglesByOrbit, then mostly angles in [-2pi, 2pi]; math.atan2 takes every
+-- pair of those edges but the tree's, then mostly coordinates within ±30,000 (trig_spec).
+-- math.rad takes any double, whole degrees among its edges.
 -- The helpers round, floor, roundSymmetric, floorSymmetric, ceilSymmetric and alwaysPositiveRound
 -- take (val[, dec]); ceil_b and floor_b (x[, base]); triangular any double (decimal_helper,
 -- step_helper). math.average takes a table, which has no typed form, so it has no corpus.
@@ -35,6 +39,7 @@ local bit = require("bit")
 local ffi = require("ffi")
 local canon = require("lib.canon")
 local emit = require("lib.emit")
+local latest = require("lib.latest_tree")
 
 local bxor, lshift, rshift, tobit = bit.bxor, bit.lshift, bit.rshift, bit.tobit
 local byte, char, format, rep = string.byte, string.char, string.format, string.rep
@@ -367,6 +372,51 @@ local function pow_spec(name, fn)
 			return { float(rng), float(rng) }, 2
 		end
 		return moderate_pow(rng)
+	end
+	return spec
+end
+
+-- Behaviour reference: Classes/PassiveTree.lua ProcessNode § true position, BuildConnector @ 868135ae
+local pi = math.pi
+local PI_EDGES = { pi / 4, -pi / 4, pi / 2, -pi / 2, 3 * pi / 4, pi, -pi, 3 * pi / 2, 2 * pi, -2 * pi }
+
+-- The distinct angles of the latest tree's orbits, ascending.
+local function tree_angles()
+	local seen, angles = {}, {}
+	for _, orbit in ipairs(latest.tree.orbitAnglesByOrbit) do
+		for _, angle in ipairs(orbit) do
+			if not seen[angle] then
+				seen[angle], angles[#angles + 1] = true, angle
+			end
+		end
+	end
+	table.sort(angles)
+	return angles
+end
+
+-- `lists` joined into one list.
+local function joined(...)
+	local all = {}
+	for _, list in ipairs({ ... }) do
+		for _, v in ipairs(list) do
+			all[#all + 1] = v
+		end
+	end
+	return all
+end
+
+-- math.sin, math.cos and math.tan (arity 1) or math.atan2 (arity 2): the edges, then mostly angles in
+-- [-2pi, 2pi] or coordinates within ±30,000, as the tree's geometry takes.
+local function trig_spec(name, fn, arity)
+	local edges = joined(FLOAT_EDGES, PI_EDGES, arity == 1 and tree_angles() or {})
+	local spec = numeric(name, fn, float, edges, arity, arity)
+	local span = arity == 1 and 2 * pi or 30000
+	spec.random = function(rng)
+		local args = {}
+		for i = 1, arity do
+			args[i] = rng.below(4) == 0 and float(rng) or span * (2 * unit(rng) - 1)
+		end
+		return args, arity
 	end
 	return spec
 end
@@ -723,6 +773,11 @@ local SPECS = {
 	log_spec,
 	pow_spec("math.pow", math.pow),
 	numeric("math.sqrt", math.sqrt, float, FLOAT_EDGES, 1, 1),
+	trig_spec("math.sin", math.sin, 1),
+	trig_spec("math.cos", math.cos, 1),
+	trig_spec("math.tan", math.tan, 1),
+	trig_spec("math.atan2", math.atan2, 2),
+	numeric("math.rad", math.rad, float, joined(FLOAT_EDGES, { 30, 45, 90, 180, 360, -90 }), 1, 1),
 	numeric("bit.band", bit.band, int, INT_EDGES, 1, 8),
 	numeric("bit.bnot", bit.bnot, int, INT_EDGES, 1, 1),
 	numeric("bit.bor", bit.bor, int, INT_EDGES, 1, 8),
