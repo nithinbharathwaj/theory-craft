@@ -443,15 +443,15 @@ fn queries_fail_too_deep_on_a_tag_that_reads_its_own_mod() {
 fn eval_mod_unevaluated_tag_fails_only_when_evaluation_reaches_it() {
     let fixture = Fixture::new();
     let drops = r#"{"type":"Condition","var":"Unset"}"#;
-    let deferred = r#"{"type":"SkillName","skillName":"X"}"#;
+    let nameless = r#"{"type":"SkillName"}"#;
     let misshapen = r#"{"type":"Condition","var":"X","neg":1}"#;
     let extra = r#"{"type":"Condition","var":"Unset","neg":true,"extra":1}"#;
     let error = |problem| Err(Error::UnknownTag { problem });
     let cases = [
         (
-            "a deferred kind reached",
-            vec![deferred],
-            error(TagProblem::Deferred),
+            "a kind without the field it reads",
+            vec![nameless],
+            error(TagProblem::UnexpectedShape),
         ),
         (
             "a read field the payload cannot hold",
@@ -464,8 +464,8 @@ fn eval_mod_unevaluated_tag_fails_only_when_evaluation_reaches_it() {
             error(TagProblem::UnexpectedShape),
         ),
         (
-            "a deferred kind after a drop",
-            vec![drops, deferred],
+            "a kind without the field it reads after a drop",
+            vec![drops, nameless],
             Ok(None),
         ),
         (
