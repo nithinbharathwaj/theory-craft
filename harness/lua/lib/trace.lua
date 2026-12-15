@@ -5,12 +5,20 @@
 -- API:
 --   trace.new(calcs, points) -> session
 --     `calcs` is PoB's calcs table (build.calcsTab.calcs). `points` lists the capture points as
---     meta/capture_points.toml (schema capture-points.v1) gives them: { id = "defence.exit",
---     kind = "call", fn = "calcs.defence", when = "entry" | "exit", state = { "output" } }. Only
---     `call` points capturing `output` exist in trace.v1; anything else is an error.
---   session:install()    wraps the entry points of trace.ENTRY_POINTS in `calcs`.
---   session:uninstall()  restores `calcs`, the actor tables and their output fields, checks that
---                        no write bypassed a proxy, and stops recording.
+--     meta/capture_points.toml (schema capture-points.v1) gives them, capturing `output`:
+--     `call` points { id = "defence.exit", kind = "call", fn = "calcs.defence",
+--     when = "entry" | "exit", state = { "output" } }, and `line` points { id, kind = "line",
+--     file = "Modules/CalcOffence.lua", line = 2847, fingerprint = <sha256>, when = "entry",
+--     locals = { "pass" }, hand = "pass", state = { "output" } }. Anything else is an error. A line
+--     point whose fingerprint (trace.fingerprint) does not match the source is disabled and
+--     listed in session.disabled.
+--   session:install()    wraps the entry points of trace.ENTRY_POINTS in `calcs`, and sets the
+--                        line hook when a line point is enabled.
+--   session:uninstall()  restores `calcs`, the line hook, the actor tables and their output
+--                        fields, checks that no write bypassed a proxy, and stops recording.
+--   trace.fingerprint(path, line) -> string or nil
+--     The sha256 of lines line-2..line+2 of the file at `path`, each with its line feed; nil if
+--     the file cannot be read or has fewer lines.
 --   session:check_complete()
 --     Raises an error unless replaying the recorded writes rebuilds every traced output exactly.
 --   trace.check_valid(traced, untraced)
@@ -34,6 +42,11 @@
 --     checks below catch it if it ever does.
 --   - The shadows never hold a proxy, so after uninstall the outputs are PoB's plain tables. A
 --     proxy that PoB stored elsewhere (cfg.skillStats) keeps passing reads and writes through.
+--   - A line point is a debug.sethook line hook, taken before its line runs, inside the innermost
+--     traced call, whose actor, skill and pass it takes. Its listed locals are read with
+--     debug.getlocal, and a missing one fails the trace. `hand` names the local holding the
+--     offence pass, whose label gives the hand: "Main Hand" is MainHand, "Off Hand" OffHand, and
+--     "Skill" (a pass of no weapon) none. A line capture ends the segment, as a call does.
 --
 -- Requiring lib.trace creates no globals.
 
@@ -41,9 +54,12 @@ local canon = require("lib.canon")
 local doc = require("lib.doc")
 local output_identity = require("lib.output_identity")
 
+local sha2 = require("sha2")
+
 local format = string.format
 local concat = table.concat
 local getinfo = debug.getinfo
+local getlocal = debug.getlocal
 
 local trace = {}
 
@@ -112,10 +128,14 @@ local function snapshot(v, open)
 	return copy
 end
 
+-- The file of a getinfo result's source, relative to PoB's src/.
+local function source_file(source)
+	return (source:gsub("^@", ""):gsub("^/pob/src/", ""):gsub("^%./", ""))
+end
+
 -- "<file relative to PoB src/>:<line>" for a getinfo result's source and `line`.
 local function site(info, line)
-	local file = info.source:gsub("^@", ""):gsub("^/pob/src/", ""):gsub("^%./", "")
-	return file .. ":" .. line
+	return source_file(info.source) .. ":" .. line
 end
 
 local proxy_meta = {}
@@ -364,14 +384,14 @@ local function actor_output(env, label)
 	return next(view) == nil and '{"$t":"empty"}' or canon.encode_flat(view), state.root
 end
 
-function Session:capture_actor(point, frame, env, label)
+function Session:capture_actor(point, frame, env, label, hand)
 	local output, root = actor_output(env, label)
-	local key = concat({ point.id, label, key_part(frame.skill), "-", frame.pass }, "|")
+	local key = concat({ point.id, label, key_part(frame.skill), key_part(hand), frame.pass }, "|")
 	local occurrence = (self.occurrences[key] or 0) + 1
 	self.occurrences[key] = occurrence
 	local instance = key .. "|" .. occurrence
 	self.captures[#self.captures + 1] = {
-		point = point.id, actor = label, skill = frame.skill, pass = frame.pass,
+		point = point.id, actor = label, skill = frame.skill, hand = hand, pass = frame.pass,
 		occurrence = occurrence, call_seq = frame.seq, output = output,
 	}
 	local pending = root and root.pending[label]
@@ -381,6 +401,7 @@ function Session:capture_actor(point, frame, env, label)
 		end
 		root.pending[label] = nil
 	end
+	return self.captures[#self.captures]
 end
 
 -- A call point yields one instance for the call's actor, or, for a call without one, one per env
@@ -399,6 +420,75 @@ function Session:capture(frame, when, env)
 					self:capture_actor(point, frame, env, label)
 				end
 			end
+		end
+	end
+end
+
+-- The hand of an offence pass by its label; "Skill" is the pass of a skill with no weapon.
+-- Behaviour reference: Modules/CalcOffence.lua calcs.offence (passList, lines 2667-2750) @ 868135ae
+local HANDS = { ["Main Hand"] = "MainHand", ["Off Hand"] = "OffHand", Skill = false }
+
+-- Every named local active at stack `level` (as debug.getlocal counts it from the caller), by
+-- name; an inner local shadows an outer one of the same name.
+local function locals_at(level)
+	local found = {}
+	local i = 1
+	while true do
+		local name, value = getlocal(level + 1, i)
+		if name == nil then
+			return found
+		end
+		if name:sub(1, 1) ~= "(" then
+			found[name] = { value = value }
+		end
+		i = i + 1
+	end
+end
+
+-- Takes the line points `points` of one source line, run by the function at stack `level`.
+function Session:capture_line(points, level)
+	local frame = self.stack[#self.stack]
+	local found = locals_at(level + 1)
+	self:close_segment()
+	for _, point in ipairs(points) do
+		if not frame or not frame.actor then
+			error(format("trace: line point %s ran outside every traced call with an actor", point.id))
+		end
+		local locals = {}
+		for _, name in ipairs(point.locals) do
+			local slot = found[name]
+			if slot == nil then
+				error(format("trace: line point %s finds no local %s at %s:%d", point.id, name, point.file,
+					point.line))
+			end
+			locals[name] = slot.value
+		end
+		local hand
+		if point.hand then
+			local pass = locals[point.hand]
+			local label = type(pass) == "table" and pass.label
+			hand = HANDS[label]
+			if hand == nil then
+				error(format("trace: line point %s: local %s is no offence pass", point.id, point.hand))
+			end
+			hand = hand or nil
+		end
+		local capture = self:capture_actor(point, frame, frame.env, frame.actor, hand)
+		-- Kept for the state captures of trace v2 (§7.4); trace.v1 does not encode them.
+		capture.locals = locals
+	end
+end
+
+function Session:line_hook()
+	local by_line, session = self.line_points, self
+	return function(_, line)
+		local at = by_line[line]
+		if at == nil then
+			return
+		end
+		local points = at[source_file(getinfo(2, "S").source)]
+		if points then
+			session:capture_line(points, 2)
 		end
 	end
 end
@@ -460,9 +550,74 @@ end
 
 -- Session ---------------------------------------------------------------------------------------
 
+function trace.fingerprint(path, line)
+	local f = io.open(path, "rb")
+	if not f then
+		return nil
+	end
+	local text = f:read("*a")
+	f:close()
+	local parts, n, pos = {}, 0, 1
+	while n < line + 2 do
+		local nl = text:find("\n", pos, true)
+		if not nl then
+			return nil
+		end
+		n = n + 1
+		if n >= line - 2 then
+			parts[#parts + 1] = text:sub(pos, nl)
+		end
+		pos = nl + 1
+	end
+	return sha2.sha256(concat(parts))
+end
+
+-- Checks a point's common fields and that it captures `output` only.
+local function check_point(point, id)
+	if point.when ~= "entry" and point.when ~= "exit" then
+		error(format("trace: capture point %s has no entry or exit", id))
+	elseif type(point.state) ~= "table" or #point.state ~= 1 or point.state[1] ~= "output" then
+		error(format("trace: capture point %s captures state other than output; that needs trace v2", id))
+	end
+end
+
+-- Checks a line point; returns it in the form the hook reads, or nil if its fingerprint does not
+-- match the source.
+local function line_point(point, id)
+	if point.when ~= "entry" then
+		error(format("trace: line point %s is not taken at entry, before its line runs", id))
+	elseif type(point.file) ~= "string" or type(point.line) ~= "number" or point.line < 3
+		or point.line % 1 ~= 0 then
+		error(format("trace: line point %s has no file, or no line from 3 on", id))
+	elseif type(point.fingerprint) ~= "string" or not point.fingerprint:match("^%x+$")
+		or #point.fingerprint ~= 64 then
+		error(format("trace: line point %s has no sha256 fingerprint", id))
+	end
+	local locals = point.locals or {}
+	local listed = {}
+	for _, name in ipairs(locals) do
+		listed[name] = true
+	end
+	if point.hand ~= nil and not listed[point.hand] then
+		error(format("trace: line point %s takes its hand from %s, which it does not list as a local",
+			id, tostring(point.hand)))
+	end
+	local actual = trace.fingerprint(point.file, point.line)
+	if actual == nil then
+		error(format("trace: line point %s: %s has no lines %d to %d", id, point.file, point.line - 2,
+			point.line + 2))
+	elseif actual ~= point.fingerprint:lower() then
+		io.stderr:write(format("trace: line point %s is disabled: %s:%d has fingerprint %s\n", id,
+			point.file, point.line, actual))
+		return nil
+	end
+	return { id = id, file = point.file, line = point.line, locals = locals, hand = point.hand }
+end
+
 function trace.new(calcs, points)
 	local self = setmetatable({
-		calcs = calcs, points_at = {}, originals = {}, wrappers = {}, open_values = {},
+		calcs = calcs, points_at = {}, line_points = {}, has_lines = false, disabled = {},
+		originals = {}, wrappers = {}, open_values = {},
 		proxy_of = setmetatable({}, { __mode = "k" }), all_proxies = {}, roots = {},
 		actor_slot = {}, actors = {}, env_seen = {}, envs = {},
 		stack = {}, seq = 0, segment = 0, calls = {}, writes = {}, captures = {}, occurrences = {},
@@ -474,23 +629,33 @@ function trace.new(calcs, points)
 	end
 	for _, point in ipairs(points) do
 		local id = tostring(point.id)
-		local fn = wrapped[point.fn]
-		if point.kind ~= "call" then
-			error(format("trace: capture point %s is a %s point; trace.v1 has call points only", id,
-				tostring(point.kind)))
-		elseif not fn then
-			error(format("trace: capture point %s names %s, which is not a traced call", id, tostring(point.fn)))
-		elseif point.when ~= "entry" and point.when ~= "exit" then
-			error(format("trace: capture point %s has no entry or exit", id))
-		elseif #point.state ~= 1 or point.state[1] ~= "output" then
-			error(format("trace: capture point %s captures state other than output; that needs trace v2", id))
-		elseif ids[id] then
+		if ids[id] then
 			error(format("trace: capture point %s is listed twice", id))
 		end
 		ids[id] = true
-		local at = fn .. "." .. point.when
-		self.points_at[at] = self.points_at[at] or {}
-		table.insert(self.points_at[at], { id = id })
+		check_point(point, id)
+		if point.kind == "call" then
+			local fn = wrapped[point.fn]
+			if not fn then
+				error(format("trace: capture point %s names %s, which is not a traced call", id, tostring(point.fn)))
+			end
+			local at = fn .. "." .. point.when
+			self.points_at[at] = self.points_at[at] or {}
+			table.insert(self.points_at[at], { id = id })
+		elseif point.kind == "line" then
+			local line = line_point(point, id)
+			if line then
+				local at = self.line_points[line.line] or {}
+				self.line_points[line.line] = at
+				at[line.file] = at[line.file] or {}
+				table.insert(at[line.file], line)
+				self.has_lines = true
+			else
+				self.disabled[#self.disabled + 1] = id
+			end
+		else
+			error(format("trace: capture point %s is a %s point, neither call nor line", id, tostring(point.kind)))
+		end
 	end
 	return self
 end
@@ -509,6 +674,12 @@ function Session:install()
 		self.originals[spec.fn], self.wrappers[spec.fn] = original, wrapper
 		self.calcs[spec.fn] = wrapper
 	end
+	if self.has_lines then
+		if debug.gethook() ~= nil then
+			error("trace: another debug hook is set")
+		end
+		debug.sethook(self:line_hook(), "l")
+	end
 	self.recording = true
 end
 
@@ -525,6 +696,9 @@ end
 function Session:uninstall()
 	assert(self.recording, "trace: uninstall without install")
 	self.recording = false
+	if self.has_lines then
+		debug.sethook()
+	end
 	self:close_segment()
 	for _, spec in ipairs(trace.ENTRY_POINTS) do
 		if self.calcs[spec.fn] ~= self.wrappers[spec.fn] then
@@ -643,7 +817,7 @@ end
 local function capture_json(c)
 	return object({
 		{ "point", leaf(c.point) }, { "actor", leaf(c.actor) }, { "skill", leaf(c.skill) },
-		{ "hand", "null" }, { "pass", leaf(c.pass) }, { "occurrence", leaf(c.occurrence) },
+		{ "hand", leaf(c.hand) }, { "pass", leaf(c.pass) }, { "occurrence", leaf(c.occurrence) },
 		{ "call_seq", leaf(c.call_seq) }, { "output", c.output or "null" },
 	})
 end

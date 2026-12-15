@@ -790,15 +790,21 @@ does, then recalculates it once more under the trace: `wipeGlobalCache()` and on
   validates it and stages it as `/in/meta/capture_points.json` (§2); the trace has no built-in
   points. The schema requires at least one point, and the trace also fails if the staged file
   lists none. It records the sha256 of the staged bytes as
-  `capture_points` in `trace.json`. `trace.new` refuses a point that is not a `call` point, names a function the trace does
-  not wrap, has no `entry` or `exit`, captures state other than `output`, or repeats an id. There
-  are two kinds:
+  `capture_points` in `trace.json`. `trace.new` refuses a point that is neither a `call` nor a
+  `line` point, names a function the trace does not wrap, has no `entry` or `exit`, captures
+  state other than `output`, or repeats an id. There are two kinds:
   - `call` points: entry or exit of a wrapped call. These are reliable and are the only kind used
     in M1 and M2.
-  - `line` points: a `debug.sethook` line hook at a pinned `file:line`, guarded by a **fingerprint**
-    (sha256 of the source lines `line-2..line+2`). A fingerprint mismatch at a pin bump disables
-    the point and fails `--check`. Line points read named locals through `debug.getlocal`; a local
-    that cannot be found is an error, never a silent empty value. Introduced in M3-01.
+  - `line` points: a `debug.sethook` line hook at a pinned `file:line`, taken at `entry`, before
+    the line runs, guarded by a **fingerprint** (sha256 of the source lines `line-2..line+2`,
+    each with its line feed). A fingerprint mismatch at a pin bump disables the point, and the
+    `trace` script fails, naming the point and printing the new fingerprint. Line points read
+    named locals through `debug.getlocal`; a local that cannot be found is an error, never a
+    silent empty value. The point belongs to the innermost traced call and takes its actor,
+    skill and pass; it must run inside a call with an actor. Optional `hand` names a listed
+    local holding `calcs.offence`'s pass: `Main Hand` and `Off Hand` give the instance's hand,
+    `Skill` (a skill with no weapon) none, and anything else fails the trace. Introduced in
+    M3-01.
 
 <!-- example: id=capture-points schema=capture-points.v1 owner=M0-13 -->
 ```toml
@@ -831,6 +837,8 @@ state = ["output", "modDB", "conditions", "multipliers", "skill"]
     exists. Its `output` is that actor's output in flattened form, without `Minion` for the
     player; `{"$t":"empty"}` when it has no keys, null when it does not exist. `hand` is null for
     call points; line points set it (M3-01). `skill` and `pass` are the call's.
+  - A `line` point yields one instance for its call's actor each time its line runs. Like a
+    call, it ends the segment: the writes before it belong to its instance.
   - An instance id is `point|actor|skill|hand|pass|occurrence`, with `-` for null.
   - A write's instance is the first instance of the same actor and output captured after it: the
     first capture that shows the written value. It is null if no later capture exists (the writes

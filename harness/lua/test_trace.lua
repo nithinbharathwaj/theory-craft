@@ -120,7 +120,7 @@ do
 		return p
 	end
 	local refused = {
-		["a line point"] = { point({ kind = "line" }) },
+		["a point of another kind"] = { point({ kind = "state" }) },
 		["an untraced fn"] = { point({ fn = "calcs.missing" }) },
 		["a fn outside calcs"] = { point({ fn = "defence" }) },
 		["a bad when"] = { point({ when = "middle" }) },
@@ -347,6 +347,133 @@ do
 	check("another output value is kept", identity("ReqStr", 10) == "10", identity("ReqStr", 10))
 end
 
+-- Line points (§7.1): a planted offence with PoB's pass loop, hooked at the line below `hit_line`.
+local hit_line
+local function offence_fake(labels)
+	return make_fake(function(f)
+		local perform = f.perform
+		f.perform = function(env)
+			perform(env)
+			if env.mode == "MAIN" then
+				f.offence(env, env.player, env.player.mainSkill)
+			end
+		end
+		f.offence = function(_, actor)
+			local output = actor.output
+			output.MainHand, output.OffHand = {}, {}
+			local passList = {}
+			for _, label in ipairs(labels) do
+				passList[#passList + 1] = { label = label, output = label == "Off Hand" and output.OffHand or output.MainHand }
+			end
+			for _, pass in ipairs(passList) do
+				pass.output.Hit = 1
+			end
+		end
+		-- The line of `pass.output.Hit = 1`.
+		hit_line = debug.getinfo(f.offence, "S").lastlinedefined - 2
+	end)
+end
+offence_fake({})
+local THIS = debug.getinfo(1, "S").source:gsub("^@", "")
+
+local function line_point(fields)
+	local p = { id = "offence.hit", kind = "line", file = THIS, line = hit_line,
+		fingerprint = trace.fingerprint(THIS, hit_line), when = "entry", locals = { "pass" }, hand = "pass",
+		state = { "output" } }
+	for k, v in pairs(fields) do
+		p[k] = v ~= false and v or nil
+	end
+	return p
+end
+
+-- Runs a fake under `points` (the call points and the given line points); as run_fake.
+local function run_lines(fake, lines)
+	local points = { unpack(POINTS) }
+	for _, p in ipairs(lines) do
+		points[#points + 1] = p
+	end
+	local session = trace.new(fake, points)
+	local ok, err = pcall(function()
+		session:install()
+		fake.buildOutput(nil, "MAIN")
+		session:uninstall()
+		session:check_complete()
+	end)
+	if session.recording then
+		pcall(session.uninstall, session)
+	end
+	return ok and session or nil, err, session
+end
+
+local function line_keys(session)
+	local keys = {}
+	for _, c in ipairs(session.captures) do
+		if c.point == "offence.hit" then
+			keys[#keys + 1] = table.concat({ c.point, c.actor, c.skill, c.hand or "-", c.pass, c.occurrence }, "|")
+		end
+	end
+	return table.concat(keys, " ")
+end
+
+do
+	check("trace.fingerprint hashes lines line-2..line+2", trace.fingerprint(THIS, hit_line) ~= nil
+		and trace.fingerprint(THIS, hit_line) ~= trace.fingerprint(THIS, hit_line + 1)
+		and trace.fingerprint("/no/such/file.lua", 3) == nil, "fingerprint")
+
+	local session, err = run_lines(offence_fake({ "Main Hand", "Off Hand", "Main Hand" }), { line_point({}) })
+	check("a line point traces completely", session, err)
+	if session then
+		local want = "offence.hit|player|A|MainHand|main|1 offence.hit|player|A|OffHand|main|1"
+			.. " offence.hit|player|A|MainHand|main|2"
+		check("a line point captures per hand and occurrence", line_keys(session) == want, line_keys(session))
+		check("uninstall removes the line hook", debug.gethook() == nil, "a hook is left")
+		local got = session:encode({ id = "x", level = "L4", sha256 = ("0"):rep(64) })
+		check("a line capture encodes its hand", got:find('"point":"offence.hit","actor":"player","skill":"A",'
+			.. '"hand":"OffHand","pass":"main","occurrence":1', 1, true), got)
+		local hit
+		for _, w in ipairs(session.writes) do
+			if w.path == "/MainHand/Hit" then
+				hit = hit or w
+			end
+		end
+		check("a write before a line capture belongs to the next capture",
+			hit and hit.instance == "offence.hit|player|A|OffHand|main|1", hit and hit.instance)
+	end
+
+	session, err = run_lines(offence_fake({ "Skill" }), { line_point({}) })
+	check("a pass of no weapon has no hand", session and line_keys(session) == "offence.hit|player|A|-|main|1",
+		session and line_keys(session) or err)
+
+	session, err = run_lines(offence_fake({ "Main Hand" }), { line_point({ hand = false, locals = { "pass", "output" } }) })
+	check("a line point without hand has none", session and line_keys(session) == "offence.hit|player|A|-|main|1",
+		session and line_keys(session) or err)
+
+	local _, missing = run_lines(offence_fake({ "Main Hand" }), { line_point({ locals = { "pass", "nope" } }) })
+	check("a missing local fails the trace", missing and tostring(missing):find("finds no local nope", 1, true),
+		missing)
+	check("a failed line capture leaves no hook", debug.gethook() == nil, "a hook is left")
+
+	local _, odd = run_lines(offence_fake({ "Third Hand" }), { line_point({}) })
+	check("a hand local that is no pass fails the trace", odd and tostring(odd):find("is no offence pass", 1, true),
+		odd)
+
+	local disabled
+	disabled, err = run_lines(offence_fake({ "Main Hand" }), { line_point({ fingerprint = ("0"):rep(64) }) })
+	check("a fingerprint mismatch disables the point", disabled and disabled.disabled[1] == "offence.hit"
+		and line_keys(disabled) == "", disabled and line_keys(disabled) or err)
+
+	local function refuses(fields, why)
+		local ok = pcall(trace.new, make_fake(), { line_point(fields) })
+		check("trace.new refuses a line point " .. why, not ok, "accepted")
+	end
+	refuses({ when = "exit" }, "taken at exit")
+	refuses({ line = 2 }, "before line 3")
+	refuses({ fingerprint = "abc" }, "without a sha256")
+	refuses({ hand = "output" }, "whose hand local is not listed")
+	refuses({ state = { "output", "modDB" } }, "capturing more than output")
+	refuses({ line = 1e6 }, "past the end of its file")
+end
+
 local staged = golden_build.load(assert(staged_path, "usage: test_trace.lua /in/L4/<id>.json"))
 scenario.build(staged.fixture)
 
@@ -359,11 +486,11 @@ end
 -- Traces one calcs.buildOutput(build, "MAIN") with `plants` = { { fn, make } }: each calcs[fn] is
 -- replaced by make(original) before the trace is installed. `after(session, env)` runs before
 -- uninstall. Returns the session and env, or nil and the error; the plants are always removed.
-local function traced(plants, after)
+local function traced(plants, after, points)
 	for _, plant in ipairs(plants) do
 		calcs[plant[1]] = plant[2](calcs[plant[1]])
 	end
-	local session = trace.new(calcs, POINTS)
+	local session = trace.new(calcs, points or POINTS)
 	local ok, env = pcall(function()
 		session:install()
 		wipeGlobalCache()
@@ -529,6 +656,32 @@ _, err = traced({}, function(_, env)
 end)
 check("a write outside every traced call fails completeness",
 	err and err:find("is not attributed", 1, true), err)
+
+-- A line point in PoB's offence pass loop. The pinned line is `local source = pass.source`.
+-- Behaviour reference: Modules/CalcOffence.lua calcs.offence (lines 2845-2847) @ 868135ae
+do
+	local file, at = "Modules/CalcOffence.lua", 2847
+	local points = { unpack(POINTS) }
+	points[#points + 1] = { id = "offence.pass", kind = "line", file = file, line = at,
+		fingerprint = trace.fingerprint(file, at), when = "entry", locals = { "pass", "skillModList" },
+		hand = "pass", state = { "output" } }
+	wipeGlobalCache()
+	local untraced = canon.encode(calcs.buildOutput(build, "MAIN").player.output)
+	local passes, perr = traced({}, nil, points)
+	check("a line point in calcs.offence traces completely", passes, perr)
+	if passes then
+		local keys = {}
+		for _, c in ipairs(passes.captures) do
+			if c.point == "offence.pass" then
+				keys[#keys + 1] = table.concat({ c.point, c.actor, c.skill, c.hand or "-", c.pass, c.occurrence }, "|")
+			end
+		end
+		check("the offence pass of the unarmed attack is the main hand's",
+			keys[1] == "offence.pass|player|MeleeUnarmedPlayer|MainHand|main|1", table.concat(keys, " "))
+		check("a line-hooked run leaves the outputs unchanged",
+			canon.encode(perr.player.output) == untraced, "the traced outputs differ")
+	end
+end
 
 io.stderr:write(string.format("test_trace: %d cases, %d failed\n", run, failed))
 if failed > 0 then
