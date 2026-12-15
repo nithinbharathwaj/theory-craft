@@ -1,8 +1,9 @@
 -- One `l1-parse.v1` record (docs/design/crosscheck.md §8.3, §8.4) from a lib/l1_parse.lua parser:
 -- `local l1_record = require("lib.l1_record")`. Requiring it creates no globals.
 --
--- `l1_record.build(parser, line, origin)`, with `origin` the record's origins in order, returns
--- nil when the line has too many tie combinations, otherwise
+-- `l1_record.build(parser, line, origin, more)`, with `origin` the record's origins in order and
+-- `more`, if given, further fields as { name, encoded value }, returns nil when the line has too
+-- many tie combinations, otherwise
 --   { id, text, list, extra, probe, own, results, answer }:
 -- the id (sha1 of the line), the JSON line, PoB's answer, the probe of `parser.uncached`, the
 -- encoded answer, the encoded answers of its tie combinations, and the encoder of an answer.
@@ -28,12 +29,18 @@ local function encode_mods(list, key)
 	end)
 end
 
-function l1_record.build(parser, line, origin)
-	local id = sha2.sha1(line)
+-- The encoder of an answer `{ extra, mods }` of the line with id `id`.
+function l1_record.encoder(id)
 	local key = "l1:" .. id
-	local function answer(list, extra)
+	return function(list, extra)
 		return object({ { "extra", leaf(extra) }, { "mods", encode_mods(list, key) } })
 	end
+end
+
+function l1_record.build(parser, line, origin, more)
+	local id = sha2.sha1(line)
+	local key = "l1:" .. id
+	local answer = l1_record.encoder(id)
 	local list, extra = parser.parse_line(line)
 	local probe = parser.uncached(line, answer)
 	if not probe then
@@ -63,6 +70,12 @@ function l1_record.build(parser, line, origin)
 	elseif results[1] ~= own then
 		fields[#fields + 1] = { "uncached", results[1] }
 	end
+	for _, field in ipairs(more or {}) do
+		fields[#fields + 1] = field
+	end
+	table.sort(fields, function(a, b)
+		return a[1] < b[1]
+	end)
 	return {
 		id = id,
 		text = object(fields) .. "\n",
