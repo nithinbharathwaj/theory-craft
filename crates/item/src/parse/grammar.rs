@@ -152,28 +152,26 @@ pub(super) fn attribute_requirements(line: &str) -> Vec<(String, f64)> {
 /// ` ?%(?%a*%)? (%a%a%a)` at the start of `s`, trying the optional parts as Lua backtracks
 /// through them, longest first: the length matched and the attribute word.
 fn attribute_after(s: &str) -> Option<(usize, &str)> {
+    // Each optional piece is tried taken, then left out. `%a*` takes the whole letter run: a
+    // shorter one is followed by a letter, which neither `)` nor ` ` matches.
     let optional =
-        |s: &str, c: char| -> [usize; 2] { if s.starts_with(c) { [1, 0] } else { [0, 0] } };
-    for space in optional(s, ' ') {
+        |s: &str, c: char| -> &'static [usize] { if s.starts_with(c) { &[1, 0] } else { &[0] } };
+    for &space in optional(s, ' ') {
         let s1 = s.get(space..)?;
-        for open in optional(s1, '(') {
+        for &open in optional(s1, '(') {
             let s2 = s1.get(open..)?;
             let letters = s2
                 .find(|c: char| !c.is_ascii_alphabetic())
                 .unwrap_or(s2.len());
-            for taken in (0..=letters).rev() {
-                let s3 = s2.get(taken..)?;
-                for close in optional(s3, ')') {
-                    let Some(word) = s3.get(close..).and_then(|t| t.strip_prefix(' ')) else {
-                        continue;
-                    };
-                    let Some(word) = word
-                        .get(..3)
-                        .filter(|w| w.bytes().all(|b| b.is_ascii_alphabetic()))
-                    else {
-                        continue;
-                    };
-                    return Some((space + open + taken + close + 4, word));
+            let s3 = s2.get(letters..)?;
+            for &close in optional(s3, ')') {
+                let word = s3
+                    .get(close..)
+                    .and_then(|t| t.strip_prefix(' '))
+                    .and_then(|t| t.get(..3))
+                    .filter(|w| w.bytes().all(|b| b.is_ascii_alphabetic()));
+                if let Some(word) = word {
+                    return Some((space + open + letters + close + 4, word));
                 }
             }
         }
@@ -212,6 +210,46 @@ pub(super) fn is_flask_property(line: &str) -> bool {
         .is_some_and(|digits| !digits.is_empty() && digits.bytes().all(|b| b.is_ascii_digit()))
 }
 
+/// Which affix list a line changes the size of.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum AffixKind {
+    Prefix,
+    Suffix,
+}
+
+/// The change a lowercased line makes to the affixes allowed: the leftmost
+/// `([+-]%d+) (%a+) modifiers? allowed`, when its word is `prefix` or `suffix`. A change too
+/// large for an `i64` saturates.
+pub(super) fn affix_limit_change(line: &str) -> Option<(AffixKind, i64)> {
+    line.match_indices(['+', '-']).find_map(|(at, sign)| {
+        let rest = line.get(at + 1..)?;
+        let digits = rest
+            .find(|c: char| !c.is_ascii_digit())
+            .unwrap_or(rest.len());
+        let rest = rest.get(digits..)?.strip_prefix(' ')?;
+        let word_len = rest
+            .find(|c: char| !c.is_ascii_alphabetic())
+            .unwrap_or(rest.len());
+        let tail = rest.get(word_len..)?.strip_prefix(" modifier")?;
+        let tail = tail.strip_prefix('s').unwrap_or(tail);
+        if digits == 0 || word_len == 0 || !tail.starts_with(" allowed") {
+            return None;
+        }
+        let magnitude = line
+            .get(at + 1..at + 1 + digits)?
+            .parse::<i64>()
+            .unwrap_or(i64::MAX);
+        let change = if sign == "-" { -magnitude } else { magnitude };
+        let kind = match rest.get(..word_len)? {
+            "prefix" => Some(AffixKind::Prefix),
+            "suffix" => Some(AffixKind::Suffix),
+            _ => None,
+        };
+        // The leftmost match decides, whatever its word.
+        Some(kind.map(|kind| (kind, change)))
+    })?
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -247,6 +285,29 @@ mod tests {
         assert!(!is_flask_property("Consumes 10 of all Charges on use"));
         assert!(!is_flask_property("Currently has  Charges"));
         assert!(!is_flask_property("50% increased Life Recovered"));
+    }
+
+    #[test]
+    fn affix_limit_changes_take_the_leftmost_match_only() {
+        let read = affix_limit_change;
+        assert_eq!(
+            read("+1 prefix modifier allowed"),
+            Some((AffixKind::Prefix, 1))
+        );
+        assert_eq!(
+            read("-2 suffix modifiers allowed"),
+            Some((AffixKind::Suffix, -2))
+        );
+        assert_eq!(
+            read("x +1 crafted modifier allowed, +1 prefix modifier allowed"),
+            None
+        );
+        assert_eq!(read("+(1-2) prefix modifiers allowed"), None);
+        assert_eq!(read("+1 prefix modifiers"), None);
+        assert_eq!(
+            read("+99999999999999999999 prefix modifiers allowed"),
+            Some((AffixKind::Prefix, i64::MAX))
+        );
     }
 
     #[test]

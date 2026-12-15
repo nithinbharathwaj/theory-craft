@@ -11,7 +11,7 @@ use super::Reader;
 use super::grammar::without_braces;
 use crate::ItemError;
 use crate::catalog::without_parenthesis;
-use crate::model::{Affix, Item, Rarity, Section};
+use crate::model::{Affix, Item, LineFlag, Rarity, Section};
 
 impl<'c> Reader<'_, 'c> {
     /// Settles the variant selections: a legacy item without a selection takes its last
@@ -72,6 +72,19 @@ impl<'c> Reader<'_, 'c> {
         if !socketable {
             self.sockets = 0;
             self.runes.clear();
+        }
+        let runes: Vec<String> = self
+            .lines_read
+            .iter()
+            .filter(|line| {
+                line.flags.contains(&LineFlag::Rune)
+                    && !line.flags.contains(&LineFlag::Disabled)
+                    && self.includes(&line.selection)
+            })
+            .map(|line| line.text.to_string())
+            .collect();
+        for rune in &runes {
+            self.change_affix_limit(rune);
         }
         self.limit_affixes(base);
         let quality = self.quality.or(base.quality.map(|_| 0.0));
@@ -172,24 +185,40 @@ impl<'c> Reader<'_, 'c> {
         if !self.state.crafted {
             return;
         }
-        let total = match self.rarity {
-            Rarity::Magic => 2,
+        let (total, ceiling, each) = match self.rarity {
+            Rarity::Magic => (2, 2, 1),
             Rarity::Rare => {
                 let abyss = base.sub_type.as_deref() == Some("Abyss");
-                if &*base.kind == "Jewel" && !(abyss && self.state.corrupted) {
+                let total = if &*base.kind == "Jewel" && !(abyss && self.state.corrupted) {
                     4
                 } else {
                     6
-                }
+                };
+                (total, total, total / 2)
             }
             Rarity::Normal | Rarity::Unique | Rarity::Relic => {
                 self.state.crafted = false;
                 return;
             }
         };
-        for list in [&mut self.prefixes, &mut self.suffixes] {
-            list.truncate(total / 2);
-            list.resize_with(total / 2, || Affix {
+        // A change to either list sets both, each from its own change, clamped to the rarity's
+        // ceiling.
+        let changed = self.prefix_limit.is_some() || self.suffix_limit.is_some();
+        let limit = |change: Option<i64>| {
+            let limit = change.unwrap_or(0).saturating_add(each).clamp(0, ceiling);
+            usize::try_from(limit).unwrap_or_default()
+        };
+        let limits = if changed {
+            [limit(self.prefix_limit), limit(self.suffix_limit)]
+        } else {
+            [total / 2; 2].map(|n| usize::try_from(n).unwrap_or_default())
+        };
+        for (list, limit) in [&mut self.prefixes, &mut self.suffixes]
+            .into_iter()
+            .zip(limits)
+        {
+            list.truncate(limit);
+            list.resize_with(limit, || Affix {
                 mod_id: "None".into(),
                 range: None,
                 fractured: false,

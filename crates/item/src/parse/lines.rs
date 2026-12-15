@@ -69,6 +69,9 @@ impl<'k, 'c> Reader<'k, 'c> {
         ) {
             self.implicit_like += 1;
         }
+        if !flags.contains(&LineFlag::Rune) && !flags.contains(&LineFlag::Disabled) {
+            self.change_affix_limit(&text);
+        }
         self.lines_read.push(ModLine {
             section,
             text: text.into(),
