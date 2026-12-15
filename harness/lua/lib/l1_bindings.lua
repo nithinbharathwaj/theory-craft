@@ -279,6 +279,9 @@ return {
 	{ list = "specialModList", pattern = "^hits have (%d+)%% chance to ignore enemy monster physical damage reduction$", lines = {
 		"Hits have 43% chance to ignore Enemy Monster Physical Damage Reduction", -- Data/ModCache.lua
 	} },
+	{ list = "specialModList", pattern = "^hits with this weapon shock enemies as though dealing (%d+)%% more damage$", lines = {
+		"Hits with this Weapon Shock Enemies as though dealing 300% more Damage", -- Data/ModItemExclusive.lua
+	} },
 	{ list = "specialModList", pattern = "^if you've warcried recently, you and nearby allies have (%d+)%% increased attack, cast and movement speed$", lines = {
 		"If you've Warcried Recently, you and nearby allies have 20% increased Attack, Cast and Movement Speed", -- Data/ModCache.lua
 	} },
@@ -338,6 +341,9 @@ return {
 	} },
 	{ list = "specialModList", pattern = "^mana reservation of herald skills is always (%d+)%%$", lines = {
 		"Mana Reservation of Herald Skills is always 45%", -- Data/ModCache.lua
+	} },
+	{ list = "specialModList", pattern = "^meta skills gain (%d+)%% increased energy while on full mana$", lines = {
+		"Meta Skills gain 25% increased Energy while on Full Mana", -- Data/ModItemExclusive.lua
 	} },
 	{ list = "specialModList", pattern = "^meta skills gain (%d+)%% reduced energy$", lines = {
 		"Meta Skills gain 0% reduced Energy", -- Data/ModCache.lua
