@@ -6,14 +6,15 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::mem::size_of;
 
-use tc_core::RequestBudget;
 use tc_core::budget::Counter;
+use tc_core::{ModSource, RequestBudget};
 use tc_data::ItemBase;
 
 mod advanced;
 mod finish;
 mod grammar;
 mod lines;
+mod mods;
 mod select;
 mod spec;
 
@@ -26,8 +27,9 @@ use grammar::{
 use crate::catalog::BaseCatalog;
 use crate::model::{Affix, Catalyst, Item, ItemState, LineSelection, ModLine, Rarity, Variants};
 use crate::modline;
+use crate::range::Rolls;
 use crate::text;
-use crate::{ItemError, Limits};
+use crate::{ItemData, ItemError, Limits};
 
 /// The line that separates the parts of a pasted item.
 const SEPARATOR: &str = "--------";
@@ -113,7 +115,8 @@ const BYTES_PER_GROUP_VERSION: usize = 32;
 
 pub(crate) fn parse(
     text: &str,
-    bases: &BaseCatalog<'_>,
+    data: &ItemData<'_>,
+    mods: &dyn ModSource,
     limits: &Limits,
     budget: &mut RequestBudget,
 ) -> Result<Item, ItemError> {
@@ -140,11 +143,16 @@ pub(crate) fn parse(
     budget
         .reserve_bytes(per_line.saturating_add(clean.len().saturating_mul(BYTES_PER_TEXT_BYTE)))?;
     let lines: Vec<String> = text::lines(&clean).map(text::unescape).collect();
-    let mut reader = Reader::new(bases, &lines);
+    let rolls = Rolls {
+        scalability: data.scalability,
+        precision: &data.precision,
+        source: mods,
+    };
+    let mut reader = Reader::new(&data.bases, rolls, &lines);
     reader.header();
     reader.read_selections(budget)?;
     reader.read_body(budget)?;
-    reader.finish()
+    reader.finish(budget)
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -180,6 +188,7 @@ enum SpecOutcome {
 /// The item while its lines are read.
 struct Reader<'k, 'c> {
     bases: &'k BaseCatalog<'c>,
+    rolls: Rolls<'k>,
     lines: &'k [String],
     at: usize,
     mode: Mode,
@@ -238,12 +247,15 @@ struct Reader<'k, 'c> {
     /// The changes the lines make to the prefixes and suffixes allowed, if any does.
     prefix_limit: Option<i64>,
     suffix_limit: Option<i64>,
+    /// The lines the mod source had no answer for.
+    unanswered: Vec<Box<str>>,
 }
 
 impl<'k, 'c> Reader<'k, 'c> {
-    fn new(bases: &'k BaseCatalog<'c>, lines: &'k [String]) -> Self {
+    fn new(bases: &'k BaseCatalog<'c>, rolls: Rolls<'k>, lines: &'k [String]) -> Self {
         Self {
             bases,
+            rolls,
             lines,
             at: 0,
             mode: Mode::Wiki,
@@ -294,6 +306,7 @@ impl<'k, 'c> Reader<'k, 'c> {
             catalyst_quality: None,
             prefix_limit: None,
             suffix_limit: None,
+            unanswered: Vec::new(),
         }
     }
 
@@ -507,7 +520,7 @@ impl<'k, 'c> Reader<'k, 'c> {
             self.stage = Stage::Explicit;
         }
         if spec.is_none() || self.found_explicit || self.found_implicit || base_implicit {
-            self.read_mod_line(line, base_implicit, budget)?;
+            skip_next |= self.read_mod_line(line, base_implicit, budget)?;
         }
         Ok(skip_next)
     }

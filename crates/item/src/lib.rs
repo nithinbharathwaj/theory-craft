@@ -2,8 +2,8 @@
 //!
 //! [`parse`] reads an item's text, as a build or a paste holds it, into an [`Item`]: its header,
 //! rarity, base, quality, sockets and runes, variants, crafted affixes and mod lines with their
-//! roll ranges. Mod lines stay text; turning them into mods is a later step. The text is
-//! untrusted: [`Limits`] bound it, the request's [`RequestBudget`] meters the work and memory,
+//! roll ranges, each line's text parsed into mods through a [`ModSource`] at its rolls, as PoB's
+//! `ParseRaw` parses it. The text is untrusted: [`Limits`] bound it, the request's [`RequestBudget`] meters the work and memory,
 //! and a bad input fails with a typed [`ItemError`], never a panic.
 //!
 //! Must not depend on `tc-modparser`.
@@ -18,8 +18,9 @@ mod parse;
 mod range;
 mod text;
 
-use tc_core::RequestBudget;
 use tc_core::budget::BudgetExceeded;
+use tc_core::{ModSource, RequestBudget};
+use tc_data::ModScalability;
 
 pub use catalog::BaseCatalog;
 pub use model::{
@@ -73,18 +74,32 @@ pub enum ItemError {
     Parse(#[source] tc_core::Error),
 }
 
-/// Reads an item's text, finding its base in `bases`.
+/// The game data reading an item needs: the bases, and the value rules of mod lines.
+#[derive(Clone, Debug)]
+pub struct ItemData<'a> {
+    /// The item bases.
+    pub bases: BaseCatalog<'a>,
+    /// PoB's `modScalability`.
+    pub scalability: &'a ModScalability,
+    /// PoB's `highPrecisionMods`.
+    pub precision: HighPrecision,
+}
+
+/// Reads an item's text, finding its base in `data`'s bases and parsing its mod lines with
+/// `mods`. A line `mods` has no answer for is read as one PoB cannot parse, and listed in
+/// [`Item::unanswered`].
 ///
 /// # Errors
 ///
 /// [`ItemError::TooLarge`] and [`ItemError::TooManyLines`] for text over `limits`,
-/// [`ItemError::NoBase`] when no line names a known base, and [`ItemError::Budget`] when
-/// `budget` runs out.
+/// [`ItemError::NoBase`] when no line names a known base, [`ItemError::Budget`] when `budget`
+/// runs out and [`ItemError::Parse`] when `mods` fails.
 pub fn parse(
     text: &str,
-    bases: &BaseCatalog<'_>,
+    data: &ItemData<'_>,
+    mods: &dyn ModSource,
     limits: &Limits,
     budget: &mut RequestBudget,
 ) -> Result<Item, ItemError> {
-    parse::parse(text, bases, limits, budget)
+    parse::parse(text, data, mods, limits, budget)
 }

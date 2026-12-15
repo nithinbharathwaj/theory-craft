@@ -6,14 +6,39 @@
 
 use tc_core::RequestBudget;
 use tc_core::budget::Counter;
-use tc_data::ItemBase;
-use tc_item::{BaseCatalog, Item, ItemError, Limits};
+use tc_data::{ItemBase, ModScalability};
+use tc_item::{BaseCatalog, HighPrecision, Item, ItemData, ItemError, Limits};
 
 const BASES: &str = r#"[
 {"id":"Hat1","name":"Iron Hat","req":{},"type":"Helmet","armour":{}},
 {"id":"Belt1","name":"Fine Belt","req":{},"type":"Belt"},
 {"id":"Ring1","name":"Iron Ring","req":{},"type":"Ring"}
 ]"#;
+
+/// Parses every line into no mods.
+struct Parsed;
+
+impl tc_core::ModSource for Parsed {
+    fn parse(
+        &self,
+        _: &str,
+        _: &mut RequestBudget,
+    ) -> Result<Option<tc_core::ParseResult>, tc_core::Error> {
+        Ok(Some(tc_core::ParseResult {
+            mods: Some(Vec::new()),
+            extra: None,
+        }))
+    }
+}
+
+/// The item data of `bases`, with no value rules.
+fn item_data<'a>(bases: &'a [ItemBase], rules: &'a ModScalability) -> ItemData<'a> {
+    ItemData {
+        bases: BaseCatalog::new(bases),
+        scalability: rules,
+        precision: HighPrecision::default(),
+    }
+}
 
 /// Reads `text` with the default budget: the result and the iterations charged.
 fn read(text: &str) -> (Result<Item, ItemError>, u64) {
@@ -22,9 +47,10 @@ fn read(text: &str) -> (Result<Item, ItemError>, u64) {
 }
 
 fn read_with(text: &str, bases: &[ItemBase]) -> (Result<Item, ItemError>, u64) {
-    let catalog = BaseCatalog::new(bases);
+    let rules = ModScalability::default();
+    let catalog = item_data(bases, &rules);
     let budget = &mut RequestBudget::default();
-    let result = tc_item::parse(text, &catalog, &Limits::default(), budget);
+    let result = tc_item::parse(text, &catalog, &Parsed, &Limits::default(), budget);
     (result, budget.used(Counter::Iterations))
 }
 

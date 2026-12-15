@@ -1466,8 +1466,12 @@ Records match `l3-items.v1`:
 
 The non-gating acceptance check of M2-28 reads each record's `raw` with `tc_item::parse` and
 compares the result field by field: `cargo xtask harness run gen_l3 L4 L3/paste.jsonl`, then
-`cargo xtask crosscheck run --kind l3-items` (native only). It loads the bases of the committed
-game data (`data/pob-<sha8>/`) and prints one line per source (records, exact records, the share
+`cargo xtask crosscheck run --kind l3-items` (native only). It loads the bases and value rules of
+the committed game data (`data/pob-<sha8>/`) and answers each mod line in oracle mode, from
+`.cache/harness/gen_l3/parse.jsonl`: the parse table gen_l3 writes of every line PoB parsed while
+building the records (`{"line","mods","extra"}`, by line). A line whose mods the domain model
+cannot hold, such as PoB's mods with a missing first tag, is left out and reads as unparsed. The
+run prints one line per source (records, exact records, the share
 of `parsed` fields and of all fields matched, the most missed fields and the first records that
 missed), then the shares of item, line and all fields. A record with `parsed` null matches when
 `tc_item::parse` rejects the text too. Line fields are compared by position, all but `mods` and

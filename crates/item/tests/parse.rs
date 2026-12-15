@@ -5,9 +5,10 @@
 
 use tc_core::RequestBudget;
 use tc_core::budget::{BudgetLimits, Counter};
-use tc_data::ItemBase;
+use tc_data::{ItemBase, ModScalability};
 use tc_item::{
-    AffixRange, BaseCatalog, Catalyst, Item, ItemError, Limits, LineFlag, Rarity, Section,
+    AffixRange, BaseCatalog, Catalyst, HighPrecision, Item, ItemData, ItemError, Limits, LineFlag,
+    Rarity, Section,
 };
 
 const BASES: &str = r#"[
@@ -27,16 +28,43 @@ const BASES: &str = r#"[
 {"id":"FourBodyDexInt8","name":"Ascetic Garb","req":{"dex":45,"int":45,"level":51},"type":"Body Armour","armour":{}}
 ]"#;
 
+/// Parses every line into no mods.
+struct Parsed;
+
+impl tc_core::ModSource for Parsed {
+    fn parse(
+        &self,
+        _: &str,
+        _: &mut RequestBudget,
+    ) -> Result<Option<tc_core::ParseResult>, tc_core::Error> {
+        Ok(Some(tc_core::ParseResult {
+            mods: Some(Vec::new()),
+            extra: None,
+        }))
+    }
+}
+
+/// The item data of `bases`, with no value rules.
+fn item_data<'a>(bases: &'a [ItemBase], rules: &'a ModScalability) -> ItemData<'a> {
+    ItemData {
+        bases: BaseCatalog::new(bases),
+        scalability: rules,
+        precision: HighPrecision::default(),
+    }
+}
+
 fn bases() -> Vec<ItemBase> {
     serde_json::from_str(BASES).unwrap()
 }
 
 fn parse(text: &str) -> Result<Item, ItemError> {
     let bases = bases();
-    let catalog = BaseCatalog::new(&bases);
+    let rules = ModScalability::default();
+    let catalog = item_data(&bases, &rules);
     tc_item::parse(
         text,
         &catalog,
+        &Parsed,
         &Limits::default(),
         &mut RequestBudget::default(),
     )
@@ -209,24 +237,34 @@ fn foil_uniques_are_relics_and_unknown_bases_are_rejected() {
 #[test]
 fn limits_and_the_budget_stop_oversized_text() {
     let bases = bases();
-    let catalog = BaseCatalog::new(&bases);
+    let rules = ModScalability::default();
+    let catalog = item_data(&bases, &rules);
     let budget = &mut RequestBudget::default();
     let small = Limits {
         max_text_bytes: 8,
         ..Limits::default()
     };
-    let err = tc_item::parse("Rarity: NORMAL\nIron Hat", &catalog, &small, budget).unwrap_err();
+    let err = tc_item::parse(
+        "Rarity: NORMAL\nIron Hat",
+        &catalog,
+        &Parsed,
+        &small,
+        budget,
+    )
+    .unwrap_err();
     assert!(matches!(err, ItemError::TooLarge { max: 8 }));
     let few = Limits {
         max_lines: 1,
         ..Limits::default()
     };
-    let err = tc_item::parse("Rarity: NORMAL\nIron Hat", &catalog, &few, budget).unwrap_err();
+    let err =
+        tc_item::parse("Rarity: NORMAL\nIron Hat", &catalog, &Parsed, &few, budget).unwrap_err();
     assert!(matches!(err, ItemError::TooManyLines { max: 1 }));
     let none = &mut RequestBudget::new(BudgetLimits::default().with(Counter::Iterations, 1));
     let err = tc_item::parse(
         "Rarity: NORMAL\nIron Hat",
         &catalog,
+        &Parsed,
         &Limits::default(),
         none,
     );

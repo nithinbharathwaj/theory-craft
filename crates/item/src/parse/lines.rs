@@ -2,8 +2,8 @@
 
 use std::collections::BTreeSet;
 
-use tc_core::RequestBudget;
 use tc_core::budget::Counter;
+use tc_core::{ParseResult, RequestBudget};
 
 use super::select::allows;
 use super::{Mode, Reader, Stage};
@@ -11,16 +11,17 @@ use crate::ItemError;
 use crate::catalog::{without_parenthesis, without_suffix};
 use crate::model::{LineFlag, LineSelection, ModLine, Rarity, Section};
 use crate::modline::{self, Marked};
+use crate::range::Scalars;
 use crate::text;
 
 impl<'k, 'c> Reader<'k, 'c> {
-    /// Reads a line that is a base or a mod.
+    /// Reads a line that is a base or a mod; `true` when it took in the next line.
     pub(super) fn read_mod_line(
         &mut self,
         line: &str,
         base_implicit: bool,
         budget: &mut RequestBudget,
-    ) -> Result<(), ItemError> {
+    ) -> Result<bool, ItemError> {
         let tagged = self.tagged.get(self.at).and_then(Option::as_ref);
         let Marked {
             text,
@@ -40,7 +41,7 @@ impl<'k, 'c> Reader<'k, 'c> {
         self.state.mutated |= flags.contains(&LineFlag::Mutated);
         self.state.fractured |= flags.contains(&LineFlag::Fractured);
         if self.read_base_line(&text, &selection, budget)? {
-            return Ok(());
+            return Ok(false);
         }
         if flags.contains(&LineFlag::Implicit) {
             self.found_implicit = true;
@@ -51,39 +52,60 @@ impl<'k, 'c> Reader<'k, 'c> {
             && is_bonded(&text)
         {
             self.implicit_like += 1;
-            return Ok(());
+            return Ok(false);
         }
-        let text = match text.strip_suffix(" - Unscalable Value") {
-            Some(scalable) => {
-                flags.insert(LineFlag::Unscalable);
-                scalable.to_owned()
-            }
-            None => text,
-        };
+        let text = without_unscalable(text, &mut flags);
         let text = modline::drop_enum_ranges(&modline::drop_base_values(&text));
         let (text, rolled) = modline::resolve_rolls(&text);
-        let section = self.section_of(&flags, &text);
-        if matches!(
-            section,
-            Section::Rune | Section::Enchant | Section::Implicit
-        ) {
-            self.implicit_like += 1;
-        }
+        let scalars = Scalars {
+            value: self.catalyst_scalar(&flags, &tags),
+            base: corrupted_range,
+        };
+        let parsed = self.parse_mods(text, scalars, budget)?;
+        let section = self.section_of(&flags, &parsed.text);
         if !flags.contains(&LineFlag::Rune) && !flags.contains(&LineFlag::Disabled) {
-            self.change_affix_limit(&text);
+            self.change_affix_limit(&parsed.text);
         }
-        self.lines_read.push(ModLine {
+        let range = rolled.or(tagged_range);
+        let (mods, extra, range, has_mods) = match parsed.answer {
+            Some(ParseResult {
+                mods: Some(mods),
+                extra,
+            }) => (mods, extra, range.or(Some(DEFAULT_RANGE)), true),
+            _ if self.keeps_unparsed(&parsed.text) => {
+                let extra = Some(parsed.text.as_str().into());
+                (Vec::new(), extra, range, false)
+            }
+            _ => return Ok(parsed.combined),
+        };
+        self.keep_line(ModLine {
             section,
-            text: text.into(),
-            range: rolled.or(tagged_range).or(Some(DEFAULT_RANGE)),
+            text: parsed.text.into(),
+            range,
             flags,
             tags,
             selection,
             corrupted_range,
             active: false,
+            mods,
+            extra,
+            value_scalar: scalars.value,
         });
-        self.after_mod_line();
-        Ok(())
+        if has_mods {
+            self.after_mod_line();
+        }
+        Ok(parsed.combined)
+    }
+
+    /// Keeps a mod line in its section.
+    fn keep_line(&mut self, line: ModLine) {
+        if matches!(
+            line.section,
+            Section::Rune | Section::Enchant | Section::Implicit
+        ) {
+            self.implicit_like += 1;
+        }
+        self.lines_read.push(line);
     }
 
     fn section_of(&self, flags: &BTreeSet<LineFlag>, text: &str) -> Section {
@@ -240,6 +262,21 @@ pub(super) struct NameMatch {
 }
 
 /// The range a line gets when its text gives none.
+/// `text` without its ` - Unscalable Value` (or em dash) suffix, flagged unscalable when it had
+/// one.
+fn without_unscalable(text: String, flags: &mut BTreeSet<LineFlag>) -> String {
+    let scalable = text
+        .strip_suffix(" - Unscalable Value")
+        .or_else(|| text.strip_suffix(" \u{2014} Unscalable Value"));
+    match scalable {
+        Some(scalable) => {
+            flags.insert(LineFlag::Unscalable);
+            scalable.to_owned()
+        }
+        None => text,
+    }
+}
+
 pub(super) const DEFAULT_RANGE: f64 = 0.5;
 
 /// A rune line's bonded text: `^Bonded:%s+`.
