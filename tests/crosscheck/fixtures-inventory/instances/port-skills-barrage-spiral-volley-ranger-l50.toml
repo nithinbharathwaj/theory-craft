@@ -1,0 +1,24 @@
+# The main pass for Spiral Volley, then a skill pass that caches the cost of Barrage; the bow
+# has no default attack at the pin.
+schema = "instances.v1"
+fixture = "port-skills-barrage-spiral-volley-ranger-l50"
+keys = [
+  "defence.entry|player|SpiralVolleyPlayer|-|main|1",
+  "defence.exit|player|SpiralVolleyPlayer|-|main|1",
+  "buildDefenceEstimations.entry|player|SpiralVolleyPlayer|-|main|1",
+  "buildDefenceEstimations.exit|player|SpiralVolleyPlayer|-|main|1",
+  "triggers.entry|player|SpiralVolleyPlayer|-|main|1",
+  "triggers.exit|player|SpiralVolleyPlayer|-|main|1",
+  "offence.entry|player|SpiralVolleyPlayer|-|main|1",
+  "offence.exit|player|SpiralVolleyPlayer|-|main|1",
+  "perform.exit|player|SpiralVolleyPlayer|-|main|1",
+  "perform.exit|enemy|SpiralVolleyPlayer|-|main|1",
+  "defence.entry|player|BarragePlayer|-|skill|1",
+  "defence.exit|player|BarragePlayer|-|skill|1",
+  "triggers.entry|player|BarragePlayer|-|skill|1",
+  "triggers.exit|player|BarragePlayer|-|skill|1",
+  "offence.entry|player|BarragePlayer|-|skill|1",
+  "offence.exit|player|BarragePlayer|-|skill|1",
+  "perform.exit|player|BarragePlayer|-|skill|1",
+  "perform.exit|enemy|BarragePlayer|-|skill|1",
+]

@@ -1,0 +1,25 @@
+# The one perform runs the player's calls, then the zombie's with its MinionMeleeStep skill,
+# and ends with the player, enemy and minion outputs.
+schema = "instances.v1"
+fixture = "pass-minion-enemy-witch-l50"
+keys = [
+  "defence.entry|player|RaiseZombiePlayer|-|main|1",
+  "defence.exit|player|RaiseZombiePlayer|-|main|1",
+  "buildDefenceEstimations.entry|player|RaiseZombiePlayer|-|main|1",
+  "buildDefenceEstimations.exit|player|RaiseZombiePlayer|-|main|1",
+  "triggers.entry|player|RaiseZombiePlayer|-|main|1",
+  "triggers.exit|player|RaiseZombiePlayer|-|main|1",
+  "offence.entry|player|RaiseZombiePlayer|-|main|1",
+  "offence.exit|player|RaiseZombiePlayer|-|main|1",
+  "defence.entry|minion|MinionMeleeStep|-|main|1",
+  "defence.exit|minion|MinionMeleeStep|-|main|1",
+  "buildDefenceEstimations.entry|minion|MinionMeleeStep|-|main|1",
+  "buildDefenceEstimations.exit|minion|MinionMeleeStep|-|main|1",
+  "triggers.entry|minion|MinionMeleeStep|-|main|1",
+  "triggers.exit|minion|MinionMeleeStep|-|main|1",
+  "offence.entry|minion|MinionMeleeStep|-|main|1",
+  "offence.exit|minion|MinionMeleeStep|-|main|1",
+  "perform.exit|player|RaiseZombiePlayer|-|main|1",
+  "perform.exit|enemy|RaiseZombiePlayer|-|main|1",
+  "perform.exit|minion|RaiseZombiePlayer|-|main|1",
+]

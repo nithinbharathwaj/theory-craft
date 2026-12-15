@@ -1,5 +1,5 @@
-//! `tc-gate`: the binary the `crosscheck-gate`, `crosscheck-approve` and `gate-selftest`
-//! workflows build from BASE and run.
+//! `tc-gate`: the binary the `crosscheck-gate`, `crosscheck-approve`, `gate-selftest`,
+//! `crosscheck-scoreboard` and `crosscheck-live` workflows build from BASE and run.
 
 #![forbid(unsafe_code)]
 
@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 use anyhow::{Context, Result, bail};
 
 const USAGE: &str = "usage: tc-gate <plan | collect | evaluate | approve | selftest | score \
-                     | scoreboard> ... \
+                     | scoreboard | live-report> ... \
                      | guard --base <sha> --head <sha> --repository <owner/name> --pr <n>";
 
 fn main() -> Result<()> {
