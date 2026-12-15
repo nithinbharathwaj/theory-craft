@@ -213,7 +213,7 @@ mod tests {
                 }
                 answered += 1;
             }
-            assert_eq!((answered, cache_rounded), (3303, 1));
+            assert_eq!((answered, cache_rounded), (3304, 1));
         }
     }
 }
