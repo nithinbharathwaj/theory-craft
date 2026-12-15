@@ -1,0 +1,26 @@
+# Port: Geofri's Sanctuary, whose maximum Energy Shield equals a percentage of Strength.
+# Control: empty-warrior-l50.
+schema = "fixture-l4.v1"
+id = "port-defence-geofris-sanctuary-warrior-l50"
+description = "Level 50 Warrior wearing Geofri's Sanctuary"
+mechanics = ["gear.energy_shield", "gear.item_mods"]
+attribution = "Path of Building Community (PoE2), MIT licence: spec/System/TestDefence_spec.lua, \"Geofri's Sanctuary mods work\", at 868135ae"
+character = { class = "Warrior", ascendancy = "", level = 50 }
+tree = { nodes = [] }
+skills = []
+config = { custom_mods = "", input = {} }
+
+[[items]]
+raw = """
+Geofri's Sanctuary
+Revered Vestments
+League: Runes of Aldur
+Implicits: 1
++1% to all Maximum Elemental Resistances
+(150-200)% increased Armour
++(10-20)% to all Elemental Resistances
+Your maximum Energy Shield is equal to (200-300)% of your Strength
+Maximum Energy Shield cannot be Converted
+Regenerate 2 Life per second for every 10 Intelligence
+Zealot's Oath
+"""
