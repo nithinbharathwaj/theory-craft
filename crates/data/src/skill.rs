@@ -4,6 +4,7 @@
 // buildSkillInstanceStats (lines 161-231), CalcActiveSkill.lua support levels (lines 756-800)
 // @ 868135ae
 
+mod global_effect;
 mod level;
 mod stat_set;
 
@@ -39,8 +40,26 @@ pub struct Skill {
     pub is_trigger: bool,
     /// PoB's `cannotBeSupported`.
     pub cannot_be_supported: bool,
-    /// Whether one of the skill's stat map mods is a global effect.
+    /// PoB's `supportContext`: the kind of skill this version of a support applies to, for a
+    /// support with one version for attacks and one for spells.
+    pub support_context: Option<SupportContext>,
+    /// PoB's `gemFamily`: a support supersedes another of the same family.
+    pub gem_family: Box<[Box<str>]>,
+    /// PoB's `addFlags`: the skill flags a support sets on the skills it supports, ascending.
+    pub add_flags: Box<[Box<str>]>,
+    /// Whether one of the skill's mods is a global effect, as PoB's calculation sees it: its
+    /// own mods, and those its stat sets take from the skill stat map.
     pub has_global_effect: bool,
+    /// PoB's `grantsThornsDamage`.
+    pub grants_thorns_damage: bool,
+    /// PoB's `ignoreMinionTypes`: a support matches the skill's own types, not its minion's.
+    pub ignore_minion_types: bool,
+    /// The skill's gem colour, if it has one.
+    pub colour: Option<Colour>,
+    /// The name of the item base whose skill this is, for an item's skill.
+    pub base_type_name: Option<Box<str>>,
+    /// The totem the skill summons, by the game's number, for a totem skill.
+    pub skill_totem_id: Option<u32>,
     /// The base time of one use, in seconds, if the skill has one.
     pub cast_time: Option<f64>,
     /// The skill's types, ascending.
@@ -67,31 +86,48 @@ pub struct Skill {
     pub pre_damage: Option<FnRef>,
 }
 
-/// The fields of a skill record this crate does not read: display text, art, and data later
-/// milestones read (minions, totems, lineage).
-const SKILL_IGNORED: [&str; 17] = [
-    "addFlags",
-    "baseTypeName",
-    "color",
+/// The kind of skill a version of a support applies to, from the `(<<support_context_…>>)` its
+/// name had in the data.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum SupportContext {
+    /// Attacks.
+    Attack,
+    /// Spells.
+    Spell,
+}
+
+/// A gem colour, PoB's `color` 1 to 4.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Colour {
+    /// Red, a strength gem.
+    Red,
+    /// Green, a dexterity gem.
+    Green,
+    /// Blue, an intelligence gem.
+    Blue,
+    /// White.
+    White,
+}
+
+/// The fields of a skill record this crate does not read: gem selector and tooltip text, and
+/// minion data, which minion skills read.
+const SKILL_IGNORED: [&str; 9] = [
     "description",
     "flavourText",
-    "gemFamily",
-    "grantsThornsDamage",
     "icon",
-    "ignoreMinionTypes",
     "isLineage",
     "legacy",
     "minionHasItemSet",
     "minionList",
     "minionSkillTypes",
     "minionUses",
-    "skillTotemId",
-    "supportContext",
 ];
 
 impl Skill {
-    /// Reads a skills record.
-    pub(crate) fn read(at: &At<'_>) -> Result<Self, Problem> {
+    /// Reads a skills record, whose stat sets map the stats they do not map themselves through
+    /// the skill stat map `global`.
+    pub(crate) fn read(at: &At<'_>, global: &StatMap) -> Result<Self, Problem> {
+        let stat_sets = at.field("statSets")?.list(StatSet::read)?;
         let skill = Self {
             id: at.field("id")?.text()?,
             name: at.field("name")?.text()?,
@@ -101,7 +137,40 @@ impl Skill {
             from_tree: flag(at, "fromTree")?,
             is_trigger: flag(at, "isTrigger")?,
             cannot_be_supported: flag(at, "cannotBeSupported")?,
-            has_global_effect: flag(at, "hasGlobalEffect")?,
+            support_context: at
+                .opt_field("supportContext")?
+                .map(|context| match context.str()? {
+                    "attack" => Ok(SupportContext::Attack),
+                    "spell" => Ok(SupportContext::Spell),
+                    _ => context.fail(RecordProblem::WrongType),
+                })
+                .transpose()?,
+            gem_family: at
+                .opt_field("gemFamily")?
+                .map_or(Ok(Box::default()), |family| family.list(At::text))?,
+            add_flags: name_set(at, "addFlags")?,
+            has_global_effect: flag(at, "hasGlobalEffect")?
+                || global_effect::inherits_global_effect(&stat_sets, global),
+            grants_thorns_damage: flag(at, "grantsThornsDamage")?,
+            ignore_minion_types: flag(at, "ignoreMinionTypes")?,
+            colour: at
+                .opt_field("color")?
+                .map(|colour| match colour.u32()? {
+                    1 => Ok(Colour::Red),
+                    2 => Ok(Colour::Green),
+                    3 => Ok(Colour::Blue),
+                    4 => Ok(Colour::White),
+                    _ => colour.fail(RecordProblem::WrongType),
+                })
+                .transpose()?,
+            base_type_name: at
+                .opt_field("baseTypeName")?
+                .map(|name| name.text())
+                .transpose()?,
+            skill_totem_id: at
+                .opt_field("skillTotemId")?
+                .map(|id| id.u32())
+                .transpose()?,
             cast_time: at.opt_field("castTime")?.map(|t| t.number()).transpose()?,
             skill_types: type_set(at, "skillTypes")?,
             add_skill_types: type_list(at, "addSkillTypes")?,
@@ -111,7 +180,7 @@ impl Skill {
             quality_stats: quality_stats(at, "qualityStats")?,
             alt_quality_stats: quality_stats(at, "altQualityStats")?,
             levels: Levels::read(&at.field("levels")?, SkillLevel::read)?,
-            stat_sets: at.field("statSets")?.list(StatSet::read)?,
+            stat_sets,
             stat_map: StatMap::read(&at.field("statMap")?)?,
             pre_damage: at
                 .opt_field("preDamageFunc")?
@@ -124,7 +193,7 @@ impl Skill {
 }
 
 /// The fields [`Skill::read`] reads.
-const SKILL_READ: [&str; 22] = [
+const SKILL_READ: [&str; 30] = [
     "id",
     "name",
     "modSource",
@@ -134,7 +203,15 @@ const SKILL_READ: [&str; 22] = [
     "fromTree",
     "isTrigger",
     "cannotBeSupported",
+    "supportContext",
+    "gemFamily",
+    "addFlags",
     "hasGlobalEffect",
+    "grantsThornsDamage",
+    "ignoreMinionTypes",
+    "color",
+    "baseTypeName",
+    "skillTotemId",
     "castTime",
     "skillTypes",
     "addSkillTypes",
@@ -341,6 +418,10 @@ mod tests {
 
     const GEM: &str = r#"{"Tier":2,"additionalGrantedEffectId1":"ArcTwo","gameId":"Metadata/G","gemType":"Spell","grantedEffectId":"ArcPlayer","grantedEffectIds":["ArcPlayer","ArcTwo"],"id":"Metadata/Arc","name":"Arc","naturalMaxLevel":20,"reqDex":0,"reqInt":100,"reqStr":0,"tagString":"Spell","tags":{"lightning":true,"spell":true},"variantId":"Arc"}"#;
 
+    fn skill(at: &At<'_>) -> Result<Skill, Problem> {
+        Skill::read(at, &StatMap::default())
+    }
+
     fn read<T>(json: &str, read: fn(&At<'_>) -> Result<T, Problem>) -> Result<T, String> {
         let value = canon::decode(json.as_bytes()).unwrap();
         read(&At::root(&value)).map_err(|Problem { path, problem }| format!("{path} {problem}"))
@@ -348,7 +429,7 @@ mod tests {
 
     #[test]
     fn skill_read_gives_each_field() {
-        let arc = read(ARC, Skill::read).unwrap();
+        let arc = read(ARC, skill).unwrap();
         assert_eq!(
             (&*arc.id, &*arc.name, arc.cast_time),
             ("ArcPlayer", "Arc", Some(1.1))
@@ -428,8 +509,76 @@ mod tests {
         for (from, to, want) in cases {
             assert!(ARC.contains(from), "{from}");
             let json = ARC.replacen(from, to, 1);
-            assert_eq!(read(&json, Skill::read).unwrap_err(), want, "{to}");
+            assert_eq!(read(&json, skill).unwrap_err(), want, "{to}");
         }
+    }
+
+    #[test]
+    fn skill_read_gives_support_and_calculation_fields() {
+        let json = ARC.replacen(
+            r#""support":false"#,
+            r#""addFlags":{"totem":true},"baseTypeName":"Arc Staff","gemFamily":["Chain","Arc"],"grantsThornsDamage":true,"ignoreMinionTypes":true,"skillTotemId":5,"support":true,"supportContext":"spell""#,
+            1,
+        );
+        let arc = read(&json, skill).unwrap();
+        assert_eq!(
+            (arc.support_context, arc.colour, arc.skill_totem_id),
+            (Some(SupportContext::Spell), Some(Colour::Blue), Some(5))
+        );
+        assert_eq!(&*arc.gem_family, [Box::from("Chain"), Box::from("Arc")]);
+        assert_eq!(&*arc.add_flags, [Box::from("totem")]);
+        assert_eq!(arc.base_type_name.as_deref(), Some("Arc Staff"));
+        assert!(arc.grants_thorns_damage && arc.ignore_minion_types);
+        let bare = read(ARC, skill).unwrap();
+        assert_eq!((bare.support_context, bare.skill_totem_id), (None, None));
+        assert!(bare.gem_family.is_empty() && bare.add_flags.is_empty());
+        for (from, to, want) in [
+            (
+                r#""support":false"#,
+                r#""support":false,"supportContext":"melee""#,
+                "/supportContext wrong value type",
+            ),
+            (r#""color":3"#, r#""color":5"#, "/color wrong value type"),
+        ] {
+            let json = ARC.replacen(from, to, 1);
+            assert_eq!(read(&json, skill).unwrap_err(), want, "{to}");
+        }
+    }
+
+    const GLOBAL_EFFECT: &str = r##"{"#1":{"effectType":"Buff","type":"GlobalEffect"},"flags":0,"keywordFlags":0,"name":"Damage","type":"MORE"}"##;
+
+    /// Whether ARC has a global effect under the skill stat map entry `entry` for `stat`.
+    fn global_effect_through(stat: &str, entry: &str) -> bool {
+        let global = canon::decode(format!(r#"{{"{stat}":{entry}}}"#).as_bytes()).unwrap();
+        let global = StatMap::read(&At::root(&global)).unwrap();
+        let arc = ARC.replacen(r#""stats":["#, r#""stats":["x_stat","#, 1);
+        let value = canon::decode(arc.as_bytes()).unwrap();
+        Skill::read(&At::root(&value), &global)
+            .unwrap()
+            .has_global_effect
+    }
+
+    #[test]
+    fn skill_read_has_a_global_effect_its_stat_sets_take_from_the_skill_stat_map() {
+        let tagged = format!("[{GLOBAL_EFFECT}]");
+        assert!(global_effect_through(
+            "spell_minimum_base_lightning_damage",
+            &tagged
+        ));
+        assert!(global_effect_through("shock_effect_+%", &tagged));
+        // The stat set maps x_stat itself; an untagged or grouped mod is no global effect.
+        assert!(!global_effect_through("x_stat", &tagged));
+        let untagged = r#"[{"flags":0,"keywordFlags":0,"name":"Damage","type":"MORE"}]"#;
+        assert!(!global_effect_through("shock_effect_+%", untagged));
+        let grouped = format!(r##"[{{"#1":{GLOBAL_EFFECT},"div":2}}]"##);
+        assert!(!global_effect_through("shock_effect_+%", &grouped));
+        assert!(!global_effect_through("unused_stat", &tagged));
+        let own = ARC.replacen(
+            r#""support":false"#,
+            r#""hasGlobalEffect":true,"support":false"#,
+            1,
+        );
+        assert!(read(&own, skill).unwrap().has_global_effect);
     }
 
     #[test]
