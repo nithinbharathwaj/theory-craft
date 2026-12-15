@@ -1,0 +1,23 @@
+# Port: three 40% conversions from Physical, scaled down to fit 100% in total, each rounded to a
+# whole percent. The test reads the main skill's conversion table, which is not an output; the
+# fixture pins the damage it produces. Control: empty-sorceress-l50.
+schema = "fixture-l4.v1"
+id = "port-offence-conversion-rounding-sorceress-l50"
+description = "Level 50 Sorceress with Fireball and three 40% Physical conversions"
+mechanics = ["offence.conversion"]
+attribution = "Path of Building Community (PoE2), MIT licence: spec/System/TestOffence_spec.lua, \"rounds each scaled damage conversion to a whole percent\", at 868135ae"
+items = []
+character = { class = "Sorceress", ascendancy = "", level = 50 }
+tree = { nodes = [] }
+
+[config]
+custom_mods = """
+40% of Physical Damage Converted to Lightning Damage
+40% of Physical Damage Converted to Cold Damage
+40% of Physical Damage Converted to Fire Damage
+"""
+input = {}
+
+[[skills]]
+paste = "Fireball 20/0  1"
+main = true
