@@ -35,8 +35,21 @@ struct SliceFile {
     exact_keys: Option<Vec<String>>,
     absent_keys: Option<Vec<String>>,
     setup_mods: Option<bool>,
+    injected: Option<InjectedPoints>,
     level: Option<RecordLevel>,
     records: Option<Vec<String>>,
+}
+
+/// The capture points an injected run of a slice enters and leaves at, in one pass.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct InjectedPoints {
+    #[serde(rename = "entry")]
+    _entry: String,
+    #[serde(rename = "exit")]
+    _exit: String,
+    #[serde(rename = "pass")]
+    _pass: String,
 }
 
 #[derive(Deserialize)]
@@ -93,7 +106,9 @@ impl Slice {
     ///
     /// [`Error::Schema`] for a document that is not `slice.v1`; [`Error::Invalid`] for a `name`
     /// that is not a slice name or not `name`, a slice in neither or both forms, an empty or
-    /// repeated `mode`, `fixtures` or `actors` list, or an empty `records` list.
+    /// repeated `mode`, `fixtures` or `actors` list, an empty `records` list, or `injected`
+    /// points on a slice whose modes leave out `injected`, or missing from one whose modes list
+    /// it.
     pub fn parse(name: &SliceName, text: &str) -> Result<Option<Self>, Error> {
         let file: SliceFile = toml::from_str(text).map_err(|source| Error::Schema {
             what: "slice",
@@ -105,6 +120,9 @@ impl Slice {
         if file.mode.is_empty() || has_repeat(&file.mode) {
             return Err(Error::invalid("slice mode", name.as_str()));
         }
+        if file.mode.contains(&SliceMode::Injected) != file.injected.is_some() {
+            return Err(Error::invalid("slice injected", name.as_str()));
+        }
         let fixture_form = [
             file.fixtures.is_some(),
             file.actors.is_some(),
@@ -112,6 +130,7 @@ impl Slice {
             file.exact_keys.is_some(),
             file.absent_keys.is_some(),
             file.setup_mods.is_some(),
+            file.injected.is_some(),
         ];
         let record_form = [file.level.is_some(), file.records.is_some()];
         match (fixture_form.contains(&true), record_form.contains(&true)) {
