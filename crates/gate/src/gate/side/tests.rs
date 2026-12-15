@@ -11,7 +11,7 @@ pub(crate) fn l4_files() -> Vec<(String, String)> {
     let files = [
         (
             FIXTURES,
-            "schema = \"fixtures.v1\"\n[[fixture]]\nid = \"a\"\nlevel = \"L4\"\nstatus = \"active\"\n[[fixture]]\nid = \"old\"\nlevel = \"L4\"\nstatus = \"retired\"\nreason = \"gone\"\n",
+            "schema = \"fixtures.v1\"\n[[fixture]]\nid = \"a\"\nlevel = \"L4\"\nstatus = \"active\"\ntrace_state = true\n[[fixture]]\nid = \"old\"\nlevel = \"L4\"\nstatus = \"retired\"\nreason = \"gone\"\n",
         ),
         (
             "tests/crosscheck/golden/L4/a/build.xml",

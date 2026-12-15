@@ -11,8 +11,8 @@ use std::collections::BTreeMap;
 use tc_core::canon::{self, CanonKey, CanonValue};
 use tc_core::model::Modifier;
 use tc_data::{
-    Captured, Entry, FileName, GameData, Node, NodeId, NodeKind, NodeOptions, ParserTables,
-    PatternList, Unrepresentable,
+    Captured, Entry, FileName, GameData, MapPart, Node, NodeId, NodeKind, NodeOptions,
+    ParserTables, PatternList, Skill, Unrepresentable,
 };
 
 fn files() -> BTreeMap<String, Vec<u8>> {
@@ -247,7 +247,7 @@ fn committed_skill_data_loads_with_the_counts_of_its_manifest() {
     );
     assert_eq!(listed, (1842, 1244, 1015, 15 + 1728));
     let loaded = (
-        data.skills().len(),
+        data.skill_ids().count(),
         data.gems().len(),
         data.skill_stat_map().len(),
         data.functions().len(),
@@ -256,26 +256,121 @@ fn committed_skill_data_loads_with_the_counts_of_its_manifest() {
 }
 
 #[test]
-fn committed_gems_grant_known_skills_and_functions_are_skill_keys() {
+fn committed_stat_map_has_two_invalid_mods_and_typed_templates() {
     let data = load(&files());
-    let skills: Vec<&str> = data.skills().iter().map(|skill| &*skill.id).collect();
-    assert!(skills.is_sorted(), "skills are not ascending by id");
+    let map = data.skill_stat_map();
+    let invalid: Vec<(&str, &str)> = map
+        .iter()
+        .flat_map(|(stat, mapping)| mapping.parts.iter().map(move |part| (stat, part)))
+        .filter_map(|(stat, part)| match part {
+            MapPart::Invalid { path, .. } => Some((stat, path.as_str())),
+            MapPart::Mod(_) | MapPart::Group { .. } => None,
+        })
+        .collect();
+    assert_eq!(
+        invalid,
+        [
+            ("cannot_be_stunned_while_leeching", "/flags"),
+            ("spell_damage_+%_per_10_int", "/#1"),
+        ]
+    );
+    let arrows = map.get("base_number_of_arrows").unwrap();
+    assert_eq!(arrows.scale.base, Some(-1.0));
+    let MapPart::Group { mods, scale } =
+        &map.get("ancestral_slam_interval_duration").unwrap().parts[0]
+    else {
+        panic!("not a group");
+    };
+    assert_eq!((mods.len(), scale.div), (1, Some(1000.0)));
+    assert_eq!(
+        map.get("skill_can_fire_arrows")
+            .unwrap()
+            .skill_flag
+            .as_deref(),
+        Some("arrow")
+    );
+}
+
+/// Every skill and stat set stat map is valid, and 30 skills take a global effect from the skill
+/// stat map beside the 114 whose own mods have one (design note 0008 §2).
+#[test]
+fn committed_skill_stat_maps_are_valid_and_global_effects_include_inherited_ones() {
+    let data = load(&files());
+    let skills: Vec<Skill> = data
+        .skill_ids()
+        .map(|id| data.skill(id).unwrap().unwrap())
+        .collect();
+    let invalid: Vec<String> = skills
+        .iter()
+        .flat_map(|skill| {
+            let sets = skill.stat_sets.iter().enumerate();
+            [(String::from("-"), &skill.stat_map)]
+                .into_iter()
+                .chain(sets.map(|(i, set)| (i.to_string(), &set.stat_map)))
+                .flat_map(move |(set, map)| {
+                    map.iter()
+                        .flat_map(|(stat, mapping)| mapping.parts.iter().map(move |p| (stat, p)))
+                        .filter_map(move |(stat, part)| match part {
+                            MapPart::Invalid { path, .. } => {
+                                Some(format!("{} {set} {stat} {}", skill.id, path.as_str()))
+                            }
+                            MapPart::Mod(_) | MapPart::Group { .. } => None,
+                        })
+                })
+        })
+        .collect();
+    assert_eq!(invalid, Vec::<String>::new());
+    let global: Vec<&str> = skills
+        .iter()
+        .filter(|skill| skill.has_global_effect)
+        .map(|skill| &*skill.id)
+        .collect();
+    assert_eq!(global.len(), 114 + 30);
+    for id in [
+        "PrimalStrikesPlayer",
+        "StaffConsecratePlayer",
+        "SupportRagePlayer",
+    ] {
+        assert!(global.contains(&id), "{id}");
+    }
+}
+
+#[test]
+fn committed_skills_read_gems_grant_known_skills_and_functions_are_skill_keys() {
+    let data = load(&files());
+    let skills: Vec<&str> = data.skill_ids().collect();
     let gems: Vec<&str> = data.gems().iter().map(|gem| &*gem.id).collect();
     assert!(gems.is_sorted(), "gems are not ascending by id");
     let unknown: Vec<&str> = data
         .gems()
         .iter()
-        .map(|gem| &*gem.granted_effect)
+        .flat_map(|gem| gem.skills.iter().chain([&gem.granted_effect]))
+        .map(|id| &**id)
         .filter(|id| skills.binary_search(id).is_err())
         .collect();
     assert_eq!(unknown, Vec::<&str>::new());
-    let stats: Vec<&str> = data.skill_stat_map().iter().map(|e| &*e.stat).collect();
-    assert!(stats.is_sorted(), "stat map is not ascending by stat");
     let keys: Vec<&str> = data.functions().iter().map(|f| &*f.key).collect();
     assert!(keys.is_sorted(), "functions are not ascending by key");
-    let of_skills = data.functions().iter().filter(|function| {
-        !function.key.starts_with("parser:") && !function.key.starts_with("local:")
-    });
+    let of_skills: Vec<_> = data
+        .functions()
+        .iter()
+        .filter(|function| {
+            !function.key.starts_with("parser:") && !function.key.starts_with("local:")
+        })
+        .collect();
+    let skill_keys: Vec<&str> = of_skills.iter().map(|f| &*f.key).collect();
+    let every_skill: Vec<Skill> = skills
+        .iter()
+        .map(|id| data.skill(id).unwrap().unwrap())
+        .collect();
+    let pre_damage: Vec<&str> = every_skill
+        .iter()
+        .filter_map(|skill| skill.pre_damage.as_ref().map(|f| &*f.key))
+        .collect();
+    assert_eq!(
+        pre_damage, skill_keys,
+        "every skill function is a skill's preDamageFunc"
+    );
     for function in of_skills {
         let skill = function
             .key

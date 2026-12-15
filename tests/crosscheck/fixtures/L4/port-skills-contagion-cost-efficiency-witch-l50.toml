@@ -1,0 +1,23 @@
+# Port: Contagion supported by Magnified Area I, whose cost multiplier meets 36% increased Mana
+# Cost Efficiency. Control: empty-witch-l50.
+schema = "fixture-l4.v1"
+id = "port-skills-contagion-cost-efficiency-witch-l50"
+description = "Level 50 Witch with Contagion, Magnified Area I and Mana Cost Efficiency"
+mechanics = ["offence.costs"]
+attribution = "Path of Building Community (PoE2), MIT licence: spec/System/TestSkills_spec.lua, \"Test mana cost efficiency with support gems\", at 868135ae"
+items = []
+character = { class = "Witch", ascendancy = "", level = 50 }
+tree = { nodes = [] }
+
+[config]
+custom_mods = """
+36% increased Mana Cost Efficiency
+"""
+input = {}
+
+[[skills]]
+paste = """
+Contagion 6/0  1
+Magnified Area I 1/0  1
+"""
+main = true
