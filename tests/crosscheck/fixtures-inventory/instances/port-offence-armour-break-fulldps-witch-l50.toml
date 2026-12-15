@@ -1,0 +1,23 @@
+# The main pass, then one Full DPS round for Bonestorm without the estimations.
+schema = "instances.v1"
+fixture = "port-offence-armour-break-fulldps-witch-l50"
+keys = [
+  "defence.entry|player|BonestormPlayer|-|main|1",
+  "defence.exit|player|BonestormPlayer|-|main|1",
+  "buildDefenceEstimations.entry|player|BonestormPlayer|-|main|1",
+  "buildDefenceEstimations.exit|player|BonestormPlayer|-|main|1",
+  "triggers.entry|player|BonestormPlayer|-|main|1",
+  "triggers.exit|player|BonestormPlayer|-|main|1",
+  "offence.entry|player|BonestormPlayer|-|main|1",
+  "offence.exit|player|BonestormPlayer|-|main|1",
+  "perform.exit|player|BonestormPlayer|-|main|1",
+  "perform.exit|enemy|BonestormPlayer|-|main|1",
+  "defence.entry|player|BonestormPlayer|-|fulldps|1",
+  "defence.exit|player|BonestormPlayer|-|fulldps|1",
+  "triggers.entry|player|BonestormPlayer|-|fulldps|1",
+  "triggers.exit|player|BonestormPlayer|-|fulldps|1",
+  "offence.entry|player|BonestormPlayer|-|fulldps|1",
+  "offence.exit|player|BonestormPlayer|-|fulldps|1",
+  "perform.exit|player|BonestormPlayer|-|fulldps|1",
+  "perform.exit|enemy|BonestormPlayer|-|fulldps|1",
+]
