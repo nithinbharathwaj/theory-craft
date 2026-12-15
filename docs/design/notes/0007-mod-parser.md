@@ -400,6 +400,8 @@ M2-08 ships the combinators PLAN names, on a small mod builder:
   constructor leaves it out. A mod's one tag can be `skill_type(name)`, the same table.
   `OnEnemy { tags, mod_suffix }` is a tag function's fragment with `applyToEnemy = true` and
   an optional `modSuffix`, as the `^enemies (%a+) by …` preFlags return.
+- **Computed payloads:** `fields([(key, Option<ModValue>)])` (a table literal, `nil` left out),
+  `sequence(items)` and `list_mod(name, table, tags, cx)` (a `LIST` mod, charged).
 - **Domain:** `convert(from, to, pct)`, `gain_as(from, to, pct)`, `extra_skill(name, level)` (PoB's
   `grantedExtraSkill`, through the typed `gemIdLookup`).
 
@@ -426,7 +428,7 @@ The **fingerprint** of a function is the first 16 hex digits of the sha256 over 
 encoding (crosscheck §3.1) of `{ key, source_digest, upvalues }` of every record it reaches
 through function upvalues, itself included, one per line in key order (`ParserTables::functions`
 holds the `parser:` and `local:` records). Sites and lines stay out, so moving code changes
-nothing, while an edit to a shared helper (`local:mod` reaches 104 bindings at the pin) or to a
+nothing, while an edit to a shared helper (`local:mod` reaches 106 bindings at the pin) or to a
 captured closure or value marks every binding that reaches it changed; a reached record that is
 missing does too. A **family fingerprint** hashes the same records with each `{name}` upvalue's
 value left out (its name stays): the key pattern with its `{name}` placeholders, the source
@@ -561,6 +563,7 @@ budget: no panic, bounded work.
 | 16d | `m2-24a-todo-report` | 16c | ignored test: L1 answered/agree totals, `.cache/parser-todo/todo.jsonl` ranked by blocking function and group |
 | 16e | `m2-08e-skill-types` | 16d | `SkillType` tag fields from the dumped enums; 15 specials and 1 `modTagList` binding |
 | 16f | `m2-10b-enemy-preflags` | 16e | `OnEnemy` and the four `^enemies … ` preFlags; `parseLeechRateMod` and its four specials |
+| 16g | `m2-17a-granted-skills` | 16f | `fields`, `sequence`, `list_mod`; `grants skill: level n`, `GemProperty` |
 | 17 | `m2-08c-combinators-domain` | 16 | `convert`, `gain_as`, `extra_skill` |
 | 18 | `m2-08d-report` | 15, 14 | `parser-handlers` report, per-group files, group slices in the runner |
 
