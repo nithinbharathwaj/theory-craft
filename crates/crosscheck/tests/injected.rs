@@ -10,12 +10,13 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use serde_json::Value;
-use tc_core::canon::{self, CanonKey, CanonValue};
+use tc_core::canon::{self, CanonKey, CanonValue, IntKey};
+use tc_core::model::{OutputName, VarId};
 use tc_crosscheck::Error;
 use tc_crosscheck::attribution::{InstanceKey, parse_trace_captures};
 use tc_crosscheck::injected::{InjectedPoints, checkpoint, instance_pairs};
 use tc_engine::ActorRef;
-use tc_engine::testkit::{Layer, ctx_from_checkpoint};
+use tc_engine::testkit::{Checkpoint, Layer, ctx_from_checkpoint};
 use tc_moddb::Precision;
 
 const FIXTURES: [&str; 3] = [
@@ -40,10 +41,9 @@ fn entry_keys(bytes: &[u8]) -> Vec<InstanceKey> {
         .collect()
 }
 
-/// The `mods` of the actor's ModDb object and of each parent in the capture `key`, as the trace
-/// holds them.
-fn captured_mods(doc: &Value, key: &InstanceKey, actor: &str) -> Vec<CanonValue> {
-    let capture = doc["captures"]
+/// The capture `key` of the trace document.
+fn capture<'d>(doc: &'d Value, key: &InstanceKey) -> &'d Value {
+    doc["captures"]
         .as_array()
         .unwrap()
         .iter()
@@ -54,32 +54,143 @@ fn captured_mods(doc: &Value, key: &InstanceKey, actor: &str) -> Vec<CanonValue>
                 && capture["skill"] == key.skill.as_ref().map_or("", |s| s.as_str())
                 && capture["occurrence"] == key.occurrence.get()
         })
-        .unwrap();
+        .unwrap()
+}
+
+/// The pooled object `reference` names.
+fn object<'d>(doc: &'d Value, reference: &str) -> &'d Value {
+    &doc["objects"][reference.strip_prefix("object:").unwrap()]
+}
+
+/// The canon of each layer object's data from `reference` until `stop`, as the trace holds it,
+/// without a ModDb's `parent` marker and `actor` (an empty table on Full DPS's setup ModDb).
+fn raw_layers(doc: &Value, reference: &str, stop: Option<&str>) -> Vec<String> {
     let mut layers = Vec::new();
-    let mut at = capture["state"]["refs"][format!("/layers/{actor}")].as_str();
-    while let Some(reference) = at {
-        let object = &doc["objects"][reference.strip_prefix("object:").unwrap()];
-        let mods = object["data"]["mods"].to_string();
-        layers.push(canon::decode(mods.as_bytes()).unwrap());
+    let mut at = Some(reference);
+    while let Some(reference) = at.filter(|at| Some(*at) != stop) {
+        let object = object(doc, reference);
+        let mut data = object["data"].clone();
+        let fields = data.as_object_mut().unwrap();
+        fields.remove("parent");
+        fields.remove("actor");
+        let data = canon::decode(data.to_string().as_bytes()).unwrap();
+        layers.push(canon::encode(&data));
         at = object["refs"]["/parent"].as_str();
     }
     layers
 }
 
-/// A ModDb layer's mods as PoB's `modDB.mods` holds them: a list per name.
-fn projected_mods(layer: &Layer) -> String {
-    let mut by_name: BTreeMap<CanonKey, Vec<CanonValue>> = BTreeMap::new();
-    for modifier in &layer.mods {
-        let name = CanonKey::Str(modifier.name.to_pob());
-        by_name.entry(name).or_default().push(modifier.into());
+/// A table's value as canon holds it: empty, a sequence for keys `1..n`, or an object.
+fn table_value(entries: BTreeMap<CanonKey, CanonValue>) -> CanonValue {
+    let sequence = (1..).zip(entries.keys()).all(|(index, key)| {
+        matches!(key, CanonKey::Int(_)) && *key == CanonKey::Int(IntKey::try_from(index).unwrap())
+    });
+    match () {
+        () if entries.is_empty() => CanonValue::Empty,
+        () if sequence => CanonValue::Array(entries.into_values().collect()),
+        () => CanonValue::Object(entries),
     }
-    let projected = if by_name.is_empty() {
-        CanonValue::Empty
-    } else {
+}
+
+/// A var table: each var by its PoB name.
+fn vars<'v, T: 'v>(
+    vars: impl IntoIterator<Item = &'v (VarId, T)>,
+    value: impl Fn(&T) -> CanonValue,
+) -> CanonValue {
+    let entries = vars
+        .into_iter()
+        .map(|(var, v)| (CanonKey::Str(var.pob_name().to_owned()), value(v)));
+    table_value(entries.collect())
+}
+
+/// A layer projected back to PoB's table: a ModDb's mods as a list per name or a ModList's mods
+/// as its array part, then its conditions and multipliers.
+fn projected_layer(layer: &Layer, class: &str) -> String {
+    let mut entries = BTreeMap::new();
+    if class == "ModDB" {
+        let mut by_name: BTreeMap<CanonKey, Vec<CanonValue>> = BTreeMap::new();
+        for modifier in &layer.mods {
+            let name = CanonKey::Str(modifier.name.to_pob());
+            by_name.entry(name).or_default().push(modifier.into());
+        }
         let lists = by_name.into_iter().map(|(k, v)| (k, CanonValue::Array(v)));
-        CanonValue::Object(lists.collect())
+        entries.insert(
+            CanonKey::Str("mods".to_owned()),
+            table_value(lists.collect()),
+        );
+    } else {
+        for (index, modifier) in (1..).zip(&layer.mods) {
+            entries.insert(
+                CanonKey::Int(IntKey::try_from(index).unwrap()),
+                modifier.into(),
+            );
+        }
+    }
+    let conditions = vars(&layer.conditions, |set| CanonValue::Bool(*set));
+    let multipliers = vars(&layer.multipliers, |n| CanonValue::Number(*n));
+    entries.insert(CanonKey::Str("conditions".to_owned()), conditions);
+    entries.insert(CanonKey::Str("multipliers".to_owned()), multipliers);
+    canon::encode(&table_value(entries))
+}
+
+/// The numbers at the top level of a flattened output, each decoded on its own, by typed path.
+fn raw_stats(output: &Value) -> BTreeMap<String, f64> {
+    let entries = output.as_object().into_iter().flatten();
+    let top = entries.filter(|(path, _)| path.matches('/').count() == 1);
+    let number = |value: &Value| match canon::decode(value.to_string().as_bytes()) {
+        Ok(CanonValue::Number(n)) => Some(n),
+        _ => None,
     };
-    canon::encode(&projected)
+    top.filter_map(|(path, value)| Some((path.clone(), number(value)?)))
+        .collect()
+}
+
+/// Output numbers by typed path.
+fn projected_stats(stats: &[(OutputName, f64)]) -> BTreeMap<String, f64> {
+    stats
+        .iter()
+        .map(|(name, n)| (format!("/{}", name.pob_name()), *n))
+        .collect()
+}
+
+/// Checks the checkpoint of `key` against the raw trace: each actor's layers, conditions and
+/// multipliers, its output numbers, and the skill's ModList layers.
+fn assert_matches_trace(doc: &Value, key: &InstanceKey, got: &Checkpoint) {
+    let capture = capture(doc, key);
+    let refs = &capture["state"]["refs"];
+    for actor in &got.actors {
+        let name = actor.actor.name();
+        let id = refs[format!("/layers/{name}")].as_str().unwrap();
+        let projected: Vec<String> = actor
+            .layers
+            .iter()
+            .map(|l| projected_layer(l, "ModDB"))
+            .collect();
+        assert_eq!(projected, raw_layers(doc, id, None), "{key}: {name} layers");
+        let output = if name == key.actor.as_str() {
+            &capture["output"]
+        } else {
+            &capture["state"]["stats"][name]
+        };
+        assert_eq!(
+            projected_stats(&actor.stats),
+            raw_stats(output),
+            "{key}: {name} stats"
+        );
+    }
+    let skill = got.skill.as_ref().unwrap();
+    let mod_db = refs[format!("/layers/{}", key.actor)].as_str();
+    let list = refs["/skill/modList"].as_str().unwrap();
+    let projected: Vec<String> = skill
+        .layers
+        .iter()
+        .map(|l| projected_layer(l, "ModList"))
+        .collect();
+    assert_eq!(
+        projected,
+        raw_layers(doc, list, mod_db),
+        "{key}: skill layers"
+    );
 }
 
 #[test]
@@ -96,17 +207,89 @@ fn injected_offence_entry_state_re_projects_to_the_capture() {
             let injected = ctx_from_checkpoint(&wanted, Precision::new(2).unwrap()).unwrap();
             let got = injected.checkpoint().unwrap();
             assert_eq!(got, wanted, "{key}");
-            for actor in &got.actors {
-                let name = actor.actor.name();
-                let projected: Vec<String> = actor.layers.iter().map(projected_mods).collect();
-                let captured = captured_mods(&doc, &key, name);
-                let captured: Vec<String> = captured.iter().map(canon::encode).collect();
-                assert_eq!(projected, captured, "{key}: {name} mods");
-            }
+            assert_matches_trace(&doc, &key, &got);
             checked += 1;
         }
     }
     assert!(checked >= FIXTURES.len(), "{checked}");
+}
+
+/// The checkpoint of the first `offence.entry` capture of the dual-wield trace after `edit`
+/// changes its state and objects.
+fn edited(edit: impl FnOnce(&mut Value, &str, &str)) -> Result<Checkpoint, Error> {
+    let bytes = trace(FIXTURES[0]);
+    let key = entry_keys(&bytes).remove(0);
+    let mut doc: Value = serde_json::from_slice(&bytes).unwrap();
+    let refs = capture(&doc, &key)["state"]["refs"].clone();
+    let player = refs["/layers/player"].as_str().unwrap();
+    let list = refs["/skill/modList"].as_str().unwrap();
+    edit(&mut doc, player, list);
+    checkpoint(serde_json::to_vec(&doc).unwrap().as_slice(), &key)
+}
+
+fn invalid_field<T: std::fmt::Debug>(result: Result<T, Error>) -> &'static str {
+    match result {
+        Err(Error::Invalid { field, .. }) => field,
+        other => panic!("expected an Invalid error, got {other:?}"),
+    }
+}
+
+fn object_mut<'d>(doc: &'d mut Value, reference: &str) -> &'d mut Value {
+    &mut doc["objects"][reference.strip_prefix("object:").unwrap()]
+}
+
+#[test]
+fn checkpoint_refuses_a_cycle_of_layers() {
+    let self_parent = edited(|doc, player, _| {
+        object_mut(doc, player)["refs"] =
+            serde_json::json!({ "/actor": "actor:player", "/parent": player });
+    });
+    assert_eq!(invalid_field(self_parent), "layer cycle");
+    let list_cycle = edited(|doc, _, list| {
+        object_mut(doc, list)["refs"]["/parent"] = Value::from(list);
+    });
+    assert_eq!(invalid_field(list_cycle), "layer cycle");
+}
+
+#[test]
+fn checkpoint_refuses_state_whose_kinds_are_missing() {
+    let no_conditions = edited(|doc, player, _| {
+        object_mut(doc, player)["data"]
+            .as_object_mut()
+            .unwrap()
+            .remove("conditions");
+    });
+    assert_eq!(invalid_field(no_conditions), "layer field");
+    let no_mods = edited(|doc, player, _| {
+        object_mut(doc, player)["data"]
+            .as_object_mut()
+            .unwrap()
+            .remove("mods");
+    });
+    assert_eq!(invalid_field(no_mods), "layer field");
+    let no_multipliers = edited(|doc, _, list| {
+        object_mut(doc, list)["data"]
+            .as_object_mut()
+            .unwrap()
+            .remove("multipliers");
+    });
+    assert_eq!(invalid_field(no_multipliers), "layer field");
+    let no_skill = edited(|doc, _, _| {
+        for capture in doc["captures"].as_array_mut().unwrap() {
+            if let Some(refs) = capture["state"]["refs"].as_object_mut() {
+                refs.remove("/skill/modList");
+            }
+        }
+    });
+    assert_eq!(invalid_field(no_skill), "skill modList");
+    let no_stats = edited(|doc, _, _| {
+        for capture in doc["captures"].as_array_mut().unwrap() {
+            if let Some(state) = capture["state"].as_object_mut() {
+                state.remove("stats");
+            }
+        }
+    });
+    assert_eq!(invalid_field(no_stats), "capture state");
 }
 
 #[test]

@@ -1098,21 +1098,28 @@ The first row shows the form a trace v2 state capture allows; the committed v1 m
 - Each injected slice declares an **entry** point, an **exit** point and a pass (§6). On each
   fixture and actor of the slice, `tc_crosscheck::injected::instance_pairs` pairs every entry
   instance of the actor in the pass with the exit instance of the same skill, hand and
-  occurrence. The slice is invalid if the entry point has no such instance, or an entry or exit
-  instance has no partner, on any of its fixtures; `xtask/tests/fixture_slices.rs` checks every
-  committed injected slice against the goldens. The judge reads the points and skips the slice
-  in oracle mode; eval kind `injected` is in `kinds.toml` (§14.5).
-- `tc_engine::testkit::ctx_from_checkpoint` (feature `testkit`) builds the state a `StageCtx`
-  runs on from the entry state; the block runs; its outputs and intermediate totals are compared
-  with the exit capture. `tc_crosscheck::injected::checkpoint` reads the entry state from a
-  `trace.v2` capture, resolving its references through the object pool, as a
-  `testkit::Checkpoint`. It holds what the engine state models: each env actor's ModDb and its parent
-  ModDbs (a Full DPS pass layers one over the setup ModDb), with their conditions and multipliers, the top-level output numbers `GetStat` reads (the capture's
-  `output` for its actor, its `stats` for the others), and the capture's skill with its ModList
-  layers down to the actor's ModDb. The skill's flags, cfg, data and weapon data join it when a
-  stage reads them. A layer of another class, or a mod the model does not decode, is refused.
-  `Injected::checkpoint` reads the state back in the same form, and the round trip on three
-  pass-validation fixtures checks that it equals the capture (`crates/crosscheck/tests/injected.rs`).
+  occurrence. The slice is invalid if its fixture's trace is not `trace.v2` (the fixture is not
+  opted into state capture, §4.1), if the entry point has no such instance or an entry instance
+  carries no state (a point whose `state` lists only `output`), if an entry or exit instance has
+  no partner, or if an exit instance does not follow its entry (`call_seq`), on any of its
+  fixtures; `xtask/tests/fixture_slices.rs` checks every committed injected slice against the
+  goldens. The judge reads the points and skips the slice in oracle mode; eval kind `injected` is
+  in `kinds.toml` (§14.5).
+- `tc_engine::testkit::ctx_from_checkpoint` (feature `testkit`) builds the state a `StageCtx` runs
+  on from the entry state; the block runs; its outputs and intermediate totals are compared with the
+  exit capture. `tc_crosscheck::injected::checkpoint` reads the entry state from a `trace.v2`
+  capture, resolving its references through the object pool, as a `testkit::Checkpoint`. It holds
+  what the engine state models: each env actor's ModDb and its parent ModDbs (a Full DPS pass layers
+  one over the setup ModDb), with their conditions and multipliers, the top-level output numbers
+  `GetStat` reads (the capture's `output` for its actor, its `stats` for the others), and the
+  capture's skill with its ModList layers down to the actor's ModDb. The skill's flags, cfg, data
+  and weapon data join it when a stage reads them. It fails closed: a capture without `data`, `refs`
+  or `stats`, without its actor's layers, another actor's stats or its skill's ModList, a layer
+  without `mods` (a ModDb), `conditions` or `multipliers`, a cycle of layers, a layer of another
+  class, or a mod the model does not decode, is refused. `Injected::checkpoint` reads the state back
+  in the same form, and the round trip on three pass-validation fixtures checks that it equals the
+  capture, and that each layer's mods, conditions and multipliers and each actor's output numbers,
+  projected back to canon, equal the trace's own objects (`crates/crosscheck/tests/injected.rs`).
 - Where no reliable entry or exit exists, the slice tests the coupled block (§7.3).
 - End-to-end claims are reserved for integration tasks.
 
