@@ -443,7 +443,8 @@ impl World {
     ///
     /// [`Error::NotAModList`] for a ModDB; [`Error::NotANumber`] when either value is not a
     /// number or numeral string; [`Error::TaggedMod`] when deciding a match needs both mods' tags
-    /// compared; [`Error::UnknownStore`]; [`Error::BudgetExceeded`] when it appends, or when its
+    /// compared; [`Error::GappedTags`] when it needs the tag count of a mod with an empty tag
+    /// slot; [`Error::UnknownStore`]; [`Error::BudgetExceeded`] when it appends, or when its
     /// scan exceeds `Iterations`.
     pub fn merge_mod(
         &mut self,
@@ -527,19 +528,24 @@ fn copy_bytes(modifier: &Modifier) -> usize {
 }
 
 /// PoB's `compareModParams`: name, type, flags, keyword flags and tags, but not the source or
-/// value. Comparing two tag lists needs PoB's `formatTag`, so equal non-empty tag counts fail
-/// closed.
-// Behaviour reference: Modules/ModTools.lua modLib.compareModParams @ 0ed218c5
+/// value. Tag counts are Lua's `#`, which a gapped mod leaves undetermined. Tags are walked with
+/// `ipairs` over `stored`'s visible tags: none means a match; comparing any needs PoB's
+/// `formatTag`, so it fails closed.
+// Behaviour reference: Modules/ModTools.lua modLib.compareModParams (lines 144-157) @ 868135ae
 fn same_params(stored: &Modifier, new: &Modifier) -> Result<bool, Error> {
     if stored.name != new.name
         || stored.kind != new.kind
         || stored.flags.bits() != new.flags.bits()
         || stored.keyword_flags.bits() != new.keyword_flags.bits()
-        || stored.tags.len() != new.tags.len()
     {
         return Ok(false);
     }
-    if stored.tags.is_empty() {
+    let (Some(stored_len), Some(new_len)) = (stored.lua_len(), new.lua_len()) else {
+        return Err(Error::GappedTags);
+    };
+    if stored_len != new_len {
+        Ok(false)
+    } else if stored.visible().is_empty() {
         Ok(true)
     } else {
         Err(Error::TaggedMod)
@@ -762,6 +768,32 @@ mod tests {
             let want = [(1.0, false), (5.0, false)];
             assert_eq!(stored(&world, list, "Life"), want, "{case}");
         }
+    }
+
+    #[test]
+    fn merge_mod_needs_lua_length_only_when_the_other_params_match() {
+        let gapped = r##"{"#2":{"type":"Condition","var":"X"},"flags":0,"keywordFlags":0,"name":"Life","source":"A","type":"BASE","value":5}"##;
+        let (mut world, list) = world_with(StoreClass::ModList);
+        world
+            .add_mod(list, modifier("Life", 1.0, "A"), &mut budget())
+            .unwrap();
+        let mut other_name = decode(gapped);
+        other_name.name = ModName::from_pob("Mana");
+        world
+            .merge_mod(list, other_name, Unmerged::Append, &mut budget())
+            .unwrap();
+        assert_eq!(stored(&world, list, "Mana"), [(5.0, false)]);
+        let merged = world.merge_mod(list, decode(gapped), Unmerged::Append, &mut budget());
+        assert_eq!(merged, Err(Error::GappedTags));
+        let (mut world, list) = world_with(StoreClass::ModList);
+        world.add_mod(list, decode(gapped), &mut budget()).unwrap();
+        let merged = world.merge_mod(
+            list,
+            modifier("Life", 1.0, "A"),
+            Unmerged::Append,
+            &mut budget(),
+        );
+        assert_eq!(merged, Err(Error::GappedTags));
     }
 
     #[test]

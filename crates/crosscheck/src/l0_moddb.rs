@@ -702,6 +702,7 @@ fn value(value: &ModValue) -> Replayed<CanonValue> {
                 keyword_flags: KeywordFlags::empty(),
                 source: None,
                 tags: Box::new([]),
+                hidden_tags: Default::default(),
             };
             typed(
                 "table",
@@ -788,6 +789,7 @@ mod tests {
             keyword_flags: KeywordFlags::empty(),
             source: None,
             tags: Box::new([]),
+            hidden_tags: Default::default(),
         })
     }
 

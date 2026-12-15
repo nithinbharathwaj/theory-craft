@@ -150,6 +150,11 @@ impl<'d> Tree<'d> {
             ctx.diagnose(DiagnosticKind::Unsupported { mechanic })?;
             return Ok(Some(mods));
         };
+        if mods.iter().any(Modifier::is_gapped) {
+            let mechanic = "tree.gapped_tags";
+            ctx.diagnose(DiagnosticKind::Unsupported { mechanic })?;
+            return Ok(Some(mods));
+        }
         let mode = (mode > 0).then_some(mode);
         for modifier in &mut mods {
             set_weapon_set(modifier, mode);

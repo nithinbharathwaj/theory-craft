@@ -41,6 +41,7 @@ fn life(value: f64) -> Modifier {
         keyword_flags: KeywordFlags::empty(),
         source: None,
         tags: Box::default(),
+        hidden_tags: Default::default(),
     }
 }
 

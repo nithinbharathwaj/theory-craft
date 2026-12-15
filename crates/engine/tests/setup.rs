@@ -583,6 +583,38 @@ fn tree_node_with_a_line_missing_from_the_source_is_dropped_and_diagnosed() {
     assert_eq!(player_mods(state, "Condition:ConnectedToWitchStart"), None);
 }
 
+/// A mod source that parses a node's line into a mod whose tag sits past an empty slot 1.
+struct Gapped;
+
+const GAPPED_ES: &str = r##"{"#2":{"type":"Condition","var":"X"},"flags":0,"keywordFlags":0,"name":"EnergyShield","type":"BASE","value":10}"##;
+
+impl ModSource for Gapped {
+    fn parse(
+        &self,
+        line: &str,
+        _: &mut RequestBudget,
+    ) -> Result<Option<ParseResult>, tc_core::Error> {
+        Ok(
+            (line == "+10 to maximum Energy Shield").then(|| ParseResult {
+                mods: Some(vec![decode(GAPPED_ES)]),
+                extra: None,
+            }),
+        )
+    }
+}
+
+#[test]
+fn tree_node_with_a_gapped_mod_keeps_its_slots_and_reports_weapon_set_tagging() {
+    let envs = run_with(&witch("44871", ""), BudgetLimits::default(), &Gapped).unwrap();
+    let state = envs.get(PassEnv::Main);
+    assert_eq!(unsupported(state), ["tree.gapped_tags"]);
+    let energy_shield = r##"[{"#2":{"type":"Condition","var":"X"},"flags":0,"keywordFlags":0,"name":"EnergyShield","source":"Tree:44871","type":"BASE","value":10}]"##;
+    assert_eq!(
+        player_mods(state, "EnergyShield").as_deref(),
+        Some(energy_shield)
+    );
+}
+
 #[test]
 fn tree_reports_cluster_nodes_and_node_effects_once() {
     let build = Xml {

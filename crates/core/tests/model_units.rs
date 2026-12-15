@@ -283,8 +283,12 @@ fn table_shape_errors_are_reported_at_their_paths() {
         )]))
     };
     let mut table = life();
-    table.extend([(int(1), tag()), (int(3), tag())]);
-    assert_eq!(failure(table), ("/#3".into(), ModProblem::GappedTags));
+    table.extend([(int(1), tag()), (int(11), tag())]);
+    assert_eq!(failure(table), ("/#11".into(), ModProblem::GappedTags));
+
+    let mut table = life();
+    table.insert(int(0), tag());
+    assert_eq!(failure(table), ("/#0".into(), ModProblem::GappedTags));
 
     let mut table = life();
     table.insert(int(1), CanonValue::Number(1.0));
@@ -412,7 +416,7 @@ fn mod_source_is_usable_as_a_shared_trait_object() {
 #[cfg(target_pointer_width = "64")]
 fn tag_and_modifier_sizes_are_pinned() {
     assert_eq!(size_of::<tc_core::model::Tag>(), 88);
-    assert_eq!(size_of::<Modifier>(), 112);
+    assert_eq!(size_of::<Modifier>(), 120);
 }
 
 #[test]
@@ -1018,4 +1022,84 @@ fn item_condition_payloads_hold_each_field() {
         neg: false,
     };
     assert_eq!(kind, TagKind::ItemCondition(Box::new(want)));
+}
+
+fn condition(var: &str) -> CanonValue {
+    CanonValue::Object(object(vec![
+        (key("type"), text("Condition")),
+        (key("var"), text(var)),
+    ]))
+}
+
+/// A `Life` mod with a `Condition` tag named after each slot in `slots`.
+fn slotted(slots: &[(i64, &str)]) -> Modifier {
+    let mut table = life();
+    table.extend(slots.iter().map(|&(slot, var)| (int(slot), condition(var))));
+    decode(table).unwrap()
+}
+
+fn vars<'a>(
+    tags: impl IntoIterator<Item = Option<&'a tc_core::model::Tag>>,
+) -> Vec<Option<String>> {
+    tags.into_iter()
+        .map(|tag| match &tag?.kind {
+            TagKind::Condition(condition) => Some(format!("{:?}", condition.vars)),
+            other => panic!("unexpected tag {other:?}"),
+        })
+        .collect()
+}
+
+#[test]
+fn gapped_tags_keep_every_slot_and_show_only_the_prefix_from_slot_1() {
+    let doomfletch = slotted(&[(2, "A"), (3, "B")]);
+    assert!(doomfletch.visible().is_empty() && doomfletch.is_gapped());
+    assert_eq!(doomfletch.lua_len(), None);
+    let slots = vars(doomfletch.slots());
+    assert!(slots[0].is_none() && slots[1].is_some() && slots[2].is_some());
+
+    let after_gap = slotted(&[(1, "A"), (3, "B")]);
+    assert_eq!(after_gap.visible().len(), 1);
+    assert_eq!(vars(after_gap.slots())[1], None);
+
+    let two_empty = slotted(&[(3, "A")]);
+    assert_eq!(vars(two_empty.slots()).len(), 3);
+    assert!(two_empty.visible().is_empty());
+
+    let ungapped = slotted(&[(1, "A"), (2, "B")]);
+    assert!(!ungapped.is_gapped());
+    assert_eq!(ungapped.lua_len(), Some(2));
+    assert!(slotted(&[(9, "A")]).is_gapped());
+}
+
+#[test]
+fn gapped_tags_round_trip_and_count_their_hidden_slots() {
+    let mut table = life();
+    table.extend([(int(2), condition("A")), (int(3), condition("B"))]);
+    let modifier = decode(table.clone()).unwrap();
+    assert_eq!(CanonValue::from(&modifier), CanonValue::Object(table));
+    assert!(
+        modifier.heap_bytes() > slotted(&[]).heap_bytes() + 2 * size_of::<tc_core::model::Tag>()
+    );
+}
+
+#[test]
+fn filling_slot_1_shows_the_slots_up_to_the_next_gap() {
+    let filled = |slots: &[(i64, &str)]| {
+        let mut modifier = slotted(slots);
+        modifier.fill_first_slot(slotted(&[(1, "Fill")]).visible()[0].clone());
+        modifier
+    };
+    let doomfletch = filled(&[(2, "A"), (3, "B")]);
+    assert_eq!(doomfletch.visible().len(), 3);
+    assert_eq!(doomfletch.lua_len(), Some(3));
+
+    let two_empty = filled(&[(3, "A")]);
+    assert_eq!(two_empty.visible().len(), 1);
+    assert_eq!(vars(two_empty.slots()).len(), 3);
+
+    let untagged = filled(&[]);
+    assert_eq!(untagged.lua_len(), Some(1));
+    let replaced = filled(&[(1, "A"), (2, "B")]);
+    assert_eq!(replaced.lua_len(), Some(2));
+    assert_eq!(vars(replaced.slots())[0], vars(untagged.slots())[0]);
 }

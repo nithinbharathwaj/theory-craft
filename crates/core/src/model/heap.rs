@@ -64,6 +64,7 @@ impl Heap for Modifier {
             self.value.heap(),
             source,
             slice(&self.tags),
+            self.hidden_tags.heap(),
         ])
     }
 }
