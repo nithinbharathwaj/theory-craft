@@ -209,9 +209,10 @@
       }
     },
     "point": {
-      "description": "a capture point of meta/capture_points.toml",
+      "description": "a capture point of meta/capture_points.toml, as capture-points.v1 writes its id",
       "type": "string",
-      "pattern": "^[A-Za-z][A-Za-z0-9]*\\.(entry|exit)$"
+      "maxLength": 128,
+      "pattern": "^[A-Za-z]+\\.[A-Za-z_]+$"
     },
     "name": {
       "type": "string",

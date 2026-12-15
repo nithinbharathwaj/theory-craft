@@ -1101,7 +1101,7 @@ The first row shows the form a trace v2 state capture allows; the committed v1 m
   occurrence. The slice is invalid if its fixture's trace is not `trace.v2` (the fixture is not
   opted into state capture, §4.1), if the entry point has no such instance or an entry instance
   carries no state (a point whose `state` lists only `output`), if an entry or exit instance has
-  no partner, or if an exit instance does not follow its entry (`call_seq`), on any of its
+  no partner, or if an exit instance is captured before its entry, on any of its
   fixtures; `xtask/tests/fixture_slices.rs` checks every committed injected slice against the
   goldens. The judge reads the points and skips the slice in oracle mode; eval kind `injected` is
   in `kinds.toml` (§14.5).

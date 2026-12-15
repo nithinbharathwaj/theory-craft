@@ -375,6 +375,14 @@ fn a_slice_whose_entry_or_exit_point_lacks_an_instance_is_rejected() {
             points("offence.entry", "offence.exit", "nopass"),
             "injected entry",
         ),
+        (
+            points("defence.entry", "defence.exit", "main"),
+            "injected entry state",
+        ),
+        (
+            points("offence.entry", "defence.exit", "main"),
+            "injected exit order",
+        ),
     ];
     for (points, field) in cases {
         let err = instance_pairs(&bytes, &points, &player).unwrap_err();
@@ -383,4 +391,17 @@ fn a_slice_whose_entry_or_exit_point_lacks_an_instance_is_rejected() {
             "{points:?}: {err}"
         );
     }
+    let v1 = trace("empty-warrior-l1");
+    let offence = points("offence.entry", "offence.exit", "main");
+    let err = instance_pairs(&v1, &offence, &player).unwrap_err();
+    assert!(
+        matches!(
+            err,
+            Error::Invalid {
+                field: "trace.v2 schema",
+                ..
+            }
+        ),
+        "{err}"
+    );
 }

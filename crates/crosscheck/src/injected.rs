@@ -313,14 +313,33 @@ pub struct InjectedPoints {
 ///
 /// # Errors
 ///
-/// Every error of [`parse_trace_captures`]; [`Error::Invalid`] when the entry point has no
-/// instance of `actor` in the pass, or an entry instance has no exit instance or an exit
-/// instance no entry instance.
+/// Every error of [`parse_trace_captures`]; [`Error::Invalid`] for a trace that is not
+/// `trace.v2`, when the entry point has no instance of `actor` in the pass, an entry instance
+/// carries no state, an entry instance has no exit instance or an exit instance no entry
+/// instance, or an exit instance is captured before its entry instance.
 pub fn instance_pairs(
     bytes: &[u8],
     points: &InjectedPoints,
     actor: &Name,
 ) -> Result<Vec<(InstanceKey, InstanceKey)>, Error> {
+    let trace: Value = crate::driver::parse_capped("trace", bytes, INSTANCES_CAP)?;
+    if trace["schema"] != "trace.v2" {
+        return Err(Error::invalid(
+            "trace.v2 schema",
+            &trace["schema"].to_string(),
+        ));
+    }
+    let captures = trace["captures"].as_array().into_iter().flatten();
+    let raw: BTreeMap<String, (usize, &Value)> = captures
+        .enumerate()
+        .map(|(at, capture)| (instance_id(capture), (at, capture)))
+        .collect();
+    let capture = |key: &InstanceKey| {
+        let id = key.to_string();
+        raw.get(&id)
+            .copied()
+            .ok_or_else(|| Error::invalid("capture", &id))
+    };
     let keys: Vec<InstanceKey> = parse_trace_captures(bytes)?
         .into_iter()
         .map(|instance| instance.key)
@@ -339,6 +358,10 @@ pub fn instance_pairs(
     }
     let mut pairs = Vec::with_capacity(entries.len());
     for entry in entries {
+        let (entry_at, entry_capture) = capture(&entry)?;
+        if entry_capture.get("state").is_none() {
+            return Err(Error::invalid("injected entry state", &entry.to_string()));
+        }
         let partner = InstanceKey {
             point: points.exit.clone(),
             ..entry.clone()
@@ -346,7 +369,11 @@ pub fn instance_pairs(
         let Some(at) = exits.iter().position(|exit| *exit == partner) else {
             return Err(Error::invalid("injected exit", &entry.to_string()));
         };
-        pairs.push((entry, exits.remove(at)));
+        let exit = exits.remove(at);
+        if capture(&exit)?.0 <= entry_at {
+            return Err(Error::invalid("injected exit order", &exit.to_string()));
+        }
+        pairs.push((entry, exit));
     }
     match exits.first() {
         Some(exit) => Err(Error::invalid("injected entry", &exit.to_string())),
