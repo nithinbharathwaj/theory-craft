@@ -5,12 +5,10 @@
 // specialModList "grants skill" (line 3675) @ 868135ae
 
 use tc_core::ParseResult;
-use tc_core::model::{
-    KeywordFlags, LuaTable, ModFlags, ModKind, ModName, ModValue, Modifier, TableKey,
-};
+use tc_core::model::ModValue;
 
+use super::combinators::{fields, list_mod};
 use super::{Arg, Args, Binding, HandlerCx, HandlerError};
-use crate::pipeline::mod_bytes;
 
 pub(super) const BINDINGS: &[Binding] = &[Binding::special(
     "^grants skill: (%D+)$",
@@ -20,14 +18,14 @@ pub(super) const BINDINGS: &[Binding] = &[Binding::special(
 
 /// `function(_, skill) return grantedExtraSkill(skill, 1) end`.
 fn grants_skill(args: &Args<'_>, cx: &mut HandlerCx<'_>) -> Result<ParseResult, HandlerError> {
-    granted_extra_skill(args.cap(1), 1.0, cx)
+    granted_extra_skill(args.cap(1), Some(1.0), cx)
 }
 
 /// `grantedExtraSkill(name, level)`: an `ExtraSkill` mod for the gem PoB knows by `name`, less
-/// any " skill", or no list.
+/// any " skill", or no list. `level` is `tonumber(level)`, `None` for `nil`.
 fn granted_extra_skill(
     name: Arg<'_>,
-    level: f64,
+    level: Option<f64>,
     cx: &mut HandlerCx<'_>,
 ) -> Result<ParseResult, HandlerError> {
     let Arg::Text(name) = name else {
@@ -40,27 +38,12 @@ fn granted_extra_skill(
             extra: None,
         });
     };
-    let mut value = LuaTable::new();
-    let fields = [
-        ("skillId", ModValue::Str(skill_id.clone())),
-        ("level", ModValue::Number(level)),
-    ];
-    for (key, field) in fields {
-        (value.insert(TableKey::Str(key.into()), field))
-            .map_err(|_| HandlerError::Unrepresentable)?;
-    }
-    let extra_skill = Modifier {
-        name: ModName::from_pob("ExtraSkill"),
-        kind: ModKind::List,
-        value: ModValue::Table(value),
-        flags: ModFlags::empty(),
-        keyword_flags: KeywordFlags::empty(),
-        source: None,
-        tags: Box::default(),
-    };
-    cx.budget.reserve_bytes(mod_bytes(&extra_skill))?;
+    let value = fields([
+        ("skillId", Some(ModValue::Str(skill_id.clone()))),
+        ("level", level.map(ModValue::Number)),
+    ])?;
     Ok(ParseResult {
-        mods: Some(vec![extra_skill]),
+        mods: Some(vec![list_mod("ExtraSkill", value, Box::default(), cx)?]),
         extra: None,
     })
 }
@@ -69,9 +52,11 @@ fn granted_extra_skill(
 mod tests {
     use tc_core::RequestBudget;
     use tc_core::budget::{BudgetLimits, Counter};
+    use tc_core::model::{KeywordFlags, LuaTable, ModFlags, ModKind, ModName, Modifier, TableKey};
     use tc_data::ParserTables;
 
     use super::*;
+    use crate::pipeline::mod_bytes;
     use crate::scan::Captured;
 
     fn grants(name: &str) -> ParseResult {
