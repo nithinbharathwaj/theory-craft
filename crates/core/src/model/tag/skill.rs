@@ -12,7 +12,7 @@ use crate::model::tag::payload::OneOrList;
 use crate::model::{KeywordFlags, LuaTable, ModFlags, ModValue};
 
 /// A value of PoB's `SkillType` table, such as `SkillType.Attack` (1).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct SkillTypeId(u32);
 
 impl SkillTypeId {
