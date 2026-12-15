@@ -57,18 +57,19 @@ impl DamageType {
     }
 }
 
-/// A weapon's hits of one damage type.
-#[derive(Clone, Copy, Debug, PartialEq)]
+/// A weapon's hits of one damage type: each part PoB's `weaponData` holds, if it does.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct WeaponDamage {
     /// The lowest hit.
-    pub min: f64,
+    pub min: Option<f64>,
     /// The highest hit.
-    pub max: f64,
+    pub max: Option<f64>,
     /// The average hit times the attack rate.
-    pub dps: f64,
+    pub dps: Option<f64>,
 }
 
-/// A weapon's stats in its first slot: PoB's `weaponData[1]`.
+/// A weapon's stats in its first slot: PoB's `weaponData[1]`. A stat a `WeaponData` mod clears
+/// is `None`.
 #[derive(Clone, Debug, PartialEq)]
 #[non_exhaustive]
 pub struct WeaponData {
@@ -77,57 +78,58 @@ pub struct WeaponData {
     /// The item's name.
     pub name: Box<str>,
     /// Local increased attack speed, in percent.
-    pub attack_speed_inc: f64,
+    pub attack_speed_inc: Option<f64>,
     /// Attacks per second, to two places.
-    pub attack_rate: f64,
+    pub attack_rate: Option<f64>,
     /// Local added range.
-    pub range_bonus: f64,
+    pub range_bonus: Option<f64>,
     /// The weapon's range.
-    pub range: f64,
-    /// Local increased reload speed and the reload time, for weapons that reload.
-    pub reload: Option<(f64, f64)>,
-    /// The hits of each damage type the weapon deals, in [`DamageType::ALL`] order.
-    pub damage: [Option<WeaponDamage>; 5],
+    pub range: Option<f64>,
+    /// Local increased reload speed, for weapons that reload.
+    pub reload_speed_inc: Option<f64>,
+    /// The reload time, for weapons that reload.
+    pub reload_time: Option<f64>,
+    /// The hits of each damage type, in [`DamageType::ALL`] order.
+    pub damage: [WeaponDamage; 5],
     /// The elemental types' damage per second, when it deals any.
     pub elemental_dps: Option<f64>,
     /// The critical hit chance, in percent to two places.
-    pub crit_chance: f64,
+    pub crit_chance: Option<f64>,
     /// Every type's damage per second.
     pub total_dps: f64,
-    /// Values the item's `WeaponData` mods set, by key.
+    /// Values `WeaponData` mods set for keys other than the stats above, by key.
     pub extra: BTreeMap<Box<str>, ModValue>,
 }
 
-/// An armour's defences: PoB's `armourData`.
+/// An armour's defences: PoB's `armourData`. A defence an `ArmourData` mod clears is `None`.
 #[derive(Clone, Debug, PartialEq)]
 #[non_exhaustive]
 pub struct ArmourData {
     /// The base's armour.
-    pub armour_base: f64,
+    pub armour_base: Option<f64>,
     /// Armour with local mods and quality.
-    pub armour: f64,
+    pub armour: Option<f64>,
     /// The base's evasion.
-    pub evasion_base: f64,
+    pub evasion_base: Option<f64>,
     /// Evasion with local mods and quality.
-    pub evasion: f64,
+    pub evasion: Option<f64>,
     /// The base's energy shield.
-    pub energy_shield_base: f64,
+    pub energy_shield_base: Option<f64>,
     /// Energy shield with local mods and quality.
-    pub energy_shield: f64,
+    pub energy_shield: Option<f64>,
     /// The base's ward.
-    pub ward_base: f64,
+    pub ward_base: Option<f64>,
     /// Ward with local mods and quality.
-    pub ward: f64,
+    pub ward: Option<f64>,
     /// Evasion per character level.
-    pub evasion_per_level: f64,
+    pub evasion_per_level: Option<f64>,
     /// Energy shield per character level.
-    pub energy_shield_per_level: f64,
+    pub energy_shield_per_level: Option<f64>,
     /// Ward per character level.
-    pub ward_per_level: f64,
+    pub ward_per_level: Option<f64>,
     /// The block chance, for bases that block.
     pub block_chance: Option<f64>,
-    /// Values the item's `ArmourData` mods set, by key, other than the defences above, which
-    /// they override.
+    /// Values `ArmourData` mods set for keys other than the defences above, by key.
     pub extra: BTreeMap<Box<str>, ModValue>,
 }
 
@@ -193,7 +195,7 @@ impl<'a> SlotMods<'a> {
                 ModValue::Number(value) => Some(value),
                 _ => None,
             })
-            .sum()
+            .fold(0.0, |sum, value| sum + value)
     }
 
     fn base(&self, name: &str) -> f64 {
@@ -250,10 +252,9 @@ fn weapon(
     } else {
         quality
     };
-    let mut damage = [None; 5];
-    for ((slot_damage, kind), (min, max)) in
-        damage.iter_mut().zip(DamageType::ALL).zip(base.damage())
-    {
+    let mut damage = [WeaponDamage::default(); 5];
+    let mut elemental_dps: Option<f64> = None;
+    for ((hit, kind), (min, max)) in damage.iter_mut().zip(DamageType::ALL).zip(base.damage()) {
         let type_name = kind.name();
         let scaled = |value: f64| match kind {
             DamageType::Physical => round(
@@ -270,16 +271,16 @@ fn weapon(
         let max = scaled(max.unwrap_or(0.0) + slot.base(&format!("{type_name}Max")));
         if min > 0.0 && max > 0.0 {
             let dps = (min + max) / 2.0 * attack_rate;
-            *slot_damage = Some(WeaponDamage { min, max, dps });
+            *hit = WeaponDamage {
+                min: Some(min),
+                max: Some(max),
+                dps: Some(dps),
+            };
+            if kind.is_elemental() {
+                elemental_dps = Some(elemental_dps.unwrap_or(0.0) + dps);
+            }
         }
     }
-    let elemental: Vec<f64> = DamageType::ALL
-        .iter()
-        .zip(&damage)
-        .filter(|(kind, _)| kind.is_elemental())
-        .filter_map(|(_, hit)| hit.map(|hit| hit.dps))
-        .collect();
-    let elemental_dps = (!elemental.is_empty()).then(|| elemental.iter().sum());
     let crit_inc = slot.inc("CritChance")
         + lua::floor(quality / 4.0 * slot.inc("AlternateQualityLocalCritChancePer4Quality"));
     let crit_chance = round_to(
@@ -289,21 +290,25 @@ fn weapon(
     let mut data = WeaponData {
         kind: kind.into(),
         name: name.into(),
-        attack_speed_inc,
-        attack_rate,
-        range_bonus,
-        range: base.range + range_bonus,
-        reload,
+        attack_speed_inc: Some(attack_speed_inc),
+        attack_rate: Some(attack_rate),
+        range_bonus: Some(range_bonus),
+        range: Some(base.range + range_bonus),
+        reload_speed_inc: reload.map(|(inc, _)| inc),
+        reload_time: reload.map(|(_, time)| time),
         damage,
         elemental_dps,
-        crit_chance,
+        crit_chance: Some(crit_chance),
         total_dps: 0.0,
         extra: BTreeMap::new(),
     };
     for (key, value) in slot.list("WeaponData") {
         data.set(&key, value);
     }
-    data.total_dps = data.damage.iter().flatten().map(|hit| hit.dps).sum();
+    data.total_dps = data
+        .damage
+        .iter()
+        .fold(0.0, |total, hit| total + hit.dps.unwrap_or(0.0));
     data
 }
 
@@ -336,71 +341,118 @@ fn armour(slot: &SlotMods<'_>, base: &ArmourBase, quality: f64) -> ArmourData {
         lua::floor((block + slot.base("BlockChance")) * (1.0 + slot.inc("BlockChance") / 100.0))
     });
     ArmourData {
-        armour_base: of(base.armour),
-        armour: round(scaled(
+        armour_base: Some(of(base.armour)),
+        armour: Some(round(scaled(
             slot.base("Armour") + of(base.armour) + armour_evasion + armour_es,
             armour_inc,
-        )),
-        evasion_base: of(base.evasion),
-        evasion: round(scaled(
+        ))),
+        evasion_base: Some(of(base.evasion)),
+        evasion: Some(round(scaled(
             slot.base("Evasion") + of(base.evasion) + armour_evasion + evasion_es,
             evasion_inc,
-        )),
-        energy_shield_base: of(base.energy_shield),
-        energy_shield: round(scaled(
+        ))),
+        energy_shield_base: Some(of(base.energy_shield)),
+        energy_shield: Some(round(scaled(
             slot.base("EnergyShield") + of(base.energy_shield) + evasion_es + armour_es,
             es_inc,
-        )),
-        ward_base: of(base.ward),
-        ward: round(scaled(slot.base("Ward") + of(base.ward), ward_inc)),
-        evasion_per_level: scaled(slot.base("EvasionPerLevel"), evasion_inc),
-        energy_shield_per_level: scaled(slot.base("EnergyShieldPerLevel"), es_inc),
-        ward_per_level: scaled(slot.base("WardPerLevel"), ward_inc),
+        ))),
+        ward_base: Some(of(base.ward)),
+        ward: Some(round(scaled(slot.base("Ward") + of(base.ward), ward_inc))),
+        evasion_per_level: Some(scaled(slot.base("EvasionPerLevel"), evasion_inc)),
+        energy_shield_per_level: Some(scaled(slot.base("EnergyShieldPerLevel"), es_inc)),
+        ward_per_level: Some(scaled(slot.base("WardPerLevel"), ward_inc)),
         block_chance,
         extra: BTreeMap::new(),
     }
 }
 
+/// Sets a typed stat to a `WeaponData` or `ArmourData` mod's value: a number sets it, no value
+/// clears it, and a value of another kind, which no mod gives a stat, leaves it as it is.
+fn set_stat(stat: &mut Option<f64>, value: Option<&ModValue>) {
+    match value {
+        None => *stat = None,
+        Some(ModValue::Number(number)) => *stat = Some(*number),
+        Some(_) => {}
+    }
+}
+
+/// Sets `key` in `extra` to `value`, or removes it when there is none.
+fn set_extra(extra: &mut BTreeMap<Box<str>, ModValue>, key: &str, value: Option<ModValue>) {
+    match value {
+        Some(value) => {
+            extra.insert(key.into(), value);
+        }
+        None => {
+            extra.remove(key);
+        }
+    }
+}
+
 impl WeaponData {
-    /// Sets `key` to `value`, as a `WeaponData` mod does: a damage type's `Min`, `Max` or `DPS`
-    /// without a value takes that type's damage away, and any other key is kept by name.
+    /// The typed stat PoB's key `key` names, if any.
+    fn stat(&mut self, key: &str) -> Option<&mut Option<f64>> {
+        let stat = match key {
+            "AttackSpeedInc" => &mut self.attack_speed_inc,
+            "AttackRate" => &mut self.attack_rate,
+            "rangeBonus" => &mut self.range_bonus,
+            "range" => &mut self.range,
+            "ReloadSpeedInc" => &mut self.reload_speed_inc,
+            "ReloadTime" => &mut self.reload_time,
+            "ElementalDPS" => &mut self.elemental_dps,
+            "CritChance" => &mut self.crit_chance,
+            _ => {
+                let (hit, part) =
+                    DamageType::ALL
+                        .iter()
+                        .zip(&mut self.damage)
+                        .find_map(|(kind, hit)| {
+                            key.strip_prefix(kind.name()).map(|part| (hit, part))
+                        })?;
+                match part {
+                    "Min" => &mut hit.min,
+                    "Max" => &mut hit.max,
+                    "DPS" => &mut hit.dps,
+                    _ => return None,
+                }
+            }
+        };
+        Some(stat)
+    }
+
+    /// Sets `key` to `value`, as a `WeaponData` mod does: a typed stat takes it, any other key
+    /// is kept by name, and no value clears just that key. `TotalDPS` is summed afterwards and
+    /// the type and name are the base's and the item's.
     fn set(&mut self, key: &str, value: Option<ModValue>) {
-        let damage = DamageType::ALL
-            .iter()
-            .zip(&mut self.damage)
-            .find(|(kind, _)| {
-                ["Min", "Max", "DPS"]
-                    .iter()
-                    .any(|part| key.strip_prefix(kind.name()) == Some(*part))
-            });
-        match (damage, value) {
-            (Some((_, hit)), None) => *hit = None,
-            (_, Some(value)) => {
-                self.extra.insert(key.into(), value);
-            }
-            (None, None) => {
-                self.extra.remove(key);
-            }
+        if matches!(key, "TotalDPS" | "type" | "name") {
+            return;
+        }
+        match self.stat(key) {
+            Some(stat) => set_stat(stat, value.as_ref()),
+            None => set_extra(&mut self.extra, key, value),
         }
     }
 }
 
 impl ArmourData {
-    /// Sets the defence `key` names to a number `value`, as an `ArmourData` mod does; `false`
-    /// when `key` names no defence or `value` is no number.
-    fn set(&mut self, key: &str, value: &ModValue) -> bool {
-        let ModValue::Number(value) = value else {
-            return false;
-        };
-        let field = match key {
+    /// Sets `key` to `value`, as an `ArmourData` mod does: a defence takes it, any other key is
+    /// kept by name, and no value clears just that key.
+    fn set(&mut self, key: &str, value: Option<ModValue>) {
+        let stat = match key {
+            "ArmourBase" => &mut self.armour_base,
             "Armour" => &mut self.armour,
+            "EvasionBase" => &mut self.evasion_base,
             "Evasion" => &mut self.evasion,
+            "EnergyShieldBase" => &mut self.energy_shield_base,
             "EnergyShield" => &mut self.energy_shield,
+            "WardBase" => &mut self.ward_base,
             "Ward" => &mut self.ward,
-            _ => return false,
+            "EvasionPerLevel" => &mut self.evasion_per_level,
+            "EnergyShieldPerLevel" => &mut self.energy_shield_per_level,
+            "WardPerLevel" => &mut self.ward_per_level,
+            "BlockChance" => &mut self.block_chance,
+            _ => return set_extra(&mut self.extra, key, value),
         };
-        *field = *value;
-        true
+        set_stat(stat, value.as_ref());
     }
 }
 
@@ -434,11 +486,9 @@ pub(crate) fn local_data(
         if NO_ENERGY_SHIELD.contains(&name) {
             values.insert("EnergyShield".into(), Some(ModValue::Number(0.0)));
         }
-        data.extra = values
-            .into_iter()
-            .filter_map(|(key, value)| value.map(|value| (key, value)))
-            .filter(|(key, value)| !data.set(key, value))
-            .collect();
+        for (key, value) in values {
+            data.set(&key, value);
+        }
         data
     });
     (None, armour)

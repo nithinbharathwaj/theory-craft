@@ -359,10 +359,14 @@ fn compare(record: &Record, ours: Option<&Item>, score: &mut Score) -> Option<St
     first
 }
 
-/// JSON equality with numbers compared by value, so `20` equals `20.0`.
+/// JSON equality with numbers compared by value, so `20` equals `20.0`, and zeros by sign too,
+/// so `-0.0` differs from `0`.
 fn same(a: &Value, b: &Value) -> bool {
     match (a, b) {
-        (Value::Number(a), Value::Number(b)) => a.as_f64() == b.as_f64(),
+        (Value::Number(a), Value::Number(b)) => match (a.as_f64(), b.as_f64()) {
+            (Some(a), Some(b)) => a.total_cmp(&b).is_eq(),
+            _ => false,
+        },
         (Value::Array(a), Value::Array(b)) => {
             a.len() == b.len() && a.iter().zip(b).all(|(a, b)| same(a, b))
         }
@@ -468,44 +472,48 @@ fn value_json(value: &ModValue) -> Value {
     }
 }
 
-/// Our weapon data in the shape of PoB's `weaponData[1]`.
+/// Our weapon data in the shape of PoB's `weaponData[1]`: its other keys, then its typed stats
+/// over them.
 fn weapon_json(w: &WeaponData) -> Value {
-    let mut map = Map::new();
-    let mut put = |key: &str, value: Value| {
-        map.insert(key.to_owned(), value);
-    };
-    put("type", json!(&*w.kind));
-    put("name", json!(&*w.name));
-    put("AttackSpeedInc", json!(w.attack_speed_inc));
-    put("AttackRate", json!(w.attack_rate));
-    put("rangeBonus", json!(w.range_bonus));
-    put("range", json!(w.range));
-    put("CritChance", json!(w.crit_chance));
-    put("TotalDPS", json!(w.total_dps));
-    if let Some((inc, time)) = w.reload {
-        put("ReloadSpeedInc", json!(inc));
-        put("ReloadTime", json!(time));
-    }
-    for (kind, hit) in DamageType::ALL.iter().zip(&w.damage) {
-        if let Some(hit) = hit {
-            let name = kind.name();
-            put(&format!("{name}Min"), json!(hit.min));
-            put(&format!("{name}Max"), json!(hit.max));
-            put(&format!("{name}DPS"), json!(hit.dps));
+    let mut map: Map<String, Value> = w
+        .extra
+        .iter()
+        .map(|(key, value)| (key.to_string(), value_json(value)))
+        .collect();
+    let mut put = |key: &str, value: Option<f64>| {
+        map.remove(key);
+        if let Some(value) = value {
+            map.insert(key.to_owned(), json!(value));
         }
+    };
+    put("AttackSpeedInc", w.attack_speed_inc);
+    put("AttackRate", w.attack_rate);
+    put("rangeBonus", w.range_bonus);
+    put("range", w.range);
+    put("ReloadSpeedInc", w.reload_speed_inc);
+    put("ReloadTime", w.reload_time);
+    put("CritChance", w.crit_chance);
+    put("ElementalDPS", w.elemental_dps);
+    put("TotalDPS", Some(w.total_dps));
+    for (kind, hit) in DamageType::ALL.iter().zip(&w.damage) {
+        let name = kind.name();
+        put(&format!("{name}Min"), hit.min);
+        put(&format!("{name}Max"), hit.max);
+        put(&format!("{name}DPS"), hit.dps);
     }
-    if let Some(dps) = w.elemental_dps {
-        put("ElementalDPS", json!(dps));
-    }
-    for (key, value) in &w.extra {
-        put(key, value_json(value));
-    }
+    map.insert("type".to_owned(), json!(&*w.kind));
+    map.insert("name".to_owned(), json!(&*w.name));
     Value::Object(map)
 }
 
-/// Our armour data in the shape of PoB's `armourData`.
+/// Our armour data in the shape of PoB's `armourData`: its other keys, then its typed defences
+/// over them.
 fn armour_json(a: &ArmourData) -> Value {
-    let mut map = Map::new();
+    let mut map: Map<String, Value> = a
+        .extra
+        .iter()
+        .map(|(key, value)| (key.to_string(), value_json(value)))
+        .collect();
     let fields = [
         ("Armour", a.armour),
         ("ArmourBase", a.armour_base),
@@ -518,15 +526,13 @@ fn armour_json(a: &ArmourData) -> Value {
         ("Ward", a.ward),
         ("WardBase", a.ward_base),
         ("WardPerLevel", a.ward_per_level),
+        ("BlockChance", a.block_chance),
     ];
     for (key, value) in fields {
-        map.insert(key.to_owned(), json!(value));
-    }
-    if let Some(block) = a.block_chance {
-        map.insert("BlockChance".to_owned(), json!(block));
-    }
-    for (key, value) in &a.extra {
-        map.insert(key.to_string(), value_json(value));
+        map.remove(key);
+        if let Some(value) = value {
+            map.insert(key.to_owned(), json!(value));
+        }
     }
     Value::Object(map)
 }
@@ -805,6 +811,8 @@ mod tests {
         assert!(same(&json!({"a": [1, 2.0]}), &json!({"a": [1.0, 2]})));
         assert!(!same(&json!({"a": 1}), &json!({"a": 1, "b": 2})));
         assert!(!same(&json!("1"), &json!(1)));
+        assert!(!same(&json!(-0.0), &json!(0)));
+        assert!(same(&json!(-0.0), &json!(-0.0)));
     }
 
     #[test]
