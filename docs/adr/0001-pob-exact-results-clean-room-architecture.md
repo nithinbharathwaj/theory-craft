@@ -265,6 +265,8 @@ front. One is introduced by design note when the third family needs the same reg
   - explicitly approved finite exceptions, each with a measured ULP bound;
   - non-finite classification.
 - Where LuaJIT differs from libm, `pob_math` implements LuaJIT's behaviour.
+- `sin`, `cos` and `atan2` use the `libm` crate, whose ports are musl's: PoB's oracle runs on
+  Alpine (musl), and glibc differs by 1 ulp on some tree angles.
 
 ### 10. Determinism and scope
 

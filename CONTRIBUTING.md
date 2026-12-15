@@ -104,6 +104,14 @@ cargo xtask crosscheck run --kind l0-numerics --target wasm32   # needs Node, an
 cargo xtask crosscheck run --kind l0-helpers --target wasm32
 ```
 
+When touching the tree geometry (`crates/data/src/geometry.rs`, `crates/wasm/src/geometry.rs`) or
+`harness/lua/gen_geometry.lua`, regenerate the connector oracle in `tests/crosscheck/golden/geometry/`
+and its manifest:
+
+```sh
+cargo xtask harness run gen_geometry && cargo xtask geometry install && cargo xtask crosscheck manifest
+```
+
 When touching `crates/moddb`, `tc_core::calc` or the L0 ModDB runner, also replay the L0 ModDB
 corpus (every record must pass):
 
