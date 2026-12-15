@@ -53,6 +53,8 @@ pub(crate) enum Field {
     SkillTypeUpper(Source),
     /// `k / x`, coercing a string as Lua's arithmetic does.
     Over(f64, Source),
+    /// `x / k`, coercing a string as Lua's arithmetic does.
+    Div(Source, f64),
     /// The list `{ a, b, … }` of fields; the model cannot hold a `nil` element.
     List(&'static [Field]),
 }
@@ -117,18 +119,8 @@ impl Field {
                 };
                 return skill_type(&name, tables);
             }
-            Self::Over(dividend, source) => {
-                let divisor = match source.arg(args) {
-                    Arg::Number(number) => Some(number),
-                    Arg::Text(text) => tonumber(Scalar::String(text)),
-                    Arg::Nil => None,
-                };
-                let quotient = dividend / divisor.ok_or(HandlerError::Lua)?;
-                if !quotient.is_finite() {
-                    return Err(HandlerError::Unrepresentable);
-                }
-                CanonValue::Number(quotient)
-            }
+            Self::Over(dividend, source) => finite(dividend / arithmetic(source.arg(args))?)?,
+            Self::Div(source, divisor) => finite(arithmetic(source.arg(args))? / divisor)?,
             Self::List(fields) => CanonValue::Array(
                 (fields.iter())
                     .map(|field| {
@@ -139,6 +131,26 @@ impl Field {
                     .collect::<Result<_, _>>()?,
             ),
         }))
+    }
+}
+
+/// `x` as an operand of Lua's arithmetic: a string coerces to its number; `nil` or any other
+/// string raises.
+fn arithmetic(arg: Arg<'_>) -> Result<f64, HandlerError> {
+    match arg {
+        Arg::Number(number) => Some(number),
+        Arg::Text(text) => tonumber(Scalar::String(text)),
+        Arg::Nil => None,
+    }
+    .ok_or(HandlerError::Lua)
+}
+
+/// A computed number; the model holds no infinity or NaN.
+fn finite(number: f64) -> Result<CanonValue, HandlerError> {
+    if number.is_finite() {
+        Ok(CanonValue::Number(number))
+    } else {
+        Err(HandlerError::Unrepresentable)
     }
 }
 
@@ -235,8 +247,8 @@ mod tests {
     use tc_data::ParserTables;
 
     use super::Field::{
-        Arg as Param, Bool, List, Num, Over, SkillType, SkillTypeUpper, Str, Strs, Times, ToNumber,
-        Upper,
+        Arg as Param, Bool, Div, List, Num, Over, SkillType, SkillTypeUpper, Str, Strs, Times,
+        ToNumber, Upper,
     };
     use super::Source::{Cap, First};
     use super::*;
@@ -316,6 +328,25 @@ mod tests {
         assert!(matches!(over(Arg::Nil), Err(HandlerError::Lua)));
         assert!(matches!(
             over(Arg::Number(0.0)),
+            Err(HandlerError::Unrepresentable)
+        ));
+    }
+
+    #[test]
+    fn div_divides_the_parameter_by_its_literal_as_lua_does() {
+        let div = |first| value(Div(First, 100.0), first);
+        assert_eq!(
+            div(Arg::Number(15.0)).unwrap(),
+            Some(CanonValue::Number(0.15))
+        );
+        assert_eq!(
+            div(Arg::Text(b"2.5")).unwrap(),
+            Some(CanonValue::Number(0.025))
+        );
+        assert!(matches!(div(Arg::Text(b"far")), Err(HandlerError::Lua)));
+        assert!(matches!(div(Arg::Nil), Err(HandlerError::Lua)));
+        assert!(matches!(
+            div(Arg::Number(f64::INFINITY)),
             Err(HandlerError::Unrepresentable)
         ));
     }
