@@ -128,6 +128,39 @@ pub(crate) fn parse(
     limits: &Limits,
     budget: &mut RequestBudget,
 ) -> Result<Item, ItemError> {
+    parse_on(
+        &Input {
+            text,
+            data,
+            mods,
+            limits,
+        },
+        None,
+        budget,
+    )
+}
+
+/// What an item is read from.
+struct Input<'k, 'c> {
+    text: &'k str,
+    data: &'k ItemData<'c>,
+    mods: &'k dyn ModSource,
+    limits: &'k Limits,
+}
+
+/// Reads `input`'s item, on the base of id `forced_base` when it names one of the same-named
+/// bases the item's base line finds (PoB's `forcedBaseId`).
+fn parse_on(
+    input: &Input<'_, '_>,
+    forced_base: Option<&str>,
+    budget: &mut RequestBudget,
+) -> Result<Item, ItemError> {
+    let Input {
+        text,
+        data,
+        mods,
+        limits,
+    } = *input;
     if text.len() > limits.max_text_bytes {
         return Err(ItemError::TooLarge {
             max: limits.max_text_bytes,
@@ -157,10 +190,11 @@ pub(crate) fn parse(
         source: mods,
     };
     let mut reader = Reader::new(data, rolls, &lines);
+    reader.saved_base_id = forced_base.map(str::to_owned);
     reader.header();
     reader.read_selections(budget)?;
     reader.read_body(budget)?;
-    reader.finish(budget)
+    reader.finish(input, budget)
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -179,6 +213,17 @@ enum Stage {
     FindExplicit,
     Explicit,
     Done,
+}
+
+/// The weapon stats a pasted item's spec lines report, PoB's `reportedWeaponStats`.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+struct ReportedWeapon {
+    /// `Attacks per Second`.
+    attack_rate: Option<f64>,
+    /// `Critical Hit Chance`.
+    crit_chance: Option<f64>,
+    /// `Physical Damage`: the lowest and highest hits.
+    physical: Option<(f64, f64)>,
 }
 
 /// What a spec line did.
@@ -248,6 +293,8 @@ struct Reader<'k, 'c> {
     level_requirement: Option<f64>,
     imported_level: Option<f64>,
     attribute_requirements: BTreeMap<String, f64>,
+    /// The weapon stats a pasted item reports, which tell same-named weapon bases apart.
+    reported_weapon: ReportedWeapon,
     /// The name the base search inside the name last ran on, and what it found.
     name_match: Option<(String, Option<lines::NameMatch>)>,
     /// The last advanced copy affix header's markers, put before each line after it.
@@ -325,6 +372,7 @@ impl<'k, 'c> Reader<'k, 'c> {
             level_requirement: None,
             imported_level: None,
             attribute_requirements: BTreeMap::new(),
+            reported_weapon: ReportedWeapon::default(),
             name_match: None,
             line_prefix: String::new(),
             line_postfix: "",

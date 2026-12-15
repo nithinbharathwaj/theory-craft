@@ -1034,9 +1034,8 @@ are at the pin and are informative; the authority is `meta/parser_sections.toml`
 - **Renamed bases**: done in M2-29. The data dump lists each base's pre-1.0 names
   (`data.renamedBases`, such as `Slayer Armour` for `Overclad Armour`) as `renamedFrom`, and an
   old name finds the bases of the new one.
-- **Weapon-stat tie-break.** Among same-named weapon bases that tie, PoB compares a pasted item's
-  weapon stats with a copy parsed on each base, local mods applied. M2-29 computes the weapon
-  data this needs; the comparison itself is not done.
+- **Weapon-stat tie-break**: done in M2-29. Among same-named weapon bases that tie, a pasted
+  item's reported weapon stats are compared with a copy read on each base, local mods applied.
 - **Rune effects in local data**: done in M2-29. Each rune line holds its effect modifier
   (`ApplySocketedRuneDisplayScalars`), and its mods count once more at that scale
   (`ScaleAddMod`) in the weapon and armour data; bonded lines' mods are not the item's own. When

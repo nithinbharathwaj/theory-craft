@@ -1,18 +1,18 @@
 //! Settling the item once every line is read.
 //!
-//! Behaviour reference: Classes/Item.lua ItemClass:ParseRaw, ResolveBaseCandidate,
-//! NormaliseQuality @ 868135ae
+//! Behaviour reference: Classes/Item.lua ItemClass:ParseRaw, ResolveBaseCandidate (lines
+//! 1922-1976), NormaliseQuality @ 868135ae
 
 use std::collections::BTreeSet;
 
 use tc_core::RequestBudget;
 use tc_data::ItemBase;
 
-use super::Reader;
 use super::grammar::without_braces;
+use super::{Input, Reader, ReportedWeapon, parse_on};
 use crate::ItemError;
 use crate::catalog::without_parenthesis;
-use crate::local::{augment_effects, local_data};
+use crate::local::{WeaponData, augment_effects, local_data};
 use crate::model::{Affix, Item, ItemDiagnostic, LineFlag, ModLine, Rarity, Section};
 use crate::order::sort_explicit;
 
@@ -54,11 +54,22 @@ impl<'c> Reader<'_, 'c> {
 
     /// Settles the selections, base, name, sockets, affixes and quality once every line is
     /// read, and parses the selected lines at their ranges.
-    pub(super) fn finish(mut self, budget: &mut RequestBudget) -> Result<Item, ItemError> {
+    pub(super) fn finish(
+        mut self,
+        input: &Input<'_, '_>,
+        budget: &mut RequestBudget,
+    ) -> Result<Item, ItemError> {
         self.settle_variants();
         let crafted = self.state.crafted;
         if self.candidates.is_some() {
-            self.base = self.resolve_base().or(self.base);
+            let best = self.resolve_base();
+            if best.len() > 1
+                && best.first().is_some_and(|base| base.weapon.is_some())
+                && self.reported_weapon != ReportedWeapon::default()
+            {
+                return self.break_weapon_tie(&best, input, budget);
+            }
+            self.base = best.first().copied().or(self.base);
         }
         let (Some(base), Some(base_name)) = (self.base, self.base_name.take()) else {
             return Err(ItemError::NoBase);
@@ -130,16 +141,18 @@ impl<'c> Reader<'_, 'c> {
         })
     }
 
-    /// The base among same-named candidates that the saved id names, else the one that best
-    /// fits the implicits and requirements.
-    fn resolve_base(&self) -> Option<&'c ItemBase> {
-        let candidates = self.candidates?;
+    /// The base among same-named candidates that the saved id names, else those that best fit
+    /// the implicits and requirements, in candidate order.
+    fn resolve_base(&self) -> Vec<&'c ItemBase> {
+        let Some(candidates) = self.candidates else {
+            return Vec::new();
+        };
         let saved = self.saved_base_id.as_deref().or_else(|| {
             let selected = self.variants.selected_base?;
             self.base_type_ids.get(&selected).map(String::as_str)
         });
         if let Some(found) = candidates.iter().find(|base| Some(&*base.id) == saved) {
-            return Some(found);
+            return vec![found];
         }
         let implicits: BTreeSet<String> = self
             .lines_read
@@ -148,14 +161,39 @@ impl<'c> Reader<'_, 'c> {
             .map(|line| implicit_key(&line.text))
             .collect();
         let level = self.level_requirement.or(self.imported_level);
-        let mut best: Option<(i64, &'c ItemBase)> = None;
+        let mut best: Option<i64> = None;
+        let mut tied = Vec::new();
         for &base in candidates {
             let score = self.base_score(base, &implicits, level);
-            if best.is_none_or(|(top, _)| score > top) {
-                best = Some((score, base));
+            if best.is_none_or(|top| score > top) {
+                best = Some(score);
+                tied.clear();
+            }
+            if best == Some(score) {
+                tied.push(base);
             }
         }
-        best.map(|(_, base)| base)
+        tied
+    }
+
+    /// The item as read on whichever of the tied weapon bases `tied` gives the weapon stats
+    /// nearest those the text reports: each a copy of the item read on that base, the first of
+    /// the best taken.
+    fn break_weapon_tie(
+        &self,
+        tied: &[&ItemBase],
+        input: &Input<'_, '_>,
+        budget: &mut RequestBudget,
+    ) -> Result<Item, ItemError> {
+        let mut best: Option<(i64, Item)> = None;
+        for base in tied {
+            let copy = parse_on(input, Some(&base.id), budget)?;
+            let score = self.reported_weapon.score(copy.weapon.as_ref());
+            if best.as_ref().is_none_or(|(top, _)| score > *top) {
+                best = Some((score, copy));
+            }
+        }
+        best.map(|(_, item)| item).ok_or(ItemError::NoBase)
     }
 
     #[expect(
@@ -248,6 +286,31 @@ impl<'c> Reader<'_, 'c> {
                 }
             }
         }
+    }
+}
+
+impl ReportedWeapon {
+    /// One point for each reported stat `weapon` has within 0.01, one off for each other; a
+    /// stat the weapon lacks is 0.
+    fn score(self, weapon: Option<&WeaponData>) -> i64 {
+        let physical = weapon.and_then(|w| w.damage.first());
+        let stats = [
+            (self.attack_rate, weapon.and_then(|w| w.attack_rate)),
+            (self.crit_chance, weapon.and_then(|w| w.crit_chance)),
+            (
+                self.physical.map(|(min, _)| min),
+                physical.and_then(|d| d.min),
+            ),
+            (
+                self.physical.map(|(_, max)| max),
+                physical.and_then(|d| d.max),
+            ),
+        ];
+        stats
+            .into_iter()
+            .filter_map(|(reported, got)| reported.map(|value| (value, got.unwrap_or(0.0))))
+            .map(|(value, got)| if (got - value).abs() < 0.01 { 1 } else { -1 })
+            .sum()
     }
 }
 

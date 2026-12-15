@@ -71,6 +71,9 @@ impl<'k, 'c> Reader<'k, 'c> {
             "Crafted" => self.state.crafted = true,
             "Prefix" => self.prefixes.push(affix(value)),
             "Suffix" => self.suffixes.push(affix(value)),
+            "Attacks per Second" => self.reported_weapon.attack_rate = number(),
+            "Critical Hit Chance" => self.reported_weapon.crit_chance = number(),
+            "Physical Damage" => self.reported_weapon.physical = damage_range(value),
             "Implicits" => {
                 self.implicit_count = number().unwrap_or(0.0);
                 self.stage = Stage::Explicit;
@@ -130,6 +133,19 @@ fn catalyst_kind(name: &str) -> Option<&str> {
             .strip_suffix(" Modifiers")
             .filter(|kind| !kind.is_empty())
     })
+}
+
+/// The `^(%d+)%-(%d+)` of a `Physical Damage` value: its lowest and highest hits.
+fn damage_range(value: &str) -> Option<(f64, f64)> {
+    fn digits(text: &str) -> Option<(&str, &str)> {
+        let len = text
+            .find(|c: char| !c.is_ascii_digit())
+            .unwrap_or(text.len());
+        (len > 0).then(|| text.split_at(len))
+    }
+    let (min, rest) = digits(value)?;
+    let (max, _) = digits(rest.strip_prefix('-')?)?;
+    Some((min.parse().ok()?, max.parse().ok()?))
 }
 
 /// `^(%d+)=` holds for a `Base Type Id` value.

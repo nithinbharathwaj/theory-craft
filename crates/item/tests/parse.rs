@@ -16,6 +16,8 @@ const BASES: &str = r#"[
 {"id":"Hat1","name":"Iron Hat","req":{"level":5},"type":"Helmet","armour":{},"quality":20},
 {"id":"Hat2","name":"Iron Hat","req":{"level":40},"type":"Helmet","armour":{},"quality":20,"implicitLines":["+(10-15) to Strength"]},
 {"id":"Club1","name":"Wooden Club","req":{},"type":"One Hand Mace","weapon":{"AttackRateBase":1.45,"CritChanceBase":5,"PhysicalMax":10,"PhysicalMin":6,"Range":13},"quality":20},
+{"id":"Spiked1","name":"Spiked Club","req":{},"type":"One Hand Mace","weapon":{"AttackRateBase":1.45,"CritChanceBase":5,"PhysicalMax":10,"PhysicalMin":6,"Range":13}},
+{"id":"Spiked2","name":"Spiked Club","req":{},"type":"One Hand Mace","weapon":{"AttackRateBase":1.45,"CritChanceBase":5,"PhysicalMax":14,"PhysicalMin":8,"Range":13}},
 {"id":"Belt1","name":"Fine Belt","req":{},"type":"Belt"},
 {"id":"Coat1","name":"Pathfinder Coat","req":{},"type":"Body Armour","armour":{},"quality":20},
 {"id":"Coat2","name":"Runeforged Pathfinder Coat","req":{},"type":"Body Armour","armour":{},"quality":20},
@@ -194,6 +196,22 @@ fn same_named_bases_resolve_by_saved_id_then_by_implicits() {
     assert_eq!(&*scored.base, "Hat2");
     let plain = parse("Rarity: RARE\nDoom Cap\nIron Hat\nImplicits: 0\n+5 to Life").unwrap();
     assert_eq!(&*plain.base, "Hat1");
+}
+
+#[test]
+fn tied_weapon_bases_resolve_by_the_weapon_stats_reported() {
+    let base = |stats: &str| {
+        let text = format!("Rarity: Normal\nSpiked Club\n--------\n{stats}");
+        parse(&text).unwrap().base
+    };
+    assert_eq!(&*base("Physical Damage: 8-14 (augmented)"), "Spiked2");
+    assert_eq!(&*base("Physical Damage: 6-10"), "Spiked1");
+    assert_eq!(
+        &*base("Attacks per Second: 9.99"),
+        "Spiked1",
+        "a tie takes the first"
+    );
+    assert_eq!(&*base("Critical Hit Chance: 5.00%"), "Spiked1");
 }
 
 #[test]
