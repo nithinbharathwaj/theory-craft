@@ -111,21 +111,16 @@ mod tests {
     }
 
     /// Reserves more bytes than any budget holds.
-    fn greedy(cx: &mut HandlerCx<'_>) -> Result<(), HandlerError> {
-        Ok(cx.budget.reserve_bytes(usize::MAX)?)
+    fn greedy(cx: &mut HandlerCx<'_>) -> HandlerError {
+        cx.budget.reserve_bytes(usize::MAX).unwrap_err().into()
     }
 
     fn greedy_special(_: &Args<'_>, cx: &mut HandlerCx<'_>) -> Result<ParseResult, HandlerError> {
-        greedy(cx)?;
-        Ok(ParseResult {
-            mods: None,
-            extra: None,
-        })
+        Err(greedy(cx))
     }
 
     fn greedy_tag(_: &Args<'_>, cx: &mut HandlerCx<'_>) -> Result<Option<Fragment>, HandlerError> {
-        greedy(cx)?;
-        Ok(None)
+        Err(greedy(cx))
     }
 
     #[test]
@@ -208,7 +203,7 @@ mod tests {
                     answered += 1;
                 }
             }
-            assert_eq!(answered, 3301);
+            assert_eq!(answered, 3306);
         }
     }
 }
