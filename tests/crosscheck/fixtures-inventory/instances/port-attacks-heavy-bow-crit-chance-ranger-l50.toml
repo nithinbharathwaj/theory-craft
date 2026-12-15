@@ -1,0 +1,15 @@
+# One main pass for Bow Shot, the main skill.
+schema = "instances.v1"
+fixture = "port-attacks-heavy-bow-crit-chance-ranger-l50"
+keys = [
+  "defence.entry|player|MeleeBowPlayer|-|main|1",
+  "defence.exit|player|MeleeBowPlayer|-|main|1",
+  "buildDefenceEstimations.entry|player|MeleeBowPlayer|-|main|1",
+  "buildDefenceEstimations.exit|player|MeleeBowPlayer|-|main|1",
+  "triggers.entry|player|MeleeBowPlayer|-|main|1",
+  "triggers.exit|player|MeleeBowPlayer|-|main|1",
+  "offence.entry|player|MeleeBowPlayer|-|main|1",
+  "offence.exit|player|MeleeBowPlayer|-|main|1",
+  "perform.exit|player|MeleeBowPlayer|-|main|1",
+  "perform.exit|enemy|MeleeBowPlayer|-|main|1",
+]
