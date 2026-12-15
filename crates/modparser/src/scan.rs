@@ -26,13 +26,6 @@ pub(crate) enum Captured {
 /// The entry `scan` chose and what it captured.
 #[derive(Debug)]
 pub(crate) struct Hit<'t, V> {
-    #[cfg_attr(
-        not(test),
-        expect(
-            dead_code,
-            reason = "the driver reports the chosen pattern and ties (design note 0007 §4.3)"
-        )
-    )]
     pub(crate) pattern: &'t str,
     pub(crate) value: &'t V,
     pub(crate) captures: Vec<Captured>,
@@ -131,21 +124,39 @@ pub(crate) fn select<'t, V>(
     }))
 }
 
-/// Whether some pattern of `table` matches `lowered` with at least one capture, as the
-/// `jewelFuncList` loop of `parseMod` tests `cap1`. Charges as [`select`] does.
-pub(crate) fn matches_with_capture<V>(
-    table: &CompiledTable<V>,
+/// The patterns of `table` that match `lowered` with at least one capture, as the
+/// `jewelFuncList` loop of `parseMod` tests `cap1`, each with its first five captures. It stops
+/// at the second: two already leave PoB's choice to `pairs()` order. Charges as [`select`] does.
+pub(crate) fn captured<'t, V>(
+    table: &'t CompiledTable<V>,
     lowered: &[u8],
     budget: &mut RequestBudget,
-) -> Result<bool, Error> {
+) -> Result<Vec<Hit<'t, V>>, Error> {
+    let mut hits = Vec::new();
     let candidates = table.candidates(lowered, budget)?;
-    for (pattern, _) in candidates.iter().filter_map(|index| table.entry(index)) {
+    for (pattern, value) in candidates.iter().filter_map(|index| table.entry(index)) {
         budget.charge_iter(Counter::Iterations, 1)?;
-        if find(table, pattern, lowered, budget)?.is_some_and(|found| !found.captures.is_empty()) {
-            return Ok(true);
+        let Some(found) = find(table, pattern, lowered, budget)? else {
+            continue;
+        };
+        if found.captures.is_empty() {
+            continue;
+        }
+        let captures = (found.captures.iter().take(SCAN_CAPTURES))
+            .map(|capture| copy_capture(capture, lowered, budget))
+            .collect::<Result<_, _>>()?;
+        hits.push(Hit {
+            pattern,
+            value,
+            captures,
+            span: found.range,
+            tied: false,
+        });
+        if hits.len() > 1 {
+            break;
         }
     }
-    Ok(false)
+    Ok(hits)
 }
 
 fn find<V>(
