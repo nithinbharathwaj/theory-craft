@@ -61,6 +61,27 @@
     "setup_mods": {
       "type": "boolean"
     },
+    "injected": {
+      "description": "the capture points an injected run enters and leaves at; required exactly when mode lists injected",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "entry",
+        "exit",
+        "pass"
+      ],
+      "properties": {
+        "entry": {
+          "$ref": "#/$defs/point"
+        },
+        "exit": {
+          "$ref": "#/$defs/point"
+        },
+        "pass": {
+          "$ref": "#/$defs/name"
+        }
+      }
+    },
     "level": {
       "enum": [
         "L0",
@@ -136,8 +157,41 @@
             "required": [
               "setup_mods"
             ]
+          },
+          {
+            "required": [
+              "injected"
+            ]
           }
         ]
+      }
+    }
+  ],
+  "allOf": [
+    {
+      "if": {
+        "required": [
+          "mode"
+        ],
+        "properties": {
+          "mode": {
+            "contains": {
+              "const": "injected"
+            }
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "injected"
+        ]
+      },
+      "else": {
+        "not": {
+          "required": [
+            "injected"
+          ]
+        }
       }
     }
   ],
@@ -153,6 +207,16 @@
       "items": {
         "$ref": "#/$defs/path"
       }
+    },
+    "point": {
+      "description": "a capture point of meta/capture_points.toml, as capture-points.v1 writes its id",
+      "type": "string",
+      "maxLength": 128,
+      "pattern": "^[A-Za-z]+\\.[A-Za-z_]+$"
+    },
+    "name": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*$"
     }
   }
 }
