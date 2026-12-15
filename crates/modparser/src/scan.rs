@@ -341,6 +341,19 @@ mod tests {
         assert_eq!(copied, 4);
     }
 
+    #[test]
+    fn scan_over_the_memory_limit_for_the_copied_captures_fails_and_keeps_the_line() {
+        let table = table(&["(%a+)"], Search::Pattern);
+        let fits = &mut RequestBudget::default();
+        scan(&table, &mut LineBuf::new("fire", fits).unwrap(), fits).unwrap();
+        let limit = fits.used(Counter::Memory) - 1;
+        let budget = &mut RequestBudget::new(BudgetLimits::default().with(Counter::Memory, limit));
+        let mut line = LineBuf::new("fire", budget).unwrap();
+        let error = scan(&table, &mut line, budget).unwrap_err();
+        assert!(matches!(error, Error::Budget(exceeded) if exceeded.counter == Counter::Memory));
+        assert_eq!(line.original(), b"fire");
+    }
+
     #[cfg(not(target_arch = "wasm32"))]
     mod properties {
         use std::cmp::Reverse;
