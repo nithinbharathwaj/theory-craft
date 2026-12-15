@@ -12,7 +12,7 @@ use std::time::{Duration, Instant};
 use anyhow::{Context, Result, anyhow, bail, ensure};
 
 use super::argv::{OWNER_LABEL, start_argv};
-use super::relay::{Limits, forward};
+use super::relay::{Channel, Limits, forward};
 use super::{owner_is_dead, printable};
 
 /// Host deadline for a batch run or selftest.
@@ -214,12 +214,19 @@ impl Container {
         Ok((status, output.context("container killed")?))
     }
 
-    /// Live: relays JSON lines between our stdin/stdout and the container (§11).
-    pub(crate) fn relay(&self, limits: Limits) -> Result<()> {
+    /// Live: starts the oracle and returns its channel (§11). Its stderr is copied to ours, and
+    /// past the cap the run is killed; the returned handle reports that.
+    pub(crate) fn open(&self, limits: Limits) -> Result<(Channel, JoinHandle<Result<()>>)> {
         let (input, output, stderr) = self.spawn(Stdio::piped())?;
         let errors = self.stderr(stderr, STDERR_CAP);
         let input = input.context("no stdin pipe")?;
-        let relayed = forward(io::stdin().lock(), input, output, &mut io::stdout(), limits);
+        Ok((Channel::new(input, output, limits), errors))
+    }
+
+    /// Live: relays JSON lines between our stdin/stdout and the container (§11).
+    pub(crate) fn relay(&self, limits: Limits) -> Result<()> {
+        let (channel, errors) = self.open(limits)?;
+        let relayed = forward(io::stdin().lock(), channel, &mut io::stdout());
         if let Err(err) = relayed {
             self.kill();
             return Err(err.context("live run failed; container killed"));
@@ -252,6 +259,19 @@ impl Container {
     fn kill(&self) {
         stop(&self.client);
         (self.remove)(&self.name);
+    }
+}
+
+#[cfg(test)]
+impl Container {
+    /// A container whose client is `sh -c <script>` and whose removal does nothing.
+    pub(crate) fn fake(script: &str) -> Self {
+        Self {
+            name: "fake".into(),
+            start: ["sh", "-c", script].map(str::to_owned).to_vec(),
+            client: Client::default(),
+            remove: |_| {},
+        }
     }
 }
 
@@ -347,20 +367,10 @@ fn copy_capped(mut src: impl Read, dst: &mut impl Write, cap: u64) -> io::Result
 mod tests {
     use super::*;
 
-    /// A container whose client is `sh -c <script>` and whose removal does nothing.
-    fn fake(script: &str) -> Container {
-        Container {
-            name: "fake".into(),
-            start: ["sh", "-c", script].map(str::to_owned).to_vec(),
-            client: Client::default(),
-            remove: |_| {},
-        }
-    }
-
     /// A batch run of `fake(script)` whose stdout is read with `read_capped`.
     fn run(script: &str, timeout: Duration, stdout: u64, stderr: u64) -> Result<Vec<u8>> {
         let read = move |src| read_capped(src, stdout);
-        let (status, stdout) = fake(script).run_to_end(timeout, stderr, read)?;
+        let (status, stdout) = Container::fake(script).run_to_end(timeout, stderr, read)?;
         assert!(status.success());
         Ok(stdout)
     }

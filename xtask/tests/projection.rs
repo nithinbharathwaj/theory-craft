@@ -7,7 +7,8 @@
 //! - forward projection: each fixture's `expect_collection` entries, in their declared order,
 //!   are built as typed values, projected, and compared with the golden path by path and index
 //!   by index; a planted index swap is detected. A fixture with no skill in Full DPS and no
-//!   `expect_collection` projects PoB's empty `SkillDPS` and `OffHand` tables. An entry's name,
+//!   `expect_collection` projects PoB's empty `SkillDPS`, and its empty `OffHand` table when the
+//!   default attack is the main skill. An entry's name,
 //!   count, trigger and source come from the fixture; its `dps`, and every hand stat, come from
 //!   the golden until the engine computes them (PLAN M1-15), so the test pins the shape, order
 //!   and identity of the output, not those values.
@@ -135,6 +136,11 @@ fn every_applicable_slice_key_is_a_declared_stat_of_the_type_pob_writes() {
     }
 }
 
+/// The tables that hold the source of each highest attribute requirement, and the identity
+/// fields golden.json writes into them (crosscheck.md §5.1).
+const REQUIREMENT_SOURCES: [&str; 3] = ["ReqStrItem", "ReqDexItem", "ReqIntItem"];
+const REQUIREMENT_FIELDS: [&str; 3] = ["source", "slot", "skill_id"];
+
 /// The fields of a `SkillDPS` entry, as the projection of an entry with every field set shows.
 fn skill_dps_fields() -> Vec<String> {
     let text = Some("x".to_owned());
@@ -174,6 +180,9 @@ fn every_table_prefix_pob_writes_is_declared_with_declared_paths_under_it() {
                         index.starts_with('#') && fields.iter().any(|f| f == field),
                         "{id}: {path}"
                     );
+                }
+                [source, field] if REQUIREMENT_SOURCES.contains(&source) => {
+                    assert!(REQUIREMENT_FIELDS.contains(&field), "{id}: {path}");
                 }
                 [hand, stat] => {
                     assert!(
@@ -257,9 +266,14 @@ fn expected(id: &str) -> Option<Expected> {
         });
         // Without Full DPS, PoB writes an empty `SkillDPS`. The main skill, the default attack,
         // fills only its main hand, unless the tree grants a skill, which PoB makes the main
-        // skill and whose hands the fixture does not declare.
+        // skill, or a skill is main; the fixture declares neither skill's hands.
         let granted = strings(fixture.get("mechanics")).contains(&"tree.granted_skills".to_owned());
-        let (hands, empty_hands) = if granted {
+        let main = skills.iter().any(|skill| {
+            skill
+                .get("main")
+                .is_some_and(|on| on.as_bool() == Some(true))
+        });
+        let (hands, empty_hands) = if granted || main {
             (Vec::new(), Vec::new())
         } else {
             (vec![Hand::MainHand], vec![Hand::OffHand])
