@@ -386,8 +386,8 @@ mod tests {
         );
     }
 
-    #[test]
-    fn stage_meta_refuses_capture_points_without_a_point() {
+    /// Stages `points` as capture points under the committed schema.
+    fn stage_capture_points(points: &str) -> Result<()> {
         let repo = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
         let root = TempDir::new().unwrap();
         let schema = root.path().join("tests/crosscheck/schema");
@@ -400,12 +400,27 @@ mod tests {
         )
         .unwrap();
         let staged = StagedInput::create(root.path()).unwrap();
+        let doc = format!("schema = \"capture-points.v1\"\n{points}\n");
+        fs::write(root.path().join(META_ROOT).join("c.toml"), doc).unwrap();
+        staged.stage_meta(root.path(), "c.toml", "capture-points.v1")
+    }
+
+    #[test]
+    fn stage_meta_refuses_capture_points_without_a_point() {
         for text in ["", "point = []"] {
-            let doc = format!("schema = \"capture-points.v1\"\n{text}\n");
-            fs::write(root.path().join(META_ROOT).join("c.toml"), doc).unwrap();
-            let staging = staged.stage_meta(root.path(), "c.toml", "capture-points.v1");
-            assert!(staging.is_err(), "{text:?}");
+            assert!(stage_capture_points(text).is_err(), "{text:?}");
         }
+    }
+
+    #[test]
+    fn stage_meta_takes_line_points_at_entry_with_a_hand_local() {
+        let line = format!(
+            "[[point]]\nid = \"offence.pass\"\nkind = \"line\"\nfile = \"Modules/CalcOffence.lua\"\n\
+             line = 2847\nfingerprint = \"{}\"\nlocals = [\"pass\"]\nstate = [\"output\"]",
+            "0".repeat(64)
+        );
+        stage_capture_points(&format!("{line}\nwhen = \"entry\"\nhand = \"pass\"")).unwrap();
+        assert!(stage_capture_points(&format!("{line}\nwhen = \"exit\"")).is_err());
     }
 
     #[test]
