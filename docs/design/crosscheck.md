@@ -1376,7 +1376,7 @@ Its known limits:
 | File | Line shape |
 |---|---|
 | `L0/luapat.jsonl` | `{"id":"…","pattern":"…","subject":"…","init":1,"plain":false,"result":{"start":1,"end":13,"caps":["20"]}}`. `plain` is the `find` argument parseMod passes for the pattern's list. `result` is `null` on no match, or `{"error":"<message>"}` with LuaJIT's exact message, location prefix removed (e.g. `"pattern too complex"`) |
-| `L1/parse.jsonl` | `{"id":"<sha1 of line>","line":"…","origin":["modcache","tree","unique","rare","itemmod","gem","fixture","forms"],"mods":[…]|null,"extra":"…"|null,"special_pattern":"…"|null,"form":"…"|null}` |
+| `L1/parse.jsonl` | `{"id":"<sha1 of line>","line":"…","origin":["modcache","tree","unique","rare","itemmod","gem","fixture","forms","bindings"],"mods":[…]|null,"extra":"…"|null,"special_pattern":"…"|null,"form":"…"|null}` |
 | `L1/synthetic.jsonl` | Same shape as `parse.jsonl` with `"origin":["synthetic"]`, plus `"case":"ambiguous|retry_order1|retry_order2|unmatched_suffix|no_match|tie_index|tie_end|tie_patlen|tie_full"` and `"candidates":[{"pattern":"…","start":1,"end":9}]` (§8.4) |
 | `L2/nodes.jsonl` | `{"id":"node:12345","stats":["…"],"mods":[…],"unparsed":["…"]}`; an option of a switchable, attribute or multiple-choice variant node is its own record, `node:12345/<option key>` |
 | `L3/items.jsonl` | `{"id":"unique:The Anvil#v3","raw":"…","parsed":{…},"lines":[{"line":"…","range":0.5,"mods":[…],"extra":null}],"armourData":{…},"weaponData":{…}}` |
@@ -1400,8 +1400,16 @@ array of canonical mods (§3.3), `[]` for an empty list, and `null` stands for P
   group of that file names the form its lines must end in or the wrapper every mod must be, and
   the generator fails when a line misses it; lines of its `raises` group must make PoB's parser
   raise and are left out (`summary.json` `raised` counts them), as a raise has no record.
-  Lines taken from PoB's data at the pin are marked with their file. `origin` lists the line's
-  origins in the order of the table above.
+  Lines taken from PoB's data at the pin are marked with their file. `bindings` lines are those
+  of `harness/lua/lib/l1_bindings.lua`, for the `specialModList`, `modTagList` and `preFlagList`
+  functions the Rust parser binds a handler to (design note 0007 §7.3) that no other origin of
+  the oracle reaches. Each group names a function by its table and pattern; the generator fails
+  unless PoB's parse of each line, its cache entry set aside, is untied, equals the line's
+  ModCache answer when it has one, and calls that function: for `specialModList` as the
+  whole-line match, otherwise as the best match of one of the table's scans in the pass PoB
+  answers with. A committed-data test of `tc-modparser` fails when a bound function is reached
+  by no oracle line the parser answers as PoB does. `origin` lists the line's origins in the
+  order of the table above.
 - **L1 fields.** `mods` and `extra` are PoB's answer, ModCache included. `special_pattern` and
   `form` come from a second parse of the line with its cache entry set aside, recorded around
   PoB's own `parseMod` and `scan`: `form` is the `formList` value of the last outermost

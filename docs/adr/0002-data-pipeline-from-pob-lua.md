@@ -66,7 +66,7 @@ including its derived fields.
    - **Oracle parse table.** `data/pob-<sha8>/oracle/parse.<sha256-16>.jsonl` holds the exact
      line → `ParseResult` (`mods`, `extra`) records for every line the current milestone needs:
      - M1: all tree `0_5` node stat lines and the M1 fixture custom mods;
-     - M2: also the hand-picked `forms` lines of the L1 corpus (crosscheck §8.3);
+     - M2: also the hand-picked `forms` and `bindings` lines of the L1 corpus (crosscheck §8.3);
      - later: the full L1 set.
 
      Datagen builds it from the L1 parse corpus (`gen_l1`). Each line is one canon record

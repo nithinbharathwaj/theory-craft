@@ -802,11 +802,12 @@ fn records_by_id(text: &str) -> Result<Vec<Value>> {
 type Lines = std::collections::BTreeMap<String, Value>;
 
 /// Runs `gen_l1` and checks its records; returns them by line, and the summary.
-/// The sha256 of `gen_l1`'s `parse.jsonl` at the pin, the active L4 fixtures and the `forms`
-/// lines, recorded when the `forms` lines were added and every earlier record was shown to be
-/// unchanged. A change of pin, fixtures or `forms` lines updates it.
+/// The sha256 of `gen_l1`'s `parse.jsonl` at the pin, the active L4 fixtures and the `forms` and
+/// `bindings` lines, recorded when the `bindings` lines were added and every earlier record was
+/// shown to be unchanged but for its added origin. A change of pin, fixtures, `forms` or
+/// `bindings` lines updates it.
 const GEN_L1_PARSE_SHA256: &str =
-    "fa4ed04b7739cb479ad9d0a4ce92b45ded1ac28e5a99627914c224da72db83b6";
+    "8a0e13f4fa73187ca63fc3497290ae233d4f5bcc2ffc2512607c1a45e69d3792";
 
 fn gen_l1_records() -> Result<(Lines, Value)> {
     let dir = emitted("gen_l1", &["L4"], &["parse.jsonl", "summary.json"])?;
@@ -843,7 +844,7 @@ fn summary_ids<'a>(summary: &'a Value, name: &str) -> BTreeSet<&'a str> {
 fn check_sources_ties_and_cache(lines: &Lines, summary: &Value) -> Result<()> {
     assert!(lines.len() >= 10_000, "{} lines", lines.len());
     let origins = [
-        "modcache", "tree", "unique", "rare", "itemmod", "gem", "fixture", "forms",
+        "modcache", "tree", "unique", "rare", "itemmod", "gem", "fixture", "forms", "bindings",
     ];
     for origin in origins {
         assert!(
