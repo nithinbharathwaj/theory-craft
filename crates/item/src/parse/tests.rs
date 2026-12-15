@@ -146,6 +146,7 @@ fn reader<'k, 'c>(catalog: &'k BaseCatalog<'c>) -> Reader<'k, 'c> {
         precision: HighPrecision::default(),
         stat_order: StatOrder::default(),
         affixes: AffixCatalog::default(),
+        runes: crate::RuneCatalog::default(),
     };
     Reader::new(Box::leak(Box::new(data)), rolls(), &[])
 }
