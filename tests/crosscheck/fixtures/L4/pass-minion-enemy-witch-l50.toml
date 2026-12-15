@@ -1,0 +1,17 @@
+# Pass validation (docs/design/crosscheck.md §7.5): Raise Zombie as the main skill, so perform
+# runs the player's and then the minion's defence, estimations, triggers and offence, and ends
+# with player, enemy and minion outputs. The skill stays out of Full DPS, so only the main pass
+# runs; pass-minion-fulldps-witch-l50 runs the minion in Full DPS and a skill pass.
+schema = "fixture-l4.v1"
+id = "pass-minion-enemy-witch-l50"
+description = "Level 50 Witch with Raise Zombie as the main skill"
+mechanics = []
+attribution = ""
+items = []
+character = { class = "Witch", ascendancy = "", level = 50 }
+tree = { nodes = [] }
+config = { custom_mods = "", input = {} }
+
+[[skills]]
+paste = "Raise Zombie 1/0  1"
+main = true
