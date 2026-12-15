@@ -41,10 +41,21 @@ Turning a template into a `Modifier` (`mergeLevelMod`) is M3-07's, next to its c
   neither. Such a part is `Invalid`, and M3-07 reports it `Unsupported` if a skill reaches it. Any
   other unknown key in an entry or group rejects the record.
 - `Skill`: id, name, `support`, `hidden`, `from_item`, `from_tree`, `is_trigger`,
-  `cannot_be_supported`, `has_global_effect`, `cast_time`, the skill types (a set of
+  `cannot_be_supported`, `support_context` (`Attack` or `Spell`, which Data.lua takes from the
+  name), `gem_family`, `add_flags`, `has_global_effect`, `grants_thorns_damage`,
+  `ignore_minion_types`, `colour`, `base_type_name`, `skill_totem_id`, `cast_time`, the skill types (a set of
   `SkillTypeId`), `add`/`require`/`exclude` skill types (the raw postfix lists PoB evaluates),
   weapon types, `quality_stats` and `alt_quality_stats` (`{ stat, per_quality }`; the third item is
   not read at the pin), `levels`, `stat_sets`, its own `stat_map` and `pre_damage: Option<FnRef>`.
+  `has_global_effect` is the value PoB's calculation sees, which the dump does not hold. PoB sets
+  it at load from the skill's own mods, and again when `skillStatMapMeta` first copies a stat
+  set's missing stat from the skill stat map and one of the entry's own mods (not a group's) has
+  a `GlobalEffect` tag (`Data.lua:74-99`, `:964-977`); `mergeStatSet` looks up every stat and
+  constant stat of a stat set, and `CalcSetup.lua:2337` reads the flag. So the decoder ORs the
+  dumped flag with that check over every stat set's stats and constant stats that the set does
+  not map itself. 30 skills at the pin, such as `SupportRagePlayer`, have it only so; also
+  counting quality stats, or the skill's own stat map that `CalcActiveSkill.lua:587` looks up,
+  adds none.
 - `SkillLevels`: the levels a skill has, ascending (five skills have one level, 8 or 20, not 1),
   with `get(level)`; each `SkillLevel` names its fields (`level_requirement`, `cost` by resource,
   `crit_chance`, `base_multiplier`, `cooldown`, …).
@@ -54,8 +65,11 @@ Turning a template into a `Modifier` (`mergeLevelMod`) is M3-07's, next to its c
 - `Gem`: id, name, game and variant ids, `base_type_name`, `gem_type`, tags, attribute
   requirements, `natural_max_level`, `unique_triggered` and the ids of its skills in PoB's order.
 
-Each record type lists the fields it reads and the fields it knowingly ignores (display text,
-icons, minion data for M5); any other field rejects the record, so a pin bump that adds a field
+Each record type lists the fields it reads and the fields it knowingly ignores: a skill's
+description, flavour text and icon, `isLineage` and `legacy` (read only by the gem selector and
+tooltip), and its minion data (`minionList`, `minionSkillTypes`, `minionUses`,
+`minionHasItemSet`), read with minion skills in M5. Every field PoB's calculation reads is read.
+Any other field rejects the record, so a pin bump that adds a field
 fails instead of being silently dropped. The data files and manifest do not change.
 
 **Loading.** Decoding all 1,842 skills (7 MB) at load takes the committed data's load from 151 ms
@@ -83,11 +97,14 @@ by the parser's unbound-key reports (note 0007 §7.5).
 - `tc-core`: template decoding (missing value and type, nested template, every error path shared
   with `Modifier`, which keeps its own tests unchanged).
 - `tc-data`: unit tests per record type (each field, each rejection), and over the committed
-  data: every stat map, skill and gem loads, no part is `Invalid` but the known one, every gem's
+  data: every stat map, skill and gem loads, no part of the skill stat map is `Invalid` but the
+  two known ones and no part of a skill's or stat set's stat map is, 144 skills have a global
+  effect (114 dumped, 30 inherited), every gem's
   skills exist, and the load bench stays under M1-10's 200 ms.
 - `tc-engine`: the registry coverage test above.
 
 ## 5. Branches
 
 `m3-03a` this note; `m3-03b` `ModTemplate`; `m3-03c` stat maps; `m3-03d` skills; `m3-03e`
-gems; `m3-03f` the registry and `known-unported.toml`.
+gems; `m3-03f` the registry and `known-unported.toml`; `m3-03g` the calculation fields and
+the inherited global effect.

@@ -1,6 +1,7 @@
 //! The committed fixture slices and `meta/mechanics.toml` against the committed L4 goldens
 //! (docs/design/crosscheck.md §6, PLAN M1-16): every slice obeys `slice.v1` and the loader rules,
-//! PoB writes each of its keys and omits each absent key for every listed fixture, and every
+//! PoB writes each of its keys and omits each absent key for every listed fixture, an injected
+//! slice's entry and exit points pair on each of its fixtures and actors, and every
 //! mechanic a fixture names is mapped to cases whose fixture and control outputs differ.
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -9,6 +10,7 @@ use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result, ensure};
 use serde_json::{Map, Value};
+use tc_crosscheck::injected::{InjectedPoints, instance_pairs};
 use xtask::schema::{Schema, toml_to_json};
 
 fn root() -> PathBuf {
@@ -169,6 +171,60 @@ fn fixture_slices_hold_only_keys_pob_writes_or_omits_as_listed() -> Result<()> {
                     let found = out.keys().find(|path| at_or_under(path, table));
                     assert!(found.is_none(), "{name}: {id} writes {found:?}");
                 }
+            }
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn slice_v1_requires_injected_points_exactly_when_a_slice_runs_injected() -> Result<()> {
+    let schema = Schema::load(&root(), "slice.v1")?;
+    let slice = |mode: &str, points: &str| -> Result<Value> {
+        let text = format!(
+            "schema = \"slice.v1\"\nname = \"s\"\nmode = [{mode}]\nfixtures = [\"a\"]\n\
+             actors = [\"player\"]\n{points}"
+        );
+        toml_to_json(toml::Value::Table(toml::from_str(&text)?))
+    };
+    let points =
+        "injected = { entry = \"offence.entry\", exit = \"offence.exit\", pass = \"main\" }\n";
+    schema.validate(&slice("\"injected\"", points)?)?;
+    schema.validate(&slice("\"oracle\"", "")?)?;
+    for (mode, points) in [
+        ("\"injected\"", ""),
+        ("\"oracle\"", points),
+        (
+            "\"injected\"",
+            "injected = { entry = \"offence\", exit = \"offence.exit\", pass = \"main\" }\n",
+        ),
+    ] {
+        assert!(
+            schema.validate(&slice(mode, points)?).is_err(),
+            "{mode} {points}"
+        );
+    }
+    Ok(())
+}
+
+#[test]
+fn injected_slices_pair_their_entry_and_exit_points_on_every_fixture_and_actor() -> Result<()> {
+    for (name, slice) in fixture_slices()? {
+        let injected = &slice["injected"];
+        if injected.is_null() {
+            continue;
+        }
+        let points = InjectedPoints {
+            entry: text(injected, "entry")?.parse()?,
+            exit: text(injected, "exit")?.parse()?,
+            pass: text(injected, "pass")?.parse()?,
+        };
+        for id in strings(&slice["fixtures"])? {
+            let path = root().join(format!("tests/crosscheck/golden/L4/{id}/trace.json"));
+            let trace = fs::read(&path).with_context(|| path.display().to_string())?;
+            for actor in strings(&slice["actors"])? {
+                instance_pairs(&trace, &points, &actor.parse()?)
+                    .with_context(|| format!("{name}: {id} {actor}"))?;
             }
         }
     }
