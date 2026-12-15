@@ -5,6 +5,7 @@
 // @ 868135ae
 
 mod global_effect;
+mod instance;
 mod level;
 mod stat_set;
 
@@ -17,6 +18,7 @@ use crate::error::RecordProblem;
 use crate::read::{At, Problem};
 use crate::stat_map::StatMap;
 
+pub use instance::{AltQuality, Instance, InstanceError};
 pub use level::{Interpolation, Levels, SkillLevel, StatSetLevel};
 pub use stat_set::{StatSet, StatValue};
 
