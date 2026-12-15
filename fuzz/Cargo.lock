@@ -235,6 +235,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "tc-canon"
+version = "0.0.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "thiserror",
+]
+
+[[package]]
 name = "tc-core"
 version = "0.0.0"
 dependencies = [
@@ -242,6 +251,7 @@ dependencies = [
  "libm",
  "serde",
  "serde_json",
+ "tc-canon",
  "thiserror",
 ]
 
@@ -252,6 +262,15 @@ dependencies = [
  "libfuzzer-sys",
  "tc-build",
  "tc-core",
+ "tc-luapat",
+]
+
+[[package]]
+name = "tc-luapat"
+version = "0.0.0"
+dependencies = [
+ "tc-core",
+ "thiserror",
 ]
 
 [[package]]

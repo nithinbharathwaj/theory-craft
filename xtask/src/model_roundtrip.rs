@@ -311,6 +311,20 @@ fn typed_name(kind: &TagKind) -> &'static str {
         TagKind::PerStat(_) => "PerStat",
         TagKind::PercentStat(_) => "PercentStat",
         TagKind::StatThreshold(_) => "StatThreshold",
+        TagKind::SkillType(_) => "SkillType",
+        TagKind::SkillName(_) => "SkillName",
+        TagKind::SkillId(_) => "SkillId",
+        TagKind::SkillPart(_) => "SkillPart",
+        TagKind::SlotName(_) => "SlotName",
+        TagKind::GemTag(_) => "GemTag",
+        TagKind::MonsterTag(_) => "MonsterTag",
+        TagKind::BaseFlag(_) => "BaseFlag",
+        TagKind::ModFlagOr(_) => "ModFlagOr",
+        TagKind::KeywordFlagAnd(_) => "KeywordFlagAnd",
+        TagKind::Limit(_) => "Limit",
+        TagKind::DistanceRamp(_) => "DistanceRamp",
+        TagKind::SocketedIn(_) => "SocketedIn",
+        TagKind::ItemCondition(_) => "ItemCondition",
         TagKind::Unknown(_) => "Unknown",
     }
 }
@@ -492,7 +506,7 @@ mod tests {
         assert_eq!(report.kinds, want);
         let want = BTreeMap::from([("Condition", 2), ("PercentStat", 2)]);
         assert_eq!(report.typed_tags, want);
-        let deferred = BTreeMap::from([("SkillType".to_owned(), 1)]);
+        let deferred = BTreeMap::from([("Global".to_owned(), 1)]);
         assert_eq!(report.raw_tags, BTreeMap::from([("Deferred", deferred)]));
         let want = BTreeMap::from([("KeywordFlag", 30), ("ModFlag", 34)]);
         assert_eq!(report.flags, want);

@@ -1,4 +1,4 @@
-//! `cargo xtask crosscheck run --kind l0-numerics|l0-helpers|l0-moddb [--target wasm32]`: the
+//! `cargo xtask crosscheck run --kind l0-numerics|l0-helpers|l0-moddb|l0-luapat [--target wasm32]`: the
 //! non-gating acceptance check of an eval kind before it joins the protected inventory
 //! (docs/design/crosscheck.md §14.5).
 //!
@@ -6,7 +6,9 @@
 //! `l0-numerics` scores the Lua primitives and operators, `l0-helpers` the helpers PoB defines.
 //! They print one line per function of the kind; any failed case, or an unimplemented helper,
 //! fails the run. `l0-moddb` replays the L0 ModDB corpus in `.cache/harness/gen_l0/` and prints
-//! one line per slice group; any failed record fails the run. With `--target wasm32` the scoring
+//! one line per slice group; any failed record fails the run. `l0-luapat` replays the luapat
+//! corpus in `.cache/harness/gen_luapat/` natively and prints one line per source; any failed
+//! record fails the run. With `--target wasm32` the scoring
 //! runs as WebAssembly: the kind's binary of `tc-crosscheck` (`l0-numerics` or `l0-moddb`) is
 //! built for `wasm32-wasip1` and run by Node's built-in WASI, with the repository preopened
 //! read-only as `/repo`.
@@ -15,8 +17,8 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use anyhow::{Context, Result, bail, ensure};
-use tc_crosscheck::l0_moddb;
 use tc_crosscheck::numerics::{self, Kind};
+use tc_crosscheck::{l0_luapat, l0_moddb};
 
 use crate::flags::Flags;
 
@@ -25,6 +27,9 @@ const GUEST_ROOT: &str = "/repo";
 
 /// The eval kind of the L0 ModDB corpus.
 const MODDB: &str = "l0-moddb";
+
+/// The eval kind of the L0 luapat corpus.
+const LUAPAT: &str = "l0-luapat";
 
 /// Runs the binary `name.wasm` (argv 1, 2) under WASI with `root` (argv 3) preopened as
 /// `/repo` (argv 4) and the binary's further arguments, and exits with its exit code.
@@ -80,8 +85,15 @@ pub fn run(root: &Path, kind: &str, target: Target) -> Result<()> {
             Target::Wasm32 => run_wasm(root, MODDB, &[]),
         };
     }
+    if kind == LUAPAT {
+        ensure!(target == Target::Native, "{LUAPAT} runs natively only");
+        return run_luapat(root);
+    }
     let Some(kind) = Kind::parse(kind) else {
-        bail!("crosscheck run supports --kind l0-numerics, l0-helpers or l0-moddb, not {kind:?}");
+        bail!(
+            "crosscheck run supports --kind l0-numerics, l0-helpers, l0-moddb or l0-luapat, \
+             not {kind:?}"
+        );
     };
     let name = kind.name();
     match target {
@@ -108,6 +120,15 @@ fn run_moddb(root: &Path) -> Result<()> {
     print!("{}", l0_moddb::report(&scores));
     let failed = l0_moddb::failed(&scores);
     ensure!(failed == 0, "{failed} {MODDB} record(s) failed");
+    Ok(())
+}
+
+fn run_luapat(root: &Path) -> Result<()> {
+    let scores = l0_luapat::score_repo(root)
+        .context("scoring the L0 luapat corpus; run `cargo xtask harness run gen_luapat` first")?;
+    print!("{}", l0_luapat::report(&scores));
+    let failed = l0_luapat::failed(&scores);
+    ensure!(failed == 0, "{failed} {LUAPAT} record(s) failed");
     Ok(())
 }
 
@@ -172,6 +193,7 @@ mod tests {
             &["--kind", "l0-numerics", "--target", "x86"],
             &["--kind", "l0-helpers", "--target", "arm"],
             &["--kind", "l0-moddb", "--target", "x86"],
+            &["--kind", "l0-luapat", "--target", "wasm32"],
             &["--kind", "l0-numerics", "--extra", "1"],
         ] {
             assert!(command(root, args).is_err(), "{args:?}");
