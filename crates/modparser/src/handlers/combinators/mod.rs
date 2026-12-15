@@ -237,6 +237,11 @@ impl StatName {
         self.of(ModKind::Override, value)
     }
 
+    /// `mod(name, "MAX", value)`.
+    pub(crate) const fn max(self, value: Num) -> Stat {
+        self.of(ModKind::Max, value)
+    }
+
     /// `flag(name)`: `mod(name, "FLAG", true)`.
     pub(crate) const fn flag(self) -> Stat {
         self.of(ModKind::Flag, Num::of(NumSource::True))
@@ -501,7 +506,7 @@ mod tests {
 
     #[test]
     fn mods_build_list_tables_keyword_flags_and_several_tags_in_order() {
-        static HANDLER: Mods<3> = Mods([
+        static HANDLER: Mods<4> = Mods([
             stat("JewelData").list(&[
                 ("key", Field::Str("fromNothingKeystone")),
                 ("value", Field::Arg(Source::Cap(2))),
@@ -515,6 +520,7 @@ mod tests {
             .tags(&[while_("Phasing"), global()])
             .keyword(KeywordFlags::ATTACK),
             stat_upper("Legacy", Source::Cap(2), "").flag(),
+            stat("EvadeChanceMax").max(num()),
         ]);
         let tables = ParserTables::default();
         let mut budget = RequestBudget::default();
@@ -531,7 +537,8 @@ mod tests {
              "value":{"mod":{"flags":16,"keywordFlags":0,"name":"Speed","type":"INC","value":7},
                       "onlyAllies":true},
              "#1":{"type":"Condition","var":"Phasing"},"#2":{"type":"Global"}},
-            {"flags":0,"keywordFlags":0,"name":"LegacyRuby","type":"FLAG","value":true}
+            {"flags":0,"keywordFlags":0,"name":"LegacyRuby","type":"FLAG","value":true},
+            {"flags":0,"keywordFlags":0,"name":"EvadeChanceMax","type":"MAX","value":7}
         ]"##);
         assert_eq!(got.mods, Some(want));
     }
