@@ -1401,12 +1401,13 @@ array of canonical mods (§3.3), `[]` for an empty list, and `null` stands for P
   the generator fails when a line misses it; lines of its `raises` group must make PoB's parser
   raise and are left out (`summary.json` `raised` counts them), as a raise has no record.
   Lines taken from PoB's data at the pin are marked with their file. `bindings` lines are those
-  of `harness/lua/lib/l1_bindings.lua`, for the `specialModList`, `modTagList` and `preFlagList`
-  functions the Rust parser binds a handler to (design note 0007 §7.3) that no other origin of
+  of `harness/lua/lib/l1_bindings.lua`, for the `specialModList`, `modTagList`, `preFlagList` and
+  `jewelFuncList` functions the Rust parser binds a handler to (design note 0007 §7.3) that no other origin of
   the oracle reaches. Each group names a function by its table and pattern; the generator fails
   unless PoB's parse of each line, its cache entry set aside, is untied, equals the line's
   ModCache answer when it has one, and calls that function: for `specialModList` as the
-  whole-line match, otherwise as the best match of one of the table's scans in the pass PoB
+  whole-line match, for `jewelFuncList` as the only pattern of parseMod's first loop that matches
+  with a capture, otherwise as the best match of one of the table's scans in the pass PoB
   answers with. A committed-data test of `tc-modparser` fails when a bound function is reached
   by no oracle line the parser answers as PoB does. `origin` lists the line's origins in the
   order of the table above.

@@ -531,7 +531,7 @@ captures). A line two capturing patterns match is unanswered, since PoB's choice
   capture, which raises on text like `1.2.3`, and stays unbound.
 - **Comparison.** Crosscheck §9.3 compares the closure by site and `type`; the captures are
   invisible to L1, so each site has a unit test pinning them against a trace of PoB, and M5-20's
-  L2/L3 check owes the rest.
+  L2/L3 check owes the rest. `bindings` L1 lines (crosscheck §8.3) reach every bound function.
 
 ## 8. WASM, size and determinism
 
@@ -615,6 +615,7 @@ budget: no panic, bounded work.
 | 16q | `m2-24e-jewel-value` | 16p | `ModValue::JewelFunc`, its canon projection and heap bound |
 | 16r | `m2-24f-merge-binding-lines` | 16q, 16m | the binding-line oracle under the stack; both tests accept a ModCache-rounded answer |
 | 16s | `m2-24g-jewel-bindings` | 16r | `JewelFunc` answers (§7.6) and 23 `Binding::jewel`s; L1 scoring compares a closure by site (crosscheck §9.3) |
+| 16t | `m2-24h-jewel-binding-lines` | 16s | `bindings` L1 lines for the 23 jewel functions, checked in PoB; the reach test and the oracle test over `JewelFunc` answers |
 | 17 | `m2-08c-combinators-domain` | 16 | `convert`, `gain_as`, `extra_skill` |
 | 18 | `m2-08d-report` | 15, 14 | `parser-handlers` report, per-group files, group slices in the runner |
 

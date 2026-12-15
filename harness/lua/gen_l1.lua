@@ -20,8 +20,9 @@
 --   - fixture: every non-blank custom-mod line of the active L4 fixtures (staged, one per line);
 --   - forms: the hand-picked lines of lib/l1_forms.lua, each checked to reach its group's form or
 --     wrapper; the lines of its `raises` group are checked to raise and left out;
---   - bindings: the lines of lib/l1_bindings.lua, each checked to call its group's function with
---     an untied answer its ModCache entry, if any, agrees with.
+--   - bindings: the lines of lib/l1_bindings.lua, each checked to call its group's function (a
+--     specialModList, modTagList, preFlagList or jewelFuncList one) with an untied answer its
+--     ModCache entry, if any, agrees with.
 --
 -- The parser is lib/l1_parse.lua's: a fresh ModParser with its ModCache, pure tables, and full
 -- ties broken by the lowest pattern bytes. A record's `mods` and `extra` are its answer, the
@@ -198,11 +199,26 @@ for _, group in ipairs(l1_bindings) do
 	end
 end
 
--- Whether PoB's parse of `line`, its cache entry set aside, calls the function of `group`: the
--- best match of one of the group's table scans in the pass that answers, which for
+-- Whether PoB's parse of `line`, its cache entry set aside, calls the function of `group`: for
+-- `jewelFuncList`, the one pattern of parseMod's first loop that matches with a capture;
+-- otherwise the best match of one of the group's table scans in the pass that answers, which for
 -- `specialModList` must also span the line.
--- Behaviour reference: Modules/ModParser.lua parseMod (the scans and their function calls) @ 868135ae
+-- Behaviour reference: Modules/ModParser.lua parseMod (the jewelFuncList loop, the scans and
+-- their function calls) @ 868135ae
 local function calls(group, line)
+	if group.list == "jewelFuncList" then
+		local lower, hit = line:lower(), nil
+		for pattern in pairs(parser.tables.jewelFuncList) do
+			local _, _, cap1 = lower:find(pattern, 1)
+			if cap1 then
+				if hit then
+					return false
+				end
+				hit = pattern
+			end
+		end
+		return hit == group.pattern
+	end
 	local trace = parser.trace(line)
 	if not trace then
 		return false
