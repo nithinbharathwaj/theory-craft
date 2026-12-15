@@ -222,6 +222,64 @@ impl World {
             .map(|(name, bucket)| (name, bucket.iter().map(|entry| &entry.modifier))))
     }
 
+    /// The parent of `store`, if it has one. Read-only.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::UnknownStore`].
+    pub fn parent_of(&self, store: StoreId) -> Result<Option<StoreId>, Error> {
+        Ok(self.store(store)?.parent)
+    }
+
+    /// The mods of ModList `store`, in insertion order. Read-only: what a crosscheck compares
+    /// with PoB's ModList.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::UnknownStore`]; [`Error::NotAModList`] for a ModDB.
+    pub fn list_mods(&self, store: StoreId) -> Result<&[Modifier], Error> {
+        match &self.store(store)?.mods {
+            Mods::Flat(mods) => Ok(mods),
+            Mods::ByName(_) => Err(Error::NotAModList),
+        }
+    }
+
+    /// The conditions stored in `store` itself, in no particular order. Read-only.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::UnknownStore`].
+    pub fn conditions(
+        &self,
+        store: StoreId,
+    ) -> Result<impl Iterator<Item = (&VarId, bool)>, Error> {
+        let conditions = &self.store(store)?.conditions;
+        Ok(conditions.iter().map(|(var, value)| (var, *value)))
+    }
+
+    /// The multipliers stored in `store` itself, in no particular order. Read-only.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::UnknownStore`].
+    pub fn multipliers(
+        &self,
+        store: StoreId,
+    ) -> Result<impl Iterator<Item = (&VarId, f64)>, Error> {
+        let multipliers = &self.store(store)?.multipliers;
+        Ok(multipliers.iter().map(|(var, value)| (var, *value)))
+    }
+
+    /// The output stats of `actor` that `GetStat` reads, in no particular order. Read-only.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::UnknownActor`].
+    pub fn stats(&self, actor: ActorId) -> Result<impl Iterator<Item = (&OutputName, f64)>, Error> {
+        let output = &self.actor(actor)?.output;
+        Ok(output.iter().map(|(name, value)| (name, *value)))
+    }
+
     /// Sets an output stat of `actor`, which `GetStat` reads.
     ///
     /// # Errors
@@ -648,6 +706,56 @@ mod tests {
         ];
         assert_eq!(buckets, want);
         assert!(matches!(world.buckets(list).err(), Some(Error::NotAModDb)));
+    }
+
+    #[test]
+    fn read_accessors_give_a_stores_own_contents_and_an_actors_stats() {
+        let mut budget = budget();
+        let mut world = World::new(Precision::new(2).unwrap());
+        let actor = world.add_actor(&mut budget).unwrap();
+        let db = world
+            .add_store(actor, StoreClass::ModDb, &mut budget)
+            .unwrap();
+        let list = world
+            .add_child_store(db, StoreClass::ModList, &mut budget)
+            .unwrap();
+        for value in [2.0, 1.0] {
+            let life = modifier("Life", value, "Skill");
+            world.add_mod(list, life, &mut budget).unwrap();
+        }
+        let var = VarId::from_pob("Moving");
+        world.set_condition(list, var, true, &mut budget).unwrap();
+        world.set_multiplier(db, var, 3.0, &mut budget).unwrap();
+        let life = OutputName::from_pob("Life");
+        world.set_stat(actor, life, 82.0, &mut budget).unwrap();
+        assert_eq!(world.parent_of(list).unwrap(), Some(db));
+        assert_eq!(world.parent_of(db).unwrap(), None);
+        let values: Vec<_> = world
+            .list_mods(list)
+            .unwrap()
+            .iter()
+            .map(|m| m.value.clone())
+            .collect();
+        assert_eq!(values, [ModValue::Number(2.0), ModValue::Number(1.0)]);
+        assert!(matches!(world.list_mods(db), Err(Error::NotAModList)));
+        let conditions: Vec<_> = world.conditions(list).unwrap().collect();
+        assert_eq!(conditions, [(&var, true)]);
+        assert_eq!(world.multipliers(list).unwrap().count(), 0);
+        assert_eq!(world.conditions(db).unwrap().count(), 0);
+        let multipliers: Vec<_> = world.multipliers(db).unwrap().collect();
+        assert_eq!(multipliers, [(&var, 3.0)]);
+        assert_eq!(
+            world.stats(actor).unwrap().collect::<Vec<_>>(),
+            [(&life, 82.0)]
+        );
+        assert!(matches!(
+            world.stats(ActorId(9)).err(),
+            Some(Error::UnknownActor)
+        ));
+        assert!(matches!(
+            world.multipliers(StoreId(9)).err(),
+            Some(Error::UnknownStore)
+        ));
     }
 
     /// `Condition` evaluation passes over PoB's `countsAsAll1H` weapon branch because an actor

@@ -1,0 +1,16 @@
+# One main pass: PoB grants the quarterstaff without an off-hand weapon no default attack at the
+# pin, so no skill pass follows.
+schema = "instances.v1"
+fixture = "port-skills-flicker-strike-power-charges-monk-l50"
+keys = [
+  "defence.entry|player|FlickerStrikePlayer|-|main|1",
+  "defence.exit|player|FlickerStrikePlayer|-|main|1",
+  "buildDefenceEstimations.entry|player|FlickerStrikePlayer|-|main|1",
+  "buildDefenceEstimations.exit|player|FlickerStrikePlayer|-|main|1",
+  "triggers.entry|player|FlickerStrikePlayer|-|main|1",
+  "triggers.exit|player|FlickerStrikePlayer|-|main|1",
+  "offence.entry|player|FlickerStrikePlayer|-|main|1",
+  "offence.exit|player|FlickerStrikePlayer|-|main|1",
+  "perform.exit|player|FlickerStrikePlayer|-|main|1",
+  "perform.exit|enemy|FlickerStrikePlayer|-|main|1",
+]
