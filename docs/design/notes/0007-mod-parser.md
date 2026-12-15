@@ -63,9 +63,8 @@
   added **after** the wrap (some unanchored, some closures over `skillName`). In all, 7,874
   entries and 1,678 functions. Function bodies read module locals (`gemIdLookup`, `dmgTypes`, …),
   helpers (`mod`, `flag`, `explodeFunc`, `grantedExtraSkill`, `extraSupport`, …, `:2197-2320`) and
-  globals (`data.nonDamagingAilmentTypeList`, `data.gemForBaseName`, `data.skills`,
-  `data.gems`). `data.nonDamagingAilment` is read 12 times, but only in static table values,
-  which are evaluated when the module loads and dumped as values, not in function bodies.
+  globals (`data.nonDamagingAilment` 12 times, `data.nonDamagingAilmentTypeList`,
+  `data.gemForBaseName`, `data.skills`, `data.gems`).
 
 ## 2. Crates and dependencies
 
@@ -99,76 +98,41 @@ canon nested form, under `.cache/harness/dump_parser/`:
    marker `{"$fn":"Modules/ModParser.lua:<linedefined>","key":"parser:<list>/<pattern>[/<path>]"}`,
    with the pattern and path segments escaped as canon keys (crosscheck §3.2: `~` as `~0`, `/` as
    `~1`), the path naming a function nested in the value (`jewelFuncList`'s `func`).
-2. **Function records** (`functions.jsonl`) joining M2-26's functions file, each
-   `{key, site, last_line, source_digest, upvalues}`: `last_line` is `lastlinedefined`;
-   **`source_digest`** is the first 16 hex digits of the SHA-256 of its source lines
-   `linedefined..last_line` with every whitespace run collapsed to one space and the ends trimmed;
-   **`upvalues`** are in index order:
-   - a string, number or boolean, or a table the closure captured (its name holds other tables in
-     other closures), as `{"name": …, "value": …}`, for example `skillName = "Fireball"`;
-   - a Lua function as `{"name": …, "value": <$fn marker>}`, the marker of the function's own
-     record. A helper every closure shares (the name holds one function wherever it is captured:
-     `extraSupport`, `explodeFunc`, `getThreshold`, `mod`, `flag`, …) is keyed
-     `local:<name>` and recorded once; any other closure is keyed `<owner key>/upvalue:<name>`,
-     such as the `jewelOtherFuncs` entry each radius jewel function wraps as `v`, whose record
-     carries its `getSimpleConv` arguments. Records recurse the same way;
-   - `nil` as `{"name": …, "nil": true}`;
-   - a module local, a dumped list or a C function as `{"name": …}` only.
-
-   At the pin: 1,728 records, the 1,678 functions of the tables, 30 jewel closures and 20 shared
-   helpers.
+2. **Function records** joining M2-26's functions file, each with: its **upvalues** (a string,
+   number or boolean as `{"name": …, "value": …}`, a table or function as `{"name": …}` only, for
+   example `skillName = "Fireball"`, then `mod`); `lastlinedefined`; and **`source_digest`**, the
+   first 16 hex digits of the SHA-256 of its source lines `linedefined..lastlinedefined` with every
+   whitespace run collapsed to one space and the ends trimmed.
 3. **`locals.json`**: every table upvalue of a dumped function that is not itself a dumped table,
    by name (`gemIdLookup`, `triggeredGemIdLookup`, `conquerorList`, …). A local that cannot be
    encoded fails the dump.
-4. **`globals.json`** `{"data": …, "reads": …}`: the dump scans the source span of every recorded
-   function for `data.<field>` reads. `reads` lists each field with where it is: `dumped` (in
-   `data`: `gemForBaseName` and `nonDamagingAilmentTypeList` at the pin), `data_dump` (an M2-26
-   file: `gems`, `skills`) or `absent` (a field of a local named `data`, such as a radius jewel
-   function's parameter). The detection is **textual**: it would miss `local d = data` or
-   `data["x"]`, so the dump fails when a recorded function uses the `data` token other than as
-   `data.<field>`, unless its site is on a reviewed list of the sites that declare a `data` of
-   their own (a parameter, loop variable or local; 20 at the pin), so a new one fails closed
-   (crosscheck §16).
-
-   `gemForBaseName` is filtered to the `… support` names. PoB fills it in `pairs()` order over
-   the gems, and two gems may claim one name, so the full table is not reproducible across runs
-   (crosscheck §15, PoB nondeterminism); the parser's functions only look up support names. The
-   dump keeps those keys and asserts each is claimed by exactly one gem, by `setupGem`'s rule
-   (the gem's name, plus ` Support` when its granted effect is a support other than
-   `SupportBarrage`, and its `baseTypeName`).
-5. **Counts** per list in the dump manifest (`dump-parser-manifest.v0`: `counts` and `files`).
+4. **`globals.json`** and the manifest's `data_reads`: the dump scans the source span of every
+   dumped function, and transitively of its function upvalues (helpers), for `data.<field>`
+   reads. `data_reads` lists them all; `globals.json` holds the fields no M2-26 file carries
+   (`nonDamagingAilment`, `nonDamagingAilmentTypeList`, `gemForBaseName` at the pin).
+5. **Counts** per list in the dump manifest.
 
 Datagen (M2-05) checks entries ascend without repeats, every `$fn` key names its own list,
-pattern and path, every site is in `Modules/ModParser.lua`, every function marker (in the
-patterns, the locals and the records' upvalues) matches exactly one record and every record one
-marker, every read is where `reads` says (`data_dump` and `absent` fields on reviewed lists), and
-the static values decode into the §3.2 types: only `specialModList`, `modTagList` and
-`preFlagList` entries may be functions (a `jewelFuncList` entry holds one in its `func`). It
-writes the patterns, locals and globals files to `data/pob-<sha8>/parser/` under
-content-addressed names and adds the function records to the functions file. The manifest lists
-them apart from `files`, in a **`parser`** section `{counts, files}` (`counts` per list), so the
-web fetch set, which is `files`, and `GameData::load` skip them until M2-25 switches the web build
-to parser mode (§6). The fragment
+pattern and path, every site is in `Modules/ModParser.lua`, every `data_reads` field is in
+`globals.json`, mapped to an M2-26 file (`gems`, `skills`) or on an ignore list with a reason (a
+local named `data`, such as a jewel function's parameter), and the static values decode into the
+§3.2 types. It writes the patterns, locals and globals files to `data/pob-<sha8>/` under
+content-addressed names and lists them, with per-list counts, in the manifest. The fragment
 decoder fails closed on any key outside the ones `parseMod` reads (`flags`, `keywordFlags`,
 `tag`, `tagList`, per-mod `[i].tag`/`[i].tagList`, `modSuffix`, `addToAura`, `onlyAddToBanners`,
 `newAura`, `newAuraOnlyAllies`, `addToMinion`, `playerTag`, `addToMinionTag`, `playerTagList`,
 `addToSkill`, `applyToEnemy`, `actorEnemy`) and an explicit list of inert keys, so a pin bump that
 adds a key is reviewed.
 
-**Size.** `patterns.jsonl` is 1,435,025 bytes, 120,903 gzipped; the three parser files are
-143,270 bytes gzipped. They carry manifest names with the prefix `parser_`.
+**Size.** `patterns.jsonl` is 1,435,025 bytes, 121,683 gzipped. The web app fetches every file the
+manifest lists, so the parser files carry manifest names with the prefix `parser_`, which the web
+fetch set and `GameData::load` skip until M2-25 switches the web build to parser mode (§6).
 
 ### 3.2 Types (`tc_data::parser`)
 
 - `PatternTable<V>`: entries `(Box<str>, V)` ascending by key bytes.
-- `Entry<V> = Static(V) | Function(HandlerRef) | Unrepresentable { reason }`;
-  `HandlerRef { key, site, last_line, source_digest, upvalues: Box<[Upvalue]> }`,
-  `Upvalue { name, value: Captured }`, `Captured = Value(CanonValue) | Nil | Named` (a value or
-  function marker, `nil`, or named only). `Unrepresentable { reason: GappedTags }` is a special
-  entry the model cannot hold: a mod with tags not numbered `1..n`, as
-  `mod(name, type, value, nil, tag)` builds (one at the pin,
-  `^tornado shot fires an additional secondary projectile$`). Every other mod of such an entry
-  must still decode; the parser answers `Ok(None)` for it (§4.6).
+- `Entry<V> = Static(V) | Function(HandlerRef)`; `HandlerRef { key: FnKey, site: Site,
+  digest: SourceDigest, upvalues: Box<[Upvalue]> }`.
 - `Fragment { flags, keyword_flags, tags: TagSpec, misc: Misc }` where
   `TagSpec = None | One(Tag) | List(Box<[Tag]>) | PerMod(Box<[Box<[Tag]>]>)` and `Misc` holds the
   read keys as `Option`s (`Some(false)` kept, because a later `false` overrides an earlier
@@ -178,10 +142,8 @@ adds a key is reviewed.
   `FlagType = Name(ModName) | Mod { name, kind, value }`.
 - `ParserTables`, one field per list, with `specials: PatternTable<Entry<Box<[Modifier]>>>`,
   `pre_flags` and `mod_tags: PatternTable<Entry<Fragment>>`, lookups as `BTreeMap`, and every
-  local and global **typed up front** (`gem_id_lookup`, `non_damaging_ailment_types`, …), so
-  handler groups never edit `tc-data`. `ParserTables::load(manifest, file)` is separate from
-  `GameData::load`; it checks per-list counts against `manifest.parser.counts`, binds every
-  function marker (entries and upvalues) to its record, and fails closed otherwise.
+  local and global **typed up front** (`GemIdLookup`, `NonDamagingAilments`, …), so handler groups
+  never edit `tc-data`. `ParserTables::load(manifest, file)` is separate from `GameData::load`.
 
 ## 4. Rule engine (`tc-modparser`, M2-07)
 
