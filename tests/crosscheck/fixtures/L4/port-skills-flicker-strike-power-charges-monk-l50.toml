@@ -1,0 +1,22 @@
+# Port: Flicker Strike from a Sinister Quarterstaff with two Power Charges, which it consumes
+# for extra strikes with more attack speed; the test's charged step, before its custom mod.
+# Control: empty-monk-l50.
+schema = "fixture-l4.v1"
+id = "port-skills-flicker-strike-power-charges-monk-l50"
+description = "Level 50 Monk with Flicker Strike, a Sinister Quarterstaff and 2 Power Charges"
+mechanics = ["offence.speed"]
+attribution = "Path of Building Community (PoE2), MIT licence: spec/System/TestSkills_spec.lua, \"Test flicker strike scales with power charges\", at 868135ae"
+character = { class = "Monk", ascendancy = "", level = 50 }
+tree = { nodes = [] }
+config = { custom_mods = "", input = { usePowerCharges = true, overridePowerCharges = 2 } }
+
+[[items]]
+raw = """
+New Item
+Sinister Quarterstaff
+Quality: 0
+"""
+
+[[skills]]
+paste = "Flicker Strike 20/0  1"
+main = true
