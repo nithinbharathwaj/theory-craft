@@ -184,6 +184,7 @@ mod tests {
         ("crosscheck repro", "writes only below target/crosscheck/"),
         ("crosscheck run", "reads the corpus, writes nothing"),
         ("model-roundtrip", "reads the dump"),
+        ("trace mods", "reads the committed goldens, writes nothing"),
         ("data check", "generates the data in memory and compares"),
         (
             "class-art",
