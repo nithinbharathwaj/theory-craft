@@ -26,14 +26,14 @@ pub(crate) enum Order {
 
 /// What the scans of `parseMod` found, which the form's value logic turns into mods.
 #[derive(Debug)]
-#[cfg_attr(
-    not(test),
-    expect(dead_code, reason = "the forms (design note 0007 §4.4) read it")
-)]
 pub(crate) struct Scanned<'r> {
     pub(crate) form: Form,
     /// The form's captures; for [`Form::Flag`], `flag` stands in for the first.
     pub(crate) form_captures: Vec<Captured>,
+    #[cfg_attr(
+        not(test),
+        expect(dead_code, reason = "the FLAG form (design note 0007 §4.4) reads it")
+    )]
     pub(crate) flag: Option<&'r FlagType>,
     pub(crate) pre_flag: Option<&'r Fragment>,
     pub(crate) skill: Option<&'r Fragment>,
@@ -49,7 +49,7 @@ pub(crate) struct Scanned<'r> {
 
 /// Why `parseMod` ends before the forms.
 #[derive(Debug)]
-enum Stop {
+pub(crate) enum Stop {
     /// PoB returns this answer.
     Early(ParseResult),
     /// PoB's answer needs what is not implemented, or PoB raises.
@@ -61,6 +61,12 @@ enum Stop {
 impl From<Error> for Stop {
     fn from(error: Error) -> Self {
         Self::Failed(error)
+    }
+}
+
+impl From<tc_core::Error> for Stop {
+    fn from(error: tc_core::Error) -> Self {
+        Self::Failed(error.into())
     }
 }
 
@@ -82,9 +88,10 @@ pub(crate) fn parse_mod(
     order: Order,
     budget: &mut RequestBudget,
 ) -> Result<Option<ParseResult>, Error> {
-    match scan_line(rules, text, order, budget) {
-        Ok(scanned) => Ok(forms::apply(&scanned)),
-        Err(Stop::Early(answer)) => Ok(Some(answer)),
+    let answer =
+        scan_line(rules, text, order, budget).and_then(|scanned| forms::apply(&scanned, budget));
+    match answer {
+        Ok(answer) | Err(Stop::Early(answer)) => Ok(Some(answer)),
         Err(Stop::Unanswered) => Ok(None),
         Err(Stop::Failed(error)) => Err(error),
     }
@@ -243,7 +250,11 @@ fn static_fragment(entry: &Entry<Fragment>) -> Result<&Fragment, Stop> {
 }
 
 /// An early return of `parseMod`: `mods` and the raw line as `extra`, whitespace included.
-fn early(mods: Option<Vec<Modifier>>, line: &LineBuf, budget: &mut RequestBudget) -> Stop {
+pub(crate) fn early(
+    mods: Option<Vec<Modifier>>,
+    line: &LineBuf,
+    budget: &mut RequestBudget,
+) -> Stop {
     let Ok(extra) = str::from_utf8(line.original()) else {
         return Stop::Unanswered;
     };
@@ -266,95 +277,22 @@ fn copy_mods(mods: &[Modifier], budget: &mut RequestBudget) -> Result<Vec<Modifi
 }
 
 /// What a mod takes in a list: its inline size and its heap.
-fn mod_bytes(modifier: &Modifier) -> usize {
+pub(crate) fn mod_bytes(modifier: &Modifier) -> usize {
     size_of::<Modifier>().saturating_add(modifier.heap_bytes())
 }
 
 #[cfg(test)]
 mod tests {
-    use std::collections::{BTreeMap, BTreeSet};
+    use std::collections::BTreeSet;
 
     use tc_core::budget::{BudgetLimits, Counter};
-    use tc_core::model::OneOrList;
-    use tc_data::{HandlerRef, ParserTables};
     use tc_luapat::Search;
 
     use super::*;
-
-    fn table<V>(entries: Vec<(&str, V)>, search: Search) -> CompiledTable<V> {
-        let entries: BTreeMap<Box<str>, V> = (entries.into_iter())
-            .map(|(pattern, value)| (pattern.into(), value))
-            .collect();
-        CompiledTable::new(entries, search).unwrap()
-    }
-
-    fn fragment(flags: u64) -> Fragment {
-        Fragment {
-            flags: ModFlags::from_bits_retain(flags),
-            ..Fragment::default()
-        }
-    }
-
-    fn name(text: &str) -> NameEntry {
-        NameEntry {
-            names: OneOrList::One(ModName::from_pob(text)),
-            fragment: Fragment::default(),
-        }
-    }
-
-    fn function() -> HandlerRef {
-        HandlerRef {
-            key: "parser:x".into(),
-            site: "Modules/ModParser.lua:1".into(),
-            last_line: 1,
-            source_digest: "0123456789abcdef".into(),
-            upvalues: Box::default(),
-        }
-    }
-
-    fn list_mod(name: &str, kind: ModKind, value: ModValue) -> Modifier {
-        Modifier {
-            name: ModName::from_pob(name),
-            kind,
-            value,
-            flags: ModFlags::empty(),
-            keyword_flags: KeywordFlags::empty(),
-            source: None,
-            tags: Box::default(),
-            hidden_tags: HiddenTags::default(),
-        }
-    }
-
-    /// Two forms, two mod names and a skill name that overlaps one of them.
-    fn rules() -> Rules {
-        let mut rules = Rules::compile(&ParserTables::default()).unwrap();
-        rules.forms = table(
-            vec![
-                ("^(%d+)%% increased", Form::Inc),
-                ("^you have ", Form::Flag),
-            ],
-            Search::Pattern,
-        );
-        let names = vec![
-            ("fire damage", name("FireDamage")),
-            ("damage", name("Damage")),
-        ];
-        rules.mod_names = table(names, Search::Plain);
-        rules.skill_names = table(vec![("fire", fragment(1))], Search::Pattern);
-        rules
-    }
-
-    fn parse(rules: &Rules, text: &str) -> Option<ParseResult> {
-        parse_mod(rules, text, Order::First, &mut RequestBudget::default()).unwrap()
-    }
+    use crate::testing::{answer, fragment, function, list_mod, name, parse, rules, table};
 
     fn scanned<'r>(rules: &'r Rules, text: &str, order: Order) -> Scanned<'r> {
         scan_line(rules, text, order, &mut RequestBudget::default()).unwrap()
-    }
-
-    fn answer(mods: Option<Vec<Modifier>>, extra: Option<&str>) -> Option<ParseResult> {
-        let extra = extra.map(Box::from);
-        Some(ParseResult { mods, extra })
     }
 
     #[test]
