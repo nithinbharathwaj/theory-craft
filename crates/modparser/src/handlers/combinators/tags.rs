@@ -57,6 +57,12 @@ pub(crate) enum Field {
     Div(Source, f64),
     /// The list `{ a, b, … }` of fields; the model cannot hold a `nil` element.
     List(&'static [Field]),
+    /// `a .. b .. …` of string fields; the model does not format a number as Lua does.
+    Concat(&'static [Field]),
+    /// `x:gsub("^%l", string.upper):gsub(" %l", string.upper):gsub(" ", "")`.
+    Camel(Source),
+    /// `combineToUpper(x)`: each run of non-space characters, `firstToUpper`ed, joined.
+    Combine(Source),
 }
 
 impl Field {
@@ -121,6 +127,9 @@ impl Field {
             }
             Self::Over(dividend, source) => finite(dividend / arithmetic(source.arg(args))?)?,
             Self::Div(source, divisor) => finite(arithmetic(source.arg(args))? / divisor)?,
+            Self::Concat(fields) => CanonValue::Str(concat(fields, args, tables)?),
+            Self::Camel(source) => CanonValue::Str(camel(text(source.arg(args))?)),
+            Self::Combine(source) => CanonValue::Str(combine(text(source.arg(args))?)),
             Self::List(fields) => CanonValue::Array(
                 (fields.iter())
                     .map(|field| {
@@ -165,6 +174,64 @@ pub(super) fn skill_type(
     };
     let value = u32::try_from(value).map_err(|_| HandlerError::Unrepresentable)?;
     Ok(Some(CanonValue::Number(f64::from(value))))
+}
+
+/// The string a string method is called on: a number or `nil` raises.
+fn text<'a>(arg: Arg<'a>) -> Result<&'a str, HandlerError> {
+    match arg {
+        Arg::Text(text) => utf8(text),
+        Arg::Number(_) | Arg::Nil => Err(HandlerError::Lua),
+    }
+}
+
+/// `a .. b .. …`: `nil`, a boolean or a table raises.
+fn concat(
+    fields: &[Field],
+    args: &Args<'_>,
+    tables: &ParserTables,
+) -> Result<String, HandlerError> {
+    let mut joined = String::new();
+    for field in fields {
+        match field.value(args, tables)? {
+            Some(CanonValue::Str(part)) => joined.push_str(&part),
+            Some(CanonValue::Number(_)) => return Err(HandlerError::Unrepresentable),
+            _ => return Err(HandlerError::Lua),
+        }
+    }
+    Ok(joined)
+}
+
+/// The first letter and every lowercase letter after a space upper-cased, then the spaces
+/// removed. Lua's `%l` is ASCII here.
+fn camel(text: &str) -> String {
+    let mut after_space = true;
+    let mut camel = String::with_capacity(text.len());
+    for letter in text.chars() {
+        if letter == ' ' {
+            after_space = true;
+            continue;
+        }
+        camel.push(if after_space {
+            letter.to_ascii_uppercase()
+        } else {
+            letter
+        });
+        after_space = false;
+    }
+    camel
+}
+
+/// `combineToUpper(text)`: Lua's `%S+` runs, split on its six ASCII space characters.
+fn combine(text: &str) -> String {
+    (text.split([' ', '\t', '\n', '\x0b', '\x0c', '\r']))
+        .map(|word| {
+            let mut word = word.to_owned();
+            if let Some(first) = word.get_mut(..1) {
+                first.make_ascii_uppercase();
+            }
+            word
+        })
+        .collect()
 }
 
 fn utf8(text: &[u8]) -> Result<&str, HandlerError> {
@@ -247,8 +314,8 @@ mod tests {
     use tc_data::ParserTables;
 
     use super::Field::{
-        Arg as Param, Bool, Div, List, Num, Over, SkillType, SkillTypeUpper, Str, Strs, Times,
-        ToNumber, Upper,
+        Arg as Param, Bool, Camel, Combine, Concat, Div, List, Num, Over, SkillType,
+        SkillTypeUpper, Str, Strs, Times, ToNumber, Upper,
     };
     use super::Source::{Cap, First};
     use super::*;
@@ -349,6 +416,48 @@ mod tests {
             div(Arg::Number(f64::INFINITY)),
             Err(HandlerError::Unrepresentable)
         ));
+    }
+
+    #[test]
+    fn camel_upper_cases_the_first_letter_and_each_after_a_space_then_drops_spaces() {
+        assert_eq!(camel("heavy stun"), "HeavyStun");
+        assert_eq!(camel(" a  bC d1 é"), "ABCD1é");
+        assert_eq!(camel("x\ty"), "X\ty");
+        assert_eq!(camel(""), "");
+        let got = value(Camel(First), Arg::Text(b"electrocute"));
+        assert_eq!(got.unwrap(), text("Electrocute"));
+        assert!(matches!(
+            value(Camel(First), Arg::Number(1.0)),
+            Err(HandlerError::Lua)
+        ));
+    }
+
+    #[test]
+    fn combine_upper_cases_each_word_and_joins_them() {
+        assert_eq!(combine("energy shield"), "EnergyShield");
+        assert_eq!(combine("\tlife \r\n mana\x0b\x0cx "), "LifeManaX");
+        assert_eq!(combine("1st Word"), "1stWord");
+        let got = value(Combine(First), Arg::Text(b"life"));
+        assert_eq!(got.unwrap(), text("Life"));
+        assert!(matches!(
+            value(Combine(First), Arg::Nil),
+            Err(HandlerError::Lua)
+        ));
+    }
+
+    #[test]
+    fn concat_joins_strings_and_raises_on_nil() {
+        let joined = value(
+            Concat(&[Str("Can"), Upper("", First, "")]),
+            Arg::Text(b"pin"),
+        );
+        assert_eq!(joined.unwrap(), text("CanPin"));
+        let number = value(Concat(&[Str("a"), Num(1.0)]), Arg::Nil);
+        assert!(matches!(number, Err(HandlerError::Unrepresentable)));
+        let nil = value(Concat(&[Str("a"), ToNumber(First)]), Arg::Nil);
+        assert!(matches!(nil, Err(HandlerError::Lua)));
+        let boolean = value(Concat(&[Bool(true)]), Arg::Nil);
+        assert!(matches!(boolean, Err(HandlerError::Lua)));
     }
 
     #[test]
