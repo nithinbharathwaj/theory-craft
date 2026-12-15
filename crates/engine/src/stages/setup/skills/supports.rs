@@ -32,16 +32,22 @@ pub(super) struct Candidate<'a> {
     pub(super) quality: f64,
 }
 
-/// `addBestSupport` over `candidates` in order: the indices of the applied list. A candidate of
-/// the same skill replaces the one listed when its level is higher, or its level equal and its
-/// quality higher; one sharing a gem family replaces every listed support of that family. Notes
-/// `skills.gem_quality` when two copies tie on level and one has no quality, which PoB cannot
-/// compare (a Lua error); the listed copy is kept.
-pub(super) fn best_supports(
-    candidates: &[Candidate<'_>],
-    unsupported: &mut Unsupported,
-) -> Vec<usize> {
+/// The supports `addBestSupport` applies from a group's candidates.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(super) struct Best {
+    /// The indices of the applied candidates, in list order.
+    pub(super) applied: Vec<usize>,
+    /// Whether two copies of a support tied on level with one of them without a quality, which
+    /// PoB cannot compare (a Lua error); the listed copy is kept.
+    pub(super) uncomparable: bool,
+}
+
+/// `addBestSupport` over `candidates` in order. A candidate of the same skill replaces the one
+/// listed when its level is higher, or its level equal and its quality higher; one sharing a gem
+/// family replaces every listed support of that family.
+pub(super) fn best_supports(candidates: &[Candidate<'_>]) -> Best {
     let mut applied: Vec<usize> = Vec::new();
+    let mut uncomparable = false;
     for (index, candidate) in candidates.iter().enumerate() {
         let mut add = true;
         for slot in &mut applied {
@@ -51,9 +57,7 @@ pub(super) fn best_supports(
             if candidate.skill.id == other.skill.id {
                 add = false;
                 let tie = candidate.level.total_cmp(&other.level).is_eq();
-                if tie && (candidate.quality.is_nan() || other.quality.is_nan()) {
-                    unsupported.add("skills.gem_quality");
-                }
+                uncomparable |= tie && (candidate.quality.is_nan() || other.quality.is_nan());
                 if candidate.level > other.level
                     || (candidate.level.total_cmp(&other.level).is_eq()
                         && candidate.quality > other.quality)
@@ -75,7 +79,10 @@ pub(super) fn best_supports(
             applied.push(index);
         }
     }
-    applied
+    Best {
+        applied,
+        uncomparable,
+    }
 }
 
 /// The grades of the skill setup's supports, by index: `graded` with gem properties applied
@@ -89,6 +96,7 @@ pub(super) struct GroupGrades<'a> {
 impl GroupGrades<'_> {
     /// Each processed group's applied supports, as indices into `supports`: none for a group
     /// that takes no supports, else its best supports at their graded grades. Notes
+    /// `skills.gem_quality` when the graded grades cannot be compared, and
     /// `skills.support_contexts` when a group with a context effect gets its best supports from
     /// other gems than at its base grades, which the resolution filtered the contexts with.
     pub(super) fn applied(
@@ -106,7 +114,7 @@ impl GroupGrades<'_> {
                 .skip(first)
                 .take_while(|support| support.group == head.group)
                 .count();
-            let mut best = |grades: &[Grade]| {
+            let best = |grades: &[Grade]| {
                 let candidates: Vec<_> = (first..first + len)
                     .filter_map(|at| {
                         let (support, grade) = (supports.get(at)?, grades.get(at)?);
@@ -117,11 +125,15 @@ impl GroupGrades<'_> {
                         })
                     })
                     .collect();
-                let best = best_supports(&candidates, unsupported).into_iter();
-                best.map(|at| first + at).collect::<Vec<_>>()
+                let best = best_supports(&candidates);
+                let applied = best.applied.into_iter().map(|at| first + at);
+                (applied.collect::<Vec<_>>(), best.uncomparable)
             };
-            let chosen = best(self.graded);
-            if has_context(head.group) && best(self.base) != chosen {
+            let (chosen, uncomparable) = best(self.graded);
+            if uncomparable {
+                unsupported.add("skills.gem_quality");
+            }
+            if has_context(head.group) && best(self.base).0 != chosen {
                 unsupported.add("skills.support_contexts");
             }
             let list = if takes_none(head.group) {
@@ -387,7 +399,7 @@ mod tests {
                 candidate(&b, 1.0, 0.0),
                 candidate(&a, later.0, later.1),
             ];
-            let best = best_supports(&list, &mut Unsupported::default());
+            let best = best_supports(&list).applied;
             assert_eq!(best, want, "{later:?}");
         }
     }
@@ -404,7 +416,7 @@ mod tests {
             candidate(&b, 20.0, 20.0),
             candidate(&c, 1.0, 0.0),
         ];
-        let best = best_supports(&list, &mut Unsupported::default());
+        let best = best_supports(&list).applied;
         assert_eq!(best, [3, 1, 3]);
     }
 
