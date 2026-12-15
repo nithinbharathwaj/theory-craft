@@ -32,11 +32,8 @@ impl<V> CompiledTable<V> {
         let mut always = IndexSet::new(entries.len());
         let mut by_literal = BTreeMap::<Vec<u8>, Vec<usize>>::new();
         for (index, (pattern, _)) in entries.iter().enumerate() {
-            let analysis =
-                analyse(pattern.as_bytes(), search).map_err(|source| Error::Pattern {
-                    pattern: pattern.clone(),
-                    source,
-                })?;
+            let analysis = analyse(pattern.as_bytes(), search)
+                .map_err(|source| Error::pattern(pattern, source))?;
             match analysis.literal() {
                 [] => {
                     always.insert(index);

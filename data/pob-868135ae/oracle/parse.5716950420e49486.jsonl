@@ -93,6 +93,8 @@
 {"line":"+100 to Armour","mods":[{"flags":0,"keywordFlags":0,"name":"Armour","type":"BASE","value":100}]}
 {"line":"+100 to Evasion Rating","mods":[{"flags":0,"keywordFlags":0,"name":"Evasion","type":"BASE","value":100}]}
 {"line":"+100 to maximum Energy Shield","mods":[{"flags":0,"keywordFlags":0,"name":"EnergyShield","type":"BASE","value":100}]}
+{"line":"+100 to maximum Runic Ward","mods":[{"flags":0,"keywordFlags":0,"name":"Ward","type":"BASE","value":100}]}
+{"line":"+1000 Strength","mods":[{"flags":0,"keywordFlags":0,"name":"Str","type":"BASE","value":1000}]}
 {"line":"+12 to Intelligence","mods":[{"flags":0,"keywordFlags":0,"name":"Int","type":"BASE","value":12}]}
 {"line":"+12 to Strength","mods":[{"flags":0,"keywordFlags":0,"name":"Str","type":"BASE","value":12}]}
 {"line":"+12 to maximum Rage while Shapeshifted","mods":[{"#1":{"type":"Condition","var":"Shapeshifted"},"flags":0,"keywordFlags":0,"name":"MaximumRage","type":"BASE","value":12}]}
@@ -234,6 +236,7 @@
 {"extra":" second to  Recharge Delay when you enter Stealth 40% increased Mana Regeneration rate  ","line":"-1 second to Energy Shield Recharge Delay when you enter Stealth 40% increased Mana Regeneration rate while in Stealth","mods":[{"#1":{"type":"Condition","var":"InStealth"},"flags":0,"keywordFlags":0,"name":"EnergyShield","type":"BASE","value":-1}]}
 {"line":"-1 second to base Energy Shield Recharge delay","mods":[{"flags":0,"keywordFlags":0,"name":"EnergyShieldRechargeFaster","type":"BASE","value":-1}]}
 {"line":"-10% to all Elemental Resistances","mods":[{"flags":0,"keywordFlags":0,"name":"ElementalResist","type":"BASE","value":-10}]}
+{"line":"-1000% to cold resistance","mods":[{"flags":0,"keywordFlags":0,"name":"ColdResist","type":"BASE","value":-1000}]}
 {"line":"-20% to all Elemental Resistances","mods":[{"flags":0,"keywordFlags":0,"name":"ElementalResist","type":"BASE","value":-20}]}
 {"line":"-4% to all Elemental Resistances per non-Idol Augment in your Equipment","mods":[{"#1":{"actor":"player","type":"Multiplier","var":"NonIdolAugmentsInEquipment"},"flags":0,"keywordFlags":0,"name":"ElementalResist","type":"BASE","value":-4}]}
 {"line":"-5% to amount of Damage Prevented by Deflection","mods":[{"flags":0,"keywordFlags":0,"name":"DeflectEffect","type":"BASE","value":-5}]}
@@ -292,6 +295,7 @@
 {"line":"10% chance to Gain Arcane Surge when you deal a Critical Hit","mods":[{"#1":{"type":"Condition","var":"CritRecently"},"flags":0,"keywordFlags":0,"name":"Condition:ArcaneSurge","type":"FLAG","value":true}]}
 {"extra":" to Hinder Enemies  ","line":"10% chance to Hinder Enemies on Hit with Spells","mods":{"$t":"empty"}}
 {"extra":" to Wither   per Necrotic Poison on targets ","line":"10% chance to Wither on Hit for 4 seconds per Necrotic Poison on targets","mods":{"$t":"empty"}}
+{"line":"10% chance to block","mods":[{"flags":0,"keywordFlags":0,"name":"BlockChance","type":"BASE","value":10}]}
 {"extra":" to create an additional Remnant ","line":"10% chance to create an additional Remnant","mods":{"$t":"empty"}}
 {"extra":" to create an additional Remnant Remnants can be collected from 50% further away ","line":"10% chance to create an additional Remnant Remnants can be collected from 50% further away","mods":{"$t":"empty"}}
 {"extra":" when a Charm is used to use another Charm without consuming  ","line":"10% chance when a Charm is used to use another Charm without consuming Charges","mods":[{"flags":0,"keywordFlags":0,"name":"FlaskCharges","type":"BASE","value":10}]}
@@ -1439,6 +1443,7 @@
 {"line":"30% increased Totem Placement speed","mods":[{"flags":0,"keywordFlags":0,"name":"TotemPlacementSpeed","type":"INC","value":30}]}
 {"line":"30% increased amount of Life Leeched if you've used a Life Flask in the past 8 seconds","mods":[{"#1":{"type":"Condition","var":"UsingLifeFlask"},"flags":0,"keywordFlags":0,"name":"LifeLeechAmount","type":"INC","value":30}]}
 {"line":"30% increased amount of Mana Leeched","mods":[{"flags":0,"keywordFlags":0,"name":"ManaLeechAmount","type":"INC","value":30}]}
+{"line":"30% increased bonuses gained from left Equipped Ring","mods":[{"flags":0,"keywordFlags":0,"name":"EffectOfBonusesFromRing 1","type":"INC","value":30}]}
 {"line":"30% increased chance to Shock","mods":[{"flags":0,"keywordFlags":0,"name":"EnemyShockChance","type":"INC","value":30}]}
 {"line":"30% increased chance to inflict Ailments against Rare or Unique Enemies","mods":[{"#1":{"actor":"enemy","type":"ActorCondition","var":"RareOrUnique"},"flags":0,"keywordFlags":0,"name":"AilmentChance","type":"INC","value":30}]}
 {"extra":"  against Undead enemies ","line":"30% increased damage against Undead enemies","mods":[{"flags":0,"keywordFlags":0,"name":"Damage","type":"INC","value":30}]}
@@ -1983,6 +1988,7 @@
 {"line":"80% increased Armour from Equipped Body Armour","mods":[{"#1":{"slotName":"Body Armour","type":"SlotName"},"flags":0,"keywordFlags":0,"name":"Armour","type":"INC","value":80}]}
 {"line":"80% increased Flammability Magnitude","mods":[{"flags":0,"keywordFlags":0,"name":"EnemyIgniteChance","type":"INC","value":80}]}
 {"line":"80% increased Stun Recovery","mods":[{"flags":0,"keywordFlags":0,"name":"StunRecovery","type":"INC","value":80}]}
+{"line":"80% increased bonuses gained from left Equipped Ring","mods":[{"flags":0,"keywordFlags":0,"name":"EffectOfBonusesFromRing 1","type":"INC","value":80}]}
 {"extra":"  for Blocked Hits ","line":"80% less Knockback Distance for Blocked Hits","mods":[{"flags":0,"keywordFlags":0,"name":"EnemyKnockbackDistance","type":"MORE","value":-80}]}
 {"line":"80% less amount of Life Leeched while on Full Life","mods":[{"#1":{"type":"Condition","var":"FullLife"},"flags":0,"keywordFlags":0,"name":"LifeLeechAmount","type":"MORE","value":-80}]}
 {"line":"80% reduced Grenade Damage","mods":[{"#1":{"skillType":159,"type":"SkillType"},"flags":0,"keywordFlags":0,"name":"Damage","type":"INC","value":-80}]}
@@ -2582,6 +2588,7 @@
 {"line":"Gain 2 Rage when Hit by an Enemy","mods":[{"flags":0,"keywordFlags":0,"name":"Condition:CanGainRage","type":"FLAG","value":true}]}
 {"line":"Gain 20 Life per enemy killed","mods":[{"flags":0,"keywordFlags":0,"name":"LifeOnKill","type":"BASE","value":20}]}
 {"line":"Gain 21% of Damage as Extra Chaos Damage","mods":[{"flags":0,"keywordFlags":0,"name":"DamageGainAsChaos","type":"BASE","value":21}]}
+{"line":"Gain 25% increased Armour per 5 Power for 8 seconds when you Warcry, up to a maximum of 100%","mods":[{"#1":{"div":5,"globalLimit":100,"globalLimitKey":"WarningCall","type":"Multiplier","var":"WarcryPower"},"#2":{"type":"Condition","var":"UsedWarcryInPast8Seconds"},"flags":0,"keywordFlags":0,"name":"Armour","type":"INC","value":25}]}
 {"line":"Gain 25% of Cold Damage as Extra Fire Damage against Frozen targets","mods":[{"#1":{"actor":"enemy","type":"ActorCondition","var":"Frozen"},"flags":0,"keywordFlags":0,"name":"ColdDamageGainAsFire","type":"BASE","value":25}]}
 {"line":"Gain 25% of Physical Damage as Extra Fire Damage against Heavy Stunned Enemies","mods":[{"#1":{"actor":"enemy","type":"ActorCondition","var":"HeavyStunned"},"flags":0,"keywordFlags":0,"name":"PhysicalDamageGainAsFire","type":"BASE","value":25}]}
 {"line":"Gain 25% of Physical Damage as Extra Lightning Damage against Electrocuted Enemies","mods":[{"#1":{"actor":"enemy","type":"ActorCondition","var":"Electrocuted"},"flags":0,"keywordFlags":0,"name":"PhysicalDamageGainAsLightning","type":"BASE","value":25}]}
@@ -3485,6 +3492,7 @@
 {"extra":"Warcries do not expend their Cooldown when used ","line":"Warcries do not expend their Cooldown when used"}
 {"line":"Warcries have 15% chance to Empower 3 additional Attacks","mods":[{"flags":0,"keywordFlags":0,"name":"ExtraEmpoweredAttacks","type":"BASE","value":0.45000000000000001}]}
 {"line":"Warcries have a minimum of 10 Power","mods":[{"flags":0,"keywordFlags":0,"name":"MinimumWarcryPower","type":"BASE","value":10}]}
+{"line":"Warcries have infinite Power","mods":[{"flags":0,"keywordFlags":0,"name":"WarcryInfinitePower","type":"FLAG","value":true}]}
 {"line":"Warcry Skills have 10% increased Area of Effect","mods":[{"#1":{"skillType":63,"type":"SkillType"},"flags":0,"keywordFlags":0,"name":"AreaOfEffect","type":"INC","value":10}]}
 {"line":"Warcry Skills have 20% increased Area of Effect","mods":[{"#1":{"skillType":63,"type":"SkillType"},"flags":0,"keywordFlags":0,"name":"AreaOfEffect","type":"INC","value":20}]}
 {"line":"Warcry Skills have 25% increased Area of Effect","mods":[{"#1":{"skillType":63,"type":"SkillType"},"flags":0,"keywordFlags":0,"name":"AreaOfEffect","type":"INC","value":25}]}
@@ -3599,4 +3607,5 @@
 {"extra":"that much Life over 4 seconds 30% less effects of Rage ","line":"that much Life over 4 seconds 30% less effects of Rage"}
 {"extra":"their Explicit Modifiers are transformed into more powerful related Modifiers ","line":"their Explicit Modifiers are transformed into more powerful related Modifiers"}
 {"extra":"their Explicit Modifiers are transformed into more powerful related Modifiers Ignore Attribute Requirements to equip Gloves ","line":"their Explicit Modifiers are transformed into more powerful related Modifiers Ignore Attribute Requirements to equip Gloves"}
+{"line":"warcries grant arcane surge to you and allies, with 10% increased effect per 5 power, up to 100%","mods":[{"#1":{"type":"Condition","var":"UsedWarcryRecently"},"flags":0,"keywordFlags":0,"name":"ExtraAura","type":"LIST","value":{"mod":{"flags":0,"keywordFlags":0,"name":"Condition:ArcaneSurge","type":"FLAG","value":true}}},{"#1":{"div":5,"globalLimit":100,"globalLimitKey":"Brinerot Flag","stat":"WarcryPower","type":"PerStat"},"#2":{"type":"Condition","var":"UsedWarcryRecently"},"flags":0,"keywordFlags":0,"name":"ArcaneSurgeEffect","type":"INC","value":10}]}
 {"extra":"your maximum number of Power Charges ","line":"your maximum number of Power Charges"}

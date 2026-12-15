@@ -447,16 +447,17 @@ mod tests {
     fn nothing(_: &Args<'_>, _: &mut HandlerCx<'_>) -> Result<ParseResult, HandlerError> {
         Ok(ParseResult {
             mods: None,
-            extra: None,
+            extra: Some("special".into()),
         })
     }
 
     fn none(_: &Args<'_>, _: &mut HandlerCx<'_>) -> Result<Option<Fragment>, HandlerError> {
-        Ok(None)
+        Ok(Some(Fragment::default()))
     }
 
     const SPECIAL: &str = "parser:specialModList/^a~1b~0c$";
     const TAG: &str = "parser:modTagList/^a~1b~0c$";
+    const PRE_FLAG: &str = "parser:preFlagList/^a~1b~0c$";
     const CHANGED: &str = "parser:specialModList/^changed$";
     const ALONE: &str = "parser:specialModList/^alone$";
 
@@ -485,6 +486,7 @@ mod tests {
         BTreeMap::from([
             record(SPECIAL, vec![calls("h", "local:h")]),
             record(TAG, vec![calls("g", "local:g")]),
+            record(PRE_FLAG, vec![]),
             record(CHANGED, vec![]),
             record(ALONE, vec![]),
             record("local:h", vec![calls("g", "local:g")]),
@@ -514,6 +516,7 @@ mod tests {
         let group = vec![
             Binding::special("^a/b~c$", written(SPECIAL), &nothing),
             Binding::mod_tag("^a/b~c$", written(TAG), &none),
+            Binding::pre_flag("^a/b~c$", written(PRE_FLAG), &none),
             Binding::special("^changed$", "fedcba9876543210", &nothing),
             Binding::special("^alone$", written(ALONE), &nothing),
             Binding::special("^gone$", written(ALONE), &nothing),
@@ -539,21 +542,34 @@ mod tests {
     fn registry_binds_a_function_by_escaped_key_and_fingerprint_and_reports_the_rest() {
         let tables = tables(functions());
         let mut registry = Registry::new(bindings(), written(), &tables).unwrap();
-        assert!(matches!(
-            registry.special(&entry(SPECIAL)),
-            Bound::Handler(_)
-        ));
-        assert!(matches!(
-            registry.fragment(&tag_entry(TAG)),
-            Bound::Handler(_)
-        ));
+        let cx = &mut HandlerCx {
+            budget: &mut RequestBudget::default(),
+            tables: &tables,
+        };
+        let args = Args::special(&[]);
+        let bound = registry.special(&entry(SPECIAL));
+        assert_eq!(format!("{bound:?}"), "Handler");
+        let Bound::Handler(special) = bound else {
+            panic!("{bound:?}");
+        };
+        let answer = special.apply(&args, cx).unwrap();
+        assert_eq!(answer.extra.as_deref(), Some("special"));
+        for key in [TAG, PRE_FLAG] {
+            let Bound::Handler(tag) = registry.fragment(&tag_entry(key)) else {
+                panic!("{key} unbound");
+            };
+            assert_eq!(tag.apply(&args, cx).unwrap(), Some(Fragment::default()));
+        }
         assert!(matches!(registry.special(&entry(ALONE)), Bound::Handler(_)));
         let changed = registry.special(&entry(CHANGED));
         assert!(matches!(changed, Bound::Unanswered));
         let unbound = registry.special(&entry("parser:specialModList/^new$"));
         assert!(matches!(unbound, Bound::Unanswered));
         let fixed = registry.special(&Entry::Static(Box::default()));
-        assert!(matches!(fixed, Bound::Static(mods) if mods.is_empty()));
+        assert!(matches!(fixed, Bound::Static(ref mods) if mods.is_empty()));
+        let reason = tc_data::Unrepresentable::GappedTags;
+        let gapped = registry.fragment(&Entry::Unrepresentable { reason });
+        assert_eq!(format!("{:?}", (fixed, gapped)), "(Static([]), Unanswered)");
         assert_eq!(
             registry.finish(),
             BindingReport {
