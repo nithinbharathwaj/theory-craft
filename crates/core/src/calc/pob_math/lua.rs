@@ -100,6 +100,20 @@ pub fn cos(x: f64) -> f64 {
     libm::cos(x)
 }
 
+/// `math.tan`: musl's `tan`, as [`sin`] is musl's `sin`.
+#[must_use]
+pub fn tan(x: f64) -> f64 {
+    libm::tan(x)
+}
+
+// Behaviour reference: LuaJIT 2.1 lib_math.c math_rad (LJLIB_PUSH of pi / 180) @ 868135ae
+
+/// `math.rad`: `x` times `pi / 180` rounded to a double, one multiplication.
+#[must_use]
+pub fn rad(x: f64) -> f64 {
+    x * 0.017_453_292_519_943_295
+}
+
 /// `math.atan2(y, x)`: musl's `atan2`, the angle of the point `(x, y)` in `[-pi, pi]`.
 #[must_use]
 pub fn atan2(y: f64, x: f64) -> f64 {
