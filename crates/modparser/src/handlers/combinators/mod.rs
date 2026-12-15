@@ -32,12 +32,13 @@ enum NumSource {
 }
 
 /// A mod value: a parameter, a literal or `true`, read through `tonumber` when `to_number`,
-/// negated when `negate`.
+/// negated when `negate`, then divided by `divisor`.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Num {
     source: NumSource,
     to_number: bool,
     negate: bool,
+    divisor: Option<f64>,
 }
 
 impl Num {
@@ -46,6 +47,7 @@ impl Num {
             source,
             to_number: false,
             negate: false,
+            divisor: None,
         }
     }
 }
@@ -82,12 +84,22 @@ impl Num {
         }
     }
 
+    /// `x / divisor`.
+    pub(crate) const fn div(self, divisor: f64) -> Self {
+        Self {
+            divisor: Some(divisor),
+            ..self
+        }
+    }
+
     /// The value for `args`: a parameter is passed on as it is, or as `tonumber` gives it;
-    /// `-x` coerces a string as Lua's arithmetic does and raises on anything else.
+    /// arithmetic (`-x`, `x / k`) coerces a string as Lua does and raises on anything else.
     fn value(self, args: &Args<'_>) -> Result<ModValue, HandlerError> {
         let arg = match self.source {
             NumSource::Lit(value) => Arg::Number(value),
-            NumSource::True if self.negate => return Err(HandlerError::Lua),
+            NumSource::True if self.negate || self.divisor.is_some() => {
+                return Err(HandlerError::Lua);
+            }
             NumSource::True => return Ok(ModValue::Bool(true)),
             NumSource::Arg(source) => source.arg(args),
         };
@@ -97,7 +109,7 @@ impl Num {
             }
             arg => arg,
         };
-        if !self.negate {
+        if !self.negate && self.divisor.is_none() {
             return match arg {
                 Arg::Number(number) => Ok(ModValue::Number(number)),
                 Arg::Text(text) => (str::from_utf8(text))
@@ -111,9 +123,11 @@ impl Num {
             Arg::Text(text) => tonumber(Scalar::String(text)),
             Arg::Nil => None,
         };
-        number
-            .map(|number| ModValue::Number(-number))
-            .ok_or(HandlerError::Lua)
+        let number = number.ok_or(HandlerError::Lua)?;
+        let number = if self.negate { -number } else { number };
+        Ok(ModValue::Number(
+            self.divisor.map_or(number, |divisor| number / divisor),
+        ))
     }
 }
 
@@ -490,6 +504,29 @@ mod tests {
         assert_eq!(negated, ModValue::Number(-35.0));
         assert!(matches!(
             cap_num(2).neg().value(&args),
+            Err(HandlerError::Lua)
+        ));
+    }
+
+    #[test]
+    fn div_divides_as_lua_arithmetic_does() {
+        let captures = [text("0x10"), text("fire"), text("35")];
+        let args = Args::special(&captures);
+        let ratio = cap_num(3).div(100.0).value(&args).unwrap();
+        assert_eq!(ratio, ModValue::Number(35.0 / 100.0));
+        let coerced = cap(3).div(100.0).value(&args).unwrap();
+        assert_eq!(coerced, ModValue::Number(35.0 / 100.0));
+        let third = num().neg().div(3.0).value(&args).unwrap();
+        assert_eq!(third, ModValue::Number(-16.0 / 3.0));
+        assert!(matches!(
+            cap(2).div(3.0).value(&args),
+            Err(HandlerError::Lua)
+        ));
+        let Value::Num(truth) = flag("X").value else {
+            panic!("a flag's value is a number source");
+        };
+        assert!(matches!(
+            truth.div(2.0).value(&args),
             Err(HandlerError::Lua)
         ));
     }
