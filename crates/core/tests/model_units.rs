@@ -6,12 +6,16 @@
 use std::collections::BTreeMap;
 
 use bitflags::Flags;
+use tc_core::budget::Counter;
 use tc_core::canon::{CanonKey, CanonValue, IntKey};
 use tc_core::model::{
-    ActorConditionTag, ActorLink, Amount, ConditionTag, Fallback, GlobalLimit, KeywordFlags, Limit,
-    LimitMode, LuaTable, ModFlags, ModKind, ModName, ModValue, Modifier, MultiplierTag,
-    MultiplierThresholdTag, Number, Numeral, OneOrList, OutputName, PerStatTag, PercentStatTag,
-    Source, StatAmount, StatId, StatThresholdTag, TableKey, TagKind, VarId,
+    ActorConditionTag, ActorLink, Amount, AnyOfTag, BaseFlagTag, ConditionTag, DistanceRampTag,
+    Fallback, GlobalLimit, ItemConditionTag, ItemSearch, ItemSlots, KeywordFlagAndTag,
+    KeywordFlags, Limit, LimitMode, LimitTag, LuaTable, ModFlagOrTag, ModFlags, ModKind, ModName,
+    ModValue, Modifier, MultiplierTag, MultiplierThresholdTag, NameMatch, Number, Numeral,
+    OneOrList, OutputName, PerStatTag, PercentStatTag, RampPoint, SkillIdTag, SkillNameTag,
+    SkillTypeId, SkillTypeTag, SocketedInTag, Sockets, Source, StatAmount, StatId,
+    StatThresholdTag, TableKey, TagKind, VarId,
 };
 use tc_core::{Error, ModProblem, ModSource, ParseResult, RequestBudget};
 
@@ -250,6 +254,19 @@ fn mod_name_splits_only_the_two_pob_prefixes() {
     ] {
         assert_eq!(ModName::from_pob(name).to_pob(), name);
     }
+}
+
+#[test]
+fn intern_gives_the_from_pob_id_and_charges_every_call() {
+    let mut budget = RequestBudget::default();
+    let stat = StatId::intern("InternedStat", &mut budget).unwrap();
+    assert_eq!(stat, StatId::from_pob("InternedStat"));
+    assert_eq!(StatId::intern("Life", &mut budget).unwrap(), StatId::LIFE);
+    let var = VarId::intern("InternedStat", &mut budget).unwrap();
+    assert_eq!(var, VarId::from_pob("InternedStat"));
+    let output = OutputName::intern("Life", &mut budget).unwrap();
+    assert_eq!(output, OutputName::from_pob("Life"));
+    assert_eq!(budget.used(Counter::Memory), 12 + 4 + 12 + 4);
 }
 
 #[test]
@@ -716,4 +733,303 @@ fn numeral_tag_fields_are_kept_as_text() {
         Some(Amount::Value(numeral("150")))
     );
     assert_eq!(payload.base.as_ref().map(Number::value), Some(2.5));
+}
+
+#[test]
+fn skill_type_id_accepts_only_whole_numbers_in_u32() {
+    let cases = [
+        (0.0, true),
+        (93.0, true),
+        (4_294_967_295.0, true),
+        (4_294_967_296.0, false),
+        (1.5, false),
+        (-1.0, false),
+        (-0.0, false),
+        (f64::NAN, false),
+        (f64::INFINITY, false),
+    ];
+    for (value, valid) in cases {
+        let id = SkillTypeId::from_pob(value);
+        assert_eq!(id.is_some(), valid, "{value:?}");
+        if let Some(id) = id {
+            assert_eq!(id.pob_value().to_bits(), value.to_bits(), "{value:?}");
+        }
+    }
+}
+
+fn skill_type(value: f64) -> SkillTypeId {
+    SkillTypeId::from_pob(value).unwrap()
+}
+
+#[test]
+fn skill_type_payloads_hold_each_field() {
+    let kind = tag_kind(vec![
+        ("type", text("SkillType")),
+        ("skillType", num(52.0)),
+        ("neg", ON),
+    ]);
+    let want = SkillTypeTag {
+        types: Some(OneOrList::One(skill_type(52.0))),
+        neg: true,
+    };
+    assert_eq!(kind, TagKind::SkillType(want));
+
+    let list = CanonValue::Array(vec![num(29.0), num(28.0)]);
+    let kind = tag_kind(vec![("type", text("SkillType")), ("skillTypeList", list)]);
+    let want = SkillTypeTag {
+        types: Some(OneOrList::List(vec![skill_type(29.0), skill_type(28.0)])),
+        neg: false,
+    };
+    assert_eq!(kind, TagKind::SkillType(want));
+
+    let kind = tag_kind(vec![("type", text("SkillType"))]);
+    let want = SkillTypeTag {
+        types: None,
+        neg: false,
+    };
+    assert_eq!(kind, TagKind::SkillType(want));
+}
+
+#[test]
+fn skill_name_payloads_hold_each_field() {
+    let kind = tag_kind(vec![
+        ("type", text("SkillName")),
+        ("skillNameList", texts(&["Bone Offering", "Pain Offering"])),
+        ("partialMatch", ON),
+        ("summonSkill", ON),
+        ("neg", ON),
+    ]);
+    let want = SkillNameTag {
+        names: OneOrList::List(vec!["Bone Offering".into(), "Pain Offering".into()]),
+        matching: NameMatch::Partial,
+        summon: true,
+        neg: true,
+    };
+    assert_eq!(kind, TagKind::SkillName(want));
+
+    let kind = tag_kind(vec![
+        ("type", text("SkillName")),
+        ("skillName", text("Scapegoat")),
+        ("includeTransfigured", ON),
+    ]);
+    let want = SkillNameTag {
+        names: OneOrList::One("Scapegoat".into()),
+        matching: NameMatch::Transfigured,
+        summon: false,
+        neg: false,
+    };
+    assert_eq!(kind, TagKind::SkillName(want));
+
+    let kind = tag_kind(vec![("type", text("SkillName")), ("skillName", text("X"))]);
+    let TagKind::SkillName(payload) = kind else {
+        panic!("not a typed skill name: {kind:?}");
+    };
+    assert_eq!(payload.matching, NameMatch::Exact);
+}
+
+#[test]
+fn skill_id_and_base_flag_payloads_hold_each_field() {
+    let kind = tag_kind(vec![
+        ("type", text("SkillId")),
+        ("skillId", text("ElementalStormPlayer")),
+    ]);
+    let want = SkillIdTag {
+        skill_id: Some("ElementalStormPlayer".into()),
+    };
+    assert_eq!(kind, TagKind::SkillId(want));
+    let kind = tag_kind(vec![("type", text("SkillId"))]);
+    assert_eq!(kind, TagKind::SkillId(SkillIdTag { skill_id: None }));
+
+    let kind = tag_kind(vec![
+        ("type", text("BaseFlag")),
+        ("baseFlag", text("duration")),
+        ("neg", ON),
+    ]);
+    let want = BaseFlagTag {
+        flag: "duration".into(),
+        neg: true,
+    };
+    assert_eq!(kind, TagKind::BaseFlag(want));
+}
+
+#[test]
+fn any_of_payloads_hold_each_field() {
+    let kind = tag_kind(vec![
+        ("type", text("SkillPart")),
+        ("skillPart", num(2.0)),
+        ("neg", ON),
+    ]);
+    let want = AnyOfTag {
+        items: OneOrList::One(2),
+        neg: true,
+    };
+    assert_eq!(kind, TagKind::SkillPart(want));
+
+    let list = CanonValue::Array(vec![num(1.0), num(3.0)]);
+    let kind = tag_kind(vec![("type", text("SkillPart")), ("skillPartList", list)]);
+    let want = AnyOfTag {
+        items: OneOrList::List(vec![1, 3]),
+        neg: false,
+    };
+    assert_eq!(kind, TagKind::SkillPart(want));
+
+    let names = |items: &[&str]| OneOrList::List(items.iter().map(|&s| s.into()).collect());
+    let cases = [
+        ("SlotName", "slotName", "slotNameList"),
+        ("GemTag", "gemTag", "gemTagList"),
+        ("MonsterTag", "monsterTag", "monsterTagList"),
+    ];
+    for (kind_name, one, list) in cases {
+        let one_kind = tag_kind(vec![("type", text(kind_name)), (one, text("A"))]);
+        let list_kind = tag_kind(vec![
+            ("type", text(kind_name)),
+            (list, texts(&["A", "B"])),
+            ("neg", ON),
+        ]);
+        let one_want = AnyOfTag {
+            items: OneOrList::One("A".into()),
+            neg: false,
+        };
+        let list_want = AnyOfTag {
+            items: names(&["A", "B"]),
+            neg: true,
+        };
+        let (one_want, list_want) = match kind_name {
+            "SlotName" => (TagKind::SlotName(one_want), TagKind::SlotName(list_want)),
+            "GemTag" => (TagKind::GemTag(one_want), TagKind::GemTag(list_want)),
+            _ => (
+                TagKind::MonsterTag(one_want),
+                TagKind::MonsterTag(list_want),
+            ),
+        };
+        assert_eq!(one_kind, one_want, "{kind_name}");
+        assert_eq!(list_kind, list_want, "{kind_name}");
+    }
+}
+
+#[test]
+fn flag_tag_payloads_hold_each_field() {
+    let kind = tag_kind(vec![("type", text("ModFlagOr")), ("modFlags", num(1024.0))]);
+    let want = ModFlagOrTag {
+        flags: ModFlags::from_bits_retain(1024),
+    };
+    assert_eq!(kind, TagKind::ModFlagOr(want));
+
+    let kind = tag_kind(vec![
+        ("type", text("KeywordFlagAnd")),
+        ("keywordFlags", num(TWO_53)),
+    ]);
+    let want = KeywordFlagAndTag {
+        flags: KeywordFlags::from_bits_retain(1 << 53),
+    };
+    assert_eq!(kind, TagKind::KeywordFlagAnd(want));
+}
+
+#[test]
+fn scaling_tag_payloads_hold_each_field() {
+    let kind = tag_kind(vec![
+        ("type", text("Limit")),
+        ("limit", num(90.0)),
+        ("neg", ON),
+    ]);
+    let want = LimitTag {
+        amount: Amount::Value(90.0.into()),
+        neg: true,
+    };
+    assert_eq!(kind, TagKind::Limit(want));
+    let kind = tag_kind(vec![("type", text("Limit")), ("limitVar", text("L"))]);
+    let want = LimitTag {
+        amount: Amount::Var(VarId::from_pob("L")),
+        neg: false,
+    };
+    assert_eq!(kind, TagKind::Limit(want));
+
+    let point =
+        |distance: f64, multiplier: f64| CanonValue::Array(vec![num(distance), num(multiplier)]);
+    let ramp = CanonValue::Array(vec![point(35.0, 0.2), point(70.0, 0.0)]);
+    let kind = tag_kind(vec![("type", text("DistanceRamp")), ("ramp", ramp)]);
+    let want = DistanceRampTag {
+        ramp: vec![
+            RampPoint {
+                distance: 35.0,
+                multiplier: 0.2,
+            },
+            RampPoint {
+                distance: 70.0,
+                multiplier: 0.0,
+            },
+        ],
+    };
+    assert_eq!(kind, TagKind::DistanceRamp(want));
+}
+
+#[test]
+fn socketed_in_payloads_hold_each_field() {
+    let kind = tag_kind(vec![
+        ("type", text("SocketedIn")),
+        ("slotName", text("{SlotName}")),
+        ("slotType", text("Weapon")),
+        ("keyword", text("strength")),
+        ("socketColor", text("R")),
+        ("sockets", CanonValue::Array(vec![num(1.0), num(2.0)])),
+        ("neg", ON),
+    ]);
+    let want = SocketedInTag {
+        slot_name: Some("{SlotName}".into()),
+        slot_type: Some("Weapon".into()),
+        keyword: Some("strength".into()),
+        socket_color: Some("R".into()),
+        sockets: Some(Sockets::Numbered(vec![1, 2])),
+        neg: true,
+    };
+    assert_eq!(kind, TagKind::SocketedIn(Box::new(want)));
+
+    for (value, want) in [(text("all"), Sockets::All), (num(3.0), Sockets::Fewer(3.0))] {
+        let kind = tag_kind(vec![("type", text("SocketedIn")), ("sockets", value)]);
+        let TagKind::SocketedIn(payload) = kind else {
+            panic!("not a typed socketed-in tag: {kind:?}");
+        };
+        assert_eq!(payload.sockets, Some(want));
+    }
+}
+
+#[test]
+fn item_condition_payloads_hold_each_field() {
+    let kind = tag_kind(vec![
+        ("type", text("ItemCondition")),
+        ("itemSlot", text("{SlotName}")),
+        ("allSlots", ON),
+        ("searchCond", text("chaos")),
+        ("excludeSelf", ON),
+        ("rarityCond", text("UNIQUE")),
+        ("corruptedCond", ON),
+        ("neg", ON),
+    ]);
+    let want = ItemConditionTag {
+        item_slot: "{SlotName}".into(),
+        slots: ItemSlots::All,
+        search: Some(ItemSearch {
+            text: "chaos".into(),
+            exclude_self: true,
+        }),
+        rarity: Some("UNIQUE".into()),
+        corrupted: true,
+        neg: true,
+    };
+    assert_eq!(kind, TagKind::ItemCondition(Box::new(want)));
+
+    let kind = tag_kind(vec![
+        ("type", text("ItemCondition")),
+        ("itemSlot", text("Ring")),
+        ("bothSlots", ON),
+    ]);
+    let want = ItemConditionTag {
+        item_slot: "Ring".into(),
+        slots: ItemSlots::Both,
+        search: None,
+        rarity: None,
+        corrupted: false,
+        neg: false,
+    };
+    assert_eq!(kind, TagKind::ItemCondition(Box::new(want)));
 }

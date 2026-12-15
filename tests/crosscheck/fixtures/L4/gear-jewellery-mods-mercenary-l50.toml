@@ -1,0 +1,49 @@
+# Global mods on two rings, an amulet and a belt, equipped in that order. Control: empty-mercenary-l50.
+schema = "fixture-l4.v1"
+id = "gear-jewellery-mods-mercenary-l50"
+description = "Level 50 Mercenary with two rings, an amulet and a belt with life, mana, attribute, spirit and resistance mods"
+mechanics = ["gear.item_mods"]
+attribution = ""
+character = { class = "Mercenary", ascendancy = "", level = 50 }
+tree = { nodes = [] }
+skills = []
+config = { custom_mods = "", input = {} }
+
+[[items]]
+raw = """
+Rarity: RARE
+Blood Loop
+Ring
++20 to maximum Life
++15% to Fire Resistance
+"""
+
+[[items]]
+raw = """
+Rarity: RARE
+Mind Loop
+Ring
++25 to maximum Mana
++10% to all Elemental Resistances
+"""
+
+[[items]]
+raw = """
+Rarity: RARE
+Soul Torc
+Jade Amulet
+Implicits: 0
++30 to Spirit
++12 to Strength
+8% increased maximum Life
+"""
+
+[[items]]
+raw = """
+Rarity: RARE
+Grip Clasp
+Rawhide Belt
+Implicits: 0
++40 to maximum Life
++17% to Chaos Resistance
+"""
