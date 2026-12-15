@@ -12,10 +12,10 @@ use tc_core::model::{
     ActorConditionTag, ActorLink, Amount, AnyOfTag, BaseFlagTag, ConditionTag, DistanceRampTag,
     Fallback, GlobalLimit, ItemConditionTag, ItemSearch, ItemSlots, KeywordFlagAndTag,
     KeywordFlags, Limit, LimitMode, LimitTag, LuaTable, ModFlagOrTag, ModFlags, ModKind, ModName,
-    ModValue, Modifier, MultiplierTag, MultiplierThresholdTag, NameMatch, Number, Numeral,
-    OneOrList, OutputName, PerStatTag, PercentStatTag, RampPoint, SkillIdTag, SkillNameTag,
-    SkillTypeId, SkillTypeTag, SocketedInTag, Sockets, Source, StatAmount, StatId,
-    StatThresholdTag, TableKey, TagKind, VarId,
+    ModTemplate, ModValue, Modifier, MultiplierTag, MultiplierThresholdTag, NameMatch, Number,
+    Numeral, OneOrList, OutputName, PerStatTag, PercentStatTag, RampPoint, SkillIdTag,
+    SkillNameTag, SkillTypeId, SkillTypeTag, SocketedInTag, Sockets, Source, StatAmount, StatId,
+    StatThresholdTag, TableKey, TagKind, TemplateValue, VarId,
 };
 use tc_core::{Error, ModProblem, ModSource, ParseResult, RequestBudget};
 
@@ -346,6 +346,130 @@ fn a_nested_mod_is_decoded_strictly() {
     };
     assert_eq!(value.nested_mod().map(|m| m.kind), Some(ModKind::Base));
     assert_eq!(value.len(), 1);
+}
+
+fn template(table: BTreeMap<CanonKey, CanonValue>) -> Result<ModTemplate, Error> {
+    ModTemplate::try_from(&CanonValue::Object(table))
+}
+
+#[test]
+fn template_without_value_or_type_leaves_them_absent() {
+    let mut table = life();
+    table.remove(&key("value"));
+    table.remove(&key("type"));
+    table.insert(key("source"), CanonValue::Str("Skill:ArcPlayer".into()));
+    table.insert(
+        int(1),
+        CanonValue::Object(object(vec![(
+            key("type"),
+            CanonValue::Str("Global".into()),
+        )])),
+    );
+    let got = template(table).unwrap();
+    assert_eq!(
+        (got.name, got.kind, got.value, got.flags, got.keyword_flags),
+        (
+            ModName::from_pob("Life"),
+            None,
+            None,
+            ModFlags::empty(),
+            KeywordFlags::empty()
+        )
+    );
+    assert_eq!(got.source, Some(Source::new("Skill:ArcPlayer")));
+    assert_eq!(got.tags.len(), 1);
+}
+
+#[test]
+fn template_of_a_whole_mod_holds_its_kind_and_value() {
+    let got = template(life()).unwrap();
+    assert_eq!(
+        (got.kind, got.value),
+        (
+            Some(ModKind::Base),
+            Some(TemplateValue::Value(ModValue::Number(10.0)))
+        )
+    );
+}
+
+#[test]
+fn template_table_value_with_key_mod_nests_a_template() {
+    let mut inner = life();
+    inner.remove(&key("value"));
+    let mut table = life();
+    let value = object(vec![
+        (key("mod"), CanonValue::Object(inner)),
+        (key("unscalable"), CanonValue::Bool(true)),
+    ]);
+    table.insert(key("value"), CanonValue::Object(value));
+    let Some(TemplateValue::Nested {
+        table,
+        template: nested,
+    }) = template(table).unwrap().value
+    else {
+        panic!("not nested");
+    };
+    assert_eq!(
+        table.iter().collect::<Vec<_>>(),
+        [(&TableKey::Str("unscalable".into()), &ModValue::Bool(true))]
+    );
+    assert_eq!((nested.kind, nested.value), (Some(ModKind::Base), None));
+
+    let mut table = life();
+    let value = object(vec![(key("key"), CanonValue::Str("radius".into()))]);
+    table.insert(key("value"), CanonValue::Object(value));
+    let Some(TemplateValue::Value(ModValue::Table(value))) = template(table).unwrap().value else {
+        panic!("not a plain table");
+    };
+    assert_eq!(
+        value.get(&TableKey::Str("key".into())),
+        Some(&ModValue::Str("radius".into()))
+    );
+}
+
+#[test]
+fn template_problems_are_reported_at_their_paths() {
+    let invalid = |table| match template(table) {
+        Err(Error::InvalidMod { path, problem }) => (path.as_str().to_owned(), problem),
+        other => panic!("expected InvalidMod, got {other:?}"),
+    };
+    for name in ["name", "flags", "keywordFlags"] {
+        let mut table = life();
+        table.remove(&key(name));
+        assert_eq!(
+            invalid(table),
+            (format!("/{name}"), ModProblem::MissingField)
+        );
+    }
+    let mut table = life();
+    table.insert(key("div"), CanonValue::Number(1000.0));
+    assert_eq!(invalid(table), ("/div".into(), ModProblem::UnexpectedField));
+    let mut table = life();
+    let flags_as_tag = object(vec![(key("type"), CanonValue::Str("Condition".into()))]);
+    table.insert(key("flags"), CanonValue::Object(flags_as_tag));
+    assert_eq!(invalid(table), ("/flags".into(), ModProblem::WrongType));
+    let mut inner = life();
+    inner.remove(&key("name"));
+    let mut table = life();
+    let value = object(vec![(key("mod"), CanonValue::Object(inner))]);
+    table.insert(key("value"), CanonValue::Object(value));
+    assert_eq!(
+        invalid(table),
+        ("/value/mod/name".into(), ModProblem::MissingField)
+    );
+    let mut table = life();
+    let value = object(vec![
+        (
+            key("a"),
+            CanonValue::Object(object(vec![(key("mod"), CanonValue::Number(1.0))])),
+        ),
+        (key("mod"), CanonValue::Object(life())),
+    ]);
+    table.insert(key("value"), CanonValue::Object(value));
+    assert_eq!(
+        invalid(table),
+        ("/value/a/mod".into(), ModProblem::WrongType)
+    );
 }
 
 #[test]
