@@ -1,13 +1,13 @@
 //! The "Traps, Mines" to "Minions" sections of `specialModList`
 //! (design note 0007 §7.4, M2-21).
 
-// Behaviour reference: Modules/ModParser.lua specialModList (lines 4761, 4762, 4768, 4785, 4928,
-// 4929, 4931) @ 868135ae
+// Behaviour reference: Modules/ModParser.lua specialModList (lines 4744, 4761, 4762, 4768, 4785,
+// 4928, 4929, 4931) @ 868135ae
 
 use super::Binding;
 use super::combinators::Field::{Arg, Bool, Str};
 use super::combinators::Source::First;
-use super::combinators::{Mods, lit, num, stat, table};
+use super::combinators::{Mods, lit, num, skill_type, stat, table};
 
 pub(super) const BINDINGS: &[Binding] = &[
     Binding::special(
@@ -62,5 +62,12 @@ pub(super) const BINDINGS: &[Binding] = &[
                 ("actor", Str("player")),
             ]))
             .inside("MinionModifier")]),
+    ),
+    Binding::special(
+        "^hazards have (%d+)%% chance to rearm after they are triggered$",
+        "26568617b417df94",
+        &Mods([stat("HazardRearmChance")
+            .base(num())
+            .tag(skill_type("Hazard"))]),
     ),
 ];

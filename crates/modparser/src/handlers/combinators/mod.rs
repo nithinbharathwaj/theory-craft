@@ -10,6 +10,7 @@ use tc_core::ParseResult;
 use tc_core::calc::pob_math::lua::{Scalar, tonumber};
 use tc_core::canon::CanonValue;
 use tc_core::model::{KeywordFlags, LuaTable, ModFlags, ModKind, ModName, ModValue, Modifier, Tag};
+use tc_data::ParserTables;
 
 use super::{Arg, Args, HandlerCx, HandlerError, SpecialHandler};
 use crate::pipeline::mod_bytes;
@@ -39,6 +40,14 @@ pub(crate) struct Num {
 pub(crate) const fn num() -> Num {
     Num {
         source: NumSource::Arg(Source::First),
+        negate: false,
+    }
+}
+
+/// The function's `n`-th capture.
+pub(crate) const fn cap(n: usize) -> Num {
+    Num {
+        source: NumSource::Arg(Source::Cap(n)),
         negate: false,
     }
 }
@@ -96,6 +105,8 @@ pub(crate) enum TagLit {
     Condition(&'static str),
     /// `{ type = "Global" }`.
     Global,
+    /// `{ type = "SkillType", skillType = SkillType.name }`.
+    SkillType(&'static str),
     /// Any table, its fields read from the arguments as [`Tags`] reads them.
     Table(TagTable),
 }
@@ -110,13 +121,18 @@ pub(crate) const fn global() -> TagLit {
     TagLit::Global
 }
 
+/// `{ type = "SkillType", skillType = SkillType.name }`.
+pub(crate) const fn skill_type(name: &'static str) -> TagLit {
+    TagLit::SkillType(name)
+}
+
 /// The table `fields`.
 pub(crate) const fn table(fields: TagTable) -> TagLit {
     TagLit::Table(fields)
 }
 
 impl TagLit {
-    fn tag(self, args: &Args<'_>) -> Result<Tag, HandlerError> {
+    fn tag(self, args: &Args<'_>, tables: &ParserTables) -> Result<Tag, HandlerError> {
         let kind = |kind: &str| ("type", CanonValue::Str(kind.into()));
         match self {
             Self::Condition(var) => {
@@ -124,7 +140,13 @@ impl TagLit {
                     .ok_or(HandlerError::Unrepresentable)
             }
             Self::Global => lua_tag([kind("Global")]).ok_or(HandlerError::Unrepresentable),
-            Self::Table(fields) => tags::tag(fields, args),
+            Self::SkillType(name) => {
+                let skill_type = tags::skill_type(name, tables)?;
+                let fields = [kind("SkillType")].into_iter();
+                lua_tag(fields.chain(skill_type.map(|value| ("skillType", value))))
+                    .ok_or(HandlerError::Unrepresentable)
+            }
+            Self::Table(fields) => tags::tag(fields, args, tables),
         }
     }
 }
@@ -234,14 +256,14 @@ impl Stat {
 
     fn build(self, args: &Args<'_>, cx: &mut HandlerCx<'_>) -> Result<Modifier, HandlerError> {
         let tags = match self.tag {
-            Some(tag) => Box::from([tag.tag(args)?]),
+            Some(tag) => Box::from([tag.tag(args, cx.tables)?]),
             None => Box::default(),
         };
         let name = match self.name {
             Name::Fixed(name) => ModName::from_pob(name),
             Name::Upper(prefix, source, suffix) => {
                 let Some(CanonValue::Str(name)) =
-                    Field::Upper(prefix, source, suffix).value(args)?
+                    Field::Upper(prefix, source, suffix).value(args, cx.tables)?
                 else {
                     return Err(HandlerError::Lua);
                 };
@@ -411,6 +433,31 @@ mod tests {
                 vec![],
             ]
         );
+    }
+
+    #[test]
+    fn mods_read_a_numbered_capture_and_tag_the_dumped_skill_type() {
+        let handler = Mods([
+            stat("Speed").inc(cap(2).neg()).tag(skill_type("Meta")),
+            stat("Speed").inc(cap(1)).tag(skill_type("Totem")),
+        ]);
+        let mut tables = ParserTables::default();
+        let skill_types = [("Meta".into(), 31)].into_iter().collect();
+        tables.enums.insert("SkillType".into(), skill_types);
+        let mut budget = RequestBudget::default();
+        let mut cx = HandlerCx {
+            budget: &mut budget,
+            tables: &tables,
+        };
+        let captures = [text("7"), text("12")];
+        let got = handler.apply(&Args::special(&captures), &mut cx).unwrap();
+        let mods = got.mods.unwrap();
+        let values: Vec<_> = mods.iter().map(|m| m.value.clone()).collect();
+        assert_eq!(values, [ModValue::Number(-12.0), ModValue::Str("7".into())]);
+        let kind = ("type", CanonValue::Str("SkillType".into()));
+        let meta = lua_tag([kind.clone(), ("skillType", CanonValue::Number(31.0))]);
+        let tags: Vec<_> = mods.iter().map(|m| m.tags.to_vec()).collect();
+        assert_eq!(tags, [vec![meta.unwrap()], vec![lua_tag([kind]).unwrap()]]);
     }
 
     #[test]

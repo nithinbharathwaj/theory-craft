@@ -393,8 +393,11 @@ M2-08 ships the combinators PLAN names, on a small mod builder:
 - **Tag tables:** `Tags::One(fields)` and `Tags::List(&[fields, …])`, a `modTagList` or
   `preFlagList` function returning `{ tag = { … } }` or `{ tagList = { … } }`, each field a `Field`:
   a literal (`Str`, `Strs`, `Num`, `Bool`), the parameter as passed (`Arg(First | Cap(n))`, `nil`
-  left out), `Times(x, k)` (Lua arithmetic coercion, raising on `nil`), `ToNumber(x)` or
-  `Upper(prefix, x, suffix)` (`prefix .. firstToUpper(x) .. suffix`).
+  left out), `Times(x, k)` (Lua arithmetic coercion, raising on `nil`), `ToNumber(x)`,
+  `Upper(prefix, x, suffix)` (`prefix .. firstToUpper(x) .. suffix`), `SkillType(name)` or
+  `SkillTypeUpper(x)` (`SkillType[firstToUpper(x)]`). The last two read the dumped global
+  (`ParserTables::enums`); a name it lacks is `nil`, so the field is left out, as Lua's table
+  constructor leaves it out. A mod's one tag can be `skill_type(name)`, the same table.
 - **Domain:** `convert(from, to, pct)`, `gain_as(from, to, pct)`, `extra_skill(name, level)` (PoB's
   `grantedExtraSkill`, through the typed `gemIdLookup`).
 
@@ -421,7 +424,7 @@ The **fingerprint** of a function is the first 16 hex digits of the sha256 over 
 encoding (crosscheck §3.1) of `{ key, source_digest, upvalues }` of every record it reaches
 through function upvalues, itself included, one per line in key order (`ParserTables::functions`
 holds the `parser:` and `local:` records). Sites and lines stay out, so moving code changes
-nothing, while an edit to a shared helper (`local:mod` reaches 85 bindings at the pin) or to a
+nothing, while an edit to a shared helper (`local:mod` reaches 100 bindings at the pin) or to a
 captured closure or value marks every binding that reaches it changed; a reached record that is
 missing does too. A **family fingerprint** hashes the same records with each `{name}` upvalue's
 value left out (its name stays): the key pattern with its `{name}` placeholders, the source
@@ -554,6 +557,7 @@ budget: no panic, bounded work.
 | 16b | `m2-08c-helper-digests` | 16a | `ParserTables::functions` and `enums`, fingerprints over the reached records and the globals |
 | 16c | `m2-08d-combinators-domain` | 16b | `stat_upper`, `.inside` wrappers, the `Upper` tag field; 29 more bindings |
 | 16d | `m2-24a-todo-report` | 16c | ignored test: L1 answered/agree totals, `.cache/parser-todo/todo.jsonl` ranked by blocking function and group |
+| 16e | `m2-08e-skill-types` | 16d | `SkillType` tag fields from the dumped enums; 15 specials and 1 `modTagList` binding |
 | 17 | `m2-08c-combinators-domain` | 16 | `convert`, `gain_as`, `extra_skill` |
 | 18 | `m2-08d-report` | 15, 14 | `parser-handlers` report, per-group files, group slices in the runner |
 

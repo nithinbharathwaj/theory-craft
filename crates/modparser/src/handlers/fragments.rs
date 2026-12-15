@@ -4,7 +4,7 @@
 // lines 1421 to 2186 bound below @ 868135ae
 
 use super::Binding;
-use super::combinators::Field::{Arg, Bool, Num, Str, Strs, Times, ToNumber, Upper};
+use super::combinators::Field::{Arg, Bool, Num, SkillType, Str, Strs, Times, ToNumber, Upper};
 use super::combinators::Source::{Cap, First};
 use super::combinators::Tags;
 
@@ -378,6 +378,22 @@ pub(super) const BINDINGS: &[Binding] = &[
             ("var", Str("enemyDistance")),
             ("threshold", Times(First, 10.0)),
             ("upper", Bool(true)),
+        ]),
+    ),
+    Binding::mod_tag(
+        "per combo consumed, up to (%d+)%%",
+        "9fc615055919039c",
+        &Tags::List(&[
+            &[
+                ("type", Str("Multiplier")),
+                ("var", Str("ComboStacks")),
+                ("limit", ToNumber(First)),
+                ("limitTotal", Bool(true)),
+            ],
+            &[
+                ("type", Str("SkillType")),
+                ("skillType", SkillType("ComboStacking")),
+            ],
         ]),
     ),
 ];
