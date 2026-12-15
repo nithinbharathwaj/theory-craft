@@ -100,7 +100,7 @@ impl StagedInput {
 }
 
 /// Reads and validates the L4 fixture at `input_root/rel`, named `<id>.toml`.
-fn read_fixture(root: &Path, input_root: &Path, rel: &Path) -> Result<Fixture> {
+pub(crate) fn read_fixture(root: &Path, input_root: &Path, rel: &Path) -> Result<Fixture> {
     let text = fixture::read_text(open_input(input_root, rel)?)
         .with_context(|| format!("reading {}", rel.display()))?;
     let id = rel.file_stem().and_then(|stem| stem.to_str()).unwrap_or("");
