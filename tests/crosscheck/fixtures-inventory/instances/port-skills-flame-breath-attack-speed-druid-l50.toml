@@ -1,0 +1,16 @@
+# One main pass: PoB grants the talisman without an off-hand weapon no default attack at the
+# pin, so no skill pass follows.
+schema = "instances.v1"
+fixture = "port-skills-flame-breath-attack-speed-druid-l50"
+keys = [
+  "defence.entry|player|WyvernFlameBreathPlayer|-|main|1",
+  "defence.exit|player|WyvernFlameBreathPlayer|-|main|1",
+  "buildDefenceEstimations.entry|player|WyvernFlameBreathPlayer|-|main|1",
+  "buildDefenceEstimations.exit|player|WyvernFlameBreathPlayer|-|main|1",
+  "triggers.entry|player|WyvernFlameBreathPlayer|-|main|1",
+  "triggers.exit|player|WyvernFlameBreathPlayer|-|main|1",
+  "offence.entry|player|WyvernFlameBreathPlayer|-|main|1",
+  "offence.exit|player|WyvernFlameBreathPlayer|-|main|1",
+  "perform.exit|player|WyvernFlameBreathPlayer|-|main|1",
+  "perform.exit|enemy|WyvernFlameBreathPlayer|-|main|1",
+]

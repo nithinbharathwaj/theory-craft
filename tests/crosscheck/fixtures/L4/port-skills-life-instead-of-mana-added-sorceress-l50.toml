@@ -1,0 +1,22 @@
+# Port: Ball Lightning costing Life instead of Mana, with +4 to Total Mana Cost, which
+# moves to Life; the test's first modded step.
+# Control: port-skills-full-life-cost-added-sorceress-l50.
+schema = "fixture-l4.v1"
+id = "port-skills-life-instead-of-mana-added-sorceress-l50"
+description = "Level 50 Sorceress with Ball Lightning, Life costs instead of Mana and +4 Mana cost"
+mechanics = ["offence.costs"]
+attribution = "Path of Building Community (PoE2), MIT licence: spec/System/TestSkills_spec.lua, \"moves only positive flat Mana cost when skills cost Life instead\", at 868135ae"
+items = []
+character = { class = "Sorceress", ascendancy = "", level = 50 }
+tree = { nodes = [] }
+
+[config]
+custom_mods = """
+Skills Cost Life instead of Mana
++4 to Total Mana Cost
+"""
+input = {}
+
+[[skills]]
+paste = "Ball Lightning 1/0  1"
+main = true
