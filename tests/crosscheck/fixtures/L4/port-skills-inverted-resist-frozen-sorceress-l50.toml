@@ -1,0 +1,22 @@
+# Port: Fireball against a Frozen non-boss enemy with -50% Fire resistance, always
+# inverted to 50% and then ignored as non-negative, so the multiplier is 1.
+# Control: port-skills-inverted-resist-penetration-sorceress-l50.
+schema = "fixture-l4.v1"
+id = "port-skills-inverted-resist-frozen-sorceress-l50"
+description = "Level 50 Sorceress with Fireball against a Frozen enemy's inverted Fire resistance"
+mechanics = ["offence.hit_damage"]
+attribution = "Path of Building Community (PoE2), MIT licence: spec/System/TestSkills_spec.lua, \"ignores non-negative elemental resistance after inversion\", at 868135ae"
+items = []
+character = { class = "Sorceress", ascendancy = "", level = 50 }
+tree = { nodes = [] }
+
+[config]
+custom_mods = """
+Hits have 100% chance to treat Enemy Monster Elemental Resistance values as inverted
+Hits ignore non-negative Elemental Resistances of Frozen Enemies
+"""
+input = { enemyIsBoss = "None", enemyFireResist = -50, conditionEnemyFrozen = true }
+
+[[skills]]
+paste = "Fireball 20/0  1"
+main = true
