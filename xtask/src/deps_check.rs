@@ -28,7 +28,11 @@ const RULES: &[Rule] = &[
     Rule::MustNotReach("tc-engine", "tc-modparser"),
     Rule::MustNotReach("tc-item", "tc-modparser"),
     Rule::OnlyUsedBy("tc-modparser", &["tc-wasm", "tc-cli", "tc-crosscheck"]),
-    Rule::OnlyUsedBy("tc-luapat", &["tc-modparser"]),
+    Rule::InternalDepsOnly(
+        "tc-modparser",
+        &["tc-core", "tc-canon", "tc-data", "tc-luapat"],
+    ),
+    Rule::OnlyUsedBy("tc-luapat", &["tc-modparser", "tc-crosscheck"]),
     Rule::MustNotReach("tc-moddb", "tc-engine"),
     Rule::MustNotReach("tc-data", "tc-engine"),
     Rule::MustNotReach("tc-build", "tc-engine"),
@@ -241,6 +245,15 @@ mod tests {
             panic!("expected 1 violation: {found:?}")
         };
         assert!(only.starts_with("tc-data must not depend on tc-luapat"));
+    }
+
+    #[test]
+    fn modparser_reaching_moddb_fails() {
+        let tree = format!("{CLEAN}0tc-modparser v0.0.0\n1tc-moddb v0.0.0\n");
+        assert_eq!(
+            check_tree(&tree),
+            vec!["tc-modparser must not depend on tc-moddb"]
+        );
     }
 
     #[test]

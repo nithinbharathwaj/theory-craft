@@ -6,7 +6,8 @@
 use tc_core::model::{
     ActorConditionTag, ActorLink, Amount, ConditionTag, KeywordFlags, Limit, LimitMode, LuaTable,
     ModFlags, ModKind, ModName, ModValue, Modifier, MultiplierTag, MultiplierThresholdTag, Number,
-    OneOrList, OutputName, PerStatTag, PercentStatTag, Source, TableKey, Tag, TagKind, VarId,
+    OneOrList, OutputName, PerStatTag, PercentStatTag, SkillTypeId, SkillTypeTag, Source, TableKey,
+    Tag, TagKind, VarId,
 };
 use tc_core::model::{Fallback, RawTag};
 
@@ -229,7 +230,23 @@ pub(super) fn percent_stat(stat: &str, percent: f64) -> TagKind {
     }))
 }
 
-/// A tag the model keeps raw, such as `IgnoreCond` or `SkillType`, from its fields.
+/// `{ type = "SkillType", skillType = id }`.
+pub(super) fn skill_type(id: SkillTypeId) -> TagKind {
+    TagKind::SkillType(SkillTypeTag {
+        types: Some(OneOrList::One(id)),
+        neg: false,
+    })
+}
+
+/// `{ type = "SkillType", skillType = id, neg = true }`.
+pub(super) fn not_skill_type(id: SkillTypeId) -> TagKind {
+    TagKind::SkillType(SkillTypeTag {
+        types: Some(OneOrList::One(id)),
+        neg: true,
+    })
+}
+
+/// A tag the model keeps raw, such as `IgnoreCond`, from its fields.
 pub(super) fn raw(fields: &[(&str, ModValue)]) -> TagKind {
     let mut table = LuaTable::new();
     for (key, value) in fields {

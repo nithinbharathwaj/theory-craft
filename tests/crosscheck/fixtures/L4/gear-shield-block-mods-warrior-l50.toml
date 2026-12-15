@@ -1,0 +1,21 @@
+# Local and global block chance and maximum block chance on a shield.
+# Control: gear-shield-block-warrior-l50.
+schema = "fixture-l4.v1"
+id = "gear-shield-block-mods-warrior-l50"
+description = "Level 50 Warrior with a rare Splintered Tower Shield with block chance mods"
+mechanics = ["gear.block", "gear.block_max", "gear.item_mods"]
+attribution = ""
+character = { class = "Warrior", ascendancy = "", level = 50 }
+tree = { nodes = [] }
+skills = []
+config = { custom_mods = "", input = {} }
+
+[[items]]
+raw = """
+Rarity: RARE
+Doom Wall
+Splintered Tower Shield
++8% to Block chance
+30% increased Block chance
++5% to maximum Block chance
+"""
