@@ -372,6 +372,11 @@ level = "L4"
 status = "active"
 
 [[fixture]]
+id = "pass-minion-fulldps-witch-l50"
+level = "L4"
+status = "active"
+
+[[fixture]]
 id = "port-attacks-accuracy-long-distance-warrior-l50"
 level = "L4"
 status = "active"

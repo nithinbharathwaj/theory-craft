@@ -837,9 +837,13 @@ state = ["output", "modDB", "conditions", "multipliers", "skill"]
     of `calcs.buildOutput` after `calcs.perform` returns).
   - The committed points are `initEnv.exit`, `perform.exit` and the entry and exit of `defence`,
     `buildDefenceEstimations`, `triggers` and `offence`.
-  - Under trace.v1, `initEnv.exit` yields **no instance**: `initEnv` has no actor, and no actor's
-    output exists before `calcs.perform` creates it. The point is kept for the state captures of
-    trace v2 (§7.4). The entry of `perform` would yield none either, and is not listed.
+  - Under trace.v1, `initEnv.exit` yields no instance on a fresh env: `initEnv` has no actor,
+    and no actor's output exists before `calcs.perform` creates it. Between Full DPS rounds in
+    one weapon set, PoB rebuilds the env in place (`Modules/Calcs.lua:414-422`), so that
+    `initEnv.exit` captures the player and enemy outputs the previous round left, with pass
+    `fulldps` and no skill (the `pass-fulldps-` and `pass-minion-fulldps-` fixtures). The point
+    is kept for the state captures of trace v2 (§7.4). The entry of `perform` would yield none,
+    and is not listed.
 - **Validity.** A trace run's final outputs must equal the untraced `golden.json` byte for byte.
   The `trace` script fails unless the traced `golden.json` equals the one built before the trace
   in the same process, and it emits the traced one, which the Docker tests compare with the
