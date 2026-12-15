@@ -1480,7 +1480,8 @@ Its known limits:
 | File | Line shape |
 |---|---|
 | `L0/luapat.jsonl` | `{"id":"…","pattern":"…","subject":"…","init":1,"plain":false,"result":{"start":1,"end":13,"caps":["20"]}}`. `plain` is the `find` argument parseMod passes for the pattern's list. `result` is `null` on no match, or `{"error":"<message>"}` with LuaJIT's exact message, location prefix removed (e.g. `"pattern too complex"`) |
-| `L1/parse.jsonl` | `{"id":"<sha1 of line>","line":"…","origin":["modcache","tree","unique","itemmod","gem","fixture"],"mods":[…]|null,"extra":"…"|null,"special_pattern":"…"|null,"form":"…"|null}` |
+| `L1/parse.jsonl` | `{"id":"<sha1 of line>","line":"…","origin":["modcache","tree","unique","rare","itemmod","gem","fixture","forms"],"mods":[…]|null,"extra":"…"|null,"special_pattern":"…"|null,"form":"…"|null}` |
+| `oracle/parse.<sha256-16>.jsonl` (committed data, ADR-0002 §5) | `{"extra":"…","line":"…","mods":[…],"origin":"tree|fixture|forms"}` for each `parse.jsonl` record of one of those origins, `mods` and `extra` left out when `null`; `origin` is the first of the record's origins in the order `tree`, `fixture`, `forms` |
 | `L1/synthetic.jsonl` | Same shape as `parse.jsonl` with `"origin":["synthetic"]`, plus `"case":"ambiguous|retry_order1|retry_order2|unmatched_suffix|no_match|tie_index|tie_end|tie_patlen|tie_full"` and `"candidates":[{"pattern":"…","start":1,"end":9}]` (§8.4) |
 | `L2/nodes.jsonl` | `{"id":"node:12345","stats":["…"],"mods":[…],"unparsed":["…"]}`; an option of a switchable, attribute or multiple-choice variant node is its own record, `node:12345/<option key>` |
 | `L3/items.jsonl` | `{"id":"unique:The Anvil, Bloodstone Amulet#v3","raw":"…","parsed":{…},"lines":[{"line":"…","section":"explicit","range":0.5,"mods":[…],"extra":null,…}],"armourData":{…}\|null,"weaponData":{…}\|null}` |
@@ -1494,7 +1495,17 @@ array of canonical mods (§3.3), `[]` for an empty list, and `null` stands for P
   `modLib.parseMod` for the nodes of PoB's latest tree (which must equal the lock's `tree_version`) and the options of each switchable, attribute or multiple-choice variant node: each stat line after the split at
   newlines, and each combination with the following lines that PoB tries, failed ones included.
   `fixture` lines are the non-blank custom-mod lines of the active L4 fixtures, stripped as
-  `ConfigTab` strips them (a blank line is left out: `parseMod("")` gives no mods); the script takes the fixture set `L4` (§2). `origin` lists the line's
+  `ConfigTab` strips them (a blank line is left out: `parseMod("")` gives no mods); the script takes the fixture set `L4` (§2). `forms` lines are the
+  hand-picked lines of `harness/lua/lib/l1_forms.lua`, for the parseMod forms and mod-list
+  wrappers no other origin of the oracle reaches (`DMG`, `DMGSPELLS`, `DMGBOTH`, the three
+  thorns forms, `DEGEN`, `DEGENFLAT`, `GRANTS`, `REMOVES`, `BASECOST`, `TOTALCOST`,
+  `ExtraAuraEffect` and `ExtraSkillMod`) and for value edges (`.5`, `5.`, `1.2.3`, `.`, the -0
+  of `0% reduced`, unknown damage and resource types, `DOUBLED` over one name and two; over
+  three or more, PoB gives a mod whose `type` is a list, which the mod model cannot hold). Each
+  group of that file names the form its lines must end in or the wrapper every mod must be, and
+  the generator fails when a line misses it; lines of its `raises` group must make PoB's parser
+  raise and are left out (`summary.json` `raised` counts them), as a raise has no record.
+  Lines taken from PoB's data at the pin are marked with their file. `origin` lists the line's
   origins in the order of the table above.
 - **L1 fields.** `mods` and `extra` are PoB's answer, ModCache included. `special_pattern` and
   `form` come from a second parse of the line with its cache entry set aside, recorded around
@@ -1514,7 +1525,9 @@ array of canonical mods (§3.3), `[]` for an empty list, and `null` stands for P
   (`ModParser.lua:6974-6983` @ 868135ae), so a later line can see a changed table. Our parser
   never mutates its tables. From M2-03 on, the L1 generators snapshot every parser table before
   the corpus, compare after each line, restore the snapshot on a change and list the line in
-  `summary.json` `mutates_tables`; records are therefore answers from unchanged tables.
+  `summary.json` `mutates_tables`; records are therefore answers from unchanged tables. The
+  unpatched parser `gen_l1` checks its answers against is replaced by a fresh one after each such
+  line, as PoB's own would keep the change.
 - **L2.** `stats` are PoB's stat lines after the split, `mods` the `modList` in `AddMod` order (the
   `Tree:<id>` sources and the class-start mods included), and `unparsed` the stat lines whose
   entry in `mods[i]` has no list or an `extra`.
