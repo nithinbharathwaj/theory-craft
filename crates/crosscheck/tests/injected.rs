@@ -405,3 +405,185 @@ fn a_slice_whose_entry_or_exit_point_lacks_an_instance_is_rejected() {
         "{err}"
     );
 }
+
+/// The checkpoint of the first `offence.entry` capture of the dual-wield trace after `edit_key`
+/// changes its key and `edit` changes the capture itself.
+fn edited_capture(
+    edit_key: impl FnOnce(&mut InstanceKey),
+    edit: impl FnOnce(&mut Value),
+) -> Result<Checkpoint, Error> {
+    let bytes = trace(FIXTURES[0]);
+    let mut key = entry_keys(&bytes).remove(0);
+    let mut doc: Value = serde_json::from_slice(&bytes).unwrap();
+    let at = doc["captures"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .position(|c| std::ptr::eq(c, capture(&doc, &key)))
+        .unwrap();
+    edit(&mut doc["captures"][at]);
+    edit_key(&mut key);
+    checkpoint(serde_json::to_vec(&doc).unwrap().as_slice(), &key)
+}
+
+fn refs_mut(capture: &mut Value) -> &mut serde_json::Map<String, Value> {
+    capture["state"]["refs"].as_object_mut().unwrap()
+}
+
+#[test]
+fn checkpoint_refuses_a_capture_without_its_actor_layers_or_another_actors_stats() {
+    let no_layers = edited_capture(
+        |_| {},
+        |capture| {
+            refs_mut(capture).remove("/layers/player");
+        },
+    );
+    assert_eq!(invalid_field(no_layers), "actor layers");
+    let no_enemy_stats = edited_capture(
+        |_| {},
+        |capture| {
+            capture["state"]["stats"]
+                .as_object_mut()
+                .unwrap()
+                .remove("enemy");
+        },
+    );
+    assert_eq!(invalid_field(no_enemy_stats), "actor stats");
+}
+
+#[test]
+fn checkpoint_refuses_a_skill_of_an_actor_outside_the_env() {
+    let totem = edited_capture(
+        |key| key.actor = "totem".parse().unwrap(),
+        |capture| {
+            capture["actor"] = Value::from("totem");
+            let refs = refs_mut(capture);
+            let player = refs.remove("/layers/player").unwrap();
+            refs.insert("/layers/totem".to_owned(), player);
+        },
+    );
+    assert_eq!(invalid_field(totem), "skill actor");
+}
+
+#[test]
+fn a_capture_without_a_skill_injects_its_actors_only() {
+    let state = edited_capture(
+        |key| key.skill = None,
+        |capture| capture["skill"] = Value::Null,
+    )
+    .unwrap();
+    assert_eq!(state.skill, None);
+    let actors: Vec<ActorRef> = state.actors.iter().map(|actor| actor.actor).collect();
+    assert_eq!(actors, [ActorRef::Player, ActorRef::Enemy]);
+}
+
+#[test]
+fn checkpoint_refuses_refs_that_do_not_resolve() {
+    let not_a_table = edited_capture(|_| {}, |capture| capture["state"]["refs"] = Value::from(5));
+    assert_eq!(invalid_field(not_a_table), "refs");
+    let not_a_string = edited_capture(
+        |_| {},
+        |capture| {
+            refs_mut(capture).insert("/layers/enemy".to_owned(), Value::from(5));
+        },
+    );
+    assert_eq!(invalid_field(not_a_string), "reference");
+    for target in ["object:0000000000000000", "gem:Metadata/Items/Gems/X"] {
+        let unresolved = edited_capture(
+            |_| {},
+            |capture| {
+                refs_mut(capture).insert("/layers/enemy".to_owned(), Value::from(target));
+            },
+        );
+        assert_eq!(invalid_field(unresolved), "object reference", "{target}");
+    }
+}
+
+#[test]
+fn checkpoint_refuses_layers_of_the_wrong_class_or_parent() {
+    let list_as_mod_db = edited(|doc, player, _| {
+        object_mut(doc, player)["class"] = Value::from("ModList");
+    });
+    assert_eq!(invalid_field(list_as_mod_db), "ModDb layer");
+    let lost_parent = edited(|doc, player, _| {
+        object_mut(doc, player)["data"]["parent"] = Value::from(true);
+    });
+    assert_eq!(invalid_field(lost_parent), "ModDb parent");
+    let mod_db_as_list = edited(|doc, _, list| {
+        object_mut(doc, list)["class"] = Value::from("ModDB");
+    });
+    assert_eq!(invalid_field(mod_db_as_list), "skill layer");
+    let orphan_list = edited(|doc, _, list| {
+        object_mut(doc, list)["refs"]
+            .as_object_mut()
+            .unwrap()
+            .remove("/parent");
+    });
+    assert_eq!(invalid_field(orphan_list), "skill layer parent");
+}
+
+#[test]
+fn checkpoint_refuses_layer_data_the_model_does_not_read() {
+    let not_canon = edited(|doc, player, _| {
+        object_mut(doc, player)["data"]["multipliers"] = Value::Null;
+    });
+    assert_eq!(invalid_field(not_canon), "layer data");
+    let bad_db_mod = edited(|doc, player, _| {
+        object_mut(doc, player)["data"]["mods"]["Life"] = serde_json::json!([5]);
+    });
+    assert_eq!(invalid_field(bad_db_mod), "mod");
+    let bad_list_mod = edited(|doc, _, list| {
+        object_mut(doc, list)["data"]["#1"] = Value::from(5);
+    });
+    assert_eq!(invalid_field(bad_list_mod), "mod");
+    let bad_array_mod = edited(|doc, _, list| {
+        object_mut(doc, list)["data"] = serde_json::json!([5]);
+    });
+    assert_eq!(invalid_field(bad_array_mod), "mod");
+    let int_var = edited(|doc, player, _| {
+        object_mut(doc, player)["data"]["conditions"] = serde_json::json!({ "#2": true });
+    });
+    assert_eq!(invalid_field(int_var), "var");
+    let number_condition = edited(|doc, player, _| {
+        object_mut(doc, player)["data"]["conditions"]["Combat"] = Value::from(1);
+    });
+    assert_eq!(invalid_field(number_condition), "condition");
+    let bool_multiplier = edited(|doc, _, list| {
+        object_mut(doc, list)["data"]["multipliers"] = serde_json::json!({ "Rage": true });
+    });
+    assert_eq!(invalid_field(bool_multiplier), "multiplier");
+}
+
+#[test]
+fn a_mod_db_name_with_an_empty_list_contributes_no_mods() {
+    let state = edited(|doc, player, _| {
+        object_mut(doc, player)["data"]["mods"] = serde_json::json!({ "Life": { "$t": "empty" } });
+    })
+    .unwrap();
+    let player = state
+        .actors
+        .iter()
+        .find(|actor| actor.actor == ActorRef::Player)
+        .unwrap();
+    assert!(player.layers[0].mods.is_empty(), "{:?}", player.layers[0]);
+}
+
+#[test]
+fn an_empty_output_gives_an_actor_no_stats_and_a_non_flat_one_is_refused() {
+    let state = edited_capture(
+        |_| {},
+        |capture| capture["state"]["stats"]["enemy"] = serde_json::json!({ "$t": "empty" }),
+    )
+    .unwrap();
+    let enemy = state
+        .actors
+        .iter()
+        .find(|actor| actor.actor == ActorRef::Enemy)
+        .unwrap();
+    assert!(enemy.stats.is_empty(), "{:?}", enemy.stats);
+    let null_leaf = edited_capture(
+        |_| {},
+        |capture| capture["state"]["stats"]["enemy"] = serde_json::json!({ "/Life": null }),
+    );
+    assert_eq!(invalid_field(null_leaf), "output");
+}
