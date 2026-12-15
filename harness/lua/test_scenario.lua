@@ -190,6 +190,28 @@ check("raw tree nodes reach the saved XML and the load prunes the unconnected", 
 	and allocated() == "38646,47175" and build.spec.nodes[38646].allocMode == 1,
 	loaded and ("allocated " .. allocated()) or ("raised " .. tostring(xml)))
 
+run = run + 1
+local set_up, setup_xml = pcall(scenario.build_loaded, fixture(function(f)
+	f.id = "group-fields"
+	f.character.class = "Sorceress"
+	f.skills = {
+		{ paste = "Ancestral Cry 1/0  1", main_active_skill = 2 },
+		{ paste = "Fireball 1/0  1", enabled = false, main = true },
+	}
+	f.save = { main_socket_group = 9, weapon_set = 2 }
+end))
+local saved_groups = set_up and build.skillsTab.socketGroupList or {}
+local group_fields = "group fields reach the build and save fields only the saved XML"
+check(group_fields, set_up, "raised " .. tostring(setup_xml))
+check(group_fields, saved_groups[1] and saved_groups[1].mainActiveSkill == 2,
+	"Ancestral Cry's mainActiveSkill is " .. tostring(saved_groups[1] and saved_groups[1].mainActiveSkill))
+check(group_fields, saved_groups[2] and saved_groups[2].enabled == false, "Fireball is enabled")
+check(group_fields, tostring(setup_xml):find('mainSocketGroup="9"', 1, true), "the XML lacks mainSocketGroup 9")
+check(group_fields, tostring(setup_xml):find('weaponSet="2"', 1, true), "the XML lacks weaponSet 2")
+check(group_fields, set_up and build.itemsTab.activeItemSet.weaponSet == 2,
+	"the loaded weapon set is " .. tostring(set_up and build.itemsTab.activeItemSet.weaponSet))
+check(group_fields, build.mainSocketGroup == 2, "the loaded main group is " .. tostring(build.mainSocketGroup))
+
 -- A Ranger Deadeye with 42416 switched to Point Blank.
 local function deadeye(f)
 	f.character = { class = "Ranger", ascendancy = "Deadeye", level = 50 }

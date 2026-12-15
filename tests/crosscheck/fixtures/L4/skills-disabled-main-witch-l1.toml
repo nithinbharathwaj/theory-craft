@@ -1,0 +1,19 @@
+# The main socket group is disabled: PoB still processes it, so Fireball stays the main skill,
+# while the enabled Arc group after it is processed too. Control: empty-witch-l1.
+schema = "fixture-l4.v1"
+id = "skills-disabled-main-witch-l1"
+description = "Level 1 Witch whose disabled Fireball group is the main group"
+mechanics = ["skills.main_skill"]
+attribution = ""
+items = []
+character = { class = "Witch", ascendancy = "", level = 1 }
+tree = { nodes = [] }
+config = { custom_mods = "", input = {} }
+
+[[skills]]
+paste = "Fireball 1/0  1"
+main = true
+enabled = false
+
+[[skills]]
+paste = "Arc 1/0  1"
