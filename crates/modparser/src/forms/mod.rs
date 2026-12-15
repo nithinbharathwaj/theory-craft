@@ -357,10 +357,11 @@ fn negate(value: Option<&ModValue>) -> Result<Option<ModValue>, Stop> {
 mod tests {
     use tc_core::canon;
     use tc_core::model::Modifier;
-    use tc_data::{Entry, Misc};
+    use tc_data::Misc;
     use tc_luapat::Search;
 
     use super::*;
+    use crate::handlers::Bound;
     use crate::testing::{answer, fragment, list_mod, name, parse, rules, table};
 
     fn damage(kind: ModKind, value: ModValue) -> Option<ParseResult> {
@@ -506,7 +507,7 @@ mod tests {
             misc: suffix_misc(&[], "X").fragment.misc,
             ..Fragment::default()
         };
-        rules.pre_flags = table(vec![("^taken ", Entry::Static(pre))], Search::Pattern);
+        rules.pre_flags = table(vec![("^taken ", Bound::Static(pre))], Search::Pattern);
         let cases = [
             ("5 Life regen%", base("LifeRegenPercent", 5.0, &[])),
             ("5 Life regen", base("LifeRegen", 5.0, &[])),

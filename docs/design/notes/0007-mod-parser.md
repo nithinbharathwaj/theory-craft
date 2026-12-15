@@ -262,6 +262,22 @@ misc.modSuffix or ""` lets an empty `modSuffix` (the `DEGEN` form) hide `misc.mo
 `Form` enum: a form PoB fixes is not an extension point. M2-07 lands the pipeline with every form
 unanswered (§4.6); M2-09 and M2-10 fill the arms.
 
+**Formed.** Each arm hands assembly a `Formed`: PoB's `modName`, `modType`, `modValue`,
+`modSuffix` and `modExtraTags` after the form's branch. `names` borrows the table's list, or owns
+a built one (`DOUBLED`); `name_fragment` is the `modName` table's own fields, merged first (`None`
+for a string name); `suffix` is `None` for "no suffix", so an empty `DEGEN` suffix still hides
+`misc.modSuffix`; `extra_tags` merges last; `default_mod_flag` is what `modFlag or { … }` gives
+when no flag phrase matched (the damage and thorns forms). `kinds` and `values` are
+`PerMod::All(x)`, one value for every mod, or `PerMod::Each(list)`, PoB's per-mod tables;
+`PerMod::at(i)` is `None` where `type(t) == "table" and t[i] or t` would fall back to the whole
+table, and such a line is unanswered: no mod holds a table as its type or value. A `nil` value
+(`None`, for every mod or for one) leaves the line unanswered too.
+
+**Deferred.** Two wrapper cases stay unanswered until the model holds them: `addToAura` with
+`onlyAddToBanners` (PoB tags the `ExtraAuraEffect` mod `{ type = "SkillType", skillType =
+SkillType.Banner }`, and the parser data does not carry the value of `SkillType.Banner`), and `applyToEnemy` with `actorEnemy` when the first tag's type
+has no `actor` field in the model (PoB writes `actor = "enemy"` onto any tag table).
+
 **Purity.** `Rules` is shared and immutable: `DOUBLED` builds a new name list instead of writing
 into the table entry. The parser therefore answers every line as PoB does with unchanged tables,
 which is what the L1 generators record (crosscheck §8.3, "Pure tables").
@@ -340,7 +356,7 @@ calculation; answering `None` instead is deliberate, and no L1 record can contai
 
 ```rust
 pub trait SpecialHandler: Send + Sync {   // specialModList functions: a whole line to mods
-    fn apply(&self, args: &Args<'_>, cx: &mut HandlerCx<'_>) -> Result<LineOutcome, HandlerError>;
+    fn apply(&self, args: &Args<'_>, cx: &mut HandlerCx<'_>) -> Result<ParseResult, HandlerError>;
 }
 pub trait FragmentHandler: Send + Sync {  // preFlagList and modTagList functions
     fn apply(&self, args: &Args<'_>, cx: &mut HandlerCx<'_>)
@@ -349,14 +365,18 @@ pub trait FragmentHandler: Send + Sync {  // preFlagList and modTagList function
 ```
 
 Both have blanket impls for closures, so most handlers are combinator values or short closures.
-`Args` holds `first: ArgValue` (per table: `tonumber(cap1)` for specials; for mod tags
-`tonumber(cap1)` when `cap1` holds a digit, else its text; none for pre-flags) and `cap(n)`, the
-n-th capture as PoB numbers them, so a PoB parameter list `function(num, _, limit)` reads
-`a.num()`, `a.cap(2)`. `ArgValue` arithmetic uses Lua coercion and fails with `HandlerError::Lua`
-where Lua would raise. `LineOutcome { mods: Option<ModList>, extra: Option<Box<str>> }` keeps
-every return shape (`nil`, `nil, name`, a list). `HandlerCx` gives the budget, `&ParserTables`
-(lookups, locals and globals, typed) and `&GameData` (gems and skills). `HandlerError::{Budget,
-Lua, Unrepresentable}`: `Budget` ends the request, the others give `Ok(None)`.
+`Args` holds `first: Arg` (`Nil`, `Number` or `Text`), the function's first parameter as PoB
+passes it: `tonumber(cap1)` for specials; for mod tags `tonumber(cap1)` when `cap1` holds a digit,
+else its text, and no call at all where `tagCap[1]:match` raises (a `nil` or position capture),
+which leaves the line unanswered; `cap1` itself for pre-flags, which PoB calls with
+`unpack(cap)` alone. `cap(n)` is the n-th capture as PoB numbers them (a position capture is its
+1-based number), so a PoB parameter list `function(num, _, limit)` reads `first()`, `cap(2)`.
+The handler returns `ParseResult` itself, which keeps every return shape (`nil`, `nil, name`, a
+list); a fragment handler's `None` is `nil`, so no second tag scan follows a `nil` first tag.
+`HandlerCx` gives the budget and `&ParserTables` (lookups, locals and globals, typed); `&GameData`
+joins it with the first handler that reads gems or skills beyond the typed lookups.
+`HandlerError::{Request(Error), Lua, Unrepresentable}`: `Request` (the budget, an interning cap)
+ends the request, the others leave the line unanswered.
 
 ### 7.2 Combinators (`handlers/combinators/`)
 
@@ -378,8 +398,10 @@ one family at a time, so no two parallel PRs edit the shared library.
 
 ### 7.3 Binding
 
-A handler binds to its PoB key and the source digest it was written against:
-`g.special("^…$", "3f2a…", handler)`, `g.fragment(list, "…", "…", handler)`. Closures the gem loop
+A handler binds to its PoB key and the source digest it was written against: each group module
+lists `const BINDINGS: &[Binding]`, built by `Binding::special("^…$", "3f2a…", &handler)` or
+`Binding::mod_tag("…", "…", &handler)` (the key is `parser:<list>/<pattern>`, the pattern escaped
+as in §3.1), so a pattern two lists share needs a binding per list. Closures the gem loop
 makes share one site, one digest and differ only by upvalue, so they bind as a **family**:
 `g.special_family("^{skillName} fires (%d+) additional arrows?", "…", handler)`, where each `{name}`
 is the ASCII-lowered string upvalue `name` of the entry, and the handler receives the upvalues.
@@ -481,13 +503,17 @@ budget: no panic, bounded work.
 | 7 | `m2-07c-scan` | 6 | `LineBuf`, `CompiledTable`, `aho-corasick`, `scan`, reference-scan property |
 | 8 | `m2-07d-pipeline` | 4, 5, 7 | `pipeline`: steps 1-5, early returns, `forms` skeleton, hand tables |
 | 8b | `m2-07d2-retry` | 8 | the order-1/order-2 retry (`driver::parse_line`), the committed oracle-equivalence test |
-| 9 | `m2-07e-assemble` | 8b | `assemble`: merge, idioms, generation, wrappers, purity |
+| 9 | `m2-07e-assemble` | 8b | `assemble`: merge, idioms, generation, purity, the numeric and cost forms |
+| 9a | `m2-09a-forms-suffix` | 9 | the suffix, regen, degen and flag forms |
+| 9b | `m2-07e2-wrappers` | 9a | the `misc` wrappers (`addToAura`, `newAura`, minion, skill and enemy mods) |
+| 9c | `m2-09b-forms-damage` | 9b | the damage, thorns and doubled forms |
+| 9d | `m2-09c-forms-immune` | 9c | the `IMMUNE` form |
 | 10 | `m2-07f-driver` | 9 | budget stage, `RustModParser`, `Rules::compile` (all functions unbound), answers, deps rule |
 | 11 | `m2-07g-budget` | 10 | native budget tests, fuzz target, per-file coverage floors |
 | 12 | `m2-07h-cache` | 10 | `ParseCache`, cost replay, equivalence property |
 | 13 | `m2-07i-roots` | 10 | root wiring, `oracle-fallback`, `OracleFallback`, feature CI step, `parser_` fetch filter, self-test |
 | 14 | `m2-07j-l1-runner` | 13, M2-03, M2-04 | `l1-parser` runner with `tie_results` and `uncached`, WASM budget run |
-| 15 | `m2-08a-handlers` | 10 | traits, `Args`, `HandlerCx`, registry, binding with digests, families, `GROUPS` with empty modules |
+| 15 | `m2-08a-handlers` | 9d | traits, `Args`, `HandlerCx`, registry, binding with digests, `GROUPS` with every module, the handler calls in the pipeline, first handlers |
 | 16 | `m2-08b-combinators-core` | 15 | values, `stat`, `flag`, `while_`, `per` |
 | 17 | `m2-08c-combinators-domain` | 16 | `convert`, `gain_as`, `extra_skill` |
 | 18 | `m2-08d-report` | 15, 14 | `parser-handlers` report, per-group files, group slices in the runner |

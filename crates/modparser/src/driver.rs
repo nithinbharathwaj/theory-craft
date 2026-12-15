@@ -42,6 +42,7 @@ mod tests {
     use tc_luapat::Search;
 
     use super::*;
+    use crate::handlers::{Args, Bound, FragmentHandler, HandlerCx, HandlerError};
     use crate::table::CompiledTable;
 
     fn table<V>(entries: Vec<(&str, V)>, search: Search) -> CompiledTable<V> {
@@ -53,7 +54,7 @@ mod tests {
 
     /// A `PEN` form whose penetration table never matches, and `skill` as the skill name.
     fn rules(skill: &str) -> Rules {
-        let mut rules = Rules::compile(&ParserTables::default()).unwrap();
+        let mut rules = Rules::compile(ParserTables::default()).unwrap().0;
         rules.forms = table(vec![("^(%d+)%% pen", Form::Pen)], Search::Pattern);
         let cold = NameEntry {
             names: OneOrList::One(ModName::from_pob("ColdPenetration")),
@@ -109,6 +110,37 @@ mod tests {
         );
     }
 
+    /// Reserves more bytes than any budget holds.
+    fn greedy(cx: &mut HandlerCx<'_>) -> HandlerError {
+        cx.budget.reserve_bytes(usize::MAX).unwrap_err().into()
+    }
+
+    fn greedy_special(_: &Args<'_>, cx: &mut HandlerCx<'_>) -> Result<ParseResult, HandlerError> {
+        Err(greedy(cx))
+    }
+
+    fn greedy_tag(_: &Args<'_>, cx: &mut HandlerCx<'_>) -> Result<Option<Fragment>, HandlerError> {
+        Err(greedy(cx))
+    }
+
+    #[test]
+    fn parse_line_handler_over_the_budget_fails_the_request() {
+        let mut rules = crate::testing::rules();
+        rules.specials = table(
+            vec![("^greedy$", Bound::Handler(&greedy_special))],
+            Search::Pattern,
+        );
+        let tag: &dyn FragmentHandler = &greedy_tag;
+        rules.mod_tags = table(vec![(" (greedy)", Bound::Handler(tag))], Search::Pattern);
+        for line in ["Greedy", "1% increased Damage greedy"] {
+            let got = parse_line(&rules, line, &mut RequestBudget::default());
+            assert!(
+                matches!(&got, Err(Error::Budget(e)) if e.counter == Counter::Memory),
+                "{line}: {got:?}"
+            );
+        }
+    }
+
     #[cfg(not(target_arch = "wasm32"))]
     mod committed {
         use std::fs;
@@ -139,7 +171,12 @@ mod tests {
             let file = |path: &str| files.get(path).map(Vec::as_slice);
             let data = GameData::load(&files["manifest.json"], file).unwrap();
             let tables = ParserTables::load(data.manifest(), file).unwrap();
-            let rules = Rules::compile(&tables).unwrap();
+            let (rules, report) = Rules::compile(tables).unwrap();
+            assert_eq!(
+                (report.changed.len(), report.stale.len()),
+                (0, 0),
+                "{report:?}"
+            );
             let (_, oracle) = files
                 .iter()
                 .find(|(path, _)| path.starts_with("oracle/"))
