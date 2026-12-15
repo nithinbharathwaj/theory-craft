@@ -12,6 +12,12 @@
 --   p.modcache       the set of keys of Data/ModCache.lua
 --   p.uncached(line, encode)
 --                    every answer of the line with its cache entry set aside (see below)
+--   p.trace(line)    the line parsed once with its cache entry set aside, ties at choice 1:
+--                    { retried, orders }, each order { list, extra, scans } in call order, each
+--                    scan { list (the table's upvalue name), candidates (`l1_parse.candidates`) }
+--                    of an outermost parseMod call. Order 2 is parsed even when PoB does not
+--                    retry. Nil when PoB's parser raises on the line
+--   p.tables         parseMod's tables by upvalue name
 --
 -- Its `scan` is `l1_parse.best`, which breaks a full tie, left to pairs() order by PoB, by a
 -- forced choice: by default the lowest pattern bytes. `uncached` runs the parse once per
@@ -96,36 +102,51 @@ local function restore(copies)
 end
 
 -- Behaviour reference: Modules/ModParser.lua scan @ 868135ae
--- PoB's best match of `list` in `line`: the earliest start, then the latest end, then the longest
--- pattern. On a full tie, which PoB breaks by pairs() order, `choose(n)` picks among the n tied
--- patterns in ascending byte order. Returns the value, the line with the match cut out, the
--- captures and the pattern, or nil and the line when nothing matches.
-function l1_parse.best(line, list, plain_find, choose)
-	local lower = line:lower()
-	local best_start, best_end, best_pattern, ties
-	for pattern in pairs(list) do
+-- Every pattern of `list` that matches `line`, as { pattern, start, end } over the lowered line,
+-- in PoB's order of preference: the earliest start, then the latest end, then the longest
+-- pattern, and among full ties ascending pattern bytes.
+function l1_parse.candidates(line, list, plain_find)
+	local lower, found = line:lower(), {}
+	for pattern in next, list do
 		local start, stop = lower:find(pattern, 1, plain_find)
 		if start then
-			if not best_start or start < best_start
-				or (start == best_start and (stop > best_end
-					or (stop == best_end and #pattern > #best_pattern))) then
-				best_start, best_end, best_pattern, ties = start, stop, pattern, nil
-			elseif start == best_start and stop == best_end and #pattern == #best_pattern then
-				ties = ties or { best_pattern }
-				ties[#ties + 1] = pattern
-			end
+			found[#found + 1] = { pattern = pattern, start = start, ["end"] = stop }
 		end
 	end
-	if not best_start then
-		return nil, line
+	table.sort(found, function(a, b)
+		if a.start ~= b.start then
+			return a.start < b.start
+		elseif a["end"] ~= b["end"] then
+			return a["end"] > b["end"]
+		elseif #a.pattern ~= #b.pattern then
+			return #a.pattern > #b.pattern
+		end
+		return a.pattern < b.pattern
+	end)
+	return found
+end
+
+-- PoB's best match of `list` in `line`. On a full tie, which PoB breaks by pairs() order,
+-- `choose(n)` picks among the n tied patterns in ascending byte order. Returns the value, the line
+-- with the match cut out, the captures, the pattern and the candidates, or nil, the line, nil, nil
+-- and the candidates when nothing matches.
+function l1_parse.best(line, list, plain_find, choose)
+	local found = l1_parse.candidates(line, list, plain_find)
+	local top = found[1]
+	if not top then
+		return nil, line, nil, nil, found
 	end
-	if ties then
-		table.sort(ties)
-		best_pattern = ties[choose(#ties)]
+	local ties = 1
+	while found[ties + 1] and found[ties + 1].start == top.start and found[ties + 1]["end"] == top["end"]
+		and #found[ties + 1].pattern == #top.pattern do
+		ties = ties + 1
 	end
-	local _, _, c1, c2, c3, c4, c5 = lower:find(best_pattern, 1, plain_find)
-	local rest = line:sub(1, best_start - 1) .. line:sub(best_end + 1, -1)
-	return list[best_pattern], rest, { c1, c2, c3, c4, c5 }, best_pattern
+	if ties > 1 then
+		top = found[choose(ties)]
+	end
+	local _, _, c1, c2, c3, c4, c5 = line:lower():find(top.pattern, 1, plain_find)
+	local rest = line:sub(1, top.start - 1) .. line:sub(top["end"] + 1, -1)
+	return list[top.pattern], rest, { c1, c2, c3, c4, c5 }, top.pattern, found
 end
 
 -- Runs `run(choose)` once per combination of tie choices: `choose(n)` gives the choice, 1 to n,
@@ -191,34 +212,51 @@ function l1_parse.new(prepare)
 	end
 	local tables = snapshot(roots)
 
-	-- How scans break full ties, and what the last outermost parseMod call scanned.
-	local choose, depth, seen = first, 0, {}
+	local list_names = {}
+	for n, v in next, named do
+		list_names[v] = n
+	end
+
+	-- How scans break full ties, what the last outermost parseMod call scanned, and the outermost
+	-- calls p.trace is recording, if any.
+	local choose, depth, seen, orders = first, 0, {}, nil
 
 	debug.setupvalue(parse_mod, scan_index, function(line, list, plain_find)
-		local value, rest, caps, pattern = l1_parse.best(line, list, plain_find, choose)
+		local value, rest, caps, pattern, found = l1_parse.best(line, list, plain_find, choose)
 		if depth == 1 then
 			if list == special_list then
 				seen.special = value ~= nil and rest == "" and pattern or nil
 			elseif list == form_list then
 				seen.form = value
 			end
+			if orders then
+				local scans = orders[#orders].scans
+				scans[#scans + 1] = { list = list_names[list], candidates = found }
+			end
 		end
 		return value, rest, caps
 	end)
-	debug.setupvalue(cached, parse_index, function(line, order)
+	local function outer(line, order)
 		depth = depth + 1
 		if depth == 1 then
 			seen = {}
+			if orders then
+				orders[#orders + 1] = { scans = {} }
+			end
 		end
 		local list, extra = parse_mod(line, order)
 		depth = depth - 1
+		if depth == 0 and orders then
+			orders[#orders].list, orders[#orders].extra = list, extra
+		end
 		return list, extra
-	end)
+	end
+	debug.setupvalue(cached, parse_index, outer)
 	-- LuaJIT compiles an upvalue that is never assigned as a constant, so traces recorded before
 	-- would still call the original functions.
 	jit.flush()
 
-	local p = { modcache = modcache, mutated = {} }
+	local p = { modcache = modcache, mutated = {}, tables = named }
 
 	-- Runs `f`, then puts the parser tables back if it changed them, naming `line` in p.mutated.
 	local function pure(line, f, ...)
@@ -264,6 +302,23 @@ function l1_parse.new(prepare)
 		end)
 		probe.answers, probe.tied = answers, ties > 0
 		return probe
+	end
+
+	function p.trace(line)
+		local saved = cache[line]
+		orders, cache[line] = {}, nil
+		local ok = pcall(pure, line, cached, line)
+		local retried = #orders == 2
+		if ok and not retried then
+			ok = pcall(pure, line, outer, line, 2)
+		end
+		local trace = ok and { retried = retried, orders = orders } or nil
+		if not ok then
+			depth = 0
+			restore(tables)
+		end
+		orders, cache[line] = nil, saved
+		return trace
 	end
 
 	return p
