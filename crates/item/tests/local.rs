@@ -12,7 +12,10 @@ use tc_core::model::{
 };
 use tc_core::{ModSource, ParseResult, RequestBudget};
 use tc_data::{ItemBase, ModScalability};
-use tc_item::{BaseCatalog, HighPrecision, Item, ItemData, Limits, StatOrder, WeaponDamage};
+use tc_item::{
+    ArmourData, BaseCatalog, HighPrecision, Item, ItemData, Limits, StatOrder, WeaponDamage,
+    WeaponData,
+};
 
 const BASES: &str = r#"[
 {"id":"Club1","name":"Wooden Club","req":{},"type":"One Hand Mace","quality":20,"weapon":{"AttackRateBase":1.45,"CritChanceBase":5,"PhysicalMax":10,"PhysicalMin":6,"Range":11}},
@@ -278,8 +281,8 @@ fn slot_tags_keep_a_mod_to_its_slot() {
             ),
         ],
     );
-    let physical = item.weapon.unwrap().damage[0].unwrap();
-    assert_eq!((physical.min, physical.max), (11.0, 18.0));
+    let physical = item.weapon.unwrap().damage[0];
+    assert_eq!((physical.min, physical.max), (Some(11.0), Some(18.0)));
     let hat = parse(
         "Iron Hat",
         "a\nb\nc",
@@ -289,7 +292,7 @@ fn slot_tags_keep_a_mod_to_its_slot() {
             ("c", in_slot(inc("Armour", 50.0), "InSlot", None)),
         ],
     );
-    assert_eq!(hat.armour.unwrap().armour, 180.0);
+    assert_eq!(hat.armour.unwrap().armour, Some(180.0));
 }
 
 #[test]
@@ -325,7 +328,10 @@ fn data_mods_set_keys_and_a_reloading_weapon_reloads_faster() {
         weapon.extra,
         BTreeMap::from([("Foo".into(), three.clone())])
     );
-    assert_eq!(weapon.reload, Some((25.0, 0.64)));
+    assert_eq!(
+        (weapon.reload_speed_inc, weapon.reload_time),
+        (Some(25.0), Some(0.64))
+    );
     let set = |key: &str, value: ModValue| {
         list(
             "ArmourData",
@@ -344,10 +350,50 @@ fn data_mods_set_keys_and_a_reloading_weapon_reloads_faster() {
     )
     .armour
     .unwrap();
-    assert_eq!((armour.armour, armour.evasion), (77.0, 5.0));
-    let extra = [
-        ("Ward".into(), ModValue::Str("x".into())),
-        ("Spirit".into(), three),
+    let defences = (armour.armour, armour.evasion, armour.ward);
+    assert_eq!(defences, (Some(77.0), Some(5.0), Some(0.0)));
+    assert_eq!(armour.extra, BTreeMap::from([("Spirit".into(), three)]));
+}
+
+type Stat<T> = fn(&T) -> Option<f64>;
+
+#[test]
+fn a_data_mod_sets_the_stat_its_pob_key_names() {
+    let set = |base: &str, name: &str, key: &str| {
+        parse(base, "x", vec![("x", data_mod(name, key, Some(7.0)))])
+    };
+    let weapon = |key: &str| set("Wooden Club", "WeaponData", key).weapon.unwrap();
+    #[rustfmt::skip]
+    let stats: [(&str, Stat<WeaponData>); 10] = [
+        ("AttackSpeedInc", |w| w.attack_speed_inc), ("AttackRate", |w| w.attack_rate),
+        ("rangeBonus", |w| w.range_bonus), ("range", |w| w.range),
+        ("ReloadSpeedInc", |w| w.reload_speed_inc), ("ReloadTime", |w| w.reload_time),
+        ("ElementalDPS", |w| w.elemental_dps), ("PhysicalMin", |w| w.damage[0].min),
+        ("PhysicalMax", |w| w.damage[0].max), ("PhysicalDPS", |w| w.damage[0].dps),
     ];
-    assert_eq!(armour.extra, BTreeMap::from(extra));
+    for (key, stat) in stats {
+        let data = weapon(key);
+        assert_eq!((stat(&data), data.extra.len()), (Some(7.0), 0), "{key}");
+    }
+    let plain = parse("Wooden Club", "", Vec::new()).weapon.unwrap();
+    assert_eq!(weapon("TotalDPS"), plain);
+    let kept = weapon("PhysicalSpeed").extra;
+    assert_eq!(
+        kept,
+        BTreeMap::from([("PhysicalSpeed".into(), ModValue::Number(7.0))])
+    );
+    #[rustfmt::skip]
+    let defences: [(&str, Stat<ArmourData>); 11] = [
+        ("ArmourBase", |a| a.armour_base), ("Armour", |a| a.armour),
+        ("EvasionBase", |a| a.evasion_base), ("Evasion", |a| a.evasion),
+        ("EnergyShieldBase", |a| a.energy_shield_base), ("EnergyShield", |a| a.energy_shield),
+        ("WardBase", |a| a.ward_base), ("Ward", |a| a.ward),
+        ("EvasionPerLevel", |a| a.evasion_per_level),
+        ("EnergyShieldPerLevel", |a| a.energy_shield_per_level),
+        ("WardPerLevel", |a| a.ward_per_level),
+    ];
+    for (key, stat) in defences {
+        let data = set("Iron Hat", "ArmourData", key).armour.unwrap();
+        assert_eq!((stat(&data), data.extra.len()), (Some(7.0), 0), "{key}");
+    }
 }

@@ -958,8 +958,7 @@ mod tests {
             r#"{"id":"B","name":"X","req":{},"type":"Crossbow","weapon":{"AttackRateBase":1.5,"CritChanceBase":5,"Range":120,"ReloadTimeBase":0.7,"PhysicalMin":6,"PhysicalMax":10}}"#,
         );
         let mut weapon = bow.weapon.unwrap();
-        let hit = weapon.damage.first().copied().flatten();
-        weapon.damage = [None, hit, None, None, None];
+        weapon.damage.swap(0, 1);
         (weapon.elemental_dps, weapon.extra) =
             (Some(2.25), [("Foo".into(), ModValue::Bool(true))].into());
         let json = weapon_json(&weapon);
@@ -981,7 +980,10 @@ mod tests {
             r#"{"id":"H","name":"X","req":{},"type":"Shield","armour":{"Armour":10,"BlockChance":25}}"#,
         );
         let mut armour = hat.armour.unwrap();
-        (armour.ward, armour.extra) = (4.0, [("Spirit".into(), ModValue::Str("x".into()))].into());
+        (armour.ward, armour.extra) = (
+            Some(4.0),
+            [("Spirit".into(), ModValue::Str("x".into()))].into(),
+        );
         let json = armour_json(&armour);
         assert_eq!(
             (&json["ArmourBase"], &json["Armour"], &json["Ward"]),
