@@ -118,3 +118,8 @@ outputs = [".cache/harness/gen_l3"]
 kind = "batch"
 args = []
 outputs = [".cache/harness/test_l1_parse"]
+
+[scripts.gen_l1_synth]
+kind = "batch"
+args = []
+outputs = [".cache/harness/gen_l1_synth"]
