@@ -1,0 +1,18 @@
+# Port: gloves without an Armour line whose quality scales their base Armour.
+# Control: empty-warrior-l50.
+schema = "fixture-l4.v1"
+id = "port-itemparse-quality-gloves-warrior-l50"
+description = "Level 50 Warrior wearing Rope Cuffs with 20% quality"
+mechanics = ["gear.armour", "gear.local_defence"]
+attribution = "Path of Building Community (PoE2), MIT licence: spec/System/TestItemParse_spec.lua, \"parses text without armour value then changes quality and has correct final armour\", at 868135ae"
+character = { class = "Warrior", ascendancy = "", level = 50 }
+tree = { nodes = [] }
+skills = []
+config = { custom_mods = "", input = {} }
+
+[[items]]
+raw = """
+Armour Gloves
+Rope Cuffs
+Quality: 20
+"""
