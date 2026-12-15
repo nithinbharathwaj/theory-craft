@@ -623,7 +623,7 @@ fn flags_drop_bit_53_and_keywords_honour_match_all() {
             .unwrap();
         let mut cfg = none();
         cfg.flags = ModFlags::from_bits_retain(cfg_flags);
-        cfg.keyword_flags = KeywordFlags::from_bits_retain(cfg_keywords);
+        cfg.keyword_flags = Some(KeywordFlags::from_bits_retain(cfg_keywords));
         assert_eq!(chain.sum(&cfg, &["Life"]), want, "{case}");
     }
 }
