@@ -22,8 +22,8 @@ Every line belongs to one stage of §3, or to a later task that inserts its stag
 | 2344–2582 | costs, Eldritch Battery, corpse explosions, the `DealNo*` flags (`canDeal`, `:2576–2582`) | skill | `offence.costs` | M3-10 |
 | 2583–2665 | the conversion table; the gain table is only wiped (`:2585`) | skill | `offence.conversion` | M3-11 |
 | 2666–2750 | the pass list and each hand's source (below): `PreciseTechnique`, the `WeaponBaseCritChance` override, the unarmed and Facebreaker sources, `skillData.CritChance`, `setOffHand*`, `AttackRate` | skill | `offence.pass_list` | M3-14 |
-| 2752–2843 | `combineStat`, a function the combining stages call | — | `calc::hands` | M3-08 |
-| 2845–3312 | **loop A** per pass: hit chance, accuracy, speed | pass | `offence.hit_chance_speed` | M3-14 |
+| 2752–2839 | `combineStat`, a function the combining stages call | — | `calc::hands` | M3-08 |
+| 2840–3312 | loop A's cross-hand state (`storedMainHandAccuracy`, `storedMainHandAccuracyVsEnemy`, `storedSustainedTraumaBreakdown`, `:2841–2843`), then **loop A** per pass: hit chance, accuracy, speed | pass | `offence.hit_chance_speed` | M3-14 |
 | 3313–3492 | other DPS multipliers (repeat mode, Snipe), Trauma and `BuffOnSelf` multipliers, combine A (`:3327–3462`), quantity, movement while using | skill | `offence.combine_speed` | M3-14 |
 | 3494–3579 | local functions only (`calcAncestralBoost`, `calcCombinedAncestralBoost`, `useThisResist`), run by loop B's stages | — | their callers | — |
 | 3581–3961 | **loop B** per pass, first: the exert and warcry members and their defaults (`:3590–3600`), warcry and exert uptimes and Infernal Cry (`env.mode_buffs`), Ruthless and the Ancestral Boost effects (`env.mode_combat`, `:3815–3868`), Empowered and Boosted uptime (`:3869–3955`), Explosive Arrow fuses | pass | `offence.hand_buffs` | M3-15; M5-19 the warcry, exert, Ruthless and Ancestral Boost branches |
@@ -138,8 +138,10 @@ for the main hand, then the same five for the off hand. A loop never interleaves
    `/MainHand`).
 2. **No reset between hands.** PoB mutates shared skill state inside the loops and never restores
    it: `skillModList:NewMod` adds mods during a hand (`:2929`, `:3899–3939`, `:4082`, `:4168`,
-   `:4607`, `:4617`), `skillData` fields change (`:3023`, `:3289`), and the enemy ModDb gains an
-   armour override (`:4457`). The off hand sees everything the main hand added. So the stages run
+   `:4607`, `:4617`), `skillData` fields change (`:3023`, `:3289`), the enemy ModDb gains an
+   armour override (`:4457`), and loop-A locals carry from the main hand to the off hand
+   (`OffHandAccuracyIsMainHandAccuracy` stores the main hand's accuracy and gives it to the off
+   hand, `:2904–2909`). The off hand sees everything the main hand added. So the stages run
    on one skill state, in order, and a hand pass never gets a copy.
 3. **Last hand wins.** Actor-level keys written inside a loop (`globalOutput.*`, for example the
    warcry effects reset at `:3594–3600`) hold the value of the last hand to write them.
