@@ -153,6 +153,23 @@ impl ModName {
         }
     }
 
+    /// The mod name for PoB's string `name` built from untrusted text, split as
+    /// [`from_pob`](Self::from_pob) splits it and interned with its part's `intern`.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::BudgetExceeded`] when the interned part's bytes do not fit `budget`, and
+    /// [`Error::InternFull`] when it is new and its namespace is full.
+    pub fn intern(name: &str, budget: &mut RequestBudget) -> Result<Self, Error> {
+        Ok(if let Some(var) = name.strip_prefix(CONDITION_PREFIX) {
+            Self::Condition(VarId::intern(var, budget)?)
+        } else if let Some(var) = name.strip_prefix(MULTIPLIER_PREFIX) {
+            Self::Multiplier(VarId::intern(var, budget)?)
+        } else {
+            Self::Stat(StatId::intern(name, budget)?)
+        })
+    }
+
     /// PoB's mod name.
     #[must_use]
     pub fn to_pob(&self) -> String {
@@ -161,5 +178,25 @@ impl ModName {
             Self::Condition(var) => format!("{CONDITION_PREFIX}{}", var.pob_name()),
             Self::Multiplier(var) => format!("{MULTIPLIER_PREFIX}{}", var.pob_name()),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::budget::Counter;
+
+    #[test]
+    fn mod_name_intern_splits_as_from_pob_and_charges_the_interned_part() {
+        let mut budget = RequestBudget::default();
+        for name in [
+            "Condition:OnFullLife",
+            "Multiplier:Rage",
+            "LifeRegenPercent",
+        ] {
+            let interned = ModName::intern(name, &mut budget).unwrap();
+            assert_eq!(interned, ModName::from_pob(name));
+        }
+        assert_eq!(budget.used(Counter::Memory), 10 + 4 + 16);
     }
 }

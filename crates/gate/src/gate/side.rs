@@ -60,6 +60,9 @@ struct FixtureEntry {
     status: FixtureStatus,
     #[serde(rename = "reason")]
     _reason: Option<String>,
+    /// Whether the fixture's trace records engine state at the injection points; it changes no gated item.
+    #[serde(rename = "trace_state", default)]
+    _trace_state: bool,
 }
 
 #[derive(Deserialize)]
