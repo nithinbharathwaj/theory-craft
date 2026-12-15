@@ -3,7 +3,9 @@
 //! producer manifest and proves that producers reproduce their outputs (§10). `HOST_PRODUCERS` is
 //! the registry of every artefact-writing host command.
 
+mod geometry;
 pub(crate) mod inventory;
+pub mod live;
 mod manifest;
 mod producers;
 mod regen;
@@ -56,6 +58,10 @@ const HOST_PRODUCERS: &[HostProducer] = &[
     HostProducer {
         command: "crosscheck manifest",
         run: manifest::write,
+    },
+    HostProducer {
+        command: "geometry install",
+        run: geometry::install,
     },
     HostProducer {
         command: "numerics-scan",
@@ -183,6 +189,10 @@ mod tests {
         ("crosscheck producers", "checks the manifest"),
         ("crosscheck repro", "writes only below target/crosscheck/"),
         ("crosscheck run", "reads the corpus, writes nothing"),
+        (
+            "crosscheck live",
+            "compares the live oracle's builds with the goldens, writes nothing",
+        ),
         ("model-roundtrip", "reads the dump"),
         ("data check", "generates the data in memory and compares"),
         (

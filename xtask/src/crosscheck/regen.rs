@@ -331,7 +331,7 @@ fn fixture_dirs(dest: &Path) -> Result<Vec<String>> {
 
 /// Writes `bytes` to a new hidden file beside `root/path`, never through a symlink, and renames
 /// it into place.
-fn write_new(root: &Path, path: &str, bytes: &[u8]) -> Result<()> {
+pub(super) fn write_new(root: &Path, path: &str, bytes: &[u8]) -> Result<()> {
     let dest = create_parents(root, path, &mut Vec::new())?;
     let name = dest
         .file_name()
