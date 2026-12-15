@@ -9,13 +9,13 @@ use super::grammar::{
     selection_number, skill_line_matches, variant_name, without_braces,
 };
 use super::select::allows;
-use super::{Mode, Reader, SpecOutcome, Stage};
+use super::{Input, Mode, Reader, SpecOutcome, Stage};
 use crate::catalog::BaseCatalog;
 use crate::model::{
     Affix, AffixRange, Catalyst, IdSet, Item, LineFlag, LineSelection, ModLine, Rarity, Section,
 };
 use crate::range::Rolls;
-use crate::{AffixCatalog, HighPrecision, ItemData, ItemError, StatOrder};
+use crate::{AffixCatalog, HighPrecision, ItemData, ItemError, Limits, StatOrder};
 
 #[test]
 fn rarity_word_reads_the_leading_word_after_the_label() {
@@ -139,20 +139,29 @@ fn rolls() -> Rolls<'static> {
     }
 }
 
-fn reader<'k, 'c>(catalog: &'k BaseCatalog<'c>) -> Reader<'k, 'c> {
-    let data = ItemData {
+fn data<'k, 'c>(catalog: &BaseCatalog<'c>) -> &'k ItemData<'c> {
+    Box::leak(Box::new(ItemData {
         bases: catalog.clone(),
         scalability: Box::leak(Box::default()),
         precision: HighPrecision::default(),
         stat_order: StatOrder::default(),
         affixes: AffixCatalog::default(),
         runes: crate::RuneCatalog::default(),
-    };
-    Reader::new(Box::leak(Box::new(data)), rolls(), &[])
+    }))
+}
+
+fn reader<'k, 'c>(catalog: &'k BaseCatalog<'c>) -> Reader<'k, 'c> {
+    Reader::new(data(catalog), rolls(), &[])
 }
 
 fn finished(reader: Reader<'_, '_>) -> Result<Item, ItemError> {
-    reader.finish(&mut RequestBudget::default())
+    let input = Input {
+        text: "",
+        data: data(&BaseCatalog::default()),
+        mods: &NoMods,
+        limits: &Limits::default(),
+    };
+    reader.finish(&input, &mut RequestBudget::default())
 }
 
 fn ids<const N: usize>(ids: [u32; N]) -> Option<IdSet> {
