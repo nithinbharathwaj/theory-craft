@@ -1,0 +1,20 @@
+# Port: Fireball with a quarterstaff equipped; the test compares two builds, and this is
+# its baseline: a spell's critical multiplier with a plain quarterstaff. Control: empty-monk-l50.
+schema = "fixture-l4.v1"
+id = "port-attacks-local-crit-spell-base-monk-l50"
+description = "Level 50 Monk with Fireball and a plain Razor Quarterstaff"
+mechanics = ["offence.crit"]
+attribution = "Path of Building Community (PoE2), MIT licence: spec/System/TestAttacks_spec.lua, \"local Critical Damage Bonus on a weapon does not apply to spells (issue #2199)\", at 868135ae"
+character = { class = "Monk", ascendancy = "", level = 50 }
+tree = { nodes = [] }
+config = { custom_mods = "", input = {} }
+
+[[items]]
+raw = """
+New Item
+Razor Quarterstaff
+"""
+
+[[skills]]
+paste = "Fireball 20/0  1"
+main = true

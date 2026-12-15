@@ -1,0 +1,23 @@
+# Port: Fireball against a Frozen non-boss enemy with 50% Fire resistance, inverted half
+# the time: the non-inverted hit ignores the resistance and the inverted one meets -50%. The
+# test reads the breakdown text; the fixture pins the multiplier it explains.
+# Control: port-skills-inverted-resist-frozen-sorceress-l50.
+schema = "fixture-l4.v1"
+id = "port-skills-inverted-resist-frozen-half-sorceress-l50"
+description = "Level 50 Sorceress with Fireball against a Frozen enemy's half-inverted resistance"
+mechanics = ["offence.hit_damage"]
+attribution = "Path of Building Community (PoE2), MIT licence: spec/System/TestSkills_spec.lua, \"shows the resistance used for each inversion outcome\", at 868135ae"
+items = []
+character = { class = "Sorceress", ascendancy = "", level = 50 }
+tree = { nodes = [] }
+
+[config]
+custom_mods = """
+Hits have 50% chance to treat Enemy Monster Elemental Resistance values as inverted
+Hits ignore non-negative Elemental Resistances of Frozen Enemies
+"""
+input = { enemyIsBoss = "None", enemyFireResist = 50, conditionEnemyFrozen = true }
+
+[[skills]]
+paste = "Fireball 20/0  1"
+main = true
