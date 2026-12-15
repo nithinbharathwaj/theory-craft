@@ -118,7 +118,7 @@ fn probe(rules: &mut Rules, last: &Last, registry: fn(&ParserTables) -> Registry
 /// its key.
 fn probed(registry: fn(&ParserTables) -> Registry<'_>) -> (Rules, Last) {
     let (data, tables) = load(&committed_files());
-    let (mut rules, _) = Rules::compile(tables, GemData::new(&data)).unwrap();
+    let (mut rules, _) = Rules::compile(tables, GemData::new(&data).unwrap()).unwrap();
     let last = Last::default();
     probe(&mut rules, &last, registry);
     (rules, last)
