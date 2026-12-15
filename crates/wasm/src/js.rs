@@ -8,7 +8,7 @@ use tc_core::RequestBudget;
 use tc_data::{GameData, Manifest};
 use wasm_bindgen::prelude::*;
 
-use crate::{BuildInput, Error, calculate, calculation_json};
+use crate::{BuildInput, Error, calculate, calculation_json, tree_geometry_json};
 
 #[wasm_bindgen]
 extern "C" {
@@ -72,6 +72,16 @@ impl Engine {
     #[wasm_bindgen(getter, js_name = treeVersion)]
     pub fn tree_version(&self) -> String {
         self.data.manifest().tree_version.clone()
+    }
+
+    /// The passive tree's node positions and edges, as [`tree_geometry_json`] writes them.
+    ///
+    /// # Errors
+    ///
+    /// Throws the `SyntaxError` of `JSON.parse` should the JSON not parse, which it always does.
+    #[wasm_bindgen(js_name = treeGeometry)]
+    pub fn tree_geometry(&self) -> Result<JsValue, JsValue> {
+        JSON::parse(&tree_geometry_json(self.data.tree_geometry()))
     }
 
     /// Calculates build XML: `{output, diagnostics}` as [`calculation_json`] writes it.

@@ -1,0 +1,30 @@
+# Pass validation (docs/design/crosscheck.md §7.5): two skills in Full DPS, so PoB runs initEnv
+# and perform once in the main pass, then once per Full DPS skill, then once more for the
+# skill that is not the main one, to cache its cost. The gems are level 1, so the skills have
+# no attribute requirement.
+schema = "fixture-l4.v1"
+id = "pass-fulldps-two-skills-sorceress-l50"
+description = "Level 50 Sorceress with Arc and Spark in Full DPS"
+mechanics = []
+attribution = ""
+items = []
+character = { class = "Sorceress", ascendancy = "", level = 50 }
+tree = { nodes = [] }
+config = { custom_mods = "", input = {} }
+
+[[skills]]
+paste = "Arc 1/0  1"
+main = true
+full_dps = true
+
+[[skills]]
+paste = "Spark 1/0  1"
+full_dps = true
+
+[[expect_collection.SkillDPS]]
+group = 1
+skill_id = "ArcPlayer"
+
+[[expect_collection.SkillDPS]]
+group = 2
+skill_id = "SparkPlayer"

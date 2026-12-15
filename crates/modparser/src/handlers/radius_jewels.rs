@@ -148,7 +148,9 @@ mod tests {
 
     static RULES: LazyLock<Rules> = LazyLock::new(|| {
         let (data, tables) = load(&committed_files());
-        Rules::compile(tables, GemData::new(&data)).unwrap().0
+        Rules::compile(tables, GemData::new(&data).unwrap())
+            .unwrap()
+            .0
     });
 
     /// PoB's answer as traced at the pin: the closure's site and `type`, the entry, and the
