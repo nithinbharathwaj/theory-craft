@@ -923,17 +923,19 @@ mod tests {
         let mut scores = scored("rare", &[("runes", 1)], (9, 10));
         if let Some(rare) = scores.get_mut("rare") {
             rare.examples.push("rare:A (runes)".to_owned());
+            rare.diagnosed = 2;
         }
         assert_eq!(
             report(&scores),
             "source   records  exact     item   fields  most missed\n\
              rare           0      0  100.00%   95.00%  lines/line=1 runes=1\n\
              \x20        rare:A (runes)\n\
-             item fields 100.00%, line fields 90.00% (9 of 10), all fields 95.00%\n"
+             item fields 100.00%, line fields 90.00% (9 of 10), all fields 95.00%\n\
+             records with diagnostics: rare=2\n"
         );
-        assert!(
-            report(&Scores::new()).ends_with("line fields 100.00% (0 of 0), all fields 100.00%\n")
-        );
+        assert!(report(&Scores::new()).ends_with(
+            "line fields 100.00% (0 of 0), all fields 100.00%\nrecords with diagnostics: none\n"
+        ));
     }
 
     #[test]
