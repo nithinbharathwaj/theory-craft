@@ -11,6 +11,7 @@ use crate::manifest::{FileName, Manifest};
 use crate::node::{Node, NodeId};
 use crate::oracle::OracleModSource;
 use crate::read::{At, Problem};
+use crate::scalability::ModScalability;
 use crate::skill::{EmbeddedFunction, Gem, Skill, StatMapEntry};
 
 /// The game data of one PoB pin, loaded and checked against its manifest.
@@ -20,6 +21,7 @@ pub struct GameData {
     constants: CanonValue,
     enums: CanonValue,
     high_precision_mods: CanonValue,
+    mod_scalability: ModScalability,
     tree: CanonValue,
     classes: Box<[Class]>,
     config_defaults: ConfigDefaults,
@@ -59,6 +61,7 @@ impl GameData {
         let single = |name| single_record(&manifest, name, &file);
         let (constants, enums) = (single(FileName::Constants)?, single(FileName::Enums)?);
         let high_precision_mods = single(FileName::HighPrecisionMods)?;
+        let mod_scalability = read_scalability(&high_precision_mods)?;
         let tree = single(FileName::Tree)?;
         let version = At::root(&tree)
             .field("treeVersion")
@@ -72,7 +75,8 @@ impl GameData {
         let config_defaults = ConfigDefaults::read(&At::root(&single(FileName::ConfigDefaults)?))
             .map_err(in_record(FileName::ConfigDefaults, 1))?;
         let nodes = read_nodes(&records(&manifest, FileName::Nodes, &file)?)?;
-        let oracle = read_oracle(&records(&manifest, FileName::OracleParse, &file)?)?;
+        let oracle =
+            OracleModSource::from_records(&records(&manifest, FileName::OracleParse, &file)?)?;
         let item_bases: Box<[ItemBase]> = identities(&manifest, FileName::Bases, &file)?;
         let uniques: Box<[UniqueItem]> = identities(&manifest, FileName::Uniques, &file)?;
         let rares: Box<[RareTemplate]> = identities(&manifest, FileName::Rares, &file)?;
@@ -115,6 +119,7 @@ impl GameData {
             constants,
             enums,
             high_precision_mods,
+            mod_scalability,
             tree,
             classes,
             config_defaults,
@@ -150,10 +155,16 @@ impl GameData {
         &self.enums
     }
 
-    /// PoB's `highPrecisionMods` and `defaultHighPrecision`, as dumped.
+    /// PoB's `highPrecisionMods`, `defaultHighPrecision` and `modScalability`, as dumped.
     #[must_use]
     pub fn high_precision_mods(&self) -> &CanonValue {
         &self.high_precision_mods
+    }
+
+    /// PoB's `modScalability`: the value rules of item mod lines.
+    #[must_use]
+    pub fn mod_scalability(&self) -> &ModScalability {
+        &self.mod_scalability
     }
 
     /// The passive tree's bounds, constants, groups and jewel slots, as dumped.
@@ -250,7 +261,7 @@ impl GameData {
 }
 
 /// Places a record problem in record `record` (one-based) of `file`.
-fn in_record(file: FileName, record: usize) -> impl FnOnce(Problem) -> Error {
+pub(crate) fn in_record(file: FileName, record: usize) -> impl FnOnce(Problem) -> Error {
     move |Problem { path, problem }| Error::Record {
         file,
         record,
@@ -343,21 +354,12 @@ fn single_record<'a>(
     Ok(record)
 }
 
-/// Reads the oracle parse records, whose lines must ascend by bytes.
-fn read_oracle(records: &[CanonValue]) -> Result<OracleModSource, Error> {
-    let mut entries: Vec<(Box<str>, _)> = Vec::with_capacity(records.len());
-    for (record, value) in (1..).zip(records) {
-        let in_oracle = in_record(FileName::OracleParse, record);
-        let entry = OracleModSource::read_entry(&At::root(value)).map_err(in_oracle)?;
-        if entries.last().is_some_and(|(last, _)| *last >= entry.0) {
-            return Err(in_record(FileName::OracleParse, record)(Problem {
-                path: TypedPath::default(),
-                problem: RecordProblem::LineOrder,
-            }));
-        }
-        entries.push(entry);
-    }
-    Ok(OracleModSource::from_sorted(entries))
+/// Reads `modScalability` from the record of the high precision file.
+fn read_scalability(record: &CanonValue) -> Result<ModScalability, Error> {
+    let table = At::root(record)
+        .field("modScalability")
+        .map_err(in_record(FileName::HighPrecisionMods, 1))?;
+    ModScalability::from_canon(table.value())
 }
 
 /// Reads the node records, which must ascend by id.
@@ -404,7 +406,10 @@ mod tests {
                 (FileName::Constants, r#"{"a":1}"#),
                 (FileName::Enums, r#"{"ModFlag":{"Attack":1}}"#),
                 (FileName::Classes, CLASSES),
-                (FileName::HighPrecisionMods, r#"{"defaultHighPrecision":1}"#),
+                (
+                    FileName::HighPrecisionMods,
+                    r#"{"defaultHighPrecision":1,"modScalability":{"~2 Life":[{"isScalable":true}]}}"#,
+                ),
                 (FileName::Tree, r#"{"treeVersion":"0_5"}"#),
                 (FileName::ConfigDefaults, CONFIG),
                 (FileName::Nodes, NODES),

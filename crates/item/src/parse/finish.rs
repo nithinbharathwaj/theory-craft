@@ -63,8 +63,8 @@ impl<'c> Reader<'_, 'c> {
             Some(title) => format!("{title}, {}", without_parenthesis(&base_name)),
             None => std::mem::take(&mut self.name),
         };
-        let socketable = base.weapon
-            || base.armour
+        let socketable = base.weapon.is_some()
+            || base.armour.is_some()
             || ["wand", "staff", "sceptre"]
                 .iter()
                 .any(|tag| base.has_tag(tag))

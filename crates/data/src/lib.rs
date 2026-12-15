@@ -25,6 +25,7 @@ mod manifest;
 mod node;
 mod oracle;
 mod read;
+mod scalability;
 mod skill;
 
 pub use class::{Ascendancy, Attributes, Class};
@@ -37,4 +38,5 @@ pub use node::{
     EffectId, NODE_MOD_PATHS, Node, NodeId, NodeKind, NodeOption, NodeOptions, VariantRequirement,
 };
 pub use oracle::{OracleModSource, UnsupportedLine};
+pub use scalability::{ModScalability, Scalability};
 pub use skill::{EmbeddedFunction, Gem, Skill, StatMapEntry};
