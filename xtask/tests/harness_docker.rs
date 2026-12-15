@@ -326,6 +326,144 @@ fn dump_data_has_every_node_and_class() -> Result<()> {
     Ok(())
 }
 
+/// The files `dump_parser` writes, in order.
+const PARSER_FILES: [&str; 5] = [
+    "patterns.jsonl",
+    "locals.json",
+    "globals.json",
+    "functions.jsonl",
+    "manifest.json",
+];
+
+/// PLAN M2-05 at the pin (design note 0007 §3.1): every table `parseMod` reads with the entries
+/// Lua counts, a record for every function, the locals and `data` fields they read, and the same
+/// bytes from a second run in a fresh container, whose string hash seed differs.
+#[test]
+#[ignore = "needs Docker and `cargo xtask pob fetch`"]
+fn dump_parser_has_every_pattern_table() -> Result<()> {
+    let dir = emitted("dump_parser", &[], &PARSER_FILES)?;
+    let read = |name: &str| -> Result<String> { Ok(fs::read_to_string(dir.join(name))?) };
+    let manifest: Value = serde_json::from_str(&read("manifest.json")?)?;
+    let tables = [
+        ("baseCostTypes", 34),
+        ("costTypes", 34),
+        ("degenTypes", 34),
+        ("dmgTypes", 5),
+        ("flagTypes", 26),
+        ("formList", 96),
+        ("jewelFuncList", 125),
+        ("modFlagList", 209),
+        ("modNameList", 788),
+        ("modTagList", 714),
+        ("penTypes", 6),
+        ("preFlagList", 221),
+        ("preSkillNameList", 2248),
+        ("regenTypes", 34),
+        ("skillNameList", 524),
+        ("specialModList", 2721),
+        ("statusToEffectMap", 13),
+        ("suffixTypes", 41),
+        ("unsupportedModList", 1),
+    ];
+    let counts: Vec<(&str, u64)> = manifest["counts"]
+        .as_object()
+        .context("no counts")?
+        .iter()
+        .map(|(table, count)| (table.as_str(), count.as_u64().unwrap_or(0)))
+        .collect();
+    assert_eq!(counts, tables);
+    let patterns = read("patterns.jsonl")?;
+    let entries: u64 = tables.iter().map(|(_, count)| count).sum();
+    assert_eq!(u64::try_from(patterns.lines().count())?, entries);
+    assert_eq!(patterns.matches(r#"{"$fn":"#).count(), 1678);
+    let functions = read("functions.jsonl")?;
+    check_parser_functions(&functions)?;
+    let locals: Value = serde_json::from_str(&read("locals.json")?)?;
+    let names: Vec<&String> = locals.as_object().context("no locals")?.keys().collect();
+    assert_eq!(
+        names,
+        ["conquerorList", "gemIdLookup", "triggeredGemIdLookup"]
+    );
+    let globals: Value = serde_json::from_str(&read("globals.json")?)?;
+    let dumped: Vec<&String> = globals["data"]
+        .as_object()
+        .context("no data")?
+        .keys()
+        .collect();
+    assert_eq!(dumped, ["gemForBaseName", "nonDamagingAilmentTypeList"]);
+
+    let first = PARSER_FILES.map(read);
+    emitted("dump_parser", &[], &PARSER_FILES)?;
+    for (name, before) in PARSER_FILES.into_iter().zip(first) {
+        assert!(read(name)? == before?, "{name} differs between two runs");
+    }
+    Ok(())
+}
+
+/// The parser dump's function records: 1,678 functions of the tables, 30 closures they capture
+/// (the jewelOtherFuncs entries each radius jewel function wraps), distinct, with their
+/// arguments, and 20 helpers they share.
+fn check_parser_functions(functions: &str) -> Result<()> {
+    assert_eq!(functions.lines().count(), 1728);
+    let mut jewel_closures = std::collections::BTreeSet::new();
+    for line in functions.lines() {
+        let record: Value = serde_json::from_str(line)?;
+        let digest = record["source_digest"]
+            .as_str()
+            .context("no source digest")?;
+        assert!(
+            digest.len() == 16 && digest.bytes().all(|b| b.is_ascii_hexdigit()),
+            "{line}"
+        );
+        let key = record["key"].as_str().context("no key")?;
+        if key.ends_with("/func/upvalue:v") {
+            jewel_closures.insert((digest.to_owned(), record["upvalues"].to_string()));
+        }
+    }
+    assert_eq!(jewel_closures.len(), 30, "jewel closures are not distinct");
+    // The arguments of each wrapped getSimpleConv are in its closure's record, so an edit to one
+    // changes the dump.
+    let str_to_dex = "parser:jewelFuncList/strength from passives in radius is transformed to \
+                      dexterity/func/upvalue:v";
+    let record = functions
+        .lines()
+        .map(serde_json::from_str::<Value>)
+        .collect::<Result<Vec<_>, _>>()?
+        .into_iter()
+        .find(|record| record["key"] == str_to_dex)
+        .context("no Str to Dex closure")?;
+    let upvalue = |name: &str| {
+        record["upvalues"]
+            .as_array()
+            .and_then(|all| all.iter().find(|upvalue| upvalue["name"] == name))
+            .cloned()
+    };
+    assert_eq!(
+        upvalue("srcList").map(|u| u["value"].clone()),
+        Some(serde_json::json!(["Str"]))
+    );
+    assert_eq!(
+        upvalue("dst").map(|u| u["value"].clone()),
+        Some(serde_json::json!("Dex"))
+    );
+    assert_eq!(
+        upvalue("factor").map(|u| u["nil"].clone()),
+        Some(Value::Bool(true))
+    );
+    for helper in [
+        "local:extraSupport",
+        "local:explodeFunc",
+        "local:getThreshold",
+    ] {
+        let line = format!(r#"{{"key":"{helper}","#);
+        assert!(
+            functions.lines().any(|record| record.starts_with(&line)),
+            "{helper}"
+        );
+    }
+    Ok(())
+}
+
 /// PLAN M1-02 at the pin: every mod of a fresh dump converts to the model and back to the same
 /// bytes, with no `UnexpectedShape` tag and flag tables equal to PoB's.
 #[test]
@@ -388,6 +526,16 @@ fn a_script_past_its_timeout_is_killed() -> Result<()> {
 fn selftest_passes_every_busted_test() -> Result<()> {
     let stdout = stdout_of(&["harness", "selftest"], "")?;
     assert!(stdout.contains("selftest: 1035/1035 passed"), "{stdout}");
+    Ok(())
+}
+
+#[test]
+#[ignore = "needs Docker and `cargo xtask pob fetch`"]
+fn test_dump_parser_passes_every_case() -> Result<()> {
+    let dir = emitted("test_dump_parser", &[], &["result.json"])?;
+    let text = fs::read_to_string(dir.join("result.json"))?;
+    let value: Value = serde_json::from_str(&text)?;
+    assert_eq!(value["ok"], true, "{text}");
     Ok(())
 }
 
