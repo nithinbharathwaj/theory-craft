@@ -801,9 +801,16 @@ fn records_by_id(text: &str) -> Result<Vec<Value>> {
 type Lines = std::collections::BTreeMap<String, Value>;
 
 /// Runs `gen_l1` and checks its records; returns them by line, and the summary.
+/// The sha256 of `gen_l1`'s `parse.jsonl` at the pin and the active L4 fixtures, recorded when the
+/// M2-04 `scan` refactor was shown to leave it unchanged. A change of pin or fixtures updates it.
+const GEN_L1_PARSE_SHA256: &str =
+    "827d4f31c2a60d147fa20b382fc4763d0cec8696eff99599153d312b7ea2293d";
+
 fn gen_l1_records() -> Result<(Lines, Value)> {
     let dir = emitted("gen_l1", &["L4"], &["parse.jsonl", "summary.json"])?;
-    let parse = records_by_id(&fs::read_to_string(dir.join("parse.jsonl"))?)?;
+    let bytes = fs::read(dir.join("parse.jsonl"))?;
+    assert_eq!(xtask::sha256_hex(&bytes), GEN_L1_PARSE_SHA256);
+    let parse = records_by_id(std::str::from_utf8(&bytes)?)?;
     let summary: Value = serde_json::from_slice(&fs::read(dir.join("summary.json"))?)?;
     assert_eq!(summary["records"], parse.len());
     assert!(summary["special"].as_u64() > Some(0));
