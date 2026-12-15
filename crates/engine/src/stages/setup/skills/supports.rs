@@ -210,7 +210,7 @@ pub(super) fn filter_contexts(
 ) {
     let skills: Vec<&Skill> = applied
         .iter()
-        .filter_map(|&at| supports.get(at).map(|support| &support.skill))
+        .filter_map(|&at| supports.get(at).map(|support| &*support.skill))
         .collect();
     let mut contexts: Vec<(usize, bool, bool)> = Vec::new();
     for effect in effects.iter().skip(first) {
