@@ -143,3 +143,17 @@ kind = "container"
 script = "gen_luapat"
 outputs = [".cache/harness/gen_luapat/"]
 since = "M2-02"
+
+[[producer]]
+name = "gen_geometry"
+kind = "container"
+script = "gen_geometry"
+outputs = [".cache/harness/gen_geometry/"]
+since = "M4-02"
+
+[[producer]]
+name = "geometry-install"
+kind = "host"
+command = "geometry install"
+outputs = ["tests/crosscheck/golden/geometry/"]
+since = "M4-02"

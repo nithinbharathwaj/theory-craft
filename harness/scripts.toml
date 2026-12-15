@@ -103,3 +103,8 @@ outputs = [".cache/harness/gen_luapat"]
 kind = "batch"
 args = []
 outputs = [".cache/harness/test_l1_parse"]
+
+[scripts.gen_geometry]
+kind = "batch"
+args = []
+outputs = [".cache/harness/gen_geometry"]
