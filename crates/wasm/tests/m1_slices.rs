@@ -24,85 +24,48 @@ use common::{DATA, REPO, build_xml, list, text};
 
 const SLICES: &str = "tests/crosscheck/fixtures-inventory/slices";
 
-/// A diagnostic a fixture must have, with the setup stage that reports it.
-#[derive(Clone, Copy)]
-enum Expected {
-    /// The pruned nodes, which `crates/crosscheck/tests/setup_mods.rs` checks against the
-    /// goldens.
-    Pruned(&'static str),
-    /// An unsupported mechanic.
-    Unsupported(&'static str, &'static str),
-}
+/// The nodes each fixture's load prunes, its one diagnostic, which
+/// `crates/crosscheck/tests/setup_mods.rs` checks against the goldens. Every other fixture has no
+/// diagnostic.
+const PRUNED: [(&str, &str); 7] = [
+    ("tree-orphan-notable-warrior-l50", "[55,110]"),
+    ("tree-orphan-witch-l50", "[38646]"),
+    ("tree-unlock-constraint-witch-l50", "[49356,42078]"),
+    ("tree-weapon-set-orphan-witch-l50", "[30346]"),
+    ("tree-weapon-set-second-prune-witch-l50", "[60685,2254]"),
+    ("tree-variant-conflict-duelist-l50", "[9029,52449]"),
+    ("tree-variant-override-hides-duelist-l50", "[52449]"),
+];
 
-impl Expected {
-    /// The diagnostic as `calculation_json` writes it.
-    fn json(self) -> String {
-        let (stage, fields) = match self {
-            Self::Pruned(nodes) => ("tree", format!(r#""kind":"PrunedNodes","nodes":{nodes}"#)),
-            Self::Unsupported(stage, mechanic) => (
-                stage,
-                format!(r#""kind":"Unsupported","mechanic":"{mechanic}""#),
-            ),
-        };
-        format!(r#"{{{fields},"invocation":"setup.{stage}|player|-|-|main|1"}}"#)
-    }
-}
-
-/// The diagnostics of each fixture that has any, in order: the nodes its load prunes, and the
-/// mechanics a granted skill reports. Every other fixture has no diagnostic.
-const DIAGNOSTICS: [(&str, &[Expected]); 9] = [
-    (
-        "tree-orphan-notable-warrior-l50",
-        &[Expected::Pruned("[55,110]")],
-    ),
-    ("tree-orphan-witch-l50", &[Expected::Pruned("[38646]")]),
-    (
-        "tree-unlock-constraint-witch-l50",
-        &[Expected::Pruned("[49356,42078]")],
-    ),
-    (
-        "tree-weapon-set-orphan-witch-l50",
-        &[Expected::Pruned("[30346]")],
-    ),
-    (
-        "tree-weapon-set-second-prune-witch-l50",
-        &[Expected::Pruned("[60685,2254]")],
-    ),
-    (
-        "tree-variant-conflict-duelist-l50",
-        &[Expected::Pruned("[9029,52449]")],
-    ),
-    (
-        "tree-variant-inferred-duelist-l50",
-        &[Expected::Unsupported("tree", "tree.granted_skills")],
-    ),
+/// The main skill of each fixture whose tree grants it, which reports what it reserves as
+/// unsupported. Every other fixture's main skill is the default unarmed attack.
+const GRANTED_MAIN: [(&str, &str); 3] = [
+    ("tree-variant-inferred-duelist-l50", "BrinerotConduitPlayer"),
     (
         "tree-variant-option-stats-mercenary-l50",
-        &[
-            Expected::Unsupported("character", "skills"),
-            Expected::Unsupported("tree", "tree.granted_skills"),
-        ],
+        "VirtuousBarrierPlayer",
     ),
     (
         "tree-variant-override-hides-duelist-l50",
-        &[
-            Expected::Unsupported("character", "skills"),
-            Expected::Pruned("[52449]"),
-            Expected::Unsupported("tree", "tree.granted_skills"),
-        ],
+        "BrinerotConduitPlayer",
     ),
 ];
 
 /// The diagnostics fixture `id` must have, as `calculation_json` writes them.
 fn diagnostics(id: &str) -> String {
-    let expected = DIAGNOSTICS
-        .iter()
-        .find(|(fixture, _)| *fixture == id)
-        .map_or(&[][..], |(_, expected)| expected);
-    let json: Vec<String> = expected
-        .iter()
-        .map(|diagnostic| diagnostic.json())
-        .collect();
+    let find = |table: &[(&str, &'static str)]| {
+        let entry = table.iter().find(|(fixture, _)| *fixture == id);
+        entry.map(|(_, value)| *value)
+    };
+    let pruned = find(&PRUNED).map(|nodes| {
+        format!(r#"{{"kind":"PrunedNodes","nodes":{nodes},"invocation":"setup.tree|player|-|-|main|1"}}"#)
+    });
+    let reserving = find(&GRANTED_MAIN).map(|skill| {
+        format!(
+            r#"{{"kind":"Unsupported","mechanic":"defence.skill_reservation","invocation":"defence.pools|player|{skill}|-|main|1"}}"#
+        )
+    });
+    let json: Vec<String> = pruned.into_iter().chain(reserving).collect();
     format!("[{}]", json.join(","))
 }
 

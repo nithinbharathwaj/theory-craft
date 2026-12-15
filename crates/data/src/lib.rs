@@ -36,7 +36,7 @@ pub use config::{CONFIG_DEFAULTS_MOD_PATHS, ConfigDefaults, ConfigInput};
 pub use error::{Counted, Error, ManifestProblem, RecordProblem};
 pub use game_data::GameData;
 pub use geometry::{Edge, EdgeShape, NodePosition, OrbitArc, Point, TreeGeometry};
-pub use item::{BaseRequirements, ItemBase, ItemMod, RareTemplate, Rune, UniqueItem};
+pub use item::{BaseRequirements, ItemBase, ItemMod, RareTemplate, Rune, UniqueItem, Usable};
 pub use manifest::{
     Counts, FileEntry, FileName, MAX_MANIFEST_BYTES, Manifest, ParserFiles, SCHEMA,
 };
@@ -49,7 +49,7 @@ pub use parser::{
     NameEntry, ParserTables, PatternList, PatternTable, TagSpec, Unrepresentable, Upvalue,
 };
 pub use skill::{
-    EmbeddedFunction, Gem, Interpolation, Levels, Skill, SkillLevel, StatSet, StatSetLevel,
-    StatValue,
+    Colour, EmbeddedFunction, Gem, Interpolation, Levels, Skill, SkillLevel, StatSet, StatSetLevel,
+    StatValue, SupportContext,
 };
 pub use stat_map::{MapPart, Scale, StatMap, StatMapping};
