@@ -42,23 +42,31 @@ A capture's `state` holds, per requested kind:
 
 ## 3. Encoding
 
-- **Objects.** Every table the state names is an object: its plain part in canon nested form
-  (§3.3) and the tables it refers to by name. An object is `{"data", "refs", "index"}`:
-  - `data`: the table without its reference-valued fields, in canon nested form;
-  - `refs`: typed path (§3.4) → reference, for each field holding a reference;
-  - `index`: the reference of its metatable's `__index` table, when it inherits (a weapon cfg's
-    `skillCond`).
-- **References** are names, not copies: `object:<id>` (another pooled object), `output:<actor>`
-  and `output:<actor>/<record>` (an output or record proxy), `actor:<actor>`, `db:<actor>` (an
-  actor's ModDb), `skill:<granted effect id>` and `gem:<gem id>` (game data, found by identity in
-  `data.skills` and `data.gems`), `env`.
-- A table is pooled as an object when the state names it (a layer, a cfg) or it is reached twice;
-  any other plain table is inlined in `data`. A table with a metatable that is no ModDb, ModList,
-  proxy or `__index` chain, a cycle, or a value canon cannot encode **fails the trace**, naming
+`harness/lua/lib/state.lua` encodes a capture's state; `lib/trace.lua` builds the root table of
+each capture (`layers`, `skill`, `locals`) and adds `stats`.
+
+- **State.** A capture's `state` is `{"data", "refs", "stats"?}`: `data` is the root table
+  without its reference-valued fields, in canon nested form (§3.3); `refs` maps the typed path
+  (§3.4, flattened form) of each field holding a reference to that reference, or is
+  `{"$t":"empty"}`; `stats` maps each other actor to its flattened output.
+- **References** are names, not copies: `object:<id>` (a pooled object), `output:<actor>` and
+  `output:<actor>/<record>` (an output or record proxy), `actor:<actor>`, `env`, `data`, and
+  `skill:<granted effect id>` and `gem:<gem id>` (game data, found by identity in `data.skills`
+  and `data.gems`).
+- **Objects.** A ModDb or ModList (a PoB class object) and a table whose metatable only
+  inherits through a table `__index` are pooled objects, `{"class"?, "data", "refs",
+  "index"?}`: `class` is `ModDB` or `ModList`; `index` references the inherited table (a weapon
+  cfg's `skillCond` inherits the skill cfg's), which is pooled as `{"data", "refs"}`. A layer
+  keeps the fields of the point's kinds (`mods` and a ModList's mods with `modDB`, `conditions`,
+  `multipliers`) and every other field; its `parent` and `actor` are references.
+- Any other plain table is inlined, at each place it is reached. A table with any other
+  metatable, a cycle, a function, or a value canon cannot encode **fails the trace**, naming
   the path: a state capture is never silently partial.
 - **Pool.** `objects` maps an object id, the first 16 hex digits of the sha256 of its encoding,
   to the object. Identical layers (the setup ModDb under every pass) are stored once per trace.
-- **Mods** are PoB's mod tables as they are, as in `mods.json` (§5.2), so gaps stay gaps.
+- **Mods** are PoB's mod tables as they are, as in `mods.json` (§5.2), so gaps stay gaps: a tag
+  after a gap encodes under its `#k` key.
+- A trace whose points capture output only stays `trace.v1`.
 
 ## 4. Gapped tag lists (note 0001 §8, Q5)
 
@@ -94,7 +102,7 @@ reports zero otherwise, as M1-08 found for the dumped tree mods.
 
 ## 7. Test plan
 
-- `test_trace.lua`: object encoding (plain, inlined, pooled twice-reached, `__index`, each
+- `test_trace.lua`: state encoding (plain, inlined, layers filtered by kind, `__index`, each
   reference kind), refusal of an unknown metatable, a cycle and a value canon cannot encode; the
   pool deduplicates; state kinds filter layers; a v2 document validates against `trace.v2.json`.
 - Rust: `parse_trace_captures` accepts v1 and v2; `Modifier` round-trips a gapped mod

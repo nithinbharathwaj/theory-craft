@@ -1,4 +1,4 @@
--- Self-test for lib/trace.lua (docs/design/crosscheck.md §7.1). Run it with
+-- Self-test for lib/trace.lua (docs/design/crosscheck.md §7.1) and lib/state.lua (design note 0011). Run it with
 -- `cargo xtask harness run test_trace L4/empty-warrior-l1.toml`. It builds the fixture, then
 -- traces calcs.buildOutput with planted writes. A failing case prints its name to stderr and the
 -- script exits 1. If every case passes, it emits .cache/harness/test_trace/result.json.
@@ -14,7 +14,9 @@ for name in pairs(_G) do
 	before[name] = true
 end
 local trace = require("lib.trace")
+local state = require("lib.state")
 local canon = require("lib.canon")
+local dkjson = require("dkjson")
 local golden_build = require("lib.golden_build")
 local scenario = require("scenario")
 
@@ -124,7 +126,9 @@ do
 		["an untraced fn"] = { point({ fn = "calcs.missing" }) },
 		["a fn outside calcs"] = { point({ fn = "defence" }) },
 		["a bad when"] = { point({ when = "middle" }) },
-		["state beyond output"] = { point({ state = { "output", "modDB" } }) },
+		["state without output first"] = { point({ state = { "modDB", "output" } }) },
+		["an unknown state kind"] = { point({ state = { "output", "locals" } }) },
+		["a state kind twice"] = { point({ state = { "output", "skill", "skill" } }) },
 		["a repeated id"] = { point({}), point({ when = "entry" }) },
 	}
 	for case, points in pairs(refused) do
@@ -132,6 +136,8 @@ do
 		check("trace.new refuses " .. case, not ok, "accepted")
 	end
 	check("trace.new accepts the default points", (pcall(trace.new, make_fake(), POINTS)), "refused")
+	check("trace.new accepts an injection point",
+		(pcall(trace.new, make_fake(), { point({ state = { "output", "modDB", "stats", "skill" } }) })), "refused")
 end
 
 -- Runs fake.buildOutput under a trace; returns the session and env, or nil and the error.
@@ -502,7 +508,6 @@ do
 	refuses({ line = 2 }, "before line 3")
 	refuses({ fingerprint = "abc" }, "without a sha256")
 	refuses({ hand = "output" }, "whose hand local is not listed")
-	refuses({ state = { "output", "modDB" } }, "capturing more than output")
 	refuses({ line = 1e6 }, "past the end of its file")
 
 	-- Compiled code skips the hook: a fake warmed untraced, just before install, is still captured
@@ -752,6 +757,166 @@ end)
 check("a write outside every traced call fails completeness",
 	err and err:find("is not attributed", 1, true), err)
 
+-- State captures (design note 0011 §3): plain tables inline, layers and inheriting tables pooled,
+-- named tables referenced, and anything else refused.
+local ModDBClass = { _className = "ModDB" }
+ModDBClass.__index = ModDBClass
+local ModListClass = { _className = "ModList" }
+ModListClass.__index = ModListClass
+
+-- Layers as PoB's new() makes them, with its class machinery (Modules/Common.lua:203-221).
+local function layers(actor)
+	local mod = { name = "Life", type = "BASE", value = 5, flags = 0, keywordFlags = 0, source = "Tree",
+		[2] = { type = "Condition", var = "Gapped" } }
+	local db = setmetatable({ mods = { Life = { mod } }, conditions = { Moving = true },
+		multipliers = { Rage = 3 }, parent = false, actor = actor, _parentInit = { [ModDBClass] = true } }, ModDBClass)
+	db.Object = db
+	local proxy = { _object = db, __index = function() end }
+	db.ModStore = setmetatable(proxy, proxy)
+	local list = setmetatable({ mod, parent = db, actor = actor, conditions = {}, multipliers = {} },
+		ModListClass)
+	return db, list
+end
+
+do
+	local function members(root, kinds, name)
+		local pool = state.pool()
+		local ok, got = pcall(state.capture, pool, root, { kinds = kinds or {}, name = name or function() end })
+		if not ok then
+			return nil, got
+		end
+		local fields = {}
+		for _, m in ipairs(got) do
+			fields[#fields + 1] = canon.encode(m[1]) .. ":" .. m[2]
+		end
+		return "{" .. table.concat(fields, ",") .. "}", pool
+	end
+	local function objects(pool)
+		return dkjson.decode(pool:encode())
+	end
+	local function object(held, ref)
+		return held and type(ref) == "string" and held[ref:match("^object:(%x+)$")]
+	end
+
+	local got = members({ a = 1, b = { c = -0.0 }, e = {} })
+	check("a plain state is inlined in canon form", got == '{"data":{"a":1,"b":{"c":{"$f":"-0"}},"e":{"$t":"empty"}},'
+		.. '"refs":{"$t":"empty"}}', got)
+
+	local actor, env = {}, {}
+	local named = function(t)
+		return (t == actor and "actor:player") or (t == env and "env") or nil
+	end
+	got = members({ x = { owner = actor, n = 1 }, env = env }, {}, named)
+	check("a named table is a reference by path", got == '{"data":{"x":{"n":1}},'
+		.. '"refs":{"/env":"env","/x/owner":"actor:player"}}', got)
+	got = members({ a = 1 })
+	check("a state without references has empty refs", got == '{"data":{"a":1},"refs":{"$t":"empty"}}', got)
+
+	local db, list = layers(actor)
+	local pool
+	got, pool = members({ layers = { player = list } }, { conditions = true }, named)
+	local decoded = got and dkjson.decode(got)
+	local held = pool and objects(pool)
+	local list_object = object(held, decoded and decoded.refs["/layers/player"])
+	check("a ModList is pooled with the kinds' fields and its parent by reference",
+		list_object and list_object.class == "ModList" and list_object.data["#1"] == nil
+		and list_object.data.conditions ~= nil and list_object.data.multipliers == nil
+		and list_object.refs["/actor"] == "actor:player", got)
+	local parent = list_object and object(held, list_object.refs["/parent"])
+	check("a ModDb layer keeps only the kinds' fields", parent and parent.class == "ModDB"
+		and parent.data.mods == nil and parent.data.conditions.Moving == true and parent.data.multipliers == nil
+		and parent.data.parent == false, pool and pool:encode())
+
+	got, pool = members({ layers = { player = list } }, { modDB = true }, named)
+	held = pool and objects(pool)
+	local gapped
+	for _, held_object in pairs(held or {}) do
+		if held_object.class == "ModList" then
+			gapped = held_object.data[1]
+		end
+	end
+	check("a mod keeps its gapped tags in place", gapped and gapped["#1"] == nil and gapped["#2"].var == "Gapped",
+		pool and pool:encode())
+
+	local shared = state.pool()
+	local opts = { kinds = { modDB = true, conditions = true, multipliers = true }, name = named }
+	state.capture(shared, { a = db }, opts)
+	local first = shared:encode()
+	state.capture(shared, { b = db, c = db }, opts)
+	check("the pool holds an identical layer once", shared:encode() == first, shared:encode())
+
+	local base = { CriticalStrike = false, Hand = "Main" }
+	local cond = setmetatable({ Hand = "Off" }, { __index = base })
+	got, pool = members({ cfg = { skillCond = cond } })
+	decoded = got and dkjson.decode(got)
+	held = pool and objects(pool)
+	local inheriting = object(held, decoded and decoded.refs["/cfg/skillCond"])
+	local index = inheriting and object(held, inheriting.index)
+	check("an inheriting table is pooled with its __index table by reference",
+		inheriting and inheriting.data.Hand == "Off" and index and index.data.Hand == "Main"
+		and index.data.CriticalStrike == false, got)
+
+	local function refused(root, rule)
+		local _, err = members(root)
+		check("state refuses " .. rule, err and tostring(err):find(rule, 1, true), err)
+	end
+	local loop = {}
+	loop.self = { back = loop }
+	refused({ a = loop }, "a cycle at /a/self/back")
+	refused({ f = { print } }, "a function at /f/#1")
+	refused({ o = setmetatable({}, { __index = function() end }) }, "unknown metatable at /o")
+	refused({ o = setmetatable({}, { _className = "Item" }) }, "unknown metatable (Item) at /o")
+end
+
+-- An injection point on the fake's offence call and on its pass loop line: the call's actor layers,
+-- skill and the other actors' outputs, and the line's locals.
+do
+	local fake = offence_fake({ "Main Hand" })
+	local skill = fake.initEnv(nil, "MAIN").player.mainSkill
+	local perform = fake.perform
+	fake.perform = function(env)
+		local db = layers(env.player)
+		env.player.modDB, env.enemy.modDB = db, (layers(env.enemy))
+		skill.skillCfg = { flags = 1, skillCond = {} }
+		skill.skillData = { attackTime = 500 }
+		skill.skillModList = setmetatable({ parent = db, actor = env.player, conditions = {}, multipliers = {} },
+			ModListClass)
+		skill.activeEffect.statSet = { skillFlags = { attack = true } }
+		skill.weapon1Cfg = { skillCond = setmetatable({}, { __index = skill.skillCfg.skillCond }) }
+		env.player.weaponData1 = { type = "One Handed Mace", PhysicalMin = 2 }
+		env.player.mainSkill = skill
+		perform(env)
+	end
+	local all = { "output", "modDB", "conditions", "multipliers", "stats", "skill" }
+	local entry = { id = "offence.inject", kind = "call", fn = "calcs.offence", when = "entry", state = all }
+	local points = { entry }
+	points[#points + 1] = line_point({ state = { "output", "skill" } })
+	local session, err = run_lines(fake, points)
+	check("an injection run traces completely", session, err)
+	if session then
+		local got = session:encode({ id = "x", level = "L4", sha256 = ("0"):rep(64) })
+		local decoded = dkjson.decode(got)
+		check("an injection run encodes as trace.v2 with objects", decoded.schema == "trace.v2"
+			and type(decoded.objects) == "table" and next(decoded.objects) ~= nil, got:sub(1, 200))
+		local by_point = {}
+		for _, c in ipairs(decoded.captures) do
+			by_point[c.point] = c
+		end
+		local at_entry = by_point["offence.inject"].state
+		check("an injection call point captures layers, skill and stats",
+			at_entry.refs["/layers/player"] and at_entry.refs["/layers/enemy"]
+			and at_entry.refs["/skill/modList"] and at_entry.refs["/skill/weapons/MainHand/cfg/skillCond"]
+			and at_entry.data.skill.data.attackTime == 500 and at_entry.data.skill.flags.attack == true
+			and at_entry.data.skill.weapons.MainHand.data.PhysicalMin == 2 and at_entry.stats.enemy ~= nil
+			and at_entry.stats.player == nil, got)
+		local at_line = by_point["offence.hit"].state
+		check("an injection line point captures its locals, with outputs by name",
+			at_line.refs["/locals/pass/output"] == "output:player/MainHand" and at_line.data.locals.pass.label
+			== "Main Hand" and at_line.data.layers == nil and at_line.stats == nil, got)
+		check("a point with output only has no state", by_point["perform.exit"].state == nil, got)
+	end
+end
+
 -- A line point in PoB's offence pass loop. The pinned line is `local source = pass.source`.
 -- Behaviour reference: Modules/CalcOffence.lua calcs.offence (lines 2845-2847) @ 868135ae
 do
@@ -776,6 +941,35 @@ do
 			table.concat(keys, " "))
 		check("a line-hooked run leaves the outputs unchanged",
 			canon.encode(perr.player.output) == untraced, "the traced outputs differ")
+	end
+end
+
+-- An injection point at PoB's calcs.offence entry: every kind captures without a refused table,
+-- and the traced outputs stay the untraced ones.
+do
+	local points = { unpack(POINTS) }
+	points[#points + 1] = { id = "offence.inject", kind = "call", fn = "calcs.offence", when = "entry",
+		state = { "output", "modDB", "conditions", "multipliers", "stats", "skill" } }
+	wipeGlobalCache()
+	local untraced = canon.encode(calcs.buildOutput(build, "MAIN").player.output)
+	local session, env = traced({}, nil, points)
+	check("an injection point in calcs.offence traces completely", session, env)
+	if session then
+		check("an injection run leaves the outputs unchanged",
+			canon.encode(env.player.output) == untraced, "the traced outputs differ")
+		local encoded = dkjson.decode(session:encode({ id = "x", level = "L4", sha256 = ("0"):rep(64) }))
+		local states, complete = 0, true
+		for _, c in ipairs(encoded.captures) do
+			if c.point == "offence.inject" then
+				states = states + 1
+				local refs = c.state and c.state.refs or {}
+				complete = complete and refs["/layers/player"] ~= nil and refs["/layers/enemy"] ~= nil
+					and refs["/skill/modList"] ~= nil and refs["/skill/cfg/skillGrantedEffect"] ~= nil
+					and c.state.data.skill.data ~= nil and c.state.stats.enemy ~= nil
+			end
+		end
+		check("the unarmed attack's offence entry captures its layers, skill and stats",
+			states == 1 and complete, states)
 	end
 end
 
