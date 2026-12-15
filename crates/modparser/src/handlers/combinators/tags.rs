@@ -51,6 +51,10 @@ pub(crate) enum Field {
     SkillType(&'static str),
     /// `SkillType[firstToUpper(x)]`; a name the table lacks leaves the field out.
     SkillTypeUpper(Source),
+    /// `k / x`, coercing a string as Lua's arithmetic does.
+    Over(f64, Source),
+    /// The list `{ a, b, … }` of fields; the model cannot hold a `nil` element.
+    List(&'static [Field]),
 }
 
 impl Field {
@@ -113,6 +117,27 @@ impl Field {
                 };
                 return skill_type(&name, tables);
             }
+            Self::Over(dividend, source) => {
+                let divisor = match source.arg(args) {
+                    Arg::Number(number) => Some(number),
+                    Arg::Text(text) => tonumber(Scalar::String(text)),
+                    Arg::Nil => None,
+                };
+                let quotient = dividend / divisor.ok_or(HandlerError::Lua)?;
+                if !quotient.is_finite() {
+                    return Err(HandlerError::Unrepresentable);
+                }
+                CanonValue::Number(quotient)
+            }
+            Self::List(fields) => CanonValue::Array(
+                (fields.iter())
+                    .map(|field| {
+                        field
+                            .value(args, tables)?
+                            .ok_or(HandlerError::Unrepresentable)
+                    })
+                    .collect::<Result<_, _>>()?,
+            ),
         }))
     }
 }
@@ -210,7 +235,8 @@ mod tests {
     use tc_data::ParserTables;
 
     use super::Field::{
-        Arg as Param, Bool, Num, SkillType, SkillTypeUpper, Str, Strs, Times, ToNumber, Upper,
+        Arg as Param, Bool, List, Num, Over, SkillType, SkillTypeUpper, Str, Strs, Times, ToNumber,
+        Upper,
     };
     use super::Source::{Cap, First};
     use super::*;
@@ -273,6 +299,47 @@ mod tests {
             value(Bool(true), Arg::Nil).unwrap(),
             Some(CanonValue::Bool(true))
         );
+    }
+
+    #[test]
+    fn over_divides_its_literal_by_the_parameter_as_lua_does() {
+        let over = |first| value(Over(1000.0, First), first);
+        assert_eq!(
+            over(Arg::Number(8.0)).unwrap(),
+            Some(CanonValue::Number(125.0))
+        );
+        assert_eq!(
+            over(Arg::Text(b" 0x10 ")).unwrap(),
+            Some(CanonValue::Number(62.5))
+        );
+        assert!(matches!(over(Arg::Text(b"kills")), Err(HandlerError::Lua)));
+        assert!(matches!(over(Arg::Nil), Err(HandlerError::Lua)));
+        assert!(matches!(
+            over(Arg::Number(0.0)),
+            Err(HandlerError::Unrepresentable)
+        ));
+    }
+
+    #[test]
+    fn list_holds_each_element_in_order_and_no_nil() {
+        let captures = [b"shield".as_slice(), b"focus"].map(|text| Captured::Text(text.into()));
+        let list = List(&[Upper("Using", Cap(1), ""), Upper("Using", Cap(2), "")]);
+        let args = Args {
+            first: Arg::Nil,
+            captures: &captures,
+        };
+        let got = list.value(&args, &ParserTables::default());
+        let want = CanonValue::Array(vec![
+            text("UsingShield").unwrap(),
+            text("UsingFocus").unwrap(),
+        ]);
+        assert_eq!(got.unwrap(), Some(want));
+        assert_eq!(
+            value(List(&[]), Arg::Nil).unwrap(),
+            Some(CanonValue::Array(vec![]))
+        );
+        let nil = value(List(&[Str("a"), ToNumber(First)]), Arg::Nil);
+        assert!(matches!(nil, Err(HandlerError::Unrepresentable)));
     }
 
     #[test]
