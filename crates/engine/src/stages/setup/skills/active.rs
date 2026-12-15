@@ -9,7 +9,7 @@ use tc_core::RequestBudget;
 use tc_core::budget::Counter;
 use tc_data::{GameData, Skill};
 
-use super::{GemInstance, Group, Unsupported, position, read_skill};
+use super::{GemInstance, Group, Unsupported, lua_eq, position, read_skill};
 use crate::CalcError;
 
 /// An active effect: a skill of an enabled gem in a processed group, as PoB's `activeEffect`.
@@ -57,17 +57,17 @@ pub(super) struct Active {
     pub(super) effects: Vec<ActiveEffect>,
     pub(super) main_skill: Option<usize>,
     pub(super) motes: MoteCounts,
+    /// Whether an enabled group uses the third weapon set, not the env's, which PoB builds a
+    /// context for only when the player has a third set (`AdditionalWeaponSet`).
+    pub(super) third_set_contexts: bool,
 }
 
 /// The active item set's weapon set and the env's.
 #[derive(Clone, Copy)]
 pub(super) struct Sets {
-    pub(super) active: u8,
-    pub(super) env: u8,
+    pub(super) active: f64,
+    pub(super) env: f64,
 }
-
-/// The weapon sets `GetWeaponSetCount` gives with no items.
-const WEAPON_SETS: u8 = 2;
 
 /// Creates the active effects of the groups `initEnv` processes, the main group (`main`, as Lua
 /// indexes it) or an enabled one, picks the main skill and counts the motes; notes the
@@ -85,9 +85,11 @@ pub(super) fn activate(
         effects: Vec::new(),
         main_skill: None,
         motes: MoteCounts::default(),
+        third_set_contexts: false,
     };
     for (index, group) in groups.iter().enumerate() {
         diagnose(group, sets, unsupported);
+        active.third_set_contexts |= uses_third_set(group, sets);
         if Some(index) != main && !group.enabled {
             continue;
         }
@@ -194,7 +196,9 @@ fn keep_first_context(effects: &mut Vec<ActiveEffect>, first: usize) {
     });
 }
 
-/// Notes the per-group mechanics: thorns, Energy Blade and a group used in another weapon set.
+/// Notes the per-group mechanics: Energy Blade and a group used in another weapon set that
+/// `GetWeaponSetCount` counts, which is 3 when the active item set uses the third set, else 2
+/// unless the player has `AdditionalWeaponSet`.
 fn diagnose(group: &Group<'_>, sets: Sets, unsupported: &mut Unsupported) {
     let skills = group
         .gems
@@ -202,16 +206,27 @@ fn diagnose(group: &Group<'_>, sets: Sets, unsupported: &mut Unsupported) {
         .filter(|gem| gem.enabled)
         .filter_map(|gem| gem.skill.as_ref());
     for skill in skills {
-        if skill.grants_thorns_damage && group.enabled && group.source.as_deref() != Some("Thorns")
-        {
-            unsupported.add("skills.thorns");
-        }
         if group.enabled && !skill.support && &*skill.name == "Energy Blade" {
             unsupported.add("skills.energy_blade");
         }
     }
-    let used = group.weapon_set(sets.active);
-    if group.enabled && used != sets.env && used <= WEAPON_SETS {
+    let count = if lua_eq(sets.active, 3.0) { 3.0 } else { 2.0 };
+    if let Some(used) = other_set(group, sets)
+        && used <= count
+    {
         unsupported.add("skills.weapon_set_contexts");
     }
+}
+
+/// The weapon set an enabled group is used in, if it is not the env's.
+fn other_set(group: &Group<'_>, sets: Sets) -> Option<f64> {
+    let used = group.weapon_set(sets.active);
+    (group.enabled && !lua_eq(used, sets.env)).then_some(used)
+}
+
+/// Whether the group is used in the third weapon set, not the env's, while the active item set
+/// uses another: PoB counts the third set only with `AdditionalWeaponSet`.
+fn uses_third_set(group: &Group<'_>, sets: Sets) -> bool {
+    other_set(group, sets).is_some_and(|used| used > 2.0 && used <= 3.0)
+        && !lua_eq(sets.active, 3.0)
 }
