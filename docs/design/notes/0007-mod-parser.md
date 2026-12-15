@@ -399,7 +399,10 @@ M2-08 ships the combinators PLAN names, on a small mod builder:
   (`ParserTables::enums`); a name it lacks is `nil`, so the field is left out, as Lua's table
   constructor leaves it out. A mod's one tag can be `skill_type(name)`, the same table.
   `OnEnemy { tags, mod_suffix }` is a tag function's fragment with `applyToEnemy = true` and
-  an optional `modSuffix`, as the `^enemies (%a+) by …` preFlags return.
+  an optional `modSuffix`, as the `^enemies (%a+) by …` preFlags return. `Over(k, x)` is
+  `k / x` with the same coercion (a non-finite quotient is unanswered), and `List(&[field, …])`
+  a list constructor of fields, as `varList = { "Using" .. firstToUpper(gear) }` builds; the
+  model holds no `nil` element, so one leaves the line unanswered.
 - **Domain:** `convert(from, to, pct)`, `gain_as(from, to, pct)`, `extra_skill(name, level)` (PoB's
   `grantedExtraSkill`, through the typed `gemIdLookup`).
 
@@ -561,6 +564,7 @@ budget: no panic, bounded work.
 | 16d | `m2-24a-todo-report` | 16c | ignored test: L1 answered/agree totals, `.cache/parser-todo/todo.jsonl` ranked by blocking function and group |
 | 16e | `m2-08e-skill-types` | 16d | `SkillType` tag fields from the dumped enums; 15 specials and 1 `modTagList` binding |
 | 16f | `m2-10b-enemy-preflags` | 16e | `OnEnemy` and the four `^enemies … ` preFlags; `parseLeechRateMod` and its four specials |
+| 16g | `m2-10c-fragment-modtags` | 16f | `Over` and `List` tag fields; the 29 `modTagList` functions the L1 corpus reaches |
 | 17 | `m2-08c-combinators-domain` | 16 | `convert`, `gain_as`, `extra_skill` |
 | 18 | `m2-08d-report` | 15, 14 | `parser-handlers` report, per-group files, group slices in the runner |
 
