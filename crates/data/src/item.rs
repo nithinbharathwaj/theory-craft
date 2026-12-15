@@ -46,6 +46,21 @@ pub struct ItemBase {
     /// Whether the base is armour: PoB's `armour` table is present.
     #[serde(default, deserialize_with = "present")]
     pub armour: bool,
+    /// PoB's `flask` table, if the base is a flask.
+    #[serde(default)]
+    pub flask: Option<Usable>,
+    /// PoB's `charm` table, if the base is a charm.
+    #[serde(default)]
+    pub charm: Option<Usable>,
+}
+
+/// What a flask or charm base grants while it is in use, from its `flask` or `charm` table.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[non_exhaustive]
+pub struct Usable {
+    /// The mod lines of the buff it grants, in order.
+    #[serde(default, deserialize_with = "list_or_empty")]
+    pub buff: Box<[Box<str>]>,
 }
 
 impl ItemBase {
@@ -132,6 +147,18 @@ pub struct Rune {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn item_base_reads_the_buff_of_a_flask_or_charm() {
+        let charm = r#"{"id":"C","name":"Topaz Charm","req":{},"type":"Charm","charm":{"buff":["+25% to Lightning Resistance"],"duration":4}}"#;
+        let got: ItemBase = serde_json::from_str(charm).unwrap();
+        let buff = got.charm.unwrap().buff;
+        assert_eq!(*buff, [Box::from("+25% to Lightning Resistance")]);
+        assert_eq!(got.flask, None);
+        let flask = r#"{"id":"F","name":"Life Flask","req":{},"type":"Flask","flask":{"life":50}}"#;
+        let got: ItemBase = serde_json::from_str(flask).unwrap();
+        assert_eq!(got.flask, Some(Usable::default()));
+    }
 
     #[test]
     fn item_base_reads_its_identity_and_optional_sub_type() {
