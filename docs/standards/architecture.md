@@ -13,7 +13,7 @@ and gates). Reviewers check every PR against the boundaries and recipes below.
 | `tc-gate` | The `tc-gate` binary of the gate workflows: the guard, `plan`, `collect`, `evaluate`, `approve` and `selftest` | depend on any `tc-` crate but `tc-judge` and `tc-canon` |
 | `tc-moddb` | ModDB storage and exact query semantics, actor links and routing, ModDB-backed calc adapters (`calc_val`, `calc_mod`) | know about stages, skills or the UI |
 | `tc-luapat` | Lua 5.1 pattern matching behind `PatternMatcher` | be used outside `tc-modparser` and `tc-crosscheck` (the L0 luapat runner) |
-| `tc-data` | Typed game data loaded from bytes; `OracleModSource` | calculate anything |
+| `tc-data` | Typed game data loaded from bytes; `OracleModSource`; the passive tree geometry (node positions, edges, arcs) computed once at load | calculate any build stat, or compute anything after load |
 | `tc-modparser` | Rule engine over PoB parser tables; special-handler registry and combinators; `RustModParser` | be a dependency of `tc-engine` or `tc-item` |
 | `tc-build` | Build codes, XML, `Build` model, publication allowlist, ops | calculate anything |
 | `tc-item` | Item text → `Item` → mods (through `&dyn ModSource`) | depend on `tc-modparser` |

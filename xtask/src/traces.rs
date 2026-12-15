@@ -6,6 +6,7 @@ use std::path::Path;
 
 use anyhow::{Context, Result};
 use serde::Deserialize;
+use serde_json::Value;
 
 use crate::crosscheck::Inventory;
 use crate::schema::Schema;
@@ -44,10 +45,36 @@ pub(crate) struct Write {
     pub(crate) writer: String,
 }
 
+/// The trace schemas (crosscheck §7.2, design note 0011): a trace validates against the version
+/// its `schema` member names; any other value is checked against `trace.v1`, which rejects it.
+#[derive(Debug)]
+pub(crate) struct TraceSchema {
+    v1: Schema,
+    v2: Schema,
+}
+
+impl TraceSchema {
+    /// Loads `trace.v1` and `trace.v2` from the repository at `root`.
+    pub(crate) fn load(root: &Path) -> Result<Self> {
+        Ok(Self {
+            v1: Schema::load(root, "trace.v1")?,
+            v2: Schema::load(root, "trace.v2")?,
+        })
+    }
+
+    /// Fails with every violation unless `doc` satisfies the schema it names.
+    pub(crate) fn validate(&self, doc: &Value) -> Result<()> {
+        match doc.get("schema").and_then(Value::as_str) {
+            Some("trace.v2") => self.v2.validate(doc),
+            _ => self.v1.validate(doc),
+        }
+    }
+}
+
 /// The installed trace of every active L4 fixture of the repository at `root`, in id order,
-/// each validated against `trace.v1`.
+/// each validated against the trace schema it names.
 pub(crate) fn load(root: &Path) -> Result<Vec<(String, Trace)>> {
-    let schema = Schema::load(root, "trace.v1")?;
+    let schema = TraceSchema::load(root)?;
     let inventory = Inventory::load(root)?;
     inventory
         .active_l4()
