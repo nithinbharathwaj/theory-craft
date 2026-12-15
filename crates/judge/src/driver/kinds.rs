@@ -53,13 +53,14 @@ mod tests {
     use super::*;
 
     #[test]
-    fn builtin_kinds_support_selftest_l0_and_l4_oracle_only() {
+    fn builtin_kinds_support_selftest_l0_l4_oracle_and_injected_only() {
         let kinds = Kinds::builtin().unwrap();
         assert!(kinds.supports("selftest"));
         assert!(kinds.supports("l0-numerics"));
         assert!(kinds.supports("l0-helpers"));
         assert!(kinds.supports("l0-moddb"));
         assert!(kinds.supports("l4-oracle"));
+        assert!(kinds.supports("injected"));
         assert!(!kinds.supports("l4-parser"));
     }
 
