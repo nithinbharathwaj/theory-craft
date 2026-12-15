@@ -8,9 +8,9 @@
 //! Each file holds canon documents (`docs/design/crosscheck.md` §3), one record per line. Nodes
 //! and classes load into typed values, with every node mod converted to a
 //! [`Modifier`](tc_core::model::Modifier), and the oracle parse table loads into
-//! [`OracleModSource`]. The skill stat map loads as a [`StatMap`] of mod templates. Item bases, unique
-//! and rare item texts, item mods, runes, skills, gems and the functions the data embeds load as
-//! typed values that hold the identity of each record. The other tables stay canon values until a
+//! [`OracleModSource`]. Skills, gems and the skill stat map load typed, stat maps as mod templates
+//! (design note 0008). Item bases, unique and rare item texts, item mods, runes and the functions
+//! the data embeds load as typed values that hold the identity of each record. The other tables stay canon values until a
 //! consumer needs them typed.
 
 #![forbid(unsafe_code)]
@@ -38,5 +38,8 @@ pub use node::{
     EffectId, NODE_MOD_PATHS, Node, NodeId, NodeKind, NodeOption, NodeOptions, VariantRequirement,
 };
 pub use oracle::{OracleModSource, UnsupportedLine};
-pub use skill::{EmbeddedFunction, Gem, Skill};
+pub use skill::{
+    EmbeddedFunction, Gem, Interpolation, Levels, Skill, SkillLevel, StatSet, StatSetLevel,
+    StatValue,
+};
 pub use stat_map::{MapPart, Scale, StatMap, StatMapping};

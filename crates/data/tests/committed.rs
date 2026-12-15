@@ -10,7 +10,7 @@ use std::collections::BTreeMap;
 
 use tc_core::canon::{self, CanonKey, CanonValue};
 use tc_core::model::Modifier;
-use tc_data::{FileName, GameData, MapPart, Node, NodeId, NodeKind, NodeOptions};
+use tc_data::{FileName, GameData, MapPart, Node, NodeId, NodeKind, NodeOptions, Skill};
 
 fn files() -> BTreeMap<String, Vec<u8>> {
     common::read_files(&common::committed_dir())
@@ -244,7 +244,7 @@ fn committed_skill_data_loads_with_the_counts_of_its_manifest() {
     );
     assert_eq!(listed, (1842, 1244, 1015, 15));
     let loaded = (
-        data.skills().len(),
+        data.skill_ids().count(),
         data.gems().len(),
         data.skill_stat_map().len(),
         data.functions().len(),
@@ -289,10 +289,9 @@ fn committed_stat_map_has_two_invalid_mods_and_typed_templates() {
 }
 
 #[test]
-fn committed_gems_grant_known_skills_and_functions_are_skill_keys() {
+fn committed_skills_read_gems_grant_known_skills_and_functions_are_skill_keys() {
     let data = load(&files());
-    let skills: Vec<&str> = data.skills().iter().map(|skill| &*skill.id).collect();
-    assert!(skills.is_sorted(), "skills are not ascending by id");
+    let skills: Vec<&str> = data.skill_ids().collect();
     let gems: Vec<&str> = data.gems().iter().map(|gem| &*gem.id).collect();
     assert!(gems.is_sorted(), "gems are not ascending by id");
     let unknown: Vec<&str> = data
@@ -304,6 +303,18 @@ fn committed_gems_grant_known_skills_and_functions_are_skill_keys() {
     assert_eq!(unknown, Vec::<&str>::new());
     let keys: Vec<&str> = data.functions().iter().map(|f| &*f.key).collect();
     assert!(keys.is_sorted(), "functions are not ascending by key");
+    let every_skill: Vec<Skill> = skills
+        .iter()
+        .map(|id| data.skill(id).unwrap().unwrap())
+        .collect();
+    let pre_damage: Vec<&str> = every_skill
+        .iter()
+        .filter_map(|skill| skill.pre_damage.as_ref().map(|f| &*f.key))
+        .collect();
+    assert_eq!(
+        pre_damage, keys,
+        "every function is a skill's preDamageFunc"
+    );
     for function in data.functions() {
         let skill = function
             .key

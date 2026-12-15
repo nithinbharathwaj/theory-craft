@@ -103,6 +103,19 @@ impl StatMap {
         }
     }
 
+    /// Reads a stat set's `statMap` table, keyed by stat.
+    pub(crate) fn read(at: &At<'_>) -> Result<Self, Problem> {
+        let entries = at
+            .entries()?
+            .into_iter()
+            .map(|(key, entry)| match key {
+                CanonKey::Str(stat) => Ok((stat.as_str().into(), StatMapping::read(&entry)?)),
+                CanonKey::Int(_) => entry.fail(RecordProblem::UnexpectedField),
+            })
+            .collect::<Result<Vec<_>, _>>()?;
+        Ok(Self::from_sorted(entries))
+    }
+
     /// Reads a record of the skill stat map file, `{ stat, map }`.
     pub(crate) fn read_record(at: &At<'_>) -> Result<(Box<str>, StatMapping), Problem> {
         let stat = at.field("stat")?.text()?;
@@ -307,5 +320,17 @@ mod tests {
         for (json, want) in cases {
             assert_eq!(problem(&json), want, "{json}");
         }
+    }
+
+    #[test]
+    fn stat_map_get_finds_each_stat_of_a_stat_set_table() {
+        let json = format!(r#"{{"a_stat":[{DAZE}],"b_stat":{{"$t":"empty"}}}}"#);
+        let map = StatMap::read(&At::root(&canon::decode(json.as_bytes()).unwrap())).unwrap();
+        assert_eq!(map.len(), 2);
+        assert_eq!(map.get("a_stat").map(|m| m.parts.len()), Some(1));
+        assert_eq!(map.get("b_stat").map(|m| m.parts.len()), Some(0));
+        assert!(map.get("c_stat").is_none());
+        let stats: Vec<&str> = map.iter().map(|(stat, _)| stat).collect();
+        assert_eq!(stats, ["a_stat", "b_stat"]);
     }
 }

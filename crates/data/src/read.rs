@@ -1,7 +1,7 @@
 //! Reading typed values out of a canon record, keeping the typed path of any problem.
 
 use tc_core::canon::{CanonKey, CanonValue, IntKey, TypedPath};
-use tc_core::model::Modifier;
+use tc_core::model::{FnRef, Modifier};
 
 use crate::error::RecordProblem;
 
@@ -66,6 +66,32 @@ impl<'a> At<'a> {
                 Ok(entries.get(&key).map(|value| self.child(&key, value)))
             }
             CanonValue::Empty => Ok(None),
+            _ => self.fail(RecordProblem::WrongType),
+        }
+    }
+
+    /// Fails with [`RecordProblem::UnexpectedField`] at the first field of this table that no
+    /// list of `known` names.
+    pub(crate) fn only_fields(&self, known: &[&[&str]]) -> Result<(), Problem> {
+        for (key, field) in self.entries()? {
+            let listed = match key {
+                CanonKey::Str(name) => known.iter().any(|names| names.contains(&name.as_str())),
+                CanonKey::Int(_) => false,
+            };
+            if !listed {
+                return field.fail(RecordProblem::UnexpectedField);
+            }
+        }
+        Ok(())
+    }
+
+    /// A function marker, as a [`FnRef`].
+    pub(crate) fn function(&self) -> Result<FnRef, Problem> {
+        match self.value {
+            CanonValue::Function { site, key } => Ok(FnRef {
+                site: site.as_str().into(),
+                key: key.as_str().into(),
+            }),
             _ => self.fail(RecordProblem::WrongType),
         }
     }
