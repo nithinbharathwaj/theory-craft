@@ -82,6 +82,18 @@ pub(crate) enum Arg<'a> {
     Text(&'a [u8]),
 }
 
+impl Arg<'_> {
+    /// `tonumber(x)`: a number, a string's number, or `None` for `nil` or a string that is not
+    /// one. Lua's arithmetic coerces a string operand the same way.
+    pub(crate) fn to_number(self) -> Option<f64> {
+        match self {
+            Self::Number(number) => Some(number),
+            Self::Text(text) => tonumber(Scalar::String(text)),
+            Self::Nil => None,
+        }
+    }
+}
+
 impl<'a> From<Option<&'a Captured>> for Arg<'a> {
     fn from(capture: Option<&'a Captured>) -> Self {
         match capture {
@@ -104,10 +116,7 @@ pub(crate) struct Args<'a> {
 impl<'a> Args<'a> {
     /// A `specialModList` call: `f(tonumber(cap[1]), unpack(cap))`.
     pub(crate) fn special(captures: &'a [Captured]) -> Self {
-        let first = match Arg::from(captures.first()) {
-            Arg::Text(text) => tonumber(Scalar::String(text)).map_or(Arg::Nil, Arg::Number),
-            other => other,
-        };
+        let first = (Arg::from(captures.first()).to_number()).map_or(Arg::Nil, Arg::Number);
         Self { first, captures }
     }
 
@@ -580,6 +589,14 @@ mod tests {
 
     fn text(text: &str) -> Captured {
         Captured::Text(text.as_bytes().into())
+    }
+
+    #[test]
+    fn arg_to_number_is_lua_tonumber() {
+        assert_eq!(Arg::Number(-2.5).to_number(), Some(-2.5));
+        assert_eq!(Arg::Text(b" 0x10 ").to_number(), Some(16.0));
+        assert_eq!(Arg::Text(b"fire").to_number(), None);
+        assert_eq!(Arg::Nil.to_number(), None);
     }
 
     #[test]

@@ -386,8 +386,10 @@ M2-08 ships the combinators PLAN names, on a small mod builder:
 
 - **Values:** `num()`, `cap(n)`, `cap_num(n)` with `.neg() .mul(x) .div(x) .floor()`, evaluated
   against `Args`.
-- **Mods:** `stat(name)` with `.base/.inc/.more/.flag/.override/.list(value)`, `.flags`,
-  `.keyword`, `.tag`; `flag(name)` (PoB's `flag`).
+- **Mods:** `stat(name)` with `.base/.inc/.more/.max/.chance/.flag/.flag_value/.override/.list`
+  `(value)`, `.flags`, `.keyword`, `.source(text)`, `.tag` and `.tags` (more tags after it),
+  `.inside_with(wrapper, tags)` (a tagged `LIST` wrapper); `flag(name)` (PoB's `flag`). A value is `num()`, `cap(n)`, `lit(x)` or
+  `field(Field)`, a tag field's value, as `0.01 * num` or `firstToUpper(name)` computes it.
 - **Tags:** `while_(var)` and `.neg()` (`Condition`), `per(var)` with `.div`, `.limit`,
   `.limit_total` (`Multiplier`).
 - **Tag tables:** `Tags::One(fields)` and `Tags::List(&[fields, …])`, a `modTagList` or
@@ -399,7 +401,14 @@ M2-08 ships the combinators PLAN names, on a small mod builder:
   (`ParserTables::enums`); a name it lacks is `nil`, so the field is left out, as Lua's table
   constructor leaves it out. A mod's one tag can be `skill_type(name)`, the same table.
   `OnEnemy { tags, mod_suffix }` is a tag function's fragment with `applyToEnemy = true` and
-  an optional `modSuffix`, as the `^enemies (%a+) by …` preFlags return.
+  an optional `modSuffix`, as the `^enemies (%a+) by …` preFlags return. `Over(k, x)` is
+  `k / x` and `Div(x, k)` is `x / k`, with the same coercion (a non-finite quotient is
+  unanswered), and `List(&[field, …])` a list constructor of fields, as
+  `varList = { "Using" .. firstToUpper(gear) }` builds; the model holds no `nil` element, so one
+  leaves the line unanswered. `Concat(&[field, …])` is `..` of string fields (a number is
+  unanswered, since Lua's number formatting is not modelled), `Camel(x)` the
+  `gsub("^%l", …):gsub(" %l", …):gsub(" ", "")` chain of the buildup functions and `Combine(x)`
+  PoB's `combineToUpper`; `stat_field(field)` names a mod from a string field.
 - **Computed payloads:** `fields([(key, Option<ModValue>)])` (a table literal, `nil` left out),
   `sequence(items)` and `list_mod(name, table, tags, cx)` (a `LIST` mod, charged).
 - **Domain:** `convert(from, to, pct)`, `gain_as(from, to, pct)`, `extra_skill(name, level)` (PoB's
@@ -428,7 +437,7 @@ The **fingerprint** of a function is the first 16 hex digits of the sha256 over 
 encoding (crosscheck §3.1) of `{ key, source_digest, upvalues }` of every record it reaches
 through function upvalues, itself included, one per line in key order (`ParserTables::functions`
 holds the `parser:` and `local:` records). Sites and lines stay out, so moving code changes
-nothing, while an edit to a shared helper (`local:mod` reaches 106 bindings at the pin) or to a
+nothing, while an edit to a shared helper (`local:mod` reaches 161 bindings at the pin) or to a
 captured closure or value marks every binding that reaches it changed; a reached record that is
 missing does too. A **family fingerprint** hashes the same records with each `{name}` upvalue's
 value left out (its name stays): the key pattern with its `{name}` placeholders, the source
@@ -563,7 +572,14 @@ budget: no panic, bounded work.
 | 16d | `m2-24a-todo-report` | 16c | ignored test: L1 answered/agree totals, `.cache/parser-todo/todo.jsonl` ranked by blocking function and group |
 | 16e | `m2-08e-skill-types` | 16d | `SkillType` tag fields from the dumped enums; 15 specials and 1 `modTagList` binding |
 | 16f | `m2-10b-enemy-preflags` | 16e | `OnEnemy` and the four `^enemies … ` preFlags; `parseLeechRateMod` and its four specials |
-| 16g | `m2-17a-granted-skills` | 16f | `fields`, `sequence`, `list_mod`; `grants skill: level n`, `GemProperty` |
+| 16g | `m2-10c-fragment-modtags` | 16f | `Over` and `List` tag fields; the 29 `modTagList` functions the L1 corpus reaches |
+| 16h | `m2-12a-leech-masteries` | 16g | `.max`, `.chance`, `.flag` on a mod name; 11 leech, armour-defence and inversion specials |
+| 16i | `m2-13a-ascendancies` | 16h | `.tags`, `.inside_with`, `.flag_value`, `.list`, `field(…)`, the `Div` field; 17 M2-13/14/15 specials |
+| 16j | `m2-18a-ailments-minions` | 16i | `.keyword`, `stat_field`, the `Concat`, `Camel` and `Combine` fields; 23 M2-18/19/21 specials and one M2-14 |
+| 16k | `m2-12b-armour-sources` | 16j | `.source` on a mod; the two armour-mastery specials that carry one |
+| 16l | `m2-24b-lua-coercion` | 16k | `Arg::to_number`, the one `tonumber` coercion every field and value shares; no answer changes |
+| 16m | `m2-14b-unholy-might` | 16l | the Unholy Might special through a local `WrapperEntry` (a wrapper table's extra entry) |
+| 16n | `m2-17a-granted-skills` | 16m | `fields`, `sequence`, `list_mod`; `grants skill: level n`, `GemProperty` |
 | 17 | `m2-08c-combinators-domain` | 16 | `convert`, `gain_as`, `extra_skill` |
 | 18 | `m2-08d-report` | 15, 14 | `parser-handlers` report, per-group files, group slices in the runner |
 
