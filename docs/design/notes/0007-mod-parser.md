@@ -575,6 +575,7 @@ budget: no panic, bounded work.
 | 16i | `m2-13a-ascendancies` | 16h | `.tags`, `.inside_with`, `.flag_value`, `.list`, `field(…)`, the `Div` field; 17 M2-13/14/15 specials |
 | 16j | `m2-18a-ailments-minions` | 16i | `.keyword`, `stat_field`, the `Concat`, `Camel` and `Combine` fields; 23 M2-18/19/21 specials and one M2-14 |
 | 16k | `m2-12b-armour-sources` | 16j | `.source` on a mod; the two armour-mastery specials that carry one |
+| 16l | `m2-24b-lua-coercion` | 16k | `Arg::to_number`, the one `tonumber` coercion every field and value shares; no answer changes |
 | 17 | `m2-08c-combinators-domain` | 16 | `convert`, `gain_as`, `extra_skill` |
 | 18 | `m2-08d-report` | 15, 14 | `parser-handlers` report, per-group files, group slices in the runner |
 
