@@ -149,12 +149,8 @@ fn skill_setup_main_group_matches_every_golden_main_skill() {
                 "{id}"
             );
             let group = skills.main_group().unwrap();
-            let gems = group.gems.iter();
-            let found = gems.filter_map(|gem| gem.skill.as_ref());
-            assert!(
-                found.into_iter().any(|skill| &*skill.id == skill_id),
-                "{id}"
-            );
+            let main_group = skills.groups().iter().position(|g| std::ptr::eq(g, group));
+            assert_eq!(skills.main_skill().map(|e| e.group), main_group, "{id}");
         }
         checked += 1;
     }
