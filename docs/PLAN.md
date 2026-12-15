@@ -1013,6 +1013,22 @@ are at the pin and are informative; the authority is `meta/parser_sections.toml`
 | M2-22 | Projectiles, strikes, leech and gain-on-hit, defences | 4872–5399 |
 | M2-23 | Remaining (knockback, culling, …) | 5400–6328 |
 
+**M2-28 follow-ups** (L3 line divergences of `tc_item::parse`, not part of M2-28; at 868135ae they
+leave all L3 fields at 97.49% and the `parsed` fields at 100%):
+
+- **Line order.** A `{range:…}` tag sets PoB's `advancedCopy`, and `ParseRaw` then sorts a
+  unique's explicit lines by the stat order of its unique mods (`sortCraftedModLines`, with orders
+  from `data.itemMods.Exclusive`, `Item.lua:1653–1673`); `tc-item` keeps text order. This needs the
+  mods' stat orders in the base catalog's data; about 1,300 unique records differ.
+- **Combined lines** (M2-29). PoB joins a line with the next when the joined text parses as one
+  mod; this needs mod lines through a `ModSource`.
+- **Range of unparsed lines** (M2-29). PoB gives a line the default range only when its mod parse
+  succeeds; `tc-item` gives every line 0.5 (about 1,100 lines differ).
+- **Not implemented:** affix headers of PoB's advanced copy format (`{ … }` lines, skipped), the
+  rune rebuild of advanced item text (`UpdateRunes`), the weapon-stat tie-break among same-named
+  bases, skipping flask property lines, and rarity words other than normal, magic, rare, unique
+  and relic.
+
 ---
 
 ## M3: Offence slice

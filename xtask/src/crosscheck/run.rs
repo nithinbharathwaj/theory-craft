@@ -1,4 +1,4 @@
-//! `cargo xtask crosscheck run --kind l0-numerics|l0-helpers|l0-moddb|l0-luapat [--target wasm32]`: the
+//! `cargo xtask crosscheck run --kind l0-numerics|l0-helpers|l0-moddb|l0-luapat|l3-items [--target wasm32]`: the
 //! non-gating acceptance check of an eval kind before it joins the protected inventory
 //! (docs/design/crosscheck.md §14.5).
 //!
@@ -8,7 +8,10 @@
 //! fails the run. `l0-moddb` replays the L0 ModDB corpus in `.cache/harness/gen_l0/` and prints
 //! one line per slice group; any failed record fails the run. `l0-luapat` replays the luapat
 //! corpus in `.cache/harness/gen_luapat/` natively and prints one line per source; any failed
-//! record fails the run. With `--target wasm32` the scoring
+//! record fails the run. `l3-items` reads the L3 item corpus in `.cache/harness/gen_l3/` with
+//! `tc-item` and the bases of the committed game data, prints one line per source, and fails
+//! when the scores fall short of the committed baseline [`l3_items::BASELINE`]
+//! ([`l3_items::check`]). With `--target wasm32` the scoring
 //! runs as WebAssembly: the kind's binary of `tc-crosscheck` (`l0-numerics` or `l0-moddb`) is
 //! built for `wasm32-wasip1` and run by Node's built-in WASI, with the repository preopened
 //! read-only as `/repo`.
@@ -17,8 +20,10 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use anyhow::{Context, Result, bail, ensure};
+use tc_crosscheck::data::load_dir;
 use tc_crosscheck::numerics::{self, Kind};
-use tc_crosscheck::{l0_luapat, l0_moddb};
+use tc_crosscheck::{l0_luapat, l0_moddb, l3_items};
+use tc_item::BaseCatalog;
 
 use crate::flags::Flags;
 
@@ -30,6 +35,9 @@ const MODDB: &str = "l0-moddb";
 
 /// The eval kind of the L0 luapat corpus.
 const LUAPAT: &str = "l0-luapat";
+
+/// The eval kind of the L3 item corpus.
+const L3_ITEMS: &str = "l3-items";
 
 /// Runs the binary `name.wasm` (argv 1, 2) under WASI with `root` (argv 3) preopened as
 /// `/repo` (argv 4) and the binary's further arguments, and exits with its exit code.
@@ -89,10 +97,14 @@ pub fn run(root: &Path, kind: &str, target: Target) -> Result<()> {
         ensure!(target == Target::Native, "{LUAPAT} runs natively only");
         return run_luapat(root);
     }
+    if kind == L3_ITEMS {
+        ensure!(target == Target::Native, "{L3_ITEMS} runs natively only");
+        return run_l3_items(root);
+    }
     let Some(kind) = Kind::parse(kind) else {
         bail!(
-            "crosscheck run supports --kind l0-numerics, l0-helpers, l0-moddb or l0-luapat, \
-             not {kind:?}"
+            "crosscheck run supports --kind l0-numerics, l0-helpers, l0-moddb, l0-luapat or \
+             l3-items, not {kind:?}"
         );
     };
     let name = kind.name();
@@ -129,6 +141,34 @@ fn run_luapat(root: &Path) -> Result<()> {
     print!("{}", l0_luapat::report(&scores));
     let failed = l0_luapat::failed(&scores);
     ensure!(failed == 0, "{failed} {LUAPAT} record(s) failed");
+    Ok(())
+}
+
+fn run_l3_items(root: &Path) -> Result<()> {
+    let dirs = crate::data::generated_dirs(&root.join("data"))?;
+    let [dir] = dirs.as_slice() else {
+        bail!("data/ holds {} generated directories, not one", dirs.len());
+    };
+    let data =
+        load_dir(&root.join("data").join(dir)).with_context(|| format!("loading data/{dir}"))?;
+    let bases = BaseCatalog::new(data.item_bases());
+    let scores = l3_items::score_repo(root, &bases).context(
+        "scoring the L3 item corpus; run `cargo xtask harness run gen_l3 L4 L3/paste.jsonl` first",
+    )?;
+    print!("{}", l3_items::report(&scores));
+    let path = root.join(l3_items::BASELINE);
+    let text =
+        std::fs::read_to_string(&path).with_context(|| format!("reading {}", path.display()))?;
+    let failures = l3_items::check(&scores, &l3_items::Baseline::parse(&text)?);
+    for failure in &failures {
+        eprintln!("{L3_ITEMS}: {failure}");
+    }
+    ensure!(
+        failures.is_empty(),
+        "{L3_ITEMS}: {} shortfall(s) against {}",
+        failures.len(),
+        l3_items::BASELINE
+    );
     Ok(())
 }
 
@@ -194,6 +234,7 @@ mod tests {
             &["--kind", "l0-helpers", "--target", "arm"],
             &["--kind", "l0-moddb", "--target", "x86"],
             &["--kind", "l0-luapat", "--target", "wasm32"],
+            &["--kind", "l3-items", "--target", "wasm32"],
             &["--kind", "l0-numerics", "--extra", "1"],
         ] {
             assert!(command(root, args).is_err(), "{args:?}");
