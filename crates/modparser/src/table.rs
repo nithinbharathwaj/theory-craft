@@ -32,11 +32,8 @@ impl<V> CompiledTable<V> {
         let mut always = IndexSet::new(entries.len());
         let mut by_literal = BTreeMap::<Vec<u8>, Vec<usize>>::new();
         for (index, (pattern, _)) in entries.iter().enumerate() {
-            let analysis =
-                analyse(pattern.as_bytes(), search).map_err(|source| Error::Pattern {
-                    pattern: pattern.clone(),
-                    source,
-                })?;
+            let analysis = analyse(pattern.as_bytes(), search)
+                .map_err(|source| Error::pattern(pattern, source))?;
             match analysis.literal() {
                 [] => {
                     always.insert(index);
@@ -71,6 +68,13 @@ impl<V> CompiledTable<V> {
         self.entries
             .get(index)
             .map(|(pattern, value)| (&**pattern, value))
+    }
+
+    /// Whether `key` is one of the patterns, byte for byte, as a Lua table lookup by key.
+    pub(crate) fn contains(&self, key: &[u8]) -> bool {
+        self.entries
+            .binary_search_by(|(pattern, _)| pattern.as_bytes().cmp(key))
+            .is_ok()
     }
 
     /// The indexes of the patterns that could match `lowered`. Charges [`Counter::Iterations`]
