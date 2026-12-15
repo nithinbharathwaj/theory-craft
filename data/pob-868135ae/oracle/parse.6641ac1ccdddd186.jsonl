@@ -16,6 +16,7 @@
 {"extra":"Limit ","line":"+1 to Buried Blade Limit","mods":{"$t":"empty"}}
 {"line":"+1 to Evasion Rating per 1 Item Armour on Equipped Gloves","mods":[{"#1":{"div":1,"stat":"ArmourOnGloves","type":"PerStat"},"flags":0,"keywordFlags":0,"name":"Evasion","type":"BASE","value":1}]}
 {"line":"+1 to Evasion Rating per 1 Item Energy Shield on Equipped Helmet","mods":[{"#1":{"div":1,"stat":"EnergyShieldOnHelmet","type":"PerStat"},"flags":0,"keywordFlags":0,"name":"Evasion","type":"BASE","value":1}]}
+{"line":"+1 to Evasion Rating per 2 Player Levels","mods":[{"#1":{"div":2,"type":"Multiplier","var":"Level"},"flags":0,"keywordFlags":0,"name":"Evasion","type":"BASE","value":1}]}
 {"line":"+1 to Level of all Chaos Skills","mods":[{"flags":0,"keywordFlags":0,"name":"GemProperty","type":"LIST","value":{"key":"level","keyOfScaledMod":"value","keyword":"chaos","value":1}}]}
 {"line":"+1 to Level of all Cold Skills","mods":[{"flags":0,"keywordFlags":0,"name":"GemProperty","type":"LIST","value":{"key":"level","keyOfScaledMod":"value","keyword":"cold","value":1}}]}
 {"line":"+1 to Level of all Trap Skills","mods":[{"flags":0,"keywordFlags":0,"name":"GemProperty","type":"LIST","value":{"key":"level","keyOfScaledMod":"value","keyword":"trap","value":1}}]}
@@ -262,7 +263,6 @@
 {"line":"1% increased Movement Speed per 600 Evasion Rating, up to 75%","mods":[{"#1":{"div":600,"limit":75,"limitTotal":true,"stat":"Evasion","type":"PerStat"},"flags":0,"keywordFlags":0,"name":"MovementSpeed","type":"INC","value":1}]}
 {"line":"1% increased Projectile Attack Damage per 200 Accuracy Rating","mods":[{"#1":{"div":200,"stat":"Accuracy","type":"PerStat"},"flags":1025,"keywordFlags":0,"name":"Damage","type":"INC","value":1}]}
 {"line":"1% increased maximum Life","mods":[{"flags":0,"keywordFlags":0,"name":"Life","type":"INC","value":1}]}
-{"extra":" Experience gained  ","line":"1% reduced Experience gained per 5 Player levels","mods":{"$t":"empty"}}
 {"line":"1.2.3 Chaos Damage taken per second","mods":[{"flags":0,"keywordFlags":0,"name":"ChaosDegen","type":"BASE","value":"1.2.3"}]}
 {"line":"1.5 Cold Damage taken per second","mods":[{"flags":0,"keywordFlags":0,"name":"ColdDegen","type":"BASE","value":1.5}]}
 {"line":"1.5 Energy Shield lost per second","mods":[{"flags":0,"keywordFlags":0,"name":"EnergyShieldDegen","type":"BASE","value":1.5}]}
@@ -2009,6 +2009,7 @@
 {"line":"Adds 0 to 0 Cold Damage to Spells","mods":[{"flags":0,"keywordFlags":131072,"name":"ColdMin","type":"BASE","value":0},{"flags":0,"keywordFlags":131072,"name":"ColdMax","type":"BASE","value":0}]}
 {"line":"Adds 0 to 0 Fire Damage","mods":[{"flags":0,"keywordFlags":0,"name":"FireMin","type":"BASE","value":0},{"flags":0,"keywordFlags":0,"name":"FireMax","type":"BASE","value":0}]}
 {"line":"Adds 1 to 1 Fire Damage to Hits","mods":[{"flags":0,"keywordFlags":196608,"name":"FireMin","type":"BASE","value":1},{"flags":0,"keywordFlags":196608,"name":"FireMax","type":"BASE","value":1}]}
+{"line":"Adds 1 to 2 Physical Damage to Attacks with this Weapon per 3 Player Levels","mods":[{"#1":{"type":"Condition","var":"{Hand}Attack"},"#2":{"neg":true,"skillType":166,"type":"SkillType"},"#3":{"div":3,"type":"Multiplier","var":"Level"},"flags":8192,"keywordFlags":65536,"name":"PhysicalMin","type":"BASE","value":1},{"#1":{"type":"Condition","var":"{Hand}Attack"},"#2":{"neg":true,"skillType":166,"type":"SkillType"},"#3":{"div":3,"type":"Multiplier","var":"Level"},"flags":8192,"keywordFlags":65536,"name":"PhysicalMax","type":"BASE","value":2}]}
 {"line":"Adds 1 to 20 Lightning Damage","mods":[{"flags":0,"keywordFlags":0,"name":"LightningMin","type":"BASE","value":1},{"flags":0,"keywordFlags":0,"name":"LightningMax","type":"BASE","value":20}]}
 {"line":"Adds 1 to 37 Lightning damage to Attacks","mods":[{"flags":0,"keywordFlags":65536,"name":"LightningMin","type":"BASE","value":1},{"flags":0,"keywordFlags":65536,"name":"LightningMax","type":"BASE","value":37}]}
 {"line":"Adds 1 to 7 Lightning damage to Attacks","mods":[{"flags":0,"keywordFlags":65536,"name":"LightningMin","type":"BASE","value":1},{"flags":0,"keywordFlags":65536,"name":"LightningMax","type":"BASE","value":7}]}
@@ -2432,8 +2433,10 @@
 {"extra":"Enemies Cannot Leech Life From you while you have a Totem Your Totems apply Ravenous on Hit for 8 seconds ","line":"Enemies Cannot Leech Life From you while you have a Totem Your Totems apply Ravenous on Hit for 8 seconds"}
 {"line":"Enemies Frozen by you have -8% to Cold Resistance","mods":[{"flags":0,"keywordFlags":0,"name":"EnemyModifier","type":"LIST","value":{"mod":{"#1":{"type":"Condition","var":"Frozen"},"flags":0,"keywordFlags":0,"name":"ColdResist","type":"BASE","value":-8}}}]}
 {"line":"Enemies Frozen by you take 20% increased Cold Damage","mods":[{"flags":0,"keywordFlags":0,"name":"EnemyModifier","type":"LIST","value":{"mod":{"#1":{"type":"Condition","var":"Frozen"},"flags":0,"keywordFlags":0,"name":"ColdDamageTaken","type":"INC","value":20}}}]}
+{"extra":"your Hits   ","line":"Enemies Frozen by your Hits Penetrate 10% Cold Resistance","mods":[{"flags":0,"keywordFlags":0,"name":"EnemyModifier","type":"LIST","value":{"mod":{"#1":{"type":"Condition","var":"Frozen"},"flags":0,"keywordFlags":0,"name":"ColdPenetration","type":"BASE","value":10}}}]}
 {"line":"Enemies Ignited by you have -5% to Fire Resistance","mods":[{"flags":0,"keywordFlags":0,"name":"EnemyModifier","type":"LIST","value":{"mod":{"#1":{"type":"Condition","var":"Ignited"},"flags":0,"keywordFlags":0,"name":"FireResist","type":"BASE","value":-5}}}]}
 {"extra":"you permanently take 1% increased Fire Damage for each second they have ever been Ignited by you, up to a maximum of 10% ","line":"Enemies Ignited by you permanently take 1% increased Fire Damage for each second they have ever been Ignited by you, up to a maximum of 10%"}
+{"extra":"your Hits deal  ","line":"Enemies Ignited by your Hits deal 5 to 10 added Fire Damage","mods":[{"flags":0,"keywordFlags":0,"name":"EnemyModifier","type":"LIST","value":{"mod":{"#1":{"type":"Condition","var":"Ignited"},"flags":0,"keywordFlags":0,"name":"FireMin","type":"BASE","value":5}}},{"flags":0,"keywordFlags":0,"name":"EnemyModifier","type":"LIST","value":{"mod":{"#1":{"type":"Condition","var":"Ignited"},"flags":0,"keywordFlags":0,"name":"FireMax","type":"BASE","value":10}}}]}
 {"extra":"you cannot deal Critical Hits ","line":"Enemies Pinned by you cannot deal Critical Hits"}
 {"extra":"you deal 25% reduced Damage ","line":"Enemies Pinned by you deal 25% reduced Damage"}
 {"extra":"you deal 25% reduced Damage Curses on Enemies Pinned by you do not expire ","line":"Enemies Pinned by you deal 25% reduced Damage Curses on Enemies Pinned by you do not expire"}
