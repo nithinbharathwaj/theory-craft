@@ -1279,12 +1279,16 @@ pub enum HandStat {
     DpsMultiplier,
     /// PoB's `Repeats`, in family `HandOffence`.
     Repeats,
+    /// PoB's `AverageBurstHits`, in family `HandOffence`.
+    AverageBurstHits,
     /// PoB's `Speed`, in family `HandOffence`.
     Speed,
     /// PoB's `CastRate`, in family `HandOffence`.
     CastRate,
     /// PoB's `Time`, in family `HandOffence`.
     Time,
+    /// PoB's `Cooldown`, in family `HandOffence`.
+    Cooldown,
     /// PoB's `CritChance`, in family `HandOffence`.
     CritChance,
     /// PoB's `CritEffect`, in family `HandOffence`.
@@ -1395,7 +1399,7 @@ pub enum HandStat {
 
 impl HandStat {
     /// Every stat, in declaration order.
-    pub const ALL: [Self; 240] = [
+    pub const ALL: [Self; 242] = [
         Self::PhysicalCritAverage,
         Self::LightningCritAverage,
         Self::ColdCritAverage,
@@ -1580,9 +1584,11 @@ impl HandStat {
         Self::ChaosEffMult,
         Self::DpsMultiplier,
         Self::Repeats,
+        Self::AverageBurstHits,
         Self::Speed,
         Self::CastRate,
         Self::Time,
+        Self::Cooldown,
         Self::CritChance,
         Self::CritEffect,
         Self::CritMultiplier,
@@ -1826,9 +1832,11 @@ impl HandStat {
             Self::ChaosEffMult => "ChaosEffMult",
             Self::DpsMultiplier => "DpsMultiplier",
             Self::Repeats => "Repeats",
+            Self::AverageBurstHits => "AverageBurstHits",
             Self::Speed => "Speed",
             Self::CastRate => "CastRate",
             Self::Time => "Time",
+            Self::Cooldown => "Cooldown",
             Self::CritChance => "CritChance",
             Self::CritEffect => "CritEffect",
             Self::CritMultiplier => "CritMultiplier",
@@ -2073,9 +2081,11 @@ impl HandStat {
             Self::ChaosEffMult => OutFamily::HandOffence,
             Self::DpsMultiplier => OutFamily::HandOffence,
             Self::Repeats => OutFamily::HandOffence,
+            Self::AverageBurstHits => OutFamily::HandOffence,
             Self::Speed => OutFamily::HandOffence,
             Self::CastRate => OutFamily::HandOffence,
             Self::Time => OutFamily::HandOffence,
+            Self::Cooldown => OutFamily::HandOffence,
             Self::CritChance => OutFamily::HandOffence,
             Self::CritEffect => OutFamily::HandOffence,
             Self::CritMultiplier => OutFamily::HandOffence,
@@ -2320,9 +2330,11 @@ impl HandStat {
             Self::ChaosEffMult => ValueKind::Number,
             Self::DpsMultiplier => ValueKind::Number,
             Self::Repeats => ValueKind::Number,
+            Self::AverageBurstHits => ValueKind::Number,
             Self::Speed => ValueKind::Number,
             Self::CastRate => ValueKind::Number,
             Self::Time => ValueKind::Number,
+            Self::Cooldown => ValueKind::Number,
             Self::CritChance => ValueKind::Number,
             Self::CritEffect => ValueKind::Number,
             Self::CritMultiplier => ValueKind::Number,
@@ -2390,12 +2402,13 @@ impl HandStat {
 }
 
 /// Every `HandStat` by its PoB output key, in byte order.
-const HAND_STAT_BY_NAME: [(&str, HandStat); 240] = [
+const HAND_STAT_BY_NAME: [(&str, HandStat); 242] = [
     ("Accuracy", HandStat::Accuracy),
     ("AccuracyHitChance", HandStat::AccuracyHitChance),
     ("AncestralCallDamageEffect", HandStat::AncestralCallDamageEffect),
     ("AncestralEmpowermentCombinedDamageEffect", HandStat::AncestralEmpowermentCombinedDamageEffect),
     ("AncestralEmpowermentDamageEffect", HandStat::AncestralEmpowermentDamageEffect),
+    ("AverageBurstHits", HandStat::AverageBurstHits),
     ("AverageDamage", HandStat::AverageDamage),
     ("AverageHit", HandStat::AverageHit),
     ("BleedChanceOnCrit", HandStat::BleedChanceOnCrit),
@@ -2442,6 +2455,7 @@ const HAND_STAT_BY_NAME: [(&str, HandStat); 240] = [
     ("ColdStoredHitMin", HandStat::ColdStoredHitMin),
     ("ColdSummedMaxBase", HandStat::ColdSummedMaxBase),
     ("ColdSummedMinBase", HandStat::ColdSummedMinBase),
+    ("Cooldown", HandStat::Cooldown),
     ("CritBifurcates", HandStat::CritBifurcates),
     ("CritChance", HandStat::CritChance),
     ("CritEffect", HandStat::CritEffect),

@@ -594,10 +594,12 @@ cases = [
   { fixture = "port-attacks-life-added-chaos-warrior-l50", control = "empty-warrior-l50" },
   { fixture = "port-attacks-spell-damage-to-attacks-witch-l50", control = "empty-witch-l50" },
   { fixture = "port-offence-armour-break-fulldps-witch-l50", control = "empty-witch-l50" },
+  { fixture = "port-skills-culmination-combo-cap-monk-l50", control = "empty-monk-l50" },
   { fixture = "port-skills-inverted-resist-frozen-half-sorceress-l50", control = "port-skills-inverted-resist-frozen-sorceress-l50" },
   { fixture = "port-skills-inverted-resist-frozen-sorceress-l50", control = "port-skills-inverted-resist-penetration-sorceress-l50" },
   { fixture = "port-skills-inverted-resist-lowest-sorceress-l50", control = "port-skills-inverted-resist-penetration-sorceress-l50" },
   { fixture = "port-skills-inverted-resist-penetration-sorceress-l50", control = "empty-sorceress-l50" },
+  { fixture = "port-skills-pinnacle-of-power-sorceress-l50", control = "empty-sorceress-l50" },
 ]
 
 [[mechanic]]
@@ -634,6 +636,8 @@ description = "Attack and cast speed of the main skill"
 task = "M3-14"
 cases = [
   { fixture = "port-attacks-integrated-efficiency-speed-mercenary-l50", control = "port-attacks-integrated-efficiency-damage-mercenary-l50" },
+  { fixture = "port-skills-flame-breath-attack-speed-druid-l50", control = "empty-druid-l50" },
+  { fixture = "port-skills-flicker-strike-power-charges-monk-l50", control = "empty-monk-l50" },
 ]
 
 [[mechanic]]
@@ -655,6 +659,25 @@ cases = [
   { fixture = "port-skills-cost-efficiency-stacked-sorceress-l50", control = "empty-sorceress-l50" },
   { fixture = "port-skills-full-life-cost-added-sorceress-l50", control = "port-skills-partial-life-cost-added-sorceress-l50" },
   { fixture = "port-skills-full-life-cost-reduced-sorceress-l50", control = "port-skills-full-life-cost-added-sorceress-l50" },
+  { fixture = "port-skills-life-instead-of-mana-added-sorceress-l50", control = "port-skills-full-life-cost-added-sorceress-l50" },
   { fixture = "port-skills-partial-life-cost-added-sorceress-l50", control = "port-skills-full-life-cost-added-sorceress-l50" },
   { fixture = "port-skills-partial-life-cost-reduced-sorceress-l50", control = "port-skills-partial-life-cost-added-sorceress-l50" },
+]
+
+[[mechanic]]
+id = "offence.skill_data"
+description = "Skill data, area, duration and cooldown of the main skill"
+task = "M3-09"
+cases = [
+  { fixture = "port-skills-thunderstorm-added-cooldown-sorceress-l50", control = "empty-sorceress-l50" },
+]
+
+[[mechanic]]
+id = "offence.dps_combine"
+description = "Average damage, repeats, skill count and total DPS of the main skill"
+task = "M3-15"
+cases = [
+  { fixture = "port-skills-barrage-ice-shot-ranger-l50", control = "empty-ranger-l50" },
+  { fixture = "port-skills-barrage-spiral-volley-ranger-l50", control = "port-skills-barrage-ice-shot-ranger-l50" },
+  { fixture = "port-skills-fractional-count-fulldps-sorceress-l50", control = "empty-sorceress-l50" },
 ]
