@@ -499,7 +499,9 @@ skill_id = "FireballPlayer"
   ```
 
   `status` is `active` or `retired`, and a retired fixture needs a `reason`. Unknown fields and
-  duplicate ids are errors.
+  duplicate ids are errors. `trace_state = true` opts a fixture into state capture: its trace
+  captures the state its injection points list (§7.4), and is `trace.v2`. Every other fixture's
+  trace captures output only and stays `trace.v1` (§7.1).
 
 ## 5. Build golden files
 
@@ -628,8 +630,10 @@ Defined in §7.
      `golden-build.v1` and `mods.json` against `golden-mods.v1`, both in their exact canonical bytes
      (§5.1, §5.2); in both, `input` must name the fixture with the sha256 of its canonical form
      (§4.1), and `pob` must equal the pin; `build.xml` must start with PoB's XML header. The
-     fixture's `trace.json` must validate against `trace.v1` and name the same input; its
-     `capture_points` must be the sha256 of the capture points the host would stage now, and each
+     fixture's `trace.json` must validate against the trace schema it names (`trace.v1`, or
+     `trace.v2` for a fixture opted into state capture) and name the same input; its
+     `capture_points` must be the sha256 of the capture points the host would stage now for that
+     fixture (§7.1), and each
      capture must be at a point they declare, so a trace cached before a capture-point change is
      refused; and the traced `golden.json` beside it must equal the `golden.json` being installed
      byte for byte. Otherwise the trace, and with it the whole install, is refused (§7.2);
@@ -705,7 +709,10 @@ Schema `slice.v1`. Any field not listed here is an error.
   - `actors` is a non-empty list, without repeats, of `player` and `minion`;
   - optional `keys`, `exact_keys` and `absent_keys` are lists of typed paths (§3.4), without
     repeats;
-  - optional `setup_mods` is a boolean.
+  - optional `setup_mods` is a boolean;
+  - `injected`, present exactly when `mode` lists `injected`, is a table of the capture points
+    the injected run enters and leaves at (§7.4): `entry` and `exit`, each a point id of
+    `meta/capture_points.toml`, and the `pass` both belong to.
 - **Record slice:**
   - `level` is one of `L0` to `L3`;
   - `records` is a non-empty list of non-empty record ids.
@@ -791,16 +798,30 @@ does, then recalculates it once more under the trace: `wipeGlobalCache()` and on
   snapshotted. `scripts.toml` lists the file as a `meta` input of the `trace` script, so the host
   validates it and stages it as `/in/meta/capture_points.json` (§2); the trace has no built-in
   points. The schema requires at least one point, and the trace also fails if the staged file
-  lists none. It records the sha256 of the staged bytes as
-  `capture_points` in `trace.json`. `trace.new` refuses a point that is not a `call` point, names a function the trace does
-  not wrap, has no `entry` or `exit`, captures state other than `output`, or repeats an id. There
-  are two kinds:
+  lists none. For a fixture the inventory does not opt into state capture (§4.1), the host
+  stages every point with `state = ["output"]`, so its trace is `trace.v1` and its staged bytes
+  do not change when a point gains state. It records the sha256 of the staged bytes as
+  `capture_points` in `trace.json`. `trace.new` refuses a point that is neither a `call` nor a
+  `line` point, names a function the trace does not wrap, has no `entry` or `exit`, captures
+  state other than `output`, or repeats an id. There are two kinds:
   - `call` points: entry or exit of a wrapped call. These are reliable and are the only kind used
     in M1 and M2.
-  - `line` points: a `debug.sethook` line hook at a pinned `file:line`, guarded by a **fingerprint**
-    (sha256 of the source lines `line-2..line+2`). A fingerprint mismatch at a pin bump disables
-    the point and fails `--check`. Line points read named locals through `debug.getlocal`; a local
-    that cannot be found is an error, never a silent empty value. Introduced in M3-01.
+  - `line` points: a `debug.sethook` line hook at a pinned `file:line`, taken at `entry`, before
+    the line runs, guarded by a **fingerprint** (sha256 of the source lines `line-2..line+2`,
+    each with its line feed). A fingerprint mismatch at a pin bump disables the point, and the
+    `trace` script fails, naming the point and printing the new fingerprint. Line points read
+    named locals through `debug.getlocal`; a local that cannot be found is an error, never a
+    silent empty value. The point belongs to the innermost traced call and takes its actor,
+    skill and pass; it must run inside a call with an actor. Optional `hand` names a listed
+    local holding `calcs.offence`'s pass: `Main Hand` and `Off Hand` give the instance's hand,
+    `Skill` (a skill with no weapon) none, and anything else fails the trace. LuaJIT's compiled
+    code does not call the hook, so while a line point is enabled the trace turns the JIT off
+    and flushes the code compiled before it. A point must be on a one-line statement that is no
+    loop header (`for`, `while`, `repeat`, `until`) and defines no function, which `trace.new`
+    checks against the pinned source and refuses otherwise: LuaJIT reports such lines more than
+    once per run of the statement. The trace fails if no function of a point's file ran, or if a
+    function holding the point's line ran and the hook never took the line. Introduced in
+    M3-01.
 
 <!-- example: id=capture-points schema=capture-points.v1 owner=M0-13 -->
 ```toml
@@ -833,15 +854,21 @@ state = ["output", "modDB", "conditions", "multipliers", "skill"]
     exists. Its `output` is that actor's output in flattened form, without `Minion` for the
     player; `{"$t":"empty"}` when it has no keys, null when it does not exist. `hand` is null for
     call points; line points set it (M3-01). `skill` and `pass` are the call's.
+  - A `line` point yields one instance for its call's actor each time its line runs. Like a
+    call, it ends the segment: the writes before it belong to its instance.
   - An instance id is `point|actor|skill|hand|pass|occurrence`, with `-` for null.
   - A write's instance is the first instance of the same actor and output captured after it: the
     first capture that shows the written value. It is null if no later capture exists (the writes
     of `calcs.buildOutput` after `calcs.perform` returns).
   - The committed points are `initEnv.exit`, `perform.exit` and the entry and exit of `defence`,
     `buildDefenceEstimations`, `triggers` and `offence`.
-  - Under trace.v1, `initEnv.exit` yields **no instance**: `initEnv` has no actor, and no actor's
-    output exists before `calcs.perform` creates it. The point is kept for the state captures of
-    trace v2 (§7.4). The entry of `perform` would yield none either, and is not listed.
+  - Under trace.v1, `initEnv.exit` yields no instance on a fresh env: `initEnv` has no actor,
+    and no actor's output exists before `calcs.perform` creates it. Between Full DPS rounds in
+    one weapon set, PoB rebuilds the env in place (`Modules/Calcs.lua:414-422`), so that
+    `initEnv.exit` captures the player and enemy outputs the previous round left, with pass
+    `fulldps` and no skill (the `pass-fulldps-` and `pass-minion-fulldps-` fixtures). The point
+    is kept for the state captures of trace v2 (§7.4). The entry of `perform` would yield none,
+    and is not listed.
 - **Validity.** A trace run's final outputs must equal the untraced `golden.json` byte for byte.
   The `trace` script fails unless the traced `golden.json` equals the one built before the trace
   in the same process, and it emits the traced one, which the Docker tests compare with the
@@ -1061,17 +1088,40 @@ The first row shows the form a trace v2 state capture allows; the committed v1 m
 
 ### 7.4 Injected inputs (trace v2, introduced with M3-01)
 
-- At line capture points that a slice declares as injection points, `trace.v2` also captures the
-  **state** the following block reads, per instance:
+- At **injection points**, the capture points whose `state` lists more than `output` (call or
+  line points), `trace.v2` also captures the **state** the following block reads, per instance
+  (schema `trace.v2`; encoding and object pool in design note 0011), on the fixtures opted into
+  state capture (§4.1). The committed injection point is `offence.entry`, with every kind. The
+  state is:
   - modDB layers, with parent links and insertion order;
   - conditions, multipliers and stats;
   - for the instance's skill: flags, cfg, data, skill-modList layers and weapon data per hand;
   - the named locals listed by the point.
-- Each injected slice declares an **entry** point and an **exit** point and the instance key it
-  uses: `(actor, skill, hand, pass, occurrence)` plus the required state. The slice is invalid if
-  either point lacks an instance for any of its fixtures.
-- `tc_engine::testkit::ctx_from_checkpoint` builds a `StageCtx` from the entry state; the block runs;
-  its outputs and intermediate totals are compared with the exit capture.
+- Each injected slice declares an **entry** point, an **exit** point and a pass (§6). On each
+  fixture and actor of the slice, `tc_crosscheck::injected::instance_pairs` pairs every entry
+  instance of the actor in the pass with the exit instance of the same skill, hand and
+  occurrence. The slice is invalid if its fixture's trace is not `trace.v2` (the fixture is not
+  opted into state capture, §4.1), if the entry point has no such instance or an entry instance
+  carries no state (a point whose `state` lists only `output`), if an entry or exit instance has
+  no partner, or if an exit instance is captured before its entry, on any of its
+  fixtures; `xtask/tests/fixture_slices.rs` checks every committed injected slice against the
+  goldens. The judge reads the points and skips the slice in oracle mode; eval kind `injected` is
+  in `kinds.toml` (§14.5).
+- `tc_engine::testkit::ctx_from_checkpoint` (feature `testkit`) builds the state a `StageCtx` runs
+  on from the entry state; the block runs; its outputs and intermediate totals are compared with the
+  exit capture. `tc_crosscheck::injected::checkpoint` reads the entry state from a `trace.v2`
+  capture, resolving its references through the object pool, as a `testkit::Checkpoint`. It holds
+  what the engine state models: each env actor's ModDb and its parent ModDbs (a Full DPS pass layers
+  one over the setup ModDb), with their conditions and multipliers, the top-level output numbers
+  `GetStat` reads (the capture's `output` for its actor, its `stats` for the others), and the
+  capture's skill with its ModList layers down to the actor's ModDb. The skill's flags, cfg, data
+  and weapon data join it when a stage reads them. It fails closed: a capture without `data`, `refs`
+  or `stats`, without its actor's layers, another actor's stats or its skill's ModList, a layer
+  without `mods` (a ModDb), `conditions` or `multipliers`, a cycle of layers, a layer of another
+  class, or a mod the model does not decode, is refused. `Injected::checkpoint` reads the state back
+  in the same form, and the round trip on three pass-validation fixtures checks that it equals the
+  capture, and that each layer's mods, conditions and multipliers and each actor's output numbers,
+  projected back to canon, equal the trace's own objects (`crates/crosscheck/tests/injected.rs`).
 - Where no reliable entry or exit exists, the slice tests the coupled block (§7.3).
 - End-to-end claims are reserved for integration tasks.
 
@@ -1324,6 +1374,15 @@ Its known limits:
   `ConvertMod` replaces the first match in place without checking or setting `converted`, where a
   `ModDB`'s skips converted mods and moves the match to the end of the new name's bucket. Conditions and multipliers belong to a DB, as
   they do in PoB; stats belong to the actor (`actor.output`).
+- **Items, monster tags and gems** (M2 records). An actor may hold `items`, which become its
+  `itemList`, keyed by slot name, and `monsterTags`, which become its `minionData.monsterTags`.
+  An item has a `name`, a `type`, and optionally a `rarity`, `corrupted` and `search`. PoB's own
+  `Item:FindModifierSubstring` is tc-item's to match, not the ModDB's: a record's item answers
+  `FindModifierSubstring(text, slot)` true exactly when its `search` list holds the string
+  `"<text>@<slot>"`, both in lower case, as `ItemCondition` passes them. A cfg's `item` follows
+  the same rule. The record's top-level `gems` maps each lower-case skill name of its cfgs and
+  `includeTransfigured` `SkillName` tags to the game id `calcLib.getGameIdFromGemName(name, true)`
+  gives it. It is present only when such a tag exists and a name has an id.
 - Ops are applied in order. Mutations: `NewMod`, `ReplaceMod`, `ConvertMod` (with `old_name`),
   `ScaleAddMod` (with `scale` and `roundToNearest`), `AddList`, `AddDB` (`from` a `ModDB`),
   `SetCondition`, `SetMultiplier` (on a DB), `SetStat` (on an actor). `ReplaceMod` and `ConvertMod`
@@ -1334,8 +1393,16 @@ Its known limits:
   `names` holds the mod names in argument order (one var or stat for `GetCondition`,
   `GetMultiplier`, `GetStat` and `CalcVal`); `type` is the mod type for `Sum` and `HasMod`, and for
   `Tabulate`, where it may be absent (every type); `noMod` is the third argument of `GetCondition` and
-  `GetMultiplier`; `EvalMod` evaluates its `mod`. An absent `cfg` is `nil`. A query may set
-  `actor_lookup` to run on the `modDB` of the actor that link resolves to.
+  `GetMultiplier`; `EvalMod` evaluates its `mod`. An absent `cfg` is `nil`. Besides `flags`,
+  `keywordFlags`, `source`, `actor` and the condition and stat fields, a cfg may hold the fields
+  the M2 tags read:
+  - `skillName`, `summonSkillName`, `skillTypes` and `skillGrantedEffect.id`;
+  - `skillPart`, `skillDist`, `slotName` and `baseFlags`;
+  - `skillGem`, with `name`, `tags`, `corrupted` and `grantedEffect.statSets[1].baseFlags`;
+  - `socketColor`, `socketNum`, `strengthGems`, `dexterityGems` and `intelligenceGems`;
+  - `item`.
+
+  A query may set `actor_lookup` to run on the `modDB` of the actor that link resolves to.
 - Every op that returns something records `result` as a typed value (§8.1), extended with `str`,
   `table` (a canonical nested table) and structured values for collections, in PoB's order:
   - `List` → `{"t": "list", "v": [<typed>, …]}`;
@@ -1351,6 +1418,12 @@ Its known limits:
   so cross-actor tags pass as well as fail; `summary.json` counts, per tag kind, actor field and
   link, how often such a tag passes, and the run fails below 30. The generator keeps tag
   evaluation finite: a mod named `Condition:<v>` or `Multiplier:<v>` only reads lower-ranked vars.
+  The skill set (`moddb#SNNNNNN`) draws tags from every kind `EvalMod` handles, with skill cfgs,
+  gems, sockets and `globalLimit`. Its worlds give every actor at least one item (an `allSlots`
+  `ItemCondition` crashes PoB on an actor without an item list) and sometimes monster tags. Its
+  skill names are gem names whose game id does not depend on the order in which `Data.lua` fills
+  `data.gemForBaseName`. Two pairs share a game id, so a transfigured match can pass between
+  different names.
 - **Errors.** PoB raises one known error: a mod without a `source` under a `cfg.source` filter
   crashes every query, with two exceptions that return a value: a `ModDB`'s `Sum`, which guards
   `mod.source`, and a `ModDB`'s `Flag` (so `GetCondition` through it) when
@@ -1367,19 +1440,26 @@ Its known limits:
   - parent lookup with `noMod`;
   - cross-actor routing: `ActorCondition` on `enemy` and `parent`, missing links, aliased links;
   - `limit` and `limitTotal`; `globalLimit` interactions (M2 subset);
+  - the skill tags (`skill`): a nil cfg against a table, transfigured and partial names, gem tags
+    and base flags, distance ramps, and `Limit` with a `globalLimit`;
+  - the gear tags (`gear`): slot normalisation, Kalandra's Touch, `bothSlots`, `allSlots` with
+    `excludeSelf` and jewels, the cfg's item, socket colours and counts, and monster tags;
   - mod and keyword flags: `MatchAll` against part or all of its bits, a mod with more flag bits
     than the cfg, and the `0x100000000` bit;
   - adversarial FP insertion sequences (for example `[1e16, 1, -1e16]`) against PoB's own traversal
     order.
 - **Files.** `gen_l0` writes `moddb-NNNN.jsonl` (1,000 generated records each), `moddb-uNNNN.jsonl`
-  (the untagged records), `moddb_targeted.jsonl`, the slices `L0-M1.toml` and
-  `L0-M1-untagged.toml`, and `summary.json` under `.cache/harness/gen_l0/`. They stay there until
-  M0-11's regen promotes them to `golden/L0/`; the slices are committed under
+  (the untagged records), `moddb-sNNNN.jsonl` (the skill set), `moddb_targeted.jsonl`, the slices
+  `L0-M1.toml` and `L0-M1-untagged.toml`, and `summary.json` under `.cache/harness/gen_l0/`. They
+  stay there until M0-11's regen promotes them to `golden/L0/`; the slices are committed under
   `fixtures-inventory/slices/`.
 - **Subsets.** `subset` is `M2` when a mod in the record, nested mods included, has a tag kind
   that M1 does not evaluate (the M2-06 tags) or a `globalLimit`; otherwise `M1`. The M1 subset is
   the slice `L0-M1` (§6), listed by record id. The M2 subset is all records. The slice
-  `L0-M1-untagged` lists every record whose mods have no tags; M1-07 is judged on it.
+  `L0-M1-untagged` lists every record whose mods have no tags; M1-07 is judged on it. Neither
+  slice lists the skill set's records, even those that draw no M2 tag. The `l0-moddb` kind
+  scores every record: the slices' records under their slice, and every other record under
+  `L0-M2`.
 
 ### 8.3 Other levels
 
@@ -2577,7 +2657,7 @@ needed PoB's own code paths:
 | `selftest` | M0-19 |
 | `l0-numerics` | after M0-15 |
 | `l0-helpers` | after M1-05 |
-| `l0-moddb` (`L0-M1`, then all) | after M1-09, then after M2-06 |
+| `l0-moddb` (all records) | after M1-09 (`L0-M1`), all since M2-06 |
 | `l4-oracle` (setup-mods, outputs) | M1-21 |
 | `l1-parser`, `l2-parser` | after M2-07, M2-34 |
 | `l3` | after M2-29 |
