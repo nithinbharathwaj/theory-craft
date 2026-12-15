@@ -194,6 +194,7 @@ mod tests {
             "compares the live oracle's builds with the goldens, writes nothing",
         ),
         ("model-roundtrip", "reads the dump"),
+        ("trace mods", "reads the committed goldens, writes nothing"),
         ("data check", "generates the data in memory and compares"),
         (
             "class-art",

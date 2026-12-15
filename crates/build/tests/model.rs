@@ -643,7 +643,7 @@ fn from_xml_first_build_wins_and_sections_are_read() {
     let build = read(&format!(
         r#"<PathOfBuilding2><Build level="7"/><Build level="8"/><Tree>{SPEC}</Tree>
         <Config><ConfigSet id="1"><Input name="a" number="2"/></ConfigSet></Config>
-        <Items id="a"/><Skills id="s"/></PathOfBuilding2>"#
+        <Items id="a"/><Skills><Skill enabled="true"/></Skills></PathOfBuilding2>"#
     ))
     .unwrap();
     assert_eq!(build.level.get(), 7);
@@ -653,8 +653,7 @@ fn from_xml_first_build_wins_and_sections_are_read() {
     );
     let items = build.items.unwrap();
     assert_eq!(items.attributes, [("id".to_owned(), "a".to_owned())]);
-    let skills = build.skills.unwrap();
-    assert_eq!(skills.attributes, [("id".to_owned(), "s".to_owned())]);
+    assert_eq!(build.skills.groups.len(), 1);
 }
 
 fn with_config(config: &str) -> Result<Build, BuildError> {
