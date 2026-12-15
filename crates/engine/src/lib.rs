@@ -34,7 +34,7 @@ pub use ids::{
 };
 pub use schedule::{Envs, Schedule, Scope, Step};
 pub use stage::{Stage, StageCtx};
-pub use stages::{perform, setup};
+pub use stages::{offence, perform, setup};
 pub use state::{SkillState, State};
 pub use stats::StatStore;
 pub use tc_core::stats::{HandStat, OutFamily, OutStat, SkillDpsEntry, ValueKind};
