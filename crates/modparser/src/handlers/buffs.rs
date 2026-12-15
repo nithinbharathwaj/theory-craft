@@ -9,17 +9,17 @@ use super::combinators::{Mods, num, stat};
 pub(super) const BINDINGS: &[Binding] = &[
     Binding::special(
         "^break (%d+)%% increased armour$",
-        "bfd2e045dd66cf5d",
+        "3833f46e6d794655",
         &Mods([stat("ArmourBreakPerHit").inc(num())]),
     ),
     Binding::special(
         "^(%d+)%% increased life regeneration rate$",
-        "4d5fef4d8f9f8889",
+        "ad6bd290a3a6587b",
         &Mods([stat("LifeRegen").inc(num())]),
     ),
     Binding::special(
         "^debuffs on you expire (%d+)%% faster$",
-        "ac7163d85087774e",
+        "7a33bc29fac1b12c",
         &Mods([stat("SelfDebuffExpirationRate").base(num())]),
     ),
 ];

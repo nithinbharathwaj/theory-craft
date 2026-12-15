@@ -73,7 +73,11 @@ impl Rules {
         )
     )]
     pub(crate) fn compile(tables: ParserTables) -> Result<(Self, BindingReport), Error> {
-        let mut registry = Registry::all()?;
+        let mut registry = Registry::all(&tables.functions)?;
+        let specials = bind(&tables.specials, |entry| registry.special(entry))?;
+        let pre_flags = bind(&tables.pre_flags, |entry| registry.fragment(entry))?;
+        let mod_tags = bind(&tables.mod_tags, |entry| registry.fragment(entry))?;
+        let report = registry.finish();
         let jewel_funcs = tables.jewel_funcs.entries().iter();
         let rules = Self {
             jewel_funcs: CompiledTable::new(
@@ -84,11 +88,11 @@ impl Rules {
                 .filter(|(_, unsupported)| *unsupported)
                 .map(|(key, _)| Box::from(key.as_bytes()))
                 .collect(),
-            specials: bind(&tables.specials, |entry| registry.special(entry))?,
-            pre_flags: bind(&tables.pre_flags, |entry| registry.fragment(entry))?,
+            specials,
+            pre_flags,
             pre_skill_names: compile(&tables.pre_skill_names, Search::Pattern)?,
             forms: compile(&tables.forms, Search::Pattern)?,
-            mod_tags: bind(&tables.mod_tags, |entry| registry.fragment(entry))?,
+            mod_tags,
             skill_names: compile(&tables.skill_names, Search::Pattern)?,
             penetrations: compile(&tables.penetrations, Search::Plain)?,
             base_costs: compile(&tables.base_costs, Search::Plain)?,
@@ -103,7 +107,7 @@ impl Rules {
             status_effects: lookup(&tables.status_effects),
             tables,
         };
-        Ok((rules, registry.finish()))
+        Ok((rules, report))
     }
 }
 

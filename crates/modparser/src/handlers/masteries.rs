@@ -11,14 +11,14 @@ use super::combinators::{Mods, num, stat};
 pub(super) const BINDINGS: &[Binding] = &[
     Binding::special(
         "^ancestrally boosted attacks deal (%d+)%% increased damage$",
-        "099f0e5d8ce40501",
+        "efdff64c6c2620a3",
         &Mods([stat("AncestralBoostDamage")
             .inc(num())
             .flags(ModFlags::ATTACK)]),
     ),
     Binding::special(
         "^(%d+)%% increased area of effect of ancestrally boosted attacks$",
-        "e920ec8def824cfa",
+        "5f60cf4c19bc628a",
         &Mods([stat("AncestralBoostAreaOfEffect")
             .inc(num())
             .flags(ModFlags::ATTACK)]),

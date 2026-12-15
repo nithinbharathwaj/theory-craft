@@ -192,6 +192,10 @@ pub struct ParserTables {
     pub gem_for_base_name: Lookup,
     /// `data.nonDamagingAilmentTypeList`.
     pub non_damaging_ailment_types: Box<[Box<str>]>,
+    /// The parser's records of the functions file, by key: the functions of its tables, the
+    /// closures they capture (`<owner key>/upvalue:<name>`) and the helpers they share
+    /// (`local:<name>`). Every function upvalue of a record names another record here.
+    pub functions: BTreeMap<Box<str>, HandlerRef>,
 }
 
 /// Pushes `(pattern, value)` onto `table`, whose patterns must stay ascending.
@@ -251,6 +255,7 @@ impl ParserTables {
         tables
             .read_globals(&At::root(&globals))
             .map_err(in_record(FileName::ParserGlobals, 1))?;
+        tables.functions = handlers;
         Ok(tables)
     }
 

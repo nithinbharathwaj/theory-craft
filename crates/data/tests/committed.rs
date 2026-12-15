@@ -368,6 +368,19 @@ fn committed_parser_tables_load_with_every_function_bound_to_its_record() {
         bound += 1;
     }
     assert_eq!(bound, 1385);
+    assert_eq!(tables.functions.len(), 1728);
+    let reached = (tables.functions.values()).flat_map(|function| {
+        function
+            .upvalues
+            .iter()
+            .filter_map(|upvalue| match &upvalue.value {
+                Captured::Value(CanonValue::Function { key, .. }) => Some(key.as_str()),
+                _ => None,
+            })
+    });
+    for key in reached {
+        assert!(tables.functions.contains_key(key), "{key}");
+    }
     assert_eq!(tables.jewel_funcs.len(), 125);
     let closures = tables.jewel_funcs.entries().iter().filter(|(_, jewel)| {
         jewel.func.upvalues.iter().any(|upvalue| {

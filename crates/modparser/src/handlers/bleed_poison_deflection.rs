@@ -9,27 +9,27 @@ use super::combinators::{Mods, num, stat};
 pub(super) const BINDINGS: &[Binding] = &[
     Binding::special(
         "^bleeding you inflict deals damage (%d+)%% faster$",
-        "2565b0fb58d3cf70",
+        "e39aef6b0ac0699e",
         &Mods([stat("BleedFaster").inc(num())]),
     ),
     Binding::special(
         "^poisons you inflict deal damage (%d+)%% faster$",
-        "37511ccaa4059f40",
+        "c554ca561042e7f4",
         &Mods([stat("PoisonFaster").inc(num())]),
     ),
     Binding::special(
         "^gain deflection rating equal to (%d+)%% of evasion rating$",
-        "4cd1a0b55b83f8fb",
+        "a87cd75a743daeaf",
         &Mods([stat("EvasionGainAsDeflection").base(num())]),
     ),
     Binding::special(
         "^gain deflection rating equal to (%d+)%% of armour$",
-        "5f45362e1d1bfacc",
+        "125b699dfc35361f",
         &Mods([stat("ArmourGainAsDeflection").base(num())]),
     ),
     Binding::special(
         "^prevent %+(%d+)%% of damage from deflected hits$",
-        "4b3f82d27c59e938",
+        "6a468c33b36d4f44",
         &Mods([stat("DeflectEffect").base(num())]),
     ),
 ];

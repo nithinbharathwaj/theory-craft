@@ -9,79 +9,79 @@ use super::combinators::{Mods, num, stat, while_};
 pub(super) const BINDINGS: &[Binding] = &[
     Binding::special(
         "^life flasks gain (%d*%.?%d+) charges? per second$",
-        "9e361fbe1a55a149",
+        "9019d61040634cbf",
         &Mods([stat("LifeFlaskChargesGenerated").base(num())]),
     ),
     Binding::special(
         "^mana flasks gain (%d*%.?%d+) charges? per second$",
-        "5746f6d34fab53bc",
+        "598db9dd3d8dcca4",
         &Mods([stat("ManaFlaskChargesGenerated").base(num())]),
     ),
     Binding::special(
         "^charms gain (%d*%.?%d+) charges? per second$",
-        "8dbdc31bc7d5173e",
+        "341f027f11cfc754",
         &Mods([stat("CharmChargesGenerated").base(num())]),
     ),
     Binding::special(
         "^h?a?s? ?+?(%d+) charm slots?$",
-        "fa6deefa00241568",
+        "3d878c932ea8802c",
         &Mods([stat("CharmLimit").base(num())]),
     ),
     Binding::special(
         "^non%-unique time%-lost jewels have (%d+)%% increased radius$",
-        "6ce79c5302631bff",
+        "58567993a54fa5a7",
         &Mods([stat("NonUniqueTimeLostJewelRadius").inc(num())]),
     ),
     Binding::special(
         "^remnants you create have (%d+)%% increased effect$",
-        "70e911c29b5561ce",
+        "d9c0ee7a483420a3",
         &Mods([stat("RemnantEffect").inc(num())]),
     ),
     Binding::special(
         "^reserves (%d+)%% of life$",
-        "521cb43e3f853ad5",
+        "53909db116ea1f4b",
         &Mods([stat("ExtraLifeReserved").base(num())]),
     ),
     Binding::special(
         "^equipment and skill gems have (%d+)%% reduced attribute requirements$",
-        "8c09f87d64b5278e",
+        "693f66c7a70c5eb1",
         &Mods([stat("GlobalAttributeRequirements").inc(num().neg())]),
     ),
     Binding::special(
         "^(%d+)%% increased total power counted by warcries$",
-        "68ec3672cff006b0",
+        "63b420646720663d",
         &Mods([stat("WarcryPower").inc(num())]),
     ),
     Binding::special(
         "^warcries have a minimum of (%d+) power$",
-        "6482b4861135040e",
+        "41d05432c75adf2f",
         &Mods([stat("MinimumWarcryPower").base(num())]),
     ),
     Binding::special(
         "^inherent loss of rage is (%d+)%% slower$",
-        "7ee8bf2bf9698e98",
+        "a7d7731c860755c7",
         &Mods([stat("InherentRageLoss").inc(num().neg())]),
     ),
     Binding::special(
         "^inherent rage loss starts (%d+) seconds? later$",
-        "9c5bf0f60c4cb1c9",
+        "4fa0afa842cb045e",
         &Mods([stat("InherentRageLossDelay").base(num())]),
     ),
     Binding::special(
         "^(%d+)%% reduced movement speed penalty from using skills while moving$",
-        "078a6810603d3134",
+        "ca4ad0a9be7b4acb",
         &Mods([stat("MovementSpeedPenalty").inc(num().neg())]),
     ),
     Binding::special(
         "^(%d+)%% reduced movement speed penalty while readied$",
-        "eaf620b816b388b7",
+        "22ecfd52d99b6a0f",
         &Mods([stat("MovementSpeedPenalty")
             .inc(num().neg())
             .tag(while_("Readied"))]),
     ),
     Binding::special(
         "^(%d+)%% less movement speed penalty from using skills while moving$",
-        "1e438d885b963a8d",
+        "57068648197b90c5",
         &Mods([stat("MovementSpeedPenalty").more(num().neg())]),
     ),
 ];

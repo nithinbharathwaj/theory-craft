@@ -9,7 +9,7 @@ use super::combinators::{Mods, num, stat};
 pub(super) const BINDINGS: &[Binding] = &[
     Binding::special(
         "^damaging ailments deal damage (%d+)%% faster$",
-        "f4cbb66fe071981a",
+        "f1ba5e06dce82dff",
         &Mods([
             stat("IgniteFaster").inc(num()),
             stat("BleedFaster").inc(num()),
@@ -18,7 +18,7 @@ pub(super) const BINDINGS: &[Binding] = &[
     ),
     Binding::special(
         "^ignites you inflict deal damage (%d+)%% faster$",
-        "a7db361a3483c1f9",
+        "b2909df0d77449d9",
         &Mods([stat("IgniteFaster").inc(num())]),
     ),
 ];
