@@ -526,3 +526,55 @@ fn skill_setup_keeps_one_context_version_of_an_unsupported_gem() {
     assert_eq!(ids, ["CloudOfVipersAttackPlayer"]);
     assert_eq!(main.as_deref(), Some("CloudOfVipersAttackPlayer"));
 }
+
+/// The envs after running the setup schedule of `build`.
+fn run_setup(build: &Build) -> Envs {
+    let setup = setup(build);
+    let stages = SetupStages::new(build, &DATA, &setup, DATA.oracle());
+    let mut budget = RequestBudget::default();
+    let schedule = stages.schedule(&mut budget).unwrap();
+    let mut envs = Envs::new(new_state(&DATA, &mut budget).unwrap());
+    schedule.run(&mut envs, &mut budget).unwrap();
+    envs
+}
+
+#[test]
+fn skill_setup_stage_applies_the_trees_gem_properties_to_each_effect() {
+    let build = fixture(GRANTS_BARRIER, |xml| xml);
+    let envs = run_setup(&build);
+    let state = envs.get(PassEnv::Main);
+    let [barrier] = state.effects() else {
+        panic!("one effect: {:?}", state.effects());
+    };
+    assert_eq!(
+        (
+            barrier.effect,
+            barrier.level,
+            barrier.quality,
+            barrier.stat_set
+        ),
+        (0, 12.0, 4.0, 1.0)
+    );
+}
+
+#[test]
+fn skill_setup_stage_records_the_groups_supports_with_gem_properties() {
+    let groups = r#"<Skill><Gem skillId="FireballPlayer" level="3" quality="1"/>
+        <Gem gemId="Metadata/Items/Gem/SupportGemAbidingHex" level="1" quality="7"/></Skill>
+        <Skill><Gem skillId="ArcPlayer" level="1"/></Skill>"#;
+    let build = with_skills(GRANTS_BARRIER, groups, "1");
+    let envs = run_setup(&build);
+    let state = envs.get(PassEnv::Main);
+    let [fireball, arc] = state.effects() else {
+        panic!("two effects: {:?}", state.effects());
+    };
+    assert_eq!((fireball.level, fireball.quality), (3.0, 5.0));
+    let [support] = &*fireball.supports else {
+        panic!("one support: {:?}", fireball.supports);
+    };
+    assert_eq!(
+        (support.support, support.level, support.quality),
+        (0, 1.0, 11.0)
+    );
+    assert!(arc.supports.is_empty());
+}

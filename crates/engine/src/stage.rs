@@ -8,7 +8,7 @@ use tc_moddb::World;
 use crate::StageId;
 use tc_core::stats::{Hand, HandStat, OutFamily, OutStat, SkillDpsEntry, ValueKind};
 
-use crate::{ActorRef, CalcError, Diagnostic, DiagnosticKind, InvocationId, State};
+use crate::{ActorRef, CalcError, Diagnostic, DiagnosticKind, EffectState, InvocationId, State};
 
 /// One step of the calculation, run by the schedule for each of its invocations.
 ///
@@ -266,6 +266,15 @@ impl<'a> StageCtx<'a> {
             ValueKind::Number,
         )?;
         self.state.set_stat(actor, stat, value, self.budget)
+    }
+
+    /// Records the setup of the player's next active effect.
+    ///
+    /// # Errors
+    ///
+    /// [`CalcError::BudgetExceeded`].
+    pub fn push_effect(&mut self, effect: EffectState) -> Result<(), CalcError> {
+        self.state.push_effect(effect, self.budget)
     }
 
     /// Reports a problem for this invocation; the calculation goes on.

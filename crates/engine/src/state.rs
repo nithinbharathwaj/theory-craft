@@ -51,6 +51,36 @@ impl SkillState {
     }
 }
 
+/// An active effect's setup (design note 0012 §3): what M3-06 builds an active skill from.
+#[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
+pub struct EffectState {
+    /// The index of the effect in the skill setup's
+    /// [`effects`](crate::setup::SkillSetup::effects).
+    pub effect: usize,
+    /// The effect's level, gem properties applied.
+    pub level: f64,
+    /// The effect's quality, gem properties applied; NaN where Lua holds nil.
+    pub quality: f64,
+    /// The index of the effect's stat set, from 1.
+    pub stat_set: f64,
+    /// The supports of the effect's group.
+    pub supports: Box<[SupportState]>,
+}
+
+/// A support of an active effect's group.
+#[derive(Clone, Copy, Debug, PartialEq)]
+#[non_exhaustive]
+pub struct SupportState {
+    /// The index of the support in the skill setup's
+    /// [`supports`](crate::setup::SkillSetup::supports).
+    pub support: usize,
+    /// The support's level, gem properties applied.
+    pub level: f64,
+    /// The support's quality, gem properties applied; NaN where Lua holds nil.
+    pub quality: f64,
+}
+
 /// The state every stage of one calculation reads and writes.
 ///
 /// Each actor has one main ModDb in one [`World`], which also holds the actor's conditions,
@@ -60,6 +90,7 @@ pub struct State {
     world: World,
     actors: BudgetedVec<Actor>,
     skills: BudgetedVec<SkillState>,
+    effects: BudgetedVec<EffectState>,
     diagnostics: BudgetedVec<Diagnostic>,
 }
 
@@ -71,6 +102,7 @@ impl State {
             world: World::new(precision),
             actors: BudgetedVec::new(),
             skills: BudgetedVec::new(),
+            effects: BudgetedVec::new(),
             diagnostics: BudgetedVec::new(),
         }
     }
@@ -182,6 +214,13 @@ impl State {
         self.skills.as_slice()
     }
 
+    /// The player's active effects as skill setup records them, in PoB's `activeSkillList`
+    /// order.
+    #[must_use]
+    pub fn effects(&self) -> &[EffectState] {
+        self.effects.as_slice()
+    }
+
     /// The main ModDb of `actor`.
     ///
     /// # Errors
@@ -283,6 +322,16 @@ impl State {
         }
         entry.stats.set(stat, value, budget)?;
         request(self.world.set_stat(entry.id, output, value, budget))
+    }
+
+    pub(crate) fn push_effect(
+        &mut self,
+        effect: EffectState,
+        budget: &mut RequestBudget,
+    ) -> Result<(), CalcError> {
+        let bytes = effect.supports.len() * std::mem::size_of::<SupportState>();
+        budget.reserve_bytes(bytes)?;
+        Ok(self.effects.push(effect, budget)?)
     }
 
     pub(crate) fn report(

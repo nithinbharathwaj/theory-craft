@@ -7,6 +7,7 @@
 // (lines 1425-1436) @ 868135ae
 
 mod active;
+mod gem_property;
 mod gems;
 mod granted;
 mod stage;
@@ -16,7 +17,7 @@ use tc_core::RequestBudget;
 use tc_core::budget::Counter;
 use tc_data::{GameData, Skill};
 
-pub use active::{ActiveEffect, MoteCounts};
+pub use active::{ActiveEffect, MoteCounts, SupportEffect};
 pub use gems::GemInstance;
 pub(super) use stage::SkillsStage;
 
@@ -30,6 +31,7 @@ pub struct SkillSetup<'d> {
     main_socket_group: f64,
     weapon_set: u8,
     effects: Box<[ActiveEffect]>,
+    supports: Box<[SupportEffect]>,
     main_skill: Option<usize>,
     motes: MoteCounts,
     unsupported: Box<[&'static str]>,
@@ -68,6 +70,13 @@ impl<'d> SkillSetup<'d> {
     #[must_use]
     pub fn effects(&self) -> &[ActiveEffect] {
         &self.effects
+    }
+
+    /// The support effects of the processed groups, in PoB's order: by group, then gem, then the
+    /// gem's effect list.
+    #[must_use]
+    pub fn supports(&self) -> &[SupportEffect] {
+        &self.supports
     }
 
     /// The main skill: the main group's active effect its `mainActiveSkill` picks. `None` means
@@ -244,6 +253,7 @@ pub fn resolve_skills<'d>(
         main_socket_group: main,
         weapon_set,
         effects: found.effects.into(),
+        supports: found.supports.into(),
         main_skill: found.main_skill,
         motes: found.motes,
         unsupported: unsupported.0.into(),
