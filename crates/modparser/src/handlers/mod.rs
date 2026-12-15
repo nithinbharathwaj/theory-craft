@@ -363,21 +363,25 @@ mod tests {
     fn nothing(_: &Args<'_>, _: &mut HandlerCx<'_>) -> Result<ParseResult, HandlerError> {
         Ok(ParseResult {
             mods: None,
-            extra: None,
+            extra: Some("special".into()),
         })
     }
 
     fn none(_: &Args<'_>, _: &mut HandlerCx<'_>) -> Result<Option<Fragment>, HandlerError> {
-        Ok(None)
+        Ok(Some(Fragment::default()))
     }
 
     const DIGEST: &str = "0123456789abcdef";
-    const BOUND: &[Binding] = &[
-        Binding::special("^a/b~c$", DIGEST, &nothing),
-        Binding::special("^changed$", "fedcba9876543210", &nothing),
-        Binding::special("^gone$", DIGEST, &nothing),
-        Binding::mod_tag("^a/b~c$", DIGEST, &none),
-    ];
+
+    /// Built at run time, as the groups' constants are at compile time.
+    fn bound() -> &'static [Binding] {
+        Box::leak(Box::new([
+            Binding::special("^a/b~c$", DIGEST, &nothing),
+            Binding::special("^changed$", "fedcba9876543210", &nothing),
+            Binding::special("^gone$", DIGEST, &nothing),
+            Binding::mod_tag("^a/b~c$", DIGEST, &none),
+        ]))
+    }
 
     fn entry(key: &str) -> Entry<Box<[Modifier]>> {
         Entry::Function(HandlerRef {
@@ -388,20 +392,38 @@ mod tests {
 
     #[test]
     fn registry_binds_a_function_by_escaped_key_and_digest_and_reports_the_rest() {
-        let mut registry = Registry::new(&[BOUND]).unwrap();
+        let mut registry = Registry::new(Box::leak(Box::new([bound()]))).unwrap();
+        let cx = &mut HandlerCx {
+            budget: &mut RequestBudget::default(),
+            tables: &ParserTables::default(),
+        };
+        let args = Args::special(&[]);
         let bound = registry.special(&entry("parser:specialModList/^a~1b~0c$"));
-        assert!(matches!(bound, Bound::Handler(_)));
+        assert_eq!(format!("{bound:?}"), "Handler");
+        let Bound::Handler(special) = bound else {
+            panic!("{bound:?}");
+        };
+        assert_eq!(
+            special.apply(&args, cx).unwrap().extra.as_deref(),
+            Some("special")
+        );
         let tag = Entry::Function(HandlerRef {
             key: "parser:modTagList/^a~1b~0c$".into(),
             ..function()
         });
-        assert!(matches!(registry.fragment(&tag), Bound::Handler(_)));
+        let Bound::Handler(tag) = registry.fragment(&tag) else {
+            panic!("modTagList function unbound");
+        };
+        assert_eq!(tag.apply(&args, cx).unwrap(), Some(Fragment::default()));
         let changed = registry.special(&entry("parser:specialModList/^changed$"));
         assert!(matches!(changed, Bound::Unanswered));
         let unbound = registry.special(&entry("parser:specialModList/^new$"));
         assert!(matches!(unbound, Bound::Unanswered));
         let fixed = registry.special(&Entry::Static(Box::default()));
-        assert!(matches!(fixed, Bound::Static(mods) if mods.is_empty()));
+        assert!(matches!(fixed, Bound::Static(ref mods) if mods.is_empty()));
+        let reason = tc_data::Unrepresentable::GappedTags;
+        let gapped = registry.fragment(&Entry::Unrepresentable { reason });
+        assert_eq!(format!("{:?}", (fixed, gapped)), "(Static([]), Unanswered)");
         assert_eq!(
             registry.finish(),
             BindingReport {
@@ -415,7 +437,7 @@ mod tests {
     #[test]
     fn registry_two_bindings_of_one_function_fail() {
         const TWICE: &[Binding] = &[Binding::special("^gone$", DIGEST, &nothing)];
-        let got = Registry::new(&[BOUND, TWICE]);
+        let got = Registry::new(Box::leak(Box::new([bound(), TWICE])));
         let key = "parser:specialModList/^gone$";
         assert!(matches!(got, Err(Error::DuplicateBinding { key: k }) if &*k == key));
     }
