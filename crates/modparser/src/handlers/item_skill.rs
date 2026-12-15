@@ -1,11 +1,14 @@
 //! The "Item local modifiers" to "Self hit dmg" sections of `specialModList`
 //! (design note 0007 §7.4, M2-16).
 
-// Behaviour reference: Modules/ModParser.lua specialModList (lines 3631, 3632, 3633, 3636, 3638,
-// 3639) @ 868135ae
+// Behaviour reference: Modules/ModParser.lua specialModList (lines 3597, 3631, 3632, 3633, 3636,
+// 3638, 3639) @ 868135ae
 
-use super::Binding;
-use super::combinators::{Mods, num, skill_type, stat};
+use tc_core::ParseResult;
+use tc_core::model::ModValue;
+
+use super::combinators::{Mods, fields, list_mod, num, sequence, skill_type, stat};
+use super::{Arg, Args, Binding, HandlerCx, HandlerError};
 
 pub(super) const BINDINGS: &[Binding] = &[
     Binding::special(
@@ -46,4 +49,126 @@ pub(super) const BINDINGS: &[Binding] = &[
             .base(num())
             .tag(skill_type("Invocation"))]),
     ),
+    Binding::special(
+        "^([%+%-]%d+)%%? to (%a+) of all ?([%a%-' ]*) skills? ?w?i?t?h? ?a?n? ?(%a+) ?r?e?q?u?i?r?e?m?e?n?t?$",
+        "28c6e14cc2c3e897",
+        &gem_property,
+    ),
 ];
+
+/// `function(num, _, property, type, gemReq)`: a `GemProperty` mod raising `property` of the
+/// gems `type` names (`level` of the one gem PoB knows by that name), limited to gems with a
+/// requirement in `gemReq`'s attribute.
+fn gem_property(args: &Args<'_>, cx: &mut HandlerCx<'_>) -> Result<ParseResult, HandlerError> {
+    let text = |n| match args.cap(n) {
+        Arg::Text(text) => str::from_utf8(text).map_err(|_| HandlerError::Unrepresentable),
+        Arg::Number(_) | Arg::Nil => Err(HandlerError::Lua),
+    };
+    let (property, kind, requirement) = (text(2)?, text(3)?, text(4)?);
+    let kind = if kind.is_empty() { "all" } else { kind };
+    let requirement = match requirement {
+        "intelligence" => Some("reqInt"),
+        "dexterity" => Some("reqDex"),
+        "strength" => Some("reqStr"),
+        _ => None,
+    };
+    let requirements = (requirement
+        .map(|requirement| fields([(requirement, Some(ModValue::Number(1.0)))])))
+    .transpose()?
+    .map(ModValue::Table);
+    let value = match args.first() {
+        Arg::Number(number) => Some(ModValue::Number(number)),
+        Arg::Nil => None,
+        Arg::Text(_) => return Err(HandlerError::Lua),
+    };
+    let gems = &cx.tables.gem_id_lookup;
+    let known = [
+        kind.to_owned(),
+        format!("load {kind}"),
+        format!("{kind} minion"),
+    ]
+    .iter()
+    .any(|name| gems.contains_key(name.as_str()));
+    let words: Vec<_> = (kind.split(|c: char| !c.is_ascii_alphanumeric()))
+        .filter(|word| !word.is_empty())
+        .collect();
+    let text = |text: &str| ModValue::Str(text.into());
+    let (keywords, key) = match words.as_slice() {
+        _ if known => (("keyword", text(kind)), "level"),
+        [word] => (("keyword", text(word)), property),
+        _ => {
+            let list = sequence(words.iter().map(|word| text(word)))?;
+            (("keywordList", ModValue::Table(list)), property)
+        }
+    };
+    let value = fields([
+        (keywords.0, Some(keywords.1)),
+        ("key", Some(text(key))),
+        ("value", value),
+        ("keyOfScaledMod", Some(text("value"))),
+        ("gemRequirements", requirements),
+    ])?;
+    Ok(ParseResult {
+        mods: Some(vec![list_mod("GemProperty", value, Box::default(), cx)?]),
+        extra: None,
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use tc_core::RequestBudget;
+    use tc_core::model::{LuaTable, TableKey};
+    use tc_data::ParserTables;
+
+    use super::*;
+    use crate::scan::Captured;
+
+    /// The payload of `+1 to <property> of all <kind> skills? <requirement>` with `minion` known.
+    fn payload(property: &str, kind: &str, requirement: &str) -> LuaTable {
+        let mut tables = ParserTables::default();
+        tables
+            .gem_id_lookup
+            .insert("raise zombie minion".into(), "RaiseZombie".into());
+        let mut cx = HandlerCx {
+            budget: &mut RequestBudget::default(),
+            tables: &tables,
+        };
+        let captures =
+            ["+1", property, kind, requirement].map(|text| Captured::Text(text.as_bytes().into()));
+        let got = gem_property(&Args::special(&captures), &mut cx).unwrap();
+        let [modifier] = <[_; 1]>::try_from(got.mods.unwrap()).unwrap();
+        let ModValue::Table(table) = modifier.value else {
+            panic!("GemProperty holds a table");
+        };
+        table
+    }
+
+    fn field<'t>(table: &'t LuaTable, key: &str) -> Option<&'t ModValue> {
+        table.get(&TableKey::Str(key.into()))
+    }
+
+    fn text(text: &str) -> Option<ModValue> {
+        Some(ModValue::Str(text.into()))
+    }
+
+    #[test]
+    fn gem_property_keys_by_known_gem_one_word_or_word_list() {
+        let known = payload("quality", "raise zombie", "s");
+        assert_eq!(field(&known, "keyword").cloned(), text("raise zombie"));
+        assert_eq!(field(&known, "key").cloned(), text("level"));
+        assert_eq!(field(&known, "value"), Some(&ModValue::Number(1.0)));
+        assert_eq!(field(&known, "keyOfScaledMod").cloned(), text("value"));
+        let all = payload("level", "", "intelligence");
+        assert_eq!(field(&all, "keyword").cloned(), text("all"));
+        let requirement = [("reqInt", Some(ModValue::Number(1.0)))];
+        let requirement = ModValue::Table(fields(requirement).unwrap());
+        assert_eq!(field(&all, "gemRequirements"), Some(&requirement));
+        let words = payload("quality", "fire-and cold's", "s");
+        let list = ["fire", "and", "cold", "s"].map(|word| ModValue::Str(word.into()));
+        let list = ModValue::Table(sequence(list).unwrap());
+        assert_eq!(field(&words, "keywordList"), Some(&list));
+        assert_eq!(field(&words, "keyword"), None);
+        assert_eq!(field(&words, "key").cloned(), text("quality"));
+        assert_eq!(field(&words, "gemRequirements"), None);
+    }
+}
