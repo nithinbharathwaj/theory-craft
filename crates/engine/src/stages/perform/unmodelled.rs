@@ -210,7 +210,7 @@ pub(super) struct Reads<'r> {
     /// Conditions, read by `Condition` and `ActorCondition` tags.
     pub(super) condition: &'r dyn Fn(&str) -> bool,
     /// Multipliers, read by `Multiplier` and `MultiplierThreshold` tags, and as `divVar`,
-    /// `limitVar`, `thresholdVar` and `percentVar` values.
+    /// `limitVar` (a `Limit` tag's too), `thresholdVar` and `percentVar` values.
     pub(super) multiplier: &'r dyn Fn(&str) -> bool,
     /// Outputs, read through `GetStat` by `PerStat`, `PercentStat` and `StatThreshold` tags.
     pub(super) output: &'r dyn Fn(&str) -> bool,
@@ -252,6 +252,7 @@ impl Reads<'_> {
                     || outputs(&tag.stats)
                     || tag.threshold_percent.as_ref().is_some_and(amount)
             }
+            TagKind::Limit(tag) => amount(&tag.amount),
             TagKind::SkillType(_)
             | TagKind::SkillName(_)
             | TagKind::SkillId(_)
@@ -262,7 +263,6 @@ impl Reads<'_> {
             | TagKind::BaseFlag(_)
             | TagKind::ModFlagOr(_)
             | TagKind::KeywordFlagAnd(_)
-            | TagKind::Limit(_)
             | TagKind::DistanceRamp(_)
             | TagKind::SocketedIn(_)
             | TagKind::ItemCondition(_)

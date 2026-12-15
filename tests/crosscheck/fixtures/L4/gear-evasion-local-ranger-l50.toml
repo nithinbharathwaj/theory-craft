@@ -1,0 +1,22 @@
+# Local flat and increased Evasion and quality on boots, with a global Evasion mod.
+# Control: gear-evasion-boots-ranger-l50.
+schema = "fixture-l4.v1"
+id = "gear-evasion-local-ranger-l50"
+description = "Level 50 Ranger wearing rare Rawhide Boots with local and global Evasion mods"
+mechanics = ["gear.evasion", "gear.local_defence", "gear.item_mods"]
+attribution = ""
+character = { class = "Ranger", ascendancy = "", level = 50 }
+tree = { nodes = [] }
+skills = []
+config = { custom_mods = "", input = {} }
+
+[[items]]
+raw = """
+Rarity: RARE
+Swift Track
+Rawhide Boots
+Quality: 10
++30 to Evasion Rating
+50% increased Evasion Rating
+10% increased Global Evasion Rating
+"""
