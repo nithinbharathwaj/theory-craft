@@ -12,7 +12,7 @@ use tc_core::canon::{self, CanonKey, CanonValue};
 use tc_core::model::Modifier;
 use tc_data::{
     Captured, Entry, FileName, GameData, Node, NodeId, NodeKind, NodeOptions, ParserTables,
-    PatternList, Unrepresentable,
+    PatternList,
 };
 
 fn files() -> BTreeMap<String, Vec<u8>> {
@@ -338,19 +338,15 @@ fn committed_parser_tables_load_with_every_function_bound_to_its_record() {
     assert_eq!(tables.specials.len(), 2721);
     assert_eq!(tables.forms.len(), 96);
     let tornado = "^tornado shot fires an additional secondary projectile$";
-    assert_eq!(
-        tables.specials.get(tornado),
-        Some(&Entry::Unrepresentable {
-            reason: Unrepresentable::GappedTags
-        })
-    );
-    let unrepresentable = tables
-        .specials
-        .entries()
-        .iter()
-        .filter(|(_, entry)| matches!(entry, Entry::Unrepresentable { .. }))
-        .count();
-    assert_eq!(unrepresentable, 1);
+    let Some(Entry::Static(mods)) = tables.specials.get(tornado) else {
+        panic!("{tornado}: {:?}", tables.specials.get(tornado));
+    };
+    let [tornado_mod] = &mods[..] else {
+        panic!("{tornado}: {mods:?}");
+    };
+    assert!(tornado_mod.visible().is_empty());
+    let slots: Vec<bool> = tornado_mod.slots().map(|slot| slot.is_some()).collect();
+    assert_eq!(slots, [false, true]);
     let functions = (tables.specials.entries().iter().map(|(_, entry)| entry)).filter_map(
         |entry| match entry {
             Entry::Function(handler) => Some(handler),
