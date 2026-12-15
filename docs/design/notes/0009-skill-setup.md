@@ -123,10 +123,17 @@ mechanic the build uses and M3-04 does not model:
 |---|---|
 | `skills.item_granted` | a group with an item source, a default attack for a weapon, or a gem whose level an item sets (all need items, M2-30) |
 | `skills.explode` | a node with `CanExplode` (the `Explode` group) |
-| `skills.thorns` | a gem whose skill has `grants_thorns_damage`, or thorns damage in the player's ModDb (the `Thorns` group, `:2104-2143`) |
+| `skills.thorns` | an enabled gem of an enabled group whose skill has `grants_thorns_damage` (the `Thorns` group, `:2104-2143`); thorns damage in the player's ModDb alone is not yet detected |
 | `skills.energy_blade` | an enabled Energy Blade (the restart with `AffectedByEnergyBlade`, `:2549-2560`) |
 | `skills.weapon_set_contexts` | an enabled group whose weapon set is not the env's (`:2597-2633`) |
 | `skills.gem_variant`, `skills.gem_name` | §4 |
+| `skills.gem_level` | a gem saved without a level, or whose skill's levels have a gap after level 1 (PoB fails on the first) |
+| `skills.granted_unknown` | a node grants a skill the data lacks, or one with no gem |
+| `skills.supports` | a processed group's enabled gem grants a support effect |
+
+The tree stage no longer reports `tree.granted_skills`, and the character stage no longer reports
+`skills`. The main skill's id names the skill the perform stages run for. Each skill record read
+reserves four bytes per record byte against the memory budget first.
 
 A diagnostic never changes the resolution: the build is still set up as far as M3-04 models it.
 Supports and their counts (`RedSupportGems` and the colour conditions) are M3-05's; until then a

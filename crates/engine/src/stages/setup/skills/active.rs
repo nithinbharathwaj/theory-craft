@@ -1,0 +1,217 @@
+//! The active effects of the processed socket groups, the main skill among them and the virtuous
+//! mote counts.
+
+// Behaviour reference: src/Modules/CalcSetup.lua calcs.initEnv (lines 1905-1906, 2307-2390,
+// 2436-2485, 2491-2516, 2546-2562, 2564-2576, 2597-2608, 2666-2669) @ 868135ae. No skill in the
+// data has `hideFromSideBar`, so that test is left out.
+
+use tc_core::RequestBudget;
+use tc_core::budget::Counter;
+use tc_data::{GameData, Skill};
+
+use super::{GemInstance, Group, Unsupported, position, read_skill};
+use crate::CalcError;
+
+/// An active effect: a skill of an enabled gem in a processed group, as PoB's `activeEffect`.
+#[derive(Clone, Debug)]
+#[non_exhaustive]
+pub struct ActiveEffect {
+    /// The index of its group in [`SkillSetup::groups`](super::SkillSetup::groups).
+    pub group: usize,
+    /// The index of its gem in the group.
+    pub gem: usize,
+    /// The skill.
+    pub skill: Skill,
+    /// The gem level plus its corruption level, at least 1.
+    pub level: f64,
+    /// The gem quality.
+    pub quality: f64,
+    /// The index of the skill's stat set, from 1.
+    pub stat_set: f64,
+}
+
+/// The virtuous mote skill counts by attribute, PoB's `StrengthMoteSkillCount` and its kin.
+#[derive(Clone, Copy, Debug, PartialEq)]
+#[non_exhaustive]
+pub struct MoteCounts {
+    /// `StrengthMoteSkillCount`.
+    pub strength: f64,
+    /// `DexterityMoteSkillCount`.
+    pub dexterity: f64,
+    /// `IntelligenceMoteSkillCount`.
+    pub intelligence: f64,
+}
+
+impl Default for MoteCounts {
+    fn default() -> Self {
+        Self {
+            strength: 3.0,
+            dexterity: 3.0,
+            intelligence: 3.0,
+        }
+    }
+}
+
+/// What the processed groups yield.
+pub(super) struct Active {
+    pub(super) effects: Vec<ActiveEffect>,
+    pub(super) main_skill: Option<usize>,
+    pub(super) motes: MoteCounts,
+}
+
+/// The active item set's weapon set and the env's.
+#[derive(Clone, Copy)]
+pub(super) struct Sets {
+    pub(super) active: u8,
+    pub(super) env: u8,
+}
+
+/// The weapon sets `GetWeaponSetCount` gives with no items.
+const WEAPON_SETS: u8 = 2;
+
+/// Creates the active effects of the groups `initEnv` processes, the main group (`main`, as Lua
+/// indexes it) or an enabled one, picks the main skill and counts the motes; notes the
+/// mechanics the groups use that the engine does not model.
+pub(super) fn activate(
+    groups: &[Group<'_>],
+    main: f64,
+    sets: Sets,
+    data: &GameData,
+    unsupported: &mut Unsupported,
+    budget: &mut RequestBudget,
+) -> Result<Active, CalcError> {
+    let main = position(main, groups.len());
+    let mut active = Active {
+        effects: Vec::new(),
+        main_skill: None,
+        motes: MoteCounts::default(),
+    };
+    for (index, group) in groups.iter().enumerate() {
+        diagnose(group, sets, unsupported);
+        if Some(index) != main && !group.enabled {
+            continue;
+        }
+        let first = active.effects.len();
+        for (gem_index, gem) in group.gems.iter().enumerate() {
+            budget.charge_iter(Counter::Iterations, 1)?;
+            let effects = effects(gem, data, budget)?;
+            let mut counted = false;
+            for (skill_index, skill) in effects.into_iter().enumerate() {
+                let global = gem.enable_global.get(skill_index).copied().unwrap_or(false);
+                if skill.support
+                    || skill.stat_sets.is_empty()
+                    || (skill.has_global_effect && !global)
+                {
+                    if skill.support {
+                        unsupported.add("skills.supports");
+                    }
+                    continue;
+                }
+                if !counted && !gem.from_tree {
+                    counted = true;
+                    count_motes(gem, &mut active.motes);
+                }
+                let stat_set = gem.stat_sets.iter().find(|(id, _)| **id == *skill.id);
+                active.effects.push(ActiveEffect {
+                    group: index,
+                    gem: gem_index,
+                    level: (gem.level + gem.corrupt_level).max(1.0),
+                    quality: gem.quality,
+                    stat_set: stat_set.map_or(1.0, |(_, set)| *set),
+                    skill,
+                });
+            }
+        }
+        keep_first_context(&mut active.effects, first);
+        if Some(index) == main {
+            let count = active.effects.len() - first;
+            let chosen = group
+                .main_active_skill
+                .min(u32::try_from(count).map_or(f64::MAX, f64::from));
+            active.main_skill = position(chosen, count).map(|at| first + at);
+        }
+    }
+    Ok(active)
+}
+
+/// The skills an enabled gem grants: its gem's `grantedEffectList`, else its own skill.
+fn effects(
+    gem: &GemInstance<'_>,
+    data: &GameData,
+    budget: &mut RequestBudget,
+) -> Result<Vec<Skill>, CalcError> {
+    if !gem.enabled {
+        return Ok(Vec::new());
+    }
+    let Some(gem_data) = gem.gem else {
+        return Ok(gem.skill.iter().cloned().collect());
+    };
+    let mut skills = Vec::with_capacity(gem_data.skills.len());
+    for id in &gem_data.skills {
+        if let Some(skill) = read_skill(data, id, budget)? {
+            skills.push(skill);
+        }
+    }
+    Ok(skills)
+}
+
+/// Adds a gem's motes: 2 to its one required attribute, else 1 to each.
+fn count_motes(gem: &GemInstance<'_>, motes: &mut MoteCounts) {
+    let Some(gem) = gem.gem else {
+        return;
+    };
+    let required = &gem.requirements;
+    let attributes = [
+        (required.strength, &mut motes.strength),
+        (required.dexterity, &mut motes.dexterity),
+        (required.intelligence, &mut motes.intelligence),
+    ];
+    let count = attributes.iter().filter(|(value, _)| *value > 0).count();
+    let value = if count == 1 { 2.0 } else { 1.0 };
+    for (requirement, total) in attributes {
+        if requirement > 0 {
+            *total += value;
+        }
+    }
+}
+
+/// Drops each effect after the first with a support context of the same gem, from `first` on,
+/// as PoB does for a group whose supports support neither context.
+fn keep_first_context(effects: &mut Vec<ActiveEffect>, first: usize) {
+    let mut seen: Vec<usize> = Vec::new();
+    let mut index = 0;
+    effects.retain(|effect| {
+        let at = index;
+        index += 1;
+        if at < first || effect.skill.support_context.is_none() {
+            return true;
+        }
+        if seen.contains(&effect.gem) {
+            return false;
+        }
+        seen.push(effect.gem);
+        true
+    });
+}
+
+/// Notes the per-group mechanics: thorns, Energy Blade and a group used in another weapon set.
+fn diagnose(group: &Group<'_>, sets: Sets, unsupported: &mut Unsupported) {
+    let skills = group
+        .gems
+        .iter()
+        .filter(|gem| gem.enabled)
+        .filter_map(|gem| gem.skill.as_ref());
+    for skill in skills {
+        if skill.grants_thorns_damage && group.enabled && group.source.as_deref() != Some("Thorns")
+        {
+            unsupported.add("skills.thorns");
+        }
+        if group.enabled && !skill.support && &*skill.name == "Energy Blade" {
+            unsupported.add("skills.energy_blade");
+        }
+    }
+    let used = group.weapon_set(sets.active);
+    if group.enabled && used != sets.env && used <= WEAPON_SETS {
+        unsupported.add("skills.weapon_set_contexts");
+    }
+}

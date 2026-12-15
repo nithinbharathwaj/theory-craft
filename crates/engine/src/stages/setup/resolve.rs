@@ -16,6 +16,7 @@ use tc_core::calc::pob_math::lua_table::LuaTable;
 use tc_core::model::{ModName, Modifier};
 use tc_data::{Ascendancy, Class, EffectId, GameData, Node, NodeId, NodeKind, NodeOptions};
 
+use super::character::has_items;
 use super::prune::{Allocated, BYTES_PER_NODE, prune};
 use super::skills::{SkillSetup, resolve_skills};
 use super::tables::{TREE_CLASSES, Tables};
@@ -245,7 +246,7 @@ pub fn resolve<'d>(
         data,
         &allocated,
         weapon_set(items),
-        items.is_some(),
+        items.is_some_and(has_items),
         budget,
     )?;
     Ok(Setup {
