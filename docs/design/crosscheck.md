@@ -1482,6 +1482,11 @@ whole path segments, so `/MinionCount` is not under `/Minion`.
   path, pass only when their canonical encodings (§3.1) are equal. NaN therefore equals NaN, and
   `0` differs from `-0`. No tolerance applies. A `keys` path whose values are not both numbers is
   compared the same way, so a type mismatch fails.
+- **Radius jewel functions.** In an L1 answer, the `func` of a `JewelFunc` mod's value compares
+  by its `$fn` site only, and the value's `type` as a string; the marker's `key` is not compared.
+  The key is a label the generator writes (`l1:<id>/value/func`), not PoB data, and a parser that
+  names the function by its `jewelFuncList` entry cannot reproduce it. The captures PoB passed the
+  function are invisible to L1; L2 and L3 check them through the tree pass (PLAN M5-20).
 - **Required-present.** A `keys` or `exact_keys` path missing from our output is a non-pass
   (`MISSING`), whatever PoB's value, zero included.
 - **Stale slice.** A `keys` or `exact_keys` path missing from PoB's output is not a candidate
