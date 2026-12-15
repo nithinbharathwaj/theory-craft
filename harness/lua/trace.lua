@@ -5,7 +5,8 @@
 -- .cache/harness/trace/L4/<id>/. The trace records the sha256 of the staged capture points, so
 -- an install can tell a stale trace.
 --
--- It fails unless the trace is complete (every value in every traced output is explained by a
+-- It fails if a line point's fingerprint does not match the source at the pin, and unless the
+-- trace is complete (every value in every traced output is explained by a
 -- recorded write) and valid (the traced golden.json equals the untraced one byte for byte).
 
 -- Read before boot: PoB's launch code replaces the global `arg`.
@@ -32,6 +33,11 @@ local untraced = golden_build.json(staged.pob, input, build.calcsTab.mainEnv)
 -- Classes/CalcsTab.lua CalcsTabClass:BuildOutput @ 0ed218c5
 local calcs = build.calcsTab.calcs
 local session = trace.new(calcs, points)
+-- A line point whose source changed at a pin bump is disabled; its fingerprint, and maybe its
+-- line, must be updated before the trace is regenerated.
+if #session.disabled > 0 then
+	error("trace: disabled line points (fingerprint mismatch): " .. table.concat(session.disabled, ", "))
+end
 session:install()
 wipeGlobalCache()
 local env = calcs.buildOutput(build, "MAIN")

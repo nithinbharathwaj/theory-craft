@@ -23,13 +23,14 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use anyhow::{Context, Result, bail, ensure};
 
+use crate::crosscheck::inventory::{Inventory, TraceState};
 use crate::pob::{self, PobLock};
 use argv::{Invocation, Mounts, create_argv, volumes};
 use container::{BATCH_TIMEOUT, Container, IN_CONTAINER_GRACE, STDERR_CAP, read_capped};
 use frame::OUTPUT_CAPS;
 use output::Outputs;
 use relay::LIVE_LIMITS;
-use scripts::{Allowlist, Kind};
+use scripts::{Allowlist, Arg, Kind};
 use staging::StagedInput;
 
 /// Path and fixture arguments are files under this directory of the repository.
@@ -53,12 +54,13 @@ pub fn run(root: &Path, script: &str, args: &[&str]) -> Result<()> {
     container::install_signal_handler()?;
     let lock = PobLock::load(root)?;
     let staged = StagedInput::create(root)?;
+    let state = trace_state(root, &args)?;
     let args = args
         .into_iter()
         .map(|arg| staged.stage(root, &lock, arg))
         .collect::<Result<Vec<_>>>()?;
     for input in entry.meta() {
-        staged.stage_meta(root, &input.file, &input.schema)?;
+        staged.stage_meta(root, &input.file, &input.schema, state)?;
     }
     staged.stage_pin(&lock)?;
     let invocation = Invocation::Script {
@@ -88,6 +90,30 @@ pub fn run(root: &Path, script: &str, args: &[&str]) -> Result<()> {
         println!("{path}");
     }
     Ok(())
+}
+
+/// What a run's trace captures (docs/design/crosscheck.md §4.1): the listed state when a fixture
+/// argument names a fixture the inventory opts in, output only otherwise.
+fn trace_state(root: &Path, args: &[Arg]) -> Result<TraceState> {
+    let ids: Vec<&str> = args
+        .iter()
+        .filter_map(|arg| match arg {
+            Arg::Fixture(rel) => rel.file_stem().and_then(|stem| stem.to_str()),
+            Arg::Value(_) | Arg::Input(_) | Arg::Fixtures => None,
+        })
+        .collect();
+    if ids.is_empty() {
+        return Ok(TraceState::OutputOnly);
+    }
+    let inventory = Inventory::load(root)?;
+    let listed = ids
+        .iter()
+        .any(|id| inventory.trace_state(id) == TraceState::Listed);
+    Ok(if listed {
+        TraceState::Listed
+    } else {
+        TraceState::OutputOnly
+    })
 }
 
 /// Commits a batch run's accepted outputs only if the script exited successfully; otherwise
