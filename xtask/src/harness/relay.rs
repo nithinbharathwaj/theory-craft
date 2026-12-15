@@ -1,8 +1,9 @@
-//! The live JSON-lines relay of docs/design/crosscheck.md §11, generic over its streams so it is
-//! tested without Docker.
+//! The live JSON-lines protocol of docs/design/crosscheck.md §11 over a pair of streams, generic
+//! so it is tested without Docker: [`Channel`] exchanges one request for its one response under
+//! the limits, and [`forward`] relays request lines from a reader through it.
 
 use std::io::{BufRead, BufReader, Read, Write};
-use std::sync::mpsc::{self, Receiver, RecvTimeoutError, TryRecvError};
+use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender, TryRecvError};
 use std::thread;
 use std::time::Duration;
 
@@ -26,53 +27,79 @@ pub(crate) const LIVE_LIMITS: Limits = Limits {
     max_output: 1 << 30,
 };
 
-/// Sends each request line to the oracle and copies exactly one matching response line to `out`.
-/// The deadline runs while the request is written (on its own thread), so a stalled oracle cannot
-/// block the relay. At EOF the oracle's stdin is closed and it must close its output in time.
-pub(crate) fn forward<W, R>(
-    requests: impl BufRead,
-    to_oracle: W,
-    from_oracle: R,
-    out: &mut impl Write,
+/// One oracle's input and output. Any error leaves it out of step with the oracle, which must
+/// then be discarded.
+pub(crate) struct Channel {
+    writer: Sender<String>,
+    responses: Receiver<Result<Vec<u8>>>,
     limits: Limits,
-) -> Result<()>
-where
-    W: Write + Send + 'static,
-    R: Read + Send + 'static,
-{
-    let writer = spawn_writer(to_oracle);
-    let responses = spawn_line_reader(from_oracle, limits.max_response, limits.max_output);
-    for request in requests.lines() {
-        let request = request.context("reading a request")?;
-        let id = request_id(&request, limits.max_request)?;
-        match responses.try_recv() {
+}
+
+impl Channel {
+    pub(crate) fn new<W, R>(to_oracle: W, from_oracle: R, limits: Limits) -> Self
+    where
+        W: Write + Send + 'static,
+        R: Read + Send + 'static,
+    {
+        Self {
+            writer: spawn_writer(to_oracle),
+            responses: spawn_line_reader(from_oracle, limits.max_response, limits.max_output),
+            limits,
+        }
+    }
+
+    /// Sends `request`, one line of JSON, and returns its response line. The deadline runs while
+    /// the request is written (on its own thread), so a stalled oracle cannot block the caller.
+    pub(crate) fn exchange(&self, request: &str) -> Result<Vec<u8>> {
+        let id = request_id(request, self.limits.max_request)?;
+        match self.responses.try_recv() {
             Err(TryRecvError::Empty) => {}
             Ok(_) => bail!("the oracle sent a line nobody asked for"),
             Err(TryRecvError::Disconnected) => bail!("the oracle closed its output"),
         }
-        writer
-            .send(request)
+        self.writer
+            .send(request.to_owned())
             .map_err(|_| anyhow!("the oracle stopped reading"))?;
-        let line = match responses.recv_timeout(limits.request_timeout) {
+        let line = match self.responses.recv_timeout(self.limits.request_timeout) {
             Ok(line) => line?,
             Err(RecvTimeoutError::Timeout) => {
-                bail!("no response within {:?}", limits.request_timeout)
+                bail!("no response within {:?}", self.limits.request_timeout)
             }
             Err(RecvTimeoutError::Disconnected) => bail!("the oracle closed its output"),
         };
         check_response(&line, &id)?;
-        out.write_all(&line)?;
-        out.flush()?;
+        Ok(line)
     }
-    drop(writer);
-    match responses.recv_timeout(limits.request_timeout) {
-        Err(RecvTimeoutError::Disconnected) => Ok(()),
-        Ok(_) => bail!("the oracle sent a line nobody asked for"),
-        Err(RecvTimeoutError::Timeout) => bail!("the oracle did not close its output after EOF"),
+
+    /// Closes the oracle's input; it must then close its output in time, sending nothing more.
+    pub(crate) fn close(self) -> Result<()> {
+        drop(self.writer);
+        match self.responses.recv_timeout(self.limits.request_timeout) {
+            Err(RecvTimeoutError::Disconnected) => Ok(()),
+            Ok(_) => bail!("the oracle sent a line nobody asked for"),
+            Err(RecvTimeoutError::Timeout) => {
+                bail!("the oracle did not close its output after EOF")
+            }
+        }
     }
 }
 
-fn spawn_writer<W: Write + Send + 'static>(mut to_oracle: W) -> mpsc::Sender<String> {
+/// Sends each request line through `channel` and copies exactly one matching response line to
+/// `out`. At EOF the oracle's stdin is closed and it must close its output in time.
+pub(crate) fn forward(
+    requests: impl BufRead,
+    channel: Channel,
+    out: &mut impl Write,
+) -> Result<()> {
+    for request in requests.lines() {
+        let line = channel.exchange(&request.context("reading a request")?)?;
+        out.write_all(&line)?;
+        out.flush()?;
+    }
+    channel.close()
+}
+
+fn spawn_writer<W: Write + Send + 'static>(mut to_oracle: W) -> Sender<String> {
     let (tx, rx) = mpsc::channel::<String>();
     thread::spawn(move || {
         for request in rx {
@@ -177,13 +204,8 @@ mod tests {
             }
         });
         let mut out = Vec::new();
-        forward(
-            Cursor::new(requests.to_owned()),
-            req_w,
-            resp_r,
-            &mut out,
-            limits,
-        )?;
+        let channel = Channel::new(req_w, resp_r, limits);
+        forward(Cursor::new(requests.to_owned()), channel, &mut out)?;
         Ok(String::from_utf8(out)?)
     }
 
@@ -254,7 +276,8 @@ mod tests {
         let (resp_r, _resp_w) = pipe().unwrap();
         let big = format!("{{\"request_id\":1,\"pad\":\"{}\"}}\n", "x".repeat(900_000));
         let started = Instant::now();
-        let result = forward(Cursor::new(big), req_w, resp_r, &mut Vec::new(), limits(64));
+        let channel = Channel::new(req_w, resp_r, limits(64));
+        let result = forward(Cursor::new(big), channel, &mut Vec::new());
         assert!(format!("{:#}", result.unwrap_err()).contains("no response within"));
         assert!(started.elapsed() < Duration::from_secs(5));
     }

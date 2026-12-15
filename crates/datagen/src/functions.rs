@@ -1,4 +1,4 @@
-//! The functions file: every `$fn` marker of the dump, by key (ADR-0002 §4).
+//! The functions file: every `$fn` marker of the dumps, by key (ADR-0002 §4).
 
 use std::collections::BTreeMap;
 
@@ -6,9 +6,9 @@ use tc_core::canon::{self, CanonKey, CanonValue};
 
 use crate::error::Error;
 
-/// The embedded functions found so far: each key with its site.
+/// The embedded functions found so far: each key with its record.
 #[derive(Default)]
-pub(crate) struct Functions(BTreeMap<String, String>);
+pub(crate) struct Functions(BTreeMap<String, CanonValue>);
 
 impl Functions {
     /// Adds every function marker, at any depth, in the records of the dump file `file`.
@@ -21,27 +21,46 @@ impl Functions {
             let mut found = Vec::new();
             markers(record, &mut found);
             for (site, key) in found {
-                if self.0.insert(key.to_owned(), site.to_owned()).is_some() {
-                    return Err(Error::DuplicateFunction {
-                        path: file.to_owned(),
-                        line,
-                    });
-                }
+                let record = CanonValue::Object(BTreeMap::from([
+                    (
+                        CanonKey::Str("key".to_owned()),
+                        CanonValue::Str(key.to_owned()),
+                    ),
+                    (
+                        CanonKey::Str("site".to_owned()),
+                        CanonValue::Str(site.to_owned()),
+                    ),
+                ]));
+                self.add(file, line, key.to_owned(), record)?;
             }
         }
         Ok(())
     }
 
-    /// The functions file, one canon record `{key, site}` per line, ascending by key, and its
-    /// number of lines.
+    /// Adds the record of the function `key`, from line `line` of the dump file `file`.
+    pub(crate) fn add(
+        &mut self,
+        file: &str,
+        line: usize,
+        key: String,
+        record: CanonValue,
+    ) -> Result<(), Error> {
+        if self.0.insert(key, record).is_some() {
+            return Err(Error::DuplicateFunction {
+                path: file.to_owned(),
+                line,
+            });
+        }
+        Ok(())
+    }
+
+    /// The functions file, one canon record per line, ascending by key, and its number of
+    /// lines: `{key, site}` for a function of the data dump, the parser dump's record for one of
+    /// the parser's.
     pub(crate) fn into_file(self) -> (Vec<u8>, usize) {
         let records = self.0.len();
         let mut bytes = Vec::new();
-        for (key, site) in self.0 {
-            let record = CanonValue::Object(BTreeMap::from([
-                (CanonKey::Str("key".to_owned()), CanonValue::Str(key)),
-                (CanonKey::Str("site".to_owned()), CanonValue::Str(site)),
-            ]));
+        for record in self.0.into_values() {
             bytes.extend(canon::encode(&record).as_bytes());
             bytes.push(b'\n');
         }
