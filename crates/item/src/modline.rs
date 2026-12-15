@@ -5,8 +5,8 @@
 
 use std::collections::BTreeSet;
 
-use crate::model::{LineFlag, LineSelection};
-use crate::text::{id_set, is_space};
+use crate::model::{IdSet, LineFlag, LineSelection};
+use crate::text::{balanced_pairs, id_set, is_space};
 
 /// What a line's `{…}` tags and ` (flag)` suffixes say, and the line without them.
 #[derive(Debug, Default, PartialEq)]
@@ -65,19 +65,39 @@ pub(crate) fn mark(line: &str, tagged: Option<&LineSelection>) -> Marked {
         );
         rest = rest.get(open + close + 1..).unwrap_or_default();
     }
+    if let Some(tagged) = tagged {
+        // The line's selection tags read before parsing stand for every tag of their kind.
+        let selection = &mut marked.selection;
+        let from_tagged = |own: &mut Option<IdSet>, read: &Option<IdSet>| {
+            if own.is_some() && read.is_some() {
+                own.clone_from(read);
+            }
+        };
+        from_tagged(&mut selection.variants, &tagged.variants);
+        from_tagged(&mut selection.versions, &tagged.versions);
+        from_tagged(&mut selection.bases, &tagged.bases);
+        from_tagged(&mut selection.groups, &tagged.groups);
+    }
     text.push_str(rest);
     marked.text = strip_flag_suffixes(&text, &mut marked.flags);
     marked
 }
 
+/// Applies one `{key:value}` tag. A selection tag whose kind the line's pre-read tags hold is
+/// only marked here, and [`mark`] copies the pre-read set once, however many such tags the line
+/// has.
 fn apply_tag(marked: &mut Marked, key: &str, value: &str, tagged: Option<&LineSelection>) {
-    let tagged = tagged.cloned().unwrap_or_default();
     let selection = &mut marked.selection;
+    let read =
+        |pick: fn(&LineSelection) -> &Option<IdSet>, positive_only: bool| match tagged.map(pick) {
+            Some(Some(_)) => Some(IdSet::new()),
+            _ => Some(id_set(value, positive_only)),
+        };
     match key {
-        "variant" => selection.variants = tagged.variants.or_else(|| Some(id_set(value, false))),
-        "version" => selection.versions = tagged.versions.or_else(|| Some(id_set(value, false))),
-        "base" => selection.bases = tagged.bases.or_else(|| Some(id_set(value, false))),
-        "group" => selection.groups = tagged.groups.or_else(|| Some(id_set(value, true))),
+        "variant" => selection.variants = read(|t| &t.variants, false),
+        "version" => selection.versions = read(|t| &t.versions, false),
+        "base" => selection.bases = read(|t| &t.bases, false),
+        "group" => selection.groups = read(|t| &t.groups, true),
         "tags" => marked.tags.extend(
             value
                 .split(|c: char| !(c.is_ascii_alphabetic() || c == '_'))
@@ -173,10 +193,24 @@ fn rolls(line: &str) -> Vec<Roll<'_>> {
                 at = roll.end;
                 found.push(roll);
             }
-            None => at += 1,
+            None => at += hopeless_len(line, at),
         }
     }
     found
+}
+
+/// How far past `at` no `%-?%d+…` match can start when one at `at` failed: a match starting
+/// inside the sign and integer digits there would end its number where this one did, so it
+/// fails alike. At least 1.
+fn hopeless_len(line: &str, at: usize) -> usize {
+    let s = line.get(at..).unwrap_or_default();
+    let sign = usize::from(s.starts_with('-'));
+    let digits = s
+        .get(sign..)
+        .unwrap_or_default()
+        .find(|c: char| !c.is_ascii_digit())
+        .unwrap_or(s.len() - sign);
+    (sign + digits).max(1)
 }
 
 fn roll_at(line: &str, start: usize) -> Option<Roll<'_>> {
@@ -272,7 +306,7 @@ pub(crate) fn drop_base_values(line: &str) -> String {
                 at += len;
                 copied = at;
             }
-            None => at += 1,
+            None => at += hopeless_len(line, at),
         }
     }
     out.push_str(line.get(copied..).unwrap_or_default());
@@ -280,51 +314,48 @@ pub(crate) fn drop_base_values(line: &str) -> String {
 }
 
 /// Removes advanced copies' enum ranges: a balanced parenthesis holding a `-` and no digit,
-/// with the spaces before it.
+/// with the spaces before it (Lua's `gsub("(%s*)(%b())", …)`), in one pass.
 pub(crate) fn drop_enum_ranges(line: &str) -> String {
     let mut out = String::with_capacity(line.len());
-    let mut rest = line;
-    while let Some(open) = rest.find('(') {
-        let head = rest.get(..open).unwrap_or_default();
-        let Some(close) = balanced_close(rest.get(open..).unwrap_or_default()) else {
-            out.push_str(rest.get(..=open).unwrap_or_default());
-            rest = rest.get(open + 1..).unwrap_or_default();
+    let mut copied = 0;
+    let mut after = 0;
+    for (open, close) in balanced_pairs(line.as_bytes(), b'(', b')') {
+        if open < after {
             continue;
-        };
-        let group = rest.get(open..=open + close).unwrap_or_default();
+        }
+        let group = line.get(open..=close).unwrap_or_default();
         if group.contains('-') && !group.contains(|c: char| c.is_ascii_digit()) {
+            let head = line.get(copied..open).unwrap_or_default();
             out.push_str(head.trim_end_matches(is_space));
-        } else {
-            out.push_str(head);
-            out.push_str(group);
+            copied = close + 1;
         }
-        rest = rest.get(open + close + 1..).unwrap_or_default();
+        after = close + 1;
     }
-    out.push_str(rest);
+    out.push_str(line.get(copied..).unwrap_or_default());
     out
-}
-
-/// The offset of the `)` closing the `(` that starts `s` (Lua's `%b()`).
-fn balanced_close(s: &str) -> Option<usize> {
-    let mut depth = 0usize;
-    for (at, c) in s.char_indices() {
-        match c {
-            '(' => depth += 1,
-            ')' => {
-                depth -= 1;
-                if depth == 0 {
-                    return Some(at);
-                }
-            }
-            _ => {}
-        }
-    }
-    None
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn enum_ranges_go_with_their_spaces_and_unclosed_parentheses_stay() {
+        assert_eq!(drop_enum_ranges("Fire  (Low-High) Res"), "Fire Res");
+        assert_eq!(drop_enum_ranges("a (b (c-d) e"), "a (b e");
+        assert_eq!(drop_enum_ranges("x ((a-b)(1-2))"), "x ((a-b)(1-2))");
+    }
+
+    #[test]
+    fn line_tags_read_before_parsing_stand_for_every_tag_of_their_kind() {
+        let tagged = selection_tags("{variant:1}{variant:2}x").unwrap();
+        let marked = mark("{variant:1}{variant:2}x", Some(&tagged));
+        assert_eq!(marked.selection.variants, Some(IdSet::from([1])));
+        assert_eq!(
+            mark("{variant:2}x", None).selection.variants,
+            Some(IdSet::from([2]))
+        );
+    }
 
     #[test]
     fn mark_reads_tags_flags_and_selections() {

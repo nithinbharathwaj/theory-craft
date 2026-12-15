@@ -74,12 +74,18 @@ fn replace_bytes(text: &[u8], from: &[u8], to: &[u8]) -> Vec<u8> {
 
 /// Removes every balanced `<…>` (Lua's `%b<>`), scanning left to right.
 fn strip_balanced_markup(text: &[u8]) -> Vec<u8> {
+    strip_balanced(text, b'<', b'>')
+}
+
+/// `text` without the balanced `open`…`close` groups that Lua's `gsub("%b<open><close>", "")`
+/// removes, in one pass.
+pub(crate) fn strip_balanced(text: &[u8], open: u8, close: u8) -> Vec<u8> {
     let mut out = Vec::with_capacity(text.len());
+    let mut pairs = balanced_pairs(text, open, close).into_iter().peekable();
     let mut i = 0;
     while let Some(&b) = text.get(i) {
-        if b == b'<'
-            && let Some(end) = balanced_end(text, i)
-        {
+        while pairs.next_if(|&(start, _)| start < i).is_some() {}
+        if let Some((_, end)) = pairs.next_if(|&(start, _)| start == i) {
             i = end + 1;
             continue;
         }
@@ -89,22 +95,23 @@ fn strip_balanced_markup(text: &[u8]) -> Vec<u8> {
     out
 }
 
-/// The index of the `>` that closes the `<` at `start`, if any.
-fn balanced_end(text: &[u8], start: usize) -> Option<usize> {
-    let mut depth = 0usize;
-    for (offset, &b) in text.get(start..)?.iter().enumerate() {
-        match b {
-            b'<' => depth += 1,
-            b'>' => {
-                depth -= 1;
-                if depth == 0 {
-                    return Some(start + offset);
-                }
-            }
-            _ => {}
+/// Every `open` of `text` with the `close` that Lua's `%b<open><close>` matches from it, by
+/// position. Lua counts depth from the `open` it starts at, so its match is the one bracket
+/// matching with a stack gives; an `open` with no match is left out.
+pub(crate) fn balanced_pairs(text: &[u8], open: u8, close: u8) -> Vec<(usize, usize)> {
+    let mut pairs = Vec::new();
+    let mut stack = Vec::new();
+    for (at, &b) in text.iter().enumerate() {
+        if b == open {
+            stack.push(at);
+        } else if b == close
+            && let Some(start) = stack.pop()
+        {
+            pairs.push((start, at));
         }
     }
-    None
+    pairs.sort_unstable();
+    pairs
 }
 
 /// The text's non-blank lines, each trimmed of Lua whitespace.
@@ -122,47 +129,101 @@ pub(crate) fn unescape(line: &str) -> String {
     replace_all(&plain, aliased_term)
 }
 
-/// Applies `matcher` at every position left to right, as a Lua `gsub` does: where it matches,
-/// it gives the length matched and the replacement.
-fn replace_all<'a>(text: &'a str, matcher: fn(&'a str) -> Option<(usize, &'a str)>) -> String {
+/// What a pattern finds at one position of a `gsub`.
+enum Scan<'a> {
+    /// A match of this many bytes, replaced by the text.
+    Match(usize, &'a str),
+    /// No match here, nor at the next this many bytes.
+    Skip(usize),
+    /// No match here or anywhere after.
+    Stop,
+}
+
+/// Applies `matcher` left to right, as a Lua `gsub` does, in one pass: where it cannot match
+/// it says how far no match can start, so each byte is scanned a bounded number of times.
+fn replace_all<'a>(text: &'a str, matcher: fn(&'a str) -> Scan<'a>) -> String {
     let mut out = String::with_capacity(text.len());
     let mut rest = text;
-    while let Some(c) = rest.chars().next() {
-        if let Some((len, with)) = matcher(rest) {
-            out.push_str(with);
-            rest = rest.get(len..).unwrap_or_default();
-        } else {
-            out.push(c);
-            rest = rest.get(c.len_utf8()..).unwrap_or_default();
+    while !rest.is_empty() {
+        let mut keep = match matcher(rest) {
+            Scan::Match(len, with) => {
+                out.push_str(with);
+                rest = rest.get(len..).unwrap_or_default();
+                continue;
+            }
+            Scan::Skip(len) => len.clamp(1, rest.len()),
+            Scan::Stop => rest.len(),
+        };
+        while !rest.is_char_boundary(keep) {
+            keep += 1;
         }
+        let (kept, after) = rest.split_at(keep);
+        out.push_str(kept);
+        rest = after;
     }
     out
 }
 
-/// `<[^>]+>{([^}]+)}` at the start of `s`.
-fn tagged_text(s: &str) -> Option<(usize, &str)> {
-    let tag_end = s.strip_prefix('<')?.find('>')? + 1;
-    let body = s.get(tag_end + 1..)?.strip_prefix('{')?;
-    let close = body.find('}')?;
-    (tag_end > 1 && close > 0).then(|| (tag_end + 2 + close + 1, body.get(..close).unwrap_or("")))
+/// Where the next `c` of `s` is, past its first byte: a skip there, or the end of matches.
+fn skip_to<'a>(s: &str, c: char) -> Scan<'a> {
+    s.get(1..)
+        .and_then(|tail| tail.find(c))
+        .map_or(Scan::Stop, |at| Scan::Skip(at + 1))
 }
 
-/// `%[([^|%]]+)%]` at the start of `s`.
-fn bracketed_term(s: &str) -> Option<(usize, &str)> {
-    let body = s.strip_prefix('[')?;
-    let end = body.find(['|', ']'])?;
-    (end > 0 && body.get(end..)?.starts_with(']')).then(|| (end + 2, body.get(..end).unwrap_or("")))
+/// `<[^>]+>{([^}]+)}` at the start of `s`. A `<` before the same `>` fails as this one does.
+fn tagged_text(s: &str) -> Scan<'_> {
+    let Some(body) = s.strip_prefix('<') else {
+        return skip_to(s, '<');
+    };
+    let Some(gt) = body.find('>') else {
+        return Scan::Stop;
+    };
+    if gt == 0 {
+        return Scan::Skip(1);
+    }
+    let Some(text) = body.get(gt + 1..).and_then(|t| t.strip_prefix('{')) else {
+        return Scan::Skip(gt + 1);
+    };
+    match text.find('}') {
+        None => Scan::Stop,
+        Some(0) => Scan::Skip(gt + 1),
+        Some(close) => Scan::Match(gt + 3 + close + 1, text.get(..close).unwrap_or_default()),
+    }
+}
+
+/// `%[([^|%]]+)%]` at the start of `s`. A `[` before the same `|` or `]` fails as this one does.
+fn bracketed_term(s: &str) -> Scan<'_> {
+    let Some(body) = s.strip_prefix('[') else {
+        return skip_to(s, '[');
+    };
+    let Some(end) = body.find(['|', ']']) else {
+        return Scan::Stop;
+    };
+    if end > 0 && body.get(end..).is_some_and(|t| t.starts_with(']')) {
+        Scan::Match(end + 2, body.get(..end).unwrap_or_default())
+    } else {
+        Scan::Skip(end + 1)
+    }
 }
 
 /// `%[[^|]+|([^|]+)%]` at the start of `s`: the shown text runs to the last `]` before the next
-/// `|` or the end.
-fn aliased_term(s: &str) -> Option<(usize, &str)> {
-    let body = s.strip_prefix('[')?;
-    let bar = body.find('|')?;
-    let after = body.get(bar + 1..)?;
+/// `|` or the end. A `[` before the same `|` fails as this one does.
+fn aliased_term(s: &str) -> Scan<'_> {
+    let Some(body) = s.strip_prefix('[') else {
+        return skip_to(s, '[');
+    };
+    let Some(bar) = body.find('|') else {
+        return Scan::Stop;
+    };
+    let after = body.get(bar + 1..).unwrap_or_default();
     let run = after.find('|').unwrap_or(after.len());
-    let close = after.get(..run)?.rfind(']')?;
-    (bar > 0 && close > 0).then(|| (1 + bar + 1 + close + 1, after.get(..close).unwrap_or("")))
+    match after.get(..run).and_then(|run| run.rfind(']')) {
+        Some(close) if bar > 0 && close > 0 => {
+            Scan::Match(bar + close + 3, after.get(..close).unwrap_or_default())
+        }
+        _ => Scan::Skip(bar + 1),
+    }
 }
 
 /// A `Name: value` line, or `Requires <Word> value`: the name and the value.
@@ -228,6 +289,25 @@ pub(crate) fn id_set(spec: &str, positive_only: bool) -> IdSet {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn unescape_matches_lua_gsub_on_unclosed_and_repeated_markup() {
+        assert_eq!(unescape("<<a>{b}"), "b");
+        assert_eq!(unescape("<a><b>{c}"), "<a>c");
+        assert_eq!(unescape("<a>{b"), "<a>{b");
+        assert_eq!(unescape("[[a]"), "[a");
+        assert_eq!(unescape("[x|[a|b]]"), "[x|b]");
+        assert_eq!(unescape("[|a] [b|c]"), "[|a] c");
+        assert_eq!(unescape("x <a"), "x <a");
+        assert_eq!(unescape("<a>{}x"), "<a>{}x");
+        assert_eq!(unescape("x [ab"), "x [ab");
+    }
+
+    #[test]
+    fn sanitise_matches_balanced_markup_as_lua_does() {
+        assert_eq!(sanitise(b"<a<b>c"), b"<ac");
+        assert_eq!(sanitise(b"<<>>x<"), b"x<");
+    }
 
     #[test]
     fn sanitise_leaves_plain_ascii_without_markup_alone() {
