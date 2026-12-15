@@ -12,8 +12,11 @@ use tc_core::model::{
     KeywordFlags, ModFlags, ModKind, ModName, ModValue, Modifier, TableKey, Tag, TagKind,
 };
 use tc_data::{ArmourBase, ItemBase, WeaponBase};
+use tc_moddb::{Precision, Rounding};
 
+use crate::ItemError;
 use crate::model::{LineFlag, ModLine};
+use crate::runes::infer::Effects;
 
 /// A damage type of a weapon's hits, in PoB's `dmgTypeList` order.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -153,8 +156,9 @@ fn slot_tag(tag: &Tag) -> Option<(&str, Option<f64>)> {
 
 impl<'a> SlotMods<'a> {
     /// The mods of the selected, parsed lines in slot `slot` (none for an item of one slot),
-    /// without those an `InSlot` or `SlotNumber` tag keeps to another slot.
-    fn of(lines: &'a [ModLine], slot: Option<f64>) -> Self {
+    /// then `scaled`, without those an `InSlot` or `SlotNumber` tag keeps to another slot.
+    /// Bonded lines' mods are not the item's own.
+    fn of(lines: &'a [ModLine], scaled: &'a [Modifier], slot: Option<f64>) -> Self {
         let in_slot = |m: &&Modifier| {
             m.tags.iter().all(|tag| match slot_tag(tag) {
                 Some(("InSlot" | "SlotNumber", num)) => match (num, slot) {
@@ -168,9 +172,13 @@ impl<'a> SlotMods<'a> {
         let mods = lines
             .iter()
             .filter(|line| {
-                line.active && line.extra.is_none() && !line.flags.contains(&LineFlag::Disabled)
+                line.active
+                    && line.extra.is_none()
+                    && !line.flags.contains(&LineFlag::Disabled)
+                    && !line.flags.contains(&LineFlag::Bonded)
             })
             .flat_map(|line| line.mods.iter())
+            .chain(scaled)
             .filter(in_slot)
             .collect();
         Self(mods)
@@ -465,21 +473,60 @@ const NO_ENERGY_SHIELD: [&str; 5] = [
     "Geofri's Sanctuary, Revered Vestments",
 ];
 
-/// The weapon and armour data of an item named `name` on `base`, with `quality` and `lines`.
+/// PoB's socketed augment effect modifiers: how much the item's own mods raise the effect of
+/// augments, of runes and of soul cores.
+pub(crate) fn augment_effects(lines: &[ModLine]) -> Effects {
+    let slot = SlotMods::of(lines, &[], None);
+    let inc = |name| slot.local(name, ModKind::Inc, ModFlags::empty()) / 100.0;
+    Effects {
+        augment: inc("SocketedAugmentItemEffect"),
+        rune: inc("SocketedRuneEffect"),
+        soul_core: inc("SocketedSoulCoreEffect"),
+    }
+}
+
+/// The copies of the rune lines' mods at their [`ModLine::rune_effect`], as `ScaleAddMod` adds
+/// them: of each selected line with mods, a disabled one too unless it is bonded.
+fn scaled_rune_mods(lines: &[ModLine], precision: &Precision) -> Result<Vec<Modifier>, ItemError> {
+    let mut scaled = Vec::new();
+    for line in lines {
+        let Some(effect) = line.rune_effect else {
+            continue;
+        };
+        if line.active && line.extra.is_none() && !line.flags.contains(&LineFlag::Bonded) {
+            for modifier in &line.mods {
+                let copy =
+                    tc_moddb::scaled(modifier.clone(), effect, Rounding::Truncate, precision)
+                        .map_err(|_| ItemError::UnscalableRuneMod)?;
+                scaled.push(copy);
+            }
+        }
+    }
+    Ok(scaled)
+}
+
+/// The weapon and armour data of an item named `name` on `base`, with `quality` and `lines`,
+/// its rune lines' mods counted once more at their effect, rounded with `precision`.
+///
+/// # Errors
+///
+/// [`ItemError::UnscalableRuneMod`] when a rune line's mod cannot be scaled.
 pub(crate) fn local_data(
     base: &ItemBase,
     name: &str,
     quality: f64,
     lines: &[ModLine],
-) -> (Option<WeaponData>, Option<ArmourData>) {
+    precision: &Precision,
+) -> Result<(Option<WeaponData>, Option<ArmourData>), ItemError> {
+    let scaled = scaled_rune_mods(lines, precision)?;
     if let Some(weapon_base) = &base.weapon {
-        let slot = SlotMods::of(lines, Some(1.0));
-        return (
+        let slot = SlotMods::of(lines, &scaled, Some(1.0));
+        return Ok((
             Some(weapon(&slot, weapon_base, &base.kind, name, quality)),
             None,
-        );
+        ));
     }
-    let slot = SlotMods::of(lines, None);
+    let slot = SlotMods::of(lines, &scaled, None);
     let armour = base.armour.as_ref().map(|armour_base| {
         let mut data = armour(&slot, armour_base, quality);
         let mut values = slot.list("ArmourData");
@@ -491,5 +538,5 @@ pub(crate) fn local_data(
         }
         data
     });
-    (None, armour)
+    Ok((None, armour))
 }

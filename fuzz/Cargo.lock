@@ -349,11 +349,20 @@ version = "0.0.0"
 dependencies = [
  "tc-core",
  "tc-data",
+ "tc-moddb",
  "thiserror",
 ]
 
 [[package]]
 name = "tc-luapat"
+version = "0.0.0"
+dependencies = [
+ "tc-core",
+ "thiserror",
+]
+
+[[package]]
+name = "tc-moddb"
 version = "0.0.0"
 dependencies = [
  "tc-core",

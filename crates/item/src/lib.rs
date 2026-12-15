@@ -84,6 +84,10 @@ pub enum ItemError {
     /// PoB fails on.
     #[error("socketed rune lines of one stat hold different numbers of values")]
     UnevenRuneValues,
+    /// A socketed rune line's mod holds a value table PoB fails to scale by the item's rune
+    /// effect.
+    #[error("a socketed rune line's mod cannot be scaled by the rune effect")]
+    UnscalableRuneMod,
 }
 
 /// The game data reading an item needs: the bases, their affixes, and the value rules of mod

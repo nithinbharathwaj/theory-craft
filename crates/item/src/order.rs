@@ -165,6 +165,7 @@ mod tests {
             value_scalar: 1.0,
             order: None,
             augment: None,
+            rune_effect: None,
         }
     }
 

@@ -8,6 +8,7 @@ publish = false
 [dependencies]
 tc-core.workspace = true
 tc-data.workspace = true
+tc-moddb.workspace = true
 thiserror.workspace = true
 
 [dev-dependencies]

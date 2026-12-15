@@ -1037,16 +1037,18 @@ are at the pin and are informative; the authority is `meta/parser_sections.toml`
 - **Weapon-stat tie-break.** Among same-named weapon bases that tie, PoB compares a pasted item's
   weapon stats with a copy parsed on each base, local mods applied. M2-29 computes the weapon
   data this needs; the comparison itself is not done.
-- **Rune effects in local data.** PoB scales a rune's local mods by the item's rune effect
-  (`ScaleAddMod`) before computing weapon and armour data; `tc-item` adds them unscaled.
+- **Rune effects in local data**: done in M2-29. Each rune line holds its effect modifier
+  (`ApplySocketedRuneDisplayScalars`), and its mods count once more at that scale
+  (`ScaleAddMod`) in the weapon and armour data; bonded lines' mods are not the item's own. When
+  a soul core has lines for several of the types the item's soul cores also count as, PoB
+  gathers them in hash order; `tc-item` reports `ItemDiagnostic::SoulCoreOrder` where the order
+  changes the lines.
 - **Recraft.** Serialized affixes trimmed by a lowered affix limit make PoB rebuild the item's
   explicit lines (`Craft`); this needs the affixes' mods.
 - **L3 check in CI.** `cargo xtask crosscheck run --kind l3-items` needs `gen_l3`'s corpus from
   the harness, so no workflow runs it yet; add it to the nightly live crosscheck workflow once
   that lands (PR #284), after `harness run gen_l3 L4 L3/paste.jsonl`.
-- **Not implemented:** the display scalars of socketed rune effects
-  (`ApplySocketedRuneDisplayScalars`) and rarity words other than normal, magic, rare, unique
-  and relic.
+- **Not implemented:** rarity words other than normal, magic, rare, unique and relic.
 
 ---
 

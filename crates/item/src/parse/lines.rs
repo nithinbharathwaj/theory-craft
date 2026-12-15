@@ -39,9 +39,7 @@ impl<'k, 'c> Reader<'k, 'c> {
         if flags.contains(&LineFlag::Enchant) || base_implicit {
             flags.insert(LineFlag::Implicit);
         }
-        self.state.desecrated |= flags.contains(&LineFlag::Desecrated);
-        self.state.mutated |= flags.contains(&LineFlag::Mutated);
-        self.state.fractured |= flags.contains(&LineFlag::Fractured);
+        self.note_states(&flags);
         if self.read_base_line(&text, &selection, budget)? {
             return Ok(false);
         }
@@ -99,11 +97,19 @@ impl<'k, 'c> Reader<'k, 'c> {
             value_scalar: scalars.value,
             order,
             augment: None,
+            rune_effect: None,
         });
         if has_mods {
             self.after_mod_line();
         }
         Ok(parsed.combined)
+    }
+
+    /// Marks the item desecrated, mutated or fractured when a line of its `flags` is.
+    fn note_states(&mut self, flags: &BTreeSet<LineFlag>) {
+        self.state.desecrated |= flags.contains(&LineFlag::Desecrated);
+        self.state.mutated |= flags.contains(&LineFlag::Mutated);
+        self.state.fractured |= flags.contains(&LineFlag::Fractured);
     }
 
     /// A mod line's text with its advanced copy rolls read: the line, the range they sit at

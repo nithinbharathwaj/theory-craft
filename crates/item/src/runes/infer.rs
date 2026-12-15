@@ -28,11 +28,11 @@ pub(crate) struct Effects {
 }
 
 impl Effects {
-    /// The effect on an augment of `kind`, such as `Rune`.
-    fn of(self, kind: &str) -> f64 {
+    /// The effect on an augment of `kind`, such as `Rune`, or of an unknown kind.
+    pub(crate) fn of(self, kind: Option<&str>) -> f64 {
         let own = match kind {
-            "Rune" => self.rune,
-            "SoulCore" => self.soul_core,
+            Some("Rune") => self.rune,
+            Some("SoulCore") => self.soul_core,
             _ => 0.0,
         };
         self.augment + own
@@ -114,7 +114,7 @@ impl<'a> Groups<'a> {
                 if !types.takes(slot_type, &slot.kind) {
                     continue;
                 }
-                let effect = effects.of(&slot.kind);
+                let effect = effects.of(Some(&slot.kind));
                 let scalar = (effect != 0.0).then_some(1.0 + effect);
                 let bonded = slot.bonded.iter().flat_map(|lines| lines.lines.iter());
                 let lines = slot.lines.lines.iter().map(|line| (line, ""));
