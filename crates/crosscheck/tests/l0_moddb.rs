@@ -1,5 +1,5 @@
-//! Eval kind `l0-moddb` against the generated corpus: every record, and a `globalLimit` record
-//! alone.
+//! Eval kind `l0-moddb` against the generated corpus: the scored slices, and a record outside
+//! them.
 //!
 //! The corpus is not committed. Generate it, and the precision table it needs, first:
 //! `cargo xtask harness run gen_l0 && cargo xtask harness run dump_data`.
@@ -18,7 +18,7 @@ fn root() -> PathBuf {
 
 #[test]
 #[ignore = "needs the generated corpus: cargo xtask harness run gen_l0 and dump_data"]
-fn l0_moddb_records_match_pob_bit_for_bit() {
+fn l0_moddb_slices_match_pob_bit_for_bit() {
     let scores = l0_moddb::score_repo(&root()).unwrap();
     eprint!("{}", l0_moddb::report(&scores));
     assert_eq!(
@@ -29,8 +29,8 @@ fn l0_moddb_records_match_pob_bit_for_bit() {
     );
 }
 
-/// `globalLimit`, outside L0-M1: a fresh total per store level, one total shared across a query's
-/// names, and both name orders.
+/// `globalLimit` is M2-06's, so this record is outside L0-M1: a fresh total per store level, one
+/// total shared across a query's names, and both name orders.
 #[test]
 #[ignore = "needs the generated corpus: cargo xtask harness run gen_l0 and dump_data"]
 fn l0_global_limit_record_matches_pob_bit_for_bit() {
