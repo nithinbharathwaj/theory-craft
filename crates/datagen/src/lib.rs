@@ -87,36 +87,8 @@ pub fn generate(
             pinned: pin.tree_version.to_owned(),
         });
     }
-    // The dump manifest's schema names only the node mod paths; the config defaults' are
-    // tc-data's.
-    let mut mod_paths = dump.mod_paths.clone();
-    let group = FileName::ConfigDefaults.stem();
-    if mod_paths.contains_key(group) {
-        return Err(Error::ModPathGroupReserved {
-            group: group.to_owned(),
-        });
-    }
-    mod_paths.insert(
-        group.to_owned(),
-        CONFIG_DEFAULTS_MOD_PATHS.map(str::to_owned).to_vec(),
-    );
-    let mut check = ModCheck::new(&mod_paths);
-    let mut parts: BTreeMap<FileName, Vec<Vec<u8>>> = BTreeMap::new();
     let mut functions = Functions::default();
-    for file in &dump.files {
-        let Some(target) = file.data_file() else {
-            return Err(Error::UnknownFile {
-                path: file.path.clone(),
-            });
-        };
-        let bytes = read(&file.path)?;
-        let records = file.records(&bytes)?;
-        check.check(file.group(), &file.path, &records)?;
-        functions.collect(&file.path, &records)?;
-        let lines = parts.entry(target).or_default();
-        lines.extend(records.into_iter().map(|(line, _)| line.to_vec()));
-    }
-    let mods = check.finish()?;
+    let (mut parts, mods) = read_data_dump(&dump, &mut read, &mut functions)?;
     let (oracle, oracle_lines) = oracle::parse_file(parse_corpus)?;
     let mut generated = BTreeMap::from([
         (FileName::OracleParse, (oracle, oracle_lines)),
@@ -155,11 +127,57 @@ pub fn generate(
     })
 }
 
+/// The lines of each data file of the data dump.
+type Parts = BTreeMap<FileName, Vec<Vec<u8>>>;
+
+/// The lines of each data file in the data dump, read through `read` and checked, and how many
+/// mods were round-tripped; adds the dump's function markers to `functions`.
+fn read_data_dump(
+    dump: &DumpManifest,
+    read: &mut impl FnMut(&str) -> Result<Vec<u8>, Error>,
+    functions: &mut Functions,
+) -> Result<(Parts, usize), Error> {
+    let mod_paths = mod_paths(dump)?;
+    let mut check = ModCheck::new(&mod_paths);
+    let mut parts = Parts::new();
+    for file in &dump.files {
+        let Some(target) = file.data_file() else {
+            return Err(Error::UnknownFile {
+                path: file.path.clone(),
+            });
+        };
+        let bytes = read(&file.path)?;
+        let records = file.records(&bytes)?;
+        check.check(file.group(), &file.path, &records)?;
+        functions.collect(&file.path, &records)?;
+        let lines = parts.entry(target).or_default();
+        lines.extend(records.into_iter().map(|(line, _)| line.to_vec()));
+    }
+    Ok((parts, check.finish()?))
+}
+
+/// The mod paths of each group of dump files: the dump manifest's, whose schema names only the
+/// node mod paths, and the config defaults', which are tc-data's.
+fn mod_paths(dump: &DumpManifest) -> Result<BTreeMap<String, Vec<String>>, Error> {
+    let mut mod_paths = dump.mod_paths.clone();
+    let group = FileName::ConfigDefaults.stem();
+    if mod_paths.contains_key(group) {
+        return Err(Error::ModPathGroupReserved {
+            group: group.to_owned(),
+        });
+    }
+    mod_paths.insert(
+        group.to_owned(),
+        CONFIG_DEFAULTS_MOD_PATHS.map(str::to_owned).to_vec(),
+    );
+    Ok(mod_paths)
+}
+
 /// The bytes and line count of the data file `name`, joined from its parts in the dump, which
 /// has one file for it, or one or more for the nodes.
 fn dumped_file(
     dump: &DumpManifest,
-    parts: &mut BTreeMap<FileName, Vec<Vec<u8>>>,
+    parts: &mut Parts,
     name: FileName,
 ) -> Result<(Vec<u8>, usize), Error> {
     let lines = parts.remove(&name).unwrap_or_default();
@@ -340,12 +358,18 @@ mod tests {
         let tree_twice = format!("{tree}{tree}");
         type Expect = fn(&Error) -> bool;
         let cases: [(&str, &str, &str, Expect); 15] = [
-            (MANIFEST, "{", "[", |e| {
-                matches!(e, Error::ManifestSyntax { .. })
-            }),
-            (MANIFEST, "data-manifest.v0", "data-manifest.v1", |e| {
-                matches!(e, Error::Schema)
-            }),
+            (
+                MANIFEST,
+                "{",
+                "[",
+                |e| matches!(e, Error::ManifestSyntax { path, .. } if path == MANIFEST),
+            ),
+            (
+                MANIFEST,
+                "data-manifest.v0",
+                "data-manifest.v1",
+                |e| matches!(e, Error::Schema { path } if path == MANIFEST),
+            ),
             (MANIFEST, r#""0_5""#, r#""0_4""#, |e| {
                 matches!(e, Error::TreeVersion { .. })
             }),
