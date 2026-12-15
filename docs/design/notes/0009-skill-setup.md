@@ -92,10 +92,16 @@ a pure function from the saved groups to the env's groups. A node skill's level 
 **Restart.** When the granted groups change the main group or its weapon set, PoB runs `initEnv`
 again once with both fixed (`:2169-2181`). Nothing before the granted groups in `initEnv` reads
 the main group or the weapon set in a way the second run changes for an item-less build, so the
-restart reduces to taking the resolved main group and its weapon set as final. The weapon set is
-the active item set's (`useSecondWeaponSet`) if the main group allows it, else the first set the
-group allows (`GetSocketGroupWeaponSet`); `setup.tree` reads it from `SkillSetup` for
-`Condition:WeaponSet<n>` and the weapon-set nodes (note 0003).
+restart reduces to taking the resolved main group and its weapon set as final. The main group is
+the saved `mainSocketGroup` clamped to the saved groups (`:1084`) before the granted groups are
+appended, and it moves with its group. The weapon set is the active item set's if the main group
+allows it, else the first set the group allows (`GetSocketGroupWeaponSet`). The active item set's
+weapon set is `loadWeaponSet` (`ItemsTab.lua:85-87`): its `weaponSet` attribute read with Lua's
+`tonumber`, else 2 when `useSecondWeaponSet` is true, else 1. It is read from the active `ItemSet`,
+or from `<Items>` when there is no item set. The weapon set is kept as a Lua number: a set other
+than 1 to 3, such as a hand-edited `weaponSet="4"`, has no group flag, so every group allows it,
+and the condition is named with Lua's `tostring`. `setup.tree` reads the weapon set from
+`SkillSetup` for `Condition:WeaponSet<n>` and the weapon-set nodes (note 0003).
 
 **PoB's mutations.** PoB writes the granted groups, the main group index and each gem's resolved
 fields back into the build in MAIN mode, and every later env (full DPS, the calcs tab) sees them.
@@ -123,9 +129,9 @@ mechanic the build uses and M3-04 does not model:
 |---|---|
 | `skills.item_granted` | a group with an item source, a default attack for a weapon, or a gem whose level an item sets (all need items, M2-30) |
 | `skills.explode` | a node with `CanExplode` (the `Explode` group) |
-| `skills.thorns` | an enabled gem of an enabled group whose skill has `grants_thorns_damage` (the `Thorns` group, `:2104-2143`); thorns damage in the player's ModDb alone is not yet detected |
+| `skills.thorns` | PoB adds the `Thorns` group (`:2094-2143`): the player's ModDb holds a `BASE` mod with the `Thorns` flag on a damage stat, whatever its tags (`modDBHasThornsDamage`, `:736-749`; checked by `setup.skills` on the ModDb it is given); or an enabled gem of an enabled group other than the `Thorns` group has a skill with `grants_thorns_damage`, counting the groups the grants drop or merge; or a saved group has `source="Thorns"` |
 | `skills.energy_blade` | an enabled Energy Blade (the restart with `AffectedByEnergyBlade`, `:2549-2560`) |
-| `skills.weapon_set_contexts` | an enabled group whose weapon set is not the env's (`:2597-2633`) |
+| `skills.weapon_set_contexts` | an enabled group whose weapon set is not the env's and is at most `GetWeaponSetCount` (`:2597-2633`, `ItemsTab.lua:1607-1611`): 3 when the active item set uses the third set, else 2. A group used in the third set while the active set is another is reported when the player's ModDb has the `AdditionalWeaponSet` flag (`setup.skills`) |
 | `skills.gem_variant`, `skills.gem_name` | §4 |
 | `skills.gem_level` | a gem saved without a level, or whose skill's levels have a gap after level 1 (PoB fails on the first) |
 | `skills.granted_unknown` | a node grants a skill the data lacks, or one with no gem |

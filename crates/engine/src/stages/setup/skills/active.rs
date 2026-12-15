@@ -5,12 +5,14 @@
 // 2436-2485, 2491-2516, 2546-2562, 2564-2576, 2597-2608, 2666-2669) @ 868135ae. No skill in the
 // data has `hideFromSideBar`, so that test is left out.
 
+use std::sync::Arc;
 use tc_core::RequestBudget;
 use tc_core::budget::Counter;
-use tc_data::{GameData, Skill};
+
+use tc_data::Skill;
 
 use super::supports::{Candidate, best_supports, filter_contexts, support_level};
-use super::{GemInstance, Group, Unsupported, lua_eq, position, read_skill};
+use super::{GemInstance, Group, SkillRecords, Unsupported, lua_eq, position};
 use crate::CalcError;
 
 /// An active effect: a skill of an enabled gem in a processed group, as PoB's `activeEffect`.
@@ -22,7 +24,7 @@ pub struct ActiveEffect {
     /// The index of its gem in the group.
     pub gem: usize,
     /// The skill.
-    pub skill: Skill,
+    pub skill: Arc<Skill>,
     /// The gem level plus its corruption level, at least 1.
     pub level: f64,
     /// The gem quality.
@@ -41,7 +43,7 @@ pub struct SupportEffect {
     /// The index of its gem in the group.
     pub gem: usize,
     /// The support skill.
-    pub skill: Skill,
+    pub skill: Arc<Skill>,
     /// The gem level, without its corruption level.
     pub level: f64,
     /// The gem quality.
@@ -95,7 +97,7 @@ pub(super) fn activate(
     groups: &[Group<'_>],
     main: f64,
     sets: Sets,
-    data: &GameData,
+    records: &mut SkillRecords<'_>,
     unsupported: &mut Unsupported,
     budget: &mut RequestBudget,
 ) -> Result<Active, CalcError> {
@@ -117,7 +119,7 @@ pub(super) fn activate(
         let first_support = active.supports.len();
         for (gem_index, gem) in group.gems.iter().enumerate() {
             budget.charge_iter(Counter::Iterations, 1)?;
-            let effects = effects(gem, data, budget)?;
+            let effects = effects(gem, records, budget)?;
             let mut counted = false;
             for (skill_index, skill) in effects.into_iter().enumerate() {
                 let global = gem.enable_global.get(skill_index).copied().unwrap_or(false);
@@ -181,9 +183,9 @@ pub(super) fn activate(
 /// The skills an enabled gem grants: its gem's `grantedEffectList`, else its own skill.
 fn effects(
     gem: &GemInstance<'_>,
-    data: &GameData,
+    records: &mut SkillRecords<'_>,
     budget: &mut RequestBudget,
-) -> Result<Vec<Skill>, CalcError> {
+) -> Result<Vec<Arc<Skill>>, CalcError> {
     if !gem.enabled {
         return Ok(Vec::new());
     }
@@ -192,7 +194,7 @@ fn effects(
     };
     let mut skills = Vec::with_capacity(gem_data.skills.len());
     for id in &gem_data.skills {
-        if let Some(skill) = read_skill(data, id, budget)? {
+        if let Some(skill) = records.skill(id, budget)? {
             skills.push(skill);
         }
     }
@@ -236,7 +238,7 @@ fn applied_supports(
             quality: support.quality,
         })
         .collect();
-    let best = best_supports(&candidates);
+    let best = best_supports(&candidates, unsupported);
     best.into_iter().map(|at| first + at).collect()
 }
 

@@ -149,12 +149,8 @@ fn skill_setup_main_group_matches_every_golden_main_skill() {
                 "{id}"
             );
             let group = skills.main_group().unwrap();
-            let gems = group.gems.iter();
-            let found = gems.filter_map(|gem| gem.skill.as_ref());
-            assert!(
-                found.into_iter().any(|skill| &*skill.id == skill_id),
-                "{id}"
-            );
+            let main_group = skills.groups().iter().position(|g| std::ptr::eq(g, group));
+            assert_eq!(skills.main_skill().map(|e| e.group), main_group, "{id}");
         }
         checked += 1;
     }
@@ -168,7 +164,7 @@ fn skill_setup_gem_resolves_by_game_id_and_keeps_a_valid_level() {
     assert_eq!(gem.gem.map(|gem| &*gem.name), Some("Fireball"));
     assert_eq!(gem.skill_id.as_deref(), Some("FireballPlayer"));
     assert_eq!(
-        gem.skill.map(|skill| skill.id),
+        gem.skill.map(|skill| skill.id.clone()),
         Some("FireballPlayer".into())
     );
     assert_eq!((gem.level, gem.quality), (7.0, 20.0));
@@ -636,6 +632,23 @@ fn skill_setup_merge_of_many_unresolved_gems_stays_fast() {
     assert!(elapsed < Duration::from_secs(3), "{elapsed:?}");
 }
 
+#[test]
+fn skill_setup_decodes_each_skill_record_once() {
+    let one = r#"<Gem skillId="FireballPlayer" level="1"/>"#;
+    let memory = |gems: usize| {
+        let build = witch(&format!("<Skill>{}</Skill>", one.repeat(gems)), "1", "");
+        let mut budget = RequestBudget::default();
+        let start = Instant::now();
+        let setup = resolve(&build, &DATA, &mut budget).unwrap();
+        assert_eq!(setup.skills().effects().len(), gems);
+        (budget.used(Counter::Memory), start.elapsed())
+    };
+    let (single, _) = memory(1);
+    let (many, elapsed) = memory(5_000);
+    assert_eq!(many, single);
+    assert!(elapsed < Duration::from_secs(3), "{elapsed:?}");
+}
+
 /// A mod source for custom mod lines: thorns damage, which PoB checks whatever the mod's tags,
 /// two mods that are not thorns damage, and the third weapon set.
 struct Lines;
@@ -771,6 +784,14 @@ fn skill_setup_context_versions_follow_the_skills_their_support_supports() {
             &["BoneshatterPlayer", "TriggeredManaFlareAttackPlayer"],
         ),
         (
+            r#"<Gem skillId="FortifyingCryPlayer" level="1"/>"#,
+            &[
+                "FortifyingCryPlayer",
+                "FortifyingCryShockwavePlayer",
+                "TriggeredManaFlarePlayer",
+            ],
+        ),
+        (
             &format!("{fireball}{boneshatter}"),
             &[
                 "FireballPlayer",
@@ -802,4 +823,34 @@ fn skill_setup_stage_records_the_best_of_two_copies_of_a_support() {
         panic!("one support: {:?}", fireball.supports);
     };
     assert_eq!((best.support, best.level, best.quality), (1, 1.0, 14.0));
+}
+
+#[test]
+fn skill_setup_tied_copies_of_a_support_without_quality_are_reported() {
+    let flare = |quality: &str| MANA_FLARE.replace("/>", &format!("{quality}/>"));
+    for (second, want) in [(r#" quality="0""#, false), ("", true)] {
+        let group = format!(
+            r#"<Skill><Gem skillId="FireballPlayer" level="1"/>{}{}</Skill>"#,
+            flare(r#" quality="0""#),
+            flare(second)
+        );
+        let build = witch(&group, "1", "");
+        let resolved = setup(&build).skills().unsupported().to_vec();
+        assert_eq!(resolved.contains(&"skills.gem_quality"), want, "{second}");
+        let staged = stage_mechanics(&build, DATA.oracle());
+        assert_eq!(staged.contains(&"skills.gem_quality"), want, "{second}");
+    }
+}
+
+#[test]
+fn skill_setup_stage_clamps_a_support_level_raised_by_gem_properties() {
+    let group = r#"<Skill><Gem skillId="FireballPlayer" level="1"/>
+        <Gem gemId="Metadata/Items/Gem/SupportGemAdmixture" level="1"/></Skill>"#;
+    let build = witch_with_lines(group, "+1 to Level of all Chaos Skills", "");
+    let envs = run_setup(&build);
+    let state = envs.get(PassEnv::Main);
+    let [support] = &*state.effects()[0].supports else {
+        panic!("one support: {:?}", state.effects());
+    };
+    assert_eq!((support.support, support.level), (0, 1.0));
 }

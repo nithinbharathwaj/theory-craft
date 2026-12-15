@@ -98,7 +98,35 @@
           "full_dps": {
             "description": "Whether PoB counts the group in Full DPS (its includeInFullDPS). Default false.",
             "type": "boolean"
+          },
+          "enabled": {
+            "description": "Whether the group is enabled. Default true.",
+            "type": "boolean"
+          },
+          "main_active_skill": {
+            "description": "The group's mainActiveSkill: which of its active skills is the main one, from 1. Default 1.",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
           }
+        }
+      }
+    },
+    "save": {
+      "description": "State set on the built build just before it is saved, so only the saved XML holds it (§4).",
+      "type": "object",
+      "additionalProperties": false,
+      "minProperties": 1,
+      "properties": {
+        "main_socket_group": {
+          "description": "The saved mainSocketGroup, which may name no group.",
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100
+        },
+        "weapon_set": {
+          "description": "The active item set's weapon set.",
+          "enum": [1, 2, 3]
         }
       }
     },

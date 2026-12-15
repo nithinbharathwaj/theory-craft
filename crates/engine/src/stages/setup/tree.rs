@@ -8,6 +8,7 @@
 // src/Classes/ItemsTab.lua Load @ 0ed218c5; src/Classes/ItemsTab.lua loadWeaponSet (lines 85-87),
 // Load (lines 1300-1349) @ 868135ae
 
+use std::collections::BTreeMap;
 use std::fmt;
 
 use tc_build::{Element, Node as XmlNode};
@@ -239,23 +240,53 @@ pub(super) fn weapon_set(items: Option<&Element>) -> f64 {
     let Some(items) = items else {
         return 1.0;
     };
-    let id = |element: &Element| lua_number(attr(element, "id"));
-    let sets: Vec<&Element> = items
-        .children
-        .iter()
-        .filter_map(|child| match child {
-            XmlNode::Element(element) if element.name == "ItemSet" => Some(element),
-            _ => None,
-        })
-        .collect();
+    let sets = item_sets(items);
     let active = lua_number(attr(items, "activeItemSet")).unwrap_or(1.0);
-    let by_id = |wanted: f64| {
-        sets.iter()
-            .rev()
-            .find(|set| id(set).is_some_and(|id| id.total_cmp(&wanted).is_eq()))
-    };
-    let set = by_id(active).or_else(|| sets.first().and_then(|first| by_id(id(first)?)));
+    let set = sets
+        .by_id
+        .get(&key(active))
+        .or_else(|| sets.by_id.get(&sets.first?));
     set.map_or_else(|| load_weapon_set(items), |set| load_weapon_set(set))
+}
+
+/// The item sets `ItemsTab:Load` creates: by id, a later set replacing an earlier one with its
+/// id, and the id of the first.
+struct ItemSets<'e> {
+    by_id: BTreeMap<u64, &'e Element>,
+    first: Option<u64>,
+}
+
+/// The `ItemSet` children of `items` as `CreateItemSet` keys them: by their `id` as Lua's
+/// `tonumber` reads it, else by the smallest id from 1 that no set has yet.
+fn item_sets(items: &Element) -> ItemSets<'_> {
+    let mut sets = ItemSets {
+        by_id: BTreeMap::new(),
+        first: None,
+    };
+    let mut free: u32 = 1;
+    let elements = items.children.iter().filter_map(|child| match child {
+        XmlNode::Element(element) if element.name == "ItemSet" => Some(element),
+        _ => None,
+    });
+    for element in elements {
+        let id = match lua_number(attr(element, "id")) {
+            Some(id) => key(id),
+            None => {
+                while sets.by_id.contains_key(&key(f64::from(free))) {
+                    free = free.saturating_add(1);
+                }
+                key(f64::from(free))
+            }
+        };
+        sets.by_id.insert(id, element);
+        sets.first.get_or_insert(id);
+    }
+    sets
+}
+
+/// A Lua number as a table key: `-0` and `0` are one key.
+fn key(number: f64) -> u64 {
+    if number == 0.0 { 0.0_f64 } else { number }.to_bits()
 }
 
 #[cfg(test)]
@@ -310,6 +341,31 @@ mod tests {
         let unknown =
             r#"<Items activeItemSet="9" weaponSet="3"><ItemSet id="1" weaponSet="2"/></Items>"#;
         assert_eq!(items_weapon_set(unknown), 2.0);
+    }
+
+    #[test]
+    fn weapon_set_gives_an_item_set_without_an_id_the_first_free_id() {
+        for (xml, want) in [
+            (
+                r#"<Items activeItemSet="2"><ItemSet weaponSet="2"/><ItemSet id="1" weaponSet="3"/>
+                <ItemSet weaponSet="1"/></Items>"#,
+                1.0,
+            ),
+            (
+                r#"<Items activeItemSet="1"><ItemSet id="1" weaponSet="2"/><ItemSet weaponSet="3"/></Items>"#,
+                2.0,
+            ),
+            (
+                r#"<Items activeItemSet="2"><ItemSet id="1" weaponSet="2"/><ItemSet weaponSet="3"/></Items>"#,
+                3.0,
+            ),
+            (
+                r#"<Items activeItemSet="-0"><ItemSet id="0" weaponSet="2"/></Items>"#,
+                2.0,
+            ),
+        ] {
+            assert_eq!(items_weapon_set(xml), want, "{xml}");
+        }
     }
 
     #[test]
