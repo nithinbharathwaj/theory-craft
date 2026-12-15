@@ -23,13 +23,24 @@ pub(crate) fn parse_line(
     line: &str,
     budget: &mut RequestBudget,
 ) -> Result<Option<ParseResult>, Error> {
-    match parse_mod(rules, line, Order::First, budget)? {
+    let first = parse_mod(rules, line, Order::First, budget)?;
+    if retries(first.as_ref()) {
+        parse_mod(rules, line, Order::Second, budget)
+    } else {
+        Ok(first)
+    }
+}
+
+/// Whether the first pass's answer `first` sends the line to the second pass: a list and any
+/// `extra`.
+fn retries(first: Option<&ParseResult>) -> bool {
+    matches!(
+        first,
         Some(ParseResult {
             mods: Some(_),
             extra: Some(_),
-        }) => parse_mod(rules, line, Order::Second, budget),
-        first => Ok(first),
-    }
+        })
+    )
 }
 
 #[cfg(test)]
@@ -148,10 +159,121 @@ mod tests {
 
     #[cfg(not(target_arch = "wasm32"))]
     mod committed {
+        use std::collections::BTreeSet;
+        use std::sync::{Arc, Mutex};
+
         use tc_core::canon::{self, CanonKey, CanonValue};
+        use tc_data::Entry;
 
         use super::*;
+        use crate::bind;
+        use crate::handlers::{Registry, SpecialHandler};
         use crate::testing::{committed_files, load, through_modcache};
+
+        /// The keys of the bound functions no oracle line can reach, each with the reason. Every
+        /// other bound function needs an oracle line that runs it, a `bindings` line of
+        /// `harness/lua/lib/l1_bindings.lua` when no other origin has one (crosscheck §8.3); a
+        /// listed key must be bound and reached by no line.
+        const UNREACHABLE: &[(&str, &str)] = &[];
+
+        /// The keys of the bound functions that ran since the log was last cleared.
+        type Log = Arc<Mutex<BTreeSet<Box<str>>>>;
+
+        /// A bound handler that notes its function's key in `log` before it answers.
+        struct Witness<H: ?Sized + 'static> {
+            key: Box<str>,
+            handler: &'static H,
+            log: Log,
+        }
+
+        impl<H: ?Sized> Witness<H> {
+            fn leak(key: &str, handler: &'static H, log: &Log) -> &'static Self {
+                let witness = Self {
+                    key: key.into(),
+                    handler,
+                    log: Arc::clone(log),
+                };
+                Box::leak(Box::new(witness))
+            }
+
+            fn note(&self) {
+                self.log.lock().unwrap().insert(self.key.clone());
+            }
+        }
+
+        impl SpecialHandler for Witness<dyn SpecialHandler> {
+            fn apply(
+                &self,
+                args: &Args<'_>,
+                cx: &mut HandlerCx<'_>,
+            ) -> Result<ParseResult, HandlerError> {
+                self.note();
+                self.handler.apply(args, cx)
+            }
+        }
+
+        impl FragmentHandler for Witness<dyn FragmentHandler> {
+            fn apply(
+                &self,
+                args: &Args<'_>,
+                cx: &mut HandlerCx<'_>,
+            ) -> Result<Option<Fragment>, HandlerError> {
+                self.note();
+                self.handler.apply(args, cx)
+            }
+        }
+
+        /// Wraps every bound handler of `rules` in a [`Witness`] noting into `log`; returns the
+        /// keys of the bound functions.
+        fn witness(rules: &mut Rules, log: &Log) -> BTreeSet<Box<str>> {
+            let mut registry = Registry::all(&rules.tables).unwrap();
+            let mut keys = BTreeSet::new();
+            let specials = bind(&rules.tables.specials, |entry| {
+                match (registry.special(entry), entry) {
+                    (Bound::Handler(handler), Entry::Function(function)) => {
+                        keys.insert(function.key.clone());
+                        let witness = Witness::leak(&function.key, handler, log);
+                        Bound::Handler(witness as &dyn SpecialHandler)
+                    }
+                    (bound, _) => bound,
+                }
+            });
+            let mut fragment = |entry: &Entry<Fragment>| match (registry.fragment(entry), entry) {
+                (Bound::Handler(handler), Entry::Function(function)) => {
+                    keys.insert(function.key.clone());
+                    let witness = Witness::leak(&function.key, handler, log);
+                    Bound::Handler(witness as &dyn FragmentHandler)
+                }
+                (bound, _) => bound,
+            };
+            let pre_flags = bind(&rules.tables.pre_flags, &mut fragment);
+            let mod_tags = bind(&rules.tables.mod_tags, &mut fragment);
+            rules.specials = specials.unwrap();
+            rules.pre_flags = pre_flags.unwrap();
+            rules.mod_tags = mod_tags.unwrap();
+            keys
+        }
+
+        /// The oracle lines of `files`.
+        fn oracle_lines(files: &BTreeMap<String, Vec<u8>>) -> Vec<String> {
+            let (_, oracle) = files
+                .iter()
+                .find(|(path, _)| path.starts_with("oracle/"))
+                .unwrap();
+            (oracle.split(|&byte| byte == b'\n'))
+                .filter(|record| !record.is_empty())
+                .map(|record| {
+                    let CanonValue::Object(fields) = canon::decode(record).unwrap() else {
+                        panic!("oracle record is not an object");
+                    };
+                    let Some(CanonValue::Str(line)) = fields.get(&CanonKey::Str("line".into()))
+                    else {
+                        panic!("oracle record has no line");
+                    };
+                    line.to_string()
+                })
+                .collect()
+        }
 
         #[test]
         fn compile_a_changed_shared_helper_changes_every_binding_that_reaches_it() {
@@ -187,33 +309,52 @@ mod tests {
                 (0, 0),
                 "{report:?}"
             );
-            let (_, oracle) = files
-                .iter()
-                .find(|(path, _)| path.starts_with("oracle/"))
-                .unwrap();
             let (mut answered, mut cache_rounded) = (0, 0);
-            for record in oracle
-                .split(|&byte| byte == b'\n')
-                .filter(|r| !r.is_empty())
-            {
-                let CanonValue::Object(fields) = canon::decode(record).unwrap() else {
-                    panic!("oracle record is not an object");
-                };
-                let Some(CanonValue::Str(line)) = fields.get(&CanonKey::Str("line".into())) else {
-                    panic!("oracle record has no line");
-                };
-                let got = parse_line(&rules, line, &mut RequestBudget::default()).unwrap();
+            for line in oracle_lines(&files) {
+                let got = parse_line(&rules, &line, &mut RequestBudget::default()).unwrap();
                 let Some(got) = got else {
                     continue;
                 };
-                let want = data.oracle().lookup(line);
+                let want = data.oracle().lookup(&line);
                 if want != Ok(&got) {
                     assert_eq!(want, Ok(&through_modcache(&got)), "{line}");
                     cache_rounded += 1;
                 }
                 answered += 1;
             }
-            assert_eq!((answered, cache_rounded), (3304, 1));
+            assert_eq!((answered, cache_rounded), (3531, 1));
+        }
+
+        #[test]
+        fn parse_line_runs_every_bound_handler_on_an_oracle_line_it_answers_as_pob_did() {
+            let files = committed_files();
+            let (data, tables) = load(&files);
+            let (mut rules, _) = Rules::compile(tables).unwrap();
+            let log = Log::default();
+            let bound = witness(&mut rules, &log);
+            let mut reached = BTreeSet::new();
+            for line in oracle_lines(&files) {
+                let budget = &mut RequestBudget::default();
+                log.lock().unwrap().clear();
+                let mut got = parse_mod(&rules, &line, Order::First, budget).unwrap();
+                if retries(got.as_ref()) {
+                    log.lock().unwrap().clear();
+                    got = parse_mod(&rules, &line, Order::Second, budget).unwrap();
+                }
+                let want = data.oracle().lookup(&line);
+                if got.is_some_and(|got| want == Ok(&got) || want == Ok(&through_modcache(&got))) {
+                    reached.append(&mut log.lock().unwrap());
+                }
+            }
+            let allowed: BTreeSet<&str> = UNREACHABLE.iter().map(|&(key, _)| key).collect();
+            let missing: Vec<_> = (bound.iter())
+                .filter(|key| !reached.contains(*key) && !allowed.contains(&***key))
+                .collect();
+            assert!(missing.is_empty(), "no oracle line reaches {missing:#?}");
+            for key in allowed {
+                assert!(bound.contains(key), "{key} is not bound");
+                assert!(!reached.contains(key), "an oracle line reaches {key}");
+            }
         }
     }
 }
