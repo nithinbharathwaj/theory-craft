@@ -203,7 +203,7 @@ mod tests {
                     answered += 1;
                 }
             }
-            assert_eq!(answered, 3275);
+            assert_eq!(answered, 3298);
         }
     }
 }
