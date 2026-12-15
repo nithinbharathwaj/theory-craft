@@ -1,0 +1,22 @@
+# Port: increased implicit modifier magnitudes on a sceptre, which also grants Spirit.
+# Control: empty-sorceress-l90.
+schema = "fixture-l4.v1"
+id = "port-itemparse-implicit-magnitude-sorceress-l90"
+description = "Level 90 Sorceress with an Omen Sceptre with increased implicit modifier magnitudes"
+mechanics = ["gear.spirit", "gear.item_mods", "gear.requirements"]
+attribution = "Path of Building Community (PoE2), MIT licence: spec/System/TestItemParse_spec.lua, \"scales matching implicit mods by modifier magnitude\", at 868135ae"
+character = { class = "Sorceress", ascendancy = "", level = 90 }
+tree = { nodes = [] }
+skills = []
+config = { custom_mods = "", input = {} }
+
+[[items]]
+raw = """
+Rarity: RARE
+Test Subject
+Omen Sceptre
+LevelReq: 60
+Implicits: 1
+{range:0.5}(100-160)% increased Chaos Damage
+{range:0.5}70% increased implicit Modifier magnitudes
+"""
