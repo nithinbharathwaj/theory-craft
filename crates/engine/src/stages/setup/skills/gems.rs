@@ -4,9 +4,10 @@
 // (lines 1318-1395), src/Modules/CalcTools.lua validateGemLevel (lines 60-77) @ 868135ae
 
 use tc_build::SavedGem;
+use tc_core::RequestBudget;
 use tc_data::{GameData, Gem, Skill, SkillLevel};
 
-use super::Unsupported;
+use super::{Unsupported, read_skill};
 use crate::CalcError;
 
 /// A gem of a socket group, as the env holds it.
@@ -45,6 +46,7 @@ impl<'d> GemInstance<'d> {
         saved: &SavedGem,
         data: &'d GameData,
         unsupported: &mut Unsupported,
+        budget: &mut RequestBudget,
     ) -> Result<Self, CalcError> {
         let (gem, skill_id) = match (&saved.gem_id, &saved.skill_id) {
             (Some(game_id), _) => match variant(data, game_id, saved.variant_id.as_deref()) {
@@ -81,7 +83,7 @@ impl<'d> GemInstance<'d> {
         if instance.gem.is_none() && instance.skill_id.is_none() && saved.name_spec.trim() != "" {
             unsupported.add("skills.gem_name");
         }
-        instance.process(data, saved.level, unsupported)?;
+        instance.process(data, saved.level, unsupported, budget)?;
         Ok(instance)
     }
 
@@ -111,6 +113,7 @@ impl<'d> GemInstance<'d> {
         data: &'d GameData,
         level: Option<f64>,
         unsupported: &mut Unsupported,
+        budget: &mut RequestBudget,
     ) -> Result<(), CalcError> {
         if self.gem.is_none()
             && let Some(id) = &self.skill_id
@@ -123,7 +126,7 @@ impl<'d> GemInstance<'d> {
             (None, None) => None,
         };
         self.skill = match id {
-            Some(id) => data.skill(id).map_err(CalcError::SkillData)?,
+            Some(id) => read_skill(data, id, budget)?,
             None => None,
         };
         if let Some(gem) = self.gem {

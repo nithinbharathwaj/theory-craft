@@ -1,19 +1,24 @@
 //! Skill setup: the env's socket groups, with their gems resolved and the groups that allocated
-//! tree nodes grant, and the env's main socket group and weapon set (design note 0009 §4).
+//! tree nodes grant, the env's main socket group and weapon set, the active effects and the main
+//! skill (design note 0009 §4).
 
 // Behaviour reference: src/Modules/CalcSetup.lua calcs.initEnv (lines 1079-1090, 1889-2182),
 // src/Classes/SkillsTab.lua ProcessSocketGroup (lines 1396-1416), GetSocketGroupWeaponSet
 // (lines 1425-1436) @ 868135ae
 
+mod active;
 mod gems;
 mod granted;
+mod stage;
 
 use tc_build::{Build, SocketGroup};
 use tc_core::RequestBudget;
 use tc_core::budget::Counter;
-use tc_data::GameData;
+use tc_data::{GameData, Skill};
 
+pub use active::{ActiveEffect, MoteCounts};
 pub use gems::GemInstance;
+pub(super) use stage::SkillsStage;
 
 use super::AllocatedNode;
 use crate::CalcError;
@@ -24,6 +29,9 @@ pub struct SkillSetup<'d> {
     groups: Box<[Group<'d>]>,
     main_socket_group: f64,
     weapon_set: u8,
+    effects: Box<[ActiveEffect]>,
+    main_skill: Option<usize>,
+    motes: MoteCounts,
     unsupported: Box<[&'static str]>,
 }
 
@@ -54,6 +62,25 @@ impl<'d> SkillSetup<'d> {
     #[must_use]
     pub fn weapon_set(&self) -> u8 {
         self.weapon_set
+    }
+
+    /// The active effects of the processed groups, in PoB's order.
+    #[must_use]
+    pub fn effects(&self) -> &[ActiveEffect] {
+        &self.effects
+    }
+
+    /// The main skill: the main group's active effect its `mainActiveSkill` picks. `None` means
+    /// PoB's default, the unarmed attack at level 1.
+    #[must_use]
+    pub fn main_skill(&self) -> Option<&ActiveEffect> {
+        self.effects.get(self.main_skill?)
+    }
+
+    /// The virtuous mote skill counts.
+    #[must_use]
+    pub fn motes(&self) -> MoteCounts {
+        self.motes
     }
 
     /// The skill mechanics the build uses that the engine does not model, as diagnostic
@@ -98,7 +125,7 @@ impl<'d> Group<'d> {
         let gems = saved
             .gems
             .iter()
-            .map(|gem| GemInstance::load(gem, data, unsupported))
+            .map(|gem| GemInstance::load(gem, data, unsupported, budget))
             .collect::<Result<_, _>>()?;
         Ok(Self {
             source: saved.source.as_deref().map(Into::into),
@@ -207,12 +234,35 @@ pub fn resolve_skills<'d>(
     let weapon_set = position(main, groups.len())
         .and_then(|index| groups.get(index))
         .map_or(active, |group| group.weapon_set(active));
+    let sets = active::Sets {
+        active,
+        env: weapon_set,
+    };
+    let found = active::activate(&groups, main, sets, data, &mut unsupported, budget)?;
     Ok(SkillSetup {
         groups: groups.into(),
         main_socket_group: main,
         weapon_set,
+        effects: found.effects.into(),
+        main_skill: found.main_skill,
+        motes: found.motes,
         unsupported: unsupported.0.into(),
     })
+}
+
+/// The bytes reserved per byte of a skill's record before reading it: the decoded record and
+/// the skill it builds.
+const BYTES_PER_RECORD_BYTE: usize = 4;
+
+/// The skill `id`, read after reserving what reading it allocates.
+fn read_skill(
+    data: &GameData,
+    id: &str,
+    budget: &mut RequestBudget,
+) -> Result<Option<Skill>, CalcError> {
+    let len = data.skill_record_len(id).unwrap_or(0);
+    budget.reserve_bytes(len.saturating_mul(BYTES_PER_RECORD_BYTE))?;
+    data.skill(id).map_err(CalcError::SkillData)
 }
 
 /// `m_min(m_max(#socketGroupList, 1), main)`.

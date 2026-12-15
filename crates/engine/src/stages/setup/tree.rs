@@ -25,8 +25,7 @@ use crate::{
 
 /// The mods whose effect `buildModListForNode` or `perform` applies and the engine does not model
 /// yet, with the mechanic they are reported as. The mods themselves are added.
-const NODE_EFFECTS: [(&str, &str); 7] = [
-    ("ExtraSkill", "tree.granted_skills"),
+const NODE_EFFECTS: [(&str, &str); 6] = [
     ("CanExplode", "tree.explode"),
     ("SmallPassiveSkillEffect", "tree.small_passive_effect"),
     ("PassiveSkillHasNoEffect", "tree.node_effects"),
