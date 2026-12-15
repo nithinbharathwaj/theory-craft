@@ -708,7 +708,9 @@ fn value(value: &ModValue) -> Replayed<CanonValue> {
                 required(&CanonValue::from(&holder), "value")?.clone(),
             )
         }
-        ModValue::Function(_) => return Err("a function result".to_owned()),
+        ModValue::Function(_) | ModValue::JewelFunc(_) => {
+            return Err("a function result".to_owned());
+        }
     })
 }
 
