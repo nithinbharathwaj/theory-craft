@@ -3,11 +3,13 @@
 // Behaviour reference: src/Classes/SkillsTab.lua LoadSkill (lines 326-360), ProcessSocketGroup
 // (lines 1318-1395), src/Modules/CalcTools.lua validateGemLevel (lines 60-77) @ 868135ae
 
+use std::sync::Arc;
 use tc_build::SavedGem;
 use tc_core::RequestBudget;
+
 use tc_data::{GameData, Gem, Skill, SkillLevel};
 
-use super::{Unsupported, read_skill};
+use super::{SkillRecords, Unsupported};
 use crate::CalcError;
 
 /// A gem of a socket group, as the env holds it.
@@ -17,7 +19,7 @@ pub struct GemInstance<'d> {
     /// The gem's data, if the gem resolves to one.
     pub gem: Option<&'d Gem>,
     /// The skill the gem grants first; a skill granted by a node or item may have no gem.
-    pub skill: Option<Skill>,
+    pub skill: Option<Arc<Skill>>,
     /// The id of that skill, as the instance holds it even when nothing resolves.
     pub skill_id: Option<Box<str>>,
     /// The name the gem was saved with.
@@ -44,10 +46,11 @@ impl<'d> GemInstance<'d> {
     /// Loads `saved` as `LoadSkill` and `ProcessSocketGroup` do.
     pub(super) fn load(
         saved: &SavedGem,
-        data: &'d GameData,
+        records: &mut SkillRecords<'d>,
         unsupported: &mut Unsupported,
         budget: &mut RequestBudget,
     ) -> Result<Self, CalcError> {
+        let data = records.data();
         let (gem, skill_id) = match (&saved.gem_id, &saved.skill_id) {
             (Some(game_id), _) => match variant(data, game_id, saved.variant_id.as_deref()) {
                 Variant::One(gem) => (Some(gem), Some(gem.granted_effect.clone())),
@@ -83,7 +86,7 @@ impl<'d> GemInstance<'d> {
         if instance.gem.is_none() && instance.skill_id.is_none() && saved.name_spec.trim() != "" {
             unsupported.add("skills.gem_name");
         }
-        instance.process(data, saved.level, unsupported, budget)?;
+        instance.process(records, saved.level, unsupported, budget)?;
         Ok(instance)
     }
 
@@ -110,7 +113,7 @@ impl<'d> GemInstance<'d> {
     /// be validated; PoB fails on it.
     pub(super) fn process(
         &mut self,
-        data: &'d GameData,
+        records: &mut SkillRecords<'d>,
         level: Option<f64>,
         unsupported: &mut Unsupported,
         budget: &mut RequestBudget,
@@ -118,7 +121,7 @@ impl<'d> GemInstance<'d> {
         if self.gem.is_none()
             && let Some(id) = &self.skill_id
         {
-            self.gem = gem_for_skill(data, id);
+            self.gem = gem_for_skill(records.data(), id);
         }
         let id = match (self.gem, &self.skill_id) {
             (Some(gem), _) => Some(&*gem.granted_effect),
@@ -126,7 +129,7 @@ impl<'d> GemInstance<'d> {
             (None, None) => None,
         };
         self.skill = match id {
-            Some(id) => read_skill(data, id, budget)?,
+            Some(id) => records.skill(id, budget)?,
             None => None,
         };
         if let Some(gem) = self.gem {
