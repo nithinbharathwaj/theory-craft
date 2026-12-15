@@ -470,6 +470,18 @@ skill_id = "FireballPlayer"
   allocated, a node listed twice, and a node or effect that `SwitchVariantNode` rejects. A
   requirement node of a non-default option goes in `tree.raw`, since nothing can path to it
   before the switch.
+- `skills[].enabled`, optional and `true` by default, disables the pasted group when `false`.
+  `skills[].main_active_skill`, optional and 1 by default, sets the group's `mainActiveSkill`,
+  from 1. Both are set right after the group is pasted, before the build is calculated. PoB clamps
+  the main group's `mainActiveSkill` to its active skills on every calculation and keeps the
+  clamped value, so a value above that count survives only on a group that is never the main
+  group during the build.
+- `save`, optional, holds state that only the saved XML has: `main_socket_group` (0 to 100), the
+  build's `mainSocketGroup`, which may name no group, and `weapon_set` (1, 2 or 3), the active
+  item set's weapon set. `scenario.lua` sets them after `tree.raw` and just before the build is
+  saved, so the build is never calculated with them before the save; the load then reads them
+  as it reads a hand-edited or imported build, clamping the main socket group to the saved
+  groups.
 
 ### 4.1 JSON form, input hash and inventory
 
