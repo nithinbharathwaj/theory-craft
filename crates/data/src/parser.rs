@@ -5,6 +5,7 @@
 //! entries by table, then by pattern bytes.
 
 mod fragment;
+mod names;
 
 use fragment::only_fields;
 
@@ -19,6 +20,7 @@ use crate::manifest::{FileName, Manifest};
 use crate::read::{At, Problem};
 
 pub use fragment::{Fragment, Misc, TagSpec};
+pub use names::{FlagType, Form, NameEntry};
 
 /// A pattern table of PoB's mod parser, an upvalue of `parseMod` in `Modules/ModParser.lua`.
 ///
@@ -162,17 +164,17 @@ impl PatternList {
             };
         }
         match self {
+            Self::Form => Form::decode(value).map(drop),
             Self::BaseCost
             | Self::Cost
             | Self::Degen
-            | Self::Flag
-            | Self::Form
             | Self::ModName
             | Self::Penetration
-            | Self::Regen => Ok(()),
+            | Self::Regen => NameEntry::decode(value).map(drop),
             Self::ModFlag | Self::ModTag | Self::PreFlag | Self::PreSkillName | Self::SkillName => {
                 Fragment::decode(value).map(drop)
             }
+            Self::Flag => FlagType::decode(value).map(drop),
             Self::Special => special_mods(value).map(drop),
             Self::DamageType | Self::StatusEffect | Self::Suffix => value.str().map(drop),
             Self::Unsupported => value.bool().map(drop),
@@ -258,7 +260,10 @@ mod tests {
 
     #[test]
     fn check_static_decodes_each_table_into_its_type_and_skips_functions() {
-        use PatternList::{DamageType, JewelFunc, ModFlag, ModTag, PreFlag, Special, Unsupported};
+        use PatternList::{
+            DamageType, Flag, Form, JewelFunc, ModFlag, ModName, ModTag, PreFlag, Special,
+            Unsupported,
+        };
         let check = |list: PatternList, text: &str| {
             let value = tc_core::canon::decode(text.as_bytes()).unwrap();
             list.check_static(&At::root(&value))
@@ -266,7 +271,10 @@ mod tests {
         };
         const FUNC: &str = r#"{"$fn":"Modules/ModParser.lua:1","key":"parser:x"}"#;
         let good = [
+            (Form, r#""INC""#.to_owned()),
+            (ModName, r#"["Life","Mana"]"#.to_owned()),
             (ModFlag, r#"{"flags":8}"#.to_owned()),
+            (Flag, r#""Condition:Onslaught""#.to_owned()),
             (Special, r#"{"$t":"empty"}"#.to_owned()),
             (Special, FUNC.to_owned()),
             (ModTag, FUNC.to_owned()),
@@ -283,6 +291,7 @@ mod tests {
             assert_eq!(check(list, &text), Ok(()), "{list:?} {text}");
         }
         let bad = [
+            (Form, r#""Inc""#.to_owned(), " unknown form"),
             (
                 ModFlag,
                 r#"{"flag":8}"#.to_owned(),

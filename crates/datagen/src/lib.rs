@@ -771,14 +771,14 @@ mod tests {
                 "{to}: {err:?}"
             );
         }
-        let err = edited_parser("patterns.jsonl", r#""Other""#, "1").unwrap_err();
+        let err = edited_parser("patterns.jsonl", r#""INC""#, r#""Inc""#).unwrap_err();
         assert!(
             matches!(
                 &err,
                 Error::Load(tc_data::Error::Record {
                     file: FileName::ParserPatterns,
-                    record: 2,
-                    problem: tc_data::RecordProblem::WrongType,
+                    record: 1,
+                    problem: tc_data::RecordProblem::UnknownForm,
                     ..
                 })
             ),

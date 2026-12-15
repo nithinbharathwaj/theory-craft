@@ -128,6 +128,9 @@ pub enum RecordProblem {
     /// A mod table that is not a valid mod.
     #[error("invalid mod")]
     Mod(#[source] tc_core::Error),
+    /// A form name that is not one of PoB's mod forms.
+    #[error("unknown form")]
+    UnknownForm,
     /// A record that lacks a field its file's type reads, or holds it with the wrong type.
     #[error("record does not have the shape of its file")]
     Shape(#[source] serde_json::Error),
