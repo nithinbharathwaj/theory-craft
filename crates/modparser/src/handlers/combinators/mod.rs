@@ -457,6 +457,31 @@ mod tests {
     }
 
     #[test]
+    fn mods_read_a_numbered_capture_and_tag_the_dumped_skill_type() {
+        let handler = Mods([
+            stat("Speed").inc(cap(2).neg()).tag(skill_type("Meta")),
+            stat("Speed").inc(cap(1)).tag(skill_type("Totem")),
+        ]);
+        let mut tables = ParserTables::default();
+        let skill_types = [("Meta".into(), 31)].into_iter().collect();
+        tables.enums.insert("SkillType".into(), skill_types);
+        let mut budget = RequestBudget::default();
+        let mut cx = HandlerCx {
+            budget: &mut budget,
+            tables: &tables,
+        };
+        let captures = [text("7"), text("12")];
+        let got = handler.apply(&Args::special(&captures), &mut cx).unwrap();
+        let mods = got.mods.unwrap();
+        let values: Vec<_> = mods.iter().map(|m| m.value.clone()).collect();
+        assert_eq!(values, [ModValue::Number(-12.0), ModValue::Str("7".into())]);
+        let kind = ("type", CanonValue::Str("SkillType".into()));
+        let meta = lua_tag([kind.clone(), ("skillType", CanonValue::Number(31.0))]);
+        let tags: Vec<_> = mods.iter().map(|m| m.tags.to_vec()).collect();
+        assert_eq!(tags, [vec![meta.unwrap()], vec![lua_tag([kind]).unwrap()]]);
+    }
+
+    #[test]
     fn mods_read_names_values_tags_and_wrappers_from_the_arguments() {
         let handler = Mods([
             stat_upper("ArmourAppliesTo", Source::Cap(2), "DamageTaken").base(num()),
