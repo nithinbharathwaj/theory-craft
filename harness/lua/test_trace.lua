@@ -309,6 +309,44 @@ do
 		err and err:find("from inside another calcs.perform", 1, true), err)
 end
 
+-- Requirement sources (§5.1): PoB writes a table that refers back to itself, and the trace and
+-- golden.json hold its identity instead.
+do
+	local function requirement(source)
+		return make_fake(function(f)
+			local perform = f.perform
+			f.perform = function(env)
+				perform(env)
+				local entry = { source = source, sourceSlot = "Body Armour", sourceGem = { skillId = "FireballPlayer" } }
+				entry.sourceItem = { requirement = entry }
+				env.player.output.ReqStrItem = entry
+			end
+		end)
+	end
+	local session, err = run_fake(requirement("Item"))
+	check("a requirement source traces completely", session, err)
+	local exit = session and session.captures[3]
+	check("a capture holds a requirement source's identity",
+		exit and exit.point == "perform.exit" and exit.actor == "player"
+			and exit.output == '{"/Life":10,"/Mana":3,"/ReqStrItem/slot":"Body Armour","/ReqStrItem/source":"Item"}',
+		exit and exit.output)
+	_, err = run_fake(requirement("Charm"))
+	check("an unknown requirement source fails the trace",
+		err and err:find("ReqStrItem has the unknown requirement source Charm", 1, true), err)
+
+	local output_identity = require("lib.output_identity")
+	local function identity(key, value)
+		return canon.encode(output_identity.project(key, value))
+	end
+	check("a gem requirement source is its skill id",
+		identity("ReqDexItem", { source = "Gem", sourceGem = { skillId = "SparkPlayer" } })
+			== '{"skill_id":"SparkPlayer","source":"Gem"}', identity("ReqDexItem", { source = "Gem", sourceGem = { skillId = "SparkPlayer" } }))
+	check("the support gem requirement source is its kind",
+		identity("ReqIntItem", { source = "Support Gems", Int = 5 }) == '{"source":"Support Gems"}',
+		identity("ReqIntItem", { source = "Support Gems", Int = 5 }))
+	check("another output value is kept", identity("ReqStr", 10) == "10", identity("ReqStr", 10))
+end
+
 local staged = golden_build.load(assert(staged_path, "usage: test_trace.lua /in/L4/<id>.json"))
 scenario.build(staged.fixture)
 
