@@ -85,6 +85,27 @@ pub fn sqrt(x: f64) -> f64 {
     x.sqrt()
 }
 
+// Behaviour reference: LuaJIT 2.1 lib_math.c math_sin, math_cos, math_atan2 (C library) @ 868135ae
+
+/// `math.sin`: musl's `sin`, which is not always correctly rounded, so glibc can differ in the
+/// last bit.
+#[must_use]
+pub fn sin(x: f64) -> f64 {
+    libm::sin(x)
+}
+
+/// `math.cos`: musl's `cos`, as [`sin`] is musl's `sin`.
+#[must_use]
+pub fn cos(x: f64) -> f64 {
+    libm::cos(x)
+}
+
+/// `math.atan2(y, x)`: musl's `atan2`, the angle of the point `(x, y)` in `[-pi, pi]`.
+#[must_use]
+pub fn atan2(y: f64, x: f64) -> f64 {
+    libm::atan2(y, x)
+}
+
 // Behaviour reference: LuaJIT 2.1 lj_vmmath.c lj_vm_foldarith § IR_POW (C library pow) @ 0ed218c5
 
 /// `math.pow(x, y)` and `x ^ y`.
@@ -250,6 +271,17 @@ mod tests {
         assert_eq!(pow(2.0, 10.0), 1024.0);
         assert_eq!(sqrt(2.25), 1.5);
         assert_eq!(bits(abs(-0.0)), bits(0.0));
+    }
+
+    #[test]
+    #[expect(
+        clippy::approx_constant,
+        reason = "0.78539816339745 is a tree angle as PoB's data writes it, not pi / 4"
+    )]
+    fn sin_cos_match_musl_where_glibc_differs() {
+        assert_eq!(bits(cos(0.785_398_163_397_45)), 0x3fe6_a09e_667f_3bc2);
+        assert_eq!(bits(sin(3.926_990_816_987_2)), 0xbfe6_a09e_667f_3ac4);
+        assert_eq!(bits(cos(2.487_094_184_091_9)), 0xbfe9_6326_8b57_2425);
     }
 
     #[test]
