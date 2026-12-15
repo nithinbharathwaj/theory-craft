@@ -2,6 +2,7 @@
 //! query folds the visited mods with.
 
 use std::borrow::Cow;
+use std::sync::Arc;
 use std::{iter, slice};
 
 use tc_core::model::{
@@ -14,21 +15,24 @@ use tc_core::budget::RequestBudget;
 
 use crate::tags::{self, Depth, GlobalLimits, metered};
 use crate::value::{arithmetic, lua_eq, truthy};
-use crate::{Error, Operation, StoreId, World};
+use crate::{CfgForm, EquippedItem, Error, Operation, SkillCfg, StoreId, World};
 
 /// PoB's limit on the names of one query (`nameAt`).
 const MAX_NAMES: usize = 8;
 
 /// The settings of one query: the part of PoB's `cfg` that queries and tags read.
 ///
-/// The default is PoB's `nil` cfg: no flags, no keyword flags, no source filter.
+/// The default is PoB's `nil` cfg: no flags, no keyword flags, no source filter, no skill.
+/// [`QueryCfg::table`] is an empty cfg table, and a cfg with anything set is a table too (see
+/// [`QueryCfg::form`]).
 #[derive(Clone, Debug)]
 #[non_exhaustive]
 pub struct QueryCfg {
     /// The query's mod flags; a mod matches when it has no flag outside them (`cfg.flags`).
     pub flags: ModFlags,
-    /// The query's keyword flags (`cfg.keywordFlags`).
-    pub keyword_flags: KeywordFlags,
+    /// The query's keyword flags (`cfg.keywordFlags`). Queries read `None` as no flags; a
+    /// `KeywordFlagAnd` tag drops the mod on it.
+    pub keyword_flags: Option<KeywordFlags>,
     /// A source category, or for a ModDB's `Sum` a whole source, that mods must come from
     /// (`cfg.source`).
     pub source: Option<String>,
@@ -38,27 +42,65 @@ pub struct QueryCfg {
     /// The actor the query is made for, which an `ActorCondition` tag without a var matches
     /// (`cfg.actor`).
     pub actor: Option<ActorLink>,
+    /// The skill the query is for, which the skill-matching tags read.
+    pub skill: SkillCfg,
+    /// `cfg.item`: the item an `ItemCondition` tag reads when the actor has none in its slot.
+    pub item: Option<Arc<dyn EquippedItem>>,
     override_conditions: Map<VarId, bool>,
     skill_conditions: Map<VarId, bool>,
     skill_stats: Map<OutputName, f64>,
+    table: bool,
 }
 
 impl Default for QueryCfg {
     fn default() -> Self {
         Self {
             flags: ModFlags::empty(),
-            keyword_flags: KeywordFlags::empty(),
+            keyword_flags: None,
             source: None,
             ignore_source_in_conditions: false,
             actor: None,
+            skill: SkillCfg::default(),
+            item: None,
             override_conditions: Map::default(),
             skill_conditions: Map::default(),
             skill_stats: Map::default(),
+            table: false,
         }
     }
 }
 
 impl QueryCfg {
+    /// An empty cfg table (`{}`).
+    #[must_use]
+    pub fn table() -> Self {
+        Self {
+            table: true,
+            ..Self::default()
+        }
+    }
+
+    /// Whether the cfg is PoB's `nil`: only a cfg with nothing set that [`QueryCfg::table`] did
+    /// not build is; any field or setter makes it a table.
+    #[must_use]
+    pub fn form(&self) -> CfgForm {
+        let empty = self.flags.is_empty()
+            && self.keyword_flags.is_none()
+            && self.source.is_none()
+            && !self.ignore_source_in_conditions
+            && self.actor.is_none()
+            && self.skill == SkillCfg::default()
+            && self.item.is_none()
+            && self.override_conditions.is_empty()
+            && self.skill_conditions.is_empty()
+            && self.skill_stats.is_empty();
+        if self.table || !empty {
+            CfgForm::Table
+        } else {
+            CfgForm::Nil
+        }
+    }
+
     /// Makes `GetCondition` answer `value` for `var` (`cfg.overrideCond`).
     pub fn override_condition(&mut self, var: VarId, value: bool) {
         self.override_conditions.insert(var, value);
@@ -200,7 +242,8 @@ impl<'q> Filter<'q> {
         if !kind || !flags_match(self.cfg.flags.bits(), modifier.flags.bits()) {
             return Ok(false);
         }
-        if !keywords_match(self.cfg.keyword_flags.bits(), modifier.keyword_flags.bits())? {
+        let keywords = self.cfg.keyword_flags.map_or(0, |flags| flags.bits());
+        if !keywords_match(keywords, modifier.keyword_flags.bits())? {
             return Ok(false);
         }
         let Some(filter) = self.cfg.source.as_deref() else {
@@ -226,7 +269,7 @@ const BIT_31: u64 = 1 << 31;
 
 /// `band(cfg, mod) == mod`, with PoB's `AND64` dropping bits from 53 up. A mod with flag bit 31
 /// never matches: `bit.band` gives that low half back negative, so the sum is never the mod's.
-fn flags_match(cfg: u64, modifier: u64) -> bool {
+pub(crate) fn flags_match(cfg: u64, modifier: u64) -> bool {
     modifier & BIT_31 == 0 && cfg & modifier & LOW_53_BITS == modifier
 }
 

@@ -299,7 +299,7 @@ impl Side {
 }
 
 /// The ids of the active L4 fixtures; none without a fixture inventory.
-fn active_fixtures(files: &Files) -> Result<Vec<String>> {
+pub(crate) fn active_fixtures(files: &Files) -> Result<Vec<String>> {
     let Some(bytes) = files.get(FIXTURES) else {
         return Ok(Vec::new());
     };
