@@ -42,7 +42,7 @@ pub struct SupportEffect {
     /// The index of its gem in the group.
     pub gem: usize,
     /// The support skill.
-    pub skill: Skill,
+    pub skill: Arc<Skill>,
     /// The gem level, without its corruption level.
     pub level: f64,
     /// The gem quality.
