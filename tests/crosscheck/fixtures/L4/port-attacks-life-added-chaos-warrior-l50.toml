@@ -1,0 +1,20 @@
+# Port: a ring adds Chaos damage to attacks equal to 3% of maximum Life, which it also raises by
+# 1000. The main skill is the unarmed attack. Control: empty-warrior-l50.
+schema = "fixture-l4.v1"
+id = "port-attacks-life-added-chaos-warrior-l50"
+description = "Level 50 Warrior with a ring adding Chaos damage from maximum Life"
+mechanics = ["offence.hit_damage"]
+attribution = "Path of Building Community (PoE2), MIT licence: spec/System/TestAttacks_spec.lua, \"adds attack damage of any type equal to a percentage of maximum life\", at 868135ae"
+character = { class = "Warrior", ascendancy = "", level = 50 }
+tree = { nodes = [] }
+skills = []
+config = { custom_mods = "", input = {} }
+
+[[items]]
+raw = """
+Rarity: Rare
+Test Ring
+Ruby Ring
++1000 to maximum Life
+Attacks have added Chaos damage equal to 3% of maximum Life
+"""
