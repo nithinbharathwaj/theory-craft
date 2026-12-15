@@ -1,0 +1,35 @@
+# Port: a Heavy Bow dealing exactly 1 physical damage without critical hit chance, then
+# +10% critical hit chance, so the average hit is 1.1.
+# Control: port-attacks-crit-damage-ranger-l50.
+# At the pin PoB grants a bow no default attack without an off-hand weapon (CalcSetup.lua:1912,
+# Data/CharacterMeleeSkills.lua lists only Bow with Any), so the fixture pastes Bow Shot by its
+# skill id as the main skill: the attack the test means.
+schema = "fixture-l4.v1"
+id = "port-attacks-crit-damage-static-ranger-l50"
+description = "Level 50 Ranger with a 1-damage no-crit Heavy Bow and +10% critical hit chance"
+mechanics = ["offence.crit"]
+attribution = "Path of Building Community (PoE2), MIT licence: spec/System/TestAttacks_spec.lua, \"correctly calculates critical hit damage with static values\", at 868135ae"
+character = { class = "Ranger", ascendancy = "", level = 50 }
+tree = { nodes = [] }
+
+[config]
+custom_mods = """
++10% to critical hit chance
+"""
+input = {}
+
+[[items]]
+raw = """
+New Item
+Heavy Bow
+Quality: 0
+-100% increased critical hit chance
+-100% increased physical damage
+adds 1 to 1 physical damage to attacks
+nearby enemies have 100% less armour
+nearby enemies have 100% less evasion
+"""
+
+[[skills]]
+paste = "skillId:MeleeBowPlayer Bow Shot 1/0  1"
+main = true

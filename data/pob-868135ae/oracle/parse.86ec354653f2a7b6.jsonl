@@ -84,6 +84,7 @@
 {"line":"+10% to Lightning Resistance","mods":[{"flags":0,"keywordFlags":0,"name":"LightningResist","type":"BASE","value":10}]}
 {"line":"+10% to Lightning Resistance while you have a Totem","mods":[{"#1":{"type":"Condition","var":"HaveTotem"},"flags":0,"keywordFlags":0,"name":"LightningResist","type":"BASE","value":10}]}
 {"line":"+10% to Maximum Chaos Resistance","mods":[{"flags":0,"keywordFlags":0,"name":"ChaosResistMax","type":"BASE","value":10}]}
+{"line":"+10% to critical hit chance","mods":[{"flags":0,"keywordFlags":0,"name":"CritChance","type":"BASE","value":10}]}
 {"line":"+100 to Armour","mods":[{"flags":0,"keywordFlags":0,"name":"Armour","type":"BASE","value":100}]}
 {"line":"+100 to Evasion Rating","mods":[{"flags":0,"keywordFlags":0,"name":"Evasion","type":"BASE","value":100}]}
 {"line":"+100 to maximum Energy Shield","mods":[{"flags":0,"keywordFlags":0,"name":"EnergyShield","type":"BASE","value":100}]}
@@ -177,6 +178,7 @@
 {"line":"+40 to Spirit for each of your empty Charm slots","mods":[{"#1":{"stat":"EmptyCharms","type":"PerStat"},"flags":0,"keywordFlags":0,"name":"Spirit","type":"BASE","value":40}]}
 {"line":"+40 to maximum Energy Shield","mods":[{"flags":0,"keywordFlags":0,"name":"EnergyShield","type":"BASE","value":40}]}
 {"line":"+40 to maximum Mana","mods":[{"flags":0,"keywordFlags":0,"name":"Mana","type":"BASE","value":40}]}
+{"line":"+4000 to accuracy","mods":[{"flags":0,"keywordFlags":0,"name":"Accuracy","type":"BASE","value":4000}]}
 {"line":"+5 to Dexterity","mods":[{"flags":0,"keywordFlags":0,"name":"Dex","type":"BASE","value":5}]}
 {"line":"+5 to Dexterity and Intelligence","mods":[{"flags":0,"keywordFlags":0,"name":"Dex","type":"BASE","value":5},{"flags":0,"keywordFlags":0,"name":"Int","type":"BASE","value":5},{"flags":0,"keywordFlags":0,"name":"DexInt","type":"BASE","value":5}]}
 {"line":"+5 to Intelligence","mods":[{"flags":0,"keywordFlags":0,"name":"Int","type":"BASE","value":5}]}
@@ -199,6 +201,7 @@
 {"line":"+50 to Intelligence","mods":[{"flags":0,"keywordFlags":0,"name":"Int","type":"BASE","value":50}]}
 {"line":"+50 to Strength","mods":[{"flags":0,"keywordFlags":0,"name":"Str","type":"BASE","value":50}]}
 {"line":"+50 to maximum Life","mods":[{"flags":0,"keywordFlags":0,"name":"Life","type":"BASE","value":50}]}
+{"line":"+50% to critical hit chance","mods":[{"flags":0,"keywordFlags":0,"name":"CritChance","type":"BASE","value":50}]}
 {"line":"+500 to Armour while Frozen","mods":[{"#1":{"type":"Condition","var":"Frozen"},"flags":0,"keywordFlags":0,"name":"Armour","type":"BASE","value":500}]}
 {"line":"+6% of Armour also applies to Elemental Damage","mods":[{"flags":0,"keywordFlags":0,"name":"ArmourAppliesToFireDamageTaken","type":"BASE","value":6},{"flags":0,"keywordFlags":0,"name":"ArmourAppliesToColdDamageTaken","type":"BASE","value":6},{"flags":0,"keywordFlags":0,"name":"ArmourAppliesToLightningDamageTaken","type":"BASE","value":6}]}
 {"line":"+6% to Thorns Critical Hit Chance","mods":[{"flags":32,"keywordFlags":0,"name":"CritChance","type":"BASE","value":6}]}
@@ -3352,10 +3355,18 @@
 {"line":"additional Rune-only sockets:","mods":{"$t":"empty"}}
 {"extra":"apply to amount of Mana Recovered by Flasks ","line":"apply to amount of Mana Recovered by Flasks"}
 {"extra":"being Shapeshifted for at least 8 seconds ","line":"being Shapeshifted for at least 8 seconds"}
+{"line":"bifurcates critical hits","mods":[{"flags":0,"keywordFlags":0,"name":"BifurcateCrit","type":"FLAG","value":true}]}
+{"line":"inevitable critical hits","mods":[{"flags":0,"keywordFlags":0,"name":"InevitableCriticalHits","type":"FLAG","value":true}]}
+{"line":"nearby enemies have 100% less armour","mods":[{"flags":0,"keywordFlags":0,"name":"EnemyModifier","type":"LIST","value":{"mod":{"flags":0,"keywordFlags":0,"name":"Armour","type":"MORE","value":-100}}}]}
+{"line":"skills deal 99% increased damage per connected red support gem","mods":[{"flags":0,"keywordFlags":0,"name":"SkillDamageIncreasedPerRedSupport","type":"FLAG","value":99}]}
+{"line":"skills have 99% increased critical hit chance per connected blue support gem","mods":[{"flags":0,"keywordFlags":0,"name":"SkillCritChanceIncreasedPerBlueSupport","type":"FLAG","value":99}]}
+{"line":"skills have 99% increased skill speed per connected green support gem","mods":[{"flags":0,"keywordFlags":0,"name":"SkillSpeedIncreasedPerGreenSupport","type":"FLAG","value":99}]}
 {"extra":"stay within 1.5 metres for 0.5 seconds ","line":"stay within 1.5 metres for 0.5 seconds"}
 {"extra":"that much Life over 4 seconds ","line":"that much Life over 4 seconds"}
 {"extra":"that much Life over 4 seconds 30% less effects of Rage ","line":"that much Life over 4 seconds 30% less effects of Rage"}
 {"extra":"their Explicit Modifiers are transformed into more powerful related Modifiers ","line":"their Explicit Modifiers are transformed into more powerful related Modifiers"}
 {"extra":"their Explicit Modifiers are transformed into more powerful related Modifiers Ignore Attribute Requirements to equip Gloves ","line":"their Explicit Modifiers are transformed into more powerful related Modifiers Ignore Attribute Requirements to equip Gloves"}
 {"line":"warcries grant arcane surge to you and allies, with 10% increased effect per 5 power, up to 100%","mods":[{"#1":{"type":"Condition","var":"UsedWarcryRecently"},"flags":0,"keywordFlags":0,"name":"ExtraAura","type":"LIST","value":{"mod":{"flags":0,"keywordFlags":0,"name":"Condition:ArcaneSurge","type":"FLAG","value":true}}},{"#1":{"div":5,"globalLimit":100,"globalLimitKey":"Brinerot Flag","stat":"WarcryPower","type":"PerStat"},"#2":{"type":"Condition","var":"UsedWarcryRecently"},"flags":0,"keywordFlags":0,"name":"ArcaneSurgeEffect","type":"INC","value":10}]}
+{"line":"your critical damage bonus is 1000000%","mods":[{"flags":0,"keywordFlags":0,"name":"CritMultiplier","type":"OVERRIDE","value":1000000}]}
+{"line":"your hits can't be evaded","mods":[{"flags":0,"keywordFlags":0,"name":"CannotBeEvaded","type":"FLAG","value":true}]}
 {"extra":"your maximum number of Power Charges ","line":"your maximum number of Power Charges"}

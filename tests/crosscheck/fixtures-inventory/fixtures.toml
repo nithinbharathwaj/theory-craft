@@ -377,7 +377,37 @@ level = "L4"
 status = "active"
 
 [[fixture]]
+id = "port-attacks-crit-damage-ranger-l50"
+level = "L4"
+status = "active"
+
+[[fixture]]
+id = "port-attacks-crit-damage-static-ranger-l50"
+level = "L4"
+status = "active"
+
+[[fixture]]
 id = "port-attacks-drillneck-pierce-ranger-l50"
+level = "L4"
+status = "active"
+
+[[fixture]]
+id = "port-attacks-dual-wield-alternating-warrior-l50"
+level = "L4"
+status = "active"
+
+[[fixture]]
+id = "port-attacks-dual-wield-double-warrior-l50"
+level = "L4"
+status = "active"
+
+[[fixture]]
+id = "port-attacks-garukhan-bifurcated-monk-l50"
+level = "L4"
+status = "active"
+
+[[fixture]]
+id = "port-attacks-garukhan-normal-monk-l50"
 level = "L4"
 status = "active"
 
@@ -388,6 +418,36 @@ status = "active"
 
 [[fixture]]
 id = "port-attacks-heavy-bow-crit-damage-ranger-l50"
+level = "L4"
+status = "active"
+
+[[fixture]]
+id = "port-attacks-inevitable-crit-bifurcated-ranger-l50"
+level = "L4"
+status = "active"
+
+[[fixture]]
+id = "port-attacks-inevitable-crit-ranger-l50"
+level = "L4"
+status = "active"
+
+[[fixture]]
+id = "port-attacks-inevitable-crit-zero-chance-ranger-l50"
+level = "L4"
+status = "active"
+
+[[fixture]]
+id = "port-attacks-integrated-efficiency-crit-chance-mercenary-l50"
+level = "L4"
+status = "active"
+
+[[fixture]]
+id = "port-attacks-integrated-efficiency-damage-mercenary-l50"
+level = "L4"
+status = "active"
+
+[[fixture]]
+id = "port-attacks-integrated-efficiency-speed-mercenary-l50"
 level = "L4"
 status = "active"
 

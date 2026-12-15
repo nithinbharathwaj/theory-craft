@@ -1299,6 +1299,8 @@ pub enum HandStat {
     PreEffectiveCritMultiplier,
     /// PoB's `PreBifurcateCritChance`, in family `HandOffence`.
     PreBifurcateCritChance,
+    /// PoB's `CritBifurcates`, in family `HandOffence`.
+    CritBifurcates,
     /// PoB's `DoubleDamageChance`, in family `HandOffence`.
     DoubleDamageChance,
     /// PoB's `DoubleDamageChanceOnCrit`, in family `HandOffence`.
@@ -1393,7 +1395,7 @@ pub enum HandStat {
 
 impl HandStat {
     /// Every stat, in declaration order.
-    pub const ALL: [Self; 239] = [
+    pub const ALL: [Self; 240] = [
         Self::PhysicalCritAverage,
         Self::LightningCritAverage,
         Self::ColdCritAverage,
@@ -1588,6 +1590,7 @@ impl HandStat {
         Self::PreEffectiveCritChance,
         Self::PreEffectiveCritMultiplier,
         Self::PreBifurcateCritChance,
+        Self::CritBifurcates,
         Self::DoubleDamageChance,
         Self::DoubleDamageChanceOnCrit,
         Self::DoubleDamageEffect,
@@ -1833,6 +1836,7 @@ impl HandStat {
             Self::PreEffectiveCritChance => "PreEffectiveCritChance",
             Self::PreEffectiveCritMultiplier => "PreEffectiveCritMultiplier",
             Self::PreBifurcateCritChance => "PreBifurcateCritChance",
+            Self::CritBifurcates => "CritBifurcates",
             Self::DoubleDamageChance => "DoubleDamageChance",
             Self::DoubleDamageChanceOnCrit => "DoubleDamageChanceOnCrit",
             Self::DoubleDamageEffect => "DoubleDamageEffect",
@@ -2079,6 +2083,7 @@ impl HandStat {
             Self::PreEffectiveCritChance => OutFamily::HandOffence,
             Self::PreEffectiveCritMultiplier => OutFamily::HandOffence,
             Self::PreBifurcateCritChance => OutFamily::HandOffence,
+            Self::CritBifurcates => OutFamily::HandOffence,
             Self::DoubleDamageChance => OutFamily::HandOffence,
             Self::DoubleDamageChanceOnCrit => OutFamily::HandOffence,
             Self::DoubleDamageEffect => OutFamily::HandOffence,
@@ -2325,6 +2330,7 @@ impl HandStat {
             Self::PreEffectiveCritChance => ValueKind::Number,
             Self::PreEffectiveCritMultiplier => ValueKind::Number,
             Self::PreBifurcateCritChance => ValueKind::Number,
+            Self::CritBifurcates => ValueKind::Number,
             Self::DoubleDamageChance => ValueKind::Number,
             Self::DoubleDamageChanceOnCrit => ValueKind::Number,
             Self::DoubleDamageEffect => ValueKind::Number,
@@ -2384,7 +2390,7 @@ impl HandStat {
 }
 
 /// Every `HandStat` by its PoB output key, in byte order.
-const HAND_STAT_BY_NAME: [(&str, HandStat); 239] = [
+const HAND_STAT_BY_NAME: [(&str, HandStat); 240] = [
     ("Accuracy", HandStat::Accuracy),
     ("AccuracyHitChance", HandStat::AccuracyHitChance),
     ("AncestralCallDamageEffect", HandStat::AncestralCallDamageEffect),
@@ -2436,6 +2442,7 @@ const HAND_STAT_BY_NAME: [(&str, HandStat); 239] = [
     ("ColdStoredHitMin", HandStat::ColdStoredHitMin),
     ("ColdSummedMaxBase", HandStat::ColdSummedMaxBase),
     ("ColdSummedMinBase", HandStat::ColdSummedMinBase),
+    ("CritBifurcates", HandStat::CritBifurcates),
     ("CritChance", HandStat::CritChance),
     ("CritEffect", HandStat::CritEffect),
     ("CritMultiplier", HandStat::CritMultiplier),
