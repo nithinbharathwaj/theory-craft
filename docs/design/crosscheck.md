@@ -1473,7 +1473,8 @@ building the records (`{"line","mods","extra"}`, by line). A line whose mods the
 cannot hold fails the run. Mods with an empty first tag slot are held (design note 0001 §3). The
 run prints one line per source (records, exact records, the share
 of `parsed` fields and of all fields matched, the most missed fields and the first records that
-missed), then the shares of item, line and all fields. A record with `parsed` null matches when
+missed), then the shares of item, line and all fields, and the number of records per source
+whose parse reported a diagnostic. A record with `parsed` null matches when
 `tc_item::parse` rejects the text too. `armourData` and `weaponData` count as item fields, each
 compared whole. Line fields are compared by position, `mods` without the
 sources PoB's `BuildModList` sets (and without function keys, which name a path in the record);

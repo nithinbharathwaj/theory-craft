@@ -70,6 +70,8 @@ pub struct Score {
     pub misses: BTreeMap<String, usize>,
     /// The first records that did not match exactly, each with its first mismatched field.
     pub examples: Vec<String>,
+    /// Records whose parse reported a choice PoB may have made differently.
+    pub diagnosed: usize,
 }
 
 impl Score {
@@ -282,6 +284,10 @@ pub fn score(text: &str, data: &ItemData<'_>, mods: &dyn ModSource) -> Result<Sc
         score.records += 1;
         let budget = &mut RequestBudget::default();
         let ours = tc_item::parse(&record.raw, data, mods, &Limits::default(), budget).ok();
+        score.diagnosed += usize::from(
+            ours.as_ref()
+                .is_some_and(|item| !item.diagnostics.is_empty()),
+        );
         let first_miss = compare(&record, ours.as_ref(), score);
         match first_miss {
             None => score.exact += 1,
@@ -609,6 +615,17 @@ pub fn report(scores: &Scores) -> String {
         lines.fields,
         ratio(scores) * 100.0
     ));
+    let diagnosed: Vec<String> = scores
+        .iter()
+        .filter(|(_, score)| score.diagnosed > 0)
+        .map(|(source, score)| format!("{source}={}", score.diagnosed))
+        .collect();
+    let diagnosed = if diagnosed.is_empty() {
+        "none".to_owned()
+    } else {
+        diagnosed.join(" ")
+    };
+    out.push_str(&format!("records with diagnostics: {diagnosed}\n"));
     out
 }
 

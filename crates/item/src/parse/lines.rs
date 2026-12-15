@@ -11,7 +11,7 @@ use super::{Mode, Reader, Stage};
 use crate::ItemError;
 use crate::affixes;
 use crate::catalog::{without_parenthesis, without_suffix};
-use crate::model::{Affix, LineFlag, LineSelection, ModLine, Rarity, Section};
+use crate::model::{Affix, ItemDiagnostic, LineFlag, LineSelection, ModLine, Rarity, Section};
 use crate::modline::{self, Marked};
 use crate::range::Scalars;
 use crate::text;
@@ -141,6 +141,12 @@ impl<'k, 'c> Reader<'k, 'c> {
         let Some(resolved) = affixes::resolve(text, &candidates) else {
             return Ok(None);
         };
+        if !resolved.tied.is_empty() {
+            self.diagnostics.push(ItemDiagnostic::AffixTie {
+                affix: resolved.candidate.item_mod.affix.clone(),
+                ids: resolved.tied.iter().map(|&id| Box::from(id)).collect(),
+            });
+        }
         let affix = Affix {
             mod_id: resolved.candidate.item_mod.id.clone(),
             range: Some(resolved.range),

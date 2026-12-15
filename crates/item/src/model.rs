@@ -204,6 +204,20 @@ pub enum AffixRange {
     PerRoll(Vec<f64>),
 }
 
+/// A choice PoB makes in a way this crate cannot reproduce, and so may make differently.
+#[derive(Clone, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum ItemDiagnostic {
+    /// Several of the mods an affix header or a crafted affix names fit equally well. PoB takes
+    /// the first in its table's hash order; this crate takes the first by id.
+    AffixTie {
+        /// The affix name.
+        affix: Box<str>,
+        /// The ids of the tied mods, the one taken first.
+        ids: Vec<Box<str>>,
+    },
+}
+
 /// A crafted affix: a `Prefix:` or `Suffix:` line naming an item mod.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Affix {
@@ -426,4 +440,6 @@ pub struct Item {
     pub weapon: Option<WeaponData>,
     /// The armour's defences, for an armour base that is no weapon.
     pub armour: Option<ArmourData>,
+    /// The choices PoB may have made differently, in text order.
+    pub diagnostics: Vec<ItemDiagnostic>,
 }

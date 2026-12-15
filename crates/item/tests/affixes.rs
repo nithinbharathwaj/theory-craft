@@ -9,8 +9,8 @@ use tc_core::model::{KeywordFlags, ModFlags, ModKind, ModName, ModValue, Modifie
 use tc_core::{ModSource, ParseResult, RequestBudget};
 use tc_data::{ItemBase, ItemMod, ModScalability};
 use tc_item::{
-    Affix, AffixCatalog, AffixRange, BaseCatalog, HighPrecision, Item, ItemData, Limits, LineFlag,
-    StatOrder,
+    Affix, AffixCatalog, AffixRange, BaseCatalog, HighPrecision, Item, ItemData, ItemDiagnostic,
+    Limits, LineFlag, StatOrder,
 };
 
 const BASES: &str = r#"[
@@ -119,6 +119,7 @@ fn a_header_naming_several_affixes_takes_the_one_whose_line_matches() {
     );
     let ids: Vec<&str> = item.prefixes.iter().map(|a| &*a.mod_id).collect();
     assert_eq!(ids, ["Life2", "AddedCold", "None"]);
+    assert_eq!(item.diagnostics, []);
     assert_eq!(
         item.prefixes[1].range,
         Some(AffixRange::PerRoll(vec![1.0, 0.5]))
@@ -172,6 +173,25 @@ fn a_crafted_affix_id_resolves_by_affix_name_or_becomes_none() {
     );
     let ids: Vec<&str> = item.prefixes.iter().map(|a| &*a.mod_id).collect();
     assert_eq!(ids, ["Life1", "None", "None"]);
+    assert_eq!(item.diagnostics, [hale_tie()]);
     assert_eq!(item.prefixes[0].range, Some(AffixRange::All(0.3)));
     assert_eq!(&*item.suffixes[0].mod_id, "Dexterity2");
+}
+
+fn hale_tie() -> ItemDiagnostic {
+    ItemDiagnostic::AffixTie {
+        affix: "Hale".into(),
+        ids: vec!["Life1".into(), "Life2".into()],
+    }
+}
+
+#[test]
+fn affixes_that_fit_a_line_equally_well_take_the_first_and_report_the_tie() {
+    let item = parse(
+        "",
+        "{ Prefix Modifier \"Hale\" }\n+30(30-31) to maximum Life\n\
+         { Suffix Modifier \"of the Lynx\" }\n+5(4-6) to Dexterity",
+    );
+    assert_eq!(&*item.prefixes[0].mod_id, "Life1");
+    assert_eq!(item.diagnostics, [hale_tie()]);
 }

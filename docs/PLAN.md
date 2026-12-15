@@ -1019,7 +1019,9 @@ are at the pin and are informative; the authority is `meta/parser_sections.toml`
 
 - **Line order**, **combined lines** and **range of unparsed lines**: done in M2-29.
 - **Affix lookup of advanced copy headers**: done in M2-29, with crafted affix ids resolved by
-  affix name.
+  affix name. When several affixes fit a line equally well, or share a crafted affix's name, PoB
+  takes the first in its hash order, which cannot be reproduced. `tc-item` takes the first by id
+  and reports `ItemDiagnostic::AffixTie`. No L3 record has one.
 - **Gapped tags** (Doomfletch's "gain … as extra damage of each element", slot 1 empty): done in
   M2-29. The unique records all match (design note 0001 §3).
 - **Rune inference.** PoB names the runes of pasted `(rune)` lines and counts the affix capacity

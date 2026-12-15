@@ -42,6 +42,9 @@ pub(crate) struct Resolved<'a> {
     pub range: AffixRange,
     /// The stat order of the affix's first line.
     pub order: Option<f64>,
+    /// The ids of the candidates that fit the line as well as the one taken, that one first,
+    /// when there are several: PoB takes the first in its hash order.
+    pub tied: Vec<&'a str>,
 }
 
 impl<'a> AffixCatalog<'a> {
@@ -126,6 +129,20 @@ impl<'a> AffixCatalog<'a> {
         let by_affix = set.by_affix.get(id)?.first()?;
         Some(&by_affix.id)
     }
+
+    /// The ids of `base`'s mods named `id`, when `base` does not roll `id` itself and several
+    /// are: [`Self::resolve_id`] takes the first, where PoB takes the first in its hash order.
+    pub(crate) fn tied_names(&self, base: &ItemBase, id: &str) -> Vec<&'a str> {
+        let Some(set) = self.of(base) else {
+            return Vec::new();
+        };
+        match set.by_affix.get(id) {
+            Some(named) if named.len() > 1 && !set.by_id.contains_key(id) => {
+                named.iter().map(|item_mod| &*item_mod.id).collect()
+            }
+            _ => Vec::new(),
+        }
+    }
 }
 
 /// PoB's `GetModSpawnWeight`: the weight of the first of the mod's tags the base has, else 0.
@@ -137,25 +154,35 @@ fn spawn_weight(item_mod: &ItemMod, base: &ItemBase) -> f64 {
         .map_or(0.0, |&(_, weight)| weight)
 }
 
-/// Resolves the line after an affix header against the header's `candidates`: the one with a
-/// line equal to it, its values or its rolls' values dropped, else the first with a line equal
-/// to it with numbers as `#`, else the first. The line's rolls become their values.
+/// Resolves the line after an affix header against the header's `candidates`: those with a
+/// line equal to it, its values or its rolls' values dropped, else those with a line equal to it
+/// with numbers as `#`, else all; the first of them is taken. The line's rolls become their
+/// values.
 pub(crate) fn resolve<'a>(line: &str, candidates: &[Candidate<'a>]) -> Option<Resolved<'a>> {
-    let first = *candidates.first()?;
-    let candidate = if candidates.len() > 1 {
-        let ranged = modline::drop_values_before_ranges(line);
-        let stripped = hash_numbers(&ranged);
-        let lines = || {
-            candidates
-                .iter()
-                .flat_map(|c| c.item_mod.lines.iter().map(move |l| (*c, &**l)))
-        };
-        lines()
-            .find(|&(_, l)| l == line || l == ranged)
-            .or_else(|| lines().find(|&(_, l)| hash_numbers(l) == stripped))
-            .map_or(first, |(c, _)| c)
+    let ranged = modline::drop_values_before_ranges(line);
+    let stripped = hash_numbers(&ranged);
+    let fitting = |fits: &dyn Fn(&str) -> bool| -> Vec<Candidate<'a>> {
+        candidates
+            .iter()
+            .filter(|c| c.item_mod.lines.iter().any(|l| fits(l)))
+            .copied()
+            .collect()
+    };
+    let mut best = Vec::new();
+    if candidates.len() > 1 {
+        best = fitting(&|l| l == line || l == ranged);
+        if best.is_empty() {
+            best = fitting(&|l| hash_numbers(l) == stripped);
+        }
+    }
+    if best.is_empty() {
+        best = candidates.to_vec();
+    }
+    let candidate = *best.first()?;
+    let tied = if best.len() > 1 {
+        best.iter().map(|c| &*c.item_mod.id).collect()
     } else {
-        first
+        Vec::new()
     };
     let rolls = modline::roll_spans(line);
     let range = if rolls.len() > 1 {
@@ -175,6 +202,7 @@ pub(crate) fn resolve<'a>(line: &str, candidates: &[Candidate<'a>]) -> Option<Re
         candidate,
         range,
         order: candidate.item_mod.stat_order.first().copied(),
+        tied,
     })
 }
 
