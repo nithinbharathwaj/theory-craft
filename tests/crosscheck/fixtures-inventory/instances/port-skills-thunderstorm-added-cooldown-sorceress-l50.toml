@@ -1,0 +1,16 @@
+# One main pass: the player's calls with the defence estimations, then perform's player and
+# enemy outputs.
+schema = "instances.v1"
+fixture = "port-skills-thunderstorm-added-cooldown-sorceress-l50"
+keys = [
+  "defence.entry|player|ThunderstormPlayer|-|main|1",
+  "defence.exit|player|ThunderstormPlayer|-|main|1",
+  "buildDefenceEstimations.entry|player|ThunderstormPlayer|-|main|1",
+  "buildDefenceEstimations.exit|player|ThunderstormPlayer|-|main|1",
+  "triggers.entry|player|ThunderstormPlayer|-|main|1",
+  "triggers.exit|player|ThunderstormPlayer|-|main|1",
+  "offence.entry|player|ThunderstormPlayer|-|main|1",
+  "offence.exit|player|ThunderstormPlayer|-|main|1",
+  "perform.exit|player|ThunderstormPlayer|-|main|1",
+  "perform.exit|enemy|ThunderstormPlayer|-|main|1",
+]

@@ -499,7 +499,9 @@ skill_id = "FireballPlayer"
   ```
 
   `status` is `active` or `retired`, and a retired fixture needs a `reason`. Unknown fields and
-  duplicate ids are errors.
+  duplicate ids are errors. `trace_state = true` opts a fixture into state capture: its trace
+  captures the state its injection points list (§7.4), and is `trace.v2`. Every other fixture's
+  trace captures output only and stays `trace.v1` (§7.1).
 
 ## 5. Build golden files
 
@@ -628,8 +630,10 @@ Defined in §7.
      `golden-build.v1` and `mods.json` against `golden-mods.v1`, both in their exact canonical bytes
      (§5.1, §5.2); in both, `input` must name the fixture with the sha256 of its canonical form
      (§4.1), and `pob` must equal the pin; `build.xml` must start with PoB's XML header. The
-     fixture's `trace.json` must validate against `trace.v1` and name the same input; its
-     `capture_points` must be the sha256 of the capture points the host would stage now, and each
+     fixture's `trace.json` must validate against the trace schema it names (`trace.v1`, or
+     `trace.v2` for a fixture opted into state capture) and name the same input; its
+     `capture_points` must be the sha256 of the capture points the host would stage now for that
+     fixture (§7.1), and each
      capture must be at a point they declare, so a trace cached before a capture-point change is
      refused; and the traced `golden.json` beside it must equal the `golden.json` being installed
      byte for byte. Otherwise the trace, and with it the whole install, is refused (§7.2);
@@ -791,7 +795,9 @@ does, then recalculates it once more under the trace: `wipeGlobalCache()` and on
   snapshotted. `scripts.toml` lists the file as a `meta` input of the `trace` script, so the host
   validates it and stages it as `/in/meta/capture_points.json` (§2); the trace has no built-in
   points. The schema requires at least one point, and the trace also fails if the staged file
-  lists none. It records the sha256 of the staged bytes as
+  lists none. For a fixture the inventory does not opt into state capture (§4.1), the host
+  stages every point with `state = ["output"]`, so its trace is `trace.v1` and its staged bytes
+  do not change when a point gains state. It records the sha256 of the staged bytes as
   `capture_points` in `trace.json`. `trace.new` refuses a point that is neither a `call` nor a
   `line` point, names a function the trace does not wrap, has no `entry` or `exit`, captures
   state other than `output`, or repeats an id. There are two kinds:
@@ -853,9 +859,13 @@ state = ["output", "modDB", "conditions", "multipliers", "skill"]
     of `calcs.buildOutput` after `calcs.perform` returns).
   - The committed points are `initEnv.exit`, `perform.exit` and the entry and exit of `defence`,
     `buildDefenceEstimations`, `triggers` and `offence`.
-  - Under trace.v1, `initEnv.exit` yields **no instance**: `initEnv` has no actor, and no actor's
-    output exists before `calcs.perform` creates it. The point is kept for the state captures of
-    trace v2 (§7.4). The entry of `perform` would yield none either, and is not listed.
+  - Under trace.v1, `initEnv.exit` yields no instance on a fresh env: `initEnv` has no actor,
+    and no actor's output exists before `calcs.perform` creates it. Between Full DPS rounds in
+    one weapon set, PoB rebuilds the env in place (`Modules/Calcs.lua:414-422`), so that
+    `initEnv.exit` captures the player and enemy outputs the previous round left, with pass
+    `fulldps` and no skill (the `pass-fulldps-` and `pass-minion-fulldps-` fixtures). The point
+    is kept for the state captures of trace v2 (§7.4). The entry of `perform` would yield none,
+    and is not listed.
 - **Validity.** A trace run's final outputs must equal the untraced `golden.json` byte for byte.
   The `trace` script fails unless the traced `golden.json` equals the one built before the trace
   in the same process, and it emits the traced one, which the Docker tests compare with the
@@ -1077,7 +1087,9 @@ The first row shows the form a trace v2 state capture allows; the committed v1 m
 
 - At **injection points**, the capture points whose `state` lists more than `output` (call or
   line points), `trace.v2` also captures the **state** the following block reads, per instance
-  (schema `trace.v2`; encoding and object pool in design note 0011):
+  (schema `trace.v2`; encoding and object pool in design note 0011), on the fixtures opted into
+  state capture (§4.1). The committed injection point is `offence.entry`, with every kind. The
+  state is:
   - modDB layers, with parent links and insertion order;
   - conditions, multipliers and stats;
   - for the instance's skill: flags, cfg, data, skill-modList layers and weapon data per hand;
