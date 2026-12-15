@@ -570,7 +570,7 @@ mod tests {
             let files = BTreeMap::from([
                 (
                     FileName::Constants,
-                    r##"{"a":1,"unarmedWeaponData":{"#6":{"AttackRate":1.65,"CritChance":5,"PhysicalMax":8,"PhysicalMin":2,"type":"None"}},"weaponTypeInfo":{"None":{"flag":"Unarmed","melee":true,"oneHand":true}}}"##,
+                    r##"{"a":1,"unarmedWeaponData":{"#6":{"AttackRate":1.6499999999999999,"CritChance":5,"PhysicalMax":8,"PhysicalMin":2,"type":"None"}},"weaponTypeInfo":{"None":{"flag":"Unarmed","melee":true,"oneHand":true}}}"##,
                 ),
                 (FileName::Enums, r#"{"ModFlag":{"Attack":1}}"#),
                 (FileName::Classes, CLASSES),
