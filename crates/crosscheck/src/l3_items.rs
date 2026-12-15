@@ -1,0 +1,702 @@
+//! Eval kind `l3-items` (docs/design/crosscheck.md §8.3): reads every L3 item's text with
+//! `tc-item` and compares the fields PoB parsed from it, field by field: the item's `parsed`
+//! fields and, for each mod line the item's selections include, its text, section, range,
+//! flags, tags and selection lists. Mods are not compared here.
+//!
+//! The corpus (`.cache/harness/gen_l3/items.jsonl`) is not committed:
+//! `cargo xtask harness run gen_l3 L4 L3/paste.jsonl` generates it. [`check`] holds the scores to
+//! the committed [`Baseline`]: every item field at 100% unless the baseline lists its misses, and
+//! the line fields' share of matches never below the baseline's.
+
+use std::collections::BTreeMap;
+use std::fs;
+use std::path::Path;
+
+use serde::Deserialize;
+use serde_json::{Map, Value, json};
+use tc_core::RequestBudget;
+use tc_item::{AffixRange, BaseCatalog, IdSet, Item, Limits, ModLine, Section};
+
+use crate::Error;
+
+const CORPUS: &str = ".cache/harness/gen_l3/items.jsonl";
+
+/// The line fields compared, as the corpus names them.
+const LINE_FIELDS: [&str; 9] = [
+    "bases", "flags", "groups", "line", "range", "section", "tags", "variants", "versions",
+];
+
+/// One corpus record: the fields read here.
+#[derive(Debug, Deserialize)]
+struct Record {
+    id: String,
+    raw: String,
+    parsed: Option<Map<String, Value>>,
+    lines: Vec<Map<String, Value>>,
+}
+
+/// How one source of records scored.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Score {
+    /// Records from the source.
+    pub records: usize,
+    /// Records whose every field matched.
+    pub exact: usize,
+    /// Fields compared.
+    pub fields: usize,
+    /// Fields that matched.
+    pub matched: usize,
+    /// Of [`Self::fields`], the item fields, outside its lines.
+    pub item_fields: usize,
+    /// Of [`Self::matched`], the item fields.
+    pub item_matched: usize,
+    /// Mismatched fields by name, `lines/<field>` for a line's.
+    pub misses: BTreeMap<String, usize>,
+    /// The first records that did not match exactly, each with its first mismatched field.
+    pub examples: Vec<String>,
+}
+
+impl Score {
+    /// The share of fields that matched, from 0 to 1; 1 when none were compared.
+    #[must_use]
+    pub fn ratio(&self) -> f64 {
+        share(self.matched, self.fields)
+    }
+}
+
+/// `part` of `whole`, from 0 to 1; 1 when `whole` is 0.
+fn share(part: usize, whole: usize) -> f64 {
+    let count = |n: usize| u32::try_from(n).map_or(f64::from(u32::MAX), f64::from);
+    if whole == 0 {
+        1.0
+    } else {
+        count(part) / count(whole)
+    }
+}
+
+/// The scores keyed by source: `unique`, `rare`, `fixture` or `paste`.
+pub type Scores = BTreeMap<String, Score>;
+
+/// Where the committed baseline lives, relative to the repository root.
+pub const BASELINE: &str = "tests/crosscheck/acceptance/l3-items.toml";
+
+/// The ratchet the scores are held to.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Baseline {
+    /// Line fields: how many matched, of how many compared.
+    pub lines: Tally,
+    /// Item fields known to miss, as `<source>/<field>`, with how many records may miss each.
+    #[serde(default)]
+    pub item_misses: BTreeMap<String, usize>,
+    /// The records of each source: the corpus may not lose any.
+    #[serde(default)]
+    pub records: BTreeMap<String, usize>,
+}
+
+/// A count of matched fields of those compared.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Tally {
+    /// Fields that matched.
+    pub matched: usize,
+    /// Fields compared.
+    pub fields: usize,
+}
+
+impl Baseline {
+    /// Reads the baseline TOML `text`.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Invalid`] when `text` is not a baseline.
+    pub fn parse(text: &str) -> Result<Self, Error> {
+        toml::from_str(text).map_err(|_| Error::invalid("l3-items baseline", text))
+    }
+}
+
+/// The line fields of every source: how many matched, of how many compared.
+#[must_use]
+pub fn line_tally(scores: &Scores) -> Tally {
+    scores.values().fold(Tally::default(), |tally, s| Tally {
+        matched: tally.matched + s.matched - s.item_matched,
+        fields: tally.fields + s.fields - s.item_fields,
+    })
+}
+
+/// Where `scores` fall short of `baseline`, and `baseline` of `base`, the baseline the change
+/// started from: an item field that misses more records than listed (none when unlisted), a
+/// share of matched line fields below the one listed, or fewer records of a source than listed.
+/// `base` is `None` when the change adds the baseline.
+#[must_use]
+pub fn check(scores: &Scores, baseline: &Baseline, base: Option<&Baseline>) -> Vec<String> {
+    let mut failures = Vec::new();
+    for (source, score) in scores {
+        for (field, &missed) in &score.misses {
+            if field.starts_with("lines/") {
+                continue;
+            }
+            let key = format!("{source}/{field}");
+            let allowed = baseline.item_misses.get(&key).copied().unwrap_or(0);
+            if missed > allowed {
+                failures.push(format!(
+                    "item field {key}: {missed} records miss, {allowed} allowed"
+                ));
+            }
+        }
+    }
+    for (source, &listed) in &baseline.records {
+        let records = scores.get(source).map_or(0, |score| score.records);
+        if records < listed {
+            failures.push(format!(
+                "source {source}: {records} records, {listed} in the baseline"
+            ));
+        }
+    }
+    if share_dropped(line_tally(scores), baseline.lines) {
+        let (now, was) = (line_tally(scores), baseline.lines);
+        failures.push(format!(
+            "line fields: {} of {} matched, under the baseline's {} of {}",
+            now.matched, now.fields, was.matched, was.fields
+        ));
+    }
+    if let Some(base) = base {
+        failures.extend(loosened(baseline, base));
+    }
+    failures
+}
+
+/// Where `baseline` allows more than `base` did: a listed item miss that grew or is new, a
+/// lower share of matched line fields, or fewer records of a source.
+fn loosened(baseline: &Baseline, base: &Baseline) -> Vec<String> {
+    let mut failures = Vec::new();
+    for (key, &allowed) in &baseline.item_misses {
+        let before = base.item_misses.get(key).copied().unwrap_or(0);
+        if allowed > before {
+            failures.push(format!(
+                "baseline item_misses {key}: {allowed} allowed, {before} at the base"
+            ));
+        }
+    }
+    if share_dropped(baseline.lines, base.lines) {
+        let (now, was) = (baseline.lines, base.lines);
+        failures.push(format!(
+            "baseline lines: {} of {}, under the base's {} of {}",
+            now.matched, now.fields, was.matched, was.fields
+        ));
+    }
+    for (source, &before) in &base.records {
+        let records = baseline.records.get(source).copied().unwrap_or(0);
+        if records < before {
+            failures.push(format!(
+                "baseline records {source}: {records}, {before} at the base"
+            ));
+        }
+    }
+    failures
+}
+
+/// Whether `now`'s share of matches is below `was`'s.
+fn share_dropped(now: Tally, was: Tally) -> bool {
+    let widen = |n: usize| u128::try_from(n).unwrap_or(u128::MAX);
+    widen(now.matched) * widen(was.fields) < widen(was.matched) * widen(now.fields)
+}
+
+/// At most this many example records per source.
+const EXAMPLES: usize = 5;
+
+/// Scores the corpus under the repository `root` against the bases of `bases`.
+///
+/// # Errors
+///
+/// [`Error::Io`] when the corpus cannot be read and [`Error::Invalid`] for a malformed record.
+pub fn score_repo(root: &Path, bases: &BaseCatalog<'_>) -> Result<Scores, Error> {
+    let path = root.join(CORPUS);
+    let text = fs::read_to_string(&path)
+        .map_err(|e| Error::io(format!("reading {}", path.display()), e))?;
+    score(&text, bases)
+}
+
+/// Scores the JSON-lines corpus `text`.
+///
+/// # Errors
+///
+/// [`Error::Invalid`] for a malformed record.
+pub fn score(text: &str, bases: &BaseCatalog<'_>) -> Result<Scores, Error> {
+    let mut scores = Scores::new();
+    for line in text.lines() {
+        let record: Record =
+            serde_json::from_str(line).map_err(|_| Error::invalid("l3-items record", line))?;
+        let source = record.id.split(':').next().unwrap_or_default().to_owned();
+        let score = scores.entry(source).or_default();
+        score.records += 1;
+        let budget = &mut RequestBudget::default();
+        let ours = tc_item::parse(&record.raw, bases, &Limits::default(), budget).ok();
+        let first_miss = compare(&record, ours.as_ref(), score);
+        match first_miss {
+            None => score.exact += 1,
+            Some(field) if score.examples.len() < EXAMPLES => {
+                score.examples.push(format!("{} ({field})", record.id));
+            }
+            Some(_) => {}
+        }
+    }
+    Ok(scores)
+}
+
+/// Compares one record, adding to `score`; the first mismatched field, if any.
+fn compare(record: &Record, ours: Option<&Item>, score: &mut Score) -> Option<String> {
+    let mut first = None;
+    let mut tally = |name: String, hit: bool, score: &mut Score| {
+        score.fields += 1;
+        if hit {
+            score.matched += 1;
+        } else {
+            *score.misses.entry(name.clone()).or_default() += 1;
+            first.get_or_insert(name);
+        }
+    };
+    let Some(want_parsed) = &record.parsed else {
+        let hit = ours.is_none();
+        score.item_fields += 1;
+        score.item_matched += usize::from(hit);
+        tally("base".to_owned(), hit, score);
+        return first;
+    };
+    let parsed = ours.map(parsed_fields).unwrap_or_default();
+    for (name, want) in want_parsed {
+        let hit = parsed.get(name).is_some_and(|got| same(got, want));
+        score.item_fields += 1;
+        score.item_matched += usize::from(hit);
+        tally(name.clone(), hit, score);
+    }
+    let lines: Vec<Map<String, Value>> = ours
+        .map(|item| {
+            item.lines
+                .iter()
+                .filter(|l| l.active)
+                .map(line_fields)
+                .collect()
+        })
+        .unwrap_or_default();
+    for at in 0..record.lines.len().max(lines.len()) {
+        for field in LINE_FIELDS {
+            let want = record.lines.get(at).and_then(|line| line.get(field));
+            let got = lines.get(at).and_then(|line| line.get(field));
+            let hit = want.zip(got).is_some_and(|(want, got)| same(got, want));
+            tally(format!("lines/{field}"), hit, score);
+        }
+    }
+    first
+}
+
+/// JSON equality with numbers compared by value, so `20` equals `20.0`.
+fn same(a: &Value, b: &Value) -> bool {
+    match (a, b) {
+        (Value::Number(a), Value::Number(b)) => a.as_f64() == b.as_f64(),
+        (Value::Array(a), Value::Array(b)) => {
+            a.len() == b.len() && a.iter().zip(b).all(|(a, b)| same(a, b))
+        }
+        (Value::Object(a), Value::Object(b)) => {
+            a.len() == b.len() && a.iter().all(|(k, v)| b.get(k).is_some_and(|w| same(v, w)))
+        }
+        _ => a == b,
+    }
+}
+
+fn number(n: Option<f64>) -> Value {
+    n.map_or(Value::Null, |n| json!(n))
+}
+
+fn ids(set: Option<&IdSet>) -> Value {
+    set.map_or(Value::Null, |set| json!(set))
+}
+
+fn names(list: &[Box<str>]) -> Value {
+    if list.is_empty() {
+        Value::Null
+    } else {
+        json!(list)
+    }
+}
+
+/// Our item in the shape of a record's `parsed`.
+fn parsed_fields(item: &Item) -> Map<String, Value> {
+    let v = &item.variants;
+    let affixes = |list: &[tc_item::Affix]| {
+        let affixes = list.iter().map(|a| {
+            let range = match &a.range {
+                None => Value::Null,
+                Some(AffixRange::All(r)) => json!(r),
+                Some(AffixRange::PerRoll(rolls)) => json!(rolls),
+            };
+            json!({"fractured": a.fractured, "modId": &*a.mod_id, "range": range})
+        });
+        Value::Array(affixes.collect())
+    };
+    let s = &item.state;
+    let mut fields = json!({
+        "base": &*item.base, "baseList": names(&v.bases), "baseName": &*item.base_name,
+        "classRestriction": item.class_restriction.as_deref(), "corrupted": s.corrupted,
+        "crafted": s.crafted, "desecrated": s.desecrated, "doubleCorrupted": s.double_corrupted,
+        "fractured": s.fractured, "itemLevel": number(item.item_level),
+        "itemSocketCount": item.sockets, "jewelRadiusLabel": item.jewel_radius_label.as_deref(),
+        "jewelSocketCount": item.jewel_sockets, "league": item.league.as_deref(),
+        "limit": number(item.limit), "mirrored": s.mirrored, "mutated": s.mutated,
+        "name": &*item.name, "namePrefix": &*item.name_prefix, "nameSuffix": &*item.name_suffix,
+        "prefixes": affixes(&item.prefixes), "quality": number(item.quality),
+        "rarity": item.rarity.name(), "runes": &item.runes, "sanctified": s.sanctified,
+        "selectedBase": v.selected_base, "selectedVersion": v.selected_version,
+        "suffixes": affixes(&item.suffixes), "title": item.title.as_deref(),
+        "variant": v.selected, "variantList": names(&v.names), "versionList": names(&v.versions),
+        "variantGroupSelections": if v.groups.is_empty() { Value::Null } else {
+            Value::Object(v.groups.iter().map(|(g, s)| (g.to_string(), json!(s))).collect())
+        },
+    });
+    let map = fields
+        .as_object_mut()
+        .map(std::mem::take)
+        .unwrap_or_default();
+    let mut map = map;
+    for (slot, name) in ["", "2", "3", "4", "5"].iter().enumerate() {
+        let alt = v.alternates.get(slot).copied().flatten();
+        map.insert(format!("variantAlt{name}"), json!(alt));
+    }
+    map
+}
+
+/// One of our mod lines in the shape of a record's line.
+fn line_fields(line: &ModLine) -> Map<String, Value> {
+    let section = match line.section {
+        Section::Enchant => "enchant",
+        Section::Rune => "rune",
+        Section::ClassRequirement => "classRequirement",
+        Section::Implicit => "implicit",
+        Section::Explicit => "explicit",
+    };
+    let flags: Vec<&str> = line.flags.iter().map(|f| f.name()).collect();
+    let sel = &line.selection;
+    let fields = json!({
+        "bases": ids(sel.bases.as_ref()), "flags": flags, "groups": ids(sel.groups.as_ref()),
+        "line": &*line.text, "range": number(line.range), "section": section,
+        "tags": &line.tags, "variants": ids(sel.variants.as_ref()),
+        "versions": ids(sel.versions.as_ref()),
+    });
+    match fields {
+        Value::Object(map) => map,
+        _ => Map::new(),
+    }
+}
+
+/// The share of all sources' fields that matched, from 0 to 1.
+#[must_use]
+pub fn ratio(scores: &Scores) -> f64 {
+    let (fields, matched) = scores
+        .values()
+        .fold((0, 0), |(f, m), s| (f + s.fields, m + s.matched));
+    share(matched, fields)
+}
+
+/// One line per source: records, exact records, the field ratio and the most missed fields.
+#[must_use]
+pub fn report(scores: &Scores) -> String {
+    let mut out = format!(
+        "{:<8} {:>7} {:>6} {:>8} {:>8}  most missed\n",
+        "source", "records", "exact", "item", "fields"
+    );
+    for (source, score) in scores {
+        let mut misses: Vec<(&String, &usize)> = score.misses.iter().collect();
+        misses.sort_by(|a, b| b.1.cmp(a.1).then(a.0.cmp(b.0)));
+        let shown: Vec<String> = misses
+            .iter()
+            .take(6)
+            .map(|(f, n)| format!("{f}={n}"))
+            .collect();
+        out.push_str(&format!(
+            "{source:<8} {:>7} {:>6} {:>7.2}% {:>7.2}%  {}\n",
+            score.records,
+            score.exact,
+            share(score.item_matched, score.item_fields) * 100.0,
+            score.ratio() * 100.0,
+            shown.join(" ")
+        ));
+        for example in &score.examples {
+            out.push_str(&format!("         {example}\n"));
+        }
+    }
+    let (fields, matched) = scores
+        .values()
+        .fold((0, 0), |(f, m), s| (f + s.item_fields, m + s.item_matched));
+    let lines = line_tally(scores);
+    out.push_str(&format!(
+        "item fields {:.2}%, line fields {:.2}% ({} of {}), all fields {:.2}%\n",
+        share(matched, fields) * 100.0,
+        share(lines.matched, lines.fields) * 100.0,
+        lines.matched,
+        lines.fields,
+        ratio(scores) * 100.0
+    ));
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use tc_data::ItemBase;
+
+    fn bases() -> Vec<ItemBase> {
+        serde_json::from_str(r#"[{"id":"Belt1","name":"Fine Belt","req":{},"type":"Belt"}]"#)
+            .unwrap()
+    }
+
+    fn record(id: &str, name: &str, line: &str) -> String {
+        let raw = format!("Rarity: RARE\\n{name}\\nFine Belt\\nImplicits: 0\\n{line}");
+        let line = format!(
+            r#"{{"bases":null,"flags":[],"groups":null,"line":"{line}","range":0.5,"section":"explicit","tags":[],"variants":null,"versions":null}}"#
+        );
+        format!(
+            r#"{{"id":"{id}","raw":"{raw}","lines":[{line}],"parsed":{{"name":"{name}, Fine Belt","rarity":"RARE","itemLevel":null}}}}"#
+        )
+    }
+
+    #[test]
+    fn score_counts_matched_fields_per_source_and_names_misses() {
+        let bases = bases();
+        let catalog = BaseCatalog::new(&bases);
+        let matching = record("rare:A", "A", "+5 to Strength");
+        let mut differing = record("unique:B", "B", "+5 to Strength");
+        differing = differing.replace(r#""line":"+5 to Strength""#, r#""line":"+6 to Strength""#);
+        let scores = score(&format!("{matching}\n{differing}\n"), &catalog).unwrap();
+        let rare = &scores["rare"];
+        assert_eq!(
+            (rare.records, rare.exact, rare.fields, rare.matched),
+            (1, 1, 12, 12)
+        );
+        assert_eq!((rare.item_fields, rare.item_matched), (3, 3));
+        let unique = &scores["unique"];
+        assert_eq!((unique.records, unique.exact, unique.matched), (1, 0, 11));
+        assert_eq!(
+            unique.misses,
+            BTreeMap::from([("lines/line".to_owned(), 1)])
+        );
+        assert_eq!(unique.examples, ["unique:B (lines/line)"]);
+        assert!((ratio(&scores) - 23.0 / 24.0).abs() < 1e-12);
+    }
+
+    #[test]
+    fn score_counts_every_field_of_an_unreadable_item_and_rejects_bad_records() {
+        let bases = bases();
+        let catalog = BaseCatalog::new(&bases);
+        let unknown = record("rare:C", "C", "+5 to Strength").replace("Fine Belt\\n", "");
+        let scores = score(&unknown, &catalog).unwrap();
+        assert_eq!((scores["rare"].fields, scores["rare"].matched), (12, 0));
+        assert!(matches!(score("{", &catalog), Err(Error::Invalid { .. })));
+    }
+
+    #[test]
+    fn a_text_without_a_base_matches_when_ours_is_rejected_too() {
+        let bases = bases();
+        let catalog = BaseCatalog::new(&bases);
+        let rejected =
+            r#"{"id":"paste:x","raw":"Rarity: RARE\nX\nNo Base","lines":[],"parsed":null}"#;
+        let accepted =
+            r#"{"id":"paste:y","raw":"Rarity: NORMAL\nFine Belt","lines":[],"parsed":null}"#;
+        let scores = score(&format!("{rejected}\n{accepted}\n"), &catalog).unwrap();
+        let paste = &scores["paste"];
+        assert_eq!(
+            (paste.item_fields, paste.item_matched, paste.exact),
+            (2, 1, 1)
+        );
+        assert_eq!(paste.misses, BTreeMap::from([("base".to_owned(), 1)]));
+    }
+
+    fn scored(source: &str, item_misses: &[(&str, usize)], lines: (usize, usize)) -> Scores {
+        let mut misses: BTreeMap<String, usize> = item_misses
+            .iter()
+            .map(|&(f, n)| (f.to_owned(), n))
+            .collect();
+        misses.insert("lines/line".to_owned(), lines.1 - lines.0);
+        let score = Score {
+            fields: lines.1 + 10,
+            matched: lines.0 + 10,
+            item_fields: 10,
+            item_matched: 10,
+            misses,
+            ..Score::default()
+        };
+        Scores::from([(source.to_owned(), score)])
+    }
+
+    #[test]
+    fn check_fails_an_unlisted_item_miss_and_a_listed_one_that_grew() {
+        let baseline = Baseline::parse(
+            "[lines]\nmatched = 9\nfields = 10\n[item_misses]\n\"paste/runes\" = 2\n",
+        )
+        .unwrap();
+        assert!(check(&scored("paste", &[("runes", 2)], (9, 10)), &baseline, None).is_empty());
+        let grew = check(&scored("paste", &[("runes", 3)], (9, 10)), &baseline, None);
+        assert_eq!(grew, ["item field paste/runes: 3 records miss, 2 allowed"]);
+        let unlisted = check(&scored("unique", &[("runes", 1)], (9, 10)), &baseline, None);
+        assert_eq!(
+            unlisted,
+            ["item field unique/runes: 1 records miss, 0 allowed"]
+        );
+    }
+
+    #[test]
+    fn check_holds_the_line_share_to_the_baseline() {
+        let baseline = Baseline::parse("[lines]\nmatched = 9\nfields = 10\n").unwrap();
+        assert!(check(&scored("rare", &[], (90, 100)), &baseline, None).is_empty());
+        assert!(check(&scored("rare", &[], (95, 100)), &baseline, None).is_empty());
+        let dropped = check(&scored("rare", &[], (89, 100)), &baseline, None);
+        assert_eq!(
+            dropped,
+            ["line fields: 89 of 100 matched, under the baseline's 9 of 10"]
+        );
+        assert!(Baseline::parse("[lines]\nmatched = 1\n").is_err());
+    }
+
+    #[test]
+    fn check_fails_a_source_that_lost_records() {
+        let baseline =
+            Baseline::parse("[lines]\nmatched = 9\nfields = 10\n[records]\nrare = 1\nunique = 2\n")
+                .unwrap();
+        let mut scores = scored("rare", &[], (9, 10));
+        scores.get_mut("rare").unwrap().records = 1;
+        assert_eq!(
+            check(&scores, &baseline, None),
+            ["source unique: 0 records, 2 in the baseline"]
+        );
+    }
+
+    #[test]
+    fn check_fails_a_baseline_loosened_against_its_base() {
+        let base = Baseline::parse(
+            "[lines]\nmatched = 9\nfields = 10\n[item_misses]\n\"paste/runes\" = 2\n\
+             [records]\npaste = 5\n",
+        )
+        .unwrap();
+        let mut scores = scored("paste", &[("runes", 2)], (9, 10));
+        scores.get_mut("paste").unwrap().records = 5;
+        assert!(check(&scores, &base, Some(&base)).is_empty());
+        let tightened = Baseline::parse(
+            "[lines]\nmatched = 19\nfields = 20\n[item_misses]\n\"paste/runes\" = 1\n\
+             [records]\npaste = 6\n",
+        )
+        .unwrap();
+        assert!(loosened(&tightened, &base).is_empty());
+        let loose = Baseline::parse(
+            "[lines]\nmatched = 8\nfields = 10\n[item_misses]\n\"paste/runes\" = 3\n\
+             \"paste/crafted\" = 1\n[records]\npaste = 4\n",
+        )
+        .unwrap();
+        assert_eq!(
+            loosened(&loose, &base),
+            [
+                "baseline item_misses paste/crafted: 1 allowed, 0 at the base",
+                "baseline item_misses paste/runes: 3 allowed, 2 at the base",
+                "baseline lines: 8 of 10, under the base's 9 of 10",
+                "baseline records paste: 4, 5 at the base",
+            ]
+        );
+        let failures = check(&scores, &loose, Some(&base));
+        assert!(failures.iter().any(|f| f.starts_with("baseline lines")));
+    }
+
+    #[test]
+    fn numbers_compare_by_value() {
+        assert!(same(&json!(20), &json!(20.0)));
+        assert!(same(&json!({"a": [1, 2.0]}), &json!({"a": [1.0, 2]})));
+        assert!(!same(&json!({"a": 1}), &json!({"a": 1, "b": 2})));
+        assert!(!same(&json!("1"), &json!(1)));
+    }
+
+    #[test]
+    fn score_keeps_the_first_five_examples_and_score_repo_reads_the_corpus() {
+        let bases = bases();
+        let catalog = BaseCatalog::new(&bases);
+        let differing =
+            record("rare:D", "D", "+5 to Strength").replace(r#""range":0.5"#, r#""range":1"#);
+        let corpus = vec![differing; 6].join("\n");
+        assert_eq!(score(&corpus, &catalog).unwrap()["rare"].examples.len(), 5);
+        let root = std::env::temp_dir().join(format!("tc-l3-items-{}", std::process::id()));
+        let path = root.join(CORPUS);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(&path, record("rare:A", "A", "+5 to Strength")).unwrap();
+        let scores = score_repo(&root, &catalog).unwrap();
+        fs::remove_dir_all(&root).unwrap();
+        assert_eq!((scores["rare"].records, scores["rare"].exact), (1, 1));
+        assert!(matches!(score_repo(&root, &catalog), Err(Error::Io { .. })));
+    }
+
+    #[test]
+    fn parsed_and_line_fields_take_the_shape_of_a_record() {
+        let bases = bases();
+        let catalog = BaseCatalog::new(&bases);
+        let raw = "Rarity: RARE\nGrim Clasp\nFine Belt\nCrafted: true\nPrefix: {range:0.25}Life1\n\
+                   Prefix: {fractured}{range:0.1,0.9}Fire1\nVariant: A\nVariant: B\nImplicits: 0\n\
+                   {enchant}+1 Charm\n{rune}+5 Str\n{implicit}+3 Dex\nRequires Class Monk\n\
+                   {group:1}{variant:2}{tags:life}+5 to Life";
+        let budget = &mut RequestBudget::default();
+        let item = tc_item::parse(raw, &catalog, &Limits::default(), budget).unwrap();
+        let parsed = parsed_fields(&item);
+        let field = |name: &str| parsed.get(name).cloned().unwrap_or_default();
+        assert_eq!(
+            field("prefixes"),
+            json!([
+                {"fractured": false, "modId": "Life1", "range": 0.25},
+                {"fractured": true, "modId": "Fire1", "range": [0.1, 0.9]},
+                {"fractured": false, "modId": "None", "range": null},
+            ])
+        );
+        assert_eq!(field("variantList"), json!(["A", "B"]));
+        assert_eq!(field("versionList"), Value::Null);
+        assert_eq!(field("variantGroupSelections"), json!({"1": 2}));
+        assert_eq!(
+            (field("rarity"), field("variantAlt5")),
+            (json!("RARE"), Value::Null)
+        );
+        let lines: Vec<Map<String, Value>> = item.lines.iter().map(line_fields).collect();
+        let sections: Vec<&Value> = lines
+            .iter()
+            .filter_map(|line| line.get("section"))
+            .collect();
+        assert_eq!(
+            sections,
+            [
+                &json!("enchant"),
+                &json!("rune"),
+                &json!("classRequirement"),
+                &json!("implicit"),
+                &json!("explicit")
+            ]
+        );
+        let last = lines.last().unwrap();
+        assert_eq!(
+            (&last["groups"], &last["variants"], &last["tags"]),
+            (&json!([1]), &json!([2]), &json!(["life"]))
+        );
+        assert_eq!(
+            (&last["line"], &last["range"], &last["bases"]),
+            (&json!("+5 to Life"), &json!(0.5), &Value::Null)
+        );
+    }
+
+    #[test]
+    fn report_shows_each_source_its_examples_and_the_totals() {
+        let mut scores = scored("rare", &[("runes", 1)], (9, 10));
+        if let Some(rare) = scores.get_mut("rare") {
+            rare.examples.push("rare:A (runes)".to_owned());
+        }
+        assert_eq!(
+            report(&scores),
+            "source   records  exact     item   fields  most missed\n\
+             rare           0      0  100.00%   95.00%  lines/line=1 runes=1\n\
+             \x20        rare:A (runes)\n\
+             item fields 100.00%, line fields 90.00% (9 of 10), all fields 95.00%\n"
+        );
+        assert!(
+            report(&Scores::new()).ends_with("line fields 100.00% (0 of 0), all fields 100.00%\n")
+        );
+    }
+}
