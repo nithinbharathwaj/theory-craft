@@ -1,14 +1,46 @@
 //! The functions of `preFlagList` and `modTagList` (design note 0007 §7.4, M2-10).
 
 // Behaviour reference: Modules/ModParser.lua preFlagList and modTagList, the functions at
-// lines 1421 to 2186 bound below @ 868135ae
+// lines 1366 to 2186 bound below @ 868135ae
 
 use super::Binding;
 use super::combinators::Field::{Arg, Bool, Num, SkillType, Str, Strs, Times, ToNumber, Upper};
 use super::combinators::Source::{Cap, First};
-use super::combinators::Tags;
+use super::combinators::{OnEnemy, Tags};
 
 pub(super) const BINDINGS: &[Binding] = &[
+    Binding::pre_flag(
+        "^enemies (%a+) by you take ",
+        "30f994df5f4ef39c",
+        &OnEnemy {
+            tags: Tags::One(&[("type", Str("Condition")), ("var", Upper("", First, ""))]),
+            mod_suffix: Some("Taken"),
+        },
+    ),
+    Binding::pre_flag(
+        "^enemies (%a+) by ",
+        "696e8134a5b44e5d",
+        &OnEnemy {
+            tags: Tags::One(&[("type", Str("Condition")), ("var", Upper("", First, ""))]),
+            mod_suffix: None,
+        },
+    ),
+    Binding::pre_flag(
+        "^enemies (%a+) by you have ",
+        "2dd8b95b043ff0bd",
+        &OnEnemy {
+            tags: Tags::One(&[("type", Str("Condition")), ("var", Upper("", First, ""))]),
+            mod_suffix: None,
+        },
+    ),
+    Binding::pre_flag(
+        "^enemies you (%a+) have ",
+        "8e89566ebed1e3c8",
+        &OnEnemy {
+            tags: Tags::One(&[("type", Str("Condition")), ("var", Upper("", First, ""))]),
+            mod_suffix: None,
+        },
+    ),
     Binding::pre_flag(
         "^every (%d+) rage also grants ",
         "f3e8e3202fc87d70",

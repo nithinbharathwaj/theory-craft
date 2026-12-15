@@ -181,6 +181,29 @@ impl FragmentHandler for Tags {
     }
 }
 
+/// A tag function's fragment that applies to enemies: `{ tag = …, applyToEnemy = true }`, with
+/// `modSuffix = suffix` when `mod_suffix` is set.
+#[derive(Debug)]
+pub(crate) struct OnEnemy {
+    pub(crate) tags: Tags,
+    pub(crate) mod_suffix: Option<&'static str>,
+}
+
+impl FragmentHandler for OnEnemy {
+    fn apply(
+        &self,
+        args: &Args<'_>,
+        cx: &mut HandlerCx<'_>,
+    ) -> Result<Option<Fragment>, HandlerError> {
+        let Some(mut fragment) = self.tags.apply(args, cx)? else {
+            return Ok(None);
+        };
+        fragment.misc.apply_to_enemy = Some(true);
+        fragment.misc.mod_suffix = self.mod_suffix.map(Box::from);
+        Ok(Some(fragment))
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use tc_core::RequestBudget;
@@ -271,6 +294,28 @@ mod tests {
         );
         let undumped = SkillType("Meta").value(&args(Arg::Nil, &[]), &ParserTables::default());
         assert!(matches!(undumped, Err(HandlerError::Lua)));
+    }
+
+    #[test]
+    fn on_enemy_applies_its_tags_to_enemies_with_its_suffix() {
+        let handler = OnEnemy {
+            tags: Tags::One(&[("type", Str("Condition")), ("var", Upper("", First, ""))]),
+            mod_suffix: Some("Taken"),
+        };
+        let tables = ParserTables::default();
+        let mut cx = HandlerCx {
+            budget: &mut RequestBudget::default(),
+            tables: &tables,
+        };
+        let got = handler.apply(&args(Arg::Text(b"shocked"), &[]), &mut cx);
+        let fragment = got.unwrap().unwrap();
+        let fields = [
+            ("type", CanonValue::Str("Condition".into())),
+            ("var", CanonValue::Str("Shocked".into())),
+        ];
+        assert_eq!(fragment.tags, TagSpec::One(lua_tag(fields).unwrap()));
+        assert_eq!(fragment.misc.apply_to_enemy, Some(true));
+        assert_eq!(fragment.misc.mod_suffix.as_deref(), Some("Taken"));
     }
 
     #[test]

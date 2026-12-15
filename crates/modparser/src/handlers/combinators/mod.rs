@@ -16,7 +16,7 @@ use super::{Arg, Args, HandlerCx, HandlerError, SpecialHandler};
 use crate::pipeline::mod_bytes;
 use crate::tag::lua_tag;
 
-pub(crate) use tags::{Field, Source, TagTable, Tags};
+pub(crate) use tags::{Field, OnEnemy, Source, TagTable, Tags};
 
 /// Where a mod value comes from.
 #[derive(Clone, Copy, Debug)]
