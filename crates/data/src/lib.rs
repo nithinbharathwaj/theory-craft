@@ -24,6 +24,7 @@ mod item;
 mod manifest;
 mod node;
 mod oracle;
+mod parser;
 mod read;
 mod skill;
 
@@ -32,9 +33,15 @@ pub use config::{CONFIG_DEFAULTS_MOD_PATHS, ConfigDefaults, ConfigInput};
 pub use error::{Counted, Error, ManifestProblem, RecordProblem};
 pub use game_data::GameData;
 pub use item::{ItemBase, ItemMod, RareTemplate, Rune, UniqueItem};
-pub use manifest::{Counts, FileEntry, FileName, MAX_MANIFEST_BYTES, Manifest, SCHEMA};
+pub use manifest::{
+    Counts, FileEntry, FileName, MAX_MANIFEST_BYTES, Manifest, ParserFiles, SCHEMA,
+};
 pub use node::{
     EffectId, NODE_MOD_PATHS, Node, NodeId, NodeKind, NodeOption, NodeOptions, VariantRequirement,
 };
 pub use oracle::{OracleModSource, UnsupportedLine};
+pub use parser::{
+    Captured, Conqueror, Entry, FlagType, Form, Fragment, HandlerRef, JewelFunc, Lookup, Misc,
+    NameEntry, ParserTables, PatternList, PatternTable, TagSpec, Unrepresentable, Upvalue,
+};
 pub use skill::{EmbeddedFunction, Gem, Skill, StatMapEntry};
