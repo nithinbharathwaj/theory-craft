@@ -64,6 +64,8 @@ pub struct Skill {
     pub cast_time: Option<f64>,
     /// The skill's types, ascending.
     pub skill_types: Box<[SkillTypeId]>,
+    /// The types of the skill's minions, ascending, which a support's required types may match.
+    pub minion_skill_types: Box<[SkillTypeId]>,
     /// The types a support adds to the skills it supports.
     pub add_skill_types: Box<[SkillTypeId]>,
     /// The types a support requires, as PoB's postfix expression of types and operators.
@@ -111,7 +113,7 @@ pub enum Colour {
 
 /// The fields of a skill record this crate does not read: gem selector and tooltip text, and
 /// minion data, which minion skills read.
-const SKILL_IGNORED: [&str; 9] = [
+const SKILL_IGNORED: [&str; 8] = [
     "description",
     "flavourText",
     "icon",
@@ -119,7 +121,6 @@ const SKILL_IGNORED: [&str; 9] = [
     "legacy",
     "minionHasItemSet",
     "minionList",
-    "minionSkillTypes",
     "minionUses",
 ];
 
@@ -173,6 +174,7 @@ impl Skill {
                 .transpose()?,
             cast_time: at.opt_field("castTime")?.map(|t| t.number()).transpose()?,
             skill_types: type_set(at, "skillTypes")?,
+            minion_skill_types: type_set(at, "minionSkillTypes")?,
             add_skill_types: type_list(at, "addSkillTypes")?,
             require_skill_types: type_list(at, "requireSkillTypes")?,
             exclude_skill_types: type_list(at, "excludeSkillTypes")?,
@@ -193,7 +195,7 @@ impl Skill {
 }
 
 /// The fields [`Skill::read`] reads.
-const SKILL_READ: [&str; 30] = [
+const SKILL_READ: [&str; 31] = [
     "id",
     "name",
     "modSource",
@@ -214,6 +216,7 @@ const SKILL_READ: [&str; 30] = [
     "skillTotemId",
     "castTime",
     "skillTypes",
+    "minionSkillTypes",
     "addSkillTypes",
     "requireSkillTypes",
     "excludeSkillTypes",
@@ -507,7 +510,7 @@ mod tests {
     fn skill_read_gives_support_and_calculation_fields() {
         let json = ARC.replacen(
             r#""support":false"#,
-            r#""addFlags":{"totem":true},"baseTypeName":"Arc Staff","gemFamily":["Chain","Arc"],"grantsThornsDamage":true,"ignoreMinionTypes":true,"skillTotemId":5,"support":true,"supportContext":"spell""#,
+            r##""addFlags":{"totem":true},"baseTypeName":"Arc Staff","gemFamily":["Chain","Arc"],"grantsThornsDamage":true,"ignoreMinionTypes":true,"minionSkillTypes":{"#3":true,"#1":true},"skillTotemId":5,"support":true,"supportContext":"spell""##,
             1,
         );
         let arc = read(&json, skill).unwrap();
@@ -519,7 +522,10 @@ mod tests {
         assert_eq!(&*arc.add_flags, [Box::from("totem")]);
         assert_eq!(arc.base_type_name.as_deref(), Some("Arc Staff"));
         assert!(arc.grants_thorns_damage && arc.ignore_minion_types);
+        let minion = arc.minion_skill_types.iter().map(|t| t.pob_value());
+        assert_eq!(minion.collect::<Vec<_>>(), [1.0, 3.0]);
         let bare = read(ARC, skill).unwrap();
+        assert!(bare.minion_skill_types.is_empty());
         assert_eq!((bare.support_context, bare.skill_totem_id), (None, None));
         assert!(bare.gem_family.is_empty() && bare.add_flags.is_empty());
         for (from, to, want) in [

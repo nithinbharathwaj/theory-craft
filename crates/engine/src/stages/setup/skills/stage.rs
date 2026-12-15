@@ -9,7 +9,8 @@ use tc_data::GameData;
 use tc_moddb::{KindFilter, QueryCfg};
 
 use super::gem_property::{BaseNames, GemProperty, Grade, Target};
-use super::{Group, SkillSetup};
+use super::supports::{Candidate, best_supports, support_level};
+use super::{Group, SkillSetup, Unsupported};
 use crate::stages::setup::Setup;
 use crate::{
     ActorRef, CalcError, DiagnosticKind, EffectState, InvocationId, OutFamily, Stage, StageCtx,
@@ -46,14 +47,26 @@ impl Stage for SkillsStage<'_> {
         ] {
             ctx.set_multiplier(invocation.actor, VarId::from_pob(name), count)?;
         }
-        let mut unsupported = skills.unsupported().to_vec();
+        let mut unsupported = Unsupported(skills.unsupported().to_vec());
         let properties = self.properties(ctx, invocation.actor, &mut unsupported)?;
+        if item_supports(ctx, invocation.actor)? {
+            unsupported.add("skills.item_granted");
+        }
         record_effects(ctx, skills, &properties, &mut unsupported)?;
-        for mechanic in unsupported {
+        for mechanic in unsupported.0 {
             ctx.diagnose(DiagnosticKind::Unsupported { mechanic })?;
         }
         Ok(())
     }
+}
+
+/// Whether the actor's ModDb has `ExtraSupport` or `LinkedSupport` mods, the supports items
+/// grant.
+fn item_supports(ctx: &mut StageCtx<'_>, actor: ActorRef) -> Result<bool, CalcError> {
+    let store = ctx.state().mod_db(actor)?;
+    let names = ["ExtraSupport", "LinkedSupport"].map(ModName::from_pob);
+    let cfg = QueryCfg::default();
+    ctx.query(|world, budget| world.has_mod(store, ModKind::List, &cfg, &names, budget))
 }
 
 /// The readable gem properties, with the gem base names they may match.
@@ -69,7 +82,7 @@ impl SkillsStage<'_> {
         &self,
         ctx: &mut StageCtx<'_>,
         actor: ActorRef,
-        unsupported: &mut Vec<&'static str>,
+        unsupported: &mut Unsupported,
     ) -> Result<Properties, CalcError> {
         let store = ctx.state().mod_db(actor)?;
         let names = [ModName::from_pob("GemProperty")];
@@ -85,7 +98,7 @@ impl SkillsStage<'_> {
         let total = read.len();
         let list: Vec<_> = read.into_iter().filter_map(Result::ok).collect();
         if list.len() < total {
-            note(unsupported, "skills.gem_property");
+            unsupported.add("skills.gem_property");
         }
         let names = if list.is_empty() {
             BaseNames::default()
@@ -98,73 +111,59 @@ impl SkillsStage<'_> {
     }
 }
 
-/// Records each active effect with gem properties applied to it and to its group's supports.
+/// Records each active effect with gem properties applied to it, and its group's best supports
+/// with gem properties applied and their levels validated.
 fn record_effects(
     ctx: &mut StageCtx<'_>,
     skills: &SkillSetup<'_>,
     properties: &Properties,
-    unsupported: &mut Vec<&'static str>,
+    unsupported: &mut Unsupported,
 ) -> Result<(), CalcError> {
-    let mut apply = |group: usize, gem: usize, corrupted: Option<bool>, grade: Grade| {
-        let gem = skills
-            .groups()
-            .get(group)
-            .and_then(|g: &Group<'_>| g.gems.get(gem));
-        let Some(instance) = gem else {
-            return grade;
+    let (supports, effects) = (skills.supports(), skills.effects());
+    let work = supports.len().saturating_add(effects.len());
+    ctx.charge_iter(work.saturating_mul(properties.list.len()))?;
+    ctx.reserve_bytes(supports.len().saturating_mul(3 * size_of::<Grade>()))?;
+    let mut graded = Vec::with_capacity(supports.len());
+    let mut base = Vec::with_capacity(supports.len());
+    for support in supports {
+        let saved = Grade {
+            level: support.level,
+            quality: support.quality,
         };
-        let Some(gem) = instance.gem else {
-            return grade;
-        };
-        let target = Target {
-            gem,
-            corrupted: corrupted.unwrap_or(instance.corrupted),
-        };
-        let mut grade = grade;
-        for property in &properties.list {
-            if property
-                .apply(target, &properties.names, &mut grade)
-                .is_err()
-            {
-                note(unsupported, "skills.gem_property");
-            }
-        }
-        grade
-    };
-    let supports = skills.supports();
-    ctx.charge_iter(supports.len().saturating_mul(properties.list.len()))?;
-    ctx.reserve_bytes(supports.len().saturating_mul(std::mem::size_of::<Grade>()))?;
-    let graded: Vec<_> = supports
-        .iter()
-        .map(|support| {
-            let grade = Grade {
-                level: support.level,
-                quality: support.quality,
-            };
-            apply(support.group, support.gem, Some(false), grade)
-        })
-        .collect();
-    let effects = skills.effects();
-    ctx.charge_iter(
-        effects
-            .len()
-            .saturating_mul(properties.list.len() + supports.len()),
-    )?;
+        let grade = properties.apply(
+            skills,
+            (support.group, support.gem),
+            Some(false),
+            saved,
+            unsupported,
+        );
+        graded.push(Grade {
+            level: support_level(support, skills.groups(), grade.level, unsupported),
+            quality: grade.quality,
+        });
+        base.push(Grade {
+            level: support_level(support, skills.groups(), saved.level, unsupported),
+            quality: saved.quality,
+        });
+    }
+    let applied = applied_supports(ctx, skills, &graded, &base, unsupported)?;
     for (index, effect) in effects.iter().enumerate() {
-        let grade = Grade {
+        let saved = Grade {
             level: effect.level,
             quality: effect.quality,
         };
-        let grade = apply(effect.group, effect.gem, None, grade);
-        let group_supports = supports
+        let grade = properties.apply(skills, (effect.group, effect.gem), None, saved, unsupported);
+        let of_group = applied.iter().find(|(group, _)| *group == effect.group);
+        let list = of_group.map_or(&[][..], |(_, list)| list.as_slice());
+        let group_supports = list
             .iter()
-            .zip(&graded)
-            .enumerate()
-            .filter(|(_, (support, _))| support.group == effect.group)
-            .map(|(support, (_, grade))| SupportState {
-                support,
-                level: grade.level,
-                quality: grade.quality,
+            .filter_map(|&support| {
+                let grade = graded.get(support)?;
+                Some(SupportState {
+                    support,
+                    level: grade.level,
+                    quality: grade.quality,
+                })
             })
             .collect();
         ctx.push_effect(EffectState {
@@ -178,9 +177,84 @@ fn record_effects(
     Ok(())
 }
 
-/// Notes `mechanic` once.
-fn note(unsupported: &mut Vec<&'static str>, mechanic: &'static str) {
-    if !unsupported.contains(&mechanic) {
-        unsupported.push(mechanic);
+impl Properties {
+    /// `applyGemMods` for the effect of the gem at `(group, gem)`, which only an effect with gem
+    /// data takes; `corrupted` overrides the gem's own flag, as a support effect has none.
+    fn apply(
+        &self,
+        skills: &SkillSetup<'_>,
+        (group, gem): (usize, usize),
+        corrupted: Option<bool>,
+        mut grade: Grade,
+        unsupported: &mut Unsupported,
+    ) -> Grade {
+        let instance = skills
+            .groups()
+            .get(group)
+            .and_then(|g: &Group<'_>| g.gems.get(gem));
+        let Some((instance, gem)) = instance.and_then(|i| Some((i, i.gem?))) else {
+            return grade;
+        };
+        let target = Target {
+            gem,
+            corrupted: corrupted.unwrap_or(instance.corrupted),
+        };
+        for property in &self.list {
+            if property.apply(target, &self.names, &mut grade).is_err() {
+                unsupported.add("skills.gem_property");
+            }
+        }
+        grade
     }
+}
+
+/// Each processed group's applied supports, as indices into the skill setup's supports: none
+/// for a group that takes no supports, else its best supports at their `graded` grades. Notes
+/// `skills.support_contexts` when a group with a context effect gets its best supports from
+/// other gems than at the `base` grades, without gem properties, the resolution used.
+fn applied_supports(
+    ctx: &mut StageCtx<'_>,
+    skills: &SkillSetup<'_>,
+    graded: &[Grade],
+    base: &[Grade],
+    unsupported: &mut Unsupported,
+) -> Result<Vec<(usize, Vec<usize>)>, CalcError> {
+    let supports = skills.supports();
+    let mut applied = Vec::new();
+    let mut first = 0;
+    while let Some(head) = supports.get(first) {
+        let len = supports
+            .iter()
+            .skip(first)
+            .take_while(|support| support.group == head.group)
+            .count();
+        ctx.charge_iter(len.saturating_mul(len))?;
+        let best = |grades: &[Grade]| {
+            let candidates: Vec<_> = (first..first + len)
+                .filter_map(|at| {
+                    let (support, grade) = (supports.get(at)?, grades.get(at)?);
+                    Some(Candidate {
+                        skill: &support.skill,
+                        level: grade.level,
+                        quality: grade.quality,
+                    })
+                })
+                .collect();
+            let best = best_supports(&candidates).into_iter();
+            best.map(|at| first + at).collect::<Vec<_>>()
+        };
+        let chosen = best(graded);
+        let context = skills
+            .effects()
+            .iter()
+            .any(|effect| effect.group == head.group && effect.skill.support_context.is_some());
+        if context && best(base) != chosen {
+            unsupported.add("skills.support_contexts");
+        }
+        let group = skills.groups().get(head.group);
+        let takes_none = group.is_some_and(|group| group.no_supports);
+        applied.push((head.group, if takes_none { Vec::new() } else { chosen }));
+        first += len;
+    }
+    Ok(applied)
 }

@@ -9,6 +9,7 @@ use tc_core::RequestBudget;
 use tc_core::budget::Counter;
 use tc_data::{GameData, Skill};
 
+use super::supports::{Candidate, best_supports, filter_contexts, support_level};
 use super::{GemInstance, Group, Unsupported, position, read_skill};
 use crate::CalcError;
 
@@ -111,6 +112,7 @@ pub(super) fn activate(
             continue;
         }
         let first = active.effects.len();
+        let first_support = active.supports.len();
         for (gem_index, gem) in group.gems.iter().enumerate() {
             budget.charge_iter(Counter::Iterations, 1)?;
             let effects = effects(gem, data, budget)?;
@@ -122,7 +124,6 @@ pub(super) fn activate(
                     || (skill.has_global_effect && !global)
                 {
                     if skill.support {
-                        unsupported.add("skills.supports");
                         active.supports.push(SupportEffect {
                             group: index,
                             gem: gem_index,
@@ -148,7 +149,22 @@ pub(super) fn activate(
                 });
             }
         }
-        keep_first_context(&mut active.effects, first);
+        let applied = applied_supports(groups, &active.supports, first_support, unsupported);
+        let applied = if group.no_supports {
+            Vec::new()
+        } else {
+            applied
+        };
+        let effects = active.effects.len() - first;
+        let work = (applied.len() + 1).saturating_pow(2);
+        budget.charge_iter(Counter::Iterations, effects.saturating_mul(work))?;
+        filter_contexts(
+            &mut active.effects,
+            first,
+            &active.supports,
+            &applied,
+            unsupported,
+        );
         if Some(index) == main {
             let count = active.effects.len() - first;
             let chosen = group
@@ -201,23 +217,25 @@ fn count_motes(gem: &GemInstance<'_>, motes: &mut MoteCounts) {
     }
 }
 
-/// Drops each effect after the first with a support context of the same gem, from `first` on,
-/// as PoB does for a group whose supports support neither context.
-fn keep_first_context(effects: &mut Vec<ActiveEffect>, first: usize) {
-    let mut seen: Vec<usize> = Vec::new();
-    let mut index = 0;
-    effects.retain(|effect| {
-        let at = index;
-        index += 1;
-        if at < first || effect.skill.support_context.is_none() {
-            return true;
-        }
-        if seen.contains(&effect.gem) {
-            return false;
-        }
-        seen.push(effect.gem);
-        true
-    });
+/// The best supports of the group whose support effects are `supports[first..]`, at their
+/// levels without gem properties, as indices into `supports`.
+fn applied_supports(
+    groups: &[Group<'_>],
+    supports: &[SupportEffect],
+    first: usize,
+    unsupported: &mut Unsupported,
+) -> Vec<usize> {
+    let group = supports.get(first..).unwrap_or_default();
+    let candidates: Vec<_> = group
+        .iter()
+        .map(|support| Candidate {
+            skill: &support.skill,
+            level: support_level(support, groups, support.level, unsupported),
+            quality: support.quality,
+        })
+        .collect();
+    let best = best_supports(&candidates);
+    best.into_iter().map(|at| first + at).collect()
 }
 
 /// Notes the per-group mechanics: thorns, Energy Blade and a group used in another weapon set.

@@ -474,16 +474,13 @@ fn skill_setup_counts_motes_of_active_gems_not_from_the_tree() {
 }
 
 #[test]
-fn skill_setup_reports_supports_and_other_weapon_set_groups() {
+fn skill_setup_reports_only_supports_an_effect_takes_and_other_weapon_set_groups() {
     let support = r#"<Skill><Gem skillId="FireballPlayer" level="1"/>
         <Gem gemId="Metadata/Items/Gem/SupportGemAbidingHex" level="1"/></Skill>"#;
     let (ids, _, unsupported) = effects(support);
     assert_eq!(
         (ids.as_slice(), unsupported.as_slice()),
-        (
-            ["FireballPlayer".to_owned()].as_slice(),
-            ["skills.supports"].as_slice()
-        )
+        (["FireballPlayer".to_owned()].as_slice(), [].as_slice())
     );
     let other_set = r#"<Skill><Gem skillId="FireballPlayer" level="1"/></Skill>
         <Skill enabled="true" set1="false" set3="false"><Gem skillId="ArcPlayer" level="1"/></Skill>"#;
@@ -492,11 +489,8 @@ fn skill_setup_reports_supports_and_other_weapon_set_groups() {
 
 #[test]
 fn skill_setup_stage_reports_the_skill_mechanics() {
-    let build = witch(
-        r#"<Skill><Gem gemId="Metadata/Items/Gem/SupportGemAbidingHex" level="1"/></Skill>"#,
-        "1",
-        "",
-    );
+    let group = format!(r#"<Skill><Gem skillId="FireballPlayer" level="1"/>{MANA_FLARE}</Skill>"#);
+    let build = witch(&group, "1", "");
     let setup = setup(&build);
     let stages = SetupStages::new(&build, &DATA, &setup, DATA.oracle());
     let mut budget = RequestBudget::default();
@@ -513,7 +507,7 @@ fn skill_setup_stage_reports_the_skill_mechanics() {
     assert_eq!(
         reported,
         [&DiagnosticKind::Unsupported {
-            mechanic: "skills.supports"
+            mechanic: "skills.support_effects"
         }]
     );
 }
@@ -577,4 +571,53 @@ fn skill_setup_stage_records_the_groups_supports_with_gem_properties() {
         (0, 1.0, 11.0)
     );
     assert!(arc.supports.is_empty());
+}
+
+const MANA_FLARE: &str = r#"<Gem gemId="Metadata/Items/Gems/SupportGemManaFlare" level="1"/>"#;
+
+#[test]
+fn skill_setup_context_versions_follow_the_skills_their_support_supports() {
+    let fireball = r#"<Gem skillId="FireballPlayer" level="1"/>"#;
+    let boneshatter = r#"<Gem skillId="BoneshatterPlayer" level="1"/>"#;
+    for (gems, want) in [
+        (
+            fireball,
+            &["FireballPlayer", "TriggeredManaFlarePlayer"][..],
+        ),
+        (
+            boneshatter,
+            &["BoneshatterPlayer", "TriggeredManaFlareAttackPlayer"],
+        ),
+        (
+            &format!("{fireball}{boneshatter}"),
+            &[
+                "FireballPlayer",
+                "BoneshatterPlayer",
+                "TriggeredManaFlarePlayer",
+                "TriggeredManaFlareAttackPlayer",
+            ],
+        ),
+    ] {
+        let (ids, _, unsupported) = effects(&format!("<Skill>{gems}{MANA_FLARE}</Skill>"));
+        assert_eq!(ids, want, "{gems}");
+        assert_eq!(unsupported, ["skills.support_effects"], "{gems}");
+    }
+}
+
+#[test]
+fn skill_setup_stage_records_the_best_of_two_copies_of_a_support() {
+    let flare = |quality: &str| MANA_FLARE.replace("/>", &format!(r#" quality="{quality}"/>"#));
+    let group = format!(
+        r#"<Skill><Gem skillId="FireballPlayer" level="1"/>{}{}</Skill>"#,
+        flare("5"),
+        flare("10")
+    );
+    let build = with_skills(GRANTS_BARRIER, &group, "1");
+    let envs = run_setup(&build);
+    let state = envs.get(PassEnv::Main);
+    let fireball = &state.effects()[0];
+    let [best] = &*fireball.supports else {
+        panic!("one support: {:?}", fireball.supports);
+    };
+    assert_eq!((best.support, best.level, best.quality), (1, 1.0, 14.0));
 }

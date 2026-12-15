@@ -11,6 +11,7 @@ mod gem_property;
 mod gems;
 mod granted;
 mod stage;
+mod supports;
 
 use tc_build::{Build, SocketGroup};
 use tc_core::RequestBudget;
