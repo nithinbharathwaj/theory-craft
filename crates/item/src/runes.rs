@@ -10,6 +10,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use tc_core::calc::pob_math::lua::tostring;
 use tc_data::{ItemBase, Rune, RuneLines};
 
+pub(crate) mod infer;
+
 /// The runes and soul cores, by name.
 #[derive(Clone, Debug, Default)]
 pub struct RuneCatalog<'a> {
@@ -108,6 +110,15 @@ impl AugmentTypes {
             specific,
             soul_cores,
         }
+    }
+}
+
+impl AugmentTypes {
+    /// Whether a rune's slot of `slot_type` and augment `kind` applies to the item.
+    fn takes(&self, slot_type: &str, kind: &str) -> bool {
+        self.broad == Some(slot_type)
+            || self.specific == slot_type
+            || (kind == "SoulCore" && self.soul_cores.contains(slot_type))
     }
 }
 

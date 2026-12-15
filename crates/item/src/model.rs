@@ -193,6 +193,9 @@ pub struct ModLine {
     /// The stat order an advanced copy's explicit lines sort by: the first stat order of the
     /// affix an affix header resolved the line to, if any.
     pub order: Option<f64>,
+    /// PoB's `augmentType` of a rune line: the kind of augment that grants it, such as `Rune`
+    /// or `SoulCore`, when known.
+    pub augment: Option<Box<str>>,
 }
 
 /// How far an affix's rolls sit between their minimum (0) and maximum (1).
@@ -215,6 +218,14 @@ pub enum ItemDiagnostic {
         affix: Box<str>,
         /// The ids of the tied mods, the one taken first.
         ids: Vec<Box<str>>,
+    },
+    /// Several runes grant a rune line's values alike, and the line takes one of them. PoB
+    /// takes them in its table's hash order; this crate takes them by name.
+    RuneTie {
+        /// The rune line.
+        line: Box<str>,
+        /// The names of the tied runes, in the order taken.
+        runes: Vec<Box<str>>,
     },
 }
 

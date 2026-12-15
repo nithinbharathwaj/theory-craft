@@ -98,6 +98,7 @@ impl<'k, 'c> Reader<'k, 'c> {
             extra,
             value_scalar: scalars.value,
             order,
+            augment: None,
         });
         if has_mods {
             self.after_mod_line();

@@ -6,11 +6,12 @@
 
 use std::collections::BTreeSet;
 
+use tc_core::model::{KeywordFlags, ModFlags, ModKind, ModName, ModValue, Modifier};
 use tc_core::{ModSource, ParseResult, RequestBudget};
 use tc_data::{ItemBase, ModScalability, Rune};
 use tc_item::{
-    AffixCatalog, BaseCatalog, HighPrecision, Item, ItemData, ItemError, Limits, LineFlag,
-    RuneCatalog, StatOrder,
+    AffixCatalog, BaseCatalog, HighPrecision, Item, ItemData, ItemDiagnostic, ItemError, Limits,
+    LineFlag, RuneCatalog, StatOrder,
 };
 
 const BASES: &str = r#"[
@@ -29,16 +30,36 @@ const RUNES: &str = r##"[
 {"name":"Iron Rune","slots":{"armour":{"#1":"+9 to Dexterity","bonded":{"#1":"+20 to maximum Life","statOrder":[5]},"statOrder":[30],"type":"Rune"},"helmet":{"#1":"+1.5% to Fire Resistance","statOrder":[10],"type":"Rune"}}},
 {"name":"Core of Sight","slots":{"armour":{"#1":"+5 to Intelligence","statOrder":[40],"type":"SoulCore"},"helmet":{"#1":"+7% to Cold Resistance","statOrder":[12],"type":"SoulCore"}}},
 {"name":"Probe Rune","slots":{"tower shield":{"#1":"tower shield line","type":"Rune"},"buckler":{"#1":"buckler line","type":"Rune"},"targe":{"#1":"targe line","type":"Rune"},"crest shield":{"#1":"crest shield line","type":"Rune"},"quarterstaff":{"#1":"quarterstaff line","type":"Rune"},"caster":{"#1":"caster line","type":"Rune"}}},
+{"name":"Left Rune","slots":{"helmet":{"#1":"+5 to Strength","statOrder":[20],"type":"Rune"}}},
+{"name":"Right Rune","slots":{"helmet":{"#1":"+5 to Strength","statOrder":[20],"type":"Rune"}}},
 {"name":"Odd Rune","slots":{"armour":{"#1":"+9 to Dexterity and 3 to x","statOrder":[30],"type":"Rune"}}}
 ]"##;
 
-/// Answers every line with no mods.
-struct Empty;
+/// Answers `N% increased effect of Socketed Augment Items` with its mod, every other line with
+/// no mods.
+struct Effect;
 
-impl ModSource for Empty {
-    fn parse(&self, _: &str, _: &mut RequestBudget) -> Result<Option<ParseResult>, tc_core::Error> {
+impl ModSource for Effect {
+    fn parse(
+        &self,
+        line: &str,
+        _: &mut RequestBudget,
+    ) -> Result<Option<ParseResult>, tc_core::Error> {
+        let effect = line
+            .strip_suffix("% increased effect of Socketed Augment Items")
+            .and_then(|n| n.parse().ok())
+            .map(|value| Modifier {
+                name: ModName::from_pob("SocketedAugmentItemEffect"),
+                kind: ModKind::Inc,
+                value: ModValue::Number(value),
+                flags: ModFlags::empty(),
+                keyword_flags: KeywordFlags::empty(),
+                source: None,
+                tags: Box::default(),
+                hidden_tags: Default::default(),
+            });
         Ok(Some(ParseResult {
-            mods: Some(Vec::new()),
+            mods: Some(effect.into_iter().collect()),
             extra: None,
         }))
     }
@@ -57,7 +78,7 @@ fn parse(text: &str) -> Result<Item, ItemError> {
         runes: RuneCatalog::new(&runes),
     };
     let budget = &mut RequestBudget::default();
-    tc_item::parse(text, &data, &Empty, &Limits::default(), budget)
+    tc_item::parse(text, &data, &Effect, &Limits::default(), budget)
 }
 
 fn lines(item: &Item) -> Vec<(&str, Vec<LineFlag>)> {
@@ -206,4 +227,57 @@ fn a_base_takes_the_lines_of_its_specific_type() {
         .unwrap();
         assert_eq!(texts(&item), [line], "{base}");
     }
+}
+
+#[test]
+fn unnamed_runes_are_inferred_from_their_lines_and_rebuilt() {
+    let item =
+        parse("Rarity: Normal\nIron Hat\nSockets: S S S\nImplicits: 1\n{rune}+18 to Dexterity")
+            .unwrap();
+    assert_eq!(item.runes, ["Iron Rune", "Iron Rune"].map(Box::from));
+    assert_eq!(
+        texts(&item),
+        [
+            "Bonded: +40 to maximum Life",
+            "+3% to Fire Resistance",
+            "+18 to Dexterity"
+        ]
+    );
+    assert!(item.diagnostics.is_empty());
+}
+
+#[test]
+fn inferred_runes_are_matched_at_the_effect_the_item_gives_them() {
+    let item = parse(
+        "Rarity: Normal\nIron Hat\nSockets: S S\nImplicits: 1\n{rune}+18 to Dexterity\n\
+         100% increased effect of Socketed Augment Items",
+    )
+    .unwrap();
+    assert_eq!(item.runes, ["Iron Rune"].map(Box::from));
+    assert_eq!(texts(&item)[2], "+9 to Dexterity");
+}
+
+#[test]
+fn a_line_needing_more_runes_than_the_sockets_left_infers_none() {
+    let item = parse(
+        "Rarity: Normal\nIron Hat\nSockets: S\nImplicits: 2\n{rune}+9 to Dexterity\n\
+         {rune}+5 to Strength",
+    )
+    .unwrap();
+    assert_eq!(item.runes, ["Iron Rune"].map(Box::from));
+    assert!(item.diagnostics.is_empty());
+}
+
+#[test]
+fn runes_of_equal_values_take_the_first_by_name_and_report_the_tie() {
+    let item =
+        parse("Rarity: Normal\nIron Hat\nSockets: S\nImplicits: 1\n{rune}+5 to Strength").unwrap();
+    assert_eq!(item.runes, ["Left Rune"].map(Box::from));
+    assert_eq!(
+        item.diagnostics,
+        [ItemDiagnostic::RuneTie {
+            line: "+5 to Strength".into(),
+            runes: vec!["Left Rune".into(), "Right Rune".into()],
+        }]
+    );
 }

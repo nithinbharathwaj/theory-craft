@@ -364,6 +364,7 @@ mod tests {
             extra: None,
             value_scalar: 1.0,
             order: None,
+            augment: None,
         };
         assert!(both.matches(&line));
         line.flags.clear();

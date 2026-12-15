@@ -6,6 +6,7 @@
 
 use std::collections::BTreeSet;
 
+use tc_core::model::Modifier;
 use tc_core::{ParseResult, RequestBudget};
 
 use super::grammar::without_braces;
@@ -121,27 +122,40 @@ impl Reader<'_, '_> {
             line.active && line.extra.is_none() && !line.flags.contains(&LineFlag::Disabled)
         });
         for line in rolled {
-            let Some(range) = line.range.filter(|_| has_range(&line.text)) else {
-                continue;
-            };
-            let scalars = Scalars {
-                value: line.value_scalar,
-                base: line.corrupted_range,
-            };
-            let text = line.text.replace('\n', " ");
-            let ranged = self.rolls.apply(&text, range, scalars, budget)?;
-            let answer = self.ask(&ranged, budget)?;
-            if is_zero_value(&ranged) {
-                line.mods.clear();
-            } else if let Some(ParseResult {
-                mods: Some(mods),
-                extra: None,
-            }) = answer
-            {
+            if let Some(mods) = self.ranged_mods(line, budget)? {
                 line.mods = mods;
             }
         }
         Ok(())
+    }
+
+    /// PoB's `getRangedModList`: the mods of `line` parsed at its range, none when its rolls
+    /// come to zero; `None` when it has no range or the parse has a part it could not read.
+    pub(super) fn ranged_mods(
+        &mut self,
+        line: &ModLine,
+        budget: &mut RequestBudget,
+    ) -> Result<Option<Vec<Modifier>>, ItemError> {
+        let Some(range) = line.range.filter(|_| has_range(&line.text)) else {
+            return Ok(None);
+        };
+        let scalars = Scalars {
+            value: line.value_scalar,
+            base: line.corrupted_range,
+        };
+        let text = line.text.replace('\n', " ");
+        let ranged = self.rolls.apply(&text, range, scalars, budget)?;
+        let answer = self.ask(&ranged, budget)?;
+        if is_zero_value(&ranged) {
+            return Ok(Some(Vec::new()));
+        }
+        Ok(match answer {
+            Some(ParseResult {
+                mods: Some(mods),
+                extra: None,
+            }) => Some(mods),
+            _ => None,
+        })
     }
 
     /// The mod source's answer for `line`, recording a line it has no answer for.

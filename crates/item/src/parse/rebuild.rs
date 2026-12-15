@@ -1,7 +1,7 @@
-//! Rebuilding the lines of the item's named runes from the rune data, as PoB does when every
-//! named rune is known.
+//! Rebuilding the lines of the item's runes from the rune data, as PoB does when every named
+//! rune is known, or once it has inferred the runes of an item that names none.
 //!
-//! Behaviour reference: Classes/Item.lua ItemClass:ParseRaw § rune rebuild (lines 1455-1494),
+//! Behaviour reference: Classes/Item.lua ItemClass:ParseRaw § rune rebuild (lines 1455-1494, 1685-1690),
 //! ItemClass:UpdateRunes (lines 2299-2371) @ 868135ae
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -16,7 +16,8 @@ use crate::model::{LineFlag, LineSelection, ModLine, Section};
 use crate::runes::{self, AugmentTypes, RuneLine};
 
 impl Reader<'_, '_> {
-    /// Drops the sockets and runes of a base that takes none, else rebuilds the rune lines.
+    /// Drops the sockets and runes of a base that takes none; else rebuilds the lines of named
+    /// runes, and infers the runes of an item that names none from its rune lines.
     pub(super) fn settle_runes(
         &mut self,
         base: &ItemBase,
@@ -28,35 +29,40 @@ impl Reader<'_, '_> {
                 .iter()
                 .any(|tag| base.has_tag(tag))
             || self.sockets > 0;
-        if socketable {
-            self.rebuild_runes(base, budget)?;
-        } else {
+        if !socketable {
             self.sockets = 0;
             self.runes.clear();
+            return Ok(());
+        }
+        let types = AugmentTypes::of(base, &self.augment_overrides);
+        let unnamed = self.runes.is_empty();
+        if !unnamed && self.rune_catalog.knows_all(&self.runes) {
+            let mut disabled: BTreeMap<String, usize> = BTreeMap::new();
+            for line in self.lines_read.iter().filter(|line| is_rune(line)) {
+                if line.flags.contains(&LineFlag::Disabled) {
+                    *disabled.entry(runes::stripped(&line.text)).or_default() += 1;
+                }
+            }
+            self.update_runes(&types, disabled, budget)?;
+        }
+        self.infer_runes(&types, unnamed, budget)?;
+        if unnamed && !self.runes.is_empty() {
+            self.update_runes(&types, BTreeMap::new(), budget)?;
         }
         Ok(())
     }
 
-    /// Replaces the rune lines read with those the named runes grant on `base`, keeping as
-    /// many lines disabled per stripped text as were.
-    fn rebuild_runes(
+    /// PoB's `UpdateRunes`: replaces the rune lines with those the runes grant for `types`,
+    /// the first of each stripped text in `disabled` disabled, as many as it counts.
+    fn update_runes(
         &mut self,
-        base: &ItemBase,
+        types: &AugmentTypes,
+        mut disabled: BTreeMap<String, usize>,
         budget: &mut RequestBudget,
     ) -> Result<(), ItemError> {
-        if self.runes.is_empty() || !self.rune_catalog.knows_all(&self.runes) {
-            return Ok(());
-        }
-        let mut disabled: BTreeMap<String, usize> = BTreeMap::new();
-        for line in self.lines_read.iter().filter(|line| is_rune(line)) {
-            if line.flags.contains(&LineFlag::Disabled) {
-                *disabled.entry(runes::stripped(&line.text)).or_default() += 1;
-            }
-        }
-        let types = AugmentTypes::of(base, &self.augment_overrides);
         let sockets = usize::try_from(self.sockets).unwrap_or(usize::MAX);
         budget.charge_iter(Counter::Iterations, self.runes.len())?;
-        let lines = runes::rune_lines(self.rune_catalog, &self.runes, sockets, &types)
+        let lines = runes::rune_lines(self.rune_catalog, &self.runes, sockets, types)
             .map_err(|_| ItemError::UnevenRuneValues)?;
         self.lines_read.retain(|line| !is_rune(line));
         for line in lines {
@@ -98,11 +104,12 @@ impl Reader<'_, '_> {
             extra,
             value_scalar: 1.0,
             order: Some(line.order),
+            augment: Some(line.kind),
         })
     }
 }
 
 /// Whether `line` is one of PoB's `runeModLines`.
-fn is_rune(line: &ModLine) -> bool {
+pub(super) fn is_rune(line: &ModLine) -> bool {
     line.flags.contains(&LineFlag::Rune)
 }
