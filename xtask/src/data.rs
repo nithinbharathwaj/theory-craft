@@ -282,14 +282,11 @@ tree_version = "0_5"
         assert!(dir.ends_with("pob-0ed218c5"), "{}", dir.display());
         assert_eq!(fs::read_to_string(data.join("README.md")).unwrap(), "kept");
         let files = read_dir(&dir).unwrap();
-        assert_eq!(files.len(), 18);
-        assert_eq!(
-            files
-                .keys()
-                .filter(|name| name.starts_with("oracle/"))
-                .count(),
-            1
-        );
+        assert_eq!(files.len(), 21);
+        for (dir, want) in [("oracle/", 1), ("parser/", 3)] {
+            let count = files.keys().filter(|name| name.starts_with(dir)).count();
+            assert_eq!(count, want, "{dir}");
+        }
         check(repo.path()).unwrap();
     }
 

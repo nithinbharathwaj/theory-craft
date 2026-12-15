@@ -3,7 +3,7 @@
 use std::io;
 
 use tc_core::canon::TypedPath;
-use tc_data::FileName;
+use tc_data::{FileName, PatternList};
 
 /// Why the data directory could not be generated from a dump, or the class art from the texture
 /// array.
@@ -177,6 +177,16 @@ pub enum Error {
         /// The rule it breaks.
         problem: ParserProblem,
     },
+    /// A pattern table has another number of entries than the parser dump manifest counts.
+    #[error("{} has {found} entries; the parser dump manifest counts {listed}", list.pob_name())]
+    ParserCount {
+        /// The table.
+        list: PatternList,
+        /// Entries in `patterns.jsonl`.
+        found: usize,
+        /// Entries in the manifest.
+        listed: usize,
+    },
     /// A line of the L1 parse corpus is not an `l1-parse.v1` record.
     #[error("{path}:{line} is not an L1 parse record", path = crate::oracle::CORPUS)]
     CorpusSyntax {
@@ -235,7 +245,7 @@ pub enum Error {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
 #[non_exhaustive]
 pub enum ParserProblem {
-    /// The record does not have its file's shape.
+    /// The record does not have its file's shape, or names an unknown pattern table.
     #[error("record does not have the shape of its file")]
     Shape,
     /// The record is not above the previous one: patterns by table and then by bytes,

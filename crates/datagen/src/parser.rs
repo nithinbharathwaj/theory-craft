@@ -7,9 +7,9 @@ use std::collections::BTreeMap;
 use std::io;
 
 use serde::Deserialize;
-use serde::de::IgnoredAny;
 use serde_json::value::RawValue;
 use tc_core::canon::{CanonKey, CanonValue, IntKey, TypedPath};
+use tc_data::{FileName, PatternList};
 
 use crate::dump::{DumpFile, MANIFEST, parse_manifest};
 use crate::error::{Error, ParserProblem};
@@ -32,8 +32,7 @@ const PARSER_SITE: &str = "Modules/ModParser.lua:";
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct ParserManifest {
-    #[serde(rename = "counts")]
-    _counts: IgnoredAny,
+    counts: BTreeMap<PatternList, usize>,
     files: Vec<DumpFile>,
     schema: String,
 }
@@ -42,8 +41,7 @@ struct ParserManifest {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct PatternLine<'a> {
-    #[serde(borrow)]
-    list: Cow<'a, str>,
+    list: PatternList,
     #[serde(borrow)]
     pattern: Cow<'a, str>,
     #[serde(borrow, rename = "value")]
@@ -58,6 +56,22 @@ struct Globals<'a> {
     data: BTreeMap<Cow<'a, str>, &'a RawValue>,
     reads: BTreeMap<Cow<'a, str>, DataRead>,
 }
+
+/// The `data` fields functions read that the data dump holds, as `gems.jsonl` and
+/// `skills.jsonl`.
+const DATA_DUMP_READS: [&str; 2] = ["gems", "skills"];
+
+/// The fields functions read of their own variable named `data`, not PoB's: a radius jewel
+/// function's `data` argument, which holds the mod's flags, tags, source and running total.
+const LOCAL_DATA_READS: [&str; 7] = [
+    "flags",
+    "keywordFlags",
+    "modList",
+    "modSource",
+    "tag",
+    "tagList",
+    "total",
+];
 
 /// Where a `data` field a function reads is.
 #[derive(Clone, Copy, PartialEq, Eq, Deserialize)]
@@ -87,6 +101,15 @@ struct FunctionLine<'a> {
     _upvalues: &'a RawValue,
 }
 
+/// The checked parser dump: the data files it becomes, each with its line count, the entries of
+/// each pattern table, and its number of functions.
+pub(crate) struct ParserData {
+    pub(crate) files: BTreeMap<FileName, (Vec<u8>, usize)>,
+    pub(crate) counts: BTreeMap<PatternList, usize>,
+    /// The parser's function records.
+    pub(crate) functions: usize,
+}
+
 /// A function marker of the dump: its site, and the file and line it is on.
 struct Marker {
     site: String,
@@ -95,12 +118,11 @@ struct Marker {
 }
 
 /// Reads the parser dump through `read`, which gives the bytes of a file by its path relative to
-/// the dump directory, checks it, and adds its function records to `functions`; returns their
-/// number.
+/// the dump directory, checks it, and adds its function records to `functions`.
 pub(crate) fn read(
     mut read: impl FnMut(&str) -> io::Result<Vec<u8>>,
     functions: &mut Functions,
-) -> Result<usize, Error> {
+) -> Result<ParserData, Error> {
     let manifest_bytes = read(MANIFEST).map_err(|source| Error::Read {
         path: at(MANIFEST),
         source,
@@ -133,16 +155,46 @@ pub(crate) fn read(
     let mut next = || files.next().ok_or(Error::ParserFiles)?;
     let (patterns, locals, globals, function_lines) = (next()?, next()?, next()?, next()?);
     let mut markers = BTreeMap::new();
-    check_patterns(&patterns, &mut markers)?;
+    let counts = check_patterns(&patterns, &mut markers)?;
     check_markers(&at(LOCALS), &locals, "", "local:", &mut markers)?;
     check_globals(&globals, &mut markers)?;
     add_functions(&function_lines, markers, functions)?;
-    Ok(function_lines.len())
+    for list in PatternList::ALL {
+        let found = counts.get(&list).copied().unwrap_or(0);
+        let listed = manifest.counts.get(&list).copied().unwrap_or(0);
+        if found != listed {
+            return Err(Error::ParserCount {
+                list,
+                found,
+                listed,
+            });
+        }
+    }
+    let files = BTreeMap::from([
+        (FileName::ParserPatterns, joined(&patterns)),
+        (FileName::ParserLocals, joined(&locals)),
+        (FileName::ParserGlobals, joined(&globals)),
+    ]);
+    Ok(ParserData {
+        files,
+        counts: manifest.counts,
+        functions: function_lines.len(),
+    })
 }
 
 /// `path` in the parser dump, as errors name it.
 fn at(path: &str) -> String {
     format!("{DIR}/{path}")
+}
+
+/// The lines, each ended by a newline, and their number.
+fn joined(lines: &[(&[u8], CanonValue)]) -> (Vec<u8>, usize) {
+    let bytes = lines
+        .iter()
+        .flat_map(|(line, _)| line.iter().chain(b"\n"))
+        .copied()
+        .collect();
+    (bytes, lines.len())
 }
 
 /// A problem at line `line` of the parser dump file `name`.
@@ -155,12 +207,14 @@ fn problem(name: &str, line: usize, problem: ParserProblem) -> Error {
 }
 
 /// Checks that the entries ascend by table and then by pattern without repeats, and that each
-/// function marker in them is keyed by its place and defined in ModParser.lua.
+/// function marker in them is keyed by its place and defined in ModParser.lua; returns the
+/// entries of each table.
 fn check_patterns(
     lines: &[(&[u8], CanonValue)],
     markers: &mut BTreeMap<String, Marker>,
-) -> Result<(), Error> {
-    let mut last: Option<(Cow<'_, str>, Cow<'_, str>)> = None;
+) -> Result<BTreeMap<PatternList, usize>, Error> {
+    let mut counts = BTreeMap::new();
+    let mut last: Option<(PatternList, Cow<'_, str>)> = None;
     for (line, (text, value)) in (1..).zip(lines) {
         let fail = |kind| problem(PATTERNS, line, kind);
         let entry: PatternLine<'_> =
@@ -169,8 +223,9 @@ fn check_patterns(
         if last.as_ref().is_some_and(|last| *last >= place) {
             return Err(fail(ParserProblem::Order));
         }
+        *counts.entry(place.0).or_insert(0) += 1;
         let pattern = TypedPath::default().join(&CanonKey::Str(place.1.to_string()));
-        let prefix = format!("parser:{}{pattern}", place.0);
+        let prefix = format!("parser:{}{pattern}", place.0.pob_name());
         let at_patterns = at(PATTERNS);
         let found = check_markers_in(&at_patterns, line, value, "/value", &prefix, markers)?;
         if found.iter().any(|site| !site.starts_with(PARSER_SITE)) {
@@ -178,11 +233,12 @@ fn check_patterns(
         }
         last = Some(place);
     }
-    Ok(())
+    Ok(counts)
 }
 
-/// Checks that the `data` fields read as dumped are exactly those `globals.json` holds, and the
-/// function markers in them.
+/// Checks that the `data` fields read as dumped are exactly those `globals.json` holds, that every
+/// other field read is one the data dump holds or of a local `data`, and the function markers in
+/// them.
 fn check_globals(
     lines: &[(&[u8], CanonValue)],
     markers: &mut BTreeMap<String, Marker>,
@@ -195,7 +251,12 @@ fn check_globals(
             .iter()
             .filter(|(_, read)| **read == DataRead::Dumped)
             .map(|(field, _)| field);
-        if !dumped.eq(globals.data.keys()) {
+        let reviewed = globals.reads.iter().all(|(field, read)| match read {
+            DataRead::Dumped => true,
+            DataRead::DataDump => DATA_DUMP_READS.contains(&field.as_ref()),
+            DataRead::Absent => LOCAL_DATA_READS.contains(&field.as_ref()),
+        });
+        if !reviewed || !dumped.eq(globals.data.keys()) {
             return Err(problem(GLOBALS, line, ParserProblem::Reads));
         }
     }
