@@ -1407,8 +1407,10 @@ array of canonical mods (§3.3), `[]` for an empty list, and `null` stands for P
   unless PoB's parse of each line, its cache entry set aside, is untied, equals the line's
   ModCache answer when it has one, and calls that function: for `specialModList` as the
   whole-line match, otherwise as the best match of one of the table's scans in the pass PoB
-  answers with. A committed-data test of `tc-modparser` fails when a bound function is reached
-  by no oracle line the parser answers as PoB does. `origin` lists the line's origins in the
+  answers with, which must then answer with a non-empty mod list (parseMod's early returns give
+  `nil` or `{}`, dropping the function's fragment). A committed-data test of `tc-modparser` fails
+  when no oracle line that the parser answers as PoB does, with a non-empty mod list, carries a
+  bound function's result. `origin` lists the line's origins in the
   order of the table above.
 - **L1 fields.** `mods` and `extra` are PoB's answer, ModCache included. `special_pattern` and
   `form` come from a second parse of the line with its cache entry set aside, recorded around

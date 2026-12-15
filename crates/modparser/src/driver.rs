@@ -171,7 +171,7 @@ mod tests {
         use crate::testing::{committed_files, load};
 
         /// The keys of the bound functions no oracle line can reach, each with the reason. Every
-        /// other bound function needs an oracle line that runs it, a `bindings` line of
+        /// other bound function needs an oracle line whose mods carry its result, a `bindings` line of
         /// `harness/lua/lib/l1_bindings.lua` when no other origin has one (crosscheck §8.3); a
         /// listed key must be bound and reached by no line.
         const UNREACHABLE: &[(&str, &str)] = &[];
@@ -317,11 +317,15 @@ mod tests {
                     answered += 1;
                 }
             }
-            assert_eq!(answered, 3525);
+            assert_eq!(answered, 3528);
         }
 
+        /// A handler counts once it runs in the pass that answers a line with a non-empty mod
+        /// list equal to PoB's: a special handler's result is that answer, and the pipeline gives
+        /// mods after a fragment handler only once it has merged the fragment into every mod; its
+        /// early returns give `nil` or `{}`.
         #[test]
-        fn parse_line_runs_every_bound_handler_on_an_oracle_line_it_answers_as_pob_did() {
+        fn parse_line_puts_every_bound_handler_result_in_an_oracle_answer_as_pob_did() {
             let files = committed_files();
             let (data, tables) = load(&files);
             let (mut rules, _) = Rules::compile(tables).unwrap();
@@ -336,7 +340,10 @@ mod tests {
                     log.lock().unwrap().clear();
                     got = parse_mod(&rules, &line, Order::Second, budget).unwrap();
                 }
-                if got.is_some_and(|got| data.oracle().lookup(&line) == Ok(&got)) {
+                if let Some(got) = &got
+                    && got.mods.as_ref().is_some_and(|mods| !mods.is_empty())
+                    && data.oracle().lookup(&line) == Ok(got)
+                {
                     reached.append(&mut log.lock().unwrap());
                 }
             }

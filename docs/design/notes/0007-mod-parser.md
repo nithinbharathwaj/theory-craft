@@ -532,7 +532,7 @@ budget: no panic, bounded work.
   outcomes over interleaved repeats.
 - **Committed data.** `Rules::compile` succeeds, counts equal the manifest, zero stale or changed
   bindings; every bound function runs, in the pass that answers, on at least one oracle line the
-  parser answers as PoB does (`bindings` lines, crosscheck §8.3, cover those no other line
+  parser answers as PoB does with a non-empty mod list, so its result is in the answer (`bindings` lines, crosscheck §8.3, cover those no other line
   reaches), save an allowlist that gives each exception its reason.
 - **Budget** (§5) native and WASM; **coverage** floors of 90% on `driver.rs` and `scan.rs`
   (`coverage_check` gains per-file floors).
