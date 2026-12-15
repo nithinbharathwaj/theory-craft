@@ -1075,8 +1075,9 @@ The first row shows the form a trace v2 state capture allows; the committed v1 m
 
 ### 7.4 Injected inputs (trace v2, introduced with M3-01)
 
-- At line capture points that a slice declares as injection points, `trace.v2` also captures the
-  **state** the following block reads, per instance:
+- At **injection points**, the capture points whose `state` lists more than `output` (call or
+  line points), `trace.v2` also captures the **state** the following block reads, per instance
+  (schema `trace.v2`; encoding and object pool in design note 0011):
   - modDB layers, with parent links and insertion order;
   - conditions, multipliers and stats;
   - for the instance's skill: flags, cfg, data, skill-modList layers and weapon data per hand;

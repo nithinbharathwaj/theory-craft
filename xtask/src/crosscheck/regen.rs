@@ -20,6 +20,7 @@ use crate::harness::scripts::Allowlist;
 use crate::harness::{self, INPUT_ROOT, check_destination, create_parents};
 use crate::pob::PobLock;
 use crate::schema::Schema;
+use crate::traces::TraceSchema;
 
 /// Where the `golden` script streams its outputs, relative to the repository root.
 const CACHE: &str = ".cache/harness/golden";
@@ -40,7 +41,7 @@ struct Expected {
     pin: Value,
     golden: Schema,
     mods: Schema,
-    trace: Schema,
+    trace: TraceSchema,
     /// The sha256 of the capture points the `trace` script is given now, as staged JSON.
     points_sha256: String,
     /// The ids of those capture points.
@@ -54,7 +55,7 @@ impl Expected {
             pin: serde_json::to_value(Pin::from(&PobLock::load(root)?))?,
             golden: Schema::load(root, "golden-build.v1")?,
             mods: Schema::load(root, "golden-mods.v1")?,
-            trace: Schema::load(root, "trace.v1")?,
+            trace: TraceSchema::load(root)?,
             points_sha256,
             point_ids,
         })
@@ -668,6 +669,19 @@ mod tests {
     }
 
     #[test]
+    fn check_trace_accepts_a_v2_trace_with_state_and_its_object_pool() {
+        let state = r#""output":null,"state":{"data":{"skill":{"data":{"attackTime":500}}},"refs":{"/skill/modList":"object:0123456789abcdef"},"stats":{"enemy":{"$t":"empty"}}}"#;
+        let object = r#"{"0123456789abcdef":{"class":"ModList","data":{"parent":false},"refs":{"/actor":"actor:player"}}}"#;
+        let v1 = trace_json()
+            .replace("trace.v1", "trace.v2")
+            .replace(r#""output":null"#, state);
+        let trace = format!(r#"{},"objects":{object}}}"#, v1.strip_suffix('}').unwrap());
+        let dir = trace_outputs(&trace, "g");
+        let checked = check_trace(dir.path(), "a-l1", SHA, b"g", &expected()).unwrap();
+        assert_eq!(checked, trace.into_bytes());
+    }
+
+    #[test]
     fn check_trace_rejects_a_foreign_invalid_or_mismatched_trace() {
         let trace = trace_json();
         let cases = [
@@ -678,9 +692,14 @@ mod tests {
                 "names another input",
             ),
             (
-                trace.replace("trace.v1", "trace.v2"),
+                trace.replace("trace.v1", "trace.v3"),
                 "g",
                 "invalid against trace.v1",
+            ),
+            (
+                trace.replace("trace.v1", "trace.v2"),
+                "g",
+                "invalid against trace.v2",
             ),
             ("[".to_owned(), "g", "not JSON"),
             (
