@@ -49,7 +49,7 @@ pub use parser::{
     NameEntry, ParserTables, PatternList, PatternTable, TagSpec, Unrepresentable, Upvalue,
 };
 pub use skill::{
-    EmbeddedFunction, Gem, Interpolation, Levels, Skill, SkillLevel, StatSet, StatSetLevel,
-    StatValue,
+    Colour, EmbeddedFunction, Gem, Interpolation, Levels, Skill, SkillLevel, StatSet, StatSetLevel,
+    StatValue, SupportContext,
 };
 pub use stat_map::{MapPart, Scale, StatMap, StatMapping};
