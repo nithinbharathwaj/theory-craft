@@ -79,6 +79,13 @@ cargo xtask pob fetch && cargo test -p xtask --test harness_docker -- --ignored
 cargo test -p tc-core -- --ignored
 ```
 
+When touching the live oracle (`harness/lua/oracle.lua`, `harness/lua/lib/golden_build.lua` or the
+xtask live client), also rebuild every active L4 fixture live and compare it with the goldens:
+
+```sh
+cargo xtask crosscheck live
+```
+
 When touching `tc_core::model` or the data dump (`harness/lua/dump_data.lua`), also convert every
 dumped mod to the model and back (the Docker suite above runs the same check at the pin):
 
@@ -86,12 +93,14 @@ dumped mod to the model and back (the Docker suite above runs the same check at 
 cargo xtask harness run dump_data && cargo xtask model-roundtrip
 ```
 
-When touching the data dump, `gen_l1`, `crates/datagen` or `crates/data`, also check that the
-committed `data/` is exactly what the dump and the L1 parse corpus generate (the `data-drift` check,
-ADR-0002 §3). After a pin bump, `cargo xtask data regen` rewrites it:
+When touching the data dump, the parser dump (`harness/lua/dump_parser.lua`), `gen_l1`,
+`crates/datagen` or `crates/data`, also check that the committed `data/` is exactly what the
+dumps and the L1 parse corpus generate (the `data-drift` check, ADR-0002 §3). After a pin bump,
+`cargo xtask data regen` rewrites it:
 
 ```sh
-cargo xtask harness run dump_data && cargo xtask harness run gen_l1 L4 && cargo xtask data check
+cargo xtask harness run dump_data && cargo xtask harness run dump_parser \
+  && cargo xtask harness run gen_l1 L4 && cargo xtask data check
 ```
 
 When touching `tc_core::calc::pob_math` or the numerics runner, also score the numerics corpus
@@ -102,6 +111,14 @@ cargo xtask harness run gen_numerics && cargo xtask crosscheck run --kind l0-num
 cargo xtask crosscheck run --kind l0-helpers
 cargo xtask crosscheck run --kind l0-numerics --target wasm32   # needs Node, any version with node:wasi
 cargo xtask crosscheck run --kind l0-helpers --target wasm32
+```
+
+When touching the tree geometry (`crates/data/src/geometry.rs`, `crates/wasm/src/geometry.rs`) or
+`harness/lua/gen_geometry.lua`, regenerate the connector oracle in `tests/crosscheck/golden/geometry/`
+and its manifest:
+
+```sh
+cargo xtask harness run gen_geometry && cargo xtask geometry install && cargo xtask crosscheck manifest
 ```
 
 When touching `crates/moddb`, `tc_core::calc` or the L0 ModDB runner, also replay the L0 ModDB
