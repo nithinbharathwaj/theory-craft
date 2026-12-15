@@ -427,3 +427,39 @@ pub struct Item {
     /// The armour's defences, for an armour base that is no weapon.
     pub armour: Option<ArmourData>,
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn rarity_from_word_reads_each_name_in_any_case() {
+        for rarity in [
+            Rarity::Normal,
+            Rarity::Magic,
+            Rarity::Rare,
+            Rarity::Unique,
+            Rarity::Relic,
+        ] {
+            let word = rarity.to_string();
+            assert_eq!(word, rarity.name());
+            assert_eq!(Rarity::from_word(&word.to_lowercase()), Some(rarity));
+        }
+        assert_eq!(Rarity::from_word("Rare"), Some(Rarity::Rare));
+        assert_eq!(Rarity::from_word("Legendary"), None);
+    }
+
+    #[test]
+    fn line_flag_from_name_reads_every_written_flag_but_not_bonded() {
+        let read: Vec<LineFlag> = LineFlag::ALL
+            .into_iter()
+            .filter_map(|flag| LineFlag::from_name(flag.name()))
+            .collect();
+        let written: Vec<LineFlag> = LineFlag::ALL
+            .into_iter()
+            .filter(|&flag| flag != LineFlag::Bonded)
+            .collect();
+        assert_eq!(read, written);
+        assert_eq!(LineFlag::from_name("Crafted"), None);
+    }
+}

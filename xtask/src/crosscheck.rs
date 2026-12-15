@@ -4,6 +4,7 @@
 //! the registry of every artefact-writing host command.
 
 pub(crate) mod inventory;
+pub mod live;
 mod manifest;
 mod producers;
 mod regen;
@@ -183,6 +184,10 @@ mod tests {
         ("crosscheck producers", "checks the manifest"),
         ("crosscheck repro", "writes only below target/crosscheck/"),
         ("crosscheck run", "reads the corpus, writes nothing"),
+        (
+            "crosscheck live",
+            "compares the live oracle's builds with the goldens, writes nothing",
+        ),
         ("model-roundtrip", "reads the dump"),
         ("data check", "generates the data in memory and compares"),
         (
