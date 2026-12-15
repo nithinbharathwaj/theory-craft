@@ -158,7 +158,7 @@ mod tests {
             let (_, tables) = load(&committed_files());
             let grants = "parser:specialModList/^grants skill: (%D+)$";
             let cases = [
-                ("local:mod", 158),
+                ("local:mod", 159),
                 ("local:grantedExtraSkill", 1),
                 ("local:firstToUpper", 34),
             ];
@@ -208,7 +208,7 @@ mod tests {
                     answered += 1;
                 }
             }
-            assert_eq!(answered, 3301);
+            assert_eq!(answered, 3302);
         }
     }
 }
