@@ -7,7 +7,8 @@
 use std::collections::BTreeMap;
 
 use tc_core::model::{
-    KeywordFlags, LuaTable, ModFlags, ModKind, ModName, ModValue, Modifier, TableKey, Tag, TagKind,
+    Fallback, KeywordFlags, LuaTable, ModFlags, ModKind, ModName, ModValue, Modifier, RawTag,
+    TableKey, Tag, TagKind,
 };
 use tc_core::{ModSource, ParseResult, RequestBudget};
 use tc_data::{ItemBase, ModScalability};
@@ -17,6 +18,7 @@ const BASES: &str = r#"[
 {"id":"Club1","name":"Wooden Club","req":{},"type":"One Hand Mace","quality":20,"weapon":{"AttackRateBase":1.45,"CritChanceBase":5,"PhysicalMax":10,"PhysicalMin":6,"Range":11}},
 {"id":"Hood1","name":"Silk Hood","req":{},"type":"Helmet","quality":20,"armour":{"EnergyShield":15}},
 {"id":"Hat1","name":"Iron Hat","req":{},"type":"Helmet","quality":20,"armour":{"Armour":100}},
+{"id":"Bow1","name":"Light Crossbow","req":{},"type":"Crossbow","quality":20,"weapon":{"AttackRateBase":1.6,"CritChanceBase":5,"PhysicalMax":10,"PhysicalMin":6,"Range":120,"ReloadTimeBase":0.8}},
 {"id":"Shield1","name":"Tower Shield","req":{},"type":"Shield","quality":20,"armour":{"Armour":50,"BlockChance":25}}
 ]"#;
 
@@ -164,4 +166,129 @@ fn a_defence_rounds_as_pob_multiplies_it() {
         vec![("125% increased Energy Shield", inc("EnergyShield", 125.0))],
     );
     assert_eq!(item.armour.unwrap().energy_shield, 41.0);
+}
+
+fn table(fields: &[(&str, ModValue)]) -> LuaTable {
+    let mut table = LuaTable::new();
+    for (key, value) in fields {
+        table
+            .insert(TableKey::Str((*key).into()), value.clone())
+            .unwrap();
+    }
+    table
+}
+
+fn list(name: &str, fields: &[(&str, ModValue)]) -> Modifier {
+    let mut list = modifier(name, ModKind::List, 0.0, ModFlags::empty());
+    list.value = ModValue::Table(table(fields));
+    list
+}
+
+fn in_slot(mut m: Modifier, kind: &str, num: Option<f64>) -> Modifier {
+    let mut fields = vec![("type", ModValue::Str(kind.into()))];
+    fields.extend(num.map(|num| ("num", ModValue::Number(num))));
+    let raw = RawTag {
+        table: table(&fields),
+        reason: Fallback::UnrecognisedType,
+    };
+    m.tags = Box::new([Tag {
+        kind: TagKind::Unknown(raw),
+        global_limit: None,
+        unscalable: false,
+    }]);
+    m
+}
+
+#[test]
+fn slot_tags_keep_a_mod_to_its_slot() {
+    let item = parse(
+        "Wooden Club",
+        "a\nb\nc",
+        vec![
+            (
+                "a",
+                in_slot(inc("PhysicalDamage", 50.0), "InSlot", Some(1.0)),
+            ),
+            (
+                "b",
+                in_slot(inc("PhysicalDamage", 50.0), "SlotNumber", Some(2.0)),
+            ),
+            (
+                "c",
+                in_slot(inc("PhysicalDamage", 50.0), "SlotNumber", None),
+            ),
+        ],
+    );
+    let physical = item.weapon.unwrap().damage[0].unwrap();
+    assert_eq!((physical.min, physical.max), (11.0, 18.0));
+    let hat = parse(
+        "Iron Hat",
+        "a\nb\nc",
+        vec![
+            ("a", in_slot(inc("Armour", 50.0), "SlotNumber", None)),
+            ("b", in_slot(inc("Armour", 50.0), "InSlot", Some(1.0))),
+            ("c", in_slot(inc("Armour", 50.0), "InSlot", None)),
+        ],
+    );
+    assert_eq!(hat.armour.unwrap().armour, 180.0);
+}
+
+#[test]
+fn data_mods_set_keys_and_a_reloading_weapon_reloads_faster() {
+    let three = ModValue::Number(3.0);
+    let weapon = parse(
+        "Light Crossbow",
+        "a\nb\nc",
+        vec![
+            (
+                "a",
+                list(
+                    "WeaponData",
+                    &[
+                        ("key", ModValue::Str("Foo".into())),
+                        ("value", three.clone()),
+                    ],
+                ),
+            ),
+            (
+                "b",
+                list("WeaponData", &[("key", ModValue::Str("Bar".into()))]),
+            ),
+            (
+                "c",
+                modifier("ReloadSpeed", ModKind::Inc, 25.0, ModFlags::ATTACK),
+            ),
+        ],
+    )
+    .weapon
+    .unwrap();
+    assert_eq!(
+        weapon.extra,
+        BTreeMap::from([("Foo".into(), three.clone())])
+    );
+    assert_eq!(weapon.reload, Some((25.0, 0.64)));
+    let set = |key: &str, value: ModValue| {
+        list(
+            "ArmourData",
+            &[("key", ModValue::Str(key.into())), ("value", value)],
+        )
+    };
+    let armour = parse(
+        "Iron Hat",
+        "a\nb\nc\nd",
+        vec![
+            ("a", set("Armour", ModValue::Number(77.0))),
+            ("d", set("Evasion", ModValue::Number(5.0))),
+            ("b", set("Spirit", three.clone())),
+            ("c", set("Ward", ModValue::Str("x".into()))),
+        ],
+    )
+    .armour
+    .unwrap();
+    assert_eq!((armour.armour, armour.evasion), (77.0, 5.0));
+    let extra = [
+        ("Ward".into(), ModValue::Str("x".into())),
+        ("Spirit".into(), three),
+    ];
+    assert_eq!(armour.extra, BTreeMap::from(extra));
 }

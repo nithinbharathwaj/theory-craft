@@ -906,4 +906,82 @@ mod tests {
             report(&Scores::new()).ends_with("line fields 100.00% (0 of 0), all fields 100.00%\n")
         );
     }
+
+    #[test]
+    fn mods_drop_where_they_were_read_and_data_values_keep_their_type() {
+        let mut value =
+            json!({"a": [{"source": "x", "b": 1}], "f": {"$fn": "g", "key": "k", "v": 2}});
+        strip_sources(&mut value);
+        assert_eq!(value, json!({"a": [{"b": 1}], "f": {"$fn": "g", "v": 2}}));
+        let values = [
+            ModValue::Number(2.0),
+            ModValue::Bool(true),
+            ModValue::Str("s".into()),
+        ];
+        let got: Vec<Value> = values.iter().map(value_json).collect();
+        assert_eq!(got, [json!(2.0), json!(true), json!("s")]);
+        let table = ModValue::Table(tc_core::model::LuaTable::new());
+        assert_eq!(value_json(&table), Value::Null);
+    }
+
+    fn local_data(base: &str) -> Item {
+        let bases: Vec<ItemBase> = serde_json::from_str(&format!("[{base}]")).unwrap();
+        let scalability = ModScalability::default();
+        let data = ItemData {
+            bases: BaseCatalog::new(&bases),
+            scalability: &scalability,
+            precision: HighPrecision::default(),
+            stat_order: StatOrder::default(),
+        };
+        let budget = &mut RequestBudget::default();
+        tc_item::parse(
+            "Rarity: NORMAL\nX",
+            &data,
+            &Empty,
+            &Limits::default(),
+            budget,
+        )
+        .unwrap()
+    }
+
+    #[test]
+    fn weapon_and_armour_data_take_pobs_key_names() {
+        let bow = local_data(
+            r#"{"id":"B","name":"X","req":{},"type":"Crossbow","weapon":{"AttackRateBase":1.5,"CritChanceBase":5,"Range":120,"ReloadTimeBase":0.7,"PhysicalMin":6,"PhysicalMax":10}}"#,
+        );
+        let mut weapon = bow.weapon.unwrap();
+        let hit = weapon.damage.first().copied().flatten();
+        weapon.damage = [None, hit, None, None, None];
+        (weapon.elemental_dps, weapon.extra) =
+            (Some(2.25), [("Foo".into(), ModValue::Bool(true))].into());
+        let json = weapon_json(&weapon);
+        let kind = DamageType::ALL.get(1).unwrap().name();
+        assert_eq!(json[&format!("{kind}Max")], json!(10.0));
+        assert!(
+            json.get(format!("{}Min", DamageType::ALL.first().unwrap().name()))
+                .is_none()
+        );
+        assert_eq!(
+            (&json["ReloadTime"], &json["ReloadSpeedInc"]),
+            (&json!(0.7), &json!(0.0))
+        );
+        assert_eq!(
+            (&json["ElementalDPS"], &json["Foo"]),
+            (&json!(2.25), &json!(true))
+        );
+        let hat = local_data(
+            r#"{"id":"H","name":"X","req":{},"type":"Shield","armour":{"Armour":10,"BlockChance":25}}"#,
+        );
+        let mut armour = hat.armour.unwrap();
+        (armour.ward, armour.extra) = (4.0, [("Spirit".into(), ModValue::Str("x".into()))].into());
+        let json = armour_json(&armour);
+        assert_eq!(
+            (&json["ArmourBase"], &json["Armour"], &json["Ward"]),
+            (&json!(10.0), &json!(10.0), &json!(4.0))
+        );
+        assert_eq!(
+            (&json["BlockChance"], &json["Spirit"]),
+            (&json!(25.0), &json!("x"))
+        );
+    }
 }
