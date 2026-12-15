@@ -376,6 +376,34 @@ end
 offence_fake({})
 local THIS = debug.getinfo(1, "S").source:gsub("^@", "")
 
+-- An offence whose pass loop touches no traced output, so LuaJIT can run it compiled: hooked at
+-- `warm_line`.
+local warm_line
+local function warm_fake(labels)
+	return make_fake(function(f)
+		local perform = f.perform
+		f.perform = function(env)
+			perform(env)
+			if env.mode == "MAIN" then
+				f.offence(env, env.player, env.player.mainSkill)
+			end
+		end
+		f.offence = function(_, actor)
+			local passList = {}
+			for _, label in ipairs(labels) do
+				passList[#passList + 1] = { label = label }
+			end
+			local count = 0
+			for _, pass in ipairs(passList) do
+				count = count + #pass.label
+			end
+			actor.output.Hit = count
+		end
+		-- The line of `count = count + #pass.label`.
+		warm_line = debug.getinfo(f.offence, "S").lastlinedefined - 3
+	end)
+end
+
 local function line_point(fields)
 	local p = { id = "offence.hit", kind = "line", file = THIS, line = hit_line,
 		fingerprint = trace.fingerprint(THIS, hit_line), when = "entry", locals = { "pass" }, hand = "pass",
@@ -386,13 +414,17 @@ local function line_point(fields)
 	return p
 end
 
--- Runs a fake under `points` (the call points and the given line points); as run_fake.
-local function run_lines(fake, lines)
+-- Runs a fake under `points` (the call points and the given line points), after `before` if
+-- given; as run_fake.
+local function run_lines(fake, lines, before)
 	local points = { unpack(POINTS) }
 	for _, p in ipairs(lines) do
 		points[#points + 1] = p
 	end
 	local session = trace.new(fake, points)
+	if before then
+		before()
+	end
 	local ok, err = pcall(function()
 		session:install()
 		fake.buildOutput(nil, "MAIN")
@@ -472,6 +504,69 @@ do
 	refuses({ hand = "output" }, "whose hand local is not listed")
 	refuses({ state = { "output", "modDB" } }, "capturing more than output")
 	refuses({ line = 1e6 }, "past the end of its file")
+
+	-- Compiled code skips the hook: a fake warmed untraced, just before install, is still captured
+	-- on every pass.
+	local labels = {}
+	for i = 1, 200 do
+		labels[i] = i % 2 == 0 and "Off Hand" or "Main Hand"
+	end
+	local warm = warm_fake(labels)
+	session, err = run_lines(warm, { line_point({ line = warm_line, fingerprint = trace.fingerprint(THIS, warm_line) }) },
+		function()
+			for _ = 1, 500 do
+				warm.buildOutput(nil, "MAIN")
+			end
+		end)
+	local _, captured = (session and line_keys(session) or ""):gsub("offence%.hit|", "")
+	check("a line point captures every pass of code compiled before install", captured == 200,
+		session and captured or err)
+	check("uninstall turns the JIT back on", jit.status(), "the JIT is off")
+
+	local _, unreached = run_lines(offence_fake({}), { line_point({}) })
+	check("a line point whose function runs without its line fails the trace",
+		unreached and tostring(unreached):find("never reached that line", 1, true), unreached)
+	local script = "/harness/lua/trace.lua"
+	local text = assert(io.open(script, "rb")):read("*a")
+	local _, script_line = text:sub(1, text:find("local calcs = build.calcsTab.calcs", 1, true)):gsub("\n", "")
+	script_line = script_line + 1
+	local _, idle = run_lines(offence_fake({ "Main Hand" }), { line_point({ file = script, line = script_line,
+		fingerprint = trace.fingerprint(script, script_line), hand = false, locals = {} }) })
+	check("a line point in a file that never runs fails the trace",
+		idle and tostring(idle):find("no function of /harness/lua/trace.lua ran", 1, true), idle)
+end
+
+-- Statement shapes the hook does not take once per pass (trace.statement_problem).
+local function shapes(t)
+	local n = math.max(
+		t[1], t[2])
+	for i = 1, 2 do
+		n = n + i
+	end
+	local f = function() return n end
+	return f()
+end
+do
+	local at = debug.getinfo(shapes, "S").linedefined
+	local function refuses_shape(offset, why)
+		local line = at + offset
+		local ok, err = pcall(trace.new, make_fake(), { line_point({ line = line,
+			fingerprint = trace.fingerprint(THIS, line) }) })
+		check("trace.new refuses a line point on " .. why, not ok and tostring(err):find("once per pass", 1, true),
+			err or "accepted")
+	end
+	refuses_shape(1, "the first line of a statement spanning lines")
+	refuses_shape(2, "the last line of a statement spanning lines")
+	refuses_shape(3, "a for header")
+	refuses_shape(6, "a line defining a function")
+	check("trace.new accepts a line point in a loop body", (pcall(trace.new, make_fake(), { line_point({
+		line = at + 4, fingerprint = trace.fingerprint(THIS, at + 4) }) })), "refused")
+	check("statement_problem reads conditions spanning lines",
+		trace.statement_problem("if a and\n\tb then\n\tc()\nend\n", 2) ~= nil
+			and trace.statement_problem("if a and\n\tb then\n\tc()\nend\n", 3) == nil
+			and trace.statement_problem("x = '(' -- (\ny = 1\n", 2) == nil
+			and trace.statement_problem("x = f(\n'a')\ny = 1\n", 3) == nil,
+		"statement_problem")
 end
 
 local staged = golden_build.load(assert(staged_path, "usage: test_trace.lua /in/L4/<id>.json"))
@@ -676,8 +771,9 @@ do
 				keys[#keys + 1] = table.concat({ c.point, c.actor, c.skill, c.hand or "-", c.pass, c.occurrence }, "|")
 			end
 		end
-		check("the offence pass of the unarmed attack is the main hand's",
-			keys[1] == "offence.pass|player|MeleeUnarmedPlayer|MainHand|main|1", table.concat(keys, " "))
+		check("the offence pass of the unarmed attack is the main hand's, once per offence",
+			table.concat(keys, " ") == "offence.pass|player|MeleeUnarmedPlayer|MainHand|main|1",
+			table.concat(keys, " "))
 		check("a line-hooked run leaves the outputs unchanged",
 			canon.encode(perr.player.output) == untraced, "the traced outputs differ")
 	end
