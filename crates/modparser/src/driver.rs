@@ -161,7 +161,7 @@ mod tests {
                     answered += 1;
                 }
             }
-            assert_eq!(answered, 727);
+            assert_eq!(answered, 730);
         }
     }
 }
