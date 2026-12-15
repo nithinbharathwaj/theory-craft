@@ -11,11 +11,12 @@ use tc_item::{AffixRange, BaseCatalog, Item, ItemError, Limits, LineFlag, Rarity
 const BASES: &str = r#"[
 {"id":"Amulet1","name":"Crimson Amulet","req":{},"type":"Amulet","implicitLines":["(2-4) Life Regeneration per second"]},
 {"id":"Hat1","name":"Iron Hat","req":{"level":5},"type":"Helmet","armour":{},"quality":20},
-{"id":"Hat2","name":"Iron Hat","req":{"level":40},"type":"Helmet","armour":{},"quality":20,"implicitLines":["+(10-15) to Strength"]},
+{"id":"Hat2","name":"Iron Hat","req":{"level":40,"str":15},"type":"Helmet","armour":{},"quality":20,"implicitLines":["+(10-15) to Strength"]},
 {"id":"Club1","name":"Wooden Club","req":{},"type":"One Hand Mace","weapon":{},"quality":20},
 {"id":"Belt1","name":"Fine Belt","req":{},"type":"Belt"},
 {"id":"Coat1","name":"Pathfinder Coat","req":{},"type":"Body Armour","armour":{},"quality":20},
-{"id":"Coat2","name":"Runeforged Pathfinder Coat","req":{},"type":"Body Armour","armour":{},"quality":20}
+{"id":"Coat2","name":"Runeforged Pathfinder Coat","req":{},"type":"Body Armour","armour":{},"quality":20},
+{"id":"Wand1","name":"Fire Wand","req":{},"type":"Wand","implicitLines":["Grants Skill: Level (1-20) Fireball","Grants Skill: Level 1 Spark"]}
 ]"#;
 
 fn bases() -> Vec<ItemBase> {
@@ -139,6 +140,10 @@ fn same_named_bases_resolve_by_saved_id_then_by_implicits() {
     assert_eq!(&*scored.base, "Hat2");
     let plain = parse("Rarity: RARE\nDoom Cap\nIron Hat\nImplicits: 0\n+5 to Life").unwrap();
     assert_eq!(&*plain.base, "Hat1");
+    let required =
+        parse("Rarity: RARE\nDoom Cap\nIron Hat\nRequires: Level 40, 15 (unmet) Str\nImplicits: 0")
+            .unwrap();
+    assert_eq!(&*required.base, "Hat2");
 }
 
 #[test]
@@ -222,4 +227,113 @@ fn limits_and_the_budget_stop_oversized_text() {
         none,
     );
     assert!(matches!(err, Err(ItemError::Budget(_))));
+}
+
+#[test]
+fn a_pasted_rare_reads_requirements_implicits_explicits_and_markers() {
+    let item = parse(
+        "Item Class: Helmets\nRarity: Rare\nDoom Cap\nIron Hat\n--------\nQuality: +20% (augmented)\n\
+         Armour: 50\n--------\nRequirements:\nRequires: Level 40, 15 (unmet) Str\n--------\nItem Level: 80\n--------\n\
+         +12 to Strength (implicit)\n--------\n(Strength is\na reminder)\n+5 to maximum Life\n\
+         Has Variants: 2\nSkipped line\nAdds: 5 Fire\n--------\nSanctified\nTwice Corrupted\nMirrored\n\
+         Desecrated Prefix",
+    )
+    .unwrap();
+    assert_eq!((&*item.base, item.item_level), ("Hat2", Some(80.0)));
+    let s = item.state;
+    assert!(s.sanctified && s.corrupted && s.double_corrupted && s.mirrored && s.desecrated);
+    assert_eq!(
+        active_lines(&item),
+        [
+            ("+12 to Strength", Section::Implicit),
+            ("+5 to maximum Life", Section::Explicit),
+            ("Has Variants: 2", Section::Explicit),
+            ("Adds: 5 Fire", Section::Explicit),
+        ]
+    );
+}
+
+#[test]
+fn a_paste_with_an_item_level_and_no_implicit_starts_with_explicits() {
+    let item = parse("Rarity: Rare\nX\nFine Belt\n--------\nItem Level: 1\n--------\n+5 to Life\n--------\nNote: y").unwrap();
+    assert_eq!(
+        active_lines(&item),
+        [
+            ("+5 to Life", Section::Explicit),
+            ("Note: y", Section::Explicit)
+        ]
+    );
+    let item =
+        parse("Rarity: Rare\nX\nFine Belt\n--------\n+5 to Life\n--------\n+6 to Mana\nNote: y")
+            .unwrap();
+    assert_eq!(
+        active_lines(&item),
+        [
+            ("+5 to Life", Section::Explicit),
+            ("+6 to Mana", Section::Explicit),
+            ("Note: y", Section::Explicit)
+        ]
+    );
+}
+
+#[test]
+fn a_granted_skill_section_holds_the_bases_skill_implicits() {
+    let item = parse(
+        "Rarity: Normal\nFire Wand\n--------\nGrants Skill: Level 15 Fireball\nGrants Skill: Level 1 Spark\n\
+         --------\nGrants Skill: Level 3 Frostbolt\n+5 to maximum Life",
+    )
+    .unwrap();
+    assert_eq!(&*item.base, "Wand1");
+    assert_eq!(
+        active_lines(&item),
+        [
+            ("Grants Skill: Level 15 Fireball", Section::Implicit),
+            ("Grants Skill: Level 1 Spark", Section::Implicit),
+            ("Grants Skill: Level 3 Frostbolt", Section::Explicit),
+            ("+5 to maximum Life", Section::Explicit),
+        ]
+    );
+}
+
+#[test]
+fn a_unique_named_only_by_its_base_is_unidentified() {
+    let item = parse("Rarity: Unique\n--------\nIron Hat\nUnidentified").unwrap();
+    assert_eq!(
+        (&*item.name, &*item.base_name),
+        ("Unidentified item, Iron Hat", "Iron Hat")
+    );
+}
+
+#[test]
+fn variant_groups_select_their_lines_for_the_selected_version() {
+    let item = parse(
+        "Rarity: Unique\nGrim Hat\nIron Hat\nVariant: A\nVariant: B\nVersion: Old\nVersion: New\n\
+         Selected Version: 1\nSelected Variant Group: 1=2\nSelected Variant Group: x\nImplicits: 0\n{group:1}{variant:1}Line A\n\
+         {group:1}{variant:2,3}{version:1,2,3}Line B\n{group:1}{variant:2}{version:2}Line C",
+    )
+    .unwrap();
+    assert_eq!(item.variants.selected_version, Some(1));
+    assert_eq!(item.variants.groups, [(1, 2)].into());
+    assert_eq!(active_lines(&item), [("Line B", Section::Explicit)]);
+    let item = parse(
+        "Rarity: Unique\nGrim Hat\nIron Hat\nVariant: A\nVariant: B\nVersion: Old\n\
+         {group:1}{variant:1}Line A\n{group:1}{variant:2}{version:1}Line B",
+    )
+    .unwrap();
+    assert_eq!(active_lines(&item), [("Line A", Section::Explicit)]);
+}
+
+#[test]
+fn a_colon_line_repeating_the_name_is_no_mod_until_prefixes_start() {
+    let item = parse(
+        "Rarity: Rare\nEcho: Of Doom\nFine Belt\n--------\nEcho: Of Doom\nPrefixes:\nEcho: Of Doom",
+    )
+    .unwrap();
+    assert_eq!(
+        active_lines(&item),
+        [
+            ("Prefixes:", Section::Explicit),
+            ("Echo: Of Doom", Section::Explicit)
+        ]
+    );
 }
