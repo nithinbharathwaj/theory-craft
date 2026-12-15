@@ -250,6 +250,14 @@ local function paste_skills(skills)
 		if skill.full_dps then
 			pasted[i].includeInFullDPS = true
 		end
+		-- Behaviour reference: Classes/SkillsTab.lua SkillsTabClass (enabled checkbox) and
+		-- Modules/Build.lua buildMode:Init (mainSkill dropdown) @ 868135ae
+		if skill.enabled == false then
+			pasted[i].enabled = false
+		end
+		if skill.main_active_skill then
+			pasted[i].mainActiveSkill = skill.main_active_skill
+		end
 		if skill.main then
 			if main then
 				error("more than one skill is main")
@@ -317,6 +325,23 @@ local function allocate_raw(raw)
 	end
 end
 
+-- Spec: crosscheck.md §4. `save` sets the saved main socket group and the active item set's
+-- weapon set after the build is complete, so only the saved XML holds them: the load clamps
+-- the main socket group and takes the weapon set, as for a hand-edited or imported build.
+-- Behaviour reference: Modules/Build.lua buildMode:Save, Classes/ItemsTab.lua ItemsTabClass:Save
+-- @ 868135ae
+local function apply_save(save)
+	if not save then
+		return
+	end
+	if save.main_socket_group then
+		build.mainSocketGroup = save.main_socket_group
+	end
+	if save.weapon_set then
+		build.itemsTab.activeItemSet.weaponSet = save.weapon_set
+	end
+end
+
 -- Builds `fixture`, saves it as PoB's build XML, and loads that XML into a fresh build, which
 -- becomes the current, calculated build. Returns the XML. The goldens describe the loaded build,
 -- because the committed build.xml is the engine's input (crosscheck.md §5.4): what a load drops
@@ -326,6 +351,7 @@ end
 function scenario.build_loaded(fixture)
 	scenario.build(fixture)
 	allocate_raw(fixture.tree.raw)
+	apply_save(fixture.save)
 	local xml = build:SaveDB(fixture.id) or error("PoB could not write the build XML")
 	wipeGlobalCache()
 	loadBuildFromXML(xml, fixture.id)
