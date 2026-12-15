@@ -129,3 +129,19 @@ fn variant_groups_times_variants_are_charged_before_they_are_built() {
     let (result, _) = read(&text);
     assert!(matches!(result, Err(ItemError::Budget(_))), "{result:?}");
 }
+
+/// An advanced copy with `n` modifier magnitude lines and `n` mod lines: `2n` lines each
+/// magnitude scales.
+fn magnitudes(n: usize) -> String {
+    let magnitudes = "10% increased modifier magnitudes\n".repeat(n);
+    let lines = "+(1-2) Str\n".repeat(n);
+    format!("Rarity: RARE\nX\nFine Belt\n{{ Prefix Modifier }}\n{magnitudes}{lines}")
+}
+
+#[test]
+fn magnitudes_times_lines_are_charged_whatever_the_source_charges() {
+    let (result, _) = read(&magnitudes(2000));
+    assert!(matches!(result, Err(ItemError::Budget(_))), "{result:?}");
+    let (result, _) = read(&magnitudes(20));
+    assert!(result.is_ok(), "{result:?}");
+}
