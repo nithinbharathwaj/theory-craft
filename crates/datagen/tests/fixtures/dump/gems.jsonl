@@ -1,1 +1,1 @@
-{"grantedEffectId":"ArcPlayer","grantedEffectIds":["ArcPlayer"],"id":"Metadata/Items/Gems/SkillGemArc","name":"Arc"}
+{"gameId":"Metadata/Items/Gems/SkillGemArc","gemType":"Spell","grantedEffectId":"ArcPlayer","grantedEffectIds":["ArcPlayer"],"id":"Metadata/Items/Gems/SkillGemArc","name":"Arc","naturalMaxLevel":20,"reqDex":0,"reqInt":100,"reqStr":0,"tags":{"lightning":true,"spell":true},"variantId":"Arc"}
