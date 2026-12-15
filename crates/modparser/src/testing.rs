@@ -5,7 +5,7 @@ use std::fs;
 use std::path::Path;
 
 use tc_core::calc::pob_math::lua::tostring;
-use tc_core::canon::CanonValue;
+use tc_core::canon::{CanonKey, CanonValue};
 use tc_core::model::{KeywordFlags, ModFlags, ModKind, ModName, ModValue, Modifier, OneOrList};
 use tc_core::{ParseResult, RequestBudget};
 use tc_data::{Form, Fragment, GameData, HandlerRef, NameEntry, ParserTables};
@@ -116,6 +116,31 @@ pub(crate) fn through_modcache(answer: &ParseResult) -> ParseResult {
     }
 }
 
+/// Whether `got` is PoB's answer `pob` under crosscheck §9.3: the `func` of a `JewelFunc` mod's
+/// value compares by its `$fn` site, its key set aside.
+pub(crate) fn same_answer(pob: &ParseResult, got: &ParseResult) -> bool {
+    fn compared(answer: &ParseResult) -> (Option<Vec<CanonValue>>, Option<&str>) {
+        let mods = (answer.mods.as_ref()).map(|mods| {
+            mods.iter()
+                .map(|modifier| without_jewel_key(modifier.into()))
+                .collect()
+        });
+        (mods, answer.extra.as_deref())
+    }
+    fn without_jewel_key(mut modifier: CanonValue) -> CanonValue {
+        let field = |name: &str| CanonKey::Str(name.to_owned());
+        if let CanonValue::Object(fields) = &mut modifier
+            && fields.get(&field("name")) == Some(&CanonValue::Str("JewelFunc".to_owned()))
+            && let Some(CanonValue::Object(value)) = fields.get_mut(&field("value"))
+            && let Some(CanonValue::Function { key, .. }) = value.get_mut(&field("func"))
+        {
+            key.clear();
+        }
+        modifier
+    }
+    compared(pob) == compared(got)
+}
+
 fn read_files(dir: &Path, prefix: &str, files: &mut BTreeMap<String, Vec<u8>>) {
     for entry in fs::read_dir(dir).unwrap() {
         let entry = entry.unwrap();
@@ -155,4 +180,48 @@ fn through_modcache_rounds_every_finite_number_to_14_significant_digits() {
     let rounded = list_mod("Life", ModKind::Base, ModValue::Number(1.666_666_666_666_7));
     assert_eq!(got.mods, Some(vec![rounded, huge]));
     assert_eq!(got.extra.as_deref(), Some(" x"));
+}
+
+#[test]
+fn same_answer_compares_a_jewel_func_by_site_and_type_not_key() {
+    use tc_core::model::{JewelFunc, JewelFuncKind, JewelFuncStage};
+
+    let ours = |name: &str, kind, site: &str| {
+        let value = JewelFunc {
+            kind,
+            stage: JewelFuncStage::Entry,
+            entry: "x".into(),
+            site: site.into(),
+        };
+        let jewel = list_mod(name, ModKind::List, ModValue::JewelFunc(Box::new(value)));
+        ParseResult {
+            mods: Some(vec![jewel]),
+            extra: None,
+        }
+    };
+    let pob = |name: &str| {
+        let text = format!(
+            r#"{{"flags":0,"keywordFlags":0,"name":"{name}","type":"LIST","value":{{"func":{{"$fn":"M.lua:1","key":"l1:a/value/func"}},"type":"Other"}}}}"#
+        );
+        let modifier = Modifier::try_from(&tc_core::canon::decode(text.as_bytes()).unwrap());
+        ParseResult {
+            mods: Some(vec![modifier.unwrap()]),
+            extra: None,
+        }
+    };
+    let jewel = |kind, site| ours("JewelFunc", kind, site);
+    assert!(same_answer(
+        &pob("JewelFunc"),
+        &jewel(JewelFuncKind::Other, "M.lua:1")
+    ));
+    assert!(!same_answer(
+        &pob("JewelFunc"),
+        &jewel(JewelFuncKind::Other, "M.lua:2")
+    ));
+    assert!(!same_answer(
+        &pob("JewelFunc"),
+        &jewel(JewelFuncKind::Threshold, "M.lua:1")
+    ));
+    let extra = ours("ExtraJewelFunc", JewelFuncKind::Other, "M.lua:1");
+    assert!(!same_answer(&pob("ExtraJewelFunc"), &extra));
 }

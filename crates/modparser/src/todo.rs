@@ -21,7 +21,7 @@ use crate::driver::parse_line;
 use crate::handlers::{
     Args, Bound, FragmentHandler, GemData, HandlerCx, HandlerError, Registry, SpecialHandler,
 };
-use crate::testing::{committed_files, load};
+use crate::testing::{committed_files, load, same_answer};
 use crate::{Rules, bind};
 
 /// The handler tasks of §7.4, each with the index of its last `specialModList` section.
@@ -180,7 +180,7 @@ fn agrees(record: &Value, got: &ParseResult) -> bool {
     std::iter::once(record)
         .chain(record.get("uncached"))
         .chain(ties)
-        .any(|allowed| answer(allowed) == *got)
+        .any(|allowed| same_answer(&answer(allowed), got))
 }
 
 /// The unanswered lines of one blocker.

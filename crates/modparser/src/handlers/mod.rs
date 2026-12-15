@@ -1,8 +1,8 @@
 //! The handlers that stand in for the functions of PoB's parser tables, and their binding to
 //! the dumped function entries (design note 0007 §7).
 
-// Behaviour reference: Modules/ModParser.lua parseMod, the calls of specialModList, preFlagList
-// and modTagList functions (lines 6696-6745) @ 868135ae
+// Behaviour reference: Modules/ModParser.lua parseMod, the calls of specialModList, preFlagList,
+// modTagList and jewelFuncList functions (lines 6682-6745) @ 868135ae
 
 mod ailments;
 mod ascendancy_a;
@@ -19,6 +19,7 @@ mod gem_data;
 mod item_skill;
 mod masteries;
 mod projectiles_defences;
+mod radius_jewels;
 mod remaining;
 mod traps_minions;
 
@@ -202,6 +203,8 @@ pub(crate) struct Binding {
 pub(crate) enum Handler {
     Special(&'static dyn SpecialHandler),
     Fragment(&'static dyn FragmentHandler),
+    /// A `jewelFuncList` function PoB calls at parse time: the site of the closure it returns.
+    Jewel(&'static str),
 }
 
 impl Binding {
@@ -247,10 +250,30 @@ impl Binding {
         }
     }
 
-    /// The function key it binds to, `parser:<list>/<pattern>` with `~` and `/` escaped.
+    /// The `jewelFuncList` function at `pattern`, which returns a closure defined at `returns`
+    /// without raising for any captures of `pattern`.
+    pub(crate) const fn jewel(
+        pattern: &'static str,
+        digest: &'static str,
+        returns: &'static str,
+    ) -> Self {
+        Self {
+            list: "jewelFuncList",
+            pattern,
+            digest,
+            handler: Handler::Jewel(returns),
+        }
+    }
+
+    /// The function key it binds to, `parser:<list>/<pattern>` with `~` and `/` escaped, and
+    /// `/func` for a `jewelFuncList` entry, which holds its function in that field.
     fn key(&self) -> String {
         let pattern = self.pattern.replace('~', "~0").replace('/', "~1");
-        format!("parser:{}/{pattern}", self.list)
+        let field = match self.handler {
+            Handler::Jewel(_) => "/func",
+            Handler::Special(_) | Handler::Fragment(_) => "",
+        };
+        format!("parser:{}/{pattern}{field}", self.list)
     }
 }
 
@@ -273,6 +296,7 @@ const GROUPS: &[&[Binding]] = &[
     traps_minions::BINDINGS,
     projectiles_defences::BINDINGS,
     remaining::BINDINGS,
+    radius_jewels::BINDINGS,
 ];
 
 /// An entry of a table whose entries may be functions, with its function bound.
@@ -372,7 +396,7 @@ impl<'t> Registry<'t> {
             Entry::Static(value) => Bound::Static(value.clone()),
             Entry::Function(function) => match self.handler(function) {
                 Some(Handler::Special(handler)) => Bound::Handler(handler),
-                Some(Handler::Fragment(_)) | None => Bound::Unanswered,
+                Some(Handler::Fragment(_) | Handler::Jewel(_)) | None => Bound::Unanswered,
             },
             Entry::Unrepresentable { .. } => Bound::Unanswered,
         }
@@ -387,9 +411,22 @@ impl<'t> Registry<'t> {
             Entry::Static(value) => Bound::Static(value.clone()),
             Entry::Function(function) => match self.handler(function) {
                 Some(Handler::Fragment(handler)) => Bound::Handler(handler),
-                Some(Handler::Special(_)) | None => Bound::Unanswered,
+                Some(Handler::Special(_) | Handler::Jewel(_)) | None => Bound::Unanswered,
             },
             Entry::Unrepresentable { .. } => Bound::Unanswered,
+        }
+    }
+
+    /// The site of the closure the `jewelFuncList` function `function` returns, when a current
+    /// handler binds it. A function no handler binds is not reported: PoB calls only an entry
+    /// whose pattern captures, and gives the function of an entry matched by its key as is.
+    pub(crate) fn jewel(&mut self, function: &HandlerRef) -> Option<&'static str> {
+        if !self.by_key.contains_key(&*function.key) {
+            return None;
+        }
+        match self.handler(function)? {
+            Handler::Jewel(returns) => Some(returns),
+            Handler::Special(_) | Handler::Fragment(_) => None,
         }
     }
 

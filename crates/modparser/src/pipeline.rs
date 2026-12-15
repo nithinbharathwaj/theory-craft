@@ -9,8 +9,9 @@ use tc_core::{ParseResult, RequestBudget};
 use tc_data::{FlagType, Form, Fragment, NameEntry};
 
 use crate::handlers::{Args, Bound, FragmentHandler, HandlerCx, HandlerError};
+use crate::jewel;
 use crate::line::LineBuf;
-use crate::scan::{Captured, matches_with_capture, scan, select};
+use crate::scan::{Captured, scan, select};
 use crate::table::CompiledTable;
 use crate::{Error, Rules, forms};
 
@@ -157,10 +158,11 @@ fn whole_line(
     budget: &mut RequestBudget,
 ) -> Result<(), Stop> {
     let lowered = line.lowered();
-    if matches_with_capture(&rules.jewel_funcs, lowered, budget)?
-        || rules.jewel_funcs.contains(lowered)
-    {
-        return Err(Stop::Unanswered);
+    if let Some(jewel) = jewel::answer(&rules.jewel_funcs, lowered, budget)? {
+        return Err(Stop::Early(ParseResult {
+            mods: Some(vec![jewel]),
+            extra: None,
+        }));
     }
     if rules.unsupported.contains(lowered) {
         return Err(early(Some(Vec::new()), line, budget));
@@ -327,6 +329,7 @@ mod tests {
 
     use super::*;
     use crate::handlers::{Arg, HandlerError};
+    use crate::jewel::Jewel;
     use crate::testing::{answer, fragment, list_mod, name, parse, rules, table};
 
     fn scanned<'r>(rules: &'r Rules, text: &str, order: Order) -> Scanned<'r> {
@@ -334,12 +337,22 @@ mod tests {
     }
 
     #[test]
-    fn parse_mod_radius_jewel_match_with_a_capture_or_exact_key_is_unanswered() {
+    fn parse_mod_radius_jewel_match_with_a_capture_or_exact_key_is_its_jewel_func_alone() {
         let mut rules = rules();
-        let jewels = vec![("^(%a+) ring", ()), ("jewel", ()), ("5% more", ())];
+        let jewels = vec![
+            ("^(%a+) ring", Jewel::new("Other", "s:1", Some("s:2"))),
+            ("jewel", Jewel::new("Other", "s:3", None)),
+            ("5% more", Jewel::new("Self", "s:4", None)),
+        ];
         rules.jewel_funcs = table(jewels, Search::Pattern);
-        assert_eq!(parse(&rules, "Cobalt Ring"), None);
-        assert_eq!(parse(&rules, "5% More"), None);
+        for (line, site) in [("Cobalt Ring", "s:2"), ("5% More", "s:4")] {
+            let got = parse(&rules, line).unwrap();
+            let [jewel] = got.mods.as_deref().unwrap() else {
+                panic!("{line}: not one mod");
+            };
+            assert!(matches!(&jewel.value, ModValue::JewelFunc(value) if &*value.site == site));
+            assert_eq!(got.extra, None);
+        }
         assert_eq!(parse(&rules, "A Jewel"), answer(None, Some("A Jewel ")));
     }
 

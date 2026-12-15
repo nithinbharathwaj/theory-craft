@@ -11,6 +11,7 @@ mod driver;
 mod error;
 mod forms;
 mod handlers;
+mod jewel;
 mod line;
 mod pipeline;
 mod scan;
@@ -30,12 +31,13 @@ use tc_luapat::Search;
 pub use error::Error;
 
 use crate::handlers::{BindingReport, Bound, FragmentHandler, GemData, Registry, SpecialHandler};
+use crate::jewel::Jewel;
 use crate::table::CompiledTable;
 
 /// The parser tables `parseMod` reads, compiled for scanning.
 #[derive(Debug)]
 pub(crate) struct Rules {
-    pub(crate) jewel_funcs: CompiledTable<()>,
+    pub(crate) jewel_funcs: CompiledTable<Jewel>,
     pub(crate) unsupported: BTreeSet<Box<[u8]>>,
     pub(crate) specials: CompiledTable<Bound<Box<[Modifier]>, dyn SpecialHandler>>,
     pub(crate) pre_flags: CompiledTable<Bound<Fragment, dyn FragmentHandler>>,
@@ -85,13 +87,18 @@ impl Rules {
         let specials = bind(&tables.specials, |entry| registry.special(entry))?;
         let pre_flags = bind(&tables.pre_flags, |entry| registry.fragment(entry))?;
         let mod_tags = bind(&tables.mod_tags, |entry| registry.fragment(entry))?;
+        let jewel_funcs = (tables.jewel_funcs.entries().iter())
+            .map(|(key, jewel)| {
+                let returns = registry.jewel(&jewel.func);
+                (
+                    key.clone(),
+                    Jewel::new(&jewel.kind, &jewel.func.site, returns),
+                )
+            })
+            .collect();
         let report = registry.finish();
-        let jewel_funcs = tables.jewel_funcs.entries().iter();
         let rules = Self {
-            jewel_funcs: CompiledTable::new(
-                jewel_funcs.map(|(key, _)| (key.clone(), ())).collect(),
-                Search::Pattern,
-            )?,
+            jewel_funcs: CompiledTable::new(jewel_funcs, Search::Pattern)?,
             unsupported: (tables.unsupported.entries().iter())
                 .filter(|(_, unsupported)| *unsupported)
                 .map(|(key, _)| Box::from(key.as_bytes()))
