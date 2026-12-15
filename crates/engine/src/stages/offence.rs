@@ -97,14 +97,22 @@ pub struct OffenceStages<'s> {
     pub costs: &'s dyn Stage,
     /// The conversion table (`offence.conversion`).
     pub conversion: &'s dyn Stage,
+    /// The pass list and each hand's weapon source (`offence.pass_list`).
+    pub pass_list: &'s dyn Stage,
     /// Hit chance, accuracy and speed, per pass (`offence.hit_chance_speed`).
     pub hit_chance_speed: &'s dyn Stage,
     /// The hit chance and speed of both hands combined, and the DPS multipliers
     /// (`offence.combine_speed`).
     pub combine_speed: &'s dyn Stage,
+    /// Exert and warcry members, buff uptimes and their damage effects, per pass
+    /// (`offence.hand_buffs`).
+    pub hand_buffs: &'s dyn Stage,
     /// Critical hits, per pass (`offence.crit`).
     pub crit: &'s dyn Stage,
-    /// Base and hit damage, per pass (`offence.hit_damage`).
+    /// Double and triple damage, the DPS multiplier, culling and reservation DPS, per pass
+    /// (`offence.damage_effects`).
+    pub damage_effects: &'s dyn Stage,
+    /// The gain table, base and hit damage, per pass (`offence.hit_damage`).
     pub hit_damage: &'s dyn Stage,
     /// Average damage and DPS, per pass (`offence.average_dps`).
     pub average_dps: &'s dyn Stage,
@@ -132,7 +140,7 @@ impl<'s> OffenceStages<'s> {
             OffencePass::Skill => scope.clone(),
             OffencePass::Hand(hand) => scope.clone().with_hand(hand),
         };
-        for stage in [self.skill_data, self.costs, self.conversion] {
+        for stage in [self.skill_data, self.costs, self.conversion, self.pass_list] {
             schedule.invoke(stage, scope.clone(), budget)?;
         }
         for pass in passes.passes() {
@@ -140,7 +148,13 @@ impl<'s> OffenceStages<'s> {
         }
         schedule.invoke(self.combine_speed, scope.clone(), budget)?;
         for pass in passes.passes() {
-            for stage in [self.crit, self.hit_damage, self.average_dps] {
+            for stage in [
+                self.hand_buffs,
+                self.crit,
+                self.damage_effects,
+                self.hit_damage,
+                self.average_dps,
+            ] {
                 schedule.invoke(stage, in_pass(pass), budget)?;
             }
         }
@@ -148,14 +162,17 @@ impl<'s> OffenceStages<'s> {
         schedule.checkpoint(AFTER_OFFENCE, scope.clone(), budget)
     }
 
-    fn in_order(&self) -> [&'s dyn Stage; 9] {
+    fn in_order(&self) -> [&'s dyn Stage; 12] {
         [
             self.skill_data,
             self.costs,
             self.conversion,
+            self.pass_list,
             self.hit_chance_speed,
             self.combine_speed,
+            self.hand_buffs,
             self.crit,
+            self.damage_effects,
             self.hit_damage,
             self.average_dps,
             self.combine_dps,

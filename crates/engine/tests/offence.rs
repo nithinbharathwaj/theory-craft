@@ -33,29 +33,35 @@ impl Stage for Stub {
     }
 }
 
-const STUBS: [Stub; 9] = [
+const STUBS: [Stub; 12] = [
     Stub("offence.skill_data"),
     Stub("offence.costs"),
     Stub("offence.conversion"),
+    Stub("offence.pass_list"),
     Stub("offence.hit_chance_speed"),
     Stub("offence.combine_speed"),
+    Stub("offence.hand_buffs"),
     Stub("offence.crit"),
+    Stub("offence.damage_effects"),
     Stub("offence.hit_damage"),
     Stub("offence.average_dps"),
     Stub("offence.combine_dps"),
 ];
 
-fn stages(stubs: &[Stub; 9]) -> OffenceStages<'_> {
+fn stages(stubs: &[Stub; 12]) -> OffenceStages<'_> {
     OffenceStages {
         skill_data: &stubs[0],
         costs: &stubs[1],
         conversion: &stubs[2],
-        hit_chance_speed: &stubs[3],
-        combine_speed: &stubs[4],
-        crit: &stubs[5],
-        hit_damage: &stubs[6],
-        average_dps: &stubs[7],
-        combine_dps: &stubs[8],
+        pass_list: &stubs[3],
+        hit_chance_speed: &stubs[4],
+        combine_speed: &stubs[5],
+        hand_buffs: &stubs[6],
+        crit: &stubs[7],
+        damage_effects: &stubs[8],
+        hit_damage: &stubs[9],
+        average_dps: &stubs[10],
+        combine_dps: &stubs[11],
     }
 }
 
@@ -99,13 +105,18 @@ fn dual_wield_runs_each_loop_hand_by_hand_between_skill_level_stages() {
         "offence.skill_data|player|BoneshatterPlayer|-|main|1",
         "offence.costs|player|BoneshatterPlayer|-|main|1",
         "offence.conversion|player|BoneshatterPlayer|-|main|1",
+        "offence.pass_list|player|BoneshatterPlayer|-|main|1",
         "offence.hit_chance_speed|player|BoneshatterPlayer|MainHand|main|1",
         "offence.hit_chance_speed|player|BoneshatterPlayer|OffHand|main|1",
         "offence.combine_speed|player|BoneshatterPlayer|-|main|1",
+        "offence.hand_buffs|player|BoneshatterPlayer|MainHand|main|1",
         "offence.crit|player|BoneshatterPlayer|MainHand|main|1",
+        "offence.damage_effects|player|BoneshatterPlayer|MainHand|main|1",
         "offence.hit_damage|player|BoneshatterPlayer|MainHand|main|1",
         "offence.average_dps|player|BoneshatterPlayer|MainHand|main|1",
+        "offence.hand_buffs|player|BoneshatterPlayer|OffHand|main|1",
         "offence.crit|player|BoneshatterPlayer|OffHand|main|1",
+        "offence.damage_effects|player|BoneshatterPlayer|OffHand|main|1",
         "offence.hit_damage|player|BoneshatterPlayer|OffHand|main|1",
         "offence.average_dps|player|BoneshatterPlayer|OffHand|main|1",
         "offence.combine_dps|player|BoneshatterPlayer|-|main|1",
@@ -121,9 +132,12 @@ fn a_spell_runs_each_loop_once_with_no_hand() {
         "offence.skill_data|player|FireballPlayer|-|main|1",
         "offence.costs|player|FireballPlayer|-|main|1",
         "offence.conversion|player|FireballPlayer|-|main|1",
+        "offence.pass_list|player|FireballPlayer|-|main|1",
         "offence.hit_chance_speed|player|FireballPlayer|-|main|1",
         "offence.combine_speed|player|FireballPlayer|-|main|1",
+        "offence.hand_buffs|player|FireballPlayer|-|main|1",
         "offence.crit|player|FireballPlayer|-|main|1",
+        "offence.damage_effects|player|FireballPlayer|-|main|1",
         "offence.hit_damage|player|FireballPlayer|-|main|1",
         "offence.average_dps|player|FireballPlayer|-|main|1",
         "offence.combine_dps|player|FireballPlayer|-|main|1",
@@ -145,6 +159,7 @@ fn an_attack_no_hand_can_use_skips_the_loops() {
             "offence.skill_data",
             "offence.costs",
             "offence.conversion",
+            "offence.pass_list",
             "offence.combine_speed",
             "offence.combine_dps",
             "AfterOffence",

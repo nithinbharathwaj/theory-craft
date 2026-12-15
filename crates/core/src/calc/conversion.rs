@@ -1,14 +1,16 @@
-//! A skill's damage conversion table, built in PoB's step order, and the converted base damage
-//! it gives each type (design note 0010 §1, §5).
+//! A skill's damage conversion table, built in PoB's step order, a pass's gain table, and the
+//! base damage they give each type (design note 0010 §1, §5).
 //!
 //! PoB converts skill conversions first, then applies global conversions to the unconverted part
 //! and to each skill-converted destination, adds the results "simultaneously", and stores each
 //! destination as a whole percent. The steps, their order and the rounding are part of the
-//! result, so the matrix is one block.
+//! result, so the matrix is one block. The gain table is rebuilt in every hand pass, after the
+//! pass's own mods, so it is a separate input.
 
 // Behaviour reference: Modules/CalcOffence.lua processDamageConversion (lines 74-107),
-// calcConvertedDamage (lines 145-160), calcs.offence § conversion table (lines 2583-2664),
-// § base hit damage (lines 4330-4340) @ 868135ae
+// calcConvertedDamage (lines 145-160), calcGainedDamage (lines 162-180), calcs.offence
+// § conversion table (lines 2583-2664), § gain table (lines 4272-4295), § base hit damage
+// (lines 4330-4340) @ 868135ae
 
 use super::damage::{DamageType, DamageTypeMap};
 use super::pob_math::{helpers, lua};
@@ -31,7 +33,7 @@ pub struct ConversionSums {
 /// multiplier of what stays.
 ///
 /// ```
-/// use tc_core::calc::conversion::{ConversionMatrix, ConversionSums};
+/// use tc_core::calc::conversion::{ConversionMatrix, ConversionSums, GainTable};
 /// use tc_core::calc::damage::{DamageType, DamageTypeMap};
 ///
 /// let mut sums = ConversionSums::default();
@@ -41,8 +43,9 @@ pub struct ConversionSums {
 ///
 /// let mut bases = DamageTypeMap::default();
 /// bases[DamageType::Physical] = 2.0;
-/// assert_eq!(matrix.summed(&bases, DamageType::Physical), 1.5);
-/// assert_eq!(matrix.summed(&bases, DamageType::Cold), 0.5);
+/// let gains = GainTable::default();
+/// assert_eq!(matrix.summed(&bases, &gains, DamageType::Physical), 1.5);
+/// assert_eq!(matrix.summed(&bases, &gains, DamageType::Cold), 0.5);
 /// ```
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct ConversionMatrix {
@@ -113,14 +116,97 @@ impl ConversionMatrix {
         })
     }
 
-    /// `to`'s base damage after conversion: what stays of its own base plus what converts into
-    /// it (PoB's `<type>SummedMinBase` and `<type>SummedMaxBase`).
-    ///
-    /// PoB also adds the damage gained from other types, from a gain table it never fills
-    /// (`CalcOffence.lua:2585`), so that term is always 0 and left out.
+    /// The damage `to` gains from every type with `gains`, the pass's gain table: PoB's
+    /// `calcGainedDamage`, which gains from what each type keeps and what converts into it.
     #[must_use]
-    pub fn summed(&self, bases: &DamageTypeMap<f64>, to: DamageType) -> f64 {
-        bases[to] * self.mult(to) + self.converted(bases, to)
+    pub fn gained(&self, bases: &DamageTypeMap<f64>, gains: &GainTable, to: DamageType) -> f64 {
+        DamageType::ALL.into_iter().fold(0.0, |gained, from| {
+            let gain = gains.gain(from, to);
+            if gain > 0.0 {
+                gained + (bases[from] * self.mult(from) + self.converted(bases, from)) * gain
+            } else {
+                gained
+            }
+        })
+    }
+
+    /// `to`'s base damage after conversion and gain: what stays of its own base, plus what
+    /// converts into it, plus what it gains with `gains`, added in that order (PoB's
+    /// `<type>SummedMinBase` and `<type>SummedMaxBase`).
+    #[must_use]
+    pub fn summed(&self, bases: &DamageTypeMap<f64>, gains: &GainTable, to: DamageType) -> f64 {
+        bases[to] * self.mult(to) + self.converted(bases, to) + self.gained(bases, gains, to)
+    }
+}
+
+/// The ModDb sums of one pass's gains, queried with the skill cfg, before PoB clamps them.
+///
+/// `global[from][to]` is the `BASE` sum of `DamageAs<to>`, `DamageGainAs<to>`,
+/// `<from>DamageAs<to>`, `<from>DamageGainAs<to>`, their `ElementalDamage…` forms when `from` is
+/// elemental and their `NonChaosDamage…` forms when it is not chaos; `skill[from][to]` is that of
+/// `SkillDamageGainAs<to>`, `Skill<from>DamageGainAs<to>`, `SkillElementalDamageGainAs<to>` when
+/// `from` is elemental and `SkillNonChaosDamageGainAs<to>` when it is not chaos. Each is a
+/// percentage.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct GainSums {
+    /// The global gain sums, by source then destination.
+    pub global: DamageTypeMap<DamageTypeMap<f64>>,
+    /// The skill gain sums, by source then destination.
+    pub skill: DamageTypeMap<DamageTypeMap<f64>>,
+}
+
+/// Where a pass's gains go.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum GainDestination {
+    /// Each gain goes to the type it names.
+    #[default]
+    AsListed,
+    /// Every gain goes to Cold (`DamageGainIsOnlyCold`).
+    OnlyCold,
+}
+
+/// A hand pass's gain table: per source type, the share of its damage each type gains as extra.
+///
+/// ```
+/// use tc_core::calc::conversion::{GainDestination, GainSums, GainTable};
+/// use tc_core::calc::damage::DamageType;
+///
+/// let mut sums = GainSums::default();
+/// sums.global[DamageType::Physical][DamageType::Fire] = 36.0;
+/// let gains = GainTable::new(&sums, GainDestination::AsListed);
+/// assert_eq!(gains.gain(DamageType::Physical, DamageType::Fire), 0.36);
+/// ```
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct GainTable {
+    gains: DamageTypeMap<DamageTypeMap<f64>>,
+}
+
+impl GainTable {
+    /// The table PoB builds from `sums`: each sum clamped at 0, the global and skill gains of a
+    /// pair added and divided by 100, unrounded; to `destination`'s type, in list order.
+    #[must_use]
+    pub fn new(sums: &GainSums, destination: GainDestination) -> Self {
+        Self {
+            gains: DamageTypeMap::from_fn(|from| {
+                let mut row = DamageTypeMap::<f64>::default();
+                for to in DamageType::ALL {
+                    let global = lua::max(sums.global[from][to], 0.0);
+                    let skill = lua::max(sums.skill[from][to], 0.0);
+                    let into = match destination {
+                        GainDestination::AsListed => to,
+                        GainDestination::OnlyCold => DamageType::Cold,
+                    };
+                    row[into] += (global + skill) / 100.0;
+                }
+                row
+            }),
+        }
+    }
+
+    /// The share of `from`'s damage that `to` gains as extra.
+    #[must_use]
+    pub fn gain(&self, from: DamageType, to: DamageType) -> f64 {
+        self.gains[from][to]
     }
 }
 
@@ -269,7 +355,10 @@ mod tests {
                 assert_eq!(bits(matrix.share(from, to)), bits(0.0));
             }
         }
-        assert_eq!(bits(matrix.summed(&bases(7.0, 3.0), Physical)), bits(7.0));
+        assert_eq!(
+            bits(matrix.summed(&bases(7.0, 3.0), &GainTable::default(), Physical)),
+            bits(7.0)
+        );
         assert_eq!(matrix.order_dependent().count(), 0);
     }
 
@@ -288,12 +377,21 @@ mod tests {
         assert_eq!(bits(matrix.mult(Physical)), bits(1.0 - 0.99));
         let bases = bases(100.0, 266.0);
         assert_eq!(
-            bits(matrix.summed(&bases, Physical)),
+            bits(matrix.summed(&bases, &GainTable::default(), Physical)),
             bits(1.000_000_000_000_000_9)
         );
-        assert_eq!(bits(matrix.summed(&bases, Cold)), bits(33.0));
-        assert_eq!(bits(matrix.summed(&bases, Lightning)), bits(33.0));
-        assert_eq!(bits(matrix.summed(&bases, Fire)), bits(299.0));
+        assert_eq!(
+            bits(matrix.summed(&bases, &GainTable::default(), Cold)),
+            bits(33.0)
+        );
+        assert_eq!(
+            bits(matrix.summed(&bases, &GainTable::default(), Lightning)),
+            bits(33.0)
+        );
+        assert_eq!(
+            bits(matrix.summed(&bases, &GainTable::default(), Fire)),
+            bits(299.0)
+        );
     }
 
     #[test]
@@ -304,9 +402,18 @@ mod tests {
         sums.global[Physical][Cold] = 25.0;
         let matrix = ConversionMatrix::new(&sums);
         let bases = bases(2.0, 266.0);
-        assert_eq!(bits(matrix.summed(&bases, Physical)), bits(1.5));
-        assert_eq!(bits(matrix.summed(&bases, Cold)), bits(0.5));
-        assert_eq!(bits(matrix.summed(&bases, Fire)), bits(266.0));
+        assert_eq!(
+            bits(matrix.summed(&bases, &GainTable::default(), Physical)),
+            bits(1.5)
+        );
+        assert_eq!(
+            bits(matrix.summed(&bases, &GainTable::default(), Cold)),
+            bits(0.5)
+        );
+        assert_eq!(
+            bits(matrix.summed(&bases, &GainTable::default(), Fire)),
+            bits(266.0)
+        );
     }
 
     #[test]
@@ -368,6 +475,79 @@ mod tests {
         assert_eq!(bits(matrix.share(Physical, Fire)), bits(0.25));
         assert_eq!(bits(matrix.share(Physical, Cold)), bits(0.25));
         assert_eq!(bits(matrix.mult(Physical)), bits(0.5));
+    }
+
+    #[test]
+    fn gained_damage_adds_into_the_summed_base_unrounded() {
+        // port-itemparse-rune-effect-sorceress-l50: 12% and 24% DamageGainAsFire from the rune,
+        // on 2 to 5 physical; its golden's FireSummedMinBase and FireSummedMaxBase.
+        let mut sums = GainSums::default();
+        for from in DamageType::ALL {
+            sums.global[from][Fire] = 12.0 + 24.0;
+        }
+        let gains = GainTable::new(&sums, GainDestination::AsListed);
+        let matrix = ConversionMatrix::default();
+        assert_eq!(bits(gains.gain(Physical, Fire)), bits(0.36));
+        assert_eq!(
+            bits(matrix.summed(&bases(2.0, 0.0), &gains, Fire)),
+            bits(0.72)
+        );
+        assert_eq!(
+            bits(matrix.summed(&bases(5.0, 0.0), &gains, Fire)),
+            bits(1.799_999_999_999_999_8)
+        );
+        assert_eq!(
+            bits(matrix.summed(&bases(2.0, 0.0), &gains, Physical)),
+            bits(2.0)
+        );
+    }
+
+    #[test]
+    fn a_skill_conversion_converts_again_and_gains_from_every_kept_and_converted_part() {
+        // offence-conversion-skill-global-ranger-l50: Electrocuting Arrow's 80% Physical to
+        // Lightning skill conversion and 20% DamageGainAsLightning, with 50% of Lightning
+        // converted to Cold; its golden's MainHand summed bases on 36 to 60 physical.
+        let mut sums = ConversionSums::default();
+        sums.skill[Physical][Lightning] = 80.0;
+        sums.global[Lightning][Cold] = 50.0;
+        let matrix = ConversionMatrix::new(&sums);
+        let mut gain_sums = GainSums::default();
+        for from in DamageType::ALL {
+            gain_sums.global[from][Lightning] = 20.0;
+        }
+        let gains = GainTable::new(&gain_sums, GainDestination::AsListed);
+        assert_eq!(bits(matrix.share(Physical, Lightning)), bits(0.4));
+        assert_eq!(bits(matrix.share(Physical, Cold)), bits(0.4));
+        assert_eq!(bits(matrix.mult(Physical)), bits(0.199_999_999_999_999_96));
+        assert_eq!(bits(matrix.mult(Lightning)), bits(0.5));
+        let cases = [
+            (36.0, Physical, 7.199_999_999_999_998),
+            (36.0, Lightning, 21.6),
+            (36.0, Cold, 14.4),
+            (60.0, Physical, 11.999_999_999_999_996),
+            (60.0, Lightning, 36.0),
+            (60.0, Cold, 24.0),
+        ];
+        for (physical, to, want) in cases {
+            let got = matrix.summed(&bases(physical, 0.0), &gains, to);
+            assert_eq!(bits(got), bits(want), "{to:?} from {physical} physical");
+        }
+    }
+
+    #[test]
+    fn only_cold_adds_every_gain_into_cold_in_list_order() {
+        let mut sums = GainSums::default();
+        sums.global[Physical][Lightning] = 10.0;
+        sums.skill[Physical][Cold] = 20.0;
+        sums.global[Physical][Fire] = 30.0;
+        sums.skill[Physical][Fire] = -50.0;
+        let gains = GainTable::new(&sums, GainDestination::OnlyCold);
+        assert_eq!(bits(gains.gain(Physical, Cold)), bits(0.1 + 0.2 + 0.3));
+        for to in [Physical, Lightning, Fire, Chaos] {
+            assert_eq!(bits(gains.gain(Physical, to)), bits(0.0));
+        }
+        let listed = GainTable::new(&sums, GainDestination::AsListed);
+        assert_eq!(bits(listed.gain(Physical, Fire)), bits(0.3));
     }
 
     #[test]
