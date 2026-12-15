@@ -803,11 +803,11 @@ type Lines = std::collections::BTreeMap<String, Value>;
 
 /// Runs `gen_l1` and checks its records; returns them by line, and the summary.
 /// The sha256 of `gen_l1`'s `parse.jsonl` at the pin, the active L4 fixtures and the `forms` and
-/// `bindings` lines, recorded when the `jewelFuncList` groups joined the `bindings` lines and
-/// every earlier record was unchanged but for its added origin. A change of pin, fixtures, `forms` or
-/// `bindings` lines updates it.
+/// `bindings` lines, recorded when the `jewelFuncList` groups joined the `bindings` lines, which
+/// answer with their function's result, and every other record was shown to be unchanged but for
+/// its `bindings` origin. A change of pin, fixtures, `forms` or `bindings` lines updates it.
 const GEN_L1_PARSE_SHA256: &str =
-    "1876a679f68b7255a58b8aeabd22f3e75be4daaf1e6d1c36e78fefc1af2089ad";
+    "043968b1b45ddb3f4579fe65243bd3260404026c91d853b1ebac0feb6c6492bd";
 
 fn gen_l1_records() -> Result<(Lines, Value)> {
     let dir = emitted("gen_l1", &["L4"], &["parse.jsonl", "summary.json"])?;
