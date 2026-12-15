@@ -258,7 +258,9 @@ impl GameData {
             })
         })?;
         let in_skills = in_record(FileName::Skills, index.saturating_add(1));
-        Skill::read(&At::root(&record)).map(Some).map_err(in_skills)
+        Skill::read(&At::root(&record), &self.skill_stat_map)
+            .map(Some)
+            .map_err(in_skills)
     }
 
     /// The gem with id `id`.
