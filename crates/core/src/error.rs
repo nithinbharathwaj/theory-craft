@@ -38,6 +38,13 @@ pub enum Error {
     /// key found no node after a rehash. A sound table never reports it.
     #[error("lua table layout is corrupt")]
     TableInvariant,
+    /// A new name was interned into a namespace that already holds its cap of 2^20 names.
+    ///
+    /// This is the one error whose outcome depends on earlier requests: interned names live as
+    /// long as the process, so the cap is reached only after a million distinct names across its
+    /// life, each charged to some request's budget. A root that sees it recreates its worker.
+    #[error("intern table is full")]
+    InternFull,
     /// The request ran out of budget.
     #[error(transparent)]
     BudgetExceeded(#[from] BudgetExceeded),
