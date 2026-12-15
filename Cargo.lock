@@ -1385,11 +1385,13 @@ version = "0.0.0"
 dependencies = [
  "aho-corasick",
  "proptest",
+ "serde_json",
  "sha2",
  "tc-core",
  "tc-data",
  "tc-luapat",
  "thiserror",
+ "toml",
 ]
 
 [[package]]
