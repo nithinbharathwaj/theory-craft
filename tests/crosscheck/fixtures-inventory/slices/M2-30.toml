@@ -1,0 +1,35 @@
+# Setup stage, gear (PLAN M2-30): the setup modDB after initEnv (mods.json) of every gear
+# fixture (M2-32), which holds the equipped items' mods with their slots.
+# Oracle mode joins with the task that makes the slice pass: the engine does not read items yet,
+# so every gear record would fail, and the L4 oracle run requires every committed record to pass.
+# Parser mode is not scored at L4 before M3-16, so the slice scores nothing until then.
+# The keys are explicit; xtask/tests/fixture_slices.rs checks them against each listed golden.
+schema = "slice.v1"
+name = "M2-30"
+mode = ["parser"]
+fixtures = [
+  "gear-armour-body-warrior-l50", "gear-armour-local-warrior-l50", "gear-es-helmet-sorceress-l50",
+  "gear-es-local-sorceress-l50", "gear-evasion-boots-ranger-l50", "gear-evasion-local-ranger-l50",
+  "gear-jewellery-mods-mercenary-l50", "gear-requirements-witch-l50",
+  "gear-shield-block-mods-warrior-l50", "gear-shield-block-warrior-l50",
+  "gear-spell-block-warrior-l50", "gear-spirit-sceptre-sorceress-l50", "gear-ward-body-witch-l50",
+  "port-defence-geofris-sanctuary-warrior-l50", "port-defence-resist-per-item-warrior-l50",
+  "port-defence-ward-rune-flask-sorceress-l50", "port-defence-ward-rune-mana-regen-witch-l50",
+  "port-itemmods-global-limit-armour-warrior-l50",
+  "port-itemmods-global-limit-sceptre-sorceress-l50", "port-itemmods-ironbound-ranger-l90",
+  "port-itemmods-jarngreipr-melee-skill-warrior-l50",
+  "port-itemmods-jarngreipr-melee-weapon-warrior-l50", "port-itemmods-ring-rarity-bonus-witch-l50",
+  "port-itemmods-ring-resist-bonus-witch-l50", "port-itemmods-sacrosanctum-warrior-l90",
+  "port-itemparse-attribute-converted-monk-l90", "port-itemparse-augment-effect-sorceress-l50",
+  "port-itemparse-bonded-rune-warrior-l50", "port-itemparse-catalyst-quality-warrior-l50",
+  "port-itemparse-implicit-magnitude-sorceress-l90", "port-itemparse-magic-item-warrior-l50",
+  "port-itemparse-quality-augmented-witch-l50", "port-itemparse-quality-gloves-warrior-l50",
+  "port-itemparse-rune-effect-sorceress-l50",
+]
+actors = ["player"]
+keys = []
+exact_keys = []
+absent_keys = [
+  "/Minion",
+]
+setup_mods = true
