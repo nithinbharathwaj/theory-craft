@@ -173,6 +173,7 @@
 {"line":"+4 to Dexterity","mods":[{"flags":0,"keywordFlags":0,"name":"Dex","type":"BASE","value":4}]}
 {"line":"+4 to Maximum Rage","mods":[{"flags":0,"keywordFlags":0,"name":"MaximumRage","type":"BASE","value":4}]}
 {"line":"+4 to Strength","mods":[{"flags":0,"keywordFlags":0,"name":"Str","type":"BASE","value":4}]}
+{"line":"+4 to Total Mana Cost","mods":[{"flags":0,"keywordFlags":0,"name":"ManaCost","type":"BASE","value":4}]}
 {"line":"+4% of Armour also applies to Elemental Damage","mods":[{"flags":0,"keywordFlags":0,"name":"ArmourAppliesToFireDamageTaken","type":"BASE","value":4},{"flags":0,"keywordFlags":0,"name":"ArmourAppliesToColdDamageTaken","type":"BASE","value":4},{"flags":0,"keywordFlags":0,"name":"ArmourAppliesToLightningDamageTaken","type":"BASE","value":4}]}
 {"line":"+4% to maximum Block chance","mods":[{"flags":0,"keywordFlags":0,"name":"BlockChanceMax","type":"BASE","value":4}]}
 {"line":"+40 to Spirit for each of your empty Charm slots","mods":[{"#1":{"stat":"EmptyCharms","type":"PerStat"},"flags":0,"keywordFlags":0,"name":"Spirit","type":"BASE","value":40}]}
@@ -1124,6 +1125,7 @@
 {"extra":"  if you've Blocked a Hit with a Blocking Skill Recently 50% increased Armour, Evasion and Energy Shield  ","line":"25% increased Chance to Block if you've Blocked a Hit with a Blocking Skill Recently 50% increased Armour, Evasion and Energy Shield from Equipped Shield","mods":[{"#1":{"slotName":"Weapon 2","type":"SlotName"},"#2":{"type":"Condition","var":"UsingShield"},"flags":0,"keywordFlags":0,"name":"BlockChance","type":"INC","value":25}]}
 {"line":"25% increased Chill Duration on Enemies","mods":[{"flags":0,"keywordFlags":0,"name":"EnemyChillDuration","type":"INC","value":25}]}
 {"line":"25% increased Cold Damage","mods":[{"flags":0,"keywordFlags":0,"name":"ColdDamage","type":"INC","value":25}]}
+{"line":"25% increased Cost Efficiency","mods":[{"flags":0,"keywordFlags":0,"name":"CostEfficiency","type":"INC","value":25}]}
 {"line":"25% increased Critical Damage Bonus","mods":[{"flags":0,"keywordFlags":0,"name":"CritMultiplier","type":"INC","value":25}]}
 {"line":"25% increased Critical Damage Bonus against Enemies that are on Low Life","mods":[{"#1":{"actor":"enemy","type":"ActorCondition","var":"LowLife"},"flags":0,"keywordFlags":0,"name":"CritMultiplier","type":"INC","value":25}]}
 {"extra":"  against High Alert Enemies ","line":"25% increased Critical Damage Bonus against High Alert Enemies","mods":[{"flags":0,"keywordFlags":0,"name":"CritMultiplier","type":"INC","value":25}]}
@@ -1170,6 +1172,7 @@
 {"line":"25% increased Magnitude of Jagged Ground you create","mods":[{"flags":0,"keywordFlags":0,"name":"EnemyJaggedGroundMagnitude","type":"INC","value":25}]}
 {"line":"25% increased Magnitude of Poison you inflict","mods":[{"flags":0,"keywordFlags":2097152,"name":"AilmentMagnitude","type":"INC","value":25}]}
 {"line":"25% increased Magnitude of Shock you inflict","mods":[{"flags":0,"keywordFlags":0,"name":"EnemyShockMagnitude","type":"INC","value":25}]}
+{"line":"25% increased Mana Cost Efficiency","mods":[{"flags":0,"keywordFlags":0,"name":"ManaCostEfficiency","type":"INC","value":25}]}
 {"extra":"  if you've ","line":"25% increased Mana Cost Efficiency of Attacks if you've","mods":[{"#1":{"skillType":1,"type":"SkillType"},"flags":0,"keywordFlags":0,"name":"ManaCostEfficiency","type":"INC","value":25}]}
 {"line":"25% increased Mana Cost Efficiency of Attacks if you've used a Mana Flask in the past 8 seconds","mods":[{"#1":{"skillType":1,"type":"SkillType"},"#2":{"type":"Condition","var":"UsingManaFlask"},"flags":0,"keywordFlags":0,"name":"ManaCostEfficiency","type":"INC","value":25}]}
 {"extra":"  of  ","line":"25% increased Mana Cost Efficiency of Channelling Skills","mods":[{"#1":{"skillType":48,"type":"SkillType"},"flags":0,"keywordFlags":0,"name":"ManaCostEfficiency","type":"INC","value":25}]}
@@ -1446,6 +1449,7 @@
 {"line":"35% increased Spell Damage if you have consumed an Elemental Infusion Recently","mods":[{"#1":{"type":"Condition","var":"InfusionConsumedRecently"},"flags":2,"keywordFlags":0,"name":"Damage","type":"INC","value":35}]}
 {"line":"35% increased amount of Life Leeched","mods":[{"flags":0,"keywordFlags":0,"name":"LifeLeechAmount","type":"INC","value":35}]}
 {"line":"35% reduced Effect of Non-Damaging Ailments on you","mods":[{"flags":0,"keywordFlags":0,"name":"SelfChillEffect","type":"INC","value":-35},{"flags":0,"keywordFlags":0,"name":"SelfFreezeEffect","type":"INC","value":-35},{"flags":0,"keywordFlags":0,"name":"SelfShockEffect","type":"INC","value":-35}]}
+{"line":"36% increased Mana Cost Efficiency","mods":[{"flags":0,"keywordFlags":0,"name":"ManaCostEfficiency","type":"INC","value":36}]}
 {"extra":" seconds after being d by an Enemy Hit, take Damage equal to 30% of that Hit's Damage ","line":"4 seconds after being Damaged by an Enemy Hit, take Damage equal to 30% of that Hit's Damage","mods":[{"flags":0,"keywordFlags":0,"name":"Damage","type":"BASE","value":4}]}
 {"line":"4% chance for Spell Skills to fire 2 additional Projectiles","mods":[{"flags":2,"keywordFlags":0,"name":"TwoAdditionalProjectilesChance","type":"BASE","value":4}]}
 {"extra":" that if you would gain Rage , you instead gain up to your  ","line":"4% chance that if you would gain Rage on Hit, you instead gain up to your maximum Rage","mods":[{"flags":4,"keywordFlags":0,"name":"MaximumRage","type":"BASE","value":4}]}
@@ -1698,6 +1702,8 @@
 {"line":"50% increased Flammability Magnitude","mods":[{"flags":0,"keywordFlags":0,"name":"EnemyIgniteChance","type":"INC","value":50}]}
 {"line":"50% increased Grenade Detonation Time","mods":[{"#1":{"skillType":159,"type":"SkillType"},"flags":0,"keywordFlags":0,"name":"DetonationTime","type":"INC","value":50}]}
 {"extra":"  against Constructs ","line":"50% increased Immobilisation buildup against Constructs","mods":[{"flags":0,"keywordFlags":0,"name":"EnemyImmobilisationBuildup","type":"INC","value":50}]}
+{"line":"50% increased Mana Cost","mods":[{"flags":0,"keywordFlags":0,"name":"ManaCost","type":"INC","value":50}]}
+{"line":"50% increased Mana Cost Efficiency","mods":[{"flags":0,"keywordFlags":0,"name":"ManaCostEfficiency","type":"INC","value":50}]}
 {"line":"50% increased Mana Regeneration Rate while moving","mods":[{"#1":{"type":"Condition","var":"Moving"},"flags":0,"keywordFlags":0,"name":"ManaRegen","type":"INC","value":50}]}
 {"line":"50% increased Melee Damage against Heavy Stunned enemies","mods":[{"#1":{"actor":"enemy","type":"ActorCondition","var":"HeavyStunned"},"flags":256,"keywordFlags":0,"name":"Damage","type":"INC","value":50}]}
 {"line":"50% increased Melee Damage against Immobilised Enemies","mods":[{"#1":{"actor":"enemy","type":"ActorCondition","var":"Immobilised"},"flags":256,"keywordFlags":0,"name":"Damage","type":"INC","value":50}]}
@@ -2219,6 +2225,7 @@
 {"line":"Damage Penetrates 3% of Enemy Elemental Resistances","mods":[{"flags":0,"keywordFlags":0,"name":"ElementalPenetration","type":"BASE","value":3}]}
 {"line":"Damage Penetrates 4% of Enemy Elemental Resistances","mods":[{"flags":0,"keywordFlags":0,"name":"ElementalPenetration","type":"BASE","value":4}]}
 {"line":"Damage Penetrates 5% Fire Resistance","mods":[{"flags":0,"keywordFlags":0,"name":"FirePenetration","type":"BASE","value":5}]}
+{"line":"Damage Penetrates 50% of Enemy Fire Resistance","mods":[{"flags":0,"keywordFlags":0,"name":"FirePenetration","type":"BASE","value":50}]}
 {"line":"Damage Penetrates 6% Cold Resistance","mods":[{"flags":0,"keywordFlags":0,"name":"ColdPenetration","type":"BASE","value":6}]}
 {"line":"Damage Penetrates 6% Fire Resistance","mods":[{"flags":0,"keywordFlags":0,"name":"FirePenetration","type":"BASE","value":6}]}
 {"line":"Damage Penetrates 6% Lightning Resistance","mods":[{"flags":0,"keywordFlags":0,"name":"LightningPenetration","type":"BASE","value":6}]}
@@ -2289,6 +2296,7 @@
 {"extra":"Electrocute you inflict with Hazards can be Consumed an additional time Freeze you inflict with Hazards can be Consumed an additional time ","line":"Electrocute you inflict with Hazards can be Consumed an additional time Freeze you inflict with Hazards can be Consumed an additional time"}
 {"extra":"Electrocute you inflict with Hazards can be Consumed an additional time Freeze you inflict with Hazards can be Consumed an additional time Hazards have 10% Surpassing Chance to Rearm ","line":"Electrocute you inflict with Hazards can be Consumed an additional time Freeze you inflict with Hazards can be Consumed an additional time Hazards have 10% Surpassing Chance to Rearm"}
 {"line":"Elemental Damage also Contributes to Bleeding Magnitude","mods":[{"flags":0,"keywordFlags":0,"name":"FireCanBleed","type":"FLAG","value":true},{"flags":0,"keywordFlags":0,"name":"ColdCanBleed","type":"FLAG","value":true},{"flags":0,"keywordFlags":0,"name":"LightningCanBleed","type":"FLAG","value":true}]}
+{"line":"Elemental Damage you Deal with Hits is Resisted by Lowest Elemental Resistance instead","mods":[{"flags":0,"keywordFlags":0,"name":"ElementalDamageUsesLowestResistance","type":"FLAG","value":true}]}
 {"extra":"Empowered Attacks Gain 15% of Physical Damage as Extra Fire damage ","line":"Empowered Attacks Gain 15% of Physical Damage as Extra Fire damage"}
 {"extra":"Empowered Attacks Gain 16% of Damage as Extra Cold Damage ","line":"Empowered Attacks Gain 16% of Damage as Extra Cold Damage"}
 {"line":"Empowered Attacks deal 15% increased Damage","mods":[{"#1":{"type":"Condition","var":"Empowered"},"flags":1,"keywordFlags":0,"name":"EmpoweredIncrease","type":"INC","value":15}]}
@@ -2686,7 +2694,9 @@
 {"line":"Hits against you have 50% reduced Critical Damage Bonus while you have a Totem","mods":[{"flags":0,"keywordFlags":0,"name":"EnemyModifier","type":"LIST","value":{"mod":{"#1":{"type":"Condition","var":"HaveTotem"},"flags":4,"keywordFlags":0,"name":"CritMultiplier","type":"INC","value":-50}}}]}
 {"extra":"Hits from your Sand Disks inflict 1 Wind Blade ","line":"Hits from your Sand Disks inflict 1 Wind Blade"}
 {"extra":"Hits from your Sand Disks inflict 1 Wind Blade 15% increased Strength ","line":"Hits from your Sand Disks inflict 1 Wind Blade 15% increased Strength"}
+{"line":"Hits have 100% chance to treat Enemy Monster Elemental Resistance values as inverted","mods":[{"flags":0,"keywordFlags":0,"name":"HitsInvertEleResChance","type":"CHANCE","value":1}]}
 {"line":"Hits have 15% chance to treat Enemy Monster Elemental Resistance values as inverted","mods":[{"flags":0,"keywordFlags":0,"name":"HitsInvertEleResChance","type":"CHANCE","value":0.14999999999999999}]}
+{"line":"Hits have 50% chance to treat Enemy Monster Elemental Resistance values as inverted","mods":[{"flags":0,"keywordFlags":0,"name":"HitsInvertEleResChance","type":"CHANCE","value":0.5}]}
 {"extra":"Hits ignore Physical Damage Reduction of Pinned Enemy Monsters ","line":"Hits ignore Physical Damage Reduction of Pinned Enemy Monsters"}
 {"line":"Hits ignore non-negative Elemental Resistances of Frozen Enemies","mods":[{"#1":{"actor":"enemy","type":"ActorCondition","var":"Frozen"},"flags":0,"keywordFlags":0,"name":"IgnoreNonNegativeEleRes","type":"FLAG","value":true}]}
 {"extra":"Hits taken while Sprinting only cause 35% Heavy Stun buildup ","line":"Hits taken while Sprinting only cause 35% Heavy Stun buildup"}
@@ -2897,6 +2907,7 @@
 {"line":"No Inherent loss of Rage","mods":[{"flags":0,"keywordFlags":0,"name":"InherentRageLossIsPrevented","type":"FLAG","value":true}]}
 {"line":"No Rage effect","mods":[{"flags":0,"keywordFlags":0,"name":"RageEffect","type":"OVERRIDE","value":0}]}
 {"line":"No inherent Mana Regeneration","mods":[{"flags":0,"keywordFlags":0,"name":"Condition:NoInherentManaRegen","type":"FLAG","value":true}]}
+{"line":"Non-Channelling Skills have -7 to Total Mana Cost","mods":[{"#1":{"neg":true,"skillType":48,"type":"SkillType"},"flags":0,"keywordFlags":0,"name":"ManaCost","type":"BASE","value":-7}]}
 {"extra":"Non-Instant Skills with Cooldowns have +1 Cooldown Use ","line":"Non-Instant Skills with Cooldowns have +1 Cooldown Use"}
 {"extra":"Non-Instant Skills with Cooldowns have +1 Cooldown Use 30% increased Cooldown Recovery Rate ","line":"Non-Instant Skills with Cooldowns have +1 Cooldown Use 30% increased Cooldown Recovery Rate"}
 {"line":"Non-Keystone Passive Skills in Medium Radius of allocated Keystone Passive Skills can be allocated without being connected to your tree","mods":[{"flags":0,"keywordFlags":0,"name":"AllocateFromNodeRadius","type":"LIST","value":{"from":"Keystone","radiusIndex":2,"to":["Notable","Normal"]}}]}
@@ -3088,6 +3099,7 @@
 {"extra":"Sinister Jewel Socket ","line":"Sinister Jewel Socket"}
 {"line":"Skeletal Minions you would create instead grant you Umbral Souls for each Minion you would have created","mods":[{"flags":0,"keywordFlags":0,"name":"UmbralWell","type":"FLAG","value":true}]}
 {"line":"Skill Mana Costs Converted to Life Costs","mods":[{"flags":0,"keywordFlags":0,"name":"HybridManaAndLifeCost_Life","type":"BASE","value":100}]}
+{"line":"Skills Cost Life instead of 15% of Mana Cost","mods":[{"flags":0,"keywordFlags":0,"name":"HybridManaAndLifeCost_Life","type":"BASE","value":15}]}
 {"extra":"Skills can build and retain Combo regardless of Weapon Set ","line":"Skills can build and retain Combo regardless of Weapon Set"}
 {"extra":"Skills can build and retain Combo regardless of Weapon Set Gain Combo from all Attack Hits ","line":"Skills can build and retain Combo regardless of Weapon Set Gain Combo from all Attack Hits"}
 {"extra":"Skills can store up to  their maximum Glory ","line":"Skills can store up to double their maximum Glory","mods":{"$t":"empty"}}

@@ -592,6 +592,61 @@ level = "L4"
 status = "active"
 
 [[fixture]]
+id = "port-skills-contagion-cost-efficiency-witch-l50"
+level = "L4"
+status = "active"
+
+[[fixture]]
+id = "port-skills-cost-efficiency-increased-cost-sorceress-l50"
+level = "L4"
+status = "active"
+
+[[fixture]]
+id = "port-skills-cost-efficiency-stacked-sorceress-l50"
+level = "L4"
+status = "active"
+
+[[fixture]]
+id = "port-skills-full-life-cost-added-sorceress-l50"
+level = "L4"
+status = "active"
+
+[[fixture]]
+id = "port-skills-full-life-cost-reduced-sorceress-l50"
+level = "L4"
+status = "active"
+
+[[fixture]]
+id = "port-skills-inverted-resist-frozen-half-sorceress-l50"
+level = "L4"
+status = "active"
+
+[[fixture]]
+id = "port-skills-inverted-resist-frozen-sorceress-l50"
+level = "L4"
+status = "active"
+
+[[fixture]]
+id = "port-skills-inverted-resist-lowest-sorceress-l50"
+level = "L4"
+status = "active"
+
+[[fixture]]
+id = "port-skills-inverted-resist-penetration-sorceress-l50"
+level = "L4"
+status = "active"
+
+[[fixture]]
+id = "port-skills-partial-life-cost-added-sorceress-l50"
+level = "L4"
+status = "active"
+
+[[fixture]]
+id = "port-skills-partial-life-cost-reduced-sorceress-l50"
+level = "L4"
+status = "active"
+
+[[fixture]]
 id = "proj-dual-wield-warrior-l50"
 level = "L4"
 status = "active"
