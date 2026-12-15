@@ -1,20 +1,25 @@
 //! Tag evaluation: the step each tag kind takes in PoB's `EvalMod`, and the global limits applied
 //! after every tag.
 //!
-//! Each kind is a [`Rule`]; adding a kind is one `impl Rule` and one arm in [`rule`].
+//! Each kind is a [`Rule`]; adding a kind is one `impl Rule` and one arm in [`step`].
 
 // Behaviour reference: Classes/ModStore.lua getActor, ModStoreClass:EvalMod (Multiplier :496,
 // MultiplierThreshold :574, PerStat :605, PercentStat :654, StatThreshold :704, Condition :742,
 // ActorCondition :773, global limits :1071) @ 0ed218c5
 
+mod gear;
+mod scale;
+mod skill;
+
 use std::borrow::Cow;
 use std::cell::Cell;
+use std::slice;
 
 use tc_core::budget::{BudgetExceeded, Counter, RequestBudget};
 use tc_core::model::{
     ActorConditionTag, ActorLink, Amount, ConditionTag, Fallback, Limit, LimitMode, ModValue,
     Modifier, MultiplierTag, MultiplierThresholdTag, Number, OneOrList, OutputName, PerStatTag,
-    PercentStatTag, RawTag, StatAmount, StatThresholdTag, TableKey, Tag, TagKind, VarId,
+    PercentStatTag, StatAmount, StatThresholdTag, TableKey, Tag, TagKind, VarId,
 };
 
 use crate::store::Map;
@@ -136,10 +141,7 @@ pub(crate) fn evaluate<'m>(
     };
     let mut value = Cow::Borrowed(&modifier.value);
     for tag in &modifier.tags {
-        let Some(rule) = rule(&tag.kind)? else {
-            continue;
-        };
-        match rule.apply(&scope, value)? {
+        match step(&tag.kind, &scope, value)? {
             Some(next) => value = next,
             None => return Ok(None),
         }
@@ -153,6 +155,7 @@ pub(crate) fn evaluate<'m>(
 /// Every tag type a branch of PoB's `EvalMod` names, in source order.
 // Behaviour reference: Classes/ModStore.lua ModStoreClass:EvalMod (`tag.type == …`, lines
 // 496-1037) @ 0ed218c5
+#[cfg(test)]
 const EVAL_MOD_TAG_TYPES: [&str; 21] = [
     "Multiplier",
     "MultiplierThreshold",
@@ -187,57 +190,65 @@ trait Rule {
     ) -> Result<Option<Cow<'m, ModValue>>, Error>;
 }
 
-/// The rule for a tag's kind. A tag whose type no branch of `EvalMod`'s `elseif` chain names has
-/// none, so it leaves the value as it is: a type PoB does not know, which the model never confuses
-/// with a type in [`EVAL_MOD_TAG_TYPES`] (pinned by a test), or a deferred kind outside that
-/// list. A kind `EvalMod` handles that this crate does not evaluate yet (PLAN M2-06), or a tag
-/// whose fields do not fit, is an error.
-fn rule(kind: &TagKind) -> Result<Option<&dyn Rule>, Error> {
-    Ok(Some(match kind {
-        TagKind::Condition(tag) => tag,
-        TagKind::ActorCondition(tag) => tag,
-        TagKind::Multiplier(tag) => &**tag,
-        TagKind::MultiplierThreshold(tag) => &**tag,
-        TagKind::PerStat(tag) => &**tag,
-        TagKind::PercentStat(tag) => &**tag,
-        TagKind::StatThreshold(tag) => &**tag,
-        TagKind::Global => return Ok(None),
-        TagKind::SkillType(_)
-        | TagKind::SkillName(_)
-        | TagKind::SkillId(_)
-        | TagKind::SkillPart(_)
-        | TagKind::SlotName(_)
-        | TagKind::GemTag(_)
-        | TagKind::MonsterTag(_)
-        | TagKind::BaseFlag(_)
-        | TagKind::ModFlagOr(_)
-        | TagKind::KeywordFlagAnd(_)
-        | TagKind::Limit(_)
-        | TagKind::DistanceRamp(_)
-        | TagKind::SocketedIn(_)
-        | TagKind::ItemCondition(_) => {
-            return Err(Error::UnknownTag {
-                problem: TagProblem::Deferred,
-            });
-        }
-        TagKind::Unknown(raw) => {
-            let problem = match raw.reason {
-                Fallback::UnrecognisedType => return Ok(None),
-                Fallback::Deferred if !handled_by_eval_mod(raw) => return Ok(None),
-                Fallback::Deferred => TagProblem::Deferred,
-                Fallback::UnexpectedShape { .. } => TagProblem::UnexpectedShape,
-            };
-            return Err(Error::UnknownTag { problem });
-        }
-    }))
+/// One tag's step of `EvalMod`: the value after it, or `None` when it drops the mod. A tag whose
+/// type no branch of `EvalMod`'s `elseif` chain names leaves the value as it is: a type PoB does
+/// not know, or a kind the model defers, none of which is a type in [`EVAL_MOD_TAG_TYPES`] (both
+/// pinned by a test). A tag whose fields do not fit its kind is an error.
+fn step<'m>(
+    kind: &TagKind,
+    scope: &Scope<'_>,
+    value: Cow<'m, ModValue>,
+) -> Result<Option<Cow<'m, ModValue>>, Error> {
+    match kind {
+        TagKind::Condition(tag) => tag.apply(scope, value),
+        TagKind::ActorCondition(tag) => tag.apply(scope, value),
+        TagKind::Multiplier(tag) => tag.apply(scope, value),
+        TagKind::MultiplierThreshold(tag) => tag.apply(scope, value),
+        TagKind::PerStat(tag) => tag.apply(scope, value),
+        TagKind::PercentStat(tag) => tag.apply(scope, value),
+        TagKind::StatThreshold(tag) => tag.apply(scope, value),
+        TagKind::SkillType(tag) => tag.apply(scope, value),
+        TagKind::SkillName(tag) => tag.apply(scope, value),
+        TagKind::SkillId(tag) => tag.apply(scope, value),
+        TagKind::SkillPart(tag) => skill::SkillPart(tag).apply(scope, value),
+        TagKind::SlotName(tag) => skill::SlotName(tag).apply(scope, value),
+        TagKind::GemTag(tag) => skill::GemTag(tag).apply(scope, value),
+        TagKind::BaseFlag(tag) => tag.apply(scope, value),
+        TagKind::ModFlagOr(tag) => tag.apply(scope, value),
+        TagKind::KeywordFlagAnd(tag) => tag.apply(scope, value),
+        TagKind::Limit(tag) => tag.apply(scope, value),
+        TagKind::DistanceRamp(tag) => tag.apply(scope, value),
+        TagKind::MonsterTag(tag) => gear::MonsterTag(tag).apply(scope, value),
+        TagKind::SocketedIn(tag) => tag.apply(scope, value),
+        TagKind::ItemCondition(tag) => tag.apply(scope, value),
+        TagKind::Global => Ok(Some(value)),
+        TagKind::Unknown(raw) => match raw.reason {
+            Fallback::UnrecognisedType | Fallback::Deferred => Ok(Some(value)),
+            Fallback::UnexpectedShape { .. } => Err(Error::UnknownTag {
+                problem: TagProblem::UnexpectedShape,
+            }),
+        },
+    }
 }
 
-/// Whether a raw tag's `type` is one `EvalMod` names.
-fn handled_by_eval_mod(raw: &RawTag) -> bool {
-    matches!(
-        raw.table.get(&TableKey::Str("type".into())),
-        Some(ModValue::Str(kind)) if EVAL_MOD_TAG_TYPES.contains(&&**kind)
-    )
+/// The value, kept when `matched` differs from `neg` (PoB's `if tag.neg then match = not
+/// match end; if not match then return end`).
+fn kept(matched: bool, neg: bool, value: Cow<'_, ModValue>) -> Option<Cow<'_, ModValue>> {
+    (matched != neg).then_some(value)
+}
+
+/// Whether `key` is `text` with its ASCII letters in lower case, as Lua's `text:lower()` gives it.
+fn lower_case_of(key: &str, text: &str) -> bool {
+    key.len() == text.len()
+        && (key.bytes().zip(text.bytes())).all(|(key, text)| key == text.to_ascii_lowercase())
+}
+
+/// The items of a one-or-list field, in PoB's order.
+fn items<T>(list: &OneOrList<T>) -> &[T] {
+    match list {
+        OneOrList::One(item) => slice::from_ref(item),
+        OneOrList::List(items) => items,
+    }
 }
 
 /// What a tag reads from: the evaluating store (PoB's `self`) and its actor, the query's cfg,
@@ -648,7 +659,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn model_never_classifies_a_type_eval_mod_handles_as_unrecognised() {
+    fn model_never_classifies_a_type_eval_mod_handles_as_unrecognised_or_deferred() {
         for kind in EVAL_MOD_TAG_TYPES {
             let tag = format!(r#"{{"type":"{kind}"}}"#);
             let json = format!(
@@ -660,6 +671,7 @@ mod tests {
                 _ => None,
             };
             assert_ne!(reason, Some(&Fallback::UnrecognisedType), "{kind}");
+            assert_ne!(reason, Some(&Fallback::Deferred), "{kind}");
         }
     }
 
