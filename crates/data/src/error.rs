@@ -120,12 +120,19 @@ pub enum RecordProblem {
     /// An oracle parse line that is not above the previous record's, by bytes.
     #[error("oracle lines are not ascending")]
     LineOrder,
+    /// A record whose key (a skill or gem id, or a stat) is not above the previous record's, by
+    /// bytes.
+    #[error("keys are not ascending")]
+    KeyOrder,
     /// A node's computed options and its tree options differ in number.
     #[error("option count differs from the tree's")]
     OptionCount,
     /// A multiple-choice variant node with two options of one effect id.
     #[error("repeated effect id")]
     RepeatedEffect,
+    /// A node placed on an orbit, or at an index of it, that the tree does not have.
+    #[error("orbit or orbit index is not in the tree")]
+    UnknownOrbit,
     /// A mod table that is not a valid mod.
     #[error("invalid mod")]
     Mod(#[source] tc_core::Error),

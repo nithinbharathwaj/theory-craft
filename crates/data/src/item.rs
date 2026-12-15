@@ -5,10 +5,13 @@
 //! a plain JSON string, so the fields read here need no canon decoding. Later tasks read more of
 //! each record as they need it.
 
-use serde::Deserialize;
+use std::collections::BTreeMap;
+
+use serde::de::IgnoredAny;
+use serde::{Deserialize, Deserializer};
 
 /// An item base, from PoB's `data.itemBases`.
-#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Deserialize)]
 #[non_exhaustive]
 pub struct ItemBase {
     /// PoB's key, the game's base type id, such as `Metadata/Items/Amulets/FourAmulet1`.
@@ -21,6 +24,72 @@ pub struct ItemBase {
     /// PoB's `subType`, such as `Armour/Evasion`, if the base has one.
     #[serde(rename = "subType", default)]
     pub sub_type: Option<Box<str>>,
+    /// Whether PoB hides the base from its base lists; a hidden base sorts after the others
+    /// that share its name.
+    #[serde(default)]
+    pub hidden: bool,
+    /// The quality the base can reach, if quality applies to it.
+    #[serde(default)]
+    pub quality: Option<f64>,
+    /// The level and attributes the base requires.
+    #[serde(default)]
+    pub req: BaseRequirements,
+    /// The base's implicit mod lines, in order.
+    #[serde(rename = "implicitLines", default, deserialize_with = "list_or_empty")]
+    pub implicit_lines: Box<[Box<str>]>,
+    /// The base's tags, such as `wand`, each with whether it is set.
+    #[serde(default)]
+    pub tags: BTreeMap<Box<str>, bool>,
+    /// Whether the base is a weapon: PoB's `weapon` table is present.
+    #[serde(default, deserialize_with = "present")]
+    pub weapon: bool,
+    /// Whether the base is armour: PoB's `armour` table is present.
+    #[serde(default, deserialize_with = "present")]
+    pub armour: bool,
+}
+
+impl ItemBase {
+    /// Whether the base has tag `tag` set.
+    #[must_use]
+    pub fn has_tag(&self, tag: &str) -> bool {
+        self.tags.get(tag).copied().unwrap_or(false)
+    }
+}
+
+/// What an [`ItemBase`] requires, from PoB's `req`.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+#[non_exhaustive]
+pub struct BaseRequirements {
+    /// The character level, if any.
+    pub level: Option<u32>,
+    /// Strength, if any.
+    pub str: Option<u32>,
+    /// Dexterity, if any.
+    pub dex: Option<u32>,
+    /// Intelligence, if any.
+    pub int: Option<u32>,
+}
+
+/// A canon list, which an empty Lua table encodes as the marker `{"$t":"empty"}`.
+fn list_or_empty<'de, D: Deserializer<'de>>(de: D) -> Result<Box<[Box<str>]>, D::Error> {
+    #[derive(Deserialize)]
+    #[serde(untagged)]
+    enum List {
+        Items(Box<[Box<str>]>),
+        Empty(BTreeMap<Box<str>, Box<str>>),
+    }
+    match List::deserialize(de)? {
+        List::Items(items) => Ok(items),
+        List::Empty(marker) if marker.get("$t").is_some_and(|t| &**t == "empty") => {
+            Ok(Box::default())
+        }
+        List::Empty(_) => Err(serde::de::Error::custom("expected a list")),
+    }
+}
+
+/// `true` for any value: a field that is present.
+fn present<'de, D: Deserializer<'de>>(de: D) -> Result<bool, D::Error> {
+    IgnoredAny::deserialize(de).map(|_| true)
 }
 
 /// The text of a unique item, from one of PoB's `data.uniques` lists.
@@ -72,11 +141,27 @@ mod tests {
             (&*got.id, &*got.name, &*got.kind, got.sub_type.as_deref()),
             ("Metadata/A", "Iron Hat", "Helmet", Some("Armour"))
         );
+        assert_eq!(got.req, BaseRequirements::default());
+        assert!(got.implicit_lines.is_empty() && !got.weapon && !got.hidden);
         let without = base.replacen(r#""subType":"Armour","#, "", 1);
         let got: ItemBase = serde_json::from_str(&without).unwrap();
         assert_eq!(got.sub_type, None);
         let unnamed = base.replacen(r#""name":"Iron Hat","#, "", 1);
         assert!(serde_json::from_str::<ItemBase>(&unnamed).is_err());
+    }
+
+    #[test]
+    fn item_base_reads_requirements_implicits_tags_and_kind() {
+        let base = r#"{"armour":{"Evasion":96},"hidden":true,"id":"Metadata/B","implicitLines":["+(5-7) to Strength"],"name":"Coat","quality":20,"req":{"dex":21,"level":11},"tags":{"armour":true,"wand":false},"type":"Body Armour"}"#;
+        let got: ItemBase = serde_json::from_str(base).unwrap();
+        assert_eq!(
+            (got.req.level, got.req.dex, got.req.str),
+            (Some(11), Some(21), None)
+        );
+        assert_eq!(&*got.implicit_lines, [Box::from("+(5-7) to Strength")]);
+        assert_eq!(got.quality, Some(20.0));
+        assert!(got.hidden && got.armour && !got.weapon);
+        assert!(got.has_tag("armour") && !got.has_tag("wand") && !got.has_tag("staff"));
     }
 
     #[test]

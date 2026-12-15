@@ -308,13 +308,15 @@ fn final_extra(line: &LineBuf, budget: &mut RequestBudget) -> Result<Option<Box<
 
 #[cfg(test)]
 mod tests {
+    use tc_core::budget::{BudgetLimits, Counter};
     use tc_core::canon;
     use tc_data::NameEntry;
     use tc_luapat::Search;
 
     use super::*;
-    use crate::Rules;
     use crate::handlers::Bound;
+    use crate::pipeline::{Order, parse_mod};
+    use crate::{Error, Rules};
     use crate::testing::{answer, list_mod, parse, rules, table};
 
     fn tag(var: &str) -> Tag {
@@ -529,5 +531,34 @@ mod tests {
         );
         assert_eq!(parse(&rules, "10% increased Both none"), None);
         assert_eq!(parse(&rules, "10% increased Both two"), None);
+    }
+
+    #[test]
+    fn assemble_suffixed_name_charges_its_bytes_and_fails_one_byte_short() {
+        let text = "10% increased Damage on Full Life";
+        let run = |misc: Misc, budget: &mut RequestBudget| {
+            let mut rules = rules();
+            let life = Bound::Static(tagged(TagSpec::None, misc));
+            rules.mod_tags = table(vec![(" on full life", life)], Search::Pattern);
+            parse_mod(&rules, text, Order::First, budget)
+        };
+        let plain = inc("Damage", &[]);
+        let mut budget = RequestBudget::default();
+        let got = run(Misc::default(), &mut budget).unwrap();
+        assert_eq!(got, answer(Some(vec![plain.clone()]), None));
+        let scan_bytes = budget.used(Counter::Memory) - u64::try_from(mod_bytes(&plain)).unwrap();
+        let want = inc("DamageOnFullLife", &[]);
+        let mut budget = RequestBudget::default();
+        let got = run(suffix("OnFullLife"), &mut budget).unwrap();
+        assert_eq!(got, answer(Some(vec![want.clone()]), None));
+        let name_bytes = u64::try_from("DamageOnFullLife".len()).unwrap();
+        let used = scan_bytes + name_bytes + u64::try_from(mod_bytes(&want)).unwrap();
+        assert_eq!(budget.used(Counter::Memory), used);
+        let limits = BudgetLimits::default().with(Counter::Memory, scan_bytes + name_bytes - 1);
+        let got = run(suffix("OnFullLife"), &mut RequestBudget::new(limits));
+        assert!(
+            matches!(got, Err(Error::Budget(e)) if e.counter == Counter::Memory),
+            "{got:?}"
+        );
     }
 }
