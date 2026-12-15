@@ -6,6 +6,7 @@ use tc_core::canon::{self, CanonValue, TypedPath};
 use crate::class::Class;
 use crate::config::ConfigDefaults;
 use crate::error::{Counted, Error, RecordProblem};
+use crate::geometry::{Layout, NodeLinks, TreeGeometry};
 use crate::item::{ItemBase, ItemMod, RareTemplate, Rune, UniqueItem};
 use crate::manifest::{FileName, Manifest};
 use crate::node::{Node, NodeId};
@@ -26,6 +27,7 @@ pub struct GameData {
     classes: Box<[Class]>,
     config_defaults: ConfigDefaults,
     nodes: Box<[Node]>,
+    geometry: TreeGeometry,
     oracle: OracleModSource,
     item_bases: Box<[ItemBase]>,
     uniques: Box<[UniqueItem]>,
@@ -74,7 +76,8 @@ impl GameData {
             .map_err(in_record(FileName::Classes, 1))?;
         let config_defaults = ConfigDefaults::read(&At::root(&single(FileName::ConfigDefaults)?))
             .map_err(in_record(FileName::ConfigDefaults, 1))?;
-        let nodes = read_nodes(&records(&manifest, FileName::Nodes, &file)?)?;
+        let layout = Layout::read(&At::root(&tree)).map_err(in_record(FileName::Tree, 1))?;
+        let (nodes, geometry) = read_nodes(&records(&manifest, FileName::Nodes, &file)?, &layout)?;
         let oracle =
             OracleModSource::from_records(&records(&manifest, FileName::OracleParse, &file)?)?;
         let item_bases: Box<[ItemBase]> = identities(&manifest, FileName::Bases, &file)?;
@@ -124,6 +127,7 @@ impl GameData {
             classes,
             config_defaults,
             nodes,
+            geometry,
             oracle,
             item_bases,
             uniques,
@@ -196,6 +200,12 @@ impl GameData {
     pub fn node(&self, id: NodeId) -> Option<&Node> {
         let index = self.nodes.binary_search_by_key(&id, |node| node.id).ok()?;
         self.nodes.get(index)
+    }
+
+    /// Where PoB places each node of the tree, and the edges it draws between them.
+    #[must_use]
+    pub fn tree_geometry(&self) -> &TreeGeometry {
+        &self.geometry
     }
 
     /// The oracle parse table: PoB's answer for every mod line the data covers.
@@ -362,12 +372,17 @@ fn read_scalability(record: &CanonValue) -> Result<ModScalability, Error> {
     ModScalability::from_canon(table.value())
 }
 
-/// Reads the node records, which must ascend by id.
-fn read_nodes(records: &[CanonValue]) -> Result<Box<[Node]>, Error> {
+/// Reads the node records, which must ascend by id, and places them in `layout`.
+fn read_nodes(
+    records: &[CanonValue],
+    layout: &Layout,
+) -> Result<(Box<[Node]>, TreeGeometry), Error> {
     let mut nodes: Vec<Node> = Vec::with_capacity(records.len());
+    let mut links = Vec::with_capacity(records.len());
     for (record, value) in (1..).zip(records) {
         let at = At::root(value);
         let node = Node::read(&at).map_err(in_record(FileName::Nodes, record))?;
+        links.push(NodeLinks::read(&at, layout).map_err(in_record(FileName::Nodes, record))?);
         if nodes.last().is_some_and(|last| last.id >= node.id) {
             return Err(in_record(FileName::Nodes, record)(Problem {
                 path: TypedPath::default(),
@@ -376,7 +391,8 @@ fn read_nodes(records: &[CanonValue]) -> Result<Box<[Node]>, Error> {
         }
         nodes.push(node);
     }
-    Ok(nodes.into_boxed_slice())
+    let geometry = TreeGeometry::new(layout, &nodes, &links);
+    Ok((nodes.into_boxed_slice(), geometry))
 }
 
 #[cfg(test)]
@@ -389,6 +405,7 @@ mod tests {
     const CLASSES: &str = r##"{"classes":[{"ascendancies":{"#0":{"name":"None"}},"base_dex":7,"base_int":7,"base_str":15,"integerId":1,"name":"Warrior","startNodeId":1}]}"##;
     const NODES: &str = r#"{"id":1,"linkedId":[2],"modList":{"$t":"empty"},"sd":{"$t":"empty"},"tree":{"name":"Warrior"},"type":"ClassStart"}
 {"id":2,"linkedId":[1],"modList":{"$t":"empty"},"sd":["+5 to Strength"],"tree":{"name":"Strength"},"type":"Normal"}"#;
+    const TREE: &str = r#"{"constants":{"orbitAnglesByOrbit":[[0]],"orbitRadii":[0]},"groups":{"$t":"empty"},"scaleImage":1,"treeVersion":"0_5"}"#;
     const CONFIG: &str = r#"{"enemy":{"$t":"empty"},"enemyLevel":82,"inputs":{"$t":"empty"},"placeholders":{"$t":"empty"},"player":[{"flags":0,"keywordFlags":0,"name":"Life","type":"BASE","value":1}]}"#;
     const ORACLE: &str = r#"{"line":"+5 to Strength","mods":[{"flags":0,"keywordFlags":0,"name":"Str","type":"BASE","value":5}]}
 {"extra":"Rage ","line":"Rage"}"#;
@@ -410,7 +427,7 @@ mod tests {
                     FileName::HighPrecisionMods,
                     r#"{"defaultHighPrecision":1,"modScalability":{"~2 Life":[{"isScalable":true}]}}"#,
                 ),
-                (FileName::Tree, r#"{"treeVersion":"0_5"}"#),
+                (FileName::Tree, TREE),
                 (FileName::ConfigDefaults, CONFIG),
                 (FileName::Nodes, NODES),
                 (FileName::OracleParse, ORACLE),
@@ -642,7 +659,7 @@ mod tests {
             ),
             "{err}"
         );
-        let doubled = Fixture::new().edit(FileName::Tree, "}", "}\n{\"a\":1}");
+        let doubled = Fixture::new().edit(FileName::Tree, "\"0_5\"}", "\"0_5\"}\n{\"a\":1}");
         let err = doubled.load().unwrap_err();
         assert!(
             matches!(
