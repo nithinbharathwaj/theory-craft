@@ -1,0 +1,471 @@
+//! Injected checkpoints (docs/design/crosscheck.md §7.4, design note 0011): a [`State`] built
+//! from the state PoB held at a capture point, so that one block runs from PoB's entry state, and
+//! the same form read back from a state.
+//!
+//! A [`Checkpoint`] holds what the engine state models: each actor's ModDb with its conditions
+//! and multipliers, the output numbers `GetStat` reads, and the instance's skill with its
+//! ModList layers. The skill's flags, cfg, data and weapon data of a trace v2 capture are not
+//! part of it until a stage reads them.
+
+// Behaviour reference: CalcSetup.lua calcs.initEnv § actor links (lines 904-907);
+// CalcActiveSkill.lua minion links (lines 983-984) @ 868135ae
+
+use std::cmp::Ordering;
+
+use tc_core::budget::RequestBudget;
+use tc_core::model::{ActorLink, Modifier, OutputName, VarId};
+use tc_moddb::{Precision, StoreClass, StoreId};
+
+use crate::{ActorRef, CalcError, InvocationId, SkillId, SkillRef, Stage, StageCtx, State};
+
+/// The state at one capture instance, in the form the engine state holds.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Checkpoint {
+    /// The env's actors.
+    pub actors: Vec<ActorCheckpoint>,
+    /// The instance's skill, if it has one.
+    pub skill: Option<SkillCheckpoint>,
+}
+
+/// One actor at a checkpoint.
+#[derive(Clone, Debug, PartialEq)]
+pub struct ActorCheckpoint {
+    /// The actor.
+    pub actor: ActorRef,
+    /// The actor's ModDb (PoB's `actor.modDB`), then each parent ModDb.
+    pub layers: Vec<Layer>,
+    /// The actor's output numbers, which `GetStat` reads.
+    pub stats: Vec<(OutputName, f64)>,
+}
+
+/// The instance's skill at a checkpoint.
+#[derive(Clone, Debug, PartialEq)]
+pub struct SkillCheckpoint {
+    /// The skill's granted effect id.
+    pub id: SkillId,
+    /// The actor that uses the skill.
+    pub actor: ActorRef,
+    /// The skill's ModList (PoB's `skillModList`), then each parent ModList, up to the actor's
+    /// ModDb, which is not listed.
+    pub layers: Vec<Layer>,
+}
+
+/// One mod store's own contents.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Layer {
+    /// The store's mods: a ModDb's by name, each name's in insertion order; a ModList's in
+    /// insertion order.
+    pub mods: Vec<Modifier>,
+    /// The conditions stored in it.
+    pub conditions: Vec<(VarId, bool)>,
+    /// The multipliers stored in it.
+    pub multipliers: Vec<(VarId, f64)>,
+}
+
+/// Why a checkpoint cannot be injected.
+#[derive(Debug, thiserror::Error)]
+#[non_exhaustive]
+pub enum CheckpointError {
+    /// Building or reading the state failed.
+    #[error(transparent)]
+    Calc(#[from] CalcError),
+    /// The skill's actor is not one of the checkpoint's actors.
+    #[error("the skill's actor {} is not in the checkpoint", actor.name())]
+    SkillActor {
+        /// The missing actor.
+        actor: ActorRef,
+    },
+    /// An actor has no ModDb layer.
+    #[error("actor {} has no mod store", actor.name())]
+    NoModDb {
+        /// The actor.
+        actor: ActorRef,
+    },
+    /// The skill has no ModList layer.
+    #[error("the skill has no mod list")]
+    NoSkillLayer,
+    /// The state has more than one skill, so it is not an injected state.
+    #[error("the state has {0} skills")]
+    Skills(usize),
+}
+
+/// A state built from a [`Checkpoint`], with the budget its stages charge.
+#[derive(Debug)]
+pub struct Injected {
+    state: State,
+    budget: RequestBudget,
+    skill: Option<SkillRef>,
+}
+
+/// Builds the state of `checkpoint`, whose stores round with `precision`: each actor with its
+/// ModDb layers, conditions, multipliers and output numbers, linked as PoB links the env's actors, and
+/// the skill with its ModList layers under its actor's ModDb.
+///
+/// # Errors
+///
+/// [`CheckpointError::NoModDb`] for an actor without layers; [`CheckpointError::SkillActor`]
+/// and [`CheckpointError::NoSkillLayer`] for a skill the checkpoint cannot hold; [`CheckpointError::Calc`] when the state refuses an actor, a mod or a
+/// value, or the default budget runs out.
+pub fn ctx_from_checkpoint(
+    checkpoint: &Checkpoint,
+    precision: Precision,
+) -> Result<Injected, CheckpointError> {
+    let mut budget = RequestBudget::default();
+    let mut state = State::new(precision);
+    for actor in &checkpoint.actors {
+        let parents = actor.layers.len().checked_sub(1);
+        let parents = parents.ok_or(CheckpointError::NoModDb { actor: actor.actor })?;
+        let stores = state.add_layered_actor(actor.actor, parents, &mut budget)?;
+        for (store, layer) in stores.into_iter().zip(&actor.layers) {
+            fill(&mut state, store, layer, &mut budget)?;
+        }
+        let id = state.actor_id(actor.actor)?;
+        for (name, value) in &actor.stats {
+            let set = state.world_mut().set_stat(id, *name, *value, &mut budget);
+            set.map_err(|source| CalcError::ModDb {
+                stage: None,
+                source,
+            })?;
+        }
+    }
+    let present = |actor| checkpoint.actors.iter().any(|entry| entry.actor == actor);
+    for (from, link, to) in LINKS {
+        if present(from) && present(to) {
+            state.link(from, link, to, &mut budget)?;
+        }
+    }
+    let skill = checkpoint
+        .skill
+        .as_ref()
+        .map(|skill| add_skill(&mut state, skill, &present, &mut budget))
+        .transpose()?;
+    Ok(Injected {
+        state,
+        budget,
+        skill,
+    })
+}
+
+/// The links between the env's actors, as `initEnv` and `buildActiveSkill` set them.
+const LINKS: [(ActorRef, ActorLink, ActorRef); 6] = [
+    (ActorRef::Player, ActorLink::Enemy, ActorRef::Enemy),
+    (ActorRef::Enemy, ActorLink::Enemy, ActorRef::Player),
+    (ActorRef::Enemy, ActorLink::Player, ActorRef::Player),
+    (ActorRef::Player, ActorLink::Player, ActorRef::Player),
+    (ActorRef::Minion, ActorLink::Parent, ActorRef::Player),
+    (ActorRef::Minion, ActorLink::Enemy, ActorRef::Enemy),
+];
+
+/// Adds `skill` with its ModList layers, the outermost first under the actor's ModDb.
+fn add_skill(
+    state: &mut State,
+    skill: &SkillCheckpoint,
+    present: &impl Fn(ActorRef) -> bool,
+    budget: &mut RequestBudget,
+) -> Result<SkillRef, CheckpointError> {
+    if !present(skill.actor) {
+        return Err(CheckpointError::SkillActor { actor: skill.actor });
+    }
+    let mut store = state.mod_db(skill.actor)?;
+    for layer in skill.layers.iter().rev() {
+        let child = state
+            .world_mut()
+            .add_child_store(store, StoreClass::ModList, budget);
+        store = child.map_err(|source| CalcError::ModDb {
+            stage: None,
+            source,
+        })?;
+        fill(state, store, layer, budget)?;
+    }
+    if skill.layers.is_empty() {
+        return Err(CheckpointError::NoSkillLayer);
+    }
+    Ok(state.push_skill(skill.actor, skill.id.clone(), store, budget)?)
+}
+
+/// Adds `layer`'s mods, conditions and multipliers to `store`.
+fn fill(
+    state: &mut State,
+    store: StoreId,
+    layer: &Layer,
+    budget: &mut RequestBudget,
+) -> Result<(), CalcError> {
+    let world = state.world_mut();
+    let filled = layer
+        .mods
+        .iter()
+        .try_for_each(|modifier| world.add_mod(store, modifier.clone(), budget))
+        .and_then(|()| {
+            layer
+                .conditions
+                .iter()
+                .try_for_each(|(var, value)| world.set_condition(store, *var, *value, budget))
+        })
+        .and_then(|()| {
+            layer
+                .multipliers
+                .iter()
+                .try_for_each(|(var, value)| world.set_multiplier(store, *var, *value, budget))
+        });
+    filled.map_err(|source| CalcError::ModDb {
+        stage: None,
+        source,
+    })
+}
+
+impl Injected {
+    /// The injected state.
+    #[must_use]
+    pub fn state(&self) -> &State {
+        &self.state
+    }
+
+    /// The injected skill, if the checkpoint has one.
+    #[must_use]
+    pub fn skill(&self) -> Option<&SkillRef> {
+        self.skill.as_ref()
+    }
+
+    /// The context for running `invocation` of `stage` on the injected state.
+    pub fn ctx<'a>(&'a mut self, stage: &dyn Stage, invocation: &'a InvocationId) -> StageCtx<'a> {
+        StageCtx::new(&mut self.state, &mut self.budget, stage, invocation)
+    }
+
+    /// The state read back as a checkpoint, in [`Checkpoint::canonical`] order. A state built
+    /// from a checkpoint and not changed since reads back as that checkpoint's canonical form.
+    ///
+    /// # Errors
+    ///
+    /// [`CheckpointError::Skills`] when the state holds more than one skill;
+    /// [`CheckpointError::Calc`] when a store cannot be read.
+    pub fn checkpoint(&self) -> Result<Checkpoint, CheckpointError> {
+        let state = &self.state;
+        let world = state.world();
+        let mut actors = Vec::new();
+        for actor in state.actors() {
+            let mut layers = Vec::new();
+            let mut store = Some(state.mod_db(actor)?);
+            while let Some(at) = store {
+                let mods = world
+                    .buckets(at)
+                    .map_err(read_error)?
+                    .flat_map(|(_, bucket)| bucket.cloned())
+                    .collect();
+                layers.push(vars(state, at, mods)?);
+                store = world.parent_of(at).map_err(read_error)?;
+            }
+            let stats = world
+                .stats(state.actor_id(actor)?)
+                .map_err(read_error)?
+                .map(|(name, value)| (*name, value))
+                .collect();
+            actors.push(ActorCheckpoint {
+                actor,
+                layers,
+                stats,
+            });
+        }
+        let skill = match state.skills() {
+            [] => None,
+            [skill] => {
+                let mut layers = Vec::new();
+                let mod_db = state.mod_db(skill.actor())?;
+                let mut store = skill.mod_list();
+                while store != mod_db {
+                    let mods = world.list_mods(store).map_err(read_error)?.to_vec();
+                    layers.push(vars(state, store, mods)?);
+                    let parent = world.parent_of(store).map_err(read_error)?;
+                    store = parent.ok_or(CheckpointError::NoSkillLayer)?;
+                }
+                Some(SkillCheckpoint {
+                    id: skill.id().clone(),
+                    actor: skill.actor(),
+                    layers,
+                })
+            }
+            skills => return Err(CheckpointError::Skills(skills.len())),
+        };
+        Ok(Checkpoint { actors, skill }.canonical())
+    }
+}
+
+/// The layer of `store` holding `mods` and the store's own conditions and multipliers.
+fn vars(state: &State, store: StoreId, mods: Vec<Modifier>) -> Result<Layer, CalcError> {
+    let world = state.world();
+    let conditions = world.conditions(store).map_err(read_error)?;
+    let multipliers = world.multipliers(store).map_err(read_error)?;
+    Ok(Layer {
+        mods,
+        conditions: conditions.map(|(var, value)| (*var, value)).collect(),
+        multipliers: multipliers.map(|(var, value)| (*var, value)).collect(),
+    })
+}
+
+fn read_error(source: tc_moddb::Error) -> CalcError {
+    CalcError::ModDb {
+        stage: None,
+        source,
+    }
+}
+
+impl Checkpoint {
+    /// The checkpoint in a canonical order, which two equal states share: actors as
+    /// [`ActorRef`] orders them, a ModDb's mods by PoB name (each name's in insertion order),
+    /// and conditions, multipliers and stats by PoB name. A ModList keeps its order.
+    #[must_use]
+    pub fn canonical(mut self) -> Self {
+        self.actors.sort_by_key(|actor| actor.actor);
+        for actor in &mut self.actors {
+            for layer in &mut actor.layers {
+                layer.mods.sort_by_key(|modifier| modifier.name.to_pob());
+                layer.sort_vars();
+            }
+            actor
+                .stats
+                .sort_by(|a, b| by_name(a.0.pob_name(), b.0.pob_name()));
+        }
+        if let Some(skill) = &mut self.skill {
+            skill.layers.iter_mut().for_each(Layer::sort_vars);
+        }
+        self
+    }
+}
+
+impl Layer {
+    fn sort_vars(&mut self) {
+        self.conditions
+            .sort_by(|a, b| by_name(a.0.pob_name(), b.0.pob_name()));
+        self.multipliers
+            .sort_by(|a, b| by_name(a.0.pob_name(), b.0.pob_name()));
+    }
+}
+
+fn by_name(a: &str, b: &str) -> Ordering {
+    a.as_bytes().cmp(b.as_bytes())
+}
+
+#[cfg(test)]
+mod tests {
+    use tc_core::canon;
+
+    use super::*;
+
+    fn modifier(name: &str, value: u8) -> Modifier {
+        let json = format!(
+            r#"{{"flags":0,"keywordFlags":0,"name":"{name}","type":"BASE","value":{value}}}"#
+        );
+        Modifier::try_from(&canon::decode(json.as_bytes()).unwrap()).unwrap()
+    }
+
+    fn layer(mods: &[(&str, u8)], condition: &str, multiplier: &str) -> Layer {
+        Layer {
+            mods: mods
+                .iter()
+                .map(|(name, value)| modifier(name, *value))
+                .collect(),
+            conditions: vec![(VarId::from_pob(condition), true)],
+            multipliers: vec![(VarId::from_pob(multiplier), 2.0)],
+        }
+    }
+
+    fn checkpoint() -> Checkpoint {
+        let actor = |actor, layers, stats| ActorCheckpoint {
+            actor,
+            layers,
+            stats,
+        };
+        let player = layer(&[("Mana", 3), ("Life", 2), ("Life", 1)], "Moving", "Rage");
+        let setup = layer(&[("Life", 9)], "Setup", "Setup");
+        let life = (OutputName::from_pob("Life"), 82.0);
+        let armour = (OutputName::from_pob("Armour"), 5.0);
+        Checkpoint {
+            actors: vec![
+                actor(
+                    ActorRef::Enemy,
+                    vec![layer(&[], "Shocked", "Wither")],
+                    vec![armour],
+                ),
+                actor(ActorRef::Player, vec![player, setup], vec![life, armour]),
+            ],
+            skill: Some(SkillCheckpoint {
+                id: SkillId::new("BoneshatterPlayer").unwrap(),
+                actor: ActorRef::Player,
+                layers: vec![
+                    layer(&[], "Skill", "Stages"),
+                    layer(&[("Damage", 2), ("Life", 1)], "Parent", "Hits"),
+                ],
+            }),
+        }
+    }
+
+    fn precision() -> Precision {
+        Precision::new(2).unwrap()
+    }
+
+    #[test]
+    fn an_injected_checkpoint_reads_back_as_its_canonical_form() {
+        let injected = ctx_from_checkpoint(&checkpoint(), precision()).unwrap();
+        let canonical = checkpoint().canonical();
+        assert_eq!(injected.checkpoint().unwrap(), canonical);
+        let actors: Vec<ActorRef> = canonical.actors.iter().map(|a| a.actor).collect();
+        assert_eq!(actors, [ActorRef::Player, ActorRef::Enemy]);
+        let names: Vec<String> = canonical
+            .actors
+            .first()
+            .unwrap()
+            .layers
+            .first()
+            .unwrap()
+            .mods
+            .iter()
+            .map(|m| m.name.to_pob())
+            .collect();
+        assert_eq!(names, ["Life", "Life", "Mana"]);
+        let state = injected.state();
+        assert_eq!(
+            state.resolve(ActorRef::Player, ActorLink::Enemy),
+            Some(ActorRef::Enemy)
+        );
+        let skill = state.skill(injected.skill().unwrap()).unwrap();
+        assert_eq!(skill.id().as_str(), "BoneshatterPlayer");
+        assert!(
+            state
+                .condition(ActorRef::Player, &VarId::from_pob("Moving"))
+                .unwrap()
+        );
+    }
+
+    #[test]
+    fn a_skill_needs_its_actor_and_a_mod_list() {
+        let mut orphan = checkpoint();
+        orphan.actors.retain(|actor| actor.actor == ActorRef::Enemy);
+        let err = ctx_from_checkpoint(&orphan, precision()).unwrap_err();
+        assert!(
+            matches!(
+                err,
+                CheckpointError::SkillActor {
+                    actor: ActorRef::Player
+                }
+            ),
+            "{err}"
+        );
+        let mut layerless = checkpoint();
+        layerless
+            .actors
+            .iter_mut()
+            .for_each(|actor| actor.layers.clear());
+        let err = ctx_from_checkpoint(&layerless, precision()).unwrap_err();
+        assert!(matches!(err, CheckpointError::NoModDb { .. }), "{err}");
+        let mut bare = checkpoint();
+        bare.skill.as_mut().unwrap().layers.clear();
+        let err = ctx_from_checkpoint(&bare, precision()).unwrap_err();
+        assert!(matches!(err, CheckpointError::NoSkillLayer), "{err}");
+        let none = Checkpoint {
+            skill: None,
+            ..checkpoint()
+        };
+        let injected = ctx_from_checkpoint(&none, precision()).unwrap();
+        assert!(injected.skill().is_none());
+        assert_eq!(injected.checkpoint().unwrap(), none.canonical());
+    }
+}

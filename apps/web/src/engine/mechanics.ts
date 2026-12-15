@@ -17,6 +17,20 @@ export const MECHANIC_MESSAGES: ReadonlyMap<string, string> = new Map(
     "perform.main_skill_conditions":
       "Effects that depend on your main skill aren't calculated yet.",
     "perform.shrines": "Shrine effects aren't calculated yet.",
+    "skill.embedded_function":
+      "Some skill effects that PoB computes with its own code aren't calculated yet.",
+    "skills.energy_blade": "Energy Blade isn't calculated yet.",
+    "skills.explode": "Skills that make enemies explode aren't calculated yet.",
+    "skills.gem_level": "Gem levels outside the game data's range aren't calculated yet.",
+    "skills.gem_name": "Gems saved only by name aren't recognised yet, so they're ignored.",
+    "skills.gem_variant":
+      "Some gems with more than one version can't be told apart yet, so they're ignored.",
+    "skills.granted_unknown":
+      "Some skills granted by passives aren't in the game data yet, so they're ignored.",
+    "skills.item_granted": "Skills granted by items aren't calculated yet.",
+    "skills.supports": "Support gems aren't calculated yet. Stats ignore them.",
+    "skills.thorns": "Skills that deal thorns damage aren't calculated yet.",
+    "skills.weapon_set_contexts": "Skills used with your other weapon set aren't calculated yet.",
     "tree.allocate_from_radius":
       "Allocating passives near keystones without a connection isn't calculated yet.",
     "tree.alternate_class_start":

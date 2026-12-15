@@ -1,0 +1,16 @@
+# One main pass: the pasted Quarterstaff Strike is the quarterstaff's default attack, so no
+# skill pass follows.
+schema = "instances.v1"
+fixture = "port-attacks-garukhan-normal-monk-l50"
+keys = [
+  "defence.entry|player|MeleeQuarterstaffPlayer|-|main|1",
+  "defence.exit|player|MeleeQuarterstaffPlayer|-|main|1",
+  "buildDefenceEstimations.entry|player|MeleeQuarterstaffPlayer|-|main|1",
+  "buildDefenceEstimations.exit|player|MeleeQuarterstaffPlayer|-|main|1",
+  "triggers.entry|player|MeleeQuarterstaffPlayer|-|main|1",
+  "triggers.exit|player|MeleeQuarterstaffPlayer|-|main|1",
+  "offence.entry|player|MeleeQuarterstaffPlayer|-|main|1",
+  "offence.exit|player|MeleeQuarterstaffPlayer|-|main|1",
+  "perform.exit|player|MeleeQuarterstaffPlayer|-|main|1",
+  "perform.exit|enemy|MeleeQuarterstaffPlayer|-|main|1",
+]
