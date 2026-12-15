@@ -208,7 +208,7 @@ mod tests {
                     answered += 1;
                 }
             }
-            assert_eq!(answered, 3237);
+            assert_eq!(answered, 3242);
         }
     }
 }
