@@ -17,6 +17,8 @@ export const MECHANIC_MESSAGES: ReadonlyMap<string, string> = new Map(
     "perform.main_skill_conditions":
       "Effects that depend on your main skill aren't calculated yet.",
     "perform.shrines": "Shrine effects aren't calculated yet.",
+    "skill.embedded_function":
+      "Some skill effects that PoB computes with its own code aren't calculated yet.",
     "tree.allocate_from_radius":
       "Allocating passives near keystones without a connection isn't calculated yet.",
     "tree.alternate_class_start":

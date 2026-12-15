@@ -1,5 +1,6 @@
 //! Loading a whole data directory from bytes.
 
+use serde::Deserialize;
 use serde::de::DeserializeOwned;
 use tc_core::canon::{self, CanonValue, TypedPath};
 
@@ -13,7 +14,8 @@ use crate::node::{Node, NodeId};
 use crate::oracle::OracleModSource;
 use crate::read::{At, Problem};
 use crate::scalability::ModScalability;
-use crate::skill::{EmbeddedFunction, Gem, Skill, StatMapEntry};
+use crate::skill::{EmbeddedFunction, Gem, Skill};
+use crate::stat_map::StatMap;
 
 /// The game data of one PoB pin, loaded and checked against its manifest.
 #[derive(Clone, Debug)]
@@ -34,9 +36,9 @@ pub struct GameData {
     rares: Box<[RareTemplate]>,
     item_mods: Box<[ItemMod]>,
     runes: Box<[Rune]>,
-    skills: Box<[Skill]>,
+    skills: Box<[SkillRecord]>,
     gems: Box<[Gem]>,
-    skill_stat_map: Box<[StatMapEntry]>,
+    skill_stat_map: StatMap,
     functions: Box<[EmbeddedFunction]>,
 }
 
@@ -85,10 +87,15 @@ impl GameData {
         let rares: Box<[RareTemplate]> = identities(&manifest, FileName::Rares, &file)?;
         let item_mods: Box<[ItemMod]> = identities(&manifest, FileName::ItemMods, &file)?;
         let runes: Box<[Rune]> = identities(&manifest, FileName::Runes, &file)?;
-        let skills: Box<[Skill]> = identities(&manifest, FileName::Skills, &file)?;
-        let gems: Box<[Gem]> = identities(&manifest, FileName::Gems, &file)?;
-        let skill_stat_map: Box<[StatMapEntry]> =
-            identities(&manifest, FileName::SkillStatMap, &file)?;
+        let skills = read_skills(&lines(&manifest, FileName::Skills, &file)?)?;
+        let gems = read_keyed(&manifest, FileName::Gems, &file, Gem::read, |g| &g.id)?;
+        let skill_stat_map = StatMap::from_sorted(read_keyed(
+            &manifest,
+            FileName::SkillStatMap,
+            &file,
+            StatMap::read_record,
+            |(stat, _)| &**stat,
+        )?);
         let functions: Box<[EmbeddedFunction]> = identities(&manifest, FileName::Functions, &file)?;
         let listed = manifest.counts;
         let counts = [
@@ -108,15 +115,7 @@ impl GameData {
             ),
             (Counted::Functions, functions.len(), listed.functions),
         ];
-        for (counted, found, listed) in counts {
-            if found != listed {
-                return Err(Error::Count {
-                    counted,
-                    found,
-                    listed,
-                });
-            }
-        }
+        check_counts(counts)?;
         Ok(Self {
             manifest,
             constants,
@@ -135,7 +134,7 @@ impl GameData {
             item_mods,
             runes,
             skills,
-            gems,
+            gems: gems.into_boxed_slice(),
             skill_stat_map,
             functions,
         })
@@ -244,10 +243,42 @@ impl GameData {
         &self.runes
     }
 
-    /// Every skill, ascending by id.
+    /// The id of every skill, ascending.
+    pub fn skill_ids(&self) -> impl Iterator<Item = &str> {
+        self.skills.iter().map(|skill| &*skill.id)
+    }
+
+    /// The skill with id `id`, if there is one, read from its record now: a skill is checked
+    /// in full only when it is read, which keeps loading the data cheap (design note 0008 §2).
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Record`] when the skill's record does not hold a skill.
+    pub fn skill(&self, id: &str) -> Result<Option<Skill>, Error> {
+        let Ok(index) = self.skills.binary_search_by(|skill| (*skill.id).cmp(id)) else {
+            return Ok(None);
+        };
+        let Some(skill) = self.skills.get(index) else {
+            return Ok(None);
+        };
+        let in_skills = in_record(FileName::Skills, index.saturating_add(1));
+        let record = canon::decode(&skill.line).map_err(|err| {
+            in_skills(Problem {
+                path: TypedPath::default(),
+                problem: RecordProblem::Canon(err.into()),
+            })
+        })?;
+        let in_skills = in_record(FileName::Skills, index.saturating_add(1));
+        Skill::read(&At::root(&record), &self.skill_stat_map)
+            .map(Some)
+            .map_err(in_skills)
+    }
+
+    /// The gem with id `id`.
     #[must_use]
-    pub fn skills(&self) -> &[Skill] {
-        &self.skills
+    pub fn gem(&self, id: &str) -> Option<&Gem> {
+        let index = self.gems.binary_search_by(|gem| (*gem.id).cmp(id)).ok()?;
+        self.gems.get(index)
     }
 
     /// Every gem, ascending by id.
@@ -256,9 +287,9 @@ impl GameData {
         &self.gems
     }
 
-    /// Every stat of the skill stat map, ascending by stat.
+    /// PoB's skill stat map: the stats any skill shares.
     #[must_use]
-    pub fn skill_stat_map(&self) -> &[StatMapEntry] {
+    pub fn skill_stat_map(&self) -> &StatMap {
         &self.skill_stat_map
     }
 
@@ -372,6 +403,82 @@ fn read_scalability(record: &CanonValue) -> Result<ModScalability, Error> {
     ModScalability::from_canon(table.value())
 }
 
+/// Checks each `(counted, found, listed)` count, failing on the first that differs.
+fn check_counts(counts: impl IntoIterator<Item = (Counted, usize, usize)>) -> Result<(), Error> {
+    for (counted, found, listed) in counts {
+        if found != listed {
+            return Err(Error::Count {
+                counted,
+                found,
+                listed,
+            });
+        }
+    }
+    Ok(())
+}
+
+/// A skills record: its id, and its bytes until a caller reads the skill.
+#[derive(Clone, Debug)]
+struct SkillRecord {
+    id: Box<str>,
+    line: Box<[u8]>,
+}
+
+/// The id of a skills record, read straight from its JSON.
+#[derive(Deserialize)]
+struct SkillId {
+    id: Box<str>,
+}
+
+/// Reads the id of each skills record, which must ascend by bytes, and keeps the record.
+fn read_skills(lines: &[&[u8]]) -> Result<Box<[SkillRecord]>, Error> {
+    let mut skills: Vec<SkillRecord> = Vec::with_capacity(lines.len());
+    for (record, line) in (1..).zip(lines) {
+        let in_skills = in_record(FileName::Skills, record);
+        let SkillId { id } = serde_json::from_slice(line).map_err(|err| {
+            in_skills(Problem {
+                path: TypedPath::default(),
+                problem: RecordProblem::Shape(err),
+            })
+        })?;
+        if skills.last().is_some_and(|last| last.id >= id) {
+            return Err(in_record(FileName::Skills, record)(Problem {
+                path: TypedPath::default(),
+                problem: RecordProblem::KeyOrder,
+            }));
+        }
+        skills.push(SkillRecord {
+            id,
+            line: Box::from(*line),
+        });
+    }
+    Ok(skills.into_boxed_slice())
+}
+
+/// Reads each record of `name` with `read`, after the file's bytes match the manifest; the
+/// records' `key`s must ascend strictly by bytes.
+fn read_keyed<'a, T>(
+    manifest: &Manifest,
+    name: FileName,
+    file: &impl Fn(&str) -> Option<&'a [u8]>,
+    read: impl Fn(&At<'_>) -> Result<T, Problem>,
+    key: impl Fn(&T) -> &str,
+) -> Result<Vec<T>, Error> {
+    let records = records(manifest, name, file)?;
+    let mut items: Vec<T> = Vec::with_capacity(records.len());
+    for (record, value) in (1..).zip(&records) {
+        let item = read(&At::root(value)).map_err(in_record(name, record))?;
+        if items.last().is_some_and(|last| key(last) >= key(&item)) {
+            return Err(in_record(name, record)(Problem {
+                path: TypedPath::default(),
+                problem: RecordProblem::KeyOrder,
+            }));
+        }
+        items.push(item);
+    }
+    Ok(items)
+}
+
 /// Reads the node records, which must ascend by id, and places them in `layout`.
 fn read_nodes(
     records: &[CanonValue],
@@ -444,11 +551,11 @@ mod tests {
                 ),
                 (
                     FileName::Skills,
-                    r#"{"id":"ArcPlayer","name":"Arc","preDamageFunc":{"$fn":"Data/A.lua:3","key":"skill:ArcPlayer/preDamageFunc"}}"#,
+                    r#"{"id":"ArcPlayer","levels":[{"levelRequirement":0}],"name":"Arc","preDamageFunc":{"$fn":"Data/A.lua:3","key":"skill:ArcPlayer/preDamageFunc"},"statMap":{"$t":"empty"},"statSets":{"$t":"empty"}}"#,
                 ),
                 (
                     FileName::Gems,
-                    r#"{"grantedEffectId":"ArcPlayer","id":"Metadata/Arc","name":"Arc"}"#,
+                    r#"{"gameId":"Metadata/G","gemType":"Spell","grantedEffectId":"ArcPlayer","grantedEffectIds":["ArcPlayer"],"id":"Metadata/Arc","name":"Arc","naturalMaxLevel":20,"reqDex":0,"reqInt":100,"reqStr":0,"tags":{"spell":true},"variantId":"Arc"}"#,
                 ),
                 (
                     FileName::SkillStatMap,
@@ -578,9 +685,20 @@ mod tests {
         let mods: Vec<&str> = data.item_mods().iter().map(|m| &*m.id).collect();
         assert_eq!(mods, ["Strength1", "Strength2"]);
         assert_eq!(&*data.runes()[0].name, "Iron Rune");
-        assert_eq!(&*data.skills()[0].id, "ArcPlayer");
-        assert_eq!(&*data.gems()[0].granted_effect, "ArcPlayer");
-        assert_eq!(&*data.skill_stat_map()[0].stat, "base_duration");
+        let arc = data.skill("ArcPlayer").unwrap().unwrap();
+        let pre_damage = arc.pre_damage.as_ref().map(|f| &*f.key);
+        assert_eq!(pre_damage, Some("skill:ArcPlayer/preDamageFunc"));
+        assert_eq!(arc.levels.len(), 1);
+        assert!(data.skill("Arc").unwrap().is_none());
+        assert_eq!(data.skill_ids().collect::<Vec<_>>(), ["ArcPlayer"]);
+        let gem = data.gem("Metadata/Arc").unwrap();
+        assert_eq!(
+            (&*gem.skills, gem.requirements.intelligence),
+            (&["ArcPlayer".into()][..], 100)
+        );
+        assert!(data.gem("Metadata/Fireball").is_none());
+        let duration = data.skill_stat_map().get("base_duration").unwrap();
+        assert_eq!(duration.scale.div, Some(1000.0));
         assert_eq!(&*data.functions()[0].key, "skill:ArcPlayer/preDamageFunc");
         for (table, name) in tables {
             assert_eq!(
@@ -710,6 +828,24 @@ mod tests {
                 "1 /mods/#1 invalid mod",
             ),
             (
+                FileName::SkillStatMap,
+                r#"{"div":1000}"#,
+                r#"{"div":"x"}"#,
+                "1 /map/div wrong value type",
+            ),
+            (
+                FileName::SkillStatMap,
+                r#""stat":"base_duration"}"#,
+                "\"stat\":\"base_duration\"}\n{\"map\":{\"$t\":\"empty\"},\"stat\":\"a\"}",
+                "2  keys are not ascending",
+            ),
+            (
+                FileName::Skills,
+                r#""statSets":{"$t":"empty"}}"#,
+                "\"statSets\":{\"$t\":\"empty\"}}\n{\"id\":\"A\"}",
+                "2  keys are not ascending",
+            ),
+            (
                 FileName::ItemMods,
                 r#"9 to Strength","type":"Suffix"},"set":"Item""#,
                 r#"9 to Strength","type":"Suffix"},"set":1"#,
@@ -730,6 +866,30 @@ mod tests {
             assert_eq!(*file, name, "{to}");
             assert_eq!(format!("{record} {path} {problem}"), want, "{to}");
         }
+    }
+
+    #[test]
+    fn skill_whose_record_is_no_skill_loads_but_is_an_error_when_read() {
+        let fixture = Fixture::new().edit(
+            FileName::Skills,
+            r#""levelRequirement":0"#,
+            r#""levelRequirement":"x""#,
+        );
+        let data = fixture.load().unwrap();
+        let err = data.skill("ArcPlayer").unwrap_err();
+        let Error::Record {
+            file,
+            record,
+            path,
+            problem,
+        } = &err
+        else {
+            panic!("{err}");
+        };
+        assert_eq!(
+            format!("{file} {record} {path} {problem}"),
+            "skills 1 /levels/#1/levelRequirement wrong value type"
+        );
     }
 
     #[test]
