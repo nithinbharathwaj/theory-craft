@@ -8,6 +8,7 @@
 
 mod active;
 mod construct;
+mod flags;
 mod gem_property;
 mod gems;
 mod granted;
