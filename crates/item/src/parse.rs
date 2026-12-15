@@ -34,7 +34,7 @@ use crate::model::{
 use crate::modline;
 use crate::order::StatOrder;
 use crate::range::Rolls;
-use crate::runes::RuneCatalog;
+use crate::runes::{AugmentOverrides, RuneCatalog};
 use crate::text;
 use crate::{ItemData, ItemError, Limits};
 
@@ -226,6 +226,8 @@ struct Reader<'k, 'c> {
     sockets: u32,
     jewel_sockets: u32,
     runes: Vec<Box<str>>,
+    /// What the lines read so far say of the item's augment types.
+    augment_overrides: AugmentOverrides,
     variants: Variants,
     alternates_enabled: [bool; 5],
     /// Variant group → variant → the versions it is offered in, 0 for every version.
@@ -303,6 +305,7 @@ impl<'k, 'c> Reader<'k, 'c> {
             sockets: 0,
             jewel_sockets: 0,
             runes: Vec::new(),
+            augment_overrides: AugmentOverrides::default(),
             variants: Variants::default(),
             alternates_enabled: [false; 5],
             groups: BTreeMap::new(),

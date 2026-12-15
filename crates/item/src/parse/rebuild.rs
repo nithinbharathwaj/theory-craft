@@ -53,13 +53,7 @@ impl Reader<'_, '_> {
                 *disabled.entry(runes::stripped(&line.text)).or_default() += 1;
             }
         }
-        let active: Vec<&str> = self
-            .lines_read
-            .iter()
-            .filter(|line| self.includes(&line.selection))
-            .map(|line| &*line.text)
-            .collect();
-        let types = AugmentTypes::of(base, active);
+        let types = AugmentTypes::of(base, &self.augment_overrides);
         let sockets = usize::try_from(self.sockets).unwrap_or(usize::MAX);
         budget.charge_iter(Counter::Iterations, self.runes.len())?;
         let lines = runes::rune_lines(self.rune_catalog, &self.runes, sockets, &types)

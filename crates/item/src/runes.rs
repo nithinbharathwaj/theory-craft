@@ -3,7 +3,7 @@
 //!
 //! Behaviour reference: Classes/Item.lua ItemClass:UpdateRunes (lines 2299-2371),
 //! ItemClass:GetSocketedAugmentTypes (lines 2542-2558), ItemClass:ParseRaw § socketed augment
-//! types (lines 1324-1325, 1382-1386) @ 868135ae
+//! types (lines 1298, 1324-1325, 1382-1386) @ 868135ae
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -44,26 +44,37 @@ pub(crate) struct AugmentTypes {
     soul_cores: BTreeSet<String>,
 }
 
-impl AugmentTypes {
-    /// The types of `base`, changed by the item's active line texts `lines`.
-    pub(crate) fn of<'l>(base: &ItemBase, lines: impl IntoIterator<Item = &'l str>) -> Self {
-        let mut overridden = None;
-        let mut soul_cores = BTreeSet::new();
-        for line in lines {
-            let line = line.to_lowercase();
-            if let Some(kind) = as_though(
-                &line,
-                "this item gains bonuses from socketed items as though it was ",
-            ) {
-                overridden = Some(kind);
-            } else if let Some(kind) = as_though(
-                &line,
-                "this item gains bonuses from socketed soul cores as though it was also ",
-            ) {
-                soul_cores.insert(kind);
-            }
+/// What the item's lines say of its augment types, as they are read: the last type it gains
+/// bonuses as, and the types its soul cores also count as.
+#[derive(Debug, Default)]
+pub(crate) struct AugmentOverrides {
+    specific: Option<String>,
+    soul_cores: BTreeSet<String>,
+}
+
+impl AugmentOverrides {
+    /// Notes what the line `line` says of the item's augment types, if anything.
+    pub(crate) fn read(&mut self, line: &str) {
+        let line = line.to_lowercase();
+        if let Some(kind) = as_though(
+            &line,
+            "this item gains bonuses from socketed items as though it was ",
+        ) {
+            self.specific = Some(kind);
+        } else if let Some(kind) = as_though(
+            &line,
+            "this item gains bonuses from socketed soul cores as though it was also ",
+        ) {
+            self.soul_cores.insert(kind);
         }
-        if let Some(specific) = overridden {
+    }
+}
+
+impl AugmentTypes {
+    /// The types of `base`, changed by what the item's lines said as they were read.
+    pub(crate) fn of(base: &ItemBase, overrides: &AugmentOverrides) -> Self {
+        let soul_cores = overrides.soul_cores.clone();
+        if let Some(specific) = overrides.specific.clone() {
             return Self {
                 broad: Some("armour"),
                 specific,
