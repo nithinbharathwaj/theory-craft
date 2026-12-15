@@ -1,0 +1,43 @@
+# The main pass runs Arc with the defence estimations; Full DPS runs Arc, then Spark, and its
+# second initEnv finds the first round's player and enemy outputs; the skill pass caches the
+# cost of Spark, the skill that is not the main one. Repeated passes skip the estimations.
+schema = "instances.v1"
+fixture = "pass-fulldps-two-skills-sorceress-l50"
+keys = [
+  "defence.entry|player|ArcPlayer|-|main|1",
+  "defence.exit|player|ArcPlayer|-|main|1",
+  "buildDefenceEstimations.entry|player|ArcPlayer|-|main|1",
+  "buildDefenceEstimations.exit|player|ArcPlayer|-|main|1",
+  "triggers.entry|player|ArcPlayer|-|main|1",
+  "triggers.exit|player|ArcPlayer|-|main|1",
+  "offence.entry|player|ArcPlayer|-|main|1",
+  "offence.exit|player|ArcPlayer|-|main|1",
+  "perform.exit|player|ArcPlayer|-|main|1",
+  "perform.exit|enemy|ArcPlayer|-|main|1",
+  "defence.entry|player|ArcPlayer|-|fulldps|1",
+  "defence.exit|player|ArcPlayer|-|fulldps|1",
+  "triggers.entry|player|ArcPlayer|-|fulldps|1",
+  "triggers.exit|player|ArcPlayer|-|fulldps|1",
+  "offence.entry|player|ArcPlayer|-|fulldps|1",
+  "offence.exit|player|ArcPlayer|-|fulldps|1",
+  "perform.exit|player|ArcPlayer|-|fulldps|1",
+  "perform.exit|enemy|ArcPlayer|-|fulldps|1",
+  "initEnv.exit|player|-|-|fulldps|1",
+  "initEnv.exit|enemy|-|-|fulldps|1",
+  "defence.entry|player|SparkPlayer|-|fulldps|1",
+  "defence.exit|player|SparkPlayer|-|fulldps|1",
+  "triggers.entry|player|SparkPlayer|-|fulldps|1",
+  "triggers.exit|player|SparkPlayer|-|fulldps|1",
+  "offence.entry|player|SparkPlayer|-|fulldps|1",
+  "offence.exit|player|SparkPlayer|-|fulldps|1",
+  "perform.exit|player|SparkPlayer|-|fulldps|1",
+  "perform.exit|enemy|SparkPlayer|-|fulldps|1",
+  "defence.entry|player|SparkPlayer|-|skill|1",
+  "defence.exit|player|SparkPlayer|-|skill|1",
+  "triggers.entry|player|SparkPlayer|-|skill|1",
+  "triggers.exit|player|SparkPlayer|-|skill|1",
+  "offence.entry|player|SparkPlayer|-|skill|1",
+  "offence.exit|player|SparkPlayer|-|skill|1",
+  "perform.exit|player|SparkPlayer|-|skill|1",
+  "perform.exit|enemy|SparkPlayer|-|skill|1",
+]
