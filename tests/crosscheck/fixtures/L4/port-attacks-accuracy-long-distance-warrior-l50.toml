@@ -1,0 +1,13 @@
+# Port: the unarmed default attack against an enemy 100.5 metres away, past the distance at
+# which accuracy falls off. The test reads the breakdown text, which is not an output; the
+# fixture pins the hit chance it explains. Control: empty-warrior-l50.
+schema = "fixture-l4.v1"
+id = "port-attacks-accuracy-long-distance-warrior-l50"
+description = "Level 50 Warrior attacking an enemy at distance 1005"
+mechanics = ["offence.hit_chance"]
+attribution = "Path of Building Community (PoE2), MIT licence: spec/System/TestAttacks_spec.lua, \"builds the accuracy breakdown for long enemy distances\", at 868135ae"
+items = []
+character = { class = "Warrior", ascendancy = "", level = 50 }
+tree = { nodes = [] }
+skills = []
+config = { custom_mods = "", input = { enemyDistance = 1005 } }

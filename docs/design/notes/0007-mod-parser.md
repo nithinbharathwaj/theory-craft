@@ -531,7 +531,9 @@ budget: no panic, bounded work.
   that matches contains its literal; cached and cold parsers give equal answers and equal budget
   outcomes over interleaved repeats.
 - **Committed data.** `Rules::compile` succeeds, counts equal the manifest, zero stale or changed
-  bindings.
+  bindings; every bound function runs, in the pass that answers, on at least one oracle line the
+  parser answers as PoB does with a non-empty mod list, so its result is in the answer (`bindings` lines, crosscheck §8.3, cover those no other line
+  reaches), save an allowlist that gives each exception its reason.
 - **Budget** (§5) native and WASM; **coverage** floors of 90% on `driver.rs` and `scan.rs`
   (`coverage_check` gains per-file floors).
 - **L1.** `cargo xtask crosscheck run --kind l1-parser [--target wasm32]` scores the M2-03 and
@@ -576,7 +578,8 @@ budget: no panic, bounded work.
 | 16j | `m2-18a-ailments-minions` | 16i | `.keyword`, `stat_field`, the `Concat`, `Camel` and `Combine` fields; 23 M2-18/19/21 specials and one M2-14 |
 | 16k | `m2-12b-armour-sources` | 16j | `.source` on a mod; the two armour-mastery specials that carry one |
 | 16l | `m2-24b-lua-coercion` | 16k | `Arg::to_number`, the one `tonumber` coercion every field and value shares; no answer changes |
-| 16m | `m2-14b-unholy-might` | 16l | the Unholy Might special through a local `WrapperEntry` (a wrapper table's extra entry) |
+| 16m | `m2-24c-binding-lines` | 16l, M2-04 | `bindings` L1 lines for the bound functions no oracle line reached, checked in PoB; the committed test that every bound function runs on an oracle line answered as PoB does |
+| 16n | `m2-14b-unholy-might` | 16m | the Unholy Might special through a local `WrapperEntry` (a wrapper table's extra entry) |
 | 17 | `m2-08c-combinators-domain` | 16 | `convert`, `gain_as`, `extra_skill` |
 | 18 | `m2-08d-report` | 15, 14 | `parser-handlers` report, per-group files, group slices in the runner |
 

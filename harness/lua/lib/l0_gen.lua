@@ -2,12 +2,14 @@
 -- Pure Lua: no PoB, no globals, no clock and no math.random.
 --
 -- API (`require("lib.l0_gen")`):
---   gen.case(seed, untagged) -> case
+--   gen.case(seed, untagged, m2) -> case
 --     A case {seed, actors, dbs, ops} without id or results. The same seed gives the same case on
 --     every platform and run. Worlds follow PoB's actor wiring with links dropped or redirected;
 --     ops mix mutations with queries, which mostly target a mod already added and visible. When a
 --     tag reads another actor, the case often sets that var or stat on the actor's modDB first, so
---     cross-actor tags pass as well as fail. With `untagged`, no mod has a tag.
+--     cross-actor tags pass as well as fail. With `untagged`, no mod has a tag. With `m2`, tags
+--     are drawn from every kind EvalMod handles (PLAN M2-06), actors hold items and monster tags,
+--     and cfgs name a skill, its gem, slot and socket; the other modes draw exactly as before.
 
 local tags = require("lib.l0_tags")
 
@@ -16,6 +18,9 @@ local actor, number, flags = tags.actor, tags.number, tags.flags
 local NAMES, VARS, RANK, STATS = tags.NAMES, tags.VARS, tags.RANK, tags.STATS
 local SOURCES, CFG_SOURCES, MOD_FLAGS = tags.SOURCES, tags.CFG_SOURCES, tags.MOD_FLAGS
 local KEYWORD_FLAGS, MATCH_ALL = tags.KEYWORD_FLAGS, tags.MATCH_ALL
+local SKILL_IDS, SKILL_TYPES, SLOTS = tags.SKILL_IDS, tags.SKILL_TYPES, tags.SLOTS
+local GEM_TAGS, BASE_FLAGS, MONSTER_TAGS = tags.GEM_TAGS, tags.BASE_FLAGS, tags.MONSTER_TAGS
+local RARITIES, SEARCHES, COLOURS, cased = tags.RARITIES, tags.SEARCHES, tags.COLOURS, tags.cased
 
 local gen = {}
 
@@ -78,7 +83,7 @@ local function new_mod(g, case, fixed)
 	local rank = RANK[name:match("^Condition:(.*)") or name:match("^Multiplier:(.*)") or ""] or math.huge
 	local numeric = type(m.value) == "number" or type(m.value) == "table"
 	for i = 1, case.untagged and 0 or g.weighted({ { 55, 0 }, { 30, 1 }, { 12, 2 }, { 3, 3 } }) do
-		m[i] = tag(g, case, rank, numeric)
+		m[i] = tag(g, case, rank, numeric, type(m.value) == "number")
 	end
 	return m
 end
@@ -97,6 +102,40 @@ local function matching_mod(g, case, name, prior)
 end
 
 -- Worlds -----------------------------------------------------------------------------------------
+
+-- An item as the M2 worlds hold it (§8.2): a name (sometimes Kalandra's Touch), a type, and the
+-- `searchCond` texts and lower-case slots it answers FindModifierSubstring true for.
+local function item(g)
+	local it = { name = g.chance(10) and "Kalandra's Touch" or g.pick({ "Doom Song", "Stone Ring", "Gloom Bite" }) }
+	it.type = g.chance(15) and "Jewel" or g.pick({ "Ring", "Body Armour", "Wand" })
+	it.rarity = g.chance(80) and g.pick(RARITIES) or nil
+	it.corrupted = g.chance(25) or nil
+	local search = {}
+	for i = 1, g.int(3) - 1 do
+		search[i] = g.pick(SEARCHES):lower() .. "@" .. g.pick(SLOTS):lower()
+	end
+	it.search = #search > 0 and search or nil
+	return it
+end
+
+-- Items in random slots, and monster tags, for the actors of an M2 world. Every actor has an
+-- item list, as an `allSlots` ItemCondition fails without one.
+local function equip(g, actors, names)
+	for _, a in ipairs(names) do
+		local items = {}
+		for _ = 1, g.int(4) do
+			items[g.pick(SLOTS)] = item(g)
+		end
+		actors[a].items = items
+		if g.chance(a:find("^minion") and 80 or 20) then
+			local monster = {}
+			for i = 1, g.int(3) - 1 do
+				monster[i] = cased(g, g.pick(MONSTER_TAGS))
+			end
+			actors[a].monsterTags = monster
+		end
+	end
+end
 
 local function link(g, actors, from, name, to, percent)
 	if actors[from] and actors[to] and g.chance(percent) then
@@ -132,6 +171,9 @@ local function world(g, case)
 	link(g, actors, g.pick(names), "partyMembers", "player", 20)
 	if g.chance(15) then
 		link(g, actors, g.pick(names), actor(g), g.pick(names), 100)
+	end
+	if case.m2 then
+		equip(g, actors, names)
 	end
 	local dbs = {}
 	for _, a in ipairs(names) do
@@ -197,7 +239,41 @@ end
 
 -- A query cfg, or nil. With an anchor mod it usually lets that mod match: its flags and keyword
 -- flags (MatchAll stripped) plus extra bits, and its source category or full source.
-local function cfg(g, anchor)
+-- The skill fields of an M2 cfg (§8.2): the skill, its gem, slot and socket, and an item.
+local function skill_cfg(g, c)
+	c.skillName = g.chance(50) and cased(g, g.pick(tags.SKILL_NAMES)) or nil
+	c.summonSkillName = g.chance(15) and g.pick(tags.SKILL_NAMES) or nil
+	if g.chance(40) then
+		c.skillTypes = {}
+		for _ = 1, g.int(3) do
+			c.skillTypes[g.pick(SKILL_TYPES)] = true
+		end
+	end
+	c.skillGrantedEffect = g.chance(30) and { id = g.pick(SKILL_IDS) } or nil
+	c.skillPart = g.chance(30) and g.int(3) or nil
+	if g.chance(50) then
+		local gem = { name = g.pick({ "Fireball", "Spark", "Vaal Fireball" }), tags = {} }
+		for _ = 1, g.int(4) - 1 do
+			gem.tags[g.pick(GEM_TAGS)] = true
+		end
+		gem.corrupted = g.chance(20) or nil
+		if g.chance(50) then
+			gem.grantedEffect = { statSets = { { baseFlags = { [g.pick(BASE_FLAGS)] = true } } } }
+		end
+		c.skillGem = gem
+	end
+	c.baseFlags = g.chance(30) and { [g.pick(BASE_FLAGS)] = true } or nil
+	c.skillDist = g.chance(35) and g.pick({ 0, 5, 10, 15, 25, 35, 50, 70 }) or nil
+	c.slotName = g.chance(40) and g.pick(SLOTS) or nil
+	c.socketColor = g.chance(35) and g.pick(COLOURS) or nil
+	c.socketNum = g.chance(30) and g.int(4) or nil
+	for _, colour in ipairs({ "strengthGems", "dexterityGems", "intelligenceGems" }) do
+		c[colour] = g.chance(30) and g.int(4) - 1 or nil
+	end
+	c.item = g.chance(15) and item(g) or nil
+end
+
+local function cfg(g, anchor, case)
 	if g.chance(30) then
 		return nil
 	end
@@ -243,6 +319,9 @@ local function cfg(g, anchor)
 	c.slotName = g.chance(5) and "Weapon 1" or nil
 	c.skillTypes = g.chance(5) and { [g.int(20)] = true } or nil
 	c.skillPart = g.chance(5) and g.int(3) or nil
+	if case.m2 then
+		skill_cfg(g, c)
+	end
 	return c
 end
 
@@ -295,7 +374,7 @@ end
 local function query(g, case)
 	local fn = g.weighted(QUERY_FNS)
 	local anchor = anchor_for(g, case, fn)
-	local op = { op = "query", fn = fn, cfg = cfg(g, anchor) }
+	local op = { op = "query", fn = fn, cfg = cfg(g, anchor, case) }
 	op.db = g.pick(anchor and visible(case, anchor.db) or case.db_ids)
 	case.ctx = case.dbs[op.db].actor
 	local routes = lookups(case, op.db)
@@ -337,6 +416,17 @@ local function scale_mod(g, case)
 	local m = new_mod(g, case, g.chance(30) and { name = g.pick({ "CritChance", "LifeRegen" }), type = "BASE" } or nil)
 	if m.type == "LIST" and g.chance(50) then
 		m.value = { key = g.pick({ "level", "quality" }), value = number(g), keyOfScaledMod = "value" }
+		-- Limit and DistanceRamp do arithmetic on the value, which a table value fails.
+		local kept = {}
+		for i, t in ipairs(m) do
+			m[i] = nil
+			if t.type ~= "Limit" and t.type ~= "DistanceRamp" then
+				kept[#kept + 1] = t
+			end
+		end
+		for i, t in ipairs(kept) do
+			m[i] = t
+		end
 	end
 	return m
 end
@@ -399,9 +489,9 @@ local function push(ops, case, op)
 	ops[#ops + 1] = op
 end
 
-function gen.case(seed, untagged)
+function gen.case(seed, untagged, m2)
 	local g = prng(seed)
-	local case = { added = {}, names = {}, pending = {}, untagged = untagged }
+	local case = { added = {}, names = {}, pending = {}, untagged = untagged, m2 = m2 }
 	function case.resolve(from, link)
 		return resolve(case, from, link)
 	end
