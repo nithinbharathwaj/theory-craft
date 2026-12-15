@@ -5,16 +5,22 @@
 -- API (`require("lib.l0_tags")`):
 --   tags.prng(seed) -> g
 --     A random stream: g.int(n) in 1..n, g.chance(percent), g.pick(list), g.weighted({{w, v}}).
---   tags.tag(g, case, rank, numeric) -> tag
---     One M1 tag. A var-reading tag reads only vars ranked below `rank`; `numeric` allows the kinds
---     that scale a value. When the tag reads another actor, state that lets it pass may be queued
---     on `case.pending` (§8.2).
+--   tags.tag(g, case, rank, numeric, scalar) -> tag
+--     One tag: an M1 kind, or with `case.m2` any kind EvalMod handles, sometimes with a
+--     globalLimit. A var-reading tag reads only vars ranked below `rank`; `numeric` allows the
+--     kinds that scale a value, `scalar` (a number value) those that do arithmetic on the value
+--     itself and global limits. When the tag reads another actor, state that lets it pass may be
+--     queued on `case.pending` (§8.2).
 --   tags.resolve(case, from, link) -> actor name | nil
 --     The actor `link` names from actor `from`, by PoB's getActor rule.
 --   tags.actor(g, case), tags.number(g), tags.flags(g, bits, max)
 --     A link name, an input number (adversarial values included) and a sum of distinct bits.
 --   tags.NAMES, VARS, RANK, STATS, SOURCES, CFG_SOURCES, MOD_FLAGS, KEYWORD_FLAGS, MATCH_ALL
---     The vocabulary.
+--     The vocabulary; with SKILL_NAMES, SKILL_IDS, SKILL_TYPES, SLOTS, GEM_TAGS, BASE_FLAGS,
+--     MONSTER_TAGS, RARITIES, SEARCHES and COLOURS that of the M2 kinds. SKILL_NAMES is a default
+--     that gen_l0.lua replaces with gem names from PoB's data.
+--   tags.cased(g, text) -> text
+--     `text` as written, in lower case or in upper case.
 
 local bit = require("bit")
 
@@ -275,6 +281,138 @@ function TAGS.StatThreshold(g, tag, rank, case)
 	tag.upper = g.chance(30) or nil
 end
 
+-- The M2 kinds (PLAN M2-06) ------------------------------------------------------------------------
+
+local SKILL_NAMES = { "Fireball", "Spark", "Raise Zombie", "Unknown Skill" }
+local SKILL_IDS = { "Fireball", "SparkPlayer", "IceNovaPlayer" }
+local SKILL_TYPES = { 1, 2, 3, 4, 5, 6 }
+local SLOTS = { "Weapon 1", "Weapon 2", "Ring 1", "Ring 2", "Body Armour", "Helmet" }
+local GEM_TAGS = { "fire", "cold", "lightning", "spell", "attack", "area", "support", "grants_active_skill", "vaal", "trap", "mine" }
+local BASE_FLAGS = { "spell", "attack", "projectile", "area", "duration" }
+local MONSTER_TAGS = { "Undead", "Beast", "Construct", "Demon" }
+local RARITIES = { "NORMAL", "MAGIC", "RARE", "UNIQUE" }
+local SEARCHES = { "life", "fire resistance", "explicit life", "spirit" }
+local COLOURS = { "R", "G", "B", "W" }
+-- Keywords SocketedIn reads through calcLib.gemIsType: its special words, gem tags and names.
+-- Behaviour reference: Modules/CalcTools.lua calcLib.gemIsType @ 868135ae
+local KEYWORDS = {
+	"all", "corrupted", "elemental", "aoe", "trap or mine", "active skill", "grants_active_skill", "skill",
+	"non-vaal", "fire", "spell", "fireball", "spark",
+}
+
+local function cased(g, text)
+	return g.pick({ text, text, text:lower(), text:upper() })
+end
+
+-- `one` or a list of 2 under `list`, each drawn by `draw`.
+local function one_or_list(g, tag, one, list, draw)
+	if g.chance(75) then
+		tag[one] = draw()
+	else
+		tag[list] = { draw(), draw() }
+	end
+end
+
+function TAGS.SkillType(g, tag)
+	if g.chance(90) then
+		one_or_list(g, tag, "skillType", "skillTypeList", function() return g.pick(SKILL_TYPES) end)
+	end
+	tag.neg = g.chance(20) or nil
+end
+
+function TAGS.SkillName(g, tag)
+	local partial = g.chance(25)
+	one_or_list(g, tag, "skillName", "skillNameList", function()
+		local name = cased(g, tags.SKILL_NAMES[g.int(#tags.SKILL_NAMES)])
+		return partial and g.chance(60) and name:sub(1 + g.int(3), -1 - g.int(3)) or name
+	end)
+	if partial then
+		tag.partialMatch = true
+	elseif g.chance(30) then
+		tag.includeTransfigured = true
+	end
+	tag.summonSkill = g.chance(15) or nil
+	tag.neg = g.chance(15) or nil
+end
+
+function TAGS.SkillId(g, tag)
+	tag.skillId = g.chance(90) and g.pick(SKILL_IDS) or nil
+end
+
+local function any_of(kind, one, list, vocabulary)
+	TAGS[kind] = function(g, tag)
+		one_or_list(g, tag, one, list, function() return vocabulary(g) end)
+		tag.neg = g.chance(20) or nil
+	end
+end
+any_of("SkillPart", "skillPart", "skillPartList", function(g) return g.int(3) end)
+any_of("SlotName", "slotName", "slotNameList", function(g) return g.pick(SLOTS) end)
+any_of("GemTag", "gemTag", "gemTagList", function(g) return cased(g, g.pick(GEM_TAGS)) end)
+any_of("MonsterTag", "monsterTag", "monsterTagList", function(g) return cased(g, g.pick(MONSTER_TAGS)) end)
+
+function TAGS.BaseFlag(g, tag)
+	tag.baseFlag = g.pick(BASE_FLAGS)
+	tag.neg = g.chance(20) or nil
+end
+
+function TAGS.ModFlagOr(g, tag)
+	tag.modFlags = flags(g, MOD_FLAGS, 2)
+end
+
+-- Bit 31 only on the tag: a cfg with it fails closed in every query (MatchKeywordFlags).
+function TAGS.KeywordFlagAnd(g, tag)
+	tag.keywordFlags = flags(g, KEYWORD_FLAGS, 2) + (g.chance(5) and 0x80000000 or 0)
+end
+
+function TAGS.Limit(g, tag, rank)
+	if var_pool(rank) and g.chance(30) then
+		tag.limitVar = VARS[g.int(var_pool(rank))]
+	else
+		tag.limit = g.pick({ 0, 1, 2, 5, 10, 25, -5 })
+	end
+	tag.neg = g.chance(30) or nil
+end
+
+-- 1 to 4 points in any order, so a ramp need not rise.
+function TAGS.DistanceRamp(g, tag)
+	tag.ramp = {}
+	for i = 1, g.int(4) do
+		tag.ramp[i] = { g.pick({ 0, 10, 20, 30, 40, 60 }), g.pick({ 0, 0.5, 1, 1.5, 2 }) }
+	end
+end
+
+function TAGS.SocketedIn(g, tag)
+	tag.slotName = g.chance(40) and g.pick(SLOTS) or nil
+	tag.slotType = g.chance(10) and "Weapon" or nil
+	tag.keyword = g.chance(35) and g.pick(KEYWORDS) or nil
+	tag.socketColor = g.chance(40) and g.pick(COLOURS) or nil
+	if g.chance(40) then
+		tag.sockets = g.weighted({
+			{ 1, function() return "all" end },
+			{ 1, function() return { g.int(4), g.int(4) } end },
+			{ 1, function() return g.int(4) end },
+		})()
+	end
+	tag.neg = g.chance(20) or nil
+end
+
+function TAGS.ItemCondition(g, tag)
+	local slot = g.pick(SLOTS)
+	tag.itemSlot = g.weighted({
+		{ 60, slot }, { 15, slot:lower() }, { 10, "  " .. slot:upper() .. " " }, { 15, (slot:gsub(" %d$", "")) },
+	})
+	local slots = g.int(10)
+	tag.bothSlots = slots <= 2 or nil
+	tag.allSlots = slots == 3 or nil
+	if g.chance(50) then
+		tag.searchCond = cased(g, g.pick(SEARCHES))
+		tag.excludeSelf = g.chance(25) or nil
+	end
+	tag.rarityCond = g.chance(30) and g.pick(RARITIES) or nil
+	tag.corruptedCond = g.chance(20) or nil
+	tag.neg = g.chance(20) or nil
+end
+
 -- Kinds that read a var; with no var below the rank only the others are drawn.
 local NEEDS_VAR = { Condition = true, Multiplier = true, MultiplierThreshold = true }
 local NUMERIC_TAGS = {
@@ -348,14 +486,48 @@ local function bias(g, case, t)
 	end
 end
 
-local function tag(g, case, rank, numeric)
+-- The M2 kinds that only keep or drop the mod, and those that do arithmetic on its value.
+local M2_FILTER_TAGS = {
+	{ 6, "SkillType" }, { 6, "SkillName" }, { 3, "SkillId" }, { 4, "SkillPart" }, { 4, "SlotName" },
+	{ 4, "GemTag" }, { 4, "MonsterTag" }, { 4, "BaseFlag" }, { 3, "ModFlagOr" }, { 3, "KeywordFlagAnd" },
+	{ 6, "SocketedIn" }, { 6, "ItemCondition" },
+}
+local M2_SCALAR_TAGS = { { 6, "Limit" }, { 5, "DistanceRamp" } }
+
+-- `base` followed by `more`.
+local function joined(base, more)
+	local out = { unpack(base) }
+	for _, choice in ipairs(more) do
+		out[#out + 1] = choice
+	end
+	return out
+end
+local M2_TAGS = {
+	filter = joined(FILTER_TAGS, M2_FILTER_TAGS),
+	numeric = joined(NUMERIC_TAGS, M2_FILTER_TAGS),
+	scalar = joined(joined(NUMERIC_TAGS, M2_FILTER_TAGS), M2_SCALAR_TAGS),
+}
+
+local function choices(case, numeric, scalar)
+	if not case.m2 then
+		return numeric and NUMERIC_TAGS or FILTER_TAGS
+	end
+	return M2_TAGS[(scalar and "scalar") or (numeric and "numeric") or "filter"]
+end
+
+local function tag(g, case, rank, numeric, scalar)
 	local kind
 	repeat
-		kind = g.weighted(numeric and NUMERIC_TAGS or FILTER_TAGS)
+		kind = g.weighted(choices(case, numeric, scalar))
 	until not (NEEDS_VAR[kind] and not var_pool(rank))
 	local t = { type = kind }
 	TAGS[kind](g, t, rank, case)
 	t.unscalable = g.chance(3) or nil
+	-- A global limit adds the value to its total, so only a number value may carry one.
+	if case.m2 and scalar and g.chance(15) then
+		t.globalLimit = g.pick({ 5, 10, 20, 50 })
+		t.globalLimitKey = g.pick({ "A", "B" })
+	end
 	bias(g, case, t)
 	return t
 end
@@ -365,5 +537,8 @@ tags.actor, tags.number, tags.flags = actor, number, flags
 tags.NAMES, tags.VARS, tags.RANK, tags.STATS = NAMES, VARS, RANK, STATS
 tags.SOURCES, tags.CFG_SOURCES, tags.MOD_FLAGS = SOURCES, CFG_SOURCES, MOD_FLAGS
 tags.KEYWORD_FLAGS, tags.MATCH_ALL = KEYWORD_FLAGS, MATCH_ALL
+tags.SKILL_NAMES, tags.SKILL_IDS, tags.SKILL_TYPES, tags.SLOTS = SKILL_NAMES, SKILL_IDS, SKILL_TYPES, SLOTS
+tags.GEM_TAGS, tags.BASE_FLAGS, tags.MONSTER_TAGS = GEM_TAGS, BASE_FLAGS, MONSTER_TAGS
+tags.RARITIES, tags.SEARCHES, tags.COLOURS, tags.cased = RARITIES, SEARCHES, COLOURS, cased
 
 return tags
