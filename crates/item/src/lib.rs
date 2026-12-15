@@ -122,3 +122,19 @@ pub fn parse(
 ) -> Result<Item, ItemError> {
     parse::parse(text, data, mods, limits, budget)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn limits_default_allows_256_kib_and_4096_lines() {
+        assert_eq!(
+            Limits::default(),
+            Limits {
+                max_text_bytes: 262_144,
+                max_lines: 4096
+            }
+        );
+    }
+}
