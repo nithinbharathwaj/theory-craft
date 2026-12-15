@@ -7,18 +7,21 @@
 use std::collections::BTreeMap;
 
 use tc_core::model::{
-    KeywordFlags, LuaTable, ModFlags, ModKind, ModName, ModValue, Modifier, TableKey, Tag, TagKind,
+    Fallback, KeywordFlags, LuaTable, ModFlags, ModKind, ModName, ModValue, Modifier, RawTag,
+    TableKey, Tag, TagKind,
 };
 use tc_core::{ModSource, ParseResult, RequestBudget};
 use tc_data::{ItemBase, ModScalability};
 use tc_item::{
-    AffixCatalog, BaseCatalog, HighPrecision, Item, ItemData, Limits, StatOrder, WeaponDamage,
+    AffixCatalog, ArmourData, BaseCatalog, HighPrecision, Item, ItemData, Limits, StatOrder,
+    WeaponDamage, WeaponData,
 };
 
 const BASES: &str = r#"[
 {"id":"Club1","name":"Wooden Club","req":{},"type":"One Hand Mace","quality":20,"weapon":{"AttackRateBase":1.45,"CritChanceBase":5,"PhysicalMax":10,"PhysicalMin":6,"Range":11}},
 {"id":"Hood1","name":"Silk Hood","req":{},"type":"Helmet","quality":20,"armour":{"EnergyShield":15}},
 {"id":"Hat1","name":"Iron Hat","req":{},"type":"Helmet","quality":20,"armour":{"Armour":100}},
+{"id":"Bow1","name":"Light Crossbow","req":{},"type":"Crossbow","quality":20,"weapon":{"AttackRateBase":1.6,"CritChanceBase":5,"PhysicalMax":10,"PhysicalMin":6,"Range":120,"ReloadTimeBase":0.8}},
 {"id":"Shield1","name":"Tower Shield","req":{},"type":"Shield","quality":20,"armour":{"Armour":50,"BlockChance":25}}
 ]"#;
 
@@ -228,4 +231,172 @@ fn a_defence_rounds_as_pob_multiplies_it() {
         vec![("125% increased Energy Shield", inc("EnergyShield", 125.0))],
     );
     assert_eq!(item.armour.unwrap().energy_shield, Some(41.0));
+}
+
+fn table(fields: &[(&str, ModValue)]) -> LuaTable {
+    let mut table = LuaTable::new();
+    for (key, value) in fields {
+        table
+            .insert(TableKey::Str((*key).into()), value.clone())
+            .unwrap();
+    }
+    table
+}
+
+fn list(name: &str, fields: &[(&str, ModValue)]) -> Modifier {
+    let mut list = modifier(name, ModKind::List, 0.0, ModFlags::empty());
+    list.value = ModValue::Table(table(fields));
+    list
+}
+
+fn in_slot(mut m: Modifier, kind: &str, num: Option<f64>) -> Modifier {
+    let mut fields = vec![("type", ModValue::Str(kind.into()))];
+    fields.extend(num.map(|num| ("num", ModValue::Number(num))));
+    let raw = RawTag {
+        table: table(&fields),
+        reason: Fallback::UnrecognisedType,
+    };
+    m.tags = Box::new([Tag {
+        kind: TagKind::Unknown(raw),
+        global_limit: None,
+        unscalable: false,
+    }]);
+    m
+}
+
+#[test]
+fn slot_tags_keep_a_mod_to_its_slot() {
+    let item = parse(
+        "Wooden Club",
+        "a\nb\nc",
+        vec![
+            (
+                "a",
+                in_slot(inc("PhysicalDamage", 50.0), "InSlot", Some(1.0)),
+            ),
+            (
+                "b",
+                in_slot(inc("PhysicalDamage", 50.0), "SlotNumber", Some(2.0)),
+            ),
+            (
+                "c",
+                in_slot(inc("PhysicalDamage", 50.0), "SlotNumber", None),
+            ),
+        ],
+    );
+    let physical = item.weapon.unwrap().damage[0];
+    assert_eq!((physical.min, physical.max), (Some(11.0), Some(18.0)));
+    let hat = parse(
+        "Iron Hat",
+        "a\nb\nc",
+        vec![
+            ("a", in_slot(inc("Armour", 50.0), "SlotNumber", None)),
+            ("b", in_slot(inc("Armour", 50.0), "InSlot", Some(1.0))),
+            ("c", in_slot(inc("Armour", 50.0), "InSlot", None)),
+        ],
+    );
+    assert_eq!(hat.armour.unwrap().armour, Some(180.0));
+}
+
+#[test]
+fn data_mods_set_keys_and_a_reloading_weapon_reloads_faster() {
+    let three = ModValue::Number(3.0);
+    let weapon = parse(
+        "Light Crossbow",
+        "a\nb\nc",
+        vec![
+            (
+                "a",
+                list(
+                    "WeaponData",
+                    &[
+                        ("key", ModValue::Str("Foo".into())),
+                        ("value", three.clone()),
+                    ],
+                ),
+            ),
+            (
+                "b",
+                list("WeaponData", &[("key", ModValue::Str("Bar".into()))]),
+            ),
+            (
+                "c",
+                modifier("ReloadSpeed", ModKind::Inc, 25.0, ModFlags::ATTACK),
+            ),
+        ],
+    )
+    .weapon
+    .unwrap();
+    assert_eq!(
+        weapon.extra,
+        BTreeMap::from([("Foo".into(), three.clone())])
+    );
+    assert_eq!(
+        (weapon.reload_speed_inc, weapon.reload_time),
+        (Some(25.0), Some(0.64))
+    );
+    let set = |key: &str, value: ModValue| {
+        list(
+            "ArmourData",
+            &[("key", ModValue::Str(key.into())), ("value", value)],
+        )
+    };
+    let armour = parse(
+        "Iron Hat",
+        "a\nb\nc\nd",
+        vec![
+            ("a", set("Armour", ModValue::Number(77.0))),
+            ("d", set("Evasion", ModValue::Number(5.0))),
+            ("b", set("Spirit", three.clone())),
+            ("c", set("Ward", ModValue::Str("x".into()))),
+        ],
+    )
+    .armour
+    .unwrap();
+    let defences = (armour.armour, armour.evasion, armour.ward);
+    assert_eq!(defences, (Some(77.0), Some(5.0), Some(0.0)));
+    assert_eq!(armour.extra, BTreeMap::from([("Spirit".into(), three)]));
+}
+
+type Stat<T> = fn(&T) -> Option<f64>;
+
+#[test]
+fn a_data_mod_sets_the_stat_its_pob_key_names() {
+    let set = |base: &str, name: &str, key: &str| {
+        parse(base, "x", vec![("x", data_mod(name, key, Some(7.0)))])
+    };
+    let weapon = |key: &str| set("Wooden Club", "WeaponData", key).weapon.unwrap();
+    #[rustfmt::skip]
+    let stats: [(&str, Stat<WeaponData>); 10] = [
+        ("AttackSpeedInc", |w| w.attack_speed_inc), ("AttackRate", |w| w.attack_rate),
+        ("rangeBonus", |w| w.range_bonus), ("range", |w| w.range),
+        ("ReloadSpeedInc", |w| w.reload_speed_inc), ("ReloadTime", |w| w.reload_time),
+        ("ElementalDPS", |w| w.elemental_dps), ("PhysicalMin", |w| w.damage[0].min),
+        ("PhysicalMax", |w| w.damage[0].max), ("PhysicalDPS", |w| w.damage[0].dps),
+    ];
+    for (key, stat) in stats {
+        let data = weapon(key);
+        assert_eq!((stat(&data), data.extra.len()), (Some(7.0), 0), "{key}");
+    }
+    let plain = parse("Wooden Club", "", Vec::new()).weapon.unwrap();
+    assert_eq!(weapon("TotalDPS"), plain);
+    let kept = weapon("PhysicalSpeed").extra;
+    assert_eq!(
+        kept,
+        BTreeMap::from([("PhysicalSpeed".into(), ModValue::Number(7.0))])
+    );
+    #[rustfmt::skip]
+    let defences: [(&str, Stat<ArmourData>); 11] = [
+        ("ArmourBase", |a| a.armour_base), ("Armour", |a| a.armour),
+        ("EvasionBase", |a| a.evasion_base), ("Evasion", |a| a.evasion),
+        ("EnergyShieldBase", |a| a.energy_shield_base), ("EnergyShield", |a| a.energy_shield),
+        ("WardBase", |a| a.ward_base), ("Ward", |a| a.ward),
+        ("EvasionPerLevel", |a| a.evasion_per_level),
+        ("EnergyShieldPerLevel", |a| a.energy_shield_per_level),
+        ("WardPerLevel", |a| a.ward_per_level),
+    ];
+    for (key, stat) in defences {
+        let data = set("Iron Hat", "ArmourData", key).armour.unwrap();
+        assert_eq!((stat(&data), data.extra.len()), (Some(7.0), 0), "{key}");
+    }
 }
