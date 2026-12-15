@@ -7,7 +7,7 @@
 # smoke tests read. `cargo xtask crosscheck producers` checks this file, and
 # `cargo xtask crosscheck repro` re-runs the producers.
 schema = "producers.v1"
-test_scripts = ["canon_roundtrip", "emit_test", "hello", "test_canon", "test_dump_parser", "test_l0", "test_scenario", "test_trace"]
+test_scripts = ["canon_roundtrip", "emit_test", "hello", "test_canon", "test_dump_parser", "test_l0", "test_l1_parse", "test_scenario", "test_trace"]
 
 [[producer]]
 name = "dump-data"

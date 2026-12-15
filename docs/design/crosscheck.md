@@ -418,6 +418,11 @@ skill_id = "FireballPlayer"
   `expect_collection`. At most one skill is `main`. `full_dps` puts the skill's group in PoB's
   Full DPS (`includeInFullDPS`), which is what fills `/SkillDPS`. `ascendancy = ""` means none.
   `config.input` maps PoB config option names to their values. The file name is `<id>.toml`.
+- `attribution` is empty for a fixture written here. A fixture ported from one of Path of
+  Building's own tests names its source, licence, test and commit:
+  `Path of Building Community (PoE2), MIT licence: spec/System/TestDefence_spec.lua, "<test
+  name>", at 868135ae`. A port builds the state the test checks, through the fixture's fields; its
+  comment says what it leaves out.
 - `mechanics` names the mechanics the fixture exercises. `meta/mechanics.toml` (schema
   `mechanics.v1`) maps each id to its task and its cases: every fixture that names it, each with a
   control fixture whose PoB output differs. A test checks the mapping against the goldens; PLAN
@@ -522,11 +527,12 @@ skill_id = "FireballPlayer"
 - Outputs are in flattened form (§3.4). A collection such as `SkillDPS` appears as `#n` entries in
   PoB's insertion order. A field PoB did not set is **absent**, which differs from `0`: entry `#1`
   above has no `source`, entry `#2` has `dps = 0`.
-- **Not encodable in harness v1:** `/ReqStrItem`, `/ReqDexItem` and `/ReqIntItem`
-  (`CalcPerform.lua:1978–1981`). PoB stores the item or gem that sets the requirement there, a
-  table that refers back to itself, so the golden writer fails on any build whose item or gem has
-  an attribute requirement. Until the writer projects them to an identity or excludes them (PLAN
-  M0-10 follow-ups), fixtures use requirement-free items and level 1 gems.
+- **Requirement sources.** In `/ReqStrItem`, `/ReqDexItem` and `/ReqIntItem`
+  (`CalcPerform.lua:2190` at `868135ae`) PoB stores the entry of the item or gem that sets the
+  highest requirement, a table that refers back to itself. The golden writer and the trace
+  (`lib/output_identity.lua`) hold its identity instead: `{source = "Item", slot = <slot name>}`,
+  `{source = "Gem", skill_id = <granted effect id>}` or `{source = "Support Gems"}`, so the
+  golden has `/ReqStrItem/source` and `/ReqStrItem/slot`. Any other source is an error.
 - **Actors.** `player.output` is PoB's main player output after the build's calculation, without
   its `Minion` table. `minion` is `{"output": …}` holding that table, PoB's minion output, or
   `null` when the main skill has no minion. An output with no keys has no flattened form, so it

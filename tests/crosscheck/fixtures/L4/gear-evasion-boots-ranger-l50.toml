@@ -1,0 +1,16 @@
+# Normal evasion boots. Control: empty-ranger-l50.
+schema = "fixture-l4.v1"
+id = "gear-evasion-boots-ranger-l50"
+description = "Level 50 Ranger wearing normal Rawhide Boots"
+mechanics = ["gear.evasion"]
+attribution = ""
+character = { class = "Ranger", ascendancy = "", level = 50 }
+tree = { nodes = [] }
+skills = []
+config = { custom_mods = "", input = {} }
+
+[[items]]
+raw = """
+Rarity: NORMAL
+Rawhide Boots
+"""
