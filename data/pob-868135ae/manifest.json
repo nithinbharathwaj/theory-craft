@@ -14,7 +14,7 @@
     "skills": 1842,
     "gems": 1244,
     "skill_stat_map": 1015,
-    "functions": 15
+    "functions": 1743
   },
   "files": [
     {
@@ -115,9 +115,9 @@
     },
     {
       "name": "functions",
-      "path": "functions.a78e9ff6ac926afa.jsonl",
-      "records": 15,
-      "sha256": "a78e9ff6ac926afa8d2f54dba1f4edeec71afe370cc4d65c02146f2ae4be9045"
+      "path": "functions.8531daafc6abadc6.jsonl",
+      "records": 1743,
+      "sha256": "8531daafc6abadc624d969f6ad0891345be1353cb6a3972037f4899b1402d66e"
     }
   ]
 }

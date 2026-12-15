@@ -1,6 +1,7 @@
 //! `cargo xtask data regen | check`: generates the committed game data directory
-//! `data/pob-<sha8>/` from the data dump and the L1 parse corpus with `tc-datagen`, or checks
-//! that the committed one is exactly what they generate (ADR-0002 §1–§3, PLAN M1-10, M1-13).
+//! `data/pob-<sha8>/` from the data and parser dumps and the L1 parse corpus with `tc-datagen`,
+//! or checks that the committed one is exactly what they generate (ADR-0002 §1–§3, PLAN M1-10,
+//! M1-13).
 
 use std::collections::BTreeMap;
 use std::fs;
@@ -15,6 +16,10 @@ use crate::pob::PobLock;
 /// The committed data root, relative to the repository root.
 const DATA_ROOT: &str = "data";
 
+/// Where `cargo xtask harness run dump_parser` writes the parser dump, relative to the
+/// repository root.
+const PARSER_DUMP_DIR: &str = ".cache/harness/dump_parser";
+
 /// The L1 parse corpus `gen_l1` writes, relative to the repository root.
 const PARSE_CORPUS: &str = ".cache/harness/gen_l1/parse.jsonl";
 
@@ -22,8 +27,8 @@ const PARSE_CORPUS: &str = ".cache/harness/gen_l1/parse.jsonl";
 const GENERATED_PREFIX: &str = "pob-";
 
 /// Runs `cargo xtask data regen`: replaces every generated directory under `data/` with the one
-/// the dump in `.cache/harness/dump_data/` and [`PARSE_CORPUS`] generate at the pin of
-/// `harness/pob.lock.toml`.
+/// the dumps in `.cache/harness/dump_data/` and [`PARSER_DUMP_DIR`] and [`PARSE_CORPUS`] generate
+/// at the pin of `harness/pob.lock.toml`.
 pub fn regen(root: &Path) -> Result<()> {
     let generated = generate(root)?;
     let paths = generated
@@ -85,10 +90,17 @@ fn generate(root: &Path) -> Result<DataDir> {
         format!("reading {PARSE_CORPUS} (run `cargo xtask harness run gen_l1 L4` first)")
     })?;
     let dump = root.join(DUMP_DIR);
-    tc_datagen::generate(pin, |path| fs::read(dump.join(path)), &corpus).with_context(|| {
+    let parser_dump = root.join(PARSER_DUMP_DIR);
+    tc_datagen::generate(
+        pin,
+        |path| fs::read(dump.join(path)),
+        |path| fs::read(parser_dump.join(path)),
+        &corpus,
+    )
+    .with_context(|| {
         format!(
-            "generating data from {DUMP_DIR} and {PARSE_CORPUS} \
-             (run `cargo xtask harness run dump_data` first)"
+            "generating data from {DUMP_DIR}, {PARSER_DUMP_DIR} and {PARSE_CORPUS} \
+             (run `cargo xtask harness run dump_data` and `dump_parser` first)"
         )
     })
 }
@@ -237,6 +249,18 @@ tree_version = "0_5"
             "skill_stat_map.jsonl",
         ]) {
             fs::copy(fixture.join(entry), dump.join(entry)).unwrap();
+        }
+        let parser_dump = root.path().join(PARSER_DUMP_DIR);
+        fs::create_dir_all(&parser_dump).unwrap();
+        for entry in [
+            "manifest.json",
+            "patterns.jsonl",
+            "locals.json",
+            "globals.json",
+            "functions.jsonl",
+        ] {
+            let from = fixture.join("../dump_parser").join(entry);
+            fs::copy(from, parser_dump.join(entry)).unwrap();
         }
         root
     }

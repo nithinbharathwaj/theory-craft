@@ -1,8 +1,9 @@
 //! Turns the raw PoB data dump and the L1 parse corpus into the committed `data/` tree.
 //!
 //! [`generate`] reads the dump that `harness/lua/dump_data.lua` writes
-//! (`docs/design/crosscheck.md` §15) through a caller-supplied reader, and the L1 parse corpus
-//! that `harness/lua/gen_l1.lua` writes (§8.3), checks them, and returns the files of
+//! (`docs/design/crosscheck.md` §15) and the parser dump that `harness/lua/dump_parser.lua`
+//! writes, each through a caller-supplied reader, and the L1 parse corpus that
+//! `harness/lua/gen_l1.lua` writes (§8.3), checks them, and returns the files of
 //! `data/pob-<sha8>/` (ADR-0002 §1, §2, §5):
 //!
 //! - every dump line must be canonical, and is kept byte for byte;
@@ -11,8 +12,12 @@
 //! - the node parts are joined into one file, and every file is named by its sha256;
 //! - PoB's answer for each corpus line, `mods` and `extra`, becomes one record of the oracle parse
 //!   file `oracle/parse.<sha256-16>.jsonl`, ascending by line, each mod round-tripped as above;
-//! - every function marker of the dump becomes one record `{key, site}` of the functions file,
-//!   ascending by key, and no key may repeat (ADR-0002 §4);
+//! - the parser dump passes the checks of design note 0007 §3.1: entries ascend without repeats,
+//!   every function marker is keyed by its place and has the dump's record of it, a pattern's
+//!   function is defined in ModParser.lua, and the dumped `data` fields are those read;
+//! - every function marker of the data dump becomes one record `{key, site}` of the functions
+//!   file, and every one of the parser dump the dump's record, ascending by key, and no key may
+//!   repeat (ADR-0002 §4);
 //! - the result must load with [`tc_data::GameData::load`], whose counts must equal the dump's.
 
 #![forbid(unsafe_code)]
@@ -23,13 +28,14 @@ mod error;
 mod functions;
 mod mods;
 mod oracle;
+mod parser;
 
 use std::collections::BTreeMap;
 use std::io;
 
-use tc_data::{CONFIG_DEFAULTS_MOD_PATHS, FileEntry, FileName, GameData, Manifest};
+use tc_data::{CONFIG_DEFAULTS_MOD_PATHS, Counts, FileEntry, FileName, GameData, Manifest};
 
-pub use error::Error;
+pub use error::{Error, ParserProblem};
 pub use mods::values_at;
 
 use crate::dump::{DumpManifest, MANIFEST};
@@ -60,17 +66,19 @@ pub struct DataDir {
     pub oracle_lines: usize,
 }
 
-/// Generates the data directory from the dump at `pin` and the L1 parse corpus `parse_corpus`,
-/// the bytes of `gen_l1`'s `parse.jsonl`. `read` gives the bytes of a dump file by its path
-/// relative to the dump directory.
+/// Generates the data directory from the data and parser dumps at `pin` and the L1 parse corpus
+/// `parse_corpus`, the bytes of `gen_l1`'s `parse.jsonl`. `read` gives the bytes of a data dump
+/// file by its path relative to the data dump directory, and `read_parser` those of a parser
+/// dump file relative to the parser dump directory.
 ///
 /// # Errors
 ///
-/// [`Error::Read`] when `read` fails; any other [`Error`] when the dump or the corpus breaks a
-/// check listed in the crate documentation.
+/// [`Error::Read`] when `read` or `read_parser` fails; any other [`Error`] when a dump or the
+/// corpus breaks a check listed in the crate documentation.
 pub fn generate(
     pin: Pin<'_>,
     mut read: impl FnMut(&str) -> io::Result<Vec<u8>>,
+    read_parser: impl FnMut(&str) -> io::Result<Vec<u8>>,
     parse_corpus: &[u8],
 ) -> Result<DataDir, Error> {
     let name = dir_name(pin.commit)?;
@@ -89,6 +97,7 @@ pub fn generate(
     }
     let mut functions = Functions::default();
     let (mut parts, mods) = read_data_dump(&dump, &mut read, &mut functions)?;
+    let parser_functions = parser::read(read_parser, &mut functions)?;
     let (oracle, oracle_lines) = oracle::parse_file(parse_corpus)?;
     let mut generated = BTreeMap::from([
         (FileName::OracleParse, (oracle, oracle_lines)),
@@ -110,7 +119,10 @@ pub fn generate(
         pob_commit: pin.commit.to_owned(),
         pob_image: pin.image.to_owned(),
         tree_version: dump.tree_version,
-        counts: dump.counts,
+        counts: Counts {
+            functions: dump.counts.functions.saturating_add(parser_functions),
+            ..dump.counts
+        },
         files: entries,
     }
     .to_json();
@@ -173,8 +185,8 @@ fn mod_paths(dump: &DumpManifest) -> Result<BTreeMap<String, Vec<String>>, Error
     Ok(mod_paths)
 }
 
-/// The bytes and line count of the data file `name`, joined from its parts in the dump, which
-/// has one file for it, or one or more for the nodes.
+/// The bytes and line count of the data file `name`, joined from its parts in the data dump,
+/// which has one file for it, or one or more for the nodes.
 fn dumped_file(
     dump: &DumpManifest,
     parts: &mut Parts,
@@ -214,6 +226,7 @@ mod tests {
 
     const COMMIT: &str = "0ed218c5477844352ee8b1465ae895a64245a6e1";
     const FIXTURE: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/dump");
+    const PARSER_FIXTURE: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/dump_parser");
     const CORPUS: &[u8] = include_bytes!("../tests/fixtures/gen_l1/parse.jsonl");
     const PARTS: [&str; 2] = ["nodes/part-000.jsonl", "nodes/part-001.jsonl"];
 
@@ -259,16 +272,33 @@ mod tests {
         }
     }
 
+    /// The fixture parser dump's files, by path.
+    fn parser_dump() -> BTreeMap<String, String> {
+        [
+            MANIFEST,
+            "patterns.jsonl",
+            "locals.json",
+            "globals.json",
+            "functions.jsonl",
+        ]
+        .map(|path| {
+            let text = std::fs::read_to_string(format!("{PARSER_FIXTURE}/{path}")).unwrap();
+            (path.to_owned(), text)
+        })
+        .into()
+    }
+
+    fn reader(files: &BTreeMap<String, String>) -> impl FnMut(&str) -> io::Result<Vec<u8>> {
+        |path| {
+            files
+                .get(path)
+                .map(|text| text.clone().into_bytes())
+                .ok_or_else(|| io::Error::from(io::ErrorKind::NotFound))
+        }
+    }
+
     fn generate_from(pin: Pin<'_>, dump: &BTreeMap<String, String>) -> Result<DataDir, Error> {
-        generate(
-            pin,
-            |path| {
-                dump.get(path)
-                    .map(|text| text.clone().into_bytes())
-                    .ok_or_else(|| io::Error::from(io::ErrorKind::NotFound))
-            },
-            CORPUS,
-        )
+        generate(pin, reader(dump), reader(&parser_dump()), CORPUS)
     }
 
     fn edited(path: &str, from: &str, to: &str) -> Result<DataDir, Error> {
@@ -277,6 +307,14 @@ mod tests {
         assert!(text.contains(from), "{from} not in {path}");
         *text = text.replacen(from, to, 1);
         generate_from(pin(), &dump)
+    }
+
+    fn edited_parser(path: &str, from: &str, to: &str) -> Result<DataDir, Error> {
+        let mut parser = parser_dump();
+        let text = parser.get_mut(path).unwrap();
+        assert!(text.contains(from), "{from} not in {path}");
+        *text = text.replacen(from, to, 1);
+        generate(pin(), reader(&dump()), reader(&parser), CORPUS)
     }
 
     #[test]
@@ -305,14 +343,17 @@ mod tests {
         assert_eq!(uniques.records, 2);
         assert_eq!(dir.files[&uniques.path], dump()["uniques.jsonl"].as_bytes());
         let functions = manifest.file(FileName::Functions).unwrap();
-        assert_eq!((functions.records, manifest.counts.functions), (2, 2));
-        let want = concat!(
+        assert_eq!((functions.records, manifest.counts.functions), (6, 6));
+        let parser_functions = parser_dump()["functions.jsonl"].clone();
+        let want = [
+            parser_functions.as_str(),
             r#"{"key":"skill:ArcPlayer/preDamageFunc","site":"Data/Skills/act_int.lua:1873"}"#,
             "\n",
             r#"{"key":"skill:FireballPlayer/statSets/1/preDamageFunc","#,
             r#""site":"Data/Skills/act_int.lua:9060"}"#,
             "\n",
-        );
+        ]
+        .concat();
         assert_eq!(dir.files[&functions.path], want.as_bytes());
         let oracle = manifest.file(FileName::OracleParse).unwrap();
         assert!(oracle.path.starts_with("oracle/parse."), "{}", oracle.path);
@@ -357,7 +398,7 @@ mod tests {
         let tree = r#"{"path":"tree.json","records":1},"#;
         let tree_twice = format!("{tree}{tree}");
         type Expect = fn(&Error) -> bool;
-        let cases: [(&str, &str, &str, Expect); 15] = [
+        let cases: [(&str, &str, &str, Expect); 16] = [
             (
                 MANIFEST,
                 "{",
@@ -384,6 +425,12 @@ mod tests {
                 "tree.json",
                 "parse.json",
                 |e| matches!(e, Error::UnknownFile { path } if path == "parse.json"),
+            ),
+            (
+                MANIFEST,
+                "tree.json",
+                "patterns.jsonl",
+                |e| matches!(e, Error::UnknownFile { path } if path == "patterns.jsonl"),
             ),
             (
                 MANIFEST,
@@ -483,6 +530,168 @@ mod tests {
             let err = edited(path, from, to).unwrap_err();
             assert!(want(&err), "{to}: {err:?}");
         }
+    }
+
+    const AT_MANIFEST: &str = "dump_parser/manifest.json";
+    const AT_PATTERNS: &str = "dump_parser/patterns.jsonl";
+
+    #[test]
+    fn generate_parser_dump_manifest_that_fails_a_check_is_an_error() {
+        type Expect = fn(&Error) -> bool;
+        let cases: [(&str, &str, Expect); 4] = [
+            (
+                "{",
+                "[",
+                |e| matches!(e, Error::ManifestSyntax { path, .. } if path == AT_MANIFEST),
+            ),
+            (
+                "parser-manifest.v0",
+                "parser-manifest.v1",
+                |e| matches!(e, Error::Schema { path } if path == AT_MANIFEST),
+            ),
+            (r#""path":"locals.json""#, r#""path":"local.json""#, |e| {
+                matches!(e, Error::ParserFiles)
+            }),
+            (
+                r#""records":3"#,
+                r#""records":4"#,
+                |e| matches!(e, Error::Records { path, found: 3, listed: 4 } if path == AT_PATTERNS),
+            ),
+        ];
+        for (from, to, want) in cases {
+            let err = edited_parser(MANIFEST, from, to).unwrap_err();
+            assert!(want(&err), "{to}: {err:?}");
+        }
+        let mut parser = parser_dump();
+        parser.remove(MANIFEST);
+        let err = generate(pin(), reader(&dump()), reader(&parser), CORPUS).unwrap_err();
+        assert!(
+            matches!(&err, Error::Read { path, .. } if path == AT_MANIFEST),
+            "{err:?}"
+        );
+    }
+
+    /// Edits of the parser fixture that break a check: the file, the text replaced, its
+    /// replacement, and the line and problem of the error.
+    fn parser_record_cases() -> Vec<(&'static str, &'static str, String, usize, ParserProblem)> {
+        use ParserProblem::{FunctionKey, FunctionSite, NoFunctionRecord, Order, Reads, Shape};
+        const LOCAL: &str = r#"{"arc":"ArcPlayer"}"#;
+        let local_fn =
+            |key: &str| format!(r#"{{"arc":{{"$fn":"Modules/A.lua:1","key":"{key}"}}}}"#);
+        vec![
+            (
+                "patterns.jsonl",
+                r#""pattern":"#,
+                r#""patterns":"#.to_owned(),
+                1,
+                Shape,
+            ),
+            (
+                "patterns.jsonl",
+                "specialModList",
+                "baseCostTypes".to_owned(),
+                3,
+                Order,
+            ),
+            (
+                "patterns.jsonl",
+                "1~12 of",
+                "1/2 of".to_owned(),
+                2,
+                FunctionKey,
+            ),
+            (
+                "patterns.jsonl",
+                "ModParser.lua:6617",
+                "Other.lua:6617".to_owned(),
+                3,
+                FunctionSite,
+            ),
+            (
+                "locals.json",
+                LOCAL,
+                local_fn("local:gemIdLookup/arc"),
+                1,
+                NoFunctionRecord,
+            ),
+            (
+                "locals.json",
+                LOCAL,
+                local_fn("local:gemIdLookup/arcs"),
+                1,
+                FunctionKey,
+            ),
+            (
+                "globals.json",
+                r#""dumped""#,
+                r#""absent""#.to_owned(),
+                1,
+                Reads,
+            ),
+        ]
+        .into_iter()
+        .chain(parser_function_cases())
+        .collect()
+    }
+
+    /// [`parser_record_cases`] of `functions.jsonl`.
+    fn parser_function_cases() -> Vec<(&'static str, &'static str, String, usize, ParserProblem)> {
+        use ParserProblem::{FunctionKey, NoMarker};
+        const JEWEL_KEY: &str = "parser:jewelFuncList/1~12 of (%d+)/func";
+        vec![
+            (
+                "functions.jsonl",
+                JEWEL_KEY,
+                "parser:jewelFuncList/x/func".to_owned(),
+                2,
+                FunctionKey,
+            ),
+            (
+                "functions.jsonl",
+                "ModParser.lua:6617",
+                "ModParser.lua:1".to_owned(),
+                4,
+                NoMarker,
+            ),
+            (
+                "functions.jsonl",
+                r#"{"key":"local:mod""#,
+                r#"{"key":"local:mo""#.to_owned(),
+                1,
+                NoMarker,
+            ),
+            (
+                "functions.jsonl",
+                r#""key":"local:mod"}"#,
+                r#""key":"local:mods"}"#.to_owned(),
+                4,
+                FunctionKey,
+            ),
+            (
+                "functions.jsonl",
+                r#"Modules/ModParser.lua:100","key":"local:mod"}"#,
+                r#"Modules/ModParser.lua:101","key":"local:mod"}"#.to_owned(),
+                1,
+                NoMarker,
+            ),
+        ]
+    }
+
+    #[test]
+    fn generate_parser_dump_records_that_fail_a_check_are_errors_at_their_line() {
+        for (file, from, to, want_line, want) in parser_record_cases() {
+            let err = edited_parser(file, from, &to).unwrap_err();
+            assert!(
+                matches!(&err, Error::Parser { path, line, problem }
+                    if *path == format!("dump_parser/{file}") && *line == want_line && *problem == want),
+                "{to}: {err:?}"
+            );
+        }
+        let err = edited_parser("patterns.jsonl", r#":"INC""#, r#": "INC""#).unwrap_err();
+        assert!(
+            matches!(&err, Error::NotCanonical { path, line: 1 } if path == AT_PATTERNS),
+            "{err:?}"
+        );
     }
 
     #[test]
