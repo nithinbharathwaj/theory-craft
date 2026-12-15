@@ -26,9 +26,9 @@ out until a data refresh adds one.
 
 ## 3. Where it runs
 
-The gem properties come from the player's ModDb: allocated tree nodes carry `GemProperty` mods (8
-node records at the pin, among them 34882 and 55582 of `tree-variant-option-stats-mercenary-l50`), and custom mod
-lines can too. Skill setup's resolution (note 0009 §4) runs before the schedule and cannot see
+The gem properties come from the player's ModDb: allocated tree nodes carry `GemProperty` mods
+(8 node records at the pin, among them 34882 and 55582 of
+`tree-variant-option-stats-mercenary-l50`), and custom mod lines can too. Skill setup's resolution (note 0009 §4) runs before the schedule and cannot see
 the ModDb, so M3-05 splits it:
 
 - **Before the schedule** (`SkillSetup`, unchanged in kind): groups, main group, weapon set, the
