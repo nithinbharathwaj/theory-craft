@@ -39,7 +39,6 @@ const NODE_EFFECTS: [(&str, &str); 7] = [
 /// `Condition:WeaponSet<n>`, then every allocated node's mods in PoB's `pairs` order.
 pub(super) struct Tree<'d> {
     pub(super) setup: &'d Setup<'d>,
-    pub(super) items: Option<&'d Element>,
     pub(super) source: &'d dyn ModSource,
 }
 
@@ -47,7 +46,6 @@ impl fmt::Debug for Tree<'_> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("Tree")
             .field("setup", &self.setup)
-            .field("items", &self.items)
             .finish_non_exhaustive()
     }
 }
@@ -74,7 +72,7 @@ impl Stage for Tree<'_> {
                 ctx.add_mod(actor, modifier.build())?;
             }
         }
-        let set = weapon_set(self.items);
+        let set = setup.skills().weapon_set();
         let condition = NewMod::new(&format!("Condition:WeaponSet{set}"), ModKind::Flag, true);
         ctx.add_mod(actor, condition.source("Weapon Set").build())?;
         if !setup.unknown().is_empty() {
@@ -223,9 +221,8 @@ fn attr<'e>(element: &'e Element, name: &str) -> Option<&'e str> {
         .map(|(_, value)| value.as_str())
 }
 
-/// The weapon set setup applies with no socket group: 2 when the active item set uses the
-/// second weapon set, else 1.
-fn weapon_set(items: Option<&Element>) -> u8 {
+/// The active item set's weapon set: 2 when it uses the second weapon set, else 1.
+pub(super) fn weapon_set(items: Option<&Element>) -> u8 {
     let Some(items) = items else {
         return 1;
     };

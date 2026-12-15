@@ -17,7 +17,9 @@ use tc_core::model::{ModName, Modifier};
 use tc_data::{Ascendancy, Class, EffectId, GameData, Node, NodeId, NodeKind, NodeOptions};
 
 use super::prune::{Allocated, BYTES_PER_NODE, prune};
+use super::skills::{SkillSetup, resolve_skills};
 use super::tables::{TREE_CLASSES, Tables};
+use super::tree::weapon_set;
 use super::variants::Variants;
 use crate::{CalcError, InvalidBuild};
 
@@ -35,6 +37,7 @@ pub struct Setup<'d> {
     notables: Notables,
     unsupported: Box<[&'static str]>,
     variants: BTreeMap<NodeId, EffectId>,
+    skills: SkillSetup<'d>,
 }
 
 /// PoB's `allocatedNotableCount` and `allocatedSmithBodyArmourNodeCount`, as the spec holds them
@@ -158,6 +161,12 @@ impl<'d> Setup<'d> {
     pub fn variants(&self) -> &BTreeMap<NodeId, EffectId> {
         &self.variants
     }
+
+    /// The skill setup: the env's socket groups, main socket group and weapon set.
+    #[must_use]
+    pub fn skills(&self) -> &SkillSetup<'d> {
+        &self.skills
+    }
 }
 
 /// Resolves `build`'s passive spec against `data` as PoB loads it, charging `budget` for each
@@ -225,11 +234,13 @@ pub fn resolve<'d>(
         .iter()
         .map(|allocated| (allocated.node.id.get(), **allocated))
         .collect();
-    let allocated = load
+    let allocated: Box<[AllocatedNode<'d>]> = load
         .order
         .iter()
         .filter_map(|id| by_id.get(id).copied())
         .collect();
+    let items = build.items.as_ref();
+    let skills = resolve_skills(build, data, weapon_set(items), items.is_some(), budget)?;
     Ok(Setup {
         class,
         ascendancy,
@@ -242,6 +253,7 @@ pub fn resolve<'d>(
         notables: load.notables,
         unsupported: load.unsupported.into(),
         variants: variants.into_chosen(),
+        skills,
     })
 }
 

@@ -8,12 +8,14 @@ mod custom_mods;
 pub(in crate::stages) mod new_mod;
 mod prune;
 mod resolve;
+mod skills;
 pub(in crate::stages) mod tables;
 mod tree;
 mod variants;
 mod walk;
 
 pub use resolve::{AllocatedNode, Notables, Setup, resolve};
+pub use skills::{GemInstance, Group, SkillSetup};
 
 use tc_build::Build;
 use tc_core::model::ActorLink;
@@ -112,11 +114,7 @@ impl<'d> SetupStages<'d> {
                 blocks: &build.config.custom_mods,
                 source,
             },
-            tree: Tree {
-                setup,
-                items: build.items.as_ref(),
-                source,
-            },
+            tree: Tree { setup, source },
         }
     }
 

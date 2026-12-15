@@ -1,0 +1,197 @@
+//! Skill setup: the env's socket groups, with their gems resolved, and the env's main socket
+//! group and weapon set (design note 0009 §4).
+
+// Behaviour reference: src/Modules/CalcSetup.lua calcs.initEnv (lines 1079-1090, 2167-2182),
+// src/Classes/SkillsTab.lua ProcessSocketGroup (lines 1396-1416), GetSocketGroupWeaponSet
+// (lines 1425-1436) @ 868135ae
+
+mod gems;
+
+use tc_build::{Build, SocketGroup};
+use tc_core::RequestBudget;
+use tc_core::budget::Counter;
+use tc_data::GameData;
+
+pub use gems::GemInstance;
+
+use crate::CalcError;
+
+/// A build's skill setup, resolved against the game data.
+#[derive(Clone, Debug)]
+pub struct SkillSetup<'d> {
+    groups: Box<[Group<'d>]>,
+    main_socket_group: f64,
+    weapon_set: u8,
+    unsupported: Box<[&'static str]>,
+}
+
+impl<'d> SkillSetup<'d> {
+    /// The env's socket groups, in order.
+    #[must_use]
+    pub fn groups(&self) -> &[Group<'d>] {
+        &self.groups
+    }
+
+    /// PoB's `mainSocketGroup` after setup: an index into [`groups`](Self::groups) from 1, as
+    /// Lua holds it, which may name no group.
+    #[must_use]
+    pub fn main_socket_group(&self) -> f64 {
+        self.main_socket_group
+    }
+
+    /// The main socket group, if [`main_socket_group`](Self::main_socket_group) names one.
+    #[must_use]
+    pub fn main_group(&self) -> Option<&Group<'d>> {
+        self.groups
+            .get(position(self.main_socket_group, self.groups.len())?)
+    }
+
+    /// The env's weapon set, 1 to 3: the active item set's, if the main group may be used in
+    /// it, else the first the main group allows.
+    #[must_use]
+    pub fn weapon_set(&self) -> u8 {
+        self.weapon_set
+    }
+
+    /// The skill mechanics the build uses that the engine does not model, as diagnostic
+    /// mechanics (design note 0009 §5).
+    #[must_use]
+    pub fn unsupported(&self) -> &[&'static str] {
+        &self.unsupported
+    }
+}
+
+/// A socket group as the env holds it.
+#[derive(Clone, Debug)]
+#[non_exhaustive]
+pub struct Group<'d> {
+    /// What grants the group, such as `Tree:635`; none for a group the player made.
+    pub source: Option<Box<str>>,
+    /// The item slot of the group.
+    pub slot: Option<Box<str>>,
+    /// Whether the group is enabled.
+    pub enabled: bool,
+    /// Whether the group counts towards full DPS.
+    pub include_in_full_dps: bool,
+    /// For weapon sets 1 to 3, whether the group may be used in it.
+    pub weapon_sets: [bool; 3],
+    /// The index of the group's main skill among its active skills, from 1.
+    pub main_active_skill: f64,
+    /// Whether the group's skills take no supports.
+    pub no_supports: bool,
+    /// The gems, in order.
+    pub gems: Vec<GemInstance<'d>>,
+}
+
+impl<'d> Group<'d> {
+    /// Loads a saved group as `LoadSkill` does, its gems resolved.
+    fn load(
+        saved: &SocketGroup,
+        data: &'d GameData,
+        unsupported: &mut Unsupported,
+        budget: &mut RequestBudget,
+    ) -> Result<Self, CalcError> {
+        budget.charge_iter(Counter::Iterations, saved.gems.len())?;
+        let gems = saved
+            .gems
+            .iter()
+            .map(|gem| GemInstance::load(gem, data, unsupported))
+            .collect::<Result<_, _>>()?;
+        Ok(Self {
+            source: saved.source.as_deref().map(Into::into),
+            slot: saved.slot.as_deref().map(Into::into),
+            enabled: saved.enabled,
+            include_in_full_dps: saved.include_in_full_dps,
+            weapon_sets: weapon_sets(saved.weapon_sets),
+            main_active_skill: saved.main_active_skill,
+            no_supports: false,
+            gems,
+        })
+    }
+
+    /// `GetSocketGroupWeaponSet`: `active` if the group allows it, else the first set it allows.
+    fn weapon_set(&self, active: u8) -> u8 {
+        let allows = |set: u8| {
+            self.weapon_sets
+                .get(usize::from(set).wrapping_sub(1))
+                .is_none_or(|&allowed| allowed)
+        };
+        if allows(active) {
+            return active;
+        }
+        (1..=3).find(|&set| allows(set)).unwrap_or(active)
+    }
+}
+
+/// The weapon sets `ProcessSocketGroup` leaves a group without a source item: each that is not
+/// saved as false, or all three if none is left.
+fn weapon_sets(saved: [Option<bool>; 3]) -> [bool; 3] {
+    let sets = saved.map(|set| set != Some(false));
+    if sets.contains(&true) {
+        sets
+    } else {
+        [true; 3]
+    }
+}
+
+/// The mechanics a resolution meets that the engine does not model, each once.
+#[derive(Debug, Default)]
+pub(super) struct Unsupported(Vec<&'static str>);
+
+impl Unsupported {
+    /// Notes `mechanic`.
+    pub(super) fn add(&mut self, mechanic: &'static str) {
+        if !self.0.contains(&mechanic) {
+            self.0.push(mechanic);
+        }
+    }
+}
+
+/// Resolves `build`'s skill setup against `data`, with `active` as the active item set's weapon
+/// set, charging `budget` for each group and gem.
+///
+/// # Errors
+///
+/// [`CalcError::SkillData`] when a skill record the build names does not decode;
+/// [`CalcError::BudgetExceeded`].
+pub fn resolve_skills<'d>(
+    build: &Build,
+    data: &'d GameData,
+    active: u8,
+    has_items: bool,
+    budget: &mut RequestBudget,
+) -> Result<SkillSetup<'d>, CalcError> {
+    let mut unsupported = Unsupported::default();
+    if has_items {
+        unsupported.add("skills.item_granted");
+    }
+    let saved = &build.skills.groups;
+    budget.charge_iter(Counter::Iterations, saved.len())?;
+    let groups = saved
+        .iter()
+        .map(|group| Group::load(group, data, &mut unsupported, budget))
+        .collect::<Result<Vec<_>, _>>()?;
+    let main = clamp_main(build.main_socket_group, groups.len());
+    let weapon_set = position(main, groups.len())
+        .and_then(|index| groups.get(index))
+        .map_or(active, |group| group.weapon_set(active));
+    Ok(SkillSetup {
+        groups: groups.into(),
+        main_socket_group: main,
+        weapon_set,
+        unsupported: unsupported.0.into(),
+    })
+}
+
+/// `m_min(m_max(#socketGroupList, 1), main)`.
+fn clamp_main(main: f64, groups: usize) -> f64 {
+    let count = u32::try_from(groups.max(1)).map_or(f64::MAX, f64::from);
+    main.min(count)
+}
+
+/// The 0-based index of the group Lua's `list[value]` reaches in a list of `len`, if any.
+fn position(value: f64, len: usize) -> Option<usize> {
+    (1..=len)
+        .find(|&n| u32::try_from(n).is_ok_and(|n| f64::from(n).total_cmp(&value).is_eq()))
+        .map(|n| n - 1)
+}

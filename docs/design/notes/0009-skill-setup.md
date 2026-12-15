@@ -12,13 +12,13 @@
 | What | Where |
 |---|---|
 | Loading socket groups and gems: `enabled`, `source`, `slot`, `set1`–`set3`, `mainActiveSkill`; a gem by `gemId` and `variantId`, else by `skillId`; `enableGlobal1` defaults to true and `enableGlobal2` to false; `statSetIndex` is read and then discarded, so only `StatSetIndex` children count; `removed="true"` groups go to `removedSocketGroupList` | `Classes/SkillsTab.lua:301-418` (`LoadSkill`), `:420-468` (`Load`) |
-| Resolving a gem: gem data from `gemId`, else the skill and its gem from `skillId`, else a name search; `validateGemLevel`; gem requirements; a group's weapon sets | `SkillsTab.lua:1318-1417` (`ProcessSocketGroup`), `:1254-1278` (`FindSkillGem`), `Modules/CalcTools.lua:60-77` |
+| Resolving a gem: gem data from `gemId`, else the skill and its gem from `skillId`, else a name search; `validateGemLevel`; a group's weapon sets | `SkillsTab.lua:1318-1417` (`ProcessSocketGroup`), `:1254-1278` (`FindSkillGem`), `Modules/CalcTools.lua:60-77` |
 | A group's weapon set: the active set if the group allows it, else its first allowed set | `SkillsTab.lua:1425-1436` |
 | Main socket group and weapon set of the env | `Modules/CalcSetup.lua:1079-1090` |
 | Skills granted by allocated nodes (`ExtraSkill` mods), in `pairs(env.allocNodes)` order | `CalcSetup.lua:318-331`, `:1889-1902` |
 | Granted-skill groups (MAIN only): default attacks per weapon set from `data.characterMeleeSkills`, matching, merging, the removed-group cache, new groups, explode and thorns groups, removal of stale groups, the restart when the main group or weapon set changes | `CalcSetup.lua:1904-2182`, `:675-706` (`getGrantedSkillLevel`) |
 | Active effects: per processed group (the main group, or an enabled one), per enabled gem with a skill, per effect of `grantedEffectList`: not a support, `statSets[1]` exists, and `hasGlobalEffect` only with `enableGlobal<i>`; level plus `corruptLevel`, at least 1; the stat set index | `CalcSetup.lua:2307-2390` |
-| Virtuous mote counts and the gem requirement entries | `CalcSetup.lua:2338-2355`, `:2404-2412`, `:2653-2656` |
+| Virtuous mote counts (the gem requirement entries feed only the UI) | `CalcSetup.lua:2338-2355`, `:2404-2412`, `:2653-2656` |
 | Main skill: the group's `mainActiveSkill`, clamped to its skill count; else `MeleeUnarmedPlayer` at level 1 | `CalcSetup.lua:2511-2524`, `:2563-2575` |
 | Supports, support contexts, support colour counts (M3-05); `createActiveSkill` and `buildActiveSkillModList` (M3-06) | `CalcSetup.lua:2218-2305`, `:2419-2471`, `:2577-2633`, `:2659-2732` |
 
@@ -73,10 +73,16 @@ schedule, with no ModDb work, as note 0003 §4 does for the tree. It yields `Ski
 
 **Granted groups.** In MAIN mode, PoB first collects the granted skills: the default attacks of
 each weapon set, then the `ExtraSkill` mods of the allocated nodes, in the `pairs` order that
-`setup.tree` already replays with `lua_table` (note 0003 §3.3). Each granted skill updates the
+`setup.tree` already replays with `lua_table` (note 0003 §3.3). The resolver reads them before
+the schedule from the allocated nodes' data mods (`AllocatedNode::mods`), as the keystone mods
+are; a keystone's lines name no skill. Each granted skill updates the
 saved group with the same first skill, source and slot, else the cached removed group with its
 key, else a new group appended to the list. Then PoB drops every group with a source that no
-granted skill marked, and moves the main group index with the list. The resolver does the same as
+granted skill marked, and moves the main group index with the list; a main group that is
+dropped leaves the saved index. A player's own group of a skill only the tree grants
+(`fromTree`), unmarked and at the granted level (or that level validated), takes over the
+granted group: it takes the granted group's other gems it lacks and the main group role, and the
+granted group is dropped. The resolver does the same as
 a pure function from the saved groups to the env's groups. A node skill's level is
 `getGrantedSkillLevel(gem, naturalMaxLevel, characterLevel)` with no attribute check, its quality
 0 and both `enableGlobal` flags on. A build with no weapon gets no default attack group:
@@ -84,10 +90,12 @@ a pure function from the saved groups to the env's groups. A node skill's level 
 `MeleeUnarmedPlayer`, as in 111 of the 119 L4 goldens.
 
 **Restart.** When the granted groups change the main group or its weapon set, PoB runs `initEnv`
-again once with both fixed (`:2169-2181`). The resolver computes the resolution with the saved
-main group, and if the main group or weapon set changes, it computes it once more with the new
-values, as PoB's second pass does. Setup stages then read the final weapon set, as
-`Condition:WeaponSet<n>` and the tree's weapon-set nodes do (note 0003).
+again once with both fixed (`:2169-2181`). Nothing before the granted groups in `initEnv` reads
+the main group or the weapon set in a way the second run changes for an item-less build, so the
+restart reduces to taking the resolved main group and its weapon set as final. The weapon set is
+the active item set's (`useSecondWeaponSet`) if the main group allows it, else the first set the
+group allows (`GetSocketGroupWeaponSet`); `setup.tree` reads it from `SkillSetup` for
+`Condition:WeaponSet<n>` and the weapon-set nodes (note 0003).
 
 **PoB's mutations.** PoB writes the granted groups, the main group index and each gem's resolved
 fields back into the build in MAIN mode, and every later env (full DPS, the calcs tab) sees them.
