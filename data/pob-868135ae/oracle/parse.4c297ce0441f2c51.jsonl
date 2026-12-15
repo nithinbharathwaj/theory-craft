@@ -1,3 +1,5 @@
+{"line":"+.5 to Strength","mods":[{"flags":0,"keywordFlags":0,"name":"Str","type":"BASE","value":0.5}]}
+{"line":"+.5% to Fire Resistance","mods":[{"flags":0,"keywordFlags":0,"name":"FireResist","type":"BASE","value":0.5}]}
 {"line":"+0.1 metres to Melee Strike Range with Swords","mods":[{"flags":4194308,"keywordFlags":0,"name":"MeleeWeaponRangeMetre","type":"BASE","value":0.10000000000000001},{"flags":4194308,"keywordFlags":0,"name":"UnarmedRangeMetre","type":"BASE","value":0.10000000000000001}]}
 {"line":"+0.2 metres to Melee Strike Range","mods":[{"flags":0,"keywordFlags":0,"name":"MeleeWeaponRangeMetre","type":"BASE","value":0.20000000000000001},{"flags":0,"keywordFlags":0,"name":"UnarmedRangeMetre","type":"BASE","value":0.20000000000000001}]}
 {"line":"+0.2 metres to Melee Strike Range with One Handed Weapons","mods":[{"flags":17179869188,"keywordFlags":0,"name":"MeleeWeaponRangeMetre","type":"BASE","value":0.20000000000000001},{"flags":17179869188,"keywordFlags":0,"name":"UnarmedRangeMetre","type":"BASE","value":0.20000000000000001}]}
@@ -61,6 +63,7 @@
 {"extra":"  if you have at ","line":"+1% to all Maximum Elemental Resistances if you have at","mods":[{"flags":0,"keywordFlags":0,"name":"ElementalResistMax","type":"BASE","value":1}]}
 {"line":"+1% to all Maximum Elemental Resistances if you have at least 5 Red, Green and Blue Support Gems Socketed","mods":[{"#1":{"threshold":5,"type":"MultiplierThreshold","var":"RedSupportGems"},"#2":{"threshold":5,"type":"MultiplierThreshold","var":"GreenSupportGems"},"#3":{"threshold":5,"type":"MultiplierThreshold","var":"BlueSupportGems"},"flags":0,"keywordFlags":0,"name":"ElementalResistMax","type":"BASE","value":1}]}
 {"line":"+1% to all maximum Elemental Resistances","mods":[{"flags":0,"keywordFlags":0,"name":"ElementalResistMax","type":"BASE","value":1}]}
+{"line":"+1.2.3 to Strength","mods":[{"flags":0,"keywordFlags":0,"name":"Str","type":"BASE","value":"+1.2.3"}]}
 {"line":"+10 to Armour","mods":[{"flags":0,"keywordFlags":0,"name":"Armour","type":"BASE","value":10}]}
 {"line":"+10 to Dexterity","mods":[{"flags":0,"keywordFlags":0,"name":"Dex","type":"BASE","value":10}]}
 {"line":"+10 to Intelligence","mods":[{"flags":0,"keywordFlags":0,"name":"Int","type":"BASE","value":10}]}
@@ -194,6 +197,7 @@
 {"line":"+5% to Lightning Resistance","mods":[{"flags":0,"keywordFlags":0,"name":"LightningResist","type":"BASE","value":5}]}
 {"line":"+5% to Quality of all Skills","mods":[{"flags":0,"keywordFlags":0,"name":"GemProperty","type":"LIST","value":{"key":"quality","keyOfScaledMod":"value","keyword":"all","value":5}}]}
 {"line":"+5% to all Elemental Resistances","mods":[{"flags":0,"keywordFlags":0,"name":"ElementalResist","type":"BASE","value":5}]}
+{"line":"+5. to Strength","mods":[{"flags":0,"keywordFlags":0,"name":"Str","type":"BASE","value":5}]}
 {"line":"+50 to Intelligence","mods":[{"flags":0,"keywordFlags":0,"name":"Int","type":"BASE","value":50}]}
 {"line":"+50 to Strength","mods":[{"flags":0,"keywordFlags":0,"name":"Str","type":"BASE","value":50}]}
 {"line":"+50 to maximum Life","mods":[{"flags":0,"keywordFlags":0,"name":"Life","type":"BASE","value":50}]}
@@ -218,6 +222,7 @@
 {"line":"+8% to Lightning Resistance","mods":[{"flags":0,"keywordFlags":0,"name":"LightningResist","type":"BASE","value":8}]}
 {"line":"+80 to Evasion Rating","mods":[{"flags":0,"keywordFlags":0,"name":"Evasion","type":"BASE","value":80}]}
 {"line":"+90% to Chaos Resistance","mods":[{"flags":0,"keywordFlags":0,"name":"ChaosResist","type":"BASE","value":90}]}
+{"line":"-.5 to Dexterity","mods":[{"flags":0,"keywordFlags":0,"name":"Dex","type":"BASE","value":-0.5}]}
 {"extra":" seconds to current  Recharge delay per Combo expended when using Skills ","line":"-0.2 seconds to current Energy Shield Recharge delay per Combo expended when using Skills","mods":[{"flags":0,"keywordFlags":0,"name":"EnergyShield","type":"BASE","value":-0.20000000000000001}]}
 {"extra":" second to  Recharge Delay when you enter Stealth ","line":"-1 second to Energy Shield Recharge Delay when you enter Stealth","mods":[{"flags":0,"keywordFlags":0,"name":"EnergyShield","type":"BASE","value":-1}]}
 {"extra":" second to  Recharge Delay when you enter Stealth 40% increased Mana Regeneration rate  ","line":"-1 second to Energy Shield Recharge Delay when you enter Stealth 40% increased Mana Regeneration rate while in Stealth","mods":[{"#1":{"type":"Condition","var":"InStealth"},"flags":0,"keywordFlags":0,"name":"EnergyShield","type":"BASE","value":-1}]}
@@ -227,9 +232,16 @@
 {"line":"-4% to all Elemental Resistances per non-Idol Augment in your Equipment","mods":[{"#1":{"actor":"player","type":"Multiplier","var":"NonIdolAugmentsInEquipment"},"flags":0,"keywordFlags":0,"name":"ElementalResist","type":"BASE","value":-4}]}
 {"line":"-5% to amount of Damage Prevented by Deflection","mods":[{"flags":0,"keywordFlags":0,"name":"DeflectEffect","type":"BASE","value":-5}]}
 {"line":"-7% to Chaos Resistance","mods":[{"flags":0,"keywordFlags":0,"name":"ChaosResist","type":"BASE","value":-7}]}
+{"line":". Fire Damage taken per second","mods":[{"flags":0,"keywordFlags":0,"name":"FireDegen","type":"BASE","value":"."}]}
+{"line":"0 to 0 Physical Thorns damage","mods":[{"flags":32,"keywordFlags":0,"name":"PhysicalMin","type":"BASE","value":0},{"flags":32,"keywordFlags":0,"name":"PhysicalMax","type":"BASE","value":0}]}
+{"line":"0% less Damage","mods":[{"flags":0,"keywordFlags":0,"name":"Damage","type":"MORE","value":{"$f":"-0"}}]}
+{"line":"0% reduced Damage","mods":[{"flags":0,"keywordFlags":0,"name":"Damage","type":"INC","value":{"$f":"-0"}}]}
+{"line":"0% reduced Fire Damage","mods":[{"flags":0,"keywordFlags":0,"name":"FireDamage","type":"INC","value":{"$f":"-0"}}]}
 {"line":"1 Boots socket","mods":{"$t":"empty"}}
 {"line":"1 Gloves socket","mods":{"$t":"empty"}}
 {"line":"1 Helmet socket","mods":{"$t":"empty"}}
+{"line":"1 to 100 Lightning Thorns damage","mods":[{"flags":32,"keywordFlags":0,"name":"LightningMin","type":"BASE","value":1},{"flags":32,"keywordFlags":0,"name":"LightningMax","type":"BASE","value":100}]}
+{"line":"1 to 3 Added Lightning Damage with Wand Attacks","mods":[{"flags":8388612,"keywordFlags":0,"name":"LightningMin","type":"BASE","value":1},{"flags":8388612,"keywordFlags":0,"name":"LightningMax","type":"BASE","value":3}]}
 {"extra":" Blind  per Darkness spent in the last 8 seconds up to 30% ","line":"1% Increased Blind Effect per Darkness spent in the last 8 seconds up to 30%","mods":[{"flags":0,"keywordFlags":0,"name":"LocalEffect","type":"INC","value":1}]}
 {"extra":" Blind  per Darkness spent in the last 8 seconds up to 30% 1% Increased Chaos Damage per Darkness spent in the last 8 seconds up to 30% ","line":"1% Increased Blind Effect per Darkness spent in the last 8 seconds up to 30% 1% Increased Chaos Damage per Darkness spent in the last 8 seconds up to 30%","mods":[{"flags":0,"keywordFlags":0,"name":"LocalEffect","type":"INC","value":1}]}
 {"extra":"  per Darkness spent in the last 8 seconds up to 30% ","line":"1% Increased Chaos Damage per Darkness spent in the last 8 seconds up to 30%","mods":[{"flags":0,"keywordFlags":0,"name":"ChaosDamage","type":"INC","value":1}]}
@@ -241,7 +253,14 @@
 {"line":"1% increased Movement Speed","mods":[{"flags":0,"keywordFlags":0,"name":"MovementSpeed","type":"INC","value":1}]}
 {"line":"1% increased Movement Speed for each time you've Blocked in the past 10 seconds","mods":[{"#1":{"type":"Multiplier","var":"BlockedPast10Sec"},"flags":0,"keywordFlags":0,"name":"MovementSpeed","type":"INC","value":1}]}
 {"line":"1% increased maximum Life","mods":[{"flags":0,"keywordFlags":0,"name":"Life","type":"INC","value":1}]}
+{"line":"1.2.3 Chaos Damage taken per second","mods":[{"flags":0,"keywordFlags":0,"name":"ChaosDegen","type":"BASE","value":"1.2.3"}]}
+{"line":"1.5 Cold Damage taken per second","mods":[{"flags":0,"keywordFlags":0,"name":"ColdDegen","type":"BASE","value":1.5}]}
+{"line":"1.5 Energy Shield lost per second","mods":[{"flags":0,"keywordFlags":0,"name":"EnergyShieldDegen","type":"BASE","value":1.5}]}
 {"line":"10 Life gained when you Block","mods":[{"flags":0,"keywordFlags":0,"name":"LifeOnBlock","type":"BASE","value":10}]}
+{"extra":" ","line":"10 Spirit lost per second","mods":{"$t":"empty"}}
+{"line":"10 to 15 Chaos Thorns damage per Endurance Charge","mods":[{"#1":{"type":"Multiplier","var":"EnduranceCharge"},"flags":32,"keywordFlags":0,"name":"ChaosMin","type":"BASE","value":10},{"#1":{"type":"Multiplier","var":"EnduranceCharge"},"flags":32,"keywordFlags":0,"name":"ChaosMax","type":"BASE","value":15}]}
+{"line":"10 to 20 Added Fire Damage with Spears","mods":[{"flags":268435460,"keywordFlags":0,"name":"FireMin","type":"BASE","value":10},{"flags":268435460,"keywordFlags":0,"name":"FireMax","type":"BASE","value":20}]}
+{"line":"10 to 20 Additional Cold Damage","mods":[{"flags":0,"keywordFlags":0,"name":"ColdMin","type":"BASE","value":10},{"flags":0,"keywordFlags":0,"name":"ColdMax","type":"BASE","value":20}]}
 {"extra":" to build an additional Combo  ","line":"10% Chance to build an additional Combo on Hit","mods":{"$t":"empty"}}
 {"extra":"% Surpassing Chance to create an additional Fissure ","line":"10% Surpassing Chance to create an additional Fissure","mods":{"$t":"empty"}}
 {"extra":"% Surpassing chance for Shapeshift Slam Skills you use yourself to cause an Aftershock ","line":"10% Surpassing chance for Shapeshift Slam Skills you use yourself to cause an Aftershock","mods":{"$t":"empty"}}
@@ -453,6 +472,7 @@
 {"line":"10% reduced maximum Energy Shield","mods":[{"flags":0,"keywordFlags":0,"name":"EnergyShield","type":"INC","value":-10}]}
 {"line":"10% reduced maximum Life","mods":[{"flags":0,"keywordFlags":0,"name":"Life","type":"INC","value":-10}]}
 {"line":"10% reduced maximum Mana","mods":[{"flags":0,"keywordFlags":0,"name":"Mana","type":"INC","value":-10}]}
+{"line":"100 Life lost per second","mods":[{"flags":0,"keywordFlags":0,"name":"LifeDegen","type":"BASE","value":100}]}
 {"line":"100 Passive Skill Points become Weapon Set Skill Points","mods":[{"flags":0,"keywordFlags":0,"name":"PassivePointsToWeaponSetPoints","type":"BASE","value":100}]}
 {"extra":"% Surpassing chance per enemy Power to gain Mountain's Teachings on Immobilising an enemy, up to a maximum of 30 ","line":"100% Surpassing chance per enemy Power to gain Mountain's Teachings on Immobilising an enemy, up to a maximum of 30","mods":{"$t":"empty"}}
 {"extra":"% Surpassing chance per enemy Power to gain Mountain's Teachings on Immobilising an enemy, up to a maximum of 30 Lose a Mountain's Teaching when you are Hit, or when you use or Sustain an Attack that benefits from Mountain's Teachings ","line":"100% Surpassing chance per enemy Power to gain Mountain's Teachings on Immobilising an enemy, up to a maximum of 30 Lose a Mountain's Teaching when you are Hit, or when you use or Sustain an Attack that benefits from Mountain's Teachings","mods":{"$t":"empty"}}
@@ -561,8 +581,10 @@
 {"line":"12% increased maximum Energy Shield","mods":[{"#1":{"type":"Global"},"flags":0,"keywordFlags":0,"name":"EnergyShield","type":"INC","value":12}]}
 {"line":"12% of Physical Damage taken Recouped as Life","mods":[{"flags":0,"keywordFlags":0,"name":"PhysicalLifeRecoup","type":"BASE","value":12}]}
 {"line":"12% reduced Slowing Potency of Debuffs on You","mods":[{"flags":0,"keywordFlags":0,"name":"SlowEffectOnSelf","type":"INC","value":-12}]}
+{"line":"120 to 160 Physical Thorns damage","mods":[{"flags":32,"keywordFlags":0,"name":"PhysicalMin","type":"BASE","value":120},{"flags":32,"keywordFlags":0,"name":"PhysicalMax","type":"BASE","value":160}]}
 {"line":"13% increased Chaos Damage","mods":[{"flags":0,"keywordFlags":0,"name":"ChaosDamage","type":"INC","value":13}]}
 {"line":"13% increased Fire Damage","mods":[{"flags":0,"keywordFlags":0,"name":"FireDamage","type":"INC","value":13}]}
+{"line":"14 to 21 Physical Thorns damage","mods":[{"flags":32,"keywordFlags":0,"name":"PhysicalMin","type":"BASE","value":14},{"flags":32,"keywordFlags":0,"name":"PhysicalMax","type":"BASE","value":21}]}
 {"line":"14% increased Cooldown Recovery Rate","mods":[{"flags":0,"keywordFlags":0,"name":"CooldownRecovery","type":"INC","value":14}]}
 {"line":"14% increased Damage with Hits against Burning Enemies","mods":[{"#1":{"actor":"enemy","type":"ActorCondition","var":"Burning"},"flags":0,"keywordFlags":262144,"name":"Damage","type":"INC","value":14}]}
 {"line":"14% increased Lightning Damage","mods":[{"flags":0,"keywordFlags":0,"name":"LightningDamage","type":"INC","value":14}]}
@@ -825,6 +847,9 @@
 {"line":"2% of Damage is taken from Mana before Life if you've used a Mana Flask in the past 8 seconds","mods":[{"#1":{"type":"Condition","var":"UsingManaFlask"},"flags":0,"keywordFlags":0,"name":"DamageTakenFromManaBeforeLife","type":"BASE","value":2}]}
 {"line":"2% of Damage taken Recouped as Life","mods":[{"flags":0,"keywordFlags":0,"name":"LifeRecoup","type":"BASE","value":2}]}
 {"line":"2% reduced Movement Speed Penalty from using Skills while moving","mods":[{"flags":0,"keywordFlags":0,"name":"MovementSpeedPenalty","type":"INC","value":-2}]}
+{"extra":" ","line":"20 Arcane Damage per second","mods":{"$t":"empty"}}
+{"extra":" ","line":"20 Holy Damage taken per second","mods":{"$t":"empty"}}
+{"line":"20 to 30 Fire Thorns damage","mods":[{"flags":32,"keywordFlags":0,"name":"FireMin","type":"BASE","value":20},{"flags":32,"keywordFlags":0,"name":"FireMax","type":"BASE","value":30}]}
 {"extra":" to build an additional Combo  ","line":"20% Chance to build an additional Combo on Hit","mods":{"$t":"empty"}}
 {"extra":"% Surpassing Chance to create an additional Fissure ","line":"20% Surpassing Chance to create an additional Fissure","mods":{"$t":"empty"}}
 {"extra":"% Surpassing Chance to create an additional Fissure +10 to  ","line":"20% Surpassing Chance to create an additional Fissure +10 to Strength","mods":[{"flags":0,"keywordFlags":0,"name":"Str","type":"BASE","value":20}]}
@@ -1219,8 +1244,10 @@
 {"line":"25% reduced Spirit","mods":[{"flags":0,"keywordFlags":0,"name":"Spirit","type":"INC","value":-25}]}
 {"line":"25% reduced duration of Ailments on you","mods":[{"flags":0,"keywordFlags":0,"name":"SelfAilmentDuration","type":"INC","value":-25}]}
 {"line":"25% reduced effect of Curses on you","mods":[{"flags":0,"keywordFlags":0,"name":"CurseEffectOnSelf","type":"INC","value":-25}]}
+{"line":"250 Chaos Damage taken per second","mods":[{"flags":0,"keywordFlags":0,"name":"ChaosDegen","type":"BASE","value":250}]}
 {"line":"28% increased maximum Energy Shield","mods":[{"#1":{"type":"Global"},"flags":0,"keywordFlags":0,"name":"EnergyShield","type":"INC","value":28}]}
 {"line":"29% increased Chaos Damage","mods":[{"flags":0,"keywordFlags":0,"name":"ChaosDamage","type":"INC","value":29}]}
+{"extra":" ","line":"3 to 6 Holy Thorns damage","mods":{"$t":"empty"}}
 {"line":"3% faster start of Energy Shield Recharge","mods":[{"flags":0,"keywordFlags":0,"name":"EnergyShieldRechargeFaster","type":"INC","value":3}]}
 {"line":"3% increased Area of Effect","mods":[{"flags":0,"keywordFlags":0,"name":"AreaOfEffect","type":"INC","value":3}]}
 {"line":"3% increased Attack Speed","mods":[{"flags":1,"keywordFlags":0,"name":"Speed","type":"INC","value":3}]}
@@ -1563,7 +1590,12 @@
 {"line":"40% reduced Presence Area of Effect","mods":[{"flags":0,"keywordFlags":0,"name":"PresenceArea","type":"INC","value":-40}]}
 {"line":"40% reduced effect of Shock on you","mods":[{"flags":0,"keywordFlags":0,"name":"SelfShockEffect","type":"INC","value":-40}]}
 {"line":"41% increased Decay inflicted","mods":[{"flags":0,"keywordFlags":0,"name":"DecayInflicted","type":"INC","value":41}]}
+{"line":"450 Chaos Damage taken per second","mods":[{"flags":0,"keywordFlags":0,"name":"ChaosDegen","type":"BASE","value":450}]}
 {"line":"5 Mana gained when you Block","mods":[{"flags":0,"keywordFlags":0,"name":"ManaOnBlock","type":"BASE","value":5}]}
+{"line":"5 Mana lost per second","mods":[{"flags":0,"keywordFlags":0,"name":"ManaDegen","type":"BASE","value":5}]}
+{"line":"5 to 10 Added Spell Cold Damage","mods":[{"flags":0,"keywordFlags":131072,"name":"ColdMin","type":"BASE","value":5},{"flags":0,"keywordFlags":131072,"name":"ColdMax","type":"BASE","value":10}]}
+{"line":"5 to 10 Fire Damage","mods":[{"flags":0,"keywordFlags":0,"name":"FireMin","type":"BASE","value":5},{"flags":0,"keywordFlags":0,"name":"FireMax","type":"BASE","value":10}]}
+{"line":"5 to 9 Cold Thorns damage","mods":[{"flags":32,"keywordFlags":0,"name":"ColdMin","type":"BASE","value":5},{"flags":32,"keywordFlags":0,"name":"ColdMax","type":"BASE","value":9}]}
 {"extra":" to build an additional Combo  ","line":"5% Chance to build an additional Combo on Hit","mods":{"$t":"empty"}}
 {"extra":"% Surpassing chance for Slam Skills to cause an Aftershock ","line":"5% Surpassing chance for Slam Skills to cause an Aftershock","mods":{"$t":"empty"}}
 {"extra":"% Surpassing chance for Slam Skills you use yourself to cause an Aftershock ","line":"5% Surpassing chance for Slam Skills you use yourself to cause an Aftershock","mods":{"$t":"empty"}}
@@ -1650,6 +1682,9 @@
 {"line":"5% reduced Slowing Potency of Debuffs on You","mods":[{"flags":0,"keywordFlags":0,"name":"SlowEffectOnSelf","type":"INC","value":-5}]}
 {"line":"5% reduced effect of Curses on you","mods":[{"flags":0,"keywordFlags":0,"name":"CurseEffectOnSelf","type":"INC","value":-5}]}
 {"line":"5% reduced maximum Life","mods":[{"flags":0,"keywordFlags":0,"name":"Life","type":"INC","value":-5}]}
+{"line":"5. Physical Damage taken per second","mods":[{"flags":0,"keywordFlags":0,"name":"PhysicalDegen","type":"BASE","value":5}]}
+{"line":"50 Chaos Damage taken per second","mods":[{"flags":0,"keywordFlags":0,"name":"ChaosDegen","type":"BASE","value":50}]}
+{"line":"50 Fire Damage per second","mods":[{"flags":0,"keywordFlags":0,"name":"FireDegen","type":"BASE","value":50}]}
 {"extra":" for  to Pierce Enemies within 3m distance of you ","line":"50% chance for Projectiles to Pierce Enemies within 3m distance of you","mods":[{"flags":0,"keywordFlags":0,"name":"ProjectileCount","type":"BASE","value":50}]}
 {"line":"50% chance to Avoid being Stunned while Channelling","mods":[{"#1":{"type":"Condition","var":"Channelling"},"flags":0,"keywordFlags":0,"name":"AvoidStun","type":"BASE","value":50}]}
 {"extra":" to Knock Back Bleeding Enemies  ","line":"50% chance to Knock Back Bleeding Enemies with Hits","mods":{"$t":"empty"}}
@@ -1812,6 +1847,7 @@
 {"line":"60% reduced Ice Crystal Life","mods":[{"flags":0,"keywordFlags":0,"name":"IceCrystalLife","type":"INC","value":-60}]}
 {"extra":"  of Archon Buffs on you ","line":"66% less effect of Archon Buffs on you","mods":[{"flags":0,"keywordFlags":0,"name":"LocalEffect","type":"MORE","value":-66}]}
 {"extra":"  of Archon Buffs on you Archon Buffs have no recovery period after you lose one ","line":"66% less effect of Archon Buffs on you Archon Buffs have no recovery period after you lose one","mods":[{"flags":0,"keywordFlags":0,"name":"LocalEffect","type":"MORE","value":-66}]}
+{"line":"7 to 11 Fire Thorns damage while on Full Life","mods":[{"#1":{"type":"Condition","var":"FullLife"},"flags":32,"keywordFlags":0,"name":"FireMin","type":"BASE","value":7},{"#1":{"type":"Condition","var":"FullLife"},"flags":32,"keywordFlags":0,"name":"FireMax","type":"BASE","value":11}]}
 {"extra":" to Avoid Death from Hits ","line":"7% chance to Avoid Death from Hits","mods":{"$t":"empty"}}
 {"line":"7% increased Attributes","mods":[{"flags":0,"keywordFlags":0,"name":"Str","type":"INC","value":7},{"flags":0,"keywordFlags":0,"name":"Dex","type":"INC","value":7},{"flags":0,"keywordFlags":0,"name":"Int","type":"INC","value":7},{"flags":0,"keywordFlags":0,"name":"All","type":"INC","value":7}]}
 {"line":"7% increased Chaos Damage","mods":[{"flags":0,"keywordFlags":0,"name":"ChaosDamage","type":"INC","value":7}]}
@@ -1939,14 +1975,46 @@
 {"line":"Add 50% of maximum Energy Shield to your Freeze Threshold","mods":[{"#1":{"percent":50,"stat":"EnergyShield","type":"PercentStat"},"flags":0,"keywordFlags":0,"name":"FreezeThreshold","type":"BASE","value":1}]}
 {"line":"Add 8% of maximum Energy Shield to your Ailment Threshold","mods":[{"#1":{"percent":8,"stat":"EnergyShield","type":"PercentStat"},"flags":0,"keywordFlags":0,"name":"AilmentThreshold","type":"BASE","value":1}]}
 {"line":"Add 8% of maximum Energy Shield to your Stun Threshold","mods":[{"#1":{"percent":8,"stat":"EnergyShield","type":"PercentStat"},"flags":0,"keywordFlags":0,"name":"StunThreshold","type":"BASE","value":1}]}
+{"line":"Adds 0 to 0 Cold Damage to Spells","mods":[{"flags":0,"keywordFlags":131072,"name":"ColdMin","type":"BASE","value":0},{"flags":0,"keywordFlags":131072,"name":"ColdMax","type":"BASE","value":0}]}
+{"line":"Adds 0 to 0 Fire Damage","mods":[{"flags":0,"keywordFlags":0,"name":"FireMin","type":"BASE","value":0},{"flags":0,"keywordFlags":0,"name":"FireMax","type":"BASE","value":0}]}
+{"line":"Adds 1 to 1 Fire Damage to Hits","mods":[{"flags":0,"keywordFlags":196608,"name":"FireMin","type":"BASE","value":1},{"flags":0,"keywordFlags":196608,"name":"FireMax","type":"BASE","value":1}]}
+{"line":"Adds 1 to 20 Lightning Damage","mods":[{"flags":0,"keywordFlags":0,"name":"LightningMin","type":"BASE","value":1},{"flags":0,"keywordFlags":0,"name":"LightningMax","type":"BASE","value":20}]}
 {"line":"Adds 1 to 37 Lightning damage to Attacks","mods":[{"flags":0,"keywordFlags":65536,"name":"LightningMin","type":"BASE","value":1},{"flags":0,"keywordFlags":65536,"name":"LightningMax","type":"BASE","value":37}]}
 {"line":"Adds 1 to 7 Lightning damage to Attacks","mods":[{"flags":0,"keywordFlags":65536,"name":"LightningMin","type":"BASE","value":1},{"flags":0,"keywordFlags":65536,"name":"LightningMax","type":"BASE","value":7}]}
+{"line":"Adds 10 to 18 Physical Damage","mods":[{"flags":0,"keywordFlags":0,"name":"PhysicalMin","type":"BASE","value":10},{"flags":0,"keywordFlags":0,"name":"PhysicalMax","type":"BASE","value":18}]}
+{"line":"Adds 10 to 20 Cold Damage to Spells per Power Charge","mods":[{"#1":{"type":"Multiplier","var":"PowerCharge"},"flags":0,"keywordFlags":131072,"name":"ColdMin","type":"BASE","value":10},{"#1":{"type":"Multiplier","var":"PowerCharge"},"flags":0,"keywordFlags":131072,"name":"ColdMax","type":"BASE","value":20}]}
+{"line":"Adds 100 to 100 Fire Damage to Spells","mods":[{"flags":0,"keywordFlags":131072,"name":"FireMin","type":"BASE","value":100},{"flags":0,"keywordFlags":131072,"name":"FireMax","type":"BASE","value":100}]}
+{"line":"Adds 113 to 187 Chaos damage","mods":[{"flags":0,"keywordFlags":0,"name":"ChaosMin","type":"BASE","value":113},{"flags":0,"keywordFlags":0,"name":"ChaosMax","type":"BASE","value":187}]}
+{"line":"Adds 12-18 Fire Damage","mods":[{"flags":0,"keywordFlags":0,"name":"FireMin","type":"BASE","value":12},{"flags":0,"keywordFlags":0,"name":"FireMax","type":"BASE","value":18}]}
+{"line":"Adds 2 to 22 Lightning Damage to Spells","mods":[{"flags":0,"keywordFlags":131072,"name":"LightningMin","type":"BASE","value":2},{"flags":0,"keywordFlags":131072,"name":"LightningMax","type":"BASE","value":22}]}
+{"line":"Adds 2 to 4 Physical Damage to Spells while Dual Wielding","mods":[{"#1":{"type":"Condition","var":"DualWielding"},"flags":0,"keywordFlags":131072,"name":"PhysicalMin","type":"BASE","value":2},{"#1":{"type":"Condition","var":"DualWielding"},"flags":0,"keywordFlags":131072,"name":"PhysicalMax","type":"BASE","value":4}]}
+{"line":"Adds 2 to 40 Lightning Damage to Hits","mods":[{"flags":0,"keywordFlags":196608,"name":"LightningMin","type":"BASE","value":2},{"flags":0,"keywordFlags":196608,"name":"LightningMax","type":"BASE","value":40}]}
+{"line":"Adds 3 to 5 Fire Damage","mods":[{"flags":0,"keywordFlags":0,"name":"FireMin","type":"BASE","value":3},{"flags":0,"keywordFlags":0,"name":"FireMax","type":"BASE","value":5}]}
+{"line":"Adds 3 to 5 Fire Damage if you've Killed Recently","mods":[{"#1":{"type":"Condition","var":"KilledRecently"},"flags":0,"keywordFlags":0,"name":"FireMin","type":"BASE","value":3},{"#1":{"type":"Condition","var":"KilledRecently"},"flags":0,"keywordFlags":0,"name":"FireMax","type":"BASE","value":5}]}
+{"line":"Adds 3 to 5 Fire Damage per Power Charge","mods":[{"#1":{"type":"Multiplier","var":"PowerCharge"},"flags":0,"keywordFlags":0,"name":"FireMin","type":"BASE","value":3},{"#1":{"type":"Multiplier","var":"PowerCharge"},"flags":0,"keywordFlags":0,"name":"FireMax","type":"BASE","value":5}]}
+{"line":"Adds 3 to 7 Fire Spell Damage","mods":[{"flags":0,"keywordFlags":131072,"name":"FireMin","type":"BASE","value":3},{"flags":0,"keywordFlags":131072,"name":"FireMax","type":"BASE","value":7}]}
+{"line":"Adds 3 to 9 Cold Damage to Spells and Attacks per Power Charge","mods":[{"#1":{"type":"Multiplier","var":"PowerCharge"},"flags":0,"keywordFlags":196608,"name":"ColdMin","type":"BASE","value":3},{"#1":{"type":"Multiplier","var":"PowerCharge"},"flags":0,"keywordFlags":196608,"name":"ColdMax","type":"BASE","value":9}]}
+{"line":"Adds 3-6 Cold Damage to Attacks and Spells","mods":[{"flags":0,"keywordFlags":196608,"name":"ColdMin","type":"BASE","value":3},{"flags":0,"keywordFlags":196608,"name":"ColdMax","type":"BASE","value":6}]}
+{"line":"Adds 3-7 Cold Spell Damage","mods":[{"flags":0,"keywordFlags":131072,"name":"ColdMin","type":"BASE","value":3},{"flags":0,"keywordFlags":131072,"name":"ColdMax","type":"BASE","value":7}]}
+{"extra":" ","line":"Adds 4 to 8 Holy Damage","mods":{"$t":"empty"}}
+{"line":"Adds 4-8 Chaos Damage to Spells","mods":[{"flags":0,"keywordFlags":131072,"name":"ChaosMin","type":"BASE","value":4},{"flags":0,"keywordFlags":131072,"name":"ChaosMax","type":"BASE","value":8}]}
+{"line":"Adds 4-9 Physical Damage to Hits","mods":[{"flags":0,"keywordFlags":196608,"name":"PhysicalMin","type":"BASE","value":4},{"flags":0,"keywordFlags":196608,"name":"PhysicalMax","type":"BASE","value":9}]}
+{"line":"Adds 5 to 10 Fire Damage to Attacks and Spells","mods":[{"flags":0,"keywordFlags":196608,"name":"FireMin","type":"BASE","value":5},{"flags":0,"keywordFlags":196608,"name":"FireMax","type":"BASE","value":10}]}
+{"line":"Adds 5 to 10 Fire Damage to Attacks and Spells per Endurance Charge","mods":[{"#1":{"type":"Multiplier","var":"EnduranceCharge"},"flags":0,"keywordFlags":196608,"name":"FireMin","type":"BASE","value":5},{"#1":{"type":"Multiplier","var":"EnduranceCharge"},"flags":0,"keywordFlags":196608,"name":"FireMax","type":"BASE","value":10}]}
+{"extra":" ","line":"Adds 5 to 10 Holy Damage to Attacks and Spells","mods":{"$t":"empty"}}
+{"extra":" ","line":"Adds 5 to 10 Holy Damage to Spells","mods":{"$t":"empty"}}
+{"line":"Adds 5 to 9 Cold Damage","mods":[{"flags":0,"keywordFlags":0,"name":"ColdMin","type":"BASE","value":5},{"flags":0,"keywordFlags":0,"name":"ColdMax","type":"BASE","value":9}]}
+{"line":"Adds 6 to 11 Lightning Damage to Spells while you have Arcane Surge","mods":[{"#1":{"type":"Condition","var":"AffectedByArcaneSurge"},"flags":0,"keywordFlags":131072,"name":"LightningMin","type":"BASE","value":6},{"#1":{"type":"Condition","var":"AffectedByArcaneSurge"},"flags":0,"keywordFlags":131072,"name":"LightningMax","type":"BASE","value":11}]}
+{"line":"Adds 7 to 12 Chaos Damage to Spells and Attacks","mods":[{"flags":0,"keywordFlags":196608,"name":"ChaosMin","type":"BASE","value":7},{"flags":0,"keywordFlags":196608,"name":"ChaosMax","type":"BASE","value":12}]}
+{"line":"Adds 7 to 12 Physical Damage per 10 Strength","mods":[{"#1":{"div":10,"stat":"Str","type":"PerStat"},"flags":0,"keywordFlags":0,"name":"PhysicalMin","type":"BASE","value":7},{"#1":{"div":10,"stat":"Str","type":"PerStat"},"flags":0,"keywordFlags":0,"name":"PhysicalMax","type":"BASE","value":12}]}
+{"line":"Adds 7-12 Physical Damage to Spells and Attacks","mods":[{"flags":0,"keywordFlags":196608,"name":"PhysicalMin","type":"BASE","value":7},{"flags":0,"keywordFlags":196608,"name":"PhysicalMax","type":"BASE","value":12}]}
 {"line":"All Damage from Hits Contributes to Chill Magnitude","mods":[{"flags":0,"keywordFlags":0,"name":"CanChill","type":"FLAG","value":true}]}
 {"line":"All Damage from Hits Contributes to Shock Chance","mods":[{"flags":0,"keywordFlags":0,"name":"PhysicalCanShock","type":"FLAG","value":true},{"flags":0,"keywordFlags":0,"name":"FireCanShock","type":"FLAG","value":true},{"flags":0,"keywordFlags":0,"name":"ColdCanShock","type":"FLAG","value":true},{"flags":0,"keywordFlags":0,"name":"ChaosCanShock","type":"FLAG","value":true}]}
 {"line":"All Damage is taken from Mana before Life","mods":[{"flags":0,"keywordFlags":0,"name":"DamageTakenFromManaBeforeLife","type":"BASE","value":100}]}
 {"line":"All Flames of Chayula that you manifest are Blue","mods":[{"flags":0,"keywordFlags":0,"name":"BreachFlameOnlyBlue","type":"FLAG","value":true}]}
 {"line":"All Flames of Chayula that you manifest are Purple","mods":[{"flags":0,"keywordFlags":0,"name":"BreachFlameOnlyPurple","type":"FLAG","value":true}]}
 {"line":"All Flames of Chayula that you manifest are Red","mods":[{"flags":0,"keywordFlags":0,"name":"BreachFlameOnlyRed","type":"FLAG","value":true}]}
+{"extra":" are d ","line":"All Resistances are doubled","mods":[{"#1":{"globalLimit":100,"globalLimitKey":"ElementalResistDoubledLimit","type":"Multiplier","var":"ElementalResistDoubled"},"flags":0,"keywordFlags":0,"name":"ElementalResist","type":"MORE","value":100},{"flags":0,"keywordFlags":0,"name":"Multiplier:ElementalResistDoubled","type":"OVERRIDE","value":1}]}
 {"line":"All bonuses from Equipped Amulet apply to your Minions instead of you","mods":{"$t":"empty"}}
 {"line":"Allies in your Presence Regenerate 1% of your Maximum Life per second","mods":[{"flags":0,"keywordFlags":0,"name":"ExtraAura","type":"LIST","value":{"mod":{"flags":0,"keywordFlags":0,"name":"LifeRegenPercent","type":"BASE","value":1},"onlyAllies":true}}]}
 {"line":"Allies in your Presence Regenerate 2% of your Maximum Life per second","mods":[{"flags":0,"keywordFlags":0,"name":"ExtraAura","type":"LIST","value":{"mod":{"flags":0,"keywordFlags":0,"name":"LifeRegenPercent","type":"BASE","value":2},"onlyAllies":true}}]}
@@ -1963,11 +2031,14 @@
 {"line":"Allies in your Presence have 6% increased Cast Speed","mods":[{"flags":0,"keywordFlags":0,"name":"ExtraAura","type":"LIST","value":{"mod":{"flags":16,"keywordFlags":0,"name":"Speed","type":"INC","value":6},"onlyAllies":true}}]}
 {"extra":"Ambushing Hits inflict Corrupted Blood equal to 30% of Damage ","line":"Ambushing Hits inflict Corrupted Blood equal to 30% of Damage"}
 {"extra":"Ambushing Hits inflict Corrupted Blood equal to 30% of Damage +5 to Maximum Darkness ","line":"Ambushing Hits inflict Corrupted Blood equal to 30% of Damage +5 to Maximum Darkness"}
+{"line":"Ancestral Warrior Totem totem grants 10% increased Attack Speed","mods":[{"#1":{"includeTransfigured":true,"skillName":"Ancestral Warrior Totem","type":"SkillName"},"flags":0,"keywordFlags":0,"name":"ExtraSkillMod","type":"LIST","value":{"mod":{"#1":{"effectType":"Buff","type":"GlobalEffect"},"flags":1,"keywordFlags":0,"name":"Speed","type":"INC","value":10}}}]}
 {"line":"Ancestrally Boosted Attacks deal 16% increased Damage","mods":[{"flags":1,"keywordFlags":0,"name":"AncestralBoostDamage","type":"INC","value":16}]}
 {"line":"Ancestrally Boosted Attacks deal 30% increased Damage","mods":[{"flags":1,"keywordFlags":0,"name":"AncestralBoostDamage","type":"INC","value":30}]}
 {"line":"Ancestrally Boosted Attacks deal 8% increased Damage","mods":[{"flags":1,"keywordFlags":0,"name":"AncestralBoostDamage","type":"INC","value":8}]}
 {"line":"Apply 10 Critical Weakness to Enemies when Consuming a Mark on them","mods":[{"flags":0,"keywordFlags":0,"name":"ApplyCriticalWeakness","type":"FLAG","value":true}]}
 {"line":"Arcane Surge grants more Life Regeneration Rate instead of Mana Regeneration Rate","mods":[{"flags":0,"keywordFlags":0,"name":"ArcaneSurgeLifeRegen","type":"FLAG","value":true}]}
+{"line":"Archmage grants .5% of Mana Regenerated per second","mods":[{"#1":{"includeTransfigured":true,"skillName":"Archmage","type":"SkillName"},"flags":0,"keywordFlags":0,"name":"ExtraSkillMod","type":"LIST","value":{"mod":{"#1":{"effectType":"Buff","type":"GlobalEffect"},"flags":0,"keywordFlags":0,"name":"ManaRegenPercent","type":"BASE","value":0.5}}}]}
+{"line":"Archmage grants 10% increased Mana Regeneration Rate","mods":[{"#1":{"includeTransfigured":true,"skillName":"Archmage","type":"SkillName"},"flags":0,"keywordFlags":0,"name":"ExtraSkillMod","type":"LIST","value":{"mod":{"#1":{"effectType":"Buff","type":"GlobalEffect"},"flags":0,"keywordFlags":0,"name":"ManaRegen","type":"INC","value":10}}}]}
 {"extra":"Archon Buffs also grant +20% to all Elemental Resistances ","line":"Archon Buffs also grant +20% to all Elemental Resistances"}
 {"extra":"Archon Buffs also grant +20% to all Elemental Resistances Archon Buffs also grant 10% increased Movement Speed ","line":"Archon Buffs also grant +20% to all Elemental Resistances Archon Buffs also grant 10% increased Movement Speed"}
 {"extra":"Archon Buffs also grant 10% increased Movement Speed ","line":"Archon Buffs also grant 10% increased Movement Speed"}
@@ -1979,6 +2050,8 @@
 {"extra":"Archon recovery period expires 30% slower ","line":"Archon recovery period expires 30% slower"}
 {"extra":"Archon recovery period expires 30% slower 15% increased effect of Archon Buffs on you ","line":"Archon recovery period expires 30% slower 15% increased effect of Archon Buffs on you"}
 {"extra":"Archon recovery period expires 30% slower 15% increased effect of Archon Buffs on you Archon Buffs also grant 30% increased Critical Damage Bonus ","line":"Archon recovery period expires 30% slower 15% increased effect of Archon Buffs on you Archon Buffs also grant 30% increased Critical Damage Bonus"}
+{"line":"Arctic Armour grants 10% increased Armour","mods":[{"#1":{"includeTransfigured":true,"skillName":"Arctic Armour","type":"SkillName"},"flags":0,"keywordFlags":0,"name":"ExtraSkillMod","type":"LIST","value":{"mod":{"#1":{"effectType":"Buff","type":"GlobalEffect"},"flags":0,"keywordFlags":0,"name":"Armour","type":"INC","value":10}}}]}
+{"extra":"% to  ","line":"Arctic Armour grants an additional 5% to Cold Resistance","mods":[{"#1":{"includeTransfigured":true,"skillName":"Arctic Armour","type":"SkillName"},"flags":0,"keywordFlags":0,"name":"ExtraSkillMod","type":"LIST","value":{"mod":{"#1":{"effectType":"Buff","type":"GlobalEffect"},"flags":0,"keywordFlags":0,"name":"ColdResist","type":"BASE","value":5}}}]}
 {"line":"Area Skills have 20% chance to Knock Enemies Back on Hit","mods":[{"#1":{"skillType":8,"type":"SkillType"},"flags":0,"keywordFlags":0,"name":"EnemyKnockbackChance","type":"BASE","value":20}]}
 {"line":"Arrows Pierce an additional Target","mods":[{"flags":0,"keywordFlags":2048,"name":"PierceCount","type":"BASE","value":1}]}
 {"extra":"Arrows gain Critical Damage Bonus as they travel farther, up to ","line":"Arrows gain Critical Damage Bonus as they travel farther, up to"}
@@ -1987,6 +2060,9 @@
 {"extra":"Attack Hits Aggravate any Bleeding on targets which is older than 4 seconds ","line":"Attack Hits Aggravate any Bleeding on targets which is older than 4 seconds"}
 {"line":"Attack Skills deal 10% increased Damage while holding a Shield","mods":[{"#1":{"type":"Condition","varList":["UsingShield"]},"flags":0,"keywordFlags":65536,"name":"Damage","type":"INC","value":10}]}
 {"line":"Attack Skills deal 20% increased Damage while holding a Shield","mods":[{"#1":{"type":"Condition","varList":["UsingShield"]},"flags":0,"keywordFlags":65536,"name":"Damage","type":"INC","value":20}]}
+{"extra":"Attacks   ","line":"Attacks Cost +5 Mana","mods":[{"flags":0,"keywordFlags":0,"name":"ManaCost","type":"BASE","value":5}]}
+{"extra":"Attacks   ","line":"Attacks Cost +5 Rage","mods":[{"flags":0,"keywordFlags":0,"name":"RageCost","type":"BASE","value":5}]}
+{"extra":"Attacks    ","line":"Attacks Cost -2 Mana while Dual Wielding","mods":[{"#1":{"type":"Condition","var":"DualWielding"},"flags":0,"keywordFlags":0,"name":"ManaCost","type":"BASE","value":-2}]}
 {"line":"Attacks Gain 5% of Damage as extra Chaos Damage","mods":[{"flags":1,"keywordFlags":0,"name":"DamageGainAsChaos","type":"BASE","value":5}]}
 {"extra":"added Physical damage equal to 15% of their Life Cost ","line":"Attacks gain added Physical damage equal to 15% of their Life Cost"}
 {"extra":"added Physical damage equal to 15% of their Life Cost Using a Mana Flask grants Guard equal to 100% of Flask's recovery amount for 4 seconds ","line":"Attacks gain added Physical damage equal to 15% of their Life Cost Using a Mana Flask grants Guard equal to 100% of Flask's recovery amount for 4 seconds"}
@@ -2007,11 +2083,20 @@
 {"line":"Attribute Passive Skills can instead grant 5% increased Cost Efficiency","mods":{"$t":"empty"}}
 {"line":"Attribute Passive Skills can instead grant 5% increased Damage","mods":{"$t":"empty"}}
 {"line":"Attribute Requirements of Gems can be satisified by your highest Attribute","mods":[{"flags":0,"keywordFlags":0,"name":"GemAttributeRequirementsSatisfiedByHighestAttribute","type":"FLAG","value":true}]}
+{"line":"Attrition grants 10% increased Damage","mods":[{"#1":{"includeTransfigured":true,"skillName":"Attrition","type":"SkillName"},"flags":0,"keywordFlags":0,"name":"ExtraSkillMod","type":"LIST","value":{"mod":{"#1":{"effectType":"Buff","type":"GlobalEffect"},"flags":0,"keywordFlags":0,"name":"Damage","type":"INC","value":10}}}]}
 {"line":"Aura Skills have 10% increased Magnitudes","mods":[{"#1":{"skillType":39,"type":"SkillType"},"flags":0,"keywordFlags":0,"name":"Magnitude","type":"INC","value":10}]}
 {"line":"Aura Skills have 12% increased Magnitudes","mods":[{"#1":{"skillType":39,"type":"SkillType"},"flags":0,"keywordFlags":0,"name":"Magnitude","type":"INC","value":12}]}
 {"line":"Aura Skills have 14% increased Magnitudes","mods":[{"#1":{"skillType":39,"type":"SkillType"},"flags":0,"keywordFlags":0,"name":"Magnitude","type":"INC","value":14}]}
 {"line":"Aura Skills have 5% increased Magnitudes","mods":[{"#1":{"skillType":39,"type":"SkillType"},"flags":0,"keywordFlags":0,"name":"Magnitude","type":"INC","value":5}]}
 {"line":"Aura Skills have 6% increased Magnitudes","mods":[{"#1":{"skillType":39,"type":"SkillType"},"flags":0,"keywordFlags":0,"name":"Magnitude","type":"INC","value":6}]}
+{"line":"Auras from your Skills grant +10 to Strength","mods":[{"flags":0,"keywordFlags":0,"name":"ExtraAuraEffect","type":"LIST","value":{"mod":{"flags":0,"keywordFlags":0,"name":"Str","type":"BASE","value":10}}}]}
+{"extra":".2.3% increased  ","line":"Auras from your Skills grant 1.2.3% increased Damage","mods":[{"flags":0,"keywordFlags":0,"name":"ExtraAuraEffect","type":"LIST","value":{"mod":{"flags":0,"keywordFlags":0,"name":"Damage","type":"BASE","value":1}}}]}
+{"line":"Auras from your Skills grant 10% increased Damage","mods":[{"flags":0,"keywordFlags":0,"name":"ExtraAuraEffect","type":"LIST","value":{"mod":{"flags":0,"keywordFlags":0,"name":"Damage","type":"INC","value":10}}}]}
+{"line":"Auras from your Skills grant 2% of Life Regenerated per second","mods":[{"flags":0,"keywordFlags":0,"name":"ExtraAuraEffect","type":"LIST","value":{"mod":{"flags":0,"keywordFlags":0,"name":"LifeRegenPercent","type":"BASE","value":2}}}]}
+{"line":"Auras grant +1% to all Elemental Resistances","mods":[{"flags":0,"keywordFlags":0,"name":"ExtraAuraEffect","type":"LIST","value":{"mod":{"flags":0,"keywordFlags":0,"name":"ElementalResist","type":"BASE","value":1}}}]}
+{"line":"Auras grant 0% reduced Damage","mods":[{"flags":0,"keywordFlags":0,"name":"ExtraAuraEffect","type":"LIST","value":{"mod":{"flags":0,"keywordFlags":0,"name":"Damage","type":"INC","value":{"$f":"-0"}}}}]}
+{"line":"Auras grant 3% increased Attack Speed","mods":[{"flags":0,"keywordFlags":0,"name":"ExtraAuraEffect","type":"LIST","value":{"mod":{"flags":1,"keywordFlags":0,"name":"Speed","type":"INC","value":3}}}]}
+{"line":"Auras grant 5% more Damage","mods":[{"flags":0,"keywordFlags":0,"name":"ExtraAuraEffect","type":"LIST","value":{"mod":{"flags":0,"keywordFlags":0,"name":"Damage","type":"MORE","value":5}}}]}
 {"extra":"Banner Buffs linger on you for 2 seconds after you leave the Area ","line":"Banner Buffs linger on you for 2 seconds after you leave the Area"}
 {"line":"Banner Skills have 12% increased Area of Effect","mods":[{"#1":{"skillType":89,"type":"SkillType"},"flags":0,"keywordFlags":0,"name":"AreaOfEffect","type":"INC","value":12}]}
 {"line":"Banner Skills have 12% increased Aura Magnitudes","mods":[{"#1":{"skillType":89,"type":"SkillType"},"flags":0,"keywordFlags":0,"name":"AuraEffect","type":"INC","value":12}]}
@@ -2020,9 +2105,13 @@
 {"line":"Banner Skills have 16% increased Area of Effect","mods":[{"#1":{"skillType":89,"type":"SkillType"},"flags":0,"keywordFlags":0,"name":"AreaOfEffect","type":"INC","value":16}]}
 {"line":"Banner Skills have 20% increased Duration","mods":[{"#1":{"skillType":89,"type":"SkillType"},"flags":0,"keywordFlags":0,"name":"Duration","type":"INC","value":20}]}
 {"line":"Banner Skills have 25% increased Duration","mods":[{"#1":{"skillType":89,"type":"SkillType"},"flags":0,"keywordFlags":0,"name":"Duration","type":"INC","value":25}]}
+{"line":"Banners also grant +.5% to Fire Resistance","mods":[{"#1":{"skillType":89,"type":"SkillType"},"flags":0,"keywordFlags":0,"name":"ExtraAuraEffect","type":"LIST","value":{"mod":{"flags":0,"keywordFlags":0,"name":"FireResist","type":"BASE","value":0.5}}}]}
+{"extra":"  per second ","line":"Banners also grant +2 Life Regeneration per second","mods":[{"#1":{"skillType":89,"type":"SkillType"},"flags":0,"keywordFlags":0,"name":"ExtraAuraEffect","type":"LIST","value":{"mod":{"flags":0,"keywordFlags":0,"name":"LifeRegen","type":"BASE","value":2}}}]}
 {"extra":"  for affected targets ","line":"Banners also grant +25% to all Elemental Resistances for affected targets","mods":[{"#1":{"skillType":89,"type":"SkillType"},"flags":0,"keywordFlags":0,"name":"ExtraAuraEffect","type":"LIST","value":{"mod":{"flags":0,"keywordFlags":0,"name":"ElementalResist","type":"BASE","value":25}}}]}
+{"line":"Banners also grant 10% increased Damage","mods":[{"#1":{"skillType":89,"type":"SkillType"},"flags":0,"keywordFlags":0,"name":"ExtraAuraEffect","type":"LIST","value":{"mod":{"flags":0,"keywordFlags":0,"name":"Damage","type":"INC","value":10}}}]}
 {"extra":"Banners gain 5 Glory per second ","line":"Banners gain 5 Glory per second"}
 {"extra":"Banners gain 5 Glory per second Skills can store up to  their maximum Glory ","line":"Banners gain 5 Glory per second Skills can store up to double their maximum Glory","mods":{"$t":"empty"}}
+{"line":"Barkskin grants +100 to Armour","mods":[{"#1":{"includeTransfigured":true,"skillName":"Barkskin","type":"SkillName"},"flags":0,"keywordFlags":0,"name":"ExtraSkillMod","type":"LIST","value":{"mod":{"#1":{"effectType":"Buff","type":"GlobalEffect"},"flags":0,"keywordFlags":0,"name":"Armour","type":"BASE","value":100}}}]}
 {"line":"Base Bleeding Duration is 1 second","mods":[{"flags":0,"keywordFlags":0,"name":"BleedDurationBase","type":"OVERRIDE","value":"1"}]}
 {"line":"Base Critical Hit Chance for Spells is 15%","mods":[{"#1":{"skillType":2,"type":"SkillType"},"flags":0,"keywordFlags":0,"name":"CritChanceBase","type":"OVERRIDE","value":15}]}
 {"line":"Base Maximum Nightguard is 100","mods":[{"flags":0,"keywordFlags":0,"name":"PlayerHasNightguard","type":"FLAG","value":true},{"flags":0,"keywordFlags":0,"name":"Nightguard","type":"BASE","value":100}]}
@@ -2030,6 +2119,8 @@
 {"extra":"Bear Spirit gains Embrace of the Wild Vivid Stags leap towards enemies ","line":"Bear Spirit gains Embrace of the Wild Vivid Stags leap towards enemies"}
 {"extra":"Bear Spirit gains Embrace of the Wild Vivid Stags leap towards enemies Central Projectile of Owl Feather-Empowered Skills leaves a trail of Soaring Ground ","line":"Bear Spirit gains Embrace of the Wild Vivid Stags leap towards enemies Central Projectile of Owl Feather-Empowered Skills leaves a trail of Soaring Ground"}
 {"line":"Benefits from consuming Frenzy Charges for your Skills have 50% chance to be doubled","mods":[{"flags":0,"keywordFlags":0,"name":"Multiplier:ConsumedFrenzyChargeEffect","type":"BASE","value":"50"}]}
+{"line":"Berserk grants 5% more Damage","mods":[{"#1":{"includeTransfigured":true,"skillName":"Berserk","type":"SkillName"},"flags":0,"keywordFlags":0,"name":"ExtraSkillMod","type":"LIST","value":{"mod":{"#1":{"effectType":"Buff","type":"GlobalEffect"},"flags":0,"keywordFlags":0,"name":"Damage","type":"MORE","value":5}}}]}
+{"line":"Blasphemy grants 20% increased Area of Effect","mods":[{"#1":{"includeTransfigured":true,"skillName":"Blasphemy","type":"SkillName"},"flags":0,"keywordFlags":0,"name":"ExtraSkillMod","type":"LIST","value":{"mod":{"#1":{"effectType":"Buff","type":"GlobalEffect"},"flags":0,"keywordFlags":0,"name":"AreaOfEffect","type":"INC","value":20}}}]}
 {"line":"Bleeding you inflict deals damage 10% faster","mods":[{"flags":0,"keywordFlags":0,"name":"BleedFaster","type":"INC","value":10}]}
 {"line":"Bleeding you inflict deals damage 12% faster","mods":[{"flags":0,"keywordFlags":0,"name":"BleedFaster","type":"INC","value":12}]}
 {"line":"Bleeding you inflict deals damage 5% faster","mods":[{"flags":0,"keywordFlags":0,"name":"BleedFaster","type":"INC","value":5}]}
@@ -2111,6 +2202,7 @@
 {"line":"Chance to Deflect is Lucky","mods":[{"flags":0,"keywordFlags":0,"name":"DeflectIsLucky","type":"FLAG","value":true}]}
 {"line":"Chance to Evade is Unlucky","mods":[{"flags":0,"keywordFlags":0,"name":"UnluckyEvade","type":"FLAG","value":true}]}
 {"line":"Chance to Hit with Attacks can exceed 100%","mods":[{"#1":{"skillType":1,"type":"SkillType"},"flags":0,"keywordFlags":0,"name":"Condition:HitChanceCanExceed100","type":"FLAG","value":true}]}
+{"line":"Channelling Skills Cost -3 Mana","mods":[{"#1":{"skillType":48,"type":"SkillType"},"flags":0,"keywordFlags":0,"name":"ManaCostNoMult","type":"BASE","value":-3}]}
 {"line":"Channelling Skills deal 12% increased Damage","mods":[{"#1":{"skillType":48,"type":"SkillType"},"flags":0,"keywordFlags":0,"name":"Damage","type":"INC","value":12}]}
 {"line":"Channelling Skills deal 20% increased Damage","mods":[{"#1":{"skillType":48,"type":"SkillType"},"flags":0,"keywordFlags":0,"name":"Damage","type":"INC","value":20}]}
 {"line":"Channelling Skills deal 25% increased Damage","mods":[{"#1":{"skillType":48,"type":"SkillType"},"flags":0,"keywordFlags":0,"name":"Damage","type":"INC","value":25}]}
@@ -2271,6 +2363,7 @@
 {"line":"Double Activation Delay of Curses","mods":[{"flags":0,"keywordFlags":0,"name":"CurseDelay","type":"MORE","value":100}]}
 {"extra":" Adaptation  ","line":"Double Adaptation Effect","mods":[{"#1":{"globalLimit":100,"globalLimitKey":"LocalEffectDoubledLimit","type":"Multiplier","var":"LocalEffectDoubled"},"flags":0,"keywordFlags":0,"name":"LocalEffect","type":"MORE","value":100},{"flags":0,"keywordFlags":0,"name":"Multiplier:LocalEffectDoubled","type":"OVERRIDE","value":1}]}
 {"line":"Double the number of your Poisons that targets can be affected by at the same time","mods":[{"flags":0,"keywordFlags":0,"name":"PoisonCanStack","type":"FLAG","value":true},{"flags":0,"keywordFlags":0,"name":"PoisonStacks","type":"MORE","value":100}]}
+{"line":"Doubles Elemental Resistances","mods":[{"#1":{"globalLimit":100,"globalLimitKey":"ElementalResistDoubledLimit","type":"Multiplier","var":"ElementalResistDoubled"},"flags":0,"keywordFlags":0,"name":"ElementalResist","type":"MORE","value":100},{"flags":0,"keywordFlags":0,"name":"Multiplier:ElementalResistDoubled","type":"OVERRIDE","value":1}]}
 {"extra":"Echoed Spells have 25% increased Area of Effect ","line":"Echoed Spells have 25% increased Area of Effect"}
 {"extra":"Electrocute you inflict with Hazards can be Consumed an additional time ","line":"Electrocute you inflict with Hazards can be Consumed an additional time"}
 {"extra":"Electrocute you inflict with Hazards can be Consumed an additional time Freeze you inflict with Hazards can be Consumed an additional time ","line":"Electrocute you inflict with Hazards can be Consumed an additional time Freeze you inflict with Hazards can be Consumed an additional time"}
@@ -2339,6 +2432,7 @@
 {"line":"Equipment and Skill Gems have 4% reduced Attribute Requirements","mods":[{"flags":0,"keywordFlags":0,"name":"GlobalAttributeRequirements","type":"INC","value":-4}]}
 {"line":"Evasion Rating from Equipped Body Armour is halved","mods":[{"#1":{"slotName":"Body Armour","type":"SlotName"},"flags":0,"keywordFlags":0,"name":"Evasion","type":"MORE","value":-50}]}
 {"line":"Evasion Rating from Equipped Helmet, Gloves and Boots is doubled","mods":[{"#1":{"slotNameList":["Helmet","Boots","Gloves"],"type":"SlotName"},"flags":0,"keywordFlags":0,"name":"Evasion","type":"MORE","value":100}]}
+{"line":"Evasion Rating is doubled","mods":[{"#1":{"globalLimit":100,"globalLimitKey":"EvasionDoubledLimit","type":"Multiplier","var":"EvasionDoubled"},"flags":0,"keywordFlags":0,"name":"Evasion","type":"MORE","value":100},{"flags":0,"keywordFlags":0,"name":"Multiplier:EvasionDoubled","type":"OVERRIDE","value":1}]}
 {"line":"Every 10 Rage also grants 12% increased Physical Damage","mods":[{"#1":{"div":10,"type":"Multiplier","var":"RageEffect"},"flags":0,"keywordFlags":0,"name":"PhysicalDamage","type":"INC","value":12}]}
 {"line":"Every 2 Rage also grants 1% more Spell damage","mods":[{"#1":{"div":2,"type":"Multiplier","var":"RageEffect"},"flags":2,"keywordFlags":0,"name":"Damage","type":"MORE","value":1}]}
 {"extra":"Every 3 seconds, Consume a Corpse in your Presence to gain 1 Defiler ","line":"Every 3 seconds, Consume a Corpse in your Presence to gain 1 Defiler"}
@@ -2364,6 +2458,7 @@
 {"extra":"Final Echo of Cascadable Spells also Cascades to either side of the targeted Area along a random axis ","line":"Final Echo of Cascadable Spells also Cascades to either side of the targeted Area along a random axis"}
 {"extra":"Final Strikes can be performed twice in succession ","line":"Final Strikes can be performed twice in succession"}
 {"line":"Fire Spells Convert 100% of Fire Damage to Chaos Damage","mods":[{"#1":{"skillType":2,"type":"SkillType"},"#2":{"skillType":28,"type":"SkillType"},"flags":0,"keywordFlags":0,"name":"FireDamageConvertToChaos","type":"BASE","value":"100"}]}
+{"extra":" are d ","line":"Fire and Cold Resistances are doubled","mods":[{"#1":{"globalLimit":100,"globalLimitKey":"FireResistDoubledLimit","type":"Multiplier","var":"FireResistDoubled"},"flags":0,"keywordFlags":0,"name":"FireResist","type":"MORE","value":100},{"flags":0,"keywordFlags":0,"name":"Multiplier:FireResistDoubled","type":"OVERRIDE","value":1}]}
 {"extra":"First Trap: +10% Surpassing chance to Rearm ","line":"First Trap: +10% Surpassing chance to Rearm"}
 {"extra":"First Trap: +10% Surpassing chance to Rearm Second Trap: +20% Surpassing chance to Rearm ","line":"First Trap: +10% Surpassing chance to Rearm Second Trap: +20% Surpassing chance to Rearm"}
 {"extra":"First Trap: +10% Surpassing chance to Rearm Second Trap: +20% Surpassing chance to Rearm Third Trap: +40% Surpassing chance to Rearm ","line":"First Trap: +10% Surpassing chance to Rearm Second Trap: +20% Surpassing chance to Rearm Third Trap: +40% Surpassing chance to Rearm"}
@@ -2492,6 +2587,11 @@
 {"line":"Gain Armour equal to 150% of total Strength Requirements of Equipped Boots, Gloves and Helmet","mods":[{"#1":{"percent":150,"stat":"StrRequirementsOnBoots","type":"PercentStat"},"flags":0,"keywordFlags":0,"name":"Armour","type":"BASE","value":1},{"#1":{"percent":150,"stat":"StrRequirementsOnGloves","type":"PercentStat"},"flags":0,"keywordFlags":0,"name":"Armour","type":"BASE","value":1},{"#1":{"percent":150,"stat":"StrRequirementsOnHelmet","type":"PercentStat"},"flags":0,"keywordFlags":0,"name":"Armour","type":"BASE","value":1}]}
 {"extra":"Champion of Sarn  when you enter a Sand Stance ","line":"Gain Champion of Sarn for 8 seconds when you enter a Sand Stance"}
 {"extra":"Champion of Theopolis  when you enter a Blood Stance ","line":"Gain Champion of Theopolis for 8 seconds when you enter a Blood Stance"}
+{"line":"Gain Chaos Thorns damage equal to 0% - 100% of maximum Life","mods":[{"#1":{"percent":0,"stat":"Life","type":"PercentStat"},"flags":32,"keywordFlags":0,"name":"ChaosMin","type":"BASE","value":1},{"#1":{"percent":100,"stat":"Life","type":"PercentStat"},"flags":32,"keywordFlags":0,"name":"ChaosMax","type":"BASE","value":1}]}
+{"line":"Gain Chaos Thorns damage while on Low Life","mods":[{"#1":{"type":"Condition","var":"LowLife"},"flags":32,"keywordFlags":0,"name":"ChaosMin","type":"BASE","value":1},{"#1":{"type":"Condition","var":"LowLife"},"flags":32,"keywordFlags":0,"name":"ChaosMax","type":"BASE","value":1}]}
+{"line":"Gain Cold Thorns Damage equal to 14% of your maximum Mana","mods":[{"#1":{"percent":14,"stat":"Mana","type":"PercentStat"},"flags":32,"keywordFlags":0,"name":"ColdMin","type":"BASE","value":1},{"#1":{"percent":14,"stat":"Mana","type":"PercentStat"},"flags":32,"keywordFlags":0,"name":"ColdMax","type":"BASE","value":1}]}
+{"line":"Gain Cold Thorns damage equal to 1% - 2% of maximum Life","mods":[{"#1":{"percent":1,"stat":"Life","type":"PercentStat"},"flags":32,"keywordFlags":0,"name":"ColdMin","type":"BASE","value":1},{"#1":{"percent":2,"stat":"Life","type":"PercentStat"},"flags":32,"keywordFlags":0,"name":"ColdMax","type":"BASE","value":1}]}
+{"line":"Gain Cold Thorns damage per Frenzy Charge","mods":[{"#1":{"type":"Multiplier","var":"FrenzyCharge"},"flags":32,"keywordFlags":0,"name":"ColdMin","type":"BASE","value":1},{"#1":{"type":"Multiplier","var":"FrenzyCharge"},"flags":32,"keywordFlags":0,"name":"ColdMax","type":"BASE","value":1}]}
 {"extra":"Combo from all Attack Hits ","line":"Gain Combo from all Attack Hits"}
 {"line":"Gain Deflection Rating equal to 10% of Evasion Rating","mods":[{"flags":0,"keywordFlags":0,"name":"EvasionGainAsDeflection","type":"BASE","value":10}]}
 {"line":"Gain Deflection Rating equal to 12% of Evasion Rating","mods":[{"flags":0,"keywordFlags":0,"name":"EvasionGainAsDeflection","type":"BASE","value":12}]}
@@ -2503,14 +2603,23 @@
 {"extra":"Elemental Archon after spending 100% of your Maximum Mana ","line":"Gain Elemental Archon after spending 100% of your Maximum Mana"}
 {"extra":"Elemental Archon when your Energy Shield Recharge begins ","line":"Gain Elemental Archon when your Energy Shield Recharge begins"}
 {"extra":"Endurance Charges instead of Power Charges ","line":"Gain Endurance Charges instead of Power Charges"}
+{"line":"Gain Fire Thorns damage","mods":[{"flags":32,"keywordFlags":0,"name":"FireMin","type":"BASE","value":1},{"flags":32,"keywordFlags":0,"name":"FireMax","type":"BASE","value":1}]}
+{"line":"Gain Fire Thorns damage equal to 5% - 15% of maximum Life","mods":[{"#1":{"percent":5,"stat":"Life","type":"PercentStat"},"flags":32,"keywordFlags":0,"name":"FireMin","type":"BASE","value":1},{"#1":{"percent":15,"stat":"Life","type":"PercentStat"},"flags":32,"keywordFlags":0,"name":"FireMax","type":"BASE","value":1}]}
 {"extra":"Frenzy Charges instead of Endurance Charges ","line":"Gain Frenzy Charges instead of Endurance Charges"}
 {"extra":"Frenzy Charges instead of Endurance Charges Gain Endurance Charges instead of Power Charges ","line":"Gain Frenzy Charges instead of Endurance Charges Gain Endurance Charges instead of Power Charges"}
 {"extra":"Guard  equal to 25% of Damage Blocked ","line":"Gain Guard for 4 seconds equal to 25% of Damage Blocked"}
+{"extra":" ","line":"Gain Holy Thorns damage","mods":{"$t":"empty"}}
+{"extra":" ","line":"Gain Holy Thorns damage equal to 10% - 20% of maximum Life","mods":{"$t":"empty"}}
+{"line":"Gain Lightning Thorns damage","mods":[{"flags":32,"keywordFlags":0,"name":"LightningMin","type":"BASE","value":1},{"flags":32,"keywordFlags":0,"name":"LightningMax","type":"BASE","value":1}]}
+{"line":"Gain Lightning Thorns damage equal to 3% - 7% of maximum Life per Frenzy Charge","mods":[{"#1":{"type":"Multiplier","var":"FrenzyCharge"},"#2":{"percent":3,"stat":"Life","type":"PercentStat"},"flags":32,"keywordFlags":0,"name":"LightningMin","type":"BASE","value":1},{"#1":{"type":"Multiplier","var":"FrenzyCharge"},"#2":{"percent":7,"stat":"Life","type":"PercentStat"},"flags":32,"keywordFlags":0,"name":"LightningMax","type":"BASE","value":1}]}
 {"extra":"  ing Blow with Boosted Skills ","line":"Gain Onslaught for 8 seconds on Killing Blow with Boosted Skills","mods":[{"#1":{"type":"Condition","var":"KilledRecently"},"flags":0,"keywordFlags":0,"name":"Condition:Onslaught","type":"FLAG","value":true}]}
 {"extra":" when you use a Flask ","line":"Gain Onslaught when you use a Flask","mods":[{"flags":0,"keywordFlags":0,"name":"Condition:Onslaught","type":"FLAG","value":true}]}
 {"extra":" when you use a Flask Remove Poison on you when you use a  Flask ","line":"Gain Onslaught when you use a Flask Remove Poison on you when you use a Life Flask","mods":[{"flags":0,"keywordFlags":0,"name":"Condition:Onslaught","type":"FLAG","value":true}]}
 {"extra":"Owl Feathers 50% faster ","line":"Gain Owl Feathers 50% faster"}
+{"extra":" equal to 0.1% of Item  on Equipped Body Armour ","line":"Gain Physical Thorns damage equal to 0.1% of Item Armour on Equipped Body Armour","mods":[{"flags":32,"keywordFlags":0,"name":"PhysicalMin","type":"BASE","value":1},{"flags":32,"keywordFlags":0,"name":"PhysicalMax","type":"BASE","value":1}]}
+{"line":"Gain Physical Thorns damage equal to 10% - 20% of maximum Life","mods":[{"#1":{"percent":10,"stat":"Life","type":"PercentStat"},"flags":32,"keywordFlags":0,"name":"PhysicalMin","type":"BASE","value":1},{"#1":{"percent":20,"stat":"Life","type":"PercentStat"},"flags":32,"keywordFlags":0,"name":"PhysicalMax","type":"BASE","value":1}]}
 {"line":"Gain Physical Thorns damage equal to 10% of Item Armour on Equipped Body Armour","mods":[{"#1":{"percent":10,"stat":"ArmourOnBody Armour","type":"PercentStat"},"flags":32,"keywordFlags":0,"name":"PhysicalMin","type":"BASE","value":1},{"#1":{"percent":10,"stat":"ArmourOnBody Armour","type":"PercentStat"},"flags":32,"keywordFlags":0,"name":"PhysicalMax","type":"BASE","value":1}]}
+{"extra":" equal to 5.5% - 10% of  ","line":"Gain Physical Thorns damage equal to 5.5% - 10% of maximum Life","mods":[{"flags":32,"keywordFlags":0,"name":"PhysicalMin","type":"BASE","value":1},{"flags":32,"keywordFlags":0,"name":"PhysicalMax","type":"BASE","value":1}]}
 {"line":"Gain Physical Thorns damage equal to 8% of maximum Life while Shapeshifted","mods":[{"#1":{"type":"Condition","var":"Shapeshifted"},"#2":{"percent":8,"stat":"Life","type":"PercentStat"},"flags":32,"keywordFlags":0,"name":"PhysicalMin","type":"BASE","value":1},{"#1":{"type":"Condition","var":"Shapeshifted"},"#2":{"percent":8,"stat":"Life","type":"PercentStat"},"flags":32,"keywordFlags":0,"name":"PhysicalMax","type":"BASE","value":1}]}
 {"extra":"Power Charges instead of Frenzy Charges ","line":"Gain Power Charges instead of Frenzy Charges"}
 {"extra":"Power Charges instead of Frenzy Charges Gain Frenzy Charges instead of Endurance Charges ","line":"Gain Power Charges instead of Frenzy Charges Gain Frenzy Charges instead of Endurance Charges"}
@@ -2546,9 +2655,18 @@
 {"extra":"Gloves you equip have their Base Type transformed to Fists of Stone while equipped, and their Explicit Modifiers are transformed into more powerful related Modifiers ","line":"Gloves you equip have their Base Type transformed to Fists of Stone while equipped, and their Explicit Modifiers are transformed into more powerful related Modifiers"}
 {"extra":"Gloves you equip have their Base Type transformed to Fists of Stone while equipped, and their Explicit Modifiers are transformed into more powerful related Modifiers Ignore Attribute Requirements to equip Gloves ","line":"Gloves you equip have their Base Type transformed to Fists of Stone while equipped, and their Explicit Modifiers are transformed into more powerful related Modifiers Ignore Attribute Requirements to equip Gloves"}
 {"extra":"Grant Elemental Archon to your Minions for 5 seconds when they Revive ","line":"Grant Elemental Archon to your Minions for 5 seconds when they Revive"}
+{"line":"Grants . Mana per Enemy Hit","mods":[{"#1":{"type":"Condition","var":"{Hand}Attack"},"flags":4,"keywordFlags":0,"name":"ManaOnHit","type":"BASE","value":"."}]}
+{"line":"Grants 0 Life per Enemy Hit","mods":[{"#1":{"type":"Condition","var":"{Hand}Attack"},"flags":4,"keywordFlags":0,"name":"LifeOnHit","type":"BASE","value":0}]}
 {"line":"Grants 1 Passive Skill Point","mods":[{"flags":0,"keywordFlags":0,"name":"ExtraPoints","type":"BASE","value":1}]}
+{"line":"Grants 1.2.3 Life per Enemy Hit","mods":[{"#1":{"type":"Condition","var":"{Hand}Attack"},"flags":4,"keywordFlags":0,"name":"LifeOnHit","type":"BASE","value":"1.2.3"}]}
+{"extra":"  and Mana per Enemy Hit ","line":"Grants 10 Life and Mana per Enemy Hit","mods":[{"#1":{"type":"Condition","var":"{Hand}Attack"},"flags":0,"keywordFlags":0,"name":"Life","type":"BASE","value":10}]}
+{"line":"Grants 15 Life per Enemy Hit","mods":[{"#1":{"type":"Condition","var":"{Hand}Attack"},"flags":4,"keywordFlags":0,"name":"LifeOnHit","type":"BASE","value":15}]}
+{"line":"Grants 2 Mana per Enemy Hit","mods":[{"#1":{"type":"Condition","var":"{Hand}Attack"},"flags":4,"keywordFlags":0,"name":"ManaOnHit","type":"BASE","value":2}]}
 {"line":"Grants 2 additional Skill Slots","mods":[{"flags":0,"keywordFlags":0,"name":"SkillSlots","type":"BASE","value":2}]}
+{"line":"Grants 3 Physical Damage","mods":[{"#1":{"type":"Condition","var":"{Hand}Attack"},"flags":0,"keywordFlags":0,"name":"PhysicalDamage","type":"BASE","value":3}]}
+{"line":"Grants 4 Mana per Enemy Hit with this Weapon","mods":[{"#1":{"type":"Condition","var":"{Hand}Attack"},"#2":{"neg":true,"skillType":166,"type":"SkillType"},"#3":{"type":"Condition","var":"{Hand}Attack"},"flags":8196,"keywordFlags":0,"name":"ManaOnHit","type":"BASE","value":4}]}
 {"line":"Grants 4 Passive Skill Points","mods":[{"flags":0,"keywordFlags":0,"name":"ExtraPoints","type":"BASE","value":4}]}
+{"line":"Grants 5. Life per Enemy Hit","mods":[{"#1":{"type":"Condition","var":"{Hand}Attack"},"flags":4,"keywordFlags":0,"name":"LifeOnHit","type":"BASE","value":5}]}
 {"extra":"Grants Item: Maligaro's Perfection ","line":"Grants Item: Maligaro's Perfection"}
 {"extra":"Grants Sands of Time ","line":"Grants Sands of Time"}
 {"line":"Grants Skill: Abyssal Apparition","mods":[{"flags":0,"keywordFlags":0,"name":"ExtraSkill","type":"LIST","value":{"level":1,"skillId":"TriggeredAbyssalApparitionPlayer"}}]}
@@ -2771,8 +2889,17 @@
 {"extra":"Lightning damage from Hits does not Contribute to Shock Chance ","line":"Lightning damage from Hits does not Contribute to Shock Chance"}
 {"extra":"Lightning damage from Hits does not Contribute to Shock Chance Lightning damage from Hits Contributes to Electrocution Buildup ","line":"Lightning damage from Hits does not Contribute to Shock Chance Lightning damage from Hits Contributes to Electrocution Buildup"}
 {"extra":"Lightning damage from Hits does not Contribute to Shock Chance Lightning damage from Hits Contributes to Electrocution Buildup Targets you Electrocute are Shocked ","line":"Lightning damage from Hits does not Contribute to Shock Chance Lightning damage from Hits Contributes to Electrocution Buildup Targets you Electrocute are Shocked"}
+{"line":"Lose . Mana per second","mods":[{"flags":0,"keywordFlags":0,"name":"ManaDegen","type":"BASE","value":"."}]}
 {"extra":" Defiler when you take  from a Hit ","line":"Lose 1 Defiler when you take Physical Damage from a Hit","mods":[{"flags":0,"keywordFlags":0,"name":"PhysicalDamage","type":"BASE","value":-1}]}
+{"line":"Lose 1.2.3 Life per second","mods":[{"flags":0,"keywordFlags":0,"name":"LifeDegen","type":"BASE","value":"1.2.3"}]}
+{"line":"Lose 10 Life per second","mods":[{"flags":0,"keywordFlags":0,"name":"LifeDegen","type":"BASE","value":10}]}
+{"extra":"  when you use a Skill ","line":"Lose 10 Mana when you use a Skill","mods":[{"flags":0,"keywordFlags":0,"name":"Mana","type":"BASE","value":-10}]}
+{"line":"Lose 10 Rage per second","mods":[{"flags":0,"keywordFlags":0,"name":"RageDegen","type":"BASE","value":10}]}
+{"line":"Lose 2.5 Energy Shield per second","mods":[{"flags":0,"keywordFlags":0,"name":"EnergyShieldDegen","type":"BASE","value":2.5}]}
+{"line":"Lose 3 Life and Mana per second","mods":[{"flags":0,"keywordFlags":0,"name":"LifeDegen","type":"BASE","value":3},{"flags":0,"keywordFlags":0,"name":"ManaDegen","type":"BASE","value":3}]}
+{"line":"Lose 3 Mana per enemy killed","mods":[{"flags":0,"keywordFlags":0,"name":"ManaOnKill","type":"BASE","value":-3}]}
 {"extra":"  and Energy Shield when you use a Chaos Skill ","line":"Lose 3% of maximum Life and Energy Shield when you use a Chaos Skill","mods":[{"flags":0,"keywordFlags":0,"name":"Life","type":"BASE","value":-3}]}
+{"line":"Lose 5 Mana per second","mods":[{"flags":0,"keywordFlags":0,"name":"ManaDegen","type":"BASE","value":5}]}
 {"line":"Lose 5% of maximum Mana per Second","mods":[{"flags":0,"keywordFlags":0,"name":"ManaDegenPercent","type":"BASE","value":5}]}
 {"extra":"Lose a Mountain's Teaching when you are Hit, or when you use or Sustain an Attack that benefits from Mountain's Teachings ","line":"Lose a Mountain's Teaching when you are Hit, or when you use or Sustain an Attack that benefits from Mountain's Teachings"}
 {"line":"Mana Costs are Doubled","mods":[{"flags":0,"keywordFlags":0,"name":"ManaCost","type":"MORE","value":100}]}
@@ -3019,6 +3146,7 @@
 {"line":"Remnants you create have 20% increased effect","mods":[{"flags":0,"keywordFlags":0,"name":"RemnantEffect","type":"INC","value":20}]}
 {"line":"Remnants you create have 50% increased effect","mods":[{"flags":0,"keywordFlags":0,"name":"RemnantEffect","type":"INC","value":50}]}
 {"extra":"Remnants you create reappear once, 3 seconds after being collected ","line":"Remnants you create reappear once, 3 seconds after being collected"}
+{"line":"Remove 10 Life per Enemy Hit","mods":[{"#1":{"type":"Condition","var":"{Hand}Attack"},"flags":4,"keywordFlags":0,"name":"LifeOnHit","type":"BASE","value":-10}]}
 {"extra":"Remove Bleeding on you when you use a Life Flask ","line":"Remove Bleeding on you when you use a Life Flask"}
 {"extra":"Remove Chill on you when you use a Mana Flask ","line":"Remove Chill on you when you use a Mana Flask"}
 {"extra":"Remove Corrupted Blood equal to 2% of your maximum Life per second ","line":"Remove Corrupted Blood equal to 2% of your maximum Life per second"}
@@ -3032,6 +3160,11 @@
 {"extra":"Remove a Curse after Channelling for 2 seconds ","line":"Remove a Curse after Channelling for 2 seconds"}
 {"extra":"Remove a Curse on you when you use a Mana Flask ","line":"Remove a Curse on you when you use a Mana Flask"}
 {"extra":"Remove all Damaging Ailments on you when you place a Banner ","line":"Remove all Damaging Ailments on you when you place a Banner"}
+{"line":"Removes 1 Life per Enemy Hit","mods":[{"#1":{"type":"Condition","var":"{Hand}Attack"},"flags":4,"keywordFlags":0,"name":"LifeOnHit","type":"BASE","value":-1}]}
+{"extra":"% of  from Mana when used ","line":"Removes 15% of Life Recovered from Mana when used","mods":[{"#1":{"type":"Condition","var":"{Hand}Attack"},"flags":0,"keywordFlags":0,"name":"FlaskRecovery","type":"BASE","value":-15}]}
+{"extra":" Rage ","line":"Removes 3 of your Rage","mods":{"$t":"empty"}}
+{"line":"Removes 5 Life per Enemy Hit","mods":[{"#1":{"type":"Condition","var":"{Hand}Attack"},"flags":4,"keywordFlags":0,"name":"LifeOnHit","type":"BASE","value":-5}]}
+{"extra":"% of your  on use ","line":"Removes 80% of your maximum Energy Shield on use","mods":[{"#1":{"type":"Condition","var":"{Hand}Attack"},"flags":0,"keywordFlags":0,"name":"EnergyShield","type":"BASE","value":-80}]}
 {"extra":"Repeatable Attacks have 20% chance to Repeat an additional time ","line":"Repeatable Attacks have 20% chance to Repeat an additional time"}
 {"extra":"Repeatable Attacks have 20% chance to Repeat an additional time Projectiles have 50% additional chance to Chain ","line":"Repeatable Attacks have 20% chance to Repeat an additional time Projectiles have 50% additional chance to Chain"}
 {"extra":"Repeatable Attacks have 20% chance to Repeat an additional time Projectiles have 50% additional chance to Chain Targets can be affected by +1 of your Poisons at the same time ","line":"Repeatable Attacks have 20% chance to Repeat an additional time Projectiles have 50% additional chance to Chain Targets can be affected by +1 of your Poisons at the same time"}
@@ -3074,11 +3207,17 @@
 {"extra":"Sinister Jewel Socket ","line":"Sinister Jewel Socket"}
 {"line":"Skeletal Minions you would create instead grant you Umbral Souls for each Minion you would have created","mods":[{"flags":0,"keywordFlags":0,"name":"UmbralWell","type":"FLAG","value":true}]}
 {"line":"Skill Mana Costs Converted to Life Costs","mods":[{"flags":0,"keywordFlags":0,"name":"HybridManaAndLifeCost_Life","type":"BASE","value":100}]}
+{"extra":" Spirit ","line":"Skills Cost +1 Spirit","mods":{"$t":"empty"}}
+{"line":"Skills Cost +10 Mana","mods":[{"flags":0,"keywordFlags":0,"name":"ManaCostNoMult","type":"BASE","value":10}]}
+{"line":"Skills Cost +3 Energy Shield","mods":[{"flags":0,"keywordFlags":0,"name":"EnergyShieldCostNoMult","type":"BASE","value":3}]}
+{"line":"Skills Cost -5 Mana","mods":[{"flags":0,"keywordFlags":0,"name":"ManaCostNoMult","type":"BASE","value":-5}]}
+{"line":"Skills Cost 2 Life","mods":[{"flags":0,"keywordFlags":0,"name":"LifeCostNoMult","type":"BASE","value":2}]}
 {"extra":"Skills can build and retain Combo regardless of Weapon Set ","line":"Skills can build and retain Combo regardless of Weapon Set"}
 {"extra":"Skills can build and retain Combo regardless of Weapon Set Gain Combo from all Attack Hits ","line":"Skills can build and retain Combo regardless of Weapon Set Gain Combo from all Attack Hits"}
 {"extra":"Skills can store up to  their maximum Glory ","line":"Skills can store up to double their maximum Glory","mods":{"$t":"empty"}}
 {"extra":"Skills consuming Heat Gain 15% of Damage as Extra Fire damage ","line":"Skills consuming Heat Gain 15% of Damage as Extra Fire damage"}
 {"extra":"Skills consuming Heat Gain 15% of Damage as Extra Fire damage 5% increased Area of Effect for Attacks ","line":"Skills consuming Heat Gain 15% of Damage as Extra Fire damage 5% increased Area of Effect for Attacks"}
+{"line":"Skills cost -2 Life and Mana","mods":[{"flags":0,"keywordFlags":0,"name":"LifeCostNoMult","type":"BASE","value":-2},{"flags":0,"keywordFlags":0,"name":"ManaCostNoMult","type":"BASE","value":-2}]}
 {"line":"Skills deal 20% increased Damage per Connected Red Support Gem","mods":[{"flags":0,"keywordFlags":0,"name":"SkillDamageIncreasedPerRedSupport","type":"FLAG","value":20}]}
 {"line":"Skills deal 8% increased Damage per Combo consumed, up to 40%","mods":[{"#1":{"limit":40,"limitTotal":true,"type":"Multiplier","var":"ComboStacks"},"#2":{"skillType":153,"type":"SkillType"},"flags":0,"keywordFlags":0,"name":"Damage","type":"INC","value":8}]}
 {"extra":"Skills detonated by Detonators deal 20% more Damage ","line":"Skills detonated by Detonators deal 20% more Damage"}
@@ -3122,6 +3261,16 @@
 {"line":"Slam Skills have 8% increased Area of Effect","mods":[{"#1":{"skillType":93,"type":"SkillType"},"flags":0,"keywordFlags":0,"name":"AreaOfEffect","type":"INC","value":8}]}
 {"extra":"Slam Skills you use yourself have 30% increased Aftershock Area of Effect ","line":"Slam Skills you use yourself have 30% increased Aftershock Area of Effect"}
 {"extra":"Slams have 25% chance to cause an additional Aftershock ","line":"Slams have 25% chance to cause an additional Aftershock"}
+{"line":"Socketed Attacks have +10% to Critical Hit Chance","mods":[{"#1":{"keyword":"attack","slotName":"{SlotName}","type":"SocketedIn"},"flags":0,"keywordFlags":0,"name":"ExtraSkillMod","type":"LIST","value":{"mod":{"flags":0,"keywordFlags":0,"name":"CritChance","type":"BASE","value":10}}}]}
+{"line":"Socketed Curse Gems have 30% increased Reservation Efficiency","mods":[{"#1":{"keyword":"curse","slotName":"{SlotName}","type":"SocketedIn"},"flags":0,"keywordFlags":0,"name":"ExtraSkillMod","type":"LIST","value":{"mod":{"flags":0,"keywordFlags":0,"name":"ReservationEfficiency","type":"INC","value":30}}}]}
+{"line":"Socketed Gems have 0% reduced Skill Effect Duration","mods":[{"#1":{"slotName":"{SlotName}","type":"SocketedIn"},"flags":0,"keywordFlags":0,"name":"ExtraSkillMod","type":"LIST","value":{"mod":{"flags":0,"keywordFlags":0,"name":"Duration","type":"INC","value":{"$f":"-0"}}}}]}
+{"line":"Socketed Gems have 20% reduced Reservation Efficiency","mods":[{"#1":{"slotName":"{SlotName}","type":"SocketedIn"},"flags":0,"keywordFlags":0,"name":"ExtraSkillMod","type":"LIST","value":{"mod":{"flags":0,"keywordFlags":0,"name":"ReservationEfficiency","type":"INC","value":-20}}}]}
+{"line":"Socketed Gems have 25% increased Reservation Efficiency","mods":[{"#1":{"slotName":"{SlotName}","type":"SocketedIn"},"flags":0,"keywordFlags":0,"name":"ExtraSkillMod","type":"LIST","value":{"mod":{"flags":0,"keywordFlags":0,"name":"ReservationEfficiency","type":"INC","value":25}}}]}
+{"line":"Socketed Gems have 70% reduced Skill Effect Duration","mods":[{"#1":{"slotName":"{SlotName}","type":"SocketedIn"},"flags":0,"keywordFlags":0,"name":"ExtraSkillMod","type":"LIST","value":{"mod":{"flags":0,"keywordFlags":0,"name":"Duration","type":"INC","value":-70}}}]}
+{"line":"Socketed Projectile Spells fire 4 additional Projectiles","mods":[{"#1":{"slotName":"{SlotName}","type":"SocketedIn"},"flags":0,"keywordFlags":0,"name":"ExtraSkillMod","type":"LIST","value":{"mod":{"#1":{"skillType":3,"type":"SkillType"},"#2":{"skillType":2,"type":"SkillType"},"flags":0,"keywordFlags":0,"name":"ProjectileCount","type":"BASE","value":4}}}]}
+{"line":"Socketed Spells deal 20% more Damage","mods":[{"#1":{"keyword":"spell","slotName":"{SlotName}","type":"SocketedIn"},"flags":0,"keywordFlags":0,"name":"ExtraSkillMod","type":"LIST","value":{"mod":{"flags":0,"keywordFlags":0,"name":"Damage","type":"MORE","value":20}}}]}
+{"line":"Socketed Spells have +1.2.3% to Critical Hit Chance","mods":[{"#1":{"keyword":"spell","slotName":"{SlotName}","type":"SocketedIn"},"flags":0,"keywordFlags":0,"name":"ExtraSkillMod","type":"LIST","value":{"mod":{"flags":0,"keywordFlags":0,"name":"CritChance","type":"BASE","value":"+1.2.3"}}}]}
+{"line":"Socketed Warcry Skills have +1 Cooldown Use","mods":[{"#1":{"keyword":"warcry","slotName":"{SlotName}","type":"SocketedIn"},"flags":0,"keywordFlags":0,"name":"ExtraSkillMod","type":"LIST","value":{"mod":{"flags":0,"keywordFlags":0,"name":"AdditionalCooldownUses","type":"BASE","value":1}}}]}
 {"line":"Sorcery Ward's Barrier can also take Physical and Chaos Damage from Hits","mods":[{"flags":0,"keywordFlags":0,"name":"Condition:CeremonialAblution","type":"FLAG","value":true}]}
 {"line":"Spell Skills have 10% reduced Area of Effect","mods":[{"#1":{"skillType":2,"type":"SkillType"},"flags":0,"keywordFlags":0,"name":"AreaOfEffect","type":"INC","value":-10}]}
 {"line":"Spell Skills have 15% increased Area of Effect","mods":[{"#1":{"skillType":2,"type":"SkillType"},"flags":0,"keywordFlags":0,"name":"AreaOfEffect","type":"INC","value":15}]}
@@ -3133,6 +3282,7 @@
 {"line":"Spells Cast by Totems have 6% increased Cast Speed","mods":[{"flags":18,"keywordFlags":16384,"name":"Speed","type":"INC","value":6}]}
 {"line":"Spells Gain 12% of Damage as extra Chaos Damage","mods":[{"flags":2,"keywordFlags":0,"name":"DamageGainAsChaos","type":"BASE","value":12}]}
 {"line":"Spells Gain 5% of Damage as extra Chaos Damage","mods":[{"flags":2,"keywordFlags":0,"name":"DamageGainAsChaos","type":"BASE","value":5}]}
+{"extra":"s   ","line":"Spells cost +10 Life","mods":[{"flags":2,"keywordFlags":0,"name":"LifeCost","type":"BASE","value":10}]}
 {"line":"Spells for which this Sacrifice was fully made deal 30% more Damage","mods":[{"flags":0,"keywordFlags":0,"name":"EldritchEmpowerment","type":"FLAG","value":true},{"#1":{"type":"Condition","var":"EldritchEmpowermentSacrifice"},"flags":2,"keywordFlags":0,"name":"Damage","type":"MORE","value":30}]}
 {"extra":"Spells which do not already consume Power Charges consume a Power Charge if able to deal 40% more Damage ","line":"Spells which do not already consume Power Charges consume a Power Charge if able to deal 40% more Damage"}
 {"extra":"Stags deal 20% more damage per leap ","line":"Stags deal 20% more damage per leap"}
@@ -3182,6 +3332,7 @@
 {"extra":"Third Trap: 66% chance for Damage with Hits to be Lucky ","line":"Third Trap: 66% chance for Damage with Hits to be Lucky"}
 {"line":"Thorns Damage has 25% chance to ignore Enemy Armour","mods":[{"flags":32,"keywordFlags":0,"name":"ChanceToIgnoreEnemyArmour","type":"BASE","value":25}]}
 {"line":"Thorns Damage has 50% chance to ignore Enemy Armour","mods":[{"flags":32,"keywordFlags":0,"name":"ChanceToIgnoreEnemyArmour","type":"BASE","value":50}]}
+{"line":"Totem Skills Cost 5 Mana","mods":[{"flags":0,"keywordFlags":16384,"name":"ManaCostNoMult","type":"BASE","value":5}]}
 {"extra":"Totems Regenerate 2% of maximum Life per second ","line":"Totems Regenerate 2% of maximum Life per second"}
 {"extra":"Totems die 6 seconds after their Life is reduced to 0 ","line":"Totems die 6 seconds after their Life is reduced to 0"}
 {"extra":"Totems die 6 seconds after their Life is reduced to 0 50% increased Cost Efficiency of Skills used by Totems ","line":"Totems die 6 seconds after their Life is reduced to 0 50% increased Cost Efficiency of Skills used by Totems"}
@@ -3236,6 +3387,7 @@
 {"line":"Warcries Debilitate Enemies","mods":[{"flags":0,"keywordFlags":0,"name":"DebilitateChance","type":"BASE","value":100}]}
 {"line":"Warcries Empower an additional Attack","mods":[{"flags":0,"keywordFlags":0,"name":"ExtraEmpoweredAttacks","type":"BASE","value":1}]}
 {"line":"Warcries Explode Corpses dealing 25% of their Life as Physical Damage","mods":[{"flags":0,"keywordFlags":0,"name":"ExplodeMod","type":"LIST","value":{"amount":25,"keyOfScaledMod":"value","type":"Physical","value":100}},{"flags":0,"keywordFlags":0,"name":"CanExplode","type":"FLAG","value":true}]}
+{"extra":"Warcries   ","line":"Warcries cost +4 Mana","mods":[{"flags":0,"keywordFlags":0,"name":"ManaCost","type":"BASE","value":4}]}
 {"extra":"Warcries do not expend their Cooldown when used ","line":"Warcries do not expend their Cooldown when used"}
 {"line":"Warcries have 15% chance to Empower 3 additional Attacks","mods":[{"flags":0,"keywordFlags":0,"name":"ExtraEmpoweredAttacks","type":"BASE","value":0.45000000000000001}]}
 {"line":"Warcries have a minimum of 10 Power","mods":[{"flags":0,"keywordFlags":0,"name":"MinimumWarcryPower","type":"BASE","value":10}]}
@@ -3306,6 +3458,7 @@
 {"extra":"You secretly entered the Lord's Labyrinth, taking its defences for your own: Trigger Dart Traps when one of your Hazards detonate ","line":"You secretly entered the Lord's Labyrinth, taking its defences for your own: Trigger Dart Traps when one of your Hazards detonate"}
 {"extra":"You secretly entered the Lord's Labyrinth, taking its defences for your own: Trigger Dart Traps when one of your Hazards detonate Grants Skill: Dart Traps ","line":"You secretly entered the Lord's Labyrinth, taking its defences for your own: Trigger Dart Traps when one of your Hazards detonate Grants Skill: Dart Traps"}
 {"line":"You take 15% of damage from Blocked Hits","mods":[{"flags":0,"keywordFlags":0,"name":"BlockEffect","type":"BASE","value":15}]}
+{"extra":"Your Attacks   ","line":"Your Attacks cost +7 Energy Shield","mods":[{"flags":0,"keywordFlags":0,"name":"EnergyShieldCost","type":"BASE","value":7}]}
 {"line":"Your Aura Buffs do not affect Allies","mods":[{"flags":0,"keywordFlags":0,"name":"SelfAurasCannotAffectAllies","type":"FLAG","value":true}]}
 {"extra":"Your Blood Ground applies Blood Fever on enemies, causing them to gain 2% of their maximum Life as Corrupted Blood per second ","line":"Your Blood Ground applies Blood Fever on enemies, causing them to gain 2% of their maximum Life as Corrupted Blood per second"}
 {"line":"Your Chills can Slow targets by up to a maximum of 35%","mods":[{"flags":0,"keywordFlags":0,"name":"ChillMax","type":"OVERRIDE","value":35}]}
@@ -3340,6 +3493,7 @@
 {"line":"additional Rune-only sockets:","mods":{"$t":"empty"}}
 {"extra":"apply to amount of Mana Recovered by Flasks ","line":"apply to amount of Mana Recovered by Flasks"}
 {"extra":"being Shapeshifted for at least 8 seconds ","line":"being Shapeshifted for at least 8 seconds"}
+{"extra":" equal to 90% of their  ","line":"gain Fire Thorns damage equal to 90% of their maximum Life","mods":[{"flags":32,"keywordFlags":0,"name":"FireMin","type":"BASE","value":1},{"flags":32,"keywordFlags":0,"name":"FireMax","type":"BASE","value":1}]}
 {"extra":"stay within 1.5 metres for 0.5 seconds ","line":"stay within 1.5 metres for 0.5 seconds"}
 {"extra":"that much Life over 4 seconds ","line":"that much Life over 4 seconds"}
 {"extra":"that much Life over 4 seconds 30% less effects of Rage ","line":"that much Life over 4 seconds 30% less effects of Rage"}

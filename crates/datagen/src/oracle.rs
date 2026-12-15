@@ -14,9 +14,9 @@ use crate::mods::{index_keys, round_trip};
 /// The L1 parse corpus, as errors name it: relative to `.cache/harness/`.
 pub(crate) const CORPUS: &str = "gen_l1/parse.jsonl";
 
-/// The origins of the lines the oracle answers: the tree's node lines and the fixtures' custom
-/// mods (ADR-0002 §5).
-const ORACLE_ORIGINS: [&str; 2] = ["tree", "fixture"];
+/// The origins of the lines the oracle answers: the tree's node lines, the fixtures' custom mods
+/// and the hand-picked form lines (ADR-0002 §5).
+const ORACLE_ORIGINS: [&str; 3] = ["tree", "fixture", "forms"];
 
 /// The fields of an `l1-parse.v1` record the oracle keeps: PoB's answer for `line`.
 #[derive(Deserialize)]
@@ -125,19 +125,23 @@ mod tests {
     }
 
     #[test]
-    fn parse_file_answers_only_tree_and_fixture_lines() {
+    fn parse_file_answers_only_tree_fixture_and_forms_lines() {
         let with_origin =
             |line: &str, origin: &str| record(line, "null", "null").replace(r#"["tree"]"#, origin);
         let (text, count) = generated(&[
             with_origin("a", r#"["modcache","unique","rare","itemmod","gem"]"#),
             with_origin("b", r#"["modcache","tree"]"#),
             with_origin("c", r#"["unique","fixture"]"#),
+            with_origin("e", r#"["modcache","forms"]"#),
             // Left out before its mods are checked: they are not canonical.
             record("d", "[{ }]", "null").replace(r#"["tree"]"#, r#"["itemmod"]"#),
         ])
         .unwrap();
-        assert_eq!(text, "{\"line\":\"b\"}\n{\"line\":\"c\"}\n");
-        assert_eq!(count, 2);
+        assert_eq!(
+            text,
+            "{\"line\":\"b\"}\n{\"line\":\"c\"}\n{\"line\":\"e\"}\n"
+        );
+        assert_eq!(count, 3);
     }
 
     #[test]
