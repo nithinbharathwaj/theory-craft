@@ -6,15 +6,17 @@
 -- gen_l1.lua checks that PoB's parse of every line, its cache entry set aside, has no tie, equals
 -- its cached answer and calls that function: for `specialModList`, the whole-line match that
 -- answers; for `modTagList` and `preFlagList`, the best match of a scan of the pass PoB answers
--- with; for `jewelFuncList`, the only pattern of parseMod's first loop that matches with a
--- capture, whose function PoB calls with the captures. It fails the run when a line misses.
--- Requiring it creates no globals.
+-- with, and that pass answers with a non-empty mod list, which parseMod gives only once it has
+-- merged the function's result into every mod; for `jewelFuncList`, the only pattern of
+-- parseMod's first loop that matches with a capture, whose function PoB calls with the captures.
+-- It fails the run when a line misses. Requiring it creates no globals.
 --
 -- Lines marked with a file are taken from PoB's data at the pin, verbatim or with a range rolled;
 -- the others are written in the shape of the function's pattern to reach a branch the data lines
 -- do not: a resource or direction the function maps, the `nil` it returns for any other, a
 -- capture of two words, captures of distinct values.
--- Behaviour reference: Modules/ModParser.lua specialModList, modTagList, jewelFuncList @ 868135ae
+-- Behaviour reference: Modules/ModParser.lua specialModList, preFlagList, modTagList,
+-- jewelFuncList @ 868135ae
 
 return {
 	{ list = "specialModList", pattern = "^%+(%d+)%% to maximum effect of shock$", lines = {
@@ -182,7 +184,8 @@ return {
 		"1% increased Attack Damage per 200 of the lowest of Armour and Evasion Rating", -- Data/ModItemExclusive.lua
 	} },
 	{ list = "modTagList", pattern = "per (%d+) player levels", lines = {
-		"1% reduced Experience gained per 5 Player levels", -- Data/ModItemExclusive.lua
+		"Adds 1 to 2 Physical Damage to Attacks with this Weapon per 3 Player Levels", -- Data/StatDescriptions/stat_descriptions.lua, rolled
+		"+1 to Evasion Rating per 2 Player Levels",
 	} },
 	{ list = "modTagList", pattern = "per (%d+) rampage kills", lines = {
 		"2% increased Area of Effect per 25 Rampage Kills", -- Data/ModItemExclusive.lua
@@ -225,6 +228,10 @@ return {
 	} },
 	{ list = "modTagList", pattern = "w?h?i[lf]e? you have at least (%d+) strength", lines = {
 		"Gain 18 Rage when any Life Flask effect ends if you have at least 200 Strength", -- Data/ModCache.lua
+	} },
+	{ list = "preFlagList", pattern = "^enemies (%a+) by ", lines = {
+		"Enemies Ignited by your Hits deal 5 to 10 added Fire Damage",
+		"Enemies Frozen by your Hits Penetrate 10% Cold Resistance",
 	} },
 	{ list = "jewelFuncList", pattern = "(%d+)%% increased effect of non%-keystone passive skills in radius", lines = {
 		"50% increased Effect of non-Keystone Passive Skills in Radius", -- Data/ModItemExclusive.lua
