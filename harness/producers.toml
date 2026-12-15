@@ -138,6 +138,13 @@ outputs = [".cache/harness/gen_l1/"]
 since = "M1-12"
 
 [[producer]]
+name = "gen_l1_synth"
+kind = "container"
+script = "gen_l1_synth"
+outputs = [".cache/harness/gen_l1_synth/"]
+since = "M2-04"
+
+[[producer]]
 name = "gen_l2"
 kind = "container"
 script = "gen_l2"
@@ -150,3 +157,25 @@ kind = "container"
 script = "gen_luapat"
 outputs = [".cache/harness/gen_luapat/"]
 since = "M2-02"
+
+[[producer]]
+name = "gen_geometry"
+kind = "container"
+script = "gen_geometry"
+outputs = [".cache/harness/gen_geometry/"]
+since = "M4-02"
+
+[[producer]]
+name = "geometry-install"
+kind = "host"
+command = "geometry install"
+outputs = ["tests/crosscheck/golden/geometry/"]
+since = "M4-02"
+
+[[producer]]
+name = "gen_l3"
+kind = "container"
+script = "gen_l3"
+args = ["L4", "L3/paste.jsonl"]
+outputs = [".cache/harness/gen_l3/"]
+since = "M2-27"

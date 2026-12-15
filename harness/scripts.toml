@@ -109,7 +109,22 @@ kind = "batch"
 args = []
 outputs = [".cache/harness/gen_luapat"]
 
+[scripts.gen_l3]
+kind = "batch"
+args = [{ name = "fixtures", type = "fixtures" }, { name = "paste", type = "path" }]
+outputs = [".cache/harness/gen_l3"]
+
 [scripts.test_l1_parse]
 kind = "batch"
 args = []
 outputs = [".cache/harness/test_l1_parse"]
+
+[scripts.gen_geometry]
+kind = "batch"
+args = []
+outputs = [".cache/harness/gen_geometry"]
+
+[scripts.gen_l1_synth]
+kind = "batch"
+args = []
+outputs = [".cache/harness/gen_l1_synth"]

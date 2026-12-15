@@ -6,6 +6,7 @@ use tc_core::canon::{self, CanonValue, TypedPath};
 use crate::class::Class;
 use crate::config::ConfigDefaults;
 use crate::error::{Counted, Error, RecordProblem};
+use crate::geometry::{Layout, NodeLinks, TreeGeometry};
 use crate::item::{ItemBase, ItemMod, RareTemplate, Rune, UniqueItem};
 use crate::manifest::{FileName, Manifest};
 use crate::node::{Node, NodeId};
@@ -24,6 +25,7 @@ pub struct GameData {
     classes: Box<[Class]>,
     config_defaults: ConfigDefaults,
     nodes: Box<[Node]>,
+    geometry: TreeGeometry,
     oracle: OracleModSource,
     item_bases: Box<[ItemBase]>,
     uniques: Box<[UniqueItem]>,
@@ -71,7 +73,8 @@ impl GameData {
             .map_err(in_record(FileName::Classes, 1))?;
         let config_defaults = ConfigDefaults::read(&At::root(&single(FileName::ConfigDefaults)?))
             .map_err(in_record(FileName::ConfigDefaults, 1))?;
-        let nodes = read_nodes(&records(&manifest, FileName::Nodes, &file)?)?;
+        let layout = Layout::read(&At::root(&tree)).map_err(in_record(FileName::Tree, 1))?;
+        let (nodes, geometry) = read_nodes(&records(&manifest, FileName::Nodes, &file)?, &layout)?;
         let oracle = read_oracle(&records(&manifest, FileName::OracleParse, &file)?)?;
         let item_bases: Box<[ItemBase]> = identities(&manifest, FileName::Bases, &file)?;
         let uniques: Box<[UniqueItem]> = identities(&manifest, FileName::Uniques, &file)?;
@@ -119,6 +122,7 @@ impl GameData {
             classes,
             config_defaults,
             nodes,
+            geometry,
             oracle,
             item_bases,
             uniques,
@@ -187,6 +191,12 @@ impl GameData {
         self.nodes.get(index)
     }
 
+    /// Where PoB places each node of the tree, and the edges it draws between them.
+    #[must_use]
+    pub fn tree_geometry(&self) -> &TreeGeometry {
+        &self.geometry
+    }
+
     /// The oracle parse table: PoB's answer for every mod line the data covers.
     #[must_use]
     pub fn oracle(&self) -> &OracleModSource {
@@ -250,7 +260,7 @@ impl GameData {
 }
 
 /// Places a record problem in record `record` (one-based) of `file`.
-fn in_record(file: FileName, record: usize) -> impl FnOnce(Problem) -> Error {
+pub(crate) fn in_record(file: FileName, record: usize) -> impl FnOnce(Problem) -> Error {
     move |Problem { path, problem }| Error::Record {
         file,
         record,
@@ -260,7 +270,7 @@ fn in_record(file: FileName, record: usize) -> impl FnOnce(Problem) -> Error {
 }
 
 /// The records of `name`, after its bytes match the manifest's sha256 and record count.
-fn records<'a>(
+pub(crate) fn records<'a>(
     manifest: &Manifest,
     name: FileName,
     file: &impl Fn(&str) -> Option<&'a [u8]>,
@@ -328,7 +338,7 @@ fn lines<'a>(
 }
 
 /// The one record of `name`.
-fn single_record<'a>(
+pub(crate) fn single_record<'a>(
     manifest: &Manifest,
     name: FileName,
     file: &impl Fn(&str) -> Option<&'a [u8]>,
@@ -360,12 +370,17 @@ fn read_oracle(records: &[CanonValue]) -> Result<OracleModSource, Error> {
     Ok(OracleModSource::from_sorted(entries))
 }
 
-/// Reads the node records, which must ascend by id.
-fn read_nodes(records: &[CanonValue]) -> Result<Box<[Node]>, Error> {
+/// Reads the node records, which must ascend by id, and places them in `layout`.
+fn read_nodes(
+    records: &[CanonValue],
+    layout: &Layout,
+) -> Result<(Box<[Node]>, TreeGeometry), Error> {
     let mut nodes: Vec<Node> = Vec::with_capacity(records.len());
+    let mut links = Vec::with_capacity(records.len());
     for (record, value) in (1..).zip(records) {
         let at = At::root(value);
         let node = Node::read(&at).map_err(in_record(FileName::Nodes, record))?;
+        links.push(NodeLinks::read(&at, layout).map_err(in_record(FileName::Nodes, record))?);
         if nodes.last().is_some_and(|last| last.id >= node.id) {
             return Err(in_record(FileName::Nodes, record)(Problem {
                 path: TypedPath::default(),
@@ -374,7 +389,8 @@ fn read_nodes(records: &[CanonValue]) -> Result<Box<[Node]>, Error> {
         }
         nodes.push(node);
     }
-    Ok(nodes.into_boxed_slice())
+    let geometry = TreeGeometry::new(layout, &nodes, &links);
+    Ok((nodes.into_boxed_slice(), geometry))
 }
 
 #[cfg(test)]
@@ -382,11 +398,12 @@ mod tests {
     use std::collections::BTreeMap;
 
     use super::*;
-    use crate::manifest::{Counts, FileEntry, SCHEMA};
+    use crate::manifest::{Counts, FileEntry, ParserFiles, SCHEMA};
 
     const CLASSES: &str = r##"{"classes":[{"ascendancies":{"#0":{"name":"None"}},"base_dex":7,"base_int":7,"base_str":15,"integerId":1,"name":"Warrior","startNodeId":1}]}"##;
     const NODES: &str = r#"{"id":1,"linkedId":[2],"modList":{"$t":"empty"},"sd":{"$t":"empty"},"tree":{"name":"Warrior"},"type":"ClassStart"}
 {"id":2,"linkedId":[1],"modList":{"$t":"empty"},"sd":["+5 to Strength"],"tree":{"name":"Strength"},"type":"Normal"}"#;
+    const TREE: &str = r#"{"constants":{"orbitAnglesByOrbit":[[0]],"orbitRadii":[0]},"groups":{"$t":"empty"},"scaleImage":1,"treeVersion":"0_5"}"#;
     const CONFIG: &str = r#"{"enemy":{"$t":"empty"},"enemyLevel":82,"inputs":{"$t":"empty"},"placeholders":{"$t":"empty"},"player":[{"flags":0,"keywordFlags":0,"name":"Life","type":"BASE","value":1}]}"#;
     const ORACLE: &str = r#"{"line":"+5 to Strength","mods":[{"flags":0,"keywordFlags":0,"name":"Str","type":"BASE","value":5}]}
 {"extra":"Rage ","line":"Rage"}"#;
@@ -405,7 +422,7 @@ mod tests {
                 (FileName::Enums, r#"{"ModFlag":{"Attack":1}}"#),
                 (FileName::Classes, CLASSES),
                 (FileName::HighPrecisionMods, r#"{"defaultHighPrecision":1}"#),
-                (FileName::Tree, r#"{"treeVersion":"0_5"}"#),
+                (FileName::Tree, TREE),
                 (FileName::ConfigDefaults, CONFIG),
                 (FileName::Nodes, NODES),
                 (FileName::OracleParse, ORACLE),
@@ -479,6 +496,12 @@ mod tests {
                 tree_version: "0_5".to_owned(),
                 counts: self.counts,
                 files: FileName::ALL.map(entry).to_vec(),
+                parser: ParserFiles {
+                    counts: BTreeMap::new(),
+                    files: FileName::PARSER
+                        .map(|name| FileEntry::new(name, b"", 0))
+                        .to_vec(),
+                },
             }
         }
 
@@ -564,6 +587,29 @@ mod tests {
     }
 
     #[test]
+    fn load_reads_no_parser_file() {
+        let fixture = Fixture::new();
+        let manifest = fixture.manifest();
+        let read = std::cell::RefCell::new(Vec::new());
+        let files: BTreeMap<String, Vec<u8>> = manifest
+            .files
+            .iter()
+            .map(|entry| (entry.path.clone(), fixture.bytes(entry.name)))
+            .collect();
+        GameData::load(manifest.to_json().as_bytes(), |path| {
+            read.borrow_mut().push(path.to_owned());
+            files.get(path).map(Vec::as_slice)
+        })
+        .unwrap();
+        let read = read.into_inner();
+        assert_eq!(read.len(), FileName::ALL.len());
+        assert!(
+            read.iter().all(|path| !path.starts_with("parser/")),
+            "{read:?}"
+        );
+    }
+
+    #[test]
     fn load_file_without_bytes_is_missing() {
         let fixture = Fixture::new();
         let err = fixture
@@ -608,7 +654,7 @@ mod tests {
             ),
             "{err}"
         );
-        let doubled = Fixture::new().edit(FileName::Tree, "}", "}\n{\"a\":1}");
+        let doubled = Fixture::new().edit(FileName::Tree, "\"0_5\"}", "\"0_5\"}\n{\"a\":1}");
         let err = doubled.load().unwrap_err();
         assert!(
             matches!(
