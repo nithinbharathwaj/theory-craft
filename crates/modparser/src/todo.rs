@@ -12,7 +12,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 use serde_json::{Value, json};
-use tc_core::canon;
+use tc_core::canon::{self, CanonValue};
 use tc_core::model::Modifier;
 use tc_core::{ParseResult, RequestBudget};
 use tc_data::{Entry, Fragment, HandlerRef, ParserTables};
@@ -112,6 +112,26 @@ fn probe(rules: &mut Rules, last: &Last, registry: fn(&ParserTables) -> Registry
     rules.specials = specials.unwrap();
     rules.pre_flags = pre_flags.unwrap();
     rules.mod_tags = mod_tags.unwrap();
+}
+
+/// The committed rules with every function `registry` leaves unanswered bound to a probe noting
+/// its key.
+fn probed(registry: fn(&ParserTables) -> Registry<'_>) -> (Rules, Last) {
+    let (data, tables) = load(&committed_files());
+    let (mut rules, _) = Rules::compile(tables, GemData::new(&data)).unwrap();
+    let last = Last::default();
+    probe(&mut rules, &last, registry);
+    (rules, last)
+}
+
+/// A registry that binds no function.
+fn unbound(tables: &ParserTables) -> Registry<'_> {
+    Registry::new(&[], "", tables).unwrap()
+}
+
+/// The repository root.
+fn root() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
 }
 
 /// The `first`/`last` line ranges of `parser_sections.toml`, in order.
@@ -245,14 +265,40 @@ impl Report {
         report
     }
 
-    /// `todo.jsonl`: one `{rank, target, group, records, examples}` line per cluster, ranked by
-    /// record count, then by target.
-    fn todo(&self) -> Vec<(&str, &Cluster)> {
-        let mut ranked: Vec<_> = (self.clusters.iter())
-            .map(|(target, cluster)| (target.as_str(), cluster))
-            .collect();
+    /// `todo.jsonl`, one `{rank, target, group, records, examples}` line per cluster ranked by
+    /// record count, then by target; and the summary: the first 30 clusters, the answered share
+    /// overall and by origin, and the lines and targets of each group.
+    fn render(&self) -> (String, String) {
+        let mut ranked: Vec<_> = self.clusters.iter().collect();
         ranked.sort_by(|(a, x), (b, y)| y.lines.len().cmp(&x.lines.len()).then(a.cmp(b)));
-        ranked
+        let (mut todo, mut summary) = (String::new(), String::new());
+        let mut tasks: BTreeMap<&str, (usize, usize)> = BTreeMap::new();
+        for (rank, (target, cluster)) in (1..).zip(ranked) {
+            let (task, records) = (cluster.task, cluster.lines.len());
+            let examples = &cluster.lines[..records.min(5)];
+            let line = json!({"rank": rank, "target": target, "group": task,
+                "records": records, "examples": examples});
+            todo += &format!("{line}\n");
+            let counts = tasks.entry(task).or_default();
+            counts.0 += records;
+            counts.1 += 1;
+            if rank <= 30 {
+                summary += &format!("{rank:>3} {records:>5}  {task:<34} {target}\n");
+            }
+        }
+        let (records, answered) = (self.records, self.answered);
+        let disagree = self.disagree.len();
+        let share = percent(answered, records);
+        summary +=
+            &format!("records {records}, answered {answered} ({share}), disagree {disagree}\n");
+        for (origin, &(all, some)) in &self.origins {
+            let share = percent(some, all);
+            summary += &format!("origin {origin:<9} {some:>6} / {all:<6} ({share})\n");
+        }
+        for (task, (lines, targets)) in &tasks {
+            summary += &format!("group {task:<34} {lines:>5} lines, {targets:>4} targets\n");
+        }
+        (todo, summary)
     }
 }
 
@@ -265,63 +311,25 @@ fn percent(part: usize, whole: usize) -> String {
 #[test]
 #[ignore = "reads gen_l1's corpus from .cache; run with --ignored"]
 fn todo_report_ranks_the_unanswered_l1_lines_by_blocking_function() {
-    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let root = root();
     let corpus = std::env::var_os("TC_L1_CORPUS").map_or_else(
         || root.join(".cache/harness/gen_l1/parse.jsonl"),
         PathBuf::from,
     );
-    let (data, tables) = load(&committed_files());
-    let (mut rules, _) = Rules::compile(tables, GemData::new(&data)).unwrap();
-    let last = Last::default();
-    probe(&mut rules, &last, |tables| Registry::all(tables).unwrap());
+    let (rules, last) = probed(|tables| Registry::all(tables).unwrap());
     let corpus = fs::read_to_string(&corpus).unwrap();
     let report = Report::measure(&rules, &last, &sections(&root), &corpus);
-
-    let mut todo = String::new();
-    let mut tasks: BTreeMap<&str, (usize, usize)> = BTreeMap::new();
-    for (rank, (target, cluster)) in (1..).zip(report.todo()) {
-        let (task, records) = (cluster.task, cluster.lines.len());
-        let examples = &cluster.lines[..records.min(5)];
-        let line = json!({"rank": rank, "target": target, "group": task,
-            "records": records, "examples": examples});
-        todo += &format!("{line}\n");
-        let counts = tasks.entry(task).or_default();
-        counts.0 += records;
-        counts.1 += 1;
-        if rank <= 30 {
-            println!("{rank:>3} {records:>5}  {task:<34} {target}");
-        }
-    }
+    let (todo, summary) = report.render();
     let out = root.join(".cache/parser-todo");
     fs::create_dir_all(&out).unwrap();
     fs::write(out.join("todo.jsonl"), todo).unwrap();
-
-    let (records, answered) = (report.records, report.answered);
-    let disagree = report.disagree.len();
-    println!(
-        "records {records}, answered {answered} ({}), disagree {disagree}",
-        percent(answered, records)
-    );
-    for (origin, &(all, some)) in &report.origins {
-        println!(
-            "origin {origin:<9} {some:>6} / {all:<6} ({})",
-            percent(some, all)
-        );
-    }
-    for (task, (lines, targets)) in &tasks {
-        println!("group {task:<34} {lines:>5} lines, {targets:>4} targets");
-    }
+    print!("{summary}");
     assert!(report.disagree.is_empty(), "{:#?}", report.disagree);
 }
 
 #[test]
 fn probe_notes_the_unbound_function_that_leaves_a_committed_line_unanswered() {
-    let (data, tables) = load(&committed_files());
-    let (mut rules, _) = Rules::compile(tables, GemData::new(&data)).unwrap();
-    let last = Last::default();
-    probe(&mut rules, &last, |tables| {
-        Registry::new(&[], "", tables).unwrap()
-    });
+    let (rules, last) = probed(unbound);
     let got = parse_line(
         &rules,
         "Grants Skill: Level 20 Galvanic Field",
@@ -329,6 +337,18 @@ fn probe_notes_the_unbound_function_that_leaves_a_committed_line_unanswered() {
     );
     assert_eq!(got.unwrap(), None);
     let key = last.lock().unwrap().take().unwrap();
+    let tag = Probe::leak(
+        &Entry::<Fragment>::Function(crate::testing::function()),
+        &last,
+    );
+    let cx = &mut HandlerCx {
+        budget: &mut RequestBudget::default(),
+        tables: &rules.tables,
+        gems: &GemData::default(),
+    };
+    let raised = FragmentHandler::apply(tag.unwrap(), &Args::pre_flag(&[]), cx);
+    assert!(matches!(raised, Err(HandlerError::Lua)));
+    assert_eq!(last.lock().unwrap().as_deref(), Some("parser:x"));
     assert_eq!(
         &*key,
         "parser:specialModList/^grants skill: level (%d+) (.+)$"
@@ -357,4 +377,107 @@ fn probe_notes_the_unbound_function_that_leaves_a_committed_line_unanswered() {
         task("parser:modTagList/x", &BTreeMap::new(), &sections),
         FRAGMENTS
     );
+}
+
+/// `record` with PoB's answer `answer`.
+fn with_answer(mut record: Value, answer: &ParseResult) -> Value {
+    let encode = |modifier: &Modifier| canon::encode(&CanonValue::from(modifier));
+    let mods = answer.mods.as_ref().map(|mods| {
+        let mods = mods
+            .iter()
+            .map(|modifier| serde_json::from_str(&encode(modifier)));
+        mods.collect::<Result<Vec<Value>, _>>().unwrap()
+    });
+    record["mods"] = json!(mods);
+    record["extra"] = json!(answer.extra);
+    record
+}
+
+#[test]
+fn report_ranks_each_blocker_and_lists_the_answers_pob_does_not_allow() {
+    let (rules, last) = probed(unbound);
+    let line = "10% increased Fire Damage";
+    let got = parse_line(&rules, line, &mut RequestBudget::default()).unwrap();
+    let got = got.unwrap();
+    let wrong = ParseResult {
+        mods: Some(Vec::new()),
+        extra: None,
+    };
+    let tie = with_answer(json!({}), &got);
+    let galvanic = "Grants Skill: Level 20 Galvanic Field";
+    let radius = "With at least 40 Intelligence in Radius, Projectiles gain radius as they travel \
+        farther, up to a maximum of +1.5 metres to radius";
+    let tornado = "Tornado Shot fires an additional secondary Projectile";
+    let records = [
+        with_answer(json!({"line": line, "origin": ["tree"]}), &got),
+        with_answer(
+            json!({"line": line, "origin": ["item"], "tie_results": [tie]}),
+            &wrong,
+        ),
+        with_answer(json!({"line": line, "origin": ["item"]}), &wrong),
+        json!({"line": galvanic, "origin": ["item"]}),
+        json!({"line": "Grants Skill: Level 1 Arc", "origin": ["item"]}),
+        json!({"line": radius, "origin": ["tree"], "mods": [{"name": "JewelFunc"}]}),
+        json!({"line": tornado, "origin": ["item"], "form": "FLAG"}),
+    ];
+    let corpus = records.map(|record| format!("{record}\n")).concat();
+    let report = Report::measure(&rules, &last, &sections(&root()), &corpus);
+    assert_eq!(report.disagree, [line]);
+    let (todo, summary) = report.render();
+    let grants = "parser:specialModList/^grants skill: level (%d+) (.+)$";
+    let group = "M2-17 extra_skill_conversion_crit";
+    let want_todo = [
+        json!({"rank": 1, "target": grants, "group": group, "records": 2,
+            "examples": [galvanic, "Grants Skill: Level 1 Arc"]}),
+        json!({"rank": 2, "target": "form:FLAG", "group": ENGINE, "records": 1,
+            "examples": [tornado]}),
+        json!({"rank": 3, "target": "jewelFuncList", "group": RADIUS_JEWELS, "records": 1,
+            "examples": [radius]}),
+    ];
+    assert_eq!(todo, want_todo.map(|line| format!("{line}\n")).concat());
+    let want_summary = [
+        format!("  1     2  {group:<34} {grants}"),
+        format!("  2     1  {ENGINE:<34} form:FLAG"),
+        format!("  3     1  {RADIUS_JEWELS:<34} jewelFuncList"),
+        "records 7, answered 3 (42.85%), disagree 1".into(),
+        "origin item           2 / 5      (40.00%)".into(),
+        "origin tree           1 / 2      (50.00%)".into(),
+        format!("group {group:<34}     2 lines,    1 targets"),
+        format!("group {RADIUS_JEWELS:<34}     1 lines,    1 targets"),
+        format!("group {ENGINE:<34}     1 lines,    1 targets"),
+    ];
+    assert_eq!(summary, want_summary.map(|line| line + "\n").concat());
+}
+
+#[test]
+fn render_keeps_five_examples_a_cluster_and_prints_the_first_30_clusters() {
+    let lines = |count: usize| (0..count).map(|n| format!("line {n}")).collect();
+    let clusters = (0..31).map(|n| {
+        let cluster = Cluster {
+            task: ENGINE,
+            lines: lines(if n == 0 { 6 } else { 1 }),
+        };
+        (format!("t{n:02}"), cluster)
+    });
+    let report = Report {
+        clusters: clusters.collect(),
+        ..Report::default()
+    };
+    let (todo, summary) = report.render();
+    let todo: Vec<Value> = (todo.lines().map(serde_json::from_str))
+        .collect::<Result<_, _>>()
+        .unwrap();
+    let ranked: Vec<_> = todo
+        .iter()
+        .map(|line| line["target"].as_str().unwrap())
+        .collect();
+    assert_eq!(ranked.len(), 31);
+    assert_eq!((ranked[0], ranked[1], ranked[30]), ("t00", "t01", "t30"));
+    let examples = json!(["line 0", "line 1", "line 2", "line 3", "line 4"]);
+    assert_eq!(
+        (&todo[0]["examples"], &todo[0]["records"]),
+        (&examples, &json!(6))
+    );
+    assert!(summary.contains(" t29\n") && !summary.contains(" t30\n"));
+    assert!(summary.contains("records 0, answered 0 (0.00%), disagree 0\n"));
 }
