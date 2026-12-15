@@ -1,0 +1,12 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "l3-paste.v1: a pasted item text of the L3 paste corpus (docs/design/crosscheck.md §8.3)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["attribution", "id", "text"],
+  "properties": {
+    "attribution": { "type": "string" },
+    "id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9._-]*$" },
+    "text": { "type": "string", "minLength": 1 }
+  }
+}

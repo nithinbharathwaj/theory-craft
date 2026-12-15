@@ -1,6 +1,6 @@
 //! Typed game data loaded from bytes, and `OracleModSource`.
 //!
-//! Calculates nothing, and does no I/O: a caller reads or fetches the files of a data directory
+//! Calculates no build, and does no I/O: a caller reads or fetches the files of a data directory
 //! such as `data/pob-0ed218c5/` and hands their bytes to [`GameData::load`], on native and WASM
 //! alike. The directory's [`Manifest`] lists each file under a content-addressed name with its
 //! sha256 and record count, and the loader checks the bytes against it (ADR-0002 §2, §5).
@@ -8,10 +8,11 @@
 //! Each file holds canon documents (`docs/design/crosscheck.md` §3), one record per line. Nodes
 //! and classes load into typed values, with every node mod converted to a
 //! [`Modifier`](tc_core::model::Modifier), and the oracle parse table loads into
-//! [`OracleModSource`]. Item bases, unique and rare item texts, item mods, runes, skills, gems,
-//! the skill stat map and the functions the data embeds load as typed values that hold the
-//! identity of each record. The other tables stay canon values until a
-//! consumer needs them typed.
+//! [`OracleModSource`]. The tree's node positions and edges are computed at load, as PoB
+//! computes them when it loads the tree, into [`TreeGeometry`]. Item bases, unique and rare item
+//! texts, item mods, runes, skills, gems, the skill stat map and the functions the data embeds
+//! load as typed values that hold the identity of each record. The other tables stay canon
+//! values until a consumer needs them typed.
 
 #![forbid(unsafe_code)]
 #![deny(clippy::indexing_slicing)]
@@ -20,6 +21,7 @@ mod class;
 mod config;
 mod error;
 mod game_data;
+mod geometry;
 mod item;
 mod manifest;
 mod node;
@@ -32,6 +34,7 @@ pub use class::{Ascendancy, Attributes, Class};
 pub use config::{CONFIG_DEFAULTS_MOD_PATHS, ConfigDefaults, ConfigInput};
 pub use error::{Counted, Error, ManifestProblem, RecordProblem};
 pub use game_data::GameData;
+pub use geometry::{Edge, EdgeShape, NodePosition, OrbitArc, Point, TreeGeometry};
 pub use item::{ItemBase, ItemMod, RareTemplate, Rune, UniqueItem};
 pub use manifest::{
     Counts, FileEntry, FileName, MAX_MANIFEST_BYTES, Manifest, ParserFiles, SCHEMA,
