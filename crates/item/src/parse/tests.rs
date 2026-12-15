@@ -684,3 +684,19 @@ fn finish_picks_the_saved_base_else_the_best_fitting_candidate() {
         |r: &mut Reader<'_, '_>| r.attribute_requirements = [("str".to_owned(), 15.0)].into();
     assert_eq!(&*chosen(life, strength), "p");
 }
+
+#[test]
+fn read_mod_line_searches_an_unchanged_name_for_a_base_once() {
+    let bases = [base("a", "Iron Hat", "")];
+    let catalog = BaseCatalog::new(&bases);
+    let mut r = Reader::new(&catalog, &[]);
+    (r.rarity, r.name) = (Rarity::Magic, "Sturdy Cap".to_owned());
+    let mut budget = RequestBudget::new(BudgetLimits::default().with(Counter::Iterations, 10));
+    for text in ["+1 to Life", "+2 to Life"] {
+        r.read_mod_line(text, false, &mut budget).unwrap();
+    }
+    assert_eq!((r.base, r.lines_read.len()), (None, 2));
+    r.name = "Sturdy Hat".to_owned();
+    let again = r.read_mod_line("+3 to Life", false, &mut budget);
+    assert!(matches!(again, Err(ItemError::Budget(_))));
+}
