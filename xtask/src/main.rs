@@ -16,7 +16,8 @@ const USAGE: &str = "usage: cargo xtask <deps-check | doc-examples | coverage-ch
                      | harness selftest \
                      | crosscheck <regen --level L4 | install --level L4 | manifest | producers \
                        | repro --runs N [--producer <name>…] \
-                       | run --kind l0-numerics|l0-helpers|l0-moddb|l0-luapat [--target native|wasm32]> \
+                       | run --kind l0-numerics|l0-helpers|l0-moddb|l0-luapat [--target native|wasm32] \
+                       | live> \
                      | model-roundtrip [--dir <dump directory>] | data <regen | check> \
                      | trace aggregate [--check] | stages scan [--check] \
                      | headline-keys [--check] | parser-sections [--check] \
@@ -43,6 +44,7 @@ fn main() -> Result<()> {
         ["crosscheck", "producers"] => crosscheck::check_producers(&root),
         ["crosscheck", "repro", rest @ ..] => crosscheck::repro::run(&root, rest),
         ["crosscheck", "run", rest @ ..] => crosscheck::run::command(&root, rest),
+        ["crosscheck", "live", rest @ ..] => crosscheck::live::run(&root, rest),
         ["model-roundtrip", rest @ ..] => model_roundtrip::run(&root, rest),
         ["data", "check"] => data::check(&root),
         ["trace", "aggregate", "--check"] => trace_aggregate::run(&root, &["--check"]),
