@@ -1,12 +1,12 @@
 //! The "Buffs/debuffs" section of `specialModList`
 //! (design note 0007 §7.4, M2-20).
 
-// Behaviour reference: Modules/ModParser.lua specialModList (lines 4352, 4355, 4388, 4503, 4680) @
-// 868135ae
+// Behaviour reference: Modules/ModParser.lua specialModList (lines 4352, 4355, 4388, 4503, 4680,
+// 4681) @ 868135ae
 
 use super::Binding;
 use super::combinators::Source::Cap;
-use super::combinators::{Mods, num, stat, stat_upper, while_};
+use super::combinators::{Mods, num, skill_type, stat, stat_upper, while_};
 
 pub(super) const BINDINGS: &[Binding] = &[
     Binding::special(
@@ -36,5 +36,10 @@ pub(super) const BINDINGS: &[Binding] = &[
             .base(num())
             .tag(while_("Cursed"))
             .inside("EnemyModifier")]),
+    ),
+    Binding::special(
+        "^buffs on you expire (%d+)%% slower$",
+        "cff34cf1c6766e8e",
+        &Mods([stat("Duration").inc(num()).tag(skill_type("Buff"))]),
     ),
 ];

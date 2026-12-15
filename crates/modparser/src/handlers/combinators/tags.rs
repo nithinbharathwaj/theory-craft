@@ -7,7 +7,7 @@
 use tc_core::calc::pob_math::lua::{Scalar, tonumber};
 use tc_core::canon::CanonValue;
 use tc_core::model::Tag;
-use tc_data::{Fragment, TagSpec};
+use tc_data::{Fragment, ParserTables, TagSpec};
 
 use super::super::{Arg, Args, FragmentHandler, HandlerCx, HandlerError};
 use crate::tag::lua_tag;
@@ -47,11 +47,19 @@ pub(crate) enum Field {
     ToNumber(Source),
     /// `prefix .. firstToUpper(x) .. suffix`.
     Upper(&'static str, Source, &'static str),
+    /// `SkillType.name`; a name the table lacks leaves the field out.
+    SkillType(&'static str),
+    /// `SkillType[firstToUpper(x)]`; a name the table lacks leaves the field out.
+    SkillTypeUpper(Source),
 }
 
 impl Field {
-    /// The field's value, `None` for `nil`.
-    pub(super) fn value(self, args: &Args<'_>) -> Result<Option<CanonValue>, HandlerError> {
+    /// The field's value, `None` for `nil`; `tables` holds the globals it reads.
+    pub(super) fn value(
+        self,
+        args: &Args<'_>,
+        tables: &ParserTables,
+    ) -> Result<Option<CanonValue>, HandlerError> {
         Ok(Some(match self {
             Self::Str(text) => CanonValue::Str(text.into()),
             Self::Strs(texts) => CanonValue::Array(
@@ -96,8 +104,30 @@ impl Field {
                 }
                 CanonValue::Str(format!("{prefix}{text}{suffix}"))
             }
+            Self::SkillType(name) => return skill_type(name, tables),
+            Self::SkillTypeUpper(source) => {
+                let Some(CanonValue::Str(name)) =
+                    Self::Upper("", source, "").value(args, tables)?
+                else {
+                    return Err(HandlerError::Lua);
+                };
+                return skill_type(&name, tables);
+            }
         }))
     }
+}
+
+/// `SkillType[name]`: `None` for `nil`. Indexing the global raises when the dump lacks it.
+pub(super) fn skill_type(
+    name: &str,
+    tables: &ParserTables,
+) -> Result<Option<CanonValue>, HandlerError> {
+    let skill_types = tables.enums.get("SkillType").ok_or(HandlerError::Lua)?;
+    let Some(&value) = skill_types.get(name) else {
+        return Ok(None);
+    };
+    let value = u32::try_from(value).map_err(|_| HandlerError::Unrepresentable)?;
+    Ok(Some(CanonValue::Number(f64::from(value))))
 }
 
 fn utf8(text: &[u8]) -> Result<&str, HandlerError> {
@@ -107,10 +137,14 @@ fn utf8(text: &[u8]) -> Result<&str, HandlerError> {
 /// The fields of one tag table, in source order.
 pub(crate) type TagTable = &'static [(&'static str, Field)];
 
-pub(super) fn tag(table: TagTable, args: &Args<'_>) -> Result<Tag, HandlerError> {
+pub(super) fn tag(
+    table: TagTable,
+    args: &Args<'_>,
+    tables: &ParserTables,
+) -> Result<Tag, HandlerError> {
     let mut fields = Vec::with_capacity(table.len());
     for &(key, field) in table {
-        if let Some(value) = field.value(args)? {
+        if let Some(value) = field.value(args, tables)? {
             fields.push((key, value));
         }
     }
@@ -130,13 +164,13 @@ impl FragmentHandler for Tags {
     fn apply(
         &self,
         args: &Args<'_>,
-        _: &mut HandlerCx<'_>,
+        cx: &mut HandlerCx<'_>,
     ) -> Result<Option<Fragment>, HandlerError> {
         let tags = match self {
-            Self::One(table) => TagSpec::One(tag(table, args)?),
+            Self::One(table) => TagSpec::One(tag(table, args, cx.tables)?),
             Self::List(tables) => TagSpec::List(
                 (tables.iter())
-                    .map(|table| tag(table, args))
+                    .map(|table| tag(table, args, cx.tables))
                     .collect::<Result<_, _>>()?,
             ),
         };
@@ -152,7 +186,9 @@ mod tests {
     use tc_core::RequestBudget;
     use tc_data::ParserTables;
 
-    use super::Field::{Arg as Param, Bool, Num, Str, Strs, Times, ToNumber, Upper};
+    use super::Field::{
+        Arg as Param, Bool, Num, SkillType, SkillTypeUpper, Str, Strs, Times, ToNumber, Upper,
+    };
     use super::Source::{Cap, First};
     use super::*;
     use crate::scan::Captured;
@@ -162,7 +198,7 @@ mod tests {
     }
 
     fn value(field: Field, first: Arg<'static>) -> Result<Option<CanonValue>, HandlerError> {
-        field.value(&args(first, &[]))
+        field.value(&args(first, &[]), &ParserTables::default())
     }
 
     fn text(text: &str) -> Option<CanonValue> {
@@ -214,6 +250,27 @@ mod tests {
             value(Bool(true), Arg::Nil).unwrap(),
             Some(CanonValue::Bool(true))
         );
+    }
+
+    #[test]
+    fn skill_type_reads_the_dumped_global_and_leaves_out_a_name_it_lacks() {
+        let mut tables = ParserTables::default();
+        let skill_types = [("Meta".into(), 31)].into_iter().collect();
+        tables.enums.insert("SkillType".into(), skill_types);
+        let value = |field: Field, first| field.value(&args(first, &[]), &tables);
+        let meta = Some(CanonValue::Number(31.0));
+        assert_eq!(value(SkillType("Meta"), Arg::Nil).unwrap(), meta);
+        assert_eq!(value(SkillType("Totem"), Arg::Nil).unwrap(), None);
+        assert_eq!(
+            value(SkillTypeUpper(First), Arg::Text(b"meta")).unwrap(),
+            meta
+        );
+        assert_eq!(
+            value(SkillTypeUpper(First), Arg::Text(b"mETA")).unwrap(),
+            None
+        );
+        let undumped = SkillType("Meta").value(&args(Arg::Nil, &[]), &ParserTables::default());
+        assert!(matches!(undumped, Err(HandlerError::Lua)));
     }
 
     #[test]

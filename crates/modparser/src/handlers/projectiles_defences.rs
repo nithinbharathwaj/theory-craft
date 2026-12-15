@@ -1,15 +1,15 @@
 //! The "Projectiles" to "Defences" sections of `specialModList`
 //! (design note 0007 §7.4, M2-22).
 
-// Behaviour reference: Modules/ModParser.lua specialModList (lines 4950, 5021, 5023, 5024, 5039,
-// 5098, 5100, 5118, 5163, 5369, 5372, 5395, 5456, 5473, 5474) @ 868135ae
+// Behaviour reference: Modules/ModParser.lua specialModList (lines 4950, 4955, 4958, 5021, 5023,
+// 5024, 5039, 5098, 5100, 5118, 5163, 5369, 5372, 5395, 5456, 5473, 5474) @ 868135ae
 
 use tc_core::model::ModFlags;
 
 use super::Binding;
 use super::combinators::Field::{Arg, Str};
 use super::combinators::Source::{Cap, First};
-use super::combinators::{Mods, flag, lit, num, stat, stat_upper, table, while_};
+use super::combinators::{Mods, flag, lit, num, skill_type, stat, stat_upper, table, while_};
 
 pub(super) const BINDINGS: &[Binding] = &[
     Binding::special(
@@ -135,5 +135,20 @@ pub(super) const BINDINGS: &[Binding] = &[
             flag("StunThresholdBasedOnEnergyShieldInsteadOfLife"),
             stat("StunThresholdEnergyShieldPercent").base(num()),
         ]),
+    ),
+    Binding::special(
+        "^loads? (%d+) additional bolts?$",
+        "cd714600294f9c7e",
+        &Mods([stat("CrossbowBoltCount")
+            .base(num())
+            .flags(ModFlags::CROSSBOW)
+            .tag(skill_type("CrossbowSkill"))]),
+    ),
+    Binding::special(
+        "^grenades have (%d+)%% chance to activate a second time$",
+        "150686cf18fcf37a",
+        &Mods([stat("GrenadeActivateTwice")
+            .base(num())
+            .tag(skill_type("Grenade"))]),
     ),
 ];

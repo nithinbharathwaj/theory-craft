@@ -10,6 +10,7 @@ use tc_core::ParseResult;
 use tc_core::calc::pob_math::lua::{Scalar, tonumber};
 use tc_core::canon::CanonValue;
 use tc_core::model::{KeywordFlags, LuaTable, ModFlags, ModKind, ModName, ModValue, Modifier, Tag};
+use tc_data::ParserTables;
 
 use super::{Arg, Args, HandlerCx, HandlerError, SpecialHandler};
 use crate::pipeline::mod_bytes;
@@ -39,6 +40,14 @@ pub(crate) struct Num {
 pub(crate) const fn num() -> Num {
     Num {
         source: NumSource::Arg(Source::First),
+        negate: false,
+    }
+}
+
+/// The function's `n`-th capture.
+pub(crate) const fn cap(n: usize) -> Num {
+    Num {
+        source: NumSource::Arg(Source::Cap(n)),
         negate: false,
     }
 }
@@ -96,6 +105,8 @@ pub(crate) enum TagLit {
     Condition(&'static str),
     /// `{ type = "Global" }`.
     Global,
+    /// `{ type = "SkillType", skillType = SkillType.name }`.
+    SkillType(&'static str),
     /// Any table, its fields read from the arguments as [`Tags`] reads them.
     Table(TagTable),
 }
@@ -110,13 +121,18 @@ pub(crate) const fn global() -> TagLit {
     TagLit::Global
 }
 
+/// `{ type = "SkillType", skillType = SkillType.name }`.
+pub(crate) const fn skill_type(name: &'static str) -> TagLit {
+    TagLit::SkillType(name)
+}
+
 /// The table `fields`.
 pub(crate) const fn table(fields: TagTable) -> TagLit {
     TagLit::Table(fields)
 }
 
 impl TagLit {
-    fn tag(self, args: &Args<'_>) -> Result<Tag, HandlerError> {
+    fn tag(self, args: &Args<'_>, tables: &ParserTables) -> Result<Tag, HandlerError> {
         let kind = |kind: &str| ("type", CanonValue::Str(kind.into()));
         match self {
             Self::Condition(var) => {
@@ -124,7 +140,13 @@ impl TagLit {
                     .ok_or(HandlerError::Unrepresentable)
             }
             Self::Global => lua_tag([kind("Global")]).ok_or(HandlerError::Unrepresentable),
-            Self::Table(fields) => tags::tag(fields, args),
+            Self::SkillType(name) => {
+                let skill_type = tags::skill_type(name, tables)?;
+                let fields = [kind("SkillType")].into_iter();
+                lua_tag(fields.chain(skill_type.map(|value| ("skillType", value))))
+                    .ok_or(HandlerError::Unrepresentable)
+            }
+            Self::Table(fields) => tags::tag(fields, args, tables),
         }
     }
 }
@@ -234,14 +256,14 @@ impl Stat {
 
     fn build(self, args: &Args<'_>, cx: &mut HandlerCx<'_>) -> Result<Modifier, HandlerError> {
         let tags = match self.tag {
-            Some(tag) => Box::from([tag.tag(args)?]),
+            Some(tag) => Box::from([tag.tag(args, cx.tables)?]),
             None => Box::default(),
         };
         let name = match self.name {
             Name::Fixed(name) => ModName::from_pob(name),
             Name::Upper(prefix, source, suffix) => {
                 let Some(CanonValue::Str(name)) =
-                    Field::Upper(prefix, source, suffix).value(args)?
+                    Field::Upper(prefix, source, suffix).value(args, cx.tables)?
                 else {
                     return Err(HandlerError::Lua);
                 };

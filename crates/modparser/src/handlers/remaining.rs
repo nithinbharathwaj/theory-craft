@@ -2,11 +2,13 @@
 //! defined after the table (design note 0007 §7.4, M2-23).
 
 // Behaviour reference: Modules/ModParser.lua specialModList (lines 5613, 5616, 5619, 5622, 5627,
-// 5653, 5663, 5727, 5770, 5782, 5786, 5947, 5948, 5970, 5974, 6234, 6238, 6239) @ 868135ae
+// 5653, 5663, 5727, 5770, 5782, 5786, 5819, 5947, 5948, 5970, 5974, 5978, 6234, 6235, 6236, 6237,
+// 6238, 6239) @ 868135ae
 
 use super::Binding;
-use super::combinators::Field::Str;
-use super::combinators::{Mods, lit, num, stat, table, while_};
+use super::combinators::Field::{SkillTypeUpper, Str};
+use super::combinators::Source::Cap;
+use super::combinators::{Mods, cap, lit, num, skill_type, stat, table, while_};
 
 pub(super) const BINDINGS: &[Binding] = &[
     Binding::special(
@@ -103,5 +105,41 @@ pub(super) const BINDINGS: &[Binding] = &[
         "^triple attribute requirements of martial weapons$",
         "804d0dd0972a95d5",
         &Mods([stat("GlobalWeaponAttributeRequirements").more(lit(200.0))]),
+    ),
+    Binding::special(
+        "^(%d+)%% increased reservation efficiency of skills which create undead minions$",
+        "a856ef321c542f3b",
+        &Mods([stat("ReservationEfficiency")
+            .inc(num())
+            .tag(skill_type("CreatesUndeadMinion"))]),
+    ),
+    Binding::special(
+        "^base critical hit chance for spells is (%d+)%%$",
+        "fda06f3abc1c2551",
+        &Mods([stat("CritChanceBase")
+            .override_(num())
+            .tag(skill_type("Spell"))]),
+    ),
+    Binding::special(
+        "^(%d+)%% reduced movement speed penalty from using (%D+) skills while moving$",
+        "305bf3a7239fb24f",
+        &Mods([stat("MovementSpeedPenalty").inc(cap(1).neg()).tag(table(&[
+            ("type", Str("SkillType")),
+            ("skillType", SkillTypeUpper(Cap(2))),
+        ]))]),
+    ),
+    Binding::special(
+        "^(%d+)%% reduced movement speed penalty while actively blocking$",
+        "227f9894312acecd",
+        &Mods([stat("MovementSpeedPenalty")
+            .inc(num().neg())
+            .tag(skill_type("ActiveBlock"))]),
+    ),
+    Binding::special(
+        "^(%d+)%% reduced movement speed penalty while blocking$",
+        "80176bfe894c4847",
+        &Mods([stat("MovementSpeedPenalty")
+            .inc(num().neg())
+            .tag(skill_type("ActiveBlock"))]),
     ),
 ];
