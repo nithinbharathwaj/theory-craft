@@ -4,7 +4,6 @@ use std::collections::BTreeMap;
 
 use tc_core::canon::{CanonKey, CanonValue};
 use tc_core::model::Modifier;
-use tc_core::{Error as CoreError, ModProblem};
 
 use crate::error::{Counted, Error, RecordProblem};
 use crate::game_data::{in_record, records, single_record};
@@ -64,19 +63,6 @@ pub enum Entry<V> {
     Static(V),
     /// A function PoB calls with the pattern's captures.
     Function(HandlerRef),
-    /// A value the model cannot hold, for which the parser gives no answer.
-    Unrepresentable {
-        /// Why the model cannot hold it.
-        reason: Unrepresentable,
-    },
-}
-
-/// Why an entry's value is [`Entry::Unrepresentable`].
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[non_exhaustive]
-pub enum Unrepresentable {
-    /// A mod whose tags are not numbered `1..n`, as `mod(name, type, value, nil, tag)` builds.
-    GappedTags,
 }
 
 /// A function of the parser tables, as the functions file records it.
@@ -354,8 +340,7 @@ impl ParserTables {
     }
 }
 
-/// A special entry: a function, a list of mods, or a list the model cannot hold because a mod
-/// in it has gapped tags; every other mod in that list must still decode.
+/// A special entry: a function or a list of mods.
 fn special(
     value: &At<'_>,
     handler: impl Fn(&At<'_>) -> Result<HandlerRef, Problem>,
@@ -363,28 +348,8 @@ fn special(
     if let CanonValue::Function { .. } = value.value() {
         return handler(value).map(Entry::Function);
     }
-    let (mut mods, mut gapped) = (Vec::new(), false);
-    for item in value.items()? {
-        match item.modifier() {
-            Ok(modifier) => mods.push(modifier),
-            Err(Problem {
-                problem:
-                    RecordProblem::Mod(CoreError::InvalidMod {
-                        problem: ModProblem::GappedTags,
-                        ..
-                    }),
-                ..
-            }) => gapped = true,
-            Err(problem) => return Err(problem),
-        }
-    }
-    Ok(if gapped {
-        Entry::Unrepresentable {
-            reason: Unrepresentable::GappedTags,
-        }
-    } else {
-        Entry::Static(mods.into_boxed_slice())
-    })
+    let mods: Result<Box<[Modifier]>, Problem> = value.items()?.iter().map(At::modifier).collect();
+    mods.map(Entry::Static)
 }
 
 /// A table of strings by string key.
@@ -538,16 +503,15 @@ mod tests {
             tables.specials.get("^a$"),
             Some(&Entry::Static(Box::default()))
         );
-        assert_eq!(
-            tables.specials.get("^tornado$"),
-            Some(&Entry::Unrepresentable {
-                reason: Unrepresentable::GappedTags
-            })
-        );
-        assert_eq!(
-            tables.specials.get("^twice gapped$"),
-            tables.specials.get("^tornado$")
-        );
+        let gapped = |pattern| match tables.specials.get(pattern) {
+            Some(Entry::Static(mods)) => mods
+                .iter()
+                .map(|modifier| modifier.slots().map(|slot| slot.is_some()).collect())
+                .collect::<Vec<Vec<bool>>>(),
+            other => panic!("{pattern}: {other:?}"),
+        };
+        assert_eq!(gapped("^tornado$"), [[false, true]]);
+        assert_eq!(gapped("^twice gapped$"), [[false, true], [false, true]]);
         assert_eq!(
             tables.specials.get("^x$"),
             Some(&Entry::Function(handler()))
