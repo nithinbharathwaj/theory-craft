@@ -872,6 +872,8 @@ mod tests {
         assert!(!is_zero_value("Adds 0 to 5 Fire Damage"));
         assert!(!is_zero_value("+10 to Strength"));
         assert!(is_zero_value("Gain 0% Life"));
+        assert!(!is_zero_value("Gain 0% to 5% Life"));
+        assert!(is_zero_value("Gain 0% to x Life"));
     }
 
     #[test]
@@ -905,5 +907,117 @@ mod tests {
         let few = "1 ".repeat(2);
         let got = rolls.apply(&few, 1.0, PLAIN, &mut RequestBudget::new(limits));
         assert_eq!(got.unwrap(), few);
+    }
+
+    #[test]
+    fn high_precision_from_table_leaves_out_entries_of_another_shape() {
+        let empty = HighPrecision::from_table(&CanonValue::Number(1.0));
+        assert!(empty.digits.is_empty());
+        assert_eq!(empty.default_digits.to_bits(), 0.0_f64.to_bits());
+        let table = tc_core::canon::decode(
+            br#"{"defaultHighPrecision":"x","highPrecisionMods":{"Aaa":3,"Bar":{"NOPE":2,"BASE":"x","INC":1}}}"#,
+        )
+        .unwrap();
+        let got = HighPrecision::from_table(&table);
+        let want = BTreeMap::from([("Bar".to_owned(), vec![(ModKind::Inc, 1.0)])]);
+        assert_eq!((got.digits, got.default_digits), (want, 0.0));
+    }
+
+    #[test]
+    fn display_of_each_format_sets_its_divisor_places_and_if_required() {
+        #[rustfmt::skip]
+        let cases = [
+            ("divide_by_two_0dp", 2.0, Some(0), true), ("divide_by_three", 3.0, None, false),
+            ("divide_by_four", 4.0, None, false), ("divide_by_five", 5.0, None, false),
+            ("divide_by_six", 6.0, None, false), ("divide_by_ten_0dp", 10.0, Some(0), false),
+            ("divide_by_twenty_then_double_0dp", 10.0, Some(0), false),
+            ("divide_by_ten_1dp", 10.0, Some(1), false), ("locations_to_metres", 10.0, Some(1), false),
+            ("divide_by_ten_1dp_if_required", 10.0, Some(1), true),
+            ("divide_by_twelve", 12.0, None, false), ("divide_by_fifteen_0dp", 15.0, Some(0), false),
+            ("divide_by_twenty", 20.0, None, false), ("divide_by_one_hundred", 100.0, None, false),
+            ("divide_by_one_hundred_and_negate", 100.0, None, false),
+            ("divide_by_one_hundred_0dp", 100.0, Some(0), false),
+            ("divide_by_one_hundred_1dp", 100.0, Some(1), false),
+            ("divide_by_one_hundred_2dp", 100.0, Some(2), false),
+            ("divide_by_one_hundred_2dp_if_required", 100.0, Some(2), true),
+            ("divide_by_one_thousand", 1000.0, None, false),
+            ("milliseconds_to_seconds", 1000.0, None, false),
+            ("milliseconds_to_seconds_halved", 1000.0, None, false),
+            ("divide_by_ten_thousand_1dp", 10000.0, Some(1), false),
+            ("per_minute_to_per_second", 60.0, None, false),
+            ("per_minute_to_per_second_0dp", 60.0, Some(0), false),
+            ("per_minute_to_per_second_1dp", 60.0, Some(1), false),
+            ("per_minute_to_per_second_2dp", 60.0, Some(2), false),
+            ("per_minute_to_per_second_2dp_if_required", 60.0, Some(2), true),
+            ("milliseconds_to_seconds_0dp", 1000.0, Some(0), false),
+            ("milliseconds_to_seconds_1dp", 1000.0, Some(1), false),
+            ("milliseconds_to_seconds_2dp", 1000.0, Some(2), false),
+            ("milliseconds_to_seconds_2dp_if_required", 1000.0, Some(2), true),
+            ("deciseconds_to_seconds", 10.0, None, false),
+        ];
+        for (format, precision, places, if_required) in cases {
+            let want = Display {
+                precision: Some(precision),
+                places,
+                if_required,
+            };
+            assert_eq!(Display::of(&[format.into()]), want, "{format}");
+        }
+        let formats = [
+            "divide_by_ten_1dp_if_required",
+            "divide_by_three",
+            "unknown",
+        ]
+        .map(Box::from);
+        let want = Display {
+            precision: Some(3.0),
+            places: Some(1),
+            if_required: true,
+        };
+        assert_eq!(Display::of(&formats), want);
+    }
+
+    #[test]
+    fn format_value_scales_then_shows_places_or_up_to_two_digits() {
+        let scaled = Scalars {
+            value: 1.5,
+            base: Some(2.0),
+        };
+        assert_eq!(format_value(10.0, Some(scaled), Display::default()), "30");
+        let places = |if_required| Display {
+            precision: Some(10.0),
+            places: Some(2),
+            if_required,
+        };
+        assert_eq!(format_value(1.5, None, places(true)), "1.5");
+        assert_eq!(format_value(1.5, None, places(false)), "1.50");
+        let precise = |precision| Display {
+            precision: Some(precision),
+            ..Display::default()
+        };
+        assert_eq!(format_value(1.2367, None, precise(1000.0)), "1.24");
+        assert_eq!(format_value(1.26, None, precise(10.0)), "1.3");
+    }
+
+    #[test]
+    fn value_scalars_scale_the_first_numbers_as_lua_matches_them() {
+        assert!(has_loose_number("5 to x") && has_loose_number("1.5% more"));
+        assert!(!has_loose_number("x5") && !has_loose_number("5%"));
+        let scaled = Scalars {
+            value: 1.5,
+            base: Some(2.0),
+        };
+        assert_eq!(
+            apply_value_scalar("10 to x", scaled, 1, Some(1.0)),
+            "30 to x"
+        );
+        assert_eq!(apply_value_scalar("x 3 y", scaled, 1, None), "x 9 y");
+        let plain = Scalars {
+            value: 1.5,
+            base: None,
+        };
+        assert_eq!(apply_value_scalar("x 25", plain, 1, None), "x 35");
+        assert_eq!(apply_value_scalar("x 5 6 7", plain, 1, None), "x 7 6 7");
+        assert_eq!(apply_value_scalar("x 5", plain, 1, None), "x 5");
     }
 }
