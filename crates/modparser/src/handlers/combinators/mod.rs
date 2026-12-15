@@ -9,7 +9,10 @@ mod tags;
 use tc_core::ParseResult;
 use tc_core::calc::pob_math::lua::{Scalar, tonumber};
 use tc_core::canon::CanonValue;
-use tc_core::model::{KeywordFlags, LuaTable, ModFlags, ModKind, ModName, ModValue, Modifier, Tag};
+use tc_core::model::{
+    KeywordFlags, LuaTable, ModFlags, ModKind, ModName, ModValue, Modifier, Source as ModSource,
+    Tag,
+};
 use tc_data::ParserTables;
 
 use super::{Arg, Args, HandlerCx, HandlerError, SpecialHandler};
@@ -240,6 +243,7 @@ impl StatName {
             keyword_flags: KeywordFlags::empty(),
             tags: &[],
             wrapper_tags: &[],
+            source: None,
         }
     }
 
@@ -310,6 +314,8 @@ pub(crate) struct Stat {
     tags: &'static [TagLit],
     /// The tags of the wrapper.
     wrapper_tags: &'static [TagLit],
+    /// The source string PoB's `mod` takes before the flags.
+    source: Option<&'static str>,
 }
 
 impl Stat {
@@ -330,6 +336,14 @@ impl Stat {
     pub(crate) const fn inside(self, wrapper: &'static str) -> Self {
         Self {
             inside: Some(wrapper),
+            ..self
+        }
+    }
+
+    /// With the source string `source`: `mod(name, type, value, source, …)`.
+    pub(crate) const fn source(self, source: &'static str) -> Self {
+        Self {
+            source: Some(source),
             ..self
         }
     }
@@ -381,7 +395,7 @@ impl Stat {
             value: self.value.value(args, cx.tables)?,
             flags: self.flags,
             keyword_flags: self.keyword_flags,
-            source: None,
+            source: self.source.map(ModSource::new),
             tags,
         };
         let Some(wrapper) = self.inside else {
@@ -744,6 +758,30 @@ mod tests {
         let number = Mods([stat_field(Field::Num(1.0)).flag()]);
         let got = number.apply(&Args::special(&captures), &mut cx);
         assert!(matches!(got, Err(HandlerError::Unrepresentable)));
+    }
+
+    #[test]
+    fn source_sets_the_mod_source_and_leaves_its_wrapper_without() {
+        let handler = Mods([
+            stat("ArmourDefense").max(num()).source("Armour Mastery"),
+            stat("Life")
+                .base(num())
+                .source("Mastery")
+                .inside("MinionModifier"),
+            stat("Mana").base(num()),
+        ]);
+        let mods = apply(&handler, "5", &mut RequestBudget::default())
+            .unwrap()
+            .mods
+            .unwrap();
+        assert_eq!(mods[0].source, Some(ModSource::new("Armour Mastery")));
+        assert_eq!(mods[1].source, None);
+        let ModValue::Table(wrapped) = &mods[1].value else {
+            panic!("MinionModifier holds a table");
+        };
+        let inner = wrapped.nested_mod().unwrap();
+        assert_eq!(inner.source, Some(ModSource::new("Mastery")));
+        assert_eq!(mods[2].source, None);
     }
 
     #[test]
