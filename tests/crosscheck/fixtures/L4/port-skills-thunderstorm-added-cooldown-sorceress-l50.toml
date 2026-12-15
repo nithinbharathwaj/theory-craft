@@ -1,0 +1,19 @@
+# Port: Thunderstorm with Hourglass, which adds a cooldown, and Overabundance I, which raises
+# its limit by one; the cooldown is 10 seconds. Control: empty-sorceress-l50.
+schema = "fixture-l4.v1"
+id = "port-skills-thunderstorm-added-cooldown-sorceress-l50"
+description = "Level 50 Sorceress with Thunderstorm, Hourglass and Overabundance I"
+mechanics = ["offence.skill_data"]
+attribution = "Path of Building Community (PoE2), MIT licence: spec/System/TestSkills_spec.lua, \"Test Added Cooldown interaction with +1 Limit\", at 868135ae"
+items = []
+character = { class = "Sorceress", ascendancy = "", level = 50 }
+tree = { nodes = [] }
+config = { custom_mods = "", input = {} }
+
+[[skills]]
+paste = """
+Thunderstorm 20/0  1
+Hourglass 1/0  1
+Overabundance I 1/0  1
+"""
+main = true
