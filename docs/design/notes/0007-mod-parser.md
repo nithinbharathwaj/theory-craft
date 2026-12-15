@@ -202,7 +202,10 @@ src/fallback.rs   #[cfg(feature = "oracle-fallback")] OracleFallback
 ```
 
 `Rules::compile(&ParserTables) -> Result<(Rules, BindingReport), Error>` runs once at load: it
-analyses every pattern, builds the prefilters and binds every function entry (§7.3).
+analyses every pattern, builds the prefilters and binds every function entry (§7.3). Until the
+driver branch makes it public, `Rules` is crate-private in `lib.rs`: one `CompiledTable` per table
+`parseMod` scans, each compiled plain or as patterns exactly as PoB's `scan` call reads it, plus
+the truthy keys of `unsupportedModList`.
 `RustModParser<'a> { rules: &'a Rules, game: &'a GameData, cache: Option<&'a ParseCache> }` is a
 borrowed view that roots build per request; `Rules` and the cache are owned by the root.
 
@@ -239,14 +242,18 @@ order) and keep the best by (start ascending, end descending, pattern length des
 rule:** on a full tie the lowest pattern bytes win, and the hit reports `tied`. Crosscheck §8.4
 (as amended by this note) scores every such line against the results computed from its full
 candidate set. Captures (at most 5, text or position) are copied out before `LineBuf` splices the
-match out of both copies; lowering is per byte, so offsets agree. Work is on bytes: a capture or
+match out of both copies; lowering is per byte, so offsets agree. A position capture holds the
+number Lua gives, the 1-based position (the matcher's 0-based offset plus one), so a hit's
+captures are exactly PoB's `bestCaps`. `select` gives the hit and the span it covers without
+cutting (the special-mod step needs "the match covers the whole line"); `scan` is `select` and
+the cut. Work is on bytes: a capture or
 result that is not UTF-8 is unrepresentable (§4.6), never a panic.
 
 ### 4.4 Pipeline, assembly and purity
 
 `parse_mod(line, order)` follows §1 step by step on one `LineBuf`. Each step is a small function,
-and the early returns are an enum `Early { NoList(extra) | Empty(extra) | Mods(..) }`, each
-carrying the raw remaining line, so every PoB return point is explicit and a whitespace-only
+and the early returns are an enum `Stop { Early(ParseResult) | Unanswered | Failed(Error) }`, every
+`Early` carrying the raw remaining line as its `extra`, so every PoB return point is explicit and a whitespace-only
 `extra` still triggers the retry. Only the final return trims to `None` by C `isspace`. Assembly
 merges fragments in index order exactly as §1.7 and reproduces PoB's truthiness: `modSuffix or
 misc.modSuffix or ""` lets an empty `modSuffix` (the `DEGEN` form) hide `misc.modSuffix`, and
@@ -473,8 +480,9 @@ budget: no panic, bounded work.
 | 6 | `m2-07b-luapat-analyse` | M2-01 | `analyse` on the shared item parser, its unit and property tests |
 | 7 | `m2-07c-scan` | 6 | `LineBuf`, `CompiledTable`, `aho-corasick`, `scan`, reference-scan property |
 | 8 | `m2-07d-pipeline` | 4, 5, 7 | `pipeline`: steps 1-5, early returns, `forms` skeleton, hand tables |
-| 9 | `m2-07e-assemble` | 8 | `assemble`: merge, idioms, generation, wrappers, purity |
-| 10 | `m2-07f-driver` | 9 | `driver`, `RustModParser`, `Rules::compile` (all functions unbound), answers, deps rule |
+| 8b | `m2-07d2-retry` | 8 | the order-1/order-2 retry (`driver::parse_line`), the committed oracle-equivalence test |
+| 9 | `m2-07e-assemble` | 8b | `assemble`: merge, idioms, generation, wrappers, purity |
+| 10 | `m2-07f-driver` | 9 | budget stage, `RustModParser`, `Rules::compile` (all functions unbound), answers, deps rule |
 | 11 | `m2-07g-budget` | 10 | native budget tests, fuzz target, per-file coverage floors |
 | 12 | `m2-07h-cache` | 10 | `ParseCache`, cost replay, equivalence property |
 | 13 | `m2-07i-roots` | 10 | root wiring, `oracle-fallback`, `OracleFallback`, feature CI step, `parser_` fetch filter, self-test |

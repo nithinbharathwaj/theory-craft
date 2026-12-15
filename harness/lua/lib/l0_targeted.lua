@@ -454,6 +454,127 @@ local function global_limits()
 	})
 end
 
+-- The skill, gear and minion tags (M2) -------------------------------------------------------------
+
+local function skills()
+	local names = require("lib.l0_tags").SKILL_NAMES
+	local function life(source, ...)
+		return New("player.base", M("Life", "BASE", 1, { source = source }, ...))
+	end
+	local function tab(cfg)
+		return Q("player.base", "Tabulate", { "Life" }, { cfg = cfg })
+	end
+	-- A nil cfg drops SkillPart and SlotName tags, neg or not; a table without the field may keep them.
+	case("skill", {
+		life("Tree:1", Tag("SkillPart", { skillPart = 1, neg = true })),
+		life("Tree:2", Tag("SlotName", { slotName = "Ring 1", neg = true })),
+		life("Tree:3", Tag("SkillType", { skillType = 1, neg = true })),
+		life("Tree:4", Tag("SkillId", { skillId = "Fireball" })),
+		life("Tree:5", Tag("KeywordFlagAnd", { keywordFlags = 0 })),
+		life("Tree:6", Tag("ModFlagOr", { modFlags = 0 })),
+		tab(nil),
+		tab({ flags = 0 }),
+		tab({ keywordFlags = 0, skillPart = 1, slotName = "Ring 1" }),
+		tab({ skillGrantedEffect = { id = "Fireball" }, skillTypes = { [1] = true } }),
+	})
+	-- Transfigured names match by game id: the first two vocabulary names share one.
+	case("skill", {
+		life("Tree:1", Tag("SkillName", { skillName = names[2], includeTransfigured = true })),
+		life("Tree:2", Tag("SkillName", { skillNameList = { "Unknown Skill", names[3] }, includeTransfigured = true })),
+		life("Tree:3", Tag("SkillName", { skillName = names[1]:upper(), summonSkill = true, includeTransfigured = true })),
+		life("Tree:4", Tag("SkillName", { skillName = names[1]:sub(2, 4), partialMatch = true })),
+		life("Tree:5", Tag("SkillName", { skillName = "", partialMatch = true })),
+		tab(nil),
+		tab({ skillName = names[1] }),
+		tab({ skillName = names[3]:upper(), summonSkillName = names[2] }),
+		tab({ skillName = "Unknown Skill" }),
+	})
+	-- Gem tags and base flags: the gem's first stat set before the cfg's flags.
+	case("skill", {
+		life("Tree:1", Tag("GemTag", { gemTag = "FIRE" })),
+		life("Tree:2", Tag("BaseFlag", { baseFlag = "spell" })),
+		life("Tree:3", Tag("BaseFlag", { baseFlag = "attack", neg = true })),
+		tab({ skillGem = { name = "Fireball", tags = { fire = true } }, baseFlags = { spell = true } }),
+		tab({ skillGem = { name = "Fireball", tags = {}, grantedEffect = { statSets = { { baseFlags = { attack = true } } } } }, baseFlags = { spell = true } }),
+	})
+	-- Distance ramps at, between and past their points, and Limit with a global limit.
+	case("skill", {
+		Mult("player.base", "Rage", 7),
+		life("Tree:1", Tag("DistanceRamp", { ramp = { { 10, 1 }, { 30, 0.5 }, { 20, 2 } } })),
+		life("Tree:2", Tag("Limit", { limitVar = "Rage", globalLimit = 5, globalLimitKey = "Cap" })),
+		New("player.base", M("Life", "BASE", 9, { source = "Tree:3" }, Tag("Limit", { limit = 4, globalLimit = 5, globalLimitKey = "Cap" }))),
+		New("player.base", M("Life", "BASE", -9, { source = "Tree:4" }, Tag("Limit", { limit = 4, neg = true }))),
+		tab({ skillDist = 10 }),
+		tab({ skillDist = 15 }),
+		tab({ skillDist = 25 }),
+		Sum("player.base", "BASE", { "Life" }, { cfg = { skillDist = 0 } }),
+		Sum("player.skill", "BASE", { "Life" }, { cfg = { skillDist = 0 } }),
+	})
+end
+
+local function gear()
+	local function item(name, extra)
+		local it = { name = name, type = "Ring" }
+		for k, v in pairs(extra or {}) do
+			it[k] = v
+		end
+		return it
+	end
+	local w = standard()
+	w.actors.player.items = {
+		["Body Armour"] = item("Doom Song", { type = "Body Armour", rarity = "RARE", search = { "life@body armour" } }),
+		["Ring 1"] = item("Kalandra's Touch", { rarity = "UNIQUE" }),
+		["Ring 2"] = item("Stone Ring", { rarity = "MAGIC", corrupted = true, search = { "life@ring 2" } }),
+		["Jewel 1"] = item("Gloom Bite", { type = "Jewel", search = { "life@jewel 1" } }),
+	}
+	w.actors.minion1.monsterTags = { "Undead", "beast" }
+	local function cond(source, fields)
+		return New("player.base", M("Life", "BASE", 1, { source = source }, Tag("ItemCondition", fields)))
+	end
+	local tab = function(db, cfg)
+		return Q(db, "Tabulate", { "Life" }, { cfg = cfg })
+	end
+	case("gear", {
+		cond("Tree:1", { itemSlot = "body armour", searchCond = "LIFE" }),
+		cond("Tree:2", { itemSlot = "  BODY ARMOUR ", rarityCond = "RARE" }),
+		cond("Tree:3", { itemSlot = "Ring 1", rarityCond = "MAGIC" }),
+		cond("Tree:4", { itemSlot = "ring", bothSlots = true, corruptedCond = true }),
+		cond("Tree:5", { itemSlot = "Helmet", rarityCond = "RARE" }),
+		cond("Tree:6", { itemSlot = "Helmet", rarityCond = "RARE", neg = true }),
+		cond("Tree:7", { itemSlot = "Body Armour", allSlots = true, searchCond = "life", excludeSelf = true }),
+		cond("Tree:8", { itemSlot = "Ring 2", allSlots = true, searchCond = "life", neg = true }),
+		cond("Tree:9", { itemSlot = "Gloves", searchCond = "life" }),
+		tab("player.base", nil),
+		tab("player.base", { item = item("Spare", { rarity = "RARE", search = { "life@gloves" } }) }),
+		Q("enemy.base", "EvalMod", nil, { mod = M("Life", "BASE", 1, {}, Tag("ItemCondition", { itemSlot = "Helmet", neg = true })) }),
+		Q("enemy.base", "EvalMod", nil, { mod = M("Life", "BASE", 1, {}, Tag("ItemCondition", { itemSlot = "Helmet" })) }),
+	}, w)
+	w = standard()
+	w.actors.minion1.monsterTags = { "Undead", "beast" }
+	local function socketed(source, fields)
+		return New("player.base", M("Life", "BASE", 1, { source = source }, Tag("SocketedIn", fields)))
+	end
+	local gem = { name = "Vaal Fireball", tags = { fire = true, grants_active_skill = true }, corrupted = true }
+	case("gear", {
+		socketed("Tree:1", { slotName = "Weapon 1" }),
+		socketed("Tree:2", { slotType = "Weapon", neg = true }),
+		socketed("Tree:3", { keyword = "fireball" }),
+		socketed("Tree:4", { keyword = "elemental", socketColor = "R" }),
+		socketed("Tree:5", { socketColor = "R", sockets = "all" }),
+		socketed("Tree:6", { socketColor = "G", sockets = { 1, 3 } }),
+		socketed("Tree:7", { socketColor = "B", sockets = 2 }),
+		socketed("Tree:8", { keyword = "active skill", neg = true }),
+		socketed("Tree:9", { sockets = 2 }),
+		tab("player.base", nil),
+		tab("player.base", { slotName = "Weapon 1", socketColor = "R", skillGem = gem, strengthGems = 2 }),
+		tab("player.base", { slotName = "Weapon 2", socketColor = "G", socketNum = 3, dexterityGems = 1, intelligenceGems = 1 }),
+		New("minion1.base", M("Life", "BASE", 1, { source = "Tree:1" }, Tag("MonsterTag", { monsterTag = "BEAST" }))),
+		New("minion1.base", M("Life", "BASE", 2, { source = "Tree:2" }, Tag("MonsterTag", { monsterTagList = { "Demon" }, neg = true }))),
+		tab("minion1.base", nil),
+		Q("player.base", "EvalMod", nil, { mod = M("Life", "BASE", 1, {}, Tag("MonsterTag", { monsterTag = "Undead", neg = true })) }),
+	}, w)
+end
+
 -- Flags: every mod flag bit must be in the cfg; keyword flags need one shared bit, or all of the
 -- mod's bits with MatchAll ----------------------------------------------------------------------
 
@@ -566,6 +687,8 @@ function targeted.cases()
 	limits()
 	actors()
 	global_limits()
+	skills()
+	gear()
 	flags()
 	fp()
 	return cases
