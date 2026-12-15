@@ -73,6 +73,8 @@ const PROTECTED: &[Pattern] = &[
     Pattern::Under("tests/crosscheck/fixtures-inventory/"),
     Pattern::Under("tests/crosscheck/golden/"),
     Pattern::Under("tests/crosscheck/selftest/"),
+    Pattern::Under("tests/crosscheck/acceptance/"),
+    Pattern::Under("tests/crosscheck/fixtures/L3/"),
     Pattern::Exactly("tests/crosscheck/tolerance.toml"),
     Pattern::Exactly("tests/crosscheck/known-divergences.toml"),
     Pattern::Exactly("tests/crosscheck/numerics-exceptions.toml"),

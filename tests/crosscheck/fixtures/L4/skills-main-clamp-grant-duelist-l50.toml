@@ -1,0 +1,21 @@
+# The tree of tree-variant-inferred-duelist-l50, whose 635 grants Brinerot Conduit only on load,
+# with Fireball and Arc groups and a saved mainSocketGroup of 3. The load clamps it to the two
+# saved groups, so Arc is the main skill, before the granted group is appended as group 3.
+# Control: tree-variant-inferred-duelist-l50.
+schema = "fixture-l4.v1"
+id = "skills-main-clamp-grant-duelist-l50"
+description = "Level 50 Master at Arms whose saved main group is clamped before a tree grant"
+mechanics = ["skills.main_skill"]
+attribution = ""
+items = []
+character = { class = "Duelist", ascendancy = "Master at Arms", level = 50 }
+tree = { nodes = [59779, 42459], raw = [{ id = 635 }, { id = 9029 }, { id = 5252 }] }
+config = { custom_mods = "", input = {} }
+save = { main_socket_group = 3 }
+
+[[skills]]
+paste = "Fireball 1/0  1"
+
+[[skills]]
+paste = "Arc 1/0  1"
+main = true
