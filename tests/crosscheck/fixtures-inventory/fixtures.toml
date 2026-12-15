@@ -357,6 +357,21 @@ level = "L4"
 status = "active"
 
 [[fixture]]
+id = "pass-dual-wield-maces-warrior-l50"
+level = "L4"
+status = "active"
+
+[[fixture]]
+id = "pass-fulldps-two-skills-sorceress-l50"
+level = "L4"
+status = "active"
+
+[[fixture]]
+id = "pass-minion-enemy-witch-l50"
+level = "L4"
+status = "active"
+
+[[fixture]]
 id = "port-defence-geofris-sanctuary-warrior-l50"
 level = "L4"
 status = "active"
