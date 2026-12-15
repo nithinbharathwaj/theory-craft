@@ -1,5 +1,4 @@
-# One main pass: the player's calls with the defence estimations, then perform's player and
-# enemy outputs.
+# One main pass; a wand grants no default attack, so no skill pass follows.
 schema = "instances.v1"
 fixture = "port-offence-conversion-rounding-sorceress-l50"
 keys = [
