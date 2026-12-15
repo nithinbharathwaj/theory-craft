@@ -708,10 +708,11 @@ M0-16 is independent.
 - **Acceptance:** projection snapshot tests; for every mapped row, every PoB instance on the M1
   validation fixtures has a matching engine instance with the same key. Owns example
   `checkpoint-map`.
-- **Note (M0-13):** under trace.v1, `initEnv.exit` yields no instance, because no output exists
-  before `calcs.perform` (design note §7.1). Before a row maps `initEnv.exit` to `SetupModDb`,
-  this task must either change the instance rule (for example, instances with a null output for
-  the env actors) or add the v2 state capture of §7.4.
+- **Note (M0-13):** under trace.v1, `initEnv.exit` yields no instance on a fresh env, because no
+  output exists before `calcs.perform` (design note §7.1); the env rebuilt between Full DPS
+  rounds yields player and enemy instances (M3-17). Before a row maps `initEnv.exit` to
+  `SetupModDb`, this task must either change the instance rule (for example, instances with a
+  null output for the env actors) or add the v2 state capture of §7.4.
 - **Decided (M1-17, design note 0003 Q5):** no row maps `initEnv.exit` until trace v2 captures
   state (M3-01, M3-23). M1 verifies the setup state by the setup-mods records.
 
@@ -1065,7 +1066,7 @@ where PoB has no reliable boundary, then end to end. Multi-skill FullDPS is not 
 
 | ID | Title | Deps (impl / gate) | Scope | Acceptance | Size |
 |---|---|---|---|---|---|
-| M3-01 | Line capture points (Lua) | M0-13, M0-11 / M3-17 | `line` capture points in `capture_points.toml`: `debug.sethook` at pinned `file:line`, source fingerprint, named locals via `debug.getlocal` (missing local is an error), instance keys with hand and occurrence; `--check` disables a point on fingerprint mismatch; note (M1-17, design note 0003 Q5): `initEnv.exit` gets no checkpoint-map row until trace v2 (M3-23) captures state | On the pass-validation fixtures, every offence point produces **exactly the pinned** instance keys from `fixtures-inventory/instances/` (main and off hand, both skills, minion and enemy); fingerprint-mismatch test; traced output equals untraced | M |
+| M3-01 | Line capture points (Lua) | M0-13, M0-11 / M3-17 | `line` capture points in `capture_points.toml`: `debug.sethook` at pinned `file:line`, source fingerprint, named locals via `debug.getlocal` (missing local is an error), instance keys with hand and occurrence; `--check` disables a point on fingerprint mismatch; note (M1-17, design note 0003 Q5): `initEnv.exit` gets no checkpoint-map row until trace v2 (M3-23) captures state; its trace.v1 instances exist only between Full DPS rounds (crosscheck.md §7.1) | On the pass-validation fixtures, every offence point produces **exactly the pinned** instance keys from `fixtures-inventory/instances/` (main and off hand, both skills, minion and enemy); fingerprint-mismatch test; traced output equals untraced | M |
 | M3-02 | Injected `StageCtx` testkit | M3-23, M1-14 / M3-17 | `tc_engine::testkit::ctx_from_checkpoint`; `injected` crosscheck mode with entry and exit points per slice | Round-trip test on 3 fixtures: injected state re-projected equals the entry capture; a slice whose entry or exit point lacks an instance is rejected; eval kind `injected` added to `kinds.toml` | M |
 | M3-03 | Skill data types and embedded-function registry | M2-26 / — | `tc-data` skills, gems and stat maps (stat-map templates as their own type with an optional value, never a nil-valued `Modifier`); registry keyed by `$fn`; `tc_moddb::GemIds` built from the gem data as `calcLib.getGameIdFromGemName(name, true)` resolves names (behaviour reference: `Data.lua` `setupGem`, `CalcTools.lua`) | Every `$fn` is implemented or listed in `known-unported.toml`; the built `GemIds` diffed against a PoB dump of `getGameIdFromGemName(name, true)` for every `data.gemForBaseName` key, including Vaal and collision names, shows no difference | M |
 | M3-04 | Setup: skill groups and gem resolution | M3-03, M1-17 / M3-24 | Design note. Skill-setup stages (behaviour reference: `CalcSetup.lua` skill section, `getGemModList`, `processGrantedEffect`) | Slice `M3-04` setup records 100% | M |
