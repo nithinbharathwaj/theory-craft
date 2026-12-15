@@ -160,7 +160,7 @@ mod tests {
             let (_, tables) = load(&committed_files());
             let grants = "parser:specialModList/^grants skill: (%D+)$";
             let cases = [
-                ("local:mod", 106),
+                ("local:mod", 108),
                 ("local:grantedExtraSkill", 2),
                 ("local:firstToUpper", 13),
             ];
