@@ -1199,6 +1199,7 @@ mod tests {
         )
         .unwrap();
         let scores = score_repo(&root);
+        let one_slice = Corpus::load(&root).and_then(|corpus| corpus.score_slice(&root, "L0-M1"));
         fs::write(corpus_dir.join("b.jsonl"), format!("{}\n", lines[0])).unwrap();
         let repeated = Corpus::load(&root);
         fs::write(root.join(SLICE_DIR).join("L0-M1.toml"), "records = 1\n").unwrap();
@@ -1215,6 +1216,11 @@ mod tests {
         let rest = &scores[&(REST.to_owned(), "generated skill".to_owned())];
         assert_eq!((rest.records, rest.matched), (1, 1));
         assert_eq!(scores.len(), 3);
+        let in_slice = scores.iter().filter(|((slice, _), _)| slice == "L0-M1");
+        let in_slice: Scores = in_slice
+            .map(|(at, score)| (at.clone(), score.clone()))
+            .collect();
+        assert_eq!(one_slice.unwrap(), in_slice);
         assert_eq!(failed(&scores), 2);
         assert!(matches!(repeated, Err(Error::Invalid { .. })));
         assert!(matches!(bad_slice, Err(Error::Invalid { .. })));
@@ -1233,5 +1239,104 @@ mod tests {
         let precision = Precision::new(1).unwrap();
         let error = replay(&record, &precision).unwrap_err();
         assert!(error.starts_with("op 0: want"), "{error}");
+    }
+
+    /// The [`record`] world with `player` fields added to actor `p` and `top` fields to the
+    /// record.
+    fn record_with(player: &[(&str, CanonValue)], top: &[(&str, CanonValue)]) -> CanonValue {
+        let CanonValue::Object(mut fields) = record(Vec::new()) else {
+            unreachable!()
+        };
+        let Some(CanonValue::Object(actors)) = fields.get_mut(&key("actors")) else {
+            unreachable!()
+        };
+        let Some(CanonValue::Object(p)) = actors.get_mut(&key("p")) else {
+            unreachable!()
+        };
+        p.extend(
+            player
+                .iter()
+                .map(|(name, value)| (key(name), value.clone())),
+        );
+        fields.extend(top.iter().map(|(name, value)| (key(name), value.clone())));
+        CanonValue::Object(fields)
+    }
+
+    /// A BASE `Life` mod of `value` with the canon `tag`.
+    fn tagged(tag: &str, value: u32) -> CanonValue {
+        let json = format!(
+            r##"{{"#1":{tag},"flags":0,"keywordFlags":0,"name":"Life","type":"BASE","value":{value}}}"##
+        );
+        canon::decode(json.as_bytes()).unwrap()
+    }
+
+    #[test]
+    fn replay_gives_the_player_its_items_monster_tags_and_the_gem_ids() {
+        let helmet = obj(&[
+            ("name", s("Iron Hat")),
+            ("rarity", s("UNIQUE")),
+            ("search", list(&["life@helmet"])),
+        ]);
+        let gear = [
+            ("items", obj(&[("Helmet", helmet)])),
+            ("monsterTags", list(&["Undead"])),
+        ];
+        let gems = [(
+            "gems",
+            obj(&[("spark", s("Spark")), ("spark of the nova", s("Spark"))]),
+        )];
+        let mods = [
+            r#"{"type":"MonsterTag","monsterTag":"undead"}"#,
+            r#"{"type":"ItemCondition","itemSlot":"Helmet","rarityCond":"UNIQUE"}"#,
+            r#"{"type":"ItemCondition","itemSlot":"Helmet","searchCond":"life"}"#,
+            r#"{"type":"SkillName","skillName":"Spark","includeTransfigured":true}"#,
+        ];
+        let cfg = ("cfg", obj(&[("skillName", s("Spark of the Nova"))]));
+        let sum = |record: &CanonValue| {
+            let mut w = Replay::new(record, Precision::new(1).unwrap()).unwrap();
+            for (tag, value) in mods.iter().zip([1, 10, 100, 1000]) {
+                assert_eq!(w.apply(&add("d", tagged(tag, value))), Ok(None));
+            }
+            ask(
+                &mut w,
+                &query_op("d", "Sum", &["Life"], &[base(), cfg.clone()]),
+            )
+        };
+        assert_eq!(sum(&record_with(&gear, &gems)), float(1111.0));
+        assert_eq!(sum(&record_with(&gear, &[])), float(111.0));
+        assert_eq!(sum(&record_with(&[], &gems)), float(1000.0));
+        let no_tags = [("monsterTags", CanonValue::Empty)];
+        assert_eq!(sum(&record_with(&no_tags, &[])), float(0.0));
+    }
+
+    #[test]
+    fn replay_rejects_malformed_items_monster_tags_and_gem_ids() {
+        let precision = Precision::new(1).unwrap();
+        for (player, top, want) in [
+            (
+                vec![("monsterTags", s("Undead"))],
+                vec![],
+                "monsterTags is not a list",
+            ),
+            (
+                vec![("monsterTags", CanonValue::Array(vec![n(1.0)]))],
+                vec![],
+                "not a string",
+            ),
+            (
+                vec![("items", obj(&[("Helmet", obj(&[]))]))],
+                vec![],
+                "name is missing",
+            ),
+            (
+                vec![],
+                vec![("gems", obj(&[("spark", n(1.0))]))],
+                "not a string",
+            ),
+            (vec![], vec![("gems", s("spark"))], "not a table"),
+        ] {
+            let record = record_with(&player, &top);
+            assert_eq!(replay(&record, &precision), Err(want.to_owned()));
+        }
     }
 }

@@ -320,4 +320,108 @@ mod tests {
             assert!(super::cfg(Some(&bad)).is_err(), "{bad:?}");
         }
     }
+
+    #[test]
+    fn cfg_reads_the_socket_and_the_item_a_gem_is_in() {
+        let item = obj(&[
+            ("name", s("Sapphire Ring")),
+            ("rarity", s("MAGIC")),
+            ("corrupted", TRUE),
+            ("type", s("Jewel")),
+            (
+                "search",
+                CanonValue::Array(vec![s("life@ring 1"), s("mana@ring 1")]),
+            ),
+        ]);
+        let full = obj(&[
+            ("socketColor", s("G")),
+            ("socketNum", n(3.0)),
+            ("strengthGems", n(1.0)),
+            ("dexterityGems", n(2.0)),
+            ("intelligenceGems", n(4.0)),
+            ("item", item),
+        ]);
+        let cfg = cfg(Some(&full)).unwrap();
+        let skill = &cfg.skill;
+        assert_eq!(skill.socket_color.as_deref(), Some("G"));
+        assert_eq!(skill.socket, Some(3.0));
+        assert_eq!(
+            (
+                skill.strength_gems,
+                skill.dexterity_gems,
+                skill.intelligence_gems
+            ),
+            (1.0, 2.0, 4.0)
+        );
+        let item = cfg.item.as_deref().unwrap();
+        assert_eq!(item.name(), "Sapphire Ring");
+        assert_eq!(item.rarity(), Some("MAGIC"));
+        assert!(item.is_corrupted());
+        assert!(item.is_jewel());
+        assert!(item.has_mod_text("life", "ring 1"));
+        assert!(item.has_mod_text("mana", "ring 1"));
+        assert!(!item.has_mod_text("life", "ring 2"));
+        assert!(!item.has_mod_text("Life", "ring 1"));
+    }
+
+    #[test]
+    fn item_with_only_a_name_has_no_rarity_corruption_or_mod_text() {
+        let plain = item(&obj(&[("name", s("Iron Ring")), ("type", s("Ring"))])).unwrap();
+        assert_eq!(plain.name(), "Iron Ring");
+        assert_eq!(plain.rarity(), None);
+        assert!(!plain.is_corrupted());
+        assert!(!plain.is_jewel());
+        assert!(!plain.has_mod_text("life", "ring 1"));
+        let uncorrupted = obj(&[
+            ("name", s("Iron Ring")),
+            ("corrupted", CanonValue::Bool(false)),
+        ]);
+        assert!(!item(&uncorrupted).unwrap().is_corrupted());
+    }
+
+    #[test]
+    fn item_rejects_a_malformed_name_rarity_type_or_search() {
+        for (bad, want) in [
+            (obj(&[("rarity", s("RARE"))]), "name is missing"),
+            (obj(&[("name", n(1.0))]), "not a string"),
+            (obj(&[("name", s("x")), ("rarity", n(1.0))]), "not a string"),
+            (obj(&[("name", s("x")), ("type", TRUE)]), "not a string"),
+            (
+                obj(&[("name", s("x")), ("search", s("life"))]),
+                "search is not a list",
+            ),
+            (
+                obj(&[
+                    ("name", s("x")),
+                    ("search", CanonValue::Array(vec![n(1.0)])),
+                ]),
+                "not a string",
+            ),
+        ] {
+            assert_eq!(item(&bad).unwrap_err(), want, "{bad:?}");
+        }
+        let in_cfg = obj(&[("item", obj(&[("search", s("life"))]))]);
+        assert!(cfg(Some(&in_cfg)).is_err());
+    }
+
+    #[test]
+    fn items_rejects_a_list_that_is_not_a_table_of_items() {
+        assert_eq!(items(&s("x")).unwrap_err(), "not a table");
+        let nameless = obj(&[("Ring 1", obj(&[("rarity", s("RARE"))]))]);
+        assert_eq!(items(&nameless).unwrap_err(), "name is missing");
+    }
+
+    #[test]
+    fn gem_ids_reads_each_name_and_rejects_a_non_string_id() {
+        let mut want = GemIds::default();
+        want.insert("spark".into(), "Spark".into());
+        want.insert("spark of the nova".into(), "Spark".into());
+        let gems = obj(&[("spark", s("Spark")), ("spark of the nova", s("Spark"))]);
+        assert_eq!(gem_ids(Some(&gems)), Ok(want));
+        assert_eq!(gem_ids(None), Ok(GemIds::default()));
+        assert_eq!(gem_ids(Some(&CanonValue::Empty)), Ok(GemIds::default()));
+        let bad = obj(&[("spark", n(1.0))]);
+        assert_eq!(gem_ids(Some(&bad)), Err("not a string".to_owned()));
+        assert_eq!(gem_ids(Some(&s("x"))), Err("not a table".to_owned()));
+    }
 }
