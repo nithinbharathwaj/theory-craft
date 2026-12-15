@@ -161,6 +161,8 @@ struct RawInstance {
     #[serde(default, rename = "call_seq")]
     _call_seq: Option<NonZeroU32>,
     output: Option<serde_json::Value>,
+    #[serde(default)]
+    state: Option<IgnoredAny>,
 }
 
 #[derive(Deserialize)]
@@ -176,6 +178,8 @@ struct RawTrace {
     #[serde(rename = "writes")]
     _writes: IgnoredAny,
     captures: Vec<RawInstance>,
+    #[serde(default)]
+    objects: Option<IgnoredAny>,
 }
 
 /// Parses a JSON array of instances in the form of a `trace.v1` capture (crosscheck §7.2), in
@@ -194,19 +198,28 @@ pub fn parse_instances(bytes: &[u8]) -> Result<Vec<Instance>, Error> {
     instances(raw)
 }
 
-/// Parses a whole `trace.v1` document (crosscheck §7.2) and returns its captures as instances,
-/// as [`parse_instances`] reads them.
+/// Parses a whole `trace.v1` or `trace.v2` document (crosscheck §7.2, design note 0011) and
+/// returns its captures as instances, as [`parse_instances`] reads them; the state of a v2
+/// injection point is not read.
 ///
 /// # Errors
 ///
 /// [`Error::TooLarge`] above [`INSTANCES_CAP`]; [`Error::Schema`] for a document of another
-/// shape; [`Error::Invalid`] for another `schema`, and every error of [`parse_instances`].
+/// shape; [`Error::Invalid`] for another `schema`, a v1 document with state or an object pool,
+/// a v2 document without its pool, and every error of [`parse_instances`].
 pub fn parse_trace_captures(bytes: &[u8]) -> Result<Vec<Instance>, Error> {
     let trace: RawTrace = crate::driver::parse_capped("trace", bytes, INSTANCES_CAP)?;
-    if trace.schema != "trace.v1" {
-        return Err(Error::invalid("trace schema", &trace.schema));
+    let has_state = trace.captures.iter().any(|capture| capture.state.is_some());
+    match trace.schema.as_str() {
+        "trace.v1" if has_state || trace.objects.is_some() => {
+            Err(Error::invalid("trace.v1 state", &trace.schema))
+        }
+        "trace.v2" if trace.objects.is_none() => {
+            Err(Error::invalid("trace.v2 objects", &trace.schema))
+        }
+        "trace.v1" | "trace.v2" => instances(trace.captures),
+        other => Err(Error::invalid("trace schema", other)),
     }
-    instances(trace.captures)
 }
 
 fn instances(raw: Vec<RawInstance>) -> Result<Vec<Instance>, Error> {
@@ -312,7 +325,7 @@ mod tests {
                 .len(),
             1
         );
-        let err = parse_trace_captures(trace("trace.v2", "").as_bytes()).unwrap_err();
+        let err = parse_trace_captures(trace("trace.v3", "").as_bytes()).unwrap_err();
         assert!(
             matches!(
                 err,
@@ -328,6 +341,39 @@ mod tests {
         let unhashed = trace("trace.v1", "").replace(r#""capture_points":"0","#, "");
         let err = parse_trace_captures(unhashed.as_bytes()).unwrap_err();
         assert!(matches!(err, Error::Schema { .. }), "{err}");
+    }
+
+    #[test]
+    fn trace_v2_documents_carry_state_only_with_their_object_pool() {
+        let state = r#""state":{"data":{"a":1},"refs":{"$t":"empty"}}"#;
+        let with_state = one(EMPTY).replacen("\"output\"", &format!("{state},\"output\""), 1);
+        let trace = |schema: &str, capture: &str, objects: &str| {
+            format!(
+                r#"{{"schema":"{schema}","input":{{}},"capture_points":"0","calls":[],"writes":[],"captures":[{capture},{}]{objects}}}"#,
+                one(EMPTY).replace(r#""point":"p""#, r#""point":"q""#)
+            )
+        };
+        let pool = r#","objects":{}"#;
+        let parsed = parse_trace_captures(trace("trace.v2", &with_state, pool).as_bytes()).unwrap();
+        assert_eq!(parsed.len(), 2);
+        assert_eq!(parsed[0].output, Some(BTreeMap::new()));
+        let field = |doc: String| match parse_trace_captures(doc.as_bytes()) {
+            Err(Error::Invalid { field, .. }) => field,
+            other => panic!("{:?}", other.map(|instances| instances.len())),
+        };
+        assert_eq!(
+            field(trace("trace.v2", &with_state, "")),
+            "trace.v2 objects"
+        );
+        assert_eq!(
+            field(trace("trace.v1", &with_state, pool)),
+            "trace.v1 state"
+        );
+        assert_eq!(
+            field(trace("trace.v1", &one(EMPTY), pool)),
+            "trace.v1 state"
+        );
+        assert_eq!(field(trace("trace.v1", &with_state, "")), "trace.v1 state");
     }
 
     #[test]
