@@ -1,0 +1,26 @@
+use tc_core::budget::BudgetExceeded;
+use tc_luapat::PatError;
+
+/// Why the rules could not be compiled or a line could not be scanned.
+#[derive(Debug, thiserror::Error)]
+#[non_exhaustive]
+pub enum Error {
+    /// A table pattern is malformed or nests too deep, so matching it could raise.
+    #[error("pattern {pattern:?} is rejected")]
+    Pattern {
+        /// The rejected pattern.
+        pattern: Box<str>,
+        /// What matching it would raise.
+        #[source]
+        source: PatError,
+    },
+    /// A table's literals could not be built into its prefilter automaton.
+    #[error("build prefilter automaton")]
+    Prefilter(#[source] aho_corasick::BuildError),
+    /// The prefilter automaton could not search a line.
+    #[error("search prefilter automaton")]
+    PrefilterSearch(#[source] aho_corasick::MatchError),
+    /// The request budget ran out.
+    #[error(transparent)]
+    Budget(#[from] BudgetExceeded),
+}

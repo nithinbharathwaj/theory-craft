@@ -1,0 +1,23 @@
+# Items with Strength and Intelligence requirements, so PoB names the item that sets each highest
+# requirement. Control: empty-witch-l50.
+schema = "fixture-l4.v1"
+id = "gear-requirements-witch-l50"
+description = "Level 50 Witch wearing an Iron Cuirass and holding a Lupine Sceptre, which have Strength and Intelligence requirements"
+mechanics = ["gear.requirements", "gear.armour"]
+attribution = ""
+character = { class = "Witch", ascendancy = "", level = 50 }
+tree = { nodes = [] }
+skills = []
+config = { custom_mods = "", input = {} }
+
+[[items]]
+raw = """
+Rarity: NORMAL
+Iron Cuirass
+"""
+
+[[items]]
+raw = """
+Rarity: NORMAL
+Lupine Sceptre
+"""
