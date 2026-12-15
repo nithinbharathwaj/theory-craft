@@ -2,6 +2,8 @@
 # actor's output. `call` points sit at the entry or exit of a call through PoB's calcs table.
 # calcs.initEnv and the entry of calcs.perform come before any output exists, so in trace.v1 they
 # yield no instance; initEnv.exit is listed for the state captures of trace v2 (§7.4).
+# offence.entry is an injection point (§7.4, design note 0011): a fixture the inventory opts in
+# with `trace_state = true` captures its state; every other fixture's trace captures output only.
 schema = "capture-points.v1"
 
 [[point]]
@@ -65,7 +67,7 @@ id = "offence.entry"
 kind = "call"
 fn = "calcs.offence"
 when = "entry"
-state = ["output"]
+state = ["output", "modDB", "conditions", "multipliers", "stats", "skill"]
 
 [[point]]
 id = "offence.exit"

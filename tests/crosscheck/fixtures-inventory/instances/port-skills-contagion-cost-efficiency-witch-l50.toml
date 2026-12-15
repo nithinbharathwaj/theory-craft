@@ -1,0 +1,16 @@
+# One main pass: the player's calls with the defence estimations, then perform's player and
+# enemy outputs.
+schema = "instances.v1"
+fixture = "port-skills-contagion-cost-efficiency-witch-l50"
+keys = [
+  "defence.entry|player|ContagionPlayer|-|main|1",
+  "defence.exit|player|ContagionPlayer|-|main|1",
+  "buildDefenceEstimations.entry|player|ContagionPlayer|-|main|1",
+  "buildDefenceEstimations.exit|player|ContagionPlayer|-|main|1",
+  "triggers.entry|player|ContagionPlayer|-|main|1",
+  "triggers.exit|player|ContagionPlayer|-|main|1",
+  "offence.entry|player|ContagionPlayer|-|main|1",
+  "offence.exit|player|ContagionPlayer|-|main|1",
+  "perform.exit|player|ContagionPlayer|-|main|1",
+  "perform.exit|enemy|ContagionPlayer|-|main|1",
+]

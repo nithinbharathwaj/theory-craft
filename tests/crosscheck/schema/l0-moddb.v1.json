@@ -5,9 +5,15 @@
   "additionalProperties": false,
   "required": ["id", "subset", "actors", "dbs", "ops"],
   "properties": {
-    "id": { "type": "string", "pattern": "^(moddb#U?[0-9]{6}|moddbt#[a-z0-9]+(-[a-z0-9]+)*-[0-9]{3})$" },
+    "id": { "type": "string", "pattern": "^(moddb#[US]?[0-9]{6}|moddbt#[a-z0-9]+(-[a-z0-9]+)*-[0-9]{3})$" },
     "subset": { "enum": ["M1", "M2"] },
     "seed": { "type": "integer", "minimum": 1 },
+    "gems": {
+      "description": "The game id calcLib.getGameIdFromGemName(name, true) gives each skill name of the record, by lower-case name.",
+      "type": "object",
+      "minProperties": 1,
+      "additionalProperties": { "type": "string" }
+    },
     "actors": {
       "type": "object",
       "minProperties": 1,
@@ -23,6 +29,16 @@
             "minProperties": 1,
             "propertyNames": { "$ref": "#/$defs/link" },
             "additionalProperties": { "$ref": "#/$defs/name" }
+          },
+          "items": {
+            "description": "The actor's itemList, by slot name.",
+            "type": "object",
+            "minProperties": 1,
+            "additionalProperties": { "$ref": "#/$defs/item" }
+          },
+          "monsterTags": {
+            "description": "The actor's minionData.monsterTags.",
+            "oneOf": [{ "$ref": "#/$defs/empty" }, { "type": "array", "items": { "type": "string" } }]
           }
         }
       }
@@ -45,6 +61,23 @@
     "ops": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/op" } }
   },
   "$defs": {
+    "truths": {
+      "description": "A table of names held true, or the empty table.",
+      "oneOf": [{ "$ref": "#/$defs/empty" }, { "type": "object", "additionalProperties": { "const": true } }]
+    },
+    "item": {
+      "description": "An item; FindModifierSubstring(text, slot) is true when search holds \"<text>@<slot>\" (crosscheck.md §8.2).",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "type"],
+      "properties": {
+        "name": { "type": "string" },
+        "type": { "type": "string" },
+        "rarity": { "type": "string" },
+        "corrupted": { "const": true },
+        "search": { "type": "array", "minItems": 1, "items": { "type": "string" } }
+      }
+    },
     "name": { "type": "string", "pattern": "^[A-Za-z0-9._-]{1,64}$" },
     "link": { "enum": ["player", "parent", "enemy", "minion", "partyMembers"] },
     "empty": { "const": { "$t": "empty" } },
@@ -95,6 +128,45 @@
         "slotName": { "type": "string" },
         "skillPart": { "type": "integer" },
         "skillDist": { "type": "number" },
+        "skillGrantedEffect": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["id"],
+          "properties": { "id": { "type": "string" } }
+        },
+        "skillGem": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["name", "tags"],
+          "properties": {
+            "name": { "type": "string" },
+            "tags": { "$ref": "#/$defs/truths" },
+            "corrupted": { "const": true },
+            "grantedEffect": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["statSets"],
+              "properties": {
+                "statSets": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": ["baseFlags"],
+                    "properties": { "baseFlags": { "$ref": "#/$defs/truths" } }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "baseFlags": { "$ref": "#/$defs/truths" },
+        "socketColor": { "type": "string" },
+        "socketNum": { "type": "integer" },
+        "strengthGems": { "type": "integer" },
+        "dexterityGems": { "type": "integer" },
+        "intelligenceGems": { "type": "integer" },
+        "item": { "$ref": "#/$defs/item" },
         "skillTypes": { "type": ["array", "object"] },
         "skillCond": { "type": "object", "additionalProperties": { "type": "boolean" } },
         "overrideCond": { "type": "object", "additionalProperties": { "type": "boolean" } },
