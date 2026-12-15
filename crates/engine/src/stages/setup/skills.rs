@@ -28,11 +28,12 @@ use crate::CalcError;
 pub struct SkillSetup<'d> {
     groups: Box<[Group<'d>]>,
     main_socket_group: f64,
-    weapon_set: u8,
+    weapon_set: f64,
     effects: Box<[ActiveEffect]>,
     main_skill: Option<usize>,
     motes: MoteCounts,
     unsupported: Box<[&'static str]>,
+    third_set_contexts: bool,
 }
 
 impl<'d> SkillSetup<'d> {
@@ -57,10 +58,10 @@ impl<'d> SkillSetup<'d> {
             .get(position(self.main_socket_group, self.groups.len())?)
     }
 
-    /// The env's weapon set, 1 to 3: the active item set's, if the main group may be used in
-    /// it, else the first the main group allows.
+    /// The env's weapon set, as Lua holds it: the active item set's, if the main group may be
+    /// used in it, else the first of 1 to 3 the main group allows.
     #[must_use]
-    pub fn weapon_set(&self) -> u8 {
+    pub fn weapon_set(&self) -> f64 {
         self.weapon_set
     }
 
@@ -154,17 +155,31 @@ impl<'d> Group<'d> {
     }
 
     /// `GetSocketGroupWeaponSet`: `active` if the group allows it, else the first set it allows.
-    fn weapon_set(&self, active: u8) -> u8 {
-        let allows = |set: u8| {
-            self.weapon_sets
-                .get(usize::from(set).wrapping_sub(1))
-                .is_none_or(|&allowed| allowed)
+    /// A set other than 1 to 3 has no flag, so every group allows it.
+    fn weapon_set(&self, active: f64) -> f64 {
+        let allows = |set: f64| {
+            WEAPON_SETS
+                .iter()
+                .zip(self.weapon_sets)
+                .find(|&(&number, _)| lua_eq(number, set))
+                .is_none_or(|(_, allowed)| allowed)
         };
         if allows(active) {
             return active;
         }
-        (1..=3).find(|&set| allows(set)).unwrap_or(active)
+        WEAPON_SETS
+            .into_iter()
+            .find(|&set| allows(set))
+            .unwrap_or(active)
     }
+}
+
+/// The weapon sets a group has a flag for.
+const WEAPON_SETS: [f64; 3] = [1.0, 2.0, 3.0];
+
+/// Lua's `==` on two numbers.
+fn lua_eq(a: f64, b: f64) -> bool {
+    a == b
 }
 
 /// The weapon sets `ProcessSocketGroup` leaves a group without a source item: each that is not
@@ -203,7 +218,7 @@ pub fn resolve_skills<'d>(
     build: &Build,
     data: &'d GameData,
     allocated: &[AllocatedNode<'d>],
-    active: u8,
+    active: f64,
     has_items: bool,
     budget: &mut RequestBudget,
 ) -> Result<SkillSetup<'d>, CalcError> {
@@ -213,6 +228,12 @@ pub fn resolve_skills<'d>(
     }
     let saved = &build.skills.groups;
     budget.charge_iter(Counter::Iterations, saved.len())?;
+    if saved
+        .iter()
+        .any(|group| group.source.as_deref() == Some(THORNS_SOURCE))
+    {
+        unsupported.add("skills.thorns");
+    }
     let mut groups = saved
         .iter()
         .map(|group| Group::load(group, data, &mut unsupported, budget))
@@ -247,8 +268,12 @@ pub fn resolve_skills<'d>(
         main_skill: found.main_skill,
         motes: found.motes,
         unsupported: unsupported.0.into(),
+        third_set_contexts: found.third_set_contexts,
     })
 }
+
+/// The source of the group PoB creates for thorns damage.
+const THORNS_SOURCE: &str = "Thorns";
 
 /// The bytes reserved per byte of a skill's record before reading it: the decoded record and
 /// the skill it builds.
