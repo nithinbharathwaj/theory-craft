@@ -781,6 +781,36 @@ level = "L4"
 status = "active"
 
 [[fixture]]
+id = "skills-corrupted-witch-l1"
+level = "L4"
+status = "active"
+
+[[fixture]]
+id = "skills-disabled-main-witch-l1"
+level = "L4"
+status = "active"
+
+[[fixture]]
+id = "skills-main-active-skill-warrior-l1"
+level = "L4"
+status = "active"
+
+[[fixture]]
+id = "skills-main-clamp-grant-duelist-l50"
+level = "L4"
+status = "active"
+
+[[fixture]]
+id = "skills-multi-effect-warrior-l1"
+level = "L4"
+status = "active"
+
+[[fixture]]
+id = "skills-weapon-set-two-witch-l1"
+level = "L4"
+status = "active"
+
+[[fixture]]
 id = "str-life-mercenary-l50"
 level = "L4"
 status = "active"
