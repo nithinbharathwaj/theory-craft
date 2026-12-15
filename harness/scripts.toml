@@ -98,3 +98,8 @@ outputs = [".cache/harness/gen_l2"]
 kind = "batch"
 args = []
 outputs = [".cache/harness/gen_luapat"]
+
+[scripts.test_l1_parse]
+kind = "batch"
+args = []
+outputs = [".cache/harness/test_l1_parse"]
