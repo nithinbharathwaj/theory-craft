@@ -1,14 +1,18 @@
 //! The offence family's schedule entries: the stage order, the per-pass scopes and the
-//! `AfterOffence` checkpoint (docs/design/notes/0010-offence-framework.md §3).
+//! `AfterOffence` checkpoint, and the hand-pass entry state against the dual-wield trace
+//! (docs/design/notes/0010-offence-framework.md §3, §6).
 
 // Tests may unwrap and panic (docs/standards/rust.md); clippy does not see helpers as tests.
 #![allow(clippy::unwrap_used, clippy::panic, clippy::indexing_slicing)]
 
+use std::fs;
+use std::path::Path;
+
 use tc_core::budget::RequestBudget;
-use tc_engine::offence::{AttackHands, OffenceStages, PassList};
+use tc_engine::offence::{AttackHands, OffencePass, OffenceStages, PassList};
 use tc_engine::{
-    ActorRef, CalcError, InvocationId, OutFamily, PassEnv, PassKind, Schedule, Scope, SkillId,
-    Stage, StageCtx, StageId, State, Step,
+    ActorRef, CalcError, Hand, InvocationId, OutFamily, PassEnv, PassKind, Schedule, Scope,
+    SkillId, Stage, StageCtx, StageId, State, Step,
 };
 use tc_moddb::Precision;
 
@@ -145,5 +149,73 @@ fn an_attack_no_hand_can_use_skips_the_loops() {
             "offence.combine_dps",
             "AfterOffence",
         ]
+    );
+}
+
+/// The trace of the pass-validation fixture with a different mace in each hand.
+fn dual_wield_trace() -> serde_json::Value {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../tests/crosscheck/golden/L4/pass-dual-wield-maces-warrior-l50/trace.json");
+    serde_json::from_slice(&fs::read(path).unwrap()).unwrap()
+}
+
+/// The hand tables in the player's output at `point` of the main pass.
+fn hand_tables(trace: &serde_json::Value, point: &str) -> Vec<Hand> {
+    let capture = trace["captures"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|capture| {
+            capture["point"] == point && capture["actor"] == "player" && capture["pass"] == "main"
+        })
+        .unwrap();
+    let output = capture["output"].as_object().unwrap();
+    Hand::ALL
+        .into_iter()
+        .filter(|hand| {
+            let prefix = format!("/{}/", hand.pob_name());
+            output.keys().any(|key| key.starts_with(&prefix))
+        })
+        .collect()
+}
+
+#[test]
+fn dual_wield_hand_passes_start_from_the_tables_the_pass_list_creates() {
+    let trace = dual_wield_trace();
+    let list = PassList::Attack(AttackHands::Both);
+    assert_eq!(
+        hand_tables(&trace, "offence.entry"),
+        [],
+        "no hand table before offence"
+    );
+    assert_eq!(hand_tables(&trace, "offence.exit"), list.tables());
+    // Each offence call creates both tables, empty, where the pass list is built.
+    let writers: Vec<_> = trace["writes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|write| write["actor"] == "player" && write["class"] == "table")
+        .filter_map(|write| {
+            let hand = Hand::ALL
+                .into_iter()
+                .find(|hand| write["path"] == format!("/{}", hand.pob_name()))?;
+            Some((hand, write["writer"].as_str().unwrap().to_owned()))
+        })
+        .collect();
+    for (hand, writer) in &writers {
+        let line = match hand {
+            Hand::MainHand => "Modules/CalcOffence.lua:2669",
+            Hand::OffHand => "Modules/CalcOffence.lua:2670",
+        };
+        assert_eq!(writer, line, "{hand:?}");
+    }
+    assert_eq!(
+        writers.len(),
+        2 * 3,
+        "both tables in the main, Full DPS and skill calls"
+    );
+    assert_eq!(
+        list.passes().collect::<Vec<_>>(),
+        Hand::ALL.map(OffencePass::Hand)
     );
 }
