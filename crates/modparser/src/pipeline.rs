@@ -3,7 +3,7 @@
 use std::mem::size_of;
 
 use tc_core::budget::BudgetExceeded;
-use tc_core::model::{KeywordFlags, ModFlags, ModKind, ModName, ModValue, Modifier};
+use tc_core::model::{HiddenTags, KeywordFlags, ModFlags, ModKind, ModName, ModValue, Modifier};
 use tc_core::{ParseResult, RequestBudget};
 use tc_data::{Entry, FlagType, Form, Fragment, NameEntry};
 
@@ -158,7 +158,7 @@ fn whole_line(
                 mods: Some(copy_mods(mods, budget)?),
                 extra: None,
             }),
-            Entry::Function(_) | Entry::Unrepresentable { .. } => Stop::Unanswered,
+            Entry::Function(_) => Stop::Unanswered,
         });
     }
     if let Some(node) = text.strip_prefix(CLUSTER_PREFIX)
@@ -172,6 +172,7 @@ fn whole_line(
             keyword_flags: KeywordFlags::empty(),
             source: None,
             tags: Box::default(),
+            hidden_tags: HiddenTags::default(),
         };
         budget.reserve_bytes(mod_bytes(&cluster))?;
         return Err(Stop::Early(ParseResult {
@@ -237,7 +238,7 @@ fn own_name<'r>(
 fn static_fragment(entry: &Entry<Fragment>) -> Result<&Fragment, Stop> {
     match entry {
         Entry::Static(fragment) => Ok(fragment),
-        Entry::Function(_) | Entry::Unrepresentable { .. } => Err(Stop::Unanswered),
+        Entry::Function(_) => Err(Stop::Unanswered),
     }
 }
 
@@ -275,7 +276,7 @@ mod tests {
 
     use tc_core::budget::{BudgetLimits, Counter};
     use tc_core::model::OneOrList;
-    use tc_data::{HandlerRef, ParserTables, Unrepresentable};
+    use tc_data::{HandlerRef, ParserTables};
     use tc_luapat::Search;
 
     use super::*;
@@ -320,6 +321,7 @@ mod tests {
             keyword_flags: KeywordFlags::empty(),
             source: None,
             tags: Box::default(),
+            hidden_tags: HiddenTags::default(),
         }
     }
 
@@ -379,19 +381,16 @@ mod tests {
     fn parse_mod_special_covering_the_whole_line_answers_by_its_entry() {
         let life = list_mod("Life", ModKind::Base, ModValue::Number(10.0));
         let mut rules = rules();
-        let gapped = Unrepresentable::GappedTags;
         rules.specials = table(
             vec![
                 ("^(%d+) life$", Entry::Static(Box::from([life.clone()]))),
                 ("^call (%d+)$", Entry::Function(function())),
-                ("^tornado$", Entry::Unrepresentable { reason: gapped }),
                 ("mana", Entry::Static(Box::default())),
             ],
             Search::Pattern,
         );
         assert_eq!(parse(&rules, "10 Life"), answer(Some(vec![life]), None));
         assert_eq!(parse(&rules, "Call 3"), None);
-        assert_eq!(parse(&rules, "Tornado"), None);
         assert_eq!(parse(&rules, "10 Mana"), answer(None, Some("10 Mana ")));
     }
 
