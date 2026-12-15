@@ -9,17 +9,17 @@ use super::combinators::{Mods, num, stat};
 pub(super) const BINDINGS: &[Binding] = &[
     Binding::special(
         "^totems gain %+(%d+)%% to all elemental resistances$",
-        "7584370f67e0b11b",
+        "a986a73b26a7cbdf",
         &Mods([stat("TotemElementalResist").base(num())]),
     ),
     Binding::special(
         "^totems gain %+(%d+)%% to all maximum elemental resistances$",
-        "b6c292fc440d66e3",
+        "f29d6f6d019a6767",
         &Mods([stat("TotemElementalResistMax").base(num())]),
     ),
     Binding::special(
         "^minions revive (%d+)%% faster$",
-        "2ffb8ba0a1659287",
+        "cedc7110cc570c32",
         &Mods([stat("MinionRevivalSpeed").inc(num())]),
     ),
 ];

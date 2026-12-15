@@ -14,7 +14,7 @@ use crate::pipeline::mod_bytes;
 
 pub(super) const BINDINGS: &[Binding] = &[Binding::special(
     "^grants skill: (%D+)$",
-    "f1f02d6ad41cc66c",
+    "4769eaddc92f0de6",
     &grants_skill,
 )];
 

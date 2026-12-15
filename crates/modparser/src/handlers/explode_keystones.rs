@@ -9,17 +9,17 @@ use super::combinators::{Mods, global, num, stat};
 pub(super) const BINDINGS: &[Binding] = &[
     Binding::special(
         "^convert (%d+)%% of maximum energy shield to maximum mana$",
-        "e066573662023f9a",
+        "753f82a0f1a88a6c",
         &Mods([stat("EnergyShieldConvertToMana").base(num())]),
     ),
     Binding::special(
         "^you take (%d+)%% of damage from blocked hits$",
-        "a5c3fcee9e1b781a",
+        "3637886e1201e30f",
         &Mods([stat("BlockEffect").base(num())]),
     ),
     Binding::special(
         "^(%d+)%% of damage taken bypasses energy shield$",
-        "d174a6e077faf63d",
+        "93db24aeaac56535",
         &Mods([
             stat("PhysicalEnergyShieldBypass").base(num()),
             stat("LightningEnergyShieldBypass").base(num()),
@@ -30,12 +30,12 @@ pub(super) const BINDINGS: &[Binding] = &[
     ),
     Binding::special(
         "^(%d+)%% increased maximum energy shield$",
-        "0fef28fa6bae3986",
+        "99518a3258caba27",
         &Mods([stat("EnergyShield").inc(num()).tag(global())]),
     ),
     Binding::special(
         "^%+?(%d+)%% of armour (a?l?s?o? ?)applies to elemental damage$",
-        "1fd97ca1a2f82ba1",
+        "3f8da8444c3da033",
         &Mods([
             stat("ArmourAppliesToFireDamageTaken").base(num()),
             stat("ArmourAppliesToColdDamageTaken").base(num()),
@@ -44,12 +44,12 @@ pub(super) const BINDINGS: &[Binding] = &[
     ),
     Binding::special(
         "^using a mana flask grants guard equal to (%d+)%% of flask's recovery amount for 4 seconds$",
-        "31a8eb57362f78c1",
+        "505431a740cd7e1e",
         &Mods([stat("GuardFromManaFlaskRecovery").base(num())]),
     ),
     Binding::special(
         "^life flasks applied to you grant guard for 4 seconds equal to (%d+)%% of the life recovery they apply$",
-        "16a386e0969a8bb8",
+        "f280618638b68f30",
         &Mods([stat("GuardFromLifeFlaskRecovery").base(num())]),
     ),
 ];

@@ -178,7 +178,9 @@ adds a key is reviewed.
   `FlagType = Name(ModName) | Mod { name, kind, value }`.
 - `ParserTables`, one field per list, with `specials: PatternTable<Entry<Box<[Modifier]>>>`,
   `pre_flags` and `mod_tags: PatternTable<Entry<Fragment>>`, lookups as `BTreeMap`, and every
-  local and global **typed up front** (`gem_id_lookup`, `non_damaging_ailment_types`, …), so
+  local and global **typed up front** (`gem_id_lookup`, `non_damaging_ailment_types`, …), and
+  `functions`, the parser's function records by key (the table functions, the closures they
+  capture and the `local:` helpers), so
   handler groups never edit `tc-data`. `ParserTables::load(manifest, file)` is separate from
   `GameData::load`; it checks per-list counts against `manifest.parser.counts`, binds every
   function marker (entries and upvalues) to its record, and fails closed otherwise.
@@ -388,6 +390,11 @@ M2-08 ships the combinators PLAN names, on a small mod builder:
   `.keyword`, `.tag`; `flag(name)` (PoB's `flag`).
 - **Tags:** `while_(var)` and `.neg()` (`Condition`), `per(var)` with `.div`, `.limit`,
   `.limit_total` (`Multiplier`).
+- **Tag tables:** `Tags::One(fields)` and `Tags::List(&[fields, …])`, a `modTagList` or
+  `preFlagList` function returning `{ tag = { … } }` or `{ tagList = { … } }`, each field a `Field`:
+  a literal (`Str`, `Strs`, `Num`, `Bool`), the parameter as passed (`Arg(First | Cap(n))`, `nil`
+  left out), `Times(x, k)` (Lua arithmetic coercion, raising on `nil`), `ToNumber(x)` or
+  `Upper(prefix, x, suffix)` (`prefix .. firstToUpper(x) .. suffix`).
 - **Domain:** `convert(from, to, pct)`, `gain_as(from, to, pct)`, `extra_skill(name, level)` (PoB's
   `grantedExtraSkill`, through the typed `gemIdLookup`).
 
@@ -398,20 +405,47 @@ one family at a time, so no two parallel PRs edit the shared library.
 
 ### 7.3 Binding
 
-A handler binds to its PoB key and the source digest it was written against: each group module
-lists `const BINDINGS: &[Binding]`, built by `Binding::special("^…$", "3f2a…", &handler)` or
-`Binding::mod_tag("…", "…", &handler)` (the key is `parser:<list>/<pattern>`, the pattern escaped
+A handler binds to its PoB key and the fingerprint it was written against: each group module
+lists `const BINDINGS: &[Binding]`, built by `Binding::special("^…$", "3f2a…", &handler)`,
+`Binding::pre_flag` or `Binding::mod_tag` (the key is `parser:<list>/<pattern>`, the pattern escaped
 as in §3.1), so a pattern two lists share needs a binding per list. Closures the gem loop
 makes share one site, one digest and differ only by upvalue, so they bind as a **family**:
 `g.special_family("^{skillName} fires (%d+) additional arrows?", "…", handler)`, where each `{name}`
-is the ASCII-lowered string upvalue `name` of the entry, and the handler receives the upvalues.
-At `Rules::compile`, a function entry binds if exactly one key or one family instantiation equals
-its key; two matches are `Error::DuplicateBinding`; none leaves it **unbound**. A binding whose key
-is absent from the data is **stale**; one whose digest differs from the dumped `source_digest` is
-**changed** and answers `Ok(None)` until reviewed. `BindingReport` lists unbound, stale and changed
-keys; the committed-data test fails on any stale or changed key, so a pin bump that edits a
-handler's Lua is reviewed like a removed one. Sites (line numbers) never bind; they only assign
-sections (§7.5).
+is the ASCII-lowered string upvalue `name` of the entry, and the handler receives the upvalues
+as the family's instance. At `Rules::compile`, a function entry binds if exactly one key or one
+family instantiation equals its key; two matches are `Error::DuplicateBinding`; none leaves it
+**unbound**. A binding whose key is absent from the data is **stale**; one whose fingerprint
+differs from the data's is **changed** and answers `Ok(None)` until reviewed.
+
+The **fingerprint** of a function is the first 16 hex digits of the sha256 over the canonical
+encoding (crosscheck §3.1) of `{ key, source_digest, upvalues }` of every record it reaches
+through function upvalues, itself included, one per line in key order (`ParserTables::functions`
+holds the `parser:` and `local:` records). Sites and lines stay out, so moving code changes
+nothing, while an edit to a shared helper (`local:mod` reaches 56 bindings at the pin) or to a
+captured closure or value marks every binding that reaches it changed; a reached record that is
+missing does too. A **family fingerprint** hashes the same records with each `{name}` upvalue's
+value left out (its name stays): the key pattern with its `{name}` placeholders, the source
+digest, every upvalue name and the values of the other upvalues, so the instances differ only by
+what becomes their instance and one digest covers them all.
+
+The globals `ModFlag`, `KeywordFlag` and `SkillType` are not upvalues, so no record holds what a
+function reads from them. Every binding is written against one more fingerprint, `GLOBALS` in
+`handlers/mod.rs`: the first 16 hex digits of the sha256 of every constant of the three tables
+(`ParserTables::enums`, from `enums.json`), one `<table>.<name>=<value>` line each in name order.
+When it differs, every binding is changed, whichever constants its function reads. A
+committed-data test also asserts that `tc_core`'s `ModFlags` and `KeywordFlags` equal the dumped
+tables both ways, masks included, since handlers build flags from those constants.
+
+Covered: a function's own source, its upvalue values, every record it reaches through function
+upvalues, and the three enum tables. Not covered: other globals (`data`, whose fields the parser
+reads are dumped and typed in §3.2 and compared by the committed-data tests, and the Lua and PoB
+libraries: `string`, `math`, `table`, `tonumber`, `pairs`), and functions a body reaches other
+than through an upvalue (a global function such as `copyTable`); a pin bump that changes them is
+caught only by the L1 and oracle comparisons.
+
+`BindingReport` lists unbound, stale and changed keys; the committed-data test fails on any stale
+or changed key, so a pin bump that edits a handler's Lua is reviewed like a removed one. Sites
+(line numbers) never bind; they only assign sections (§7.5).
 
 ### 7.4 Groups, and how they work in parallel
 
@@ -513,8 +547,11 @@ budget: no panic, bounded work.
 | 12 | `m2-07h-cache` | 10 | `ParseCache`, cost replay, equivalence property |
 | 13 | `m2-07i-roots` | 10 | root wiring, `oracle-fallback`, `OracleFallback`, feature CI step, `parser_` fetch filter, self-test |
 | 14 | `m2-07j-l1-runner` | 13, M2-03, M2-04 | `l1-parser` runner with `tie_results` and `uncached`, WASM budget run |
-| 15 | `m2-08a-handlers` | 9d | traits, `Args`, `HandlerCx`, registry, binding with digests, `GROUPS` with every module, the handler calls in the pipeline, first handlers |
-| 16 | `m2-08b-combinators-core` | 15 | values, `stat`, `flag`, `while_`, `per` |
+| 15 | `m2-08a-handlers` | 9d | traits, `Args`, `HandlerCx`, registry, binding with digests, `GROUPS` with every module, the handler calls in the pipeline |
+| 15b | `m2-08a2-first-handlers` | 15 | `grants skill`, the first `PerStat` tags; special handlers charge their mods |
+| 16 | `m2-08b-combinators-core` | 15b | `num`, `stat`, `while_`, `global` and `Mods`, with the 55 `function(num) return { mod(…) } end` specials the oracle reaches (`flag` and `per` follow with their first users) |
+| 16a | `m2-10a-fragments-tags` | 16 | `Tags` and `Field`, with the 38 tag-table `preFlagList` and `modTagList` functions the oracle reaches |
+| 16b | `m2-08c-helper-digests` | 16a | `ParserTables::functions`, fingerprints over the reached records |
 | 17 | `m2-08c-combinators-domain` | 16 | `convert`, `gain_as`, `extra_skill` |
 | 18 | `m2-08d-report` | 15, 14 | `parser-handlers` report, per-group files, group slices in the runner |
 

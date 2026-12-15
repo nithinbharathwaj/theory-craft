@@ -13,6 +13,7 @@ mod buffs;
 mod combinators;
 mod explode_keystones;
 mod extra_skill_conversion_crit;
+mod fingerprint;
 mod fragments;
 mod item_skill;
 mod masteries;
@@ -31,6 +32,8 @@ use tc_data::{Entry, Fragment, HandlerRef, ParserTables};
 
 use crate::Error;
 use crate::scan::Captured;
+
+use fingerprint::{fingerprint, globals};
 
 /// A `specialModList` function: the whole line to PoB's two return values. It charges the
 /// budget for the mods it returns.
@@ -175,7 +178,8 @@ pub(crate) struct Binding {
     /// The table and pattern of the function's entry.
     list: &'static str,
     pattern: &'static str,
-    /// The `source_digest` of the PoB source the handler reproduces.
+    /// The fingerprint of the PoB function and the records it reaches that the handler
+    /// reproduces ([`fingerprint`]).
     digest: &'static str,
     handler: Handler,
 }
@@ -236,6 +240,9 @@ impl Binding {
     }
 }
 
+/// The fingerprint of the globals every binding is written against (design note 0007 §7.3).
+const GLOBALS: &str = "a69fadc20efea797";
+
 /// Every group's bindings, in group order.
 const GROUPS: &[&[Binding]] = &[
     fragments::BINDINGS,
@@ -273,8 +280,11 @@ impl<V: fmt::Debug, H: ?Sized> fmt::Debug for Bound<V, H> {
 }
 
 /// The handlers, by the key of the function they bind to, and what binding found.
-pub(crate) struct Registry {
+pub(crate) struct Registry<'t> {
     by_key: BTreeMap<String, &'static Binding>,
+    functions: &'t BTreeMap<Box<str>, HandlerRef>,
+    /// Whether the dumped globals are the ones the bindings were written against.
+    globals: bool,
     found: BTreeSet<String>,
     report: BindingReport,
 }
@@ -284,19 +294,25 @@ pub(crate) struct Registry {
 pub(crate) struct BindingReport {
     /// Functions no handler binds to.
     pub(crate) unbound: Vec<Box<str>>,
-    /// Functions whose source changed since their handler was written.
+    /// Functions whose source, or that of a record they reach, or the globals changed since
+    /// their handler was written.
     pub(crate) changed: Vec<Box<str>>,
     /// Handlers whose function the tables do not have.
     pub(crate) stale: Vec<String>,
 }
 
-impl Registry {
-    /// The registry of `groups`.
+impl<'t> Registry<'t> {
+    /// The registry of `groups`, written against the globals fingerprint `written` and checked
+    /// against the function records and globals of `tables`.
     ///
     /// # Errors
     ///
     /// [`Error::DuplicateBinding`] when two handlers bind the same function.
-    pub(crate) fn new(groups: &'static [&'static [Binding]]) -> Result<Self, Error> {
+    pub(crate) fn new(
+        groups: &'static [&'static [Binding]],
+        written: &str,
+        tables: &'t ParserTables,
+    ) -> Result<Self, Error> {
         let mut by_key = BTreeMap::new();
         for binding in groups.iter().copied().flatten() {
             let key = binding.key();
@@ -306,14 +322,16 @@ impl Registry {
         }
         Ok(Self {
             by_key,
+            functions: &tables.functions,
+            globals: globals(&tables.enums) == written,
             found: BTreeSet::new(),
             report: BindingReport::default(),
         })
     }
 
     /// The registry of every group.
-    pub(crate) fn all() -> Result<Self, Error> {
-        Self::new(GROUPS)
+    pub(crate) fn all(tables: &'t ParserTables) -> Result<Self, Error> {
+        Self::new(GROUPS, GLOBALS, tables)
     }
 
     fn handler(&mut self, function: &HandlerRef) -> Option<Handler> {
@@ -322,7 +340,9 @@ impl Registry {
             return None;
         };
         self.found.insert(function.key.to_string());
-        if binding.digest != &*function.source_digest {
+        if !self.globals
+            || fingerprint(self.functions, &function.key).as_deref() != Some(binding.digest)
+        {
             self.report.changed.push(function.key.clone());
             return None;
         }
@@ -371,6 +391,8 @@ impl Registry {
 
 #[cfg(test)]
 mod tests {
+    use tc_core::canon::CanonValue;
+
     use super::*;
     use crate::testing::function;
 
@@ -385,17 +407,73 @@ mod tests {
         Ok(Some(Fragment::default()))
     }
 
-    const DIGEST: &str = "0123456789abcdef";
+    const SPECIAL: &str = "parser:specialModList/^a~1b~0c$";
+    const TAG: &str = "parser:modTagList/^a~1b~0c$";
+    const PRE_FLAG: &str = "parser:preFlagList/^a~1b~0c$";
+    const CHANGED: &str = "parser:specialModList/^changed$";
+    const ALONE: &str = "parser:specialModList/^alone$";
 
-    /// Built at run time, as the groups' constants are at compile time.
-    fn bound() -> &'static [Binding] {
-        Box::leak(Box::new([
-            Binding::special("^a/b~c$", DIGEST, &nothing),
+    fn calls(name: &str, key: &str) -> tc_data::Upvalue {
+        let marker = CanonValue::Function {
+            site: "Modules/ModParser.lua:1".into(),
+            key: key.into(),
+        };
+        tc_data::Upvalue {
+            name: name.into(),
+            value: tc_data::Captured::Value(marker),
+        }
+    }
+
+    /// Two table functions reach the helper `local:g`, one through `local:h`; `^alone$` and
+    /// `^changed$` reach nothing.
+    fn functions() -> BTreeMap<Box<str>, HandlerRef> {
+        let record = |key: &str, upvalues: Vec<tc_data::Upvalue>| {
+            let record = HandlerRef {
+                key: key.into(),
+                upvalues: upvalues.into(),
+                ..function()
+            };
+            (record.key.clone(), record)
+        };
+        BTreeMap::from([
+            record(SPECIAL, vec![calls("h", "local:h")]),
+            record(TAG, vec![calls("g", "local:g")]),
+            record(PRE_FLAG, vec![]),
+            record(CHANGED, vec![]),
+            record(ALONE, vec![]),
+            record("local:h", vec![calls("g", "local:g")]),
+            record("local:g", vec![]),
+        ])
+    }
+
+    /// Bindings of every table function in `functions()`, written against it, but `^changed$`
+    /// against another digest; and `^gone$`, which no table has.
+    /// `functions` with no globals.
+    fn tables(functions: BTreeMap<Box<str>, HandlerRef>) -> ParserTables {
+        let mut tables = ParserTables::default();
+        tables.functions = functions;
+        tables
+    }
+
+    /// The globals fingerprint of [`tables`].
+    fn written() -> &'static str {
+        Box::leak(globals(&BTreeMap::new()).into_boxed_str())
+    }
+
+    fn bindings() -> &'static [&'static [Binding]] {
+        let functions = functions();
+        let written = |key: &str| -> &'static str {
+            Box::leak(fingerprint(&functions, key).unwrap().into_boxed_str())
+        };
+        let group = vec![
+            Binding::special("^a/b~c$", written(SPECIAL), &nothing),
+            Binding::mod_tag("^a/b~c$", written(TAG), &none),
+            Binding::pre_flag("^a/b~c$", written(PRE_FLAG), &none),
             Binding::special("^changed$", "fedcba9876543210", &nothing),
-            Binding::special("^gone$", DIGEST, &nothing),
-            Binding::mod_tag("^a/b~c$", DIGEST, &none),
-            Binding::pre_flag("^a/b~c$", DIGEST, &none),
-        ]))
+            Binding::special("^alone$", written(ALONE), &nothing),
+            Binding::special("^gone$", written(ALONE), &nothing),
+        ];
+        Box::leak(vec![&*Box::leak(group.into_boxed_slice())].into_boxed_slice())
     }
 
     fn entry(key: &str) -> Entry<Box<[Modifier]>> {
@@ -405,34 +483,37 @@ mod tests {
         })
     }
 
+    fn tag_entry(key: &str) -> Entry<Fragment> {
+        Entry::Function(HandlerRef {
+            key: key.into(),
+            ..function()
+        })
+    }
+
     #[test]
-    fn registry_binds_a_function_by_escaped_key_and_digest_and_reports_the_rest() {
-        let mut registry = Registry::new(Box::leak(Box::new([bound()]))).unwrap();
+    fn registry_binds_a_function_by_escaped_key_and_fingerprint_and_reports_the_rest() {
+        let tables = tables(functions());
+        let mut registry = Registry::new(bindings(), written(), &tables).unwrap();
         let cx = &mut HandlerCx {
             budget: &mut RequestBudget::default(),
-            tables: &ParserTables::default(),
+            tables: &tables,
         };
         let args = Args::special(&[]);
-        let bound = registry.special(&entry("parser:specialModList/^a~1b~0c$"));
+        let bound = registry.special(&entry(SPECIAL));
         assert_eq!(format!("{bound:?}"), "Handler");
         let Bound::Handler(special) = bound else {
             panic!("{bound:?}");
         };
-        assert_eq!(
-            special.apply(&args, cx).unwrap().extra.as_deref(),
-            Some("special")
-        );
-        for list in ["modTagList", "preFlagList"] {
-            let tag = Entry::Function(HandlerRef {
-                key: format!("parser:{list}/^a~1b~0c$").into(),
-                ..function()
-            });
-            let Bound::Handler(tag) = registry.fragment(&tag) else {
-                panic!("{list} function unbound");
+        let answer = special.apply(&args, cx).unwrap();
+        assert_eq!(answer.extra.as_deref(), Some("special"));
+        for key in [TAG, PRE_FLAG] {
+            let Bound::Handler(tag) = registry.fragment(&tag_entry(key)) else {
+                panic!("{key} unbound");
             };
             assert_eq!(tag.apply(&args, cx).unwrap(), Some(Fragment::default()));
         }
-        let changed = registry.special(&entry("parser:specialModList/^changed$"));
+        assert!(matches!(registry.special(&entry(ALONE)), Bound::Handler(_)));
+        let changed = registry.special(&entry(CHANGED));
         assert!(matches!(changed, Bound::Unanswered));
         let unbound = registry.special(&entry("parser:specialModList/^new$"));
         assert!(matches!(unbound, Bound::Unanswered));
@@ -445,23 +526,72 @@ mod tests {
             registry.finish(),
             BindingReport {
                 unbound: vec!["parser:specialModList/^new$".into()],
-                changed: vec!["parser:specialModList/^changed$".into()],
+                changed: vec![CHANGED.into()],
                 stale: vec!["parser:specialModList/^gone$".into()],
             }
         );
     }
 
+    /// Binds the four table functions of `functions()`, edited by `edit`, against `bindings()`;
+    /// returns those reported changed.
+    fn changed_after(edit: impl FnOnce(&mut ParserTables)) -> BTreeSet<&'static str> {
+        let mut tables = tables(functions());
+        edit(&mut tables);
+        let mut registry = Registry::new(bindings(), written(), &tables).unwrap();
+        for key in [SPECIAL, CHANGED, ALONE] {
+            registry.special(&entry(key));
+        }
+        registry.fragment(&tag_entry(TAG));
+        let changed = registry.finish().changed;
+        [SPECIAL, TAG, CHANGED, ALONE]
+            .into_iter()
+            .filter(|key| changed.iter().any(|changed| &**changed == *key))
+            .collect()
+    }
+
+    #[test]
+    fn registry_a_changed_helper_changes_every_binding_that_reaches_it() {
+        let helper = changed_after(|tables| {
+            tables.functions.get_mut("local:g").unwrap().source_digest = "fedcba9876543210".into();
+        });
+        assert_eq!(helper, BTreeSet::from([SPECIAL, TAG, CHANGED]));
+        let upvalue = changed_after(|tables| {
+            let h = tables.functions.get_mut("local:h").unwrap();
+            h.upvalues = vec![calls("g", "local:g"), calls("f", "local:g")].into();
+        });
+        assert_eq!(upvalue, BTreeSet::from([SPECIAL, CHANGED]));
+        let site = changed_after(|tables| {
+            tables.functions.get_mut("local:g").unwrap().site = "Modules/ModParser.lua:9".into();
+        });
+        assert_eq!(site, BTreeSet::from([CHANGED]));
+        let missing = changed_after(|tables| {
+            tables.functions.remove("local:h");
+        });
+        assert_eq!(missing, BTreeSet::from([SPECIAL, CHANGED]));
+    }
+
+    #[test]
+    fn registry_changed_globals_change_every_binding() {
+        let attack = BTreeMap::from([("Attack".into(), 1)]);
+        let added = changed_after(|tables| {
+            tables.enums.insert("ModFlag".into(), attack);
+        });
+        assert_eq!(added, BTreeSet::from([SPECIAL, TAG, CHANGED, ALONE]));
+    }
+
     #[test]
     fn registry_two_bindings_of_one_function_fail() {
-        const TWICE: &[Binding] = &[Binding::special("^gone$", DIGEST, &nothing)];
-        let got = Registry::new(Box::leak(Box::new([bound(), TWICE])));
+        const TWICE: &[Binding] = &[Binding::special("^gone$", "0123456789abcdef", &nothing)];
+        let tables = tables(functions());
+        let groups = Box::leak(vec![bindings()[0], TWICE].into_boxed_slice());
+        let got = Registry::new(groups, written(), &tables);
         let key = "parser:specialModList/^gone$";
         assert!(matches!(got, Err(Error::DuplicateBinding { key: k }) if &*k == key));
     }
 
     #[test]
     fn registry_groups_bind_distinct_functions() {
-        Registry::all().unwrap();
+        Registry::all(&ParserTables::default()).unwrap();
     }
 
     fn text(text: &str) -> Captured {

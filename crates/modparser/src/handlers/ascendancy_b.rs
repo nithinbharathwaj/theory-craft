@@ -9,12 +9,12 @@ use super::combinators::{Mods, num, stat};
 pub(super) const BINDINGS: &[Binding] = &[
     Binding::special(
         "^(%d+) passive skill points become weapon set skill points$",
-        "d221ba306172c84d",
+        "c27b5d63cbf08bde",
         &Mods([stat("PassivePointsToWeaponSetPoints").base(num())]),
     ),
     Binding::special(
         "^(%d+)%% of evasion rating also grants elemental damage reduction$",
-        "1ca3400cbaaff3e1",
+        "27fe99bba47f6de1",
         &Mods([
             stat("EvasionAppliesToFireDamageTaken").base(num()),
             stat("EvasionAppliesToColdDamageTaken").base(num()),

@@ -9,19 +9,19 @@ use super::combinators::{Mods, num, stat, while_};
 pub(super) const BINDINGS: &[Binding] = &[
     Binding::special(
         "^(%d+)%% increased effect of small passive skills$",
-        "a3bf04528db31002",
+        "7a4933b296395a28",
         &Mods([stat("SmallPassiveSkillEffect").inc(num())]),
     ),
     Binding::special(
         "^green: (%d+)%% less movement speed penalty from using skills while moving$",
-        "9a1f2e7363a7311f",
+        "198372f03f193a5f",
         &Mods([stat("MovementSpeedPenalty")
             .more(num().neg())
             .tag(while_("MostNumerousGreenSocketedSupports"))]),
     ),
     Binding::special(
         "^your chills can slow targets by up to a maximum of (%d+)%%$",
-        "b0346d3b02dd9048",
+        "7f9658e8cb57f72c",
         &Mods([stat("ChillMax").override_(num())]),
     ),
 ];

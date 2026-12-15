@@ -11,27 +11,27 @@ use super::combinators::{Mods, num, stat, while_};
 pub(super) const BINDINGS: &[Binding] = &[
     Binding::special(
         "^%+(%d+)%% surpassing chance to fire an additional projectile$",
-        "fff38b6e1213bb98",
+        "664a8d74a5e98b8c",
         &Mods([stat("SurpassingProjectileChance").base(num())]),
     ),
     Binding::special(
         "^(%d+)%% increased bonuses gained from equipped quiver$",
-        "70b6d531c9b51855",
+        "84737ad14ab22e96",
         &Mods([stat("EffectOfBonusesFromQuiver").inc(num())]),
     ),
     Binding::special(
         "^(%d+)%% less bonuses gained from equipped wand$",
-        "8bc05c98b004153f",
+        "5cc65a4e2d0a036f",
         &Mods([stat("EffectOfBonusesFromWand").more(num().neg())]),
     ),
     Binding::special(
         "^(%d+)%% reduced bonuses gained from equipped focus$",
-        "888df0a830b595f5",
+        "1a6705b76909b3da",
         &Mods([stat("EffectOfBonusesFromFocus").inc(num().neg())]),
     ),
     Binding::special(
         "^gain (%d+) life on dealing an opening blow$",
-        "a51f8610b070128f",
+        "822a45fcc48e9695",
         &Mods([stat("LifeOnHit")
             .base(num())
             .flags(ModFlags::HIT)
@@ -39,12 +39,12 @@ pub(super) const BINDINGS: &[Binding] = &[
     ),
     Binding::special(
         "^recover (%d+) life when you block$",
-        "511e264a7faddf46",
+        "3985c003a166deb6",
         &Mods([stat("LifeOnBlock").base(num())]),
     ),
     Binding::special(
         "^(%d+)%% increased maximum life, mana and energy shield$",
-        "e111464569e02552",
+        "2c166c681616c95c",
         &Mods([
             stat("Life").inc(num()),
             stat("Mana").inc(num()),
@@ -53,14 +53,14 @@ pub(super) const BINDINGS: &[Binding] = &[
     ),
     Binding::special(
         "^(%d+)%% of damage from hits is taken from your nearest totem's life before you$",
-        "2bb97b368110d3bf",
+        "1e798b939b54677b",
         &Mods([stat("TakenFromTotemsBeforeYou")
             .base(num())
             .tag(while_("HaveTotem"))]),
     ),
     Binding::special(
         "^(%d+)%% of damage from hits is taken from your damageable companion's life before you$",
-        "3fe5e50fa694566e",
+        "a2a5ed0e370af29c",
         &Mods([stat("TakenFromCompanionBeforeYou").base(num())]),
     ),
 ];

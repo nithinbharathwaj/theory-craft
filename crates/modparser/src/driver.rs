@@ -163,14 +163,48 @@ mod tests {
             }
         }
 
-        #[test]
-        fn parse_line_answers_each_committed_oracle_line_as_pob_did_or_not_at_all() {
+        fn committed_files() -> BTreeMap<String, Vec<u8>> {
             let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data/pob-868135ae");
             let mut files = BTreeMap::new();
             read_files(&dir, "", &mut files);
+            files
+        }
+
+        fn load(files: &BTreeMap<String, Vec<u8>>) -> (GameData, ParserTables) {
             let file = |path: &str| files.get(path).map(Vec::as_slice);
             let data = GameData::load(&files["manifest.json"], file).unwrap();
             let tables = ParserTables::load(data.manifest(), file).unwrap();
+            (data, tables)
+        }
+
+        #[test]
+        fn compile_a_changed_shared_helper_changes_every_binding_that_reaches_it() {
+            let (_, tables) = load(&committed_files());
+            let grants = "parser:specialModList/^grants skill: (%D+)$";
+            let cases = [
+                ("local:mod", 56),
+                ("local:grantedExtraSkill", 1),
+                ("local:firstToUpper", 4),
+            ];
+            for (helper, count) in cases {
+                let mut edited = tables.clone();
+                let record = edited.functions.get_mut(helper).unwrap();
+                record.source_digest = "0000000000000000".into();
+                let (_, report) = Rules::compile(edited).unwrap();
+                assert_eq!(report.changed.len(), count, "{helper}");
+                assert_eq!(
+                    report.changed.iter().any(|key| &**key == grants),
+                    helper != "local:firstToUpper",
+                    "{helper}"
+                );
+                assert!(report.stale.is_empty());
+            }
+        }
+
+        #[test]
+        fn parse_line_answers_each_committed_oracle_line_as_pob_did_or_not_at_all() {
+            let files = committed_files();
+            let (data, tables) = load(&files);
             let (rules, report) = Rules::compile(tables).unwrap();
             assert_eq!(
                 (report.changed.len(), report.stale.len()),
