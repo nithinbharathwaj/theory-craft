@@ -20,7 +20,7 @@ PoB2 evolves. PoB2's results come from the following parts:
   `calcs.perform` is about 2.5k lines and `calcs.offence` about 6k. Results are written into a
   string-keyed `output` table; an empty build has 672 keys.
 - **A Lua-pattern mod parser** (`Modules/ModParser.lua`). It works from about 20 tables, including a
-  `specialModList` of 2,542 entries, about 1,000 of which are closures.
+  `specialModList` of 2,721 entries at 868135ae, 1,385 of which are closures.
 - **Game data.** Tables, stat maps and parser tables, consumed as data (ADR-0002).
 
 The project's success depends on two things at once:

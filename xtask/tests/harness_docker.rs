@@ -2,6 +2,7 @@
 //! pinned checkout, so they are ignored by default. Run them with
 //! `cargo xtask pob fetch && cargo test -p xtask --test harness_docker -- --ignored`.
 
+use std::cmp::Reverse;
 use std::collections::BTreeSet;
 use std::fs;
 use std::io::Write;
@@ -326,6 +327,144 @@ fn dump_data_has_every_node_and_class() -> Result<()> {
     Ok(())
 }
 
+/// The files `dump_parser` writes, in order.
+const PARSER_FILES: [&str; 5] = [
+    "patterns.jsonl",
+    "locals.json",
+    "globals.json",
+    "functions.jsonl",
+    "manifest.json",
+];
+
+/// PLAN M2-05 at the pin (design note 0007 §3.1): every table `parseMod` reads with the entries
+/// Lua counts, a record for every function, the locals and `data` fields they read, and the same
+/// bytes from a second run in a fresh container, whose string hash seed differs.
+#[test]
+#[ignore = "needs Docker and `cargo xtask pob fetch`"]
+fn dump_parser_has_every_pattern_table() -> Result<()> {
+    let dir = emitted("dump_parser", &[], &PARSER_FILES)?;
+    let read = |name: &str| -> Result<String> { Ok(fs::read_to_string(dir.join(name))?) };
+    let manifest: Value = serde_json::from_str(&read("manifest.json")?)?;
+    let tables = [
+        ("baseCostTypes", 34),
+        ("costTypes", 34),
+        ("degenTypes", 34),
+        ("dmgTypes", 5),
+        ("flagTypes", 26),
+        ("formList", 96),
+        ("jewelFuncList", 125),
+        ("modFlagList", 209),
+        ("modNameList", 788),
+        ("modTagList", 714),
+        ("penTypes", 6),
+        ("preFlagList", 221),
+        ("preSkillNameList", 2248),
+        ("regenTypes", 34),
+        ("skillNameList", 524),
+        ("specialModList", 2721),
+        ("statusToEffectMap", 13),
+        ("suffixTypes", 41),
+        ("unsupportedModList", 1),
+    ];
+    let counts: Vec<(&str, u64)> = manifest["counts"]
+        .as_object()
+        .context("no counts")?
+        .iter()
+        .map(|(table, count)| (table.as_str(), count.as_u64().unwrap_or(0)))
+        .collect();
+    assert_eq!(counts, tables);
+    let patterns = read("patterns.jsonl")?;
+    let entries: u64 = tables.iter().map(|(_, count)| count).sum();
+    assert_eq!(u64::try_from(patterns.lines().count())?, entries);
+    assert_eq!(patterns.matches(r#"{"$fn":"#).count(), 1678);
+    let functions = read("functions.jsonl")?;
+    check_parser_functions(&functions)?;
+    let locals: Value = serde_json::from_str(&read("locals.json")?)?;
+    let names: Vec<&String> = locals.as_object().context("no locals")?.keys().collect();
+    assert_eq!(
+        names,
+        ["conquerorList", "gemIdLookup", "triggeredGemIdLookup"]
+    );
+    let globals: Value = serde_json::from_str(&read("globals.json")?)?;
+    let dumped: Vec<&String> = globals["data"]
+        .as_object()
+        .context("no data")?
+        .keys()
+        .collect();
+    assert_eq!(dumped, ["gemForBaseName", "nonDamagingAilmentTypeList"]);
+
+    let first = PARSER_FILES.map(read);
+    emitted("dump_parser", &[], &PARSER_FILES)?;
+    for (name, before) in PARSER_FILES.into_iter().zip(first) {
+        assert!(read(name)? == before?, "{name} differs between two runs");
+    }
+    Ok(())
+}
+
+/// The parser dump's function records: 1,678 functions of the tables, 30 closures they capture
+/// (the jewelOtherFuncs entries each radius jewel function wraps), distinct, with their
+/// arguments, and 20 helpers they share.
+fn check_parser_functions(functions: &str) -> Result<()> {
+    assert_eq!(functions.lines().count(), 1728);
+    let mut jewel_closures = std::collections::BTreeSet::new();
+    for line in functions.lines() {
+        let record: Value = serde_json::from_str(line)?;
+        let digest = record["source_digest"]
+            .as_str()
+            .context("no source digest")?;
+        assert!(
+            digest.len() == 16 && digest.bytes().all(|b| b.is_ascii_hexdigit()),
+            "{line}"
+        );
+        let key = record["key"].as_str().context("no key")?;
+        if key.ends_with("/func/upvalue:v") {
+            jewel_closures.insert((digest.to_owned(), record["upvalues"].to_string()));
+        }
+    }
+    assert_eq!(jewel_closures.len(), 30, "jewel closures are not distinct");
+    // The arguments of each wrapped getSimpleConv are in its closure's record, so an edit to one
+    // changes the dump.
+    let str_to_dex = "parser:jewelFuncList/strength from passives in radius is transformed to \
+                      dexterity/func/upvalue:v";
+    let record = functions
+        .lines()
+        .map(serde_json::from_str::<Value>)
+        .collect::<Result<Vec<_>, _>>()?
+        .into_iter()
+        .find(|record| record["key"] == str_to_dex)
+        .context("no Str to Dex closure")?;
+    let upvalue = |name: &str| {
+        record["upvalues"]
+            .as_array()
+            .and_then(|all| all.iter().find(|upvalue| upvalue["name"] == name))
+            .cloned()
+    };
+    assert_eq!(
+        upvalue("srcList").map(|u| u["value"].clone()),
+        Some(serde_json::json!(["Str"]))
+    );
+    assert_eq!(
+        upvalue("dst").map(|u| u["value"].clone()),
+        Some(serde_json::json!("Dex"))
+    );
+    assert_eq!(
+        upvalue("factor").map(|u| u["nil"].clone()),
+        Some(Value::Bool(true))
+    );
+    for helper in [
+        "local:extraSupport",
+        "local:explodeFunc",
+        "local:getThreshold",
+    ] {
+        let line = format!(r#"{{"key":"{helper}","#);
+        assert!(
+            functions.lines().any(|record| record.starts_with(&line)),
+            "{helper}"
+        );
+    }
+    Ok(())
+}
+
 /// PLAN M1-02 at the pin: every mod of a fresh dump converts to the model and back to the same
 /// bytes, with no `UnexpectedShape` tag and flag tables equal to PoB's.
 #[test]
@@ -353,13 +492,74 @@ fn model_roundtrip_converts_every_dumped_mod() -> Result<()> {
 fn live_hello_gets_its_response() -> Result<()> {
     let requests = "{\"request_id\":7,\"op\":\"hello\"}\n{\"request_id\":8,\"op\":\"nope\"}\n";
     let stdout = stdout_of(&["harness", "run", "oracle"], requests)?;
+    let pin = tc_core::canon::encode(&xtask::fixture::pin(&PobLock::load(&repo_root()?)?));
     assert_eq!(
         stdout.lines().collect::<Vec<_>>(),
         [
-            r#"{"request_id":7,"ok":true,"op":"hello"}"#,
-            r#"{"request_id":8,"ok":false,"error":"unknown op \"nope\""}"#,
+            format!(r#"{{"request_id":7,"ok":true,"op":"hello","pob":{pin}}}"#),
+            r#"{"request_id":8,"ok":false,"error":"unknown op \"nope\""}"#.to_owned(),
         ]
     );
+    Ok(())
+}
+
+/// Kills every container this process owns, as an OOM kill or a crash would.
+fn kill_own_containers() -> Result<()> {
+    let filter = format!("label=tc-harness.owner={}", std::process::id());
+    let ps = Command::new("docker")
+        .args(["ps", "-q", "--filter", &filter])
+        .output()?;
+    let ids = String::from_utf8(ps.stdout)?;
+    let ids: Vec<&str> = ids.split_whitespace().collect();
+    assert_eq!(ids.len(), 1, "{ids:?}");
+    let killed = Command::new("docker").arg("kill").args(&ids).output()?;
+    assert!(killed.status.success(), "{killed:?}");
+    Ok(())
+}
+
+/// The live client restarts a killed container and retries the request on the new one, whose
+/// build of a fixture reproduces its committed goldens.
+#[test]
+#[ignore = "needs Docker and `cargo xtask pob fetch`"]
+fn the_oracle_client_recovers_from_a_killed_container() -> Result<()> {
+    use xtask::harness::oracle::{Answer, Oracle, Request};
+
+    let repo = repo_root()?;
+    let id = "empty-warrior-l1";
+    let text = fs::read_to_string(repo.join(format!("tests/crosscheck/fixtures/L4/{id}.toml")))?;
+    let fixture = xtask::fixture::Fixture::parse(&repo, &text, id)?;
+    let mut oracle = Oracle::start(&repo)?;
+    assert!(matches!(
+        oracle.call::<Value>(&Request::Hello)?,
+        Answer::Served(_)
+    ));
+    kill_own_containers()?;
+    let Answer::Served(files) = oracle.scenario(fixture.json())? else {
+        panic!("the oracle refused {id}");
+    };
+    let golden = repo.join("tests/crosscheck/golden/L4").join(id);
+    assert_eq!(
+        files.golden,
+        fs::read_to_string(golden.join("golden.json"))?
+    );
+    assert_eq!(files.mods, fs::read_to_string(golden.join("mods.json"))?);
+    assert_eq!(
+        files.build_xml,
+        fs::read_to_string(golden.join("build.xml"))?
+    );
+    Ok(())
+}
+
+/// Live mode builds every active L4 fixture and reproduces all of its goldens.
+#[test]
+#[ignore = "needs Docker and `cargo xtask pob fetch`; takes several minutes"]
+fn live_mode_reproduces_every_golden() -> Result<()> {
+    let stdout = stdout_of(&["crosscheck", "live"], "")?;
+    let lines: Vec<&str> = stdout.lines().collect();
+    assert!(!lines.is_empty());
+    for line in lines {
+        assert!(line.ends_with(": match"), "{line}");
+    }
     Ok(())
 }
 
@@ -388,6 +588,16 @@ fn a_script_past_its_timeout_is_killed() -> Result<()> {
 fn selftest_passes_every_busted_test() -> Result<()> {
     let stdout = stdout_of(&["harness", "selftest"], "")?;
     assert!(stdout.contains("selftest: 1035/1035 passed"), "{stdout}");
+    Ok(())
+}
+
+#[test]
+#[ignore = "needs Docker and `cargo xtask pob fetch`"]
+fn test_dump_parser_passes_every_case() -> Result<()> {
+    let dir = emitted("test_dump_parser", &[], &["result.json"])?;
+    let text = fs::read_to_string(dir.join("result.json"))?;
+    let value: Value = serde_json::from_str(&text)?;
+    assert_eq!(value["ok"], true, "{text}");
     Ok(())
 }
 
@@ -653,9 +863,16 @@ fn records_by_id(text: &str) -> Result<Vec<Value>> {
 type Lines = std::collections::BTreeMap<String, Value>;
 
 /// Runs `gen_l1` and checks its records; returns them by line, and the summary.
+/// The sha256 of `gen_l1`'s `parse.jsonl` at the pin and the active L4 fixtures, recorded when the
+/// M2-04 `scan` refactor was shown to leave it unchanged. A change of pin or fixtures updates it.
+const GEN_L1_PARSE_SHA256: &str =
+    "827d4f31c2a60d147fa20b382fc4763d0cec8696eff99599153d312b7ea2293d";
+
 fn gen_l1_records() -> Result<(Lines, Value)> {
     let dir = emitted("gen_l1", &["L4"], &["parse.jsonl", "summary.json"])?;
-    let parse = records_by_id(&fs::read_to_string(dir.join("parse.jsonl"))?)?;
+    let bytes = fs::read(dir.join("parse.jsonl"))?;
+    assert_eq!(xtask::sha256_hex(&bytes), GEN_L1_PARSE_SHA256);
+    let parse = records_by_id(std::str::from_utf8(&bytes)?)?;
     let summary: Value = serde_json::from_slice(&fs::read(dir.join("summary.json"))?)?;
     assert_eq!(summary["records"], parse.len());
     assert!(summary["special"].as_u64() > Some(0));
@@ -894,6 +1111,112 @@ fn gen_l1_and_gen_l2_cover_the_tree_and_fixtures_and_reproduce() -> Result<()> {
     Ok(())
 }
 
+/// The keys of PoB's `Data/ModCache.lua` at the pin: each `c["<key>"]=` line, unescaped.
+fn modcache_keys() -> Result<BTreeSet<String>> {
+    let root = repo_root()?;
+    let path = PobLock::load(&root)?
+        .checkout(&root)
+        .join("src/Data/ModCache.lua");
+    let mut keys = BTreeSet::new();
+    for line in fs::read_to_string(path)?.lines() {
+        let Some(rest) = line.strip_prefix("c[\"") else {
+            continue;
+        };
+        let (quoted, _) = rest.split_once("\"]=").context("no end of key")?;
+        let mut key = String::new();
+        let mut chars = quoted.chars();
+        while let Some(c) = chars.next() {
+            let c = if c == '\\' {
+                match chars.next() {
+                    Some('n') => '\n',
+                    Some(e @ ('\\' | '"')) => e,
+                    other => anyhow::bail!("escape {other:?} in {line}"),
+                }
+            } else {
+                c
+            };
+            key.push(c);
+        }
+        keys.insert(key);
+    }
+    Ok(keys)
+}
+
+/// The cases of `synthetic.jsonl` (docs/design/crosscheck.md §8.3).
+const SYNTHETIC_CASES: [&str; 9] = [
+    "ambiguous",
+    "retry_order1",
+    "retry_order2",
+    "unmatched_suffix",
+    "no_match",
+    "tie_index",
+    "tie_end",
+    "tie_patlen",
+    "tie_full",
+];
+
+/// PLAN M2-04 at the pin: every record matches its schema and is no ModCache key, its candidates
+/// come in PoB's order of preference, every case but `tie_full` has at least 50 lines, `tie_full`
+/// has none because no two patterns of equal length overlap, tied lines carry their tie results,
+/// and the producer reproduces over three fresh containers.
+#[test]
+#[ignore = "needs Docker and `cargo xtask pob fetch`; takes about 15 minutes"]
+fn gen_l1_synth_covers_every_case_apart_from_modcache_and_reproduces() -> Result<()> {
+    let dir = emitted("gen_l1_synth", &[], &["synthetic.jsonl", "summary.json"])?;
+    let records = records_by_id(&fs::read_to_string(dir.join("synthetic.jsonl"))?)?;
+    let summary: Value = serde_json::from_slice(&fs::read(dir.join("summary.json"))?)?;
+    assert_eq!(summary["records"], records.len());
+    let validator = schema("l1-parse.v1.json")?;
+    let modcache = modcache_keys()?;
+    assert!(modcache.len() > 10_000, "{} ModCache keys", modcache.len());
+    let tied = summary_ids(&summary, "order_dependent");
+    let mut counts = std::collections::BTreeMap::<&str, usize>::new();
+    for record in &records {
+        assert_valid(&validator, record);
+        assert_eq!(
+            record["origin"],
+            serde_json::json!(["synthetic"]),
+            "{record}"
+        );
+        let line = record["line"].as_str().context("no line")?;
+        assert!(!modcache.contains(line), "a ModCache key: {line:?}");
+        let id = record["id"].as_str().context("no id")?;
+        let case = record["case"].as_str().context("no case")?;
+        assert_eq!(
+            record.get("tie_results").is_some(),
+            tied.contains(id),
+            "{record}"
+        );
+        assert!(case != "tie_full" || tied.contains(id), "{record}");
+        *counts.entry(case).or_default() += 1;
+        let candidates = record["candidates"].as_array().context("no candidates")?;
+        let rank = |c: &Value| {
+            let length = c["pattern"].as_str().map(str::len);
+            (
+                c["start"].as_u64(),
+                Reverse(c["end"].as_u64()),
+                Reverse(length),
+            )
+        };
+        assert!(
+            candidates.windows(2).all(|w| rank(&w[0]) <= rank(&w[1])),
+            "{record}"
+        );
+    }
+    let overlaps = summary["overlaps"].as_object().context("no overlaps")?;
+    let full: u64 = overlaps.values().filter_map(|t| t["full"].as_u64()).sum();
+    for case in SYNTHETIC_CASES {
+        let count = counts.get(case).copied().unwrap_or(0);
+        assert_eq!(summary["cases"][case], count, "{case}");
+        if case == "tie_full" && full == 0 {
+            assert_eq!(count, 0, "a full tie without an equal-length overlap");
+        } else {
+            assert!(count >= 50, "{case}: {count} lines");
+        }
+    }
+    repro_passes(&["gen_l1_synth"])
+}
+
 /// A checkout at `target/` holding this repository's `harness/` and the pinned PoB checkout,
 /// world-searchable as the container user needs.
 fn harness_copy() -> Result<tempfile::TempDir> {
@@ -1019,6 +1342,54 @@ fn gen_luapat_covers_every_pattern_list_and_error_and_reproduces() -> Result<()>
     let root = repo_root()?;
     let manifest = fs::read_to_string(root.join("harness/producers.toml"))?;
     let report = compare(&root, &manifest, &["gen_luapat".to_owned()], 3)?;
+    assert!(report.differences.is_empty(), "{:?}", report.differences);
+    Ok(())
+}
+
+/// PLAN M2-27 at the pin: every record matches `l3-items.v1`, each variant of a unique is its own
+/// record with that variant selected, every item of the active fixtures is recorded, and the
+/// producer reproduces over three fresh containers.
+#[test]
+#[ignore = "needs Docker and `cargo xtask pob fetch`; takes about 15 minutes"]
+fn gen_l3_records_every_variant_and_fixture_item_and_reproduces() -> Result<()> {
+    let dir = emitted(
+        "gen_l3",
+        &["L4", "L3/paste.jsonl"],
+        &["items.jsonl", "summary.json"],
+    )?;
+    let items = records_by_id(&fs::read_to_string(dir.join("items.jsonl"))?)?;
+    let summary: Value = serde_json::from_slice(&fs::read(dir.join("summary.json"))?)?;
+    assert_eq!(summary["total"], items.len());
+    let validator = schema("l3-items.v1.json")?;
+    for item in &items {
+        assert_valid(&validator, item);
+    }
+    let by_id = |id: &str| items.iter().find(|item| item["id"] == id);
+    for v in 1..=3 {
+        let anvil = by_id(&format!("unique:The Anvil, Bloodstone Amulet#v{v}"));
+        assert_eq!(anvil.context("no Anvil variant")?["parsed"]["variant"], v);
+    }
+    let club = by_id("fixture:proj-dual-wield-warrior-l50#1").context("no fixture item")?;
+    assert_eq!(club["parsed"]["baseName"], "Wooden Club");
+    assert!(summary["records"]["rare"].as_u64() > Some(100), "{summary}");
+    let root = repo_root()?;
+    let pastes = records_by_id(&fs::read_to_string(
+        root.join("tests/crosscheck/fixtures/L3/paste.jsonl"),
+    )?)?;
+    let paste_schema = schema("l3-paste.v1.json")?;
+    for paste in &pastes {
+        assert_valid(&paste_schema, paste);
+    }
+    assert_eq!(summary["records"]["paste"], pastes.len());
+    let pasted = by_id("paste:game-rare-armour-runes-fractured-desecrated").context("no paste")?;
+    let parsed = &pasted["parsed"];
+    assert_eq!(
+        (&parsed["fractured"], &parsed["desecrated"]),
+        (&Value::Bool(true), &Value::Bool(true))
+    );
+    assert_eq!(parsed["itemSocketCount"], 2);
+    let manifest = fs::read_to_string(root.join("harness/producers.toml"))?;
+    let report = compare(&root, &manifest, &["gen_l3".to_owned()], 3)?;
     assert!(report.differences.is_empty(), "{:?}", report.differences);
     Ok(())
 }
