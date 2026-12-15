@@ -149,12 +149,8 @@ fn skill_setup_main_group_matches_every_golden_main_skill() {
                 "{id}"
             );
             let group = skills.main_group().unwrap();
-            let gems = group.gems.iter();
-            let found = gems.filter_map(|gem| gem.skill.as_ref());
-            assert!(
-                found.into_iter().any(|skill| &*skill.id == skill_id),
-                "{id}"
-            );
+            let main_group = skills.groups().iter().position(|g| std::ptr::eq(g, group));
+            assert_eq!(skills.main_skill().map(|e| e.group), main_group, "{id}");
         }
         checked += 1;
     }
@@ -168,7 +164,7 @@ fn skill_setup_gem_resolves_by_game_id_and_keeps_a_valid_level() {
     assert_eq!(gem.gem.map(|gem| &*gem.name), Some("Fireball"));
     assert_eq!(gem.skill_id.as_deref(), Some("FireballPlayer"));
     assert_eq!(
-        gem.skill.map(|skill| skill.id),
+        gem.skill.map(|skill| skill.id.clone()),
         Some("FireballPlayer".into())
     );
     assert_eq!((gem.level, gem.quality), (7.0, 20.0));
@@ -584,6 +580,23 @@ fn skill_setup_merge_of_many_unresolved_gems_stays_fast() {
     let gems = &groups[0].gems;
     assert_eq!(gems.len(), 2 * n + 1);
     assert_eq!(&*gems[2 * n].name_spec, format!("b{}", n - 1));
+    assert!(elapsed < Duration::from_secs(3), "{elapsed:?}");
+}
+
+#[test]
+fn skill_setup_decodes_each_skill_record_once() {
+    let one = r#"<Gem skillId="FireballPlayer" level="1"/>"#;
+    let memory = |gems: usize| {
+        let build = witch(&format!("<Skill>{}</Skill>", one.repeat(gems)), "1", "");
+        let mut budget = RequestBudget::default();
+        let start = Instant::now();
+        let setup = resolve(&build, &DATA, &mut budget).unwrap();
+        assert_eq!(setup.skills().effects().len(), gems);
+        (budget.used(Counter::Memory), start.elapsed())
+    };
+    let (single, _) = memory(1);
+    let (many, elapsed) = memory(5_000);
+    assert_eq!(many, single);
     assert!(elapsed < Duration::from_secs(3), "{elapsed:?}");
 }
 
