@@ -111,7 +111,11 @@ mod tests {
         );
         let foreign: Vec<&String> = functions
             .keys()
-            .filter(|key| !key.starts_with("skill:") && !key.starts_with("parser:"))
+            .filter(|key| {
+                ["skill:", "parser:", "local:"]
+                    .iter()
+                    .all(|kind| !key.starts_with(kind))
+            })
             .collect();
         assert_eq!(
             foreign,
