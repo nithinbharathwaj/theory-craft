@@ -28,7 +28,7 @@ pub(crate) fn apply<'r>(
     budget: &mut RequestBudget,
 ) -> Result<ParseResult, Stop> {
     match formed(rules, scanned, budget)? {
-        Some(formed) => assemble(scanned, &formed, budget),
+        Some(formed) => assemble(&rules.tables, scanned, &formed, budget),
         None => Err(early(Some(Vec::new()), &scanned.line, budget)),
     }
 }
