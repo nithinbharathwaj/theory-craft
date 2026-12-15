@@ -577,6 +577,10 @@ fn evaluate(function: &str, args: &[Typed]) -> Option<Option<Vec<Typed>>> {
         "math.ceil" => unary(lua::ceil),
         "math.abs" => unary(lua::abs),
         "math.sqrt" => unary(lua::sqrt),
+        "math.sin" => unary(lua::sin),
+        "math.cos" => unary(lua::cos),
+        "math.tan" => unary(lua::tan),
+        "math.rad" => unary(lua::rad),
         "op.unm" => unary(|x| -x),
         "NOT64" => unary(lua::not64),
         "bit.bnot" => unary(|x| f64::from(!lua::tobit(x))),
@@ -590,6 +594,7 @@ fn evaluate(function: &str, args: &[Typed]) -> Option<Option<Vec<Typed>>> {
             _ => pair(args).and_then(|(x, base)| num(lua::log_base(x, base))),
         }),
         "math.pow" | "op.pow" => binary(lua::pow),
+        "math.atan2" => binary(lua::atan2),
         "op.add" => binary(|a, b| a + b),
         "op.sub" => binary(|a, b| a - b),
         "op.mul" => binary(|a, b| a * b),
@@ -1033,10 +1038,10 @@ mod tests {
 
     #[test]
     fn score_corpus_rejects_an_unimplemented_fn_that_is_not_a_helper() {
-        let inventory = format!("{INVENTORY_DOC}[[function]]\nname = \"math.rad\"\n");
+        let inventory = format!("{INVENTORY_DOC}[[function]]\nname = \"math.exp\"\n");
         let mut files = corpus();
         files.push(
-            r#"{"args":[{"t":"f64","v":"0000000000000000"}],"fn":"math.rad","id":"math.rad#000001","results":[{"class":"zero","t":"f64","v":"0000000000000000"}]}"#.to_owned(),
+            r#"{"args":[{"t":"f64","v":"0000000000000000"}],"fn":"math.exp","id":"math.exp#000001","results":[{"class":"zero","t":"f64","v":"0000000000000000"}]}"#.to_owned(),
         );
         let result = score_corpus(&inventory, NO_EXCEPTIONS, &files, Kind::Numerics);
         assert_eq!(invalid_field(result), "numerics implementation");
