@@ -1,5 +1,6 @@
 //! `tc_item::parse` turning mod lines into mods through a mod source: at their rolls, joined
-//! with the next line, kept unparsed, and parsed again at their ranges.
+//! with the next line, kept unparsed, scaled by modifier magnitudes, and parsed again at their
+//! ranges.
 
 // Tests may unwrap (docs/standards/rust.md); clippy does not see helpers as tests.
 #![allow(clippy::unwrap_used)]
@@ -44,6 +45,10 @@ fn life(value: f64) -> Modifier {
 }
 
 fn parse(lines: &str, answers: &[(&'static str, f64)]) -> Item {
+    parse_with(0, lines, answers)
+}
+
+fn parse_with(implicits: usize, lines: &str, answers: &[(&'static str, f64)]) -> Item {
     let bases: Vec<ItemBase> = serde_json::from_str(BASES).unwrap();
     let rules = ModScalability::default();
     let data = ItemData {
@@ -52,7 +57,7 @@ fn parse(lines: &str, answers: &[(&'static str, f64)]) -> Item {
         precision: HighPrecision::default(),
     };
     let source = Table(answers.iter().copied().collect());
-    let text = format!("Rarity: Rare\nName\nGold Amulet\nImplicits: 0\n{lines}");
+    let text = format!("Rarity: Rare\nName\nGold Amulet\nImplicits: {implicits}\n{lines}");
     let budget = &mut RequestBudget::default();
     tc_item::parse(&text, &data, &source, &Limits::default(), budget).unwrap()
 }
@@ -111,4 +116,21 @@ fn an_explicit_line_without_an_answer_is_kept_as_unparsed() {
         (true, Some("Odd text"))
     );
     assert_eq!(&*item.unanswered, ["Odd text".into()]);
+}
+
+#[test]
+fn a_magnitude_line_scales_the_lines_of_its_section_on_an_advanced_copy() {
+    let answers = [
+        ("160% increased Chaos Damage", 160.0),
+        ("221% increased Chaos Damage", 221.0),
+        ("130% increased Chaos Damage", 130.0),
+        ("70% increased implicit Modifier magnitudes", 70.0),
+    ];
+    let lines = "{range:0.5}(100-160)% increased Chaos Damage\n\
+                 {range:0.5}70% increased implicit Modifier magnitudes";
+    let item = parse_with(1, lines, &answers);
+    assert_eq!(item.lines[0].mods, [life(221.0)]);
+    assert_eq!(item.lines[1].mods, [life(70.0)]);
+    let saved = parse_with(1, &lines.replace("{range:0.5}", ""), &answers);
+    assert_eq!(saved.lines[0].mods, [life(130.0)]);
 }

@@ -145,7 +145,7 @@ impl Reader<'_, '_> {
     }
 
     /// The mod source's answer for `line`, recording a line it has no answer for.
-    fn ask(
+    pub(super) fn ask(
         &mut self,
         line: &str,
         budget: &mut RequestBudget,

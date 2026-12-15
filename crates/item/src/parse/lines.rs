@@ -54,6 +54,7 @@ impl<'k, 'c> Reader<'k, 'c> {
             self.implicit_like += 1;
             return Ok(false);
         }
+        self.advanced_copy |= tagged_range.is_some();
         let text = without_unscalable(text, &mut flags);
         let text = modline::drop_enum_ranges(&modline::drop_base_values(&text));
         let (text, rolled) = modline::resolve_rolls(&text);
@@ -67,6 +68,8 @@ impl<'k, 'c> Reader<'k, 'c> {
             self.change_affix_limit(&parsed.text);
         }
         let range = rolled.or(tagged_range);
+        let line = (parsed.text.as_str(), &flags, &selection);
+        self.note_magnitude(line, range.unwrap_or(DEFAULT_RANGE), scalars, budget)?;
         let (mods, extra, range, has_mods) = match parsed.answer {
             Some(ParseResult {
                 mods: Some(mods),

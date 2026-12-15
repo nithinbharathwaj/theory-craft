@@ -54,6 +54,7 @@ impl<'c> Reader<'_, 'c> {
     /// read, and parses the selected lines at their ranges.
     pub(super) fn finish(mut self, budget: &mut RequestBudget) -> Result<Item, ItemError> {
         self.settle_variants();
+        let crafted = self.state.crafted;
         if self.candidates.is_some() {
             self.base = self.resolve_base().or(self.base);
         }
@@ -94,6 +95,7 @@ impl<'c> Reader<'_, 'c> {
             line.active = self.includes(&line.selection);
         }
         lines.sort_by_key(|line| line.section);
+        self.apply_magnitudes(&mut lines, crafted, budget)?;
         self.parse_at_ranges(&mut lines, budget)?;
         Ok(Item {
             rarity: self.rarity,
