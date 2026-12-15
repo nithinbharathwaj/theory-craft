@@ -4,16 +4,16 @@
 // Behaviour reference: Modules/ModParser.lua specialModList (lines 5544, 5549, 5557, 5564, 5570,
 // 5610, 5613, 5616, 5619, 5622, 5627, 5629, 5632, 5653, 5656, 5663, 5670, 5678, 5680, 5684, 5727,
 // 5728, 5762, 5770, 5777, 5782, 5783, 5785, 5786, 5788, 5795, 5801, 5819, 5876, 5913, 5947, 5948,
-// 5950, 5959, 5963, 5970, 5974, 5975, 5976, 5978, 5986, 6056, 6063, 6097, 6126, 6137, 6150, 6153,
-// 6156, 6159, 6182, 6183, 6208, 6227, 6228, 6231, 6234, 6235, 6236, 6237, 6238, 6239, 6244, 6245,
-// 6303, 6304, 6305, 6306, 6308, 6309, 6322, 6325, 6365, 6368, 6372, 6373) @ 868135ae
+// 5950, 5959, 5963, 5970, 5974, 5975, 5976, 5978, 5986, 6056, 6063, 6074, 6097, 6126, 6137, 6150,
+// 6153, 6156, 6159, 6182, 6183, 6208, 6227, 6228, 6231, 6234, 6235, 6236, 6237, 6238, 6239, 6244,
+// 6245, 6303, 6304, 6305, 6306, 6308, 6309, 6322, 6325, 6365, 6368, 6372, 6373) @ 868135ae
 
 use tc_core::ParseResult;
 use tc_core::calc::pob_math::lua::{Scalar, tonumber};
 use tc_core::model::{KeywordFlags, ModFlags, ModKind, ModName, ModValue, Modifier};
 
 use super::combinators::Field::{
-    self, Arg as Param, Bool, Div, GemId, Num, SkillType, SkillTypeUpper, Str, Strs, Table,
+    self, Arg as Param, Bool, Div, GemId, List, Num, SkillType, SkillTypeUpper, Str, Strs, Table,
     ToNumber, Upper,
 };
 use super::combinators::Source::{Cap, First};
@@ -55,6 +55,31 @@ const LIFE_ATTACKS: &[TagLit] = &[
 
 /// `{ type = "Multiplier", var = "BossFaceBroken" }`.
 const FACE_BROKEN: TagLit = table(&[("type", Str("Multiplier")), ("var", Str("BossFaceBroken"))]);
+
+/// `{ type = "SkillType", skillTypeList = { SkillType.Storm, SkillType.Plant } }`.
+const STORM_OR_PLANT: TagLit = table(&[
+    ("type", Str("SkillType")),
+    (
+        "skillTypeList",
+        List(&[SkillType("Storm"), SkillType("Plant")]),
+    ),
+]);
+
+/// Wildsurge Incantation: three spell mods for storm and plant skills.
+static WILDSURGE: Mods<3> = Mods([
+    stat("Damage")
+        .more(num())
+        .keyword(KeywordFlags::SPELL)
+        .tag(STORM_OR_PLANT),
+    stat("Cost")
+        .more(field(ToNumber(Cap(2))).neg())
+        .keyword(KeywordFlags::SPELL)
+        .tag(STORM_OR_PLANT),
+    stat("Duration")
+        .more(field(ToNumber(Cap(3))).neg())
+        .keyword(KeywordFlags::SPELL)
+        .tag(STORM_OR_PLANT),
+]);
 
 pub(super) const BINDINGS: &[Binding] = &[
     Binding::special(
@@ -771,6 +796,11 @@ pub(super) const BINDINGS: &[Binding] = &[
         ]),
     ),
     Binding::special(
+        "^storm and plant spells: deal (%d+)%% more damage cost (%d+)%% less have (%d+)%% less duration$",
+        "75f12477de34aec7",
+        &WILDSURGE,
+    ),
+    Binding::special(
         "^glorifying the defilement of (%d+) souls in tribute to (.+)$",
         "0682af852b995567",
         &conquered_by,
@@ -939,7 +969,11 @@ mod tests {
     /// The answer of `handler` for `captures`, with an orb skill type and a conqueror dumped.
     fn call(handler: &dyn SpecialHandler, captures: &[&str]) -> Result<ParseResult, HandlerError> {
         let mut tables = ParserTables::default();
-        let skill_types = [("Orb".into(), 101), ("Storm".into(), 254)];
+        let skill_types = [
+            ("Orb".into(), 101),
+            ("Storm".into(), 254),
+            ("Plant".into(), 270),
+        ];
         tables
             .enums
             .insert("SkillType".into(), skill_types.into_iter().collect());
@@ -999,6 +1033,18 @@ mod tests {
             let got = call(&cooldown_uses_of_type, &[kind, "1"]).unwrap();
             assert_eq!(got, NIL, "{kind}");
         }
+    }
+
+    #[test]
+    fn wildsurge_reads_each_capture_for_its_own_mod() {
+        let got = call(&WILDSURGE, &["40", "30", "20"]).unwrap();
+        let tag = r##""#1":{"skillTypeList":[254,270],"type":"SkillType"}"##;
+        let want = pob(&format!(
+            r#"[{{"flags":0,"keywordFlags":131072,"name":"Damage","type":"MORE","value":40,{tag}}},
+            {{"flags":0,"keywordFlags":131072,"name":"Cost","type":"MORE","value":-30,{tag}}},
+            {{"flags":0,"keywordFlags":131072,"name":"Duration","type":"MORE","value":-20,{tag}}}]"#
+        ));
+        assert_eq!(got.mods, want);
     }
 
     #[test]

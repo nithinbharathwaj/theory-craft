@@ -309,7 +309,7 @@ mod tests {
             let (_, tables) = load(&committed_files());
             let grants = "parser:specialModList/^grants skill: (%D+)$";
             let cases = [
-                ("local:mod", 319),
+                ("local:mod", 320),
                 ("local:grantedExtraSkill", 2),
                 ("local:firstToUpper", 61),
             ];
@@ -351,7 +351,7 @@ mod tests {
                 }
                 answered += 1;
             }
-            assert_eq!((answered, cache_rounded), (3720, 1));
+            assert_eq!((answered, cache_rounded), (3721, 1));
         }
 
         /// A handler counts once it runs in the pass that answers a line with a non-empty mod
