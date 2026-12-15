@@ -39,6 +39,7 @@
 
 local canon = require("lib.canon")
 local doc = require("lib.doc")
+local output_identity = require("lib.output_identity")
 
 local format = string.format
 local concat = table.concat
@@ -213,7 +214,11 @@ function Session:record_write(state, k, v, info)
 	self:check_segment_order(root, keys)
 	-- A table value is copied when its segment closes, so filling it before the next call
 	-- (`output.X = output.X or {}` then table.insert) is part of the write.
-	local entry = { keys = keys, value = unwrap(v) }
+	local value = unwrap(v)
+	if state.actor == "player" and #keys == 1 then
+		value = output_identity.project(k, value)
+	end
+	local entry = { keys = keys, value = value }
 	if type(entry.value) == "table" and not canon.is_fn(entry.value) then
 		self.open_values[#self.open_values + 1] = entry
 	end
@@ -350,8 +355,10 @@ local function actor_output(env, label)
 	end
 	local view = {}
 	for k, v in next, state.shadow do
-		if not (label == "player" and ACTOR_RECORDS[k]) then
+		if label ~= "player" then
 			view[k] = v
+		elseif not ACTOR_RECORDS[k] then
+			view[k] = output_identity.project(k, v)
 		end
 	end
 	return next(view) == nil and '{"$t":"empty"}' or canon.encode_flat(view), state.root
@@ -565,6 +572,18 @@ local function replay(root)
 	return out
 end
 
+-- A root's output as golden.json encodes it: the player's top-level values projected.
+local function projected(root)
+	if root.actor ~= "player" then
+		return root.shadow
+	end
+	local view = {}
+	for k, v in next, root.shadow do
+		view[k] = output_identity.project(k, v)
+	end
+	return view
+end
+
 -- Every write has a writer and a call, and each traced output is exactly what its recorded writes
 -- build: a write that bypassed the proxies, or a table value changed in place after it was
 -- written, makes the replay differ.
@@ -585,7 +604,7 @@ function Session:check_complete()
 		end
 	end
 	for _, root in ipairs(self.roots) do
-		local want, got = canon.encode(root.shadow), canon.encode(replay(root))
+		local want, got = canon.encode(projected(root)), canon.encode(replay(root))
 		if want ~= got then
 			error(format("trace: the %s output holds a value no recorded write explains, near %q",
 				root.actor, (first_difference(want, got))))

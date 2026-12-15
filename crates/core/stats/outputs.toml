@@ -90,7 +90,7 @@ numbers = [
 ]
 flags = ["CappingES"]
 
-# Every key PoB writes into a hand table for the M1 fixtures. PLAN M3 splits it by stage.
+# Every key PoB writes into a hand table for the M1 and M2-32 fixtures. PLAN M3 splits it by stage.
 # Behaviour reference: CalcOffence.lua calcs.offence, the per-pass output @ 868135ae
 [[family]]
 name = "HandOffence"
@@ -117,14 +117,14 @@ numbers = [
   "AncestralCallDamageEffect", "AncestralEmpowermentDamageEffect",
   "AncestralEmpowermentCombinedDamageEffect", "FistOfWarDamageEffect", "ScaledDamageEffect",
   "AverageHit", "AverageDamage", "TotalMin", "TotalMax", "TotalDPS", "allMult",
-  "PhysicalEffMult", "DpsMultiplier", "Repeats", "Speed", "CastRate", "Time",
+  "PhysicalEffMult", "FireEffMult", "DpsMultiplier", "Repeats", "Speed", "CastRate", "Time",
   "CritChance", "CritEffect", "CritMultiplier", "BonusCritDotMultiplier",
   "PreEffectiveCritChance", "PreEffectiveCritMultiplier", "PreBifurcateCritChance",
   "DoubleDamageChance", "DoubleDamageChanceOnCrit", "DoubleDamageEffect",
   "TripleDamageChance", "TripleDamageChanceOnCrit", "TripleDamageEffect",
   "BleedChanceOnHit", "BleedChanceOnCrit", "PoisonChanceOnHit", "PoisonChanceOnCrit",
-  "ChaosPoisonChance", "IgniteChanceOnHit", "IgniteChanceOnCrit", "IgniteFireMin",
-  "IgniteFireMax", "ShockChanceOnHit", "ShockChanceOnCrit", "ShockLightningMin",
+  "ChaosPoisonChance", "IgniteChance", "IgniteDPS", "IgniteChanceOnHit", "IgniteChanceOnCrit",
+  "IgniteFireMin", "IgniteFireMax", "ShockChanceOnHit", "ShockChanceOnCrit", "ShockLightningMin",
   "ShockLightningMax", "ChillChanceOnHit", "ChillChanceOnCrit", "chillMinimumThreshold",
   "FreezeChanceOnHit", "FreezeChanceOnCrit", "FreezeColdMin", "FreezeColdMax",
   "FreezeDurationMod", "BrittleChance", "SappedChance", "ScorchChance",
@@ -172,4 +172,21 @@ closed = true
 # nothing projects under `/Minion`.
 [[table]]
 pob = "Minion"
+closed = true
+
+# The source of each highest attribute requirement. PoB stores the requirement table entry of the
+# item or gem, which golden.json holds as its identity: `source`, then `slot` for an item or
+# `skill_id` for a gem (crosscheck.md §5.1).
+# Behaviour reference: CalcPerform.lua calcs.perform, attribute requirements (lines 2094-2196)
+# @ 868135ae
+[[table]]
+pob = "ReqStrItem"
+closed = true
+
+[[table]]
+pob = "ReqDexItem"
+closed = true
+
+[[table]]
+pob = "ReqIntItem"
 closed = true
