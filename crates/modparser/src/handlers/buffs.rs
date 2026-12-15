@@ -1,10 +1,12 @@
 //! The "Buffs/debuffs" section of `specialModList`
 //! (design note 0007 §7.4, M2-20).
 
-// Behaviour reference: Modules/ModParser.lua specialModList (lines 4355, 4503, 4680) @ 868135ae
+// Behaviour reference: Modules/ModParser.lua specialModList (lines 4352, 4355, 4388, 4503, 4680) @
+// 868135ae
 
 use super::Binding;
-use super::combinators::{Mods, num, stat};
+use super::combinators::Source::Cap;
+use super::combinators::{Mods, num, stat, stat_upper, while_};
 
 pub(super) const BINDINGS: &[Binding] = &[
     Binding::special(
@@ -21,5 +23,18 @@ pub(super) const BINDINGS: &[Binding] = &[
         "^debuffs on you expire (%d+)%% faster$",
         "7a33bc29fac1b12c",
         &Mods([stat("SelfDebuffExpirationRate").base(num())]),
+    ),
+    Binding::special(
+        "^(%d+)%% chance for (%w*) ?damage with hits to be lucky$",
+        "93b7b14a42eeee8a",
+        &Mods([stat_upper("", Cap(2), "LuckyHitsChance").base(num())]),
+    ),
+    Binding::special(
+        "^targets cursed by you have at least (%d+)%% of life reserved$",
+        "2d9a5dc40912e309",
+        &Mods([stat("LifeReservationPercent")
+            .base(num())
+            .tag(while_("Cursed"))
+            .inside("EnemyModifier")]),
     ),
 ];

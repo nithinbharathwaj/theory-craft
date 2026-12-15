@@ -1,7 +1,8 @@
 //! The "Bleed" to "Suppression / deflection" sections of `specialModList`
 //! (design note 0007 §7.4, M2-19).
 
-// Behaviour reference: Modules/ModParser.lua specialModList (lines 4147, 4229, 4254, 4255, 4256) @ 868135ae
+// Behaviour reference: Modules/ModParser.lua specialModList (lines 4147, 4229, 4254, 4255, 4256) @
+// 868135ae
 
 use super::Binding;
 use super::combinators::{Mods, num, stat};

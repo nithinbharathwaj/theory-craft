@@ -1,10 +1,12 @@
 //! The "Knockback" to "handled in item parsing" sections of `specialModList`, and the functions
 //! defined after the table (design note 0007 §7.4, M2-23).
 
-// Behaviour reference: Modules/ModParser.lua specialModList (lines 5613, 5616, 5619, 5622, 5653, 5663, 5770, 5782, 5947, 5948, 5970, 5974, 6234, 6238, 6239) @ 868135ae
+// Behaviour reference: Modules/ModParser.lua specialModList (lines 5613, 5616, 5619, 5622, 5627,
+// 5653, 5663, 5727, 5770, 5782, 5786, 5947, 5948, 5970, 5974, 6234, 6238, 6239) @ 868135ae
 
 use super::Binding;
-use super::combinators::{Mods, num, stat, while_};
+use super::combinators::Field::Str;
+use super::combinators::{Mods, lit, num, stat, table, while_};
 
 pub(super) const BINDINGS: &[Binding] = &[
     Binding::special(
@@ -83,5 +85,23 @@ pub(super) const BINDINGS: &[Binding] = &[
         "^(%d+)%% less movement speed penalty from using skills while moving$",
         "57068648197b90c5",
         &Mods([stat("MovementSpeedPenalty").more(num().neg())]),
+    ),
+    Binding::special(
+        "^charms applied to you have (%d+)%% increased effect$",
+        "667ecbded974ef78",
+        &Mods([stat("CharmEffect").inc(num()).tag(table(&[
+            ("type", Str("ActorCondition")),
+            ("actor", Str("player")),
+        ]))]),
+    ),
+    Binding::special(
+        "^warcries empower an additional attack$",
+        "0677475e87a4c372",
+        &Mods([stat("ExtraEmpoweredAttacks").base(lit(1.0))]),
+    ),
+    Binding::special(
+        "^triple attribute requirements of martial weapons$",
+        "804d0dd0972a95d5",
+        &Mods([stat("GlobalWeaponAttributeRequirements").more(lit(200.0))]),
     ),
 ];

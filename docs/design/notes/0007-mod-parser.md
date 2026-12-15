@@ -421,7 +421,7 @@ The **fingerprint** of a function is the first 16 hex digits of the sha256 over 
 encoding (crosscheck §3.1) of `{ key, source_digest, upvalues }` of every record it reaches
 through function upvalues, itself included, one per line in key order (`ParserTables::functions`
 holds the `parser:` and `local:` records). Sites and lines stay out, so moving code changes
-nothing, while an edit to a shared helper (`local:mod` reaches 56 bindings at the pin) or to a
+nothing, while an edit to a shared helper (`local:mod` reaches 85 bindings at the pin) or to a
 captured closure or value marks every binding that reaches it changed; a reached record that is
 missing does too. A **family fingerprint** hashes the same records with each `{name}` upvalue's
 value left out (its name stays): the key pattern with its `{name}` placeholders, the source
@@ -551,7 +551,8 @@ budget: no panic, bounded work.
 | 15b | `m2-08a2-first-handlers` | 15 | `grants skill`, the first `PerStat` tags; special handlers charge their mods |
 | 16 | `m2-08b-combinators-core` | 15b | `num`, `stat`, `while_`, `global` and `Mods`, with the 55 `function(num) return { mod(…) } end` specials the oracle reaches (`flag` and `per` follow with their first users) |
 | 16a | `m2-10a-fragments-tags` | 16 | `Tags` and `Field`, with the 38 tag-table `preFlagList` and `modTagList` functions the oracle reaches |
-| 16b | `m2-08c-helper-digests` | 16a | `ParserTables::functions`, fingerprints over the reached records |
+| 16b | `m2-08c-helper-digests` | 16a | `ParserTables::functions` and `enums`, fingerprints over the reached records and the globals |
+| 16c | `m2-08d-combinators-domain` | 16b | `stat_upper`, `.inside` wrappers, the `Upper` tag field; 29 more bindings |
 | 17 | `m2-08c-combinators-domain` | 16 | `convert`, `gain_as`, `extra_skill` |
 | 18 | `m2-08d-report` | 15, 14 | `parser-handlers` report, per-group files, group slices in the runner |
 
