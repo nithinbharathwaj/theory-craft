@@ -1,0 +1,19 @@
+# Port: a body armour rune with a normal and two Bonded stat lines. Control: gear-armour-body-warrior-l50.
+schema = "fixture-l4.v1"
+id = "port-itemparse-bonded-rune-warrior-l50"
+description = "Level 50 Warrior wearing a Rusted Cuirass with a Lesser Body Rune"
+mechanics = ["gear.runes", "gear.armour"]
+attribution = "Path of Building Community (PoE2), MIT licence: spec/System/TestItemParse_spec.lua, \"keeps bonded rune stats separate from normal rune stats\", at 868135ae"
+character = { class = "Warrior", ascendancy = "", level = 50 }
+tree = { nodes = [] }
+skills = []
+config = { custom_mods = "", input = {} }
+
+[[items]]
+raw = """
+Rarity: Rare
+Test Body
+Rusted Cuirass
+Sockets: S
+Rune: Lesser Body Rune
+"""
