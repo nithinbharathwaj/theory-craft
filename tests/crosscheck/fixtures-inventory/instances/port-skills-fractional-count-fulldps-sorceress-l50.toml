@@ -1,0 +1,23 @@
+# The main pass, then one Full DPS round for Ball Lightning without the estimations.
+schema = "instances.v1"
+fixture = "port-skills-fractional-count-fulldps-sorceress-l50"
+keys = [
+  "defence.entry|player|BallLightningPlayer|-|main|1",
+  "defence.exit|player|BallLightningPlayer|-|main|1",
+  "buildDefenceEstimations.entry|player|BallLightningPlayer|-|main|1",
+  "buildDefenceEstimations.exit|player|BallLightningPlayer|-|main|1",
+  "triggers.entry|player|BallLightningPlayer|-|main|1",
+  "triggers.exit|player|BallLightningPlayer|-|main|1",
+  "offence.entry|player|BallLightningPlayer|-|main|1",
+  "offence.exit|player|BallLightningPlayer|-|main|1",
+  "perform.exit|player|BallLightningPlayer|-|main|1",
+  "perform.exit|enemy|BallLightningPlayer|-|main|1",
+  "defence.entry|player|BallLightningPlayer|-|fulldps|1",
+  "defence.exit|player|BallLightningPlayer|-|fulldps|1",
+  "triggers.entry|player|BallLightningPlayer|-|fulldps|1",
+  "triggers.exit|player|BallLightningPlayer|-|fulldps|1",
+  "offence.entry|player|BallLightningPlayer|-|fulldps|1",
+  "offence.exit|player|BallLightningPlayer|-|fulldps|1",
+  "perform.exit|player|BallLightningPlayer|-|fulldps|1",
+  "perform.exit|enemy|BallLightningPlayer|-|fulldps|1",
+]
