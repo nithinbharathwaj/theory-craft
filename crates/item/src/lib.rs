@@ -15,6 +15,7 @@ mod catalog;
 mod model;
 mod modline;
 mod parse;
+mod range;
 mod text;
 
 use tc_core::RequestBudget;
@@ -25,6 +26,7 @@ pub use model::{
     Affix, AffixRange, Catalyst, IdSet, Item, ItemState, LineFlag, LineSelection, ModLine, Rarity,
     Section, Variants,
 };
+pub use range::HighPrecision;
 
 /// Bounds on one item's text, each checked before the work it guards.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -66,6 +68,9 @@ pub enum ItemError {
     /// The request's budget ran out.
     #[error("reading item text")]
     Budget(#[from] BudgetExceeded),
+    /// The mod source failed, such as on an exhausted budget.
+    #[error("parsing an item's mod line")]
+    Parse(#[source] tc_core::Error),
 }
 
 /// Reads an item's text, finding its base in `bases`.

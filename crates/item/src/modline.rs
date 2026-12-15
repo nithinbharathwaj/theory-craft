@@ -158,7 +158,7 @@ fn round6(x: f64) -> f64 {
 }
 
 /// A number as `%-?%d+%.?%d*` matches it at the start of `s`: its length.
-fn number_len(s: &str) -> Option<usize> {
+pub(crate) fn number_len(s: &str) -> Option<usize> {
     let sign = usize::from(s.starts_with('-'));
     let tail = s.get(sign..)?;
     let int = tail
