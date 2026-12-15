@@ -1,0 +1,43 @@
+# Port: the Gemling's integrated efficiency as a custom mod:
+# increased critical hit chance per connected blue support gem.
+# Two groups hold one red, one green and one blue support each; the main skill is Quarterstaff
+# Strike.
+# The test's "Shock Conduction" names no gem at the pin, so the fixture uses Shock Conduction I.
+# Control: port-attacks-integrated-efficiency-damage-mercenary-l50.
+schema = "fixture-l4.v1"
+id = "port-attacks-integrated-efficiency-crit-chance-mercenary-l50"
+description = "Level 50 Mercenary with increased critical hit chance per connected blue support gem"
+mechanics = ["offence.crit"]
+attribution = "Path of Building Community (PoE2), MIT licence: spec/System/TestAttacks_spec.lua, \"correctly calculates crit chance with gemling integrated efficiency\", at 868135ae"
+character = { class = "Mercenary", ascendancy = "", level = 50 }
+tree = { nodes = [] }
+
+[config]
+custom_mods = """
+skills have 99% increased critical hit chance per connected blue support gem
+"""
+input = {}
+
+[[items]]
+raw = """
+New Item
+Razor Quarterstaff
+Quality: 0
+"""
+
+[[skills]]
+paste = """
+skillId:MeleeQuarterstaffPlayer Quarterstaff Strike 1/0  1
+Armour Break 1/0  1
+Shock 1/0  1
+Biting Frost I 1/0  1
+"""
+main = true
+
+[[skills]]
+paste = """
+Falling Thunder 1/0  1
+Ignite I 1/0  1
+Daze 1/0  1
+Shock Conduction I 1/0  1
+"""
