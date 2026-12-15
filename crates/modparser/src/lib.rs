@@ -48,6 +48,7 @@ pub(crate) struct Rules {
     pub(crate) regens: BTreeMap<Box<str>, NameEntry>,
     pub(crate) degens: BTreeMap<Box<str>, NameEntry>,
     pub(crate) damage_types: BTreeMap<Box<str>, Box<str>>,
+    pub(crate) status_effects: BTreeMap<Box<str>, Box<str>>,
 }
 
 impl Rules {
@@ -91,6 +92,7 @@ impl Rules {
             regens: lookup(&tables.regens),
             degens: lookup(&tables.degens),
             damage_types: lookup(&tables.damage_types),
+            status_effects: lookup(&tables.status_effects),
         })
     }
 }
