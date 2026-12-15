@@ -11,6 +11,7 @@ use serde::Deserialize;
 use tc_core::canon::{CanonKey, CanonValue};
 use tc_core::model::{FnRef, SkillTypeId};
 
+use crate::class::Attributes;
 use crate::error::RecordProblem;
 use crate::read::{At, Problem};
 use crate::stat_map::StatMap;
@@ -149,16 +150,100 @@ const SKILL_READ: [&str; 22] = [
 ];
 
 /// A gem, from PoB's `data.gems`.
-#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct Gem {
     /// PoB's key, such as `Metadata/Items/Gems/SkillGemArc`.
     pub id: Box<str>,
     /// The gem's name.
     pub name: Box<str>,
+    /// The game's id of the gem item.
+    pub game_id: Box<str>,
+    /// The game's id of this variant of the gem.
+    pub variant_id: Box<str>,
+    /// The name of the gem's base type, if PoB gives one.
+    pub base_type_name: Option<Box<str>>,
+    /// PoB's `gemType`, such as `Support`.
+    pub gem_type: Box<str>,
+    /// The gem's tags, ascending, such as `spell`.
+    pub tags: Box<[Box<str>]>,
+    /// The attributes the gem requires, in PoB's percentage weights.
+    pub requirements: Attributes,
+    /// The highest level the gem reaches without bonuses.
+    pub natural_max_level: u32,
+    /// Whether this is a unique item's own triggered version of a skill gem.
+    pub unique_triggered: bool,
     /// The id of the [`Skill`] the gem grants first, PoB's `grantedEffectId`.
-    #[serde(rename = "grantedEffectId")]
     pub granted_effect: Box<str>,
+    /// The ids of every skill the gem grants, in PoB's `grantedEffectList` order.
+    pub skills: Box<[Box<str>]>,
+}
+
+/// The fields of a gem record this crate does not read: display data and the additional skill
+/// ids `skills` already lists.
+const GEM_IGNORED: [&str; 17] = [
+    "Tier",
+    "additionalGrantedEffectId1",
+    "additionalGrantedEffectId2",
+    "additionalGrantedEffectId3",
+    "additionalGrantedEffectId4",
+    "additionalStatSet1",
+    "additionalStatSet2",
+    "additionalStatSet3",
+    "additionalStatSet4",
+    "additionalStatSet5",
+    "gemFamily",
+    "grantedEffectDisplayOrder",
+    "secondaryEffectName",
+    "tagString",
+    "weaponRequirements",
+    "id",
+    "name",
+];
+
+/// The fields [`Gem::read`] reads, beside `id` and `name`.
+const GEM_READ: [&str; 12] = [
+    "gameId",
+    "variantId",
+    "baseTypeName",
+    "gemType",
+    "tags",
+    "reqStr",
+    "reqDex",
+    "reqInt",
+    "naturalMaxLevel",
+    "uniqueTriggered",
+    "grantedEffectId",
+    "grantedEffectIds",
+];
+
+impl Gem {
+    /// Reads a gems record.
+    pub(crate) fn read(at: &At<'_>) -> Result<Self, Problem> {
+        let gem = Self {
+            id: at.field("id")?.text()?,
+            name: at.field("name")?.text()?,
+            game_id: at.field("gameId")?.text()?,
+            variant_id: at.field("variantId")?.text()?,
+            base_type_name: at
+                .opt_field("baseTypeName")?
+                .map(|n| n.text())
+                .transpose()?,
+            gem_type: at.field("gemType")?.text()?,
+            tags: name_set(at, "tags")?,
+            requirements: Attributes {
+                strength: at.field("reqStr")?.u32()?,
+                dexterity: at.field("reqDex")?.u32()?,
+                intelligence: at.field("reqInt")?.u32()?,
+            },
+            natural_max_level: at.field("naturalMaxLevel")?.u32()?,
+            unique_triggered: flag(at, "uniqueTriggered")?,
+            granted_effect: at.field("grantedEffectId")?.text()?,
+            skills: at.field("grantedEffectIds")?.list(At::text)?,
+        };
+        at.only_fields(&[&GEM_READ, &GEM_IGNORED])?;
+        Ok(gem)
+    }
 }
 
 /// A Lua function in the data, which the engine implements under its key (ADR-0002 §4).
@@ -243,6 +328,8 @@ mod tests {
     use super::*;
 
     const ARC: &str = r##"{"castTime":1.1,"color":3,"id":"ArcPlayer","levels":[{"cost":{"Mana":8},"levelRequirement":0}],"modSource":"Skill:ArcPlayer","name":"Arc","qualityStats":[["number_of_chains",0.1,[0]]],"requireSkillTypes":[1,2,4],"skillTypes":{"#2":true,"#19":true},"statMap":{"$t":"empty"},"statSets":[{"baseFlags":{"spell":true},"constantStats":[["shock_effect_+%",50]],"label":"Arc","levels":[{"#1":1,"#2":20,"actorLevel":1,"statInterpolation":[1,3]}],"statDescriptionScope":"s","statMap":{"x_stat":[{"flags":0,"keywordFlags":0,"name":"Damage","type":"MORE"}]},"stats":["spell_minimum_base_lightning_damage","spell_maximum_base_lightning_damage"]}],"support":false,"weaponTypes":{"Bow":true,"Staff":true}}"##;
+
+    const GEM: &str = r#"{"Tier":2,"gameId":"Metadata/G","gemType":"Spell","grantedEffectId":"ArcPlayer","grantedEffectIds":["ArcPlayer","ArcTwo"],"id":"Metadata/Arc","name":"Arc","naturalMaxLevel":20,"reqDex":0,"reqInt":100,"reqStr":0,"tagString":"Spell","tags":{"lightning":true,"spell":true},"variantId":"Arc"}"#;
 
     fn read<T>(json: &str, read: fn(&At<'_>) -> Result<T, Problem>) -> Result<T, String> {
         let value = canon::decode(json.as_bytes()).unwrap();
@@ -333,5 +420,42 @@ mod tests {
             let json = ARC.replacen(from, to, 1);
             assert_eq!(read(&json, Skill::read).unwrap_err(), want, "{to}");
         }
+    }
+
+    #[test]
+    fn gem_read_gives_each_field_and_rejects_unknown_ones() {
+        let gem = read(GEM, Gem::read).unwrap();
+        assert_eq!(
+            (&*gem.id, &*gem.game_id, &*gem.variant_id, &*gem.gem_type),
+            ("Metadata/Arc", "Metadata/G", "Arc", "Spell")
+        );
+        assert_eq!(&*gem.tags, [Box::from("lightning"), Box::from("spell")]);
+        assert_eq!(
+            gem.requirements,
+            Attributes {
+                strength: 0,
+                dexterity: 0,
+                intelligence: 100
+            }
+        );
+        assert_eq!(
+            (
+                gem.natural_max_level,
+                gem.unique_triggered,
+                gem.base_type_name
+            ),
+            (20, false, None)
+        );
+        assert_eq!(&*gem.skills, [Box::from("ArcPlayer"), Box::from("ArcTwo")]);
+        let unknown = GEM.replacen(r#""Tier":2"#, r#""Tier":2,"vaalGem":true"#, 1);
+        assert_eq!(
+            read(&unknown, Gem::read).unwrap_err(),
+            "/vaalGem unexpected field"
+        );
+        let missing = GEM.replacen(r#""reqDex":0,"#, "", 1);
+        assert_eq!(
+            read(&missing, Gem::read).unwrap_err(),
+            "/reqDex missing field"
+        );
     }
 }
