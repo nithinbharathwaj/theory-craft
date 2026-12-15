@@ -1,0 +1,37 @@
+# Port: Replica Nebulis's per-missing-resistance damage mods up to their global limit, with Fireball
+# socketed in the weapon. Control: empty-sorceress-l50.
+schema = "fixture-l4.v1"
+id = "port-itemmods-global-limit-sceptre-sorceress-l50"
+description = "Level 50 Sorceress with Replica Nebulis, Fireball and -1000% Cold Resistance"
+mechanics = ["gear.item_mods", "gear.requirements"]
+attribution = "Path of Building Community (PoE2), MIT licence: spec/System/TestItemMods_spec.lua, \"globalLimit mods\", at 868135ae"
+character = { class = "Sorceress", ascendancy = "", level = 50 }
+tree = { nodes = [] }
+
+[config]
+custom_mods = """
+-1000% to cold resistance
+"""
+input = {}
+
+[[items]]
+raw = """
+Replica Nebulis
+Clasped Sceptre
+League: Heist
+Quality: 20
+Sockets: B-B-B
+LevelReq: 68
+Implicits: 1
+40% increased Elemental Damage
+{fractured}{range:1}(15-20)% increased Cast Speed
+{range:1}(15-20)% increased Cold Damage per 1% Missing Cold Resistance, up to a maximum of 300%
+{range:1}(15-20)% increased Fire Damage per 1% Missing Fire Resistance, up to a maximum of 300%
+"""
+
+[[skills]]
+paste = """
+Slot: Weapon 1
+Fireball 20/0  1
+"""
+main = true

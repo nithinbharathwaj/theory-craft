@@ -1,0 +1,25 @@
+# Port: base and catalyst quality on Grasping Mail's ring mods. Control: empty-warrior-l50.
+schema = "fixture-l4.v1"
+id = "port-itemparse-catalyst-quality-warrior-l50"
+description = "Level 50 Warrior wearing a Grasping Mail with quality and fire catalyst quality"
+mechanics = ["gear.armour", "gear.local_defence", "gear.item_mods"]
+attribution = "Path of Building Community (PoE2), MIT licence: spec/System/TestItemParse_spec.lua, \"applies base and catalyst quality to Grasping Mail ring mods\", at 868135ae"
+character = { class = "Warrior", ascendancy = "", level = 50 }
+tree = { nodes = [] }
+skills = []
+config = { custom_mods = "", input = {} }
+
+[[items]]
+raw = """
+Rarity: Rare
+Name
+Grasping Mail
+Quality: +20%
+Quality (Fire Modifiers): +20% (augmented)
+Implicits: 2
+Can roll Ring Modifiers
+Catalysts can be applied to this item
+--------
+{ Prefix Modifier "Incinerating" (Tier: 1) — Damage, Elemental, Fire }
+30(27-30)% increased Fire Damage
+"""

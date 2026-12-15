@@ -1,0 +1,3 @@
+{"list":"formList","pattern":"^(%d+)%% increased","value":"INC"}
+{"list":"jewelFuncList","pattern":"1/2 of (%d+)","value":{"func":{"$fn":"Modules/ModParser.lua:7450","key":"parser:jewelFuncList/1~12 of (%d+)/func"},"type":"Other"}}
+{"list":"specialModList","pattern":"^(%d+)%% increased throwing speed$","value":{"$fn":"Modules/ModParser.lua:6617","key":"parser:specialModList/^(%d+)%% increased throwing speed$"}}

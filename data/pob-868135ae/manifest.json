@@ -14,7 +14,7 @@
     "skills": 1842,
     "gems": 1244,
     "skill_stat_map": 1015,
-    "functions": 15
+    "functions": 1743
   },
   "files": [
     {
@@ -61,9 +61,9 @@
     },
     {
       "name": "oracle_parse",
-      "path": "oracle/parse.1362d21dbb369869.jsonl",
-      "records": 3348,
-      "sha256": "1362d21dbb36986989c3e3e6b23f66834fb209c19793fdc2219ced77d3c61b8c"
+      "path": "oracle/parse.a52fd7617cb0e6e4.jsonl",
+      "records": 3357,
+      "sha256": "a52fd7617cb0e6e495f2582a7d295116e8e8dde35b1418d4aa40975e3bbedc2f"
     },
     {
       "name": "bases",
@@ -115,9 +115,52 @@
     },
     {
       "name": "functions",
-      "path": "functions.a78e9ff6ac926afa.jsonl",
-      "records": 15,
-      "sha256": "a78e9ff6ac926afa8d2f54dba1f4edeec71afe370cc4d65c02146f2ae4be9045"
+      "path": "functions.8531daafc6abadc6.jsonl",
+      "records": 1743,
+      "sha256": "8531daafc6abadc624d969f6ad0891345be1353cb6a3972037f4899b1402d66e"
     }
-  ]
+  ],
+  "parser": {
+    "counts": {
+      "baseCostTypes": 34,
+      "costTypes": 34,
+      "degenTypes": 34,
+      "dmgTypes": 5,
+      "flagTypes": 26,
+      "formList": 96,
+      "jewelFuncList": 125,
+      "modFlagList": 209,
+      "modNameList": 788,
+      "modTagList": 714,
+      "penTypes": 6,
+      "preFlagList": 221,
+      "preSkillNameList": 2248,
+      "regenTypes": 34,
+      "skillNameList": 524,
+      "specialModList": 2721,
+      "statusToEffectMap": 13,
+      "suffixTypes": 41,
+      "unsupportedModList": 1
+    },
+    "files": [
+      {
+        "name": "parser_patterns",
+        "path": "parser/patterns.b0fb095d9c71d084.jsonl",
+        "records": 7874,
+        "sha256": "b0fb095d9c71d0848c6e3128aef6b0923550dd108deceb86e49d045e8ae8d784"
+      },
+      {
+        "name": "parser_locals",
+        "path": "parser/locals.f5e94c22384853f6.json",
+        "records": 1,
+        "sha256": "f5e94c22384853f6e91bb46f7d1a9631bdb7a9b5f1893de4ea9a871bfe32077c"
+      },
+      {
+        "name": "parser_globals",
+        "path": "parser/globals.064a24e1309ee8fa.json",
+        "records": 1,
+        "sha256": "064a24e1309ee8fa9da52bcbc3c290445d0360f196aabaa37e7cc8c19e00dc0e"
+      }
+    ]
+  }
 }
