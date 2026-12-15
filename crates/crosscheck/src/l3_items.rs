@@ -21,8 +21,8 @@ use tc_core::model::{ModValue, Modifier};
 use tc_core::{ModSource, RequestBudget, canon};
 use tc_data::{GameData, OracleModSource};
 use tc_item::{
-    AffixRange, ArmourData, BaseCatalog, DamageType, HighPrecision, IdSet, Item, ItemData, Limits,
-    ModLine, Section, StatOrder, WeaponData,
+    AffixCatalog, AffixRange, ArmourData, BaseCatalog, DamageType, HighPrecision, IdSet, Item,
+    ItemData, Limits, ModLine, Section, StatOrder, WeaponData,
 };
 
 use crate::Error;
@@ -239,6 +239,7 @@ pub fn score_repo(root: &Path, data: &GameData) -> Result<Scores, Error> {
         scalability: data.mod_scalability(),
         precision: HighPrecision::from_table(data.high_precision_mods()),
         stat_order: StatOrder::new(data.item_mods()),
+        affixes: AffixCatalog::new(data.item_mods()),
     };
     score(&read(CORPUS)?, &items, &oracle)
 }
@@ -647,6 +648,7 @@ mod tests {
             scalability: &scalability,
             precision: HighPrecision::default(),
             stat_order: StatOrder::default(),
+            affixes: AffixCatalog::default(),
         };
         score(text, &data, &Empty)
     }

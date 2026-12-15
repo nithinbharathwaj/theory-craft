@@ -87,7 +87,8 @@ fn group(line: &ModLine) -> u8 {
 }
 
 /// Sorts an advanced copy's explicit lines, the tail of `lines`, as PoB's `sortCraftedModLines`
-/// does: by group, a unique's lines (`unique`) then by `orders`, the rest keeping text order.
+/// does: by group, then outside the crafted and custom group by stat order, a unique's lines
+/// (`unique`) by `orders` and others by their own, then in text order.
 pub(crate) fn sort_explicit(lines: &mut Vec<ModLine>, orders: &StatOrder, unique: bool) {
     let start = lines
         .iter()
@@ -98,10 +99,12 @@ pub(crate) fn sort_explicit(lines: &mut Vec<ModLine>, orders: &StatOrder, unique
         .into_iter()
         .map(|line| {
             let group = group(&line);
-            let order = match unique && group < 3 {
-                true => orders.of(&line.text).unwrap_or(f64::INFINITY),
-                false => f64::INFINITY,
+            let order = match (group < 3, unique) {
+                (true, true) => orders.of(&line.text),
+                (true, false) => line.order,
+                (false, _) => None,
             };
+            let order = order.unwrap_or(f64::INFINITY);
             (group, order, line)
         })
         .collect();
@@ -160,6 +163,7 @@ mod tests {
             mods: Vec::new(),
             extra: None,
             value_scalar: 1.0,
+            order: None,
         }
     }
 

@@ -10,7 +10,7 @@ use std::collections::BTreeMap;
 use tc_core::model::{KeywordFlags, ModFlags, ModKind, ModName, ModValue, Modifier};
 use tc_core::{ModSource, ParseResult, RequestBudget};
 use tc_data::{ItemBase, ModScalability};
-use tc_item::{BaseCatalog, HighPrecision, Item, ItemData, Limits, StatOrder};
+use tc_item::{AffixCatalog, BaseCatalog, HighPrecision, Item, ItemData, Limits, StatOrder};
 
 const BASES: &str = r#"[
 {"id":"Amulet1","name":"Gold Amulet","req":{},"type":"Amulet"}
@@ -56,6 +56,7 @@ fn parse_with(implicits: usize, lines: &str, answers: &[(&'static str, f64)]) ->
         scalability: &rules,
         precision: HighPrecision::default(),
         stat_order: StatOrder::default(),
+        affixes: AffixCatalog::default(),
     };
     let source = Table(answers.iter().copied().collect());
     let text = format!("Rarity: Rare\nName\nGold Amulet\nImplicits: {implicits}\n{lines}");
@@ -161,6 +162,7 @@ fn a_line_that_fails_alone_and_joined_takes_the_joined_answer() {
         scalability: &rules,
         precision: HighPrecision::default(),
         stat_order: StatOrder::default(),
+        affixes: AffixCatalog::default(),
     };
     let text = "Rarity: Rare\nName\nGold Amulet\nImplicits: 0\nGain 5 Life\nper Enemy Hit";
     let budget = &mut RequestBudget::default();

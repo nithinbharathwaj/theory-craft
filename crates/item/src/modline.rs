@@ -288,6 +288,73 @@ fn values_only(line: &str, found: &[Roll<'_>]) -> String {
     out
 }
 
+/// A `value(min-max)` roll's numbers.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct RollSpan {
+    value: f64,
+    min: f64,
+    max: f64,
+}
+
+impl RollSpan {
+    /// How wide the roll's range is: `max - min`.
+    pub(crate) fn delta(&self) -> f64 {
+        self.max - self.min
+    }
+
+    /// How far the value is above the minimum.
+    pub(crate) fn offset(&self) -> f64 {
+        self.value - self.min
+    }
+
+    /// Where the value sits in the range, rounded to 6 places; 0.5 for an empty range.
+    pub(crate) fn position(&self) -> f64 {
+        if self.delta() > 0.0 {
+            round6(self.offset() / self.delta())
+        } else {
+            0.5
+        }
+    }
+}
+
+/// The `value(min-max)` rolls of `line`, left to right.
+pub(crate) fn roll_spans(line: &str) -> Vec<RollSpan> {
+    let parse = |s: &str| s.parse::<f64>().unwrap_or(0.0);
+    rolls(line)
+        .iter()
+        .map(|roll| RollSpan {
+            value: parse(roll.value),
+            min: parse(roll.min),
+            max: parse(roll.max),
+        })
+        .collect()
+}
+
+/// `line` with each `value(min-max)` roll as its value.
+pub(crate) fn roll_values(line: &str) -> String {
+    values_only(line, &rolls(line))
+}
+
+/// `line` with each number right before a `(` removed (Lua's `gsub("%-?%d+%.?%d*%(", "(")`).
+pub(crate) fn drop_values_before_ranges(line: &str) -> String {
+    let mut out = String::with_capacity(line.len());
+    let mut at = 0;
+    let mut copied = 0;
+    while at < line.len() {
+        let rest = line.get(at..).unwrap_or_default();
+        match number_len(rest) {
+            Some(len) if rest.get(len..).is_some_and(|tail| tail.starts_with('(')) => {
+                out.push_str(line.get(copied..at).unwrap_or_default());
+                at += len;
+                copied = at;
+            }
+            _ => at += hopeless_len(line, at),
+        }
+    }
+    out.push_str(line.get(copied..).unwrap_or_default());
+    out
+}
+
 /// Replaces each `value(base)` with its value.
 pub(crate) fn drop_base_values(line: &str) -> String {
     let mut out = String::with_capacity(line.len());

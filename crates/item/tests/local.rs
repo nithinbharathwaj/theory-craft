@@ -11,7 +11,9 @@ use tc_core::model::{
 };
 use tc_core::{ModSource, ParseResult, RequestBudget};
 use tc_data::{ItemBase, ModScalability};
-use tc_item::{BaseCatalog, HighPrecision, Item, ItemData, Limits, StatOrder, WeaponDamage};
+use tc_item::{
+    AffixCatalog, BaseCatalog, HighPrecision, Item, ItemData, Limits, StatOrder, WeaponDamage,
+};
 
 const BASES: &str = r#"[
 {"id":"Club1","name":"Wooden Club","req":{},"type":"One Hand Mace","quality":20,"weapon":{"AttackRateBase":1.45,"CritChanceBase":5,"PhysicalMax":10,"PhysicalMin":6,"Range":11}},
@@ -60,6 +62,7 @@ fn parse(base: &str, lines: &str, answers: Vec<(&'static str, Modifier)>) -> Ite
         scalability: &rules,
         precision: HighPrecision::default(),
         stat_order: StatOrder::default(),
+        affixes: AffixCatalog::default(),
     };
     let source = Table(answers.into_iter().collect());
     let text = format!("Rarity: Rare\nName\n{base}\nQuality: 20\nImplicits: 0\n{lines}");

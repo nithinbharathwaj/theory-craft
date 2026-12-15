@@ -1018,10 +1018,8 @@ are at the pin and are informative; the authority is `meta/parser_sections.toml`
 `tests/crosscheck/acceptance/l3-items.toml`):
 
 - **Line order**, **combined lines** and **range of unparsed lines**: done in M2-29.
-- **Affix lookup of advanced copy headers.** A `{ … Modifier "Name" … }` header's affix is looked
-  up among the base's mods: the match becomes a crafted prefix or suffix with the next line's
-  range, and no match marks the lines `{custom}`. This needs the item mods' affix names; 7 pasted
-  records miss their prefixes and 2 their suffixes.
+- **Affix lookup of advanced copy headers**: done in M2-29, with crafted affix ids resolved by
+  affix name.
 - **Rune inference.** PoB names the runes of pasted `(rune)` lines and counts the affix capacity
   of named runes from their mods; this needs the runes' mod lines. 10 pasted records miss their
   runes.

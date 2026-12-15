@@ -11,6 +11,7 @@
 #![forbid(unsafe_code)]
 #![deny(clippy::indexing_slicing)]
 
+mod affixes;
 mod catalog;
 mod local;
 mod model;
@@ -24,6 +25,7 @@ use tc_core::budget::BudgetExceeded;
 use tc_core::{ModSource, RequestBudget};
 use tc_data::ModScalability;
 
+pub use affixes::AffixCatalog;
 pub use catalog::BaseCatalog;
 pub use local::{ArmourData, DamageType, WeaponDamage, WeaponData};
 pub use model::{
@@ -78,7 +80,8 @@ pub enum ItemError {
     Parse(#[source] tc_core::Error),
 }
 
-/// The game data reading an item needs: the bases, and the value rules of mod lines.
+/// The game data reading an item needs: the bases, their affixes, and the value rules of mod
+/// lines.
 #[derive(Clone, Debug)]
 pub struct ItemData<'a> {
     /// The item bases.
@@ -89,6 +92,8 @@ pub struct ItemData<'a> {
     pub precision: HighPrecision,
     /// The stat order of the unique mods' lines.
     pub stat_order: StatOrder,
+    /// The affixes the bases roll.
+    pub affixes: AffixCatalog<'a>,
 }
 
 /// Reads an item's text, finding its base in `data`'s bases and parsing its mod lines with

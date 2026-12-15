@@ -25,6 +25,7 @@ use grammar::{
     skill_line_matches, variant_name, without_braces,
 };
 
+use crate::affixes::{AffixCatalog, Candidate};
 use crate::catalog::BaseCatalog;
 use crate::model::{Affix, Catalyst, Item, ItemState, LineSelection, ModLine, Rarity, Variants};
 use crate::modline;
@@ -150,7 +151,7 @@ pub(crate) fn parse(
         precision: &data.precision,
         source: mods,
     };
-    let mut reader = Reader::new(&data.bases, &data.stat_order, rolls, &lines);
+    let mut reader = Reader::new(data, rolls, &lines);
     reader.header();
     reader.read_selections(budget)?;
     reader.read_body(budget)?;
@@ -192,6 +193,9 @@ struct Reader<'k, 'c> {
     bases: &'k BaseCatalog<'c>,
     /// The stat order of the unique mods' lines.
     orders: &'k StatOrder,
+    affixes: &'k AffixCatalog<'c>,
+    /// The affixes the last affix header named, until a mod line takes one.
+    pending: Vec<Candidate<'c>>,
     rolls: Rolls<'k>,
     lines: &'k [String],
     at: usize,
@@ -260,15 +264,12 @@ struct Reader<'k, 'c> {
 }
 
 impl<'k, 'c> Reader<'k, 'c> {
-    fn new(
-        bases: &'k BaseCatalog<'c>,
-        orders: &'k StatOrder,
-        rolls: Rolls<'k>,
-        lines: &'k [String],
-    ) -> Self {
+    fn new(data: &'k ItemData<'c>, rolls: Rolls<'k>, lines: &'k [String]) -> Self {
         Self {
-            bases,
-            orders,
+            bases: &data.bases,
+            orders: &data.stat_order,
+            affixes: &data.affixes,
+            pending: Vec::new(),
             rolls,
             lines,
             at: 0,
@@ -476,7 +477,16 @@ impl<'k, 'c> Reader<'k, 'c> {
                     self.advanced_copy = true;
                     self.state.crafted = true;
                     let header = advanced::header(line, self.base.is_some());
-                    self.line_prefix = header.prefix;
+                    self.line_prefix.clear();
+                    if let (Some(affix), Some(base)) = (header.affix, self.base) {
+                        budget.charge_iter(Counter::Iterations, line.len())?;
+                        self.pending = self.affixes.candidates(base, &self.name, affix);
+                        if self.pending.is_empty() {
+                            // A veiled or other custom mod: its lines are kept as they are.
+                            self.line_prefix.push_str("{custom}");
+                        }
+                    }
+                    self.line_prefix.push_str(&header.prefix);
                     self.line_postfix = header.postfix;
                 }
                 _ => {

@@ -228,6 +228,7 @@ impl<'c> Reader<'_, 'c> {
         } else {
             [total / 2; 2].map(|n| usize::try_from(n).unwrap_or_default())
         };
+        let affixes = self.affixes;
         for (list, limit) in [&mut self.prefixes, &mut self.suffixes]
             .into_iter()
             .zip(limits)
@@ -238,6 +239,12 @@ impl<'c> Reader<'_, 'c> {
                 range: None,
                 fractured: false,
             });
+            for affix in list.iter_mut().filter(|affix| &*affix.mod_id != "None") {
+                let id = affixes.resolve_id(base, &affix.mod_id).unwrap_or("None");
+                if id != &*affix.mod_id {
+                    affix.mod_id = id.into();
+                }
+            }
         }
     }
 }

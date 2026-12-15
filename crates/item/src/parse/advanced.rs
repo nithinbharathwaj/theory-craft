@@ -9,7 +9,9 @@ use crate::text::is_space;
 
 /// What an affix header adds to each line after it, up to the next header or separator.
 #[derive(Debug, Default, PartialEq, Eq)]
-pub(super) struct Header {
+pub(super) struct Header<'a> {
+    /// The affix name the header gives, such as `Hale`, if any.
+    pub affix: Option<&'a str>,
     /// The markers put before each line: its flags, then `{tags:…}`.
     pub prefix: String,
     /// What is put after each line: ` (enchant)` under an enhancement's header.
@@ -18,12 +20,13 @@ pub(super) struct Header {
 
 /// Reads an affix header. `finds_affixes` is whether PoB would look the header's affix name up
 /// among the base's mods, which this reader leaves to M2-29: such a header adds no ` (enchant)`.
-pub(super) fn header(line: &str, finds_affixes: bool) -> Header {
+pub(super) fn header(line: &str, finds_affixes: bool) -> Header<'_> {
     let mut header = Header::default();
     let Some((full_name, tags)) = split(line) else {
         return header;
     };
-    if !(finds_affixes && has_affix_name(full_name)) && full_name.contains("Enhancement") {
+    header.affix = affix_name(full_name).filter(|name| !name.is_empty());
+    if !(finds_affixes && header.affix.is_some()) && full_name.contains("Enhancement") {
         header.postfix = " (enchant)";
     }
     let full_name = full_name.replace("Vaal Unique", "Mutated");
@@ -72,14 +75,12 @@ fn split(line: &str) -> Option<(&str, Option<&str>)> {
     Some((body, None))
 }
 
-/// Whether the full mod name holds a non-empty affix name: `^.*Modifier "(.*)"`.
-fn has_affix_name(full_name: &str) -> bool {
-    full_name.rfind('"').is_some_and(|quote| {
-        full_name
-            .get(..quote)
-            .and_then(|head| head.rfind("Modifier \""))
-            .is_some_and(|at| at + 10 < quote)
-    })
+/// The affix name in the full mod name: `^.*Modifier "(.*)"`.
+fn affix_name(full_name: &str) -> Option<&str> {
+    let quote = full_name.rfind('"')?;
+    let head = full_name.get(..quote)?;
+    let at = head.rfind("Modifier \"")?;
+    head.get(at + 10..)
 }
 
 #[cfg(test)]
@@ -105,6 +106,14 @@ mod tests {
             true,
         );
         assert_eq!(got.0, "{desecrated}{suffix}{tags:elemental,fire}");
+    }
+
+    #[test]
+    fn header_gives_the_affix_name_it_quotes() {
+        let named = header("{ Prefix Modifier \"Bishop's\" (Tier: 3) — Life }", true);
+        assert_eq!(named.affix, Some("Bishop's"));
+        assert_eq!(header("{ Prefix Modifier \"\" }", true).affix, None);
+        assert_eq!(header("{ Implicit Modifier }", true).affix, None);
     }
 
     #[test]
