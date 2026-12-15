@@ -421,6 +421,10 @@ cases = [
   { fixture = "port-itemmods-ironbound-ranger-l90", control = "empty-ranger-l90" },
   { fixture = "port-itemmods-jarngreipr-melee-skill-warrior-l50", control = "empty-warrior-l50" },
   { fixture = "port-itemmods-sacrosanctum-warrior-l90", control = "empty-warrior-l90" },
+  { fixture = "port-itemparse-bonded-rune-warrior-l50", control = "gear-armour-body-warrior-l50" },
+  { fixture = "port-itemparse-catalyst-quality-warrior-l50", control = "empty-warrior-l50" },
+  { fixture = "port-itemparse-magic-item-warrior-l50", control = "empty-warrior-l50" },
+  { fixture = "port-itemparse-quality-gloves-warrior-l50", control = "empty-warrior-l50" },
 ]
 
 [[mechanic]]
@@ -442,6 +446,7 @@ cases = [
   { fixture = "gear-es-local-sorceress-l50", control = "gear-es-helmet-sorceress-l50" },
   { fixture = "port-defence-geofris-sanctuary-warrior-l50", control = "empty-warrior-l50" },
   { fixture = "port-itemmods-sacrosanctum-warrior-l90", control = "empty-warrior-l90" },
+  { fixture = "port-itemparse-quality-augmented-witch-l50", control = "empty-witch-l50" },
 ]
 
 [[mechanic]]
@@ -462,6 +467,7 @@ cases = [
   { fixture = "gear-shield-block-warrior-l50", control = "empty-warrior-l50" },
   { fixture = "gear-spell-block-warrior-l50", control = "gear-shield-block-warrior-l50" },
   { fixture = "port-itemmods-ironbound-ranger-l90", control = "empty-ranger-l90" },
+  { fixture = "port-itemparse-attribute-converted-monk-l90", control = "empty-monk-l90" },
 ]
 
 [[mechanic]]
@@ -488,6 +494,9 @@ cases = [
   { fixture = "gear-armour-local-warrior-l50", control = "gear-armour-body-warrior-l50" },
   { fixture = "gear-es-local-sorceress-l50", control = "gear-es-helmet-sorceress-l50" },
   { fixture = "gear-evasion-local-ranger-l50", control = "gear-evasion-boots-ranger-l50" },
+  { fixture = "port-itemparse-catalyst-quality-warrior-l50", control = "empty-warrior-l50" },
+  { fixture = "port-itemparse-quality-augmented-witch-l50", control = "empty-witch-l50" },
+  { fixture = "port-itemparse-quality-gloves-warrior-l50", control = "empty-warrior-l50" },
 ]
 
 [[mechanic]]
@@ -497,6 +506,10 @@ task = "M2-29"
 cases = [
   { fixture = "port-defence-ward-rune-flask-sorceress-l50", control = "empty-sorceress-l50" },
   { fixture = "port-defence-ward-rune-mana-regen-witch-l50", control = "empty-witch-l50" },
+  { fixture = "port-itemparse-attribute-converted-monk-l90", control = "empty-monk-l90" },
+  { fixture = "port-itemparse-augment-effect-sorceress-l50", control = "port-itemparse-rune-effect-sorceress-l50" },
+  { fixture = "port-itemparse-bonded-rune-warrior-l50", control = "gear-armour-body-warrior-l50" },
+  { fixture = "port-itemparse-rune-effect-sorceress-l50", control = "empty-sorceress-l50" },
 ]
 
 [[mechanic]]
@@ -515,6 +528,9 @@ cases = [
   { fixture = "port-itemmods-jarngreipr-melee-weapon-warrior-l50", control = "empty-warrior-l50" },
   { fixture = "port-itemmods-ring-rarity-bonus-witch-l50", control = "empty-witch-l50" },
   { fixture = "port-itemmods-sacrosanctum-warrior-l90", control = "empty-warrior-l90" },
+  { fixture = "port-itemparse-catalyst-quality-warrior-l50", control = "empty-warrior-l50" },
+  { fixture = "port-itemparse-implicit-magnitude-sorceress-l90", control = "empty-sorceress-l90" },
+  { fixture = "port-itemparse-magic-item-warrior-l50", control = "empty-warrior-l50" },
 ]
 
 [[mechanic]]
@@ -523,6 +539,7 @@ description = "Spirit of an equipped item's base"
 task = "M2-30"
 cases = [
   { fixture = "gear-spirit-sceptre-sorceress-l50", control = "empty-sorceress-l50" },
+  { fixture = "port-itemparse-implicit-magnitude-sorceress-l90", control = "empty-sorceress-l90" },
 ]
 
 [[mechanic]]
@@ -553,4 +570,7 @@ cases = [
   { fixture = "port-itemmods-ironbound-ranger-l90", control = "empty-ranger-l90" },
   { fixture = "port-itemmods-jarngreipr-melee-skill-warrior-l50", control = "empty-warrior-l50" },
   { fixture = "port-itemmods-jarngreipr-melee-weapon-warrior-l50", control = "empty-warrior-l50" },
+  { fixture = "port-itemparse-attribute-converted-monk-l90", control = "empty-monk-l90" },
+  { fixture = "port-itemparse-implicit-magnitude-sorceress-l90", control = "empty-sorceress-l90" },
+  { fixture = "port-itemparse-quality-augmented-witch-l50", control = "empty-witch-l50" },
 ]
