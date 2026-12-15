@@ -400,6 +400,24 @@ fn unmodelled_condition_or_multiplier_read_by_a_pool_mod_is_reported_once() {
 }
 
 #[test]
+fn unmodelled_multiplier_read_as_a_limit_tags_limit_is_reported_once() {
+    assert_unmodelled_reads(&[
+        (
+            "multiplier set by doActorCharges as a Limit tag's limit",
+            "Life",
+            r##""#1":{"type":"Limit","limitVar":"PowerChargeMax"},"##,
+            true,
+        ),
+        (
+            "Limit tag with a fixed limit",
+            "Life",
+            r##""#1":{"type":"Limit","limit":10},"##,
+            false,
+        ),
+    ]);
+}
+
+#[test]
 fn unmodelled_output_read_by_a_pool_mod_is_reported_once() {
     assert_unmodelled_reads(&[
         (

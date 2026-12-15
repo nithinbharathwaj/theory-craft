@@ -498,6 +498,34 @@ mod tests {
     }
 
     #[test]
+    fn parse_mod_reserves_the_answer_it_copies_and_fails_one_byte_short() {
+        let life = list_mod("Life", ModKind::Base, ModValue::Number(10.0));
+        let mut rules = rules();
+        let special = Bound::Static(Box::from([life.clone()]));
+        rules.specials = table(vec![("^life$", special)], Search::Pattern);
+        let cluster_line = format!("{CLUSTER_PREFIX}x");
+        let node = ModValue::Str("x".into());
+        let cluster = list_mod("AddToClusterJewelNode", ModKind::List, node);
+        let cases = [
+            ("Mana", "Mana ".len()),
+            ("Life", mod_bytes(&life)),
+            (&cluster_line, mod_bytes(&cluster)),
+        ];
+        for (text, answer_bytes) in cases {
+            let budget = &mut RequestBudget::default();
+            let answered = parse_mod(&rules, text, Order::First, budget).unwrap();
+            assert!(answered.is_some(), "{text}");
+            let used = budget.used(Counter::Memory);
+            let want = u64::try_from(2 * (text.len() + 1) + answer_bytes).unwrap();
+            assert_eq!(used, want, "{text}");
+            let limits = BudgetLimits::default().with(Counter::Memory, used - 1);
+            let got = parse_mod(&rules, text, Order::First, &mut RequestBudget::new(limits));
+            let short = matches!(got, Err(Error::Budget(e)) if e.counter == Counter::Memory);
+            assert!(short, "{text}: {got:?}");
+        }
+    }
+
+    #[test]
     fn scan_line_cuts_each_phrase_in_pob_order_and_keeps_its_value() {
         let mut rules = rules();
         rules.pre_flags = table(

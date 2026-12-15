@@ -1,0 +1,56 @@
+# Port: Jarngreipr lets Strength satisfy Chober Chaber's added Intelligence requirement.
+# Control: empty-warrior-l50.
+schema = "fixture-l4.v1"
+id = "port-itemmods-jarngreipr-melee-weapon-warrior-l50"
+description = "Level 50 Warrior with +1000 Strength, Chober Chaber and Jarngreipr"
+mechanics = ["gear.requirements", "gear.item_mods"]
+attribution = "Path of Building Community (PoE2), MIT licence: spec/System/TestItemMods_spec.lua, \"Jarngreipr - strength satisfies melee weapons and skills\", at 868135ae"
+character = { class = "Warrior", ascendancy = "", level = 50 }
+tree = { nodes = [] }
+skills = []
+
+[config]
+custom_mods = """
++1000 Strength
+"""
+input = {}
+
+[[items]]
+raw = """
+Rarity: UNIQUE
+Chober Chaber
+Leaden Greathammer
+Variant: Pre 0.1.1
+Variant: Current
+Selected Variant: 2
+Quality: 20
+LevelReq: 33
+Implicits: 0
++100 Intelligence Requirement
+{variant:1}{range:0.5}(80-120)% increased Physical Damage
+{variant:2}{range:0.5}Adds (58-65) to (102-110) Physical Damage
+{range:0.5}+(80-100) to maximum Mana
+{variant:2}+50 to Spirit
+{variant:1}+5% to Critical Hit Chance
+Increases and Reductions to Minion Damage also affect you
+"""
+
+[[items]]
+raw = """
+Rarity: UNIQUE
+Jarngreipr
+Ringmail Gauntlets
+Armour: 23
+Evasion: 18
+Variant: Pre 0.1.1
+Variant: Current
+Selected Variant: 2
+Quality: 20
+LevelReq: 6
+Implicits: 0
+{variant:2}50% increased Armour and Evasion
+{range:0.5}Adds (2-3) to (5-6) Physical Damage to Attacks
+{range:0.5}+(30-50) to maximum Life
+{range:0.5}(4-8)% increased Attack Speed
+Strength can satisfy other Attribute Requirements of Melee Weapons and Melee Skills
+"""
