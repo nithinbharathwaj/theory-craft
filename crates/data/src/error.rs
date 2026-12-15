@@ -132,6 +132,9 @@ pub enum RecordProblem {
     /// A form name that is not one of PoB's mod forms.
     #[error("unknown form")]
     UnknownForm,
+    /// An oracle line origin that is not `tree`, `fixture`, `forms` or `bindings`.
+    #[error("unknown oracle origin")]
+    UnknownOrigin,
     /// A pattern that is not above the previous one of its table, by bytes.
     #[error("patterns are not ascending")]
     PatternOrder,
