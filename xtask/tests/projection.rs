@@ -7,7 +7,8 @@
 //! - forward projection: each fixture's `expect_collection` entries, in their declared order,
 //!   are built as typed values, projected, and compared with the golden path by path and index
 //!   by index; a planted index swap is detected. A fixture with no skill in Full DPS and no
-//!   `expect_collection` projects PoB's empty `SkillDPS` and `OffHand` tables. An entry's name,
+//!   `expect_collection` projects PoB's empty `SkillDPS`, and its empty `OffHand` table when the
+//!   default attack is the main skill. An entry's name,
 //!   count, trigger and source come from the fixture; its `dps`, and every hand stat, come from
 //!   the golden until the engine computes them (PLAN M1-15), so the test pins the shape, order
 //!   and identity of the output, not those values.
@@ -265,9 +266,14 @@ fn expected(id: &str) -> Option<Expected> {
         });
         // Without Full DPS, PoB writes an empty `SkillDPS`. The main skill, the default attack,
         // fills only its main hand, unless the tree grants a skill, which PoB makes the main
-        // skill and whose hands the fixture does not declare.
+        // skill, or a skill is main; the fixture declares neither skill's hands.
         let granted = strings(fixture.get("mechanics")).contains(&"tree.granted_skills".to_owned());
-        let (hands, empty_hands) = if granted {
+        let main = skills.iter().any(|skill| {
+            skill
+                .get("main")
+                .is_some_and(|on| on.as_bool() == Some(true))
+        });
+        let (hands, empty_hands) = if granted || main {
             (Vec::new(), Vec::new())
         } else {
             (vec![Hand::MainHand], vec![Hand::OffHand])
