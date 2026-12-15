@@ -1,0 +1,27 @@
+# Port: Fireball against a non-boss enemy with 50% Fire, 20% Cold and 30% Lightning
+# resistance; hits use the lowest one, inverted to -20%.
+# Control: port-skills-inverted-resist-penetration-sorceress-l50.
+schema = "fixture-l4.v1"
+id = "port-skills-inverted-resist-lowest-sorceress-l50"
+description = "Level 50 Sorceress with Fireball against the inverted lowest elemental resistance"
+mechanics = ["offence.hit_damage"]
+attribution = "Path of Building Community (PoE2), MIT licence: spec/System/TestSkills_spec.lua, \"inverts the selected lowest elemental resistance\", at 868135ae"
+items = []
+character = { class = "Sorceress", ascendancy = "", level = 50 }
+tree = { nodes = [] }
+
+[config]
+custom_mods = """
+Hits have 100% chance to treat Enemy Monster Elemental Resistance values as inverted
+Elemental Damage you Deal with Hits is Resisted by Lowest Elemental Resistance instead
+"""
+
+[config.input]
+enemyIsBoss = "None"
+enemyFireResist = 50
+enemyColdResist = 20
+enemyLightningResist = 30
+
+[[skills]]
+paste = "Fireball 20/0  1"
+main = true

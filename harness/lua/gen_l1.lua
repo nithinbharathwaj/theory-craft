@@ -5,7 +5,7 @@
 --   summary.json   counts by origin, outcome and form, the number of special-pattern lines, the
 --                  number of lines left out for too many tie combinations, and the ids of
 --                  `order_dependent` lines, of lines whose ModCache entry differs and of lines
---                  that changed a parser table
+--                  that changed a parser table; `raised` counts the `forms` lines PoB raises on
 --
 -- The corpus is
 --   - modcache: every key of Data/ModCache.lua;
@@ -17,7 +17,9 @@
 --   - itemmod: every `tradeHashes` line of every mod of data.itemMods with its ranges at 0.5, as
 --     Main parses them to rebuild the ModCache;
 --   - gem: "Grants Skill: Level 20 <name>" for every gem, by the name the parser looks it up by;
---   - fixture: every non-blank custom-mod line of the active L4 fixtures (staged, one per line).
+--   - fixture: every non-blank custom-mod line of the active L4 fixtures (staged, one per line);
+--   - forms: the hand-picked lines of lib/l1_forms.lua, each checked to reach its group's form or
+--     wrapper; the lines of its `raises` group are checked to raise and left out.
 --
 -- The parser is lib/l1_parse.lua's: a fresh ModParser with its ModCache, pure tables, and full
 -- ties broken by the lowest pattern bytes. A record's `mods` and `extra` are its answer, the
@@ -33,6 +35,7 @@ local staged_path = arg[1]
 require("boot")
 local canon = require("lib.canon")
 local emit = require("lib.emit")
+local l1_forms = require("lib.l1_forms")
 local l1_parse = require("lib.l1_parse")
 local l1_record = require("lib.l1_record")
 local latest = require("lib.latest_tree")
@@ -44,7 +47,7 @@ local sorted_keys = pob_value.sorted_keys
 
 local OUT = ".cache/harness/gen_l1/"
 -- Spec: crosscheck.md §8.3. Every origin a record may list, in the order it lists them.
-local ORIGINS = { "modcache", "tree", "unique", "rare", "itemmod", "gem", "fixture" }
+local ORIGINS = { "modcache", "tree", "unique", "rare", "itemmod", "gem", "fixture", "forms" }
 
 local parser = l1_parse.new()
 local parse_line = parser.parse_line
@@ -153,9 +156,39 @@ for text in staged:lines() do
 end
 staged:close()
 
+-- Forms: each line with the group whose expectation its record must meet.
+local groups, raised = {}, 0
+for _, group in ipairs(l1_forms) do
+	for _, line in ipairs(group.lines) do
+		if group.raises then
+			assert(parser.trace(line) == nil, format("gen_l1: PoB's parser does not raise on %q", line))
+			raised = raised + 1
+		else
+			groups[line] = group
+			add(line, "forms")
+		end
+	end
+end
+
+-- Whether record `r` meets its forms group's expectation.
+local function meets(group, r)
+	if group.form then
+		return r.probe.form == group.form
+	end
+	if not r.list or #r.list == 0 then
+		return false
+	end
+	for _, mod in ipairs(r.list) do
+		if mod.name ~= group.wrapper then
+			return false
+		end
+	end
+	return true
+end
+
 local summary = {
 	origins = {}, outcomes = {}, forms = {}, special = 0, order_dependent = {}, cache_differs = {},
-	mutates_tables = {}, tie_excluded = 0,
+	mutates_tables = {}, tie_excluded = 0, raised = raised,
 }
 local function count(t, key)
 	t[key] = (t[key] or 0) + 1
@@ -163,7 +196,9 @@ end
 
 -- Unpatched PoB: a second ModParser with its own, empty cache, so every line is parsed by PoB's
 -- own scan. Every untied record must equal its answer: the recorded one for a line that is not
--- a ModCache key, the uncached one for a key.
+-- a ModCache key, the uncached one for a key. A line that changed a parser table (a DOUBLED
+-- form with a modNameList entry of two names or more) leaves the unpatched parser's tables
+-- changed too, so the next line gets a fresh one.
 -- Behaviour reference: Modules/ModTools.lua (modLib.parseMod) @ 868135ae
 local unpatched = LoadModule("Modules/ModParser")
 local mismatches = {}
@@ -178,10 +213,15 @@ for _, line in ipairs(sorted_keys(corpus)) do
 	end
 	local r = l1_record.build(parser, line, origin)
 	if not r then
+		assert(not groups[line], format("gen_l1: forms line %q has too many tie combinations", line))
 		summary.tie_excluded = summary.tie_excluded + 1
 		io.stderr:write(format("gen_l1: too many tie combinations in %q\n", line))
 	else
 		local probe = r.probe
+		local group = groups[line]
+		if group then
+			assert(meets(group, r), format("gen_l1: %q misses its forms group %s", line, group.form or group.wrapper))
+		end
 		for _, name in ipairs(origin) do
 			count(summary.origins, name)
 		end
@@ -195,6 +235,9 @@ for _, line in ipairs(sorted_keys(corpus)) do
 			local want = parser.modcache[line] and r.results[1] or r.own
 			if r.answer(unpatched(line)) ~= want then
 				mismatches[#mismatches + 1] = line
+			end
+			if parser.mutated[line] then
+				unpatched = LoadModule("Modules/ModParser")
 			end
 		end
 		count(summary.outcomes, r.list == nil and "unmatched" or r.extra and "partial" or "parsed")

@@ -1,0 +1,20 @@
+# Port: Ball Lightning in Full DPS with a gem count of 0.5, which halves its Full DPS; the
+# test's second build. Control: empty-sorceress-l50.
+schema = "fixture-l4.v1"
+id = "port-skills-fractional-count-fulldps-sorceress-l50"
+description = "Level 50 Sorceress with half a Ball Lightning in Full DPS"
+mechanics = ["offence.dps_combine"]
+attribution = "Path of Building Community (PoE2), MIT licence: spec/System/TestSkills_spec.lua, \"Fractional skill count scales Full DPS\", at 868135ae"
+items = []
+character = { class = "Sorceress", ascendancy = "", level = 50 }
+tree = { nodes = [] }
+config = { custom_mods = "", input = {} }
+
+[[skills]]
+paste = "Ball Lightning 20/0  0.5"
+main = true
+full_dps = true
+
+[[expect_collection.SkillDPS]]
+group = 1
+skill_id = "BallLightningPlayer"

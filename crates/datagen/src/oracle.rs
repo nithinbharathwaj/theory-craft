@@ -14,9 +14,10 @@ use crate::mods::{index_keys, round_trip};
 /// The L1 parse corpus, as errors name it: relative to `.cache/harness/`.
 pub(crate) const CORPUS: &str = "gen_l1/parse.jsonl";
 
-/// The origins of the lines the oracle answers: the tree's node lines and the fixtures' custom
-/// mods (ADR-0002 §5).
-const ORACLE_ORIGINS: [&str; 2] = ["tree", "fixture"];
+/// The origins of the lines the oracle answers: the tree's node lines, the fixtures' custom mods
+/// and the hand-picked form lines (ADR-0002 §5). A line of several is recorded under the first
+/// in this order.
+const ORACLE_ORIGINS: [&str; 3] = ["tree", "fixture", "forms"];
 
 /// The fields of an `l1-parse.v1` record the oracle keeps: PoB's answer for `line`.
 #[derive(Deserialize)]
@@ -30,21 +31,20 @@ struct L1Record<'a> {
 
 /// The oracle parse file built from the L1 corpus `corpus`, and its number of lines.
 ///
-/// Each corpus record becomes one canon record `{extra, line, mods}`, with `mods` and `extra`
-/// left out where PoB returned nil, ascending by line. Every mod must be canonical and
+/// Each corpus record of an oracle origin becomes one canon record `{extra, line, mods, origin}`,
+/// with `mods` and `extra` left out where PoB returned nil and the first of its oracle origins in
+/// [`ORACLE_ORIGINS`] order, ascending by line. Every mod must be canonical and
 /// round-trip through the model.
 pub(crate) fn parse_file(corpus: &[u8]) -> Result<(Vec<u8>, usize), Error> {
     let mut entries = BTreeMap::new();
     for (line, text) in (1..).zip(lines(corpus)) {
         let record: L1Record<'_> =
             serde_json::from_slice(text).map_err(|source| Error::CorpusSyntax { line, source })?;
-        if !record
-            .origin
-            .iter()
-            .any(|origin| ORACLE_ORIGINS.contains(&origin.as_str()))
-        {
+        let Some(origin) = (ORACLE_ORIGINS.iter())
+            .find(|&&oracle| record.origin.iter().any(|origin| origin == oracle))
+        else {
             continue;
-        }
+        };
         let mut fields = BTreeMap::new();
         if let Some(mods) = record.mods {
             let at = TypedPath::default().join(&field("mods"));
@@ -67,6 +67,7 @@ pub(crate) fn parse_file(corpus: &[u8]) -> Result<(Vec<u8>, usize), Error> {
             fields.insert(field("extra"), CanonValue::Str(extra));
         }
         fields.insert(field("line"), CanonValue::Str(record.line.clone()));
+        fields.insert(field("origin"), CanonValue::Str((*origin).to_owned()));
         if entries
             .insert(record.line, CanonValue::Object(fields))
             .is_some()
@@ -114,10 +115,10 @@ mod tests {
         ])
         .unwrap();
         let want = [
-            r#"{"extra":"a ","line":"a \"x\""}"#.to_owned(),
-            format!(r#"{{"line":"b","mods":[{LIFE}]}}"#),
-            r#"{"extra":" c ","line":"c","mods":{"$t":"empty"}}"#.to_owned(),
-            r#"{"line":"d"}"#.to_owned(),
+            r#"{"extra":"a ","line":"a \"x\"","origin":"tree"}"#.to_owned(),
+            format!(r#"{{"line":"b","mods":[{LIFE}],"origin":"tree"}}"#),
+            r#"{"extra":" c ","line":"c","mods":{"$t":"empty"},"origin":"tree"}"#.to_owned(),
+            r#"{"line":"d","origin":"tree"}"#.to_owned(),
         ];
         assert_eq!(text, format!("{}\n", want.join("\n")));
         assert_eq!(count, 4);
@@ -125,19 +126,30 @@ mod tests {
     }
 
     #[test]
-    fn parse_file_answers_only_tree_and_fixture_lines() {
+    fn parse_file_answers_only_tree_fixture_and_forms_lines() {
         let with_origin =
             |line: &str, origin: &str| record(line, "null", "null").replace(r#"["tree"]"#, origin);
         let (text, count) = generated(&[
             with_origin("a", r#"["modcache","unique","rare","itemmod","gem"]"#),
             with_origin("b", r#"["modcache","tree"]"#),
             with_origin("c", r#"["unique","fixture"]"#),
+            with_origin("e", r#"["modcache","forms"]"#),
+            with_origin("f", r#"["tree","fixture","forms"]"#),
+            with_origin("g", r#"["fixture","forms"]"#),
             // Left out before its mods are checked: they are not canonical.
             record("d", "[{ }]", "null").replace(r#"["tree"]"#, r#"["itemmod"]"#),
         ])
         .unwrap();
-        assert_eq!(text, "{\"line\":\"b\"}\n{\"line\":\"c\"}\n");
-        assert_eq!(count, 2);
+        let want = [
+            ("b", "tree"),
+            ("c", "fixture"),
+            ("e", "forms"),
+            ("f", "tree"),
+            ("g", "fixture"),
+        ];
+        let want = want.map(|(line, origin)| format!(r#"{{"line":"{line}","origin":"{origin}"}}"#));
+        assert_eq!(text, format!("{}\n", want.join("\n")));
+        assert_eq!(count, 5);
     }
 
     #[test]
