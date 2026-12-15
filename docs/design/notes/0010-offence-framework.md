@@ -46,26 +46,32 @@ percent**, `round(amount * 100) / 100`, and `mult` is recomputed from the rounde
 `summed = base * mult + converted + gained` (`:4336–4340`). `calcDamage` (`:182`) rounds once, at
 the end: `round(summed * inc * more * moreMin + added)`.
 
-## 2. What the framework adds (`crates/engine/src/stages/offence/`)
+## 2. What the framework adds
+
+Pure blocks in `tc_core::calc` (the crate table of `docs/standards/architecture.md`):
 
 - **`DamageType`** (`Physical, Lightning, Cold, Fire, Chaos`, in `dmgTypeList` order, with
-  `is_elemental`) and **`DamageTypeMap<T>`**, a `[T; 5]` indexed by it whose iteration order is
-  PoB's list order. Every per-type loop in offence iterates this map; nothing iterates a hash map,
-  so no result depends on `pairs` order.
+  `is_elemental`) and **`DamageTypeMap<T>`**, one `T` per type, iterated in PoB's list order.
+  Every per-type loop in offence iterates this map; nothing iterates a hash map, so no result
+  depends on `pairs` order.
 - **`ConversionMatrix`**, built from ordered inputs: the skill and global conversion sums per
   `(from, to)` (each the ModDb sum PoB takes, so the queries stay in the stage). Building it is a
   pure function with PoB's steps in order: clamp, scale to 100%, skill `mult`, global on the
   unconverted part, global on skill-converted destinations, simultaneous application, whole-percent
   rounding, final `mult`. It answers `mult(from)`, `share(from, to)`, `converted(bases, to)` and
   `summed(bases, to)`. M3-11 fills its inputs; M3-12 applies it.
-- **Pass list.** `OffencePass` is `Skill` or `Hand(Hand)`. `OffencePasses::new(kind)` returns the
-  list from the skill's attack and per-hand flags in PoB's order, plus the hand tables to create.
-- **Combining hands.** `combine(mode, main, off, both)` implements `combineStat` (`:2752–2839`)
-  for the modes M3 uses: `Or`, `Add`, `Average`, `Crit` (with `combinesHitsWhenDualWielding`),
-  `HarmonicMean` and `Dps`. `Chance` and `ChanceAilment` arrive with ailments.
+- **Combining hands.** `combine(mode, main, off, wielding)` implements `combineStat`
+  (`:2752–2839`) for the modes M3 uses: `Or`, `Add`, `Average`, `Crit`, `HarmonicMean` and `Dps`;
+  `Wielding` is one hand, both hands, or both with `combinesHitsWhenDualWielding`. `Chance` and
+  `ChanceAilment` arrive with ailments.
+
+The family in the engine, `stages/offence.rs`:
+
+- **Pass list.** `PassList` is `NonAttack` or `Attack(AttackHands)`; it yields the passes
+  (`OffencePass::Skill` or `OffencePass::Hand(hand)`) in PoB's order and the hand tables to create.
 - **Schedule entries.** `OffenceStages` holds the stage slots in the order of §3 and pushes them
-  into an open pass, as `PerformStages` does for M1 (note 0002 §9). Loop stages are pushed once
-  per pass with `Scope::with_hand`; the `Skill` pass has no hand.
+  into an open pass, as `PerformStages` does for M1 (note 0002 §9), then `AfterOffence`. Loop
+  stages are pushed once per pass with `Scope::with_hand`; the `Skill` pass has no hand.
 
 The framework writes no output family of its own; each owner stage declares its families.
 
@@ -104,9 +110,16 @@ same three for the off hand. A loop never interleaves with the next.
    warcry effects reset at `:3594–3600`) hold the value of the last hand to write them.
 4. **Crit toggle.** Hit damage flips `cfg.skillCond.CriticalStrike` per inner pass and leaves it
    `false` (`:4368`, `:4629`); later sections read the config in that state.
-5. **Repeated passes.** Each `calcs.perform` builds a fresh output, so a `fulldps` or `skill` pass
-   starts offence from the state its own `initEnv` and `perform` built. No hand state crosses a
-   perform.
+5. **Between passes** (note 0002 Q1), from `Modules/Calcs.lua` and the `pass-fulldps-` and
+   `pass-minion-fulldps-` traces. Every `calcs.perform` starts each skill's mod list afresh
+   from its base list, gives each minion a new ModDb and makes new player and enemy outputs
+   (`CalcPerform.lua:1414-1425`), so nothing offence adds to a skill or an output crosses a
+   perform. The `fulldps` pass's first round and each `skill` pass run on a fresh `initEnv`
+   (`Calcs.lua:272`, `:482`). Later Full DPS rounds in one weapon set rebuild that env in place,
+   wiping its ModDbs but keeping its skill list (`:422`, `CalcSetup.lua:470-535`), which is why
+   `initEnv.exit` has instances between rounds. The main env stays live and receives
+   `SkillDPS`, `FullDPS` and the cost checks after them (`:513-540`). Whether `skillData`
+   writes (rule 2) survive the in-place rebuild is not settled by a fixture; M3-16 decides it.
 
 ## 4. Coupled blocks
 
@@ -122,13 +135,15 @@ output. M3-11 therefore delivers the matrix's unit tests, and M3-12 owns the cou
 
 ## 5. Order-sensitive arithmetic
 
-- **`pairs` order in the conversion.** PoB applies the temporary conversions with `pairs` over
-  string keys (`:2640–2652`), whose order changes between processes (crosscheck.md §15). When a
-  global conversion applies both to the unconverted part and to a skill-converted destination,
-  the result depends on that order: the destination's `base` overwrites what the source's global
-  conversion added, or the addition lands after it. The matrix applies the sources in list order
-  and reports `offence.conversion_order` (an `Unsupported` diagnostic) for that shape, so no
-  result relies on an order PoB does not fix. In every other shape the order changes nothing.
+- **`pairs` order in the conversion.** PoB applies the temporary conversions of a source with
+  `pairs` over string keys (`:2640–2652`), whose order changes between processes (crosscheck.md
+  §15). An entry for a skill-converted destination sets that destination's share, overwriting
+  what an earlier entry added to it, and float additions into one share can land in either
+  order. The final `mult` is recomputed from the rounded shares, so only the shares matter. The
+  matrix applies a source's entries (at most five) in every order; when the rounded shares
+  differ between orders, it keeps PoB's list order and reports the source, and the stage
+  diagnoses `offence.conversion_order` (`Unsupported`), so no result relies on an order PoB
+  does not fix.
 - **Gain-as.** `calcGainedDamage` (`:162`) reads `activeSkill.gainTable`, which PoB wipes and never
   fills (`:2585–2594`). At the pin, "gain as extra" mods do not change hit damage, so the matrix
   has no gain input and `summed` omits a term that is always `+ 0`.
@@ -147,8 +162,10 @@ output. M3-11 therefore delivers the matrix's unit tests, and M3-12 owns the cou
   `TotalDPS` by `Dps`).
 - **Unit, pass list:** spell, one-hand attack, dual wield: passes, hands, tables created.
 - **Schedule:** the pushed invocations on the dual-wield and spell cases equal §3's order and keys.
-- **Hand-pass entry state:** on the dual-wield fixture, the offence entry capture holds no hand
-  table and each hand starts empty. Comparing the weapon source and config at each hand's entry
-  needs the per-pass line point of M3-01 (`:2846`, locals `source` and `cfg`); the test is
-  extended when that point lands, and M3-24 lists it as the entry point of the loop slices.
+- **Hand-pass entry state:** on the dual-wield fixture, the state the pass list gives each hand
+  equals the trace's: no hand table at `offence.entry`, both tables created by the pass list
+  (writers `:2669` and `:2670`) before any hand runs, and a main-hand and an off-hand table at
+  `offence.exit`. Comparing the weapon source and config at each hand's entry needs the
+  per-pass line point of M3-01 (`:2846`, locals `source` and `cfg`); the test is extended when
+  that point lands, and M3-24 lists it as the entry point of the loop slices.
 - **Crosscheck:** no slice here (M3-24 builds them from §3 and §4).
