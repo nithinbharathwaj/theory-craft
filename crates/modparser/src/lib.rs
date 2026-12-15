@@ -6,6 +6,7 @@
 #![forbid(unsafe_code)]
 #![deny(clippy::indexing_slicing)]
 
+mod assemble;
 mod driver;
 mod error;
 mod forms;
@@ -13,6 +14,8 @@ mod line;
 mod pipeline;
 mod scan;
 mod table;
+#[cfg(test)]
+mod testing;
 
 use std::collections::{BTreeMap, BTreeSet};
 
