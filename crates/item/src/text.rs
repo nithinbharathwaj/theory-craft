@@ -298,6 +298,9 @@ mod tests {
         assert_eq!(unescape("[[a]"), "[a");
         assert_eq!(unescape("[x|[a|b]]"), "[x|b]");
         assert_eq!(unescape("[|a] [b|c]"), "[|a] c");
+        assert_eq!(unescape("x <a"), "x <a");
+        assert_eq!(unescape("<a>{}x"), "<a>{}x");
+        assert_eq!(unescape("x [ab"), "x [ab");
     }
 
     #[test]
