@@ -8,8 +8,11 @@ use std::mem::size_of;
 
 use tc_data::ItemBase;
 
+mod finish;
 mod grammar;
+mod lines;
 mod select;
+mod spec;
 
 use crate::catalog::BaseCatalog;
 use crate::model::{Affix, ItemState, LineSelection, ModLine, Rarity, Variants};

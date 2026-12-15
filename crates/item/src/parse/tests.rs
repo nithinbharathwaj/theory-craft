@@ -1,13 +1,18 @@
 use std::collections::{BTreeMap, BTreeSet};
 
-use super::Reader;
+use tc_core::RequestBudget;
+use tc_core::budget::{BudgetLimits, Counter};
+use tc_data::ItemBase;
+
 use super::grammar::{
     attribute_requirements, group_selection, in_list, is_reminder, level_requirement, rarity_word,
     selection_number, skill_line_matches, variant_name, without_braces,
 };
 use super::select::allows;
+use super::{Mode, Reader, SpecOutcome, Stage};
+use crate::ItemError;
 use crate::catalog::BaseCatalog;
-use crate::model::{IdSet, LineSelection};
+use crate::model::{Affix, AffixRange, IdSet, LineFlag, LineSelection, ModLine, Rarity, Section};
 
 #[test]
 fn rarity_word_reads_the_leading_word_after_the_label() {
@@ -255,4 +260,427 @@ fn normalise_selections_gives_each_group_an_eligible_unused_variant() {
         BTreeMap::from([(1, 1), (3, 4), (4, 2)])
     );
     assert_eq!(reader.variants.selected, None);
+}
+
+fn base(id: &str, name: &str, extra: &str) -> ItemBase {
+    serde_json::from_str(&format!(
+        r#"{{"id":"{id}","name":"{name}","type":"Helmet"{extra}}}"#
+    ))
+    .unwrap()
+}
+
+fn read(reader: &mut Reader<'_, '_>, line: &str) {
+    let mut budget = RequestBudget::default();
+    reader.read_mod_line(line, false, &mut budget).unwrap();
+}
+
+fn line(section: Section, text: &str, selection: LineSelection) -> ModLine {
+    ModLine {
+        section,
+        text: text.into(),
+        range: Some(0.5),
+        flags: [].into(),
+        tags: Vec::new(),
+        selection,
+        active: false,
+    }
+}
+
+fn outcome(reader: &mut Reader<'_, '_>, name: &str, value: &str) -> &'static str {
+    match reader.read_spec(name, value) {
+        SpecOutcome::Consumed => "consumed",
+        SpecOutcome::Read => "read",
+        SpecOutcome::SkipNext => "skip next",
+        SpecOutcome::Unknown => "unknown",
+    }
+}
+
+#[test]
+fn read_spec_stores_each_known_spec() {
+    let jewel = serde_json::from_str(r#"{"id":"j","name":"Ruby","type":"Jewel"}"#).unwrap();
+    let catalog = BaseCatalog::default();
+    let mut r = Reader::new(&catalog, &[]);
+    r.base = Some(&jewel);
+    #[rustfmt::skip]
+    let specs = [
+        ("Item Level", "82"), ("Requires Class", "Monk"), ("Quality", "+20%"),
+        ("Quality (Life Modifiers)", "+5%"), ("Sockets", "S S-J"), ("Rune", "Iron Rune"),
+        ("Radius", "Very Large 3"), ("Limited to", "1"), ("Level", "20"),
+        ("Requires Level", "65"), ("League", "Dawn"), ("Crafted", "true"), ("Implicits", "2"),
+        ("Has Alt Variant Two", "true"), ("Selected Alt Variant Three", "4"), ("Armour", "10"),
+        ("Requires", "x"),
+    ];
+    for (name, value) in specs {
+        assert_eq!(outcome(&mut r, name, value), "read", "{name}");
+    }
+    let numbers = (r.item_level, r.quality, r.limit, r.imported_level);
+    assert_eq!(numbers, (Some(82.0), Some(20.0), Some(1.0), Some(20.0)));
+    assert_eq!(r.level_requirement, Some(65.0));
+    assert_eq!(r.class_restriction.as_deref(), Some("Monk"));
+    assert_eq!((r.sockets, r.jewel_sockets), (2, 1));
+    assert_eq!(r.runes, [Box::from("Iron Rune")]);
+    assert_eq!(r.radius_label.as_deref(), Some("Very Large "));
+    assert_eq!(r.league.as_deref(), Some("Dawn"));
+    assert!(r.state.crafted);
+    assert_eq!(
+        (Some(r.implicit_count), r.stage),
+        (Some(2.0), Stage::Explicit)
+    );
+    assert_eq!(r.alternates_enabled, [false, true, false, false, false]);
+    assert_eq!(r.variants.alternates, [None, None, Some(4), None, None]);
+    r.read_spec("LevelReq", "3");
+    r.read_spec("Implicits", "x");
+    assert_eq!(
+        (r.level_requirement, Some(r.implicit_count)),
+        (Some(3.0), Some(0.0))
+    );
+}
+
+#[test]
+fn read_spec_consumes_ids_and_skips_or_refuses_the_rest() {
+    let catalog = BaseCatalog::default();
+    let mut r = Reader::new(&catalog, &[]);
+    #[rustfmt::skip]
+    let cases = [
+        ("Unique ID", "1", "consumed"), ("Has Variants", "x", "skip next"),
+        ("Selected Variants", "x", "skip next"), ("Bogus", "1", "unknown"),
+        ("Radius", "1", "unknown"), ("Limited to", "1", "unknown"),
+        ("Quality ( Modifiers)", "1", "unknown"),
+    ];
+    for (name, value, want) in cases {
+        assert_eq!(outcome(&mut r, name, value), want, "{name}");
+    }
+    for value in ["2=Meta/A", "2 =Meta/B", "Meta/C", "3=", "4=Meta/D"] {
+        assert_eq!(outcome(&mut r, "Base Type Id", value), "consumed");
+    }
+    let ids = [(2, "Meta/A".to_owned()), (4, "Meta/D".to_owned())];
+    assert_eq!(r.base_type_ids, ids.into());
+    assert_eq!(r.saved_base_id.as_deref(), Some("2 =Meta/B"));
+}
+
+#[test]
+fn read_spec_reads_affix_fracture_range_and_mod_id() {
+    let catalog = BaseCatalog::default();
+    let mut r = Reader::new(&catalog, &[]);
+    #[rustfmt::skip]
+    let values = [
+        "{fractured}{range:0.25}Life1", "{range:0.1,,0.9}Hybrid1", "Strength1", "None",
+        "{range:x}Dex1", "{range:}Int1",
+    ];
+    for value in values {
+        r.read_spec("Prefix", value);
+    }
+    r.read_spec("Suffix", "Mana1");
+    let affix = |mod_id: &str, range, fractured| Affix {
+        mod_id: mod_id.into(),
+        range,
+        fractured,
+    };
+    let half = Some(AffixRange::All(0.5));
+    assert_eq!(
+        r.prefixes,
+        [
+            affix("Life1", Some(AffixRange::All(0.25)), true),
+            affix("Hybrid1", Some(AffixRange::PerRoll(vec![0.1, 0.9])), false),
+            affix("Strength1", half.clone(), false),
+            affix("None", None, false),
+            affix("Dex1", half.clone(), false),
+            affix("{range:}Int1", half.clone(), false),
+        ]
+    );
+    assert_eq!(r.suffixes, [affix("Mana1", half, false)]);
+}
+
+#[test]
+fn read_mod_line_sorts_lines_into_sections_with_flags_and_ranges() {
+    let catalog = BaseCatalog::default();
+    let mut r = Reader::new(&catalog, &[]);
+    #[rustfmt::skip]
+    let texts = [
+        "{rune}+5 to Strength", "{rune}Bonded: +2 Strength",
+        "{rune}{disabled}Bonded: +2 Strength", "{enchant}+1 Charm Slot", "Requires Class Monk",
+        "Adds 3(1-9) Damage - Unscalable Value", "{range:0.2}+10 to Life (fractured)",
+        "{desecrated}{mutated}x",
+    ];
+    for text in texts {
+        read(&mut r, text);
+    }
+    let mut budget = RequestBudget::default();
+    r.read_mod_line("z", true, &mut budget).unwrap();
+    r.implicit_count = 6.0;
+    read(&mut r, "w");
+    read(&mut r, "v");
+    let got: Vec<_> = r
+        .lines_read
+        .iter()
+        .map(|l| (l.section, &*l.text, l.range))
+        .collect();
+    assert_eq!(
+        got,
+        [
+            (Section::Rune, "+5 to Strength", Some(0.5)),
+            (Section::Rune, "Bonded: +2 Strength", Some(0.5)),
+            (Section::Enchant, "+1 Charm Slot", Some(0.5)),
+            (Section::ClassRequirement, "Requires Class Monk", Some(0.5)),
+            (Section::Explicit, "Adds (1-9) Damage", Some(0.25)),
+            (Section::Explicit, "+10 to Life", Some(0.2)),
+            (Section::Explicit, "x", Some(0.5)),
+            (Section::Implicit, "z", Some(0.5)),
+            (Section::Implicit, "w", Some(0.5)),
+            (Section::Explicit, "v", Some(0.5)),
+        ]
+    );
+    let flags = |at: usize| r.lines_read.get(at).unwrap().flags.clone();
+    use LineFlag::{Disabled, Enchant, Implicit, Rune, Unscalable};
+    assert_eq!(flags(0), [Rune, Enchant, Implicit].into());
+    assert_eq!(flags(1), [Rune, Enchant, Implicit, Disabled].into());
+    assert_eq!(flags(4), [Unscalable].into());
+    let s = r.state;
+    assert_eq!((s.desecrated, s.mutated, s.fractured), (true, true, true));
+    assert_eq!(
+        (r.implicit_like, r.found_implicit, r.found_explicit),
+        (6, true, true)
+    );
+    assert_eq!(r.stage, Stage::Implicit);
+}
+
+#[test]
+fn read_mod_line_in_game_mode_moves_through_the_parts() {
+    let catalog = BaseCatalog::default();
+    let mut r = Reader::new(&catalog, &[]);
+    r.mode = Mode::Game;
+    for (from, to, found) in [
+        (Stage::FindImplicit, Stage::Implicit, false),
+        (Stage::Implicit, Stage::Implicit, false),
+        (Stage::FindExplicit, Stage::Explicit, true),
+        (Stage::Explicit, Stage::Explicit, true),
+        (Stage::Done, Stage::Done, false),
+    ] {
+        (r.stage, r.found_explicit) = (from, false);
+        read(&mut r, "+1 to Life");
+        assert_eq!((r.stage, r.found_explicit), (to, found), "{from:?}");
+    }
+}
+
+#[test]
+fn read_mod_line_takes_a_base_line_the_selection_includes() {
+    let bases = [
+        base("a", "Iron Hat", ""),
+        base("b", "Iron Hat", r#","hidden":true"#),
+    ];
+    let catalog = BaseCatalog::new(&bases);
+    let mut r = Reader::new(&catalog, &[]);
+    r.name = "Kaom".to_owned();
+    read(&mut r, "Superior Iron Hat");
+    assert_eq!(r.base.map(|b| &*b.id), Some("a"));
+    assert_eq!(
+        (r.base_name.as_deref(), r.title.as_deref()),
+        (Some("Iron Hat"), Some("Kaom"))
+    );
+    assert_eq!(r.candidates.map(<[_]>::len), Some(2));
+
+    let mut r = Reader::new(&catalog, &[]);
+    (r.variants.selected, r.variants.selected_base) = (Some(1), Some(2));
+    read(&mut r, "{variant:2}Iron Hat (Old)");
+    read(&mut r, "{base:1}Iron Hat");
+    assert!(r.base.is_none() && r.lines_read.is_empty());
+
+    r.variants.versions = names(2);
+    r.variants.selected_version = Some(2);
+    read(&mut r, "{version:1}Iron Hat");
+    assert!(r.base.is_none());
+    read(&mut r, "{version:2}Iron Hat");
+    assert!(r.base.is_some());
+    read(&mut r, "Iron Cap");
+    assert_eq!(r.lines_read.len(), 1);
+}
+
+#[test]
+fn read_mod_line_finds_a_magic_items_base_inside_its_name() {
+    let bases = [
+        base("a", "Iron Hat", ""),
+        base("e1", "Energy Blade One Handed", ""),
+        base("e2", "Energy Blade Two Handed", ""),
+    ];
+    let catalog = BaseCatalog::new(&bases);
+    let mut r = Reader::new(&catalog, &[]);
+    r.rarity = Rarity::Magic;
+    r.name = "Sturdy Iron Hat of Life (x)".to_owned();
+    read(&mut r, "Sturdy Iron Hat of Life (x)");
+    assert_eq!(r.base.map(|b| &*b.id), Some("a"));
+    assert_eq!(
+        (&*r.name_prefix, &*r.name_suffix),
+        ("Sturdy ", " of Life (x)")
+    );
+    assert_eq!(
+        (&*r.name, r.title.as_deref()),
+        ("Sturdy Iron Hat of Life", None)
+    );
+    for (class, id) in [("One Hand Sword", "e1"), ("Two Hand Sword", "e2")] {
+        let mut r = Reader::new(&catalog, &[]);
+        (r.rarity, r.item_class) = (Rarity::Normal, Some(class));
+        r.name = "Energy Blade".to_owned();
+        read(&mut r, "Energy Blade");
+        assert_eq!(r.base.map(|b| &*b.id), Some(id));
+    }
+    let mut r = Reader::new(&catalog, &[]);
+    (r.rarity, r.name) = (Rarity::Magic, "Sturdy Iron Hat".to_owned());
+    let mut budget = RequestBudget::new(BudgetLimits::zero().with(Counter::Iterations, 2));
+    let got = r.read_mod_line("Sturdy Iron Hat", false, &mut budget);
+    assert!(matches!(got, Err(ItemError::Budget(_))));
+}
+
+#[test]
+fn finish_without_a_base_is_no_base() {
+    let catalog = BaseCatalog::default();
+    assert!(matches!(
+        Reader::new(&catalog, &[]).finish(),
+        Err(ItemError::NoBase)
+    ));
+}
+
+#[test]
+fn finish_settles_name_selections_sockets_quality_and_lines() {
+    let hat = base("a", "Iron Hat", r#","quality":20"#);
+    let catalog = BaseCatalog::default();
+    let mut r = Reader::new(&catalog, &[]);
+    (r.base, r.base_name) = (Some(&hat), Some("Iron Hat (Old)".to_owned()));
+    r.title = Some("Kaom".to_owned());
+    r.runes = vec!["Iron Rune".into()];
+    r.variants.names = names(3);
+    r.variants.alternates = [Some(5), None, Some(2), None, None];
+    r.alternates_enabled = [true, true, false, false, false];
+    (r.variants.selected_version, r.variants.selected_base) = (Some(1), Some(1));
+    r.variants.groups = [(1, 1)].into();
+    let first = LineSelection {
+        variants: ids([1]),
+        ..LineSelection::default()
+    };
+    r.lines_read = vec![
+        line(Section::Explicit, "x", first.clone()),
+        line(Section::Implicit, "y", LineSelection::default()),
+    ];
+    let item = r.finish().unwrap();
+    assert_eq!(
+        (&*item.name, &*item.base_name),
+        ("Kaom, Iron Hat", "Iron Hat (Old)")
+    );
+    let v = &item.variants;
+    assert_eq!(v.selected, Some(3));
+    assert_eq!(v.alternates, [Some(3), Some(3), None, None, None]);
+    assert_eq!((v.selected_version, v.selected_base), (None, None));
+    assert!(v.groups.is_empty() && item.runes.is_empty());
+    assert_eq!(item.quality, Some(0.0));
+    let mut implicit = line(Section::Implicit, "y", LineSelection::default());
+    implicit.active = true;
+    assert_eq!(item.lines, [implicit, line(Section::Explicit, "x", first)]);
+}
+
+#[test]
+fn finish_keeps_runes_on_socketable_bases_and_selections_with_versions() {
+    let wand = base("w", "Wand", r#","tags":{"wand":true}"#);
+    let catalog = BaseCatalog::default();
+    let mut r = Reader::new(&catalog, &[]);
+    (r.base, r.base_name) = (Some(&wand), Some("Wand".to_owned()));
+    r.name = "Wand".to_owned();
+    r.runes = vec!["Iron Rune".into()];
+    r.variants.versions = names(1);
+    r.variants.selected = Some(2);
+    r.variants.alternates = [Some(4), None, None, None, None];
+    r.alternates_enabled = [true, false, false, false, false];
+    let item = r.finish().unwrap();
+    assert_eq!(
+        (&*item.name, item.title, item.quality),
+        ("Wand", None, None)
+    );
+    assert_eq!(item.runes, [Box::from("Iron Rune")]);
+    assert_eq!(item.variants.selected, None);
+    assert_eq!(item.variants.alternates, [Some(4), None, None, None, None]);
+}
+
+#[test]
+fn finish_trims_and_pads_crafted_affixes_to_the_rarity() {
+    let hat = base("a", "Iron Hat", "");
+    let jewel: ItemBase =
+        serde_json::from_str(r#"{"id":"j","name":"Ruby","type":"Jewel"}"#).unwrap();
+    let abyss: ItemBase =
+        serde_json::from_str(r#"{"id":"b","name":"Ghastly Eye","type":"Jewel","subType":"Abyss"}"#)
+            .unwrap();
+    let empty = Affix {
+        mod_id: "None".into(),
+        range: None,
+        fractured: false,
+    };
+    let cases = [
+        (Rarity::Magic, &hat, false, true, 1, true),
+        (Rarity::Rare, &hat, false, true, 3, true),
+        (Rarity::Rare, &jewel, true, true, 2, true),
+        (Rarity::Rare, &abyss, false, true, 2, true),
+        (Rarity::Rare, &abyss, true, true, 3, true),
+        (Rarity::Unique, &hat, false, true, 2, false),
+        (Rarity::Rare, &hat, false, false, 2, false),
+    ];
+    for (rarity, item_base, corrupted, crafted, count, still_crafted) in cases {
+        let catalog = BaseCatalog::default();
+        let mut r = Reader::new(&catalog, &[]);
+        (r.base, r.base_name) = (Some(item_base), Some(item_base.name.to_string()));
+        (r.rarity, r.state.corrupted, r.state.crafted) = (rarity, corrupted, crafted);
+        r.prefixes = vec![empty.clone(), empty.clone()];
+        let item = r.finish().unwrap();
+        let got = (item.prefixes.len(), item.suffixes.len(), item.state.crafted);
+        let want_suffixes = if still_crafted { count } else { 0 };
+        assert_eq!(
+            got,
+            (count, want_suffixes, still_crafted),
+            "{rarity:?} {}",
+            item.base
+        );
+    }
+}
+
+#[test]
+fn finish_picks_the_saved_base_else_the_best_fitting_candidate() {
+    let bases = [
+        base(
+            "p",
+            "Hat",
+            r#","implicitLines":["+8 to Mana"],"req":{"level":5,"str":15,"dex":7}"#,
+        ),
+        base(
+            "q",
+            "Hat",
+            r#","implicitLines":["+(10-20) to Life"],"req":{"level":10}"#,
+        ),
+    ];
+    let catalog = BaseCatalog::new(&bases);
+    let candidates = catalog.named("Hat").unwrap();
+    let chosen = |implicit: &str, edit: fn(&mut Reader<'_, '_>)| {
+        let mut r = Reader::new(&catalog, &[]);
+        (r.base, r.candidates) = (candidates.first().copied(), Some(candidates));
+        r.base_name = Some("Hat".to_owned());
+        r.lines_read = vec![line(Section::Implicit, implicit, LineSelection::default())];
+        edit(&mut r);
+        r.finish().unwrap().base
+    };
+    let life = "{tags:life}+15 to Life";
+    assert_eq!(&*chosen(life, |_| {}), "q");
+    assert_eq!(&*chosen("+1.5 to Mana", |_| {}), "p");
+    assert_eq!(
+        &*chosen("+1.5 to Mana", |r| r.saved_base_id = Some("q".into())),
+        "q"
+    );
+    let by_type_id = |r: &mut Reader<'_, '_>| {
+        (r.variants.bases, r.variants.selected_base) = (names(2), Some(2));
+        r.base_type_ids = [(2, "q".to_owned())].into();
+    };
+    assert_eq!(&*chosen("+1.5 to Mana", by_type_id), "q");
+    assert_eq!(&*chosen("x", |r| r.imported_level = Some(10.0)), "q");
+    assert_eq!(&*chosen(life, |r| r.level_requirement = Some(5.0)), "p");
+    let dex = |r: &mut Reader<'_, '_>| {
+        r.attribute_requirements = [("dex".to_owned(), 7.0), ("foo".to_owned(), 1.0)].into();
+    };
+    assert_eq!(&*chosen(life, dex), "p");
+    let strength =
+        |r: &mut Reader<'_, '_>| r.attribute_requirements = [("str".to_owned(), 15.0)].into();
+    assert_eq!(&*chosen(life, strength), "p");
 }
