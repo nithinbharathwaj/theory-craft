@@ -1,0 +1,142 @@
+# 0009 · Skill setup: socket groups and gem resolution (M3-04)
+
+- Status: proposed; implemented by M3-04.
+- Task: PLAN M3-04; consumed by M3-05 (supports) and M3-06 (active skill construction)
+- Requires: M3-03 (typed skills and gems, design note 0008), M1-17 (setup stages, design note
+  0003)
+- Binding: ADR-0001 §1 and §8, ADR-0002, design notes 0002 and 0003,
+  `docs/design/crosscheck.md` §5.1, §5.2 and §9.5, `docs/standards/{architecture,rust}.md`
+
+## 1. Behaviour reference (PoB @ 868135ae)
+
+| What | Where |
+|---|---|
+| Loading socket groups and gems: `enabled`, `source`, `slot`, `set1`–`set3`, `mainActiveSkill`; a gem by `gemId` and `variantId`, else by `skillId`; `enableGlobal1` defaults to true and `enableGlobal2` to false; `statSetIndex` is read and then discarded, so only `StatSetIndex` children count; `removed="true"` groups go to `removedSocketGroupList` | `Classes/SkillsTab.lua:301-418` (`LoadSkill`), `:420-468` (`Load`) |
+| Resolving a gem: gem data from `gemId`, else the skill and its gem from `skillId`, else a name search; `validateGemLevel`; gem requirements; a group's weapon sets | `SkillsTab.lua:1318-1417` (`ProcessSocketGroup`), `:1254-1278` (`FindSkillGem`), `Modules/CalcTools.lua:60-77` |
+| A group's weapon set: the active set if the group allows it, else its first allowed set | `SkillsTab.lua:1425-1436` |
+| Main socket group and weapon set of the env | `Modules/CalcSetup.lua:1079-1090` |
+| Skills granted by allocated nodes (`ExtraSkill` mods), in `pairs(env.allocNodes)` order | `CalcSetup.lua:318-331`, `:1889-1902` |
+| Granted-skill groups (MAIN only): default attacks per weapon set from `data.characterMeleeSkills`, matching, merging, the removed-group cache, new groups, explode and thorns groups, removal of stale groups, the restart when the main group or weapon set changes | `CalcSetup.lua:1904-2182`, `:675-706` (`getGrantedSkillLevel`) |
+| Active effects: per processed group (the main group, or an enabled one), per enabled gem with a skill, per effect of `grantedEffectList`: not a support, `statSets[1]` exists, and `hasGlobalEffect` only with `enableGlobal<i>`; level plus `corruptLevel`, at least 1; the stat set index | `CalcSetup.lua:2307-2390` |
+| Virtuous mote counts and the gem requirement entries | `CalcSetup.lua:2338-2355`, `:2404-2412`, `:2653-2656` |
+| Main skill: the group's `mainActiveSkill`, clamped to its skill count; else `MeleeUnarmedPlayer` at level 1 | `CalcSetup.lua:2511-2524`, `:2563-2575` |
+| Supports, support contexts, support colour counts (M3-05); `createActiveSkill` and `buildActiveSkillModList` (M3-06) | `CalcSetup.lua:2218-2305`, `:2419-2471`, `:2577-2633`, `:2659-2732` |
+
+## 2. What M3-04 covers
+
+PoB builds the active skill list inside `initEnv`, mutating the build's socket groups as it goes.
+M3-04 models the part that needs no supports and no item: loading the groups, resolving each gem,
+the groups that allocated tree nodes grant, the env's main socket group and weapon set, the list
+of active effects in `env.player.activeSkillList` order, the main skill, and the setup state this
+part writes. M3-05 adds supports to each effect and filters support contexts; M3-06 turns each
+effect into an active skill.
+
+Skill setup adds no ModDb **mod** for a build without items: the mods it can add come from item
+mods (`SocketProperty`, `GroupProperty`, `CalcSetup.lua:574-581`, `:2491-2493`). Its other writes
+are multipliers and conditions, which `mods.json` does not hold (crosscheck.md §5.2). So the slice
+`M3-04` setup records check that skill setup adds no mod where PoB adds none, and the resolution
+itself is checked against each golden's `main_skill` (§6).
+
+## 3. Build model (`tc-build`)
+
+`Build::skills` becomes a typed `Option<Skills>`, read as `SkillsTab:Load` reads it:
+
+- `Skills { active_set, sets }`, and each `SkillSet { id, groups, removed }`, where `removed` holds
+  the `removed="true"` groups by their `removedSource`, `removedSlot` and `removedSkillId` key.
+- `SocketGroup { label, enabled, include_in_full_dps, source, slot, weapon_sets, main_active_skill,
+  gems }`. `weapon_sets` is `[Option<bool>; 3]` as saved, because `ProcessSocketGroup` treats an
+  absent flag as allowed and `LoadSkill` derives `set3` from the other two when it is absent.
+- `SavedGem { gem_id, variant_id, skill_id, name_spec, level, quality, enabled, enable_global,
+  count, corrupted, corrupt_level, stat_sets }`, with `stat_sets` the `StatSetIndex` children by
+  skill id.
+- `Build::main_socket_group`, from `<Build mainSocketGroup>`.
+
+Numbers are read with Lua's `tonumber` rules, as the config set's are. The model stays data-free:
+resolving ids against `GameData` is the engine's.
+
+## 4. Resolution (`tc-engine`, `stages/setup/skills`)
+
+`setup::resolve` gains a skill part, run after the passive spec is resolved and before the
+schedule, with no ModDb work, as note 0003 §4 does for the tree. It yields `SkillSetup<'d>`, held by
+`Setup`:
+
+- `groups`: the env's socket group list, each gem resolved to `ResolvedGem { gem:
+  Option<&Gem>, skill: Option<&Skill>, level, quality, enabled, … }`. A gem whose id resolves to
+  nothing stays in its group with no skill, as PoB keeps it with an error message, and contributes
+  nothing.
+- `main_group` (1-based, clamped as `:1084`) and `weapon_set`.
+- `effects`: the active effects in PoB's order, each `ActiveEffect { group, gem, skill, level,
+  quality, stat_set }`, with `main_skill: Option<usize>` into it; `None` means PoB's default
+  `MeleeUnarmedPlayer` at level 1.
+- `mote_counts`: the virtuous mote counts by attribute.
+- `unsupported`: the mechanics the build uses that M3-04 does not model (§5).
+
+**Granted groups.** In MAIN mode, PoB first collects the granted skills: the default attacks of
+each weapon set, then the `ExtraSkill` mods of the allocated nodes, in the `pairs` order that
+`setup.tree` already replays with `lua_table` (note 0003 §3.3). Each granted skill updates the
+saved group with the same first skill, source and slot, else the cached removed group with its
+key, else a new group appended to the list. Then PoB drops every group with a source that no
+granted skill marked, and moves the main group index with the list. The resolver does the same as
+a pure function from the saved groups to the env's groups. A node skill's level is
+`getGrantedSkillLevel(gem, naturalMaxLevel, characterLevel)` with no attribute check, its quality
+0 and both `enableGlobal` flags on. A build with no weapon gets no default attack group:
+`characterMeleeSkills.Unarmed` has no `Unarmed` off-hand entry, so the main skill falls back to
+`MeleeUnarmedPlayer`, as in 111 of the 119 L4 goldens.
+
+**Restart.** When the granted groups change the main group or its weapon set, PoB runs `initEnv`
+again once with both fixed (`:2169-2181`). The resolver computes the resolution with the saved
+main group, and if the main group or weapon set changes, it computes it once more with the new
+values, as PoB's second pass does. Setup stages then read the final weapon set, as
+`Condition:WeaponSet<n>` and the tree's weapon-set nodes do (note 0003).
+
+**PoB's mutations.** PoB writes the granted groups, the main group index and each gem's resolved
+fields back into the build in MAIN mode, and every later env (full DPS, the calcs tab) sees them.
+The engine resolves once, so every pass of one request uses the same `SkillSetup`.
+
+**Order and determinism.** Group order is the saved order with appended groups; gem order is the
+saved order; effect order follows `grantedEffectList` (`Gem::skills`, note 0008). Two PoB paths
+pick by `pairs` over string keys, whose order depends on the per-process seed: a gem whose
+`variantId` is absent or unknown takes "the first" variant of its `gemId`, and a gem saved only
+by name goes through `FindSkillGem`. The resolver accepts the first when the gem id has a single
+variant, and otherwise diagnoses `skills.gem_variant`; the second is `skills.gem_name`.
+
+## 5. Stage and diagnostics
+
+One stage runs after `setup.tree`, in PoB's order:
+
+| # | Invocation | Writes |
+|---|---|---|
+| 10 | `setup.skills\|player` | multipliers `StrengthMoteSkillCount`, `DexterityMoteSkillCount`, `IntelligenceMoteSkillCount` (`:2653-2656`); diagnostics |
+
+The blanket `Unsupported { mechanic: "skills" }` of note 0003 §2 is replaced by one diagnostic per
+mechanic the build uses and M3-04 does not model:
+
+| Mechanic | When |
+|---|---|
+| `skills.item_granted` | a group with an item source, a default attack for a weapon, or a gem whose level an item sets (all need items, M2-30) |
+| `skills.explode` | a node with `CanExplode` (the `Explode` group) |
+| `skills.thorns` | a gem whose skill has `grants_thorns_damage`, or thorns damage in the player's ModDb (the `Thorns` group, `:2104-2143`) |
+| `skills.energy_blade` | an enabled Energy Blade (the restart with `AffectedByEnergyBlade`, `:2549-2560`) |
+| `skills.weapon_set_contexts` | an enabled group whose weapon set is not the env's (`:2597-2633`) |
+| `skills.gem_variant`, `skills.gem_name` | §4 |
+
+A diagnostic never changes the resolution: the build is still set up as far as M3-04 models it.
+Supports and their counts (`RedSupportGems` and the colour conditions) are M3-05's; until then a
+group with a support gem gets `Unsupported { mechanic: "skills.supports" }`.
+
+## 6. Tests
+
+- `tc-build`: unit tests per attribute and default (`enableGlobal1`, `set3`, `statSetIndex`
+  discarded, `removed` groups), and the committed fixtures' `Skills` sections all load.
+- `tc-engine` unit tests: gem resolution by gem id, variant, skill id; level validation (a skill
+  whose only level is 20); corruption; `enableGlobal` with `hasGlobalEffect`; a disabled main
+  group; the main skill index clamp; granted groups (update, cache, append, removal, the main group
+  moving, the restart); each diagnostic.
+- Over the committed goldens: for every L4 fixture without items, the resolved main group and main
+  skill id equal `golden.json`'s `main_skill` (`group`, `skill_id`), and setup adds no mod, so the
+  existing setup-mods records keep passing.
+
+## 7. Branches
+
+`m3-04a` this note; `m3-04b` the `tc-build` model; `m3-04c` gem resolution and granted groups;
+`m3-04d` active effects, the main skill, the stage, the diagnostics and the golden test.

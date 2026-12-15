@@ -96,6 +96,10 @@ fn slice_parse_record_slice_or_non_oracle_slice_does_not_apply() {
     let parser = "schema = \"slice.v1\"\nname = \"s\"\nmode = [\"parser\"]\nfixtures = [\"a\"]\n\
                   actors = [\"player\"]\n";
     assert_eq!(Slice::parse(&name("s"), parser).unwrap(), None);
+    let injected = "schema = \"slice.v1\"\nname = \"s\"\nmode = [\"injected\"]\n\
+                    fixtures = [\"a\"]\nactors = [\"player\"]\n\
+                    injected = { entry = \"offence.entry\", exit = \"offence.exit\", pass = \"main\" }\n";
+    assert_eq!(Slice::parse(&name("s"), injected).unwrap(), None);
 }
 
 #[test]
@@ -132,6 +136,16 @@ fn slice_parse_malformed_slices_are_rejected() {
         (
             "applicable key",
             format!("{head}{fixture}keys = [\"Life\"]\n"),
+        ),
+        (
+            "slice injected",
+            format!(
+                "{head}{fixture}injected = {{ entry = \"offence.entry\", exit = \"offence.exit\", pass = \"main\" }}\n"
+            ),
+        ),
+        (
+            "slice injected",
+            "schema = \"slice.v1\"\nname = \"s\"\nmode = [\"injected\"]\n".to_owned() + fixture,
         ),
         (
             "repeated applicable key",
