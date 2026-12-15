@@ -73,6 +73,7 @@ tests/crosscheck/
   golden/L3/items.jsonl
   golden/L4/<id>/{build.xml,golden.json,mods.json,trace.json}
   golden/L5/<id>/{golden.json,mods.json,trace.json}
+  golden/geometry/edges.jsonl           # tree connectors PoB draws (M4-02); `gen_geometry` → `geometry install`
   baseline/<mode>/<level>.tsv           # ratchet records (§9)
   meta/writers.toml                     # all observed writers per key, from traces (§7)
   meta/dispatch.toml                    # PoB dispatch contract, from traces (§7)
@@ -1150,6 +1151,9 @@ Further lines in the same file, for example:
   The corpus check reads only `<fn>.jsonl` files of inventoried names, `defined` helpers included,
   and fails on any other file, on a line whose `fn` is not the file's, and on an id that does not
   start with `<fn>#` or does not follow the line before (so ids are unique).
+- The corpus includes `math.sin`, `math.cos`, `math.tan`, `math.atan2` and `math.rad`, which PoB's
+  tree geometry (`Classes/PassiveTree.lua`) uses for node and arc positions (PLAN M4-02). They pin
+  `pob_math`'s `libm` ports to the image's musl, which glibc differs from by 1 ulp on some angles.
 - Functions keep their Lua names (`math.floor`, `bit.band`, `tonumber`, `AND64`). Operators are
   named after their metamethods: `op.add`, `op.sub`, `op.mul`, `op.div`, `op.mod`, `op.pow` and
   `op.unm` (unary minus).
@@ -1975,6 +1979,11 @@ since = "M0-10"
 - Host producers turn container outputs into committed paths: `golden-regen`
   (`crosscheck install --level L4`) validates the `golden` outputs and copies them into
   `tests/crosscheck/golden/L4/`, renaming `build.xml.txt` to `build.xml` (§5.4).
+- `gen_geometry` (`harness/lua/gen_geometry.lua`) writes `edges.jsonl` and `summary.json` under
+  `.cache/harness/gen_geometry/`: one record per connector PoB's `BuildConnector` draws, a `line`
+  or an `arc` with the arguments of its primary `BuildArc` call. The host producer
+  `geometry-install` (`geometry install`) checks the cache against the summary and copies
+  `edges.jsonl` to `tests/crosscheck/golden/geometry/`; `crosscheck manifest` then records it.
 - Producers of uncommitted cache data under `.cache/harness/` that a later stage reads (for
   example `dump_data` and `gen_numerics`) are listed too.
 - A container producer's `args` are its script's fixed arguments (default none). A script whose
