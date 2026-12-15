@@ -417,6 +417,51 @@ level = "L4"
 status = "active"
 
 [[fixture]]
+id = "port-itemparse-attribute-converted-monk-l90"
+level = "L4"
+status = "active"
+
+[[fixture]]
+id = "port-itemparse-augment-effect-sorceress-l50"
+level = "L4"
+status = "active"
+
+[[fixture]]
+id = "port-itemparse-bonded-rune-warrior-l50"
+level = "L4"
+status = "active"
+
+[[fixture]]
+id = "port-itemparse-catalyst-quality-warrior-l50"
+level = "L4"
+status = "active"
+
+[[fixture]]
+id = "port-itemparse-implicit-magnitude-sorceress-l90"
+level = "L4"
+status = "active"
+
+[[fixture]]
+id = "port-itemparse-magic-item-warrior-l50"
+level = "L4"
+status = "active"
+
+[[fixture]]
+id = "port-itemparse-quality-augmented-witch-l50"
+level = "L4"
+status = "active"
+
+[[fixture]]
+id = "port-itemparse-quality-gloves-warrior-l50"
+level = "L4"
+status = "active"
+
+[[fixture]]
+id = "port-itemparse-rune-effect-sorceress-l50"
+level = "L4"
+status = "active"
+
+[[fixture]]
 id = "proj-dual-wield-warrior-l50"
 level = "L4"
 status = "active"
