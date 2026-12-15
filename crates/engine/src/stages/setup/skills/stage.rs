@@ -12,7 +12,7 @@ use tc_data::GameData;
 use tc_moddb::{KindFilter, QueryCfg};
 
 use super::gem_property::{BaseNames, GemProperty, Grade, Target};
-use super::supports::{Candidate, best_supports, support_level};
+use super::supports::{GroupGrades, support_level};
 use super::{Group, SkillSetup, Unsupported};
 use crate::stages::setup::Setup;
 use crate::{
@@ -247,42 +247,19 @@ fn applied_supports(
     unsupported: &mut Unsupported,
 ) -> Result<Vec<(usize, Vec<usize>)>, CalcError> {
     let supports = skills.supports();
-    let mut applied = Vec::new();
-    let mut first = 0;
-    while let Some(head) = supports.get(first) {
-        let len = supports
-            .iter()
-            .skip(first)
-            .take_while(|support| support.group == head.group)
-            .count();
-        ctx.charge_iter(len.saturating_mul(len))?;
-        let best = |grades: &[Grade]| {
-            let candidates: Vec<_> = (first..first + len)
-                .filter_map(|at| {
-                    let (support, grade) = (supports.get(at)?, grades.get(at)?);
-                    Some(Candidate {
-                        skill: &support.skill,
-                        level: grade.level,
-                        quality: grade.quality,
-                    })
-                })
-                .collect();
-            let best = best_supports(&candidates).into_iter();
-            best.map(|at| first + at).collect::<Vec<_>>()
-        };
-        let chosen = best(graded);
-        let context = skills
-            .effects()
-            .iter()
-            .any(|effect| effect.group == head.group && effect.skill.support_context.is_some());
-        if context && best(base) != chosen {
-            unsupported.add("skills.support_contexts");
-        }
-        let group = skills.groups().get(head.group);
-        let takes_none = group.is_some_and(|group| group.no_supports);
-        applied.push((head.group, if takes_none { Vec::new() } else { chosen }));
-        first += len;
-    }
+    ctx.charge_iter(supports.len().saturating_mul(supports.len()))?;
+    let has_context = |group: usize| {
+        let effects = skills.effects().iter();
+        effects
+            .filter(|effect| effect.group == group)
+            .any(|effect| effect.skill.support_context.is_some())
+    };
+    let takes_none = |group: usize| {
+        let group = skills.groups().get(group);
+        group.is_some_and(|group| group.no_supports)
+    };
+    let groups = GroupGrades { graded, base };
+    let applied = groups.applied(supports, has_context, takes_none, unsupported);
     Ok(applied)
 }
 

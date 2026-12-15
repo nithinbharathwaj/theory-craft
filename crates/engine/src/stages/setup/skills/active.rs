@@ -238,7 +238,7 @@ fn applied_supports(
             quality: support.quality,
         })
         .collect();
-    let best = best_supports(&candidates);
+    let best = best_supports(&candidates, unsupported);
     best.into_iter().map(|at| first + at).collect()
 }
 

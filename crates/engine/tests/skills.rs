@@ -784,6 +784,14 @@ fn skill_setup_context_versions_follow_the_skills_their_support_supports() {
             &["BoneshatterPlayer", "TriggeredManaFlareAttackPlayer"],
         ),
         (
+            r#"<Gem skillId="FortifyingCryPlayer" level="1"/>"#,
+            &[
+                "FortifyingCryPlayer",
+                "FortifyingCryShockwavePlayer",
+                "TriggeredManaFlarePlayer",
+            ],
+        ),
+        (
             &format!("{fireball}{boneshatter}"),
             &[
                 "FireballPlayer",
@@ -815,4 +823,34 @@ fn skill_setup_stage_records_the_best_of_two_copies_of_a_support() {
         panic!("one support: {:?}", fireball.supports);
     };
     assert_eq!((best.support, best.level, best.quality), (1, 1.0, 14.0));
+}
+
+#[test]
+fn skill_setup_tied_copies_of_a_support_without_quality_are_reported() {
+    let flare = |quality: &str| MANA_FLARE.replace("/>", &format!("{quality}/>"));
+    for (second, want) in [(r#" quality="0""#, false), ("", true)] {
+        let group = format!(
+            r#"<Skill><Gem skillId="FireballPlayer" level="1"/>{}{}</Skill>"#,
+            flare(r#" quality="0""#),
+            flare(second)
+        );
+        let build = witch(&group, "1", "");
+        let resolved = setup(&build).skills().unsupported().to_vec();
+        assert_eq!(resolved.contains(&"skills.gem_quality"), want, "{second}");
+        let staged = stage_mechanics(&build, DATA.oracle());
+        assert_eq!(staged.contains(&"skills.gem_quality"), want, "{second}");
+    }
+}
+
+#[test]
+fn skill_setup_stage_clamps_a_support_level_raised_by_gem_properties() {
+    let group = r#"<Skill><Gem skillId="FireballPlayer" level="1"/>
+        <Gem gemId="Metadata/Items/Gem/SupportGemAdmixture" level="1"/></Skill>"#;
+    let build = witch_with_lines(group, "+1 to Level of all Chaos Skills", "");
+    let envs = run_setup(&build);
+    let state = envs.get(PassEnv::Main);
+    let [support] = &*state.effects()[0].supports else {
+        panic!("one support: {:?}", state.effects());
+    };
+    assert_eq!((support.support, support.level), (0, 1.0));
 }
