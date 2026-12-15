@@ -8,8 +8,10 @@ mod common;
 
 use std::collections::BTreeMap;
 
+use bitflags::Flags;
+
 use tc_core::canon::{self, CanonKey, CanonValue};
-use tc_core::model::Modifier;
+use tc_core::model::{KeywordFlags, ModFlags, Modifier};
 use tc_data::{
     Captured, Entry, FileName, GameData, Node, NodeId, NodeKind, NodeOptions, ParserTables,
     PatternList, Unrepresentable,
@@ -404,4 +406,45 @@ fn committed_parser_tables_load_with_every_function_bound_to_its_record() {
         .map(AsRef::as_ref)
         .collect();
     assert_eq!(ailments, ["Chill", "Freeze", "Shock"]);
+}
+
+/// PoB's constant `name` as the model spells it: `MeleeHit` is `MELEE_HIT`, `Weapon1H` is
+/// `WEAPON_1H`.
+fn constant(name: &str) -> String {
+    let mut constant = String::new();
+    let mut previous: Option<char> = None;
+    for c in name.chars() {
+        if previous.is_some_and(|p| {
+            (c.is_ascii_uppercase() && p.is_ascii_lowercase())
+                || (c.is_ascii_digit() && p.is_ascii_alphabetic())
+        }) {
+            constant.push('_');
+        }
+        constant.push(c.to_ascii_uppercase());
+        previous = Some(c);
+    }
+    constant
+}
+
+/// The model's constants of `F`, masks included.
+fn constants<F: Flags<Bits = u64>>() -> BTreeMap<String, u64> {
+    (F::FLAGS.iter())
+        .map(|flag| (flag.name().to_owned(), flag.value().bits()))
+        .collect()
+}
+
+#[test]
+fn committed_flag_globals_equal_the_model_flag_constants() {
+    let files = files();
+    let data = load(&files);
+    let tables =
+        ParserTables::load(data.manifest(), |path| files.get(path).map(Vec::as_slice)).unwrap();
+    let dumped = |table: &str| -> BTreeMap<String, u64> {
+        (tables.enums[table].iter())
+            .map(|(name, &value)| (constant(name), value))
+            .collect()
+    };
+    assert_eq!(dumped("ModFlag"), constants::<ModFlags>());
+    assert_eq!(dumped("KeywordFlag"), constants::<KeywordFlags>());
+    assert_eq!(tables.enums["SkillType"].len(), 338);
 }

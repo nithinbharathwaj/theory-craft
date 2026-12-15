@@ -73,7 +73,7 @@ impl Rules {
         )
     )]
     pub(crate) fn compile(tables: ParserTables) -> Result<(Self, BindingReport), Error> {
-        let mut registry = Registry::all(&tables.functions)?;
+        let mut registry = Registry::all(&tables)?;
         let specials = bind(&tables.specials, |entry| registry.special(entry))?;
         let pre_flags = bind(&tables.pre_flags, |entry| registry.fragment(entry))?;
         let mod_tags = bind(&tables.mod_tags, |entry| registry.fragment(entry))?;
