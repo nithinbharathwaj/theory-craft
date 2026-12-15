@@ -1,0 +1,18 @@
+# Port: augmented quality on an Energy Shield body armour. Control: empty-witch-l50.
+schema = "fixture-l4.v1"
+id = "port-itemparse-quality-augmented-witch-l50"
+description = "Level 50 Witch wearing an Arcane Raiment with +12% augmented quality"
+mechanics = ["gear.energy_shield", "gear.local_defence", "gear.requirements"]
+attribution = "Path of Building Community (PoE2), MIT licence: spec/System/TestItemParse_spec.lua, \"Quality\", at 868135ae"
+character = { class = "Witch", ascendancy = "", level = 50 }
+tree = { nodes = [] }
+skills = []
+config = { custom_mods = "", input = {} }
+
+[[items]]
+raw = """
+Rarity: Rare
+Name
+Arcane Raiment
+Quality: +12% (augmented)
+"""

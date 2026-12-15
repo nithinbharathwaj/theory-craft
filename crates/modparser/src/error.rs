@@ -42,3 +42,16 @@ impl From<tc_core::Error> for Error {
         }
     }
 }
+
+impl Error {
+    /// What `pattern` raised: the budget it ran out of, or the pattern rejected.
+    pub(crate) fn pattern(pattern: &str, source: PatError) -> Self {
+        match source {
+            PatError::Budget(exceeded) => Self::Budget(exceeded),
+            source => Self::Pattern {
+                pattern: pattern.into(),
+                source,
+            },
+        }
+    }
+}
