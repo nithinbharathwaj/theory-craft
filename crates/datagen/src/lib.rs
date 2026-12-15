@@ -21,8 +21,7 @@
 //!   file, and every one of the parser dump the dump's record, ascending by key, and no key may
 //!   repeat (ADR-0002 §4);
 //! - the result must load with [`tc_data::GameData::load`], whose counts must equal the dump's,
-//!   and the static value of every parser table entry must decode into its table's type
-//!   ([`tc_data::check_parser_patterns`]).
+//!   and the parser tables must load with [`tc_data::ParserTables::load`].
 
 #![forbid(unsafe_code)]
 
@@ -152,12 +151,12 @@ pub fn generate(
 }
 
 /// The JSON of `manifest`, after the data it lists in `files` loads with
-/// [`GameData::load`] and the static values of the parser's tables decode.
+/// [`GameData::load`] and its parser tables with [`tc_data::ParserTables::load`].
 fn loaded(manifest: &Manifest, files: &BTreeMap<String, Vec<u8>>) -> Result<String, Error> {
     let json = manifest.to_json();
     let file = |path: &str| files.get(path).map(Vec::as_slice);
     GameData::load(json.as_bytes(), file).map_err(Error::Load)?;
-    tc_data::check_parser_patterns(manifest, file).map_err(Error::Load)?;
+    tc_data::ParserTables::load(manifest, file).map_err(Error::Load)?;
     Ok(json)
 }
 

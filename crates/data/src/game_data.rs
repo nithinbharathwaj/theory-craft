@@ -328,7 +328,7 @@ fn lines<'a>(
 }
 
 /// The one record of `name`.
-fn single_record<'a>(
+pub(crate) fn single_record<'a>(
     manifest: &Manifest,
     name: FileName,
     file: &impl Fn(&str) -> Option<&'a [u8]>,

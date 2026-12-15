@@ -41,6 +41,7 @@ pub use node::{
 };
 pub use oracle::{OracleModSource, UnsupportedLine};
 pub use parser::{
-    FlagType, Form, Fragment, Misc, NameEntry, PatternList, TagSpec, check_parser_patterns,
+    Captured, Conqueror, Entry, FlagType, Form, Fragment, HandlerRef, JewelFunc, Lookup, Misc,
+    NameEntry, ParserTables, PatternList, PatternTable, TagSpec, Unrepresentable, Upvalue,
 };
 pub use skill::{EmbeddedFunction, Gem, Skill, StatMapEntry};
