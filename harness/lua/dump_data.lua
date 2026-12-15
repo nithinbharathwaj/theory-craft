@@ -9,7 +9,8 @@
 --   high_precision_mods.json     data.highPrecisionMods, data.defaultHighPrecision and
 --                                data.modScalability: the value rules of item mod lines
 --   tree.json                    tree-level geometry: constants, groups, bounds, scaleImage, size
---   bases.jsonl                  one item base per line (data.itemBases), ascending by id
+--   bases.jsonl                  one item base per line (data.itemBases), ascending by id, with
+--                                renamedFrom: the old names data.renamedBases gives its name
 --   uniques.jsonl                one unique item text per line: {type, text}, by data.uniques list
 --                                name, then in PoB's list order
 --   rares.jsonl                  one rare template text per line (data.rares), in PoB's order
@@ -219,9 +220,20 @@ end
 -- Behaviour reference: Modules/Data.lua (item bases, rare templates, uniques, item mods) @ 868135ae
 local counts = { nodes = #ids, classes = #sorted_keys(classes) }
 
+-- data.renamedBases maps a pre-1.0 base name to the name it took; PoB's itemBasesByName resolves
+-- the old name to the bases of the new one. Each base lists the old names of its own name.
+local renamed_from = {}
+for _, old in ipairs(sorted_keys(data.renamedBases)) do
+	local new = data.renamedBases[old]
+	renamed_from[new] = renamed_from[new] or {}
+	table.insert(renamed_from[new], old)
+end
+
 local bases = {}
 for _, id in ipairs(sorted_keys(data.itemBases)) do
-	bases[#bases + 1] = plain(data.itemBases[id], "base:" .. id)
+	local base = plain(data.itemBases[id], "base:" .. id)
+	base.renamedFrom = renamed_from[data.itemBases[id].name]
+	bases[#bases + 1] = base
 end
 counts.bases = #bases
 write_lines("bases.jsonl", bases)

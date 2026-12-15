@@ -54,6 +54,10 @@ pub struct ItemBase {
     /// PoB's `charm` table, if the base is a charm.
     #[serde(default)]
     pub charm: Option<Usable>,
+    /// The names the base had before 1.0 that PoB still reads as its name
+    /// (`data.renamedBases`).
+    #[serde(rename = "renamedFrom", default, deserialize_with = "list_or_empty")]
+    pub renamed_from: Box<[Box<str>]>,
 }
 
 /// What a flask or charm base grants while it is in use, from its `flask` or `charm` table.
