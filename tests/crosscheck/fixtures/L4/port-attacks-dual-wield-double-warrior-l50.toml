@@ -1,0 +1,43 @@
+# Port: a slow, high-damage, high-crit Marauding Mace in the main hand and a fast, low-damage,
+# no-crit one in the off hand, against an enemy without armour that cannot evade, with
+# Mace Strike, which hits with both maces. One fixture serves the test's DPS and crit
+# chance checks.
+# Control: empty-warrior-l50.
+schema = "fixture-l4.v1"
+id = "port-attacks-dual-wield-double-warrior-l50"
+description = "Level 50 Warrior with Mace Strike and two Marauding Maces"
+mechanics = ["offence.dual_wield"]
+attribution = "Path of Building Community (PoE2), MIT licence: spec/System/TestAttacks_spec.lua, \"correctly calculates dual wield DPS for double hits\" and \"correctly calculates dual wield crit chance for double hits\", at 868135ae"
+character = { class = "Warrior", ascendancy = "", level = 50 }
+tree = { nodes = [] }
+
+[config]
+custom_mods = """
+nearby enemies have 100% less armour
+your hits can't be evaded
+"""
+input = {}
+
+[[items]]
+raw = """
+Slow High Crit High Damage Mace
+Marauding Mace
+Quality: 0
+200% increased physical damage
+100% increased critical hit chance
+-25% increased attack speed
+"""
+
+[[items]]
+raw = """
+Fast Low Crit Low Damage Mace
+Marauding Mace
+Quality: 0
+-50% increased physical damage
+-100% increased critical hit chance
+50% increased attack speed
+"""
+
+[[skills]]
+paste = "skillId:MeleeMaceMacePlayer Mace Strike 20/0  1"
+main = true
