@@ -67,3 +67,19 @@ pub enum ItemError {
     #[error("reading item text")]
     Budget(#[from] BudgetExceeded),
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn limits_default_allows_256_kib_and_4096_lines() {
+        assert_eq!(
+            Limits::default(),
+            Limits {
+                max_text_bytes: 262_144,
+                max_lines: 4096
+            }
+        );
+    }
+}
