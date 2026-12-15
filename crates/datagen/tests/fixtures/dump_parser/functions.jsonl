@@ -1,0 +1,4 @@
+{"key":"local:mod","last_line":120,"site":"Modules/ModParser.lua:100","source_digest":"18ac3e7343f01689","upvalues":{"$t":"empty"}}
+{"key":"parser:jewelFuncList/1~12 of (%d+)/func","last_line":7459,"site":"Modules/ModParser.lua:7450","source_digest":"ca978112ca1bbdca","upvalues":[{"name":"v","value":{"$fn":"Modules/ModParser.lua:30","key":"parser:jewelFuncList/1~12 of (%d+)/func/upvalue:v"}}]}
+{"key":"parser:jewelFuncList/1~12 of (%d+)/func/upvalue:v","last_line":48,"site":"Modules/ModParser.lua:30","source_digest":"fa99ef73e6179ae5","upvalues":[{"name":"dst","value":"Dex"},{"name":"factor","nil":true}]}
+{"key":"parser:specialModList/^(%d+)%% increased throwing speed$","last_line":6617,"site":"Modules/ModParser.lua:6617","source_digest":"3e23e8160039594a","upvalues":[{"name":"mod","value":{"$fn":"Modules/ModParser.lua:100","key":"local:mod"}},{"name":"skillName","value":"Fireball"}]}
