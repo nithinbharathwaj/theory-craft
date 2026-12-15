@@ -1,0 +1,21 @@
+Item Class: Gloves
+Rarity: Rare
+Havoc Grasp
+Suede Bracers
+--------
+Evasion Rating: 120 (augmented)
+--------
+Requires: Level 30
+--------
+Item Level: 75
+--------
+{ Prefix Modifier "Agile" (Tier: 4) - Defences }
+42(38-45)% increased Evasion Rating
+{ Prefix Modifier "Robust" (Tier: 6) - Life }
++55(50-59) to maximum Life
+{ Suffix Modifier "of the Kiln" (Tier: 5) - Elemental, Fire, Resistance }
++28(26-30)% to Fire Resistance
+{ Fractured Suffix Modifier "of the Lynx" (Tier: 3) - Attribute }
++20(17-20) to Dexterity
+--------
+Fractured Item
