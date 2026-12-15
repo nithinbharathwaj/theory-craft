@@ -849,4 +849,177 @@ mod tests {
         let unordered = oracle(&format!("{empty}\n{empty}\n"));
         assert!(matches!(unordered, Err(Error::Invalid { .. })));
     }
+
+    #[test]
+    fn score_keeps_the_first_five_examples() {
+        let bases = bases();
+        let differing =
+            record("rare:D", "D", "+5 to Strength").replace(r#""range":0.5"#, r#""range":1"#);
+        let corpus = vec![differing; 6].join("\n");
+        let scores = score_with(&corpus, &bases).unwrap();
+        assert_eq!(scores["rare"].examples.len(), 5);
+    }
+
+    #[test]
+    fn parsed_and_line_fields_take_the_shape_of_a_record() {
+        let bases = bases();
+        let scalability = ModScalability::default();
+        let data = ItemData {
+            bases: BaseCatalog::new(&bases),
+            scalability: &scalability,
+            precision: HighPrecision::default(),
+            stat_order: StatOrder::default(),
+            affixes: AffixCatalog::default(),
+            runes: tc_item::RuneCatalog::default(),
+        };
+        let raw = "Rarity: RARE\nGrim Clasp\nFine Belt\nCrafted: true\nPrefix: {range:0.25}Life1\n\
+                   Prefix: {fractured}{range:0.1,0.9}Fire1\nVariant: A\nVariant: B\nImplicits: 0\n\
+                   {enchant}+1 Charm\n{rune}+5 Str\n{implicit}+3 Dex\nRequires Class Monk\n\
+                   {group:1}{variant:2}{tags:life}+5 to Life";
+        let budget = &mut RequestBudget::default();
+        let item = tc_item::parse(raw, &data, &Empty, &Limits::default(), budget).unwrap();
+        let parsed = parsed_fields(&item);
+        let field = |name: &str| parsed.get(name).cloned().unwrap_or_default();
+        assert_eq!(
+            field("prefixes"),
+            json!([
+                {"fractured": false, "modId": "Life1", "range": 0.25},
+                {"fractured": true, "modId": "Fire1", "range": [0.1, 0.9]},
+                {"fractured": false, "modId": "None", "range": null},
+            ])
+        );
+        assert_eq!(field("variantList"), json!(["A", "B"]));
+        assert_eq!(field("versionList"), Value::Null);
+        assert_eq!(field("variantGroupSelections"), json!({"1": 2}));
+        assert_eq!(
+            (field("rarity"), field("variantAlt5")),
+            (json!("RARE"), Value::Null)
+        );
+        let lines: Vec<Map<String, Value>> = item.lines.iter().map(line_fields).collect();
+        let sections: Vec<&Value> = lines
+            .iter()
+            .filter_map(|line| line.get("section"))
+            .collect();
+        assert_eq!(
+            sections,
+            [
+                &json!("enchant"),
+                &json!("rune"),
+                &json!("classRequirement"),
+                &json!("implicit"),
+                &json!("explicit")
+            ]
+        );
+        let last = lines.last().unwrap();
+        assert_eq!(
+            (&last["groups"], &last["variants"], &last["tags"]),
+            (&json!([1]), &json!([2]), &json!(["life"]))
+        );
+        assert_eq!(
+            (&last["line"], &last["range"], &last["bases"]),
+            (&json!("+5 to Life"), &json!(0.5), &Value::Null)
+        );
+    }
+
+    #[test]
+    fn report_shows_each_source_its_examples_and_the_totals() {
+        let mut scores = scored("rare", &[("runes", 1)], (9, 10));
+        if let Some(rare) = scores.get_mut("rare") {
+            rare.examples.push("rare:A (runes)".to_owned());
+            rare.diagnosed = 2;
+        }
+        assert_eq!(
+            report(&scores),
+            "source   records  exact     item   fields  most missed\n\
+             rare           0      0  100.00%   95.00%  lines/line=1 runes=1\n\
+             \x20        rare:A (runes)\n\
+             item fields 100.00%, line fields 90.00% (9 of 10), all fields 95.00%\n\
+             records with diagnostics: rare=2\n"
+        );
+        assert!(report(&Scores::new()).ends_with(
+            "line fields 100.00% (0 of 0), all fields 100.00%\nrecords with diagnostics: none\n"
+        ));
+    }
+
+    #[test]
+    fn mods_drop_where_they_were_read_and_data_values_keep_their_type() {
+        let mut value =
+            json!({"a": [{"source": "x", "b": 1}], "f": {"$fn": "g", "key": "k", "v": 2}});
+        strip_sources(&mut value);
+        assert_eq!(value, json!({"a": [{"b": 1}], "f": {"$fn": "g", "v": 2}}));
+        let values = [
+            ModValue::Number(2.0),
+            ModValue::Bool(true),
+            ModValue::Str("s".into()),
+        ];
+        let got: Vec<Value> = values.iter().map(value_json).collect();
+        assert_eq!(got, [json!(2.0), json!(true), json!("s")]);
+        let table = ModValue::Table(tc_core::model::LuaTable::new());
+        assert_eq!(value_json(&table), Value::Null);
+    }
+
+    fn local_data(base: &str) -> Item {
+        let bases: Vec<ItemBase> = serde_json::from_str(&format!("[{base}]")).unwrap();
+        let scalability = ModScalability::default();
+        let data = ItemData {
+            bases: BaseCatalog::new(&bases),
+            scalability: &scalability,
+            precision: HighPrecision::default(),
+            stat_order: StatOrder::default(),
+            affixes: AffixCatalog::default(),
+            runes: tc_item::RuneCatalog::default(),
+        };
+        let budget = &mut RequestBudget::default();
+        tc_item::parse(
+            "Rarity: NORMAL\nX",
+            &data,
+            &Empty,
+            &Limits::default(),
+            budget,
+        )
+        .unwrap()
+    }
+
+    #[test]
+    fn weapon_and_armour_data_take_pobs_key_names() {
+        let bow = local_data(
+            r#"{"id":"B","name":"X","req":{},"type":"Crossbow","weapon":{"AttackRateBase":1.5,"CritChanceBase":5,"Range":120,"ReloadTimeBase":0.7,"PhysicalMin":6,"PhysicalMax":10}}"#,
+        );
+        let mut weapon = bow.weapon.unwrap();
+        weapon.damage.swap(0, 1);
+        (weapon.elemental_dps, weapon.extra) =
+            (Some(2.25), [("Foo".into(), ModValue::Bool(true))].into());
+        let json = weapon_json(&weapon);
+        let kind = DamageType::ALL.get(1).unwrap().name();
+        assert_eq!(json[&format!("{kind}Max")], json!(10.0));
+        assert!(
+            json.get(format!("{}Min", DamageType::ALL.first().unwrap().name()))
+                .is_none()
+        );
+        assert_eq!(
+            (&json["ReloadTime"], &json["ReloadSpeedInc"]),
+            (&json!(0.7), &json!(0.0))
+        );
+        assert_eq!(
+            (&json["ElementalDPS"], &json["Foo"]),
+            (&json!(2.25), &json!(true))
+        );
+        let hat = local_data(
+            r#"{"id":"H","name":"X","req":{},"type":"Shield","armour":{"Armour":10,"BlockChance":25}}"#,
+        );
+        let mut armour = hat.armour.unwrap();
+        (armour.ward, armour.extra) = (
+            Some(4.0),
+            [("Spirit".into(), ModValue::Str("x".into()))].into(),
+        );
+        let json = armour_json(&armour);
+        assert_eq!(
+            (&json["ArmourBase"], &json["Armour"], &json["Ward"]),
+            (&json!(10.0), &json!(10.0), &json!(4.0))
+        );
+        assert_eq!(
+            (&json["BlockChance"], &json["Spirit"]),
+            (&json!(25.0), &json!("x"))
+        );
+    }
 }
