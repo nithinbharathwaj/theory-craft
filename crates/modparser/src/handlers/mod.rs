@@ -37,6 +37,8 @@ use crate::scan::Captured;
 use fingerprint::{fingerprint, globals};
 pub(crate) use gem_data::GemData;
 
+pub(crate) use combinators::skill_type_tag;
+
 /// A `specialModList` function: the whole line to PoB's two return values. It charges the
 /// budget for the mods it returns.
 pub(crate) trait SpecialHandler: Send + Sync {

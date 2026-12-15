@@ -4,6 +4,8 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::path::Path;
 
+use tc_core::calc::pob_math::lua::tostring;
+use tc_core::canon::CanonValue;
 use tc_core::model::{KeywordFlags, ModFlags, ModKind, ModName, ModValue, Modifier, OneOrList};
 use tc_core::{ParseResult, RequestBudget};
 use tc_data::{Form, Fragment, GameData, HandlerRef, NameEntry, ParserTables};
@@ -87,6 +89,33 @@ pub(crate) fn answer(mods: Option<Vec<Modifier>>, extra: Option<&str>) -> Option
     Some(ParseResult { mods, extra })
 }
 
+/// `answer` as PoB's ModCache holds it: `writeLuaTable` writes every number but `math.huge`
+/// with `tostring`, 14 significant digits, and the cache loads it back
+/// (`Modules/Common.lua:440`, `Modules/Main.lua:313` @ 868135ae).
+pub(crate) fn through_modcache(answer: &ParseResult) -> ParseResult {
+    fn round(value: CanonValue) -> CanonValue {
+        match value {
+            CanonValue::Number(number) if number.is_finite() => {
+                CanonValue::Number(tostring(number).parse().expect("tostring writes a number"))
+            }
+            CanonValue::Array(items) => CanonValue::Array(items.into_iter().map(round).collect()),
+            CanonValue::Object(fields) => CanonValue::Object(
+                (fields.into_iter())
+                    .map(|(key, value)| (key, round(value)))
+                    .collect(),
+            ),
+            other => other,
+        }
+    }
+    let cached = |modifier: &Modifier| {
+        Modifier::try_from(&round(CanonValue::from(modifier))).expect("a rounded mod decodes")
+    };
+    ParseResult {
+        mods: (answer.mods.as_ref()).map(|mods| mods.iter().map(cached).collect()),
+        extra: answer.extra.clone(),
+    }
+}
+
 fn read_files(dir: &Path, prefix: &str, files: &mut BTreeMap<String, Vec<u8>>) {
     for entry in fs::read_dir(dir).unwrap() {
         let entry = entry.unwrap();
@@ -113,4 +142,17 @@ pub(crate) fn load(files: &BTreeMap<String, Vec<u8>>) -> (GameData, ParserTables
     let data = GameData::load(&files["manifest.json"], file).unwrap();
     let tables = ParserTables::load(data.manifest(), file).unwrap();
     (data, tables)
+}
+
+#[test]
+fn through_modcache_rounds_every_finite_number_to_14_significant_digits() {
+    let third = list_mod("Life", ModKind::Base, ModValue::Number(5.0 / 3.0));
+    let huge = list_mod("Mana", ModKind::Base, ModValue::Number(f64::INFINITY));
+    let got = through_modcache(&ParseResult {
+        mods: Some(vec![third, huge.clone()]),
+        extra: Some(" x".into()),
+    });
+    let rounded = list_mod("Life", ModKind::Base, ModValue::Number(1.666_666_666_666_7));
+    assert_eq!(got.mods, Some(vec![rounded, huge]));
+    assert_eq!(got.extra.as_deref(), Some(" x"));
 }

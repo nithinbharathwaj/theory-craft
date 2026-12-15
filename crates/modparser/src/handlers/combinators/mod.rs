@@ -174,15 +174,19 @@ impl TagLit {
                     .ok_or(HandlerError::Unrepresentable)
             }
             Self::Global => lua_tag([kind("Global")]).ok_or(HandlerError::Unrepresentable),
-            Self::SkillType(name) => {
-                let skill_type = tags::skill_type(name, tables)?;
-                let fields = [kind("SkillType")].into_iter();
-                lua_tag(fields.chain(skill_type.map(|value| ("skillType", value))))
-                    .ok_or(HandlerError::Unrepresentable)
-            }
+            Self::SkillType(name) => skill_type_tag(name, tables),
             Self::Table(fields) => tags::tag(fields, args, tables),
         }
     }
+}
+
+/// `{ type = "SkillType", skillType = SkillType[name] }`, `skillType` left out when the dumped
+/// table lacks `name`.
+pub(crate) fn skill_type_tag(name: &str, tables: &ParserTables) -> Result<Tag, HandlerError> {
+    let skill_type = tags::skill_type(name, tables)?;
+    let fields = [("type", CanonValue::Str("SkillType".into()))].into_iter();
+    lua_tag(fields.chain(skill_type.map(|value| ("skillType", value))))
+        .ok_or(HandlerError::Unrepresentable)
 }
 
 /// A mod's name: a literal, or `prefix .. firstToUpper(x) .. suffix`.
