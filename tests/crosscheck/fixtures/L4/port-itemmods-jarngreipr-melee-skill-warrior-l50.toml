@@ -1,0 +1,39 @@
+# Port: Jarngreipr lets Strength satisfy a melee skill's Dexterity requirement.
+# Control: empty-warrior-l50.
+schema = "fixture-l4.v1"
+id = "port-itemmods-jarngreipr-melee-skill-warrior-l50"
+description = "Level 50 Warrior with +1000 Strength, Primal Strikes and Jarngreipr"
+mechanics = ["gear.requirements", "gear.armour", "gear.evasion"]
+attribution = "Path of Building Community (PoE2), MIT licence: spec/System/TestItemMods_spec.lua, \"Jarngreipr - strength satisfies melee weapons and skills\", at 868135ae"
+character = { class = "Warrior", ascendancy = "", level = 50 }
+tree = { nodes = [] }
+
+[config]
+custom_mods = """
++1000 Strength
+"""
+input = {}
+
+[[items]]
+raw = """
+Rarity: UNIQUE
+Jarngreipr
+Ringmail Gauntlets
+Armour: 23
+Evasion: 18
+Variant: Pre 0.1.1
+Variant: Current
+Selected Variant: 2
+Quality: 20
+LevelReq: 6
+Implicits: 0
+{variant:2}50% increased Armour and Evasion
+{range:0.5}Adds (2-3) to (5-6) Physical Damage to Attacks
+{range:0.5}+(30-50) to maximum Life
+{range:0.5}(4-8)% increased Attack Speed
+Strength can satisfy other Attribute Requirements of Melee Weapons and Melee Skills
+"""
+
+[[skills]]
+paste = "Primal Strikes 20/0 1"
+main = true
