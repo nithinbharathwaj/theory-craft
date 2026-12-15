@@ -15,6 +15,7 @@ use crate::oracle::OracleModSource;
 use crate::read::{At, Problem};
 use crate::skill::{EmbeddedFunction, Gem, Skill};
 use crate::stat_map::StatMap;
+use crate::weapon::{UnarmedWeapon, WeaponType};
 
 /// The game data of one PoB pin, loaded and checked against its manifest.
 #[derive(Clone, Debug)]
@@ -25,6 +26,8 @@ pub struct GameData {
     high_precision_mods: CanonValue,
     tree: CanonValue,
     classes: Box<[Class]>,
+    weapon_types: Box<[WeaponType]>,
+    unarmed_weapons: Box<[UnarmedWeapon]>,
     config_defaults: ConfigDefaults,
     nodes: Box<[Node]>,
     geometry: TreeGeometry,
@@ -73,6 +76,10 @@ impl GameData {
         }
         let classes = Class::read_all(&At::root(&single(FileName::Classes)?))
             .map_err(in_record(FileName::Classes, 1))?;
+        let weapon_types = WeaponType::read_all(&At::root(&constants))
+            .map_err(in_record(FileName::Constants, 1))?;
+        let unarmed_weapons = UnarmedWeapon::read_all(&At::root(&constants))
+            .map_err(in_record(FileName::Constants, 1))?;
         let config_defaults = ConfigDefaults::read(&At::root(&single(FileName::ConfigDefaults)?))
             .map_err(in_record(FileName::ConfigDefaults, 1))?;
         let layout = Layout::read(&At::root(&tree)).map_err(in_record(FileName::Tree, 1))?;
@@ -119,6 +126,8 @@ impl GameData {
             high_precision_mods,
             tree,
             classes,
+            weapon_types,
+            unarmed_weapons,
             config_defaults,
             nodes,
             geometry,
@@ -175,6 +184,29 @@ impl GameData {
     #[must_use]
     pub fn classes(&self) -> &[Class] {
         &self.classes
+    }
+
+    /// Every weapon type, PoB's `data.weaponTypeInfo`, ascending by name.
+    #[must_use]
+    pub fn weapon_types(&self) -> &[WeaponType] {
+        &self.weapon_types
+    }
+
+    /// The weapon type named `name`.
+    #[must_use]
+    pub fn weapon_type(&self, name: &str) -> Option<&WeaponType> {
+        let types = &self.weapon_types;
+        let index = types.binary_search_by(|t| (*t.name).cmp(name)).ok()?;
+        types.get(index)
+    }
+
+    /// The weapon the class with `integerId` `class` holds when it has none, PoB's
+    /// `data.unarmedWeaponData[class]`.
+    #[must_use]
+    pub fn unarmed_weapon(&self, class: u32) -> Option<&UnarmedWeapon> {
+        let weapons = &self.unarmed_weapons;
+        let index = weapons.binary_search_by_key(&class, |w| w.class).ok()?;
+        weapons.get(index)
     }
 
     /// Every passive tree node, ascending by id.
@@ -536,7 +568,10 @@ mod tests {
     impl Fixture {
         fn new() -> Self {
             let files = BTreeMap::from([
-                (FileName::Constants, r#"{"a":1}"#),
+                (
+                    FileName::Constants,
+                    r##"{"a":1,"unarmedWeaponData":{"#6":{"AttackRate":1.65,"CritChance":5,"PhysicalMax":8,"PhysicalMin":2,"type":"None"}},"weaponTypeInfo":{"None":{"flag":"Unarmed","melee":true,"oneHand":true}}}"##,
+                ),
                 (FileName::Enums, r#"{"ModFlag":{"Attack":1}}"#),
                 (FileName::Classes, CLASSES),
                 (FileName::HighPrecisionMods, r#"{"defaultHighPrecision":1}"#),
@@ -802,7 +837,7 @@ mod tests {
     fn load_records_that_do_not_hold_their_file_are_errors_in_their_record() {
         use FileName::{Classes, Constants, Nodes, OracleParse};
         let cases = [
-            (Constants, r#"{"a":1}"#, r#"{"a":[]}"#, "1  not canon"),
+            (Constants, r#"{"a":1,"#, r#"{"a":[],"#, "1  not canon"),
             (
                 Classes,
                 r#""base_str":15,"#,
@@ -871,6 +906,33 @@ mod tests {
             };
             assert_eq!(*file, name, "{to}");
             assert_eq!(format!("{record} {path} {problem}"), want, "{to}");
+        }
+    }
+
+    #[test]
+    fn load_weapon_tables_without_a_field_are_errors_in_the_constants_record() {
+        for (from, want) in [
+            (
+                r#""flag":"Unarmed","#,
+                "/weaponTypeInfo/None/flag missing field",
+            ),
+            (
+                r#""PhysicalMin":2,"#,
+                "/unarmedWeaponData/#6/PhysicalMin missing field",
+            ),
+        ] {
+            let edited = Fixture::new().edit(FileName::Constants, from, "");
+            let err = edited.load().unwrap_err();
+            let Error::Record {
+                file: FileName::Constants,
+                record: 1,
+                path,
+                problem,
+            } = &err
+            else {
+                panic!("{from}: {err}");
+            };
+            assert_eq!(format!("{path} {problem}"), want, "{from}");
         }
     }
 
