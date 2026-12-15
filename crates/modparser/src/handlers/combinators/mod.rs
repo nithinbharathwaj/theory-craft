@@ -1,8 +1,10 @@
 //! Handlers built from values instead of code: a list of mods PoB's `mod` builds from the
-//! function's first argument (design note 0007 §7.2).
+//! function's first argument, and tag tables read from the arguments (design note 0007 §7.2).
 
 // Behaviour reference: Modules/ModTools.lua modLib.createMod, and Modules/ModParser.lua `mod`
 // and the specialModList functions of the form `function(num) return { mod(…) } end` @ 868135ae
+
+mod tags;
 
 use tc_core::ParseResult;
 use tc_core::calc::pob_math::lua::{Scalar, tonumber};
@@ -12,6 +14,8 @@ use tc_core::model::{KeywordFlags, ModFlags, ModKind, ModName, ModValue, Modifie
 use super::{Arg, Args, HandlerCx, HandlerError, SpecialHandler};
 use crate::pipeline::mod_bytes;
 use crate::tag::lua_tag;
+
+pub(crate) use tags::{Field, Source, Tags};
 
 /// The function's first parameter, `num`, as a mod value: negated, `-num`, when `negate`.
 #[derive(Clone, Copy, Debug)]

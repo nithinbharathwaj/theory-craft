@@ -215,6 +215,20 @@ impl Binding {
         }
     }
 
+    /// A handler of the `preFlagList` function at `pattern`.
+    pub(crate) const fn pre_flag(
+        pattern: &'static str,
+        digest: &'static str,
+        handler: &'static dyn FragmentHandler,
+    ) -> Self {
+        Self {
+            list: "preFlagList",
+            pattern,
+            digest,
+            handler: Handler::Fragment(handler),
+        }
+    }
+
     /// The function key it binds to, `parser:<list>/<pattern>` with `~` and `/` escaped.
     fn key(&self) -> String {
         let pattern = self.pattern.replace('~', "~0").replace('/', "~1");

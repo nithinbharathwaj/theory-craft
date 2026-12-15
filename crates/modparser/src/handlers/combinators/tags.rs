@@ -1,0 +1,294 @@
+//! `modTagList` functions that return a tag table literal: `{ tag = { … } }` or
+//! `{ tagList = { { … }, … } }`, its fields read from the arguments.
+
+// Behaviour reference: Modules/ModParser.lua firstToUpper (line 13) and the modTagList functions
+// of that form @ 868135ae
+
+use tc_core::calc::pob_math::lua::{Scalar, tonumber};
+use tc_core::canon::CanonValue;
+use tc_core::model::Tag;
+use tc_data::{Fragment, TagSpec};
+
+use super::super::{Arg, Args, FragmentHandler, HandlerCx, HandlerError};
+use crate::tag::lua_tag;
+
+/// A parameter of the function: its first, or the `n`-th capture.
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum Source {
+    First,
+    Cap(usize),
+}
+
+impl Source {
+    fn arg<'a>(self, args: &Args<'a>) -> Arg<'a> {
+        match self {
+            Self::First => args.first(),
+            Self::Cap(n) => args.cap(n),
+        }
+    }
+}
+
+/// The value of one field of a tag table.
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum Field {
+    /// A string literal.
+    Str(&'static str),
+    /// A list of string literals.
+    Strs(&'static [&'static str]),
+    /// A number literal.
+    Num(f64),
+    /// A boolean literal.
+    Bool(bool),
+    /// The parameter as it is; `nil` leaves the field out.
+    Arg(Source),
+    /// `x * k`, coercing a string as Lua's arithmetic does.
+    Times(Source, f64),
+    /// `tonumber(x)`; `nil` leaves the field out.
+    ToNumber(Source),
+    /// `prefix .. firstToUpper(x) .. suffix`.
+    Upper(&'static str, Source, &'static str),
+}
+
+impl Field {
+    /// The field's value, `None` for `nil`.
+    fn value(self, args: &Args<'_>) -> Result<Option<CanonValue>, HandlerError> {
+        Ok(Some(match self {
+            Self::Str(text) => CanonValue::Str(text.into()),
+            Self::Strs(texts) => CanonValue::Array(
+                texts
+                    .iter()
+                    .map(|&text| CanonValue::Str(text.into()))
+                    .collect(),
+            ),
+            Self::Num(number) => CanonValue::Number(number),
+            Self::Bool(value) => CanonValue::Bool(value),
+            Self::Arg(source) => match source.arg(args) {
+                Arg::Nil => return Ok(None),
+                Arg::Number(number) => CanonValue::Number(number),
+                Arg::Text(text) => CanonValue::Str(utf8(text)?.into()),
+            },
+            Self::Times(source, factor) => {
+                let number = match source.arg(args) {
+                    Arg::Number(number) => Some(number),
+                    Arg::Text(text) => tonumber(Scalar::String(text)),
+                    Arg::Nil => None,
+                };
+                CanonValue::Number(number.ok_or(HandlerError::Lua)? * factor)
+            }
+            Self::ToNumber(source) => {
+                let number = match source.arg(args) {
+                    Arg::Number(number) => Some(number),
+                    Arg::Text(text) => tonumber(Scalar::String(text)),
+                    Arg::Nil => None,
+                };
+                let Some(number) = number else {
+                    return Ok(None);
+                };
+                CanonValue::Number(number)
+            }
+            Self::Upper(prefix, source, suffix) => {
+                let Arg::Text(text) = source.arg(args) else {
+                    return Err(HandlerError::Lua);
+                };
+                let mut text = utf8(text)?.to_owned();
+                if let Some(first) = text.get_mut(..1) {
+                    first.make_ascii_uppercase();
+                }
+                CanonValue::Str(format!("{prefix}{text}{suffix}"))
+            }
+        }))
+    }
+}
+
+fn utf8(text: &[u8]) -> Result<&str, HandlerError> {
+    str::from_utf8(text).map_err(|_| HandlerError::Unrepresentable)
+}
+
+/// The fields of one tag table, in source order.
+pub(crate) type TagTable = &'static [(&'static str, Field)];
+
+fn tag(table: TagTable, args: &Args<'_>) -> Result<Tag, HandlerError> {
+    let mut fields = Vec::with_capacity(table.len());
+    for &(key, field) in table {
+        if let Some(value) = field.value(args)? {
+            fields.push((key, value));
+        }
+    }
+    lua_tag(fields).ok_or(HandlerError::Unrepresentable)
+}
+
+/// The fragment a tag function returns.
+#[derive(Debug)]
+pub(crate) enum Tags {
+    /// `{ tag = { … } }`.
+    One(TagTable),
+    /// `{ tagList = { { … }, … } }`.
+    List(&'static [TagTable]),
+}
+
+impl FragmentHandler for Tags {
+    fn apply(
+        &self,
+        args: &Args<'_>,
+        _: &mut HandlerCx<'_>,
+    ) -> Result<Option<Fragment>, HandlerError> {
+        let tags = match self {
+            Self::One(table) => TagSpec::One(tag(table, args)?),
+            Self::List(tables) => TagSpec::List(
+                (tables.iter())
+                    .map(|table| tag(table, args))
+                    .collect::<Result<_, _>>()?,
+            ),
+        };
+        Ok(Some(Fragment {
+            tags,
+            ..Fragment::default()
+        }))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use tc_core::RequestBudget;
+    use tc_data::ParserTables;
+
+    use super::Field::{Arg as Param, Bool, Num, Str, Strs, Times, ToNumber, Upper};
+    use super::Source::{Cap, First};
+    use super::*;
+    use crate::scan::Captured;
+
+    fn args(first: Arg<'static>, captures: &'static [Captured]) -> Args<'static> {
+        Args { first, captures }
+    }
+
+    fn value(field: Field, first: Arg<'static>) -> Result<Option<CanonValue>, HandlerError> {
+        field.value(&args(first, &[]))
+    }
+
+    fn text(text: &str) -> Option<CanonValue> {
+        Some(CanonValue::Str(text.into()))
+    }
+
+    #[test]
+    fn field_reads_its_parameter_as_lua_does() {
+        let five = Arg::Number(5.0);
+        let hex = Arg::Text(b"0x10");
+        let word = Arg::Text(b"frenzy");
+        assert_eq!(
+            value(Param(First), five).unwrap(),
+            Some(CanonValue::Number(5.0))
+        );
+        assert_eq!(value(Param(First), word).unwrap(), text("frenzy"));
+        assert_eq!(value(Param(First), Arg::Nil).unwrap(), None);
+        assert_eq!(
+            value(Times(First, 10.0), hex).unwrap(),
+            Some(CanonValue::Number(160.0))
+        );
+        assert!(matches!(
+            value(Times(First, 10.0), word),
+            Err(HandlerError::Lua)
+        ));
+        assert!(matches!(
+            value(Times(First, 10.0), Arg::Nil),
+            Err(HandlerError::Lua)
+        ));
+        assert_eq!(
+            value(ToNumber(First), hex).unwrap(),
+            Some(CanonValue::Number(16.0))
+        );
+        assert_eq!(value(ToNumber(First), word).unwrap(), None);
+        assert_eq!(value(ToNumber(First), Arg::Nil).unwrap(), None);
+        let list = value(Strs(&["a", "b"]), Arg::Nil).unwrap();
+        assert_eq!(
+            list,
+            Some(CanonValue::Array(vec![
+                text("a").unwrap(),
+                text("b").unwrap()
+            ]))
+        );
+        assert_eq!(
+            value(Num(1.0), Arg::Nil).unwrap(),
+            Some(CanonValue::Number(1.0))
+        );
+        assert_eq!(
+            value(Bool(true), Arg::Nil).unwrap(),
+            Some(CanonValue::Bool(true))
+        );
+    }
+
+    #[test]
+    fn upper_capitalises_only_a_leading_ascii_lowercase_letter() {
+        let upper = |first| value(Upper("Removable", First, "Charge"), first);
+        assert_eq!(
+            upper(Arg::Text(b"frenzy")).unwrap(),
+            text("RemovableFrenzyCharge")
+        );
+        assert_eq!(
+            upper(Arg::Text(b"Power")).unwrap(),
+            text("RemovablePowerCharge")
+        );
+        assert_eq!(
+            upper(Arg::Text(b"1st")).unwrap(),
+            text("Removable1stCharge")
+        );
+        assert_eq!(
+            upper(Arg::Text("éa".as_bytes())).unwrap(),
+            text("RemovableéaCharge")
+        );
+        assert_eq!(upper(Arg::Text(b"")).unwrap(), text("RemovableCharge"));
+        assert!(matches!(upper(Arg::Number(1.0)), Err(HandlerError::Lua)));
+        assert!(matches!(upper(Arg::Nil), Err(HandlerError::Lua)));
+    }
+
+    fn apply(tags: &Tags, args: &Args<'_>) -> Result<Option<Fragment>, HandlerError> {
+        let tables = ParserTables::default();
+        let mut budget = RequestBudget::default();
+        let mut cx = HandlerCx {
+            budget: &mut budget,
+            tables: &tables,
+        };
+        tags.apply(args, &mut cx)
+    }
+
+    fn expected<'k>(fields: impl IntoIterator<Item = (&'k str, CanonValue)>) -> Tag {
+        lua_tag(fields).unwrap()
+    }
+
+    #[test]
+    fn tags_one_and_list_build_the_tables_leaving_nil_fields_out() {
+        static CAPTURES: [Captured; 2] = [Captured::Position(1), Captured::Position(2)];
+        let one = Tags::One(&[
+            ("type", Str("Multiplier")),
+            ("var", Upper("", Cap(9), "SupportGems")),
+        ]);
+        let args = args(Arg::Number(3.0), &CAPTURES);
+        assert!(matches!(apply(&one, &args), Err(HandlerError::Lua)));
+        let list = Tags::List(&[
+            &[
+                ("type", Str("PerStat")),
+                ("stat", Str("Str")),
+                ("div", Param(Cap(2))),
+            ],
+            &[
+                ("type", Str("Multiplier")),
+                ("var", Str("Rage")),
+                ("limit", Param(Cap(3))),
+            ],
+        ]);
+        let got = apply(&list, &args).unwrap().unwrap();
+        let str_ = |text: &str| CanonValue::Str(text.into());
+        let want = [
+            expected([
+                ("type", str_("PerStat")),
+                ("stat", str_("Str")),
+                ("div", CanonValue::Number(2.0)),
+            ]),
+            expected([("type", str_("Multiplier")), ("var", str_("Rage"))]),
+        ];
+        let want = Fragment {
+            tags: TagSpec::List(want.into()),
+            ..Fragment::default()
+        };
+        assert_eq!(got, want);
+    }
+}
