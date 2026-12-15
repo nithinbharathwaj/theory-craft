@@ -16,8 +16,11 @@ planted-panic = []
 
 [dependencies]
 libfuzzer-sys = "0.4.13"
+serde_json = "1"
 tc-build = { path = "../crates/build" }
 tc-core = { path = "../crates/core" }
+tc-data = { path = "../crates/data" }
+tc-item = { path = "../crates/item" }
 tc-luapat = { path = "../crates/luapat" }
 
 [lints.clippy]
@@ -53,6 +56,13 @@ bench = false
 [[bin]]
 name = "luapat_find"
 path = "fuzz_targets/luapat_find.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "item_parse"
+path = "fuzz_targets/item_parse.rs"
 test = false
 doc = false
 bench = false

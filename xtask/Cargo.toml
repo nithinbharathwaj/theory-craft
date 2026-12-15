@@ -20,6 +20,7 @@ tc-core.workspace = true
 tc-crosscheck.workspace = true
 tc-datagen.workspace = true
 tc-gate.workspace = true
+tc-item.workspace = true
 toml.workspace = true
 
 [dev-dependencies]
