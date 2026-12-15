@@ -12,16 +12,14 @@ use tc_build::{RemovedKey, SocketGroup};
 use tc_core::RequestBudget;
 use tc_core::budget::Counter;
 use tc_core::model::{ModName, ModValue, TableKey};
-use tc_data::{GameData, NodeKind, Skill};
+use tc_data::{NodeKind, Skill};
 
 use super::gems::{GemInstance, gem_for_skill, valid_level};
-use super::{AllocatedNode, Group, THORNS_SOURCE, Unsupported, clamp_main, position, read_skill};
+use super::{AllocatedNode, Group, SkillRecords, THORNS_SOURCE, Unsupported, clamp_main, position};
 use crate::CalcError;
 
 /// What the granted groups read besides the groups.
-pub(super) struct Context<'d> {
-    /// The game data.
-    pub(super) data: &'d GameData,
+pub(super) struct Context {
     /// The character level.
     pub(super) level: f64,
     /// The build's main socket group, as saved.
@@ -65,7 +63,8 @@ pub(super) fn apply<'d>(
     groups: &mut Vec<Group<'d>>,
     removed: &BTreeMap<RemovedKey, SocketGroup>,
     allocated: &[AllocatedNode<'d>],
-    cx: &Context<'d>,
+    records: &mut SkillRecords<'d>,
+    cx: &Context,
     unsupported: &mut Unsupported,
     budget: &mut RequestBudget,
 ) -> Result<f64, CalcError> {
@@ -78,8 +77,8 @@ pub(super) fn apply<'d>(
     let mut taken: Vec<&RemovedKey> = Vec::new();
     for grant in grants(allocated, unsupported) {
         budget.charge_iter(Counter::Iterations, entries.len().saturating_add(1))?;
-        let skill = read_skill(cx.data, &grant.skill_id, budget)?;
-        let gem = gem_for_skill(cx.data, &grant.skill_id);
+        let skill = records.skill(&grant.skill_id, budget)?;
+        let gem = gem_for_skill(records.data(), &grant.skill_id);
         let (Some(skill), Some(gem)) = (skill, gem) else {
             unsupported.add("skills.granted_unknown");
             continue;
@@ -94,7 +93,7 @@ pub(super) fn apply<'d>(
             None => {
                 let group = match cached(removed, &mut taken, &grant) {
                     Some(saved) => {
-                        let mut group = Group::load(saved, cx.data, unsupported, budget)?;
+                        let mut group = Group::load(saved, records, unsupported, budget)?;
                         let first = GemInstance::granted(&grant.skill_id, level, grant.no_supports);
                         group.gems.insert(0, first);
                         group
@@ -111,7 +110,7 @@ pub(super) fn apply<'d>(
                 &mut entry.group,
                 &grant,
                 level,
-                cx.data,
+                records,
                 unsupported,
                 budget,
             )?;
@@ -340,7 +339,7 @@ fn update<'d>(
     group: &mut Group<'d>,
     grant: &Grant,
     level: f64,
-    data: &'d GameData,
+    records: &mut SkillRecords<'d>,
     unsupported: &mut Unsupported,
     budget: &mut RequestBudget,
 ) -> Result<(), CalcError> {
@@ -364,7 +363,7 @@ fn update<'d>(
     }
     for gem in &mut group.gems {
         let level = gem.level;
-        gem.process(data, Some(level), unsupported, budget)?;
+        gem.process(records, Some(level), unsupported, budget)?;
     }
     Ok(())
 }
