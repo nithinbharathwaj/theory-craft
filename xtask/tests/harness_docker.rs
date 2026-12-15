@@ -492,13 +492,74 @@ fn model_roundtrip_converts_every_dumped_mod() -> Result<()> {
 fn live_hello_gets_its_response() -> Result<()> {
     let requests = "{\"request_id\":7,\"op\":\"hello\"}\n{\"request_id\":8,\"op\":\"nope\"}\n";
     let stdout = stdout_of(&["harness", "run", "oracle"], requests)?;
+    let pin = tc_core::canon::encode(&xtask::fixture::pin(&PobLock::load(&repo_root()?)?));
     assert_eq!(
         stdout.lines().collect::<Vec<_>>(),
         [
-            r#"{"request_id":7,"ok":true,"op":"hello"}"#,
-            r#"{"request_id":8,"ok":false,"error":"unknown op \"nope\""}"#,
+            format!(r#"{{"request_id":7,"ok":true,"op":"hello","pob":{pin}}}"#),
+            r#"{"request_id":8,"ok":false,"error":"unknown op \"nope\""}"#.to_owned(),
         ]
     );
+    Ok(())
+}
+
+/// Kills every container this process owns, as an OOM kill or a crash would.
+fn kill_own_containers() -> Result<()> {
+    let filter = format!("label=tc-harness.owner={}", std::process::id());
+    let ps = Command::new("docker")
+        .args(["ps", "-q", "--filter", &filter])
+        .output()?;
+    let ids = String::from_utf8(ps.stdout)?;
+    let ids: Vec<&str> = ids.split_whitespace().collect();
+    assert_eq!(ids.len(), 1, "{ids:?}");
+    let killed = Command::new("docker").arg("kill").args(&ids).output()?;
+    assert!(killed.status.success(), "{killed:?}");
+    Ok(())
+}
+
+/// The live client restarts a killed container and retries the request on the new one, whose
+/// build of a fixture reproduces its committed goldens.
+#[test]
+#[ignore = "needs Docker and `cargo xtask pob fetch`"]
+fn the_oracle_client_recovers_from_a_killed_container() -> Result<()> {
+    use xtask::harness::oracle::{Answer, Oracle, Request};
+
+    let repo = repo_root()?;
+    let id = "empty-warrior-l1";
+    let text = fs::read_to_string(repo.join(format!("tests/crosscheck/fixtures/L4/{id}.toml")))?;
+    let fixture = xtask::fixture::Fixture::parse(&repo, &text, id)?;
+    let mut oracle = Oracle::start(&repo)?;
+    assert!(matches!(
+        oracle.call::<Value>(&Request::Hello)?,
+        Answer::Served(_)
+    ));
+    kill_own_containers()?;
+    let Answer::Served(files) = oracle.scenario(fixture.json())? else {
+        panic!("the oracle refused {id}");
+    };
+    let golden = repo.join("tests/crosscheck/golden/L4").join(id);
+    assert_eq!(
+        files.golden,
+        fs::read_to_string(golden.join("golden.json"))?
+    );
+    assert_eq!(files.mods, fs::read_to_string(golden.join("mods.json"))?);
+    assert_eq!(
+        files.build_xml,
+        fs::read_to_string(golden.join("build.xml"))?
+    );
+    Ok(())
+}
+
+/// Live mode builds every active L4 fixture and reproduces all of its goldens.
+#[test]
+#[ignore = "needs Docker and `cargo xtask pob fetch`; takes several minutes"]
+fn live_mode_reproduces_every_golden() -> Result<()> {
+    let stdout = stdout_of(&["crosscheck", "live"], "")?;
+    let lines: Vec<&str> = stdout.lines().collect();
+    assert!(!lines.is_empty());
+    for line in lines {
+        assert!(line.ends_with(": match"), "{line}");
+    }
     Ok(())
 }
 
@@ -580,6 +641,7 @@ fn gen_l0_records_validate_and_reproduce() -> Result<()> {
         "moddb-0002.jsonl",
         "moddb-0003.jsonl",
         "moddb-u0001.jsonl",
+        "moddb-s0001.jsonl",
         "moddb_targeted.jsonl",
         "L0-M1.toml",
         "L0-M1-untagged.toml",
@@ -604,7 +666,7 @@ fn gen_l0_records_validate_and_reproduce() -> Result<()> {
             count += 1;
         }
     }
-    assert_eq!(count, 4038);
+    assert_eq!(count, 5044);
 
     let slices = schema("slice.v1.json")?;
     let committed = repo_root()?.join("tests/crosscheck/fixtures-inventory/slices");
@@ -699,14 +761,17 @@ fn repro_passes_the_stable_producer_and_reports_the_planted_one() -> Result<()> 
     Ok(())
 }
 
-/// PLAN M0-12: the trace of each empty fixture validates against `trace.v1`, its traced
-/// `golden.json` and the trace equal the committed ones byte for byte, its captures are at points of
-/// `meta/capture_points.toml`, and the script's own completeness and validity checks passed (it
-/// exits non-zero otherwise).
+/// PLAN M0-12: the trace of each empty fixture validates against the trace schema it names, its
+/// traced `golden.json` and the trace equal the committed ones byte for byte, its captures are at
+/// points of `meta/capture_points.toml`, and the script's own completeness and validity checks
+/// passed (it exits non-zero otherwise).
 #[test]
 #[ignore = "needs Docker and `cargo xtask pob fetch`; takes about 2 minutes"]
 fn trace_of_each_empty_fixture_is_valid_and_matches_its_golden() -> Result<()> {
-    let validator = schema("trace.v1.json")?;
+    let validators = [
+        ("trace.v1", schema("trace.v1.json")?),
+        ("trace.v2", schema("trace.v2.json")?),
+    ];
     let points: toml::Table = toml::from_str(&fs::read_to_string(
         repo_root()?.join("tests/crosscheck/meta/capture_points.toml"),
     )?)?;
@@ -735,6 +800,10 @@ fn trace_of_each_empty_fixture_is_valid_and_matches_its_golden() -> Result<()> {
             "{id}: the trace differs from the committed one"
         );
         let trace: Value = serde_json::from_slice(&fs::read(dir.join("trace.json"))?)?;
+        let (_, validator) = validators
+            .iter()
+            .find(|(name, _)| trace["schema"] == *name)
+            .with_context(|| format!("{id}: the trace names no known schema"))?;
         let errors: Vec<String> = validator
             .iter_errors(&trace)
             .map(|err| err.to_string())
@@ -802,10 +871,12 @@ fn records_by_id(text: &str) -> Result<Vec<Value>> {
 type Lines = std::collections::BTreeMap<String, Value>;
 
 /// Runs `gen_l1` and checks its records; returns them by line, and the summary.
-/// The sha256 of `gen_l1`'s `parse.jsonl` at the pin and the active L4 fixtures, recorded when the
-/// M2-04 `scan` refactor was shown to leave it unchanged. A change of pin or fixtures updates it.
+/// The sha256 of `gen_l1`'s `parse.jsonl` at the pin, the active L4 fixtures and the `forms` and
+/// `bindings` lines, recorded when the `bindings` lines were made to answer with their function's
+/// result and every other record was shown to be unchanged but for its `bindings` origin. A change of pin, fixtures, `forms` or
+/// `bindings` lines updates it.
 const GEN_L1_PARSE_SHA256: &str =
-    "827d4f31c2a60d147fa20b382fc4763d0cec8696eff99599153d312b7ea2293d";
+    "ab8e08377ffa6cdfc67e2c92c0116120c8c8c1e1f0728c95d6a3b06bc91734ba";
 
 fn gen_l1_records() -> Result<(Lines, Value)> {
     let dir = emitted("gen_l1", &["L4"], &["parse.jsonl", "summary.json"])?;
@@ -837,12 +908,12 @@ fn summary_ids<'a>(summary: &'a Value, name: &str) -> BTreeSet<&'a str> {
     ids.filter_map(Value::as_str).collect()
 }
 
-/// PLAN M2-03: at least 10,000 lines, every origin present, and tie results, `uncached` answers
-/// and the summary's id lists consistent with the records.
+/// PLAN M2-03: at least 10,000 lines, every origin present, `forms` raise lines checked, and tie
+/// results, `uncached` answers and the summary's id lists consistent with the records.
 fn check_sources_ties_and_cache(lines: &Lines, summary: &Value) -> Result<()> {
     assert!(lines.len() >= 10_000, "{} lines", lines.len());
     let origins = [
-        "modcache", "tree", "unique", "rare", "itemmod", "gem", "fixture",
+        "modcache", "tree", "unique", "rare", "itemmod", "gem", "fixture", "forms", "bindings",
     ];
     for origin in origins {
         assert!(
@@ -850,6 +921,7 @@ fn check_sources_ties_and_cache(lines: &Lines, summary: &Value) -> Result<()> {
             "no {origin} line"
         );
     }
+    assert!(summary["raised"].as_u64() > Some(0), "no forms line raises");
     let tied = summary_ids(summary, "order_dependent");
     let differs = summary_ids(summary, "cache_differs");
     let ids: BTreeSet<&str> = lines.values().filter_map(|r| r["id"].as_str()).collect();
@@ -1281,6 +1353,54 @@ fn gen_luapat_covers_every_pattern_list_and_error_and_reproduces() -> Result<()>
     let root = repo_root()?;
     let manifest = fs::read_to_string(root.join("harness/producers.toml"))?;
     let report = compare(&root, &manifest, &["gen_luapat".to_owned()], 3)?;
+    assert!(report.differences.is_empty(), "{:?}", report.differences);
+    Ok(())
+}
+
+/// PLAN M2-27 at the pin: every record matches `l3-items.v1`, each variant of a unique is its own
+/// record with that variant selected, every item of the active fixtures is recorded, and the
+/// producer reproduces over three fresh containers.
+#[test]
+#[ignore = "needs Docker and `cargo xtask pob fetch`; takes about 15 minutes"]
+fn gen_l3_records_every_variant_and_fixture_item_and_reproduces() -> Result<()> {
+    let dir = emitted(
+        "gen_l3",
+        &["L4", "L3/paste.jsonl"],
+        &["items.jsonl", "summary.json"],
+    )?;
+    let items = records_by_id(&fs::read_to_string(dir.join("items.jsonl"))?)?;
+    let summary: Value = serde_json::from_slice(&fs::read(dir.join("summary.json"))?)?;
+    assert_eq!(summary["total"], items.len());
+    let validator = schema("l3-items.v1.json")?;
+    for item in &items {
+        assert_valid(&validator, item);
+    }
+    let by_id = |id: &str| items.iter().find(|item| item["id"] == id);
+    for v in 1..=3 {
+        let anvil = by_id(&format!("unique:The Anvil, Bloodstone Amulet#v{v}"));
+        assert_eq!(anvil.context("no Anvil variant")?["parsed"]["variant"], v);
+    }
+    let club = by_id("fixture:proj-dual-wield-warrior-l50#1").context("no fixture item")?;
+    assert_eq!(club["parsed"]["baseName"], "Wooden Club");
+    assert!(summary["records"]["rare"].as_u64() > Some(100), "{summary}");
+    let root = repo_root()?;
+    let pastes = records_by_id(&fs::read_to_string(
+        root.join("tests/crosscheck/fixtures/L3/paste.jsonl"),
+    )?)?;
+    let paste_schema = schema("l3-paste.v1.json")?;
+    for paste in &pastes {
+        assert_valid(&paste_schema, paste);
+    }
+    assert_eq!(summary["records"]["paste"], pastes.len());
+    let pasted = by_id("paste:game-rare-armour-runes-fractured-desecrated").context("no paste")?;
+    let parsed = &pasted["parsed"];
+    assert_eq!(
+        (&parsed["fractured"], &parsed["desecrated"]),
+        (&Value::Bool(true), &Value::Bool(true))
+    );
+    assert_eq!(parsed["itemSocketCount"], 2);
+    let manifest = fs::read_to_string(root.join("harness/producers.toml"))?;
+    let report = compare(&root, &manifest, &["gen_l3".to_owned()], 3)?;
     assert!(report.differences.is_empty(), "{:?}", report.differences);
     Ok(())
 }

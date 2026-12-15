@@ -1,0 +1,28 @@
+# Port: Fireball with three Power Charges against a non-boss enemy, then Pinnacle of Power in a
+# second group and again, supported by Heightened Charges, in a third; the test's last state.
+# Control: empty-sorceress-l50.
+schema = "fixture-l4.v1"
+id = "port-skills-pinnacle-of-power-sorceress-l50"
+description = "Level 50 Sorceress with Fireball, Pinnacle of Power and 3 Power Charges"
+mechanics = ["offence.hit_damage"]
+attribution = "Path of Building Community (PoE2), MIT licence: spec/System/TestSkills_spec.lua, \"Test Pinnacle of Power\", at 868135ae"
+items = []
+character = { class = "Sorceress", ascendancy = "", level = 50 }
+tree = { nodes = [] }
+
+[config]
+custom_mods = ""
+input = { enemyIsBoss = "None", usePowerCharges = true, overridePowerCharges = 3 }
+
+[[skills]]
+paste = "Fireball 20/0  1"
+main = true
+
+[[skills]]
+paste = "skillId:PinnacleOfPowerPlayer Pinnacle of Power 20/0  1"
+
+[[skills]]
+paste = """
+skillId:PinnacleOfPowerPlayer Pinnacle of Power 20/0  1
+Heightened Charges 1/0  1
+"""
