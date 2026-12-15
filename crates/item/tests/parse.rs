@@ -5,6 +5,7 @@
 
 use tc_core::RequestBudget;
 use tc_core::budget::{BudgetLimits, Counter};
+use tc_core::model::{KeywordFlags, ModFlags, ModKind, ModName, ModValue, Modifier};
 use tc_data::{ItemBase, ModScalability};
 use tc_item::{
     AffixCatalog, AffixRange, BaseCatalog, Catalyst, HighPrecision, Item, ItemData, ItemError,
@@ -212,6 +213,50 @@ fn tied_weapon_bases_resolve_by_the_weapon_stats_reported() {
         "a tie takes the first"
     );
     assert_eq!(&*base("Critical Hit Chance: 5.00%"), "Spiked1");
+}
+
+/// Answers `100% increased Physical Damage` with its mod, every other line with no mods.
+struct DoubledPhysical;
+
+impl tc_core::ModSource for DoubledPhysical {
+    fn parse(
+        &self,
+        line: &str,
+        _: &mut RequestBudget,
+    ) -> Result<Option<tc_core::ParseResult>, tc_core::Error> {
+        let doubled = (line == "100% increased Physical Damage").then(|| Modifier {
+            name: ModName::from_pob("PhysicalDamage"),
+            kind: ModKind::Inc,
+            value: ModValue::Number(100.0),
+            flags: ModFlags::empty(),
+            keyword_flags: KeywordFlags::empty(),
+            source: None,
+            tags: Box::default(),
+            hidden_tags: Default::default(),
+        });
+        Ok(Some(tc_core::ParseResult {
+            mods: Some(doubled.into_iter().collect()),
+            extra: None,
+        }))
+    }
+}
+
+#[test]
+fn tied_weapon_bases_compare_the_stats_reported_with_the_local_mods_applied() {
+    let bases = bases();
+    let rules = ModScalability::default();
+    let item = tc_item::parse(
+        "Rarity: Magic\nSpiked Club\n--------\nPhysical Damage: 16-28 (augmented)\n--------\n\
+         100% increased Physical Damage",
+        &item_data(&bases, &rules),
+        &DoubledPhysical,
+        &Limits::default(),
+        &mut RequestBudget::default(),
+    )
+    .unwrap();
+    assert_eq!(&*item.base, "Spiked2");
+    let physical = item.weapon.unwrap().damage[0];
+    assert_eq!((physical.min, physical.max), (Some(16.0), Some(28.0)));
 }
 
 #[test]
