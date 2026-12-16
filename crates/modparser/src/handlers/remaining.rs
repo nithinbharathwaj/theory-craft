@@ -1,24 +1,28 @@
 //! The "Knockback" to "handled in item parsing" sections of `specialModList`, and the functions
 //! defined after the table (design note 0007 §7.4, M2-23).
 
-// Behaviour reference: Modules/ModParser.lua specialModList (lines 5557, 5564, 5570, 5610, 5613,
-// 5616, 5619, 5622, 5627, 5629, 5632, 5653, 5656, 5663, 5670, 5678, 5680, 5684, 5727, 5762, 5770,
-// 5777, 5782, 5783, 5785, 5786, 5788, 5795, 5801, 5819, 5947, 5948, 5950, 5959, 5963, 5970, 5974,
-// 5975, 5976, 5978, 5986, 6056, 6097, 6126, 6137, 6150, 6153, 6156, 6159, 6182, 6208, 6227, 6228,
-// 6231, 6234, 6235, 6236, 6237, 6238, 6239, 6244, 6245, 6303, 6304, 6305, 6306, 6308, 6309, 6365,
-// 6368, 6372, 6373) @ 868135ae
+// Behaviour reference: Modules/ModParser.lua specialModList (lines 5544, 5549, 5557, 5564, 5570,
+// 5610, 5613, 5616, 5619, 5622, 5627, 5629, 5632, 5653, 5656, 5663, 5670, 5678, 5680, 5684, 5727,
+// 5728, 5762, 5770, 5777, 5782, 5783, 5785, 5786, 5788, 5795, 5801, 5819, 5876, 5913, 5947, 5948,
+// 5950, 5959, 5963, 5970, 5974, 5975, 5976, 5978, 5986, 6056, 6063, 6097, 6126, 6137, 6150, 6153,
+// 6156, 6159, 6182, 6183, 6208, 6227, 6228, 6231, 6234, 6235, 6236, 6237, 6238, 6239, 6244, 6245,
+// 6303, 6304, 6305, 6306, 6308, 6309, 6322, 6325, 6365, 6368, 6372, 6373) @ 868135ae
 
-use tc_core::model::{KeywordFlags, ModFlags};
+use tc_core::ParseResult;
+use tc_core::calc::pob_math::lua::{Scalar, tonumber};
+use tc_core::model::{KeywordFlags, ModFlags, ModKind, ModName, ModValue, Modifier};
 
-use super::Binding;
 use super::combinators::Field::{
     self, Arg as Param, Bool, Div, GemId, Num, SkillType, SkillTypeUpper, Str, Strs, Table,
     ToNumber, Upper,
 };
 use super::combinators::Source::{Cap, First};
 use super::combinators::{
-    Mods, TagLit, cap, field, flag, lit, num, skill_type, stat, stat_upper, table, while_,
+    Mods, TagLit, cap, field, fields, flag, list_mod, lit, num, skill_type, stat, stat_upper,
+    table, while_,
 };
+use super::{Arg, Args, Binding, HandlerCx, HandlerError, SpecialHandler};
+use crate::pipeline::mod_bytes;
 
 /// `{ type = "SkillId", skillId = gemIdLookup[name] }`, `name` the first capture.
 const NAMED_SKILL: TagLit = table(&[("type", Str("SkillId")), ("skillId", GemId(Cap(1)))]);
@@ -38,6 +42,19 @@ const ANY_WAY: &[TagLit] = &[NAMED_SKILL, NOT_BLESSING];
 
 /// `value = 0` of a `SkillData` table.
 const ZERO: (&str, Field) = ("value", Num(0.0));
+
+/// The tags of `attacks have added (%a+) damage equal to (%d+)%% of maximum life`.
+const LIFE_ATTACKS: &[TagLit] = &[
+    table(&[
+        ("type", Str("PercentStat")),
+        ("stat", Str("Life")),
+        ("percent", ToNumber(Cap(2))),
+    ]),
+    skill_type("Attack"),
+];
+
+/// `{ type = "Multiplier", var = "BossFaceBroken" }`.
+const FACE_BROKEN: TagLit = table(&[("type", Str("Multiplier")), ("var", Str("BossFaceBroken"))]);
 
 pub(super) const BINDINGS: &[Binding] = &[
     Binding::special(
@@ -637,4 +654,387 @@ pub(super) const BINDINGS: &[Binding] = &[
             ])),
         ]),
     ),
+    Binding::special(
+        "^during f?l?a?s?k? ?effect, (%d+)%% reduced damage taken of each element for which your uncapped elemental resistance is lowest$",
+        "2839e3f75e1b686d",
+        &Mods([
+            stat("LightningDamageTaken").inc(num().neg()).tags(&[
+                table(&[
+                    ("type", Str("StatThreshold")),
+                    ("stat", Str("LightningResistTotal")),
+                    ("thresholdStat", Str("ColdResistTotal")),
+                    ("upper", Bool(true)),
+                ]),
+                table(&[
+                    ("type", Str("StatThreshold")),
+                    ("stat", Str("LightningResistTotal")),
+                    ("thresholdStat", Str("FireResistTotal")),
+                    ("upper", Bool(true)),
+                ]),
+            ]),
+            stat("ColdDamageTaken").inc(num().neg()).tags(&[
+                table(&[
+                    ("type", Str("StatThreshold")),
+                    ("stat", Str("ColdResistTotal")),
+                    ("thresholdStat", Str("LightningResistTotal")),
+                    ("upper", Bool(true)),
+                ]),
+                table(&[
+                    ("type", Str("StatThreshold")),
+                    ("stat", Str("ColdResistTotal")),
+                    ("thresholdStat", Str("FireResistTotal")),
+                    ("upper", Bool(true)),
+                ]),
+            ]),
+            stat("FireDamageTaken").inc(num().neg()).tags(&[
+                table(&[
+                    ("type", Str("StatThreshold")),
+                    ("stat", Str("FireResistTotal")),
+                    ("thresholdStat", Str("LightningResistTotal")),
+                    ("upper", Bool(true)),
+                ]),
+                table(&[
+                    ("type", Str("StatThreshold")),
+                    ("stat", Str("FireResistTotal")),
+                    ("thresholdStat", Str("ColdResistTotal")),
+                    ("upper", Bool(true)),
+                ]),
+            ]),
+        ]),
+    ),
+    Binding::special(
+        "^during f?l?a?s?k? ?effect, damage penetrates (%d+)%% o?f? ?resistance of each element for which your uncapped elemental resistance is highest$",
+        "8f2bb9ee2fd1b2ce",
+        &Mods([
+            stat("LightningPenetration").base(num()).tags(&[
+                table(&[
+                    ("type", Str("StatThreshold")),
+                    ("stat", Str("LightningResistTotal")),
+                    ("thresholdStat", Str("ColdResistTotal")),
+                ]),
+                table(&[
+                    ("type", Str("StatThreshold")),
+                    ("stat", Str("LightningResistTotal")),
+                    ("thresholdStat", Str("FireResistTotal")),
+                ]),
+            ]),
+            stat("ColdPenetration").base(num()).tags(&[
+                table(&[
+                    ("type", Str("StatThreshold")),
+                    ("stat", Str("ColdResistTotal")),
+                    ("thresholdStat", Str("LightningResistTotal")),
+                ]),
+                table(&[
+                    ("type", Str("StatThreshold")),
+                    ("stat", Str("ColdResistTotal")),
+                    ("thresholdStat", Str("FireResistTotal")),
+                ]),
+            ]),
+            stat("FirePenetration").base(num()).tags(&[
+                table(&[
+                    ("type", Str("StatThreshold")),
+                    ("stat", Str("FireResistTotal")),
+                    ("thresholdStat", Str("LightningResistTotal")),
+                ]),
+                table(&[
+                    ("type", Str("StatThreshold")),
+                    ("stat", Str("FireResistTotal")),
+                    ("thresholdStat", Str("ColdResistTotal")),
+                ]),
+            ]),
+        ]),
+    ),
+    Binding::special(
+        "^attacks have added (%a+) damage equal to (%d+)%% of maximum life$",
+        "2c1dbd75139d37d6",
+        &Mods([
+            stat_upper("", Cap(1), "Min")
+                .base(lit(1.0))
+                .tags(LIFE_ATTACKS),
+            stat_upper("", Cap(1), "Max")
+                .base(lit(1.0))
+                .tags(LIFE_ATTACKS),
+        ]),
+    ),
+    Binding::special(
+        "^has (%d+) to (%d+) (%a+) damage, %+(%d+) to %+(%d+) per boss's face broken$",
+        "6138b44c4b55ae04",
+        &Mods([
+            stat_upper("Facebreaker", Cap(3), "Min").base(num()),
+            stat_upper("Facebreaker", Cap(3), "Max").base(field(ToNumber(Cap(2)))),
+            stat_upper("Facebreaker", Cap(3), "Min")
+                .base(field(ToNumber(Cap(4))))
+                .tag(FACE_BROKEN),
+            stat_upper("Facebreaker", Cap(3), "Max")
+                .base(field(ToNumber(Cap(5))))
+                .tag(FACE_BROKEN),
+        ]),
+    ),
+    Binding::special(
+        "^glorifying the defilement of (%d+) souls in tribute to (.+)$",
+        "0682af852b995567",
+        &conquered_by,
+    ),
+    Binding::special(
+        "^remembrancing (%d+) songworthy deeds by the line of (.+)$",
+        "07ee6d0df28d65b3",
+        &conquered_by,
+    ),
+    Binding::special(
+        "^(%a+) skills have %+(%d+) to limit$",
+        "5a374a3b65bcfb86",
+        &cooldown_uses_of_type,
+    ),
+    Binding::special(
+        "^immobilise enemies at (%d+)%% buildup instead of (%d+)%%$",
+        "40a488ddb442aa04",
+        &poise_threshold,
+    ),
+    Binding::special(
+        "^skills reserve (%d+)%% less (.+)$",
+        "d8173a33599bbe8c",
+        &reserved_less,
+    ),
+    Binding::special(
+        "^warcries have (%d+)%% chance to empower (%d+) additional attacks?$",
+        "abd91b00d0c1c091",
+        &empowered_attacks,
+    ),
 ];
+
+/// No mods: a function that returns `nil`.
+const NIL: ParseResult = ParseResult {
+    mods: None,
+    extra: None,
+};
+
+/// `function(num, _, name)`: `{ mod("JewelData", "LIST", { key = "conqueredBy", value = { id =
+/// num, conqueror = conquerorList[name:lower()] } }) }`.
+fn conquered_by(args: &Args<'_>, cx: &mut HandlerCx<'_>) -> Result<ParseResult, HandlerError> {
+    let Arg::Text(name) = args.cap(2) else {
+        return Err(HandlerError::Lua);
+    };
+    let id = match args.first() {
+        Arg::Number(id) => Some(ModValue::Number(id)),
+        Arg::Text(_) | Arg::Nil => None,
+    };
+    let name = str::from_utf8(name).map_err(|_| HandlerError::Unrepresentable)?;
+    let conqueror = match cx.tables.conquerors.get(&*name.to_ascii_lowercase()) {
+        Some(conqueror) => Some(ModValue::Table(fields([
+            ("id", Some(ModValue::Number(f64::from(conqueror.id)))),
+            ("type", Some(ModValue::Str(conqueror.kind.clone()))),
+        ])?)),
+        None => None,
+    };
+    let value = fields([("id", id), ("conqueror", conqueror)])?;
+    let data = fields([
+        ("key", Some(ModValue::Str("conqueredBy".into()))),
+        ("value", Some(ModValue::Table(value))),
+    ])?;
+    let jewel_data = list_mod("JewelData", data, Box::default(), cx)?;
+    Ok(ParseResult {
+        mods: Some(vec![jewel_data]),
+        extra: None,
+    })
+}
+
+/// The one mod `modifier`, charged to the budget.
+fn answer(modifier: Modifier, cx: &mut HandlerCx<'_>) -> Result<ParseResult, HandlerError> {
+    cx.budget.reserve_bytes(mod_bytes(&modifier))?;
+    Ok(ParseResult {
+        mods: Some(vec![modifier]),
+        extra: None,
+    })
+}
+
+/// `function(_, skillTypeMaybe, num)`: `{ mod("AdditionalCooldownUses", "BASE", num, { type =
+/// "SkillType", skillType = skillType }) }` for the storm, fissure and orb skill types the
+/// dumped `SkillType` has; `nil` otherwise.
+fn cooldown_uses_of_type(
+    args: &Args<'_>,
+    cx: &mut HandlerCx<'_>,
+) -> Result<ParseResult, HandlerError> {
+    let name = match args.cap(1) {
+        Arg::Text(b"storm") => "Storm",
+        Arg::Text(b"fissure") => "CreatesFissure",
+        Arg::Text(b"orb") => "Orb",
+        Arg::Text(_) | Arg::Number(_) | Arg::Nil => return Ok(NIL),
+    };
+    let skill_types = cx.tables.enums.get("SkillType");
+    if skill_types.and_then(|types| types.get(name)).is_none() {
+        return Ok(NIL);
+    }
+    Mods([stat("AdditionalCooldownUses")
+        .base(cap(2))
+        .tag(skill_type(name))])
+    .apply(args, cx)
+}
+
+/// `function(num)`: `{ mod("EnemyModifier", "LIST", { mod = mod("PoiseThreshold", "MORE", num -
+/// 100) }) }`.
+fn poise_threshold(args: &Args<'_>, cx: &mut HandlerCx<'_>) -> Result<ParseResult, HandlerError> {
+    let Arg::Number(num) = args.first() else {
+        return Err(HandlerError::Lua);
+    };
+    Mods([stat("PoiseThreshold")
+        .more(lit(num - 100.0))
+        .inside("EnemyModifier")])
+    .apply(args, cx)
+}
+
+/// `function(num, _, resource)`: `{ mod(string.gsub(" " .. resource, "%W%l", string.upper):sub(2)
+/// .. "Reserved", "MORE", -num) }`: each lowercase letter after a non-alphanumeric byte, the
+/// first included, is uppercased.
+fn reserved_less(args: &Args<'_>, cx: &mut HandlerCx<'_>) -> Result<ParseResult, HandlerError> {
+    let (Arg::Number(num), Arg::Text(resource)) = (args.first(), args.cap(2)) else {
+        return Err(HandlerError::Lua);
+    };
+    let mut name = Vec::with_capacity(resource.len() + "Reserved".len());
+    let mut after_word = false;
+    for &byte in resource {
+        name.push(if after_word {
+            byte
+        } else {
+            byte.to_ascii_uppercase()
+        });
+        after_word = byte.is_ascii_alphanumeric();
+    }
+    name.extend_from_slice(b"Reserved");
+    let name = String::from_utf8(name).map_err(|_| HandlerError::Unrepresentable)?;
+    let reserved = Modifier {
+        name: ModName::intern(&name, cx.budget)?,
+        kind: ModKind::More,
+        value: ModValue::Number(-num),
+        flags: ModFlags::empty(),
+        keyword_flags: KeywordFlags::empty(),
+        source: None,
+        tags: Box::default(),
+    };
+    answer(reserved, cx)
+}
+
+/// `function(num, _, var)`: `{ mod("ExtraEmpoweredAttacks", "BASE", (num * var / 100)) }`.
+fn empowered_attacks(args: &Args<'_>, cx: &mut HandlerCx<'_>) -> Result<ParseResult, HandlerError> {
+    let var = match args.cap(2) {
+        Arg::Text(text) => tonumber(Scalar::String(text)),
+        Arg::Number(number) => Some(number),
+        Arg::Nil => None,
+    };
+    let (Arg::Number(num), Some(var)) = (args.first(), var) else {
+        return Err(HandlerError::Lua);
+    };
+    Mods([stat("ExtraEmpoweredAttacks").base(lit(num * var / 100.0))]).apply(args, cx)
+}
+
+#[cfg(test)]
+mod tests {
+    use tc_core::RequestBudget;
+    use tc_core::canon::{self, CanonValue};
+    use tc_data::{Conqueror, ParserTables};
+
+    use super::*;
+    use crate::handlers::GemData;
+    use crate::scan::Captured;
+
+    /// The answer of `handler` for `captures`, with an orb skill type and a conqueror dumped.
+    fn call(handler: &dyn SpecialHandler, captures: &[&str]) -> Result<ParseResult, HandlerError> {
+        let mut tables = ParserTables::default();
+        let skill_types = [("Orb".into(), 101), ("Storm".into(), 254)];
+        tables
+            .enums
+            .insert("SkillType".into(), skill_types.into_iter().collect());
+        let ulaman = Conqueror {
+            id: 5,
+            kind: "abyss".into(),
+        };
+        tables.conquerors.insert("ulaman".into(), ulaman);
+        let mut cx = HandlerCx {
+            budget: &mut RequestBudget::default(),
+            tables: &tables,
+            gems: &GemData::default(),
+        };
+        let captures: Vec<_> = (captures.iter())
+            .map(|text| Captured::Text(text.as_bytes().into()))
+            .collect();
+        handler.apply(&Args::special(&captures), &mut cx)
+    }
+
+    /// PoB's mods, in the L1 corpus's JSON form.
+    fn pob(json: &str) -> Option<Vec<Modifier>> {
+        let CanonValue::Array(mods) = canon::decode(json.as_bytes()).unwrap() else {
+            panic!("a list of mods");
+        };
+        Some(
+            mods.iter()
+                .map(|m| Modifier::try_from(m).unwrap())
+                .collect(),
+        )
+    }
+
+    #[test]
+    fn conquered_by_names_the_conqueror_the_table_has() {
+        let got = call(&conquered_by, &["8000", "Ulaman"]).unwrap();
+        let want = pob(
+            r#"[{"flags":0,"keywordFlags":0,"name":"JewelData","type":"LIST",
+            "value":{"key":"conqueredBy","value":{"conqueror":{"id":5,"type":"abyss"},"id":8000}}}]"#,
+        );
+        assert_eq!(got.mods, want);
+        let unknown = call(&conquered_by, &["8000", "nobody"]).unwrap();
+        let want = pob(
+            r#"[{"flags":0,"keywordFlags":0,"name":"JewelData","type":"LIST",
+            "value":{"key":"conqueredBy","value":{"id":8000}}}]"#,
+        );
+        assert_eq!(unknown.mods, want);
+    }
+
+    #[test]
+    fn cooldown_uses_of_type_tags_a_mapped_dumped_type_or_answers_nil() {
+        let got = call(&cooldown_uses_of_type, &["orb", "2"]).unwrap();
+        let want = pob(
+            r##"[{"flags":0,"keywordFlags":0,"name":"AdditionalCooldownUses",
+            "type":"BASE","value":"2","#1":{"skillType":101,"type":"SkillType"}}]"##,
+        );
+        assert_eq!(got.mods, want);
+        for kind in ["mark", "fissure"] {
+            let got = call(&cooldown_uses_of_type, &[kind, "1"]).unwrap();
+            assert_eq!(got, NIL, "{kind}");
+        }
+    }
+
+    #[test]
+    fn number_handlers_compute_their_values_as_lua_does() {
+        let poise = call(&poise_threshold, &["50", "100"]).unwrap();
+        let want = pob(
+            r#"[{"flags":0,"keywordFlags":0,"name":"EnemyModifier","type":"LIST",
+            "value":{"mod":{"flags":0,"keywordFlags":0,"name":"PoiseThreshold","type":"MORE",
+            "value":-50}}}]"#,
+        );
+        assert_eq!(poise.mods, want);
+        let empowered = call(&empowered_attacks, &["15", "3"]).unwrap();
+        let want = pob(
+            r#"[{"flags":0,"keywordFlags":0,"name":"ExtraEmpoweredAttacks",
+            "type":"BASE","value":0.45000000000000001}]"#,
+        );
+        assert_eq!(empowered.mods, want);
+        let words = call(&empowered_attacks, &["15", "three"]);
+        assert!(matches!(words, Err(HandlerError::Lua)));
+    }
+
+    #[test]
+    fn reserved_less_uppercases_each_letter_after_a_non_alphanumeric_byte() {
+        let names = ["spirit", "life and mana", "x-ray_vision 2nd"].map(|resource| {
+            let got = call(&reserved_less, &["50", resource]).unwrap();
+            let mods = got.mods.unwrap();
+            assert_eq!(mods[0].value, ModValue::Number(-50.0));
+            mods[0].name.to_pob()
+        });
+        assert_eq!(
+            names,
+            [
+                "SpiritReserved",
+                "Life And ManaReserved",
+                "X-Ray_Vision 2ndReserved"
+            ]
+        );
+    }
+}

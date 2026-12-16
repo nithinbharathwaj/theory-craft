@@ -304,9 +304,9 @@ mod tests {
             let (_, tables) = load(&committed_files());
             let grants = "parser:specialModList/^grants skill: (%D+)$";
             let cases = [
-                ("local:mod", 223),
+                ("local:mod", 233),
                 ("local:grantedExtraSkill", 2),
-                ("local:firstToUpper", 39),
+                ("local:firstToUpper", 40),
             ];
             for (helper, count) in cases {
                 let mut edited = tables.clone();
@@ -346,7 +346,7 @@ mod tests {
                 }
                 answered += 1;
             }
-            assert_eq!((answered, cache_rounded), (3653, 1));
+            assert_eq!((answered, cache_rounded), (3665, 1));
         }
 
         /// A handler counts once it runs in the pass that answers a line with a non-empty mod
