@@ -37,6 +37,7 @@ export const MECHANIC_MESSAGES: ReadonlyMap<string, string> = new Map(
       "Allocating passives from another class's starting point isn't checked yet, so allocated passives may differ.",
     "tree.cluster_nodes": "Cluster jewel passives aren't calculated yet.",
     "tree.explode": "Passives that make enemies explode aren't calculated yet.",
+    "tree.gapped_tags": "Some passive modifiers aren't limited to their weapon set yet.",
     "tree.keystones": "Keystone effects aren't calculated yet.",
     "tree.node_effects": "Passives that change other passives' effects aren't calculated yet.",
     "tree.small_passive_effect": "Increased effect of small passives isn't calculated yet.",
