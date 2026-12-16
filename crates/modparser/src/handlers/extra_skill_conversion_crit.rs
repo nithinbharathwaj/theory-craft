@@ -2,32 +2,46 @@
 //! (design note 0007 §7.4, M2-17).
 
 // Behaviour reference: Modules/ModParser.lua grantedExtraSkill (lines 2224-2231) and
-// specialModList "grants skill" (line 3675) @ 868135ae
+// specialModList "grants skill" (lines 3675, 3676) @ 868135ae
 
 use tc_core::ParseResult;
-use tc_core::model::{
-    KeywordFlags, LuaTable, ModFlags, ModKind, ModName, ModValue, Modifier, TableKey,
-};
+use tc_core::model::ModValue;
 
+use super::combinators::{fields, list_mod};
 use super::{Arg, Args, Binding, HandlerCx, HandlerError};
-use crate::pipeline::mod_bytes;
 
-pub(super) const BINDINGS: &[Binding] = &[Binding::special(
-    "^grants skill: (%D+)$",
-    "4769eaddc92f0de6",
-    &grants_skill,
-)];
+pub(super) const BINDINGS: &[Binding] = &[
+    Binding::special("^grants skill: (%D+)$", "4769eaddc92f0de6", &grants_skill),
+    Binding::special(
+        "^grants skill: level (%d+) (.+)$",
+        "afba95ce2c3ad4a9",
+        &grants_skill_level,
+    ),
+];
 
 /// `function(_, skill) return grantedExtraSkill(skill, 1) end`.
 fn grants_skill(args: &Args<'_>, cx: &mut HandlerCx<'_>) -> Result<ParseResult, HandlerError> {
-    granted_extra_skill(args.cap(1), 1.0, cx)
+    granted_extra_skill(args.cap(1), Some(1.0), cx)
+}
+
+/// `function(num, _, skill) return grantedExtraSkill(skill, num) end`.
+fn grants_skill_level(
+    args: &Args<'_>,
+    cx: &mut HandlerCx<'_>,
+) -> Result<ParseResult, HandlerError> {
+    let level = match args.first() {
+        Arg::Number(level) => Some(level),
+        Arg::Nil => None,
+        Arg::Text(_) => return Err(HandlerError::Lua),
+    };
+    granted_extra_skill(args.cap(2), level, cx)
 }
 
 /// `grantedExtraSkill(name, level)`: an `ExtraSkill` mod for the gem PoB knows by `name`, less
-/// any " skill", or no list.
+/// any " skill", or no list. `level` is `tonumber(level)`, `None` for `nil`.
 fn granted_extra_skill(
     name: Arg<'_>,
-    level: f64,
+    level: Option<f64>,
     cx: &mut HandlerCx<'_>,
 ) -> Result<ParseResult, HandlerError> {
     let Arg::Text(name) = name else {
@@ -40,27 +54,12 @@ fn granted_extra_skill(
             extra: None,
         });
     };
-    let mut value = LuaTable::new();
-    let fields = [
-        ("skillId", ModValue::Str(skill_id.clone())),
-        ("level", ModValue::Number(level)),
-    ];
-    for (key, field) in fields {
-        (value.insert(TableKey::Str(key.into()), field))
-            .map_err(|_| HandlerError::Unrepresentable)?;
-    }
-    let extra_skill = Modifier {
-        name: ModName::from_pob("ExtraSkill"),
-        kind: ModKind::List,
-        value: ModValue::Table(value),
-        flags: ModFlags::empty(),
-        keyword_flags: KeywordFlags::empty(),
-        source: None,
-        tags: Box::default(),
-    };
-    cx.budget.reserve_bytes(mod_bytes(&extra_skill))?;
+    let value = fields([
+        ("skillId", Some(ModValue::Str(skill_id.clone()))),
+        ("level", level.map(ModValue::Number)),
+    ])?;
     Ok(ParseResult {
-        mods: Some(vec![extra_skill]),
+        mods: Some(vec![list_mod("ExtraSkill", value, Box::default(), cx)?]),
         extra: None,
     })
 }
@@ -69,9 +68,11 @@ fn granted_extra_skill(
 mod tests {
     use tc_core::RequestBudget;
     use tc_core::budget::{BudgetLimits, Counter};
+    use tc_core::model::{KeywordFlags, LuaTable, ModFlags, ModKind, ModName, Modifier, TableKey};
     use tc_data::ParserTables;
 
     use super::*;
+    use crate::pipeline::mod_bytes;
     use crate::scan::Captured;
 
     fn grants(name: &str) -> ParseResult {
@@ -129,6 +130,24 @@ mod tests {
             got,
             Err(HandlerError::Request(crate::Error::Budget(_)))
         ));
+    }
+
+    #[test]
+    fn grants_skill_level_passes_the_level_of_its_first_capture() {
+        let mut tables = ParserTables::default();
+        let gem = ("fireball".into(), "FireballPlayer".into());
+        tables.gem_id_lookup.insert(gem.0, gem.1);
+        let mut cx = HandlerCx {
+            budget: &mut RequestBudget::default(),
+            tables: &tables,
+        };
+        let captures = ["20", "fireball skill"].map(|text| Captured::Text(text.as_bytes().into()));
+        let got = grants_skill_level(&Args::special(&captures), &mut cx).unwrap();
+        let level = TableKey::Str("level".into());
+        let ModValue::Table(value) = &got.mods.unwrap()[0].value else {
+            panic!("ExtraSkill holds a table");
+        };
+        assert_eq!(value.get(&level), Some(&ModValue::Number(20.0)));
     }
 
     #[test]

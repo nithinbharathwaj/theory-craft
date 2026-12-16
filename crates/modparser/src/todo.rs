@@ -15,7 +15,7 @@ use serde_json::{Value, json};
 use tc_core::canon::{self, CanonValue};
 use tc_core::model::Modifier;
 use tc_core::{ParseResult, RequestBudget};
-use tc_data::{Entry, Fragment, HandlerRef};
+use tc_data::{Entry, Fragment, HandlerRef, ParserTables};
 
 use crate::driver::parse_line;
 use crate::handlers::{
@@ -90,9 +90,9 @@ impl FragmentHandler for Probe {
     }
 }
 
-/// Binds every function left unanswered to a probe that notes its key in `last`.
-fn probe(rules: &mut Rules, last: &Last) {
-    let mut registry = Registry::all(&rules.tables).unwrap();
+/// Binds every function `registry` leaves unanswered to a probe that notes its key in `last`.
+fn probe(rules: &mut Rules, last: &Last, registry: fn(&ParserTables) -> Registry<'_>) {
+    let mut registry = registry(&rules.tables);
     let specials = bind(&rules.tables.specials, |entry| {
         match registry.special(entry) {
             Bound::Unanswered => Probe::leak(entry, last).map_or(Bound::Unanswered, |probe| {
@@ -114,13 +114,19 @@ fn probe(rules: &mut Rules, last: &Last) {
     rules.mod_tags = mod_tags.unwrap();
 }
 
-/// The committed rules with every function left unanswered bound to a probe noting its key.
-fn probed() -> (Rules, Last) {
+/// The committed rules with every function `registry` leaves unanswered bound to a probe noting
+/// its key.
+fn probed(registry: fn(&ParserTables) -> Registry<'_>) -> (Rules, Last) {
     let (_, tables) = load(&committed_files());
     let (mut rules, _) = Rules::compile(tables).unwrap();
     let last = Last::default();
-    probe(&mut rules, &last);
+    probe(&mut rules, &last, registry);
     (rules, last)
+}
+
+/// A registry that binds no function.
+fn unbound(tables: &ParserTables) -> Registry<'_> {
+    Registry::new(&[], "", tables).unwrap()
 }
 
 /// The repository root.
@@ -310,7 +316,7 @@ fn todo_report_ranks_the_unanswered_l1_lines_by_blocking_function() {
         || root.join(".cache/harness/gen_l1/parse.jsonl"),
         PathBuf::from,
     );
-    let (rules, last) = probed();
+    let (rules, last) = probed(|tables| Registry::all(tables).unwrap());
     let corpus = fs::read_to_string(&corpus).unwrap();
     let report = Report::measure(&rules, &last, &sections(&root), &corpus);
     let (todo, summary) = report.render();
@@ -323,7 +329,7 @@ fn todo_report_ranks_the_unanswered_l1_lines_by_blocking_function() {
 
 #[test]
 fn probe_notes_the_unbound_function_that_leaves_a_committed_line_unanswered() {
-    let (rules, last) = probed();
+    let (rules, last) = probed(unbound);
     let got = parse_line(
         &rules,
         "Grants Skill: Level 20 Galvanic Field",
@@ -388,7 +394,7 @@ fn with_answer(mut record: Value, answer: &ParseResult) -> Value {
 
 #[test]
 fn report_ranks_each_blocker_and_lists_the_answers_pob_does_not_allow() {
-    let (rules, last) = probed();
+    let (rules, last) = probed(unbound);
     let line = "10% increased Fire Damage";
     let got = parse_line(&rules, line, &mut RequestBudget::default()).unwrap();
     let got = got.unwrap();

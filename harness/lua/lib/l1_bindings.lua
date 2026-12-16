@@ -85,6 +85,9 @@ return {
 	{ list = "specialModList", pattern = "^golems summoned in the past 8 seconds deal (%d+)%% increased damage$", lines = {
 		"Golems Summoned in the past 8 seconds deal 40% increased Damage", -- Data/ModCache.lua
 	} },
+	{ list = "specialModList", pattern = "^grants skill: level (%d+) (.+)$", lines = {
+		"Grants Skill: Level 20 Malice", -- Data/ModCache.lua
+	} },
 	{ list = "specialModList", pattern = "^hazards have (%d+)%% chance to rearm after they are triggered$", lines = {
 		"Hazards have 15% chance to rearm after they are triggered", -- TreeData/0_2/tree.lua
 	} },
@@ -132,6 +135,13 @@ return {
 	} },
 	{ list = "specialModList", pattern = "^non%-channelling spells have (%d+)%% increased magnitude of ailments per (%d+) maximum life$", lines = {
 		"Non-Channelling Spells have 3% increased Magnitude of Ailments per 100 maximum Life", -- Data/ModItemExclusive.lua
+	} },
+	{ list = "specialModList", pattern = "^skills from equipped (.+) are supported by level (%d+) (.+)$", lines = {
+		"Skills from equipped Gloves are Supported by Level 10 Knockback",
+	} },
+	{ list = "specialModList", pattern = "^socketed [%a+]* ?gems a?r?e? ?supported by level (%d+) (.+)$", lines = {
+		"Socketed Gems are Supported by Level 10 Knockback", -- Data/ModCache.lua
+		"Socketed Gems are Supported by Level 20 Mana Flare",
 	} },
 	{ list = "specialModList", pattern = "^totems fire (%d+) additional projectiles$", lines = {
 		"Totems fire 2 additional Projectiles", -- Data/ModItemExclusive.lua
