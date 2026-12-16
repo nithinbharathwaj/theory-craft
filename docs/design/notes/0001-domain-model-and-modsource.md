@@ -280,7 +280,12 @@ The vocabularies in §1 were checked at `0ed218c5` (types, flag tables, 25 + 2 t
     and `{A, nil, B}` 1. A `pairs` copy of `{nil, A}` has length 2, and one of
     `{nil, nil, A, B}` has length 4. So `Modifier::lua_len` is `None` for a gapped mod. Each
     `#` reader fails closed on one: `MergeMod` and the global limits with `GappedTags`, and the
-    tree with an `Unsupported` diagnostic (`tree.gapped_tags`). Nil-valued stat-map
+    tree with an `Unsupported` diagnostic (`tree.gapped_tags`). `unpack(mod)` reads `#mod`
+    too: it re-adds a mod's tags in 62 places, each of which must fail closed on a gapped mod
+    when ported. They are `CalcOffence.lua` (50: lines 1038-1540), `ModParser.lua:37`, `:40`,
+    `:42`, `:7173`, `:7174` and `:7186`, `CalcDefence.lua:1119`, `:1126` and `:1133`,
+    `CalcPerform.lua:2234` and `:3577`, and `CalcTriggers.lua:28`. `CalcActiveSkill.lua:421`
+    appends with `t_insert` to a copied mod, so it reads `#` as well. Nil-valued stat-map
   templates are their own type in M3-03; `Modifier` never gets a nil value.
 - **Q6 · How is the budget passed?** `&mut RequestBudget` on a `Send + Sync`, `&self` trait. Each
   request owns its budget; parallel callers (M6) use one per request.

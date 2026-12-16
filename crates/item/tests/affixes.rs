@@ -23,6 +23,8 @@ const MODS: &str = r##"[
 {"id":"LocalAddedCold","mod":{"#1":"Adds (11-15) to (17-24) Cold Damage","affix":"Frigid","type":"Prefix","statOrder":[21],"weightKey":["bow","default"],"weightVal":[1,0]},"set":"Item"},
 {"id":"Life1","mod":{"#1":"+(10-19) to maximum Life","affix":"Hale","type":"Prefix","statOrder":[10],"weightKey":["default"],"weightVal":[1]},"set":"Item"},
 {"id":"Life2","mod":{"#1":"+(20-29) to maximum Life","affix":"Hale","type":"Prefix","statOrder":[10],"weightKey":["default"],"weightVal":[1]},"set":"Item"},
+{"id":"GlovesStout","mod":{"#1":"+(10-19) to maximum Life","affix":"Stout","type":"Prefix","statOrder":[10],"weightKey":["default"],"weightVal":[1]},"set":"Item"},
+{"id":"HandWrapsStout","mod":{"#1":"+(40-49) to maximum Mana","affix":"Stout","type":"Prefix","statOrder":[11],"weightKey":["default"],"weightVal":[1]},"set":"Item"},
 {"id":"Conquest","mod":{"#1":"+(8-10) to Strength","affix":"of the Conquest","type":"Suffix","statOrder":[5],"weightKey":["default"],"weightVal":[0]},"set":"Item"}
 ]"##;
 
@@ -49,6 +51,10 @@ impl ModSource for Any {
 }
 
 fn parse(head: &str, lines: &str) -> Item {
+    parse_named("Name", head, lines)
+}
+
+fn parse_named(name: &str, head: &str, lines: &str) -> Item {
     let bases: Vec<ItemBase> = serde_json::from_str(BASES).unwrap();
     let mods: Vec<ItemMod> = serde_json::from_str(MODS).unwrap();
     let rules = ModScalability::default();
@@ -60,7 +66,7 @@ fn parse(head: &str, lines: &str) -> Item {
         affixes: AffixCatalog::new(&mods),
         runes: tc_item::RuneCatalog::default(),
     };
-    let text = format!("Rarity: Rare\nName\nSuede Bracers\n{head}Implicits: 0\n{lines}");
+    let text = format!("Rarity: Rare\n{name}\nSuede Bracers\n{head}Implicits: 0\n{lines}");
     let budget = &mut RequestBudget::default();
     tc_item::parse(&text, &data, &Any, &Limits::default(), budget).unwrap()
 }
@@ -195,4 +201,20 @@ fn affixes_that_fit_a_line_equally_well_take_the_first_and_report_the_tie() {
     );
     assert_eq!(&*item.prefixes[0].mod_id, "Life1");
     assert_eq!(item.diagnostics, [hale_tie()]);
+}
+
+#[test]
+fn hand_wraps_affixes_are_skipped_but_on_fists_of_stone() {
+    let lines = "{ Prefix Modifier \"Stout\" }\n+45(40-49) to maximum Mana";
+    let ids = |item: &Item| {
+        item.prefixes
+            .iter()
+            .map(|a| a.mod_id.to_string())
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(ids(&parse("", lines)), ["GlovesStout", "None", "None"]);
+    assert_eq!(
+        ids(&parse_named("Fists of Stone", "", lines)),
+        ["HandWrapsStout", "None", "None"]
+    );
 }

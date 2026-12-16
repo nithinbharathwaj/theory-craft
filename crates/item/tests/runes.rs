@@ -15,11 +15,20 @@ use tc_item::{
 
 const BASES: &str = r#"[
 {"id":"Hat1","name":"Iron Hat","req":{},"type":"Helmet","armour":{}},
-{"id":"Amulet1","name":"Crimson Amulet","req":{},"type":"Amulet"}
+{"id":"Amulet1","name":"Crimson Amulet","req":{},"type":"Amulet"},
+{"id":"Vest1","name":"Plate Vest","req":{},"type":"Body Armour","armour":{}},
+{"id":"Tower1","name":"Tower Plank","req":{},"type":"Shield","subType":"Armour","armour":{}},
+{"id":"Buckler1","name":"Leather Buckler","req":{},"type":"Shield","subType":"Evasion","armour":{}},
+{"id":"Targe1","name":"Studded Targe","req":{},"type":"Shield","subType":"Armour/Evasion","armour":{}},
+{"id":"Crest1","name":"Omen Crest","req":{},"type":"Shield","subType":"Armour/Energy Shield","armour":{}},
+{"id":"Staff1","name":"Long Quarterstaff","req":{},"type":"Staff","subType":"Warstaff","weapon":{"AttackRateBase":1.4,"CritChanceBase":10,"PhysicalMax":10,"PhysicalMin":6,"Range":13}},
+{"id":"Wand1","name":"Bone Wand","req":{},"type":"Wand","tags":{"wand":true}}
 ]"#;
 
 const RUNES: &str = r##"[
 {"name":"Iron Rune","slots":{"armour":{"#1":"+9 to Dexterity","bonded":{"#1":"+20 to maximum Life","statOrder":[5]},"statOrder":[30],"type":"Rune"},"helmet":{"#1":"+1.5% to Fire Resistance","statOrder":[10],"type":"Rune"}}},
+{"name":"Core of Sight","slots":{"armour":{"#1":"+5 to Intelligence","statOrder":[40],"type":"SoulCore"},"helmet":{"#1":"+7% to Cold Resistance","statOrder":[12],"type":"SoulCore"}}},
+{"name":"Probe Rune","slots":{"tower shield":{"#1":"tower shield line","type":"Rune"},"buckler":{"#1":"buckler line","type":"Rune"},"targe":{"#1":"targe line","type":"Rune"},"crest shield":{"#1":"crest shield line","type":"Rune"},"quarterstaff":{"#1":"quarterstaff line","type":"Rune"},"caster":{"#1":"caster line","type":"Rune"}}},
 {"name":"Odd Rune","slots":{"armour":{"#1":"+9 to Dexterity and 3 to x","statOrder":[30],"type":"Rune"}}}
 ]"##;
 
@@ -127,4 +136,74 @@ fn an_unknown_rune_keeps_the_lines_as_read() {
 fn combining_lines_of_one_stat_with_different_value_counts_fails_as_pob_does() {
     let got = parse("Rarity: Normal\nIron Hat\nSockets: S S\nRune: Odd Rune\nRune: Iron Rune");
     assert!(matches!(got, Err(ItemError::UnevenRuneValues)));
+}
+
+fn texts(item: &Item) -> Vec<&str> {
+    item.lines.iter().map(|line| &*line.text).collect()
+}
+
+#[test]
+fn a_type_override_of_a_variant_not_yet_selected_is_not_taken() {
+    let item = parse(
+        "Rarity: Normal\nCrimson Amulet\nVariant: One\nVariant: Two\nSockets: S\n\
+         Rune: Iron Rune\nImplicits: 0\n\
+         {variant:2}This item gains bonuses from Socketed Items as though it was a Helmet",
+    )
+    .unwrap();
+    assert_eq!(item.variants.selected, Some(2));
+    assert_eq!(
+        texts(&item),
+        ["This item gains bonuses from Socketed Items as though it was a Helmet"]
+    );
+}
+
+#[test]
+fn a_disabled_type_override_is_not_taken() {
+    let item = parse(
+        "Rarity: Normal\nCrimson Amulet\nSockets: S\nRune: Iron Rune\nImplicits: 0\n\
+         {disabled}This item gains bonuses from Socketed Items as though it was a Helmet",
+    )
+    .unwrap();
+    assert_eq!(
+        texts(&item),
+        ["This item gains bonuses from Socketed Items as though it was a Helmet"]
+    );
+}
+
+#[test]
+fn soul_cores_also_count_as_the_named_type_but_runes_do_not() {
+    let item = parse(
+        "Rarity: Normal\nPlate Vest\nSockets: S S\nRune: Iron Rune\nRune: Core of Sight\n\
+         Implicits: 0\n\
+         This item gains bonuses from Socketed Soul Cores as though it was also a Helmet",
+    )
+    .unwrap();
+    assert_eq!(
+        texts(&item),
+        [
+            "Bonded: +20 to maximum Life",
+            "+7% to Cold Resistance",
+            "+9 to Dexterity",
+            "+5 to Intelligence",
+            "This item gains bonuses from Socketed Soul Cores as though it was also a Helmet",
+        ]
+    );
+}
+
+#[test]
+fn a_base_takes_the_lines_of_its_specific_type() {
+    for (base, line) in [
+        ("Tower Plank", "tower shield line"),
+        ("Leather Buckler", "buckler line"),
+        ("Studded Targe", "targe line"),
+        ("Omen Crest", "crest shield line"),
+        ("Long Quarterstaff", "quarterstaff line"),
+        ("Bone Wand", "caster line"),
+    ] {
+        let item = parse(&format!(
+            "Rarity: Normal\n{base}\nSockets: S\nRune: Probe Rune\nImplicits: 0"
+        ))
+        .unwrap();
+        assert_eq!(texts(&item), [line], "{base}");
+    }
 }
