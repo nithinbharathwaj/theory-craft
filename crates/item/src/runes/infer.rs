@@ -164,11 +164,22 @@ pub(crate) fn tied<'g, 'a>(group: &'g [Candidate<'a>], at: usize) -> &'g [Candid
     group.get(start..start + len).unwrap_or_default()
 }
 
-/// Whether `group` holds runes of equal values that PoB may order either way.
-pub(crate) fn has_ties(group: &[Candidate<'_>]) -> bool {
-    group
-        .windows(2)
-        .any(|pair| matches!(pair, [a, b] if by_values(&a.values, &b.values).is_eq()))
+/// The runs of runes of equal values that PoB may order either way among the runes of `group`
+/// that `caps` lets a combination take, each of two runes or more.
+pub(crate) fn capped_ties<'a>(
+    group: &[Candidate<'a>],
+    caps: &BTreeMap<&str, usize>,
+) -> Vec<Vec<Candidate<'a>>> {
+    let allowed: Vec<Candidate<'a>> = group
+        .iter()
+        .filter(|rune| caps.get(rune.name).is_some_and(|&cap| cap > 0))
+        .cloned()
+        .collect();
+    allowed
+        .chunk_by(|a, b| by_values(&a.values, &b.values).is_eq())
+        .filter(|run| run.len() > 1)
+        .map(<[Candidate<'a>]>::to_vec)
+        .collect()
 }
 
 /// How many of each rune of a group make a line's values: `counts[i]` of the group's `i`th.
@@ -316,7 +327,26 @@ mod tests {
         let names = |at| tied(&runes, at).iter().map(|c| c.name).collect::<Vec<_>>();
         assert_eq!(names(2), ["B", "C"]);
         assert_eq!(names(0), ["A"]);
-        assert!(has_ties(&runes));
-        assert!(!has_ties(&runes[..2]));
+    }
+
+    #[test]
+    fn capped_ties_are_runs_of_equal_values_among_the_runes_the_caps_allow() {
+        let runes = group(&[("A", 9.0), ("B", 5.0), ("C", 5.0), ("D", 5.0), ("E", 1.0)]);
+        let names = |caps: &BTreeMap<&str, usize>| {
+            capped_ties(&runes, caps)
+                .iter()
+                .map(|run| run.iter().map(|c| c.name).collect::<Vec<_>>())
+                .collect::<Vec<_>>()
+        };
+        let all = BTreeMap::from([("A", 1), ("B", 1), ("C", 1), ("D", 1), ("E", 1)]);
+        assert_eq!(names(&all), [vec!["B", "C", "D"]]);
+        let one_tied = BTreeMap::from([("A", 1), ("B", 1), ("C", 0), ("E", 1)]);
+        assert!(names(&one_tied).is_empty());
+    }
+
+    #[test]
+    fn find_replaces_a_combination_found_first_by_one_of_fewer_runes() {
+        let runes = group(&[("Ten", 10.0), ("Nine", 9.0), ("One", 1.0)]);
+        assert_eq!(counts(&runes, 18.0, 9, None), Some(vec![0, 2, 0]));
     }
 }

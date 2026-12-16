@@ -26,7 +26,11 @@ const BASES: &str = r#"[
 ]"#;
 
 const RUNES: &str = r##"[
-{"name":"Plate Rune","slots":{"helmet":{"#1":"20% increased Armour","bonded":{"#1":"40% increased Armour"},"type":"Rune"}}}
+{"name":"Plate Rune","slots":{"helmet":{"#1":"20% increased Armour","bonded":{"#1":"40% increased Armour"},"type":"Rune"}}},
+{"name":"Armour Core","slots":{"helmet":{"#1":"30% increased Armour","type":"SoulCore"}}},
+{"name":"Bastion Core","slots":{"helmet":{"#1":"10% increased Armour","type":"SoulCore"}}},
+{"name":"Twin Core","slots":{"helmet":{"#1":"twin line","bonded":{"#1":"20% increased Armour"},"type":"SoulCore"}}},
+{"name":"Ward Rune","slots":{"helmet":{"#1":"ward line","bonded":{"#1":"40% increased Armour"},"type":"Rune"}}}
 ]"##;
 
 /// Answers each line of a table with one mod.
@@ -280,6 +284,64 @@ fn a_disabled_rune_line_counts_only_at_the_rune_effect() {
     );
     assert!(item.runes.is_empty());
     assert_eq!(item.armour.unwrap().armour, Some(132.0));
+}
+
+#[test]
+fn a_disabled_bonded_rune_line_counts_at_the_rune_effect_as_the_item_s_own() {
+    let effect = "50% increased effect of Socketed Runes";
+    let item = parse(
+        "Iron Hat\nSockets: S\nRune: Plate Rune",
+        &format!("{{rune}}{{disabled}}Bonded: 40% increased Armour\n{effect}"),
+        armour_answers(effect, "SocketedRuneEffect"),
+    );
+    assert_eq!(item.armour.unwrap().armour, Some(180.0));
+}
+
+#[test]
+fn an_inferred_soul_core_line_counts_at_the_soul_core_effect() {
+    let effect = "50% increased effect of Socketed Soul Cores";
+    let item = parse(
+        "Iron Hat\nSockets: S\nRune: Unknown Core",
+        &format!("{{rune}}30% increased Armour\n{effect}"),
+        vec![
+            ("30% increased Armour", inc("Armour", 30.0)),
+            (effect, inc("SocketedSoulCoreEffect", 50.0)),
+        ],
+    );
+    assert_eq!(item.lines[0].augment.as_deref(), Some("SoulCore"));
+    assert_eq!(item.armour.unwrap().armour, Some(174.0));
+}
+
+#[test]
+fn a_named_item_s_rune_lines_are_matched_at_no_effect() {
+    let effect = "100% increased effect of Socketed Soul Cores";
+    let mut answers = armour_answers(effect, "SocketedSoulCoreEffect");
+    answers[2].1 = inc("SocketedSoulCoreEffect", 100.0);
+    let item = parse("Iron Hat\nSockets: S\nRune: Plate Rune", effect, answers);
+    assert!(item.diagnostics.is_empty());
+    assert_eq!(item.armour.unwrap().armour, Some(144.0));
+}
+
+#[test]
+fn a_rebuilt_bonded_line_takes_the_kind_of_the_runes_found_for_it() {
+    let effect = "50% increased effect of Socketed Runes";
+    let item = parse(
+        "Iron Hat\nSockets: S S S\nRune: Twin Core\nRune: Twin Core\nRune: Ward Rune",
+        &format!("{{rune}}{{disabled}}Bonded: 40% increased Armour\n{effect}"),
+        armour_answers(effect, "SocketedRuneEffect"),
+    );
+    let bonded: Vec<(Option<&str>, bool)> = item
+        .lines
+        .iter()
+        .filter(|line| line.text.starts_with("Bonded: "))
+        .map(|line| {
+            let disabled = line.flags.contains(&tc_item::LineFlag::Disabled);
+            (line.augment.as_deref(), disabled)
+        })
+        .collect();
+    assert_eq!(bonded, [(Some("Rune"), true), (Some("Rune"), false)]);
+    assert!(item.diagnostics.is_empty());
+    assert_eq!(item.armour.unwrap().armour, Some(144.0));
 }
 
 fn table(fields: &[(&str, ModValue)]) -> LuaTable {

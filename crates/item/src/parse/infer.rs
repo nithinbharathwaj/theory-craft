@@ -91,7 +91,8 @@ impl Reader<'_, '_> {
     }
 
     /// Sets the augment kind of each bonded rune line from the runes found for the other lines,
-    /// reporting a tie when the kind PoB takes is `seen` and may differ.
+    /// reporting a tie when the kind PoB takes is `seen` and runes of equal values it may take
+    /// differ in kind.
     fn infer_bonded(
         &mut self,
         rune_lines: &[usize],
@@ -113,8 +114,12 @@ impl Reader<'_, '_> {
                 continue;
             };
             let text = line.text.clone();
-            if seen && infer::has_ties(group) && !one_kind(group) {
-                self.report_tie(&text, group);
+            if seen {
+                for tied in infer::capped_ties(group, inferred) {
+                    if !one_kind(&tied) {
+                        self.report_tie(&text, &tied);
+                    }
+                }
             }
             let last = group
                 .iter()

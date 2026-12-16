@@ -161,14 +161,13 @@ adds a key is reviewed.
 ### 3.2 Types (`tc_data::parser`)
 
 - `PatternTable<V>`: entries `(Box<str>, V)` ascending by key bytes.
-- `Entry<V> = Static(V) | Function(HandlerRef) | Unrepresentable { reason }`;
+- `Entry<V> = Static(V) | Function(HandlerRef)`;
   `HandlerRef { key, site, last_line, source_digest, upvalues: Box<[Upvalue]> }`,
   `Upvalue { name, value: Captured }`, `Captured = Value(CanonValue) | Nil | Named` (a value or
-  function marker, `nil`, or named only). `Unrepresentable { reason: GappedTags }` is a special
-  entry the model cannot hold: a mod with tags not numbered `1..n`, as
+  function marker, `nil`, or named only). A special whose mod has tags not numbered `1..n`, as
   `mod(name, type, value, nil, tag)` builds (one at the pin,
-  `^tornado shot fires an additional secondary projectile$`). Every other mod of such an entry
-  must still decode; the parser answers `Ok(None)` for it (§4.6).
+  `^tornado shot fires an additional secondary projectile$`), loads as a `Static` entry like any
+  other: the `Modifier` keeps its tag slots, the empty ones included, as hidden tag slots.
 - `Fragment { flags, keyword_flags, tags: TagSpec, misc: Misc }` where
   `TagSpec = None | One(Tag) | List(Box<[Tag]>) | PerMod(Box<[Box<[Tag]>]>)` and `Misc` holds the
   read keys as `Option`s (`Some(false)` kept, because a later `false` overrides an earlier
@@ -299,7 +298,7 @@ string (`ModValue::Str`, or a `Numeral` tag field, note 0001 §8).
 | Situation | `parse` returns |
 |---|---|
 | PoB's answer reproduced, including `nil` lists and `extra` | `Ok(Some(ParseResult))` |
-| the chosen entry is an unbound function or a handler whose source changed (§7.3); a `jewelFuncList` line two capturing patterns match, or whose capturing pattern is unbound (§7.6); a form or construct not implemented; a value the model cannot hold (a `nil` mod value, gapped tags, a mod type that is not a string, non-UTF-8 text) | `Ok(None)`: no answer, which callers already turn into a diagnostic (M1-13, M1-17) |
+| the chosen entry is an unbound function or a handler whose source changed (§7.3); a `jewelFuncList` line two capturing patterns match, or whose capturing pattern is unbound (§7.6); a form or construct not implemented; a value the model cannot hold (a `nil` mod value, a mod type that is not a string, non-UTF-8 text) | `Ok(None)`: no answer, which callers already turn into a diagnostic (M1-13, M1-17) |
 | a point where PoB raises: `tagCap[1]:match` on a `nil` or position capture; `t_insert(modList[i], unpack(modTagList[i]))` with other than exactly one per-mod tag; unary minus or `..` on a value Lua cannot coerce; a Lua runtime error inside a handler | `Ok(None)` |
 | budget exhausted; intern namespace full | `Err(tc_core::Error)` |
 

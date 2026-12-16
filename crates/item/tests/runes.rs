@@ -34,7 +34,11 @@ const RUNES: &str = r##"[
 {"name":"Core of Order","slots":{"helmet":{"#1":"+7% to Cold Resistance","statOrder":[12],"type":"SoulCore"},"gloves":{"#1":"+5 to Strength","statOrder":[20],"type":"SoulCore"}}},
 {"name":"Left Rune","slots":{"helmet":{"#1":"+5 to Strength","statOrder":[20],"type":"Rune"}}},
 {"name":"Right Rune","slots":{"helmet":{"#1":"+5 to Strength","statOrder":[20],"type":"Rune"}}},
-{"name":"Odd Rune","slots":{"armour":{"#1":"+9 to Dexterity and 3 to x","statOrder":[30],"type":"Rune"}}}
+{"name":"Odd Rune","slots":{"armour":{"#1":"+9 to Dexterity and 3 to x","statOrder":[30],"type":"Rune"}}},
+{"name":"Idol of Silk","slots":{"buckler":{"#1":"silk line","bonded":{"#1":"+3% to maximum Block chance","statOrder":[50]},"statOrder":[60],"type":"Idol"}}},
+{"name":"Idol of Moss","slots":{"buckler":{"#1":"moss line","bonded":{"#1":"+1% to maximum Block chance","statOrder":[50]},"statOrder":[61],"type":"Idol"}}},
+{"name":"Ancient Rune of Retaliation","slots":{"buckler":{"#1":"retaliation line","bonded":{"#1":"+3% to maximum Block chance","statOrder":[50]},"statOrder":[62],"type":"Rune"}}},
+{"name":"Ancient Rune of Thorns","slots":{"buckler":{"#1":"thorns line","bonded":{"#1":"+3% to maximum Block chance","statOrder":[50]},"statOrder":[63],"type":"Rune"}}}
 ]"##;
 
 /// Answers `N% increased effect of Socketed Augment Items` with its mod, every other line with
@@ -306,5 +310,43 @@ fn a_soul_core_of_several_also_types_reports_when_their_order_shows() {
             .unwrap()
             .diagnostics
             .is_empty()
+    );
+}
+
+#[test]
+fn a_named_rune_s_tie_with_runes_of_its_kind_is_not_reported() {
+    let item =
+        parse("Rarity: Normal\nIron Hat\nSockets: S\nRune: Right Rune\nImplicits: 0").unwrap();
+    assert_eq!(texts(&item), ["+5 to Strength"]);
+    assert!(item.diagnostics.is_empty());
+}
+
+#[test]
+fn a_bonded_line_reports_a_tie_only_among_runes_found_that_differ_in_kind() {
+    let buckler = |runes: &[&str]| {
+        let sockets = vec!["S"; runes.len()].join(" ");
+        let named: String = runes.iter().map(|rune| format!("Rune: {rune}\n")).collect();
+        parse(&format!(
+            "Rarity: Normal\nLeather Buckler\nSockets: {sockets}\n{named}Implicits: 0"
+        ))
+        .unwrap()
+        .diagnostics
+    };
+    assert!(buckler(&["Idol of Silk"]).is_empty(), "no other rune found");
+    let one_kind = [
+        "Ancient Rune of Retaliation",
+        "Ancient Rune of Thorns",
+        "Idol of Moss",
+    ];
+    assert!(
+        buckler(&one_kind).is_empty(),
+        "the tied runes are all runes"
+    );
+    assert_eq!(
+        buckler(&["Idol of Silk", "Ancient Rune of Retaliation"]),
+        [ItemDiagnostic::RuneTie {
+            line: "Bonded: +3% to maximum Block chance".into(),
+            runes: vec!["Ancient Rune of Retaliation".into(), "Idol of Silk".into()],
+        }]
     );
 }

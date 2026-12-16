@@ -486,14 +486,17 @@ pub(crate) fn augment_effects(lines: &[ModLine]) -> Effects {
 }
 
 /// The copies of the rune lines' mods at their [`ModLine::rune_effect`], as `ScaleAddMod` adds
-/// them: of each selected line with mods, a disabled one too unless it is bonded.
+/// them: of each selected line with mods, disabled ones too, but of a bonded line only a
+/// disabled one, which PoB adds to the item's own mods for want of a bonded list.
 fn scaled_rune_mods(lines: &[ModLine], precision: &Precision) -> Result<Vec<Modifier>, ItemError> {
     let mut scaled = Vec::new();
     for line in lines {
         let Some(effect) = line.rune_effect else {
             continue;
         };
-        if line.active && line.extra.is_none() && !line.flags.contains(&LineFlag::Bonded) {
+        let bonded_list =
+            line.flags.contains(&LineFlag::Bonded) && !line.flags.contains(&LineFlag::Disabled);
+        if line.active && line.extra.is_none() && !bonded_list {
             for modifier in &line.mods {
                 let copy =
                     tc_moddb::scaled(modifier.clone(), effect, Rounding::Truncate, precision)
