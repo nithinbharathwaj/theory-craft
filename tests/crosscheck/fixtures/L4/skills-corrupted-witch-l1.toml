@@ -1,0 +1,15 @@
+# A corrupted Fireball whose corruption adds a level: the active effect is level 2.
+# Control: empty-witch-l1.
+schema = "fixture-l4.v1"
+id = "skills-corrupted-witch-l1"
+description = "Level 1 Witch with a level 1 Fireball corrupted to +1 level"
+mechanics = ["skills.main_skill"]
+attribution = ""
+items = []
+character = { class = "Witch", ascendancy = "", level = 1 }
+tree = { nodes = [] }
+config = { custom_mods = "", input = {} }
+
+[[skills]]
+paste = "Fireball 1/0  1 C+1"
+main = true
