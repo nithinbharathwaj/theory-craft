@@ -10,46 +10,6 @@ matched = 171050
 fields = 171050
 
 [item_misses]
-"paste/armourData" = 1
-"paste/base" = 1
-"paste/baseList" = 1
-"paste/baseName" = 1
-"paste/classRestriction" = 1
-"paste/corrupted" = 1
-"paste/crafted" = 1
-"paste/desecrated" = 1
-"paste/doubleCorrupted" = 1
-"paste/fractured" = 1
-"paste/itemLevel" = 1
-"paste/itemSocketCount" = 1
-"paste/jewelRadiusLabel" = 1
-"paste/jewelSocketCount" = 1
-"paste/league" = 1
-"paste/limit" = 1
-"paste/mirrored" = 1
-"paste/mutated" = 1
-"paste/name" = 1
-"paste/namePrefix" = 1
-"paste/nameSuffix" = 1
-"paste/prefixes" = 1
-"paste/quality" = 1
-"paste/rarity" = 1
-"paste/runes" = 1
-"paste/sanctified" = 1
-"paste/selectedBase" = 1
-"paste/selectedVersion" = 1
-"paste/suffixes" = 1
-"paste/title" = 1
-"paste/variant" = 1
-"paste/variantAlt" = 1
-"paste/variantAlt2" = 1
-"paste/variantAlt3" = 1
-"paste/variantAlt4" = 1
-"paste/variantAlt5" = 1
-"paste/variantGroupSelections" = 1
-"paste/variantList" = 1
-"paste/versionList" = 1
-"paste/weaponData" = 1
 
 [records]
 fixture = 2

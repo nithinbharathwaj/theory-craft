@@ -1031,9 +1031,9 @@ are at the pin and are informative; the authority is `meta/parser_sections.toml`
   data (`findRuneCombination`), matched at the effect the item gives them, and the lines
   rebuilt. PoB orders runes of equal values by hash; `tc-item` takes them by name and reports
   `ItemDiagnostic::RuneTie` where the order shows. No L3 record has one.
-- **Renamed bases.** PoB reads a base's old name (`data.renamedBases`, such as `Slayer Armour`
-  for `Overclad Armour`); the game data does not carry the renames yet. One pasted record finds
-  no base.
+- **Renamed bases**: done in M2-29. The data dump lists each base's pre-1.0 names
+  (`data.renamedBases`, such as `Slayer Armour` for `Overclad Armour`) as `renamedFrom`, and an
+  old name finds the bases of the new one.
 - **Weapon-stat tie-break.** Among same-named weapon bases that tie, PoB compares a pasted item's
   weapon stats with a copy parsed on each base, local mods applied. M2-29 computes the weapon
   data this needs; the comparison itself is not done.

@@ -2841,7 +2841,7 @@ Every file is one canon document in the nested form (§3.3), or one per line for
 | `high_precision_mods.json` | `highPrecisionMods` and `defaultHighPrecision` |
 | `tree.json` | `treeVersion`, PoB's `scaleImage` and `size`, and from `tree.lua`: `min_x`, `max_x`, `min_y`, `max_y`, `constants`, `groups`, `jewelSlots` |
 | `nodes/part-NNN.jsonl` | one node per line, ascending by id, split so that no part exceeds 32 MiB |
-| `bases.jsonl` | one item base per line, `data.itemBases[id]` as PoB holds it after `Modules/Data.lua` (with its `id` and `implicitLines`), ascending by id |
+| `bases.jsonl` | one item base per line, `data.itemBases[id]` as PoB holds it after `Modules/Data.lua` (with its `id` and `implicitLines`), ascending by id, plus `renamedFrom`: the pre-1.0 names `data.renamedBases` maps to its name, ascending, when it has any |
 | `uniques.jsonl` | one unique item per line, `{"text": …, "type": …}`: its text and the name of its `data.uniques` list (`axe`, …, `race`, `generated`, `new`), by list name and then in PoB's list order |
 | `rares.jsonl` | one rare template per line, `{"text": …}`, in `data.rares` order |
 | `item_mods.jsonl` | one item mod per line, `{"id": …, "mod": …, "set": …}`: every `data.itemMods` set but `Runes` (`Item`, `Flask`, `Charm`, `Jewel`, `Corruption`, …), by set and then id |

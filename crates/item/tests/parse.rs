@@ -19,6 +19,7 @@ const BASES: &str = r#"[
 {"id":"Belt1","name":"Fine Belt","req":{},"type":"Belt"},
 {"id":"Coat1","name":"Pathfinder Coat","req":{},"type":"Body Armour","armour":{},"quality":20},
 {"id":"Coat2","name":"Runeforged Pathfinder Coat","req":{},"type":"Body Armour","armour":{},"quality":20},
+{"id":"Plate1","name":"Overclad Armour","req":{},"type":"Body Armour","armour":{},"renamedFrom":["Slayer Armour"]},
 {"id":"Robe1","name":"Arcane Raiment","req":{},"type":"Body Armour","armour":{},"quality":20},
 {"id":"Amulet9","name":"Stellar Amulet","req":{},"type":"Amulet","implicitLines":["+(5-7) to all Attributes"]},
 {"id":"Flask1","name":"Ultimate Life Flask","req":{},"type":"Flask","quality":20,"flask":{"life":920}},
@@ -128,6 +129,20 @@ fn a_pasted_normal_item_is_named_by_its_base() {
     );
     assert_eq!(item.quality, Some(12.0));
     assert!(item.lines.is_empty());
+}
+
+#[test]
+fn a_base_s_old_name_reads_as_the_base_under_its_new_name() {
+    let item = parse("Rarity: UNIQUE\nTest Unique\nSlayer Armour\nSockets: S").unwrap();
+    assert_eq!(
+        (&*item.base, &*item.base_name, &*item.name),
+        ("Plate1", "Overclad Armour", "Test Unique, Overclad Armour")
+    );
+    let magic = parse("Rarity: MAGIC\nSturdy Slayer Armour of Life").unwrap();
+    assert_eq!(
+        (&*magic.name_prefix, &*magic.base_name, &*magic.name_suffix),
+        ("Sturdy ", "Overclad Armour", " of Life")
+    );
 }
 
 #[test]
