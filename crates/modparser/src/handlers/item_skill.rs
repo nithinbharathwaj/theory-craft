@@ -1,16 +1,24 @@
 //! The "Item local modifiers" to "Self hit dmg" sections of `specialModList`
 //! (design note 0007 §7.4, M2-16).
 
-// Behaviour reference: Modules/ModParser.lua specialModList (lines 3597, 3631, 3632, 3633, 3636,
-// 3638, 3639) @ 868135ae
+// Behaviour reference: Modules/ModParser.lua specialModList (lines 3571, 3597, 3631, 3632, 3633,
+// 3634, 3635, 3636, 3638, 3639) @ 868135ae
 
 use tc_core::ParseResult;
-use tc_core::model::ModValue;
+use tc_core::model::{ModFlags, ModValue};
 
-use super::combinators::{Mods, fields, list_mod, num, sequence, skill_type, stat};
+use super::combinators::{Mods, fields, list_mod, num, sequence, skill_type, stat, while_};
 use super::{Arg, Args, Binding, HandlerCx, HandlerError};
 
 pub(super) const BINDINGS: &[Binding] = &[
+    Binding::special(
+        "^hits with this weapon shock enemies as though dealing (%d+)%% more damage$",
+        "c7c8ef118677d9fa",
+        &Mods([stat("ShockAsThoughDealing")
+            .more(num())
+            .flags(ModFlags::HIT)
+            .tags(&[while_("{Hand}Attack"), skill_type("Attack")])]),
+    ),
     Binding::special(
         "^meta skills gain (%d+)%% increased energy$",
         "8ca85f6f9229968a",
@@ -27,6 +35,20 @@ pub(super) const BINDINGS: &[Binding] = &[
         "^meta skills gain (%d+)%% more energy$",
         "6c5da64f5fb01e66",
         &Mods([stat("EnergyGenerated").more(num()).tag(skill_type("Meta"))]),
+    ),
+    Binding::special(
+        "^meta skills gain (%d+)%% increased energy if you've dealt a critical hit recently$",
+        "dbe52eb10735f383",
+        &Mods([stat("EnergyGenerated")
+            .inc(num())
+            .tags(&[skill_type("Meta"), while_("CritRecently")])]),
+    ),
+    Binding::special(
+        "^meta skills gain (%d+)%% increased energy while on full mana$",
+        "35af7adb19aeef1d",
+        &Mods([stat("EnergyGenerated")
+            .inc(num())
+            .tags(&[skill_type("Meta"), while_("FullMana")])]),
     ),
     Binding::special(
         "^(%d+)%% chance for trigger skills to refund half of energy spent$",
