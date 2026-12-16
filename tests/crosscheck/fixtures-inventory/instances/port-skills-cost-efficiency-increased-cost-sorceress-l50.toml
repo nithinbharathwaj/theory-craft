@@ -1,0 +1,16 @@
+# One main pass: the player's calls with the defence estimations, then perform's player and
+# enemy outputs.
+schema = "instances.v1"
+fixture = "port-skills-cost-efficiency-increased-cost-sorceress-l50"
+keys = [
+  "defence.entry|player|BallLightningPlayer|-|main|1",
+  "defence.exit|player|BallLightningPlayer|-|main|1",
+  "buildDefenceEstimations.entry|player|BallLightningPlayer|-|main|1",
+  "buildDefenceEstimations.exit|player|BallLightningPlayer|-|main|1",
+  "triggers.entry|player|BallLightningPlayer|-|main|1",
+  "triggers.exit|player|BallLightningPlayer|-|main|1",
+  "offence.entry|player|BallLightningPlayer|-|main|1",
+  "offence.exit|player|BallLightningPlayer|-|main|1",
+  "perform.exit|player|BallLightningPlayer|-|main|1",
+  "perform.exit|enemy|BallLightningPlayer|-|main|1",
+]
