@@ -1,30 +1,41 @@
 //! Item text to `Item` to mods, through `&dyn ModSource`.
 //!
-//! An [`Item`] is an item as its text describes it: its header, rarity, base, quality, sockets
-//! and runes, variants, crafted affixes and mod lines with their roll ranges. Mod lines stay
-//! text; turning them into mods is a later step. Item text is untrusted: [`Limits`] bound it, the
-//! request's budget meters the work and memory, and a bad input fails with a typed
-//! [`ItemError`], never a panic.
+//! [`parse`] reads an item's text, as a build or a paste holds it, into an [`Item`]: its header,
+//! rarity, base, quality, sockets and runes, variants, crafted affixes and mod lines with their
+//! roll ranges, each line's text parsed into mods through a [`ModSource`] at its rolls, as PoB's
+//! `ParseRaw` parses it. The text is untrusted: [`Limits`] bound it, the request's [`RequestBudget`] meters the work and memory,
+//! and a bad input fails with a typed [`ItemError`], never a panic.
 //!
 //! Must not depend on `tc-modparser`.
 
 #![forbid(unsafe_code)]
 #![deny(clippy::indexing_slicing)]
 
-#[allow(
-    dead_code,
-    reason = "the item reader, which lands with `parse`, calls the crate-internal helpers"
-)]
+mod affixes;
 mod catalog;
+mod local;
 mod model;
+mod modline;
+mod order;
+mod parse;
+mod range;
+mod runes;
+mod text;
 
 use tc_core::budget::BudgetExceeded;
+use tc_core::{ModSource, RequestBudget};
+use tc_data::ModScalability;
 
+pub use affixes::AffixCatalog;
 pub use catalog::BaseCatalog;
+pub use local::{ArmourData, DamageType, WeaponDamage, WeaponData};
 pub use model::{
-    Affix, AffixRange, IdSet, Item, ItemState, LineFlag, LineSelection, ModLine, Rarity, Section,
-    Variants,
+    Affix, AffixRange, Catalyst, IdSet, Item, ItemDiagnostic, ItemState, LineFlag, LineSelection,
+    ModLine, Rarity, Section, Variants,
 };
+pub use order::StatOrder;
+pub use range::HighPrecision;
+pub use runes::RuneCatalog;
 
 /// Bounds on one item's text, each checked before the work it guards.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -66,6 +77,54 @@ pub enum ItemError {
     /// The request's budget ran out.
     #[error("reading item text")]
     Budget(#[from] BudgetExceeded),
+    /// The mod source failed, such as on an exhausted budget.
+    #[error("parsing an item's mod line")]
+    Parse(#[source] tc_core::Error),
+    /// Two lines of socketed runes that PoB combines hold different numbers of values, which
+    /// PoB fails on.
+    #[error("socketed rune lines of one stat hold different numbers of values")]
+    UnevenRuneValues,
+    /// A socketed rune line's mod holds a value table PoB fails to scale by the item's rune
+    /// effect.
+    #[error("a socketed rune line's mod cannot be scaled by the rune effect")]
+    UnscalableRuneMod,
+}
+
+/// The game data reading an item needs: the bases, their affixes, and the value rules of mod
+/// lines.
+#[derive(Clone, Debug)]
+pub struct ItemData<'a> {
+    /// The item bases.
+    pub bases: BaseCatalog<'a>,
+    /// PoB's `modScalability`.
+    pub scalability: &'a ModScalability,
+    /// PoB's `highPrecisionMods`.
+    pub precision: HighPrecision,
+    /// The stat order of the unique mods' lines.
+    pub stat_order: StatOrder,
+    /// The affixes the bases roll.
+    pub affixes: AffixCatalog<'a>,
+    /// The runes and soul cores.
+    pub runes: RuneCatalog<'a>,
+}
+
+/// Reads an item's text, finding its base in `data`'s bases and parsing its mod lines with
+/// `mods`. A line `mods` has no answer for is read as one PoB cannot parse, and listed in
+/// [`Item::unanswered`].
+///
+/// # Errors
+///
+/// [`ItemError::TooLarge`] and [`ItemError::TooManyLines`] for text over `limits`,
+/// [`ItemError::NoBase`] when no line names a known base, [`ItemError::Budget`] when `budget`
+/// runs out and [`ItemError::Parse`] when `mods` fails.
+pub fn parse(
+    text: &str,
+    data: &ItemData<'_>,
+    mods: &dyn ModSource,
+    limits: &Limits,
+    budget: &mut RequestBudget,
+) -> Result<Item, ItemError> {
+    parse::parse(text, data, mods, limits, budget)
 }
 
 #[cfg(test)]

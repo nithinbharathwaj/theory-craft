@@ -8,6 +8,7 @@
 mod flags;
 mod heap;
 mod intern;
+mod jewel;
 mod mod_name;
 mod modifier;
 mod source;
@@ -16,8 +17,9 @@ mod template;
 mod value;
 
 pub use flags::{KeywordFlags, ModFlags};
+pub use jewel::{JEWEL_FUNC_ARGS, JewelFunc, JewelFuncKind, JewelFuncStage};
 pub use mod_name::{ModName, OutputName, StatId, VarId};
-pub use modifier::{ModKind, Modifier};
+pub use modifier::{HiddenTags, ModKind, Modifier};
 pub use source::Source;
 pub use tag::{
     ActorConditionTag, ActorLink, Amount, AnyOfTag, BaseFlagTag, ConditionTag, DistanceRampTag,

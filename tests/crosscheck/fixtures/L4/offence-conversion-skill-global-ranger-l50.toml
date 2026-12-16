@@ -1,0 +1,29 @@
+# Electrocuting Arrow converts 80% of its physical damage to lightning as a skill conversion
+# (active_skill_base_physical_damage_%_to_convert_to_lightning) and gains 20% of its damage as
+# extra lightning. A global conversion turns half of all lightning damage to cold, which PoB also
+# applies to the skill-converted share (CalcOffence.lua:2623-2637): Physical keeps 20% and gives
+# 40% to Lightning and 40% to Cold, and the gain table adds 20% of Physical to Lightning
+# (:4272-4295, :4336-4340). Not a port. Control: empty-ranger-l50.
+schema = "fixture-l4.v1"
+id = "offence-conversion-skill-global-ranger-l50"
+description = "Level 50 Ranger with Electrocuting Arrow, a Heavy Bow and 50% Lightning to Cold"
+mechanics = ["offence.conversion"]
+attribution = ""
+character = { class = "Ranger", ascendancy = "", level = 50 }
+tree = { nodes = [] }
+
+[config]
+custom_mods = """
+50% of Lightning Damage Converted to Cold Damage
+"""
+input = {}
+
+[[items]]
+raw = """
+New Item
+Heavy Bow
+"""
+
+[[skills]]
+paste = "Electrocuting Arrow 1/0  1"
+main = true

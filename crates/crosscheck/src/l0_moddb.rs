@@ -706,13 +706,16 @@ fn value(value: &ModValue) -> Replayed<CanonValue> {
                 keyword_flags: KeywordFlags::empty(),
                 source: None,
                 tags: Box::new([]),
+                hidden_tags: Default::default(),
             };
             typed(
                 "table",
                 required(&CanonValue::from(&holder), "value")?.clone(),
             )
         }
-        ModValue::Function(_) => return Err("a function result".to_owned()),
+        ModValue::Function(_) | ModValue::JewelFunc(_) => {
+            return Err("a function result".to_owned());
+        }
     })
 }
 
@@ -793,6 +796,7 @@ mod tests {
             keyword_flags: KeywordFlags::empty(),
             source: None,
             tags: Box::new([]),
+            hidden_tags: Default::default(),
         })
     }
 

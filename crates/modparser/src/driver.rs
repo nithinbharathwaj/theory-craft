@@ -23,13 +23,24 @@ pub(crate) fn parse_line(
     line: &str,
     budget: &mut RequestBudget,
 ) -> Result<Option<ParseResult>, Error> {
-    match parse_mod(rules, line, Order::First, budget)? {
+    let first = parse_mod(rules, line, Order::First, budget)?;
+    if retries(first.as_ref()) {
+        parse_mod(rules, line, Order::Second, budget)
+    } else {
+        Ok(first)
+    }
+}
+
+/// Whether the first pass's answer `first` sends the line to the second pass: a list and any
+/// `extra`.
+fn retries(first: Option<&ParseResult>) -> bool {
+    matches!(
+        first,
         Some(ParseResult {
             mods: Some(_),
             extra: Some(_),
-        }) => parse_mod(rules, line, Order::Second, budget),
-        first => Ok(first),
-    }
+        })
+    )
 }
 
 #[cfg(test)]
@@ -42,6 +53,7 @@ mod tests {
     use tc_luapat::Search;
 
     use super::*;
+    use crate::handlers::{Args, Bound, FragmentHandler, GemData, HandlerCx, HandlerError};
     use crate::table::CompiledTable;
 
     fn table<V>(entries: Vec<(&str, V)>, search: Search) -> CompiledTable<V> {
@@ -53,7 +65,9 @@ mod tests {
 
     /// A `PEN` form whose penetration table never matches, and `skill` as the skill name.
     fn rules(skill: &str) -> Rules {
-        let mut rules = Rules::compile(&ParserTables::default()).unwrap();
+        let mut rules = Rules::compile(ParserTables::default(), GemData::default())
+            .unwrap()
+            .0;
         rules.forms = table(vec![("^(%d+)%% pen", Form::Pen)], Search::Pattern);
         let cold = NameEntry {
             names: OneOrList::One(ModName::from_pob("ColdPenetration")),
@@ -109,59 +123,270 @@ mod tests {
         );
     }
 
+    /// Reserves more bytes than any budget holds.
+    fn greedy(cx: &mut HandlerCx<'_>) -> HandlerError {
+        cx.budget.reserve_bytes(usize::MAX).unwrap_err().into()
+    }
+
+    fn greedy_special(_: &Args<'_>, cx: &mut HandlerCx<'_>) -> Result<ParseResult, HandlerError> {
+        Err(greedy(cx))
+    }
+
+    fn greedy_tag(_: &Args<'_>, cx: &mut HandlerCx<'_>) -> Result<Option<Fragment>, HandlerError> {
+        Err(greedy(cx))
+    }
+
+    #[test]
+    fn parse_line_handler_over_the_budget_fails_the_request() {
+        let mut rules = crate::testing::rules();
+        rules.specials = table(
+            vec![("^greedy$", Bound::Handler(&greedy_special))],
+            Search::Pattern,
+        );
+        let tag: &dyn FragmentHandler = &greedy_tag;
+        rules.mod_tags = table(vec![(" (greedy)", Bound::Handler(tag))], Search::Pattern);
+        for line in ["Greedy", "1% increased Damage greedy"] {
+            let got = parse_line(&rules, line, &mut RequestBudget::default());
+            assert!(
+                matches!(&got, Err(Error::Budget(e)) if e.counter == Counter::Memory),
+                "{line}: {got:?}"
+            );
+        }
+    }
+
     #[cfg(not(target_arch = "wasm32"))]
     mod committed {
-        use std::fs;
-        use std::path::Path;
+        use std::collections::BTreeSet;
+        use std::sync::{Arc, Mutex};
 
         use tc_core::canon::{self, CanonKey, CanonValue};
-        use tc_data::GameData;
+        use tc_core::model::{JewelFuncStage, ModValue};
+        use tc_data::Entry;
 
         use super::*;
+        use crate::bind;
+        use crate::handlers::{Registry, SpecialHandler};
+        use crate::testing::{committed_files, load, same_answer, through_modcache};
 
-        fn read_files(dir: &Path, prefix: &str, files: &mut BTreeMap<String, Vec<u8>>) {
-            for entry in fs::read_dir(dir).unwrap() {
-                let entry = entry.unwrap();
-                let name = format!("{prefix}{}", entry.file_name().to_str().unwrap());
-                if entry.file_type().unwrap().is_dir() {
-                    read_files(&entry.path(), &format!("{name}/"), files);
-                } else {
-                    files.insert(name, fs::read(entry.path()).unwrap());
+        /// The keys of the bound functions no oracle line can reach, each with the reason. Every
+        /// other bound function needs an oracle line whose mods carry its result, a `bindings` line of
+        /// `harness/lua/lib/l1_bindings.lua` when no other origin has one (crosscheck §8.3); a
+        /// listed key must be bound and reached by no line.
+        const UNREACHABLE: &[(&str, &str)] = &[];
+
+        /// The keys of the bound functions that ran since the log was last cleared.
+        type Log = Arc<Mutex<BTreeSet<Box<str>>>>;
+
+        /// A bound handler that notes its function's key in `log` before it answers.
+        struct Witness<H: ?Sized + 'static> {
+            key: Box<str>,
+            handler: &'static H,
+            log: Log,
+        }
+
+        impl<H: ?Sized> Witness<H> {
+            fn leak(key: &str, handler: &'static H, log: &Log) -> &'static Self {
+                let witness = Self {
+                    key: key.into(),
+                    handler,
+                    log: Arc::clone(log),
+                };
+                Box::leak(Box::new(witness))
+            }
+
+            fn note(&self) {
+                self.log.lock().unwrap().insert(self.key.clone());
+            }
+        }
+
+        impl SpecialHandler for Witness<dyn SpecialHandler> {
+            fn apply(
+                &self,
+                args: &Args<'_>,
+                cx: &mut HandlerCx<'_>,
+            ) -> Result<ParseResult, HandlerError> {
+                self.note();
+                self.handler.apply(args, cx)
+            }
+        }
+
+        impl FragmentHandler for Witness<dyn FragmentHandler> {
+            fn apply(
+                &self,
+                args: &Args<'_>,
+                cx: &mut HandlerCx<'_>,
+            ) -> Result<Option<Fragment>, HandlerError> {
+                self.note();
+                self.handler.apply(args, cx)
+            }
+        }
+
+        /// Wraps every bound handler of `rules` in a [`Witness`] noting into `log`; returns the
+        /// keys of the bound functions, the `jewelFuncList` ones included (their calls are
+        /// noted by [`jewel_calls`]).
+        fn witness(rules: &mut Rules, log: &Log) -> BTreeSet<Box<str>> {
+            let mut registry = Registry::all(&rules.tables).unwrap();
+            let mut keys = BTreeSet::new();
+            let specials = bind(&rules.tables.specials, |entry| {
+                match (registry.special(entry), entry) {
+                    (Bound::Handler(handler), Entry::Function(function)) => {
+                        keys.insert(function.key.clone());
+                        let witness = Witness::leak(&function.key, handler, log);
+                        Bound::Handler(witness as &dyn SpecialHandler)
+                    }
+                    (bound, _) => bound,
                 }
+            });
+            let mut fragment = |entry: &Entry<Fragment>| match (registry.fragment(entry), entry) {
+                (Bound::Handler(handler), Entry::Function(function)) => {
+                    keys.insert(function.key.clone());
+                    let witness = Witness::leak(&function.key, handler, log);
+                    Bound::Handler(witness as &dyn FragmentHandler)
+                }
+                (bound, _) => bound,
+            };
+            let pre_flags = bind(&rules.tables.pre_flags, &mut fragment);
+            let mod_tags = bind(&rules.tables.mod_tags, &mut fragment);
+            for (_, jewel) in rules.tables.jewel_funcs.entries() {
+                if registry.jewel(&jewel.func).is_some() {
+                    keys.insert(jewel.func.key.clone());
+                }
+            }
+            rules.specials = specials.unwrap();
+            rules.pre_flags = pre_flags.unwrap();
+            rules.mod_tags = mod_tags.unwrap();
+            keys
+        }
+
+        /// The keys of the `jewelFuncList` functions `answer` holds the result of a call of.
+        fn jewel_calls(answer: &ParseResult) -> impl Iterator<Item = Box<str>> + '_ {
+            let mods = answer.mods.iter().flatten();
+            mods.filter_map(|modifier| match &modifier.value {
+                ModValue::JewelFunc(jewel)
+                    if matches!(jewel.stage, JewelFuncStage::Called { .. }) =>
+                {
+                    let entry = jewel.entry.replace('~', "~0").replace('/', "~1");
+                    Some(format!("parser:jewelFuncList/{entry}/func").into())
+                }
+                _ => None,
+            })
+        }
+
+        /// Whether `got` is the oracle's answer `want` (crosscheck §9.3), or is once ModCache
+        /// rounds it.
+        fn agrees(want: &ParseResult, got: &ParseResult) -> bool {
+            same_answer(want, got) || same_answer(want, &through_modcache(got))
+        }
+
+        /// The oracle lines of `files`.
+        fn oracle_lines(files: &BTreeMap<String, Vec<u8>>) -> Vec<String> {
+            let (_, oracle) = files
+                .iter()
+                .find(|(path, _)| path.starts_with("oracle/"))
+                .unwrap();
+            (oracle.split(|&byte| byte == b'\n'))
+                .filter(|record| !record.is_empty())
+                .map(|record| {
+                    let CanonValue::Object(fields) = canon::decode(record).unwrap() else {
+                        panic!("oracle record is not an object");
+                    };
+                    let Some(CanonValue::Str(line)) = fields.get(&CanonKey::Str("line".into()))
+                    else {
+                        panic!("oracle record has no line");
+                    };
+                    line.to_string()
+                })
+                .collect()
+        }
+
+        #[test]
+        fn compile_a_changed_shared_helper_changes_every_binding_that_reaches_it() {
+            let (_, tables) = load(&committed_files());
+            let grants = "parser:specialModList/^grants skill: (%D+)$";
+            let cases = [
+                ("local:mod", 323),
+                ("local:grantedExtraSkill", 2),
+                ("local:firstToUpper", 61),
+            ];
+            for (helper, count) in cases {
+                let mut edited = tables.clone();
+                let record = edited.functions.get_mut(helper).unwrap();
+                record.source_digest = "0000000000000000".into();
+                let (_, report) = Rules::compile(edited, GemData::default()).unwrap();
+                assert_eq!(report.changed.len(), count, "{helper}");
+                assert_eq!(
+                    report.changed.iter().any(|key| &**key == grants),
+                    helper != "local:firstToUpper",
+                    "{helper}"
+                );
+                assert!(report.stale.is_empty());
             }
         }
 
         #[test]
         fn parse_line_answers_each_committed_oracle_line_as_pob_did_or_not_at_all() {
-            let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data/pob-868135ae");
-            let mut files = BTreeMap::new();
-            read_files(&dir, "", &mut files);
-            let file = |path: &str| files.get(path).map(Vec::as_slice);
-            let data = GameData::load(&files["manifest.json"], file).unwrap();
-            let tables = ParserTables::load(data.manifest(), file).unwrap();
-            let rules = Rules::compile(&tables).unwrap();
-            let (_, oracle) = files
-                .iter()
-                .find(|(path, _)| path.starts_with("oracle/"))
-                .unwrap();
-            let mut answered = 0;
-            for record in oracle
-                .split(|&byte| byte == b'\n')
-                .filter(|r| !r.is_empty())
-            {
-                let CanonValue::Object(fields) = canon::decode(record).unwrap() else {
-                    panic!("oracle record is not an object");
+            let files = committed_files();
+            let (data, tables) = load(&files);
+            let (rules, report) = Rules::compile(tables, GemData::new(&data).unwrap()).unwrap();
+            assert_eq!(
+                (report.changed.len(), report.stale.len()),
+                (0, 0),
+                "{report:?}"
+            );
+            let (mut answered, mut cache_rounded) = (0, 0);
+            for line in oracle_lines(&files) {
+                let got = parse_line(&rules, &line, &mut RequestBudget::default()).unwrap();
+                let Some(got) = got else {
+                    continue;
                 };
-                let Some(CanonValue::Str(line)) = fields.get(&CanonKey::Str("line".into())) else {
-                    panic!("oracle record has no line");
-                };
-                let got = parse_line(&rules, line, &mut RequestBudget::default()).unwrap();
-                if let Some(got) = got {
-                    assert_eq!(data.oracle().lookup(line), Ok(&got), "{line}");
-                    answered += 1;
+                let want = data.oracle().lookup(&line).unwrap();
+                if !same_answer(want, &got) {
+                    assert!(agrees(want, &got), "{line}: {got:?}");
+                    cache_rounded += 1;
+                }
+                answered += 1;
+            }
+            assert_eq!((answered, cache_rounded), (3759, 1));
+        }
+
+        /// A handler counts once it runs in the pass that answers a line with a non-empty mod
+        /// list equal to PoB's: a special handler's result is that answer, as a jewel function's
+        /// call is, and the pipeline gives mods after a fragment handler only once it has merged
+        /// the fragment into every mod; its early returns give `nil` or `{}`.
+        #[test]
+        fn parse_line_puts_every_bound_handler_result_in_an_oracle_answer_as_pob_did() {
+            let files = committed_files();
+            let (data, tables) = load(&files);
+            let (mut rules, _) = Rules::compile(tables, GemData::new(&data).unwrap()).unwrap();
+            let log = Log::default();
+            let bound = witness(&mut rules, &log);
+            let mut reached = BTreeSet::new();
+            for line in oracle_lines(&files) {
+                let budget = &mut RequestBudget::default();
+                log.lock().unwrap().clear();
+                let mut got = parse_mod(&rules, &line, Order::First, budget).unwrap();
+                if retries(got.as_ref()) {
+                    log.lock().unwrap().clear();
+                    got = parse_mod(&rules, &line, Order::Second, budget).unwrap();
+                }
+                let want = data.oracle().lookup(&line).unwrap();
+                if let Some(got) = got
+                    && got.mods.as_ref().is_some_and(|mods| !mods.is_empty())
+                    && agrees(want, &got)
+                {
+                    reached.append(&mut log.lock().unwrap());
+                    reached.extend(jewel_calls(&got));
                 }
             }
-            assert_eq!(answered, 727);
+            let allowed: BTreeSet<&str> = UNREACHABLE.iter().map(|&(key, _)| key).collect();
+            let missing: Vec<_> = (bound.iter())
+                .filter(|key| !reached.contains(*key) && !allowed.contains(&***key))
+                .collect();
+            assert!(missing.is_empty(), "no oracle line reaches {missing:#?}");
+            for key in allowed {
+                assert!(bound.contains(key), "{key} is not bound");
+                assert!(!reached.contains(key), "an oracle line reaches {key}");
+            }
         }
     }
 }

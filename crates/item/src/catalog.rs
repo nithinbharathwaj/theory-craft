@@ -1,6 +1,7 @@
 //! Item bases by name, in the order PoB prefers them.
 //!
-//! Behaviour reference: Modules/Data.lua data.itemBasesByName, data.getItemBase @ 868135ae
+//! Behaviour reference: Modules/Data.lua data.itemBasesByName, data.getItemBase,
+//! data.renamedBases (lines 1174-1199, 1277-1279) @ 868135ae
 
 use std::collections::BTreeMap;
 
@@ -14,7 +15,8 @@ pub struct BaseCatalog<'a> {
 
 impl<'a> BaseCatalog<'a> {
     /// Groups `bases` by name. Within a name, visible bases come before hidden ones, then lower
-    /// level requirements first, then ids in byte order.
+    /// level requirements first, then ids in byte order. A name a base had before 1.0 names its
+    /// group too, as PoB's `data.renamedBases` makes it.
     #[must_use]
     pub fn new(bases: &'a [ItemBase]) -> Self {
         let mut by_name: BTreeMap<&str, Vec<&ItemBase>> = BTreeMap::new();
@@ -30,6 +32,17 @@ impl<'a> BaseCatalog<'a> {
                 ))
             });
         }
+        let renamed: Vec<(&str, Vec<&ItemBase>)> = by_name
+            .values()
+            .filter_map(|list| Some((list.first()?, list)))
+            .flat_map(|(first, list)| {
+                first
+                    .renamed_from
+                    .iter()
+                    .map(move |old| (&**old, list.clone()))
+            })
+            .collect();
+        by_name.extend(renamed);
         Self { by_name }
     }
 

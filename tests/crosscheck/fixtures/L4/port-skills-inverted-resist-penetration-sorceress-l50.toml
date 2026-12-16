@@ -1,0 +1,23 @@
+# Port: Fireball against a non-boss enemy with 50% Fire resistance, which hits treat as
+# inverted half the time, and 50% Fire penetration; the effective multiplier is the weighted
+# average of both outcomes.
+# Control: empty-sorceress-l50.
+schema = "fixture-l4.v1"
+id = "port-skills-inverted-resist-penetration-sorceress-l50"
+description = "Level 50 Sorceress with Fireball against a half-inverted, penetrated Fire resistance"
+mechanics = ["offence.hit_damage"]
+attribution = "Path of Building Community (PoE2), MIT licence: spec/System/TestSkills_spec.lua, \"averages inverted elemental resistance after penetration\", at 868135ae"
+items = []
+character = { class = "Sorceress", ascendancy = "", level = 50 }
+tree = { nodes = [] }
+
+[config]
+custom_mods = """
+Hits have 50% chance to treat Enemy Monster Elemental Resistance values as inverted
+Damage Penetrates 50% of Enemy Fire Resistance
+"""
+input = { enemyIsBoss = "None", enemyFireResist = 50 }
+
+[[skills]]
+paste = "Fireball 20/0  1"
+main = true
