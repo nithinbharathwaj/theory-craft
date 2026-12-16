@@ -12,7 +12,10 @@ use tc_core::model::{
 };
 use tc_core::{ModSource, ParseResult, RequestBudget};
 use tc_data::{ItemBase, ModScalability};
-use tc_item::{BaseCatalog, HighPrecision, Item, ItemData, Limits, StatOrder};
+use tc_item::{
+    ArmourData, BaseCatalog, HighPrecision, Item, ItemData, Limits, StatOrder, WeaponDamage,
+    WeaponData,
+};
 
 const BASES: &str = r#"[
 {"id":"Club1","name":"Wooden Club","req":{},"type":"One Hand Mace","quality":20,"weapon":{"AttackRateBase":1.45,"CritChanceBase":5,"PhysicalMax":10,"PhysicalMin":6,"Range":11}},
@@ -85,13 +88,18 @@ fn a_weapon_scales_its_base_damage_by_local_mods_and_quality() {
         ],
     );
     let weapon = item.weapon.unwrap();
-    assert_eq!((weapon.attack_speed_inc, weapon.attack_rate), (10.0, 1.6));
-    let physical = weapon.damage[0].unwrap();
-    assert_eq!((physical.min, physical.max), (11.0, 18.0));
-    assert!((physical.dps - 14.5 * 1.6).abs() < 1e-9);
-    assert_eq!(weapon.damage[3], None);
-    assert_eq!((weapon.crit_chance, weapon.range), (5.0, 11.0));
-    assert!((weapon.total_dps - physical.dps).abs() < 1e-9);
+    assert_eq!(
+        (weapon.attack_speed_inc, weapon.attack_rate),
+        (Some(10.0), Some(1.6))
+    );
+    let physical = weapon.damage[0];
+    assert_eq!((physical.min, physical.max), (Some(11.0), Some(18.0)));
+    let dps = physical.dps.unwrap();
+    assert!((dps - 14.5 * 1.6).abs() < 1e-9);
+    assert_eq!(weapon.damage[3], WeaponDamage::default());
+    assert_eq!(weapon.elemental_dps, None);
+    assert_eq!((weapon.crit_chance, weapon.range), (Some(5.0), Some(11.0)));
+    assert!((weapon.total_dps - dps).abs() < 1e-9);
     assert_eq!(item.armour, None);
 }
 
@@ -108,8 +116,8 @@ fn a_tagged_mod_is_not_local() {
         "50% increased Physical Damage",
         vec![("50% increased Physical Damage", global)],
     );
-    let physical = item.weapon.unwrap().damage[0].unwrap();
-    assert_eq!((physical.min, physical.max), (7.0, 12.0));
+    let physical = item.weapon.unwrap().damage[0];
+    assert_eq!((physical.min, physical.max), (Some(7.0), Some(12.0)));
 }
 
 #[test]
@@ -120,8 +128,15 @@ fn armour_scales_its_defences_and_floors_its_block_chance() {
         vec![("50% increased Armour", inc("Armour", 50.0))],
     );
     let armour = item.armour.unwrap();
-    assert_eq!((armour.armour_base, armour.armour), (100.0, 180.0));
-    assert_eq!((armour.evasion, armour.block_chance), (0.0, None));
+    assert_eq!(
+        (armour.armour_base, armour.armour),
+        (Some(100.0), Some(180.0))
+    );
+    assert_eq!((armour.evasion, armour.block_chance), (Some(0.0), None));
+    assert_eq!(
+        armour.ward_per_level.map(f64::to_bits),
+        Some(0.0_f64.to_bits())
+    );
     let shield = parse(
         "Tower Shield",
         "11% increased Block chance",
@@ -130,32 +145,79 @@ fn armour_scales_its_defences_and_floors_its_block_chance() {
     assert_eq!(shield.armour.unwrap().block_chance, Some(27.0));
 }
 
-#[test]
-fn a_weapon_data_mod_without_a_value_takes_a_damage_type_away() {
+/// A `{key, value}` mod named `name`; no value when `value` is `None`.
+fn data_mod(name: &str, key: &str, value: Option<f64>) -> Modifier {
     let mut table = LuaTable::new();
     table
-        .insert(
-            TableKey::Str("key".into()),
-            ModValue::Str("PhysicalMin".into()),
-        )
+        .insert(TableKey::Str("key".into()), ModValue::Str(key.into()))
         .unwrap();
-    let mut no_physical = modifier("WeaponData", ModKind::List, 0.0, ModFlags::empty());
-    no_physical.value = ModValue::Table(table);
+    if let Some(value) = value {
+        table
+            .insert(TableKey::Str("value".into()), ModValue::Number(value))
+            .unwrap();
+    }
+    let mut data = modifier(name, ModKind::List, 0.0, ModFlags::empty());
+    data.value = ModValue::Table(table);
+    data
+}
+
+#[test]
+fn a_weapon_data_mod_without_a_value_clears_only_its_key() {
     let item = parse(
         "Wooden Club",
-        "Adds 2 to 4 Fire Damage\nHas no Physical Damage",
+        "No Physical Minimum",
+        vec![(
+            "No Physical Minimum",
+            data_mod("WeaponData", "PhysicalMin", None),
+        )],
+    );
+    let weapon = item.weapon.unwrap();
+    let physical = weapon.damage[0];
+    assert_eq!((physical.min, physical.max), (None, Some(12.0)));
+    let dps = physical.dps.unwrap();
+    assert!((weapon.total_dps - dps).abs() < 1e-12 && dps > 0.0);
+    assert!(weapon.extra.is_empty());
+}
+
+#[test]
+fn data_mods_override_typed_stats_and_keep_other_keys() {
+    let item = parse(
+        "Wooden Club",
+        "Crits Always\nDual Wields",
         vec![
             (
-                "Adds 2 to 4 Fire Damage",
-                modifier("FireMin", ModKind::Base, 2.0, ModFlags::empty()),
+                "Crits Always",
+                data_mod("WeaponData", "CritChance", Some(100.0)),
             ),
-            ("Has no Physical Damage", no_physical),
+            (
+                "Dual Wields",
+                data_mod("WeaponData", "countsAsDualWielding", Some(1.0)),
+            ),
         ],
     );
     let weapon = item.weapon.unwrap();
-    assert_eq!(weapon.damage[0], None);
-    assert!(weapon.extra.is_empty());
-    assert!((weapon.total_dps - 0.0).abs() < 1e-12);
+    assert_eq!(weapon.crit_chance, Some(100.0));
+    let kept: Vec<&str> = weapon.extra.keys().map(|k| &**k).collect();
+    assert_eq!(kept, ["countsAsDualWielding"]);
+    let shield = parse(
+        "Tower Shield",
+        "No Block",
+        vec![("No Block", data_mod("ArmourData", "BlockChance", Some(0.0)))],
+    );
+    let armour = shield.armour.unwrap();
+    assert_eq!(armour.block_chance, Some(0.0));
+    assert!(armour.extra.is_empty());
+}
+
+#[test]
+fn a_weapon_without_damage_sums_to_positive_zero() {
+    let item = parse(
+        "Wooden Club",
+        "No Physical",
+        vec![("No Physical", data_mod("WeaponData", "PhysicalDPS", None))],
+    );
+    let weapon = item.weapon.unwrap();
+    assert_eq!(weapon.total_dps.to_bits(), 0.0_f64.to_bits());
 }
 
 #[test]
@@ -165,7 +227,7 @@ fn a_defence_rounds_as_pob_multiplies_it() {
         "125% increased Energy Shield",
         vec![("125% increased Energy Shield", inc("EnergyShield", 125.0))],
     );
-    assert_eq!(item.armour.unwrap().energy_shield, 41.0);
+    assert_eq!(item.armour.unwrap().energy_shield, Some(41.0));
 }
 
 fn table(fields: &[(&str, ModValue)]) -> LuaTable {
@@ -219,8 +281,8 @@ fn slot_tags_keep_a_mod_to_its_slot() {
             ),
         ],
     );
-    let physical = item.weapon.unwrap().damage[0].unwrap();
-    assert_eq!((physical.min, physical.max), (11.0, 18.0));
+    let physical = item.weapon.unwrap().damage[0];
+    assert_eq!((physical.min, physical.max), (Some(11.0), Some(18.0)));
     let hat = parse(
         "Iron Hat",
         "a\nb\nc",
@@ -230,7 +292,7 @@ fn slot_tags_keep_a_mod_to_its_slot() {
             ("c", in_slot(inc("Armour", 50.0), "InSlot", None)),
         ],
     );
-    assert_eq!(hat.armour.unwrap().armour, 180.0);
+    assert_eq!(hat.armour.unwrap().armour, Some(180.0));
 }
 
 #[test]
@@ -266,7 +328,10 @@ fn data_mods_set_keys_and_a_reloading_weapon_reloads_faster() {
         weapon.extra,
         BTreeMap::from([("Foo".into(), three.clone())])
     );
-    assert_eq!(weapon.reload, Some((25.0, 0.64)));
+    assert_eq!(
+        (weapon.reload_speed_inc, weapon.reload_time),
+        (Some(25.0), Some(0.64))
+    );
     let set = |key: &str, value: ModValue| {
         list(
             "ArmourData",
@@ -285,10 +350,50 @@ fn data_mods_set_keys_and_a_reloading_weapon_reloads_faster() {
     )
     .armour
     .unwrap();
-    assert_eq!((armour.armour, armour.evasion), (77.0, 5.0));
-    let extra = [
-        ("Ward".into(), ModValue::Str("x".into())),
-        ("Spirit".into(), three),
+    let defences = (armour.armour, armour.evasion, armour.ward);
+    assert_eq!(defences, (Some(77.0), Some(5.0), Some(0.0)));
+    assert_eq!(armour.extra, BTreeMap::from([("Spirit".into(), three)]));
+}
+
+type Stat<T> = fn(&T) -> Option<f64>;
+
+#[test]
+fn a_data_mod_sets_the_stat_its_pob_key_names() {
+    let set = |base: &str, name: &str, key: &str| {
+        parse(base, "x", vec![("x", data_mod(name, key, Some(7.0)))])
+    };
+    let weapon = |key: &str| set("Wooden Club", "WeaponData", key).weapon.unwrap();
+    #[rustfmt::skip]
+    let stats: [(&str, Stat<WeaponData>); 10] = [
+        ("AttackSpeedInc", |w| w.attack_speed_inc), ("AttackRate", |w| w.attack_rate),
+        ("rangeBonus", |w| w.range_bonus), ("range", |w| w.range),
+        ("ReloadSpeedInc", |w| w.reload_speed_inc), ("ReloadTime", |w| w.reload_time),
+        ("ElementalDPS", |w| w.elemental_dps), ("PhysicalMin", |w| w.damage[0].min),
+        ("PhysicalMax", |w| w.damage[0].max), ("PhysicalDPS", |w| w.damage[0].dps),
     ];
-    assert_eq!(armour.extra, BTreeMap::from(extra));
+    for (key, stat) in stats {
+        let data = weapon(key);
+        assert_eq!((stat(&data), data.extra.len()), (Some(7.0), 0), "{key}");
+    }
+    let plain = parse("Wooden Club", "", Vec::new()).weapon.unwrap();
+    assert_eq!(weapon("TotalDPS"), plain);
+    let kept = weapon("PhysicalSpeed").extra;
+    assert_eq!(
+        kept,
+        BTreeMap::from([("PhysicalSpeed".into(), ModValue::Number(7.0))])
+    );
+    #[rustfmt::skip]
+    let defences: [(&str, Stat<ArmourData>); 11] = [
+        ("ArmourBase", |a| a.armour_base), ("Armour", |a| a.armour),
+        ("EvasionBase", |a| a.evasion_base), ("Evasion", |a| a.evasion),
+        ("EnergyShieldBase", |a| a.energy_shield_base), ("EnergyShield", |a| a.energy_shield),
+        ("WardBase", |a| a.ward_base), ("Ward", |a| a.ward),
+        ("EvasionPerLevel", |a| a.evasion_per_level),
+        ("EnergyShieldPerLevel", |a| a.energy_shield_per_level),
+        ("WardPerLevel", |a| a.ward_per_level),
+    ];
+    for (key, stat) in defences {
+        let data = set("Iron Hat", "ArmourData", key).armour.unwrap();
+        assert_eq!((stat(&data), data.extra.len()), (Some(7.0), 0), "{key}");
+    }
 }
