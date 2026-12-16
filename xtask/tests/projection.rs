@@ -250,7 +250,7 @@ fn declared_entry(id: &str, entry: &toml::Value, skills: &[toml::Value]) -> Skil
         dps: f64::NAN,
         count,
         trigger: optional_text(entry, "trigger"),
-        skill_part: None,
+        skill_part: optional_text(entry, "skill_part"),
         source: optional_text(entry, "source"),
     }
 }

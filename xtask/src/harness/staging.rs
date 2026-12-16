@@ -15,7 +15,7 @@ use tc_core::canon;
 use super::container::with_staged;
 use super::scripts::Arg;
 use super::{INPUT_ROOT, META_ROOT, owner_is_dead, unique_name};
-use crate::crosscheck::inventory::Inventory;
+use crate::crosscheck::inventory::{Inventory, TraceState};
 use crate::fixture::{self, Fixture};
 use crate::pob::PobLock;
 use crate::schema::{Schema, toml_to_json};
@@ -109,9 +109,15 @@ pub(crate) fn read_fixture(root: &Path, input_root: &Path, rel: &Path) -> Result
 
 impl StagedInput {
     /// Stages the meta file `name` (`<id>.toml` in `tests/crosscheck/meta/`) as
-    /// [`meta_json`] gives it, at `/in/meta/<id>.json`.
-    pub(crate) fn stage_meta(&self, root: &Path, name: &str, schema: &str) -> Result<()> {
-        let json = meta_json(root, name, schema)?;
+    /// [`meta_json`] gives it for a run whose trace captures `state`, at `/in/meta/<id>.json`.
+    pub(crate) fn stage_meta(
+        &self,
+        root: &Path,
+        name: &str,
+        schema: &str,
+        state: TraceState,
+    ) -> Result<()> {
+        let json = meta_json(root, name, schema, state)?;
         let path = Path::new("meta").join(name).with_extension("json");
         write_staged(self.path(), &path, &mut json.as_bytes()).map(drop)
     }
@@ -136,15 +142,25 @@ impl StagedInput {
     }
 }
 
+/// The schema of the capture points, whose state a run may not capture (crosscheck §7.1).
+const CAPTURE_POINTS: &str = "capture-points.v1";
+
 /// The meta file `name` (`<id>.toml` in `tests/crosscheck/meta/`) as compact JSON with its
 /// members in key order, after checking that its `schema` field is `schema` and that it satisfies
-/// that schema. These are the bytes a script receives, so their sha256 identifies its input.
-pub(crate) fn meta_json(root: &Path, name: &str, schema: &str) -> Result<String> {
+/// that schema. Capture points staged for a run whose trace captures output only list `output`
+/// alone, so that run's trace stays `trace.v1`. These are the bytes a script receives, so their
+/// sha256 identifies its input.
+pub(crate) fn meta_json(
+    root: &Path,
+    name: &str,
+    schema: &str,
+    state: TraceState,
+) -> Result<String> {
     let mut text = String::new();
     open_input(&root.join(META_ROOT), Path::new(name))?
         .read_to_string(&mut text)
         .with_context(|| format!("reading {name}"))?;
-    let doc = toml::from_str::<toml::Table>(&text)
+    let mut doc = toml::from_str::<toml::Table>(&text)
         .map_err(anyhow::Error::from)
         .and_then(|table| toml_to_json(toml::Value::Table(table)))
         .with_context(|| format!("parsing {name}"))?;
@@ -156,6 +172,14 @@ pub(crate) fn meta_json(root: &Path, name: &str, schema: &str) -> Result<String>
     Schema::load(root, schema)?
         .validate(&doc)
         .with_context(|| format!("validating {name}"))?;
+    if schema == CAPTURE_POINTS && state == TraceState::OutputOnly {
+        let points = doc
+            .get_mut("point")
+            .and_then(serde_json::Value::as_array_mut);
+        for point in points.into_iter().flatten() {
+            point["state"] = serde_json::json!(["output"]);
+        }
+    }
     Ok(doc.to_string())
 }
 
@@ -372,22 +396,40 @@ mod tests {
     #[test]
     fn stage_meta_stages_the_committed_capture_points_as_json() {
         let repo = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
-        let cache = TempDir::new().unwrap();
-        let staged = StagedInput::create(cache.path()).unwrap();
-        staged
-            .stage_meta(&repo, "capture_points.toml", "capture-points.v1")
-            .unwrap();
         let text = fs::read_to_string(repo.join(META_ROOT).join("capture_points.toml")).unwrap();
         let table: toml::Table = toml::from_str(&text).unwrap();
-        let json = fs::read_to_string(staged.path().join("meta/capture_points.json")).unwrap();
-        assert_eq!(
-            serde_json::from_str::<serde_json::Value>(&json).unwrap(),
-            toml_to_json(toml::Value::Table(table)).unwrap()
+        let listed = toml_to_json(toml::Value::Table(table)).unwrap();
+        let staged_as = |state| {
+            let cache = TempDir::new().unwrap();
+            let staged = StagedInput::create(cache.path()).unwrap();
+            staged
+                .stage_meta(&repo, "capture_points.toml", "capture-points.v1", state)
+                .unwrap();
+            let json = fs::read_to_string(staged.path().join("meta/capture_points.json")).unwrap();
+            serde_json::from_str::<serde_json::Value>(&json).unwrap()
+        };
+        assert_eq!(staged_as(TraceState::Listed), listed);
+        let output_only = staged_as(TraceState::OutputOnly);
+        let points = output_only["point"].as_array().unwrap();
+        assert_eq!(points.len(), listed["point"].as_array().unwrap().len());
+        for (point, full) in points.iter().zip(listed["point"].as_array().unwrap()) {
+            assert_eq!(point["state"], serde_json::json!(["output"]), "{point}");
+            let mut full = full.clone();
+            full["state"] = serde_json::json!(["output"]);
+            assert_eq!(*point, full);
+        }
+        assert!(
+            listed["point"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|point| point["state"].as_array().unwrap().len() > 1),
+            "the committed points have no injection point"
         );
     }
 
-    #[test]
-    fn stage_meta_refuses_capture_points_without_a_point() {
+    /// Stages `points` as capture points under the committed schema.
+    fn stage_capture_points(points: &str) -> Result<()> {
         let repo = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
         let root = TempDir::new().unwrap();
         let schema = root.path().join("tests/crosscheck/schema");
@@ -400,12 +442,32 @@ mod tests {
         )
         .unwrap();
         let staged = StagedInput::create(root.path()).unwrap();
+        let doc = format!("schema = \"capture-points.v1\"\n{points}\n");
+        fs::write(root.path().join(META_ROOT).join("c.toml"), doc).unwrap();
+        staged.stage_meta(
+            root.path(),
+            "c.toml",
+            "capture-points.v1",
+            TraceState::Listed,
+        )
+    }
+
+    #[test]
+    fn stage_meta_refuses_capture_points_without_a_point() {
         for text in ["", "point = []"] {
-            let doc = format!("schema = \"capture-points.v1\"\n{text}\n");
-            fs::write(root.path().join(META_ROOT).join("c.toml"), doc).unwrap();
-            let staging = staged.stage_meta(root.path(), "c.toml", "capture-points.v1");
-            assert!(staging.is_err(), "{text:?}");
+            assert!(stage_capture_points(text).is_err(), "{text:?}");
         }
+    }
+
+    #[test]
+    fn stage_meta_takes_line_points_at_entry_with_a_hand_local() {
+        let line = format!(
+            "[[point]]\nid = \"offence.pass\"\nkind = \"line\"\nfile = \"Modules/CalcOffence.lua\"\n\
+             line = 2847\nfingerprint = \"{}\"\nlocals = [\"pass\"]\nstate = [\"output\"]",
+            "0".repeat(64)
+        );
+        stage_capture_points(&format!("{line}\nwhen = \"entry\"\nhand = \"pass\"")).unwrap();
+        assert!(stage_capture_points(&format!("{line}\nwhen = \"exit\"")).is_err());
     }
 
     #[test]
@@ -419,7 +481,7 @@ mod tests {
         let staged = StagedInput::create(root.path()).unwrap();
         let stage = |text: &str| {
             fs::write(root.path().join(META_ROOT).join("m.toml"), text).unwrap();
-            staged.stage_meta(root.path(), "m.toml", "demo.v1")
+            staged.stage_meta(root.path(), "m.toml", "demo.v1", TraceState::Listed)
         };
         assert!(stage("schema = \"demo.v1\"\nn = 1\n").is_ok());
         for bad in [
@@ -433,7 +495,7 @@ mod tests {
         }
         assert!(
             staged
-                .stage_meta(root.path(), "missing.toml", "demo.v1")
+                .stage_meta(root.path(), "missing.toml", "demo.v1", TraceState::Listed)
                 .is_err()
         );
         fs::write(
@@ -443,7 +505,7 @@ mod tests {
         .unwrap();
         assert!(
             staged
-                .stage_meta(root.path(), "m.toml", "missing.v1")
+                .stage_meta(root.path(), "m.toml", "missing.v1", TraceState::Listed)
                 .is_err()
         );
     }
