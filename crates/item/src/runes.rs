@@ -114,6 +114,16 @@ impl AugmentTypes {
 }
 
 impl AugmentTypes {
+    /// How many types the item's soul cores also count as.
+    pub(crate) fn soul_core_count(&self) -> usize {
+        self.soul_cores.len()
+    }
+
+    /// The types the item's soul cores also count as, in name order.
+    pub(crate) fn soul_core_types(&self) -> impl Iterator<Item = &str> {
+        self.soul_cores.iter().map(String::as_str)
+    }
+
     /// Whether a rune's slot of `slot_type` and augment `kind` applies to the item.
     fn takes(&self, slot_type: &str, kind: &str) -> bool {
         self.broad == Some(slot_type)
@@ -177,14 +187,25 @@ pub(crate) fn rune_lines(
     sockets: usize,
     types: &AugmentTypes,
 ) -> Result<Vec<RuneLine>, UnevenValues> {
+    let order: Vec<&str> = types.soul_cores.iter().map(String::as_str).collect();
+    gather(catalog, runes, sockets, types, &order)
+}
+
+/// [`rune_lines`] with the soul core types gathered in `soul_core_order`.
+fn gather(
+    catalog: &RuneCatalog<'_>,
+    runes: &[Box<str>],
+    sockets: usize,
+    types: &AugmentTypes,
+    soul_core_order: &[&str],
+) -> Result<Vec<RuneLine>, UnevenValues> {
     let mut lines: Vec<RuneLine> = Vec::new();
     for name in runes.iter().take(sockets) {
         let Some(rune) = catalog.by_name.get(&**name) else {
             continue;
         };
         let slot = |key: &str| rune.slots.get(key);
-        let soul_cores = types
-            .soul_cores
+        let soul_cores = soul_core_order
             .iter()
             .filter_map(|kind| slot(kind))
             .filter(|slot| &*slot.kind == "SoulCore");
@@ -209,6 +230,62 @@ pub(crate) fn rune_lines(
         }
     }
     Ok(lines)
+}
+
+/// The most soul core types whose orders [`soul_core_order_shows`] tries, 24 orders; past it,
+/// the order is taken to show.
+const MAX_ORDERED_TYPES: usize = 4;
+
+/// Whether the order PoB gathers soul core types in, its hash order, can change the lines of
+/// [`rune_lines`]: whether some order of the types a socketed soul core has lines for gives
+/// other lines than this crate's order.
+pub(crate) fn soul_core_order_shows(
+    catalog: &RuneCatalog<'_>,
+    runes: &[Box<str>],
+    sockets: usize,
+    types: &AugmentTypes,
+) -> bool {
+    let shared = runes
+        .iter()
+        .take(sockets)
+        .filter_map(|name| catalog.by_name.get(&**name))
+        .any(|rune| {
+            let own = types.soul_cores.iter().filter(|kind| {
+                rune.slots
+                    .get(kind.as_str())
+                    .is_some_and(|slot| &*slot.kind == "SoulCore")
+            });
+            own.count() > 1
+        });
+    if !shared {
+        return false;
+    }
+    let mut order: Vec<&str> = types.soul_cores.iter().map(String::as_str).collect();
+    if order.len() > MAX_ORDERED_TYPES {
+        return true;
+    }
+    let ours = rune_lines(catalog, runes, sockets, types);
+    permutations(&mut order, &mut |order| {
+        gather(catalog, runes, sockets, types, order) != ours
+    })
+}
+
+/// Whether `test` holds for some order of `items`, by Heap's algorithm.
+fn permutations(items: &mut [&str], test: &mut impl FnMut(&[&str]) -> bool) -> bool {
+    fn heap(k: usize, items: &mut [&str], test: &mut impl FnMut(&[&str]) -> bool) -> bool {
+        if k <= 1 {
+            return test(items);
+        }
+        for i in 0..k {
+            if heap(k - 1, items, test) {
+                return true;
+            }
+            let swap = if k.is_multiple_of(2) { i } else { 0 };
+            items.swap(swap, k - 1);
+        }
+        false
+    }
+    heap(items.len(), items, test)
 }
 
 /// Adds `line` to `lines`: into the line of the same kind, bondedness and order by adding

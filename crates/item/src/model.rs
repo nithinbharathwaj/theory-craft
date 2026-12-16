@@ -196,6 +196,10 @@ pub struct ModLine {
     /// PoB's `augmentType` of a rune line: the kind of augment that grants it, such as `Rune`
     /// or `SoulCore`, when known.
     pub augment: Option<Box<str>>,
+    /// PoB's effect modifier of a rune line: how much the item raises the effect of the line's
+    /// augments, such as 0.5 for 50% increased, when it does. Its mods count once more at this
+    /// scale, and it shows at 1 plus this.
+    pub rune_effect: Option<f64>,
 }
 
 /// How far an affix's rolls sit between their minimum (0) and maximum (1).
@@ -226,6 +230,13 @@ pub enum ItemDiagnostic {
         line: Box<str>,
         /// The names of the tied runes, in the order taken.
         runes: Vec<Box<str>>,
+    },
+    /// A socketed soul core has lines for several of the types the item's soul cores also count
+    /// as, and the order its lines are gathered in changes the rune lines. PoB gathers the types
+    /// in hash order; this crate in name order.
+    SoulCoreOrder {
+        /// The types, in the order taken.
+        types: Vec<Box<str>>,
     },
 }
 

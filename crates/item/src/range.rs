@@ -17,16 +17,19 @@ use tc_core::canon::{CanonKey, CanonValue};
 use tc_core::model::{ModKind, ModValue, Modifier};
 use tc_core::{ModSource, ParseResult};
 use tc_data::ModScalability;
+use tc_moddb::Precision;
 
 use crate::ItemError;
 use crate::modline::number_len;
 
 /// PoB's `data.highPrecisionMods` and `data.defaultHighPrecision`: the decimal digits a mod
 /// line keeps when its rolls are not whole.
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, Default)]
 pub struct HighPrecision {
     digits: BTreeMap<String, Vec<(ModKind, f64)>>,
     default_digits: f64,
+    /// The same digits, as `ScaleAddMod` rounds scaled mods with them.
+    scaling: Precision,
 }
 
 impl HighPrecision {
@@ -64,7 +67,13 @@ impl HighPrecision {
         Self {
             digits,
             default_digits,
+            scaling: Precision::from_table(table).unwrap_or_default(),
         }
+    }
+
+    /// The digits `ScaleAddMod` rounds scaled mods with.
+    pub(crate) fn scaling(&self) -> &Precision {
+        &self.scaling
     }
 
     fn of(&self, modifier: &Modifier) -> Option<f64> {
@@ -902,19 +911,16 @@ mod tests {
 
     #[test]
     fn high_precision_from_table_leaves_out_entries_of_another_shape() {
-        assert_eq!(
-            HighPrecision::from_table(&CanonValue::Number(1.0)),
-            HighPrecision::default()
-        );
+        let empty = HighPrecision::from_table(&CanonValue::Number(1.0));
+        assert!(empty.digits.is_empty());
+        assert_eq!(empty.default_digits.to_bits(), 0.0_f64.to_bits());
         let table = tc_core::canon::decode(
             br#"{"defaultHighPrecision":"x","highPrecisionMods":{"Aaa":3,"Bar":{"NOPE":2,"BASE":"x","INC":1}}}"#,
         )
         .unwrap();
-        let want = HighPrecision {
-            digits: BTreeMap::from([("Bar".to_owned(), vec![(ModKind::Inc, 1.0)])]),
-            default_digits: 0.0,
-        };
-        assert_eq!(HighPrecision::from_table(&table), want);
+        let got = HighPrecision::from_table(&table);
+        let want = BTreeMap::from([("Bar".to_owned(), vec![(ModKind::Inc, 1.0)])]);
+        assert_eq!((got.digits, got.default_digits), (want, 0.0));
     }
 
     #[test]

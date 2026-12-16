@@ -11,7 +11,7 @@ use tc_core::model::{
     TableKey, Tag, TagKind,
 };
 use tc_core::{ModSource, ParseResult, RequestBudget};
-use tc_data::{ItemBase, ModScalability};
+use tc_data::{ItemBase, ModScalability, Rune};
 use tc_item::{
     AffixCatalog, ArmourData, BaseCatalog, HighPrecision, Item, ItemData, Limits, StatOrder,
     WeaponDamage, WeaponData,
@@ -24,6 +24,10 @@ const BASES: &str = r#"[
 {"id":"Bow1","name":"Light Crossbow","req":{},"type":"Crossbow","quality":20,"weapon":{"AttackRateBase":1.6,"CritChanceBase":5,"PhysicalMax":10,"PhysicalMin":6,"Range":120,"ReloadTimeBase":0.8}},
 {"id":"Shield1","name":"Tower Shield","req":{},"type":"Shield","quality":20,"armour":{"Armour":50,"BlockChance":25}}
 ]"#;
+
+const RUNES: &str = r##"[
+{"name":"Plate Rune","slots":{"helmet":{"#1":"20% increased Armour","bonded":{"#1":"40% increased Armour"},"type":"Rune"}}}
+]"##;
 
 /// Answers each line of a table with one mod.
 struct Table(BTreeMap<&'static str, Modifier>);
@@ -60,6 +64,7 @@ fn inc(name: &str, value: f64) -> Modifier {
 
 fn parse(base: &str, lines: &str, answers: Vec<(&'static str, Modifier)>) -> Item {
     let bases: Vec<ItemBase> = serde_json::from_str(BASES).unwrap();
+    let runes: Vec<Rune> = serde_json::from_str(RUNES).unwrap();
     let rules = ModScalability::default();
     let data = ItemData {
         bases: BaseCatalog::new(&bases),
@@ -67,7 +72,7 @@ fn parse(base: &str, lines: &str, answers: Vec<(&'static str, Modifier)>) -> Ite
         precision: HighPrecision::default(),
         stat_order: StatOrder::default(),
         affixes: AffixCatalog::default(),
-        runes: tc_item::RuneCatalog::default(),
+        runes: tc_item::RuneCatalog::new(&runes),
     };
     let source = Table(answers.into_iter().collect());
     let text = format!("Rarity: Rare\nName\n{base}\nQuality: 20\nImplicits: 0\n{lines}");
@@ -231,6 +236,50 @@ fn a_defence_rounds_as_pob_multiplies_it() {
         vec![("125% increased Energy Shield", inc("EnergyShield", 125.0))],
     );
     assert_eq!(item.armour.unwrap().energy_shield, Some(41.0));
+}
+
+fn armour_answers(effect: &'static str, name: &str) -> Vec<(&'static str, Modifier)> {
+    vec![
+        ("20% increased Armour", inc("Armour", 20.0)),
+        ("40% increased Armour", inc("Armour", 40.0)),
+        (effect, inc(name, 50.0)),
+    ]
+}
+
+#[test]
+fn rune_lines_count_again_at_the_rune_effect_but_bonded_ones_do_not() {
+    let effect = "50% increased effect of Socketed Runes";
+    let item = parse(
+        "Iron Hat\nSockets: S\nRune: Plate Rune",
+        effect,
+        armour_answers(effect, "SocketedRuneEffect"),
+    );
+    let effects: Vec<(&str, Option<f64>)> = item
+        .lines
+        .iter()
+        .map(|line| (&*line.text, line.rune_effect))
+        .collect();
+    assert_eq!(
+        effects,
+        [
+            ("20% increased Armour", Some(0.5)),
+            ("Bonded: 40% increased Armour", Some(0.5)),
+            (effect, None),
+        ]
+    );
+    assert_eq!(item.armour.unwrap().armour, Some(156.0));
+}
+
+#[test]
+fn a_disabled_rune_line_counts_only_at_the_rune_effect() {
+    let effect = "50% increased effect of Socketed Augment Items";
+    let item = parse(
+        "Iron Hat\nSockets: S",
+        &format!("{{rune}}{{disabled}}20% increased Armour\n{effect}"),
+        armour_answers(effect, "SocketedAugmentItemEffect"),
+    );
+    assert!(item.runes.is_empty());
+    assert_eq!(item.armour.unwrap().armour, Some(132.0));
 }
 
 fn table(fields: &[(&str, ModValue)]) -> LuaTable {

@@ -30,6 +30,8 @@ const RUNES: &str = r##"[
 {"name":"Iron Rune","slots":{"armour":{"#1":"+9 to Dexterity","bonded":{"#1":"+20 to maximum Life","statOrder":[5]},"statOrder":[30],"type":"Rune"},"helmet":{"#1":"+1.5% to Fire Resistance","statOrder":[10],"type":"Rune"}}},
 {"name":"Core of Sight","slots":{"armour":{"#1":"+5 to Intelligence","statOrder":[40],"type":"SoulCore"},"helmet":{"#1":"+7% to Cold Resistance","statOrder":[12],"type":"SoulCore"}}},
 {"name":"Probe Rune","slots":{"tower shield":{"#1":"tower shield line","type":"Rune"},"buckler":{"#1":"buckler line","type":"Rune"},"targe":{"#1":"targe line","type":"Rune"},"crest shield":{"#1":"crest shield line","type":"Rune"},"quarterstaff":{"#1":"quarterstaff line","type":"Rune"},"caster":{"#1":"caster line","type":"Rune"}}},
+{"name":"Core of Twins","slots":{"helmet":{"#1":"+7% to Cold Resistance","statOrder":[12],"type":"SoulCore"},"gloves":{"#1":"Cold Resistance +5%","statOrder":[12],"type":"SoulCore"}}},
+{"name":"Core of Order","slots":{"helmet":{"#1":"+7% to Cold Resistance","statOrder":[12],"type":"SoulCore"},"gloves":{"#1":"+5 to Strength","statOrder":[20],"type":"SoulCore"}}},
 {"name":"Left Rune","slots":{"helmet":{"#1":"+5 to Strength","statOrder":[20],"type":"Rune"}}},
 {"name":"Right Rune","slots":{"helmet":{"#1":"+5 to Strength","statOrder":[20],"type":"Rune"}}},
 {"name":"Odd Rune","slots":{"armour":{"#1":"+9 to Dexterity and 3 to x","statOrder":[30],"type":"Rune"}}}
@@ -279,5 +281,30 @@ fn runes_of_equal_values_take_the_first_by_name_and_report_the_tie() {
             line: "+5 to Strength".into(),
             runes: vec!["Left Rune".into(), "Right Rune".into()],
         }]
+    );
+}
+
+#[test]
+fn a_soul_core_of_several_also_types_reports_when_their_order_shows() {
+    let text = |core: &str| {
+        format!(
+            "Rarity: Normal\nPlate Vest\nSockets: S\nRune: {core}\nImplicits: 0\n\
+             This item gains bonuses from Socketed Soul Cores as though it was also a Helmet\n\
+             This item gains bonuses from Socketed Soul Cores as though it was also Gloves"
+        )
+    };
+    let item = parse(&text("Core of Twins")).unwrap();
+    assert_eq!(texts(&item)[0], "Cold Resistance +12%");
+    assert_eq!(
+        item.diagnostics,
+        [ItemDiagnostic::SoulCoreOrder {
+            types: vec!["gloves".into(), "helmet".into()],
+        }]
+    );
+    assert!(
+        parse(&text("Core of Order"))
+            .unwrap()
+            .diagnostics
+            .is_empty()
     );
 }

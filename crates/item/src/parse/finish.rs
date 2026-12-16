@@ -12,8 +12,8 @@ use super::Reader;
 use super::grammar::without_braces;
 use crate::ItemError;
 use crate::catalog::without_parenthesis;
-use crate::local::local_data;
-use crate::model::{Affix, Item, ItemDiagnostic, LineFlag, Rarity, Section};
+use crate::local::{augment_effects, local_data};
+use crate::model::{Affix, Item, ItemDiagnostic, LineFlag, ModLine, Rarity, Section};
 use crate::order::sort_explicit;
 
 impl<'c> Reader<'_, 'c> {
@@ -96,7 +96,9 @@ impl<'c> Reader<'_, 'c> {
         }
         self.apply_magnitudes(&mut lines, crafted, budget)?;
         self.parse_at_ranges(&mut lines, budget)?;
-        let (weapon, armour) = local_data(base, &name, quality.unwrap_or(0.0), &lines);
+        set_rune_effects(&mut lines);
+        let precision = self.rolls.precision.scaling();
+        let (weapon, armour) = local_data(base, &name, quality.unwrap_or(0.0), &lines, precision)?;
         Ok(Item {
             rarity: self.rarity,
             name: name.into(),
@@ -246,6 +248,19 @@ impl<'c> Reader<'_, 'c> {
                 }
             }
         }
+    }
+}
+
+/// Sets each rune line's effect modifier from the effects the item's mods give augments
+/// (`ApplySocketedRuneDisplayScalars`).
+fn set_rune_effects(lines: &mut [ModLine]) {
+    let effects = augment_effects(lines);
+    for line in lines
+        .iter_mut()
+        .filter(|line| line.flags.contains(&LineFlag::Rune))
+    {
+        let effect = effects.of(line.augment.as_deref());
+        line.rune_effect = (effect != 0.0).then_some(effect);
     }
 }
 

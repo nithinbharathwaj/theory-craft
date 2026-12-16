@@ -12,7 +12,7 @@ use tc_data::ItemBase;
 
 use super::Reader;
 use crate::ItemError;
-use crate::model::{LineFlag, LineSelection, ModLine, Section};
+use crate::model::{ItemDiagnostic, LineFlag, LineSelection, ModLine, Section};
 use crate::runes::{self, AugmentTypes, RuneLine};
 
 impl Reader<'_, '_> {
@@ -62,6 +62,17 @@ impl Reader<'_, '_> {
     ) -> Result<(), ItemError> {
         let sockets = usize::try_from(self.sockets).unwrap_or(usize::MAX);
         budget.charge_iter(Counter::Iterations, self.runes.len())?;
+        if types.soul_core_count() > 1 {
+            budget.charge_iter(Counter::Iterations, self.runes.len().saturating_mul(24))?;
+            let shows =
+                runes::soul_core_order_shows(self.rune_catalog, &self.runes, sockets, types);
+            let diagnostic = ItemDiagnostic::SoulCoreOrder {
+                types: types.soul_core_types().map(Box::from).collect(),
+            };
+            if shows && !self.diagnostics.contains(&diagnostic) {
+                self.diagnostics.push(diagnostic);
+            }
+        }
         let lines = runes::rune_lines(self.rune_catalog, &self.runes, sockets, types)
             .map_err(|_| ItemError::UnevenRuneValues)?;
         self.lines_read.retain(|line| !is_rune(line));
@@ -105,6 +116,7 @@ impl Reader<'_, '_> {
             value_scalar: 1.0,
             order: Some(line.order),
             augment: Some(line.kind),
+            rune_effect: None,
         })
     }
 }
