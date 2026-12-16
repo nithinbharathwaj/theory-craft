@@ -1,0 +1,176 @@
+//! `tc_item::parse` looking an advanced copy's affix headers up among the base's affixes: the
+//! line after a header joins the prefixes or suffixes at its rolls, an affix the base cannot
+//! roll keeps its lines as custom, and a crafted affix's id resolves on the base.
+
+// Tests may unwrap (docs/standards/rust.md); clippy does not see helpers as tests.
+#![allow(clippy::unwrap_used)]
+
+use tc_core::model::{KeywordFlags, ModFlags, ModKind, ModName, ModValue, Modifier};
+use tc_core::{ModSource, ParseResult, RequestBudget};
+use tc_data::{ItemBase, ItemMod, ModScalability};
+use tc_item::{
+    Affix, AffixCatalog, AffixRange, BaseCatalog, HighPrecision, Item, ItemData, Limits, LineFlag,
+    StatOrder,
+};
+
+const BASES: &str = r#"[
+{"id":"Gloves1","name":"Suede Bracers","req":{},"type":"Gloves","tags":{"gloves":true,"default":true}}
+]"#;
+
+const MODS: &str = r##"[
+{"id":"Dexterity2","mod":{"#1":"+(13-16) to Dexterity","affix":"of the Lynx","type":"Suffix","statOrder":[30],"weightKey":["default"],"weightVal":[1]},"set":"Item"},
+{"id":"AddedCold","mod":{"#1":"Adds (7-8) to (12-14) Cold damage to Attacks","affix":"Frigid","type":"Prefix","statOrder":[20],"weightKey":["gloves","default"],"weightVal":[1,0]},"set":"Item"},
+{"id":"LocalAddedCold","mod":{"#1":"Adds (11-15) to (17-24) Cold Damage","affix":"Frigid","type":"Prefix","statOrder":[21],"weightKey":["bow","default"],"weightVal":[1,0]},"set":"Item"},
+{"id":"Life1","mod":{"#1":"+(10-19) to maximum Life","affix":"Hale","type":"Prefix","statOrder":[10],"weightKey":["default"],"weightVal":[1]},"set":"Item"},
+{"id":"Life2","mod":{"#1":"+(20-29) to maximum Life","affix":"Hale","type":"Prefix","statOrder":[10],"weightKey":["default"],"weightVal":[1]},"set":"Item"},
+{"id":"Conquest","mod":{"#1":"+(8-10) to Strength","affix":"of the Conquest","type":"Suffix","statOrder":[5],"weightKey":["default"],"weightVal":[0]},"set":"Item"}
+]"##;
+
+/// Answers every line with one mod.
+struct Any;
+
+impl ModSource for Any {
+    fn parse(&self, _: &str, _: &mut RequestBudget) -> Result<Option<ParseResult>, tc_core::Error> {
+        let life = Modifier {
+            name: ModName::from_pob("Life"),
+            kind: ModKind::Base,
+            value: ModValue::Number(1.0),
+            flags: ModFlags::empty(),
+            keyword_flags: KeywordFlags::empty(),
+            source: None,
+            tags: Box::default(),
+        };
+        Ok(Some(ParseResult {
+            mods: Some(vec![life]),
+            extra: None,
+        }))
+    }
+}
+
+fn parse(head: &str, lines: &str) -> Item {
+    let bases: Vec<ItemBase> = serde_json::from_str(BASES).unwrap();
+    let mods: Vec<ItemMod> = serde_json::from_str(MODS).unwrap();
+    let rules = ModScalability::default();
+    let data = ItemData {
+        bases: BaseCatalog::new(&bases),
+        scalability: &rules,
+        precision: HighPrecision::default(),
+        stat_order: StatOrder::default(),
+        affixes: AffixCatalog::new(&mods),
+    };
+    let text = format!("Rarity: Rare\nName\nSuede Bracers\n{head}Implicits: 0\n{lines}");
+    let budget = &mut RequestBudget::default();
+    tc_item::parse(&text, &data, &Any, &Limits::default(), budget).unwrap()
+}
+
+fn affix(id: &str, range: AffixRange, fractured: bool) -> Affix {
+    Affix {
+        mod_id: id.into(),
+        range: Some(range),
+        fractured,
+    }
+}
+
+fn empty() -> Affix {
+    Affix {
+        mod_id: "None".into(),
+        range: None,
+        fractured: false,
+    }
+}
+
+#[test]
+fn a_header_s_affix_takes_the_next_line_at_its_rolls() {
+    let item = parse(
+        "",
+        "{ Prefix Modifier \"Hale\" (Tier: 2) - Life }\n+12(10-19) to maximum Life\n\
+         { Fractured Suffix Modifier \"of the Lynx\" (Tier: 3) - Attribute }\n\
+         +16(13-16) to Dexterity",
+    );
+    assert_eq!(
+        item.prefixes,
+        [
+            affix("Life1", AffixRange::All(0.222), false),
+            empty(),
+            empty()
+        ]
+    );
+    assert_eq!(
+        item.suffixes,
+        [
+            affix("Dexterity2", AffixRange::All(1.0), true),
+            empty(),
+            empty()
+        ]
+    );
+    let texts: Vec<&str> = item.lines.iter().map(|l| &*l.text).collect();
+    assert_eq!(texts, ["+16 to Dexterity", "+12 to maximum Life"]);
+    assert_eq!(item.lines[1].range, Some(0.5));
+    assert!(item.lines[1].flags.contains(&LineFlag::Prefix));
+}
+
+#[test]
+fn a_header_naming_several_affixes_takes_the_one_whose_line_matches() {
+    let item = parse(
+        "",
+        "{ Prefix Modifier \"Hale\" }\n+25(20-29) to maximum Life\n\
+         { Prefix Modifier \"Frigid\" }\nAdds 8(7-8) to 13(12-14) Cold damage to Attacks",
+    );
+    let ids: Vec<&str> = item.prefixes.iter().map(|a| &*a.mod_id).collect();
+    assert_eq!(ids, ["Life2", "AddedCold", "None"]);
+    assert_eq!(
+        item.prefixes[1].range,
+        Some(AffixRange::PerRoll(vec![1.0, 0.5]))
+    );
+}
+
+#[test]
+fn only_the_first_line_after_a_header_resolves_its_affix() {
+    let item = parse(
+        "",
+        "{ Prefix Modifier \"Hale\" }\n+12(10-19) to maximum Life\n+46(42-47) to maximum Mana",
+    );
+    let texts: Vec<&str> = item.lines.iter().map(|l| &*l.text).collect();
+    assert_eq!(texts, ["+12 to maximum Life", "+(42-47) to maximum Mana"]);
+    assert_eq!(item.lines[1].range, Some(0.8));
+}
+
+#[test]
+fn an_affix_the_base_does_not_spawn_is_used_when_none_does() {
+    let item = parse(
+        "",
+        "{ Suffix Modifier \"of the Conquest\" }\n+9(8-10) to Strength",
+    );
+    assert_eq!(
+        item.suffixes[0],
+        affix("Conquest", AffixRange::All(0.5), false)
+    );
+}
+
+#[test]
+fn an_unknown_affix_keeps_its_lines_as_custom_until_the_next_header() {
+    let item = parse(
+        "",
+        "{ Suffix Modifier \"of Nowhere\" }\n10(8-10)% chance\nWarlord Item\n{ Prefix Modifier }\n+5 to Life",
+    );
+    let custom: Vec<bool> = item
+        .lines
+        .iter()
+        .map(|l| l.flags.contains(&LineFlag::Custom))
+        .collect();
+    assert_eq!(custom, [false, true, true]);
+    assert_eq!(&*item.lines[1].text, "(8-10)% chance");
+    assert!(item.suffixes.iter().all(|a| &*a.mod_id == "None"));
+}
+
+#[test]
+fn a_crafted_affix_id_resolves_by_affix_name_or_becomes_none() {
+    let item = parse(
+        "Crafted: true\nPrefix: {range:0.3}Hale\nPrefix: Missing\nSuffix: Dexterity2\n",
+        "",
+    );
+    let ids: Vec<&str> = item.prefixes.iter().map(|a| &*a.mod_id).collect();
+    assert_eq!(ids, ["Life1", "None", "None"]);
+    assert_eq!(item.prefixes[0].range, Some(AffixRange::All(0.3)));
+    assert_eq!(&*item.suffixes[0].mod_id, "Dexterity2");
+}

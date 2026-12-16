@@ -363,6 +363,7 @@ mod tests {
             mods: Vec::new(),
             extra: None,
             value_scalar: 1.0,
+            order: None,
         };
         assert!(both.matches(&line));
         line.flags.clear();

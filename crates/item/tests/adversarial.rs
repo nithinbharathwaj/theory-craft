@@ -7,7 +7,9 @@
 use tc_core::RequestBudget;
 use tc_core::budget::Counter;
 use tc_data::{ItemBase, ModScalability};
-use tc_item::{BaseCatalog, HighPrecision, Item, ItemData, ItemError, Limits, StatOrder};
+use tc_item::{
+    AffixCatalog, BaseCatalog, HighPrecision, Item, ItemData, ItemError, Limits, StatOrder,
+};
 
 const BASES: &str = r#"[
 {"id":"Hat1","name":"Iron Hat","req":{},"type":"Helmet","armour":{}},
@@ -38,6 +40,7 @@ fn item_data<'a>(bases: &'a [ItemBase], rules: &'a ModScalability) -> ItemData<'
         scalability: rules,
         precision: HighPrecision::default(),
         stat_order: StatOrder::default(),
+        affixes: AffixCatalog::default(),
     }
 }
 

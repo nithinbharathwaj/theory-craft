@@ -13,8 +13,8 @@ use tc_core::model::{
 use tc_core::{ModSource, ParseResult, RequestBudget};
 use tc_data::{ItemBase, ModScalability};
 use tc_item::{
-    ArmourData, BaseCatalog, HighPrecision, Item, ItemData, Limits, StatOrder, WeaponDamage,
-    WeaponData,
+    AffixCatalog, ArmourData, BaseCatalog, HighPrecision, Item, ItemData, Limits, StatOrder,
+    WeaponDamage, WeaponData,
 };
 
 const BASES: &str = r#"[
@@ -65,6 +65,7 @@ fn parse(base: &str, lines: &str, answers: Vec<(&'static str, Modifier)>) -> Ite
         scalability: &rules,
         precision: HighPrecision::default(),
         stat_order: StatOrder::default(),
+        affixes: AffixCatalog::default(),
     };
     let source = Table(answers.into_iter().collect());
     let text = format!("Rarity: Rare\nName\n{base}\nQuality: 20\nImplicits: 0\n{lines}");

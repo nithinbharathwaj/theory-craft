@@ -190,6 +190,9 @@ pub struct ModLine {
     pub extra: Option<Box<str>>,
     /// What scales the line's values, such as a catalyst's quality: 1 when nothing does.
     pub value_scalar: f64,
+    /// The stat order an advanced copy's explicit lines sort by: the first stat order of the
+    /// affix an affix header resolved the line to, if any.
+    pub order: Option<f64>,
 }
 
 /// How far an affix's rolls sit between their minimum (0) and maximum (1).

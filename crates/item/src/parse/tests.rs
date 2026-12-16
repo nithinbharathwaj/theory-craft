@@ -10,12 +10,12 @@ use super::grammar::{
 };
 use super::select::allows;
 use super::{Mode, Reader, SpecOutcome, Stage};
-use crate::ItemError;
 use crate::catalog::BaseCatalog;
 use crate::model::{
     Affix, AffixRange, Catalyst, IdSet, Item, LineFlag, LineSelection, ModLine, Rarity, Section,
 };
 use crate::range::Rolls;
+use crate::{AffixCatalog, HighPrecision, ItemData, ItemError, StatOrder};
 
 #[test]
 fn rarity_word_reads_the_leading_word_after_the_label() {
@@ -140,7 +140,14 @@ fn rolls() -> Rolls<'static> {
 }
 
 fn reader<'k, 'c>(catalog: &'k BaseCatalog<'c>) -> Reader<'k, 'c> {
-    Reader::new(catalog, Box::leak(Box::default()), rolls(), &[])
+    let data = ItemData {
+        bases: catalog.clone(),
+        scalability: Box::leak(Box::default()),
+        precision: HighPrecision::default(),
+        stat_order: StatOrder::default(),
+        affixes: AffixCatalog::default(),
+    };
+    Reader::new(Box::leak(Box::new(data)), rolls(), &[])
 }
 
 fn finished(reader: Reader<'_, '_>) -> Result<Item, ItemError> {
@@ -322,6 +329,7 @@ fn line(section: Section, text: &str, selection: LineSelection) -> ModLine {
         tags: Vec::new(),
         selection,
         corrupted_range: None,
+        order: None,
         mods: Vec::new(),
         extra: None,
         value_scalar: 1.0,

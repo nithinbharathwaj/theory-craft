@@ -7,8 +7,8 @@ use tc_core::RequestBudget;
 use tc_core::budget::{BudgetLimits, Counter};
 use tc_data::{ItemBase, ModScalability};
 use tc_item::{
-    AffixRange, BaseCatalog, Catalyst, HighPrecision, Item, ItemData, ItemError, Limits, LineFlag,
-    Rarity, Section, StatOrder,
+    AffixCatalog, AffixRange, BaseCatalog, Catalyst, HighPrecision, Item, ItemData, ItemError,
+    Limits, LineFlag, Rarity, Section, StatOrder,
 };
 
 const BASES: &str = r#"[
@@ -52,6 +52,7 @@ fn item_data<'a>(bases: &'a [ItemBase], rules: &'a ModScalability) -> ItemData<'
         scalability: rules,
         precision: HighPrecision::default(),
         stat_order: StatOrder::default(),
+        affixes: AffixCatalog::default(),
     }
 }
 
@@ -287,6 +288,12 @@ fn flags(item: &Item, at: usize) -> Vec<LineFlag> {
     item.lines[at].flags.iter().copied().collect()
 }
 
+/// The flags of the line reading `text`.
+fn flags_of(item: &Item, text: &str) -> Vec<LineFlag> {
+    let at = item.lines.iter().position(|line| &*line.text == text);
+    flags(item, at.unwrap())
+}
+
 #[test]
 fn an_advanced_copy_header_marks_the_lines_under_it_until_a_separator() {
     let item = parse(&raw(
@@ -296,12 +303,22 @@ fn an_advanced_copy_header_marks_the_lines_under_it_until_a_separator() {
     ))
     .unwrap();
     assert!(item.state.crafted);
-    assert_eq!(flags(&item, 0), [LineFlag::Prefix]);
+    let texts: Vec<&str> = item.lines.iter().map(|line| &*line.text).collect();
+    let (spell, mana) = (
+        "(30-37)% increased Spell Damage",
+        "+(42-47) to maximum Mana",
+    );
     assert_eq!(
-        item.lines[1].tags,
+        texts,
+        ["+15 to maximum life", spell, mana],
+        "custom lines sort last"
+    );
+    assert_eq!(flags_of(&item, spell), [LineFlag::Custom, LineFlag::Prefix]);
+    assert_eq!(
+        item.lines[2].tags,
         ["mana", "damage", "caster"].map(Box::from)
     );
-    assert!(item.lines[2].flags.is_empty() && item.lines[2].tags.is_empty());
+    assert!(item.lines[0].flags.is_empty() && item.lines[0].tags.is_empty());
 }
 
 #[test]
@@ -325,11 +342,14 @@ fn a_header_with_flag_words_marks_its_lines_with_those_flags() {
         "Arcane Raiment",
     ))
     .unwrap();
-    assert_eq!(
-        flags(&item, 0),
-        [LineFlag::Desecrated, LineFlag::Fractured, LineFlag::Suffix]
-    );
-    assert_eq!(flags(&item, 1), [LineFlag::Mutated]);
+    let lich = [
+        LineFlag::Custom,
+        LineFlag::Desecrated,
+        LineFlag::Fractured,
+        LineFlag::Suffix,
+    ];
+    assert_eq!(flags_of(&item, "+10 to Intelligence"), lich);
+    assert_eq!(flags_of(&item, "+5 to Strength"), [LineFlag::Mutated]);
     let state = item.state;
     assert!(state.fractured && state.desecrated && state.mutated);
 }

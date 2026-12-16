@@ -223,6 +223,21 @@ pub struct ItemMod {
     pub lines: Box<[Box<str>]>,
     /// PoB's `statOrder`: the display order of each line's stat.
     pub stat_order: Box<[f64]>,
+    /// The affix name, such as `Hale` or `of the Lynx`.
+    pub affix: Box<str>,
+    /// Whether the mod is a prefix or a suffix; `None` for mods of other kinds.
+    pub affix_type: Option<AffixType>,
+    /// PoB's `weightKey` and `weightVal`: each base tag the mod spawns weighted by, in order.
+    pub weights: Box<[(Box<str>, f64)]>,
+}
+
+/// Whether an item mod is a prefix or a suffix.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub enum AffixType {
+    /// A prefix.
+    Prefix,
+    /// A suffix.
+    Suffix,
 }
 
 /// An item mod record as the data holds it: the mod's lines are its `#1`, `#2`, … fields.
@@ -245,12 +260,30 @@ struct RawModBody {
 
 impl From<RawItemMod> for ItemMod {
     fn from(raw: RawItemMod) -> Self {
-        let line = |at: usize| match raw.body.fields.get(&format!("#{at}")) {
-            Some(serde_json::Value::String(line)) => Some(Box::from(line.as_str())),
+        let fields = &raw.body.fields;
+        let text = |key: &str| match fields.get(key) {
+            Some(serde_json::Value::String(text)) => Some(Box::from(text.as_str())),
+            _ => None,
+        };
+        let list = |key: &str| match fields.get(key) {
+            Some(serde_json::Value::Array(items)) => items.as_slice(),
+            _ => &[],
+        };
+        let weights = list("weightKey")
+            .iter()
+            .zip(list("weightVal"))
+            .filter_map(|(key, value)| Some((Box::from(key.as_str()?), value.as_f64()?)))
+            .collect();
+        let affix_type = match fields.get("type").and_then(serde_json::Value::as_str) {
+            Some("Prefix") => Some(AffixType::Prefix),
+            Some("Suffix") => Some(AffixType::Suffix),
             _ => None,
         };
         Self {
-            lines: (1..).map_while(line).collect(),
+            lines: (1..).map_while(|at| text(&format!("#{at}"))).collect(),
+            affix: text("affix").unwrap_or_default(),
+            affix_type,
+            weights,
             set: raw.set,
             id: raw.id,
             stat_order: raw.body.stat_order,
@@ -279,9 +312,23 @@ mod tests {
             (&*got.lines, &*got.stat_order),
             (&lines[..], &[10.0, 12.5][..])
         );
-        let bare = r#"{"id":"Y","mod":{"type":"Prefix"},"set":"Item"}"#;
+        let bare =
+            r#"{"id":"Y","mod":{"type":"Corrupted","weightKey":{"$t":"empty"}},"set":"Item"}"#;
         let got: ItemMod = serde_json::from_str(bare).unwrap();
-        assert!(got.lines.is_empty() && got.stat_order.is_empty());
+        assert!(got.lines.is_empty() && got.stat_order.is_empty() && got.weights.is_empty());
+        assert_eq!((&*got.affix, got.affix_type), ("", None));
+    }
+
+    #[test]
+    fn item_mod_reads_its_affix_and_spawn_weights() {
+        let text = r#"{"id":"Z","mod":{"affix":"Hale","type":"Suffix","weightKey":["ring","default"],"weightVal":[1,0]},"set":"Item"}"#;
+        let got: ItemMod = serde_json::from_str(text).unwrap();
+        assert_eq!(
+            (&*got.affix, got.affix_type),
+            ("Hale", Some(AffixType::Suffix))
+        );
+        let weights = [(Box::from("ring"), 1.0), ("default".into(), 0.0)];
+        assert_eq!(*got.weights, weights);
     }
 
     #[test]

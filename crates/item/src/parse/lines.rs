@@ -4,12 +4,14 @@ use std::collections::BTreeSet;
 
 use tc_core::budget::Counter;
 use tc_core::{ParseResult, RequestBudget};
+use tc_data::AffixType;
 
 use super::select::allows;
 use super::{Mode, Reader, Stage};
 use crate::ItemError;
+use crate::affixes;
 use crate::catalog::{without_parenthesis, without_suffix};
-use crate::model::{LineFlag, LineSelection, ModLine, Rarity, Section};
+use crate::model::{Affix, LineFlag, LineSelection, ModLine, Rarity, Section};
 use crate::modline::{self, Marked};
 use crate::range::Scalars;
 use crate::text;
@@ -56,8 +58,7 @@ impl<'k, 'c> Reader<'k, 'c> {
         }
         self.advanced_copy |= tagged_range.is_some();
         let text = without_unscalable(text, &mut flags);
-        let text = modline::drop_enum_ranges(&modline::drop_base_values(&text));
-        let (text, rolled) = modline::resolve_rolls(&text);
+        let (text, rolled, order) = self.read_rolls(&text, &flags, budget)?;
         let scalars = Scalars {
             value: self.catalyst_scalar(&flags, &tags),
             base: corrupted_range,
@@ -93,11 +94,63 @@ impl<'k, 'c> Reader<'k, 'c> {
             mods,
             extra,
             value_scalar: scalars.value,
+            order,
         });
         if has_mods {
             self.after_mod_line();
         }
         Ok(parsed.combined)
+    }
+
+    /// A mod line's text with its advanced copy rolls read: the line, the range they sit at
+    /// and, for the first line after an affix header, the stat order of its affix.
+    fn read_rolls(
+        &mut self,
+        text: &str,
+        flags: &BTreeSet<LineFlag>,
+        budget: &mut RequestBudget,
+    ) -> Result<(String, Option<f64>, Option<f64>), ItemError> {
+        let text = modline::drop_base_values(text);
+        Ok(match self.take_affix(&text, flags, budget)? {
+            Some((text, order)) => (text, None, order),
+            None => {
+                let (text, rolled) = modline::resolve_rolls(&modline::drop_enum_ranges(&text));
+                (text, rolled, None)
+            }
+        })
+    }
+
+    /// Resolves `text`, the first mod line after an affix header that named affixes, to one of
+    /// them: the affix joins the item's prefixes or suffixes, and the line is returned with its
+    /// rolls as their values and with the affix's stat order. `None` when no header is pending.
+    fn take_affix(
+        &mut self,
+        text: &str,
+        flags: &BTreeSet<LineFlag>,
+        budget: &mut RequestBudget,
+    ) -> Result<Option<(String, Option<f64>)>, ItemError> {
+        if self.pending.is_empty() {
+            return Ok(None);
+        }
+        let candidates = std::mem::take(&mut self.pending);
+        let lines: usize = candidates.iter().map(|c| c.item_mod.lines.len()).sum();
+        budget.charge_iter(
+            Counter::Iterations,
+            lines.saturating_add(1).saturating_mul(text.len()),
+        )?;
+        let Some(resolved) = affixes::resolve(text, &candidates) else {
+            return Ok(None);
+        };
+        let affix = Affix {
+            mod_id: resolved.candidate.item_mod.id.clone(),
+            range: Some(resolved.range),
+            fractured: flags.contains(&LineFlag::Fractured),
+        };
+        match resolved.candidate.kind {
+            AffixType::Prefix => self.prefixes.push(affix),
+            AffixType::Suffix => self.suffixes.push(affix),
+        }
+        Ok(Some((resolved.text, resolved.order)))
     }
 
     /// Keeps a mod line in its section.
