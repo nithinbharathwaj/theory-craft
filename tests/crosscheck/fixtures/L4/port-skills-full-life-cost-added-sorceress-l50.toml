@@ -1,0 +1,22 @@
+# Port: Ball Lightning's Mana cost converted to Life, with +4 to Total Mana Cost, which
+# all moves to Life.
+# Control: port-skills-partial-life-cost-added-sorceress-l50.
+schema = "fixture-l4.v1"
+id = "port-skills-full-life-cost-added-sorceress-l50"
+description = "Level 50 Sorceress with Ball Lightning, Mana cost as Life and +4 Mana cost"
+mechanics = ["offence.costs"]
+attribution = "Path of Building Community (PoE2), MIT licence: spec/System/TestSkills_spec.lua, \"converts positive flat Mana cost to full Life cost\", at 868135ae"
+items = []
+character = { class = "Sorceress", ascendancy = "", level = 50 }
+tree = { nodes = [] }
+
+[config]
+custom_mods = """
+Skill Mana Costs Converted to Life Costs
++4 to Total Mana Cost
+"""
+input = {}
+
+[[skills]]
+paste = "Ball Lightning 1/0  1"
+main = true

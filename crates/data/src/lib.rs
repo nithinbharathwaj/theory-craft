@@ -28,6 +28,7 @@ mod node;
 mod oracle;
 mod parser;
 mod read;
+mod scalability;
 mod skill;
 mod stat_map;
 
@@ -36,18 +37,22 @@ pub use config::{CONFIG_DEFAULTS_MOD_PATHS, ConfigDefaults, ConfigInput};
 pub use error::{Counted, Error, ManifestProblem, RecordProblem};
 pub use game_data::GameData;
 pub use geometry::{Edge, EdgeShape, NodePosition, OrbitArc, Point, TreeGeometry};
-pub use item::{BaseRequirements, ItemBase, ItemMod, RareTemplate, Rune, UniqueItem};
+pub use item::{
+    AffixType, ArmourBase, BaseRequirements, ItemBase, ItemMod, RareTemplate, Rune, RuneLines,
+    RuneSlot, UniqueItem, Usable, WeaponBase,
+};
 pub use manifest::{
     Counts, FileEntry, FileName, MAX_MANIFEST_BYTES, Manifest, ParserFiles, SCHEMA,
 };
 pub use node::{
     EffectId, NODE_MOD_PATHS, Node, NodeId, NodeKind, NodeOption, NodeOptions, VariantRequirement,
 };
-pub use oracle::{OracleModSource, UnsupportedLine};
+pub use oracle::{OracleModSource, OracleOrigin, UnsupportedLine};
 pub use parser::{
-    Captured, Conqueror, Entry, FlagType, Form, Fragment, HandlerRef, JewelFunc, Lookup, Misc,
-    NameEntry, ParserTables, PatternList, PatternTable, TagSpec, Unrepresentable, Upvalue,
+    Captured, Conqueror, Entry, Enums, FlagType, Form, Fragment, HandlerRef, JewelFunc, Lookup,
+    Misc, NameEntry, ParserTables, PatternList, PatternTable, TagSpec, Upvalue,
 };
+pub use scalability::{ModScalability, Scalability};
 pub use skill::{
     Colour, EmbeddedFunction, Gem, Interpolation, Levels, Skill, SkillLevel, StatSet, StatSetLevel,
     StatValue, SupportContext,
