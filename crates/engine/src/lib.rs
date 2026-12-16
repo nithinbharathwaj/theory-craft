@@ -12,6 +12,7 @@
 
 #![deny(clippy::indexing_slicing)]
 
+mod active_skill;
 mod calculation;
 mod capture;
 mod diagnostics;
@@ -27,6 +28,7 @@ mod stats;
 #[cfg(test)]
 mod test_data;
 
+pub use active_skill::{ActiveSkill, DisableReason, SkillFlags};
 pub use calculation::{Calculation, calculate, calculate_with};
 pub use capture::{Capture, instances_json};
 pub use diagnostics::{Diagnostic, DiagnosticKind, LineOrigin, LineProblem};

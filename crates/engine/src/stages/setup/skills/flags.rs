@@ -1,11 +1,4 @@
 //! An active skill's weapon flags, mod flags and keyword flags (design note 0013 §1).
-#![cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "the active skills stage reads them from the next change on"
-    )
-)]
 
 // Behaviour reference: src/Modules/CalcActiveSkill.lua checkAsThoughWeaponTypes and
 // getWeaponFlags (lines 307-357), calcs.buildActiveSkillModList (lines 592-668) @ 868135ae.
@@ -14,8 +7,8 @@
 use tc_core::model::{KeywordFlags, ModFlags, SkillTypeId};
 use tc_data::WeaponType;
 
-use super::construct::SkillFlags;
 use super::supports::{ATTACK, has_type};
+use crate::SkillFlags;
 
 /// The one-handed weapon types `countsAsAll1H` stands for.
 const ONE_HANDED: [&str; 6] = [

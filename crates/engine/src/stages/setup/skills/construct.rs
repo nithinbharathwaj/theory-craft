@@ -5,56 +5,17 @@
 // @ 868135ae. No skill is a summoned minion's yet (M5), so every support's `addFlags` applies;
 // `isSupporting` and `activeSkillLevel` are left to the skill mod list (M3-07).
 
-use std::collections::BTreeSet;
-
 use tc_core::model::SkillTypeId;
 use tc_data::{Skill, StatSet};
 
 use super::supports::{ATTACK, has_type, taken};
+use crate::SkillFlags;
 
 /// PoB's `SkillType.Damage` and `SkillType.Projectile`.
 const DAMAGE: f64 = 7.0;
 const PROJECTILE: f64 = 3.0;
 
-/// An active skill's flags, PoB's `skillFlags`: the names it holds as true.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct SkillFlags(BTreeSet<Box<str>>);
-
-impl SkillFlags {
-    /// Whether the flag `name` is set.
-    #[must_use]
-    pub fn contains(&self, name: &str) -> bool {
-        self.0.contains(name)
-    }
-
-    /// The flags set, ascending.
-    #[cfg_attr(
-        not(test),
-        expect(
-            dead_code,
-            reason = "the active skill record reads it from the next change on"
-        )
-    )]
-    pub fn iter(&self) -> impl Iterator<Item = &str> {
-        self.0.iter().map(|name| &**name)
-    }
-
-    /// Sets the flag `name`.
-    pub(in crate::stages::setup) fn set(&mut self, name: &str) {
-        if !self.0.contains(name) {
-            self.0.insert(name.into());
-        }
-    }
-}
-
 /// What `createActiveSkill` gives an active effect.
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "the active skills stage reads it from the next change on"
-    )
-)]
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(in crate::stages::setup) struct Created {
     /// The skill's types with those its supports add.
@@ -71,13 +32,6 @@ pub(in crate::stages::setup) struct Created {
 /// flags; `hit` is set for an attack, damage or projectile skill and `attack` for an attack that
 /// is not a `nonWeaponAttack`, by the skill's own types; each support the skill takes sets its
 /// `addFlags`.
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "the active skills stage calls it from the next change on"
-    )
-)]
 pub(in crate::stages::setup) fn create(
     active: &Skill,
     stat_set: Option<&StatSet>,
