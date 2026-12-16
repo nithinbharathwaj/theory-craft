@@ -4,7 +4,6 @@
 // Behaviour reference: Modules/ModParser.lua firstToUpper (line 13) and the modTagList functions
 // of that form @ 868135ae
 
-use tc_core::calc::pob_math::lua::{Scalar, tonumber};
 use tc_core::canon::CanonValue;
 use tc_core::model::Tag;
 use tc_data::{Fragment, ParserTables, TagSpec};
@@ -88,24 +87,12 @@ impl Field {
                 Arg::Text(text) => CanonValue::Str(utf8(text)?.into()),
             },
             Self::Times(source, factor) => {
-                let number = match source.arg(args) {
-                    Arg::Number(number) => Some(number),
-                    Arg::Text(text) => tonumber(Scalar::String(text)),
-                    Arg::Nil => None,
-                };
-                CanonValue::Number(number.ok_or(HandlerError::Lua)? * factor)
+                CanonValue::Number(arithmetic(source.arg(args))? * factor)
             }
-            Self::ToNumber(source) => {
-                let number = match source.arg(args) {
-                    Arg::Number(number) => Some(number),
-                    Arg::Text(text) => tonumber(Scalar::String(text)),
-                    Arg::Nil => None,
-                };
-                let Some(number) = number else {
-                    return Ok(None);
-                };
-                CanonValue::Number(number)
-            }
+            Self::ToNumber(source) => match source.arg(args).to_number() {
+                Some(number) => CanonValue::Number(number),
+                None => return Ok(None),
+            },
             Self::Upper(prefix, source, suffix) => {
                 let Arg::Text(text) = source.arg(args) else {
                     return Err(HandlerError::Lua);
@@ -146,12 +133,7 @@ impl Field {
 /// `x` as an operand of Lua's arithmetic: a string coerces to its number; `nil` or any other
 /// string raises.
 fn arithmetic(arg: Arg<'_>) -> Result<f64, HandlerError> {
-    match arg {
-        Arg::Number(number) => Some(number),
-        Arg::Text(text) => tonumber(Scalar::String(text)),
-        Arg::Nil => None,
-    }
-    .ok_or(HandlerError::Lua)
+    arg.to_number().ok_or(HandlerError::Lua)
 }
 
 /// A computed number; the model holds no infinity or NaN.

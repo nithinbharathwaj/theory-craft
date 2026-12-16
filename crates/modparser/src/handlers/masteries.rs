@@ -5,7 +5,6 @@
 // 2730, 2755, 2757, 2758, 2776, 2779, 2785, 2788, 2794, 2806, 2818) @ 868135ae
 
 use tc_core::ParseResult;
-use tc_core::calc::pob_math::lua::{Scalar, tonumber};
 use tc_core::model::ModFlags;
 
 use super::combinators::Field::{Bool, Str};
@@ -175,12 +174,8 @@ struct ChanceToDefend;
 
 impl SpecialHandler for ChanceToDefend {
     fn apply(&self, args: &Args<'_>, cx: &mut HandlerCx<'_>) -> Result<ParseResult, HandlerError> {
-        let multiplier = match args.cap(2) {
-            Arg::Number(number) => Some(number),
-            Arg::Text(text) => tonumber(Scalar::String(text)),
-            Arg::Nil => None,
-        };
-        let (Arg::Number(chance), Some(multiplier)) = (args.first(), multiplier) else {
+        let (Arg::Number(chance), Some(multiplier)) = (args.first(), args.cap(2).to_number())
+        else {
             return Err(HandlerError::Lua);
         };
         let bonus = multiplier - 100.0;
