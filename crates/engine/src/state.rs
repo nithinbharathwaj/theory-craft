@@ -125,13 +125,34 @@ impl State {
         actor: ActorRef,
         budget: &mut RequestBudget,
     ) -> Result<(), CalcError> {
+        self.add_layered_actor(actor, 0, budget).map(drop)
+    }
+
+    /// Adds `actor` whose empty ModDb has `parents` empty parent ModDbs, the nearest first.
+    /// Returns the ModDb and its parents, in that order.
+    pub(crate) fn add_layered_actor(
+        &mut self,
+        actor: ActorRef,
+        parents: usize,
+        budget: &mut RequestBudget,
+    ) -> Result<Vec<StoreId>, CalcError> {
         if self.entry(actor).is_ok() {
             return Err(CalcError::DuplicateActor { actor });
         }
-        request(self.world.reserve(1, 1, budget))?;
+        let stores = parents.saturating_add(1);
+        request(self.world.reserve(1, stores, budget))?;
         self.actors.reserve(1, budget)?;
         let id = request(self.world.add_actor(budget))?;
-        let mod_db = request(self.world.add_store(id, StoreClass::ModDb, budget))?;
+        let mut mod_db = request(self.world.add_store(id, StoreClass::ModDb, budget))?;
+        let mut chain = vec![mod_db];
+        for _ in 0..parents {
+            mod_db = request(
+                self.world
+                    .add_child_store(mod_db, StoreClass::ModDb, budget),
+            )?;
+            chain.push(mod_db);
+        }
+        chain.reverse();
         request(self.world.set_mod_db(id, mod_db))?;
         // Behaviour reference: Modules/CalcSetup.lua initEnv (env.player.itemList) @ 868135ae
         if actor == ActorRef::Player {
@@ -144,7 +165,8 @@ impl State {
             mod_db,
             stats,
         };
-        Ok(self.actors.push(entry, budget)?)
+        self.actors.push(entry, budget)?;
+        Ok(chain)
     }
 
     /// Points `from`'s `link` at `to`, replacing any earlier target. Tags and
@@ -193,6 +215,17 @@ impl State {
             self.world
                 .add_child_store(parent, StoreClass::ModList, budget),
         )?;
+        self.push_skill(actor, id, mod_list, budget)
+    }
+
+    /// Adds a skill used by `actor` whose mod list is the existing store `mod_list`.
+    pub(crate) fn push_skill(
+        &mut self,
+        actor: ActorRef,
+        id: SkillId,
+        mod_list: StoreId,
+        budget: &mut RequestBudget,
+    ) -> Result<SkillRef, CalcError> {
         let skill = SkillRef {
             index: self.skills.len(),
             id: id.clone(),
@@ -304,6 +337,18 @@ impl State {
     #[must_use]
     pub fn diagnostics(&self) -> &[Diagnostic] {
         self.diagnostics.as_slice()
+    }
+
+    /// The world's handle of `actor`.
+    #[cfg(feature = "testkit")]
+    pub(crate) fn actor_id(&self, actor: ActorRef) -> Result<ActorId, CalcError> {
+        Ok(self.entry(actor)?.id)
+    }
+
+    /// Every actor of the state, in the order they were added.
+    #[cfg(feature = "testkit")]
+    pub(crate) fn actors(&self) -> impl Iterator<Item = ActorRef> {
+        self.actors.iter().map(|entry| entry.actor)
     }
 
     pub(crate) fn world_mut(&mut self) -> &mut World {

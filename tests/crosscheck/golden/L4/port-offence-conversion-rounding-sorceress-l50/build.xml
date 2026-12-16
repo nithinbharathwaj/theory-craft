@@ -1,23 +1,23 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <PathOfBuilding2>
 	<Build ascendClassName="None" characterLevelAutoMode="false" className="Sorceress" level="50" mainSocketGroup="1" targetVersion="0_1" viewMode="TREE">
-		<PlayerStat stat="AverageHit" value="177.8875"/>
-		<PlayerStat stat="AverageBurstDamage" value="177.8875"/>
+		<PlayerStat stat="AverageHit" value="231.12"/>
+		<PlayerStat stat="AverageBurstDamage" value="231.12"/>
 		<PlayerStat stat="Speed" value="0.83333333333333"/>
 		<PlayerStat stat="PreEffectiveCritChance" value="7"/>
 		<PlayerStat stat="CritChance" value="7"/>
 		<PlayerStat stat="CritMultiplier" value="2"/>
 		<PlayerStat stat="HitChance" value="100"/>
-		<PlayerStat stat="TotalDPS" value="148.23958333333"/>
+		<PlayerStat stat="TotalDPS" value="192.6"/>
 		<PlayerStat stat="TotalDot" value="0"/>
-		<PlayerStat stat="WithBleedDPS" value="148.23958333333"/>
-		<PlayerStat stat="IgniteDPS" value="0.99462413461059"/>
-		<PlayerStat stat="WithIgniteDPS" value="149.23420746794"/>
-		<PlayerStat stat="WithPoisonDPS" value="148.23958333333"/>
-		<PlayerStat stat="TotalDotDPS" value="0.99462413461059"/>
+		<PlayerStat stat="WithBleedDPS" value="192.6"/>
+		<PlayerStat stat="IgniteDPS" value="1.2018505222334"/>
+		<PlayerStat stat="WithIgniteDPS" value="193.80185052223"/>
+		<PlayerStat stat="WithPoisonDPS" value="192.6"/>
+		<PlayerStat stat="TotalDotDPS" value="1.2018505222334"/>
 		<PlayerStat stat="CullingDPS" value="0"/>
 		<PlayerStat stat="ReservationDPS" value="0"/>
-		<PlayerStat stat="CombinedDPS" value="149.23420746794"/>
+		<PlayerStat stat="CombinedDPS" value="193.80185052223"/>
 		<PlayerStat stat="ManaCost" value="104"/>
 		<PlayerStat stat="ManaPercentCost" value="0"/>
 		<PlayerStat stat="ManaPerSecondCost" value="86.666666666667"/>
@@ -219,8 +219,18 @@
 	</Config>
 	<Import exportParty="false" useGeneratedItemText="true"/>
 	<Items activeItemSet="1" showStatDifferences="true" weaponSet="1">
+		<Item id="1">
+			Rarity: UNIQUE
+New Item
+Attuned Wand
+Quality: 0
+LevelReq: 0
+Implicits: 0
+Adds 100 to 100 Physical Damage to Spells
+			<ModRange id="1" range="0.5"/>
+		</Item>
 		<ItemSet id="1" title="Default" weaponSet="1">
-			<Slot itemId="0" itemPbURL="" name="Weapon 1"/>
+			<Slot itemId="1" itemPbURL="" name="Weapon 1"/>
 			<Slot itemId="0" itemPbURL="" name="Weapon 1 Swap"/>
 			<Slot itemId="0" itemPbURL="" name="Weapon 1 Set 3"/>
 			<Slot itemId="0" itemPbURL="" name="Weapon 2"/>

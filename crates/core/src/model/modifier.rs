@@ -9,7 +9,7 @@ use crate::Error;
 use crate::canon::{CanonKey, CanonValue, IntKey};
 use crate::error::ModProblem;
 use crate::model::flags::{decode_bits, encode_bits};
-use crate::model::heap::Heap;
+use crate::model::heap::{Heap, slice};
 use crate::model::{Fault, KeywordFlags, ModFlags, ModName, ModValue, Source, Tag, field};
 
 pub(crate) const NAME: &str = "name";
@@ -105,8 +105,102 @@ pub struct Modifier {
     pub keyword_flags: KeywordFlags,
     /// Where it comes from, if set.
     pub source: Option<Source>,
-    /// Its tags, in PoB's order.
+    /// Its visible tags: the contiguous run of tag slots from slot 1, the only tags an
+    /// `ipairs` walk in PoB reaches, and so the only ones evaluation reads.
     pub tags: Box<[Tag]>,
+    /// The tag slots past the first empty one, which PoB keeps but no `ipairs` walk reaches.
+    pub hidden_tags: HiddenTags,
+}
+
+/// The tag slots of a mod past its first empty slot: empty for every mod whose tags are numbered
+/// `1..n`.
+///
+/// PoB's `createMod` builds `{ name = …, select(tagStart, ...) }`, so a `nil` flags or keyword
+/// flags argument before the tags leaves slot 1 (or slots 1 and 2) empty (`ModParser.lua:3749`,
+/// `:5625`; `CalcActiveSkill.lua:928`). The slots after the gap stay in the table.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct HiddenTags(Option<Box<Box<[Option<Tag>]>>>);
+
+impl HiddenTags {
+    /// Boxed twice so an ungapped mod, nearly every one, pays one pointer.
+    fn new(slots: Vec<Option<Tag>>) -> Self {
+        Self((!slots.is_empty()).then(|| Box::new(slots.into_boxed_slice())))
+    }
+
+    fn slots(&self) -> &[Option<Tag>] {
+        self.0.as_deref().map_or(&[], |slots| slots)
+    }
+
+    fn into_vec(self) -> Vec<Option<Tag>> {
+        self.0.map_or_else(Vec::new, |slots| slots.into_vec())
+    }
+}
+
+impl Heap for HiddenTags {
+    fn heap(&self) -> usize {
+        self.0.as_ref().map_or(0, |slots| {
+            size_of::<Box<[Option<Tag>]>>().saturating_add(slice(slots))
+        })
+    }
+}
+
+/// The most empty tag slots a decoded mod may hold; PoB's producers leave at most two.
+const MAX_EMPTY_SLOTS: usize = 8;
+
+impl Modifier {
+    /// The visible tags: those PoB's `ipairs` walks reach, from slot 1 to the first empty slot.
+    #[must_use]
+    pub fn visible(&self) -> &[Tag] {
+        &self.tags
+    }
+
+    /// Whether a tag slot past the visible tags is set, behind an empty slot.
+    #[must_use]
+    pub fn is_gapped(&self) -> bool {
+        self.hidden_tags.0.is_some()
+    }
+
+    /// Every tag slot from slot 1 to the last set one, `None` for an empty slot.
+    pub fn slots(&self) -> impl Iterator<Item = Option<&Tag>> {
+        self.tags
+            .iter()
+            .map(Some)
+            .chain(self.hidden_tags.slots().iter().map(Option::as_ref))
+    }
+
+    /// Lua's `#mod`: the tag count, for a mod without a gap. `None` for a gapped mod, whose
+    /// length LuaJIT takes from the table's layout rather than its contents: `{ nil, A }` built
+    /// by `createMod` has length 0, and a copy of it length 2.
+    #[must_use]
+    pub fn lua_len(&self) -> Option<usize> {
+        (!self.is_gapped()).then_some(self.tags.len())
+    }
+
+    /// Sets tag slot 1 to `tag`, as PoB's `mod[1] = tag` does (`Item.lua:2718`); the slots
+    /// after it up to the next empty one become visible.
+    pub fn fill_first_slot(&mut self, tag: Tag) {
+        let mut slots: Vec<Option<Tag>> = std::mem::take(&mut self.tags)
+            .into_iter()
+            .map(Some)
+            .chain(std::mem::take(&mut self.hidden_tags).into_vec())
+            .collect();
+        match slots.first_mut() {
+            Some(first) => *first = Some(tag),
+            None => slots.push(Some(tag)),
+        }
+        self.set_slots(slots);
+    }
+
+    /// Stores `slots` as the visible tags and the hidden slots after them.
+    fn set_slots(&mut self, mut slots: Vec<Option<Tag>>) {
+        while slots.last().is_some_and(Option::is_none) {
+            slots.pop();
+        }
+        let visible = slots.iter().take_while(|slot| slot.is_some()).count();
+        let hidden = slots.split_off(visible);
+        self.tags = slots.into_iter().flatten().collect();
+        self.hidden_tags = HiddenTags::new(hidden);
+    }
 }
 
 impl Modifier {
@@ -150,8 +244,9 @@ impl From<&Modifier> for CanonValue {
         if let Some(source) = &modifier.source {
             table.insert(field(SOURCE), Self::Str(source.as_str().to_owned()));
         }
-        // A mod cannot hold 2^53 tags, so every index is a valid key.
-        let tags = (1..).zip(&modifier.tags).filter_map(|(index, tag)| {
+        // A mod cannot hold 2^53 tag slots, so every index is a valid key.
+        let tags = (1..).zip(modifier.slots()).filter_map(|(index, tag)| {
+            let tag = tag?;
             IntKey::try_from(index)
                 .ok()
                 .map(|key| (CanonKey::Int(key), tag.encode()))
@@ -169,13 +264,15 @@ pub(crate) struct Fields<V> {
     pub(crate) flags: Option<u64>,
     pub(crate) keyword_flags: Option<u64>,
     pub(crate) source: Option<Source>,
-    pub(crate) tags: Vec<Tag>,
+    /// Its tag slots from slot 1 to the last set one, `None` for an empty slot.
+    pub(crate) slots: Vec<Option<Tag>>,
+    empty_slots: usize,
 }
 
 impl Modifier {
     pub(crate) fn decode(value: &CanonValue) -> Result<Self, Fault> {
         let fields = Fields::read(value, ModValue::decode)?;
-        Ok(Self {
+        let mut modifier = Self {
             name: fields.name.ok_or_else(|| missing(NAME))?,
             kind: fields.kind.ok_or_else(|| missing(TYPE))?,
             value: fields.value.ok_or_else(|| missing(VALUE))?,
@@ -184,14 +281,17 @@ impl Modifier {
                 fields.keyword_flags.ok_or_else(|| missing(KEYWORD_FLAGS))?,
             ),
             source: fields.source,
-            tags: fields.tags.into_boxed_slice(),
-        })
+            tags: Box::default(),
+            hidden_tags: HiddenTags::default(),
+        };
+        modifier.set_slots(fields.slots);
+        Ok(modifier)
     }
 }
 
 impl<V> Fields<V> {
     /// Reads every key of the mod table `table`, its value with `decode_value`. Integer keys
-    /// come first, in order, so tags must be exactly `1..n`.
+    /// come first, in order, so each tag lands in its slot, any skipped slot left empty.
     pub(crate) fn read(
         table: &CanonValue,
         decode_value: impl Fn(&CanonValue) -> Result<V, Fault>,
@@ -206,12 +306,12 @@ impl<V> Fields<V> {
             flags: None,
             keyword_flags: None,
             source: None,
-            tags: Vec::new(),
+            slots: Vec::new(),
+            empty_slots: 0,
         };
-        let mut next_tag = 1;
         for (key, item) in entries {
             fields
-                .read_key(key, item, &mut next_tag, &decode_value)
+                .read_key(key, item, &decode_value)
                 .map_err(|fault| fault.within(key.clone()))?;
         }
         Ok(fields)
@@ -221,16 +321,10 @@ impl<V> Fields<V> {
         &mut self,
         key: &CanonKey,
         item: &CanonValue,
-        next_tag: &mut i64,
         decode_value: impl Fn(&CanonValue) -> Result<V, Fault>,
     ) -> Result<(), Fault> {
         let name = match key {
-            CanonKey::Int(index) if index.get() == *next_tag => {
-                self.tags.push(Tag::decode(item)?);
-                *next_tag += 1;
-                return Ok(());
-            }
-            CanonKey::Int(_) => return Err(Fault::new(ModProblem::GappedTags)),
+            CanonKey::Int(index) => return self.read_slot(index.get(), item),
             CanonKey::Str(name) => name.as_str(),
         };
         match name {
@@ -247,6 +341,42 @@ impl<V> Fields<V> {
         }
         Ok(())
     }
+}
+
+impl<V> Fields<V> {
+    /// Reads tag slot `index`, emptying the slots it skips.
+    fn read_slot(&mut self, index: i64, item: &CanonValue) -> Result<(), Fault> {
+        let gapped = || Fault::new(ModProblem::GappedTags);
+        let skipped = usize::try_from(index)
+            .ok()
+            .and_then(|slot| slot.checked_sub(self.slots.len())?.checked_sub(1))
+            .ok_or_else(gapped)?;
+        self.empty_slots = self.empty_slots.saturating_add(skipped);
+        if self.empty_slots > MAX_EMPTY_SLOTS {
+            return Err(gapped());
+        }
+        self.slots
+            .resize_with(self.slots.len().saturating_add(skipped), || None);
+        self.slots.push(Some(Tag::decode(item)?));
+        Ok(())
+    }
+}
+
+/// The tags of `slots` when they are numbered exactly `1..n`; a [`ModProblem::GappedTags`]
+/// fault at the first tag past an empty slot otherwise.
+pub(crate) fn contiguous(slots: Vec<Option<Tag>>) -> Result<Box<[Tag]>, Fault> {
+    let Some(gap) = slots.iter().position(Option::is_none) else {
+        return Ok(slots.into_iter().flatten().collect());
+    };
+    let gapped = Fault::new(ModProblem::GappedTags);
+    let after_gap = (1..)
+        .zip(&slots)
+        .skip(gap)
+        .find_map(|(index, slot)| slot.as_ref().and_then(|_| IntKey::try_from(index).ok()));
+    Err(match after_gap {
+        Some(key) => gapped.within(CanonKey::Int(key)),
+        None => gapped,
+    })
 }
 
 /// The fault for the absent mod field `name`.

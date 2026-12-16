@@ -1,0 +1,24 @@
+# The main pass for Quarterstaff Strike, the quarterstaff's default attack, then a skill pass
+# that caches the cost of Falling Thunder.
+schema = "instances.v1"
+fixture = "port-attacks-integrated-efficiency-crit-chance-mercenary-l50"
+keys = [
+  "defence.entry|player|MeleeQuarterstaffPlayer|-|main|1",
+  "defence.exit|player|MeleeQuarterstaffPlayer|-|main|1",
+  "buildDefenceEstimations.entry|player|MeleeQuarterstaffPlayer|-|main|1",
+  "buildDefenceEstimations.exit|player|MeleeQuarterstaffPlayer|-|main|1",
+  "triggers.entry|player|MeleeQuarterstaffPlayer|-|main|1",
+  "triggers.exit|player|MeleeQuarterstaffPlayer|-|main|1",
+  "offence.entry|player|MeleeQuarterstaffPlayer|-|main|1",
+  "offence.exit|player|MeleeQuarterstaffPlayer|-|main|1",
+  "perform.exit|player|MeleeQuarterstaffPlayer|-|main|1",
+  "perform.exit|enemy|MeleeQuarterstaffPlayer|-|main|1",
+  "defence.entry|player|FallingThunderPlayer|-|skill|1",
+  "defence.exit|player|FallingThunderPlayer|-|skill|1",
+  "triggers.entry|player|FallingThunderPlayer|-|skill|1",
+  "triggers.exit|player|FallingThunderPlayer|-|skill|1",
+  "offence.entry|player|FallingThunderPlayer|-|skill|1",
+  "offence.exit|player|FallingThunderPlayer|-|skill|1",
+  "perform.exit|player|FallingThunderPlayer|-|skill|1",
+  "perform.exit|enemy|FallingThunderPlayer|-|skill|1",
+]

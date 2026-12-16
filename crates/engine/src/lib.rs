@@ -27,6 +27,8 @@ mod state;
 mod stats;
 #[cfg(test)]
 mod test_data;
+#[cfg(feature = "testkit")]
+pub mod testkit;
 
 pub use active_skill::{ActiveSkill, DisableReason, SkillFlags};
 pub use calculation::{Calculation, calculate, calculate_with};
