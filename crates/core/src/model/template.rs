@@ -5,7 +5,7 @@
 
 use crate::Error;
 use crate::canon::{CanonKey, CanonValue};
-use crate::model::modifier::{FLAGS, Fields, KEYWORD_FLAGS, NAME, missing};
+use crate::model::modifier::{FLAGS, Fields, KEYWORD_FLAGS, NAME, contiguous, missing};
 use crate::model::value::MOD_KEY;
 use crate::model::{
     Fault, KeywordFlags, LuaTable, ModFlags, ModKind, ModName, ModValue, Source, Tag,
@@ -74,7 +74,7 @@ impl ModTemplate {
                 fields.keyword_flags.ok_or_else(|| missing(KEYWORD_FLAGS))?,
             ),
             source: fields.source,
-            tags: fields.tags.into_boxed_slice(),
+            tags: contiguous(fields.slots)?,
         })
     }
 }

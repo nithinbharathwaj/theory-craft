@@ -47,6 +47,11 @@ pub enum Error {
     /// `MergeMod` would have to compare two mods' tags, which needs PoB's `formatTag`.
     #[error("comparing tagged mods is not supported")]
     TaggedMod,
+    /// An operation needs Lua's length of a mod's tag slots, and the mod has an empty slot
+    /// before a set one: LuaJIT's length then depends on how PoB built the table, and indexing
+    /// the empty slot fails in PoB.
+    #[error("the length of a gapped tag list is not determined")]
+    GappedTags,
     /// A mod has a tag this crate does not evaluate.
     #[error("tag not evaluated: {problem}")]
     UnknownTag {

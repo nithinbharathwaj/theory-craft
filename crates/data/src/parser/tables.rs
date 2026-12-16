@@ -4,7 +4,6 @@ use std::collections::BTreeMap;
 
 use tc_core::canon::{CanonKey, CanonValue};
 use tc_core::model::Modifier;
-use tc_core::{Error as CoreError, ModProblem};
 
 use crate::error::{Counted, Error, RecordProblem};
 use crate::game_data::{in_record, records, single_record};
@@ -64,19 +63,6 @@ pub enum Entry<V> {
     Static(V),
     /// A function PoB calls with the pattern's captures.
     Function(HandlerRef),
-    /// A value the model cannot hold, for which the parser gives no answer.
-    Unrepresentable {
-        /// Why the model cannot hold it.
-        reason: Unrepresentable,
-    },
-}
-
-/// Why an entry's value is [`Entry::Unrepresentable`].
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[non_exhaustive]
-pub enum Unrepresentable {
-    /// A mod whose tags are not numbered `1..n`, as `mod(name, type, value, nil, tag)` builds.
-    GappedTags,
 }
 
 /// A function of the parser tables, as the functions file records it.
@@ -137,6 +123,9 @@ pub struct Conqueror {
 /// A table from name to name, such as `gemIdLookup`.
 pub type Lookup = BTreeMap<Box<str>, Box<str>>;
 
+/// PoB's `ModFlag`, `KeywordFlag` and `SkillType` globals: table name to constant name to value.
+pub type Enums = BTreeMap<Box<str>, BTreeMap<Box<str>, u64>>;
+
 /// Every pattern table of PoB's mod parser, and the module locals and `data` fields its
 /// functions read, typed (design note 0007 §3.2).
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -192,6 +181,12 @@ pub struct ParserTables {
     pub gem_for_base_name: Lookup,
     /// `data.nonDamagingAilmentTypeList`.
     pub non_damaging_ailment_types: Box<[Box<str>]>,
+    /// The parser's records of the functions file, by key: the functions of its tables, the
+    /// closures they capture (`<owner key>/upvalue:<name>`) and the helpers they share
+    /// (`local:<name>`). Every function upvalue of a record names another record here.
+    pub functions: BTreeMap<Box<str>, HandlerRef>,
+    /// PoB's `ModFlag`, `KeywordFlag` and `SkillType` globals, which the functions read.
+    pub enums: Enums,
 }
 
 /// Pushes `(pattern, value)` onto `table`, whose patterns must stay ascending.
@@ -251,6 +246,9 @@ impl ParserTables {
         tables
             .read_globals(&At::root(&globals))
             .map_err(in_record(FileName::ParserGlobals, 1))?;
+        let enums = single_record(manifest, FileName::Enums, &file)?;
+        tables.enums = read_enums(&At::root(&enums)).map_err(in_record(FileName::Enums, 1))?;
+        tables.functions = handlers;
         Ok(tables)
     }
 
@@ -354,8 +352,7 @@ impl ParserTables {
     }
 }
 
-/// A special entry: a function, a list of mods, or a list the model cannot hold because a mod
-/// in it has gapped tags; every other mod in that list must still decode.
+/// A special entry: a function or a list of mods.
 fn special(
     value: &At<'_>,
     handler: impl Fn(&At<'_>) -> Result<HandlerRef, Problem>,
@@ -363,36 +360,30 @@ fn special(
     if let CanonValue::Function { .. } = value.value() {
         return handler(value).map(Entry::Function);
     }
-    let (mut mods, mut gapped) = (Vec::new(), false);
-    for item in value.items()? {
-        match item.modifier() {
-            Ok(modifier) => mods.push(modifier),
-            Err(Problem {
-                problem:
-                    RecordProblem::Mod(CoreError::InvalidMod {
-                        problem: ModProblem::GappedTags,
-                        ..
-                    }),
-                ..
-            }) => gapped = true,
-            Err(problem) => return Err(problem),
-        }
-    }
-    Ok(if gapped {
-        Entry::Unrepresentable {
-            reason: Unrepresentable::GappedTags,
-        }
-    } else {
-        Entry::Static(mods.into_boxed_slice())
-    })
+    let mods: Result<Box<[Modifier]>, Problem> = value.items()?.iter().map(At::modifier).collect();
+    mods.map(Entry::Static)
 }
 
 /// A table of strings by string key.
 fn lookup(at: &At<'_>) -> Result<Lookup, Problem> {
+    named(at, At::text)
+}
+
+/// The `ModFlag`, `KeywordFlag` and `SkillType` tables, each of integer values by name.
+fn read_enums(at: &At<'_>) -> Result<Enums, Problem> {
+    only_fields(at, &["KeywordFlag", "ModFlag", "SkillType"])?;
+    named(at, |table| named(table, At::bits))
+}
+
+/// The string-keyed entries of the table at `at`, each value read by `read`.
+fn named<'a, T>(
+    at: &At<'a>,
+    read: impl Fn(&At<'a>) -> Result<T, Problem>,
+) -> Result<BTreeMap<Box<str>, T>, Problem> {
     at.entries()?
         .into_iter()
         .map(|(key, value)| match key {
-            CanonKey::Str(name) => Ok((name.as_str().into(), value.text()?)),
+            CanonKey::Str(name) => Ok((name.as_str().into(), read(&value)?)),
             CanonKey::Int(_) => value.fail(RecordProblem::UnexpectedField),
         })
         .collect()
@@ -538,16 +529,15 @@ mod tests {
             tables.specials.get("^a$"),
             Some(&Entry::Static(Box::default()))
         );
-        assert_eq!(
-            tables.specials.get("^tornado$"),
-            Some(&Entry::Unrepresentable {
-                reason: Unrepresentable::GappedTags
-            })
-        );
-        assert_eq!(
-            tables.specials.get("^twice gapped$"),
-            tables.specials.get("^tornado$")
-        );
+        let gapped = |pattern| match tables.specials.get(pattern) {
+            Some(Entry::Static(mods)) => mods
+                .iter()
+                .map(|modifier| modifier.slots().map(|slot| slot.is_some()).collect())
+                .collect::<Vec<Vec<bool>>>(),
+            other => panic!("{pattern}: {other:?}"),
+        };
+        assert_eq!(gapped("^tornado$"), [[false, true]]);
+        assert_eq!(gapped("^twice gapped$"), [[false, true], [false, true]]);
         assert_eq!(
             tables.specials.get("^x$"),
             Some(&Entry::Function(handler()))

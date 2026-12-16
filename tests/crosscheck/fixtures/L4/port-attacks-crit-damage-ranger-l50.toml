@@ -1,0 +1,29 @@
+# Port: a Heavy Bow without critical hit chance against an enemy without armour or
+# evasion, then +10% critical hit chance, so the bow attack's average hit weighs in crits.
+# Control: port-attacks-heavy-bow-crit-chance-ranger-l50.
+# As in the test, the build has no skill: PoB grants a bow no default attack, so the main skill
+# falls back to MeleeUnarmedPlayer (CalcSetup.lua:2564-2575), which attacks with the bow's
+# weapon data.
+schema = "fixture-l4.v1"
+id = "port-attacks-crit-damage-ranger-l50"
+description = "Level 50 Ranger with a no-crit Heavy Bow and +10% critical hit chance"
+mechanics = ["offence.crit"]
+attribution = "Path of Building Community (PoE2), MIT licence: spec/System/TestAttacks_spec.lua, \"correctly calculates critical hit damage\", at 868135ae"
+character = { class = "Ranger", ascendancy = "", level = 50 }
+tree = { nodes = [] }
+skills = []
+
+[config]
+custom_mods = """
++10% to critical hit chance
+"""
+input = {}
+
+[[items]]
+raw = """
+New Item
+Heavy Bow
+-100% increased critical hit chance
+nearby enemies have 100% less armour
+nearby enemies have 100% less evasion
+"""

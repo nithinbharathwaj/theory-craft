@@ -130,7 +130,7 @@ fn summary(generated: &DataDir) -> String {
 }
 
 /// The generated directories in `data`, by name.
-fn generated_dirs(data: &Path) -> Result<Vec<String>> {
+pub(crate) fn generated_dirs(data: &Path) -> Result<Vec<String>> {
     if !data.exists() {
         return Ok(Vec::new());
     }
