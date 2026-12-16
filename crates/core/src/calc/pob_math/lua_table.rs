@@ -649,18 +649,11 @@ mod tests {
 
         use super::*;
 
-        /// A fresh table holding `start`, after a `ResetNodes`-style run of nil stores over
-        /// `reset`, the start removed and `class_start` and `allocated` inserted, as PoB's
-        /// `ImportFromNodeList` does.
-        fn load(start: i32, reset: &[i32], class_start: i32, allocated: &[i32]) -> Vec<i32> {
-            let mut table = LuaTable::new();
-            table.insert(start).unwrap();
-            for &key in reset {
-                table.store_nil(key).unwrap();
-            }
-            table.store_nil(start).unwrap();
-            table.insert(class_start).unwrap();
-            for &key in allocated {
+        /// The merge order after `ImportFromNodeList` removes `Init`'s start from `table` and
+        /// inserts `class_start` and `allocated`.
+        fn load(mut table: LuaTable, class_start: i32, allocated: &[i32]) -> Vec<i32> {
+            table.store_nil(50459).unwrap();
+            for &key in std::iter::once(&class_start).chain(allocated) {
                 table.insert(key).unwrap();
             }
             table.copied().unwrap().keys().collect()
@@ -725,6 +718,19 @@ mod tests {
             }
         }
 
+        #[test]
+        fn insert_of_the_last_reset_key_reuses_its_dead_node() {
+            let (other, key) = (65476, 8961);
+            let mut reused = after_reset(&[other, key]);
+            let mut fresh = after_reset(&[key, other]);
+            for table in [&mut reused, &mut fresh] {
+                table.store_nil(50459).unwrap();
+                table.insert(key).unwrap();
+            }
+            assert_eq!(reused.find(key).unwrap(), Some(1));
+            assert_eq!(fresh.find(key).unwrap(), Some(0));
+        }
+
         proptest! {
             #[test]
             fn keys_are_the_live_set(ops in prop::collection::vec((-50_i32..70_000, any::<bool>()), 0..400)) {
@@ -745,7 +751,7 @@ mod tests {
             }
 
             #[test]
-            fn load_order_does_not_depend_on_the_reset_order(
+            fn load_order_depends_on_the_reset_order_only_through_reused_dead_keys(
                 reset in prop::collection::btree_set(1_i32..65_536, 200..1_500),
                 allocated in prop::collection::btree_set(1_i32..65_536, 1..120),
                 class_start in 1_i32..65_536,
@@ -757,9 +763,17 @@ mod tests {
                 let len = shuffled.len().max(1);
                 shuffled.rotate_left(rotation % len);
                 shuffled.reverse();
+                let (forwards, backwards) = (after_reset(&reset), after_reset(&shuffled));
+                let reuses_a_dead_key = |table: &LuaTable| {
+                    std::iter::once(&class_start)
+                        .chain(&allocated)
+                        .filter(|key| **key != 50459)
+                        .any(|key| table.has_slot(*key).unwrap())
+                };
+                prop_assume!(!reuses_a_dead_key(&forwards) && !reuses_a_dead_key(&backwards));
                 prop_assert_eq!(
-                    load(50459, &reset, class_start, &allocated),
-                    load(50459, &shuffled, class_start, &allocated)
+                    load(forwards, class_start, &allocated),
+                    load(backwards, class_start, &allocated)
                 );
             }
         }
