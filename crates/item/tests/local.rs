@@ -50,6 +50,7 @@ fn modifier(name: &str, kind: ModKind, value: f64, flags: ModFlags) -> Modifier 
         keyword_flags: KeywordFlags::empty(),
         source: None,
         tags: Box::default(),
+        hidden_tags: Default::default(),
     }
 }
 

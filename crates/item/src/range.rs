@@ -714,6 +714,7 @@ mod tests {
                     keyword_flags: KeywordFlags::empty(),
                     source: None,
                     tags: Box::default(),
+                    hidden_tags: Default::default(),
                 }]),
                 extra: None,
             }))

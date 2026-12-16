@@ -4,8 +4,8 @@
 use std::borrow::Cow;
 
 use tc_core::model::{
-    ActorLink, KeywordFlags, LuaTable, ModFlags, ModKind, ModName, ModValue, Modifier, OneOrList,
-    TableKey, Tag, TagKind,
+    ActorLink, HiddenTags, KeywordFlags, LuaTable, ModFlags, ModKind, ModName, ModValue, Modifier,
+    OneOrList, TableKey, Tag, TagKind,
 };
 use tc_core::{ParseResult, RequestBudget};
 use tc_data::{Fragment, Misc, ParserTables, TagSpec};
@@ -161,6 +161,7 @@ pub(crate) fn assemble(
             keyword_flags: merged.keyword_flags,
             source: None,
             tags: tags(&merged, index)?,
+            hidden_tags: HiddenTags::default(),
         };
         budget.reserve_bytes(mod_bytes(&modifier))?;
         mods.push(modifier);
@@ -257,6 +258,7 @@ fn wrapper(name: &str, table: LuaTable, tags: Vec<Tag>) -> Result<Modifier, Stop
         keyword_flags: KeywordFlags::empty(),
         source: None,
         tags: tags.into(),
+        hidden_tags: HiddenTags::default(),
     })
 }
 

@@ -10,7 +10,7 @@
 
 use tc_core::ParseResult;
 use tc_core::calc::pob_math::lua::{Scalar, tonumber};
-use tc_core::model::{KeywordFlags, ModFlags, ModKind, ModName, ModValue, Modifier};
+use tc_core::model::{HiddenTags, KeywordFlags, ModFlags, ModKind, ModName, ModValue, Modifier};
 
 use super::combinators::Field::{
     self, Arg as Param, Bool, Div, GemId, List, Num, SkillType, SkillTypeUpper, Str, Strs, Table,
@@ -939,6 +939,7 @@ fn reserved_less(args: &Args<'_>, cx: &mut HandlerCx<'_>) -> Result<ParseResult,
         keyword_flags: KeywordFlags::empty(),
         source: None,
         tags: Box::default(),
+        hidden_tags: HiddenTags::default(),
     };
     answer(reserved, cx)
 }

@@ -6,7 +6,8 @@
 
 use tc_core::canon::IntKey;
 use tc_core::model::{
-    KeywordFlags, LuaTable, ModFlags, ModKind, ModName, ModValue, Modifier, TableKey, Tag,
+    HiddenTags, KeywordFlags, LuaTable, ModFlags, ModKind, ModName, ModValue, Modifier, TableKey,
+    Tag,
 };
 
 use super::super::{HandlerCx, HandlerError};
@@ -53,6 +54,7 @@ pub(crate) fn list_mod(
         keyword_flags: KeywordFlags::empty(),
         source: None,
         tags,
+        hidden_tags: HiddenTags::default(),
     };
     cx.budget.reserve_bytes(mod_bytes(&modifier))?;
     Ok(modifier)

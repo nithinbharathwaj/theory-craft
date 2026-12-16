@@ -407,7 +407,7 @@ fn report_ranks_each_blocker_and_lists_the_answers_pob_does_not_allow() {
     let galvanic = "Grants Skill: Level 20 Galvanic Field";
     let radius = "With at least 40 Intelligence in Radius, Projectiles gain radius as they travel \
         farther, up to a maximum of +1.5 metres to radius";
-    let tornado = "Tornado Shot fires an additional secondary Projectile";
+    let engine = "10% increased Fire Damage against you if Corrupted";
     let records = [
         with_answer(json!({"line": line, "origin": ["tree"]}), &got),
         with_answer(
@@ -418,7 +418,7 @@ fn report_ranks_each_blocker_and_lists_the_answers_pob_does_not_allow() {
         json!({"line": galvanic, "origin": ["item"]}),
         json!({"line": "Grants Skill: Level 1 Arc", "origin": ["item"]}),
         json!({"line": radius, "origin": ["tree"], "mods": [{"name": "JewelFunc"}]}),
-        json!({"line": tornado, "origin": ["item"], "form": "FLAG"}),
+        json!({"line": engine, "origin": ["item"], "form": "INC"}),
     ];
     let corpus = records.map(|record| format!("{record}\n")).concat();
     let report = Report::measure(&rules, &last, &sections(&root()), &corpus);
@@ -429,15 +429,15 @@ fn report_ranks_each_blocker_and_lists_the_answers_pob_does_not_allow() {
     let want_todo = [
         json!({"rank": 1, "target": grants, "group": group, "records": 2,
             "examples": [galvanic, "Grants Skill: Level 1 Arc"]}),
-        json!({"rank": 2, "target": "form:FLAG", "group": ENGINE, "records": 1,
-            "examples": [tornado]}),
+        json!({"rank": 2, "target": "form:INC", "group": ENGINE, "records": 1,
+            "examples": [engine]}),
         json!({"rank": 3, "target": "jewelFuncList", "group": RADIUS_JEWELS, "records": 1,
             "examples": [radius]}),
     ];
     assert_eq!(todo, want_todo.map(|line| format!("{line}\n")).concat());
     let want_summary = [
         format!("  1     2  {group:<34} {grants}"),
-        format!("  2     1  {ENGINE:<34} form:FLAG"),
+        format!("  2     1  {ENGINE:<34} form:INC"),
         format!("  3     1  {RADIUS_JEWELS:<34} jewelFuncList"),
         "records 7, answered 3 (42.85%), disagree 1".into(),
         "origin item           2 / 5      (40.00%)".into(),

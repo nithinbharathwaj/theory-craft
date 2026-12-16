@@ -9,7 +9,9 @@
 
 use tc_core::ParseResult;
 use tc_core::calc::pob_math::lua::{Scalar, tonumber};
-use tc_core::model::{KeywordFlags, ModFlags, ModKind, ModName, ModValue, Modifier, TableKey, Tag};
+use tc_core::model::{
+    HiddenTags, KeywordFlags, ModFlags, ModKind, ModName, ModValue, Modifier, TableKey, Tag,
+};
 
 use super::combinators::Field::{
     self, Arg as Param, Bool, SkillTypeUpper, Str, Table, ToNumber, Upper,
@@ -541,6 +543,7 @@ fn named(
         keyword_flags: KeywordFlags::empty(),
         source: None,
         tags,
+        hidden_tags: HiddenTags::default(),
     };
     cx.budget.reserve_bytes(mod_bytes(&modifier))?;
     Ok(ParseResult {

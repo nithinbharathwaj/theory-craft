@@ -6,7 +6,9 @@ use std::path::Path;
 
 use tc_core::calc::pob_math::lua::tostring;
 use tc_core::canon::{CanonKey, CanonValue};
-use tc_core::model::{KeywordFlags, ModFlags, ModKind, ModName, ModValue, Modifier, OneOrList};
+use tc_core::model::{
+    HiddenTags, KeywordFlags, ModFlags, ModKind, ModName, ModValue, Modifier, OneOrList,
+};
 use tc_core::{ParseResult, RequestBudget};
 use tc_data::{Form, Fragment, GameData, HandlerRef, NameEntry, ParserTables};
 use tc_luapat::Search;
@@ -56,6 +58,7 @@ pub(crate) fn list_mod(name: &str, kind: ModKind, value: ModValue) -> Modifier {
         keyword_flags: KeywordFlags::empty(),
         source: None,
         tags: Box::default(),
+        hidden_tags: HiddenTags::default(),
     }
 }
 

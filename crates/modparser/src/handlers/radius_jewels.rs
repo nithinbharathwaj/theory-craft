@@ -138,8 +138,8 @@ mod tests {
 
     use tc_core::ParseResult;
     use tc_core::model::{
-        JEWEL_FUNC_ARGS, JewelFunc, JewelFuncKind, JewelFuncStage, KeywordFlags, ModFlags, ModKind,
-        ModName, ModValue, Modifier,
+        HiddenTags, JEWEL_FUNC_ARGS, JewelFunc, JewelFuncKind, JewelFuncStage, KeywordFlags,
+        ModFlags, ModKind, ModName, ModValue, Modifier,
     };
 
     use crate::Rules;
@@ -178,6 +178,7 @@ mod tests {
             keyword_flags: KeywordFlags::empty(),
             source: None,
             tags: Box::default(),
+            hidden_tags: HiddenTags::default(),
         };
         Some(ParseResult {
             mods: Some(vec![modifier]),

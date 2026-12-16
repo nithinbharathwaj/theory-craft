@@ -1607,7 +1607,7 @@ compares the result field by field: `cargo xtask harness run gen_l3 L4 L3/paste.
 the committed game data (`data/pob-<sha8>/`) and answers each mod line in oracle mode, from
 `.cache/harness/gen_l3/parse.jsonl`: the parse table gen_l3 writes of every line PoB parsed while
 building the records (`{"line","mods","extra"}`, by line). A line whose mods the domain model
-cannot hold, such as PoB's mods with a missing first tag, is left out and reads as unparsed. The
+cannot hold fails the run. Mods with an empty first tag slot are held (design note 0001 §3). The
 run prints one line per source (records, exact records, the share
 of `parsed` fields and of all fields matched, the most missed fields and the first records that
 missed), then the shares of item, line and all fields. A record with `parsed` null matches when

@@ -187,7 +187,9 @@ fn utf8(text: &[u8]) -> Result<&str, HandlerError> {
 mod tests {
     use tc_core::RequestBudget;
     use tc_core::budget::{BudgetLimits, Counter};
-    use tc_core::model::{KeywordFlags, LuaTable, ModFlags, ModKind, ModName, Modifier, TableKey};
+    use tc_core::model::{
+        HiddenTags, KeywordFlags, LuaTable, ModFlags, ModKind, ModName, Modifier, TableKey,
+    };
     use tc_data::ParserTables;
 
     use super::*;
@@ -232,6 +234,7 @@ mod tests {
             keyword_flags: KeywordFlags::empty(),
             source: None,
             tags: Box::default(),
+            hidden_tags: HiddenTags::default(),
         };
         for name in ["fireball", "fireball skill", "fire skillball"] {
             assert_eq!(grants(name).mods, Some(vec![want.clone()]), "{name}");
@@ -345,6 +348,7 @@ mod tests {
             keyword_flags: KeywordFlags::empty(),
             source: None,
             tags: tag.into_iter().collect(),
+            hidden_tags: HiddenTags::default(),
         }
     }
 

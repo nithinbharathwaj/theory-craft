@@ -245,21 +245,19 @@ pub fn score_repo(root: &Path, data: &GameData) -> Result<Scores, Error> {
 }
 
 /// The oracle parse table of the JSON-lines `text`: `{line, mods, extra}` per line, ascending
-/// by line. A line whose mods the domain model cannot hold, such as PoB's mods with a missing
-/// first tag, is left out: items read it as unanswered.
+/// by line.
 ///
 /// # Errors
 ///
-/// [`Error::Invalid`] for a line that is not a record, or records out of order.
+/// [`Error::Invalid`] for a line that is not a record, a record whose mods the domain model
+/// cannot hold, or records out of order.
 pub fn oracle(text: &str) -> Result<OracleModSource, Error> {
-    let mut records = Vec::new();
-    for line in text.lines() {
-        let record = canon::decode(line.as_bytes())
-            .map_err(|_| Error::invalid("l3-items parse table", line))?;
-        if OracleModSource::from_item_records(std::slice::from_ref(&record)).is_ok() {
-            records.push(record);
-        }
-    }
+    let records = text
+        .lines()
+        .map(|line| {
+            canon::decode(line.as_bytes()).map_err(|_| Error::invalid("l3-items parse table", line))
+        })
+        .collect::<Result<Vec<_>, _>>()?;
     OracleModSource::from_item_records(&records)
         .map_err(|e| Error::invalid("l3-items parse table", &format!("{e}")))
 }
@@ -818,13 +816,16 @@ mod tests {
     }
 
     #[test]
-    fn the_oracle_leaves_out_lines_whose_mods_the_model_cannot_hold() {
+    fn the_oracle_answers_gapped_tags_and_refuses_what_the_model_cannot_hold() {
         let gapped = r##"{"line":"a","mods":[{"#2":{"type":"Condition","var":"X"},"flags":0,"keywordFlags":0,"name":"Life","type":"BASE","value":1}]}"##;
         let empty = r#"{"line":"b","mods":{"$t":"empty"}}"#;
         let table = oracle(&format!("{gapped}\n{empty}\n")).unwrap();
         let budget = &mut RequestBudget::default();
-        assert_eq!(table.parse("a", budget).unwrap(), None);
+        let mods = table.parse("a", budget).unwrap().unwrap().mods.unwrap();
+        assert!(mods[0].visible().is_empty() && mods[0].is_gapped());
         assert!(table.parse("b", budget).unwrap().is_some());
+        let unheld = gapped.replace("#2", "#0");
+        assert!(matches!(oracle(&unheld), Err(Error::Invalid { .. })));
         assert!(matches!(oracle("{"), Err(Error::Invalid { .. })));
         let unordered = oracle(&format!("{empty}\n{empty}\n"));
         assert!(matches!(unordered, Err(Error::Invalid { .. })));

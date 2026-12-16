@@ -11,8 +11,8 @@ use std::cell::Cell;
 
 use tc_core::canon::{self, CanonKey, CanonValue};
 use tc_core::model::{
-    JewelFunc, JewelFuncKind, JewelFuncStage, KeywordFlags, ModFlags, ModKind, ModName, ModValue,
-    Modifier,
+    HiddenTags, JewelFunc, JewelFuncKind, JewelFuncStage, KeywordFlags, ModFlags, ModKind, ModName,
+    ModValue, Modifier,
 };
 
 const CORPUS: &str = include_str!("data/model_corpus.jsonl");
@@ -109,6 +109,7 @@ fn heap_bytes_covers_what_building_a_jewel_func_mod_keeps() {
         keyword_flags: KeywordFlags::empty(),
         source: None,
         tags: Box::new([]),
+        hidden_tags: HiddenTags::default(),
     };
     drop(build());
     let before = LIVE.with(Cell::get);

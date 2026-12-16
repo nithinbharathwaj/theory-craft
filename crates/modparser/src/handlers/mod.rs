@@ -408,7 +408,6 @@ impl<'t> Registry<'t> {
                 Some(Handler::Special(handler)) => Bound::Handler(handler),
                 Some(Handler::Fragment(_) | Handler::Jewel(_)) | None => Bound::Unanswered,
             },
-            Entry::Unrepresentable { .. } => Bound::Unanswered,
         }
     }
 
@@ -423,7 +422,6 @@ impl<'t> Registry<'t> {
                 Some(Handler::Fragment(handler)) => Bound::Handler(handler),
                 Some(Handler::Special(_) | Handler::Jewel(_)) | None => Bound::Unanswered,
             },
-            Entry::Unrepresentable { .. } => Bound::Unanswered,
         }
     }
 
@@ -581,9 +579,10 @@ mod tests {
         assert!(matches!(unbound, Bound::Unanswered));
         let fixed = registry.special(&Entry::Static(Box::default()));
         assert!(matches!(fixed, Bound::Static(ref mods) if mods.is_empty()));
-        let reason = tc_data::Unrepresentable::GappedTags;
-        let gapped = registry.fragment(&Entry::Unrepresentable { reason });
-        assert_eq!(format!("{:?}", (fixed, gapped)), "(Static([]), Unanswered)");
+        assert_eq!(
+            format!("{:?}", (fixed, unbound)),
+            "(Static([]), Unanswered)"
+        );
         assert_eq!(
             registry.finish(),
             BindingReport {

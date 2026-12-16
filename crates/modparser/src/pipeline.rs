@@ -4,7 +4,7 @@ use std::borrow::Cow;
 use std::mem::size_of;
 
 use tc_core::budget::BudgetExceeded;
-use tc_core::model::{KeywordFlags, ModFlags, ModKind, ModName, ModValue, Modifier};
+use tc_core::model::{HiddenTags, KeywordFlags, ModFlags, ModKind, ModName, ModValue, Modifier};
 use tc_core::{ParseResult, RequestBudget};
 use tc_data::{FlagType, Form, Fragment, NameEntry};
 
@@ -198,6 +198,7 @@ fn whole_line(
             keyword_flags: KeywordFlags::empty(),
             source: None,
             tags: Box::default(),
+            hidden_tags: HiddenTags::default(),
         };
         budget.reserve_bytes(mod_bytes(&cluster))?;
         return Err(Stop::Early(ParseResult {

@@ -6,7 +6,7 @@
 // 4566, 4569, 4621, 4649, 4670, 4671, 4680, 4681, 4710, 4711) @ 868135ae
 
 use tc_core::ParseResult;
-use tc_core::model::{KeywordFlags, ModFlags, ModKind, ModName, ModValue, Modifier};
+use tc_core::model::{HiddenTags, KeywordFlags, ModFlags, ModKind, ModName, ModValue, Modifier};
 
 use super::combinators::Field::{
     self, Arg as Param, Bool, Div, GemId, Num, Str, Strs, Table, ToNumber,
@@ -324,6 +324,7 @@ fn abyssal_resistance(
         keyword_flags: KeywordFlags::empty(),
         source: None,
         tags: Box::default(),
+        hidden_tags: HiddenTags::default(),
     };
     let mut grant = fields([("applyToEnemy", Some(ModValue::Bool(true)))])?;
     grant.set_nested_mod(Some(resist));

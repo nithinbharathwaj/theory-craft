@@ -430,6 +430,7 @@ fn modifier_with(values: impl Strategy<Value = ModValue>) -> impl Strategy<Value
             keyword_flags: KeywordFlags::from_bits_retain(keyword_flags),
             source,
             tags: tags.into_boxed_slice(),
+            hidden_tags: Default::default(),
         },
     )
 }

@@ -10,8 +10,8 @@ mod tags;
 use tc_core::ParseResult;
 use tc_core::canon::{CanonKey, CanonValue};
 use tc_core::model::{
-    KeywordFlags, LuaTable, ModFlags, ModKind, ModName, ModValue, Modifier, Source as ModSource,
-    Tag,
+    HiddenTags, KeywordFlags, LuaTable, ModFlags, ModKind, ModName, ModValue, Modifier,
+    Source as ModSource, Tag,
 };
 use tc_data::ParserTables;
 
@@ -449,6 +449,7 @@ impl Stat {
             keyword_flags: self.keyword_flags,
             source: self.source.map(ModSource::new),
             tags,
+            hidden_tags: HiddenTags::default(),
         };
         let Some(wrapper) = self.inside else {
             return Ok(modifier);
@@ -471,6 +472,7 @@ impl Stat {
             tags: (self.wrapper_tags.iter())
                 .map(|tag| tag.tag(args, cx.tables))
                 .collect::<Result<_, _>>()?,
+            hidden_tags: HiddenTags::default(),
         })
     }
 }

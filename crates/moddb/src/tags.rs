@@ -147,6 +147,7 @@ pub(crate) fn evaluate<'m>(
         }
     }
     match limits {
+        Some(_) if modifier.is_gapped() => Err(Error::GappedTags),
         Some(limits) => limits.apply(&modifier.tags, value).map(Some),
         None => Ok(Some(value)),
     }

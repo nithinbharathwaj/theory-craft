@@ -39,6 +39,7 @@ impl ModSource for Any {
             keyword_flags: KeywordFlags::empty(),
             source: None,
             tags: Box::default(),
+            hidden_tags: Default::default(),
         };
         Ok(Some(ParseResult {
             mods: Some(vec![life]),

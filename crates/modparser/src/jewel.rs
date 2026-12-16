@@ -8,8 +8,8 @@ use std::str;
 
 use tc_core::RequestBudget;
 use tc_core::model::{
-    JEWEL_FUNC_ARGS, JewelFunc, JewelFuncKind, JewelFuncStage, KeywordFlags, ModFlags, ModKind,
-    ModName, ModValue, Modifier,
+    HiddenTags, JEWEL_FUNC_ARGS, JewelFunc, JewelFuncKind, JewelFuncStage, KeywordFlags, ModFlags,
+    ModKind, ModName, ModValue, Modifier,
 };
 
 use crate::pipeline::{Stop, mod_bytes};
@@ -83,6 +83,7 @@ pub(crate) fn answer(
         keyword_flags: KeywordFlags::empty(),
         source: None,
         tags: Box::default(),
+        hidden_tags: HiddenTags::default(),
     };
     budget.reserve_bytes(mod_bytes(&modifier))?;
     Ok(Some(modifier))
@@ -138,6 +139,7 @@ mod tests {
             keyword_flags: KeywordFlags::empty(),
             source: None,
             tags: Box::default(),
+            hidden_tags: HiddenTags::default(),
         })
     }
 
