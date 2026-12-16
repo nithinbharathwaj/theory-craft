@@ -42,7 +42,7 @@ pub struct OracleModSource {
 }
 
 /// Where the L1 corpus took an oracle line from: the first of the line's origins in the order
-/// tree, fixture, forms.
+/// tree, fixture, forms, bindings.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 #[non_exhaustive]
 pub enum OracleOrigin {
@@ -52,6 +52,8 @@ pub enum OracleOrigin {
     Fixture,
     /// A hand-picked line of the L1 corpus's `forms` group.
     Forms,
+    /// A line the L1 corpus holds for a bound parser function.
+    Bindings,
 }
 
 impl OracleOrigin {
@@ -61,6 +63,7 @@ impl OracleOrigin {
             "tree" => Some(Self::Tree),
             "fixture" => Some(Self::Fixture),
             "forms" => Some(Self::Forms),
+            "bindings" => Some(Self::Bindings),
             _ => None,
         }
     }
@@ -238,9 +241,9 @@ mod tests {
                 OracleOrigin::Forms,
             ),
             (
-                r#"{"line":"x","origin":"tree"}"#.to_owned(),
+                r#"{"line":"x","origin":"bindings"}"#.to_owned(),
                 answer(None, None),
-                OracleOrigin::Tree,
+                OracleOrigin::Bindings,
             ),
         ];
         for (text, want, origin) in cases {

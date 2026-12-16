@@ -9,7 +9,7 @@
     "line": { "type": "string" },
     "origin": {
       "type": "array", "minItems": 1, "uniqueItems": true,
-      "items": { "enum": ["modcache", "tree", "unique", "rare", "itemmod", "gem", "fixture", "forms", "synthetic"] }
+      "items": { "enum": ["modcache", "tree", "unique", "rare", "itemmod", "gem", "fixture", "forms", "bindings", "synthetic"] }
     },
     "mods": { "oneOf": [{ "type": "array", "items": { "type": "object" } }, { "type": "null" }] },
     "extra": { "type": ["string", "null"] },

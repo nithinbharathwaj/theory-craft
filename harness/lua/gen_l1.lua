@@ -19,7 +19,10 @@
 --   - gem: "Grants Skill: Level 20 <name>" for every gem, by the name the parser looks it up by;
 --   - fixture: every non-blank custom-mod line of the active L4 fixtures (staged, one per line);
 --   - forms: the hand-picked lines of lib/l1_forms.lua, each checked to reach its group's form or
---     wrapper; the lines of its `raises` group are checked to raise and left out.
+--     wrapper; the lines of its `raises` group are checked to raise and left out;
+--   - bindings: the lines of lib/l1_bindings.lua, each checked to call its group's function with
+--     an untied answer its ModCache entry, if any, agrees with; a preFlagList or modTagList
+--     function's line must answer with mods, so the function's result is in them.
 --
 -- The parser is lib/l1_parse.lua's: a fresh ModParser with its ModCache, pure tables, and full
 -- ties broken by the lowest pattern bytes. A record's `mods` and `extra` are its answer, the
@@ -35,6 +38,7 @@ local staged_path = arg[1]
 require("boot")
 local canon = require("lib.canon")
 local emit = require("lib.emit")
+local l1_bindings = require("lib.l1_bindings")
 local l1_forms = require("lib.l1_forms")
 local l1_parse = require("lib.l1_parse")
 local l1_record = require("lib.l1_record")
@@ -47,7 +51,7 @@ local sorted_keys = pob_value.sorted_keys
 
 local OUT = ".cache/harness/gen_l1/"
 -- Spec: crosscheck.md §8.3. Every origin a record may list, in the order it lists them.
-local ORIGINS = { "modcache", "tree", "unique", "rare", "itemmod", "gem", "fixture", "forms" }
+local ORIGINS = { "modcache", "tree", "unique", "rare", "itemmod", "gem", "fixture", "forms", "bindings" }
 
 local parser = l1_parse.new()
 local parse_line = parser.parse_line
@@ -186,6 +190,41 @@ local function meets(group, r)
 	return true
 end
 
+-- Bindings: each line with the group of the function it must call.
+local bound = {}
+for _, group in ipairs(l1_bindings) do
+	for _, line in ipairs(group.lines) do
+		bound[line] = group
+		add(line, "bindings")
+	end
+end
+
+-- Whether PoB's parse of `line`, its cache entry set aside, calls the function of `group` and
+-- answers with its result: the best match of one of the group's table scans in the pass that
+-- answers, which for `specialModList` must also span the line. Any other table's function only
+-- gives a fragment, which reaches the answer when that pass ends with a non-empty mod list:
+-- parseMod's early returns give `nil` or `{}`.
+-- Behaviour reference: Modules/ModParser.lua parseMod (the scans and their function calls) @ 868135ae
+local function calls(group, line)
+	local trace = parser.trace(line)
+	if not trace then
+		return false
+	end
+	local order = trace.orders[trace.retried and 2 or 1]
+	local special = group.list == "specialModList"
+	if not special and not (order.list and #order.list > 0) then
+		return false
+	end
+	for _, scan in ipairs(order.scans) do
+		local best = scan.candidates[1]
+		if scan.list == group.list and best and best.pattern == group.pattern
+			and (not special or best.start == 1 and best["end"] == #line) then
+			return true
+		end
+	end
+	return false
+end
+
 local summary = {
 	origins = {}, outcomes = {}, forms = {}, special = 0, order_dependent = {}, cache_differs = {},
 	mutates_tables = {}, tie_excluded = 0, raised = raised,
@@ -213,7 +252,7 @@ for _, line in ipairs(sorted_keys(corpus)) do
 	end
 	local r = l1_record.build(parser, line, origin)
 	if not r then
-		assert(not groups[line], format("gen_l1: forms line %q has too many tie combinations", line))
+		assert(not groups[line] and not bound[line], format("gen_l1: %q has too many tie combinations", line))
 		summary.tie_excluded = summary.tie_excluded + 1
 		io.stderr:write(format("gen_l1: too many tie combinations in %q\n", line))
 	else
@@ -221,6 +260,11 @@ for _, line in ipairs(sorted_keys(corpus)) do
 		local group = groups[line]
 		if group then
 			assert(meets(group, r), format("gen_l1: %q misses its forms group %s", line, group.form or group.wrapper))
+		end
+		local binding = bound[line]
+		if binding then
+			assert(not probe.tied and r.results[1] == r.own and calls(binding, line),
+				format("gen_l1: %q misses its binding %s/%s", line, binding.list, binding.pattern))
 		end
 		for _, name in ipairs(origin) do
 			count(summary.origins, name)
