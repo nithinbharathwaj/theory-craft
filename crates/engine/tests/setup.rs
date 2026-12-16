@@ -348,7 +348,10 @@ fn setup_reports_config_options_items_skills_and_party_buffs_it_does_not_read() 
     );
     let envs = set_up(&witch("", used));
     let state = envs.get(PassEnv::Main);
-    assert_eq!(unsupported(state), ["items", "skills", "party"]);
+    assert_eq!(
+        unsupported(state),
+        ["items", "party", "skills.item_granted"]
+    );
     let ignored = concat!(
         r#"<Party><ImportedBuffs name="EnemyMods"></ImportedBuffs>"#,
         r#"<ImportedBuffs name="Unknown">Condition:Blinded</ImportedBuffs>"#,
@@ -626,7 +629,7 @@ fn tree_reports_cluster_nodes_and_node_effects_once() {
     let state = envs.get(PassEnv::Main);
     assert_eq!(
         unsupported(state),
-        ["tree.cluster_nodes", "tree.granted_skills"]
+        ["tree.cluster_nodes", "skills.supports"]
     );
 }
 

@@ -43,6 +43,12 @@ impl LineBuf {
         self.lowered.push(b' ');
     }
 
+    /// Empties both copies, as `line = ""`.
+    pub(crate) fn clear(&mut self) {
+        self.original.clear();
+        self.lowered.clear();
+    }
+
     /// Removes `range` from both copies, as `line:sub(1, start - 1) .. line:sub(end + 1)`.
     /// A range outside the line leaves it unchanged.
     pub(crate) fn cut(&mut self, range: Range<usize>) {
