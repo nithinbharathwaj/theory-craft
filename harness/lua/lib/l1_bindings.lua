@@ -7,14 +7,16 @@
 -- its cached answer and calls that function: for `specialModList`, the whole-line match that
 -- answers; for `modTagList` and `preFlagList`, the best match of a scan of the pass PoB answers
 -- with, and that pass answers with a non-empty mod list, which parseMod gives only once it has
--- merged the function's result into every mod. It fails the run when a line misses. Requiring it
--- creates no globals.
+-- merged the function's result into every mod; for `jewelFuncList`, the only pattern of
+-- parseMod's first loop that matches with a capture, whose function PoB calls with the captures.
+-- It fails the run when a line misses. Requiring it creates no globals.
 --
 -- Lines marked with a file are taken from PoB's data at the pin, verbatim or with a range rolled;
 -- the others are written in the shape of the function's pattern to reach a branch the data lines
 -- do not: a resource or direction the function maps, the `nil` it returns for any other, a
 -- capture of two words, captures of distinct values.
--- Behaviour reference: Modules/ModParser.lua specialModList, preFlagList, modTagList @ 868135ae
+-- Behaviour reference: Modules/ModParser.lua specialModList, preFlagList, modTagList,
+-- jewelFuncList @ 868135ae
 
 return {
 	{ list = "specialModList", pattern = "^%+(%d+)%% to maximum effect of shock$", lines = {
@@ -220,5 +222,75 @@ return {
 	{ list = "preFlagList", pattern = "^enemies (%a+) by ", lines = {
 		"Enemies Ignited by your Hits deal 5 to 10 added Fire Damage",
 		"Enemies Frozen by your Hits Penetrate 10% Cold Resistance",
+	} },
+	{ list = "jewelFuncList", pattern = "(%d+)%% increased effect of non%-keystone passive skills in radius", lines = {
+		"50% increased Effect of non-Keystone Passive Skills in Radius", -- Data/ModItemExclusive.lua
+	} },
+	{ list = "jewelFuncList", pattern = "(%d+)%% increased effect of notable passive skills in radius$", lines = {
+		"20% increased Effect of Notable Passive Skills in Radius", -- Data/ModJewel.lua
+	} },
+	{ list = "jewelFuncList", pattern = "(%d+)%% increased effect of small passive skills in radius$", lines = {
+		"20% increased Effect of Small Passive Skills in Radius", -- Data/ModJewel.lua
+	} },
+	{ list = "jewelFuncList", pattern = "^(%w+) passive skills in radius also grant (.*)$", lines = {
+		"Small Passive Skills in Radius also grant 2% increased Flask Effect Duration", -- Data/ModJewel.lua
+		"Notable Passive Skills in Radius also grant 3% increased Attack Speed",
+	} },
+	{ list = "jewelFuncList", pattern = "conquered (%w+) passive skills also grant (.*)$", lines = {
+		"Conquered Small Passive Skills also grant 4% increased Elemental Damage", -- Data/ModVeiled.lua
+	} },
+	{ list = "jewelFuncList", pattern = "increases and reductions to energy shield in radius are transformed to apply to armour at (%d+)%% of their value", lines = {
+		"Increases and Reductions to Energy Shield in Radius are Transformed to apply to Armour at 200% of their value", -- Data/ModItemExclusive.lua
+	} },
+	{ list = "jewelFuncList", pattern = "increases and reductions to life in radius are transformed to apply to mana at (%d+)%% of their value", lines = {
+		"Increases and Reductions to Life in Radius are Transformed to apply to Mana at 200% of their value", -- Data/ModItemExclusive.lua
+	} },
+	{ list = "jewelFuncList", pattern = "notable passive skills in radius are transformed to instead grant: (%d+)%% increased mana cost of skills and (%d+)%% increased spell damage", lines = {
+		"Notable Passive Skills in Radius are Transformed to instead grant: 10% increased Mana Cost of Skills and 20% increased Spell Damage",
+	} },
+	{ list = "jewelFuncList", pattern = "notable passive skills in radius are transformed to instead grant: minions have (%d+)%% reduced movement speed", lines = {
+		"Notable Passive Skills in Radius are Transformed to instead grant: Minions have 2% reduced Movement Speed",
+	} },
+	{ list = "jewelFuncList", pattern = "notable passive skills in radius are transformed to instead grant: minions take (%d+)%% increased damage", lines = {
+		"Notable Passive Skills in Radius are Transformed to instead grant: Minions take 20% increased Damage",
+	} },
+	{ list = "jewelFuncList", pattern = "passives granting cold resistance or all elemental resistances in radius also grant chance to dodge attack hits at (%d+)%% of its value", lines = {
+		"Passives granting Cold Resistance or all Elemental Resistances in Radius also grant Chance to Dodge Attack Hits at 50% of its value",
+	} },
+	{ list = "jewelFuncList", pattern = "passives granting cold resistance or all elemental resistances in radius also grant chance to dodge attacks at (%d+)%% of its value", lines = {
+		"Passives granting Cold Resistance or all Elemental Resistances in Radius also grant Chance to Dodge Attacks at 35% of its value",
+	} },
+	{ list = "jewelFuncList", pattern = "passives granting cold resistance or all elemental resistances in radius also grant chance to suppress spell damage at (%d+)%% of its value", lines = {
+		"Passives granting Cold Resistance or all Elemental Resistances in Radius also grant Chance to Suppress Spell Damage at 35% of its value",
+	} },
+	{ list = "jewelFuncList", pattern = "passives granting fire resistance or all elemental resistances in radius also grant chance to block at (%d+)%% of its value", lines = {
+		"Passives granting Fire Resistance or all Elemental Resistances in Radius also grant Chance to Block at 35% of its value",
+	} },
+	{ list = "jewelFuncList", pattern = "passives granting fire resistance or all elemental resistances in radius also grant chance to block attack damage at (%d+)%% of its value", lines = {
+		"Passives granting Fire Resistance or all Elemental Resistances in Radius also grant Chance to Block Attack Damage at 50% of its value", -- Data/ModItemExclusive.lua
+	} },
+	{ list = "jewelFuncList", pattern = "passives granting lightning resistance or all elemental resistances in radius also grant chance to block spell damage at (%d+)%% of its value", lines = {
+		"Passives granting Lightning Resistance or all Elemental Resistances in Radius also grant Chance to Block Spell Damage at 50% of its value",
+	} },
+	{ list = "jewelFuncList", pattern = "passives granting lightning resistance or all elemental resistances in radius also grant chance to block spells at (%d+)%% of its value", lines = {
+		"Passives granting Lightning Resistance or all Elemental Resistances in Radius also grant Chance to Block Spells at 35% of its value",
+	} },
+	{ list = "jewelFuncList", pattern = "with at least 40 dexterity in radius, dual strike has %+(%d+)%% to critical strike multiplier while wielding a dagger", lines = {
+		"With at least 40 Dexterity in Radius, Dual Strike has +20% to Critical Strike Multiplier while wielding a Dagger",
+	} },
+	{ list = "jewelFuncList", pattern = "with at least 40 dexterity in radius, dual strike has (%d+)%% increased accuracy rating while wielding a sword", lines = {
+		"With at least 40 Dexterity in Radius, Dual Strike has 30% increased Accuracy Rating while wielding a Sword",
+	} },
+	{ list = "jewelFuncList", pattern = "with at least 40 dexterity in radius, dual strike has (%d+)%% increased attack speed while wielding a claw", lines = {
+		"With at least 40 Dexterity in Radius, Dual Strike has 12% increased Attack Speed while wielding a Claw",
+	} },
+	{ list = "jewelFuncList", pattern = "with at least 40 intelligence in radius, (%d+)%% of damage taken recouped as mana if you've warcried recently", lines = {
+		"With at least 40 Intelligence in Radius, 10% of Damage taken Recouped as Mana if you've Warcried Recently",
+	} },
+	{ list = "jewelFuncList", pattern = "with at least 40 intelligence in radius, fireball has %+(%d+)%% chance to inflict scorch", lines = {
+		"With at least 40 Intelligence in Radius, Fireball has +5% chance to inflict Scorch",
+	} },
+	{ list = "jewelFuncList", pattern = "with at least 40 intelligence in radius, fireball projectiles gain radius as they travel farther, up to %+(%d+) radius", lines = {
+		"With at least 40 Intelligence in Radius, Fireball Projectiles gain Radius as they travel farther, up to +4 Radius",
 	} },
 }

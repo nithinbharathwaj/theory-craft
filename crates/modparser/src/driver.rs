@@ -158,12 +158,13 @@ mod tests {
         use std::sync::{Arc, Mutex};
 
         use tc_core::canon::{self, CanonKey, CanonValue};
+        use tc_core::model::{JewelFuncStage, ModValue};
         use tc_data::Entry;
 
         use super::*;
         use crate::bind;
         use crate::handlers::{Registry, SpecialHandler};
-        use crate::testing::{committed_files, load, through_modcache};
+        use crate::testing::{committed_files, load, same_answer, through_modcache};
 
         /// The keys of the bound functions no oracle line can reach, each with the reason. Every
         /// other bound function needs an oracle line whose mods carry its result, a `bindings` line of
@@ -219,7 +220,8 @@ mod tests {
         }
 
         /// Wraps every bound handler of `rules` in a [`Witness`] noting into `log`; returns the
-        /// keys of the bound functions.
+        /// keys of the bound functions, the `jewelFuncList` ones included (their calls are
+        /// noted by [`jewel_calls`]).
         fn witness(rules: &mut Rules, log: &Log) -> BTreeSet<Box<str>> {
             let mut registry = Registry::all(&rules.tables).unwrap();
             let mut keys = BTreeSet::new();
@@ -243,10 +245,35 @@ mod tests {
             };
             let pre_flags = bind(&rules.tables.pre_flags, &mut fragment);
             let mod_tags = bind(&rules.tables.mod_tags, &mut fragment);
+            for (_, jewel) in rules.tables.jewel_funcs.entries() {
+                if registry.jewel(&jewel.func).is_some() {
+                    keys.insert(jewel.func.key.clone());
+                }
+            }
             rules.specials = specials.unwrap();
             rules.pre_flags = pre_flags.unwrap();
             rules.mod_tags = mod_tags.unwrap();
             keys
+        }
+
+        /// The keys of the `jewelFuncList` functions `answer` holds the result of a call of.
+        fn jewel_calls(answer: &ParseResult) -> impl Iterator<Item = Box<str>> + '_ {
+            let mods = answer.mods.iter().flatten();
+            mods.filter_map(|modifier| match &modifier.value {
+                ModValue::JewelFunc(jewel)
+                    if matches!(jewel.stage, JewelFuncStage::Called { .. }) =>
+                {
+                    let entry = jewel.entry.replace('~', "~0").replace('/', "~1");
+                    Some(format!("parser:jewelFuncList/{entry}/func").into())
+                }
+                _ => None,
+            })
+        }
+
+        /// Whether `got` is the oracle's answer `want` (crosscheck §9.3), or is once ModCache
+        /// rounds it.
+        fn agrees(want: &ParseResult, got: &ParseResult) -> bool {
+            same_answer(want, got) || same_answer(want, &through_modcache(got))
         }
 
         /// The oracle lines of `files`.
@@ -310,20 +337,20 @@ mod tests {
                 let Some(got) = got else {
                     continue;
                 };
-                let want = data.oracle().lookup(&line);
-                if want != Ok(&got) {
-                    assert_eq!(want, Ok(&through_modcache(&got)), "{line}");
+                let want = data.oracle().lookup(&line).unwrap();
+                if !same_answer(want, &got) {
+                    assert!(agrees(want, &got), "{line}: {got:?}");
                     cache_rounded += 1;
                 }
                 answered += 1;
             }
-            assert_eq!((answered, cache_rounded), (3567, 1));
+            assert_eq!((answered, cache_rounded), (3591, 1));
         }
 
         /// A handler counts once it runs in the pass that answers a line with a non-empty mod
-        /// list equal to PoB's: a special handler's result is that answer, and the pipeline gives
-        /// mods after a fragment handler only once it has merged the fragment into every mod; its
-        /// early returns give `nil` or `{}`.
+        /// list equal to PoB's: a special handler's result is that answer, as a jewel function's
+        /// call is, and the pipeline gives mods after a fragment handler only once it has merged
+        /// the fragment into every mod; its early returns give `nil` or `{}`.
         #[test]
         fn parse_line_puts_every_bound_handler_result_in_an_oracle_answer_as_pob_did() {
             let files = committed_files();
@@ -340,12 +367,13 @@ mod tests {
                     log.lock().unwrap().clear();
                     got = parse_mod(&rules, &line, Order::Second, budget).unwrap();
                 }
-                let want = data.oracle().lookup(&line);
-                if let Some(got) = &got
+                let want = data.oracle().lookup(&line).unwrap();
+                if let Some(got) = got
                     && got.mods.as_ref().is_some_and(|mods| !mods.is_empty())
-                    && (want == Ok(got) || want == Ok(&through_modcache(got)))
+                    && agrees(want, &got)
                 {
                     reached.append(&mut log.lock().unwrap());
+                    reached.extend(jewel_calls(&got));
                 }
             }
             let allowed: BTreeSet<&str> = UNREACHABLE.iter().map(|&(key, _)| key).collect();
