@@ -55,12 +55,17 @@ Each vocabulary below is complete at the pin:
   (`0x20000000`); the constant is copied, never "fixed".
 - **`Source`**: a newtype over the PoB string; `category() -> Option<&str>` returns the first
   maximal run of non-`:` characters, as `[^:]+` does (`":x"` gives `x`, `""` gives `None`).
-- **`ModValue`**: `Number(f64) | Bool | Str(Box<str>) | Function(FnRef) | Table(LuaTable)`.
+- **`ModValue`**: `Number(f64) | Bool | Str(Box<str>) | Function(FnRef) |
+  JewelFunc(Box<JewelFunc>) | Table(LuaTable)`.
   `LuaTable` holds entries keyed by `TableKey = Int(IntKey) | Str(Box<str>)` plus a
   `nested_mod: Option<Box<Modifier>>` slot for key `mod`, which is decoded strictly (no raw
   fallback); `insert` refuses key `mod`, so every constructible value round-trips (§8). It stores
   LIST payloads losslessly; typing them (`value.as_skill_data()`) is each consumer's job.
   `FnRef { site, key }` carries canon's `$fn`. Floats are stored by bit pattern, never normalised.
+  `JewelFunc { kind, stage, entry, site }` is the parser's `JewelFunc` value (M5-20): the
+  `jewelFuncList` entry, its `type`, the closure's site and, when PoB called the entry's function,
+  the five captures it passed. It encodes to PoB's `{ func = $fn, type }` table and is the one
+  value that does not round-trip: decoding that table gives a `Table` (design note 0007 §7).
 - **`Tag`**: `struct Tag { kind: TagKind, global_limit: Option<GlobalLimit>, unscalable: bool }`
   (§8, Q2). `TagKind` is a typed variant per kind that M1 evaluates (table below) plus
   `Unknown(RawTag)`.
@@ -183,6 +188,7 @@ crates/core/src/
   model/flags.rs    ModFlags, KeywordFlags
   model/source.rs   Source
   model/value.rs    ModValue, LuaTable, TableKey, FnRef
+  model/jewel.rs    JewelFunc, JewelFuncKind, JewelFuncStage
   modsource.rs      ModSource, ParseResult
   budget.rs         RequestBudget placeholder
 ```

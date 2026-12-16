@@ -8,10 +8,11 @@ use std::mem::size_of;
 
 use super::{
     ActorConditionTag, Amount, AnyOfTag, BaseFlagTag, ConditionTag, DistanceRampTag, Fallback,
-    FnRef, GlobalLimit, ItemConditionTag, ItemSearch, Limit, LimitTag, ModName, ModValue, Modifier,
-    MultiplierTag, MultiplierThresholdTag, Number, OneOrList, OutputName, PerStatTag,
-    PercentStatTag, RampPoint, RawTag, SkillIdTag, SkillNameTag, SkillTypeId, SkillTypeTag,
-    SocketedInTag, Sockets, StatAmount, StatId, StatThresholdTag, TableKey, Tag, TagKind, VarId,
+    FnRef, GlobalLimit, ItemConditionTag, ItemSearch, JewelFunc, JewelFuncStage, Limit, LimitTag,
+    ModName, ModValue, Modifier, MultiplierTag, MultiplierThresholdTag, Number, OneOrList,
+    OutputName, PerStatTag, PercentStatTag, RampPoint, RawTag, SkillIdTag, SkillNameTag,
+    SkillTypeId, SkillTypeTag, SocketedInTag, Sockets, StatAmount, StatId, StatThresholdTag,
+    TableKey, Tag, TagKind, VarId,
 };
 
 /// The most heap bytes a value owns, beyond its inline size.
@@ -102,8 +103,21 @@ impl Heap for ModValue {
             Self::Number(_) | Self::Bool(_) => 0,
             Self::Str(text) => text.len(),
             Self::Function(function) => function.heap(),
+            Self::JewelFunc(jewel) => size_of::<JewelFunc>().saturating_add(jewel.heap()),
             Self::Table(table) => table.heap(),
         }
+    }
+}
+
+impl Heap for JewelFunc {
+    fn heap(&self) -> usize {
+        let captures = match &self.stage {
+            JewelFuncStage::Entry => 0,
+            JewelFuncStage::Called { captures } => (captures.iter().flatten())
+                .map(|capture| capture.len())
+                .fold(0, usize::saturating_add),
+        };
+        sum([self.entry.len(), self.site.len(), captures])
     }
 }
 
