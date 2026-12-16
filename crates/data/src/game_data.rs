@@ -263,6 +263,17 @@ impl GameData {
             .map_err(in_skills)
     }
 
+    /// The length in bytes of the record of the skill with id `id`, if there is one: a measure
+    /// of what [`skill`](Self::skill) allocates to read it.
+    #[must_use]
+    pub fn skill_record_len(&self, id: &str) -> Option<usize> {
+        let index = self
+            .skills
+            .binary_search_by(|skill| (*skill.id).cmp(id))
+            .ok()?;
+        self.skills.get(index).map(|skill| skill.line.len())
+    }
+
     /// The gem with id `id`.
     #[must_use]
     pub fn gem(&self, id: &str) -> Option<&Gem> {
@@ -386,11 +397,11 @@ pub(crate) fn single_record<'a>(
 
 /// Reads the oracle parse records, whose lines must ascend by bytes.
 fn read_oracle(records: &[CanonValue]) -> Result<OracleModSource, Error> {
-    let mut entries: Vec<(Box<str>, _)> = Vec::with_capacity(records.len());
+    let mut entries: Vec<(Box<str>, _, _)> = Vec::with_capacity(records.len());
     for (record, value) in (1..).zip(records) {
         let in_oracle = in_record(FileName::OracleParse, record);
         let entry = OracleModSource::read_entry(&At::root(value)).map_err(in_oracle)?;
-        if entries.last().is_some_and(|(last, _)| *last >= entry.0) {
+        if entries.last().is_some_and(|(last, ..)| *last >= entry.0) {
             return Err(in_record(FileName::OracleParse, record)(Problem {
                 path: TypedPath::default(),
                 problem: RecordProblem::LineOrder,
@@ -512,8 +523,8 @@ mod tests {
 {"id":2,"linkedId":[1],"modList":{"$t":"empty"},"sd":["+5 to Strength"],"tree":{"name":"Strength"},"type":"Normal"}"#;
     const TREE: &str = r#"{"constants":{"orbitAnglesByOrbit":[[0]],"orbitRadii":[0]},"groups":{"$t":"empty"},"scaleImage":1,"treeVersion":"0_5"}"#;
     const CONFIG: &str = r#"{"enemy":{"$t":"empty"},"enemyLevel":82,"inputs":{"$t":"empty"},"placeholders":{"$t":"empty"},"player":[{"flags":0,"keywordFlags":0,"name":"Life","type":"BASE","value":1}]}"#;
-    const ORACLE: &str = r#"{"line":"+5 to Strength","mods":[{"flags":0,"keywordFlags":0,"name":"Str","type":"BASE","value":5}]}
-{"extra":"Rage ","line":"Rage"}"#;
+    const ORACLE: &str = r#"{"line":"+5 to Strength","mods":[{"flags":0,"keywordFlags":0,"name":"Str","type":"BASE","value":5}],"origin":"tree"}
+{"extra":"Rage ","line":"Rage","origin":"forms"}"#;
     const ITEM_MODS: &str = r##"{"id":"Strength1","mod":{"#1":"+5 to Strength","type":"Suffix"},"set":"Item"}
 {"id":"Strength2","mod":{"#1":"+9 to Strength","type":"Suffix"},"set":"Item"}"##;
 

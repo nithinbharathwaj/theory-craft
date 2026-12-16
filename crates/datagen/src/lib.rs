@@ -412,9 +412,9 @@ mod tests {
         assert_eq!((oracle.records, dir.oracle_lines), (2, 2));
         let want = concat!(
             r#"{"line":"+5 to Strength","mods":[{"flags":0,"keywordFlags":0,"name":"Str","#,
-            r#""type":"BASE","value":5}]}"#,
+            r#""type":"BASE","value":5}],"origin":"tree"}"#,
             "\n",
-            r#"{"extra":"Gain Rage ","line":"Gain Rage"}"#,
+            r#"{"extra":"Gain Rage ","line":"Gain Rage","origin":"fixture"}"#,
             "\n",
         );
         assert_eq!(dir.files[&oracle.path], want.as_bytes());
