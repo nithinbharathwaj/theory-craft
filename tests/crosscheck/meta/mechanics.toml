@@ -576,6 +576,19 @@ cases = [
 ]
 
 [[mechanic]]
+id = "skills.main_skill"
+description = "The main socket group and main skill PoB picks from the saved socket groups"
+task = "M3-04"
+cases = [
+  { fixture = "skills-corrupted-witch-l1", control = "empty-witch-l1" },
+  { fixture = "skills-disabled-main-witch-l1", control = "empty-witch-l1" },
+  { fixture = "skills-main-active-skill-warrior-l1", control = "skills-multi-effect-warrior-l1" },
+  { fixture = "skills-main-clamp-grant-duelist-l50", control = "tree-variant-inferred-duelist-l50" },
+  { fixture = "skills-multi-effect-warrior-l1", control = "empty-warrior-l1" },
+  { fixture = "skills-weapon-set-two-witch-l1", control = "empty-witch-l1" },
+]
+
+[[mechanic]]
 id = "offence.conversion"
 description = "Damage conversion between damage types, its scaling and rounding"
 task = "M3-11"
