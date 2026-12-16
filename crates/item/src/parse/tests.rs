@@ -1,7 +1,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
-use tc_core::RequestBudget;
 use tc_core::budget::{BudgetLimits, Counter};
+use tc_core::{ModSource, ParseResult, RequestBudget};
 use tc_data::ItemBase;
 
 use super::grammar::{
@@ -13,8 +13,9 @@ use super::{Mode, Reader, SpecOutcome, Stage};
 use crate::ItemError;
 use crate::catalog::BaseCatalog;
 use crate::model::{
-    Affix, AffixRange, IdSet, Item, LineFlag, LineSelection, ModLine, Rarity, Section,
+    Affix, AffixRange, Catalyst, IdSet, Item, LineFlag, LineSelection, ModLine, Rarity, Section,
 };
+use crate::range::Rolls;
 
 #[test]
 fn rarity_word_reads_the_leading_word_after_the_label() {
@@ -118,12 +119,32 @@ fn attribute_requirements_read_marked_values_and_lowercase_the_word() {
     assert_eq!(attribute_requirements("12 (a) 4th"), []);
 }
 
+/// Parses every line into no mods.
+struct NoMods;
+
+impl ModSource for NoMods {
+    fn parse(&self, _: &str, _: &mut RequestBudget) -> Result<Option<ParseResult>, tc_core::Error> {
+        Ok(Some(ParseResult {
+            mods: Some(Vec::new()),
+            extra: None,
+        }))
+    }
+}
+
+fn rolls() -> Rolls<'static> {
+    Rolls {
+        scalability: Box::leak(Box::default()),
+        precision: Box::leak(Box::default()),
+        source: &NoMods,
+    }
+}
+
 fn reader<'k, 'c>(catalog: &'k BaseCatalog<'c>) -> Reader<'k, 'c> {
-    Reader::new(catalog, &[])
+    Reader::new(catalog, rolls(), &[])
 }
 
 fn finished(reader: Reader<'_, '_>) -> Result<Item, ItemError> {
-    reader.finish()
+    reader.finish(&mut RequestBudget::default())
 }
 
 fn ids<const N: usize>(ids: [u32; N]) -> Option<IdSet> {
@@ -301,6 +322,9 @@ fn line(section: Section, text: &str, selection: LineSelection) -> ModLine {
         tags: Vec::new(),
         selection,
         corrupted_range: None,
+        mods: Vec::new(),
+        extra: None,
+        value_scalar: 1.0,
         active: false,
     }
 }
@@ -715,4 +739,56 @@ fn read_mod_line_searches_an_unchanged_name_for_a_base_once() {
     r.name = "Sturdy Hat".to_owned();
     let again = r.read_mod_line("+3 to Life", false, &mut budget);
     assert!(matches!(again, Err(ItemError::Budget(_))));
+}
+
+#[test]
+fn keeps_unparsed_follows_the_mode_and_the_part_of_the_paste() {
+    let bases = [base("a", "Iron Hat", r#","subType":"Armour""#)];
+    let catalog = BaseCatalog::new(&bases);
+    let mut r = reader(&catalog);
+    assert!(!r.keeps_unparsed("x"));
+    r.found_explicit = true;
+    assert!(r.keeps_unparsed("x"));
+    (r.mode, r.base, r.name) = (Mode::Game, bases.first(), "Kaom".to_owned());
+    #[rustfmt::skip]
+    let cases = [
+        (Stage::Implicit, "x", true, Stage::Implicit), (Stage::Explicit, "x", true, Stage::Explicit),
+        (Stage::FindImplicit, "x", true, Stage::FindImplicit),
+        (Stage::FindImplicit, "Iron Hat", false, Stage::FindImplicit),
+        (Stage::FindImplicit, "Kaom", false, Stage::FindImplicit),
+        (Stage::FindImplicit, "Two-Toned Boots", false, Stage::FindImplicit),
+        (Stage::FindImplicit, "Helmet", false, Stage::FindImplicit),
+        (Stage::FindImplicit, "Armour Helmet", false, Stage::FindImplicit),
+        (Stage::FindExplicit, "x", false, Stage::Done), (Stage::Done, "x", false, Stage::Done),
+    ];
+    for (stage, text, kept, after) in cases {
+        r.stage = stage;
+        assert_eq!(
+            (r.keeps_unparsed(text), r.stage),
+            (kept, after),
+            "{stage:?} {text}"
+        );
+    }
+}
+
+#[test]
+fn catalyst_scalar_raises_lines_tagged_with_the_catalysts_kind() {
+    let catalog = BaseCatalog::default();
+    let mut r = reader(&catalog);
+    let life = [Box::from("life")];
+    assert_eq!(Some(r.catalyst_scalar(&[].into(), &life)), Some(1.0));
+    for catalyst in Catalyst::ALL {
+        let kind = catalyst.kind().to_ascii_lowercase();
+        let tag = catalyst.tags().iter().find(|tag| tag.starts_with(&kind));
+        assert!(tag.is_some(), "{catalyst:?}");
+    }
+    (r.catalyst, r.catalyst_quality) = (Some(Catalyst::Flesh), Some(10.0));
+    assert_eq!(Some(r.catalyst_scalar(&[].into(), &life)), Some(1.1));
+    let unscalable = [LineFlag::Unscalable].into();
+    assert_eq!(Some(r.catalyst_scalar(&unscalable, &life)), Some(1.0));
+    assert_eq!(Some(r.catalyst_scalar(&[].into(), &[])), Some(1.0));
+    assert_eq!(
+        Some(r.catalyst_scalar(&[].into(), &[Box::from("mana")])),
+        Some(1.0)
+    );
 }

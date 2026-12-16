@@ -3,8 +3,9 @@
 use libfuzzer_sys::fuzz_target;
 use tc_core::RequestBudget;
 use tc_core::budget::{BudgetLimits, Counter};
-use tc_data::ItemBase;
-use tc_item::{BaseCatalog, Limits};
+use tc_core::{ModSource, ParseResult};
+use tc_data::{ItemBase, ModScalability};
+use tc_item::{BaseCatalog, HighPrecision, ItemData, Limits};
 
 // A few bases of each kind the reader treats apart: shared names, a jewel, a socketable weapon,
 // a base with a granted-skill implicit, and a flask and a charm with their buffs.
@@ -18,14 +19,36 @@ const BASES: &str = r#"[
 {"id":"G","name":"Thawing Charm","req":{},"type":"Charm","quality":20,"charm":{"buff":["Immune to Freeze"]}}
 ]"#;
 
+/// Parses a line into no mods when its length is even, and has no answer for it otherwise, so
+/// both kinds of line are read.
+struct Halves;
+
+impl ModSource for Halves {
+    fn parse(
+        &self,
+        line: &str,
+        _: &mut RequestBudget,
+    ) -> Result<Option<ParseResult>, tc_core::Error> {
+        Ok((line.len() % 2 == 0).then(|| ParseResult {
+            mods: Some(Vec::new()),
+            extra: None,
+        }))
+    }
+}
+
 // The input is item text; invalid UTF-8 is replaced, as a caller decoding bytes would.
 fuzz_target!(|data: &[u8]| {
     let Ok(bases) = serde_json::from_str::<Vec<ItemBase>>(BASES) else {
         return;
     };
-    let catalog = BaseCatalog::new(&bases);
+    let rules = ModScalability::default();
+    let item_data = ItemData {
+        bases: BaseCatalog::new(&bases),
+        scalability: &rules,
+        precision: HighPrecision::default(),
+    };
     let text = String::from_utf8_lossy(data);
     let limits = BudgetLimits::default().with(Counter::Iterations, 1 << 20);
     let budget = &mut RequestBudget::new(limits);
-    let _ = tc_item::parse(&text, &catalog, &Limits::default(), budget);
+    let _ = tc_item::parse(&text, &item_data, &Halves, &Limits::default(), budget);
 });

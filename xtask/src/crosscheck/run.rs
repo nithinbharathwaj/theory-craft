@@ -24,7 +24,6 @@ use anyhow::{Context, Result, bail, ensure};
 use tc_crosscheck::data::load_dir;
 use tc_crosscheck::numerics::{self, Kind};
 use tc_crosscheck::{l0_luapat, l0_moddb, l3_items};
-use tc_item::BaseCatalog;
 
 use crate::flags::Flags;
 use crate::git;
@@ -162,8 +161,7 @@ fn run_l3_items(root: &Path, base: &str) -> Result<()> {
     };
     let data =
         load_dir(&root.join("data").join(dir)).with_context(|| format!("loading data/{dir}"))?;
-    let bases = BaseCatalog::new(data.item_bases());
-    let scores = l3_items::score_repo(root, &bases).context(
+    let scores = l3_items::score_repo(root, &data).context(
         "scoring the L3 item corpus; run `cargo xtask harness run gen_l3 L4 L3/paste.jsonl` first",
     )?;
     print!("{}", l3_items::report(&scores));

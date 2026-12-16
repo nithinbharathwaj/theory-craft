@@ -27,6 +27,7 @@ pub struct Scalability {
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct ModScalability {
     lines: BTreeMap<Box<str>, Box<[Scalability]>>,
+    max_numbers: usize,
 }
 
 impl ModScalability {
@@ -34,6 +35,13 @@ impl ModScalability {
     #[must_use]
     pub fn get(&self, key: &str) -> Option<&[Scalability]> {
         self.lines.get(key).map(|rules| &**rules)
+    }
+
+    /// The most numbers a line with rules has, each `#` and each run of digits counted: a line
+    /// with more numbers has no rules, however its numbers are written.
+    #[must_use]
+    pub const fn max_numbers(&self) -> usize {
+        self.max_numbers
     }
 
     /// How many lines have rules.
@@ -59,7 +67,7 @@ impl ModScalability {
 
     /// Reads the table: each line's rules, `{isScalable, formats}` each.
     pub(crate) fn read(at: &At<'_>) -> Result<Self, Problem> {
-        let mut lines = BTreeMap::new();
+        let mut lines: BTreeMap<Box<str>, _> = BTreeMap::new();
         for (key, rules) in at.entries()? {
             let CanonKey::Str(line) = key else {
                 return rules.fail(RecordProblem::WrongType);
@@ -73,8 +81,21 @@ impl ModScalability {
             })?;
             lines.insert(line.as_str().into(), rules);
         }
-        Ok(Self { lines })
+        let max_numbers = lines.keys().map(|line| numbers(line)).max().unwrap_or(0);
+        Ok(Self { lines, max_numbers })
     }
+}
+
+/// The `#`s and runs of digits in `line`.
+fn numbers(line: &str) -> usize {
+    let mut count = 0;
+    let mut in_digits = false;
+    for c in line.chars() {
+        let digit = c.is_ascii_digit();
+        count += usize::from(c == '#' || (digit && !in_digits));
+        in_digits = digit;
+    }
+    count
 }
 
 #[cfg(test)]
@@ -93,7 +114,7 @@ mod tests {
             r##"{"~2 Life":[{"isScalable":true}],"~2 to #":[{"isScalable":false,"formats":["negate","divide_by_two_0dp"]},{"isScalable":true,"formats":{"$t":"empty"}}],"Life":{"$t":"empty"}}"##,
         )
         .unwrap();
-        assert_eq!(table.len(), 3);
+        assert_eq!((table.len(), table.max_numbers()), (3, 2));
         assert_eq!(table.get("Life"), Some(&[][..]));
         let rules = table.get("# to #").unwrap();
         assert!(!rules[0].scalable && rules[1].scalable);

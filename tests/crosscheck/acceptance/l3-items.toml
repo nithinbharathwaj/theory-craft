@@ -6,8 +6,8 @@
 # or is new, a lower line share, or fewer records.
 
 [lines]
-matched = 133149
-fields = 140220
+matched = 133904
+fields = 139950
 
 [item_misses]
 "paste/base" = 1

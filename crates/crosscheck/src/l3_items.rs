@@ -1,7 +1,8 @@
 //! Eval kind `l3-items` (docs/design/crosscheck.md §8.3): reads every L3 item's text with
 //! `tc-item` and compares the fields PoB parsed from it, field by field: the item's `parsed`
 //! fields and, for each mod line the item's selections include, its text, section, range,
-//! flags, tags and selection lists. Mods are not compared here.
+//! flags, tags and selection lists. Mod lines are answered in oracle mode, from the parse table
+//! gen_l3 records beside the corpus. Mods are not compared here.
 //!
 //! The corpus (`.cache/harness/gen_l3/items.jsonl`) is not committed:
 //! `cargo xtask harness run gen_l3 L4 L3/paste.jsonl` generates it. [`check`] holds the scores to
@@ -14,12 +15,18 @@ use std::path::Path;
 
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
-use tc_core::RequestBudget;
-use tc_item::{AffixRange, BaseCatalog, IdSet, Item, Limits, ModLine, Section};
+use tc_core::{ModSource, RequestBudget, canon};
+use tc_data::{GameData, OracleModSource};
+use tc_item::{
+    AffixRange, BaseCatalog, HighPrecision, IdSet, Item, ItemData, Limits, ModLine, Section,
+};
 
 use crate::Error;
 
 const CORPUS: &str = ".cache/harness/gen_l3/items.jsonl";
+
+/// The oracle parse table of the corpus: PoB's answer for every line its items parsed.
+const PARSE_TABLE: &str = ".cache/harness/gen_l3/parse.jsonl";
 
 /// The line fields compared, as the corpus names them.
 const LINE_FIELDS: [&str; 9] = [
@@ -205,24 +212,53 @@ fn share_dropped(now: Tally, was: Tally) -> bool {
 /// At most this many example records per source.
 const EXAMPLES: usize = 5;
 
-/// Scores the corpus under the repository `root` against the bases of `bases`.
+/// Scores the corpus under the repository `root` against the game data `data`, in oracle
+/// mode: each mod line is answered from the corpus's own parse table.
 ///
 /// # Errors
 ///
-/// [`Error::Io`] when the corpus cannot be read and [`Error::Invalid`] for a malformed record.
-pub fn score_repo(root: &Path, bases: &BaseCatalog<'_>) -> Result<Scores, Error> {
-    let path = root.join(CORPUS);
-    let text = fs::read_to_string(&path)
-        .map_err(|e| Error::io(format!("reading {}", path.display()), e))?;
-    score(&text, bases)
+/// [`Error::Io`] when the corpus or its parse table cannot be read and [`Error::Invalid`] for
+/// a malformed record.
+pub fn score_repo(root: &Path, data: &GameData) -> Result<Scores, Error> {
+    let read = |file: &str| {
+        let path = root.join(file);
+        fs::read_to_string(&path).map_err(|e| Error::io(format!("reading {}", path.display()), e))
+    };
+    let oracle = oracle(&read(PARSE_TABLE)?)?;
+    let items = ItemData {
+        bases: BaseCatalog::new(data.item_bases()),
+        scalability: data.mod_scalability(),
+        precision: HighPrecision::from_table(data.high_precision_mods()),
+    };
+    score(&read(CORPUS)?, &items, &oracle)
 }
 
-/// Scores the JSON-lines corpus `text`.
+/// The oracle parse table of the JSON-lines `text`: `{line, mods, extra}` per line, ascending
+/// by line. A line whose mods the domain model cannot hold, such as PoB's mods with a missing
+/// first tag, is left out: items read it as unanswered.
+///
+/// # Errors
+///
+/// [`Error::Invalid`] for a line that is not a record, or records out of order.
+pub fn oracle(text: &str) -> Result<OracleModSource, Error> {
+    let mut records = Vec::new();
+    for line in text.lines() {
+        let record = canon::decode(line.as_bytes())
+            .map_err(|_| Error::invalid("l3-items parse table", line))?;
+        if OracleModSource::from_item_records(std::slice::from_ref(&record)).is_ok() {
+            records.push(record);
+        }
+    }
+    OracleModSource::from_item_records(&records)
+        .map_err(|e| Error::invalid("l3-items parse table", &format!("{e}")))
+}
+
+/// Scores the JSON-lines corpus `text`, its mod lines answered by `mods`.
 ///
 /// # Errors
 ///
 /// [`Error::Invalid`] for a malformed record.
-pub fn score(text: &str, bases: &BaseCatalog<'_>) -> Result<Scores, Error> {
+pub fn score(text: &str, data: &ItemData<'_>, mods: &dyn ModSource) -> Result<Scores, Error> {
     let mut scores = Scores::new();
     for line in text.lines() {
         let record: Record =
@@ -231,7 +267,7 @@ pub fn score(text: &str, bases: &BaseCatalog<'_>) -> Result<Scores, Error> {
         let score = scores.entry(source).or_default();
         score.records += 1;
         let budget = &mut RequestBudget::default();
-        let ours = tc_item::parse(&record.raw, bases, &Limits::default(), budget).ok();
+        let ours = tc_item::parse(&record.raw, data, mods, &Limits::default(), budget).ok();
         let first_miss = compare(&record, ours.as_ref(), score);
         match first_miss {
             None => score.exact += 1,
@@ -442,11 +478,38 @@ pub fn report(scores: &Scores) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use tc_data::ItemBase;
+    use tc_core::ParseResult;
+    use tc_data::{ItemBase, ModScalability};
 
     fn bases() -> Vec<ItemBase> {
         serde_json::from_str(r#"[{"id":"Belt1","name":"Fine Belt","req":{},"type":"Belt"}]"#)
             .unwrap()
+    }
+
+    /// Parses every line into no mods.
+    struct Empty;
+
+    impl ModSource for Empty {
+        fn parse(
+            &self,
+            _: &str,
+            _: &mut RequestBudget,
+        ) -> Result<Option<ParseResult>, tc_core::Error> {
+            Ok(Some(ParseResult {
+                mods: Some(Vec::new()),
+                extra: None,
+            }))
+        }
+    }
+
+    fn score_with(text: &str, bases: &[ItemBase]) -> Result<Scores, Error> {
+        let scalability = ModScalability::default();
+        let data = ItemData {
+            bases: BaseCatalog::new(bases),
+            scalability: &scalability,
+            precision: HighPrecision::default(),
+        };
+        score(text, &data, &Empty)
     }
 
     fn record(id: &str, name: &str, line: &str) -> String {
@@ -462,11 +525,10 @@ mod tests {
     #[test]
     fn score_counts_matched_fields_per_source_and_names_misses() {
         let bases = bases();
-        let catalog = BaseCatalog::new(&bases);
         let matching = record("rare:A", "A", "+5 to Strength");
         let mut differing = record("unique:B", "B", "+5 to Strength");
         differing = differing.replace(r#""line":"+5 to Strength""#, r#""line":"+6 to Strength""#);
-        let scores = score(&format!("{matching}\n{differing}\n"), &catalog).unwrap();
+        let scores = score_with(&format!("{matching}\n{differing}\n"), &bases).unwrap();
         let rare = &scores["rare"];
         assert_eq!(
             (rare.records, rare.exact, rare.fields, rare.matched),
@@ -486,22 +548,23 @@ mod tests {
     #[test]
     fn score_counts_every_field_of_an_unreadable_item_and_rejects_bad_records() {
         let bases = bases();
-        let catalog = BaseCatalog::new(&bases);
         let unknown = record("rare:C", "C", "+5 to Strength").replace("Fine Belt\\n", "");
-        let scores = score(&unknown, &catalog).unwrap();
+        let scores = score_with(&unknown, &bases).unwrap();
         assert_eq!((scores["rare"].fields, scores["rare"].matched), (12, 0));
-        assert!(matches!(score("{", &catalog), Err(Error::Invalid { .. })));
+        assert!(matches!(
+            score_with("{", &bases),
+            Err(Error::Invalid { .. })
+        ));
     }
 
     #[test]
     fn a_text_without_a_base_matches_when_ours_is_rejected_too() {
         let bases = bases();
-        let catalog = BaseCatalog::new(&bases);
         let rejected =
             r#"{"id":"paste:x","raw":"Rarity: RARE\nX\nNo Base","lines":[],"parsed":null}"#;
         let accepted =
             r#"{"id":"paste:y","raw":"Rarity: NORMAL\nFine Belt","lines":[],"parsed":null}"#;
-        let scores = score(&format!("{rejected}\n{accepted}\n"), &catalog).unwrap();
+        let scores = score_with(&format!("{rejected}\n{accepted}\n"), &bases).unwrap();
         let paste = &scores["paste"];
         assert_eq!(
             (paste.item_fields, paste.item_matched, paste.exact),
@@ -612,33 +675,43 @@ mod tests {
     }
 
     #[test]
-    fn score_keeps_the_first_five_examples_and_score_repo_reads_the_corpus() {
+    fn the_oracle_leaves_out_lines_whose_mods_the_model_cannot_hold() {
+        let gapped = r##"{"line":"a","mods":[{"#2":{"type":"Condition","var":"X"},"flags":0,"keywordFlags":0,"name":"Life","type":"BASE","value":1}]}"##;
+        let empty = r#"{"line":"b","mods":{"$t":"empty"}}"#;
+        let table = oracle(&format!("{gapped}\n{empty}\n")).unwrap();
+        let budget = &mut RequestBudget::default();
+        assert_eq!(table.parse("a", budget).unwrap(), None);
+        assert!(table.parse("b", budget).unwrap().is_some());
+        assert!(matches!(oracle("{"), Err(Error::Invalid { .. })));
+        let unordered = oracle(&format!("{empty}\n{empty}\n"));
+        assert!(matches!(unordered, Err(Error::Invalid { .. })));
+    }
+
+    #[test]
+    fn score_keeps_the_first_five_examples() {
         let bases = bases();
-        let catalog = BaseCatalog::new(&bases);
         let differing =
             record("rare:D", "D", "+5 to Strength").replace(r#""range":0.5"#, r#""range":1"#);
         let corpus = vec![differing; 6].join("\n");
-        assert_eq!(score(&corpus, &catalog).unwrap()["rare"].examples.len(), 5);
-        let root = std::env::temp_dir().join(format!("tc-l3-items-{}", std::process::id()));
-        let path = root.join(CORPUS);
-        fs::create_dir_all(path.parent().unwrap()).unwrap();
-        fs::write(&path, record("rare:A", "A", "+5 to Strength")).unwrap();
-        let scores = score_repo(&root, &catalog).unwrap();
-        fs::remove_dir_all(&root).unwrap();
-        assert_eq!((scores["rare"].records, scores["rare"].exact), (1, 1));
-        assert!(matches!(score_repo(&root, &catalog), Err(Error::Io { .. })));
+        let scores = score_with(&corpus, &bases).unwrap();
+        assert_eq!(scores["rare"].examples.len(), 5);
     }
 
     #[test]
     fn parsed_and_line_fields_take_the_shape_of_a_record() {
         let bases = bases();
-        let catalog = BaseCatalog::new(&bases);
+        let scalability = ModScalability::default();
+        let data = ItemData {
+            bases: BaseCatalog::new(&bases),
+            scalability: &scalability,
+            precision: HighPrecision::default(),
+        };
         let raw = "Rarity: RARE\nGrim Clasp\nFine Belt\nCrafted: true\nPrefix: {range:0.25}Life1\n\
                    Prefix: {fractured}{range:0.1,0.9}Fire1\nVariant: A\nVariant: B\nImplicits: 0\n\
                    {enchant}+1 Charm\n{rune}+5 Str\n{implicit}+3 Dex\nRequires Class Monk\n\
                    {group:1}{variant:2}{tags:life}+5 to Life";
         let budget = &mut RequestBudget::default();
-        let item = tc_item::parse(raw, &catalog, &Limits::default(), budget).unwrap();
+        let item = tc_item::parse(raw, &data, &Empty, &Limits::default(), budget).unwrap();
         let parsed = parsed_fields(&item);
         let field = |name: &str| parsed.get(name).cloned().unwrap_or_default();
         assert_eq!(

@@ -1,7 +1,9 @@
-//! The parsed item: what an item's text says, before any mod line is parsed.
+//! The parsed item: what an item's text says, and its lines' mods.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
+
+use tc_core::model::Modifier;
 
 /// An item's rarity.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -161,7 +163,7 @@ pub struct LineSelection {
     pub bases: Option<IdSet>,
 }
 
-/// One mod line of an item, its text not yet parsed into mods.
+/// One mod line of an item and its mods.
 #[derive(Clone, Debug, PartialEq)]
 pub struct ModLine {
     /// The list the line belongs to.
@@ -180,6 +182,12 @@ pub struct ModLine {
     pub corrupted_range: Option<f64>,
     /// Whether the item's selections include the line.
     pub active: bool,
+    /// The mods PoB parsed the line into at its highest rolls; none when it did not parse.
+    pub mods: Vec<Modifier>,
+    /// The part of the line the parse could not read, or the whole line when it did not parse.
+    pub extra: Option<Box<str>>,
+    /// What scales the line's values, such as a catalyst's quality: 1 when nothing does.
+    pub value_scalar: f64,
 }
 
 /// How far an affix's rolls sit between their minimum (0) and maximum (1).
@@ -256,6 +264,26 @@ pub enum Catalyst {
 }
 
 impl Catalyst {
+    /// The mod tags of the lines the catalyst raises.
+    #[must_use]
+    pub const fn tags(self) -> &'static [&'static str] {
+        match self {
+            Self::Flesh => &["life"],
+            Self::Neural => &["mana"],
+            Self::Carapace => &["defences", "armour", "evasion", "energyshield"],
+            Self::UulNetol => &["physical"],
+            Self::Xoph => &["fire"],
+            Self::Tul => &["cold"],
+            Self::Esh => &["lightning"],
+            Self::Chayula => &["chaos"],
+            Self::Reaver => &["attack"],
+            Self::Sibilant => &["caster"],
+            Self::Skittering => &["speed"],
+            Self::Adaptive => &["attribute"],
+            Self::Necrotic => &["minion"],
+        }
+    }
+
     /// Every catalyst, in PoB's order.
     pub const ALL: [Self; 13] = [
         Self::Flesh,
@@ -387,6 +415,8 @@ pub struct Item {
     /// The mod lines, by section in the order enchant, rune, class requirement, implicit,
     /// explicit, each in text order.
     pub lines: Vec<ModLine>,
+    /// The lines, at their rolls, that the mod source had no answer for.
+    pub unanswered: Vec<Box<str>>,
 }
 
 #[cfg(test)]

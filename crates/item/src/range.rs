@@ -1,13 +1,9 @@
 //! A mod line's rolls at a range position: the text PoB parses for a line such as
 //! `+(10-20) to Strength` at its range, catalyst and corruption scalars.
 //!
-//! Behaviour reference: Modules/ItemTools.lua itemLib.applyRange, applyValueScalar, formatValue;
+//! Behaviour reference: Modules/ItemTools.lua itemLib.applyRange, applyValueScalar, formatValue,
+//! isZeroValueLine;
 //! Modules/Data.lua data.modScalability, data.highPrecisionMods @ 868135ae
-
-#![cfg_attr(
-    not(test),
-    expect(dead_code, reason = "the item reader does not parse mod lines yet")
-)]
 
 use std::collections::BTreeMap;
 
@@ -428,6 +424,9 @@ impl Rolls<'_> {
         budget: &mut RequestBudget,
     ) -> Result<Option<(String, Vec<String>)>, ItemError> {
         let n = values.len();
+        if n > self.scalability.max_numbers() {
+            return Ok(None);
+        }
         for count in (1..=n).rev() {
             budget.charge_iter(Counter::Iterations, count)?;
             let mut chosen: Vec<usize> = (0..count).collect();
@@ -560,14 +559,19 @@ fn has_loose_number(line: &str) -> bool {
     let mut at = 0;
     while let Some(rest) = line.get(at..) {
         let Some(c) = rest.chars().next() else { break };
-        if c.is_ascii_digit()
-            && let Some(len) = number_len(rest)
-        {
-            let after = rest.get(len..).unwrap_or_default();
-            if after.starts_with(' ') || after.starts_with("% ") {
-                return true;
+        if c.is_ascii_digit() {
+            if let Some(len) = number_len(rest) {
+                let after = rest.get(len..).unwrap_or_default();
+                if after.starts_with(' ') || after.starts_with("% ") {
+                    return true;
+                }
             }
-            // A shorter match ends at a digit, never before a space.
+            // A shorter match ends at a digit, never before a space, and a match from inside
+            // the run of digits ends where the run's own does.
+            at += rest
+                .find(|c: char| !c.is_ascii_digit())
+                .unwrap_or(rest.len());
+            continue;
         }
         at += c.len_utf8();
     }
@@ -644,6 +648,43 @@ fn apply_value_scalar(
     }
     out.push_str(line.get(copied..).unwrap_or_default());
     out
+}
+
+/// PoB's `itemLib.isZeroValueLine`: a line whose rolls came to zero.
+pub(crate) fn is_zero_value(line: &str) -> bool {
+    let zero_at = |s: &str| {
+        let s = s.strip_prefix('+').unwrap_or(s);
+        s.strip_prefix('0')
+            .is_some_and(|t| t.strip_prefix('%').unwrap_or(t).starts_with(' '))
+    };
+    let inner = line
+        .match_indices(' ')
+        .any(|(at, _)| line.get(at + 1..).is_some_and(zero_at));
+    zero_at(line)
+        || (inner && !has_zero_to(line, false) && !has_zero_to(line, true))
+        || line.contains(" 0-0 ")
+        || line.contains(" 0 to 0 ")
+}
+
+/// `0 to [1-9]`, or with `percent`, `0%% to %d+%%`.
+fn has_zero_to(line: &str, percent: bool) -> bool {
+    let lead = if percent { "0% to " } else { "0 to " };
+    line.match_indices(lead).any(|(at, _)| {
+        let rest = line.get(at + lead.len()..).unwrap_or_default();
+        if percent {
+            let digits = rest
+                .find(|c: char| !c.is_ascii_digit())
+                .unwrap_or(rest.len());
+            digits > 0 && rest.get(digits..).is_some_and(|t| t.starts_with('%'))
+        } else {
+            rest.starts_with(|c: char| ('1'..='9').contains(&c))
+        }
+    })
+}
+
+/// Whether `line` has a `(min-max)` range: `%((%-?%d+%.?%d*)%-(%-?%d+%.?%d*)%)`.
+pub(crate) fn has_range(line: &str) -> bool {
+    !spans(line, &[]).is_empty()
 }
 
 #[cfg(test)]
@@ -815,9 +856,20 @@ mod tests {
     }
 
     #[test]
+    fn zero_value_lines_are_recognised() {
+        assert!(is_zero_value("+0 to Strength"));
+        assert!(is_zero_value("Adds 0 to 0 Fire Damage"));
+        assert!(!is_zero_value("Adds 0 to 5 Fire Damage"));
+        assert!(!is_zero_value("+10 to Strength"));
+        assert!(is_zero_value("Gain 0% Life"));
+        assert!(!is_zero_value("Gain 0% to 5% Life"));
+        assert!(is_zero_value("Gain 0% to x Life"));
+    }
+
+    #[test]
     fn ranges_are_found_as_lua_patterns_find_them() {
-        assert_eq!(spans("+(-5--1)% to Fire", &['+']).len(), 1);
-        assert!(spans("(a-b) and (5-)", &[]).is_empty());
+        assert!(has_range("+(-5--1)% to Fire"));
+        assert!(!has_range("(a-b) and (5-)"));
         assert_eq!(antonyms("-5% more x -y", false), "5% less x -y");
         assert_eq!(antonyms("-5.5% faster", true), "-5.5% faster");
         let (stripped, values) = strip_numbers("+12 to -3.5 x-");
@@ -828,8 +880,8 @@ mod tests {
     }
 
     #[test]
-    fn a_line_with_many_numbers_runs_out_of_budget() {
-        let scalability = scalability(NONE);
+    fn a_line_with_more_numbers_than_any_rule_skips_the_search() {
+        let scalability = scalability(STRENGTH);
         let precision = precision();
         let source = Answers(BTreeMap::new());
         let rolls = Rolls {
@@ -838,12 +890,13 @@ mod tests {
             source: &source,
         };
         let line = "1 ".repeat(64);
-        let limits = BudgetLimits::default().with(Counter::Iterations, 1 << 16);
+        let limits = BudgetLimits::default().with(Counter::Iterations, 1 << 12);
         let mut budget = RequestBudget::new(limits);
-        assert!(matches!(
-            rolls.apply(&line, 1.0, PLAIN, &mut budget),
-            Err(ItemError::Budget(_))
-        ));
+        let got = rolls.apply(&line, 1.0, PLAIN, &mut budget).unwrap();
+        assert_eq!(got, line);
+        let few = "1 ".repeat(2);
+        let got = rolls.apply(&few, 1.0, PLAIN, &mut RequestBudget::new(limits));
+        assert_eq!(got.unwrap(), few);
     }
 
     #[test]
