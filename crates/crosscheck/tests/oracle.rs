@@ -1,5 +1,5 @@
 //! PLAN M1-13: through oracle mode's `ModSource`, every M1 mod line resolves, and the committed
-//! oracle parse table holds exactly those lines.
+//! oracle parse table holds exactly those lines besides the L1 corpus's synthetic ones.
 
 // Tests may unwrap and panic (docs/standards/rust.md); clippy does not see helpers as tests.
 #![allow(clippy::unwrap_used, clippy::panic)]
@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 
 use tc_core::{ModSource, ParseResult, RequestBudget};
 use tc_crosscheck::data;
-use tc_data::{GameData, UnsupportedLine};
+use tc_data::{GameData, OracleOrigin, UnsupportedLine};
 
 /// Lua's `%s` class: the ASCII whitespace PoB trims custom-mod lines by.
 const LUA_SPACE: [char; 6] = [' ', '\t', '\n', '\x0b', '\x0c', '\r'];
@@ -89,7 +89,7 @@ fn fixture_lines() -> BTreeSet<String> {
 }
 
 #[test]
-fn mod_source_resolves_every_tree_and_fixture_line_and_the_table_holds_no_other() {
+fn mod_source_resolves_every_tree_and_fixture_line_and_the_table_holds_no_other_but_synthetic() {
     let data = committed();
     let source = data::mod_source(&data);
     let mut seen = BTreeSet::new();
@@ -104,7 +104,10 @@ fn mod_source_resolves_every_tree_and_fixture_line_and_the_table_holds_no_other(
     for line in &fixtures {
         resolve(source, line, &mut seen);
     }
-    assert_eq!(seen.len(), data.oracle().len());
+    for (line, origin) in data.oracle().origins() {
+        let walked = matches!(origin, OracleOrigin::Tree | OracleOrigin::Fixture);
+        assert_eq!(seen.contains(line), walked, "{line:?} is {origin:?}");
+    }
 }
 
 #[test]

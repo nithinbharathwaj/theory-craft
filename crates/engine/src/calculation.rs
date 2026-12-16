@@ -67,7 +67,7 @@ pub fn calculate(
 }
 
 /// Calculates `build` on `data` with `perform` in the perform slots: resolves the build, then runs
-/// one main pass of the setup steps and `perform`'s steps for the default main skill, capturing
+/// one main pass of the setup steps and `perform`'s steps for the main skill, capturing
 /// each checkpoint, and projects the player's output.
 ///
 /// # Errors
@@ -84,7 +84,8 @@ pub fn calculate_with(
     let resolved = resolve(build, data, budget)?;
     let setup = SetupStages::new(build, data, &resolved, source);
     let mut state = new_state(data, budget)?;
-    let skill = SkillId::new(DEFAULT_MAIN_SKILL)?;
+    let main_skill = resolved.skills().main_skill();
+    let skill = SkillId::new(main_skill.map_or(DEFAULT_MAIN_SKILL, |effect| &effect.skill.id))?;
     let main = state.add_skill(ActorRef::Player, skill, budget)?;
     let mut schedule = Schedule::new();
     schedule.begin_pass(PassKind::Main, PassEnv::Main, budget)?;

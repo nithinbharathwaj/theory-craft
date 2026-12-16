@@ -254,16 +254,15 @@ pub struct Gem {
     pub granted_effect: Box<str>,
     /// The ids of every skill the gem grants, in PoB's `grantedEffectList` order.
     pub skills: Box<[Box<str>]>,
+    /// The ids of the other skills the gem grants, PoB's `additionalGrantedEffectId1`, `…2`, …
+    /// up to the first one missing.
+    pub additional_granted_effects: Box<[Box<str>]>,
 }
 
 /// The fields of a gem record this crate does not read: display data and the additional skill
 /// ids `skills` already lists.
-const GEM_IGNORED: [&str; 17] = [
+const GEM_IGNORED: [&str; 13] = [
     "Tier",
-    "additionalGrantedEffectId1",
-    "additionalGrantedEffectId2",
-    "additionalGrantedEffectId3",
-    "additionalGrantedEffectId4",
     "additionalStatSet1",
     "additionalStatSet2",
     "additionalStatSet3",
@@ -279,7 +278,7 @@ const GEM_IGNORED: [&str; 17] = [
 ];
 
 /// The fields [`Gem::read`] reads, beside `id` and `name`.
-const GEM_READ: [&str; 12] = [
+const GEM_READ: [&str; 16] = [
     "gameId",
     "variantId",
     "baseTypeName",
@@ -292,6 +291,10 @@ const GEM_READ: [&str; 12] = [
     "uniqueTriggered",
     "grantedEffectId",
     "grantedEffectIds",
+    "additionalGrantedEffectId1",
+    "additionalGrantedEffectId2",
+    "additionalGrantedEffectId3",
+    "additionalGrantedEffectId4",
 ];
 
 impl Gem {
@@ -317,6 +320,13 @@ impl Gem {
             unique_triggered: flag(at, "uniqueTriggered")?,
             granted_effect: at.field("grantedEffectId")?.text()?,
             skills: at.field("grantedEffectIds")?.list(At::text)?,
+            additional_granted_effects: (1..)
+                .map_while(|i| {
+                    at.opt_field(&format!("additionalGrantedEffectId{i}"))
+                        .transpose()
+                })
+                .map(|id| id?.text())
+                .collect::<Result<_, _>>()?,
         };
         at.only_fields(&[&GEM_READ, &GEM_IGNORED])?;
         Ok(gem)
@@ -406,7 +416,7 @@ mod tests {
 
     const ARC: &str = r##"{"castTime":1.1,"color":3,"id":"ArcPlayer","levels":[{"cost":{"Mana":8},"levelRequirement":0}],"modSource":"Skill:ArcPlayer","name":"Arc","qualityStats":[["number_of_chains",0.1,[0]]],"requireSkillTypes":[1,2,4],"skillTypes":{"#2":true,"#19":true},"statMap":{"$t":"empty"},"statSets":[{"baseFlags":{"spell":true},"constantStats":[["shock_effect_+%",50]],"label":"Arc","levels":[{"#1":1,"#2":20,"actorLevel":1,"statInterpolation":[1,3]}],"statDescriptionScope":"s","statMap":{"x_stat":[{"flags":0,"keywordFlags":0,"name":"Damage","type":"MORE"}]},"stats":["spell_minimum_base_lightning_damage","spell_maximum_base_lightning_damage"]}],"support":false,"weaponTypes":{"Bow":true,"Staff":true}}"##;
 
-    const GEM: &str = r#"{"Tier":2,"gameId":"Metadata/G","gemType":"Spell","grantedEffectId":"ArcPlayer","grantedEffectIds":["ArcPlayer","ArcTwo"],"id":"Metadata/Arc","name":"Arc","naturalMaxLevel":20,"reqDex":0,"reqInt":100,"reqStr":0,"tagString":"Spell","tags":{"lightning":true,"spell":true},"variantId":"Arc"}"#;
+    const GEM: &str = r#"{"Tier":2,"additionalGrantedEffectId1":"ArcTwo","gameId":"Metadata/G","gemType":"Spell","grantedEffectId":"ArcPlayer","grantedEffectIds":["ArcPlayer","ArcTwo"],"id":"Metadata/Arc","name":"Arc","naturalMaxLevel":20,"reqDex":0,"reqInt":100,"reqStr":0,"tagString":"Spell","tags":{"lightning":true,"spell":true},"variantId":"Arc"}"#;
 
     fn skill(at: &At<'_>) -> Result<Skill, Problem> {
         Skill::read(at, &StatMap::default())
@@ -596,6 +606,7 @@ mod tests {
             (20, false, None)
         );
         assert_eq!(&*gem.skills, [Box::from("ArcPlayer"), Box::from("ArcTwo")]);
+        assert_eq!(&*gem.additional_granted_effects, [Box::from("ArcTwo")]);
         let unknown = GEM.replacen(r#""Tier":2"#, r#""Tier":2,"vaalGem":true"#, 1);
         assert_eq!(
             read(&unknown, Gem::read).unwrap_err(),
