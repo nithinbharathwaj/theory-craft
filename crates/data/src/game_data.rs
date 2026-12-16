@@ -445,6 +445,7 @@ fn read_scalability(record: &CanonValue) -> Result<ModScalability, Error> {
 
 type WeaponTables = (Box<[WeaponType]>, Box<[UnarmedWeapon]>);
 
+/// Reads PoB's weapon type and unarmed weapon tables from the constants record.
 fn read_weapons(constants: &CanonValue) -> Result<WeaponTables, Error> {
     let constants = At::root(constants);
     let types = WeaponType::read_all(&constants).map_err(in_record(FileName::Constants, 1))?;
