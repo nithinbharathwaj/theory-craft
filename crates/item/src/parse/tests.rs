@@ -331,6 +331,7 @@ fn line(section: Section, text: &str, selection: LineSelection) -> ModLine {
         selection,
         corrupted_range: None,
         order: None,
+        augment: None,
         mods: Vec::new(),
         extra: None,
         value_scalar: 1.0,

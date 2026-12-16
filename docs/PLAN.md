@@ -1027,8 +1027,10 @@ are at the pin and are informative; the authority is `meta/parser_sections.toml`
 - **Rune rebuild**: done in M2-29. When every named rune is known, the rune lines are rebuilt
   from the rune data (`UpdateRunes`), with the item's augment types and the lines of one stat
   combined.
-- **Rune inference.** PoB names the runes of pasted `(rune)` lines from the rune data
-  (`findRuneCombination`), then rebuilds the lines. 9 pasted records miss their runes.
+- **Rune inference**: done in M2-29. The runes of pasted `(rune)` lines are found from the rune
+  data (`findRuneCombination`), matched at the effect the item gives them, and the lines
+  rebuilt. PoB orders runes of equal values by hash; `tc-item` takes them by name and reports
+  `ItemDiagnostic::RuneTie` where the order shows. No L3 record has one.
 - **Renamed bases.** PoB reads a base's old name (`data.renamedBases`, such as `Slayer Armour`
   for `Overclad Armour`); the game data does not carry the renames yet. One pasted record finds
   no base.

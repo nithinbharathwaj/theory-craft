@@ -6,7 +6,7 @@
 # or is new, a lower line share, or fewer records.
 
 [lines]
-matched = 170875
+matched = 171050
 fields = 171050
 
 [item_misses]
@@ -34,7 +34,7 @@ fields = 171050
 "paste/prefixes" = 1
 "paste/quality" = 1
 "paste/rarity" = 1
-"paste/runes" = 10
+"paste/runes" = 1
 "paste/sanctified" = 1
 "paste/selectedBase" = 1
 "paste/selectedVersion" = 1

@@ -13,6 +13,7 @@ use tc_data::ItemBase;
 mod advanced;
 mod finish;
 mod grammar;
+mod infer;
 mod lines;
 mod magnitude;
 mod mods;
