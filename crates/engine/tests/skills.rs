@@ -15,6 +15,7 @@ use tc_core::budget::{BudgetLimits, Counter};
 use tc_core::canon;
 use tc_core::model::{KeywordFlags, ModFlags, Modifier};
 use tc_core::{ModSource, ParseResult, RequestBudget};
+use tc_data::AltQuality;
 use tc_engine::setup::{GemInstance, Setup, SetupStages, new_state, resolve};
 use tc_engine::{ActiveSkill, CalcError, DisableReason};
 use tc_engine::{DiagnosticKind, Envs, PassEnv, StageId};
@@ -683,6 +684,9 @@ impl ModSource for Lines {
             "enable skills" => {
                 r#"{"flags":0,"keywordFlags":0,"name":"EnableSkill","type":"FLAG","value":true}"#
             }
+            "gemling quality" => {
+                r#"{"flags":0,"keywordFlags":0,"name":"GemlingQuality","type":"FLAG","value":true}"#
+            }
             "hollow palm" => {
                 r#"{"flags":0,"keywordFlags":0,"name":"Keystone","type":"LIST","value":"Hollow Palm Technique"}"#
             }
@@ -983,4 +987,23 @@ fn active_skill_of_a_gem_without_quality_is_reported() {
     let group = r#"<Skill><Gem skillId="FireballPlayer" level="1"/></Skill>"#;
     let build = witch(group, "1", "");
     assert!(stage_mechanics(&build, DATA.oracle()).contains(&"skills.instance_stats"));
+}
+
+#[test]
+fn skill_setup_alt_quality_comes_from_an_allocated_gemling_quality_node() {
+    let without = run_setup(&fixture(GRANTS_BARRIER, |xml| xml));
+    assert_eq!(
+        without.get(PassEnv::Main).alt_quality(),
+        AltQuality::Without
+    );
+    let thaumaturgy = |xml: String| xml.replace(r#"60287""#, r#"60287,45248,14429""#);
+    let with = run_setup(&fixture(GRANTS_BARRIER, thaumaturgy));
+    assert_eq!(with.get(PassEnv::Main).alt_quality(), AltQuality::With);
+}
+
+#[test]
+fn skill_setup_alt_quality_ignores_a_gemling_quality_custom_mod() {
+    let fireball = r#"<Skill><Gem skillId="FireballPlayer" level="1" quality="0"/></Skill>"#;
+    let envs = run_with(&witch_with_lines(fireball, "gemling quality", ""), &Lines);
+    assert_eq!(envs.get(PassEnv::Main).alt_quality(), AltQuality::Without);
 }

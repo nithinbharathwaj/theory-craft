@@ -3,6 +3,7 @@
 use tc_core::budget::{BudgetLimits, Counter, RequestBudget};
 use tc_core::model::{Modifier, VarId};
 use tc_core::{ModSource, ParseResult};
+use tc_data::AltQuality;
 use tc_moddb::World;
 
 use crate::StageId;
@@ -277,6 +278,10 @@ impl<'a> StageCtx<'a> {
     /// [`CalcError::BudgetExceeded`].
     pub fn push_effect(&mut self, effect: EffectState) -> Result<(), CalcError> {
         self.state.push_effect(effect, self.budget)
+    }
+
+    pub(crate) fn set_alt_quality(&mut self, alt_quality: AltQuality) {
+        self.state.set_alt_quality(alt_quality);
     }
 
     /// Gives the player PoB's default main skill.

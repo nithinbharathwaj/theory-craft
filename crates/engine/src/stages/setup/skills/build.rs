@@ -92,11 +92,7 @@ impl<'d> Builder<'d> {
         }
         let grenades_use_main_hand = flag(ctx, store, "GrenadesUseMainHandMartialWeapon")?
             || trarthan_ingenuity(ctx, store, data)?;
-        let alt_quality = if flag(ctx, store, "GemlingQuality")? {
-            AltQuality::With
-        } else {
-            AltQuality::Without
-        };
+        let alt_quality = ctx.state().alt_quality();
         let base_effectiveness =
             Tables::new(data).constant(GAME, "SkillDamageBaseEffectiveness")?;
         Ok(Self {

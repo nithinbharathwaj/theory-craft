@@ -14,8 +14,8 @@ use std::fmt;
 use tc_build::{Element, Node as XmlNode};
 use tc_core::ModSource;
 use tc_core::calc::pob_math::lua::{Scalar, tonumber, tostring};
-use tc_core::model::{ModKind, ModName, Modifier, Tag, TagKind, VarId, VarSet};
-use tc_data::NodeKind;
+use tc_core::model::{ModKind, ModName, ModValue, Modifier, Tag, TagKind, VarId, VarSet};
+use tc_data::{AltQuality, NodeKind};
 
 use super::new_mod::{NewMod, condition, set_source};
 use super::walk::{Walk, walk};
@@ -101,6 +101,9 @@ impl Stage for Tree<'_> {
                     ctx.diagnose(DiagnosticKind::Unsupported { mechanic })?;
                 }
             }
+            if mods.iter().any(is_gemling_quality) {
+                ctx.set_alt_quality(AltQuality::With);
+            }
             for modifier in mods {
                 ctx.add_mod(actor, modifier)?;
             }
@@ -166,6 +169,17 @@ impl<'d> Tree<'d> {
 /// start after parsing its stats.
 fn is_connected_flag(modifier: &Modifier) -> bool {
     matches!(&modifier.name, ModName::Condition(var) if var.pob_name().starts_with("ConnectedTo"))
+}
+
+/// Whether `modifier` sets the `GemlingQuality` flag of PoB's `nodesModsList:Flag(nil, ...)`,
+/// whose empty cfg and list match only an untagged mod with no flags or keyword flags.
+fn is_gemling_quality(modifier: &Modifier) -> bool {
+    matches!(&modifier.name, ModName::Stat(stat) if stat.pob_name() == "GemlingQuality")
+        && modifier.kind == ModKind::Flag
+        && !matches!(modifier.value, ModValue::Bool(false))
+        && modifier.flags.is_empty()
+        && modifier.keyword_flags.is_empty()
+        && modifier.tags.is_empty()
 }
 
 /// The mechanic `modifier` needs, if the engine does not model it.

@@ -10,6 +10,7 @@ use tc_core::budget::{BudgetedVec, RequestBudget};
 use tc_core::canon::{CanonKey, CanonValue};
 use tc_core::model::{ActorLink, OutputName, VarId};
 use tc_core::stats::OutStat;
+use tc_data::AltQuality;
 use tc_moddb::{ActorId, ItemList, ModLookup, Precision, QueryCfg, StoreClass, StoreId, World};
 
 use crate::{ActiveSkill, ActorRef, CalcError, Diagnostic, SkillId, SkillRef, StatStore};
@@ -96,6 +97,7 @@ pub struct State {
     skills: BudgetedVec<SkillState>,
     effects: BudgetedVec<EffectState>,
     default_skill: Option<ActiveSkill>,
+    alt_quality: AltQuality,
     diagnostics: BudgetedVec<Diagnostic>,
 }
 
@@ -109,6 +111,7 @@ impl State {
             skills: BudgetedVec::new(),
             effects: BudgetedVec::new(),
             default_skill: None,
+            alt_quality: AltQuality::Without,
             diagnostics: BudgetedVec::new(),
         }
     }
@@ -272,6 +275,13 @@ impl State {
         self.default_skill.as_ref()
     }
 
+    /// Whether skill instances take their alternative quality stats, PoB's
+    /// `env.useAltGemQualityStats`: whether an allocated passive's mods flag `GemlingQuality`.
+    #[must_use]
+    pub fn alt_quality(&self) -> AltQuality {
+        self.alt_quality
+    }
+
     /// The main ModDb of `actor`.
     ///
     /// # Errors
@@ -405,6 +415,10 @@ impl State {
         budget.reserve_bytes(skill.heap_bytes())?;
         self.default_skill = Some(skill);
         Ok(())
+    }
+
+    pub(crate) fn set_alt_quality(&mut self, alt_quality: AltQuality) {
+        self.alt_quality = alt_quality;
     }
 
     pub(crate) fn report(
