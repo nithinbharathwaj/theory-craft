@@ -275,10 +275,13 @@ when no flag phrase matched (the damage and thorns forms). `kinds` and `values` 
 table, and such a line is unanswered: no mod holds a table as its type or value. A `nil` value
 (`None`, for every mod or for one) leaves the line unanswered too.
 
-**Deferred.** Two wrapper cases stay unanswered until the model holds them: `addToAura` with
-`onlyAddToBanners` (PoB tags the `ExtraAuraEffect` mod `{ type = "SkillType", skillType =
-SkillType.Banner }`, and the parser data does not carry the value of `SkillType.Banner`), and `applyToEnemy` with `actorEnemy` when the first tag's type
-has no `actor` field in the model (PoB writes `actor = "enemy"` onto any tag table).
+`addToAura` with `onlyAddToBanners` tags each `ExtraAuraEffect` mod `{ type = "SkillType",
+skillType = SkillType.Banner }`, read from the dumped `SkillType` enum as handlers read it
+(`skillType` left out when the enum lacks `Banner`).
+
+**Deferred.** One wrapper case stays unanswered until the model holds it: `applyToEnemy` with
+`actorEnemy` when the first tag's type has no `actor` field in the model (PoB writes
+`actor = "enemy"` onto any tag table).
 
 **Purity.** `Rules` is shared and immutable: `DOUBLED` builds a new name list instead of writing
 into the table entry. The parser therefore answers every line as PoB does with unchanged tables,
@@ -585,6 +588,7 @@ budget: no panic, bounded work.
 | 16m | `m2-24c-binding-lines` | 16l, M2-04 | `bindings` L1 lines for the bound functions no oracle line reached, checked in PoB; the committed test that every bound function runs on an oracle line answered as PoB does |
 | 16n | `m2-14b-unholy-might` | 16m | the Unholy Might special through a local `WrapperEntry` (a wrapper table's extra entry) |
 | 16o | `m2-24c-modcache-divergence` | 16n | the random-element special; the oracle test scores its ModCache rounding |
+| 16p | `m2-24d-banner-auras` | 16o | `onlyAddToBanners` tags its `ExtraAuraEffect` mods with `SkillType.Banner` |
 | 17 | `m2-08c-combinators-domain` | 16 | `convert`, `gain_as`, `extra_skill` |
 | 18 | `m2-08d-report` | 15, 14 | `parser-handlers` report, per-group files, group slices in the runner |
 

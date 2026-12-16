@@ -8,8 +8,9 @@ use tc_core::model::{
     TableKey, Tag, TagKind,
 };
 use tc_core::{ParseResult, RequestBudget};
-use tc_data::{Fragment, Misc, TagSpec};
+use tc_data::{Fragment, Misc, ParserTables, TagSpec};
 
+use crate::handlers::skill_type_tag;
 use crate::line::LineBuf;
 use crate::pipeline::{Scanned, Stop, mod_bytes};
 
@@ -125,8 +126,10 @@ fn overlay(misc: &mut Misc, over: &Misc) {
 }
 
 /// PoB's answer from the scans and the form's values: one mod per name, and the line left over
-/// unless it is only whitespace. `misc` wrappers are not implemented yet.
+/// unless it is only whitespace, each mod wrapped as `misc` asks; `tables` holds the globals the
+/// wrappers read.
 pub(crate) fn assemble(
+    tables: &ParserTables,
     scanned: &Scanned<'_>,
     formed: &Formed<'_>,
     budget: &mut RequestBudget,
@@ -163,7 +166,7 @@ pub(crate) fn assemble(
         mods.push(modifier);
     }
     if !mods.is_empty() {
-        mods = wrap(&merged.misc, mods)?;
+        mods = wrap(&merged.misc, mods, tables)?;
         for modifier in &mods {
             budget.reserve_bytes(mod_bytes(modifier))?;
         }
@@ -176,14 +179,16 @@ pub(crate) fn assemble(
 
 /// PoB's special handling of `misc`: the first wrapper that applies wraps every mod in a LIST
 /// mod holding it as `value.mod`.
-fn wrap(misc: &Misc, mods: Vec<Modifier>) -> Result<Vec<Modifier>, Stop> {
+fn wrap(misc: &Misc, mods: Vec<Modifier>, tables: &ParserTables) -> Result<Vec<Modifier>, Stop> {
     let truthy = |flag: Option<bool>| flag == Some(true);
     if truthy(misc.add_to_aura) {
-        if truthy(misc.only_add_to_banners) {
-            return Err(Stop::Unanswered);
-        }
+        let tags = if truthy(misc.only_add_to_banners) {
+            vec![skill_type_tag("Banner", tables).map_err(|_| Stop::Unanswered)?]
+        } else {
+            Vec::new()
+        };
         mods.into_iter()
-            .map(|effect| wrapper("ExtraAuraEffect", nested(effect), Vec::new()))
+            .map(|effect| wrapper("ExtraAuraEffect", nested(effect), tags.clone()))
             .collect()
     } else if truthy(misc.new_aura) {
         mods.into_iter()
@@ -436,7 +441,16 @@ mod tests {
             only_add_to_banners: Some(true),
             ..aura
         };
-        assert_eq!(parse(&wrapping(banners), line), None);
+        let mut banner_rules = wrapping(banners);
+        assert_eq!(parse(&banner_rules, line), None);
+        let skill_types = [("Banner".into(), 89)].into_iter().collect();
+        (banner_rules.tables.enums).insert("SkillType".into(), skill_types);
+        let banner = r#"{"skillType":89,"type":"SkillType"}"#;
+        let banner = Tag::try_from(&canon::decode(banner.as_bytes()).unwrap()).unwrap();
+        assert_eq!(
+            parse(&banner_rules, line),
+            wrapped("ExtraAuraEffect", effect(&[tag("A")]), &[banner])
+        );
         let new_aura = Misc {
             new_aura: Some(true),
             new_aura_only_allies: Some(false),
