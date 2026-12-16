@@ -218,6 +218,27 @@ impl StatName {
     pub(crate) const fn override_(self, value: Num) -> Stat {
         self.of(ModKind::Override, value)
     }
+
+    /// `mod(name, "MAX", value)`.
+    pub(crate) const fn max(self, value: Num) -> Stat {
+        self.of(ModKind::Max, value)
+    }
+
+    /// `mod(name, "CHANCE", value)`.
+    pub(crate) const fn chance(self, value: Num) -> Stat {
+        self.of(ModKind::Chance, value)
+    }
+
+    /// `flag(name)`: `mod(name, "FLAG", true)`.
+    pub(crate) const fn flag(self) -> Stat {
+        self.of(
+            ModKind::Flag,
+            Num {
+                source: NumSource::True,
+                negate: false,
+            },
+        )
+    }
 }
 
 /// One `mod(name, type, value, nil, flags, 0, tag)` of a handler, possibly inside
@@ -521,6 +542,45 @@ mod tests {
             ("LifeRecoup".into(), ModValue::Number(7.0))
         );
         assert_eq!((mods[3].kind, mods[3].tags.len()), (ModKind::List, 0));
+    }
+
+    #[test]
+    fn stat_names_build_max_chance_and_flag_mods() {
+        let handler = Mods([
+            stat("ArmourDefense").max(num()),
+            stat("HitsInvertEleResChance").chance(lit(0.25)),
+            stat_upper("LifeLeechBasedOn", Source::Cap(2), "Damage").flag(),
+        ]);
+        let tables = ParserTables::default();
+        let mut budget = RequestBudget::default();
+        let mut cx = HandlerCx {
+            budget: &mut budget,
+            tables: &tables,
+        };
+        let captures = [text("50"), text("fire")];
+        let mods = (handler.apply(&Args::special(&captures), &mut cx))
+            .unwrap()
+            .mods
+            .unwrap();
+        let shape: Vec<_> = (mods.iter())
+            .map(|m| (m.name.to_pob(), m.kind, m.value.clone()))
+            .collect();
+        assert_eq!(
+            shape,
+            [
+                ("ArmourDefense".into(), ModKind::Max, ModValue::Number(50.0)),
+                (
+                    "HitsInvertEleResChance".into(),
+                    ModKind::Chance,
+                    ModValue::Number(0.25)
+                ),
+                (
+                    "LifeLeechBasedOnFireDamage".into(),
+                    ModKind::Flag,
+                    ModValue::Bool(true)
+                ),
+            ]
+        );
     }
 
     #[test]

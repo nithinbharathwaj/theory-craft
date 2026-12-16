@@ -386,7 +386,7 @@ M2-08 ships the combinators PLAN names, on a small mod builder:
 
 - **Values:** `num()`, `cap(n)`, `cap_num(n)` with `.neg() .mul(x) .div(x) .floor()`, evaluated
   against `Args`.
-- **Mods:** `stat(name)` with `.base/.inc/.more/.flag/.override/.list(value)`, `.flags`,
+- **Mods:** `stat(name)` with `.base/.inc/.more/.max/.chance/.flag/.override/.list(value)`, `.flags`,
   `.keyword`, `.tag`; `flag(name)` (PoB's `flag`).
 - **Tags:** `while_(var)` and `.neg()` (`Condition`), `per(var)` with `.div`, `.limit`,
   `.limit_total` (`Multiplier`).
@@ -429,7 +429,7 @@ The **fingerprint** of a function is the first 16 hex digits of the sha256 over 
 encoding (crosscheck §3.1) of `{ key, source_digest, upvalues }` of every record it reaches
 through function upvalues, itself included, one per line in key order (`ParserTables::functions`
 holds the `parser:` and `local:` records). Sites and lines stay out, so moving code changes
-nothing, while an edit to a shared helper (`local:mod` reaches 104 bindings at the pin) or to a
+nothing, while an edit to a shared helper (`local:mod` reaches 115 bindings at the pin) or to a
 captured closure or value marks every binding that reaches it changed; a reached record that is
 missing does too. A **family fingerprint** hashes the same records with each `{name}` upvalue's
 value left out (its name stays): the key pattern with its `{name}` placeholders, the source
@@ -565,6 +565,7 @@ budget: no panic, bounded work.
 | 16e | `m2-08e-skill-types` | 16d | `SkillType` tag fields from the dumped enums; 15 specials and 1 `modTagList` binding |
 | 16f | `m2-10b-enemy-preflags` | 16e | `OnEnemy` and the four `^enemies … ` preFlags; `parseLeechRateMod` and its four specials |
 | 16g | `m2-10c-fragment-modtags` | 16f | `Over` and `List` tag fields; the 29 `modTagList` functions the L1 corpus reaches |
+| 16h | `m2-12a-leech-masteries` | 16g | `.max`, `.chance`, `.flag` on a mod name; 11 leech, armour-defence and inversion specials |
 | 17 | `m2-08c-combinators-domain` | 16 | `convert`, `gain_as`, `extra_skill` |
 | 18 | `m2-08d-report` | 15, 14 | `parser-handlers` report, per-group files, group slices in the runner |
 
