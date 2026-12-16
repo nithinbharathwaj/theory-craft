@@ -1275,6 +1275,7 @@ dependencies = [
  "tc-core",
  "tc-data",
  "tc-engine",
+ "tc-item",
  "tc-judge",
  "tc-luapat",
  "tc-moddb",
@@ -1287,6 +1288,7 @@ dependencies = [
 name = "tc-data"
 version = "0.0.0"
 dependencies = [
+ "bitflags",
  "criterion",
  "serde",
  "serde_json",
@@ -1344,6 +1346,13 @@ dependencies = [
 [[package]]
 name = "tc-item"
 version = "0.0.0"
+dependencies = [
+ "serde_json",
+ "tc-core",
+ "tc-data",
+ "tc-moddb",
+ "thiserror",
+]
 
 [[package]]
 name = "tc-judge"
@@ -1384,9 +1393,13 @@ version = "0.0.0"
 dependencies = [
  "aho-corasick",
  "proptest",
+ "serde_json",
+ "sha2",
  "tc-core",
+ "tc-data",
  "tc-luapat",
  "thiserror",
+ "toml",
 ]
 
 [[package]]
@@ -1733,6 +1746,7 @@ dependencies = [
  "tc-crosscheck",
  "tc-datagen",
  "tc-gate",
+ "tc-item",
  "tc-judge",
  "tempfile",
  "toml",

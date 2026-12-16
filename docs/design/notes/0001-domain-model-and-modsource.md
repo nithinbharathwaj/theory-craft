@@ -55,12 +55,17 @@ Each vocabulary below is complete at the pin:
   (`0x20000000`); the constant is copied, never "fixed".
 - **`Source`**: a newtype over the PoB string; `category() -> Option<&str>` returns the first
   maximal run of non-`:` characters, as `[^:]+` does (`":x"` gives `x`, `""` gives `None`).
-- **`ModValue`**: `Number(f64) | Bool | Str(Box<str>) | Function(FnRef) | Table(LuaTable)`.
+- **`ModValue`**: `Number(f64) | Bool | Str(Box<str>) | Function(FnRef) |
+  JewelFunc(Box<JewelFunc>) | Table(LuaTable)`.
   `LuaTable` holds entries keyed by `TableKey = Int(IntKey) | Str(Box<str>)` plus a
   `nested_mod: Option<Box<Modifier>>` slot for key `mod`, which is decoded strictly (no raw
   fallback); `insert` refuses key `mod`, so every constructible value round-trips (§8). It stores
   LIST payloads losslessly; typing them (`value.as_skill_data()`) is each consumer's job.
   `FnRef { site, key }` carries canon's `$fn`. Floats are stored by bit pattern, never normalised.
+  `JewelFunc { kind, stage, entry, site }` is the parser's `JewelFunc` value (M5-20): the
+  `jewelFuncList` entry, its `type`, the closure's site and, when PoB called the entry's function,
+  the five captures it passed. It encodes to PoB's `{ func = $fn, type }` table and is the one
+  value that does not round-trip: decoding that table gives a `Table` (design note 0007 §7).
 - **`Tag`**: `struct Tag { kind: TagKind, global_limit: Option<GlobalLimit>, unscalable: bool }`
   (§8, Q2). `TagKind` is a typed variant per kind that M1 evaluates (table below) plus
   `Unknown(RawTag)`.
@@ -129,8 +134,14 @@ Modifier` (fails closed) and `From<&Modifier> for CanonValue` (infallible), in `
    anything else is `Error::InvalidMod { path, problem }`, with a canon path such as
    `/#2/value/mod/flags` (a data path, not user data).
 
-**Fails closed at the pin** (none occur in dump mods; owners in §8, Q5): gapped tags
-(`CalcPerform.lua:1371`, where a `nil` keyword-flags argument makes the tag `[2]`), the runtime
+**Gapped tags** (amended in M2-29, §8 Q5) decode. `createMod` builds `{ name = …,
+select(tagStart, ...) }` (`ModTools.lua:57-91` @ 868135ae), so a `nil` flags or keyword-flags
+argument before the tags leaves slot 1, or slots 1 and 2, empty. `Modifier::tags` holds the
+visible tags, the run from slot 1 to the first empty slot, and `Modifier::hidden_tags` holds the
+slots after it. Encoding writes every set slot at its index (`#2`, `#3`), so the round trip stays
+byte-identical. A key below 1, or more than 8 empty slots, is `GappedTags`.
+
+**Fails closed at the pin** (none occur in dump mods; owners in §8, Q5): the runtime
 annotations `converted` (`ModDB.lua:100`, read at `:92`) and `sourceSlot` (`Item.lua:2572`, read at
 `CalcSetup.lua:2191`), and a nil `value` (stat-map templates, `SkillStatMap.lua:1366`).
 
@@ -177,6 +188,7 @@ crates/core/src/
   model/flags.rs    ModFlags, KeywordFlags
   model/source.rs   Source
   model/value.rs    ModValue, LuaTable, TableKey, FnRef
+  model/jewel.rs    JewelFunc, JewelFuncKind, JewelFuncStage
   modsource.rs      ModSource, ParseResult
   budget.rs         RequestBudget placeholder
 ```
@@ -247,8 +259,33 @@ The vocabularies in §1 were checked at `0ed218c5` (types, flag tables, 25 + 2 t
   names them, and the dump check removes the drift risk without codegen.
 - **Q5 · Who owns the fail-closed cases?** `sourceSlot` and `sourceSlotNum` (read at
   `CalcSetup.lua:1519`, `:2191`) become an optional typed `Modifier` field in M2-30. `converted` is
-  ModDb per-entry state (it changes what `ConvertMod` matches), owned by M1-07. Gapped tags exist
-  only in runtime-built mods; M3-23 decides if captured state contains them. Nil-valued stat-map
+  ModDb per-entry state (it changes what `ConvertMod` matches), owned by M1-07. Gapped tags were
+  first thought to exist only in runtime-built mods. M2-29 found them in parsed mods too
+  (amended 2026-12-15):
+  - **Producers** (@ 868135ae): `ModParser.lua:3749-3751` (Doomfletch's "gain … as extra damage
+    of each element", slot 1 empty), `:5625` (slots 1 and 2 empty), `:6166`, `:6169`. Runtime:
+    `CalcActiveSkill.lua:928-929` and `CalcPerform.lua:1580`, `:1588`. Skill data goes through
+    `makeSkillMod` (`Data.lua:58`), which takes the flags explicitly, so it has no gaps.
+  - **Readers of the visible tags only** (`ipairs`, or `mod[1]` first): `EvalMod`
+    (`ModStore.lua:495`), `calcLocal` (`Item.lua:2603`), the slot filter (`Item.lua:2630`),
+    `ScaleAddMod` (`ModStore.lua:84`), `isGlobalEffect` (`CalcActiveSkill.lua:72`), `hasTag`
+    (`ModTools.lua:302`) and the aura move (`ModParser.lua:7068`). These read `Modifier::tags`.
+    `Item.lua:2718` sets `mod[1]`, which makes the slots up to the next gap visible
+    (`Modifier::fill_first_slot`).
+  - **Readers of `#mod`**: `compareModParams` (`ModTools.lua:145`, used by `MergeMod`,
+    `mergeBuff` and the aura merges), the global-limit loop (`ModStore.lua:1072`), the tree's
+    weapon-set loop (`CalcSetup.lua:342`), and `t_insert` (`Item.lua:2720`). The LuaJIT 2.1 of
+    the harness image says `#` of a gapped tag list depends on the table's layout, not on its
+    contents. Built by `createMod`, `{nil, A}` has length 0, `{nil, A, B}` 3, `{nil, nil, A}` 0
+    and `{A, nil, B}` 1. A `pairs` copy of `{nil, A}` has length 2, and one of
+    `{nil, nil, A, B}` has length 4. So `Modifier::lua_len` is `None` for a gapped mod. Each
+    `#` reader fails closed on one: `MergeMod` and the global limits with `GappedTags`, and the
+    tree with an `Unsupported` diagnostic (`tree.gapped_tags`). `unpack(mod)` reads `#mod`
+    too: it re-adds a mod's tags in 62 places, each of which must fail closed on a gapped mod
+    when ported. They are `CalcOffence.lua` (50: lines 1038-1540), `ModParser.lua:37`, `:40`,
+    `:42`, `:7173`, `:7174` and `:7186`, `CalcDefence.lua:1119`, `:1126` and `:1133`,
+    `CalcPerform.lua:2234` and `:3577`, and `CalcTriggers.lua:28`. `CalcActiveSkill.lua:421`
+    appends with `t_insert` to a copied mod, so it reads `#` as well. Nil-valued stat-map
   templates are their own type in M3-03; `Modifier` never gets a nil value.
 - **Q6 · How is the budget passed?** `&mut RequestBudget` on a `Send + Sync`, `&self` trait. Each
   request owns its budget; parallel callers (M6) use one per request.
@@ -374,3 +411,13 @@ under the §2 rules. Only `Global` and `GlobalEffect` stay `Deferred` (§8). The
   `ItemSearch` owns both. `corruptedCond` is a switch: PoB tests it with `if tag.corruptedCond`
   (`Classes/ModStore.lua:835` @ 868135ae), so `false` means the same as an absent field and falls
   back like any other switch set to `false`.
+
+## 12. Amendment: M2-29 (`Global`)
+
+`Global` (`{ type = "Global" }`, `ModParser.lua` `modTagList["global"]` and the "maximum energy
+shield" forms @ 868135ae) carries no field, and no PoB code reads it by type. It matters only
+because it is a tag: `Item.lua`'s `calcLocal` takes an item mod as local only when it has no tag
+but `InSlot`, so a `Global` tag keeps a mod such as "10% increased Global Physical Damage" off the
+item's local values. The payload is `TagKind::Global`, with no data: a `Global` tag with any other
+field falls back with `UnexpectedShape`. `EvalMod` has no branch for it, so the ModDb leaves the
+mod's value as it is, as before.

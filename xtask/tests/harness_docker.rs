@@ -641,6 +641,7 @@ fn gen_l0_records_validate_and_reproduce() -> Result<()> {
         "moddb-0002.jsonl",
         "moddb-0003.jsonl",
         "moddb-u0001.jsonl",
+        "moddb-s0001.jsonl",
         "moddb_targeted.jsonl",
         "L0-M1.toml",
         "L0-M1-untagged.toml",
@@ -665,7 +666,7 @@ fn gen_l0_records_validate_and_reproduce() -> Result<()> {
             count += 1;
         }
     }
-    assert_eq!(count, 4038);
+    assert_eq!(count, 5044);
 
     let slices = schema("slice.v1.json")?;
     let committed = repo_root()?.join("tests/crosscheck/fixtures-inventory/slices");
@@ -760,14 +761,17 @@ fn repro_passes_the_stable_producer_and_reports_the_planted_one() -> Result<()> 
     Ok(())
 }
 
-/// PLAN M0-12: the trace of each empty fixture validates against `trace.v1`, its traced
-/// `golden.json` and the trace equal the committed ones byte for byte, its captures are at points of
-/// `meta/capture_points.toml`, and the script's own completeness and validity checks passed (it
-/// exits non-zero otherwise).
+/// PLAN M0-12: the trace of each empty fixture validates against the trace schema it names, its
+/// traced `golden.json` and the trace equal the committed ones byte for byte, its captures are at
+/// points of `meta/capture_points.toml`, and the script's own completeness and validity checks
+/// passed (it exits non-zero otherwise).
 #[test]
 #[ignore = "needs Docker and `cargo xtask pob fetch`; takes about 2 minutes"]
 fn trace_of_each_empty_fixture_is_valid_and_matches_its_golden() -> Result<()> {
-    let validator = schema("trace.v1.json")?;
+    let validators = [
+        ("trace.v1", schema("trace.v1.json")?),
+        ("trace.v2", schema("trace.v2.json")?),
+    ];
     let points: toml::Table = toml::from_str(&fs::read_to_string(
         repo_root()?.join("tests/crosscheck/meta/capture_points.toml"),
     )?)?;
@@ -796,6 +800,10 @@ fn trace_of_each_empty_fixture_is_valid_and_matches_its_golden() -> Result<()> {
             "{id}: the trace differs from the committed one"
         );
         let trace: Value = serde_json::from_slice(&fs::read(dir.join("trace.json"))?)?;
+        let (_, validator) = validators
+            .iter()
+            .find(|(name, _)| trace["schema"] == *name)
+            .with_context(|| format!("{id}: the trace names no known schema"))?;
         let errors: Vec<String> = validator
             .iter_errors(&trace)
             .map(|err| err.to_string())
@@ -863,10 +871,12 @@ fn records_by_id(text: &str) -> Result<Vec<Value>> {
 type Lines = std::collections::BTreeMap<String, Value>;
 
 /// Runs `gen_l1` and checks its records; returns them by line, and the summary.
-/// The sha256 of `gen_l1`'s `parse.jsonl` at the pin and the active L4 fixtures, recorded when the
-/// M2-04 `scan` refactor was shown to leave it unchanged. A change of pin or fixtures updates it.
+/// The sha256 of `gen_l1`'s `parse.jsonl` at the pin, the active L4 fixtures and the `forms` and
+/// `bindings` lines, recorded when the `jewelFuncList` groups joined the `bindings` lines, which
+/// answer with their function's result, and every other record was shown to be unchanged but for
+/// its `bindings` origin. A change of pin, fixtures, `forms` or `bindings` lines updates it.
 const GEN_L1_PARSE_SHA256: &str =
-    "827d4f31c2a60d147fa20b382fc4763d0cec8696eff99599153d312b7ea2293d";
+    "ac874ecafa249241f006d676d9b0f6739dca59b3145ecfa3cb501f297ff851a8";
 
 fn gen_l1_records() -> Result<(Lines, Value)> {
     let dir = emitted("gen_l1", &["L4"], &["parse.jsonl", "summary.json"])?;
@@ -898,12 +908,12 @@ fn summary_ids<'a>(summary: &'a Value, name: &str) -> BTreeSet<&'a str> {
     ids.filter_map(Value::as_str).collect()
 }
 
-/// PLAN M2-03: at least 10,000 lines, every origin present, and tie results, `uncached` answers
-/// and the summary's id lists consistent with the records.
+/// PLAN M2-03: at least 10,000 lines, every origin present, `forms` raise lines checked, and tie
+/// results, `uncached` answers and the summary's id lists consistent with the records.
 fn check_sources_ties_and_cache(lines: &Lines, summary: &Value) -> Result<()> {
     assert!(lines.len() >= 10_000, "{} lines", lines.len());
     let origins = [
-        "modcache", "tree", "unique", "rare", "itemmod", "gem", "fixture",
+        "modcache", "tree", "unique", "rare", "itemmod", "gem", "fixture", "forms", "bindings",
     ];
     for origin in origins {
         assert!(
@@ -911,6 +921,7 @@ fn check_sources_ties_and_cache(lines: &Lines, summary: &Value) -> Result<()> {
             "no {origin} line"
         );
     }
+    assert!(summary["raised"].as_u64() > Some(0), "no forms line raises");
     let tied = summary_ids(summary, "order_dependent");
     let differs = summary_ids(summary, "cache_differs");
     let ids: BTreeSet<&str> = lines.values().filter_map(|r| r["id"].as_str()).collect();

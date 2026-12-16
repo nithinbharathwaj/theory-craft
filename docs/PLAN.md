@@ -708,10 +708,11 @@ M0-16 is independent.
 - **Acceptance:** projection snapshot tests; for every mapped row, every PoB instance on the M1
   validation fixtures has a matching engine instance with the same key. Owns example
   `checkpoint-map`.
-- **Note (M0-13):** under trace.v1, `initEnv.exit` yields no instance, because no output exists
-  before `calcs.perform` (design note §7.1). Before a row maps `initEnv.exit` to `SetupModDb`,
-  this task must either change the instance rule (for example, instances with a null output for
-  the env actors) or add the v2 state capture of §7.4.
+- **Note (M0-13):** under trace.v1, `initEnv.exit` yields no instance on a fresh env, because no
+  output exists before `calcs.perform` (design note §7.1); the env rebuilt between Full DPS
+  rounds yields player and enemy instances (M3-17). Before a row maps `initEnv.exit` to
+  `SetupModDb`, this task must either change the instance rule (for example, instances with a
+  null output for the env actors) or add the v2 state capture of §7.4.
 - **Decided (M1-17, design note 0003 Q5):** no row maps `initEnv.exit` until trace v2 captures
   state (M3-01, M3-23). M1 verifies the setup state by the setup-mods records.
 
@@ -974,7 +975,7 @@ tags, and live mode.
 | M2-03 | L1 generator v1 (Lua) | M1-12 / — | **Reads PoB directly in the harness**: ModCache, uniques and rares DBs, `data.itemMods` `tradeHashes` at 0.5, gem lines. Does not depend on M2-26. Records `tie_results` for full ties and `uncached` for cache-differing lines, and checks the parser tables are unchanged after each line (crosscheck §8.3, §8.4; design note 0007) | At least 10,000 lines; deterministic | M |
 | M2-04 | L1 synthetic and tie cases (Lua) | M2-03 / — | Uses PoB's own `scan` upvalue to enumerate candidates: ambiguous, retry orders 1 and 2, unmatched suffix, no match, ties on index, end and pattern length; corpus **asserted disjoint from the `ModCache.lua` keys**; `tie_full` lines handled by the tie rule (crosscheck §8.4) | Every case class has at least 50 lines, except `tie_full`: at least 50 when the equal-length overlap search (crosscheck §8.4) finds a full overlap, otherwise exactly 0 (0 at `868135ae`); at least 5 distinct signatures per case; all asserted by the generator, so `repro` enforces them; disjointness test; every `tie_full` line carries `tie_results` computed from its full candidate set; `repro` stable | M |
 | M2-05 | Parser table dump and data types | M1-10, M2-26 / — | `dump_parser.lua` (upvalues of `parseMod`): `patterns.jsonl` (`{list, pattern, value}`, function keys `parser:<list>/<escaped pattern>[/<path>]`), function records with upvalues, `lastlinedefined` and source digest, `locals.json`, the `data.*` fields handlers read; datagen files and `tc_data::parser` types, all locals typed (design note 0007 §3) | Counts equal Lua's (`specialModList` 2,721 at 868135ae); every `data.*` field read is dumped, mapped to a data file or listed as ignored | M |
-| M2-06 | ModDb C: remaining tags | M1-08, M2-35 / M1-06 (extended) | SkillType, SkillName, SkillId, SkillPart, SlotName, SocketedIn, ItemCondition, GemTag, MonsterTag, DistanceRamp, Limit, BaseFlag, ModFlagOr, KeywordFlagAnd, `globalLimit` interactions; extend the L0 generator | **All** L0 ModDB records (not only `L0-M1`) at 100% | M |
+| M2-06 | ModDb C: remaining tags · **Done** (#267–#269) | M1-08, M2-35 / M1-06 (extended) | SkillType, SkillName, SkillId, SkillPart, SlotName, SocketedIn, ItemCondition, GemTag, MonsterTag, DistanceRamp, Limit, BaseFlag, ModFlagOr, KeywordFlagAnd, `globalLimit` interactions; extend the L0 generator | **All** L0 ModDB records (not only `L0-M1`) at 100% | M |
 | M2-07 | Parser rule engine and driver | M2-01, M2-05, M1-28 / M2-03, M2-04 | Design note. Declarative rules from the tables; `scan` selection rules; order-1/order-2 retry; **cold path** (no oracle-seeded cache); cache tested separately; `RustModParser` charging lines and scan steps before the work and reserving before growth; parser-mode wiring in the roots | Static-rule L1 lines pass; synthetic no-match cases and ties among static entries pass (retry and form-dependent synthetic cases are measured from M2-09 on and meet their target in M2-25; retry and ties are unit-tested on hand tables); cache-equivalence property; fallback-compiled-out self-test (an oracle-only line FAILs); aggregate work and peak-memory budget tests with thousands of valid lines on native and WASM; line coverage of at least 90% for the driver and `scan` | M |
 | M2-08 | Handler framework and combinators | M2-07 / M2-03 | Design note. `SpecialHandler` registry grouped by domain; binding to PoB pattern keys; combinator library (`per`, `while_`, `convert`, `gain_as`, `flag`, `extra_skill`, …); a test listing unbound function keys | Combinator unit tests; registry coverage report | M |
 | M2-09 | Forms A | M2-07 / M2-03 | INC, RED, MORE, LESS, BASE, FLAG, OVERRIDE, CHANCE; preFlag, skill name, modTag ×2, name, modFlag | Slice `M2-09` (L1 lines by form) ≥ 95% | M |
@@ -1012,6 +1013,42 @@ are at the pin and are informative; the authority is `meta/parser_sections.toml`
 | M2-22 | Projectiles, strikes, leech and gain-on-hit, defences | 4872–5399 |
 | M2-23 | Remaining (knockback, culling, …) | 5400–6328 |
 
+**M2-28 follow-ups** (L3 divergences of `tc_item::parse`, not part of M2-28; at 868135ae the
+`parsed` fields match 99.96%, the line fields 94.96% and all fields 97.37%, held by the ratchet in
+`tests/crosscheck/acceptance/l3-items.toml`):
+
+- **Line order**, **combined lines** and **range of unparsed lines**: done in M2-29.
+- **Affix lookup of advanced copy headers**: done in M2-29, with crafted affix ids resolved by
+  affix name. When several affixes fit a line equally well, or share a crafted affix's name, PoB
+  takes the first in its hash order, which cannot be reproduced. `tc-item` takes the first by id
+  and reports `ItemDiagnostic::AffixTie`. No L3 record has one.
+- **Gapped tags** (Doomfletch's "gain … as extra damage of each element", slot 1 empty): done in
+  M2-29. The unique records all match (design note 0001 §3).
+- **Rune rebuild**: done in M2-29. When every named rune is known, the rune lines are rebuilt
+  from the rune data (`UpdateRunes`), with the item's augment types and the lines of one stat
+  combined.
+- **Rune inference**: done in M2-29. The runes of pasted `(rune)` lines are found from the rune
+  data (`findRuneCombination`), matched at the effect the item gives them, and the lines
+  rebuilt. PoB orders runes of equal values by hash; `tc-item` takes them by name and reports
+  `ItemDiagnostic::RuneTie` where the order shows. No L3 record has one.
+- **Renamed bases**: done in M2-29. The data dump lists each base's pre-1.0 names
+  (`data.renamedBases`, such as `Slayer Armour` for `Overclad Armour`) as `renamedFrom`, and an
+  old name finds the bases of the new one.
+- **Weapon-stat tie-break**: done in M2-29. Among same-named weapon bases that tie, a pasted
+  item's reported weapon stats are compared with a copy read on each base, local mods applied.
+- **Rune effects in local data**: done in M2-29. Each rune line holds its effect modifier
+  (`ApplySocketedRuneDisplayScalars`), and its mods count once more at that scale
+  (`ScaleAddMod`) in the weapon and armour data; bonded lines' mods are not the item's own. When
+  a soul core has lines for several of the types the item's soul cores also count as, PoB
+  gathers them in hash order; `tc-item` reports `ItemDiagnostic::SoulCoreOrder` where the order
+  changes the lines.
+- **Recraft.** Serialized affixes trimmed by a lowered affix limit make PoB rebuild the item's
+  explicit lines (`Craft`); this needs the affixes' mods.
+- **L3 check in CI.** `cargo xtask crosscheck run --kind l3-items` needs `gen_l3`'s corpus from
+  the harness, so no workflow runs it yet; add it to the nightly live crosscheck workflow once
+  that lands (PR #284), after `harness run gen_l3 L4 L3/paste.jsonl`.
+- **Not implemented:** rarity words other than normal, magic, rare, unique and relic.
+
 ---
 
 ## M3: Offence slice
@@ -1033,9 +1070,9 @@ where PoB has no reliable boundary, then end to end. Multi-skill FullDPS is not 
 
 | ID | Title | Deps (impl / gate) | Scope | Acceptance | Size |
 |---|---|---|---|---|---|
-| M3-01 | Line capture points (Lua) | M0-13, M0-11 / M3-17 | `line` capture points in `capture_points.toml`: `debug.sethook` at pinned `file:line`, source fingerprint, named locals via `debug.getlocal` (missing local is an error), instance keys with hand and occurrence; `--check` disables a point on fingerprint mismatch; note (M1-17, design note 0003 Q5): `initEnv.exit` gets no checkpoint-map row until trace v2 (M3-23) captures state | On the pass-validation fixtures, every offence point produces **exactly the pinned** instance keys from `fixtures-inventory/instances/` (main and off hand, both skills, minion and enemy); fingerprint-mismatch test; traced output equals untraced | M |
+| M3-01 | Line capture points (Lua) | M0-13, M0-11 / M3-17 | `line` capture points in `capture_points.toml`: `debug.sethook` at pinned `file:line`, source fingerprint, named locals via `debug.getlocal` (missing local is an error), instance keys with hand and occurrence; `--check` disables a point on fingerprint mismatch; note (M1-17, design note 0003 Q5): `initEnv.exit` gets no checkpoint-map row until trace v2 (M3-23) captures state; its trace.v1 instances exist only between Full DPS rounds (crosscheck.md §7.1) | On the pass-validation fixtures, every offence point produces **exactly the pinned** instance keys from `fixtures-inventory/instances/` (main and off hand, both skills, minion and enemy); fingerprint-mismatch test; traced output equals untraced | M |
 | M3-02 | Injected `StageCtx` testkit | M3-23, M1-14 / M3-17 | `tc_engine::testkit::ctx_from_checkpoint`; `injected` crosscheck mode with entry and exit points per slice | Round-trip test on 3 fixtures: injected state re-projected equals the entry capture; a slice whose entry or exit point lacks an instance is rejected; eval kind `injected` added to `kinds.toml` | M |
-| M3-03 | Skill data types and embedded-function registry | M2-26 / — | `tc-data` skills, gems and stat maps (stat-map templates as their own type with an optional value, never a nil-valued `Modifier`); registry keyed by `$fn` | Every `$fn` is implemented or listed in `known-unported.toml` | M |
+| M3-03 | Skill data types and embedded-function registry | M2-26 / — | `tc-data` skills, gems and stat maps (stat-map templates as their own type with an optional value, never a nil-valued `Modifier`); registry keyed by `$fn`; `tc_moddb::GemIds` built from the gem data as `calcLib.getGameIdFromGemName(name, true)` resolves names (behaviour reference: `Data.lua` `setupGem`, `CalcTools.lua`) | Every `$fn` is implemented or listed in `known-unported.toml`; the built `GemIds` diffed against a PoB dump of `getGameIdFromGemName(name, true)` for every `data.gemForBaseName` key, including Vaal and collision names, shows no difference | M |
 | M3-04 | Setup: skill groups and gem resolution | M3-03, M1-17 / M3-24 | Design note. Skill-setup stages (behaviour reference: `CalcSetup.lua` skill section, `getGemModList`, `processGrantedEffect`) | Slice `M3-04` setup records 100% | M |
 | M3-05 | Setup: supports | M3-04 / M3-24 | Support application (behaviour reference: `applyGemMods`, `addBestSupport`) | Slice `M3-05` 100% | M |
 | M3-06 | Active skill A | M3-04 / M3-24 | Typed `Skill` construction, weapon flags, skill cfg (behaviour reference: `CalcActiveSkill.lua` `createActiveSkill`, `getWeaponFlags`) | Skill identity and flags equal `main_skill` and trace v2 state | M |
@@ -1055,7 +1092,7 @@ where PoB has no reliable boundary, then end to end. Multi-skill FullDPS is not 
 | M3-20 | L6 ops and generators | M2-33, M1-11 / — | **Owns `tc_build::ops`** (Rust; `alloc` requires an adjacent node, so no pathing) and op application in `oracle.lua`; seeded generators | Both engines apply identical ops to the same base (state equality test); owns example `l6-ops` | M |
 | M3-21 | Signature minimiser, replay fixtures, promotion | M3-20 / — | Failure signature; ddmin; re-verify on both engines; `replay.v1`; promote with hash and consent checks | A planted bug minimises to one op with the same signature; an L5-derived repro without consent is refused; owns example `replay` | M |
 | M3-22 | Strict all-examples gate | M3-21, M3-20, M2-33, M1-15, M1-06 / — | Switch `cargo xtask doc-examples` to strict mode: every owner must be in `landed.toml`, every marked example must validate | Strict check green; a planted invalid example and an unlisted owner each fail it | S |
-| M3-23 | Trace v2: state capture (Lua) | M3-01 / M3-17 | Decides the representation of gapped tag lists if captured runtime mods contain them (design note 0001 §8). Re-counts tags that fall back to `UnexpectedShape` because of a field the payload does not read, in the captured runtime mods (items, gems, CalcSetup); if any exist, `tc_core` keeps the typed payload with the extra fields beside it (lossless round trip) and `tc-moddb` evaluates them as PoB does, which ignores such fields (M1-08: none at the pin's dumped tree mods). At injection points: modDB layers, conditions, multipliers, stats, the instance's skill flags, cfg, data, skill modList and weapon data per hand, and the point's named locals; `schema/trace.v2.json` | Valid; traced output equals untraced; on every M3-17 fixture, each injection point captures state for exactly the pinned instance keys | M |
+| M3-23 | Trace v2: state capture (Lua) | M3-01 / M3-17 | Checks captured runtime mods against the gapped tag model of M2-29 (design note 0001 §3, §8 Q5). Re-counts tags that fall back to `UnexpectedShape` because of a field the payload does not read, in the captured runtime mods (items, gems, CalcSetup); if any exist, `tc_core` keeps the typed payload with the extra fields beside it (lossless round trip) and `tc-moddb` evaluates them as PoB does, which ignores such fields (M1-08: none at the pin's dumped tree mods). At injection points: modDB layers, conditions, multipliers, stats, the instance's skill flags, cfg, data, skill modList and weapon data per hand, and the point's named locals; `schema/trace.v2.json` | Valid; traced output equals untraced; on every M3-17 fixture, each injection point captures state for exactly the pinned instance keys | M |
 | M3-24 | Offence slices (capture-dependent) | M3-17, M3-08 / M3-01, M3-23 | Slices `M3-04`…`M3-16`: setup and end-to-end slices, and injected slices with their entry and exit capture points, instance keys, required-present and required-absent keys; coupled-block declarations from the M3-08 design note | Every injected slice's entry and exit points produce exactly the pinned instance keys on every listed fixture; schemas validate | M |
 
 ---
@@ -1135,7 +1172,7 @@ its slice, created by M5-27.
 | M5-17 | Triggers A (meta gems, energy) | M3-16 / M5-27 | M |
 | M5-18 | Triggers B (other trigger handlers) | M5-17 / M5-27 | M |
 | M5-19 | Totems, traps, mines, warcries | M3-16 / M5-27 | M |
-| M5-20 | Radius jewels plus data v2, including `nodesInRadius` and the prune's exemption for nodes an `AllocateFromNodeRadius` mod or an Intuitive Leap-like jewel lets be allocated unconnected (until then `Unsupported { mechanic: "tree.allocate_from_radius" }`, design note 0003 §4) | M2-26 / M5-27 | M |
+| M5-20 | Radius jewels plus data v2, including `nodesInRadius` and the prune's exemption for nodes an `AllocateFromNodeRadius` mod or an Intuitive Leap-like jewel lets be allocated unconnected (until then `Unsupported { mechanic: "tree.allocate_from_radius" }`, design note 0003 §4); owes the L2/L3 check of the captures each `JewelFunc` value carries, which L1 cannot see (crosscheck §9.3) | M2-26 / M5-27 | M |
 | M5-21 | Keystones, masteries, weapon sets | M1-17 / M5-27 | M |
 | M5-22 | Config options A: declarative option data from `ConfigOptions.lua` | M2-26 / — | M |
 | M5-23 | Config options B: option → conditions and mods stage | M5-22 / M5-27 | M |

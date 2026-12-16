@@ -537,6 +537,7 @@ pub(super) fn decode(kind: &str, table: &LuaTable) -> Option<Result<TagKind, Mis
         "ItemCondition" => {
             exact(table, ItemConditionTag::read).map(|t| TagKind::ItemCondition(Box::new(t)))
         }
+        "Global" => exact(table, |_| Ok(())).map(|()| TagKind::Global),
         _ => return None,
     })
 }
@@ -565,6 +566,7 @@ pub(super) fn encode(kind: &TagKind) -> LuaTable {
         TagKind::DistanceRamp(tag) => tag.write(),
         TagKind::SocketedIn(tag) => tag.write(),
         TagKind::ItemCondition(tag) => tag.write(),
+        TagKind::Global => Writer::new("Global").finish(),
         TagKind::Unknown(raw) => raw.table.clone(),
     }
 }
