@@ -79,10 +79,7 @@ impl GameData {
         }
         let classes = Class::read_all(&At::root(&single(FileName::Classes)?))
             .map_err(in_record(FileName::Classes, 1))?;
-        let weapon_types = WeaponType::read_all(&At::root(&constants))
-            .map_err(in_record(FileName::Constants, 1))?;
-        let unarmed_weapons = UnarmedWeapon::read_all(&At::root(&constants))
-            .map_err(in_record(FileName::Constants, 1))?;
+        let (weapon_types, unarmed_weapons) = read_weapons(&constants)?;
         let config_defaults = ConfigDefaults::read(&At::root(&single(FileName::ConfigDefaults)?))
             .map_err(in_record(FileName::ConfigDefaults, 1))?;
         let layout = Layout::read(&At::root(&tree)).map_err(in_record(FileName::Tree, 1))?;
@@ -444,6 +441,15 @@ fn read_scalability(record: &CanonValue) -> Result<ModScalability, Error> {
         .field("modScalability")
         .map_err(in_record(FileName::HighPrecisionMods, 1))?;
     ModScalability::from_canon(table.value())
+}
+
+type WeaponTables = (Box<[WeaponType]>, Box<[UnarmedWeapon]>);
+
+fn read_weapons(constants: &CanonValue) -> Result<WeaponTables, Error> {
+    let constants = At::root(constants);
+    let types = WeaponType::read_all(&constants).map_err(in_record(FileName::Constants, 1))?;
+    let unarmed = UnarmedWeapon::read_all(&constants).map_err(in_record(FileName::Constants, 1))?;
+    Ok((types, unarmed))
 }
 
 /// Checks each `(counted, found, listed)` count, failing on the first that differs.
