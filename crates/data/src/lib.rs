@@ -47,10 +47,10 @@ pub use manifest::{
 pub use node::{
     EffectId, NODE_MOD_PATHS, Node, NodeId, NodeKind, NodeOption, NodeOptions, VariantRequirement,
 };
-pub use oracle::{OracleModSource, UnsupportedLine};
+pub use oracle::{OracleModSource, OracleOrigin, UnsupportedLine};
 pub use parser::{
-    Captured, Conqueror, Entry, FlagType, Form, Fragment, HandlerRef, JewelFunc, Lookup, Misc,
-    NameEntry, ParserTables, PatternList, PatternTable, TagSpec, Upvalue,
+    Captured, Conqueror, Entry, Enums, FlagType, Form, Fragment, HandlerRef, JewelFunc, Lookup,
+    Misc, NameEntry, ParserTables, PatternList, PatternTable, TagSpec, Upvalue,
 };
 pub use scalability::{ModScalability, Scalability};
 pub use skill::{

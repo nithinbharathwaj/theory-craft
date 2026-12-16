@@ -19,13 +19,24 @@ export const MECHANIC_MESSAGES: ReadonlyMap<string, string> = new Map(
     "perform.shrines": "Shrine effects aren't calculated yet.",
     "skill.embedded_function":
       "Some skill effects that PoB computes with its own code aren't calculated yet.",
+    "skills.energy_blade": "Energy Blade isn't calculated yet.",
+    "skills.explode": "Skills that make enemies explode aren't calculated yet.",
+    "skills.gem_level": "Gem levels outside the game data's range aren't calculated yet.",
+    "skills.gem_name": "Gems saved only by name aren't recognised yet, so they're ignored.",
+    "skills.gem_variant":
+      "Some gems with more than one version can't be told apart yet, so they're ignored.",
+    "skills.granted_unknown":
+      "Some skills granted by passives aren't in the game data yet, so they're ignored.",
+    "skills.item_granted": "Skills granted by items aren't calculated yet.",
+    "skills.supports": "Support gems aren't calculated yet. Stats ignore them.",
+    "skills.thorns": "Skills that deal thorns damage aren't calculated yet.",
+    "skills.weapon_set_contexts": "Skills used with your other weapon set aren't calculated yet.",
     "tree.allocate_from_radius":
       "Allocating passives near keystones without a connection isn't calculated yet.",
     "tree.alternate_class_start":
       "Allocating passives from another class's starting point isn't checked yet, so allocated passives may differ.",
     "tree.cluster_nodes": "Cluster jewel passives aren't calculated yet.",
     "tree.explode": "Passives that make enemies explode aren't calculated yet.",
-    "tree.granted_skills": "Skills granted by passives aren't calculated yet.",
     "tree.keystones": "Keystone effects aren't calculated yet.",
     "tree.node_effects": "Passives that change other passives' effects aren't calculated yet.",
     "tree.small_passive_effect": "Increased effect of small passives isn't calculated yet.",
