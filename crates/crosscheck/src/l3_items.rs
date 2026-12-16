@@ -70,6 +70,8 @@ pub struct Score {
     pub misses: BTreeMap<String, usize>,
     /// The first records that did not match exactly, each with its first mismatched field.
     pub examples: Vec<String>,
+    /// Records whose parse reported a choice PoB may have made differently.
+    pub diagnosed: usize,
 }
 
 impl Score {
@@ -282,6 +284,10 @@ pub fn score(text: &str, data: &ItemData<'_>, mods: &dyn ModSource) -> Result<Sc
         score.records += 1;
         let budget = &mut RequestBudget::default();
         let ours = tc_item::parse(&record.raw, data, mods, &Limits::default(), budget).ok();
+        score.diagnosed += usize::from(
+            ours.as_ref()
+                .is_some_and(|item| !item.diagnostics.is_empty()),
+        );
         let first_miss = compare(&record, ours.as_ref(), score);
         match first_miss {
             None => score.exact += 1,
@@ -609,6 +615,17 @@ pub fn report(scores: &Scores) -> String {
         lines.fields,
         ratio(scores) * 100.0
     ));
+    let diagnosed: Vec<String> = scores
+        .iter()
+        .filter(|(_, score)| score.diagnosed > 0)
+        .map(|(source, score)| format!("{source}={}", score.diagnosed))
+        .collect();
+    let diagnosed = if diagnosed.is_empty() {
+        "none".to_owned()
+    } else {
+        diagnosed.join(" ")
+    };
+    out.push_str(&format!("records with diagnostics: {diagnosed}\n"));
     out
 }
 
@@ -906,17 +923,19 @@ mod tests {
         let mut scores = scored("rare", &[("runes", 1)], (9, 10));
         if let Some(rare) = scores.get_mut("rare") {
             rare.examples.push("rare:A (runes)".to_owned());
+            rare.diagnosed = 2;
         }
         assert_eq!(
             report(&scores),
             "source   records  exact     item   fields  most missed\n\
              rare           0      0  100.00%   95.00%  lines/line=1 runes=1\n\
              \x20        rare:A (runes)\n\
-             item fields 100.00%, line fields 90.00% (9 of 10), all fields 95.00%\n"
+             item fields 100.00%, line fields 90.00% (9 of 10), all fields 95.00%\n\
+             records with diagnostics: rare=2\n"
         );
-        assert!(
-            report(&Scores::new()).ends_with("line fields 100.00% (0 of 0), all fields 100.00%\n")
-        );
+        assert!(report(&Scores::new()).ends_with(
+            "line fields 100.00% (0 of 0), all fields 100.00%\nrecords with diagnostics: none\n"
+        ));
     }
 
     #[test]

@@ -27,7 +27,9 @@ use grammar::{
 
 use crate::affixes::{AffixCatalog, Candidate};
 use crate::catalog::BaseCatalog;
-use crate::model::{Affix, Catalyst, Item, ItemState, LineSelection, ModLine, Rarity, Variants};
+use crate::model::{
+    Affix, Catalyst, Item, ItemDiagnostic, ItemState, LineSelection, ModLine, Rarity, Variants,
+};
 use crate::modline;
 use crate::order::StatOrder;
 use crate::range::Rolls;
@@ -257,6 +259,8 @@ struct Reader<'k, 'c> {
     suffix_limit: Option<i64>,
     /// The lines the mod source had no answer for.
     unanswered: Vec<Box<str>>,
+    /// The choices PoB may have made differently.
+    diagnostics: Vec<ItemDiagnostic>,
     /// The magnitude lines read, in text order.
     magnitudes: Vec<magnitude::Magnitude>,
     /// Whether the text is an advanced copy: it has an affix header or a `{range:…}` tag.
@@ -322,6 +326,7 @@ impl<'k, 'c> Reader<'k, 'c> {
             prefix_limit: None,
             suffix_limit: None,
             unanswered: Vec::new(),
+            diagnostics: Vec::new(),
             magnitudes: Vec::new(),
             advanced_copy: false,
         }

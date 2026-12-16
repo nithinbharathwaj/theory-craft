@@ -13,7 +13,7 @@ use super::grammar::without_braces;
 use crate::ItemError;
 use crate::catalog::without_parenthesis;
 use crate::local::local_data;
-use crate::model::{Affix, Item, LineFlag, Rarity, Section};
+use crate::model::{Affix, Item, ItemDiagnostic, LineFlag, Rarity, Section};
 use crate::order::sort_explicit;
 
 impl<'c> Reader<'_, 'c> {
@@ -132,6 +132,7 @@ impl<'c> Reader<'_, 'c> {
             unanswered: self.unanswered,
             weapon,
             armour,
+            diagnostics: self.diagnostics,
         })
     }
 
@@ -240,6 +241,13 @@ impl<'c> Reader<'_, 'c> {
                 fractured: false,
             });
             for affix in list.iter_mut().filter(|affix| &*affix.mod_id != "None") {
+                let tied = affixes.tied_names(base, &affix.mod_id);
+                if !tied.is_empty() {
+                    self.diagnostics.push(ItemDiagnostic::AffixTie {
+                        affix: affix.mod_id.clone(),
+                        ids: tied.into_iter().map(Box::from).collect(),
+                    });
+                }
                 let id = affixes.resolve_id(base, &affix.mod_id).unwrap_or("None");
                 if id != &*affix.mod_id {
                     affix.mod_id = id.into();

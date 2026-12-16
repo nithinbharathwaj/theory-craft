@@ -29,8 +29,8 @@ pub use affixes::AffixCatalog;
 pub use catalog::BaseCatalog;
 pub use local::{ArmourData, DamageType, WeaponDamage, WeaponData};
 pub use model::{
-    Affix, AffixRange, Catalyst, IdSet, Item, ItemState, LineFlag, LineSelection, ModLine, Rarity,
-    Section, Variants,
+    Affix, AffixRange, Catalyst, IdSet, Item, ItemDiagnostic, ItemState, LineFlag, LineSelection,
+    ModLine, Rarity, Section, Variants,
 };
 pub use order::StatOrder;
 pub use range::HighPrecision;
