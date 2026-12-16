@@ -621,6 +621,12 @@ budget: no panic, bounded work.
 | 16t | `m2-24h-jewel-binding-lines` | 16s | `bindings` L1 lines for the 23 jewel functions, checked in PoB; the reach test and the oracle test over `JewelFunc` answers |
 | 16u | `m2-17a-granted-skills` | 16t | `fields`, `sequence`, `list_mod`; `grants skill: level n`, `GemProperty`; `bindings` lines for it and `extraSupport` |
 | 16v | `m2-17b-extra-support` | 16u | `GemData` in `HandlerCx`; `extraSupport` (socketed, equipped) |
+| 16w | `m2-24i-remaining-binding-lines` | 16v | `bindings` L1 lines for the 117 M2-23, M2-22, M2-20 and M2-11 specials no oracle line reached, checked in PoB |
+| 16x | `m2-23c-remaining-bindings` | 16w | the `Table` and `GemId` fields, a list or table field as a mod value, `.inside_table` (a wrapper with fields); 48 M2-23 specials |
+| 16y | `m2-23d-remaining-custom` | 16x | the computed M2-23 specials: conquered jewels, cooldown uses by skill type, poise, reserved resources, empowered attacks, Facebreaker |
+| 16z | `m2-22b-projectiles-defences` | 16y | 33 M2-22 projectile, recovery and defence specials, the arrow `DistanceRamp` among them |
+| 16aa | `m2-20b-buffs` | 16z | 25 M2-20 buff and debuff specials: abyssal wasting, exposure, resource thresholds, allied auras, lucky damage |
+| 16ab | `m2-11b-explode-keystones` | 16aa | 28 M2-11 explode and keystone specials (`explodeFunc`, conversions, base durations); the storm and plant special's `skillTypeList` |
 | 17 | `m2-08c-combinators-domain` | 16 | `convert`, `gain_as`, `extra_skill` |
 | 18 | `m2-08d-report` | 15, 14 | `parser-handlers` report, per-group files, group slices in the runner |
 
