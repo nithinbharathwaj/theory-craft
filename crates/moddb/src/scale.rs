@@ -15,7 +15,7 @@ const MAX_DIGITS: u8 = 22;
 
 /// The decimal digits PoB keeps when it rounds a mod's value: per mod name and type, and a
 /// default for fractional values. This is game data (`data.highPrecisionMods`).
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Default)]
 pub struct Precision {
     digits: Map<ModName, Vec<(ModKind, u8)>>,
     default_digits: u8,
@@ -139,7 +139,12 @@ pub enum Rounding {
 /// A scale of exactly 1, or an `unscalable` tag, keeps the mod. Otherwise the scaled value is
 /// the nested mod's (`value.mod`), the entry a value table names by `keyOfScaledMod`, or the
 /// mod's own number; any other value is kept.
-pub(crate) fn scaled(
+///
+/// # Errors
+///
+/// [`Error::NotANumber`] or [`Error::ScaledKey`] when a scaled value table does not hold a
+/// number at its scaled key.
+pub fn scaled(
     mut modifier: Modifier,
     scale: f64,
     rounding: Rounding,

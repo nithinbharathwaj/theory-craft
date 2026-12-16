@@ -1,0 +1,32 @@
+# Port: Inevitable Critical Hits with no critical hit chance at all, which forces no
+# critical hit: the average hit stays 1.
+# Control: port-attacks-inevitable-crit-bifurcated-ranger-l50.
+# As in the test, the build has no skill: PoB grants a bow no default attack, so the main skill
+# falls back to MeleeUnarmedPlayer (CalcSetup.lua:2564-2575), which attacks with the bow's
+# weapon data.
+schema = "fixture-l4.v1"
+id = "port-attacks-inevitable-crit-zero-chance-ranger-l50"
+description = "Level 50 Ranger with a 1-damage no-crit Heavy Bow and Inevitable Critical Hits"
+mechanics = ["offence.crit"]
+attribution = "Path of Building Community (PoE2), MIT licence: spec/System/TestAttacks_spec.lua, \"does not force critical hits when critical hit chance is zero\", at 868135ae"
+character = { class = "Ranger", ascendancy = "", level = 50 }
+tree = { nodes = [] }
+skills = []
+
+[config]
+custom_mods = """
+inevitable critical hits
+"""
+input = {}
+
+[[items]]
+raw = """
+New Item
+Heavy Bow
+Quality: 0
+-100% increased critical hit chance
+-100% increased physical damage
+adds 1 to 1 physical damage to attacks
+nearby enemies have 100% less armour
+nearby enemies have 100% less evasion
+"""

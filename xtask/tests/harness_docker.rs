@@ -871,10 +871,12 @@ fn records_by_id(text: &str) -> Result<Vec<Value>> {
 type Lines = std::collections::BTreeMap<String, Value>;
 
 /// Runs `gen_l1` and checks its records; returns them by line, and the summary.
-/// The sha256 of `gen_l1`'s `parse.jsonl` at the pin and the active L4 fixtures, recorded when the
-/// M2-04 `scan` refactor was shown to leave it unchanged. A change of pin or fixtures updates it.
+/// The sha256 of `gen_l1`'s `parse.jsonl` at the pin, the active L4 fixtures and the `forms` and
+/// `bindings` lines, recorded when the `jewelFuncList` groups joined the `bindings` lines, which
+/// answer with their function's result, and every other record was shown to be unchanged but for
+/// its `bindings` origin. A change of pin, fixtures, `forms` or `bindings` lines updates it.
 const GEN_L1_PARSE_SHA256: &str =
-    "827d4f31c2a60d147fa20b382fc4763d0cec8696eff99599153d312b7ea2293d";
+    "ac874ecafa249241f006d676d9b0f6739dca59b3145ecfa3cb501f297ff851a8";
 
 fn gen_l1_records() -> Result<(Lines, Value)> {
     let dir = emitted("gen_l1", &["L4"], &["parse.jsonl", "summary.json"])?;
@@ -906,12 +908,12 @@ fn summary_ids<'a>(summary: &'a Value, name: &str) -> BTreeSet<&'a str> {
     ids.filter_map(Value::as_str).collect()
 }
 
-/// PLAN M2-03: at least 10,000 lines, every origin present, and tie results, `uncached` answers
-/// and the summary's id lists consistent with the records.
+/// PLAN M2-03: at least 10,000 lines, every origin present, `forms` raise lines checked, and tie
+/// results, `uncached` answers and the summary's id lists consistent with the records.
 fn check_sources_ties_and_cache(lines: &Lines, summary: &Value) -> Result<()> {
     assert!(lines.len() >= 10_000, "{} lines", lines.len());
     let origins = [
-        "modcache", "tree", "unique", "rare", "itemmod", "gem", "fixture",
+        "modcache", "tree", "unique", "rare", "itemmod", "gem", "fixture", "forms", "bindings",
     ];
     for origin in origins {
         assert!(
@@ -919,6 +921,7 @@ fn check_sources_ties_and_cache(lines: &Lines, summary: &Value) -> Result<()> {
             "no {origin} line"
         );
     }
+    assert!(summary["raised"].as_u64() > Some(0), "no forms line raises");
     let tied = summary_ids(summary, "order_dependent");
     let differs = summary_ids(summary, "cache_differs");
     let ids: BTreeSet<&str> = lines.values().filter_map(|r| r["id"].as_str()).collect();
