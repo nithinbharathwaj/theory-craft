@@ -135,3 +135,40 @@ fn a_magnitude_line_scales_the_lines_of_its_section_on_an_advanced_copy() {
     let saved = parse_with(1, &lines.replace("{range:0.5}", ""), &answers);
     assert_eq!(saved.lines[0].mods, [life(130.0)]);
 }
+
+/// Answers one joined line with a mod and a part it could not read, and nothing else.
+struct PartlyJoined;
+
+impl ModSource for PartlyJoined {
+    fn parse(
+        &self,
+        line: &str,
+        _: &mut RequestBudget,
+    ) -> Result<Option<ParseResult>, tc_core::Error> {
+        Ok((line == "Gain 5 Life per Enemy Hit").then(|| ParseResult {
+            mods: Some(vec![life(5.0)]),
+            extra: Some("per Enemy Hit".into()),
+        }))
+    }
+}
+
+#[test]
+fn a_line_that_fails_alone_and_joined_takes_the_joined_answer() {
+    let bases: Vec<ItemBase> = serde_json::from_str(BASES).unwrap();
+    let rules = ModScalability::default();
+    let data = ItemData {
+        bases: BaseCatalog::new(&bases),
+        scalability: &rules,
+        precision: HighPrecision::default(),
+        stat_order: StatOrder::default(),
+    };
+    let text = "Rarity: Rare\nName\nGold Amulet\nImplicits: 0\nGain 5 Life\nper Enemy Hit";
+    let budget = &mut RequestBudget::default();
+    let item = tc_item::parse(text, &data, &PartlyJoined, &Limits::default(), budget).unwrap();
+    let first = &item.lines[0];
+    assert_eq!(&*first.text, "Gain 5 Life");
+    assert_eq!(first.mods, [life(5.0)]);
+    assert_eq!(first.extra.as_deref(), Some("per Enemy Hit"));
+    let texts: Vec<&str> = item.lines.iter().map(|l| &*l.text).collect();
+    assert_eq!(texts, ["Gain 5 Life", "per Enemy Hit"]);
+}

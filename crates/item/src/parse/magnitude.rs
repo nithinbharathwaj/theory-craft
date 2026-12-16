@@ -7,10 +7,11 @@
 
 use std::collections::BTreeSet;
 
+use tc_core::budget::Counter;
 use tc_core::model::ModName;
 use tc_core::{ParseResult, RequestBudget};
 
-use super::Reader;
+use super::{Reader, SCANS_PER_BYTE};
 use crate::ItemError;
 use crate::model::{LineFlag, LineSelection, ModLine, Section};
 use crate::range::Scalars;
@@ -276,13 +277,15 @@ impl Reader<'_, '_> {
     }
 
     /// Applies `magnitude` to `line` if it matches, and parses the line again when its value
-    /// scalar is not 1.
+    /// scalar is not 1. Each pair of a magnitude and a line is charged, and each new parse by
+    /// the length of the line, whatever the mod source charges.
     fn apply_magnitude(
         &mut self,
         magnitude: &Magnitude,
         line: &mut ModLine,
         budget: &mut RequestBudget,
     ) -> Result<(), ItemError> {
+        budget.charge_iter(Counter::Iterations, 1)?;
         if !self.includes(&line.selection) || line.flags.contains(&LineFlag::Unscalable) {
             return Ok(());
         }
@@ -293,6 +296,10 @@ impl Reader<'_, '_> {
             };
         }
         if line.value_scalar.total_cmp(&1.0).is_ne() {
+            budget.charge_iter(
+                Counter::Iterations,
+                line.text.len().saturating_mul(SCANS_PER_BYTE),
+            )?;
             let scalars = Scalars {
                 value: line.value_scalar,
                 base: Some(1.0),
