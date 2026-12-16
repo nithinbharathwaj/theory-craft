@@ -163,7 +163,7 @@ mod tests {
         use super::*;
         use crate::bind;
         use crate::handlers::{Registry, SpecialHandler};
-        use crate::testing::{committed_files, load};
+        use crate::testing::{committed_files, load, through_modcache};
 
         /// The keys of the bound functions no oracle line can reach, each with the reason. Every
         /// other bound function needs an oracle line whose mods carry its result, a `bindings` line of
@@ -275,7 +275,7 @@ mod tests {
             let (_, tables) = load(&committed_files());
             let grants = "parser:specialModList/^grants skill: (%D+)$";
             let cases = [
-                ("local:mod", 159),
+                ("local:mod", 160),
                 ("local:grantedExtraSkill", 1),
                 ("local:firstToUpper", 34),
             ];
@@ -304,15 +304,20 @@ mod tests {
                 (0, 0),
                 "{report:?}"
             );
-            let mut answered = 0;
+            let (mut answered, mut cache_rounded) = (0, 0);
             for line in oracle_lines(&files) {
                 let got = parse_line(&rules, &line, &mut RequestBudget::default()).unwrap();
-                if let Some(got) = got {
-                    assert_eq!(data.oracle().lookup(&line), Ok(&got), "{line}");
-                    answered += 1;
+                let Some(got) = got else {
+                    continue;
+                };
+                let want = data.oracle().lookup(&line);
+                if want != Ok(&got) {
+                    assert_eq!(want, Ok(&through_modcache(&got)), "{line}");
+                    cache_rounded += 1;
                 }
+                answered += 1;
             }
-            assert_eq!(answered, 3562);
+            assert_eq!((answered, cache_rounded), (3563, 1));
         }
 
         /// A handler counts once it runs in the pass that answers a line with a non-empty mod
@@ -335,9 +340,10 @@ mod tests {
                     log.lock().unwrap().clear();
                     got = parse_mod(&rules, &line, Order::Second, budget).unwrap();
                 }
+                let want = data.oracle().lookup(&line);
                 if let Some(got) = &got
                     && got.mods.as_ref().is_some_and(|mods| !mods.is_empty())
-                    && data.oracle().lookup(&line) == Ok(got)
+                    && (want == Ok(got) || want == Ok(&through_modcache(got)))
                 {
                     reached.append(&mut log.lock().unwrap());
                 }

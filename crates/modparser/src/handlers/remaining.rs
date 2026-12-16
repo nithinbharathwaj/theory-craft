@@ -2,13 +2,13 @@
 //! defined after the table (design note 0007 §7.4, M2-23).
 
 // Behaviour reference: Modules/ModParser.lua specialModList (lines 5613, 5616, 5619, 5622, 5627,
-// 5653, 5663, 5727, 5770, 5782, 5786, 5819, 5947, 5948, 5970, 5974, 5978, 6234, 6235, 6236, 6237,
+// 5653, 5663, 5727, 5770, 5777, 5782, 5786, 5819, 5947, 5948, 5970, 5974, 5978, 6234, 6235, 6236, 6237,
 // 6238, 6239) @ 868135ae
 
 use super::Binding;
-use super::combinators::Field::{SkillTypeUpper, Str};
-use super::combinators::Source::Cap;
-use super::combinators::{Mods, cap, lit, num, skill_type, stat, table, while_};
+use super::combinators::Field::{Div, SkillTypeUpper, Str};
+use super::combinators::Source::{Cap, First};
+use super::combinators::{Mods, cap, field, lit, num, skill_type, stat, table, while_};
 
 pub(super) const BINDINGS: &[Binding] = &[
     Binding::special(
@@ -45,6 +45,15 @@ pub(super) const BINDINGS: &[Binding] = &[
         "^reserves (%d+)%% of life$",
         "53909db116ea1f4b",
         &Mods([stat("ExtraLifeReserved").base(num())]),
+    ),
+    Binding::special(
+        "^(%d+)%% of physical damage from hits taken as damage of a random element$",
+        "787d488e92f1d1b2",
+        &Mods([
+            stat("PhysicalDamageFromHitsTakenAsFire").base(field(Div(First, 3.0))),
+            stat("PhysicalDamageFromHitsTakenAsCold").base(field(Div(First, 3.0))),
+            stat("PhysicalDamageFromHitsTakenAsLightning").base(field(Div(First, 3.0))),
+        ]),
     ),
     Binding::special(
         "^equipment and skill gems have (%d+)%% reduced attribute requirements$",
