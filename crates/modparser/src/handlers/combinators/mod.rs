@@ -191,6 +191,7 @@ impl TagLit {
 enum Name {
     Fixed(&'static str),
     Upper(&'static str, Source, &'static str),
+    Field(Field),
 }
 
 /// A mod name awaiting its type and value.
@@ -209,6 +210,11 @@ pub(crate) const fn stat_upper(
     suffix: &'static str,
 ) -> StatName {
     StatName(Name::Upper(prefix, source, suffix))
+}
+
+/// `mod(name, …)`, the name the string value of the tag field `name`.
+pub(crate) const fn stat_field(name: Field) -> StatName {
+    StatName(Name::Field(name))
 }
 
 /// `flag(name)`: `mod(name, "FLAG", true)`.
@@ -328,6 +334,14 @@ impl Stat {
         }
     }
 
+    /// With the keyword flags `keyword_flags`.
+    pub(crate) const fn keyword(self, keyword_flags: KeywordFlags) -> Self {
+        Self {
+            keyword_flags,
+            ..self
+        }
+    }
+
     /// With the tags `tags`, after the one [`Stat::tag`] sets.
     pub(crate) const fn tags(self, tags: &'static [TagLit]) -> Self {
         Self { tags, ..self }
@@ -356,6 +370,10 @@ impl Stat {
                 };
                 ModName::intern(&name, cx.budget)?
             }
+            Name::Field(field) => match field.value(args, cx.tables)? {
+                Some(CanonValue::Str(name)) => ModName::intern(&name, cx.budget)?,
+                _ => return Err(HandlerError::Unrepresentable),
+            },
         };
         let modifier = Modifier {
             name,
@@ -653,10 +671,11 @@ mod tests {
     }
 
     #[test]
-    fn stats_carry_several_tags_and_wrapper_tags_in_order() {
+    fn stats_carry_keyword_flags_several_tags_and_wrapper_tags_in_order() {
         static HANDLER: Mods<2> = Mods([
             stat("Damage")
                 .inc(num())
+                .keyword(KeywordFlags::SPELL)
                 .tag(while_("Readied"))
                 .tags(&[global(), while_("Empowered")]),
             stat("Speed")
@@ -671,6 +690,7 @@ mod tests {
         let tag = |literal: TagLit| literal.tag(&Args::special(&[]), &ParserTables::default());
         let [readied, everywhere, empowered] =
             [while_("Readied"), global(), while_("Empowered")].map(|t| tag(t).unwrap());
+        assert_eq!(mods[0].keyword_flags, KeywordFlags::SPELL);
         assert_eq!(
             mods[0].tags.to_vec(),
             [readied.clone(), everywhere.clone(), empowered]
@@ -728,6 +748,27 @@ mod tests {
             (mods[0].kind, mods[0].value.clone()),
             (ModKind::List, ModValue::Str("Ranger".into()))
         );
+    }
+
+    #[test]
+    fn stat_field_names_a_mod_from_a_string_field_only() {
+        let named = Mods([stat_field(Field::Concat(&[
+            Field::Upper("", Source::Cap(1), "Can"),
+            Field::Camel(Source::Cap(2)),
+        ]))
+        .flag()]);
+        let tables = ParserTables::default();
+        let mut budget = RequestBudget::default();
+        let mut cx = HandlerCx {
+            budget: &mut budget,
+            tables: &tables,
+        };
+        let captures = [text("cold"), text("heavy stun")];
+        let got = named.apply(&Args::special(&captures), &mut cx).unwrap();
+        assert_eq!(got.mods.unwrap()[0].name.to_pob(), "ColdCanHeavyStun");
+        let number = Mods([stat_field(Field::Num(1.0)).flag()]);
+        let got = number.apply(&Args::special(&captures), &mut cx);
+        assert!(matches!(got, Err(HandlerError::Unrepresentable)));
     }
 
     #[test]
