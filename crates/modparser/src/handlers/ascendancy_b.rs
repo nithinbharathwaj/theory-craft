@@ -1,15 +1,17 @@
 //! The "Three Dragons" to "Warrior - Smith of Kitava" sections of `specialModList`
 //! (design note 0007 §7.4, M2-14).
 
-// Behaviour reference: Modules/ModParser.lua specialModList (lines 3130, 3133, 3136, 3163, 3250,
-// 3261, 3268, 3318, 3320, 3364, 3380, 3383) @ 868135ae
+// Behaviour reference: Modules/ModParser.lua specialModList (lines 3130, 3133, 3136, 3163, 3248,
+// 3250, 3261, 3268, 3318, 3320, 3364, 3380, 3383) @ 868135ae
 
 use tc_core::ParseResult;
 use tc_core::model::{ModFlags, ModValue, TableKey};
 
-use super::combinators::Field::{Num, Str, Strs, Upper};
+use super::combinators::Field::{Arg, Combine, Concat, Num, Str, Strs, Upper};
 use super::combinators::Source::Cap;
-use super::combinators::{Mods, flag, lit, num, skill_type, stat, stat_upper, table, while_};
+use super::combinators::{
+    Mods, flag, lit, num, skill_type, stat, stat_field, stat_upper, table, while_,
+};
 use super::{Args, Binding, HandlerCx, HandlerError, SpecialHandler};
 use crate::pipeline::mod_bytes;
 
@@ -56,6 +58,17 @@ pub(super) const BINDINGS: &[Binding] = &[
         &Mods([stat("ReplaceShieldBlock")
             .override_(num())
             .tag(while_("UsingShield"))]),
+    ),
+    Binding::special(
+        "^regenerate (%D+) equal to (%d+)%% of maximum (%D+) per second$",
+        "831cbfc0a5fefadf",
+        &Mods([stat_field(Concat(&[Combine(Cap(1)), Str("Regen")]))
+            .base(lit(1.0))
+            .tag(table(&[
+                ("type", Str("PercentStat")),
+                ("stat", Combine(Cap(3))),
+                ("percent", Arg(Cap(2))),
+            ]))]),
     ),
     Binding::special(
         "^offerings created by culling enemies have (%d+)%% increased effect per power of culled enemy$",
