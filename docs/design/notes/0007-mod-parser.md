@@ -589,6 +589,8 @@ budget: no panic, bounded work.
 | 16n | `m2-14b-unholy-might` | 16m | the Unholy Might special through a local `WrapperEntry` (a wrapper table's extra entry) |
 | 16o | `m2-24c-modcache-divergence` | 16n | the random-element special; the oracle test scores its ModCache rounding |
 | 16p | `m2-24d-banner-auras` | 16o | `onlyAddToBanners` tags its `ExtraAuraEffect` mods with `SkillType.Banner` |
+| 16q | `m2-24e-jewel-value` | 16p | `ModValue::JewelFunc`, its canon projection and heap bound |
+| 16r | `m2-24f-merge-binding-lines` | 16q | the binding-line oracle under the stack; both tests accept a ModCache-rounded answer |
 | 17 | `m2-08c-combinators-domain` | 16 | `convert`, `gain_as`, `extra_skill` |
 | 18 | `m2-08d-report` | 15, 14 | `parser-handlers` report, per-group files, group slices in the runner |
 
