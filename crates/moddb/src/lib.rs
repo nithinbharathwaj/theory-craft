@@ -102,6 +102,6 @@ mod world;
 pub use context::{CfgForm, EquippedItem, Gem, GemIds, ItemList, SkillCfg};
 pub use error::{Error, Operation, TagProblem};
 pub use query::{Combined, KindFilter, ModLookup, QueryCfg, Tabulated};
-pub use scale::{Precision, Rounding};
+pub use scale::{Precision, Rounding, scaled};
 pub use store::StoreClass;
 pub use world::{ActorId, StoreId, Unmerged, World};

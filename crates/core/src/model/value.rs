@@ -1,4 +1,5 @@
-//! Mod values: numbers, booleans, strings, functions and lossless Lua tables.
+//! Mod values: numbers, booleans, strings, functions, radius jewel functions and lossless Lua
+//! tables.
 
 // Behaviour reference: ModStore.lua ModStoreClass:ScaleAddMod (value.mod) @ 0ed218c5
 
@@ -7,7 +8,7 @@ use std::collections::BTreeMap;
 use crate::canon::{CanonKey, CanonValue, IntKey, is_sequence};
 use crate::error::ModProblem;
 use crate::model::heap::{self, Heap};
-use crate::model::{Fault, Modifier, field};
+use crate::model::{Fault, JewelFunc, Modifier, field};
 
 /// The table key under which PoB nests a whole mod in a value (`value.mod`).
 pub(crate) const MOD_KEY: &str = "mod";
@@ -25,6 +26,9 @@ pub enum ModValue {
     Str(Box<str>),
     /// A Lua function, named by its canon `$fn` marker.
     Function(FnRef),
+    /// The `{ func, type }` table of a `JewelFunc` mod, as the parser makes it. Decoding never
+    /// gives one: canon holds only the table.
+    JewelFunc(Box<JewelFunc>),
     /// A Lua table, such as a LIST payload. Typing a payload is its consumer's job.
     Table(LuaTable),
 }
@@ -184,6 +188,7 @@ impl ModValue {
                 site: f.site.as_ref().to_owned(),
                 key: f.key.as_ref().to_owned(),
             },
+            Self::JewelFunc(jewel) => jewel.encode(),
             Self::Table(table) => encode_table(table),
         }
     }

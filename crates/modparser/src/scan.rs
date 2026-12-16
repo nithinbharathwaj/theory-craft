@@ -1,10 +1,11 @@
-// Behaviour reference: Modules/ModParser.lua scan @ 868135ae
+// Behaviour reference: Modules/ModParser.lua scan, parseMod (jewelFuncList) @ 868135ae
 
 use std::cmp::Reverse;
+use std::ops::Range;
 
 use tc_core::RequestBudget;
 use tc_core::budget::{BudgetExceeded, Counter};
-use tc_luapat::{Capture, Found, LuaPatterns, PatError, PatternMatcher};
+use tc_luapat::{Capture, Found, LuaPatterns, PatternMatcher};
 
 use crate::Error;
 use crate::line::LineBuf;
@@ -18,7 +19,7 @@ const SCAN_CAPTURES: usize = 5;
 pub(crate) enum Captured {
     /// The captured bytes of the lowered line.
     Text(Box<[u8]>),
-    /// A position capture: the 0-based line offset (Lua's number is one more).
+    /// A position capture: the number Lua gives, the 1-based line position.
     Position(usize),
 }
 
@@ -28,7 +29,16 @@ pub(crate) struct Hit<'t, V> {
     pub(crate) pattern: &'t str,
     pub(crate) value: &'t V,
     pub(crate) captures: Vec<Captured>,
+    /// The bytes of the line the match covers.
+    pub(crate) span: Range<usize>,
     /// Another candidate tied on start, end and pattern length; PoB picks either one at random.
+    #[cfg_attr(
+        not(test),
+        expect(
+            dead_code,
+            reason = "the driver reports the chosen pattern and ties (design note 0007 §4.3)"
+        )
+    )]
     pub(crate) tied: bool,
 }
 
@@ -45,14 +55,28 @@ struct Best<'t, V> {
 
 /// Finds the best match of `table` in `line`, cuts it out and returns the entry with its first
 /// five captures, or `None` (the line untouched) when no pattern matches.
+pub(crate) fn scan<'t, V>(
+    table: &'t CompiledTable<V>,
+    line: &mut LineBuf,
+    budget: &mut RequestBudget,
+) -> Result<Option<Hit<'t, V>>, Error> {
+    let hit = select(table, line, budget)?;
+    if let Some(hit) = &hit {
+        line.cut(hit.span.clone());
+    }
+    Ok(hit)
+}
+
+/// The best match of `table` in `line` with its first five captures, or `None` when no pattern
+/// matches; [`scan`] without the cut.
 ///
 /// Candidates are searched in key order and only a strictly better one replaces the best, so on
 /// a full tie the lowest pattern bytes win and the hit reports `tied`. Charges
 /// [`Counter::Iterations`] for the prefilter and one per candidate before its search; the
 /// matcher charges its own steps.
-pub(crate) fn scan<'t, V>(
+pub(crate) fn select<'t, V>(
     table: &'t CompiledTable<V>,
-    line: &mut LineBuf,
+    line: &LineBuf,
     budget: &mut RequestBudget,
 ) -> Result<Option<Hit<'t, V>>, Error> {
     let mut best: Option<Best<'t, V>> = None;
@@ -91,13 +115,48 @@ pub(crate) fn scan<'t, V>(
         .take(SCAN_CAPTURES)
         .map(|capture| copy_capture(capture, line.lowered(), budget))
         .collect::<Result<_, _>>()?;
-    line.cut(best.found.range);
     Ok(Some(Hit {
         pattern: best.pattern,
         value: best.value,
         captures,
+        span: best.found.range,
         tied: best.tied,
     }))
+}
+
+/// The patterns of `table` that match `lowered` with at least one capture, as the
+/// `jewelFuncList` loop of `parseMod` tests `cap1`, each with its first five captures. It stops
+/// at the second: two already leave PoB's choice to `pairs()` order. Charges as [`select`] does.
+pub(crate) fn captured<'t, V>(
+    table: &'t CompiledTable<V>,
+    lowered: &[u8],
+    budget: &mut RequestBudget,
+) -> Result<Vec<Hit<'t, V>>, Error> {
+    let mut hits = Vec::new();
+    let candidates = table.candidates(lowered, budget)?;
+    for (pattern, value) in candidates.iter().filter_map(|index| table.entry(index)) {
+        budget.charge_iter(Counter::Iterations, 1)?;
+        let Some(found) = find(table, pattern, lowered, budget)? else {
+            continue;
+        };
+        if found.captures.is_empty() {
+            continue;
+        }
+        let captures = (found.captures.iter().take(SCAN_CAPTURES))
+            .map(|capture| copy_capture(capture, lowered, budget))
+            .collect::<Result<_, _>>()?;
+        hits.push(Hit {
+            pattern,
+            value,
+            captures,
+            span: found.range,
+            tied: false,
+        });
+        if hits.len() > 1 {
+            break;
+        }
+    }
+    Ok(hits)
 }
 
 fn find<V>(
@@ -108,13 +167,7 @@ fn find<V>(
 ) -> Result<Option<Found>, Error> {
     LuaPatterns
         .find(lowered, pattern.as_bytes(), 0, table.search(), budget)
-        .map_err(|source| match source {
-            PatError::Budget(exceeded) => Error::Budget(exceeded),
-            source => Error::Pattern {
-                pattern: pattern.into(),
-                source,
-            },
-        })
+        .map_err(|source| Error::pattern(pattern, source))
 }
 
 fn copy_capture(
@@ -128,14 +181,12 @@ fn copy_capture(
             budget.reserve_bytes(text.len())?;
             Captured::Text(text.into())
         }
-        Capture::Position(at) => Captured::Position(*at),
+        Capture::Position(at) => Captured::Position(at + 1),
     })
 }
 
 #[cfg(test)]
 mod tests {
-    use std::collections::BTreeMap;
-
     use tc_core::budget::BudgetLimits;
     use tc_luapat::Search;
 
@@ -211,11 +262,23 @@ mod tests {
                 Captured::Text(b"10"[..].into()),
                 Captured::Text(b"more"[..].into()),
                 Captured::Text(b"f"[..].into()),
-                Captured::Position(17),
+                Captured::Position(18),
             ]
         );
         assert_eq!(line.original(), b"Adds  Damage");
         assert_eq!(line.lowered(), b"adds  damage");
+    }
+
+    #[test]
+    fn select_gives_the_span_and_lua_positions_without_cutting() {
+        let table = table(&["()fi(re)"], Search::Pattern);
+        let budget = &mut RequestBudget::default();
+        let line = LineBuf::new("A Fire", budget).unwrap();
+        let hit = select(&table, &line, budget).unwrap().unwrap();
+        assert_eq!(hit.span, 2..6);
+        let re = Captured::Text(b"re"[..].into());
+        assert_eq!(hit.captures, [Captured::Position(3), re]);
+        assert_eq!(line.original(), b"A Fire");
     }
 
     #[test]
@@ -281,9 +344,23 @@ mod tests {
         assert_eq!(copied, 4);
     }
 
+    #[test]
+    fn scan_over_the_memory_limit_for_the_copied_captures_fails_and_keeps_the_line() {
+        let table = table(&["(%a+)"], Search::Pattern);
+        let fits = &mut RequestBudget::default();
+        scan(&table, &mut LineBuf::new("fire", fits).unwrap(), fits).unwrap();
+        let limit = fits.used(Counter::Memory) - 1;
+        let budget = &mut RequestBudget::new(BudgetLimits::default().with(Counter::Memory, limit));
+        let mut line = LineBuf::new("fire", budget).unwrap();
+        let error = scan(&table, &mut line, budget).unwrap_err();
+        assert!(matches!(error, Error::Budget(exceeded) if exceeded.counter == Counter::Memory));
+        assert_eq!(line.original(), b"fire");
+    }
+
     #[cfg(not(target_arch = "wasm32"))]
     mod properties {
         use std::cmp::Reverse;
+        use std::collections::BTreeMap;
 
         use proptest::collection::{btree_set, vec};
         use proptest::prelude::*;
@@ -333,7 +410,7 @@ mod tests {
                         Capture::Text(range) => {
                             Captured::Text(lowered.as_bytes()[range.clone()].into())
                         }
-                        Capture::Position(at) => Captured::Position(*at),
+                        Capture::Position(at) => Captured::Position(*at + 1),
                     })
                     .collect(),
                 original,

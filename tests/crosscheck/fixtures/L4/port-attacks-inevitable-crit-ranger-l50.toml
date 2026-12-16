@@ -1,0 +1,30 @@
+# Port: the critical hit damage build with Inevitable Critical Hits, the Oracle's forced
+# outcome, which rerolls failed critical hits with a growing penalty.
+# Control: port-attacks-crit-damage-ranger-l50.
+# As in the test, the build has no skill: PoB grants a bow no default attack, so the main skill
+# falls back to MeleeUnarmedPlayer (CalcSetup.lua:2564-2575), which attacks with the bow's
+# weapon data.
+schema = "fixture-l4.v1"
+id = "port-attacks-inevitable-crit-ranger-l50"
+description = "Level 50 Ranger with a no-crit Heavy Bow, +10% crit chance and forced crits"
+mechanics = ["offence.crit"]
+attribution = "Path of Building Community (PoE2), MIT licence: spec/System/TestAttacks_spec.lua, \"correctly adds damage with oracle forced outcome\", at 868135ae"
+character = { class = "Ranger", ascendancy = "", level = 50 }
+tree = { nodes = [] }
+skills = []
+
+[config]
+custom_mods = """
++10% to critical hit chance
+inevitable critical hits
+"""
+input = {}
+
+[[items]]
+raw = """
+New Item
+Heavy Bow
+-100% increased critical hit chance
+nearby enemies have 100% less armour
+nearby enemies have 100% less evasion
+"""
