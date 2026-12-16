@@ -14,6 +14,7 @@
 mod catalog;
 mod model;
 mod modline;
+mod order;
 mod parse;
 mod range;
 mod text;
@@ -27,6 +28,7 @@ pub use model::{
     Affix, AffixRange, Catalyst, IdSet, Item, ItemState, LineFlag, LineSelection, ModLine, Rarity,
     Section, Variants,
 };
+pub use order::StatOrder;
 pub use range::HighPrecision;
 
 /// Bounds on one item's text, each checked before the work it guards.
@@ -83,6 +85,8 @@ pub struct ItemData<'a> {
     pub scalability: &'a ModScalability,
     /// PoB's `highPrecisionMods`.
     pub precision: HighPrecision,
+    /// The stat order of the unique mods' lines.
+    pub stat_order: StatOrder,
 }
 
 /// Reads an item's text, finding its base in `data`'s bases and parsing its mod lines with

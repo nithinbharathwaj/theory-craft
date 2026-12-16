@@ -5,7 +5,7 @@ use tc_core::RequestBudget;
 use tc_core::budget::{BudgetLimits, Counter};
 use tc_core::{ModSource, ParseResult};
 use tc_data::{ItemBase, ModScalability};
-use tc_item::{BaseCatalog, HighPrecision, ItemData, Limits};
+use tc_item::{BaseCatalog, HighPrecision, ItemData, Limits, StatOrder};
 
 // A few bases of each kind the reader treats apart: shared names, a jewel, a socketable weapon,
 // a base with a granted-skill implicit, and a flask and a charm with their buffs.
@@ -46,6 +46,7 @@ fuzz_target!(|data: &[u8]| {
         bases: BaseCatalog::new(&bases),
         scalability: &rules,
         precision: HighPrecision::default(),
+        stat_order: StatOrder::default(),
     };
     let text = String::from_utf8_lossy(data);
     let limits = BudgetLimits::default().with(Counter::Iterations, 1 << 20);

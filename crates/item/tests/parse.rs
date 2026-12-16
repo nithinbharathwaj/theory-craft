@@ -8,7 +8,7 @@ use tc_core::budget::{BudgetLimits, Counter};
 use tc_data::{ItemBase, ModScalability};
 use tc_item::{
     AffixRange, BaseCatalog, Catalyst, HighPrecision, Item, ItemData, ItemError, Limits, LineFlag,
-    Rarity, Section,
+    Rarity, Section, StatOrder,
 };
 
 const BASES: &str = r#"[
@@ -51,6 +51,7 @@ fn item_data<'a>(bases: &'a [ItemBase], rules: &'a ModScalability) -> ItemData<'
         bases: BaseCatalog::new(bases),
         scalability: rules,
         precision: HighPrecision::default(),
+        stat_order: StatOrder::default(),
     }
 }
 

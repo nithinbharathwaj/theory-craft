@@ -10,7 +10,7 @@ use std::collections::BTreeMap;
 use tc_core::model::{KeywordFlags, ModFlags, ModKind, ModName, ModValue, Modifier};
 use tc_core::{ModSource, ParseResult, RequestBudget};
 use tc_data::{ItemBase, ModScalability};
-use tc_item::{BaseCatalog, HighPrecision, Item, ItemData, Limits};
+use tc_item::{BaseCatalog, HighPrecision, Item, ItemData, Limits, StatOrder};
 
 const BASES: &str = r#"[
 {"id":"Amulet1","name":"Gold Amulet","req":{},"type":"Amulet"}
@@ -55,6 +55,7 @@ fn parse_with(implicits: usize, lines: &str, answers: &[(&'static str, f64)]) ->
         bases: BaseCatalog::new(&bases),
         scalability: &rules,
         precision: HighPrecision::default(),
+        stat_order: StatOrder::default(),
     };
     let source = Table(answers.iter().copied().collect());
     let text = format!("Rarity: Rare\nName\nGold Amulet\nImplicits: {implicits}\n{lines}");

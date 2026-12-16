@@ -28,6 +28,7 @@ use grammar::{
 use crate::catalog::BaseCatalog;
 use crate::model::{Affix, Catalyst, Item, ItemState, LineSelection, ModLine, Rarity, Variants};
 use crate::modline;
+use crate::order::StatOrder;
 use crate::range::Rolls;
 use crate::text;
 use crate::{ItemData, ItemError, Limits};
@@ -149,7 +150,7 @@ pub(crate) fn parse(
         precision: &data.precision,
         source: mods,
     };
-    let mut reader = Reader::new(&data.bases, rolls, &lines);
+    let mut reader = Reader::new(&data.bases, &data.stat_order, rolls, &lines);
     reader.header();
     reader.read_selections(budget)?;
     reader.read_body(budget)?;
@@ -189,6 +190,8 @@ enum SpecOutcome {
 /// The item while its lines are read.
 struct Reader<'k, 'c> {
     bases: &'k BaseCatalog<'c>,
+    /// The stat order of the unique mods' lines.
+    orders: &'k StatOrder,
     rolls: Rolls<'k>,
     lines: &'k [String],
     at: usize,
@@ -257,9 +260,15 @@ struct Reader<'k, 'c> {
 }
 
 impl<'k, 'c> Reader<'k, 'c> {
-    fn new(bases: &'k BaseCatalog<'c>, rolls: Rolls<'k>, lines: &'k [String]) -> Self {
+    fn new(
+        bases: &'k BaseCatalog<'c>,
+        orders: &'k StatOrder,
+        rolls: Rolls<'k>,
+        lines: &'k [String],
+    ) -> Self {
         Self {
             bases,
+            orders,
             rolls,
             lines,
             at: 0,
