@@ -963,7 +963,7 @@ mod tests {
     use tc_data::{Conqueror, ParserTables};
 
     use super::*;
-    use crate::handlers::GemData;
+    use crate::handlers::{GemData, bound_special};
     use crate::scan::Captured;
 
     /// The answer of `handler` for `captures`, with an orb skill type and a conqueror dumped.
@@ -1049,11 +1049,11 @@ mod tests {
 
     #[test]
     fn number_handlers_compute_their_values_as_lua_does() {
-        let poise = call(&poise_threshold, &["50", "100"]).unwrap();
+        let poise = call(&poise_threshold, &["70", "100"]).unwrap();
         let want = pob(
             r#"[{"flags":0,"keywordFlags":0,"name":"EnemyModifier","type":"LIST",
             "value":{"mod":{"flags":0,"keywordFlags":0,"name":"PoiseThreshold","type":"MORE",
-            "value":-50}}}]"#,
+            "value":-30}}}]"#,
         );
         assert_eq!(poise.mods, want);
         let empowered = call(&empowered_attacks, &["15", "3"]).unwrap();
@@ -1064,6 +1064,35 @@ mod tests {
         assert_eq!(empowered.mods, want);
         let words = call(&empowered_attacks, &["15", "three"]);
         assert!(matches!(words, Err(HandlerError::Lua)));
+    }
+
+    #[test]
+    fn life_to_armour_takes_the_percentage_then_the_divisor() {
+        let handler = bound_special(BINDINGS, "^convert ([%d%.]+)%% of maximum life to twice");
+        let got = call(handler, &["25", "4"]).unwrap();
+        let tag = r##""#1":{"div":4,"stat":"ChaosResist","type":"PerStat"}"##;
+        let want = pob(&format!(
+            r#"[{{"flags":0,"keywordFlags":0,"name":"LifeConvertToArmour","type":"BASE",
+            "value":25,{tag}}},
+            {{"flags":0,"keywordFlags":0,"name":"LifeGainAsArmour","type":"BASE","value":25,{tag}}}]"#
+        ));
+        assert_eq!(got.mods, want);
+    }
+
+    #[test]
+    fn quality_and_cooldown_lines_take_their_number() {
+        let range = call(bound_special(BINDINGS, "weapon range per 10"), &["3"]).unwrap();
+        let want = pob(
+            r#"[{"flags":0,"keywordFlags":0,"name":"AlternateQualityLocalWeaponRangePer10Quality",
+            "type":"BASE","value":3}]"#,
+        );
+        assert_eq!(range.mods, want);
+        let cooldown = call(bound_special(BINDINGS, "seconds to cooldown"), &["0.5"]).unwrap();
+        let want = pob(
+            r#"[{"flags":0,"keywordFlags":0,"name":"CooldownRecoveryFromTemporalis",
+            "type":"BASE","value":-0.5}]"#,
+        );
+        assert_eq!(cooldown.mods, want);
     }
 
     #[test]

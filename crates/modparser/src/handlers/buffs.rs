@@ -388,7 +388,7 @@ mod tests {
     use tc_core::canon::{self, CanonValue};
 
     use super::*;
-    use crate::handlers::GemData;
+    use crate::handlers::{GemData, bound_special};
     use crate::scan::Captured;
     use crate::testing::{committed_files, load};
 
@@ -438,6 +438,18 @@ mod tests {
         );
         assert_eq!(blinded, want);
         assert_eq!(call(&abyssal_condition, &["frozen"]), None);
+    }
+
+    #[test]
+    fn low_and_full_name_the_first_resource_and_scale_the_percentage() {
+        let full = call(bound_special(BINDINGS, "on full"), &["life", "90", "mana"]);
+        let want = pob(r#"[{"flags":0,"keywordFlags":0,"name":"FullLifePercentage",
+            "type":"BASE","value":0.9}]"#);
+        assert_eq!(full, want);
+        let low = call(bound_special(BINDINGS, "on low"), &["mana", "35", "life"]);
+        let want = pob(r#"[{"flags":0,"keywordFlags":0,"name":"LowManaPercentage",
+            "type":"BASE","value":0.35}]"#);
+        assert_eq!(low, want);
     }
 
     #[test]

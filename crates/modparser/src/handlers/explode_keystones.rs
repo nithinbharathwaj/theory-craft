@@ -590,7 +590,7 @@ mod tests {
     use tc_data::ParserTables;
 
     use super::*;
-    use crate::handlers::GemData;
+    use crate::handlers::{GemData, bound_special};
     use crate::scan::Captured;
     use crate::testing::list_mod;
 
@@ -632,10 +632,10 @@ mod tests {
         assert_eq!(leech(&slower, "life and mana", "10"), nil);
     }
 
-    /// The answer of `handler` for `captures`, with two skill types dumped.
+    /// The answer of `handler` for `captures`, with three skill types dumped.
     fn call(handler: &dyn SpecialHandler, captures: &[&str]) -> Option<Vec<Modifier>> {
         let mut tables = ParserTables::default();
-        let skill_types = [("Spell".into(), 2), ("Fire".into(), 28)];
+        let skill_types = [("Spell".into(), 2), ("Cold".into(), 9), ("Fire".into(), 28)];
         tables
             .enums
             .insert("SkillType".into(), skill_types.into_iter().collect());
@@ -695,12 +695,19 @@ mod tests {
 
     #[test]
     fn converts_and_base_duration_name_their_mod_from_the_captures() {
-        static SPELLS: Converts = Converts(&[skill_type("Spell"), NAMED_TYPE]);
-        let fire = call(&SPELLS, &["fire", "100", "fire", "chaos"]);
+        let spells = bound_special(BINDINGS, "^(%a+) spells convert");
+        let cold = call(spells, &["cold", "100", "fire", "chaos"]);
         let want = pob(
             r##"[{"flags":0,"keywordFlags":0,"name":"FireDamageConvertToChaos",
             "type":"BASE","value":"100","#1":{"skillType":2,"type":"SkillType"},
-            "#2":{"skillType":28,"type":"SkillType"}}]"##,
+            "#2":{"skillType":9,"type":"SkillType"}}]"##,
+        );
+        assert_eq!(cold, want);
+        let skills = bound_special(BINDINGS, "^(%a+) skills convert");
+        let fire = call(skills, &["fire", "40", "cold", "lightning"]);
+        let want = pob(
+            r##"[{"flags":0,"keywordFlags":0,"name":"ColdDamageConvertToLightning",
+            "type":"BASE","value":"40","#1":{"skillType":28,"type":"SkillType"}}]"##,
         );
         assert_eq!(fire, want);
         let bleed = call(&base_duration, &["bleeding", "1"]);
