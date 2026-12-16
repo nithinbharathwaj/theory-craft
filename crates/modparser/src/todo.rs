@@ -19,7 +19,7 @@ use tc_data::{Entry, Fragment, HandlerRef, ParserTables};
 
 use crate::driver::parse_line;
 use crate::handlers::{
-    Args, Bound, FragmentHandler, HandlerCx, HandlerError, Registry, SpecialHandler,
+    Args, Bound, FragmentHandler, GemData, HandlerCx, HandlerError, Registry, SpecialHandler,
 };
 use crate::testing::{committed_files, load, same_answer};
 use crate::{Rules, bind};
@@ -117,8 +117,8 @@ fn probe(rules: &mut Rules, last: &Last, registry: fn(&ParserTables) -> Registry
 /// The committed rules with every function `registry` leaves unanswered bound to a probe noting
 /// its key.
 fn probed(registry: fn(&ParserTables) -> Registry<'_>) -> (Rules, Last) {
-    let (_, tables) = load(&committed_files());
-    let (mut rules, _) = Rules::compile(tables).unwrap();
+    let (data, tables) = load(&committed_files());
+    let (mut rules, _) = Rules::compile(tables, GemData::new(&data).unwrap()).unwrap();
     let last = Last::default();
     probe(&mut rules, &last, registry);
     (rules, last)
@@ -344,6 +344,7 @@ fn probe_notes_the_unbound_function_that_leaves_a_committed_line_unanswered() {
     let cx = &mut HandlerCx {
         budget: &mut RequestBudget::default(),
         tables: &rules.tables,
+        gems: &GemData::default(),
     };
     let raised = FragmentHandler::apply(tag.unwrap(), &Args::pre_flag(&[]), cx);
     assert!(matches!(raised, Err(HandlerError::Lua)));

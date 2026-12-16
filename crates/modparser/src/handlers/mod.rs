@@ -15,6 +15,7 @@ mod explode_keystones;
 mod extra_skill_conversion_crit;
 mod fingerprint;
 mod fragments;
+mod gem_data;
 mod item_skill;
 mod masteries;
 mod projectiles_defences;
@@ -35,6 +36,7 @@ use crate::Error;
 use crate::scan::Captured;
 
 use fingerprint::{fingerprint, globals};
+pub(crate) use gem_data::GemData;
 
 pub(crate) use combinators::skill_type_tag;
 
@@ -160,6 +162,7 @@ impl<'a> Args<'a> {
 pub(crate) struct HandlerCx<'a> {
     pub(crate) budget: &'a mut RequestBudget,
     pub(crate) tables: &'a ParserTables,
+    pub(crate) gems: &'a GemData,
 }
 
 /// Why a handler gives no fragment or mods.
@@ -545,6 +548,7 @@ mod tests {
         let cx = &mut HandlerCx {
             budget: &mut RequestBudget::default(),
             tables: &tables,
+            gems: &GemData::default(),
         };
         let args = Args::special(&[]);
         let bound = registry.special(&entry(SPECIAL));

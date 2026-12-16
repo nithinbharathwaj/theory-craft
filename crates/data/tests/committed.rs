@@ -351,6 +351,24 @@ fn committed_skills_read_gems_grant_known_skills_and_functions_are_skill_keys() 
         .filter(|id| skills.binary_search(id).is_err())
         .collect();
     assert_eq!(unknown, Vec::<&str>::new());
+    let additional = data
+        .gems()
+        .iter()
+        .map(|gem| gem.additional_granted_effects.len());
+    assert_eq!(additional.sum::<usize>(), 283);
+    let cluster = data
+        .gems()
+        .iter()
+        .find(|gem| &*gem.granted_effect == "ClusterTrapThrowPlayer");
+    let cluster = &*cluster.unwrap().additional_granted_effects;
+    assert_eq!(cluster, [Box::from("ClusterTrapPlayer")]);
+    let supports = skills
+        .iter()
+        .filter(|id| data.skill(id).unwrap().unwrap().support)
+        .count();
+    assert_eq!(supports, 697);
+    let stats: Vec<&str> = data.skill_stat_map().iter().map(|(stat, _)| stat).collect();
+    assert!(stats.is_sorted(), "stat map is not ascending by stat");
     let keys: Vec<&str> = data.functions().iter().map(|f| &*f.key).collect();
     assert!(keys.is_sorted(), "functions are not ascending by key");
     let of_skills: Vec<_> = data

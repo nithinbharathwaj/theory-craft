@@ -30,7 +30,7 @@ use tc_luapat::Search;
 
 pub use error::Error;
 
-use crate::handlers::{BindingReport, Bound, FragmentHandler, Registry, SpecialHandler};
+use crate::handlers::{BindingReport, Bound, FragmentHandler, GemData, Registry, SpecialHandler};
 use crate::jewel::Jewel;
 use crate::table::CompiledTable;
 
@@ -58,11 +58,14 @@ pub(crate) struct Rules {
     pub(crate) status_effects: BTreeMap<Box<str>, Box<str>>,
     /// The tables themselves, which handlers read.
     pub(crate) tables: ParserTables,
+    /// The skills and gems handlers read.
+    pub(crate) gems: GemData,
 }
 
 impl Rules {
     /// Compiles every table `parseMod` scans, each the way PoB's `scan` reads it, and binds
-    /// every function entry to its handler; reports the functions left without one.
+    /// every function entry to its handler, which reads `gems`; reports the functions left
+    /// without one.
     ///
     /// # Errors
     ///
@@ -76,7 +79,10 @@ impl Rules {
             reason = "RustModParser (design note 0007 §4.1) compiles the loaded tables"
         )
     )]
-    pub(crate) fn compile(tables: ParserTables) -> Result<(Self, BindingReport), Error> {
+    pub(crate) fn compile(
+        tables: ParserTables,
+        gems: GemData,
+    ) -> Result<(Self, BindingReport), Error> {
         let mut registry = Registry::all(&tables)?;
         let specials = bind(&tables.specials, |entry| registry.special(entry))?;
         let pre_flags = bind(&tables.pre_flags, |entry| registry.fragment(entry))?;
@@ -115,6 +121,7 @@ impl Rules {
             damage_types: lookup(&tables.damage_types),
             status_effects: lookup(&tables.status_effects),
             tables,
+            gems,
         };
         Ok((rules, report))
     }

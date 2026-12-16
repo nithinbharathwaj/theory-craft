@@ -382,8 +382,9 @@ which leaves the line unanswered; `cap1` itself for pre-flags, which PoB calls w
 1-based number), so a PoB parameter list `function(num, _, limit)` reads `first()`, `cap(2)`.
 The handler returns `ParseResult` itself, which keeps every return shape (`nil`, `nil, name`, a
 list); a fragment handler's `None` is `nil`, so no second tag scan follows a `nil` first tag.
-`HandlerCx` gives the budget and `&ParserTables` (lookups, locals and globals, typed); `&GameData`
-joins it with the first handler that reads gems or skills beyond the typed lookups.
+`HandlerCx` gives the budget, `&ParserTables` (lookups, locals and globals, typed) and `&GemData`:
+`data.skills` and `data.gems` by id, as `Data.lua` leaves them (an additional `Command: {0} `
+skill renamed `Command`), which `extraSupport` reads.
 `HandlerError::{Request(Error), Lua, Unrepresentable}`: `Request` (the budget, an interning cap)
 ends the request, the others leave the line unanswered.
 
@@ -444,7 +445,7 @@ The **fingerprint** of a function is the first 16 hex digits of the sha256 over 
 encoding (crosscheck §3.1) of `{ key, source_digest, upvalues }` of every record it reaches
 through function upvalues, itself included, one per line in key order (`ParserTables::functions`
 holds the `parser:` and `local:` records). Sites and lines stay out, so moving code changes
-nothing, while an edit to a shared helper (`local:mod` reaches 173 bindings at the pin) or to a
+nothing, while an edit to a shared helper (`local:mod` reaches 175 bindings at the pin) or to a
 captured closure or value marks every binding that reaches it changed; a reached record that is
 missing does too. A **family fingerprint** hashes the same records with each `{name}` upvalue's
 value left out (its name stays): the key pattern with its `{name}` placeholders, the source
@@ -619,6 +620,7 @@ budget: no panic, bounded work.
 | 16s | `m2-24g-jewel-bindings` | 16r | `JewelFunc` answers (§7.6) and 23 `Binding::jewel`s; L1 scoring compares a closure by site (crosscheck §9.3) |
 | 16t | `m2-24h-jewel-binding-lines` | 16s | `bindings` L1 lines for the 23 jewel functions, checked in PoB; the reach test and the oracle test over `JewelFunc` answers |
 | 16u | `m2-17a-granted-skills` | 16t | `fields`, `sequence`, `list_mod`; `grants skill: level n`, `GemProperty`; `bindings` lines for it and `extraSupport` |
+| 16v | `m2-17b-extra-support` | 16u | `GemData` in `HandlerCx`; `extraSupport` (socketed, equipped) |
 | 17 | `m2-08c-combinators-domain` | 16 | `convert`, `gain_as`, `extra_skill` |
 | 18 | `m2-08d-report` | 15, 14 | `parser-handlers` report, per-group files, group slices in the runner |
 

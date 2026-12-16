@@ -443,6 +443,7 @@ mod tests {
     use tc_data::ParserTables;
 
     use super::*;
+    use crate::handlers::GemData;
     use crate::scan::Captured;
 
     fn text(text: &str) -> Captured {
@@ -492,6 +493,7 @@ mod tests {
         let mut cx = HandlerCx {
             budget,
             tables: &tables,
+            gems: &GemData::default(),
         };
         let captures = [text(line_num)];
         mods.apply(&Args::special(&captures), &mut cx)
@@ -570,6 +572,7 @@ mod tests {
         let mut cx = HandlerCx {
             budget: &mut budget,
             tables: &tables,
+            gems: &GemData::default(),
         };
         let captures = [text("7"), text("12")];
         let got = handler.apply(&Args::special(&captures), &mut cx).unwrap();
@@ -599,6 +602,7 @@ mod tests {
         let mut cx = HandlerCx {
             budget: &mut budget,
             tables: &tables,
+            gems: &GemData::default(),
         };
         let captures = [text("7"), text("fire")];
         let mods = handler
@@ -657,6 +661,7 @@ mod tests {
         let mut cx = HandlerCx {
             budget: &mut budget,
             tables: &tables,
+            gems: &GemData::default(),
         };
         let captures = [text("50"), text("fire")];
         let mods = (handler.apply(&Args::special(&captures), &mut cx))
@@ -776,6 +781,7 @@ mod tests {
         let mut cx = HandlerCx {
             budget: &mut budget,
             tables: &tables,
+            gems: &GemData::default(),
         };
         let captures = [text("cold"), text("heavy stun")];
         let got = named.apply(&Args::special(&captures), &mut cx).unwrap();
@@ -816,6 +822,7 @@ mod tests {
         let mut cx = HandlerCx {
             budget: &mut budget,
             tables: &tables,
+            gems: &GemData::default(),
         };
         let upper = Mods([stat_upper("", Source::First, "Threshold").base(num())]);
         let captures = [text("7")];

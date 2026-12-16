@@ -12,6 +12,7 @@ use tc_data::{Form, Fragment, GameData, HandlerRef, NameEntry, ParserTables};
 use tc_luapat::Search;
 
 use crate::Rules;
+use crate::handlers::GemData;
 use crate::pipeline::{Order, parse_mod};
 use crate::table::CompiledTable;
 
@@ -60,7 +61,9 @@ pub(crate) fn list_mod(name: &str, kind: ModKind, value: ModValue) -> Modifier {
 
 /// Two forms, two mod names and a skill name that overlaps one of them.
 pub(crate) fn rules() -> Rules {
-    let mut rules = Rules::compile(ParserTables::default()).unwrap().0;
+    let mut rules = Rules::compile(ParserTables::default(), GemData::default())
+        .unwrap()
+        .0;
     rules.forms = table(
         vec![
             ("^(%d+)%% increased", Form::Inc),

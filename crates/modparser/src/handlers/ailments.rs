@@ -276,6 +276,7 @@ mod tests {
     use tc_data::ParserTables;
 
     use super::*;
+    use crate::handlers::GemData;
     use crate::scan::Captured;
 
     #[test]
@@ -289,6 +290,7 @@ mod tests {
             let mut cx = HandlerCx {
                 budget: &mut RequestBudget::default(),
                 tables: &tables,
+                gems: &GemData::default(),
             };
             let captures = ["10", direction].map(|text| Captured::Text(text.as_bytes().into()));
             let got = HANDLER.apply(&Args::special(&captures), &mut cx).unwrap();

@@ -53,7 +53,7 @@ mod tests {
     use tc_luapat::Search;
 
     use super::*;
-    use crate::handlers::{Args, Bound, FragmentHandler, HandlerCx, HandlerError};
+    use crate::handlers::{Args, Bound, FragmentHandler, GemData, HandlerCx, HandlerError};
     use crate::table::CompiledTable;
 
     fn table<V>(entries: Vec<(&str, V)>, search: Search) -> CompiledTable<V> {
@@ -65,7 +65,9 @@ mod tests {
 
     /// A `PEN` form whose penetration table never matches, and `skill` as the skill name.
     fn rules(skill: &str) -> Rules {
-        let mut rules = Rules::compile(ParserTables::default()).unwrap().0;
+        let mut rules = Rules::compile(ParserTables::default(), GemData::default())
+            .unwrap()
+            .0;
         rules.forms = table(vec![("^(%d+)%% pen", Form::Pen)], Search::Pattern);
         let cold = NameEntry {
             names: OneOrList::One(ModName::from_pob("ColdPenetration")),
@@ -302,7 +304,7 @@ mod tests {
             let (_, tables) = load(&committed_files());
             let grants = "parser:specialModList/^grants skill: (%D+)$";
             let cases = [
-                ("local:mod", 173),
+                ("local:mod", 175),
                 ("local:grantedExtraSkill", 2),
                 ("local:firstToUpper", 36),
             ];
@@ -310,7 +312,7 @@ mod tests {
                 let mut edited = tables.clone();
                 let record = edited.functions.get_mut(helper).unwrap();
                 record.source_digest = "0000000000000000".into();
-                let (_, report) = Rules::compile(edited).unwrap();
+                let (_, report) = Rules::compile(edited, GemData::default()).unwrap();
                 assert_eq!(report.changed.len(), count, "{helper}");
                 assert_eq!(
                     report.changed.iter().any(|key| &**key == grants),
@@ -325,7 +327,7 @@ mod tests {
         fn parse_line_answers_each_committed_oracle_line_as_pob_did_or_not_at_all() {
             let files = committed_files();
             let (data, tables) = load(&files);
-            let (rules, report) = Rules::compile(tables).unwrap();
+            let (rules, report) = Rules::compile(tables, GemData::new(&data).unwrap()).unwrap();
             assert_eq!(
                 (report.changed.len(), report.stale.len()),
                 (0, 0),
@@ -344,7 +346,7 @@ mod tests {
                 }
                 answered += 1;
             }
-            assert_eq!((answered, cache_rounded), (3600, 1));
+            assert_eq!((answered, cache_rounded), (3603, 1));
         }
 
         /// A handler counts once it runs in the pass that answers a line with a non-empty mod
@@ -355,7 +357,7 @@ mod tests {
         fn parse_line_puts_every_bound_handler_result_in_an_oracle_answer_as_pob_did() {
             let files = committed_files();
             let (data, tables) = load(&files);
-            let (mut rules, _) = Rules::compile(tables).unwrap();
+            let (mut rules, _) = Rules::compile(tables, GemData::new(&data).unwrap()).unwrap();
             let log = Log::default();
             let bound = witness(&mut rules, &log);
             let mut reached = BTreeSet::new();
