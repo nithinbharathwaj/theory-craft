@@ -28,6 +28,7 @@ mod node;
 mod oracle;
 mod parser;
 mod read;
+mod scalability;
 mod skill;
 mod stat_map;
 
@@ -48,6 +49,7 @@ pub use parser::{
     Captured, Conqueror, Entry, Enums, FlagType, Form, Fragment, HandlerRef, JewelFunc, Lookup,
     Misc, NameEntry, ParserTables, PatternList, PatternTable, TagSpec, Unrepresentable, Upvalue,
 };
+pub use scalability::{ModScalability, Scalability};
 pub use skill::{
     Colour, EmbeddedFunction, Gem, Interpolation, Levels, Skill, SkillLevel, StatSet, StatSetLevel,
     StatValue, SupportContext,

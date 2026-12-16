@@ -14,7 +14,7 @@ const BASES: &str = r#"[
 {"id":"Amulet1","name":"Crimson Amulet","req":{},"type":"Amulet","implicitLines":["(2-4) Life Regeneration per second"]},
 {"id":"Hat1","name":"Iron Hat","req":{"level":5},"type":"Helmet","armour":{},"quality":20},
 {"id":"Hat2","name":"Iron Hat","req":{"level":40,"str":15},"type":"Helmet","armour":{},"quality":20,"implicitLines":["+(10-15) to Strength"]},
-{"id":"Club1","name":"Wooden Club","req":{},"type":"One Hand Mace","weapon":{},"quality":20},
+{"id":"Club1","name":"Wooden Club","req":{},"type":"One Hand Mace","weapon":{"AttackRateBase":1.45,"CritChanceBase":5,"PhysicalMax":10,"PhysicalMin":6,"Range":13},"quality":20},
 {"id":"Belt1","name":"Fine Belt","req":{},"type":"Belt"},
 {"id":"Coat1","name":"Pathfinder Coat","req":{},"type":"Body Armour","armour":{},"quality":20},
 {"id":"Coat2","name":"Runeforged Pathfinder Coat","req":{},"type":"Body Armour","armour":{},"quality":20},

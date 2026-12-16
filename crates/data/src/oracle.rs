@@ -8,7 +8,11 @@ use tc_core::canon::CanonKey;
 use tc_core::model::Modifier;
 use tc_core::{ModSource, ParseResult, RequestBudget};
 
-use crate::error::RecordProblem;
+use tc_core::canon::{CanonValue, TypedPath};
+
+use crate::error::{Error, RecordProblem};
+use crate::game_data::in_record;
+use crate::manifest::FileName;
 use crate::read::{At, Problem};
 
 /// PoB's own answer for every mod line in the oracle parse table, looked up by exact line.
@@ -83,6 +87,29 @@ impl OracleModSource {
         Self {
             entries: entries.into_boxed_slice(),
         }
+    }
+
+    /// The table of the oracle parse file's `records`: `{line, mods, extra, origin}` each, the lines
+    /// ascending by bytes without repeats, as the data's `oracle/parse` and the L3 corpus's
+    /// `parse.jsonl` hold them.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Record`] for a record that is not an answer, or whose line does not ascend.
+    pub fn from_records(records: &[CanonValue]) -> Result<Self, Error> {
+        let mut entries: Vec<(Box<str>, _, _)> = Vec::with_capacity(records.len());
+        for (record, value) in (1..).zip(records) {
+            let in_oracle = in_record(FileName::OracleParse, record);
+            let entry = Self::read_entry(&At::root(value)).map_err(in_oracle)?;
+            if entries.last().is_some_and(|(last, ..)| *last >= entry.0) {
+                return Err(in_record(FileName::OracleParse, record)(Problem {
+                    path: TypedPath::default(),
+                    problem: RecordProblem::LineOrder,
+                }));
+            }
+            entries.push(entry);
+        }
+        Ok(Self::from_sorted(entries))
     }
 
     /// Reads one record of the oracle parse file: the `line`, PoB's `mods` and `extra` for it,

@@ -6,7 +6,8 @@
 --   constants.json               data.misc and every table of Data/Misc.lua, under its data.* name
 --   enums.json                   ModFlag, KeywordFlag, SkillType
 --   classes.json                 {"classes": tree.classes} after PoB's processing (by integerId)
---   high_precision_mods.json     data.highPrecisionMods and data.defaultHighPrecision
+--   high_precision_mods.json     data.highPrecisionMods, data.defaultHighPrecision and
+--                                data.modScalability: the value rules of item mod lines
 --   tree.json                    tree-level geometry: constants, groups, bounds, scaleImage, size
 --   bases.jsonl                  one item base per line (data.itemBases), ascending by id
 --   uniques.jsonl                one unique item text per line: {type, text}, by data.uniques list
@@ -150,10 +151,11 @@ for _, class in next, classes do
 end
 write_json("classes.json", { classes = classes })
 
--- Behaviour reference: Modules/Data.lua data.highPrecisionMods @ 0ed218c5
+-- Behaviour reference: Modules/Data.lua data.highPrecisionMods, data.modScalability @ 868135ae
 write_json("high_precision_mods.json", plain({
 	highPrecisionMods = data.highPrecisionMods,
 	defaultHighPrecision = data.defaultHighPrecision,
+	modScalability = data.modScalability,
 }, "highPrecisionMods"))
 
 write_json("tree.json", plain({

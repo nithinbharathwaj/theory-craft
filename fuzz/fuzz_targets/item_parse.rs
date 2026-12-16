@@ -12,7 +12,7 @@ const BASES: &str = r#"[
 {"id":"A","name":"Iron Hat","req":{"level":5},"type":"Helmet","armour":{},"quality":20},
 {"id":"B","name":"Iron Hat","hidden":true,"req":{},"type":"Helmet","armour":{}},
 {"id":"C","name":"Ruby","req":{},"type":"Jewel"},
-{"id":"D","name":"Wooden Club","req":{},"type":"One Hand Mace","weapon":{}},
+{"id":"D","name":"Wooden Club","req":{},"type":"One Hand Mace","weapon":{"AttackRateBase":1.45,"CritChanceBase":5,"PhysicalMax":10,"PhysicalMin":6,"Range":13}},
 {"id":"E","name":"Tower Shield","req":{},"type":"Shield","implicitLines":["Grants Skill: Raise Shield"]},
 {"id":"F","name":"Grand Life Flask","req":{},"type":"Flask","quality":20,"flask":{"life":920,"buff":["Recovers 920 Life"]}},
 {"id":"G","name":"Thawing Charm","req":{},"type":"Charm","quality":20,"charm":{"buff":["Immune to Freeze"]}}

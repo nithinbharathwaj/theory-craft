@@ -7,7 +7,6 @@
 
 use std::collections::BTreeMap;
 
-use serde::de::IgnoredAny;
 use serde::{Deserialize, Deserializer};
 
 /// An item base, from PoB's `data.itemBases`.
@@ -40,12 +39,15 @@ pub struct ItemBase {
     /// The base's tags, such as `wand`, each with whether it is set.
     #[serde(default)]
     pub tags: BTreeMap<Box<str>, bool>,
-    /// Whether the base is a weapon: PoB's `weapon` table is present.
-    #[serde(default, deserialize_with = "present")]
-    pub weapon: bool,
-    /// Whether the base is armour: PoB's `armour` table is present.
-    #[serde(default, deserialize_with = "present")]
-    pub armour: bool,
+    /// The base's weapon stats, when it is a weapon.
+    #[serde(default)]
+    pub weapon: Option<WeaponBase>,
+    /// The base's defences, when it is armour.
+    #[serde(default)]
+    pub armour: Option<ArmourBase>,
+    /// The spirit the base grants, if any.
+    #[serde(default)]
+    pub spirit: Option<f64>,
     /// PoB's `flask` table, if the base is a flask.
     #[serde(default)]
     pub flask: Option<Usable>,
@@ -102,9 +104,91 @@ fn list_or_empty<'de, D: Deserializer<'de>>(de: D) -> Result<Box<[Box<str>]>, D:
     }
 }
 
-/// `true` for any value: a field that is present.
-fn present<'de, D: Deserializer<'de>>(de: D) -> Result<bool, D::Error> {
-    IgnoredAny::deserialize(de).map(|_| true)
+/// A weapon base's stats: PoB's `base.weapon`.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Deserialize)]
+#[non_exhaustive]
+pub struct WeaponBase {
+    /// `AttackRateBase`: attacks per second.
+    #[serde(rename = "AttackRateBase")]
+    pub attack_rate: f64,
+    /// `CritChanceBase`: the critical hit chance, in percent.
+    #[serde(rename = "CritChanceBase")]
+    pub crit_chance: f64,
+    /// `Range`.
+    #[serde(rename = "Range")]
+    pub range: f64,
+    /// `ReloadTimeBase`, for crossbows.
+    #[serde(rename = "ReloadTimeBase", default)]
+    pub reload_time: Option<f64>,
+    /// `PhysicalMin`.
+    #[serde(rename = "PhysicalMin", default)]
+    pub physical_min: Option<f64>,
+    /// `PhysicalMax`.
+    #[serde(rename = "PhysicalMax", default)]
+    pub physical_max: Option<f64>,
+    /// `LightningMin`.
+    #[serde(rename = "LightningMin", default)]
+    pub lightning_min: Option<f64>,
+    /// `LightningMax`.
+    #[serde(rename = "LightningMax", default)]
+    pub lightning_max: Option<f64>,
+    /// `ColdMin`.
+    #[serde(rename = "ColdMin", default)]
+    pub cold_min: Option<f64>,
+    /// `ColdMax`.
+    #[serde(rename = "ColdMax", default)]
+    pub cold_max: Option<f64>,
+    /// `FireMin`.
+    #[serde(rename = "FireMin", default)]
+    pub fire_min: Option<f64>,
+    /// `FireMax`.
+    #[serde(rename = "FireMax", default)]
+    pub fire_max: Option<f64>,
+    /// `ChaosMin`.
+    #[serde(rename = "ChaosMin", default)]
+    pub chaos_min: Option<f64>,
+    /// `ChaosMax`.
+    #[serde(rename = "ChaosMax", default)]
+    pub chaos_max: Option<f64>,
+}
+
+impl WeaponBase {
+    /// The base's minimum and maximum damage of each type, in PoB's order: physical, lightning,
+    /// cold, fire, chaos.
+    #[must_use]
+    pub fn damage(&self) -> [(Option<f64>, Option<f64>); 5] {
+        [
+            (self.physical_min, self.physical_max),
+            (self.lightning_min, self.lightning_max),
+            (self.cold_min, self.cold_max),
+            (self.fire_min, self.fire_max),
+            (self.chaos_min, self.chaos_max),
+        ]
+    }
+}
+
+/// An armour base's defences: PoB's `base.armour`, each absent field nil.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Deserialize)]
+#[non_exhaustive]
+pub struct ArmourBase {
+    /// `Armour`.
+    #[serde(rename = "Armour", default)]
+    pub armour: Option<f64>,
+    /// `Evasion`.
+    #[serde(rename = "Evasion", default)]
+    pub evasion: Option<f64>,
+    /// `EnergyShield`.
+    #[serde(rename = "EnergyShield", default)]
+    pub energy_shield: Option<f64>,
+    /// `Ward`.
+    #[serde(rename = "Ward", default)]
+    pub ward: Option<f64>,
+    /// `BlockChance`, for shields.
+    #[serde(rename = "BlockChance", default)]
+    pub block_chance: Option<f64>,
+    /// `MovementPenalty`, in percent.
+    #[serde(rename = "MovementPenalty", default)]
+    pub movement_penalty: Option<f64>,
 }
 
 /// The text of a unique item, from one of PoB's `data.uniques` lists.
@@ -169,7 +253,7 @@ mod tests {
             ("Metadata/A", "Iron Hat", "Helmet", Some("Armour"))
         );
         assert_eq!(got.req, BaseRequirements::default());
-        assert!(got.implicit_lines.is_empty() && !got.weapon && !got.hidden);
+        assert!(got.implicit_lines.is_empty() && got.weapon.is_none() && !got.hidden);
         let without = base.replacen(r#""subType":"Armour","#, "", 1);
         let got: ItemBase = serde_json::from_str(&without).unwrap();
         assert_eq!(got.sub_type, None);
@@ -187,7 +271,9 @@ mod tests {
         );
         assert_eq!(&*got.implicit_lines, [Box::from("+(5-7) to Strength")]);
         assert_eq!(got.quality, Some(20.0));
-        assert!(got.hidden && got.armour && !got.weapon);
+        assert!(got.hidden && got.weapon.is_none());
+        let armour = got.armour.unwrap();
+        assert_eq!((armour.evasion, armour.armour), (Some(96.0), None));
         assert!(got.has_tag("armour") && !got.has_tag("wand") && !got.has_tag("staff"));
     }
 

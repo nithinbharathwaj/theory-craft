@@ -12,7 +12,9 @@ use super::select::allows;
 use super::{Mode, Reader, SpecOutcome, Stage};
 use crate::ItemError;
 use crate::catalog::BaseCatalog;
-use crate::model::{Affix, AffixRange, IdSet, LineFlag, LineSelection, ModLine, Rarity, Section};
+use crate::model::{
+    Affix, AffixRange, IdSet, Item, LineFlag, LineSelection, ModLine, Rarity, Section,
+};
 
 #[test]
 fn rarity_word_reads_the_leading_word_after_the_label() {
@@ -116,6 +118,14 @@ fn attribute_requirements_read_marked_values_and_lowercase_the_word() {
     assert_eq!(attribute_requirements("12 (a) 4th"), []);
 }
 
+fn reader<'k, 'c>(catalog: &'k BaseCatalog<'c>) -> Reader<'k, 'c> {
+    Reader::new(catalog, &[])
+}
+
+fn finished(reader: Reader<'_, '_>) -> Result<Item, ItemError> {
+    reader.finish()
+}
+
 fn ids<const N: usize>(ids: [u32; N]) -> Option<IdSet> {
     Some(IdSet::from(ids))
 }
@@ -135,7 +145,7 @@ fn allows_needs_both_a_list_and_a_selection_to_refuse() {
 #[test]
 fn includes_without_versions_follows_the_variant_and_enabled_alternates() {
     let catalog = BaseCatalog::default();
-    let mut reader = Reader::new(&catalog, &[]);
+    let mut reader = reader(&catalog);
     reader.variants.names = names(3);
     reader.variants.selected = Some(1);
     reader.variants.alternates = [Some(2), Some(3), None, None, None];
@@ -155,7 +165,7 @@ fn includes_without_versions_follows_the_variant_and_enabled_alternates() {
 #[test]
 fn includes_without_versions_needs_the_selected_base_variant() {
     let catalog = BaseCatalog::default();
-    let mut reader = Reader::new(&catalog, &[]);
+    let mut reader = reader(&catalog);
     let bases = |bases| LineSelection {
         bases,
         ..LineSelection::default()
@@ -171,7 +181,7 @@ fn includes_without_versions_needs_the_selected_base_variant() {
 #[test]
 fn includes_with_versions_needs_the_selected_version_and_independent_variants() {
     let catalog = BaseCatalog::default();
-    let mut reader = Reader::new(&catalog, &[]);
+    let mut reader = reader(&catalog);
     reader.variants.versions = names(2);
     reader.variants.selected_version = Some(2);
     reader.variants.bases = names(1);
@@ -196,7 +206,7 @@ fn includes_with_versions_needs_the_selected_version_and_independent_variants() 
 #[test]
 fn includes_with_groups_follows_each_groups_selection() {
     let catalog = BaseCatalog::default();
-    let mut reader = Reader::new(&catalog, &[]);
+    let mut reader = reader(&catalog);
     reader.groups = BTreeMap::from([(1, BTreeMap::from([(2, BTreeSet::from([0]))]))]);
     reader.variants.names = names(3);
     reader.variants.selected = Some(3);
@@ -217,7 +227,7 @@ fn includes_with_groups_follows_each_groups_selection() {
 #[test]
 fn normalise_selections_clamps_the_version_and_independent_variant() {
     let catalog = BaseCatalog::default();
-    let mut reader = Reader::new(&catalog, &[]);
+    let mut reader = reader(&catalog);
     reader
         .normalise_selections(&mut RequestBudget::default())
         .unwrap();
@@ -241,7 +251,7 @@ fn normalise_selections_clamps_the_version_and_independent_variant() {
 #[test]
 fn normalise_selections_gives_each_group_an_eligible_unused_variant() {
     let catalog = BaseCatalog::default();
-    let mut reader = Reader::new(&catalog, &[]);
+    let mut reader = reader(&catalog);
     reader.variants.names = names(4);
     reader.variants.versions = names(2);
     reader.variants.selected_version = Some(2);
@@ -308,7 +318,7 @@ fn outcome(reader: &mut Reader<'_, '_>, name: &str, value: &str) -> &'static str
 fn read_spec_stores_each_known_spec() {
     let jewel = serde_json::from_str(r#"{"id":"j","name":"Ruby","type":"Jewel"}"#).unwrap();
     let catalog = BaseCatalog::default();
-    let mut r = Reader::new(&catalog, &[]);
+    let mut r = reader(&catalog);
     r.base = Some(&jewel);
     #[rustfmt::skip]
     let specs = [
@@ -348,7 +358,7 @@ fn read_spec_stores_each_known_spec() {
 #[test]
 fn read_spec_consumes_ids_and_skips_or_refuses_the_rest() {
     let catalog = BaseCatalog::default();
-    let mut r = Reader::new(&catalog, &[]);
+    let mut r = reader(&catalog);
     #[rustfmt::skip]
     let cases = [
         ("Unique ID", "1", "consumed"), ("Has Variants", "x", "skip next"),
@@ -370,7 +380,7 @@ fn read_spec_consumes_ids_and_skips_or_refuses_the_rest() {
 #[test]
 fn read_spec_reads_affix_fracture_range_and_mod_id() {
     let catalog = BaseCatalog::default();
-    let mut r = Reader::new(&catalog, &[]);
+    let mut r = reader(&catalog);
     #[rustfmt::skip]
     let values = [
         "{fractured}{range:0.25}Life1", "{range:0.1,,0.9}Hybrid1", "Strength1", "None",
@@ -403,7 +413,7 @@ fn read_spec_reads_affix_fracture_range_and_mod_id() {
 #[test]
 fn read_mod_line_sorts_lines_into_sections_with_flags_and_ranges() {
     let catalog = BaseCatalog::default();
-    let mut r = Reader::new(&catalog, &[]);
+    let mut r = reader(&catalog);
     #[rustfmt::skip]
     let texts = [
         "{rune}+5 to Strength", "{rune}Bonded: +2 Strength",
@@ -456,7 +466,7 @@ fn read_mod_line_sorts_lines_into_sections_with_flags_and_ranges() {
 #[test]
 fn read_mod_line_in_game_mode_moves_through_the_parts() {
     let catalog = BaseCatalog::default();
-    let mut r = Reader::new(&catalog, &[]);
+    let mut r = reader(&catalog);
     r.mode = Mode::Game;
     for (from, to, found) in [
         (Stage::FindImplicit, Stage::Implicit, false),
@@ -478,7 +488,7 @@ fn read_mod_line_takes_a_base_line_the_selection_includes() {
         base("b", "Iron Hat", r#","hidden":true"#),
     ];
     let catalog = BaseCatalog::new(&bases);
-    let mut r = Reader::new(&catalog, &[]);
+    let mut r = reader(&catalog);
     r.name = "Kaom".to_owned();
     read(&mut r, "Superior Iron Hat");
     assert_eq!(r.base.map(|b| &*b.id), Some("a"));
@@ -488,7 +498,7 @@ fn read_mod_line_takes_a_base_line_the_selection_includes() {
     );
     assert_eq!(r.candidates.map(<[_]>::len), Some(2));
 
-    let mut r = Reader::new(&catalog, &[]);
+    let mut r = reader(&catalog);
     (r.variants.selected, r.variants.selected_base) = (Some(1), Some(2));
     read(&mut r, "{variant:2}Iron Hat (Old)");
     read(&mut r, "{base:1}Iron Hat");
@@ -512,7 +522,7 @@ fn read_mod_line_finds_a_magic_items_base_inside_its_name() {
         base("e2", "Energy Blade Two Handed", ""),
     ];
     let catalog = BaseCatalog::new(&bases);
-    let mut r = Reader::new(&catalog, &[]);
+    let mut r = reader(&catalog);
     r.rarity = Rarity::Magic;
     r.name = "Sturdy Iron Hat of Life (x)".to_owned();
     read(&mut r, "Sturdy Iron Hat of Life (x)");
@@ -526,13 +536,13 @@ fn read_mod_line_finds_a_magic_items_base_inside_its_name() {
         ("Sturdy Iron Hat of Life", None)
     );
     for (class, id) in [("One Hand Sword", "e1"), ("Two Hand Sword", "e2")] {
-        let mut r = Reader::new(&catalog, &[]);
+        let mut r = reader(&catalog);
         (r.rarity, r.item_class) = (Rarity::Normal, Some(class));
         r.name = "Energy Blade".to_owned();
         read(&mut r, "Energy Blade");
         assert_eq!(r.base.map(|b| &*b.id), Some(id));
     }
-    let mut r = Reader::new(&catalog, &[]);
+    let mut r = reader(&catalog);
     (r.rarity, r.name) = (Rarity::Magic, "Sturdy Iron Hat".to_owned());
     let mut budget = RequestBudget::new(BudgetLimits::zero().with(Counter::Iterations, 2));
     let got = r.read_mod_line("Sturdy Iron Hat", false, &mut budget);
@@ -542,17 +552,14 @@ fn read_mod_line_finds_a_magic_items_base_inside_its_name() {
 #[test]
 fn finish_without_a_base_is_no_base() {
     let catalog = BaseCatalog::default();
-    assert!(matches!(
-        Reader::new(&catalog, &[]).finish(),
-        Err(ItemError::NoBase)
-    ));
+    assert!(matches!(finished(reader(&catalog)), Err(ItemError::NoBase)));
 }
 
 #[test]
 fn finish_settles_name_selections_sockets_quality_and_lines() {
     let hat = base("a", "Iron Hat", r#","quality":20"#);
     let catalog = BaseCatalog::default();
-    let mut r = Reader::new(&catalog, &[]);
+    let mut r = reader(&catalog);
     (r.base, r.base_name) = (Some(&hat), Some("Iron Hat (Old)".to_owned()));
     r.title = Some("Kaom".to_owned());
     r.runes = vec!["Iron Rune".into()];
@@ -569,7 +576,7 @@ fn finish_settles_name_selections_sockets_quality_and_lines() {
         line(Section::Explicit, "x", first.clone()),
         line(Section::Implicit, "y", LineSelection::default()),
     ];
-    let item = r.finish().unwrap();
+    let item = finished(r).unwrap();
     assert_eq!(
         (&*item.name, &*item.base_name),
         ("Kaom, Iron Hat", "Iron Hat (Old)")
@@ -589,7 +596,7 @@ fn finish_settles_name_selections_sockets_quality_and_lines() {
 fn finish_keeps_runes_on_socketable_bases_and_selections_with_versions() {
     let wand = base("w", "Wand", r#","tags":{"wand":true}"#);
     let catalog = BaseCatalog::default();
-    let mut r = Reader::new(&catalog, &[]);
+    let mut r = reader(&catalog);
     (r.base, r.base_name) = (Some(&wand), Some("Wand".to_owned()));
     r.name = "Wand".to_owned();
     r.runes = vec!["Iron Rune".into()];
@@ -597,7 +604,7 @@ fn finish_keeps_runes_on_socketable_bases_and_selections_with_versions() {
     r.variants.selected = Some(2);
     r.variants.alternates = [Some(4), None, None, None, None];
     r.alternates_enabled = [true, false, false, false, false];
-    let item = r.finish().unwrap();
+    let item = finished(r).unwrap();
     assert_eq!(
         (&*item.name, item.title, item.quality),
         ("Wand", None, None)
@@ -631,11 +638,11 @@ fn finish_trims_and_pads_crafted_affixes_to_the_rarity() {
     ];
     for (rarity, item_base, corrupted, crafted, count, still_crafted) in cases {
         let catalog = BaseCatalog::default();
-        let mut r = Reader::new(&catalog, &[]);
+        let mut r = reader(&catalog);
         (r.base, r.base_name) = (Some(item_base), Some(item_base.name.to_string()));
         (r.rarity, r.state.corrupted, r.state.crafted) = (rarity, corrupted, crafted);
         r.prefixes = vec![empty.clone(), empty.clone()];
-        let item = r.finish().unwrap();
+        let item = finished(r).unwrap();
         let got = (item.prefixes.len(), item.suffixes.len(), item.state.crafted);
         let want_suffixes = if still_crafted { count } else { 0 };
         assert_eq!(
@@ -664,12 +671,12 @@ fn finish_picks_the_saved_base_else_the_best_fitting_candidate() {
     let catalog = BaseCatalog::new(&bases);
     let candidates = catalog.named("Hat").unwrap();
     let chosen = |implicit: &str, edit: fn(&mut Reader<'_, '_>)| {
-        let mut r = Reader::new(&catalog, &[]);
+        let mut r = reader(&catalog);
         (r.base, r.candidates) = (candidates.first().copied(), Some(candidates));
         r.base_name = Some("Hat".to_owned());
         r.lines_read = vec![line(Section::Implicit, implicit, LineSelection::default())];
         edit(&mut r);
-        r.finish().unwrap().base
+        finished(r).unwrap().base
     };
     let life = "{tags:life}+15 to Life";
     assert_eq!(&*chosen(life, |_| {}), "q");
@@ -698,7 +705,7 @@ fn finish_picks_the_saved_base_else_the_best_fitting_candidate() {
 fn read_mod_line_searches_an_unchanged_name_for_a_base_once() {
     let bases = [base("a", "Iron Hat", "")];
     let catalog = BaseCatalog::new(&bases);
-    let mut r = Reader::new(&catalog, &[]);
+    let mut r = reader(&catalog);
     (r.rarity, r.name) = (Rarity::Magic, "Sturdy Cap".to_owned());
     let mut budget = RequestBudget::new(BudgetLimits::default().with(Counter::Iterations, 10));
     for text in ["+1 to Life", "+2 to Life"] {
