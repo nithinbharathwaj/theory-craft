@@ -8,7 +8,11 @@ use tc_core::canon::CanonKey;
 use tc_core::model::Modifier;
 use tc_core::{ModSource, ParseResult, RequestBudget};
 
-use crate::error::RecordProblem;
+use tc_core::canon::{CanonValue, TypedPath};
+
+use crate::error::{Error, RecordProblem};
+use crate::game_data::in_record;
+use crate::manifest::FileName;
 use crate::read::{At, Problem};
 
 /// PoB's own answer for every mod line in the oracle parse table, looked up by exact line.
@@ -38,7 +42,37 @@ use crate::read::{At, Problem};
 #[derive(Clone, Debug, Default)]
 pub struct OracleModSource {
     /// Ascending by line, without repeats.
-    entries: Box<[(Box<str>, ParseResult)]>,
+    entries: Box<[(Box<str>, ParseResult, OracleOrigin)]>,
+}
+
+/// Where the L1 corpus took an oracle line from: the first of the line's origins in the order
+/// tree, fixture, forms, bindings.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[non_exhaustive]
+pub enum OracleOrigin {
+    /// A stat line of the tree's nodes, or a join of such lines PoB tries.
+    Tree,
+    /// A custom-mod line of an active L4 fixture.
+    Fixture,
+    /// A hand-picked line of the L1 corpus's `forms` group.
+    Forms,
+    /// A line the L1 corpus holds for a bound parser function.
+    Bindings,
+    /// A line PoB's `Item` class handed `parseMod` while the L3 corpus built its items.
+    Item,
+}
+
+impl OracleOrigin {
+    /// The origin named `name` in the oracle parse file.
+    fn from_name(name: &str) -> Option<Self> {
+        match name {
+            "tree" => Some(Self::Tree),
+            "fixture" => Some(Self::Fixture),
+            "forms" => Some(Self::Forms),
+            "bindings" => Some(Self::Bindings),
+            _ => None,
+        }
+    }
 }
 
 /// The diagnostic for a mod line the oracle parse table holds no answer for.
@@ -50,19 +84,76 @@ pub struct UnsupportedLine;
 
 impl OracleModSource {
     /// The table built from entries that ascend strictly by line.
-    pub(crate) fn from_sorted(entries: Vec<(Box<str>, ParseResult)>) -> Self {
-        debug_assert!(entries.is_sorted_by(|(a, _), (b, _)| a < b));
+    pub(crate) fn from_sorted(entries: Vec<(Box<str>, ParseResult, OracleOrigin)>) -> Self {
+        debug_assert!(entries.is_sorted_by(|(a, ..), (b, ..)| a < b));
         Self {
             entries: entries.into_boxed_slice(),
         }
     }
 
-    /// Reads one record of the oracle parse file: the `line`, and PoB's `mods` and `extra` for it,
-    /// each absent when PoB returned nil.
-    pub(crate) fn read_entry(at: &At<'_>) -> Result<(Box<str>, ParseResult), Problem> {
+    /// The table of the oracle parse file's `records`: `{line, mods, extra, origin}` each, the lines
+    /// ascending by bytes without repeats, as the data's `oracle/parse` holds them.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Record`] for a record that is not an answer, or whose line does not ascend.
+    pub fn from_records(records: &[CanonValue]) -> Result<Self, Error> {
+        Self::from_records_read(records, Self::read_entry)
+    }
+
+    /// The table of the L3 corpus's `parse.jsonl` `records`: `{line, mods, extra}` each, the lines
+    /// ascending by bytes without repeats, every line of origin [`OracleOrigin::Item`].
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Record`] for a record that is not an answer, or whose line does not ascend.
+    pub fn from_item_records(records: &[CanonValue]) -> Result<Self, Error> {
+        Self::from_records_read(records, |at| {
+            let (line, answer) = Self::read_answer(at, &[])?;
+            Ok((line, answer, OracleOrigin::Item))
+        })
+    }
+
+    /// The table of `records`, each read by `read`, whose lines must ascend by bytes.
+    fn from_records_read(
+        records: &[CanonValue],
+        read: impl Fn(&At<'_>) -> Result<(Box<str>, ParseResult, OracleOrigin), Problem>,
+    ) -> Result<Self, Error> {
+        let mut entries: Vec<(Box<str>, _, _)> = Vec::with_capacity(records.len());
+        for (record, value) in (1..).zip(records) {
+            let in_oracle = in_record(FileName::OracleParse, record);
+            let entry = read(&At::root(value)).map_err(in_oracle)?;
+            if entries.last().is_some_and(|(last, ..)| *last >= entry.0) {
+                return Err(in_record(FileName::OracleParse, record)(Problem {
+                    path: TypedPath::default(),
+                    problem: RecordProblem::LineOrder,
+                }));
+            }
+            entries.push(entry);
+        }
+        Ok(Self::from_sorted(entries))
+    }
+
+    /// Reads one record of the oracle parse file: the `line`, PoB's `mods` and `extra` for it,
+    /// each absent when PoB returned nil, and the line's `origin`.
+    pub(crate) fn read_entry(
+        at: &At<'_>,
+    ) -> Result<(Box<str>, ParseResult, OracleOrigin), Problem> {
+        let (line, answer) = Self::read_answer(at, &["origin"])?;
+        let at_origin = at.field("origin")?;
+        let Some(origin) = OracleOrigin::from_name(&at_origin.text()?) else {
+            return at_origin.fail(RecordProblem::UnknownOrigin);
+        };
+        Ok((line, answer, origin))
+    }
+
+    /// Reads the `line`, `mods` and `extra` of a record that holds no other field than those and
+    /// `more`.
+    fn read_answer(at: &At<'_>, more: &[&str]) -> Result<(Box<str>, ParseResult), Problem> {
         for (key, field) in at.entries()? {
-            if !matches!(key, CanonKey::Str(name) if ["extra", "line", "mods"].contains(&name.as_str()))
-            {
+            let known =
+                |name: &str| ["extra", "line", "mods"].contains(&name) || more.contains(&name);
+            if !matches!(key, CanonKey::Str(name) if known(name)) {
                 return field.fail(RecordProblem::UnexpectedField);
             }
         }
@@ -87,12 +178,17 @@ impl OracleModSource {
     pub fn lookup(&self, line: &str) -> Result<&ParseResult, UnsupportedLine> {
         let index = self
             .entries
-            .binary_search_by(|(known, _)| (**known).cmp(line))
+            .binary_search_by(|(known, ..)| (**known).cmp(line))
             .map_err(|_| UnsupportedLine)?;
         self.entries
             .get(index)
-            .map(|(_, result)| result)
+            .map(|(_, result, _)| result)
             .ok_or(UnsupportedLine)
+    }
+
+    /// Every line of the table with its origin, ascending by line.
+    pub fn origins(&self) -> impl Iterator<Item = (&str, OracleOrigin)> {
+        (self.entries.iter()).map(|(line, _, origin)| (&**line, *origin))
     }
 
     /// How many lines the table answers.
@@ -149,7 +245,7 @@ mod tests {
 
     const LIFE: &str = r#"{"flags":0,"keywordFlags":0,"name":"Life","type":"BASE","value":10}"#;
 
-    fn entry(text: &str) -> Result<(Box<str>, ParseResult), Problem> {
+    fn entry(text: &str) -> Result<(Box<str>, ParseResult, OracleOrigin), Problem> {
         OracleModSource::read_entry(&At::root(&canon::decode(text.as_bytes()).unwrap()))
     }
 
@@ -164,11 +260,20 @@ mod tests {
 
     fn oracle() -> OracleModSource {
         OracleModSource::from_sorted(vec![
-            ("+10 to Life".into(), answer(Some(&[LIFE]), None)),
-            ("Gain Rage".into(), answer(None, Some("Gain Rage "))),
+            (
+                "+10 to Life".into(),
+                answer(Some(&[LIFE]), None),
+                OracleOrigin::Tree,
+            ),
+            (
+                "Gain Rage".into(),
+                answer(None, Some("Gain Rage ")),
+                OracleOrigin::Fixture,
+            ),
             (
                 "Life, and more".into(),
                 answer(Some(&[]), Some(", and more")),
+                OracleOrigin::Forms,
             ),
         ])
     }
@@ -177,21 +282,30 @@ mod tests {
     fn read_entry_keeps_pob_answer_for_parsed_partial_and_unmatched_lines() {
         let cases = [
             (
-                format!(r#"{{"line":"+10 to Life","mods":[{LIFE}]}}"#),
+                format!(r#"{{"line":"+10 to Life","mods":[{LIFE}],"origin":"tree"}}"#),
                 answer(Some(&[LIFE]), None),
+                OracleOrigin::Tree,
             ),
             (
-                r#"{"extra":", and more","line":"x","mods":{"$t":"empty"}}"#.to_owned(),
+                r#"{"extra":", and more","line":"x","mods":{"$t":"empty"},"origin":"fixture"}"#
+                    .to_owned(),
                 answer(Some(&[]), Some(", and more")),
+                OracleOrigin::Fixture,
             ),
             (
-                r#"{"extra":"x ","line":"x"}"#.to_owned(),
+                r#"{"extra":"x ","line":"x","origin":"forms"}"#.to_owned(),
                 answer(None, Some("x ")),
+                OracleOrigin::Forms,
             ),
-            (r#"{"line":"x"}"#.to_owned(), answer(None, None)),
+            (
+                r#"{"line":"x","origin":"bindings"}"#.to_owned(),
+                answer(None, None),
+                OracleOrigin::Bindings,
+            ),
         ];
-        for (text, want) in cases {
-            assert_eq!(entry(&text).unwrap().1, want, "{text}");
+        for (text, want, origin) in cases {
+            let (_, got, got_origin) = entry(&text).unwrap();
+            assert_eq!((got, got_origin), (want, origin), "{text}");
         }
     }
 
@@ -207,6 +321,15 @@ mod tests {
             ),
             (r#"["x"]"#, " wrong value type"),
             (r#"{"line":"x","mod":1}"#, "/mod unexpected field"),
+            (r#"{"line":"x"}"#, "/origin missing field"),
+            (
+                r#"{"line":"x","origin":"gem"}"#,
+                "/origin unknown oracle origin",
+            ),
+            (
+                r#"{"line":"x","origin":["tree"]}"#,
+                "/origin wrong value type",
+            ),
         ];
         for (text, want) in cases {
             let Problem { path, problem } = entry(text).unwrap_err();
@@ -215,6 +338,36 @@ mod tests {
                 assert!(matches!(problem, RecordProblem::Mod(_)), "{text}");
             }
         }
+    }
+
+    #[test]
+    fn from_item_records_reads_lines_without_origin_as_item_lines() {
+        let records = |texts: &[&str]| -> Vec<CanonValue> {
+            (texts.iter())
+                .map(|text| canon::decode(text.as_bytes()).unwrap())
+                .collect()
+        };
+        let life = format!(r#"{{"line":"+10 to Life","mods":[{LIFE}]}}"#);
+        let oracle =
+            OracleModSource::from_item_records(&records(&[&life, r#"{"line":"x"}"#])).unwrap();
+        assert_eq!(
+            oracle.lookup("+10 to Life"),
+            Ok(&answer(Some(&[LIFE]), None))
+        );
+        let origins: Vec<_> = oracle.origins().collect();
+        let want = [
+            ("+10 to Life", OracleOrigin::Item),
+            ("x", OracleOrigin::Item),
+        ];
+        assert_eq!(origins, want);
+        let with_origin = records(&[r#"{"line":"x","origin":"tree"}"#]);
+        let unordered = records(&[r#"{"line":"x"}"#, r#"{"line":"x"}"#]);
+        for bad in [with_origin, unordered] {
+            let err = OracleModSource::from_item_records(&bad).unwrap_err();
+            assert!(matches!(err, Error::Record { .. }), "{err:?}");
+        }
+        let strict = OracleModSource::from_records(&records(&[r#"{"line":"x"}"#]));
+        assert!(matches!(strict, Err(Error::Record { .. })));
     }
 
     #[test]
@@ -233,6 +386,13 @@ mod tests {
             Ok(&answer(Some(&[]), Some(", and more")))
         );
         assert_eq!(oracle.len(), 3);
+        let origins: Vec<_> = oracle.origins().collect();
+        let want = [
+            ("+10 to Life", OracleOrigin::Tree),
+            ("Gain Rage", OracleOrigin::Fixture),
+            ("Life, and more", OracleOrigin::Forms),
+        ];
+        assert_eq!(origins, want);
     }
 
     #[test]

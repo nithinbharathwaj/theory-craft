@@ -147,6 +147,7 @@ pub(crate) fn evaluate<'m>(
         }
     }
     match limits {
+        Some(_) if modifier.is_gapped() => Err(Error::GappedTags),
         Some(limits) => limits.apply(&modifier.tags, value).map(Some),
         None => Ok(Some(value)),
     }
@@ -221,6 +222,7 @@ fn step<'m>(
         TagKind::MonsterTag(tag) => gear::MonsterTag(tag).apply(scope, value),
         TagKind::SocketedIn(tag) => tag.apply(scope, value),
         TagKind::ItemCondition(tag) => tag.apply(scope, value),
+        TagKind::Global => Ok(Some(value)),
         TagKind::Unknown(raw) => match raw.reason {
             Fallback::UnrecognisedType | Fallback::Deferred => Ok(Some(value)),
             Fallback::UnexpectedShape { .. } => Err(Error::UnknownTag {

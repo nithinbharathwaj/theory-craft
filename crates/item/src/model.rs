@@ -1,7 +1,11 @@
-//! The parsed item: what an item's text says, before any mod line is parsed.
+//! The parsed item: what an item's text says, and its lines' mods.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
+
+use tc_core::model::Modifier;
+
+use crate::local::{ArmourData, WeaponData};
 
 /// An item's rarity.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -161,7 +165,7 @@ pub struct LineSelection {
     pub bases: Option<IdSet>,
 }
 
-/// One mod line of an item, its text not yet parsed into mods.
+/// One mod line of an item and its mods.
 #[derive(Clone, Debug, PartialEq)]
 pub struct ModLine {
     /// The list the line belongs to.
@@ -176,8 +180,26 @@ pub struct ModLine {
     pub tags: Vec<Box<str>>,
     /// The selections the line is limited to.
     pub selection: LineSelection,
+    /// `{corruptedRange:…}`: where the line's corruption moved its rolls, if it says.
+    pub corrupted_range: Option<f64>,
     /// Whether the item's selections include the line.
     pub active: bool,
+    /// The mods PoB parsed the line into at its highest rolls; none when it did not parse.
+    pub mods: Vec<Modifier>,
+    /// The part of the line the parse could not read, or the whole line when it did not parse.
+    pub extra: Option<Box<str>>,
+    /// What scales the line's values, such as a catalyst's quality: 1 when nothing does.
+    pub value_scalar: f64,
+    /// The stat order an advanced copy's explicit lines sort by: the first stat order of the
+    /// affix an affix header resolved the line to, if any.
+    pub order: Option<f64>,
+    /// PoB's `augmentType` of a rune line: the kind of augment that grants it, such as `Rune`
+    /// or `SoulCore`, when known.
+    pub augment: Option<Box<str>>,
+    /// PoB's effect modifier of a rune line: how much the item raises the effect of the line's
+    /// augments, such as 0.5 for 50% increased, when it does. Its mods count once more at this
+    /// scale, and it shows at 1 plus this.
+    pub rune_effect: Option<f64>,
 }
 
 /// How far an affix's rolls sit between their minimum (0) and maximum (1).
@@ -187,6 +209,35 @@ pub enum AffixRange {
     All(f64),
     /// One position per roll, in order.
     PerRoll(Vec<f64>),
+}
+
+/// A choice PoB makes in a way this crate cannot reproduce, and so may make differently.
+#[derive(Clone, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum ItemDiagnostic {
+    /// Several of the mods an affix header or a crafted affix names fit equally well. PoB takes
+    /// the first in its table's hash order; this crate takes the first by id.
+    AffixTie {
+        /// The affix name.
+        affix: Box<str>,
+        /// The ids of the tied mods, the one taken first.
+        ids: Vec<Box<str>>,
+    },
+    /// Several runes grant a rune line's values alike, and the line takes one of them. PoB
+    /// takes them in its table's hash order; this crate takes them by name.
+    RuneTie {
+        /// The rune line.
+        line: Box<str>,
+        /// The names of the tied runes, in the order taken.
+        runes: Vec<Box<str>>,
+    },
+    /// A socketed soul core has lines for several of the types the item's soul cores also count
+    /// as, and the order its lines are gathered in changes the rune lines. PoB gathers the types
+    /// in hash order; this crate in name order.
+    SoulCoreOrder {
+        /// The types, in the order taken.
+        types: Vec<Box<str>>,
+    },
 }
 
 /// A crafted affix: a `Prefix:` or `Suffix:` line naming an item mod.
@@ -219,6 +270,118 @@ pub struct Variants {
     pub selected_base: Option<u32>,
     /// The selected variant of each variant group, by group id.
     pub groups: BTreeMap<u32, u32>,
+}
+
+/// A catalyst, which raises the quality of the item's mods of one kind.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+#[non_exhaustive]
+pub enum Catalyst {
+    /// Flesh: life mods.
+    Flesh,
+    /// Neural: mana mods.
+    Neural,
+    /// Carapace: defence mods.
+    Carapace,
+    /// Uul-Netol's: physical mods.
+    UulNetol,
+    /// Xoph's: fire mods.
+    Xoph,
+    /// Tul's: cold mods.
+    Tul,
+    /// Esh's: lightning mods.
+    Esh,
+    /// Chayula's: chaos mods.
+    Chayula,
+    /// Reaver: attack mods.
+    Reaver,
+    /// Sibilant: caster mods.
+    Sibilant,
+    /// Skittering: speed mods.
+    Skittering,
+    /// Adaptive: attribute mods.
+    Adaptive,
+    /// Necrotic: minion mods.
+    Necrotic,
+}
+
+impl Catalyst {
+    /// The mod tags of the lines the catalyst raises.
+    #[must_use]
+    pub const fn tags(self) -> &'static [&'static str] {
+        match self {
+            Self::Flesh => &["life"],
+            Self::Neural => &["mana"],
+            Self::Carapace => &["defences", "armour", "evasion", "energyshield"],
+            Self::UulNetol => &["physical"],
+            Self::Xoph => &["fire"],
+            Self::Tul => &["cold"],
+            Self::Esh => &["lightning"],
+            Self::Chayula => &["chaos"],
+            Self::Reaver => &["attack"],
+            Self::Sibilant => &["caster"],
+            Self::Skittering => &["speed"],
+            Self::Adaptive => &["attribute"],
+            Self::Necrotic => &["minion"],
+        }
+    }
+
+    /// Every catalyst, in PoB's order.
+    pub const ALL: [Self; 13] = [
+        Self::Flesh,
+        Self::Neural,
+        Self::Carapace,
+        Self::UulNetol,
+        Self::Xoph,
+        Self::Tul,
+        Self::Esh,
+        Self::Chayula,
+        Self::Reaver,
+        Self::Sibilant,
+        Self::Skittering,
+        Self::Adaptive,
+        Self::Necrotic,
+    ];
+
+    /// The catalyst's name, as a `Catalyst:` line gives it, such as `Uul-Netol's`.
+    #[must_use]
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::Flesh => "Flesh",
+            Self::Neural => "Neural",
+            Self::Carapace => "Carapace",
+            Self::UulNetol => "Uul-Netol's",
+            Self::Xoph => "Xoph's",
+            Self::Tul => "Tul's",
+            Self::Esh => "Esh's",
+            Self::Chayula => "Chayula's",
+            Self::Reaver => "Reaver",
+            Self::Sibilant => "Sibilant",
+            Self::Skittering => "Skittering",
+            Self::Adaptive => "Adaptive",
+            Self::Necrotic => "Necrotic",
+        }
+    }
+
+    /// The kind of mod it raises, as a `Quality (<kind> Modifiers):` line gives it, such as
+    /// `Life`.
+    #[must_use]
+    pub const fn kind(self) -> &'static str {
+        match self {
+            Self::Flesh => "Life",
+            Self::Neural => "Mana",
+            Self::Carapace => "Defence",
+            Self::UulNetol => "Physical",
+            Self::Xoph => "Fire",
+            Self::Tul => "Cold",
+            Self::Esh => "Lightning",
+            Self::Chayula => "Chaos",
+            Self::Reaver => "Attack",
+            Self::Sibilant => "Caster",
+            Self::Skittering => "Speed",
+            Self::Adaptive => "Attribute",
+            Self::Necrotic => "Minion",
+        }
+    }
 }
 
 /// Item-wide markers.
@@ -286,9 +449,21 @@ pub struct Item {
     pub jewel_radius_label: Option<Box<str>>,
     /// `Requires Class`.
     pub class_restriction: Option<Box<str>>,
+    /// The catalyst applied, from `Catalyst:` or `Quality (<kind> Modifiers):`.
+    pub catalyst: Option<Catalyst>,
+    /// The catalyst's quality, from `CatalystQuality:` or `Quality (<kind> Modifiers):`.
+    pub catalyst_quality: Option<f64>,
     /// The mod lines, by section in the order enchant, rune, class requirement, implicit,
     /// explicit, each in text order.
     pub lines: Vec<ModLine>,
+    /// The lines, at their rolls, that the mod source had no answer for.
+    pub unanswered: Vec<Box<str>>,
+    /// The weapon's stats in its first slot, for a weapon base.
+    pub weapon: Option<WeaponData>,
+    /// The armour's defences, for an armour base that is no weapon.
+    pub armour: Option<ArmourData>,
+    /// The choices PoB may have made differently, in text order.
+    pub diagnostics: Vec<ItemDiagnostic>,
 }
 
 #[cfg(test)]

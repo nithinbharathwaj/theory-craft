@@ -13,6 +13,7 @@ use crate::manifest::{FileName, Manifest};
 use crate::node::{Node, NodeId};
 use crate::oracle::OracleModSource;
 use crate::read::{At, Problem};
+use crate::scalability::ModScalability;
 use crate::skill::{EmbeddedFunction, Gem, Skill};
 use crate::stat_map::StatMap;
 use crate::weapon::{UnarmedWeapon, WeaponType};
@@ -24,6 +25,7 @@ pub struct GameData {
     constants: CanonValue,
     enums: CanonValue,
     high_precision_mods: CanonValue,
+    mod_scalability: ModScalability,
     tree: CanonValue,
     classes: Box<[Class]>,
     weapon_types: Box<[WeaponType]>,
@@ -66,6 +68,7 @@ impl GameData {
         let single = |name| single_record(&manifest, name, &file);
         let (constants, enums) = (single(FileName::Constants)?, single(FileName::Enums)?);
         let high_precision_mods = single(FileName::HighPrecisionMods)?;
+        let mod_scalability = read_scalability(&high_precision_mods)?;
         let tree = single(FileName::Tree)?;
         let version = At::root(&tree)
             .field("treeVersion")
@@ -84,7 +87,8 @@ impl GameData {
             .map_err(in_record(FileName::ConfigDefaults, 1))?;
         let layout = Layout::read(&At::root(&tree)).map_err(in_record(FileName::Tree, 1))?;
         let (nodes, geometry) = read_nodes(&records(&manifest, FileName::Nodes, &file)?, &layout)?;
-        let oracle = read_oracle(&records(&manifest, FileName::OracleParse, &file)?)?;
+        let oracle =
+            OracleModSource::from_records(&records(&manifest, FileName::OracleParse, &file)?)?;
         let item_bases: Box<[ItemBase]> = identities(&manifest, FileName::Bases, &file)?;
         let uniques: Box<[UniqueItem]> = identities(&manifest, FileName::Uniques, &file)?;
         let rares: Box<[RareTemplate]> = identities(&manifest, FileName::Rares, &file)?;
@@ -124,6 +128,7 @@ impl GameData {
             constants,
             enums,
             high_precision_mods,
+            mod_scalability,
             tree,
             classes,
             weapon_types,
@@ -162,10 +167,16 @@ impl GameData {
         &self.enums
     }
 
-    /// PoB's `highPrecisionMods` and `defaultHighPrecision`, as dumped.
+    /// PoB's `highPrecisionMods`, `defaultHighPrecision` and `modScalability`, as dumped.
     #[must_use]
     pub fn high_precision_mods(&self) -> &CanonValue {
         &self.high_precision_mods
+    }
+
+    /// PoB's `modScalability`: the value rules of item mod lines.
+    #[must_use]
+    pub fn mod_scalability(&self) -> &ModScalability {
+        &self.mod_scalability
     }
 
     /// The passive tree's bounds, constants, groups and jewel slots, as dumped.
@@ -427,21 +438,12 @@ pub(crate) fn single_record<'a>(
     Ok(record)
 }
 
-/// Reads the oracle parse records, whose lines must ascend by bytes.
-fn read_oracle(records: &[CanonValue]) -> Result<OracleModSource, Error> {
-    let mut entries: Vec<(Box<str>, _)> = Vec::with_capacity(records.len());
-    for (record, value) in (1..).zip(records) {
-        let in_oracle = in_record(FileName::OracleParse, record);
-        let entry = OracleModSource::read_entry(&At::root(value)).map_err(in_oracle)?;
-        if entries.last().is_some_and(|(last, _)| *last >= entry.0) {
-            return Err(in_record(FileName::OracleParse, record)(Problem {
-                path: TypedPath::default(),
-                problem: RecordProblem::LineOrder,
-            }));
-        }
-        entries.push(entry);
-    }
-    Ok(OracleModSource::from_sorted(entries))
+/// Reads `modScalability` from the record of the high precision file.
+fn read_scalability(record: &CanonValue) -> Result<ModScalability, Error> {
+    let table = At::root(record)
+        .field("modScalability")
+        .map_err(in_record(FileName::HighPrecisionMods, 1))?;
+    ModScalability::from_canon(table.value())
 }
 
 /// Checks each `(counted, found, listed)` count, failing on the first that differs.
@@ -555,8 +557,8 @@ mod tests {
 {"id":2,"linkedId":[1],"modList":{"$t":"empty"},"sd":["+5 to Strength"],"tree":{"name":"Strength"},"type":"Normal"}"#;
     const TREE: &str = r#"{"constants":{"orbitAnglesByOrbit":[[0]],"orbitRadii":[0]},"groups":{"$t":"empty"},"scaleImage":1,"treeVersion":"0_5"}"#;
     const CONFIG: &str = r#"{"enemy":{"$t":"empty"},"enemyLevel":82,"inputs":{"$t":"empty"},"placeholders":{"$t":"empty"},"player":[{"flags":0,"keywordFlags":0,"name":"Life","type":"BASE","value":1}]}"#;
-    const ORACLE: &str = r#"{"line":"+5 to Strength","mods":[{"flags":0,"keywordFlags":0,"name":"Str","type":"BASE","value":5}]}
-{"extra":"Rage ","line":"Rage"}"#;
+    const ORACLE: &str = r#"{"line":"+5 to Strength","mods":[{"flags":0,"keywordFlags":0,"name":"Str","type":"BASE","value":5}],"origin":"tree"}
+{"extra":"Rage ","line":"Rage","origin":"forms"}"#;
     const ITEM_MODS: &str = r##"{"id":"Strength1","mod":{"#1":"+5 to Strength","type":"Suffix"},"set":"Item"}
 {"id":"Strength2","mod":{"#1":"+9 to Strength","type":"Suffix"},"set":"Item"}"##;
 
@@ -574,7 +576,10 @@ mod tests {
                 ),
                 (FileName::Enums, r#"{"ModFlag":{"Attack":1}}"#),
                 (FileName::Classes, CLASSES),
-                (FileName::HighPrecisionMods, r#"{"defaultHighPrecision":1}"#),
+                (
+                    FileName::HighPrecisionMods,
+                    r#"{"defaultHighPrecision":1,"modScalability":{"~2 Life":[{"isScalable":true}]}}"#,
+                ),
                 (FileName::Tree, TREE),
                 (FileName::ConfigDefaults, CONFIG),
                 (FileName::Nodes, NODES),
