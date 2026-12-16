@@ -10,6 +10,7 @@ matched = 170437
 fields = 171050
 
 [item_misses]
+"paste/armourData" = 3
 "paste/base" = 1
 "paste/baseList" = 1
 "paste/baseName" = 1
@@ -48,6 +49,7 @@ fields = 171050
 "paste/variantGroupSelections" = 1
 "paste/variantList" = 1
 "paste/versionList" = 1
+"paste/weaponData" = 1
 
 [records]
 fixture = 2

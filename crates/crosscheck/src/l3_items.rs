@@ -1,9 +1,9 @@
 //! Eval kind `l3-items` (docs/design/crosscheck.md §8.3): reads every L3 item's text with
 //! `tc-item` and compares the fields PoB parsed from it, field by field: the item's `parsed`
-//! fields and, for each mod line the item's selections include, its text, section, range,
-//! flags, tags, selection lists, mods and unparsed part. Mod lines are answered in oracle mode,
-//! from the parse table gen_l3 records beside the corpus; mods are compared without their
-//! source, which names the item.
+//! fields, its armour and weapon data and, for each mod line the item's selections include, its
+//! text, section, range, flags, tags, selection lists, mods and unparsed part. Mod lines are
+//! answered in oracle mode, from the parse table gen_l3 records beside the corpus; mods are
+//! compared without their source, which names the item.
 //!
 //! The corpus (`.cache/harness/gen_l3/items.jsonl`) is not committed:
 //! `cargo xtask harness run gen_l3 L4 L3/paste.jsonl` generates it. [`check`] holds the scores to
@@ -17,12 +17,12 @@ use std::path::Path;
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
 use tc_core::canon::CanonValue;
-use tc_core::model::Modifier;
+use tc_core::model::{ModValue, Modifier};
 use tc_core::{ModSource, RequestBudget, canon};
 use tc_data::{GameData, OracleModSource};
 use tc_item::{
-    AffixRange, BaseCatalog, HighPrecision, IdSet, Item, ItemData, Limits, ModLine, Section,
-    StatOrder,
+    AffixRange, ArmourData, BaseCatalog, DamageType, HighPrecision, IdSet, Item, ItemData, Limits,
+    ModLine, Section, StatOrder, WeaponData,
 };
 
 use crate::Error;
@@ -45,6 +45,10 @@ struct Record {
     raw: String,
     parsed: Option<Map<String, Value>>,
     lines: Vec<Map<String, Value>>,
+    #[serde(rename = "armourData", default)]
+    armour_data: Value,
+    #[serde(rename = "weaponData", default)]
+    weapon_data: Value,
 }
 
 /// How one source of records scored.
@@ -317,6 +321,24 @@ fn compare(record: &Record, ours: Option<&Item>, score: &mut Score) -> Option<St
         score.item_matched += usize::from(hit);
         tally(name.clone(), hit, score);
     }
+    let data = [
+        (
+            "armourData",
+            &record.armour_data,
+            ours.map(|i| i.armour.as_ref().map_or(Value::Null, armour_json)),
+        ),
+        (
+            "weaponData",
+            &record.weapon_data,
+            ours.map(|i| i.weapon.as_ref().map_or(Value::Null, weapon_json)),
+        ),
+    ];
+    for (name, want, got) in data {
+        let hit = got.is_some_and(|got| same(&got, want));
+        score.item_fields += 1;
+        score.item_matched += usize::from(hit);
+        tally(name.to_owned(), hit, score);
+    }
     let lines: Vec<Map<String, Value>> = ours
         .map(|item| {
             item.lines
@@ -434,6 +456,79 @@ fn mod_json(modifier: &Modifier) -> Value {
         serde_json::from_str(&canon::encode(&CanonValue::from(modifier))).unwrap_or(Value::Null);
     strip_sources(&mut value);
     value
+}
+
+/// A data value a mod sets, as JSON: numbers, booleans and strings.
+fn value_json(value: &ModValue) -> Value {
+    match value {
+        ModValue::Number(n) => json!(n),
+        ModValue::Bool(b) => json!(b),
+        ModValue::Str(s) => json!(&**s),
+        _ => Value::Null,
+    }
+}
+
+/// Our weapon data in the shape of PoB's `weaponData[1]`.
+fn weapon_json(w: &WeaponData) -> Value {
+    let mut map = Map::new();
+    let mut put = |key: &str, value: Value| {
+        map.insert(key.to_owned(), value);
+    };
+    put("type", json!(&*w.kind));
+    put("name", json!(&*w.name));
+    put("AttackSpeedInc", json!(w.attack_speed_inc));
+    put("AttackRate", json!(w.attack_rate));
+    put("rangeBonus", json!(w.range_bonus));
+    put("range", json!(w.range));
+    put("CritChance", json!(w.crit_chance));
+    put("TotalDPS", json!(w.total_dps));
+    if let Some((inc, time)) = w.reload {
+        put("ReloadSpeedInc", json!(inc));
+        put("ReloadTime", json!(time));
+    }
+    for (kind, hit) in DamageType::ALL.iter().zip(&w.damage) {
+        if let Some(hit) = hit {
+            let name = kind.name();
+            put(&format!("{name}Min"), json!(hit.min));
+            put(&format!("{name}Max"), json!(hit.max));
+            put(&format!("{name}DPS"), json!(hit.dps));
+        }
+    }
+    if let Some(dps) = w.elemental_dps {
+        put("ElementalDPS", json!(dps));
+    }
+    for (key, value) in &w.extra {
+        put(key, value_json(value));
+    }
+    Value::Object(map)
+}
+
+/// Our armour data in the shape of PoB's `armourData`.
+fn armour_json(a: &ArmourData) -> Value {
+    let mut map = Map::new();
+    let fields = [
+        ("Armour", a.armour),
+        ("ArmourBase", a.armour_base),
+        ("Evasion", a.evasion),
+        ("EvasionBase", a.evasion_base),
+        ("EvasionPerLevel", a.evasion_per_level),
+        ("EnergyShield", a.energy_shield),
+        ("EnergyShieldBase", a.energy_shield_base),
+        ("EnergyShieldPerLevel", a.energy_shield_per_level),
+        ("Ward", a.ward),
+        ("WardBase", a.ward_base),
+        ("WardPerLevel", a.ward_per_level),
+    ];
+    for (key, value) in fields {
+        map.insert(key.to_owned(), json!(value));
+    }
+    if let Some(block) = a.block_chance {
+        map.insert("BlockChance".to_owned(), json!(block));
+    }
+    for (key, value) in &a.extra {
+        map.insert(key.to_string(), value_json(value));
+    }
+    Value::Object(map)
 }
 
 /// One of our mod lines in the shape of a record's line.
@@ -570,17 +665,17 @@ mod tests {
         let rare = &scores["rare"];
         assert_eq!(
             (rare.records, rare.exact, rare.fields, rare.matched),
-            (1, 1, 14, 14)
+            (1, 1, 16, 16)
         );
-        assert_eq!((rare.item_fields, rare.item_matched), (3, 3));
+        assert_eq!((rare.item_fields, rare.item_matched), (5, 5));
         let unique = &scores["unique"];
-        assert_eq!((unique.records, unique.exact, unique.matched), (1, 0, 13));
+        assert_eq!((unique.records, unique.exact, unique.matched), (1, 0, 15));
         assert_eq!(
             unique.misses,
             BTreeMap::from([("lines/line".to_owned(), 1)])
         );
         assert_eq!(unique.examples, ["unique:B (lines/line)"]);
-        assert!((ratio(&scores) - 27.0 / 28.0).abs() < 1e-12);
+        assert!((ratio(&scores) - 31.0 / 32.0).abs() < 1e-12);
     }
 
     #[test]
@@ -588,7 +683,7 @@ mod tests {
         let bases = bases();
         let unknown = record("rare:C", "C", "+5 to Strength").replace("Fine Belt\\n", "");
         let scores = score_with(&unknown, &bases).unwrap();
-        assert_eq!((scores["rare"].fields, scores["rare"].matched), (14, 0));
+        assert_eq!((scores["rare"].fields, scores["rare"].matched), (16, 0));
         assert!(matches!(
             score_with("{", &bases),
             Err(Error::Invalid { .. })
@@ -809,6 +904,84 @@ mod tests {
         );
         assert!(
             report(&Scores::new()).ends_with("line fields 100.00% (0 of 0), all fields 100.00%\n")
+        );
+    }
+
+    #[test]
+    fn mods_drop_where_they_were_read_and_data_values_keep_their_type() {
+        let mut value =
+            json!({"a": [{"source": "x", "b": 1}], "f": {"$fn": "g", "key": "k", "v": 2}});
+        strip_sources(&mut value);
+        assert_eq!(value, json!({"a": [{"b": 1}], "f": {"$fn": "g", "v": 2}}));
+        let values = [
+            ModValue::Number(2.0),
+            ModValue::Bool(true),
+            ModValue::Str("s".into()),
+        ];
+        let got: Vec<Value> = values.iter().map(value_json).collect();
+        assert_eq!(got, [json!(2.0), json!(true), json!("s")]);
+        let table = ModValue::Table(tc_core::model::LuaTable::new());
+        assert_eq!(value_json(&table), Value::Null);
+    }
+
+    fn local_data(base: &str) -> Item {
+        let bases: Vec<ItemBase> = serde_json::from_str(&format!("[{base}]")).unwrap();
+        let scalability = ModScalability::default();
+        let data = ItemData {
+            bases: BaseCatalog::new(&bases),
+            scalability: &scalability,
+            precision: HighPrecision::default(),
+            stat_order: StatOrder::default(),
+        };
+        let budget = &mut RequestBudget::default();
+        tc_item::parse(
+            "Rarity: NORMAL\nX",
+            &data,
+            &Empty,
+            &Limits::default(),
+            budget,
+        )
+        .unwrap()
+    }
+
+    #[test]
+    fn weapon_and_armour_data_take_pobs_key_names() {
+        let bow = local_data(
+            r#"{"id":"B","name":"X","req":{},"type":"Crossbow","weapon":{"AttackRateBase":1.5,"CritChanceBase":5,"Range":120,"ReloadTimeBase":0.7,"PhysicalMin":6,"PhysicalMax":10}}"#,
+        );
+        let mut weapon = bow.weapon.unwrap();
+        let hit = weapon.damage.first().copied().flatten();
+        weapon.damage = [None, hit, None, None, None];
+        (weapon.elemental_dps, weapon.extra) =
+            (Some(2.25), [("Foo".into(), ModValue::Bool(true))].into());
+        let json = weapon_json(&weapon);
+        let kind = DamageType::ALL.get(1).unwrap().name();
+        assert_eq!(json[&format!("{kind}Max")], json!(10.0));
+        assert!(
+            json.get(format!("{}Min", DamageType::ALL.first().unwrap().name()))
+                .is_none()
+        );
+        assert_eq!(
+            (&json["ReloadTime"], &json["ReloadSpeedInc"]),
+            (&json!(0.7), &json!(0.0))
+        );
+        assert_eq!(
+            (&json["ElementalDPS"], &json["Foo"]),
+            (&json!(2.25), &json!(true))
+        );
+        let hat = local_data(
+            r#"{"id":"H","name":"X","req":{},"type":"Shield","armour":{"Armour":10,"BlockChance":25}}"#,
+        );
+        let mut armour = hat.armour.unwrap();
+        (armour.ward, armour.extra) = (4.0, [("Spirit".into(), ModValue::Str("x".into()))].into());
+        let json = armour_json(&armour);
+        assert_eq!(
+            (&json["ArmourBase"], &json["Armour"], &json["Ward"]),
+            (&json!(10.0), &json!(10.0), &json!(4.0))
+        );
+        assert_eq!(
+            (&json["BlockChance"], &json["Spirit"]),
+            (&json!(25.0), &json!("x"))
         );
     }
 }

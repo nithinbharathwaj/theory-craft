@@ -12,6 +12,7 @@
 #![deny(clippy::indexing_slicing)]
 
 mod catalog;
+mod local;
 mod model;
 mod modline;
 mod order;
@@ -24,6 +25,7 @@ use tc_core::{ModSource, RequestBudget};
 use tc_data::ModScalability;
 
 pub use catalog::BaseCatalog;
+pub use local::{ArmourData, DamageType, WeaponDamage, WeaponData};
 pub use model::{
     Affix, AffixRange, Catalyst, IdSet, Item, ItemState, LineFlag, LineSelection, ModLine, Rarity,
     Section, Variants,

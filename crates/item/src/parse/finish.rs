@@ -12,6 +12,7 @@ use super::Reader;
 use super::grammar::without_braces;
 use crate::ItemError;
 use crate::catalog::without_parenthesis;
+use crate::local::local_data;
 use crate::model::{Affix, Item, LineFlag, Rarity, Section};
 use crate::order::sort_explicit;
 
@@ -103,6 +104,7 @@ impl<'c> Reader<'_, 'c> {
         }
         self.apply_magnitudes(&mut lines, crafted, budget)?;
         self.parse_at_ranges(&mut lines, budget)?;
+        let (weapon, armour) = local_data(base, &name, quality.unwrap_or(0.0), &lines);
         Ok(Item {
             rarity: self.rarity,
             name: name.into(),
@@ -128,6 +130,8 @@ impl<'c> Reader<'_, 'c> {
             catalyst_quality: self.catalyst_quality,
             lines,
             unanswered: self.unanswered,
+            weapon,
+            armour,
         })
     }
 

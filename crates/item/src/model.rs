@@ -5,6 +5,8 @@ use std::fmt;
 
 use tc_core::model::Modifier;
 
+use crate::local::{ArmourData, WeaponData};
+
 /// An item's rarity.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Rarity {
@@ -417,6 +419,10 @@ pub struct Item {
     pub lines: Vec<ModLine>,
     /// The lines, at their rolls, that the mod source had no answer for.
     pub unanswered: Vec<Box<str>>,
+    /// The weapon's stats in its first slot, for a weapon base.
+    pub weapon: Option<WeaponData>,
+    /// The armour's defences, for an armour base that is no weapon.
+    pub armour: Option<ArmourData>,
 }
 
 #[cfg(test)]
