@@ -58,6 +58,8 @@ pub enum OracleOrigin {
     Forms,
     /// A line the L1 corpus holds for a bound parser function.
     Bindings,
+    /// A line PoB's `Item` class handed `parseMod` while the L3 corpus built its items.
+    Item,
 }
 
 impl OracleOrigin {
@@ -90,17 +92,37 @@ impl OracleModSource {
     }
 
     /// The table of the oracle parse file's `records`: `{line, mods, extra, origin}` each, the lines
-    /// ascending by bytes without repeats, as the data's `oracle/parse` and the L3 corpus's
-    /// `parse.jsonl` hold them.
+    /// ascending by bytes without repeats, as the data's `oracle/parse` holds them.
     ///
     /// # Errors
     ///
     /// [`Error::Record`] for a record that is not an answer, or whose line does not ascend.
     pub fn from_records(records: &[CanonValue]) -> Result<Self, Error> {
+        Self::from_records_read(records, Self::read_entry)
+    }
+
+    /// The table of the L3 corpus's `parse.jsonl` `records`: `{line, mods, extra}` each, the lines
+    /// ascending by bytes without repeats, every line of origin [`OracleOrigin::Item`].
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Record`] for a record that is not an answer, or whose line does not ascend.
+    pub fn from_item_records(records: &[CanonValue]) -> Result<Self, Error> {
+        Self::from_records_read(records, |at| {
+            let (line, answer) = Self::read_answer(at, &[])?;
+            Ok((line, answer, OracleOrigin::Item))
+        })
+    }
+
+    /// The table of `records`, each read by `read`, whose lines must ascend by bytes.
+    fn from_records_read(
+        records: &[CanonValue],
+        read: impl Fn(&At<'_>) -> Result<(Box<str>, ParseResult, OracleOrigin), Problem>,
+    ) -> Result<Self, Error> {
         let mut entries: Vec<(Box<str>, _, _)> = Vec::with_capacity(records.len());
         for (record, value) in (1..).zip(records) {
             let in_oracle = in_record(FileName::OracleParse, record);
-            let entry = Self::read_entry(&At::root(value)).map_err(in_oracle)?;
+            let entry = read(&At::root(value)).map_err(in_oracle)?;
             if entries.last().is_some_and(|(last, ..)| *last >= entry.0) {
                 return Err(in_record(FileName::OracleParse, record)(Problem {
                     path: TypedPath::default(),
@@ -117,9 +139,21 @@ impl OracleModSource {
     pub(crate) fn read_entry(
         at: &At<'_>,
     ) -> Result<(Box<str>, ParseResult, OracleOrigin), Problem> {
-        const FIELDS: [&str; 4] = ["extra", "line", "mods", "origin"];
+        let (line, answer) = Self::read_answer(at, &["origin"])?;
+        let at_origin = at.field("origin")?;
+        let Some(origin) = OracleOrigin::from_name(&at_origin.text()?) else {
+            return at_origin.fail(RecordProblem::UnknownOrigin);
+        };
+        Ok((line, answer, origin))
+    }
+
+    /// Reads the `line`, `mods` and `extra` of a record that holds no other field than those and
+    /// `more`.
+    fn read_answer(at: &At<'_>, more: &[&str]) -> Result<(Box<str>, ParseResult), Problem> {
         for (key, field) in at.entries()? {
-            if !matches!(key, CanonKey::Str(name) if FIELDS.contains(&name.as_str())) {
+            let known =
+                |name: &str| ["extra", "line", "mods"].contains(&name) || more.contains(&name);
+            if !matches!(key, CanonKey::Str(name) if known(name)) {
                 return field.fail(RecordProblem::UnexpectedField);
             }
         }
@@ -133,11 +167,7 @@ impl OracleModSource {
             .opt_field("extra")?
             .map(|extra| extra.text())
             .transpose()?;
-        let at_origin = at.field("origin")?;
-        let Some(origin) = OracleOrigin::from_name(&at_origin.text()?) else {
-            return at_origin.fail(RecordProblem::UnknownOrigin);
-        };
-        Ok((line, ParseResult { mods, extra }, origin))
+        Ok((line, ParseResult { mods, extra }))
     }
 
     /// PoB's answer for exactly `line`.
@@ -308,6 +338,36 @@ mod tests {
                 assert!(matches!(problem, RecordProblem::Mod(_)), "{text}");
             }
         }
+    }
+
+    #[test]
+    fn from_item_records_reads_lines_without_origin_as_item_lines() {
+        let records = |texts: &[&str]| -> Vec<CanonValue> {
+            (texts.iter())
+                .map(|text| canon::decode(text.as_bytes()).unwrap())
+                .collect()
+        };
+        let life = format!(r#"{{"line":"+10 to Life","mods":[{LIFE}]}}"#);
+        let oracle =
+            OracleModSource::from_item_records(&records(&[&life, r#"{"line":"x"}"#])).unwrap();
+        assert_eq!(
+            oracle.lookup("+10 to Life"),
+            Ok(&answer(Some(&[LIFE]), None))
+        );
+        let origins: Vec<_> = oracle.origins().collect();
+        let want = [
+            ("+10 to Life", OracleOrigin::Item),
+            ("x", OracleOrigin::Item),
+        ];
+        assert_eq!(origins, want);
+        let with_origin = records(&[r#"{"line":"x","origin":"tree"}"#]);
+        let unordered = records(&[r#"{"line":"x"}"#, r#"{"line":"x"}"#]);
+        for bad in [with_origin, unordered] {
+            let err = OracleModSource::from_item_records(&bad).unwrap_err();
+            assert!(matches!(err, Error::Record { .. }), "{err:?}");
+        }
+        let strict = OracleModSource::from_records(&records(&[r#"{"line":"x"}"#]));
+        assert!(matches!(strict, Err(Error::Record { .. })));
     }
 
     #[test]
