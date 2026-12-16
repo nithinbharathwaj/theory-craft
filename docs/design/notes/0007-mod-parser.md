@@ -435,7 +435,7 @@ The **fingerprint** of a function is the first 16 hex digits of the sha256 over 
 encoding (crosscheck §3.1) of `{ key, source_digest, upvalues }` of every record it reaches
 through function upvalues, itself included, one per line in key order (`ParserTables::functions`
 holds the `parser:` and `local:` records). Sites and lines stay out, so moving code changes
-nothing, while an edit to a shared helper (`local:mod` reaches 158 bindings at the pin) or to a
+nothing, while an edit to a shared helper (`local:mod` reaches 159 bindings at the pin) or to a
 captured closure or value marks every binding that reaches it changed; a reached record that is
 missing does too. A **family fingerprint** hashes the same records with each `{name}` upvalue's
 value left out (its name stays): the key pattern with its `{name}` placeholders, the source
@@ -579,6 +579,7 @@ budget: no panic, bounded work.
 | 16k | `m2-12b-armour-sources` | 16j | `.source` on a mod; the two armour-mastery specials that carry one |
 | 16l | `m2-24b-lua-coercion` | 16k | `Arg::to_number`, the one `tonumber` coercion every field and value shares; no answer changes |
 | 16m | `m2-24c-binding-lines` | 16l, M2-04 | `bindings` L1 lines for the bound functions no oracle line reached, checked in PoB; the committed test that every bound function runs on an oracle line answered as PoB does |
+| 16n | `m2-14b-unholy-might` | 16m | the Unholy Might special through a local `WrapperEntry` (a wrapper table's extra entry) |
 | 17 | `m2-08c-combinators-domain` | 16 | `convert`, `gain_as`, `extra_skill` |
 | 18 | `m2-08d-report` | 15, 14 | `parser-handlers` report, per-group files, group slices in the runner |
 

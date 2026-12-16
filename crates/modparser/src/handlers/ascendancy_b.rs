@@ -1,13 +1,14 @@
 //! The "Three Dragons" to "Warrior - Smith of Kitava" sections of `specialModList`
 //! (design note 0007 §7.4, M2-14).
 
-// Behaviour reference: Modules/ModParser.lua specialModList (lines 3130, 3133, 3136, 3163, 3248,
-// 3250, 3261, 3268, 3318, 3320, 3364, 3380, 3383) @ 868135ae
+// Behaviour reference: Modules/ModParser.lua specialModList (lines 3130, 3133, 3136, 3163, 3241,
+// 3248, 3250, 3261, 3268, 3318, 3320, 3364, 3380, 3383) @ 868135ae
 
 use tc_core::ParseResult;
-use tc_core::model::{ModFlags, ModValue, TableKey};
+use tc_core::canon::IntKey;
+use tc_core::model::{LuaTable, ModFlags, ModValue, TableKey};
 
-use super::combinators::Field::{Arg, Combine, Concat, Num, Str, Strs, Upper};
+use super::combinators::Field::{Arg, Combine, Concat, Num, Str, Strs, ToNumber, Upper};
 use super::combinators::Source::Cap;
 use super::combinators::{
     Mods, flag, lit, num, skill_type, stat, stat_field, stat_upper, table, while_,
@@ -58,6 +59,22 @@ pub(super) const BINDINGS: &[Binding] = &[
         &Mods([stat("ReplaceShieldBlock")
             .override_(num())
             .tag(while_("UsingShield"))]),
+    ),
+    Binding::special(
+        "^(%d+)%% increased magnitude of unholy might buffs you grant per (%d+) maximum mana$",
+        "eded8fc05800ab4a",
+        &WrapperEntry {
+            mods: Mods([stat("Multiplier:UnholyMightMagnitude")
+                .base(num())
+                .tag(table(&[
+                    ("type", Str("PerStat")),
+                    ("stat", Str("Mana")),
+                    ("div", ToNumber(Cap(2))),
+                    ("actor", Str("parent")),
+                ]))
+                .inside("ExtraAura")]),
+            entry: blackened_heart,
+        },
     ),
     Binding::special(
         "^regenerate (%D+) equal to (%d+)%% of maximum (%D+) per second$",
@@ -116,10 +133,13 @@ pub(super) const BINDINGS: &[Binding] = &[
     Binding::special(
         "^allies in your presence gain added attack damage equal to (%d+)%% of your main hand weapon's damage$",
         "60416cb2055981f5",
-        &OnlyAllies(Mods([
-            flag("GainMainHandDmgFromParent").inside("ExtraAura"),
-            stat("Multiplier:MainHandDamageToAllies").base(num()),
-        ])),
+        &WrapperEntry {
+            mods: Mods([
+                flag("GainMainHandDmgFromParent").inside("ExtraAura"),
+                stat("Multiplier:MainHandDamageToAllies").base(num()),
+            ]),
+            entry: only_allies,
+        },
     ),
     Binding::special(
         "^body armour grants %+(%d+)%% of armour also applies to (%a+) damage$",
@@ -143,13 +163,17 @@ pub(super) const BINDINGS: &[Binding] = &[
     ),
 ];
 
-/// `mods` whose first is `mod(wrapper, "LIST", { onlyAllies = true, mod = … })`.
+/// `mods` whose first is `mod(wrapper, "LIST", { mod = …, <key> = <value> })`, the extra entry
+/// of its table from `entry`.
 #[derive(Debug)]
-struct OnlyAllies<const N: usize>(Mods<N>);
+struct WrapperEntry<const N: usize> {
+    mods: Mods<N>,
+    entry: fn() -> Result<(TableKey, ModValue), HandlerError>,
+}
 
-impl<const N: usize> SpecialHandler for OnlyAllies<N> {
+impl<const N: usize> SpecialHandler for WrapperEntry<N> {
     fn apply(&self, args: &Args<'_>, cx: &mut HandlerCx<'_>) -> Result<ParseResult, HandlerError> {
-        let mut result = self.0.apply(args, cx)?;
+        let mut result = self.mods.apply(args, cx)?;
         let Some(wrapper) = result.mods.as_mut().and_then(|mods| mods.first_mut()) else {
             return Err(HandlerError::Unrepresentable);
         };
@@ -157,12 +181,35 @@ impl<const N: usize> SpecialHandler for OnlyAllies<N> {
         let ModValue::Table(table) = &mut wrapper.value else {
             return Err(HandlerError::Unrepresentable);
         };
-        let only = TableKey::Str("onlyAllies".into());
-        (table.insert(only, ModValue::Bool(true))).map_err(|_| HandlerError::Unrepresentable)?;
+        let (key, value) = (self.entry)()?;
+        (table.insert(key, value)).map_err(|_| HandlerError::Unrepresentable)?;
         cx.budget
             .reserve_bytes(mod_bytes(wrapper).saturating_sub(before))?;
         Ok(result)
     }
+}
+
+/// `onlyAllies = true`.
+fn only_allies() -> Result<(TableKey, ModValue), HandlerError> {
+    Ok((TableKey::Str("onlyAllies".into()), ModValue::Bool(true)))
+}
+
+/// `[1] = { type = "GlobalEffect", effectName = "BlackenedHeart", effectType = "Aura",
+/// unscalable = true }`.
+fn blackened_heart() -> Result<(TableKey, ModValue), HandlerError> {
+    let mut effect = LuaTable::new();
+    let fields = [
+        ("type", ModValue::Str("GlobalEffect".into())),
+        ("effectName", ModValue::Str("BlackenedHeart".into())),
+        ("effectType", ModValue::Str("Aura".into())),
+        ("unscalable", ModValue::Bool(true)),
+    ];
+    for (name, value) in fields {
+        (effect.insert(TableKey::Str(name.into()), value))
+            .map_err(|_| HandlerError::Unrepresentable)?;
+    }
+    let first = IntKey::try_from(1).map_err(|_| HandlerError::Unrepresentable)?;
+    Ok((TableKey::Int(first), ModValue::Table(effect)))
 }
 
 #[cfg(test)]
@@ -174,11 +221,14 @@ mod tests {
     use crate::scan::Captured;
 
     #[test]
-    fn only_allies_marks_the_first_wrapper_and_charges_its_growth() {
-        static HANDLER: OnlyAllies<2> = OnlyAllies(Mods([
-            flag("GainMainHandDmgFromParent").inside("ExtraAura"),
-            stat("Multiplier:MainHandDamageToAllies").base(num()),
-        ]));
+    fn wrapper_entry_adds_to_the_first_wrapper_and_charges_its_growth() {
+        static HANDLER: WrapperEntry<2> = WrapperEntry {
+            mods: Mods([
+                flag("GainMainHandDmgFromParent").inside("ExtraAura"),
+                stat("Multiplier:MainHandDamageToAllies").base(num()),
+            ]),
+            entry: only_allies,
+        };
         let tables = ParserTables::default();
         let mut budget = RequestBudget::default();
         let mut cx = HandlerCx {
@@ -203,8 +253,11 @@ mod tests {
     }
 
     #[test]
-    fn only_allies_without_a_wrapper_is_unrepresentable() {
-        static HANDLER: OnlyAllies<1> = OnlyAllies(Mods([stat("Life").base(num())]));
+    fn wrapper_entry_without_a_wrapper_is_unrepresentable() {
+        static HANDLER: WrapperEntry<1> = WrapperEntry {
+            mods: Mods([stat("Life").base(num())]),
+            entry: only_allies,
+        };
         let tables = ParserTables::default();
         let mut cx = HandlerCx {
             budget: &mut RequestBudget::default(),
@@ -213,5 +266,22 @@ mod tests {
         let captures = [Captured::Text(b"30".as_slice().into())];
         let got = HANDLER.apply(&Args::special(&captures), &mut cx);
         assert!(matches!(got, Err(HandlerError::Unrepresentable)));
+    }
+
+    #[test]
+    fn blackened_heart_is_the_first_array_entry() {
+        let (key, value) = blackened_heart().unwrap();
+        assert_eq!(key, TableKey::Int(IntKey::try_from(1).unwrap()));
+        let ModValue::Table(effect) = value else {
+            panic!("the effect is a table");
+        };
+        let field = |name: &str| effect.get(&TableKey::Str(name.into())).cloned();
+        assert_eq!(field("type"), Some(ModValue::Str("GlobalEffect".into())));
+        assert_eq!(
+            field("effectName"),
+            Some(ModValue::Str("BlackenedHeart".into()))
+        );
+        assert_eq!(field("unscalable"), Some(ModValue::Bool(true)));
+        assert_eq!(effect.len(), 4);
     }
 }
