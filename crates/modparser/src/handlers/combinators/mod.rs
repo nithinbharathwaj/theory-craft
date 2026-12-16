@@ -8,7 +8,7 @@ mod payload;
 mod tags;
 
 use tc_core::ParseResult;
-use tc_core::canon::CanonValue;
+use tc_core::canon::{CanonKey, CanonValue};
 use tc_core::model::{
     KeywordFlags, LuaTable, ModFlags, ModKind, ModName, ModValue, Modifier, Source as ModSource,
     Tag,
@@ -127,9 +127,42 @@ impl Num {
                 .ok_or(HandlerError::Lua),
             (Some(CanonValue::Bool(value)), false) => Ok(ModValue::Bool(value)),
             (Some(CanonValue::Bool(_)) | None, true) => Err(HandlerError::Lua),
+            (
+                Some(table @ (CanonValue::Array(_) | CanonValue::Object(_) | CanonValue::Empty)),
+                false,
+            ) => table_value(table),
             _ => Err(HandlerError::Unrepresentable),
         }
     }
+}
+
+/// A table field's value as a mod value: a table of numbers, strings, booleans and tables.
+fn table_value(value: CanonValue) -> Result<ModValue, HandlerError> {
+    let table = match value {
+        CanonValue::Number(number) => return Ok(ModValue::Number(number)),
+        CanonValue::Bool(value) => return Ok(ModValue::Bool(value)),
+        CanonValue::Str(text) => return Ok(ModValue::Str(text.into())),
+        CanonValue::Function { .. } => return Err(HandlerError::Unrepresentable),
+        CanonValue::Empty => LuaTable::new(),
+        CanonValue::Array(items) => sequence(
+            (items.into_iter())
+                .map(table_value)
+                .collect::<Result<Vec<_>, _>>()?,
+        )?,
+        CanonValue::Object(entries) => {
+            let mut keys = Vec::with_capacity(entries.len());
+            let mut values = Vec::with_capacity(entries.len());
+            for (key, item) in entries {
+                let CanonKey::Str(key) = key else {
+                    return Err(HandlerError::Unrepresentable);
+                };
+                keys.push(key);
+                values.push(Some(table_value(item)?));
+            }
+            fields(keys.iter().map(String::as_str).zip(values))?
+        }
+    };
+    Ok(ModValue::Table(table))
 }
 
 /// A tag table of a mod.
@@ -166,7 +199,8 @@ pub(crate) const fn table(fields: TagTable) -> TagLit {
 }
 
 impl TagLit {
-    fn tag(self, args: &Args<'_>, tables: &ParserTables) -> Result<Tag, HandlerError> {
+    /// The tag for `args`; `tables` holds the globals its fields read.
+    pub(crate) fn tag(self, args: &Args<'_>, tables: &ParserTables) -> Result<Tag, HandlerError> {
         let kind = |kind: &str| ("type", CanonValue::Str(kind.into()));
         match self {
             Self::Condition(var) => {
@@ -243,6 +277,7 @@ impl StatName {
             keyword_flags: KeywordFlags::empty(),
             tags: &[],
             wrapper_tags: &[],
+            wrapper_fields: &[],
             source: None,
         }
     }
@@ -314,6 +349,8 @@ pub(crate) struct Stat {
     tags: &'static [TagLit],
     /// The tags of the wrapper.
     wrapper_tags: &'static [TagLit],
+    /// The wrapper table's fields beside `mod`.
+    wrapper_fields: TagTable,
     /// The source string PoB's `mod` takes before the flags.
     source: Option<&'static str>,
 }
@@ -370,6 +407,21 @@ impl Stat {
         }
     }
 
+    /// Wrapped as `mod(wrapper, "LIST", { mod = …, fields… }, tags…)`.
+    pub(crate) const fn inside_table(
+        self,
+        wrapper: &'static str,
+        fields: TagTable,
+        tags: &'static [TagLit],
+    ) -> Self {
+        Self {
+            inside: Some(wrapper),
+            wrapper_fields: fields,
+            wrapper_tags: tags,
+            ..self
+        }
+    }
+
     fn build(self, args: &Args<'_>, cx: &mut HandlerCx<'_>) -> Result<Modifier, HandlerError> {
         let tags = (self.tag.iter().chain(self.tags))
             .map(|tag| tag.tag(args, cx.tables))
@@ -401,7 +453,13 @@ impl Stat {
         let Some(wrapper) = self.inside else {
             return Ok(modifier);
         };
-        let mut table = LuaTable::new();
+        let entries = (self.wrapper_fields.iter())
+            .map(|&(key, field)| {
+                let value = field.value(args, cx.tables)?.map(table_value).transpose()?;
+                Ok((key, value))
+            })
+            .collect::<Result<Vec<_>, HandlerError>>()?;
+        let mut table = fields(entries)?;
         table.set_nested_mod(Some(modifier));
         Ok(Modifier {
             name: ModName::from_pob(wrapper),
@@ -441,6 +499,9 @@ mod tests {
     use tc_core::RequestBudget;
     use tc_core::budget::{BudgetLimits, Counter};
     use tc_data::ParserTables;
+
+    use tc_core::canon::IntKey;
+    use tc_core::model::TableKey;
 
     use super::*;
     use crate::handlers::GemData;
@@ -751,8 +812,13 @@ mod tests {
         ));
         assert!(matches!(value(nil.neg(), fire), Err(HandlerError::Lua)));
         let list = field(Field::Strs(&["a"]));
+        let ModValue::Table(items) = value(list, five).unwrap() else {
+            panic!("a list field is a table value");
+        };
+        let first = TableKey::Int(IntKey::try_from(1).unwrap());
+        assert_eq!(items.get(&first), Some(&ModValue::Str("a".into())));
         assert!(matches!(
-            value(list, five),
+            value(list.neg(), five),
             Err(HandlerError::Unrepresentable)
         ));
     }
@@ -813,6 +879,88 @@ mod tests {
         let inner = wrapped.nested_mod().unwrap();
         assert_eq!(inner.source, Some(ModSource::new("Mastery")));
         assert_eq!(mods[2].source, None);
+    }
+
+    /// PoB's answer, in the corpus's JSON form, as mods.
+    fn pob(json: &str) -> Vec<Modifier> {
+        let CanonValue::Array(mods) = tc_core::canon::decode(json.as_bytes()).unwrap() else {
+            panic!("a list of mods");
+        };
+        mods.iter()
+            .map(|m| Modifier::try_from(m).unwrap())
+            .collect()
+    }
+
+    #[test]
+    fn table_fields_list_tables_wrapper_fields_and_nested_lists_build_as_pob_does() {
+        use Field::{Arg as Param, Bool, GemId, List, Num as Number, SkillType, Str, Table};
+        static HANDLER: Mods<3> = Mods([
+            stat("JewelData").list(field(Table(&[
+                ("key", Str("fromNothingKeystone")),
+                ("value", Param(Source::Cap(2))),
+                ("skill", GemId(Source::Cap(2))),
+                ("to", List(&[Str("Notable"), Str("Normal")])),
+                ("gone", Param(Source::Cap(9))),
+            ]))),
+            (stat("Speed").inc(num()).flags(ModFlags::CAST)).inside_table(
+                "ExtraAura",
+                &[("onlyAllies", Bool(true))],
+                &[while_("Phasing")],
+            ),
+            stat("CritMultiplier").inc(num()).tags(&[
+                table(&[
+                    ("type", Str("DistanceRamp")),
+                    (
+                        "ramp",
+                        List(&[
+                            List(&[Number(35.0), Number(0.0)]),
+                            List(&[Number(70.0), Number(1.0)]),
+                        ]),
+                    ),
+                ]),
+                table(&[
+                    ("type", Str("SkillType")),
+                    (
+                        "skillTypeList",
+                        List(&[SkillType("Storm"), SkillType("Plant")]),
+                    ),
+                ]),
+            ]),
+        ]);
+        let mut tables = ParserTables::default();
+        let skill_types = [("Storm".into(), 254), ("Plant".into(), 270)];
+        tables
+            .enums
+            .insert("SkillType".into(), skill_types.into_iter().collect());
+        let gem = "Metadata/Items/Gems/SkillGemConductivity";
+        tables.gem_id_lookup.insert("ruby".into(), gem.into());
+        let mut budget = RequestBudget::default();
+        let mut cx = HandlerCx {
+            budget: &mut budget,
+            tables: &tables,
+            gems: &GemData::default(),
+        };
+        let captures = [text("7"), text("ruby")];
+        let got = HANDLER.apply(&Args::special(&captures), &mut cx).unwrap();
+        let want = pob(r##"[
+            {"flags":0,"keywordFlags":0,"name":"JewelData","type":"LIST",
+             "value":{"key":"fromNothingKeystone","value":"ruby",
+                      "skill":"Metadata/Items/Gems/SkillGemConductivity","to":["Notable","Normal"]}},
+            {"flags":0,"keywordFlags":0,"name":"ExtraAura","type":"LIST",
+             "value":{"mod":{"flags":16,"keywordFlags":0,"name":"Speed","type":"INC","value":7},
+                      "onlyAllies":true},
+             "#1":{"type":"Condition","var":"Phasing"}},
+            {"flags":0,"keywordFlags":0,"name":"CritMultiplier","type":"INC","value":7,
+             "#1":{"type":"DistanceRamp","ramp":[[35,0],[70,1]]},
+             "#2":{"type":"SkillType","skillTypeList":[254,270]}}
+        ]"##);
+        assert_eq!(got.mods, Some(want));
+        let empty = field(Table(&[("gone", Param(Source::Cap(9)))]));
+        let empty = empty.value(&Args::special(&captures), &tables).unwrap();
+        assert_eq!(empty, ModValue::Table(LuaTable::new()));
+        let unknown = [text("7"), text("nothing")];
+        let lookup = field(GemId(Source::Cap(2))).value(&Args::special(&unknown), &tables);
+        assert!(matches!(lookup, Err(HandlerError::Unrepresentable)));
     }
 
     #[test]

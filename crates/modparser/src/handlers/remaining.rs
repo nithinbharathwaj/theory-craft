@@ -1,14 +1,43 @@
 //! The "Knockback" to "handled in item parsing" sections of `specialModList`, and the functions
 //! defined after the table (design note 0007 §7.4, M2-23).
 
-// Behaviour reference: Modules/ModParser.lua specialModList (lines 5613, 5616, 5619, 5622, 5627,
-// 5653, 5663, 5727, 5770, 5777, 5782, 5786, 5819, 5947, 5948, 5970, 5974, 5978, 6234, 6235, 6236, 6237,
-// 6238, 6239) @ 868135ae
+// Behaviour reference: Modules/ModParser.lua specialModList (lines 5557, 5564, 5570, 5610, 5613,
+// 5616, 5619, 5622, 5627, 5629, 5632, 5653, 5656, 5663, 5670, 5678, 5680, 5684, 5727, 5762, 5770,
+// 5777, 5782, 5783, 5785, 5786, 5788, 5795, 5801, 5819, 5947, 5948, 5950, 5959, 5963, 5970, 5974,
+// 5975, 5976, 5978, 5986, 6056, 6097, 6126, 6137, 6150, 6153, 6156, 6159, 6182, 6208, 6227, 6228,
+// 6231, 6234, 6235, 6236, 6237, 6238, 6239, 6244, 6245, 6303, 6304, 6305, 6306, 6308, 6309, 6365,
+// 6368, 6372, 6373) @ 868135ae
+
+use tc_core::model::{KeywordFlags, ModFlags};
 
 use super::Binding;
-use super::combinators::Field::{Div, SkillTypeUpper, Str};
+use super::combinators::Field::{
+    self, Arg as Param, Bool, Div, GemId, Num, SkillType, SkillTypeUpper, Str, Strs, Table,
+    ToNumber, Upper,
+};
 use super::combinators::Source::{Cap, First};
-use super::combinators::{Mods, cap, field, lit, num, skill_type, stat, table, while_};
+use super::combinators::{
+    Mods, TagLit, cap, field, flag, lit, num, skill_type, stat, stat_upper, table, while_,
+};
+
+/// `{ type = "SkillId", skillId = gemIdLookup[name] }`, `name` the first capture.
+const NAMED_SKILL: TagLit = table(&[("type", Str("SkillId")), ("skillId", GemId(Cap(1)))]);
+
+/// `{ type = "SkillType", skillType = SkillType.Blessing, neg = true }`.
+const NOT_BLESSING: TagLit = table(&[
+    ("type", Str("SkillType")),
+    ("skillType", SkillType("Blessing")),
+    ("neg", Bool(true)),
+]);
+
+/// The tags of `([%a%s]+) has no reservation if cast as an aura`.
+const AS_AURA: &[TagLit] = &[NAMED_SKILL, skill_type("Aura"), NOT_BLESSING];
+
+/// The tags of `([%a%s]+) has no reservation`.
+const ANY_WAY: &[TagLit] = &[NAMED_SKILL, NOT_BLESSING];
+
+/// `value = 0` of a `SkillData` table.
+const ZERO: (&str, Field) = ("value", Num(0.0));
 
 pub(super) const BINDINGS: &[Binding] = &[
     Binding::special(
@@ -150,5 +179,462 @@ pub(super) const BINDINGS: &[Binding] = &[
         &Mods([stat("MovementSpeedPenalty")
             .inc(num().neg())
             .tag(skill_type("ActiveBlock"))]),
+    ),
+    Binding::special(
+        "^(%d+)%% of maximum life taken as chaos damage per second$",
+        "d522a41576144e06",
+        &Mods([stat("ChaosDegen").base(lit(1.0)).tag(table(&[
+            ("type", Str("PercentStat")),
+            ("stat", Str("Life")),
+            ("percent", Param(First)),
+        ]))]),
+    ),
+    Binding::special(
+        "^when taking damage from hits, (%d+)%% of life loss is prevented, then (%d+)%% of life loss prevented this way is lost over 4 seconds$",
+        "650a682a637ba7a0",
+        &Mods([
+            stat("LifeLossPrevented").base(num()),
+            stat("LifeLossLost").base(cap(2)),
+        ]),
+    ),
+    Binding::special(
+        "^consecrated ground created during effect applies (%d+)%% increased damage taken to enemies$",
+        "bc447adc9f226e3a",
+        &Mods([(stat("DamageTakenConsecratedGround")
+            .inc(num())
+            .tag(while_("OnConsecratedGround")))
+        .inside_with("EnemyModifier", &[while_("UsingFlask")])]),
+    ),
+    Binding::special(
+        "^flasks gain (%d*%.?%d+) charges? per second$",
+        "e111792525d1a1e1",
+        &Mods([stat("FlaskChargesGenerated").base(num())]),
+    ),
+    Binding::special(
+        "^non%-keystone passive skills in medium radius of allocated keystone passive skills can be allocated without being connected to your tree$",
+        "9a835ba6b0c804e2",
+        &Mods([stat("AllocateFromNodeRadius").list(field(Table(&[
+            ("from", Str("Keystone")),
+            ("radiusIndex", Num(2.0)),
+            ("to", Strs(&["Notable", "Normal"])),
+        ])))]),
+    ),
+    Binding::special(
+        "^passives in radius of ([%a%s']+) can be allocated without being connected to your tree$",
+        "d5d53e4e850434e1",
+        &Mods([
+            stat("JewelData").list(field(Table(&[
+                ("key", Str("fromNothingKeystone")),
+                ("value", Param(Cap(1))),
+            ]))),
+            stat("FromNothingKeystones").list(field(Table(&[
+                ("key", Param(Cap(1))),
+                ("value", Bool(true)),
+            ]))),
+        ]),
+    ),
+    Binding::special(
+        "^flasks applied to you have (%d+)%% increased effect$",
+        "d39ec15b2cc25b75",
+        &Mods([stat("FlaskEffect").inc(num()).tag(table(&[
+            ("type", Str("ActorCondition")),
+            ("actor", Str("player")),
+        ]))]),
+    ),
+    Binding::special(
+        "^you can only socket (%a+) jewels in this item$",
+        "7df39ff9318e19f9",
+        &Mods([
+            flag("JewelSocketRestriction"),
+            stat_upper("CanSocketJewelBase", Cap(1), "").flag(),
+        ]),
+    ),
+    Binding::special(
+        "^(%d+)%% increased effect of jewel socket passive skills containing corrupted (m?r?ag?r?i?e?c?) jewels$",
+        "fcf6d04040120775",
+        &Mods([stat("JewelData").list(field(Table(&[
+            ("key", Upper("corrupted", Cap(2), "JewelIncEffect")),
+            ("value", Param(First)),
+        ])))]),
+    ),
+    Binding::special(
+        "^legacy of (%w+)$",
+        "45ed90e02a6b29be",
+        &Mods([
+            stat_upper("LegacyOf", Cap(1), "").base(lit(1.0)),
+            flag("MagebloodEquipped"),
+        ]),
+    ),
+    Binding::special(
+        "^all mage's legacies have (%d+)%% increased effect per duplicate mage's legacy you have$",
+        "0fe1f940975a48b7",
+        &Mods([stat("MagesLegacyEffect").inc(num())]),
+    ),
+    Binding::special(
+        "^([%a%s]+) can affect hexproof enemies$",
+        "52ac74181d32a43d",
+        &Mods([stat("SkillData")
+            .list(field(Table(&[
+                ("key", Str("ignoreHexproof")),
+                ("value", Bool(true)),
+            ])))
+            .tag(table(&[
+                ("type", Str("SkillId")),
+                ("skillId", GemId(Cap(1))),
+            ]))]),
+    ),
+    Binding::special(
+        "^equipment and skill gems have (%d+)%% increased attribute requirements$",
+        "6ba4aaef2d5d9de4",
+        &Mods([stat("GlobalAttributeRequirements").inc(num())]),
+    ),
+    Binding::special(
+        "^skill gems have no attribute requirements$",
+        "4d9448202ecaee25",
+        &Mods([stat("GlobalGemAttributeRequirements").more(lit(-100.0))]),
+    ),
+    Binding::special(
+        "^mana reservation of herald skills is always (%d+)%%$",
+        "04200e3cf6e5232e",
+        &Mods([stat("SkillData")
+            .list(field(Table(&[
+                ("key", Str("ManaReservationPercentForced")),
+                ("value", Param(First)),
+            ])))
+            .tag(skill_type("Herald"))]),
+    ),
+    Binding::special(
+        "^([%a%s]+) has no reservation$",
+        "70c6248ba4949789",
+        &Mods([
+            stat("SkillData")
+                .list(field(Table(&[("key", Str("manaReservationFlat")), ZERO])))
+                .tags(ANY_WAY),
+            stat("SkillData")
+                .list(field(Table(&[("key", Str("lifeReservationFlat")), ZERO])))
+                .tags(ANY_WAY),
+            stat("SkillData")
+                .list(field(Table(&[
+                    ("key", Str("manaReservationPercent")),
+                    ZERO,
+                ])))
+                .tags(ANY_WAY),
+            stat("SkillData")
+                .list(field(Table(&[
+                    ("key", Str("lifeReservationPercent")),
+                    ZERO,
+                ])))
+                .tags(ANY_WAY),
+        ]),
+    ),
+    Binding::special(
+        "^([%a%s]+) has no reservation if cast as an aura$",
+        "c63fd3fc4f174d2d",
+        &Mods([
+            stat("SkillData")
+                .list(field(Table(&[("key", Str("manaReservationFlat")), ZERO])))
+                .tags(AS_AURA),
+            stat("SkillData")
+                .list(field(Table(&[("key", Str("lifeReservationFlat")), ZERO])))
+                .tags(AS_AURA),
+            stat("SkillData")
+                .list(field(Table(&[
+                    ("key", Str("manaReservationPercent")),
+                    ZERO,
+                ])))
+                .tags(AS_AURA),
+            stat("SkillData")
+                .list(field(Table(&[
+                    ("key", Str("lifeReservationPercent")),
+                    ZERO,
+                ])))
+                .tags(AS_AURA),
+        ]),
+    ),
+    Binding::special(
+        "^skills have %-([%d%.]+) seconds to cooldown$",
+        "a9dfff2bcba98aa2",
+        &Mods([stat("CooldownRecoveryFromTemporalis").base(num().neg())]),
+    ),
+    Binding::special(
+        "^regenerate (%d+) rage per second$",
+        "b98022af080b2fca",
+        &Mods([stat("RageRegen").base(num()), flag("Condition:CanGainRage")]),
+    ),
+    Binding::special(
+        "^your maximum energy shield is equal to (%d+)%% of your strength$",
+        "12380a5a82261a30",
+        &Mods([stat("EnergyShield").override_(lit(1.0)).tag(table(&[
+            ("type", Str("PercentStat")),
+            ("stat", Str("Str")),
+            ("percent", Param(First)),
+        ]))]),
+    ),
+    Binding::special(
+        "^your critical damage bonus is (%d+)%%$",
+        "68016d94afb45d29",
+        &Mods([stat("CritMultiplier").override_(num())]),
+    ),
+    Binding::special(
+        "^base critical hit chance for attacks with weapons is ([%d%.]+)%%$",
+        "6f931c7379b6df8f",
+        &Mods([stat("WeaponBaseCritChance").override_(num())]),
+    ),
+    Binding::special(
+        "^allocates (%d+) sinister jewel sockets?$",
+        "be14250777f02bf6",
+        &Mods([stat("GrantedPassive").list(field(Table(&[
+            ("type", Str("SinisterJewelSockets")),
+            ("count", Param(First)),
+        ])))]),
+    ),
+    Binding::special(
+        "^enemies in your presence have (%a+) resistance equal to yours$",
+        "3553e6cdaa6f1e35",
+        &Mods([stat_upper("Enemy", Cap(1), "ResistEqualToYours")
+            .flag()
+            .tag(while_("EnemyInPresence"))]),
+    ),
+    Binding::special(
+        "^skills gain (%d+)%% of mana cost as extra life cost$",
+        "43696f5003f6530c",
+        &Mods([stat("BaseManaCostAsLifeCost").base(num())]),
+    ),
+    Binding::special(
+        "^skills from corrupted gems have (%d+)%% of mana costs converted to life costs$",
+        "688aab2b12f3b6f0",
+        &Mods([stat("HybridManaAndLifeCost_Life")
+            .base(num())
+            .tag(while_("GemCorrupted"))]),
+    ),
+    Binding::special(
+        "^skills from corrupted gems have (%d+)%% increased cost efficiency during any flask effect$",
+        "16456daf4b404ea0",
+        &Mods([stat("CostEfficiency")
+            .inc(num())
+            .tags(&[while_("GemCorrupted"), while_("UsingFlask")])]),
+    ),
+    Binding::special(
+        "^skills have %+(%d+) to limit$",
+        "ee38264b4778d1a8",
+        &Mods([stat("AdditionalCooldownUses").base(num())]),
+    ),
+    Binding::special(
+        "^hits have (%d+)%% chance to ignore enemy monster physical damage reduction$",
+        "78f2aa04a4feab5e",
+        &Mods([stat("PartialIgnoreEnemyPhysicalDamageReduction").base(num())]),
+    ),
+    Binding::special(
+        "^skills have a (%d+)%% longer perfect timing window$",
+        "5be544850d1ee540",
+        &Mods([stat("PerfectTiming").inc(num())]),
+    ),
+    Binding::special(
+        "^attacks have added maximum lightning damage equal to (%d+)%% of maximum mana$",
+        "5a54e3bb54191c50",
+        &Mods([stat("LightningMax").base(lit(1.0)).tags(&[
+            table(&[
+                ("type", Str("PercentStat")),
+                ("stat", Str("Mana")),
+                ("percent", Param(First)),
+            ]),
+            skill_type("Attack"),
+        ])]),
+    ),
+    Binding::special(
+        "^(%d+)%% increased quantity of items dropped by slain normal enemies$",
+        "4bbfbd80d7156d6d",
+        &Mods([stat("LootQuantityNormalEnemies").inc(num())]),
+    ),
+    Binding::special(
+        "^(%d+)%% increased rarity of items dropped by slain magic enemies$",
+        "460c54d03c7b7067",
+        &Mods([stat("LootRarityMagicEnemies").inc(num())]),
+    ),
+    Binding::special(
+        "^(%d+)%% increased critical hit chance per 4%% quality$",
+        "87c629e5aa47d6f9",
+        &Mods([stat("AlternateQualityLocalCritChancePer4Quality").inc(num())]),
+    ),
+    Binding::special(
+        "^grants (%d+)%% increased accuracy per (%d+)%% quality$",
+        "b98d7e10fa53568a",
+        &Mods([stat("Accuracy").inc(num()).tag(table(&[
+            ("type", Str("Multiplier")),
+            ("var", Str("QualityOn{SlotName}")),
+            ("div", ToNumber(Cap(2))),
+        ]))]),
+    ),
+    Binding::special(
+        "^(%d+)%% increased attack speed per 8%% quality$",
+        "5a1d8a67cdb6dafa",
+        &Mods([stat("AlternateQualityLocalAttackSpeedPer8Quality").inc(num())]),
+    ),
+    Binding::special(
+        "^%+(%d+) weapon range per 10%% quality$",
+        "588a1afa20ffe969",
+        &Mods([stat("AlternateQualityLocalWeaponRangePer10Quality").base(num())]),
+    ),
+    Binding::special(
+        "^grants (%d+)%% increased elemental damage per (%d+)%% quality$",
+        "3b235cdc5a86ba00",
+        &Mods([stat("ElementalDamage").inc(num()).tag(table(&[
+            ("type", Str("Multiplier")),
+            ("var", Str("QualityOn{SlotName}")),
+            ("div", ToNumber(Cap(2))),
+        ]))]),
+    ),
+    Binding::special(
+        "^grants (%d+)%% increased area of effect per (%d+)%% quality$",
+        "751819d4a0e8cea9",
+        &Mods([stat("AreaOfEffect").inc(num()).tag(table(&[
+            ("type", Str("Multiplier")),
+            ("var", Str("QualityOn{SlotName}")),
+            ("div", ToNumber(Cap(2))),
+        ]))]),
+    ),
+    Binding::special(
+        "^you take (%d+)%% reduced extra damage from critical hits while you have no power charges$",
+        "8db8d4c9a6b92532",
+        &Mods([stat("ReduceCritExtraDamage").base(num()).tag(table(&[
+            ("type", Str("StatThreshold")),
+            ("stat", Str("PowerCharges")),
+            ("threshold", Num(0.0)),
+            ("upper", Bool(true)),
+        ]))]),
+    ),
+    Binding::special(
+        "^you can socket (%d+) additional copies of each lineage support gem, in different skills$",
+        "64057f17b7f0cd30",
+        &Mods([stat("MaxLineageCount").base(num())]),
+    ),
+    Binding::special(
+        "^can attack as though using a quarterstaff while both of your hand slots are empty unarmed attacks that would use an equipped quarterstaff's damage have: base unarmed physical damage replaced with damage based on their skill level (%d+)%% more attack speed per (%d+) item evasion on equipped armour items %+(%d+%.?%d*)%% to critical hit chance per (%d+) item energy shield on equipped armour items$",
+        "b9044099a1a42b17",
+        &Mods([
+            stat("Speed").more(num()).flags(ModFlags::ATTACK).tags(&[
+                while_("HollowPalm"),
+                table(&[
+                    ("type", Str("PerStat")),
+                    ("stat", Str("EvasionOnAllArmourItems")),
+                    ("div", ToNumber(Cap(2))),
+                ]),
+            ]),
+            stat("CritChance")
+                .base(field(ToNumber(Cap(3))))
+                .flags(ModFlags::ATTACK)
+                .tags(&[
+                    while_("HollowPalm"),
+                    table(&[
+                        ("type", Str("PerStat")),
+                        ("stat", Str("EnergyShieldOnAllArmourItems")),
+                        ("div", ToNumber(Cap(4))),
+                    ]),
+                ]),
+        ]),
+    ),
+    Binding::special(
+        "^attacks cost an additional (%d+)%% of your maximum mana$",
+        "f3c2973d3e42d7c4",
+        &Mods([stat("ManaCostBase")
+            .base(lit(1.0))
+            .keyword(KeywordFlags::ATTACK)
+            .tag(table(&[
+                ("type", Str("PercentStat")),
+                ("percent", Param(First)),
+                ("stat", Str("Mana")),
+                ("floor", Bool(true)),
+            ]))]),
+    ),
+    Binding::special(
+        "^attack skills have added lightning damage equal to (%d+)%% of maximum mana$",
+        "14ed0b84fbef3fd8",
+        &Mods([
+            stat("LightningMin")
+                .base(lit(1.0))
+                .flags(ModFlags::ATTACK)
+                .tag(table(&[
+                    ("type", Str("PercentStat")),
+                    ("stat", Str("Mana")),
+                    ("percent", Param(First)),
+                ])),
+            stat("LightningMax")
+                .base(lit(1.0))
+                .flags(ModFlags::ATTACK)
+                .tag(table(&[
+                    ("type", Str("PercentStat")),
+                    ("stat", Str("Mana")),
+                    ("percent", Param(First)),
+                ])),
+        ]),
+    ),
+    Binding::special(
+        "^non%-channelling spells cost an additional (%d+)%% of your maximum life$",
+        "2035a46ae35033bd",
+        &Mods([stat("LifeCostBase")
+            .base(lit(1.0))
+            .keyword(KeywordFlags::SPELL)
+            .tags(&[
+                table(&[
+                    ("type", Str("PercentStat")),
+                    ("percent", Param(First)),
+                    ("stat", Str("Life")),
+                    ("floor", Bool(true)),
+                ]),
+                table(&[
+                    ("type", Str("SkillType")),
+                    ("skillType", SkillType("Channel")),
+                    ("neg", Bool(true)),
+                ]),
+            ])]),
+    ),
+    Binding::special(
+        "^deal (%d+)%% increased damage with hits to rare or unique enemies for each second they've ever been in your presence, up to a maximum of (%d+)%%$",
+        "b7036de7c027f1a2",
+        &Mods(
+            [stat("Damage").inc(num()).keyword(KeywordFlags::HIT).tags(&[
+                table(&[
+                    ("type", Str("Multiplier")),
+                    ("var", Str("EnemyPresenceSeconds")),
+                    ("actor", Str("enemy")),
+                    ("limit", ToNumber(Cap(2))),
+                    ("limitTotal", Bool(true)),
+                ]),
+                table(&[
+                    ("type", Str("ActorCondition")),
+                    ("actor", Str("enemy")),
+                    ("var", Str("RareOrUnique")),
+                ]),
+            ])],
+        ),
+    ),
+    Binding::special(
+        "^nearby allies have (%d+)%% chance to block attack damage per (%d+) strength you have$",
+        "39fd8420786a1211",
+        &Mods([(stat("BlockChance").base(num())).inside_table(
+            "ExtraAura",
+            &[("onlyAllies", Bool(true))],
+            &[table(&[
+                ("type", Str("PerStat")),
+                ("stat", Str("Str")),
+                ("div", ToNumber(Cap(2))),
+            ])],
+        )]),
+    ),
+    Binding::special(
+        "^convert ([%d%.]+)%% of maximum life to twice as much armour per ([%d%.]+)%% chaos resistance above 0%%$",
+        "1a1d097d6ce00305",
+        &Mods([
+            stat("LifeConvertToArmour").base(num()).tag(table(&[
+                ("type", Str("PerStat")),
+                ("stat", Str("ChaosResist")),
+                ("div", ToNumber(Cap(2))),
+            ])),
+            stat("LifeGainAsArmour").base(num()).tag(table(&[
+                ("type", Str("PerStat")),
+                ("stat", Str("ChaosResist")),
+                ("div", ToNumber(Cap(2))),
+            ])),
+        ]),
     ),
 ];

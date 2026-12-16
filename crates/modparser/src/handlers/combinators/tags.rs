@@ -4,7 +4,9 @@
 // Behaviour reference: Modules/ModParser.lua firstToUpper (line 13) and the modTagList functions
 // of that form @ 868135ae
 
-use tc_core::canon::CanonValue;
+use std::collections::BTreeMap;
+
+use tc_core::canon::{CanonKey, CanonValue};
 use tc_core::model::Tag;
 use tc_data::{Fragment, ParserTables, TagSpec};
 
@@ -62,6 +64,10 @@ pub(crate) enum Field {
     Camel(Source),
     /// `combineToUpper(x)`: each run of non-space characters, `firstToUpper`ed, joined.
     Combine(Source),
+    /// `gemIdLookup[x]`; a name the table lacks leaves the field out.
+    GemId(Source),
+    /// The table `{ key = field, … }`; a `nil` field is left out.
+    Table(TagTable),
 }
 
 impl Field {
@@ -126,8 +132,38 @@ impl Field {
                     })
                     .collect::<Result<_, _>>()?,
             ),
+            Self::GemId(source) => return Ok(gem_id(source.arg(args), tables)),
+            Self::Table(fields) => table_of(fields, args, tables)?,
         }))
     }
+}
+
+/// `gemIdLookup[x]`: `None` for `nil`.
+fn gem_id(name: Arg<'_>, tables: &ParserTables) -> Option<CanonValue> {
+    let Arg::Text(name) = name else {
+        return None;
+    };
+    let id = tables.gem_id_lookup.get(utf8(name).ok()?)?;
+    Some(CanonValue::Str(id.to_string()))
+}
+
+/// `{ key = field, … }`, its `nil` fields left out.
+fn table_of(
+    fields: TagTable,
+    args: &Args<'_>,
+    tables: &ParserTables,
+) -> Result<CanonValue, HandlerError> {
+    let mut table = BTreeMap::new();
+    for &(key, field) in fields {
+        if let Some(value) = field.value(args, tables)? {
+            table.insert(CanonKey::Str(key.into()), value);
+        }
+    }
+    Ok(if table.is_empty() {
+        CanonValue::Empty
+    } else {
+        CanonValue::Object(table)
+    })
 }
 
 /// `x` as an operand of Lua's arithmetic: a string coerces to its number; `nil` or any other
