@@ -386,9 +386,9 @@ M2-08 ships the combinators PLAN names, on a small mod builder:
 
 - **Values:** `num()`, `cap(n)`, `cap_num(n)` with `.neg() .mul(x) .div(x) .floor()`, evaluated
   against `Args`.
-- **Mods:** `stat(name)` with `.base/.inc/.more/.max/.chance/.flag/.flag_value/.override/.list(value)`,
-  `.flags`, `.keyword`, `.tag` and `.tags` (more tags after it), `.inside_with(wrapper, tags)` (a
-  tagged `LIST` wrapper); `flag(name)` (PoB's `flag`). A value is `num()`, `cap(n)`, `lit(x)` or
+- **Mods:** `stat(name)` with `.base/.inc/.more/.max/.chance/.flag/.flag_value/.override/.list`
+  `(value)`, `.flags`, `.keyword`, `.source(text)`, `.tag` and `.tags` (more tags after it),
+  `.inside_with(wrapper, tags)` (a tagged `LIST` wrapper); `flag(name)` (PoB's `flag`). A value is `num()`, `cap(n)`, `lit(x)` or
   `field(Field)`, a tag field's value, as `0.01 * num` or `firstToUpper(name)` computes it.
 - **Tags:** `while_(var)` and `.neg()` (`Condition`), `per(var)` with `.div`, `.limit`,
   `.limit_total` (`Multiplier`).
@@ -435,7 +435,7 @@ The **fingerprint** of a function is the first 16 hex digits of the sha256 over 
 encoding (crosscheck §3.1) of `{ key, source_digest, upvalues }` of every record it reaches
 through function upvalues, itself included, one per line in key order (`ParserTables::functions`
 holds the `parser:` and `local:` records). Sites and lines stay out, so moving code changes
-nothing, while an edit to a shared helper (`local:mod` reaches 156 bindings at the pin) or to a
+nothing, while an edit to a shared helper (`local:mod` reaches 158 bindings at the pin) or to a
 captured closure or value marks every binding that reaches it changed; a reached record that is
 missing does too. A **family fingerprint** hashes the same records with each `{name}` upvalue's
 value left out (its name stays): the key pattern with its `{name}` placeholders, the source
@@ -574,6 +574,7 @@ budget: no panic, bounded work.
 | 16h | `m2-12a-leech-masteries` | 16g | `.max`, `.chance`, `.flag` on a mod name; 11 leech, armour-defence and inversion specials |
 | 16i | `m2-13a-ascendancies` | 16h | `.tags`, `.inside_with`, `.flag_value`, `.list`, `field(…)`, the `Div` field; 17 M2-13/14/15 specials |
 | 16j | `m2-18a-ailments-minions` | 16i | `.keyword`, `stat_field`, the `Concat`, `Camel` and `Combine` fields; 23 M2-18/19/21 specials and one M2-14 |
+| 16k | `m2-12b-armour-sources` | 16j | `.source` on a mod; the two armour-mastery specials that carry one |
 | 17 | `m2-08c-combinators-domain` | 16 | `convert`, `gain_as`, `extra_skill` |
 | 18 | `m2-08d-report` | 15, 14 | `parser-handlers` report, per-group files, group slices in the runner |
 
