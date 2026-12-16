@@ -34,7 +34,6 @@ impl Stage for Character<'_> {
     fn run(&self, ctx: &mut StageCtx<'_>, invocation: &InvocationId) -> Result<(), CalcError> {
         for (mechanic, used) in [
             ("items", self.build.items.as_ref().is_some_and(has_items)),
-            ("skills", !self.build.skills.groups.is_empty()),
             ("party", self.build.party_buffs),
         ] {
             if used {
@@ -245,11 +244,11 @@ impl Character<'_> {
 }
 
 /// Whether the build's `Items` element holds an item.
-fn has_items(items: &Element) -> bool {
+pub(super) fn has_items(items: &Element) -> bool {
     children(items).any(|child| child.name == "Item")
 }
 
-/// Whether any skill set of the build's `Skills` element holds a socket group.
+/// The element children of `element`.
 fn children(element: &Element) -> impl Iterator<Item = &Element> {
     element.children.iter().filter_map(|child| match child {
         XmlNode::Element(element) => Some(element),
