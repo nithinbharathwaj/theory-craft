@@ -292,11 +292,68 @@ impl From<RawItemMod> for ItemMod {
 }
 
 /// A rune or soul core, from PoB's `data.itemMods.Runes`.
-#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Deserialize)]
 #[non_exhaustive]
 pub struct Rune {
     /// The rune's name.
     pub name: Box<str>,
+    /// What it grants socketed in each kind of item, by PoB's slot type, such as `armour`,
+    /// `wand` or `body armour`.
+    #[serde(default)]
+    pub slots: BTreeMap<Box<str>, RuneSlot>,
+}
+
+/// What a rune grants socketed in one kind of item.
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+#[serde(from = "RawRuneSlot")]
+#[non_exhaustive]
+pub struct RuneSlot {
+    /// PoB's `type`: the kind of augment, such as `Rune`, `SoulCore` or `Idol`.
+    pub kind: Box<str>,
+    /// The lines and their stat orders.
+    pub lines: RuneLines,
+    /// The `bonded` lines and their stat orders, if any.
+    pub bonded: Option<RuneLines>,
+}
+
+/// A rune slot's lines, in order, with the stat order of each.
+#[derive(Clone, Debug, Default, PartialEq)]
+#[non_exhaustive]
+pub struct RuneLines {
+    /// The lines, from `#1`, `#2`, ….
+    pub lines: Box<[Box<str>]>,
+    /// PoB's `statOrder`: the stat order of each line, where given.
+    pub stat_order: Box<[f64]>,
+}
+
+/// A rune slot record as the data holds it.
+#[derive(Deserialize)]
+struct RawRuneSlot {
+    #[serde(rename = "type", default)]
+    kind: Box<str>,
+    bonded: Option<RawModBody>,
+    #[serde(flatten)]
+    lines: RawModBody,
+}
+
+impl From<RawModBody> for RuneLines {
+    fn from(raw: RawModBody) -> Self {
+        let text = |key: &str| raw.fields.get(key)?.as_str().map(Box::from);
+        Self {
+            lines: (1..).map_while(|at| text(&format!("#{at}"))).collect(),
+            stat_order: raw.stat_order,
+        }
+    }
+}
+
+impl From<RawRuneSlot> for RuneSlot {
+    fn from(raw: RawRuneSlot) -> Self {
+        Self {
+            kind: raw.kind,
+            lines: raw.lines.into(),
+            bonded: raw.bonded.map(Into::into),
+        }
+    }
 }
 
 #[cfg(test)]
@@ -390,6 +447,22 @@ mod tests {
             serde_json::from_str(r#"{"name":"Iron Rune","slots":{"armour":{"type":"Rune"}}}"#)
                 .unwrap();
         assert_eq!(&*rune.name, "Iron Rune");
+        let text = r##"{"name":"R","slots":{"armour":{"#1":"+9 to Dexterity","#2":"+1 to Strength","bonded":{"#1":"+20 to maximum Life","statOrder":[1048]},"statOrder":[1158,1160],"tradeHashes":{"$t":"empty"},"type":"Rune"},"staff":{"bonded":{"#1":"+80 to Evasion Rating","statOrder":[1044]},"type":"SoulCore"}}}"##;
+        let rune: Rune = serde_json::from_str(text).unwrap();
+        let armour = &rune.slots[&Box::from("armour")];
+        assert_eq!(&*armour.kind, "Rune");
+        assert_eq!(
+            &*armour.lines.lines,
+            [Box::from("+9 to Dexterity"), "+1 to Strength".into()]
+        );
+        assert_eq!(&*armour.lines.stat_order, [1158.0, 1160.0]);
+        let bonded = armour.bonded.as_ref().unwrap();
+        assert_eq!(
+            (&*bonded.lines, &*bonded.stat_order),
+            (&[Box::from("+20 to maximum Life")][..], &[1048.0][..])
+        );
+        let staff = &rune.slots[&Box::from("staff")];
+        assert!(staff.lines.lines.is_empty() && staff.bonded.is_some());
         assert!(serde_json::from_str::<RareTemplate>(r#"{"text":1}"#).is_err());
     }
 }

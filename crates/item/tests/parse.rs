@@ -53,6 +53,7 @@ fn item_data<'a>(bases: &'a [ItemBase], rules: &'a ModScalability) -> ItemData<'
         precision: HighPrecision::default(),
         stat_order: StatOrder::default(),
         affixes: AffixCatalog::default(),
+        runes: tc_item::RuneCatalog::default(),
     }
 }
 

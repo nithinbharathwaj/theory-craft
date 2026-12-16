@@ -38,8 +38,8 @@ pub use error::{Counted, Error, ManifestProblem, RecordProblem};
 pub use game_data::GameData;
 pub use geometry::{Edge, EdgeShape, NodePosition, OrbitArc, Point, TreeGeometry};
 pub use item::{
-    AffixType, ArmourBase, BaseRequirements, ItemBase, ItemMod, RareTemplate, Rune, UniqueItem,
-    Usable, WeaponBase,
+    AffixType, ArmourBase, BaseRequirements, ItemBase, ItemMod, RareTemplate, Rune, RuneLines,
+    RuneSlot, UniqueItem, Usable, WeaponBase,
 };
 pub use manifest::{
     Counts, FileEntry, FileName, MAX_MANIFEST_BYTES, Manifest, ParserFiles, SCHEMA,

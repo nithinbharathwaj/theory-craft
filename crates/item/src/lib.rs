@@ -19,6 +19,7 @@ mod modline;
 mod order;
 mod parse;
 mod range;
+mod runes;
 mod text;
 
 use tc_core::budget::BudgetExceeded;
@@ -34,6 +35,7 @@ pub use model::{
 };
 pub use order::StatOrder;
 pub use range::HighPrecision;
+pub use runes::RuneCatalog;
 
 /// Bounds on one item's text, each checked before the work it guards.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -78,6 +80,10 @@ pub enum ItemError {
     /// The mod source failed, such as on an exhausted budget.
     #[error("parsing an item's mod line")]
     Parse(#[source] tc_core::Error),
+    /// Two lines of socketed runes that PoB combines hold different numbers of values, which
+    /// PoB fails on.
+    #[error("socketed rune lines of one stat hold different numbers of values")]
+    UnevenRuneValues,
 }
 
 /// The game data reading an item needs: the bases, their affixes, and the value rules of mod
@@ -94,6 +100,8 @@ pub struct ItemData<'a> {
     pub stat_order: StatOrder,
     /// The affixes the bases roll.
     pub affixes: AffixCatalog<'a>,
+    /// The runes and soul cores.
+    pub runes: RuneCatalog<'a>,
 }
 
 /// Reads an item's text, finding its base in `data`'s bases and parsing its mod lines with

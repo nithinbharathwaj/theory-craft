@@ -16,6 +16,7 @@ mod grammar;
 mod lines;
 mod magnitude;
 mod mods;
+mod rebuild;
 mod select;
 mod spec;
 
@@ -33,6 +34,7 @@ use crate::model::{
 use crate::modline;
 use crate::order::StatOrder;
 use crate::range::Rolls;
+use crate::runes::RuneCatalog;
 use crate::text;
 use crate::{ItemData, ItemError, Limits};
 
@@ -196,6 +198,8 @@ struct Reader<'k, 'c> {
     /// The stat order of the unique mods' lines.
     orders: &'k StatOrder,
     affixes: &'k AffixCatalog<'c>,
+    /// The runes and soul cores.
+    rune_catalog: &'k RuneCatalog<'c>,
     /// The affixes the last affix header named, until a mod line takes one.
     pending: Vec<Candidate<'c>>,
     rolls: Rolls<'k>,
@@ -273,6 +277,7 @@ impl<'k, 'c> Reader<'k, 'c> {
             bases: &data.bases,
             orders: &data.stat_order,
             affixes: &data.affixes,
+            rune_catalog: &data.runes,
             pending: Vec::new(),
             rolls,
             lines,

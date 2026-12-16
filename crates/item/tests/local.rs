@@ -67,6 +67,7 @@ fn parse(base: &str, lines: &str, answers: Vec<(&'static str, Modifier)>) -> Ite
         precision: HighPrecision::default(),
         stat_order: StatOrder::default(),
         affixes: AffixCatalog::default(),
+        runes: tc_item::RuneCatalog::default(),
     };
     let source = Table(answers.into_iter().collect());
     let text = format!("Rarity: Rare\nName\n{base}\nQuality: 20\nImplicits: 0\n{lines}");

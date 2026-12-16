@@ -48,6 +48,7 @@ fuzz_target!(|data: &[u8]| {
         precision: HighPrecision::default(),
         stat_order: StatOrder::default(),
         affixes: AffixCatalog::default(),
+        runes: tc_item::RuneCatalog::default(),
     };
     let text = String::from_utf8_lossy(data);
     let limits = BudgetLimits::default().with(Counter::Iterations, 1 << 20);
