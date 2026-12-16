@@ -299,7 +299,7 @@ string (`ModValue::Str`, or a `Numeral` tag field, note 0001 §8).
 | Situation | `parse` returns |
 |---|---|
 | PoB's answer reproduced, including `nil` lists and `extra` | `Ok(Some(ParseResult))` |
-| the chosen entry is an unbound function or a handler whose source changed (§7.3); a `jewelFuncList` line (radius jewels, M5-20); a form or construct not implemented; a value the model cannot hold (a `nil` mod value, gapped tags, a mod type that is not a string, non-UTF-8 text) | `Ok(None)`: no answer, which callers already turn into a diagnostic (M1-13, M1-17) |
+| the chosen entry is an unbound function or a handler whose source changed (§7.3); a `jewelFuncList` line two capturing patterns match, or whose capturing pattern is unbound (§7.6); a form or construct not implemented; a value the model cannot hold (a `nil` mod value, gapped tags, a mod type that is not a string, non-UTF-8 text) | `Ok(None)`: no answer, which callers already turn into a diagnostic (M1-13, M1-17) |
 | a point where PoB raises: `tagCap[1]:match` on a `nil` or position capture; `t_insert(modList[i], unpack(modTagList[i]))` with other than exactly one per-mod tag; unary minus or `..` on a value Lua cannot coerce; a Lua runtime error inside a handler | `Ok(None)` |
 | budget exhausted; intern namespace full | `Err(tc_core::Error)` |
 
@@ -510,6 +510,29 @@ keeps parallel PRs free of conflicts; `--check` runs with the other freshness ch
 slice is the L1 records whose `special_pattern` is one of its function entries; static special
 entries are M2-07's acceptance.
 
+### 7.6 Radius jewel functions (`jewel.rs`, `handlers/radius_jewels.rs`)
+
+`parseMod` first tries every `jewelFuncList` pattern in `pairs()` order and takes the first that
+matches with a capture, answering `{ mod("JewelFunc", "LIST", { func = f(cap1, …, cap5), type })
+}`; failing that, an entry whose key is the lowered line answers with the entry itself, `func`
+uncalled. The parser answers with `ModValue::JewelFunc { kind, stage, entry, site }` (note 0001):
+`stage` is `Entry`, or `Called` with the five arguments PoB passed (`nil` past the pattern's
+captures). A line two capturing patterns match is unanswered, since PoB's choice depends on
+`pairs()` order.
+
+- **Entry.** Nothing runs, so the site is the dumped function's and no binding is needed.
+- **Called.** PoB runs the entry's function at parse time, so a `Binding::jewel(pattern, digest,
+  returns)` states that it returns a closure defined at `returns` without raising for any capture
+  of its pattern; the digest covers the function and what it reaches (§7.3). An unbound or changed
+  function leaves the line unanswered; so does a capture the model cannot pass (a position, text
+  that is not UTF-8). At the pin 23 of the 24 capturing entries are bound: the 17 `Other` ones,
+  whose wrapper returns the closure at line 7456, and six `Threshold` ones, which return
+  `getThreshold`'s closure at line 7358. The seventh `Threshold` entry multiplies a `[%d%.]+`
+  capture, which raises on text like `1.2.3`, and stays unbound.
+- **Comparison.** Crosscheck §9.3 compares the closure by site and `type`; the captures are
+  invisible to L1, so each site has a unit test pinning them against a trace of PoB, and M5-20's
+  L2/L3 check owes the rest.
+
 ## 8. WASM, size and determinism
 
 `Rules`, the cache and handlers are `Send + Sync`, use no time, randomness, threads or I/O, and
@@ -591,6 +614,7 @@ budget: no panic, bounded work.
 | 16p | `m2-24d-banner-auras` | 16o | `onlyAddToBanners` tags its `ExtraAuraEffect` mods with `SkillType.Banner` |
 | 16q | `m2-24e-jewel-value` | 16p | `ModValue::JewelFunc`, its canon projection and heap bound |
 | 16r | `m2-24f-merge-binding-lines` | 16q | the binding-line oracle under the stack; both tests accept a ModCache-rounded answer |
+| 16s | `m2-24g-jewel-bindings` | 16r | `JewelFunc` answers (§7.6) and 23 `Binding::jewel`s; L1 scoring compares a closure by site (crosscheck §9.3) |
 | 17 | `m2-08c-combinators-domain` | 16 | `convert`, `gain_as`, `extra_skill` |
 | 18 | `m2-08d-report` | 15, 14 | `parser-handlers` report, per-group files, group slices in the runner |
 
@@ -625,5 +649,5 @@ starts after M2-09, 17 and 18; the 13 groups start after 17 and 18, all in paral
   cap is the one documented history-dependent exception.
 - **Default mod source.** Oracle in every root until M2-25 reaches its L1 targets; then the web
   build switches to parser with `oracle-fallback` and fetches the `parser_` files.
-- **Deferred.** `JewelFunc` lines (M5-20, which also decides how a closure's captures are
-  modelled); production-mode crosscheck runs; `l1-parser` in the gate's kinds.
+- **Deferred.** Running `JewelFunc` closures in the tree pass, and the L2/L3 check of their
+  captures (M5-20); production-mode crosscheck runs; `l1-parser` in the gate's kinds.

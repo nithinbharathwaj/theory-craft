@@ -21,7 +21,7 @@ use crate::driver::parse_line;
 use crate::handlers::{
     Args, Bound, FragmentHandler, HandlerCx, HandlerError, Registry, SpecialHandler,
 };
-use crate::testing::{committed_files, load};
+use crate::testing::{committed_files, load, same_answer};
 use crate::{Rules, bind};
 
 /// The handler tasks of §7.4, each with the index of its last `specialModList` section.
@@ -194,7 +194,7 @@ fn agrees(record: &Value, got: &ParseResult) -> bool {
     std::iter::once(record)
         .chain(record.get("uncached"))
         .chain(ties)
-        .any(|allowed| answer(allowed) == *got)
+        .any(|allowed| same_answer(&answer(allowed), got))
 }
 
 /// The unanswered lines of one blocker.
@@ -398,7 +398,8 @@ fn report_ranks_each_blocker_and_lists_the_answers_pob_does_not_allow() {
     };
     let tie = with_answer(json!({}), &got);
     let galvanic = "Grants Skill: Level 20 Galvanic Field";
-    let radius = "15% increased Effect of Small Passive Skills in Radius";
+    let radius = "With at least 40 Intelligence in Radius, Projectiles gain radius as they travel \
+        farther, up to a maximum of +1.5 metres to radius";
     let tornado = "Tornado Shot fires an additional secondary Projectile";
     let records = [
         with_answer(json!({"line": line, "origin": ["tree"]}), &got),
