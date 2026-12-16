@@ -1,14 +1,17 @@
 // Behaviour reference: Modules/ModParser.lua parseMod (lines 6679-6793) @ 868135ae
 
+use std::borrow::Cow;
 use std::mem::size_of;
 
 use tc_core::budget::BudgetExceeded;
 use tc_core::model::{HiddenTags, KeywordFlags, ModFlags, ModKind, ModName, ModValue, Modifier};
 use tc_core::{ParseResult, RequestBudget};
-use tc_data::{Entry, FlagType, Form, Fragment, NameEntry};
+use tc_data::{FlagType, Form, Fragment, NameEntry};
 
+use crate::handlers::{Args, Bound, FragmentHandler, HandlerCx, HandlerError};
+use crate::jewel;
 use crate::line::LineBuf;
-use crate::scan::{Captured, matches_with_capture, scan, select};
+use crate::scan::{Captured, scan, select};
 use crate::table::CompiledTable;
 use crate::{Error, Rules, forms};
 
@@ -30,15 +33,11 @@ pub(crate) struct Scanned<'r> {
     pub(crate) form: Form,
     /// The form's captures; for [`Form::Flag`], `flag` stands in for the first.
     pub(crate) form_captures: Vec<Captured>,
-    #[cfg_attr(
-        not(test),
-        expect(dead_code, reason = "the FLAG form (design note 0007 §4.4) reads it")
-    )]
     pub(crate) flag: Option<&'r FlagType>,
-    pub(crate) pre_flag: Option<&'r Fragment>,
+    pub(crate) pre_flag: Option<Cow<'r, Fragment>>,
     pub(crate) skill: Option<&'r Fragment>,
-    pub(crate) mod_tag: Option<&'r Fragment>,
-    pub(crate) mod_tag2: Option<&'r Fragment>,
+    pub(crate) mod_tag: Option<Cow<'r, Fragment>>,
+    pub(crate) mod_tag2: Option<Cow<'r, Fragment>>,
     /// The `modNameList` entry, or for [`Form::Pen`], [`Form::BaseCost`] and
     /// [`Form::TotalCost`] the entry of their own table.
     pub(crate) name: Option<&'r NameEntry>,
@@ -70,6 +69,15 @@ impl From<tc_core::Error> for Stop {
     }
 }
 
+impl From<HandlerError> for Stop {
+    fn from(error: HandlerError) -> Self {
+        match error {
+            HandlerError::Request(error) => Self::Failed(error),
+            HandlerError::Lua | HandlerError::Unrepresentable => Self::Unanswered,
+        }
+    }
+}
+
 impl From<BudgetExceeded> for Stop {
     fn from(exceeded: BudgetExceeded) -> Self {
         Self::Failed(Error::Budget(exceeded))
@@ -88,8 +96,8 @@ pub(crate) fn parse_mod(
     order: Order,
     budget: &mut RequestBudget,
 ) -> Result<Option<ParseResult>, Error> {
-    let answer =
-        scan_line(rules, text, order, budget).and_then(|scanned| forms::apply(&scanned, budget));
+    let answer = scan_line(rules, text, order, budget)
+        .and_then(|mut scanned| forms::apply(rules, &mut scanned, budget));
     match answer {
         Ok(answer) | Err(Stop::Early(answer)) => Ok(Some(answer)),
         Err(Stop::Unanswered) => Ok(None),
@@ -106,15 +114,16 @@ fn scan_line<'r>(
     let mut line = LineBuf::new(text, budget)?;
     whole_line(rules, text, &line, budget)?;
     line.push_space();
-    let pre_flag = scan(&rules.pre_flags, &mut line, budget)?
-        .map(|hit| static_fragment(hit.value))
-        .transpose()?;
+    let pre_flag = match scan(&rules.pre_flags, &mut line, budget)? {
+        Some(hit) => fragment(rules, hit.value, &Args::pre_flag(&hit.captures), budget)?,
+        None => None,
+    };
     let mut skill = scan(&rules.pre_skill_names, &mut line, budget)?.map(|hit| hit.value);
     let Some(form) = scan(&rules.forms, &mut line, budget)? else {
         return Err(early(None, &line, budget));
     };
     let mod_tag = mod_tag(rules, &mut line, budget)?;
-    let mod_tag2 = match mod_tag {
+    let mod_tag2 = match &mod_tag {
         Some(_) => self::mod_tag(rules, &mut line, budget)?,
         None => None,
     };
@@ -149,10 +158,11 @@ fn whole_line(
     budget: &mut RequestBudget,
 ) -> Result<(), Stop> {
     let lowered = line.lowered();
-    if matches_with_capture(&rules.jewel_funcs, lowered, budget)?
-        || rules.jewel_funcs.contains(lowered)
-    {
-        return Err(Stop::Unanswered);
+    if let Some(jewel) = jewel::answer(&rules.jewel_funcs, lowered, budget)? {
+        return Err(Stop::Early(ParseResult {
+            mods: Some(vec![jewel]),
+            extra: None,
+        }));
     }
     if rules.unsupported.contains(lowered) {
         return Err(early(Some(Vec::new()), line, budget));
@@ -161,11 +171,20 @@ fn whole_line(
         && special.span == (0..lowered.len())
     {
         return Err(match special.value {
-            Entry::Static(mods) => Stop::Early(ParseResult {
+            Bound::Static(mods) => Stop::Early(ParseResult {
                 mods: Some(copy_mods(mods, budget)?),
                 extra: None,
             }),
-            Entry::Function(_) => Stop::Unanswered,
+            Bound::Handler(handler) => {
+                let args = Args::special(&special.captures);
+                let mut cx = HandlerCx {
+                    budget,
+                    tables: &rules.tables,
+                    gems: &rules.gems,
+                };
+                Stop::Early(handler.apply(&args, &mut cx)?)
+            }
+            Bound::Unanswered => Stop::Unanswered,
         });
     }
     if let Some(node) = text.strip_prefix(CLUSTER_PREFIX)
@@ -190,15 +209,43 @@ fn whole_line(
     Ok(())
 }
 
-/// Scans `modTagList`; a function entry is not implemented.
+/// Scans `modTagList`; a function entry is called with its captures, unless PoB's
+/// `tagCap[1]:match` raises first.
 fn mod_tag<'r>(
     rules: &'r Rules,
     line: &mut LineBuf,
     budget: &mut RequestBudget,
-) -> Result<Option<&'r Fragment>, Stop> {
-    scan(&rules.mod_tags, line, budget)?
-        .map(|hit| static_fragment(hit.value))
-        .transpose()
+) -> Result<Option<Cow<'r, Fragment>>, Stop> {
+    let Some(hit) = scan(&rules.mod_tags, line, budget)? else {
+        return Ok(None);
+    };
+    let args = Args::mod_tag(&hit.captures).ok_or(Stop::Unanswered);
+    match hit.value {
+        Bound::Static(fragment) => Ok(Some(Cow::Borrowed(fragment))),
+        bound => self::fragment(rules, bound, &args?, budget),
+    }
+}
+
+/// The fragment of a `preFlagList` or `modTagList` entry: its value, or its handler's result
+/// (`None` for `nil`).
+fn fragment<'r>(
+    rules: &'r Rules,
+    bound: &'r Bound<Fragment, dyn FragmentHandler>,
+    args: &Args<'_>,
+    budget: &mut RequestBudget,
+) -> Result<Option<Cow<'r, Fragment>>, Stop> {
+    match bound {
+        Bound::Static(fragment) => Ok(Some(Cow::Borrowed(fragment))),
+        Bound::Handler(handler) => {
+            let mut cx = HandlerCx {
+                budget,
+                tables: &rules.tables,
+                gems: &rules.gems,
+            };
+            Ok(handler.apply(args, &mut cx)?.map(Cow::Owned))
+        }
+        Bound::Unanswered => Err(Stop::Unanswered),
+    }
 }
 
 /// Scans the mod name the way `form` reads it; returns it, and for [`Form::Flag`] the flag.
@@ -242,13 +289,6 @@ fn own_name<'r>(
     Ok(name.value)
 }
 
-fn static_fragment(entry: &Entry<Fragment>) -> Result<&Fragment, Stop> {
-    match entry {
-        Entry::Static(fragment) => Ok(fragment),
-        Entry::Function(_) => Err(Stop::Unanswered),
-    }
-}
-
 /// An early return of `parseMod`: `mods` and the raw line as `extra`, whitespace included.
 pub(crate) fn early(
     mods: Option<Vec<Modifier>>,
@@ -289,19 +329,31 @@ mod tests {
     use tc_luapat::Search;
 
     use super::*;
-    use crate::testing::{answer, fragment, function, list_mod, name, parse, rules, table};
+    use crate::handlers::{Arg, HandlerError};
+    use crate::jewel::Jewel;
+    use crate::testing::{answer, fragment, list_mod, name, parse, rules, table};
 
     fn scanned<'r>(rules: &'r Rules, text: &str, order: Order) -> Scanned<'r> {
         scan_line(rules, text, order, &mut RequestBudget::default()).unwrap()
     }
 
     #[test]
-    fn parse_mod_radius_jewel_match_with_a_capture_or_exact_key_is_unanswered() {
+    fn parse_mod_radius_jewel_match_with_a_capture_or_exact_key_is_its_jewel_func_alone() {
         let mut rules = rules();
-        let jewels = vec![("^(%a+) ring", ()), ("jewel", ()), ("5% more", ())];
+        let jewels = vec![
+            ("^(%a+) ring", Jewel::new("Other", "s:1", Some("s:2"))),
+            ("jewel", Jewel::new("Other", "s:3", None)),
+            ("5% more", Jewel::new("Self", "s:4", None)),
+        ];
         rules.jewel_funcs = table(jewels, Search::Pattern);
-        assert_eq!(parse(&rules, "Cobalt Ring"), None);
-        assert_eq!(parse(&rules, "5% More"), None);
+        for (line, site) in [("Cobalt Ring", "s:2"), ("5% More", "s:4")] {
+            let got = parse(&rules, line).unwrap();
+            let [jewel] = got.mods.as_deref().unwrap() else {
+                panic!("{line}: not one mod");
+            };
+            assert!(matches!(&jewel.value, ModValue::JewelFunc(value) if &*value.site == site));
+            assert_eq!(got.extra, None);
+        }
         assert_eq!(parse(&rules, "A Jewel"), answer(None, Some("A Jewel ")));
     }
 
@@ -321,15 +373,38 @@ mod tests {
         let mut rules = rules();
         rules.specials = table(
             vec![
-                ("^(%d+) life$", Entry::Static(Box::from([life.clone()]))),
-                ("^call (%d+)$", Entry::Function(function())),
-                ("mana", Entry::Static(Box::default())),
+                ("^(%d+) life$", Bound::Static(Box::from([life.clone()]))),
+                ("^call (%d+) (%a+)$", Bound::Handler(&called)),
+                ("^tornado$", Bound::Unanswered),
+                ("mana", Bound::Static(Box::default())),
             ],
             Search::Pattern,
         );
         assert_eq!(parse(&rules, "10 Life"), answer(Some(vec![life]), None));
-        assert_eq!(parse(&rules, "Call 3"), None);
+        let call = list_mod("Call", ModKind::Base, ModValue::Number(3.0));
+        assert_eq!(
+            parse(&rules, "Call 3 ok"),
+            answer(Some(vec![call]), Some("ok"))
+        );
+        assert_eq!(parse(&rules, "Call 3 lua"), None);
+        assert_eq!(parse(&rules, "Tornado"), None);
         assert_eq!(parse(&rules, "10 Mana"), answer(None, Some("10 Mana ")));
+    }
+
+    /// `function(num, _, word) return { mod("Call", "BASE", num) }, word end`, raising on
+    /// "lua".
+    fn called(args: &Args<'_>, cx: &mut HandlerCx<'_>) -> Result<ParseResult, HandlerError> {
+        let (Arg::Number(num), Arg::Text(word)) = (args.first(), args.cap(2)) else {
+            return Err(HandlerError::Unrepresentable);
+        };
+        cx.budget.reserve_bytes(1)?;
+        if word == b"lua" {
+            return Err(HandlerError::Lua);
+        }
+        Ok(ParseResult {
+            mods: Some(vec![list_mod("Call", ModKind::Base, ModValue::Number(num))]),
+            extra: Some(String::from_utf8_lossy(word).into()),
+        })
     }
 
     #[test]
@@ -350,16 +425,10 @@ mod tests {
     }
 
     #[test]
-    fn parse_mod_chosen_pre_flag_or_tag_function_is_unanswered() {
+    fn parse_mod_chosen_pre_flag_or_tag_function_without_handler_is_unanswered() {
         let mut rules = rules();
-        rules.pre_flags = table(
-            vec![("^hits ", Entry::Function(function()))],
-            Search::Pattern,
-        );
-        rules.mod_tags = table(
-            vec![(" per (%d+)", Entry::Function(function()))],
-            Search::Pattern,
-        );
+        rules.pre_flags = table(vec![("^hits ", Bound::Unanswered)], Search::Pattern);
+        rules.mod_tags = table(vec![(" per (%d+)", Bound::Unanswered)], Search::Pattern);
         assert_eq!(parse(&rules, "Hits deal"), None);
         let tagged = scan_line(
             &rules,
@@ -370,10 +439,49 @@ mod tests {
         assert!(matches!(tagged, Err(Stop::Unanswered)));
     }
 
+    const FLAGGED: &dyn FragmentHandler = &flagged;
+
+    /// A fragment whose flags are its first argument, or `nil` for "none".
+    fn flagged(args: &Args<'_>, _: &mut HandlerCx<'_>) -> Result<Option<Fragment>, HandlerError> {
+        match args.first() {
+            Arg::Number(flags) => Ok(Some(fragment(flags.to_bits() >> 52))),
+            Arg::Text(b"none") => Ok(None),
+            Arg::Text(text) => Ok(Some(fragment(u64::try_from(text.len()).unwrap()))),
+            Arg::Nil => Ok(Some(fragment(64))),
+        }
+    }
+
+    #[test]
+    fn scan_line_calls_tag_functions_with_pob_first_arguments() {
+        let mut rules = rules();
+        rules.pre_flags = table(vec![("^(%d+) ", Bound::Handler(FLAGGED))], Search::Pattern);
+        let tags = vec![(" by (%w+)", Bound::Handler(FLAGGED))];
+        rules.mod_tags = table(tags, Search::Pattern);
+        let got = scanned(&rules, "8 1% increased Damage by 0x10 by abc", Order::First);
+        assert_eq!(got.pre_flag.as_deref(), Some(&fragment(1)));
+        let hex = 16.0_f64.to_bits() >> 52;
+        assert_eq!(
+            (got.mod_tag.as_deref(), got.mod_tag2.as_deref()),
+            (Some(&fragment(hex)), Some(&fragment(3)))
+        );
+        let nil = scanned(&rules, "1% increased Damage by none by abc", Order::First);
+        assert_eq!((nil.mod_tag, nil.mod_tag2), (None, None));
+    }
+
+    #[test]
+    fn scan_line_tag_function_on_a_position_capture_is_unanswered() {
+        let mut rules = rules();
+        let tags = vec![(" by ()x", Bound::Handler(FLAGGED))];
+        rules.mod_tags = table(tags, Search::Pattern);
+        let line = "1% increased Damage by x";
+        let got = scan_line(&rules, line, Order::First, &mut RequestBudget::default());
+        assert!(matches!(got, Err(Stop::Unanswered)));
+    }
+
     #[test]
     fn parse_mod_extra_cut_inside_a_character_is_unanswered() {
         let mut rules = rules();
-        rules.pre_flags = table(vec![("^.", Entry::Static(fragment(0)))], Search::Pattern);
+        rules.pre_flags = table(vec![("^.", Bound::Static(fragment(0)))], Search::Pattern);
         assert_eq!(parse(&rules, "Éx"), None);
         assert_eq!(parse(&rules, "Ex"), answer(None, Some("x ")));
     }
@@ -394,7 +502,7 @@ mod tests {
     fn parse_mod_reserves_the_answer_it_copies_and_fails_one_byte_short() {
         let life = list_mod("Life", ModKind::Base, ModValue::Number(10.0));
         let mut rules = rules();
-        let special = Entry::Static(Box::from([life.clone()]));
+        let special = Bound::Static(Box::from([life.clone()]));
         rules.specials = table(vec![("^life$", special)], Search::Pattern);
         let cluster_line = format!("{CLUSTER_PREFIX}x");
         let node = ModValue::Str("x".into());
@@ -422,12 +530,12 @@ mod tests {
     fn scan_line_cuts_each_phrase_in_pob_order_and_keeps_its_value() {
         let mut rules = rules();
         rules.pre_flags = table(
-            vec![("^hits ", Entry::Static(fragment(2)))],
+            vec![("^hits ", Bound::Static(fragment(2)))],
             Search::Pattern,
         );
         let tags = vec![
-            (" on full life", Entry::Static(fragment(4))),
-            (" while moving", Entry::Static(fragment(8))),
+            (" on full life", Bound::Static(fragment(4))),
+            (" while moving", Bound::Static(fragment(8))),
         ];
         rules.mod_tags = table(tags, Search::Pattern);
         rules.mod_flags = table(vec![("with axes", fragment(16))], Search::Plain);
@@ -435,9 +543,9 @@ mod tests {
         let got = scanned(&rules, text, Order::First);
         assert_eq!(got.form, Form::Inc);
         assert_eq!(got.form_captures, [Captured::Text(b"10"[..].into())]);
-        assert_eq!(got.pre_flag, Some(&fragment(2)));
+        assert_eq!(got.pre_flag.as_deref(), Some(&fragment(2)));
         assert_eq!(
-            (got.mod_tag, got.mod_tag2),
+            (got.mod_tag.as_deref(), got.mod_tag2.as_deref()),
             (Some(&fragment(8)), Some(&fragment(4)))
         );
         assert_eq!((got.name, got.skill), (Some(&name("FireDamage")), None));
