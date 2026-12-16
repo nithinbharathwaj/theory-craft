@@ -251,11 +251,11 @@ pub fn oracle(text: &str) -> Result<OracleModSource, Error> {
     for line in text.lines() {
         let record = canon::decode(line.as_bytes())
             .map_err(|_| Error::invalid("l3-items parse table", line))?;
-        if OracleModSource::from_records(std::slice::from_ref(&record)).is_ok() {
+        if OracleModSource::from_item_records(std::slice::from_ref(&record)).is_ok() {
             records.push(record);
         }
     }
-    OracleModSource::from_records(&records)
+    OracleModSource::from_item_records(&records)
         .map_err(|e| Error::invalid("l3-items parse table", &format!("{e}")))
 }
 
