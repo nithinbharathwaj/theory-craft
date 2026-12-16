@@ -258,7 +258,7 @@ pub fn oracle(text: &str) -> Result<OracleModSource, Error> {
             canon::decode(line.as_bytes()).map_err(|_| Error::invalid("l3-items parse table", line))
         })
         .collect::<Result<Vec<_>, _>>()?;
-    OracleModSource::from_records(&records)
+    OracleModSource::from_item_records(&records)
         .map_err(|e| Error::invalid("l3-items parse table", &format!("{e}")))
 }
 
