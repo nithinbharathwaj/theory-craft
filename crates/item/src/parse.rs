@@ -14,6 +14,7 @@ mod advanced;
 mod finish;
 mod grammar;
 mod lines;
+mod magnitude;
 mod mods;
 mod select;
 mod spec;
@@ -249,6 +250,10 @@ struct Reader<'k, 'c> {
     suffix_limit: Option<i64>,
     /// The lines the mod source had no answer for.
     unanswered: Vec<Box<str>>,
+    /// The magnitude lines read, in text order.
+    magnitudes: Vec<magnitude::Magnitude>,
+    /// Whether the text is an advanced copy: it has an affix header or a `{range:…}` tag.
+    advanced_copy: bool,
 }
 
 impl<'k, 'c> Reader<'k, 'c> {
@@ -307,6 +312,8 @@ impl<'k, 'c> Reader<'k, 'c> {
             prefix_limit: None,
             suffix_limit: None,
             unanswered: Vec::new(),
+            magnitudes: Vec::new(),
+            advanced_copy: false,
         }
     }
 
@@ -457,6 +464,7 @@ impl<'k, 'c> Reader<'k, 'c> {
                 _ if self.base.is_some_and(|base| base.flask.is_some())
                     && is_flask_property(line) => {}
                 _ if line.starts_with("{ ") => {
+                    self.advanced_copy = true;
                     self.state.crafted = true;
                     let header = advanced::header(line, self.base.is_some());
                     self.line_prefix = header.prefix;
