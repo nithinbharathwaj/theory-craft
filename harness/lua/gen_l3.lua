@@ -3,6 +3,9 @@
 --   items.jsonl    one record per item and variant selection, sorted by id
 --   summary.json   counts of records by source, of lines by section, of unparsed lines and of
 --                  pasted texts without a base
+--   parse.jsonl    the oracle parse table of the records: PoB's answer for every line the Item
+--                  class handed modLib.parseMod while they were built, {extra, line, mods},
+--                  ascending by line, as data/<pin>/oracle/parse holds them
 --
 -- The items are those of PoB's unique and rare databases, built as Main.lua's loadItemDBs builds
 -- them, the items of the active L4 fixtures, and the pasted item texts of the committed paste
@@ -46,6 +49,20 @@ local SECTIONS = {
 }
 -- The alternate variant slots, by the suffix of their item fields.
 local ALT_SLOTS = { "", "2", "3", "4", "5" }
+
+-- The oracle parse table: PoB's answer for every line the Item class hands modLib.parseMod while
+-- the records are built, as data/<pin>/oracle/parse holds them (ADR-0002 §5), so `tc-item` can
+-- answer its mod lines in oracle mode. Each answer is encoded when first given, before PoB's
+-- item code changes the mods.
+local answers = {}
+local parse_mod = modLib.parseMod
+modLib.parseMod = function(line, ...)
+	local mods, extra = parse_mod(line, ...)
+	if answers[line] == nil then
+		answers[line] = canon.encode({ extra = extra, line = line, mods = mods and plain(mods, "parse") })
+	end
+	return mods, extra
+end
 
 local summary = { no_base = 0, records = {}, sections = {}, unparsed = 0 }
 local function count(t, key)
@@ -380,5 +397,10 @@ end
 summary.total = #ids
 emit.file(OUT .. "items.jsonl", table.concat(lines))
 emit.file(OUT .. "summary.json", canon.encode(summary) .. "\n")
+local parsed_lines = {}
+for i, line in ipairs(sorted_keys(answers)) do
+	parsed_lines[i] = answers[line] .. "\n"
+end
+emit.file(OUT .. "parse.jsonl", table.concat(parsed_lines))
 emit.finish()
 io.stderr:write(format("gen_l3: %d records, %d unparsed lines\n", #ids, summary.unparsed))

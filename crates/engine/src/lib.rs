@@ -26,6 +26,8 @@ mod state;
 mod stats;
 #[cfg(test)]
 mod test_data;
+#[cfg(feature = "testkit")]
+pub mod testkit;
 
 pub use calculation::{Calculation, calculate, calculate_with};
 pub use capture::{Capture, instances_json};
