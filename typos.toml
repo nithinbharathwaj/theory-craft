@@ -11,5 +11,7 @@ explicits = "explicits"
 PNGs = "PNGs"
 
 [default]
-# Build codes (base64 of zlib data, which starts "eJ") in fixtures and tests.
-extend-ignore-re = ['eJ[A-Za-z0-9+/_=-]{16,}']
+# Build codes (base64 of zlib data, which starts "eJ") in fixtures and tests, and the
+# 16-hex-digit source digests the mod parser's handlers bind to, and PoB stat names
+# such as "2ndReserved".
+extend-ignore-re = ['eJ[A-Za-z0-9+/_=-]{16,}', '"[0-9a-f]{16}"', '\b2ndReserved\b']
