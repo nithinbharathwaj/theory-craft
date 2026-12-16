@@ -325,6 +325,7 @@ fn typed_name(kind: &TagKind) -> &'static str {
         TagKind::DistanceRamp(_) => "DistanceRamp",
         TagKind::SocketedIn(_) => "SocketedIn",
         TagKind::ItemCondition(_) => "ItemCondition",
+        TagKind::Global => "Global",
         TagKind::Unknown(_) => "Unknown",
     }
 }
@@ -504,10 +505,9 @@ mod tests {
         assert_eq!((report.mods, report.nested), (8, 2));
         let want = BTreeMap::from([("BASE", 3), ("INC", 3), ("LIST", 2), ("MORE", 2)]);
         assert_eq!(report.kinds, want);
-        let want = BTreeMap::from([("Condition", 2), ("PercentStat", 2)]);
+        let want = BTreeMap::from([("Condition", 2), ("Global", 1), ("PercentStat", 2)]);
         assert_eq!(report.typed_tags, want);
-        let deferred = BTreeMap::from([("Global".to_owned(), 1)]);
-        assert_eq!(report.raw_tags, BTreeMap::from([("Deferred", deferred)]));
+        assert_eq!(report.raw_tags, BTreeMap::new());
         let want = BTreeMap::from([("KeywordFlag", 30), ("ModFlag", 34)]);
         assert_eq!(report.flags, want);
         assert_eq!(report.failures, []);
@@ -575,7 +575,7 @@ mod tests {
         )
         .unwrap();
         assert_eq!(report.failures, []);
-        let want = BTreeMap::from([("Condition", 3), ("PercentStat", 2)]);
+        let want = BTreeMap::from([("Condition", 3), ("Global", 1), ("PercentStat", 2)]);
         assert_eq!(report.typed_tags, want);
     }
 

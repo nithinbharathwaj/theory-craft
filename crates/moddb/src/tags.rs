@@ -221,6 +221,7 @@ fn step<'m>(
         TagKind::MonsterTag(tag) => gear::MonsterTag(tag).apply(scope, value),
         TagKind::SocketedIn(tag) => tag.apply(scope, value),
         TagKind::ItemCondition(tag) => tag.apply(scope, value),
+        TagKind::Global => Ok(Some(value)),
         TagKind::Unknown(raw) => match raw.reason {
             Fallback::UnrecognisedType | Fallback::Deferred => Ok(Some(value)),
             Fallback::UnexpectedShape { .. } => Err(Error::UnknownTag {

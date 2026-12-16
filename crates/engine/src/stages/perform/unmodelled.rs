@@ -266,6 +266,7 @@ impl Reads<'_> {
             | TagKind::DistanceRamp(_)
             | TagKind::SocketedIn(_)
             | TagKind::ItemCondition(_)
+            | TagKind::Global
             | TagKind::Unknown(_) => false,
         }
     }

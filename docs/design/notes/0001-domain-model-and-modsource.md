@@ -380,3 +380,13 @@ under the §2 rules. Only `Global` and `GlobalEffect` stay `Deferred` (§8). The
   `ItemSearch` owns both. `corruptedCond` is a switch: PoB tests it with `if tag.corruptedCond`
   (`Classes/ModStore.lua:835` @ 868135ae), so `false` means the same as an absent field and falls
   back like any other switch set to `false`.
+
+## 12. Amendment: M2-29 (`Global`)
+
+`Global` (`{ type = "Global" }`, `ModParser.lua` `modTagList["global"]` and the "maximum energy
+shield" forms @ 868135ae) carries no field, and no PoB code reads it by type. It matters only
+because it is a tag: `Item.lua`'s `calcLocal` takes an item mod as local only when it has no tag
+but `InSlot`, so a `Global` tag keeps a mod such as "10% increased Global Physical Damage" off the
+item's local values. The payload is `TagKind::Global`, with no data: a `Global` tag with any other
+field falls back with `UnexpectedShape`. `EvalMod` has no branch for it, so the ModDb leaves the
+mod's value as it is, as before.
