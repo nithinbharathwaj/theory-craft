@@ -123,6 +123,9 @@ pub struct Conqueror {
 /// A table from name to name, such as `gemIdLookup`.
 pub type Lookup = BTreeMap<Box<str>, Box<str>>;
 
+/// PoB's `ModFlag`, `KeywordFlag` and `SkillType` globals: table name to constant name to value.
+pub type Enums = BTreeMap<Box<str>, BTreeMap<Box<str>, u64>>;
+
 /// Every pattern table of PoB's mod parser, and the module locals and `data` fields its
 /// functions read, typed (design note 0007 §3.2).
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -178,6 +181,12 @@ pub struct ParserTables {
     pub gem_for_base_name: Lookup,
     /// `data.nonDamagingAilmentTypeList`.
     pub non_damaging_ailment_types: Box<[Box<str>]>,
+    /// The parser's records of the functions file, by key: the functions of its tables, the
+    /// closures they capture (`<owner key>/upvalue:<name>`) and the helpers they share
+    /// (`local:<name>`). Every function upvalue of a record names another record here.
+    pub functions: BTreeMap<Box<str>, HandlerRef>,
+    /// PoB's `ModFlag`, `KeywordFlag` and `SkillType` globals, which the functions read.
+    pub enums: Enums,
 }
 
 /// Pushes `(pattern, value)` onto `table`, whose patterns must stay ascending.
@@ -237,6 +246,9 @@ impl ParserTables {
         tables
             .read_globals(&At::root(&globals))
             .map_err(in_record(FileName::ParserGlobals, 1))?;
+        let enums = single_record(manifest, FileName::Enums, &file)?;
+        tables.enums = read_enums(&At::root(&enums)).map_err(in_record(FileName::Enums, 1))?;
+        tables.functions = handlers;
         Ok(tables)
     }
 
@@ -354,10 +366,24 @@ fn special(
 
 /// A table of strings by string key.
 fn lookup(at: &At<'_>) -> Result<Lookup, Problem> {
+    named(at, At::text)
+}
+
+/// The `ModFlag`, `KeywordFlag` and `SkillType` tables, each of integer values by name.
+fn read_enums(at: &At<'_>) -> Result<Enums, Problem> {
+    only_fields(at, &["KeywordFlag", "ModFlag", "SkillType"])?;
+    named(at, |table| named(table, At::bits))
+}
+
+/// The string-keyed entries of the table at `at`, each value read by `read`.
+fn named<'a, T>(
+    at: &At<'a>,
+    read: impl Fn(&At<'a>) -> Result<T, Problem>,
+) -> Result<BTreeMap<Box<str>, T>, Problem> {
     at.entries()?
         .into_iter()
         .map(|(key, value)| match key {
-            CanonKey::Str(name) => Ok((name.as_str().into(), value.text()?)),
+            CanonKey::Str(name) => Ok((name.as_str().into(), read(&value)?)),
             CanonKey::Int(_) => value.fail(RecordProblem::UnexpectedField),
         })
         .collect()

@@ -470,6 +470,18 @@ skill_id = "FireballPlayer"
   allocated, a node listed twice, and a node or effect that `SwitchVariantNode` rejects. A
   requirement node of a non-default option goes in `tree.raw`, since nothing can path to it
   before the switch.
+- `skills[].enabled`, optional and `true` by default, disables the pasted group when `false`.
+  `skills[].main_active_skill`, optional and 1 by default, sets the group's `mainActiveSkill`,
+  from 1. Both are set right after the group is pasted, before the build is calculated. PoB clamps
+  the main group's `mainActiveSkill` to its active skills on every calculation and keeps the
+  clamped value, so a value above that count survives only on a group that is never the main
+  group during the build.
+- `save`, optional, holds state that only the saved XML has: `main_socket_group` (0 to 100), the
+  build's `mainSocketGroup`, which may name no group, and `weapon_set` (1, 2 or 3), the active
+  item set's weapon set. `scenario.lua` sets them after `tree.raw` and just before the build is
+  saved, so the build is never calculated with them before the save; the load then reads them
+  as it reads a hand-edited or imported build, clamping the main socket group to the saved
+  groups.
 
 ### 4.1 JSON form, input hash and inventory
 
@@ -1468,7 +1480,8 @@ Its known limits:
 | File | Line shape |
 |---|---|
 | `L0/luapat.jsonl` | `{"id":"…","pattern":"…","subject":"…","init":1,"plain":false,"result":{"start":1,"end":13,"caps":["20"]}}`. `plain` is the `find` argument parseMod passes for the pattern's list. `result` is `null` on no match, or `{"error":"<message>"}` with LuaJIT's exact message, location prefix removed (e.g. `"pattern too complex"`) |
-| `L1/parse.jsonl` | `{"id":"<sha1 of line>","line":"…","origin":["modcache","tree","unique","itemmod","gem","fixture"],"mods":[…]|null,"extra":"…"|null,"special_pattern":"…"|null,"form":"…"|null}` |
+| `L1/parse.jsonl` | `{"id":"<sha1 of line>","line":"…","origin":["modcache","tree","unique","rare","itemmod","gem","fixture","forms","bindings"],"mods":[…]|null,"extra":"…"|null,"special_pattern":"…"|null,"form":"…"|null}` |
+| `oracle/parse.<sha256-16>.jsonl` (committed data, ADR-0002 §5) | `{"extra":"…","line":"…","mods":[…],"origin":"tree|fixture|forms|bindings"}` for each `parse.jsonl` record of one of those origins, `mods` and `extra` left out when `null`; `origin` is the first of the record's origins in the order `tree`, `fixture`, `forms`, `bindings` |
 | `L1/synthetic.jsonl` | Same shape as `parse.jsonl` with `"origin":["synthetic"]`, plus `"case":"ambiguous|retry_order1|retry_order2|unmatched_suffix|no_match|tie_index|tie_end|tie_patlen|tie_full"` and `"candidates":[{"pattern":"…","start":1,"end":9}]` (§8.4) |
 | `L2/nodes.jsonl` | `{"id":"node:12345","stats":["…"],"mods":[…],"unparsed":["…"]}`; an option of a switchable, attribute or multiple-choice variant node is its own record, `node:12345/<option key>` |
 | `L3/items.jsonl` | `{"id":"unique:The Anvil, Bloodstone Amulet#v3","raw":"…","parsed":{…},"lines":[{"line":"…","section":"explicit","range":0.5,"mods":[…],"extra":null,…}],"armourData":{…}\|null,"weaponData":{…}\|null}` |
@@ -1482,8 +1495,29 @@ array of canonical mods (§3.3), `[]` for an empty list, and `null` stands for P
   `modLib.parseMod` for the nodes of PoB's latest tree (which must equal the lock's `tree_version`) and the options of each switchable, attribute or multiple-choice variant node: each stat line after the split at
   newlines, and each combination with the following lines that PoB tries, failed ones included.
   `fixture` lines are the non-blank custom-mod lines of the active L4 fixtures, stripped as
-  `ConfigTab` strips them (a blank line is left out: `parseMod("")` gives no mods); the script takes the fixture set `L4` (§2). `origin` lists the line's
-  origins in the order of the table above.
+  `ConfigTab` strips them (a blank line is left out: `parseMod("")` gives no mods); the script takes the fixture set `L4` (§2). `forms` lines are the
+  hand-picked lines of `harness/lua/lib/l1_forms.lua`, for the parseMod forms and mod-list
+  wrappers no other origin of the oracle reaches (`DMG`, `DMGSPELLS`, `DMGBOTH`, the three
+  thorns forms, `DEGEN`, `DEGENFLAT`, `GRANTS`, `REMOVES`, `BASECOST`, `TOTALCOST`,
+  `ExtraAuraEffect` and `ExtraSkillMod`) and for value edges (`.5`, `5.`, `1.2.3`, `.`, the -0
+  of `0% reduced`, unknown damage and resource types, `DOUBLED` over one name and two; over
+  three or more, PoB gives a mod whose `type` is a list, which the mod model cannot hold). Each
+  group of that file names the form its lines must end in or the wrapper every mod must be, and
+  the generator fails when a line misses it; lines of its `raises` group must make PoB's parser
+  raise and are left out (`summary.json` `raised` counts them), as a raise has no record.
+  Lines taken from PoB's data at the pin are marked with their file. `bindings` lines are those
+  of `harness/lua/lib/l1_bindings.lua`, for the `specialModList`, `modTagList`, `preFlagList` and
+  `jewelFuncList` functions the Rust parser binds a handler to (design note 0007 §7.3) that no other origin of
+  the oracle reaches. Each group names a function by its table and pattern; the generator fails
+  unless PoB's parse of each line, its cache entry set aside, is untied, equals the line's
+  ModCache answer when it has one, and calls that function: for `specialModList` as the
+  whole-line match, for `jewelFuncList` as the only pattern of parseMod's first loop that matches
+  with a capture, otherwise as the best match of one of the table's scans in the pass PoB
+  answers with, which must then answer with a non-empty mod list (parseMod's early returns give
+  `nil` or `{}`, dropping the function's fragment). A committed-data test of `tc-modparser` fails
+  when no oracle line that the parser answers as PoB does, with a non-empty mod list, carries a
+  bound function's result. `origin` lists the line's origins in the
+  order of the table above.
 - **L1 fields.** `mods` and `extra` are PoB's answer, ModCache included. `special_pattern` and
   `form` come from a second parse of the line with its cache entry set aside, recorded around
   PoB's own `parseMod` and `scan`: `form` is the `formList` value of the last outermost
@@ -1502,7 +1536,9 @@ array of canonical mods (§3.3), `[]` for an empty list, and `null` stands for P
   (`ModParser.lua:6974-6983` @ 868135ae), so a later line can see a changed table. Our parser
   never mutates its tables. From M2-03 on, the L1 generators snapshot every parser table before
   the corpus, compare after each line, restore the snapshot on a change and list the line in
-  `summary.json` `mutates_tables`; records are therefore answers from unchanged tables.
+  `summary.json` `mutates_tables`; records are therefore answers from unchanged tables. The
+  unpatched parser `gen_l1` checks its answers against is replaced by a fresh one after each such
+  line, as PoB's own would keep the change.
 - **L2.** `stats` are PoB's stat lines after the split, `mods` the `modList` in `AddMod` order (the
   `Tree:<id>` sources and the class-start mods included), and `unparsed` the stat lines whose
   entry in `mods[i]` has no list or an `extra`.
@@ -1713,6 +1749,11 @@ whole path segments, so `/MinionCount` is not under `/Minion`.
   path, pass only when their canonical encodings (§3.1) are equal. NaN therefore equals NaN, and
   `0` differs from `-0`. No tolerance applies. A `keys` path whose values are not both numbers is
   compared the same way, so a type mismatch fails.
+- **Radius jewel functions.** In an L1 answer, the `func` of a `JewelFunc` mod's value compares
+  by its `$fn` site only, and the value's `type` as a string; the marker's `key` is not compared.
+  The key is a label the generator writes (`l1:<id>/value/func`), not PoB data, and a parser that
+  names the function by its `jewelFuncList` entry cannot reproduce it. The captures PoB passed the
+  function are invisible to L1; L2 and L3 check them through the tree pass (PLAN M5-20).
 - **Required-present.** A `keys` or `exact_keys` path missing from our output is a non-pass
   (`MISSING`), whatever PoB's value, zero included.
 - **Stale slice.** A `keys` or `exact_keys` path missing from PoB's output is not a candidate

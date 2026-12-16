@@ -58,24 +58,6 @@ const DEALLOCATED: [(&str, &[u32]); 2] = [
     ("tree-variant-override-hides-duelist-l50", &[52449]),
 ];
 
-/// The unsupported mechanics each fixture reports; every other fixture reports none. A node
-/// that grants a skill reports `tree.granted_skills`, and PoB saves the skill an allocated node
-/// grants as a socket group, which reports `skills`.
-const UNSUPPORTED: [(&str, &[&str]); 3] = [
-    (
-        "tree-variant-inferred-duelist-l50",
-        &["tree.granted_skills"],
-    ),
-    (
-        "tree-variant-option-stats-mercenary-l50",
-        &["skills", "tree.granted_skills"],
-    ),
-    (
-        "tree-variant-override-hides-duelist-l50",
-        &["skills", "tree.granted_skills"],
-    ),
-];
-
 /// The entry of `table` for fixture `id`, or nothing.
 fn listed<T: Copy>(table: &[(&str, &'static [T])], id: &str) -> &'static [T] {
     table
@@ -109,7 +91,7 @@ fn differences(id: &str) -> Vec<(ActorRef, Difference)> {
         }
     }
     assert_eq!(reported, Vec::<&Diagnostic>::new(), "{id}");
-    assert_eq!(unsupported, listed(&UNSUPPORTED, id), "{id}");
+    assert!(unsupported.is_empty(), "{id}: {unsupported:?}");
     let deallocated = listed(&DEALLOCATED, id);
     assert_eq!(
         setup.pruned().get(..deallocated.len()),
