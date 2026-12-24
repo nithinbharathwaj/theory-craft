@@ -12,6 +12,7 @@
 use tc_core::model::SkillTypeId;
 use tc_data::{Skill, SupportContext};
 
+use super::gem_property::Grade;
 use super::gems::valid_level;
 use super::{ActiveEffect, Group, SupportEffect, Unsupported};
 
@@ -33,8 +34,13 @@ pub(super) struct Candidate<'a> {
 
 /// `addBestSupport` over `candidates` in order: the indices of the applied list. A candidate of
 /// the same skill replaces the one listed when its level is higher, or its level equal and its
-/// quality higher; one sharing a gem family replaces every listed support of that family.
-pub(super) fn best_supports(candidates: &[Candidate<'_>]) -> Vec<usize> {
+/// quality higher; one sharing a gem family replaces every listed support of that family. Notes
+/// `skills.gem_quality` when two copies tie on level and one has no quality, which PoB cannot
+/// compare (a Lua error); the listed copy is kept.
+pub(super) fn best_supports(
+    candidates: &[Candidate<'_>],
+    unsupported: &mut Unsupported,
+) -> Vec<usize> {
     let mut applied: Vec<usize> = Vec::new();
     for (index, candidate) in candidates.iter().enumerate() {
         let mut add = true;
@@ -44,6 +50,10 @@ pub(super) fn best_supports(candidates: &[Candidate<'_>]) -> Vec<usize> {
             };
             if candidate.skill.id == other.skill.id {
                 add = false;
+                let tie = candidate.level.total_cmp(&other.level).is_eq();
+                if tie && (candidate.quality.is_nan() || other.quality.is_nan()) {
+                    unsupported.add("skills.gem_quality");
+                }
                 if candidate.level > other.level
                     || (candidate.level.total_cmp(&other.level).is_eq()
                         && candidate.quality > other.quality)
@@ -66,6 +76,64 @@ pub(super) fn best_supports(candidates: &[Candidate<'_>]) -> Vec<usize> {
         }
     }
     applied
+}
+
+/// The grades of the skill setup's supports, by index: `graded` with gem properties applied
+/// and levels validated, `base` as the resolution saw them.
+#[derive(Clone, Copy, Debug)]
+pub(super) struct GroupGrades<'a> {
+    pub(super) graded: &'a [Grade],
+    pub(super) base: &'a [Grade],
+}
+
+impl GroupGrades<'_> {
+    /// Each processed group's applied supports, as indices into `supports`: none for a group
+    /// that takes no supports, else its best supports at their graded grades. Notes
+    /// `skills.support_contexts` when a group with a context effect gets its best supports from
+    /// other gems than at its base grades, which the resolution filtered the contexts with.
+    pub(super) fn applied(
+        self,
+        supports: &[SupportEffect],
+        has_context: impl Fn(usize) -> bool,
+        takes_none: impl Fn(usize) -> bool,
+        unsupported: &mut Unsupported,
+    ) -> Vec<(usize, Vec<usize>)> {
+        let mut applied = Vec::new();
+        let mut first = 0;
+        while let Some(head) = supports.get(first) {
+            let len = supports
+                .iter()
+                .skip(first)
+                .take_while(|support| support.group == head.group)
+                .count();
+            let mut best = |grades: &[Grade]| {
+                let candidates: Vec<_> = (first..first + len)
+                    .filter_map(|at| {
+                        let (support, grade) = (supports.get(at)?, grades.get(at)?);
+                        Some(Candidate {
+                            skill: &support.skill,
+                            level: grade.level,
+                            quality: grade.quality,
+                        })
+                    })
+                    .collect();
+                let best = best_supports(&candidates, unsupported).into_iter();
+                best.map(|at| first + at).collect::<Vec<_>>()
+            };
+            let chosen = best(self.graded);
+            if has_context(head.group) && best(self.base) != chosen {
+                unsupported.add("skills.support_contexts");
+            }
+            let list = if takes_none(head.group) {
+                Vec::new()
+            } else {
+                chosen
+            };
+            applied.push((head.group, list));
+            first += len;
+        }
+        applied
+    }
 }
 
 /// A support's level as `validateGemLevel` leaves it, noting `skills.gem_level` where the
@@ -319,7 +387,8 @@ mod tests {
                 candidate(&b, 1.0, 0.0),
                 candidate(&a, later.0, later.1),
             ];
-            assert_eq!(best_supports(&list), want, "{later:?}");
+            let best = best_supports(&list, &mut Unsupported::default());
+            assert_eq!(best, want, "{later:?}");
         }
     }
 
@@ -335,7 +404,8 @@ mod tests {
             candidate(&b, 20.0, 20.0),
             candidate(&c, 1.0, 0.0),
         ];
-        assert_eq!(best_supports(&list), [3, 1, 3]);
+        let best = best_supports(&list, &mut Unsupported::default());
+        assert_eq!(best, [3, 1, 3]);
     }
 
     #[test]
@@ -399,5 +469,43 @@ mod tests {
         let mut unsupportable = skill;
         unsupportable.cannot_be_supported = true;
         assert_eq!(taken(&unsupportable, &[&minion]).takes, [false]);
+    }
+
+    #[test]
+    fn group_grades_report_contexts_only_when_grading_changes_a_context_groups_best_supports() {
+        let copy = |group| SupportEffect {
+            group,
+            gem: 0,
+            skill: support("A", &[], &[], &[], &[]).into(),
+            level: 1.0,
+            quality: 0.0,
+        };
+        let supports = [copy(0), copy(0), copy(1)];
+        let grade = |level| Grade {
+            level,
+            quality: 0.0,
+        };
+        let base = [grade(2.0), grade(1.0), grade(1.0)];
+        let graded = [grade(1.0), grade(2.0), grade(1.0)];
+        for (graded, context, report, want) in [
+            (&graded, true, true, [1]),
+            (&graded, false, false, [1]),
+            (&base, true, false, [0]),
+        ] {
+            let grades = GroupGrades {
+                graded,
+                base: &base,
+            };
+            let mut unsupported = Unsupported::default();
+            let applied = grades.applied(
+                &supports,
+                |g| g == 0 && context,
+                |g| g == 1,
+                &mut unsupported,
+            );
+            assert_eq!(applied, [(0, want.to_vec()), (1, Vec::new())]);
+            let reported = unsupported.0.contains(&"skills.support_contexts");
+            assert_eq!(reported, report, "{graded:?} {context}");
+        }
     }
 }

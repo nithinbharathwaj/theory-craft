@@ -24,6 +24,8 @@ export const MECHANIC_MESSAGES: ReadonlyMap<string, string> = new Map(
     "skills.gem_level": "Gem levels outside the game data's range aren't calculated yet.",
     "skills.gem_name": "Gems saved only by name aren't recognised yet, so they're ignored.",
     "skills.gem_property": "Some effects that change gem levels or quality aren't calculated yet.",
+    "skills.gem_quality":
+      "Copies of a support gem at the same level can't be compared yet when one has no quality.",
     "skills.gem_variant":
       "Some gems with more than one version can't be told apart yet, so they're ignored.",
     "skills.granted_unknown":
