@@ -117,7 +117,7 @@ impl<'d> SetupStages<'d> {
                 source,
             },
             tree: Tree { setup, source },
-            skills: SkillsStage { setup },
+            skills: SkillsStage { setup, data },
         }
     }
 

@@ -32,6 +32,23 @@ pub struct ActiveEffect {
     pub stat_set: f64,
 }
 
+/// A support effect: a support skill of an enabled gem in a processed group, as PoB's
+/// `supportEffect` before gem properties apply.
+#[derive(Clone, Debug)]
+#[non_exhaustive]
+pub struct SupportEffect {
+    /// The index of its group in [`SkillSetup::groups`](super::SkillSetup::groups).
+    pub group: usize,
+    /// The index of its gem in the group.
+    pub gem: usize,
+    /// The support skill.
+    pub skill: Arc<Skill>,
+    /// The gem level, without its corruption level.
+    pub level: f64,
+    /// The gem quality.
+    pub quality: f64,
+}
+
 /// The virtuous mote skill counts by attribute, PoB's `StrengthMoteSkillCount` and its kin.
 #[derive(Clone, Copy, Debug, PartialEq)]
 #[non_exhaustive]
@@ -57,6 +74,7 @@ impl Default for MoteCounts {
 /// What the processed groups yield.
 pub(super) struct Active {
     pub(super) effects: Vec<ActiveEffect>,
+    pub(super) supports: Vec<SupportEffect>,
     pub(super) main_skill: Option<usize>,
     pub(super) motes: MoteCounts,
     /// Whether an enabled group uses the third weapon set, not the env's, which PoB builds a
@@ -85,6 +103,7 @@ pub(super) fn activate(
     let main = position(main, groups.len());
     let mut active = Active {
         effects: Vec::new(),
+        supports: Vec::new(),
         main_skill: None,
         motes: MoteCounts::default(),
         third_set_contexts: false,
@@ -108,6 +127,13 @@ pub(super) fn activate(
                 {
                     if skill.support {
                         unsupported.add("skills.supports");
+                        active.supports.push(SupportEffect {
+                            group: index,
+                            gem: gem_index,
+                            level: gem.level,
+                            quality: gem.quality,
+                            skill,
+                        });
                     }
                     continue;
                 }

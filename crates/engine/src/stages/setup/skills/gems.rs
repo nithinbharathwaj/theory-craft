@@ -32,6 +32,8 @@ pub struct GemInstance<'d> {
     pub enabled: bool,
     /// Whether the gem's first and second skills apply their global effects.
     pub enable_global: [bool; 2],
+    /// Whether the gem is corrupted.
+    pub corrupted: bool,
     /// The level corruption adds.
     pub corrupt_level: f64,
     /// The stat set chosen for each of the gem's skills, by skill id.
@@ -74,6 +76,7 @@ impl<'d> GemInstance<'d> {
             quality: saved.quality.unwrap_or(f64::NAN),
             enabled: saved.enabled,
             enable_global: saved.enable_global,
+            corrupted: saved.corrupted,
             corrupt_level: saved.corrupt_level,
             stat_sets: saved
                 .stat_sets
@@ -101,6 +104,7 @@ impl<'d> GemInstance<'d> {
             quality: 0.0,
             enabled: true,
             enable_global: [true, true],
+            corrupted: false,
             corrupt_level: 0.0,
             stat_sets: Vec::new(),
             from_tree: true,
