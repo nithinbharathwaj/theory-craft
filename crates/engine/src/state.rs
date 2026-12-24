@@ -64,18 +64,20 @@ pub struct EffectState {
     pub quality: f64,
     /// The index of the effect's stat set, from 1.
     pub stat_set: f64,
-    /// The supports of the effect's group.
+    /// The applied supports of the effect's group, in PoB's list order: its best supports
+    /// (`addBestSupport`), which may name one support twice; none for a group that takes no
+    /// supports. Which of them the effect takes is the active skill's to decide.
     pub supports: Box<[SupportState]>,
 }
 
-/// A support of an active effect's group.
+/// An applied support of an active effect's group.
 #[derive(Clone, Copy, Debug, PartialEq)]
 #[non_exhaustive]
 pub struct SupportState {
     /// The index of the support in the skill setup's
     /// [`supports`](crate::setup::SkillSetup::supports).
     pub support: usize,
-    /// The support's level, gem properties applied.
+    /// The support's level, gem properties applied and validated against its skill's levels.
     pub level: f64,
     /// The support's quality, gem properties applied; NaN where Lua holds nil.
     pub quality: f64,

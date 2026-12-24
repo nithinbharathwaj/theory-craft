@@ -24,6 +24,8 @@ mod stage;
 mod stages;
 mod state;
 mod stats;
+#[cfg(test)]
+mod test_data;
 #[cfg(feature = "testkit")]
 pub mod testkit;
 

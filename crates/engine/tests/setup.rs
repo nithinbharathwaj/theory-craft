@@ -404,12 +404,14 @@ fn setup_runs_identically_twice() {
 
 const LIFE: &str = r#"{"flags":0,"keywordFlags":0,"name":"Life","type":"BASE","value":1}"#;
 const MINION_LIFE: &str = r#"{"flags":0,"keywordFlags":0,"name":"MinionModifier","type":"LIST","value":{"mod":{"flags":0,"keywordFlags":0,"name":"Life","type":"MORE","value":10}}}"#;
+const EXTRA_SUPPORT: &str = r#"{"flags":0,"keywordFlags":0,"name":"ExtraSupport","type":"LIST","value":{"level":1,"skillId":"SupportManaFlarePlayer"}}"#;
+const GEM_CORRUPTION: &str = r#"{"flags":0,"keywordFlags":0,"name":"GemProperty","type":"LIST","value":{"key":"corruptLevel","keyword":"all","value":1}}"#;
 
 fn decode(json: &str) -> Modifier {
     Modifier::try_from(&canon::decode(json.as_bytes()).unwrap()).unwrap()
 }
 
-/// A mod source that knows four lines: two that parse, one PoB cannot parse, and one it parses
+/// A mod source that knows six lines: four that parse, one PoB cannot parse, and one it parses
 /// in part.
 struct Fake;
 
@@ -428,9 +430,26 @@ impl ModSource for Fake {
             "minion life" => Some(answer(Some(vec![decode(MINION_LIFE)]), None)),
             "nonsense" => Some(answer(None, Some("nonsense"))),
             "life and more" => Some(answer(Some(vec![decode(LIFE)]), Some("and more"))),
+            "extra support" => Some(answer(Some(vec![decode(EXTRA_SUPPORT)]), None)),
+            "gem corruption" => Some(answer(Some(vec![decode(GEM_CORRUPTION)]), None)),
             _ => None,
         })
     }
+}
+
+#[test]
+fn skills_report_item_supports_and_gem_properties_they_cannot_apply() {
+    let blocks = custom(concat!(
+        r#"<CustomModifierBlock enabled="true" title="A">extra support"#,
+        "\n",
+        r#"gem corruption</CustomModifierBlock>"#,
+    ));
+    let envs = run_with(&witch("", &blocks), BudgetLimits::default(), &Fake).unwrap();
+    let state = envs.get(PassEnv::Main);
+    assert_eq!(
+        unsupported(state),
+        ["skills.gem_property", "skills.item_granted"]
+    );
 }
 
 fn custom(blocks: &str) -> String {
@@ -627,10 +646,7 @@ fn tree_reports_cluster_nodes_and_node_effects_once() {
     .build();
     let envs = set_up(&build);
     let state = envs.get(PassEnv::Main);
-    assert_eq!(
-        unsupported(state),
-        ["tree.cluster_nodes", "skills.supports"]
-    );
+    assert_eq!(unsupported(state), ["tree.cluster_nodes"]);
 }
 
 #[test]

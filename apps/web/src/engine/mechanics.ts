@@ -29,7 +29,9 @@ export const MECHANIC_MESSAGES: ReadonlyMap<string, string> = new Map(
     "skills.granted_unknown":
       "Some skills granted by passives aren't in the game data yet, so they're ignored.",
     "skills.item_granted": "Skills granted by items aren't calculated yet.",
-    "skills.supports": "Support gems aren't calculated yet. Stats ignore them.",
+    "skills.support_contexts":
+      "Supports that only apply to some of a gem's skills aren't fully calculated yet.",
+    "skills.support_effects": "Support gems that support each other aren't calculated yet.",
     "skills.thorns": "Skills that deal thorns damage aren't calculated yet.",
     "skills.weapon_set_contexts": "Skills used with your other weapon set aren't calculated yet.",
     "tree.allocate_from_radius":
