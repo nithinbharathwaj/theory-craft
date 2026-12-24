@@ -826,7 +826,7 @@ fn skill_setup_stage_records_the_best_of_two_copies_of_a_support() {
 }
 
 #[test]
-fn skill_setup_tied_copies_of_a_support_without_quality_are_reported() {
+fn skill_setup_stage_reports_tied_copies_of_a_support_without_quality_after_gem_properties() {
     let flare = |quality: &str| MANA_FLARE.replace("/>", &format!("{quality}/>"));
     for (second, want) in [(r#" quality="0""#, false), ("", true)] {
         let group = format!(
@@ -836,10 +836,18 @@ fn skill_setup_tied_copies_of_a_support_without_quality_are_reported() {
         );
         let build = witch(&group, "1", "");
         let resolved = setup(&build).skills().unsupported().to_vec();
-        assert_eq!(resolved.contains(&"skills.gem_quality"), want, "{second}");
+        assert!(!resolved.contains(&"skills.gem_quality"), "{second}");
         let staged = stage_mechanics(&build, DATA.oracle());
         assert_eq!(staged.contains(&"skills.gem_quality"), want, "{second}");
     }
+    let group = format!(
+        r#"<Skill><Gem skillId="FireballPlayer" level="1"/>{}{}</Skill>"#,
+        flare(r#" quality="0""#),
+        flare("")
+    );
+    let build = witch_with_lines(&group, "+5% to Quality of all Skills", "");
+    let staged = stage_mechanics(&build, DATA.oracle());
+    assert!(!staged.contains(&"skills.gem_quality"), "{staged:?}");
 }
 
 #[test]
