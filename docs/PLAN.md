@@ -1092,7 +1092,7 @@ where PoB has no reliable boundary, then end to end. Multi-skill FullDPS is not 
 | M3-13 | Offence: crit ∥ | M3-08 / M3-02, M3-24 | Stage | Slice `M3-13` 100% injected | S |
 | M3-14 | Offence: speed and hit chance ∥ | M3-08 / M3-02, M3-24 | Stage (behaviour reference: speed sections, `calcs.hitChance`) | Slice `M3-14` 100% injected | M |
 | M3-15 | Offence: DPS combine | M3-12, M3-13, M3-14 / M3-02, M3-24 | Stage: average hit and damage, dual-wield combination, total DPS, the single-skill `SkillDPS` entry | Slice `M3-15` 100% injected, including required-absent keys | M |
-| M3-16 | Offence integration (end to end) | M3-05, M3-07, M3-09…M3-15 / M3-24 | Pipeline wiring from setup to offence; checkpoint-map rows | Slice `M3-16` 100% in `oracle` and `parser` modes | M |
+| M3-16 | Offence integration (end to end) | M3-05, M3-07, M3-09…M3-15, M2-30 / M3-24 | Design note 0015. `CalcEnv` from the build config; the schedule built at the `initEnv` boundary (pass list from the main skill's flags); the single-skill `SkillDPS` entry and Full DPS totals (`Calcs.lua` `calcFullDPS`, `mergeFullDPSPass`) and the `Spec:*` totals; offence reads of unmodelled perform variables diagnosed; checkpoint-map rows | Slices `M3-16` (at least 40 fixtures), `M3-16-full-dps` and `M3-16-skill-dps` 100% in `oracle` and `parser` modes, with no `Unsupported` on their fixtures | M |
 | M3-17 | Offence fixtures (raw) · **Done** | M0-10 / M0-12 | At least 40 fixtures with goldens and v1 traces, including ports from `TestOffence`, `TestAttacks` and `TestSkills`, **plus the pass-validation fixtures**: two-skill FullDPS, dual wield, player with minion and enemy; **hand-written expected instance keys** per fixture in `fixtures-inventory/instances/` (from the fixture design, not from a trace). No slices | `repro` stable; every fixture has an instance file | M |
 | M3-18 | Publication allowlist and approval flow | M0-16 / — | `publish_allowlist.toml` (versioned); fail-closed sanitiser; `xtask fixture add-build` prints the exact XML and sha256; opaque consent id and `derived_repros` metadata | Unknown attribute or element is rejected; snapshot of the approval output; no consent data in the repo (guard check) | M |
 | M3-19 | L5 intake (maintainer) | M3-18 / — | 10 approved builds | Goldens generated; headline score reported | S |
@@ -1202,7 +1202,7 @@ its slice, created by M5-27.
 | M5-29 | Parser closure wave C (L1 ≥ 98%) | M2-25 / — | M |
 | M5-30 | Parser closure wave D (L1 ≥ 99.5%) | M5-29 / — | M |
 | M5-31 | Fallback removal | M5-30 / M5-27, M5-28 | S |
-| M5-32 | FullDPS multi-skill pass: the reusable pass construct (per-skill `initEnv`/schedule rounds, entry state, reset/restore and accumulation order from traces), `SkillDPS` with several entries, best-ailment entries | M3-16 / M3-17, M5-27 | M |
+| M5-32 | FullDPS multi-skill pass: the reusable pass construct (per-skill `initEnv`/schedule rounds, entry state, reset/restore and accumulation order from traces), `SkillDPS` with several entries, best-ailment entries; the per-perform skill list and whether `skillData` writes survive a round (design note 0015 §4, §6); the per-skill cost checks | M3-16 / M3-17, M5-27 | M |
 | M5-33 | Party tab: imported party member stats, auras, curses, warcries, links, enemy conditions and enemy mods (`PartyTab.lua`, `CalcSetup.lua:1058`). Until then a build with any is diagnosed `Unsupported { mechanic: "party" }` (design note 0003 §2) | M5-03 / M5-27 | M |
 
 **Note (M1-17):** M1-17 already adds a datagen snapshot of the default config and the
