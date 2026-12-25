@@ -11,7 +11,7 @@ use tc_crosscheck::compare::{Applicable, ClosedPrefixes, Scope, Verdict, compare
 use tc_crosscheck::injected::{InjectedPoints, checkpoint_with, instance_pairs};
 use tc_crosscheck::tolerance::{Level, Tolerance};
 use tc_engine::offence::BuffMode;
-use tc_engine::testkit::{EnvCheckpoint, ctx_from_checkpoint};
+use tc_engine::testkit::{Checkpoint, EnvCheckpoint, Injected, ctx_from_checkpoint};
 use tc_engine::{ActorRef, Hand, InvocationId, PassKind, Stage};
 use tc_moddb::Precision;
 
@@ -192,6 +192,7 @@ fn run_pair<S: Stage>(
     if let Err(err) = stage.run(&mut ctx, &invocation) {
         return Outcome::Failed(vec![format!("run: {err}")]);
     }
+    let mut failures = skill_mods_differ(&injected, bytes, exit);
     let mut budget = RequestBudget::default();
     let stats = injected.state().stats(actor).unwrap();
     let projected = stats.project(&mut budget).unwrap();
@@ -201,11 +202,29 @@ fn run_pair<S: Stage>(
         .iter()
         .find(|capture| capture.key == *exit)
         .unwrap();
-    let failures = differences(&ours, theirs.output.as_ref().unwrap(), slice);
+    failures.extend(differences(&ours, theirs.output.as_ref().unwrap(), slice));
     if failures.is_empty() {
         Outcome::Passed
     } else {
         Outcome::Failed(failures)
+    }
+}
+
+fn skill_mods_differ(injected: &Injected, bytes: &[u8], exit: &InstanceKey) -> Vec<String> {
+    let ours = injected.checkpoint().unwrap().canonical();
+    let theirs = match checkpoint_with(bytes, exit, &DATA) {
+        Ok(theirs) => theirs.canonical(),
+        Err(err) => return vec![format!("exit state: {err}")],
+    };
+    let mods = |checkpoint: &Checkpoint| {
+        let skill = checkpoint.skill.as_ref().unwrap();
+        skill.layers.first().map(|layer| layer.mods.clone())
+    };
+    let (ours, theirs) = (mods(&ours), mods(&theirs));
+    if ours == theirs {
+        Vec::new()
+    } else {
+        vec![format!("skill mods: ours {ours:?}, PoB {theirs:?}")]
     }
 }
 
