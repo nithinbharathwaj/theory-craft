@@ -15,9 +15,10 @@ use tc_core::canon::{self, CanonKey, CanonValue};
 use tc_core::model::{ModValue, Modifier, VarId};
 use tc_engine::perform::Attributes;
 use tc_engine::setup::new_state;
+use tc_engine::testkit::set_loadout;
 use tc_engine::{
-    ActorRef, CalcError, DiagnosticKind, InvocationId, OutStat, PassEnv, PassKind, SkillCalc,
-    SkillData, SkillFlags, SkillId, Stage, StageCtx, State,
+    ActorRef, CalcError, DiagnosticKind, Hand, InvocationId, OutStat, PassEnv, PassKind, SkillCalc,
+    SkillData, SkillFlags, SkillId, Stage, StageCtx, State, WeaponSource,
 };
 use tc_moddb::QueryCfg;
 
@@ -762,6 +763,24 @@ fn attribute_mod_reading_a_step_before_the_defences_is_reported_once() {
             1,
         ),
         (
+            "attribute mod reading a charm condition",
+            "Dex",
+            r##""#1":{"type":"Condition","var":"UsingThawingCharm"},"##,
+            1,
+        ),
+        (
+            "attribute mod reading a weapon condition the loadout sets",
+            "Str",
+            r##""#1":{"type":"Condition","var":"UsingStaff"},"##,
+            0,
+        ),
+        (
+            "attribute mod reading an armour slot condition the loadout sets",
+            "Int",
+            r##""#1":{"type":"Condition","var":"UsingBody Armour"},"##,
+            0,
+        ),
+        (
             "attribute mod reading a condition the stage sets",
             "Int",
             r##""#1":{"type":"Condition","var":"StrHighestAttribute"},"##,
@@ -963,4 +982,95 @@ fn conditions_ailment_from_crit_always_alt_ailments_is_decided_by_the_main_skill
     );
     assert!(!condition(&cannot, "CanInflictSap"));
     assert_eq!(unsupported(&cannot), Vec::<&str>::new());
+}
+
+/// A held weapon: its type and whether it counts as every one-handed weapon.
+type Weapon = (&'static str, bool);
+
+/// Runs the stage for the player with the equipped `items` and the weapons `held` in the main
+/// and off hands.
+fn run_loadout(items: &[(&'static str, &str, bool)], held: [Option<Weapon>; 2]) -> State {
+    let mut state = new_state(&DATA, &mut RequestBudget::default()).unwrap();
+    let stage = Attributes::new(&DATA);
+    let invocation = invocation(&stage);
+    let mut budget = RequestBudget::default();
+    let mut ctx = StageCtx::new(&mut state, &mut budget, &stage, &invocation);
+    set_loadout(&mut ctx, PLAYER, items).unwrap();
+    for (hand, held) in Hand::ALL.into_iter().zip(held) {
+        let Some((kind, all_one_handed)) = held else {
+            continue;
+        };
+        let mut weapon = WeaponSource::default();
+        weapon.weapon_type = Some(kind.into());
+        if all_one_handed {
+            weapon
+                .extra
+                .insert("countsAsAll1H".into(), ModValue::Bool(true));
+        }
+        ctx.set_weapon(PLAYER, hand, weapon).unwrap();
+    }
+    stage.run(&mut ctx, &invocation).unwrap();
+    state
+}
+
+#[test]
+fn conditions_of_the_off_hand_item_follow_its_type() {
+    let sword = Some(("One Hand Sword", false));
+    let cases: [(&str, &str, [bool; 3]); 3] = [
+        ("Shield", "Shield", [true, false, false]),
+        ("Focus", "Focus", [false, true, false]),
+        ("Quiver", "Quiver", [false, false, false]),
+    ];
+    for (name, kind, want) in cases {
+        let items = [
+            ("Weapon 1", "One Hand Sword", true),
+            ("Weapon 2", kind, false),
+        ];
+        let state = run_loadout(&items, [sword, None]);
+        let got = ["UsingShield", "UsingFocus", "OffHandIsEmpty"].map(|var| condition(&state, var));
+        assert_eq!(got, want, "{name}");
+    }
+    let state = run_loadout(&[("Weapon 1", "One Hand Sword", true)], [sword, None]);
+    assert!(condition(&state, "OffHandIsEmpty"));
+}
+
+#[test]
+fn conditions_of_dual_wielding_compare_the_weapons_labels_and_count_all_one_handed_weapons() {
+    let cases: [(&str, [Weapon; 2], [bool; 3]); 4] = [
+        (
+            "a sword and a mace",
+            [("One Hand Sword", false), ("One Hand Mace", false)],
+            [true, false, false],
+        ),
+        (
+            "a thrusting sword, labelled a one hand sword, and a sword",
+            [
+                ("Thrusting One Hand Sword", false),
+                ("One Hand Sword", false),
+            ],
+            [false, false, false],
+        ),
+        (
+            "a claw and a weapon counting as every one-handed weapon",
+            [("Claw", false), ("One Hand Mace", true)],
+            [true, true, false],
+        ),
+        (
+            "two claws",
+            [("Claw", false), ("Claw", false)],
+            [false, true, false],
+        ),
+    ];
+    for (name, [main, off], want) in cases {
+        let items = [("Weapon 1", main.0, true), ("Weapon 2", off.0, true)];
+        let state = run_loadout(&items, [Some(main), Some(off)]);
+        assert!(condition(&state, "DualWielding"), "{name}");
+        let got = [
+            "WieldingDifferentWeaponTypes",
+            "DualWieldingClaws",
+            "DualWieldingDaggers",
+        ]
+        .map(|var| condition(&state, var));
+        assert_eq!(got, want, "{name}");
+    }
 }
