@@ -40,12 +40,16 @@ const LIVE: &str = "crosscheck-live.yml";
 /// Live mode's triggers, exactly: nightly and by hand, never a pull request.
 const LIVE_TRIGGERS: &[&str] = SCOREBOARD_TRIGGERS;
 
-/// Live mode's jobs, exactly, and the exact permissions of each: the job that runs the oracle
-/// holds none, and only the reporting job may write, to issues.
+/// Live mode's jobs, exactly, and the exact permissions of each: the jobs that run the oracle
+/// hold none, and only the reporting job may write, to issues.
 const LIVE_PERMISSIONS: &[(&str, &str)] = &[
     ("live", "{}"),
+    ("l6", "{}"),
     ("report", "contents: read\nissues: write\n"),
 ];
+
+/// Live mode's jobs that run the oracle, which may hold no credential.
+const LIVE_ORACLE_JOBS: [&str; 2] = ["live", "l6"];
 
 /// The condition of live mode's `report` job: after the `live` job whatever its outcome, unless the
 /// run was cancelled, and on `main` only.
@@ -276,8 +280,8 @@ enum Violation {
     /// A live-mode job is missing or unlisted, or its permissions are not exactly its
     /// [`LIVE_PERMISSIONS`] entry.
     LivePermissions(String),
-    /// Live mode's `live` job, or the workflow-level `env` it inherits, reads a secret or the
-    /// workflow token, in any expression form.
+    /// A live-mode job of [`LIVE_ORACLE_JOBS`], or the workflow-level `env` it inherits, reads a
+    /// secret or the workflow token, in any expression form.
     LiveCredentials,
     /// Live mode's `live` upload is archived, or the `report` job's download decompresses.
     LiveArtifacts,
@@ -850,10 +854,14 @@ fn lint_live(doc: &Yaml, out: &mut Vec<Violation>) {
         }
     }
     let live = &doc["jobs"]["live"];
+    let oracle_jobs = LIVE_ORACLE_JOBS.map(|name| &doc["jobs"][name]);
     let mut texts = Vec::new();
-    strings(live, &mut texts);
+    for job in oracle_jobs {
+        strings(job, &mut texts);
+    }
     strings(&doc["env"], &mut texts);
-    if texts.iter().any(|text| reads_credential(text)) || !live["secrets"].is_badvalue() {
+    let secrets = oracle_jobs.iter().any(|job| !job["secrets"].is_badvalue());
+    if texts.iter().any(|text| reads_credential(text)) || secrets {
         out.push(Violation::LiveCredentials);
     }
     let uploads_unarchived = steps(live)
@@ -1915,6 +1923,11 @@ fn lint_pins_live_mode_triggers_permissions_credentials_and_main_only_report() {
         (
             "live reading a secret",
             planted_in(LIVE, "live", fetch, &with_env("T: ${{ secrets.T }}")),
+            vec![Violation::LiveCredentials],
+        ),
+        (
+            "l6 reading the token",
+            planted_in(LIVE, "l6", fetch, &with_env("T: ${{ github.token }}")),
             vec![Violation::LiveCredentials],
         ),
         (

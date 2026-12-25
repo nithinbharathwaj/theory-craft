@@ -2,7 +2,9 @@
 # pinned PoB container rebuilds every active L4 fixture of main and its answers are compared with
 # the committed goldens. `live` runs the oracle with no token at all; `report` builds tc-gate from
 # the same commit, checks the report's identity and is the only job that files the drift issue. A
-# cancelled run files nothing.
+# cancelled run files nothing. `l6` (PLAN M3-20) applies 200 seeded op lists to the L4 bases in
+# both engines and fails the run if the build states differ; the run id seeds it, and the log
+# names each differing variant's base and ops.
 
 name: crosscheck-live
 
@@ -45,6 +47,23 @@ jobs:
           archive: false
           if-no-files-found: ignore
           retention-days: 14
+
+  l6:
+    name: l6
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    permissions: {}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install the toolchain from rust-toolchain.toml
+        run: rustup toolchain install --no-self-update
+      - run: cargo xtask pob fetch
+      - name: Apply seeded ops to the L4 bases in both engines and compare the states
+        env:
+          SEED: ${{ github.run_id }}
+        run: cargo xtask crosscheck l6 --seed "$SEED" --variants 200
 
   report:
     name: report
