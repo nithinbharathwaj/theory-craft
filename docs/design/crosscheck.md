@@ -1118,8 +1118,9 @@ The first row shows the form a trace v2 state capture allows; the committed v1 m
   with every kind. The state is:
   - modDB layers, with parent links and insertion order;
   - conditions, multipliers and stats;
-  - for the instance's skill: flags, cfg, data, level (`activeEffect.level`) and skill-modList
-    layers, and per hand the
+  - for the instance's skill: flags, cfg, data, level (`activeEffect.level`), its supports
+    (`supportList`: each support's granted effect and gem by reference, level and quality) and
+    skill-modList layers, and per hand the
     actor's weapon data (`weaponData1`, `weaponData2`), the skill's cfg for the hand and the
     actor's weapon range (`weaponRange1`, `weaponRange2`, set by the offence prelude and read by
     loop B's area calculations), each when it exists, so a spell's weapons are captured without

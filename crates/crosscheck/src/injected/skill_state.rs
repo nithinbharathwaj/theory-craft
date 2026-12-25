@@ -5,11 +5,11 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use tc_core::calc::damage::DamageType;
-use tc_core::canon::{CanonKey, CanonValue};
+use tc_core::canon::{CanonKey, CanonValue, IntKey};
 use tc_core::model::{KeywordFlags, ModFlags, ModValue, SkillTypeId, VarId};
 use tc_data::GameData;
 use tc_engine::testkit::{CfgCheckpoint, SkillCalcCheckpoint};
-use tc_engine::{Hand, SkillData, SkillFlags, WeaponSource, gem_cfg};
+use tc_engine::{Hand, SkillData, SkillFlags, SupportGem, WeaponSource, gem_cfg};
 use tc_moddb::SkillCfg;
 
 use super::{Pool, table};
@@ -73,6 +73,7 @@ pub(super) fn decode(
         data: skill_data(field("data"))?,
         cfg,
         hands,
+        supports: supports(field("supports"), refs, data)?,
     };
     Ok((calc, (weapons, ranges)))
 }
@@ -262,6 +263,57 @@ fn bits(value: Option<&CanonValue>, field: &'static str) -> Result<u64, Error> {
         }
         Some(_) => Err(Error::invalid(field, "not flag bits")),
     }
+}
+
+/// The supports `supportList`, in list order: each support's level and quality, its granted
+/// effect from its `skill:` reference and its colour from its `gem:` reference's first granted
+/// effect.
+fn supports(
+    value: &CanonValue,
+    refs: &BTreeMap<String, String>,
+    data: &GameData,
+) -> Result<Box<[SupportGem]>, Error> {
+    let entries = table(value);
+    let mut supports = Vec::with_capacity(entries.len());
+    for (index, support) in (1..).zip(entries) {
+        let at = format!("/skill/supports/#{index}");
+        if support.0
+            != CanonKey::Int(IntKey::try_from(index).map_err(|_| Error::invalid("support", &at))?)
+        {
+            return Err(Error::invalid("support index", &at));
+        }
+        let fields = table(&support.1);
+        let number = |name: &str| match fields.get(&key(name)) {
+            None => Ok(None),
+            Some(CanonValue::Number(n)) => Ok(Some(*n)),
+            Some(_) => Err(Error::invalid("support number", &format!("{at}/{name}"))),
+        };
+        let reference = |name: &str, kind: &str| {
+            let target = refs.get(&format!("{at}/{name}"))?;
+            target.strip_prefix(kind)?.strip_prefix(':')
+        };
+        let skill =
+            reference("skill", "skill").ok_or_else(|| Error::invalid("support skill", &at))?;
+        let colour = match reference("gem", "gem") {
+            None => None,
+            Some(id) => {
+                let gem = data
+                    .gem(id)
+                    .ok_or_else(|| Error::invalid("support gem", id))?;
+                let granted = data.skill(&gem.granted_effect).ok().flatten();
+                granted
+                    .ok_or_else(|| Error::invalid("support gem skill", id))?
+                    .colour
+            }
+        };
+        supports.push(SupportGem {
+            skill: skill.into(),
+            colour,
+            level: number("level")?.ok_or_else(|| Error::invalid("support level", &at))?,
+            quality: number("quality")?,
+        });
+    }
+    Ok(supports.into_boxed_slice())
 }
 
 /// A weapon's data: its typed keys, and every other key as it is.

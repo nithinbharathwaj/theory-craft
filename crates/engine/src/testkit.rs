@@ -18,7 +18,7 @@ use tc_moddb::{Precision, QueryCfg, SkillCfg, StoreClass, StoreId};
 
 use crate::{
     ActorRef, CalcError, Hand, InvocationId, SkillCalc, SkillData, SkillFlags, SkillId, SkillRef,
-    Stage, StageCtx, State, WeaponSource,
+    Stage, StageCtx, State, SupportGem, WeaponSource,
 };
 
 /// The state at one capture instance, in the form the engine state holds.
@@ -70,6 +70,8 @@ pub struct SkillCalcCheckpoint {
     pub cfg: CfgCheckpoint,
     /// `weapon1Cfg` and `weapon2Cfg`, each with only its own conditions.
     pub hands: [Option<CfgCheckpoint>; 2],
+    /// `supportList`.
+    pub supports: Box<[SupportGem]>,
 }
 
 /// A query cfg at a checkpoint.
@@ -121,12 +123,14 @@ impl From<&SkillCalcCheckpoint> for SkillCalc {
             .hands
             .each_ref()
             .map(|hand| hand.as_ref().map(QueryCfg::from));
-        Self::new(
+        let mut calc = Self::new(
             checkpoint.flags.clone(),
             checkpoint.data.clone(),
             QueryCfg::from(&checkpoint.cfg),
             hands,
-        )
+        );
+        calc.supports = checkpoint.supports.clone();
+        calc
     }
 }
 
@@ -143,6 +147,7 @@ impl From<&SkillCalc> for SkillCalcCheckpoint {
             data: calc.data.clone(),
             cfg: CfgCheckpoint::read(cfg, held),
             hands,
+            supports: calc.supports.clone(),
         }
     }
 }
@@ -572,6 +577,12 @@ mod tests {
                 Some(cfg(&[("MainHandAttack", true), ("Skill", false)])),
                 None,
             ],
+            supports: Box::new([SupportGem {
+                skill: "SupportShockPlayer".into(),
+                colour: Some(tc_data::Colour::Blue),
+                level: 2.0,
+                quality: Some(0.0),
+            }]),
         }
     }
 

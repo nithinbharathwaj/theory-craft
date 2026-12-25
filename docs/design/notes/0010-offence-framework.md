@@ -380,7 +380,10 @@ Trace v2 captures each hand's weapon data whenever the actor has it, with or wit
 so a spell's `weaponData1` (read by the prelude, by crit and by Battlemage) is in its entry state,
 and decodes as the actor's weapon without a hand cfg. Each hand also holds the actor's
 `weaponRangeN` once the prelude has set it (`:1662`, `:1665`), which loop B's area calculations
-read (`:716`, `:719`); `ActorCheckpoint::weapon_ranges` carries it (M3-24).
+read (`:716`, `:719`); `ActorCheckpoint::weapon_ranges` carries it. The skill's `supportList`
+is captured as each support's granted effect, gem, level and quality, and decodes as
+`SkillCalc::supports`, with each gem's colour from its first granted effect, which Integrated
+Efficiency counts (`:978–994`) (M3-24).
 
 ### 7.9 Stage files
 
