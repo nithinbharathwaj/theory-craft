@@ -97,6 +97,8 @@ impl Rig {
                 mod_flags: ModFlags::empty(),
                 keyword_flags: KeywordFlags::empty(),
                 disabled: None,
+                mod_list: self.skill.clone(),
+                buffs: Box::new([]),
             },
         };
         self.state.push_effect(effect, &mut self.budget).unwrap();

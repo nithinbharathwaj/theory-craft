@@ -269,6 +269,7 @@ fn instantiate(
         source: Some(source.clone()),
         tags: template.tags.iter().chain(added).cloned().collect(),
         hidden_tags: HiddenTags::default(),
+        source_slot: None,
     })
 }
 
