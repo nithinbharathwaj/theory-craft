@@ -13,8 +13,8 @@ use bitflags::Flags;
 use tc_core::canon::{self, CanonKey, CanonValue};
 use tc_core::model::{KeywordFlags, ModFlags, Modifier};
 use tc_data::{
-    Captured, Entry, FileName, GameData, MapPart, Node, NodeId, NodeKind, NodeOptions,
-    ParserTables, PatternList, Skill,
+    Captured, ConfigEntry, ConfigInput, Control, Entry, FileName, GameData, MapPart, Node, NodeId,
+    NodeKind, NodeOptions, ParserTables, PatternList, Skill,
 };
 
 fn files() -> BTreeMap<String, Vec<u8>> {
@@ -278,7 +278,7 @@ fn committed_skill_data_loads_with_the_counts_of_its_manifest() {
         counts.skill_stat_map,
         counts.functions,
     );
-    assert_eq!(listed, (1842, 1244, 1015, 15 + 1728));
+    assert_eq!(listed, (1842, 1244, 1015, 15 + 553 + 1728));
     let loaded = (
         data.skill_ids().count(),
         data.gems().len(),
@@ -406,7 +406,9 @@ fn committed_skills_read_gems_grant_known_skills_and_functions_are_skill_keys() 
         .functions()
         .iter()
         .filter(|function| {
-            !function.key.starts_with("parser:") && !function.key.starts_with("local:")
+            !["parser:", "local:", "configOption:"]
+                .iter()
+                .any(|prefix| function.key.starts_with(prefix))
         })
         .collect();
     let skill_keys: Vec<&str> = of_skills.iter().map(|f| &*f.key).collect();
@@ -587,4 +589,109 @@ fn committed_flag_globals_equal_the_model_flag_constants() {
     assert_eq!(dumped("ModFlag"), constants::<ModFlags>());
     assert_eq!(dumped("KeywordFlag"), constants::<KeywordFlags>());
     assert_eq!(tables.enums["SkillType"].len(), 338);
+}
+
+#[test]
+fn committed_config_options_are_pobs_sections_and_options_in_order() {
+    let data = load(&files());
+    let entries = data.config_options();
+    assert_eq!(entries.len(), data.manifest().counts.config_options);
+    assert_eq!(entries.len(), 675);
+    let sections: Vec<(&str, u32)> = entries
+        .iter()
+        .filter_map(|entry| match entry {
+            ConfigEntry::Section(section) => Some((&*section.title, section.column)),
+            _ => None,
+        })
+        .collect();
+    let want = [
+        ("General", 1),
+        ("Skill Options", 2),
+        ("When In Combat", 1),
+        ("For Effective DPS", 1),
+        ("Enemy Stats", 2),
+        ("Custom Modifiers", 1),
+        ("Quest Rewards", 3),
+    ];
+    assert_eq!(sections, want);
+    let labels = entries
+        .iter()
+        .filter(|e| matches!(e, ConfigEntry::Label(_)));
+    assert_eq!(labels.count(), 92);
+    let Some(ConfigEntry::Option(penalty)) = entries.get(1) else {
+        panic!("{:?}", entries.get(1));
+    };
+    assert_eq!(&*penalty.var, "resistancePenalty");
+    let Control::List {
+        items,
+        default_index: Some(7),
+    } = &penalty.control
+    else {
+        panic!("{:?}", penalty.control);
+    };
+    assert_eq!(items[6].value, ConfigInput::Number(-60.0));
+}
+
+#[test]
+fn committed_config_options_give_the_default_inputs_and_their_functions() {
+    let data = load(&files());
+    // A new config set holds each option's default state, or its list's default choice, and its
+    // default placeholder; a later option of the same var overwrites an earlier one.
+    let mut inputs = BTreeMap::new();
+    let mut placeholders = BTreeMap::new();
+    let mut applies = Vec::new();
+    let mut repeats: BTreeMap<&str, usize> = BTreeMap::new();
+    for entry in data.config_options() {
+        let ConfigEntry::Option(option) = entry else {
+            continue;
+        };
+        let state = match &option.control {
+            Control::List {
+                items,
+                default_index: Some(index),
+            } => Some(items[*index as usize - 1].value.clone()),
+            _ => option.default_state.clone(),
+        };
+        match state {
+            Some(state) => inputs.insert(&*option.var, state),
+            None => inputs.remove(&*option.var),
+        };
+        match &option.default_placeholder {
+            Some(ConfigInput::Number(n)) => placeholders.insert(&*option.var, *n),
+            _ => placeholders.remove(&*option.var),
+        };
+        let repeat = repeats.entry(&option.var).or_default();
+        *repeat += 1;
+        let suffix = if *repeat > 1 {
+            format!("#{repeat}")
+        } else {
+            String::new()
+        };
+        if let Some(apply) = &option.apply {
+            let want = format!("configOption:{}{suffix}/apply", option.var);
+            assert_eq!(&*apply.key, want);
+            assert!(apply.site.starts_with("Modules/ConfigOptions.lua:"));
+            applies.push(&*apply.key);
+        }
+    }
+    let defaults = data.config_defaults();
+    let want: BTreeMap<&str, ConfigInput> = (defaults.inputs.iter())
+        .map(|(name, input)| (&**name, input.clone()))
+        .collect();
+    assert_eq!(inputs, want);
+    // The default boss's apply function adds its enemy stats, overwriting one option's.
+    for (name, n) in placeholders {
+        let want = if name == "enemyPhysicalDamage" {
+            965.0
+        } else {
+            n
+        };
+        assert_eq!(defaults.placeholders.get(name), Some(&want), "{name}");
+    }
+    assert_eq!(applies.len(), 550);
+    let functions = data.functions().iter().map(|f| &*f.key);
+    let keyed = functions.filter(|key| key.starts_with("configOption:"));
+    assert_eq!(keyed.count(), 553);
+    let repeated: Vec<_> = (repeats.into_iter()).filter(|(_, n)| *n > 1).collect();
+    assert_eq!(repeated, [("conditionEnemyExitedPresenceRecently", 2)]);
 }
