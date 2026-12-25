@@ -418,6 +418,34 @@ fn skill_setup_third_set_attacks_only_when_the_item_set_uses_it() {
     assert!(inactive.skills().main_skill().is_none());
 }
 
+/// `xml` with the base `main` in weapon slot 1 and, if any, `off` in weapon slot 2.
+fn wielding(xml: &str, main: &str, off: Option<&str>) -> String {
+    let xml = xml.replacen("\nWooden Club\n", &format!("\n{main}\n"), 1);
+    match off {
+        Some(off) => xml.replacen("\nJade Club\n", &format!("\n{off}\n"), 1),
+        None => xml.replacen(
+            r#"itemId="2" itemPbURL="" name="Weapon 2""#,
+            r#"itemId="0" itemPbURL="" name="Weapon 2""#,
+            1,
+        ),
+    }
+}
+
+#[test]
+fn skill_setup_spear_attacks_depend_on_a_buckler_or_empty_off_hand() {
+    let empty = setup(&maces("", |xml| wielding(&xml, "Hardwood Spear", None)));
+    assert_eq!(
+        group_skills(&empty),
+        [["MeleeSpearPlayer"], ["SpearThrowPlayer"]],
+    );
+    let slot_1 = default_attack("Weapon 1", SET_1);
+    assert_eq!(group_origins(&empty), [slot_1.clone(), slot_1]);
+    let buckler = maces("", |xml| {
+        wielding(&xml, "Hardwood Spear", Some("Leather Buckler"))
+    });
+    assert!(setup(&buckler).skills().groups().is_empty());
+}
+
 #[test]
 fn skill_setup_saved_default_attack_group_takes_its_slots_weapon_set() {
     let saved = r#"<Skill set1="false" set2="true" set3="true" slot="Weapon 1" source="Default Attack"><Gem skillId="MeleeMaceMacePlayer"/></Skill>"#;
