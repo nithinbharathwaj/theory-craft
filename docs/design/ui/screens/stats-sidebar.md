@@ -15,8 +15,9 @@ deltas ship in M4-07.
 1. **KPI tiles:** the headline numbers. Life, Energy Shield, Mana and Spirit from M1; DPS and
    Effective Hit Pool once the engine has them.
 2. **Issues:** requirement warnings and anything that makes a number untrustworthy.
-3. **Grouped stat rows** in PoB's `displayStats` order, so PoB users find things where they expect.
-4. **Footer:** calculation time and coverage.
+3. **Grouped stat rows** in PoB's `displayStats` order (groups and rows alike), so PoB users find
+   things where they expect.
+4. **Footer:** calculation time, and a note when some stats aren't calculated yet.
 
 ## Layout
 
@@ -52,7 +53,7 @@ deltas ship in M4-07.
 │ • Cold Resistance              ⚠ 61%       │
 │ [■■■■■■■■■■■■■■■■■■■■■■    ·   |·····]      │
 ├────────────────────────────────────────────┤
-│ Calculated in 4 ms · Coverage ›            │  caption footer 36, sticky
+│ Calculated in 4 ms                         │  caption footer 36, sticky
 └────────────────────────────────────────────┘
 ```
 
@@ -89,14 +90,29 @@ empty-entry separators become our group headers:
 | Group | Rows (PoB order) | Ships |
 |---|---|---|
 | Offence | Average hit, attack and cast rate, crit, hit chance, Hit DPS, DoT and ailment DPS, combined DPS, costs | M3 |
-| Attributes | Strength, Dexterity, Intelligence; "… Required" rows when unmet (warning) | **M1** |
-| Life and mana | Total Life, %Inc Life, Unreserved Life, recovery rows; Total Mana, Unreserved Mana, recovery rows | **M1** (totals and unreserved) |
-| Spirit | Total Spirit, Unreserved Spirit | **M1** |
-| Energy shield | Energy Shield, recoverable, recovery rows | **M1** (total) |
-| Defences | Evasion, Deflection, Armour, Physical damage reduction, Block, Spell suppression | **M1** (Armour, Evasion) |
+| Attributes | Strength, Dexterity, Intelligence; "… Required" rows when unmet (warning); Devotion, Tribute | **M1** |
 | Hit pool | Effective Hit Pool, max hit per damage type | M4 |
+| Accuracy | MH and OH Accuracy, only with Precise Technique (warning when below Life) | M4 |
+| Nightguard | Total Nightguard, Reserved Nightguard | M4 |
+| Spirit | Total Spirit, Unreserved Spirit | **M1** |
+| Life and mana | Total Life, %Inc Life, Unreserved Life, recovery rows; Total Mana, Unreserved Mana, recovery rows | **M1** (totals and unreserved) |
+| Energy shield | Energy Shield, recoverable, recovery rows; Runic Ward and its recovery; Guard | **M1** (total) |
+| Rage | Rage, Rage Regen | M4 |
+| Recovery | Total Degen, Total Net Recovery, net Life, Mana, Runic Ward and ES recovery | M4 |
+| Defences | Evasion, Deflection, Armour, Physical damage reduction, Block, Spell suppression | **M1** (Armour, Evasion) |
 | Resistances | Fire, Cold, Lightning, Chaos (immune variant) as ResistanceMeter rows, with over-cap | **M1** |
-| Other | Movement speed modifier, presence radius | M4 |
+| Other | Movement speed modifier, presence radius; Full DPS and Full DoT DPS last | M4 |
+
+The groups follow PoB's separators in order. Two adjacent PoB blocks share one group where their
+rows belong together: Devotion and Tribute sit in Attributes, and Runic Ward and Guard sit in Energy
+shield. Life and Mana, two PoB blocks, are one group as in M1. PoB's Movement, Presence and Full DPS
+blocks share Other, with Full DPS last as in PoB.
+
+Rows that need a main-skill flag (`flag` in PoB) stay hidden until the engine reports the main
+skill's flags. PoB's commented-out "potentially useful mods" block (Quantity Multiplier, Stored
+Uses, the Duration, Projectile and Bounce rows, Aura and Curse effect, Item Quantity and Rarity) is
+not displayed by PoB, so it is not ported. Not yet ported: the `SkillDPS` list and the
+`*CostWarningList` messages.
 
 **KPI tiles in 2.1** count up after a committed change, play the change sweep, and grow a
 Sparkline of this session's values (see [components.md](../components.md#kpitile)).
@@ -145,7 +161,7 @@ The KPI order never changes based on values, so the same number is always in the
 | **Loading** (first calculation) | KPI and row skeletons in final positions. The header says "Calculating…". |
 | **Recalculating** | Values stay. The header shows a 2px indeterminate bar after 300ms. Nothing flickers. |
 | **Error** (calculation failed or engine restarted) | Last good values at 60% opacity. A Banner at the top says "Showing the last good result. The latest change couldn't be calculated." with the actions **Retry** and **Details** (Diagnostics). |
-| **Partial engine support** | A row affected by an `unsupported-mechanic` diagnostic shows the "Partial" Tag (`≈`) after the value. A headline stat the engine doesn't compute at all shows `—` with the caption "Not calculated yet". Other unsupported rows are hidden. The footer says "Some stats aren't calculated yet · Coverage". The link goes to the project's parity scoreboard. |
+| **Partial engine support** | A row affected by an `unsupported-mechanic` diagnostic shows the "Partial" Tag (`≈`) after the value. A headline stat the engine doesn't compute at all shows `—` with the caption "Not calculated yet". Other unsupported rows are hidden. The footer says "Some stats aren't calculated yet". A Coverage link to the parity scoreboard follows once that page exists (M7-04). |
 | **Limited import support** (M1) | An info Tag "Limited support" in the sidebar header. It is a button that opens a Popover repeating the Import notice and showing the count of `unparsed-mod` diagnostics, with a link to Diagnostics. |
 | **Warnings** (`warnFunc`) | They are collected into the Issues banner ("2 issues"). It expands in place to a list of messages, each linking to its source. The affected row is in the warning state. |
 | **Empty group** (no rows pass `condFunc`) | The group header is hidden |
@@ -154,12 +170,12 @@ The KPI order never changes based on values, so the same number is always in the
 ## Copy
 
 - Header: "Stats" (sentence case, `title-small`). Menu items: "Compact rows", "Collapse all groups", "Expand all groups".
-- Group headers: "Offence", "Attributes", "Life and mana", "Spirit", "Energy shield", "Defences",
-  "Hit pool", "Resistances", "Other".
+- Group headers: "Offence", "Attributes", "Hit pool", "Accuracy", "Nightguard", "Spirit",
+  "Life and mana", "Energy shield", "Rage", "Recovery", "Defences", "Resistances", "Other".
 - Row labels: PoB's labels verbatim (for example "Total Life", "Unreserved Mana", "Fire Resistance"),
   so the numbers can be checked against PoB side by side.
 - Issues banner: "1 issue" / "{n} issues".
-- Footer: "Calculated in {ms} ms". The partial note is "Some stats aren't calculated yet · Coverage".
+- Footer: "Calculated in {ms} ms". The partial note is "Some stats aren't calculated yet".
 - Error banner: "Showing the last good result. The latest change couldn't be calculated."
 
 ## Keyboard and screen readers
