@@ -4,6 +4,9 @@
 # yield no instance; initEnv.exit is listed for the state captures of trace v2 (§7.4).
 # offence.entry is an injection point (§7.4, design note 0011): a fixture the inventory opts in
 # with `trace_state = true` captures its state; every other fixture's trace captures output only.
+# The `line` points inside calcs.offence open the offence stages of design note 0010 §3, each
+# named after its stage: each sits on the first line of its stage that can hold a point, before
+# the stage's first output write. Per-pass points take their hand from the offence pass.
 schema = "capture-points.v1"
 
 [[point]]
@@ -68,6 +71,44 @@ kind = "call"
 fn = "calcs.offence"
 when = "entry"
 state = ["output", "modDB", "conditions", "multipliers", "stats", "skill"]
+
+[[point]]
+id = "offence.costs"
+kind = "line"
+file = "Modules/CalcOffence.lua"
+line = 2366
+fingerprint = "92277fba91b327d998d7069a6c5238854a0ac1f3616c22e8e69a43a2579a802c"
+when = "entry"
+state = ["output"]
+
+[[point]]
+id = "offence.pass_list"
+kind = "line"
+file = "Modules/CalcOffence.lua"
+line = 2667
+fingerprint = "99b56651b30cabb8c55eb73b0d4defe9b610a9c35d3863142dfab4e7fbd26c5a"
+when = "entry"
+state = ["output"]
+
+[[point]]
+id = "offence.hit_chance_speed"
+kind = "line"
+file = "Modules/CalcOffence.lua"
+line = 2853
+fingerprint = "9ad59bbcd3fc32bdd45470eb859f2d3961cf526d297818e77f847c1f4edfdd21"
+when = "entry"
+locals = ["pass", "source", "cfg"]
+hand = "pass"
+state = ["output"]
+
+[[point]]
+id = "offence.combine_speed"
+kind = "line"
+file = "Modules/CalcOffence.lua"
+line = 3314
+fingerprint = "5ac641542d901a09c53480408dea24dd1dd52e2aa5de82acfb6c9bfead15a391"
+when = "entry"
+state = ["output"]
 
 [[point]]
 id = "offence.exit"
