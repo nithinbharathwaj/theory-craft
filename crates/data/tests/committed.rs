@@ -48,6 +48,37 @@ fn committed_data_loads_with_the_counts_of_its_manifest() {
 }
 
 #[test]
+fn committed_weapon_tables_hold_pobs_weapon_types_and_unarmed_weapons() {
+    let data = load(&files());
+    assert_eq!(data.weapon_types().len(), 20);
+    let staff = data.weapon_type("Staff").unwrap();
+    let staff = (
+        staff.one_hand,
+        staff.melee,
+        &*staff.flag,
+        staff.label.as_deref(),
+    );
+    assert_eq!(staff, (false, true, "Staff", Some("Quarterstaff")));
+    assert_eq!(&*data.weapon_type("None").unwrap().flag, "Unarmed");
+    assert!(data.weapon_type("Shield").is_none());
+    let classes: Vec<_> = data.classes().iter().map(|class| class.id).collect();
+    let unarmed: Vec<_> = classes
+        .iter()
+        .filter_map(|&id| data.unarmed_weapon(id))
+        .collect();
+    assert_eq!(unarmed.len(), classes.len());
+    let warrior = data.unarmed_weapon(6).unwrap();
+    let warrior = (
+        &*warrior.weapon_type,
+        warrior.attack_rate,
+        warrior.crit_chance,
+    );
+    assert_eq!(warrior, ("None", 1.65, 5.0));
+    let max = |class| data.unarmed_weapon(class).map(|weapon| weapon.physical_max);
+    assert_eq!((max(6), max(1), max(5)), (Some(8.0), Some(5.0), None));
+}
+
+#[test]
 fn committed_nodes_hold_the_dumped_kinds_options_and_flags() {
     let data = load(&files());
     let keystone = |node: &Node| node.kind == NodeKind::Keystone;

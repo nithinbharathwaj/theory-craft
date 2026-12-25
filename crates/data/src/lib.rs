@@ -31,6 +31,7 @@ mod read;
 mod scalability;
 mod skill;
 mod stat_map;
+mod weapon;
 
 pub use class::{Ascendancy, Attributes, Class};
 pub use config::{CONFIG_DEFAULTS_MOD_PATHS, ConfigDefaults, ConfigInput};
@@ -58,3 +59,4 @@ pub use skill::{
     StatValue, SupportContext,
 };
 pub use stat_map::{MapPart, Scale, StatMap, StatMapping};
+pub use weapon::{UnarmedWeapon, WeaponType};
