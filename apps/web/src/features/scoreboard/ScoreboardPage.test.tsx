@@ -48,6 +48,17 @@ describe("ScoreboardPage", () => {
     ]);
   });
 
+  it("reports a failure when loading rejects", async () => {
+    const load = vi.fn<typeof loadHistory>(() => Promise.reject(new Error("broken")));
+    render(
+      <MemoryRouter>
+        <ScoreboardPage load={load} />
+      </MemoryRouter>,
+    );
+
+    expect(await screen.findByText("The scores could not be read.")).toBeInTheDocument();
+  });
+
   it("says so when no score is published yet", async () => {
     renderWith({ status: "none" });
 

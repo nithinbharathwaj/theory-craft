@@ -29,6 +29,13 @@ export async function loadHistory(
   if (!response.ok) {
     return { status: "failed", reason: `GitHub answered ${String(response.status)}.` };
   }
-  const history = parseHistory(await response.text());
+  let text: string;
+  try {
+    text = await response.text();
+  } catch (error) {
+    if (signal?.aborted === true) throw error;
+    return { status: "failed", reason: "The download was interrupted." };
+  }
+  const history = parseHistory(text);
   return history.scores.length === 0 ? { status: "none" } : { status: "ready", history };
 }

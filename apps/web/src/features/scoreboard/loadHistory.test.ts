@@ -25,6 +25,20 @@ describe("loadHistory", () => {
     await expect(loadHistory(answering(200, "\n"))).resolves.toEqual({ status: "none" });
   });
 
+  it("fails when the body download breaks off", async () => {
+    const body = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.error(new TypeError("connection reset"));
+      },
+    });
+    const fetchFn = vi.fn<typeof fetch>(() => Promise.resolve(new Response(body)));
+
+    await expect(loadHistory(fetchFn)).resolves.toEqual({
+      status: "failed",
+      reason: "The download was interrupted.",
+    });
+  });
+
   it("fails on another status or a network error", async () => {
     await expect(loadHistory(answering(503))).resolves.toEqual({
       status: "failed",

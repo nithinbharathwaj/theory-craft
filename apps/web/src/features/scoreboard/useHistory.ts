@@ -11,7 +11,11 @@ export function useHistory(load: typeof loadHistory = loadHistory): {
   const [result, setResult] = useState<HistoryResult>();
   useEffect(() => {
     const controller = new AbortController();
-    load(fetch, controller.signal).then(setResult, () => undefined);
+    load(fetch, controller.signal).then(setResult, () => {
+      if (!controller.signal.aborted) {
+        setResult({ status: "failed", reason: "The scores could not be read." });
+      }
+    });
     return () => {
       controller.abort();
     };
