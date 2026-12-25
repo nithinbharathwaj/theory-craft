@@ -400,12 +400,6 @@ status = "active"
 trace_state = true
 
 [[fixture]]
-id = "offence-resonating-shield-warrior-l50"
-level = "L4"
-status = "active"
-trace_state = true
-
-[[fixture]]
 id = "offence-ruthless-average-warrior-l50"
 level = "L4"
 status = "active"
