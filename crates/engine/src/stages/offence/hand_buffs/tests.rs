@@ -2,16 +2,20 @@ use std::collections::BTreeMap;
 use std::num::NonZeroU32;
 
 use tc_core::budget::RequestBudget;
-use tc_core::model::{ActorLink, Modifier, OutputName};
+use tc_core::model::{ActorLink, KeywordFlags, Modifier, OutputName};
 use tc_moddb::{Precision, QueryCfg};
 
 use super::*;
 use crate::test_data::DATA;
-use crate::{ActorRef, PassKind, SkillCalc, SkillData, SkillFlags, SkillRef, State};
+use crate::{
+    ActiveSkill, ActorRef, EffectState, PassKind, SkillCalc, SkillData, SkillFlags, SkillId,
+    SkillRef, State,
+};
 
 const PLAYER: ActorRef = ActorRef::Player;
 
 struct Rig {
+    actor: ActorRef,
     state: State,
     budget: RequestBudget,
     skill: SkillRef,
@@ -32,16 +36,26 @@ fn skill_type(name: &'static str) -> SkillTypeId {
 
 impl Rig {
     fn new(id: &str, types: &[&'static str], data: &[(&str, ModValue)]) -> Self {
+        Self::new_as(PLAYER, id, types, data)
+    }
+
+    fn new_as(
+        actor: ActorRef,
+        id: &str,
+        types: &[&'static str],
+        data: &[(&str, ModValue)],
+    ) -> Self {
         let mut budget = RequestBudget::default();
         let mut state = State::new(Precision::new(2).unwrap());
-        for actor in [PLAYER, ActorRef::Enemy] {
+        for actor in [PLAYER, ActorRef::Enemy, ActorRef::Minion] {
             state.add_actor(actor, &mut budget).unwrap();
         }
-        state
-            .link(PLAYER, ActorLink::Enemy, ActorRef::Enemy, &mut budget)
-            .unwrap();
+        for from in [PLAYER, ActorRef::Minion] {
+            let link = state.link(from, ActorLink::Enemy, ActorRef::Enemy, &mut budget);
+            link.unwrap();
+        }
         let skill = SkillId::new(id).unwrap();
-        let skill = state.add_skill(PLAYER, skill, &mut budget).unwrap();
+        let skill = state.add_skill(actor, skill, &mut budget).unwrap();
         let entries: BTreeMap<Box<str>, ModValue> = data
             .iter()
             .map(|(key, value)| (Box::from(*key), value.clone()))
@@ -56,6 +70,7 @@ impl Rig {
         );
         state.set_skill_calc(&skill, calc, &mut budget).unwrap();
         Self {
+            actor,
             state,
             budget,
             skill,
@@ -66,9 +81,25 @@ impl Rig {
         Self::new("ArcPlayer", &[], &[])
     }
 
-    fn with_skill(&mut self, id: &str) -> &mut Self {
-        let id = SkillId::new(id).unwrap();
-        self.state.add_skill(PLAYER, id, &mut self.budget).unwrap();
+    fn with_effect(&mut self, id: &str) -> &mut Self {
+        let effect = EffectState {
+            effect: 0,
+            level: 1.0,
+            quality: 0.0,
+            stat_set: 1.0,
+            supports: Box::new([]),
+            skill: ActiveSkill {
+                id: id.into(),
+                types: Box::new([]),
+                flags: SkillFlags::default(),
+                supports: Box::new([]),
+                weapon_flags: [ModFlags::empty(); 2],
+                mod_flags: ModFlags::empty(),
+                keyword_flags: KeywordFlags::empty(),
+                disabled: None,
+            },
+        };
+        self.state.push_effect(effect, &mut self.budget).unwrap();
         self
     }
 
@@ -94,7 +125,7 @@ impl Rig {
     ) -> T {
         let invocation = InvocationId {
             stage: ID,
-            actor: PLAYER,
+            actor: self.actor,
             skill: Some(self.skill.clone()),
             hand: None,
             pass: PassKind::Main,
@@ -312,15 +343,28 @@ fn an_ancestral_call_on_a_channelled_skill_is_not_boosted() {
 fn a_melee_skill_beside_infernal_cry_is_reported_unsupported_in_buffed_modes() {
     let warcry = "InfernalCryPlayer";
     let mut rig = Rig::new("Strike", &["Melee"], &[]);
-    rig.with_skill(warcry).run();
+    rig.with_effect("ArcPlayer").with_effect(warcry).run();
     assert_eq!(rig.mechanics(), [WARCRIES]);
     let mut unbuffed = Rig::new("Strike", &["Melee"], &[]);
-    unbuffed.with_skill(warcry);
+    unbuffed.with_effect(warcry);
     unbuffed.run_with(BuffMode::Unbuffed, None).unwrap();
     assert!(unbuffed.mechanics().is_empty());
     let mut spell = Rig::spell();
-    spell.with_skill(warcry).run();
+    spell.with_effect(warcry).run();
     assert!(spell.mechanics().is_empty());
+    let mut alone = Rig::new("Strike", &["Melee"], &[]);
+    alone.with_effect("ArcPlayer").run();
+    assert!(alone.mechanics().is_empty());
+}
+
+#[test]
+fn a_minion_whose_skill_list_is_not_modelled_reports_warcries_unless_it_cannot_exert() {
+    let mut rig = Rig::new_as(ActorRef::Minion, "Strike", &["Melee"], &[]);
+    rig.run();
+    assert_eq!(rig.mechanics(), [WARCRIES]);
+    let mut triggered = Rig::new_as(ActorRef::Minion, "Strike", &["Triggered"], &[]);
+    triggered.run();
+    assert!(triggered.mechanics().is_empty());
 }
 
 #[test]

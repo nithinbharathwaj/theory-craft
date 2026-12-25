@@ -57,4 +57,11 @@ fn hand_buffs_match_every_injected_slice_instance() {
         cases.len()
     );
     assert!(failures.is_empty(), "{}", failures.join("\n"));
+    let want = [
+        ("M3-15-hand-buffs-main-hand", 25),
+        ("M3-15-hand-buffs-minion", 1),
+        ("M3-15-hand-buffs-off-hand", 3),
+        ("M3-15-hand-buffs-skill", 23),
+    ];
+    assert_eq!(passed, BTreeMap::from(want));
 }

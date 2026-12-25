@@ -16,8 +16,8 @@ use super::speed::{actor_number, names};
 use crate::stages::setup::new_mod::NewMod;
 use crate::stages::setup::tables::Tables;
 use crate::{
-    CalcError, CfgSel, DiagnosticKind, HandStat, InvocationId, OffenceAt, OutFamily, OutStat,
-    SkillId, Stage, StageCtx, StageId,
+    ActorRef, CalcError, CfgSel, DiagnosticKind, HandStat, InvocationId, OffenceAt, OutFamily,
+    OutStat, Stage, StageCtx, StageId,
 };
 
 const ID: StageId = StageId::new("offence.hand_buffs");
@@ -161,7 +161,7 @@ impl Stage for HandBuffs<'_> {
         self.empowered(ctx, &pass)?;
         self.boosted(ctx, &pass)?;
         let id = ctx.state().skill(&pass.at.skill)?.id();
-        if self.skill_name(id)?.as_deref() == Some("Explosive Arrow") {
+        if self.skill_name(id.as_str())?.as_deref() == Some("Explosive Arrow") {
             let mechanic = "skill.embedded_function";
             ctx.diagnose(DiagnosticKind::Unsupported { mechanic })?;
         }
@@ -204,8 +204,8 @@ const fn not_a_number(stat: &'static str) -> CalcError {
 }
 
 impl HandBuffs<'_> {
-    fn skill_name(&self, id: &SkillId) -> Result<Option<Box<str>>, CalcError> {
-        let record = self.data.skill(id.as_str()).map_err(CalcError::SkillData)?;
+    fn skill_name(&self, id: &str) -> Result<Option<Box<str>>, CalcError> {
+        let record = self.data.skill(id).map_err(CalcError::SkillData)?;
         Ok(record.map(|record| record.name))
     }
 
@@ -245,15 +245,17 @@ impl HandBuffs<'_> {
 
     fn uses_a_warcry(&self, ctx: &mut StageCtx<'_>, pass: &Pass) -> Result<bool, CalcError> {
         let types = self.types;
-        let skills: Vec<SkillId> = ctx
+        if pass.at.actor != ActorRef::Player {
+            return Ok(true);
+        }
+        let effects: Vec<Box<str>> = ctx
             .state()
-            .skills()
+            .effects()
             .iter()
-            .filter(|skill| skill.actor() == pass.at.actor)
-            .map(|skill| skill.id().clone())
+            .map(|effect| effect.skill.id.clone())
             .collect();
-        ctx.charge_iter(skills.len())?;
-        for id in &skills {
+        ctx.charge_iter(effects.len())?;
+        for id in &effects {
             let needs = match self.skill_name(id)?.as_deref() {
                 Some("Ancestral Cry") => Some(types.melee_single_target),
                 Some("Infernal Cry" | "Intimidating Cry" | "Rallying Cry") => Some(types.melee),
