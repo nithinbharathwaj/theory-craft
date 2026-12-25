@@ -1,6 +1,6 @@
 //! `offence.pass_list` injected at every L4 fixture's offence calls: each call's `offence.entry`
 //! state, the stage, then the hand tables and `PreciseTechnique` against the next point, and the
-//! pass list against the hands whose weapon state the trace holds.
+//! passes and sources against the passes PoB's loop A ran.
 
 // Tests may unwrap and panic (docs/standards/rust.md); clippy does not see helpers as tests.
 #![allow(clippy::unwrap_used, clippy::panic, clippy::indexing_slicing)]
@@ -19,8 +19,8 @@ use tc_crosscheck::data::load_dir;
 use tc_crosscheck::injected::checkpoint_with;
 use tc_crosscheck::tolerance::{Level, Tolerance};
 use tc_data::GameData;
+use tc_engine::offence::OffencePass;
 use tc_engine::offence::pass_list::ConfigurePasses;
-use tc_engine::offence::{OffencePass, PassList};
 use tc_engine::testkit::{Injected, ctx_from_checkpoint};
 use tc_engine::{ActorRef, Hand, InvocationId, PassKind, Stage};
 use tc_moddb::Precision;
@@ -81,6 +81,20 @@ impl Call {
             .iter()
             .skip_while(|c| c.key.point.as_str() != "offence.pass_list")
             .nth(1)
+    }
+
+    /// The passes PoB's loop A ran, from the hands of its per-pass points.
+    fn loop_a_passes(&self) -> Vec<OffencePass> {
+        self.captures
+            .iter()
+            .filter(|c| c.key.point.as_str() == "offence.hit_chance_speed")
+            .map(|c| match c.key.hand.as_ref().map(|hand| hand.as_str()) {
+                None => OffencePass::Skill,
+                Some("MainHand") => OffencePass::Hand(Hand::MainHand),
+                Some("OffHand") => OffencePass::Hand(Hand::OffHand),
+                Some(other) => panic!("hand {other}"),
+            })
+            .collect()
     }
 
     fn label(&self) -> String {
@@ -188,27 +202,16 @@ fn run_call(bytes: &[u8], call: &Call, stage: &ConfigurePasses<'_>) -> Outcome {
     let mut found = failures(&injected, actor, exit);
     let state = injected.state();
     let call_state = state.offence_call(actor).unwrap().unwrap();
-    let passes = PassList::from(&state.skill_calc(&skill).unwrap().flags);
-    if call_state.passes() != passes || call_state.skill() != Some(&skill) {
-        found.push(format!("pass list {:?}", call_state.passes()));
+    if call_state.skill() != Some(&skill) {
+        found.push(format!("pass list skill {:?}", call_state.skill()));
     }
-    let with_weapon: Vec<OffencePass> = Hand::ALL
-        .into_iter()
-        .filter(|&hand| state.weapon(actor, hand).unwrap().is_some())
-        .map(OffencePass::Hand)
-        .collect();
-    let hand_passes: Vec<OffencePass> = passes
-        .passes()
-        .filter(|pass| *pass != OffencePass::Skill)
-        .collect();
-    if hand_passes != with_weapon {
-        found.push(format!(
-            "hands {hand_passes:?}, weapon state {with_weapon:?}"
-        ));
+    let ours: Vec<OffencePass> = call_state.passes().passes().collect();
+    let pob = call.loop_a_passes();
+    if ours != pob {
+        found.push(format!("passes {ours:?}, PoB's loop A {pob:?}"));
     }
-    let sources = call_state.sources();
-    for (hand, source) in Hand::ALL.into_iter().zip(sources) {
-        if source.is_some() != hand_passes.contains(&OffencePass::Hand(hand)) {
+    for (hand, source) in Hand::ALL.into_iter().zip(call_state.sources()) {
+        if source.is_some() != pob.contains(&OffencePass::Hand(hand)) {
             found.push(format!("{hand:?} source {}", source.is_some()));
         }
     }
