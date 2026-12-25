@@ -75,6 +75,21 @@ export const CalcResultSchema = z.object({
 
 export type CalcResult = z.infer<typeof CalcResultSchema>;
 
+export const ContributionSchema = z
+  .strictObject({
+    kind: z.enum(["Base", "Inc", "More", "Override"]),
+    value: z.number(),
+    source: z.string().nullable(),
+    tags: z.array(z.string()).readonly(),
+  })
+  .readonly();
+
+export type Contribution = z.infer<typeof ContributionSchema>;
+
+export const BreakdownSchema = z.array(ContributionSchema).readonly().nullable();
+
+export type Breakdown = z.infer<typeof BreakdownSchema>;
+
 export const EngineInfoSchema = z.object({
   kind: z.literal("wasm"),
   pobCommit: z.string(),
@@ -242,4 +257,5 @@ export interface EngineImpl {
   load(): Promise<Reply<EngineInfo>>;
   classes(): Promise<Reply<readonly ClassInfo[]>>;
   calculate(build: BuildText): Promise<Reply<CalcResult>>;
+  explain(build: BuildText, stat: NumericOutputKey): Promise<Reply<Breakdown>>;
 }

@@ -11,7 +11,9 @@ use crate::perform::{
     Attributes, BaseDefences, DEFAULT_MAIN_SKILL, PerformStages, Pools, Resistances,
 };
 use crate::setup::{SetupStages, new_state, resolve};
-use crate::{ActorRef, CalcError, Capture, Diagnostic, Envs, PassEnv, PassKind, Schedule, SkillId};
+use crate::{
+    ActorRef, CalcError, Capture, Diagnostic, Envs, PassEnv, PassKind, Schedule, SkillId, State,
+};
 
 /// A finished calculation: the player's output and the diagnostics the stages reported.
 #[derive(Debug)]
@@ -40,6 +42,10 @@ impl Calculation {
     #[must_use]
     pub fn diagnostics(&self) -> &[Diagnostic] {
         self.envs.get(PassEnv::Main).diagnostics()
+    }
+
+    pub(crate) fn state(&self) -> &State {
+        self.envs.get(PassEnv::Main)
     }
 }
 

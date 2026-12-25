@@ -10,7 +10,8 @@ use tc_build::BuildError;
 use tc_core::budget::BudgetExceeded;
 use tc_core::canon::{self, CanonValue};
 use tc_engine::{
-    CalcError, Calculation, Diagnostic, DiagnosticKind, InvalidBuild, LineOrigin, StageId,
+    CalcError, Calculation, Contribution, ContributionKind, Diagnostic, DiagnosticKind,
+    InvalidBuild, LineOrigin, StageId,
 };
 
 use crate::Error;
@@ -24,6 +25,41 @@ pub fn calculation_json(calculation: &Calculation) -> String {
     Object::new()
         .raw("output", &canon::encode(calculation.output()))
         .raw("diagnostics", &format!("[{}]", diagnostics.join(",")))
+        .finish()
+}
+
+/// A stat's breakdown, as [`Calculation::explain`] gives it: `null` when the stat cannot be
+/// explained, otherwise `[{"kind":…,"value":…,"source":…,"tags":[…]},…]` in tabulation order,
+/// with `kind` one of `Base`, `Inc`, `More` and `Override`, and `source` the mod's source string
+/// or `null`.
+#[must_use]
+pub fn explanation_json(contributions: Option<&[Contribution]>) -> String {
+    let Some(contributions) = contributions else {
+        return "null".to_owned();
+    };
+    let rows: Vec<String> = contributions.iter().map(contribution).collect();
+    format!("[{}]", rows.join(","))
+}
+
+fn contribution(contribution: &Contribution) -> String {
+    let kind = match contribution.kind {
+        ContributionKind::Base => "Base",
+        ContributionKind::Inc => "Inc",
+        ContributionKind::More => "More",
+        ContributionKind::Override => "Override",
+    };
+    let source = contribution
+        .source
+        .as_ref()
+        .map_or_else(|| "null".to_owned(), |source| text(source.as_str()));
+    let tags: Vec<String> = contribution.tags.iter().map(|tag| text(tag)).collect();
+    Object::kind(kind)
+        .raw(
+            "value",
+            &canon::encode(&CanonValue::Number(contribution.value)),
+        )
+        .raw("source", &source)
+        .raw("tags", &format!("[{}]", tags.join(",")))
         .finish()
 }
 
@@ -371,5 +407,19 @@ mod tests {
         for (kind, json) in rows {
             assert_eq!(reported(kind), json);
         }
+    }
+
+    #[test]
+    fn explanation_json_writes_a_sourceless_contribution_with_a_null_source() {
+        let contribution = Contribution {
+            kind: ContributionKind::Inc,
+            value: 5.5,
+            source: None,
+            tags: Box::new(["Condition", "Multiplier"]),
+        };
+        assert_eq!(
+            explanation_json(Some(&[contribution])),
+            r#"[{"kind":"Inc","value":5.5,"source":null,"tags":["Condition","Multiplier"]}]"#,
+        );
     }
 }
