@@ -369,7 +369,8 @@ local function offence_fake(labels)
 			output.MainHand, output.OffHand = {}, {}
 			local passList = {}
 			for _, label in ipairs(labels) do
-				passList[#passList + 1] = { label = label, output = label == "Off Hand" and output.OffHand or output.MainHand }
+				passList[#passList + 1] = { label = label, output = label == "Off Hand" and output.OffHand or output.MainHand,
+					breakdown = { format = print } }
 			end
 			for _, pass in ipairs(passList) do
 				pass.output.Hit = 1
@@ -930,6 +931,9 @@ do
 		skill.activeEffect.statSet = { skillFlags = { attack = true } }
 		skill.weapon1Cfg = { skillCond = setmetatable({}, { __index = skill.skillCfg.skillCond }) }
 		env.player.weaponData1 = { type = "One Handed Mace", PhysicalMin = 2 }
+		env.player.weaponData2 = { type = "Wand" }
+		env.player.weaponRange1 = 16
+		skill.activeEffect.level = 7
 		env.player.mainSkill = skill
 		perform(env)
 	end
@@ -955,10 +959,15 @@ do
 			and at_entry.data.skill.data.attackTime == 500 and at_entry.data.skill.flags.attack == true
 			and at_entry.data.skill.weapons.MainHand.data.PhysicalMin == 2 and at_entry.stats.enemy ~= nil
 			and at_entry.stats.player == nil, got)
+		check("an injection point captures the weapon data of a hand without a cfg",
+			at_entry.data.skill.weapons.OffHand.data.type == "Wand" and at_entry.data.skill.weapons.OffHand.cfg == nil
+			and at_entry.refs["/skill/weapons/OffHand/cfg/skillCond"] == nil
+			and at_entry.data.skill.level == 7 and at_entry.data.skill.weapons.MainHand.range == 16 and at_entry.data.skill.weapons.OffHand.range == nil, got)
 		local at_line = by_point["offence.hit"].state
 		check("an injection line point captures its locals, with outputs by name",
 			at_line.refs["/locals/pass/output"] == "output:player/MainHand" and at_line.data.locals.pass.label
-			== "Main Hand" and at_line.data.layers == nil and at_line.stats == nil, got)
+			== "Main Hand" and at_line.data.locals.pass.breakdown == nil and at_line.data.layers == nil
+			and at_line.stats == nil, got)
 		check("a point with output only has no state", by_point["perform.exit"].state == nil, got)
 	end
 end

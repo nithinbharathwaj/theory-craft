@@ -437,9 +437,32 @@ function Session:names(env)
 	end
 end
 
+-- A local without its `breakdown` field, which holds PoB's display breakdown (functions and
+-- text), not calculation state.
+-- Behaviour reference: Modules/CalcOffence.lua calcs.offence (lines 2694-2700, 2736-2748) @ 868135ae
+local function without_breakdown(value)
+	if type(value) ~= "table" or getmetatable(value) ~= nil or rawget(value, "breakdown") == nil then
+		return value
+	end
+	local copy = {}
+	for k, v in next, value do
+		if k ~= "breakdown" then
+			copy[k] = v
+		end
+	end
+	return copy
+end
+
+local function weapon_hand(data, cfg, range)
+	if data ~= nil or cfg ~= nil or range ~= nil then
+		return { data = data, cfg = cfg, range = range }
+	end
+end
+
 -- The tables of the capture's kinds, as the plain table state_lib.capture encodes.
--- Behaviour reference: Modules/CalcOffence.lua calcs.offence (lines 670-686, 2666-2750);
--- Modules/CalcActiveSkill.lua (lines 704-725) @ 868135ae
+-- Behaviour reference: Modules/CalcOffence.lua calcs.offence (lines 670-686, 709-720, 940-958,
+-- 1660-1666, 2666-2750); Modules/CalcActiveSkill.lua (lines 704-725); Modules/CalcSetup.lua (lines
+-- 2187-2220) @ 868135ae
 local function state_root(kinds, frame, env, label, locals)
 	local root = {}
 	if kinds.modDB or kinds.conditions or kinds.multipliers then
@@ -456,14 +479,19 @@ local function state_root(kinds, frame, env, label, locals)
 		local effect = skill.activeEffect
 		local set = env.mode == "CALCS" and effect.statSetCalcs or effect.statSet
 		root.skill = {
-			flags = set and set.skillFlags, cfg = skill.skillCfg, data = skill.skillData,
+			flags = set and set.skillFlags, cfg = skill.skillCfg, data = skill.skillData, level = effect.level,
 			modList = skill.skillModList, weapons = {
-				MainHand = skill.weapon1Cfg and { data = actor.weaponData1, cfg = skill.weapon1Cfg },
-				OffHand = skill.weapon2Cfg and { data = actor.weaponData2, cfg = skill.weapon2Cfg },
+				MainHand = weapon_hand(actor.weaponData1, skill.weapon1Cfg, actor.weaponRange1),
+				OffHand = weapon_hand(actor.weaponData2, skill.weapon2Cfg, actor.weaponRange2),
 			},
 		}
 	end
-	root.locals = locals
+	if locals ~= nil then
+		root.locals = {}
+		for name, value in pairs(locals) do
+			root.locals[name] = without_breakdown(value)
+		end
+	end
 	return root
 end
 

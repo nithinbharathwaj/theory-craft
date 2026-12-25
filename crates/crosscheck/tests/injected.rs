@@ -338,9 +338,57 @@ fn checkpoint_refuses_a_missing_key_and_a_trace_v1() {
 fn points(entry: &str, exit: &str, pass: &str) -> InjectedPoints {
     InjectedPoints {
         entry: entry.parse().unwrap(),
-        exit: exit.parse().unwrap(),
+        exit: exit
+            .split(' ')
+            .map(|point| point.parse().unwrap())
+            .collect(),
         pass: pass.parse().unwrap(),
     }
+}
+
+/// The `(entry, exit)` pairs of the player's main pass in the dual-wield trace, as
+/// `point|hand` texts.
+fn dual_wield_pairs(entry: &str, exit: &str) -> Vec<(String, String)> {
+    let player = "player".parse().unwrap();
+    let pairs = instance_pairs(&trace(FIXTURES[0]), &points(entry, exit, "main"), &player);
+    let at = |key: &InstanceKey| {
+        format!(
+            "{}|{}",
+            key.point,
+            key.hand.as_ref().map_or("-", |h| h.as_str())
+        )
+    };
+    pairs
+        .unwrap()
+        .iter()
+        .map(|(entry, exit)| (at(entry), at(exit)))
+        .collect()
+}
+
+#[test]
+fn an_entry_pairs_with_the_next_exit_capture_of_its_call_across_hands() {
+    let pair = |entry: &str, exit: &str| (entry.to_owned(), exit.to_owned());
+    assert_eq!(
+        dual_wield_pairs("offence.pass_list", "offence.hand_buffs"),
+        [pair("offence.pass_list|-", "offence.hand_buffs|MainHand")]
+    );
+    assert_eq!(
+        dual_wield_pairs(
+            "offence.average_dps",
+            "offence.hand_buffs offence.combine_leech"
+        ),
+        [
+            pair("offence.average_dps|MainHand", "offence.hand_buffs|OffHand"),
+            pair("offence.average_dps|OffHand", "offence.combine_leech|-"),
+        ]
+    );
+    assert_eq!(
+        dual_wield_pairs("offence.crit", "offence.damage_effects"),
+        [
+            pair("offence.crit|MainHand", "offence.damage_effects|MainHand"),
+            pair("offence.crit|OffHand", "offence.damage_effects|OffHand"),
+        ]
+    );
 }
 
 #[test]
@@ -385,7 +433,11 @@ fn a_slice_whose_entry_or_exit_point_lacks_an_instance_is_rejected() {
         ),
         (
             points("offence.entry", "defence.exit", "main"),
-            "injected exit order",
+            "injected exit",
+        ),
+        (
+            points("offence.hand_buffs", "offence.combine_dps", "main"),
+            "injected exit",
         ),
     ];
     for (points, field) in cases {
@@ -673,12 +725,21 @@ fn the_dual_wield_skill_state_decodes_both_hands_cfgs_and_weapons() {
 }
 
 #[test]
-fn a_spell_skill_state_has_no_hands() {
+fn a_spell_skill_state_has_no_hand_cfgs_but_its_actors_weapons() {
     let got = with_skill_state(FIXTURES[1]);
     let calc = got.skill.as_ref().unwrap().calc.as_ref().unwrap();
     assert!(!calc.flags.contains("attack"));
     assert_eq!(calc.hands, [None, None]);
-    assert!(got.actors.iter().all(|actor| actor.weapons == [None, None]));
+    let weapons = |actor: ActorRef| {
+        let entry = got.actors.iter().find(|a| a.actor == actor).unwrap();
+        entry.weapons.clone()
+    };
+    let [main, off] = weapons(ActorRef::Player);
+    let main = main.unwrap();
+    assert_eq!(main.weapon_type.as_deref(), Some("None"));
+    assert_eq!(main.attack_rate, Some(1.65));
+    assert_eq!(off, Some(tc_engine::WeaponSource::default()));
+    assert_eq!(weapons(ActorRef::Enemy), [None, None]);
 }
 
 #[test]

@@ -41,6 +41,8 @@ pub struct ActorCheckpoint {
     pub stats: Vec<(OutputName, f64)>,
     /// The actor's weapons, `weaponData1` and `weaponData2`.
     pub weapons: [Option<WeaponSource>; 2],
+    /// The actor's weapon ranges, `weaponRange1` and `weaponRange2`.
+    pub weapon_ranges: [Option<f64>; 2],
 }
 
 /// The instance's skill at a checkpoint.
@@ -231,6 +233,11 @@ pub fn ctx_from_checkpoint(
                 state.set_weapon(actor.actor, hand, Some(weapon.clone()), &mut budget)?;
             }
         }
+        for (hand, range) in Hand::ALL.into_iter().zip(actor.weapon_ranges) {
+            if let Some(range) = range {
+                state.set_weapon_range(actor.actor, hand, range)?;
+            }
+        }
     }
     let present = |actor| checkpoint.actors.iter().any(|entry| entry.actor == actor);
     for (from, link, to) in LINKS {
@@ -368,11 +375,14 @@ impl Injected {
                 .map(|(name, value)| (*name, value))
                 .collect();
             let weapons = Hand::ALL.map(|hand| state.weapon(actor, hand).ok().flatten().cloned());
+            let weapon_ranges =
+                Hand::ALL.map(|hand| state.weapon_range(actor, hand).ok().flatten());
             actors.push(ActorCheckpoint {
                 actor,
                 layers,
                 stats,
                 weapons,
+                weapon_ranges,
             });
         }
         let skill = match state.skills() {
@@ -502,6 +512,7 @@ mod tests {
             layers,
             stats,
             weapons: [None, None],
+            weapon_ranges: [None, None],
         };
         let player = layer(&[("Mana", 3), ("Life", 2), ("Life", 1)], "Moving", "Rage");
         let setup = layer(&[("Life", 9)], "Setup", "Setup");
@@ -513,6 +524,7 @@ mod tests {
             ..WeaponSource::default()
         };
         player.weapons = [Some(mace), None];
+        player.weapon_ranges = [Some(13.0), None];
         Checkpoint {
             actors: vec![
                 actor(

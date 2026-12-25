@@ -376,9 +376,11 @@ as the actor's weapon (it is `actor.weaponDataN`) and `weapons.<Hand>.cfg` as th
 `skillCond` object must inherit (`index`) the skill cfg's. Any other cfg field fails the decode.
 `ctx_from_checkpoint` installs them and `Injected::checkpoint` reads them back.
 
-Trace v2 captures weapon data only for a hand with a cfg, so a spell's `weaponData1` (read by crit
-and by Battlemage) is not in its entry state; an injected slice that reads it needs that capture
-added first.
+Trace v2 captures each hand's weapon data whenever the actor has it, with or without a hand cfg,
+so a spell's `weaponData1` (read by the prelude, by crit and by Battlemage) is in its entry state,
+and decodes as the actor's weapon without a hand cfg. Each hand also holds the actor's
+`weaponRangeN` once the prelude has set it (`:1662`, `:1665`), which loop B's area calculations
+read (`:716`, `:719`); `ActorCheckpoint::weapon_ranges` carries it (M3-24).
 
 ### 7.9 Stage files
 

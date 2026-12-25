@@ -47,7 +47,7 @@ struct InjectedPoints {
     #[serde(rename = "entry")]
     _entry: String,
     #[serde(rename = "exit")]
-    _exit: String,
+    _exit: Vec<String>,
     #[serde(rename = "pass")]
     _pass: String,
 }

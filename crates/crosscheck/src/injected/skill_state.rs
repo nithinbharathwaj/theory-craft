@@ -27,14 +27,17 @@ const CFG_FIELDS: [&str; 8] = [
     "skillCond",
 ];
 
+/// The weapons of a capture's actor, `weaponDataN`, and its weapon ranges, `weaponRangeN`.
+pub(super) type Weapons = ([Option<WeaponSource>; 2], [Option<f64>; 2]);
+
 /// The skill state `skill` of a capture, with its `refs`: the skill's calc, and each hand's
-/// weapon.
+/// weapon and weapon range.
 pub(super) fn decode(
     skill: &CanonValue,
     refs: &BTreeMap<String, String>,
     pool: &Pool<'_>,
     data: &GameData,
-) -> Result<(SkillCalcCheckpoint, [Option<WeaponSource>; 2]), Error> {
+) -> Result<(SkillCalcCheckpoint, Weapons), Error> {
     let entries = table(skill);
     let field = |name: &str| entries.get(&key(name)).unwrap_or(&CanonValue::Empty);
     let cfg_value = field("cfg");
@@ -42,6 +45,7 @@ pub(super) fn decode(
     let skill_cond = table(cfg_value).remove(&key("skillCond"));
     let mut hands = [None, None];
     let mut weapons = [None, None];
+    let mut ranges = [None, None];
     for (name, hand) in table(field("weapons")) {
         let hand_ref = Hand::ALL
             .into_iter()
@@ -49,13 +53,20 @@ pub(super) fn decode(
             .ok_or_else(|| Error::invalid("weapon hand", &format!("{name:?}")))?;
         let slot = usize::from(hand_ref == Hand::OffHand);
         let parts = table(&hand);
-        let path = format!("/skill/weapons/{}/cfg", hand_ref.pob_name());
-        let hand_cfg = parts.get(&key("cfg")).unwrap_or(&CanonValue::Empty);
-        let mut hand_cfg = self::cfg(hand_cfg, refs, &path, data)?;
-        hand_cfg.conditions = inherited(refs, pool, &path, skill_cond.as_ref())?;
-        let weapon = parts.get(&key("data")).unwrap_or(&CanonValue::Empty);
-        hands[slot] = Some(hand_cfg);
-        weapons[slot] = Some(self::weapon(weapon)?);
+        if let Some(hand_cfg) = parts.get(&key("cfg")) {
+            let path = format!("/skill/weapons/{}/cfg", hand_ref.pob_name());
+            let mut hand_cfg = self::cfg(hand_cfg, refs, &path, data)?;
+            hand_cfg.conditions = inherited(refs, pool, &path, skill_cond.as_ref())?;
+            hands[slot] = Some(hand_cfg);
+        }
+        if let Some(weapon) = parts.get(&key("data")) {
+            weapons[slot] = Some(self::weapon(weapon)?);
+        }
+        ranges[slot] = match parts.get(&key("range")) {
+            None => None,
+            Some(CanonValue::Number(range)) => Some(*range),
+            Some(_) => return Err(Error::invalid("weapon range", hand_ref.pob_name())),
+        };
     }
     let calc = SkillCalcCheckpoint {
         flags: flags(field("flags"))?,
@@ -63,7 +74,7 @@ pub(super) fn decode(
         cfg,
         hands,
     };
-    Ok((calc, weapons))
+    Ok((calc, (weapons, ranges)))
 }
 
 fn key(name: &str) -> CanonKey {

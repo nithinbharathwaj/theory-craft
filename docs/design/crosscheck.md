@@ -725,8 +725,9 @@ Schema `slice.v1`. Any field not listed here is an error.
     repeats;
   - optional `setup_mods` is a boolean;
   - `injected`, present exactly when `mode` lists `injected`, is a table of the capture points
-    the injected run enters and leaves at (§7.4): `entry` and `exit`, each a point id of
-    `meta/capture_points.toml`, and the `pass` both belong to.
+    the injected run enters and leaves at (§7.4): `entry`, a point id of
+    `meta/capture_points.toml`; `exit`, a non-empty list of such ids without repeats; and the
+    `pass` they belong to.
 - **Record slice:**
   - `level` is one of `L0` to `L3`;
   - `records` is a non-empty list of non-empty record ids.
@@ -1111,21 +1112,34 @@ The first row shows the form a trace v2 state capture allows; the committed v1 m
 - At **injection points**, the capture points whose `state` lists more than `output` (call or
   line points), `trace.v2` also captures the **state** the following block reads, per instance
   (schema `trace.v2`; encoding and object pool in design note 0011), on the fixtures opted into
-  state capture (§4.1). The committed injection point is `offence.entry`, with every kind. The
-  state is:
+  state capture (§4.1). The committed injection points are `offence.entry` and the offence line
+  points an injected slice enters at (`offence.costs`, `offence.pass_list`, `offence.hand_buffs`,
+  `offence.crit`, `offence.damage_effects`, `offence.hit_damage`, `offence.average_dps`), each
+  with every kind. The state is:
   - modDB layers, with parent links and insertion order;
   - conditions, multipliers and stats;
-  - for the instance's skill: flags, cfg, data, skill-modList layers and weapon data per hand;
+  - for the instance's skill: flags, cfg, data, level (`activeEffect.level`) and skill-modList
+    layers, and per hand the
+    actor's weapon data (`weaponData1`, `weaponData2`), the skill's cfg for the hand and the
+    actor's weapon range (`weaponRange1`, `weaponRange2`, set by the offence prelude and read by
+    loop B's area calculations), each when it exists, so a spell's weapons are captured without
+    a hand cfg;
   - the named locals listed by the point.
-- Each injected slice declares an **entry** point, an **exit** point and a pass (§6). On each
+- Each injected slice declares an **entry** point, its **exit** points and a pass (§6). On each
   fixture and actor of the slice, `tc_crosscheck::injected::instance_pairs` pairs every entry
-  instance of the actor in the pass with the exit instance of the same skill, hand and
-  occurrence. The slice is invalid if its fixture's trace is not `trace.v2` (the fixture is not
-  opted into state capture, §4.1), if the entry point has no such instance or an entry instance
-  carries no state (a point whose `state` lists only `output`), if an entry or exit instance has
-  no partner, or if an exit instance is captured before its entry, on any of its
-  fixtures; `xtask/tests/fixture_slices.rs` checks every committed injected slice against the
-  goldens. The judge reads the points and skips the slice in oracle mode; eval kind `injected` is
+  instance of the actor in the pass with the next capture of the same actor, skill and pass at
+  the entry point or an exit point, which must be at an exit point. A stage's exit is the point
+  of the stage after it, and a skill-level stage and a per-pass stage meet across scopes, so an
+  exit need not share the entry's hand or occurrence: on a dual wield, `offence.pass_list`
+  leaves at the main hand's `offence.hand_buffs`, and the main hand's `offence.average_dps` at
+  the off hand's `offence.hand_buffs` while the off hand's leaves at `offence.combine_leech`.
+  The slice is invalid if its fixture's trace is not `trace.v2` (the fixture is not opted into
+  state capture, §4.1), if the entry point has no such instance or an entry instance carries no
+  state (a point whose `state` lists only `output`), or if the capture after an entry instance
+  is missing or at the entry point, on any of its fixtures. `xtask/tests/fixture_slices.rs`
+  checks every committed injected slice against the goldens: its entry and exit instances are
+  exactly the pinned ones (§7.5), they pair, each of its keys is in the output of an exit
+  instance, and no absent key is in any. The judge reads the points and skips the slice in oracle mode; eval kind `injected` is
   in `kinds.toml` (§14.5).
 - `tc_engine::testkit::ctx_from_checkpoint` (feature `testkit`) builds the state a `StageCtx` runs
   on from the entry state; the block runs; its outputs and intermediate totals are compared with the

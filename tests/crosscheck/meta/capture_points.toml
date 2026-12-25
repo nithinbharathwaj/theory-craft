@@ -2,8 +2,9 @@
 # actor's output. `call` points sit at the entry or exit of a call through PoB's calcs table.
 # calcs.initEnv and the entry of calcs.perform come before any output exists, so in trace.v1 they
 # yield no instance; initEnv.exit is listed for the state captures of trace v2 (§7.4).
-# offence.entry is an injection point (§7.4, design note 0011): a fixture the inventory opts in
-# with `trace_state = true` captures its state; every other fixture's trace captures output only.
+# offence.entry and the line points an injected slice enters at are injection points (§7.4,
+# design note 0011): a fixture the inventory opts in with `trace_state = true` captures their
+# state; every other fixture's trace captures output only.
 # The `line` points inside calcs.offence open the offence stages of design note 0010 §3, each
 # named after its stage (plus M5-09's leech stages, which close hit damage and combine B): each
 # sits on the first line of its stage that can hold a point, before the stage's first output
@@ -82,7 +83,7 @@ file = "Modules/CalcOffence.lua"
 line = 2366
 fingerprint = "92277fba91b327d998d7069a6c5238854a0ac1f3616c22e8e69a43a2579a802c"
 when = "entry"
-state = ["output"]
+state = ["output", "modDB", "conditions", "multipliers", "stats", "skill"]
 
 [[point]]
 id = "offence.pass_list"
@@ -91,7 +92,7 @@ file = "Modules/CalcOffence.lua"
 line = 2667
 fingerprint = "99b56651b30cabb8c55eb73b0d4defe9b610a9c35d3863142dfab4e7fbd26c5a"
 when = "entry"
-state = ["output"]
+state = ["output", "modDB", "conditions", "multipliers", "stats", "skill"]
 
 [[point]]
 id = "offence.hit_chance_speed"
@@ -122,7 +123,7 @@ fingerprint = "f3771e7a94d806c320a88ed6875efc3376a74b97cd211a0fd88b7510960619da"
 when = "entry"
 locals = ["pass", "source", "cfg"]
 hand = "pass"
-state = ["output"]
+state = ["output", "modDB", "conditions", "multipliers", "stats", "skill"]
 
 [[point]]
 id = "offence.crit"
@@ -133,7 +134,7 @@ fingerprint = "e1db0fd76e496cffebf7dc0cfe95792f2a8687640e1acc08a0ccb635a3667646"
 when = "entry"
 locals = ["pass"]
 hand = "pass"
-state = ["output"]
+state = ["output", "modDB", "conditions", "multipliers", "stats", "skill"]
 
 [[point]]
 id = "offence.damage_effects"
@@ -144,7 +145,7 @@ fingerprint = "ce87ca1368310e24ccb8bafbf165b050eaba56fa609bf8e15a00dec65059805e"
 when = "entry"
 locals = ["pass"]
 hand = "pass"
-state = ["output"]
+state = ["output", "modDB", "conditions", "multipliers", "stats", "skill"]
 
 [[point]]
 id = "offence.hit_damage"
@@ -155,7 +156,7 @@ fingerprint = "8ad375875e23c3f5c77d2190baf20c21c897eed65b100986b1ec9d55c9dfc1c2"
 when = "entry"
 locals = ["pass"]
 hand = "pass"
-state = ["output"]
+state = ["output", "modDB", "conditions", "multipliers", "stats", "skill"]
 
 [[point]]
 id = "offence.leech"
@@ -177,7 +178,7 @@ fingerprint = "cba525bd8230e1790d5410d648e0c56db38a11d1f4b61d51d838d5b6369bcedc"
 when = "entry"
 locals = ["pass"]
 hand = "pass"
-state = ["output"]
+state = ["output", "modDB", "conditions", "multipliers", "stats", "skill"]
 
 [[point]]
 id = "offence.combine_dps"
