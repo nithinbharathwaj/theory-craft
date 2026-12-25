@@ -1,9 +1,10 @@
 //! Composition root for the web build: wires data, a `ModSource` and the engine for WASM.
 //!
 //! Contains no domain logic. [`calculate`] reads a build code or build XML and runs
-//! [`tc_engine::calculate`] on it, with the data's oracle parse table as the mod source
-//! (ADR-0001 §8). Results and errors cross the boundary as JSON: [`calculation_json`] and
-//! [`Error::to_json`] write it, and on `wasm32` the exported `Engine` class hands it to
+//! [`tc_engine::calculate`] on it with the mod source it is given: the data's oracle parse table,
+//! which the exported `Engine` uses, or a [`RustModParser`] over [`Rules`] (ADR-0001 §8).
+//! Results and errors cross the boundary as JSON: [`calculation_json`] and [`Error::to_json`]
+//! write it, and on `wasm32` the exported `Engine` class hands it to
 //! JavaScript as plain objects (design note 0005). [`tree_geometry_json`] writes the passive
 //! tree's node positions and edges for the tree renderer.
 //!
@@ -30,13 +31,10 @@ pub use geometry::tree_geometry_json;
 #[cfg(target_arch = "wasm32")]
 pub use js::Engine;
 pub use json::calculation_json;
-
-// The parser edge ADR-0005 §1 allows; this crate wires `RustModParser` as a `ModSource` once
-// parser mode lands (PLAN M2-07).
-use tc_modparser as _;
+pub use tc_modparser::{Rules, RustModParser};
 
 use tc_build::{Build, Limits, decode};
-use tc_core::RequestBudget;
+use tc_core::{ModSource, RequestBudget};
 use tc_data::GameData;
 use tc_engine::Calculation;
 
@@ -49,8 +47,8 @@ pub enum BuildInput<'a> {
     Code(&'a str),
 }
 
-/// Calculates the build `input` on `data` within `budget`, parsing mod lines with the data's
-/// oracle parse table. Decoding and parsing are bounded by [`Limits::default`], and the one
+/// Calculates the build `input` on `data` within `budget`, parsing mod lines with `mods`: the
+/// data's oracle parse table in oracle mode, a parser in parser mode. Decoding and parsing are bounded by [`Limits::default`], and the one
 /// `budget` meters the whole request: import, setup, the schedule and the projection.
 ///
 /// # Errors
@@ -59,6 +57,7 @@ pub enum BuildInput<'a> {
 /// when the calculation stops.
 pub fn calculate(
     data: &GameData,
+    mods: &dyn ModSource,
     input: BuildInput<'_>,
     budget: &mut RequestBudget,
 ) -> Result<Calculation, Error> {
@@ -70,5 +69,5 @@ pub fn calculate(
         }
     }
     .map_err(Error::Build)?;
-    tc_engine::calculate(&build, data, data.oracle(), budget).map_err(Error::Calc)
+    tc_engine::calculate(&build, data, mods, budget).map_err(Error::Calc)
 }

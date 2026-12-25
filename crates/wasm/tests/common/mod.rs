@@ -7,7 +7,8 @@
 use std::collections::BTreeMap;
 use std::sync::LazyLock;
 
-use tc_data::{GameData, Manifest};
+use tc_data::{FileEntry, GameData, Manifest};
+use tc_wasm::Rules;
 
 /// The repository root.
 pub const REPO: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../..");
@@ -57,20 +58,26 @@ pub fn data_dir() -> String {
     format!("{data}/{}", dirs.remove(0))
 }
 
+/// The bytes of each file of `entries` in the committed data directory, by path.
+fn files<'e>(entries: impl IntoIterator<Item = &'e FileEntry>) -> BTreeMap<String, Vec<u8>> {
+    let dir = data_dir();
+    (entries.into_iter())
+        .map(|entry| (entry.path.clone(), read(&format!("{dir}/{}", entry.path))))
+        .collect()
+}
+
 /// The committed game data, loaded once.
 pub static DATA: LazyLock<GameData> = LazyLock::new(|| {
-    let dir = data_dir();
-    let manifest = read(&format!("{dir}/manifest.json"));
-    let files: BTreeMap<String, Vec<u8>> = Manifest::parse(&manifest)
-        .unwrap()
-        .files
-        .into_iter()
-        .map(|entry| {
-            let bytes = read(&format!("{dir}/{}", entry.path));
-            (entry.path, bytes)
-        })
-        .collect();
+    let manifest = read(&format!("{}/manifest.json", data_dir()));
+    let files = files(&Manifest::parse(&manifest).unwrap().files);
     GameData::load(&manifest, |path| files.get(path).map(Vec::as_slice)).unwrap()
+});
+
+/// The committed parser tables, compiled once.
+pub static RULES: LazyLock<Rules> = LazyLock::new(|| {
+    let manifest = DATA.manifest();
+    let files = files(manifest.files.iter().chain(&manifest.parser.files));
+    Rules::load(&DATA, |path| files.get(path).map(Vec::as_slice)).unwrap()
 });
 
 /// The committed `build.xml` of L4 fixture `id`.

@@ -27,6 +27,16 @@ fn tc_calc_fixture_prints_the_player_output_as_its_xml_and_code_do() {
 }
 
 #[test]
+fn tc_calc_mods_parser_calculates_with_our_parser_and_oracle_is_the_default() {
+    let oracle = tc(&repo(), &["calc", "--mods", "oracle", FIXTURE]);
+    assert_eq!(oracle.status.code(), Some(0), "{}", stderr(&oracle));
+    assert_eq!(oracle.stdout, tc(&repo(), &["calc", FIXTURE]).stdout);
+    let parser = tc(&repo(), &["calc", "--mods", "parser", FIXTURE]);
+    assert_eq!(parser.status.code(), Some(0), "{}", stderr(&parser));
+    assert_eq!(parser.stdout, oracle.stdout);
+}
+
+#[test]
 fn tc_calc_errors_name_what_failed_and_exit_with_failure() {
     assert_failures(&[
         (

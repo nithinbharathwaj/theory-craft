@@ -31,7 +31,7 @@ fn xml(class: u32, config: &str) -> String {
 }
 
 fn reply(input: BuildInput<'_>, budget: &mut RequestBudget) -> String {
-    match calculate(&DATA, input, budget) {
+    match calculate(&DATA, DATA.oracle(), input, budget) {
         Ok(calculation) => calculation_json(&calculation),
         Err(error) => error.to_json(),
     }

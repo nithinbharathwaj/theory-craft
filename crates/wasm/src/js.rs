@@ -108,7 +108,7 @@ impl Engine {
 impl Engine {
     fn calculate(&self, input: BuildInput<'_>) -> Result<JsValue, JsValue> {
         let budget = &mut RequestBudget::default();
-        match calculate(&self.data, input, budget) {
+        match calculate(&self.data, self.data.oracle(), input, budget) {
             Ok(calculation) => JSON::parse(&calculation_json(&calculation)),
             Err(error) => Err(payload(&error)),
         }
