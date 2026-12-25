@@ -10,6 +10,7 @@ import { BuildStoreProvider, createBuildStore } from "./stores/build.tsx";
 import { LibraryStoreProvider, createLibraryStore } from "./stores/library.tsx";
 import { createPreferencesStore } from "./stores/preferences.ts";
 import { ArtStoreProvider, createArtStore } from "./ui/art/artStore.tsx";
+import { toast } from "./ui/toast/toastStore.ts";
 import "./styles/tokens.css";
 import "./styles/fonts.css";
 import "./styles/base.css";
@@ -52,7 +53,14 @@ syncGameArt();
 preferences.store.subscribe(syncGameArt);
 void art.getState().load();
 
-const library = createBrowserLibrary(globalThis.indexedDB);
+const library = createBrowserLibrary(globalThis.indexedDB, () => {
+  toast({
+    tone: "warning",
+    title: "Reload this tab to keep saving builds",
+    body: "theory-craft was updated in another tab, so this tab can no longer save to the library.",
+  });
+  void libraryStore.getState().refresh();
+});
 const store = createBuildStore({
   engine: createEngineClient({ spawn: spawnBrowserWorker }),
   library,
