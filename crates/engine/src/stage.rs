@@ -210,7 +210,8 @@ impl<'a> StageCtx<'a> {
         Ok(self.state.stats_mut(actor)?.add_hand(hand, self.budget)?)
     }
 
-    /// Sets `stat` in `actor`'s table of `hand`, adding the table if needed.
+    /// Sets `stat` in `actor`'s table of `hand`, adding the table if needed, and in the skill
+    /// stats of the hand's cfg once the pass list has attached it.
     ///
     /// # Errors
     ///
@@ -231,7 +232,12 @@ impl<'a> StageCtx<'a> {
             ValueKind::Number,
         )?;
         let stats = self.state.stats_mut(actor)?;
-        Ok(stats.set_hand(hand, stat, value, self.budget)?)
+        if stats.hand(hand, stat).is_none() {
+            let bytes = std::mem::size_of::<(tc_core::model::OutputName, f64)>();
+            self.budget.reserve_bytes(bytes)?;
+        }
+        stats.set_hand(hand, stat, value, self.budget)?;
+        self.state.mirror_hand_stat(actor, hand, stat, value)
     }
 
     /// Adds `actor`'s `SkillDPS` list, which PoB's output holds even with no entry in it. An
