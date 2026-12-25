@@ -12,7 +12,7 @@ use tc_core::budget::RequestBudget;
 use tc_engine::offence::{AttackHands, OffencePass, OffenceStages, PassList};
 use tc_engine::{
     ActorRef, CalcError, Hand, InvocationId, OutFamily, PassEnv, PassKind, Schedule, Scope,
-    SkillId, Stage, StageCtx, StageId, State, Step,
+    SkillFlags, SkillId, Stage, StageCtx, StageId, State, Step,
 };
 use tc_moddb::Precision;
 
@@ -233,4 +233,41 @@ fn dual_wield_hand_passes_start_from_the_tables_the_pass_list_creates() {
         list.passes().collect::<Vec<_>>(),
         Hand::ALL.map(OffencePass::Hand)
     );
+}
+
+#[test]
+fn dual_wield_entry_flags_give_a_pass_to_each_hand_whose_weapon_state_is_captured() {
+    let trace = dual_wield_trace();
+    let entries: Vec<_> = trace["captures"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|capture| capture["point"] == "offence.entry" && capture["actor"] == "player")
+        .collect();
+    assert_eq!(entries.len(), 3, "the main, Full DPS and skill calls");
+    for entry in entries {
+        let skill = &entry["state"]["data"]["skill"];
+        let flags: SkillFlags = skill["flags"]
+            .as_object()
+            .unwrap()
+            .iter()
+            .filter(|(_, set)| set.as_bool() == Some(true))
+            .map(|(name, _)| name.as_str())
+            .collect();
+        let passes: Vec<_> = PassList::from(&flags).passes().collect();
+        let weapons = skill["weapons"].as_object().unwrap();
+        let captured: Vec<_> = Hand::ALL
+            .into_iter()
+            .filter(|hand| weapons.contains_key(hand.pob_name()))
+            .map(OffencePass::Hand)
+            .collect();
+        assert_eq!(passes, captured, "{}", entry["pass"]);
+        for (hand, weapon) in weapons {
+            assert!(weapon["data"].is_object(), "{hand} has its weapon source");
+            assert!(
+                weapon["cfg"].get("skillStats").is_none(),
+                "{hand}: the pass list points the cfg at its table"
+            );
+        }
+    }
 }
