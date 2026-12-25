@@ -9,9 +9,10 @@ use std::fmt;
 use tc_build::BuildError;
 use tc_core::budget::BudgetExceeded;
 use tc_core::canon::{self, CanonValue};
+use tc_data::{GameData, NodeId};
 use tc_engine::{
     CalcError, Calculation, Contribution, ContributionKind, Diagnostic, DiagnosticKind,
-    InvalidBuild, LineOrigin, StageId,
+    InvalidBuild, LineOrigin, StageId, Term,
 };
 
 use crate::Error;
@@ -29,36 +30,54 @@ pub fn calculation_json(calculation: &Calculation) -> String {
 }
 
 /// A stat's breakdown, as [`Calculation::explain`] gives it: `null` when the stat cannot be
-/// explained, otherwise `[{"kind":…,"value":…,"source":…,"tags":[…]},…]` in tabulation order,
-/// with `kind` one of `Base`, `Inc`, `More` and `Override`, and `source` the mod's source string
-/// or `null`.
+/// explained, otherwise `[{"term":…,"kind":…,"value":…,"source":…,"sourceName":…,"tags":[…]},…]`
+/// in the engine's order. `term` is one of `Value`, `Maximum`, `Extra`, `Total` and
+/// `Conversion`; `kind` one of `Base`, `Inc`, `More` and `Override`; `source` the mod's source
+/// string or `null`; and `sourceName` the passive's name in `data` for a `Tree:<id>` source, else
+/// `null`.
 #[must_use]
-pub fn explanation_json(contributions: Option<&[Contribution]>) -> String {
+pub fn explanation_json(contributions: Option<&[Contribution]>, data: &GameData) -> String {
     let Some(contributions) = contributions else {
         return "null".to_owned();
     };
-    let rows: Vec<String> = contributions.iter().map(contribution).collect();
+    let rows: Vec<String> = contributions
+        .iter()
+        .map(|row| contribution(row, data))
+        .collect();
     format!("[{}]", rows.join(","))
 }
 
-fn contribution(contribution: &Contribution) -> String {
+fn contribution(contribution: &Contribution, data: &GameData) -> String {
+    let term = match contribution.term {
+        Term::Value => "Value",
+        Term::Maximum => "Maximum",
+        Term::Extra => "Extra",
+        Term::Total => "Total",
+        Term::Conversion => "Conversion",
+    };
     let kind = match contribution.kind {
         ContributionKind::Base => "Base",
         ContributionKind::Inc => "Inc",
         ContributionKind::More => "More",
         ContributionKind::Override => "Override",
     };
-    let source = contribution
-        .source
-        .as_ref()
-        .map_or_else(|| "null".to_owned(), |source| text(source.as_str()));
+    let source = contribution.source.as_ref().map(|source| source.as_str());
+    let node = source
+        .and_then(|source| source.strip_prefix("Tree:"))
+        .and_then(|id| id.parse().ok())
+        .and_then(|id| data.node(NodeId::new(id)))
+        .map(|node| &*node.name);
+    let nullable = |value: Option<&str>| value.map_or_else(|| "null".to_owned(), text);
     let tags: Vec<String> = contribution.tags.iter().map(|tag| text(tag)).collect();
-    Object::kind(kind)
+    Object::new()
+        .text("term", term)
+        .text("kind", kind)
         .raw(
             "value",
             &canon::encode(&CanonValue::Number(contribution.value)),
         )
-        .raw("source", &source)
+        .raw("source", &nullable(source))
+        .raw("sourceName", &nullable(node))
         .raw("tags", &format!("[{}]", tags.join(",")))
         .finish()
 }
@@ -407,19 +426,5 @@ mod tests {
         for (kind, json) in rows {
             assert_eq!(reported(kind), json);
         }
-    }
-
-    #[test]
-    fn explanation_json_writes_a_sourceless_contribution_with_a_null_source() {
-        let contribution = Contribution {
-            kind: ContributionKind::Inc,
-            value: 5.5,
-            source: None,
-            tags: Box::new(["Condition", "Multiplier"]),
-        };
-        assert_eq!(
-            explanation_json(Some(&[contribution])),
-            r#"[{"kind":"Inc","value":5.5,"source":null,"tags":["Condition","Multiplier"]}]"#,
-        );
     }
 }

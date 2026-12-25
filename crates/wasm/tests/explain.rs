@@ -7,6 +7,8 @@
 mod common;
 
 use tc_core::budget::RequestBudget;
+use tc_core::model::Source;
+use tc_engine::{Contribution, ContributionKind, Term};
 use tc_wasm::{BuildInput, explain, explanation_json};
 #[cfg(target_arch = "wasm32")]
 use wasm_bindgen_test::wasm_bindgen_test as test;
@@ -23,17 +25,45 @@ const XML: &str = concat!(
 
 fn json(input: BuildInput<'_>, stat: &str) -> String {
     match explain(&DATA, input, stat, &mut RequestBudget::default()) {
-        Ok(contributions) => explanation_json(contributions.as_deref()),
+        Ok(contributions) => explanation_json(contributions.as_deref(), &DATA),
         Err(error) => error.to_json(),
     }
 }
 
 #[test]
-fn explain_writes_each_contribution_with_its_kind_value_source_and_tags() {
+fn explain_writes_each_contribution_with_its_term_kind_value_source_and_tags() {
     let reply = json(BuildInput::Xml(XML), "ColdResist");
-    let row = r#"{"kind":"More","value":100,"source":"Custom:A","tags":["Multiplier"]}"#;
+    let row = concat!(
+        r#"{"term":"Value","kind":"More","value":100,"source":"Custom:A","sourceName":null,"#,
+        r#""tags":["Multiplier"]}"#,
+    );
     assert!(reply.starts_with('['), "{reply}");
     assert!(reply.contains(row), "{reply}");
+}
+
+#[test]
+fn explanation_json_names_a_passive_source_and_writes_a_missing_source_as_null() {
+    let node = DATA.nodes().first().unwrap();
+    let row = |source: Option<Source>| Contribution {
+        term: Term::Maximum,
+        kind: ContributionKind::Base,
+        value: 5.5,
+        source,
+        tags: Box::new(["Condition"]),
+    };
+    let rows = [
+        row(Some(Source::new(&format!("Tree:{}", node.id)))),
+        row(None),
+    ];
+    let tree = format!(
+        r#"{{"term":"Maximum","kind":"Base","value":5.5,"source":"Tree:{}","sourceName":"{}","tags":["Condition"]}}"#,
+        node.id, node.name
+    );
+    let none = r#"{"term":"Maximum","kind":"Base","value":5.5,"source":null,"sourceName":null,"tags":["Condition"]}"#;
+    assert_eq!(
+        explanation_json(Some(&rows), &DATA),
+        format!("[{tree},{none}]")
+    );
 }
 
 #[test]

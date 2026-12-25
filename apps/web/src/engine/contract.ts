@@ -77,9 +77,11 @@ export type CalcResult = z.infer<typeof CalcResultSchema>;
 
 export const ContributionSchema = z
   .strictObject({
+    term: z.enum(["Value", "Maximum", "Extra", "Total", "Conversion"]),
     kind: z.enum(["Base", "Inc", "More", "Override"]),
     value: z.number(),
     source: z.string().nullable(),
+    sourceName: z.string().nullable(),
     tags: z.array(z.string()).readonly(),
   })
   .readonly();
