@@ -14,7 +14,7 @@ use std::fmt;
 
 use tc_core::budget::RequestBudget;
 
-use crate::{CalcError, CheckpointId, Hand, Schedule, Scope, Stage};
+use crate::{CalcError, CheckpointId, Hand, Schedule, Scope, SkillFlags, Stage};
 
 /// The checkpoint after offence, per actor: PoB's `calcs.offence` exit.
 pub const AFTER_OFFENCE: CheckpointId = CheckpointId::new("AfterOffence");
@@ -52,6 +52,25 @@ pub enum PassList {
     NonAttack,
     /// An attack: one pass per attacking hand.
     Attack(AttackHands),
+}
+
+impl From<&SkillFlags> for PassList {
+    fn from(flags: &SkillFlags) -> Self {
+        if !flags.contains("attack") {
+            return Self::NonAttack;
+        }
+        Self::Attack(
+            match (
+                flags.contains("weapon1Attack"),
+                flags.contains("weapon2Attack"),
+            ) {
+                (false, false) => AttackHands::Neither,
+                (true, false) => AttackHands::MainHand,
+                (false, true) => AttackHands::OffHand,
+                (true, true) => AttackHands::Both,
+            },
+        )
+    }
 }
 
 /// One pass of an offence loop.
@@ -196,6 +215,34 @@ mod tests {
         let list = PassList::NonAttack;
         assert_eq!(list.passes().collect::<Vec<_>>(), [OffencePass::Skill]);
         assert!(list.tables().is_empty());
+    }
+
+    #[test]
+    fn skill_flags_give_the_pass_list_from_attack_and_each_hand_flag() {
+        let cases: [(&[&str], PassList); 6] = [
+            (&[], PassList::NonAttack),
+            (&["weapon1Attack", "weapon2Attack"], PassList::NonAttack),
+            (&["attack"], PassList::Attack(AttackHands::Neither)),
+            (
+                &["attack", "weapon1Attack"],
+                PassList::Attack(AttackHands::MainHand),
+            ),
+            (
+                &["attack", "weapon2Attack"],
+                PassList::Attack(AttackHands::OffHand),
+            ),
+            (
+                &["attack", "weapon1Attack", "weapon2Attack"],
+                PassList::Attack(AttackHands::Both),
+            ),
+        ];
+        for (names, want) in cases {
+            let mut flags = SkillFlags::default();
+            for name in names {
+                flags.set(name);
+            }
+            assert_eq!(PassList::from(&flags), want, "{names:?}");
+        }
     }
 
     #[test]

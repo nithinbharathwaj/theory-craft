@@ -3,12 +3,15 @@
 -- (crosscheck.md §3.3) written through lib/emit.lua under .cache/harness/dump_data/.
 --
 -- Files (each one canon document; a .jsonl file has one per line):
---   constants.json               data.misc and every table of Data/Misc.lua, under its data.* name
+--   constants.json               data.misc, every table of Data/Misc.lua, data.weaponTypeInfo and
+--                                data.unarmedWeaponData, each under its data.* name
 --   enums.json                   ModFlag, KeywordFlag, SkillType
 --   classes.json                 {"classes": tree.classes} after PoB's processing (by integerId)
---   high_precision_mods.json     data.highPrecisionMods and data.defaultHighPrecision
+--   high_precision_mods.json     data.highPrecisionMods, data.defaultHighPrecision and
+--                                data.modScalability: the value rules of item mod lines
 --   tree.json                    tree-level geometry: constants, groups, bounds, scaleImage, size
---   bases.jsonl                  one item base per line (data.itemBases), ascending by id
+--   bases.jsonl                  one item base per line (data.itemBases), ascending by id, with
+--                                renamedFrom: the old names data.renamedBases gives its name
 --   uniques.jsonl                one unique item text per line: {type, text}, by data.uniques list
 --                                name, then in PoB's list order
 --   rares.jsonl                  one rare template text per line (data.rares), in PoB's order
@@ -138,6 +141,9 @@ local constants = { misc = data.misc }
 for _, name in ipairs(sorted_keys(LoadModule("Data/Misc"))) do
 	constants[name] = data[name]
 end
+-- Behaviour reference: Modules/Data.lua (data.weaponTypeInfo, data.unarmedWeaponData) @ 868135ae
+constants.weaponTypeInfo = data.weaponTypeInfo
+constants.unarmedWeaponData = data.unarmedWeaponData
 write_json("constants.json", plain(constants, "constants"))
 
 -- Behaviour reference: Data/Global.lua ModFlag, KeywordFlag, SkillType @ 0ed218c5
@@ -150,10 +156,11 @@ for _, class in next, classes do
 end
 write_json("classes.json", { classes = classes })
 
--- Behaviour reference: Modules/Data.lua data.highPrecisionMods @ 0ed218c5
+-- Behaviour reference: Modules/Data.lua data.highPrecisionMods, data.modScalability @ 868135ae
 write_json("high_precision_mods.json", plain({
 	highPrecisionMods = data.highPrecisionMods,
 	defaultHighPrecision = data.defaultHighPrecision,
+	modScalability = data.modScalability,
 }, "highPrecisionMods"))
 
 write_json("tree.json", plain({
@@ -217,9 +224,20 @@ end
 -- Behaviour reference: Modules/Data.lua (item bases, rare templates, uniques, item mods) @ 868135ae
 local counts = { nodes = #ids, classes = #sorted_keys(classes) }
 
+-- data.renamedBases maps a pre-1.0 base name to the name it took; PoB's itemBasesByName resolves
+-- the old name to the bases of the new one. Each base lists the old names of its own name.
+local renamed_from = {}
+for _, old in ipairs(sorted_keys(data.renamedBases)) do
+	local new = data.renamedBases[old]
+	renamed_from[new] = renamed_from[new] or {}
+	table.insert(renamed_from[new], old)
+end
+
 local bases = {}
 for _, id in ipairs(sorted_keys(data.itemBases)) do
-	bases[#bases + 1] = plain(data.itemBases[id], "base:" .. id)
+	local base = plain(data.itemBases[id], "base:" .. id)
+	base.renamedFrom = renamed_from[data.itemBases[id].name]
+	bases[#bases + 1] = base
 end
 counts.bases = #bases
 write_lines("bases.jsonl", bases)

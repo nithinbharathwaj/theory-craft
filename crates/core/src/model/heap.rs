@@ -8,10 +8,11 @@ use std::mem::size_of;
 
 use super::{
     ActorConditionTag, Amount, AnyOfTag, BaseFlagTag, ConditionTag, DistanceRampTag, Fallback,
-    FnRef, GlobalLimit, ItemConditionTag, ItemSearch, Limit, LimitTag, ModName, ModValue, Modifier,
-    MultiplierTag, MultiplierThresholdTag, Number, OneOrList, OutputName, PerStatTag,
-    PercentStatTag, RampPoint, RawTag, SkillIdTag, SkillNameTag, SkillTypeId, SkillTypeTag,
-    SocketedInTag, Sockets, StatAmount, StatId, StatThresholdTag, TableKey, Tag, TagKind, VarId,
+    FnRef, GlobalLimit, ItemConditionTag, ItemSearch, JewelFunc, JewelFuncStage, Limit, LimitTag,
+    ModName, ModValue, Modifier, MultiplierTag, MultiplierThresholdTag, Number, OneOrList,
+    OutputName, PerStatTag, PercentStatTag, RampPoint, RawTag, SkillIdTag, SkillNameTag,
+    SkillTypeId, SkillTypeTag, SocketedInTag, Sockets, StatAmount, StatId, StatThresholdTag,
+    TableKey, Tag, TagKind, VarId,
 };
 
 /// The most heap bytes a value owns, beyond its inline size.
@@ -64,6 +65,7 @@ impl Heap for Modifier {
             self.value.heap(),
             source,
             slice(&self.tags),
+            self.hidden_tags.heap(),
         ])
     }
 }
@@ -101,8 +103,21 @@ impl Heap for ModValue {
             Self::Number(_) | Self::Bool(_) => 0,
             Self::Str(text) => text.len(),
             Self::Function(function) => function.heap(),
+            Self::JewelFunc(jewel) => size_of::<JewelFunc>().saturating_add(jewel.heap()),
             Self::Table(table) => table.heap(),
         }
+    }
+}
+
+impl Heap for JewelFunc {
+    fn heap(&self) -> usize {
+        let captures = match &self.stage {
+            JewelFuncStage::Entry => 0,
+            JewelFuncStage::Called { captures } => (captures.iter().flatten())
+                .map(|capture| capture.len())
+                .fold(0, usize::saturating_add),
+        };
+        sum([self.entry.len(), self.site.len(), captures])
     }
 }
 
@@ -149,7 +164,7 @@ impl Heap for TagKind {
             Self::SkillPart(tag) => tag.heap(),
             Self::SlotName(tag) | Self::GemTag(tag) | Self::MonsterTag(tag) => tag.heap(),
             Self::BaseFlag(tag) => tag.heap(),
-            Self::ModFlagOr(_) | Self::KeywordFlagAnd(_) => 0,
+            Self::ModFlagOr(_) | Self::KeywordFlagAnd(_) | Self::Global => 0,
             Self::Limit(tag) => tag.heap(),
             Self::DistanceRamp(tag) => tag.heap(),
             Self::SocketedIn(tag) => boxed(&**tag),

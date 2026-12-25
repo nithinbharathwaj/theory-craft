@@ -1,0 +1,17 @@
+# The saved item set uses weapon set 2 (its weaponSet attribute) and the main group allows
+# every set, so the env takes set 2 and setup adds Condition:WeaponSet2. Control:
+# empty-witch-l1.
+schema = "fixture-l4.v1"
+id = "skills-weapon-set-two-witch-l1"
+description = "Level 1 Witch with Fireball whose saved item set uses weapon set 2"
+mechanics = ["skills.main_skill"]
+attribution = ""
+items = []
+character = { class = "Witch", ascendancy = "", level = 1 }
+tree = { nodes = [] }
+config = { custom_mods = "", input = {} }
+save = { weapon_set = 2 }
+
+[[skills]]
+paste = "Fireball 1/0  1"
+main = true
