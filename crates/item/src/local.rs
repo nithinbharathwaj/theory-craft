@@ -99,7 +99,7 @@ pub struct ArmourData {
 struct SlotMods<'a>(Vec<&'a Modifier>);
 
 /// The `type` and `num` of a raw slot tag such as `InSlot`.
-fn slot_tag(tag: &Tag) -> Option<(&str, Option<f64>)> {
+pub(crate) fn slot_tag(tag: &Tag) -> Option<(&str, Option<f64>)> {
     let TagKind::Unknown(raw) = &tag.kind else {
         return None;
     };
@@ -131,12 +131,17 @@ impl<'a> SlotMods<'a> {
         let mods = lines
             .iter()
             .filter(|line| {
-                line.active
+                line.copies > 0
                     && line.extra.is_none()
                     && !line.flags.contains(&LineFlag::Disabled)
                     && !line.flags.contains(&LineFlag::Bonded)
             })
-            .flat_map(|line| line.mods.iter())
+            .flat_map(|line| {
+                let copies = usize::try_from(line.copies).unwrap_or(0);
+                line.mods
+                    .iter()
+                    .flat_map(move |m| std::iter::repeat_n(m, copies))
+            })
             .chain(scaled)
             .filter(in_slot)
             .collect();
@@ -424,7 +429,7 @@ impl ArmourData {
 }
 
 /// Names of the items PoB takes the energy shield off.
-const NO_ENERGY_SHIELD: [&str; 5] = [
+pub(crate) const NO_ENERGY_SHIELD: [&str; 5] = [
     "Tabula Rasa, Simple Robe",
     "Skin of the Loyal, Simple Robe",
     "Skin of the Lords, Simple Robe",
@@ -447,7 +452,10 @@ pub(crate) fn augment_effects(lines: &[ModLine]) -> Effects {
 /// The copies of the rune lines' mods at their [`ModLine::rune_effect`], as `ScaleAddMod` adds
 /// them: of each selected line with mods, disabled ones too, but of a bonded line only a
 /// disabled one, which PoB adds to the item's own mods for want of a bonded list.
-fn scaled_rune_mods(lines: &[ModLine], precision: &Precision) -> Result<Vec<Modifier>, ItemError> {
+pub(crate) fn scaled_rune_mods(
+    lines: &[ModLine],
+    precision: &Precision,
+) -> Result<Vec<Modifier>, ItemError> {
     let mut scaled = Vec::new();
     for line in lines {
         let Some(effect) = line.rune_effect else {

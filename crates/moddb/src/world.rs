@@ -390,6 +390,27 @@ impl World {
         Ok(())
     }
 
+    /// Removes from ModList `store` each mod whose `keep` entry is `false`, and returns them in
+    /// order (PoB's `t_remove` over a ModList's array part). Mods past the end of `keep` stay.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::UnknownStore`]; [`Error::NotAModList`] for a ModDB.
+    pub fn remove_mods(&mut self, store: StoreId, keep: &[bool]) -> Result<Vec<Modifier>, Error> {
+        let Mods::Flat(mods) = &mut self.store_mut(store)?.mods else {
+            return Err(Error::NotAModList);
+        };
+        let mut index = 0;
+        let removed = mods
+            .extract_if(.., |_| {
+                let drop = !keep.get(index).copied().unwrap_or(true);
+                index += 1;
+                drop
+            })
+            .collect();
+        Ok(removed)
+    }
+
     /// Appends `mods` to `store` in order (PoB's `AddList`). This is also PoB's `CopyList`: the
     /// mods are moved in, so a copy is the caller's clone.
     ///
@@ -670,6 +691,30 @@ mod tests {
             r#"{{"flags":0,"keywordFlags":0,"name":"{name}","source":"{source}","type":"BASE","value":{value}}}"#
         );
         Modifier::try_from(&canon::decode(json.as_bytes()).unwrap()).unwrap()
+    }
+
+    #[test]
+    fn remove_mods_takes_the_unkept_mods_in_order_and_refuses_a_mod_db() {
+        let mut budget = budget();
+        let mut world = World::new(Precision::new(2).unwrap());
+        let actor = world.add_actor(&mut budget).unwrap();
+        let list = world
+            .add_store(actor, StoreClass::ModList, &mut budget)
+            .unwrap();
+        let mods = [1.0, 2.0, 3.0, 4.0].map(|value| modifier("Life", value, "S"));
+        for m in &mods {
+            world.add_mod(list, m.clone(), &mut budget).unwrap();
+        }
+        let removed = world.remove_mods(list, &[true, false, false]).unwrap();
+        assert_eq!(removed, [mods[1].clone(), mods[2].clone()]);
+        assert_eq!(
+            world.list_mods(list).unwrap(),
+            [mods[0].clone(), mods[3].clone()]
+        );
+        let db = world
+            .add_store(actor, StoreClass::ModDb, &mut budget)
+            .unwrap();
+        assert_eq!(world.remove_mods(db, &[]), Err(Error::NotAModList));
     }
 
     #[test]

@@ -20,11 +20,12 @@ mod order;
 mod parse;
 mod range;
 mod runes;
+mod slots;
 mod text;
 
 use tc_core::budget::BudgetExceeded;
 use tc_core::{ModSource, RequestBudget};
-use tc_data::ModScalability;
+use tc_data::{GameData, ModScalability};
 
 pub use affixes::AffixCatalog;
 pub use catalog::BaseCatalog;
@@ -34,8 +35,9 @@ pub use model::{
     ModLine, Rarity, Section, Variants,
 };
 pub use order::StatOrder;
-pub use range::HighPrecision;
+pub use range::{HighPrecision, has_range};
 pub use runes::RuneCatalog;
+pub use slots::SlotMods;
 
 /// Bounds on one item's text, each checked before the work it guards.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -106,6 +108,21 @@ pub struct ItemData<'a> {
     pub affixes: AffixCatalog<'a>,
     /// The runes and soul cores.
     pub runes: RuneCatalog<'a>,
+}
+
+impl<'a> ItemData<'a> {
+    /// The item data of `data`.
+    #[must_use]
+    pub fn new(data: &'a GameData) -> Self {
+        Self {
+            bases: BaseCatalog::new(data.item_bases()),
+            scalability: data.mod_scalability(),
+            precision: HighPrecision::from_table(data.high_precision_mods()),
+            stat_order: StatOrder::new(data.item_mods()),
+            affixes: AffixCatalog::new(data.item_mods()),
+            runes: RuneCatalog::new(data.runes()),
+        }
+    }
 }
 
 /// Reads an item's text, finding its base in `data`'s bases and parsing its mod lines with

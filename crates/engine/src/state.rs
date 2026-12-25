@@ -8,7 +8,7 @@ use std::collections::BTreeMap;
 
 use tc_core::budget::{BudgetedVec, RequestBudget};
 use tc_core::canon::{CanonKey, CanonValue};
-use tc_core::model::{ActorLink, OutputName, VarId};
+use tc_core::model::{ActorLink, Modifier, OutputName, VarId};
 use tc_core::stats::OutStat;
 use tc_data::AltQuality;
 use tc_moddb::{ActorId, ItemList, ModLookup, Precision, QueryCfg, StoreClass, StoreId, World};
@@ -317,6 +317,15 @@ impl State {
         self.skills.as_slice()
     }
 
+    /// The mods of the mod list of `skill`, in insertion order.
+    ///
+    /// # Errors
+    ///
+    /// [`CalcError::UnknownSkill`] when `skill` comes from another state.
+    pub fn skill_mods(&self, skill: &SkillRef) -> Result<&[Modifier], CalcError> {
+        request(self.world.list_mods(self.skill(skill)?.mod_list))
+    }
+
     /// The player's active effects as skill setup records them, in PoB's `activeSkillList`
     /// order.
     #[must_use]
@@ -397,6 +406,22 @@ impl State {
             .world
             .condition(store, var, &cfg, lookup, &mut RequestBudget::default());
         Ok(request(held)?.unwrap_or(false))
+    }
+
+    /// The value of multiplier `var` of `actor`, as `actor.modDB.multipliers` holds it, 0 when
+    /// unset. Outside every request, so it charges no budget.
+    ///
+    /// # Errors
+    ///
+    /// [`CalcError::UnknownActor`]; [`CalcError::ModDb`] when a stored value is not a number.
+    pub fn multiplier(&self, actor: ActorRef, var: &VarId) -> Result<f64, CalcError> {
+        let store = self.mod_db(actor)?;
+        let cfg = QueryCfg::default();
+        let lookup = ModLookup::VarsOnly;
+        let held = self
+            .world
+            .multiplier(store, var, &cfg, lookup, &mut RequestBudget::default());
+        request(held)
     }
 
     /// The diagnostics reported so far, in the order they were reported.
@@ -598,7 +623,7 @@ fn request<T>(result: Result<T, tc_moddb::Error>) -> Result<T, CalcError> {
 #[cfg(test)]
 mod tests {
     use tc_core::canon;
-    use tc_core::model::{ModKind, ModName, Modifier};
+    use tc_core::model::{ModKind, ModName};
 
     use super::*;
 

@@ -1,6 +1,5 @@
 export const MECHANIC_MESSAGES: ReadonlyMap<string, string> = new Map(
   Object.entries({
-    items: "Items aren't calculated yet. Stats ignore your gear.",
     skills: "Skills aren't calculated yet. Stats ignore your skill gems.",
     party: "Party buffs aren't calculated yet. Stats ignore them.",
     "config.options": "Some configuration options aren't calculated yet. Stats ignore them.",
@@ -13,6 +12,21 @@ export const MECHANIC_MESSAGES: ReadonlyMap<string, string> = new Map(
     "defence.reserved_pool_aura": "Auras based on reserved life or mana aren't calculated yet.",
     "defence.resist_conversion": "Converting one resistance to another isn't calculated yet.",
     "defence.skill_reservation": "Reservation by skills isn't calculated yet.",
+    "items.disablers": "Items that disable other item slots aren't calculated yet.",
+    "items.explode": "Items that make enemies explode aren't calculated yet.",
+    "items.extra_slots":
+      "Items in the third ring slot and Prospero's Coin slots aren't calculated yet.",
+    "items.flasks": "Flasks and charms aren't calculated yet.",
+    "items.jewels": "Jewels aren't calculated yet.",
+    "items.mod_range":
+      "Some saved item modifier rolls differ from the item text, so item stats may differ.",
+    "items.rejected": "Some items couldn't be read, so they're ignored.",
+    "items.slot_weapon_data": "Weapon modifiers that apply in only one hand aren't calculated yet.",
+    "items.special_uniques": "Some uniques with special handling aren't calculated yet.",
+    "items.ties":
+      "Some item modifiers match more than one game modifier, so item stats may differ.",
+    "items.tree_effects":
+      "Passives that change which items you can equip or how they apply aren't calculated yet.",
     "offence.ancestral_boost":
       "Fist of War, Ancestral Call and other Ancestral Boost effects aren't calculated yet.",
     "offence.armour_break_below_zero":
@@ -34,6 +48,7 @@ export const MECHANIC_MESSAGES: ReadonlyMap<string, string> = new Map(
     "perform.shrines": "Shrine effects aren't calculated yet.",
     "skill.embedded_function":
       "Some skill effects that PoB computes with its own code aren't calculated yet.",
+    "skills.empower": "Effects added to empowered skills aren't calculated yet.",
     "skills.energy_blade": "Energy Blade isn't calculated yet.",
     "skills.explode": "Skills that make enemies explode aren't calculated yet.",
     "skills.facebreaker_damage":
@@ -47,11 +62,22 @@ export const MECHANIC_MESSAGES: ReadonlyMap<string, string> = new Map(
       "Some gems with more than one version can't be told apart yet, so they're ignored.",
     "skills.granted_unknown":
       "Some skills granted by passives aren't in the game data yet, so they're ignored.",
+    "skills.hollow_palm_damage":
+      "Hollow Palm Technique's added physical damage isn't calculated yet.",
     "skills.instance_stats": "Some skill gem stats can't be worked out yet, so they're ignored.",
     "skills.item_granted": "Skills granted by items aren't calculated yet.",
+    "skills.minion_buff_name":
+      "Buffs named after the minion a skill creates aren't calculated yet.",
+    "skills.minion_list": "Spectre and Companion minions aren't calculated yet.",
+    "skills.skill_data":
+      "Some skill data set by modifiers isn't calculated yet, so it's ignored.",
+    "skills.stat_map":
+      "Some skill gem stats can't be turned into modifiers yet, so they're ignored.",
     "skills.support_contexts":
       "Supports that only apply to some of a gem's skills aren't fully calculated yet.",
     "skills.support_effects": "Support gems that support each other aren't calculated yet.",
+    "skills.supported_gem_property":
+      "Supports that change the level or quality of the gems they support aren't calculated yet.",
     "skills.thorns": "Skills that deal thorns damage aren't calculated yet.",
     "skills.totem_base": "Totem skills aren't calculated yet.",
     "skills.weapon_flag": "Some weapon types aren't recognised for attacks yet.",
@@ -63,6 +89,7 @@ export const MECHANIC_MESSAGES: ReadonlyMap<string, string> = new Map(
     "tree.cluster_nodes": "Cluster jewel passives aren't calculated yet.",
     "tree.explode": "Passives that make enemies explode aren't calculated yet.",
     "tree.gapped_tags": "Some passive modifiers aren't limited to their weapon set yet.",
+    "tree.granted_nodes": "Passives allocated by items or other effects aren't calculated yet.",
     "tree.keystones": "Keystone effects aren't calculated yet.",
     "tree.node_effects": "Passives that change other passives' effects aren't calculated yet.",
     "tree.small_passive_effect": "Increased effect of small passives isn't calculated yet.",

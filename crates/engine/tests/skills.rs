@@ -13,13 +13,15 @@ use std::time::{Duration, Instant};
 use tc_build::{Build, Limits};
 use tc_core::budget::{BudgetLimits, Counter};
 use tc_core::canon;
-use tc_core::model::{KeywordFlags, ModFlags, Modifier};
+use tc_core::model::{KeywordFlags, ModFlags, ModKind, ModName, ModValue, Modifier};
 use tc_core::{ModSource, ParseResult, RequestBudget};
 use tc_data::AltQuality;
 use tc_engine::setup::{GemInstance, Setup, SetupStages, new_state, resolve};
+use tc_engine::testkit::SkillCalcCheckpoint;
 use tc_engine::{ActiveSkill, CalcEnv, CalcError, DisableReason};
 use tc_engine::{DiagnosticKind, Envs, PassEnv, StageId};
 
+use common::traced::{fixture_xml, player_entries, run_setup_xml, traced_fixtures};
 use common::{DATA, WITCH, Xml};
 
 /// The setup of `build` on the committed data.
@@ -659,6 +661,14 @@ fn skill_setup_decodes_each_skill_record_once() {
     assert!(elapsed < Duration::from_secs(3), "{elapsed:?}");
 }
 
+/// An `ExtraSkillMod` of a `BASE` mod `name` of `value` with a `GlobalEffect` tag of
+/// `effect_type` and `effect_name`.
+fn global_effect(name: &str, value: u8, effect_type: &str, effect_name: &str) -> String {
+    format!(
+        r##"{{"flags":0,"keywordFlags":0,"name":"ExtraSkillMod","type":"LIST","value":{{"mod":{{"#1":{{"effectName":"{effect_name}","effectType":"{effect_type}","type":"GlobalEffect"}},"flags":0,"keywordFlags":0,"name":"{name}","type":"BASE","value":{value}}}}}}}"##
+    )
+}
+
 /// A mod source for custom mod lines: thorns damage, which PoB checks whatever the mod's tags,
 /// two mods that are not thorns damage, and the third weapon set.
 struct Lines;
@@ -669,6 +679,7 @@ impl ModSource for Lines {
         line: &str,
         _: &mut RequestBudget,
     ) -> Result<Option<ParseResult>, tc_core::Error> {
+        let owned: String;
         let json = match line {
             "thorns" => {
                 r##"{"#1":{"type":"Condition","var":"Never"},"flags":32,"keywordFlags":0,"name":"PhysicalMax","type":"BASE","value":1}"##
@@ -685,6 +696,24 @@ impl ModSource for Lines {
             }
             "enable skills" => {
                 r#"{"flags":0,"keywordFlags":0,"name":"EnableSkill","type":"FLAG","value":true}"#
+            }
+            "bonestorm minimum stage" => {
+                r#"{"flags":0,"keywordFlags":0,"name":"Multiplier:BonestormMinimumStage","type":"BASE","value":2}"#
+            }
+            "contagion debuff" => {
+                owned = global_effect("Multiplier:ChaosDebuff", 2, "Debuff", "Contagion");
+                &owned
+            }
+            "aura radius" => {
+                r##"{"flags":0,"keywordFlags":0,"name":"ExtraSkillMod","type":"LIST","value":{"mod":{"#1":{"effectName":"Aura","effectType":"Buff","type":"GlobalEffect"},"flags":0,"keywordFlags":0,"name":"SkillData","type":"LIST","value":{"key":"radius","value":5}}}}"##
+            }
+            "aura life" => {
+                owned = global_effect("Life", 3, "Buff", "Aura");
+                &owned
+            }
+            "other life" => {
+                owned = global_effect("Life", 1, "Buff", "Other");
+                &owned
             }
             "gemling quality" => {
                 r#"{"flags":0,"keywordFlags":0,"name":"GemlingQuality","type":"FLAG","value":true}"#
@@ -1008,4 +1037,519 @@ fn skill_setup_alt_quality_ignores_a_gemling_quality_custom_mod() {
     let fireball = r#"<Skill><Gem skillId="FireballPlayer" level="1" quality="0"/></Skill>"#;
     let envs = run_with(&witch_with_lines(fireball, "gemling quality", ""), &Lines);
     assert_eq!(envs.get(PassEnv::Main).alt_quality(), AltQuality::Without);
+}
+
+/// The canonical encoding of each mod of `mods`, sorted: PoB merges a stat set's stats in an
+/// order that varies per process, so only the multiset is fixed (design note 0014 §4).
+fn mod_multiset<'m>(mods: impl IntoIterator<Item = &'m Modifier>) -> Vec<String> {
+    let mut encoded: Vec<String> = mods
+        .into_iter()
+        .map(|m| canon::encode(&canon::CanonValue::from(m)))
+        .collect();
+    encoded.sort_unstable();
+    encoded
+}
+
+/// Each player skill captured at `offence.entry` in the trace of fixture `id`, by granted
+/// effect id, with the mods of its base skill ModList layer: the layer whose parent is the
+/// player's ModDb.
+fn traced_skill_mod_lists(id: &str) -> Vec<(String, Vec<Modifier>)> {
+    let trace: serde_json::Value =
+        serde_json::from_slice(&fs::read(golden_dir(id).join("trace.json")).unwrap()).unwrap();
+    let objects = &trace["objects"];
+    let object = |reference: &serde_json::Value| {
+        let reference = reference.as_str().unwrap();
+        &objects[reference.strip_prefix("object:").unwrap()]
+    };
+    let mut skills: Vec<(String, Vec<Modifier>)> = Vec::new();
+    for capture in trace["captures"].as_array().unwrap() {
+        let refs = &capture["state"]["refs"];
+        let (Some(skill), Some(list)) = (
+            refs["/skill/cfg/skillGrantedEffect"].as_str(),
+            refs.get("/skill/modList"),
+        ) else {
+            continue;
+        };
+        let mut layer = object(list);
+        while layer["refs"].get("/parent").is_some()
+            && object(&layer["refs"]["/parent"])["class"] == "ModList"
+        {
+            layer = object(&layer["refs"]["/parent"]);
+        }
+        if layer["refs"]["/actor"] != "actor:player" {
+            continue;
+        }
+        let id = skill.strip_prefix("skill:").unwrap().to_owned();
+        if skills.iter().any(|(seen, _)| *seen == id) {
+            continue;
+        }
+        let data = layer["data"].as_object().unwrap();
+        let mut slots: Vec<(usize, &serde_json::Value)> = data
+            .iter()
+            .filter_map(|(key, value)| Some((key.strip_prefix('#')?.parse().ok()?, value)))
+            .collect();
+        slots.sort_unstable_by_key(|&(slot, _)| slot);
+        let mods = slots
+            .into_iter()
+            .map(|(_, value)| {
+                let bytes = serde_json::to_vec(value).unwrap();
+                Modifier::try_from(&canon::decode(&bytes).unwrap()).unwrap()
+            })
+            .collect();
+        skills.push((id, mods));
+    }
+    skills
+}
+
+/// The opted-in trace.v2 fixtures without items, whose skills the engine builds as PoB does.
+fn traced_fixtures_without_items() -> Vec<String> {
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/crosscheck/golden/L4");
+    let mut ids: Vec<String> = fs::read_dir(dir)
+        .unwrap()
+        .map(|entry| entry.unwrap().path())
+        .filter(|path| {
+            let trace = fs::read_to_string(path.join("trace.json")).unwrap_or_default();
+            let build = fs::read_to_string(path.join("build.xml")).unwrap();
+            trace.contains(r#""schema":"trace.v2""#) && !build.contains("<Item ")
+        })
+        .map(|path| path.file_name().unwrap().to_str().unwrap().to_owned())
+        .collect();
+    ids.sort_unstable();
+    ids
+}
+
+#[test]
+fn skill_mod_list_of_every_traced_player_skill_matches_its_base_layer() {
+    let fixtures = traced_fixtures_without_items();
+    assert!(fixtures.len() >= 20, "{fixtures:?}");
+    let (mut checked, mut supported) = (0, 0);
+    for id in fixtures {
+        let envs = run_setup(&fixture(&id, |xml| xml));
+        let state = envs.get(PassEnv::Main);
+        let skills: Vec<(&ActiveSkill, bool)> = state
+            .effects()
+            .iter()
+            .map(|effect| (&effect.skill, !effect.supports.is_empty()))
+            .chain(state.default_skill().map(|skill| (skill, false)))
+            .collect();
+        for (skill_id, traced) in traced_skill_mod_lists(&id) {
+            let skill = skills.iter().find(|(skill, _)| *skill.id == *skill_id);
+            let &(skill, has_support) =
+                skill.unwrap_or_else(|| panic!("{id}: no skill {skill_id}"));
+            supported += usize::from(has_support);
+            let ours = state.skill_mods(&skill.mod_list).unwrap();
+            assert_eq!(
+                mod_multiset(ours),
+                mod_multiset(&traced),
+                "{id}: {skill_id}"
+            );
+            checked += 1;
+        }
+    }
+    assert!(checked >= 23, "{checked} skills");
+    assert!(supported >= 1, "no checked skill takes a support");
+}
+
+#[test]
+fn skill_mod_list_adds_gem_global_mods_of_matched_gem_properties_after_the_gem_mods() {
+    let name = |m: &Modifier| m.name.clone();
+    let line = "+1 to Level of all Chaos Skills";
+    for (gem, matched) in [("ContagionPlayer", true), ("FireballPlayer", false)] {
+        let group = format!(r#"<Skill><Gem skillId="{gem}" level="1" quality="0"/></Skill>"#);
+        let envs = run_setup(&witch_with_lines(&group, line, ""));
+        let state = envs.get(PassEnv::Main);
+        let [effect] = state.effects() else {
+            panic!("one effect: {:?}", state.effects());
+        };
+        let list = state.skill_mods(&effect.skill.mod_list).unwrap();
+        let names: Vec<ModName> = list.iter().map(name).collect();
+        let quality = names
+            .iter()
+            .position(|n| *n == ModName::from_pob("GemQuality"));
+        let global = names
+            .iter()
+            .position(|n| *n == ModName::from_pob("GemGlobalLevel"));
+        if !matched {
+            assert_eq!(global, None, "{gem}");
+            continue;
+        }
+        assert_eq!(global, quality.map(|q| q + 1), "{gem}: {names:?}");
+        let global = &list[global.unwrap()];
+        assert_eq!(
+            (global.kind, &global.value),
+            (ModKind::Base, &ModValue::Number(1.0))
+        );
+        let snapshot = state.mods_snapshot(tc_engine::ActorRef::Player).unwrap();
+        let canon::CanonValue::Object(snapshot) = snapshot else {
+            panic!("{snapshot:?}");
+        };
+        let key = |k: &str| canon::CanonKey::Str(k.into());
+        let canon::CanonValue::Array(layers) = &snapshot[&key("layers")] else {
+            panic!("no layers");
+        };
+        let canon::CanonValue::Object(layer) = &layers[0] else {
+            panic!("no layer");
+        };
+        let canon::CanonValue::Object(mods) = &layer[&key("mods")] else {
+            panic!("no mods");
+        };
+        let canon::CanonValue::Array(properties) = &mods[&key("GemProperty")] else {
+            panic!("no GemProperty");
+        };
+        let [property] = &properties[..] else {
+            panic!("one GemProperty: {properties:?}");
+        };
+        let property = Modifier::try_from(property).unwrap();
+        assert_eq!(global.source, property.source);
+        assert_eq!(&*global.tags, property.tags.get(..1).unwrap_or(&[]));
+    }
+}
+
+#[test]
+fn skill_mod_list_global_effects_leave_for_the_skills_buffs() {
+    let contagion = one_skill("ContagionPlayer", "");
+    let skill = DATA.skill("ContagionPlayer").unwrap().unwrap();
+    let global: Vec<&Modifier> = skill.stat_sets[0]
+        .base_mods
+        .iter()
+        .filter(|m| canon::encode(&canon::CanonValue::from(*m)).contains("GlobalEffect"))
+        .collect();
+    assert!(!global.is_empty());
+    let [buff] = &*contagion.buffs else {
+        panic!("one buff: {:?}", contagion.buffs);
+    };
+    assert_eq!((&*buff.effect_type, &*buff.name), ("Debuff", "Contagion"));
+    assert!(buff.from_active_skill);
+    for m in global {
+        assert!(buff.mods.contains(m), "{m:?}");
+    }
+    let envs = run_with(
+        &witch_with_lines(
+            r#"<Skill><Gem skillId="ContagionPlayer" level="1" quality="0"/></Skill>"#,
+            "",
+            "",
+        ),
+        &Lines,
+    );
+    let state = envs.get(PassEnv::Main);
+    let list = state
+        .skill_mods(&state.effects()[0].skill.mod_list)
+        .unwrap();
+    assert!(list.iter().all(|m| !buff.mods.contains(m)));
+}
+
+#[test]
+fn skill_mod_list_stage_counts_are_the_saved_count_above_the_minimum_capped_by_the_maximum() {
+    let base = |list: &[Modifier], name: &str| -> Vec<f64> {
+        let name = ModName::from_pob(name);
+        list.iter()
+            .filter(|m| m.name == name)
+            .map(|m| match m.value {
+                ModValue::Number(value) => value,
+                _ => panic!("{m:?}"),
+            })
+            .collect()
+    };
+    for (count, lines, want) in [
+        ("99", "", None),
+        ("0", "", Some(1.0)),
+        ("2", "", Some(2.0)),
+        ("0", "bonestorm minimum stage", Some(3.0)),
+        ("99", "bonestorm minimum stage", None),
+    ] {
+        let group = format!(
+            r#"<Skill><Gem skillId="BonestormPlayer" level="1" quality="0" skillStageCount="{count}"/></Skill>"#
+        );
+        let envs = run_with(&witch_with_lines(&group, lines, ""), &Lines);
+        let state = envs.get(PassEnv::Main);
+        let list = state
+            .skill_mods(&state.effects()[0].skill.mod_list)
+            .unwrap();
+        let [max] = base(list, "Multiplier:BonestormMaxStages")[..] else {
+            panic!("one MaxStages: {list:?}");
+        };
+        assert!(max > 3.0, "{max}");
+        let stage = want.unwrap_or(max);
+        assert_eq!(
+            (
+                base(list, "Multiplier:BonestormStage"),
+                base(list, "Multiplier:BonestormStageAfterFirst")
+            ),
+            (vec![stage], vec![(max - 1.0).min(stage - 1.0)]),
+            "{count} {lines}"
+        );
+    }
+}
+
+#[test]
+fn skill_buffs_gather_global_effects_by_name_merging_base_mods_into_the_first() {
+    let contagion = one_skill(
+        "ContagionPlayer",
+        "contagion debuff\naura life\naura life\nother life",
+    );
+    let buffs: Vec<_> = (contagion.buffs.iter())
+        .map(|b| (&*b.name, &*b.effect_type, b.from_active_skill))
+        .collect();
+    assert_eq!(
+        buffs,
+        [
+            ("Contagion", "Debuff", true),
+            ("Aura", "Buff", false),
+            ("Other", "Buff", false)
+        ]
+    );
+    let summary = |buff: usize| -> Vec<(String, ModValue, Option<String>)> {
+        (contagion.buffs[buff].mods.iter())
+            .map(|m| {
+                let source = m.source.as_ref().map(|s| s.as_str().to_owned());
+                (m.name.to_pob(), m.value.clone(), source)
+            })
+            .collect()
+    };
+    let debuff = summary(0);
+    let chaos = debuff
+        .iter()
+        .find(|(name, ..)| name == "Multiplier:ChaosDebuff");
+    assert_eq!(
+        chaos.map(|(_, value, source)| (value, source.as_deref())),
+        Some((&ModValue::Number(3.0), Some("Skill:ContagionPlayer"))),
+        "{debuff:?}"
+    );
+    let [(name, value, _)] = &summary(1)[..] else {
+        panic!("{:?}", summary(1));
+    };
+    assert_eq!((&**name, value), ("Life", &ModValue::Number(6.0)));
+    assert_eq!(summary(2).len(), 1);
+}
+
+/// The skill of `state` with granted effect `id`: an effect's, else the default skill.
+fn traced_skill<'s>(state: &'s tc_engine::State, id: &str) -> Option<&'s ActiveSkill> {
+    (state.effects().iter().map(|effect| &effect.skill))
+        .chain(state.default_skill())
+        .find(|skill| &*skill.id == id)
+}
+
+/// Each field of `ours` that differs from `pob`, but the data, with both values.
+fn calc_differences(ours: &SkillCalcCheckpoint, pob: &SkillCalcCheckpoint) -> Vec<String> {
+    let mut found = Vec::new();
+    let mut check = |name: &str, ours: String, pob: String| {
+        if ours != pob {
+            found.push(format!("{name}: ours {ours}, PoB {pob}"));
+        }
+    };
+    check(
+        "flags",
+        format!("{:?}", ours.flags),
+        format!("{:?}", pob.flags),
+    );
+    check("cfg", format!("{:?}", ours.cfg), format!("{:?}", pob.cfg));
+    for at in 0..2 {
+        let hand = |calc: &SkillCalcCheckpoint| format!("{:?}", calc.hands[at]);
+        check(&format!("hand {at}"), hand(ours), hand(pob));
+    }
+    check(
+        "supports",
+        format!("{:?}", ours.supports),
+        format!("{:?}", pob.supports),
+    );
+    check(
+        "level",
+        format!("{:?}", ours.level),
+        format!("{:?}", pob.level),
+    );
+    check(
+        "attached",
+        format!("{:?}", ours.attached),
+        format!("{:?}", pob.attached),
+    );
+    check(
+        "data",
+        format!("{:?}", ours.data),
+        format!("{:?}", pob.data),
+    );
+    found
+}
+
+#[test]
+fn skill_calc_of_every_traced_player_skill_matches_its_offence_entry() {
+    let fixtures = traced_fixtures();
+    assert_eq!(fixtures.len(), 48, "{fixtures:?}");
+    let (mut checked, mut failures) = (0, Vec::new());
+    for id in fixtures {
+        let envs = run_setup_xml(&fixture_xml(&id));
+        let state = envs.get(PassEnv::Main);
+        for checkpoint in player_entries(&id) {
+            let traced = checkpoint.skill.unwrap();
+            let skill_id = traced.id.as_str();
+            let ours = traced_skill(state, skill_id)
+                .unwrap_or_else(|| panic!("{id}: no skill {skill_id}"));
+            let calc = state.skill_calc(&ours.mod_list).unwrap();
+            let pob = traced.calc.unwrap();
+            let found = calc_differences(&SkillCalcCheckpoint::from(calc), &pob);
+            if !found.is_empty() {
+                failures.push(format!("{id} {skill_id}: {}", found.join("; ")));
+            }
+            checked += 1;
+        }
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+    assert_eq!(checked, 48);
+}
+
+/// The skill calc of the one skill of a Witch with the gem `gem`, custom mod lines `lines` and
+/// `config` as her config set's children.
+fn one_skill_calc(gem: &str, lines: &str, config: &str) -> tc_engine::SkillCalc {
+    let group = format!(r#"<Skill><Gem skillId="{gem}" level="1" quality="0"/></Skill>"#);
+    let config = format!(
+        r#"<Config activeConfigSet="1"><ConfigSet id="1">{config}<CustomModifierBlock enabled="true" title="T">{lines}</CustomModifierBlock></ConfigSet></Config>"#
+    );
+    let envs = run_with(&witch(&group, "1", &config), &Lines);
+    let state = envs.get(PassEnv::Main);
+    let [effect] = state.effects() else {
+        panic!("one effect: {:?}", state.effects());
+    };
+    state.skill_calc(&effect.skill.mod_list).unwrap().clone()
+}
+
+#[test]
+fn skill_calc_of_a_disabled_attack_keeps_its_hand_cfg_and_only_the_disable_flag() {
+    let calc = one_skill_calc("CracklingPalmPlayer", "disable skills", "");
+    assert_eq!(calc.flags.iter().collect::<Vec<_>>(), ["disable"]);
+    let main = calc
+        .hand_cfg(tc_engine::Hand::MainHand)
+        .expect("a main hand cfg");
+    assert!(main.flags.contains(ModFlags::UNARMED));
+    let own: Vec<_> = calc.own_conditions(tc_engine::Hand::MainHand).collect();
+    assert_eq!(
+        own,
+        [(tc_core::model::VarId::from_pob("MainHandAttack"), true)]
+    );
+    assert!(calc.hand_cfg(tc_engine::Hand::OffHand).is_none());
+    assert_eq!((calc.level, calc.stat_set), (Some(1), Some(1)));
+    assert!(calc.supports.is_empty());
+}
+
+#[test]
+fn skill_calc_of_an_enabled_skill_has_the_mode_flags() {
+    let calc = one_skill_calc("FireballPlayer", "", "");
+    for mode in ["buffs", "combat", "effective", "spell"] {
+        assert!(calc.flags.contains(mode), "{mode}");
+    }
+    assert!(calc.hand_cfg(tc_engine::Hand::MainHand).is_none());
+}
+
+#[test]
+fn skill_calc_distance_is_the_saved_enemy_distance_else_its_placeholder() {
+    let distance = |config: &str| {
+        one_skill_calc("FireballPlayer", "", config)
+            .cfg()
+            .skill
+            .distance
+    };
+    assert_eq!(distance(""), Some(20.0));
+    let placeholder = r#"<Placeholder name="enemyDistance" number="35"/>"#;
+    assert_eq!(distance(placeholder), Some(35.0));
+    let input = r#"<Input name="enemyDistance" number="50"/>"#;
+    assert_eq!(distance(&format!("{input}{placeholder}")), Some(50.0));
+}
+
+const IMPENDING_DOOM: &str =
+    r#"<Gem gemId="Metadata/Items/Gems/SupportGemImpendingDoom" level="1"/>"#;
+
+/// Doom Blast's level, `GemLevel` mods and whether its data says it inherits its level, in a
+/// group of `gems`.
+fn doom_blast(gems: &str) -> (Option<u32>, Vec<(ModValue, String)>, bool) {
+    let envs = run_with(&witch(&format!("<Skill>{gems}</Skill>"), "1", ""), &Lines);
+    let state = envs.get(PassEnv::Main);
+    let doom_blast = state
+        .effects()
+        .iter()
+        .find(|e| &*e.skill.id == "DoomBlastPlayer");
+    let Some(effect) = doom_blast else {
+        panic!("no Doom Blast");
+    };
+    let calc = state.skill_calc(&effect.skill.mod_list).unwrap();
+    let gem_level = (state.skill_mods(&effect.skill.mod_list).unwrap().iter())
+        .filter(|m| m.name.to_pob() == "GemLevel")
+        .map(|m| {
+            (
+                m.value.clone(),
+                m.source.as_ref().unwrap().as_str().to_owned(),
+            )
+        })
+        .collect();
+    (calc.level, gem_level, calc.data.truthy("inheritsGemLevel"))
+}
+
+#[test]
+fn a_skill_granted_by_a_support_gem_inherits_the_level_of_the_skill_it_supports() {
+    let despair = r#"<Gem skillId="DespairPlayer" level="7"/>"#;
+    let inherited = |level: f64| {
+        let max = (ModValue::Number(level), "Inherited Max Level".to_owned());
+        (whole(level), vec![max], true)
+    };
+    assert_eq!(
+        doom_blast(&format!("{despair}{IMPENDING_DOOM}")),
+        inherited(7.0)
+    );
+    assert_eq!(
+        doom_blast(&format!("{IMPENDING_DOOM}{despair}")),
+        inherited(7.0)
+    );
+    let corrupted = r#"<Gem skillId="DespairPlayer" level="7" corruptLevel="2"/>"#;
+    assert_eq!(
+        doom_blast(&format!("{corrupted}{IMPENDING_DOOM}")),
+        inherited(7.0)
+    );
+    let past_the_levels = r#"<Gem skillId="DespairPlayer" level="45"/>"#;
+    assert_eq!(
+        doom_blast(&format!("{past_the_levels}{IMPENDING_DOOM}")),
+        inherited(40.0)
+    );
+}
+
+#[test]
+fn a_skill_granted_by_a_support_gem_keeps_its_own_level_when_nothing_takes_the_support() {
+    let fireball = r#"<Gem skillId="FireballPlayer" level="7"/>"#;
+    let own = (
+        Some(1),
+        vec![(ModValue::Number(1.0), "Max Level".to_owned())],
+        false,
+    );
+    assert_eq!(doom_blast(&format!("{fireball}{IMPENDING_DOOM}")), own);
+    assert_eq!(doom_blast(IMPENDING_DOOM), own);
+}
+
+fn whole(level: f64) -> Option<u32> {
+    Some(format!("{level}").parse().unwrap())
+}
+
+#[test]
+fn skill_data_takes_a_global_effects_skill_data_mod_before_the_effect_leaves_the_list() {
+    let calc = one_skill_calc("FireballPlayer", "aura radius", "");
+    assert_eq!(calc.data.get("radius"), Some(&ModValue::Number(5.0)));
+}
+
+#[test]
+fn a_spectre_or_companion_skill_reports_its_minions_and_raise_zombie_has_one() {
+    let one = |gem: &str| {
+        witch(
+            &format!(r#"<Skill><Gem skillId="{gem}" level="1"/></Skill>"#),
+            "1",
+            "",
+        )
+    };
+    for gem in ["SummonSpectrePlayer", "SummonBeastPlayer"] {
+        assert!(
+            stage_mechanics(&one(gem), &Lines).contains(&"skills.minion_list"),
+            "{gem}"
+        );
+        assert!(
+            !one_skill_calc(gem, "", "").flags.contains("haveMinion"),
+            "{gem}"
+        );
+    }
+    let zombie = "RaiseZombiePlayer";
+    assert!(!stage_mechanics(&one(zombie), &Lines).contains(&"skills.minion_list"));
+    assert!(one_skill_calc(zombie, "", "").flags.contains("haveMinion"));
 }

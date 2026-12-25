@@ -2,14 +2,12 @@
 //! the stat-map skill flags, the mod and keyword flags and the `DisableSkill` check of
 //! `buildActiveSkillModList` (design note 0013 §3).
 
-// Behaviour reference: src/Modules/CalcSetup.lua calcs.initEnv (lines 1161, 2186-2217,
-// 2563-2584); src/Modules/CalcActiveSkill.lua calcs.buildActiveSkillModList (lines 507-591,
-// 699-754) @ 868135ae. The engine equips no items yet, so both weapon slots are empty and no
-// skill is a minion's; `skillDist`, `slotName` and `skillPart` are left out of the skill cfg,
-// whose only reader here is the `DisableSkill` check.
+// Behaviour reference: src/Modules/CalcSetup.lua calcs.initEnv (lines 1161, 2563-2584);
+// src/Modules/CalcActiveSkill.lua calcs.buildActiveSkillModList (lines 507-591, 699-754)
+// @ 868135ae. No skill is a minion's; `slotName` and `skillPart` are left out of the skill cfg.
 
 use tc_core::budget::Counter;
-use tc_core::model::{ModFlags, ModKind, ModName, ModValue, VarId};
+use tc_core::model::{KeywordFlags, ModFlags, ModKind, ModName, ModValue, Modifier, VarId};
 use tc_data::{AltQuality, GameData, Gem, Instance, Skill};
 use tc_moddb::{QueryCfg, SkillCfg, StoreId};
 
@@ -17,9 +15,16 @@ use super::Unsupported;
 use super::construct::create;
 use super::flags::{Hand, Weapon, mod_flags, weapon_flags};
 use super::gem_property::Grade;
+use super::gems::valid_level;
+use super::mod_list::{self, Active, GemSource, Instancing, SkillModList, Taken};
+use super::skill_data;
 use super::supports::has_type;
+use super::weapons::Hands;
 use crate::stages::setup::tables::{GAME, Tables};
-use crate::{ActiveSkill, ActorRef, CalcError, DisableReason, SkillFlags, StageCtx};
+use crate::{
+    ActiveSkill, ActorRef, CalcError, DisableReason, SkillBuff, SkillCalc, SkillData, SkillFlags,
+    SkillId, StageCtx,
+};
 
 /// PoB's `SkillType.RequiresShield`, `SkillType.Grenade`, `SkillType.DualWieldOnly` and
 /// `SkillType.Attack`. `MainHandOnly` and `DualWieldRequiresDifferentTypes` are not skill
@@ -29,65 +34,61 @@ const GRENADE: f64 = 159.0;
 const DUAL_WIELD_ONLY: f64 = 4.0;
 const ATTACK: f64 = 1.0;
 
+/// The flags of the calculation mode, MAIN's `EFFECTIVE` buff mode: `buffs`, `combat` and
+/// `effective`.
+const MODE_FLAGS: [&str; 3] = ["buffs", "combat", "effective"];
+
 /// What every active skill of the player is built with.
 #[derive(Debug)]
 pub(super) struct Builder<'d> {
     data: &'d GameData,
+    actor: ActorRef,
     store: StoreId,
-    hands: [Weapon<'d>; 2],
+    hands: Hands<'d>,
+    distance: Option<f64>,
     grenades_use_main_hand: bool,
     alt_quality: AltQuality,
     base_effectiveness: f64,
 }
 
-/// An active effect to build: its skill, stat set index, level, quality and gem.
+/// An active effect to build: its skill, stat set index, level, quality, gem and gem instance,
+/// and whether its level is the one it inherits from the skill its support gem supports.
 #[derive(Clone, Copy, Debug)]
 pub(super) struct Effect<'s> {
     pub(super) skill: &'s Skill,
     pub(super) stat_set: f64,
     pub(super) grade: Grade,
     pub(super) gem: Option<&'s Gem>,
+    pub(super) gem_globals: &'s [Modifier],
+    pub(super) source: Option<GemSource>,
+    pub(super) inherited: bool,
+}
+
+impl Effect<'_> {
+    /// The indices into `supports`, its group's applied supports, of those its skill takes:
+    /// the support effects of PoB's `effectList`.
+    pub(super) fn taken_supports(&self, supports: &[&Skill]) -> Vec<usize> {
+        let stat_set = stat_set_index(self.stat_set).and_then(|at| self.skill.stat_sets.get(at));
+        create(self.skill, stat_set, supports).supports
+    }
+
+    /// Its level as `validateGemLevel` leaves it.
+    pub(super) fn valid_level(&self) -> f64 {
+        valid_level(self.skill, self.gem, self.grade.level).unwrap_or(self.grade.level)
+    }
 }
 
 impl<'d> Builder<'d> {
-    /// The player's weapon data with no items equipped: the class's unarmed weapon in the main
-    /// hand and nothing in the off hand, unless Hollow Palm Technique puts the unarmed weapon in
-    /// both, each attacking as though with a staff, and sets the `HollowPalm` condition;
-    /// `CanAttackAsOneHandMaceUnarmed` adds a one-handed mace to the main hand's.
+    /// What every active skill of the player is built with, whose hands are `hands` and whose
+    /// enemy is `distance` away.
     pub(super) fn new(
         ctx: &mut StageCtx<'_>,
         actor: ActorRef,
         data: &'d GameData,
-        class: u32,
-        unsupported: &mut Unsupported,
+        hands: Hands<'d>,
+        distance: Option<f64>,
     ) -> Result<Self, CalcError> {
         let store = ctx.state().mod_db(actor)?;
-        let unarmed = || {
-            let weapon = data.unarmed_weapon(class)?;
-            let name = &*weapon.weapon_type;
-            Some(Weapon {
-                info: data.weapon_type(name).map(|info| (name, info)),
-                ..Weapon::default()
-            })
-        };
-        let mut main = unarmed().ok_or(CalcError::MissingData {
-            table: "unarmedWeaponData",
-            key: "classId",
-        })?;
-        let mut off = Weapon::default();
-        if has_keystone(ctx, store, "Hollow Palm Technique")? {
-            off = main.clone();
-            for hand in [&mut main, &mut off] {
-                hand.as_though.push("Staff");
-            }
-            ctx.set_condition(actor, VarId::from_pob("HollowPalm"), true)?;
-        }
-        if flag(ctx, store, "CanAttackAsOneHandMaceUnarmed")? {
-            main.as_though.push("One Hand Mace");
-        }
-        if flag(ctx, store, "UseFacebreakerItemDamage")? {
-            unsupported.add("skills.facebreaker_damage");
-        }
         let grenades_use_main_hand = flag(ctx, store, "GrenadesUseMainHandMartialWeapon")?
             || trarthan_ingenuity(ctx, store, data)?;
         let alt_quality = ctx.state().alt_quality();
@@ -95,8 +96,10 @@ impl<'d> Builder<'d> {
             Tables::new(data).constant(GAME, "SkillDamageBaseEffectiveness")?;
         Ok(Self {
             data,
+            actor,
             store,
-            hands: [main, off],
+            hands,
+            distance,
             grenades_use_main_hand,
             alt_quality,
             base_effectiveness,
@@ -125,84 +128,87 @@ impl<'d> Builder<'d> {
                 quality: 0.0,
             },
             gem: None,
+            gem_globals: &[],
+            source: None,
+            inherited: false,
         };
         self.build(ctx, effect, &[], unsupported)
     }
 
-    /// The active skill of `effect` with its group's applied supports `supports`.
+    /// The active skill of `effect` with its group's applied supports `supports`, and its
+    /// skill mod list.
     pub(super) fn build(
         &self,
         ctx: &mut StageCtx<'_>,
         effect: Effect<'_>,
-        supports: &[&Skill],
+        supports: &[Taken<'_>],
         unsupported: &mut Unsupported,
     ) -> Result<ActiveSkill, CalcError> {
         let skill = effect.skill;
-        let stat_set = stat_set_index(effect.stat_set).and_then(|at| skill.stat_sets.get(at));
-        let created = create(skill, stat_set, supports);
+        let stat_set_at = stat_set_index(effect.stat_set);
+        let stat_set = stat_set_at.and_then(|at| skill.stat_sets.get(at));
+        let support_skills: Vec<&Skill> = supports.iter().map(|taken| taken.skill).collect();
+        let created = create(skill, stat_set, &support_skills);
         let (types, mut flags) = (created.types, created.flags);
+        for mode in MODE_FLAGS {
+            flags.set(mode);
+        }
         let mut disabled = None;
-        if has_type(&types, REQUIRES_SHIELD) || flags.contains("shieldAttack") {
+        let requires_shield = has_type(&types, REQUIRES_SHIELD) || flags.contains("shieldAttack");
+        if requires_shield && !self.hands.shield {
             disabled = Some(DisableReason::RequiresShield);
         }
-        let taken: Vec<&Skill> = created
+        let taken: Vec<Taken<'_>> = created
             .supports
             .iter()
             .filter_map(|&at| supports.get(at).copied())
             .collect();
+        let taken_skills: Vec<&Skill> = taken.iter().map(|taken| taken.skill).collect();
         let weapon = self.weapons(
             skill,
             &types,
-            &taken,
+            &taken_skills,
             &mut flags,
             &mut disabled,
             unsupported,
         );
         if let Some(stat_set) = stat_set {
-            let instance = Instance {
-                level: effect.grade.level,
-                quality: effect.grade.quality,
-                actor_level: None,
-                alt_quality: self.alt_quality,
-                base_effectiveness: self.base_effectiveness,
-            };
-            match skill.instance_stats(stat_set, instance) {
-                Ok(stats) => {
-                    for (stat, value) in stats {
-                        let mapped = skill
-                            .stat_map
-                            .get(stat)
-                            .and_then(|m| m.skill_flag.as_deref());
-                        if let Some(flag) = mapped.filter(|_| value != 0.0) {
-                            flags.set(flag);
-                        }
-                    }
-                }
-                Err(_) => unsupported.add("skills.instance_stats"),
-            }
+            self.stat_map_flags(skill, stat_set, effect.grade, &mut flags, unsupported);
         }
         let weapon1 = flags.contains("weapon1Attack").then_some(weapon[0]);
         let (mods, keywords) = mod_flags(&mut flags, &types, weapon1);
         if flags.contains("totem") {
             unsupported.add("skills.totem_base");
         }
-        let mut cfg = QueryCfg::default();
-        cfg.flags = mods | weapon[0];
-        cfg.keyword_flags = Some(keywords);
-        cfg.skill = self.skill_cfg(skill, &types, effect.gem)?;
-        let names = |name| [ModName::from_pob(name)];
-        let store = self.store;
-        let disable = ctx.query(|world, budget| {
-            Ok(world.flag(store, &cfg, &names("DisableSkill"), budget)?
-                && !world.flag(store, &cfg, &names("EnableSkill"), budget)?)
-        })?;
-        if disable {
+        let (mut cfg, hand_cfgs) = self.cfgs(effect, &types, &flags, (mods, keywords, weapon))?;
+        if self.disabled_by_mods(ctx, &cfg)? {
             disabled = Some(DisableReason::Disabled);
         }
         if disabled.is_some() {
             flags = SkillFlags::default();
             flags.set("disable");
         }
+        let mod_list = ctx.add_skill(self.actor, SkillId::new(&skill.id)?)?;
+        let valid = valid_level(skill, effect.gem, effect.grade.level);
+        let level = valid.unwrap_or(effect.grade.level);
+        let (mut buffs, mut data) = (Vec::new(), skill_data::start(effect.inherited));
+        if disabled.is_none() {
+            if valid.is_none() {
+                unsupported.add("skills.gem_level");
+            }
+            let list = SkillModList {
+                store: ctx.state().skill(&mod_list)?.mod_list(),
+                ctx,
+                skill: mod_list.clone(),
+            };
+            let active = (effect, stat_set_at, level);
+            let skill_state = (&mut cfg, &mut flags);
+            (buffs, data) = self.fill_mod_list(list, active, &taken, skill_state, unsupported)?;
+        }
+        let mut calc = SkillCalc::new(flags.clone(), data, cfg, hand_cfgs);
+        (calc.level, calc.stat_set) = (whole(level), whole(effect.stat_set));
+        calc.supports = supports.iter().map(Taken::support_gem).collect();
+        ctx.set_skill_calc(&mod_list, calc)?;
         Ok(ActiveSkill {
             id: skill.id.clone(),
             types: types.into_boxed_slice(),
@@ -212,7 +218,118 @@ impl<'d> Builder<'d> {
             mod_flags: mods,
             keyword_flags: keywords,
             disabled,
+            mod_list,
+            buffs: buffs.into_boxed_slice(),
         })
+    }
+
+    /// The skill cfg of `effect`, whose skill has the types `types` and the flags `flags`, and
+    /// the cfg of each hand it attacks with, from its mod flags, keyword flags and weapon flags.
+    fn cfgs(
+        &self,
+        effect: Effect<'_>,
+        types: &[tc_core::model::SkillTypeId],
+        flags: &SkillFlags,
+        (mods, keywords, weapon): (ModFlags, KeywordFlags, [ModFlags; 2]),
+    ) -> Result<(QueryCfg, [Option<QueryCfg>; 2]), CalcError> {
+        let mut cfg = QueryCfg::table();
+        cfg.flags = mods | weapon[0];
+        cfg.keyword_flags = Some(keywords);
+        cfg.skill = self.skill_cfg(effect.skill, types, effect.gem)?;
+        let hands = hand_cfgs(flags, &cfg, mods, weapon);
+        Ok((cfg, hands))
+    }
+
+    /// Sets the skill flags of the stats of `stat_set` at `grade` whose stat map entry, the
+    /// skill's own or else the global one, names one and that are not zero.
+    fn stat_map_flags(
+        &self,
+        skill: &Skill,
+        stat_set: &tc_data::StatSet,
+        grade: Grade,
+        flags: &mut SkillFlags,
+        unsupported: &mut Unsupported,
+    ) {
+        let mut instance = self.instancing().instance;
+        instance.level = grade.level;
+        instance.quality = grade.quality;
+        let Ok(stats) = skill.instance_stats(stat_set, instance) else {
+            unsupported.add("skills.instance_stats");
+            return;
+        };
+        for (stat, value) in stats {
+            let mapped = (skill.stat_map.get(stat))
+                .or_else(|| self.data.skill_stat_map().get(stat))
+                .and_then(|m| m.skill_flag.as_deref());
+            if let Some(flag) = mapped.filter(|_| value != 0.0) {
+                flags.set(flag);
+            }
+        }
+    }
+
+    /// `Flag(skillCfg, "DisableSkill") and not Flag(skillCfg, "EnableSkill")` on the actor's
+    /// ModDb.
+    fn disabled_by_mods(&self, ctx: &mut StageCtx<'_>, cfg: &QueryCfg) -> Result<bool, CalcError> {
+        let names = |name| [ModName::from_pob(name)];
+        let store = self.store;
+        ctx.query(|world, budget| {
+            Ok(world.flag(store, cfg, &names("DisableSkill"), budget)?
+                && !world.flag(store, cfg, &names("EnableSkill"), budget)?)
+        })
+    }
+
+    /// Fills the mod list of the skill of `effect`, with its stat set index from 0 and its
+    /// validated level, which takes the supports `taken`; sets `multiStage` and `haveMinion` in
+    /// its flags, and returns its buffs and `skillData`.
+    fn fill_mod_list(
+        &self,
+        mut list: SkillModList<'_, '_>,
+        (effect, stat_set, level): (Effect<'_>, Option<usize>, f64),
+        taken: &[Taken<'_>],
+        (cfg, flags): (&mut QueryCfg, &mut SkillFlags),
+        unsupported: &mut Unsupported,
+    ) -> Result<(Vec<SkillBuff>, SkillData), CalcError> {
+        let skill = effect.skill;
+        let active = Active {
+            skill,
+            stat_set,
+            grade: Grade {
+                level,
+                quality: effect.grade.quality,
+            },
+            gem: effect.gem,
+            gem_globals: effect.gem_globals,
+            source: effect.source,
+            inherited: effect.inherited.then_some(effect.grade.level),
+        };
+        let instancing = self.instancing();
+        let filled = mod_list::build(&mut list, &instancing, active, taken, cfg, unsupported)?;
+        if filled.multi_stage {
+            flags.set("multiStage");
+        }
+        let built_list = ["Spectre", "Companion"]
+            .iter()
+            .any(|n| skill.name.starts_with(n));
+        match skill.minion_list.as_deref() {
+            Some(_) if built_list => unsupported.add("skills.minion_list"),
+            Some([_, ..]) => flags.set("haveMinion"),
+            Some([]) | None => {}
+        }
+        Ok((filled.buffs, filled.data))
+    }
+
+    /// What the skill instances of the player are built with.
+    fn instancing(&self) -> Instancing<'d> {
+        Instancing {
+            instance: Instance {
+                level: 1.0,
+                quality: 0.0,
+                actor_level: None,
+                alt_quality: self.alt_quality,
+                base_effectiveness: self.base_effectiveness,
+            },
+            global: self.data.skill_stat_map(),
+        }
     }
 
     /// Both hands' attack flags, setting `weapon1Attack`, `weapon2Attack` and
@@ -250,10 +367,11 @@ impl<'d> Builder<'d> {
                 hand_flags
             }
         };
-        let (main, off) = (hand(&self.hands[0]), hand(&self.hands[1]));
+        let [main, off] = self.hands.weapons.each_ref().map(&mut hand);
+        let missing_martial = main_hand_martial && !self.hands.main_hand_weapon;
         let mut main_attack = false;
         match main {
-            Hand::Usable(hand_flags, info) if !main_hand_martial => {
+            Hand::Usable(hand_flags, info) if !missing_martial => {
                 if attacks {
                     weapon[0] = own(hand_flags);
                     main_attack = true;
@@ -266,7 +384,7 @@ impl<'d> Builder<'d> {
             }
             Hand::Usable(..) | Hand::Unusable(_) => *disabled = Some(DisableReason::MainHand),
             Hand::Empty => {
-                if main_hand_martial
+                if missing_martial
                     || has_type(types, DUAL_WIELD_ONLY)
                     || flags.contains("forceMainHand")
                 {
@@ -306,8 +424,8 @@ impl<'d> Builder<'d> {
         weapon
     }
 
-    /// The skill part of the skill cfg: the name without a leading `Vaal `, the id, the types
-    /// and the gem.
+    /// The skill part of the skill cfg: the name without a leading `Vaal `, the id, the types,
+    /// the enemy's distance and the gem.
     fn skill_cfg(
         &self,
         skill: &Skill,
@@ -324,6 +442,7 @@ impl<'d> Builder<'d> {
         );
         cfg.id = Some(skill.id.clone());
         cfg.types = types.iter().copied().collect();
+        cfg.distance = self.distance;
         cfg.gem = gem
             .map(|gem| crate::active_skill::gem_cfg(self.data, gem, skill))
             .transpose()?;
@@ -348,27 +467,58 @@ fn weapon_lists<'s>(
 
 /// `statSets[index]`: an integer index from 1.
 fn stat_set_index(index: f64) -> Option<usize> {
-    if index.fract() != 0.0 || !(1.0..=4_294_967_295.0).contains(&index) {
+    usize::try_from(whole(index)?.checked_sub(1)?).ok()
+}
+
+/// `value` when it is an integer in `[0, u32::MAX]`.
+fn whole(value: f64) -> Option<u32> {
+    if value.fract() != 0.0 || !(0.0..=4_294_967_295.0).contains(&value) {
         return None;
     }
     #[expect(
         clippy::cast_possible_truncation,
         clippy::cast_sign_loss,
-        reason = "index is an integer in [1, u32::MAX], checked above, so the cast is exact"
+        reason = "value is an integer in [0, u32::MAX], checked above, so the cast is exact"
     )]
-    let index = index as u32;
-    usize::try_from(index - 1).ok()
+    Some(value as u32)
+}
+
+/// The cfg of each hand the skill attacks with, `weapon1Cfg` and `weapon2Cfg`: a copy of the
+/// skill cfg `cfg` with the skill's mod flags `mods` and the hand's weapon flags, and the
+/// hand's own `MainHandAttack` or `OffHandAttack` condition.
+fn hand_cfgs(
+    flags: &SkillFlags,
+    cfg: &QueryCfg,
+    mods: ModFlags,
+    weapon: [ModFlags; 2],
+) -> [Option<QueryCfg>; 2] {
+    let hand = |attack: &str, condition: &str, weapon: ModFlags| {
+        flags.contains(attack).then(|| {
+            let mut hand = cfg.clone();
+            hand.flags = mods | weapon;
+            hand.set_skill_condition(VarId::from_pob(condition), true);
+            hand
+        })
+    };
+    [
+        hand("weapon1Attack", "MainHandAttack", weapon[0]),
+        hand("weapon2Attack", "OffHandAttack", weapon[1]),
+    ]
 }
 
 /// `modDB:Flag(nil, name)`.
-fn flag(ctx: &mut StageCtx<'_>, store: StoreId, name: &str) -> Result<bool, CalcError> {
+pub(super) fn flag(ctx: &mut StageCtx<'_>, store: StoreId, name: &str) -> Result<bool, CalcError> {
     let names = [ModName::from_pob(name)];
     ctx.query(|world, budget| world.flag(store, &QueryCfg::default(), &names, budget))
 }
 
 /// Whether the raw `Keystone` mods of the ModDb, PoB's `modDB.mods.Keystone`, hold `name`,
 /// whatever their tags.
-fn has_keystone(ctx: &mut StageCtx<'_>, store: StoreId, name: &str) -> Result<bool, CalcError> {
+pub(super) fn has_keystone(
+    ctx: &mut StageCtx<'_>,
+    store: StoreId,
+    name: &str,
+) -> Result<bool, CalcError> {
     let keystone = ModName::from_pob("Keystone");
     ctx.query(|world, budget| {
         for (bucket_name, bucket) in world.buckets(store)? {
