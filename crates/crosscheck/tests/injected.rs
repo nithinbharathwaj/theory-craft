@@ -786,3 +786,54 @@ fn checkpoint_with_refuses_an_unknown_cfg_field_and_a_broken_inheritance() {
     });
     assert_eq!(invalid_field(broken), "hand skillCond index");
 }
+
+#[test]
+fn checkpoint_with_decodes_the_supports_with_their_gem_colours() {
+    let bytes = trace(FIXTURES[0]);
+    let key = entry_keys(&bytes).remove(0);
+    let shock = DATA
+        .gems()
+        .iter()
+        .find(|gem| &*gem.granted_effect == "SupportShockPlayer")
+        .unwrap();
+    let decode = |gem: Option<&str>, level: Value| {
+        let mut doc: Value = serde_json::from_slice(&bytes).unwrap();
+        let captures = doc["captures"].as_array_mut().unwrap();
+        let capture = captures
+            .iter_mut()
+            .find(|c| c.get("state").is_some())
+            .unwrap();
+        let state = &mut capture["state"];
+        state["data"]["skill"]["supports"] = serde_json::json!([{ "level": level, "quality": 20 }]);
+        let refs = state["refs"].as_object_mut().unwrap();
+        refs.insert(
+            "/skill/supports/#1/skill".into(),
+            "skill:SupportShockPlayer".into(),
+        );
+        if let Some(gem) = gem {
+            refs.insert("/skill/supports/#1/gem".into(), format!("gem:{gem}").into());
+        }
+        checkpoint_with(serde_json::to_vec(&doc).unwrap().as_slice(), &key, &DATA)
+    };
+    let got = decode(Some(&shock.id), Value::from(3)).unwrap();
+    let calc = got.skill.unwrap().calc.unwrap();
+    let support = calc.supports.first().unwrap();
+    assert_eq!(&*support.skill, "SupportShockPlayer");
+    assert_eq!(support.colour, Some(tc_data::Colour::Green));
+    assert_eq!((support.level, support.quality), (3.0, Some(20.0)));
+    let no_gem = decode(None, Value::from(3))
+        .unwrap()
+        .skill
+        .unwrap()
+        .calc
+        .unwrap();
+    assert_eq!(no_gem.supports.first().unwrap().colour, None);
+    assert_eq!(
+        invalid_field(decode(Some("NoSuchGem"), Value::from(3))),
+        "support gem"
+    );
+    assert_eq!(
+        invalid_field(decode(None, Value::from("3"))),
+        "support number"
+    );
+}

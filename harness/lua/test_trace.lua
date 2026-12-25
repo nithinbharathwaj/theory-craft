@@ -934,6 +934,7 @@ do
 		env.player.weaponData2 = { type = "Wand" }
 		env.player.weaponRange1 = 16
 		skill.activeEffect.level = 7
+		skill.supportList = { { grantedEffect = { id = "S" }, gemData = { id = "G" }, level = 3, quality = 20, isSupporting = { [skill] = true } } }
 		env.player.mainSkill = skill
 		perform(env)
 	end
@@ -962,7 +963,8 @@ do
 		check("an injection point captures the weapon data of a hand without a cfg",
 			at_entry.data.skill.weapons.OffHand.data.type == "Wand" and at_entry.data.skill.weapons.OffHand.cfg == nil
 			and at_entry.refs["/skill/weapons/OffHand/cfg/skillCond"] == nil
-			and at_entry.data.skill.level == 7 and at_entry.data.skill.weapons.MainHand.range == 16 and at_entry.data.skill.weapons.OffHand.range == nil, got)
+			and at_entry.data.skill.level == 7 and at_entry.data.skill.supports[1].level == 3
+			and at_entry.data.skill.supports[1].quality == 20 and at_entry.data.skill.supports[1].isSupporting == nil and at_entry.data.skill.weapons.MainHand.range == 16 and at_entry.data.skill.weapons.OffHand.range == nil, got)
 		local at_line = by_point["offence.hit"].state
 		check("an injection line point captures its locals, with outputs by name",
 			at_line.refs["/locals/pass/output"] == "output:player/MainHand" and at_line.data.locals.pass.label

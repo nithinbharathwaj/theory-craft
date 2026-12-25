@@ -453,6 +453,14 @@ local function without_breakdown(value)
 	return copy
 end
 
+local function supports_of(list)
+	local supports = {}
+	for i, support in ipairs(list or {}) do
+		supports[i] = { skill = support.grantedEffect, gem = support.gemData, level = support.level, quality = support.quality }
+	end
+	return supports
+end
+
 local function weapon_hand(data, cfg, range)
 	if data ~= nil or cfg ~= nil or range ~= nil then
 		return { data = data, cfg = cfg, range = range }
@@ -461,7 +469,7 @@ end
 
 -- The tables of the capture's kinds, as the plain table state_lib.capture encodes.
 -- Behaviour reference: Modules/CalcOffence.lua calcs.offence (lines 670-686, 709-720, 940-958,
--- 1660-1666, 2666-2750); Modules/CalcActiveSkill.lua (lines 704-725); Modules/CalcSetup.lua (lines
+-- 978-994, 1660-1666, 2666-2750); Modules/CalcActiveSkill.lua (lines 704-725); Modules/CalcSetup.lua (lines
 -- 2187-2220) @ 868135ae
 local function state_root(kinds, frame, env, label, locals)
 	local root = {}
@@ -480,6 +488,7 @@ local function state_root(kinds, frame, env, label, locals)
 		local set = env.mode == "CALCS" and effect.statSetCalcs or effect.statSet
 		root.skill = {
 			flags = set and set.skillFlags, cfg = skill.skillCfg, data = skill.skillData, level = effect.level,
+			supports = supports_of(skill.supportList),
 			modList = skill.skillModList, weapons = {
 				MainHand = weapon_hand(actor.weaponData1, skill.weapon1Cfg, actor.weaponRange1),
 				OffHand = weapon_hand(actor.weaponData2, skill.weapon2Cfg, actor.weaponRange2),
