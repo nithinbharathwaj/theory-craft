@@ -1,0 +1,29 @@
+# A skill with a base duration and increased duration, so the duration block sets Duration
+# and DurationMod.
+schema = "fixture-l4.v1"
+id = "offence-duration-solar-orb-sorceress-l50"
+description = "Level 50 Sorceress with Solar Orb and increased skill effect duration"
+mechanics = []
+attribution = ""
+character = { class = "Sorceress", ascendancy = "", level = 50 }
+tree = { nodes = [] }
+items = []
+
+[config]
+custom_mods = """
+20% increased Skill Effect Duration
+"""
+input = {}
+
+[[skills]]
+paste = "Solar Orb 1/0  1"
+main = true
+full_dps = true
+
+[[expect_collection.SkillDPS]]
+group = 1
+skill_id = "SolarOrbPlayer"
+
+[[expect_collection.SkillDPS]]
+name = "Best Ignite DPS"
+source = "Solar Orb"

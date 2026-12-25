@@ -94,6 +94,7 @@
 {"line":"+10% to critical hit chance","mods":[{"flags":0,"keywordFlags":0,"name":"CritChance","type":"BASE","value":10}],"origin":"fixture"}
 {"line":"+100 to Armour","mods":[{"flags":0,"keywordFlags":0,"name":"Armour","type":"BASE","value":100}],"origin":"fixture"}
 {"line":"+100 to Evasion Rating","mods":[{"flags":0,"keywordFlags":0,"name":"Evasion","type":"BASE","value":100}],"origin":"fixture"}
+{"line":"+100 to Spirit","mods":[{"flags":0,"keywordFlags":0,"name":"Spirit","type":"BASE","value":100}],"origin":"fixture"}
 {"line":"+100 to maximum Energy Shield","mods":[{"flags":0,"keywordFlags":0,"name":"EnergyShield","type":"BASE","value":100}],"origin":"fixture"}
 {"line":"+100 to maximum Runic Ward","mods":[{"flags":0,"keywordFlags":0,"name":"Ward","type":"BASE","value":100}],"origin":"fixture"}
 {"line":"+1000 Strength","mods":[{"flags":0,"keywordFlags":0,"name":"Str","type":"BASE","value":1000}],"origin":"fixture"}

@@ -1,0 +1,15 @@
+# Boneshatter, the main skill: one main pass, with no usable hand.
+schema = "instances.v1"
+fixture = "offence-dual-wield-mixed-warrior-l50"
+keys = [
+  "defence.entry|player|BoneshatterPlayer|-|main|1",
+  "defence.exit|player|BoneshatterPlayer|-|main|1",
+  "buildDefenceEstimations.entry|player|BoneshatterPlayer|-|main|1",
+  "buildDefenceEstimations.exit|player|BoneshatterPlayer|-|main|1",
+  "triggers.entry|player|BoneshatterPlayer|-|main|1",
+  "triggers.exit|player|BoneshatterPlayer|-|main|1",
+  "offence.entry|player|BoneshatterPlayer|-|main|1",
+  "offence.exit|player|BoneshatterPlayer|-|main|1",
+  "perform.exit|player|BoneshatterPlayer|-|main|1",
+  "perform.exit|enemy|BoneshatterPlayer|-|main|1",
+]

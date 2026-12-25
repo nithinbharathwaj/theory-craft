@@ -1,0 +1,25 @@
+# A chaining spell with an added chain from Chain I, so the chain block sets ChainMax.
+schema = "fixture-l4.v1"
+id = "offence-chain-arc-sorceress-l50"
+description = "Level 50 Sorceress with Arc supported by Chain I"
+mechanics = []
+attribution = ""
+character = { class = "Sorceress", ascendancy = "", level = 50 }
+tree = { nodes = [] }
+items = []
+
+[config]
+custom_mods = ""
+input = {}
+
+[[skills]]
+paste = """
+Arc 1/0  1
+Chain I 1/0  1
+"""
+main = true
+full_dps = true
+
+[[expect_collection.SkillDPS]]
+group = 1
+skill_id = "ArcPlayer"

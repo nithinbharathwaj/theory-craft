@@ -1,0 +1,31 @@
+# A curse beside the main skill: the enabled Elemental Weakness group curses the enemy in
+# effective mode (CalcPerform.lua:2709-2749 at 868135ae), lowering its fire resistance, which
+# raises Fireball's FireEffMult.
+schema = "fixture-l4.v1"
+id = "offence-curse-elemental-weakness-witch-l50"
+description = "Level 50 Witch with Fireball and Elemental Weakness"
+mechanics = []
+attribution = ""
+character = { class = "Witch", ascendancy = "", level = 50 }
+tree = { nodes = [] }
+items = []
+
+[config]
+custom_mods = ""
+input = {}
+
+[[skills]]
+paste = "Elemental Weakness 1/0  1"
+
+[[skills]]
+paste = "Fireball 1/0  1"
+main = true
+full_dps = true
+
+[[expect_collection.SkillDPS]]
+group = 2
+skill_id = "FireballPlayer"
+
+[[expect_collection.SkillDPS]]
+name = "Best Ignite DPS"
+source = "Fireball"

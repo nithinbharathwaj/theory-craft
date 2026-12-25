@@ -364,6 +364,18 @@ status = "active"
 trace_state = true
 
 [[fixture]]
+id = "offence-aura-herald-of-ash-warrior-l50"
+level = "L4"
+status = "active"
+trace_state = true
+
+[[fixture]]
+id = "offence-chain-arc-sorceress-l50"
+level = "L4"
+status = "active"
+trace_state = true
+
+[[fixture]]
 id = "offence-conversion-skill-global-ranger-l50"
 level = "L4"
 status = "active"
@@ -382,6 +394,12 @@ status = "active"
 trace_state = true
 
 [[fixture]]
+id = "offence-curse-elemental-weakness-witch-l50"
+level = "L4"
+status = "active"
+trace_state = true
+
+[[fixture]]
 id = "offence-double-damage-on-crit-warrior-l50"
 level = "L4"
 status = "active"
@@ -394,7 +412,43 @@ status = "active"
 trace_state = true
 
 [[fixture]]
+id = "offence-dual-wield-mixed-warrior-l50"
+level = "L4"
+status = "active"
+trace_state = true
+
+[[fixture]]
+id = "offence-duration-solar-orb-sorceress-l50"
+level = "L4"
+status = "active"
+trace_state = true
+
+[[fixture]]
+id = "offence-fork-fireball-sorceress-l50"
+level = "L4"
+status = "active"
+trace_state = true
+
+[[fixture]]
 id = "offence-infernal-cry-warrior-l50"
+level = "L4"
+status = "active"
+trace_state = true
+
+[[fixture]]
+id = "offence-life-flask-warrior-l50"
+level = "L4"
+status = "active"
+trace_state = true
+
+[[fixture]]
+id = "offence-mark-snipers-mark-ranger-l50"
+level = "L4"
+status = "active"
+trace_state = true
+
+[[fixture]]
+id = "offence-resonating-shield-warrior-l50"
 level = "L4"
 status = "active"
 trace_state = true
