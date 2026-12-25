@@ -4,9 +4,10 @@
 // Behaviour reference: Modules/CalcTools.lua calcLib.mod, calcLib.mods, calcLib.val @ 868135ae
 
 use tc_core::calc::scaler::Scaler;
-use tc_core::model::{ModKind, ModName, ModValue, Numeral};
-use tc_moddb::StoreId;
+use tc_core::model::{ModKind, ModName, ModValue, Numeral, OutputName, VarId};
+use tc_core::stats::OutStat;
 use tc_moddb::calc::calc_val;
+use tc_moddb::{ModLookup, StoreId};
 
 use crate::{ActorRef, CalcError, CfgSel, SkillRef, StageCtx};
 
@@ -116,6 +117,18 @@ impl Mods {
         })
     }
 
+    /// `store:GetCondition(var, cfg)`, reading `Condition:<var>` flags too; `None` for nil.
+    pub(crate) fn condition(
+        self,
+        ctx: &mut StageCtx<'_>,
+        cfg: CfgSel<'_>,
+        var: &VarId,
+    ) -> Result<Option<bool>, CalcError> {
+        ctx.query_store(self.store, cfg, |world, store, cfg, budget| {
+            world.condition(store, var, cfg, ModLookup::VarsAndMods, budget)
+        })
+    }
+
     /// `store:Override(cfg, names…)`, of whatever Lua type it holds.
     pub(crate) fn override_value(
         self,
@@ -144,6 +157,27 @@ impl Mods {
                 .collect())
         })
     }
+}
+
+/// `actor.output[name]` when it is a number: a typed stat, or a stat the state holds by name.
+pub(crate) fn actor_number(
+    ctx: &StageCtx<'_>,
+    actor: ActorRef,
+    name: &str,
+) -> Result<Option<f64>, CalcError> {
+    if let Some(stat) = OutStat::from_pob(name) {
+        return Ok(ctx.state().stats(actor)?.get(stat));
+    }
+    let state = ctx.state();
+    let id = state.actor_id(actor)?;
+    let name = OutputName::from_pob(name);
+    let mut stats = state.world().stats(id).map_err(|source| CalcError::ModDb {
+        stage: None,
+        source,
+    })?;
+    Ok(stats
+        .find(|(held, _)| **held == name)
+        .map(|(_, value)| value))
 }
 
 /// A value PoB does arithmetic on: a number, or a numeral string as Lua converts it.

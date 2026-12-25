@@ -14,6 +14,7 @@
 
 use super::damage::{DamageType, DamageTypeMap};
 use super::pob_math::{helpers, lua};
+use crate::model::ModName;
 
 /// The ModDb sums of one skill's conversions, before PoB clamps or scales them.
 ///
@@ -27,6 +28,55 @@ pub struct ConversionSums {
     pub skill: DamageTypeMap<DamageTypeMap<f64>>,
     /// The global conversion sums, by source then destination.
     pub global: DamageTypeMap<DamageTypeMap<f64>>,
+}
+
+impl ConversionSums {
+    /// The sums `sum` gives for each source and destination's mod names, in PoB's name order:
+    /// every skill conversion, then every global conversion, by source then destination.
+    ///
+    /// # Errors
+    ///
+    /// The first error of `sum`.
+    pub fn query<E>(mut sum: impl FnMut(&[ModName]) -> Result<f64, E>) -> Result<Self, E> {
+        Ok(Self {
+            skill: sums(&mut sum, skill_names)?,
+            global: sums(&mut sum, global_names)?,
+        })
+    }
+}
+
+fn sums<E>(
+    sum: &mut impl FnMut(&[ModName]) -> Result<f64, E>,
+    names: fn(DamageType, DamageType) -> Vec<ModName>,
+) -> Result<DamageTypeMap<DamageTypeMap<f64>>, E> {
+    let mut sums = DamageTypeMap::<DamageTypeMap<f64>>::default();
+    for from in DamageType::ALL {
+        for to in DamageType::ALL {
+            sums[from][to] = sum(&names(from, to))?;
+        }
+    }
+    Ok(sums)
+}
+
+fn skill_names(from: DamageType, to: DamageType) -> Vec<ModName> {
+    vec![
+        ModName::from_pob(&format!("SkillDamageConvertTo{to}")),
+        ModName::from_pob(&format!("Skill{from}DamageConvertTo{to}")),
+    ]
+}
+
+fn global_names(from: DamageType, to: DamageType) -> Vec<ModName> {
+    let mut names = vec![
+        ModName::from_pob(&format!("DamageConvertTo{to}")),
+        ModName::from_pob(&format!("{from}DamageConvertTo{to}")),
+    ];
+    if from.is_elemental() {
+        names.push(ModName::from_pob(&format!("ElementalDamageConvertTo{to}")));
+    }
+    if from != DamageType::Chaos {
+        names.push(ModName::from_pob(&format!("NonChaosDamageConvertTo{to}")));
+    }
+    names
 }
 
 /// A skill's conversion table: per source type, the share converted to each type and the
@@ -153,6 +203,59 @@ pub struct GainSums {
     pub global: DamageTypeMap<DamageTypeMap<f64>>,
     /// The skill gain sums, by source then destination.
     pub skill: DamageTypeMap<DamageTypeMap<f64>>,
+}
+
+impl GainSums {
+    /// The sums `sum` gives for each source and destination's mod names, in PoB's order: by
+    /// source then destination, the global gains, then the skill gains.
+    ///
+    /// # Errors
+    ///
+    /// The first error of `sum`.
+    pub fn query<E>(mut sum: impl FnMut(&[ModName]) -> Result<f64, E>) -> Result<Self, E> {
+        let mut sums = Self::default();
+        for from in DamageType::ALL {
+            for to in DamageType::ALL {
+                sums.global[from][to] = sum(&global_gain_names(from, to))?;
+                sums.skill[from][to] = sum(&skill_gain_names(from, to))?;
+            }
+        }
+        Ok(sums)
+    }
+}
+
+fn global_gain_names(from: DamageType, to: DamageType) -> Vec<ModName> {
+    let mut names = vec![
+        ModName::from_pob(&format!("DamageAs{to}")),
+        ModName::from_pob(&format!("DamageGainAs{to}")),
+        ModName::from_pob(&format!("{from}DamageAs{to}")),
+        ModName::from_pob(&format!("{from}DamageGainAs{to}")),
+    ];
+    if from.is_elemental() {
+        names.push(ModName::from_pob(&format!("ElementalDamageAs{to}")));
+        names.push(ModName::from_pob(&format!("ElementalDamageGainAs{to}")));
+    }
+    if from != DamageType::Chaos {
+        names.push(ModName::from_pob(&format!("NonChaosDamageAs{to}")));
+        names.push(ModName::from_pob(&format!("NonChaosDamageGainAs{to}")));
+    }
+    names
+}
+
+fn skill_gain_names(from: DamageType, to: DamageType) -> Vec<ModName> {
+    let mut names = vec![
+        ModName::from_pob(&format!("SkillDamageGainAs{to}")),
+        ModName::from_pob(&format!("Skill{from}DamageGainAs{to}")),
+    ];
+    if from.is_elemental() {
+        names.push(ModName::from_pob(&format!(
+            "SkillElementalDamageGainAs{to}"
+        )));
+    }
+    if from != DamageType::Chaos {
+        names.push(ModName::from_pob(&format!("SkillNonChaosDamageGainAs{to}")));
+    }
+    names
 }
 
 /// Where a pass's gains go.
@@ -548,6 +651,131 @@ mod tests {
         }
         let listed = GainTable::new(&sums, GainDestination::AsListed);
         assert_eq!(bits(listed.gain(Physical, Fire)), bits(0.3));
+    }
+
+    /// The sums of a mod store holding `mods`, each `(name, value)` once, as `sum` reads them,
+    /// and every name list it was asked for, in order.
+    fn queried(mods: &[(&str, f64)]) -> (ConversionSums, Vec<Vec<String>>) {
+        let mut asked = Vec::new();
+        let sums = ConversionSums::query(|names| {
+            asked.push(names.iter().map(ModName::to_pob).collect::<Vec<_>>());
+            let total = mods
+                .iter()
+                .filter(|(name, _)| names.contains(&ModName::from_pob(name)))
+                .map(|&(_, value)| value)
+                .sum();
+            Ok::<_, ()>(total)
+        })
+        .unwrap();
+        (sums, asked)
+    }
+
+    #[test]
+    fn query_asks_for_pobs_names_skill_then_global_by_source_then_destination() {
+        let (_, asked) = queried(&[]);
+        assert_eq!(asked.len(), 50);
+        let names = |index: usize| asked[index].join(" ");
+        assert_eq!(
+            names(0),
+            "SkillDamageConvertToPhysical SkillPhysicalDamageConvertToPhysical"
+        );
+        assert_eq!(
+            names(5 * 3 + 1),
+            "SkillDamageConvertToLightning SkillFireDamageConvertToLightning"
+        );
+        assert_eq!(
+            names(25 + 2),
+            "DamageConvertToCold PhysicalDamageConvertToCold NonChaosDamageConvertToCold"
+        );
+        assert_eq!(
+            names(25 + 5 * 3 + 1),
+            "DamageConvertToLightning FireDamageConvertToLightning \
+             ElementalDamageConvertToLightning NonChaosDamageConvertToLightning"
+        );
+        assert_eq!(
+            names(25 + 5 * 4 + 3),
+            "DamageConvertToFire ChaosDamageConvertToFire"
+        );
+    }
+
+    #[test]
+    fn query_returns_the_first_error_of_the_sum_and_asks_no_more() {
+        let mut calls = 0;
+        let got = ConversionSums::query(|_| {
+            calls += 1;
+            if calls == 3 { Err("budget") } else { Ok(0.0) }
+        });
+        assert_eq!(got, Err("budget"));
+        assert_eq!(calls, 3);
+    }
+
+    #[test]
+    fn gain_query_asks_global_then_skill_names_by_source_then_destination() {
+        let mut asked = Vec::new();
+        let sums = GainSums::query(|names| {
+            asked.push(
+                names
+                    .iter()
+                    .map(ModName::to_pob)
+                    .collect::<Vec<_>>()
+                    .join(" "),
+            );
+            Ok::<_, ()>(if asked.len() % 2 == 0 { 2.0 } else { 1.0 })
+        })
+        .unwrap();
+        assert_eq!(asked.len(), 50);
+        assert_eq!(
+            asked[0],
+            "DamageAsPhysical DamageGainAsPhysical PhysicalDamageAsPhysical \
+             PhysicalDamageGainAsPhysical NonChaosDamageAsPhysical NonChaosDamageGainAsPhysical"
+        );
+        assert_eq!(
+            asked[1],
+            "SkillDamageGainAsPhysical SkillPhysicalDamageGainAsPhysical \
+             SkillNonChaosDamageGainAsPhysical"
+        );
+        assert_eq!(
+            asked[2 * (5 * 3 + 2)],
+            "DamageAsCold DamageGainAsCold FireDamageAsCold FireDamageGainAsCold \
+             ElementalDamageAsCold ElementalDamageGainAsCold NonChaosDamageAsCold \
+             NonChaosDamageGainAsCold"
+        );
+        assert_eq!(
+            asked[2 * (5 * 3 + 2) + 1],
+            "SkillDamageGainAsCold SkillFireDamageGainAsCold SkillElementalDamageGainAsCold \
+             SkillNonChaosDamageGainAsCold"
+        );
+        assert_eq!(
+            asked[49],
+            "SkillDamageGainAsChaos SkillChaosDamageGainAsChaos"
+        );
+        assert_eq!(bits(sums.global[Fire][Cold]), bits(1.0));
+        assert_eq!(bits(sums.skill[Fire][Cold]), bits(2.0));
+        let mut calls = 0;
+        let failed = GainSums::query(|_| {
+            calls += 1;
+            if calls == 2 { Err("budget") } else { Ok(0.0) }
+        });
+        assert_eq!((failed, calls), (Err("budget"), 2));
+    }
+
+    #[test]
+    fn queried_sums_give_the_skill_global_ranger_golden() {
+        // offence-conversion-skill-global-ranger-l50: the skill conversion and the global
+        // conversion out of its destination, as the store holds them; its golden's MainHand
+        // summed bases on 36 physical, with no gain.
+        let (sums, _) = queried(&[
+            ("SkillPhysicalDamageConvertToLightning", 80.0),
+            ("LightningDamageConvertToCold", 50.0),
+            ("ElementalDamageConvertToChaos", 0.0),
+        ]);
+        let mut want = ConversionSums::default();
+        want.skill[Physical][Lightning] = 80.0;
+        want.global[Lightning][Cold] = 50.0;
+        assert_eq!(sums, want);
+        let matrix = ConversionMatrix::new(&sums);
+        assert_eq!(bits(matrix.mult(Physical)), bits(0.199_999_999_999_999_96));
+        assert_eq!(bits(matrix.share(Physical, Cold)), bits(0.4));
     }
 
     #[test]

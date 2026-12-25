@@ -32,13 +32,15 @@ pub enum OutFamily {
     OffenceHandBuffs,
     /// The `OffenceDamageEffects` family of `outputs.toml`.
     OffenceDamageEffects,
+    /// The `OffenceHitDamage` family of `outputs.toml`.
+    OffenceHitDamage,
     /// The `SkillDps` family of `outputs.toml`.
     SkillDps,
 }
 
 impl OutFamily {
     /// Every family, in declaration order.
-    pub const ALL: [Self; 13] = [
+    pub const ALL: [Self; 14] = [
         Self::Charms,
         Self::Attributes,
         Self::Pools,
@@ -51,6 +53,7 @@ impl OutFamily {
         Self::OffenceSpeed,
         Self::OffenceHandBuffs,
         Self::OffenceDamageEffects,
+        Self::OffenceHitDamage,
         Self::SkillDps,
     ];
 
@@ -70,6 +73,7 @@ impl OutFamily {
             Self::OffenceSpeed => "OffenceSpeed",
             Self::OffenceHandBuffs => "OffenceHandBuffs",
             Self::OffenceDamageEffects => "OffenceDamageEffects",
+            Self::OffenceHitDamage => "OffenceHitDamage",
             Self::SkillDps => "SkillDps",
         }
     }
@@ -924,11 +928,13 @@ pub enum OutStat {
     CullPercent,
     /// PoB's `CullMultiplier`, in family `OffenceDamageEffects`.
     CullMultiplier,
+    /// PoB's `ReservationDpsMultiplier`, in family `OffenceHitDamage`.
+    ReservationDpsMultiplier,
 }
 
 impl OutStat {
     /// Every stat, in declaration order.
-    pub const ALL: [Self; 423] = [
+    pub const ALL: [Self; 424] = [
         Self::EmptyCharms,
         Self::Str,
         Self::Dex,
@@ -1352,6 +1358,7 @@ impl OutStat {
         Self::TriggerOverlaps,
         Self::CullPercent,
         Self::CullMultiplier,
+        Self::ReservationDpsMultiplier,
     ];
 
     /// PoB's output key: the projection table.
@@ -1781,6 +1788,7 @@ impl OutStat {
             Self::TriggerOverlaps => "TriggerOverlaps",
             Self::CullPercent => "CullPercent",
             Self::CullMultiplier => "CullMultiplier",
+            Self::ReservationDpsMultiplier => "ReservationDpsMultiplier",
         }
     }
 
@@ -2211,6 +2219,7 @@ impl OutStat {
             Self::TriggerOverlaps => OutFamily::OffenceDamageEffects,
             Self::CullPercent => OutFamily::OffenceDamageEffects,
             Self::CullMultiplier => OutFamily::OffenceDamageEffects,
+            Self::ReservationDpsMultiplier => OutFamily::OffenceHitDamage,
         }
     }
 
@@ -2641,6 +2650,7 @@ impl OutStat {
             Self::TriggerOverlaps => ValueKind::Number,
             Self::CullPercent => ValueKind::Number,
             Self::CullMultiplier => ValueKind::Number,
+            Self::ReservationDpsMultiplier => ValueKind::Number,
         }
     }
 
@@ -2655,7 +2665,7 @@ impl OutStat {
 }
 
 /// Every `OutStat` by its PoB output key, in byte order.
-const OUT_STAT_BY_NAME: [(&str, OutStat); 423] = [
+const OUT_STAT_BY_NAME: [(&str, OutStat); 424] = [
     ("Accuracy", OutStat::Accuracy),
     ("AccuracyHitChance", OutStat::AccuracyHitChance),
     ("AccuracyHitChanceUncapped", OutStat::AccuracyHitChanceUncapped),
@@ -3013,6 +3023,7 @@ const OUT_STAT_BY_NAME: [(&str, OutStat); 423] = [
     ("ReloadRate", OutStat::ReloadRate),
     ("ReloadTime", OutStat::ReloadTime),
     ("Repeats", OutStat::Repeats),
+    ("ReservationDpsMultiplier", OutStat::ReservationDpsMultiplier),
     ("SappedChance", OutStat::SappedChance),
     ("ScaledDamageEffect", OutStat::ScaledDamageEffect),
     ("ScorchChance", OutStat::ScorchChance),
@@ -3082,7 +3093,7 @@ const OUT_STAT_BY_NAME: [(&str, OutStat); 423] = [
 ];
 
 /// PoB's output key of every `OutStat`, in declaration order.
-pub(crate) static OUT_STAT_NAMES: [&str; 423] = [
+pub(crate) static OUT_STAT_NAMES: [&str; 424] = [
     "EmptyCharms",
     "Str",
     "Dex",
@@ -3506,6 +3517,7 @@ pub(crate) static OUT_STAT_NAMES: [&str; 423] = [
     "TriggerOverlaps",
     "CullPercent",
     "CullMultiplier",
+    "ReservationDpsMultiplier",
 ];
 
 /// A scalar stat of a hand table, projected to `/<hand>/<name>`.

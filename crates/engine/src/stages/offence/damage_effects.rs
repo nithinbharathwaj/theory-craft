@@ -12,7 +12,8 @@ use tc_data::GameData;
 
 use super::BuffMode;
 use super::mods::{Mods, lua_number};
-use super::speed::{actor_number, enemy_of, names};
+use super::mods::actor_number;
+use super::speed::{enemy_of, names};
 use crate::stages::setup::tables::Tables;
 use crate::{
     CalcError, CfgSel, HandStat, InvocationId, OffenceAt, OutFamily, OutStat, Stage, StageCtx,

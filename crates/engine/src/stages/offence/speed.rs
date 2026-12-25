@@ -18,14 +18,14 @@ use tc_core::calc::speed::{
     BaseTime, Crossbow, HitLimit, Trauma, channel_time, cooldown_capped, hit_speed, hit_time,
     hit_time_override, tick_capped, time_of, trigger_time, use_rate,
 };
-use tc_core::model::{ActorLink, ModKind, ModName, ModValue, OutputName, SkillTypeId, VarId};
+use tc_core::model::{ActorLink, ModKind, ModName, ModValue, SkillTypeId, VarId};
 use tc_data::GameData;
 use tc_moddb::QueryCfg;
 
 pub use combine::{CombineSpeed, RepeatMode};
 
 use super::BuffMode;
-use super::mods::{Mods, lua_number};
+use super::mods::{Mods, actor_number, lua_number};
 use crate::stages::setup::new_mod::{NewMod, condition};
 use crate::stages::setup::tables::{CHARACTER, Tables};
 use crate::{
@@ -734,26 +734,6 @@ pub(super) fn enemy_of(ctx: &StageCtx<'_>, actor: ActorRef) -> Result<ActorRef, 
     enemy.ok_or(CalcError::UnknownActor {
         actor: ActorRef::Enemy,
     })
-}
-
-pub(super) fn actor_number(
-    ctx: &StageCtx<'_>,
-    actor: ActorRef,
-    name: &str,
-) -> Result<Option<f64>, CalcError> {
-    if let Some(stat) = OutStat::from_pob(name) {
-        return Ok(ctx.state().stats(actor)?.get(stat));
-    }
-    let state = ctx.state();
-    let id = state.actor_id(actor)?;
-    let name = OutputName::from_pob(name);
-    let mut stats = state.world().stats(id).map_err(|source| CalcError::ModDb {
-        stage: None,
-        source,
-    })?;
-    Ok(stats
-        .find(|(held, _)| **held == name)
-        .map(|(_, value)| value))
 }
 
 fn pass_number(ctx: &StageCtx<'_>, at: &OffenceAt, name: &str) -> Result<Option<f64>, CalcError> {
