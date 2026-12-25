@@ -257,6 +257,11 @@ fn scope_stats(file: &SpecFile, scope: Scope) -> Result<Vec<Stat>> {
             "family {} declares no stat",
             family.name
         );
+        ensure!(
+            scope == Scope::Actor || family.labels.is_empty(),
+            "family {} declares labels in a hand table, which holds only numbers",
+            family.name
+        );
         let kinds = [
             (Kind::Number, &family.numbers),
             (Kind::Bool, &family.flags),
@@ -651,6 +656,7 @@ closed = true
         ("\"Gear:Armour\"", "\"Gear_Armour\", \"GearArmour\"", "declared twice"),
         ("\"Gear:Armour\"", "\"Self\"", "reserved identifier"),
         ("[\"ChainMaxString\"]", "[\"FireResist\"]", "declared twice"),
+        ("[\"allMult\"]", "[\"allMult\"]\nlabels = [\"ForkCountString\"]", "declares labels in a hand table"),
         ("identity = [\"name\"]", "identity = [\"dps\"]", "is not a field"),
         ("identity = [\"name\"]", "identity = []", "identity is empty"),
         ("pob = \"skillPart\"", "pob = \"skill_part\"", "not camelCase"),

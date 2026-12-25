@@ -167,6 +167,12 @@ fn writers_reject_undeclared_families_and_values_of_the_wrong_lua_type() {
 }
 
 #[test]
+fn replay_reads_a_label_leaf_as_the_number_or_string_pob_wrote() {
+    assert_eq!(label(&CanonValue::Number(0.0)), Label::Number(0.0));
+    assert_eq!(label(&CanonValue::Str("0".into())), Label::Text("0".into()));
+}
+
+#[test]
 fn push_skill_dps_reserves_the_entry_heap_and_project_charges_its_table() {
     let used = |name: &str| {
         let mut budget = RequestBudget::default();
@@ -264,6 +270,14 @@ fn number(leaf: &CanonValue) -> f64 {
     *value
 }
 
+fn label(leaf: &CanonValue) -> Label {
+    match leaf {
+        CanonValue::Number(value) => Label::Number(*value),
+        CanonValue::Str(text) => Label::Text(text.clone()),
+        other => panic!("{other:?} is not a label"),
+    }
+}
+
 fn text(leaf: Option<&&CanonValue>) -> Option<String> {
     leaf.map(|leaf| match leaf {
         CanonValue::Str(text) => text.clone(),
@@ -293,6 +307,7 @@ fn replay(ctx: &mut StageCtx<'_>, output: &BTreeMap<String, CanonValue>) -> Resu
             Some(Target::Stat(stat)) => match (stat.kind(), leaf) {
                 (ValueKind::Bool, CanonValue::Bool(value)) => ctx.set_flag(player, stat, *value)?,
                 (ValueKind::Number, leaf) => ctx.set_stat(player, stat, number(leaf))?,
+                (ValueKind::Label, leaf) => ctx.set_label(player, stat, label(leaf))?,
                 (kind, leaf) => panic!("{path}: {leaf:?} is not a {kind:?}"),
             },
             Some(Target::HandTable(hand)) => ctx.add_hand(player, hand)?,
