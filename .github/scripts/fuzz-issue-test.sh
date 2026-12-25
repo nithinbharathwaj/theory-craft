@@ -30,10 +30,17 @@ chmod +x "$tmp/bin/gh"
 
 fail() { echo "FAIL: $*" >&2; exit 1; }
 
-if (cd fuzz && cargo fuzz run --features planted-panic planted_panic "$tmp/corpus" -- \
-  -max_total_time=120 -artifact_prefix="$tmp/crash/") > "$tmp/crash/fuzz.log" 2>&1; then
+# The toolchain's host, not cargo-fuzz's own default: a musl build of cargo-fuzz defaults to musl.
+host=$(cd fuzz && rustc -vV | sed -n 's/^host: //p')
+if (cd fuzz && cargo fuzz run --target "$host" --features planted-panic planted_panic \
+  "$tmp/corpus" -- -max_total_time=120 -artifact_prefix="$tmp/crash/") \
+  > "$tmp/crash/fuzz.log" 2>&1; then
   fail "planted_panic ran without crashing"
 fi
+grep -q '^==[0-9]*== ERROR: libFuzzer' "$tmp/crash/fuzz.log" || {
+  cat "$tmp/crash/fuzz.log" >&2
+  fail "planted_panic did not run to a libFuzzer crash"
+}
 
 file_issue() {
   PATH="$tmp/bin:$PATH" GH_REPO=owner/repo RUN_URL=https://example.invalid/run DRY_RUN=1 \
