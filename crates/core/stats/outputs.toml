@@ -281,6 +281,14 @@ name = "OffenceDamageEffects"
 scope = "actor"
 numbers = ["TriggerOverlaps", "CullPercent", "CullMultiplier"]
 
+# Behaviour reference: CalcOffence.lua calcs.offence § cost per second of skills with an upfront
+# cost (lines 6569-6610) @ 868135ae; its other per-second costs are in OffenceCosts
+[[family]]
+name = "OffencePerSecondCosts"
+scope = "actor"
+numbers = ["SoulPerSecondCost", "RagePerSecondCost", "WardPercentPerSecondCost"]
+flags = ["SoulPerSecondHasCost", "RagePerSecondHasCost", "WardPercentPerSecondHasCost"]
+
 # Behaviour reference: CalcOffence.lua calcs.offence § average damage and DPS, burst damage
 # (lines 4800-4817) @ 868135ae
 [[family]]

@@ -38,6 +38,8 @@ pub enum OutFamily {
     OffenceHandBuffs,
     /// The `OffenceDamageEffects` family of `outputs.toml`.
     OffenceDamageEffects,
+    /// The `OffencePerSecondCosts` family of `outputs.toml`.
+    OffencePerSecondCosts,
     /// The `OffenceDps` family of `outputs.toml`.
     OffenceDps,
     /// The `SkillDps` family of `outputs.toml`.
@@ -46,7 +48,7 @@ pub enum OutFamily {
 
 impl OutFamily {
     /// Every family, in declaration order.
-    pub const ALL: [Self; 17] = [
+    pub const ALL: [Self; 18] = [
         Self::Charms,
         Self::Attributes,
         Self::Pools,
@@ -62,6 +64,7 @@ impl OutFamily {
         Self::OffenceHitDamage,
         Self::OffenceHandBuffs,
         Self::OffenceDamageEffects,
+        Self::OffencePerSecondCosts,
         Self::OffenceDps,
         Self::SkillDps,
     ];
@@ -85,6 +88,7 @@ impl OutFamily {
             Self::OffenceHitDamage => "OffenceHitDamage",
             Self::OffenceHandBuffs => "OffenceHandBuffs",
             Self::OffenceDamageEffects => "OffenceDamageEffects",
+            Self::OffencePerSecondCosts => "OffencePerSecondCosts",
             Self::OffenceDps => "OffenceDps",
             Self::SkillDps => "SkillDps",
         }
@@ -1060,6 +1064,18 @@ pub enum OutStat {
     CullPercent,
     /// PoB's `CullMultiplier`, in family `OffenceDamageEffects`.
     CullMultiplier,
+    /// PoB's `SoulPerSecondCost`, in family `OffencePerSecondCosts`.
+    SoulPerSecondCost,
+    /// PoB's `RagePerSecondCost`, in family `OffencePerSecondCosts`.
+    RagePerSecondCost,
+    /// PoB's `WardPercentPerSecondCost`, in family `OffencePerSecondCosts`.
+    WardPercentPerSecondCost,
+    /// PoB's `SoulPerSecondHasCost`, in family `OffencePerSecondCosts`.
+    SoulPerSecondHasCost,
+    /// PoB's `RagePerSecondHasCost`, in family `OffencePerSecondCosts`.
+    RagePerSecondHasCost,
+    /// PoB's `WardPercentPerSecondHasCost`, in family `OffencePerSecondCosts`.
+    WardPercentPerSecondHasCost,
     /// PoB's `AverageBurstDamage`, in family `OffenceDps`.
     AverageBurstDamage,
     /// PoB's `ShowBurst`, in family `OffenceDps`.
@@ -1068,7 +1084,7 @@ pub enum OutStat {
 
 impl OutStat {
     /// Every stat, in declaration order.
-    pub const ALL: [Self; 485] = [
+    pub const ALL: [Self; 491] = [
         Self::EmptyCharms,
         Self::Str,
         Self::Dex,
@@ -1552,6 +1568,12 @@ impl OutStat {
         Self::TriggerOverlaps,
         Self::CullPercent,
         Self::CullMultiplier,
+        Self::SoulPerSecondCost,
+        Self::RagePerSecondCost,
+        Self::WardPercentPerSecondCost,
+        Self::SoulPerSecondHasCost,
+        Self::RagePerSecondHasCost,
+        Self::WardPercentPerSecondHasCost,
         Self::AverageBurstDamage,
         Self::ShowBurst,
     ];
@@ -2043,6 +2065,12 @@ impl OutStat {
             Self::TriggerOverlaps => "TriggerOverlaps",
             Self::CullPercent => "CullPercent",
             Self::CullMultiplier => "CullMultiplier",
+            Self::SoulPerSecondCost => "SoulPerSecondCost",
+            Self::RagePerSecondCost => "RagePerSecondCost",
+            Self::WardPercentPerSecondCost => "WardPercentPerSecondCost",
+            Self::SoulPerSecondHasCost => "SoulPerSecondHasCost",
+            Self::RagePerSecondHasCost => "RagePerSecondHasCost",
+            Self::WardPercentPerSecondHasCost => "WardPercentPerSecondHasCost",
             Self::AverageBurstDamage => "AverageBurstDamage",
             Self::ShowBurst => "ShowBurst",
         }
@@ -2535,6 +2563,12 @@ impl OutStat {
             Self::TriggerOverlaps => OutFamily::OffenceDamageEffects,
             Self::CullPercent => OutFamily::OffenceDamageEffects,
             Self::CullMultiplier => OutFamily::OffenceDamageEffects,
+            Self::SoulPerSecondCost => OutFamily::OffencePerSecondCosts,
+            Self::RagePerSecondCost => OutFamily::OffencePerSecondCosts,
+            Self::WardPercentPerSecondCost => OutFamily::OffencePerSecondCosts,
+            Self::SoulPerSecondHasCost => OutFamily::OffencePerSecondCosts,
+            Self::RagePerSecondHasCost => OutFamily::OffencePerSecondCosts,
+            Self::WardPercentPerSecondHasCost => OutFamily::OffencePerSecondCosts,
             Self::AverageBurstDamage => OutFamily::OffenceDps,
             Self::ShowBurst => OutFamily::OffenceDps,
         }
@@ -3027,6 +3061,12 @@ impl OutStat {
             Self::TriggerOverlaps => ValueKind::Number,
             Self::CullPercent => ValueKind::Number,
             Self::CullMultiplier => ValueKind::Number,
+            Self::SoulPerSecondCost => ValueKind::Number,
+            Self::RagePerSecondCost => ValueKind::Number,
+            Self::WardPercentPerSecondCost => ValueKind::Number,
+            Self::SoulPerSecondHasCost => ValueKind::Bool,
+            Self::RagePerSecondHasCost => ValueKind::Bool,
+            Self::WardPercentPerSecondHasCost => ValueKind::Bool,
             Self::AverageBurstDamage => ValueKind::Number,
             Self::ShowBurst => ValueKind::Bool,
         }
@@ -3043,7 +3083,7 @@ impl OutStat {
 }
 
 /// Every `OutStat` by its PoB output key, in byte order.
-const OUT_STAT_BY_NAME: [(&str, OutStat); 485] = [
+const OUT_STAT_BY_NAME: [(&str, OutStat); 491] = [
     ("Accuracy", OutStat::Accuracy),
     ("AccuracyHitChance", OutStat::AccuracyHitChance),
     ("AccuracyHitChanceUncapped", OutStat::AccuracyHitChanceUncapped),
@@ -3441,6 +3481,8 @@ const OUT_STAT_BY_NAME: [(&str, OutStat); 485] = [
     ("QuantityMultiplier", OutStat::QuantityMultiplier),
     ("RageCost", OutStat::RageCost),
     ("RageHasCost", OutStat::RageHasCost),
+    ("RagePerSecondCost", OutStat::RagePerSecondCost),
+    ("RagePerSecondHasCost", OutStat::RagePerSecondHasCost),
     ("RallyingHitEffect", OutStat::RallyingHitEffect),
     ("RawArmourDefense", OutStat::RawArmourDefense),
     ("ReloadRate", OutStat::ReloadRate),
@@ -3463,6 +3505,8 @@ const OUT_STAT_BY_NAME: [(&str, OutStat); 485] = [
     ("SoulCost", OutStat::SoulCost),
     ("SoulGainPreventionDuration", OutStat::SoulGainPreventionDuration),
     ("SoulHasCost", OutStat::SoulHasCost),
+    ("SoulPerSecondCost", OutStat::SoulPerSecondCost),
+    ("SoulPerSecondHasCost", OutStat::SoulPerSecondHasCost),
     ("Speed", OutStat::Speed),
     ("SpellEvasion", OutStat::SpellEvasion),
     ("SpellProjectileEvasion", OutStat::SpellProjectileEvasion),
@@ -3523,6 +3567,8 @@ const OUT_STAT_BY_NAME: [(&str, OutStat); 485] = [
     ("WardPerSecondHasCost", OutStat::WardPerSecondHasCost),
     ("WardPercentCost", OutStat::WardPercentCost),
     ("WardPercentHasCost", OutStat::WardPercentHasCost),
+    ("WardPercentPerSecondCost", OutStat::WardPercentPerSecondCost),
+    ("WardPercentPerSecondHasCost", OutStat::WardPercentPerSecondHasCost),
     ("WeaponRange", OutStat::WeaponRange),
     ("WeaponRangeMetre", OutStat::WeaponRangeMetre),
     ("allMult", OutStat::AllMult),
@@ -3532,7 +3578,7 @@ const OUT_STAT_BY_NAME: [(&str, OutStat); 485] = [
 ];
 
 /// PoB's output key of every `OutStat`, in declaration order.
-pub(crate) static OUT_STAT_NAMES: [&str; 485] = [
+pub(crate) static OUT_STAT_NAMES: [&str; 491] = [
     "EmptyCharms",
     "Str",
     "Dex",
@@ -4016,6 +4062,12 @@ pub(crate) static OUT_STAT_NAMES: [&str; 485] = [
     "TriggerOverlaps",
     "CullPercent",
     "CullMultiplier",
+    "SoulPerSecondCost",
+    "RagePerSecondCost",
+    "WardPercentPerSecondCost",
+    "SoulPerSecondHasCost",
+    "RagePerSecondHasCost",
+    "WardPercentPerSecondHasCost",
     "AverageBurstDamage",
     "ShowBurst",
 ];
