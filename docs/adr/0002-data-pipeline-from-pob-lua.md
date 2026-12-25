@@ -113,6 +113,10 @@ including its derived fields.
 
 - **Parse PoB's `.lua` data files in Rust without running Lua.** It misses load-time derived data and
   evaluated constructors, and it is brittle.
+  - This applies to game data. The asset package reads PoB's generated image tables (`tree.lua`
+    `spriteCoords` and `assets`, `SkillAssets.lua` `ddsCoords`) with a literal-only reader that fails
+    on any construct other than tables, strings, numbers and booleans. Those files have no derived
+    data, and they feed images, never `data/` (ADR-0004, amendment of 2026-12-25).
 - **Extract from the PoE2 client now (RePoE/pobr approach).** It is a second source of truth and would
   diverge from the oracle.
 - **Do not commit data; generate it in every CI run.** Every Rust test would then need Docker and the

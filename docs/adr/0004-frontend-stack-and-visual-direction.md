@@ -115,13 +115,14 @@ PoE2 mood, modern execution:
      - GGG's UI frames are not used as our brand chrome.
   3. **Assets stay outside the MIT code.**
      - Game images are never committed to the source tree.
-     - `tc-datagen assets` builds them from the pinned PoB checkout (`TreeData/0_5`: 29 `.dds.zst`
-       atlases (66 MB) plus 90 PNG (19 MB); `Data/Skills` gem icons: 26 MB `.dds.zst`; `src/Assets`:
-       98 PNG UI images). The steps are:
-       1. zstd → DDS;
-       2. BC1/BC7 → RGBA;
-       3. WebP atlases at two scales, plus `assets-manifest.json` with sprite rects taken from
-          `tree.json` `ddsCoords`.
+     - `cargo xtask assets` builds them from the pinned PoB checkout (amended 2026-12-25, see
+       [Amendment: asset package source](#amendment-asset-package-source)): the passive tree's WebP
+       atlases with the sprite rectangles of `tree.lua` `spriteCoords`, and its connector PNGs,
+       at the **data pin's** tree version (`1_0` at `868135ae`); the `Data/Skills` gem icon arrays
+       (BC1 and RGBA8 `.dds.zst`); and the 96 `src/Assets` PNG UI images. The steps are:
+       1. zstd → DDS, then BC1/BC7/RGBA8 → RGBA, for the gem icons;
+       2. WebP at two scales (tree and gems) or lossless at one (UI images), plus
+          `assets-manifest.json` with every sprite's rectangle.
      - The output is a separate, content-addressed package, `theory-craft-assets-pob-<sha8>.tar.zst`,
        with its own `NOTICE-ASSETS.md`. It is published as a GitHub Release asset.
      - `apps/web/assets.lock.json` pins the package by sha256. `pnpm assets:fetch` downloads and
@@ -176,6 +177,28 @@ PoE2 mood, modern execution:
 PoB's breakdown strings are not reused. The calcs panel renders our own structured breakdowns from
 ModDB `tabulate` results (base, increased, more, override, with sources). That data is typed and can
 be tested.
+
+## Amendment: asset package source
+
+2026-12-25, with PLAN M4-01.
+
+- The package is built from the **data pin** (`harness/pob.lock.toml`), not from the class art lock:
+  the renderer draws the engine's tree, so its art must come from the same tree version. At
+  `868135ae` that is `1_0`, which PoB publishes as WebP atlases plus `tree.lua` `spriteCoords`
+  instead of `tree.json` and DDS texture arrays. The `0_5` sources named before are not used.
+- The command is `cargo xtask assets`, like `cargo xtask class-art`; the decoding and packing live
+  in `tc-datagen` (`tc_datagen::assets`).
+- The sprite tables come from `tree.lua` and `SkillAssets.lua`, which are generated, literal-only Lua.
+  They are read as data by a reader that accepts only `return` and nested tables of strings, numbers
+  and booleans, and fails on anything else. This does not reopen ADR-0002's rejected alternative:
+  that rejection is about game data with load-time derived values and evaluated constructors, which
+  these image tables do not have.
+- Every step after reading uses integer arithmetic, so the archive's sha256 is the same on every
+  platform. `apps/web/assets.lock.json` pins it, and the `assets` workflow rebuilds and checks it
+  before it publishes the release `assets-pob-<sha8>`.
+- Class art keeps its own lock and pipeline ([class-art.md](../design/ui/class-art.md)) until a
+  later change moves it into the package.
+- Details: [asset-package.md](../design/ui/asset-package.md).
 
 ## Consequences
 

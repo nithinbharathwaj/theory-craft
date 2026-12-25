@@ -20,6 +20,12 @@ Thanks for helping. Start with [docs/PLAN.md](docs/PLAN.md) to find a task, and 
    If an old checkout has an untracked `apps/web/public/mock/`, delete it: it is no longer
    gitignored and Vite would copy it into `dist`.
    The art is never committed (Art © Grinding Gear Games, not affiliated). Without it the app runs in [fallback mode](docs/design/ui/class-art.md#how-the-app-loads-it).
+   To see the tree, gem and UI art, run `pnpm --dir apps/web assets:fetch` once in the same way. It
+   downloads the asset package pinned by `apps/web/assets.lock.json`, checks its sha256 and unpacks it
+   into the gitignored `apps/web/public/assets/` ([asset-package.md](docs/design/ui/asset-package.md)).
+   When you change the package's code or bump the data pin, rebuild it with
+   `cargo xtask pob fetch && cargo xtask assets` and put the printed sha256 in the lock; the `assets`
+   workflow checks that CI builds the same bytes.
 5. Install Docker only if you work on the harness or live crosscheck. Everything else runs without it.
 
 ## Claim a task
