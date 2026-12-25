@@ -62,18 +62,24 @@ enum Kind {
     Flag,
     Condition,
     Multiplier,
+    DynamicFlag,
+    DynamicCondition,
+    DynamicMultiplier,
     OutputWriter,
     ParserSection,
 }
 
 impl Kind {
-    const ALL: [Self; 8] = [
+    const ALL: [Self; 11] = [
         Self::ConfigOption,
         Self::SkillType,
         Self::ModName,
         Self::Flag,
         Self::Condition,
         Self::Multiplier,
+        Self::DynamicFlag,
+        Self::DynamicCondition,
+        Self::DynamicMultiplier,
         Self::OutputWriter,
         Self::ParserSection,
     ];
@@ -86,6 +92,9 @@ impl Kind {
             Self::Flag => "flag",
             Self::Condition => "condition",
             Self::Multiplier => "multiplier",
+            Self::DynamicFlag => "dynamic_flag",
+            Self::DynamicCondition => "dynamic_condition",
+            Self::DynamicMultiplier => "dynamic_multiplier",
             Self::OutputWriter => "output_writer",
             Self::ParserSection => "parser_section",
         }
@@ -120,6 +129,9 @@ impl Manifest {
             Kind::Flag => &self.flag,
             Kind::Condition => &self.condition,
             Kind::Multiplier => &self.multiplier,
+            Kind::DynamicFlag => &self.dynamic_flag,
+            Kind::DynamicCondition => &self.dynamic_condition,
+            Kind::DynamicMultiplier => &self.dynamic_multiplier,
             Kind::OutputWriter => &self.output_writer,
             Kind::ParserSection => &self.parser_section,
         }

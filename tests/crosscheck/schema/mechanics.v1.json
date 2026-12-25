@@ -44,13 +44,13 @@
         "required": ["entries", "status"],
         "properties": {
           "entries": {
-            "description": "Entry ids, `<kind>:<name>`; each `*` matches any run of characters.",
+            "description": "Entry ids, `<kind>:<name>`; each `*` matches any run of characters, including the `*` of a dynamic entry's template.",
             "type": "array",
             "minItems": 1,
             "uniqueItems": true,
             "items": {
               "type": "string",
-              "pattern": "^(\\*|(config_option|skill_type|mod_name|flag|condition|multiplier|output_writer|parser_section):.+)$"
+              "pattern": "^(\\*|(config_option|skill_type|mod_name|flag|condition|multiplier|dynamic_flag|dynamic_condition|dynamic_multiplier|output_writer|parser_section):.+)$"
             }
           },
           "status": { "enum": ["supported", "deferred", "non_mechanic"] },

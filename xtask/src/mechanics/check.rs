@@ -339,10 +339,24 @@ mod tests {
         }
     }
 
+    /// The number of unmapped entries, which may only go down until M5 makes it 0.
+    const UNMAPPED_CEILING: usize = 2882;
+
     #[test]
-    fn committed_mapping_has_no_problems() {
+    fn committed_mapping_has_no_problems_and_unmapped_entries_only_go_down() {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
         let findings = check(&root).unwrap();
         assert!(findings.problems.is_empty(), "{:?}", findings.problems);
+        let unmapped = findings.unmapped.len();
+        assert!(
+            unmapped <= UNMAPPED_CEILING,
+            "{unmapped} unmapped entries, above the ceiling of {UNMAPPED_CEILING}; map the new \
+             entries (`cargo xtask mechanics check` lists them)"
+        );
+        assert!(
+            unmapped >= UNMAPPED_CEILING,
+            "{unmapped} unmapped entries, below the ceiling of {UNMAPPED_CEILING}; lower \
+             UNMAPPED_CEILING to {unmapped}"
+        );
     }
 }
