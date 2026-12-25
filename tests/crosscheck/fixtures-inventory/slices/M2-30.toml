@@ -1,12 +1,10 @@
 # Setup stage, gear (PLAN M2-30): the setup modDB after initEnv (mods.json) of every gear
 # fixture (M2-32), which holds the equipped items' mods with their slots.
-# Oracle mode joins with the task that makes the slice pass: the engine does not read items yet,
-# so every gear record would fail, and the L4 oracle run requires every committed record to pass.
-# Parser mode is not scored at L4 before M3-16, so the slice scores nothing until then.
+# Parser mode is not scored at L4 before M3-16.
 # The keys are explicit; xtask/tests/fixture_slices.rs checks them against each listed golden.
 schema = "slice.v1"
 name = "M2-30"
-mode = ["parser"]
+mode = ["oracle", "parser"]
 fixtures = [
   "gear-armour-body-warrior-l50", "gear-armour-local-warrior-l50", "gear-es-helmet-sorceress-l50",
   "gear-es-local-sorceress-l50", "gear-evasion-boots-ranger-l50", "gear-evasion-local-ranger-l50",

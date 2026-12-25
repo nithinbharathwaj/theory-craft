@@ -346,6 +346,11 @@ impl<'a> StageCtx<'a> {
             .map_err(|source| self.source_error(source))
     }
 
+    /// The request's budget, for a library call that meters its own work and memory.
+    pub(crate) fn budget(&mut self) -> &mut RequestBudget {
+        self.budget
+    }
+
     /// The error that ends the request when a mod source fails in this stage.
     pub(crate) fn source_error(&self, source: tc_core::Error) -> CalcError {
         match source {
