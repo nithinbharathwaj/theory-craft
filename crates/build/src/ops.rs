@@ -1,0 +1,728 @@
+//! Build operations: the edits of an L6 variant (docs/design/crosscheck.md §12.1), applied to a
+//! [`Build`] as PoB2 applies them to its open build.
+//!
+//! An op that PoB2 would carry out in more than one step, or with side effects on other parts of
+//! the build, is refused with [`OpFault`], never approximated: `alloc` takes only a node next to
+//! the allocation, so no path is chosen, and `dealloc` only a node no other allocated node
+//! depends on.
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use tc_core::RequestBudget;
+use tc_core::budget::{Counter, reserve_btree_entry};
+use tc_data::{GameData, NodeKind, NodeOptions};
+
+use crate::model::{is_lua_space, lua_number, owned, reserve_items};
+use crate::{Attribute, Build, BuildError, ConfigValue, Element, Level, Node, NodeId, WeaponSet};
+
+/// The stage [`Build::apply`] names when an op exhausts the request budget.
+const STAGE: &str = "build.ops";
+
+/// One edit of a build.
+#[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
+pub enum Op {
+    /// Allocates a passive node next to the allocated tree.
+    Alloc(NodeId),
+    /// Deallocates a passive node that no other allocated node depends on.
+    Dealloc(NodeId),
+    /// Appends a modifier line to the last custom modifier block.
+    AddMod(String),
+    /// Sets a config input.
+    SetConfig {
+        /// The config option.
+        key: String,
+        /// Its value.
+        value: ConfigValue,
+    },
+    /// Sets the character level.
+    SetLevel(Level),
+    /// Empties an item slot of the active item set.
+    RemoveItem(String),
+}
+
+/// Why an op cannot be applied to a build.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
+#[non_exhaustive]
+pub enum OpFault {
+    /// The passive tree has no such node.
+    #[error("the passive tree has no such node")]
+    UnknownNode,
+    /// The node is not one ops allocate or deallocate: a start, ascendancy, variant, jewel
+    /// socket, unlockable or free node.
+    #[error("the node cannot be allocated or deallocated by an op")]
+    NotAllocatable,
+    /// The node is already allocated.
+    #[error("the node is already allocated")]
+    AlreadyAllocated,
+    /// No allocated node outside weapon sets is linked to the node.
+    #[error("the node is not next to the allocated tree")]
+    NotAdjacent,
+    /// The node is not allocated.
+    #[error("the node is not allocated")]
+    NotAllocated,
+    /// Deallocating the node would deallocate other nodes too.
+    #[error("other allocated nodes depend on the node")]
+    HasDependents,
+    /// The modifier line is blank or spans more than one line.
+    #[error("the modifier line is blank or spans more than one line")]
+    InvalidModLine,
+    /// The config key is empty or names the custom modifiers.
+    #[error("the config key is not a config input")]
+    InvalidConfigKey,
+    /// The build has no item set.
+    #[error("the build has no item set")]
+    NoItemSet,
+    /// The active item set has no slot of that name.
+    #[error("the active item set has no such slot")]
+    UnknownSlot,
+    /// The slot holds no item.
+    #[error("the slot holds no item")]
+    EmptySlot,
+}
+
+/// What ops need to know about the passive tree: each node's links and how ops may treat it.
+#[derive(Clone, Debug, Default)]
+pub struct Tree {
+    nodes: BTreeMap<NodeId, TreeNode>,
+}
+
+#[derive(Clone, Debug)]
+struct TreeNode {
+    role: Role,
+    linked: Box<[NodeId]>,
+    ascendancy: bool,
+    attribute: bool,
+    free: bool,
+    unlock_constraint: Box<[NodeId]>,
+}
+
+/// How ops may treat a node.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Role {
+    /// A class or ascendancy start, where every path to the tree ends.
+    Start,
+    /// A plain main-tree node ops may allocate and deallocate.
+    Allocatable,
+    /// Any other node.
+    Fixed,
+}
+
+impl Tree {
+    /// The tree of `data`.
+    #[must_use]
+    pub fn new(data: &GameData) -> Self {
+        let nodes = data
+            .nodes()
+            .iter()
+            .map(|node| {
+                let plain = matches!(
+                    node.kind,
+                    NodeKind::Normal | NodeKind::Notable | NodeKind::Keystone
+                ) && node.ascendancy.is_none()
+                    && node.variant_requirement.is_none()
+                    && node.unlock_constraint.is_empty()
+                    && !node.free_allocate
+                    && !matches!(node.options, NodeOptions::Variants(_));
+                let role = if matches!(node.kind, NodeKind::ClassStart | NodeKind::AscendancyStart)
+                {
+                    Role::Start
+                } else if plain {
+                    Role::Allocatable
+                } else {
+                    Role::Fixed
+                };
+                let id = |id: &tc_data::NodeId| NodeId(id.get());
+                let tree_node = TreeNode {
+                    role,
+                    linked: node.linked.iter().map(id).collect(),
+                    ascendancy: node.ascendancy.is_some(),
+                    attribute: node.is_attribute,
+                    free: node.free_allocate,
+                    unlock_constraint: node.unlock_constraint.iter().map(id).collect(),
+                };
+                (NodeId(node.id.get()), tree_node)
+            })
+            .collect();
+        Self { nodes }
+    }
+
+    fn node(&self, id: NodeId) -> Result<&TreeNode, OpFault> {
+        self.nodes.get(&id).ok_or(OpFault::UnknownNode)
+    }
+
+    fn allocatable(&self, id: NodeId) -> Result<&TreeNode, OpFault> {
+        let node = self.node(id)?;
+        if node.role == Role::Allocatable {
+            Ok(node)
+        } else {
+            Err(OpFault::NotAllocatable)
+        }
+    }
+}
+
+impl Build {
+    /// Applies `op` as PoB2 applies it to its open build, charging `budget` as stage
+    /// `build.ops`. A refused op leaves the build unchanged.
+    ///
+    /// # Errors
+    ///
+    /// [`BuildError::InvalidOp`] when the op cannot be applied to this build, or
+    /// [`BuildError::BudgetExceeded`].
+    pub fn apply(
+        &mut self,
+        op: &Op,
+        tree: &Tree,
+        budget: &mut RequestBudget,
+    ) -> Result<(), BuildError> {
+        let outer = budget.enter_stage(STAGE);
+        let applied = self.apply_op(op, tree, budget);
+        budget.enter_stage(outer);
+        applied
+    }
+
+    fn apply_op(
+        &mut self,
+        op: &Op,
+        tree: &Tree,
+        budget: &mut RequestBudget,
+    ) -> Result<(), BuildError> {
+        match op {
+            Op::Alloc(node) => self.alloc(*node, tree, budget),
+            Op::Dealloc(node) => self.dealloc(*node, tree, budget),
+            Op::AddMod(line) => self.add_mod(line, budget),
+            Op::SetConfig { key, value } => self.set_config(key, value, budget),
+            Op::SetLevel(level) => {
+                self.level = *level;
+                Ok(())
+            }
+            Op::RemoveItem(slot) => remove_item(self.items.as_mut(), slot),
+        }
+    }
+
+    // Behaviour reference: src/Classes/PassiveSpec.lua AllocNode, BuildNodePathsToRootNodes
+    // (lines 1096-1148, 1526-1598) @ 868135ae
+    fn alloc(
+        &mut self,
+        id: NodeId,
+        tree: &Tree,
+        budget: &mut RequestBudget,
+    ) -> Result<(), BuildError> {
+        let node = tree.allocatable(id)?;
+        let spec = &self.passive_spec;
+        if spec.nodes.contains(&id) {
+            return Err(OpFault::AlreadyAllocated.into());
+        }
+        budget.charge_iter(Counter::Iterations, spec.nodes.len())?;
+        let allocated: BTreeSet<NodeId> = spec.nodes.iter().copied().collect();
+        // A path from a weapon-set node would move that branch out of its set.
+        let adjacent = node.linked.iter().any(|link| {
+            allocated.contains(link)
+                && !spec.weapon_sets.contains_key(link)
+                && tree.node(*link).is_ok_and(|root| {
+                    root.unlock_constraint
+                        .iter()
+                        .all(|required| allocated.contains(required))
+                })
+        });
+        if !adjacent {
+            return Err(OpFault::NotAdjacent.into());
+        }
+        if node.attribute {
+            reserve_btree_entry::<NodeId, Attribute>(budget)?;
+        }
+        reserve_items(&mut self.passive_spec.nodes, 1, budget)?;
+        let spec = &mut self.passive_spec;
+        spec.nodes.push(id);
+        spec.weapon_sets.remove(&id);
+        if node.attribute {
+            spec.attribute_overrides.insert(id, Attribute::Strength);
+        }
+        Ok(())
+    }
+
+    // Behaviour reference: src/Classes/PassiveSpec.lua DeallocNode, BuildAllDependsAndPaths,
+    // FindStartFromNode (lines 1165-1178, 1213-1244, 1957-2055) @ 868135ae
+    fn dealloc(
+        &mut self,
+        id: NodeId,
+        tree: &Tree,
+        budget: &mut RequestBudget,
+    ) -> Result<(), BuildError> {
+        let node = tree.allocatable(id)?;
+        let spec = &self.passive_spec;
+        if !spec.nodes.contains(&id) {
+            return Err(OpFault::NotAllocated.into());
+        }
+        budget.charge_iter(Counter::Iterations, spec.nodes.len())?;
+        // The modes, the remaining modes and the two connected sets.
+        for _ in 0..spec.nodes.len().saturating_mul(4) {
+            reserve_btree_entry::<NodeId, u8>(budget)?;
+        }
+        let modes: BTreeMap<NodeId, u8> = spec
+            .nodes
+            .iter()
+            .map(|&node| (node, mode(spec.weapon_sets.get(&node))))
+            .collect();
+        let unlocks_another = modes.keys().any(|&other| {
+            tree.node(other)
+                .is_ok_and(|other| other.unlock_constraint.contains(&id))
+        });
+        let mut remaining = modes.clone();
+        remaining.remove(&id);
+        let before = connected(tree, &modes, budget)?;
+        let after = connected(tree, &remaining, budget)?;
+        if unlocks_another || before.iter().any(|n| *n != id && !after.contains(n)) {
+            return Err(OpFault::HasDependents.into());
+        }
+        let spec = &mut self.passive_spec;
+        spec.nodes.retain(|&node| node != id);
+        spec.weapon_sets.remove(&id);
+        if node.attribute {
+            spec.attribute_overrides.remove(&id);
+        }
+        Ok(())
+    }
+
+    // Behaviour reference: src/Classes/ConfigTab.lua BuildModList § custom modifier groups
+    // @ 868135ae
+    fn add_mod(&mut self, line: &str, budget: &mut RequestBudget) -> Result<(), BuildError> {
+        if line.contains(['\n', '\r']) || line.trim_matches(is_lua_space).is_empty() {
+            return Err(OpFault::InvalidModLine.into());
+        }
+        if self.config.custom_mods.is_empty() {
+            self.config
+                .custom_mods
+                .push(crate::CustomModBlock::default());
+        }
+        let Some(block) = self.config.custom_mods.last_mut() else {
+            return Err(OpFault::InvalidModLine.into());
+        };
+        budget.reserve_bytes(
+            block
+                .text
+                .len()
+                .saturating_add(line.len())
+                .saturating_add(1),
+        )?;
+        if !block.text.is_empty() && !block.text.ends_with('\n') {
+            block.text.push('\n');
+        }
+        block.text.push_str(line);
+        Ok(())
+    }
+
+    // Behaviour reference: src/Classes/ConfigTab.lua ConfigTab (input controls) @ 868135ae
+    fn set_config(
+        &mut self,
+        key: &str,
+        value: &ConfigValue,
+        budget: &mut RequestBudget,
+    ) -> Result<(), BuildError> {
+        if key.is_empty() || key == "customMods" {
+            return Err(OpFault::InvalidConfigKey.into());
+        }
+        let value = match value {
+            ConfigValue::Text(text) => ConfigValue::Text(owned(text, budget)?),
+            ConfigValue::Number(n) => ConfigValue::Number(*n),
+            ConfigValue::Boolean(b) => ConfigValue::Boolean(*b),
+        };
+        reserve_btree_entry::<String, ConfigValue>(budget)?;
+        self.config.inputs.insert(owned(key, budget)?, value);
+        Ok(())
+    }
+}
+
+impl From<OpFault> for BuildError {
+    fn from(fault: OpFault) -> Self {
+        Self::InvalidOp(fault)
+    }
+}
+
+/// PoB2's alloc mode of a node: 0 outside weapon sets, else the set's number.
+fn mode(set: Option<&WeaponSet>) -> u8 {
+    match set {
+        None => 0,
+        Some(WeaponSet::First) => 1,
+        Some(WeaponSet::Second) => 2,
+    }
+}
+
+/// The allocated nodes, of `modes`, that are connected as PoB2 finds them: the nodes free to
+/// allocate, and those with a path to a start through allocated nodes outside weapon sets or in
+/// the node's own set, never leaving an ascendancy for the main tree. Nodes the tree does not have
+/// are left out.
+fn connected(
+    tree: &Tree,
+    modes: &BTreeMap<NodeId, u8>,
+    budget: &mut RequestBudget,
+) -> Result<BTreeSet<NodeId>, BuildError> {
+    let mut out: BTreeSet<NodeId> = modes
+        .keys()
+        .filter(|id| tree.node(**id).is_ok_and(|node| node.free))
+        .copied()
+        .collect();
+    for set in 0..=2 {
+        let passable = |id: &NodeId| modes.get(id).is_some_and(|&m| m == 0 || m == set);
+        let mut reached: BTreeSet<NodeId> = modes
+            .keys()
+            .filter(|id| passable(id) && tree.node(**id).is_ok_and(|n| n.role == Role::Start))
+            .copied()
+            .collect();
+        let mut queue: Vec<NodeId> = reached.iter().copied().collect();
+        while let Some(from) = queue.pop() {
+            let Ok(from_node) = tree.node(from) else {
+                continue;
+            };
+            budget.charge_iter(Counter::Iterations, from_node.linked.len())?;
+            for &to in &from_node.linked {
+                // A path never leaves an ascendancy for the main tree.
+                let allowed = tree
+                    .node(to)
+                    .is_ok_and(|to| from_node.ascendancy || !to.ascendancy);
+                if passable(&to) && allowed && reached.insert(to) {
+                    queue.push(to);
+                }
+            }
+        }
+        out.extend(reached.into_iter().filter(|id| modes.get(id) == Some(&set)));
+    }
+    Ok(out)
+}
+
+/// Empties `slot` in the active item set: the `ItemSet` whose id is the `activeItemSet`, else the
+/// first.
+// Behaviour reference: src/Classes/ItemsTab.lua SetActiveItemSet, Save and
+// src/Classes/ItemSlotControl.lua SetSelItemId @ 868135ae
+fn remove_item(items: Option<&mut Element>, slot: &str) -> Result<(), BuildError> {
+    let items = items.ok_or(OpFault::NoItemSet)?;
+    let active = attr(items, "activeItemSet").unwrap_or("1").to_owned();
+    let sets = || {
+        items.children.iter().filter_map(|child| match child {
+            Node::Element(set) if set.name == "ItemSet" => Some(set),
+            _ => None,
+        })
+    };
+    let index = sets()
+        .position(|set| attr(set, "id") == Some(active.as_str()))
+        .or_else(|| sets().next().map(|_| 0))
+        .ok_or(OpFault::NoItemSet)?;
+    let set = items
+        .children
+        .iter_mut()
+        .filter_map(|child| match child {
+            Node::Element(set) if set.name == "ItemSet" => Some(set),
+            _ => None,
+        })
+        .nth(index)
+        .ok_or(OpFault::NoItemSet)?;
+    let slot = set
+        .children
+        .iter_mut()
+        .find_map(|child| match child {
+            Node::Element(e) if e.name == "Slot" && attr(e, "name") == Some(slot) => Some(e),
+            _ => None,
+        })
+        .ok_or(OpFault::UnknownSlot)?;
+    // PoB2 reads the id with `tonumber`; an id it reads as nil or 0 is no item.
+    let item_id = slot
+        .attributes
+        .iter_mut()
+        .find(|(key, value)| {
+            key == "itemId" && lua_number(Some(value.as_str())).is_some_and(|id| id != 0.0)
+        })
+        .ok_or(OpFault::EmptySlot)?;
+    "0".clone_into(&mut item_id.1);
+    Ok(())
+}
+
+fn attr<'a>(element: &'a Element, name: &str) -> Option<&'a str> {
+    element
+        .attributes
+        .iter()
+        .find(|(key, _)| key == name)
+        .map(|(_, value)| value.as_str())
+}
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::unwrap_used, clippy::panic)]
+
+    use tc_core::budget::{BudgetExceeded, BudgetLimits};
+
+    use super::*;
+    use crate::Limits;
+
+    /// The tree of the tests: start 1; 2 and 3 linked to it, 3 an attribute node; 4 past 2; 5 a
+    /// variant node by 1; 6 past 4, unlocked by 4; 7 linked to 2, 3 and 4, closing loops.
+    fn tree() -> Tree {
+        let mut tree = Tree::default();
+        for (id, role, linked, attribute) in [
+            (1, Role::Start, &[2, 3, 5][..], false),
+            (2, Role::Allocatable, &[1, 4, 7], false),
+            (3, Role::Allocatable, &[1, 7], true),
+            (4, Role::Allocatable, &[2, 6, 7], false),
+            (5, Role::Fixed, &[1], false),
+            (6, Role::Fixed, &[4], false),
+            (7, Role::Allocatable, &[2, 3, 4], false),
+        ] {
+            let node = TreeNode {
+                role,
+                linked: linked.iter().copied().map(NodeId).collect(),
+                ascendancy: false,
+                attribute,
+                free: false,
+                unlock_constraint: if id == 6 {
+                    Box::new([NodeId(4)])
+                } else {
+                    Box::default()
+                },
+            };
+            tree.nodes.insert(NodeId(id), node);
+        }
+        tree
+    }
+
+    fn build(nodes: &str, extra: &str, sections: &str) -> Build {
+        let xml = format!(
+            r#"<PathOfBuilding2><Build level="50"/><Tree><Spec treeVersion="0_5" classInternalId="1"
+            ascendancyInternalId="" nodes="{nodes}">{extra}</Spec></Tree>{sections}</PathOfBuilding2>"#
+        );
+        Build::from_xml(
+            xml.as_bytes(),
+            &Limits::default(),
+            &mut RequestBudget::default(),
+        )
+        .unwrap()
+    }
+
+    fn apply(build: &mut Build, op: &Op) -> Result<(), BuildError> {
+        build.apply(op, &tree(), &mut RequestBudget::default())
+    }
+
+    /// Applies `op`, which must be refused with `fault`, and checks the build is unchanged.
+    fn refused(mut build: Build, op: &Op, fault: OpFault) {
+        let before = build.clone();
+        let err = apply(&mut build, op).unwrap_err();
+        assert!(
+            matches!(err, BuildError::InvalidOp(f) if f == fault),
+            "{op:?}: {err:?}"
+        );
+        assert_eq!(build, before, "{op:?}");
+    }
+
+    fn nodes(build: &Build) -> Vec<u32> {
+        build.passive_spec.nodes.iter().map(|node| node.0).collect()
+    }
+
+    #[test]
+    fn alloc_appends_a_node_next_to_the_tree_and_gives_an_attribute_node_strength() {
+        let mut b = build("1,2", "", "");
+        apply(&mut b, &Op::Alloc(NodeId(4))).unwrap();
+        apply(&mut b, &Op::Alloc(NodeId(3))).unwrap();
+        assert_eq!(nodes(&b), [1, 2, 4, 3]);
+        let overrides = &b.passive_spec.attribute_overrides;
+        assert_eq!(
+            overrides.iter().collect::<Vec<_>>(),
+            [(&NodeId(3), &Attribute::Strength)]
+        );
+    }
+
+    #[test]
+    fn alloc_refuses_a_node_it_cannot_allocate_without_a_path_or_side_effects() {
+        let cases = [
+            (99, OpFault::UnknownNode),
+            (5, OpFault::NotAllocatable),
+            (1, OpFault::NotAllocatable),
+            (3, OpFault::AlreadyAllocated),
+            (4, OpFault::NotAdjacent),
+        ];
+        for (id, fault) in cases {
+            refused(build("1,3", "", ""), &Op::Alloc(NodeId(id)), fault);
+        }
+    }
+
+    #[test]
+    fn alloc_next_only_to_a_weapon_set_node_is_refused() {
+        let b = build("1,2", r#"<WeaponSet1 nodes="2"/>"#, "");
+        refused(b, &Op::Alloc(NodeId(4)), OpFault::NotAdjacent);
+    }
+
+    #[test]
+    fn alloc_drops_a_stale_weapon_set_of_the_node() {
+        let mut b = build("1,2", r#"<WeaponSet2 nodes="4"/>"#, "");
+        apply(&mut b, &Op::Alloc(NodeId(4))).unwrap();
+        assert!(b.passive_spec.weapon_sets.is_empty());
+    }
+
+    #[test]
+    fn dealloc_removes_a_node_nothing_else_needs_and_its_overrides() {
+        let mut b = build(
+            "1,2,3,4,7",
+            r#"<Overrides><AttributeOverride strNodes="" dexNodes="3" intNodes=""/></Overrides>
+            <WeaponSet1 nodes="7"/>"#,
+            "",
+        );
+        apply(&mut b, &Op::Dealloc(NodeId(3))).unwrap();
+        // 7 stays connected through 2 without 4, and 4 through 2 without 7.
+        apply(&mut b, &Op::Dealloc(NodeId(4))).unwrap();
+        assert_eq!(nodes(&b), [1, 2, 7]);
+        apply(&mut b, &Op::Dealloc(NodeId(7))).unwrap();
+        assert_eq!(nodes(&b), [1, 2]);
+        assert!(b.passive_spec.attribute_overrides.is_empty());
+        assert!(b.passive_spec.weapon_sets.is_empty());
+    }
+
+    #[test]
+    fn dealloc_refuses_a_node_others_depend_on() {
+        let cases = [
+            ("1,2,4", "", 2, OpFault::HasDependents),
+            ("1,2,4,6", "", 4, OpFault::HasDependents),
+            // Without 2, 4 could reach the start only through 7, which is in a weapon set.
+            (
+                "1,2,3,4,7",
+                r#"<WeaponSet1 nodes="7"/>"#,
+                2,
+                OpFault::HasDependents,
+            ),
+            ("1,2", "", 4, OpFault::NotAllocated),
+            ("1,2", "", 1, OpFault::NotAllocatable),
+            ("1,2", "", 99, OpFault::UnknownNode),
+        ];
+        for (list, extra, id, fault) in cases {
+            refused(build(list, extra, ""), &Op::Dealloc(NodeId(id)), fault);
+        }
+    }
+
+    #[test]
+    fn dealloc_keeps_nodes_with_another_path() {
+        let mut b = build("1,2,3,4,7", "", "");
+        apply(&mut b, &Op::Dealloc(NodeId(2))).unwrap();
+        assert_eq!(nodes(&b), [1, 3, 4, 7]);
+    }
+
+    #[test]
+    fn dealloc_ignores_nodes_that_were_not_connected_before() {
+        // 4 is in weapon set 2 and 2 in set 1, so 4 never had a path; removing 7 cuts nothing.
+        let mut b = build(
+            "1,2,4,7",
+            r#"<WeaponSet2 nodes="4"/><WeaponSet1 nodes="2,7"/>"#,
+            "",
+        );
+        apply(&mut b, &Op::Dealloc(NodeId(7))).unwrap();
+        assert_eq!(nodes(&b), [1, 2, 4]);
+    }
+
+    #[test]
+    fn add_mod_appends_a_line_to_the_last_block() {
+        let config = r#"<Config><ConfigSet id="1"><CustomModifierBlock enabled="true" title="A">x</CustomModifierBlock>
+            <CustomModifierBlock enabled="false" title="B">+1 to Strength</CustomModifierBlock></ConfigSet></Config>"#;
+        let mut b = build("1", "", config);
+        apply(&mut b, &Op::AddMod("+20 to Dexterity".into())).unwrap();
+        let blocks = &b.config.custom_mods;
+        assert_eq!(blocks[0].text, "x");
+        assert_eq!(blocks[1].text, "+1 to Strength\n+20 to Dexterity");
+        let mut empty = build("1", "", "");
+        apply(&mut empty, &Op::AddMod("+20 to Dexterity".into())).unwrap();
+        assert_eq!(empty.config.custom_mods[0].text, "+20 to Dexterity");
+    }
+
+    #[test]
+    fn add_mod_refuses_a_blank_or_multi_line_line() {
+        for line in ["", " \t", "a\nb", "a\r"] {
+            refused(
+                build("1", "", ""),
+                &Op::AddMod(line.into()),
+                OpFault::InvalidModLine,
+            );
+        }
+    }
+
+    #[test]
+    fn set_config_and_set_level_replace_the_value() {
+        let mut b = build("1", "", "");
+        let value = ConfigValue::Text("Pinnacle".into());
+        let op = Op::SetConfig {
+            key: "enemyIsBoss".into(),
+            value: value.clone(),
+        };
+        apply(&mut b, &op).unwrap();
+        apply(&mut b, &Op::SetLevel(Level::new(72).unwrap())).unwrap();
+        assert_eq!(b.config.inputs.get("enemyIsBoss"), Some(&value));
+        assert_eq!(b.level.get(), 72);
+        for key in ["", "customMods"] {
+            let op = Op::SetConfig {
+                key: key.into(),
+                value: ConfigValue::Boolean(true),
+            };
+            refused(build("1", "", ""), &op, OpFault::InvalidConfigKey);
+        }
+    }
+
+    const ITEMS: &str = r#"<Items activeItemSet="2"><Item id="1">x</Item>
+        <ItemSet id="1"><Slot name="Helmet" itemId="1"/></ItemSet>
+        <ItemSet id="2"><Slot name="Helmet" itemId="1"/><Slot name="Gloves" itemId="0"/>
+        <Slot name="Boots"/></ItemSet></Items>"#;
+
+    fn slot_ids(build: &Build) -> Vec<&str> {
+        let mut ids = Vec::new();
+        for set in &build.items.as_ref().unwrap().children {
+            let Node::Element(set) = set else { continue };
+            for slot in &set.children {
+                if let Node::Element(slot) = slot
+                    && let Some(id) = attr(slot, "itemId")
+                {
+                    ids.push(id);
+                }
+            }
+        }
+        ids
+    }
+
+    #[test]
+    fn remove_item_empties_the_slot_in_the_active_item_set() {
+        let mut b = build("1", "", ITEMS);
+        apply(&mut b, &Op::RemoveItem("Helmet".into())).unwrap();
+        assert_eq!(slot_ids(&b), ["1", "0", "0"]);
+    }
+
+    #[test]
+    fn remove_item_falls_back_to_the_first_item_set() {
+        let mut b = build(
+            "1",
+            "",
+            &ITEMS.replace(r#"activeItemSet="2""#, r#"activeItemSet="9""#),
+        );
+        apply(&mut b, &Op::RemoveItem("Helmet".into())).unwrap();
+        assert_eq!(slot_ids(&b), ["0", "1", "0"]);
+    }
+
+    #[test]
+    fn remove_item_refuses_a_missing_or_empty_slot() {
+        let cases = [
+            ("", "Helmet", OpFault::NoItemSet),
+            ("<Items/>", "Helmet", OpFault::NoItemSet),
+            (ITEMS, "Ring 1", OpFault::UnknownSlot),
+            (ITEMS, "Gloves", OpFault::EmptySlot),
+            (ITEMS, "Boots", OpFault::EmptySlot),
+        ];
+        for (items, slot, fault) in cases {
+            refused(build("1", "", items), &Op::RemoveItem(slot.into()), fault);
+        }
+    }
+
+    #[test]
+    fn apply_charges_the_budget_in_stage_build_ops() {
+        let mut b = build("1,2,4", "", "");
+        let limits = BudgetLimits::default().with(Counter::Iterations, 1);
+        let mut budget = RequestBudget::new(limits);
+        let err = b
+            .apply(&Op::Dealloc(NodeId(4)), &tree(), &mut budget)
+            .unwrap_err();
+        let BuildError::BudgetExceeded(BudgetExceeded { stage, .. }) = err else {
+            panic!("{err:?}");
+        };
+        assert_eq!(stage, "build.ops");
+        assert_eq!(budget.stage(), RequestBudget::default().stage());
+    }
+}

@@ -1,0 +1,113 @@
+//! Build ops on the committed L4 fixtures with the committed game data.
+
+// Tests may unwrap and panic (docs/standards/rust.md).
+#![allow(clippy::unwrap_used, clippy::panic)]
+#![cfg(not(target_arch = "wasm32"))]
+
+use std::collections::BTreeMap;
+use std::fs;
+use std::path::{Path, PathBuf};
+
+use tc_build::{Build, BuildError, Limits, NodeId, Op, OpFault, Tree};
+use tc_core::RequestBudget;
+use tc_data::{GameData, Manifest};
+
+fn repo() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
+}
+
+fn game_data() -> GameData {
+    let data = repo().join("data");
+    let dir = fs::read_dir(&data)
+        .unwrap()
+        .map(|entry| entry.unwrap().path())
+        .find(|path| {
+            path.file_name()
+                .unwrap()
+                .to_str()
+                .unwrap()
+                .starts_with("pob-")
+        })
+        .unwrap();
+    let manifest = fs::read(dir.join("manifest.json")).unwrap();
+    let files: BTreeMap<String, Vec<u8>> = Manifest::parse(&manifest)
+        .unwrap()
+        .files
+        .into_iter()
+        .map(|entry| {
+            let bytes = fs::read(dir.join(&entry.path)).unwrap();
+            (entry.path, bytes)
+        })
+        .collect();
+    GameData::load(&manifest, |path| files.get(path).map(Vec::as_slice)).unwrap()
+}
+
+fn fixtures() -> Vec<(String, Build)> {
+    let dir = repo().join("tests/crosscheck/golden/L4");
+    let mut out: Vec<(String, Build)> = fs::read_dir(dir)
+        .unwrap()
+        .map(|entry| {
+            let path = entry.unwrap().path();
+            let xml = fs::read(path.join("build.xml")).unwrap();
+            let build =
+                Build::from_xml(&xml, &Limits::default(), &mut RequestBudget::default()).unwrap();
+            (
+                path.file_name().unwrap().to_str().unwrap().to_owned(),
+                build,
+            )
+        })
+        .collect();
+    out.sort_by(|a, b| a.0.cmp(&b.0));
+    out
+}
+
+fn apply(build: &Build, op: &Op, tree: &Tree) -> Result<Build, BuildError> {
+    let mut build = build.clone();
+    build.apply(op, tree, &mut RequestBudget::default())?;
+    Ok(build)
+}
+
+#[test]
+fn alloc_then_dealloc_of_each_node_next_to_a_fixture_tree_restores_it() {
+    let data = game_data();
+    let tree = Tree::new(&data);
+    let mut round_trips = 0;
+    for (id, build) in fixtures() {
+        let allocated = &build.passive_spec.nodes;
+        let mut candidates: Vec<NodeId> = allocated
+            .iter()
+            .filter_map(|node| data.node(tc_data::NodeId::new(node.0)))
+            .flat_map(|node| node.linked.iter().map(|link| NodeId(link.get())))
+            .filter(|node| !allocated.contains(node))
+            .collect();
+        candidates.sort_unstable();
+        candidates.dedup();
+        for node in candidates {
+            let Ok(grown) = apply(&build, &Op::Alloc(node), &tree) else {
+                continue;
+            };
+            let restored = apply(&grown, &Op::Dealloc(node), &tree).unwrap();
+            assert_eq!(restored, build, "{id}: node {}", node.0);
+            round_trips += 1;
+        }
+    }
+    assert!(round_trips > 100, "{round_trips}");
+}
+
+#[test]
+fn dealloc_of_a_fixture_node_succeeds_or_finds_dependents() {
+    let data = game_data();
+    let tree = Tree::new(&data);
+    let (mut removed, mut kept) = (0, 0);
+    for (id, build) in fixtures() {
+        for &node in &build.passive_spec.nodes {
+            match apply(&build, &Op::Dealloc(node), &tree) {
+                Ok(_) => removed += 1,
+                Err(BuildError::InvalidOp(OpFault::HasDependents)) => kept += 1,
+                Err(BuildError::InvalidOp(OpFault::NotAllocatable)) => {}
+                Err(err) => panic!("{id}: node {}: {err:?}", node.0),
+            }
+        }
+    }
+    assert!(removed > 0 && kept > 0, "{removed} removed, {kept} kept");
+}

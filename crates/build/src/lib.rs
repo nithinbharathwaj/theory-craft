@@ -9,6 +9,7 @@
 mod code;
 mod limits;
 mod model;
+mod ops;
 mod xml;
 
 pub use code::{decode, encode};
@@ -18,6 +19,7 @@ pub use model::{
     InactiveSpecClass, LegacyId, Level, NodeId, PassiveSpec, RemovedKey, SavedGem, Skills,
     SocketGroup, TreeVersion, VariantOverride, WeaponSet,
 };
+pub use ops::{Op, OpFault, Tree};
 pub use xml::{Element, Node, parse};
 
 /// Why a build code or build XML was rejected.
@@ -126,8 +128,11 @@ pub enum BuildError {
         /// The feature.
         feature: &'static str,
     },
-    /// The request ran out of budget while reading the build: in stage `import.code`,
-    /// `import.xml` or `import.model`.
+    /// An op cannot be applied to the build.
+    #[error("build op cannot be applied")]
+    InvalidOp(#[source] OpFault),
+    /// The request ran out of budget while reading the build, in stage `import.code`,
+    /// `import.xml` or `import.model`, or while applying an op, in stage `build.ops`.
     #[error(transparent)]
     BudgetExceeded(#[from] tc_core::budget::BudgetExceeded),
 }
