@@ -3,10 +3,11 @@
 The four families from `docs/design/ui/typography.md`, self-hosted, each under the SIL Open Font
 License 1.1.
 
-The font files and their licences are not committed. `pnpm fonts:fetch` downloads them from the
-upstream repositories listed below, checks each against the sha256 in `apps/web/fonts.lock.json`,
-and writes them here byte for byte: each family's directory holds its font file and its licence as
-`OFL.txt`, so the licence ships with the font. Source Sans 3 and Source Code Pro carry the Reserved
+The font files and their licences are committed here byte for byte, so the build needs no network:
+each family's directory holds its font file and its licence as `OFL.txt`, so the licence ships with
+the font. `scripts/fontsLock.test.ts` checks every file against the sha256 in
+`apps/web/fonts.lock.json`. `pnpm fonts:fetch` is only for changing a pin: it downloads the upstream
+files listed below and checks them against the lock. Source Sans 3 and Source Code Pro carry the Reserved
 Font Name "Source", so they are Adobe's own WOFF2 files, never subset or converted.
 
 | Family | Version | Upstream file | Licence |
