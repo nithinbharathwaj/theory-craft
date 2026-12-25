@@ -16,6 +16,7 @@ use tc_core::ModSource;
 use tc_core::calc::pob_math::lua::{Scalar, tonumber, tostring};
 use tc_core::model::{ModKind, ModName, ModValue, Modifier, Tag, TagKind, VarId, VarSet};
 use tc_data::{AltQuality, NodeKind};
+use tc_moddb::QueryCfg;
 
 use super::new_mod::{NewMod, condition};
 use super::walk::{Walk, walk};
@@ -35,6 +36,10 @@ const NODE_EFFECTS: [(&str, &str); 6] = [
     ("PassiveSkillEffect", "tree.node_effects"),
     ("PassiveSkillHasOtherEffect", "tree.node_effects"),
 ];
+
+/// The mods by which items and other sources allocate passive nodes before the tree's mods are
+/// added (`CalcSetup.lua:1825-1852`), which the engine does not model yet.
+const GRANTED_NODES: [&str; 2] = ["GrantedPassive", "GrantedAscendancyNode"];
 
 /// Adds `Multiplier:AllocatedNotable`, `Multiplier:AllocatedConnectedNotable`,
 /// `Condition:WeaponSet<n>`, then every allocated node's mods in PoB's `pairs` order.
@@ -62,6 +67,14 @@ impl Stage for Tree<'_> {
 
     fn run(&self, ctx: &mut StageCtx<'_>, invocation: &InvocationId) -> Result<(), CalcError> {
         let actor = invocation.actor;
+        let store = ctx.state().mod_db(actor)?;
+        let granted = GRANTED_NODES.map(ModName::from_pob);
+        let cfg = QueryCfg::default();
+        if ctx.query(|world, budget| world.has_mod(store, ModKind::List, &cfg, &granted, budget))? {
+            ctx.diagnose(DiagnosticKind::Unsupported {
+                mechanic: "tree.granted_nodes",
+            })?;
+        }
         let setup = self.setup;
         let notables = setup.notables();
         for (name, count) in [

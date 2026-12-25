@@ -196,10 +196,16 @@ impl<'d> Gear<'d> {
         let socketed = selected
             .iter()
             .any(|(name, id)| *id != 0.0 && !SLOTS.iter().any(|slot| slot.name == *name));
-        if report == Report::Diagnose && socketed {
-            ctx.diagnose(DiagnosticKind::Unsupported {
-                mechanic: "items.jewels",
-            })?;
+        let unlocked = selected.iter().any(|(name, id)| {
+            (*name == "Ring 3" || name.starts_with("Prospero's Coin"))
+                && saved.contains_key(&key(*id))
+        });
+        if report == Report::Diagnose {
+            for (mechanic, used) in [("items.jewels", socketed), ("items.extra_slots", unlocked)] {
+                if used {
+                    ctx.diagnose(DiagnosticKind::Unsupported { mechanic })?;
+                }
+            }
         }
         let active_set = self.setup.skills().weapon_set();
         let mut main_hand: Option<&'d ItemBase> = None;
@@ -207,7 +213,7 @@ impl<'d> Gear<'d> {
         for slot in &SLOTS {
             let other_set = slot
                 .weapon_set
-                .is_some_and(|set| set.total_cmp(&active_set).is_ne() || set > 2.0);
+                .is_some_and(|set| set.total_cmp(&active_set).is_ne());
             if other_set || slot.name == "Ring 3" || slot.name.starts_with("Prospero's Coin") {
                 continue;
             }

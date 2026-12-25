@@ -343,6 +343,22 @@ impl State {
         Ok(request(held)?.unwrap_or(false))
     }
 
+    /// The value of multiplier `var` of `actor`, as `actor.modDB.multipliers` holds it, 0 when
+    /// unset. Outside every request, so it charges no budget.
+    ///
+    /// # Errors
+    ///
+    /// [`CalcError::UnknownActor`]; [`CalcError::ModDb`] when a stored value is not a number.
+    pub fn multiplier(&self, actor: ActorRef, var: &VarId) -> Result<f64, CalcError> {
+        let store = self.mod_db(actor)?;
+        let cfg = QueryCfg::default();
+        let lookup = ModLookup::VarsOnly;
+        let held = self
+            .world
+            .multiplier(store, var, &cfg, lookup, &mut RequestBudget::default());
+        request(held)
+    }
+
     /// The diagnostics reported so far, in the order they were reported.
     #[must_use]
     pub fn diagnostics(&self) -> &[Diagnostic] {

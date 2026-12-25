@@ -14,6 +14,8 @@ export const MECHANIC_MESSAGES: ReadonlyMap<string, string> = new Map(
     "defence.skill_reservation": "Reservation by skills isn't calculated yet.",
     "items.disablers": "Items that disable other item slots aren't calculated yet.",
     "items.explode": "Items that make enemies explode aren't calculated yet.",
+    "items.extra_slots":
+      "Items in the third ring slot and Prospero's Coin slots aren't calculated yet.",
     "items.flasks": "Flasks and charms aren't calculated yet.",
     "items.jewels": "Jewels aren't calculated yet.",
     "items.mod_range":
@@ -59,6 +61,7 @@ export const MECHANIC_MESSAGES: ReadonlyMap<string, string> = new Map(
     "tree.cluster_nodes": "Cluster jewel passives aren't calculated yet.",
     "tree.explode": "Passives that make enemies explode aren't calculated yet.",
     "tree.gapped_tags": "Some passive modifiers aren't limited to their weapon set yet.",
+    "tree.granted_nodes": "Passives allocated by items or other effects aren't calculated yet.",
     "tree.keystones": "Keystone effects aren't calculated yet.",
     "tree.node_effects": "Passives that change other passives' effects aren't calculated yet.",
     "tree.small_passive_effect": "Increased effect of small passives isn't calculated yet.",

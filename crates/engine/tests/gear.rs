@@ -16,7 +16,8 @@ use tc_engine::{ActorRef, DiagnosticKind, Envs, LineOrigin, LineProblem, PassEnv
 
 use common::{DATA, WITCH, Xml};
 
-/// Answers `+<n> to maximum Life` with a `Life` mod of `n`, and the amulet bonus line.
+/// Answers `+<n> to maximum Life`, `+<n>% to <element> Resistance`, `+<n>% to all Elemental
+/// Resistances`, `Allocates <name>` and the amulet bonus line.
 struct Lines;
 
 impl ModSource for Lines {
@@ -25,12 +26,30 @@ impl ModSource for Lines {
         line: &str,
         _: &mut RequestBudget,
     ) -> Result<Option<ParseResult>, tc_core::Error> {
+        let base = |name: &str, n: &str| {
+            format!(r#"{{"flags":0,"keywordFlags":0,"name":"{name}","type":"BASE","value":{n}}}"#)
+        };
+        let number = |n: &&str| n.parse::<u32>().is_ok();
+        let resist = line
+            .strip_prefix('+')
+            .and_then(|rest| rest.split_once("% to "))
+            .filter(|(n, _)| number(n));
         let json = if let Some(n) = line
             .strip_prefix('+')
             .and_then(|rest| rest.strip_suffix(" to maximum Life"))
-            .filter(|n| n.parse::<u32>().is_ok())
+            .filter(number)
         {
-            format!(r#"{{"flags":0,"keywordFlags":0,"name":"Life","type":"BASE","value":{n}}}"#)
+            base("Life", n)
+        } else if let Some((n, "all Elemental Resistances")) = resist {
+            base("ElementalResist", n)
+        } else if let Some((n, element)) =
+            resist.and_then(|(n, rest)| Some((n, rest.strip_suffix(" Resistance")?)))
+        {
+            base(&format!("{element}Resist"), n)
+        } else if let Some(name) = line.strip_prefix("Allocates ") {
+            format!(
+                r#"{{"flags":0,"keywordFlags":0,"name":"GrantedPassive","type":"LIST","value":"{name}"}}"#
+            )
         } else if line == "50% increased amulet bonuses" {
             r#"{"flags":0,"keywordFlags":0,"name":"EffectOfBonusesFromAmulet","type":"INC","value":50}"#.into()
         } else {
@@ -47,6 +66,17 @@ impl ModSource for Lines {
 /// A witch whose items are `items`, each `(id, text)`, equipped as `slots`, each
 /// `(slot, id)`, with `extra` added inside the `Items` element and `rest` after it.
 fn build(items: &[(u32, &str)], slots: &[(&str, u32)], extra: &str, rest: &str) -> Build {
+    build_in(items, slots, extra, rest, "")
+}
+
+/// As [`build`], with `set` the item set's other attributes.
+fn build_in(
+    items: &[(u32, &str)],
+    slots: &[(&str, u32)],
+    extra: &str,
+    rest: &str,
+    set: &str,
+) -> Build {
     let items: String = items
         .iter()
         .map(|(id, text)| format!(r#"<Item id="{id}">{text}</Item>"#))
@@ -56,7 +86,7 @@ fn build(items: &[(u32, &str)], slots: &[(&str, u32)], extra: &str, rest: &str) 
         .map(|(name, id)| format!(r#"<Slot name="{name}" itemId="{id}"/>"#))
         .collect();
     let rest = format!(
-        r#"<Items activeItemSet="1">{items}{extra}<ItemSet id="1">{slots}</ItemSet></Items>{rest}"#
+        r#"<Items activeItemSet="1">{items}{extra}<ItemSet id="1" {set}>{slots}</ItemSet></Items>{rest}"#
     );
     Xml {
         spec: &format!(r#"{WITCH} nodes="""#),
@@ -259,4 +289,185 @@ fn flasks_socketed_jewels_and_saved_ranges_unlike_the_text_are_reported() {
             "skills.item_granted"
         ]
     );
+}
+
+#[test]
+fn the_third_weapon_set_equips_its_weapons_when_active() {
+    let bow = rare("B", "Crude Bow", "+10 to maximum Life");
+    let slots = [("Weapon 1", 1), ("Weapon 1 Set 3", 1)];
+    for (set, want) in [("weaponSet=\"3\"", 1), ("weaponSet=\"2\"", 0)] {
+        let envs = set_up(&build_in(&[(1, &bow)], &slots[1..], "", "", set));
+        let mods = item_mods(envs.get(PassEnv::Main), "Life");
+        assert_eq!(mods.len(), want, "{set}");
+        assert!(
+            mods.iter()
+                .all(|m| m.contains(r#""sourceSlot":"Weapon 1""#))
+        );
+    }
+    let envs = set_up(&build_in(
+        &[(1, &bow)],
+        &slots[..1],
+        "",
+        "",
+        "weaponSet=\"3\"",
+    ));
+    assert_eq!(
+        item_mods(envs.get(PassEnv::Main), "Life"),
+        Vec::<String>::new()
+    );
+}
+
+#[test]
+fn an_item_in_ring_3_or_a_coin_slot_is_reported_and_adds_nothing() {
+    let ring = rare("A", "Ruby Ring", "+10 to maximum Life");
+    let coin = rare("C", "Prospero's Coin", "+10 to maximum Life");
+    for slot in ["Ring 3", "Prospero's Coin 1"] {
+        let items = [(1, ring.as_str()), (2, coin.as_str())];
+        let id = if slot == "Ring 3" { 1 } else { 2 };
+        let envs = set_up(&build(&items, &[(slot, id)], "", ""));
+        let state = envs.get(PassEnv::Main);
+        assert_eq!(item_mods(state, "Life"), Vec::<String>::new(), "{slot}");
+        assert!(unsupported(state).contains(&"items.extra_slots"), "{slot}");
+    }
+}
+
+#[test]
+fn a_granted_passive_is_reported() {
+    let config = concat!(
+        r#"<Config activeConfigSet="1"><ConfigSet id="1">"#,
+        r#"<CustomModifierBlock enabled="true" title="A">Allocates Test</CustomModifierBlock>"#,
+        r#"</ConfigSet></Config>"#,
+    );
+    let envs = set_up(&build(&[], &[], "", config));
+    assert_eq!(unsupported(envs.get(PassEnv::Main)), ["tree.granted_nodes"]);
+}
+
+/// Each count `initEnv` keeps, derived by hand from the build below.
+#[test]
+fn equipped_items_set_the_counts_and_conditions_pob_sets() {
+    // A corrupted rare ring with every elemental resistance through one line: an elemental
+    // resistance mod for each element, none for chaos (CalcSetup.lua:721-735, :1777-1781).
+    let ring = rare(
+        "Blood Loop",
+        "Ruby Ring",
+        "+10% to all Elemental Resistances\nCorrupted",
+    );
+    // A rare body armour with two rune sockets and three runes: the third is past its sockets
+    // and not counted (:1553-1556). The idol counts as an idol, the rune as another augment
+    // (:1561-1576); the rune's fire resistance line is a rune line, not a resistance mod.
+    let body = concat!(
+        "Rarity: RARE\nGrim Shell\nGolden Mantle\nSockets: S S\nRune: Bear Idol\n",
+        "Rune: Desert Rune\nRune: Glacial Rune\nImplicits: 0\n+10 to maximum Life",
+    );
+    // A corrupted unique helmet limited to a class, with an enchanted chaos resistance, which
+    // is no implicit or explicit line (:1745-1746, :723).
+    let helmet = concat!(
+        "Rarity: UNIQUE\nTest Crown\nGolden Visage\nRequires Class: Witch\n",
+        "{enchant}+10% to Chaos Resistance\nImplicits: 0\nCorrupted",
+    );
+    let items = [(1, ring.as_str()), (2, body), (3, helmet)];
+    let slots = [("Ring 1", 1), ("Body Armour", 2), ("Helmet", 3)];
+    let envs = set_up(&build(&items, &slots, "", ""));
+    let state = envs.get(PassEnv::Main);
+    let multipliers = [
+        ("RareItem", 2.0),
+        ("UniqueItem", 1.0),
+        ("MagicItem", 0.0),
+        ("NormalItem", 0.0),
+        ("CorruptedItem", 2.0),
+        ("NonCorruptedItem", 1.0),
+        ("RingItem", 1.0),
+        ("BodyArmourItem", 1.0),
+        ("HelmetItem", 1.0),
+        ("FireResistModItem", 1.0),
+        ("ColdResistModItem", 1.0),
+        ("LightningResistModItem", 1.0),
+        ("ChaosResistModItem", 0.0),
+        ("RunesSocketedInRing 1", 0.0),
+        ("RunesSocketedInBody Armour", 2.0),
+        ("RunesSocketedInHelmet", 0.0),
+        ("IdolsInEquipment", 1.0),
+        ("NonIdolAugmentsInEquipment", 1.0),
+    ];
+    let got: Vec<_> = multipliers
+        .iter()
+        .map(|(name, _)| {
+            let value = state.multiplier(ActorRef::Player, &VarId::from_pob(name));
+            (*name, value.unwrap())
+        })
+        .collect();
+    assert_eq!(got, multipliers);
+    for (condition, held) in [
+        ("RareItemInRing 1", true),
+        ("RareItemInBody Armour", true),
+        ("UniqueItemInHelmet", true),
+        ("TestCrown", true),
+        ("UniqueItemInRing 1", false),
+    ] {
+        let var = VarId::from_pob(condition);
+        assert_eq!(
+            state.condition(ActorRef::Player, &var).unwrap(),
+            held,
+            "{condition}"
+        );
+    }
+}
+
+/// `IsItemValidForSlot`'s off-hand branches at load (ItemsTab.lua:2712-2738).
+#[test]
+fn an_off_hand_is_equipped_only_beside_a_main_hand_that_allows_it() {
+    let rare_off = |base: &str| rare("O", base, "+10 to maximum Life");
+    let unique_off =
+        |base: &str| format!("Rarity: UNIQUE\nO\n{base}\nImplicits: 0\n+10 to maximum Life");
+    let cases = [
+        (
+            Some("Changeling Talisman"),
+            rare_off("Rattling Sceptre"),
+            true,
+        ),
+        (
+            Some("Changeling Talisman"),
+            unique_off("Rattling Sceptre"),
+            false,
+        ),
+        (Some("Changeling Talisman"), rare_off("Twig Focus"), false),
+        (Some("Wrapped Quarterstaff"), rare_off("Twig Focus"), true),
+        (
+            Some("Wrapped Quarterstaff"),
+            rare_off("Golden Shield"),
+            false,
+        ),
+        (Some("Splitting Greataxe"), rare_off("Golden Shield"), true),
+        (
+            Some("Corroded Longsword"),
+            rare_off("Felled Greatclub"),
+            true,
+        ),
+        (Some("Felled Greatclub"), rare_off("Shortsword"), true),
+        (Some("Makeshift Crossbow"), rare_off("Golden Shield"), false),
+        (Some("Withered Wand"), rare_off("Ethereal Blade"), false),
+        (Some("Withered Wand"), rare_off("Shortsword"), true),
+        (Some("Rattling Sceptre"), rare_off("Ethereal Blade"), false),
+        (Some("Rattling Sceptre"), rare_off("Golden Shield"), true),
+        (Some("Wooden Club"), rare_off("Hardwood Spear"), false),
+        (Some("Wooden Club"), rare_off("Ethereal Blade"), true),
+        (Some("Crude Bow"), rare_off("Broadhead Quiver"), true),
+        (Some("Crude Bow"), rare_off("Golden Shield"), false),
+        (None, rare_off("Ethereal Blade"), true),
+        (None, rare_off("Hardwood Spear"), false),
+    ];
+    for (main, off, want) in cases {
+        let main_text = main.map(|base| rare("M", base, ""));
+        let mut items = vec![(2, off.as_str())];
+        let mut slots = vec![("Weapon 2", 2)];
+        if let Some(text) = &main_text {
+            items.push((1, text.as_str()));
+            slots.push(("Weapon 1", 1));
+        }
+        let envs = set_up(&build(&items, &slots, "", ""));
+        let equipped = item_mods(envs.get(PassEnv::Main), "Life")
+            .iter()
+            .any(|m| m.contains("Item:2:"));
+        assert_eq!(equipped, want, "{main:?} + {off}");
+    }
 }
