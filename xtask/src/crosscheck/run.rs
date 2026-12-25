@@ -1,4 +1,4 @@
-//! `cargo xtask crosscheck run [--base <rev>] --kind l0-numerics|l0-helpers|l0-moddb|l0-luapat|l3-items [--target wasm32]`: the
+//! `cargo xtask crosscheck run [--base <rev>] --kind l0-numerics|l0-helpers|l0-moddb|l0-luapat|l1-parser|l3-items [--target wasm32]`: the
 //! non-gating acceptance check of an eval kind before it joins the protected inventory
 //! (docs/design/crosscheck.md §14.5).
 //!
@@ -8,7 +8,10 @@
 //! fails the run. `l0-moddb` replays the L0 ModDB corpus in `.cache/harness/gen_l0/` and prints
 //! one line per slice group; any failed record fails the run. `l0-luapat` replays the luapat
 //! corpus in `.cache/harness/gen_luapat/` natively and prints one line per source; any failed
-//! record fails the run. `l3-items` reads the L3 item corpus in `.cache/harness/gen_l3/` with
+//! record fails the run. `l1-parser` parses the L1 corpora in `.cache/harness/gen_l1/` and
+//! `.cache/harness/gen_l1_synth/` natively with the cold parser over the committed parser tables,
+//! prints the scores overall and by origin, form, handler group and synthetic case, and fails
+//! when a line is answered other than as its record allows ([`l1_parser::score`]). `l3-items` reads the L3 item corpus in `.cache/harness/gen_l3/` with
 //! `tc-item` and the bases of the committed game data, prints one line per source, and fails
 //! when the scores fall short of the committed baseline [`l3_items::BASELINE`], or that baseline
 //! allows more than its copy at the merge base of `HEAD` and `--base` (`origin/main` by default)
@@ -21,9 +24,9 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use anyhow::{Context, Result, bail, ensure};
-use tc_crosscheck::data::load_dir;
+use tc_crosscheck::data::{load_dir, load_rules};
 use tc_crosscheck::numerics::{self, Kind};
-use tc_crosscheck::{l0_luapat, l0_moddb, l3_items};
+use tc_crosscheck::{l0_luapat, l0_moddb, l1_parser, l3_items};
 
 use crate::flags::Flags;
 use crate::git;
@@ -36,6 +39,9 @@ const MODDB: &str = "l0-moddb";
 
 /// The eval kind of the L0 luapat corpus.
 const LUAPAT: &str = "l0-luapat";
+
+/// The eval kind of the L1 corpora in parser mode.
+const L1_PARSER: &str = "l1-parser";
 
 /// The eval kind of the L3 item corpus.
 const L3_ITEMS: &str = "l3-items";
@@ -107,14 +113,18 @@ pub fn run(root: &Path, kind: &str, target: Target, base: &str) -> Result<()> {
         ensure!(target == Target::Native, "{LUAPAT} runs natively only");
         return run_luapat(root);
     }
+    if kind == L1_PARSER {
+        ensure!(target == Target::Native, "{L1_PARSER} runs natively only");
+        return run_l1_parser(root);
+    }
     if kind == L3_ITEMS {
         ensure!(target == Target::Native, "{L3_ITEMS} runs natively only");
         return run_l3_items(root, base);
     }
     let Some(kind) = Kind::parse(kind) else {
         bail!(
-            "crosscheck run supports --kind l0-numerics, l0-helpers, l0-moddb, l0-luapat or \
-             l3-items, not {kind:?}"
+            "crosscheck run supports --kind l0-numerics, l0-helpers, l0-moddb, l0-luapat, \
+             l1-parser or l3-items, not {kind:?}"
         );
     };
     let name = kind.name();
@@ -154,13 +164,33 @@ fn run_luapat(root: &Path) -> Result<()> {
     Ok(())
 }
 
-fn run_l3_items(root: &Path, base: &str) -> Result<()> {
+/// The one generated data directory under `data/`.
+fn data_dir(root: &Path) -> Result<PathBuf> {
     let dirs = crate::data::generated_dirs(&root.join("data"))?;
     let [dir] = dirs.as_slice() else {
         bail!("data/ holds {} generated directories, not one", dirs.len());
     };
-    let data =
-        load_dir(&root.join("data").join(dir)).with_context(|| format!("loading data/{dir}"))?;
+    Ok(root.join("data").join(dir))
+}
+
+fn run_l1_parser(root: &Path) -> Result<()> {
+    let dir = data_dir(root)?;
+    let data = load_dir(&dir).with_context(|| format!("loading {}", dir.display()))?;
+    let rules = load_rules(&dir, &data)
+        .with_context(|| format!("loading the parser tables of {}", dir.display()))?;
+    let scores = l1_parser::score_repo(root, &rules).context(
+        "scoring the L1 corpora; run `cargo xtask harness run gen_l1 L4` and \
+         `cargo xtask harness run gen_l1_synth` first",
+    )?;
+    print!("{}", l1_parser::report(&scores));
+    let wrong = l1_parser::wrong(&scores);
+    ensure!(wrong == 0, "{wrong} {L1_PARSER} line(s) answered wrongly");
+    Ok(())
+}
+
+fn run_l3_items(root: &Path, base: &str) -> Result<()> {
+    let dir = data_dir(root)?;
+    let data = load_dir(&dir).with_context(|| format!("loading {}", dir.display()))?;
     let scores = l3_items::score_repo(root, &data).context(
         "scoring the L3 item corpus; run `cargo xtask harness run gen_l3 L4 L3/paste.jsonl` first",
     )?;
@@ -262,7 +292,8 @@ mod tests {
             &[][..],
             &["--kind"],
             &["--target", "wasm32"],
-            &["--kind", "l1-parser"],
+            &["--kind", "l1-parser", "--target", "wasm32"],
+            &["--kind", "l2-parser"],
             &["--kind", "l0-numerics", "--target", "x86"],
             &["--kind", "l0-helpers", "--target", "arm"],
             &["--kind", "l0-moddb", "--target", "x86"],

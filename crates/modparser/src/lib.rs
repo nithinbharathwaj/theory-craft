@@ -34,6 +34,7 @@ pub use driver::RustModParser;
 pub use error::Error;
 #[cfg(feature = "oracle-fallback")]
 pub use fallback::OracleFallback;
+pub use handlers::handler_group;
 
 use crate::handlers::{BindingReport, Bound, FragmentHandler, GemData, Registry, SpecialHandler};
 use crate::jewel::Jewel;
@@ -86,6 +87,12 @@ impl Rules {
         let tables = ParserTables::load(data.manifest(), file)?;
         let gems = GemData::new(data)?;
         Ok(Self::compile(tables, gems)?.0)
+    }
+
+    /// The parser tables the rules were compiled from.
+    #[must_use]
+    pub fn tables(&self) -> &ParserTables {
+        &self.tables
     }
 
     /// Compiles every table `parseMod` scans, each the way PoB's `scan` reads it, and binds
