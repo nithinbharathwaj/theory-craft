@@ -19,7 +19,7 @@ use super::db::Db;
 use crate::{ActorRef, CalcError, DiagnosticKind, StageCtx};
 
 /// The `Unsupported` mechanic a read of an unmodelled variable reports.
-const MECHANIC: &str = "perform.charges_misc_buffs";
+pub(super) const MECHANIC: &str = "perform.charges_misc_buffs";
 
 /// How a rule names variables: one name, or every name with a prefix or a suffix, for the names
 /// PoB builds from a buff's, aura's or curse's name.

@@ -5,7 +5,9 @@
 // calcs.perform (lines 1403-1425, 3741-3752); CalcOffence.lua calcs.offence § a disabled skill
 // (lines 670-697) @ 868135ae
 
+use std::error::Error as _;
 use std::fmt;
+use std::num::NonZeroU32;
 
 use tc_build::Build;
 use tc_core::budget::BudgetedVec;
@@ -16,8 +18,8 @@ use crate::offence::{Offence, OffenceStages, PassList};
 use crate::perform::{Attributes, BaseDefences, PerformStages, Pools, Resistances, SpeedMods};
 use crate::setup::{Setup, SetupStages, new_state};
 use crate::{
-    ActorRef, CalcEnv, CalcError, Capture, Envs, PassEnv, PassKind, Progress, Schedule, Scope,
-    SkillRef, Stage, State,
+    ActorRef, CalcEnv, CalcError, Capture, Diagnostic, DiagnosticKind, Envs, InvocationId,
+    OutFamily, PassEnv, PassKind, Progress, Schedule, Scope, SkillRef, Stage, State,
 };
 
 /// Every stage of one calculation of a build: setup, the perform stages and offence.
@@ -90,36 +92,61 @@ impl<'d> Pipeline<'d> {
     }
 
     /// Runs one main pass: setup, then, for the main skill setup chose, the perform stages and
-    /// the player's offence.
+    /// the player's offence. An offence error other than the budget's drops what offence wrote
+    /// and is reported as [`DiagnosticKind::Failed`] (`offence.error`).
     ///
     /// # Errors
     ///
     /// [`CalcError::NoMainSkill`] when setup chose no main skill; [`CalcError::NoSkillCalc`]
-    /// when it set none for it; otherwise the first error of a step or the budget.
+    /// when it set none for it; otherwise the first error of a setup or perform step, or the
+    /// budget.
     pub fn run(&self, budget: &mut RequestBudget) -> Result<ScheduleRun<'_>, CalcError> {
-        run_main_pass(&self.setup, self.data, budget, |schedule, state, budget| {
-            self.push_main(schedule, state, budget)
-        })
-    }
-
-    fn push_main<'s>(
-        &'s self,
-        schedule: &mut Schedule<'s>,
-        state: &State,
-        budget: &mut RequestBudget,
-    ) -> Result<(), CalcError> {
-        let main = main_skill(state)?;
-        self.perform().push(schedule, &main, budget)?;
-        let flags = &state.skill_calc(&main)?.flags;
+        let mut pass = MainPass::begin(&self.setup, self.data, budget)?;
+        let main = main_skill(pass.state())?;
+        let perform = self.perform();
+        pass.run(
+            |schedule, budget| perform.push(schedule, &main, budget),
+            budget,
+        )?;
+        let flags = &pass.state().skill_calc(&main)?.flags;
+        let disabled = flags.contains("disable");
+        let passes = PassList::from(flags);
         let scope = Scope::in_perform(ActorRef::Player, main.clone());
-        let offence: OffenceStages<'s> = self.offence.stages();
-        if flags.contains("disable") {
-            offence.push_disabled(schedule, &scope, budget)
-        } else {
-            offence.push(schedule, &scope, PassList::from(flags), budget)
+        let offence: OffenceStages<'_> = self.offence.stages();
+        let ran = pass.run(
+            |schedule, budget| {
+                if disabled {
+                    offence.push_disabled(schedule, &scope, budget)
+                } else {
+                    offence.push(schedule, &scope, passes, budget)
+                }
+            },
+            budget,
+        );
+        match ran {
+            Ok(()) => {}
+            Err(err @ CalcError::BudgetExceeded(_)) => return Err(err),
+            Err(err) => {
+                let families: Vec<OutFamily> = (offence.in_order().iter())
+                    .flat_map(|stage| stage.writes().iter().copied())
+                    .collect();
+                let invocation = InvocationId {
+                    stage: offence.skill_data.id(),
+                    actor: ActorRef::Player,
+                    skill: Some(main),
+                    hand: None,
+                    pass: PassKind::Main,
+                    occurrence: NonZeroU32::MIN,
+                };
+                pass.fail(invocation, OFFENCE_ERROR, &err, &families, budget)?;
+            }
         }
+        pass.finish(budget)
     }
 }
+
+/// The mechanic of the [`DiagnosticKind::Failed`] an offence error reports.
+const OFFENCE_ERROR: &str = "offence.error";
 
 impl fmt::Debug for Pipeline<'_> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -133,31 +160,97 @@ pub(crate) fn main_skill(state: &State) -> Result<SkillRef, CalcError> {
     (state.main_skill(ActorRef::Player)?.cloned()).ok_or(CalcError::NoMainSkill)
 }
 
-/// Runs one main pass on a new state in two phases: `setup` first, then the steps `push` appends
-/// from the state setup left, capturing each checkpoint.
-///
-/// # Errors
-///
-/// [`CalcError::ModDb`] when the data's precision table is malformed; otherwise as
-/// [`Schedule::run_pending`] and `push`.
-pub(crate) fn run_main_pass<'s>(
-    setup: &'s SetupStages<'_>,
-    data: &GameData,
-    budget: &mut RequestBudget,
-    push: impl FnOnce(&mut Schedule<'s>, &State, &mut RequestBudget) -> Result<(), CalcError>,
-) -> Result<ScheduleRun<'s>, CalcError> {
-    let mut envs = Envs::new(new_state(data, budget)?);
-    let mut schedule = Schedule::new();
-    let mut progress = Progress::capturing();
-    schedule.begin_pass(PassKind::Main, PassEnv::Main, budget)?;
-    setup.push(&mut schedule, budget)?;
-    schedule.run_pending(&mut progress, &mut envs, budget)?;
-    push(&mut schedule, envs.get(PassEnv::Main), budget)?;
-    schedule.end_pass(budget)?;
-    schedule.run_pending(&mut progress, &mut envs, budget)?;
-    Ok(ScheduleRun {
-        schedule,
-        envs,
-        captures: progress.into_captures(),
-    })
+/// One main pass on a new state, run in phases: setup first, then each group of steps pushed
+/// from the state the earlier ones left, capturing each checkpoint.
+pub(crate) struct MainPass<'s> {
+    schedule: Schedule<'s>,
+    envs: Envs,
+    progress: Progress,
+}
+
+impl<'s> MainPass<'s> {
+    /// Opens the main pass and runs `setup`'s steps.
+    ///
+    /// # Errors
+    ///
+    /// [`CalcError::ModDb`] when the data's precision table is malformed; otherwise as
+    /// [`Schedule::run_pending`].
+    pub(crate) fn begin(
+        setup: &'s SetupStages<'_>,
+        data: &GameData,
+        budget: &mut RequestBudget,
+    ) -> Result<Self, CalcError> {
+        let mut pass = Self {
+            schedule: Schedule::new(),
+            envs: Envs::new(new_state(data, budget)?),
+            progress: Progress::capturing(),
+        };
+        (pass.schedule).begin_pass(PassKind::Main, PassEnv::Main, budget)?;
+        pass.run(|schedule, budget| setup.push(schedule, budget), budget)?;
+        Ok(pass)
+    }
+
+    /// The state the steps run so far left.
+    pub(crate) fn state(&self) -> &State {
+        self.envs.get(PassEnv::Main)
+    }
+
+    /// Runs the steps `push` appends.
+    ///
+    /// # Errors
+    ///
+    /// As `push` and [`Schedule::run_pending`].
+    pub(crate) fn run(
+        &mut self,
+        push: impl FnOnce(&mut Schedule<'s>, &mut RequestBudget) -> Result<(), CalcError>,
+        budget: &mut RequestBudget,
+    ) -> Result<(), CalcError> {
+        push(&mut self.schedule, budget)?;
+        (self.schedule).run_pending(&mut self.progress, &mut self.envs, budget)
+    }
+
+    /// Drops the player's values of `families` and reports `err`, with its sources, as
+    /// `invocation`'s [`DiagnosticKind::Failed`] `mechanic`.
+    fn fail(
+        &mut self,
+        invocation: InvocationId,
+        mechanic: &'static str,
+        err: &CalcError,
+        families: &[OutFamily],
+        budget: &mut RequestBudget,
+    ) -> Result<(), CalcError> {
+        let mut message = err.to_string();
+        let mut source = err.source();
+        while let Some(cause) = source {
+            message.push_str(": ");
+            message.push_str(&cause.to_string());
+            source = cause.source();
+        }
+        let kind = DiagnosticKind::Failed {
+            mechanic,
+            message: message.into(),
+        };
+        budget.reserve_bytes(kind.heap_bytes())?;
+        let state = self.envs.get_mut(PassEnv::Main);
+        state.stats_mut(ActorRef::Player)?.drop_families(families);
+        state.report(Diagnostic { invocation, kind }, budget)
+    }
+
+    /// Closes the pass.
+    ///
+    /// # Errors
+    ///
+    /// As [`Schedule::end_pass`] and [`Schedule::run_pending`].
+    pub(crate) fn finish(
+        mut self,
+        budget: &mut RequestBudget,
+    ) -> Result<ScheduleRun<'s>, CalcError> {
+        self.schedule.end_pass(budget)?;
+        (self.schedule).run_pending(&mut self.progress, &mut self.envs, budget)?;
+        Ok(ScheduleRun {
+            schedule: self.schedule,
+            envs: self.envs,
+            captures: self.progress.into_captures(),
+        })
+    }
 }
