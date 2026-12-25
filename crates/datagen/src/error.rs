@@ -208,7 +208,7 @@ pub enum Error {
     /// The texture array is not a valid zstd stream.
     #[error("decompressing the texture array")]
     Decompress(#[source] io::Error),
-    /// The texture array's DDS header is not the pinned 35 layers of 1500×1500 BC7.
+    /// A texture array's DDS header is not valid, or not the shape the caller pins.
     #[error("texture array field {field} is not as pinned")]
     TextureHeader {
         /// The header field, or `file length`.
@@ -239,6 +239,23 @@ pub enum Error {
     /// The WebP encoder failed.
     #[error("encoding WebP")]
     Encode(#[source] image_webp::EncodingError),
+    /// A WebP file does not decode.
+    #[error("decoding WebP")]
+    DecodeWebp(#[source] image_webp::DecodingError),
+    /// A PNG file does not decode.
+    #[error("decoding PNG")]
+    DecodePng(#[source] image::ImageError),
+    /// An image does not have the size its use needs.
+    #[error("an image has the wrong size")]
+    ImageSize,
+    /// A generated Lua data file holds something other than literals.
+    #[error("Lua data line {line}: {problem}")]
+    Lua {
+        /// One-based line of the problem.
+        line: usize,
+        /// What is wrong there.
+        problem: &'static str,
+    },
 }
 
 /// The rule of the parser dump a record breaks.
