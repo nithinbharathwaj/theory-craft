@@ -3,7 +3,7 @@
 //! (docs/design/notes/0010-offence-framework.md §7.4, §7.5).
 
 use tc_core::calc::conversion::ConversionMatrix;
-use tc_core::model::{ModValue, Modifier, OutputName, VarId};
+use tc_core::model::{ModValue, Modifier, VarId};
 use tc_core::stats::{Hand, HandStat, OutStat};
 use tc_moddb::{QueryCfg, StoreId, World};
 
@@ -240,7 +240,7 @@ impl StageCtx<'_> {
     pub fn set_skill_data(
         &mut self,
         skill: &SkillRef,
-        key: &'static str,
+        key: &str,
         value: ModValue,
     ) -> Result<(), CalcError> {
         self.budget.reserve_bytes(entry_bytes(key, &value))?;
@@ -248,7 +248,10 @@ impl StageCtx<'_> {
         let calc = self.state.skill_calc_mut(skill)?;
         calc.data
             .set(key, value)
-            .map_err(|_| CalcError::SkillDataValue { stage, key })
+            .map_err(|_| CalcError::SkillDataValue {
+                stage,
+                key: key.into(),
+            })
     }
 
     /// Clears `skillData[key]`.
@@ -347,12 +350,21 @@ impl StageCtx<'_> {
         let bytes: usize = sources.iter().flatten().map(WeaponSource::heap_bytes).sum();
         self.budget.reserve_bytes(bytes)?;
         let call = self.state.offence_call_mut(actor, self.budget)?;
-        call.set_passes(passes, sources);
+        call.set_passes(skill, passes, sources);
         let calc = self.state.skill_calc_mut(skill)?;
         for hand in hands() {
             calc.attach(hand);
         }
         Ok(())
+    }
+
+    /// `actor`'s weapon range in `hand`, once a stage has set it.
+    ///
+    /// # Errors
+    ///
+    /// [`CalcError::UnknownActor`].
+    pub fn weapon_range(&self, actor: ActorRef, hand: Hand) -> Result<Option<f64>, CalcError> {
+        self.state.weapon_range(actor, hand)
     }
 
     /// Stores the main hand's accuracy for `actor`'s off hand.
@@ -408,20 +420,24 @@ impl StageCtx<'_> {
         stat: HandStat,
         value: f64,
     ) -> Result<(), CalcError> {
-        let Some(hand) = at.hand else {
-            return self.set_stat(at.actor, twin(stat)?, value);
-        };
-        self.state.skill_calc(&at.skill)?;
-        if self.pass_stat(at, stat)?.is_none() {
-            self.budget
-                .reserve_bytes(std::mem::size_of::<(OutputName, f64)>())?;
+        match at.hand {
+            Some(hand) => self.set_hand_stat(at.actor, hand, stat, value),
+            None => self.set_stat(at.actor, twin(stat)?, value),
         }
-        self.set_hand_stat(at.actor, hand, stat, value)?;
-        let name = OutputName::from_pob(stat.pob_name());
-        self.state
-            .skill_calc_mut(&at.skill)?
-            .mirror(hand, name, value);
-        Ok(())
+    }
+
+    /// Sets `actor`'s weapon range in `hand`, `actor.weaponRange1` or `weaponRange2`.
+    ///
+    /// # Errors
+    ///
+    /// [`CalcError::UnknownActor`].
+    pub fn set_weapon_range(
+        &mut self,
+        actor: ActorRef,
+        hand: Hand,
+        range: f64,
+    ) -> Result<(), CalcError> {
+        self.state.set_weapon_range(actor, hand, range)
     }
 }
 
