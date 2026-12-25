@@ -68,8 +68,8 @@ pub struct Skill {
     pub skill_types: Box<[SkillTypeId]>,
     /// The types of the skill's minions, ascending, which a support's required types may match.
     pub minion_skill_types: Box<[SkillTypeId]>,
-    /// The minions the skill summons, PoB's `minionList`, in order.
-    pub minion_list: Box<[Box<str>]>,
+    /// The minions the skill summons, PoB's `minionList`, in order; `None` without one.
+    pub minion_list: Option<Box<[Box<str>]>>,
     /// The types a support adds to the skills it supports.
     pub add_skill_types: Box<[SkillTypeId]>,
     /// The types a support requires, as PoB's postfix expression of types and operators.
@@ -180,7 +180,8 @@ impl Skill {
             minion_skill_types: type_set(at, "minionSkillTypes")?,
             minion_list: at
                 .opt_field("minionList")?
-                .map_or(Ok(Box::default()), |list| list.list(At::text))?,
+                .map(|list| list.list(At::text))
+                .transpose()?,
             add_skill_types: type_list(at, "addSkillTypes")?,
             require_skill_types: type_list(at, "requireSkillTypes")?,
             exclude_skill_types: type_list(at, "excludeSkillTypes")?,
@@ -541,10 +542,13 @@ mod tests {
         assert!(arc.grants_thorns_damage && arc.ignore_minion_types);
         let minion = arc.minion_skill_types.iter().map(|t| t.pob_value());
         assert_eq!(minion.collect::<Vec<_>>(), [1.0, 3.0]);
-        assert_eq!(&*arc.minion_list, [Box::from("RaisedZombie")]);
+        assert_eq!(
+            arc.minion_list.as_deref(),
+            Some(&[Box::from("RaisedZombie")][..])
+        );
         let bare = read(ARC, skill).unwrap();
         assert!(bare.minion_skill_types.is_empty());
-        assert!(bare.minion_list.is_empty());
+        assert_eq!(bare.minion_list, None);
         assert_eq!((bare.support_context, bare.skill_totem_id), (None, None));
         assert!(bare.gem_family.is_empty() && bare.add_flags.is_empty());
         for (from, to, want) in [

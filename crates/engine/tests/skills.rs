@@ -702,6 +702,9 @@ impl ModSource for Lines {
                 owned = global_effect("Multiplier:ChaosDebuff", 2, "Debuff", "Contagion");
                 &owned
             }
+            "aura radius" => {
+                r##"{"flags":0,"keywordFlags":0,"name":"ExtraSkillMod","type":"LIST","value":{"mod":{"#1":{"effectName":"Aura","effectType":"Buff","type":"GlobalEffect"},"flags":0,"keywordFlags":0,"name":"SkillData","type":"LIST","value":{"key":"radius","value":5}}}}"##
+            }
             "aura life" => {
                 owned = global_effect("Life", 3, "Buff", "Aura");
                 &owned
@@ -1446,4 +1449,105 @@ fn skill_calc_distance_is_the_saved_enemy_distance_else_its_placeholder() {
     assert_eq!(distance(placeholder), Some(35.0));
     let input = r#"<Input name="enemyDistance" number="50"/>"#;
     assert_eq!(distance(&format!("{input}{placeholder}")), Some(50.0));
+}
+
+const IMPENDING_DOOM: &str =
+    r#"<Gem gemId="Metadata/Items/Gems/SupportGemImpendingDoom" level="1"/>"#;
+
+/// Doom Blast's level, `GemLevel` mods and whether its data says it inherits its level, in a
+/// group of `gems`.
+fn doom_blast(gems: &str) -> (Option<u32>, Vec<(ModValue, String)>, bool) {
+    let envs = run_with(&witch(&format!("<Skill>{gems}</Skill>"), "1", ""), &Lines);
+    let state = envs.get(PassEnv::Main);
+    let doom_blast = state
+        .effects()
+        .iter()
+        .find(|e| &*e.skill.id == "DoomBlastPlayer");
+    let Some(effect) = doom_blast else {
+        panic!("no Doom Blast");
+    };
+    let calc = state.skill_calc(&effect.skill.mod_list).unwrap();
+    let gem_level = (state.skill_mods(&effect.skill.mod_list).unwrap().iter())
+        .filter(|m| m.name.to_pob() == "GemLevel")
+        .map(|m| {
+            (
+                m.value.clone(),
+                m.source.as_ref().unwrap().as_str().to_owned(),
+            )
+        })
+        .collect();
+    (calc.level, gem_level, calc.data.truthy("inheritsGemLevel"))
+}
+
+#[test]
+fn a_skill_granted_by_a_support_gem_inherits_the_level_of_the_skill_it_supports() {
+    let despair = r#"<Gem skillId="DespairPlayer" level="7"/>"#;
+    let inherited = |level: f64| {
+        let max = (ModValue::Number(level), "Inherited Max Level".to_owned());
+        (whole(level), vec![max], true)
+    };
+    assert_eq!(
+        doom_blast(&format!("{despair}{IMPENDING_DOOM}")),
+        inherited(7.0)
+    );
+    assert_eq!(
+        doom_blast(&format!("{IMPENDING_DOOM}{despair}")),
+        inherited(7.0)
+    );
+    let corrupted = r#"<Gem skillId="DespairPlayer" level="7" corruptLevel="2"/>"#;
+    assert_eq!(
+        doom_blast(&format!("{corrupted}{IMPENDING_DOOM}")),
+        inherited(7.0)
+    );
+    let past_the_levels = r#"<Gem skillId="DespairPlayer" level="45"/>"#;
+    assert_eq!(
+        doom_blast(&format!("{past_the_levels}{IMPENDING_DOOM}")),
+        inherited(40.0)
+    );
+}
+
+#[test]
+fn a_skill_granted_by_a_support_gem_keeps_its_own_level_when_nothing_takes_the_support() {
+    let fireball = r#"<Gem skillId="FireballPlayer" level="7"/>"#;
+    let own = (
+        Some(1),
+        vec![(ModValue::Number(1.0), "Max Level".to_owned())],
+        false,
+    );
+    assert_eq!(doom_blast(&format!("{fireball}{IMPENDING_DOOM}")), own);
+    assert_eq!(doom_blast(IMPENDING_DOOM), own);
+}
+
+fn whole(level: f64) -> Option<u32> {
+    Some(format!("{level}").parse().unwrap())
+}
+
+#[test]
+fn skill_data_takes_a_global_effects_skill_data_mod_before_the_effect_leaves_the_list() {
+    let calc = one_skill_calc("FireballPlayer", "aura radius", "");
+    assert_eq!(calc.data.get("radius"), Some(&ModValue::Number(5.0)));
+}
+
+#[test]
+fn a_spectre_or_companion_skill_reports_its_minions_and_raise_zombie_has_one() {
+    let one = |gem: &str| {
+        witch(
+            &format!(r#"<Skill><Gem skillId="{gem}" level="1"/></Skill>"#),
+            "1",
+            "",
+        )
+    };
+    for gem in ["SummonSpectrePlayer", "SummonBeastPlayer"] {
+        assert!(
+            stage_mechanics(&one(gem), &Lines).contains(&"skills.minion_list"),
+            "{gem}"
+        );
+        assert!(
+            !one_skill_calc(gem, "", "").flags.contains("haveMinion"),
+            "{gem}"
+        );
+    }
+    let zombie = "RaiseZombiePlayer";
+    assert!(!stage_mechanics(&one(zombie), &Lines).contains(&"skills.minion_list"));
+    assert!(one_skill_calc(zombie, "", "").flags.contains("haveMinion"));
 }

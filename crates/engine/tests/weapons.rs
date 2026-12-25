@@ -119,6 +119,9 @@ impl ModSource for Lines {
             "grenades main hand" => {
                 r#"{"flags":0,"keywordFlags":0,"name":"GrenadesUseMainHandMartialWeapon","type":"FLAG","value":true}"#
             }
+            "hollow palm damage" => {
+                r#"{"flags":0,"keywordFlags":0,"name":"UseHollowPalmDamage","type":"FLAG","value":true}"#
+            }
             "facebreaker" => {
                 r#"{"flags":0,"keywordFlags":0,"name":"UseFacebreakerItemDamage","type":"FLAG","value":true}"#
             }
@@ -322,4 +325,21 @@ fn a_grenade_thrown_with_the_main_hand_needs_a_weapon_there() {
         panic!("one effect");
     };
     assert_eq!(thrown.skill.disabled, Some(DisableReason::MainHand));
+}
+
+#[test]
+fn hollow_palm_added_damage_is_reported_for_staff_skills_and_those_that_use_it() {
+    let reported = |lines: &str, skill: &str| {
+        let envs = witch(lines, skill, [None, None]);
+        mechanics(envs.get(PassEnv::Main)).contains(&"skills.hollow_palm_damage")
+    };
+    assert!(reported("hollow palm", "MeleeQuarterstaffPlayer"));
+    assert!(!reported("", "MeleeQuarterstaffPlayer"));
+    assert!(!reported("hollow palm", FIREBALL));
+    assert!(reported("hollow palm\nhollow palm damage", FIREBALL));
+    assert!(reported("hollow palm", "GuillotineDropPlayer"));
+    assert!(!reported(
+        "hollow palm\nfacebreaker",
+        "GuillotineDropPlayer"
+    ));
 }

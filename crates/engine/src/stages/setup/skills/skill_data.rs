@@ -11,6 +11,17 @@ use tc_data::{SkillLevel, StatSetLevel};
 use super::Unsupported;
 use crate::SkillData;
 
+/// The data a skill starts with: `inheritsGemLevel` when it inherits its level from the skill
+/// its support gem supports.
+pub(super) fn start(inherited: bool) -> SkillData {
+    let mut data = SkillData::default();
+    if inherited {
+        let set = data.set("inheritsGemLevel", ModValue::Bool(true));
+        debug_assert!(set.is_ok(), "a boolean is skill data");
+    }
+    data
+}
+
 /// Sets what a taken support's level gives the skill: its `storedUses`.
 pub(super) fn set_support_level(data: &mut SkillData, level: &SkillLevel) {
     if let Some(uses) = level.stored_uses {
