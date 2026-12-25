@@ -454,7 +454,7 @@ mod tests {
     use crate::Limits;
 
     /// The tree of the tests: start 1; 2 and 3 linked to it, 3 an attribute node; 4 past 2; 5 a
-    /// variant node by 1; 6 past 4, unlocked by 4; 7 linked to 2, 3 and 4, closing loops.
+    /// variant node by 1; 6 past 4 and 7, unlocked by 4; 7 linked to 2, 3, 4 and 6, closing loops.
     fn tree() -> Tree {
         let mut tree = Tree::default();
         for (id, role, linked, attribute) in [
@@ -463,8 +463,8 @@ mod tests {
             (3, Role::Allocatable, &[1, 7], true),
             (4, Role::Allocatable, &[2, 6, 7], false),
             (5, Role::Fixed, &[1], false),
-            (6, Role::Fixed, &[4], false),
-            (7, Role::Allocatable, &[2, 3, 4], false),
+            (6, Role::Fixed, &[4, 7], false),
+            (7, Role::Allocatable, &[2, 3, 4, 6], false),
         ] {
             let node = TreeNode {
                 role,
@@ -577,7 +577,8 @@ mod tests {
     fn dealloc_refuses_a_node_others_depend_on() {
         let cases = [
             ("1,2,4", "", 2, OpFault::HasDependents),
-            ("1,2,4,6", "", 4, OpFault::HasDependents),
+            // 6 stays connected through 7, but 4 unlocks it.
+            ("1,2,4,6,7", "", 4, OpFault::HasDependents),
             // Without 2, 4 could reach the start only through 7, which is in a weapon set.
             (
                 "1,2,3,4,7",
