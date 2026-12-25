@@ -4,7 +4,8 @@
 # the same commit, checks the report's identity and is the only job that files the drift issue. A
 # cancelled run files nothing. `l6` (PLAN M3-20) applies 200 seeded op lists to the L4 bases in
 # both engines and fails the run if the build states differ; the run id seeds it, and the log
-# names each differing variant's base and ops.
+# names each differing variant's base and ops. `report` also waits for `l6` and, when it failed,
+# files the L6 issue, or comments on the open one.
 
 name: crosscheck-live
 
@@ -67,7 +68,7 @@ jobs:
 
   report:
     name: report
-    needs: live
+    needs: [live, l6]
     if: ${{ !cancelled() && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -96,10 +97,12 @@ jobs:
           artifact-ids: ${{ needs.live.outputs.artifact-id }}
           path: ${{ runner.temp }}/live/
           skip-decompress: true
-      - name: Check the report and file the drift issue
+      - name: Check the report and file the drift and L6 issues
         env:
+          L6_RESULT: ${{ needs.l6.result }}
           GH_TOKEN: ${{ github.token }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: >-
           target/debug/tc-gate live-report --report "$RUNNER_TEMP/live/live.json"
           --repository "$GITHUB_REPOSITORY" --commit "$GITHUB_SHA" --run-url "$RUN_URL"
+          --l6 "$L6_RESULT"

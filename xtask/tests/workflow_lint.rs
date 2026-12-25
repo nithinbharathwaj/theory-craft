@@ -287,6 +287,9 @@ enum Violation {
     LiveArtifacts,
     /// Live mode's `report` job's condition is not exactly [`LIVE_REPORT_IF`].
     LiveReportNotMainOnly,
+    /// Live mode's `report` job does not wait for every job of [`LIVE_ORACLE_JOBS`], so a failed
+    /// one would file nothing.
+    LiveReportMissesJob,
     /// The Pages deploy's `on:` is not exactly [`PAGES_TRIGGERS`].
     PagesTriggers,
     /// A Pages job is missing or unlisted, or its permissions are not exactly its
@@ -877,6 +880,16 @@ fn lint_live(doc: &Yaml, out: &mut Vec<Violation>) {
     }
     if doc["jobs"]["report"]["if"].as_str() != Some(LIVE_REPORT_IF) {
         out.push(Violation::LiveReportNotMainOnly);
+    }
+    let needs = &doc["jobs"]["report"]["needs"];
+    let waits_for = |name: &str| {
+        needs.as_str() == Some(name)
+            || needs
+                .as_vec()
+                .is_some_and(|list| list.iter().any(|job| job.as_str() == Some(name)))
+    };
+    if !LIVE_ORACLE_JOBS.iter().all(|job| waits_for(job)) {
+        out.push(Violation::LiveReportMissesJob);
     }
 }
 
@@ -1858,6 +1871,24 @@ fn lint_pins_the_scoreboard_triggers_permissions_and_main_only_append() {
             vec![Violation::ScoreboardNotMainOnly],
         ),
     ]);
+}
+
+#[test]
+fn lint_requires_the_live_report_to_wait_for_every_oracle_job() {
+    for (from, to) in [
+        ("needs: [live, l6]", "needs: live"),
+        ("needs: [live, l6]", "needs: [l6]"),
+    ] {
+        assert_eq!(
+            planted(LIVE, from, to),
+            vec![Violation::LiveReportMissesJob],
+            "{to}"
+        );
+    }
+    assert_eq!(
+        planted(LIVE, "needs: [live, l6]", "needs: [l6, live]"),
+        vec![]
+    );
 }
 
 #[test]
