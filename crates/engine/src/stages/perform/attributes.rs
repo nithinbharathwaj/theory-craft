@@ -16,7 +16,7 @@ use tc_data::GameData;
 use super::charms;
 use super::db::Db;
 use super::unmodelled;
-use crate::explain::Term;
+use crate::explain::{Term, TermNames};
 use crate::stages::setup::new_mod::NewMod;
 use crate::stages::setup::tables::Tables;
 use crate::{CalcError, InvocationId, OutFamily, OutStat, Stage, StageCtx, StageId};
@@ -168,12 +168,10 @@ impl Values {
 const ATTRIBUTES: [OutStat; 3] = [OutStat::Str, OutStat::Dex, OutStat::Int];
 
 /// The mod names behind attribute `stat`: its own, as [`evaluate`] reads it.
-pub(super) fn explained(stat: &str) -> Option<Vec<(Term, Box<[ModName]>)>> {
+pub(super) fn explained(stat: &str) -> Option<Vec<TermNames>> {
     let attribute = ATTRIBUTES.iter().find(|a| a.pob_name() == stat)?;
-    Some(vec![(
-        Term::Value,
-        Box::new([ModName::from_pob(attribute.pob_name())]),
-    )])
+    let names = Box::new([ModName::from_pob(attribute.pob_name())]);
+    Some(vec![TermNames::new(Term::Value, names)])
 }
 
 /// One evaluation of `calculateAttributes`: each attribute is its `calcLib.val` rounded and at
