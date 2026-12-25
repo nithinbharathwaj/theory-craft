@@ -123,11 +123,12 @@ PoE2 mood, modern execution:
        1. zstd → DDS, then BC1/BC7/RGBA8 → RGBA, for the gem icons;
        2. WebP at two scales (tree and gems) or lossless at one (UI images), plus
           `assets-manifest.json` with every sprite's rectangle.
-     - The output is a separate, content-addressed package, `theory-craft-assets-pob-<sha8>.tar.zst`,
-       with its own `NOTICE-ASSETS.md`. It is published as a GitHub Release asset.
+     - The output is a separate, content-addressed package,
+       `theory-craft-assets-pob-<sha8>-<sha12>.tar.zst` (the pin's commit and the archive's own
+       sha256), with its own `NOTICE-ASSETS.md`. It is published as a GitHub Release asset.
      - `apps/web/assets.lock.json` pins the package by sha256. `pnpm assets:fetch` downloads and
        verifies it, both at build time and in CI (cached).
-     - The deployed site serves the assets under `<base path>/assets/pob-<sha8>/`, with
+     - The deployed site serves the assets under `<base path>/assets/pob-<sha8>-<sha12>/`, with
        content-addressed file names (`<name>.<sha256-16>.webp`). URLs are always built from the
        configured base path. We make no promise about cache headers, because GitHub Pages does not
        let us set them; content addressing makes stale caches harmless.
@@ -195,7 +196,13 @@ be tested.
   these image tables do not have.
 - Every step after reading uses integer arithmetic, so the archive's sha256 is the same on every
   platform. `apps/web/assets.lock.json` pins it, and the `assets` workflow rebuilds and checks it
-  before it publishes the release `assets-pob-<sha8>`.
+  before it publishes the release `assets-pob-<sha8>-<sha12>`.
+- The package is named by its own sha256 as well as the pin: release tags are protected from being
+  moved or deleted, so a package whose bytes change at the same pin (a codec bump, an encoder change)
+  must get a new tag, archive and served directory. The archive holds plain files with no directory,
+  so its sha256 does not depend on that name.
+- `NOTICE-ASSETS.md` also carries Path of Building's MIT notice, because the tree atlases are
+  redistributed from its repository.
 - Class art keeps its own lock and pipeline ([class-art.md](../design/ui/class-art.md)) until a
   later change moves it into the package.
 - Details: [asset-package.md](../design/ui/asset-package.md).
