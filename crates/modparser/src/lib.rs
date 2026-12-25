@@ -7,11 +7,15 @@
 #![deny(clippy::indexing_slicing)]
 
 mod assemble;
+mod cache;
 mod driver;
 mod error;
 #[cfg(feature = "oracle-fallback")]
 mod fallback;
 mod forms;
+#[cfg(feature = "fuzzing")]
+#[doc(hidden)]
+pub mod fuzzing;
 mod handlers;
 mod jewel;
 mod line;
@@ -30,6 +34,7 @@ use tc_core::model::Modifier;
 use tc_data::{Entry, FlagType, Form, Fragment, GameData, NameEntry, ParserTables, PatternTable};
 use tc_luapat::Search;
 
+pub use cache::ParseCache;
 pub use driver::RustModParser;
 pub use error::Error;
 #[cfg(feature = "oracle-fallback")]
