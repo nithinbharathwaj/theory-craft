@@ -7,7 +7,7 @@
 // not read.
 
 use tc_core::model::{ModKind, ModName, ModValue, Modifier, TableKey, VarId};
-use tc_data::{Gem, Skill, SkillLevel};
+use tc_data::{Colour, Gem, Skill, SkillLevel};
 use tc_moddb::{QueryCfg, StoreId};
 
 use super::Unsupported;
@@ -16,7 +16,7 @@ use super::gem_property::Grade;
 use super::gems::level_of;
 use super::instance_mods::{ModSink, Sets, SkillInstance, merge};
 use crate::stages::setup::new_mod::NewMod;
-use crate::{CalcError, SkillBuff, SkillRef, StageCtx};
+use crate::{CalcError, SkillBuff, SkillRef, StageCtx, SupportGem};
 
 /// A skill's mod list in the state, as a [`ModSink`].
 pub(super) struct SkillModList<'c, 'a> {
@@ -43,11 +43,24 @@ impl ModSink for SkillModList<'_, '_> {
     }
 }
 
-/// A support the skill takes, at its grade.
+/// A support the skill takes, at its grade, with the colour of its gem's granted effect.
 #[derive(Clone, Copy, Debug)]
 pub(super) struct Taken<'s> {
     pub(super) skill: &'s Skill,
     pub(super) grade: Grade,
+    pub(super) colour: Option<Colour>,
+}
+
+impl Taken<'_> {
+    /// The support as offence reads it from `supportList`.
+    pub(super) fn support_gem(&self) -> SupportGem {
+        SupportGem {
+            skill: self.skill.id.clone(),
+            colour: self.colour,
+            level: self.grade.level,
+            quality: (!self.grade.quality.is_nan()).then_some(self.grade.quality),
+        }
+    }
 }
 
 /// The gem instance an effect comes from, PoB's `srcInstance`.
@@ -93,8 +106,16 @@ impl Instancing<'_> {
     }
 }
 
+/// What filling a skill's mod list gives besides the list: the skill's buffs, and whether it
+/// has stages.
+#[derive(Debug)]
+pub(super) struct Filled {
+    pub(super) buffs: Vec<SkillBuff>,
+    pub(super) multi_stage: bool,
+}
+
 /// Fills the mod list of a skill that is not disabled, querying it with `cfg`, which takes the
-/// `GemCorrupted` skill condition of a corrupted gem, and returns the skill's buffs.
+/// `GemCorrupted` skill condition of a corrupted gem.
 pub(super) fn build(
     list: &mut SkillModList<'_, '_>,
     instancing: &Instancing<'_>,
@@ -102,7 +123,7 @@ pub(super) fn build(
     supports: &[Taken<'_>],
     cfg: &mut QueryCfg,
     unsupported: &mut Unsupported,
-) -> Result<Vec<SkillBuff>, CalcError> {
+) -> Result<Filled, CalcError> {
     list.charge(supports.len())?;
     for support in supports {
         add_support(list, instancing, support, unsupported)?;
@@ -131,24 +152,26 @@ pub(super) fn build(
     {
         unsupported.add("skills.empower");
     }
-    add_stages(list, active, cfg)?;
-    separate(list, active.skill, cfg, unsupported)
+    let multi_stage = add_stages(list, active, cfg)?;
+    let buffs = separate(list, active.skill, cfg, unsupported)?;
+    Ok(Filled { buffs, multi_stage })
 }
 
 /// For a skill with stages, `Multiplier:<name>MaxStages` above 0, the active stage counts: the
 /// gem's chosen count, at least 1 and above `<name>MinimumStage`, capped by the maximum, and
-/// one less after the first. `<name>` is the skill's name without white space.
+/// one less after the first. `<name>` is the skill's name without white space. Gives whether
+/// the skill has stages.
 fn add_stages(
     list: &mut SkillModList<'_, '_>,
     active: Active<'_>,
     cfg: &QueryCfg,
-) -> Result<(), CalcError> {
+) -> Result<bool, CalcError> {
     let name: String = (active.skill.name.split(is_lua_space))
         .filter(|part| !part.is_empty())
         .collect();
     let limit = sum_base(list, cfg, &format!("Multiplier:{name}MaxStages"))?;
     if limit <= 0.0 {
-        return Ok(());
+        return Ok(false);
     }
     let minimum = sum_base(list, cfg, &format!("Multiplier:{name}MinimumStage"))?;
     let chosen = active.source.and_then(|gem| gem.stage_count).unwrap_or(1.0);
@@ -162,7 +185,7 @@ fn add_stages(
             list.add(stage.source("Base").build())?;
         }
     }
-    Ok(())
+    Ok(true)
 }
 
 /// Lua's `%s`: space, tab, line feed, vertical tab, form feed and carriage return.

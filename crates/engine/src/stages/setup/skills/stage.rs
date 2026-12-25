@@ -6,9 +6,10 @@
 // processGrantedEffect (lines 627-649), src/Classes/ItemsTab.lua GetWeaponSetCount
 // (lines 1607-1611) @ 868135ae
 
+use tc_build::{ConfigSet, ConfigValue};
 use tc_core::budget::Counter;
 use tc_core::model::{ModFlags, ModKind, ModName, Modifier, VarId};
-use tc_data::GameData;
+use tc_data::{Colour, ConfigDefaults, ConfigInput, GameData};
 use tc_moddb::{KindFilter, QueryCfg};
 
 use super::build::{Builder, Effect};
@@ -16,7 +17,7 @@ use super::gem_property::{Ambiguous, BaseNames, GemProperty, Grade, Target, Unre
 use super::mod_list::{GemSource, Taken};
 use super::supports::{GroupGrades, support_level};
 use super::weapons::set_weapons;
-use super::{ActiveEffect, Group, SkillSetup, Unsupported};
+use super::{ActiveEffect, Group, SkillSetup, SupportEffect, Unsupported};
 use crate::stages::setup::Setup;
 use crate::stages::setup::gear::Gear;
 use crate::stages::setup::new_mod::NewMod;
@@ -50,6 +51,27 @@ pub(in crate::stages::setup) struct SkillsStage<'d> {
     pub(in crate::stages::setup) data: &'d GameData,
     /// The gear, whose hand slots' items give the weapons.
     pub(in crate::stages::setup) gear: Gear<'d>,
+    /// The saved config, whose enemy distance the skill cfgs take.
+    pub(in crate::stages::setup) config: &'d ConfigSet,
+}
+
+/// The enemy's distance, PoB's `configInput.enemyDistance or configPlaceholder.enemyDistance`
+/// with each table the saved one over the default one.
+fn enemy_distance(saved: &ConfigSet, defaults: &ConfigDefaults) -> Option<f64> {
+    const NAME: &str = "enemyDistance";
+    let input = match saved.inputs.get(NAME) {
+        Some(ConfigValue::Number(distance)) => Some(*distance),
+        Some(_) => None,
+        None => match defaults.inputs.get(NAME) {
+            Some(ConfigInput::Number(distance)) => Some(*distance),
+            _ => None,
+        },
+    };
+    let placeholder = saved
+        .placeholders
+        .get(NAME)
+        .or(defaults.placeholders.get(NAME));
+    input.or(placeholder.copied())
 }
 
 impl Stage for SkillsStage<'_> {
@@ -89,8 +111,16 @@ impl Stage for SkillsStage<'_> {
         let class = self.setup.class().id;
         let held = self.gear.hands(ctx)?;
         let hands = set_weapons(ctx, actor, self.data, class, held, &mut unsupported)?;
-        let builder = Builder::new(ctx, actor, self.data, hands)?;
-        record_effects(ctx, skills, &properties, &builder, &mut unsupported)?;
+        let distance = enemy_distance(self.config, self.data.config_defaults());
+        let builder = Builder::new(ctx, actor, self.data, hands, distance)?;
+        record_effects(
+            ctx,
+            self.data,
+            skills,
+            &properties,
+            &builder,
+            &mut unsupported,
+        )?;
         if skills.main_skill().is_none() {
             let skill = builder.default_skill(ctx, &mut unsupported)?;
             ctx.set_default_skill(skill)?;
@@ -170,6 +200,7 @@ fn global_mod(property: &GemProperty, modifier: &Modifier) -> Modifier {
 /// with gem properties applied and their levels validated.
 fn record_effects(
     ctx: &mut StageCtx<'_>,
+    data: &GameData,
     skills: &SkillSetup<'_>,
     properties: &Properties,
     builder: &Builder<'_>,
@@ -223,15 +254,17 @@ fn record_effects(
                 })
             })
             .collect();
-        let support_skills: Vec<_> = list
-            .iter()
-            .filter_map(|&at| {
-                Some(Taken {
-                    skill: &supports.get(at)?.skill,
-                    grade: *graded.get(at)?,
-                })
-            })
-            .collect();
+        let mut support_skills = Vec::with_capacity(list.len());
+        for &at in list {
+            let (Some(support), Some(&grade)) = (supports.get(at), graded.get(at)) else {
+                continue;
+            };
+            support_skills.push(Taken {
+                skill: &support.skill,
+                grade,
+                colour: gem_colour(data, skills, support)?,
+            });
+        }
         let built = effect_of(skills, effect, grade, &gem_globals);
         let skill = builder.build(ctx, built, &support_skills, unsupported)?;
         ctx.push_effect(EffectState {
@@ -244,6 +277,28 @@ fn record_effects(
         })?;
     }
     Ok(())
+}
+
+/// The colour of the granted effect of `support`'s gem, `gemData.grantedEffect.color`; none
+/// without gem data.
+fn gem_colour(
+    data: &GameData,
+    skills: &SkillSetup<'_>,
+    support: &SupportEffect,
+) -> Result<Option<Colour>, CalcError> {
+    let gem = (skills.groups().get(support.group))
+        .and_then(|group| group.gems.get(support.gem))
+        .and_then(|instance| instance.gem);
+    let Some(gem) = gem else {
+        return Ok(None);
+    };
+    if *gem.granted_effect == *support.skill.id {
+        return Ok(support.skill.colour);
+    }
+    let granted = data
+        .skill(&gem.granted_effect)
+        .map_err(CalcError::SkillData)?;
+    Ok(granted.and_then(|skill| skill.colour))
 }
 
 /// The effect to build for `effect` at `grade`, with its gem and gem instance.

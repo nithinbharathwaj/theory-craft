@@ -127,6 +127,7 @@ impl<'d> SetupStages<'d> {
                 setup,
                 data,
                 gear: Gear::new(build.items.as_ref(), data, setup, source, Phase::Items),
+                config: &build.config,
             },
         }
     }

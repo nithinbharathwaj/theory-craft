@@ -17,9 +17,11 @@ use tc_core::model::{KeywordFlags, ModFlags, ModKind, ModName, ModValue, Modifie
 use tc_core::{ModSource, ParseResult, RequestBudget};
 use tc_data::AltQuality;
 use tc_engine::setup::{GemInstance, Setup, SetupStages, new_state, resolve};
+use tc_engine::testkit::SkillCalcCheckpoint;
 use tc_engine::{ActiveSkill, CalcError, DisableReason};
 use tc_engine::{DiagnosticKind, Envs, PassEnv, StageId};
 
+use common::traced::{fixture_xml, player_entries, run_setup_xml, traced_fixtures};
 use common::{DATA, WITCH, Xml};
 
 /// The setup of `build` on the committed data.
@@ -1313,4 +1315,130 @@ fn skill_buffs_gather_global_effects_by_name_merging_base_mods_into_the_first() 
     };
     assert_eq!((&**name, value), ("Life", &ModValue::Number(6.0)));
     assert_eq!(summary(2).len(), 1);
+}
+
+/// The skill of `state` with granted effect `id`: an effect's, else the default skill.
+fn traced_skill<'s>(state: &'s tc_engine::State, id: &str) -> Option<&'s ActiveSkill> {
+    (state.effects().iter().map(|effect| &effect.skill))
+        .chain(state.default_skill())
+        .find(|skill| &*skill.id == id)
+}
+
+/// Each field of `ours` that differs from `pob`, but the data, with both values.
+fn calc_differences(ours: &SkillCalcCheckpoint, pob: &SkillCalcCheckpoint) -> Vec<String> {
+    let mut found = Vec::new();
+    let mut check = |name: &str, ours: String, pob: String| {
+        if ours != pob {
+            found.push(format!("{name}: ours {ours}, PoB {pob}"));
+        }
+    };
+    check(
+        "flags",
+        format!("{:?}", ours.flags),
+        format!("{:?}", pob.flags),
+    );
+    check("cfg", format!("{:?}", ours.cfg), format!("{:?}", pob.cfg));
+    for at in 0..2 {
+        let hand = |calc: &SkillCalcCheckpoint| format!("{:?}", calc.hands[at]);
+        check(&format!("hand {at}"), hand(ours), hand(pob));
+    }
+    check(
+        "supports",
+        format!("{:?}", ours.supports),
+        format!("{:?}", pob.supports),
+    );
+    check(
+        "level",
+        format!("{:?}", ours.level),
+        format!("{:?}", pob.level),
+    );
+    check(
+        "attached",
+        format!("{:?}", ours.attached),
+        format!("{:?}", pob.attached),
+    );
+    found
+}
+
+#[test]
+fn skill_calc_of_every_traced_player_skill_matches_its_offence_entry() {
+    let fixtures = traced_fixtures();
+    assert_eq!(fixtures.len(), 48, "{fixtures:?}");
+    let (mut checked, mut failures) = (0, Vec::new());
+    for id in fixtures {
+        let envs = run_setup_xml(&fixture_xml(&id));
+        let state = envs.get(PassEnv::Main);
+        for checkpoint in player_entries(&id) {
+            let traced = checkpoint.skill.unwrap();
+            let skill_id = traced.id.as_str();
+            let ours = traced_skill(state, skill_id)
+                .unwrap_or_else(|| panic!("{id}: no skill {skill_id}"));
+            let calc = state.skill_calc(&ours.mod_list).unwrap();
+            let pob = traced.calc.unwrap();
+            let found = calc_differences(&SkillCalcCheckpoint::from(calc), &pob);
+            if !found.is_empty() {
+                failures.push(format!("{id} {skill_id}: {}", found.join("; ")));
+            }
+            checked += 1;
+        }
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+    assert_eq!(checked, 48);
+}
+
+/// The skill calc of the one skill of a Witch with the gem `gem`, custom mod lines `lines` and
+/// `config` as her config set's children.
+fn one_skill_calc(gem: &str, lines: &str, config: &str) -> tc_engine::SkillCalc {
+    let group = format!(r#"<Skill><Gem skillId="{gem}" level="1" quality="0"/></Skill>"#);
+    let config = format!(
+        r#"<Config activeConfigSet="1"><ConfigSet id="1">{config}<CustomModifierBlock enabled="true" title="T">{lines}</CustomModifierBlock></ConfigSet></Config>"#
+    );
+    let envs = run_with(&witch(&group, "1", &config), &Lines);
+    let state = envs.get(PassEnv::Main);
+    let [effect] = state.effects() else {
+        panic!("one effect: {:?}", state.effects());
+    };
+    state.skill_calc(&effect.skill.mod_list).unwrap().clone()
+}
+
+#[test]
+fn skill_calc_of_a_disabled_attack_keeps_its_hand_cfg_and_only_the_disable_flag() {
+    let calc = one_skill_calc("CracklingPalmPlayer", "disable skills", "");
+    assert_eq!(calc.flags.iter().collect::<Vec<_>>(), ["disable"]);
+    let main = calc
+        .hand_cfg(tc_engine::Hand::MainHand)
+        .expect("a main hand cfg");
+    assert!(main.flags.contains(ModFlags::UNARMED));
+    let own: Vec<_> = calc.own_conditions(tc_engine::Hand::MainHand).collect();
+    assert_eq!(
+        own,
+        [(tc_core::model::VarId::from_pob("MainHandAttack"), true)]
+    );
+    assert!(calc.hand_cfg(tc_engine::Hand::OffHand).is_none());
+    assert_eq!((calc.level, calc.stat_set), (Some(1), Some(1)));
+    assert!(calc.supports.is_empty());
+}
+
+#[test]
+fn skill_calc_of_an_enabled_skill_has_the_mode_flags() {
+    let calc = one_skill_calc("FireballPlayer", "", "");
+    for mode in ["buffs", "combat", "effective", "spell"] {
+        assert!(calc.flags.contains(mode), "{mode}");
+    }
+    assert!(calc.hand_cfg(tc_engine::Hand::MainHand).is_none());
+}
+
+#[test]
+fn skill_calc_distance_is_the_saved_enemy_distance_else_its_placeholder() {
+    let distance = |config: &str| {
+        one_skill_calc("FireballPlayer", "", config)
+            .cfg()
+            .skill
+            .distance
+    };
+    assert_eq!(distance(""), Some(20.0));
+    let placeholder = r#"<Placeholder name="enemyDistance" number="35"/>"#;
+    assert_eq!(distance(placeholder), Some(35.0));
+    let input = r#"<Input name="enemyDistance" number="50"/>"#;
+    assert_eq!(distance(&format!("{input}{placeholder}")), Some(50.0));
 }
