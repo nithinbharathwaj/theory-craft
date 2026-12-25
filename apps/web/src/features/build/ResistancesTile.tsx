@@ -1,4 +1,5 @@
 import { CircleCheck, TriangleAlert } from "lucide-react";
+import { Link } from "react-router";
 
 import type { Output } from "../../engine/contract.ts";
 import { BentoTile } from "../../ui/bento/BentoTile.tsx";
@@ -6,6 +7,7 @@ import { cx } from "../../ui/cx.ts";
 import { M1_STAT_GROUPS, type ResistanceRowDef } from "../stats/displayStats.ts";
 import { ResistanceMeter, isCapped } from "../stats/ResistanceRow.tsx";
 import { type ShownResistance, shownResistance } from "../stats/statValues.ts";
+import overview from "./BuildOverview.module.css";
 import styles from "./StatTiles.module.css";
 
 const RESISTANCES: readonly ResistanceRowDef[] = M1_STAT_GROUPS.flatMap((group) =>
@@ -54,7 +56,17 @@ export function ResistancesTile({ output }: { readonly output: Output | undefine
   const rows =
     output === undefined ? [] : RESISTANCES.flatMap((def) => shownResistance(def, output) ?? []);
   return (
-    <BentoTile span="hero" title="Resistances" spot loading={output === undefined}>
+    <BentoTile
+      span="hero"
+      title="Resistances"
+      aside={
+        <Link to="calcs?stat=FireResist" className={overview.textLink}>
+          Breakdown
+        </Link>
+      }
+      spot
+      loading={output === undefined}
+    >
       <p className={styles.verdict}>
         <span className={styles.verdictFigure}>
           {rows.filter(atCap).length} of {rows.length}
