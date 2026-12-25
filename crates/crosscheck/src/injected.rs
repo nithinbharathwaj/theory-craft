@@ -2,11 +2,14 @@
 //! 0011 §2, §3): the capture's state, with its references resolved through the object pool, in
 //! the form [`tc_engine::testkit::ctx_from_checkpoint`] builds a state from.
 
+mod skill_state;
+
 use std::collections::{BTreeMap, BTreeSet};
 
 use serde_json::{Map, Value};
 use tc_core::canon::{self, CanonKey, CanonValue};
 use tc_core::model::{Modifier, OutputName, VarId};
+use tc_data::GameData;
 use tc_engine::testkit::{ActorCheckpoint, Checkpoint, Layer, SkillCheckpoint};
 use tc_engine::{ActorRef, SkillId};
 
@@ -34,6 +37,27 @@ const ACTORS: [(&str, ActorRef); 3] = [
 /// layers, a layer without its `mods`, `conditions` or `multipliers`, or a mod, condition or
 /// multiplier the model does not read.
 pub fn checkpoint(bytes: &[u8], key: &InstanceKey) -> Result<Checkpoint, Error> {
+    decode(bytes, key, None)
+}
+
+/// The checkpoint of the capture `key`, as [`checkpoint`] reads it, with the skill's flags,
+/// data and cfgs and its actor's weapons from the capture's skill state, resolved through
+/// `data`.
+///
+/// # Errors
+///
+/// Every error of [`checkpoint`]; [`Error::Invalid`] for a skill state field the model does not
+/// read, a reference the game data does not hold, a hand cfg whose `skillCond` does not inherit
+/// the skill cfg's, or a value of the wrong type.
+pub fn checkpoint_with(
+    bytes: &[u8],
+    key: &InstanceKey,
+    data: &GameData,
+) -> Result<Checkpoint, Error> {
+    decode(bytes, key, Some(data))
+}
+
+fn decode(bytes: &[u8], key: &InstanceKey, data: Option<&GameData>) -> Result<Checkpoint, Error> {
     let trace: Value = crate::driver::parse_capped("trace", bytes, INSTANCES_CAP)?;
     if trace["schema"] != "trace.v2" {
         return Err(Error::invalid(
@@ -79,6 +103,7 @@ pub fn checkpoint(bytes: &[u8], key: &InstanceKey) -> Result<Checkpoint, Error> 
             actor,
             layers: pool.mod_db_layers(id)?,
             stats: stats(output)?,
+            weapons: [None, None],
         });
         layer_ids.insert(name, id.as_str());
     }
@@ -92,10 +117,20 @@ pub fn checkpoint(bytes: &[u8], key: &InstanceKey) -> Result<Checkpoint, Error> 
             let mod_db = layer_ids.get(key.actor.as_str()).copied();
             let skill_id = SkillId::new(skill.as_str())
                 .map_err(|_| Error::invalid("skill", skill.as_str()))?;
+            let mut calc = None;
+            if let (Some(data), Some(state)) = (data, state["data"].get("skill")) {
+                let (decoded, weapons) =
+                    skill_state::decode(&canon_of(state, "skill state")?, &refs, &pool, data)?;
+                calc = Some(decoded);
+                if let Some(entry) = actors.iter_mut().find(|entry| entry.actor == actor) {
+                    entry.weapons = weapons;
+                }
+            }
             Some(SkillCheckpoint {
                 id: skill_id,
                 actor,
                 layers: pool.skill_layers(id, mod_db)?,
+                calc,
             })
         }
         (Some(_), None) => return Err(Error::invalid("skill modList", &wanted)),
@@ -201,8 +236,7 @@ enum LayerClass {
 /// A layer from a pooled object's `data`: a ModDb's `mods` by name or a ModList's array part,
 /// and its `conditions` and `multipliers`.
 fn layer(data: &Value, class: LayerClass) -> Result<Layer, Error> {
-    let data = canon::decode(data.to_string().as_bytes())
-        .map_err(|_| Error::invalid("layer data", "not canon"))?;
+    let data = canon_of(data, "layer data")?;
     let entries = table(&data);
     let field = |name: &'static str| {
         entries
@@ -254,6 +288,11 @@ fn layer(data: &Value, class: LayerClass) -> Result<Layer, Error> {
         conditions,
         multipliers,
     })
+}
+
+/// A value of a capture's state, in canon nested form.
+fn canon_of(value: &Value, field: &'static str) -> Result<CanonValue, Error> {
+    canon::decode(value.to_string().as_bytes()).map_err(|_| Error::invalid(field, "not canon"))
 }
 
 /// The entries of a table; none for any other value.

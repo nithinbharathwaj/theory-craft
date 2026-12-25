@@ -33,7 +33,7 @@ mod test_data;
 pub mod testkit;
 mod weapon;
 
-pub use active_skill::{ActiveSkill, DisableReason, SkillFlags};
+pub use active_skill::{ActiveSkill, DisableReason, SkillFlags, gem_cfg};
 pub use calculation::{Calculation, calculate, calculate_with};
 pub use capture::{Capture, instances_json};
 pub use diagnostics::{Diagnostic, DiagnosticKind, LineOrigin, LineProblem};
