@@ -13,6 +13,12 @@ export const MECHANIC_MESSAGES: ReadonlyMap<string, string> = new Map(
     "defence.reserved_pool_aura": "Auras based on reserved life or mana aren't calculated yet.",
     "defence.resist_conversion": "Converting one resistance to another isn't calculated yet.",
     "defence.skill_reservation": "Reservation by skills isn't calculated yet.",
+    "offence.disabled_skill": "Disabled skills aren't calculated yet.",
+    "offence.minion_data": "Minion limits and permanent minion durations aren't calculated yet.",
+    "offence.skill_mod_conversion":
+      "Some effects that convert or add to a skill's modifiers aren't calculated yet.",
+    "offence.skill_type_stats":
+      "Stats of traps, mines, totems, brands, warcries, corpses, remnants and hazards aren't calculated yet.",
     "perform.charges_misc_buffs": "Charges and some buffs aren't calculated yet.",
     "perform.main_skill_conditions":
       "Effects that depend on your main skill aren't calculated yet.",
