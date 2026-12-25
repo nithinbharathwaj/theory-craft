@@ -13,8 +13,9 @@ use tc_moddb::{KindFilter, QueryCfg};
 
 use super::build::{Builder, Effect};
 use super::gem_property::{BaseNames, GemProperty, Grade, Target};
+use super::mod_list::{GemSource, Taken};
 use super::supports::{GroupGrades, support_level};
-use super::{Group, SkillSetup, Unsupported};
+use super::{ActiveEffect, Group, SkillSetup, Unsupported};
 use crate::stages::setup::Setup;
 use crate::{
     ActorRef, CalcError, DiagnosticKind, EffectState, InvocationId, OutFamily, Stage, StageCtx,
@@ -203,19 +204,14 @@ fn record_effects(
             .collect();
         let support_skills: Vec<_> = list
             .iter()
-            .filter_map(|&at| supports.get(at).map(|support| &*support.skill))
+            .filter_map(|&at| {
+                Some(Taken {
+                    skill: &supports.get(at)?.skill,
+                    grade: *graded.get(at)?,
+                })
+            })
             .collect();
-        let gem = skills
-            .groups()
-            .get(effect.group)
-            .and_then(|group| group.gems.get(effect.gem))
-            .and_then(|gem| gem.gem);
-        let built = Effect {
-            skill: &effect.skill,
-            stat_set: effect.stat_set,
-            grade,
-            gem,
-        };
+        let built = effect_of(skills, effect, grade);
         let skill = builder.build(ctx, built, &support_skills, unsupported)?;
         ctx.push_effect(EffectState {
             effect: index,
@@ -227,6 +223,27 @@ fn record_effects(
         })?;
     }
     Ok(())
+}
+
+/// The effect to build for `effect` at `grade`, with its gem and gem instance.
+fn effect_of<'s>(skills: &'s SkillSetup<'_>, effect: &'s ActiveEffect, grade: Grade) -> Effect<'s> {
+    let instance = skills
+        .groups()
+        .get(effect.group)
+        .and_then(|group| group.gems.get(effect.gem));
+    Effect {
+        skill: &effect.skill,
+        stat_set: effect.stat_set,
+        grade,
+        gem: instance.and_then(|gem| gem.gem),
+        source: instance.map(|gem| GemSource {
+            level: gem.level,
+            quality: gem.quality,
+            corrupted: gem.corrupted,
+            corrupt_level: gem.corrupt_level,
+            from_tree: gem.from_tree,
+        }),
+    }
 }
 
 impl Properties {

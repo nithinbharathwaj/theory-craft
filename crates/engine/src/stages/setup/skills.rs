@@ -13,11 +13,8 @@ mod flags;
 mod gem_property;
 mod gems;
 mod granted;
-#[cfg_attr(
-    not(test),
-    expect(dead_code, reason = "m3-07b builds the skill mod list from it")
-)]
 mod instance_mods;
+mod mod_list;
 mod records;
 mod stage;
 mod supports;

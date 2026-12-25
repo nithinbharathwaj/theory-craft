@@ -5,6 +5,8 @@ use std::collections::BTreeSet;
 
 use tc_core::model::{KeywordFlags, ModFlags, SkillTypeId};
 
+use crate::SkillRef;
+
 /// An active skill's flags, PoB's `skillFlags`: the names it holds as true.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct SkillFlags(BTreeSet<Box<str>>);
@@ -71,6 +73,9 @@ pub struct ActiveSkill {
     pub keyword_flags: KeywordFlags,
     /// Why the skill is disabled, if it is.
     pub disabled: Option<DisableReason>,
+    /// The skill in the state whose mod list is the skill mod list; a disabled skill's is
+    /// empty.
+    pub mod_list: SkillRef,
 }
 
 impl ActiveSkill {

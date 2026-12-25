@@ -13,7 +13,7 @@ use std::time::{Duration, Instant};
 use tc_build::{Build, Limits};
 use tc_core::budget::{BudgetLimits, Counter};
 use tc_core::canon;
-use tc_core::model::{KeywordFlags, ModFlags, Modifier};
+use tc_core::model::{KeywordFlags, ModFlags, ModValue, Modifier, TableKey, TagKind};
 use tc_core::{ModSource, ParseResult, RequestBudget};
 use tc_data::AltQuality;
 use tc_engine::setup::{GemInstance, Setup, SetupStages, new_state, resolve};
@@ -1006,4 +1006,126 @@ fn skill_setup_alt_quality_ignores_a_gemling_quality_custom_mod() {
     let fireball = r#"<Skill><Gem skillId="FireballPlayer" level="1" quality="0"/></Skill>"#;
     let envs = run_with(&witch_with_lines(fireball, "gemling quality", ""), &Lines);
     assert_eq!(envs.get(PassEnv::Main).alt_quality(), AltQuality::Without);
+}
+
+/// The canonical encoding of each mod of `mods`, sorted: PoB merges a stat set's stats in an
+/// order that varies per process, so only the multiset is fixed (design note 0014 §4).
+fn mod_multiset<'m>(mods: impl IntoIterator<Item = &'m Modifier>) -> Vec<String> {
+    let mut encoded: Vec<String> = mods
+        .into_iter()
+        .map(|m| canon::encode(&canon::CanonValue::from(m)))
+        .collect();
+    encoded.sort_unstable();
+    encoded
+}
+
+/// Each player skill captured at `offence.entry` in the trace of fixture `id`, by granted
+/// effect id, with the mods of its base skill ModList layer: the layer whose parent is the
+/// player's ModDb.
+fn traced_skill_mod_lists(id: &str) -> Vec<(String, Vec<Modifier>)> {
+    let trace: serde_json::Value =
+        serde_json::from_slice(&fs::read(golden_dir(id).join("trace.json")).unwrap()).unwrap();
+    let objects = &trace["objects"];
+    let object = |reference: &serde_json::Value| {
+        let reference = reference.as_str().unwrap();
+        &objects[reference.strip_prefix("object:").unwrap()]
+    };
+    let mut skills: Vec<(String, Vec<Modifier>)> = Vec::new();
+    for capture in trace["captures"].as_array().unwrap() {
+        let refs = &capture["state"]["refs"];
+        let (Some(skill), Some(list)) = (
+            refs["/skill/cfg/skillGrantedEffect"].as_str(),
+            refs.get("/skill/modList"),
+        ) else {
+            continue;
+        };
+        let mut layer = object(list);
+        while layer["refs"].get("/parent").is_some()
+            && object(&layer["refs"]["/parent"])["class"] == "ModList"
+        {
+            layer = object(&layer["refs"]["/parent"]);
+        }
+        if layer["refs"]["/actor"] != "actor:player" {
+            continue;
+        }
+        let id = skill.strip_prefix("skill:").unwrap().to_owned();
+        if skills.iter().any(|(seen, _)| *seen == id) {
+            continue;
+        }
+        let data = layer["data"].as_object().unwrap();
+        let mut slots: Vec<(usize, &serde_json::Value)> = data
+            .iter()
+            .filter_map(|(key, value)| Some((key.strip_prefix('#')?.parse().ok()?, value)))
+            .collect();
+        slots.sort_unstable_by_key(|&(slot, _)| slot);
+        let mods = slots
+            .into_iter()
+            .map(|(_, value)| {
+                let bytes = serde_json::to_vec(value).unwrap();
+                Modifier::try_from(&canon::decode(&bytes).unwrap()).unwrap()
+            })
+            .collect();
+        skills.push((id, mods));
+    }
+    skills
+}
+
+/// What the skill mod list does not build yet: global effects, which PoB moves from the list
+/// to the skill's buffs, and the stage counts PoB adds from `Base`.
+fn built_by_m3_07b(modifier: &Modifier) -> bool {
+    let global = modifier.tags.iter().any(|tag| {
+        matches!(&tag.kind, TagKind::Unknown(raw)
+            if raw.table.get(&TableKey::Str("type".into()))
+                == Some(&ModValue::Str("GlobalEffect".into())))
+    });
+    let staged = modifier
+        .source
+        .as_ref()
+        .is_some_and(|s| s.as_str() == "Base")
+        && modifier.name.to_pob().starts_with("Multiplier:");
+    global || staged
+}
+
+/// The opted-in trace.v2 fixtures without items, whose skills the engine builds as PoB does.
+fn traced_fixtures_without_items() -> Vec<String> {
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/crosscheck/golden/L4");
+    let mut ids: Vec<String> = fs::read_dir(dir)
+        .unwrap()
+        .map(|entry| entry.unwrap().path())
+        .filter(|path| {
+            let trace = fs::read_to_string(path.join("trace.json")).unwrap_or_default();
+            let build = fs::read_to_string(path.join("build.xml")).unwrap();
+            trace.contains(r#""schema":"trace.v2""#) && !build.contains("<Item ")
+        })
+        .map(|path| path.file_name().unwrap().to_str().unwrap().to_owned())
+        .collect();
+    ids.sort_unstable();
+    ids
+}
+
+#[test]
+fn skill_mod_list_of_every_traced_player_skill_matches_its_base_layer() {
+    let fixtures = traced_fixtures_without_items();
+    assert!(fixtures.len() >= 20, "{fixtures:?}");
+    let mut checked = 0;
+    for id in fixtures {
+        let envs = run_setup(&fixture(&id, |xml| xml));
+        let state = envs.get(PassEnv::Main);
+        let skills: Vec<&ActiveSkill> = state
+            .effects()
+            .iter()
+            .map(|effect| &effect.skill)
+            .chain(state.default_skill())
+            .collect();
+        for (skill_id, traced) in traced_skill_mod_lists(&id) {
+            let skill = skills.iter().find(|skill| *skill.id == *skill_id);
+            let skill = skill.unwrap_or_else(|| panic!("{id}: no skill {skill_id}"));
+            let ours = state.skill_mods(&skill.mod_list).unwrap();
+            let built =
+                |mods: &'_ [Modifier]| mod_multiset(mods.iter().filter(|m| !built_by_m3_07b(m)));
+            assert_eq!(built(ours), built(&traced), "{id}: {skill_id}");
+            checked += 1;
+        }
+    }
+    assert!(checked >= 23, "{checked} skills");
 }
