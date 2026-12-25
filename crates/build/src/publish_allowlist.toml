@@ -1,5 +1,54 @@
 schema = "publish-allowlist.v1"
-version = 1
+version = 2
+
+[item_text]
+keep = [
+    "Allow Duplicate Variants",
+    "Armour",
+    "Base Type Id",
+    "Base Variant",
+    "Catalyst",
+    "CatalystQuality",
+    "Charm Slots",
+    "Cluster Jewel Node Count",
+    "Cluster Jewel Skill",
+    "Crafted",
+    "Energy Shield",
+    "Evasion",
+    "Has Alt Variant",
+    "Has Alt Variant Five",
+    "Has Alt Variant Four",
+    "Has Alt Variant Three",
+    "Has Alt Variant Two",
+    "Implicits",
+    "Item Level",
+    "League",
+    "LevelReq",
+    "Limited to",
+    "Prefix",
+    "Quality",
+    "Radius",
+    "Rarity",
+    "Rune",
+    "Runic Ward",
+    "Selected Alt Variant",
+    "Selected Alt Variant Five",
+    "Selected Alt Variant Four",
+    "Selected Alt Variant Three",
+    "Selected Alt Variant Two",
+    "Selected Base Variant",
+    "Selected Variant",
+    "Selected Variant Group",
+    "Selected Version",
+    "Sockets",
+    "Spirit",
+    "Suffix",
+    "Talisman Tier",
+    "Unreleased",
+    "Variant",
+    "Version",
+]
+strip = ["Unique ID"]
 
 [element."PathOfBuilding2"]
 
@@ -80,7 +129,7 @@ keep = ["activeItemSet", "showStatDifferences", "useSecondWeaponSet", "weaponSet
 
 [element."PathOfBuilding2/Items/Item"]
 keep = ["id", "variant", "variantAlt", "variantAlt2", "variantAlt3", "variantAlt4", "variantAlt5"]
-text = "keep"
+text = "item"
 
 [element."PathOfBuilding2/Items/Item/ModRange"]
 keep = ["id", "range"]
@@ -209,7 +258,7 @@ keep = [
 strip = ["title"]
 
 [element."PathOfBuilding2/Tree/Spec/URL"]
-text = "keep"
+text = "tree-url"
 
 [element."PathOfBuilding2/Tree/Spec/WeaponSet1"]
 keep = ["nodes"]
