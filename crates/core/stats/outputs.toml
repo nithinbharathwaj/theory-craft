@@ -138,6 +138,76 @@ numbers = [
   "EnemyLifeRegen", "EnemyManaRegen", "EnemyEnergyShieldRegen",
 ]
 
+# The actor-level twin of HandOffence: the `Skill` pass's output and the combined hands
+# (design note 0010 §7.5). Its numbers are exactly HandOffence's.
+# Behaviour reference: CalcOffence.lua calcs.offence, the Skill pass and combineStat @ 868135ae
+[[family]]
+name = "Offence"
+scope = "actor"
+numbers = [
+  "{damage}CritAverage", "{damage}HitAverage", "{damage}MinBase", "{damage}MaxBase",
+  "{damage}SummedMinBase", "{damage}SummedMaxBase",
+  "{damage}StoredHitMin", "{damage}StoredHitMax", "{damage}StoredHitAvg",
+  "{damage}StoredCritMin", "{damage}StoredCritMax", "{damage}StoredCritAvg",
+  "{damage}StoredCombinedAvg",
+  "{damage}Min", "{damage}Max", "{damage}CritMin", "{damage}CritMax",
+  "HeavyStunPhysicalMin", "HeavyStunPhysicalMax", "HeavyStunLightningMin",
+  "HeavyStunLightningMax", "HeavyStunFireMin", "HeavyStunFireMax", "HeavyStunChaosMin",
+  "HeavyStunChaosMax",
+  "{leech}LeechDuration", "{leech}LeechInstances", "{leech}LeechInstantProportion",
+  "{leech}LeechActiveInstances", "{leech}LeechCritActiveChance",
+  "{leech}LeechBaseMin", "{leech}LeechBaseMax", "{leech}LeechBaseEffective",
+  "{leech}LeechAmountHitMin", "{leech}LeechAmountHitMax", "{leech}LeechAmountHitAvg",
+  "{leech}LeechAmountCritMin", "{leech}LeechAmountCritMax", "{leech}LeechAmountCritAvg",
+  "{leech}LeechAmountAvg",
+  "LifeLeechFrom{damage}", "ManaLeechFrom{damage}", "EnergyShieldLeechFrom{damage}",
+  "{leech}OnHit", "{leech}OnHitRate", "{leech}OnKill",
+  "Accuracy", "AccuracyHitChance", "HitChance", "enemyBlockChance",
+  "AncestralCallDamageEffect", "AncestralEmpowermentDamageEffect",
+  "AncestralEmpowermentCombinedDamageEffect", "FistOfWarDamageEffect", "ScaledDamageEffect",
+  "AverageHit", "AverageDamage", "TotalMin", "TotalMax", "TotalDPS", "allMult",
+  "{damage}EffMult", "DpsMultiplier", "Repeats", "AverageBurstHits", "Speed", "CastRate", "Time",
+  "Cooldown",
+  "CritChance", "CritEffect", "CritMultiplier", "BonusCritDotMultiplier",
+  "PreEffectiveCritChance", "PreEffectiveCritMultiplier", "PreBifurcateCritChance",
+  "CritBifurcates",
+  "DoubleDamageChance", "DoubleDamageChanceOnCrit", "DoubleDamageEffect",
+  "TripleDamageChance", "TripleDamageChanceOnCrit", "TripleDamageEffect",
+  "BleedChanceOnHit", "BleedChanceOnCrit", "PoisonChanceOnHit", "PoisonChanceOnCrit",
+  "ChaosPoisonChance", "IgniteChance", "IgniteDPS", "IgniteChanceOnHit", "IgniteChanceOnCrit",
+  "IgniteFireMin", "IgniteFireMax", "ShockChanceOnHit", "ShockChanceOnCrit", "ShockLightningMin",
+  "ShockLightningMax", "ShockChance", "ShockDuration", "ShockEffectMod", "ChillChanceOnHit",
+  "ChillChanceOnCrit", "chillMinimumThreshold",
+  "FreezeChanceOnHit", "FreezeChanceOnCrit", "FreezeColdMin", "FreezeColdMax",
+  "FreezeDurationMod", "BrittleChance", "SappedChance", "ScorchChance",
+  "ImpaleChance", "ImpaleChanceOnCrit",
+  "KnockbackChance", "KnockbackChanceOnHit", "KnockbackChanceOnCrit",
+  "EnemyStunDuration", "EnemyStunThresholdMod",
+  "EnemyLifeRegen", "EnemyManaRegen", "EnemyEnergyShieldRegen",
+]
+
+# Behaviour reference: CalcOffence.lua calcs.offence § skill data (lines 670-2343) @ 868135ae
+[[family]]
+name = "OffenceSkill"
+scope = "actor"
+numbers = ["AreaOfEffectMod", "ArmourBreakPerHit"]
+
+# Behaviour reference: CalcOffence.lua calcs.offence § costs (lines 2344-2582) @ 868135ae
+[[family]]
+name = "OffenceCosts"
+scope = "actor"
+numbers = ["ManaCostPayablePool"]
+
+# Behaviour reference: CalcOffence.lua calcs.offence § speed and its combination
+# (lines 2840-3492) @ 868135ae
+[[family]]
+name = "OffenceSpeed"
+scope = "actor"
+numbers = [
+  "HitTime", "HitSpeed", "ChannelTime", "ChannelSpeed", "QuantityMultiplier",
+  "MovementSpeedWhileUsingSkill", "MovementSpeedWhileUsingSkillPercent", "SustainableTrauma",
+]
+
 # Typed collections. A `list` is a PoB array, `/<pob>/#<n>/<field>`, whose entries keep PoB's
 # insertion order; `identity` names the fields that label an entry. Identity is a label, not a
 # key: entries are compared by index, and two entries may share an identity, as two untriggered

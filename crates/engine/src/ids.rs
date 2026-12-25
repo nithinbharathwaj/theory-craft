@@ -115,6 +115,24 @@ impl SkillId {
 /// instance key is its [`pob_name`](Hand::pob_name).
 pub use tc_core::stats::Hand;
 
+/// The value of `hand` in a pair held main hand first.
+pub(crate) fn by_hand<T>(pair: &[T; 2], hand: Hand) -> &T {
+    let [main, off] = pair;
+    match hand {
+        Hand::MainHand => main,
+        Hand::OffHand => off,
+    }
+}
+
+/// The value of `hand` in a pair held main hand first, to change.
+pub(crate) fn by_hand_mut<T>(pair: &mut [T; 2], hand: Hand) -> &mut T {
+    let [main, off] = pair;
+    match hand {
+        Hand::MainHand => main,
+        Hand::OffHand => off,
+    }
+}
+
 /// The kind of a pass: which of PoB's calculation drivers it reproduces.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum PassKind {
