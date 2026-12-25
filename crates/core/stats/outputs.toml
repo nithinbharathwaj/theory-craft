@@ -204,8 +204,8 @@ name = "OffenceCosts"
 scope = "actor"
 numbers = ["ManaCostPayablePool"]
 
-# Behaviour reference: CalcOffence.lua calcs.offence § speed and its combination
-# (lines 2840-3492) @ 868135ae
+# Behaviour reference: CalcOffence.lua calcs.offence § configure damage passes
+# (lines 2666-2750), speed and its combination (lines 2840-3492) @ 868135ae
 [[family]]
 name = "OffenceSpeed"
 scope = "actor"
@@ -213,7 +213,7 @@ numbers = [
   "QuantityMultiplier", "MovementSpeedWhileUsingSkill", "MovementSpeedWhileUsingSkillPercent",
   "SustainableTrauma",
 ]
-flags = ["enemyHasSpellBlock"]
+flags = ["enemyHasSpellBlock", "PreciseTechnique"]
 
 # Typed collections. A `list` is a PoB array, `/<pob>/#<n>/<field>`, whose entries keep PoB's
 # insertion order; `identity` names the fields that label an entry. Identity is a label, not a
