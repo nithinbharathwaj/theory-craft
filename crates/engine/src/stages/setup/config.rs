@@ -11,12 +11,13 @@ use crate::{
 };
 
 /// The inputs the stages read (`setup.character`, offence), which the snapshot need not match.
-const READ_INPUTS: [&str; 5] = [
+const READ_INPUTS: [&str; 6] = [
     "resistancePenalty",
     "repeatMode",
     "ruthlessSupportMode",
     "EEIgnoreHitDamage",
     "ChanceToIgnoreEnemyPhysicalDamageReductionMode",
+    "PvpScaling",
 ];
 
 /// Adds the default config's mods to the actor, and reports `config.options` once, on the player,

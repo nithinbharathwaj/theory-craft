@@ -1,0 +1,29 @@
+# Average damage and DPS (PLAN M3-15, design note 0010 §3): loop B's average DPS stage, per
+# pass; the last pass leaves after combine B.
+# The dual wields: the skill-level values combine B gives from both hands, after the off hand's
+# pass.
+# The keys are explicit; xtask/tests/fixture_slices.rs checks them against each listed golden
+# and each exit capture.
+schema = "slice.v1"
+name = "M3-15-skill-dual-wield"
+mode = ["injected"]
+fixtures = [
+  "pass-dual-wield-maces-warrior-l50", "port-attacks-dual-wield-alternating-warrior-l50",
+  "port-attacks-dual-wield-double-warrior-l50",
+]
+actors = ["player"]
+keys = [
+  "/AverageDamage", "/ChaosStoredCombinedAvg", "/ColdStoredCombinedAvg", "/CritBifurcates",
+  "/CritChance", "/CritMultiplier", "/DpsMultiplier", "/EnergyShieldOnHit",
+  "/EnergyShieldOnHitRate", "/EnergyShieldOnKill", "/FireStoredCombinedAvg", "/LifeOnHit",
+  "/LifeOnHitRate", "/LifeOnKill", "/LightningStoredCombinedAvg", "/ManaOnHit", "/ManaOnHitRate",
+  "/ManaOnKill", "/PhysicalStoredCombinedAvg", "/PreEffectiveCritChance",
+  "/PreEffectiveCritMultiplier", "/PvpAverageDamage", "/PvpTotalDPS", "/TotalDPS",
+]
+absent_keys = ["/Minion"]
+
+[injected]
+entry = "offence.average_dps"
+exit = ["offence.combine_leech"]
+pass = "main"
+hand = "off-hand"

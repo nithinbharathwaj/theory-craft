@@ -121,7 +121,7 @@ impl Rig {
     }
 
     fn average(&mut self, hand: Option<Hand>) -> Result<(), CalcError> {
-        self.run(&AverageDps::new(), hand)
+        self.run(&AverageDps::new(PvpScaling::Off), hand)
     }
 
     fn combine(&mut self) -> Result<(), CalcError> {
@@ -253,9 +253,35 @@ fn a_monster_explosion_is_unsupported_and_every_pvp_flag_is_reset() {
     let kinds: Vec<_> = rig.state.diagnostics().iter().map(|d| &d.kind).collect();
     let mechanic = "offence.corpse_explosion";
     assert_eq!(kinds, [&DiagnosticKind::Unsupported { mechanic }]);
-    for flag in PVP_FLAGS {
+    for (flag, _) in PVP_FLAGS {
         assert!(!rig.calc().flags.contains(flag), "{flag}");
     }
+}
+
+#[test]
+fn pvp_scaling_sets_the_pvp_flags_from_the_skills_and_is_unsupported() {
+    let mut rig = Rig::attack(&["weapon1Attack"], &[], &[]);
+    rig.averages(AVERAGES)
+        .stats(&[(OutStat::Speed, 2.0)])
+        .hand_stats(
+            Hand::MainHand,
+            &[
+                (HandStat::CritChance, 0.0),
+                (HandStat::HitChance, 100.0),
+                (HandStat::DpsMultiplier, 1.0),
+            ],
+        );
+    let stage = AverageDps::new(PvpScaling::On);
+    rig.run(&stage, Some(Hand::MainHand)).unwrap();
+    let set: Vec<&str> = PVP_FLAGS
+        .iter()
+        .map(|&(flag, _)| flag)
+        .filter(|flag| rig.calc().flags.contains(flag))
+        .collect();
+    assert_eq!(set, ["isPvP", "attackPvP", "weapon1AttackPvP"]);
+    let kinds: Vec<_> = rig.state.diagnostics().iter().map(|d| &d.kind).collect();
+    assert_eq!(kinds, [&DiagnosticKind::Unsupported { mechanic: PVP }]);
+    assert_eq!(rig.hand(Hand::MainHand, HandStat::TotalDPS), Some(20.0));
 }
 
 fn dual_wield(data: &[(&str, ModValue)]) -> Rig {

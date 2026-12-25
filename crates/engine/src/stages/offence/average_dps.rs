@@ -22,15 +22,35 @@ use crate::{
 
 const ID: StageId = StageId::new("offence.average_dps");
 
-/// The skill flags PoB resets on every pass before its PvP values, which need `PvpScaling`.
-const PVP_FLAGS: [&str; 6] = [
-    "isPvP",
-    "notAttackPvP",
-    "attackPvP",
-    "weapon1AttackPvP",
-    "weapon2AttackPvP",
-    "notAveragePvP",
+const PVP: &str = "offence.pvp";
+
+/// Each PvP skill flag PoB sets on every pass, with the skill flag it copies under PvP scaling;
+/// `isPvP` copies none and `notAttackPvP` the negation of `attack`.
+const PVP_FLAGS: [(&str, PvpFlag); 6] = [
+    ("isPvP", PvpFlag::Set),
+    ("notAttackPvP", PvpFlag::Not("attack")),
+    ("attackPvP", PvpFlag::Copy("attack")),
+    ("weapon1AttackPvP", PvpFlag::Copy("weapon1Attack")),
+    ("weapon2AttackPvP", PvpFlag::Copy("weapon2Attack")),
+    ("notAveragePvP", PvpFlag::Copy("notAverage")),
 ];
+
+#[derive(Clone, Copy, Debug)]
+enum PvpFlag {
+    Set,
+    Copy(&'static str),
+    Not(&'static str),
+}
+
+/// The config's PvP scaling, PoB's `configInput.PvpScaling`.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum PvpScaling {
+    /// Unset or `false`.
+    #[default]
+    Off,
+    /// Set to any other value.
+    On,
+}
 
 #[derive(Debug)]
 struct Names {
@@ -43,14 +63,16 @@ struct Names {
 /// The average damage and DPS stage of one calculation.
 #[derive(Debug)]
 pub struct AverageDps {
+    pvp: PvpScaling,
     names: Names,
 }
 
 impl AverageDps {
-    /// The stage.
+    /// The stage with the config's PvP scaling.
     #[must_use]
-    pub fn new() -> Self {
+    pub fn new(pvp: PvpScaling) -> Self {
         Self {
+            pvp,
             names: Names {
                 has_seals: names(["HasSeals"]),
                 damage_seal: names(["DamageSeal"]),
@@ -58,12 +80,6 @@ impl AverageDps {
                 seal_repeat_penalty: names(["SealRepeatPenalty"]),
             },
         }
-    }
-}
-
-impl Default for AverageDps {
-    fn default() -> Self {
-        Self::new()
     }
 }
 
@@ -121,14 +137,32 @@ impl Stage for AverageDps {
         let dps_multiplier = required(ctx, &at, HandStat::DpsMultiplier)?;
         let dps = total_dps(damage, rate, dps_multiplier, quantity);
         ctx.set_pass_stat(&at, HandStat::TotalDPS, dps)?;
-        for flag in PVP_FLAGS {
-            ctx.set_skill_flag(&at.skill, flag, false)?;
-        }
-        Ok(())
+        self.pvp_flags(ctx, &at)
     }
 }
 
 impl AverageDps {
+    /// Sets the PvP skill flags; PoB's PvP values under PvP scaling are reported as unsupported.
+    fn pvp_flags(&self, ctx: &mut StageCtx<'_>, at: &OffenceAt) -> Result<(), CalcError> {
+        let flags = &ctx.skill_calc(&at.skill)?.flags;
+        let values = PVP_FLAGS.map(|(name, flag)| {
+            let value = self.pvp == PvpScaling::On
+                && match flag {
+                    PvpFlag::Set => true,
+                    PvpFlag::Copy(of) => flags.contains(of),
+                    PvpFlag::Not(of) => !flags.contains(of),
+                };
+            (name, value)
+        });
+        for (name, value) in values {
+            ctx.set_skill_flag(&at.skill, name, value)?;
+        }
+        if self.pvp == PvpScaling::On {
+            ctx.diagnose(DiagnosticKind::Unsupported { mechanic: PVP })?;
+        }
+        Ok(())
+    }
+
     /// The share of each repeat's damage in the burst: a Seal's `SealRepeatPenalty`, else 1.
     fn repeat_penalty(&self, ctx: &mut StageCtx<'_>, at: &OffenceAt) -> Result<f64, CalcError> {
         let mods = Mods::skill(ctx, &at.skill)?;
