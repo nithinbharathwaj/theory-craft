@@ -15,7 +15,7 @@ use std::path::Path;
 use anyhow::{Context, Result, bail, ensure};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use tc_build::{Build, ConfigValue, Level, Limits, NodeId, Op};
+use tc_build::{Build, ConfigValue, Level, Limits, NodeId, Op, OpFault, Tree};
 use tc_core::RequestBudget;
 use tc_crosscheck::data::load_dir;
 use tc_data::GameData;
@@ -75,6 +75,7 @@ pub fn run(root: &Path, args: &[&str]) -> Result<()> {
     let pools = Pools::new(&data, fixture_config(root, &committed)?);
     let mut oracle = Oracle::start(root)?;
     let mut loaded = BTreeMap::new();
+    let mut coverage = Coverage::default();
     let mut differing = 0;
     for index in 0..variants {
         let mut rng = Rng::new(seed, index);
@@ -92,6 +93,7 @@ pub fn run(root: &Path, args: &[&str]) -> Result<()> {
             },
         };
         let variant = generate::variant(&base.build, &pools, &mut rng)?;
+        coverage.record(&base.build, &variant, &data, pools.tree());
         let verdict = check(&mut oracle, &data, &pools, base, &variant)?;
         let refused = if variant.refused.is_some() {
             ", 1 refused"
@@ -110,6 +112,7 @@ pub fn run(root: &Path, args: &[&str]) -> Result<()> {
             differing += 1;
         }
     }
+    println!("coverage: {coverage}");
     ensure!(
         differing == 0,
         "{differing} of {variants} variants (seed {seed}) leave different states"
@@ -138,6 +141,91 @@ fn pick_base(bases: &[Base], rng: &mut Rng) -> Option<usize> {
         _ => (0..bases.len()).collect(),
     };
     pool.get(rng.below(pool.len())?).copied()
+}
+
+/// What a run's ops exercised.
+#[derive(Debug, Default, PartialEq, Eq)]
+struct Coverage {
+    allocs: usize,
+    deallocs: usize,
+    refused_allocs: usize,
+    refused_deallocs_with_dependents: usize,
+    refused_other: usize,
+    weapon_set_nodes: usize,
+    unlock_nodes: usize,
+}
+
+impl Coverage {
+    /// Counts the ops of `variant`, each on the build the earlier ones leave from `base`.
+    fn record(&mut self, base: &Build, variant: &generate::Variant, data: &GameData, tree: &Tree) {
+        let mut build = base.clone();
+        for op in variant.ops.iter().chain(&variant.refused) {
+            let fault = generate::refusal(&build, op, tree);
+            let node = match (op, fault) {
+                (Op::Alloc(node), None) => {
+                    self.allocs += 1;
+                    Some(node)
+                }
+                (Op::Dealloc(node), None) => {
+                    self.deallocs += 1;
+                    Some(node)
+                }
+                (Op::Alloc(node), Some(_)) => {
+                    self.refused_allocs += 1;
+                    Some(node)
+                }
+                (Op::Dealloc(node), Some(OpFault::HasDependents)) => {
+                    self.refused_deallocs_with_dependents += 1;
+                    Some(node)
+                }
+                (_, Some(_)) => {
+                    self.refused_other += 1;
+                    None
+                }
+                _ => None,
+            };
+            if let Some(node) = node {
+                self.touch(&build, *node, data);
+            }
+            if fault.is_none() {
+                let _applied = build.apply(op, tree, &mut RequestBudget::default());
+            }
+        }
+    }
+
+    /// Counts `node` as touching a weapon set when it or a linked node is a weapon-set node of
+    /// `build`, and as touching an unlock constraint when it or a linked node has one.
+    fn touch(&mut self, build: &Build, node: NodeId, data: &GameData) {
+        let sets = &build.passive_spec.weapon_sets;
+        let tree_node = |id: u32| data.node(tc_data::NodeId::new(id));
+        let linked: Vec<u32> = tree_node(node.0)
+            .map(|n| n.linked.iter().map(|link| link.get()).collect())
+            .unwrap_or_default();
+        let around = || std::iter::once(node.0).chain(linked.iter().copied());
+        if around().any(|id| sets.contains_key(&NodeId(id))) {
+            self.weapon_set_nodes += 1;
+        }
+        if around().any(|id| tree_node(id).is_some_and(|n| !n.unlock_constraint.is_empty())) {
+            self.unlock_nodes += 1;
+        }
+    }
+}
+
+impl fmt::Display for Coverage {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(
+            f,
+            "{} allocs and {} deallocs applied; refused {} allocs, {} deallocs with dependents \
+             and {} other ops; {} ops near weapon-set nodes, {} near unlock-constrained nodes",
+            self.allocs,
+            self.deallocs,
+            self.refused_allocs,
+            self.refused_deallocs_with_dependents,
+            self.refused_other,
+            self.weapon_set_nodes,
+            self.unlock_nodes
+        )
+    }
 }
 
 fn printable(verdict: &Verdict) -> String {
@@ -415,6 +503,7 @@ mod tests {
         let bases = bases(root()).unwrap();
         let pools = Pools::new(&data, fixture_config(root(), &bases).unwrap());
         let (mut seen, mut refused_faults) = (BTreeSet::new(), BTreeSet::new());
+        let mut coverage = Coverage::default();
         let mut grown = 0;
         for index in 0..60 {
             let draw = || {
@@ -446,6 +535,7 @@ mod tests {
                 assert!(generate::pob_refuses(fault), "{op:?}: {fault:?}");
                 refused_faults.insert(format!("{fault:?}"));
             }
+            coverage.record(&base.build, &variant, &data, pools.tree());
             seen.extend(kinds(&variant.ops));
         }
         let all = [
@@ -459,6 +549,11 @@ mod tests {
         assert_eq!(seen.into_iter().collect::<Vec<_>>(), all);
         assert!(grown > 30, "{grown} of 60 variants on a grown tree");
         assert!(refused_faults.len() >= 3, "{refused_faults:?}");
+        assert!(coverage.refused_deallocs_with_dependents > 0, "{coverage}");
+        assert!(
+            coverage.deallocs > 0 && coverage.refused_allocs > 0,
+            "{coverage}"
+        );
     }
 
     #[test]
