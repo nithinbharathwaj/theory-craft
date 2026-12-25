@@ -34,6 +34,16 @@ impl SkillFlags {
     }
 }
 
+impl<'a> FromIterator<&'a str> for SkillFlags {
+    fn from_iter<I: IntoIterator<Item = &'a str>>(names: I) -> Self {
+        let mut flags = Self::default();
+        for name in names {
+            flags.set(name);
+        }
+        flags
+    }
+}
+
 /// Why PoB disables an active skill, its `disableReason`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[non_exhaustive]
