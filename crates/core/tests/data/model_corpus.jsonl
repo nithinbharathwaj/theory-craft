@@ -106,7 +106,8 @@
 {"expect":"Deferred","mod":{"#1":{"neg":true,"type":"DisablesItem","var":"X"},"flags":0,"keywordFlags":0,"name":"Life","type":"BASE","value":10}}
 {"expect":"UnexpectedShape:ramp","mod":{"#1":{"neg":true,"type":"DistanceRamp","var":"X"},"flags":0,"keywordFlags":0,"name":"Life","type":"BASE","value":10}}
 {"expect":"UnexpectedShape:gemTag","mod":{"#1":{"neg":true,"type":"GemTag","var":"X"},"flags":0,"keywordFlags":0,"name":"Life","type":"BASE","value":10}}
-{"expect":"Deferred","mod":{"#1":{"neg":true,"type":"Global","var":"X"},"flags":0,"keywordFlags":0,"name":"Life","type":"BASE","value":10}}
+{"expect":"UnexpectedShape:neg","mod":{"#1":{"neg":true,"type":"Global","var":"X"},"flags":0,"keywordFlags":0,"name":"Life","type":"BASE","value":10}}
+{"expect":"Global,Condition","mod":{"#1":{"type":"Global"},"#2":{"type":"Condition","var":"Frozen"},"flags":0,"keywordFlags":0,"name":"PhysicalDamage","type":"INC","value":100}}
 {"expect":"Deferred","mod":{"#1":{"neg":true,"type":"GlobalEffect","var":"X"},"flags":0,"keywordFlags":0,"name":"Life","type":"BASE","value":10}}
 {"expect":"Deferred","mod":{"#1":{"neg":true,"type":"IgnoreCond","var":"X"},"flags":0,"keywordFlags":0,"name":"Life","type":"BASE","value":10}}
 {"expect":"Deferred","mod":{"#1":{"neg":true,"type":"InSlot","var":"X"},"flags":0,"keywordFlags":0,"name":"Life","type":"BASE","value":10}}

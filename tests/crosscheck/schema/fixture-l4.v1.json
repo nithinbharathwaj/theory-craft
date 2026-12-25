@@ -98,7 +98,35 @@
           "full_dps": {
             "description": "Whether PoB counts the group in Full DPS (its includeInFullDPS). Default false.",
             "type": "boolean"
+          },
+          "enabled": {
+            "description": "Whether the group is enabled. Default true.",
+            "type": "boolean"
+          },
+          "main_active_skill": {
+            "description": "The group's mainActiveSkill: which of its active skills is the main one, from 1. Default 1.",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
           }
+        }
+      }
+    },
+    "save": {
+      "description": "State set on the built build just before it is saved, so only the saved XML holds it (§4).",
+      "type": "object",
+      "additionalProperties": false,
+      "minProperties": 1,
+      "properties": {
+        "main_socket_group": {
+          "description": "The saved mainSocketGroup, which may name no group.",
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100
+        },
+        "weapon_set": {
+          "description": "The active item set's weapon set.",
+          "enum": [1, 2, 3]
         }
       }
     },
@@ -109,7 +137,7 @@
       "minProperties": 1,
       "properties": {
         "SkillDPS": {
-          "description": "A skill entry is its socket group, granted effect id and optional skill part; a named entry is its name, for example \"Best Ignite DPS\". Either kind names the trigger and source PoB writes for it; an entry without them asserts PoB writes none.",
+          "description": "A skill entry is its socket group, granted effect id and optional skill part; a named entry is its name, for example \"Best Ignite DPS\". Either kind names the trigger and source PoB writes for it; an entry without them asserts PoB writes none. A skill entry's skill_part is the skillPart text PoB writes, such as a minion entry's \"Raised Zombie: Basic Attack\"; without it, the entry asserts PoB writes none.",
           "type": "array",
           "minItems": 1,
           "items": {
@@ -122,6 +150,7 @@
                   "group": { "type": "integer", "minimum": 1 },
                   "skill_id": { "type": "string", "minLength": 1 },
                   "part": { "type": "integer", "minimum": 1 },
+                  "skill_part": { "type": "string" },
                   "trigger": { "type": "string" },
                   "source": { "type": "string" }
                 }

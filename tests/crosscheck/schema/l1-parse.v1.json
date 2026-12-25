@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "l1-parse.v1: PoB's parse of one mod line (docs/design/crosscheck.md §8.3)",
+  "title": "l1-parse.v1: PoB's parse of one mod line (docs/design/crosscheck.md §8.3, §8.4)",
   "type": "object",
   "additionalProperties": false,
   "required": ["id", "line", "origin", "mods", "extra", "special_pattern", "form"],
@@ -9,7 +9,7 @@
     "line": { "type": "string" },
     "origin": {
       "type": "array", "minItems": 1, "uniqueItems": true,
-      "items": { "enum": ["modcache", "tree", "unique", "rare", "itemmod", "gem", "fixture"] }
+      "items": { "enum": ["modcache", "tree", "unique", "rare", "itemmod", "gem", "fixture", "forms", "bindings", "synthetic"] }
     },
     "mods": { "oneOf": [{ "type": "array", "items": { "type": "object" } }, { "type": "null" }] },
     "extra": { "type": ["string", "null"] },
@@ -17,9 +17,28 @@
     "form": { "type": ["string", "null"] },
     "order_dependent": { "const": true },
     "tie_results": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/answer" } },
-    "uncached": { "$ref": "#/$defs/answer" }
+    "uncached": { "$ref": "#/$defs/answer" },
+    "case": {
+      "enum": ["ambiguous", "retry_order1", "retry_order2", "unmatched_suffix", "no_match", "tie_index", "tie_end", "tie_patlen", "tie_full"]
+    },
+    "candidates": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["pattern", "start", "end"],
+        "properties": {
+          "pattern": { "type": "string" },
+          "start": { "type": "integer", "minimum": 1 },
+          "end": { "type": "integer", "minimum": 0 }
+        }
+      }
+    }
   },
-  "dependentRequired": { "order_dependent": ["tie_results"], "tie_results": ["order_dependent"] },
+  "dependentRequired": {
+    "order_dependent": ["tie_results"], "tie_results": ["order_dependent"],
+    "case": ["candidates"], "candidates": ["case"]
+  },
   "not": { "required": ["tie_results", "uncached"] },
   "$defs": {
     "answer": {

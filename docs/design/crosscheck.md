@@ -37,6 +37,7 @@ This document gives the exact formats behind [ADR-0003](../adr/0003-crosscheck-d
 | `moddb` | `l0-moddb.v1` | M1-06 |
 | `l1-parse` | `l1-parse.v1` | M1-12 |
 | `l2-nodes` | `l2-nodes.v1` | M1-12 |
+| `l3-items` | `l3-items.v1` | M2-27 |
 | `tolerance` | `tolerance.v1` | M0-07 |
 | `oracle-requests` | `oracle-request.v1` (one per line) | M2-33 |
 | `l6-ops` | `l6-ops.v1` | M3-20 |
@@ -54,7 +55,8 @@ harness/
   lua/lib/canon.lua             # canonical encoding (§3)
   lua/lib/trace.lua             # output proxy, call recorder, capture points (§7.1)
   lua/lib/emit.lua              # framed output stream to stdout (§2)
-  lua/oracle.lua                # live JSON-lines server (§11)
+  lua/lib/golden_build.lua      # a fixture's golden files (§5), shared by golden.lua and oracle.lua
+  lua/oracle.lua                # live JSON-lines server (§11); client in xtask/src/harness/oracle.rs
   lua/golden.lua lua/scenario.lua lua/trace.lua
   lua/gen_numerics.lua gen_l0.lua gen_luapat.lua gen_l1.lua gen_l1_synth.lua gen_l2.lua gen_l3.lua
   lua/dump_data.lua dump_parser.lua dump_meta.lua
@@ -72,6 +74,7 @@ tests/crosscheck/
   golden/L3/items.jsonl
   golden/L4/<id>/{build.xml,golden.json,mods.json,trace.json}
   golden/L5/<id>/{golden.json,mods.json,trace.json}
+  golden/geometry/edges.jsonl           # tree connectors PoB draws (M4-02); `gen_geometry` → `geometry install`
   baseline/<mode>/<level>.tsv           # ratchet records (§9)
   meta/writers.toml                     # all observed writers per key, from traces (§7)
   meta/dispatch.toml                    # PoB dispatch contract, from traces (§7)
@@ -91,8 +94,9 @@ tests/crosscheck/
 
 **Locked paths.** The locked (protected) paths are exactly the CODEOWNERS paths listed in
 [ADR-0005 §3](../adr/0005-repo-ci-quality-gates.md); that list is the only definition. Under
-`tests/crosscheck/` it covers `golden/`, `fixtures-inventory/`, `meta/`, `selftest/`, `schema/`
-and the three policy files. Changes need an **inventory approval** bound to the exact head SHA
+`tests/crosscheck/` it covers `golden/`, `fixtures-inventory/`, `meta/`, `selftest/`, `schema/`,
+`acceptance/` (the L3 ratchet, §8.3), `fixtures/L3/` (the L3 paste corpus) and the three policy
+files. Changes need an **inventory approval** bound to the exact head SHA
 (§14.3), checked by the guard (`cargo xtask guard`) in the protected gate. The guard also treats
 an ancestor of a locked path (for example a file named `harness`) as locked, and rejects any
 added or changed symlink or submodule.
@@ -466,6 +470,18 @@ skill_id = "FireballPlayer"
   allocated, a node listed twice, and a node or effect that `SwitchVariantNode` rejects. A
   requirement node of a non-default option goes in `tree.raw`, since nothing can path to it
   before the switch.
+- `skills[].enabled`, optional and `true` by default, disables the pasted group when `false`.
+  `skills[].main_active_skill`, optional and 1 by default, sets the group's `mainActiveSkill`,
+  from 1. Both are set right after the group is pasted, before the build is calculated. PoB clamps
+  the main group's `mainActiveSkill` to its active skills on every calculation and keeps the
+  clamped value, so a value above that count survives only on a group that is never the main
+  group during the build.
+- `save`, optional, holds state that only the saved XML has: `main_socket_group` (0 to 100), the
+  build's `mainSocketGroup`, which may name no group, and `weapon_set` (1, 2 or 3), the active
+  item set's weapon set. `scenario.lua` sets them after `tree.raw` and just before the build is
+  saved, so the build is never calculated with them before the save; the load then reads them
+  as it reads a hand-edited or imported build, clamping the main socket group to the saved
+  groups.
 
 ### 4.1 JSON form, input hash and inventory
 
@@ -497,7 +513,9 @@ skill_id = "FireballPlayer"
   ```
 
   `status` is `active` or `retired`, and a retired fixture needs a `reason`. Unknown fields and
-  duplicate ids are errors.
+  duplicate ids are errors. `trace_state = true` opts a fixture into state capture: its trace
+  captures the state its injection points list (§7.4), and is `trace.v2`. Every other fixture's
+  trace captures output only and stays `trace.v1` (§7.1).
 
 ## 5. Build golden files
 
@@ -626,8 +644,10 @@ Defined in §7.
      `golden-build.v1` and `mods.json` against `golden-mods.v1`, both in their exact canonical bytes
      (§5.1, §5.2); in both, `input` must name the fixture with the sha256 of its canonical form
      (§4.1), and `pob` must equal the pin; `build.xml` must start with PoB's XML header. The
-     fixture's `trace.json` must validate against `trace.v1` and name the same input; its
-     `capture_points` must be the sha256 of the capture points the host would stage now, and each
+     fixture's `trace.json` must validate against the trace schema it names (`trace.v1`, or
+     `trace.v2` for a fixture opted into state capture) and name the same input; its
+     `capture_points` must be the sha256 of the capture points the host would stage now for that
+     fixture (§7.1), and each
      capture must be at a point they declare, so a trace cached before a capture-point change is
      refused; and the traced `golden.json` beside it must equal the `golden.json` being installed
      byte for byte. Otherwise the trace, and with it the whole install, is refused (§7.2);
@@ -703,7 +723,10 @@ Schema `slice.v1`. Any field not listed here is an error.
   - `actors` is a non-empty list, without repeats, of `player` and `minion`;
   - optional `keys`, `exact_keys` and `absent_keys` are lists of typed paths (§3.4), without
     repeats;
-  - optional `setup_mods` is a boolean.
+  - optional `setup_mods` is a boolean;
+  - `injected`, present exactly when `mode` lists `injected`, is a table of the capture points
+    the injected run enters and leaves at (§7.4): `entry` and `exit`, each a point id of
+    `meta/capture_points.toml`, and the `pass` both belong to.
 - **Record slice:**
   - `level` is one of `L0` to `L3`;
   - `records` is a non-empty list of non-empty record ids.
@@ -789,16 +812,30 @@ does, then recalculates it once more under the trace: `wipeGlobalCache()` and on
   snapshotted. `scripts.toml` lists the file as a `meta` input of the `trace` script, so the host
   validates it and stages it as `/in/meta/capture_points.json` (§2); the trace has no built-in
   points. The schema requires at least one point, and the trace also fails if the staged file
-  lists none. It records the sha256 of the staged bytes as
-  `capture_points` in `trace.json`. `trace.new` refuses a point that is not a `call` point, names a function the trace does
-  not wrap, has no `entry` or `exit`, captures state other than `output`, or repeats an id. There
-  are two kinds:
+  lists none. For a fixture the inventory does not opt into state capture (§4.1), the host
+  stages every point with `state = ["output"]`, so its trace is `trace.v1` and its staged bytes
+  do not change when a point gains state. It records the sha256 of the staged bytes as
+  `capture_points` in `trace.json`. `trace.new` refuses a point that is neither a `call` nor a
+  `line` point, names a function the trace does not wrap, has no `entry` or `exit`, captures
+  state other than `output`, or repeats an id. There are two kinds:
   - `call` points: entry or exit of a wrapped call. These are reliable and are the only kind used
     in M1 and M2.
-  - `line` points: a `debug.sethook` line hook at a pinned `file:line`, guarded by a **fingerprint**
-    (sha256 of the source lines `line-2..line+2`). A fingerprint mismatch at a pin bump disables
-    the point and fails `--check`. Line points read named locals through `debug.getlocal`; a local
-    that cannot be found is an error, never a silent empty value. Introduced in M3-01.
+  - `line` points: a `debug.sethook` line hook at a pinned `file:line`, taken at `entry`, before
+    the line runs, guarded by a **fingerprint** (sha256 of the source lines `line-2..line+2`,
+    each with its line feed). A fingerprint mismatch at a pin bump disables the point, and the
+    `trace` script fails, naming the point and printing the new fingerprint. Line points read
+    named locals through `debug.getlocal`; a local that cannot be found is an error, never a
+    silent empty value. The point belongs to the innermost traced call and takes its actor,
+    skill and pass; it must run inside a call with an actor. Optional `hand` names a listed
+    local holding `calcs.offence`'s pass: `Main Hand` and `Off Hand` give the instance's hand,
+    `Skill` (a skill with no weapon) none, and anything else fails the trace. LuaJIT's compiled
+    code does not call the hook, so while a line point is enabled the trace turns the JIT off
+    and flushes the code compiled before it. A point must be on a one-line statement that is no
+    loop header (`for`, `while`, `repeat`, `until`) and defines no function, which `trace.new`
+    checks against the pinned source and refuses otherwise: LuaJIT reports such lines more than
+    once per run of the statement. The trace fails if no function of a point's file ran, or if a
+    function holding the point's line ran and the hook never took the line. Introduced in
+    M3-01.
 
 <!-- example: id=capture-points schema=capture-points.v1 owner=M0-13 -->
 ```toml
@@ -831,15 +868,21 @@ state = ["output", "modDB", "conditions", "multipliers", "skill"]
     exists. Its `output` is that actor's output in flattened form, without `Minion` for the
     player; `{"$t":"empty"}` when it has no keys, null when it does not exist. `hand` is null for
     call points; line points set it (M3-01). `skill` and `pass` are the call's.
+  - A `line` point yields one instance for its call's actor each time its line runs. Like a
+    call, it ends the segment: the writes before it belong to its instance.
   - An instance id is `point|actor|skill|hand|pass|occurrence`, with `-` for null.
   - A write's instance is the first instance of the same actor and output captured after it: the
     first capture that shows the written value. It is null if no later capture exists (the writes
     of `calcs.buildOutput` after `calcs.perform` returns).
   - The committed points are `initEnv.exit`, `perform.exit` and the entry and exit of `defence`,
     `buildDefenceEstimations`, `triggers` and `offence`.
-  - Under trace.v1, `initEnv.exit` yields **no instance**: `initEnv` has no actor, and no actor's
-    output exists before `calcs.perform` creates it. The point is kept for the state captures of
-    trace v2 (§7.4). The entry of `perform` would yield none either, and is not listed.
+  - Under trace.v1, `initEnv.exit` yields no instance on a fresh env: `initEnv` has no actor,
+    and no actor's output exists before `calcs.perform` creates it. Between Full DPS rounds in
+    one weapon set, PoB rebuilds the env in place (`Modules/Calcs.lua:414-422`), so that
+    `initEnv.exit` captures the player and enemy outputs the previous round left, with pass
+    `fulldps` and no skill (the `pass-fulldps-` and `pass-minion-fulldps-` fixtures). The point
+    is kept for the state captures of trace v2 (§7.4). The entry of `perform` would yield none,
+    and is not listed.
 - **Validity.** A trace run's final outputs must equal the untraced `golden.json` byte for byte.
   The `trace` script fails unless the traced `golden.json` equals the one built before the trace
   in the same process, and it emits the traced one, which the Docker tests compare with the
@@ -1059,17 +1102,40 @@ The first row shows the form a trace v2 state capture allows; the committed v1 m
 
 ### 7.4 Injected inputs (trace v2, introduced with M3-01)
 
-- At line capture points that a slice declares as injection points, `trace.v2` also captures the
-  **state** the following block reads, per instance:
+- At **injection points**, the capture points whose `state` lists more than `output` (call or
+  line points), `trace.v2` also captures the **state** the following block reads, per instance
+  (schema `trace.v2`; encoding and object pool in design note 0011), on the fixtures opted into
+  state capture (§4.1). The committed injection point is `offence.entry`, with every kind. The
+  state is:
   - modDB layers, with parent links and insertion order;
   - conditions, multipliers and stats;
   - for the instance's skill: flags, cfg, data, skill-modList layers and weapon data per hand;
   - the named locals listed by the point.
-- Each injected slice declares an **entry** point and an **exit** point and the instance key it
-  uses: `(actor, skill, hand, pass, occurrence)` plus the required state. The slice is invalid if
-  either point lacks an instance for any of its fixtures.
-- `tc_engine::testkit::ctx_from_checkpoint` builds a `StageCtx` from the entry state; the block runs;
-  its outputs and intermediate totals are compared with the exit capture.
+- Each injected slice declares an **entry** point, an **exit** point and a pass (§6). On each
+  fixture and actor of the slice, `tc_crosscheck::injected::instance_pairs` pairs every entry
+  instance of the actor in the pass with the exit instance of the same skill, hand and
+  occurrence. The slice is invalid if its fixture's trace is not `trace.v2` (the fixture is not
+  opted into state capture, §4.1), if the entry point has no such instance or an entry instance
+  carries no state (a point whose `state` lists only `output`), if an entry or exit instance has
+  no partner, or if an exit instance is captured before its entry, on any of its
+  fixtures; `xtask/tests/fixture_slices.rs` checks every committed injected slice against the
+  goldens. The judge reads the points and skips the slice in oracle mode; eval kind `injected` is
+  in `kinds.toml` (§14.5).
+- `tc_engine::testkit::ctx_from_checkpoint` (feature `testkit`) builds the state a `StageCtx` runs
+  on from the entry state; the block runs; its outputs and intermediate totals are compared with the
+  exit capture. `tc_crosscheck::injected::checkpoint` reads the entry state from a `trace.v2`
+  capture, resolving its references through the object pool, as a `testkit::Checkpoint`. It holds
+  what the engine state models: each env actor's ModDb and its parent ModDbs (a Full DPS pass layers
+  one over the setup ModDb), with their conditions and multipliers, the top-level output numbers
+  `GetStat` reads (the capture's `output` for its actor, its `stats` for the others), and the
+  capture's skill with its ModList layers down to the actor's ModDb. The skill's flags, cfg, data
+  and weapon data join it when a stage reads them. It fails closed: a capture without `data`, `refs`
+  or `stats`, without its actor's layers, another actor's stats or its skill's ModList, a layer
+  without `mods` (a ModDb), `conditions` or `multipliers`, a cycle of layers, a layer of another
+  class, or a mod the model does not decode, is refused. `Injected::checkpoint` reads the state back
+  in the same form, and the round trip on three pass-validation fixtures checks that it equals the
+  capture, and that each layer's mods, conditions and multipliers and each actor's output numbers,
+  projected back to canon, equal the trace's own objects (`crates/crosscheck/tests/injected.rs`).
 - Where no reliable entry or exit exists, the slice tests the coupled block (§7.3).
 - End-to-end claims are reserved for integration tasks.
 
@@ -1149,6 +1215,9 @@ Further lines in the same file, for example:
   The corpus check reads only `<fn>.jsonl` files of inventoried names, `defined` helpers included,
   and fails on any other file, on a line whose `fn` is not the file's, and on an id that does not
   start with `<fn>#` or does not follow the line before (so ids are unique).
+- The corpus includes `math.sin`, `math.cos`, `math.tan`, `math.atan2` and `math.rad`, which PoB's
+  tree geometry (`Classes/PassiveTree.lua`) uses for node and arc positions (PLAN M4-02). They pin
+  `pob_math`'s `libm` ports to the image's musl, which glibc differs from by 1 ulp on some angles.
 - Functions keep their Lua names (`math.floor`, `bit.band`, `tonumber`, `AND64`). Operators are
   named after their metamethods: `op.add`, `op.sub`, `op.mul`, `op.div`, `op.mod`, `op.pow` and
   `op.unm` (unary minus).
@@ -1319,6 +1388,15 @@ Its known limits:
   `ConvertMod` replaces the first match in place without checking or setting `converted`, where a
   `ModDB`'s skips converted mods and moves the match to the end of the new name's bucket. Conditions and multipliers belong to a DB, as
   they do in PoB; stats belong to the actor (`actor.output`).
+- **Items, monster tags and gems** (M2 records). An actor may hold `items`, which become its
+  `itemList`, keyed by slot name, and `monsterTags`, which become its `minionData.monsterTags`.
+  An item has a `name`, a `type`, and optionally a `rarity`, `corrupted` and `search`. PoB's own
+  `Item:FindModifierSubstring` is tc-item's to match, not the ModDB's: a record's item answers
+  `FindModifierSubstring(text, slot)` true exactly when its `search` list holds the string
+  `"<text>@<slot>"`, both in lower case, as `ItemCondition` passes them. A cfg's `item` follows
+  the same rule. The record's top-level `gems` maps each lower-case skill name of its cfgs and
+  `includeTransfigured` `SkillName` tags to the game id `calcLib.getGameIdFromGemName(name, true)`
+  gives it. It is present only when such a tag exists and a name has an id.
 - Ops are applied in order. Mutations: `NewMod`, `ReplaceMod`, `ConvertMod` (with `old_name`),
   `ScaleAddMod` (with `scale` and `roundToNearest`), `AddList`, `AddDB` (`from` a `ModDB`),
   `SetCondition`, `SetMultiplier` (on a DB), `SetStat` (on an actor). `ReplaceMod` and `ConvertMod`
@@ -1329,8 +1407,16 @@ Its known limits:
   `names` holds the mod names in argument order (one var or stat for `GetCondition`,
   `GetMultiplier`, `GetStat` and `CalcVal`); `type` is the mod type for `Sum` and `HasMod`, and for
   `Tabulate`, where it may be absent (every type); `noMod` is the third argument of `GetCondition` and
-  `GetMultiplier`; `EvalMod` evaluates its `mod`. An absent `cfg` is `nil`. A query may set
-  `actor_lookup` to run on the `modDB` of the actor that link resolves to.
+  `GetMultiplier`; `EvalMod` evaluates its `mod`. An absent `cfg` is `nil`. Besides `flags`,
+  `keywordFlags`, `source`, `actor` and the condition and stat fields, a cfg may hold the fields
+  the M2 tags read:
+  - `skillName`, `summonSkillName`, `skillTypes` and `skillGrantedEffect.id`;
+  - `skillPart`, `skillDist`, `slotName` and `baseFlags`;
+  - `skillGem`, with `name`, `tags`, `corrupted` and `grantedEffect.statSets[1].baseFlags`;
+  - `socketColor`, `socketNum`, `strengthGems`, `dexterityGems` and `intelligenceGems`;
+  - `item`.
+
+  A query may set `actor_lookup` to run on the `modDB` of the actor that link resolves to.
 - Every op that returns something records `result` as a typed value (§8.1), extended with `str`,
   `table` (a canonical nested table) and structured values for collections, in PoB's order:
   - `List` → `{"t": "list", "v": [<typed>, …]}`;
@@ -1346,6 +1432,12 @@ Its known limits:
   so cross-actor tags pass as well as fail; `summary.json` counts, per tag kind, actor field and
   link, how often such a tag passes, and the run fails below 30. The generator keeps tag
   evaluation finite: a mod named `Condition:<v>` or `Multiplier:<v>` only reads lower-ranked vars.
+  The skill set (`moddb#SNNNNNN`) draws tags from every kind `EvalMod` handles, with skill cfgs,
+  gems, sockets and `globalLimit`. Its worlds give every actor at least one item (an `allSlots`
+  `ItemCondition` crashes PoB on an actor without an item list) and sometimes monster tags. Its
+  skill names are gem names whose game id does not depend on the order in which `Data.lua` fills
+  `data.gemForBaseName`. Two pairs share a game id, so a transfigured match can pass between
+  different names.
 - **Errors.** PoB raises one known error: a mod without a `source` under a `cfg.source` filter
   crashes every query, with two exceptions that return a value: a `ModDB`'s `Sum`, which guards
   `mod.source`, and a `ModDB`'s `Flag` (so `GetCondition` through it) when
@@ -1362,29 +1454,37 @@ Its known limits:
   - parent lookup with `noMod`;
   - cross-actor routing: `ActorCondition` on `enemy` and `parent`, missing links, aliased links;
   - `limit` and `limitTotal`; `globalLimit` interactions (M2 subset);
+  - the skill tags (`skill`): a nil cfg against a table, transfigured and partial names, gem tags
+    and base flags, distance ramps, and `Limit` with a `globalLimit`;
+  - the gear tags (`gear`): slot normalisation, Kalandra's Touch, `bothSlots`, `allSlots` with
+    `excludeSelf` and jewels, the cfg's item, socket colours and counts, and monster tags;
   - mod and keyword flags: `MatchAll` against part or all of its bits, a mod with more flag bits
     than the cfg, and the `0x100000000` bit;
   - adversarial FP insertion sequences (for example `[1e16, 1, -1e16]`) against PoB's own traversal
     order.
 - **Files.** `gen_l0` writes `moddb-NNNN.jsonl` (1,000 generated records each), `moddb-uNNNN.jsonl`
-  (the untagged records), `moddb_targeted.jsonl`, the slices `L0-M1.toml` and
-  `L0-M1-untagged.toml`, and `summary.json` under `.cache/harness/gen_l0/`. They stay there until
-  M0-11's regen promotes them to `golden/L0/`; the slices are committed under
+  (the untagged records), `moddb-sNNNN.jsonl` (the skill set), `moddb_targeted.jsonl`, the slices
+  `L0-M1.toml` and `L0-M1-untagged.toml`, and `summary.json` under `.cache/harness/gen_l0/`. They
+  stay there until M0-11's regen promotes them to `golden/L0/`; the slices are committed under
   `fixtures-inventory/slices/`.
 - **Subsets.** `subset` is `M2` when a mod in the record, nested mods included, has a tag kind
   that M1 does not evaluate (the M2-06 tags) or a `globalLimit`; otherwise `M1`. The M1 subset is
   the slice `L0-M1` (§6), listed by record id. The M2 subset is all records. The slice
-  `L0-M1-untagged` lists every record whose mods have no tags; M1-07 is judged on it.
+  `L0-M1-untagged` lists every record whose mods have no tags; M1-07 is judged on it. Neither
+  slice lists the skill set's records, even those that draw no M2 tag. The `l0-moddb` kind
+  scores every record: the slices' records under their slice, and every other record under
+  `L0-M2`.
 
 ### 8.3 Other levels
 
 | File | Line shape |
 |---|---|
 | `L0/luapat.jsonl` | `{"id":"…","pattern":"…","subject":"…","init":1,"plain":false,"result":{"start":1,"end":13,"caps":["20"]}}`. `plain` is the `find` argument parseMod passes for the pattern's list. `result` is `null` on no match, or `{"error":"<message>"}` with LuaJIT's exact message, location prefix removed (e.g. `"pattern too complex"`) |
-| `L1/parse.jsonl` | `{"id":"<sha1 of line>","line":"…","origin":["modcache","tree","unique","itemmod","gem","fixture"],"mods":[…]|null,"extra":"…"|null,"special_pattern":"…"|null,"form":"…"|null}` |
-| `L1/synthetic.jsonl` | Same shape as `parse.jsonl`, plus `"case":"ambiguous|retry_order1|retry_order2|unmatched_suffix|no_match|tie_index|tie_end|tie_patlen|tie_full"` and `"candidates":[{"pattern":"…","start":1,"end":9}]` |
+| `L1/parse.jsonl` | `{"id":"<sha1 of line>","line":"…","origin":["modcache","tree","unique","rare","itemmod","gem","fixture","forms","bindings"],"mods":[…]|null,"extra":"…"|null,"special_pattern":"…"|null,"form":"…"|null}` |
+| `oracle/parse.<sha256-16>.jsonl` (committed data, ADR-0002 §5) | `{"extra":"…","line":"…","mods":[…],"origin":"tree|fixture|forms|bindings"}` for each `parse.jsonl` record of one of those origins, `mods` and `extra` left out when `null`; `origin` is the first of the record's origins in the order `tree`, `fixture`, `forms`, `bindings` |
+| `L1/synthetic.jsonl` | Same shape as `parse.jsonl` with `"origin":["synthetic"]`, plus `"case":"ambiguous|retry_order1|retry_order2|unmatched_suffix|no_match|tie_index|tie_end|tie_patlen|tie_full"` and `"candidates":[{"pattern":"…","start":1,"end":9}]` (§8.4) |
 | `L2/nodes.jsonl` | `{"id":"node:12345","stats":["…"],"mods":[…],"unparsed":["…"]}`; an option of a switchable, attribute or multiple-choice variant node is its own record, `node:12345/<option key>` |
-| `L3/items.jsonl` | `{"id":"unique:The Anvil#v3","raw":"…","parsed":{…},"lines":[{"line":"…","range":0.5,"mods":[…],"extra":null}],"armourData":{…},"weaponData":{…}}` |
+| `L3/items.jsonl` | `{"id":"unique:The Anvil, Bloodstone Amulet#v3","raw":"…","parsed":{…},"lines":[{"line":"…","section":"explicit","range":0.5,"mods":[…],"extra":null,…}],"armourData":{…}\|null,"weaponData":{…}\|null}` |
 
 **L1 and L2 v0** (`gen_l1.lua`, `gen_l2.lua`, PLAN M1-12). They write `parse.jsonl` and
 `nodes.jsonl`, each with a `summary.json` of counts, under `.cache/harness/gen_l1/` and
@@ -1395,8 +1495,29 @@ array of canonical mods (§3.3), `[]` for an empty list, and `null` stands for P
   `modLib.parseMod` for the nodes of PoB's latest tree (which must equal the lock's `tree_version`) and the options of each switchable, attribute or multiple-choice variant node: each stat line after the split at
   newlines, and each combination with the following lines that PoB tries, failed ones included.
   `fixture` lines are the non-blank custom-mod lines of the active L4 fixtures, stripped as
-  `ConfigTab` strips them (a blank line is left out: `parseMod("")` gives no mods); the script takes the fixture set `L4` (§2). `origin` lists the line's
-  origins in the order of the table above.
+  `ConfigTab` strips them (a blank line is left out: `parseMod("")` gives no mods); the script takes the fixture set `L4` (§2). `forms` lines are the
+  hand-picked lines of `harness/lua/lib/l1_forms.lua`, for the parseMod forms and mod-list
+  wrappers no other origin of the oracle reaches (`DMG`, `DMGSPELLS`, `DMGBOTH`, the three
+  thorns forms, `DEGEN`, `DEGENFLAT`, `GRANTS`, `REMOVES`, `BASECOST`, `TOTALCOST`,
+  `ExtraAuraEffect` and `ExtraSkillMod`) and for value edges (`.5`, `5.`, `1.2.3`, `.`, the -0
+  of `0% reduced`, unknown damage and resource types, `DOUBLED` over one name and two; over
+  three or more, PoB gives a mod whose `type` is a list, which the mod model cannot hold). Each
+  group of that file names the form its lines must end in or the wrapper every mod must be, and
+  the generator fails when a line misses it; lines of its `raises` group must make PoB's parser
+  raise and are left out (`summary.json` `raised` counts them), as a raise has no record.
+  Lines taken from PoB's data at the pin are marked with their file. `bindings` lines are those
+  of `harness/lua/lib/l1_bindings.lua`, for the `specialModList`, `modTagList`, `preFlagList` and
+  `jewelFuncList` functions the Rust parser binds a handler to (design note 0007 §7.3) that no other origin of
+  the oracle reaches. Each group names a function by its table and pattern; the generator fails
+  unless PoB's parse of each line, its cache entry set aside, is untied, equals the line's
+  ModCache answer when it has one, and calls that function: for `specialModList` as the
+  whole-line match, for `jewelFuncList` as the only pattern of parseMod's first loop that matches
+  with a capture, otherwise as the best match of one of the table's scans in the pass PoB
+  answers with, which must then answer with a non-empty mod list (parseMod's early returns give
+  `nil` or `{}`, dropping the function's fragment). A committed-data test of `tc-modparser` fails
+  when no oracle line that the parser answers as PoB does, with a non-empty mod list, carries a
+  bound function's result. `origin` lists the line's origins in the
+  order of the table above.
 - **L1 fields.** `mods` and `extra` are PoB's answer, ModCache included. `special_pattern` and
   `form` come from a second parse of the line with its cache entry set aside, recorded around
   PoB's own `parseMod` and `scan`: `form` is the `formList` value of the last outermost
@@ -1415,7 +1536,9 @@ array of canonical mods (§3.3), `[]` for an empty list, and `null` stands for P
   (`ModParser.lua:6974-6983` @ 868135ae), so a later line can see a changed table. Our parser
   never mutates its tables. From M2-03 on, the L1 generators snapshot every parser table before
   the corpus, compare after each line, restore the snapshot on a change and list the line in
-  `summary.json` `mutates_tables`; records are therefore answers from unchanged tables.
+  `summary.json` `mutates_tables`; records are therefore answers from unchanged tables. The
+  unpatched parser `gen_l1` checks its answers against is replaced by a fresh one after each such
+  line, as PoB's own would keep the change.
 - **L2.** `stats` are PoB's stat lines after the split, `mods` the `modList` in `AddMod` order (the
   `Tree:<id>` sources and the class-start mods included), and `unparsed` the stat lines whose
   entry in `mods[i]` has no list or an `extra`.
@@ -1432,12 +1555,148 @@ Records match `l1-parse.v1` and `l2-nodes.v1`:
 {"id":"node:10100/1","mods":[{"flags":0,"keywordFlags":0,"name":"Str","source":"Tree:10100","type":"BASE","value":5}],"stats":["+5 to Strength"],"unparsed":[]}
 ```
 
+**L3 v1** (`gen_l3.lua`, PLAN M2-27). It writes `items.jsonl`, sorted by `id`, and a
+`summary.json` of counts (records by source, included lines by section, unparsed lines, pasted
+texts without a base) under `.cache/harness/gen_l3/`; the script takes the fixture set `L4` (§2)
+and the paste corpus: `cargo xtask harness run gen_l3 L4 L3/paste.jsonl`. Like L1 and L2, members are
+in byte order, `[]` is an empty list and `null` stands for `nil`.
+
+- **Corpus.** Every unique and rare of PoB's item databases, built as `Main.lua` builds them at load
+  (uniques with their runeforged base variants, crafted rares crafted), and every item of the
+  active L4 fixtures. A database item gives one record per selection it offers: each base variant
+  (`#base<b>`), version (`#ver<s>`, or `#ver<s>.v<v>` with independent variants), variant group
+  option (`#g<g>.v<v>`), variant (`#v<v>`) and alternate variant (`#alt<k>.v<v>`), each set with the
+  others left at their defaults, and a text that another selection already gave is recorded once.
+  An item with no selections has no suffix. Fixture items are `fixture:<fixture id>#<n>`, the item's
+  position in the fixture.
+- **Paste corpus.** `fixtures/L3/paste.jsonl` (schema `l3-paste.v1`, sorted by `id`) holds pasted
+  item texts, `{"attribution","id","text"}`: the game's copied item text (`Item Class:`,
+  separators, `(augmented)` values, `Requires:` lines, rune, implicit and enchant suffixes, item
+  states), its advanced form with `{ … Modifier … }` headers, and saved texts with alternate
+  variants. Most are taken verbatim from PoB's own spec tests at the pin, each attributed to its
+  file and line (MIT, see `NOTICE`); the rest are written to cover what those leave thin. Each is
+  recorded as `paste:<id>`, read as the Items tab reads a paste (`CreateDisplayItemFromRaw`).
+- **`raw`** is the item's text as PoB saves it in a build (`BuildRaw`), with its base lines in
+  base-name order: PoB writes them in `pairs` order, which varies between runs. A pasted text is
+  recorded as it stands.
+- **`parsed`** is what `Item:ParseRaw` read from `raw`: base id and name, rarity, name, title, name
+  prefix and suffix, quality, item level, the item states (corrupted, mirrored, fractured, …),
+  socket and jewel socket counts, runes, league, limit, jewel radius label, class restriction,
+  crafted `prefixes` and `suffixes` (`{"fractured","modId","range"}`), and the variant, version,
+  base variant, alternate variant and variant group lists and selections. An alternate variant is
+  `null` unless the item enables it; `variantGroupSelections` maps group id to variant. A pasted
+  text PoB finds no base for has `parsed` null and no lines.
+- **`lines`** holds **only the lines the item's selections include** (`CheckModLineVariant`), in
+  section order: enchant, rune, class requirement, implicit, explicit. Each line has its `section`,
+  `line` text, `range`, `flags` (crafted, fractured, … and `bonded`), `tags`, its selection lists
+  `variants`, `versions`, `groups` and `bases` (`null` when the line has none), and PoB's mod parse:
+  `mods` without sources and `extra`. `mods` is `null` when PoB kept no mod list.
+- **`armourData`** and **`weaponData`** are PoB's computed armour values and first weapon slot
+  values, `null` when the base has none.
+
+Records match `l3-items.v1`:
+
+<!-- example: id=l3-items schema=l3-items.v1 owner=M2-27 -->
+```json
+{"armourData":null,"id":"unique:Kalandra's Touch, Ring","lines":[{"bases":null,"extra":null,"flags":[],"groups":null,"line":"Reflects opposite Ring","mods":[],"range":0.5,"section":"explicit","tags":[],"variants":null,"versions":null}],"parsed":{"base":"Metadata/Items/Rings/FourRingBase","baseList":null,"baseName":"Ring","classRestriction":null,"corrupted":false,"crafted":false,"desecrated":false,"doubleCorrupted":false,"fractured":false,"itemLevel":null,"itemSocketCount":0,"jewelRadiusLabel":null,"jewelSocketCount":0,"league":null,"limit":null,"mirrored":true,"mutated":false,"name":"Kalandra's Touch, Ring","namePrefix":"","nameSuffix":"","prefixes":[],"quality":null,"rarity":"UNIQUE","runes":[],"sanctified":false,"selectedBase":null,"selectedVersion":null,"suffixes":[],"title":"Kalandra's Touch","variant":null,"variantAlt":null,"variantAlt2":null,"variantAlt3":null,"variantAlt4":null,"variantAlt5":null,"variantGroupSelections":null,"variantList":null,"versionList":null},"raw":"Rarity: UNIQUE\nKalandra's Touch\nRing\nLevelReq: 0\nImplicits: 0\nReflects opposite Ring\nMirrored","weaponData":null}
+```
+
+The non-gating acceptance check of M2-28 reads each record's `raw` with `tc_item::parse` and
+compares the result field by field: `cargo xtask harness run gen_l3 L4 L3/paste.jsonl`, then
+`cargo xtask crosscheck run --kind l3-items` (native only). It loads the bases and value rules of
+the committed game data (`data/pob-<sha8>/`) and answers each mod line in oracle mode, from
+`.cache/harness/gen_l3/parse.jsonl`: the parse table gen_l3 writes of every line PoB parsed while
+building the records (`{"line","mods","extra"}`, by line). A line whose mods the domain model
+cannot hold fails the run. Mods with an empty first tag slot are held (design note 0001 §3). The
+run prints one line per source (records, exact records, the share
+of `parsed` fields and of all fields matched, the most missed fields and the first records that
+missed), then the shares of item, line and all fields, and the number of records per source
+whose parse reported a diagnostic. A record with `parsed` null matches when
+`tc_item::parse` rejects the text too. `armourData` and `weaponData` count as item fields, each
+compared whole. Line fields are compared by position, `mods` without the
+sources PoB's `BuildModList` sets (and without function keys, which name a path in the record);
+numbers compare by value.
+
+The run holds the scores to the committed ratchet `tests/crosscheck/acceptance/l3-items.toml`:
+
+- **Item fields** must match on every record, field by field: a `parsed` field that misses even
+  one record fails the run, unless `[item_misses]` lists it as `"<source>/<field>" = <records>`,
+  and then it fails when more records miss it than listed.
+- **Line fields** fail the run when their share of matches drops below `lines.matched` of
+  `lines.fields`.
+- **Records** fail the run when a source has fewer than `[records]` lists.
+- **The ratchet itself** may only tighten: the run reads the file's copy at the merge base of
+  `HEAD` and `--base` (`origin/main` by default) and fails when this copy lists a miss that grew
+  or is new, a lower line share, or fewer records of a source. It skips this when the merge base
+  has no copy.
+
+A change that improves the scores lowers the listed misses and raises the line counts in the same
+change. `acceptance/` and `fixtures/L3/` are locked paths (§2), so a change to the ratchet or the
+paste corpus needs an inventory approval. The check needs the harness, so no workflow runs it yet
+(PLAN M2-28). The remaining divergences are listed in PLAN M2-28.
+
 ### 8.4 Synthetic L1 lines and parser ties
 
 - Synthetic lines exist to exercise `scan`. A line that is a key of PoB's `ModCache.lua` would be
   answered from the cache instead, so `gen_l1_synth.lua` **asserts the synthetic corpus is disjoint
   from the ModCache keys** at the pin and fails otherwise. The same check runs in the generator's
-  test.
+  test, against the keys read from `Data/ModCache.lua` on the host.
+- **Pool.** `gen_l1_synth.lua` (M2-04) builds its candidate lines from PoB's own parser tables:
+  each pattern of a pattern-scanned table (`specialModList`, `preFlagList`, `preSkillNameList`,
+  `formList`, `modTagList`, `skillNameList`, `flagTypes`) made into a string it matches, twice,
+  and placed in a line shape where that table's scan sees it; each equal-length overlap (below)
+  with every digit 1 to 9, placed the same way; each `modNameList` key in nine form shapes and
+  each `modFlagList` key in one; and the ModCache keys whose sha1 starts with `0`, with a noise
+  word after and before. ModCache keys are dropped from the pool. Each pool line is parsed once
+  with PoB's `scan` traced through its upvalue: every outermost scan's candidates and both retry
+  orders. Lines PoB's parser raises on are dropped and counted.
+- **Cases.** A line's cases come from the scans PoB runs (order 1's, and order 2's when it
+  retries) and from its answer:
+
+  | Case | The line |
+  |---|---|
+  | `ambiguous` | a scan has two candidates or more, one of them starting first |
+  | `tie_index` | a scan's best candidates share their start; one of them ends last |
+  | `tie_patlen` | a scan has a candidate at the best start with the best pattern's length that ends elsewhere |
+  | `tie_end` | a scan's best candidates share start and end; one pattern is longest |
+  | `tie_full` | a scan's best candidates share start, end and pattern length |
+  | `retry_order1` | order 1 answers without `extra`, and order 2 would answer otherwise |
+  | `retry_order2` | order 1 answers with mods and `extra`, so PoB answers with order 2 |
+  | `unmatched_suffix` | the answer has mods and an `extra` |
+  | `no_match` | the answer has no mod list |
+
+  A case's **signature** is, for a scan case, the first two patterns of its case scan, and for
+  the others the best pattern of every scan of the answering order that found one. Cases take
+  lines rarest first (`tie_full`, `tie_patlen`, `tie_end`, `retry_order1`, `tie_index`,
+  `retry_order2`, `unmatched_suffix`, `no_match`, `ambiguous`), each at most 80, from the lines
+  showing it that no earlier case took: one line per signature in turn, signatures in byte
+  order, lines in byte order within each. `candidates` are the candidates of the case scan, in
+  PoB's order of preference (start ascending, end descending, pattern length descending, then
+  pattern bytes): for a scan case the first scan that shows it, for the others the last scan of
+  the order that answers.
+- **Records and summary.** A record is built as in §8.3 (ModCache set aside, tie rule below).
+  `summary.json` holds `cases` (lines per case), `signatures` (distinct signatures per case),
+  `records`, `traced` (pool lines), `raised` (pool lines PoB's parser raised on), `overlaps` (per
+  pattern-scanned table, the `full` and `patlen` overlaps found and the patterns the search could
+  not read, `unsupported`), `tie_excluded`, and the ids of `order_dependent` and
+  `mutates_tables` lines.
+- **Checks.** The generator itself fails, so every `repro` run enforces PLAN M2-04, unless: an
+  unpatched ModParser gives every untied record the same answer; every `tie_full` record is
+  `order_dependent`; every record's candidates are in PoB's order of preference; no pattern is
+  `unsupported`; and every case has at least 50 lines and 5 signatures, except that `tie_full`
+  must have no line when no table has a `full` overlap. At `868135ae`: `tie_patlen` 80 lines (38
+  signatures), `tie_end` 54 (22), `retry_order1` 63 (49), `no_match` 80 (42), and `tie_index`,
+  `retry_order2`, `unmatched_suffix` and `ambiguous` 80 (80 each); `tie_full` none.
+- **Equal-length overlaps.** For every pair of patterns of equal length in a pattern-scanned
+  table, the generator searches breadth-first over both patterns' items (control bytes tried
+  last, capitals never, as a lowered line has none). Any string both match wholly is a `full`
+  overlap, a possible full tie, whatever LuaJIT's `find` makes of that string (`x.-x` and
+  `x%ax` both match `xxx`); a string one matches wholly and the other, by `find`, only up to a
+  proper prefix is a `patlen` overlap. Every overlap's string, with each digit 1 to 9, joins the
+  pool. At `868135ae` the search finds 40 `patlen` overlaps and **no `full` one**, with no
+  pattern left unread: no two equal-length patterns of a table match any common string, so a
+  full tie is impossible at the pin and `tie_full` has no line. A pin that brings a `full`
+  overlap gets its lines, which must then reach the 50-line floor, scored by the tie rule.
 - `tie_full` marks lines where, in some `scan` of the parse, the best candidates tie on index, end
   index and pattern length. PoB then keeps whichever `pairs()` visits first, and LuaJIT seeds its
   string hash per process (§15), so the choice is random per run: agreeing over a few runs proves
@@ -1454,6 +1713,9 @@ Records match `l1-parse.v1` and `l2-nodes.v1`:
   (status `DIVERGENCE`), otherwise `FAIL`; it is never counted as a pass, and it needs no
   `known-divergences.toml` entry because the record carries the allowed set. Our parser breaks a
   full tie by the lowest pattern bytes (design note 0007 §4.3).
+- `parseMod` also takes the first capturing `jewelFuncList` pattern in `pairs()` order, outside
+  `scan`. This is not a tie: our parser answers every `jewelFuncList` line with `None` (design
+  note 0007 §4.6), so the order cannot change the answer, and neither generator marks it.
 
 ## 9. Comparison, records, inventory, ratchet
 
@@ -1487,6 +1749,11 @@ whole path segments, so `/MinionCount` is not under `/Minion`.
   path, pass only when their canonical encodings (§3.1) are equal. NaN therefore equals NaN, and
   `0` differs from `-0`. No tolerance applies. A `keys` path whose values are not both numbers is
   compared the same way, so a type mismatch fails.
+- **Radius jewel functions.** In an L1 answer, the `func` of a `JewelFunc` mod's value compares
+  by its `$fn` site only, and the value's `type` as a string; the marker's `key` is not compared.
+  The key is a label the generator writes (`l1:<id>/value/func`), not PoB data, and a parser that
+  names the function by its `jewelFuncList` entry cannot reproduce it. The captures PoB passed the
+  function are invisible to L1; L2 and L3 check them through the tree pass (PLAN M5-20).
 - **Required-present.** A `keys` or `exact_keys` path missing from our output is a non-pass
   (`MISSING`), whatever PoB's value, zero included.
 - **Stale slice.** A `keys` or `exact_keys` path missing from PoB's output is not a candidate
@@ -1915,6 +2182,11 @@ since = "M0-10"
 - Host producers turn container outputs into committed paths: `golden-regen`
   (`crosscheck install --level L4`) validates the `golden` outputs and copies them into
   `tests/crosscheck/golden/L4/`, renaming `build.xml.txt` to `build.xml` (§5.4).
+- `gen_geometry` (`harness/lua/gen_geometry.lua`) writes `edges.jsonl` and `summary.json` under
+  `.cache/harness/gen_geometry/`: one record per connector PoB's `BuildConnector` draws, a `line`
+  or an `arc` with the arguments of its primary `BuildArc` call. The host producer
+  `geometry-install` (`geometry install`) checks the cache against the summary and copies
+  `edges.jsonl` to `tests/crosscheck/golden/geometry/`; `crosscheck manifest` then records it.
 - Producers of uncommitted cache data under `.cache/harness/` that a later stage reads (for
   example `dump_data` and `gen_numerics`) are listed too.
 - A container producer's `args` are its script's fixed arguments (default none). A script whose
@@ -2054,12 +2326,40 @@ Each request is one `oracle-request.v1` object:
 - success: `{"request_id":n,"ok":true,…}`;
 - failure: `{"request_id":n,"ok":false,"error":"…"}`. The server keeps running after a failure.
 
+**Served ops.** The server answers two ops; every other op, including `parse`, `node`, `item`
+and `build` of the schema, gets `ok:false` with the error `unknown op "<op>"` until the task that
+consumes it adds it.
+
+- `hello` answers `{"request_id":n,"ok":true,"op":"hello","pob":<pin>}`, where `<pin>` is the pin
+  the host staged at `/in/pob.json` (§2), byte for byte. The client checks it against
+  `harness/pob.lock.toml` before it uses a new container.
+- `scenario` builds the fixture (`fixture-l4.v1`, in its JSON form; the host validates it first)
+  exactly as `golden.lua` does, through `lib/golden_build.lua`, and answers with its golden files
+  as JSON strings: `"op":"scenario","build_xml":…,"golden":…,"mods":…`, the bytes of `build.xml`,
+  `golden.json` and `mods.json` (§5).
+
 **Limits.**
 
 - One request is at most 4 MB, and one response at most 32 MB.
 - The client restarts the container on EOF, after a 30 s per-request timeout, and when the
   container hits its resource limits.
 - The runner calls `newBuild()` before each build request.
+
+**Client** (`xtask::harness::oracle::Oracle`). Requests go one at a time, with increasing
+`request_id`s; a request over 4 MB is refused before any container starts.
+
+- A transport failure (the container exits or is killed, a timeout, a byte cap, a response that is
+  not JSON or names another `request_id`, or an unsolicited line) removes the container, and the
+  request is retried **once** on a fresh one. If the retry fails too, the request fails; the next
+  request starts another container.
+- An `ok:false` answer is a result, not a failure: the container is kept.
+- **Session rotation.** A container older than its `session_secs` (§2) minus the request timeout is
+  replaced before the next request, so no request can outlive the in-container limit.
+
+**Verification.** `cargo xtask crosscheck live` asks the oracle to build every active L4 fixture
+and compares each answer with the committed goldens byte for byte, printing one verdict per
+fixture (`match`, drift in the named files, refused, failed); it fails unless all match. With
+`--out <file>`, run on a clean checkout, it also writes the report of §14.6.
 
 ## 12. Perturbation (L6), minimisation, replay fixtures
 
@@ -2480,7 +2780,7 @@ needed PoB's own code paths:
 | `selftest` | M0-19 |
 | `l0-numerics` | after M0-15 |
 | `l0-helpers` | after M1-05 |
-| `l0-moddb` (`L0-M1`, then all) | after M1-09, then after M2-06 |
+| `l0-moddb` (all records) | after M1-09 (`L0-M1`), all since M2-06 |
 | `l4-oracle` (setup-mods, outputs) | M1-21 |
 | `l1-parser`, `l2-parser` | after M2-07, M2-34 |
 | `l3` | after M2-29 |
@@ -2500,6 +2800,27 @@ identity are not under the PR's control.
 - Live, pin-bump and drift jobs follow the same split: a credential-free job runs the oracle, and a
   separate BASE-code job validates identity and artefacts, then opens a PR or issue, or pushes to
   `scoreboard`.
+- **`crosscheck-live`** (`schedule`, nightly, and `workflow_dispatch`; workflow-level
+  `permissions: {}`) is that split for live mode (§11):
+  - `live` (`permissions: {}`, no token, no secret) runs `cargo xtask crosscheck live --out` and
+    uploads `live.json` unarchived. The report (`tc_judge::live::LiveReport`, `live-report.v1`) is
+    one JSON line: `schema`, `commit`, `pob` (`commit` and the image digest) and `fixtures`, one
+    `{id, verdict}` per active L4 fixture in id order, with `files` for a `drift`. It holds no
+    oracle error text.
+  - `report` (`contents: read`, `issues: write`; on `main` only, after `live` whatever its
+    outcome unless the run was cancelled) checks that the artifact id is digits only, builds `tc-gate` from the same commit and runs `tc-gate live-report`. It reads
+    `live.json` as untrusted data and accepts it only from a clean checkout of the run's commit,
+    and only if the report names that commit, the pin of its `harness/pob.lock.toml` and exactly
+    its active L4 fixtures. Unless every fixture matched, it opens the issue
+    `crosscheck-live: live PoB differs from the goldens`, or comments on the open one the workflow
+    opened, and fails the run. A missing report (the `live` job uploaded none) and a rejected one
+    are filed the same way; the issue text is built from validated values only. It is the only
+    job that files the issue.
+  - `xtask/tests/workflow_lint.rs` pins the triggers, `permissions: {}` at workflow level and on
+    `live`, exactly these two jobs with these permissions, no secret or token in `live` or the
+    workflow-level `env` in any expression form, an unarchived upload and a download with
+    `skip-decompress: true`, the legacy toolchain check before `report` installs the toolchain,
+    and the `report` condition `!cancelled() && github.ref == 'refs/heads/main'`.
 - `crosscheck-scoreboard` is pinned by `xtask/tests/workflow_lint.rs`: exactly the triggers
   `schedule` and `workflow_dispatch`, `contents: read` for
   `score` and `contents: write` for `append`, and `append` runs only on `main`
@@ -2514,13 +2835,13 @@ Every file is one canon document in the nested form (§3.3), or one per line for
 
 | File | Content |
 |---|---|
-| `constants.json` | `data.misc`, and every table that `Data/Misc.lua` returns under its `data.*` name, with PoB's in-memory values |
+| `constants.json` | `data.misc`, every table that `Data/Misc.lua` returns under its `data.*` name, and `data.weaponTypeInfo` and `data.unarmedWeaponData` from `Modules/Data.lua`, with PoB's in-memory values |
 | `enums.json` | `ModFlag`, `KeywordFlag`, `SkillType` (`Data/Global.lua`). PoB has no mod-type table, so none is dumped |
 | `classes.json` | `{"classes": …}`: `tree.classes` as PoB holds it, keyed by `integerId`, with `startNodeId` and PoB's `ascendancies[0] = {name = "None"}`; the `class.classes` alias of `ascendancies` is left out |
 | `high_precision_mods.json` | `highPrecisionMods` and `defaultHighPrecision` |
 | `tree.json` | `treeVersion`, PoB's `scaleImage` and `size`, and from `tree.lua`: `min_x`, `max_x`, `min_y`, `max_y`, `constants`, `groups`, `jewelSlots` |
 | `nodes/part-NNN.jsonl` | one node per line, ascending by id, split so that no part exceeds 32 MiB |
-| `bases.jsonl` | one item base per line, `data.itemBases[id]` as PoB holds it after `Modules/Data.lua` (with its `id` and `implicitLines`), ascending by id |
+| `bases.jsonl` | one item base per line, `data.itemBases[id]` as PoB holds it after `Modules/Data.lua` (with its `id` and `implicitLines`), ascending by id, plus `renamedFrom`: the pre-1.0 names `data.renamedBases` maps to its name, ascending, when it has any |
 | `uniques.jsonl` | one unique item per line, `{"text": …, "type": …}`: its text and the name of its `data.uniques` list (`axe`, …, `race`, `generated`, `new`), by list name and then in PoB's list order |
 | `rares.jsonl` | one rare template per line, `{"text": …}`, in `data.rares` order |
 | `item_mods.jsonl` | one item mod per line, `{"id": …, "mod": …, "set": …}`: every `data.itemMods` set but `Runes` (`Item`, `Flask`, `Charm`, `Jewel`, `Corruption`, …), by set and then id |
@@ -2599,3 +2920,43 @@ between runs of the same PoB:
   ties in the other pattern-scanned lists (`formList`, the pre-flag, tag, skill-name and flag
   lists) are found by the generators of M2-03 and M2-04 and scored by the tie rule of §8.4. Until
   then a `repro` difference in a node's `mods` is investigated as a possible tie.
+
+## 16. Parser dump (`harness/lua/dump_parser.lua`)
+
+`cargo xtask harness run dump_parser` writes the pattern tables of `Modules/ModParser.lua`, which
+it reaches through `debug.getupvalue` on `parseMod`, to `.cache/harness/dump_parser/`, in nested
+canon form (§3.3). Design note 0007 §3.1 gives the record shapes; this section gives the files
+and the rules they hold to.
+
+| File | Records | Content |
+|---|---|---|
+| `patterns.jsonl` | 7,874 | `{list, pattern, value}` per entry of the 19 lists, ascending by list name and then pattern bytes |
+| `locals.json` | 1 | the module locals the functions read: `conquerorList`, `gemIdLookup`, `triggeredGemIdLookup` |
+| `globals.json` | 1 | `{data, reads}`: the `data` fields no other file carries, and where each field read is |
+| `functions.jsonl` | 1,728 | `{key, site, last_line, source_digest, upvalues}` per recorded function, ascending by key |
+| `manifest.json` | — | schema `dump-parser-manifest.v0`: per-list `counts` and the `files` above |
+
+- **Function keys.** `parser:<list>/<pattern>[/<path>]` for a function in a table, with the
+  pattern and path escaped as canon keys (§3.2); `<owner key>/upvalue:<name>` for a closure a
+  recorded function captures; `local:<name>` for a helper all functions share, recorded once.
+  Every `$fn` marker matches exactly one record by key and site, and every record one marker;
+  datagen fails otherwise.
+- **Digests.** `source_digest` is the first 16 hex digits of the SHA-256 of the source lines
+  `linedefined..last_line`, whitespace runs collapsed to one space and the ends trimmed. A
+  handler bound to a digest is unbound when PoB edits its source, including a helper or closure
+  it captures, since those are records of their own.
+- **`data` reads** are found in the source text as `data.<field>`. The dump fails if a recorded
+  function uses the `data` token any other way (an alias, an index with `[`, a call argument, a
+  return value, a table item, a declaration), unless its site is on the dump's reviewed list of
+  sites that declare a `data` of their own (20 at 868135ae: parseMod's loop variable and the
+  radius jewel functions' parameter). A new such site fails the dump until it is reviewed.
+- **Tests.** `cargo xtask harness run test_dump_parser` checks these guards on synthetic
+  closures (`lib/parser_functions.lua`): helper cycles, a name holding several functions, one
+  function under two helper names (refused) and each use of `data`.
+- **Determinism.** Every file is byte-identical across runs (the Docker test runs the dump
+  twice). `data.gemForBaseName`, which PoB fills in `pairs()` order (§15), is cut to the
+  `… support` names, each of which the dump asserts exactly one gem claims.
+
+Datagen copies the patterns, locals and globals files to `data/pob-<sha8>/parser/` and the
+function records into the functions file, and lists the parser files in the manifest's `parser`
+section, apart from the `files` the web app fetches.

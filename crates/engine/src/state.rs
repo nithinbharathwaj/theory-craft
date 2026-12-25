@@ -10,9 +10,10 @@ use tc_core::budget::{BudgetedVec, RequestBudget};
 use tc_core::canon::{CanonKey, CanonValue};
 use tc_core::model::{ActorLink, OutputName, VarId};
 use tc_core::stats::OutStat;
-use tc_moddb::{ActorId, ModLookup, Precision, QueryCfg, StoreClass, StoreId, World};
+use tc_data::AltQuality;
+use tc_moddb::{ActorId, ItemList, ModLookup, Precision, QueryCfg, StoreClass, StoreId, World};
 
-use crate::{ActorRef, CalcError, Diagnostic, SkillId, SkillRef, StatStore};
+use crate::{ActiveSkill, ActorRef, CalcError, Diagnostic, SkillId, SkillRef, StatStore};
 
 /// One actor: its handle in the world, its main ModDb and its results.
 #[derive(Debug)]
@@ -51,6 +52,40 @@ impl SkillState {
     }
 }
 
+/// An active effect's setup (design note 0012 §3): what M3-06 builds an active skill from.
+#[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
+pub struct EffectState {
+    /// The index of the effect in the skill setup's
+    /// [`effects`](crate::setup::SkillSetup::effects).
+    pub effect: usize,
+    /// The effect's level, gem properties applied.
+    pub level: f64,
+    /// The effect's quality, gem properties applied; NaN where Lua holds nil.
+    pub quality: f64,
+    /// The index of the effect's stat set, from 1.
+    pub stat_set: f64,
+    /// The applied supports of the effect's group, in PoB's list order: its best supports
+    /// (`addBestSupport`), which may name one support twice; none for a group that takes no
+    /// supports. Which of them the effect takes is the active skill's to decide.
+    pub supports: Box<[SupportState]>,
+    /// The active skill PoB builds from the effect.
+    pub skill: ActiveSkill,
+}
+
+/// An applied support of an active effect's group.
+#[derive(Clone, Copy, Debug, PartialEq)]
+#[non_exhaustive]
+pub struct SupportState {
+    /// The index of the support in the skill setup's
+    /// [`supports`](crate::setup::SkillSetup::supports).
+    pub support: usize,
+    /// The support's level, gem properties applied and validated against its skill's levels.
+    pub level: f64,
+    /// The support's quality, gem properties applied; NaN where Lua holds nil.
+    pub quality: f64,
+}
+
 /// The state every stage of one calculation reads and writes.
 ///
 /// Each actor has one main ModDb in one [`World`], which also holds the actor's conditions,
@@ -60,6 +95,9 @@ pub struct State {
     world: World,
     actors: BudgetedVec<Actor>,
     skills: BudgetedVec<SkillState>,
+    effects: BudgetedVec<EffectState>,
+    default_skill: Option<ActiveSkill>,
+    alt_quality: AltQuality,
     diagnostics: BudgetedVec<Diagnostic>,
 }
 
@@ -71,11 +109,15 @@ impl State {
             world: World::new(precision),
             actors: BudgetedVec::new(),
             skills: BudgetedVec::new(),
+            effects: BudgetedVec::new(),
+            default_skill: None,
+            alt_quality: AltQuality::Without,
             diagnostics: BudgetedVec::new(),
         }
     }
 
-    /// Adds `actor` with an empty ModDb, no links and no results.
+    /// Adds `actor` with an empty ModDb, no links and no results. The player also gets an empty
+    /// item list, as PoB gives it one before any item is equipped; other actors have none.
     ///
     /// # Errors
     ///
@@ -86,14 +128,39 @@ impl State {
         actor: ActorRef,
         budget: &mut RequestBudget,
     ) -> Result<(), CalcError> {
+        self.add_layered_actor(actor, 0, budget).map(drop)
+    }
+
+    /// Adds `actor` whose empty ModDb has `parents` empty parent ModDbs, the nearest first.
+    /// Returns the ModDb and its parents, in that order.
+    pub(crate) fn add_layered_actor(
+        &mut self,
+        actor: ActorRef,
+        parents: usize,
+        budget: &mut RequestBudget,
+    ) -> Result<Vec<StoreId>, CalcError> {
         if self.entry(actor).is_ok() {
             return Err(CalcError::DuplicateActor { actor });
         }
-        request(self.world.reserve(1, 1, budget))?;
+        let stores = parents.saturating_add(1);
+        request(self.world.reserve(1, stores, budget))?;
         self.actors.reserve(1, budget)?;
         let id = request(self.world.add_actor(budget))?;
-        let mod_db = request(self.world.add_store(id, StoreClass::ModDb, budget))?;
+        let mut mod_db = request(self.world.add_store(id, StoreClass::ModDb, budget))?;
+        let mut chain = vec![mod_db];
+        for _ in 0..parents {
+            mod_db = request(
+                self.world
+                    .add_child_store(mod_db, StoreClass::ModDb, budget),
+            )?;
+            chain.push(mod_db);
+        }
+        chain.reverse();
         request(self.world.set_mod_db(id, mod_db))?;
+        // Behaviour reference: Modules/CalcSetup.lua initEnv (env.player.itemList) @ 868135ae
+        if actor == ActorRef::Player {
+            request(self.world.set_items(id, ItemList::default()))?;
+        }
         let stats = StatStore::default();
         let entry = Actor {
             actor,
@@ -101,7 +168,8 @@ impl State {
             mod_db,
             stats,
         };
-        Ok(self.actors.push(entry, budget)?)
+        self.actors.push(entry, budget)?;
+        Ok(chain)
     }
 
     /// Points `from`'s `link` at `to`, replacing any earlier target. Tags and
@@ -150,6 +218,17 @@ impl State {
             self.world
                 .add_child_store(parent, StoreClass::ModList, budget),
         )?;
+        self.push_skill(actor, id, mod_list, budget)
+    }
+
+    /// Adds a skill used by `actor` whose mod list is the existing store `mod_list`.
+    pub(crate) fn push_skill(
+        &mut self,
+        actor: ActorRef,
+        id: SkillId,
+        mod_list: StoreId,
+        budget: &mut RequestBudget,
+    ) -> Result<SkillRef, CalcError> {
         let skill = SkillRef {
             index: self.skills.len(),
             id: id.clone(),
@@ -180,6 +259,27 @@ impl State {
     #[must_use]
     pub fn skills(&self) -> &[SkillState] {
         self.skills.as_slice()
+    }
+
+    /// The player's active effects as skill setup records them, in PoB's `activeSkillList`
+    /// order.
+    #[must_use]
+    pub fn effects(&self) -> &[EffectState] {
+        self.effects.as_slice()
+    }
+
+    /// PoB's default main skill, `MeleeUnarmedPlayer`, which the player gets when the skill
+    /// setup has no main skill.
+    #[must_use]
+    pub fn default_skill(&self) -> Option<&ActiveSkill> {
+        self.default_skill.as_ref()
+    }
+
+    /// Whether skill instances take their alternative quality stats, PoB's
+    /// `env.useAltGemQualityStats`: whether an allocated passive's mods flag `GemlingQuality`.
+    #[must_use]
+    pub fn alt_quality(&self) -> AltQuality {
+        self.alt_quality
     }
 
     /// The main ModDb of `actor`.
@@ -249,6 +349,18 @@ impl State {
         self.diagnostics.as_slice()
     }
 
+    /// The world's handle of `actor`.
+    #[cfg(feature = "testkit")]
+    pub(crate) fn actor_id(&self, actor: ActorRef) -> Result<ActorId, CalcError> {
+        Ok(self.entry(actor)?.id)
+    }
+
+    /// Every actor of the state, in the order they were added.
+    #[cfg(feature = "testkit")]
+    pub(crate) fn actors(&self) -> impl Iterator<Item = ActorRef> {
+        self.actors.iter().map(|entry| entry.actor)
+    }
+
     pub(crate) fn world_mut(&mut self) -> &mut World {
         &mut self.world
     }
@@ -285,6 +397,30 @@ impl State {
         request(self.world.set_stat(entry.id, output, value, budget))
     }
 
+    pub(crate) fn push_effect(
+        &mut self,
+        effect: EffectState,
+        budget: &mut RequestBudget,
+    ) -> Result<(), CalcError> {
+        let bytes = effect.supports.len() * std::mem::size_of::<SupportState>();
+        budget.reserve_bytes(bytes.saturating_add(effect.skill.heap_bytes()))?;
+        Ok(self.effects.push(effect, budget)?)
+    }
+
+    pub(crate) fn set_default_skill(
+        &mut self,
+        skill: ActiveSkill,
+        budget: &mut RequestBudget,
+    ) -> Result<(), CalcError> {
+        budget.reserve_bytes(skill.heap_bytes())?;
+        self.default_skill = Some(skill);
+        Ok(())
+    }
+
+    pub(crate) fn set_alt_quality(&mut self, alt_quality: AltQuality) {
+        self.alt_quality = alt_quality;
+    }
+
     pub(crate) fn report(
         &mut self,
         diagnostic: Diagnostic,
@@ -316,7 +452,7 @@ fn request<T>(result: Result<T, tc_moddb::Error>) -> Result<T, CalcError> {
 #[cfg(test)]
 mod tests {
     use tc_core::canon;
-    use tc_core::model::Modifier;
+    use tc_core::model::{ModKind, ModName, Modifier};
 
     use super::*;
 
@@ -353,5 +489,28 @@ mod tests {
         assert_eq!(snapshot, want);
         let missing = state.mods_snapshot(ActorRef::Enemy);
         assert!(matches!(missing, Err(CalcError::UnknownActor { .. })));
+    }
+
+    /// A negated `allSlots` `ItemCondition` keeps its mod on the player, whose item list PoB
+    /// creates empty, and fails on the enemy, which PoB gives none.
+    #[test]
+    fn player_has_an_empty_item_list_and_the_enemy_none() {
+        let mut budget = RequestBudget::default();
+        let mut state = State::new(Precision::new(1).unwrap());
+        for actor in [ActorRef::Player, ActorRef::Enemy] {
+            state.add_actor(actor, &mut budget).unwrap();
+        }
+        let json = r##"{"#1":{"type":"ItemCondition","itemSlot":"Ring 1","allSlots":true,"searchCond":"life","excludeSelf":true,"neg":true},"flags":0,"keywordFlags":0,"name":"Life","type":"BASE","value":3}"##;
+        let tagged = Modifier::try_from(&canon::decode(json.as_bytes()).unwrap()).unwrap();
+        let life = [ModName::from_pob("Life")];
+        let sum = |state: &mut State, actor, budget: &mut RequestBudget| {
+            let store = state.mod_db(actor).unwrap();
+            state.world.add_mod(store, tagged.clone(), budget).unwrap();
+            let cfg = QueryCfg::default();
+            state.world.sum(store, ModKind::Base, &cfg, &life, budget)
+        };
+        assert_eq!(sum(&mut state, ActorRef::Player, &mut budget), Ok(3.0));
+        let enemy = sum(&mut state, ActorRef::Enemy, &mut budget);
+        assert!(matches!(enemy, Err(tc_moddb::Error::NoItemList)));
     }
 }

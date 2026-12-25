@@ -63,8 +63,9 @@
   added **after** the wrap (some unanchored, some closures over `skillName`). In all, 7,874
   entries and 1,678 functions. Function bodies read module locals (`gemIdLookup`, `dmgTypes`, …),
   helpers (`mod`, `flag`, `explodeFunc`, `grantedExtraSkill`, `extraSupport`, …, `:2197-2320`) and
-  globals (`data.nonDamagingAilment` 12 times, `data.nonDamagingAilmentTypeList`,
-  `data.gemForBaseName`, `data.skills`, `data.gems`).
+  globals (`data.nonDamagingAilmentTypeList`, `data.gemForBaseName`, `data.skills`,
+  `data.gems`). `data.nonDamagingAilment` is read 12 times, but only in static table values,
+  which are evaluated when the module loads and dumped as values, not in function bodies.
 
 ## 2. Crates and dependencies
 
@@ -98,41 +99,75 @@ canon nested form, under `.cache/harness/dump_parser/`:
    marker `{"$fn":"Modules/ModParser.lua:<linedefined>","key":"parser:<list>/<pattern>[/<path>]"}`,
    with the pattern and path segments escaped as canon keys (crosscheck §3.2: `~` as `~0`, `/` as
    `~1`), the path naming a function nested in the value (`jewelFuncList`'s `func`).
-2. **Function records** joining M2-26's functions file, each with: its **upvalues** (a string,
-   number or boolean as `{"name": …, "value": …}`, a table or function as `{"name": …}` only, for
-   example `skillName = "Fireball"`, then `mod`); `lastlinedefined`; and **`source_digest`**, the
-   first 16 hex digits of the SHA-256 of its source lines `linedefined..lastlinedefined` with every
-   whitespace run collapsed to one space and the ends trimmed.
+2. **Function records** (`functions.jsonl`) joining M2-26's functions file, each
+   `{key, site, last_line, source_digest, upvalues}`: `last_line` is `lastlinedefined`;
+   **`source_digest`** is the first 16 hex digits of the SHA-256 of its source lines
+   `linedefined..last_line` with every whitespace run collapsed to one space and the ends trimmed;
+   **`upvalues`** are in index order:
+   - a string, number or boolean, or a table the closure captured (its name holds other tables in
+     other closures), as `{"name": …, "value": …}`, for example `skillName = "Fireball"`;
+   - a Lua function as `{"name": …, "value": <$fn marker>}`, the marker of the function's own
+     record. A helper every closure shares (the name holds one function wherever it is captured:
+     `extraSupport`, `explodeFunc`, `getThreshold`, `mod`, `flag`, …) is keyed
+     `local:<name>` and recorded once; any other closure is keyed `<owner key>/upvalue:<name>`,
+     such as the `jewelOtherFuncs` entry each radius jewel function wraps as `v`, whose record
+     carries its `getSimpleConv` arguments. Records recurse the same way;
+   - `nil` as `{"name": …, "nil": true}`;
+   - a module local, a dumped list or a C function as `{"name": …}` only.
+
+   At the pin: 1,728 records, the 1,678 functions of the tables, 30 jewel closures and 20 shared
+   helpers.
 3. **`locals.json`**: every table upvalue of a dumped function that is not itself a dumped table,
    by name (`gemIdLookup`, `triggeredGemIdLookup`, `conquerorList`, …). A local that cannot be
    encoded fails the dump.
-4. **`globals.json`** and the manifest's `data_reads`: the dump scans the source span of every
-   dumped function, and transitively of its function upvalues (helpers), for `data.<field>`
-   reads. `data_reads` lists them all; `globals.json` holds the fields no M2-26 file carries
-   (`nonDamagingAilment`, `nonDamagingAilmentTypeList`, `gemForBaseName` at the pin).
-5. **Counts** per list in the dump manifest.
+4. **`globals.json`** `{"data": …, "reads": …}`: the dump scans the source span of every recorded
+   function for `data.<field>` reads. `reads` lists each field with where it is: `dumped` (in
+   `data`: `gemForBaseName` and `nonDamagingAilmentTypeList` at the pin), `data_dump` (an M2-26
+   file: `gems`, `skills`) or `absent` (a field of a local named `data`, such as a radius jewel
+   function's parameter). The detection is **textual**: it would miss `local d = data` or
+   `data["x"]`, so the dump fails when a recorded function uses the `data` token other than as
+   `data.<field>`, unless its site is on a reviewed list of the sites that declare a `data` of
+   their own (a parameter, loop variable or local; 20 at the pin), so a new one fails closed
+   (crosscheck §16).
+
+   `gemForBaseName` is filtered to the `… support` names. PoB fills it in `pairs()` order over
+   the gems, and two gems may claim one name, so the full table is not reproducible across runs
+   (crosscheck §15, PoB nondeterminism); the parser's functions only look up support names. The
+   dump keeps those keys and asserts each is claimed by exactly one gem, by `setupGem`'s rule
+   (the gem's name, plus ` Support` when its granted effect is a support other than
+   `SupportBarrage`, and its `baseTypeName`).
+5. **Counts** per list in the dump manifest (`dump-parser-manifest.v0`: `counts` and `files`).
 
 Datagen (M2-05) checks entries ascend without repeats, every `$fn` key names its own list,
-pattern and path, every site is in `Modules/ModParser.lua`, every `data_reads` field is in
-`globals.json`, mapped to an M2-26 file (`gems`, `skills`) or on an ignore list with a reason (a
-local named `data`, such as a jewel function's parameter), and the static values decode into the
-§3.2 types. It writes the patterns, locals and globals files to `data/pob-<sha8>/` under
-content-addressed names and lists them, with per-list counts, in the manifest. The fragment
+pattern and path, every site is in `Modules/ModParser.lua`, every function marker (in the
+patterns, the locals and the records' upvalues) matches exactly one record and every record one
+marker, every read is where `reads` says (`data_dump` and `absent` fields on reviewed lists), and
+the static values decode into the §3.2 types: only `specialModList`, `modTagList` and
+`preFlagList` entries may be functions (a `jewelFuncList` entry holds one in its `func`). It
+writes the patterns, locals and globals files to `data/pob-<sha8>/parser/` under
+content-addressed names and adds the function records to the functions file. The manifest lists
+them apart from `files`, in a **`parser`** section `{counts, files}` (`counts` per list), so the
+web fetch set, which is `files`, and `GameData::load` skip them until M2-25 switches the web build
+to parser mode (§6). The fragment
 decoder fails closed on any key outside the ones `parseMod` reads (`flags`, `keywordFlags`,
 `tag`, `tagList`, per-mod `[i].tag`/`[i].tagList`, `modSuffix`, `addToAura`, `onlyAddToBanners`,
 `newAura`, `newAuraOnlyAllies`, `addToMinion`, `playerTag`, `addToMinionTag`, `playerTagList`,
 `addToSkill`, `applyToEnemy`, `actorEnemy`) and an explicit list of inert keys, so a pin bump that
 adds a key is reviewed.
 
-**Size.** `patterns.jsonl` is 1,435,025 bytes, 121,683 gzipped. The web app fetches every file the
-manifest lists, so the parser files carry manifest names with the prefix `parser_`, which the web
-fetch set and `GameData::load` skip until M2-25 switches the web build to parser mode (§6).
+**Size.** `patterns.jsonl` is 1,435,025 bytes, 120,903 gzipped; the three parser files are
+143,270 bytes gzipped. They carry manifest names with the prefix `parser_`.
 
 ### 3.2 Types (`tc_data::parser`)
 
 - `PatternTable<V>`: entries `(Box<str>, V)` ascending by key bytes.
-- `Entry<V> = Static(V) | Function(HandlerRef)`; `HandlerRef { key: FnKey, site: Site,
-  digest: SourceDigest, upvalues: Box<[Upvalue]> }`.
+- `Entry<V> = Static(V) | Function(HandlerRef)`;
+  `HandlerRef { key, site, last_line, source_digest, upvalues: Box<[Upvalue]> }`,
+  `Upvalue { name, value: Captured }`, `Captured = Value(CanonValue) | Nil | Named` (a value or
+  function marker, `nil`, or named only). A special whose mod has tags not numbered `1..n`, as
+  `mod(name, type, value, nil, tag)` builds (one at the pin,
+  `^tornado shot fires an additional secondary projectile$`), loads as a `Static` entry like any
+  other: the `Modifier` keeps its tag slots, the empty ones included, as hidden tag slots.
 - `Fragment { flags, keyword_flags, tags: TagSpec, misc: Misc }` where
   `TagSpec = None | One(Tag) | List(Box<[Tag]>) | PerMod(Box<[Box<[Tag]>]>)` and `Misc` holds the
   read keys as `Option`s (`Some(false)` kept, because a later `false` overrides an earlier
@@ -142,8 +177,12 @@ fetch set and `GameData::load` skip until M2-25 switches the web build to parser
   `FlagType = Name(ModName) | Mod { name, kind, value }`.
 - `ParserTables`, one field per list, with `specials: PatternTable<Entry<Box<[Modifier]>>>`,
   `pre_flags` and `mod_tags: PatternTable<Entry<Fragment>>`, lookups as `BTreeMap`, and every
-  local and global **typed up front** (`GemIdLookup`, `NonDamagingAilments`, …), so handler groups
-  never edit `tc-data`. `ParserTables::load(manifest, file)` is separate from `GameData::load`.
+  local and global **typed up front** (`gem_id_lookup`, `non_damaging_ailment_types`, …), and
+  `functions`, the parser's function records by key (the table functions, the closures they
+  capture and the `local:` helpers), so
+  handler groups never edit `tc-data`. `ParserTables::load(manifest, file)` is separate from
+  `GameData::load`; it checks per-list counts against `manifest.parser.counts`, binds every
+  function marker (entries and upvalues) to its record, and fails closed otherwise.
 
 ## 4. Rule engine (`tc-modparser`, M2-07)
 
@@ -164,7 +203,10 @@ src/fallback.rs   #[cfg(feature = "oracle-fallback")] OracleFallback
 ```
 
 `Rules::compile(&ParserTables) -> Result<(Rules, BindingReport), Error>` runs once at load: it
-analyses every pattern, builds the prefilters and binds every function entry (§7.3).
+analyses every pattern, builds the prefilters and binds every function entry (§7.3). Until the
+driver branch makes it public, `Rules` is crate-private in `lib.rs`: one `CompiledTable` per table
+`parseMod` scans, each compiled plain or as patterns exactly as PoB's `scan` call reads it, plus
+the truthy keys of `unsupportedModList`.
 `RustModParser<'a> { rules: &'a Rules, game: &'a GameData, cache: Option<&'a ParseCache> }` is a
 borrowed view that roots build per request; `Rules` and the cache are owned by the root.
 
@@ -201,14 +243,18 @@ order) and keep the best by (start ascending, end descending, pattern length des
 rule:** on a full tie the lowest pattern bytes win, and the hit reports `tied`. Crosscheck §8.4
 (as amended by this note) scores every such line against the results computed from its full
 candidate set. Captures (at most 5, text or position) are copied out before `LineBuf` splices the
-match out of both copies; lowering is per byte, so offsets agree. Work is on bytes: a capture or
+match out of both copies; lowering is per byte, so offsets agree. A position capture holds the
+number Lua gives, the 1-based position (the matcher's 0-based offset plus one), so a hit's
+captures are exactly PoB's `bestCaps`. `select` gives the hit and the span it covers without
+cutting (the special-mod step needs "the match covers the whole line"); `scan` is `select` and
+the cut. Work is on bytes: a capture or
 result that is not UTF-8 is unrepresentable (§4.6), never a panic.
 
 ### 4.4 Pipeline, assembly and purity
 
 `parse_mod(line, order)` follows §1 step by step on one `LineBuf`. Each step is a small function,
-and the early returns are an enum `Early { NoList(extra) | Empty(extra) | Mods(..) }`, each
-carrying the raw remaining line, so every PoB return point is explicit and a whitespace-only
+and the early returns are an enum `Stop { Early(ParseResult) | Unanswered | Failed(Error) }`, every
+`Early` carrying the raw remaining line as its `extra`, so every PoB return point is explicit and a whitespace-only
 `extra` still triggers the retry. Only the final return trims to `None` by C `isspace`. Assembly
 merges fragments in index order exactly as §1.7 and reproduces PoB's truthiness: `modSuffix or
 misc.modSuffix or ""` lets an empty `modSuffix` (the `DEGEN` form) hide `misc.modSuffix`, and
@@ -216,6 +262,25 @@ misc.modSuffix or ""` lets an empty `modSuffix` (the `DEGEN` form) hide `misc.mo
 `false`. Names are interned with the budget. Forms dispatch through one `match` on the closed
 `Form` enum: a form PoB fixes is not an extension point. M2-07 lands the pipeline with every form
 unanswered (§4.6); M2-09 and M2-10 fill the arms.
+
+**Formed.** Each arm hands assembly a `Formed`: PoB's `modName`, `modType`, `modValue`,
+`modSuffix` and `modExtraTags` after the form's branch. `names` borrows the table's list, or owns
+a built one (`DOUBLED`); `name_fragment` is the `modName` table's own fields, merged first (`None`
+for a string name); `suffix` is `None` for "no suffix", so an empty `DEGEN` suffix still hides
+`misc.modSuffix`; `extra_tags` merges last; `default_mod_flag` is what `modFlag or { … }` gives
+when no flag phrase matched (the damage and thorns forms). `kinds` and `values` are
+`PerMod::All(x)`, one value for every mod, or `PerMod::Each(list)`, PoB's per-mod tables;
+`PerMod::at(i)` is `None` where `type(t) == "table" and t[i] or t` would fall back to the whole
+table, and such a line is unanswered: no mod holds a table as its type or value. A `nil` value
+(`None`, for every mod or for one) leaves the line unanswered too.
+
+`addToAura` with `onlyAddToBanners` tags each `ExtraAuraEffect` mod `{ type = "SkillType",
+skillType = SkillType.Banner }`, read from the dumped `SkillType` enum as handlers read it
+(`skillType` left out when the enum lacks `Banner`).
+
+**Deferred.** One wrapper case stays unanswered until the model holds it: `applyToEnemy` with
+`actorEnemy` when the first tag's type has no `actor` field in the model (PoB writes
+`actor = "enemy"` onto any tag table).
 
 **Purity.** `Rules` is shared and immutable: `DOUBLED` builds a new name list instead of writing
 into the table entry. The parser therefore answers every line as PoB does with unchanged tables,
@@ -233,7 +298,7 @@ string (`ModValue::Str`, or a `Numeral` tag field, note 0001 §8).
 | Situation | `parse` returns |
 |---|---|
 | PoB's answer reproduced, including `nil` lists and `extra` | `Ok(Some(ParseResult))` |
-| the chosen entry is an unbound function or a handler whose source changed (§7.3); a `jewelFuncList` line (radius jewels, M5-20); a form or construct not implemented; a value the model cannot hold (a `nil` mod value, gapped tags, a mod type that is not a string, non-UTF-8 text) | `Ok(None)`: no answer, which callers already turn into a diagnostic (M1-13, M1-17) |
+| the chosen entry is an unbound function or a handler whose source changed (§7.3); a `jewelFuncList` line two capturing patterns match, or whose capturing pattern is unbound (§7.6); a form or construct not implemented; a value the model cannot hold (a `nil` mod value, a mod type that is not a string, non-UTF-8 text) | `Ok(None)`: no answer, which callers already turn into a diagnostic (M1-13, M1-17) |
 | a point where PoB raises: `tagCap[1]:match` on a `nil` or position capture; `t_insert(modList[i], unpack(modTagList[i]))` with other than exactly one per-mod tag; unary minus or `..` on a value Lua cannot coerce; a Lua runtime error inside a handler | `Ok(None)` |
 | budget exhausted; intern namespace full | `Err(tc_core::Error)` |
 
@@ -268,7 +333,11 @@ calculation; answering `None` instead is deliberate, and no L1 record can contai
   `tc-modparser` reads oracle data except `OracleFallback`.
 - **ModCache.** PoB answers from `ModCache.lua` first; we parse first (ADR-0001 §8). Lines whose
   cached and parsed answers differ (`summary.json` `cache_differs`) carry the parsed answer as
-  `uncached` and score `DIVERGENCE` in parser mode when we match it (crosscheck §8.3).
+  `uncached` and score `DIVERGENCE` in parser mode when we match it (crosscheck §8.3). At the
+  pin the one such line is `5% of Physical Damage from Hits taken as Damage of a Random
+  Element`: PoB's `writeLuaTable` saved `num / 3` with `tostring` (14 significant digits). The
+  committed oracle has no `uncached`, so its test accepts an answer that equals the oracle after
+  that rounding (`testing::through_modcache`) and pins how many lines need it.
 - **`ParseCache`** (separately tested): `Mutex<BTreeMap<Box<str>, Cached>>`, capped at 2^16 lines
   and 64 MiB, insert-only (when full it stops inserting, so it never evicts). `Cached` keeps the
   answer, `None` included, and the cold parse's **cost**: what it charged per counter. A hit checks
@@ -295,7 +364,7 @@ calculation; answering `None` instead is deliberate, and no L1 record can contai
 
 ```rust
 pub trait SpecialHandler: Send + Sync {   // specialModList functions: a whole line to mods
-    fn apply(&self, args: &Args<'_>, cx: &mut HandlerCx<'_>) -> Result<LineOutcome, HandlerError>;
+    fn apply(&self, args: &Args<'_>, cx: &mut HandlerCx<'_>) -> Result<ParseResult, HandlerError>;
 }
 pub trait FragmentHandler: Send + Sync {  // preFlagList and modTagList functions
     fn apply(&self, args: &Args<'_>, cx: &mut HandlerCx<'_>)
@@ -304,14 +373,19 @@ pub trait FragmentHandler: Send + Sync {  // preFlagList and modTagList function
 ```
 
 Both have blanket impls for closures, so most handlers are combinator values or short closures.
-`Args` holds `first: ArgValue` (per table: `tonumber(cap1)` for specials; for mod tags
-`tonumber(cap1)` when `cap1` holds a digit, else its text; none for pre-flags) and `cap(n)`, the
-n-th capture as PoB numbers them, so a PoB parameter list `function(num, _, limit)` reads
-`a.num()`, `a.cap(2)`. `ArgValue` arithmetic uses Lua coercion and fails with `HandlerError::Lua`
-where Lua would raise. `LineOutcome { mods: Option<ModList>, extra: Option<Box<str>> }` keeps
-every return shape (`nil`, `nil, name`, a list). `HandlerCx` gives the budget, `&ParserTables`
-(lookups, locals and globals, typed) and `&GameData` (gems and skills). `HandlerError::{Budget,
-Lua, Unrepresentable}`: `Budget` ends the request, the others give `Ok(None)`.
+`Args` holds `first: Arg` (`Nil`, `Number` or `Text`), the function's first parameter as PoB
+passes it: `tonumber(cap1)` for specials; for mod tags `tonumber(cap1)` when `cap1` holds a digit,
+else its text, and no call at all where `tagCap[1]:match` raises (a `nil` or position capture),
+which leaves the line unanswered; `cap1` itself for pre-flags, which PoB calls with
+`unpack(cap)` alone. `cap(n)` is the n-th capture as PoB numbers them (a position capture is its
+1-based number), so a PoB parameter list `function(num, _, limit)` reads `first()`, `cap(2)`.
+The handler returns `ParseResult` itself, which keeps every return shape (`nil`, `nil, name`, a
+list); a fragment handler's `None` is `nil`, so no second tag scan follows a `nil` first tag.
+`HandlerCx` gives the budget, `&ParserTables` (lookups, locals and globals, typed) and `&GemData`:
+`data.skills` and `data.gems` by id, as `Data.lua` leaves them (an additional `Command: {0} `
+skill renamed `Command`), which `extraSupport` reads.
+`HandlerError::{Request(Error), Lua, Unrepresentable}`: `Request` (the budget, an interning cap)
+ends the request, the others leave the line unanswered.
 
 ### 7.2 Combinators (`handlers/combinators/`)
 
@@ -319,10 +393,31 @@ M2-08 ships the combinators PLAN names, on a small mod builder:
 
 - **Values:** `num()`, `cap(n)`, `cap_num(n)` with `.neg() .mul(x) .div(x) .floor()`, evaluated
   against `Args`.
-- **Mods:** `stat(name)` with `.base/.inc/.more/.flag/.override/.list(value)`, `.flags`,
-  `.keyword`, `.tag`; `flag(name)` (PoB's `flag`).
+- **Mods:** `stat(name)` with `.base/.inc/.more/.max/.chance/.flag/.flag_value/.override/.list`
+  `(value)`, `.flags`, `.keyword`, `.source(text)`, `.tag` and `.tags` (more tags after it),
+  `.inside_with(wrapper, tags)` (a tagged `LIST` wrapper); `flag(name)` (PoB's `flag`). A value is `num()`, `cap(n)`, `lit(x)` or
+  `field(Field)`, a tag field's value, as `0.01 * num` or `firstToUpper(name)` computes it.
 - **Tags:** `while_(var)` and `.neg()` (`Condition`), `per(var)` with `.div`, `.limit`,
   `.limit_total` (`Multiplier`).
+- **Tag tables:** `Tags::One(fields)` and `Tags::List(&[fields, …])`, a `modTagList` or
+  `preFlagList` function returning `{ tag = { … } }` or `{ tagList = { … } }`, each field a `Field`:
+  a literal (`Str`, `Strs`, `Num`, `Bool`), the parameter as passed (`Arg(First | Cap(n))`, `nil`
+  left out), `Times(x, k)` (Lua arithmetic coercion, raising on `nil`), `ToNumber(x)`,
+  `Upper(prefix, x, suffix)` (`prefix .. firstToUpper(x) .. suffix`), `SkillType(name)` or
+  `SkillTypeUpper(x)` (`SkillType[firstToUpper(x)]`). The last two read the dumped global
+  (`ParserTables::enums`); a name it lacks is `nil`, so the field is left out, as Lua's table
+  constructor leaves it out. A mod's one tag can be `skill_type(name)`, the same table.
+  `OnEnemy { tags, mod_suffix }` is a tag function's fragment with `applyToEnemy = true` and
+  an optional `modSuffix`, as the `^enemies (%a+) by …` preFlags return. `Over(k, x)` is
+  `k / x` and `Div(x, k)` is `x / k`, with the same coercion (a non-finite quotient is
+  unanswered), and `List(&[field, …])` a list constructor of fields, as
+  `varList = { "Using" .. firstToUpper(gear) }` builds; the model holds no `nil` element, so one
+  leaves the line unanswered. `Concat(&[field, …])` is `..` of string fields (a number is
+  unanswered, since Lua's number formatting is not modelled), `Camel(x)` the
+  `gsub("^%l", …):gsub(" %l", …):gsub(" ", "")` chain of the buildup functions and `Combine(x)`
+  PoB's `combineToUpper`; `stat_field(field)` names a mod from a string field.
+- **Computed payloads:** `fields([(key, Option<ModValue>)])` (a table literal, `nil` left out),
+  `sequence(items)` and `list_mod(name, table, tags, cx)` (a `LIST` mod, charged).
 - **Domain:** `convert(from, to, pct)`, `gain_as(from, to, pct)`, `extra_skill(name, level)` (PoB's
   `grantedExtraSkill`, through the typed `gemIdLookup`).
 
@@ -333,18 +428,47 @@ one family at a time, so no two parallel PRs edit the shared library.
 
 ### 7.3 Binding
 
-A handler binds to its PoB key and the source digest it was written against:
-`g.special("^…$", "3f2a…", handler)`, `g.fragment(list, "…", "…", handler)`. Closures the gem loop
+A handler binds to its PoB key and the fingerprint it was written against: each group module
+lists `const BINDINGS: &[Binding]`, built by `Binding::special("^…$", "3f2a…", &handler)`,
+`Binding::pre_flag` or `Binding::mod_tag` (the key is `parser:<list>/<pattern>`, the pattern escaped
+as in §3.1), so a pattern two lists share needs a binding per list. Closures the gem loop
 makes share one site, one digest and differ only by upvalue, so they bind as a **family**:
 `g.special_family("^{skillName} fires (%d+) additional arrows?", "…", handler)`, where each `{name}`
-is the ASCII-lowered string upvalue `name` of the entry, and the handler receives the upvalues.
-At `Rules::compile`, a function entry binds if exactly one key or one family instantiation equals
-its key; two matches are `Error::DuplicateBinding`; none leaves it **unbound**. A binding whose key
-is absent from the data is **stale**; one whose digest differs from the dumped `source_digest` is
-**changed** and answers `Ok(None)` until reviewed. `BindingReport` lists unbound, stale and changed
-keys; the committed-data test fails on any stale or changed key, so a pin bump that edits a
-handler's Lua is reviewed like a removed one. Sites (line numbers) never bind; they only assign
-sections (§7.5).
+is the ASCII-lowered string upvalue `name` of the entry, and the handler receives the upvalues
+as the family's instance. At `Rules::compile`, a function entry binds if exactly one key or one
+family instantiation equals its key; two matches are `Error::DuplicateBinding`; none leaves it
+**unbound**. A binding whose key is absent from the data is **stale**; one whose fingerprint
+differs from the data's is **changed** and answers `Ok(None)` until reviewed.
+
+The **fingerprint** of a function is the first 16 hex digits of the sha256 over the canonical
+encoding (crosscheck §3.1) of `{ key, source_digest, upvalues }` of every record it reaches
+through function upvalues, itself included, one per line in key order (`ParserTables::functions`
+holds the `parser:` and `local:` records). Sites and lines stay out, so moving code changes
+nothing, while an edit to a shared helper (`local:mod` reaches 175 bindings at the pin) or to a
+captured closure or value marks every binding that reaches it changed; a reached record that is
+missing does too. A **family fingerprint** hashes the same records with each `{name}` upvalue's
+value left out (its name stays): the key pattern with its `{name}` placeholders, the source
+digest, every upvalue name and the values of the other upvalues, so the instances differ only by
+what becomes their instance and one digest covers them all.
+
+The globals `ModFlag`, `KeywordFlag` and `SkillType` are not upvalues, so no record holds what a
+function reads from them. Every binding is written against one more fingerprint, `GLOBALS` in
+`handlers/mod.rs`: the first 16 hex digits of the sha256 of every constant of the three tables
+(`ParserTables::enums`, from `enums.json`), one `<table>.<name>=<value>` line each in name order.
+When it differs, every binding is changed, whichever constants its function reads. A
+committed-data test also asserts that `tc_core`'s `ModFlags` and `KeywordFlags` equal the dumped
+tables both ways, masks included, since handlers build flags from those constants.
+
+Covered: a function's own source, its upvalue values, every record it reaches through function
+upvalues, and the three enum tables. Not covered: other globals (`data`, whose fields the parser
+reads are dumped and typed in §3.2 and compared by the committed-data tests, and the Lua and PoB
+libraries: `string`, `math`, `table`, `tonumber`, `pairs`), and functions a body reaches other
+than through an upvalue (a global function such as `copyTable`); a pin bump that changes them is
+caught only by the L1 and oracle comparisons.
+
+`BindingReport` lists unbound, stale and changed keys; the committed-data test fails on any stale
+or changed key, so a pin bump that edits a handler's Lua is reviewed like a removed one. Sites
+(line numbers) never bind; they only assign sections (§7.5).
 
 ### 7.4 Groups, and how they work in parallel
 
@@ -388,6 +512,29 @@ keeps parallel PRs free of conflicts; `--check` runs with the other freshness ch
 slice is the L1 records whose `special_pattern` is one of its function entries; static special
 entries are M2-07's acceptance.
 
+### 7.6 Radius jewel functions (`jewel.rs`, `handlers/radius_jewels.rs`)
+
+`parseMod` first tries every `jewelFuncList` pattern in `pairs()` order and takes the first that
+matches with a capture, answering `{ mod("JewelFunc", "LIST", { func = f(cap1, …, cap5), type })
+}`; failing that, an entry whose key is the lowered line answers with the entry itself, `func`
+uncalled. The parser answers with `ModValue::JewelFunc { kind, stage, entry, site }` (note 0001):
+`stage` is `Entry`, or `Called` with the five arguments PoB passed (`nil` past the pattern's
+captures). A line two capturing patterns match is unanswered, since PoB's choice depends on
+`pairs()` order.
+
+- **Entry.** Nothing runs, so the site is the dumped function's and no binding is needed.
+- **Called.** PoB runs the entry's function at parse time, so a `Binding::jewel(pattern, digest,
+  returns)` states that it returns a closure defined at `returns` without raising for any capture
+  of its pattern; the digest covers the function and what it reaches (§7.3). An unbound or changed
+  function leaves the line unanswered; so does a capture the model cannot pass (a position, text
+  that is not UTF-8). At the pin 23 of the 24 capturing entries are bound: the 17 `Other` ones,
+  whose wrapper returns the closure at line 7456, and six `Threshold` ones, which return
+  `getThreshold`'s closure at line 7358. The seventh `Threshold` entry multiplies a `[%d%.]+`
+  capture, which raises on text like `1.2.3`, and stays unbound.
+- **Comparison.** Crosscheck §9.3 compares the closure by site and `type`; the captures are
+  invisible to L1, so each site has a unit test pinning them against a trace of PoB, and M5-20's
+  L2/L3 check owes the rest. `bindings` L1 lines (crosscheck §8.3) reach every bound function.
+
 ## 8. WASM, size and determinism
 
 `Rules`, the cache and handlers are `Send + Sync`, use no time, randomness, threads or I/O, and
@@ -416,7 +563,9 @@ budget: no panic, bounded work.
   that matches contains its literal; cached and cold parsers give equal answers and equal budget
   outcomes over interleaved repeats.
 - **Committed data.** `Rules::compile` succeeds, counts equal the manifest, zero stale or changed
-  bindings.
+  bindings; every bound function runs, in the pass that answers, on at least one oracle line the
+  parser answers as PoB does with a non-empty mod list, so its result is in the answer (`bindings` lines, crosscheck §8.3, cover those no other line
+  reaches), save an allowlist that gives each exception its reason.
 - **Budget** (§5) native and WASM; **coverage** floors of 90% on `driver.rs` and `scan.rs`
   (`coverage_check` gains per-file floors).
 - **L1.** `cargo xtask crosscheck run --kind l1-parser [--target wasm32]` scores the M2-03 and
@@ -435,14 +584,48 @@ budget: no panic, bounded work.
 | 6 | `m2-07b-luapat-analyse` | M2-01 | `analyse` on the shared item parser, its unit and property tests |
 | 7 | `m2-07c-scan` | 6 | `LineBuf`, `CompiledTable`, `aho-corasick`, `scan`, reference-scan property |
 | 8 | `m2-07d-pipeline` | 4, 5, 7 | `pipeline`: steps 1-5, early returns, `forms` skeleton, hand tables |
-| 9 | `m2-07e-assemble` | 8 | `assemble`: merge, idioms, generation, wrappers, purity |
-| 10 | `m2-07f-driver` | 9 | `driver`, `RustModParser`, `Rules::compile` (all functions unbound), answers, deps rule |
+| 8b | `m2-07d2-retry` | 8 | the order-1/order-2 retry (`driver::parse_line`), the committed oracle-equivalence test |
+| 9 | `m2-07e-assemble` | 8b | `assemble`: merge, idioms, generation, purity, the numeric and cost forms |
+| 9a | `m2-09a-forms-suffix` | 9 | the suffix, regen, degen and flag forms |
+| 9b | `m2-07e2-wrappers` | 9a | the `misc` wrappers (`addToAura`, `newAura`, minion, skill and enemy mods) |
+| 9c | `m2-09b-forms-damage` | 9b | the damage, thorns and doubled forms |
+| 9d | `m2-09c-forms-immune` | 9c | the `IMMUNE` form |
+| 10 | `m2-07f-driver` | 9 | budget stage, `RustModParser`, `Rules::compile` (all functions unbound), answers, deps rule |
 | 11 | `m2-07g-budget` | 10 | native budget tests, fuzz target, per-file coverage floors |
 | 12 | `m2-07h-cache` | 10 | `ParseCache`, cost replay, equivalence property |
 | 13 | `m2-07i-roots` | 10 | root wiring, `oracle-fallback`, `OracleFallback`, feature CI step, `parser_` fetch filter, self-test |
 | 14 | `m2-07j-l1-runner` | 13, M2-03, M2-04 | `l1-parser` runner with `tie_results` and `uncached`, WASM budget run |
-| 15 | `m2-08a-handlers` | 10 | traits, `Args`, `HandlerCx`, registry, binding with digests, families, `GROUPS` with empty modules |
-| 16 | `m2-08b-combinators-core` | 15 | values, `stat`, `flag`, `while_`, `per` |
+| 15 | `m2-08a-handlers` | 9d | traits, `Args`, `HandlerCx`, registry, binding with digests, `GROUPS` with every module, the handler calls in the pipeline |
+| 15b | `m2-08a2-first-handlers` | 15 | `grants skill`, the first `PerStat` tags; special handlers charge their mods |
+| 16 | `m2-08b-combinators-core` | 15b | `num`, `stat`, `while_`, `global` and `Mods`, with the 55 `function(num) return { mod(…) } end` specials the oracle reaches (`flag` and `per` follow with their first users) |
+| 16a | `m2-10a-fragments-tags` | 16 | `Tags` and `Field`, with the 38 tag-table `preFlagList` and `modTagList` functions the oracle reaches |
+| 16b | `m2-08c-helper-digests` | 16a | `ParserTables::functions` and `enums`, fingerprints over the reached records and the globals |
+| 16c | `m2-08d-combinators-domain` | 16b | `stat_upper`, `.inside` wrappers, the `Upper` tag field; 29 more bindings |
+| 16d | `m2-24a-todo-report` | 16c | ignored test: L1 answered/agree totals, `.cache/parser-todo/todo.jsonl` ranked by blocking function and group |
+| 16e | `m2-08e-skill-types` | 16d | `SkillType` tag fields from the dumped enums; 15 specials and 1 `modTagList` binding |
+| 16f | `m2-10b-enemy-preflags` | 16e | `OnEnemy` and the four `^enemies … ` preFlags; `parseLeechRateMod` and its four specials |
+| 16g | `m2-10c-fragment-modtags` | 16f | `Over` and `List` tag fields; the 29 `modTagList` functions the L1 corpus reaches |
+| 16h | `m2-12a-leech-masteries` | 16g | `.max`, `.chance`, `.flag` on a mod name; 11 leech, armour-defence and inversion specials |
+| 16i | `m2-13a-ascendancies` | 16h | `.tags`, `.inside_with`, `.flag_value`, `.list`, `field(…)`, the `Div` field; 17 M2-13/14/15 specials |
+| 16j | `m2-18a-ailments-minions` | 16i | `.keyword`, `stat_field`, the `Concat`, `Camel` and `Combine` fields; 23 M2-18/19/21 specials and one M2-14 |
+| 16k | `m2-12b-armour-sources` | 16j | `.source` on a mod; the two armour-mastery specials that carry one |
+| 16l | `m2-24b-lua-coercion` | 16k | `Arg::to_number`, the one `tonumber` coercion every field and value shares; no answer changes |
+| 16m | `m2-24c-binding-lines` | 16l, M2-04 | `bindings` L1 lines for the bound functions no oracle line reached, checked in PoB; the committed test that every bound function runs on an oracle line answered as PoB does |
+| 16n | `m2-14b-unholy-might` | 16m | the Unholy Might special through a local `WrapperEntry` (a wrapper table's extra entry) |
+| 16o | `m2-24c-modcache-divergence` | 16n | the random-element special; the oracle test scores its ModCache rounding |
+| 16p | `m2-24d-banner-auras` | 16o | `onlyAddToBanners` tags its `ExtraAuraEffect` mods with `SkillType.Banner` |
+| 16q | `m2-24e-jewel-value` | 16p | `ModValue::JewelFunc`, its canon projection and heap bound |
+| 16r | `m2-24f-merge-binding-lines` | 16q | the binding-line oracle under the stack; both tests accept a ModCache-rounded answer |
+| 16s | `m2-24g-jewel-bindings` | 16r | `JewelFunc` answers (§7.6) and 23 `Binding::jewel`s; L1 scoring compares a closure by site (crosscheck §9.3) |
+| 16t | `m2-24h-jewel-binding-lines` | 16s | `bindings` L1 lines for the 23 jewel functions, checked in PoB; the reach test and the oracle test over `JewelFunc` answers |
+| 16u | `m2-17a-granted-skills` | 16t | `fields`, `sequence`, `list_mod`; `grants skill: level n`, `GemProperty`; `bindings` lines for it and `extraSupport` |
+| 16v | `m2-17b-extra-support` | 16u | `GemData` in `HandlerCx`; `extraSupport` (socketed, equipped) |
+| 16w | `m2-24i-remaining-binding-lines` | 16v | `bindings` L1 lines for the 117 M2-23, M2-22, M2-20 and M2-11 specials no oracle line reached, checked in PoB |
+| 16x | `m2-23c-remaining-bindings` | 16w | the `Table` and `GemId` fields, a list or table field as a mod value, `.inside_table` (a wrapper with fields); 48 M2-23 specials |
+| 16y | `m2-23d-remaining-custom` | 16x | the computed M2-23 specials: conquered jewels, cooldown uses by skill type, poise, reserved resources, empowered attacks, Facebreaker |
+| 16z | `m2-22b-projectiles-defences` | 16y | 33 M2-22 projectile, recovery and defence specials, the arrow `DistanceRamp` among them |
+| 16aa | `m2-20b-buffs` | 16z | 25 M2-20 buff and debuff specials: abyssal wasting, exposure, resource thresholds, allied auras, lucky damage |
+| 16ab | `m2-11b-explode-keystones` | 16aa | 28 M2-11 explode and keystone specials (`explodeFunc`, conversions, base durations); the storm and plant special's `skillTypeList` |
 | 17 | `m2-08c-combinators-domain` | 16 | `convert`, `gain_as`, `extra_skill` |
 | 18 | `m2-08d-report` | 15, 14 | `parser-handlers` report, per-group files, group slices in the runner |
 
@@ -477,5 +660,5 @@ starts after M2-09, 17 and 18; the 13 groups start after 17 and 18, all in paral
   cap is the one documented history-dependent exception.
 - **Default mod source.** Oracle in every root until M2-25 reaches its L1 targets; then the web
   build switches to parser with `oracle-fallback` and fetches the `parser_` files.
-- **Deferred.** `JewelFunc` lines (M5-20, which also decides how a closure's captures are
-  modelled); production-mode crosscheck runs; `l1-parser` in the gate's kinds.
+- **Deferred.** Running `JewelFunc` closures in the tree pass, and the L2/L3 check of their
+  captures (M5-20); production-mode crosscheck runs; `l1-parser` in the gate's kinds.
