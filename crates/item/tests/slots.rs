@@ -246,3 +246,20 @@ fn flasks_and_unknown_bases_give_no_slot_list() {
         ));
     });
 }
+
+#[test]
+fn an_item_that_allows_duplicate_variants_adds_a_line_once_per_selected_variant() {
+    let text = |allow: &str| {
+        format!(
+            "Rarity: Unique\nDouble\nIron Ring\nVariant: A\nVariant: B\nSelected Variant: 1\n\
+             Has Alt Variant: true\nSelected Alt Variant: 1\n{allow}Implicits: 0\n\
+             {{variant:1}}+20 to maximum Life\n{{variant:2}}+20 to maximum Life"
+        )
+    };
+    let answers = [("+20 to maximum Life", LIFE)];
+    for (allow, copies) in [("Allow Duplicate Variants: true\n", 2), ("", 1)] {
+        let slot = slot_mods(&text(allow), &answers, Some(1));
+        let names: Vec<_> = slot.mods.iter().map(|m| m.name.to_pob()).collect();
+        assert_eq!(names, vec!["Life"; copies], "{allow:?}");
+    }
+}

@@ -131,12 +131,17 @@ impl<'a> SlotMods<'a> {
         let mods = lines
             .iter()
             .filter(|line| {
-                line.active
+                line.copies > 0
                     && line.extra.is_none()
                     && !line.flags.contains(&LineFlag::Disabled)
                     && !line.flags.contains(&LineFlag::Bonded)
             })
-            .flat_map(|line| line.mods.iter())
+            .flat_map(|line| {
+                let copies = usize::try_from(line.copies).unwrap_or(0);
+                line.mods
+                    .iter()
+                    .flat_map(move |m| std::iter::repeat_n(m, copies))
+            })
             .chain(scaled)
             .filter(in_slot)
             .collect();
