@@ -110,6 +110,19 @@ describe("formula", () => {
     expect(text(formula(resist, 75))).toBe("( −60 + 150 ) capped at 75 = 75");
   });
 
+  it("caps a resistance at the maximum the engine used, not the listed sum", () => {
+    const resist = [
+      row("Base", 150, "Custom:A"),
+      row("Base", 75, "Base", "Maximum"),
+      row("Base", 20, "Custom:A", "Maximum"),
+      row("Base", 3, "Item:Shield", "Maximum"),
+    ];
+
+    expect(text(formula(resist, 90, 90))).toBe("150 capped at 90 = 90");
+    expect(toSections(resist, new Set(), 90).find(({ id }) => id === "max")?.total).toBe("90");
+    expect(toSections(resist, new Set(["items"]), 90)[0]).toMatchObject({ id: "max", total: "3" });
+  });
+
   it("marks terms it does not show when nothing reproduces the value", () => {
     expect(text(formula([row("Base", 100, "Base")], 1))).toBe("100 + other terms = 1");
   });

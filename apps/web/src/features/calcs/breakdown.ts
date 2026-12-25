@@ -157,10 +157,15 @@ function sectionTotal(section: SectionId, contributions: readonly Contribution[]
   return signed(sum(values));
 }
 
-/** Group a breakdown into its sections in display order, each sorted by magnitude, keeping only the rows whose source group is in `groups` (all when empty). */
+/**
+ * Group a breakdown into its sections in display order, each sorted by magnitude, keeping only the
+ * rows whose source group is in `groups` (all when empty). `cap` is the maximum the engine used,
+ * which the unfiltered Maximum section shows as its total.
+ */
 export function toSections(
   breakdown: NonNullable<Breakdown>,
   groups: ReadonlySet<SourceGroup> = new Set(),
+  cap?: number,
 ): BreakdownSection[] {
   const entries = breakdown.map((contribution, index) => ({
     contribution,
@@ -184,10 +189,13 @@ export function toSections(
         tags: contribution.tags,
         share: largest === 0 ? 0 : Math.abs(contribution.value) / largest,
       }));
-    const total = sectionTotal(
-      id,
-      shown.map(({ contribution }) => contribution),
-    );
+    const total =
+      id === "max" && cap !== undefined && groups.size === 0
+        ? number(cap)
+        : sectionTotal(
+            id,
+            shown.map(({ contribution }) => contribution),
+          );
     return [{ id, title: SECTION_TITLES[id], total, rows }];
   });
 }
@@ -210,15 +218,20 @@ function reproduces(computed: number, raw: number): boolean {
 /**
  * The equation that combines a breakdown into its stat, `raw`: `(base + flat) × (1 + inc) ×
  * more`, with a pool's conversion, extra and added-after-scaling terms. When the terms do not
- * reproduce `raw`, a resistance shows the maximum that caps it, and anything else `+ other terms`,
- * so the strip never claims an equality that does not hold.
+ * reproduce `raw`, a resistance shows the maximum that caps it (`cap`, the one the engine used,
+ * when given), and anything else `+ other terms`, so the strip never claims an equality that does
+ * not hold.
  */
-export function formula(breakdown: NonNullable<Breakdown>, raw: number): FormulaToken[] {
+export function formula(
+  breakdown: NonNullable<Breakdown>,
+  raw: number,
+  cap?: number,
+): FormulaToken[] {
   const of = (section: SectionId) => breakdown.filter((c) => sectionOf(c) === section);
   const values = (section: SectionId) => of(section).map((c) => c.value);
   const override = of("override")[0]?.value;
   const maxOverride = of("max").find((c) => c.kind === "Override")?.value;
-  const max = of("max").length === 0 ? undefined : (maxOverride ?? sum(values("max")));
+  const max = cap ?? (of("max").length === 0 ? undefined : (maxOverride ?? sum(values("max"))));
   let computed: number;
   let tokens: FormulaToken[];
   if (override === undefined) {
@@ -248,7 +261,7 @@ export function formula(breakdown: NonNullable<Breakdown>, raw: number): Formula
   }
   if (!reproduces(computed, raw) && max !== undefined) {
     tokens.push(op("capped at"), term(number(max), "max"));
-    computed = Math.min(computed, max);
+    computed = Math.min(Math.trunc(computed), max);
   }
   if (!reproduces(computed, raw)) tokens.push(op("+"), term("other terms", "not shown"));
   tokens.push(op("="), term(number(raw), "value"));
