@@ -17,7 +17,7 @@ pub const SCHEMA: &str = "tc-data.v1";
 const NAME_DIGITS: usize = 16;
 
 /// The largest manifest [`Manifest::parse`] reads, in bytes. A manifest of schema [`SCHEMA`]
-/// lists twenty files and is under 8 KiB.
+/// lists twenty-one files and is under 8 KiB.
 pub const MAX_MANIFEST_BYTES: usize = 64 * 1024;
 
 /// The manifest of a data directory such as `data/pob-0ed218c5/`.
@@ -97,6 +97,8 @@ pub struct Counts {
     pub skill_stat_map: usize,
     /// Functions embedded in the data.
     pub functions: usize,
+    /// Entries of the config tab's option list, sections included.
+    pub config_options: usize,
 }
 
 /// One data file.
@@ -130,6 +132,8 @@ pub enum FileName {
     Tree,
     /// The config tab of a new build; one record.
     ConfigDefaults,
+    /// One entry of the config tab's option list per line, in PoB's order.
+    ConfigOptions,
     /// One passive tree node per line, ascending by id.
     Nodes,
     /// The oracle parse table, `oracle/parse`: PoB's answer for one mod line per line, ascending
@@ -165,13 +169,14 @@ pub enum FileName {
 
 impl FileName {
     /// Every file every root loads, in manifest order.
-    pub const ALL: [Self; 17] = [
+    pub const ALL: [Self; 18] = [
         Self::Constants,
         Self::Enums,
         Self::Classes,
         Self::HighPrecisionMods,
         Self::Tree,
         Self::ConfigDefaults,
+        Self::ConfigOptions,
         Self::Nodes,
         Self::OracleParse,
         Self::Bases,
@@ -202,6 +207,7 @@ impl FileName {
             Self::HighPrecisionMods => "high_precision_mods",
             Self::Tree => "tree",
             Self::ConfigDefaults => "config_defaults",
+            Self::ConfigOptions => "config_options",
             Self::Nodes => "nodes",
             Self::OracleParse => "parse",
             Self::Bases => "bases",
@@ -231,6 +237,7 @@ impl FileName {
             | Self::HighPrecisionMods
             | Self::Tree
             | Self::ConfigDefaults
+            | Self::ConfigOptions
             | Self::Nodes
             | Self::Bases
             | Self::Uniques
@@ -249,6 +256,7 @@ impl FileName {
     pub fn extension(self) -> &'static str {
         match self {
             Self::Nodes
+            | Self::ConfigOptions
             | Self::OracleParse
             | Self::Bases
             | Self::Uniques

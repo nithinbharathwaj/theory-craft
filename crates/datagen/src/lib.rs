@@ -273,6 +273,7 @@ mod tests {
             "skills",
             "gems",
             "skill_stat_map",
+            "config_options",
         ];
         let line_paths = lines.map(|name| format!("{name}.jsonl"));
         [MANIFEST.to_owned()]
@@ -341,6 +342,16 @@ mod tests {
     }
 
     #[test]
+    fn generate_keeps_the_config_options_as_dumped() {
+        let dir = generate_from(pin(), &dump()).unwrap();
+        let manifest = Manifest::parse(&dir.files[MANIFEST]).unwrap();
+        let options = manifest.file(FileName::ConfigOptions).unwrap();
+        assert_eq!((options.records, manifest.counts.config_options), (2, 2));
+        let want = dump()["config_options.jsonl"].clone();
+        assert_eq!(dir.files[&options.path], want.as_bytes());
+    }
+
+    #[test]
     fn generate_fixture_dump_keeps_its_bytes_under_content_addressed_names() {
         let dir = generate_from(pin(), &dump()).unwrap();
         assert_eq!((dir.name.as_str(), dir.mods), ("pob-0ed218c5", 11));
@@ -369,9 +380,11 @@ mod tests {
         assert_eq!(uniques.records, 2);
         assert_eq!(dir.files[&uniques.path], dump()["uniques.jsonl"].as_bytes());
         let functions = manifest.file(FileName::Functions).unwrap();
-        assert_eq!((functions.records, manifest.counts.functions), (6, 6));
+        assert_eq!((functions.records, manifest.counts.functions), (7, 7));
         let parser_functions = parser_dump()["functions.jsonl"].clone();
         let want = [
+            r#"{"key":"configOption:2/apply","site":"Modules/ConfigOptions.lua:118"}"#,
+            "\n",
             parser_functions.as_str(),
             r#"{"key":"skill:ArcPlayer/preDamageFunc","site":"Data/Skills/act_int.lua:1873"}"#,
             "\n",
@@ -562,7 +575,7 @@ mod tests {
                 "skill:ArcPlayer/preDamageFunc",
                 |e| matches!(e, Error::DuplicateFunction { path, line: 2 } if path == "skills.jsonl"),
             ),
-            (MANIFEST, r#""functions":2"#, r#""functions":1"#, |e| {
+            (MANIFEST, r#""functions":3"#, r#""functions":2"#, |e| {
                 matches!(
                     e,
                     Error::Load(tc_data::Error::Count {

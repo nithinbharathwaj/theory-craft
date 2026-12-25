@@ -25,6 +25,9 @@
 --   skill_stat_map.jsonl         one stat per line: {stat, map} (data.skillStatMap), ascending
 --   config_defaults.json         the config tab of a new build: its player and enemy mods, enemy
 --                                level and placeholders (design note 0003 §5.3)
+--   config_options.jsonl         one entry of the config tab's option list per line
+--                                (Modules/ConfigOptions.lua), in PoB's order: a section header or
+--                                an option, its functions keyed configOption:<position>/<path>
 --   nodes/part-NNN.jsonl         one node per line, ascending by id, split below PART_BYTES
 --   manifest.json                schema, counts, the files in order and the mod paths below
 --
@@ -372,6 +375,17 @@ local function config_defaults()
 	}
 end
 write_json("config_defaults.json", config_defaults())
+
+-- The config tab's option list, as ConfigTab reads it: each entry a section header
+-- ({section, col}) or an option, by its one-based position, since an option's var may repeat.
+-- Behaviour reference: Modules/ConfigOptions.lua, Classes/ConfigTab.lua ConfigTabClass:ConfigTab
+-- (varList) @ 868135ae
+local config_options = {}
+for i, entry in ipairs(sequence(require("Modules.ConfigOptions"), "ConfigOptions")) do
+	config_options[i] = plain(entry, "configOption:" .. i)
+end
+counts.config_options = #config_options
+write_lines("config_options.jsonl", config_options)
 counts.functions = functions
 
 write_json("manifest.json", {

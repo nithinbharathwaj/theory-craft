@@ -14,7 +14,8 @@
     "skills": 1842,
     "gems": 1244,
     "skill_stat_map": 1015,
-    "functions": 1743
+    "functions": 2296,
+    "config_options": 675
   },
   "files": [
     {
@@ -52,6 +53,12 @@
       "path": "config_defaults.c06fd3e113335524.json",
       "records": 1,
       "sha256": "c06fd3e113335524b5c5825dd4f107046c60587a4ce6112cdfb1fd664b29e9ad"
+    },
+    {
+      "name": "config_options",
+      "path": "config_options.bef2706761e25361.jsonl",
+      "records": 675,
+      "sha256": "bef2706761e25361f6d9c0f3d3a9dd2e2dfc5ca7717b2cd24120cc3a8c972eb3"
     },
     {
       "name": "nodes",
@@ -115,9 +122,9 @@
     },
     {
       "name": "functions",
-      "path": "functions.8531daafc6abadc6.jsonl",
-      "records": 1743,
-      "sha256": "8531daafc6abadc624d969f6ad0891345be1353cb6a3972037f4899b1402d66e"
+      "path": "functions.f95b8c3fedce1e32.jsonl",
+      "records": 2296,
+      "sha256": "f95b8c3fedce1e32a9bb46159df0e9ebc3ff6ab21698fd5f2e6b45d5b9fe2242"
     }
   ],
   "parser": {
