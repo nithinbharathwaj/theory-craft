@@ -2,7 +2,6 @@ import { cleanup, fireEvent, render, screen, within } from "@testing-library/rea
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { CalcResult, Output } from "../../engine/contract.ts";
-import { SCOREBOARD_URL } from "../../lib/project.ts";
 import { StatsSidebar } from "./StatsSidebar.tsx";
 
 const BASE: Output = {
@@ -112,11 +111,7 @@ describe("StatsSidebar", () => {
     ]);
 
     expect(sidebar.querySelector("footer")).toHaveTextContent(
-      "Calculated in 4 ms · Some stats aren't calculated yet · Coverage",
-    );
-    expect(within(sidebar).getByRole("link", { name: /Coverage/ })).toHaveAttribute(
-      "href",
-      SCOREBOARD_URL,
+      /^Calculated in 4 ms · Some stats aren't calculated yet$/,
     );
   });
 

@@ -2,10 +2,8 @@ import { ChevronDown } from "lucide-react";
 import { type ReactNode, useId, useRef, useState } from "react";
 
 import type { CalcResult } from "../../engine/contract.ts";
-import { SCOREBOARD_URL } from "../../lib/project.ts";
 import { Banner } from "../../ui/Banner.tsx";
 import { cx } from "../../ui/cx.ts";
-import { ExternalLink } from "../../ui/ExternalLink.tsx";
 import glass from "../../ui/glass.module.css";
 import { Skeleton } from "../../ui/Skeleton.tsx";
 import { Tag } from "../../ui/Tag.tsx";
@@ -150,12 +148,7 @@ function FooterNote({ result }: { readonly result: CalcResult }) {
   return (
     <>
       {`Calculated in ${Math.round(result.timings.totalMs).toLocaleString("en-US")} ms`}
-      {partial && (
-        <>
-          {" · Some stats aren't calculated yet · "}
-          <ExternalLink href={SCOREBOARD_URL}>Coverage</ExternalLink>
-        </>
-      )}
+      {partial && " · Some stats aren't calculated yet"}
     </>
   );
 }

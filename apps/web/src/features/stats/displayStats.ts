@@ -1,19 +1,24 @@
 import type { NumericOutputKey, Output } from "../../engine/contract.ts";
 
-export type StatColour =
-  | "life"
-  | "mana"
-  | "es"
-  | "spirit"
-  | "str"
-  | "dex"
-  | "int"
-  | "armour"
-  | "evasion"
-  | "fire"
-  | "cold"
-  | "lightning"
-  | "chaos";
+export const STAT_COLOURS = [
+  "life",
+  "mana",
+  "es",
+  "spirit",
+  "rage",
+  "str",
+  "dex",
+  "int",
+  "armour",
+  "evasion",
+  "physical",
+  "fire",
+  "cold",
+  "lightning",
+  "chaos",
+] as const;
+
+export type StatColour = (typeof STAT_COLOURS)[number];
 
 export type SkillFlag =
   | "attack"
@@ -343,15 +348,13 @@ const OFFENCE: readonly StatRowDef[] = [
   cost("WardCost", "Runic Ward Cost", "d", "WardHasCost"),
   cost("WardPercentCost", "Runic Ward Cost", "d%%", "WardPercentHasCost"),
   cost("WardPerSecondCost", "Runic Ward Cost / s", ".2f", "WardPerSecondHasCost"),
-  cost("RageCost", "Rage Cost", "d", "RageHasCost"),
-  cost("RagePerSecondCost", "Rage Cost per second", ".2f", "RagePerSecondHasCost"),
-  cost("SoulCost", "Soul Cost", "d", "SoulHasCost"),
-  row("FullDPS", "Full DPS", ".1f"),
-  row("FullDotDPS", "Full Dot DPS", ".1f", {
-    cond: (value) => value >= DOT_DPS_CAP,
-    warn: () => "Full Dot DPS exceeds in game limit",
-  }),
+  cost("RageCost", "Rage Cost", "d", "RageHasCost", "rage"),
+  cost("RagePerSecondCost", "Rage Cost per second", ".2f", "RagePerSecondHasCost", "rage"),
+  cost("SoulCost", "Soul Cost", "d", "SoulHasCost", "rage"),
 ];
+
+const lowAccuracy: Warn = (value, output) =>
+  value < (output.Life ?? 0) ? "You do not have enough Accuracy for Precise Technique" : undefined;
 
 const EVADE_CHANCES = [
   ["MeleeEvadeChance", "Melee Evade Chance"],
@@ -380,6 +383,61 @@ export const STAT_GROUPS: readonly StatGroup[] = [
       required("Int", "Intelligence", "int"),
       row("Devotion", "Devotion", "d"),
       row("Tribute", "Tribute", "d"),
+    ],
+  },
+  {
+    id: "hit-pool",
+    title: "Hit pool",
+    rows: [
+      row("TotalEHP", "Effective Hit Pool", ".0f"),
+      row("PvPTotalTakenHit", "PvP Hit Taken", ".1f", { flag: "isPvP" }),
+      row("PhysicalMaximumHitTaken", "Phys Max Hit", ".0f", { colour: "physical" }),
+      row("LightningMaximumHitTaken", "Elemental Max Hit", ".0f", {
+        colour: "lightning",
+        cond: (_, output) => elementalMaxHitsEqual(output),
+      }),
+      ...SPLIT_MAX_HITS.map(([stat, label, colour]) =>
+        row(stat, label, ".0f", { colour, cond: (_, output) => !elementalMaxHitsEqual(output) }),
+      ),
+      row("ChaosMaximumHitTaken", "Chaos Max Hit", ".0f", { colour: "chaos" }),
+    ],
+  },
+  {
+    id: "accuracy",
+    title: "Accuracy",
+    rows: [
+      row("MainHandAccuracy", "MH Accuracy", "d", {
+        cond: flagged("PreciseTechnique"),
+        warn: lowAccuracy,
+      }),
+      row("OffHandAccuracy", "OH Accuracy", "d", {
+        cond: flagged("PreciseTechnique"),
+        warn: lowAccuracy,
+      }),
+    ],
+  },
+  {
+    id: "nightguard",
+    title: "Nightguard",
+    rows: [
+      row("Nightguard", "Total Nightguard", "d", { colour: "chaos" }),
+      row("ReservedNightguard", "Reserved Nightguard", "d", { colour: "chaos" }),
+    ],
+  },
+  {
+    id: "spirit",
+    title: "Spirit",
+    rows: [
+      row("Spirit", "Total Spirit", "d", { colour: "spirit" }),
+      row("SpiritUnreserved", "Unreserved Spirit", "d", {
+        colour: "spirit",
+        cond: below("Spirit"),
+        warn: (value) => (value < 0 ? "Your unreserved Spirit is negative" : undefined),
+      }),
+      row("SpiritUnreservedPercent", "Unreserved Spirit", "d%%", {
+        colour: "spirit",
+        cond: belowHundred,
+      }),
     ],
   },
   {
@@ -424,22 +482,6 @@ export const STAT_GROUPS: readonly StatGroup[] = [
     ],
   },
   {
-    id: "spirit",
-    title: "Spirit",
-    rows: [
-      row("Spirit", "Total Spirit", "d", { colour: "spirit" }),
-      row("SpiritUnreserved", "Unreserved Spirit", "d", {
-        colour: "spirit",
-        cond: below("Spirit"),
-        warn: (value) => (value < 0 ? "Your unreserved Spirit is negative" : undefined),
-      }),
-      row("SpiritUnreservedPercent", "Unreserved Spirit", "d%%", {
-        colour: "spirit",
-        cond: belowHundred,
-      }),
-    ],
-  },
-  {
     id: "energy-shield",
     title: "Energy shield",
     rows: [
@@ -460,6 +502,26 @@ export const STAT_GROUPS: readonly StatGroup[] = [
       row("Ward", "Runic Ward", "d"),
       ...recovery("WardRegenRecovery", "WardRecovery", ["Runic Ward Regen", "Runic Ward Recovery"]),
       row("sharedGuardAbsorb", "Guard", "d"),
+    ],
+  },
+  {
+    id: "rage",
+    title: "Rage",
+    rows: [
+      row("Rage", "Rage", "d", { colour: "rage" }),
+      row("RageRegenRecovery", "Rage Regen", ".1f", { colour: "rage" }),
+    ],
+  },
+  {
+    id: "recovery",
+    title: "Recovery",
+    rows: [
+      row("TotalBuildDegen", "Total Degen", ".1f"),
+      row("TotalNetRegen", "Total Net Recovery", "+.1f"),
+      row("NetLifeRegen", "Net Life Recovery", "+.1f", { colour: "life" }),
+      row("NetManaRegen", "Net Mana Recovery", "+.1f", { colour: "mana" }),
+      row("NetWardRegen", "Net Runic Ward Recovery", "+.1f"),
+      row("NetEnergyShieldRegen", "Net ES Recovery", "+.1f", { colour: "es" }),
     ],
   },
   {
@@ -499,23 +561,6 @@ export const STAT_GROUPS: readonly StatGroup[] = [
     ],
   },
   {
-    id: "hit-pool",
-    title: "Hit pool",
-    rows: [
-      row("TotalEHP", "Effective Hit Pool", ".0f"),
-      row("PvPTotalTakenHit", "PvP Hit Taken", ".1f", { flag: "isPvP" }),
-      row("PhysicalMaximumHitTaken", "Phys Max Hit", ".0f"),
-      row("LightningMaximumHitTaken", "Elemental Max Hit", ".0f", {
-        colour: "lightning",
-        cond: (_, output) => elementalMaxHitsEqual(output),
-      }),
-      ...SPLIT_MAX_HITS.map(([stat, label, colour]) =>
-        row(stat, label, ".0f", { colour, cond: (_, output) => !elementalMaxHitsEqual(output) }),
-      ),
-      row("ChaosMaximumHitTaken", "Chaos Max Hit", ".0f", { colour: "chaos" }),
-    ],
-  },
-  {
     id: "resistances",
     title: "Resistances",
     rows: [
@@ -529,16 +574,6 @@ export const STAT_GROUPS: readonly StatGroup[] = [
     id: "other",
     title: "Other",
     rows: [
-      row("Nightguard", "Total Nightguard", "d", { colour: "chaos" }),
-      row("ReservedNightguard", "Reserved Nightguard", "d", { colour: "chaos" }),
-      row("Rage", "Rage", "d"),
-      row("RageRegenRecovery", "Rage Regen", ".1f"),
-      row("TotalBuildDegen", "Total Degen", ".1f"),
-      row("TotalNetRegen", "Total Net Recovery", "+.1f"),
-      row("NetLifeRegen", "Net Life Recovery", "+.1f", { colour: "life" }),
-      row("NetManaRegen", "Net Mana Recovery", "+.1f", { colour: "mana" }),
-      row("NetWardRegen", "Net Runic Ward Recovery", "+.1f"),
-      row("NetEnergyShieldRegen", "Net ES Recovery", "+.1f", { colour: "es" }),
       row("EffectiveMovementSpeedMod", "Movement Speed Modifier", "+.1f%%", {
         scale: "mod",
         cond: always,
@@ -548,6 +583,11 @@ export const STAT_GROUPS: readonly StatGroup[] = [
         cond: always,
       }),
       row("PresenceRadiusMetres", "Presence Radius", ".1fm"),
+      row("FullDPS", "Full DPS", ".1f"),
+      row("FullDotDPS", "Full Dot DPS", ".1f", {
+        cond: (value) => value >= DOT_DPS_CAP,
+        warn: () => "Full Dot DPS exceeds in game limit",
+      }),
     ],
   },
 ];
