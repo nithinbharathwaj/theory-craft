@@ -1,6 +1,7 @@
 import { type Page, expect, test } from "@playwright/test";
 
 import { SMOKE_FIXTURES, readGolden } from "../scripts/fixtures.ts";
+import { expectAxeClean } from "./axe.ts";
 import { expectedRows } from "./expected.ts";
 import { expectEngineReady, expectStats, importCode } from "./importBuild.ts";
 
@@ -60,6 +61,43 @@ test.describe("build library", () => {
     })`);
 
     expect(upgraded).toBe("opened");
+  });
+
+  test("Start lists a saved build after a reload, passes axe, and deletes it after confirming", async ({
+    page,
+  }) => {
+    await importCode(page, expectedRows(FIXTURE).code);
+    await page.goto("./");
+    await page.reload();
+
+    const recent = page.getByRole("region", { name: "Recent builds" });
+    await expect(recent.getByRole("link", { name: "Imported build" })).toBeVisible();
+    await expect(page.getByText("This browser isn't letting us save builds")).toBeHidden();
+    await expectAxeClean(page);
+
+    const actions = recent.getByRole("button", { name: "Actions for Imported build" });
+    const dialog = page.getByRole("dialog", { name: "Delete Imported build?" });
+    const askToDelete = async () => {
+      await actions.click();
+      await recent.getByRole("menuitem", { name: "Delete…" }).click();
+      await expect(dialog.getByRole("button", { name: "Cancel" })).toBeFocused();
+    };
+    await askToDelete();
+    await expectAxeClean(page);
+    await dialog.getByRole("button", { name: "Cancel" }).click();
+    await expect(actions).toBeFocused();
+    await askToDelete();
+    await page.keyboard.press("Escape");
+    await expect(dialog).toBeHidden();
+    await expect(actions).toBeFocused();
+    await askToDelete();
+    await dialog.getByRole("button", { name: "Delete" }).click();
+
+    await expect(recent).toBeHidden();
+    await expect(page.getByRole("link", { name: /^New build/ })).toBeFocused();
+    await page.reload();
+    await expect(page.getByRole("heading", { level: 1, name: "Plan your build" })).toBeVisible();
+    await expect(page.getByRole("region", { name: "Recent builds" })).toBeHidden();
   });
 
   test("a build id this browser has not saved goes to Start with a toast", async ({ page }) => {
