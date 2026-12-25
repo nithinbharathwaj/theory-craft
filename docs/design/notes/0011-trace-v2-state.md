@@ -66,7 +66,9 @@ each capture (`layers`, `skill`, `locals`) and adds `stats`.
 - **Pool.** `objects` maps an object id, the first 16 hex digits of the sha256 of its encoding,
   to the object. Identical layers (the setup ModDb under every pass) are stored once per trace.
 - **Mods** are PoB's mod tables as they are, as in `mods.json` (§5.2), so gaps stay gaps: a tag
-  after a gap encodes under its `#k` key.
+  after a gap encodes under its `#k` key. Each ModList layer's mods, and each ModDb layer's mods
+  of one name, are written in the canonical order of `docs/design/crosscheck.md` §7.6, not in
+  insertion order. Part of PoB's insertion order follows the per-process string-hash seed.
 - A trace whose points capture output only stays `trace.v1`.
 
 ## 4. Gapped tag lists (note 0001 §8, Q5)

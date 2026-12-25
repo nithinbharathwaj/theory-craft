@@ -20,6 +20,11 @@
 --     table `__index`, is an object: { class?, data, refs, index? } pooled by content under the
 --     first 16 hex digits of the sha256 of its encoding, and referenced as "object:<id>". A
 --     layer leaves out PoB's class machinery (Object, _parentInit, the parent class proxies).
+--   - When opts.kinds has modDB, a layer's mods are in canonical order
+--     (docs/design/crosscheck.md §7.6), the order of canon.sort_mods: a ModList's array part and
+--     each name's list in a ModDb's `mods`. The typed paths of references inside a mod follow the
+--     sorted indices. A mod canon cannot encode, or a mod list that is not an array, raises
+--     "state: <rule> at <typed path>".
 --   - A table opts.name names is referenced by that name.
 --   - Any other table is inlined. A table with any other metatable, a cycle, a function or a value
 --     canon cannot encode raises "state: <rule> at <typed path>".
@@ -113,6 +118,49 @@ local function inherited(mt)
 	if k == "__index" and next(mt, k) == nil and type(v) == "table" then
 		return v
 	end
+end
+
+-- `mods` in canon.sort_mods order, or an error at `keys`, the path to the list.
+local function canonical(mods, keys)
+	local ok, sorted = pcall(canon.sort_mods, mods)
+	if ok then
+		return sorted
+	end
+	for i, mod in ipairs(mods) do
+		local encoded, err = pcall(canon.encode, mod)
+		if not encoded then
+			keys[#keys + 1] = i
+			fail("a mod canon cannot encode (" .. tostring(err) .. ")", keys)
+		end
+	end
+	fail("a mod list that is not an array", keys)
+end
+
+-- A shallow copy of the layer `t` with its mods in canonical order; `keys` is the path to `t`.
+local function canonical_layer(t, class, keys)
+	local view, mods = {}, {}
+	for k, v in next, t do
+		view[k] = v
+		if class == "ModList" and type(k) == "number" then
+			mods[k] = v
+		end
+	end
+	if class == "ModList" then
+		for i, mod in ipairs(canonical(mods, keys)) do
+			view[i] = mod
+		end
+	elseif type(view.mods) == "table" then
+		local by_name = {}
+		keys[#keys + 1] = "mods"
+		for name, list in next, view.mods do
+			keys[#keys + 1] = name
+			by_name[name] = canonical(list, keys)
+			keys[#keys] = nil
+		end
+		keys[#keys] = nil
+		view.mods = by_name
+	end
+	return view
 end
 
 local Encoder = {}
@@ -211,13 +259,19 @@ function Encoder:object(t, keys)
 	local members
 	if LAYER_CLASSES[class] then
 		local kinds = self.kinds
-		members = self:members(t, keys, function(k, v)
+		local view = t
+		if kinds.modDB then
+			view = canonical_layer(t, class, keys)
+			self.open[t] = true
+		end
+		members = self:members(view, keys, function(k, v)
 			if machinery(t, k, v) then
 				return false
 			end
 			local kind = type(k) == "number" and class == "ModList" and "modDB" or LAYER_FIELDS[k]
 			return kind == nil or kinds[kind]
 		end)
+		self.open[t] = nil
 		table.insert(members, 1, { "class", doc.leaf(class) })
 	else
 		members = self:members(t, keys)
