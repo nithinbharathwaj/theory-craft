@@ -8,8 +8,6 @@
 // skill is a minion's; `skillDist`, `slotName` and `skillPart` are left out of the skill cfg,
 // whose only reader here is the `DisableSkill` check.
 
-use std::collections::BTreeSet;
-
 use tc_core::budget::Counter;
 use tc_core::model::{ModFlags, ModKind, ModName, ModValue, VarId};
 use tc_data::{AltQuality, GameData, Gem, Instance, Skill};
@@ -326,24 +324,9 @@ impl<'d> Builder<'d> {
         );
         cfg.id = Some(skill.id.clone());
         cfg.types = types.iter().copied().collect();
-        if let Some(gem) = gem {
-            let mut of_gem = tc_moddb::Gem::default();
-            of_gem.name = gem.name.clone();
-            of_gem.tags = gem.tags.iter().cloned().collect();
-            let primary = if *gem.granted_effect == *skill.id {
-                None
-            } else {
-                self.data
-                    .skill(&gem.granted_effect)
-                    .map_err(CalcError::SkillData)?
-            };
-            let primary = primary.as_ref().unwrap_or(skill);
-            of_gem.base_flags = primary
-                .stat_sets
-                .first()
-                .map(|set| set.base_flags.iter().cloned().collect::<BTreeSet<_>>());
-            cfg.gem = Some(of_gem);
-        }
+        cfg.gem = gem
+            .map(|gem| crate::active_skill::gem_cfg(self.data, gem, skill))
+            .transpose()?;
         Ok(cfg)
     }
 }

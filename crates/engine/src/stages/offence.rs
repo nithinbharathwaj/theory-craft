@@ -10,6 +10,20 @@
 // (lines 2666-2750), the per-pass loops (lines 2845, 3581) and the hand combination
 // (lines 3327, 4962) @ 868135ae
 
+pub mod costs;
+pub mod crit;
+#[cfg_attr(
+    not(test),
+    expect(
+        dead_code,
+        reason = "the offence stages of M3-09 to M3-15 query through it"
+    )
+)]
+pub(crate) mod mods;
+pub mod pass_list;
+pub mod skill_data;
+pub mod speed;
+
 use std::fmt;
 
 use tc_core::budget::RequestBudget;

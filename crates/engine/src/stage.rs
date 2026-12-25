@@ -1,5 +1,9 @@
 //! The `Stage` trait and the context a stage runs in (ADR-0001 §5).
 
+mod skill;
+
+pub use skill::OffenceAt;
+
 use tc_core::budget::{BudgetLimits, Counter, RequestBudget};
 use tc_core::model::{Modifier, VarId};
 use tc_core::{ModSource, ParseResult};
@@ -12,6 +16,21 @@ use tc_core::stats::{Hand, HandStat, OutFamily, OutStat, SkillDpsEntry, ValueKin
 use crate::{
     ActiveSkill, ActorRef, CalcError, Diagnostic, DiagnosticKind, EffectState, InvocationId, State,
 };
+
+/// Runs `run` with a meter holding only what is left of `budget`'s `ModEvals`, then charges
+/// what it spent to `budget`.
+fn metered<T>(
+    budget: &mut RequestBudget,
+    run: impl FnOnce(&mut RequestBudget) -> T,
+) -> Result<T, CalcError> {
+    let evals = budget.remaining(Counter::ModEvals);
+    let mut meter = RequestBudget::new(BudgetLimits::zero().with(Counter::ModEvals, evals));
+    meter.enter_stage(budget.stage());
+    let result = run(&mut meter);
+    let used = usize::try_from(meter.used(Counter::ModEvals)).unwrap_or(usize::MAX);
+    budget.charge_iter(Counter::ModEvals, used)?;
+    Ok(result)
+}
 
 /// One step of the calculation, run by the schedule for each of its invocations.
 ///
@@ -104,12 +123,8 @@ impl<'a> StageCtx<'a> {
         &mut self,
         query: impl FnOnce(&World, &mut RequestBudget) -> Result<T, tc_moddb::Error>,
     ) -> Result<T, CalcError> {
-        let evals = self.budget.remaining(Counter::ModEvals);
-        let mut meter = RequestBudget::new(BudgetLimits::zero().with(Counter::ModEvals, evals));
-        meter.enter_stage(self.budget.stage());
-        let result = query(self.state.world(), &mut meter);
-        let used = usize::try_from(meter.used(Counter::ModEvals)).unwrap_or(usize::MAX);
-        self.budget.charge_iter(Counter::ModEvals, used)?;
+        let world = self.state.world();
+        let result = metered(self.budget, |meter| query(world, meter))?;
         self.in_stage(result)
     }
 

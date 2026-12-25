@@ -19,8 +19,10 @@ mod diagnostics;
 mod embedded;
 mod error;
 mod ids;
+mod offence_call;
 mod projection;
 mod schedule;
+mod skill_calc;
 mod stage;
 mod stages;
 mod state;
@@ -29,8 +31,9 @@ mod stats;
 mod test_data;
 #[cfg(feature = "testkit")]
 pub mod testkit;
+mod weapon;
 
-pub use active_skill::{ActiveSkill, DisableReason, SkillFlags};
+pub use active_skill::{ActiveSkill, DisableReason, SkillFlags, gem_cfg};
 pub use calculation::{Calculation, calculate, calculate_with};
 pub use capture::{Capture, instances_json};
 pub use diagnostics::{Diagnostic, DiagnosticKind, LineOrigin, LineProblem};
@@ -40,9 +43,12 @@ pub use ids::{
     ActorRef, CheckpointId, CheckpointInstance, Hand, InvocationId, PassEnv, PassKind, SkillId,
     SkillRef, StageId,
 };
+pub use offence_call::{OffenceCall, StoredAccuracy};
 pub use schedule::{Envs, Schedule, Scope, Step};
-pub use stage::{Stage, StageCtx};
+pub use skill_calc::{CfgSel, SkillCalc, SkillData};
+pub use stage::{OffenceAt, Stage, StageCtx};
 pub use stages::{offence, perform, setup};
 pub use state::{EffectState, SkillState, State, SupportState};
 pub use stats::StatStore;
 pub use tc_core::stats::{HandStat, OutFamily, OutStat, SkillDpsEntry, ValueKind};
+pub use weapon::{HitRange, PassSource, WeaponSource};
