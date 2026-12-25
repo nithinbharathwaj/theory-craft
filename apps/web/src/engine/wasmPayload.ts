@@ -41,6 +41,7 @@ const id = z.number().int().nonnegative();
 const LineOriginSchema = z.discriminatedUnion("kind", [
   z.strictObject({ kind: z.literal("Custom"), block: id }),
   z.strictObject({ kind: z.literal("TreeNode"), node: id }),
+  z.strictObject({ kind: z.literal("Item"), slot: z.string() }),
   z.strictObject({ kind: z.literal("Other") }),
 ]);
 

@@ -69,6 +69,11 @@ pub enum LineOrigin {
         /// The node's id.
         node: u32,
     },
+    /// An equipped item's mod lines.
+    Item {
+        /// The slot the item is equipped in, such as `Ring 2`.
+        slot: &'static str,
+    },
 }
 
 /// Why a [`DiagnosticKind::ModLine`] line gave no mods.
