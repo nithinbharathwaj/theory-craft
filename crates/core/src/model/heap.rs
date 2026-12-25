@@ -249,13 +249,14 @@ impl Heap for MultiplierTag {
             self.div_var.heap(),
             self.limit.heap(),
             self.base.heap(),
+            self.scalar.heap(),
         ])
     }
 }
 
 impl Heap for MultiplierThresholdTag {
     fn heap(&self) -> usize {
-        self.vars.heap().saturating_add(self.threshold.heap())
+        sum([self.vars.heap(), self.threshold.heap(), self.scalar.heap()])
     }
 }
 

@@ -118,3 +118,26 @@ fn heap_bytes_covers_what_building_a_jewel_func_mod_keeps() {
     let bound = modifier.heap_bytes();
     assert!(kept <= bound, "kept {kept} over {bound}");
 }
+
+#[test]
+fn heap_bytes_counts_the_scalar_of_a_multiplier_tag() {
+    let heap = |tag: &str| {
+        let json = format!(
+            r##"{{"#1":{tag},"flags":0,"keywordFlags":0,"name":"Damage","type":"MORE","value":1}}"##
+        );
+        Modifier::try_from(&canon::decode(json.as_bytes()).unwrap())
+            .unwrap()
+            .heap_bytes()
+    };
+    let scalar = r#","scalar":"ConsumedPowerChargeEffect""#;
+    for (kind, fields) in [
+        ("Multiplier", ""),
+        ("MultiplierThreshold", r#","threshold":1"#),
+    ] {
+        let plain = format!(r#"{{"type":"{kind}","var":"RemovablePowerCharge"{fields}}}"#);
+        let scaled = format!(r#"{{"type":"{kind}","var":"RemovablePowerCharge"{fields}{scalar}}}"#);
+        let grown = heap(&scaled) - heap(&plain);
+        let want = "ConsumedPowerChargeEffect".len() + 2 * size_of::<usize>();
+        assert!(grown >= want, "{kind}: grew {grown}, want at least {want}");
+    }
+}
