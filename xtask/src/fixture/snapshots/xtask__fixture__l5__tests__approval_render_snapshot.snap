@@ -2,7 +2,7 @@
 source: xtask/src/fixture/l5.rs
 expression: approval.render()
 ---
-Approve this exact text for L5 fixture warrior-l90 (publication allowlist v1).
+Approve this exact text for L5 fixture warrior-l90 (publication allowlist v2).
 
 sha256: bb8dd57e2d1b6e15e58798e944e469b25058a71c96fce432bd27b7d12b17b78e
 ---- tests/crosscheck/fixtures/L5/warrior-l90.xml ----
@@ -28,7 +28,7 @@ id = "warrior-l90"
 level = "L5"
 status = "active"
 sha256 = "bb8dd57e2d1b6e15e58798e944e469b25058a71c96fce432bd27b7d12b17b78e"
-allowlist = 1
+allowlist = 2
 
 [fixture.consent]
 id = "0123456789abcdef0123456789abcdef"
