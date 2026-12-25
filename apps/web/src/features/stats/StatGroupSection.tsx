@@ -32,6 +32,7 @@ function StatRow({ row }: { readonly row: ShownStat }) {
           <TriangleAlert className={styles.alert} size={14} strokeWidth={1.5} aria-hidden="true" />
         )}
         {row.value}
+        {row.overCap !== undefined && <span className={styles.overCap}> {row.overCap}</span>}
         {warning && <span className="visually-hidden">, {row.warning}</span>}
       </dd>
     </div>
