@@ -8,13 +8,16 @@ export const PUBLIC_ASSETS = new URL("../public/assets/", import.meta.url);
 export const MANIFEST = "assets-manifest.json";
 
 export interface AssetLock {
-  /** The served directory, `pob-<sha8>` of the data pin the package is built from. */
+  /**
+   * The served directory, `pob-<sha8>-<sha12>`: the data pin's commit and the archive's sha256, so
+   * a package with other bytes at the same pin is never mistaken for the installed one.
+   */
   readonly directory: string;
   /** The package archive, pinned by sha256. */
   readonly archive: LockedFile;
 }
 
-/** Parse `assets.lock.json`: one archive named for its pin's commit. */
+/** Parse `assets.lock.json`: one archive named for its pin's commit and its own sha256. */
 export function parseAssetLock(document: unknown): AssetLock {
   if (typeof document !== "object" || document === null || !("pob" in document)) {
     throw new Error(`${ASSET_LOCK} has no pob pin`);
@@ -27,11 +30,11 @@ export function parseAssetLock(document: unknown): AssetLock {
   if (typeof commit !== "string" || !/^[0-9a-f]{40}$/.test(commit)) {
     throw new Error(`${ASSET_LOCK} pob commit is not a commit id`);
   }
-  const directory = `pob-${commit.slice(0, 8)}`;
   const [archive, ...rest] = parseLockedFiles(document, ASSET_LOCK);
   if (archive === undefined || rest.length > 0) {
     throw new Error(`${ASSET_LOCK} must list exactly one archive`);
   }
+  const directory = `pob-${commit.slice(0, 8)}-${archive.sha256.slice(0, 12)}`;
   if (archive.path !== `theory-craft-assets-${directory}.tar.zst`) {
     throw new Error(`${ASSET_LOCK} archive ${archive.path} is not the one of ${directory}`);
   }
@@ -39,7 +42,7 @@ export function parseAssetLock(document: unknown): AssetLock {
 }
 
 /**
- * Return the asset package directory of the lock's pin, `pob-<sha8>`, if `pnpm assets:fetch`
+ * Return the asset package directory of the lock, `pob-<sha8>-<sha12>`, if `pnpm assets:fetch`
  * installed it, or `null`.
  */
 export function builtAssetsDirectory(

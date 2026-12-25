@@ -3,8 +3,10 @@
 # match the sha256 that apps/web/assets.lock.json pins: the package is reproducible, and the lock
 # names exactly what the pipeline makes.
 #
-# Run by hand on main, it also publishes the archive as the GitHub Release `assets-pob-<sha8>`,
-# the URL the lock points to. A release that already exists must hold the same bytes.
+# Run by hand on main, it also publishes the archive as the GitHub Release
+# `assets-pob-<sha8>-<sha12>` (the pin's commit and the archive's sha256), the URL the lock points
+# to. Tags never move, so a package with other bytes always gets a new tag; a release that already
+# exists must hold the same bytes.
 
 name: assets
 
@@ -54,6 +56,10 @@ jobs:
         run: |
           name=$(jq -r '.files[0].path' apps/web/assets.lock.json)
           want=$(jq -r '.files[0].sha256' apps/web/assets.lock.json)
+          if [ ! -f "target/assets/$name" ]; then
+            echo "::error::the build made $(ls target/assets), not $name, which apps/web/assets.lock.json pins"
+            exit 1
+          fi
           got=$(sha256sum "target/assets/$name" | cut -d' ' -f1)
           if [ "$got" != "$want" ]; then
             echo "::error::$name has sha256 $got; apps/web/assets.lock.json pins $want"
@@ -62,7 +68,7 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: asset-package
-          path: target/assets/*.tar.zst
+          path: target/assets/theory-craft-assets-*.tar.zst
           if-no-files-found: error
           retention-days: 7
 

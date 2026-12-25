@@ -11,11 +11,12 @@ import { builtAssetsDirectory, parseAssetLock } from "./assetLock.ts";
 import { installPackage, unpackPackage } from "./assetPackage.ts";
 
 const COMMIT = "868135ae474ee4014a32e3bd6a4a1d7a6e1ad4e9";
-const DIR = "pob-868135ae";
+const SHA256 = `e84bf9948060${"0".repeat(52)}`;
+const DIR = "pob-868135ae-e84bf9948060";
 const ARCHIVE = {
   path: `theory-craft-assets-${DIR}.tar.zst`,
   url: "https://example.test/a.tar.zst",
-  sha256: "0".repeat(64),
+  sha256: SHA256,
 };
 
 /** A ustar header for `path` of `size` bytes and `kind`, as `cargo xtask assets` writes it. */
@@ -49,40 +50,40 @@ function tar(entries: readonly (readonly [string, string, string])[]): Uint8Arra
 }
 
 describe("unpackPackage", () => {
-  it("returns the plain files of the package directory", () => {
+  it("returns the plain files of the package", () => {
     const zst = tar([
-      [`${DIR}/`, "5", ""],
-      [`${DIR}/assets-manifest.json`, "0", "{}"],
-      [`${DIR}/a.0123456789abcdef.webp`, "0", "x".repeat(600)],
+      ["assets-manifest.json", "0", "{}"],
+      ["a.0123456789abcdef.webp", "0", "x".repeat(600)],
     ]);
-    const files = unpackPackage(zst, DIR);
+    const files = unpackPackage(zst);
     expect([...files.keys()]).toEqual(["assets-manifest.json", "a.0123456789abcdef.webp"]);
     expect(files.get("a.0123456789abcdef.webp")?.length).toBe(600);
   });
 
   it.each([
-    ["another directory", `pob-00000000/x.webp`, "0"],
-    ["a path that escapes", `${DIR}/../x.webp`, "0"],
-    ["a nested path", `${DIR}/sub/x.webp`, "0"],
-    ["a hidden file", `${DIR}/.x`, "0"],
-    ["a link", `${DIR}/x.webp`, "2"],
+    ["a directory", `${DIR}/`, "5"],
+    ["a path that escapes", "../x.webp", "0"],
+    ["a nested path", "sub/x.webp", "0"],
+    ["an absolute path", "/x.webp", "0"],
+    ["a hidden file", ".x", "0"],
+    ["a link", "x.webp", "2"],
   ])("rejects %s", (_, path, kind) => {
-    expect(() => unpackPackage(tar([[path, kind, "x"]]), DIR)).toThrow("is not allowed");
+    expect(() => unpackPackage(tar([[path, kind, "x"]]))).toThrow("is not allowed");
   });
 
   it("rejects a bad checksum and a missing end marker", () => {
-    const entry = header(`${DIR}/x`, 0, "0");
+    const entry = header("x", 0, "0");
     entry[0] = 0x41;
-    expect(() => unpackPackage(new Uint8Array(zstdCompressSync(entry)), DIR)).toThrow("checksum");
-    const open = header(`${DIR}/x`, 0, "0");
-    expect(() => unpackPackage(new Uint8Array(zstdCompressSync(open)), DIR)).toThrow("end marker");
+    expect(() => unpackPackage(new Uint8Array(zstdCompressSync(entry)))).toThrow("checksum");
+    const open = header("x", 0, "0");
+    expect(() => unpackPackage(new Uint8Array(zstdCompressSync(open)))).toThrow("end marker");
   });
 });
 
 describe("parseAssetLock", () => {
   const lock = (archive: object, commit = COMMIT) => ({ pob: { commit }, files: [archive] });
 
-  it("returns the directory and archive of the pin", () => {
+  it("names the directory by the pin and the archive's sha256", () => {
     expect(parseAssetLock(lock(ARCHIVE))).toEqual({ directory: DIR, archive: ARCHIVE });
   });
 
@@ -90,6 +91,8 @@ describe("parseAssetLock", () => {
     expect(() => parseAssetLock(lock({ ...ARCHIVE, path: "other.tar.zst" }))).toThrow(
       "is not the one",
     );
+    const otherBytes = { ...ARCHIVE, sha256: "f".repeat(64) };
+    expect(() => parseAssetLock(lock(otherBytes))).toThrow("is not the one");
     expect(() => parseAssetLock(lock(ARCHIVE, "868135ae"))).toThrow("not a commit id");
     expect(() => parseAssetLock({ pob: { commit: COMMIT }, files: [ARCHIVE, ARCHIVE] })).toThrow(
       "exactly one",
@@ -100,7 +103,7 @@ describe("parseAssetLock", () => {
     const committed: unknown = JSON.parse(
       await readFile(new URL("../assets.lock.json", import.meta.url), "utf8"),
     );
-    expect(parseAssetLock(committed).directory).toMatch(/^pob-[0-9a-f]{8}$/);
+    expect(parseAssetLock(committed).directory).toMatch(/^pob-[0-9a-f]{8}-[0-9a-f]{12}$/);
   });
 });
 

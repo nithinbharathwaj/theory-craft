@@ -214,11 +214,13 @@ mod tests {
         let lock: serde_json::Value = serde_json::from_slice(&text).unwrap();
         assert_eq!(lock["pob"]["commit"], pob.commit.as_str());
         assert_eq!(lock["pob"]["treeVersion"], pob.tree_version.as_str());
-        let name = archive_name(&pob.commit[..8]);
         let files = lock["files"].as_array().unwrap();
         assert_eq!(files.len(), 1);
+        let sha256 = files[0]["sha256"].as_str().unwrap();
+        let name = archive_name(&pob.commit, sha256);
         assert_eq!(files[0]["path"], name.as_str());
-        let release = format!("/releases/download/assets-pob-{}/{name}", &pob.commit[..8]);
+        let tag = format!("assets-{}", package_dir(&pob.commit, sha256));
+        let release = format!("/releases/download/{tag}/{name}");
         assert!(files[0]["url"].as_str().unwrap().ends_with(&release));
     }
 

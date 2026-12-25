@@ -57,7 +57,7 @@ export interface AssetSprite {
 }
 
 export interface AssetPackage {
-  /** The served directory, `pob-<sha8>`. */
+  /** The served directory, `pob-<sha8>-<sha12>`. */
   readonly directory: string;
   readonly credit: string;
   /** A sprite by its name in PoB's tables (a node icon, a frame, a gem icon), or `undefined`. */
@@ -73,9 +73,15 @@ export function assetManifestPath(directory: string): string {
 
 type Scales = z.infer<typeof ScalesSchema>;
 
-/** Build the URL helpers of a parsed manifest. A missing half scale falls back to full. */
-export function createAssetPackage(manifest: AssetManifest, base?: string): AssetPackage {
-  const directory = `pob-${manifest.pob.commit.slice(0, 8)}`;
+/**
+ * Build the URL helpers of a manifest served from `directory`. A missing half scale falls back to
+ * full.
+ */
+export function createAssetPackage(
+  manifest: AssetManifest,
+  directory: string,
+  base?: string,
+): AssetPackage {
   const resolve = (scales: Scales, scale: AssetScale): AssetImage => {
     const file = scale === "half" ? (scales.half ?? scales.full) : scales.full;
     return {
@@ -113,7 +119,7 @@ export function createAssetPackage(manifest: AssetManifest, base?: string): Asse
 }
 
 export interface LoadAssetsDeps {
-  /** The installed package directory, `pob-<sha8>`, or `null` when none was fetched. */
+  /** The installed package directory, `pob-<sha8>-<sha12>`, or `null` when none was fetched. */
   readonly directory: string | null;
   readonly fetchJson: (url: URL) => Promise<unknown>;
   readonly base?: string;
@@ -137,6 +143,6 @@ export async function loadAssetPackage({
   }
   const parsed = AssetManifestSchema.safeParse(body);
   if (!parsed.success) return undefined;
-  const assets = createAssetPackage(parsed.data, base);
-  return assets.directory === directory ? assets : undefined;
+  const ofPin = directory.startsWith(`pob-${parsed.data.pob.commit.slice(0, 8)}-`);
+  return ofPin ? createAssetPackage(parsed.data, directory, base) : undefined;
 }

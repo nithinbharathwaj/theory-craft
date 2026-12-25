@@ -36,12 +36,18 @@ Not included: the gem backgrounds (`gem-backgrounds_*`, about 25 MB of tooltip a
 
 ## Output
 
-`cargo xtask assets` writes `target/assets/theory-craft-assets-pob-<sha8>.tar.zst`. The archive holds
-one directory, `pob-<sha8>/`, which the site serves at `<base path>/assets/pob-<sha8>/`:
+`cargo xtask assets` writes `target/assets/theory-craft-assets-pob-<sha8>-<sha12>.tar.zst`, where
+`<sha8>` is the pin's commit and `<sha12>` the first 12 hex digits of the archive's own sha256. The
+same name, `pob-<sha8>-<sha12>`, is the release tag (`assets-pob-<sha8>-<sha12>`) and the directory
+the site serves at `<base path>/assets/pob-<sha8>-<sha12>/`. Release tags can never be moved or
+deleted, so a package whose bytes change at the same pin (a codec bump, an encoder change) is always
+published under a new name, and an installed package is never mistaken for another. The archive
+holds plain files with no directory, so its sha256 does not depend on the name:
 
 - `assets-manifest.json`;
-- `NOTICE-ASSETS.md`: the credit, the ADR 0004 disclaimer, the source repository and commit, and
-  "These images are not covered by theory-craft's MIT licence.";
+- `NOTICE-ASSETS.md`: the credit, the ADR 0004 disclaimer, the source repository and commit,
+  "These images are not covered by theory-craft's MIT licence.", and Path of Building's MIT notice,
+  since the tree atlases are redistributed from its repository;
 - WebP files named `<group>-<name>[-half].<sha256 first 16 hex>.webp`.
 
 | Group | Full scale | Half scale |
@@ -108,21 +114,22 @@ name order) and zstd. The same inputs and `Cargo.lock` give the same archive byt
    URL (an xtask test checks both).
 2. The `assets` workflow runs on every change to the package's code or pins: it builds the archive
    twice and requires both builds to match the lock.
-3. Run by hand on `main`, the same workflow publishes the archive as the release `assets-pob-<sha8>`.
-   A release that already exists must hold the same bytes.
+3. Run by hand on `main`, the same workflow publishes the archive as the release
+   `assets-pob-<sha8>-<sha12>`. A release that already exists must hold the same bytes.
 
-On a data pin bump, the lock is bumped in the same change, and the release is published after it
-merges.
+On a data pin bump, or any change that alters the package's bytes, the lock is bumped in the same
+change, and the release is published after it merges.
 
 ## Fetch and fallback
 
 `pnpm assets:fetch` downloads the archive into `.cache/assets/`, refuses any other sha256
 (`scripts/fetch-locked.ts`, as for fonts and class art), unpacks it and replaces
-`public/assets/pob-<sha8>/` (gitignored). Only plain files inside `pob-<sha8>/` are accepted.
+`public/assets/pob-<sha8>-<sha12>/` (gitignored). Only plain file names are accepted.
 
-The Vite build sets `__ASSETS_DIR__` to `pob-<sha8>` when that directory holds a manifest, else
-`null`. `loadAssetPackage` returns `undefined`, which is fallback mode, when the directory is `null`,
-the manifest cannot be fetched, does not validate, or is of another pin. Contributors, unit tests and
+The Vite build sets `__ASSETS_DIR__` to the lock's `pob-<sha8>-<sha12>` when that directory holds a
+manifest, else `null`, so a stale package from an older lock is never used. `loadAssetPackage`
+returns `undefined`, which is fallback mode, when the directory is `null`, the manifest cannot be
+fetched, does not validate, or is of another pin. Contributors, unit tests and
 the `visual:fallback` suite never fetch the package.
 
 ## Tree mapping at `1_0`

@@ -20,26 +20,22 @@ function checksumOk(header: Uint8Array): boolean {
   return Number.parseInt(field(header, 148, 8).trim(), 8) === sum;
 }
 
-/**
- * Unpack a `.tar.zst` asset package whose every entry is `directory/` or a plain file in it, as
- * `cargo xtask assets` writes it. Return the files by name.
- */
-export function unpackPackage(zst: Uint8Array, directory: string): Map<string, Uint8Array> {
+/** Unpack a `.tar.zst` asset package of plain files, as `cargo xtask assets` writes it. */
+export function unpackPackage(zst: Uint8Array): Map<string, Uint8Array> {
   const tar = new Uint8Array(zstdDecompressSync(zst));
   const files = new Map<string, Uint8Array>();
   for (let at = 0; at + BLOCK <= tar.length;) {
     const header = tar.subarray(at, at + BLOCK);
     if (header.every((byte) => byte === 0)) return files;
     if (!checksumOk(header)) throw new Error(`entry at ${String(at)} has a bad checksum`);
-    const path = field(header, 0, 100);
+    const name = field(header, 0, 100);
     const size = Number.parseInt(field(header, 124, 12).trim(), 8);
-    const kind = String.fromCharCode(header[156] ?? 0);
     at += BLOCK;
-    if (kind === "5" && path === `${directory}/`) continue;
-    const name = path.startsWith(`${directory}/`) ? path.slice(directory.length + 1) : "";
-    if (kind !== "0" || !PLAIN_NAME.test(name)) throw new Error(`entry ${path} is not allowed`);
+    if (header[156] !== 0x30 || !PLAIN_NAME.test(name)) {
+      throw new Error(`entry ${name} is not allowed`);
+    }
     if (!Number.isSafeInteger(size) || at + size > tar.length) {
-      throw new Error(`entry ${path} runs past the archive`);
+      throw new Error(`entry ${name} runs past the archive`);
     }
     files.set(name, tar.slice(at, at + size));
     at += Math.ceil(size / BLOCK) * BLOCK;
