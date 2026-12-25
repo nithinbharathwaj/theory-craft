@@ -400,8 +400,13 @@ re-running the pass list (M3-24):
   name the capture's hand.
 - `SkillCalcCheckpoint::level` holds `activeEffect.level`.
 - `Checkpoint::env` holds the env inputs offence reads, which a stage takes when it is built,
-  and `Checkpoint::locals` the number locals, such as the hit damage totals average DPS reads
+  among them the item ModDB's multipliers the flask scaling copies (`:911–915`), and
+  `Checkpoint::locals` the number locals, such as the hit damage totals average DPS reads
   (`:4363–4364`, `:4801`, `:4903`).
+- The party members are excluded: `calcResistForType` reads `env.partyMembers.modDB` and its
+  output (`:835–836`, called at `:4480` and `:4491`), and the engine has no party model. Trace v2
+  captures only the party ModDB's mod count, and `checkpoint_with` refuses a capture whose count
+  is not 0, so no injected slice runs on a party.
 
 ### 7.9 Stage files
 

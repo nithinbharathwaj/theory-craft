@@ -732,8 +732,10 @@ Schema `slice.v1`. Any field not listed here is an error.
   - optional `setup_mods` is a boolean;
   - `injected`, present exactly when `mode` lists `injected`, is a table of the capture points
     the injected run enters and leaves at (§7.4): `entry`, a point id of
-    `meta/capture_points.toml`; `exit`, a non-empty list of such ids without repeats; and the
-    `pass` they belong to.
+    `meta/capture_points.toml`; `exit`, a non-empty list of such ids without repeats; the
+    `pass` they belong to; and `hand`, the pass of the entry instances (`skill`, no hand;
+    `main-hand`; `off-hand`), present exactly when the entry point takes its hand from the
+    offence pass (`hand = "pass"`).
 - **Record slice:**
   - `level` is one of `L0` to `L3`;
   - `records` is a non-empty list of non-empty record ids.
@@ -1134,13 +1136,16 @@ The first row shows the form a trace v2 state capture allows; the committed v1 m
     a hand cfg;
   - the env inputs offence reads (`env`): the config inputs CalcOffence.lua reads from
     `configInput`, `enemyLevel`, `classId`, `mode`, `mode_buffs`, `mode_combat`,
-    `mode_effective` and `keystonesAdded`;
+    `mode_effective`, `keystonesAdded` and the item ModDB's multipliers, and the number of mods
+    in the party members' ModDB (`partyMods`), which the engine does not model, so a checkpoint
+    refuses one that is not 0;
   - the named locals listed by the point, each without the display `breakdown` a pass holds: the
     per-pass points list the current `pass` and the `passList`, and `offence.average_dps` the hit
     damage totals (`totalHitMin`, `totalHitMax`, `totalHitAvg`, `totalCritAvg`).
-- Each injected slice declares an **entry** point, its **exit** points and a pass (§6). On each
-  fixture and actor of the slice, `tc_crosscheck::injected::instance_pairs` pairs every entry
-  instance of the actor in the pass with the next capture of the same actor, skill and pass at
+- Each injected slice declares an **entry** point, its **exit** points, a pass and, for a
+  per-pass entry point, the hand of its entry instances (§6). On each fixture and actor of the
+  slice, `tc_crosscheck::injected::instance_pairs` pairs every entry instance of the actor in
+  the pass, and in the hand if given, with the next capture of the same actor, skill and pass at
   the entry point or an exit point, which must be at an exit point. A stage's exit is the point
   of the stage after it, and a skill-level stage and a per-pass stage meet across scopes, so an
   exit need not share the entry's hand or occurrence: on a dual wield, `offence.pass_list`
