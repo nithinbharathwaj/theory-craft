@@ -11,12 +11,17 @@ const PINNED: &str = include_str!("publish_allowlist.toml");
 const SCHEMA: &str = "publish-allowlist.v1";
 const XML_DECLARATION: &str = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n";
 const MAX_EXCERPT_CHARS: usize = 200;
+const IMPLICITS: &str = "Implicits";
+const REQUIRES_CLASS: &str = "Requires Class ";
+const MAX_ITEM_NAME_LINES: usize = 2;
+const TREE_URL: &str = "https://www.pathofexile.com/passive-skill-tree/";
 
 /// The elements, attributes and text a published build may hold.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Allowlist {
     version: u32,
     rules: BTreeMap<String, Rule>,
+    item_headers: BTreeMap<String, Disposition>,
 }
 
 /// Why a build cannot be published.
@@ -43,6 +48,25 @@ pub enum PublishFault {
         /// The element's path from the root.
         path: String,
     },
+    /// A header line of item text the allowlist does not list, or a header line without a
+    /// name after the item's name lines.
+    #[error(
+        "line {line} of the item text in {path} has header {header:?}, which the publication allowlist does not allow"
+    )]
+    UnknownItemHeader {
+        /// The element's path from the root.
+        path: String,
+        /// The 1-based line number in the text.
+        line: usize,
+        /// The header name, empty for a line without one.
+        header: String,
+    },
+    /// Passive tree URL text that is not a pathofexile.com tree URL.
+    #[error("element {path} has text that is not a passive tree URL")]
+    NotATreeUrl {
+        /// The element's path from the root.
+        path: String,
+    },
     /// The composed XML does not read back as the sanitised tree.
     #[error("the sanitised XML does not read back as the sanitised build")]
     Unstable,
@@ -53,8 +77,17 @@ enum Rule {
     Drop,
     Keep {
         attributes: BTreeMap<String, Disposition>,
-        text: Option<Disposition>,
+        text: Option<TextRule>,
     },
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+enum TextRule {
+    Keep,
+    Strip,
+    Item,
+    TreeUrl,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
@@ -70,6 +103,15 @@ struct AllowlistFile {
     schema: String,
     version: u32,
     element: BTreeMap<String, ElementSpec>,
+    #[serde(default)]
+    item_text: ItemTextSpec,
+}
+
+#[derive(Default, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ItemTextSpec {
+    keep: Vec<String>,
+    strip: Vec<String>,
 }
 
 #[derive(Deserialize)]
@@ -81,7 +123,7 @@ struct ElementSpec {
     keep: Vec<String>,
     #[serde(default)]
     strip: Vec<String>,
-    text: Option<Disposition>,
+    text: Option<TextRule>,
 }
 
 impl ElementSpec {
@@ -92,22 +134,28 @@ impl ElementSpec {
             }
             return Ok(Rule::Drop);
         }
-        let mut attributes = BTreeMap::new();
-        let keep = self.keep.into_iter().map(|name| (name, Disposition::Keep));
-        let strip = self
-            .strip
-            .into_iter()
-            .map(|name| (name, Disposition::Strip));
-        for (name, disposition) in keep.chain(strip) {
-            if attributes.insert(name, disposition).is_some() {
-                return Err(invalid(format!("{path} lists an attribute twice")));
-            }
-        }
         Ok(Rule::Keep {
-            attributes,
+            attributes: dispositions(self.keep, self.strip, path)?,
             text: self.text,
         })
     }
+}
+
+/// The names of `keep` and `strip` with their disposition; a name listed twice is an error.
+fn dispositions(
+    keep: Vec<String>,
+    strip: Vec<String>,
+    owner: &str,
+) -> Result<BTreeMap<String, Disposition>, BuildError> {
+    let mut names = BTreeMap::new();
+    let keep = keep.into_iter().map(|name| (name, Disposition::Keep));
+    let strip = strip.into_iter().map(|name| (name, Disposition::Strip));
+    for (name, disposition) in keep.chain(strip) {
+        if names.insert(name, disposition).is_some() {
+            return Err(invalid(format!("{owner} lists a name twice")));
+        }
+    }
+    Ok(names)
 }
 
 fn invalid(reason: String) -> BuildError {
@@ -135,9 +183,11 @@ impl Allowlist {
             rules.insert(path, rule);
         }
         check_tree(&rules)?;
+        let item_text = file.item_text;
         Ok(Self {
             version: file.version,
             rules,
+            item_headers: dispositions(item_text.keep, item_text.strip, "item_text")?,
         })
     }
 
@@ -208,10 +258,21 @@ impl Allowlist {
                 (Node::Element(child), _) => {
                     children.extend(self.sanitise(child, Some(&path))?.map(Node::Element));
                 }
-                (Node::Text(text), Some(Disposition::Keep)) => {
+                (Node::Text(text), Some(TextRule::Keep)) => {
                     children.push(Node::Text(text.clone()));
                 }
-                (Node::Text(_), Some(Disposition::Strip)) => {}
+                (Node::Text(_), Some(TextRule::Strip)) => {}
+                (Node::Text(text), Some(TextRule::Item)) => {
+                    children.push(Node::Text(self.item_text(text, &path)?));
+                }
+                (Node::Text(text), Some(TextRule::TreeUrl)) => {
+                    if !is_tree_url(text) {
+                        return Err(PublishFault::NotATreeUrl {
+                            path: excerpt(&path),
+                        });
+                    }
+                    children.push(Node::Text(text.clone()));
+                }
                 (Node::Text(_), None) => {
                     return Err(PublishFault::UnexpectedText {
                         path: excerpt(&path),
@@ -225,6 +286,48 @@ impl Allowlist {
             children,
         }))
     }
+}
+
+impl Allowlist {
+    /// `text` of an item, without its stripped header lines. Header lines run up to the
+    /// `Implicits` line; each is a listed `Name: value`, `Requires Class …`, or one of the item's
+    /// name lines. The modifier lines after `Implicits` are kept as they are.
+    // Behaviour reference: src/Classes/Item.lua ItemClass:BuildRaw @ 868135ae
+    fn item_text(&self, text: &str, path: &str) -> Result<String, PublishFault> {
+        let mut kept = Vec::new();
+        let mut in_headers = true;
+        let mut name_lines = 0;
+        for (index, line) in text.split('\n').enumerate() {
+            if in_headers {
+                let trimmed = line.trim();
+                let header = trimmed.split_once(':').map(|(name, _)| name.trim());
+                let disposition = header.and_then(|name| self.item_headers.get(name));
+                match (header, disposition) {
+                    (Some(_), Some(Disposition::Strip)) => continue,
+                    (Some(name), Some(Disposition::Keep)) => in_headers = name != IMPLICITS,
+                    (None, _) if trimmed.starts_with(REQUIRES_CLASS) => {}
+                    (None, _) if name_lines < MAX_ITEM_NAME_LINES => name_lines += 1,
+                    (header, _) => {
+                        return Err(PublishFault::UnknownItemHeader {
+                            path: excerpt(path),
+                            line: index + 1,
+                            header: excerpt(header.unwrap_or_default()),
+                        });
+                    }
+                }
+            }
+            kept.push(line);
+        }
+        Ok(kept.join("\n"))
+    }
+}
+
+/// Whether `text` is a pathofexile.com passive tree URL with a base64url code.
+fn is_tree_url(text: &str) -> bool {
+    text.strip_prefix(TREE_URL).is_some_and(|code| {
+        code.bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'='))
+    })
 }
 
 /// Fails unless the rules form one tree: a single kept root, and a kept parent for every other
@@ -338,7 +441,7 @@ mod tests {
 
     #[test]
     fn pinned_allowlist_is_valid_and_versioned() {
-        assert_eq!(Allowlist::pinned().unwrap().version(), 1);
+        assert_eq!(Allowlist::pinned().unwrap().version(), 2);
     }
 
     #[test]
@@ -443,6 +546,107 @@ Rarity: RARE
         ));
     }
 
+    fn item(text: &str) -> String {
+        format!("<PathOfBuilding2><Items><Item id=\"1\">{text}</Item></Items></PathOfBuilding2>")
+    }
+
+    fn published_item_text(text: &str) -> String {
+        let root = parse(
+            publish(&item(text)).unwrap().as_bytes(),
+            &Limits::default(),
+            &mut RequestBudget::default(),
+        )
+        .unwrap();
+        let Some(Node::Element(items)) = root.children.first() else {
+            panic!("no Items in {root:?}");
+        };
+        let Some(Node::Element(item)) = items.children.first() else {
+            panic!("no Item in {items:?}");
+        };
+        match item.children.as_slice() {
+            [Node::Text(text)] => text.clone(),
+            other => panic!("item children {other:?}"),
+        }
+    }
+
+    #[test]
+    fn publish_item_text_drops_unique_id_lines_and_keeps_the_rest() {
+        let text = "Rarity: RARE\nDoom Grip\nRusted Cuirass\n\
+                    Unique ID: deadbeefdeadbeefdeadbeefdeadbeef\nUnique ID:cafe\n\
+                    Item Level: 80\nRequires Class Warrior\nLevelReq: 60\nImplicits: 1\n\
+                    {enchant}{rune}Bonded: +10 to Strength\nGrants Skill: Level 20 Foo\nCorrupted";
+        assert_eq!(
+            published_item_text(text),
+            "Rarity: RARE\nDoom Grip\nRusted Cuirass\nItem Level: 80\n\
+             Requires Class Warrior\nLevelReq: 60\nImplicits: 1\n\
+             {enchant}{rune}Bonded: +10 to Strength\nGrants Skill: Level 20 Foo\nCorrupted"
+        );
+    }
+
+    #[test]
+    fn publish_item_text_without_implicits_is_all_headers() {
+        assert_eq!(
+            published_item_text("Rarity: UNIQUE\nUnique ID: 01"),
+            "Rarity: UNIQUE"
+        );
+        assert!(matches!(
+            fault(&item("Rarity: RARE\nA\nB\nGrants Skill: Foo")),
+            PublishFault::UnknownItemHeader { line: 4, .. }
+        ));
+    }
+
+    #[test]
+    fn publish_item_text_unknown_header_returns_its_line_and_name() {
+        assert_eq!(
+            fault(&item("Rarity: RARE\nA\nB\nFoo: bar\nImplicits: 0")),
+            PublishFault::UnknownItemHeader {
+                path: "PathOfBuilding2/Items/Item".to_owned(),
+                line: 4,
+                header: "Foo".to_owned(),
+            }
+        );
+    }
+
+    #[test]
+    fn publish_item_text_third_name_line_is_rejected() {
+        assert_eq!(
+            fault(&item(
+                "Rarity: RARE\nA\nB\nsomeone@example.invalid\nImplicits: 0"
+            )),
+            PublishFault::UnknownItemHeader {
+                path: "PathOfBuilding2/Items/Item".to_owned(),
+                line: 4,
+                header: String::new(),
+            }
+        );
+    }
+
+    #[test]
+    fn publish_tree_url_text_must_be_a_tree_url() {
+        let spec = |url: &str| {
+            format!("<PathOfBuilding2><Tree><Spec><URL>{url}</URL></Spec></Tree></PathOfBuilding2>")
+        };
+        assert!(
+            publish(&spec(
+                "https://www.pathofexile.com/passive-skill-tree/AAAA-_="
+            ))
+            .is_ok()
+        );
+        for url in [
+            "https://example.invalid/passive-skill-tree/AAAA",
+            "https://www.pathofexile.com/passive-skill-tree/AAAA?me=1",
+            "my notes",
+        ] {
+            assert_eq!(
+                fault(&spec(url)),
+                PublishFault::NotATreeUrl {
+                    path: "PathOfBuilding2/Tree/Spec/URL".to_owned()
+                },
+                "{url}"
+            );
+        }
+    }
+
     #[test]
     fn excerpt_caps_long_names() {
         let long = "a".repeat(MAX_EXCERPT_CHARS + 1);
@@ -479,6 +683,14 @@ Rarity: RARE
             (
                 &format!("{head}[element.\"R/A\"]\nkeeps = []\n"),
                 "unknown field",
+            ),
+            (
+                &format!("{head}[item_text]\nkeep = [\"A\"]\nstrip = [\"A\"]\n"),
+                "twice",
+            ),
+            (
+                &format!("{head}[element.\"R/A\"]\ntext = \"other\"\n"),
+                "unknown variant",
             ),
         ];
         for (text, want) in cases {
