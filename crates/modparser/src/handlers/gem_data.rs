@@ -49,13 +49,6 @@ pub(crate) struct GemData {
     gems: BTreeMap<Box<str>, GemRecord>,
 }
 
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "RustModParser (design note 0007 §4.1) reads the loaded game data"
-    )
-)]
 impl GemData {
     /// The skills and gems of `data`.
     pub(crate) fn new(data: &GameData) -> Result<Self, Error> {

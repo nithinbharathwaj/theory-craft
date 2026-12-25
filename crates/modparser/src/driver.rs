@@ -1,9 +1,63 @@
 // Behaviour reference: Modules/ModParser.lua, the parser it returns (lines 7477-7496) @ 868135ae
 
-use tc_core::{ParseResult, RequestBudget};
+use tc_core::budget::Counter;
+use tc_core::{ModSource, ParseResult, RequestBudget};
 
 use crate::pipeline::{Order, parse_mod};
 use crate::{Error, Rules};
+
+/// The stage a budget error names when it runs out while a line is parsed.
+const STAGE: &str = "parse";
+
+/// The cold parser: answers each line from the compiled `rules`, as PoB's `parseMod` does with
+/// its ModCache set aside.
+#[derive(Clone, Copy, Debug)]
+pub struct RustModParser<'a> {
+    rules: &'a Rules,
+}
+
+impl<'a> RustModParser<'a> {
+    /// A parser over `rules`.
+    #[must_use]
+    pub fn new(rules: &'a Rules) -> Self {
+        Self { rules }
+    }
+}
+
+impl ModSource for RustModParser<'_> {
+    fn parse(
+        &self,
+        line: &str,
+        budget: &mut RequestBudget,
+    ) -> Result<Option<ParseResult>, tc_core::Error> {
+        let outer = budget.enter_stage(STAGE);
+        let answer = answer(self.rules, line, budget);
+        budget.enter_stage(outer);
+        answer
+    }
+}
+
+/// [`parse_line`] after charging the line, with every failure but the request's own an
+/// unanswered line.
+fn answer(
+    rules: &Rules,
+    line: &str,
+    budget: &mut RequestBudget,
+) -> Result<Option<ParseResult>, tc_core::Error> {
+    budget.charge_iter(Counter::ParsedLines, 1)?;
+    match parse_line(rules, line, budget) {
+        Ok(answer) => Ok(answer),
+        Err(Error::Budget(exceeded)) => Err(exceeded.into()),
+        Err(Error::Intern(error)) => Err(error),
+        Err(
+            Error::Pattern { .. }
+            | Error::Prefilter(_)
+            | Error::PrefilterSearch(_)
+            | Error::DuplicateBinding { .. }
+            | Error::Data(_),
+        ) => Ok(None),
+    }
+}
 
 /// PoB's answer for `line`: the first pass, or the second when the first gives a list and any
 /// `extra`, whitespace-only included. `None` when the pass that decides has no answer.
@@ -11,13 +65,6 @@ use crate::{Error, Rules};
 /// # Errors
 ///
 /// [`Error::Budget`] when the budget runs out.
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "RustModParser (design note 0007 §4.1) is the first caller"
-    )
-)]
 pub(crate) fn parse_line(
     rules: &Rules,
     line: &str,
@@ -151,6 +198,34 @@ mod tests {
                 matches!(&got, Err(Error::Budget(e)) if e.counter == Counter::Memory),
                 "{line}: {got:?}"
             );
+        }
+    }
+
+    #[test]
+    fn rust_mod_parser_answers_as_parse_line_and_charges_one_parsed_line() {
+        let rules = crate::testing::rules();
+        let line = "10% increased Fire Damage";
+        let budget = &mut RequestBudget::default();
+        budget.enter_stage("setup.tree");
+        let got = RustModParser::new(&rules).parse(line, budget).unwrap();
+        assert_eq!(got, parse(&rules, line));
+        assert!(got.unwrap().mods.is_some());
+        assert_eq!(budget.used(Counter::ParsedLines), 1);
+        assert_eq!(budget.stage(), "setup.tree");
+    }
+
+    #[test]
+    fn rust_mod_parser_out_of_budget_names_the_parse_stage_and_restores_the_outer_one() {
+        let rules = crate::testing::rules();
+        for counter in [Counter::ParsedLines, Counter::Memory, Counter::Iterations] {
+            let limits = tc_core::budget::BudgetLimits::default().with(counter, 0);
+            let budget = &mut RequestBudget::new(limits);
+            let got = RustModParser::new(&rules).parse("10% increased Fire Damage", budget);
+            let Err(tc_core::Error::BudgetExceeded(exceeded)) = got else {
+                panic!("{counter:?}: {got:?}");
+            };
+            assert_eq!((exceeded.stage, exceeded.counter), (STAGE, counter));
+            assert_eq!(budget.stage(), tc_core::budget::REQUEST_STAGE);
         }
     }
 
@@ -297,6 +372,21 @@ mod tests {
                     line.to_string()
                 })
                 .collect()
+        }
+
+        #[test]
+        fn load_compiles_the_committed_tables_for_a_parser_answering_as_pob() {
+            let files = committed_files();
+            let (data, _) = load(&files);
+            let rules = Rules::load(&data, |path| files.get(path).map(Vec::as_slice)).unwrap();
+            let line = "+.5 to Strength";
+            let got = RustModParser::new(&rules).parse(line, &mut RequestBudget::default());
+            assert_eq!(got.unwrap().as_ref(), data.oracle().lookup(line).ok());
+            let missing = Rules::load(&data, |path| {
+                (!path.starts_with("parser/patterns"))
+                    .then(|| files.get(path).map(Vec::as_slice))?
+            });
+            assert!(matches!(missing, Err(Error::Data(_))), "{missing:?}");
         }
 
         #[test]
