@@ -271,6 +271,32 @@ fn instance_id(capture: &Value) -> String {
         .join("|")
 }
 
+/// The capture points whose instances take their hand from the offence pass.
+fn per_pass_points() -> Result<BTreeSet<String>> {
+    let points = toml_json(&root().join("tests/crosscheck/meta/capture_points.toml"))?;
+    let points = points["point"].as_array().context("no points")?;
+    let per_pass = points.iter().filter(|point| point["hand"] == "pass");
+    Ok(per_pass
+        .filter_map(|point| point["id"].as_str().map(str::to_owned))
+        .collect())
+}
+
+/// An injected slice's points.
+fn injected_points(injected: &Value) -> Result<InjectedPoints> {
+    Ok(InjectedPoints {
+        entry: text(injected, "entry")?.parse()?,
+        exit: strings(&injected["exit"])?
+            .iter()
+            .map(|point| point.parse())
+            .collect::<Result<_, _>>()?,
+        pass: text(injected, "pass")?.parse()?,
+        hand: match injected.get("hand") {
+            Some(hand) => Some(hand.as_str().context("hand")?.parse()?),
+            None => None,
+        },
+    })
+}
+
 /// The paths of `present` that `exit` holds and that `entry` lacks or holds another value at.
 fn changed_keys<'p>(present: &'p [String], entry: &Value, exit: &Value) -> Vec<&'p String> {
     let differs = |path: &&String| {
@@ -283,19 +309,18 @@ fn changed_keys<'p>(present: &'p [String], entry: &Value, exit: &Value) -> Vec<&
 #[test]
 fn injected_slices_pair_their_pinned_entry_and_exit_instances_on_every_fixture_and_actor()
 -> Result<()> {
+    let per_pass = per_pass_points()?;
     for (name, slice) in fixture_slices()? {
         let injected = &slice["injected"];
         if injected.is_null() {
             continue;
         }
-        let points = InjectedPoints {
-            entry: text(injected, "entry")?.parse()?,
-            exit: strings(&injected["exit"])?
-                .iter()
-                .map(|point| point.parse())
-                .collect::<Result<_, _>>()?,
-            pass: text(injected, "pass")?.parse()?,
-        };
+        let points = injected_points(injected)?;
+        assert_eq!(
+            points.hand.is_some(),
+            per_pass.contains(points.entry.as_str()),
+            "{name}: a hand exactly when the entry point is per pass"
+        );
         let present: Vec<String> =
             [strings(&slice["keys"])?, strings(&slice["exact_keys"])?].concat();
         let absent = strings(&slice["absent_keys"])?;

@@ -72,6 +72,9 @@ fn injected_slices() -> Vec<(String, Vec<String>, Vec<String>, InjectedPoints)> 
             entry: name(injected["entry"].as_str().unwrap()),
             exit: strings(&injected["exit"]).iter().map(|e| name(e)).collect(),
             pass: name(injected["pass"].as_str().unwrap()),
+            hand: injected
+                .get("hand")
+                .map(|hand| hand.as_str().unwrap().parse().unwrap()),
         };
         slices.push((
             slice["name"].as_str().unwrap().to_owned(),
