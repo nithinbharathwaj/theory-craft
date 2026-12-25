@@ -94,6 +94,13 @@ outputs = ["tests/crosscheck/meta/parser_sections.toml"]
 since = "M0-13"
 
 [[producer]]
+name = "mechanic-discovery"
+kind = "host"
+command = "mechanics discover"
+outputs = ["tests/crosscheck/meta/mechanic_discovery.toml"]
+since = "M5-01"
+
+[[producer]]
 name = "codegen"
 kind = "host"
 command = "codegen"

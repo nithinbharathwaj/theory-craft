@@ -1290,7 +1290,12 @@ fn repro_passes_the_dump_meta_and_headline_keys_producers() -> Result<()> {
 #[test]
 #[ignore = "needs `cargo xtask pob fetch`"]
 fn repro_passes_the_meta_generators() -> Result<()> {
-    repro_passes(&["trace-aggregate", "stages-static", "parser-sections"])
+    repro_passes(&[
+        "trace-aggregate",
+        "stages-static",
+        "parser-sections",
+        "mechanic-discovery",
+    ])
 }
 
 fn repro_passes(names: &[&str]) -> Result<()> {
