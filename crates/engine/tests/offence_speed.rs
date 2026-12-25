@@ -20,12 +20,11 @@ use tc_crosscheck::data::load_dir;
 use tc_crosscheck::injected::checkpoint_with;
 use tc_crosscheck::tolerance::{Level, Tolerance};
 use tc_data::GameData;
+use tc_engine::offence::pass_list::ConfigurePasses;
 use tc_engine::offence::speed::{CombineSpeed, HitChanceSpeed, RepeatMode};
 use tc_engine::offence::{BuffMode, OffencePass, PassList};
 use tc_engine::testkit::{Checkpoint, Injected, ctx_from_checkpoint};
-use tc_engine::{
-    ActorRef, CalcError, Hand, InvocationId, OutFamily, PassKind, Stage, StageCtx, StageId,
-};
+use tc_engine::{ActorRef, Hand, InvocationId, PassKind, Stage};
 use tc_moddb::Precision;
 
 fn repo() -> PathBuf {
@@ -86,35 +85,6 @@ const OWNED_ACTOR: [&str; 5] = [
     "enemyHasSpellBlock",
 ];
 
-struct PassListProbe;
-
-impl Stage for PassListProbe {
-    fn id(&self) -> StageId {
-        StageId::new("offence.pass_list")
-    }
-
-    fn writes(&self) -> &'static [OutFamily] {
-        &[OutFamily::HandOffence]
-    }
-
-    fn run(&self, ctx: &mut StageCtx<'_>, invocation: &InvocationId) -> Result<(), CalcError> {
-        let skill = invocation.skill.clone().unwrap();
-        let actor = invocation.actor;
-        let passes = PassList::from(&ctx.skill_calc(&skill)?.flags);
-        for &hand in passes.tables() {
-            ctx.add_hand(actor, hand)?;
-        }
-        let mut sources = [None, None];
-        for pass in passes.passes() {
-            if let OffencePass::Hand(hand) = pass {
-                let index = usize::from(hand == Hand::OffHand);
-                sources[index] = ctx.weapon(actor, hand)?.cloned();
-            }
-        }
-        ctx.set_passes(actor, &skill, passes, sources)
-    }
-}
-
 struct Call {
     entry: InstanceKey,
     captures: Vec<Instance>,
@@ -160,6 +130,18 @@ impl Call {
             self.entry.occurrence
         )
     }
+}
+
+/// The class id of the fixture's build, PoB's `env.classId`.
+fn class_of(fixture: &Path) -> u32 {
+    let build = fs::read_to_string(fixture.join("build.xml")).unwrap();
+    let name = build.split("className=\"").nth(1).unwrap();
+    let name = &name[..name.find('"').unwrap()];
+    DATA.classes()
+        .iter()
+        .find(|class| &*class.name == name)
+        .unwrap()
+        .id
 }
 
 fn actor_of(name: &str) -> ActorRef {
@@ -268,10 +250,10 @@ enum Outcome {
     Ran(Vec<String>),
 }
 
-fn run_call(bytes: &[u8], call: &Call) -> Outcome {
+fn run_call(bytes: &[u8], call: &Call, pass_list: &ConfigurePasses<'_>) -> Outcome {
     match points(call) {
         Some((entry_at, combine_at, exit_at)) => match injected(bytes, call, entry_at) {
-            Ok(injected) => Outcome::Ran(run_loops(injected, call, combine_at, exit_at)),
+            Ok(injected) => Outcome::Ran(run_loops(injected, call, pass_list, combine_at, exit_at)),
             Err(err) => Outcome::Undecodable(err),
         },
         None => Outcome::Skipped,
@@ -292,11 +274,12 @@ fn points(call: &Call) -> Option<(&Instance, &Instance, &Instance)> {
 fn run_loops(
     mut injected: Injected,
     call: &Call,
+    pass_list: &ConfigurePasses<'_>,
     combine_at: &Instance,
     exit_at: &Instance,
 ) -> Vec<String> {
     let actor = actor_of(call.entry.actor.as_str());
-    run(&mut injected, &PassListProbe, actor, None);
+    run(&mut injected, pass_list, actor, None);
     let hit_chance_speed = HitChanceSpeed::new(&DATA, BuffMode::Effective);
     let passes = {
         let skill = injected.skill().unwrap();
@@ -372,8 +355,9 @@ fn every_l4_offence_call_matches_pob_after_loop_a_and_combine_a() {
             without_state += 1;
             continue;
         }
+        let pass_list = ConfigurePasses::new(&DATA, class_of(&fixture));
         for call in calls(&bytes) {
-            match run_call(&bytes, &call) {
+            match run_call(&bytes, &call, &pass_list) {
                 Outcome::Skipped => {}
                 Outcome::Undecodable(err) if err.contains("sourceSlot") => {
                     if !blocked.contains(&id) {
