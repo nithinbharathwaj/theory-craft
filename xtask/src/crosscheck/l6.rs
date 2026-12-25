@@ -1,10 +1,260 @@
-//! L6 variants (docs/design/crosscheck.md §12): an L4 base plus a seeded op list, applied by both
-//! engines. This module holds the op lists' JSON form, `l6-ops.v1`, which the live oracle takes.
+//! `cargo xtask crosscheck l6`: L6 variants (docs/design/crosscheck.md §12), each an active L4
+//! fixture's build plus a seeded op list. Both engines apply the ops, `tc_build::ops` here and PoB
+//! through the live oracle, and the build states they leave must be equal. Also holds the op
+//! lists' JSON form, `l6-ops.v1`, which the live oracle takes.
 
-use anyhow::{Context, Result, bail};
+mod generate;
+mod state;
+
+use std::collections::BTreeMap;
+use std::collections::btree_map::Entry;
+use std::fmt;
+use std::fs;
+use std::path::Path;
+
+use anyhow::{Context, Result, bail, ensure};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use tc_build::{ConfigValue, Level, NodeId, Op};
+use tc_build::{Build, ConfigValue, Level, Limits, NodeId, Op};
+use tc_core::RequestBudget;
+use tc_crosscheck::data::load_dir;
+use tc_data::GameData;
+
+use self::generate::{Pools, Rng};
+use self::state::State;
+use super::{GOLDEN_DIR, Inventory};
+use crate::harness::INPUT_ROOT;
+use crate::harness::oracle::{Answer, Oracle};
+
+const USAGE: &str = "usage: cargo xtask crosscheck l6 [--seed <u64>] [--variants <n>]";
+
+/// How many variants a run checks unless `--variants` says otherwise (PLAN M3 exit criterion 4).
+const DEFAULT_VARIANTS: u64 = 200;
+
+/// A base of the variants: an active L4 fixture's committed build.
+struct Base {
+    id: String,
+    xml: String,
+    build: Build,
+}
+
+/// How the engines' states after a variant's ops compare.
+#[derive(Debug, PartialEq, Eq)]
+enum Verdict {
+    /// The states are equal.
+    Match,
+    /// The states differ in the named parts.
+    Differ(Vec<&'static str>),
+    /// The oracle refused the ops, or answered a build that does not load.
+    Refused(String),
+    /// The oracle failed the request on every container it was tried on.
+    Failed(String),
+}
+
+impl fmt::Display for Verdict {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Match => f.write_str("match"),
+            Self::Differ(parts) => write!(f, "states differ in {}", parts.join(", ")),
+            Self::Refused(err) => write!(f, "refused: {err}"),
+            Self::Failed(err) => write!(f, "failed: {err}"),
+        }
+    }
+}
+
+/// Runs `cargo xtask crosscheck l6` on the repository at `root`: prints each variant's verdict,
+/// and its ops unless the states match, and fails unless every variant matches. Each base is
+/// first loaded and saved by PoB, once.
+pub fn run(root: &Path, args: &[&str]) -> Result<()> {
+    let (seed, variants) = parse_args(args)?;
+    let data = load_data(root)?;
+    let committed = bases(root)?;
+    let pools = Pools::new(&data, fixture_config(root, &committed)?);
+    let mut oracle = Oracle::start(root)?;
+    let mut loaded = BTreeMap::new();
+    let mut differing = 0;
+    for index in 0..variants {
+        let mut rng = Rng::new(seed, index);
+        let at = rng
+            .below(committed.len())
+            .context("there is no active L4 fixture")?;
+        let id = committed.get(at).map_or("", |base| base.id.as_str());
+        let base = match loaded.entry(at) {
+            Entry::Occupied(entry) => entry.into_mut(),
+            Entry::Vacant(entry) => match resave(&mut oracle, &committed[at]) {
+                Ok(base) => entry.insert(base),
+                Err(verdict) => {
+                    println!("variant {index} ({id}, base): {}", printable(&verdict));
+                    differing += 1;
+                    continue;
+                }
+            },
+        };
+        let ops = generate::variant(&base.build, &pools, &mut rng)?;
+        let verdict = check(&mut oracle, &data, &pools, base, &ops)?;
+        println!(
+            "variant {index} ({id}, {} ops): {}",
+            ops.len(),
+            printable(&verdict)
+        );
+        if verdict != Verdict::Match {
+            println!("  ops: {}", ops_to_json(&ops)?);
+            differing += 1;
+        }
+    }
+    ensure!(
+        differing == 0,
+        "{differing} of {variants} variants (seed {seed}) leave different states"
+    );
+    Ok(())
+}
+
+fn printable(verdict: &Verdict) -> String {
+    crate::harness::printable(verdict.to_string().as_bytes())
+}
+
+/// `base` as PoB loads and saves it again. A saved build can hold what the load drops, such as
+/// nodes it prunes (crosscheck.md §4), so the variants start from the build PoB holds.
+fn resave(oracle: &mut Oracle, base: &Base) -> Result<Base, Verdict> {
+    let xml = match oracle.build(&base.xml, &Value::Array(Vec::new())) {
+        Ok(Answer::Served(saved)) => saved.build_xml,
+        Ok(Answer::Refused(err)) => return Err(Verdict::Refused(err)),
+        Err(err) => return Err(Verdict::Failed(format!("{err:#}"))),
+    };
+    let build =
+        read_build(&xml).map_err(|err| Verdict::Refused(format!("the saved build: {err:#}")))?;
+    Ok(Base {
+        id: base.id.clone(),
+        xml,
+        build,
+    })
+}
+
+fn parse_args(args: &[&str]) -> Result<(u64, u64)> {
+    let (mut seed, mut variants) = (0, DEFAULT_VARIANTS);
+    let mut rest = args;
+    while let [flag, value, tail @ ..] = rest {
+        let value: u64 = value.parse().with_context(|| USAGE.to_owned())?;
+        match *flag {
+            "--seed" => seed = value,
+            "--variants" => variants = value,
+            _ => bail!("{USAGE}"),
+        }
+        rest = tail;
+    }
+    ensure!(rest.is_empty(), "{USAGE}");
+    Ok((seed, variants))
+}
+
+/// The repository's one generated game data directory.
+fn load_data(root: &Path) -> Result<GameData> {
+    let dirs = crate::data::generated_dirs(&root.join("data"))?;
+    let [dir] = dirs.as_slice() else {
+        bail!("data/ holds {} generated directories, not one", dirs.len());
+    };
+    load_dir(&root.join("data").join(dir)).with_context(|| format!("loading data/{dir}"))
+}
+
+/// Every active L4 fixture's committed build, in id order.
+fn bases(root: &Path) -> Result<Vec<Base>> {
+    let inventory = Inventory::load(root)?;
+    inventory
+        .active_l4()
+        .into_iter()
+        .map(|id| {
+            let path = root.join(GOLDEN_DIR).join("L4").join(id).join("build.xml");
+            let xml =
+                fs::read_to_string(&path).with_context(|| format!("reading {}", path.display()))?;
+            let build = read_build(&xml).with_context(|| format!("reading {}", path.display()))?;
+            Ok(Base {
+                id: id.to_owned(),
+                xml,
+                build,
+            })
+        })
+        .collect()
+}
+
+fn read_build(xml: &str) -> Result<Build> {
+    Ok(Build::from_xml(
+        xml.as_bytes(),
+        &Limits::default(),
+        &mut RequestBudget::default(),
+    )?)
+}
+
+/// Every config input the fixtures of `bases` set, as `[config.input]` of their scenario files.
+fn fixture_config(root: &Path, bases: &[Base]) -> Result<Vec<(String, ConfigValue)>> {
+    let mut out = Vec::new();
+    for base in bases {
+        let path = root
+            .join(INPUT_ROOT)
+            .join("L4")
+            .join(format!("{}.toml", base.id));
+        let text =
+            fs::read_to_string(&path).with_context(|| format!("reading {}", path.display()))?;
+        let fixture: toml::Table =
+            toml::from_str(&text).with_context(|| format!("reading {}", path.display()))?;
+        let input = fixture
+            .get("config")
+            .and_then(|config| config.get("input"))
+            .and_then(toml::Value::as_table);
+        for (key, value) in input.into_iter().flatten() {
+            let value = match value {
+                toml::Value::String(text) => ConfigValue::Text(text.clone()),
+                toml::Value::Integer(n) => {
+                    ConfigValue::Number(i32::try_from(*n).map(f64::from).with_context(|| {
+                        format!("{}: config input {key} is out of range", path.display())
+                    })?)
+                }
+                toml::Value::Float(n) => ConfigValue::Number(*n),
+                toml::Value::Boolean(b) => ConfigValue::Boolean(*b),
+                _ => bail!("{}: config input {key} is not a value", path.display()),
+            };
+            out.push((key.clone(), value));
+        }
+    }
+    Ok(out)
+}
+
+/// Applies `ops` to `base` in both engines and compares the states they leave. An op the Rust
+/// side refuses is an error: the generator only draws ops that apply.
+fn check(
+    oracle: &mut Oracle,
+    data: &GameData,
+    pools: &Pools<'_>,
+    base: &Base,
+    ops: &[Op],
+) -> Result<Verdict> {
+    let mut ours = base.build.clone();
+    for op in ops {
+        ours.apply(op, pools.tree(), &mut RequestBudget::default())
+            .with_context(|| format!("{}: applying {op:?}", base.id))?;
+    }
+    let saved = match oracle.build(&base.xml, &ops_to_json(ops)?) {
+        Ok(Answer::Served(saved)) => saved,
+        Ok(Answer::Refused(err)) => return Ok(Verdict::Refused(err)),
+        Err(err) => return Ok(Verdict::Failed(format!("{err:#}"))),
+    };
+    let theirs = match read_build(&saved.build_xml) {
+        Ok(build) => build,
+        Err(err) => return Ok(Verdict::Refused(format!("the saved build: {err:#}"))),
+    };
+    Ok(compare(&ours, &theirs, data))
+}
+
+/// How `ours` compares with `theirs`, the build PoB saved; inputs equal to a placeholder of PoB's
+/// count as left out on both sides.
+fn compare(ours: &Build, theirs: &Build, data: &GameData) -> Verdict {
+    let (defaults, placeholders) = (data.config_defaults(), &theirs.config.placeholders);
+    let state = |build| State::of(build, defaults, placeholders);
+    let parts = state(ours).diff(&state(theirs));
+    if parts.is_empty() {
+        Verdict::Match
+    } else {
+        Verdict::Differ(parts)
+    }
+}
 
 /// One op of `l6-ops.v1`.
 #[derive(Debug, PartialEq, Serialize, Deserialize)]
@@ -99,6 +349,177 @@ mod tests {
                {"op": "add_mod", "line": "+20 to Strength"},
                {"op": "set_config", "key": "enemyIsBoss", "value": "Pinnacle"},
                {"op": "set_level", "level": 72}, {"op": "remove_item", "slot": "Helmet"}])
+    }
+
+    fn root() -> &'static Path {
+        Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/.."))
+    }
+
+    fn kinds(ops: &[Op]) -> Vec<String> {
+        let doc = ops_to_json(ops).unwrap();
+        let ops = doc.as_array().unwrap().iter();
+        ops.map(|op| op["op"].as_str().unwrap().to_owned())
+            .collect()
+    }
+
+    #[test]
+    fn variants_are_reproducible_apply_to_their_base_and_use_every_kind_of_op() {
+        let data = load_data(root()).unwrap();
+        let bases = bases(root()).unwrap();
+        let pools = Pools::new(&data, fixture_config(root(), &bases).unwrap());
+        let mut seen = std::collections::BTreeSet::new();
+        for index in 0..60 {
+            let draw = || {
+                let mut rng = Rng::new(7, index);
+                let base = &bases[rng.below(bases.len()).unwrap()];
+                (
+                    base.id.clone(),
+                    generate::variant(&base.build, &pools, &mut rng).unwrap(),
+                )
+            };
+            let (id, ops) = draw();
+            assert_eq!((&id, &ops), (&draw().0, &draw().1), "variant {index}");
+            assert!(
+                (1..=generate::MAX_OPS).contains(&ops.len()),
+                "{id}: {ops:?}"
+            );
+            let base = bases.iter().find(|base| base.id == id).unwrap();
+            let mut build = base.build.clone();
+            for op in &ops {
+                build
+                    .apply(op, pools.tree(), &mut RequestBudget::default())
+                    .unwrap();
+            }
+            seen.extend(kinds(&ops));
+        }
+        let all = [
+            "add_mod",
+            "alloc",
+            "dealloc",
+            "remove_item",
+            "set_config",
+            "set_level",
+        ];
+        assert_eq!(seen.into_iter().collect::<Vec<_>>(), all);
+    }
+
+    #[test]
+    fn seeds_and_indices_give_different_variants() {
+        let draws: std::collections::BTreeSet<u64> = [(0, 0), (0, 1), (1, 0), (1, 1)]
+            .into_iter()
+            .map(|(seed, index)| {
+                let mut rng = Rng::new(seed, index);
+                (0..4)
+                    .map(|_| u64::try_from(rng.below(1 << 16).unwrap()).unwrap())
+                    .sum()
+            })
+            .collect();
+        assert_eq!(draws.len(), 4);
+        assert_eq!(Rng::new(0, 0).below(0), None);
+    }
+
+    #[test]
+    fn states_compare_equal_until_an_op_changes_a_part() {
+        let data = load_data(root()).unwrap();
+        let bases = bases(root()).unwrap();
+        let base = &bases
+            .iter()
+            .find(|b| b.id == "armour-warrior-l90")
+            .unwrap()
+            .build;
+        assert_eq!(compare(base, base, &data), Verdict::Match);
+        let tree = tc_build::Tree::new(&data);
+        let changed = |op: Op| {
+            let mut build = base.clone();
+            build
+                .apply(&op, &tree, &mut RequestBudget::default())
+                .unwrap();
+            compare(base, &build, &data)
+        };
+        let level = Op::SetLevel(Level::new(3).unwrap());
+        assert_eq!(changed(level), Verdict::Differ(vec!["level"]));
+        let add = Op::AddMod("+1 to Strength".into());
+        assert_eq!(changed(add), Verdict::Differ(vec!["custom mods"]));
+    }
+
+    #[test]
+    fn config_inputs_equal_to_their_default_state_are_left_out() {
+        let data = load_data(root()).unwrap();
+        let bases = bases(root()).unwrap();
+        let base = &bases
+            .iter()
+            .find(|b| b.id == "armour-warrior-l90")
+            .unwrap()
+            .build;
+        let set = |key: &str, value: ConfigValue| {
+            let mut build = base.clone();
+            build.config.inputs.insert(key.to_owned(), value);
+            compare(base, &build, &data)
+        };
+        let differ = Verdict::Differ(vec!["config inputs"]);
+        let placeholder = base.config.placeholders["enemyLevel"];
+        assert_eq!(
+            set("enemyLevel", ConfigValue::Number(placeholder)),
+            Verdict::Match
+        );
+        assert_eq!(
+            set("enemyLevel", ConfigValue::Number(placeholder + 1.0)),
+            differ
+        );
+        assert_eq!(set("enemyLevel", ConfigValue::Text("x".into())), differ);
+        assert_eq!(
+            set("noSuchOption", ConfigValue::Boolean(false)),
+            Verdict::Match
+        );
+        assert_eq!(
+            set("noSuchOption", ConfigValue::Text(String::new())),
+            Verdict::Match
+        );
+        assert_eq!(
+            set("noSuchOption", ConfigValue::Number(0.0)),
+            Verdict::Match
+        );
+        assert_eq!(set("noSuchOption", ConfigValue::Boolean(true)), differ);
+        let (key, default) = data.config_defaults().inputs.iter().next().unwrap();
+        let default = match default {
+            tc_data::ConfigInput::Number(n) => ConfigValue::Number(*n),
+            tc_data::ConfigInput::Text(t) => ConfigValue::Text(t.to_string()),
+            tc_data::ConfigInput::Boolean(b) => ConfigValue::Boolean(*b),
+        };
+        assert_eq!(set(key, default), Verdict::Match);
+    }
+
+    #[test]
+    fn equipped_slots_are_those_of_the_active_set_with_an_item() {
+        let xml = r#"<Items activeItemSet="2"><ItemSet id="1"><Slot name="Helmet" itemId="1"/></ItemSet>
+            <ItemSet id="2"><Slot name="Helmet" itemId="0"/><Slot name="Gloves" itemId="3"/></ItemSet></Items>"#;
+        let items = tc_build::parse(
+            xml.as_bytes(),
+            &Limits::default(),
+            &mut RequestBudget::default(),
+        )
+        .unwrap();
+        let equipped = state::equipped(Some(&items));
+        assert_eq!(
+            equipped.into_iter().collect::<Vec<_>>(),
+            [("Gloves".to_owned(), "3".to_owned())]
+        );
+        assert!(state::equipped(None).is_empty());
+    }
+
+    #[test]
+    fn arguments_set_the_seed_and_variant_count() {
+        assert_eq!(parse_args(&[]).unwrap(), (0, DEFAULT_VARIANTS));
+        let args = ["--variants", "5", "--seed", "9"];
+        assert_eq!(parse_args(&args).unwrap(), (9, 5));
+        for bad in [
+            &["--seed"][..],
+            &["--seed", "x"],
+            &["--runs", "1"],
+            &["--seed", "1", "2"],
+        ] {
+            assert!(parse_args(bad).is_err(), "{bad:?}");
+        }
     }
 
     #[test]

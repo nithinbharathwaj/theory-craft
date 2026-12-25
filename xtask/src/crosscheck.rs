@@ -194,6 +194,10 @@ mod tests {
             "crosscheck live",
             "compares the live oracle's builds with the goldens, writes nothing",
         ),
+        (
+            "crosscheck l6",
+            "compares the states both engines leave after seeded ops, writes nothing",
+        ),
         ("model-roundtrip", "reads the dump"),
         ("trace mods", "reads the committed goldens, writes nothing"),
         ("data check", "generates the data in memory and compares"),
