@@ -3,6 +3,7 @@
 pub mod conversion;
 pub mod crit;
 pub mod damage;
+pub mod damage_effects;
 pub mod hands;
 pub mod hit_chance;
 pub mod pob_math;
