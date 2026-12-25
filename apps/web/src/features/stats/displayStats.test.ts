@@ -3,12 +3,14 @@ import { describe, expect, it } from "vitest";
 import type { Output } from "../../engine/contract.ts";
 import {
   DOT_DPS_CAP,
+  STAT_COLOURS,
   STAT_GROUPS,
   type StatRowDef,
   collectWarnings,
   statLabel,
 } from "./displayStats.ts";
 import { shownStat } from "./statValues.ts";
+import css from "./StatsSidebar.module.css?raw";
 
 const STAT_ROWS: readonly StatRowDef[] = STAT_GROUPS.flatMap((group) =>
   group.rows.filter((row) => row.kind === "stat"),
@@ -62,8 +64,38 @@ describe("STAT_GROUPS rows format like PoB's displayStats", () => {
   });
 });
 
+describe("STAT_GROUPS", () => {
+  it("follows the order of PoB's displayStats separators", () => {
+    expect(STAT_GROUPS.map((group) => group.id)).toEqual([
+      "offence",
+      "attributes",
+      "hit-pool",
+      "accuracy",
+      "nightguard",
+      "spirit",
+      "life-mana",
+      "energy-shield",
+      "rage",
+      "recovery",
+      "defences",
+      "resistances",
+      "other",
+    ]);
+  });
+});
+
 describe("STAT_GROUPS row conditions", () => {
   it.each<[string, Output, [string, string][]]>([
+    [
+      "hand accuracy needs Precise Technique",
+      { MainHandAccuracy: 900, OffHandAccuracy: 800, Life: 1000, PreciseTechnique: true },
+      [
+        ["MH Accuracy", "900"],
+        ["OH Accuracy", "800"],
+        ["Total Life", "1,000"],
+      ],
+    ],
+    ["hand accuracy is hidden without Precise Technique", { MainHandAccuracy: 900 }, []],
     [
       "a row without a condition is hidden at zero",
       { Devotion: 0, Tribute: 3 },
@@ -145,6 +177,11 @@ describe("STAT_GROUPS row conditions", () => {
 
 describe("collectWarnings", () => {
   it.each<[string, Output, string[]]>([
+    [
+      "Precise Technique with accuracy below life",
+      { MainHandAccuracy: 999, OffHandAccuracy: 1000, Life: 1000, PreciseTechnique: true },
+      ["You do not have enough Accuracy for Precise Technique"],
+    ],
     ["a DoT one below the cap", { BleedDPS: DOT_DPS_CAP - 1 }, []],
     ["a DoT at the cap", { BleedDPS: DOT_DPS_CAP }, ["Bleed DPS exceeds in game limit"]],
     [
@@ -182,5 +219,15 @@ describe("collectWarnings", () => {
 describe("statLabel", () => {
   it("names an over-cap stat by its row", () => {
     expect(statLabel("SpellSuppressionChanceOverCap")).toBe("Spell Suppression Chance");
+  });
+});
+
+describe("STAT_COLOURS", () => {
+  it("each has a stat mark class drawn in its token colour", () => {
+    expect(
+      STAT_COLOURS.filter(
+        (colour) => !css.includes(`.${colour} {\n  background: var(--tc-color-stat-${colour});\n}`),
+      ),
+    ).toEqual([]);
   });
 });

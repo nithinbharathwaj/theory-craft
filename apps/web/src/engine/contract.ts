@@ -106,6 +106,8 @@ export const StatsSchema = z.object({
   FireMaximumHitTaken: stat,
   ColdMaximumHitTaken: stat,
   ChaosMaximumHitTaken: stat,
+  MainHandAccuracy: stat,
+  OffHandAccuracy: stat,
   Nightguard: stat,
   ReservedNightguard: stat,
   Spirit: stat,
@@ -217,6 +219,7 @@ const ConditionsSchema = z.object({
   splitEvade: flag,
   enemyHasSpellBlock: flag,
   showTotalDotDPS: flag,
+  PreciseTechnique: flag,
 });
 
 export const OutputSchema = z.object({ ...StatsSchema.shape, ...ConditionsSchema.shape });

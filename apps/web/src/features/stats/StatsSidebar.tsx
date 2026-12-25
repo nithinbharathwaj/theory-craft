@@ -137,10 +137,19 @@ export function StatsSidebar({ result, history }: StatsSidebarProps) {
         {result === undefined ? <LoadingStats /> : <Stats result={result} history={history} />}
       </StatsBody>
       <footer className={cx(styles.footer, "caption", !open && styles.collapsed)}>
-        {result !== undefined &&
-          `Calculated in ${Math.round(result.timings.totalMs).toLocaleString("en-US")} ms`}
+        {result !== undefined && <FooterNote result={result} />}
       </footer>
     </aside>
+  );
+}
+
+function FooterNote({ result }: { readonly result: CalcResult }) {
+  const partial = result.diagnostics.some((d) => d.code === "unsupported-mechanic");
+  return (
+    <>
+      {`Calculated in ${Math.round(result.timings.totalMs).toLocaleString("en-US")} ms`}
+      {partial && " · Some stats aren't calculated yet"}
+    </>
   );
 }
 
