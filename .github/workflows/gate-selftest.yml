@@ -9,7 +9,7 @@ name: gate-selftest
 
 on:
   schedule:
-    - cron: "29 4 * * *"
+    - cron: "31 4 * * *"
   workflow_dispatch:
   push:
     branches: [main]

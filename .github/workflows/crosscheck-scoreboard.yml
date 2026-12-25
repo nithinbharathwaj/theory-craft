@@ -6,7 +6,7 @@ name: crosscheck-scoreboard
 
 on:
   schedule:
-    - cron: "11 5 * * *"
+    - cron: "13 5 * * *"
   workflow_dispatch:
 
 permissions: {}
