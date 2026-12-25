@@ -83,6 +83,9 @@ pub enum CalcError {
         /// PoB's key of the stat.
         stat: &'static str,
     },
+    /// An offence pass read the conversion table before the offence call built one.
+    #[error("offence call has no conversion table")]
+    NoConversionTable,
     /// An offence stage ran for an invocation with no skill.
     #[error("offence invocation has no skill")]
     NoInvocationSkill,

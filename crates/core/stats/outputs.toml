@@ -215,6 +215,13 @@ numbers = [
 ]
 flags = ["enemyHasSpellBlock", "PreciseTechnique"]
 
+# Behaviour reference: CalcOffence.lua calcs.offence § reservation DPS multiplier (line 4270)
+# @ 868135ae
+[[family]]
+name = "OffenceHitDamage"
+scope = "actor"
+numbers = ["ReservationDpsMultiplier"]
+
 # Typed collections. A `list` is a PoB array, `/<pob>/#<n>/<field>`, whose entries keep PoB's
 # insertion order; `identity` names the fields that label an entry. Identity is a label, not a
 # key: entries are compared by index, and two entries may share an identity, as two untriggered

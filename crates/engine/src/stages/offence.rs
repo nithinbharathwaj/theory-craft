@@ -13,6 +13,7 @@
 pub mod conversion;
 pub mod costs;
 pub mod crit;
+pub mod hit_damage;
 #[cfg_attr(
     not(test),
     expect(
