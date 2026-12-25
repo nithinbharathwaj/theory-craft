@@ -1,0 +1,23 @@
+# Culling Strike (CanCull) against a normal enemy (enemyIsBoss None), so the cull
+# threshold is 35% and CullMultiplier scales the combined DPS.
+schema = "fixture-l4.v1"
+id = "offence-cull-warrior-l50"
+description = "Level 50 Warrior with Boneshatter and Culling Strike against a normal enemy"
+mechanics = []
+attribution = ""
+character = { class = "Warrior", ascendancy = "", level = 50 }
+tree = { nodes = [] }
+
+[config]
+custom_mods = """
+Culling Strike
+"""
+input = { enemyIsBoss = "None" }
+
+[[items]]
+raw = "Rarity: NORMAL\nWooden Club"
+
+[[skills]]
+paste = "Boneshatter 1/0  1"
+main = true
+full_dps = true

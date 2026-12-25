@@ -1,0 +1,16 @@
+# No weapon and no skill: the main skill falls back to Punch (MeleeUnarmedPlayer,
+# CalcSetup.lua:2564-2577 at 868135ae), whose pass takes the class's unarmed weapon data.
+# Control: port-attacks-crit-damage-ranger-l50 (the same fallback attacking with a bow).
+schema = "fixture-l4.v1"
+id = "offence-unarmed-punch-monk-l50"
+description = "Level 50 Monk with no weapon and no skill, so the main skill is Punch"
+mechanics = []
+attribution = ""
+character = { class = "Monk", ascendancy = "", level = 50 }
+tree = { nodes = [] }
+items = []
+skills = []
+
+[config]
+custom_mods = ""
+input = {}

@@ -1,0 +1,24 @@
+# Boneshatter on a Wooden Club with a flat chance to deal double damage, so the damage
+# effects stage scales the hit by DoubleDamageEffect. Control: offence-weapon-base-crit-warrior-l50
+# has the same skill and weapon without it.
+schema = "fixture-l4.v1"
+id = "offence-double-damage-warrior-l50"
+description = "Level 50 Warrior with Boneshatter and 20% chance to deal Double Damage"
+mechanics = []
+attribution = ""
+character = { class = "Warrior", ascendancy = "", level = 50 }
+tree = { nodes = [] }
+
+[config]
+custom_mods = """
+20% chance to deal Double Damage
+"""
+input = {}
+
+[[items]]
+raw = "Rarity: NORMAL\nWooden Club"
+
+[[skills]]
+paste = "Boneshatter 1/0  1"
+main = true
+full_dps = true

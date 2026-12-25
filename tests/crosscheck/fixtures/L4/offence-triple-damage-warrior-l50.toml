@@ -1,0 +1,24 @@
+# Triple and double damage chance together: triple damage takes priority and lowers the
+# double damage chance (CalcOffence.lua:4214-4215 at 868135ae).
+schema = "fixture-l4.v1"
+id = "offence-triple-damage-warrior-l50"
+description = "Level 50 Warrior with Boneshatter and chances to deal Triple and Double Damage"
+mechanics = []
+attribution = ""
+character = { class = "Warrior", ascendancy = "", level = 50 }
+tree = { nodes = [] }
+
+[config]
+custom_mods = """
+10% chance to deal Triple Damage
+20% chance to deal Double Damage
+"""
+input = {}
+
+[[items]]
+raw = "Rarity: NORMAL\nWooden Club"
+
+[[skills]]
+paste = "Boneshatter 1/0  1"
+main = true
+full_dps = true

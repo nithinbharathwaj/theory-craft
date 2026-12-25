@@ -358,7 +358,79 @@ level = "L4"
 status = "active"
 
 [[fixture]]
+id = "offence-accuracy-over-life-warrior-l50"
+level = "L4"
+status = "active"
+trace_state = true
+
+[[fixture]]
 id = "offence-conversion-skill-global-ranger-l50"
+level = "L4"
+status = "active"
+trace_state = true
+
+[[fixture]]
+id = "offence-crit-cull-warrior-l50"
+level = "L4"
+status = "active"
+trace_state = true
+
+[[fixture]]
+id = "offence-cull-warrior-l50"
+level = "L4"
+status = "active"
+trace_state = true
+
+[[fixture]]
+id = "offence-double-damage-on-crit-warrior-l50"
+level = "L4"
+status = "active"
+trace_state = true
+
+[[fixture]]
+id = "offence-double-damage-warrior-l50"
+level = "L4"
+status = "active"
+trace_state = true
+
+[[fixture]]
+id = "offence-infernal-cry-warrior-l50"
+level = "L4"
+status = "active"
+trace_state = true
+
+[[fixture]]
+id = "offence-resonating-shield-warrior-l50"
+level = "L4"
+status = "active"
+trace_state = true
+
+[[fixture]]
+id = "offence-ruthless-average-warrior-l50"
+level = "L4"
+status = "active"
+trace_state = true
+
+[[fixture]]
+id = "offence-ruthless-max-warrior-l50"
+level = "L4"
+status = "active"
+trace_state = true
+
+[[fixture]]
+id = "offence-triple-damage-warrior-l50"
+level = "L4"
+status = "active"
+trace_state = true
+
+[[fixture]]
+id = "offence-unarmed-punch-monk-l50"
+level = "L4"
+status = "active"
+trace_state = true
+
+[[fixture]]
+id = "offence-weapon-base-crit-warrior-l50"
 level = "L4"
 status = "active"
 trace_state = true

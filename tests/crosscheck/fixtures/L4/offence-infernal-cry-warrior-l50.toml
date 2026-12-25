@@ -1,0 +1,25 @@
+# Infernal Cry beside a melee strike: with the default Pinnacle enemy the warcry has 20 power,
+# so it empowers Boneshatter and adds uptime-scaled fire damage (CalcOffence.lua:3601-3656 at
+# 868135ae).
+schema = "fixture-l4.v1"
+id = "offence-infernal-cry-warrior-l50"
+description = "Level 50 Warrior with Infernal Cry and Boneshatter"
+mechanics = []
+attribution = ""
+character = { class = "Warrior", ascendancy = "", level = 50 }
+tree = { nodes = [] }
+
+[config]
+custom_mods = ""
+input = {}
+
+[[items]]
+raw = "Rarity: NORMAL\nWooden Club"
+
+[[skills]]
+paste = "Infernal Cry 1/0  1"
+
+[[skills]]
+paste = "Boneshatter 1/0  1"
+main = true
+full_dps = true

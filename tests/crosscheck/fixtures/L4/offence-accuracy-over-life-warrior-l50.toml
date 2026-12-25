@@ -1,0 +1,24 @@
+# Precise Technique is in no passive tree at 868135ae; its effect line instead: more attack
+# damage while accuracy is above maximum life, a per-pass condition.
+schema = "fixture-l4.v1"
+id = "offence-accuracy-over-life-warrior-l50"
+description = "Level 50 Warrior with Boneshatter and more damage while accuracy exceeds life"
+mechanics = []
+attribution = ""
+character = { class = "Warrior", ascendancy = "", level = 50 }
+tree = { nodes = [] }
+
+[config]
+custom_mods = """
+40% more Attack Damage if Accuracy Rating is higher than Maximum Life
++2000 to Accuracy Rating
+"""
+input = {}
+
+[[items]]
+raw = "Rarity: NORMAL\nWooden Club"
+
+[[skills]]
+paste = "Boneshatter 1/0  1"
+main = true
+full_dps = true

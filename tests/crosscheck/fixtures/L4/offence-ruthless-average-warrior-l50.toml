@@ -1,0 +1,24 @@
+# Ruthless in AVERAGE mode: one blow in five is a Ruthless Blow, so heavy stun buildup is
+# averaged (CalcOffence.lua:3819-3835 at 868135ae). Control: offence-ruthless-max-warrior-l50.
+schema = "fixture-l4.v1"
+id = "offence-ruthless-average-warrior-l50"
+description = "Level 50 Warrior with Boneshatter supported by Ruthless in average mode"
+mechanics = []
+attribution = ""
+character = { class = "Warrior", ascendancy = "", level = 50 }
+tree = { nodes = [] }
+
+[config]
+custom_mods = ""
+input = { ruthlessSupportMode = "AVERAGE" }
+
+[[items]]
+raw = "Rarity: NORMAL\nWooden Club"
+
+[[skills]]
+paste = """
+Boneshatter 1/0  1
+Ruthless 1/0  1
+"""
+main = true
+full_dps = true
