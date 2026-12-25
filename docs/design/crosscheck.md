@@ -879,7 +879,9 @@ state = ["output", "modDB", "conditions", "multipliers", "skill"]
     first capture that shows the written value. It is null if no later capture exists (the writes
     of `calcs.buildOutput` after `calcs.perform` returns).
   - The committed points are `initEnv.exit`, `perform.exit` and the entry and exit of `defence`,
-    `buildDefenceEstimations`, `triggers` and `offence`.
+    `buildDefenceEstimations`, `triggers` and `offence`, and the `line` points that open the
+    offence stages of design note 0010 §3, each named after its stage. Per-pass points carry the
+    pass's hand.
   - Under trace.v1, `initEnv.exit` yields no instance on a fresh env: `initEnv` has no actor,
     and no actor's output exists before `calcs.perform` creates it. Between Full DPS rounds in
     one weapon set, PoB rebuilds the env in place (`Modules/Calcs.lua:414-422`), so that
