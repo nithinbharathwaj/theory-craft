@@ -248,6 +248,13 @@ impl<K: Ord, V> BudgetedMap<K, V> {
         self.entries.iter().map(|(key, value)| (key, value))
     }
 
+    /// Keeps only the entries `keep` accepts; their room stays reserved.
+    pub fn retain(&mut self, mut keep: impl FnMut(&K, &mut V) -> bool) {
+        self.entries
+            .items
+            .retain_mut(|(key, value)| keep(key, value));
+    }
+
     /// The number of keys.
     #[must_use]
     pub fn len(&self) -> usize {
