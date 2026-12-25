@@ -119,7 +119,10 @@ numbers = [
   "AncestralEmpowermentCombinedDamageEffect", "FistOfWarDamageEffect", "ScaledDamageEffect",
   "AverageHit", "AverageDamage", "TotalMin", "TotalMax", "TotalDPS", "allMult",
   "{damage}EffMult", "DpsMultiplier", "Repeats", "AverageBurstHits", "Speed", "CastRate", "Time",
-  "Cooldown",
+  "Cooldown", "AccuracyHitChanceUncapped", "TriggerTime", "HitTime", "HitSpeed", "BrandTicks",
+  "ChannelTime", "ChannelSpeed", "TotemActionSpeed", "FiringRate", "BoltCount",
+  "EffectiveBoltCount", "ChanceToNotConsumeAmmo", "ChanceToReloadInstantly", "TotalFiringTime",
+  "ReloadRate", "ReloadTime", "EffectiveReloadTime",
   "CritChance", "CritEffect", "CritMultiplier", "BonusCritDotMultiplier",
   "PreEffectiveCritChance", "PreEffectiveCritMultiplier", "PreBifurcateCritChance",
   "CritBifurcates",
@@ -167,7 +170,10 @@ numbers = [
   "AncestralEmpowermentCombinedDamageEffect", "FistOfWarDamageEffect", "ScaledDamageEffect",
   "AverageHit", "AverageDamage", "TotalMin", "TotalMax", "TotalDPS", "allMult",
   "{damage}EffMult", "DpsMultiplier", "Repeats", "AverageBurstHits", "Speed", "CastRate", "Time",
-  "Cooldown",
+  "Cooldown", "AccuracyHitChanceUncapped", "TriggerTime", "HitTime", "HitSpeed", "BrandTicks",
+  "ChannelTime", "ChannelSpeed", "TotemActionSpeed", "FiringRate", "BoltCount",
+  "EffectiveBoltCount", "ChanceToNotConsumeAmmo", "ChanceToReloadInstantly", "TotalFiringTime",
+  "ReloadRate", "ReloadTime", "EffectiveReloadTime",
   "CritChance", "CritEffect", "CritMultiplier", "BonusCritDotMultiplier",
   "PreEffectiveCritChance", "PreEffectiveCritMultiplier", "PreBifurcateCritChance",
   "CritBifurcates",
@@ -198,15 +204,16 @@ name = "OffenceCosts"
 scope = "actor"
 numbers = ["ManaCostPayablePool"]
 
-# Behaviour reference: CalcOffence.lua calcs.offence § speed and its combination
-# (lines 2840-3492) @ 868135ae
+# Behaviour reference: CalcOffence.lua calcs.offence § configure damage passes
+# (lines 2666-2750), speed and its combination (lines 2840-3492) @ 868135ae
 [[family]]
 name = "OffenceSpeed"
 scope = "actor"
 numbers = [
-  "HitTime", "HitSpeed", "ChannelTime", "ChannelSpeed", "QuantityMultiplier",
-  "MovementSpeedWhileUsingSkill", "MovementSpeedWhileUsingSkillPercent", "SustainableTrauma",
+  "QuantityMultiplier", "MovementSpeedWhileUsingSkill", "MovementSpeedWhileUsingSkillPercent",
+  "SustainableTrauma",
 ]
+flags = ["enemyHasSpellBlock", "PreciseTechnique"]
 
 # Typed collections. A `list` is a PoB array, `/<pob>/#<n>/<field>`, whose entries keep PoB's
 # insertion order; `identity` names the fields that label an entry. Identity is a label, not a

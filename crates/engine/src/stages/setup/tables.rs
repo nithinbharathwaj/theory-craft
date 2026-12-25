@@ -6,7 +6,7 @@ use tc_data::GameData;
 use crate::CalcError;
 
 /// PoB's `data.characterConstants`.
-pub(super) const CHARACTER: &str = "characterConstants";
+pub(in crate::stages) const CHARACTER: &str = "characterConstants";
 /// PoB's `data.gameConstants`.
 pub(super) const GAME: &str = "gameConstants";
 
@@ -42,6 +42,16 @@ impl<'d> Tables<'d> {
         key: &'static str,
     ) -> Result<f64, CalcError> {
         number(field(self.table(table), key)).ok_or(CalcError::MissingData { table, key })
+    }
+
+    /// `data[key]`, a number outside any table.
+    ///
+    /// # Errors
+    ///
+    /// [`CalcError::MissingData`] when the data has no such number.
+    pub(in crate::stages) fn scalar(self, key: &'static str) -> Result<f64, CalcError> {
+        number(field(Some(self.constants), key))
+            .ok_or(CalcError::MissingData { table: "data", key })
     }
 
     /// `table[key]` as [`Self::constant`] reads it, or `None` when the table has no `key`.
@@ -166,6 +176,24 @@ mod tests {
             assert!(
                 matches!(tables.optional_constant(table, key), Err(CalcError::MissingData { table: t, key: k }) if t == table && k == key),
                 "{table}.{key}"
+            );
+        }
+    }
+
+    #[test]
+    fn scalar_reads_a_top_level_number_only() {
+        let constants = decode(r#"{"perReroll":-50,"misc":{"a":2}}"#);
+        let unused = decode(r#"{"x":1}"#);
+        let tables = Tables {
+            constants: &constants,
+            enums: &unused,
+            tree: &unused,
+        };
+        assert_eq!(tables.scalar("perReroll").unwrap(), -50.0);
+        for key in ["misc", "a"] {
+            assert!(
+                matches!(tables.scalar(key), Err(CalcError::MissingData { table: "data", key: k }) if k == key),
+                "{key}"
             );
         }
     }
