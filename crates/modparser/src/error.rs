@@ -29,6 +29,9 @@ pub enum Error {
     /// The request budget ran out.
     #[error(transparent)]
     Budget(#[from] BudgetExceeded),
+    /// The parser tables, skills or gems of the game data did not load.
+    #[error("load parser data")]
+    Data(#[source] Box<tc_data::Error>),
     /// A mod name could not be interned: its namespace is full.
     #[error("intern mod name")]
     Intern(#[source] tc_core::Error),
@@ -40,6 +43,12 @@ impl From<tc_core::Error> for Error {
             tc_core::Error::BudgetExceeded(exceeded) => Self::Budget(exceeded),
             error => Self::Intern(error),
         }
+    }
+}
+
+impl From<tc_data::Error> for Error {
+    fn from(error: tc_data::Error) -> Self {
+        Self::Data(Box::new(error))
     }
 }
 
