@@ -26,6 +26,7 @@ impl NewMod {
             source: None,
             tags: Box::new([]),
             hidden_tags: Default::default(),
+            source_slot: None,
         })
     }
 
@@ -93,17 +94,6 @@ impl From<bool> for Value {
 impl From<ModValue> for Value {
     fn from(value: ModValue) -> Self {
         Self(value)
-    }
-}
-
-/// `modLib.setSource`: sets the mod's source, and that of the mod nested in its value, if any.
-pub(super) fn set_source(modifier: &mut Modifier, source: &str) {
-    modifier.source = Some(Source::new(source));
-    if let ModValue::Table(table) = &mut modifier.value
-        && let Some(mut nested) = table.set_nested_mod(None)
-    {
-        nested.source = Some(Source::new(source));
-        table.set_nested_mod(Some(nested));
     }
 }
 
