@@ -21,6 +21,12 @@ export const COMMANDS: readonly PaletteItem[] = [
     label: "About theory-craft",
     action: { kind: "navigate", to: "/about" },
   },
+  {
+    id: "scoreboard",
+    group: "Commands",
+    label: "Parity scoreboard",
+    action: { kind: "navigate", to: "/scoreboard" },
+  },
 ];
 
 /** Build one "Examples" palette item per bundled sample. */

@@ -24,7 +24,7 @@ function labels(groups: readonly PaletteGroup[]): Record<string, string[]> {
 describe("searchPalette", () => {
   it("lists the commands, the examples and three classes for an empty query", () => {
     expect(labels(searchPalette(ITEMS, "  "))).toEqual({
-      Commands: ["New build", "Import build", "About theory-craft"],
+      Commands: ["New build", "Import build", "About theory-craft", "Parity scoreboard"],
       Examples: ["Open example: Mercenary", "Open example: Witch"],
       Classes: ["New Witch build", "New Mercenary build", "New Monk build"],
     });
