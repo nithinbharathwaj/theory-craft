@@ -318,25 +318,58 @@ fn an_attack_hand_adds_its_weapon_bonus_and_added_damage_times_the_base_multipli
     assert_eq!(rig.crit_condition(None), None);
 }
 
-#[test]
-fn the_base_multiplier_is_the_granted_levels_and_needs_a_level_where_levels_differ() {
+/// `ColdMinBase` of a spell of the skill `id` at `level` with the stat set `stat_set`, whose
+/// skill data holds 10 cold damage and a base multiplier of 3.
+fn cold_min_base(id: &str, level: Option<u32>, stat_set: Option<u32>) -> Result<f64, CalcError> {
     let data = [
         ("ColdMin", ModValue::Number(10.0)),
         ("baseMultiplier", ModValue::Number(3.0)),
     ];
-    let mut outcomes = Vec::new();
-    for level in [Some(2), None, Some(999)] {
-        let mut rig = Rig::of_skill("AnchorDropPlayer", &SPELL, &data);
-        rig.entry(None);
-        let mut calc = rig.state.skill_calc(&rig.skill).unwrap().clone();
-        calc.level = level;
-        let budget = &mut rig.budget;
-        rig.state.set_skill_calc(&rig.skill, calc, budget).unwrap();
-        outcomes.push(rig.run(None).map(|()| rig.stat(HandStat::ColdMinBase)));
-    }
-    assert!(matches!(outcomes[0], Ok(Some(got)) if got.total_cmp(&(10.0 * 6.37)).is_eq()));
-    assert!(matches!(outcomes[1], Err(CalcError::NoSkillLevel)));
-    assert!(matches!(outcomes[2], Err(CalcError::NoSkillLevel)));
+    let mut rig = Rig::of_skill(id, &SPELL, &data);
+    rig.entry(None);
+    let mut calc = rig.state.skill_calc(&rig.skill).unwrap().clone();
+    calc.level = level;
+    calc.stat_set = stat_set;
+    let budget = &mut rig.budget;
+    rig.state.set_skill_calc(&rig.skill, calc, budget).unwrap();
+    rig.run(None)?;
+    Ok(rig.stat(HandStat::ColdMinBase).unwrap())
+}
+
+fn is(got: &Result<f64, CalcError>, want: f64) -> bool {
+    matches!(got, Ok(got) if got.total_cmp(&want).is_eq())
+}
+
+#[test]
+fn the_base_multiplier_is_the_granted_levels_and_needs_a_level_where_levels_differ() {
+    let got =
+        [Some(2), None, Some(999)].map(|level| cold_min_base("AnchorDropPlayer", level, Some(1)));
+    assert!(is(&got[0], 10.0 * 6.37), "{got:?}");
+    assert!(matches!(got[1], Err(CalcError::NoSkillLevel)), "{got:?}");
+    assert!(matches!(got[2], Err(CalcError::NoSkillLevel)), "{got:?}");
+}
+
+#[test]
+fn the_active_stat_sets_level_overrides_the_skill_levels_base_multiplier() {
+    let spear = |stat_set| cold_min_base("ExplosiveSpearPlayer", Some(2), stat_set);
+    let got = [Some(2), Some(1), Some(9), None].map(spear);
+    assert!(is(&got[0], 10.0 * 1.49), "{got:?}");
+    assert!(is(&got[1], 10.0 * 0.55), "{got:?}");
+    assert!(is(&got[2], 10.0 * 0.55), "{got:?}");
+    assert!(matches!(got[3], Err(CalcError::NoStatSet)), "{got:?}");
+    let any_level = cold_min_base("ExplosiveSpearPlayer", None, Some(2));
+    assert!(
+        matches!(any_level, Err(CalcError::NoSkillLevel)),
+        "{any_level:?}"
+    );
+}
+
+#[test]
+fn a_base_multiplier_only_in_the_stat_set_applies_to_that_set_alone() {
+    let locus = |stat_set| cold_min_base("FrozenLocusPlayer", Some(2), stat_set);
+    let got = [Some(2), Some(1)].map(locus);
+    assert!(is(&got[0], 10.0 * 1.65), "{got:?}");
+    assert!(is(&got[1], 10.0 * 3.0), "{got:?}");
 }
 
 #[test]

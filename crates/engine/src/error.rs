@@ -75,6 +75,9 @@ pub enum CalcError {
     /// no level or the game data no record for it.
     #[error("skill has no level record")]
     NoSkillLevel,
+    /// A calculation reads the skill's active stat set, and none is known.
+    #[error("skill has no active stat set")]
+    NoStatSet,
     /// An offence pass of a hand reads a source or a cfg the hand does not have.
     #[error("{} pass has no source", hand.pob_name())]
     NoPassSource {

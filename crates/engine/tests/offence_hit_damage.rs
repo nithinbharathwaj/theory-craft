@@ -179,6 +179,26 @@ fn numbers<'v>(entries: impl Iterator<Item = (String, &'v CanonValue)>) -> BTree
         .collect()
 }
 
+/// The index of the skill's active stat set, from 1, which trace v2 does not capture: as PoB's
+/// `SkillsTab` loads it from the build (a gem's `StatSetIndex` child for the granted effect; a
+/// minion skill's `MinionSkillIndexLookup`), 1 when the build does not set it (CalcSetup.lua line
+/// 2372, CalcActiveSkill.lua line 1184).
+fn stat_set_index(fixture: &str, skill: &str, actor: ActorRef) -> u32 {
+    let xml = fs::read_to_string(root().join(format!("golden/L4/{fixture}/build.xml"))).unwrap();
+    if actor == ActorRef::Minion {
+        assert!(!xml.contains("<MinionSkillIndexLookup"), "{fixture}");
+        return 1;
+    }
+    let tag = format!("<StatSetIndex grantedEffect=\"{skill}\"");
+    let mut indexes = xml.split(&tag).skip(1).map(|rest| {
+        let index = rest.split(" index=\"").nth(1).unwrap();
+        index.split('"').next().unwrap().parse::<u32>().unwrap()
+    });
+    let index = indexes.next().unwrap_or(1);
+    assert!(indexes.all(|other| other == index), "{fixture} {skill}");
+    index
+}
+
 /// How one pair ran.
 enum Outcome {
     Pass,
@@ -188,7 +208,13 @@ enum Outcome {
 
 /// Runs conversion, then hit damage from the pair's entry state; the slice keys and the pass's
 /// `<Type>EffMult` that differ from PoB's at the exit.
-fn run(slice: &Slice, bytes: &[u8], entry: &InstanceKey, exit: &InstanceKey) -> Outcome {
+fn run(
+    slice: &Slice,
+    fixture: &str,
+    bytes: &[u8],
+    entry: &InstanceKey,
+    exit: &InstanceKey,
+) -> Outcome {
     let checkpoint = match checkpoint_with(bytes, entry, &DATA) {
         Ok(checkpoint) => checkpoint,
         Err(err) => return Outcome::Fail(format!("entry state: {err}")),
@@ -209,6 +235,11 @@ fn run(slice: &Slice, bytes: &[u8], entry: &InstanceKey, exit: &InstanceKey) -> 
     };
     let conversion = invocation(&Conversion, None);
     let mut ctx = injected.ctx(&Conversion, &conversion);
+    let skill_ref = skill.as_ref().unwrap();
+    let mut calc = ctx.skill_calc(skill_ref).unwrap().clone();
+    let id = checkpoint.skill.as_ref().unwrap().id.as_str();
+    calc.stat_set = Some(stat_set_index(fixture, id, actor));
+    ctx.set_skill_calc(skill_ref, calc).unwrap();
     if let Err(err) = Conversion.run(&mut ctx, &conversion) {
         return Outcome::Fail(format!("conversion: {err}"));
     }
@@ -267,7 +298,7 @@ fn injected_hit_damage_matches_the_leech_entry_on_every_m3_12_slice_pair() {
             let bytes = trace(fixture);
             let pairs = instance_pairs(&bytes, &slice.points, &slice.actor).unwrap();
             for (entry, exit) in pairs {
-                match run(&slice, &bytes, &entry, &exit) {
+                match run(&slice, fixture, &bytes, &entry, &exit) {
                     Outcome::Pass => *passed.entry(slice.name.clone()).or_insert(0) += 1,
                     Outcome::TagScalar => *tag_scalar.entry(fixture.clone()).or_insert(0) += 1,
                     Outcome::Fail(why) => {

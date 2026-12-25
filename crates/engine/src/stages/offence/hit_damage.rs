@@ -20,7 +20,7 @@ use tc_core::calc::hit_damage::{
     lucky_chance,
 };
 use tc_core::model::{ModKind, ModName, ModValue};
-use tc_data::{GameData, Skill};
+use tc_data::{GameData, Skill, StatSet};
 use tc_moddb::QueryCfg;
 
 use self::names::Names;
@@ -262,12 +262,13 @@ impl HitDamage<'_> {
         Ok(GainTable::new(&sums, destination))
     }
 
-    /// `activeEffect.grantedEffectLevel.baseMultiplier or skillData.baseMultiplier or 1`.
+    /// `activeEffect.grantedEffectLevel.baseMultiplier or skillData.baseMultiplier or 1`, the
+    /// granted level overlaid by the active stat set's level.
     fn base_multiplier(&self, ctx: &mut StageCtx<'_>, pass: &Pass) -> Result<f64, CalcError> {
         let record = granted_effect(self.data, ctx, &pass.at)?;
         let calc = ctx.skill_calc(&pass.at.skill)?;
         if let Some(record) = record
-            && let Some(multiplier) = granted_base_multiplier(&record, calc.level)?
+            && let Some(multiplier) = granted_base_multiplier(&record, calc.level, calc.stat_set)?
         {
             return Ok(multiplier);
         }
@@ -549,30 +550,69 @@ fn config_flag(name: &str) -> tc_core::model::Modifier {
         .build()
 }
 
-/// The `baseMultiplier` of `skill`'s granted level `level`. With no level known, the one every
-/// level of the skill shares.
-fn granted_base_multiplier(skill: &Skill, level: Option<u32>) -> Result<Option<f64>, CalcError> {
-    match level {
-        Some(level) => skill
-            .levels
-            .get(level)
-            .map(|record| record.base_multiplier)
-            .ok_or(CalcError::NoSkillLevel),
+/// The `baseMultiplier` of `skill`'s `grantedEffectLevel`: its level `level` overlaid by the
+/// active stat set `stat_set`'s level (indexed from 1). With no level known, the one every level
+/// shares; with no stat set known, the one every stat set gives.
+fn granted_base_multiplier(
+    skill: &Skill,
+    level: Option<u32>,
+    stat_set: Option<u32>,
+) -> Result<Option<f64>, CalcError> {
+    let sets: Vec<Option<&StatSet>> = match stat_set {
+        Some(index) => vec![stat_set_at(skill, index)],
+        None if skill.stat_sets.is_empty() => vec![None],
+        None => skill.stat_sets.iter().map(Some).collect(),
+    };
+    let mut each = sets.into_iter().map(|set| match level {
+        Some(level) => overlaid(skill, set, level).ok_or(CalcError::NoSkillLevel),
         None => {
             let mut each = skill
                 .levels
                 .iter()
-                .map(|(_, record)| record.base_multiplier);
-            let first = each.next().flatten();
-            let same = |held: Option<f64>| match (held, first) {
-                (Some(held), Some(first)) => held.total_cmp(&first).is_eq(),
-                (held, first) => held.is_none() && first.is_none(),
-            };
-            each.all(same)
-                .then_some(first)
-                .ok_or(CalcError::NoSkillLevel)
+                .map(|(level, _)| overlaid(skill, set, level));
+            let first = each.next().flatten().ok_or(CalcError::NoSkillLevel)?;
+            agreed(
+                first,
+                each.map(|value| value.ok_or(CalcError::NoSkillLevel)),
+            )
+            .ok_or(CalcError::NoSkillLevel)?
+        }
+    });
+    let first = each.next().ok_or(CalcError::NoStatSet)??;
+    agreed(first, each).ok_or(CalcError::NoStatSet)?
+}
+
+/// `first`, when every value of `rest` is the same; `None` when one differs.
+fn agreed(
+    first: Option<f64>,
+    rest: impl Iterator<Item = Result<Option<f64>, CalcError>>,
+) -> Option<Result<Option<f64>, CalcError>> {
+    let same = |held: &Option<f64>| match (held, first) {
+        (Some(held), Some(first)) => held.total_cmp(&first).is_eq(),
+        (held, first) => held.is_none() && first.is_none(),
+    };
+    for value in rest {
+        match value {
+            Ok(value) if same(&value) => {}
+            Ok(_) => return None,
+            Err(err) => return Some(Err(err)),
         }
     }
+    Some(Ok(first))
+}
+
+/// `grantedEffect.statSets[index]`, PoB's `activeStatSet`, if the skill has it.
+fn stat_set_at(skill: &Skill, index: u32) -> Option<&StatSet> {
+    let at = usize::try_from(index.checked_sub(1)?).ok()?;
+    skill.stat_sets.get(at)
+}
+
+/// The `baseMultiplier` of the skill's level `level` with the stat set's level copied over it;
+/// `None` when the skill has no record at `level`.
+fn overlaid(skill: &Skill, set: Option<&StatSet>, level: u32) -> Option<Option<f64>> {
+    let record = skill.levels.get(level)?;
+    let over = set.and_then(|set| set.levels.get(level)?.base_multiplier);
+    Some(over.or(record.base_multiplier))
 }
 
 /// The source's damage of one type, `nil` read as 0.
