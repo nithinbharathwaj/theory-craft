@@ -13,6 +13,7 @@
 pub mod costs;
 pub mod crit;
 pub mod damage_effects;
+pub mod hand_buffs;
 #[cfg_attr(
     not(test),
     expect(
@@ -48,6 +49,18 @@ pub enum BuffMode {
 }
 
 impl BuffMode {
+    /// `env.mode_buffs`.
+    #[must_use]
+    pub const fn has_buffs(self) -> bool {
+        !matches!(self, Self::Unbuffed)
+    }
+
+    /// `env.mode_combat`.
+    #[must_use]
+    pub const fn in_combat(self) -> bool {
+        matches!(self, Self::Combat | Self::Effective)
+    }
+
     /// `env.mode_effective`.
     #[must_use]
     pub const fn is_effective(self) -> bool {
