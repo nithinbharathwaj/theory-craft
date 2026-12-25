@@ -440,7 +440,31 @@ fn ui_images(
     Ok(())
 }
 
-/// `NOTICE-ASSETS.md`: the credit, the disclaimer of ADR-0004 §5 and the source.
+/// Path of Building's licence notice (`LICENSE.md` at the pin), which must travel with the files
+/// redistributed from its repository.
+const POB_LICENCE: &str = "Copyright (c) 2016 David Gowor
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the \"Software\"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+";
+
+/// `NOTICE-ASSETS.md`: the credit, the disclaimer of ADR-0004 §5, the source and Path of
+/// Building's licence notice.
 fn notice(pin: &Pin) -> String {
     format!(
         "# theory-craft asset package\n\n\
@@ -449,7 +473,10 @@ fn notice(pin: &Pin) -> String {
          published by Path of Building and are used in a free fan tool. theory-craft is a \
          fan-made tool, not affiliated with or endorsed by Grinding Gear Games.\n\n\
          Source: https://github.com/{} at commit {}, passive tree {}.\n\n\
-         These images are not covered by theory-craft's MIT licence.\n",
+         These images are not covered by theory-craft's MIT licence.\n\n\
+         ## Path of Building\n\n\
+         The passive tree atlases are redistributed from the Path of Building Community \
+         repository, which is released under the MIT licence:\n\n```text\n{POB_LICENCE}```\n",
         pin.repo, pin.commit, pin.tree_version
     )
 }
@@ -591,6 +618,8 @@ mod tests {
         assert!(notice.contains("not affiliated with or endorsed by Grinding Gear Games."));
         assert!(notice.contains("https://github.com/o/r at commit aaaa"));
         assert!(notice.contains("not covered by theory-craft's MIT licence"));
+        assert!(notice.contains("Copyright (c) 2016 David Gowor"));
+        assert!(notice.contains("shall be included in all\ncopies"));
         // 2 tree atlas scales, 2 connector scales, 2 gem scales, 1 UI image, manifest, notice.
         assert_eq!(files.len(), 9);
     }

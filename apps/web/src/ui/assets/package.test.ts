@@ -4,7 +4,9 @@ import { type AssetManifest, createAssetPackage, loadAssetPackage } from "./pack
 
 const COMMIT = "868135ae474ee4014a32e3bd6a4a1d7a6e1ad4e9";
 const BASE = "/theory-craft/";
-const ROOT = new URL("/theory-craft/assets/pob-868135ae/", globalThis.location.href).href;
+const DIR = "pob-868135ae-1f6bac8cef2d";
+const ROOT = new URL("/theory-craft/assets/pob-868135ae-1f6bac8cef2d/", globalThis.location.href)
+  .href;
 
 const MANIFEST: AssetManifest = {
   schema: "assets-manifest.v1",
@@ -39,7 +41,7 @@ const MANIFEST: AssetManifest = {
 };
 
 describe("createAssetPackage", () => {
-  const assets = createAssetPackage(MANIFEST, BASE);
+  const assets = createAssetPackage(MANIFEST, DIR, BASE);
 
   it("resolves sprites by group and name under the base path", () => {
     expect(assets.sprite("tree", "Art/a.png", "half")).toEqual({
@@ -84,16 +86,20 @@ describe("loadAssetPackage", () => {
   };
 
   it("loads the manifest of the installed package", async () => {
-    const { urls, result } = load("pob-868135ae", () => Promise.resolve(MANIFEST));
-    expect((await result)?.directory).toBe("pob-868135ae");
+    const { urls, result } = load(DIR, () => Promise.resolve(MANIFEST));
+    expect((await result)?.directory).toBe(DIR);
     expect(urls).toEqual([`${ROOT}assets-manifest.json`]);
   });
 
   it.each([
     ["no package was fetched", null, () => Promise.resolve(MANIFEST)],
-    ["the request fails", "pob-868135ae", () => Promise.reject(new Error("404"))],
-    ["the manifest is invalid", "pob-868135ae", () => Promise.resolve({ schema: "other" })],
-    ["the manifest is of another pin", "pob-00000000", () => Promise.resolve(MANIFEST)],
+    ["the request fails", DIR, () => Promise.reject(new Error("404"))],
+    ["the manifest is invalid", DIR, () => Promise.resolve({ schema: "other" })],
+    [
+      "the manifest is of another pin",
+      "pob-00000000-1f6bac8cef2d",
+      () => Promise.resolve(MANIFEST),
+    ],
   ])("falls back when %s", async (_, directory, answer) => {
     expect(await load(directory, answer).result).toBeUndefined();
   });

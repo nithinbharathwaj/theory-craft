@@ -7,7 +7,7 @@ import { fetchLocked, readJson } from "./fetch-locked.ts";
 const lock = parseAssetLock(await readJson(ASSET_LOCK_FILE));
 const cacheDir = new URL("../../../.cache/assets/", import.meta.url);
 await fetchLocked([lock.archive], cacheDir, { timeoutMs: 600_000 });
-const files = unpackPackage(await readFile(new URL(lock.archive.path, cacheDir)), lock.directory);
+const files = unpackPackage(await readFile(new URL(lock.archive.path, cacheDir)));
 if (!files.has(MANIFEST)) throw new Error(`${lock.archive.path} has no ${MANIFEST}`);
 await installPackage(files, PUBLIC_ASSETS, lock.directory);
 console.log(`assets: ${String(files.size)} files in public/assets/${lock.directory}/`);
