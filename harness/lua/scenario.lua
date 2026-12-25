@@ -279,6 +279,23 @@ local function check_gems(pasted)
 	end
 end
 
+-- Spec: crosscheck.md §4. `stat_set` picks the stat set of the group's first gem, as the stat set
+-- dropdown does for the main active skill: it keys the gem's statSet by its granted effect.
+-- Behaviour reference: Modules/Build.lua buildMode:Init (statSet dropdown) @ 868135ae
+local function select_stat_sets(skills, pasted)
+	for i, skill in ipairs(skills) do
+		if skill.stat_set then
+			local gem = pasted[i].gemList[1]
+			local grantedEffect = gem.gemData.grantedEffect
+			if not grantedEffect.statSets[skill.stat_set] then
+				error(format("skill %d: %s has no stat set %d", i, grantedEffect.id, skill.stat_set))
+			end
+			gem.statSet = gem.statSet or {}
+			gem.statSet[grantedEffect.id] = skill.stat_set
+		end
+	end
+end
+
 local function index_of(list, value)
 	for i, entry in ipairs(list) do
 		if entry == value then
@@ -300,6 +317,7 @@ function scenario.build(fixture)
 	local pasted, main = paste_skills(fixture.skills)
 	runCallback("OnFrame")
 	check_gems(pasted)
+	select_stat_sets(fixture.skills, pasted)
 	if main then
 		build.mainSocketGroup = index_of(build.skillsTab.socketGroupList, main)
 		build.buildFlag = true

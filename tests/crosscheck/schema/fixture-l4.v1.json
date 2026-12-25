@@ -108,6 +108,12 @@
             "type": "integer",
             "minimum": 1,
             "maximum": 100
+          },
+          "stat_set": {
+            "description": "The stat set of the group's first gem, from 1, as PoB's stat set dropdown picks it. Default 1.",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
           }
         }
       }

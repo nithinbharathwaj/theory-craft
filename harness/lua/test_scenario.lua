@@ -212,6 +212,19 @@ check(group_fields, set_up and build.itemsTab.activeItemSet.weaponSet == 2,
 	"the loaded weapon set is " .. tostring(set_up and build.itemsTab.activeItemSet.weaponSet))
 check(group_fields, build.mainSocketGroup == 2, "the loaded main group is " .. tostring(build.mainSocketGroup))
 
+run = run + 1
+local picked, stat_set_xml = pcall(scenario.build_loaded, fixture(function(f)
+	f.id = "stat-set"
+	f.character.class = "Huntress"
+	f.items = { { raw = "Rarity: NORMAL\nHardwood Spear" } }
+	f.skills = { { paste = "Explosive Spear 1/0  1", main = true, stat_set = 2 } }
+end))
+local spear = picked and build.skillsTab.socketGroupList[1].gemList[1]
+check("a stat set reaches the saved XML and the loaded gem", spear
+	and tostring(stat_set_xml):find('<StatSetIndex [^>]*grantedEffect="ExplosiveSpearPlayer"')
+	and spear.statSet.ExplosiveSpearPlayer == 2,
+	picked and "the loaded gem has no stat set 2" or ("raised " .. tostring(stat_set_xml)))
+
 -- A Ranger Deadeye with 42416 switched to Point Blank.
 local function deadeye(f)
 	f.character = { class = "Ranger", ascendancy = "Deadeye", level = 50 }

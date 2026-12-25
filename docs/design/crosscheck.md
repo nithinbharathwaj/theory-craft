@@ -480,6 +480,10 @@ skill_id = "FireballPlayer"
   the main group's `mainActiveSkill` to its active skills on every calculation and keeps the
   clamped value, so a value above that count survives only on a group that is never the main
   group during the build.
+- `skills[].stat_set`, optional and 1 by default, picks the stat set of the group's first gem, from
+  1, as PoB's stat set dropdown does: the gem's `statSet` keyed by its granted effect, which the
+  save writes as a `StatSetIndex` element. It is set once the gems are resolved, before the build
+  is calculated. A stat set the granted effect lacks is an error.
 - `save`, optional, holds state that only the saved XML has: `main_socket_group` (0 to 100), the
   build's `mainSocketGroup`, which may name no group, and `weapon_set` (1, 2 or 3), the active
   item set's weapon set. `scenario.lua` sets them after `tree.raw` and just before the build is

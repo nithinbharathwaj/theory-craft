@@ -1,0 +1,35 @@
+# Explosive Spear with its second stat set, Explosion, picked as the stat set dropdown picks it:
+# the stat set's own baseMultiplier (1.35 at level 1) replaces the level's (0.5), so the hit's
+# base damage scales by it. Control:
+# offence-stat-set-spear-huntress-l50 (the first stat set).
+schema = "fixture-l4.v1"
+id = "offence-stat-set-explosion-huntress-l50"
+description = "Level 50 Huntress with Explosive Spear on its Explosion stat set"
+mechanics = []
+attribution = ""
+character = { class = "Huntress", ascendancy = "", level = 50 }
+tree = { nodes = [] }
+
+[config]
+custom_mods = ""
+input = {}
+
+[[items]]
+raw = "Rarity: NORMAL\nHardwood Spear"
+
+[[skills]]
+paste = "Explosive Spear 1/0  1"
+main = true
+full_dps = true
+stat_set = 2
+
+[[expect_collection.SkillDPS]]
+group = 1
+skill_id = "ExplosiveSpearPlayer"
+
+[[expect_collection.SkillDPS]]
+name = "Best Ignite DPS"
+source = "Explosive Spear"
+
+[[expect_collection.Hand]]
+hand = "MainHand"

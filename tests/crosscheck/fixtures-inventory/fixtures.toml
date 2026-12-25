@@ -466,6 +466,24 @@ status = "active"
 trace_state = true
 
 [[fixture]]
+id = "offence-stat-set-explosion-huntress-l50"
+level = "L4"
+status = "active"
+trace_state = true
+
+[[fixture]]
+id = "offence-stat-set-frenzy-huntress-l50"
+level = "L4"
+status = "active"
+trace_state = true
+
+[[fixture]]
+id = "offence-stat-set-spear-huntress-l50"
+level = "L4"
+status = "active"
+trace_state = true
+
+[[fixture]]
 id = "offence-triple-damage-warrior-l50"
 level = "L4"
 status = "active"

@@ -1,0 +1,32 @@
+# Explosive Spear on its first stat set, Spear, whose damage takes the level's baseMultiplier
+# (0.5 at level 1): the control of offence-stat-set-explosion-huntress-l50.
+schema = "fixture-l4.v1"
+id = "offence-stat-set-spear-huntress-l50"
+description = "Level 50 Huntress with Explosive Spear on its first stat set, Spear"
+mechanics = []
+attribution = ""
+character = { class = "Huntress", ascendancy = "", level = 50 }
+tree = { nodes = [] }
+
+[config]
+custom_mods = ""
+input = {}
+
+[[items]]
+raw = "Rarity: NORMAL\nHardwood Spear"
+
+[[skills]]
+paste = "Explosive Spear 1/0  1"
+main = true
+full_dps = true
+
+[[expect_collection.SkillDPS]]
+group = 1
+skill_id = "ExplosiveSpearPlayer"
+
+[[expect_collection.SkillDPS]]
+name = "Best Ignite DPS"
+source = "Explosive Spear"
+
+[[expect_collection.Hand]]
+hand = "MainHand"
