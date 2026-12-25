@@ -184,6 +184,9 @@ pub struct ModLine {
     pub corrupted_range: Option<f64>,
     /// Whether the item's selections include the line.
     pub active: bool,
+    /// How many times `BuildModList` adds the line's mods: 1 for an included line, or once per
+    /// selected variant of the line's on an item that allows duplicate variants; 0 otherwise.
+    pub copies: u32,
     /// The mods PoB parsed the line into at its highest rolls; none when it did not parse.
     pub mods: Vec<Modifier>,
     /// The part of the line the parse could not read, or the whole line when it did not parse.
