@@ -125,6 +125,7 @@ pub fn run<S: Stage>(prefix: &str, make: impl Fn(Option<&EnvCheckpoint>) -> S) -
             }
         }
     }
+    assert!(!cases.is_empty(), "no instance of {prefix}");
     cases
 }
 
