@@ -3,7 +3,7 @@
 
 use std::collections::BTreeSet;
 
-use tc_core::model::{KeywordFlags, ModFlags, SkillTypeId};
+use tc_core::model::{KeywordFlags, LuaTable, ModFlags, Modifier, SkillTypeId};
 
 use crate::SkillRef;
 
@@ -50,9 +50,27 @@ pub enum DisableReason {
     Disabled,
 }
 
+/// An effect an active skill applies, PoB's `buffList` entry: the global effect mods that leave
+/// its skill mod list.
+#[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
+pub struct SkillBuff {
+    /// The `GlobalEffect` tag's `effectType`, such as `Buff` or `Debuff`.
+    pub effect_type: Box<str>,
+    /// The tag's `effectName`, else the skill's name.
+    pub name: Box<str>,
+    /// The `GlobalEffect` tag of the mod that made the buff, whose fields configure it.
+    pub tag: LuaTable,
+    /// Whether that mod came from the active skill itself, PoB's `activeSkillBuff`.
+    pub from_active_skill: bool,
+    /// The buff's mods, a `BASE` or `INC` mod with the same parameters as an earlier one added
+    /// into it.
+    pub mods: Vec<Modifier>,
+}
+
 /// An active skill: its types, flags, the supports it takes and its weapon, mod and keyword
 /// flags.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 #[non_exhaustive]
 pub struct ActiveSkill {
     /// The skill's id.
@@ -76,13 +94,28 @@ pub struct ActiveSkill {
     /// The skill in the state whose mod list is the skill mod list; a disabled skill's is
     /// empty.
     pub mod_list: SkillRef,
+    /// The effects the skill applies, in the order their first mods were in its mod list.
+    pub buffs: Box<[SkillBuff]>,
 }
 
 impl ActiveSkill {
     /// The bytes the record holds on the heap.
     pub(crate) fn heap_bytes(&self) -> usize {
         let flags: usize = self.flags.iter().map(|name| name.len() + 32).sum();
-        self.id.len()
+        let buffs: usize = (self.buffs.iter())
+            .map(|buff| {
+                let mods = buff
+                    .mods
+                    .iter()
+                    .map(|m| size_of::<Modifier>() + m.heap_bytes());
+                size_of::<SkillBuff>()
+                    + buff.name.len()
+                    + buff.effect_type.len()
+                    + mods.sum::<usize>()
+            })
+            .sum();
+        buffs
+            + self.id.len()
             + std::mem::size_of_val(&*self.types)
             + std::mem::size_of_val(&*self.supports)
             + flags

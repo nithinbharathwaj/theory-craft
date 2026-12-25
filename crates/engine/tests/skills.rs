@@ -13,7 +13,7 @@ use std::time::{Duration, Instant};
 use tc_build::{Build, Limits};
 use tc_core::budget::{BudgetLimits, Counter};
 use tc_core::canon;
-use tc_core::model::{KeywordFlags, ModFlags, ModValue, Modifier, TableKey, TagKind};
+use tc_core::model::{KeywordFlags, ModFlags, Modifier};
 use tc_core::{ModSource, ParseResult, RequestBudget};
 use tc_data::AltQuality;
 use tc_engine::setup::{GemInstance, Setup, SetupStages, new_state, resolve};
@@ -1070,22 +1070,6 @@ fn traced_skill_mod_lists(id: &str) -> Vec<(String, Vec<Modifier>)> {
     skills
 }
 
-/// What the skill mod list does not build yet: global effects, which PoB moves from the list
-/// to the skill's buffs, and the stage counts PoB adds from `Base`.
-fn built_by_m3_07b(modifier: &Modifier) -> bool {
-    let global = modifier.tags.iter().any(|tag| {
-        matches!(&tag.kind, TagKind::Unknown(raw)
-            if raw.table.get(&TableKey::Str("type".into()))
-                == Some(&ModValue::Str("GlobalEffect".into())))
-    });
-    let staged = modifier
-        .source
-        .as_ref()
-        .is_some_and(|s| s.as_str() == "Base")
-        && modifier.name.to_pob().starts_with("Multiplier:");
-    global || staged
-}
-
 /// The opted-in trace.v2 fixtures without items, whose skills the engine builds as PoB does.
 fn traced_fixtures_without_items() -> Vec<String> {
     let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/crosscheck/golden/L4");
@@ -1121,11 +1105,46 @@ fn skill_mod_list_of_every_traced_player_skill_matches_its_base_layer() {
             let skill = skills.iter().find(|skill| *skill.id == *skill_id);
             let skill = skill.unwrap_or_else(|| panic!("{id}: no skill {skill_id}"));
             let ours = state.skill_mods(&skill.mod_list).unwrap();
-            let built =
-                |mods: &'_ [Modifier]| mod_multiset(mods.iter().filter(|m| !built_by_m3_07b(m)));
-            assert_eq!(built(ours), built(&traced), "{id}: {skill_id}");
+            assert_eq!(
+                mod_multiset(ours),
+                mod_multiset(&traced),
+                "{id}: {skill_id}"
+            );
             checked += 1;
         }
     }
     assert!(checked >= 23, "{checked} skills");
+}
+
+#[test]
+fn skill_mod_list_global_effects_leave_for_the_skills_buffs() {
+    let contagion = one_skill("ContagionPlayer", "");
+    let skill = DATA.skill("ContagionPlayer").unwrap().unwrap();
+    let global: Vec<&Modifier> = skill.stat_sets[0]
+        .base_mods
+        .iter()
+        .filter(|m| canon::encode(&canon::CanonValue::from(*m)).contains("GlobalEffect"))
+        .collect();
+    assert!(!global.is_empty());
+    let [buff] = &*contagion.buffs else {
+        panic!("one buff: {:?}", contagion.buffs);
+    };
+    assert_eq!((&*buff.effect_type, &*buff.name), ("Debuff", "Contagion"));
+    assert!(buff.from_active_skill);
+    for m in global {
+        assert!(buff.mods.contains(m), "{m:?}");
+    }
+    let envs = run_with(
+        &witch_with_lines(
+            r#"<Skill><Gem skillId="ContagionPlayer" level="1" quality="0"/></Skill>"#,
+            "",
+            "",
+        ),
+        &Lines,
+    );
+    let state = envs.get(PassEnv::Main);
+    let list = state
+        .skill_mods(&state.effects()[0].skill.mod_list)
+        .unwrap();
+    assert!(list.iter().all(|m| !buff.mods.contains(m)));
 }

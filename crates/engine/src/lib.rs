@@ -30,7 +30,7 @@ mod test_data;
 #[cfg(feature = "testkit")]
 pub mod testkit;
 
-pub use active_skill::{ActiveSkill, DisableReason, SkillFlags};
+pub use active_skill::{ActiveSkill, DisableReason, SkillBuff, SkillFlags};
 pub use calculation::{Calculation, calculate, calculate_with};
 pub use capture::{Capture, instances_json};
 pub use diagnostics::{Diagnostic, DiagnosticKind, LineOrigin, LineProblem};

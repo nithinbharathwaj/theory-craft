@@ -11,11 +11,12 @@ use tc_data::{Gem, Skill, SkillLevel};
 use tc_moddb::{QueryCfg, StoreId};
 
 use super::Unsupported;
+use super::buffs::separate;
 use super::gem_property::Grade;
 use super::gems::level_of;
 use super::instance_mods::{ModSink, Sets, SkillInstance, merge};
 use crate::stages::setup::new_mod::NewMod;
-use crate::{CalcError, SkillRef, StageCtx};
+use crate::{CalcError, SkillBuff, SkillRef, StageCtx};
 
 /// A skill's mod list in the state, as a [`ModSink`].
 pub(super) struct SkillModList<'c, 'a> {
@@ -57,6 +58,7 @@ pub(super) struct GemSource {
     pub(super) corrupted: bool,
     pub(super) corrupt_level: f64,
     pub(super) from_tree: bool,
+    pub(super) stage_count: Option<f64>,
 }
 
 /// The active effect whose skill the list is for: its stat set index from 0, its level as
@@ -91,7 +93,7 @@ impl Instancing<'_> {
 }
 
 /// Fills the mod list of a skill that is not disabled, querying it with `cfg`, which takes the
-/// `GemCorrupted` skill condition of a corrupted gem.
+/// `GemCorrupted` skill condition of a corrupted gem, and returns the skill's buffs.
 pub(super) fn build(
     list: &mut SkillModList<'_, '_>,
     instancing: &Instancing<'_>,
@@ -99,7 +101,7 @@ pub(super) fn build(
     supports: &[Taken<'_>],
     cfg: &mut QueryCfg,
     unsupported: &mut Unsupported,
-) -> Result<(), CalcError> {
+) -> Result<Vec<SkillBuff>, CalcError> {
     list.charge(supports.len())?;
     for support in supports {
         add_support(list, instancing, support, unsupported)?;
@@ -123,7 +125,56 @@ pub(super) fn build(
     for modifier in extra_skill_mods(list, cfg)? {
         list.add(modifier)?;
     }
+    if has_list_mod_named(list, "Empowered")?
+        && !list_values(list, cfg, "ExtraEmpowerMod")?.is_empty()
+    {
+        unsupported.add("skills.empower");
+    }
+    add_stages(list, active, cfg)?;
+    separate(list, active.skill, cfg, unsupported)
+}
+
+/// For a skill with stages, `Multiplier:<name>MaxStages` above 0, the active stage counts: the
+/// gem's chosen count, at least 1 and above `<name>MinimumStage`, capped by the maximum, and
+/// one less after the first. `<name>` is the skill's name without white space.
+fn add_stages(
+    list: &mut SkillModList<'_, '_>,
+    active: Active<'_>,
+    cfg: &QueryCfg,
+) -> Result<(), CalcError> {
+    let name: String = (active.skill.name.split(is_lua_space))
+        .filter(|part| !part.is_empty())
+        .collect();
+    let limit = sum_base(list, cfg, &format!("Multiplier:{name}MaxStages"))?;
+    if limit <= 0.0 {
+        return Ok(());
+    }
+    let minimum = sum_base(list, cfg, &format!("Multiplier:{name}MinimumStage"))?;
+    let chosen = active.source.and_then(|gem| gem.stage_count).unwrap_or(1.0);
+    let count = chosen.max(1.0 + minimum);
+    if count > 0.0 {
+        for (suffix, value) in [
+            ("Stage", limit.min(count)),
+            ("StageAfterFirst", (limit - 1.0).min(count - 1.0)),
+        ] {
+            let stage = NewMod::new(&format!("Multiplier:{name}{suffix}"), ModKind::Base, value);
+            list.add(stage.source("Base").build())?;
+        }
+    }
     Ok(())
+}
+
+/// Lua's `%s`: space, tab, line feed, vertical tab, form feed and carriage return.
+fn is_lua_space(c: char) -> bool {
+    matches!(c, ' ' | '\t' | '\n' | '\u{b}' | '\u{c}' | '\r')
+}
+
+/// `Sum("BASE", cfg, name)` over the list and its parents.
+fn sum_base(list: &mut SkillModList<'_, '_>, cfg: &QueryCfg, name: &str) -> Result<f64, CalcError> {
+    let names = [ModName::from_pob(name)];
+    let store = list.store;
+    list.ctx
+        .query(|world, budget| world.sum(store, ModKind::Base, cfg, &names, budget))
 }
 
 /// A taken support's mods: its instance's, then those of its level, and one support count
@@ -290,4 +341,13 @@ fn has_list_mod(
     let store = list.store;
     list.ctx
         .query(|world, budget| world.has_mod(store, ModKind::List, cfg, &names, budget))
+}
+
+/// Whether the list itself holds a mod `name`, whatever its type and tags.
+fn has_list_mod_named(list: &mut SkillModList<'_, '_>, name: &str) -> Result<bool, CalcError> {
+    let name = ModName::from_pob(name);
+    let mods = list.ctx.state().skill_mods(&list.skill)?;
+    let found = mods.iter().any(|m| m.name == name);
+    list.charge(mods.len())?;
+    Ok(found)
 }
