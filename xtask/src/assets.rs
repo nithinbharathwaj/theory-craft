@@ -1,0 +1,210 @@
+//! `cargo xtask assets [--pob <checkout>] [--check]`: builds the asset package
+//! `theory-craft-assets-pob-<sha8>.tar.zst` into `target/assets/` (`docs/design/ui/asset-package.md`).
+//!
+//! The inputs are read with git at the data pin (`harness/pob.lock.toml`), so only the pinned
+//! commit's bytes go in, whatever the checkout's working tree holds. The default checkout is the
+//! one `cargo xtask pob fetch` makes; its partial clone fetches the image blobs on first read.
+
+use std::collections::BTreeMap;
+use std::fs;
+use std::path::{Path, PathBuf};
+
+use anyhow::{Context, Result, bail, ensure};
+use tc_datagen::assets::{Pin, Sources, archive, build};
+
+use crate::pob::PobLock;
+use crate::sha256_hex;
+
+const OUT: &str = "target/assets";
+const GITHUB: &str = "https://github.com/";
+
+/// The package's archive name for the pinned commit's first eight hex digits.
+pub fn archive_name(sha8: &str) -> String {
+    format!("theory-craft-assets-pob-{sha8}.tar.zst")
+}
+
+/// Runs `cargo xtask assets`, or with `--check` fails unless the built archive is exactly what
+/// the inputs give.
+pub fn run(root: &Path, args: &[&str]) -> Result<()> {
+    let (pob, check) = parse_args(args)?;
+    let lock = PobLock::load(root)?;
+    let checkout = pob.unwrap_or_else(|| lock.checkout(root));
+    let (name, bytes, count) = package(&lock, &checkout)?;
+    let path = root.join(OUT).join(&name);
+    let sha = sha256_hex(&bytes);
+    if check {
+        let built = fs::read(&path).with_context(|| {
+            format!(
+                "reading {} (run `cargo xtask assets` first)",
+                path.display()
+            )
+        })?;
+        let was = sha256_hex(&built);
+        ensure!(was == sha, "{name} has sha256 {was}; the inputs give {sha}");
+    } else {
+        fs::create_dir_all(root.join(OUT)).context("creating the output directory")?;
+        fs::write(&path, &bytes).with_context(|| format!("writing {}", path.display()))?;
+    }
+    let verb = if check { "matches" } else { "written" };
+    println!("{sha}  {OUT}/{name}");
+    println!("assets: {count} files, {} bytes, {verb}", bytes.len());
+    Ok(())
+}
+
+fn parse_args(args: &[&str]) -> Result<(Option<PathBuf>, bool)> {
+    let (mut pob, mut check) = (None, false);
+    let mut rest = args.iter();
+    while let Some(arg) = rest.next() {
+        match *arg {
+            "--check" => check = true,
+            "--pob" => pob = Some(PathBuf::from(rest.next().context("--pob needs a path")?)),
+            _ => bail!("usage: cargo xtask assets [--pob <checkout>] [--check]"),
+        }
+    }
+    Ok((pob, check))
+}
+
+/// The archive's name, its bytes, and how many files it holds.
+fn package(lock: &PobLock, checkout: &Path) -> Result<(String, Vec<u8>, usize)> {
+    let pob = Pob {
+        dir: checkout,
+        commit: &lock.commit,
+    };
+    let tree_lua = format!("src/TreeData/{}/tree.lua", lock.tree_version);
+    let skill_assets = "src/Data/Skills/SkillAssets.lua";
+    let sources = Sources::new(
+        &lock.tree_version,
+        &pob.text(&tree_lua)?,
+        &pob.text(skill_assets)?,
+        &pob.list("src/Assets/")?,
+    )?;
+    let inputs = sources
+        .inputs()
+        .into_iter()
+        .map(|path| Ok((path.clone(), pob.read(&path)?)))
+        .collect::<Result<BTreeMap<_, _>>>()?;
+    let repo = lock
+        .repo
+        .strip_prefix(GITHUB)
+        .context("the PoB repository is not on GitHub")?;
+    let pin = Pin {
+        repo: repo.trim_end_matches(".git").to_owned(),
+        commit: lock.commit.clone(),
+        tree_version: lock.tree_version.clone(),
+    };
+    let files = build(&pin, &sources, &inputs)?;
+    let sha8 = lock.commit.get(..8).context("short commit")?;
+    let bytes = archive(&format!("pob-{sha8}"), &files)?;
+    Ok((archive_name(sha8), bytes, files.len()))
+}
+
+/// A Path of Building checkout read at one commit.
+struct Pob<'a> {
+    dir: &'a Path,
+    commit: &'a str,
+}
+
+impl Pob<'_> {
+    fn git(&self, args: &[&str]) -> Result<Vec<u8>> {
+        let output = crate::git::command(self.dir)
+            .args(args)
+            .output()
+            .context("running git")?;
+        ensure!(
+            output.status.success(),
+            "git {} in {} failed: {}",
+            args.join(" "),
+            self.dir.display(),
+            String::from_utf8_lossy(&output.stderr)
+        );
+        Ok(output.stdout)
+    }
+
+    /// The bytes of `path` at the commit.
+    fn read(&self, path: &str) -> Result<Vec<u8>> {
+        self.git(&["cat-file", "blob", &format!("{}:{path}", self.commit)])
+            .with_context(|| format!("reading {path} at {}", self.commit))
+    }
+
+    fn text(&self, path: &str) -> Result<String> {
+        String::from_utf8(self.read(path)?).with_context(|| format!("{path} is not UTF-8"))
+    }
+
+    /// The file names in the directory `dir` (ending in `/`) at the commit.
+    fn list(&self, dir: &str) -> Result<Vec<String>> {
+        let listing = self.git(&["ls-tree", "--name-only", self.commit, dir])?;
+        let listing = String::from_utf8(listing).context("a file name is not UTF-8")?;
+        Ok(listing
+            .lines()
+            .filter_map(|line| line.strip_prefix(dir))
+            .map(str::to_owned)
+            .collect())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::process::Command;
+
+    use super::*;
+
+    fn git(dir: &Path, args: &[&str]) {
+        let status = Command::new("git")
+            .args([
+                "-c",
+                "user.name=t",
+                "-c",
+                "user.email=t@t",
+                "-c",
+                "commit.gpgsign=false",
+            ])
+            .args(args)
+            .current_dir(dir)
+            .status()
+            .unwrap();
+        assert!(status.success(), "git {args:?}");
+    }
+
+    #[test]
+    fn pob_reads_files_and_lists_a_directory_at_the_commit_only() {
+        let repo = tempfile::tempdir().unwrap();
+        let dir = repo.path();
+        git(dir, &["init", "--quiet"]);
+        fs::create_dir_all(dir.join("src/Assets/sub")).unwrap();
+        fs::write(dir.join("src/Assets/a.png"), b"one").unwrap();
+        fs::write(dir.join("src/Assets/sub/b.png"), b"two").unwrap();
+        git(dir, &["add", "."]);
+        git(dir, &["commit", "--quiet", "-m", "c"]);
+        let head = Command::new("git")
+            .args(["rev-parse", "HEAD"])
+            .current_dir(dir)
+            .output()
+            .unwrap();
+        let commit = String::from_utf8(head.stdout).unwrap().trim().to_owned();
+        fs::write(dir.join("src/Assets/a.png"), b"changed").unwrap();
+        let pob = Pob {
+            dir,
+            commit: &commit,
+        };
+        assert_eq!(pob.read("src/Assets/a.png").unwrap(), b"one");
+        assert_eq!(pob.list("src/Assets/").unwrap(), ["a.png", "sub"]);
+        let err = pob.read("src/Assets/missing.png").unwrap_err();
+        assert!(
+            format!("{err:#}").contains("reading src/Assets/missing.png"),
+            "{err:#}"
+        );
+    }
+
+    #[test]
+    fn parse_args_takes_a_checkout_and_check() {
+        assert_eq!(parse_args(&[]).unwrap(), (None, false));
+        let (pob, check) = parse_args(&["--pob", "/x", "--check"]).unwrap();
+        assert_eq!((pob, check), (Some(PathBuf::from("/x")), true));
+        assert!(parse_args(&["--pob"]).is_err());
+        assert!(parse_args(&["--other"]).is_err());
+        assert_eq!(
+            archive_name("868135ae"),
+            "theory-craft-assets-pob-868135ae.tar.zst"
+        );
+    }
+}

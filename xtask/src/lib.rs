@@ -2,6 +2,7 @@
 
 #![forbid(unsafe_code)]
 
+pub mod assets;
 pub mod class_art;
 pub mod codegen;
 pub mod crosscheck;
