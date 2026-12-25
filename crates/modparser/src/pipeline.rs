@@ -199,6 +199,7 @@ fn whole_line(
             source: None,
             tags: Box::default(),
             hidden_tags: HiddenTags::default(),
+            source_slot: None,
         };
         budget.reserve_bytes(mod_bytes(&cluster))?;
         return Err(Stop::Early(ParseResult {

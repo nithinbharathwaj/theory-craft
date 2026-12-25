@@ -1,0 +1,62 @@
+# Offence costs (PLAN M3-10, design note 0010 §3): the costs stage and the conversion table,
+# which writes no output, from the costs point to the pass list point.
+# The keys are explicit; xtask/tests/fixture_slices.rs checks them against each listed golden
+# and each exit capture.
+schema = "slice.v1"
+name = "M3-10"
+mode = ["injected"]
+fixtures = [
+  "offence-conversion-skill-global-ranger-l50", "pass-dual-wield-maces-warrior-l50",
+  "pass-fulldps-two-skills-sorceress-l50", "pass-minion-enemy-witch-l50",
+  "pass-minion-fulldps-witch-l50", "port-attacks-accuracy-long-distance-warrior-l50",
+  "port-attacks-crit-damage-ranger-l50", "port-attacks-crit-damage-static-ranger-l50",
+  "port-attacks-drillneck-pierce-ranger-l50", "port-attacks-dual-wield-alternating-warrior-l50",
+  "port-attacks-dual-wield-double-warrior-l50", "port-attacks-garukhan-bifurcated-monk-l50",
+  "port-attacks-garukhan-normal-monk-l50", "port-attacks-heavy-bow-crit-chance-ranger-l50",
+  "port-attacks-heavy-bow-crit-damage-ranger-l50",
+  "port-attacks-inevitable-crit-bifurcated-ranger-l50", "port-attacks-inevitable-crit-ranger-l50",
+  "port-attacks-inevitable-crit-zero-chance-ranger-l50",
+  "port-attacks-integrated-efficiency-crit-chance-mercenary-l50",
+  "port-attacks-integrated-efficiency-damage-mercenary-l50",
+  "port-attacks-integrated-efficiency-speed-mercenary-l50",
+  "port-attacks-life-added-chaos-warrior-l50", "port-attacks-local-crit-spell-base-monk-l50",
+  "port-attacks-local-crit-spell-local-monk-l50", "port-attacks-spell-damage-to-attacks-witch-l50",
+  "port-offence-armour-break-fulldps-witch-l50", "port-offence-conversion-fractional-sorceress-l50",
+  "port-offence-conversion-rounding-sorceress-l50", "port-skills-barrage-ice-shot-ranger-l50",
+  "port-skills-barrage-spiral-volley-ranger-l50", "port-skills-contagion-cost-efficiency-witch-l50",
+  "port-skills-cost-efficiency-increased-cost-sorceress-l50",
+  "port-skills-cost-efficiency-stacked-sorceress-l50", "port-skills-culmination-combo-cap-monk-l50",
+  "port-skills-flame-breath-attack-speed-druid-l50",
+  "port-skills-flicker-strike-power-charges-monk-l50",
+  "port-skills-fractional-count-fulldps-sorceress-l50",
+  "port-skills-full-life-cost-added-sorceress-l50",
+  "port-skills-full-life-cost-reduced-sorceress-l50",
+  "port-skills-inverted-resist-frozen-half-sorceress-l50",
+  "port-skills-inverted-resist-frozen-sorceress-l50",
+  "port-skills-inverted-resist-lowest-sorceress-l50",
+  "port-skills-inverted-resist-penetration-sorceress-l50",
+  "port-skills-life-instead-of-mana-added-sorceress-l50",
+  "port-skills-partial-life-cost-added-sorceress-l50",
+  "port-skills-partial-life-cost-reduced-sorceress-l50",
+  "port-skills-pinnacle-of-power-sorceress-l50",
+  "port-skills-thunderstorm-added-cooldown-sorceress-l50",
+]
+actors = ["player"]
+keys = [
+  "/ESCost", "/ESPerSecondCost", "/ESPercentPerSecondCost", "/LifeCost", "/LifePerSecondCost",
+  "/LifePercentCost", "/LifePercentPerSecondCost", "/ManaCost", "/ManaCostPayablePool",
+  "/ManaCostRaw", "/ManaPerSecondCost", "/ManaPercentCost", "/ManaPercentPerSecondCost",
+  "/RageCost", "/SoulCost", "/WardCost", "/WardPerSecondCost", "/WardPercentCost",
+]
+exact_keys = [
+  "/ESHasCost", "/ESPerSecondHasCost", "/ESPercentPerSecondHasCost", "/LifeHasCost",
+  "/LifePerSecondHasCost", "/LifePercentHasCost", "/LifePercentPerSecondHasCost", "/ManaHasCost",
+  "/ManaPerSecondHasCost", "/ManaPercentHasCost", "/ManaPercentPerSecondHasCost", "/RageHasCost",
+  "/SoulHasCost", "/WardHasCost", "/WardPerSecondHasCost", "/WardPercentHasCost",
+]
+absent_keys = ["/Minion"]
+
+[injected]
+entry = "offence.costs"
+exit = ["offence.pass_list"]
+pass = "main"

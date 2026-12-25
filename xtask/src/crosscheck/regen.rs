@@ -10,7 +10,7 @@ use std::path::Path;
 
 use anyhow::{Context, Result, bail, ensure};
 use serde_json::{Value, json};
-use tc_core::canon;
+use tc_core::canon::{self, CanonKey, CanonValue};
 
 use super::GOLDEN_DIR;
 use super::inventory::{Inventory, TraceState};
@@ -233,11 +233,79 @@ fn check_trace(
             "trace.json captures at {point:?}, which meta/capture_points.toml does not declare"
         );
     }
+    check_mod_order(&doc).context("trace.json")?;
     ensure!(
         read(dir, "golden.json")? == golden,
         "the traced golden.json differs from the golden being installed"
     );
     Ok(trace)
+}
+
+// Spec: crosscheck.md §7.6. A state capture writes each ModList layer's mods and each ModDb
+// name's mods in ascending canon byte order.
+/// Fails unless every pooled ModList array part and ModDB `mods/<name>` list of the trace `doc`
+/// is in canonical order.
+fn check_mod_order(doc: &Value) -> Result<()> {
+    let objects = doc["objects"].as_object().into_iter().flatten();
+    for (id, object) in objects {
+        let data = canon::decode(object["data"].to_string().as_bytes())
+            .with_context(|| format!("object {id} has data that is not canon"))?;
+        match object["class"].as_str() {
+            Some("ModList") => non_decreasing(&array_part(&data))
+                .with_context(|| format!("object {id} (ModList)"))?,
+            Some("ModDB") => {
+                let mods = match &data {
+                    CanonValue::Object(fields) => fields.get(&CanonKey::Str("mods".to_owned())),
+                    _ => None,
+                };
+                if let Some(CanonValue::Object(by_name)) = mods {
+                    for (name, list) in by_name {
+                        let name = match name {
+                            CanonKey::Str(name) => name.clone(),
+                            CanonKey::Int(index) => format!("#{}", index.get()),
+                        };
+                        non_decreasing(&array_part(list))
+                            .with_context(|| format!("object {id} (ModDB) mods/{name}"))?;
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+    Ok(())
+}
+
+/// The integer-keyed items of `table` with their indices, in index order.
+fn array_part(table: &CanonValue) -> Vec<(i64, &CanonValue)> {
+    match table {
+        CanonValue::Array(items) => (1..).zip(items).collect(),
+        CanonValue::Object(fields) => fields
+            .iter()
+            .filter_map(|(key, value)| match key {
+                CanonKey::Int(index) => Some((index.get(), value)),
+                CanonKey::Str(_) => None,
+            })
+            .collect(),
+        _ => Vec::new(),
+    }
+}
+
+/// Fails at the first mod of `mods` whose canon bytes sort before the previous mod's.
+fn non_decreasing(mods: &[(i64, &CanonValue)]) -> Result<()> {
+    let encoded: Vec<(i64, String)> = mods
+        .iter()
+        .map(|(index, value)| (*index, canon::encode(value)))
+        .collect();
+    for pair in encoded.windows(2) {
+        let [(_, before), (index, after)] = pair else {
+            continue;
+        };
+        ensure!(
+            before <= after,
+            "mod #{index} is out of canonical order (crosscheck.md §7.6); regenerate the trace"
+        );
+    }
+    Ok(())
 }
 
 /// The bytes §5.1 gives `doc`, a `golden-build.v1` document: compact JSON with members in the
@@ -707,6 +775,49 @@ mod tests {
         assert_ne!(expected.output_only_sha256, expected.listed_sha256);
     }
 
+    fn v2_trace_with(objects: &str) -> String {
+        let expected = expected();
+        let v1 = trace_json()
+            .replace("trace.v1", "trace.v2")
+            .replace(&expected.output_only_sha256, &expected.listed_sha256);
+        format!(r#"{},"objects":{objects}}}"#, v1.strip_suffix('}').unwrap())
+    }
+
+    const LIFE: &str = r#"{"flags":0,"keywordFlags":0,"name":"Life","type":"BASE","value":1}"#;
+    const MANA: &str = r#"{"flags":0,"keywordFlags":0,"name":"Mana","type":"BASE","value":1}"#;
+
+    #[test]
+    fn check_trace_accepts_mods_in_canonical_order() {
+        let objects = format!(
+            r#"{{"0123456789abcdef":{{"class":"ModList","data":[{LIFE},{LIFE},{MANA}],"refs":{{"$t":"empty"}}}},"1123456789abcdef":{{"class":"ModDB","data":{{"mods":{{"Life":[{LIFE},{MANA}],"Mana":{{"$t":"empty"}}}},"parent":false}},"refs":{{"$t":"empty"}}}}}}"#
+        );
+        let dir = trace_outputs(&v2_trace_with(&objects), "g");
+        check_trace(dir.path(), "a-l1", SHA, b"g", &expected(), LISTED).unwrap();
+    }
+
+    #[test]
+    fn check_trace_refuses_mods_out_of_canonical_order_naming_object_and_index() {
+        let cases = [
+            (
+                format!(
+                    r##"{{"0123456789abcdef":{{"class":"ModList","data":{{"#1":{LIFE},"#2":{MANA},"#3":{LIFE},"parent":false}},"refs":{{"$t":"empty"}}}}}}"##
+                ),
+                "object 0123456789abcdef (ModList): mod #3 is out of canonical order",
+            ),
+            (
+                format!(
+                    r#"{{"1123456789abcdef":{{"class":"ModDB","data":{{"mods":{{"Life":[{MANA},{LIFE}]}},"parent":false}},"refs":{{"$t":"empty"}}}}}}"#
+                ),
+                "object 1123456789abcdef (ModDB) mods/Life: mod #2 is out of canonical order",
+            ),
+        ];
+        for (objects, reason) in cases {
+            let dir = trace_outputs(&v2_trace_with(&objects), "g");
+            let err = check_trace(dir.path(), "a-l1", SHA, b"g", &expected(), LISTED).unwrap_err();
+            assert!(format!("{err:#}").contains(reason), "{reason}: {err:#}");
+        }
+    }
+
     #[test]
     fn check_trace_rejects_a_foreign_invalid_or_mismatched_trace() {
         let trace = trace_json();
@@ -777,6 +888,21 @@ mod tests {
         let err = install_from_cache(dir.path()).unwrap_err();
         assert!(format!("{err:#}").contains("differs"), "{err:#}");
         assert!(!dir.path().join(GOLDEN_DIR).exists());
+    }
+
+    #[test]
+    fn committed_golden_traces_keep_their_mods_in_canonical_order() {
+        let golden = root().join(GOLDEN_DIR).join("L4");
+        let mut v2 = 0;
+        for entry in fs::read_dir(&golden).unwrap() {
+            let path = entry.unwrap().path().join("trace.json");
+            let doc: Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+            if doc["schema"] == "trace.v2" {
+                v2 += 1;
+            }
+            check_mod_order(&doc).unwrap_or_else(|err| panic!("{}: {err:#}", path.display()));
+        }
+        assert!(v2 > 0, "no trace.v2 golden under {}", golden.display());
     }
 
     #[test]

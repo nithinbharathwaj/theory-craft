@@ -1,0 +1,28 @@
+# Offence costs (PLAN M3-10, design note 0010 §3): the costs stage and the conversion table,
+# which writes no output, from the costs point to the pass list point.
+# The minion's attack on the minion fixture: its main hand's keys and its skill-level keys.
+# The keys are explicit; xtask/tests/fixture_slices.rs checks them against each listed golden
+# and each exit capture.
+schema = "slice.v1"
+name = "M3-10-minion"
+mode = ["injected"]
+fixtures = ["pass-minion-enemy-witch-l50"]
+actors = ["minion"]
+keys = [
+  "/ESCost", "/ESPerSecondCost", "/ESPercentPerSecondCost", "/LifeCost", "/LifePerSecondCost",
+  "/LifePercentCost", "/LifePercentPerSecondCost", "/ManaCost", "/ManaCostPayablePool",
+  "/ManaCostRaw", "/ManaPerSecondCost", "/ManaPercentCost", "/ManaPercentPerSecondCost",
+  "/RageCost", "/SoulCost", "/WardCost", "/WardPerSecondCost", "/WardPercentCost",
+]
+exact_keys = [
+  "/ESHasCost", "/ESPerSecondHasCost", "/ESPercentPerSecondHasCost", "/LifeHasCost",
+  "/LifePerSecondHasCost", "/LifePercentHasCost", "/LifePercentPerSecondHasCost", "/ManaHasCost",
+  "/ManaPerSecondHasCost", "/ManaPercentHasCost", "/ManaPercentPerSecondHasCost", "/RageHasCost",
+  "/SoulHasCost", "/WardHasCost", "/WardPerSecondHasCost", "/WardPercentHasCost",
+]
+absent_keys = ["/Minion"]
+
+[injected]
+entry = "offence.costs"
+exit = ["offence.pass_list"]
+pass = "main"
