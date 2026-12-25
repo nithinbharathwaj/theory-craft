@@ -213,7 +213,7 @@ pub(crate) fn pob_refuses(fault: OpFault) -> bool {
 
 /// An op `build` refuses with a fault PoB refuses too ([`pob_refuses`]): an alloc of an allocated
 /// node or one up to two links away, a dealloc of a node others depend on or of an unallocated
-/// neighbour, or a `remove_item` of an empty slot.
+/// neighbour, or a `remove_item` of an empty slot. Half the time one next to a weapon-set node is chosen, if there is one.
 fn refused(build: &Build, pools: &Pools<'_>, rng: &mut Rng) -> Option<Op> {
     let allocated: Vec<NodeId> = build.passive_spec.nodes.clone();
     let near = |from: &[NodeId]| -> Vec<NodeId> {
@@ -246,6 +246,20 @@ fn refused(build: &Build, pools: &Pools<'_>, rng: &mut Rng) -> Option<Op> {
         })
         .filter(|ops| !ops.is_empty())
         .collect();
+    let sets = &build.passive_spec.weapon_sets;
+    let near_set: Vec<&Op> = groups
+        .iter()
+        .flatten()
+        .filter(|op| match op {
+            Op::Alloc(node) | Op::Dealloc(node) => {
+                near(&[*node]).iter().any(|id| sets.contains_key(id))
+            }
+            _ => false,
+        })
+        .collect();
+    if !near_set.is_empty() && rng.below(2) == Some(0) {
+        return rng.pick(&near_set).map(|op| (*op).clone());
+    }
     let group = rng.pick(&groups)?;
     rng.pick(group).cloned()
 }
