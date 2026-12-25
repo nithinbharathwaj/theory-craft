@@ -54,23 +54,15 @@ export function StatGroupSection({
         {group.title}
       </h3>
       <dl className={styles.rows}>
-        {rows.map((row) =>
-          row.kind === "stat" ? (
-            <StatRow key={row.def.stat} row={row} />
+        {rows.map((row) => {
+          const key = group.rows.indexOf(row.def);
+          return row.kind === "stat" ? (
+            <StatRow key={key} row={row} />
           ) : (
-            <ResistanceRow key={row.def.stat} row={row} />
-          ),
-        )}
+            <ResistanceRow key={key} row={row} />
+          );
+        })}
       </dl>
     </div>
-  );
-}
-
-/** Collect the warnings of the stat rows that are shown for `output`. */
-export function collectWarnings(groups: readonly StatGroup[], output: Output): string[] {
-  return groups.flatMap((group) =>
-    shownRows(group, output).flatMap((row) =>
-      row.kind === "stat" && row.warning !== undefined ? [row.warning] : [],
-    ),
   );
 }
