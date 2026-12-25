@@ -12,6 +12,7 @@ use super::new_mod::{
     percent_stat, raw, text,
 };
 use super::tables::{CHARACTER, GAME, Tables};
+use crate::calc_env::whole_u32;
 use crate::{CalcError, InvocationId, OutFamily, Stage, StageCtx, StageId};
 
 /// Stage 1: the class's base attributes (`CalcSetup.lua:977-979`).
@@ -245,7 +246,7 @@ impl Stage for Level<'_> {
 /// Stage 6: the enemy's own mods (`CalcSetup.lua:1050-1051`), at the config tab's enemy level.
 #[derive(Debug)]
 pub(super) struct Enemy<'d> {
-    pub(super) level: u32,
+    pub(super) level: f64,
     pub(super) tables: Tables<'d>,
 }
 
@@ -259,7 +260,12 @@ impl Stage for Enemy<'_> {
     }
 
     fn run(&self, ctx: &mut StageCtx<'_>, invocation: &InvocationId) -> Result<(), CalcError> {
-        let accuracy = self.tables.entry("monsterAccuracyTable", self.level)?;
+        let table = "monsterAccuracyTable";
+        let level = whole_u32(self.level).ok_or(CalcError::MissingData {
+            table,
+            key: "[index]",
+        })?;
+        let accuracy = self.tables.entry(table, level)?;
         for modifier in [
             NewMod::base("Accuracy", accuracy),
             NewMod::flag("Condition:AgainstDamageOverTime")

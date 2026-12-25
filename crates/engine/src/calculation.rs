@@ -11,7 +11,9 @@ use crate::perform::{
     Attributes, BaseDefences, DEFAULT_MAIN_SKILL, PerformStages, Pools, Resistances,
 };
 use crate::setup::{SetupStages, new_state, resolve};
-use crate::{ActorRef, CalcError, Capture, Diagnostic, Envs, PassEnv, PassKind, Schedule, SkillId};
+use crate::{
+    ActorRef, CalcEnv, CalcError, Capture, Diagnostic, Envs, PassEnv, PassKind, Schedule, SkillId,
+};
 
 /// A finished calculation: the player's output and the diagnostics the stages reported.
 #[derive(Debug)]
@@ -82,7 +84,8 @@ pub fn calculate_with(
     budget: &mut RequestBudget,
 ) -> Result<Calculation, CalcError> {
     let resolved = resolve(build, data, budget)?;
-    let setup = SetupStages::new(build, data, &resolved, source);
+    let env = CalcEnv::new(build, data, &resolved)?;
+    let setup = SetupStages::new(build, data, &resolved, &env, source);
     let mut state = new_state(data, budget)?;
     let main_skill = resolved.skills().main_skill();
     let skill = SkillId::new(main_skill.map_or(DEFAULT_MAIN_SKILL, |effect| &effect.skill.id))?;

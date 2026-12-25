@@ -19,8 +19,8 @@ use tc_crosscheck::attribution::{
 use tc_engine::perform::{DEFAULT_MAIN_SKILL, PerformStages};
 use tc_engine::setup::{SetupStages, new_state, resolve};
 use tc_engine::{
-    ActorRef, CalcError, Capture, Envs, InvocationId, OutFamily, OutStat, PassEnv, PassKind,
-    Schedule, Stage, StageCtx, StageId, State, Step, instances_json,
+    ActorRef, CalcEnv, CalcError, Capture, Envs, InvocationId, OutFamily, OutStat, PassEnv,
+    PassKind, Schedule, Stage, StageCtx, StageId, State, Step, instances_json,
 };
 use tc_moddb::Precision;
 
@@ -260,7 +260,8 @@ fn every_mapped_pob_instance_on_the_m1_fixtures_has_our_instance_with_the_same_k
     }
     .build();
     let resolved = resolve(&build, &DATA, budget).unwrap();
-    let setup = SetupStages::new(&build, &DATA, &resolved, DATA.oracle());
+    let env = CalcEnv::new(&build, &DATA, &resolved).unwrap();
+    let setup = SetupStages::new(&build, &DATA, &resolved, &env, DATA.oracle());
     let mut state = new_state(&DATA, budget).unwrap();
     let id = tc_engine::SkillId::new(DEFAULT_MAIN_SKILL).unwrap();
     let main = state.add_skill(ActorRef::Player, id, budget).unwrap();

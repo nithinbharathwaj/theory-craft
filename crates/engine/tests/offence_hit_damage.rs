@@ -12,16 +12,15 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use tc_core::RequestBudget;
-use tc_core::calc::damage::{DamageType, DamageTypeMap};
-use tc_core::calc::hit_damage::IgnoreChanceMode;
+use tc_core::calc::damage::DamageType;
 use tc_core::canon::{self, CanonValue};
 use tc_crosscheck::attribution::{InstanceKey, Name, parse_trace_captures};
 use tc_crosscheck::compare::ulp_distance;
 use tc_crosscheck::injected::{InjectedPoints, SliceHand, checkpoint_with, instance_pairs};
-use tc_engine::offence::hit_damage::{Equilibrium, HitDamage, HitDamageConfig};
-use tc_engine::offence::{BuffMode, Conversion};
-use tc_engine::testkit::{ConfigValue, EnvCheckpoint, ctx_from_checkpoint};
-use tc_engine::{ActorRef, CalcError, Hand, InvocationId, PassKind, Stage};
+use tc_engine::offence::Conversion;
+use tc_engine::offence::hit_damage::HitDamage;
+use tc_engine::testkit::ctx_from_checkpoint;
+use tc_engine::{ActorRef, CalcEnv, CalcError, Hand, InvocationId, PassKind, Stage};
 use tc_moddb::{Precision, TagProblem};
 
 use common::DATA;
@@ -121,46 +120,6 @@ fn hand(name: &Name) -> Hand {
         .unwrap()
 }
 
-/// The buff mode of the env's flags.
-fn mode(env: &EnvCheckpoint) -> BuffMode {
-    match (env.mode_effective, env.mode_combat, env.mode_buffs) {
-        (true, _, _) => BuffMode::Effective,
-        (false, true, _) => BuffMode::Combat,
-        (false, false, true) => BuffMode::Buffed,
-        (false, false, false) => BuffMode::Unbuffed,
-    }
-}
-
-/// The config inputs hit damage reads, from the env's `configInput`.
-fn config(env: &EnvCheckpoint) -> HitDamageConfig {
-    let input = |key: &str| {
-        env.config
-            .iter()
-            .find(|(name, _)| &**name == key)
-            .map(|(_, v)| v)
-    };
-    let equilibrium = match input("EEIgnoreHitDamage") {
-        Some(ConfigValue::Boolean(true)) => Equilibrium::IgnoresHitDamage,
-        _ => Equilibrium::CountsHitDamage,
-    };
-    let ignore_chance_mode = match input("ChanceToIgnoreEnemyPhysicalDamageReductionMode") {
-        Some(ConfigValue::Text(text)) => IgnoreChanceMode::from_input(Some(text)),
-        _ => IgnoreChanceMode::from_input(None),
-    };
-    let enemy_resists =
-        DamageTypeMap::from_fn(
-            |kind: DamageType| match input(&format!("enemy{kind}Resist")) {
-                Some(ConfigValue::Number(n)) => Some(*n),
-                _ => None,
-            },
-        );
-    HitDamageConfig {
-        equilibrium,
-        ignore_chance_mode,
-        enemy_resists,
-    }
-}
-
 /// The numbers of a capture's output, by path.
 fn exit_numbers(bytes: &[u8], key: &InstanceKey) -> BTreeMap<String, f64> {
     let captures = parse_trace_captures(bytes).unwrap();
@@ -222,8 +181,8 @@ fn run(
         Ok(checkpoint) => checkpoint,
         Err(err) => return Outcome::Fail(format!("entry state: {err}")),
     };
-    let env = checkpoint.env.as_ref().unwrap();
-    let stage = HitDamage::new(&DATA, mode(env), config(env)).unwrap();
+    let env = CalcEnv::try_from(checkpoint.env.as_ref().unwrap()).unwrap();
+    let stage = HitDamage::new(&DATA, env.buffs, env.offence.hit_damage).unwrap();
     let mut injected = ctx_from_checkpoint(&checkpoint, Precision::new(2).unwrap()).unwrap();
     let skill = injected.skill().cloned();
     let actor = actor(&slice.actor);

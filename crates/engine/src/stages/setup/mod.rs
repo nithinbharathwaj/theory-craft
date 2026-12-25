@@ -9,7 +9,7 @@ pub(in crate::stages) mod new_mod;
 mod prune;
 mod resolve;
 mod skills;
-pub(in crate::stages) mod tables;
+pub(crate) mod tables;
 mod tree;
 mod variants;
 mod walk;
@@ -30,7 +30,9 @@ use self::custom_mods::CustomMods;
 use self::skills::SkillsStage;
 use self::tables::Tables;
 use self::tree::Tree;
-use crate::{ActorRef, CalcError, CheckpointId, PassEnv, PassKind, Schedule, Scope, Stage, State};
+use crate::{
+    ActorRef, CalcEnv, CalcError, CheckpointId, PassEnv, PassKind, Schedule, Scope, Stage, State,
+};
 
 /// The checkpoint after setup, per actor: the ModDb `calcs.perform` starts from.
 pub const SETUP_MOD_DB: CheckpointId = CheckpointId::new("SetupModDb");
@@ -80,12 +82,14 @@ pub struct SetupStages<'d> {
 }
 
 impl<'d> SetupStages<'d> {
-    /// The stages for `build`, resolved as `setup`, on `data`, parsing mod lines with `source`.
+    /// The stages for `build`, resolved as `setup`, in `env`, on `data`, parsing mod lines with
+    /// `source`.
     #[must_use]
     pub fn new(
         build: &'d Build,
         data: &'d GameData,
         setup: &'d Setup<'d>,
+        env: &CalcEnv,
         source: &'d dyn ModSource,
     ) -> Self {
         let tables = Tables::new(data);
@@ -105,7 +109,7 @@ impl<'d> SetupStages<'d> {
                 tables,
             },
             enemy: Enemy {
-                level: defaults.enemy_level,
+                level: env.enemy_level,
                 tables,
             },
             config: Config {

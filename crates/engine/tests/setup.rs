@@ -19,8 +19,8 @@ use tc_core::{ModSource, ParseResult, RequestBudget};
 use tc_data::{FileName, GameData};
 use tc_engine::setup::{SetupStages, new_state, resolve};
 use tc_engine::{
-    ActorRef, CalcError, CheckpointId, DiagnosticKind, Envs, LineOrigin, LineProblem, PassEnv,
-    PassKind, Schedule, ScheduleProblem, Scope, State,
+    ActorRef, CalcEnv, CalcError, CheckpointId, DiagnosticKind, Envs, LineOrigin, LineProblem,
+    PassEnv, PassKind, Schedule, ScheduleProblem, Scope, State,
 };
 
 use common::{DATA, WITCH, Xml, data_with, data_with_each};
@@ -48,7 +48,8 @@ fn run_on(
 ) -> Result<Envs, CalcError> {
     let mut budget = RequestBudget::new(limits);
     let setup = resolve(build, data, &mut budget)?;
-    let stages = SetupStages::new(build, data, &setup, source);
+    let env = CalcEnv::new(build, data, &setup)?;
+    let stages = SetupStages::new(build, data, &setup, &env, source);
     let schedule = stages.schedule(&mut budget)?;
     let mut envs = Envs::new(new_state(data, &mut budget)?);
     schedule.run(&mut envs, &mut budget)?;
@@ -360,6 +361,34 @@ fn setup_reports_config_options_items_skills_and_party_buffs_it_does_not_read() 
     let envs = set_up(&witch("", ignored));
     let state = envs.get(PassEnv::Main);
     assert_eq!(unsupported(state), Vec::<&str>::new());
+}
+
+#[test]
+fn setup_config_options_skips_inputs_only_offence_reads_and_reports_applied_ones() {
+    let reported: &[&str] = &["config.options"];
+    let cases = [
+        (
+            r#"<Input name="ruthlessSupportMode" string="MAX"/>"#,
+            &[][..],
+        ),
+        (r#"<Input name="EEIgnoreHitDamage" boolean="true"/>"#, &[]),
+        (
+            r#"<Input name="ChanceToIgnoreEnemyPhysicalDamageReductionMode" string="MAX"/>"#,
+            &[],
+        ),
+        (r#"<Input name="PvpScaling" boolean="true"/>"#, &[]),
+        (r#"<Input name="resistancePenalty" number="0"/>"#, &[]),
+        (r#"<Input name="repeatMode" string="FINAL"/>"#, reported),
+        (r#"<Input name="enemyFireResist" number="50"/>"#, reported),
+        (r#"<Input name="enemyLevel" number="70"/>"#, reported),
+    ];
+    for (input, want) in cases {
+        let config = format!(
+            r#"<Config activeConfigSet="1"><ConfigSet id="1">{input}</ConfigSet></Config>"#
+        );
+        let envs = set_up(&witch("", &config));
+        assert_eq!(unsupported(envs.get(PassEnv::Main)), want, "{input}");
+    }
 }
 
 #[test]
@@ -697,7 +726,8 @@ fn setup_pushes_into_the_open_pass_of_a_callers_schedule() {
     let build = witch("", "");
     let mut budget = RequestBudget::default();
     let setup = resolve(&build, &DATA, &mut budget).unwrap();
-    let stages = SetupStages::new(&build, &DATA, &setup, DATA.oracle());
+    let env = CalcEnv::new(&build, &DATA, &setup).unwrap();
+    let stages = SetupStages::new(&build, &DATA, &setup, &env, DATA.oracle());
     let mut schedule = Schedule::new();
     let outside = stages.push(&mut schedule, &mut budget);
     assert!(

@@ -10,17 +10,16 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::path::Path;
 
-use tc_core::calc::crit::RepeatMode;
 use tc_core::canon::CanonValue;
 use tc_core::model::OutputName;
 use tc_crosscheck::attribution::{Instance, InstanceKey, parse_trace_captures};
 use tc_crosscheck::compare::ulp_distance;
 use tc_crosscheck::injected::checkpoint_with;
+use tc_engine::offence::PassList;
 use tc_engine::offence::crit::Crit;
-use tc_engine::offence::{BuffMode, PassList};
 use tc_engine::testkit::ctx_from_checkpoint;
 use tc_engine::{
-    ActorRef, Hand, HandStat, InvocationId, OffenceAt, OutStat, PassKind, Stage, State,
+    ActorRef, CalcEnv, Hand, HandStat, InvocationId, OffenceAt, OutStat, PassKind, Stage, State,
 };
 use tc_moddb::Precision;
 
@@ -162,8 +161,8 @@ fn output_of(instance: &Instance) -> BTreeMap<String, CanonValue> {
         .collect()
 }
 
-/// Runs the stage from `case`'s state; the outputs that differ from PoB's.
-fn run(bytes: &[u8], case: &Case<'_>, stage: &Crit) -> Vec<String> {
+/// Runs the stage, built from the env, from `case`'s state; the outputs that differ from PoB's.
+fn run(bytes: &[u8], case: &Case<'_>) -> Vec<String> {
     let key = &case.crit.key;
     let actor = actor(key.actor.as_str());
     let hand = key.hand.as_ref().map(|name| hand(name.as_str()));
@@ -172,6 +171,8 @@ fn run(bytes: &[u8], case: &Case<'_>, stage: &Crit) -> Vec<String> {
         Ok(checkpoint) => checkpoint,
         Err(err) => return vec![format!("entry state: {err}")],
     };
+    let env = CalcEnv::try_from(checkpoint.env.as_ref().unwrap()).unwrap();
+    let stage = &Crit::new(&DATA, env.buffs, env.offence.crit_repeat).unwrap();
     let entry = checkpoint
         .actors
         .iter_mut()
@@ -322,12 +323,6 @@ fn blocker(fixture: &str) -> Option<Blocker> {
 
 #[test]
 fn crit_matches_pob_at_every_stateful_l4_capture() {
-    let stage = Crit::new(
-        &DATA,
-        BuffMode::Effective,
-        RepeatMode::from_input(Some("AVERAGE")),
-    )
-    .unwrap();
     let (mut passed, mut blocked) = (0, 0);
     let mut failures = Vec::new();
     for (name, bytes) in traces() {
@@ -337,7 +332,7 @@ fn crit_matches_pob_at_every_stateful_l4_capture() {
         }
         let instances = parse_trace_captures(&bytes).unwrap();
         for case in cases(&instances, &stateful) {
-            let diffs = run(&bytes, &case, &stage);
+            let diffs = run(&bytes, &case);
             let key = &case.crit.key;
             match blocker(&name) {
                 Some(blocker) if blocker.holds(&diffs) => blocked += 1,

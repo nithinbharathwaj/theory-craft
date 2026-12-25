@@ -26,7 +26,9 @@ use std::fmt;
 
 use tc_core::budget::RequestBudget;
 
-use crate::{CalcError, CheckpointId, Hand, Schedule, Scope, SkillFlags, Stage};
+use tc_data::GameData;
+
+use crate::{CalcEnv, CalcError, CheckpointId, Hand, Schedule, Scope, SkillFlags, Stage};
 
 pub use self::conversion::{CONVERSION_ORDER, Conversion};
 
@@ -246,6 +248,67 @@ impl<'s> OffenceStages<'s> {
     }
 }
 
+/// The offence stages of one calculation, built from the game data and the env.
+#[derive(Debug)]
+pub struct Offence<'d> {
+    skill_data: skill_data::SkillStats<'d>,
+    costs: costs::Costs<'d>,
+    conversion: Conversion,
+    pass_list: pass_list::ConfigurePasses<'d>,
+    hit_chance_speed: speed::HitChanceSpeed<'d>,
+    combine_speed: speed::CombineSpeed<'d>,
+    hand_buffs: hand_buffs::HandBuffs<'d>,
+    crit: crit::Crit,
+    damage_effects: damage_effects::DamageEffects,
+    hit_damage: hit_damage::HitDamage<'d>,
+    average_dps: average_dps::AverageDps,
+    combine_dps: average_dps::CombineDps<'d>,
+}
+
+impl<'d> Offence<'d> {
+    /// The stages reading `data`, in `env`'s buff mode, class and config.
+    ///
+    /// # Errors
+    ///
+    /// [`CalcError::MissingData`] when the data lacks a constant or table a stage reads.
+    pub fn new(data: &'d GameData, env: &CalcEnv) -> Result<Self, CalcError> {
+        let (mode, config) = (env.buffs, &env.offence);
+        Ok(Self {
+            skill_data: skill_data::SkillStats::new(data),
+            costs: costs::Costs::new(data),
+            conversion: Conversion,
+            pass_list: pass_list::ConfigurePasses::new(data, env.class_id),
+            hit_chance_speed: speed::HitChanceSpeed::new(data, mode),
+            combine_speed: speed::CombineSpeed::new(data, config.speed_repeat),
+            hand_buffs: hand_buffs::HandBuffs::new(data, mode, config.ruthless)?,
+            crit: crit::Crit::new(data, mode, config.crit_repeat)?,
+            damage_effects: damage_effects::DamageEffects::new(data, mode)?,
+            hit_damage: hit_damage::HitDamage::new(data, mode, config.hit_damage)?,
+            average_dps: average_dps::AverageDps::new(config.pvp),
+            combine_dps: average_dps::CombineDps::new(data),
+        })
+    }
+
+    /// The stages, lent in schedule order.
+    #[must_use]
+    pub fn stages(&self) -> OffenceStages<'_> {
+        OffenceStages {
+            skill_data: &self.skill_data,
+            costs: &self.costs,
+            conversion: &self.conversion,
+            pass_list: &self.pass_list,
+            hit_chance_speed: &self.hit_chance_speed,
+            combine_speed: &self.combine_speed,
+            hand_buffs: &self.hand_buffs,
+            crit: &self.crit,
+            damage_effects: &self.damage_effects,
+            hit_damage: &self.hit_damage,
+            average_dps: &self.average_dps,
+            combine_dps: &self.combine_dps,
+        }
+    }
+}
+
 impl fmt::Debug for OffenceStages<'_> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let ids = self.in_order().map(|stage| stage.id());
@@ -256,6 +319,35 @@ impl fmt::Debug for OffenceStages<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::OffenceConfig;
+    use crate::test_data::DATA;
+
+    #[test]
+    fn offence_lends_the_twelve_stages_in_schedule_order() {
+        let env = CalcEnv {
+            buffs: BuffMode::Effective,
+            class_id: 1,
+            enemy_level: 82.0,
+            offence: OffenceConfig::from_inputs(|_| None),
+        };
+        let offence = Offence::new(&DATA, &env).unwrap();
+        let ids = offence.stages().in_order().map(|stage| stage.id().name());
+        let want = [
+            "offence.skill_data",
+            "offence.costs",
+            "offence.conversion",
+            "offence.pass_list",
+            "offence.hit_chance_speed",
+            "offence.combine_speed",
+            "offence.hand_buffs",
+            "offence.crit",
+            "offence.damage_effects",
+            "offence.hit_damage",
+            "offence.average_dps",
+            "offence.combine_dps",
+        ];
+        assert_eq!(ids, want);
+    }
 
     #[test]
     fn a_non_attack_has_one_skill_pass_and_no_hand_table() {
