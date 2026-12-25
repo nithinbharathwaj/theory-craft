@@ -7,9 +7,13 @@
 #![deny(clippy::indexing_slicing)]
 
 mod assemble;
+mod cache;
 mod driver;
 mod error;
 mod forms;
+#[cfg(feature = "fuzzing")]
+#[doc(hidden)]
+pub mod fuzzing;
 mod handlers;
 mod jewel;
 mod line;
@@ -28,6 +32,7 @@ use tc_core::model::Modifier;
 use tc_data::{Entry, FlagType, Form, Fragment, NameEntry, ParserTables, PatternTable};
 use tc_luapat::Search;
 
+pub use cache::ParseCache;
 pub use error::Error;
 
 use crate::handlers::{BindingReport, Bound, FragmentHandler, GemData, Registry, SpecialHandler};
@@ -73,7 +78,7 @@ impl Rules {
     /// table's prefilter cannot be built; [`Error::DuplicateBinding`] when two handlers bind
     /// one function.
     #[cfg_attr(
-        not(test),
+        not(any(test, feature = "fuzzing")),
         expect(
             dead_code,
             reason = "RustModParser (design note 0007 §4.1) compiles the loaded tables"
