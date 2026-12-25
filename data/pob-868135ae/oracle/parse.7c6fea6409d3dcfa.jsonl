@@ -154,6 +154,7 @@
 {"line":"+20% to Lightning Resistance","mods":[{"flags":0,"keywordFlags":0,"name":"LightningResist","type":"BASE","value":20}],"origin":"fixture"}
 {"line":"+200 to Armour for each Connected Notable Passive Skill Allocated","mods":[{"#1":{"type":"Multiplier","var":"AllocatedConnectedNotable"},"flags":0,"keywordFlags":0,"name":"Armour","type":"BASE","value":200}],"origin":"tree"}
 {"line":"+200 to maximum Life","mods":[{"flags":0,"keywordFlags":0,"name":"Life","type":"BASE","value":200}],"origin":"tree"}
+{"line":"+2000 to Accuracy Rating","mods":[{"flags":0,"keywordFlags":0,"name":"Accuracy","type":"BASE","value":2000}],"origin":"fixture"}
 {"line":"+225 Energy Shield gained on killing a Shocked enemy","mods":[{"#1":{"actor":"enemy","type":"ActorCondition","var":"Shocked"},"flags":0,"keywordFlags":0,"name":"EnergyShieldOnKill","type":"BASE","value":225}],"origin":"bindings"}
 {"line":"+23 Mana gained on Killing a Frozen Enemy","mods":[{"#1":{"actor":"enemy","type":"ActorCondition","var":"Frozen"},"flags":0,"keywordFlags":0,"name":"ManaOnKill","type":"BASE","value":23}],"origin":"bindings"}
 {"line":"+24% Surpassing chance to fire an additional Projectile","mods":[{"flags":0,"keywordFlags":0,"name":"SurpassingProjectileChance","type":"BASE","value":24}],"origin":"tree"}
@@ -308,6 +309,7 @@
 {"line":"10% chance to block","mods":[{"flags":0,"keywordFlags":0,"name":"BlockChance","type":"BASE","value":10}],"origin":"fixture"}
 {"extra":" to create an additional Remnant ","line":"10% chance to create an additional Remnant","mods":{"$t":"empty"},"origin":"tree"}
 {"extra":" to create an additional Remnant Remnants can be collected from 50% further away ","line":"10% chance to create an additional Remnant Remnants can be collected from 50% further away","mods":{"$t":"empty"},"origin":"tree"}
+{"line":"10% chance to deal Triple Damage","mods":[{"flags":0,"keywordFlags":0,"name":"TripleDamageChance","type":"BASE","value":10}],"origin":"fixture"}
 {"extra":" when a Charm is used to use another Charm without consuming  ","line":"10% chance when a Charm is used to use another Charm without consuming Charges","mods":[{"flags":0,"keywordFlags":0,"name":"FlaskCharges","type":"BASE","value":10}],"origin":"tree"}
 {"extra":" when collecting an Elemental Infusion to gain an ","line":"10% chance when collecting an Elemental Infusion to gain an","mods":{"$t":"empty"},"origin":"tree"}
 {"extra":" when collecting an Elemental Infusion to gain an additional Elemental Infusion of the same type ","line":"10% chance when collecting an Elemental Infusion to gain an additional Elemental Infusion of the same type","mods":{"$t":"empty"},"origin":"tree"}
@@ -904,6 +906,7 @@
 {"line":"20% chance for Damage with Hits to be Lucky","mods":[{"flags":0,"keywordFlags":0,"name":"LuckyHitsChance","type":"BASE","value":20}],"origin":"tree"}
 {"line":"20% chance for Flasks you use to not consume Charges","mods":[{"flags":0,"keywordFlags":0,"name":"FlaskChanceNotConsumeCharges","type":"BASE","value":20}],"origin":"tree"}
 {"line":"20% chance for Lightning Skills to Chain an additional time","mods":[{"flags":0,"keywordFlags":128,"name":"ChainChance","type":"BASE","value":20}],"origin":"tree"}
+{"line":"20% chance to deal Double Damage","mods":[{"flags":0,"keywordFlags":0,"name":"DoubleDamageChance","type":"BASE","value":20}],"origin":"fixture"}
 {"extra":"a Power Charge when your Shades die ","line":"20% chance to gain a Power Charge when your Shades die","origin":"tree"}
 {"extra":" when you gain a Frenzy Charge to gain an additional Frenzy Charge ","line":"20% chance when you gain a Frenzy Charge to gain an additional Frenzy Charge","mods":{"$t":"empty"},"origin":"tree"}
 {"extra":" when you gain a Power Charge to gain an additional Power Charge ","line":"20% chance when you gain a Power Charge to gain an additional Power Charge","mods":{"$t":"empty"},"origin":"tree"}
@@ -1640,6 +1643,7 @@
 {"line":"40% increased effect of Arcane Surge on you","mods":[{"flags":0,"keywordFlags":0,"name":"ArcaneSurgeEffect","type":"INC","value":40}],"origin":"tree"}
 {"line":"40% increased maximum Energy Shield","mods":[{"#1":{"type":"Global"},"flags":0,"keywordFlags":0,"name":"EnergyShield","type":"INC","value":40}],"origin":"tree"}
 {"line":"40% less Movement Speed Penalty from using Skills while moving","mods":[{"flags":0,"keywordFlags":0,"name":"MovementSpeedPenalty","type":"MORE","value":-40}],"origin":"tree"}
+{"line":"40% more Attack Damage if Accuracy Rating is higher than Maximum Life","mods":[{"#1":{"type":"Condition","var":"MainHandAccRatingHigherThanMaxLife"},"#2":{"type":"Condition","var":"MainHandAttack"},"flags":1,"keywordFlags":0,"name":"Damage","source":"Damage","type":"MORE","value":40},{"#1":{"type":"Condition","var":"OffHandAccRatingHigherThanMaxLife"},"#2":{"type":"Condition","var":"OffHandAttack"},"flags":1,"keywordFlags":0,"name":"Damage","source":"Damage","type":"MORE","value":40}],"origin":"fixture"}
 {"line":"40% more Energy Shield Recharge Rate while on Low Energy Shield","mods":[{"#1":{"type":"Condition","var":"LowEnergyShield"},"flags":0,"keywordFlags":0,"name":"EnergyShieldRecharge","type":"MORE","value":40}],"origin":"tree"}
 {"line":"40% more Immobilisation buildup","mods":[{"flags":0,"keywordFlags":0,"name":"EnemyImmobilisationBuildup","type":"MORE","value":40}],"origin":"tree"}
 {"extra":"  Flask Recovery applied Instantly  ","line":"40% of Life Flask Recovery applied Instantly when on Low Life","mods":[{"#1":{"type":"Condition","var":"LowLife"},"flags":0,"keywordFlags":0,"name":"Life","type":"BASE","value":40}],"origin":"tree"}
@@ -2202,7 +2206,7 @@
 {"extra":"Banners gain 5 Glory per second Skills can store up to  their maximum Glory ","line":"Banners gain 5 Glory per second Skills can store up to double their maximum Glory","mods":{"$t":"empty"},"origin":"tree"}
 {"line":"Barkskin grants +100 to Armour","mods":[{"#1":{"includeTransfigured":true,"skillName":"Barkskin","type":"SkillName"},"flags":0,"keywordFlags":0,"name":"ExtraSkillMod","type":"LIST","value":{"mod":{"#1":{"effectType":"Buff","type":"GlobalEffect"},"flags":0,"keywordFlags":0,"name":"Armour","type":"BASE","value":100}}}],"origin":"forms"}
 {"line":"Base Bleeding Duration is 1 second","mods":[{"flags":0,"keywordFlags":0,"name":"BleedDurationBase","type":"OVERRIDE","value":"1"}],"origin":"tree"}
-{"line":"Base Critical Hit Chance for Attacks with Weapons is 8%","mods":[{"flags":0,"keywordFlags":0,"name":"WeaponBaseCritChance","type":"OVERRIDE","value":8}],"origin":"bindings"}
+{"line":"Base Critical Hit Chance for Attacks with Weapons is 8%","mods":[{"flags":0,"keywordFlags":0,"name":"WeaponBaseCritChance","type":"OVERRIDE","value":8}],"origin":"fixture"}
 {"line":"Base Critical Hit Chance for Spells is 15%","mods":[{"#1":{"skillType":2,"type":"SkillType"},"flags":0,"keywordFlags":0,"name":"CritChanceBase","type":"OVERRIDE","value":15}],"origin":"tree"}
 {"line":"Base Maximum Nightguard is 100","mods":[{"flags":0,"keywordFlags":0,"name":"PlayerHasNightguard","type":"FLAG","value":true},{"flags":0,"keywordFlags":0,"name":"Nightguard","type":"BASE","value":100}],"origin":"tree"}
 {"line":"Bear Skills Convert 80% of Physical Damage to Fire Damage","mods":[{"#1":{"skillType":123,"type":"SkillType"},"flags":0,"keywordFlags":0,"name":"PhysicalDamageConvertToFire","type":"BASE","value":"80"}],"origin":"bindings"}
@@ -2372,6 +2376,7 @@
 {"extra":"Create Lightning Infusion Remnants instead of Fire Create Cold Infusion Remnants instead of Lightning Create Fire Infusion Remnants instead of Cold ","line":"Create Lightning Infusion Remnants instead of Fire Create Cold Infusion Remnants instead of Lightning Create Fire Infusion Remnants instead of Cold","origin":"tree"}
 {"extra":"Critical Hits Break 25% increased Armour ","line":"Critical Hits Break 25% increased Armour","origin":"tree"}
 {"extra":"Critical Hits Break 25% increased Armour 40% increased Critical Damage Bonus against Enemies with Fully Broken Armour ","line":"Critical Hits Break 25% increased Armour 40% increased Critical Damage Bonus against Enemies with Fully Broken Armour","origin":"tree"}
+{"line":"Critical Hits have Culling Strike","mods":[{"flags":0,"keywordFlags":0,"name":"CritCanCull","type":"FLAG","value":true}],"origin":"fixture"}
 {"line":"Critical Hits ignore non-negative Enemy Monster Elemental Resistances","mods":[{"#1":{"type":"Condition","var":"CriticalStrike"},"flags":0,"keywordFlags":0,"name":"IgnoreNonNegativeEleRes","type":"FLAG","value":true}],"origin":"tree"}
 {"line":"Culling Strike","mods":[{"#1":{"effectType":"Global","type":"GlobalEffect","unscalable":true},"flags":0,"keywordFlags":0,"name":"CanCull","type":"FLAG","value":1}],"origin":"tree"}
 {"extra":"Culling Strike against Beasts while your Companion is in your Presence ","line":"Culling Strike against Beasts while your Companion is in your Presence","origin":"tree"}
@@ -3714,6 +3719,7 @@
 {"line":"Your Chills can Slow targets by up to a maximum of 35%","mods":[{"flags":0,"keywordFlags":0,"name":"ChillMax","type":"OVERRIDE","value":35}],"origin":"tree"}
 {"extra":"Your Companions use your Life Flasks when reaching Low Life ","line":"Your Companions use your Life Flasks when reaching Low Life","origin":"tree"}
 {"line":"Your Critical Damage Bonus is 250%","mods":[{"flags":0,"keywordFlags":0,"name":"CritMultiplier","type":"OVERRIDE","value":250}],"origin":"bindings"}
+{"line":"Your Critical Hits have a 50% chance to deal Double Damage","mods":[{"flags":0,"keywordFlags":0,"name":"DoubleDamageChanceOnCrit","type":"BASE","value":50}],"origin":"fixture"}
 {"line":"Your Curses have 20% increased Effect if 50% of Curse Duration expired","mods":[{"#1":{"actor":"enemy","threshold":50,"type":"MultiplierThreshold","var":"CurseExpired"},"#2":{"skillType":69,"type":"SkillType"},"flags":0,"keywordFlags":0,"name":"CurseEffect","type":"INC","value":20}],"origin":"tree"}
 {"extra":"Your Heavy Stun buildup empties 50% faster ","line":"Your Heavy Stun buildup empties 50% faster","origin":"tree"}
 {"extra":"Your Heavy Stun buildup empties 50% faster if you've successfully Parried Recently ","line":"Your Heavy Stun buildup empties 50% faster if you've successfully Parried Recently","origin":"tree"}
