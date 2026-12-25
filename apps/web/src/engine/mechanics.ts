@@ -21,6 +21,7 @@ export const MECHANIC_MESSAGES: ReadonlyMap<string, string> = new Map(
     "perform.shrines": "Shrine effects aren't calculated yet.",
     "skill.embedded_function":
       "Some skill effects that PoB computes with its own code aren't calculated yet.",
+    "skills.empower": "Effects added to empowered skills aren't calculated yet.",
     "skills.energy_blade": "Energy Blade isn't calculated yet.",
     "skills.explode": "Skills that make enemies explode aren't calculated yet.",
     "skills.facebreaker_damage":
@@ -36,9 +37,15 @@ export const MECHANIC_MESSAGES: ReadonlyMap<string, string> = new Map(
       "Some skills granted by passives aren't in the game data yet, so they're ignored.",
     "skills.instance_stats": "Some skill gem stats can't be worked out yet, so they're ignored.",
     "skills.item_granted": "Skills granted by items aren't calculated yet.",
+    "skills.minion_buff_name":
+      "Buffs named after the minion a skill creates aren't calculated yet.",
+    "skills.stat_map":
+      "Some skill gem stats can't be turned into modifiers yet, so they're ignored.",
     "skills.support_contexts":
       "Supports that only apply to some of a gem's skills aren't fully calculated yet.",
     "skills.support_effects": "Support gems that support each other aren't calculated yet.",
+    "skills.supported_gem_property":
+      "Supports that change the level or quality of the gems they support aren't calculated yet.",
     "skills.thorns": "Skills that deal thorns damage aren't calculated yet.",
     "skills.totem_base": "Totem skills aren't calculated yet.",
     "skills.weapon_flag": "Some weapon types aren't recognised for attacks yet.",
