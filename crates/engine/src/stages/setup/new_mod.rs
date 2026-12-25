@@ -55,7 +55,7 @@ impl NewMod {
     }
 
     /// Appends tags, in order.
-    pub(super) fn tags(mut self, tags: impl IntoIterator<Item = TagKind>) -> Self {
+    pub(in crate::stages) fn tags(mut self, tags: impl IntoIterator<Item = TagKind>) -> Self {
         let mut all = Vec::from(std::mem::take(&mut self.0.tags));
         all.extend(tags.into_iter().map(|kind| Tag {
             kind,
@@ -66,7 +66,7 @@ impl NewMod {
         self
     }
 
-    pub(super) fn tag(self, tag: TagKind) -> Self {
+    pub(in crate::stages) fn tag(self, tag: TagKind) -> Self {
         self.tags([tag])
     }
 
@@ -117,7 +117,7 @@ fn var(name: &str) -> VarId {
 }
 
 /// `{ type = "Condition", var = name }`.
-pub(super) fn condition(name: &str) -> TagKind {
+pub(in crate::stages) fn condition(name: &str) -> TagKind {
     TagKind::Condition(ConditionTag {
         actor: None,
         vars: OneOrList::One(var(name)),
