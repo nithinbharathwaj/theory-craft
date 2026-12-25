@@ -3,50 +3,15 @@ version = 2
 
 [item_text]
 keep = [
-    "Allow Duplicate Variants",
-    "Armour",
-    "Base Type Id",
-    "Base Variant",
-    "Catalyst",
-    "CatalystQuality",
-    "Charm Slots",
-    "Cluster Jewel Node Count",
-    "Cluster Jewel Skill",
-    "Crafted",
-    "Energy Shield",
-    "Evasion",
-    "Has Alt Variant",
-    "Has Alt Variant Five",
-    "Has Alt Variant Four",
-    "Has Alt Variant Three",
-    "Has Alt Variant Two",
-    "Implicits",
-    "Item Level",
-    "League",
-    "LevelReq",
-    "Limited to",
-    "Prefix",
-    "Quality",
-    "Radius",
-    "Rarity",
-    "Rune",
-    "Runic Ward",
-    "Selected Alt Variant",
-    "Selected Alt Variant Five",
-    "Selected Alt Variant Four",
-    "Selected Alt Variant Three",
-    "Selected Alt Variant Two",
-    "Selected Base Variant",
-    "Selected Variant",
-    "Selected Variant Group",
-    "Selected Version",
-    "Sockets",
-    "Spirit",
-    "Suffix",
-    "Talisman Tier",
-    "Unreleased",
-    "Variant",
-    "Version",
+    "Allow Duplicate Variants", "Armour", "Base Type Id", "Base Variant", "Catalyst",
+    "CatalystQuality", "Charm Slots", "Cluster Jewel Node Count", "Cluster Jewel Skill", "Crafted",
+    "Energy Shield", "Evasion", "Has Alt Variant", "Has Alt Variant Five", "Has Alt Variant Four",
+    "Has Alt Variant Three", "Has Alt Variant Two", "Implicits", "Item Level", "League", "LevelReq",
+    "Limited to", "Prefix", "Quality", "Radius", "Rarity", "Rune", "Runic Ward",
+    "Selected Alt Variant", "Selected Alt Variant Five", "Selected Alt Variant Four",
+    "Selected Alt Variant Three", "Selected Alt Variant Two", "Selected Base Variant",
+    "Selected Variant", "Selected Variant Group", "Selected Version", "Sockets", "Spirit", "Suffix",
+    "Talisman Tier", "Unreleased", "Variant", "Version",
 ]
 strip = ["Unique ID"]
 
@@ -54,13 +19,8 @@ strip = ["Unique ID"]
 
 [element."PathOfBuilding2/Build"]
 keep = [
-    "ascendClassName",
-    "characterLevelAutoMode",
-    "className",
-    "level",
-    "mainSocketGroup",
-    "targetVersion",
-    "viewMode",
+    "ascendClassName", "characterLevelAutoMode", "className", "level", "mainSocketGroup",
+    "targetVersion", "viewMode",
 ]
 
 [element."PathOfBuilding2/Build/Spectre"]
@@ -83,15 +43,8 @@ keep = ["buffList", "combatList", "curseList"]
 
 [element."PathOfBuilding2/Build/TimelessData"]
 keep = [
-    "conquerorTypeId",
-    "devotionVariant1",
-    "devotionVariant2",
-    "fallbackWeightModeIdx",
-    "jewelSocketId",
-    "jewelTypeId",
-    "searchList",
-    "searchListFallback",
-    "socketFilter",
+    "conquerorTypeId", "devotionVariant1", "devotionVariant2", "fallbackWeightModeIdx",
+    "jewelSocketId", "jewelTypeId", "searchList", "searchListFallback", "socketFilter",
     "socketFilterDistance",
 ]
 
@@ -160,13 +113,8 @@ drop = true
 
 [element."PathOfBuilding2/Skills"]
 keep = [
-    "activeSkillSet",
-    "defaultGemLevel",
-    "defaultGemQuality",
-    "showLegacyGems",
-    "showSupportGemTypes",
-    "sortGemsByDPS",
-    "sortGemsByDPSField",
+    "activeSkillSet", "defaultGemLevel", "defaultGemQuality", "showLegacyGems",
+    "showSupportGemTypes", "sortGemsByDPS", "sortGemsByDPSField",
 ]
 
 [element."PathOfBuilding2/Skills/SkillSet"]
@@ -175,51 +123,19 @@ strip = ["title"]
 
 [element."PathOfBuilding2/Skills/SkillSet/Skill"]
 keep = [
-    "enabled",
-    "groupCount",
-    "includeInFullDPS",
-    "mainActiveSkill",
-    "mainActiveSkillCalcs",
-    "removed",
-    "removedSkillId",
-    "removedSlot",
-    "removedSource",
-    "set1",
-    "set2",
-    "set3",
-    "slot",
+    "enabled", "groupCount", "includeInFullDPS", "mainActiveSkill", "mainActiveSkillCalcs",
+    "removed", "removedSkillId", "removedSlot", "removedSource", "set1", "set2", "set3", "slot",
     "source",
 ]
 strip = ["label"]
 
 [element."PathOfBuilding2/Skills/SkillSet/Skill/Gem"]
 keep = [
-    "corruptLevel",
-    "corrupted",
-    "count",
-    "enableGlobal1",
-    "enableGlobal2",
-    "enabled",
-    "gemId",
-    "level",
-    "nameSpec",
-    "quality",
-    "skillId",
-    "skillMineCount",
-    "skillMineCountCalcs",
-    "skillMinion",
-    "skillMinionCalcs",
-    "skillMinionItemSet",
-    "skillMinionItemSetCalcs",
-    "skillMinionSkill",
-    "skillMinionSkillCalcs",
-    "skillPart",
-    "skillPartCalcs",
-    "skillStageCount",
-    "skillStageCountCalcs",
-    "statSetIndex",
-    "statSetIndexCalcs",
-    "variantId",
+    "corruptLevel", "corrupted", "count", "enableGlobal1", "enableGlobal2", "enabled", "gemId",
+    "level", "nameSpec", "quality", "skillId", "skillMineCount", "skillMineCountCalcs",
+    "skillMinion", "skillMinionCalcs", "skillMinionItemSet", "skillMinionItemSetCalcs",
+    "skillMinionSkill", "skillMinionSkillCalcs", "skillPart", "skillPartCalcs", "skillStageCount",
+    "skillStageCountCalcs", "statSetIndex", "statSetIndexCalcs", "variantId",
 ]
 strip = ["note"]
 
@@ -246,14 +162,8 @@ keep = ["activeSpec"]
 
 [element."PathOfBuilding2/Tree/Spec"]
 keep = [
-    "ascendClassId",
-    "ascendancyInternalId",
-    "classId",
-    "classInternalId",
-    "masteryEffects",
-    "nodes",
-    "secondaryAscendClassId",
-    "treeVersion",
+    "ascendClassId", "ascendancyInternalId", "classId", "classInternalId", "masteryEffects",
+    "nodes", "secondaryAscendClassId", "treeVersion",
 ]
 strip = ["title"]
 
