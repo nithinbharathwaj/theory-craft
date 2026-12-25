@@ -549,6 +549,18 @@ mod tests {
     }
 
     #[test]
+    fn alloc_next_only_to_a_node_whose_unlock_constraint_is_unmet_is_refused() {
+        // 6 is allocated but 4, which unlocks it, is not: no path starts from 6.
+        for target in [4, 7] {
+            refused(
+                build("1,6", "", ""),
+                &Op::Alloc(NodeId(target)),
+                OpFault::NotAdjacent,
+            );
+        }
+    }
+
+    #[test]
     fn alloc_drops_a_stale_weapon_set_of_the_node() {
         let mut b = build("1,2", r#"<WeaponSet2 nodes="4"/>"#, "");
         apply(&mut b, &Op::Alloc(NodeId(4))).unwrap();
