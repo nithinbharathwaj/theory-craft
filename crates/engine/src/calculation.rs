@@ -8,7 +8,7 @@ use tc_core::{ModSource, RequestBudget};
 use tc_data::GameData;
 
 use crate::perform::{
-    Attributes, BaseDefences, DEFAULT_MAIN_SKILL, PerformStages, Pools, Resistances,
+    Attributes, BaseDefences, DEFAULT_MAIN_SKILL, PerformStages, Pools, Resistances, SpeedMods,
 };
 use crate::setup::{SetupStages, new_state, resolve};
 use crate::{
@@ -59,11 +59,13 @@ pub fn calculate(
 ) -> Result<Calculation, CalcError> {
     let (attributes, pools) = (Attributes::new(data), Pools::new(data));
     let (resistances, base_defences) = (Resistances::new(data), BaseDefences::new());
+    let speed = SpeedMods::new(data);
     let perform = PerformStages {
         attributes: &attributes,
         pools: &pools,
         resistances: &resistances,
         base_defences: &base_defences,
+        speed: &speed,
     };
     calculate_with(build, data, source, perform, budget)
 }

@@ -1,0 +1,141 @@
+//! The action and movement speed stage on hand-built ModDbs, and against every L4 golden.
+
+// Tests may unwrap and panic (docs/standards/rust.md); clippy does not see helpers as tests.
+#![allow(clippy::unwrap_used, clippy::panic)]
+
+mod common;
+
+use std::fs;
+
+use tc_build::{Build, Limits};
+use tc_core::RequestBudget;
+use tc_core::canon::{CanonKey, CanonValue};
+use tc_core::model::Modifier;
+use tc_engine::perform::{Attributes, BaseDefences, PerformStages, Pools, Resistances, SpeedMods};
+use tc_engine::{OutStat, State, calculate_with};
+
+use common::DATA;
+use common::stage::{modifier, number, stats, unsupported};
+use common::traced::golden;
+
+const SPEEDS: [OutStat; 3] = [
+    OutStat::ActionSpeedMod,
+    OutStat::MovementSpeedMod,
+    OutStat::EffectiveMovementSpeedMod,
+];
+
+fn run(mods: Vec<Modifier>) -> State {
+    common::stage::run(&[&SpeedMods::new(&DATA)], mods)
+}
+
+fn flag(name: &str) -> Modifier {
+    modifier(name, "FLAG", "true", "")
+}
+
+#[test]
+fn speed_mods_without_mods_are_one() {
+    let state = run(vec![]);
+    assert_eq!(stats(&state, SPEEDS), [Some(1.0); 3]);
+    assert_eq!(unsupported(&state), Vec::<&str>::new());
+}
+
+#[test]
+fn action_speed_caps_temporal_chains_and_scales_movement_into_the_effective_speed() {
+    let state = run(vec![
+        number("ActionSpeed", "INC", -10.0),
+        number("TemporalChainsActionSpeed", "INC", -100.0),
+        number("MovementSpeed", "BASE", 0.1),
+        number("MovementSpeed", "INC", 10.0),
+        number("MovementSpeed", "MORE", 10.0),
+    ]);
+    assert_eq!(
+        stats(&state, SPEEDS),
+        [Some(1.0 + -85.0 / 100.0), Some(1.331), Some(0.2)],
+        "1 + (max(-75, -100) - 10) / 100; 1.1 × 1.1 × 1.1 to 3 places; 1.331 × 0.15 to 3 places"
+    );
+}
+
+#[test]
+fn action_speed_unaffected_by_slows_counts_only_positive_increases() {
+    let state = run(vec![
+        flag("UnaffectedBySlows"),
+        number("ActionSpeed", "INC", -30.0),
+        number("ActionSpeed", "INC", 5.0),
+        number("TemporalChainsActionSpeed", "INC", -50.0),
+    ]);
+    assert_eq!(stats(&state, SPEEDS)[0], Some(1.05));
+}
+
+#[test]
+fn action_speed_is_floored_by_the_minimum_and_capped_by_the_maximum_reduction() {
+    let floored = run(vec![
+        number("ActionSpeed", "INC", -50.0),
+        number("MinimumActionSpeed", "MAX", 70.0),
+    ]);
+    assert_eq!(stats(&floored, SPEEDS)[0], Some(0.7));
+    let capped = run(vec![
+        number("ActionSpeed", "INC", 20.0),
+        number("MaximumActionSpeedReduction", "MAX", 10.0),
+    ]);
+    assert_eq!(stats(&capped, SPEEDS)[0], Some(0.9));
+}
+
+#[test]
+fn movement_speed_override_wins_and_cannot_be_below_base_floors_at_one() {
+    let overridden = run(vec![
+        number("MovementSpeed", "OVERRIDE", 2.0),
+        number("MovementSpeed", "INC", 50.0),
+    ]);
+    assert_eq!(stats(&overridden, SPEEDS)[1], Some(2.0));
+    let floored = run(vec![
+        flag("MovementSpeedCannotBeBelowBase"),
+        number("MovementSpeed", "INC", -50.0),
+    ]);
+    assert_eq!(stats(&floored, SPEEDS)[1], Some(1.0));
+}
+
+#[test]
+fn movement_speed_equal_to_linked_players_reports_party() {
+    let state = run(vec![flag("MovementSpeedEqualHighestLinkedPlayers")]);
+    assert_eq!(unsupported(&state), ["party"]);
+    assert_eq!(stats(&state, SPEEDS)[1], Some(1.0));
+}
+
+#[test]
+fn speed_mods_match_every_l4_golden_after_the_perform_stages() {
+    let (attributes, pools) = (Attributes::new(&DATA), Pools::new(&DATA));
+    let (resistances, base_defences) = (Resistances::new(&DATA), BaseDefences::new());
+    let speed = SpeedMods::new(&DATA);
+    let mut checked = 0;
+    for entry in fs::read_dir(golden()).unwrap() {
+        let dir = entry.unwrap().path();
+        let xml = fs::read(dir.join("build.xml")).unwrap();
+        let golden = fs::read(dir.join("golden.json")).unwrap();
+        let golden: serde_json::Value = serde_json::from_slice(&golden).unwrap();
+        let budget = &mut RequestBudget::default();
+        let build = Build::from_xml(&xml, &Limits::default(), budget).unwrap();
+        let perform = PerformStages {
+            attributes: &attributes,
+            pools: &pools,
+            resistances: &resistances,
+            base_defences: &base_defences,
+            speed: &speed,
+        };
+        let calculation = calculate_with(&build, &DATA, DATA.oracle(), perform, budget).unwrap();
+        for stat in SPEEDS {
+            let name = stat.pob_name();
+            let want = &golden["actors"]["player"]["output"][format!("/{name}")];
+            let got = match calculation.output() {
+                CanonValue::Object(output) => output.get(&CanonKey::Str(name.into())),
+                _ => None,
+            };
+            let got = match got {
+                Some(CanonValue::Number(got)) => *got,
+                other => panic!("{}: {name} is {other:?}", dir.display()),
+            };
+            assert_eq!(Some(got), want.as_f64(), "{}: {name}", dir.display());
+        }
+        checked += 1;
+    }
+    assert!(checked > 100, "{checked} fixtures");
+}

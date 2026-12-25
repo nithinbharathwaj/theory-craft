@@ -1,4 +1,4 @@
-//! The `perform` part of the M1 schedule: the attribute, pool, resistance and base-defence
+//! The `perform` part of the schedule: the attribute, pool, resistance, base-defence and speed
 //! stages for the player, then the `AfterDefence` checkpoint (docs/design/notes/0002-engine-core.md
 //! §9).
 
@@ -12,6 +12,7 @@ mod charms;
 mod db;
 mod pools;
 mod resistances;
+mod speed;
 pub(in crate::stages) mod unmodelled;
 
 use std::fmt;
@@ -24,6 +25,7 @@ pub use self::attributes::Attributes;
 pub use self::base_defences::BaseDefences;
 pub use self::pools::Pools;
 pub use self::resistances::Resistances;
+pub use self::speed::SpeedMods;
 
 /// The checkpoint after the defence stages, per actor: PoB's `calcs.defence` exit.
 pub const AFTER_DEFENCE: CheckpointId = CheckpointId::new("AfterDefence");
@@ -46,6 +48,8 @@ pub struct PerformStages<'s> {
     pub resistances: &'s dyn Stage,
     /// Armour, evasion, energy shield and ward (`defence.base_defences`).
     pub base_defences: &'s dyn Stage,
+    /// Action and movement speed (`defence.speed`).
+    pub speed: &'s dyn Stage,
 }
 
 impl<'s> PerformStages<'s> {
@@ -69,12 +73,13 @@ impl<'s> PerformStages<'s> {
         schedule.checkpoint(AFTER_DEFENCE, scope, budget)
     }
 
-    fn in_order(&self) -> [&'s dyn Stage; 4] {
+    fn in_order(&self) -> [&'s dyn Stage; 5] {
         [
             self.attributes,
             self.pools,
             self.resistances,
             self.base_defences,
+            self.speed,
         ]
     }
 }

@@ -197,6 +197,13 @@ numbers = [
   "EnemyLifeRegen", "EnemyManaRegen", "EnemyEnergyShieldRegen",
 ]
 
+# Behaviour reference: CalcPerform.lua calcs.actionSpeedMod (lines 1231-1253); CalcDefence.lua
+# calcs.defence § Action Speed (line 801), § move speed (lines 1892-1897) @ 868135ae
+[[family]]
+name = "SpeedMods"
+scope = "actor"
+numbers = ["ActionSpeedMod", "MovementSpeedMod", "EffectiveMovementSpeedMod"]
+
 # Behaviour reference: CalcOffence.lua calcs.offence § skill data (lines 670-2343) @ 868135ae
 [[family]]
 name = "OffenceSkill"
