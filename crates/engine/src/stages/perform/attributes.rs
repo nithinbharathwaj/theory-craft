@@ -96,7 +96,8 @@ impl Stage for Attributes<'_> {
         let db = Db::of(ctx, invocation)?;
         charms::empty_charms(ctx, db)?;
         unmodelled::report_reads(ctx, db, &READS)?;
-        let undecided = conditions::before_attributes(ctx, db)?;
+        let main = invocation.skill.as_ref();
+        let undecided = conditions::before_attributes(ctx, db, self.tables, main)?;
         let mut attributes = Values::default();
         for _ in 0..ATTRIBUTE_EVALUATIONS {
             attributes = evaluate(ctx, db)?;

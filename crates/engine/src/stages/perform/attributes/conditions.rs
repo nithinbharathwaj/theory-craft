@@ -2,29 +2,30 @@
 //! actor's loadout, its main skill and its ModDb (design note 0004 §3).
 
 // Behaviour reference: CalcPerform.lua doActorAttribsConditions (lines 273-486),
-// hasExposureSource (lines 188-199) @ 0ed218c5
+// hasExposureSource (lines 188-199) @ 0ed218c5; doActorAttribsConditions § shapeshift forms
+// (lines 597-615) @ 868135ae
 
 use std::slice;
 
 use tc_core::budget::Counter;
-use tc_core::model::{ActorLink, ModKind, ModValue, Modifier, OneOrList, TagKind, VarId, VarSet};
+use tc_core::model::{
+    ActorLink, ModKind, ModValue, Modifier, OneOrList, SkillTypeId, TagKind, VarId, VarSet,
+};
 
 use super::{Db, NewMod};
-use crate::{CalcError, DiagnosticKind, StageCtx};
+use crate::stages::setup::new_mod::multiplier;
+use crate::stages::setup::tables::Tables;
+use crate::{CalcError, DiagnosticKind, SkillRef, StageCtx};
 
 /// The conditions PoB sets from the main skill's flags and types (`AttackedRecently` when it is
-/// an attack, and so on). Skill setup is not modelled yet, so none is set.
-const MAIN_SKILL_CONDITIONS: [&str; 18] = [
+/// an attack, and so on), besides the forms'. None is set yet.
+const MAIN_SKILL_CONDITIONS: [&str; 14] = [
     "AttackedRecently",
     "CastSpellRecently",
     "UsedMovementSkillRecently",
     "UsedMinionSkillRecently",
     "UsedVaalSkillRecently",
     "Channelling",
-    "Shapeshifted",
-    "BearForm",
-    "WolfForm",
-    "WyvernForm",
     "HitRecently",
     "HitSpellRecently",
     "HaveTotem",
@@ -33,6 +34,44 @@ const MAIN_SKILL_CONDITIONS: [&str; 18] = [
     "TotemsSpellHitRecently",
     "DetonatedMinesRecently",
     "TriggeredTrapsRecently",
+];
+
+/// The conditions a shapeshift form of the main skill sets.
+const FORM_CONDITIONS: [&str; 4] = ["Shapeshifted", "BearForm", "WolfForm", "WyvernForm"];
+
+/// A shapeshift form: the main skill's type, the condition it sets besides `Shapeshifted`, and
+/// the mods it adds, each a name, kind and value.
+struct Form {
+    skill_type: &'static str,
+    condition: &'static str,
+    mods: &'static [(&'static str, ModKind, f64)],
+}
+
+/// The forms, in PoB's order. Bear Form's `Armour` mod, scaled by level, is added on its own.
+const FORMS: [Form; 3] = [
+    Form {
+        skill_type: "Bear",
+        condition: "BearForm",
+        mods: &[
+            ("ArmourAppliesToFireDamageTaken", ModKind::Base, 30.0),
+            ("ArmourAppliesToColdDamageTaken", ModKind::Base, 30.0),
+            ("ArmourAppliesToLightningDamageTaken", ModKind::Base, 30.0),
+        ],
+    },
+    Form {
+        skill_type: "Wolf",
+        condition: "WolfForm",
+        mods: &[("MovementSpeed", ModKind::Inc, 30.0)],
+    },
+    Form {
+        skill_type: "Wyvern",
+        condition: "WyvernForm",
+        mods: &[
+            ("EnergyShieldRechargeFaster", ModKind::Inc, 50.0),
+            ("StunThreshold", ModKind::Inc, 50.0),
+            ("AilmentThreshold", ModKind::Inc, 50.0),
+        ],
+    },
 ];
 
 /// The flags that apply a shrine or `Gigantic`, whose mods are not modelled yet.
@@ -82,7 +121,12 @@ pub(super) struct Undecided(Vec<VarId>);
 /// Sets the conditions that come before the attributes, and returns those that depend on the
 /// main skill: the loadout's, then, in combat, the main skill's and the ailments', then, in
 /// effective mode, the exposures'. A shrine flag is reported unsupported.
-pub(super) fn before_attributes(ctx: &mut StageCtx<'_>, db: Db) -> Result<Undecided, CalcError> {
+pub(super) fn before_attributes(
+    ctx: &mut StageCtx<'_>,
+    db: Db,
+    tables: Tables<'_>,
+    main: Option<&SkillRef>,
+) -> Result<Undecided, CalcError> {
     let mut undecided = Undecided::default();
     for var in ["OffHandIsEmpty", "Unarmed", "Unencumbered"] {
         ctx.set_condition(db.actor, VarId::from_pob(var), true)?;
@@ -91,6 +135,7 @@ pub(super) fn before_attributes(ctx: &mut StageCtx<'_>, db: Db) -> Result<Undeci
         undecided
             .0
             .extend(MAIN_SKILL_CONDITIONS.map(VarId::from_pob));
+        forms(ctx, db, tables, main, &mut undecided)?;
         for (condition, chance, flag) in AILMENTS {
             ailment(ctx, db, &mut undecided, condition, chance, flag)?;
         }
@@ -108,6 +153,52 @@ pub(super) fn before_attributes(ctx: &mut StageCtx<'_>, db: Db) -> Result<Undeci
         }
     }
     Ok(undecided)
+}
+
+/// The main skill's shapeshift forms: each sets `Shapeshifted` and its condition and adds its
+/// mods. Without the main skill's calc the form conditions are undecided.
+fn forms(
+    ctx: &mut StageCtx<'_>,
+    db: Db,
+    tables: Tables<'_>,
+    main: Option<&SkillRef>,
+    undecided: &mut Undecided,
+) -> Result<(), CalcError> {
+    let calc = match main.map(|main| ctx.skill_calc(main)) {
+        Some(Ok(calc)) => calc,
+        None | Some(Err(CalcError::NoSkillCalc)) => {
+            undecided.0.extend(FORM_CONDITIONS.map(VarId::from_pob));
+            return Ok(());
+        }
+        Some(Err(err)) => return Err(err),
+    };
+    let mut held = [false; FORMS.len()];
+    for (form, held) in FORMS.iter().zip(&mut held) {
+        let value = tables.constant("SkillType", form.skill_type)?;
+        let id = SkillTypeId::from_pob(value).ok_or(CalcError::MissingData {
+            table: "SkillType",
+            key: form.skill_type,
+        })?;
+        *held = calc.cfg().skill.types.contains(&id);
+    }
+    for (form, held) in FORMS.iter().zip(held) {
+        if !held {
+            continue;
+        }
+        ctx.set_condition(db.actor, VarId::from_pob("Shapeshifted"), true)?;
+        ctx.set_condition(db.actor, VarId::from_pob(form.condition), true)?;
+        let source = format!("{} Form", form.skill_type);
+        for &(name, kind, value) in form.mods {
+            let modifier = NewMod::new(name, kind, value).source(&source);
+            ctx.add_mod(db.actor, modifier.build())?;
+        }
+        if form.skill_type == "Bear" {
+            let level = multiplier("Level").base(10.0);
+            let armour = NewMod::new("Armour", ModKind::Base, 10.0).source(&source);
+            ctx.add_mod(db.actor, armour.tag(level.into()).build())?;
+        }
+    }
+    Ok(())
 }
 
 /// One ailment condition: `chance > 0 or (CritAlwaysAltAilments and not NeverCrit) or flag`,

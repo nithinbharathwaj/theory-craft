@@ -137,11 +137,18 @@ fn run_of_a_dual_wield_attack_pushes_each_loop_main_hand_then_off_hand() {
 
 /// A Witch whose one group, the main one, holds Boneshatter, an attack no empty hand can use.
 fn disabled_boneshatter() -> Build {
-    let skills = r#"<Skills><SkillSet id="1"><Skill><Gem skillId="BoneshatterPlayer" level="1" quality="0"/></Skill></SkillSet></Skills>"#;
+    witch_with("BoneshatterPlayer")
+}
+
+/// A level-1 Witch whose one group, the main one, holds `skill`.
+fn witch_with(skill: &str) -> Build {
+    let skills = format!(
+        r#"<Skills><SkillSet id="1"><Skill><Gem skillId="{skill}" level="1" quality="0"/></Skill></SkillSet></Skills>"#
+    );
     let spec = format!(r#"{WITCH} nodes="""#);
     let mut build = Xml {
         spec: &spec,
-        rest: skills,
+        rest: &skills,
         ..Xml::default()
     }
     .build();
@@ -309,5 +316,38 @@ fn calculate_drops_offence_and_reports_its_error_but_keeps_setup_and_perform_out
     assert!(
         !checkpoints.contains(&"AfterOffence".to_owned()),
         "{checkpoints:?}"
+    );
+}
+
+#[test]
+fn calculate_adds_the_wolf_and_bear_form_mods_of_the_main_skill() {
+    let output = |skill: &str| {
+        let budget = &mut RequestBudget::default();
+        let calculation = calculate(&witch_with(skill), &DATA, DATA.oracle(), budget).unwrap();
+        let CanonValue::Object(output) = calculation.output() else {
+            panic!("{:?}", calculation.output());
+        };
+        let number = |name: &str| match output.get(&CanonKey::Str(name.into())) {
+            Some(CanonValue::Number(value)) => *value,
+            other => panic!("{skill} {name}: {other:?}"),
+        };
+        let unsupported = (calculation.diagnostics().iter()).any(|diagnostic| {
+            diagnostic.kind
+                == DiagnosticKind::Unsupported {
+                    mechanic: "perform.main_skill_conditions",
+                }
+        });
+        (number("MovementSpeedMod"), number("Armour"), unsupported)
+    };
+    assert_eq!(output("BoneshatterPlayer"), (1.0, 0.0, false));
+    assert_eq!(
+        output("WolfShredPlayer"),
+        (1.3, 0.0, false),
+        "30% increased movement speed"
+    );
+    assert_eq!(
+        output("BearMaulPlayer"),
+        (1.0, 20.0, false),
+        "10 armour per level, plus 10"
     );
 }
