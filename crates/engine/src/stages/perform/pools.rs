@@ -12,7 +12,7 @@ use tc_data::GameData;
 use super::DEFAULT_MAIN_SKILL;
 use super::db::Db;
 use super::unmodelled::{self, Reads};
-use crate::explain::Term;
+use crate::explain::{Term, TermNames};
 use crate::stages::setup::tables::Tables;
 use crate::{
     CalcError, DiagnosticKind, InvocationId, OutFamily, OutStat, Stage, StageCtx, StageId,
@@ -221,14 +221,19 @@ const POOLS: [Pool; 3] = [
 ];
 
 /// The mod names behind pool maximum `stat`, as [`maxima`] reads them.
-pub(super) fn explained(stat: &str) -> Option<Vec<(Term, Box<[ModName]>)>> {
+pub(super) fn explained(stat: &str) -> Option<Vec<TermNames>> {
     let pool = POOLS.iter().find(|pool| pool.name == stat)?;
-    let names = |names: &[&str]| names.iter().map(|name| ModName::from_pob(name)).collect();
+    let term = |term, names: &[&str]| {
+        TermNames::new(
+            term,
+            names.iter().map(|name| ModName::from_pob(name)).collect(),
+        )
+    };
     Some(vec![
-        (Term::Value, names(&[pool.name])),
-        (Term::Conversion, names(&pool.converted)),
-        (Term::Extra, names(&[pool.extra])),
-        (Term::Total, names(&[pool.total])),
+        term(Term::Value, &[pool.name]),
+        term(Term::Conversion, &pool.converted),
+        term(Term::Extra, &[pool.extra]),
+        term(Term::Total, &[pool.total]),
     ])
 }
 

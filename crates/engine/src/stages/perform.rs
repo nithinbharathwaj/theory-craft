@@ -18,9 +18,9 @@ use std::fmt;
 
 use tc_core::budget::RequestBudget;
 
-use tc_core::model::{ModName, Modifier, Source};
+use tc_core::model::{Modifier, Source};
 
-use crate::explain::Term;
+use crate::explain::TermNames;
 use crate::{ActorRef, CalcError, CheckpointId, Schedule, Scope, SkillRef, Stage};
 
 pub use self::attributes::Attributes;
@@ -31,7 +31,7 @@ pub use self::resistances::Resistances;
 /// The mod names a perform stage reads for output stat `stat`, by the term of the stat's formula
 /// they feed, each list headed by the name whose overrides apply; `None` for a stat no stage
 /// explains yet.
-pub(crate) fn explained(stat: &str) -> Option<Vec<(Term, Box<[ModName]>)>> {
+pub(crate) fn explained(stat: &str) -> Option<Vec<TermNames>> {
     attributes::explained(stat)
         .or_else(|| pools::explained(stat))
         .or_else(|| resistances::explained(stat))
