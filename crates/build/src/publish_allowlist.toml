@@ -1,0 +1,241 @@
+schema = "publish-allowlist.v1"
+version = 1
+
+[element."PathOfBuilding2"]
+
+[element."PathOfBuilding2/Build"]
+keep = [
+    "ascendClassName",
+    "characterLevelAutoMode",
+    "className",
+    "level",
+    "mainSocketGroup",
+    "targetVersion",
+    "viewMode",
+]
+
+[element."PathOfBuilding2/Build/Spectre"]
+keep = ["id"]
+
+[element."PathOfBuilding2/Build/BeastCompanion"]
+keep = ["id"]
+
+[element."PathOfBuilding2/Build/PlayerStat"]
+keep = ["stat", "value"]
+
+[element."PathOfBuilding2/Build/MinionStat"]
+keep = ["stat", "value"]
+
+[element."PathOfBuilding2/Build/FullDPSSkill"]
+keep = ["skillPart", "source", "stat", "value"]
+
+[element."PathOfBuilding2/Build/Buffs"]
+keep = ["buffList", "combatList", "curseList"]
+
+[element."PathOfBuilding2/Build/TimelessData"]
+keep = [
+    "conquerorTypeId",
+    "devotionVariant1",
+    "devotionVariant2",
+    "fallbackWeightModeIdx",
+    "jewelSocketId",
+    "jewelTypeId",
+    "searchList",
+    "searchListFallback",
+    "socketFilter",
+    "socketFilterDistance",
+]
+
+[element."PathOfBuilding2/Calcs"]
+
+[element."PathOfBuilding2/Calcs/Input"]
+keep = ["boolean", "name", "number", "string"]
+
+[element."PathOfBuilding2/Calcs/Section"]
+keep = ["collapsed", "id", "subsection"]
+
+[element."PathOfBuilding2/Config"]
+keep = ["activeConfigSet"]
+
+[element."PathOfBuilding2/Config/ConfigSet"]
+keep = ["id"]
+strip = ["title"]
+
+[element."PathOfBuilding2/Config/ConfigSet/Input"]
+keep = ["boolean", "name", "number", "string"]
+
+[element."PathOfBuilding2/Config/ConfigSet/Placeholder"]
+keep = ["name", "number", "string"]
+
+[element."PathOfBuilding2/Config/ConfigSet/CustomModifierBlock"]
+keep = ["enabled"]
+strip = ["title"]
+text = "keep"
+
+[element."PathOfBuilding2/Import"]
+drop = true
+
+[element."PathOfBuilding2/Items"]
+keep = ["activeItemSet", "showStatDifferences", "useSecondWeaponSet", "weaponSet"]
+
+[element."PathOfBuilding2/Items/Item"]
+keep = ["id", "variant", "variantAlt", "variantAlt2", "variantAlt3", "variantAlt4", "variantAlt5"]
+text = "keep"
+
+[element."PathOfBuilding2/Items/Item/ModRange"]
+keep = ["id", "range"]
+
+[element."PathOfBuilding2/Items/ItemSet"]
+keep = ["id", "useSecondWeaponSet", "weaponSet"]
+strip = ["title"]
+
+[element."PathOfBuilding2/Items/ItemSet/Slot"]
+keep = ["active", "itemId", "name"]
+strip = ["itemPbURL", "note"]
+
+[element."PathOfBuilding2/Items/ItemSet/SocketIdURL"]
+keep = ["name", "nodeId"]
+strip = ["itemPbURL"]
+
+[element."PathOfBuilding2/Items/ItemSet/RuneSlot"]
+keep = ["runeName", "slotName"]
+
+[element."PathOfBuilding2/Items/TradeSearchWeights"]
+drop = true
+
+[element."PathOfBuilding2/Notes"]
+drop = true
+
+[element."PathOfBuilding2/Party"]
+drop = true
+
+[element."PathOfBuilding2/Skills"]
+keep = [
+    "activeSkillSet",
+    "defaultGemLevel",
+    "defaultGemQuality",
+    "showLegacyGems",
+    "showSupportGemTypes",
+    "sortGemsByDPS",
+    "sortGemsByDPSField",
+]
+
+[element."PathOfBuilding2/Skills/SkillSet"]
+keep = ["id"]
+strip = ["title"]
+
+[element."PathOfBuilding2/Skills/SkillSet/Skill"]
+keep = [
+    "enabled",
+    "groupCount",
+    "includeInFullDPS",
+    "mainActiveSkill",
+    "mainActiveSkillCalcs",
+    "removed",
+    "removedSkillId",
+    "removedSlot",
+    "removedSource",
+    "set1",
+    "set2",
+    "set3",
+    "slot",
+    "source",
+]
+strip = ["label"]
+
+[element."PathOfBuilding2/Skills/SkillSet/Skill/Gem"]
+keep = [
+    "corruptLevel",
+    "corrupted",
+    "count",
+    "enableGlobal1",
+    "enableGlobal2",
+    "enabled",
+    "gemId",
+    "level",
+    "nameSpec",
+    "quality",
+    "skillId",
+    "skillMineCount",
+    "skillMineCountCalcs",
+    "skillMinion",
+    "skillMinionCalcs",
+    "skillMinionItemSet",
+    "skillMinionItemSetCalcs",
+    "skillMinionSkill",
+    "skillMinionSkillCalcs",
+    "skillPart",
+    "skillPartCalcs",
+    "skillStageCount",
+    "skillStageCountCalcs",
+    "statSetIndex",
+    "statSetIndexCalcs",
+    "variantId",
+]
+strip = ["note"]
+
+[element."PathOfBuilding2/Skills/SkillSet/Skill/Gem/StatSetIndex"]
+keep = ["grantedEffect", "index"]
+
+[element."PathOfBuilding2/Skills/SkillSet/Skill/Gem/StatSetCalcsIndex"]
+keep = ["grantedEffect", "index"]
+
+[element."PathOfBuilding2/Skills/SkillSet/Skill/Gem/MinionSkillIndexLookup"]
+keep = ["grantedEffect"]
+
+[element."PathOfBuilding2/Skills/SkillSet/Skill/Gem/MinionSkillIndexLookup/MinionSkillIndexMap"]
+keep = ["skillIndex", "statSetIndex"]
+
+[element."PathOfBuilding2/Skills/SkillSet/Skill/Gem/MinionSkillIndexLookupCalcs"]
+keep = ["grantedEffect"]
+
+[element."PathOfBuilding2/Skills/SkillSet/Skill/Gem/MinionSkillIndexLookupCalcs/MinionSkillIndexMap"]
+keep = ["skillIndex", "statSetIndex"]
+
+[element."PathOfBuilding2/Tree"]
+keep = ["activeSpec"]
+
+[element."PathOfBuilding2/Tree/Spec"]
+keep = [
+    "ascendClassId",
+    "ascendancyInternalId",
+    "classId",
+    "classInternalId",
+    "masteryEffects",
+    "nodes",
+    "secondaryAscendClassId",
+    "treeVersion",
+]
+strip = ["title"]
+
+[element."PathOfBuilding2/Tree/Spec/URL"]
+text = "keep"
+
+[element."PathOfBuilding2/Tree/Spec/WeaponSet1"]
+keep = ["nodes"]
+
+[element."PathOfBuilding2/Tree/Spec/WeaponSet2"]
+keep = ["nodes"]
+
+[element."PathOfBuilding2/Tree/Spec/Sockets"]
+
+[element."PathOfBuilding2/Tree/Spec/Sockets/Socket"]
+keep = ["itemId", "nodeId"]
+
+[element."PathOfBuilding2/Tree/Spec/Overrides"]
+
+[element."PathOfBuilding2/Tree/Spec/Overrides/AttributeOverride"]
+keep = ["dexNodes", "intNodes", "strNodes"]
+
+[element."PathOfBuilding2/Tree/Spec/Overrides/AttributeOverride/other"]
+keep = ["dn", "id"]
+
+[element."PathOfBuilding2/Tree/Spec/Overrides/VariantOverride"]
+keep = ["effectId", "nodeId"]
+
+[element."PathOfBuilding2/Tree/Spec/Notes"]
+drop = true
+
+[element."PathOfBuilding2/TreeView"]
+keep = ["showStatDifferences", "zoomLevel", "zoomX", "zoomY"]
+strip = ["searchStr"]
