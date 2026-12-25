@@ -40,7 +40,7 @@ pub use ids::{
     ActorRef, CheckpointId, CheckpointInstance, Hand, InvocationId, PassEnv, PassKind, SkillId,
     SkillRef, StageId,
 };
-pub use schedule::{Envs, Schedule, Scope, Step};
+pub use schedule::{Envs, Progress, Schedule, Scope, Step};
 pub use stage::{Stage, StageCtx};
 pub use stages::{offence, perform, setup};
 pub use state::{EffectState, SkillState, State, SupportState};
