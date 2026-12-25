@@ -69,3 +69,13 @@ golden check; `m3-07c` stages and global effects, which leave the list for the s
 then skill data, the full skill cfg and mode flags, triggers, totems, mines, Hollow Palm damage,
 `ExtraEmpowerMod` and the minion list, written into the skill's `SkillCalc` (design note 0010
 §7) once it lands.
+
+Follow-ups beyond these branches:
+
+- `supportGrantedInheritedLevel` (CalcActiveSkill.lua 448-467), which gives `GemLevel` the
+  source `Inherited Max Level`, needs its own diagnostic once `skills.support_effects` is lifted.
+- `ActiveTotemLimit` for `SupportMetaTotemSpellTotemPlayer`.
+- The `notMinionStat` tag on the entries of a stat set's own stat map (Data.lua 1009-1017); the
+  dumped maps carry it today.
+- The skill-data step reads `SkillData` from the list before global effects leave it
+  (CalcActiveSkill.lua 936-942), so it must run before the separation.
