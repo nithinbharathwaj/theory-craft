@@ -276,6 +276,7 @@ struct Reader<'k, 'c> {
     augment_overrides: AugmentOverrides,
     variants: Variants,
     alternates_enabled: [bool; 5],
+    allow_duplicate_variants: bool,
     /// Variant group → variant → the versions it is offered in, 0 for every version.
     groups: BTreeMap<u32, BTreeMap<u32, BTreeSet<u32>>>,
     tagged: Vec<Option<LineSelection>>,
@@ -356,6 +357,7 @@ impl<'k, 'c> Reader<'k, 'c> {
             augment_overrides: AugmentOverrides::default(),
             variants: Variants::default(),
             alternates_enabled: [false; 5],
+            allow_duplicate_variants: false,
             groups: BTreeMap::new(),
             tagged: Vec::new(),
             prefixes: Vec::new(),
@@ -500,6 +502,7 @@ impl<'k, 'c> Reader<'k, 'c> {
             "Selected Version" => variants.selected_version = selection_number(value),
             "Selected Variant" => variants.selected = selection_number(value),
             "Selected Base Variant" => variants.selected_base = selection_number(value),
+            "Allow Duplicate Variants" => self.allow_duplicate_variants = value == "true",
             "Selected Variant Group" => {
                 if let Some((group, variant)) = group_selection(value) {
                     variants.groups.insert(group, variant);
