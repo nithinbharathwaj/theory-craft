@@ -1,5 +1,6 @@
 //! `cargo xtask assets [--pob <checkout>] [--check]`: builds the asset package
-//! `theory-craft-assets-pob-<sha8>.tar.zst` into `target/assets/` (`docs/design/ui/asset-package.md`).
+//! `theory-craft-assets-pob-<sha8>-<sha12>.tar.zst` into `target/assets/`, where `<sha8>` is the
+//! pin's commit and `<sha12>` the archive's own sha256 (`docs/design/ui/asset-package.md`).
 //!
 //! The inputs are read with git at the data pin (`harness/pob.lock.toml`), so only the pinned
 //! commit's bytes go in, whatever the checkout's working tree holds. The default checkout is the
@@ -18,9 +19,20 @@ use crate::sha256_hex;
 const OUT: &str = "target/assets";
 const GITHUB: &str = "https://github.com/";
 
-/// The package's archive name for the pinned commit's first eight hex digits.
-pub fn archive_name(sha8: &str) -> String {
-    format!("theory-craft-assets-pob-{sha8}.tar.zst")
+/// The package's directory, `pob-<sha8>-<sha12>`: the pinned commit's first 8 hex digits and the
+/// archive sha256's first 12, so a package with other bytes at the same pin has another name.
+pub fn package_dir(commit: &str, archive_sha256: &str) -> String {
+    let sha8 = commit.get(..8).unwrap_or(commit);
+    let sha12 = archive_sha256.get(..12).unwrap_or(archive_sha256);
+    format!("pob-{sha8}-{sha12}")
+}
+
+/// The package's archive name, `theory-craft-assets-<package_dir>.tar.zst`.
+pub fn archive_name(commit: &str, archive_sha256: &str) -> String {
+    format!(
+        "theory-craft-assets-{}.tar.zst",
+        package_dir(commit, archive_sha256)
+    )
 }
 
 /// Runs `cargo xtask assets`, or with `--check` fails unless the built archive is exactly what
@@ -29,13 +41,14 @@ pub fn run(root: &Path, args: &[&str]) -> Result<()> {
     let (pob, check) = parse_args(args)?;
     let lock = PobLock::load(root)?;
     let checkout = pob.unwrap_or_else(|| lock.checkout(root));
-    let (name, bytes, count) = package(&lock, &checkout)?;
-    let path = root.join(OUT).join(&name);
+    let (bytes, count) = package(&lock, &checkout)?;
     let sha = sha256_hex(&bytes);
+    let name = archive_name(&lock.commit, &sha);
+    let path = root.join(OUT).join(&name);
     if check {
         let built = fs::read(&path).with_context(|| {
             format!(
-                "reading {} (run `cargo xtask assets` first)",
+                "reading {}: the inputs give this package, and no build wrote it",
                 path.display()
             )
         })?;
@@ -64,8 +77,8 @@ fn parse_args(args: &[&str]) -> Result<(Option<PathBuf>, bool)> {
     Ok((pob, check))
 }
 
-/// The archive's name, its bytes, and how many files it holds.
-fn package(lock: &PobLock, checkout: &Path) -> Result<(String, Vec<u8>, usize)> {
+/// The archive's bytes, and how many files it holds.
+fn package(lock: &PobLock, checkout: &Path) -> Result<(Vec<u8>, usize)> {
     let pob = Pob {
         dir: checkout,
         commit: &lock.commit,
@@ -93,9 +106,7 @@ fn package(lock: &PobLock, checkout: &Path) -> Result<(String, Vec<u8>, usize)> 
         tree_version: lock.tree_version.clone(),
     };
     let files = build(&pin, &sources, &inputs)?;
-    let sha8 = lock.commit.get(..8).context("short commit")?;
-    let bytes = archive(&format!("pob-{sha8}"), &files)?;
-    Ok((archive_name(sha8), bytes, files.len()))
+    Ok((archive(&files)?, files.len()))
 }
 
 /// A Path of Building checkout read at one commit.
@@ -202,9 +213,10 @@ mod tests {
         assert_eq!((pob, check), (Some(PathBuf::from("/x")), true));
         assert!(parse_args(&["--pob"]).is_err());
         assert!(parse_args(&["--other"]).is_err());
+        let name = archive_name(&"8".repeat(40), &"a".repeat(64));
         assert_eq!(
-            archive_name("868135ae"),
-            "theory-craft-assets-pob-868135ae.tar.zst"
+            name,
+            "theory-craft-assets-pob-88888888-aaaaaaaaaaaa.tar.zst"
         );
     }
 }
