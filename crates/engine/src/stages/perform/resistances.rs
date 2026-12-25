@@ -12,6 +12,7 @@ use tc_moddb::QueryCfg;
 
 use super::db::Db;
 use super::unmodelled;
+use crate::explain::Term;
 use crate::stages::setup::new_mod::NewMod;
 use crate::stages::setup::tables::Tables;
 use crate::{
@@ -170,6 +171,15 @@ impl Names {
             conversions: conversions.collect(),
         }
     }
+}
+
+/// The mod names behind resistance `stat`, as [`resistance`] reads them.
+pub(super) fn explained(stat: &str) -> Option<Vec<(Term, Box<[ModName]>)>> {
+    let element = ELEMENTS
+        .into_iter()
+        .find(|element| element.stats().resist.pob_name() == stat)?;
+    let Names { resist, max, .. } = Names::new(element);
+    Some(vec![(Term::Value, resist), (Term::Maximum, max)])
 }
 
 /// The head of a name list: the resistance's own name, which overrides are read by.

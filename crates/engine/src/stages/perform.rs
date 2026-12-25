@@ -18,12 +18,32 @@ use std::fmt;
 
 use tc_core::budget::RequestBudget;
 
+use tc_core::model::{ModName, Modifier, Source};
+
+use crate::explain::Term;
 use crate::{ActorRef, CalcError, CheckpointId, Schedule, Scope, SkillRef, Stage};
 
 pub use self::attributes::Attributes;
 pub use self::base_defences::BaseDefences;
 pub use self::pools::Pools;
 pub use self::resistances::Resistances;
+
+/// The mod names a perform stage reads for output stat `stat`, by the term of the stat's formula
+/// they feed, each list headed by the name whose overrides apply; `None` for a stat no stage
+/// explains yet.
+pub(crate) fn explained(stat: &str) -> Option<Vec<(Term, Box<[ModName]>)>> {
+    attributes::explained(stat)
+        .or_else(|| pools::explained(stat))
+        .or_else(|| resistances::explained(stat))
+}
+
+/// Whether a stage added `modifier` after the stage that reads it for an output ran, so the
+/// output does not count it: the pool mods of base-defence conversion, which PoB's later pool
+/// passes would read (reported as `defence.pool_conversion`).
+pub(crate) fn added_after_reading(modifier: &Modifier) -> bool {
+    modifier.source.as_ref().map(Source::as_str)
+        == Some(base_defences::conversion::POOL_MODS_SOURCE)
+}
 
 /// The checkpoint after the defence stages, per actor: PoB's `calcs.defence` exit.
 pub const AFTER_DEFENCE: CheckpointId = CheckpointId::new("AfterDefence");

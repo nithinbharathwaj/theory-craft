@@ -1,10 +1,15 @@
 import { describe, expect, it } from "vitest";
 
 import type { Contribution } from "../../engine/contract.ts";
-import { breakdownText, groupCounts, parseSource, toSections } from "./breakdown.ts";
+import { breakdownText, formula, groupCounts, parseSource, toSections } from "./breakdown.ts";
 
-function row(kind: Contribution["kind"], value: number, source: string | null): Contribution {
-  return { kind, value, source, tags: [] };
+function row(
+  kind: Contribution["kind"],
+  value: number,
+  source: string | null,
+  term: Contribution["term"] = "Value",
+): Contribution {
+  return { term, kind, value, source, sourceName: null, tags: [] };
 }
 
 const LIFE: readonly Contribution[] = [
@@ -16,6 +21,10 @@ const LIFE: readonly Contribution[] = [
   row("More", 10, "Skill:Vitality"),
   row("More", 5, "Config:Shocked"),
 ];
+
+function text(tokens: ReturnType<typeof formula>): string {
+  return tokens.map((token) => token.text).join(" ");
+}
 
 describe("toSections", () => {
   it("groups contributions into the fixed section order with their totals", () => {
@@ -48,6 +57,23 @@ describe("toSections", () => {
     ]);
   });
 
+  it("puts a pool's and a resistance's other terms in their own sections, not in Flat", () => {
+    const sections = toSections([
+      row("Base", 50, "Custom:A", "Extra"),
+      row("Base", 30, "Custom:A", "Total"),
+      row("Base", 20, "Custom:A", "Conversion"),
+      row("Base", 75, "Base", "Maximum"),
+      row("Base", 5, "Custom:A", "Maximum"),
+    ]);
+
+    expect(sections.map(({ id, title, total }) => [id, title, total])).toEqual([
+      ["conversion", "Converted", "+20%"],
+      ["extra", "Extra", "+50"],
+      ["total", "Added after scaling", "+30"],
+      ["max", "Maximum", "80"],
+    ]);
+  });
+
   it("keeps only the rows of the selected source groups and drops emptied sections", () => {
     const sections = toSections(LIFE, new Set(["items", "skills"]));
 
@@ -58,13 +84,65 @@ describe("toSections", () => {
   });
 });
 
+describe("formula", () => {
+  it("writes the scaled sum and its equality when the terms reproduce the value", () => {
+    expect(text(formula(LIFE, 272))).toBe("( 28 + 220 ) × 1 − 5% × 1.155 = 272");
+  });
+
+  it("adds a pool's conversion, extra and added-after-scaling terms", () => {
+    const pool = [
+      row("Base", 100, "Base"),
+      row("Base", 20, "Custom:A", "Conversion"),
+      row("Base", 50, "Custom:A", "Extra"),
+      row("Base", 30, "Custom:A", "Total"),
+    ];
+
+    expect(text(formula(pool, 160))).toBe("( 100 × 1 − 20% + 50 ) + 30 = 160");
+  });
+
+  it("shows the maximum that caps a resistance instead of a false equality", () => {
+    const resist = [
+      row("Base", -60, "Base"),
+      row("Base", 150, "Custom:A"),
+      row("Base", 75, "Base", "Maximum"),
+    ];
+
+    expect(text(formula(resist, 75))).toBe("( −60 + 150 ) capped at 75 = 75");
+  });
+
+  it("marks terms it does not show when nothing reproduces the value", () => {
+    expect(text(formula([row("Base", 100, "Base")], 1))).toBe("100 + other terms = 1");
+  });
+
+  it("writes an override as the whole equation", () => {
+    expect(text(formula([row("Base", 100, "Base"), row("Override", 1, "Tree:9")], 1))).toBe(
+      "1 = 1",
+    );
+  });
+});
+
 describe("parseSource", () => {
   it.each([
-    ["Tree:1234", { name: "1234", kind: "Tree", group: "tree" }],
-    ["Custom:A", { name: "A", kind: "Config", group: "config" }],
-    ["Strength", { name: "Strength", kind: "Strength", group: "other" }],
-    ["constructor", { name: "constructor", kind: "constructor", group: "other" }],
-    [null, { name: "Unknown source", kind: "Other", group: "other" }],
+    [
+      { source: "Tree:1234", sourceName: "Heart of the Warrior" },
+      { name: "Heart of the Warrior", kind: "Tree", group: "tree" },
+    ],
+    [
+      { source: "Custom:A", sourceName: null },
+      { name: "A", kind: "Config", group: "config" },
+    ],
+    [
+      { source: "Strength", sourceName: null },
+      { name: "Strength", kind: "Strength", group: "other" },
+    ],
+    [
+      { source: "constructor", sourceName: null },
+      { name: "constructor", kind: "constructor", group: "other" },
+    ],
+    [
+      { source: null, sourceName: null },
+      { name: "Unknown source", kind: "Other", group: "other" },
+    ],
   ])("reads %o as its name, kind and group", (source, parsed) => {
     expect(parseSource(source)).toEqual(parsed);
   });
@@ -87,7 +165,7 @@ describe("breakdownText", () => {
   it("writes the stat, each section total and each row with its source and tags", () => {
     const sections = toSections([
       row("Base", 28, "Base"),
-      { kind: "Inc", value: 5, source: "Tree:7", tags: ["Condition"] },
+      { ...row("Inc", 5, "Tree:7"), sourceName: "Constitution", tags: ["Condition"] },
     ]);
 
     expect(breakdownText("Total Life", "34", sections)).toBe(
@@ -98,7 +176,7 @@ describe("breakdownText", () => {
         "  +28\tBase · Base",
         "",
         "Increased and reduced (+5%)",
-        "  +5%\t7 · Tree [Condition]",
+        "  +5%\tConstitution · Tree [Condition]",
       ].join("\n"),
     );
   });

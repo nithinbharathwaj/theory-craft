@@ -140,7 +140,9 @@ impl Engine {
     fn explain(&self, input: BuildInput<'_>, stat: &str) -> Result<JsValue, JsValue> {
         let budget = &mut RequestBudget::default();
         match explain(&self.data, input, stat, budget) {
-            Ok(contributions) => JSON::parse(&explanation_json(contributions.as_deref())),
+            Ok(contributions) => {
+                JSON::parse(&explanation_json(contributions.as_deref(), &self.data))
+            }
             Err(error) => Err(payload(&error)),
         }
     }

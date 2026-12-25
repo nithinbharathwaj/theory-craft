@@ -37,7 +37,7 @@ pub use capture::{Capture, instances_json};
 pub use diagnostics::{Diagnostic, DiagnosticKind, LineOrigin, LineProblem};
 pub use embedded::{EmbeddedHook, embedded_hook};
 pub use error::{CalcError, InvalidBuild, ScheduleProblem};
-pub use explain::{Contribution, ContributionKind};
+pub use explain::{Contribution, ContributionKind, Term};
 pub use ids::{
     ActorRef, CheckpointId, CheckpointInstance, Hand, InvocationId, PassEnv, PassKind, SkillId,
     SkillRef, StageId,

@@ -22,7 +22,9 @@ const RESULT: CalcResult = {
   timings: { totalMs: 3 },
 };
 const BUILD: BuildText = { format: "code", text: "eJw" };
-const BREAKDOWN: Breakdown = [{ kind: "Inc", value: 20, source: "Custom:A", tags: [] }];
+const BREAKDOWN: Breakdown = [
+  { term: "Value", kind: "Inc", value: 20, source: "Custom:A", sourceName: null, tags: [] },
+];
 const TIMEOUT_MS = 1_000;
 const LOAD_TIMEOUT_MS = 5_000;
 

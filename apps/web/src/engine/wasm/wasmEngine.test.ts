@@ -46,8 +46,15 @@ const RAW_CALCULATION = {
   ],
 };
 const RAW_BREAKDOWN = [
-  { kind: "Base", value: 200, source: "Custom:A", tags: [] },
-  { kind: "More", value: 100, source: null, tags: ["Multiplier"] },
+  { term: "Value", kind: "Base", value: 200, source: "Custom:A", sourceName: null, tags: [] },
+  {
+    term: "Maximum",
+    kind: "More",
+    value: 100,
+    source: "Tree:7",
+    sourceName: "Heart of the Warrior",
+    tags: ["Multiplier"],
+  },
 ];
 const BUILD_ERROR = { source: "build", error: { kind: "Corrupt" } } as const;
 
@@ -521,7 +528,9 @@ describe("createWasmEngine", () => {
 
   it("explain reports a contribution of an unknown kind as a violation", async () => {
     const { impl, calculator } = setup();
-    calculator.explanation = () => [{ kind: "Flag", value: 1, source: null, tags: [] }];
+    calculator.explanation = () => [
+      { term: "Value", kind: "Flag", value: 1, source: null, sourceName: null, tags: [] },
+    ];
 
     expect(violation(await impl.explain({ format: "code", text: "x" }, "Life"))).toMatch(
       /^breakdown: /,
