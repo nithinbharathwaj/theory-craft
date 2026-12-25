@@ -14,6 +14,8 @@ const MAX_EXCERPT_CHARS: usize = 200;
 const IMPLICITS: &str = "Implicits";
 const REQUIRES_CLASS: &str = "Requires Class ";
 const MAX_ITEM_NAME_LINES: usize = 2;
+const VARIANT_HEADERS: [&str; 2] = ["Variant", "Base Variant"];
+const SELECTION_PREFIXES: [&str; 4] = ["variant", "version", "group", "base"];
 const TREE_URL: &str = "https://www.pathofexile.com/passive-skill-tree/";
 
 /// The elements, attributes and text a published build may hold.
@@ -289,23 +291,35 @@ impl Allowlist {
 }
 
 impl Allowlist {
-    /// `text` of an item, without its stripped header lines. Header lines run up to the
-    /// `Implicits` line; each is a listed `Name: value`, `Requires Class …`, or one of the item's
-    /// name lines. The modifier lines after `Implicits` are kept as they are.
+    /// `text` of an item, without its stripped lines. Header lines run up to the `Implicits`
+    /// line; each is a listed `Name: value`, `Requires Class …`, one of the item's name lines, or
+    /// a variant's base line (at most one per `Variant` or `Base Variant` line before it). The
+    /// modifier lines after `Implicits` are kept as they are. A line starting with a stripped
+    /// header name is dropped wherever it is.
     // Behaviour reference: src/Classes/Item.lua ItemClass:BuildRaw @ 868135ae
     fn item_text(&self, text: &str, path: &str) -> Result<String, PublishFault> {
         let mut kept = Vec::new();
         let mut in_headers = true;
         let mut name_lines = 0;
+        let mut variant_lines = 0;
+        let mut base_lines = 0;
         for (index, line) in text.split('\n').enumerate() {
+            let trimmed = line.trim();
+            if self.is_stripped_item_line(trimmed) {
+                continue;
+            }
             if in_headers {
-                let trimmed = line.trim();
                 let header = trimmed.split_once(':').map(|(name, _)| name.trim());
-                let disposition = header.and_then(|name| self.item_headers.get(name));
-                match (header, disposition) {
+                match (header, header.and_then(|name| self.item_headers.get(name))) {
                     (Some(_), Some(Disposition::Strip)) => continue,
-                    (Some(name), Some(Disposition::Keep)) => in_headers = name != IMPLICITS,
-                    (None, _) if trimmed.starts_with(REQUIRES_CLASS) => {}
+                    (Some(name), Some(Disposition::Keep)) => {
+                        in_headers = name != IMPLICITS;
+                        variant_lines += usize::from(VARIANT_HEADERS.contains(&name));
+                    }
+                    _ if trimmed.starts_with(REQUIRES_CLASS) => {}
+                    _ if is_variant_base_line(trimmed) && base_lines < variant_lines => {
+                        base_lines += 1;
+                    }
                     (None, _) if name_lines < MAX_ITEM_NAME_LINES => name_lines += 1,
                     (header, _) => {
                         return Err(PublishFault::UnknownItemHeader {
@@ -320,6 +334,37 @@ impl Allowlist {
         }
         Ok(kept.join("\n"))
     }
+
+    fn is_stripped_item_line(&self, trimmed: &str) -> bool {
+        self.item_headers.iter().any(|(name, disposition)| {
+            *disposition == Disposition::Strip && trimmed.starts_with(name.as_str())
+        })
+    }
+}
+
+/// Whether `line` is one or more `{variant|version|group|base:<ids>}` prefixes and then text
+/// without a `:`, as BuildRaw writes a variant's base line.
+fn is_variant_base_line(line: &str) -> bool {
+    let mut rest = line;
+    let mut prefixes = 0;
+    while let Some(after) = rest.strip_prefix('{') {
+        let Some((spec, tail)) = after.split_once('}') else {
+            return false;
+        };
+        let Some((kind, ids)) = spec.split_once(':') else {
+            return false;
+        };
+        let ids_valid = !ids.is_empty()
+            && ids
+                .bytes()
+                .all(|b| b.is_ascii_digit() || matches!(b, b',' | b'='));
+        if !SELECTION_PREFIXES.contains(&kind) || !ids_valid {
+            return false;
+        }
+        rest = tail;
+        prefixes += 1;
+    }
+    prefixes > 0 && !rest.trim().is_empty() && !rest.contains(':')
 }
 
 /// Whether `text` is a pathofexile.com passive tree URL with a base64url code.
@@ -580,6 +625,71 @@ Rarity: RARE
             "Rarity: RARE\nDoom Grip\nRusted Cuirass\nItem Level: 80\n\
              Requires Class Warrior\nLevelReq: 60\nImplicits: 1\n\
              {enchant}{rune}Bonded: +10 to Strength\nGrants Skill: Level 20 Foo\nCorrupted"
+        );
+    }
+
+    const VOLLS_PROTECTOR: &str = "Rarity: UNIQUE\nVoll's Protector\nPlated Vestments\n\
+        Armour: 200\nEnergy Shield: 70\nUnique ID: 0123abcd\nVariant: Pre 0.1.1\n\
+        Variant: Pre 0.4.0\nVariant: Current\nSelected Variant: 3\n\
+        {variant:1}Ironclad Vestments\n{variant:2}Plated Vestments\nQuality: 20\nLevelReq: 50\n\
+        Implicits: 0\n{variant:1}{range:0.5}(100-150)% increased Armour and Energy Shield\n\
+        25% reduced maximum Mana";
+
+    #[test]
+    fn publish_item_text_keeps_variant_base_lines_of_a_multi_base_unique() {
+        assert_eq!(
+            published_item_text(VOLLS_PROTECTOR),
+            VOLLS_PROTECTOR.replace("Unique ID: 0123abcd\n", "")
+        );
+    }
+
+    #[test]
+    fn publish_item_text_rejects_more_base_lines_than_variants() {
+        let text = "Rarity: UNIQUE\nA\nB\nVariant: One\n{variant:1}C\n{variant:1,2}D\nImplicits: 0";
+        assert_eq!(
+            fault(&item(text)),
+            PublishFault::UnknownItemHeader {
+                path: "PathOfBuilding2/Items/Item".to_owned(),
+                line: 6,
+                header: "{variant".to_owned(),
+            }
+        );
+        let early = "Rarity: UNIQUE\nA\n{variant:1}C\nVariant: One\nImplicits: 0";
+        assert!(matches!(
+            fault(&item(early)),
+            PublishFault::UnknownItemHeader { line: 3, .. }
+        ));
+    }
+
+    #[test]
+    fn is_variant_base_line_accepts_only_selection_prefixes_before_plain_text() {
+        for line in [
+            "{variant:1}Ironclad Vestments",
+            "{base:1}{version:2,3}A",
+            "{group:1=2}B",
+        ] {
+            assert!(is_variant_base_line(line), "{line}");
+        }
+        for line in [
+            "Ironclad Vestments",
+            "{variant:}A",
+            "{variant:x}A",
+            "{range:0.5}A",
+            "{variant:1}",
+            "{variant:1}Unique ID: 1",
+            "{variant:1",
+        ] {
+            assert!(!is_variant_base_line(line), "{line}");
+        }
+    }
+
+    #[test]
+    fn publish_item_text_drops_unique_id_lines_after_implicits() {
+        assert_eq!(
+            published_item_text(
+                "Rarity: RARE\nA\nB\nImplicits: 0\n+1 to Strength\nUnique ID: 01\nUnique IDs\n+2 to Dexterity"
+            ),
+            "Rarity: RARE\nA\nB\nImplicits: 0\n+1 to Strength\n+2 to Dexterity"
         );
     }
 
