@@ -13,10 +13,11 @@ use std::time::{Duration, Instant};
 use tc_build::{Build, Limits};
 use tc_core::budget::{BudgetLimits, Counter};
 use tc_core::canon;
-use tc_core::model::Modifier;
+use tc_core::model::{KeywordFlags, ModFlags, Modifier};
 use tc_core::{ModSource, ParseResult, RequestBudget};
-use tc_engine::CalcError;
+use tc_data::AltQuality;
 use tc_engine::setup::{GemInstance, Setup, SetupStages, new_state, resolve};
+use tc_engine::{ActiveSkill, CalcError, DisableReason};
 use tc_engine::{DiagnosticKind, Envs, PassEnv, StageId};
 
 use common::{DATA, WITCH, Xml};
@@ -515,7 +516,9 @@ fn stage_mechanics(build: &Build, source: &dyn ModSource) -> Vec<&'static str> {
 
 #[test]
 fn skill_setup_stage_reports_the_skill_mechanics() {
-    let group = format!(r#"<Skill><Gem skillId="FireballPlayer" level="1"/>{MANA_FLARE}</Skill>"#);
+    let flare = MANA_FLARE.replace("/>", r#" quality="0"/>"#);
+    let group =
+        format!(r#"<Skill><Gem skillId="FireballPlayer" level="1" quality="0"/>{flare}</Skill>"#);
     let build = witch(&group, "1", "");
     assert_eq!(
         stage_mechanics(&build, DATA.oracle()),
@@ -534,8 +537,13 @@ fn skill_setup_keeps_one_context_version_of_an_unsupported_gem() {
 
 /// The envs after running the setup schedule of `build`.
 fn run_setup(build: &Build) -> Envs {
+    run_with(build, DATA.oracle())
+}
+
+/// The envs after running the setup schedule of `build`, parsing mod lines with `source`.
+fn run_with(build: &Build, source: &dyn ModSource) -> Envs {
     let setup = setup(build);
-    let stages = SetupStages::new(build, &DATA, &setup, DATA.oracle());
+    let stages = SetupStages::new(build, &DATA, &setup, source);
     let mut budget = RequestBudget::default();
     let schedule = stages.schedule(&mut budget).unwrap();
     let mut envs = Envs::new(new_state(&DATA, &mut budget).unwrap());
@@ -670,6 +678,18 @@ impl ModSource for Lines {
             "third set" => {
                 r#"{"flags":0,"keywordFlags":0,"name":"AdditionalWeaponSet","type":"FLAG","value":true}"#
             }
+            "disable skills" => {
+                r#"{"flags":0,"keywordFlags":0,"name":"DisableSkill","type":"FLAG","value":true}"#
+            }
+            "enable skills" => {
+                r#"{"flags":0,"keywordFlags":0,"name":"EnableSkill","type":"FLAG","value":true}"#
+            }
+            "gemling quality" => {
+                r#"{"flags":0,"keywordFlags":0,"name":"GemlingQuality","type":"FLAG","value":true}"#
+            }
+            "hollow palm" => {
+                r#"{"flags":0,"keywordFlags":0,"name":"Keystone","type":"LIST","value":"Hollow Palm Technique"}"#
+            }
             _ => return Ok(None),
         };
         let modifier = Modifier::try_from(&canon::decode(json.as_bytes()).unwrap()).unwrap();
@@ -691,7 +711,7 @@ fn witch_with_lines(skills: &str, lines: &str, items: &str) -> Build {
 
 #[test]
 fn skill_setup_stage_reports_thorns_damage_in_the_mod_db_whatever_its_tags() {
-    let fireball = r#"<Skill><Gem skillId="FireballPlayer" level="1"/></Skill>"#;
+    let fireball = r#"<Skill><Gem skillId="FireballPlayer" level="1" quality="0"/></Skill>"#;
     for (lines, want) in [
         ("thorns", &["skills.thorns"][..]),
         ("increased thorns\nchaos", &[]),
@@ -718,16 +738,16 @@ fn skill_setup_reports_a_saved_thorns_group_and_thorns_gems_of_dropped_groups() 
 
 #[test]
 fn skill_setup_reports_a_third_set_group_only_when_the_player_has_a_third_set() {
-    let groups = r#"<Skill><Gem skillId="FireballPlayer" level="1"/></Skill>
-        <Skill enabled="true" set1="false" set2="false" set3="true"><Gem skillId="ArcPlayer" level="1"/></Skill>"#;
+    let groups = r#"<Skill><Gem skillId="FireballPlayer" level="1" quality="0"/></Skill>
+        <Skill enabled="true" set1="false" set2="false" set3="true"><Gem skillId="ArcPlayer" level="1" quality="0"/></Skill>"#;
     let contexts: &[&str] = &["skills.weapon_set_contexts"];
     for (lines, want) in [("third set", contexts), ("", &[])] {
         let build = witch_with_lines(groups, lines, "");
         assert_eq!(stage_mechanics(&build, &Lines), want, "{lines:?}");
     }
     let active_third = r#"<Items activeItemSet="1"><ItemSet id="1" weaponSet="3"/></Items>"#;
-    let main_off_third = r#"<Skill set3="false"><Gem skillId="FireballPlayer" level="1"/></Skill>
-        <Skill enabled="true" set1="false" set2="false" set3="true"><Gem skillId="ArcPlayer" level="1"/></Skill>"#;
+    let main_off_third = r#"<Skill set3="false"><Gem skillId="FireballPlayer" level="1" quality="0"/></Skill>
+        <Skill enabled="true" set1="false" set2="false" set3="true"><Gem skillId="ArcPlayer" level="1" quality="0"/></Skill>"#;
     let build = witch_with_lines(main_off_third, "", active_third);
     assert_eq!(setup(&build).skills().weapon_set(), 1.0);
     assert_eq!(stage_mechanics(&build, &Lines), contexts);
@@ -861,4 +881,129 @@ fn skill_setup_stage_clamps_a_support_level_raised_by_gem_properties() {
         panic!("one support: {:?}", state.effects());
     };
     assert_eq!((support.support, support.level), (0, 1.0));
+}
+
+/// The active skill of each effect of a Witch with the groups `skills`, main group 1 and the
+/// custom mod lines `lines`, and the default skill.
+fn active_skills(skills: &str, lines: &str) -> (Vec<ActiveSkill>, Option<ActiveSkill>) {
+    let envs = run_with(&witch_with_lines(skills, lines, ""), &Lines);
+    let state = envs.get(PassEnv::Main);
+    let effects = state.effects().iter().map(|e| e.skill.clone()).collect();
+    (effects, state.default_skill().cloned())
+}
+
+fn one_skill(gem: &str, lines: &str) -> ActiveSkill {
+    let group = format!(r#"<Skill><Gem skillId="{gem}" level="1" quality="0"/></Skill>"#);
+    let (skills, default) = active_skills(&group, lines);
+    assert!(default.is_none());
+    let [skill] = &*skills else {
+        panic!("one skill: {skills:?}");
+    };
+    skill.clone()
+}
+
+fn flag_names(skill: &ActiveSkill) -> Vec<&str> {
+    skill.flags.iter().collect()
+}
+
+#[test]
+fn active_skill_of_a_spell_has_cast_flags_and_no_weapon_flags() {
+    let fireball = one_skill("FireballPlayer", "");
+    assert_eq!(&*fireball.id, "FireballPlayer");
+    assert_eq!(fireball.disabled, None);
+    let flags = flag_names(&fireball);
+    assert!(
+        flags.contains(&"hit") && flags.contains(&"selfCast"),
+        "{flags:?}"
+    );
+    assert!(!flags.contains(&"weapon1Attack"), "{flags:?}");
+    assert_eq!(fireball.weapon_flags, [ModFlags::empty(); 2]);
+    let cast = ModFlags::HIT | ModFlags::CAST | ModFlags::SPELL;
+    assert!(
+        fireball.mod_flags.contains(cast),
+        "{:?}",
+        fireball.mod_flags
+    );
+    assert!(
+        fireball
+            .keyword_flags
+            .contains(KeywordFlags::SPELL | KeywordFlags::HIT)
+    );
+}
+
+#[test]
+fn active_skill_of_an_unarmed_attack_attacks_with_the_main_hand_or_both_with_hollow_palm() {
+    let palm = one_skill("CracklingPalmPlayer", "");
+    assert_eq!(palm.weapon_flags, [ModFlags::UNARMED, ModFlags::empty()]);
+    let flags = flag_names(&palm);
+    assert!(flags.contains(&"weapon1Attack") && !flags.contains(&"weapon2Attack"));
+    assert!(palm.mod_flags.contains(ModFlags::ATTACK | ModFlags::HIT));
+    let hollow = one_skill("CracklingPalmPlayer", "hollow palm");
+    assert_eq!(hollow.weapon_flags, [ModFlags::UNARMED; 2]);
+    let flags = flag_names(&hollow);
+    assert!(flags.contains(&"weapon2Attack") && flags.contains(&"bothWeaponAttack"));
+}
+
+#[test]
+fn active_skill_without_a_usable_weapon_or_shield_is_disabled_with_only_the_disable_flag() {
+    let boneshatter = one_skill("BoneshatterPlayer", "");
+    assert_eq!(boneshatter.disabled, Some(DisableReason::MainHand));
+    assert_eq!(flag_names(&boneshatter), ["disable"]);
+    let cry = r#"<Skill><Gem skillId="FortifyingCryPlayer" level="1" quality="0"/></Skill>"#;
+    let (skills, _) = active_skills(cry, "");
+    assert_eq!(skills.len(), 2);
+    for skill in &skills {
+        assert_eq!(
+            skill.disabled,
+            Some(DisableReason::RequiresShield),
+            "{}",
+            skill.id
+        );
+        assert_eq!(flag_names(skill), ["disable"]);
+    }
+}
+
+#[test]
+fn active_skill_is_disabled_by_disable_skill_unless_enable_skill() {
+    let disabled = one_skill("FireballPlayer", "disable skills");
+    assert_eq!(disabled.disabled, Some(DisableReason::Disabled));
+    assert_eq!(flag_names(&disabled), ["disable"]);
+    let enabled = one_skill("FireballPlayer", "disable skills\nenable skills");
+    assert_eq!(enabled.disabled, None);
+}
+
+#[test]
+fn active_skill_default_is_the_unarmed_melee_skill_when_there_is_no_main_skill() {
+    let (skills, default) = active_skills("", "");
+    assert!(skills.is_empty());
+    let default = default.expect("a default skill");
+    assert_eq!(&*default.id, "MeleeUnarmedPlayer");
+    assert_eq!(default.weapon_flags[0], ModFlags::UNARMED);
+    assert_eq!(default.disabled, None);
+}
+
+#[test]
+fn active_skill_of_a_gem_without_quality_is_reported() {
+    let group = r#"<Skill><Gem skillId="FireballPlayer" level="1"/></Skill>"#;
+    let build = witch(group, "1", "");
+    assert!(stage_mechanics(&build, DATA.oracle()).contains(&"skills.instance_stats"));
+}
+
+#[test]
+fn skill_setup_alt_quality_comes_from_an_allocated_gemling_quality_node() {
+    let without = run_setup(&fixture(GRANTS_BARRIER, |xml| xml));
+    assert_eq!(
+        without.get(PassEnv::Main).alt_quality(),
+        AltQuality::Without
+    );
+    let thaumaturgy = |xml: String| xml.replace(r#"60287""#, r#"60287,45248,14429""#);
+    let with = run_setup(&fixture(GRANTS_BARRIER, thaumaturgy));
+    assert_eq!(with.get(PassEnv::Main).alt_quality(), AltQuality::With);
+}
+
+#[test]
+fn skill_setup_alt_quality_ignores_a_gemling_quality_custom_mod() {
+    let fireball = r#"<Skill><Gem skillId="FireballPlayer" level="1" quality="0"/></Skill>"#;
+    let envs = run_with(&witch_with_lines(fireball, "gemling quality", ""), &Lines);
+    assert_eq!(envs.get(PassEnv::Main).alt_quality(), AltQuality::Without);
 }

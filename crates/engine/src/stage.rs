@@ -3,12 +3,15 @@
 use tc_core::budget::{BudgetLimits, Counter, RequestBudget};
 use tc_core::model::{Modifier, VarId};
 use tc_core::{ModSource, ParseResult};
+use tc_data::AltQuality;
 use tc_moddb::World;
 
 use crate::StageId;
 use tc_core::stats::{Hand, HandStat, OutFamily, OutStat, SkillDpsEntry, ValueKind};
 
-use crate::{ActorRef, CalcError, Diagnostic, DiagnosticKind, EffectState, InvocationId, State};
+use crate::{
+    ActiveSkill, ActorRef, CalcError, Diagnostic, DiagnosticKind, EffectState, InvocationId, State,
+};
 
 /// One step of the calculation, run by the schedule for each of its invocations.
 ///
@@ -275,6 +278,19 @@ impl<'a> StageCtx<'a> {
     /// [`CalcError::BudgetExceeded`].
     pub fn push_effect(&mut self, effect: EffectState) -> Result<(), CalcError> {
         self.state.push_effect(effect, self.budget)
+    }
+
+    pub(crate) fn set_alt_quality(&mut self, alt_quality: AltQuality) {
+        self.state.set_alt_quality(alt_quality);
+    }
+
+    /// Gives the player PoB's default main skill.
+    ///
+    /// # Errors
+    ///
+    /// [`CalcError::BudgetExceeded`].
+    pub fn set_default_skill(&mut self, skill: ActiveSkill) -> Result<(), CalcError> {
+        self.state.set_default_skill(skill, self.budget)
     }
 
     /// Reports a problem for this invocation; the calculation goes on.

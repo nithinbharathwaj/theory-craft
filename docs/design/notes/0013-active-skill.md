@@ -34,13 +34,13 @@ through the skill cfg, as the skill mod list has nothing else yet at that point.
 ## 3. Where it runs
 
 The weapon data and the `DisableSkill` check read the player's ModDb (keystones, the Facebreaker
-and grenade flags), so construction runs in a stage, `setup.active_skills` (stage 11, after
-`setup.skills`). It builds one active skill per `EffectState` in `activeSkillList` order, plus the
-default skill, and stores it in the `State`: `SkillState` gains the effect index (none for the
-default), and an `ActiveSkill` record with the skill types, the skill flags, the effect list
-(indices into the effect's applied supports), both hands' weapon flags and the three cfgs.
-`calculate_with` adds the main skill's `SkillState` before the schedule as today; the stage adds
-the others, so `SkillRef`s stay stable. The main skill's identity is unchanged from note 0009.
+and grenade flags), so construction runs in a stage: `setup.skills` (stage 10) builds each active
+skill right after it records the effect, in `activeSkillList` order, and stores it with the
+`EffectState`; when the skill setup has no main skill it also builds the default skill, which the
+`State` keeps apart. No stage is added, so the schedule and the `SkillRef`s are unchanged. The
+engine equips no items yet, so both weapon slots are empty: the class's unarmed weapon is in the
+main hand, and in the off hand only with Hollow Palm Technique. The skill cfg is built for the
+`DisableSkill` check only; `skillDist`, `slotName` and `skillPart` are M3-07's.
 
 ## 4. Types
 
@@ -67,17 +67,19 @@ names (ADR-0002 §6), and the data is regenerated; nothing is copied by hand.
 
 | Mechanic | When |
 |---|---|
-| `skills.weapon_items` | a weapon or shield the skill would read (items, M2-30) |
-| `skills.totem_base` | a totem skill whose totem base stats come from a support (`getTotemBaseStats`) |
-| `skills.minion_skills` | an effect that summons minions (`createMinionSkills`, M5) |
+| `skills.totem_base` | a totem skill, whose totem base stats and totem id (`getTotemBaseStats`) are not built |
+| `skills.instance_stats` | a skill whose instance stats PoB cannot build (a nil quality, a stat without an actor level or a value to scale by effectiveness): a Lua error |
+| `skills.facebreaker_damage` | `UseFacebreakerItemDamage`, whose weapon damage sums are not built |
+| `skills.weapon_flag` | a weapon type whose flag `ModFlag` has no bit for (none at the pin) |
 | `skills.support_effects` | (note 0012) unchanged until M3-07 |
 
 ## 7. Prerequisite
 
 The skill cfg uses `tc_moddb::SkillCfg` and the skill tags of M2-06, which are on `main` and not
-yet in the M3-04/M3-05 stack. That stack takes `main` before `m3-06b`. When it does, the gem
-property base-name lookup of note 0012 (`BaseNames`) is replaced by `tc_moddb::GemIds`, which
-implements the same `getGameIdFromGemName` rule.
+yet in the M3-04/M3-05 stack. That stack takes `main` before `m3-06b`. The gem property
+base-name lookup of note 0012 (`BaseNames`) is not replaced by `tc_moddb::GemIds`: 7 base names
+at the pin name several game ids, and `GemIds` would keep one silently where `BaseNames` reports
+the ambiguity.
 
 ## 8. Tests
 

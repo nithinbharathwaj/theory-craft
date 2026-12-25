@@ -21,6 +21,8 @@ export const MECHANIC_MESSAGES: ReadonlyMap<string, string> = new Map(
       "Some skill effects that PoB computes with its own code aren't calculated yet.",
     "skills.energy_blade": "Energy Blade isn't calculated yet.",
     "skills.explode": "Skills that make enemies explode aren't calculated yet.",
+    "skills.facebreaker_damage":
+      "Unarmed attacks that use your gloves' damage aren't calculated yet.",
     "skills.gem_level": "Gem levels outside the game data's range aren't calculated yet.",
     "skills.gem_name": "Gems saved only by name aren't recognised yet, so they're ignored.",
     "skills.gem_property": "Some effects that change gem levels or quality aren't calculated yet.",
@@ -30,11 +32,14 @@ export const MECHANIC_MESSAGES: ReadonlyMap<string, string> = new Map(
       "Some gems with more than one version can't be told apart yet, so they're ignored.",
     "skills.granted_unknown":
       "Some skills granted by passives aren't in the game data yet, so they're ignored.",
+    "skills.instance_stats": "Some skill gem stats can't be worked out yet, so they're ignored.",
     "skills.item_granted": "Skills granted by items aren't calculated yet.",
     "skills.support_contexts":
       "Supports that only apply to some of a gem's skills aren't fully calculated yet.",
     "skills.support_effects": "Support gems that support each other aren't calculated yet.",
     "skills.thorns": "Skills that deal thorns damage aren't calculated yet.",
+    "skills.totem_base": "Totem skills aren't calculated yet.",
+    "skills.weapon_flag": "Some weapon types aren't recognised for attacks yet.",
     "skills.weapon_set_contexts": "Skills used with your other weapon set aren't calculated yet.",
     "tree.allocate_from_radius":
       "Allocating passives near keystones without a connection isn't calculated yet.",

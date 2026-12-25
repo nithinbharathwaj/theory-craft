@@ -11,6 +11,7 @@ use tc_core::model::{ModFlags, ModKind, ModName, VarId};
 use tc_data::GameData;
 use tc_moddb::{KindFilter, QueryCfg};
 
+use super::build::{Builder, Effect};
 use super::gem_property::{BaseNames, GemProperty, Grade, Target};
 use super::supports::{GroupGrades, support_level};
 use super::{Group, SkillSetup, Unsupported};
@@ -79,7 +80,13 @@ impl Stage for SkillsStage<'_> {
         if item_supports(ctx, actor)? {
             unsupported.add("skills.item_granted");
         }
-        record_effects(ctx, skills, &properties, &mut unsupported)?;
+        let class = self.setup.class().id;
+        let builder = Builder::new(ctx, actor, self.data, class, &mut unsupported)?;
+        record_effects(ctx, skills, &properties, &builder, &mut unsupported)?;
+        if skills.main_skill().is_none() {
+            let skill = builder.default_skill(ctx, &mut unsupported)?;
+            ctx.set_default_skill(skill)?;
+        }
         for mechanic in unsupported.0 {
             ctx.diagnose(DiagnosticKind::Unsupported { mechanic })?;
         }
@@ -144,6 +151,7 @@ fn record_effects(
     ctx: &mut StageCtx<'_>,
     skills: &SkillSetup<'_>,
     properties: &Properties,
+    builder: &Builder<'_>,
     unsupported: &mut Unsupported,
 ) -> Result<(), CalcError> {
     let (supports, effects) = (skills.supports(), skills.effects());
@@ -193,12 +201,29 @@ fn record_effects(
                 })
             })
             .collect();
+        let support_skills: Vec<_> = list
+            .iter()
+            .filter_map(|&at| supports.get(at).map(|support| &*support.skill))
+            .collect();
+        let gem = skills
+            .groups()
+            .get(effect.group)
+            .and_then(|group| group.gems.get(effect.gem))
+            .and_then(|gem| gem.gem);
+        let built = Effect {
+            skill: &effect.skill,
+            stat_set: effect.stat_set,
+            grade,
+            gem,
+        };
+        let skill = builder.build(ctx, built, &support_skills, unsupported)?;
         ctx.push_effect(EffectState {
             effect: index,
             level: grade.level,
             quality: grade.quality,
             stat_set: effect.stat_set,
             supports: group_supports,
+            skill,
         })?;
     }
     Ok(())

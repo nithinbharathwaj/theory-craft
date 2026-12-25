@@ -10,9 +10,10 @@ use tc_core::budget::{BudgetedVec, RequestBudget};
 use tc_core::canon::{CanonKey, CanonValue};
 use tc_core::model::{ActorLink, OutputName, VarId};
 use tc_core::stats::OutStat;
+use tc_data::AltQuality;
 use tc_moddb::{ActorId, ItemList, ModLookup, Precision, QueryCfg, StoreClass, StoreId, World};
 
-use crate::{ActorRef, CalcError, Diagnostic, SkillId, SkillRef, StatStore};
+use crate::{ActiveSkill, ActorRef, CalcError, Diagnostic, SkillId, SkillRef, StatStore};
 
 /// One actor: its handle in the world, its main ModDb and its results.
 #[derive(Debug)]
@@ -68,6 +69,8 @@ pub struct EffectState {
     /// (`addBestSupport`), which may name one support twice; none for a group that takes no
     /// supports. Which of them the effect takes is the active skill's to decide.
     pub supports: Box<[SupportState]>,
+    /// The active skill PoB builds from the effect.
+    pub skill: ActiveSkill,
 }
 
 /// An applied support of an active effect's group.
@@ -93,6 +96,8 @@ pub struct State {
     actors: BudgetedVec<Actor>,
     skills: BudgetedVec<SkillState>,
     effects: BudgetedVec<EffectState>,
+    default_skill: Option<ActiveSkill>,
+    alt_quality: AltQuality,
     diagnostics: BudgetedVec<Diagnostic>,
 }
 
@@ -105,6 +110,8 @@ impl State {
             actors: BudgetedVec::new(),
             skills: BudgetedVec::new(),
             effects: BudgetedVec::new(),
+            default_skill: None,
+            alt_quality: AltQuality::Without,
             diagnostics: BudgetedVec::new(),
         }
     }
@@ -261,6 +268,20 @@ impl State {
         self.effects.as_slice()
     }
 
+    /// PoB's default main skill, `MeleeUnarmedPlayer`, which the player gets when the skill
+    /// setup has no main skill.
+    #[must_use]
+    pub fn default_skill(&self) -> Option<&ActiveSkill> {
+        self.default_skill.as_ref()
+    }
+
+    /// Whether skill instances take their alternative quality stats, PoB's
+    /// `env.useAltGemQualityStats`: whether an allocated passive's mods flag `GemlingQuality`.
+    #[must_use]
+    pub fn alt_quality(&self) -> AltQuality {
+        self.alt_quality
+    }
+
     /// The main ModDb of `actor`.
     ///
     /// # Errors
@@ -382,8 +403,22 @@ impl State {
         budget: &mut RequestBudget,
     ) -> Result<(), CalcError> {
         let bytes = effect.supports.len() * std::mem::size_of::<SupportState>();
-        budget.reserve_bytes(bytes)?;
+        budget.reserve_bytes(bytes.saturating_add(effect.skill.heap_bytes()))?;
         Ok(self.effects.push(effect, budget)?)
+    }
+
+    pub(crate) fn set_default_skill(
+        &mut self,
+        skill: ActiveSkill,
+        budget: &mut RequestBudget,
+    ) -> Result<(), CalcError> {
+        budget.reserve_bytes(skill.heap_bytes())?;
+        self.default_skill = Some(skill);
+        Ok(())
+    }
+
+    pub(crate) fn set_alt_quality(&mut self, alt_quality: AltQuality) {
+        self.alt_quality = alt_quality;
     }
 
     pub(crate) fn report(
