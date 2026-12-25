@@ -46,6 +46,22 @@ test.describe("build library", () => {
     await expectStats(page, rows);
   });
 
+  test("a newer schema opened in another tab is not blocked by this tab", async ({ page }) => {
+    await importCode(page, expectedRows(FIXTURE).code);
+
+    const upgraded: unknown = await page.evaluate(`new Promise((resolve) => {
+      const request = indexedDB.open("theory-craft", 2);
+      request.onblocked = () => resolve("blocked");
+      request.onsuccess = () => {
+        request.result.close();
+        resolve("opened");
+      };
+      request.onerror = () => resolve("failed");
+    })`);
+
+    expect(upgraded).toBe("opened");
+  });
+
   test("a build id this browser has not saved goes to Start with a toast", async ({ page }) => {
     await page.goto("./b/unknown");
 

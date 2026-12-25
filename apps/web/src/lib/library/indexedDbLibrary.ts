@@ -38,12 +38,24 @@ function committed(transaction: IDBTransaction): Promise<void> {
   });
 }
 
-function openDatabase(factory: IDBFactory): Promise<IDBDatabase> {
+async function openDatabase(factory: IDBFactory): Promise<IDBDatabase> {
   const request = factory.open(DATABASE, VERSION);
   request.onupgradeneeded = () => {
     request.result.createObjectStore(BUILDS, { keyPath: "id" });
   };
-  return settled(request);
+  const blocked = new Promise<never>((_, reject) => {
+    request.onblocked = () => {
+      request.onsuccess = () => {
+        request.result.close();
+      };
+      reject(new Error("IndexedDB open is blocked by another tab"));
+    };
+  });
+  const db = await Promise.race([settled(request), blocked]);
+  db.onversionchange = () => {
+    db.close();
+  };
+  return db;
 }
 
 function indexedDbLibrary(db: IDBDatabase): BuildLibrary {
