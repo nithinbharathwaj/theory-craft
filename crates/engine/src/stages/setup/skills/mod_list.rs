@@ -67,6 +67,7 @@ pub(super) struct Active<'s> {
     pub(super) stat_set: Option<usize>,
     pub(super) grade: Grade,
     pub(super) gem: Option<&'s Gem>,
+    pub(super) gem_globals: &'s [Modifier],
     pub(super) source: Option<GemSource>,
 }
 
@@ -200,6 +201,9 @@ fn add_gem_mods(
         let level = NewMod::new("GemCorruptionLevel", ModKind::Base, gem.corrupt_level);
         list.add(level.source("Corruption").build())?;
         cfg.set_skill_condition(VarId::from_pob("GemCorrupted"), true);
+    }
+    for global in active.gem_globals {
+        list.add(global.clone())?;
     }
     Ok(())
 }
