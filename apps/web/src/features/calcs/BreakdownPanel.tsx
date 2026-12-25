@@ -9,10 +9,11 @@ import { NOT_CALCULATED } from "../stats/statValues.ts";
 import { BreakdownTable } from "./BreakdownTable.tsx";
 import styles from "./Calcs.module.css";
 import {
-  type BreakdownSection,
+  type FormulaToken,
   GROUP_LABELS,
   type SourceGroup,
   breakdownText,
+  formula,
   groupCounts,
   toSections,
 } from "./breakdown.ts";
@@ -21,6 +22,7 @@ import type { BreakdownState } from "./useBreakdown.ts";
 interface BreakdownPanelProps {
   readonly label: string;
   readonly value: string | undefined;
+  readonly raw: number | undefined;
   readonly state: BreakdownState;
   readonly retry: () => void;
 }
@@ -33,30 +35,21 @@ function errorDetails(error: unknown): string {
   return error instanceof Error ? `${error.name}: ${error.message}` : String(error);
 }
 
-function FormulaStrip({
-  sections,
-  value,
-}: {
-  readonly sections: readonly BreakdownSection[];
-  readonly value: string;
-}) {
-  const override = sections.find((section) => section.id === "override");
-  const parts = override === undefined ? sections : [override];
+function FormulaStrip({ tokens }: { readonly tokens: readonly FormulaToken[] }) {
   return (
     <p className={styles.formula} aria-label="Formula">
-      {parts.map((section, index) => (
-        <span key={section.id} className={styles.formulaPart}>
-          {index > 0 && (
-            <span className={styles.operator}>{section.id === "flat" ? "+" : "×"}</span>
-          )}
-          <span className={styles.token}>
-            <span>{section.total}</span>
-            <span className="caption">{section.id}</span>
+      {tokens.map((token, index) =>
+        token.kind === "operator" ? (
+          <span key={index} className={styles.operator}>
+            {token.text}
           </span>
-        </span>
-      ))}
-      <span className={styles.operator}>=</span>
-      <span className={styles.token}>{value}</span>
+        ) : (
+          <span key={index} className={styles.token}>
+            <span>{token.text}</span>
+            <span className="caption">{token.role}</span>
+          </span>
+        ),
+      )}
     </p>
   );
 }
@@ -64,10 +57,12 @@ function FormulaStrip({
 function Sections({
   label,
   value,
+  raw,
   breakdown,
 }: {
   readonly label: string;
   readonly value: string;
+  readonly raw: number;
   readonly breakdown: NonNullable<Breakdown>;
 }) {
   const [groups, setGroups] = useState<ReadonlySet<SourceGroup>>(new Set());
@@ -80,7 +75,7 @@ function Sections({
   };
   return (
     <>
-      <FormulaStrip sections={all} value={value} />
+      <FormulaStrip tokens={formula(breakdown, raw)} />
       <div className={styles.toolbar}>
         <div role="group" aria-label="Filter sources" className={styles.chips}>
           {groupCounts(breakdown).map(([group, count]) => (
@@ -112,7 +107,13 @@ function Sections({
   );
 }
 
-function Body({ label, value, state, retry }: BreakdownPanelProps & { readonly value: string }) {
+function Body({
+  label,
+  value,
+  raw,
+  state,
+  retry,
+}: BreakdownPanelProps & { readonly value: string; readonly raw: number }) {
   switch (state.status) {
     case "loading":
       return (
@@ -155,7 +156,7 @@ function Body({ label, value, state, retry }: BreakdownPanelProps & { readonly v
           <p className={styles.empty}>Nothing modifies this stat; it&rsquo;s the base value.</p>
         );
       }
-      return <Sections label={label} value={value} breakdown={state.breakdown} />;
+      return <Sections label={label} value={value} raw={raw} breakdown={state.breakdown} />;
     default: {
       const unreachable: never = state;
       throw new Error(`unknown breakdown state ${JSON.stringify(unreachable)}`);
@@ -163,7 +164,7 @@ function Body({ label, value, state, retry }: BreakdownPanelProps & { readonly v
   }
 }
 
-export function BreakdownPanel({ label, value, state, retry }: BreakdownPanelProps) {
+export function BreakdownPanel({ label, value, raw, state, retry }: BreakdownPanelProps) {
   return (
     <section aria-labelledby="calcs-stat" className={styles.panel}>
       <header className={styles.panelHeader}>
@@ -172,10 +173,10 @@ export function BreakdownPanel({ label, value, state, retry }: BreakdownPanelPro
         </h2>
         <span className={styles.kpi}>{value ?? NOT_CALCULATED}</span>
       </header>
-      {value === undefined ? (
+      {value === undefined || raw === undefined ? (
         <p className={styles.empty}>This stat isn&rsquo;t calculated yet.</p>
       ) : (
-        <Body label={label} value={value} state={state} retry={retry} />
+        <Body label={label} value={value} raw={raw} state={state} retry={retry} />
       )}
     </section>
   );

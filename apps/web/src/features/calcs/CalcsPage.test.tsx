@@ -10,15 +10,24 @@ import { fakeEngine } from "../../test/fakeEngine.ts";
 import { CalcsPage } from "./CalcsPage.tsx";
 
 const RESULT: CalcResult = {
-  output: { Life: 328, Mana: 67, FireResist: -25, MissingFireResist: 100, FireResistOverCap: 0 },
+  output: { Life: 285, Mana: 67, FireResist: 75, MissingFireResist: 0, FireResistOverCap: 15 },
   diagnostics: [],
   timings: { totalMs: 2 },
 };
 
+function row(
+  kind: Contribution["kind"],
+  value: number,
+  source: string,
+  rest: Partial<Contribution> = {},
+): Contribution {
+  return { term: "Value", kind, value, source, sourceName: null, tags: [], ...rest };
+}
+
 const LIFE: Breakdown = [
-  { kind: "Base", value: 28, source: "Base", tags: ["Multiplier"] },
-  { kind: "Base", value: 200, source: "Item:Ring 1:Ruby Ring", tags: [] },
-  { kind: "Inc", value: 25, source: "Tree:1234", tags: [] },
+  row("Base", 28, "Base", { tags: ["Multiplier"] }),
+  row("Base", 200, "Item:Ring 1:Ruby Ring"),
+  row("Inc", 25, "Tree:1234", { sourceName: "Constitution" }),
 ];
 
 async function renderCalcs(path: string, explain: EngineClient["explain"]) {
@@ -50,22 +59,33 @@ describe("CalcsPage", () => {
     expect(await screen.findByRole("table", { name: "Base, total +28" })).toBeInTheDocument();
     const flat = screen.getByRole("table", { name: "Flat, total +200" });
     expect(within(flat).getByRole("row", { name: /Ring 1:Ruby Ring · Item/ })).toBeInTheDocument();
+    expect(screen.getByRole("row", { name: /Constitution · Tree/ })).toBeInTheDocument();
     expect(
       screen.getByRole("table", { name: "Increased and reduced, total +25%" }),
     ).toBeInTheDocument();
-    expect(within(panel()).getByText("328", { selector: "header span" })).toBeInTheDocument();
-    expect(screen.getByLabelText("Formula")).toHaveTextContent("+28base++200flat×+25%inc=328");
+    expect(within(panel()).getByText("285", { selector: "header span" })).toBeInTheDocument();
+    expect(screen.getByLabelText("Formula")).toHaveTextContent(
+      "(28base+200flat)×1 + 25%inc=285value",
+    );
   });
 
-  it("asks the engine for the stat in the query", async () => {
+  it("asks the engine for the stat in the query and shows the maximum that caps it", async () => {
     const asked: string[] = [];
     await renderCalcs("/b/b1/calcs?stat=FireResist", (_, stat) => {
       asked.push(stat);
-      return Promise.resolve([{ kind: "Base", value: -60, source: "Base", tags: [] }]);
+      return Promise.resolve([
+        row("Base", -60, "Base"),
+        row("Base", 150, "Custom:A"),
+        row("Base", 75, "Base", { term: "Maximum" }),
+      ]);
     });
 
     expect(await screen.findByRole("table", { name: "Base, total −60" })).toBeInTheDocument();
     expect(asked).toEqual(["FireResist"]);
+    expect(screen.getByRole("table", { name: "Maximum, total 75" })).toBeInTheDocument();
+    expect(screen.getByLabelText("Formula")).toHaveTextContent(
+      "(−60base+150flat)capped at75max=75value",
+    );
     expect(screen.getByRole("link", { name: /^Fire Resistance/ })).toHaveAttribute(
       "aria-current",
       "page",
@@ -92,12 +112,7 @@ describe("CalcsPage", () => {
   });
 
   it("shows the top 12 rows of a long section until Show all is pressed", async () => {
-    const many: Contribution[] = Array.from({ length: 13 }, (_, i) => ({
-      kind: "Inc",
-      value: i + 1,
-      source: `Tree:${String(i)}`,
-      tags: [],
-    }));
+    const many = Array.from({ length: 13 }, (_, i) => row("Inc", i + 1, `Tree:${String(i)}`));
     await renderCalcs("/b/b1/calcs?stat=Life", () => Promise.resolve(many));
 
     const table = await screen.findByRole("table");

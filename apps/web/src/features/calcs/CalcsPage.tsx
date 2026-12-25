@@ -28,6 +28,7 @@ function Calcs({ build, row }: { readonly build: LoadedBuild; readonly row: RowD
             key={row.stat}
             label={row.label}
             value={rowText(row, output)}
+            raw={output[row.stat]}
             state={state}
             retry={retry}
           />
