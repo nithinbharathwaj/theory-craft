@@ -28,12 +28,12 @@ pub enum OutFamily {
     OffenceCosts,
     /// The `OffenceSpeed` family of `outputs.toml`.
     OffenceSpeed,
+    /// The `OffenceHitDamage` family of `outputs.toml`.
+    OffenceHitDamage,
     /// The `OffenceHandBuffs` family of `outputs.toml`.
     OffenceHandBuffs,
     /// The `OffenceDamageEffects` family of `outputs.toml`.
     OffenceDamageEffects,
-    /// The `OffenceHitDamage` family of `outputs.toml`.
-    OffenceHitDamage,
     /// The `OffenceDps` family of `outputs.toml`.
     OffenceDps,
     /// The `SkillDps` family of `outputs.toml`.
@@ -53,9 +53,9 @@ impl OutFamily {
         Self::OffenceSkill,
         Self::OffenceCosts,
         Self::OffenceSpeed,
+        Self::OffenceHitDamage,
         Self::OffenceHandBuffs,
         Self::OffenceDamageEffects,
-        Self::OffenceHitDamage,
         Self::OffenceDps,
         Self::SkillDps,
     ];
@@ -74,9 +74,9 @@ impl OutFamily {
             Self::OffenceSkill => "OffenceSkill",
             Self::OffenceCosts => "OffenceCosts",
             Self::OffenceSpeed => "OffenceSpeed",
+            Self::OffenceHitDamage => "OffenceHitDamage",
             Self::OffenceHandBuffs => "OffenceHandBuffs",
             Self::OffenceDamageEffects => "OffenceDamageEffects",
-            Self::OffenceHitDamage => "OffenceHitDamage",
             Self::OffenceDps => "OffenceDps",
             Self::SkillDps => "SkillDps",
         }
@@ -900,6 +900,8 @@ pub enum OutStat {
     EnemyHasSpellBlock,
     /// PoB's `PreciseTechnique`, in family `OffenceSpeed`.
     PreciseTechnique,
+    /// PoB's `ReservationDpsMultiplier`, in family `OffenceHitDamage`.
+    ReservationDpsMultiplier,
     /// PoB's `OffensiveWarcryEffect`, in family `OffenceHandBuffs`.
     OffensiveWarcryEffect,
     /// PoB's `MaxOffensiveWarcryEffect`, in family `OffenceHandBuffs`.
@@ -936,8 +938,6 @@ pub enum OutStat {
     CullPercent,
     /// PoB's `CullMultiplier`, in family `OffenceDamageEffects`.
     CullMultiplier,
-    /// PoB's `ReservationDpsMultiplier`, in family `OffenceHitDamage`.
-    ReservationDpsMultiplier,
     /// PoB's `AverageBurstDamage`, in family `OffenceDps`.
     AverageBurstDamage,
     /// PoB's `ShowBurst`, in family `OffenceDps`.
@@ -1354,6 +1354,7 @@ impl OutStat {
         Self::SustainableTrauma,
         Self::EnemyHasSpellBlock,
         Self::PreciseTechnique,
+        Self::ReservationDpsMultiplier,
         Self::OffensiveWarcryEffect,
         Self::MaxOffensiveWarcryEffect,
         Self::TheoreticalOffensiveWarcryEffect,
@@ -1372,7 +1373,6 @@ impl OutStat {
         Self::TriggerOverlaps,
         Self::CullPercent,
         Self::CullMultiplier,
-        Self::ReservationDpsMultiplier,
         Self::AverageBurstDamage,
         Self::ShowBurst,
     ];
@@ -1788,6 +1788,7 @@ impl OutStat {
             Self::SustainableTrauma => "SustainableTrauma",
             Self::EnemyHasSpellBlock => "enemyHasSpellBlock",
             Self::PreciseTechnique => "PreciseTechnique",
+            Self::ReservationDpsMultiplier => "ReservationDpsMultiplier",
             Self::OffensiveWarcryEffect => "OffensiveWarcryEffect",
             Self::MaxOffensiveWarcryEffect => "MaxOffensiveWarcryEffect",
             Self::TheoreticalOffensiveWarcryEffect => "TheoreticalOffensiveWarcryEffect",
@@ -1806,7 +1807,6 @@ impl OutStat {
             Self::TriggerOverlaps => "TriggerOverlaps",
             Self::CullPercent => "CullPercent",
             Self::CullMultiplier => "CullMultiplier",
-            Self::ReservationDpsMultiplier => "ReservationDpsMultiplier",
             Self::AverageBurstDamage => "AverageBurstDamage",
             Self::ShowBurst => "ShowBurst",
         }
@@ -2223,6 +2223,7 @@ impl OutStat {
             Self::SustainableTrauma => OutFamily::OffenceSpeed,
             Self::EnemyHasSpellBlock => OutFamily::OffenceSpeed,
             Self::PreciseTechnique => OutFamily::OffenceSpeed,
+            Self::ReservationDpsMultiplier => OutFamily::OffenceHitDamage,
             Self::OffensiveWarcryEffect => OutFamily::OffenceHandBuffs,
             Self::MaxOffensiveWarcryEffect => OutFamily::OffenceHandBuffs,
             Self::TheoreticalOffensiveWarcryEffect => OutFamily::OffenceHandBuffs,
@@ -2241,7 +2242,6 @@ impl OutStat {
             Self::TriggerOverlaps => OutFamily::OffenceDamageEffects,
             Self::CullPercent => OutFamily::OffenceDamageEffects,
             Self::CullMultiplier => OutFamily::OffenceDamageEffects,
-            Self::ReservationDpsMultiplier => OutFamily::OffenceHitDamage,
             Self::AverageBurstDamage => OutFamily::OffenceDps,
             Self::ShowBurst => OutFamily::OffenceDps,
         }
@@ -2658,6 +2658,7 @@ impl OutStat {
             Self::SustainableTrauma => ValueKind::Number,
             Self::EnemyHasSpellBlock => ValueKind::Bool,
             Self::PreciseTechnique => ValueKind::Bool,
+            Self::ReservationDpsMultiplier => ValueKind::Number,
             Self::OffensiveWarcryEffect => ValueKind::Number,
             Self::MaxOffensiveWarcryEffect => ValueKind::Number,
             Self::TheoreticalOffensiveWarcryEffect => ValueKind::Number,
@@ -2676,7 +2677,6 @@ impl OutStat {
             Self::TriggerOverlaps => ValueKind::Number,
             Self::CullPercent => ValueKind::Number,
             Self::CullMultiplier => ValueKind::Number,
-            Self::ReservationDpsMultiplier => ValueKind::Number,
             Self::AverageBurstDamage => ValueKind::Number,
             Self::ShowBurst => ValueKind::Bool,
         }
@@ -3533,6 +3533,7 @@ pub(crate) static OUT_STAT_NAMES: [&str; 428] = [
     "SustainableTrauma",
     "enemyHasSpellBlock",
     "PreciseTechnique",
+    "ReservationDpsMultiplier",
     "OffensiveWarcryEffect",
     "MaxOffensiveWarcryEffect",
     "TheoreticalOffensiveWarcryEffect",
@@ -3551,7 +3552,6 @@ pub(crate) static OUT_STAT_NAMES: [&str; 428] = [
     "TriggerOverlaps",
     "CullPercent",
     "CullMultiplier",
-    "ReservationDpsMultiplier",
     "AverageBurstDamage",
     "ShowBurst",
 ];
