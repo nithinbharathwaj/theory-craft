@@ -21,6 +21,7 @@ export const MECHANIC_MESSAGES: ReadonlyMap<string, string> = new Map(
     "items.mod_range":
       "Some saved item modifier rolls differ from the item text, so item stats may differ.",
     "items.rejected": "Some items couldn't be read, so they're ignored.",
+    "items.slot_weapon_data": "Weapon modifiers that apply in only one hand aren't calculated yet.",
     "items.special_uniques": "Some uniques with special handling aren't calculated yet.",
     "items.ties":
       "Some item modifiers match more than one game modifier, so item stats may differ.",

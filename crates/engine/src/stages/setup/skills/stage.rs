@@ -15,8 +15,10 @@ use super::build::{Builder, Effect};
 use super::gem_property::{Ambiguous, BaseNames, GemProperty, Grade, Target, Unreadable};
 use super::mod_list::{GemSource, Taken};
 use super::supports::{GroupGrades, support_level};
+use super::weapons::set_weapons;
 use super::{ActiveEffect, Group, SkillSetup, Unsupported};
 use crate::stages::setup::Setup;
+use crate::stages::setup::gear::Gear;
 use crate::stages::setup::new_mod::NewMod;
 use crate::{
     ActorRef, CalcError, DiagnosticKind, EffectState, InvocationId, OutFamily, Stage, StageCtx,
@@ -46,6 +48,8 @@ pub(in crate::stages::setup) struct SkillsStage<'d> {
     pub(in crate::stages::setup) setup: &'d Setup<'d>,
     /// The game data, whose gems the gem properties match by name.
     pub(in crate::stages::setup) data: &'d GameData,
+    /// The gear, whose hand slots' items give the weapons.
+    pub(in crate::stages::setup) gear: Gear<'d>,
 }
 
 impl Stage for SkillsStage<'_> {
@@ -83,7 +87,9 @@ impl Stage for SkillsStage<'_> {
             unsupported.add("skills.item_granted");
         }
         let class = self.setup.class().id;
-        let builder = Builder::new(ctx, actor, self.data, class, &mut unsupported)?;
+        let held = self.gear.hands(ctx)?;
+        let hands = set_weapons(ctx, actor, self.data, class, held, &mut unsupported)?;
+        let builder = Builder::new(ctx, actor, self.data, hands)?;
         record_effects(ctx, skills, &properties, &builder, &mut unsupported)?;
         if skills.main_skill().is_none() {
             let skill = builder.default_skill(ctx, &mut unsupported)?;

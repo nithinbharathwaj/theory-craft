@@ -123,7 +123,11 @@ impl<'d> SetupStages<'d> {
             items: Gear::new(build.items.as_ref(), data, setup, source, Phase::Items),
             tree: Tree { setup, source },
             item_bonuses: Gear::new(build.items.as_ref(), data, setup, source, Phase::Bonuses),
-            skills: SkillsStage { setup, data },
+            skills: SkillsStage {
+                setup,
+                data,
+                gear: Gear::new(build.items.as_ref(), data, setup, source, Phase::Items),
+            },
         }
     }
 

@@ -182,7 +182,35 @@ struct Equipped<'d> {
     mods: Option<SlotMods>,
 }
 
+/// An item in a hand slot of the active weapon set, PoB's `itemList["Weapon 1"]` or
+/// `itemList["Weapon 2"]`.
+#[derive(Debug)]
+pub(super) struct Held<'d> {
+    pub(super) item: Item,
+    pub(super) base: &'d ItemBase,
+}
+
 impl<'d> Gear<'d> {
+    /// The items in the main hand and the off hand slots, whatever the gear's phase.
+    pub(super) fn hands(&self, ctx: &mut StageCtx<'_>) -> Result<[Option<Held<'d>>; 2], CalcError> {
+        let (Some(items), Some(data)) = (self.items, &self.data) else {
+            return Ok([None, None]);
+        };
+        let mut hands = [None, None];
+        for equipped in self.equip(ctx, items, data, Report::Quiet)? {
+            let hand = match equipped.slot.base_name {
+                "Weapon 1" => &mut hands[0],
+                "Weapon 2" => &mut hands[1],
+                _ => continue,
+            };
+            *hand = Some(Held {
+                item: equipped.item,
+                base: equipped.base,
+            });
+        }
+        Ok(hands)
+    }
+
     fn equip(
         &self,
         ctx: &mut StageCtx<'_>,
