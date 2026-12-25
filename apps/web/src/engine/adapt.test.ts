@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { toCalcResult } from "./adapt.ts";
 import { statLabel } from "../features/stats/displayStats.ts";
-import { type Diagnostic, type NumericOutputKey, OutputSchema } from "./contract.ts";
+import { type Diagnostic, StatsSchema } from "./contract.ts";
 import { type RawDiagnostic, RawCalculationSchema } from "./wasmPayload.ts";
 
 const INVOCATION = "setup.tree|player|-|-|main|1";
@@ -63,7 +63,7 @@ describe("toCalcResult", () => {
     const raw = RawCalculationSchema.parse({
       output: {
         Life: 1,
-        MainHand: { Accuracy: 336 },
+        OffHand: { $t: "empty" },
         SkillDPS: [{ name: "Spark", dps: 12.5, source: { $fn: "Modules/Calcs.lua:10", key: "k" } }],
         Name: "x",
       },
@@ -77,8 +77,26 @@ describe("toCalcResult", () => {
     });
   });
 
-  it("drops a non-finite stat the UI does not show without a diagnostic", () => {
-    const result = toCalcResult({ output: { TotalEHP: { $f: "inf" } }, diagnostics: [] }, 0);
+  it("reads each hand's accuracy and diagnoses a non-finite one by its row", () => {
+    const result = toCalcResult(
+      {
+        output: { MainHand: { Accuracy: 336 }, OffHand: { Accuracy: { $f: "nan" } } },
+        diagnostics: [],
+      },
+      0,
+    );
+
+    expect(result.output).toEqual({ MainHandAccuracy: 336 });
+    expect(result.diagnostics.map((d) => d.message)).toEqual([
+      "OH Accuracy couldn't be calculated (the result was not a number), so it isn't shown.",
+    ]);
+  });
+
+  it.each([
+    ["a key outside the output contract", "PhysicalResist"],
+    ["a condition input the sidebar does not show", "TriggerTime"],
+  ])("drops a non-finite value of %s without a diagnostic", (_, key) => {
+    const result = toCalcResult({ output: { [key]: { $f: "inf" } }, diagnostics: [] }, 0);
 
     expect(result).toEqual({ output: {}, diagnostics: [], timings: { totalMs: 0 } });
   });
@@ -183,10 +201,7 @@ describe("toCalcResult", () => {
   });
 
   it("has a sidebar label for every numeric stat it can warn about", () => {
-    const keys = Object.keys(OutputSchema.shape).filter(
-      (key): key is NumericOutputKey =>
-        Object.hasOwn(OutputSchema.shape, key) && key !== "ChaosInoculation",
-    );
+    const keys = StatsSchema.keyof().options;
 
     expect(keys.filter((key) => statLabel(key) === undefined)).toEqual([]);
   });

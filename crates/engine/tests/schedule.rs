@@ -9,9 +9,9 @@ use tc_core::canon;
 use tc_core::model::{ActorLink, ModKind, ModName, Modifier, OutputName, VarId};
 use tc_core::{ModSource, ParseResult};
 use tc_engine::{
-    ActorRef, CalcError, CheckpointId, DiagnosticKind, Envs, Hand, InvocationId, LineOrigin,
-    LineProblem, OutFamily, OutStat, PassEnv, PassKind, Schedule, ScheduleProblem, Scope, SkillId,
-    Stage, StageCtx, StageId, State,
+    ActorRef, CalcError, Capture, CheckpointId, Diagnostic, DiagnosticKind, Envs, Hand,
+    InvocationId, LineOrigin, LineProblem, OutFamily, OutStat, PassEnv, PassKind, Progress,
+    Schedule, ScheduleProblem, Scope, SkillId, Stage, StageCtx, StageId, State,
 };
 use tc_moddb::{Precision, QueryCfg};
 
@@ -637,4 +637,168 @@ fn diagnose_mod_line_reserves_the_line() {
     assert!(
         matches!(err, CalcError::BudgetExceeded(exceeded) if exceeded.counter == Counter::Memory)
     );
+}
+
+/// What a run of [`run_in_phases`] observed.
+#[derive(Debug, PartialEq)]
+struct Observed {
+    steps: String,
+    ids: Vec<String>,
+    captures: Vec<Capture>,
+    stats: Vec<(OutStat, f64)>,
+    diagnostics: Vec<Diagnostic>,
+    charged: u64,
+}
+
+/// Pushes a pass of `a`, a checkpoint, `report` (which diagnoses), `b`, `a` and a checkpoint,
+/// running the steps pushed so far after the first checkpoint when `split`, then the rest.
+fn run_in_phases(split: bool) -> Observed {
+    let report = toy("report", &[], |ctx, _| {
+        ctx.diagnose(DiagnosticKind::Unsupported { mechanic: "toy" })
+    });
+    let (a, b) = (digit("a", 1.0), digit("b", 2.0));
+    let mut budget = RequestBudget::default();
+    let mut envs = envs(&[ActorRef::Player], &mut budget);
+    let mut run = RequestBudget::default();
+    let mut progress = Progress::capturing();
+    let player = Scope::actor(ActorRef::Player);
+    let checkpoint = CheckpointId::new("AfterDefence");
+    let mut schedule = Schedule::new();
+    schedule
+        .begin_pass(PassKind::Main, PassEnv::Main, &mut budget)
+        .unwrap();
+    schedule.invoke(&a, player.clone(), &mut budget).unwrap();
+    schedule
+        .checkpoint(checkpoint, player.clone(), &mut budget)
+        .unwrap();
+    if split {
+        schedule
+            .run_pending(&mut progress, &mut envs, &mut run)
+            .unwrap();
+        assert_eq!(order(&envs), Some(1.0));
+    }
+    for stage in [&report as &dyn Stage, &b, &a] {
+        schedule.invoke(stage, player.clone(), &mut budget).unwrap();
+    }
+    schedule
+        .checkpoint(checkpoint, player, &mut budget)
+        .unwrap();
+    schedule.end_pass(&mut budget).unwrap();
+    let captures = if split {
+        schedule
+            .run_pending(&mut progress, &mut envs, &mut run)
+            .unwrap();
+        progress.into_captures()
+    } else {
+        schedule.run_captured(&mut envs, &mut run).unwrap()
+    };
+    let state = main(&envs);
+    Observed {
+        steps: format!("{:?}", schedule.steps()),
+        ids: schedule.invocations().map(ToString::to_string).collect(),
+        captures: captures.as_slice().to_vec(),
+        stats: state.stats(ActorRef::Player).unwrap().iter().collect(),
+        diagnostics: state.diagnostics().to_vec(),
+        charged: run.used(Counter::ScheduleSteps),
+    }
+}
+
+#[test]
+fn run_pending_in_two_phases_matches_one_run() {
+    let split = run_in_phases(true);
+    assert_eq!(split, run_in_phases(false));
+    let ids = [
+        "a|player|-|-|main|1",
+        "report|player|-|-|main|1",
+        "b|player|-|-|main|1",
+        "a|player|-|-|main|2",
+    ];
+    assert_eq!(split.ids, ids);
+    let captured: Vec<_> = split
+        .captures
+        .iter()
+        .map(|capture| capture.instance.to_string())
+        .collect();
+    let want = [
+        "AfterDefence|player|-|-|main|1",
+        "AfterDefence|player|-|-|main|2",
+    ];
+    assert_eq!(captured, want);
+    assert_ne!(split.captures[0].output, split.captures[1].output);
+    assert_eq!(split.stats, [(ORDER, 121.0)]);
+    assert_eq!(split.diagnostics.len(), 1);
+    assert_eq!(split.charged, 8);
+}
+
+#[test]
+fn run_pending_with_nothing_pending_runs_and_charges_nothing() {
+    let mut budget = RequestBudget::default();
+    let a = digit("a", 1.0);
+    let schedule = one_pass(&[&a], &mut budget);
+    let mut envs = envs(&[ActorRef::Player], &mut budget);
+    let mut run = RequestBudget::default();
+    let mut progress = Progress::new();
+    for _ in 0..2 {
+        schedule
+            .run_pending(&mut progress, &mut envs, &mut run)
+            .unwrap();
+    }
+    assert_eq!(order(&envs), Some(1.0));
+    assert_eq!(run.used(Counter::ScheduleSteps), 3);
+    assert!(progress.into_captures().as_slice().is_empty());
+}
+
+#[test]
+fn run_pending_over_the_step_budget_fails_before_any_pending_step_runs() {
+    let mut budget = RequestBudget::default();
+    let (a, b) = (digit("a", 1.0), digit("b", 2.0));
+    let mut schedule = Schedule::new();
+    schedule
+        .begin_pass(PassKind::Main, PassEnv::Main, &mut budget)
+        .unwrap();
+    let player = Scope::actor(ActorRef::Player);
+    schedule.invoke(&a, player.clone(), &mut budget).unwrap();
+    let mut envs = envs(&[ActorRef::Player], &mut budget);
+    let mut run = RequestBudget::new(BudgetLimits::default().with(Counter::ScheduleSteps, 3));
+    let mut progress = Progress::new();
+    schedule
+        .run_pending(&mut progress, &mut envs, &mut run)
+        .unwrap();
+    schedule.invoke(&b, player, &mut budget).unwrap();
+    schedule.end_pass(&mut budget).unwrap();
+    let err = schedule
+        .run_pending(&mut progress, &mut envs, &mut run)
+        .unwrap_err();
+    assert!(matches!(
+        err,
+        CalcError::BudgetExceeded(exceeded) if exceeded.counter == Counter::ScheduleSteps
+    ));
+    assert_eq!(order(&envs), Some(1.0));
+    assert_eq!(run.used(Counter::ScheduleSteps), 2);
+}
+
+#[test]
+fn run_captured_with_a_pass_left_open_fails_and_runs_nothing() {
+    let mut budget = RequestBudget::default();
+    let a = digit("a", 1.0);
+    let mut schedule = Schedule::new();
+    schedule
+        .begin_pass(PassKind::Main, PassEnv::Main, &mut budget)
+        .unwrap();
+    let player = Scope::actor(ActorRef::Player);
+    schedule.invoke(&a, player, &mut budget).unwrap();
+    let mut envs = envs(&[ActorRef::Player], &mut budget);
+    let mut run = RequestBudget::default();
+    schedule
+        .run_pending(&mut Progress::new(), &mut envs, &mut run)
+        .unwrap();
+    let err = schedule.run_captured(&mut envs, &mut run).unwrap_err();
+    assert!(matches!(
+        err,
+        CalcError::Schedule {
+            problem: ScheduleProblem::UnclosedPass
+        }
+    ));
+    assert_eq!(order(&envs), Some(1.0));
+    assert_eq!(run.used(Counter::ScheduleSteps), 2);
 }
