@@ -1,9 +1,4 @@
-import {
-  type BuildLibrary,
-  type SavedBuild,
-  createMemoryLibrary,
-  parseSavedBuild,
-} from "./savedBuild.ts";
+import { type BuildLibrary, createMemoryLibrary, parseSavedBuild } from "./savedBuild.ts";
 
 const DATABASE = "theory-craft";
 const VERSION = 1;
@@ -71,24 +66,40 @@ export function closeOnVersionChange(
     onClosed();
   });
   return {
+    storage: () => current.storage(),
+    list: () => current.list(),
     get: (id) => current.get(id),
     put: (build) => current.put(build),
+    delete: (id) => current.delete(id),
   };
 }
 
+function write(db: IDBDatabase, change: (store: IDBObjectStore) => void): Promise<void> {
+  const transaction = db.transaction(BUILDS, "readwrite");
+  change(transaction.objectStore(BUILDS));
+  return committed(transaction);
+}
+
 function indexedDbLibrary(db: IDBDatabase): BuildLibrary {
+  const read = () => db.transaction(BUILDS, "readonly").objectStore(BUILDS);
   return {
+    storage: () => Promise.resolve("persistent"),
+    list: async () => {
+      const values: readonly unknown[] = await settled(read().getAll());
+      return values.map(parseSavedBuild).filter((build) => build !== undefined);
+    },
     get: async (id) => {
-      const value: unknown = await settled(
-        db.transaction(BUILDS, "readonly").objectStore(BUILDS).get(id),
-      );
+      const value: unknown = await settled(read().get(id));
       return parseSavedBuild(value);
     },
-    put: (build: SavedBuild) => {
-      const transaction = db.transaction(BUILDS, "readwrite");
-      transaction.objectStore(BUILDS).put(build);
-      return committed(transaction);
-    },
+    put: (build) =>
+      write(db, (store) => {
+        store.put(build);
+      }),
+    delete: (id) =>
+      write(db, (store) => {
+        store.delete(id);
+      }),
   };
 }
 
@@ -111,9 +122,14 @@ export function createBrowserLibrary(
 ): BuildLibrary {
   const opening = openLibrary(factory, onClosed);
   return {
+    storage: async () => (await opening).storage(),
+    list: async () => (await opening).list(),
     get: async (id) => (await opening).get(id),
     put: async (build) => {
       await (await opening).put(build);
+    },
+    delete: async (id) => {
+      await (await opening).delete(id);
     },
   };
 }

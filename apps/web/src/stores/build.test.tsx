@@ -454,10 +454,7 @@ describe("createBuildStore library", () => {
 
   it("keeps the calculated build and reports the error when saving fails", async () => {
     const full = new DOMException("quota", "QuotaExceededError");
-    const library: BuildLibrary = {
-      get: () => Promise.resolve(undefined),
-      put: () => Promise.reject(full),
-    };
+    const library: BuildLibrary = { ...createMemoryLibrary(), put: () => Promise.reject(full) };
     const reported: unknown[] = [];
     const store = createBuildStore({
       engine: fakeEngine(),

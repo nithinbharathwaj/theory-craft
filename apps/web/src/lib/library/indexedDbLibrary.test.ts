@@ -21,7 +21,7 @@ class FakeDatabase extends EventTarget {
 
 function refusingLibrary(): BuildLibrary {
   const closed = () => Promise.reject(new DOMException("closed", "InvalidStateError"));
-  return { get: closed, put: closed };
+  return { storage: closed, list: closed, get: closed, put: closed, delete: closed };
 }
 
 describe("closeOnVersionChange", () => {
@@ -49,5 +49,7 @@ describe("closeOnVersionChange", () => {
     expect(db.closes).toBe(1);
     expect(reports).toBe(1);
     expect(await library.get("b1")).toEqual(BUILD);
+    expect(await library.storage()).toBe("session");
+    expect(await library.list()).toEqual([BUILD]);
   });
 });

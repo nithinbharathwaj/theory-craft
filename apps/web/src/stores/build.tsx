@@ -104,7 +104,7 @@ export function createBuildStore({
   reportError = (error) => {
     globalThis.reportError(error);
   },
-  newId = () => crypto.randomUUID().slice(0, 8),
+  newId = () => crypto.randomUUID(),
   now = Date.now,
 }: BuildStoreDeps): StoreApi<BuildState> {
   let latest = 0;
