@@ -33,8 +33,9 @@ vars = [
   "FullLife",
 ]
 
-# Scalar families. A stage declares the families it writes. `numbers` hold Lua numbers and
-# `flags` Lua booleans. An `actor` stat projects to `/<name>`; a `hand` stat projects into each
+# Scalar families. A stage declares the families it writes. `numbers` hold Lua numbers,
+# `flags` Lua booleans, and `labels` a Lua number or string, as PoB's `ChainMaxString` holds a
+# count or "Cannot chain". An `actor` stat projects to `/<name>`; a `hand` stat projects into each
 # hand table of the `Hand` collection, `/MainHand/<name>` or `/OffHand/<name>`.
 
 # Behaviour reference: CalcPerform.lua calcs.perform § mergeCharms (lines 1775-1857) @ 0ed218c5

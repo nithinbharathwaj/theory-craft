@@ -15,7 +15,7 @@ impl StatStore {
     /// [`canon::encode_flat`](tc_core::canon::encode_flat) writes as the typed paths of
     /// `golden.json`.
     ///
-    /// A stat never written is absent, which differs from `0` or `false`; a hand table or a
+    /// A stat never written is absent, which differs from `0`, `false` or `""`; a hand table or a
     /// `SkillDPS` list that was added but holds nothing is PoB's empty table. Charges the
     /// budget for the `SkillDPS` copy and the table it builds; the copy of the scalars and hand
     /// stats is bounded by the declared stats.
@@ -31,7 +31,10 @@ impl StatStore {
         let flags = self
             .flags()
             .map(|(stat, value)| (stat, OutValue::Bool(value)));
-        for (stat, value) in numbers.chain(flags) {
+        let labels = self
+            .labels()
+            .map(|(stat, value)| (stat, OutValue::Label(value.clone())));
+        for (stat, value) in numbers.chain(flags).chain(labels) {
             output.set(stat, value).map_err(projection)?;
         }
         for (hand, table) in self.hands() {

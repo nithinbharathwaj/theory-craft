@@ -45,4 +45,4 @@ pub use stage::{Stage, StageCtx};
 pub use stages::{offence, perform, setup};
 pub use state::{EffectState, SkillState, State, SupportState};
 pub use stats::StatStore;
-pub use tc_core::stats::{HandStat, OutFamily, OutStat, SkillDpsEntry, ValueKind};
+pub use tc_core::stats::{HandStat, Label, OutFamily, OutStat, SkillDpsEntry, ValueKind};

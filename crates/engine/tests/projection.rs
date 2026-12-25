@@ -12,8 +12,9 @@ use std::path::{Path, PathBuf};
 use tc_core::budget::{BudgetLimits, Counter, RequestBudget};
 use tc_core::canon::{self, CanonValue};
 use tc_engine::{
-    ActorRef, CalcError, Envs, Hand, HandStat, InvocationId, OutFamily, OutStat, PassEnv, PassKind,
-    Schedule, Scope, SkillDpsEntry, Stage, StageCtx, StageId, StatStore, State, ValueKind,
+    ActorRef, CalcError, Envs, Hand, HandStat, InvocationId, Label, OutFamily, OutStat, PassEnv,
+    PassKind, Schedule, Scope, SkillDpsEntry, Stage, StageCtx, StageId, StatStore, State,
+    ValueKind,
 };
 use tc_moddb::Precision;
 
@@ -122,8 +123,12 @@ fn an_empty_store_projects_the_empty_table_and_empty_collections_stay() {
 fn writers_reject_undeclared_families_and_values_of_the_wrong_lua_type() {
     let mut budget = RequestBudget::default();
     let player = ActorRef::Player;
-    let cases: [(&Body<'_>, &str); 5] = [
+    let cases: [(&Body<'_>, &str); 6] = [
         (&|ctx| ctx.set_flag(player, OutStat::Life, true), "Life"),
+        (
+            &|ctx| ctx.set_label(player, OutStat::Life, Label::Text("0".into())),
+            "Life",
+        ),
         (
             &|ctx| ctx.set_flag(player, OutStat::CappingES, true),
             "undeclared",
