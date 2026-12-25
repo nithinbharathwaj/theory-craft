@@ -248,6 +248,7 @@ fn line_origin(origin: LineOrigin) -> String {
     match origin {
         LineOrigin::Custom { block } => Object::kind("Custom").int("block", block),
         LineOrigin::TreeNode { node } => Object::kind("TreeNode").int("node", node),
+        LineOrigin::Item { slot } => Object::kind("Item").text("slot", slot),
         _ => Object::kind("Other"),
     }
     .finish()

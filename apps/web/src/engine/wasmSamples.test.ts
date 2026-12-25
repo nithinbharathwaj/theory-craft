@@ -10,7 +10,7 @@ import { RawCalculationSchema, RawEngineErrorSchema } from "./wasmPayload.ts";
 
 const SAMPLES = new URL("../../../../crates/wasm/tests/samples/", import.meta.url);
 const ENGINE_SOURCE = new URL("../../../../crates/engine/src/", import.meta.url);
-const BARE_MECHANICS = ["items", "skills", "party"];
+const BARE_MECHANICS = ["skills", "party"];
 
 const NOT_IN_AN_EMPTY_BUILD: readonly NumericOutputKey[] = ["ReqStr", "ReqDex", "ReqInt"];
 

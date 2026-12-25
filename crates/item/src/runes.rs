@@ -27,6 +27,12 @@ impl<'a> RuneCatalog<'a> {
         }
     }
 
+    /// The rune named `name`.
+    #[must_use]
+    pub fn get(&self, name: &str) -> Option<&'a Rune> {
+        self.by_name.get(name).copied()
+    }
+
     /// Whether every one of `runes` is `None` or a rune the catalog knows.
     pub(crate) fn knows_all(&self, runes: &[Box<str>]) -> bool {
         runes

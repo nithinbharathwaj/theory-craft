@@ -32,13 +32,8 @@ impl Stage for Character<'_> {
     }
 
     fn run(&self, ctx: &mut StageCtx<'_>, invocation: &InvocationId) -> Result<(), CalcError> {
-        for (mechanic, used) in [
-            ("items", self.build.items.as_ref().is_some_and(has_items)),
-            ("party", self.build.party_buffs),
-        ] {
-            if used {
-                ctx.diagnose(DiagnosticKind::Unsupported { mechanic })?;
-            }
+        if self.build.party_buffs {
+            ctx.diagnose(DiagnosticKind::Unsupported { mechanic: "party" })?;
         }
         for modifier in self.mods()? {
             ctx.add_mod(invocation.actor, modifier.build())?;

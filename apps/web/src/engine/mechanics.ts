@@ -1,6 +1,5 @@
 export const MECHANIC_MESSAGES: ReadonlyMap<string, string> = new Map(
   Object.entries({
-    items: "Items aren't calculated yet. Stats ignore your gear.",
     skills: "Skills aren't calculated yet. Stats ignore your skill gems.",
     party: "Party buffs aren't calculated yet. Stats ignore them.",
     "config.options": "Some configuration options aren't calculated yet. Stats ignore them.",
@@ -13,6 +12,20 @@ export const MECHANIC_MESSAGES: ReadonlyMap<string, string> = new Map(
     "defence.reserved_pool_aura": "Auras based on reserved life or mana aren't calculated yet.",
     "defence.resist_conversion": "Converting one resistance to another isn't calculated yet.",
     "defence.skill_reservation": "Reservation by skills isn't calculated yet.",
+    "items.disablers": "Items that disable other item slots aren't calculated yet.",
+    "items.explode": "Items that make enemies explode aren't calculated yet.",
+    "items.extra_slots":
+      "Items in the third ring slot and Prospero's Coin slots aren't calculated yet.",
+    "items.flasks": "Flasks and charms aren't calculated yet.",
+    "items.jewels": "Jewels aren't calculated yet.",
+    "items.mod_range":
+      "Some saved item modifier rolls differ from the item text, so item stats may differ.",
+    "items.rejected": "Some items couldn't be read, so they're ignored.",
+    "items.special_uniques": "Some uniques with special handling aren't calculated yet.",
+    "items.ties":
+      "Some item modifiers match more than one game modifier, so item stats may differ.",
+    "items.tree_effects":
+      "Passives that change which items you can equip or how they apply aren't calculated yet.",
     "offence.ancestral_boost":
       "Fist of War, Ancestral Call and other Ancestral Boost effects aren't calculated yet.",
     "offence.armour_break_below_zero":
@@ -64,6 +77,7 @@ export const MECHANIC_MESSAGES: ReadonlyMap<string, string> = new Map(
     "tree.cluster_nodes": "Cluster jewel passives aren't calculated yet.",
     "tree.explode": "Passives that make enemies explode aren't calculated yet.",
     "tree.gapped_tags": "Some passive modifiers aren't limited to their weapon set yet.",
+    "tree.granted_nodes": "Passives allocated by items or other effects aren't calculated yet.",
     "tree.keystones": "Keystone effects aren't calculated yet.",
     "tree.node_effects": "Passives that change other passives' effects aren't calculated yet.",
     "tree.small_passive_effect": "Increased effect of small passives isn't calculated yet.",

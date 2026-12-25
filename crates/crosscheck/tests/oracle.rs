@@ -14,7 +14,7 @@ use tc_build::{Build, Limits, Node};
 use tc_core::{ModSource, ParseResult, RequestBudget};
 use tc_crosscheck::data;
 use tc_data::{GameData, OracleOrigin, UnsupportedLine};
-use tc_item::{AffixCatalog, BaseCatalog, HighPrecision, ItemData, RuneCatalog, StatOrder};
+use tc_item::ItemData;
 
 /// Lua's `%s` class: the ASCII whitespace PoB trims custom-mod lines by.
 const LUA_SPACE: [char; 6] = [' ', '\t', '\n', '\x0b', '\x0c', '\r'];
@@ -98,14 +98,7 @@ fn active_fixtures() -> Vec<String> {
 /// Reads the text of every item each active L4 fixture's saved build holds, as the engine does,
 /// and gives the lines that asks `source` for.
 fn item_lines(data: &GameData, source: &dyn ModSource) -> BTreeSet<String> {
-    let items = ItemData {
-        bases: BaseCatalog::new(data.item_bases()),
-        scalability: data.mod_scalability(),
-        precision: HighPrecision::from_table(data.high_precision_mods()),
-        stat_order: StatOrder::new(data.item_mods()),
-        affixes: AffixCatalog::new(data.item_mods()),
-        runes: RuneCatalog::new(data.runes()),
-    };
+    let items = ItemData::new(data);
     let recording = Recording {
         source,
         seen: Mutex::new(BTreeSet::new()),

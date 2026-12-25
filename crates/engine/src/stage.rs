@@ -8,7 +8,7 @@ use tc_core::budget::{BudgetLimits, Counter, RequestBudget};
 use tc_core::model::{Modifier, VarId};
 use tc_core::{ModSource, ParseResult};
 use tc_data::AltQuality;
-use tc_moddb::World;
+use tc_moddb::{Rounding, World};
 
 use crate::StageId;
 use tc_core::stats::{Hand, HandStat, OutFamily, OutStat, SkillDpsEntry, ValueKind};
@@ -173,6 +173,29 @@ impl<'a> StageCtx<'a> {
         let store = self.state.skill(skill)?.mod_list();
         let removed = self.state.world_mut().remove_mods(store, keep);
         self.in_stage(removed)
+    }
+
+    /// Appends `modifier` scaled by `scale` to `actor`'s main ModDb, as PoB's `ScaleAddMod`
+    /// does, reserving its heap first.
+    ///
+    /// # Errors
+    ///
+    /// [`CalcError::BudgetExceeded`]; [`CalcError::UnknownActor`]; [`CalcError::ModDb`] when a
+    /// scaled value table holds no number at its scaled key.
+    pub fn scale_add_mod(
+        &mut self,
+        actor: ActorRef,
+        modifier: Modifier,
+        scale: f64,
+    ) -> Result<(), CalcError> {
+        let store = self.state.mod_db(actor)?;
+        self.budget.reserve_bytes(modifier.heap_bytes())?;
+        let added = self
+            .state
+            .world_mut()
+            .scale_add_mod(store, modifier, scale, Rounding::Truncate, self.budget)
+            .map(|_| ());
+        self.in_stage(added)
     }
 
     /// Sets condition `var` of `actor`.
@@ -375,13 +398,23 @@ impl<'a> StageCtx<'a> {
     ) -> Result<Option<ParseResult>, CalcError> {
         source
             .parse(line, self.budget)
-            .map_err(|source| match source {
-                tc_core::Error::BudgetExceeded(exceeded) => CalcError::BudgetExceeded(exceeded),
-                source => CalcError::ModSource {
-                    stage: self.stage,
-                    source,
-                },
-            })
+            .map_err(|source| self.source_error(source))
+    }
+
+    /// The request's budget, for a library call that meters its own work and memory.
+    pub(crate) fn budget(&mut self) -> &mut RequestBudget {
+        self.budget
+    }
+
+    /// The error that ends the request when a mod source fails in this stage.
+    pub(crate) fn source_error(&self, source: tc_core::Error) -> CalcError {
+        match source {
+            tc_core::Error::BudgetExceeded(exceeded) => CalcError::BudgetExceeded(exceeded),
+            source => CalcError::ModSource {
+                stage: self.stage,
+                source,
+            },
+        }
     }
 
     fn in_stage<T>(&self, result: Result<T, tc_moddb::Error>) -> Result<T, CalcError> {

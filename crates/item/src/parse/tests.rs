@@ -346,6 +346,7 @@ fn line(section: Section, text: &str, selection: LineSelection) -> ModLine {
         extra: None,
         value_scalar: 1.0,
         active: false,
+        copies: 0,
     }
 }
 
@@ -633,6 +634,7 @@ fn finish_settles_name_selections_sockets_quality_and_lines() {
     assert_eq!(item.quality, Some(0.0));
     let mut implicit = line(Section::Implicit, "y", LineSelection::default());
     implicit.active = true;
+    implicit.copies = 1;
     assert_eq!(item.lines, [implicit, line(Section::Explicit, "x", first)]);
 }
 
