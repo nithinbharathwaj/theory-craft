@@ -135,6 +135,8 @@ pub struct SkillCalc {
     pub flags: SkillFlags,
     /// The skill's data, `skillData`.
     pub data: SkillData,
+    /// The level of the skill's active effect, `activeEffect.level`, once setup sets it.
+    pub level: Option<u32>,
     cfg: QueryCfg,
     hands: [Option<HandCfg>; 2],
 }
@@ -167,6 +169,7 @@ impl SkillCalc {
         Self {
             flags,
             data,
+            level: None,
             cfg,
             hands,
         }
