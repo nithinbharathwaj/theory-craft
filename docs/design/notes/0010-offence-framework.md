@@ -388,7 +388,8 @@ Efficiency counts (`:978–994`) (M3-24).
 A stage inside the pass loops starts from per-pass state, which the checkpoint carries without
 re-running the pass list (M3-24):
 
-- A hand cfg whose `skillStats` refers to `output:<actor>/<Hand>` is attached
+- A hand cfg whose `skillStats` refers to `output:<actor>/<Hand>` (the minion's output is the
+  player's `output.Minion`, so its tables are `output:minion/Minion/<Hand>`) is attached
   (`SkillCalcCheckpoint::attached`, `SkillCalc::attached`), as `:2677` and `:2707` leave it.
   `ctx_from_checkpoint` attaches it and mirrors the hand table into it.
 - `ActorCheckpoint::hands` holds `output.MainHand` and `output.OffHand`, empty or not, and

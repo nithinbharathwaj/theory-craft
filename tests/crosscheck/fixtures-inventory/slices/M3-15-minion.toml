@@ -1,0 +1,26 @@
+# Average damage and DPS (PLAN M3-15, design note 0010 §3): loop B's average DPS stage, per
+# pass; the last pass leaves after combine B.
+# The minion's attack on the minion fixture: its main hand's keys and its skill-level keys.
+# The keys are explicit; xtask/tests/fixture_slices.rs checks them against each listed golden
+# and each exit capture.
+schema = "slice.v1"
+name = "M3-15-minion"
+mode = ["injected"]
+fixtures = ["pass-minion-enemy-witch-l50"]
+actors = ["minion"]
+keys = [
+  "/AverageBurstDamage", "/AverageBurstHits", "/AverageDamage", "/ChaosStoredCombinedAvg",
+  "/ColdStoredCombinedAvg", "/CritChance", "/CritMultiplier", "/DpsMultiplier",
+  "/EnergyShieldOnHit", "/EnergyShieldOnHitRate", "/EnergyShieldOnKill", "/FireStoredCombinedAvg",
+  "/LifeOnHit", "/LifeOnHitRate", "/LifeOnKill", "/LightningStoredCombinedAvg",
+  "/MainHand/AverageDamage", "/MainHand/AverageHit", "/MainHand/TotalDPS", "/ManaOnHit",
+  "/ManaOnHitRate", "/ManaOnKill", "/PhysicalStoredCombinedAvg", "/PreEffectiveCritChance",
+  "/PreEffectiveCritMultiplier", "/TotalDPS",
+]
+exact_keys = ["/ShowBurst"]
+absent_keys = ["/Minion"]
+
+[injected]
+entry = "offence.average_dps"
+exit = ["offence.hand_buffs", "offence.combine_leech"]
+pass = "main"

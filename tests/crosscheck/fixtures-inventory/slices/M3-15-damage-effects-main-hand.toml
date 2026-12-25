@@ -26,8 +26,8 @@ actors = ["player"]
 keys = [
   "/CullMultiplier", "/CullPercent", "/MainHand/DoubleDamageChance",
   "/MainHand/DoubleDamageChanceOnCrit", "/MainHand/DoubleDamageEffect", "/MainHand/DpsMultiplier",
-  "/MainHand/ScaledDamageEffect", "/MainHand/TripleDamageChance",
-  "/MainHand/TripleDamageChanceOnCrit", "/MainHand/TripleDamageEffect",
+  "/MainHand/TripleDamageChance", "/MainHand/TripleDamageChanceOnCrit",
+  "/MainHand/TripleDamageEffect",
 ]
 absent_keys = ["/Minion"]
 

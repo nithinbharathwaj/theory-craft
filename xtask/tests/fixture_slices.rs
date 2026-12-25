@@ -10,6 +10,7 @@ use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result, ensure};
 use serde_json::{Map, Value};
+use tc_crosscheck::attribution::InstanceKey;
 use tc_crosscheck::injected::{InjectedPoints, instance_pairs};
 use xtask::schema::{Schema, toml_to_json};
 
@@ -98,7 +99,15 @@ fn the_m1_fixture_slices_exist() -> Result<()> {
 #[test]
 fn the_m3_offence_slices_exist_and_each_injected_one_runs_injected_only() -> Result<()> {
     let slices = fixture_slices()?;
-    let mut names = vec!["M3-04", "M3-05", "M3-09", "M3-10", "M3-16"];
+    let mut names = vec![
+        "M3-04",
+        "M3-05",
+        "M3-09",
+        "M3-09-minion",
+        "M3-10",
+        "M3-10-minion",
+        "M3-16",
+    ];
     let per_pass = [
         "M3-12",
         "M3-13",
@@ -107,7 +116,7 @@ fn the_m3_offence_slices_exist_and_each_injected_one_runs_injected_only() -> Res
         "M3-15-damage-effects",
         "M3-15-hand-buffs",
     ];
-    let classes = ["skill", "main-hand", "off-hand"];
+    let classes = ["skill", "main-hand", "off-hand", "minion"];
     let passes: Vec<String> = per_pass
         .iter()
         .flat_map(|stage| classes.map(|class| format!("{stage}-{class}")))
@@ -262,6 +271,15 @@ fn instance_id(capture: &Value) -> String {
         .join("|")
 }
 
+/// The paths of `present` that `exit` holds and that `entry` lacks or holds another value at.
+fn changed_keys<'p>(present: &'p [String], entry: &Value, exit: &Value) -> Vec<&'p String> {
+    let differs = |path: &&String| {
+        let held = exit.get(path.as_str());
+        held.is_some_and(|held| entry.get(path.as_str()) != Some(held))
+    };
+    present.iter().filter(differs).collect()
+}
+
 #[test]
 fn injected_slices_pair_their_pinned_entry_and_exit_instances_on_every_fixture_and_actor()
 -> Result<()> {
@@ -281,6 +299,7 @@ fn injected_slices_pair_their_pinned_entry_and_exit_instances_on_every_fixture_a
         let present: Vec<String> =
             [strings(&slice["keys"])?, strings(&slice["exact_keys"])?].concat();
         let absent = strings(&slice["absent_keys"])?;
+        let mut changed = BTreeSet::new();
         for id in strings(&slice["fixtures"])? {
             let path = root().join(format!("tests/crosscheck/golden/L4/{id}/trace.json"));
             let bytes = fs::read(&path).with_context(|| path.display().to_string())?;
@@ -308,11 +327,18 @@ fn injected_slices_pair_their_pinned_entry_and_exit_instances_on_every_fixture_a
                 assert_eq!(traced, pinned, "{name}: {id} {actor} instances");
                 let pairs = instance_pairs(&bytes, &points, &actor.parse()?)
                     .with_context(|| format!("{name}: {id} {actor}"))?;
+                let output =
+                    |key: &InstanceKey| captures.get(&key.to_string()).map(|c| &c["output"]);
                 let outputs: Vec<&Value> = pairs
                     .iter()
-                    .map(|(_, exit)| captures.get(&exit.to_string()).map(|c| &c["output"]))
+                    .map(|(_, exit)| output(exit))
                     .collect::<Option<_>>()
                     .context("an exit without a capture")?;
+                for (entry, exit) in &pairs {
+                    let pair = output(entry).zip(output(exit));
+                    let (entry, exit) = pair.context("a pair without a capture")?;
+                    changed.extend(changed_keys(&present, entry, exit));
+                }
                 for path in &present {
                     let found = outputs.iter().any(|output| output.get(path).is_some());
                     assert!(found, "{name}: {id} {actor} writes {path} at no exit");
@@ -330,6 +356,11 @@ fn injected_slices_pair_their_pinned_entry_and_exit_instances_on_every_fixture_a
                 }
             }
         }
+        let unchanged: Vec<&String> = present.iter().filter(|p| !changed.contains(p)).collect();
+        assert!(
+            unchanged.is_empty(),
+            "{name}: {unchanged:?} hold their entry value at every exit"
+        );
     }
     Ok(())
 }
