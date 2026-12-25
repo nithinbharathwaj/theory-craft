@@ -2194,6 +2194,7 @@ multiplier = [
     "enemyDistance",
 ]
 dynamic_flag = [
+    "*",
     "*Can*",
     "*CanStack",
     "*Cannot*",

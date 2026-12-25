@@ -160,8 +160,16 @@ fn scan_calc(file: &str, tokens: &[Token<'_>], manifest: &mut Manifest) -> Resul
                         _ => {}
                     }
                 }
-                for arg in arguments(tokens, at + 1) {
+                let name_args = if method == "Flag" {
+                    1..usize::MAX
+                } else {
+                    0..1
+                };
+                for (index, arg) in arguments(tokens, at + 1).into_iter().enumerate() {
                     templates.extend(template(tokens, arg));
+                    if name_args.contains(&index) && is_variable(tokens, arg) {
+                        templates.insert("*".to_owned());
+                    }
                 }
             }
             Kind::Name(name) if conditions.contains(name) => keyed(
@@ -250,6 +258,9 @@ fn tag_vars(tokens: &[Token<'_>], open: usize, manifest: &mut Manifest) -> Resul
     for at in values {
         insert(names, name_at(tokens, at));
         templates.extend(template(tokens, at));
+        if is_variable(tokens, at) {
+            templates.insert("*".to_owned());
+        }
     }
     Ok(())
 }
@@ -344,6 +355,19 @@ fn template(tokens: &[Token<'_>], at: usize) -> Option<String> {
         .bytes()
         .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'*' | b':'));
     (operands > 1 && valid).then_some(text)
+}
+
+/// Whether the expression at `at` is a variable alone (`flag`, `buff.cond`, `t[k]`): a name
+/// other than a literal keyword whose operand ends the argument, field or list item.
+fn is_variable(tokens: &[Token<'_>], at: usize) -> bool {
+    let named = matches!(
+        kind(tokens, at),
+        Some(Kind::Name(name)) if !matches!(name, "nil" | "true" | "false" | "function" | "not")
+    );
+    named
+        && operand_end(tokens, at).is_some_and(|end| {
+            matches!(kind(tokens, end), Some(Kind::Symbol("," | ";" | ")" | "}")))
+        })
 }
 
 /// The index after the operand starting at `at`: a name, number, string or parenthesised
@@ -543,6 +567,9 @@ mod tests {
             names(&manifest.dynamic_flag),
             ["Dyn*", "Ignore*Resistance", "No*Leech*"]
         );
+        let variable = scan("if modDB:Flag(nil, weaponFlag) or m:Flag(skillCfg, nil) then end");
+        assert_eq!(names(&variable.dynamic_flag), ["*"]);
+        assert!(variable.flag.is_empty());
     }
 
     #[test]
@@ -563,6 +590,16 @@ mod tests {
         assert_eq!(names(&manifest.dynamic_multiplier), ["*"]);
         assert_eq!(names(&manifest.dynamic_flag), ["Condition:No*Leech"]);
         assert!(manifest.flag.is_empty() && manifest.multiplier.is_empty());
+    }
+
+    #[test]
+    fn scan_calc_records_a_variable_name_argument_or_tag_var_as_any_name() {
+        let get = scan("if m:GetCondition(buff.cond, cfg) then end");
+        assert_eq!(names(&get.dynamic_condition), ["*"]);
+        let cfg_only = scan("if m:GetCondition(\"A\", cfg) and m:Flag(cfg, \"B\") then end");
+        assert!(cfg_only.dynamic_condition.is_empty() && cfg_only.dynamic_flag.is_empty());
+        let tag = scan("x = { type = \"Multiplier\", var = value.var, div = 2 }");
+        assert_eq!(names(&tag.dynamic_multiplier), ["*"]);
     }
 
     #[test]
