@@ -6,77 +6,17 @@
 
 mod common;
 
-use std::fs;
-use std::path::{Path, PathBuf};
-
-use tc_build::{Build, Limits};
 use tc_core::canon;
 use tc_core::model::{ModValue, Modifier, TableKey, VarId};
 use tc_core::{ModSource, ParseResult, RequestBudget};
-use tc_crosscheck::attribution::parse_trace_captures;
-use tc_crosscheck::injected::checkpoint_with;
 use tc_engine::setup::{SetupStages, new_state, resolve};
-use tc_engine::testkit::{Checkpoint, SkillCalcCheckpoint};
+use tc_engine::testkit::SkillCalcCheckpoint;
 use tc_engine::{
     ActiveSkill, ActorRef, DiagnosticKind, DisableReason, Envs, Hand, PassEnv, State, WeaponSource,
 };
 
+use common::traced::{fixture_xml, player_entries, run_setup_xml, traced_fixtures};
 use common::{DATA, WITCH, Xml};
-
-fn golden() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/crosscheck/golden/L4")
-}
-
-/// The trace.v2 fixtures, sorted.
-fn traced_fixtures() -> Vec<String> {
-    let mut ids: Vec<String> = fs::read_dir(golden())
-        .unwrap()
-        .map(|entry| entry.unwrap().path())
-        .filter(|path| {
-            let trace = fs::read_to_string(path.join("trace.json")).unwrap_or_default();
-            trace.contains(r#""schema":"trace.v2""#)
-        })
-        .map(|path| path.file_name().unwrap().to_str().unwrap().to_owned())
-        .collect();
-    ids.sort_unstable();
-    ids
-}
-
-fn parse(xml: &str) -> Build {
-    Build::from_xml(
-        xml.as_bytes(),
-        &Limits::default(),
-        &mut RequestBudget::default(),
-    )
-    .unwrap()
-}
-
-/// The envs after running the setup schedule of `build`.
-fn run_setup(build: &Build) -> Envs {
-    let setup = resolve(build, &DATA, &mut RequestBudget::default()).unwrap();
-    let stages = SetupStages::new(build, &DATA, &setup, DATA.oracle());
-    let mut budget = RequestBudget::default();
-    let schedule = stages.schedule(&mut budget).unwrap();
-    let mut envs = Envs::new(new_state(&DATA, &mut budget).unwrap());
-    schedule.run(&mut envs, &mut budget).unwrap();
-    envs
-}
-
-/// The checkpoint of each main-pass `offence.entry` of the player in fixture `id`'s trace.
-fn player_entries(id: &str) -> Vec<Checkpoint> {
-    let bytes = fs::read(golden().join(id).join("trace.json")).unwrap();
-    parse_trace_captures(&bytes)
-        .unwrap()
-        .into_iter()
-        .filter(|instance| {
-            let key = &instance.key;
-            key.point.as_str() == "offence.entry"
-                && key.actor.as_str() == "player"
-                && key.pass.as_str() == "main"
-        })
-        .map(|instance| checkpoint_with(&bytes, &instance.key, &DATA).unwrap())
-        .collect()
-}
 
 fn weapons(state: &State) -> [Option<WeaponSource>; 2] {
     Hand::ALL.map(|hand| state.weapon(ActorRef::Player, hand).unwrap().cloned())
@@ -88,8 +28,7 @@ fn weapons_after_setup_match_every_traced_offence_entry() {
     assert_eq!(fixtures.len(), 48, "{fixtures:?}");
     let mut failures = Vec::new();
     for id in &fixtures {
-        let xml = fs::read_to_string(golden().join(id).join("build.xml")).unwrap();
-        let envs = run_setup(&parse(&xml));
+        let envs = run_setup_xml(&fixture_xml(id));
         let ours = weapons(envs.get(PassEnv::Main));
         for checkpoint in player_entries(id) {
             let player = checkpoint
@@ -139,11 +78,11 @@ fn flag_differences(skill: &ActiveSkill, calc: &SkillCalcCheckpoint) -> Vec<Stri
 fn hand_and_mod_flags_match_every_traced_skill_with_items() {
     let (mut checked, mut failures) = (0, Vec::new());
     for id in traced_fixtures() {
-        let xml = fs::read_to_string(golden().join(&id).join("build.xml")).unwrap();
+        let xml = fixture_xml(&id);
         if !xml.contains("<Item ") {
             continue;
         }
-        let envs = run_setup(&parse(&xml));
+        let envs = run_setup_xml(&xml);
         let state = envs.get(PassEnv::Main);
         for checkpoint in player_entries(&id) {
             let traced = checkpoint.skill.unwrap();
