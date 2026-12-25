@@ -3,8 +3,8 @@
 
 // Behaviour reference: src/Modules/CalcSetup.lua modDBHasThornsDamage (lines 736-749),
 // calcs.initEnv (lines 2094, 2250-2254, 2296-2305, 2318-2322, 2366-2370, 2606-2609, 2666-2669),
-// processGrantedEffect (lines 627-649), src/Classes/ItemsTab.lua GetWeaponSetCount
-// (lines 1607-1611) @ 868135ae
+// processGrantedEffect (lines 627-649), § socketed support gems (lines 2675-2731),
+// src/Classes/ItemsTab.lua GetWeaponSetCount (lines 1607-1611) @ 868135ae
 
 use tc_build::{ConfigSet, ConfigValue};
 use tc_core::budget::Counter;
@@ -55,6 +55,69 @@ pub(in crate::stages::setup) struct SkillsStage<'d> {
     pub(in crate::stages::setup) config: &'d ConfigSet,
 }
 
+fn set_support_gems(
+    ctx: &mut StageCtx<'_>,
+    actor: ActorRef,
+    skills: &SkillSetup<'_>,
+) -> Result<(), CalcError> {
+    let [red, green, blue] = support_gems(skills);
+    for (name, count) in [
+        ("RedSupportGems", red),
+        ("GreenSupportGems", green),
+        ("BlueSupportGems", blue),
+    ] {
+        let var = VarId::from_pob(name);
+        let held = ctx.state().multiplier(actor, &var)?;
+        ctx.set_multiplier(actor, var, held + f64::from(count))?;
+    }
+    let majority = if red > green && red > blue {
+        Some("MajorityRedSocketedSupports")
+    } else if green > red && green > blue {
+        Some("MajorityGreenSocketedSupports")
+    } else if blue > red && blue > green {
+        Some("MajorityBlueSocketedSupports")
+    } else {
+        None
+    };
+    if let Some(var) = majority {
+        ctx.set_condition(actor, VarId::from_pob(var), true)?;
+    }
+    let most = red.max(green).max(blue);
+    if most > 0 {
+        for (name, count) in [
+            ("MostNumerousRedSocketedSupports", red),
+            ("MostNumerousGreenSocketedSupports", green),
+            ("MostNumerousBlueSocketedSupports", blue),
+        ] {
+            ctx.set_condition(actor, VarId::from_pob(name), count == most)?;
+        }
+    }
+    Ok(())
+}
+
+fn support_gems(skills: &SkillSetup<'_>) -> [u32; 3] {
+    let [mut red, mut green, mut blue] = [0_u32; 3];
+    let mut supports = skills.supports().iter().peekable();
+    while let Some(support) = supports.next() {
+        let gem = (support.group, support.gem);
+        let last = supports
+            .peek()
+            .is_none_or(|next| (next.group, next.gem) != gem);
+        let enabled = (skills.groups().get(support.group)).is_some_and(|group| group.enabled);
+        if !last || !enabled || support.skill.hidden {
+            continue;
+        }
+        let count = match support.skill.colour {
+            Some(Colour::Red) => &mut red,
+            Some(Colour::Green) => &mut green,
+            Some(Colour::Blue) => &mut blue,
+            Some(Colour::White) | None => continue,
+        };
+        *count = count.saturating_add(1);
+    }
+    [red, green, blue]
+}
+
 /// The enemy's distance, PoB's `configInput.enemyDistance or configPlaceholder.enemyDistance`
 /// with each table the saved one over the default one.
 fn enemy_distance(saved: &ConfigSet, defaults: &ConfigDefaults) -> Option<f64> {
@@ -94,6 +157,7 @@ impl Stage for SkillsStage<'_> {
         ] {
             ctx.set_multiplier(actor, VarId::from_pob(name), count)?;
         }
+        set_support_gems(ctx, actor, skills)?;
         let mut unsupported = Unsupported(skills.unsupported().to_vec());
         if !unsupported.0.contains(&"skills.thorns") && has_thorns_damage(ctx, actor)? {
             unsupported.add("skills.thorns");

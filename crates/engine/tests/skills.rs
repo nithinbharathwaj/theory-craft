@@ -13,7 +13,7 @@ use std::time::{Duration, Instant};
 use tc_build::{Build, Limits};
 use tc_core::budget::{BudgetLimits, Counter};
 use tc_core::canon;
-use tc_core::model::{KeywordFlags, ModFlags, ModKind, ModName, ModValue, Modifier};
+use tc_core::model::{KeywordFlags, ModFlags, ModKind, ModName, ModValue, Modifier, VarId};
 use tc_core::{ModSource, ParseResult, RequestBudget};
 use tc_data::AltQuality;
 use tc_engine::setup::{GemInstance, Setup, SetupStages, new_state, resolve};
@@ -1552,4 +1552,66 @@ fn a_spectre_or_companion_skill_reports_its_minions_and_raise_zombie_has_one() {
     let zombie = "RaiseZombiePlayer";
     assert!(!stage_mechanics(&one(zombie), &Lines).contains(&"skills.minion_list"));
     assert!(one_skill_calc(zombie, "", "").flags.contains("haveMinion"));
+}
+
+/// The player's support gem colour multipliers and the conditions on them, after setup of a
+/// level-1 Witch whose main group is the first of `groups`, each its enabled flag and gems'
+/// `<Gem>` attributes.
+fn support_gems(groups: &[(bool, &[&str])]) -> ([f64; 3], [bool; 6]) {
+    let skills: String = groups
+        .iter()
+        .map(|(enabled, gems)| {
+            let gems: String = gems
+                .iter()
+                .map(|gem| format!(r#"<Gem {gem} level="1" quality="0"/>"#))
+                .collect();
+            format!(r#"<Skill enabled="{enabled}">{gems}</Skill>"#)
+        })
+        .collect();
+    let xml = format!(
+        r#"<PathOfBuilding2><Build level="1" targetVersion="0_1" mainSocketGroup="1"/><Tree activeSpec="1"><Spec treeVersion="1_0" {WITCH} nodes=""/></Tree><Skills><SkillSet id="1">{skills}</SkillSet></Skills></PathOfBuilding2>"#
+    );
+    let envs = run_setup_xml(&xml);
+    let state = envs.get(PassEnv::Main);
+    let player = tc_engine::ActorRef::Player;
+    let multipliers = ["RedSupportGems", "GreenSupportGems", "BlueSupportGems"]
+        .map(|var| state.multiplier(player, &VarId::from_pob(var)).unwrap());
+    let conditions = [
+        "MajorityRedSocketedSupports",
+        "MajorityGreenSocketedSupports",
+        "MajorityBlueSocketedSupports",
+        "MostNumerousRedSocketedSupports",
+        "MostNumerousGreenSocketedSupports",
+        "MostNumerousBlueSocketedSupports",
+    ]
+    .map(|var| state.condition(player, &VarId::from_pob(var)).unwrap());
+    (multipliers, conditions)
+}
+
+const RED: &str = r#"skillId="SupportBrutalityPlayer""#;
+const GREEN: &str = r#"skillId="SupportCloseCombatPlayer""#;
+const BLUE: &str = r#"skillId="SupportArcaneSurgePlayer""#;
+
+#[test]
+fn support_gems_count_the_enabled_supports_of_enabled_groups_by_colour() {
+    let active = r#"skillId="BoneshatterPlayer""#;
+    let disabled_blue = r#"skillId="SupportArcaneSurgePlayer" enabled="false""#;
+    let groups: [(bool, &[&str]); 3] = [
+        (false, &[active, BLUE, BLUE, BLUE]),
+        (true, &[active, RED, RED, GREEN]),
+        (true, &[active, disabled_blue]),
+    ];
+    let (multipliers, conditions) = support_gems(&groups);
+    assert_eq!(multipliers, [2.0, 1.0, 0.0]);
+    assert_eq!(conditions, [true, false, false, true, false, false]);
+}
+
+#[test]
+fn support_gems_tied_for_most_have_no_majority_and_none_set_no_most_numerous() {
+    let (multipliers, conditions) = support_gems(&[(true, &[RED, BLUE])]);
+    assert_eq!(multipliers, [1.0, 0.0, 1.0]);
+    assert_eq!(conditions, [false, false, false, true, false, true]);
+    let (multipliers, conditions) = support_gems(&[(true, &[r#"skillId="BoneshatterPlayer""#])]);
+    assert_eq!(multipliers, [0.0; 3]);
+    assert_eq!(conditions, [false; 6]);
 }
