@@ -151,7 +151,12 @@ fn var_kind() -> impl Strategy<Value = TagKind> {
     );
     let all_modes = vec![LimitMode::Cap, LimitMode::Total, LimitMode::NegTotal];
     let multiplier = (
-        (actor(), actor(), one_or_list(var())),
+        (
+            actor(),
+            actor(),
+            one_or_list(var()),
+            proptest::option::of(var()),
+        ),
         (
             base(),
             proptest::option::of(var()),
@@ -161,7 +166,7 @@ fn var_kind() -> impl Strategy<Value = TagKind> {
         ),
     )
         .prop_map(
-            |((actor, limit_actor, vars), (div, div_var, limit, invert, base))| {
+            |((actor, limit_actor, vars, scalar), (div, div_var, limit, invert, base))| {
                 TagKind::Multiplier(Box::new(MultiplierTag {
                     actor,
                     limit_actor,
@@ -171,6 +176,7 @@ fn var_kind() -> impl Strategy<Value = TagKind> {
                     limit,
                     invert,
                     base,
+                    scalar,
                 }))
             },
         );
@@ -181,17 +187,21 @@ fn var_kind() -> impl Strategy<Value = TagKind> {
         amount(),
         switch(),
         switch(),
+        proptest::option::of(var()),
     )
-        .prop_map(|(actor, threshold_actor, vars, threshold, upper, equals)| {
-            TagKind::MultiplierThreshold(Box::new(MultiplierThresholdTag {
-                actor,
-                threshold_actor,
-                vars,
-                threshold,
-                upper,
-                equals,
-            }))
-        });
+        .prop_map(
+            |(actor, threshold_actor, vars, threshold, upper, equals, scalar)| {
+                TagKind::MultiplierThreshold(Box::new(MultiplierThresholdTag {
+                    actor,
+                    threshold_actor,
+                    vars,
+                    threshold,
+                    upper,
+                    equals,
+                    scalar,
+                }))
+            },
+        );
     prop_oneof![
         condition.boxed(),
         actor_condition.boxed(),

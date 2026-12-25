@@ -43,9 +43,8 @@ const BLOCKED_BY_SOURCE_SLOT: [&str; 14] = [
 ];
 
 /// The runs blocked by what the stage cannot read, each with its problems: the minion data
-/// of a summoning skill, the support colours of Integrated Efficiency, and a `Multiplier` tag
-/// with `scalar` on Barrage's mods, which the mod model does not evaluate yet.
-const BLOCKED: [&str; 14] = [
+/// of a summoning skill and the support colours of Integrated Efficiency.
+const BLOCKED: [&str; 12] = [
     "pass-minion-enemy-witch-l50 RaiseZombiePlayer main: Unsupported offence.minion_data",
     "pass-minion-enemy-witch-l50 RaiseZombiePlayer main: /ActiveMinionLimit: Missing",
     "pass-minion-fulldps-witch-l50 RaiseZombiePlayer fulldps: Unsupported offence.minion_data",
@@ -58,8 +57,6 @@ const BLOCKED: [&str; 14] = [
     "port-attacks-integrated-efficiency-damage-mercenary-l50 FallingThunderPlayer skill: Unsupported offence.skill_mod_conversion",
     "port-attacks-integrated-efficiency-speed-mercenary-l50 MeleeQuarterstaffPlayer main: Unsupported offence.skill_mod_conversion",
     "port-attacks-integrated-efficiency-speed-mercenary-l50 FallingThunderPlayer skill: Unsupported offence.skill_mod_conversion",
-    "port-skills-barrage-ice-shot-ranger-l50 IceShotPlayer main: ModDb { stage: Some(StageId(\"offence.skill_data\")), source: UnknownTag { problem: UnexpectedShape } }",
-    "port-skills-barrage-spiral-volley-ranger-l50 SpiralVolleyPlayer main: ModDb { stage: Some(StageId(\"offence.skill_data\")), source: UnknownTag { problem: UnexpectedShape } }",
 ];
 
 fn repo() -> PathBuf {

@@ -11,7 +11,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use tc_core::model::{
     ActorConditionTag, ActorLink, HiddenTags, ModTemplate, ModValue, Modifier, Source, TableKey,
-    Tag, TagKind, TemplateValue,
+    Tag, TagKind, TemplateValue, VarId,
 };
 use tc_data::{Instance, MapPart, Scale, Skill, StatMap, StatMapping, StatSet};
 
@@ -226,15 +226,17 @@ fn scaled(scale: Scale, value: f64, scalar: f64) -> f64 {
 }
 
 /// The `scalar` of the first of the template's tags that has one: PoB's charge-effect variable
-/// on a `Multiplier` or `MultiplierThreshold` tag, which the tag model keeps raw.
-fn scalar_var(template: &ModTemplate) -> Option<&str> {
-    template.tags.iter().find_map(|tag| match &tag.kind {
-        TagKind::Unknown(raw) => match raw.table.get(&TableKey::Str("scalar".into())) {
-            Some(ModValue::Str(var)) => Some(&**var),
+/// on a `Multiplier` or `MultiplierThreshold` tag.
+fn scalar_var(template: &ModTemplate) -> Option<&'static str> {
+    template
+        .tags
+        .iter()
+        .find_map(|tag| match &tag.kind {
+            TagKind::Multiplier(tag) => tag.scalar.as_ref(),
+            TagKind::MultiplierThreshold(tag) => tag.scalar.as_ref(),
             _ => None,
-        },
-        _ => None,
-    })
+        })
+        .map(VarId::pob_name)
 }
 
 /// `mergeLevelMod`: the template as a mod with `value` in place of its value, the source

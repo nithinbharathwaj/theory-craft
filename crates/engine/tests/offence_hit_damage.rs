@@ -20,21 +20,13 @@ use tc_crosscheck::injected::{InjectedPoints, SliceHand, checkpoint_with, instan
 use tc_engine::offence::Conversion;
 use tc_engine::offence::hit_damage::HitDamage;
 use tc_engine::testkit::ctx_from_checkpoint;
-use tc_engine::{ActorRef, CalcEnv, CalcError, Hand, InvocationId, PassKind, Stage};
-use tc_moddb::{Precision, TagProblem};
+use tc_engine::{ActorRef, CalcEnv, Hand, InvocationId, PassKind, Stage};
+use tc_moddb::Precision;
 
 use common::DATA;
 
 /// The project's comparison rule (`tests/crosscheck/tolerance.toml`).
 const ULPS: u128 = 4;
-
-/// The fixtures whose skill's `Damage` MORE mods carry a `Multiplier` or `MultiplierThreshold`
-/// tag with a `scalar` (consumed charge effects), which the mod model does not read yet. Each
-/// runs once the model reads it, and must then leave this list.
-const BLOCKED_BY_TAG_SCALAR: [&str; 2] = [
-    "port-skills-barrage-spiral-volley-ranger-l50",
-    "port-skills-pinnacle-of-power-sorceress-l50",
-];
 
 fn root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/crosscheck")
@@ -164,7 +156,6 @@ fn stat_set_index(fixture: &str, skill: &str, actor: ActorRef) -> u32 {
 /// How one pair ran.
 enum Outcome {
     Pass,
-    TagScalar,
     Fail(String),
 }
 
@@ -206,16 +197,8 @@ fn run(
         return Outcome::Fail(format!("conversion: {err}"));
     }
     let call = invocation(&stage, hand);
-    match stage.run(&mut injected.ctx(&stage, &call), &call) {
-        Ok(()) => {}
-        Err(CalcError::ModDb {
-            source:
-                tc_moddb::Error::UnknownTag {
-                    problem: TagProblem::UnexpectedShape,
-                },
-            ..
-        }) => return Outcome::TagScalar,
-        Err(err) => return Outcome::Fail(format!("run: {err:?}")),
+    if let Err(err) = stage.run(&mut injected.ctx(&stage, &call), &call) {
+        return Outcome::Fail(format!("run: {err:?}"));
     }
     let state = injected.state();
     let ours = state.stats(actor).unwrap();
@@ -253,7 +236,6 @@ fn run(
 #[test]
 fn injected_hit_damage_matches_the_leech_entry_on_every_m3_12_slice_pair() {
     let mut passed = BTreeMap::new();
-    let mut tag_scalar = BTreeMap::<String, usize>::new();
     let mut failures = Vec::new();
     for slice in slices() {
         for fixture in &slice.fixtures {
@@ -262,7 +244,6 @@ fn injected_hit_damage_matches_the_leech_entry_on_every_m3_12_slice_pair() {
             for (entry, exit) in pairs {
                 match run(&slice, fixture, &bytes, &entry, &exit) {
                     Outcome::Pass => *passed.entry(slice.name.clone()).or_insert(0) += 1,
-                    Outcome::TagScalar => *tag_scalar.entry(fixture.clone()).or_insert(0) += 1,
                     Outcome::Fail(why) => {
                         failures.push(format!("{} {fixture} {entry}: {why}", slice.name))
                     }
@@ -270,16 +251,14 @@ fn injected_hit_damage_matches_the_leech_entry_on_every_m3_12_slice_pair() {
             }
         }
     }
-    println!("offence.hit_damage: {passed:?} passed, {tag_scalar:?} blocked");
+    println!("offence.hit_damage: {passed:?} passed");
     assert!(failures.is_empty(), "{}", failures.join("\n"));
-    let blocked: Vec<&str> = tag_scalar.keys().map(String::as_str).collect();
-    assert_eq!(blocked, BLOCKED_BY_TAG_SCALAR);
     let counts: Vec<(&str, usize)> = passed.iter().map(|(s, n)| (s.as_str(), *n)).collect();
     let want = [
-        ("M3-12-main-hand", 24),
+        ("M3-12-main-hand", 25),
         ("M3-12-minion", 1),
         ("M3-12-off-hand", 3),
-        ("M3-12-skill", 22),
+        ("M3-12-skill", 23),
     ];
     assert_eq!(counts, want);
 }
