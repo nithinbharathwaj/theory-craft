@@ -211,7 +211,9 @@ gain table and hit damage).
 - **Hand-pass entry state:** on the dual-wield fixture, the state the pass list gives each hand
   equals the trace's: no hand table at `offence.entry`, both tables created by the pass list
   (writers `:2669` and `:2670`) before any hand runs, and a main-hand and an off-hand table at
-  `offence.exit`. Comparing the weapon source and config at each hand's entry needs the
+  `offence.exit`. Trace v2 captures the skill at `offence.entry` (note 0011): the pass list
+  built from its captured flags passes exactly the hands whose weapon data and cfg it holds, and
+  no cfg has `skillStats` yet. Comparing each hand's source after the overrides needs the
   per-pass line point of M3-01 (`:2846`, locals `source` and `cfg`); the test is extended when
   that point lands, and M3-24 lists it as the entry point of the loop slices.
 - **Crosscheck:** no slice here (M3-24 builds them from §3 and §4).
