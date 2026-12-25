@@ -358,6 +358,15 @@ impl StageCtx<'_> {
         Ok(())
     }
 
+    /// `actor`'s weapon range in `hand`, once a stage has set it.
+    ///
+    /// # Errors
+    ///
+    /// [`CalcError::UnknownActor`].
+    pub fn weapon_range(&self, actor: ActorRef, hand: Hand) -> Result<Option<f64>, CalcError> {
+        self.state.weapon_range(actor, hand)
+    }
+
     /// Stores the main hand's accuracy for `actor`'s off hand.
     ///
     /// # Errors
@@ -415,6 +424,20 @@ impl StageCtx<'_> {
             Some(hand) => self.set_hand_stat(at.actor, hand, stat, value),
             None => self.set_stat(at.actor, twin(stat)?, value),
         }
+    }
+
+    /// Sets `actor`'s weapon range in `hand`, `actor.weaponRange1` or `weaponRange2`.
+    ///
+    /// # Errors
+    ///
+    /// [`CalcError::UnknownActor`].
+    pub fn set_weapon_range(
+        &mut self,
+        actor: ActorRef,
+        hand: Hand,
+        range: f64,
+    ) -> Result<(), CalcError> {
+        self.state.set_weapon_range(actor, hand, range)
     }
 }
 
