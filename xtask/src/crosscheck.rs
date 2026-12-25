@@ -5,6 +5,7 @@
 
 mod geometry;
 pub(crate) mod inventory;
+pub mod l6;
 pub mod live;
 mod manifest;
 mod producers;
