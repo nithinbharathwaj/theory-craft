@@ -17,6 +17,7 @@ export type MenuContent =
 
 interface MenuProps {
   readonly label: string;
+  readonly triggerLabel?: string;
   readonly disabled: boolean;
   readonly content: MenuContent;
   readonly onOpen: () => void;
@@ -43,7 +44,7 @@ function nextIndex(key: string, current: number, count: number): number | undefi
   }
 }
 
-export function Menu({ label, disabled, content, onOpen, onSelect }: MenuProps) {
+export function Menu({ label, triggerLabel, disabled, content, onOpen, onSelect }: MenuProps) {
   const [open, setOpen] = useState(false);
   const triggerId = useId();
   const menuId = useId();
@@ -114,6 +115,7 @@ export function Menu({ label, disabled, content, onOpen, onSelect }: MenuProps) 
         variant="ghost"
         size="lg"
         disabled={disabled}
+        aria-label={triggerLabel}
         aria-haspopup="menu"
         aria-expanded={open}
         aria-controls={menuId}

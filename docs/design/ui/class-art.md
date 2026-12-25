@@ -8,7 +8,7 @@ the art is missing, and how it is credited.
 The art is Grinding Gear Games' property. It is **never committed** to this repository: the build
 fetches it from Path of Building at the pinned commit, checks it, and converts it. This follows
 [ADR 0004](../../adr/0004-frontend-stack-and-visual-direction.md) (game art may be reused; credit,
-no implied officialness, assets outside the MIT code).
+no implied officialness, assets outside the licensed code).
 
 ## Source
 
@@ -276,7 +276,7 @@ endorsed by Grinding Gear Games.", appears wherever class art is shown.
 | Class and ascendancy steps, under the grid (asset mode only) | "Art © Grinding Gear Games. theory-craft is a fan-made tool, not affiliated with or endorsed by Grinding Gear Games." and the link "About" | `caption`, `text.muted` |
 | About → Credits → Grinding Gear Games | "Path of Exile 2 and its game art are the property of Grinding Gear Games. Game art shown in theory-craft (class and ascendancy art, passive tree, gem and slot images) comes from the files published by Path of Building and is used in a free fan tool. theory-craft is not affiliated with or endorsed by Grinding Gear Games." | as today |
 | About → Version → Game art | "Class art pob-0ed218c5 · loaded" / "Not loaded (simplified graphics)" | as today |
-| `public/art/pob-<sha8>/NOTICE-ASSETS.md` | The About credit, the source repository and commit, and "These images are not covered by theory-craft's MIT licence." | Markdown |
+| `public/art/pob-<sha8>/NOTICE-ASSETS.md` | The About credit, the source repository and commit, and "These images are not covered by theory-craft's licence." | Markdown |
 
 The credit lines sit in normal page flow below the content, never over the art and never as a
 watermark on it.
