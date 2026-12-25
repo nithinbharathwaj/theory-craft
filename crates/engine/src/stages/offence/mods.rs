@@ -4,10 +4,10 @@
 // Behaviour reference: Modules/CalcTools.lua calcLib.mod, calcLib.mods, calcLib.val @ 868135ae
 
 use tc_core::calc::scaler::Scaler;
-use tc_core::model::{ModKind, ModName, ModValue, Numeral, OutputName};
+use tc_core::model::{ModKind, ModName, ModValue, Numeral, OutputName, VarId};
 use tc_core::stats::OutStat;
-use tc_moddb::StoreId;
 use tc_moddb::calc::calc_val;
+use tc_moddb::{ModLookup, StoreId};
 
 use crate::{ActorRef, CalcError, CfgSel, SkillRef, StageCtx};
 
@@ -114,6 +114,18 @@ impl Mods {
     ) -> Result<Option<f64>, CalcError> {
         ctx.query_store(self.store, cfg, |world, store, cfg, budget| {
             world.max(store, cfg, names, budget)
+        })
+    }
+
+    /// `store:GetCondition(var, cfg)`, reading `Condition:<var>` flags too; `None` for nil.
+    pub(crate) fn condition(
+        self,
+        ctx: &mut StageCtx<'_>,
+        cfg: CfgSel<'_>,
+        var: &VarId,
+    ) -> Result<Option<bool>, CalcError> {
+        ctx.query_store(self.store, cfg, |world, store, cfg, budget| {
+            world.condition(store, var, cfg, ModLookup::VarsAndMods, budget)
         })
     }
 

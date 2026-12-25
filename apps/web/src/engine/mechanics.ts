@@ -13,6 +13,8 @@ export const MECHANIC_MESSAGES: ReadonlyMap<string, string> = new Map(
     "defence.reserved_pool_aura": "Auras based on reserved life or mana aren't calculated yet.",
     "defence.resist_conversion": "Converting one resistance to another isn't calculated yet.",
     "defence.skill_reservation": "Reservation by skills isn't calculated yet.",
+    "offence.armour_break_below_zero":
+      "Breaking enemy armour below zero to its lowest value isn't calculated yet.",
     "offence.conversion_order":
       "Some combinations of damage conversion give results that change between Path of Building runs, so they aren't calculated yet.",
     "perform.charges_misc_buffs": "Charges and some buffs aren't calculated yet.",
