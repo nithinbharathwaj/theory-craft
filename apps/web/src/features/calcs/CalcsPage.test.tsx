@@ -10,7 +10,7 @@ import { fakeEngine } from "../../test/fakeEngine.ts";
 import { CalcsPage } from "./CalcsPage.tsx";
 
 const RESULT: CalcResult = {
-  output: { Life: 285, Mana: 67, FireResist: 75, MissingFireResist: 0, FireResistOverCap: 15 },
+  output: { Life: 285, Mana: 67, FireResist: 90, MissingFireResist: 0, FireResistOverCap: 50 },
   diagnostics: [],
   timings: { totalMs: 2 },
 };
@@ -75,16 +75,17 @@ describe("CalcsPage", () => {
       asked.push(stat);
       return Promise.resolve([
         row("Base", -60, "Base"),
-        row("Base", 150, "Custom:A"),
+        row("Base", 200, "Custom:A"),
         row("Base", 75, "Base", { term: "Maximum" }),
+        row("Base", 20, "Custom:A", { term: "Maximum" }),
       ]);
     });
 
     expect(await screen.findByRole("table", { name: "Base, total −60" })).toBeInTheDocument();
     expect(asked).toEqual(["FireResist"]);
-    expect(screen.getByRole("table", { name: "Maximum, total 75" })).toBeInTheDocument();
+    expect(screen.getByRole("table", { name: "Maximum, total 90" })).toBeInTheDocument();
     expect(screen.getByLabelText("Formula")).toHaveTextContent(
-      "(−60base+150flat)capped at75max=75value",
+      "(−60base+200flat)capped at90max=90value",
     );
     expect(screen.getByRole("link", { name: /^Fire Resistance/ })).toHaveAttribute(
       "aria-current",

@@ -10,6 +10,13 @@ export function selectedRow(param: string | null): RowDef | undefined {
   return ROWS.find((row) => row.stat === param) ?? ROWS.find((row) => row.stat === "Life");
 }
 
+/** Return the maximum the engine capped a resistance row at: the resistance plus what is missing of it. */
+export function rowCap(row: RowDef, output: Output): number | undefined {
+  if (row.kind !== "resistance") return undefined;
+  const [resist, missing] = [output[row.stat], output[row.missingStat]];
+  return resist === undefined || missing === undefined ? undefined : resist + missing;
+}
+
 /** Format a row's stat as the sidebar does, or return `undefined` when it is not calculated. */
 export function rowText(row: RowDef, output: Output): string | undefined {
   const raw = output[row.stat];

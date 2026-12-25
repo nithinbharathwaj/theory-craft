@@ -7,7 +7,7 @@ import type { RowDef } from "../stats/displayStats.ts";
 import { StatsSidebar } from "../stats/StatsSidebar.tsx";
 import { BreakdownPanel } from "./BreakdownPanel.tsx";
 import styles from "./Calcs.module.css";
-import { rowText, selectedRow } from "./calcsStats.ts";
+import { rowCap, rowText, selectedRow } from "./calcsStats.ts";
 import { StatIndex } from "./StatIndex.tsx";
 import { useBreakdown } from "./useBreakdown.ts";
 
@@ -29,6 +29,7 @@ function Calcs({ build, row }: { readonly build: LoadedBuild; readonly row: RowD
             label={row.label}
             value={rowText(row, output)}
             raw={output[row.stat]}
+            cap={rowCap(row, output)}
             state={state}
             retry={retry}
           />

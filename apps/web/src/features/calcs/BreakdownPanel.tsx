@@ -23,6 +23,7 @@ interface BreakdownPanelProps {
   readonly label: string;
   readonly value: string | undefined;
   readonly raw: number | undefined;
+  readonly cap: number | undefined;
   readonly state: BreakdownState;
   readonly retry: () => void;
 }
@@ -58,16 +59,18 @@ function Sections({
   label,
   value,
   raw,
+  cap,
   breakdown,
 }: {
   readonly label: string;
   readonly value: string;
   readonly raw: number;
+  readonly cap: number | undefined;
   readonly breakdown: NonNullable<Breakdown>;
 }) {
   const [groups, setGroups] = useState<ReadonlySet<SourceGroup>>(new Set());
-  const all = toSections(breakdown);
-  const sections = toSections(breakdown, groups);
+  const all = toSections(breakdown, new Set(), cap);
+  const sections = toSections(breakdown, groups, cap);
   const toggle = (group: SourceGroup) => {
     const next = new Set(groups);
     if (!next.delete(group)) next.add(group);
@@ -75,7 +78,7 @@ function Sections({
   };
   return (
     <>
-      <FormulaStrip tokens={formula(breakdown, raw)} />
+      <FormulaStrip tokens={formula(breakdown, raw, cap)} />
       <div className={styles.toolbar}>
         <div role="group" aria-label="Filter sources" className={styles.chips}>
           {groupCounts(breakdown).map(([group, count]) => (
@@ -111,6 +114,7 @@ function Body({
   label,
   value,
   raw,
+  cap,
   state,
   retry,
 }: BreakdownPanelProps & { readonly value: string; readonly raw: number }) {
@@ -156,7 +160,9 @@ function Body({
           <p className={styles.empty}>Nothing modifies this stat; it&rsquo;s the base value.</p>
         );
       }
-      return <Sections label={label} value={value} raw={raw} breakdown={state.breakdown} />;
+      return (
+        <Sections label={label} value={value} raw={raw} cap={cap} breakdown={state.breakdown} />
+      );
     default: {
       const unreachable: never = state;
       throw new Error(`unknown breakdown state ${JSON.stringify(unreachable)}`);
@@ -164,7 +170,7 @@ function Body({
   }
 }
 
-export function BreakdownPanel({ label, value, raw, state, retry }: BreakdownPanelProps) {
+export function BreakdownPanel({ label, value, raw, cap, state, retry }: BreakdownPanelProps) {
   return (
     <section aria-labelledby="calcs-stat" className={styles.panel}>
       <header className={styles.panelHeader}>
@@ -176,7 +182,7 @@ export function BreakdownPanel({ label, value, raw, state, retry }: BreakdownPan
       {value === undefined || raw === undefined ? (
         <p className={styles.empty}>This stat isn&rsquo;t calculated yet.</p>
       ) : (
-        <Body label={label} value={value} raw={raw} state={state} retry={retry} />
+        <Body label={label} value={value} raw={raw} cap={cap} state={state} retry={retry} />
       )}
     </section>
   );
