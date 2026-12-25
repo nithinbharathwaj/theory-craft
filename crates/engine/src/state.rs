@@ -13,7 +13,11 @@ use tc_core::stats::OutStat;
 use tc_data::AltQuality;
 use tc_moddb::{ActorId, ItemList, ModLookup, Precision, QueryCfg, StoreClass, StoreId, World};
 
-use crate::{ActiveSkill, ActorRef, CalcError, Diagnostic, SkillId, SkillRef, StatStore};
+use crate::ids::{by_hand, by_hand_mut};
+use crate::offence_call::OffenceCall;
+use crate::skill_calc::SkillCalc;
+use crate::weapon::WeaponSource;
+use crate::{ActiveSkill, ActorRef, CalcError, Diagnostic, Hand, SkillId, SkillRef, StatStore};
 
 /// One actor: its handle in the world, its main ModDb and its results.
 #[derive(Debug)]
@@ -22,6 +26,8 @@ struct Actor {
     id: ActorId,
     mod_db: StoreId,
     stats: StatStore,
+    weapons: [Option<WeaponSource>; 2],
+    offence: Option<Box<OffenceCall>>,
 }
 
 /// One active skill.
@@ -95,6 +101,7 @@ pub struct State {
     world: World,
     actors: BudgetedVec<Actor>,
     skills: BudgetedVec<SkillState>,
+    skill_calcs: BudgetedVec<Option<Box<SkillCalc>>>,
     effects: BudgetedVec<EffectState>,
     default_skill: Option<ActiveSkill>,
     alt_quality: AltQuality,
@@ -109,6 +116,7 @@ impl State {
             world: World::new(precision),
             actors: BudgetedVec::new(),
             skills: BudgetedVec::new(),
+            skill_calcs: BudgetedVec::new(),
             effects: BudgetedVec::new(),
             default_skill: None,
             alt_quality: AltQuality::Without,
@@ -167,6 +175,8 @@ impl State {
             id,
             mod_db,
             stats,
+            weapons: [None, None],
+            offence: None,
         };
         self.actors.push(entry, budget)?;
         Ok(chain)
@@ -238,7 +248,9 @@ impl State {
             actor,
             mod_list,
         };
+        self.skill_calcs.reserve(1, budget)?;
         self.skills.push(state, budget)?;
+        self.skill_calcs.push(None, budget)?;
         Ok(skill)
     }
 
@@ -253,6 +265,39 @@ impl State {
             .get(skill.index)
             .filter(|state| state.id == skill.id)
             .ok_or(CalcError::UnknownSkill)
+    }
+
+    /// The calculation state of `skill`.
+    ///
+    /// # Errors
+    ///
+    /// [`CalcError::UnknownSkill`] when `skill` comes from another state;
+    /// [`CalcError::NoSkillCalc`] when setup has not set it.
+    pub fn skill_calc(&self, skill: &SkillRef) -> Result<&SkillCalc, CalcError> {
+        self.skill(skill)?;
+        self.skill_calcs
+            .as_slice()
+            .get(skill.index)
+            .and_then(Option::as_deref)
+            .ok_or(CalcError::NoSkillCalc)
+    }
+
+    /// `actor`'s weapon in `hand`, if it has one.
+    ///
+    /// # Errors
+    ///
+    /// [`CalcError::UnknownActor`].
+    pub fn weapon(&self, actor: ActorRef, hand: Hand) -> Result<Option<&WeaponSource>, CalcError> {
+        Ok(by_hand(&self.entry(actor)?.weapons, hand).as_ref())
+    }
+
+    /// `actor`'s current offence call, once a stage has written to it.
+    ///
+    /// # Errors
+    ///
+    /// [`CalcError::UnknownActor`].
+    pub fn offence_call(&self, actor: ActorRef) -> Result<Option<&OffenceCall>, CalcError> {
+        Ok(self.entry(actor)?.offence.as_deref())
     }
 
     /// Every skill of the state, in the order they were added.
@@ -369,6 +414,57 @@ impl State {
         &self.world
     }
 
+    pub(crate) fn skill_calc_mut(&mut self, skill: &SkillRef) -> Result<&mut SkillCalc, CalcError> {
+        self.skill(skill)?;
+        self.skill_calcs
+            .iter_mut()
+            .nth(skill.index)
+            .and_then(Option::as_deref_mut)
+            .ok_or(CalcError::NoSkillCalc)
+    }
+
+    pub(crate) fn set_skill_calc(
+        &mut self,
+        skill: &SkillRef,
+        calc: SkillCalc,
+        budget: &mut RequestBudget,
+    ) -> Result<(), CalcError> {
+        self.skill(skill)?;
+        let bytes = std::mem::size_of::<SkillCalc>().saturating_add(calc.heap_bytes());
+        budget.reserve_bytes(bytes)?;
+        let slot = self.skill_calcs.iter_mut().nth(skill.index);
+        *slot.ok_or(CalcError::UnknownSkill)? = Some(Box::new(calc));
+        Ok(())
+    }
+
+    pub(crate) fn set_weapon(
+        &mut self,
+        actor: ActorRef,
+        hand: Hand,
+        weapon: Option<WeaponSource>,
+        budget: &mut RequestBudget,
+    ) -> Result<(), CalcError> {
+        let entry = self.entry_mut(actor)?;
+        budget.reserve_bytes(weapon.as_ref().map_or(0, WeaponSource::heap_bytes))?;
+        *by_hand_mut(&mut entry.weapons, hand) = weapon;
+        Ok(())
+    }
+
+    /// `actor`'s offence call, made empty on first use.
+    pub(crate) fn offence_call_mut(
+        &mut self,
+        actor: ActorRef,
+        budget: &mut RequestBudget,
+    ) -> Result<&mut OffenceCall, CalcError> {
+        let entry = self.entry_mut(actor)?;
+        if entry.offence.is_none() {
+            budget.reserve_bytes(std::mem::size_of::<OffenceCall>())?;
+        }
+        Ok(entry
+            .offence
+            .get_or_insert_with(|| Box::new(OffenceCall::new())))
+    }
+
     pub(crate) fn stats_mut(&mut self, actor: ActorRef) -> Result<&mut StatStore, CalcError> {
         let entry = self.actors.iter_mut().find(|entry| entry.actor == actor);
         Ok(&mut entry.ok_or(CalcError::UnknownActor { actor })?.stats)
@@ -427,6 +523,13 @@ impl State {
         budget: &mut RequestBudget,
     ) -> Result<(), CalcError> {
         Ok(self.diagnostics.push(diagnostic, budget)?)
+    }
+
+    fn entry_mut(&mut self, actor: ActorRef) -> Result<&mut Actor, CalcError> {
+        self.actors
+            .iter_mut()
+            .find(|entry| entry.actor == actor)
+            .ok_or(CalcError::UnknownActor { actor })
     }
 
     fn entry(&self, actor: ActorRef) -> Result<&Actor, CalcError> {

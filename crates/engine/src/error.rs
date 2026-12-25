@@ -3,7 +3,7 @@
 use tc_core::budget::{BudgetExceeded, REQUEST_STAGE};
 use tc_core::stats::ValueKind;
 
-use crate::{ActorRef, OutFamily, StageId};
+use crate::{ActorRef, Hand, OutFamily, StageId};
 
 /// Why a calculation stopped.
 ///
@@ -68,6 +68,32 @@ pub enum CalcError {
     /// The skill ref belongs to another state.
     #[error("skill is not in the state")]
     UnknownSkill,
+    /// Setup has not set the skill's calculation state.
+    #[error("skill has no calculation state")]
+    NoSkillCalc,
+    /// An offence pass of a hand reads a source or a cfg the hand does not have.
+    #[error("{} pass has no source", hand.pob_name())]
+    NoPassSource {
+        /// The hand.
+        hand: Hand,
+    },
+    /// The `Skill` pass wrote a hand stat with no actor-level twin.
+    #[error("skill pass stat {stat} has no actor twin")]
+    NoSkillPassStat {
+        /// PoB's key of the stat.
+        stat: &'static str,
+    },
+    /// An offence stage ran for an invocation with no skill.
+    #[error("offence invocation has no skill")]
+    NoInvocationSkill,
+    /// A stage set skill data to a value that is not a number, a boolean or a string.
+    #[error("stage {stage} set skill data {key} to a table or function")]
+    SkillDataValue {
+        /// The stage.
+        stage: StageId,
+        /// The key it set.
+        key: &'static str,
+    },
     /// The skill id cannot be an instance key field.
     #[error("skill id is not a valid instance key field")]
     InvalidSkillId,
