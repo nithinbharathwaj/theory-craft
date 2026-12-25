@@ -3,10 +3,12 @@
 
 // Behaviour reference: Modules/CalcOffence.lua calcs.offence (lines 670-1560) @ 868135ae
 
+use tc_core::budget::{Counter, RequestBudget};
 use tc_core::calc::pob_math::lua;
-use tc_core::model::{LuaTable, ModKind, ModName, ModValue, TableKey, VarId};
+use tc_core::model::{LuaTable, ModKind, ModName, ModValue, Modifier, TableKey, VarId};
 
 use super::{CONVERSION, Run, SKILL_TYPE, mod_names, unsupported};
+use crate::stages::perform::unmodelled::Reads;
 use crate::stages::setup::new_mod::NewMod;
 use crate::{ActorRef, CalcError, CfgSel, OutStat, StageCtx};
 
@@ -46,6 +48,14 @@ const CONVERSION_FLAGS: [&str; 30] = [
     "CritChanceIncreasedBySpellSuppressChance",
     "LightRadiusAppliesToAccuracy",
     "CastSpeedAppliesToTrapThrowingSpeed",
+];
+
+const FLASK_OUTPUTS: [&str; 5] = [
+    "LifeFlaskRecovery",
+    "LifeFlask1MaxCharges",
+    "LifeFlask2MaxCharges",
+    "ManaFlask1MaxCharges",
+    "ManaFlask2MaxCharges",
 ];
 
 /// The skill data whose conversions the stage does not calculate.
@@ -96,6 +106,7 @@ pub(super) fn run(run: &Run<'_>, ctx: &mut StageCtx<'_>) -> Result<bool, CalcErr
     run.set(ctx, OutStat::ActiveTrapLimit, traps)?;
     let mines = run.sum(ctx, &["ActiveMineLimit"])?;
     run.set(ctx, OutStat::ActiveMineLimit, mines)?;
+    flask_reads(run, ctx)?;
     weapon_bonuses(run, ctx)?;
     barrage(run, ctx)?;
     repeats(run, ctx)?;
@@ -180,6 +191,51 @@ fn stat_bonuses(run: &Run<'_>, ctx: &mut StageCtx<'_>) -> Result<(), CalcError> 
         unsupported(ctx, "skills.energy_blade")?;
     }
     Ok(())
+}
+
+fn flask_reads(run: &Run<'_>, ctx: &mut StageCtx<'_>) -> Result<(), CalcError> {
+    let output = |name: &str| FLASK_OUTPUTS.contains(&name);
+    let never = |_: &str| false;
+    let reads = Reads {
+        condition: &never,
+        multiplier: &never,
+        output: &output,
+    };
+    let mut store = Some(ctx.state().skill(&run.at.skill)?.mod_list());
+    let found = ctx.query(|world, budget| {
+        while let Some(at) = store {
+            let read = match world.list_mods(at) {
+                Ok(mods) => any_reads(mods.iter(), &reads, budget)?,
+                Err(_) => {
+                    let mods = world.buckets(at)?.flat_map(|(_, bucket)| bucket);
+                    any_reads(mods, &reads, budget)?
+                }
+            };
+            if read {
+                return Ok(true);
+            }
+            store = world.parent_of(at)?;
+        }
+        Ok(false)
+    })?;
+    if found {
+        unsupported(ctx, CONVERSION)?;
+    }
+    Ok(())
+}
+
+fn any_reads<'m>(
+    mods: impl Iterator<Item = &'m Modifier>,
+    reads: &Reads<'_>,
+    budget: &mut RequestBudget,
+) -> Result<bool, tc_moddb::Error> {
+    for modifier in mods {
+        budget.charge_iter(Counter::ModEvals, 1)?;
+        if reads.modifier(modifier) {
+            return Ok(true);
+        }
+    }
+    Ok(false)
 }
 
 /// The weapon and flag conversions from Battlemage to the light radius, reported when present.

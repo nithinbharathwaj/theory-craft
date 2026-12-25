@@ -12,7 +12,7 @@ mod charms;
 mod db;
 mod pools;
 mod resistances;
-mod unmodelled;
+pub(in crate::stages) mod unmodelled;
 
 use std::fmt;
 
