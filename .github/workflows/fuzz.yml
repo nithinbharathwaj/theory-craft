@@ -53,16 +53,20 @@ jobs:
         with:
           tool: ${{ env.CARGO_FUZZ }}
       # A target's committed seeds (fuzz/seeds/<target>/), else the tc-build test XML, seed it;
-      # a timeout over 10 s counts as a crash.
+      # a timeout over 10 s counts as a crash. The prebuilt cargo-fuzz is a musl build, which
+      # would default to the musl target; --target names the toolchain's host. pipefail keeps a
+      # failed build or a crash from passing through tee.
       - name: Fuzz for 10 minutes
         working-directory: fuzz
         env:
           TARGET: ${{ matrix.target }}
         run: |
+          set -o pipefail
           mkdir -p "corpus/$TARGET" "artifacts/$TARGET"
           seeds=../crates/build/tests/data
           if [ -d "seeds/$TARGET" ]; then seeds="seeds/$TARGET"; fi
-          cargo fuzz run "$TARGET" "corpus/$TARGET" "$seeds" -- \
+          host=$(rustc -vV | sed -n 's/^host: //p')
+          cargo fuzz run --target "$host" "$TARGET" "corpus/$TARGET" "$seeds" -- \
             -max_total_time=600 -timeout=10 2>&1 | tee "artifacts/$TARGET/fuzz.log"
       - if: failure()
         id: upload
