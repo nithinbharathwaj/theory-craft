@@ -72,6 +72,9 @@ pub enum Status {
     Divergence,
     /// We give no answer.
     Unanswered,
+    /// The request fails, as when the budget runs out: in production it ends the whole
+    /// calculation.
+    Errored,
     /// We give an answer the record does not allow.
     Wrong,
 }
@@ -85,6 +88,8 @@ pub struct Tally {
     pub divergence: usize,
     /// Records we leave unanswered.
     pub unanswered: usize,
+    /// Records whose request fails.
+    pub errored: usize,
     /// Records we answer wrongly.
     pub wrong: usize,
 }
@@ -95,6 +100,7 @@ impl Tally {
             Status::Pass => &mut self.pass,
             Status::Divergence => &mut self.divergence,
             Status::Unanswered => &mut self.unanswered,
+            Status::Errored => &mut self.errored,
             Status::Wrong => &mut self.wrong,
         };
         *count += 1;
@@ -103,7 +109,7 @@ impl Tally {
     /// All records of the row.
     #[must_use]
     pub fn records(&self) -> usize {
-        self.pass + self.divergence + self.unanswered + self.wrong
+        self.pass + self.divergence + self.unanswered + self.errored + self.wrong
     }
 }
 
@@ -123,6 +129,8 @@ pub struct Scores {
     pub cases: BTreeMap<String, Tally>,
     /// The lines we leave unanswered.
     pub unanswered: Vec<String>,
+    /// Each line whose request fails, with the error.
+    pub errored: Vec<String>,
     /// The lines we answer wrongly.
     pub wrong: Vec<String>,
 }
@@ -173,7 +181,13 @@ pub fn score(
     for line in text.lines() {
         let record: Record = serde_json::from_str(line)
             .map_err(|e| Error::invalid("l1-parser record", &e.to_string()))?;
-        let status = status(&record, parser)?;
+        let status = match parser.parse(&record.line, &mut RequestBudget::default()) {
+            Ok(answer) => status(&record, answer.as_ref())?,
+            Err(error) => {
+                scores.errored.push(format!("{}: {error}", record.line));
+                Status::Errored
+            }
+        };
         scores.overall.add(status);
         for origin in &record.origin {
             scores
@@ -195,6 +209,7 @@ pub fn score(
         }
         match status {
             Status::Unanswered => scores.unanswered.push(record.line),
+            Status::Errored => {}
             Status::Wrong => scores.wrong.push(record.line),
             Status::Pass | Status::Divergence => {}
         }
@@ -202,13 +217,12 @@ pub fn score(
     Ok(())
 }
 
-/// The status of `record` under `parser`. A request error, such as an exhausted budget, leaves
-/// the line unanswered.
-fn status(record: &Record, parser: &dyn ModSource) -> Result<Status, Error> {
-    let Ok(Some(got)) = parser.parse(&record.line, &mut RequestBudget::default()) else {
+/// The status of `record` when our answer is `got`.
+fn status(record: &Record, got: Option<&ParseResult>) -> Result<Status, Error> {
+    let Some(got) = got else {
         return Ok(Status::Unanswered);
     };
-    let got = compared(&got);
+    let got = compared(got);
     if !record.tie_results.is_empty() {
         for allowed in &record.tie_results {
             if decode(allowed.mods.as_deref(), allowed.extra.as_deref())? == got {
@@ -314,13 +328,19 @@ pub fn wrong(scores: &Scores) -> usize {
     scores.overall.wrong
 }
 
+/// The number of records whose request failed.
+#[must_use]
+pub fn errored(scores: &Scores) -> usize {
+    scores.overall.errored
+}
+
 /// The report: the overall row, then one row per origin, form, group and case, then the first
-/// lines left unanswered and answered wrongly.
+/// lines left unanswered, whose request failed and answered wrongly.
 #[must_use]
 pub fn report(scores: &Scores) -> String {
     let mut out = format!(
-        "{:<40} {:>7} {:>7} {:>8} {:>6} {:>6} {:>6}\n",
-        "row", "records", "pass", "pass %", "diverg", "none", "wrong"
+        "{:<40} {:>7} {:>7} {:>8} {:>6} {:>6} {:>6} {:>6}\n",
+        "row", "records", "pass", "pass %", "diverg", "none", "error", "wrong"
     );
     row(&mut out, "overall", &scores.overall);
     let tables = [
@@ -337,6 +357,9 @@ pub fn report(scores: &Scores) -> String {
     for line in scores.unanswered.iter().take(SHOWN_FAILURES) {
         let _ = writeln!(out, "none: {line}");
     }
+    for line in scores.errored.iter().take(SHOWN_FAILURES) {
+        let _ = writeln!(out, "error: {line}");
+    }
     for line in scores.wrong.iter().take(SHOWN_FAILURES) {
         let _ = writeln!(out, "wrong: {line}");
     }
@@ -346,12 +369,13 @@ pub fn report(scores: &Scores) -> String {
 fn row(out: &mut String, name: &str, tally: &Tally) {
     let _ = writeln!(
         out,
-        "{name:<40} {:>7} {:>7} {:>8} {:>6} {:>6} {:>6}",
+        "{name:<40} {:>7} {:>7} {:>8} {:>6} {:>6} {:>6} {:>6}",
         tally.records(),
         tally.pass,
         percent(tally.pass, tally.records()),
         tally.divergence,
         tally.unanswered,
+        tally.errored,
         tally.wrong
     );
 }

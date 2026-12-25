@@ -11,7 +11,8 @@
 //! record fails the run. `l1-parser` parses the L1 corpora in `.cache/harness/gen_l1/` and
 //! `.cache/harness/gen_l1_synth/` natively with the cold parser over the committed parser tables,
 //! prints the scores overall and by origin, form, handler group and synthetic case, and fails
-//! when a line is answered other than as its record allows ([`l1_parser::score`]). `l3-items` reads the L3 item corpus in `.cache/harness/gen_l3/` with
+//! when a line is answered other than as its record allows, or its request fails, as when the
+//! budget runs out ([`l1_parser::score`]). `l3-items` reads the L3 item corpus in `.cache/harness/gen_l3/` with
 //! `tc-item` and the bases of the committed game data, prints one line per source, and fails
 //! when the scores fall short of the committed baseline [`l3_items::BASELINE`], or that baseline
 //! allows more than its copy at the merge base of `HEAD` and `--base` (`origin/main` by default)
@@ -185,6 +186,8 @@ fn run_l1_parser(root: &Path) -> Result<()> {
     print!("{}", l1_parser::report(&scores));
     let wrong = l1_parser::wrong(&scores);
     ensure!(wrong == 0, "{wrong} {L1_PARSER} line(s) answered wrongly");
+    let errored = l1_parser::errored(&scores);
+    ensure!(errored == 0, "{errored} {L1_PARSER} request(s) failed");
     Ok(())
 }
 

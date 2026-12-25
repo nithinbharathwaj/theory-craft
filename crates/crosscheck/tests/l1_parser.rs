@@ -12,7 +12,7 @@ use serde_json::{Value, json};
 use tc_core::budget::Counter;
 use tc_core::canon;
 use tc_core::{ModSource, ParseResult, RequestBudget};
-use tc_crosscheck::l1_parser::{SECTIONS, Scores, Tally, report, score, sections, wrong};
+use tc_crosscheck::l1_parser::{SECTIONS, Scores, Tally, errored, report, score, sections, wrong};
 use tc_crosscheck::{Error, data};
 use tc_data::OracleModSource;
 use tc_modparser::{ORACLE_FALLBACK, Rules, RustModParser};
@@ -73,6 +73,7 @@ fn tally(pass: usize, divergence: usize, unanswered: usize, wrong: usize) -> Tal
         pass,
         divergence,
         unanswered,
+        errored: 0,
         wrong,
     }
 }
@@ -156,19 +157,40 @@ fn score_groups_by_origin_form_special_and_case() {
     assert_eq!(names(&scores.cases), ["no_match"]);
 }
 
-#[test]
-fn score_counts_a_line_without_an_answer_or_whose_request_fails_as_unanswered() {
+fn scored_by(source: &dyn ModSource) -> Scores {
     let text = format!("{}\n", record(STRENGTH, &strength_mods()));
-    for source in [Silent(None), Silent(Some(Counter::Memory))] {
-        let mut scores = Scores::default();
-        score(&text, &source, RULES.tables(), &SECTION_LINES, &mut scores).unwrap();
-        assert_eq!(scores.overall, tally(0, 0, 1, 0));
-        assert_eq!(scores.unanswered, [STRENGTH]);
-        assert_eq!(
-            report(&scores).lines().last(),
-            Some("none: +.5 to Strength")
-        );
-    }
+    let mut scores = Scores::default();
+    score(&text, source, RULES.tables(), &SECTION_LINES, &mut scores).unwrap();
+    scores
+}
+
+#[test]
+fn score_counts_a_line_without_an_answer_as_unanswered() {
+    let scores = scored_by(&Silent(None));
+    assert_eq!(scores.overall, tally(0, 0, 1, 0));
+    assert_eq!(
+        (scores.unanswered.as_slice(), errored(&scores)),
+        (&[STRENGTH.to_owned()][..], 0)
+    );
+    let report = report(&scores);
+    assert_eq!(report.lines().last(), Some("none: +.5 to Strength"));
+}
+
+#[test]
+fn score_counts_a_line_whose_request_fails_as_errored_not_unanswered() {
+    let scores = scored_by(&Silent(Some(Counter::Memory)));
+    let want = Tally {
+        errored: 1,
+        ..Tally::default()
+    };
+    assert_eq!(scores.overall, want);
+    assert_eq!(errored(&scores), 1);
+    assert!(scores.unanswered.is_empty());
+    let report = report(&scores);
+    let last = report.lines().last().unwrap();
+    assert!(last.starts_with("error: +.5 to Strength: "), "{last}");
+    let overall = report.lines().nth(1).unwrap();
+    assert!(overall.ends_with("      0      1      0"), "{overall}");
 }
 
 #[test]
@@ -197,16 +219,26 @@ fn report_prints_each_row_with_its_pass_share_and_the_wrong_lines() {
     assert_eq!(
         lines,
         [
-            row("row", "records    pass   pass % diverg   none  wrong").as_str(),
-            &row("overall", "      3       1   33.33%      0      0      2"),
+            row(
+                "row",
+                "records    pass   pass % diverg   none  error  wrong"
+            )
+            .as_str(),
+            &row(
+                "overall",
+                "      3       1   33.33%      0      0      0      2"
+            ),
             &row(
                 "origin tree",
-                "      3       1   33.33%      0      0      2"
+                "      3       1   33.33%      0      0      0      2"
             ),
-            &row("form BASE", "      3       1   33.33%      0      0      2"),
+            &row(
+                "form BASE",
+                "      3       1   33.33%      0      0      0      2"
+            ),
             &row(
                 "group none",
-                "      3       1   33.33%      0      0      2"
+                "      3       1   33.33%      0      0      0      2"
             ),
             "wrong: +.5 to Strength",
             "wrong: Zz oracle-only line",
