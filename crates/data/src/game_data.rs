@@ -19,7 +19,7 @@ use crate::read::{At, Problem};
 use crate::scalability::ModScalability;
 use crate::skill::{EmbeddedFunction, Gem, Skill};
 use crate::stat_map::StatMap;
-use crate::weapon::{UnarmedWeapon, WeaponType};
+use crate::weapon::{DefaultAttacks, UnarmedWeapon, WeaponType};
 
 /// The game data of one PoB pin, loaded and checked against its manifest.
 #[derive(Clone, Debug)]
@@ -214,6 +214,17 @@ impl GameData {
         let weapons = &self.tables.unarmed_weapons;
         let index = weapons.binary_search_by_key(&class, |w| w.class).ok()?;
         weapons.get(index)
+    }
+
+    /// The default attacks of a main-hand and an off-hand weapon class, PoB's
+    /// `data.characterMeleeSkills[main_hand][off_hand]`.
+    #[must_use]
+    pub fn default_attacks(&self, main_hand: &str, off_hand: &str) -> Option<&DefaultAttacks> {
+        let all = &self.tables.default_attacks;
+        let index = all
+            .binary_search_by(|d| (&*d.main_hand, &*d.off_hand).cmp(&(main_hand, off_hand)))
+            .ok()?;
+        all.get(index)
     }
 
     /// Every resource a skill can cost, PoB's `data.costs`, in its order.
@@ -502,13 +513,14 @@ fn check_tree_version(tree: &CanonValue, version: &str) -> Result<(), Error> {
 struct ConstantTables {
     weapon_types: Box<[WeaponType]>,
     unarmed_weapons: Box<[UnarmedWeapon]>,
+    default_attacks: Box<[DefaultAttacks]>,
     costs: Box<[Cost]>,
     ailments: AilmentTables,
     monster_life: Box<[f64]>,
 }
 
 impl ConstantTables {
-    /// Reads PoB's weapon type and unarmed weapon tables, `data.costs`, the ailment tables and
+    /// Reads PoB's weapon type, unarmed weapon and default attack tables, `data.costs`, the ailment tables and
     /// `data.monsterLifeTable` from the constants record.
     fn read(constants: &CanonValue) -> Result<Self, Error> {
         let constants = At::root(constants);
@@ -516,6 +528,7 @@ impl ConstantTables {
             Ok(Self {
                 weapon_types: WeaponType::read_all(&constants)?,
                 unarmed_weapons: UnarmedWeapon::read_all(&constants)?,
+                default_attacks: DefaultAttacks::read_all(&constants)?,
                 costs: Cost::read_all(&constants)?,
                 ailments: AilmentTables::read(&constants)?,
                 monster_life: constants.field("monsterLifeTable")?.list(At::f64)?,
@@ -643,6 +656,7 @@ mod tests {
 
     const CONSTANTS: &str = concat!(
         r##"{"a":1,"ailmentTypeList":["Bleed"],"buildupTypes":{"$t":"empty"},"##,
+        r#""characterMeleeSkills":{"One Hand Mace":{"One Hand Mace":["G/MaceMace",false]}},"#,
         r#""costs":[{"Divisor":1,"Resource":"Mana","ResourceString":"{0} Mana","Stat":"base_mana_cost"},"#,
         r#"{"Divisor":60,"Resource":"ManaPerMinute","ResourceString":"{0} Mana per second","Stat":"base_mana_cost_per_minute"}],"#,
         r##""defaultAilmentDamageTypes":{"$t":"empty"},"elementalAilmentTypeList":{"$t":"empty"},"##,
@@ -873,6 +887,11 @@ mod tests {
         assert_eq!(&*data.ailments().non_elemental, ["Bleed".into()]);
         let life: Vec<_> = (0..=3).map(|level| data.monster_life(level)).collect();
         assert_eq!(life, [None, Some(15.0), Some(20.0), None]);
+        let maces = data
+            .default_attacks("One Hand Mace", "One Hand Mace")
+            .unwrap();
+        assert_eq!(&*maces.gems, [Some("G/MaceMace".into()), None]);
+        assert!(data.default_attacks("One Hand Mace", "Unarmed").is_none());
     }
 
     #[test]
@@ -1041,6 +1060,12 @@ mod tests {
                 r#""monsterLifeTable":[15,20]"#,
                 r#""monsterLifeTable":[15,"x"]"#,
                 "1 /monsterLifeTable/#2 wrong value type",
+            ),
+            (
+                FileName::Constants,
+                r#"["G/MaceMace",false]"#,
+                r#"["G/MaceMace",true]"#,
+                "1 /characterMeleeSkills/One Hand Mace/One Hand Mace/#2 wrong value type",
             ),
             (
                 FileName::Constants,

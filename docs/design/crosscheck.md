@@ -2835,7 +2835,7 @@ Every file is one canon document in the nested form (§3.3), or one per line for
 
 | File | Content |
 |---|---|
-| `constants.json` | `data.misc`, every table that `Data/Misc.lua` returns under its `data.*` name, and `data.weaponTypeInfo` and `data.unarmedWeaponData` from `Modules/Data.lua`, with PoB's in-memory values |
+| `constants.json` | `data.misc`, every table that `Data/Misc.lua` returns under its `data.*` name, `data.weaponTypeInfo` and `data.unarmedWeaponData` from `Modules/Data.lua`, with PoB's in-memory values, and `data.characterMeleeSkills` with each default attack's gem resolved as `Data.lua` resolves it, named by its `data.gems` id, or `false` where none resolves |
 | `enums.json` | `ModFlag`, `KeywordFlag`, `SkillType` (`Data/Global.lua`). PoB has no mod-type table, so none is dumped |
 | `classes.json` | `{"classes": …}`: `tree.classes` as PoB holds it, keyed by `integerId`, with `startNodeId` and PoB's `ascendancies[0] = {name = "None"}`; the `class.classes` alias of `ascendancies` is left out |
 | `high_precision_mods.json` | `highPrecisionMods` and `defaultHighPrecision` |

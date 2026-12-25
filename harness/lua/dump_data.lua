@@ -4,8 +4,9 @@
 --
 -- Files (each one canon document; a .jsonl file has one per line):
 --   constants.json               data.misc, every table of Data/Misc.lua, data.weaponTypeInfo,
---                                data.unarmedWeaponData, data.costs and the ailment tables of
---                                Modules/Data.lua, each under its data.* name
+--                                data.unarmedWeaponData, data.costs, the ailment tables of
+--                                Modules/Data.lua and data.characterMeleeSkills (each gem by id,
+--                                or false), each under its data.* name
 --   enums.json                   ModFlag, KeywordFlag, SkillType
 --   classes.json                 {"classes": tree.classes} after PoB's processing (by integerId)
 --   high_precision_mods.json     data.highPrecisionMods, data.defaultHighPrecision and
@@ -159,6 +160,20 @@ for _, name in ipairs({
 }) do
 	constants[name] = data[name]
 end
+-- Each default attack names its resolved gem by id, or is false where Data.lua found none.
+-- Behaviour reference: Modules/Data.lua (data.characterMeleeSkills, lines 1130-1140) @ 868135ae
+local melee = {}
+for main, off_hands in pairs(data.characterMeleeSkills) do
+	melee[main] = {}
+	for off, gems in pairs(off_hands) do
+		local ids = {}
+		for index, gem in ipairs(gems) do
+			ids[index] = gem and assert(gem.id, "dump_data: a default attack gem has no id")
+		end
+		melee[main][off] = ids
+	end
+end
+constants.characterMeleeSkills = melee
 write_json("constants.json", plain(constants, "constants"))
 
 -- Behaviour reference: Data/Global.lua ModFlag, KeywordFlag, SkillType @ 0ed218c5

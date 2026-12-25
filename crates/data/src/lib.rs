@@ -65,4 +65,4 @@ pub use skill::{
     Skill, SkillLevel, StatSet, StatSetLevel, StatValue, SupportContext,
 };
 pub use stat_map::{MapPart, Scale, StatMap, StatMapping};
-pub use weapon::{UnarmedWeapon, WeaponType};
+pub use weapon::{DefaultAttacks, UnarmedWeapon, WeaponType};
