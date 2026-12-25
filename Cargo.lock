@@ -1341,6 +1341,7 @@ dependencies = [
  "ruzstd",
  "serde",
  "serde_json",
+ "sha2",
  "tc-core",
  "tc-data",
  "thiserror",
