@@ -2,8 +2,8 @@
 //! and `Data/Skills/SkillAssets.lua`): `return` and one table constructor of string, number,
 //! boolean and table values. Nothing is evaluated; any other construct is an error.
 //!
-//! A table whose keys are exactly `1..=n` becomes a JSON array, any other table an object whose
-//! integer keys are written as decimal strings.
+//! A table whose keys are exactly `1..=n` (n ≥ 1) becomes a JSON array, any other table, the empty
+//! one included, an object whose integer keys are written as decimal strings.
 
 use serde_json::{Map, Number, Value};
 
@@ -250,12 +250,13 @@ fn positional(next_index: &mut i64) -> Key {
     key
 }
 
-/// An array when the keys are exactly `1..=n`, else an object.
+/// An array when the keys are exactly `1..=n` with `n` at least 1, else an object.
 fn table_value(fields: std::collections::BTreeMap<Key, Value>) -> Value {
-    let is_array = fields
-        .keys()
-        .zip(1..)
-        .all(|(key, want)| *key == Key::Index(want));
+    let is_array = !fields.is_empty()
+        && fields
+            .keys()
+            .zip(1..)
+            .all(|(key, want)| *key == Key::Index(want));
     if is_array {
         return Value::Array(fields.into_values().collect());
     }
@@ -287,7 +288,7 @@ mod tests {
             "list": [1, 2, "q\"A"],
         });
         assert_eq!(got, want);
-        assert_eq!(read_literal("return {}").unwrap(), json!([]));
+        assert_eq!(read_literal("return {}").unwrap(), json!({}));
         assert_eq!(read_literal("return {[2]=1}").unwrap(), json!({"2": 1}));
     }
 
