@@ -95,6 +95,33 @@ fn the_m1_fixture_slices_exist() -> Result<()> {
     Ok(())
 }
 
+#[test]
+fn the_m3_offence_slices_exist_and_each_injected_one_runs_injected_only() -> Result<()> {
+    let slices = fixture_slices()?;
+    let mut names = vec!["M3-04", "M3-05", "M3-09", "M3-10", "M3-16"];
+    let per_pass = [
+        "M3-12",
+        "M3-13",
+        "M3-14",
+        "M3-15",
+        "M3-15-damage-effects",
+        "M3-15-hand-buffs",
+    ];
+    let classes = ["skill", "main-hand", "off-hand"];
+    let passes: Vec<String> = per_pass
+        .iter()
+        .flat_map(|stage| classes.map(|class| format!("{stage}-{class}")))
+        .collect();
+    names.extend(passes.iter().map(String::as_str));
+    for name in names {
+        let slice = slices.get(name).with_context(|| format!("no {name}"))?;
+        if !slice["injected"].is_null() {
+            assert_eq!(slice["mode"], serde_json::json!(["injected"]), "{name}");
+        }
+    }
+    Ok(())
+}
+
 /// The set of `field`'s entries over `slices`.
 fn union(slices: &[&Value], field: &str) -> Result<BTreeSet<String>> {
     let mut all = BTreeSet::new();

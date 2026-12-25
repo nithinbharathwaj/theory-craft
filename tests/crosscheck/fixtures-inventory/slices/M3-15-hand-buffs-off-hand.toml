@@ -1,0 +1,22 @@
+# Hand buffs (PLAN M3-15, design note 0010 §3): loop B's hand buffs stage, per pass.
+# The dual wields: the off hand's keys.
+# The keys are explicit; xtask/tests/fixture_slices.rs checks them against each listed golden
+# and each exit capture.
+schema = "slice.v1"
+name = "M3-15-hand-buffs-off-hand"
+mode = ["injected"]
+fixtures = [
+  "pass-dual-wield-maces-warrior-l50", "port-attacks-dual-wield-alternating-warrior-l50",
+  "port-attacks-dual-wield-double-warrior-l50",
+]
+actors = ["player"]
+keys = [
+  "/OffHand/AncestralCallDamageEffect", "/OffHand/AncestralEmpowermentCombinedDamageEffect",
+  "/OffHand/AncestralEmpowermentDamageEffect", "/OffHand/FistOfWarDamageEffect",
+]
+absent_keys = ["/Minion"]
+
+[injected]
+entry = "offence.hand_buffs"
+exit = ["offence.crit"]
+pass = "main"

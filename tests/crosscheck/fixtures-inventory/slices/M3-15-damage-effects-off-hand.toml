@@ -1,0 +1,23 @@
+# Damage effects (PLAN M3-15, design note 0010 §3): loop B's damage effects stage, per pass.
+# The dual wields: the off hand's keys.
+# The keys are explicit; xtask/tests/fixture_slices.rs checks them against each listed golden
+# and each exit capture.
+schema = "slice.v1"
+name = "M3-15-damage-effects-off-hand"
+mode = ["injected"]
+fixtures = [
+  "pass-dual-wield-maces-warrior-l50", "port-attacks-dual-wield-alternating-warrior-l50",
+  "port-attacks-dual-wield-double-warrior-l50",
+]
+actors = ["player"]
+keys = [
+  "/OffHand/DoubleDamageChance", "/OffHand/DoubleDamageChanceOnCrit", "/OffHand/DoubleDamageEffect",
+  "/OffHand/DpsMultiplier", "/OffHand/ScaledDamageEffect", "/OffHand/TripleDamageChance",
+  "/OffHand/TripleDamageChanceOnCrit", "/OffHand/TripleDamageEffect",
+]
+absent_keys = ["/Minion"]
+
+[injected]
+entry = "offence.damage_effects"
+exit = ["offence.hit_damage"]
+pass = "main"

@@ -1,0 +1,42 @@
+# Damage effects (PLAN M3-15, design note 0010 §3): loop B's damage effects stage, per pass.
+# The spells and other skills of no weapon: one pass, labelled Skill, writing the actor's
+# output.
+# The keys are explicit; xtask/tests/fixture_slices.rs checks them against each listed golden
+# and each exit capture.
+schema = "slice.v1"
+name = "M3-15-damage-effects-skill"
+mode = ["injected"]
+fixtures = [
+  "pass-fulldps-two-skills-sorceress-l50", "pass-minion-enemy-witch-l50",
+  "pass-minion-fulldps-witch-l50", "port-attacks-local-crit-spell-base-monk-l50",
+  "port-attacks-local-crit-spell-local-monk-l50", "port-offence-armour-break-fulldps-witch-l50",
+  "port-offence-conversion-fractional-sorceress-l50",
+  "port-offence-conversion-rounding-sorceress-l50",
+  "port-skills-contagion-cost-efficiency-witch-l50",
+  "port-skills-cost-efficiency-increased-cost-sorceress-l50",
+  "port-skills-cost-efficiency-stacked-sorceress-l50",
+  "port-skills-fractional-count-fulldps-sorceress-l50",
+  "port-skills-full-life-cost-added-sorceress-l50",
+  "port-skills-full-life-cost-reduced-sorceress-l50",
+  "port-skills-inverted-resist-frozen-half-sorceress-l50",
+  "port-skills-inverted-resist-frozen-sorceress-l50",
+  "port-skills-inverted-resist-lowest-sorceress-l50",
+  "port-skills-inverted-resist-penetration-sorceress-l50",
+  "port-skills-life-instead-of-mana-added-sorceress-l50",
+  "port-skills-partial-life-cost-added-sorceress-l50",
+  "port-skills-partial-life-cost-reduced-sorceress-l50",
+  "port-skills-pinnacle-of-power-sorceress-l50",
+  "port-skills-thunderstorm-added-cooldown-sorceress-l50",
+]
+actors = ["player"]
+keys = [
+  "/CullMultiplier", "/CullPercent", "/DoubleDamageChance", "/DoubleDamageChanceOnCrit",
+  "/DoubleDamageEffect", "/DpsMultiplier", "/ScaledDamageEffect", "/TripleDamageChance",
+  "/TripleDamageChanceOnCrit", "/TripleDamageEffect",
+]
+absent_keys = ["/MainHand", "/OffHand", "/Minion"]
+
+[injected]
+entry = "offence.damage_effects"
+exit = ["offence.hit_damage"]
+pass = "main"
