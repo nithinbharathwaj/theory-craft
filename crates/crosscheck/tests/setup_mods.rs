@@ -77,7 +77,7 @@ fn differences(id: &str) -> Vec<(ActorRef, Difference)> {
     let xml = fs::read(fixture.join("build.xml")).unwrap();
     let mut budget = RequestBudget::default();
     let build = Build::from_xml(&xml, &Limits::default(), &mut budget).unwrap();
-    let setup = resolve(&build, &DATA, &mut budget).unwrap();
+    let setup = resolve(&build, &DATA, DATA.oracle(), &mut budget).unwrap();
     let stages = SetupStages::new(&build, &DATA, &setup, mod_source(&DATA));
     let schedule = stages.schedule(&mut budget).unwrap();
     let state = new_state(&DATA, &mut budget).unwrap();

@@ -259,7 +259,7 @@ fn every_mapped_pob_instance_on_the_m1_fixtures_has_our_instance_with_the_same_k
         ..Xml::default()
     }
     .build();
-    let resolved = resolve(&build, &DATA, budget).unwrap();
+    let resolved = resolve(&build, &DATA, DATA.oracle(), budget).unwrap();
     let setup = SetupStages::new(&build, &DATA, &resolved, DATA.oracle());
     let mut state = new_state(&DATA, budget).unwrap();
     let id = tc_engine::SkillId::new(DEFAULT_MAIN_SKILL).unwrap();

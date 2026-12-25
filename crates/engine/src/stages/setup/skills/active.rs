@@ -138,7 +138,7 @@ pub(super) fn activate(
                     }
                     continue;
                 }
-                if !counted && !gem.from_tree {
+                if !counted && !gem.from_tree && !gem.from_item {
                     counted = true;
                     count_motes(gem, &mut active.motes);
                 }

@@ -1,10 +1,12 @@
-//! The socket groups of the skills that allocated tree nodes grant.
+//! The socket groups of the skills that allocated tree nodes and equipped weapons grant.
 
 // Behaviour reference: src/Modules/CalcSetup.lua buildModListForNode § grantedSkills
-// (lines 318-331), calcs.initEnv (lines 1889-2006, 2145-2166), getGrantedSkillLevel
+// (lines 318-331), defaultAttackSlots and getCharacterMeleeSkillClass (lines 702-717),
+// calcs.initEnv (lines 1889-2006, 2145-2166), getGrantedSkillLevel
 // (lines 675-706), getNormalizedSkillLevel (lines 664-673), socketGroupHasGem (lines 789-798),
 // getGrantedSkillGroupKey (lines 814-816), modDBHasThornsDamage's socket group half
-// (lines 2094-2109) @ 868135ae
+// (lines 2094-2109), src/Classes/SkillsTab.lua IsSocketGroupInAllWeaponSets (lines 1438-1445)
+// @ 868135ae
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -12,25 +14,62 @@ use tc_build::{RemovedKey, SocketGroup};
 use tc_core::RequestBudget;
 use tc_core::budget::Counter;
 use tc_core::model::{ModName, ModValue, TableKey};
-use tc_data::{NodeKind, Skill};
+use tc_data::{Gem, NodeKind, Skill};
 
 use super::gems::{GemInstance, gem_for_skill, valid_level};
-use super::{AllocatedNode, Group, SkillRecords, THORNS_SOURCE, Unsupported, clamp_main, position};
+use super::{
+    AllocatedNode, Group, SkillRecords, THORNS_SOURCE, Unsupported, WEAPON_SETS, clamp_main,
+    lua_eq, position,
+};
 use crate::CalcError;
+use crate::stages::setup::gear::{DEFAULT_ATTACK_SLOTS, slot_weapon_set};
 
 /// What the granted groups read besides the groups.
-pub(super) struct Context {
+pub(super) struct Context<'w> {
     /// The character level.
     pub(super) level: f64,
     /// The build's main socket group, as saved.
     pub(super) main: f64,
+    /// The active item set's weapon set.
+    pub(super) active: f64,
+    /// The main-hand and off-hand class of each weapon set's items.
+    pub(super) weapons: &'w [[&'w str; 2]; 3],
 }
 
-/// A skill an allocated node grants: an `ExtraSkill` mod of its mod list.
-struct Grant {
+/// The source of the groups of default attacks.
+pub(super) const DEFAULT_ATTACK_SOURCE: &str = "Default Attack";
+
+/// A granted skill: an `ExtraSkill` mod of an allocated node's mod list, or a default attack
+/// of a weapon set's weapons.
+struct Grant<'d> {
     skill_id: Box<str>,
     no_supports: bool,
     source: Box<str>,
+    origin: Origin<'d>,
+}
+
+/// What grants a skill.
+#[derive(Clone, Copy)]
+enum Origin<'d> {
+    /// An allocated node.
+    Node,
+    /// A weapon set's weapons, through the gem `gem`, for the group in the main-hand slot
+    /// `slot` of weapon set `weapon_set`.
+    DefaultAttack {
+        gem: &'d Gem,
+        slot: &'static str,
+        weapon_set: f64,
+    },
+}
+
+impl Grant<'_> {
+    /// The item slot of the granted skill's group.
+    fn slot(&self) -> Option<&'static str> {
+        match self.origin {
+            Origin::Node => None,
+            Origin::DefaultAttack { slot, .. } => Some(slot),
+        }
+    }
 }
 
 /// A group while the grants are merged, as `initEnv`'s `markList` and `mergedGroups` see it.
@@ -55,16 +94,16 @@ impl<'d> Entry<'d> {
     }
 }
 
-/// Updates `groups` for the skills the nodes `allocated` grant, in order: each updates the
-/// group it matches, else a removed group cached for it, else a new group; then every group with
-/// a source that no grant matched is dropped. Returns PoB's `mainSocketGroup` afterwards: the
+/// Updates `groups` for the skills the nodes `allocated` grant, then the default attacks of each
+/// weapon set, in order: each updates the group it matches, else a removed group cached for it,
+/// else a new group; then every group with a source that no grant matched is dropped. Returns PoB's `mainSocketGroup` afterwards: the
 /// saved one clamped to the saved groups, moved with its group if a group is kept.
 pub(super) fn apply<'d>(
     groups: &mut Vec<Group<'d>>,
     removed: &BTreeMap<RemovedKey, SocketGroup>,
     allocated: &[AllocatedNode<'d>],
     records: &mut SkillRecords<'d>,
-    cx: &Context,
+    cx: &Context<'_>,
     unsupported: &mut Unsupported,
     budget: &mut RequestBudget,
 ) -> Result<f64, CalcError> {
@@ -75,16 +114,21 @@ pub(super) fn apply<'d>(
         entry.main = true;
     }
     let mut taken: Vec<&RemovedKey> = Vec::new();
-    for grant in grants(allocated, unsupported) {
+    let mut all = grants(allocated, unsupported);
+    all.extend(default_attacks(records, cx));
+    for grant in all {
         budget.charge_iter(Counter::Iterations, entries.len().saturating_add(1))?;
         let skill = records.skill(&grant.skill_id, budget)?;
-        let gem = gem_for_skill(records.data(), &grant.skill_id);
+        let gem = match grant.origin {
+            Origin::Node => gem_for_skill(records.data(), &grant.skill_id),
+            Origin::DefaultAttack { gem, .. } => Some(gem),
+        };
         let (Some(skill), Some(gem)) = (skill, gem) else {
             unsupported.add("skills.granted_unknown");
             continue;
         };
         let level = granted_level(&skill, gem.natural_max_level, cx.level);
-        let (group, legacy) = find(&entries, &grant, &skill, level);
+        let (group, legacy) = find(&entries, &grant, &skill, level, cx.active);
         if let (Some(from), Some(into)) = (group, legacy) {
             merge(&mut entries, from, into, budget)?;
         }
@@ -136,11 +180,11 @@ pub(super) fn apply<'d>(
 fn cached<'r>(
     removed: &'r BTreeMap<RemovedKey, SocketGroup>,
     taken: &mut Vec<&'r RemovedKey>,
-    grant: &Grant,
+    grant: &Grant<'_>,
 ) -> Option<&'r SocketGroup> {
     let key = RemovedKey {
         source: grant.source.to_string(),
-        slot: String::new(),
+        slot: grant.slot().unwrap_or_default().to_owned(),
         skill_id: grant.skill_id.to_string(),
     };
     let (key, saved) = removed.get_key_value(&key)?;
@@ -250,7 +294,7 @@ fn grant_thorns(entries: &[Entry<'_>]) -> bool {
 /// The grants of the allocated nodes, in merge order: each node's `ExtraSkill` mods not named
 /// `Unknown`, with source `Tree:<node id>`; a keystone's lines name no skill. A node with
 /// `CanExplode` gets the `Explode` group, which is not modelled.
-fn grants(allocated: &[AllocatedNode<'_>], unsupported: &mut Unsupported) -> Vec<Grant> {
+fn grants<'d>(allocated: &[AllocatedNode<'_>], unsupported: &mut Unsupported) -> Vec<Grant<'d>> {
     let mut grants = Vec::new();
     for node in allocated {
         if node.node.kind == NodeKind::Keystone {
@@ -277,6 +321,7 @@ fn grants(allocated: &[AllocatedNode<'_>], unsupported: &mut Unsupported) -> Vec
                         skill_id: skill_id.clone(),
                         no_supports: matches!(field("noSupports"), Some(ModValue::Bool(true))),
                         source: format!("Tree:{}", node.source.get()).into(),
+                        origin: Origin::Node,
                     });
                 }
                 _ => {}
@@ -284,6 +329,46 @@ fn grants(allocated: &[AllocatedNode<'_>], unsupported: &mut Unsupported) -> Vec
         }
     }
     grants
+}
+
+/// The default attacks of weapon sets 1 to `GetWeaponSetCount`, in order: for each, the gems
+/// `characterMeleeSkills` lists for its main-hand and off-hand class, each that resolves. The
+/// count is 3 when the active item set uses the third set, else 2; a third set that
+/// `AdditionalWeaponSet` adds is diagnosed by the stage.
+fn default_attacks<'d>(records: &SkillRecords<'d>, cx: &Context<'_>) -> Vec<Grant<'d>> {
+    let data = records.data();
+    let count = weapon_set_count(cx.active);
+    let sets = WEAPON_SETS
+        .into_iter()
+        .zip(DEFAULT_ATTACK_SLOTS)
+        .zip(cx.weapons);
+    let mut grants = Vec::new();
+    for ((weapon_set, [slot, _]), [main_hand, off_hand]) in sets {
+        if weapon_set > count {
+            break;
+        }
+        let Some(attacks) = data.default_attacks(main_hand, off_hand) else {
+            continue;
+        };
+        let gems = attacks.gems.iter().flatten().filter_map(|id| data.gem(id));
+        grants.extend(gems.map(|gem| Grant {
+            skill_id: gem.granted_effect.clone(),
+            no_supports: false,
+            source: DEFAULT_ATTACK_SOURCE.into(),
+            origin: Origin::DefaultAttack {
+                gem,
+                slot,
+                weapon_set,
+            },
+        }));
+    }
+    grants
+}
+
+/// `GetWeaponSetCount` without `AdditionalWeaponSet`: 3 when the active item set uses the
+/// third set, else 2.
+pub(super) fn weapon_set_count(active: f64) -> f64 {
+    if lua_eq(active, 3.0) { 3.0 } else { 2.0 }
 }
 
 /// `getGrantedSkillLevel` without attributes: the highest level up to `max` whose requirement
@@ -302,13 +387,17 @@ fn granted_level(skill: &Skill, max: u32, character: f64) -> f64 {
         .map_or(1.0, f64::from)
 }
 
-/// The group a grant updates, and a legacy group for it: a group the player made for the same
-/// tree skill at the same level, not yet matched.
+/// The group a grant updates, the last with its first skill, source and slot, and a legacy
+/// group for it: the first group the player made for the same skill, not yet matched. For a
+/// node, the legacy group's skill is one only the tree grants, at the granted level; for a
+/// default attack, one only items grant, in every weapon set or in the attack's set when
+/// `active` is the active item set's weapon set.
 fn find(
     entries: &[Entry<'_>],
-    grant: &Grant,
+    grant: &Grant<'_>,
     skill: &Skill,
     level: f64,
+    active: f64,
 ) -> (Option<usize>, Option<usize>) {
     let (mut group, mut legacy) = (None, None);
     for (index, entry) in entries.iter().enumerate() {
@@ -319,13 +408,26 @@ fn find(
         if first.skill_id.as_deref() != Some(&*grant.skill_id) {
             continue;
         }
-        if candidate.source.as_deref() == Some(&*grant.source) && candidate.slot.is_none() {
+        if candidate.source.as_deref() == Some(&*grant.source)
+            && candidate.slot.as_deref() == grant.slot()
+        {
             group = Some(index);
         } else if legacy.is_none() && !entry.marked && candidate.source.is_none() {
-            let matching = first.level.total_cmp(&level).is_eq()
-                || valid_level(skill, None, level)
-                    .is_some_and(|normal| first.level.total_cmp(&normal).is_eq());
-            if matching && first.skill.as_ref().is_some_and(|own| own.from_tree) {
+            let own = first.skill.as_ref();
+            let takes_over = match grant.origin {
+                Origin::Node => {
+                    let matching = first.level.total_cmp(&level).is_eq()
+                        || valid_level(skill, None, level)
+                            .is_some_and(|normal| first.level.total_cmp(&normal).is_eq());
+                    matching && own.is_some_and(|own| own.from_tree)
+                }
+                Origin::DefaultAttack { weapon_set, .. } => {
+                    let in_set = in_all_sets(candidate, active)
+                        || lua_eq(candidate.weapon_set(active), weapon_set);
+                    in_set && own.is_some_and(|own| own.from_item)
+                }
+            };
+            if takes_over {
                 legacy = Some(index);
             }
         }
@@ -333,18 +435,28 @@ fn find(
     (group, legacy)
 }
 
-/// Sets the group and its first gem from the grant, then resolves its gems again, as
-/// `ProcessSocketGroup` does.
+/// `IsSocketGroupInAllWeaponSets`: whether `group` may be used in each weapon set up to
+/// [`weapon_set_count`].
+fn in_all_sets(group: &Group<'_>, active: f64) -> bool {
+    let count = weapon_set_count(active);
+    WEAPON_SETS
+        .into_iter()
+        .zip(group.weapon_sets)
+        .all(|(set, allowed)| set > count || allowed)
+}
+
+/// Sets the group and its first gem from the grant, then resolves its gems again and sets its
+/// weapon sets, as `ProcessSocketGroup` does.
 fn update<'d>(
     group: &mut Group<'d>,
-    grant: &Grant,
+    grant: &Grant<'_>,
     level: f64,
     records: &mut SkillRecords<'d>,
     unsupported: &mut Unsupported,
     budget: &mut RequestBudget,
 ) -> Result<(), CalcError> {
     group.source = Some(grant.source.clone());
-    group.slot = None;
+    group.slot = grant.slot().map(Into::into);
     group.no_supports = grant.no_supports;
     let fresh = GemInstance::granted(&grant.skill_id, level, grant.no_supports);
     match group.gems.first_mut() {
@@ -356,14 +468,29 @@ fn update<'d>(
             first.enabled = true;
             first.enable_global = [true, true];
             first.corrupt_level = 0.0;
-            first.from_tree = true;
             first.no_supports = grant.no_supports;
         }
         None => group.gems.push(fresh),
+    }
+    if let Some(first) = group.gems.first_mut() {
+        first.from_tree = matches!(grant.origin, Origin::Node);
+        first.from_item = !first.from_tree;
     }
     for gem in &mut group.gems {
         let level = gem.level;
         gem.process(records, Some(level), unsupported, budget)?;
     }
+    group.weapon_sets = slot_sets(group.source.as_deref(), group.slot.as_deref())
+        .unwrap_or_else(|| super::weapon_sets(group.weapon_sets.map(Some)));
     Ok(())
+}
+
+/// The weapon sets `ProcessSocketGroup` gives a default attack's group in a weapon slot: only
+/// the slot's set.
+pub(super) fn slot_sets(source: Option<&str>, slot: Option<&str>) -> Option<[bool; 3]> {
+    if source != Some(DEFAULT_ATTACK_SOURCE) {
+        return None;
+    }
+    let set = slot_weapon_set(slot?)?;
+    Some(WEAPON_SETS.map(|number| lua_eq(number, set)))
 }

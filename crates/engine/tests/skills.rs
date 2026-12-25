@@ -24,7 +24,7 @@ use common::{DATA, WITCH, Xml};
 
 /// The setup of `build` on the committed data.
 fn setup(build: &Build) -> Setup<'static> {
-    resolve(build, &DATA, &mut RequestBudget::default()).unwrap()
+    resolve(build, &DATA, DATA.oracle(), &mut RequestBudget::default()).unwrap()
 }
 
 /// A level-1 Witch with the `<Skills>` children `skills` and `mainSocketGroup` `main`, plus
@@ -78,7 +78,12 @@ const GRANTS_BARRIER: &str = "tree-variant-option-stats-mercenary-l50";
 
 /// Fixture `id` with `skills` as its active skill set and `mainSocketGroup` `main`.
 fn with_skills(id: &str, skills: &str, main: &str) -> Build {
-    fixture(id, |xml| {
+    fixture(id, |xml| replace_skills(&xml, skills, main))
+}
+
+/// `xml` with `skills` as its active skill set and `mainSocketGroup` `main`.
+fn replace_skills(xml: &str, skills: &str, main: &str) -> String {
+    {
         let start = xml.find("<Skills").unwrap();
         let end = xml.find("</Skills>").map_or_else(
             || start + xml[start..].find("/>").unwrap() + 2,
@@ -89,8 +94,73 @@ fn with_skills(id: &str, skills: &str, main: &str) -> Build {
         let xml = format!("{}{skills}{}", &xml[..start], &xml[end..]);
         let main = format!(r#"mainSocketGroup="{main}""#);
         xml.replacen(r#"mainSocketGroup="1""#, &main, 1)
-    })
+    }
 }
+
+/// A fixture with a Wooden Club in weapon slot 1 and a Jade Club in weapon slot 2 of weapon
+/// set 1, the active set.
+const DUAL_MACES: &str = "pass-dual-wield-maces-warrior-l50";
+
+/// `DUAL_MACES` with `skills` as its skill set, main group 1, and `edit` applied.
+fn maces(skills: &str, edit: impl FnOnce(String) -> String) -> Build {
+    fixture(DUAL_MACES, |xml| edit(replace_skills(&xml, skills, "1")))
+}
+
+/// `xml` with its maces moved from weapon set 1's slots to `set`'s (`Swap` or `Set 3`).
+fn maces_in(xml: &str, set: &str) -> String {
+    xml.replacen(
+        r#"itemId="1" itemPbURL="" name="Weapon 1""#,
+        r#"itemId="0" itemPbURL="" name="Weapon 1""#,
+        1,
+    )
+    .replacen(
+        r#"itemId="2" itemPbURL="" name="Weapon 2""#,
+        r#"itemId="0" itemPbURL="" name="Weapon 2""#,
+        1,
+    )
+    .replacen(
+        &format!(r#"itemId="0" itemPbURL="" name="Weapon 1 {set}""#),
+        &format!(r#"itemId="1" itemPbURL="" name="Weapon 1 {set}""#),
+        1,
+    )
+    .replacen(
+        &format!(r#"itemId="0" itemPbURL="" name="Weapon 2 {set}""#),
+        &format!(r#"itemId="2" itemPbURL="" name="Weapon 2 {set}""#),
+        1,
+    )
+}
+
+/// `xml` with its item set's weapon set `set`.
+fn item_set_weapon_set(xml: &str, set: &str) -> String {
+    let set = format!(r#"title="Default" weaponSet="{set}""#);
+    xml.replacen(r#"title="Default" weaponSet="1""#, &set, 1)
+}
+
+/// Each group's source, slot and weapon sets.
+fn group_origins(setup: &Setup<'_>) -> Vec<(Option<String>, Option<String>, [bool; 3])> {
+    let groups = setup.skills().groups().iter();
+    groups
+        .map(|group| {
+            let source = group.source.as_deref().map(str::to_owned);
+            (
+                source,
+                group.slot.as_deref().map(str::to_owned),
+                group.weapon_sets,
+            )
+        })
+        .collect()
+}
+
+/// A default attack group in weapon slot `slot` of the only set `sets` allows.
+fn default_attack(slot: &str, sets: [bool; 3]) -> (Option<String>, Option<String>, [bool; 3]) {
+    (
+        Some("Default Attack".to_owned()),
+        Some(slot.to_owned()),
+        sets,
+    )
+}
+
+const SET_1: [bool; 3] = [true, false, false];
 
 /// `GRANTS_BRINEROT` with `skills` and `mainSocketGroup` `main`.
 fn brinerot_with(skills: &str, main: &str) -> Build {
@@ -156,6 +226,39 @@ fn skill_setup_main_group_matches_every_golden_main_skill() {
         checked += 1;
     }
     assert!(checked >= 100, "{checked} goldens");
+}
+
+#[test]
+fn skill_setup_default_attack_groups_match_every_golden_builds_saved_ones() {
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/crosscheck/golden/L4");
+    let default_slots = |groups: Vec<(Option<&str>, Option<&str>)>| -> Vec<String> {
+        let defaults = groups
+            .into_iter()
+            .filter(|(source, _)| *source == Some("Default Attack"));
+        defaults
+            .map(|(_, slot)| slot.unwrap_or_default().to_owned())
+            .collect()
+    };
+    let mut count = 0;
+    for entry in fs::read_dir(dir).unwrap() {
+        let id = entry.unwrap().file_name().to_str().unwrap().to_owned();
+        let build = fixture(&id, |xml| xml);
+        let saved = build.skills.groups.iter();
+        let saved = default_slots(
+            saved
+                .map(|g| (g.source.as_deref(), g.slot.as_deref()))
+                .collect(),
+        );
+        let setup = setup(&build);
+        let got = setup.skills().groups().iter();
+        let got = default_slots(
+            got.map(|g| (g.source.as_deref(), g.slot.as_deref()))
+                .collect(),
+        );
+        assert_eq!(got, saved, "{id}");
+        count += saved.len();
+    }
+    assert!(count >= 4, "{count} default attack groups");
 }
 
 #[test]
@@ -263,6 +366,111 @@ fn skill_setup_weapon_set_is_the_first_the_main_group_allows() {
 }
 
 #[test]
+fn skill_setup_weapons_grant_their_default_attack_as_the_main_group() {
+    let setup = setup(&maces("", |xml| xml));
+    assert_eq!(group_skills(&setup), [["MeleeMaceMacePlayer"]]);
+    assert_eq!(group_origins(&setup), [default_attack("Weapon 1", SET_1)]);
+    let skills = setup.skills();
+    let gem = &skills.groups()[0].gems[0];
+    let level = f64::from(granted_level("MeleeMaceMacePlayer"));
+    assert_eq!(
+        (gem.level, gem.from_item, gem.from_tree),
+        (level, true, false)
+    );
+    let main = skills.main_skill().map(|effect| &*effect.skill.id);
+    assert_eq!(main, Some("MeleeMaceMacePlayer"));
+    assert_eq!(
+        (skills.main_socket_group(), skills.weapon_set()),
+        (1.0, 1.0)
+    );
+}
+
+#[test]
+fn skill_setup_main_default_attack_group_sets_the_weapon_set_over_the_item_sets() {
+    let in_set_one = setup(&maces("", |xml| item_set_weapon_set(&xml, "2")));
+    assert_eq!(
+        group_origins(&in_set_one),
+        [default_attack("Weapon 1", SET_1)]
+    );
+    assert_eq!(in_set_one.skills().weapon_set(), 1.0);
+    let swap = setup(&maces("", |xml| maces_in(&xml, "Swap")));
+    let set_2 = [false, true, false];
+    assert_eq!(
+        group_origins(&swap),
+        [default_attack("Weapon 1 Swap", set_2)]
+    );
+    assert_eq!(swap.skills().weapon_set(), 2.0);
+}
+
+#[test]
+fn skill_setup_third_set_attacks_only_when_the_item_set_uses_it() {
+    let active = setup(&maces("", |xml| {
+        item_set_weapon_set(&maces_in(&xml, "Set 3"), "3")
+    }));
+    let set_3 = [false, false, true];
+    assert_eq!(
+        group_origins(&active),
+        [default_attack("Weapon 1 Set 3", set_3)]
+    );
+    assert_eq!(active.skills().weapon_set(), 3.0);
+    let inactive = setup(&maces("", |xml| maces_in(&xml, "Set 3")));
+    assert!(inactive.skills().groups().is_empty());
+    assert!(inactive.skills().main_skill().is_none());
+}
+
+#[test]
+fn skill_setup_saved_default_attack_group_takes_its_slots_weapon_set() {
+    let saved = r#"<Skill set1="false" set2="true" set3="true" slot="Weapon 1" source="Default Attack"><Gem skillId="MeleeMaceMacePlayer"/></Skill>"#;
+    let setup = setup(&maces(saved, |xml| xml));
+    assert_eq!(group_origins(&setup), [default_attack("Weapon 1", SET_1)]);
+    assert_eq!(setup.skills().weapon_set(), 1.0);
+}
+
+#[test]
+fn skill_setup_drops_the_default_attack_group_of_weapons_no_longer_held() {
+    let saved = r#"<Skill slot="Weapon 1" source="Default Attack"><Gem skillId="MeleeMaceMacePlayer"/></Skill>"#;
+    let unarmed = |xml: String| {
+        xml.replacen(
+            r#"itemId="1" itemPbURL="" name="Weapon 1""#,
+            r#"itemId="0" itemPbURL="" name="Weapon 1""#,
+            1,
+        )
+        .replacen(
+            r#"itemId="2" itemPbURL="" name="Weapon 2""#,
+            r#"itemId="0" itemPbURL="" name="Weapon 2""#,
+            1,
+        )
+    };
+    let setup = setup(&maces(saved, unarmed));
+    assert!(setup.skills().groups().is_empty());
+    assert!(setup.skills().main_group().is_none());
+}
+
+#[test]
+fn skill_setup_default_attack_takes_over_a_players_group_used_in_its_set() {
+    let own = r#"<Skill><Gem skillId="MeleeMaceMacePlayer" level="1"/><Gem skillId="ArcPlayer"/></Skill>"#;
+    let setup_all = setup(&maces(own, |xml| xml));
+    assert_eq!(
+        group_skills(&setup_all),
+        [["MeleeMaceMacePlayer", "ArcPlayer"]]
+    );
+    assert_eq!(
+        group_origins(&setup_all),
+        [default_attack("Weapon 1", SET_1)]
+    );
+    let other_set =
+        r#"<Skill set1="false" set3="false"><Gem skillId="MeleeMaceMacePlayer"/></Skill>"#;
+    let setup_other = setup(&maces(other_set, |xml| xml));
+    assert_eq!(
+        group_origins(&setup_other),
+        [
+            (None, None, [false, true, false]),
+            default_attack("Weapon 1", SET_1)
+        ]
+    );
+}
+
+#[test]
 fn skill_setup_items_are_reported_unsupported() {
     let build = witch(
         "",
@@ -342,10 +550,16 @@ fn skill_setup_granted_group_restores_its_removed_group() {
 fn skill_setup_charges_the_budget_for_groups_and_gems() {
     let build = witch(r#"<Skill><Gem skillId="FireballPlayer"/></Skill>"#, "1", "");
     let mut used = RequestBudget::default();
-    resolve(&build, &DATA, &mut used).unwrap();
+    resolve(&build, &DATA, DATA.oracle(), &mut used).unwrap();
     let limit = used.used(Counter::Iterations) - 1;
     let limits = BudgetLimits::default().with(Counter::Iterations, limit);
-    let err = resolve(&build, &DATA, &mut RequestBudget::new(limits)).unwrap_err();
+    let err = resolve(
+        &build,
+        &DATA,
+        DATA.oracle(),
+        &mut RequestBudget::new(limits),
+    )
+    .unwrap_err();
     assert!(matches!(err, CalcError::BudgetExceeded(_)), "{err:?}");
 }
 
@@ -647,7 +861,7 @@ fn skill_setup_decodes_each_skill_record_once() {
         let build = witch(&format!("<Skill>{}</Skill>", one.repeat(gems)), "1", "");
         let mut budget = RequestBudget::default();
         let start = Instant::now();
-        let setup = resolve(&build, &DATA, &mut budget).unwrap();
+        let setup = resolve(&build, &DATA, DATA.oracle(), &mut budget).unwrap();
         assert_eq!(setup.skills().effects().len(), gems);
         (budget.used(Counter::Memory), start.elapsed())
     };
