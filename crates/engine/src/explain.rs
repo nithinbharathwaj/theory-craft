@@ -6,12 +6,37 @@ use tc_core::model::{ModKind, ModName, ModValue, Source, TagKind};
 use tc_moddb::{KindFilter, QueryCfg};
 
 use crate::state::request;
-use crate::{ActorRef, CalcError, Calculation};
+use crate::{ActorRef, CalcError, Calculation, perform};
 
-/// How a [`Contribution`] combines into its stat.
+/// The term of a stat's formula a [`Contribution`] feeds.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Term {
+    /// The stat's own sum, scaled by its increases and mores.
+    Value,
+    /// A resistance's maximum, which caps it.
+    Maximum,
+    /// A pool's flat amount added after conversion, before scaling.
+    Extra,
+    /// A pool's flat amount added after scaling.
+    Total,
+    /// A pool's percentage converted to other defences.
+    Conversion,
+}
+
+impl Term {
+    fn accepts(self, kind: ContributionKind) -> bool {
+        match self {
+            Self::Value => true,
+            Self::Maximum => matches!(kind, ContributionKind::Base | ContributionKind::Override),
+            Self::Extra | Self::Total | Self::Conversion => kind == ContributionKind::Base,
+        }
+    }
+}
+
+/// How a [`Contribution`] combines into its term.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ContributionKind {
-    /// `BASE`: added to the base value.
+    /// `BASE`: added.
     Base,
     /// `INC`: increased or reduced, in percent.
     Inc,
@@ -33,9 +58,11 @@ impl ContributionKind {
     }
 }
 
-/// One mod behind a stat: its kind, evaluated value, source and tag types.
+/// One mod behind a stat: the term it feeds, its kind, evaluated value, source and tag types.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Contribution {
+    /// The formula term it feeds.
+    pub term: Term,
     /// How it combines.
     pub kind: ContributionKind,
     /// Its value after tag evaluation.
@@ -46,30 +73,10 @@ pub struct Contribution {
     pub tags: Box<[&'static str]>,
 }
 
-/// The mod names behind an explainable output stat: the stat's own name first, then the names
-/// whose `BASE`, `INC` and `MORE` mods also apply to it.
-// Behaviour reference: CalcPerform.lua (attributes, line 436); CalcDefence.lua (pools; resistances,
-// lines 930-935) @ 868135ae
-fn mod_names(stat: &str) -> Option<&'static [&'static str]> {
-    Some(match stat {
-        "Str" => &["Str"],
-        "Dex" => &["Dex"],
-        "Int" => &["Int"],
-        "Life" => &["Life"],
-        "Mana" => &["Mana"],
-        "Spirit" => &["Spirit"],
-        "FireResist" => &["FireResist", "ElementalResist"],
-        "ColdResist" => &["ColdResist", "ElementalResist"],
-        "LightningResist" => &["LightningResist", "ElementalResist"],
-        "ChaosResist" => &["ChaosResist"],
-        _ => return None,
-    })
-}
-
 impl Calculation {
-    /// The mods behind the player's output stat `stat`, in tabulation order: every `BASE`, `INC`
-    /// and `MORE` mod of the names the stat sums, and the `OVERRIDE` mods of the stat itself.
-    /// `None` when the stat cannot be explained yet.
+    /// The mods behind the player's output stat `stat`, term by term in the order the perform
+    /// stage reads them, each term's in tabulation order: the kinds the term combines, and
+    /// `OVERRIDE` mods only of the term's own name. `None` when the stat cannot be explained yet.
     ///
     /// # Errors
     ///
@@ -79,42 +86,57 @@ impl Calculation {
         stat: &str,
         budget: &mut RequestBudget,
     ) -> Result<Option<Vec<Contribution>>, CalcError> {
-        let Some(names) = mod_names(stat) else {
+        let Some(terms) = perform::explained(stat) else {
             return Ok(None);
         };
+        let mut contributions = Vec::new();
+        for (term, names) in terms {
+            contributions.extend(self.tabulate(term, &names, budget)?);
+        }
+        Ok(Some(contributions))
+    }
+
+    fn tabulate(
+        &self,
+        term: Term,
+        names: &[ModName],
+        budget: &mut RequestBudget,
+    ) -> Result<Vec<Contribution>, CalcError> {
         let state = self.state();
         let store = state.mod_db(ActorRef::Player)?;
-        let names: Vec<ModName> = names.iter().map(|name| ModName::from_pob(name)).collect();
         let cfg = QueryCfg::default();
         let rows = request(
             state
                 .world()
-                .tabulate(store, KindFilter::Any, &cfg, &names, budget),
+                .tabulate(store, KindFilter::Any, &cfg, names, budget),
         )?;
         let own = names.first();
-        Ok(Some(
-            rows.into_iter()
-                .filter_map(|row| {
-                    let kind = ContributionKind::of(row.modifier.kind)?;
-                    let ModValue::Number(value) = *row.value else {
-                        return None;
-                    };
-                    let applies =
-                        kind != ContributionKind::Override || Some(&row.modifier.name) == own;
-                    applies.then(|| Contribution {
-                        kind,
-                        value,
-                        source: row.modifier.source.clone(),
-                        tags: row
-                            .modifier
-                            .tags
-                            .iter()
-                            .map(|tag| tag_type(&tag.kind))
-                            .collect(),
-                    })
+        Ok(rows
+            .into_iter()
+            .filter_map(|row| {
+                if perform::added_after_reading(row.modifier) {
+                    return None;
+                }
+                let kind = ContributionKind::of(row.modifier.kind)?;
+                let ModValue::Number(value) = *row.value else {
+                    return None;
+                };
+                let own_override =
+                    kind != ContributionKind::Override || Some(&row.modifier.name) == own;
+                (term.accepts(kind) && own_override).then(|| Contribution {
+                    term,
+                    kind,
+                    value,
+                    source: row.modifier.source.clone(),
+                    tags: row
+                        .modifier
+                        .tags
+                        .iter()
+                        .map(|tag| tag_type(&tag.kind))
+                        .collect(),
                 })
-                .collect(),
-        ))
+            })
+            .collect())
     }
 }
 
