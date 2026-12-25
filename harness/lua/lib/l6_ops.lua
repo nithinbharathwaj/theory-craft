@@ -24,6 +24,38 @@ local function text(value, what)
 	return value
 end
 
+-- The allocated node ids, each with its alloc mode (0 outside weapon sets).
+local function allocation()
+	local modes = {}
+	for id, node in pairs(build.spec.allocNodes) do
+		modes[id] = node.allocMode or 0
+	end
+	return modes
+end
+
+-- Raises unless `after` is `before` with exactly the node `id` changed: added in mode 0 when
+-- `added`, else removed. PoB is the judge of what an op did, so an op that also allocated a
+-- path, moved a branch out of a weapon set or pruned a dependent is refused.
+local function check_only(before, after, id, added)
+	if added then
+		if before[id] ~= nil or after[id] ~= 0 then
+			error(format("tree node %d was not allocated outside weapon sets", id), 0)
+		end
+	elseif before[id] == nil or after[id] ~= nil then
+		error(format("tree node %d was not deallocated", id), 0)
+	end
+	for other, mode in pairs(before) do
+		if other ~= id and after[other] ~= mode then
+			error(format("tree node %d changed with tree node %d", other, id), 0)
+		end
+	end
+	for other in pairs(after) do
+		if other ~= id and before[other] == nil then
+			error(format("tree node %d was allocated with tree node %d", other, id), 0)
+		end
+	end
+end
+
 local function changed()
 	build.spec:AddUndoState()
 	build.buildFlag = true
@@ -41,10 +73,9 @@ local function alloc(op)
 	elseif not node.path or #node.path ~= 1 then
 		error(format("tree node %d is not next to the allocated tree", id), 0)
 	end
+	local before = allocation()
 	build.spec:AllocNode(node)
-	if not node.alloc then
-		error(format("tree node %d cannot be allocated", id), 0)
-	end
+	check_only(before, allocation(), id, true)
 	changed()
 end
 
@@ -63,7 +94,9 @@ local function dealloc(op)
 			error(format("allocated tree node %d depends on tree node %d", depends.id, id), 0)
 		end
 	end
+	local before = allocation()
 	build.spec:DeallocNode(node)
+	check_only(before, allocation(), id, false)
 	changed()
 end
 
