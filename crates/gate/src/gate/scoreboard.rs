@@ -108,9 +108,26 @@ struct Contents {
     content: String,
 }
 
+/// A git object the API created, by its sha.
+#[derive(Deserialize)]
+struct Created {
+    sha: String,
+}
+
+/// Where the history stands on the target's repository.
+enum Found {
+    /// The file exists, with this blob sha.
+    File(String),
+    /// The branch exists without the file.
+    Branch,
+    /// The branch does not exist.
+    Nothing,
+}
+
 /// Appends the score in `line` to [`HISTORY`] on [`BRANCH`] of the target's repository, as
 /// [`Score::to_json`] writes it, once it is checked to be one `score.v1` line of the target's
-/// commit that the history does not hold yet, from a run on [`MAIN`].
+/// commit that the history does not hold yet, from a run on [`MAIN`]. A missing branch is created
+/// as an orphan commit holding only the history.
 fn append(api: &impl Api, target: &Target<'_>, line: &[u8]) -> Result<()> {
     let Target {
         repository,
@@ -129,16 +146,22 @@ fn append(api: &impl Api, target: &Target<'_>, line: &[u8]) -> Result<()> {
     let score = Score::parse(body).context("score.json")?;
     ensure!(score.commit() == commit, "score.json scores another commit");
     let path = format!("repos/{repository}/contents/{HISTORY}");
-    let (mut history, sha) = match api.lookup(&format!("{path}?ref={BRANCH}"))? {
+    let (mut history, found) = match api.lookup(&format!("{path}?ref={BRANCH}"))? {
         Lookup::Found(bytes) => {
             let file: Contents = serde_json::from_slice(&bytes).context("the history file")?;
             ensure!(
                 file.encoding == "base64",
                 "the history file is too large to read"
             );
-            (base64::decode(&file.content)?, Some(file.sha))
+            (base64::decode(&file.content)?, Found::File(file.sha))
         }
-        Lookup::Missing => (Vec::new(), None),
+        Lookup::Missing => {
+            match api.lookup(&format!("repos/{repository}/git/ref/heads/{BRANCH}"))? {
+                Lookup::Found(_) => (Vec::new(), Found::Branch),
+                Lookup::Missing => (Vec::new(), Found::Nothing),
+                Lookup::Forbidden => bail!("the {BRANCH} branch is forbidden"),
+            }
+        }
         Lookup::Forbidden => bail!("the history file is forbidden"),
     };
     ensure!(
@@ -154,15 +177,43 @@ fn append(api: &impl Api, target: &Target<'_>, line: &[u8]) -> Result<()> {
         );
     }
     history.extend_from_slice(score.to_json().as_bytes());
+    let message = format!("scoreboard: {commit}");
     let mut put = serde_json::json!({
-        "message": format!("scoreboard: {commit}"),
+        "message": message,
         "content": base64::encode(&history),
         "branch": BRANCH,
     });
-    if let Some(sha) = sha {
-        put["sha"] = sha.into();
+    match found {
+        Found::File(sha) => put["sha"] = sha.into(),
+        Found::Branch => {}
+        Found::Nothing => return create_branch(api, repository, &message, &history),
     }
     api.put(&path, &put)
+}
+
+/// Creates [`BRANCH`] in `repository` at a new parentless commit whose tree holds only
+/// [`HISTORY`] with the content `history`.
+fn create_branch(api: &impl Api, repository: &str, message: &str, history: &[u8]) -> Result<()> {
+    let history = std::str::from_utf8(history).context("the history is not UTF-8")?;
+    let git = format!("repos/{repository}/git");
+    let tree = serde_json::json!({
+        "tree": [{ "path": HISTORY, "mode": "100644", "type": "blob", "content": history }],
+    });
+    let tree = created(api, &format!("{git}/trees"), &tree).context("creating the tree")?;
+    let commit = serde_json::json!({ "message": message, "tree": tree, "parents": [] });
+    let commit = created(api, &format!("{git}/commits"), &commit).context("creating the commit")?;
+    let branch = serde_json::json!({ "ref": format!("refs/heads/{BRANCH}"), "sha": commit });
+    api.create(&format!("{git}/refs"), &branch)
+        .map(drop)
+        .with_context(|| format!("creating the {BRANCH} branch"))
+}
+
+/// The sha of the git object that `POST <path>` with `body` creates.
+fn created(api: &impl Api, path: &str, body: &serde_json::Value) -> Result<String> {
+    let response = api.create(path, body)?;
+    let created: Created = serde_json::from_slice(&response)
+        .with_context(|| format!("the response of POST {path}"))?;
+    Ok(created.sha)
 }
 
 #[cfg(test)]

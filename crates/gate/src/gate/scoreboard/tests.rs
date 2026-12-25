@@ -54,15 +54,69 @@ fn append_extends_the_history_on_the_scoreboard_branch() {
     assert_eq!(content, format!("{old}{new}").into_bytes());
 }
 
+/// The path of the scoreboard branch's ref in `o/r`.
+const BRANCH_REF: &str = "repos/o/r/git/ref/heads/scoreboard";
+
 #[test]
 fn append_creates_a_missing_history_without_a_blob_sha() {
-    let api = FakeApi::default();
+    let mut api = FakeApi::default();
+    api.responses.insert(BRANCH_REF.to_owned(), b"{}".to_vec());
     append(&api, &MAIN_RUN, line(COMMIT).as_bytes()).unwrap();
     let puts = api.puts.borrow();
     assert_eq!(puts.len(), 1);
     assert!(puts[0].1.get("sha").is_none());
     let content = base64::decode(puts[0].1["content"].as_str().unwrap()).unwrap();
     assert_eq!(content, line(COMMIT).into_bytes());
+    assert!(api.creates.borrow().is_empty());
+}
+
+#[test]
+fn append_creates_a_missing_branch_as_an_orphan_commit_holding_the_history() {
+    let mut api = FakeApi::default();
+    for (path, sha) in [("trees", "t1"), ("commits", "c1")] {
+        api.responses.insert(
+            format!("repos/o/r/git/{path}"),
+            serde_json::json!({ "sha": sha }).to_string().into_bytes(),
+        );
+    }
+    append(&api, &MAIN_RUN, line(COMMIT).as_bytes()).unwrap();
+    assert!(api.puts.borrow().is_empty());
+    let creates = api.creates.borrow();
+    let [(tree_path, tree), (commit_path, commit), (ref_path, branch)] = creates.as_slice() else {
+        panic!("{creates:?}");
+    };
+    assert_eq!(tree_path, "repos/o/r/git/trees");
+    assert_eq!(
+        tree,
+        &serde_json::json!({ "tree": [{
+            "path": "history.jsonl", "mode": "100644", "type": "blob", "content": line(COMMIT),
+        }] })
+    );
+    assert_eq!(commit_path, "repos/o/r/git/commits");
+    assert_eq!(
+        commit,
+        &serde_json::json!({ "message": format!("scoreboard: {COMMIT}"), "tree": "t1", "parents": [] })
+    );
+    assert_eq!(ref_path, "repos/o/r/git/refs");
+    assert_eq!(
+        branch,
+        &serde_json::json!({ "ref": "refs/heads/scoreboard", "sha": "c1" })
+    );
+}
+
+#[test]
+fn append_creates_no_branch_when_a_git_object_is_not_created() {
+    let api = FakeApi::default();
+    assert!(append(&api, &MAIN_RUN, line(COMMIT).as_bytes()).is_err());
+    let creates = api.creates.borrow();
+    assert_eq!(creates.len(), 1, "{creates:?}");
+    assert_eq!(creates[0].0, "repos/o/r/git/trees");
+    assert!(api.puts.borrow().is_empty());
+
+    let mut api = FakeApi::default();
+    api.forbidden.insert(BRANCH_REF.to_owned());
+    assert!(append(&api, &MAIN_RUN, line(COMMIT).as_bytes()).is_err());
+    assert!(api.creates.borrow().is_empty() && api.puts.borrow().is_empty());
 }
 
 #[test]

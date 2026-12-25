@@ -2132,7 +2132,8 @@ produces and appends the line in two jobs (§14.6):
   if `Score::parse` accepts it as one `score.v1` line of `<sha>`, and `GITHUB_REF` is
   `refs/heads/main`. It refuses a commit the history already scores, then writes the line
   `Score::to_json` produces (not the file's bytes) to `history.jsonl` on the `scoreboard` branch
-  through the contents API.
+  through the contents API. A missing branch is created through the git data API as a parentless
+  commit whose tree holds only `history.jsonl`.
 
 ## 10. Reproducibility check
 
