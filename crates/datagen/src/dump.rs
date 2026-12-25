@@ -83,6 +83,7 @@ impl DumpFile {
             .split_once('/')
             .map(|(group, _)| group)
             .or_else(|| self.path.strip_suffix(".json"))
+            .or_else(|| self.path.strip_suffix(".jsonl"))
     }
 
     /// The file's lines, each with its decoded record, after checking that each is canonical,

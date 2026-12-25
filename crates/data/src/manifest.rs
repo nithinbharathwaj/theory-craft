@@ -17,7 +17,7 @@ pub const SCHEMA: &str = "tc-data.v1";
 const NAME_DIGITS: usize = 16;
 
 /// The largest manifest [`Manifest::parse`] reads, in bytes. A manifest of schema [`SCHEMA`]
-/// lists twenty files and is under 8 KiB.
+/// lists twenty-one files and is under 8 KiB.
 pub const MAX_MANIFEST_BYTES: usize = 64 * 1024;
 
 /// The manifest of a data directory such as `data/pob-0ed218c5/`.
@@ -95,6 +95,8 @@ pub struct Counts {
     pub gems: usize,
     /// Stats of the skill stat map.
     pub skill_stat_map: usize,
+    /// Minions, the spectres included.
+    pub minions: usize,
     /// Functions embedded in the data.
     pub functions: usize,
 }
@@ -151,6 +153,8 @@ pub enum FileName {
     Gems,
     /// One stat of the skill stat map per line, ascending by stat.
     SkillStatMap,
+    /// One minion per line, the spectres included, ascending by id.
+    Minions,
     /// `parser/patterns`: one entry of a parser pattern table per line, by table, then by
     /// pattern bytes.
     ParserPatterns,
@@ -165,7 +169,7 @@ pub enum FileName {
 
 impl FileName {
     /// Every file every root loads, in manifest order.
-    pub const ALL: [Self; 17] = [
+    pub const ALL: [Self; 18] = [
         Self::Constants,
         Self::Enums,
         Self::Classes,
@@ -182,6 +186,7 @@ impl FileName {
         Self::Skills,
         Self::Gems,
         Self::SkillStatMap,
+        Self::Minions,
         Self::Functions,
     ];
 
@@ -212,6 +217,7 @@ impl FileName {
             Self::Skills => "skills",
             Self::Gems => "gems",
             Self::SkillStatMap => "skill_stat_map",
+            Self::Minions => "minions",
             Self::ParserPatterns => "patterns",
             Self::ParserLocals => "locals",
             Self::ParserGlobals => "globals",
@@ -240,6 +246,7 @@ impl FileName {
             | Self::Skills
             | Self::Gems
             | Self::SkillStatMap
+            | Self::Minions
             | Self::Functions => None,
         }
     }
@@ -258,6 +265,7 @@ impl FileName {
             | Self::Skills
             | Self::Gems
             | Self::SkillStatMap
+            | Self::Minions
             | Self::ParserPatterns
             | Self::Functions => "jsonl",
             Self::Constants

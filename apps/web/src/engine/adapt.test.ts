@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { toCalcResult } from "./adapt.ts";
 import { statLabel } from "../features/stats/displayStats.ts";
-import { type Diagnostic, type NumericOutputKey, OutputSchema } from "./contract.ts";
+import { type Diagnostic, StatsSchema } from "./contract.ts";
 import { type RawDiagnostic, RawCalculationSchema } from "./wasmPayload.ts";
 
 const INVOCATION = "setup.tree|player|-|-|main|1";
@@ -77,8 +77,11 @@ describe("toCalcResult", () => {
     });
   });
 
-  it("drops a non-finite stat the UI does not show without a diagnostic", () => {
-    const result = toCalcResult({ output: { TotalEHP: { $f: "inf" } }, diagnostics: [] }, 0);
+  it.each([
+    ["a key outside the output contract", "PhysicalResist"],
+    ["a condition input the sidebar does not show", "TriggerTime"],
+  ])("drops a non-finite value of %s without a diagnostic", (_, key) => {
+    const result = toCalcResult({ output: { [key]: { $f: "inf" } }, diagnostics: [] }, 0);
 
     expect(result).toEqual({ output: {}, diagnostics: [], timings: { totalMs: 0 } });
   });
@@ -183,10 +186,7 @@ describe("toCalcResult", () => {
   });
 
   it("has a sidebar label for every numeric stat it can warn about", () => {
-    const keys = Object.keys(OutputSchema.shape).filter(
-      (key): key is NumericOutputKey =>
-        Object.hasOwn(OutputSchema.shape, key) && key !== "ChaosInoculation",
-    );
+    const keys = StatsSchema.keyof().options;
 
     expect(keys.filter((key) => statLabel(key) === undefined)).toEqual([]);
   });

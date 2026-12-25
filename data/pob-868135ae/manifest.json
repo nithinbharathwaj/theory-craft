@@ -14,14 +14,15 @@
     "skills": 1842,
     "gems": 1244,
     "skill_stat_map": 1015,
+    "minions": 641,
     "functions": 1743
   },
   "files": [
     {
       "name": "constants",
-      "path": "constants.ef926d918a203579.json",
+      "path": "constants.53a2d90689a64f49.json",
       "records": 1,
-      "sha256": "ef926d918a2035795c25f86be41eb4361ecede275cc280f5149c1642e4bc9062"
+      "sha256": "53a2d90689a64f49e99da5b767c2a6654bf18f1a7429d6964db054993e98d94a"
     },
     {
       "name": "enums",
@@ -112,6 +113,12 @@
       "path": "skill_stat_map.96554124e736a0f8.jsonl",
       "records": 1015,
       "sha256": "96554124e736a0f8ae631005148698869e4f33bdf6ede1f71764c7dd852f2243"
+    },
+    {
+      "name": "minions",
+      "path": "minions.010ae634b1c04f08.jsonl",
+      "records": 641,
+      "sha256": "010ae634b1c04f08e6e8fc3426676d8ff65c27d359fe70b63007c80d86092656"
     },
     {
       "name": "functions",

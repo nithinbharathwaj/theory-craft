@@ -5,6 +5,7 @@ import {
   type NumericOutputKey,
   type Output,
   OutputSchema,
+  StatsSchema,
 } from "./contract.ts";
 import { mechanicMessage } from "./mechanics.ts";
 import {
@@ -36,6 +37,10 @@ function decode(value: CanonValue): Decoded {
 
 function isOutputKey(key: string): key is keyof Output {
   return Object.hasOwn(OutputSchema.shape, key);
+}
+
+function isStatKey(key: string): key is NumericOutputKey {
+  return Object.hasOwn(StatsSchema.shape, key);
 }
 
 function nonFinite(key: NumericOutputKey, label: string): Diagnostic {
@@ -118,7 +123,7 @@ export function toCalcResult(raw: RawCalculation, totalMs: number): CalcResult {
     if (!isOutputKey(key)) continue;
     const decoded = decode(value);
     if (decoded.kind === "value") values.push([key, decoded.value]);
-    else if (decoded.kind === "not-finite" && key !== "ChaosInoculation") {
+    else if (decoded.kind === "not-finite" && isStatKey(key)) {
       notFinite.push(nonFinite(key, decoded.label));
     }
   }
