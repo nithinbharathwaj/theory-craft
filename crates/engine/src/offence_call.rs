@@ -8,6 +8,7 @@
 
 use tc_core::calc::conversion::ConversionMatrix;
 
+use crate::SkillRef;
 use crate::offence::PassList;
 use crate::weapon::WeaponSource;
 
@@ -23,6 +24,7 @@ pub struct StoredAccuracy {
 /// One offence call's pass list, hand sources, conversion table and loop A's carry.
 #[derive(Clone, Debug, PartialEq)]
 pub struct OffenceCall {
+    skill: Option<SkillRef>,
     passes: PassList,
     sources: [Option<WeaponSource>; 2],
     conversion: Option<ConversionMatrix>,
@@ -33,11 +35,18 @@ impl OffenceCall {
     /// A call with no pass list built yet: a non-attack's, no source, no table, no carry.
     pub(crate) const fn new() -> Self {
         Self {
+            skill: None,
             passes: PassList::NonAttack,
             sources: [None, None],
             conversion: None,
             main_hand_accuracy: None,
         }
+    }
+
+    /// The skill whose pass list this is, once built.
+    #[must_use]
+    pub fn skill(&self) -> Option<&SkillRef> {
+        self.skill.as_ref()
     }
 
     /// The pass list.
@@ -69,8 +78,14 @@ impl OffenceCall {
         self.conversion = Some(conversion);
     }
 
-    /// Replaces the pass list and the hand sources, and clears loop A's carry.
-    pub(crate) fn set_passes(&mut self, passes: PassList, sources: [Option<WeaponSource>; 2]) {
+    /// Replaces the skill, the pass list and the hand sources, and clears loop A's carry.
+    pub(crate) fn set_passes(
+        &mut self,
+        skill: &SkillRef,
+        passes: PassList,
+        sources: [Option<WeaponSource>; 2],
+    ) {
+        self.skill = Some(skill.clone());
         self.passes = passes;
         self.sources = sources;
         self.main_hand_accuracy = None;
@@ -101,7 +116,13 @@ mod tests {
         call.set_conversion(ConversionMatrix::new(&ConversionSums::default()));
         assert_eq!(call.main_hand_accuracy(), Some(stored));
         let passes = PassList::Attack(AttackHands::MainHand);
-        call.set_passes(passes, [Some(WeaponSource::default()), None]);
+        let skill = SkillRef {
+            index: 0,
+            id: crate::SkillId::new("Strike").unwrap(),
+        };
+        assert_eq!(call.skill(), None);
+        call.set_passes(&skill, passes, [Some(WeaponSource::default()), None]);
+        assert_eq!(call.skill(), Some(&skill));
         assert_eq!(call.passes(), passes);
         assert_eq!(call.sources(), &[Some(WeaponSource::default()), None]);
         assert_eq!(call.main_hand_accuracy(), None);
