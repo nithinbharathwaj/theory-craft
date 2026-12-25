@@ -158,10 +158,11 @@ fn var_kind() -> impl Strategy<Value = TagKind> {
             limit(all_modes),
             switch(),
             base(),
+            proptest::option::of(var()),
         ),
     )
         .prop_map(
-            |((actor, limit_actor, vars), (div, div_var, limit, invert, base))| {
+            |((actor, limit_actor, vars), (div, div_var, limit, invert, base, scalar))| {
                 TagKind::Multiplier(Box::new(MultiplierTag {
                     actor,
                     limit_actor,
@@ -171,6 +172,7 @@ fn var_kind() -> impl Strategy<Value = TagKind> {
                     limit,
                     invert,
                     base,
+                    scalar,
                 }))
             },
         );
@@ -181,17 +183,21 @@ fn var_kind() -> impl Strategy<Value = TagKind> {
         amount(),
         switch(),
         switch(),
+        proptest::option::of(var()),
     )
-        .prop_map(|(actor, threshold_actor, vars, threshold, upper, equals)| {
-            TagKind::MultiplierThreshold(Box::new(MultiplierThresholdTag {
-                actor,
-                threshold_actor,
-                vars,
-                threshold,
-                upper,
-                equals,
-            }))
-        });
+        .prop_map(
+            |(actor, threshold_actor, vars, threshold, upper, equals, scalar)| {
+                TagKind::MultiplierThreshold(Box::new(MultiplierThresholdTag {
+                    actor,
+                    threshold_actor,
+                    vars,
+                    threshold,
+                    upper,
+                    equals,
+                    scalar,
+                }))
+            },
+        );
     prop_oneof![
         condition.boxed(),
         actor_condition.boxed(),
@@ -479,6 +485,7 @@ const PAYLOAD_FIELDS: &[&str] = &[
     "thresholdVar",
     "upper",
     "equals",
+    "scalar",
     "stat",
     "statList",
     "percent",

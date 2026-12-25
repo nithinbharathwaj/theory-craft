@@ -158,6 +158,7 @@ pub(super) fn multiplier(name: &str) -> Multiplier {
         limit: None,
         invert: false,
         base: None,
+        scalar: None,
     })
 }
 
@@ -204,6 +205,7 @@ pub(super) fn multiplier_threshold(name: &str, threshold: f64) -> TagKind {
         threshold: Amount::Value(Number::Value(threshold)),
         upper: false,
         equals: false,
+        scalar: None,
     }))
 }
 

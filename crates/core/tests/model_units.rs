@@ -661,6 +661,7 @@ fn multiplier_payloads_hold_each_field() {
         ("limitTotal", ON),
         ("invert", ON),
         ("base", num(1.5)),
+        ("scalar", text("S")),
     ]);
     let want = MultiplierTag {
         actor: Some(ActorLink::Player),
@@ -674,6 +675,7 @@ fn multiplier_payloads_hold_each_field() {
         }),
         invert: true,
         base: Some(1.5.into()),
+        scalar: Some(VarId::from_pob("S")),
     };
     assert_eq!(kind, TagKind::Multiplier(Box::new(want)));
 
@@ -702,6 +704,7 @@ fn multiplier_threshold_payloads_hold_each_field() {
         ("var", text("X")),
         ("threshold", num(3.0)),
         ("upper", ON),
+        ("scalar", text("S")),
     ]);
     let want = MultiplierThresholdTag {
         actor: Some(ActorLink::Enemy),
@@ -710,6 +713,7 @@ fn multiplier_threshold_payloads_hold_each_field() {
         threshold: Amount::Value(3.0.into()),
         upper: true,
         equals: false,
+        scalar: Some(VarId::from_pob("S")),
     };
     assert_eq!(kind, TagKind::MultiplierThreshold(Box::new(want)));
 
@@ -726,6 +730,7 @@ fn multiplier_threshold_payloads_hold_each_field() {
         threshold: Amount::Var(VarId::from_pob("T")),
         upper: false,
         equals: true,
+        scalar: None,
     };
     assert_eq!(kind, TagKind::MultiplierThreshold(Box::new(want)));
 }
