@@ -12,10 +12,10 @@ use tc_core::model::{
     ActorConditionTag, ActorLink, Amount, AnyOfTag, BaseFlagTag, ConditionTag, DistanceRampTag,
     Fallback, GlobalLimit, ItemConditionTag, ItemSearch, ItemSlots, KeywordFlagAndTag,
     KeywordFlags, Limit, LimitMode, LimitTag, LuaTable, ModFlagOrTag, ModFlags, ModKind, ModName,
-    ModValue, Modifier, MultiplierTag, MultiplierThresholdTag, NameMatch, Number, Numeral,
-    OneOrList, OutputName, PerStatTag, PercentStatTag, RampPoint, SkillIdTag, SkillNameTag,
-    SkillTypeId, SkillTypeTag, SocketedInTag, Sockets, Source, StatAmount, StatId,
-    StatThresholdTag, TableKey, TagKind, VarId,
+    ModTemplate, ModValue, Modifier, MultiplierTag, MultiplierThresholdTag, NameMatch, Number,
+    Numeral, OneOrList, OutputName, PerStatTag, PercentStatTag, RampPoint, SkillIdTag,
+    SkillNameTag, SkillTypeId, SkillTypeTag, SocketedInTag, Sockets, Source, StatAmount, StatId,
+    StatThresholdTag, TableKey, TagKind, TemplateValue, VarId,
 };
 use tc_core::{Error, ModProblem, ModSource, ParseResult, RequestBudget};
 
@@ -297,8 +297,12 @@ fn table_shape_errors_are_reported_at_their_paths() {
         )]))
     };
     let mut table = life();
-    table.extend([(int(1), tag()), (int(3), tag())]);
-    assert_eq!(failure(table), ("/#3".into(), ModProblem::GappedTags));
+    table.extend([(int(1), tag()), (int(11), tag())]);
+    assert_eq!(failure(table), ("/#11".into(), ModProblem::GappedTags));
+
+    let mut table = life();
+    table.insert(int(0), tag());
+    assert_eq!(failure(table), ("/#0".into(), ModProblem::GappedTags));
 
     let mut table = life();
     table.insert(int(1), CanonValue::Number(1.0));
@@ -346,6 +350,146 @@ fn a_nested_mod_is_decoded_strictly() {
     };
     assert_eq!(value.nested_mod().map(|m| m.kind), Some(ModKind::Base));
     assert_eq!(value.len(), 1);
+}
+
+fn template(table: BTreeMap<CanonKey, CanonValue>) -> Result<ModTemplate, Error> {
+    ModTemplate::try_from(&CanonValue::Object(table))
+}
+
+#[test]
+fn template_without_value_or_type_leaves_them_absent() {
+    let mut table = life();
+    table.remove(&key("value"));
+    table.remove(&key("type"));
+    table.insert(key("source"), CanonValue::Str("Skill:ArcPlayer".into()));
+    table.insert(
+        int(1),
+        CanonValue::Object(object(vec![(
+            key("type"),
+            CanonValue::Str("Global".into()),
+        )])),
+    );
+    let got = template(table).unwrap();
+    assert_eq!(
+        (got.name, got.kind, got.value, got.flags, got.keyword_flags),
+        (
+            ModName::from_pob("Life"),
+            None,
+            None,
+            ModFlags::empty(),
+            KeywordFlags::empty()
+        )
+    );
+    assert_eq!(got.source, Some(Source::new("Skill:ArcPlayer")));
+    assert_eq!(got.tags.len(), 1);
+}
+
+#[test]
+fn template_with_an_empty_tag_slot_is_gapped_at_the_tag_after_it() {
+    let tag = || {
+        CanonValue::Object(object(vec![(
+            key("type"),
+            CanonValue::Str("Global".into()),
+        )]))
+    };
+    let mut table = life();
+    table.extend([(int(1), tag()), (int(3), tag())]);
+    let Err(Error::InvalidMod { path, problem }) = template(table) else {
+        panic!("expected InvalidMod");
+    };
+    assert_eq!((path.as_str(), problem), ("/#3", ModProblem::GappedTags));
+}
+
+#[test]
+fn template_of_a_whole_mod_holds_its_kind_and_value() {
+    let got = template(life()).unwrap();
+    assert_eq!(
+        (got.kind, got.value),
+        (
+            Some(ModKind::Base),
+            Some(TemplateValue::Value(ModValue::Number(10.0)))
+        )
+    );
+}
+
+#[test]
+fn template_table_value_with_key_mod_nests_a_template() {
+    let mut inner = life();
+    inner.remove(&key("value"));
+    let mut table = life();
+    let value = object(vec![
+        (key("mod"), CanonValue::Object(inner)),
+        (key("unscalable"), CanonValue::Bool(true)),
+    ]);
+    table.insert(key("value"), CanonValue::Object(value));
+    let Some(TemplateValue::Nested {
+        table,
+        template: nested,
+    }) = template(table).unwrap().value
+    else {
+        panic!("not nested");
+    };
+    assert_eq!(
+        table.iter().collect::<Vec<_>>(),
+        [(&TableKey::Str("unscalable".into()), &ModValue::Bool(true))]
+    );
+    assert_eq!((nested.kind, nested.value), (Some(ModKind::Base), None));
+
+    let mut table = life();
+    let value = object(vec![(key("key"), CanonValue::Str("radius".into()))]);
+    table.insert(key("value"), CanonValue::Object(value));
+    let Some(TemplateValue::Value(ModValue::Table(value))) = template(table).unwrap().value else {
+        panic!("not a plain table");
+    };
+    assert_eq!(
+        value.get(&TableKey::Str("key".into())),
+        Some(&ModValue::Str("radius".into()))
+    );
+}
+
+#[test]
+fn template_problems_are_reported_at_their_paths() {
+    let invalid = |table| match template(table) {
+        Err(Error::InvalidMod { path, problem }) => (path.as_str().to_owned(), problem),
+        other => panic!("expected InvalidMod, got {other:?}"),
+    };
+    for name in ["name", "flags", "keywordFlags"] {
+        let mut table = life();
+        table.remove(&key(name));
+        assert_eq!(
+            invalid(table),
+            (format!("/{name}"), ModProblem::MissingField)
+        );
+    }
+    let mut table = life();
+    table.insert(key("div"), CanonValue::Number(1000.0));
+    assert_eq!(invalid(table), ("/div".into(), ModProblem::UnexpectedField));
+    let mut table = life();
+    let flags_as_tag = object(vec![(key("type"), CanonValue::Str("Condition".into()))]);
+    table.insert(key("flags"), CanonValue::Object(flags_as_tag));
+    assert_eq!(invalid(table), ("/flags".into(), ModProblem::WrongType));
+    let mut inner = life();
+    inner.remove(&key("name"));
+    let mut table = life();
+    let value = object(vec![(key("mod"), CanonValue::Object(inner))]);
+    table.insert(key("value"), CanonValue::Object(value));
+    assert_eq!(
+        invalid(table),
+        ("/value/mod/name".into(), ModProblem::MissingField)
+    );
+    let mut table = life();
+    let value = object(vec![
+        (
+            key("a"),
+            CanonValue::Object(object(vec![(key("mod"), CanonValue::Number(1.0))])),
+        ),
+        (key("mod"), CanonValue::Object(life())),
+    ]);
+    table.insert(key("value"), CanonValue::Object(value));
+    assert_eq!(
+        invalid(table),
+        ("/value/a/mod".into(), ModProblem::WrongType)
+    );
 }
 
 #[test]
@@ -426,7 +570,7 @@ fn mod_source_is_usable_as_a_shared_trait_object() {
 #[cfg(target_pointer_width = "64")]
 fn tag_and_modifier_sizes_are_pinned() {
     assert_eq!(size_of::<tc_core::model::Tag>(), 88);
-    assert_eq!(size_of::<Modifier>(), 112);
+    assert_eq!(size_of::<Modifier>(), 120);
 }
 
 #[test]
@@ -1032,4 +1176,84 @@ fn item_condition_payloads_hold_each_field() {
         neg: false,
     };
     assert_eq!(kind, TagKind::ItemCondition(Box::new(want)));
+}
+
+fn condition(var: &str) -> CanonValue {
+    CanonValue::Object(object(vec![
+        (key("type"), text("Condition")),
+        (key("var"), text(var)),
+    ]))
+}
+
+/// A `Life` mod with a `Condition` tag named after each slot in `slots`.
+fn slotted(slots: &[(i64, &str)]) -> Modifier {
+    let mut table = life();
+    table.extend(slots.iter().map(|&(slot, var)| (int(slot), condition(var))));
+    decode(table).unwrap()
+}
+
+fn vars<'a>(
+    tags: impl IntoIterator<Item = Option<&'a tc_core::model::Tag>>,
+) -> Vec<Option<String>> {
+    tags.into_iter()
+        .map(|tag| match &tag?.kind {
+            TagKind::Condition(condition) => Some(format!("{:?}", condition.vars)),
+            other => panic!("unexpected tag {other:?}"),
+        })
+        .collect()
+}
+
+#[test]
+fn gapped_tags_keep_every_slot_and_show_only_the_prefix_from_slot_1() {
+    let doomfletch = slotted(&[(2, "A"), (3, "B")]);
+    assert!(doomfletch.visible().is_empty() && doomfletch.is_gapped());
+    assert_eq!(doomfletch.lua_len(), None);
+    let slots = vars(doomfletch.slots());
+    assert!(slots[0].is_none() && slots[1].is_some() && slots[2].is_some());
+
+    let after_gap = slotted(&[(1, "A"), (3, "B")]);
+    assert_eq!(after_gap.visible().len(), 1);
+    assert_eq!(vars(after_gap.slots())[1], None);
+
+    let two_empty = slotted(&[(3, "A")]);
+    assert_eq!(vars(two_empty.slots()).len(), 3);
+    assert!(two_empty.visible().is_empty());
+
+    let ungapped = slotted(&[(1, "A"), (2, "B")]);
+    assert!(!ungapped.is_gapped());
+    assert_eq!(ungapped.lua_len(), Some(2));
+    assert!(slotted(&[(9, "A")]).is_gapped());
+}
+
+#[test]
+fn gapped_tags_round_trip_and_count_their_hidden_slots() {
+    let mut table = life();
+    table.extend([(int(2), condition("A")), (int(3), condition("B"))]);
+    let modifier = decode(table.clone()).unwrap();
+    assert_eq!(CanonValue::from(&modifier), CanonValue::Object(table));
+    assert!(
+        modifier.heap_bytes() > slotted(&[]).heap_bytes() + 2 * size_of::<tc_core::model::Tag>()
+    );
+}
+
+#[test]
+fn filling_slot_1_shows_the_slots_up_to_the_next_gap() {
+    let filled = |slots: &[(i64, &str)]| {
+        let mut modifier = slotted(slots);
+        modifier.fill_first_slot(slotted(&[(1, "Fill")]).visible()[0].clone());
+        modifier
+    };
+    let doomfletch = filled(&[(2, "A"), (3, "B")]);
+    assert_eq!(doomfletch.visible().len(), 3);
+    assert_eq!(doomfletch.lua_len(), Some(3));
+
+    let two_empty = filled(&[(3, "A")]);
+    assert_eq!(two_empty.visible().len(), 1);
+    assert_eq!(vars(two_empty.slots()).len(), 3);
+
+    let untagged = filled(&[]);
+    assert_eq!(untagged.lua_len(), Some(1));
+    let replaced = filled(&[(1, "A"), (2, "B")]);
+    assert_eq!(replaced.lua_len(), Some(2));
+    assert_eq!(vars(replaced.slots())[0], vars(untagged.slots())[0]);
 }

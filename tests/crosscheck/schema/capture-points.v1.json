@@ -51,11 +51,16 @@
         "file": { "type": "string", "pattern": "^[A-Za-z0-9_]+(/[A-Za-z0-9_]+)*\\.lua$" },
         "line": { "type": "integer", "minimum": 1 },
         "fingerprint": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
-        "when": { "$ref": "#/$defs/when" },
+        "when": { "description": "a line point is taken before its line runs", "const": "entry" },
         "locals": {
           "type": "array",
           "uniqueItems": true,
           "items": { "type": "string", "pattern": "^[A-Za-z_][A-Za-z0-9_]*$" }
+        },
+        "hand": {
+          "description": "the listed local holding calcs.offence's pass, whose label gives the instance's hand",
+          "type": "string",
+          "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
         },
         "state": { "$ref": "#/$defs/state" }
       }

@@ -166,10 +166,11 @@ for the main hand, then the same five for the off hand. A loop never interleaves
 | Base and hit damage | the pass's gain table, base damage, `summed` with its converted and gained parts in PoB's order, both inner crit passes per damage type, `allMult` | `summed` feeds `calcDamage`'s single rounding, and its gained part reads the gain table built in the same pass; splitting would move either |
 | Combine | combine A with the DPS multipliers; combine B with average DPS of the last hand | both read every hand's finished table |
 
-Conversion and gain have **no reliable trace v1 boundary**: they write
-`activeSkill.conversionTable` and `activeSkill.gainTable`, not output. M3-11 therefore delivers
-the matrix's unit tests, and M3-12 owns the coupled slice (conversion, the gain table and hit
-damage), unless M3-23 captures both tables as skill state.
+Conversion and gain have **no reliable trace boundary**: they write
+`activeSkill.conversionTable` and `activeSkill.gainTable`, not output, and trace v2's skill
+state (note 0011 §2: flags, cfg, data, ModList and weapons) holds neither table. M3-11
+therefore delivers the matrix's unit tests, and M3-12 owns the coupled slice (conversion, the
+gain table and hit damage).
 
 ## 5. Order-sensitive arithmetic
 

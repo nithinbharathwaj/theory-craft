@@ -5,15 +5,17 @@
 // calcs.buildModListForNode (lines 203-414), src/Classes/PassiveSpec.lua Init, ImportFromNodeList,
 // SelectClass, SelectAscendClass, ResetNodes, BuildAllDependsAndPaths (lines 1822-1866),
 // src/Classes/PassiveTree.lua (lines 428-436), src/Classes/SkillsTab.lua GetSocketGroupWeaponSet,
-// src/Classes/ItemsTab.lua Load @ 0ed218c5
+// src/Classes/ItemsTab.lua Load @ 0ed218c5; src/Classes/ItemsTab.lua loadWeaponSet (lines 85-87),
+// Load (lines 1300-1349) @ 868135ae
 
+use std::collections::BTreeMap;
 use std::fmt;
 
 use tc_build::{Element, Node as XmlNode};
 use tc_core::ModSource;
-use tc_core::calc::pob_math::lua::{Scalar, tonumber};
-use tc_core::model::{ModKind, ModName, Modifier, Tag, TagKind, VarId, VarSet};
-use tc_data::NodeKind;
+use tc_core::calc::pob_math::lua::{Scalar, tonumber, tostring};
+use tc_core::model::{ModKind, ModName, ModValue, Modifier, Tag, TagKind, VarId, VarSet};
+use tc_data::{AltQuality, NodeKind};
 
 use super::new_mod::{NewMod, condition, set_source};
 use super::walk::{Walk, walk};
@@ -25,8 +27,7 @@ use crate::{
 
 /// The mods whose effect `buildModListForNode` or `perform` applies and the engine does not model
 /// yet, with the mechanic they are reported as. The mods themselves are added.
-const NODE_EFFECTS: [(&str, &str); 7] = [
-    ("ExtraSkill", "tree.granted_skills"),
+const NODE_EFFECTS: [(&str, &str); 6] = [
     ("CanExplode", "tree.explode"),
     ("SmallPassiveSkillEffect", "tree.small_passive_effect"),
     ("PassiveSkillHasNoEffect", "tree.node_effects"),
@@ -39,7 +40,6 @@ const NODE_EFFECTS: [(&str, &str); 7] = [
 /// `Condition:WeaponSet<n>`, then every allocated node's mods in PoB's `pairs` order.
 pub(super) struct Tree<'d> {
     pub(super) setup: &'d Setup<'d>,
-    pub(super) items: Option<&'d Element>,
     pub(super) source: &'d dyn ModSource,
 }
 
@@ -47,7 +47,6 @@ impl fmt::Debug for Tree<'_> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("Tree")
             .field("setup", &self.setup)
-            .field("items", &self.items)
             .finish_non_exhaustive()
     }
 }
@@ -74,7 +73,7 @@ impl Stage for Tree<'_> {
                 ctx.add_mod(actor, modifier.build())?;
             }
         }
-        let set = weapon_set(self.items);
+        let set = tostring(setup.skills().weapon_set());
         let condition = NewMod::new(&format!("Condition:WeaponSet{set}"), ModKind::Flag, true);
         ctx.add_mod(actor, condition.source("Weapon Set").build())?;
         if !setup.unknown().is_empty() {
@@ -101,6 +100,9 @@ impl Stage for Tree<'_> {
                     reported.push(mechanic);
                     ctx.diagnose(DiagnosticKind::Unsupported { mechanic })?;
                 }
+            }
+            if mods.iter().any(is_gemling_quality) {
+                ctx.set_alt_quality(AltQuality::With);
             }
             for modifier in mods {
                 ctx.add_mod(actor, modifier)?;
@@ -150,6 +152,11 @@ impl<'d> Tree<'d> {
             ctx.diagnose(DiagnosticKind::Unsupported { mechanic })?;
             return Ok(Some(mods));
         };
+        if mods.iter().any(Modifier::is_gapped) {
+            let mechanic = "tree.gapped_tags";
+            ctx.diagnose(DiagnosticKind::Unsupported { mechanic })?;
+            return Ok(Some(mods));
+        }
         let mode = (mode > 0).then_some(mode);
         for modifier in &mut mods {
             set_weapon_set(modifier, mode);
@@ -162,6 +169,17 @@ impl<'d> Tree<'d> {
 /// start after parsing its stats.
 fn is_connected_flag(modifier: &Modifier) -> bool {
     matches!(&modifier.name, ModName::Condition(var) if var.pob_name().starts_with("ConnectedTo"))
+}
+
+/// Whether `modifier` sets the `GemlingQuality` flag of PoB's `nodesModsList:Flag(nil, ...)`,
+/// whose empty cfg and list match only an untagged mod with no flags or keyword flags.
+fn is_gemling_quality(modifier: &Modifier) -> bool {
+    matches!(&modifier.name, ModName::Stat(stat) if stat.pob_name() == "GemlingQuality")
+        && modifier.kind == ModKind::Flag
+        && !matches!(modifier.value, ModValue::Bool(false))
+        && modifier.flags.is_empty()
+        && modifier.keyword_flags.is_empty()
+        && modifier.tags.is_empty()
 }
 
 /// The mechanic `modifier` needs, if the engine does not model it.
@@ -223,31 +241,71 @@ fn attr<'e>(element: &'e Element, name: &str) -> Option<&'e str> {
         .map(|(_, value)| value.as_str())
 }
 
-/// The weapon set setup applies with no socket group: 2 when the active item set uses the
-/// second weapon set, else 1.
-fn weapon_set(items: Option<&Element>) -> u8 {
+/// `loadWeaponSet`: `element`'s `weaponSet` as Lua's `tonumber` reads it, else 2 when it uses
+/// the second weapon set, else 1.
+fn load_weapon_set(element: &Element) -> f64 {
+    lua_number(attr(element, "weaponSet")).unwrap_or_else(|| {
+        if attr(element, "useSecondWeaponSet") == Some("true") {
+            2.0
+        } else {
+            1.0
+        }
+    })
+}
+
+/// The active item set's weapon set, as PoB loads it: the active `ItemSet`'s, else the first
+/// one's, else the `Items` element's when there is no item set.
+pub(super) fn weapon_set(items: Option<&Element>) -> f64 {
     let Some(items) = items else {
-        return 1;
+        return 1.0;
     };
-    let second = |element: &Element| attr(element, "useSecondWeaponSet") == Some("true");
-    let id = |element: &Element| lua_number(attr(element, "id"));
-    let sets: Vec<&Element> = items
-        .children
-        .iter()
-        .filter_map(|child| match child {
-            XmlNode::Element(element) if element.name == "ItemSet" => Some(element),
-            _ => None,
-        })
-        .collect();
+    let sets = item_sets(items);
     let active = lua_number(attr(items, "activeItemSet")).unwrap_or(1.0);
-    let by_id = |wanted: f64| {
-        sets.iter()
-            .rev()
-            .find(|set| id(set).is_some_and(|id| id.total_cmp(&wanted).is_eq()))
+    let set = sets
+        .by_id
+        .get(&key(active))
+        .or_else(|| sets.by_id.get(&sets.first?));
+    set.map_or_else(|| load_weapon_set(items), |set| load_weapon_set(set))
+}
+
+/// The item sets `ItemsTab:Load` creates: by id, a later set replacing an earlier one with its
+/// id, and the id of the first.
+struct ItemSets<'e> {
+    by_id: BTreeMap<u64, &'e Element>,
+    first: Option<u64>,
+}
+
+/// The `ItemSet` children of `items` as `CreateItemSet` keys them: by their `id` as Lua's
+/// `tonumber` reads it, else by the smallest id from 1 that no set has yet.
+fn item_sets(items: &Element) -> ItemSets<'_> {
+    let mut sets = ItemSets {
+        by_id: BTreeMap::new(),
+        first: None,
     };
-    let set = by_id(active).or_else(|| sets.first().and_then(|first| by_id(id(first)?)));
-    let uses_second = set.map_or_else(|| second(items), |set| second(set));
-    if uses_second { 2 } else { 1 }
+    let mut free: u32 = 1;
+    let elements = items.children.iter().filter_map(|child| match child {
+        XmlNode::Element(element) if element.name == "ItemSet" => Some(element),
+        _ => None,
+    });
+    for element in elements {
+        let id = match lua_number(attr(element, "id")) {
+            Some(id) => key(id),
+            None => {
+                while sets.by_id.contains_key(&key(f64::from(free))) {
+                    free = free.saturating_add(1);
+                }
+                key(f64::from(free))
+            }
+        };
+        sets.by_id.insert(id, element);
+        sets.first.get_or_insert(id);
+    }
+    sets
+}
+
+/// A Lua number as a table key: `-0` and `0` are one key.
+fn key(number: f64) -> u64 {
+    if number == 0.0 { 0.0_f64 } else { number }.to_bits()
 }
 
 #[cfg(test)]
@@ -266,6 +324,67 @@ mod tests {
             r#"{{{tags}"flags":0,"keywordFlags":0,"name":"Life","type":"BASE","value":1}}"#
         );
         Modifier::try_from(&canon::decode(json.as_bytes()).unwrap()).unwrap()
+    }
+
+    /// The weapon set of the `<Items>` element `xml`.
+    fn items_weapon_set(xml: &str) -> f64 {
+        let budget = &mut tc_core::RequestBudget::default();
+        let items = tc_build::parse(xml.as_bytes(), &tc_build::Limits::default(), budget).unwrap();
+        weapon_set(Some(&items))
+    }
+
+    #[test]
+    fn weapon_set_reads_weapon_set_before_the_legacy_flag() {
+        let second = r#"useSecondWeaponSet="true""#;
+        for (set, want) in [
+            (r#"weaponSet="2""#, 2.0),
+            (r#"weaponSet="3""#, 3.0),
+            (&format!(r#"weaponSet="1" {second}"#), 1.0),
+            (&format!(r#"weaponSet="x" {second}"#), 2.0),
+            (second, 2.0),
+            (r#"weaponSet=" 0x3 ""#, 3.0),
+            ("", 1.0),
+        ] {
+            let in_set = format!(r#"<Items activeItemSet="1"><ItemSet id="1" {set}/></Items>"#);
+            assert_eq!(items_weapon_set(&in_set), want, "ItemSet {set}");
+            let alone = format!("<Items {set}/>");
+            assert_eq!(items_weapon_set(&alone), want, "Items {set}");
+        }
+    }
+
+    #[test]
+    fn weapon_set_takes_the_active_item_set_over_the_items_element() {
+        let xml = r#"<Items activeItemSet="2" weaponSet="3"><ItemSet id="1" weaponSet="1"/>
+            <ItemSet id="2" weaponSet="2"/></Items>"#;
+        assert_eq!(items_weapon_set(xml), 2.0);
+        let unknown =
+            r#"<Items activeItemSet="9" weaponSet="3"><ItemSet id="1" weaponSet="2"/></Items>"#;
+        assert_eq!(items_weapon_set(unknown), 2.0);
+    }
+
+    #[test]
+    fn weapon_set_gives_an_item_set_without_an_id_the_first_free_id() {
+        for (xml, want) in [
+            (
+                r#"<Items activeItemSet="2"><ItemSet weaponSet="2"/><ItemSet id="1" weaponSet="3"/>
+                <ItemSet weaponSet="1"/></Items>"#,
+                1.0,
+            ),
+            (
+                r#"<Items activeItemSet="1"><ItemSet id="1" weaponSet="2"/><ItemSet weaponSet="3"/></Items>"#,
+                2.0,
+            ),
+            (
+                r#"<Items activeItemSet="2"><ItemSet id="1" weaponSet="2"/><ItemSet weaponSet="3"/></Items>"#,
+                3.0,
+            ),
+            (
+                r#"<Items activeItemSet="-0"><ItemSet id="0" weaponSet="2"/></Items>"#,
+                2.0,
+            ),
+        ] {
+            assert_eq!(items_weapon_set(xml), want, "{xml}");
+        }
     }
 
     #[test]

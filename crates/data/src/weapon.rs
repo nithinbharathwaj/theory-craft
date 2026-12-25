@@ -1,0 +1,188 @@
+//! PoB's weapon types and the weapon a class holds when it has none.
+
+// Behaviour reference: src/Modules/Data.lua data.weaponTypeInfo and data.unarmedWeaponData
+// (lines 616-650) @ 868135ae.
+
+use tc_core::canon::CanonKey;
+
+use crate::error::RecordProblem;
+use crate::read::{At, Problem};
+
+/// A weapon type, PoB's `data.weaponTypeInfo[name]`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct WeaponType {
+    /// The type's name, such as `One Hand Mace`, which items and skills name it by.
+    pub name: Box<str>,
+    /// Whether the weapon is held in one hand, PoB's `oneHand`.
+    pub one_hand: bool,
+    /// Whether the weapon is a melee weapon.
+    pub melee: bool,
+    /// The name of the `ModFlag` the type sets, such as `Mace`.
+    pub flag: Box<str>,
+    /// The name PoB shows for the type, when it is not `name`.
+    pub label: Option<Box<str>>,
+}
+
+/// The weapon a class holds in its main hand when it has none, PoB's
+/// `data.unarmedWeaponData[classId]`.
+#[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
+pub struct UnarmedWeapon {
+    /// The class's `integerId`.
+    pub class: u32,
+    /// The name of the weapon type, `None` at the pin.
+    pub weapon_type: Box<str>,
+    /// Attacks per second, PoB's `AttackRate`.
+    pub attack_rate: f64,
+    /// The base critical hit chance, in percent, PoB's `CritChance`.
+    pub crit_chance: f64,
+    /// The minimum physical damage, PoB's `PhysicalMin`.
+    pub physical_min: f64,
+    /// The maximum physical damage, PoB's `PhysicalMax`.
+    pub physical_max: f64,
+}
+
+impl WeaponType {
+    /// Reads `data.weaponTypeInfo` from the constants record, ascending by name.
+    pub(crate) fn read_all(constants: &At<'_>) -> Result<Box<[Self]>, Problem> {
+        constants
+            .field("weaponTypeInfo")?
+            .entries()?
+            .into_iter()
+            .map(|(key, at)| {
+                let CanonKey::Str(name) = key else {
+                    return at.fail(RecordProblem::WrongType);
+                };
+                at.only_fields(&[&["oneHand", "melee", "flag", "label"]])?;
+                Ok(Self {
+                    name: name.as_str().into(),
+                    one_hand: at.field("oneHand")?.bool()?,
+                    melee: at.field("melee")?.bool()?,
+                    flag: at.field("flag")?.text()?,
+                    label: at
+                        .opt_field("label")?
+                        .map(|label| label.text())
+                        .transpose()?,
+                })
+            })
+            .collect()
+    }
+}
+
+impl UnarmedWeapon {
+    /// Reads `data.unarmedWeaponData` from the constants record, ascending by class.
+    pub(crate) fn read_all(constants: &At<'_>) -> Result<Box<[Self]>, Problem> {
+        let mut weapons = constants
+            .field("unarmedWeaponData")?
+            .entries()?
+            .into_iter()
+            .map(|(key, at)| {
+                let class = match key {
+                    CanonKey::Int(index) => u32::try_from(index.get()).ok(),
+                    CanonKey::Str(_) => None,
+                };
+                let Some(class) = class else {
+                    return at.fail(RecordProblem::WrongType);
+                };
+                let fields = [
+                    "type",
+                    "AttackRate",
+                    "CritChance",
+                    "PhysicalMin",
+                    "PhysicalMax",
+                ];
+                at.only_fields(&[&fields])?;
+                Ok(Self {
+                    class,
+                    weapon_type: at.field("type")?.text()?,
+                    attack_rate: at.field("AttackRate")?.f64()?,
+                    crit_chance: at.field("CritChance")?.f64()?,
+                    physical_min: at.field("PhysicalMin")?.f64()?,
+                    physical_max: at.field("PhysicalMax")?.f64()?,
+                })
+            })
+            .collect::<Result<Vec<_>, _>>()?;
+        weapons.sort_by_key(|weapon| weapon.class);
+        Ok(weapons.into_boxed_slice())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use tc_core::canon;
+
+    use super::*;
+
+    fn decode(text: &str) -> tc_core::canon::CanonValue {
+        canon::decode(text.as_bytes()).unwrap()
+    }
+
+    #[test]
+    fn weapon_types_read_by_name_with_their_optional_label() {
+        let constants = decode(
+            r#"{"weaponTypeInfo":{"Bow":{"flag":"Bow","melee":false,"oneHand":false},"Staff":{"flag":"Staff","label":"Quarterstaff","melee":true,"oneHand":false}}}"#,
+        );
+        let types = WeaponType::read_all(&At::root(&constants)).unwrap();
+        let bow = WeaponType {
+            name: "Bow".into(),
+            one_hand: false,
+            melee: false,
+            flag: "Bow".into(),
+            label: None,
+        };
+        let staff = WeaponType {
+            name: "Staff".into(),
+            one_hand: false,
+            melee: true,
+            flag: "Staff".into(),
+            label: Some("Quarterstaff".into()),
+        };
+        assert_eq!(&*types, [bow, staff]);
+    }
+
+    #[test]
+    fn weapon_type_with_an_unknown_field_or_without_a_flag_is_an_error() {
+        let read = |text: &str| {
+            let constants = decode(&format!(r#"{{"weaponTypeInfo":{{"Bow":{text}}}}}"#));
+            WeaponType::read_all(&At::root(&constants))
+                .unwrap_err()
+                .problem
+        };
+        let extra = read(r#"{"flag":"Bow","melee":false,"oneHand":false,"x":1}"#);
+        assert!(matches!(extra, RecordProblem::UnexpectedField), "{extra:?}");
+        let missing = read(r#"{"melee":false,"oneHand":false}"#);
+        assert!(
+            matches!(missing, RecordProblem::MissingField),
+            "{missing:?}"
+        );
+    }
+
+    #[test]
+    fn unarmed_weapons_read_by_class_id_ascending() {
+        let weapon = |max| {
+            format!(
+                r#"{{"AttackRate":1.65,"CritChance":5,"PhysicalMax":{max},"PhysicalMin":2,"type":"None"}}"#
+            )
+        };
+        let constants = decode(&format!(
+            r##"{{"unarmedWeaponData":{{"#0":{},"#11":{},"#6":{}}}}}"##,
+            weapon(6),
+            weapon(5),
+            weapon(8)
+        ));
+        let weapons = UnarmedWeapon::read_all(&At::root(&constants)).unwrap();
+        let got: Vec<_> = weapons.iter().map(|w| (w.class, w.physical_max)).collect();
+        assert_eq!(got, [(0, 6.0), (6, 8.0), (11, 5.0)]);
+        let warrior = &weapons[1];
+        assert_eq!(
+            (
+                &*warrior.weapon_type,
+                warrior.attack_rate,
+                warrior.crit_chance,
+                warrior.physical_min
+            ),
+            ("None", 1.65, 5.0, 2.0)
+        );
+    }
+}

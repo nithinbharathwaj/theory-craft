@@ -443,15 +443,15 @@ fn queries_fail_too_deep_on_a_tag_that_reads_its_own_mod() {
 fn eval_mod_unevaluated_tag_fails_only_when_evaluation_reaches_it() {
     let fixture = Fixture::new();
     let drops = r#"{"type":"Condition","var":"Unset"}"#;
-    let deferred = r#"{"type":"SkillName","skillName":"X"}"#;
+    let nameless = r#"{"type":"SkillName"}"#;
     let misshapen = r#"{"type":"Condition","var":"X","neg":1}"#;
     let extra = r#"{"type":"Condition","var":"Unset","neg":true,"extra":1}"#;
     let error = |problem| Err(Error::UnknownTag { problem });
     let cases = [
         (
-            "a deferred kind reached",
-            vec![deferred],
-            error(TagProblem::Deferred),
+            "a kind without the field it reads",
+            vec![nameless],
+            error(TagProblem::UnexpectedShape),
         ),
         (
             "a read field the payload cannot hold",
@@ -464,8 +464,8 @@ fn eval_mod_unevaluated_tag_fails_only_when_evaluation_reaches_it() {
             error(TagProblem::UnexpectedShape),
         ),
         (
-            "a deferred kind after a drop",
-            vec![drops, deferred],
+            "a kind without the field it reads after a drop",
+            vec![drops, nameless],
             Ok(None),
         ),
         (
@@ -595,4 +595,33 @@ fn eval_mod_limits_follow_luajit_min_on_nan() {
     );
     let got = fixture.eval(&nan_mult, &QueryCfg::default());
     assert_eq!(got, number(30.0), "math.min(NaN, limit) is the limit");
+}
+
+#[test]
+fn gapped_tags_are_not_evaluated_and_fail_closed_under_global_limits() {
+    let unset = r#"{"type":"Condition","var":"Unset"}"#;
+    let limited =
+        r#"{"type":"Condition","var":"Unset","neg":true,"globalLimit":10,"globalLimitKey":"Cap"}"#;
+    let gapped = |first: Option<&str>| {
+        let first = first.map_or(String::new(), |tag| format!(r##""#1":{tag},"##));
+        let json = format!(
+            r##"{{{first}"#3":{unset},"flags":0,"keywordFlags":0,"name":"Life","type":"BASE","value":4}}"##
+        );
+        Modifier::try_from(&canon::decode(json.as_bytes()).unwrap()).unwrap()
+    };
+    let cfg = QueryCfg::default();
+    let life = [ModName::from_pob("Life")];
+    let sum = |class, modifier| {
+        let mut world = World::new(Precision::new(1).unwrap());
+        let actor = world.add_actor(&mut budget()).unwrap();
+        let store = world.add_store(actor, class, &mut budget()).unwrap();
+        world.add_mod(store, modifier, &mut budget()).unwrap();
+        world.sum(store, ModKind::Base, &cfg, &life, &mut budget())
+    };
+    assert_eq!(sum(StoreClass::ModDb, gapped(None)), Ok(4.0));
+    assert_eq!(
+        sum(StoreClass::ModDb, gapped(Some(limited))),
+        Err(Error::GappedTags)
+    );
+    assert_eq!(sum(StoreClass::ModList, gapped(Some(limited))), Ok(4.0));
 }

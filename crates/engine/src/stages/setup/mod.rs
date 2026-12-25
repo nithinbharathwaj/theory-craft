@@ -8,12 +8,14 @@ mod custom_mods;
 pub(in crate::stages) mod new_mod;
 mod prune;
 mod resolve;
+mod skills;
 pub(in crate::stages) mod tables;
 mod tree;
 mod variants;
 mod walk;
 
 pub use resolve::{AllocatedNode, Notables, Setup, resolve};
+pub use skills::{GemInstance, Group, SkillSetup};
 
 use tc_build::Build;
 use tc_core::model::ActorLink;
@@ -25,6 +27,7 @@ use self::base::{BaseMods, ClassAttributes, Enemy, Level};
 use self::character::Character;
 use self::config::Config;
 use self::custom_mods::CustomMods;
+use self::skills::SkillsStage;
 use self::tables::Tables;
 use self::tree::Tree;
 use crate::{ActorRef, CalcError, CheckpointId, PassEnv, PassKind, Schedule, Scope, Stage, State};
@@ -73,6 +76,7 @@ pub struct SetupStages<'d> {
     config: Config<'d>,
     custom_mods: CustomMods<'d>,
     tree: Tree<'d>,
+    skills: SkillsStage<'d>,
 }
 
 impl<'d> SetupStages<'d> {
@@ -112,17 +116,14 @@ impl<'d> SetupStages<'d> {
                 blocks: &build.config.custom_mods,
                 source,
             },
-            tree: Tree {
-                setup,
-                items: build.items.as_ref(),
-                source,
-            },
+            tree: Tree { setup, source },
+            skills: SkillsStage { setup, data },
         }
     }
 
-    /// Appends the steps to the open pass of `schedule`: stages 1 to 9 of design note 0003 §2,
-    /// then the `SetupModDb` checkpoint for the player and the enemy. A request's one schedule
-    /// takes setup and then perform in its main pass.
+    /// Appends the steps to the open pass of `schedule`: stages 1 to 9 of design note 0003 §2
+    /// and stage 10 of design note 0009 §5, then the `SetupModDb` checkpoint for the player and
+    /// the enemy. A request's one schedule takes setup and then perform in its main pass.
     ///
     /// # Errors
     ///
@@ -134,7 +135,7 @@ impl<'d> SetupStages<'d> {
         budget: &mut RequestBudget,
     ) -> Result<(), CalcError> {
         let (player, enemy) = (ActorRef::Player, ActorRef::Enemy);
-        let steps: [(&dyn Stage, ActorRef); 10] = [
+        let steps: [(&dyn Stage, ActorRef); 11] = [
             (&self.class_attributes, player),
             (&self.base_mods, player),
             (&self.level, player),
@@ -145,6 +146,7 @@ impl<'d> SetupStages<'d> {
             (&self.config, enemy),
             (&self.custom_mods, player),
             (&self.tree, player),
+            (&self.skills, player),
         ];
         for (stage, actor) in steps {
             schedule.invoke(stage, Scope::actor(actor), budget)?;
