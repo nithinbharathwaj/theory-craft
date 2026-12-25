@@ -125,7 +125,7 @@ impl Envs {
         }
     }
 
-    fn get_mut(&mut self, env: PassEnv) -> &mut State {
+    pub(crate) fn get_mut(&mut self, env: PassEnv) -> &mut State {
         match env {
             PassEnv::Main => &mut self.main,
         }
