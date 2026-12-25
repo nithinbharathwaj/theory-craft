@@ -4,7 +4,9 @@ import type { StoreApi } from "zustand";
 import { describe, expect, it } from "vitest";
 
 import type { ClassInfo } from "../../engine/contract.ts";
+import { type BuildLibrary, createMemoryLibrary } from "../../lib/library/savedBuild.ts";
 import { BuildStoreProvider, createBuildStore } from "../../stores/build.tsx";
+import { LibraryStoreProvider, createLibraryStore } from "../../stores/library.tsx";
 import { ART_MANIFEST, artFiles, loadedArtStore } from "../../test/classArt.ts";
 import { WITCH, fakeEngine } from "../../test/fakeEngine.ts";
 import { type ArtState, ArtStoreProvider } from "../../ui/art/artStore.tsx";
@@ -20,12 +22,18 @@ interface Setup {
   readonly samples?: LoadSamples;
   readonly art?: StoreApi<ArtState>;
   readonly classes?: readonly ClassInfo[];
+  readonly library?: BuildLibrary;
+}
+
+function persistentLibrary(): BuildLibrary {
+  return { ...createMemoryLibrary(), storage: () => Promise.resolve("persistent") };
 }
 
 function renderStart({
   samples = () => Promise.resolve([MONK]),
   art,
   classes = [WITCH],
+  library = persistentLibrary(),
 }: Setup = {}) {
   const store = createBuildStore({
     engine: fakeEngine({ classes: () => Promise.resolve(classes) }),
@@ -41,7 +49,9 @@ function renderStart({
   );
   render(
     <BuildStoreProvider store={store}>
-      {art === undefined ? routes : <ArtStoreProvider store={art}>{routes}</ArtStoreProvider>}
+      <LibraryStoreProvider store={createLibraryStore({ library })}>
+        {art === undefined ? routes : <ArtStoreProvider store={art}>{routes}</ArtStoreProvider>}
+      </LibraryStoreProvider>
     </BuildStoreProvider>,
   );
 }
@@ -157,5 +167,13 @@ describe("StartPage", () => {
     link.querySelectorAll("img").forEach((img) => fireEvent.error(img));
 
     expect(link.querySelectorAll("svg.lucide-plus")).toHaveLength(1);
+  });
+});
+
+describe("StartPage library banner", () => {
+  it("warns that builds last only for the tab when the library is session-only", async () => {
+    renderStart({ library: createMemoryLibrary() });
+
+    expect(await screen.findByText("This browser isn't letting us save builds")).toBeVisible();
   });
 });
