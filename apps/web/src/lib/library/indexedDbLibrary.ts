@@ -46,11 +46,32 @@ async function openDatabase(factory: IDBFactory): Promise<IDBDatabase> {
       reject(new Error("IndexedDB open is blocked by another tab"));
     };
   });
-  const db = await Promise.race([settled(request), blocked]);
-  db.onversionchange = () => {
+  return Promise.race([settled(request), blocked]);
+}
+
+export interface VersionedDatabase {
+  addEventListener(type: "versionchange", listener: () => void): void;
+  close(): void;
+}
+
+export function closeOnVersionChange(
+  db: VersionedDatabase,
+  library: BuildLibrary,
+  onClosed: () => void,
+): BuildLibrary {
+  let current = library;
+  db.addEventListener("versionchange", () => {
     db.close();
+    current = createMemoryLibrary();
+    onClosed();
+  });
+  return {
+    storage: () => current.storage(),
+    list: () => current.list(),
+    get: (id) => current.get(id),
+    put: (build) => current.put(build),
+    delete: (id) => current.delete(id),
   };
-  return db;
 }
 
 function write(db: IDBDatabase, change: (store: IDBObjectStore) => void): Promise<void> {
@@ -82,17 +103,24 @@ function indexedDbLibrary(db: IDBDatabase): BuildLibrary {
   };
 }
 
-async function openLibrary(factory: IDBFactory | undefined): Promise<BuildLibrary> {
+async function openLibrary(
+  factory: IDBFactory | undefined,
+  onClosed: () => void,
+): Promise<BuildLibrary> {
   if (factory === undefined) return createMemoryLibrary();
   try {
-    return indexedDbLibrary(await openDatabase(factory));
+    const db = await openDatabase(factory);
+    return closeOnVersionChange(db, indexedDbLibrary(db), onClosed);
   } catch {
     return createMemoryLibrary();
   }
 }
 
-export function createBrowserLibrary(factory: IDBFactory | undefined): BuildLibrary {
-  const opening = openLibrary(factory);
+export function createBrowserLibrary(
+  factory: IDBFactory | undefined,
+  onClosed: () => void,
+): BuildLibrary {
+  const opening = openLibrary(factory, onClosed);
   return {
     storage: async () => (await opening).storage(),
     list: async () => (await opening).list(),
