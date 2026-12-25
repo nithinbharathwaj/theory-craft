@@ -68,8 +68,8 @@ pub struct ConfigOption {
     pub apply: Option<FnRef>,
     /// The rules for showing the option; it is shown when every rule holds.
     pub shown_if: Box<[ShowRule]>,
-    /// The conditions whose use shows the option while it is set, whatever [`Self::shown_if`]
-    /// says.
+    /// The conditions whose use, while the option is set, makes each of its rules whose kind
+    /// [accepts them](ShowRule::accepts_implied) hold; every rule must still hold.
     pub implies: Box<[Implied]>,
     /// Whether the option exists only for old builds: "show all" does not show it.
     pub legacy: bool,
@@ -127,7 +127,9 @@ pub enum Tooltip {
     Function(FnRef),
 }
 
-/// A rule for showing an option: it holds when any of its names is in use.
+/// A rule for showing an option: it holds when any of its names is in use, or, for a rule that
+/// [accepts them](Self::accepts_implied), when the option is set and one of its
+/// [`ConfigOption::implies`] conditions is in use.
 #[derive(Clone, Debug, PartialEq)]
 pub enum ShowRule {
     /// A node is allocated, or a keystone among them is added (`ifNode`).
@@ -188,7 +190,42 @@ pub enum NameKind {
     GemFamily,
 }
 
+impl ShowRule {
+    /// Whether the rule also holds when its option is set and an implied condition is in use.
+    #[must_use]
+    pub fn accepts_implied(&self) -> bool {
+        match self {
+            Self::Named { kind, .. } => kind.accepts_implied(),
+            Self::Node(_) | Self::SkillType(_) | Self::Skill { .. } => false,
+        }
+    }
+}
+
 impl NameKind {
+    /// Whether a rule of this kind also holds when its option is set and an implied condition
+    /// is in use: the rules on what mods read, not those on options, flags, skills or gems.
+    #[must_use]
+    pub fn accepts_implied(self) -> bool {
+        match self {
+            Self::Condition
+            | Self::MinionCondition
+            | Self::EnemyCondition
+            | Self::Multiplier
+            | Self::EnemyMultiplier
+            | Self::Stat
+            | Self::EnemyStat
+            | Self::TagType
+            | Self::Mod => true,
+            Self::Option
+            | Self::Flag
+            | Self::PlayerFlag
+            | Self::MinionFlag
+            | Self::SkillFlag
+            | Self::SkillData
+            | Self::GemFamily => false,
+        }
+    }
+
     /// Every kind with its PoB field, in the order ConfigTab adds the rules.
     const FIELDS: [(Self, &'static str); 16] = [
         (Self::Option, "ifOption"),
@@ -210,7 +247,8 @@ impl NameKind {
     ];
 }
 
-/// A condition whose use shows a set option.
+/// A condition whose use lets a set option's rules that accept it hold (see
+/// [`ShowRule::accepts_implied`]).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Implied {
     /// A player condition (`implyCond`, `implyCondList`).
@@ -460,14 +498,17 @@ mod tests {
 
     #[test]
     fn read_gives_a_check_option_with_its_rules_and_functions() {
-        let text = r#"{"apply":{"$fn":"Modules/ConfigOptions.lua:1","key":"configOption:3/apply"},"defaultState":true,"ifCond":"FullLife","ifFlag":["a","b"],"ifSkillType":[5],"implyCond":"c","implyCondList":["d"],"label":"Full Life?","legacy":true,"tooltip":{"$fn":"Modules/ConfigOptions.lua:1","key":"configOption:3/tooltip"},"type":"check","var":"conditionFullLife"}"#;
+        let text = r#"{"apply":{"$fn":"Modules/ConfigOptions.lua:1","key":"configOption:conditionFullLife/apply"},"defaultState":true,"ifCond":"FullLife","ifFlag":["a","b"],"ifSkillType":[5],"implyCond":"c","implyCondList":["d"],"label":"Full Life?","legacy":true,"tooltip":{"$fn":"Modules/ConfigOptions.lua:1","key":"configOption:conditionFullLife/tooltip"},"type":"check","var":"conditionFullLife"}"#;
         let option = option(text);
         assert_eq!(&*option.var, "conditionFullLife");
         assert_eq!(option.control, Control::Check);
         assert_eq!(option.label.as_deref(), Some("Full Life?"));
-        let tooltip = Tooltip::Function(function("configOption:3/tooltip"));
+        let tooltip = Tooltip::Function(function("configOption:conditionFullLife/tooltip"));
         assert_eq!(option.tooltip, Some(tooltip));
-        assert_eq!(option.apply, Some(function("configOption:3/apply")));
+        assert_eq!(
+            option.apply,
+            Some(function("configOption:conditionFullLife/apply"))
+        );
         assert_eq!(option.default_state, Some(ConfigInput::Boolean(true)));
         let rules = [
             ShowRule::Named {
@@ -487,6 +528,41 @@ mod tests {
         ];
         assert_eq!(&*option.implies, &implied);
         assert!(option.legacy && !option.hide_if_invalid);
+    }
+
+    #[test]
+    fn only_rules_on_what_mods_read_accept_implied_conditions() {
+        let accepting: Vec<&str> = NameKind::FIELDS
+            .iter()
+            .filter(|(kind, _)| kind.accepts_implied())
+            .map(|(_, field)| *field)
+            .collect();
+        let want = [
+            "ifCond",
+            "ifMinionCond",
+            "ifEnemyCond",
+            "ifMult",
+            "ifEnemyMult",
+            "ifStat",
+            "ifEnemyStat",
+            "ifTagType",
+            "ifMod",
+        ];
+        assert_eq!(accepting, want);
+        let others = [
+            ShowRule::Node(Box::new([NodeId::new(1)])),
+            ShowRule::SkillType(Box::new([1])),
+            ShowRule::Skill {
+                names: Box::new(["Arc".into()]),
+                include_transfigured: false,
+            },
+        ];
+        assert!(others.iter().all(|rule| !rule.accepts_implied()));
+        let condition = ShowRule::Named {
+            kind: NameKind::Condition,
+            names: Box::new(["a".into()]),
+        };
+        assert!(condition.accepts_implied());
     }
 
     #[test]

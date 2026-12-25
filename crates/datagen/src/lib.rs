@@ -383,7 +383,7 @@ mod tests {
         assert_eq!((functions.records, manifest.counts.functions), (7, 7));
         let parser_functions = parser_dump()["functions.jsonl"].clone();
         let want = [
-            r#"{"key":"configOption:2/apply","site":"Modules/ConfigOptions.lua:118"}"#,
+            r#"{"key":"configOption:conditionMoving/apply","site":"Modules/ConfigOptions.lua:118"}"#,
             "\n",
             parser_functions.as_str(),
             r#"{"key":"skill:ArcPlayer/preDamageFunc","site":"Data/Skills/act_int.lua:1873"}"#,

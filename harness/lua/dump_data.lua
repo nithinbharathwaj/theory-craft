@@ -27,7 +27,8 @@
 --                                level and placeholders (design note 0003 §5.3)
 --   config_options.jsonl         one entry of the config tab's option list per line
 --                                (Modules/ConfigOptions.lua), in PoB's order: a section header or
---                                an option, its functions keyed configOption:<position>/<path>
+--                                a label or an option, its functions keyed
+--                                configOption:<var>/<path> (<var>#<n> for its nth repeat)
 --   nodes/part-NNN.jsonl         one node per line, ascending by id, split below PART_BYTES
 --   manifest.json                schema, counts, the files in order and the mod paths below
 --
@@ -377,12 +378,25 @@ end
 write_json("config_defaults.json", config_defaults())
 
 -- The config tab's option list, as ConfigTab reads it: each entry a section header
--- ({section, col}) or an option, by its one-based position, since an option's var may repeat.
+-- ({section, col}), a label, or an option. An option's functions are keyed by its var, so that a
+-- pin bump that moves options keeps their keys; a var's second and later options add #<n>. A
+-- section or label holds no function.
 -- Behaviour reference: Modules/ConfigOptions.lua, Classes/ConfigTab.lua ConfigTabClass:ConfigTab
 -- (varList) @ 868135ae
 local config_options = {}
+local seen_vars = {}
 for i, entry in ipairs(sequence(require("Modules.ConfigOptions"), "ConfigOptions")) do
-	config_options[i] = plain(entry, "configOption:" .. i)
+	local key
+	if entry.var then
+		local n = (seen_vars[entry.var] or 0) + 1
+		seen_vars[entry.var] = n
+		key = "configOption:" .. entry.var .. (n > 1 and ("#" .. n) or "")
+	else
+		key = "configOption:#entry" .. i
+	end
+	local record = plain(entry, key)
+	assert(entry.var or functions_in(record) == 0, "dump_data: config entry " .. i .. " without a var holds a function")
+	config_options[i] = record
 end
 counts.config_options = #config_options
 write_lines("config_options.jsonl", config_options)

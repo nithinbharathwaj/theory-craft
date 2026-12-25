@@ -640,7 +640,8 @@ fn committed_config_options_give_the_default_inputs_and_their_functions() {
     let mut inputs = BTreeMap::new();
     let mut placeholders = BTreeMap::new();
     let mut applies = Vec::new();
-    for (position, entry) in (1..).zip(data.config_options()) {
+    let mut repeats: BTreeMap<&str, usize> = BTreeMap::new();
+    for entry in data.config_options() {
         let ConfigEntry::Option(option) = entry else {
             continue;
         };
@@ -659,8 +660,16 @@ fn committed_config_options_give_the_default_inputs_and_their_functions() {
             Some(ConfigInput::Number(n)) => placeholders.insert(&*option.var, *n),
             _ => placeholders.remove(&*option.var),
         };
+        let repeat = repeats.entry(&option.var).or_default();
+        *repeat += 1;
+        let suffix = if *repeat > 1 {
+            format!("#{repeat}")
+        } else {
+            String::new()
+        };
         if let Some(apply) = &option.apply {
-            assert_eq!(&*apply.key, format!("configOption:{position}/apply"));
+            let want = format!("configOption:{}{suffix}/apply", option.var);
+            assert_eq!(&*apply.key, want);
             assert!(apply.site.starts_with("Modules/ConfigOptions.lua:"));
             applies.push(&*apply.key);
         }
@@ -683,4 +692,6 @@ fn committed_config_options_give_the_default_inputs_and_their_functions() {
     let functions = data.functions().iter().map(|f| &*f.key);
     let keyed = functions.filter(|key| key.starts_with("configOption:"));
     assert_eq!(keyed.count(), 553);
+    let repeated: Vec<_> = (repeats.into_iter()).filter(|(_, n)| *n > 1).collect();
+    assert_eq!(repeated, [("conditionEnemyExitedPresenceRecently", 2)]);
 }

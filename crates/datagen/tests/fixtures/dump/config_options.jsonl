@@ -1,2 +1,2 @@
 {"col":1,"section":"General"}
-{"apply":{"$fn":"Modules/ConfigOptions.lua:118","key":"configOption:2/apply"},"ifCond":"Moving","label":"Are you always moving?","type":"check","var":"conditionMoving"}
+{"apply":{"$fn":"Modules/ConfigOptions.lua:118","key":"configOption:conditionMoving/apply"},"ifCond":"Moving","label":"Are you always moving?","type":"check","var":"conditionMoving"}
