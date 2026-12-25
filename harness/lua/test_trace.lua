@@ -382,6 +382,41 @@ end
 offence_fake({})
 local THIS = debug.getinfo(1, "S").source:gsub("^@", "")
 
+-- An offence whose hooked line calls a Lua function and reads the traced output before its last
+-- instruction, so LuaJIT reports the line again on each return: hooked at `call_line`.
+local call_line
+local function call_fake(labels)
+	return make_fake(function(f)
+		local perform = f.perform
+		f.perform = function(env)
+			perform(env)
+			if env.mode == "MAIN" then
+				f.offence(env, env.player, env.player.mainSkill)
+			end
+		end
+		local function one()
+			return 1
+		end
+		f.offence = function(_, actor)
+			if labels[1] == nil then
+				return
+			end
+			local output = actor.output
+			output.Hit = 0
+			local passList = {}
+			for _, label in ipairs(labels) do
+				passList[#passList + 1] = { label = label }
+			end
+			for _, pass in ipairs(passList) do
+				output.Hit = one() + output.Hit + #pass.label
+			end
+		end
+		-- The line of `output.Hit = one() + output.Hit + #pass.label`.
+		call_line = debug.getinfo(f.offence, "S").lastlinedefined - 2
+	end)
+end
+call_fake({})
+
 -- An offence whose pass loop touches no traced output, so LuaJIT can run it compiled: hooked at
 -- `warm_line`.
 local warm_line
@@ -527,6 +562,17 @@ do
 	check("a line point captures every pass of code compiled before install", captured == 200,
 		session and captured or err)
 	check("uninstall turns the JIT back on", jit.status(), "the JIT is off")
+
+	session, err = run_lines(call_fake({ "Main Hand", "Off Hand" }),
+		{ line_point({ line = call_line, fingerprint = trace.fingerprint(THIS, call_line) }) })
+	check("a line reported again after a call on it returns is taken once per pass",
+		session and line_keys(session) == "offence.hit|player|A|MainHand|main|1 offence.hit|player|A|OffHand|main|1",
+		session and line_keys(session) or err)
+
+	session, err = run_lines(call_fake({}), { line_point({ line = call_line,
+		fingerprint = trace.fingerprint(THIS, call_line) }) })
+	check("a line point whose function returns before its line has no capture",
+		session and line_keys(session) == "", session and line_keys(session) or err)
 
 	local _, unreached = run_lines(offence_fake({}), { line_point({}) })
 	check("a line point whose function runs without its line fails the trace",
