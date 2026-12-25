@@ -33,6 +33,27 @@ use crate::{CalcError, CheckpointId, Hand, Schedule, Scope, SkillFlags, Stage};
 /// The checkpoint after offence, per actor: PoB's `calcs.offence` exit.
 pub const AFTER_OFFENCE: CheckpointId = CheckpointId::new("AfterOffence");
 
+/// PoB's buff mode: whether buffs, combat and the enemy's effects count.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum BuffMode {
+    /// `UNBUFFED`.
+    Unbuffed,
+    /// `BUFFED`.
+    Buffed,
+    /// `COMBAT`.
+    Combat,
+    /// `EFFECTIVE`, the mode of every calculation outside the calcs tab.
+    Effective,
+}
+
+impl BuffMode {
+    /// `env.mode_effective`.
+    #[must_use]
+    pub const fn is_effective(self) -> bool {
+        matches!(self, Self::Effective)
+    }
+}
+
 /// The hands an attack attacks with: PoB's `weapon1Attack` and `weapon2Attack` flags.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum AttackHands {
