@@ -4,6 +4,8 @@ pub mod conversion;
 pub mod cost;
 pub mod damage;
 pub mod hands;
+pub mod hit_chance;
 pub mod pob_math;
 pub mod pool;
 pub mod scaler;
+pub mod speed;
