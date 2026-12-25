@@ -23,8 +23,8 @@
 --     the file cannot be read or has fewer lines.
 --   session:check_complete()
 --     Raises an error unless replaying the recorded writes rebuilds every traced output exactly,
---     or if an enabled line point's file never ran a function, or a function holding its line ran
---     without the hook taking the line.
+--     or if an enabled line point's file never ran a function, or a function holding its line
+--     returned from a later line without the hook taking the line.
 --   trace.statement_problem(text, line) -> string or nil
 --     Why a line point at `line` of the source `text` would not be taken once per pass: a loop
 --     header, a function defined on the line, or a statement spanning lines. trace.new refuses
@@ -59,6 +59,8 @@
 --     debug.getlocal, and a missing one fails the trace. `hand` names the local holding the
 --     offence pass, whose label gives the hand: "Main Hand" is MainHand, "Off Hand" OffHand, and
 --     "Skill" (a pass of no weapon) none. A line capture ends the segment, as a call does.
+--     LuaJIT reports a line again after a Lua call or metamethod on it returns mid-line; the hook
+--     takes a line once until its function moves to another line.
 --   - An injection point's capture also encodes, with lib.state (note 0011 §2, §3), per kind: the
 --     env actors' ModDb layers (modDB, conditions, multipliers), the other actors' flattened
 --     outputs (stats), the call's skill (skill: flags, cfg, data, ModList and per hand its weapon
@@ -583,52 +585,70 @@ function Session:capture_line(points, level)
 end
 
 -- The hook of an install with line points. Line events take the points of their line; call
--- events note which line points' files ran, and which points' functions were called, for
--- check_lines.
+-- events note which line points' files ran, and return events which points' functions returned
+-- from a later line, for check_lines. LuaJIT reports a line again when a Lua function or
+-- metamethod called from it returns before the line's last instruction: after taking a line, the
+-- hook ignores that line in the same function until the function reports another line.
 function Session:line_hook()
 	local by_line, by_file, session = self.line_points, self.lines_by_file, self
 	local files = {}
+	local function file_of(source)
+		local file = files[source]
+		if file == nil then
+			file = source_file(source)
+			files[source] = file
+		end
+		return file
+	end
+	local taken_fn, taken_line
 	return function(event, line)
 		if event == "line" then
+			if taken_fn ~= nil and getinfo(2, "f").func == taken_fn then
+				if line == taken_line then
+					return
+				end
+				taken_fn, taken_line = nil, nil
+			end
 			local at = by_line[line]
 			if at == nil then
 				return
 			end
-			local points = at[source_file(getinfo(2, "S").source)]
+			local points = at[file_of(getinfo(2, "S").source)]
 			if points then
 				session:capture_line(points, 2)
+				taken_fn, taken_line = getinfo(2, "f").func, line
 			end
-		elseif event ~= "return" then
-			local info = getinfo(2, "S")
-			local file = files[info.source]
-			if file == nil then
-				file = source_file(info.source)
-				files[info.source] = file
-			end
-			local points = by_file[file]
+		elseif event == "return" then
+			local info = getinfo(2, "Sl")
+			local points = by_file[file_of(info.source)]
 			if points then
-				session.files_run[file] = true
 				for _, point in ipairs(points) do
-					if info.linedefined <= point.line and point.line <= info.lastlinedefined then
+					if info.linedefined <= point.line and point.line < info.currentline then
 						point.reached = true
 					end
 				end
+			end
+		else
+			local file = file_of(getinfo(2, "S").source)
+			if by_file[file] then
+				session.files_run[file] = true
 			end
 		end
 	end
 end
 
 -- Raises an error for an enabled line point whose file never ran a function, or whose function
--- ran without its line being hooked: a line hook can miss lines (compiled code, a wrong file),
--- and a missing capture must not pass silently.
+-- returned from a later line without its line being hooked: a line hook can miss lines (compiled
+-- code, a wrong file), and a missing capture must not pass silently. A function that returns
+-- before the line (calcs.offence of a disabled skill) does not count.
 function Session:check_lines()
 	for file, points in pairs(self.lines_by_file) do
 		for _, point in ipairs(points) do
 			if not self.files_run[file] then
 				error(format("trace: line point %s: no function of %s ran", point.id, file))
 			elseif point.reached and point.hits == 0 then
-				error(format("trace: line point %s: a function holding %s:%d ran, but the line hook never "
-					.. "reached that line", point.id, file, point.line))
+				error(format("trace: line point %s: a function holding %s:%d ran past it, but the line hook "
+					.. "never reached that line", point.id, file, point.line))
 			end
 		end
 	end
@@ -966,7 +986,7 @@ function Session:install()
 		self.jit_was_on = jit.status()
 		jit.off()
 		jit.flush()
-		debug.sethook(self:line_hook(), "cl")
+		debug.sethook(self:line_hook(), "clr")
 	end
 	self.recording = true
 end

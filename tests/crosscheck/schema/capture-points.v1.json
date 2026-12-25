@@ -44,7 +44,7 @@
       "description": "a line hook at a pinned file and line, guarded by the sha256 of lines line-2..line+2 (trace v2)",
       "type": "object",
       "additionalProperties": false,
-      "required": ["id", "kind", "file", "line", "fingerprint", "when", "locals", "state"],
+      "required": ["id", "kind", "file", "line", "fingerprint", "when", "state"],
       "properties": {
         "id": { "$ref": "#/$defs/id" },
         "kind": { "const": "line" },
@@ -53,7 +53,9 @@
         "fingerprint": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
         "when": { "description": "a line point is taken before its line runs", "const": "entry" },
         "locals": {
+          "description": "the locals the point reads; omitted when it reads none",
           "type": "array",
+          "minItems": 1,
           "uniqueItems": true,
           "items": { "type": "string", "pattern": "^[A-Za-z_][A-Za-z0-9_]*$" }
         },
