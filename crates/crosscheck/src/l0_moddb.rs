@@ -707,6 +707,7 @@ fn value(value: &ModValue) -> Replayed<CanonValue> {
                 source: None,
                 tags: Box::new([]),
                 hidden_tags: Default::default(),
+                source_slot: None,
             };
             typed(
                 "table",
@@ -797,6 +798,7 @@ mod tests {
             source: None,
             tags: Box::new([]),
             hidden_tags: Default::default(),
+            source_slot: None,
         })
     }
 

@@ -12,7 +12,7 @@ use crate::{Error, Rules};
 ///
 /// [`Error::Budget`] when the budget runs out.
 #[cfg_attr(
-    not(test),
+    not(any(test, feature = "fuzzing")),
     expect(
         dead_code,
         reason = "RustModParser (design note 0007 §4.1) is the first caller"
@@ -47,7 +47,7 @@ fn retries(first: Option<&ParseResult>) -> bool {
 mod tests {
     use std::collections::BTreeMap;
 
-    use tc_core::budget::Counter;
+    use tc_core::budget::{BudgetLimits, Counter};
     use tc_core::model::{ModName, OneOrList};
     use tc_data::{Form, Fragment, NameEntry, ParserTables};
     use tc_luapat::Search;
@@ -159,14 +159,13 @@ mod tests {
         use std::collections::BTreeSet;
         use std::sync::{Arc, Mutex};
 
-        use tc_core::canon::{self, CanonKey, CanonValue};
         use tc_core::model::{JewelFuncStage, ModValue};
         use tc_data::Entry;
 
         use super::*;
         use crate::bind;
         use crate::handlers::{Registry, SpecialHandler};
-        use crate::testing::{committed_files, load, same_answer, through_modcache};
+        use crate::testing::{committed_files, load, oracle_lines, same_answer, through_modcache};
 
         /// The keys of the bound functions no oracle line can reach, each with the reason. Every
         /// other bound function needs an oracle line whose mods carry its result, a `bindings` line of
@@ -278,27 +277,6 @@ mod tests {
             same_answer(want, got) || same_answer(want, &through_modcache(got))
         }
 
-        /// The oracle lines of `files`.
-        fn oracle_lines(files: &BTreeMap<String, Vec<u8>>) -> Vec<String> {
-            let (_, oracle) = files
-                .iter()
-                .find(|(path, _)| path.starts_with("oracle/"))
-                .unwrap();
-            (oracle.split(|&byte| byte == b'\n'))
-                .filter(|record| !record.is_empty())
-                .map(|record| {
-                    let CanonValue::Object(fields) = canon::decode(record).unwrap() else {
-                        panic!("oracle record is not an object");
-                    };
-                    let Some(CanonValue::Str(line)) = fields.get(&CanonKey::Str("line".into()))
-                    else {
-                        panic!("oracle record has no line");
-                    };
-                    line.to_string()
-                })
-                .collect()
-        }
-
         #[test]
         fn compile_a_changed_shared_helper_changes_every_binding_that_reaches_it() {
             let (_, tables) = load(&committed_files());
@@ -346,7 +324,35 @@ mod tests {
                 }
                 answered += 1;
             }
-            assert_eq!((answered, cache_rounded), (3759, 1));
+            assert_eq!((answered, cache_rounded), (3851, 1));
+        }
+
+        #[test]
+        fn parse_line_every_committed_oracle_line_fits_one_default_budget_tenfold() {
+            let files = committed_files();
+            let (data, tables) = load(&files);
+            let (rules, _) = Rules::compile(tables, GemData::new(&data).unwrap()).unwrap();
+            let lines = oracle_lines(&files);
+            assert!(lines.len() >= 3348, "{}", lines.len());
+            let budget = &mut RequestBudget::default();
+            for line in &lines {
+                parse_line(&rules, line, budget).unwrap();
+            }
+            let limits = BudgetLimits::default();
+            for counter in Counter::ALL {
+                let used = budget.used(counter);
+                assert!(used * 10 <= limits.limit(counter), "{counter}: {used}");
+            }
+            for counter in [Counter::Iterations, Counter::Memory] {
+                let limits = limits.with(counter, budget.used(counter) - 1);
+                let short = &mut RequestBudget::new(limits);
+                let got =
+                    (lines.iter()).try_for_each(|line| parse_line(&rules, line, short).map(drop));
+                assert!(
+                    matches!(&got, Err(Error::Budget(e)) if e.counter == counter),
+                    "{counter}: {got:?}"
+                );
+            }
         }
 
         /// A handler counts once it runs in the pass that answers a line with a non-empty mod

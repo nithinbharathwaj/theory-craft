@@ -84,6 +84,7 @@ pub(crate) fn answer(
         source: None,
         tags: Box::default(),
         hidden_tags: HiddenTags::default(),
+        source_slot: None,
     };
     budget.reserve_bytes(mod_bytes(&modifier))?;
     Ok(Some(modifier))
@@ -140,6 +141,7 @@ mod tests {
             source: None,
             tags: Box::default(),
             hidden_tags: HiddenTags::default(),
+            source_slot: None,
         })
     }
 

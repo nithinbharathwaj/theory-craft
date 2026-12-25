@@ -6,7 +6,6 @@
 use tc_build::CustomModBlock;
 use tc_core::{ModSource, ParseResult};
 
-use super::new_mod::set_source;
 use crate::{
     CalcError, DiagnosticKind, InvocationId, LineOrigin, LineProblem, OutFamily, Stage, StageCtx,
     StageId,
@@ -51,7 +50,7 @@ impl Stage for CustomMods<'_> {
                         extra: None,
                     }) => {
                         for mut modifier in mods {
-                            set_source(&mut modifier, &source);
+                            modifier.set_source(&source);
                             ctx.add_mod(invocation.actor, modifier)?;
                         }
                         continue;
