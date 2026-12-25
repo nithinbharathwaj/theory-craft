@@ -48,6 +48,9 @@ pub struct ItemBase {
     /// The spirit the base grants, if any.
     #[serde(default)]
     pub spirit: Option<f64>,
+    /// `charmLimit`: the charm slots the base grants, for belts.
+    #[serde(rename = "charmLimit", default)]
+    pub charm_limit: Option<f64>,
     /// PoB's `flask` table, if the base is a flask.
     #[serde(default)]
     pub flask: Option<Usable>,
