@@ -1,5 +1,5 @@
-//! The skill type stats of `calcs.offence`: minions, area, the effect modifiers of auras,
-//! reservations, curses, marks and links, and the cooldown.
+//! The skill type stats of `calcs.offence`: minions, chains, projectiles, melee range, area,
+//! the effect modifiers of auras, reservations, curses, marks and links, and the cooldown.
 
 // Behaviour reference: Modules/CalcOffence.lua calcs.offence § Calculate skill type stats
 // (lines 1563-2144), calcAreaOfEffect (lines 709-830), calcSkillCooldown (lines 414-438)
@@ -11,7 +11,7 @@ use tc_core::calc::skill_time::{CooldownInputs, StoredUses, round_up_to_tick};
 use tc_core::model::{ModName, ModValue};
 use tc_core::stats::Hand;
 
-use super::{MINION_DATA, Run, SKILL_TYPE, mod_names, unsupported};
+use super::{MINION_DATA, Run, SKILL_TYPE, mod_names, projectiles, unsupported};
 use crate::{ActorRef, CalcError, OutStat, StageCtx};
 
 /// Runs the skill type stats; the skill's cooldown, if it has one.
@@ -22,6 +22,15 @@ pub(super) fn run(
 ) -> Result<Option<f64>, CalcError> {
     if run.skill_flag(ctx, "minion")? {
         minion(run, ctx)?;
+    }
+    if run.skill_flag(ctx, "chaining")? {
+        projectiles::chains(run, ctx)?;
+    }
+    if run.skill_flag(ctx, "projectile")? {
+        projectiles::projectiles(run, ctx)?;
+    }
+    if run.skill_flag(ctx, "melee")? {
+        projectiles::melee(run, ctx)?;
     }
     let mine_aura = run.skill_flag(ctx, "mine")? && run.has_type(ctx, "Aura")?;
     if run.skill_flag(ctx, "area")? || run.data(ctx, "radius")?.is_some() || mine_aura {

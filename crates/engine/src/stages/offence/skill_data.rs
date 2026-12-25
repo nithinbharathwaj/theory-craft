@@ -4,6 +4,7 @@
 // skill duration and uptime (lines 670-2343), calcSkillCooldown (lines 414-438) @ 868135ae
 
 mod prelude;
+mod projectiles;
 mod skill_types;
 mod timing;
 
