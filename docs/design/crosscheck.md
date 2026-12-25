@@ -1118,9 +1118,10 @@ The first row shows the form a trace v2 state capture allows; the committed v1 m
 - At **injection points**, the capture points whose `state` lists more than `output` (call or
   line points), `trace.v2` also captures the **state** the following block reads, per instance
   (schema `trace.v2`; encoding and object pool in design note 0011), on the fixtures opted into
-  state capture (§4.1). The committed injection points are `offence.entry` and the offence line
+  state capture (§4.1). The committed injection points are `offence.entry`, the offence line
   points an injected slice enters at (`offence.costs`, `offence.pass_list`, `offence.hand_buffs`,
-  `offence.crit`, `offence.damage_effects`, `offence.hit_damage`, `offence.average_dps`), each
+  `offence.crit`, `offence.damage_effects`, `offence.hit_damage`, `offence.average_dps`) and
+  `offence.hit_chance_speed`, whose `pass.source` the pass list stage is checked against, each
   with every kind. The state is:
   - modDB layers, with parent links, each layer's mods in the canonical order of §7.6;
   - conditions, multipliers and stats;
@@ -1131,7 +1132,12 @@ The first row shows the form a trace v2 state capture allows; the committed v1 m
     actor's weapon range (`weaponRange1`, `weaponRange2`, set by the offence prelude and read by
     loop B's area calculations), each when it exists, so a spell's weapons are captured without
     a hand cfg;
-  - the named locals listed by the point.
+  - the env inputs offence reads (`env`): the config inputs CalcOffence.lua reads from
+    `configInput`, `enemyLevel`, `classId`, `mode`, `mode_buffs`, `mode_combat`,
+    `mode_effective` and `keystonesAdded`;
+  - the named locals listed by the point, each without the display `breakdown` a pass holds: the
+    per-pass points list the current `pass` and the `passList`, and `offence.average_dps` the hit
+    damage totals (`totalHitMin`, `totalHitMax`, `totalHitAvg`, `totalCritAvg`).
 - Each injected slice declares an **entry** point, its **exit** points and a pass (§6). On each
   fixture and actor of the slice, `tc_crosscheck::injected::instance_pairs` pairs every entry
   instance of the actor in the pass with the next capture of the same actor, skill and pass at
@@ -1146,8 +1152,12 @@ The first row shows the form a trace v2 state capture allows; the committed v1 m
   is missing or at the entry point, on any of its fixtures. `xtask/tests/fixture_slices.rs`
   checks every committed injected slice against the goldens: its entry and exit instances are
   exactly the pinned ones (§7.5), they pair, each of its keys is in the output of an exit
-  instance, and no absent key is in any. The judge reads the points and skips the slice in oracle mode; eval kind `injected` is
-  in `kinds.toml` (§14.5).
+  instance, no absent key is in any, and each key is absent at its entry instance, or differs
+  from its entry value, at an exit instance that holds it in at least one pair of the slice.
+  `crates/crosscheck/tests/injected_slices.rs` decodes every entry instance of every committed
+  injected slice with its skill state and checks that it injects and reads back as itself. The
+  judge reads the points and skips the slice in oracle mode; eval kind `injected` is in
+  `kinds.toml` (§14.5).
 - `tc_engine::testkit::ctx_from_checkpoint` (feature `testkit`) builds the state a `StageCtx` runs
   on from the entry state; the block runs; its outputs and intermediate totals are compared with the
   exit capture. `tc_crosscheck::injected::checkpoint` reads the entry state from a `trace.v2`
@@ -1155,8 +1165,15 @@ The first row shows the form a trace v2 state capture allows; the committed v1 m
   what the engine state models: each env actor's ModDb and its parent ModDbs (a Full DPS pass layers
   one over the setup ModDb), with their conditions and multipliers, the top-level output numbers
   `GetStat` reads (the capture's `output` for its actor, its `stats` for the others), and the
-  capture's skill with its ModList layers down to the actor's ModDb. The skill's flags, cfg, data
-  and weapon data join it when a stage reads them. It fails closed: a capture without `data`, `refs`
+  capture's skill with its ModList layers down to the actor's ModDb. `checkpoint_with` adds
+  what the stages read: the skill's flags, cfg, data, level and supports, each hand's cfg
+  (attached when its `skillStats` is the hand's output table, as the pass list leaves it),
+  weapon data and range; each actor's output flags and hand tables (`output.MainHand`,
+  `output.OffHand`), whose numbers an attached cfg mirrors; the offence call the `passList`
+  local holds (the pass list, checked against the current `pass`, and each hand's source after
+  PoB's overrides); the env inputs; and the number locals. Top-level outputs the engine state
+  does not model (strings, other tables, booleans that are not flags) are left out. It fails
+  closed: a capture without `data`, `refs`
   or `stats`, without its actor's layers, another actor's stats or its skill's ModList, a layer
   without `mods` (a ModDb), `conditions` or `multipliers`, a cycle of layers, a layer of another
   class, or a mod the model does not decode, is refused. `Injected::checkpoint` reads the state back

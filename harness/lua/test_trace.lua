@@ -1002,6 +1002,8 @@ do
 		env.player.weaponData1 = { type = "One Handed Mace", PhysicalMin = 2 }
 		env.player.weaponData2 = { type = "Wand" }
 		env.player.weaponRange1 = 16
+		env.configInput = { repeatMode = "AVERAGE", unread = true }
+		env.enemyLevel, env.keystonesAdded = 70, { ["Precise Technique"] = true }
 		skill.activeEffect.level = 7
 		skill.supportList = { { grantedEffect = { id = "S" }, gemData = { id = "G" }, level = 3, quality = 20, isSupporting = { [skill] = true } } }
 		env.player.mainSkill = skill
@@ -1010,7 +1012,7 @@ do
 	local all = { "output", "modDB", "conditions", "multipliers", "stats", "skill" }
 	local entry = { id = "offence.inject", kind = "call", fn = "calcs.offence", when = "entry", state = all }
 	local points = { entry }
-	points[#points + 1] = line_point({ state = { "output", "skill" } })
+	points[#points + 1] = line_point({ state = { "output", "skill" }, locals = { "pass", "passList" } })
 	local session, err = run_lines(fake, points)
 	check("an injection run traces completely", session, err)
 	if session then
@@ -1039,6 +1041,13 @@ do
 			at_line.refs["/locals/pass/output"] == "output:player/MainHand" and at_line.data.locals.pass.label
 			== "Main Hand" and at_line.data.locals.pass.breakdown == nil and at_line.data.layers == nil
 			and at_line.stats == nil, got)
+		check("an injection line point captures a list of passes without their breakdowns",
+			at_line.data.locals.passList[1].label == "Main Hand" and at_line.data.locals.passList[1].breakdown == nil
+			and at_line.refs["/locals/passList/#1/output"] == "output:player/MainHand", got)
+		local inputs = at_entry.data.env
+		check("an injection point captures the env inputs offence reads",
+			inputs.configInput.repeatMode == "AVERAGE" and inputs.configInput.unread == nil and inputs.enemyLevel == 70
+			and inputs.mode == "MAIN" and inputs.keystonesAdded["Precise Technique"] == true, got)
 		check("a point with output only has no state", by_point["perform.exit"].state == nil, got)
 	end
 end

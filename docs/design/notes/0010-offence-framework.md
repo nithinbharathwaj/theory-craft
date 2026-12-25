@@ -385,6 +385,23 @@ is captured as each support's granted effect, gem, level and quality, and decode
 `SkillCalc::supports`, with each gem's colour from its first granted effect, which Integrated
 Efficiency counts (`:978–994`) (M3-24).
 
+A stage inside the pass loops starts from per-pass state, which the checkpoint carries without
+re-running the pass list (M3-24):
+
+- A hand cfg whose `skillStats` refers to `output:<actor>/<Hand>` is attached
+  (`SkillCalcCheckpoint::attached`, `SkillCalc::attached`), as `:2677` and `:2707` leave it.
+  `ctx_from_checkpoint` attaches it and mirrors the hand table into it.
+- `ActorCheckpoint::hands` holds `output.MainHand` and `output.OffHand`, empty or not, and
+  `ActorCheckpoint::flags` the top-level flags (`ShowBurst`, the `HasCost` flags).
+- `ActorCheckpoint::offence` rebuilds the actor's `OffenceCall` from the `passList` local: the
+  pass list from its labels and the skill's `attack` flag, and each hand's `pass.source` as
+  PoB left it after its overrides (`:2678–2695`, `:2708–2733`). The current `pass` local must
+  name the capture's hand.
+- `SkillCalcCheckpoint::level` holds `activeEffect.level`.
+- `Checkpoint::env` holds the env inputs offence reads, which a stage takes when it is built,
+  and `Checkpoint::locals` the number locals, such as the hit damage totals average DPS reads
+  (`:4363–4364`, `:4801`, `:4903`).
+
 ### 7.9 Stage files
 
 Each owner writes only its stage module, its own output family and its tests; the shared files are

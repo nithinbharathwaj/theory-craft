@@ -30,20 +30,22 @@ const CFG_FIELDS: [&str; 8] = [
 /// The weapons of a capture's actor, `weaponDataN`, and its weapon ranges, `weaponRangeN`.
 pub(super) type Weapons = ([Option<WeaponSource>; 2], [Option<f64>; 2]);
 
-/// The skill state `skill` of a capture, with its `refs`: the skill's calc, and each hand's
-/// weapon and weapon range.
+/// The skill state `skill` of a capture of `actor`, with its `refs`: the skill's calc, and each
+/// hand's weapon and weapon range.
 pub(super) fn decode(
     skill: &CanonValue,
     refs: &BTreeMap<String, String>,
     pool: &Pool<'_>,
     data: &GameData,
+    actor: &str,
 ) -> Result<(SkillCalcCheckpoint, Weapons), Error> {
     let entries = table(skill);
     let field = |name: &str| entries.get(&key(name)).unwrap_or(&CanonValue::Empty);
     let cfg_value = field("cfg");
-    let cfg = cfg(cfg_value, refs, "/skill/cfg", data)?;
+    let (cfg, _) = cfg(cfg_value, refs, "/skill/cfg", data, None)?;
     let skill_cond = table(cfg_value).remove(&key("skillCond"));
     let mut hands = [None, None];
+    let mut attached = [false, false];
     let mut weapons = [None, None];
     let mut ranges = [None, None];
     for (name, hand) in table(field("weapons")) {
@@ -55,9 +57,11 @@ pub(super) fn decode(
         let parts = table(&hand);
         if let Some(hand_cfg) = parts.get(&key("cfg")) {
             let path = format!("/skill/weapons/{}/cfg", hand_ref.pob_name());
-            let mut hand_cfg = self::cfg(hand_cfg, refs, &path, data)?;
+            let stats = format!("{actor}/{}", hand_ref.pob_name());
+            let (mut hand_cfg, held) = self::cfg(hand_cfg, refs, &path, data, Some(&stats))?;
             hand_cfg.conditions = inherited(refs, pool, &path, skill_cond.as_ref())?;
             hands[slot] = Some(hand_cfg);
+            attached[slot] = held;
         }
         if let Some(weapon) = parts.get(&key("data")) {
             weapons[slot] = Some(self::weapon(weapon)?);
@@ -74,6 +78,14 @@ pub(super) fn decode(
         cfg,
         hands,
         supports: supports(field("supports"), refs, data)?,
+        level: match entries.get(&key("level")) {
+            None => None,
+            held => Some(
+                u32::try_from(bits(held, "skill level")?)
+                    .map_err(|_| Error::invalid("skill level", "above u32"))?,
+            ),
+        },
+        attached,
     };
     Ok((calc, (weapons, ranges)))
 }
@@ -107,13 +119,15 @@ fn skill_data(value: &CanonValue) -> Result<SkillData, Error> {
 }
 
 /// A cfg's own fields and its `gem:` and `skill:` references under `path`, without its
-/// conditions for a hand cfg, whose `skillCond` is a reference.
+/// conditions for a hand cfg, whose `skillCond` is a reference, and whether its `skillStats` is
+/// the output table `stats` names.
 fn cfg(
     value: &CanonValue,
     refs: &BTreeMap<String, String>,
     path: &str,
     data: &GameData,
-) -> Result<CfgCheckpoint, Error> {
+    stats: Option<&str>,
+) -> Result<(CfgCheckpoint, bool), Error> {
     let entries = table(value);
     if let Some((name, _)) = entries.iter().find(
         |(name, _)| !matches!(name, CanonKey::Str(name) if CFG_FIELDS.contains(&name.as_str())),
@@ -135,9 +149,9 @@ fn cfg(
         Some(_) => return Err(Error::invalid("cfg skillDist", path)),
     };
     skill.types = skill_types(entries.get(&key("skillTypes")))?;
-    resolve(&mut skill, refs, path, data)?;
+    let attached = resolve(&mut skill, refs, path, data, stats)?;
     let conditions = conditions(entries.get(&key("skillCond")).unwrap_or(&CanonValue::Empty))?;
-    Ok(CfgCheckpoint {
+    let cfg = CfgCheckpoint {
         flags: ModFlags::from_bits_retain(bits(entries.get(&key("flags")), "cfg flags")?),
         keyword_flags: match entries.get(&key("keywordFlags")) {
             None => None,
@@ -148,20 +162,25 @@ fn cfg(
         },
         skill,
         conditions,
-    })
+    };
+    Ok((cfg, attached))
 }
 
 /// Resolves the references under `path`: `skillGrantedEffect` names the skill's id and, with
-/// `skillGem`, its gem. Any other reference fails.
+/// `skillGem`, its gem; a hand cfg's `skillStats` may name its hand's output table `stats`
+/// (PoB attaches it when it builds the pass list). Any other reference fails. Returns whether
+/// `skillStats` is that table.
 fn resolve(
     skill: &mut SkillCfg,
     refs: &BTreeMap<String, String>,
     path: &str,
     data: &GameData,
-) -> Result<(), Error> {
+    stats: Option<&str>,
+) -> Result<bool, Error> {
     let prefix = format!("{path}/");
     let mut granted = None;
     let mut gem = None;
+    let mut attached = false;
     for (at, target) in refs.range(prefix.clone()..) {
         let Some(field) = at.strip_prefix(&prefix) else {
             break;
@@ -169,12 +188,13 @@ fn resolve(
         match (field, target.split_once(':')) {
             ("skillGrantedEffect", Some(("skill", id))) => granted = Some(id),
             ("skillGem", Some(("gem", id))) => gem = Some(id),
-            ("skillCond", _) if path.contains("/weapons/") => {}
+            ("skillCond", _) if stats.is_some() => {}
+            ("skillStats", Some(("output", table))) if Some(table) == stats => attached = true,
             _ => return Err(Error::invalid("cfg reference", at)),
         }
     }
     let Some(granted) = granted else {
-        return gem.map_or(Ok(()), |id| {
+        return gem.map_or(Ok(attached), |id| {
             Err(Error::invalid("cfg gem without skill", id))
         });
     };
@@ -189,7 +209,7 @@ fn resolve(
         let of_gem = gem_cfg(data, of_gem, &record).map_err(|_| Error::invalid("cfg gem", id))?;
         skill.gem = Some(of_gem);
     }
-    Ok(())
+    Ok(attached)
 }
 
 /// A hand cfg's own conditions: its pooled `skillCond`, whose `index` must hold the skill cfg's
@@ -317,7 +337,7 @@ fn supports(
 }
 
 /// A weapon's data: its typed keys, and every other key as it is.
-fn weapon(value: &CanonValue) -> Result<WeaponSource, Error> {
+pub(super) fn weapon(value: &CanonValue) -> Result<WeaponSource, Error> {
     let mut weapon = WeaponSource::default();
     for (name, value) in table(value) {
         let CanonKey::Str(name) = name else {

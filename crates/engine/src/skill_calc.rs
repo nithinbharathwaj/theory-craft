@@ -216,6 +216,12 @@ impl SkillCalc {
         })
     }
 
+    /// Whether `hand`'s cfg is attached: its skill stats are the hand's output table.
+    #[must_use]
+    pub fn attached(&self, hand: Hand) -> bool {
+        self.hand(hand).is_some_and(|hand| hand.attached)
+    }
+
     /// Sets condition `var` of the skill cfg (`hand` `None`), which every hand cfg without its
     /// own entry inherits, or of `hand`'s cfg as its own. A hand without a cfg is skipped.
     pub(crate) fn set_condition(&mut self, hand: Option<Hand>, var: VarId, value: bool) {
