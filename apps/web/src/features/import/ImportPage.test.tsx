@@ -5,23 +5,31 @@ import { describe, expect, it, vi } from "vitest";
 import type { EngineClient } from "../../engine/Engine.ts";
 import { EngineError } from "../../engine/EngineError.ts";
 import type { BuildText, CalcResult } from "../../engine/contract.ts";
+import { createMemoryLibrary } from "../../lib/library/savedBuild.ts";
 import { BuildStoreProvider, createBuildStore } from "../../stores/build.tsx";
+import { LibraryStoreProvider, createLibraryStore } from "../../stores/library.tsx";
 import { CALC_RESULT, ENGINE_INFO, fakeEngine } from "../../test/fakeEngine.ts";
 import { ImportPage } from "./ImportPage.tsx";
 import { MAX_XML_BYTES } from "../../engine/contract.ts";
 import { NOT_DECODABLE } from "./importErrors.ts";
 
-function renderImportPage(engine: EngineClient, startEngine = false) {
+function renderImportPage(
+  engine: EngineClient,
+  startEngine = false,
+  library = createLibraryStore({ library: createMemoryLibrary() }),
+) {
   const store = createBuildStore({ engine, newId: () => "b1" });
   if (startEngine) void store.getState().startEngine();
   render(
     <BuildStoreProvider store={store}>
-      <MemoryRouter>
-        <Routes>
-          <Route path="/" element={<ImportPage />} />
-          <Route path="/b/:buildId" element={<p>Opened build</p>} />
-        </Routes>
-      </MemoryRouter>
+      <LibraryStoreProvider store={library}>
+        <MemoryRouter>
+          <Routes>
+            <Route path="/" element={<ImportPage />} />
+            <Route path="/b/:buildId" element={<p>Opened build</p>} />
+          </Routes>
+        </MemoryRouter>
+      </LibraryStoreProvider>
     </BuildStoreProvider>,
   );
   return screen.getByRole("textbox", { name: "Build code or XML" });
@@ -39,6 +47,15 @@ function recordingCalculate(reply: () => Promise<CalcResult> = () => Promise.res
 const importButton = () => screen.getByRole("button", { name: "Import build" });
 
 describe("ImportPage", () => {
+  it("warns that builds last only for the tab when the library is session-only", async () => {
+    const library = createLibraryStore({ library: createMemoryLibrary() });
+    await library.getState().refresh();
+
+    renderImportPage(fakeEngine(), false, library);
+
+    expect(screen.getByText("This browser isn't letting us save builds")).toBeVisible();
+  });
+
   it("imports the pasted code on Ctrl+Enter and opens the build", async () => {
     const { builds, calculate } = recordingCalculate();
     const field = renderImportPage(fakeEngine({ calculate }));

@@ -6,6 +6,7 @@
 
 use std::collections::BTreeMap;
 
+pub use tc_core::calc::damage::DamageType;
 use tc_core::calc::pob_math::helpers::{round, round_to};
 use tc_core::calc::pob_math::lua;
 use tc_core::model::{
@@ -17,48 +18,6 @@ use tc_moddb::{Precision, Rounding};
 use crate::ItemError;
 use crate::model::{LineFlag, ModLine};
 use crate::runes::infer::Effects;
-
-/// A damage type of a weapon's hits, in PoB's `dmgTypeList` order.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub enum DamageType {
-    /// Physical.
-    Physical,
-    /// Lightning.
-    Lightning,
-    /// Cold.
-    Cold,
-    /// Fire.
-    Fire,
-    /// Chaos.
-    Chaos,
-}
-
-impl DamageType {
-    /// Every damage type, in PoB's order.
-    pub const ALL: [Self; 5] = [
-        Self::Physical,
-        Self::Lightning,
-        Self::Cold,
-        Self::Fire,
-        Self::Chaos,
-    ];
-
-    /// PoB's name of the type, as mod names and weapon data keys spell it.
-    #[must_use]
-    pub const fn name(self) -> &'static str {
-        match self {
-            Self::Physical => "Physical",
-            Self::Lightning => "Lightning",
-            Self::Cold => "Cold",
-            Self::Fire => "Fire",
-            Self::Chaos => "Chaos",
-        }
-    }
-
-    const fn is_elemental(self) -> bool {
-        matches!(self, Self::Lightning | Self::Cold | Self::Fire)
-    }
-}
 
 /// A weapon's hits of one damage type: each part PoB's `weaponData` holds, if it does.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
