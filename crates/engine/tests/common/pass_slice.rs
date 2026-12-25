@@ -8,7 +8,7 @@ use tc_core::RequestBudget;
 use tc_core::canon::{self, CanonValue, TypedPath};
 use tc_crosscheck::attribution::{InstanceKey, Name, parse_trace_captures};
 use tc_crosscheck::compare::{Applicable, ClosedPrefixes, Scope, Verdict, compare};
-use tc_crosscheck::injected::{InjectedPoints, checkpoint_with, instance_pairs};
+use tc_crosscheck::injected::{InjectedPoints, SliceHand, checkpoint_with, instance_pairs};
 use tc_crosscheck::tolerance::{Level, Tolerance};
 use tc_engine::offence::BuffMode;
 use tc_engine::testkit::{Checkpoint, EnvCheckpoint, Injected, ctx_from_checkpoint};
@@ -82,6 +82,9 @@ fn slices(prefix: &str) -> Vec<Slice> {
                 entry: name(injected["entry"].as_str().unwrap()),
                 exit: strings(injected, "exit").iter().map(|e| name(e)).collect(),
                 pass: name(injected["pass"].as_str().unwrap()),
+                hand: injected
+                    .get("hand")
+                    .map(|hand| hand.as_str().unwrap().parse::<SliceHand>().unwrap()),
             },
         });
     }
