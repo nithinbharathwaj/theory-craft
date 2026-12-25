@@ -27,7 +27,6 @@ struct Actor {
     mod_db: StoreId,
     stats: StatStore,
     weapons: [Option<WeaponSource>; 2],
-    weapon_ranges: [Option<f64>; 2],
     offence: Option<Box<OffenceCall>>,
 }
 
@@ -177,7 +176,6 @@ impl State {
             mod_db,
             stats,
             weapons: [None, None],
-            weapon_ranges: [None, None],
             offence: None,
         };
         self.actors.push(entry, budget)?;
@@ -291,15 +289,6 @@ impl State {
     /// [`CalcError::UnknownActor`].
     pub fn weapon(&self, actor: ActorRef, hand: Hand) -> Result<Option<&WeaponSource>, CalcError> {
         Ok(by_hand(&self.entry(actor)?.weapons, hand).as_ref())
-    }
-
-    /// `actor`'s weapon range in `hand`, `actor.weaponRange1` or `weaponRange2`, once set.
-    ///
-    /// # Errors
-    ///
-    /// [`CalcError::UnknownActor`].
-    pub fn weapon_range(&self, actor: ActorRef, hand: Hand) -> Result<Option<f64>, CalcError> {
-        Ok(*by_hand(&self.entry(actor)?.weapon_ranges, hand))
     }
 
     /// `actor`'s current offence call, once a stage has written to it.
@@ -458,16 +447,6 @@ impl State {
         let entry = self.entry_mut(actor)?;
         budget.reserve_bytes(weapon.as_ref().map_or(0, WeaponSource::heap_bytes))?;
         *by_hand_mut(&mut entry.weapons, hand) = weapon;
-        Ok(())
-    }
-
-    pub(crate) fn set_weapon_range(
-        &mut self,
-        actor: ActorRef,
-        hand: Hand,
-        range: f64,
-    ) -> Result<(), CalcError> {
-        *by_hand_mut(&mut self.entry_mut(actor)?.weapon_ranges, hand) = Some(range);
         Ok(())
     }
 
