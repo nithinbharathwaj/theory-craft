@@ -237,13 +237,9 @@ pub fn resolve_skills<'d>(
     allocated: &[AllocatedNode<'d>],
     active: f64,
     weapons: &[[&str; 2]; 3],
-    has_items: bool,
     budget: &mut RequestBudget,
 ) -> Result<SkillSetup<'d>, CalcError> {
     let mut unsupported = Unsupported::default();
-    if has_items {
-        unsupported.add("skills.item_granted");
-    }
     let mut records = SkillRecords::new(data);
     let saved = &build.skills.groups;
     budget.charge_iter(Counter::Iterations, saved.len())?;
@@ -257,18 +253,19 @@ pub fn resolve_skills<'d>(
         .iter()
         .map(|group| Group::load(group, &mut records, &mut unsupported, budget))
         .collect::<Result<Vec<_>, _>>()?;
-    let level = f64::from(build.level.get());
+    let cx = granted::Context {
+        level: f64::from(build.level.get()),
+        main: build.main_socket_group,
+        active,
+        weapons,
+    };
+    let third_set_attack = granted::third_set_attack(data, &cx);
     let main = granted::apply(
         &mut groups,
         &build.skills.removed,
         allocated,
         &mut records,
-        &granted::Context {
-            level,
-            main: build.main_socket_group,
-            active,
-            weapons,
-        },
+        &cx,
         &mut unsupported,
         budget,
     )?;
@@ -290,7 +287,7 @@ pub fn resolve_skills<'d>(
         main_skill: found.main_skill,
         motes: found.motes,
         unsupported: unsupported.0.into(),
-        third_set_contexts: found.third_set_contexts,
+        third_set_contexts: found.third_set_contexts || third_set_attack,
     })
 }
 

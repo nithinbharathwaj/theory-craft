@@ -1,0 +1,23 @@
+# The saved item set uses weapon set 2 while both maces sit in set 1, and the build has no socket
+# group. The env takes its weapon set from the main socket group (CalcSetup.lua:1090 at
+# 868135ae), not from the item set, so it stays on set 1 (Condition:WeaponSet1) and the maces'
+# granted default attack is the main skill.
+schema = "fixture-l4.v1"
+id = "offence-weapon-set-two-warrior-l50"
+description = "Level 50 Warrior whose saved item set uses weapon set 2 with its weapons in set 1"
+mechanics = []
+attribution = ""
+character = { class = "Warrior", ascendancy = "", level = 50 }
+tree = { nodes = [] }
+save = { weapon_set = 2 }
+skills = []
+
+[config]
+custom_mods = ""
+input = {}
+
+[[items]]
+raw = "Rarity: NORMAL\nWooden Club"
+
+[[items]]
+raw = "Rarity: NORMAL\nJade Club"

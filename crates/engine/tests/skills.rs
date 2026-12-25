@@ -258,7 +258,7 @@ fn skill_setup_default_attack_groups_match_every_golden_builds_saved_ones() {
         assert_eq!(got, saved, "{id}");
         count += saved.len();
     }
-    assert!(count >= 4, "{count} default attack groups");
+    assert!(count >= 5, "{count} default attack groups");
 }
 
 #[test]
@@ -471,15 +471,18 @@ fn skill_setup_default_attack_takes_over_a_players_group_used_in_its_set() {
 }
 
 #[test]
-fn skill_setup_items_are_reported_unsupported() {
+fn skill_setup_items_that_grant_no_skill_are_not_reported() {
     let build = witch(
         "",
         "1",
         r#"<Items activeItemSet="1"><Item id="1"/><ItemSet id="1"/></Items>"#,
     );
-    assert_eq!(
-        setup(&build).skills().unsupported(),
-        ["skills.item_granted"]
+    assert!(setup(&build).skills().unsupported().is_empty());
+    assert!(
+        setup(&maces("", |xml| xml))
+            .skills()
+            .unsupported()
+            .is_empty()
     );
 }
 
@@ -965,6 +968,21 @@ fn skill_setup_reports_a_third_set_group_only_when_the_player_has_a_third_set() 
     let build = witch_with_lines(main_off_third, "", active_third);
     assert_eq!(setup(&build).skills().weapon_set(), 1.0);
     assert_eq!(stage_mechanics(&build, &Lines), contexts);
+}
+
+#[test]
+fn skill_setup_reports_a_third_set_default_attack_only_when_the_player_has_a_third_set() {
+    let contexts: &[&str] = &["skills.weapon_set_contexts"];
+    for (lines, want) in [("third set", contexts), ("", &[])] {
+        let block = format!(
+            r#"<ConfigSet id="1"><CustomModifierBlock enabled="true" title="T">{lines}</CustomModifierBlock>"#
+        );
+        let build = maces("", |xml| {
+            maces_in(&xml, "Set 3").replacen(r#"<ConfigSet id="1">"#, &block, 1)
+        });
+        assert!(setup(&build).skills().groups().is_empty());
+        assert_eq!(stage_mechanics(&build, &Lines), want, "{lines:?}");
+    }
 }
 
 /// The mote counts of `build`, as (strength, dexterity, intelligence).

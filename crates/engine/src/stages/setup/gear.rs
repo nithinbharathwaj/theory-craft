@@ -358,10 +358,17 @@ fn item_mechanics(setup: &Setup<'_>, equipped: &Equipped<'_>) -> Vec<&'static st
                 .any(|m| m.name == ModName::from_pob("CanExplode")),
         ),
         ("items.ties", !item.diagnostics.is_empty()),
+        ("skills.item_granted", mods.iter().any(grants_skill)),
     ]
     .into_iter()
     .filter_map(|(mechanic, used)| used.then_some(mechanic))
     .collect()
+}
+
+fn grants_skill(modifier: &Modifier) -> bool {
+    ["ExtraSkill", "ExtraSkillVariant"]
+        .iter()
+        .any(|name| modifier.name == ModName::from_pob(name))
 }
 
 fn disables_item(modifier: &Modifier) -> bool {

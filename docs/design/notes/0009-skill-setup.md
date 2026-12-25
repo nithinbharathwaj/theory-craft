@@ -71,28 +71,50 @@ schedule, with no ModDb work, as note 0003 §4 does for the tree. It yields `Ski
 - `mote_counts`: the virtuous mote counts by attribute.
 - `unsupported`: the mechanics the build uses that M3-04 does not model (§5).
 
-**Granted groups.** In MAIN mode, PoB first collects the granted skills: the default attacks of
-each weapon set, then the `ExtraSkill` mods of the allocated nodes, in the `pairs` order that
-`setup.tree` already replays with `lua_table` (note 0003 §3.3). The resolver reads them before
-the schedule from the allocated nodes' data mods (`AllocatedNode::mods`), as the keystone mods
-are; a keystone's lines name no skill. Each granted skill updates the
-saved group with the same first skill, source and slot, else the cached removed group with its
+**Granted groups.** In MAIN mode, PoB first collects the granted skills: the `ExtraSkill` mods of
+the allocated nodes, in the `pairs` order that `setup.tree` already replays with `lua_table`
+(note 0003 §3.3), then the items' granted skills, then the default attacks of each weapon set
+(`:1903-1924`). The resolver reads the node skills before the schedule from the allocated nodes'
+data mods (`AllocatedNode::mods`), as the keystone mods are; a keystone's lines name no skill.
+Item-granted skills are not modelled (§5). For the default attacks, weapon sets 1 to
+`GetWeaponSetCount` each look up `data.characterMeleeSkills[main][off]`, where `main` and `off`
+are `getCharacterMeleeSkillClass` (`:708-717`) of the items selected in the set's two weapon
+slots (`defaultAttackSlots`, `:702-706`) in the active item set: `Buckler` for a base tagged
+`buckler`, a weapon base's `subType` or `type`, else `Unarmed`. The keys are matched literally,
+so `Any` never matches. Each listed gem that `Data.lua` resolved grants its `grantedEffectId`,
+with source `Default Attack`, the set's main-hand slot as its slot and
+`getGrantedSkillLevel(gem, naturalMaxLevel, characterLevel)` as its level. The resolver reads the
+classes before the schedule, parsing each weapon slot's item text with the request's mod source
+(`setup::resolve` takes it), and `tc-data` holds the table as `DefaultAttacks` (crosscheck.md
+§15). Before `AdditionalWeaponSet` is known, the count is 3 when the active item set uses the
+third set, else 2; a third set's default attack the active set does not reach is diagnosed as
+`skills.weapon_set_contexts` when the player's ModDb has the flag. Each granted skill updates the
+last saved group with the same first skill, source and slot, else the cached removed group with its
 key, else a new group appended to the list. Then PoB drops every group with a source that no
 granted skill marked, and moves the main group index with the list; a main group that is
 dropped leaves the saved index. A player's own group of a skill only the tree grants
 (`fromTree`), unmarked and at the granted level (or that level validated), takes over the
 granted group: it takes the granted group's other gems it lacks and the main group role, and the
-granted group is dropped. The resolver does the same as
+granted group is dropped. A default attack takes over the first such unmarked player's group of
+its skill whose skill only items grant (`fromItem`), whatever its level, if the group is used in
+every weapon set up to `GetWeaponSetCount` or `GetSocketGroupWeaponSet` gives the attack's set
+(`:1955-1957`). The updated first gem is marked `fromItem` for a default attack and `fromTree` for
+a node skill; a `fromItem` gem counts no motes (`:2339`). `ProcessSocketGroup`
+(`SkillsTab.lua:1400-1416`) then gives a `Default Attack` group in a weapon slot exactly that
+slot's weapon set, on load as on update, whatever set flags were saved. The resolver does the same as
 a pure function from the saved groups to the env's groups. A node skill's level is
 `getGrantedSkillLevel(gem, naturalMaxLevel, characterLevel)` with no attribute check, its quality
 0 and both `enableGlobal` flags on. A build with no weapon gets no default attack group:
 `characterMeleeSkills.Unarmed` has no `Unarmed` off-hand entry, so the main skill falls back to
-`MeleeUnarmedPlayer`, as in 111 of the 119 L4 goldens.
+`MeleeUnarmedPlayer`. Neither does a bow or a quarterstaff with an empty off hand, whose classes
+list only `Any`. A saved `Default Attack` group whose weapons still grant it can be the main
+group, and then sets the env's weapon set: two maces in set 1 with the item set on set 2 keep the
+env on set 1 (fixture `offence-weapon-set-two-warrior-l50`).
 
 **Restart.** When the granted groups change the main group or its weapon set, PoB runs `initEnv`
 again once with both fixed (`:2169-2181`). Nothing before the granted groups in `initEnv` reads
-the main group or the weapon set in a way the second run changes for an item-less build, so the
-restart reduces to taking the resolved main group and its weapon set as final. The main group is
+the main group or the weapon set in a way the second run changes, since the default attacks cover
+every weapon set whatever the env's, so the restart reduces to taking the resolved main group and its weapon set as final. The main group is
 the saved `mainSocketGroup` clamped to the saved groups (`:1084`) before the granted groups are
 appended, and it moves with its group. The weapon set is the active item set's if the main group
 allows it, else the first set the group allows (`GetSocketGroupWeaponSet`). The active item set's
@@ -127,11 +149,11 @@ mechanic the build uses and M3-04 does not model:
 
 | Mechanic | When |
 |---|---|
-| `skills.item_granted` | a group with an item source, a default attack for a weapon, or a gem whose level an item sets (all need items, M2-30) |
+| `skills.item_granted` | an equipped item whose mods grant a skill (`ExtraSkill`, `ExtraSkillVariant`; reported by `setup.items`), or the ModDb has `ExtraSupport` or `LinkedSupport` mods (`setup.skills`) |
 | `skills.explode` | a node with `CanExplode` (the `Explode` group) |
 | `skills.thorns` | PoB adds the `Thorns` group (`:2094-2143`): the player's ModDb holds a `BASE` mod with the `Thorns` flag on a damage stat, whatever its tags (`modDBHasThornsDamage`, `:736-749`; checked by `setup.skills` on the ModDb it is given); or an enabled gem of an enabled group other than the `Thorns` group has a skill with `grants_thorns_damage`, counting the groups the grants drop or merge; or a saved group has `source="Thorns"` |
 | `skills.energy_blade` | an enabled Energy Blade (the restart with `AffectedByEnergyBlade`, `:2549-2560`) |
-| `skills.weapon_set_contexts` | an enabled group whose weapon set is not the env's and is at most `GetWeaponSetCount` (`:2597-2633`, `ItemsTab.lua:1607-1611`): 3 when the active item set uses the third set, else 2. A group used in the third set while the active set is another is reported when the player's ModDb has the `AdditionalWeaponSet` flag (`setup.skills`) |
+| `skills.weapon_set_contexts` | an enabled group whose weapon set is not the env's and is at most `GetWeaponSetCount` (`:2597-2633`, `ItemsTab.lua:1607-1611`): 3 when the active item set uses the third set, else 2. A group used in the third set while the active set is another, or a default attack of the third set's weapons that such a set would add, is reported when the player's ModDb has the `AdditionalWeaponSet` flag (`setup.skills`) |
 | `skills.gem_variant`, `skills.gem_name` | §4 |
 | `skills.gem_level` | a gem saved without a level, or whose skill's levels have a gap after level 1 (PoB fails on the first) |
 | `skills.granted_unknown` | a node grants a skill the data lacks, or one with no gem |
@@ -152,10 +174,11 @@ group with a support gem gets `Unsupported { mechanic: "skills.supports" }`.
 - `tc-engine` unit tests: gem resolution by gem id, variant, skill id; level validation (a skill
   whose only level is 20); corruption; `enableGlobal` with `hasGlobalEffect`; a disabled main
   group; the main skill index clamp; granted groups (update, cache, append, removal, the main group
-  moving, the restart); each diagnostic.
-- Over the committed goldens: for every L4 fixture without items, the resolved main group and main
-  skill id equal `golden.json`'s `main_skill` (`group`, `skill_id`), and setup adds no mod, so the
-  existing setup-mods records keep passing.
+  moving, the restart); default attacks (a new group per weapon set, the slot's weapon set on load,
+  the legacy takeover by weapon set, the third set, removal when the weapons go); each diagnostic.
+- Over the committed goldens: for every L4 fixture, the resolved main group and main skill id
+  equal `golden.json`'s `main_skill` (`group`, `skill_id`), the resolved `Default Attack` groups
+  are the saved ones, and setup adds no mod, so the existing setup-mods records keep passing.
 
 ## 7. Branches
 

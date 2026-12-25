@@ -16,7 +16,6 @@ use tc_core::model::{ModName, Modifier};
 use tc_core::{ModSource, RequestBudget};
 use tc_data::{Ascendancy, Class, EffectId, GameData, Node, NodeId, NodeKind, NodeOptions};
 
-use super::character::has_items;
 use super::gear::melee_classes;
 use super::prune::{Allocated, BYTES_PER_NODE, prune};
 use super::skills::{SkillSetup, resolve_skills};
@@ -272,15 +271,7 @@ fn skills<'d>(
 ) -> Result<SkillSetup<'d>, CalcError> {
     let items = build.items.as_ref();
     let weapons = melee_classes(items, data, source, budget)?;
-    resolve_skills(
-        build,
-        data,
-        allocated,
-        weapon_set(items),
-        &weapons,
-        items.is_some_and(has_items),
-        budget,
-    )
+    resolve_skills(build, data, allocated, weapon_set(items), &weapons, budget)
 }
 
 /// The active spec's class and ascendancy.
