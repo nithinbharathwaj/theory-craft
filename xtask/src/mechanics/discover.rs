@@ -486,9 +486,8 @@ mod tests {
     fn committed_manifest_is_at_the_pin() {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
         let lock = PobLock::load(&root).unwrap();
-        let text = fs::read_to_string(root.join(MANIFEST)).unwrap();
-        let manifest: Manifest = toml::from_str(&text).unwrap();
-        assert_eq!(manifest.schema, SCHEMA);
-        assert_eq!(manifest.pob_commit, lock.commit);
+        let manifest = Manifest::load(&root, &lock.commit).unwrap();
+        let kinds = super::super::Kind::ALL;
+        assert!(kinds.iter().all(|kind| !manifest.names(*kind).is_empty()));
     }
 }

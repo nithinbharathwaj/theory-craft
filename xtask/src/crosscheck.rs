@@ -232,6 +232,7 @@ mod tests {
             "mechanics discover --check",
             "compares the mechanic discovery manifest without writing it",
         ),
+        ("mechanics check", "checks the mapping, writes nothing"),
         ("guard", "reads git"),
         ("gate", "writes only the CI job files its flags name"),
     ];

@@ -11,6 +11,7 @@ use std::path::{Path, PathBuf};
 use anyhow::{Context, Result, ensure};
 use serde_json::{Map, Value};
 use tc_crosscheck::injected::{InjectedPoints, instance_pairs};
+use xtask::mechanics::player_outputs_differ;
 use xtask::schema::{Schema, toml_to_json};
 
 fn root() -> PathBuf {
@@ -262,9 +263,8 @@ fn every_fixture_mechanic_is_mapped_to_cases_that_differ_from_their_control() ->
         for case in cases {
             let (fixture, control) = (text(case, "fixture")?, text(case, "control")?);
             assert!(active.contains(control), "{id}: {control} is not active");
-            assert_ne!(
-                output(fixture, "player")?,
-                output(control, "player")?,
+            assert!(
+                player_outputs_differ(&root(), fixture, control)?,
                 "{id}: {fixture} and its control {control} have the same output"
             );
         }

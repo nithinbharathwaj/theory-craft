@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "mechanics.v1: tests/crosscheck/meta/mechanics.toml, every mechanic an L4 fixture names, with its cases (docs/design/crosscheck.md §4)",
+  "title": "mechanics.v1: tests/crosscheck/meta/mechanics.toml, every mechanic an L4 fixture names, with its cases (docs/design/crosscheck.md §4), and the mapping of every entry of meta/mechanic_discovery.toml (PLAN M5-01)",
   "type": "object",
   "additionalProperties": false,
   "required": ["schema", "mechanic"],
@@ -33,6 +33,48 @@
             }
           }
         }
+      }
+    },
+    "mapping": {
+      "description": "Each entry of meta/mechanic_discovery.toml is matched by exactly one mapping: supported by a mechanic with cases, a reviewed deferral, or a justified non-mechanic; checked by `cargo xtask mechanics check`.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["entries", "status"],
+        "properties": {
+          "entries": {
+            "description": "Entry ids, `<kind>:<name>`; each `*` matches any run of characters.",
+            "type": "array",
+            "minItems": 1,
+            "uniqueItems": true,
+            "items": {
+              "type": "string",
+              "pattern": "^(\\*|(config_option|skill_type|mod_name|flag|condition|multiplier|output_writer|parser_section):.+)$"
+            }
+          },
+          "status": { "enum": ["supported", "deferred", "non_mechanic"] },
+          "mechanic": { "type": "string", "pattern": "^[a-z0-9_]+(\\.[a-z0-9_]+)*$" },
+          "issue": { "type": "string", "pattern": "^(#[0-9]+|M[0-9]+-[0-9]{2})$" },
+          "reason": { "type": "string", "minLength": 1 }
+        },
+        "oneOf": [
+          {
+            "properties": { "status": { "const": "supported" } },
+            "required": ["mechanic"],
+            "not": { "anyOf": [{ "required": ["issue"] }, { "required": ["reason"] }] }
+          },
+          {
+            "properties": { "status": { "const": "deferred" } },
+            "required": ["issue", "reason"],
+            "not": { "required": ["mechanic"] }
+          },
+          {
+            "properties": { "status": { "const": "non_mechanic" } },
+            "required": ["reason"],
+            "not": { "anyOf": [{ "required": ["mechanic"] }, { "required": ["issue"] }] }
+          }
+        ]
       }
     }
   }

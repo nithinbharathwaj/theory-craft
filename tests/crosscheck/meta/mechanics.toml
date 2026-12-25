@@ -695,3 +695,31 @@ cases = [
   { fixture = "port-skills-barrage-spiral-volley-ranger-l50", control = "port-skills-barrage-ice-shot-ranger-l50" },
   { fixture = "port-skills-fractional-count-fulldps-sorceress-l50", control = "empty-sorceress-l50" },
 ]
+
+# The mapping of tests/crosscheck/meta/mechanic_discovery.toml: each entry is matched by exactly
+# one mapping. `cargo xtask mechanics check` lists the entries no mapping matches yet.
+
+[[mapping]]
+entries = ["mod_name:Str", "mod_name:Dex", "mod_name:Int"]
+status = "supported"
+mechanic = "attribute.flat"
+
+[[mapping]]
+entries = ["mod_name:ArmourDefense"]
+status = "supported"
+mechanic = "armour.defense"
+
+[[mapping]]
+entries = ["mod_name:TotemElementalResist"]
+status = "supported"
+mechanic = "resist.totem"
+
+[[mapping]]
+entries = ["config_option:resistancePenalty"]
+status = "supported"
+mechanic = "resist.penalty"
+
+[[mapping]]
+entries = ["skill_type:AND", "skill_type:OR", "skill_type:NOT"]
+status = "non_mechanic"
+reason = "Operators of the postfix skill type expressions that calcLib.doesTypeExpressionMatch evaluates (CalcTools.lua:81), not skill types"

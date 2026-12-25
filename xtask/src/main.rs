@@ -23,7 +23,7 @@ const USAGE: &str = "usage: cargo xtask <deps-check | doc-examples | coverage-ch
                      | trace aggregate [--check] | trace mods | stages scan [--check] \
                      | headline-keys [--check] | parser-sections [--check] \
                      | codegen [--check] | class-art [--check] \
-                     | mechanics discover [--check] \
+                     | mechanics <discover [--check] | check> \
                      | gate <plan | collect | evaluate | approve | selftest> ... \
                      | guard --base <sha> --head <sha> --repository <owner/name> --pr <n>>";
 
@@ -57,6 +57,7 @@ fn main() -> Result<()> {
         ["codegen", "--check"] => codegen::run(&root, &["--check"]),
         ["class-art", rest @ ..] => class_art::run(&root, rest),
         ["mechanics", "discover", "--check"] => mechanics::run(&root, &["discover", "--check"]),
+        ["mechanics", "check"] => mechanics::run(&root, &["check"]),
         ["guard", rest @ ..] => tc_gate::guard::run(&root, rest),
         #[cfg(unix)]
         ["gate", rest @ ..] => tc_gate::gate::run(&root, rest),
