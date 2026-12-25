@@ -230,7 +230,23 @@ impl<'s> OffenceStages<'s> {
         schedule.checkpoint(AFTER_OFFENCE, scope.clone(), budget)
     }
 
-    fn in_order(&self) -> [&'s dyn Stage; 12] {
+    /// Appends offence for a disabled skill to the open pass of `schedule`: only the skill data
+    /// stage, which stops at the disabled skill, then [`AFTER_OFFENCE`].
+    ///
+    /// # Errors
+    ///
+    /// As [`push`](Self::push).
+    pub fn push_disabled(
+        &self,
+        schedule: &mut Schedule<'s>,
+        scope: &Scope,
+        budget: &mut RequestBudget,
+    ) -> Result<(), CalcError> {
+        schedule.invoke(self.skill_data, scope.clone(), budget)?;
+        schedule.checkpoint(AFTER_OFFENCE, scope.clone(), budget)
+    }
+
+    pub(crate) fn in_order(&self) -> [&'s dyn Stage; 12] {
         [
             self.skill_data,
             self.costs,

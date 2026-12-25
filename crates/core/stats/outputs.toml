@@ -219,12 +219,18 @@ numbers = [
   "AreaOfEffectRadiusSecondary", "AreaOfEffectRadiusSecondaryMetres",
   "AuraEffectMod", "SpiritReservedMod", "CurseEffectMod", "CurseDelayBase", "CurseDelay",
   "MarkEffectMod", "PerfectTiming", "LinkEffectMod", "IceCrystalLife",
-  "EffectiveCooldown", "StoredUses",
+  "EffectiveCooldown", "StoredUses", "WarcryCastTime",
   "DurationMod", "Duration", "DurationSecondary", "DurationTertiary", "AuraDuration",
   "ReserveDuration", "SoulGainPreventionDuration", "TotemDurationMod", "TotemDuration",
   "DurationUptime", "DurationSecondaryUptime", "DurationTertiaryUptime", "AuraDurationUptime",
   "DetonationTime",
 ]
+
+# Behaviour reference: CalcOffence.lua calcs.offence § a disabled skill (lines 692-696) @ 868135ae
+[[family]]
+name = "CombinedDps"
+scope = "actor"
+numbers = ["CombinedDPS"]
 
 # Behaviour reference: CalcOffence.lua calcs.offence § costs (lines 2344-2582) @ 868135ae
 [[family]]

@@ -71,6 +71,9 @@ pub enum CalcError {
     /// Setup has not set the skill's calculation state.
     #[error("skill has no calculation state")]
     NoSkillCalc,
+    /// The schedule reads the player's main skill before setup has chosen it.
+    #[error("player has no main skill")]
+    NoMainSkill,
     /// An offence stage reads the level record of the skill's active effect, and the skill has
     /// no level or the game data no record for it.
     #[error("skill has no level record")]

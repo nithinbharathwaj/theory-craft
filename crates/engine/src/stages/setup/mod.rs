@@ -174,6 +174,22 @@ impl<'d> SetupStages<'d> {
         Ok(())
     }
 
+    pub(crate) fn in_order(&self) -> [&dyn Stage; 11] {
+        [
+            &self.class_attributes,
+            &self.base_mods,
+            &self.level,
+            &self.character,
+            &self.enemy,
+            &self.config,
+            &self.custom_mods,
+            &self.items,
+            &self.tree,
+            &self.item_bonuses,
+            &self.skills,
+        ]
+    }
+
     /// A schedule of one `main` pass on the main env that runs only setup, [`push`](Self::push)
     /// inside it.
     ///

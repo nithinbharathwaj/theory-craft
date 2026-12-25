@@ -21,6 +21,7 @@ mod embedded;
 mod error;
 mod ids;
 mod offence_call;
+mod pipeline;
 mod projection;
 mod schedule;
 mod skill_calc;
@@ -46,6 +47,7 @@ pub use ids::{
     SkillRef, StageId,
 };
 pub use offence_call::{OffenceCall, StoredAccuracy};
+pub use pipeline::{Pipeline, ScheduleRun};
 pub use schedule::{Envs, Progress, Schedule, Scope, Step};
 pub use skill_calc::{CfgSel, SkillCalc, SkillData, SupportGem};
 pub use stage::{OffenceAt, Stage, StageCtx};

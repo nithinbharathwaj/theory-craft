@@ -2,8 +2,8 @@
 //! the effect modifiers of auras, reservations, curses, marks and links, and the cooldown.
 
 // Behaviour reference: Modules/CalcOffence.lua calcs.offence § Calculate skill type stats
-// (lines 1563-2144), calcAreaOfEffect (lines 709-830), calcSkillCooldown (lines 414-438)
-// @ 868135ae
+// (lines 1563-2144), calcAreaOfEffect (lines 709-830), calcSkillCooldown (lines 414-438),
+// calcWarcryCastTime (lines 440-449) @ 868135ae
 
 use tc_core::calc::area::{area_mod, radius};
 use tc_core::calc::pob_math::{helpers, lua};
@@ -12,6 +12,7 @@ use tc_core::model::{ModName, ModValue};
 use tc_core::stats::Hand;
 
 use super::{MINION_DATA, Run, SKILL_TYPE, mod_names, projectiles, unsupported};
+use crate::stages::offence::mods::actor_number;
 use crate::{ActorRef, CalcError, OutStat, StageCtx};
 
 /// Runs the skill type stats; the skill's cooldown, if it has one.
@@ -42,12 +43,30 @@ pub(super) fn run(
         let uses = base + run.sum(ctx, &["AdditionalCooldownUses"])?;
         run.set(ctx, OutStat::StoredUses, uses)?;
     }
+    if run.skill_flag(ctx, "warcry")? {
+        warcry_cast_time(run, ctx, tick)?;
+    }
     for flag in ["mine", "totem", "brand", "warcry", "corpse"] {
         if run.skill_flag(ctx, flag)? {
             unsupported(ctx, SKILL_TYPE)?;
         }
     }
     Ok(cooldown)
+}
+
+/// `calcWarcryCastTime`: the base time scaled by warcry and action speed, at most one per
+/// server tick, and 0 for an instant or autoexerted warcry.
+fn warcry_cast_time(run: &Run<'_>, ctx: &mut StageCtx<'_>, tick: f64) -> Result<(), CalcError> {
+    let base = 1.0 / run.sum(ctx, &["WarcryCastTime"])?;
+    let action = actor_number(ctx, run.actor(), "ActionSpeedMod")?;
+    let action = action.ok_or(CalcError::NotANumber {
+        stage: super::ID,
+        stat: "ActionSpeedMod",
+    })?;
+    let speed = lua::min(base * run.modifier(ctx, &["WarcrySpeed"])? * action, tick);
+    let instant = run.flag(ctx, "InstantWarcry")? || run.truthy(ctx, "SupportedByAutoexertion")?;
+    let time = if instant { 0.0 } else { 1.0 / speed };
+    run.set(ctx, OutStat::WarcryCastTime, time)
 }
 
 /// The minions a cast summons; the minion limit reads minion data the game data lacks.

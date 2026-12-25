@@ -180,7 +180,7 @@ fn every_counter_is_charged_and_one_less_stops_the_request_with_its_payload() {
     assert!(result.is_ok());
     let rows = [
         (Counter::ScheduleSteps, "calc", "request"),
-        (Counter::ModEvals, "calc", "defence.speed"),
+        (Counter::ModEvals, "calc", "offence.average_dps"),
         (Counter::Iterations, "calc", "request"),
         (Counter::Memory, "calc", "request"),
         (Counter::InflateBytes, "build", "import.code"),

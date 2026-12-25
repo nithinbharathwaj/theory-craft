@@ -359,6 +359,14 @@ impl<'a> StageCtx<'a> {
         self.state.set_default_skill(skill, self.budget)
     }
 
+    pub(crate) fn set_main_skill(
+        &mut self,
+        actor: ActorRef,
+        skill: SkillRef,
+    ) -> Result<(), CalcError> {
+        self.state.set_main_skill(actor, skill)
+    }
+
     /// Reports a problem for this invocation; the calculation goes on.
     ///
     /// # Errors

@@ -12,9 +12,6 @@ use crate::stages::perform::unmodelled::Reads;
 use crate::stages::setup::new_mod::NewMod;
 use crate::{ActorRef, CalcError, CfgSel, OutStat, StageCtx};
 
-/// A disabled skill: PoB writes only `CombinedDPS`, which the engine does not model yet.
-const DISABLED: &str = "offence.disabled_skill";
-
 /// The flags whose mod conversions and stat bonuses the stage does not calculate, read with a
 /// `nil` cfg, in PoB's order.
 const CONVERSION_FLAGS: [&str; 30] = [
@@ -92,7 +89,7 @@ pub(super) fn run(run: &Run<'_>, ctx: &mut StageCtx<'_>) -> Result<bool, CalcErr
     };
     run.set_flag(ctx, flag, true)?;
     if run.skill_flag(ctx, "disable")? {
-        unsupported(ctx, DISABLED)?;
+        run.set(ctx, OutStat::CombinedDPS, 0.0)?;
         return Ok(false);
     }
     let armour_break = run
