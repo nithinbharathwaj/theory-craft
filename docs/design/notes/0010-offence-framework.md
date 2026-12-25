@@ -1,6 +1,6 @@
 # 0010 · Offence family framework (M3-08)
 
-- Status: proposed; implemented by M3-08 (`m3-08b` onwards).
+- Status: proposed; implemented by M3-08 (`m3-08b` onwards; §7 by `m3-08f`).
 - Task: PLAN M3-08; consumed by M3-09 to M3-16 and M3-24
 - Requires: M1-14 (schedule, design note 0002), M1-09; gated by M3-01 (line capture points) and
   M3-17 (offence and pass-validation fixtures)
@@ -100,7 +100,8 @@ The family in the engine, `stages/offence.rs`:
   into an open pass, as `PerformStages` does for M1 (note 0002 §9), then `AfterOffence`. Loop
   stages are pushed once per pass with `Scope::with_hand`; the `Skill` pass has no hand.
 
-The framework writes no output family of its own; each owner stage declares its families.
+The framework's only output family is `Offence`, the actor-level twin of `HandOffence` (§7.5);
+each owner stage declares the families it writes.
 
 ## 3. Schedule position, ids and pass rules
 
@@ -217,3 +218,149 @@ gain table and hit damage).
   per-pass line point of M3-01 (`:2846`, locals `source` and `cfg`); the test is extended when
   that point lands, and M3-24 lists it as the entry point of the loop slices.
 - **Crosscheck:** no slice here (M3-24 builds them from §3 and §4).
+
+## 7. Offence state
+
+§2 and §3 fix the order of the stages. This section fixes what they share: where the skill's cfgs,
+data, flags and mod list, the weapons, the pass list and each pass's output live, and how a stage
+reads and changes them.
+
+### 7.1 Behaviour reference (PoB @ 868135ae)
+
+| State | Built | Changed by offence |
+|---|---|---|
+| `activeSkill.skillModList` | per perform: an empty ModList over `baseSkillModList` (`CalcPerform.lua:1415`; the base list from `CalcActiveSkill.lua:517-519`) | `NewMod`/`AddMod`/`ReplaceMod` throughout (`:393`, `:405`, `:597`, `:891–1164`, §3 rule 2); `skillModList.conditions` (`:2998`) |
+| `activeSkill.skillCfg`, `weapon1Cfg`, `weapon2Cfg` | once, in `initEnv` (`CalcActiveSkill.lua:704–725`); a weapon cfg's `skillCond` inherits the skill cfg's through `__index` (`:719`, `:724`) | `skillCfg.skillCond` (`:871`, `:875`); `weaponNCfg.skillStats = output.<Hand>` (`:2677`, `:2707`); `cfg.skillCond.CriticalStrike` (`:4368`, `:4629`) |
+| `activeSkill.skillData` | once (`CalcActiveSkill.lua:852–869`, `SkillData` mods `:934–937`): numbers, booleans and strings by name | `:721`, `:1423–1465`, `:1890–2026`, `:3023`, `:3289`, `:5130` |
+| `skillFlags` (`statSet.skillFlags`) | once (note 0013) | `:688–690`, `:724`, `:873`, `:877`, `:1484`, `:1626`, `:1650`, `:1888` |
+| `actor.weaponData1`, `weaponData2` | once (`CalcSetup.lua:2187–2219`) | never; read by the prelude (`:940–958`), the pass list and crit |
+| pass list and sources | per call (`:2666–2750`): a hand's source is a **copy** of its weapon data with the overrides; the `Skill` pass's source **is** `skillData` (`:2742`) | — |
+| `activeSkill.conversionTable` | per call (`:2583–2664`) | — |
+| loop A's cross-hand locals | per call (`:2841–2843`) | main hand writes, off hand reads (`:2904–2909`) |
+| pass output | `output` for the `Skill` pass, `output.MainHand`/`OffHand` for a hand | every loop stage |
+
+### 7.2 Decision: one home per PoB lifetime
+
+| PoB state | Home | Type |
+|---|---|---|
+| skill cfg, hand cfgs, `skillData`, `skillFlags` | `State`, beside each `SkillState`, set by setup | `SkillCalc` |
+| `skillModList` | the existing `SkillState::mod_list()` store | a World ModList |
+| `weaponData1`/`weaponData2` | `State`, on the actor | `[Option<WeaponSource>; 2]` |
+| pass list, hand sources, conversion table, loop A's carry | `State`, on the actor | `OffenceCall` |
+| pass output | the actor's `StatStore` (existing) | `HandStat`; the `Skill` pass writes its twin `OutStat` (§7.5) |
+
+Stages share nothing but the `State` (ADR-0001 §5), and §3 rule 2 forbids copies, so every piece
+of shared offence state is one mutable record in the `State` with the lifetime PoB gives it: what
+persists across performs in PoB persists here, and what PoB rebuilds per call is overwritten at the
+same point. Nothing is reset by the framework.
+
+`SkillState` keeps `Eq`; `SkillCalc` (holding `QueryCfg`) and `OffenceCall` (holding
+`ConversionMatrix`) are stored apart from it.
+
+### 7.3 Types
+
+In `tc-engine`:
+
+- **`SkillCalc`** (`skill_calc.rs`): `flags: SkillFlags`, `data: SkillData`, the skill cfg and
+  one optional cfg per hand. A hand cfg is stored materialised: its own skill conditions, the skill
+  cfg's conditions it does not shadow, and its skill stats. A skill-cfg condition write is copied
+  into every hand cfg that has no own entry for it, which is `__index` evaluated at write time; a
+  hand-cfg write sets the hand's own entry. A hand's skill stats are its output table: once the pass
+  list **attaches** the hand (PoB's `skillStats = output.<Hand>`), every write to that table is
+  mirrored into the cfg; attaching clears earlier mirrors, as PoB points the cfg at a new table on
+  each call.
+- **`SkillData`**: PoB's open `skillData`, a map from name to `ModValue` restricted to numbers,
+  booleans and strings (a table value fails closed). `number`, `truthy`, `get`, `set`, `remove`.
+  Keys are `&str` constants in the owner stage's module. No PoB reader iterates it, so key order is
+  free.
+- **`WeaponSource`** (`weapon.rs`): typed `weapon_type`, `attack_rate`, `attack_speed_inc`,
+  `crit_chance: Option<ModValue>` (an override keeps its Lua type: `"100"` is not `100`),
+  `damage: DamageTypeMap<HitRange>` (`min`, `max`, each optional), `reload_time`, `range`, and
+  `extra` holding every other key, so a captured weapon reads back losslessly.
+  `WeaponSource::unarmed(&UnarmedWeapon)` builds `data.unarmedWeaponData[class]`.
+- **`PassSource<'a>`**: `Skill(&SkillData)` or `Hand(&WeaponSource)`, with one accessor per
+  source key offence reads (`crit_chance`, `attack_rate`, `attack_speed_inc`, `reload_time`,
+  `damage(type)`, `weapon_type`) and `get(key)`. The `Skill` variant borrows the skill's data
+  itself, so a `skillData` write during a loop is seen through the source, as in PoB.
+- **`OffenceCall`**: `passes: PassList`, `sources: [Option<WeaponSource>; 2]`,
+  `conversion: Option<ConversionMatrix>`, `main_hand_accuracy: Option<StoredAccuracy>`. Its
+  writers are the PoB points that rebuild it: `offence.conversion` replaces the matrix;
+  `offence.pass_list` replaces passes and sources, attaches the hands and clears loop A's carry.
+- **`CfgSel<'a>`**: `Nil` (PoB's `nil` cfg), `Skill(&SkillRef)`, `Hand(&SkillRef, Hand)`,
+  `Given(&QueryCfg)` (a stage's own modified copy, such as a cfg with an extra condition).
+- **`OffenceAt`**: actor, skill and hand of an offence invocation, from its `InvocationId`;
+  `pass()` gives the `OffencePass`, `cfg()` the pass's `CfgSel` (`Skill` pass → skill cfg).
+
+### 7.4 Reading and writing
+
+`StageCtx` gains the offence methods in a child module of `stage`, so every write still reserves
+budget and checks families:
+
+- reads: `skill_calc`, `weapon`, `offence_call`, `pass_source`, `pass_stat`;
+- queries: `query_skill(skill, cfg, |world, store, cfg, budget| …)` and
+  `query_store(store, cfg, …)`, which lend the selected cfg from the state for the closure, so a
+  query never clones a cfg;
+- skill writes: `add_skill_mod`, `replace_skill_mod` (PoB's `ReplaceMod`), `set_skill_list_condition`,
+  `set_skill_data`, `remove_skill_data`, `set_skill_flag`, `set_cfg_condition(skill, sel, var, value)`;
+- call writes: `set_conversion`, `set_passes`, `set_main_hand_accuracy`;
+- setup writes: `set_skill_calc`, `set_weapon`;
+- output: `set_pass_stat(at, stat, value)`.
+
+A stage interleaves its mod additions and queries in PoB's order, and each addition lands at the end
+of the skill's list immediately: the inevitable-crit `CritMultiplier` MORE is added before the
+`More` query and the bifurcation MORE after it, as at `:4082` and `:4168`.
+
+### 7.5 Pass output
+
+A loop stage writes a pass stat with `set_pass_stat`: a hand pass writes the hand's table (and its
+cfg's mirror); the `Skill` pass writes the actor's `OutStat` of the same PoB name. Those actor stats
+form the `Offence` family, the twin of `HandOffence`, which the combining stages also write with
+`set_stat` (combine A and B write `output.<stat>` of the same names). A test checks that every
+`HandOffence` stat has its twin. A skill-level stat outside the twin list (for example
+`AreaOfEffectMod`) goes in its owner's family.
+
+### 7.6 What is not state
+
+Game data and constants (`data.misc`, `unarmedWeaponData`, the granted effect's `castTime`, found by
+the skill's id), config inputs (`env.configInput`), the calc mode (`env.mode_effective`) and the
+class are stage constructor arguments, as for `Resistances`; they never enter the `State`. A config
+input offence reads joins `setup.config`'s read inputs, so reading it is not reported as an
+unsupported option.
+
+### 7.7 Fit with M3-07 and M3-16
+
+M3-07 (`buildActiveSkillModList`) fills the skill's existing mod list store as the base list and
+calls `set_skill_calc` once per skill with the flags, the data and the cfgs (note 0013 §4); it keeps
+no other copy of them. The builder of `actor.weaponData` calls `set_weapon` (the unarmed weapon
+now, items with M4). M3-16 adds the per-perform list of §3 rule 5: at each perform the skill's
+`mod_list()` becomes a fresh child ModList of the base list, so offence code does not change.
+
+### 7.8 Injected testkit
+
+`SkillCheckpoint` gains `calc: Option<SkillCalcCheckpoint>` and `ActorCheckpoint` gains
+`weapons: [Option<WeaponSource>; 2]`. Because `QueryCfg` has no equality, the checkpoint holds a
+cfg as `CfgCheckpoint { flags, keyword_flags, skill: SkillCfg, conditions }`.
+`tc_crosscheck::injected::checkpoint_with(bytes, key, &GameData)` reads trace v2's skill state
+(note 0011 §2): `flags`; `data`; `cfg` with `flags`, `keywordFlags`, `skillName`,
+`summonSkillName`, `skillTypes`, `skillDist`, `slotName` and `skillCond`, and the `gem:` and `skill:`
+references resolved through the game data by the builder setup uses; per hand, `weapons.<Hand>.data`
+as the actor's weapon (it is `actor.weaponDataN`) and `weapons.<Hand>.cfg` as the hand cfg, whose
+`skillCond` object must inherit (`index`) the skill cfg's. Any other cfg field fails the decode.
+`ctx_from_checkpoint` installs them and `Injected::checkpoint` reads them back.
+
+Trace v2 captures weapon data only for a hand with a cfg, so a spell's `weaponData1` (read by crit
+and by Battlemage) is not in its entry state; an injected slice that reads it needs that capture
+added first.
+
+### 7.9 Stage files
+
+Each owner writes only its stage module, its own output family and its tests; the shared files are
+done by `m3-08f`:
+
+| Owner | Module under `stages/offence/` | Output family |
+|---|---|---|
+| M3-09 | `skill_data.rs` | `OffenceSkill` |
+| M3-10 | `costs.rs` | `OffenceCosts` |
+| M3-11 | `conversion.rs` | none |
+| M3-13 | `crit.rs` | `Offence`, `HandOffence` |
+| M3-14 | `pass_list.rs`, `speed.rs` | `OffenceSpeed`, `Offence`, `HandOffence` |
