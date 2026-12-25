@@ -383,7 +383,9 @@ describe("createBuildStore updateBuild", () => {
 });
 
 describe("createBuildStore explain", () => {
-  const BREAKDOWN: Breakdown = [{ kind: "Base", value: 12, source: "Base", tags: [] }];
+  const BREAKDOWN: Breakdown = [
+    { term: "Value", kind: "Base", value: 12, source: "Base", sourceName: null, tags: [] },
+  ];
 
   async function imported(engine: EngineClient) {
     const store = createBuildStore({ engine, newId: () => "b1" });
