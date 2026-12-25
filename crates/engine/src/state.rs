@@ -30,6 +30,7 @@ struct Actor {
     weapons: [Option<WeaponSource>; 2],
     weapon_ranges: [Option<f64>; 2],
     loadout: Loadout,
+    applied_enemy_modifiers: Vec<Modifier>,
     offence: Option<Box<OffenceCall>>,
     main_skill: Option<SkillRef>,
 }
@@ -182,6 +183,7 @@ impl State {
             weapons: [None, None],
             weapon_ranges: [None, None],
             loadout: Loadout::default(),
+            applied_enemy_modifiers: Vec::new(),
             offence: None,
             main_skill: None,
         };
@@ -512,6 +514,26 @@ impl State {
         let entry = self.entry_mut(actor)?;
         budget.reserve_bytes(loadout.heap_bytes())?;
         entry.loadout = loadout;
+        Ok(())
+    }
+
+    pub(crate) fn applied_enemy_modifiers(
+        &self,
+        actor: ActorRef,
+    ) -> Result<&[Modifier], CalcError> {
+        Ok(&self.entry(actor)?.applied_enemy_modifiers)
+    }
+
+    pub(crate) fn set_applied_enemy_modifiers(
+        &mut self,
+        actor: ActorRef,
+        applied: Vec<Modifier>,
+        budget: &mut RequestBudget,
+    ) -> Result<(), CalcError> {
+        let entry = self.entry_mut(actor)?;
+        let bytes = applied.iter().map(Modifier::heap_bytes).sum::<usize>();
+        budget.reserve_bytes(bytes.saturating_add(std::mem::size_of_val(applied.as_slice())))?;
+        entry.applied_enemy_modifiers = applied;
         Ok(())
     }
 

@@ -1126,3 +1126,46 @@ fn conditions_of_dual_wielding_compare_the_weapons_labels_and_count_all_one_hand
         assert_eq!(got, want, "{name}");
     }
 }
+
+#[test]
+fn enemy_modifiers_whose_tags_hold_by_do_actor_misc_are_added_by_its_pass_and_only_then() {
+    let hindered =
+        r#"{"flags":0,"keywordFlags":0,"name":"Condition:Hindered","type":"FLAG","value":true}"#;
+    let evasion = r#"{"flags":0,"keywordFlags":0,"name":"Evasion","type":"BASE","value":10}"#;
+    let in_presence = r##""#1":{"type":"Condition","var":"EnemyInPresence"},"##;
+    let per_level = r##""#1":{"type":"Multiplier","var":"Level"},"##;
+    let fortified = r##""#1":{"type":"Condition","var":"Fortified"},"##;
+    let count = |state: &State, name| {
+        actor_mods(state, ActorRef::Enemy, name).map_or(0, |mods| mods.matches("\"name\"").count())
+    };
+    let reported = |state: &State| {
+        (unsupported(state).into_iter())
+            .filter(|mechanic| *mechanic == "perform.charges_misc_buffs")
+            .count()
+    };
+    let presence = enemy_modifier(hindered, "Tree", in_presence);
+    let set_by_the_stage = run(Given {
+        player: vec![presence.clone()],
+        ..Given::default()
+    });
+    assert!(condition(&set_by_the_stage, "EnemyInPresence"));
+    assert_eq!(count(&set_by_the_stage, "Condition:Hindered"), 1);
+    assert_eq!(reported(&set_by_the_stage), 0);
+    let held_at_the_first_pass = run(Given {
+        player: vec![presence],
+        conditions: &["EnemyInPresence"],
+        ..Given::default()
+    });
+    assert_eq!(count(&held_at_the_first_pass, "Condition:Hindered"), 1);
+    let copied = run(Given {
+        player: vec![enemy_modifier(evasion, "Tree", per_level)],
+        ..Given::default()
+    });
+    assert_eq!(count(&copied, "Evasion"), 2);
+    let unmodelled = run(Given {
+        player: vec![enemy_modifier(evasion, "Tree", fortified)],
+        ..Given::default()
+    });
+    assert_eq!(count(&unmodelled, "Evasion"), 0);
+    assert_eq!(reported(&unmodelled), 1);
+}

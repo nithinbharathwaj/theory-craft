@@ -16,7 +16,7 @@ use tc_core::model::{
 };
 
 use super::db::Db;
-use crate::{CalcError, DiagnosticKind, StageCtx};
+use crate::{ActorRef, CalcError, DiagnosticKind, StageCtx};
 
 /// The `Unsupported` mechanic a read of an unmodelled variable reports.
 pub(super) const MECHANIC: &str = "perform.charges_misc_buffs";
@@ -350,6 +350,36 @@ pub(super) fn report_reads(
         ctx.diagnose(DiagnosticKind::Unsupported { mechanic: MECHANIC })?;
     }
     Ok(())
+}
+
+pub(super) fn reads_in_own_tags(
+    ctx: &mut StageCtx<'_>,
+    actor: ActorRef,
+    stat: &str,
+) -> Result<bool, CalcError> {
+    let condition = |name: &str| !NOT_SET.contains(&name) && matches(name, &CONDITIONS);
+    let multiplier = |name: &str| !NOT_SET.contains(&name) && matches(name, &MULTIPLIERS);
+    let reads = Reads {
+        condition: &condition,
+        multiplier: &multiplier,
+        output: &is_output,
+    };
+    let store = ctx.state().mod_db(actor)?;
+    ctx.query(|world, budget| {
+        for (name, bucket) in world.buckets(store)? {
+            budget.charge_iter(Counter::ModEvals, 1)?;
+            if !matches!(name, ModName::Stat(name) if name.pob_name() == stat) {
+                continue;
+            }
+            for modifier in bucket {
+                budget.charge_iter(Counter::ModEvals, 1)?;
+                if modifier.tags.iter().any(|tag| reads.tag(&tag.kind)) {
+                    return Ok(true);
+                }
+            }
+        }
+        Ok(false)
+    })
 }
 
 /// Whether `name` is an output of [`OUTPUTS`], which a step before `calcs.defence` writes.

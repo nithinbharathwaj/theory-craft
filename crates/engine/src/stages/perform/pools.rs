@@ -2,15 +2,18 @@
 //! leave of them (design note 0004 §6).
 
 // Behaviour reference: CalcDefence.lua calcs.doActorLifeManaSpirit (lines 74-125),
-// calcs.doActorLifeManaSpiritReservation (lines 177-345) without skills @ 0ed218c5
+// calcs.doActorLifeManaSpiritReservation (lines 177-345) without skills @ 0ed218c5;
+// CalcPerform.lua calcs.perform § the enemy's doActorMisc after the player's pools (line 3611)
+// @ 868135ae
 
 use tc_core::calc::pob_math::lua;
 use tc_core::calc::pool::{PoolMods, Reservation, positive_or};
-use tc_core::model::{ModKind, ModName, VarId};
+use tc_core::model::{ActorLink, ModKind, ModName, VarId};
 use tc_data::GameData;
 
 use super::DEFAULT_MAIN_SKILL;
 use super::db::Db;
+use super::enemy_modifiers;
 use super::unmodelled::{self, Reads};
 use crate::stages::setup::tables::Tables;
 use crate::{
@@ -79,7 +82,10 @@ impl Stage for Pools<'_> {
             };
             reserve(ctx, db, pool, maximum, reservation, threshold)?;
         }
-        Ok(())
+        match ctx.state().resolve(db.actor, ActorLink::Enemy) {
+            Some(enemy) => enemy_modifiers::apply_again(ctx, enemy),
+            None => Ok(()),
+        }
     }
 }
 

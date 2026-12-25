@@ -368,6 +368,15 @@ impl<'a> StageCtx<'a> {
         self.state.set_loadout(actor, loadout, self.budget)
     }
 
+    pub(crate) fn set_applied_enemy_modifiers(
+        &mut self,
+        actor: ActorRef,
+        applied: Vec<Modifier>,
+    ) -> Result<(), CalcError> {
+        self.state
+            .set_applied_enemy_modifiers(actor, applied, self.budget)
+    }
+
     pub(crate) fn set_main_skill(
         &mut self,
         actor: ActorRef,
