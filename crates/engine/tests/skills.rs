@@ -13,7 +13,7 @@ use std::time::{Duration, Instant};
 use tc_build::{Build, Limits};
 use tc_core::budget::{BudgetLimits, Counter};
 use tc_core::canon;
-use tc_core::model::{KeywordFlags, ModFlags, Modifier};
+use tc_core::model::{KeywordFlags, ModFlags, ModKind, ModName, ModValue, Modifier};
 use tc_core::{ModSource, ParseResult, RequestBudget};
 use tc_data::AltQuality;
 use tc_engine::setup::{GemInstance, Setup, SetupStages, new_state, resolve};
@@ -1091,19 +1091,21 @@ fn traced_fixtures_without_items() -> Vec<String> {
 fn skill_mod_list_of_every_traced_player_skill_matches_its_base_layer() {
     let fixtures = traced_fixtures_without_items();
     assert!(fixtures.len() >= 20, "{fixtures:?}");
-    let mut checked = 0;
+    let (mut checked, mut supported) = (0, 0);
     for id in fixtures {
         let envs = run_setup(&fixture(&id, |xml| xml));
         let state = envs.get(PassEnv::Main);
-        let skills: Vec<&ActiveSkill> = state
+        let skills: Vec<(&ActiveSkill, bool)> = state
             .effects()
             .iter()
-            .map(|effect| &effect.skill)
-            .chain(state.default_skill())
+            .map(|effect| (&effect.skill, !effect.supports.is_empty()))
+            .chain(state.default_skill().map(|skill| (skill, false)))
             .collect();
         for (skill_id, traced) in traced_skill_mod_lists(&id) {
-            let skill = skills.iter().find(|skill| *skill.id == *skill_id);
-            let skill = skill.unwrap_or_else(|| panic!("{id}: no skill {skill_id}"));
+            let skill = skills.iter().find(|(skill, _)| *skill.id == *skill_id);
+            let &(skill, has_support) =
+                skill.unwrap_or_else(|| panic!("{id}: no skill {skill_id}"));
+            supported += usize::from(has_support);
             let ours = state.skill_mods(&skill.mod_list).unwrap();
             assert_eq!(
                 mod_multiset(ours),
@@ -1114,6 +1116,62 @@ fn skill_mod_list_of_every_traced_player_skill_matches_its_base_layer() {
         }
     }
     assert!(checked >= 23, "{checked} skills");
+    assert!(supported >= 1, "no checked skill takes a support");
+}
+
+#[test]
+fn skill_mod_list_adds_gem_global_mods_of_matched_gem_properties_after_the_gem_mods() {
+    let name = |m: &Modifier| m.name.clone();
+    let line = "+1 to Level of all Chaos Skills";
+    for (gem, matched) in [("ContagionPlayer", true), ("FireballPlayer", false)] {
+        let group = format!(r#"<Skill><Gem skillId="{gem}" level="1" quality="0"/></Skill>"#);
+        let envs = run_setup(&witch_with_lines(&group, line, ""));
+        let state = envs.get(PassEnv::Main);
+        let [effect] = state.effects() else {
+            panic!("one effect: {:?}", state.effects());
+        };
+        let list = state.skill_mods(&effect.skill.mod_list).unwrap();
+        let names: Vec<ModName> = list.iter().map(name).collect();
+        let quality = names
+            .iter()
+            .position(|n| *n == ModName::from_pob("GemQuality"));
+        let global = names
+            .iter()
+            .position(|n| *n == ModName::from_pob("GemGlobalLevel"));
+        if !matched {
+            assert_eq!(global, None, "{gem}");
+            continue;
+        }
+        assert_eq!(global, quality.map(|q| q + 1), "{gem}: {names:?}");
+        let global = &list[global.unwrap()];
+        assert_eq!(
+            (global.kind, &global.value),
+            (ModKind::Base, &ModValue::Number(1.0))
+        );
+        let snapshot = state.mods_snapshot(tc_engine::ActorRef::Player).unwrap();
+        let canon::CanonValue::Object(snapshot) = snapshot else {
+            panic!("{snapshot:?}");
+        };
+        let key = |k: &str| canon::CanonKey::Str(k.into());
+        let canon::CanonValue::Array(layers) = &snapshot[&key("layers")] else {
+            panic!("no layers");
+        };
+        let canon::CanonValue::Object(layer) = &layers[0] else {
+            panic!("no layer");
+        };
+        let canon::CanonValue::Object(mods) = &layer[&key("mods")] else {
+            panic!("no mods");
+        };
+        let canon::CanonValue::Array(properties) = &mods[&key("GemProperty")] else {
+            panic!("no GemProperty");
+        };
+        let [property] = &properties[..] else {
+            panic!("one GemProperty: {properties:?}");
+        };
+        let property = Modifier::try_from(property).unwrap();
+        assert_eq!(global.source, property.source);
+        assert_eq!(&*global.tags, property.tags.get(..1).unwrap_or(&[]));
+    }
 }
 
 #[test]

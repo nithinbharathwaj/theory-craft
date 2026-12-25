@@ -11,7 +11,7 @@
 use std::collections::BTreeSet;
 
 use tc_core::budget::Counter;
-use tc_core::model::{ModFlags, ModKind, ModName, ModValue, VarId};
+use tc_core::model::{ModFlags, ModKind, ModName, ModValue, Modifier, VarId};
 use tc_data::{AltQuality, GameData, Gem, Instance, Skill};
 use tc_moddb::{QueryCfg, SkillCfg, StoreId};
 
@@ -54,6 +54,7 @@ pub(super) struct Effect<'s> {
     pub(super) stat_set: f64,
     pub(super) grade: Grade,
     pub(super) gem: Option<&'s Gem>,
+    pub(super) gem_globals: &'s [Modifier],
     pub(super) source: Option<GemSource>,
 }
 
@@ -134,6 +135,7 @@ impl<'d> Builder<'d> {
                 quality: 0.0,
             },
             gem: None,
+            gem_globals: &[],
             source: None,
         };
         self.build(ctx, effect, &[], unsupported)
@@ -278,6 +280,7 @@ impl<'d> Builder<'d> {
                 quality: effect.grade.quality,
             },
             gem: effect.gem,
+            gem_globals: effect.gem_globals,
             source: effect.source,
         };
         let instancing = self.instancing();
