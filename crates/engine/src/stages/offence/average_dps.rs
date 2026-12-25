@@ -1,14 +1,17 @@
-//! Average hit, average damage, burst damage and DPS per pass, `offence.average_dps` (M3-15;
-//! CalcOffence.lua lines 4800-4962).
+//! Average hit, average damage, burst damage and DPS per pass, `offence.average_dps`, then the
+//! hands combined, `offence.combine_dps` (M3-15; CalcOffence.lua lines 4800-5132).
 
 // Behaviour reference: Modules/CalcOffence.lua calcs.offence § calculate average damage and
 // final DPS (lines 4800-4817), the PvP flags (lines 4860-4874) @ 868135ae
 
+mod combine;
 #[cfg(test)]
 mod tests;
 
 use tc_core::calc::dps::{average_damage, burst_damage, total_dps};
 use tc_core::model::ModName;
+
+pub use combine::CombineDps;
 
 use super::mods::Mods;
 use super::speed::names;

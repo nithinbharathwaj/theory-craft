@@ -1,12 +1,15 @@
+use std::collections::BTreeMap;
 use std::num::NonZeroU32;
 
 use tc_core::budget::RequestBudget;
 use tc_core::calc::dps::HitAverages;
-use tc_core::model::{ModKind, Modifier};
+use tc_core::model::{ModKind, ModValue, Modifier, OutputName, SkillTypeId};
 use tc_moddb::{Precision, QueryCfg};
 
 use super::*;
 use crate::stages::setup::new_mod::NewMod;
+use crate::stages::setup::tables::Tables;
+use crate::test_data::DATA;
 use crate::{ActorRef, Hand, PassKind, SkillCalc, SkillData, SkillFlags, SkillId, SkillRef, State};
 
 const PLAYER: ActorRef = ActorRef::Player;
@@ -21,21 +24,32 @@ struct Rig {
     skill: SkillRef,
 }
 
+fn skill_type(name: &'static str) -> SkillTypeId {
+    let value = Tables::new(&DATA).constant("SkillType", name).unwrap();
+    SkillTypeId::from_pob(value).unwrap()
+}
+
 fn flag(name: &str) -> Modifier {
     NewMod::new(name, ModKind::Flag, true).build()
 }
 
 impl Rig {
-    fn new(flags: &[&str]) -> Self {
+    fn new(flags: &[&str], types: &[&'static str], data: &[(&str, ModValue)]) -> Self {
         let mut budget = RequestBudget::default();
         let mut state = State::new(Precision::new(2).unwrap());
         state.add_actor(PLAYER, &mut budget).unwrap();
         let skill = SkillId::new("Skill").unwrap();
         let skill = state.add_skill(PLAYER, skill, &mut budget).unwrap();
+        let entries: BTreeMap<Box<str>, ModValue> = data
+            .iter()
+            .map(|(key, value)| (Box::from(*key), value.clone()))
+            .collect();
+        let mut cfg = QueryCfg::table();
+        cfg.skill.types = types.iter().map(|name| skill_type(name)).collect();
         let calc = SkillCalc::new(
             SkillFlags::from_iter(flags.iter().copied()),
-            SkillData::default(),
-            QueryCfg::table(),
+            SkillData::try_from(entries).unwrap(),
+            cfg,
             [None, None],
         );
         state.set_skill_calc(&skill, calc, &mut budget).unwrap();
@@ -47,7 +61,7 @@ impl Rig {
     }
 
     fn spell() -> Self {
-        let mut rig = Self::new(&["spell", "hit"]);
+        let mut rig = Self::new(&["spell", "hit"], &[], &[]);
         rig.averages(AVERAGES).stats(&[
             (OutStat::CritChance, 25.0),
             (OutStat::HitChance, 50.0),
@@ -57,10 +71,10 @@ impl Rig {
         rig
     }
 
-    fn attack(flags: &[&str]) -> Self {
+    fn attack(flags: &[&str], types: &[&'static str], data: &[(&str, ModValue)]) -> Self {
         let mut all = vec!["attack", "hit"];
         all.extend_from_slice(flags);
-        Self::new(&all)
+        Self::new(&all, types, data)
     }
 
     fn averages(&mut self, averages: HitAverages) -> &mut Self {
@@ -108,6 +122,10 @@ impl Rig {
 
     fn average(&mut self, hand: Option<Hand>) -> Result<(), CalcError> {
         self.run(&AverageDps::new(), hand)
+    }
+
+    fn combine(&mut self) -> Result<(), CalcError> {
+        self.run(&CombineDps::new(&DATA), None)
     }
 
     fn stat(&self, stat: OutStat) -> Option<f64> {
@@ -182,7 +200,7 @@ fn burst_counts_each_repeat_with_a_damage_seals_repeat_penalty() {
 
 #[test]
 fn a_hand_pass_writes_its_table_and_the_burst_on_the_actor() {
-    let mut rig = Rig::attack(&["weapon1Attack"]);
+    let mut rig = Rig::attack(&["weapon1Attack"], &[], &[]);
     rig.averages(AVERAGES)
         .stats(&[(OutStat::Speed, 2.0)])
         .hand_stats(
@@ -208,7 +226,7 @@ fn a_hand_pass_writes_its_table_and_the_burst_on_the_actor() {
 
 #[test]
 fn average_damage_needs_the_hit_averages_and_the_pass_numbers() {
-    let mut rig = Rig::new(&["spell", "hit"]);
+    let mut rig = Rig::new(&["spell", "hit"], &[], &[]);
     let got = rig.average(None);
     assert!(matches!(got, Err(CalcError::NoHitAverages)), "{got:?}");
     rig.averages(AVERAGES);
@@ -238,4 +256,102 @@ fn a_monster_explosion_is_unsupported_and_every_pvp_flag_is_reset() {
     for flag in PVP_FLAGS {
         assert!(!rig.calc().flags.contains(flag), "{flag}");
     }
+}
+
+fn dual_wield(data: &[(&str, ModValue)]) -> Rig {
+    let flags = ["weapon1Attack", "weapon2Attack", "bothWeaponAttack"];
+    let mut rig = Rig::attack(&flags, &[], data);
+    rig.hand_stats(
+        Hand::MainHand,
+        &[
+            (HandStat::CritChance, 10.0),
+            (HandStat::TotalDPS, 30.0),
+            (HandStat::LifeOnHit, 4.0),
+        ],
+    )
+    .hand_stats(
+        Hand::OffHand,
+        &[(HandStat::CritChance, 20.0), (HandStat::TotalDPS, 10.0)],
+    );
+    rig
+}
+
+#[test]
+fn dual_wield_averages_crit_and_halves_damage_with_a_missing_stat_as_zero() {
+    let mut rig = dual_wield(&[]);
+    rig.combine().unwrap();
+    assert_eq!(rig.stat(OutStat::CritChance), Some(15.0));
+    assert_eq!(rig.stat(OutStat::TotalDPS), Some(20.0));
+    assert_eq!(rig.stat(OutStat::LifeOnHit), Some(2.0));
+    assert_eq!(rig.stat(OutStat::PvpTotalDPS), Some(0.0));
+    assert_eq!(rig.stat(OutStat::FiringRate), None);
+}
+
+#[test]
+fn combined_dual_wield_hits_add_damage_and_crit_with_either_hand() {
+    let mut rig = dual_wield(&[("combinesHitsWhenDualWielding", ModValue::Bool(true))]);
+    rig.combine().unwrap();
+    let crit = 10.0 + 20.0 - 10.0 * 20.0 / 100.0;
+    assert_eq!(rig.stat(OutStat::CritChance), Some(crit));
+    assert_eq!(rig.stat(OutStat::TotalDPS), Some(40.0));
+}
+
+#[test]
+fn a_one_hand_attack_takes_its_hands_values_and_leaves_missing_ones_unset() {
+    let mut rig = Rig::attack(&["weapon2Attack"], &[], &[]);
+    rig.hand_stats(Hand::OffHand, &[(HandStat::TotalDPS, 12.0)]);
+    rig.combine().unwrap();
+    assert_eq!(rig.stat(OutStat::TotalDPS), Some(12.0));
+    assert_eq!(rig.stat(OutStat::PvpTotalDPS), None);
+}
+
+#[test]
+fn a_crossbow_attack_combines_its_ammo_stats_and_shows_dps() {
+    let data = [("showAverage", ModValue::Bool(true))];
+    let flags = ["weapon1Attack", "showAverage"];
+    let mut rig = Rig::attack(&flags, &["CrossbowSkill"], &data);
+    rig.hand_stats(Hand::MainHand, &[(HandStat::BoltCount, 3.0)]);
+    rig.combine().unwrap();
+    assert_eq!(rig.stat(OutStat::BoltCount), Some(3.0));
+    assert!(!rig.calc().data.truthy("showAverage"));
+    assert!(!rig.calc().flags.contains("showAverage"));
+    assert!(rig.calc().flags.contains("notAverage"));
+}
+
+#[test]
+fn a_crossbow_grenade_keeps_its_ammo_stats_per_hand() {
+    let data = [("showAverage", ModValue::Bool(true))];
+    let types = ["CrossbowSkill", "Grenade"];
+    let mut rig = Rig::attack(&["weapon1Attack"], &types, &data);
+    rig.hand_stats(Hand::MainHand, &[(HandStat::BoltCount, 3.0)]);
+    rig.combine().unwrap();
+    assert_eq!(rig.stat(OutStat::BoltCount), None);
+    assert!(rig.calc().data.truthy("showAverage"));
+    assert!(!rig.calc().flags.contains("notAverage"));
+}
+
+#[test]
+fn a_spell_combines_nothing() {
+    let mut rig = Rig::spell();
+    rig.combine().unwrap();
+    assert_eq!(rig.stat(OutStat::TotalDPS), None);
+}
+
+#[test]
+fn a_minion_skill_stores_its_summon_speed() {
+    let mut rig = Rig::new(&["spell", "minion"], &[], &[]);
+    rig.stats(&[(OutStat::Speed, 2.0), (OutStat::DpsMultiplier, 1.5)]);
+    let got = rig.combine();
+    let per_cast = "SummonedMinionsPerCast";
+    assert!(
+        matches!(got, Err(CalcError::NotANumber { stat, .. }) if stat == per_cast),
+        "{got:?}"
+    );
+    let id = rig.state.actor_id(PLAYER).unwrap();
+    let name = OutputName::from_pob(per_cast);
+    let world = rig.state.world_mut();
+    world.set_stat(id, name, 3.0, &mut rig.budget).unwrap();
+    rig.combine().unwrap();
+    let speed = rig.calc().data.number("summonSpeed");
+    assert_eq!(speed, Some(3.0 * 2.0 * 1.5));
 }
