@@ -7,6 +7,7 @@ import { spawnBrowserWorker } from "./engine/browserWorker.ts";
 import { createEngineClient } from "./engine/client.ts";
 import { createBrowserLibrary } from "./lib/library/indexedDbLibrary.ts";
 import { BuildStoreProvider, createBuildStore } from "./stores/build.tsx";
+import { LibraryStoreProvider, createLibraryStore } from "./stores/library.tsx";
 import { createPreferencesStore } from "./stores/preferences.ts";
 import { ArtStoreProvider, createArtStore } from "./ui/art/artStore.tsx";
 import "./styles/tokens.css";
@@ -51,19 +52,24 @@ syncGameArt();
 preferences.store.subscribe(syncGameArt);
 void art.getState().load();
 
+const library = createBrowserLibrary(globalThis.indexedDB);
 const store = createBuildStore({
   engine: createEngineClient({ spawn: spawnBrowserWorker }),
-  library: createBrowserLibrary(globalThis.indexedDB),
+  library,
 });
+const libraryStore = createLibraryStore({ library });
+void libraryStore.getState().refresh();
 store.getState().startEngine().catch(reportError);
 
 createRoot(root).render(
   <StrictMode>
     <BrowserRouter basename={import.meta.env.BASE_URL}>
       <BuildStoreProvider store={store}>
-        <ArtStoreProvider store={art}>
-          <App />
-        </ArtStoreProvider>
+        <LibraryStoreProvider store={libraryStore}>
+          <ArtStoreProvider store={art}>
+            <App />
+          </ArtStoreProvider>
+        </LibraryStoreProvider>
       </BuildStoreProvider>
     </BrowserRouter>
   </StrictMode>,

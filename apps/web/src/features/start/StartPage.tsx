@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 
 import { EngineError } from "../../engine/EngineError.ts";
 import { useBuildStore } from "../../stores/build.tsx";
+import { useLibraryStore } from "../../stores/library.tsx";
 import { ArtCredit } from "../../ui/art/ArtCredit.tsx";
 import { useArtStore, useClassArt } from "../../ui/art/artStore.tsx";
 import { ClassMedallion } from "../../ui/art/ClassMedallion.tsx";
@@ -16,6 +17,7 @@ import glass from "../../ui/glass.module.css";
 import { toast } from "../../ui/toast/toastStore.ts";
 import { describeImportFailure } from "../import/importErrors.ts";
 import { type Sample, fetchSamples } from "../import/samples.ts";
+import { SessionOnlyBanner } from "../library/SessionOnlyBanner.tsx";
 import { useClasses } from "../new-build/useClasses.ts";
 import { MedallionStack } from "./MedallionStack.tsx";
 import { isTextField, pastedBuildFormat } from "./pastedBuild.ts";
@@ -109,10 +111,15 @@ export function StartPage({ loadSamples = fetchSamples }: StartPageProps) {
   const art = useClassArt();
   const saveData = useArtStore((s) => s.saveData);
   const classes = list.status === "ready" ? list.classes : undefined;
+  const refreshLibrary = useLibraryStore((s) => s.refresh);
 
   useEffect(() => {
     document.title = "theory-craft · build planner for Path of Exile 2";
   }, []);
+
+  useEffect(() => {
+    void refreshLibrary();
+  }, [refreshLibrary]);
 
   useEffect(() => {
     const onPaste = (event: ClipboardEvent) => {
@@ -185,6 +192,7 @@ export function StartPage({ loadSamples = fetchSamples }: StartPageProps) {
           action="Import a build"
         />
       </div>
+      <SessionOnlyBanner />
       <Examples loadSamples={loadSamples} />
       <div className={styles.notice}>
         <Banner tone="info" title="Early version">

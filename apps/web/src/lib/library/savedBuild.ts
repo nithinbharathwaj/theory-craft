@@ -32,17 +32,28 @@ export function parseSavedBuild(value: unknown): SavedBuild | undefined {
   return parsed.success ? parsed.data : undefined;
 }
 
+export type LibraryStorage = "persistent" | "session";
+
 export interface BuildLibrary {
+  storage(): Promise<LibraryStorage>;
+  list(): Promise<readonly SavedBuild[]>;
   get(id: string): Promise<SavedBuild | undefined>;
   put(build: SavedBuild): Promise<void>;
+  delete(id: string): Promise<void>;
 }
 
 export function createMemoryLibrary(): BuildLibrary {
   const builds = new Map<string, SavedBuild>();
   return {
+    storage: () => Promise.resolve("session"),
+    list: () => Promise.resolve([...builds.values()]),
     get: (id) => Promise.resolve(builds.get(id)),
     put: (build) => {
       builds.set(build.id, build);
+      return Promise.resolve();
+    },
+    delete: (id) => {
+      builds.delete(id);
       return Promise.resolve();
     },
   };
