@@ -53,7 +53,7 @@ export function AboutPage() {
       <PageTitle className="display-title" documentTitle="About · theory-craft">
         About theory-craft
       </PageTitle>
-      <p>theory-craft is a free, open-source build planner for Path of Exile 2.</p>
+      <p>theory-craft is a free, source-available build planner for Path of Exile 2.</p>
       <p>{DISCLAIMER}</p>
       <p>
         Everything runs in your browser. There are no accounts, no ads and no tracking, and your
@@ -111,7 +111,10 @@ export function AboutPage() {
         <ExternalLink href={LUCIDE_LICENSE_URL}>Lucide</ExternalLink>, ISC licence.
       </p>
       <h3 className={styles.credit}>Licence</h3>
-      <p>theory-craft&apos;s code is MIT licensed. Game art is not covered by that licence.</p>
+      <p>
+        theory-craft&apos;s code is licensed under the Elastic License 2.0. Game art is not covered
+        by that licence.
+      </p>
 
       <div className={styles.links}>
         <ExternalLink href={ISSUES_URL} className={styles.buttonLink}>

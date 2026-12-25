@@ -1,6 +1,6 @@
 # theory-craft
 
-An open-source build planner for Path of Exile 2.
+A free, source-available build planner for Path of Exile 2.
 
 ## Status
 
@@ -36,4 +36,5 @@ Parts of this project were developed with the help of Claude (Anthropic).
 
 ## Licence
 
-MIT. See [LICENSE](LICENSE) and [NOTICE](NOTICE).
+[Elastic License 2.0](LICENSE) (source-available). Versions released before this change remain
+available under the MIT licence. Third-party notices are in [NOTICE](NOTICE).

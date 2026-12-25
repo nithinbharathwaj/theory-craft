@@ -1,6 +1,6 @@
 # theory-craft: roadmap
 
-theory-craft is an open-source build planner for Path of Exile 2. A single Rust calculation engine
+theory-craft is a free, source-available build planner for Path of Exile 2. A single Rust calculation engine
 runs in the browser (as WASM in a Web Worker) and later on the desktop (Tauri). The engine has its
 own clean architecture and produces **the same results as Path of Building PoE2 (PoB2)**. The
 **crosscheck** suite enforces this.

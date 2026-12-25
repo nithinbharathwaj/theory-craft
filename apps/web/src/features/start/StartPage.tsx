@@ -192,7 +192,7 @@ export function StartPage({ loadSamples = fetchSamples }: StartPageProps) {
       <div className={styles.hero}>
         <p className={cx(styles.eyebrow, glass.glass, glass.ring)}>
           <span className={styles.badge}>Free</span>
-          Open-source build planner for Path of Exile 2
+          Source-available build planner for Path of Exile 2
         </p>
         <h1 className={styles.title}>
           Plan <span className={styles.gradient}>your build</span>
