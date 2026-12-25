@@ -1,6 +1,7 @@
 //! Pure calculation blocks shared by every actor (ADR-0001 §4).
 
 pub mod conversion;
+pub mod cost;
 pub mod damage;
 pub mod hands;
 pub mod pob_math;
