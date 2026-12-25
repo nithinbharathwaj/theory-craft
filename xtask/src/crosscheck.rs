@@ -91,6 +91,10 @@ const HOST_PRODUCERS: &[HostProducer] = &[
         command: "codegen",
         run: codegen,
     },
+    HostProducer {
+        command: "mechanics discover",
+        run: mechanics_discover,
+    },
 ];
 
 /// `cargo xtask codegen`: writes the typed outputs of `tc-core` from `outputs.toml`.
@@ -101,6 +105,10 @@ fn codegen(root: &Path) -> Result<()> {
 /// `cargo xtask headline-keys`: writes PoB's headline keys from the `dump_meta` output.
 fn headline_keys(root: &Path) -> Result<()> {
     crate::headline_keys::run(root, &[])
+}
+
+fn mechanics_discover(root: &Path) -> Result<()> {
+    crate::mechanics::run(root, &["discover"])
 }
 
 /// `cargo xtask parser-sections`: writes the sections of PoB's special-mod table.
@@ -219,6 +227,10 @@ mod tests {
         (
             "trace aggregate --check",
             "compares the writer map and dispatch contract without writing them",
+        ),
+        (
+            "mechanics discover --check",
+            "compares the mechanic discovery manifest without writing it",
         ),
         ("guard", "reads git"),
         ("gate", "writes only the CI job files its flags name"),

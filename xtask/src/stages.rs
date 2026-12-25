@@ -4,7 +4,7 @@
 //! re-checks the premise of the output proxies (§7.1): no iteration or raw access applied to an
 //! output table, and fails, writing nothing, on any.
 
-mod scan;
+pub(crate) mod scan;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;

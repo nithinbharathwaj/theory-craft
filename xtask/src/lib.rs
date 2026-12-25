@@ -12,6 +12,7 @@ pub mod fixture;
 pub mod freshness;
 pub mod harness;
 pub mod headline_keys;
+pub mod mechanics;
 pub mod model_roundtrip;
 pub mod numerics;
 pub mod parser_sections;

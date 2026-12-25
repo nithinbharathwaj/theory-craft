@@ -18,6 +18,7 @@ tc-canon.workspace = true
 tc-judge.workspace = true
 tc-core.workspace = true
 tc-crosscheck.workspace = true
+tc-data.workspace = true
 tc-datagen.workspace = true
 tc-gate.workspace = true
 tc-item.workspace = true
