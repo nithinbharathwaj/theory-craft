@@ -12,7 +12,8 @@ use tc_core::{ModSource, ParseResult, RequestBudget};
 use tc_engine::setup::{SetupStages, new_state, resolve};
 use tc_engine::testkit::SkillCalcCheckpoint;
 use tc_engine::{
-    ActiveSkill, ActorRef, DiagnosticKind, DisableReason, Envs, Hand, PassEnv, State, WeaponSource,
+    ActiveSkill, ActorRef, CalcEnv, DiagnosticKind, DisableReason, Envs, Hand, PassEnv, State,
+    WeaponSource,
 };
 
 use common::traced::{fixture_xml, player_entries, run_setup_xml, traced_fixtures};
@@ -162,7 +163,8 @@ fn witch(lines: &str, skill: &str, hands: [Option<&str>; 2]) -> Envs {
     .build();
     build.main_socket_group = 1.0;
     let setup = resolve(&build, &DATA, &mut RequestBudget::default()).unwrap();
-    let stages = SetupStages::new(&build, &DATA, &setup, &Lines);
+    let env = CalcEnv::new(&build, &DATA, &setup).unwrap();
+    let stages = SetupStages::new(&build, &DATA, &setup, &env, &Lines);
     let mut budget = RequestBudget::default();
     let schedule = stages.schedule(&mut budget).unwrap();
     let mut envs = Envs::new(new_state(&DATA, &mut budget).unwrap());

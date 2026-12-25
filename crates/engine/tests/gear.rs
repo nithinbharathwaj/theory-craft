@@ -12,7 +12,7 @@ use tc_core::canon::{self, CanonKey, CanonValue};
 use tc_core::model::{Modifier, VarId};
 use tc_core::{ModSource, ParseResult, RequestBudget};
 use tc_engine::setup::{SetupStages, new_state, resolve};
-use tc_engine::{ActorRef, DiagnosticKind, Envs, LineOrigin, LineProblem, PassEnv, State};
+use tc_engine::{ActorRef, CalcEnv, DiagnosticKind, Envs, LineOrigin, LineProblem, PassEnv, State};
 
 use common::{DATA, WITCH, Xml};
 
@@ -99,7 +99,8 @@ fn build_in(
 fn set_up(build: &Build) -> Envs {
     let mut budget = RequestBudget::default();
     let setup = resolve(build, &DATA, &mut budget).unwrap();
-    let stages = SetupStages::new(build, &DATA, &setup, &Lines);
+    let env = CalcEnv::new(build, &DATA, &setup).unwrap();
+    let stages = SetupStages::new(build, &DATA, &setup, &env, &Lines);
     let schedule = stages.schedule(&mut budget).unwrap();
     let mut envs = Envs::new(new_state(&DATA, &mut budget).unwrap());
     schedule.run(&mut envs, &mut budget).unwrap();
