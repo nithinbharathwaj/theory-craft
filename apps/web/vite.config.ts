@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import { defineConfig } from "vitest/config";
 
 import { builtArtDirectory } from "./scripts/artLock.ts";
+import { builtAssetsDirectory } from "./scripts/assetLock.ts";
 import { engineDataDir, engineManifestSha256 } from "./scripts/engineData.ts";
 
 function appVersion(): string {
@@ -34,6 +35,7 @@ export default defineConfig({
   define: {
     __APP_VERSION__: JSON.stringify(appVersion()),
     __APP_COMMIT__: JSON.stringify(appCommit()),
+    __ASSETS_DIR__: JSON.stringify(builtAssetsDirectory()),
     __CLASS_ART_DIR__: JSON.stringify(builtArtDirectory()),
     __ENGINE_DATA_DIR__: JSON.stringify(engineDataDir()),
     __ENGINE_MANIFEST_SHA256__: JSON.stringify(engineManifestSha256()),

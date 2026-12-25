@@ -196,6 +196,22 @@ mod tests {
     }
 
     #[test]
+    fn committed_asset_lock_pins_the_archive_of_the_data_pin() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+        let pob = PobLock::load(&root).unwrap();
+        let text = fs::read(root.join("apps/web/assets.lock.json")).unwrap();
+        let lock: serde_json::Value = serde_json::from_slice(&text).unwrap();
+        assert_eq!(lock["pob"]["commit"], pob.commit.as_str());
+        assert_eq!(lock["pob"]["treeVersion"], pob.tree_version.as_str());
+        let name = archive_name(&pob.commit[..8]);
+        let files = lock["files"].as_array().unwrap();
+        assert_eq!(files.len(), 1);
+        assert_eq!(files[0]["path"], name.as_str());
+        let release = format!("/releases/download/assets-pob-{}/{name}", &pob.commit[..8]);
+        assert!(files[0]["url"].as_str().unwrap().ends_with(&release));
+    }
+
+    #[test]
     fn parse_args_takes_a_checkout_and_check() {
         assert_eq!(parse_args(&[]).unwrap(), (None, false));
         let (pob, check) = parse_args(&["--pob", "/x", "--check"]).unwrap();

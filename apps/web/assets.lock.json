@@ -1,0 +1,14 @@
+{
+  "pob": {
+    "repo": "PathOfBuildingCommunity/PathOfBuilding-PoE2",
+    "commit": "868135ae474ee4014a32e3bd6a4a1d7a6e1ad4e9",
+    "treeVersion": "1_0"
+  },
+  "files": [
+    {
+      "path": "theory-craft-assets-pob-868135ae.tar.zst",
+      "url": "https://github.com/nithinbharathwaj/theory-craft/releases/download/assets-pob-868135ae/theory-craft-assets-pob-868135ae.tar.zst",
+      "sha256": "e84bf994806e39f9eca4496334ae79106fbb789d1fed5a41ebff05d42c5958ef"
+    }
+  ]
+}

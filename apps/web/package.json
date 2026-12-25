@@ -11,6 +11,7 @@
     "fonts:fetch": "node scripts/fetch-fonts.ts",
     "engine": "node scripts/build-engine.ts",
     "art:fetch": "node scripts/fetch-art.ts",
+    "assets:fetch": "node scripts/fetch-assets.ts",
     "art": "pnpm art:fetch && cargo xtask class-art",
     "tokens:build": "node scripts/build-tokens.ts",
     "tokens:contrast": "node ../../docs/design/ui/scripts/contrast.mjs --check ../../docs/design/ui/a11y-contrast.md",
