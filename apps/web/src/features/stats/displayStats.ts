@@ -5,13 +5,11 @@ export type StatColour =
   | "mana"
   | "es"
   | "spirit"
-  | "rage"
   | "str"
   | "dex"
   | "int"
   | "armour"
   | "evasion"
-  | "physical"
   | "fire"
   | "cold"
   | "lightning"
@@ -345,9 +343,9 @@ const OFFENCE: readonly StatRowDef[] = [
   cost("WardCost", "Runic Ward Cost", "d", "WardHasCost"),
   cost("WardPercentCost", "Runic Ward Cost", "d%%", "WardPercentHasCost"),
   cost("WardPerSecondCost", "Runic Ward Cost / s", ".2f", "WardPerSecondHasCost"),
-  cost("RageCost", "Rage Cost", "d", "RageHasCost", "rage"),
-  cost("RagePerSecondCost", "Rage Cost per second", ".2f", "RagePerSecondHasCost", "rage"),
-  cost("SoulCost", "Soul Cost", "d", "SoulHasCost", "rage"),
+  cost("RageCost", "Rage Cost", "d", "RageHasCost"),
+  cost("RagePerSecondCost", "Rage Cost per second", ".2f", "RagePerSecondHasCost"),
+  cost("SoulCost", "Soul Cost", "d", "SoulHasCost"),
   row("FullDPS", "Full DPS", ".1f"),
   row("FullDotDPS", "Full Dot DPS", ".1f", {
     cond: (value) => value >= DOT_DPS_CAP,
@@ -506,7 +504,7 @@ export const STAT_GROUPS: readonly StatGroup[] = [
     rows: [
       row("TotalEHP", "Effective Hit Pool", ".0f"),
       row("PvPTotalTakenHit", "PvP Hit Taken", ".1f", { flag: "isPvP" }),
-      row("PhysicalMaximumHitTaken", "Phys Max Hit", ".0f", { colour: "physical" }),
+      row("PhysicalMaximumHitTaken", "Phys Max Hit", ".0f"),
       row("LightningMaximumHitTaken", "Elemental Max Hit", ".0f", {
         colour: "lightning",
         cond: (_, output) => elementalMaxHitsEqual(output),
@@ -533,8 +531,8 @@ export const STAT_GROUPS: readonly StatGroup[] = [
     rows: [
       row("Nightguard", "Total Nightguard", "d", { colour: "chaos" }),
       row("ReservedNightguard", "Reserved Nightguard", "d", { colour: "chaos" }),
-      row("Rage", "Rage", "d", { colour: "rage" }),
-      row("RageRegenRecovery", "Rage Regen", ".1f", { colour: "rage" }),
+      row("Rage", "Rage", "d"),
+      row("RageRegenRecovery", "Rage Regen", ".1f"),
       row("TotalBuildDegen", "Total Degen", ".1f"),
       row("TotalNetRegen", "Total Net Recovery", "+.1f"),
       row("NetLifeRegen", "Net Life Recovery", "+.1f", { colour: "life" }),

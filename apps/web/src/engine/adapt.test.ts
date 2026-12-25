@@ -77,8 +77,11 @@ describe("toCalcResult", () => {
     });
   });
 
-  it("drops a non-finite stat the UI does not show without a diagnostic", () => {
-    const result = toCalcResult({ output: { PhysicalResist: { $f: "inf" } }, diagnostics: [] }, 0);
+  it.each([
+    ["a key outside the output contract", "PhysicalResist"],
+    ["a condition input the sidebar does not show", "TriggerTime"],
+  ])("drops a non-finite value of %s without a diagnostic", (_, key) => {
+    const result = toCalcResult({ output: { [key]: { $f: "inf" } }, diagnostics: [] }, 0);
 
     expect(result).toEqual({ output: {}, diagnostics: [], timings: { totalMs: 0 } });
   });
