@@ -44,7 +44,7 @@
         "required": ["entries", "status"],
         "properties": {
           "entries": {
-            "description": "Entry ids, `<kind>:<name>`; each `*` matches any run of characters, including the `*` of a dynamic entry's template.",
+            "description": "Entry ids, `<kind>:<name>`. An id equal to a discovered entry, such as the template `dynamic_flag:*Can*`, matches only that entry; otherwise each `*` matches any run of characters.",
             "type": "array",
             "minItems": 1,
             "uniqueItems": true,

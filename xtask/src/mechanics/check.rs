@@ -96,9 +96,14 @@ fn evaluate(
     let mut supported = BTreeSet::new();
     for (index, mapping) in file.mapping.iter().enumerate() {
         for pattern in &mapping.entries {
+            let exact = entries.contains(pattern);
             let mut matched = false;
             for (entry, by) in entries.iter().zip(&mut mapped_by) {
-                if glob(pattern, entry) {
+                if if exact {
+                    entry == pattern
+                } else {
+                    glob(pattern, entry)
+                } {
                     matched = true;
                     if by.last() != Some(&index) {
                         by.push(index);
@@ -276,6 +281,26 @@ mod tests {
     }
 
     #[test]
+    fn evaluate_maps_a_pattern_equal_to_an_entry_id_to_that_entry_only() {
+        let entries = [
+            "dynamic_flag:*Can*",
+            "dynamic_flag:*CanStack",
+            "dynamic_flag:Can*",
+        ]
+        .map(str::to_owned);
+        let file = file(&format!(
+            "{MECHANIC}[[mapping]]\nentries = [\"dynamic_flag:*Can*\"]\n\
+             status = \"non_mechanic\"\nreason = \"r\"\n"
+        ));
+        let findings = evaluate(&entries, &file, |_| Ok(true)).unwrap();
+        assert!(findings.problems.is_empty(), "{findings:?}");
+        assert_eq!(
+            findings.unmapped,
+            ["dynamic_flag:*CanStack", "dynamic_flag:Can*"]
+        );
+    }
+
+    #[test]
     fn glob_matches_literal_text_and_any_run_at_each_star() {
         for (pattern, text, want) in [
             ("flag:Blind", "flag:Blind", true),
@@ -340,7 +365,7 @@ mod tests {
     }
 
     /// The number of unmapped entries, which may only go down until M5 makes it 0.
-    const UNMAPPED_CEILING: usize = 2882;
+    const UNMAPPED_CEILING: usize = 2883;
 
     #[test]
     fn committed_mapping_has_no_problems_and_unmapped_entries_only_go_down() {
