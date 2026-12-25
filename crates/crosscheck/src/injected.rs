@@ -455,6 +455,42 @@ fn hand_table(value: &CanonValue, hand: Hand) -> Result<Vec<(HandStat, f64)>, Er
         .collect()
 }
 
+/// The pass of the entry instances an injected slice runs from.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SliceHand {
+    /// The `Skill` pass, which has no hand.
+    Skill,
+    /// The main hand's pass.
+    MainHand,
+    /// The off hand's pass.
+    OffHand,
+}
+
+impl SliceHand {
+    /// Whether an instance of `hand` belongs to this pass.
+    fn holds(self, hand: Option<&Name>) -> bool {
+        let hand = hand.map(Name::as_str);
+        match self {
+            Self::Skill => hand.is_none(),
+            Self::MainHand => hand == Some(Hand::MainHand.pob_name()),
+            Self::OffHand => hand == Some(Hand::OffHand.pob_name()),
+        }
+    }
+}
+
+impl std::str::FromStr for SliceHand {
+    type Err = Error;
+
+    fn from_str(text: &str) -> Result<Self, Error> {
+        match text {
+            "skill" => Ok(Self::Skill),
+            "main-hand" => Ok(Self::MainHand),
+            "off-hand" => Ok(Self::OffHand),
+            other => Err(Error::invalid("slice hand", other)),
+        }
+    }
+}
+
 /// The capture points an injected slice runs between (docs/design/crosscheck.md §6, §7.4).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct InjectedPoints {
@@ -465,11 +501,14 @@ pub struct InjectedPoints {
     pub exit: Vec<Name>,
     /// The pass both instances belong to.
     pub pass: Name,
+    /// The pass of the entry instances the slice runs from, for a per-pass entry point; other
+    /// entry instances are not paired.
+    pub hand: Option<SliceHand>,
 }
 
 /// The `(entry, exit)` instance pairs of `actor` in `points.pass` in the trace `bytes`, in
-/// capture order: each entry instance with the next capture of the same skill at the entry
-/// point or an exit point, which must be at an exit point.
+/// capture order: each entry instance in `points.hand`, if given, with the next capture of the
+/// same skill at the entry point or an exit point, which must be at an exit point.
 ///
 /// # Errors
 ///
@@ -502,7 +541,10 @@ pub fn instance_pairs(
         .collect();
     let mut pairs = Vec::new();
     for (at, (entry, has_state)) in at_points.iter().enumerate() {
-        if entry.point != points.entry {
+        let held = points
+            .hand
+            .is_none_or(|hand| hand.holds(entry.hand.as_ref()));
+        if entry.point != points.entry || !held {
             continue;
         }
         if !has_state {

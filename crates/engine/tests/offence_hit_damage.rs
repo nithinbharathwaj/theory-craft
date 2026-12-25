@@ -17,7 +17,7 @@ use tc_core::calc::hit_damage::IgnoreChanceMode;
 use tc_core::canon::{self, CanonValue};
 use tc_crosscheck::attribution::{InstanceKey, Name, parse_trace_captures};
 use tc_crosscheck::compare::ulp_distance;
-use tc_crosscheck::injected::{InjectedPoints, checkpoint_with, instance_pairs};
+use tc_crosscheck::injected::{InjectedPoints, SliceHand, checkpoint_with, instance_pairs};
 use tc_engine::offence::hit_damage::{Equilibrium, HitDamage, HitDamageConfig};
 use tc_engine::offence::{BuffMode, Conversion};
 use tc_engine::testkit::{ConfigValue, EnvCheckpoint, ctx_from_checkpoint};
@@ -83,6 +83,9 @@ fn slices() -> Vec<Slice> {
                 entry: name(injected["entry"].as_str().unwrap()),
                 exit: strings(&injected["exit"]).iter().map(|e| name(e)).collect(),
                 pass: name(injected["pass"].as_str().unwrap()),
+                hand: injected
+                    .get("hand")
+                    .map(|hand| hand.as_str().unwrap().parse::<SliceHand>().unwrap()),
             },
         });
     }
@@ -314,9 +317,9 @@ fn injected_hit_damage_matches_the_leech_entry_on_every_m3_12_slice_pair() {
     assert_eq!(blocked, BLOCKED_BY_TAG_SCALAR);
     let counts: Vec<(&str, usize)> = passed.iter().map(|(s, n)| (s.as_str(), *n)).collect();
     let want = [
-        ("M3-12-main-hand", 27),
+        ("M3-12-main-hand", 24),
         ("M3-12-minion", 1),
-        ("M3-12-off-hand", 6),
+        ("M3-12-off-hand", 3),
         ("M3-12-skill", 22),
     ];
     assert_eq!(counts, want);

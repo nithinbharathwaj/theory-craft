@@ -21,3 +21,4 @@ absent_keys = ["/Minion"]
 entry = "offence.crit"
 exit = ["offence.damage_effects"]
 pass = "main"
+hand = "off-hand"

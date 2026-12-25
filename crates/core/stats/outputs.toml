@@ -231,6 +231,27 @@ name = "OffenceHitDamage"
 scope = "actor"
 numbers = ["ReservationDpsMultiplier"]
 
+# Behaviour reference: CalcOffence.lua calcs.offence § the warcry and exert defaults, Ruthless,
+# Ancestral Boost cooldowns and empowered and boosted attack uptime (lines 3581-3961) @ 868135ae
+[[family]]
+name = "OffenceHandBuffs"
+scope = "actor"
+numbers = [
+  "OffensiveWarcryEffect", "MaxOffensiveWarcryEffect", "TheoreticalOffensiveWarcryEffect",
+  "TheoreticalMaxOffensiveWarcryEffect", "RallyingHitEffect", "AilmentWarcryEffect",
+  "GlobalWarcryUptimeRatio", "FistOfWarCooldown", "AncestralCallCooldown",
+  "ExertedAttackUptimeRatio", "ExertedAttackAvgDmg", "ExertedAttackHitEffect",
+  "ExertedAttackMaxHitEffect", "BoostedAttackUptimeRatio",
+]
+flags = ["ExertedAttackUptimeRatioCalculated"]
+
+# Behaviour reference: CalcOffence.lua calcs.offence § double and triple damage, the DPS
+# multiplier and culling (lines 4199-4268) @ 868135ae
+[[family]]
+name = "OffenceDamageEffects"
+scope = "actor"
+numbers = ["TriggerOverlaps", "CullPercent", "CullMultiplier"]
+
 # Typed collections. A `list` is a PoB array, `/<pob>/#<n>/<field>`, whose entries keep PoB's
 # insertion order; `identity` names the fields that label an entry. Identity is a label, not a
 # key: entries are compared by index, and two entries may share an identity, as two untriggered

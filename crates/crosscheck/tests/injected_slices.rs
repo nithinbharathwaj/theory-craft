@@ -72,6 +72,9 @@ fn injected_slices() -> Vec<(String, Vec<String>, Vec<String>, InjectedPoints)> 
             entry: name(injected["entry"].as_str().unwrap()),
             exit: strings(&injected["exit"]).iter().map(|e| name(e)).collect(),
             pass: name(injected["pass"].as_str().unwrap()),
+            hand: injected
+                .get("hand")
+                .map(|hand| hand.as_str().unwrap().parse().unwrap()),
         };
         slices.push((
             slice["name"].as_str().unwrap().to_owned(),
@@ -219,7 +222,7 @@ fn invalid_field(result: Result<Checkpoint, Error>) -> &'static str {
 }
 
 #[test]
-fn checkpoint_with_refuses_skill_stats_of_another_hand_and_a_pass_of_another_hand() {
+fn checkpoint_with_refuses_another_hands_state_and_party_members_with_mods() {
     let swapped = edited(|capture| {
         let refs = capture["state"]["refs"].as_object_mut().unwrap();
         let at = "/skill/weapons/MainHand/cfg/skillStats";
@@ -239,4 +242,11 @@ fn checkpoint_with_refuses_skill_stats_of_another_hand_and_a_pass_of_another_han
         capture["output"]["/MainHand/TotalDPS"] = "text".into();
     });
     assert_eq!(invalid_field(hand_text), "hand stat");
+    let party = edited(|capture| capture["state"]["data"]["env"]["partyMods"] = 2.into());
+    assert_eq!(invalid_field(party), "party members");
+    let uncounted = edited(|capture| {
+        let env = capture["state"]["data"]["env"].as_object_mut().unwrap();
+        env.remove("partyMods");
+    });
+    assert_eq!(invalid_field(uncounted), "party members");
 }
