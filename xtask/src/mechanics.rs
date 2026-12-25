@@ -40,6 +40,9 @@ struct Manifest {
     flag: BTreeSet<String>,
     condition: BTreeSet<String>,
     multiplier: BTreeSet<String>,
+    dynamic_flag: BTreeSet<String>,
+    dynamic_condition: BTreeSet<String>,
+    dynamic_multiplier: BTreeSet<String>,
     output_writer: BTreeSet<String>,
     parser_section: BTreeSet<String>,
 }

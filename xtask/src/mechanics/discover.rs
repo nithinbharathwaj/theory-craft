@@ -132,33 +132,65 @@ fn config_options(text: &str) -> Result<BTreeSet<String>> {
 }
 
 /// Adds the flags, conditions, multipliers and output keys the Calc chunk `file` names
-/// literally: string arguments of `:Flag(…)`; `conditions.X`, `multipliers.X` and their
-/// `["X"]` forms; `"Condition:X"` and `"Multiplier:X"` strings; the `var` or `varList` of a
-/// condition or multiplier tag; and every key assigned below `output`.
+/// literally: string arguments of `:Flag(…)` and `:GetCondition(…)`; `conditions.X`,
+/// `multipliers.X` and their `["X"]` forms; `"Condition:X"` and `"Multiplier:X"` strings; the
+/// `var` or `varList` of a condition or multiplier tag; and every key assigned below `output`.
+/// A name built by concatenation or computed is added to the dynamic lists as a template.
 fn scan_calc(file: &str, tokens: &[Token<'_>], manifest: &mut Manifest) -> Result<()> {
     let conditions = table_names(tokens, CONDITION_TABLES);
     let multipliers = table_names(tokens, MULTIPLIER_TABLES);
     for (at, token) in tokens.iter().enumerate() {
         match token.kind {
-            Kind::Name("Flag")
+            Kind::Name(method @ ("Flag" | "GetCondition"))
                 if is(tokens, at.wrapping_sub(1), Kind::Symbol(":"))
                     && is(tokens, at + 1, Kind::Symbol("(")) =>
             {
-                let names = arguments(tokens, at + 1)
-                    .into_iter()
-                    .filter_map(|arg| name_at(tokens, arg));
-                manifest.flag.extend(names.map(str::to_owned));
+                let (names, templates) = if method == "Flag" {
+                    (&mut manifest.flag, &mut manifest.dynamic_flag)
+                } else {
+                    (&mut manifest.condition, &mut manifest.dynamic_condition)
+                };
+                let close = closing(tokens, at + 1).unwrap_or(at + 1);
+                let mut depth = 0_usize;
+                for inner in at + 2..close {
+                    match kind(tokens, inner) {
+                        Some(Kind::Symbol("(" | "[" | "{")) => depth += 1,
+                        Some(Kind::Symbol(")" | "]" | "}")) => depth = depth.saturating_sub(1),
+                        Some(Kind::Str(_)) if depth == 0 => insert(names, name_at(tokens, inner)),
+                        _ => {}
+                    }
+                }
+                for arg in arguments(tokens, at + 1) {
+                    templates.extend(template(tokens, arg));
+                }
             }
-            Kind::Name(name) if conditions.contains(name) => {
-                insert(&mut manifest.condition, key(tokens, at));
-            }
-            Kind::Name(name) if multipliers.contains(name) => {
-                insert(&mut manifest.multiplier, key(tokens, at));
-            }
-            Kind::Str(text) => {
-                let text = literal(text).unwrap_or_default();
-                insert(&mut manifest.condition, prefixed(text, "Condition:"));
-                insert(&mut manifest.multiplier, prefixed(text, "Multiplier:"));
+            Kind::Name(name) if conditions.contains(name) => keyed(
+                tokens,
+                at,
+                &mut manifest.condition,
+                &mut manifest.dynamic_condition,
+            ),
+            Kind::Name(name) if multipliers.contains(name) => keyed(
+                tokens,
+                at,
+                &mut manifest.multiplier,
+                &mut manifest.dynamic_multiplier,
+            ),
+            Kind::Str(_) if !is(tokens, at.wrapping_sub(1), Kind::Symbol("..")) => {
+                prefixed(
+                    tokens,
+                    at,
+                    "Condition:",
+                    &mut manifest.condition,
+                    &mut manifest.dynamic_condition,
+                );
+                prefixed(
+                    tokens,
+                    at,
+                    "Multiplier:",
+                    &mut manifest.multiplier,
+                    &mut manifest.dynamic_multiplier,
+                );
             }
             Kind::Symbol("{") => tag_vars(tokens, at, manifest)?,
             _ => {}
@@ -203,23 +235,21 @@ fn tag_vars(tokens: &[Token<'_>], open: usize, manifest: &mut Manifest) -> Resul
     let Some(tag) = field(tokens, &fields, "type").and_then(|at| name_at(tokens, at)) else {
         return Ok(());
     };
-    let names = if CONDITION_TAGS.contains(&tag) {
-        &mut manifest.condition
+    let (names, templates) = if CONDITION_TAGS.contains(&tag) {
+        (&mut manifest.condition, &mut manifest.dynamic_condition)
     } else if MULTIPLIER_TAGS.contains(&tag) {
-        &mut manifest.multiplier
+        (&mut manifest.multiplier, &mut manifest.dynamic_multiplier)
     } else {
         return Ok(());
     };
-    insert(
-        names,
-        field(tokens, &fields, "var").and_then(|at| name_at(tokens, at)),
-    );
-    if let Some(list) = field(tokens, &fields, "varList")
-        && is(tokens, list, Kind::Symbol("{"))
-    {
-        for item in items(tokens, list)? {
-            insert(names, name_at(tokens, item));
-        }
+    let values = field(tokens, &fields, "var").into_iter();
+    let values = match field(tokens, &fields, "varList") {
+        Some(list) if is(tokens, list, Kind::Symbol("{")) => values.chain(items(tokens, list)?),
+        _ => values.chain(Vec::new()),
+    };
+    for at in values {
+        insert(names, name_at(tokens, at));
+        templates.extend(template(tokens, at));
     }
     Ok(())
 }
@@ -230,33 +260,125 @@ fn insert(names: &mut BTreeSet<String>, name: Option<&str>) {
     }
 }
 
-/// The name after `prefix` in `text`, if it is an identifier.
-fn prefixed<'a>(text: &'a str, prefix: &str) -> Option<&'a str> {
-    text.strip_prefix(prefix).filter(|name| is_identifier(name))
-}
-
-/// The literal key of the table named at `at`: `.X` or `["X"]`.
-fn key<'a>(tokens: &[Token<'a>], at: usize) -> Option<&'a str> {
-    match (kind(tokens, at + 1)?, kind(tokens, at + 2)?) {
-        (Kind::Symbol("."), Kind::Name(name)) => Some(name),
-        (Kind::Symbol("["), Kind::Str(_)) if is(tokens, at + 3, Kind::Symbol("]")) => {
-            name_at(tokens, at + 2)
+/// Adds the name after `prefix` of the string literal at `at` to `names`, or the template after
+/// it to `templates` when the literal starts a concatenation.
+fn prefixed(
+    tokens: &[Token<'_>],
+    at: usize,
+    prefix: &str,
+    names: &mut BTreeSet<String>,
+    templates: &mut BTreeSet<String>,
+) {
+    let after = |text: &str| text.strip_prefix(prefix).map(str::to_owned);
+    match template(tokens, at) {
+        Some(template) => templates.extend(after(&template)),
+        None => {
+            let text = kind(tokens, at).and_then(|kind| match kind {
+                Kind::Str(text) => literal(text),
+                _ => None,
+            });
+            insert(
+                names,
+                text.and_then(|text| text.strip_prefix(prefix))
+                    .filter(|name| is_identifier(name)),
+            );
         }
-        _ => None,
     }
 }
 
-/// The identifier a string literal at `at` holds, when the literal is a whole expression: an
-/// argument, a field value or a list item, not part of a concatenation.
+/// Adds the key of the table named at `at`: `.X` or `["X"]` to `names`, a computed key
+/// (`[k]`, `["A"..k]`) to `templates`.
+fn keyed(
+    tokens: &[Token<'_>],
+    at: usize,
+    names: &mut BTreeSet<String>,
+    templates: &mut BTreeSet<String>,
+) {
+    match (kind(tokens, at + 1), kind(tokens, at + 2)) {
+        (Some(Kind::Symbol(".")), Some(Kind::Name(name))) => insert(names, Some(name)),
+        (Some(Kind::Symbol("[")), _) => match name_at(tokens, at + 2) {
+            Some(name) => insert(names, Some(name)),
+            None => {
+                templates.insert(template(tokens, at + 2).unwrap_or_else(|| "*".to_owned()));
+            }
+        },
+        _ => {}
+    }
+}
+
+/// The identifier a string literal at `at` holds, unless the literal is part of a
+/// concatenation.
 fn name_at<'a>(tokens: &[Token<'a>], at: usize) -> Option<&'a str> {
     let Kind::Str(text) = kind(tokens, at)? else {
         return None;
     };
-    let whole = matches!(
-        kind(tokens, at + 1)?,
-        Kind::Symbol("," | ";" | ")" | "}" | "]")
-    );
-    literal(text).filter(|name| whole && is_identifier(name))
+    let concatenated = is(tokens, at.wrapping_sub(1), Kind::Symbol(".."))
+        || is(tokens, at + 1, Kind::Symbol(".."));
+    literal(text).filter(|name| !concatenated && is_identifier(name))
+}
+
+/// The template of the concatenation that starts at `at`: the text of each string operand, and
+/// `*` for any other operand. `None` unless a concatenation starts there and every string
+/// operand is identifier text.
+fn template(tokens: &[Token<'_>], at: usize) -> Option<String> {
+    let mut text = String::new();
+    let mut next = at;
+    let mut operands = 0_usize;
+    loop {
+        if let Some(Kind::Str(operand)) = kind(tokens, next) {
+            text.push_str(literal(operand)?);
+            next += 1;
+        } else {
+            if !text.ends_with('*') {
+                text.push('*');
+            }
+            next = operand_end(tokens, next)?;
+        }
+        operands += 1;
+        if !is(tokens, next, Kind::Symbol("..")) {
+            break;
+        }
+        next += 1;
+    }
+    let valid = text
+        .bytes()
+        .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'*' | b':'));
+    (operands > 1 && valid).then_some(text)
+}
+
+/// The index after the operand starting at `at`: a name, number, string or parenthesised
+/// expression, with any field, index, method and call suffixes.
+fn operand_end(tokens: &[Token<'_>], at: usize) -> Option<usize> {
+    let mut next = match kind(tokens, at)? {
+        Kind::Name(_) | Kind::Number | Kind::Str(_) => at + 1,
+        Kind::Symbol("(") => closing(tokens, at)? + 1,
+        _ => return None,
+    };
+    loop {
+        match (kind(tokens, next), kind(tokens, next + 1)) {
+            (Some(Kind::Symbol("." | ":")), Some(Kind::Name(_))) => next += 2,
+            (Some(Kind::Symbol("(" | "[")), _) => next = closing(tokens, next)? + 1,
+            _ => return Some(next),
+        }
+    }
+}
+
+/// The index of the bracket closing the one at `open`.
+fn closing(tokens: &[Token<'_>], open: usize) -> Option<usize> {
+    let mut depth = 0_usize;
+    for (at, token) in tokens.iter().enumerate().skip(open) {
+        match token.kind {
+            Kind::Symbol("(" | "[" | "{") => depth += 1,
+            Kind::Symbol(")" | "]" | "}") => {
+                depth = depth.checked_sub(1)?;
+                if depth == 0 {
+                    return Some(at);
+                }
+            }
+            _ => {}
+        }
+    }
+    None
 }
 
 fn is_identifier(name: &str) -> bool {
@@ -411,9 +533,36 @@ mod tests {
         let manifest = scan(
             "if modDB:Flag(nil, \"Onslaught\") or skillModList:Flag(cfg, \"A\", \"B\") then end\n\
              local x = Flag(nil, \"NotAMethod\")\n\
-             local y = modDB:Flag(nil, \"Dyn\"..name)",
+             local y = modDB:Flag(nil, \"Dyn\"..name)\n\
+             return not m:Flag(cfg, \"Ignore\"..t..\"Resistance\", e[t] and \"IgnoreAll\" or nil)\n\
+             m:Flag(cfg, \"No\" .. r:gsub(\" \", \"\") .. \"Leech\" .. (a or b))\n\
+             m:Flag(cfg, \"Bad Space\"..x)",
         );
-        assert_eq!(names(&manifest.flag), ["A", "B", "Onslaught"]);
+        assert_eq!(names(&manifest.flag), ["A", "B", "IgnoreAll", "Onslaught"]);
+        assert_eq!(
+            names(&manifest.dynamic_flag),
+            ["Dyn*", "Ignore*Resistance", "No*Leech*"]
+        );
+    }
+
+    #[test]
+    fn scan_calc_records_prefixed_concatenations_and_get_condition_by_template() {
+        let manifest = scan(
+            "m:Flag(cfg, \"Condition:No\" .. resource .. \"Leech\")\n\
+             m:Sum(\"BASE\", nil, \"Multiplier:\"..name)\n\
+             local s = x .. \"Condition:Tail\"\n\
+             if m:GetCondition(\"CanBreak\", cfg, nil) or m:GetCondition(\"Has\"..k) then end\n\
+             modDB.conditions[flaskCond] = true\n\
+             { type = \"Condition\", var = \"Using\"..name }",
+        );
+        assert_eq!(names(&manifest.condition), ["CanBreak"]);
+        assert_eq!(
+            names(&manifest.dynamic_condition),
+            ["*", "Has*", "No*Leech", "Using*"]
+        );
+        assert_eq!(names(&manifest.dynamic_multiplier), ["*"]);
+        assert_eq!(names(&manifest.dynamic_flag), ["Condition:No*Leech"]);
+        assert!(manifest.flag.is_empty() && manifest.multiplier.is_empty());
     }
 
     #[test]
@@ -427,6 +576,7 @@ mod tests {
              modDB.conditions.Moving = true\n\
              if env.modDB.conditions[\"Stationary\"] then end\n\
              modDB.conditions[\"AffectedBy\"..name] = true\n\
+             local c = \"Condition:No\" .. resource .. \"Regen\"\n\
              modDB.multipliers[\"BuffOnSelf\"] = 2\n\
              modDB:Sum(\"BASE\", nil, \"Multiplier:Rage\")\n\
              local s = \"Condition:Has Space\"\n\
@@ -452,6 +602,10 @@ mod tests {
         assert_eq!(
             names(&manifest.multiplier),
             ["BuffOnSelf", "Rage", "Stacks"]
+        );
+        assert_eq!(
+            names(&manifest.dynamic_condition),
+            ["AffectedBy*", "No*Regen"]
         );
         assert!(manifest.flag.is_empty());
     }
