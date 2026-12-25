@@ -156,6 +156,34 @@ fn assessment_allows_binaries_only_for_screenshots_and_data() {
 }
 
 #[test]
+fn assessment_allows_only_fixture_xml_under_l5() {
+    let builds = [
+        "tests/crosscheck/fixtures/L5/warrior-l90.xml",
+        "tests/crosscheck/fixtures/L5/0.a_b-c.xml",
+        "tests/crosscheck/fixtures/L4/consent.toml",
+        "tests/crosscheck/fixtures/L5.xml",
+    ];
+    let others = [
+        "tests/crosscheck/fixtures/L5/consent.toml",
+        "tests/crosscheck/fixtures/L5/warrior-l90.xml.raw",
+        "tests/crosscheck/fixtures/L5/raw/warrior-l90.xml",
+        "tests/crosscheck/fixtures/L5/Warrior.xml",
+        "tests/crosscheck/fixtures/L5/.xml",
+        "tests/crosscheck/fixtures/L5/-a.xml",
+    ];
+    let changes: Vec<Change> = builds.iter().chain(&others).map(|p| change(p, 1)).collect();
+    let assessment = Assessment::of(&changes);
+    assert_eq!(assessment.not_l5_builds, others);
+    let errors = assessment.findings(true);
+    assert_eq!(errors.len(), others.len());
+    assert!(
+        errors
+            .iter()
+            .all(|(severity, _)| *severity == Severity::Error)
+    );
+}
+
+#[test]
 fn findings_size_limits_warn_above_600_and_fail_above_1000() {
     let at = |lines| Assessment {
         lines,

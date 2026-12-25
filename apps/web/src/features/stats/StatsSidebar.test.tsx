@@ -31,10 +31,10 @@ const BASE: Output = {
   MissingChaosResist: 75,
 };
 
-function renderSidebar(output: Partial<Output> = {}) {
+function renderSidebar(output: Partial<Output> = {}, diagnostics: CalcResult["diagnostics"] = []) {
   const result: CalcResult = {
     output: { ...BASE, ...output },
-    diagnostics: [],
+    diagnostics,
     timings: { totalMs: 4 },
   };
   render(<StatsSidebar result={result} history={{}} />);
@@ -97,6 +97,30 @@ describe("StatsSidebar", () => {
     expect(rowValue(sidebar, "Strength Required")).toBe(
       "40, You do not meet the Strength requirement.",
     );
+  });
+
+  it("shows a stat row's over-cap figure after its value", () => {
+    const sidebar = renderSidebar({ EffectiveBlockChance: 75, BlockChanceOverCap: 12 });
+
+    expect(rowValue(sidebar, "Block Chance")).toBe("75.000% (+12%)");
+  });
+
+  it("says in the footer that some stats aren't calculated when a mechanic is unsupported", () => {
+    const sidebar = renderSidebar({}, [
+      { code: "unsupported-mechanic", severity: "warning", message: "Keystones" },
+    ]);
+
+    expect(sidebar.querySelector("footer")).toHaveTextContent(
+      /^Calculated in 4 ms · Some stats aren't calculated yet$/,
+    );
+  });
+
+  it("keeps the footer to the timing when every mechanic is supported", () => {
+    const sidebar = renderSidebar({}, [
+      { code: "unparsed-mod", severity: "warning", message: "1 modifier isn't understood" },
+    ]);
+
+    expect(sidebar.querySelector("footer")).toHaveTextContent(/^Calculated in 4 ms$/);
   });
 
   it("shows chaos resistance as immune under Chaos Inoculation", () => {
