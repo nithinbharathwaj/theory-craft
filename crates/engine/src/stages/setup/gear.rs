@@ -375,6 +375,7 @@ fn loadout(equipped: &[Equipped<'_>]) -> Loadout {
         slot: equipped.slot.base_name,
         kind: equipped.base.kind.clone(),
         weapon: equipped.base.weapon.is_some(),
+        accuracy: (equipped.item.weapon.as_ref()).and_then(|weapon| weapon.base_accuracy),
     });
     Loadout::new(items.collect())
 }

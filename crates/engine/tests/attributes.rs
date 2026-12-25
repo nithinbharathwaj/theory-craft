@@ -11,6 +11,7 @@ use std::num::NonZeroU32;
 
 use tc_core::RequestBudget;
 use tc_core::budget::{BudgetLimits, Counter};
+use tc_core::calc::damage::DamageType;
 use tc_core::canon::{self, CanonKey, CanonValue};
 use tc_core::model::{ModValue, Modifier, VarId};
 use tc_engine::perform::Attributes;
@@ -1042,24 +1043,44 @@ type Weapon = (&'static str, bool);
 /// Runs the stage for the player with the equipped `items` and the weapons `held` in the main
 /// and off hands.
 fn run_loadout(items: &[(&'static str, &str, bool)], held: [Option<Weapon>; 2]) -> State {
+    let items: Vec<_> = (items.iter())
+        .map(|&(slot, kind, weapon)| (slot, kind, weapon, weapon.then_some(0.0)))
+        .collect();
+    let held = held.map(|held| {
+        held.map(|(kind, all_one_handed)| {
+            let mut weapon = WeaponSource::default();
+            weapon.weapon_type = Some(kind.into());
+            if all_one_handed {
+                weapon
+                    .extra
+                    .insert("countsAsAll1H".into(), ModValue::Bool(true));
+            }
+            weapon
+        })
+    });
+    run_weapons(&items, held, Vec::new())
+}
+
+/// Runs the stage for the player with the equipped `items`, the weapons `held` in the main and
+/// off hands, and `mods`.
+fn run_weapons(
+    items: &[(&'static str, &str, bool, Option<f64>)],
+    held: [Option<WeaponSource>; 2],
+    mods: Vec<Modifier>,
+) -> State {
     let mut state = new_state(&DATA, &mut RequestBudget::default()).unwrap();
     let stage = Attributes::new(&DATA);
     let invocation = invocation(&stage);
     let mut budget = RequestBudget::default();
     let mut ctx = StageCtx::new(&mut state, &mut budget, &stage, &invocation);
     set_loadout(&mut ctx, PLAYER, items).unwrap();
-    for (hand, held) in Hand::ALL.into_iter().zip(held) {
-        let Some((kind, all_one_handed)) = held else {
-            continue;
-        };
-        let mut weapon = WeaponSource::default();
-        weapon.weapon_type = Some(kind.into());
-        if all_one_handed {
-            weapon
-                .extra
-                .insert("countsAsAll1H".into(), ModValue::Bool(true));
+    for (hand, weapon) in Hand::ALL.into_iter().zip(held) {
+        if let Some(weapon) = weapon {
+            ctx.set_weapon(PLAYER, hand, weapon).unwrap();
         }
-        ctx.set_weapon(PLAYER, hand, weapon).unwrap();
+    }
+    for modifier in mods {
+        ctx.add_mod(PLAYER, modifier).unwrap();
     }
     stage.run(&mut ctx, &invocation).unwrap();
     state
@@ -1168,4 +1189,41 @@ fn enemy_modifiers_whose_tags_hold_by_do_actor_misc_are_added_by_its_pass_and_on
     });
     assert_eq!(count(&unmodelled, "Evasion"), 0);
     assert_eq!(reported(&unmodelled), 1);
+}
+
+#[test]
+fn weapon_base_stats_give_each_weapon_items_damage_and_accuracy_to_stat_tags() {
+    let percent_of = |attribute: &str, stat: &str| {
+        let tag = format!(r##""#1":{{"type":"PercentStat","stat":"{stat}","percent":100}},"##);
+        modifier(attribute, "BASE", "1", &tag)
+    };
+    let mods = || {
+        vec![
+            percent_of("Str", "AccuracyOnWeapon 1"),
+            percent_of("Dex", "PhysicalMaxOnWeapon 2"),
+            percent_of("Int", "FireMinOnWeapon 1"),
+        ]
+    };
+    let mace = || {
+        let mut weapon = WeaponSource::default();
+        weapon.weapon_type = Some("One Hand Mace".into());
+        weapon.damage[DamageType::Physical].max = Some(30.0);
+        weapon
+    };
+    let attributes = |state: &State| {
+        [OutStat::Str, OutStat::Dex, OutStat::Int].map(|attribute| stat(state, attribute))
+    };
+    let both = [
+        ("Weapon 1", "One Hand Mace", true, Some(40.0)),
+        ("Weapon 2", "One Hand Mace", true, Some(0.0)),
+    ];
+    let armed = run_weapons(&both, [Some(mace()), Some(mace())], mods());
+    assert_eq!(attributes(&armed), [Some(40.0), Some(30.0), Some(0.0)]);
+    assert_eq!(unsupported(&armed), Vec::<&str>::new());
+    let unarmed = run_weapons(&[], [None, None], mods());
+    assert_eq!(attributes(&unarmed), [Some(0.0); 3]);
+    let tagged = [("Weapon 1", "One Hand Mace", true, None)];
+    let unknown = run_weapons(&tagged, [Some(mace()), None], mods());
+    assert_eq!(attributes(&unknown), [Some(0.0); 3]);
+    assert_eq!(unsupported(&unknown), vec!["items.weapon_accuracy"]);
 }

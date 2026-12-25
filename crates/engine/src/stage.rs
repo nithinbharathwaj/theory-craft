@@ -5,7 +5,7 @@ mod skill;
 pub use skill::OffenceAt;
 
 use tc_core::budget::{BudgetLimits, Counter, RequestBudget};
-use tc_core::model::{Modifier, VarId};
+use tc_core::model::{Modifier, OutputName, VarId};
 use tc_core::{ModSource, ParseResult};
 use tc_data::AltQuality;
 use tc_moddb::{Rounding, World};
@@ -375,6 +375,20 @@ impl<'a> StageCtx<'a> {
     ) -> Result<(), CalcError> {
         self.state
             .set_applied_enemy_modifiers(actor, applied, self.budget)
+    }
+
+    pub(crate) fn set_output(
+        &mut self,
+        actor: ActorRef,
+        name: OutputName,
+        value: f64,
+    ) -> Result<(), CalcError> {
+        let id = self.state.actor_id(actor)?;
+        let set = self
+            .state
+            .world_mut()
+            .set_stat(id, name, value, self.budget);
+        self.in_stage(set)
     }
 
     pub(crate) fn set_main_skill(

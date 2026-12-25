@@ -1,12 +1,14 @@
 //! The conditions `doActorAttribsConditions` sets from the actor's equipped items and weapons.
 
-// Behaviour reference: CalcPerform.lua doActorAttribsConditions (lines 473-570) @ 868135ae.
+// Behaviour reference: CalcPerform.lua doActorAttribsConditions (lines 473-570),
+// addWeaponBaseStats (lines 361-380) @ 868135ae.
 // The `AddedUsing<type>` keys PoB writes into a `countsAsAll1H` weapon are not modelled.
 
-use tc_core::model::{ModValue, VarId};
+use tc_core::calc::damage::DamageType;
+use tc_core::model::{ModValue, OutputName, VarId};
 use tc_data::{GameData, WeaponType};
 
-use crate::{ActorRef, CalcError, Hand, StageCtx};
+use crate::{ActorRef, CalcError, DiagnosticKind, Hand, StageCtx};
 
 /// The weapon types a weapon that counts as every one-handed weapon makes the actor use.
 const ALL_ONE_HANDED: [&str; 6] = [
@@ -17,6 +19,8 @@ const ALL_ONE_HANDED: [&str; 6] = [
     "UsingClaw",
     "UsingSpear",
 ];
+
+const WEAPON_SLOTS: [(&str, Hand); 2] = [("Weapon 1", Hand::MainHand), ("Weapon 2", Hand::OffHand)];
 
 const ARMOUR_SLOTS: [&str; 4] = ["Helmet", "Body Armour", "Gloves", "Boots"];
 
@@ -75,6 +79,11 @@ pub(super) fn set(
     let martial = ["Weapon 1", "Weapon 2"]
         .iter()
         .any(|slot| loadout.item(slot).is_some_and(|item| item.weapon));
+    let weapon_items = WEAPON_SLOTS.map(|(slot, _)| {
+        (loadout.item(slot))
+            .filter(|item| item.weapon)
+            .map(|item| item.accuracy)
+    });
     let gloves = loadout.item("Gloves").is_some();
     let armour = ARMOUR_SLOTS.map(|slot| loadout.item(slot).is_some());
     let main = Held::of(ctx, actor, Hand::MainHand, data)?;
@@ -96,6 +105,7 @@ pub(super) fn set(
         if martial {
             set.push("UsingMartialWeapon".into());
         }
+        add_weapon_base_stats(ctx, actor, weapon_items)?;
     }
     for (slot, equipped) in ARMOUR_SLOTS.into_iter().zip(armour) {
         if equipped {
@@ -111,6 +121,38 @@ pub(super) fn set(
     ctx.charge_iter(set.len())?;
     for var in set {
         ctx.set_condition(actor, VarId::from_pob(&var), true)?;
+    }
+    Ok(())
+}
+
+fn add_weapon_base_stats(
+    ctx: &mut StageCtx<'_>,
+    actor: ActorRef,
+    weapon_items: [Option<Option<f64>>; 2],
+) -> Result<(), CalcError> {
+    for (number, ((_, hand), accuracy)) in (1..).zip(WEAPON_SLOTS.into_iter().zip(weapon_items)) {
+        let Some(accuracy) = accuracy else {
+            continue;
+        };
+        let damage = ctx.state().weapon(actor, hand)?.map(|weapon| weapon.damage);
+        for kind in DamageType::ALL {
+            let range = damage.map(|damage| damage[kind]).unwrap_or_default();
+            for (bound, value) in [("Min", range.min), ("Max", range.max)] {
+                if let Some(value) = value {
+                    let name = format!("{}{bound}OnWeapon {number}", kind.name());
+                    ctx.set_output(actor, OutputName::from_pob(&name), value)?;
+                }
+            }
+        }
+        match accuracy {
+            Some(accuracy) => {
+                let name = OutputName::from_pob(&format!("AccuracyOnWeapon {number}"));
+                ctx.set_output(actor, name, accuracy)?;
+            }
+            None => ctx.diagnose(DiagnosticKind::Unsupported {
+                mechanic: "items.weapon_accuracy",
+            })?,
+        }
     }
     Ok(())
 }

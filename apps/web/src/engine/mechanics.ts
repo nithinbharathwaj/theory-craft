@@ -27,6 +27,7 @@ export const MECHANIC_MESSAGES: ReadonlyMap<string, string> = new Map(
       "Some item modifiers match more than one game modifier, so item stats may differ.",
     "items.tree_effects":
       "Passives that change which items you can equip or how they apply aren't calculated yet.",
+    "items.weapon_accuracy": "Conditional accuracy on weapons isn't calculated yet.",
     "offence.ancestral_boost":
       "Fist of War, Ancestral Call and other Ancestral Boost effects aren't calculated yet.",
     "offence.armour_break_below_zero":

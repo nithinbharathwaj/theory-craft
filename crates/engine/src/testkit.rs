@@ -304,7 +304,8 @@ pub struct Injected {
 }
 
 /// Gives `actor` the equipped items `items`, each its slot's base name (such as `Weapon 2`),
-/// its base's type and whether its base is a weapon, as gear setup does.
+/// its base's type, whether its base is a weapon and a weapon's base mods' accuracy, as gear
+/// setup does.
 ///
 /// # Errors
 ///
@@ -312,13 +313,16 @@ pub struct Injected {
 pub fn set_loadout(
     ctx: &mut StageCtx<'_>,
     actor: ActorRef,
-    items: &[(&'static str, &str, bool)],
+    items: &[(&'static str, &str, bool, Option<f64>)],
 ) -> Result<(), CalcError> {
-    let items = items.iter().map(|&(slot, kind, weapon)| LoadoutItem {
-        slot,
-        kind: kind.into(),
-        weapon,
-    });
+    let items = items
+        .iter()
+        .map(|&(slot, kind, weapon, accuracy)| LoadoutItem {
+            slot,
+            kind: kind.into(),
+            weapon,
+            accuracy,
+        });
     ctx.set_loadout(actor, Loadout::new(items.collect()))
 }
 

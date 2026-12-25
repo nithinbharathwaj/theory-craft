@@ -2,15 +2,16 @@
 
 /// An equipped item: the base name of its slot, such as `Weapon 2`, its base's type, such as
 /// `Shield`, and whether its base is a weapon.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub(crate) struct LoadoutItem {
     pub(crate) slot: &'static str,
     pub(crate) kind: Box<str>,
     pub(crate) weapon: bool,
+    pub(crate) accuracy: Option<f64>,
 }
 
 /// An actor's equipped items in the active weapon set, empty until setup equips any.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub(crate) struct Loadout {
     items: Vec<LoadoutItem>,
 }
