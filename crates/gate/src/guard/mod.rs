@@ -5,8 +5,9 @@
 //!   approval bound to the exact head SHA.
 //! - No symlink or submodule may be added or changed anywhere: either could later reach protected
 //!   content through a path that matches no rule.
-//! - Binary changes are allowed only for screenshots (images under `__screenshots__/`) and the
-//!   root `data/`, since git counts no lines for them.
+//! - Binary changes are allowed only for screenshots (images under `__screenshots__/`), the
+//!   self-hosted web fonts (`.woff2` and `.ttf` files under `apps/web/public/fonts/`, committed so
+//!   the web build fetches nothing) and the root `data/`, since git counts no lines for them.
 //! - The PR may change at most 1,000 lines outside generated paths, and gets a warning above 600.
 //! - A pin bump (a change to `harness/pob.lock.toml`) is scoped to the pin, `data/` and
 //!   `tests/crosscheck/`. Each path it changes outside that scope is an error unless the head
@@ -113,6 +114,12 @@ const PIN_BUMP_SCOPE: &[Pattern] = &[
 /// Extensions of the images a binary change may have.
 const IMAGE_EXTENSIONS: &[&str] = &["png", "jpg", "jpeg", "gif", "webp", "avif", "ico"];
 
+/// Where the self-hosted web fonts live.
+const FONTS: &str = "apps/web/public/fonts/";
+
+/// Extensions of the fonts a binary change under [`FONTS`] may have.
+const FONT_EXTENSIONS: &[&str] = &["woff2", "ttf"];
+
 /// The guard's findings for one PR.
 #[derive(Debug, Default, PartialEq, Eq)]
 pub struct Assessment {
@@ -185,7 +192,7 @@ impl Assessment {
         each(
             Severity::Error,
             &self.binaries,
-            "binary change outside screenshots and data/",
+            "binary change outside screenshots, web fonts and data/",
         );
         if inventory_approved {
             each(
@@ -238,11 +245,19 @@ fn file_name(path: &str) -> &str {
 /// Whether `path` is a screenshot: an image file under a `__screenshots__` directory. Anything
 /// else there is ordinary content.
 fn is_screenshot(path: &str) -> bool {
-    let extension = file_name(path)
+    path.split('/').any(|part| part == "__screenshots__") && has_extension(path, IMAGE_EXTENSIONS)
+}
+
+/// Whether `path` is a self-hosted web font: a font file under [`FONTS`].
+fn is_web_font(path: &str) -> bool {
+    path.starts_with(FONTS) && has_extension(path, FONT_EXTENSIONS)
+}
+
+/// Whether the file name of `path` ends in one of `extensions`, ignoring case.
+fn has_extension(path: &str, extensions: &[&str]) -> bool {
+    file_name(path)
         .rsplit_once('.')
-        .map(|(_, ext)| ext.to_ascii_lowercase());
-    path.split('/').any(|part| part == "__screenshots__")
-        && extension.is_some_and(|ext| IMAGE_EXTENSIONS.contains(&ext.as_str()))
+        .is_some_and(|(_, ext)| extensions.contains(&ext.to_ascii_lowercase().as_str()))
 }
 
 /// Whether `path` is generated and so excluded from the size count.
@@ -253,10 +268,10 @@ fn is_generated(path: &str) -> bool {
         || matches!(file_name(path), "Cargo.lock" | "pnpm-lock.yaml")
 }
 
-/// Whether a binary change at `path` is allowed: data under the root `data/`, or a screenshot.
-/// An image extension alone is not enough, since `include!` compiles any file.
+/// Whether a binary change at `path` is allowed: data under the root `data/`, a screenshot, or a
+/// web font. An image or font extension alone is not enough, since `include!` compiles any file.
 fn is_allowed_binary(path: &str) -> bool {
-    path.starts_with("data/") || is_screenshot(path)
+    path.starts_with("data/") || is_screenshot(path) || is_web_font(path)
 }
 
 /// `cargo xtask guard --base <sha> --head <sha> --repository <owner/name> --pr <n>`: diffs

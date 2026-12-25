@@ -99,7 +99,11 @@ tests/crosscheck/
 files. Changes need an **inventory approval** bound to the exact head SHA
 (§14.3), checked by the guard (`cargo xtask guard`) in the protected gate. The guard also treats
 an ancestor of a locked path (for example a file named `harness`) as locked, and rejects any
-added or changed symlink or submodule.
+added or changed symlink or submodule. Git counts no lines for a binary change, so the guard
+allows binaries only where they are expected: the root `data/`, images under `__screenshots__/`,
+and the self-hosted web fonts (`.woff2` and `.ttf` files under `apps/web/public/fonts/`). The
+fonts are committed, with their licences, so the web build downloads nothing. Any other binary
+change is an error.
 
 ## 2. Pin and container invocation
 
@@ -2456,7 +2460,7 @@ Jobs, in order:
    files together at most 256 MiB (`PROPOSED_CAP`). It reads the game data directory the pin
    names (`data/pob-<sha8>/`) in two steps, `manifest.json` alone first, then only the files the
    manifest lists. It validates schemas and size limits. Runs the guard (protected paths and
-   approvals §14.3, read only when a protected path changed; PR size, `pob-bump` scope). **Selects the items and modes** for both named runs
+   approvals §14.3, read only when a protected path changed; binary paths §1; PR size, `pob-bump` scope). **Selects the items and modes** for both named runs
    (§9.6), restricted to the protected inventory (§14.5). Stages their inputs and data directories: each
    run's fixtures at `inputs/<run>/l4/<id>/build.xml`, its game data at `inputs/<run>/data/`, and
    no golden. Each L4 request names its `build.xml` and its game data directory (the `data`

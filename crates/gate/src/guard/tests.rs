@@ -127,11 +127,14 @@ fn assessment_counts_lines_outside_generated_paths_only() {
 }
 
 #[test]
-fn assessment_allows_binaries_only_for_screenshots_and_data() {
+fn assessment_allows_binaries_only_for_screenshots_web_fonts_and_data() {
     let allowed = [
         binary("apps/web/__screenshots__/home.PNG"),
         binary("__screenshots__/a/b.webp"),
         binary("data/pob-1/tree.bin"),
+        binary("apps/web/public/fonts/cinzel/Cinzel-wght.ttf"),
+        binary("apps/web/public/fonts/source-sans-3/SourceSans3VF-Upright.ttf.woff2"),
+        binary("apps/web/public/fonts/a/B.WOFF2"),
     ];
     assert!(Assessment::of(&allowed).binaries.is_empty());
     let refused = [
@@ -142,6 +145,13 @@ fn assessment_allows_binaries_only_for_screenshots_and_data() {
         "apps/web/__screenshots__/home",
         "apps/web/__screenshots__/m.rs",
         "apps/web/__screenshots__.png/m.rs",
+        "apps/web/public/fonts/cinzel/logo.png",
+        "apps/web/public/fonts/cinzel/x.rs",
+        "apps/web/public/fonts/cinzel/woff2",
+        "apps/web/public/fonts.woff2/x.rs",
+        "apps/web/public/Cinzel-wght.ttf",
+        "crates/x/src/fonts/a.woff2",
+        "x/apps/web/public/fonts/a.woff2",
     ];
     let assessment = Assessment::of(&refused.map(binary));
     assert_eq!(assessment.binaries, refused);
@@ -150,7 +160,8 @@ fn assessment_allows_binaries_only_for_screenshots_and_data() {
         findings[0],
         (
             Severity::Error,
-            "binary change outside screenshots and data/: crates/core/src/lib.rs".to_owned()
+            "binary change outside screenshots, web fonts and data/: crates/core/src/lib.rs"
+                .to_owned()
         )
     );
 }
@@ -345,8 +356,12 @@ fn run_without_protected_changes_reads_no_approval() {
 #[test]
 fn run_passes_an_ordinary_pr_and_fails_on_protected_paths_links_and_binaries() {
     guard_after("guard-ok", |dir| fs_write(dir, "a.txt", b"b\n")).unwrap();
+    guard_after("guard-font", |dir| {
+        fs_write(dir, "apps/web/public/fonts/a/A.woff2", b"wOF2\0\n")
+    })
+    .unwrap();
     type Edit = fn(&Path);
-    let failing: [(&str, Edit); 7] = [
+    let failing: [(&str, Edit); 8] = [
         ("guard-locked", |dir| {
             fs_write(dir, "tests/crosscheck/tolerance.toml", b"x\n");
         }),
@@ -355,6 +370,9 @@ fn run_passes_an_ordinary_pr_and_fails_on_protected_paths_links_and_binaries() {
         }),
         ("guard-binary-image", |dir| {
             fs_write(dir, "crates/x/src/code.png", b"fn x() {}\0\n")
+        }),
+        ("guard-binary-fonts", |dir| {
+            fs_write(dir, "apps/web/public/fonts/a/code.rs", b"fn x() {}\0\n")
         }),
         ("guard-binary-screenshots", |dir| {
             fs_write(dir, "crates/x/src/__screenshots__/m.rs", b"fn x() {}\0\n")
