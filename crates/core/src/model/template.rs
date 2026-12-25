@@ -5,6 +5,7 @@
 
 use crate::Error;
 use crate::canon::{CanonKey, CanonValue};
+use crate::error::ModProblem;
 use crate::model::modifier::{FLAGS, Fields, KEYWORD_FLAGS, NAME, contiguous, missing};
 use crate::model::value::MOD_KEY;
 use crate::model::{
@@ -65,6 +66,9 @@ impl TryFrom<&CanonValue> for ModTemplate {
 impl ModTemplate {
     fn decode(value: &CanonValue) -> Result<Self, Fault> {
         let fields = Fields::read(value, TemplateValue::decode)?;
+        if fields.source_slot.name.is_some() || fields.source_slot.num.is_some() {
+            return Err(Fault::new(ModProblem::UnexpectedField));
+        }
         Ok(Self {
             name: fields.name.ok_or_else(|| missing(NAME))?,
             kind: fields.kind,

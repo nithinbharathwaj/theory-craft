@@ -1,0 +1,21 @@
+# Offence prelude (PLAN M3-09, design note 0010 §3): skill data, area, duration and cooldown,
+# from the offence entry to the costs point.
+# The minion's attack on the minion fixture: its main hand's keys and its skill-level keys.
+# The keys are explicit; xtask/tests/fixture_slices.rs checks them against each listed golden
+# and each exit capture.
+schema = "slice.v1"
+name = "M3-09-minion"
+mode = ["injected"]
+fixtures = ["pass-minion-enemy-witch-l50"]
+actors = ["minion"]
+keys = [
+  "/ActiveMineLimit", "/ActiveTrapLimit", "/ArmourBreakPerHit", "/DurationMod", "/Repeats",
+  "/StrikeTargets", "/SummonedMinionsPerCast", "/TotemDuration", "/TotemDurationMod",
+  "/WeaponRange", "/WeaponRangeMetre",
+]
+absent_keys = ["/Minion"]
+
+[injected]
+entry = "offence.entry"
+exit = ["offence.costs"]
+pass = "main"

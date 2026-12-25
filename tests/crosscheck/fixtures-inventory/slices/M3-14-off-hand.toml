@@ -1,0 +1,23 @@
+# Speed and hit chance (PLAN M3-14, design note 0010 §3): the pass list, loop A for every pass
+# and combine A, from the pass list point to the first pass's hand buffs.
+# The dual wields: the off hand's keys.
+# The keys are explicit; xtask/tests/fixture_slices.rs checks them against each listed golden
+# and each exit capture.
+schema = "slice.v1"
+name = "M3-14-off-hand"
+mode = ["injected"]
+fixtures = [
+  "pass-dual-wield-maces-warrior-l50", "port-attacks-dual-wield-alternating-warrior-l50",
+  "port-attacks-dual-wield-double-warrior-l50",
+]
+actors = ["player"]
+keys = [
+  "/OffHand/Accuracy", "/OffHand/AccuracyHitChance", "/OffHand/CastRate", "/OffHand/HitChance",
+  "/OffHand/Repeats", "/OffHand/Speed", "/OffHand/Time", "/OffHand/enemyBlockChance",
+]
+absent_keys = ["/Minion"]
+
+[injected]
+entry = "offence.pass_list"
+exit = ["offence.hand_buffs"]
+pass = "main"

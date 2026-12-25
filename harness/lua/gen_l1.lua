@@ -17,7 +17,9 @@
 --   - itemmod: every `tradeHashes` line of every mod of data.itemMods with its ranges at 0.5, as
 --     Main parses them to rebuild the ModCache;
 --   - gem: "Grants Skill: Level 20 <name>" for every gem, by the name the parser looks it up by;
---   - fixture: every non-blank custom-mod line of the active L4 fixtures (staged, one per line);
+--   - fixture: every non-blank custom-mod line of the active L4 fixtures (staged, one per line),
+--     and every line the Item class passes to modLib.parseMod while it builds each fixture item
+--     from the text a saved build holds;
 --   - forms: the hand-picked lines of lib/l1_forms.lua, each checked to reach its group's form or
 --     wrapper; the lines of its `raises` group are checked to raise and left out;
 --   - bindings: the lines of lib/l1_bindings.lua, each checked to call its group's function (a
@@ -156,6 +158,17 @@ for text in staged:lines() do
 		local stripped = StripEscapes(line):match("^%s*(.-)%s*$")
 		if stripped ~= "" then
 			add(stripped, "fixture")
+		end
+	end
+	-- Behaviour reference: Classes/ItemsTab.lua ItemsTabClass:Save, Load; Classes/Item.lua
+	-- ItemClass:BuildAndParseRaw, BuildModList @ 868135ae
+	for _, item in ipairs(fixture.items or {}) do
+		local built = new("Item"):Item(item.raw)
+		if built.base then
+			built:BuildAndParseRaw()
+			collect("fixture", function()
+				new("Item"):Item(built.raw):BuildModList()
+			end)
 		end
 	end
 end

@@ -369,7 +369,8 @@ local function offence_fake(labels)
 			output.MainHand, output.OffHand = {}, {}
 			local passList = {}
 			for _, label in ipairs(labels) do
-				passList[#passList + 1] = { label = label, output = label == "Off Hand" and output.OffHand or output.MainHand }
+				passList[#passList + 1] = { label = label, output = label == "Off Hand" and output.OffHand or output.MainHand,
+					breakdown = { format = print } }
 			end
 			for _, pass in ipairs(passList) do
 				pass.output.Hit = 1
@@ -884,6 +885,75 @@ do
 	check("a mod keeps its gapped tags in place", gapped and gapped["#1"] == nil and gapped["#2"].var == "Gapped",
 		pool and pool:encode())
 
+	local function base_mod(name, value)
+		return { name = name, type = "BASE", value = value, flags = 0, keywordFlags = 0, source = "Tree" }
+	end
+	local function mod_list(mods)
+		local list = {}
+		for i, mod in ipairs(mods) do
+			list[i] = mod
+		end
+		return setmetatable(list, ModListClass)
+	end
+	local function mod_db(mods)
+		return setmetatable({ mods = mods, conditions = {}, multipliers = {}, parent = false }, ModDBClass)
+	end
+	local mod_kinds = { modDB = true }
+	local life, mana, armour = base_mod("Life", 5), base_mod("Mana", 2), base_mod("Armour", 1)
+	local sorted_names = {}
+	for i, mod in ipairs(canon.sort_mods({ life, mana, armour })) do
+		sorted_names[i] = mod.name
+	end
+	local captured = {}
+	for i, order in ipairs({ { life, mana, armour }, { armour, life, mana }, { mana, armour, life } }) do
+		local got_list, list_pool = members({ l = mod_list(order) }, mod_kinds)
+		captured[i] = { got_list, list_pool and list_pool:encode() }
+	end
+	local names = {}
+	local first_held = captured[1][2] and dkjson.decode(captured[1][2])
+	for _, held_object in pairs(first_held or {}) do
+		for i, mod in ipairs(held_object.data) do
+			names[i] = mod.name
+		end
+	end
+	check("permuted ModList mods pool as one object with identical bytes",
+		captured[1][1] ~= nil and captured[1][1] == captured[2][1] and captured[1][1] == captured[3][1]
+		and captured[1][2] == captured[2][2] and captured[1][2] == captured[3][2],
+		tostring(captured[1][2]) .. " / " .. tostring(captured[2][2]) .. " / " .. tostring(captured[3][2]))
+	check("ModList mods are written in canon.sort_mods order",
+		table.concat(names, ",") == table.concat(sorted_names, ","), table.concat(names, ","))
+
+	local db_a = members({ d = mod_db({ Life = { life, base_mod("Life", 9) }, Mana = { mana } }) }, mod_kinds)
+	local db_b = members({ d = mod_db({ Life = { base_mod("Life", 9), life }, Mana = { mana } }) }, mod_kinds)
+	local _, db_pool_a = members({ d = mod_db({ Life = { life, base_mod("Life", 9) } }) }, mod_kinds)
+	local _, db_pool_b = members({ d = mod_db({ Life = { base_mod("Life", 9), life } }) }, mod_kinds)
+	check("a ModDb name's permuted mods pool as one object with identical bytes",
+		db_a ~= nil and db_a == db_b and db_pool_a and db_pool_a:encode() == db_pool_b:encode(),
+		tostring(db_a) .. " / " .. tostring(db_b))
+
+	local gapped_mod = base_mod("Mana", 1)
+	gapped_mod[2] = { type = "Condition", var = "Gapped", owner = actor }
+	got, pool = members({ l = mod_list({ life, gapped_mod }) }, mod_kinds, named)
+	decoded = got and dkjson.decode(got)
+	held = pool and objects(pool)
+	local sorted_list = object(held, decoded and decoded.refs["/l"])
+	local moved = sorted_list and sorted_list.data[1]
+	check("a gapped mod keeps its #k slots and its references follow its sorted index",
+		moved and moved.name == "Mana" and moved["#1"] == nil and moved["#2"].var == "Gapped"
+		and sorted_list.refs["/#1/#2/owner"] == "actor:player" and sorted_list.data[2].name == "Life",
+		pool and pool:encode())
+
+	local function refused_mods(root, rule)
+		local _, err = members(root, mod_kinds)
+		check("state refuses " .. rule, err and tostring(err):find(rule, 1, true), err)
+	end
+	local bad = base_mod("Life", 1)
+	bad.value = { print }
+	refused_mods({ l = mod_list({ life, bad }) }, "a mod canon cannot encode")
+	refused_mods({ l = mod_list({ life, bad }) }, "at /l/#2")
+	refused_mods({ d = mod_db({ Life = { bad } }) }, "at /d/mods/Life/#1")
+	refused_mods({ d = mod_db({ Life = { [1] = life, [3] = life } }) }, "a mod list that is not an array at /d/mods/Life")
+
 	local shared = state.pool()
 	local opts = { kinds = { modDB = true, conditions = true, multipliers = true }, name = named }
 	state.capture(shared, { a = db }, opts)
@@ -930,13 +1000,19 @@ do
 		skill.activeEffect.statSet = { skillFlags = { attack = true } }
 		skill.weapon1Cfg = { skillCond = setmetatable({}, { __index = skill.skillCfg.skillCond }) }
 		env.player.weaponData1 = { type = "One Handed Mace", PhysicalMin = 2 }
+		env.player.weaponData2 = { type = "Wand" }
+		env.player.weaponRange1 = 16
+		env.configInput = { repeatMode = "AVERAGE", unread = true }
+		env.enemyLevel, env.keystonesAdded = 70, { ["Precise Technique"] = true }
+		skill.activeEffect.level = 7
+		skill.supportList = { { grantedEffect = { id = "S" }, gemData = { id = "G" }, level = 3, quality = 20, isSupporting = { [skill] = true } } }
 		env.player.mainSkill = skill
 		perform(env)
 	end
 	local all = { "output", "modDB", "conditions", "multipliers", "stats", "skill" }
 	local entry = { id = "offence.inject", kind = "call", fn = "calcs.offence", when = "entry", state = all }
 	local points = { entry }
-	points[#points + 1] = line_point({ state = { "output", "skill" } })
+	points[#points + 1] = line_point({ state = { "output", "skill" }, locals = { "pass", "passList" } })
 	local session, err = run_lines(fake, points)
 	check("an injection run traces completely", session, err)
 	if session then
@@ -955,10 +1031,23 @@ do
 			and at_entry.data.skill.data.attackTime == 500 and at_entry.data.skill.flags.attack == true
 			and at_entry.data.skill.weapons.MainHand.data.PhysicalMin == 2 and at_entry.stats.enemy ~= nil
 			and at_entry.stats.player == nil, got)
+		check("an injection point captures the weapon data of a hand without a cfg",
+			at_entry.data.skill.weapons.OffHand.data.type == "Wand" and at_entry.data.skill.weapons.OffHand.cfg == nil
+			and at_entry.refs["/skill/weapons/OffHand/cfg/skillCond"] == nil
+			and at_entry.data.skill.level == 7 and at_entry.data.skill.supports[1].level == 3
+			and at_entry.data.skill.supports[1].quality == 20 and at_entry.data.skill.supports[1].isSupporting == nil and at_entry.data.skill.weapons.MainHand.range == 16 and at_entry.data.skill.weapons.OffHand.range == nil, got)
 		local at_line = by_point["offence.hit"].state
 		check("an injection line point captures its locals, with outputs by name",
 			at_line.refs["/locals/pass/output"] == "output:player/MainHand" and at_line.data.locals.pass.label
-			== "Main Hand" and at_line.data.layers == nil and at_line.stats == nil, got)
+			== "Main Hand" and at_line.data.locals.pass.breakdown == nil and at_line.data.layers == nil
+			and at_line.stats == nil, got)
+		check("an injection line point captures a list of passes without their breakdowns",
+			at_line.data.locals.passList[1].label == "Main Hand" and at_line.data.locals.passList[1].breakdown == nil
+			and at_line.refs["/locals/passList/#1/output"] == "output:player/MainHand", got)
+		local inputs = at_entry.data.env
+		check("an injection point captures the env inputs offence reads",
+			inputs.configInput.repeatMode == "AVERAGE" and inputs.configInput.unread == nil and inputs.enemyLevel == 70
+			and inputs.mode == "MAIN" and inputs.keystonesAdded["Precise Technique"] == true, got)
 		check("a point with output only has no state", by_point["perform.exit"].state == nil, got)
 	end
 end

@@ -238,6 +238,7 @@ impl tc_core::ModSource for DoubledPhysical {
             source: None,
             tags: Box::default(),
             hidden_tags: Default::default(),
+            source_slot: None,
         });
         Ok(Some(tc_core::ParseResult {
             mods: Some(doubled.into_iter().collect()),
