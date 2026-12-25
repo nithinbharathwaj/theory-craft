@@ -406,7 +406,6 @@ impl State {
     }
 
     /// The world's handle of `actor`.
-    #[cfg(feature = "testkit")]
     pub(crate) fn actor_id(&self, actor: ActorRef) -> Result<ActorId, CalcError> {
         Ok(self.entry(actor)?.id)
     }
