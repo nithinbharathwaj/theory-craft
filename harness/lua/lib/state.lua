@@ -120,6 +120,7 @@ local function inherited(mt)
 	end
 end
 
+-- `mods` in canon.sort_mods order, or an error at `keys`, the path to the list.
 local function canonical(mods, keys)
 	local ok, sorted = pcall(canon.sort_mods, mods)
 	if ok then
@@ -135,6 +136,7 @@ local function canonical(mods, keys)
 	fail("a mod list that is not an array", keys)
 end
 
+-- A shallow copy of the layer `t` with its mods in canonical order; `keys` is the path to `t`.
 local function canonical_layer(t, class, keys)
 	local view, mods = {}, {}
 	for k, v in next, t do

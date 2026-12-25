@@ -243,6 +243,8 @@ fn check_trace(
 
 // Spec: crosscheck.md §7.6. A state capture writes each ModList layer's mods and each ModDb
 // name's mods in ascending canon byte order.
+/// Fails unless every pooled ModList array part and ModDB `mods/<name>` list of the trace `doc`
+/// is in canonical order.
 fn check_mod_order(doc: &Value) -> Result<()> {
     let objects = doc["objects"].as_object().into_iter().flatten();
     for (id, object) in objects {
@@ -273,6 +275,7 @@ fn check_mod_order(doc: &Value) -> Result<()> {
     Ok(())
 }
 
+/// The integer-keyed items of `table` with their indices, in index order.
 fn array_part(table: &CanonValue) -> Vec<(i64, &CanonValue)> {
     match table {
         CanonValue::Array(items) => (1..).zip(items).collect(),
@@ -287,6 +290,7 @@ fn array_part(table: &CanonValue) -> Vec<(i64, &CanonValue)> {
     }
 }
 
+/// Fails at the first mod of `mods` whose canon bytes sort before the previous mod's.
 fn non_decreasing(mods: &[(i64, &CanonValue)]) -> Result<()> {
     let encoded: Vec<(i64, String)> = mods
         .iter()
@@ -884,6 +888,21 @@ mod tests {
         let err = install_from_cache(dir.path()).unwrap_err();
         assert!(format!("{err:#}").contains("differs"), "{err:#}");
         assert!(!dir.path().join(GOLDEN_DIR).exists());
+    }
+
+    #[test]
+    fn committed_golden_traces_keep_their_mods_in_canonical_order() {
+        let golden = root().join(GOLDEN_DIR).join("L4");
+        let mut v2 = 0;
+        for entry in fs::read_dir(&golden).unwrap() {
+            let path = entry.unwrap().path().join("trace.json");
+            let doc: Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+            if doc["schema"] == "trace.v2" {
+                v2 += 1;
+            }
+            check_mod_order(&doc).unwrap_or_else(|err| panic!("{}: {err:#}", path.display()));
+        }
+        assert!(v2 > 0, "no trace.v2 golden under {}", golden.display());
     }
 
     #[test]

@@ -347,6 +347,7 @@ impl Layer {
     }
 }
 
+/// The canon encoding of `modifier`, whose bytes order the mods of a canonical layer.
 fn canon_bytes(modifier: &Modifier) -> String {
     canon::encode(&CanonValue::from(modifier))
 }
