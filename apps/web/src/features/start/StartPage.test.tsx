@@ -4,9 +4,14 @@ import type { StoreApi } from "zustand";
 import { describe, expect, it } from "vitest";
 
 import type { ClassInfo } from "../../engine/contract.ts";
-import { type BuildLibrary, createMemoryLibrary } from "../../lib/library/savedBuild.ts";
+import {
+  type BuildLibrary,
+  type SavedBuild,
+  createMemoryLibrary,
+} from "../../lib/library/savedBuild.ts";
 import { BuildStoreProvider, createBuildStore } from "../../stores/build.tsx";
 import { LibraryStoreProvider, createLibraryStore } from "../../stores/library.tsx";
+import { toastStore } from "../../ui/toast/toastStore.ts";
 import { ART_MANIFEST, artFiles, loadedArtStore } from "../../test/classArt.ts";
 import { WITCH, fakeEngine } from "../../test/fakeEngine.ts";
 import { type ArtState, ArtStoreProvider } from "../../ui/art/artStore.tsx";
@@ -44,12 +49,13 @@ function renderStart({
         <Route path="/" element={<StartPage loadSamples={samples} />} />
         <Route path="/import" element={<ImportPage />} />
         <Route path="/new/class" element={<p>Class step</p>} />
+        <Route path="/b/:buildId" element={<p>Opened build</p>} />
       </Routes>
     </MemoryRouter>
   );
   render(
     <BuildStoreProvider store={store}>
-      <LibraryStoreProvider store={createLibraryStore({ library })}>
+      <LibraryStoreProvider store={createLibraryStore({ library, newId: () => "copy1" })}>
         {art === undefined ? routes : <ArtStoreProvider store={art}>{routes}</ArtStoreProvider>}
       </LibraryStoreProvider>
     </BuildStoreProvider>,
@@ -170,7 +176,164 @@ describe("StartPage", () => {
   });
 });
 
-describe("StartPage library banner", () => {
+describe("StartPage recent builds", () => {
+  const SAVED: SavedBuild = {
+    id: "n1",
+    origin: "new",
+    name: "Fire witch",
+    character: { className: "Witch", ascendancyName: "Infernalist", level: 92 },
+    input: { format: "code", text: CODE },
+    createdAt: Date.now() - 3 * 3_600_000,
+    updatedAt: Date.now() - 2 * 3_600_000,
+  };
+  const IMPORTED: SavedBuild = {
+    id: "i1",
+    origin: "import",
+    input: { format: "code", text: CODE },
+    createdAt: Date.now() - 86_400_000,
+    updatedAt: Date.now() - 86_400_000,
+  };
+
+  async function libraryWith(...builds: SavedBuild[]): Promise<BuildLibrary> {
+    const library = persistentLibrary();
+    for (const build of builds) await library.put(build);
+    return library;
+  }
+
+  async function recent() {
+    return screen.findByRole("region", { name: "Recent builds" });
+  }
+
+  async function chooseAction(build: string, action: string) {
+    const card = within(await recent())
+      .getByRole("link", { name: build })
+      .closest("li");
+    if (card === null) throw new Error(`no card for ${build}`);
+    fireEvent.click(within(card).getByRole("button", { name: `Actions for ${build}` }));
+    fireEvent.click(within(card).getByRole("menuitem", { name: action }));
+  }
+
+  it("shows no Recent section and the full examples on a first visit", async () => {
+    renderStart();
+
+    expect(await screen.findByRole("button", { name: "Monk Level 50 · example" })).toBeVisible();
+    expect(screen.queryByRole("region", { name: "Recent builds" })).toBeNull();
+  });
+
+  it("shows three skeletons while the library loads", () => {
+    renderStart({
+      library: {
+        ...persistentLibrary(),
+        list: () => new Promise<readonly SavedBuild[]>(() => undefined),
+      },
+    });
+
+    const section = screen.getByRole("region", { name: "Recent builds" });
+    expect(section).toHaveAttribute("aria-busy", "true");
+    expect(within(section).getAllByRole("listitem")).toHaveLength(3);
+  });
+
+  it("lists saved builds newest first with their character and age, and collapses the examples", async () => {
+    renderStart({ library: await libraryWith(IMPORTED, SAVED) });
+
+    const links = within(await recent()).getAllByRole("link");
+    expect(links.map((link) => link.getAttribute("href"))).toEqual(["/b/n1", "/b/i1"]);
+    expect(links[0]).toHaveAccessibleName("Fire witch");
+    expect(links[0]).toHaveAccessibleDescription(
+      "Witch · Infernalist · Level 92 Edited 2 hours ago",
+    );
+    expect(links[1]).toHaveAccessibleName("Imported build");
+    expect(links[1]).toHaveAccessibleDescription("Imported from a build code Edited 1 day ago");
+    expect(await screen.findByRole("button", { name: "Monk" })).toBeVisible();
+  });
+
+  it("shows only the six most recently edited builds", async () => {
+    const builds = Array.from({ length: 7 }, (_, n) => ({
+      ...SAVED,
+      id: `n${String(n)}`,
+      updatedAt: n,
+    }));
+    renderStart({ library: await libraryWith(...builds) });
+
+    const links = within(await recent()).getAllByRole("link");
+    expect(links.map((link) => link.getAttribute("href"))).toEqual([
+      "/b/n6",
+      "/b/n5",
+      "/b/n4",
+      "/b/n3",
+      "/b/n2",
+      "/b/n1",
+    ]);
+  });
+
+  it("opens a build from its card menu", async () => {
+    renderStart({ library: await libraryWith(SAVED) });
+
+    await chooseAction("Fire witch", "Open");
+
+    expect(await screen.findByText("Opened build")).toBeInTheDocument();
+  });
+
+  it("duplicates a build into a named copy", async () => {
+    renderStart({ library: await libraryWith(SAVED) });
+
+    await chooseAction("Fire witch", "Duplicate");
+
+    expect(
+      await within(await recent()).findByRole("link", { name: "Fire witch (copy)" }),
+    ).toHaveAttribute("href", "/b/copy1");
+  });
+
+  it("copies a build's code from its card menu", async () => {
+    const copied: string[] = [];
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: {
+        writeText: (text: string) => {
+          copied.push(text);
+          return Promise.resolve();
+        },
+      },
+    });
+    renderStart({ library: await libraryWith(SAVED) });
+
+    await chooseAction("Fire witch", "Export code");
+
+    await waitFor(() => {
+      expect(copied).toEqual([CODE]);
+    });
+    expect(toastStore().getState().items.at(-1)).toMatchObject({ title: "Build code copied" });
+    Reflect.deleteProperty(navigator, "clipboard");
+  });
+
+  it("deletes a build only after the confirmation", async () => {
+    const library = await libraryWith(SAVED, IMPORTED);
+    renderStart({ library });
+
+    await chooseAction("Fire witch", "Delete…");
+    const dialog = screen.getByRole("dialog", { name: "Delete Fire witch?" });
+    expect(dialog).toHaveAccessibleDescription("This can't be undone.");
+    expect(within(dialog).getByRole("button", { name: "Cancel" })).toHaveFocus();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Delete" }));
+
+    await waitFor(async () => {
+      expect(await library.get("n1")).toBeUndefined();
+    });
+    expect(within(await recent()).queryByRole("link", { name: "Fire witch" })).toBeNull();
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("keeps a build when the deletion is cancelled", async () => {
+    const library = await libraryWith(SAVED);
+    renderStart({ library });
+
+    await chooseAction("Fire witch", "Delete…");
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(await library.get("n1")).toEqual(SAVED);
+  });
+
   it("warns that builds last only for the tab when the library is session-only", async () => {
     renderStart({ library: createMemoryLibrary() });
 

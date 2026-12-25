@@ -20,6 +20,7 @@ import { type Sample, fetchSamples } from "../import/samples.ts";
 import { SessionOnlyBanner } from "../library/SessionOnlyBanner.tsx";
 import { useClasses } from "../new-build/useClasses.ts";
 import { MedallionStack } from "./MedallionStack.tsx";
+import { RecentBuilds } from "./RecentBuilds.tsx";
 import { isTextField, pastedBuildFormat } from "./pastedBuild.ts";
 import styles from "./StartPage.module.css";
 
@@ -30,7 +31,12 @@ const isMac = () => /Mac|iPhone|iPad/.test(navigator.platform);
 
 export type LoadSamples = () => Promise<readonly Sample[]>;
 
-function Examples({ loadSamples }: { readonly loadSamples: LoadSamples }) {
+interface ExamplesProps {
+  readonly loadSamples: LoadSamples;
+  readonly compact: boolean;
+}
+
+function Examples({ loadSamples, compact }: ExamplesProps) {
   const navigate = useTransitionNavigate();
   const importBuild = useBuildStore((s) => s.importBuild);
   const treeVersion = useBuildStore((s) => s.engineInfo?.treeVersion);
@@ -66,7 +72,36 @@ function Examples({ loadSamples }: { readonly loadSamples: LoadSamples }) {
     }
   };
 
+  const select = (sample: Sample) => {
+    if (!busy) open(sample).catch(reportError);
+  };
+
   if (samples === undefined) return null;
+  if (compact && samples !== "failed") {
+    return (
+      <section className={styles.examplesLine} aria-labelledby="examples-label">
+        <h2 id="examples-label" className={styles.examplesLabel}>
+          Or open an example
+        </h2>
+        <ul className={styles.exampleInline}>
+          {samples.map((sample) => (
+            <li key={sample.id}>
+              <button
+                type="button"
+                className={styles.inlineExample}
+                aria-disabled={busy || undefined}
+                onClick={() => {
+                  select(sample);
+                }}
+              >
+                {sample.className}
+              </button>
+            </li>
+          ))}
+        </ul>
+      </section>
+    );
+  }
   return (
     <section className={styles.examples} aria-labelledby="examples-label">
       <h2 id="examples-label" className={styles.examplesLabel}>
@@ -84,7 +119,7 @@ function Examples({ loadSamples }: { readonly loadSamples: LoadSamples }) {
                 data-fx="spot"
                 aria-disabled={busy || undefined}
                 onClick={() => {
-                  if (!busy) open(sample).catch(reportError);
+                  select(sample);
                 }}
               >
                 <ClassMedallion subject={{ kind: "class", name: sample.className }} size="xs" />
@@ -112,6 +147,7 @@ export function StartPage({ loadSamples = fetchSamples }: StartPageProps) {
   const saveData = useArtStore((s) => s.saveData);
   const classes = list.status === "ready" ? list.classes : undefined;
   const refreshLibrary = useLibraryStore((s) => s.refresh);
+  const returning = useLibraryStore((s) => (s.builds?.length ?? 0) > 0);
 
   useEffect(() => {
     document.title = "theory-craft · build planner for Path of Exile 2";
@@ -193,7 +229,8 @@ export function StartPage({ loadSamples = fetchSamples }: StartPageProps) {
         />
       </div>
       <SessionOnlyBanner />
-      <Examples loadSamples={loadSamples} />
+      <RecentBuilds classes={classes ?? []} />
+      <Examples loadSamples={loadSamples} compact={returning} />
       <div className={styles.notice}>
         <Banner tone="info" title="Early version">
           {NOTICE}
