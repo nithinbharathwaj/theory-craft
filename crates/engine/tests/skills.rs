@@ -657,6 +657,14 @@ fn skill_setup_decodes_each_skill_record_once() {
     assert!(elapsed < Duration::from_secs(3), "{elapsed:?}");
 }
 
+/// An `ExtraSkillMod` of a `BASE` mod `name` of `value` with a `GlobalEffect` tag of
+/// `effect_type` and `effect_name`.
+fn global_effect(name: &str, value: u8, effect_type: &str, effect_name: &str) -> String {
+    format!(
+        r##"{{"flags":0,"keywordFlags":0,"name":"ExtraSkillMod","type":"LIST","value":{{"mod":{{"#1":{{"effectName":"{effect_name}","effectType":"{effect_type}","type":"GlobalEffect"}},"flags":0,"keywordFlags":0,"name":"{name}","type":"BASE","value":{value}}}}}}}"##
+    )
+}
+
 /// A mod source for custom mod lines: thorns damage, which PoB checks whatever the mod's tags,
 /// two mods that are not thorns damage, and the third weapon set.
 struct Lines;
@@ -667,6 +675,7 @@ impl ModSource for Lines {
         line: &str,
         _: &mut RequestBudget,
     ) -> Result<Option<ParseResult>, tc_core::Error> {
+        let owned: String;
         let json = match line {
             "thorns" => {
                 r##"{"#1":{"type":"Condition","var":"Never"},"flags":32,"keywordFlags":0,"name":"PhysicalMax","type":"BASE","value":1}"##
@@ -683,6 +692,21 @@ impl ModSource for Lines {
             }
             "enable skills" => {
                 r#"{"flags":0,"keywordFlags":0,"name":"EnableSkill","type":"FLAG","value":true}"#
+            }
+            "bonestorm minimum stage" => {
+                r#"{"flags":0,"keywordFlags":0,"name":"Multiplier:BonestormMinimumStage","type":"BASE","value":2}"#
+            }
+            "contagion debuff" => {
+                owned = global_effect("Multiplier:ChaosDebuff", 2, "Debuff", "Contagion");
+                &owned
+            }
+            "aura life" => {
+                owned = global_effect("Life", 3, "Buff", "Aura");
+                &owned
+            }
+            "other life" => {
+                owned = global_effect("Life", 1, "Buff", "Other");
+                &owned
             }
             "gemling quality" => {
                 r#"{"flags":0,"keywordFlags":0,"name":"GemlingQuality","type":"FLAG","value":true}"#
@@ -1205,4 +1229,88 @@ fn skill_mod_list_global_effects_leave_for_the_skills_buffs() {
         .skill_mods(&state.effects()[0].skill.mod_list)
         .unwrap();
     assert!(list.iter().all(|m| !buff.mods.contains(m)));
+}
+
+#[test]
+fn skill_mod_list_stage_counts_are_the_saved_count_above_the_minimum_capped_by_the_maximum() {
+    let base = |list: &[Modifier], name: &str| -> Vec<f64> {
+        let name = ModName::from_pob(name);
+        list.iter()
+            .filter(|m| m.name == name)
+            .map(|m| match m.value {
+                ModValue::Number(value) => value,
+                _ => panic!("{m:?}"),
+            })
+            .collect()
+    };
+    for (count, lines, want) in [
+        ("99", "", None),
+        ("0", "", Some(1.0)),
+        ("2", "", Some(2.0)),
+        ("0", "bonestorm minimum stage", Some(3.0)),
+        ("99", "bonestorm minimum stage", None),
+    ] {
+        let group = format!(
+            r#"<Skill><Gem skillId="BonestormPlayer" level="1" quality="0" skillStageCount="{count}"/></Skill>"#
+        );
+        let envs = run_with(&witch_with_lines(&group, lines, ""), &Lines);
+        let state = envs.get(PassEnv::Main);
+        let list = state
+            .skill_mods(&state.effects()[0].skill.mod_list)
+            .unwrap();
+        let [max] = base(list, "Multiplier:BonestormMaxStages")[..] else {
+            panic!("one MaxStages: {list:?}");
+        };
+        assert!(max > 3.0, "{max}");
+        let stage = want.unwrap_or(max);
+        assert_eq!(
+            (
+                base(list, "Multiplier:BonestormStage"),
+                base(list, "Multiplier:BonestormStageAfterFirst")
+            ),
+            (vec![stage], vec![(max - 1.0).min(stage - 1.0)]),
+            "{count} {lines}"
+        );
+    }
+}
+
+#[test]
+fn skill_buffs_gather_global_effects_by_name_merging_base_mods_into_the_first() {
+    let contagion = one_skill(
+        "ContagionPlayer",
+        "contagion debuff\naura life\naura life\nother life",
+    );
+    let buffs: Vec<_> = (contagion.buffs.iter())
+        .map(|b| (&*b.name, &*b.effect_type, b.from_active_skill))
+        .collect();
+    assert_eq!(
+        buffs,
+        [
+            ("Contagion", "Debuff", true),
+            ("Aura", "Buff", false),
+            ("Other", "Buff", false)
+        ]
+    );
+    let summary = |buff: usize| -> Vec<(String, ModValue, Option<String>)> {
+        (contagion.buffs[buff].mods.iter())
+            .map(|m| {
+                let source = m.source.as_ref().map(|s| s.as_str().to_owned());
+                (m.name.to_pob(), m.value.clone(), source)
+            })
+            .collect()
+    };
+    let debuff = summary(0);
+    let chaos = debuff
+        .iter()
+        .find(|(name, ..)| name == "Multiplier:ChaosDebuff");
+    assert_eq!(
+        chaos.map(|(_, value, source)| (value, source.as_deref())),
+        Some((&ModValue::Number(3.0), Some("Skill:ContagionPlayer"))),
+        "{debuff:?}"
+    );
+    let [(name, value, _)] = &summary(1)[..] else {
+        panic!("{:?}", summary(1));
+    };
+    assert_eq!((&**name, value), ("Life", &ModValue::Number(6.0)));
+    assert_eq!(summary(2).len(), 1);
 }
