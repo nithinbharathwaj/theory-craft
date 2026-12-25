@@ -1134,7 +1134,9 @@ The first row shows the form a trace v2 state capture allows; the committed v1 m
     a hand cfg;
   - the env inputs offence reads (`env`): the config inputs CalcOffence.lua reads from
     `configInput`, `enemyLevel`, `classId`, `mode`, `mode_buffs`, `mode_combat`,
-    `mode_effective` and `keystonesAdded`;
+    `mode_effective`, `keystonesAdded` and the item ModDB's multipliers, and the number of mods
+    in the party members' ModDB (`partyMods`), which the engine does not model, so a checkpoint
+    refuses one that is not 0;
   - the named locals listed by the point, each without the display `breakdown` a pass holds: the
     per-pass points list the current `pass` and the `passList`, and `offence.average_dps` the hit
     damage totals (`totalHitMin`, `totalHitMax`, `totalHitAvg`, `totalCritAvg`).

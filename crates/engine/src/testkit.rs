@@ -56,6 +56,8 @@ pub struct EnvCheckpoint {
     pub mode_effective: bool,
     /// `env.keystonesAdded`.
     pub keystones_added: Vec<Box<str>>,
+    /// `env.itemModDB.multipliers`.
+    pub item_multipliers: Vec<(VarId, f64)>,
 }
 
 /// One actor at a checkpoint.
@@ -631,6 +633,8 @@ impl Checkpoint {
         if let Some(env) = &mut self.env {
             env.config.sort_by(|a, b| by_name(&a.0, &b.0));
             env.keystones_added.sort_by(|a, b| by_name(a, b));
+            env.item_multipliers
+                .sort_by(|a, b| by_name(a.0.pob_name(), b.0.pob_name()));
         }
         if let Some(skill) = &mut self.skill {
             for layer in &mut skill.layers {
@@ -754,6 +758,10 @@ mod tests {
                 mode_combat: true,
                 mode_effective: true,
                 keystones_added: vec!["Precise Technique".into(), "Iron Grip".into()],
+                item_multipliers: vec![
+                    (VarId::from_pob("LifeFlaskRecovery"), 2.0),
+                    (VarId::from_pob("LifeFlask1MaxCharges"), 3.0),
+                ],
             }),
             locals: vec![("totalHitMin".into(), 1.0), ("totalHitAvg".into(), 1.5)],
         }
