@@ -93,6 +93,9 @@ pub enum CalcError {
     /// An offence pass read the conversion table before the offence call built one.
     #[error("offence call has no conversion table")]
     NoConversionTable,
+    /// Average damage read a pass's hit averages before hit damage stored them.
+    #[error("offence pass has no hit averages")]
+    NoHitAverages,
     /// An offence stage ran for an invocation with no skill.
     #[error("offence invocation has no skill")]
     NoInvocationSkill,

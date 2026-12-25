@@ -8,7 +8,7 @@ use tc_core::RequestBudget;
 use tc_core::canon::{self, CanonValue, TypedPath};
 use tc_crosscheck::attribution::{InstanceKey, Name, parse_trace_captures};
 use tc_crosscheck::compare::{Applicable, ClosedPrefixes, Scope, Verdict, compare};
-use tc_crosscheck::injected::{InjectedPoints, checkpoint_with, instance_pairs};
+use tc_crosscheck::injected::{InjectedPoints, SliceHand, checkpoint_with, instance_pairs};
 use tc_crosscheck::tolerance::{Level, Tolerance};
 use tc_engine::offence::BuffMode;
 use tc_engine::testkit::{Checkpoint, EnvCheckpoint, Injected, ctx_from_checkpoint};
@@ -59,7 +59,7 @@ fn strings(table: &toml::Table, key: &str) -> Vec<String> {
         .collect()
 }
 
-fn slices(prefix: &str) -> Vec<Slice> {
+fn slices(select: &impl Fn(&str) -> bool) -> Vec<Slice> {
     let mut slices = Vec::new();
     for entry in fs::read_dir(root().join("fixtures-inventory/slices")).unwrap() {
         let text = fs::read_to_string(entry.unwrap().path()).unwrap();
@@ -68,7 +68,7 @@ fn slices(prefix: &str) -> Vec<Slice> {
         let Some(injected) = table.get("injected").and_then(toml::Value::as_table) else {
             continue;
         };
-        if !slice_name.starts_with(prefix) {
+        if !select(slice_name) {
             continue;
         }
         slices.push(Slice {
@@ -82,6 +82,9 @@ fn slices(prefix: &str) -> Vec<Slice> {
                 entry: name(injected["entry"].as_str().unwrap()),
                 exit: strings(injected, "exit").iter().map(|e| name(e)).collect(),
                 pass: name(injected["pass"].as_str().unwrap()),
+                hand: injected
+                    .get("hand")
+                    .map(|hand| hand.as_str().unwrap().parse::<SliceHand>().unwrap()),
             },
         });
     }
@@ -99,21 +102,33 @@ pub fn buff_mode(env: Option<&EnvCheckpoint>) -> BuffMode {
     }
 }
 
-pub fn run<S: Stage>(prefix: &str, make: impl Fn(Option<&EnvCheckpoint>) -> S) -> Vec<Case> {
+/// Runs one stage from each entry instance of the slices named with `prefix`.
+pub fn run<S: Stage + 'static>(
+    prefix: &str,
+    make: impl Fn(Option<&EnvCheckpoint>) -> S,
+) -> Vec<Case> {
+    run_stages(
+        |slice| slice.starts_with(prefix),
+        |env, _| vec![Box::new(make(env)) as Box<dyn Stage>],
+    )
+}
+
+/// Runs the stages `make` gives for each entry instance's env and exit point, of the slices
+/// `select` names: the first in the entry's pass, each later one at the skill level.
+pub fn run_stages(
+    select: impl Fn(&str) -> bool,
+    make: impl Fn(Option<&EnvCheckpoint>, &Name) -> Vec<Box<dyn Stage>>,
+) -> Vec<Case> {
     let mut cases = Vec::new();
-    let slices = slices(prefix);
-    assert!(!slices.is_empty(), "no slice {prefix}");
+    let slices = slices(&select);
+    assert!(!slices.is_empty(), "no slice selected");
     for slice in &slices {
         for fixture in &slice.fixtures {
             let path = root().join("golden/L4").join(fixture).join("trace.json");
             let bytes = fs::read(&path).unwrap();
             for actor in &slice.actors {
                 let pairs = instance_pairs(&bytes, &slice.points, &name(actor)).unwrap();
-                let own = pairs.into_iter().filter(|(entry, _)| {
-                    let hand = entry.hand.as_ref().map(Name::as_str);
-                    slice_hands(&slice.name).contains(&hand)
-                });
-                for (entry, exit) in own {
+                for (entry, exit) in pairs {
                     let outcome = run_pair(&bytes, &entry, &exit, slice, &make);
                     cases.push(Case {
                         slice: slice.name.clone(),
@@ -125,20 +140,8 @@ pub fn run<S: Stage>(prefix: &str, make: impl Fn(Option<&EnvCheckpoint>) -> S) -
             }
         }
     }
-    assert!(!cases.is_empty(), "no instance of {prefix}");
+    assert!(!cases.is_empty(), "no slice instance");
     cases
-}
-
-fn slice_hands(name: &str) -> &'static [Option<&'static str>] {
-    if name.ends_with("-main-hand") {
-        &[Some("MainHand")]
-    } else if name.ends_with("-off-hand") {
-        &[Some("OffHand")]
-    } else if name.ends_with("-skill") {
-        &[None]
-    } else {
-        &[None, Some("MainHand"), Some("OffHand")]
-    }
 }
 
 fn actor_of(name: &str) -> ActorRef {
@@ -158,18 +161,18 @@ fn pass_kind(name: &str) -> PassKind {
     }
 }
 
-fn run_pair<S: Stage>(
+fn run_pair(
     bytes: &[u8],
     entry: &InstanceKey,
     exit: &InstanceKey,
     slice: &Slice,
-    make: &impl Fn(Option<&EnvCheckpoint>) -> S,
+    make: &impl Fn(Option<&EnvCheckpoint>, &Name) -> Vec<Box<dyn Stage>>,
 ) -> Outcome {
     let checkpoint = match checkpoint_with(bytes, entry, &DATA) {
         Ok(checkpoint) => checkpoint,
         Err(err) => return Outcome::Undecodable(err.to_string()),
     };
-    let stage = make(checkpoint.env.as_ref());
+    let stages = make(checkpoint.env.as_ref(), &exit.point);
     let mut injected = match ctx_from_checkpoint(&checkpoint, Precision::new(2).unwrap()) {
         Ok(injected) => injected,
         Err(err) => return Outcome::Undecodable(err.to_string()),
@@ -181,17 +184,19 @@ fn run_pair<S: Stage>(
             .find(|hand| hand.pob_name() == name.as_str())
             .unwrap()
     });
-    let invocation = InvocationId {
-        stage: stage.id(),
-        actor,
-        skill: injected.skill().cloned(),
-        hand,
-        pass: pass_kind(entry.pass.as_str()),
-        occurrence: entry.occurrence,
-    };
-    let mut ctx = injected.ctx(&stage, &invocation);
-    if let Err(err) = stage.run(&mut ctx, &invocation) {
-        return Outcome::Failed(vec![format!("run: {err}")]);
+    for (at, stage) in stages.iter().enumerate() {
+        let invocation = InvocationId {
+            stage: stage.id(),
+            actor,
+            skill: injected.skill().cloned(),
+            hand: hand.filter(|_| at == 0),
+            pass: pass_kind(entry.pass.as_str()),
+            occurrence: entry.occurrence,
+        };
+        let mut ctx = injected.ctx(stage.as_ref(), &invocation);
+        if let Err(err) = stage.run(&mut ctx, &invocation) {
+            return Outcome::Failed(vec![format!("run {}: {err}", stage.id())]);
+        }
     }
     let mut failures = skill_mods_differ(&injected, bytes, exit);
     let mut budget = RequestBudget::default();
@@ -211,7 +216,23 @@ fn run_pair<S: Stage>(
     }
 }
 
+/// Whether the capture `key` carries state; a skill-level point such as `offence.combine_leech`
+/// captures only the output.
+fn has_state(bytes: &[u8], key: &InstanceKey) -> bool {
+    let trace: serde_json::Value = serde_json::from_slice(bytes).unwrap();
+    let raw = trace["captures"].as_array().unwrap();
+    let captures = parse_trace_captures(bytes).unwrap();
+    captures
+        .iter()
+        .zip(raw)
+        .any(|(capture, raw)| capture.key == *key && raw.get("state").is_some())
+}
+
+/// The skill mods the run added, against PoB's at the exit, when the exit carries state.
 fn skill_mods_differ(injected: &Injected, bytes: &[u8], exit: &InstanceKey) -> Vec<String> {
+    if !has_state(bytes, exit) {
+        return Vec::new();
+    }
     let ours = injected.checkpoint().unwrap().canonical();
     let theirs = match checkpoint_with(bytes, exit, &DATA) {
         Ok(theirs) => theirs.canonical(),

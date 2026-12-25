@@ -1,0 +1,154 @@
+//! Average hit, average damage, burst damage and DPS per pass, `offence.average_dps` (M3-15;
+//! CalcOffence.lua lines 4800-4962).
+
+// Behaviour reference: Modules/CalcOffence.lua calcs.offence § calculate average damage and
+// final DPS (lines 4800-4817), the PvP flags (lines 4860-4874) @ 868135ae
+
+#[cfg(test)]
+mod tests;
+
+use tc_core::calc::dps::{average_damage, burst_damage, total_dps};
+use tc_core::model::ModName;
+
+use super::mods::Mods;
+use super::speed::names;
+use crate::{
+    CalcError, CfgSel, DiagnosticKind, HandStat, InvocationId, OffenceAt, OffenceCall, OutFamily,
+    OutStat, Stage, StageCtx, StageId,
+};
+
+const ID: StageId = StageId::new("offence.average_dps");
+
+/// The skill flags PoB resets on every pass before its PvP values, which need `PvpScaling`.
+const PVP_FLAGS: [&str; 6] = [
+    "isPvP",
+    "notAttackPvP",
+    "attackPvP",
+    "weapon1AttackPvP",
+    "weapon2AttackPvP",
+    "notAveragePvP",
+];
+
+#[derive(Debug)]
+struct Names {
+    has_seals: [ModName; 1],
+    damage_seal: [ModName; 1],
+    no_repeat_bonuses: [ModName; 1],
+    seal_repeat_penalty: [ModName; 1],
+}
+
+/// The average damage and DPS stage of one calculation.
+#[derive(Debug)]
+pub struct AverageDps {
+    names: Names,
+}
+
+impl AverageDps {
+    /// The stage.
+    #[must_use]
+    pub fn new() -> Self {
+        Self {
+            names: Names {
+                has_seals: names(["HasSeals"]),
+                damage_seal: names(["DamageSeal"]),
+                no_repeat_bonuses: names(["NoRepeatBonuses"]),
+                seal_repeat_penalty: names(["SealRepeatPenalty"]),
+            },
+        }
+    }
+}
+
+impl Default for AverageDps {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl Stage for AverageDps {
+    fn id(&self) -> StageId {
+        ID
+    }
+
+    fn writes(&self) -> &'static [OutFamily] {
+        &[
+            OutFamily::Offence,
+            OutFamily::HandOffence,
+            OutFamily::OffenceDps,
+        ]
+    }
+
+    fn run(&self, ctx: &mut StageCtx<'_>, invocation: &InvocationId) -> Result<(), CalcError> {
+        let at = OffenceAt::of(invocation)?;
+        let flags = &ctx.skill_calc(&at.skill)?.flags;
+        let (fake_hit, monster_explode) =
+            (flags.contains("fakeHit"), flags.contains("monsterExplode"));
+        let averages = ctx
+            .offence_call(at.actor)?
+            .and_then(OffenceCall::hit_averages);
+        let averages = averages.ok_or(CalcError::NoHitAverages)?;
+        let crit_chance = required(ctx, &at, HandStat::CritChance)?;
+        let average_hit = if fake_hit {
+            0.0
+        } else {
+            averages.average_hit(crit_chance)
+        };
+        ctx.set_pass_stat(&at, HandStat::AverageHit, average_hit)?;
+        if monster_explode {
+            let mechanic = "offence.corpse_explosion";
+            ctx.diagnose(DiagnosticKind::Unsupported { mechanic })?;
+        }
+        let hit_chance = required(ctx, &at, HandStat::HitChance)?;
+        let damage = average_damage(average_hit, hit_chance);
+        ctx.set_pass_stat(&at, HandStat::AverageDamage, damage)?;
+        let hits = ctx
+            .pass_stat(&at, HandStat::AverageBurstHits)?
+            .unwrap_or(1.0);
+        ctx.set_stat(at.actor, OutStat::AverageBurstHits, hits)?;
+        let penalty = self.repeat_penalty(ctx, &at)?;
+        ctx.set_stat(
+            at.actor,
+            OutStat::AverageBurstDamage,
+            burst_damage(damage, hits, penalty),
+        )?;
+        ctx.set_flag(at.actor, OutStat::ShowBurst, hits > 1.0)?;
+        let stats = ctx.state().stats(at.actor)?;
+        let rate = stats.get(OutStat::HitSpeed).or(stats.get(OutStat::Speed));
+        let quantity = stats.get(OutStat::QuantityMultiplier).unwrap_or(1.0);
+        let rate = rate.ok_or_else(|| not_a_number("Speed"))?;
+        let dps_multiplier = required(ctx, &at, HandStat::DpsMultiplier)?;
+        let dps = total_dps(damage, rate, dps_multiplier, quantity);
+        ctx.set_pass_stat(&at, HandStat::TotalDPS, dps)?;
+        for flag in PVP_FLAGS {
+            ctx.set_skill_flag(&at.skill, flag, false)?;
+        }
+        Ok(())
+    }
+}
+
+impl AverageDps {
+    /// The share of each repeat's damage in the burst: a Seal's `SealRepeatPenalty`, else 1.
+    fn repeat_penalty(&self, ctx: &mut StageCtx<'_>, at: &OffenceAt) -> Result<f64, CalcError> {
+        let mods = Mods::skill(ctx, &at.skill)?;
+        let names = &self.names;
+        let sealed = mods.flag(ctx, CfgSel::Nil, &names.has_seals)?
+            && mods.flag(ctx, CfgSel::Nil, &names.damage_seal)?
+            && !mods.flag(ctx, CfgSel::Nil, &names.no_repeat_bonuses)?;
+        if sealed {
+            let skill_cfg = CfgSel::Skill(&at.skill);
+            mods.modifier(ctx, skill_cfg, &names.seal_repeat_penalty)
+        } else {
+            Ok(1.0)
+        }
+    }
+}
+
+/// A number of the pass output PoB does arithmetic on.
+fn required(ctx: &StageCtx<'_>, at: &OffenceAt, stat: HandStat) -> Result<f64, CalcError> {
+    ctx.pass_stat(at, stat)?
+        .ok_or_else(|| not_a_number(stat.pob_name()))
+}
+
+/// The Lua error PoB raises doing arithmetic on `stat` when it is not a number.
+const fn not_a_number(stat: &'static str) -> CalcError {
+    CalcError::NotANumber { stage: ID, stat }
+}

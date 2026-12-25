@@ -1,0 +1,241 @@
+use std::num::NonZeroU32;
+
+use tc_core::budget::RequestBudget;
+use tc_core::calc::dps::HitAverages;
+use tc_core::model::{ModKind, Modifier};
+use tc_moddb::{Precision, QueryCfg};
+
+use super::*;
+use crate::stages::setup::new_mod::NewMod;
+use crate::{ActorRef, Hand, PassKind, SkillCalc, SkillData, SkillFlags, SkillId, SkillRef, State};
+
+const PLAYER: ActorRef = ActorRef::Player;
+const AVERAGES: HitAverages = HitAverages {
+    hit: 10.0,
+    crit: 30.0,
+};
+
+struct Rig {
+    state: State,
+    budget: RequestBudget,
+    skill: SkillRef,
+}
+
+fn flag(name: &str) -> Modifier {
+    NewMod::new(name, ModKind::Flag, true).build()
+}
+
+impl Rig {
+    fn new(flags: &[&str]) -> Self {
+        let mut budget = RequestBudget::default();
+        let mut state = State::new(Precision::new(2).unwrap());
+        state.add_actor(PLAYER, &mut budget).unwrap();
+        let skill = SkillId::new("Skill").unwrap();
+        let skill = state.add_skill(PLAYER, skill, &mut budget).unwrap();
+        let calc = SkillCalc::new(
+            SkillFlags::from_iter(flags.iter().copied()),
+            SkillData::default(),
+            QueryCfg::table(),
+            [None, None],
+        );
+        state.set_skill_calc(&skill, calc, &mut budget).unwrap();
+        Self {
+            state,
+            budget,
+            skill,
+        }
+    }
+
+    fn spell() -> Self {
+        let mut rig = Self::new(&["spell", "hit"]);
+        rig.averages(AVERAGES).stats(&[
+            (OutStat::CritChance, 25.0),
+            (OutStat::HitChance, 50.0),
+            (OutStat::DpsMultiplier, 2.0),
+            (OutStat::Speed, 1.5),
+        ]);
+        rig
+    }
+
+    fn attack(flags: &[&str]) -> Self {
+        let mut all = vec!["attack", "hit"];
+        all.extend_from_slice(flags);
+        Self::new(&all)
+    }
+
+    fn averages(&mut self, averages: HitAverages) -> &mut Self {
+        let call = self.state.offence_call_mut(PLAYER, &mut self.budget);
+        call.unwrap().set_hit_averages(averages);
+        self
+    }
+
+    fn stats(&mut self, stats: &[(OutStat, f64)]) -> &mut Self {
+        for &(stat, value) in stats {
+            let budget = &mut self.budget;
+            self.state.set_stat(PLAYER, stat, value, budget).unwrap();
+        }
+        self
+    }
+
+    fn hand_stats(&mut self, hand: Hand, stats: &[(HandStat, f64)]) -> &mut Self {
+        for &(stat, value) in stats {
+            let budget = &mut self.budget;
+            let held = self.state.stats_mut(PLAYER).unwrap();
+            held.set_hand(hand, stat, value, budget).unwrap();
+        }
+        self
+    }
+
+    fn skill_mod(&mut self, modifier: Modifier) -> &mut Self {
+        let store = self.state.skill(&self.skill).unwrap().mod_list();
+        let world = self.state.world_mut();
+        world.add_mod(store, modifier, &mut self.budget).unwrap();
+        self
+    }
+
+    fn run(&mut self, stage: &dyn Stage, hand: Option<Hand>) -> Result<(), CalcError> {
+        let invocation = InvocationId {
+            stage: stage.id(),
+            actor: PLAYER,
+            skill: Some(self.skill.clone()),
+            hand,
+            pass: PassKind::Main,
+            occurrence: NonZeroU32::MIN,
+        };
+        let mut ctx = StageCtx::new(&mut self.state, &mut self.budget, stage, &invocation);
+        stage.run(&mut ctx, &invocation)
+    }
+
+    fn average(&mut self, hand: Option<Hand>) -> Result<(), CalcError> {
+        self.run(&AverageDps::new(), hand)
+    }
+
+    fn stat(&self, stat: OutStat) -> Option<f64> {
+        self.state.stats(PLAYER).unwrap().get(stat)
+    }
+
+    fn hand(&self, hand: Hand, stat: HandStat) -> Option<f64> {
+        self.state.stats(PLAYER).unwrap().hand(hand, stat)
+    }
+
+    fn show_burst(&self) -> Option<bool> {
+        self.state.stats(PLAYER).unwrap().flag(OutStat::ShowBurst)
+    }
+
+    fn calc(&self) -> &SkillCalc {
+        self.state.skill_calc(&self.skill).unwrap()
+    }
+
+    fn flags(&mut self) -> &mut SkillFlags {
+        &mut self.state.skill_calc_mut(&self.skill).unwrap().flags
+    }
+}
+
+#[test]
+fn a_spell_pass_averages_its_hits_by_crit_chance_and_scales_dps_by_speed() {
+    let mut rig = Rig::spell();
+    rig.average(None).unwrap();
+    let hit = 10.0 * (1.0 - 25.0 / 100.0) + 30.0 * 25.0 / 100.0;
+    assert_eq!(rig.stat(OutStat::AverageHit), Some(hit));
+    assert_eq!(rig.stat(OutStat::AverageDamage), Some(hit * 0.5));
+    assert_eq!(rig.stat(OutStat::TotalDPS), Some(hit * 0.5 * 1.5 * 2.0));
+    assert_eq!(rig.stat(OutStat::AverageBurstHits), Some(1.0));
+    assert_eq!(rig.stat(OutStat::AverageBurstDamage), Some(hit * 0.5));
+    assert_eq!(rig.show_burst(), Some(false));
+}
+
+#[test]
+fn a_fake_hit_averages_zero() {
+    let mut rig = Rig::spell();
+    rig.flags().set("fakeHit");
+    rig.average(None).unwrap();
+    assert_eq!(rig.stat(OutStat::AverageHit), Some(0.0));
+    assert_eq!(rig.stat(OutStat::TotalDPS), Some(0.0));
+}
+
+#[test]
+fn dps_uses_the_hit_rate_over_the_speed_and_the_quantity_multiplier() {
+    let mut rig = Rig::spell();
+    rig.stats(&[(OutStat::HitSpeed, 4.0), (OutStat::QuantityMultiplier, 3.0)]);
+    rig.average(None).unwrap();
+    assert_eq!(rig.stat(OutStat::TotalDPS), Some(7.5 * 4.0 * 2.0 * 3.0));
+}
+
+#[test]
+fn burst_counts_each_repeat_with_a_damage_seals_repeat_penalty() {
+    let mut rig = Rig::spell();
+    rig.stats(&[(OutStat::AverageBurstHits, 3.0)]);
+    for name in ["HasSeals", "DamageSeal"] {
+        rig.skill_mod(flag(name));
+    }
+    let penalty = NewMod::new("SealRepeatPenalty", ModKind::More, -50.0);
+    rig.skill_mod(penalty.build());
+    rig.average(None).unwrap();
+    assert_eq!(rig.stat(OutStat::AverageBurstHits), Some(3.0));
+    let burst = rig.stat(OutStat::AverageBurstDamage);
+    assert_eq!(burst, Some(7.5 + 7.5 * 2.0 * 0.5));
+    assert_eq!(rig.show_burst(), Some(true));
+    rig.skill_mod(flag("NoRepeatBonuses"));
+    rig.average(None).unwrap();
+    assert_eq!(rig.stat(OutStat::AverageBurstDamage), Some(7.5 * 3.0));
+}
+
+#[test]
+fn a_hand_pass_writes_its_table_and_the_burst_on_the_actor() {
+    let mut rig = Rig::attack(&["weapon1Attack"]);
+    rig.averages(AVERAGES)
+        .stats(&[(OutStat::Speed, 2.0)])
+        .hand_stats(
+            Hand::MainHand,
+            &[
+                (HandStat::CritChance, 50.0),
+                (HandStat::HitChance, 100.0),
+                (HandStat::DpsMultiplier, 1.0),
+                (HandStat::AverageBurstHits, 2.0),
+            ],
+        );
+    rig.average(Some(Hand::MainHand)).unwrap();
+    assert_eq!(rig.hand(Hand::MainHand, HandStat::AverageHit), Some(20.0));
+    assert_eq!(
+        rig.hand(Hand::MainHand, HandStat::AverageDamage),
+        Some(20.0)
+    );
+    assert_eq!(rig.hand(Hand::MainHand, HandStat::TotalDPS), Some(40.0));
+    assert_eq!(rig.stat(OutStat::AverageHit), None);
+    assert_eq!(rig.stat(OutStat::AverageBurstHits), Some(2.0));
+    assert_eq!(rig.stat(OutStat::AverageBurstDamage), Some(40.0));
+}
+
+#[test]
+fn average_damage_needs_the_hit_averages_and_the_pass_numbers() {
+    let mut rig = Rig::new(&["spell", "hit"]);
+    let got = rig.average(None);
+    assert!(matches!(got, Err(CalcError::NoHitAverages)), "{got:?}");
+    rig.averages(AVERAGES);
+    let got = rig.average(None);
+    assert!(
+        matches!(
+            got,
+            Err(CalcError::NotANumber {
+                stat: "CritChance",
+                ..
+            })
+        ),
+        "{got:?}"
+    );
+}
+
+#[test]
+fn a_monster_explosion_is_unsupported_and_every_pvp_flag_is_reset() {
+    let mut rig = Rig::spell();
+    for name in ["monsterExplode", "isPvP", "attackPvP"] {
+        rig.flags().set(name);
+    }
+    rig.average(None).unwrap();
+    let kinds: Vec<_> = rig.state.diagnostics().iter().map(|d| &d.kind).collect();
+    let mechanic = "offence.corpse_explosion";
+    assert_eq!(kinds, [&DiagnosticKind::Unsupported { mechanic }]);
+    for flag in PVP_FLAGS {
+        assert!(!rig.calc().flags.contains(flag), "{flag}");
+    }
+}

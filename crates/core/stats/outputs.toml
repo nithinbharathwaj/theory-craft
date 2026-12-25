@@ -244,12 +244,21 @@ flags = ["ExertedAttackUptimeRatioCalculated"]
 name = "OffenceDamageEffects"
 scope = "actor"
 numbers = ["TriggerOverlaps", "CullPercent", "CullMultiplier"]
+
 # Behaviour reference: CalcOffence.lua calcs.offence § reservation DPS multiplier (line 4270)
 # @ 868135ae
 [[family]]
 name = "OffenceHitDamage"
 scope = "actor"
 numbers = ["ReservationDpsMultiplier"]
+
+# Behaviour reference: CalcOffence.lua calcs.offence § average damage and DPS, burst damage
+# (lines 4800-4817) @ 868135ae
+[[family]]
+name = "OffenceDps"
+scope = "actor"
+numbers = ["AverageBurstDamage"]
+flags = ["ShowBurst"]
 
 # Typed collections. A `list` is a PoB array, `/<pob>/#<n>/<field>`, whose entries keep PoB's
 # insertion order; `identity` names the fields that label an entry. Identity is a label, not a

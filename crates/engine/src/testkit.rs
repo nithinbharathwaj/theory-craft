@@ -13,6 +13,7 @@ use std::cmp::Ordering;
 
 pub use tc_build::ConfigValue;
 use tc_core::budget::RequestBudget;
+use tc_core::calc::dps::HitAverages;
 use tc_core::canon::{self, CanonValue};
 use tc_core::model::{ActorLink, KeywordFlags, ModFlags, Modifier, OutputName, VarId};
 use tc_core::stats::ValueKind;
@@ -337,7 +338,13 @@ pub fn ctx_from_checkpoint(
         .map(|skill| add_skill(&mut state, skill, &present, &mut budget))
         .transpose()?;
     for actor in &checkpoint.actors {
-        add_offence(&mut state, actor, skill.as_ref(), &mut budget)?;
+        add_offence(
+            &mut state,
+            actor,
+            skill.as_ref(),
+            &checkpoint.locals,
+            &mut budget,
+        )?;
     }
     Ok(Injected {
         state,
@@ -348,12 +355,14 @@ pub fn ctx_from_checkpoint(
     })
 }
 
-/// Adds `actor`'s offence call for `skill`, and mirrors each of its hand tables into the skill
-/// stats of the hand's cfg when the cfg is attached.
+/// Adds `actor`'s offence call for `skill`, with the pass's hit averages when `locals` hold
+/// them, and mirrors each of its hand tables into the skill stats of the hand's cfg when the cfg
+/// is attached.
 fn add_offence(
     state: &mut State,
     actor: &ActorCheckpoint,
     skill: Option<&SkillRef>,
+    locals: &[(Box<str>, f64)],
     budget: &mut RequestBudget,
 ) -> Result<(), CheckpointError> {
     let Some(skill) = skill else {
@@ -372,6 +381,9 @@ fn add_offence(
         budget.reserve_bytes(bytes).map_err(CalcError::from)?;
         let call = state.offence_call_mut(actor.actor, budget)?;
         call.set_passes(skill, offence.passes, offence.sources.clone());
+        if let Some(averages) = hit_averages(locals) {
+            call.set_hit_averages(averages);
+        }
     }
     let skill_actor = state.skill(skill)?.actor();
     if skill_actor != actor.actor {
@@ -388,6 +400,20 @@ fn add_offence(
         }
     }
     Ok(())
+}
+
+/// The hit averages of `locals`, `totalHitAvg` and `totalCritAvg`, when it holds both.
+fn hit_averages(locals: &[(Box<str>, f64)]) -> Option<HitAverages> {
+    let local = |name: &str| {
+        locals
+            .iter()
+            .find(|(held, _)| &**held == name)
+            .map(|(_, value)| *value)
+    };
+    Some(HitAverages {
+        hit: local("totalHitAvg")?,
+        crit: local("totalCritAvg")?,
+    })
 }
 
 /// The links between the env's actors, as `initEnv` and `buildActiveSkill` set them.
@@ -884,6 +910,25 @@ mod tests {
         let calc = detached.skill.as_mut().unwrap().calc.as_mut().unwrap();
         calc.attached = [false, false];
         assert_eq!(per_speed(&detached), 0.0);
+    }
+
+    #[test]
+    fn the_offence_call_holds_the_hit_averages_only_when_both_locals_are_captured() {
+        let averages = |locals: &[(&str, f64)]| {
+            let mut checkpoint = checkpoint();
+            checkpoint.locals = locals.iter().map(|&(n, v)| (n.into(), v)).collect();
+            let injected = ctx_from_checkpoint(&checkpoint, precision()).unwrap();
+            let call = injected.state().offence_call(ActorRef::Player).unwrap();
+            call.unwrap().hit_averages()
+        };
+        let both = [("totalHitAvg", 1.5), ("totalCritAvg", 3.0)];
+        let want = HitAverages {
+            hit: 1.5,
+            crit: 3.0,
+        };
+        assert_eq!(averages(&both), Some(want));
+        assert_eq!(averages(&[("totalHitAvg", 1.5)]), None);
+        assert_eq!(averages(&[("totalCritAvg", 3.0)]), None);
     }
 
     fn decoded(json: &str) -> Modifier {

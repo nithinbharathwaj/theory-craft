@@ -34,13 +34,15 @@ pub enum OutFamily {
     OffenceDamageEffects,
     /// The `OffenceHitDamage` family of `outputs.toml`.
     OffenceHitDamage,
+    /// The `OffenceDps` family of `outputs.toml`.
+    OffenceDps,
     /// The `SkillDps` family of `outputs.toml`.
     SkillDps,
 }
 
 impl OutFamily {
     /// Every family, in declaration order.
-    pub const ALL: [Self; 14] = [
+    pub const ALL: [Self; 15] = [
         Self::Charms,
         Self::Attributes,
         Self::Pools,
@@ -54,6 +56,7 @@ impl OutFamily {
         Self::OffenceHandBuffs,
         Self::OffenceDamageEffects,
         Self::OffenceHitDamage,
+        Self::OffenceDps,
         Self::SkillDps,
     ];
 
@@ -74,6 +77,7 @@ impl OutFamily {
             Self::OffenceHandBuffs => "OffenceHandBuffs",
             Self::OffenceDamageEffects => "OffenceDamageEffects",
             Self::OffenceHitDamage => "OffenceHitDamage",
+            Self::OffenceDps => "OffenceDps",
             Self::SkillDps => "SkillDps",
         }
     }
@@ -930,11 +934,15 @@ pub enum OutStat {
     CullMultiplier,
     /// PoB's `ReservationDpsMultiplier`, in family `OffenceHitDamage`.
     ReservationDpsMultiplier,
+    /// PoB's `AverageBurstDamage`, in family `OffenceDps`.
+    AverageBurstDamage,
+    /// PoB's `ShowBurst`, in family `OffenceDps`.
+    ShowBurst,
 }
 
 impl OutStat {
     /// Every stat, in declaration order.
-    pub const ALL: [Self; 424] = [
+    pub const ALL: [Self; 426] = [
         Self::EmptyCharms,
         Self::Str,
         Self::Dex,
@@ -1359,6 +1367,8 @@ impl OutStat {
         Self::CullPercent,
         Self::CullMultiplier,
         Self::ReservationDpsMultiplier,
+        Self::AverageBurstDamage,
+        Self::ShowBurst,
     ];
 
     /// PoB's output key: the projection table.
@@ -1789,6 +1799,8 @@ impl OutStat {
             Self::CullPercent => "CullPercent",
             Self::CullMultiplier => "CullMultiplier",
             Self::ReservationDpsMultiplier => "ReservationDpsMultiplier",
+            Self::AverageBurstDamage => "AverageBurstDamage",
+            Self::ShowBurst => "ShowBurst",
         }
     }
 
@@ -2220,6 +2232,8 @@ impl OutStat {
             Self::CullPercent => OutFamily::OffenceDamageEffects,
             Self::CullMultiplier => OutFamily::OffenceDamageEffects,
             Self::ReservationDpsMultiplier => OutFamily::OffenceHitDamage,
+            Self::AverageBurstDamage => OutFamily::OffenceDps,
+            Self::ShowBurst => OutFamily::OffenceDps,
         }
     }
 
@@ -2651,6 +2665,8 @@ impl OutStat {
             Self::CullPercent => ValueKind::Number,
             Self::CullMultiplier => ValueKind::Number,
             Self::ReservationDpsMultiplier => ValueKind::Number,
+            Self::AverageBurstDamage => ValueKind::Number,
+            Self::ShowBurst => ValueKind::Bool,
         }
     }
 
@@ -2665,7 +2681,7 @@ impl OutStat {
 }
 
 /// Every `OutStat` by its PoB output key, in byte order.
-const OUT_STAT_BY_NAME: [(&str, OutStat); 424] = [
+const OUT_STAT_BY_NAME: [(&str, OutStat); 426] = [
     ("Accuracy", OutStat::Accuracy),
     ("AccuracyHitChance", OutStat::AccuracyHitChance),
     ("AccuracyHitChanceUncapped", OutStat::AccuracyHitChanceUncapped),
@@ -2678,6 +2694,7 @@ const OUT_STAT_BY_NAME: [(&str, OutStat); 424] = [
     ("Armour", OutStat::Armour),
     ("ArmourBreakPerHit", OutStat::ArmourBreakPerHit),
     ("ArmourDefense", OutStat::ArmourDefense),
+    ("AverageBurstDamage", OutStat::AverageBurstDamage),
     ("AverageBurstHits", OutStat::AverageBurstHits),
     ("AverageDamage", OutStat::AverageDamage),
     ("AverageHit", OutStat::AverageHit),
@@ -3034,6 +3051,7 @@ const OUT_STAT_BY_NAME: [(&str, OutStat); 424] = [
     ("ShockEffectMod", OutStat::ShockEffectMod),
     ("ShockLightningMax", OutStat::ShockLightningMax),
     ("ShockLightningMin", OutStat::ShockLightningMin),
+    ("ShowBurst", OutStat::ShowBurst),
     ("SoulCost", OutStat::SoulCost),
     ("SoulHasCost", OutStat::SoulHasCost),
     ("Speed", OutStat::Speed),
@@ -3093,7 +3111,7 @@ const OUT_STAT_BY_NAME: [(&str, OutStat); 424] = [
 ];
 
 /// PoB's output key of every `OutStat`, in declaration order.
-pub(crate) static OUT_STAT_NAMES: [&str; 424] = [
+pub(crate) static OUT_STAT_NAMES: [&str; 426] = [
     "EmptyCharms",
     "Str",
     "Dex",
@@ -3518,6 +3536,8 @@ pub(crate) static OUT_STAT_NAMES: [&str; 424] = [
     "CullPercent",
     "CullMultiplier",
     "ReservationDpsMultiplier",
+    "AverageBurstDamage",
+    "ShowBurst",
 ];
 
 /// A scalar stat of a hand table, projected to `/<hand>/<name>`.

@@ -283,6 +283,12 @@ fn a_spell_hits_with_its_crit_and_non_crit_rolls_against_the_enemy() {
     assert!(!rig.skill_flag("Condition:PhysicalHasDamage"));
     assert!(rig.skill_flag("Condition:FireIsHighestDamageType"));
     assert_eq!(rig.crit_condition(None), Some(false));
+    let call = rig.state.offence_call(PLAYER).unwrap().unwrap();
+    let averages = HitAverages {
+        hit: 22.5,
+        crit: 45.0,
+    };
+    assert_eq!(call.hit_averages(), Some(averages));
 }
 
 #[test]
