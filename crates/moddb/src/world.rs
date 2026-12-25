@@ -12,7 +12,7 @@ use tc_core::model::{ActorLink, ModKind, ModName, ModValue, Modifier, OutputName
 use crate::scale::{Precision, Rounding, scaled};
 use crate::store::{Entry, Map, Mods, Store, StoreClass, bucket_for, set};
 use crate::value::arithmetic;
-use crate::{Error, Operation};
+use crate::{Error, GemIds, ItemList, Operation};
 
 /// A store of a [`World`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -31,15 +31,19 @@ pub enum Unmerged {
     Skip,
 }
 
-/// An actor's links to other actors, its main store and its output stats.
+/// An actor's links to other actors, its main store, its output stats, its equipped items and,
+/// for a minion, its monster tags.
 #[derive(Debug, Default)]
 struct Actor {
     links: Map<ActorLink, ActorId>,
     mod_db: Option<StoreId>,
     output: Map<OutputName, f64>,
+    items: Option<ItemList>,
+    monster_tags: Option<Box<[Box<str>]>>,
 }
 
-/// Every store and actor a query can reach, and the precision table its arithmetic reads.
+/// Every store and actor a query can reach, the precision table its arithmetic reads, and the gem
+/// ids a transfigured `SkillName` tag matches by.
 ///
 /// Stores and actors are only ever added, so an id stays valid for the world that made it. Ids
 /// are plain indices and carry no world identity: an id from another world names this world's
@@ -56,6 +60,7 @@ pub struct World {
     stores: Vec<Store>,
     actors: Vec<Actor>,
     pub(crate) precision: Precision,
+    pub(crate) gem_ids: GemIds,
 }
 
 impl World {
@@ -66,7 +71,14 @@ impl World {
             stores: Vec::new(),
             actors: Vec::new(),
             precision,
+            gem_ids: GemIds::default(),
         }
+    }
+
+    /// Sets the gem ids a transfigured `SkillName` tag matches by, replacing any earlier ones.
+    /// Their heap belongs to whoever built them, who reserves it.
+    pub fn set_gem_ids(&mut self, gem_ids: GemIds) {
+        self.gem_ids = gem_ids;
     }
 
     /// Makes room for `actors` more actors and `stores` more stores, so that adding them
@@ -210,6 +222,64 @@ impl World {
             .map(|(name, bucket)| (name, bucket.iter().map(|entry| &entry.modifier))))
     }
 
+    /// The parent of `store`, if it has one. Read-only.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::UnknownStore`].
+    pub fn parent_of(&self, store: StoreId) -> Result<Option<StoreId>, Error> {
+        Ok(self.store(store)?.parent)
+    }
+
+    /// The mods of ModList `store`, in insertion order. Read-only: what a crosscheck compares
+    /// with PoB's ModList.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::UnknownStore`]; [`Error::NotAModList`] for a ModDB.
+    pub fn list_mods(&self, store: StoreId) -> Result<&[Modifier], Error> {
+        match &self.store(store)?.mods {
+            Mods::Flat(mods) => Ok(mods),
+            Mods::ByName(_) => Err(Error::NotAModList),
+        }
+    }
+
+    /// The conditions stored in `store` itself, in no particular order. Read-only.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::UnknownStore`].
+    pub fn conditions(
+        &self,
+        store: StoreId,
+    ) -> Result<impl Iterator<Item = (&VarId, bool)>, Error> {
+        let conditions = &self.store(store)?.conditions;
+        Ok(conditions.iter().map(|(var, value)| (var, *value)))
+    }
+
+    /// The multipliers stored in `store` itself, in no particular order. Read-only.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::UnknownStore`].
+    pub fn multipliers(
+        &self,
+        store: StoreId,
+    ) -> Result<impl Iterator<Item = (&VarId, f64)>, Error> {
+        let multipliers = &self.store(store)?.multipliers;
+        Ok(multipliers.iter().map(|(var, value)| (var, *value)))
+    }
+
+    /// The output stats of `actor` that `GetStat` reads, in no particular order. Read-only.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::UnknownActor`].
+    pub fn stats(&self, actor: ActorId) -> Result<impl Iterator<Item = (&OutputName, f64)>, Error> {
+        let output = &self.actor(actor)?.output;
+        Ok(output.iter().map(|(name, value)| (name, *value)))
+    }
+
     /// Sets an output stat of `actor`, which `GetStat` reads.
     ///
     /// # Errors
@@ -229,6 +299,38 @@ impl World {
             value,
             budget,
         )?)
+    }
+
+    /// Gives `actor` the item list `items` (PoB's `actor.itemList`), replacing any earlier one.
+    /// Its heap belongs to whoever built it, who reserves it.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::UnknownActor`] when `actor` is not in this world.
+    pub fn set_items(&mut self, actor: ActorId, items: ItemList) -> Result<(), Error> {
+        self.actor_mut(actor)?.items = Some(items);
+        Ok(())
+    }
+
+    /// The item list of `actor`, if it has one.
+    pub(crate) fn items(&self, actor: ActorId) -> Option<&ItemList> {
+        self.actors.get(actor.0)?.items.as_ref()
+    }
+
+    /// Gives `actor` the monster tags `tags` (PoB's `actor.minionData.monsterTags`), replacing any
+    /// earlier ones. Their heap belongs to whoever built them, who reserves it.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::UnknownActor`] when `actor` is not in this world.
+    pub fn set_monster_tags(&mut self, actor: ActorId, tags: Box<[Box<str>]>) -> Result<(), Error> {
+        self.actor_mut(actor)?.monster_tags = Some(tags);
+        Ok(())
+    }
+
+    /// The monster tags of `actor`, if it has any.
+    pub(crate) fn monster_tags(&self, actor: ActorId) -> Option<&[Box<str>]> {
+        self.actors.get(actor.0)?.monster_tags.as_deref()
     }
 
     /// Sets a condition stored in `store` itself.
@@ -443,7 +545,8 @@ impl World {
     ///
     /// [`Error::NotAModList`] for a ModDB; [`Error::NotANumber`] when either value is not a
     /// number or numeral string; [`Error::TaggedMod`] when deciding a match needs both mods' tags
-    /// compared; [`Error::UnknownStore`]; [`Error::BudgetExceeded`] when it appends, or when its
+    /// compared; [`Error::GappedTags`] when it needs the tag count of a mod with an empty tag
+    /// slot; [`Error::UnknownStore`]; [`Error::BudgetExceeded`] when it appends, or when its
     /// scan exceeds `Iterations`.
     pub fn merge_mod(
         &mut self,
@@ -527,19 +630,24 @@ fn copy_bytes(modifier: &Modifier) -> usize {
 }
 
 /// PoB's `compareModParams`: name, type, flags, keyword flags and tags, but not the source or
-/// value. Comparing two tag lists needs PoB's `formatTag`, so equal non-empty tag counts fail
-/// closed.
-// Behaviour reference: Modules/ModTools.lua modLib.compareModParams @ 0ed218c5
+/// value. Tag counts are Lua's `#`, which a gapped mod leaves undetermined. Tags are walked with
+/// `ipairs` over `stored`'s visible tags: none means a match; comparing any needs PoB's
+/// `formatTag`, so it fails closed.
+// Behaviour reference: Modules/ModTools.lua modLib.compareModParams (lines 144-157) @ 868135ae
 fn same_params(stored: &Modifier, new: &Modifier) -> Result<bool, Error> {
     if stored.name != new.name
         || stored.kind != new.kind
         || stored.flags.bits() != new.flags.bits()
         || stored.keyword_flags.bits() != new.keyword_flags.bits()
-        || stored.tags.len() != new.tags.len()
     {
         return Ok(false);
     }
-    if stored.tags.is_empty() {
+    let (Some(stored_len), Some(new_len)) = (stored.lua_len(), new.lua_len()) else {
+        return Err(Error::GappedTags);
+    };
+    if stored_len != new_len {
+        Ok(false)
+    } else if stored.visible().is_empty() {
         Ok(true)
     } else {
         Err(Error::TaggedMod)
@@ -600,17 +708,70 @@ mod tests {
         assert!(matches!(world.buckets(list).err(), Some(Error::NotAModDb)));
     }
 
+    #[test]
+    fn read_accessors_give_a_stores_own_contents_and_an_actors_stats() {
+        let mut budget = budget();
+        let mut world = World::new(Precision::new(2).unwrap());
+        let actor = world.add_actor(&mut budget).unwrap();
+        let db = world
+            .add_store(actor, StoreClass::ModDb, &mut budget)
+            .unwrap();
+        let list = world
+            .add_child_store(db, StoreClass::ModList, &mut budget)
+            .unwrap();
+        for value in [2.0, 1.0] {
+            let life = modifier("Life", value, "Skill");
+            world.add_mod(list, life, &mut budget).unwrap();
+        }
+        let var = VarId::from_pob("Moving");
+        world.set_condition(list, var, true, &mut budget).unwrap();
+        world.set_multiplier(db, var, 3.0, &mut budget).unwrap();
+        let life = OutputName::from_pob("Life");
+        world.set_stat(actor, life, 82.0, &mut budget).unwrap();
+        assert_eq!(world.parent_of(list).unwrap(), Some(db));
+        assert_eq!(world.parent_of(db).unwrap(), None);
+        let values: Vec<_> = world
+            .list_mods(list)
+            .unwrap()
+            .iter()
+            .map(|m| m.value.clone())
+            .collect();
+        assert_eq!(values, [ModValue::Number(2.0), ModValue::Number(1.0)]);
+        assert!(matches!(world.list_mods(db), Err(Error::NotAModList)));
+        let conditions: Vec<_> = world.conditions(list).unwrap().collect();
+        assert_eq!(conditions, [(&var, true)]);
+        assert_eq!(world.multipliers(list).unwrap().count(), 0);
+        assert_eq!(world.conditions(db).unwrap().count(), 0);
+        let multipliers: Vec<_> = world.multipliers(db).unwrap().collect();
+        assert_eq!(multipliers, [(&var, 3.0)]);
+        assert_eq!(
+            world.stats(actor).unwrap().collect::<Vec<_>>(),
+            [(&life, 82.0)]
+        );
+        assert!(matches!(
+            world.stats(ActorId(9)).err(),
+            Some(Error::UnknownActor)
+        ));
+        assert!(matches!(
+            world.multipliers(StoreId(9)).err(),
+            Some(Error::UnknownStore)
+        ));
+    }
+
     /// `Condition` evaluation passes over PoB's `countsAsAll1H` weapon branch because an actor
     /// holds no weapon data. This exhaustive pattern stops compiling when [`Actor`] gains a
-    /// field, so a new field must be checked against that branch in `tags.rs` first.
+    /// field, so a new field must be checked against that branch in `tags/mod.rs` first.
     #[test]
     fn actor_holds_no_weapon_data() {
         let Actor {
             links,
             mod_db,
             output,
+            items,
+            monster_tags,
         } = Actor::default();
         assert!(links.is_empty() && mod_db.is_none() && output.is_empty());
+        assert!(items.is_none() && monster_tags.is_none());
     }
 
     /// The values and `converted` marks stored under `name`, in order.
@@ -762,6 +923,32 @@ mod tests {
             let want = [(1.0, false), (5.0, false)];
             assert_eq!(stored(&world, list, "Life"), want, "{case}");
         }
+    }
+
+    #[test]
+    fn merge_mod_needs_lua_length_only_when_the_other_params_match() {
+        let gapped = r##"{"#2":{"type":"Condition","var":"X"},"flags":0,"keywordFlags":0,"name":"Life","source":"A","type":"BASE","value":5}"##;
+        let (mut world, list) = world_with(StoreClass::ModList);
+        world
+            .add_mod(list, modifier("Life", 1.0, "A"), &mut budget())
+            .unwrap();
+        let mut other_name = decode(gapped);
+        other_name.name = ModName::from_pob("Mana");
+        world
+            .merge_mod(list, other_name, Unmerged::Append, &mut budget())
+            .unwrap();
+        assert_eq!(stored(&world, list, "Mana"), [(5.0, false)]);
+        let merged = world.merge_mod(list, decode(gapped), Unmerged::Append, &mut budget());
+        assert_eq!(merged, Err(Error::GappedTags));
+        let (mut world, list) = world_with(StoreClass::ModList);
+        world.add_mod(list, decode(gapped), &mut budget()).unwrap();
+        let merged = world.merge_mod(
+            list,
+            modifier("Life", 1.0, "A"),
+            Unmerged::Append,
+            &mut budget(),
+        );
+        assert_eq!(merged, Err(Error::GappedTags));
     }
 
     #[test]

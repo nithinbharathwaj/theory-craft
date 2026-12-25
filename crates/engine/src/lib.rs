@@ -12,9 +12,11 @@
 
 #![deny(clippy::indexing_slicing)]
 
+mod active_skill;
 mod calculation;
 mod capture;
 mod diagnostics;
+mod embedded;
 mod error;
 mod ids;
 mod projection;
@@ -23,10 +25,16 @@ mod stage;
 mod stages;
 mod state;
 mod stats;
+#[cfg(test)]
+mod test_data;
+#[cfg(feature = "testkit")]
+pub mod testkit;
 
+pub use active_skill::{ActiveSkill, DisableReason, SkillFlags};
 pub use calculation::{Calculation, calculate, calculate_with};
 pub use capture::{Capture, instances_json};
 pub use diagnostics::{Diagnostic, DiagnosticKind, LineOrigin, LineProblem};
+pub use embedded::{EmbeddedHook, embedded_hook};
 pub use error::{CalcError, InvalidBuild, ScheduleProblem};
 pub use ids::{
     ActorRef, CheckpointId, CheckpointInstance, Hand, InvocationId, PassEnv, PassKind, SkillId,
@@ -35,6 +43,6 @@ pub use ids::{
 pub use schedule::{Envs, Schedule, Scope, Step};
 pub use stage::{Stage, StageCtx};
 pub use stages::{offence, perform, setup};
-pub use state::{SkillState, State};
+pub use state::{EffectState, SkillState, State, SupportState};
 pub use stats::StatStore;
 pub use tc_core::stats::{HandStat, OutFamily, OutStat, SkillDpsEntry, ValueKind};

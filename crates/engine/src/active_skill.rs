@@ -1,0 +1,85 @@
+//! An active skill as `createActiveSkill` and the start of `buildActiveSkillModList` leave it
+//! (design note 0013 §4).
+
+use std::collections::BTreeSet;
+
+use tc_core::model::{KeywordFlags, ModFlags, SkillTypeId};
+
+/// An active skill's flags, PoB's `skillFlags`: the names it holds as true.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct SkillFlags(BTreeSet<Box<str>>);
+
+impl SkillFlags {
+    /// Whether the flag `name` is set.
+    #[must_use]
+    pub fn contains(&self, name: &str) -> bool {
+        self.0.contains(name)
+    }
+
+    /// The flags set, ascending.
+    pub fn iter(&self) -> impl Iterator<Item = &str> {
+        self.0.iter().map(|name| &**name)
+    }
+
+    /// Sets the flag `name`.
+    pub(crate) fn set(&mut self, name: &str) {
+        if !self.0.contains(name) {
+            self.0.insert(name.into());
+        }
+    }
+
+    /// Clears the flag `name`.
+    pub(crate) fn unset(&mut self, name: &str) {
+        self.0.remove(name);
+    }
+}
+
+/// Why PoB disables an active skill, its `disableReason`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum DisableReason {
+    /// "This skill requires a Shield".
+    RequiresShield,
+    /// "Main Hand weapon is not usable with this skill".
+    MainHand,
+    /// "Off Hand weapon is not usable with this skill".
+    OffHand,
+    /// "Skills of this type are disabled": a `DisableSkill` mod without `EnableSkill`.
+    Disabled,
+}
+
+/// An active skill: its types, flags, the supports it takes and its weapon, mod and keyword
+/// flags.
+#[derive(Clone, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct ActiveSkill {
+    /// The skill's id.
+    pub id: Box<str>,
+    /// The skill's types with those its supports add.
+    pub types: Box<[SkillTypeId]>,
+    /// The skill's flags; a disabled skill has only `disable`.
+    pub flags: SkillFlags,
+    /// The supports it takes, as indices into its effect's
+    /// [`supports`](crate::EffectState::supports), in their order.
+    pub supports: Box<[usize]>,
+    /// The mod flags of the main hand's and the off hand's attacks, PoB's `weapon1Flags` and
+    /// `weapon2Flags`.
+    pub weapon_flags: [ModFlags; 2],
+    /// The skill's mod flags, PoB's `skillModFlags`.
+    pub mod_flags: ModFlags,
+    /// The skill's keyword flags.
+    pub keyword_flags: KeywordFlags,
+    /// Why the skill is disabled, if it is.
+    pub disabled: Option<DisableReason>,
+}
+
+impl ActiveSkill {
+    /// The bytes the record holds on the heap.
+    pub(crate) fn heap_bytes(&self) -> usize {
+        let flags: usize = self.flags.iter().map(|name| name.len() + 32).sum();
+        self.id.len()
+            + std::mem::size_of_val(&*self.types)
+            + std::mem::size_of_val(&*self.supports)
+            + flags
+    }
+}

@@ -1,0 +1,1009 @@
+//! Skill setup: gem resolution and level validation, the groups that tree nodes grant, the main
+//! socket group and the weapon set it implies, checked against PoB's committed goldens.
+
+// Tests may unwrap and panic (docs/standards/rust.md); clippy does not see helpers as tests.
+#![allow(clippy::unwrap_used, clippy::panic, clippy::indexing_slicing)]
+
+mod common;
+
+use std::fs;
+use std::path::Path;
+use std::time::{Duration, Instant};
+
+use tc_build::{Build, Limits};
+use tc_core::budget::{BudgetLimits, Counter};
+use tc_core::canon;
+use tc_core::model::{KeywordFlags, ModFlags, Modifier};
+use tc_core::{ModSource, ParseResult, RequestBudget};
+use tc_data::AltQuality;
+use tc_engine::setup::{GemInstance, Setup, SetupStages, new_state, resolve};
+use tc_engine::{ActiveSkill, CalcError, DisableReason};
+use tc_engine::{DiagnosticKind, Envs, PassEnv, StageId};
+
+use common::{DATA, WITCH, Xml};
+
+/// The setup of `build` on the committed data.
+fn setup(build: &Build) -> Setup<'static> {
+    resolve(build, &DATA, &mut RequestBudget::default()).unwrap()
+}
+
+/// A level-1 Witch with the `<Skills>` children `skills` and `mainSocketGroup` `main`, plus
+/// `rest`.
+fn witch(skills: &str, main: &str, rest: &str) -> Build {
+    let rest = format!(r#"<Skills><SkillSet id="1">{skills}</SkillSet></Skills>{rest}"#);
+    let spec = format!(r#"{WITCH} nodes="""#);
+    let mut build = Xml {
+        spec: &spec,
+        rest: &rest,
+        ..Xml::default()
+    }
+    .build();
+    build.main_socket_group = main.parse().unwrap();
+    build
+}
+
+/// The first gem of the first group of a Witch with that one gem.
+fn gem(attributes: &str) -> (GemInstance<'static>, Vec<&'static str>) {
+    let build = witch(&format!("<Skill><Gem {attributes}/></Skill>"), "1", "");
+    let setup = setup(&build);
+    let skills = setup.skills();
+    (
+        skills.groups()[0].gems[0].clone(),
+        skills.unsupported().to_vec(),
+    )
+}
+
+/// The committed L4 golden directory of fixture `id`.
+fn golden_dir(id: &str) -> std::path::PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join(format!("../../tests/crosscheck/golden/L4/{id}"))
+}
+
+/// The build of fixture `id`, with `edit` applied to its XML.
+fn fixture(id: &str, edit: impl FnOnce(String) -> String) -> Build {
+    let xml = edit(fs::read_to_string(golden_dir(id).join("build.xml")).unwrap());
+    Build::from_xml(
+        xml.as_bytes(),
+        &Limits::default(),
+        &mut RequestBudget::default(),
+    )
+    .unwrap()
+}
+
+/// A fixture whose tree grants Brinerot Conduit from node 635 at level 50.
+const GRANTS_BRINEROT: &str = "tree-variant-inferred-duelist-l50";
+
+/// A fixture whose tree grants Virtuous Barrier, a skill only the tree grants, from node 11641
+/// at level 50.
+const GRANTS_BARRIER: &str = "tree-variant-option-stats-mercenary-l50";
+
+/// Fixture `id` with `skills` as its active skill set and `mainSocketGroup` `main`.
+fn with_skills(id: &str, skills: &str, main: &str) -> Build {
+    fixture(id, |xml| {
+        let start = xml.find("<Skills").unwrap();
+        let end = xml.find("</Skills>").map_or_else(
+            || start + xml[start..].find("/>").unwrap() + 2,
+            |end| end + "</Skills>".len(),
+        );
+        let skills =
+            format!(r#"<Skills activeSkillSet="1"><SkillSet id="1">{skills}</SkillSet></Skills>"#);
+        let xml = format!("{}{skills}{}", &xml[..start], &xml[end..]);
+        let main = format!(r#"mainSocketGroup="{main}""#);
+        xml.replacen(r#"mainSocketGroup="1""#, &main, 1)
+    })
+}
+
+/// `GRANTS_BRINEROT` with `skills` and `mainSocketGroup` `main`.
+fn brinerot_with(skills: &str, main: &str) -> Build {
+    with_skills(GRANTS_BRINEROT, skills, main)
+}
+
+/// The level the tree grants `skill_id` at to a level-50 character: the highest up to its
+/// gem's natural maximum whose requirement is met.
+fn granted_level(skill_id: &str) -> u32 {
+    let skill = DATA.skill(skill_id).unwrap().unwrap();
+    let gems = DATA.gems().iter();
+    let max = gems
+        .filter(|gem| &*gem.granted_effect == skill_id)
+        .map(|gem| gem.natural_max_level);
+    (1..=max.max().unwrap())
+        .rev()
+        .find(|&n| skill.levels.get(n).unwrap().level_requirement.unwrap() <= 50.0)
+        .unwrap()
+}
+
+/// The skill ids of each group's gems.
+fn group_skills(setup: &Setup<'_>) -> Vec<Vec<String>> {
+    let groups = setup.skills().groups().iter();
+    groups
+        .map(|group| {
+            let gems = group.gems.iter();
+            gems.map(|gem| gem.skill_id.as_deref().unwrap_or("-").to_owned())
+                .collect()
+        })
+        .collect()
+}
+
+#[test]
+fn skill_setup_main_group_matches_every_golden_main_skill() {
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/crosscheck/golden/L4");
+    let mut checked = 0;
+    for entry in fs::read_dir(dir).unwrap() {
+        let path = entry.unwrap().path();
+        let id = path.file_name().unwrap().to_str().unwrap().to_owned();
+        let golden: serde_json::Value =
+            serde_json::from_slice(&fs::read(path.join("golden.json")).unwrap()).unwrap();
+        let main = &golden["main_skill"];
+        let skill_id = main["skill_id"].as_str().unwrap();
+        let build = fixture(&id, |xml| xml);
+        let setup = setup(&build);
+        let skills = setup.skills();
+        let main_skill = skills
+            .main_skill()
+            .map_or("MeleeUnarmedPlayer", |e| &*e.skill.id);
+        assert_eq!(main_skill, skill_id, "{id}");
+        if skill_id == "MeleeUnarmedPlayer" {
+            assert!(skills.main_group().is_none(), "{id}");
+        } else {
+            assert_eq!(
+                skills.main_socket_group(),
+                main["group"].as_f64().unwrap(),
+                "{id}"
+            );
+            let group = skills.main_group().unwrap();
+            let main_group = skills.groups().iter().position(|g| std::ptr::eq(g, group));
+            assert_eq!(skills.main_skill().map(|e| e.group), main_group, "{id}");
+        }
+        checked += 1;
+    }
+    assert!(checked >= 100, "{checked} goldens");
+}
+
+#[test]
+fn skill_setup_gem_resolves_by_game_id_and_keeps_a_valid_level() {
+    let (gem, unsupported) =
+        gem(r#"gemId="Metadata/Items/Gem/SkillGemFireball" level="7" quality="20""#);
+    assert_eq!(gem.gem.map(|gem| &*gem.name), Some("Fireball"));
+    assert_eq!(gem.skill_id.as_deref(), Some("FireballPlayer"));
+    assert_eq!(
+        gem.skill.map(|skill| skill.id.clone()),
+        Some("FireballPlayer".into())
+    );
+    assert_eq!((gem.level, gem.quality), (7.0, 20.0));
+    assert!(unsupported.is_empty(), "{unsupported:?}");
+}
+
+#[test]
+fn skill_setup_gem_without_game_id_resolves_by_skill_id() {
+    let (gem, _) = gem(r#"skillId="FireballPlayer" level="3""#);
+    assert_eq!(gem.gem.map(|gem| &*gem.name), Some("Fireball"));
+    assert_eq!(gem.level, 3.0);
+}
+
+#[test]
+fn skill_setup_gem_level_out_of_range_is_clamped_to_the_levels() {
+    let fireball = r#"gemId="Metadata/Items/Gem/SkillGemFireball""#;
+    let levels = DATA.skill("FireballPlayer").unwrap().unwrap().levels.len();
+    let top = f64::from(u32::try_from(levels).unwrap());
+    for (saved, want) in [("0", 1.0), ("-3", 1.0), ("99", top)] {
+        let (gem, _) = gem(&format!(r#"{fireball} level="{saved}""#));
+        assert_eq!(gem.level, want, "level {saved}");
+    }
+}
+
+#[test]
+fn skill_setup_gem_level_between_levels_takes_the_natural_maximum() {
+    let (gem, _) = gem(r#"gemId="Metadata/Items/Gem/SkillGemFireball" level="2.5""#);
+    assert_eq!(gem.level, 20.0);
+}
+
+#[test]
+fn skill_setup_gem_level_missing_from_sparse_levels_takes_the_first_level() {
+    let (gem, unsupported) =
+        gem(r#"gemId="Metadata/Items/Gems/SkillGemCastOnMeleeKill" level="1""#);
+    assert_eq!(gem.level, 8.0);
+    assert!(
+        !unsupported.contains(&"skills.gem_level"),
+        "{unsupported:?}"
+    );
+}
+
+#[test]
+fn skill_setup_unknown_gem_resolves_to_nothing_and_reports_its_name() {
+    let (unknown, unsupported) = gem(r#"gemId="Metadata/Items/Gem/NoSuchGem" nameSpec="Old Gem""#);
+    assert!(unknown.gem.is_none() && unknown.skill.is_none() && unknown.skill_id.is_none());
+    assert_eq!(unsupported, ["skills.gem_name"]);
+    let (_, unsupported) = gem(r#"gemId="Metadata/Items/Gem/NoSuchGem""#);
+    assert!(unsupported.is_empty(), "{unsupported:?}");
+}
+
+#[test]
+fn skill_setup_main_group_is_clamped_to_the_groups() {
+    let groups = r#"<Skill><Gem skillId="FireballPlayer"/></Skill><Skill><Gem skillId="ArcPlayer"/></Skill>"#;
+    for (main, want, group) in [("2", 2.0, Some(1)), ("9", 2.0, Some(1)), ("0", 0.0, None)] {
+        let build = witch(groups, main, "");
+        let setup = setup(&build);
+        let skills = setup.skills();
+        assert_eq!(skills.main_socket_group(), want, "main {main}");
+        let index = skills.main_group().map(|found| {
+            let mut all = skills.groups().iter();
+            all.position(|group| std::ptr::eq(group, found)).unwrap()
+        });
+        assert_eq!(index, group, "main {main}");
+    }
+}
+
+#[test]
+fn skill_setup_weapon_set_is_the_first_the_main_group_allows() {
+    let items = r#"<Items activeItemSet="1"><ItemSet id="1"/></Items>"#;
+    for (sets, want) in [
+        ("", 1.0),
+        (r#"set1="false""#, 2.0),
+        (r#"set1="false" set2="false" set3="true""#, 3.0),
+        (r#"set1="false" set2="false""#, 1.0),
+        (r#"set1="false" set2="false" set3="false""#, 1.0),
+    ] {
+        let group = format!(r#"<Skill {sets}><Gem skillId="FireballPlayer"/></Skill>"#);
+        let build = witch(&group, "1", items);
+        assert_eq!(setup(&build).skills().weapon_set(), want, "{sets}");
+    }
+    for (set, want) in [
+        (r#"useSecondWeaponSet="true""#, 2.0),
+        (r#"weaponSet="2""#, 2.0),
+        (r#"weaponSet="3""#, 3.0),
+        (r#"weaponSet="4""#, 4.0),
+    ] {
+        let items = format!(r#"<Items activeItemSet="1"><ItemSet id="1" {set}/></Items>"#);
+        let build = witch(
+            r#"<Skill set1="false" set3="true"><Gem skillId="FireballPlayer"/></Skill>"#,
+            "1",
+            &items,
+        );
+        assert_eq!(setup(&build).skills().weapon_set(), want, "{set}");
+    }
+}
+
+#[test]
+fn skill_setup_items_are_reported_unsupported() {
+    let build = witch(
+        "",
+        "1",
+        r#"<Items activeItemSet="1"><Item id="1"/><ItemSet id="1"/></Items>"#,
+    );
+    assert_eq!(
+        setup(&build).skills().unsupported(),
+        ["skills.item_granted"]
+    );
+}
+
+#[test]
+fn skill_setup_tree_node_grants_a_group_at_the_character_level() {
+    let build = brinerot_with("", "1");
+    let setup = setup(&build);
+    let skills = setup.skills();
+    assert_eq!(group_skills(&setup), [["BrinerotConduitPlayer"]]);
+    let group = &skills.groups()[0];
+    assert_eq!(group.source.as_deref(), Some("Tree:635"));
+    assert_eq!(
+        group.gems[0].level,
+        f64::from(granted_level("BrinerotConduitPlayer"))
+    );
+    assert!(group.gems[0].from_tree && group.gems[0].skill.is_some());
+    assert_eq!(skills.main_socket_group(), 1.0);
+}
+
+#[test]
+fn skill_setup_granted_group_updates_its_saved_group_and_keeps_its_supports() {
+    let saved = r#"<Skill source="Tree:635" label="kept"><Gem skillId="BrinerotConduitPlayer" level="1"/>
+        <Gem skillId="FireballPlayer" level="2"/></Skill>"#;
+    let setup = setup(&brinerot_with(saved, "1"));
+    assert_eq!(
+        group_skills(&setup),
+        [["BrinerotConduitPlayer", "FireballPlayer"]]
+    );
+    assert!(setup.skills().groups()[0].gems[0].level > 1.0);
+}
+
+#[test]
+fn skill_setup_drops_a_sourced_group_no_grant_matches() {
+    let saved = r#"<Skill source="Tree:1"><Gem skillId="ArcPlayer"/></Skill>
+        <Skill><Gem skillId="FireballPlayer"/></Skill>"#;
+    let setup = setup(&brinerot_with(saved, "2"));
+    assert_eq!(
+        group_skills(&setup),
+        [vec!["FireballPlayer"], vec!["BrinerotConduitPlayer"]]
+    );
+    assert_eq!(setup.skills().main_socket_group(), 1.0);
+}
+
+#[test]
+fn skill_setup_keeps_the_saved_main_when_the_main_group_is_dropped() {
+    let saved = r#"<Skill><Gem skillId="FireballPlayer"/></Skill>
+        <Skill source="Tree:1"><Gem skillId="ArcPlayer"/></Skill>"#;
+    let setup = setup(&brinerot_with(saved, "2"));
+    assert_eq!(setup.skills().main_socket_group(), 2.0);
+    assert_eq!(
+        group_skills(&setup),
+        [vec!["FireballPlayer"], vec!["BrinerotConduitPlayer"]]
+    );
+}
+
+#[test]
+fn skill_setup_granted_group_restores_its_removed_group() {
+    let removed = r#"<Skill removed="true" removedSource="Tree:635" removedSkillId="BrinerotConduitPlayer"
+        label="cached"><Gem skillId="FireballPlayer" level="4"/></Skill>"#;
+    let setup = setup(&brinerot_with(removed, "1"));
+    assert_eq!(
+        group_skills(&setup),
+        [["BrinerotConduitPlayer", "FireballPlayer"]]
+    );
+}
+
+#[test]
+fn skill_setup_charges_the_budget_for_groups_and_gems() {
+    let build = witch(r#"<Skill><Gem skillId="FireballPlayer"/></Skill>"#, "1", "");
+    let mut used = RequestBudget::default();
+    resolve(&build, &DATA, &mut used).unwrap();
+    let limit = used.used(Counter::Iterations) - 1;
+    let limits = BudgetLimits::default().with(Counter::Iterations, limit);
+    let err = resolve(&build, &DATA, &mut RequestBudget::new(limits)).unwrap_err();
+    assert!(matches!(err, CalcError::BudgetExceeded(_)), "{err:?}");
+}
+
+#[test]
+fn skill_setup_granted_group_merges_into_the_players_own_group_of_a_tree_skill() {
+    let level = granted_level("VirtuousBarrierPlayer");
+    let saved = format!(
+        r#"<Skill><Gem skillId="VirtuousBarrierPlayer" level="{level}"/><Gem skillId="ArcPlayer"/></Skill>
+        <Skill source="Tree:11641"><Gem skillId="VirtuousBarrierPlayer"/><Gem skillId="ArcPlayer"/>
+        <Gem skillId="FireballPlayer"/></Skill>"#
+    );
+    let setup = setup(&with_skills(GRANTS_BARRIER, &saved, "2"));
+    assert_eq!(
+        group_skills(&setup),
+        [["VirtuousBarrierPlayer", "ArcPlayer", "FireballPlayer"]]
+    );
+    let skills = setup.skills();
+    assert_eq!(skills.groups()[0].source.as_deref(), Some("Tree:11641"));
+    assert_eq!(skills.main_socket_group(), 1.0);
+}
+
+#[test]
+fn skill_setup_granted_group_takes_no_player_group_at_another_level_or_of_a_gem_skill() {
+    let barrier = r#"<Skill><Gem skillId="VirtuousBarrierPlayer" level="1"/></Skill>"#;
+    let setup_barrier = setup(&with_skills(GRANTS_BARRIER, barrier, "1"));
+    let level = granted_level("BrinerotConduitPlayer");
+    let brinerot =
+        format!(r#"<Skill><Gem skillId="BrinerotConduitPlayer" level="{level}"/></Skill>"#);
+    let setup_brinerot = setup(&brinerot_with(&brinerot, "1"));
+    for (setup, skill) in [
+        (setup_barrier, "VirtuousBarrierPlayer"),
+        (setup_brinerot, "BrinerotConduitPlayer"),
+    ] {
+        assert_eq!(group_skills(&setup), [[skill], [skill]]);
+        assert_eq!(setup.skills().groups()[0].source, None);
+    }
+}
+
+/// The skill ids of the active effects of a Witch with the groups `skills` and main group 1.
+fn effects(skills: &str) -> (Vec<String>, Option<String>, Vec<&'static str>) {
+    let build = witch(skills, "1", "");
+    let setup = setup(&build);
+    let skills = setup.skills();
+    let ids = skills
+        .effects()
+        .iter()
+        .map(|e| e.skill.id.to_string())
+        .collect();
+    let main = skills.main_skill().map(|e| e.skill.id.to_string());
+    (ids, main, skills.unsupported().to_vec())
+}
+
+const ANCESTRAL_CRY: &str = r#"gemId="Metadata/Items/Gem/SkillGemAncestralCry" level="1""#;
+
+#[test]
+fn skill_setup_effects_follow_the_gems_granted_effect_list() {
+    let (ids, main, unsupported) = effects(&format!(r#"<Skill><Gem {ANCESTRAL_CRY}/></Skill>"#));
+    let gem = DATA
+        .gems()
+        .iter()
+        .find(|gem| gem.granted_effect.as_ref() == "AncestralCryPlayer");
+    let want: Vec<String> = gem
+        .unwrap()
+        .skills
+        .iter()
+        .map(|id| DATA.skill(id).unwrap().unwrap())
+        .filter(|skill| !skill.support && !skill.stat_sets.is_empty())
+        .map(|skill| skill.id.to_string())
+        .collect();
+    assert!(want.len() > 1, "{want:?}");
+    assert_eq!(ids, want);
+    assert_eq!(main.as_deref(), Some("AncestralCryPlayer"));
+    assert!(unsupported.is_empty(), "{unsupported:?}");
+}
+
+#[test]
+fn skill_setup_main_active_skill_picks_and_clamps_within_the_main_group() {
+    let all = effects(&format!(r#"<Skill><Gem {ANCESTRAL_CRY}/></Skill>"#)).0;
+    for (index, want) in [
+        ("2", Some(&all[1])),
+        ("99", all.last()),
+        ("1.5", None),
+        ("0", None),
+    ] {
+        let group = format!(r#"<Skill mainActiveSkill="{index}"><Gem {ANCESTRAL_CRY}/></Skill>"#);
+        assert_eq!(effects(&group).1.as_ref(), want, "mainActiveSkill {index}");
+    }
+}
+
+#[test]
+fn skill_setup_effects_skip_disabled_groups_and_gems_but_keep_the_main_group() {
+    let groups = r#"<Skill enabled="false"><Gem skillId="FireballPlayer" level="1"/></Skill>
+        <Skill enabled="false"><Gem skillId="ArcPlayer" level="1"/></Skill>
+        <Skill enabled="true"><Gem skillId="FireballPlayer" level="1" enabled="false"/>
+        <Gem skillId="ArcPlayer" level="1"/></Skill>"#;
+    let (ids, main, _) = effects(groups);
+    assert_eq!(ids, ["FireballPlayer", "ArcPlayer"]);
+    assert_eq!(main.as_deref(), Some("FireballPlayer"));
+}
+
+#[test]
+fn skill_setup_effect_level_adds_corruption_and_reads_the_stat_set() {
+    let group = r#"<Skill><Gem skillId="FireballPlayer" level="5" corruptLevel="2" quality="7">
+        <StatSetIndex grantedEffect="FireballPlayer" index="2"/></Gem>
+        <Gem skillId="ArcPlayer" level="1" corruptLevel="-3"/></Skill>"#;
+    let build = witch(group, "1", "");
+    let setup = setup(&build);
+    let [fireball, arc] = setup.skills().effects() else {
+        panic!("two effects");
+    };
+    assert_eq!(
+        (fireball.level, fireball.quality, fireball.stat_set),
+        (7.0, 7.0, 2.0)
+    );
+    assert_eq!((arc.level, arc.stat_set), (1.0, 1.0));
+}
+
+#[test]
+fn skill_setup_counts_motes_of_active_gems_not_from_the_tree() {
+    let groups = r#"<Skill><Gem skillId="FireballPlayer" level="1"/><Gem skillId="FireballPlayer" level="1"/></Skill>
+        <Skill enabled="false"><Gem skillId="ArcPlayer" level="1"/></Skill>"#;
+    let build = witch(groups, "1", "");
+    let motes = setup(&build).skills().motes();
+    assert_eq!(
+        (motes.strength, motes.dexterity, motes.intelligence),
+        (3.0, 3.0, 7.0)
+    );
+    let tree = setup(&brinerot_with("", "1")).skills().motes();
+    assert_eq!(
+        (tree.strength, tree.dexterity, tree.intelligence),
+        (3.0, 3.0, 3.0)
+    );
+}
+
+#[test]
+fn skill_setup_reports_only_supports_an_effect_takes_and_other_weapon_set_groups() {
+    let support = r#"<Skill><Gem skillId="FireballPlayer" level="1"/>
+        <Gem gemId="Metadata/Items/Gem/SupportGemAbidingHex" level="1"/></Skill>"#;
+    let (ids, _, unsupported) = effects(support);
+    assert_eq!(
+        (ids.as_slice(), unsupported.as_slice()),
+        (["FireballPlayer".to_owned()].as_slice(), [].as_slice())
+    );
+    let other_set = r#"<Skill><Gem skillId="FireballPlayer" level="1"/></Skill>
+        <Skill enabled="true" set1="false" set3="false"><Gem skillId="ArcPlayer" level="1"/></Skill>"#;
+    assert_eq!(effects(other_set).2, ["skills.weapon_set_contexts"]);
+}
+
+/// The mechanics `setup.skills` reports for `build`, parsing mod lines with `source`.
+fn stage_mechanics(build: &Build, source: &dyn ModSource) -> Vec<&'static str> {
+    let setup = setup(build);
+    let stages = SetupStages::new(build, &DATA, &setup, source);
+    let mut budget = RequestBudget::default();
+    let schedule = stages.schedule(&mut budget).unwrap();
+    let mut envs = Envs::new(new_state(&DATA, &mut budget).unwrap());
+    schedule.run(&mut envs, &mut budget).unwrap();
+    let state = envs.get(PassEnv::Main);
+    state
+        .diagnostics()
+        .iter()
+        .filter(|d| d.invocation.stage == StageId::new("setup.skills"))
+        .map(|d| match d.kind {
+            DiagnosticKind::Unsupported { mechanic } => mechanic,
+            ref other => panic!("{other:?}"),
+        })
+        .collect()
+}
+
+#[test]
+fn skill_setup_stage_reports_the_skill_mechanics() {
+    let flare = MANA_FLARE.replace("/>", r#" quality="0"/>"#);
+    let group =
+        format!(r#"<Skill><Gem skillId="FireballPlayer" level="1" quality="0"/>{flare}</Skill>"#);
+    let build = witch(&group, "1", "");
+    assert_eq!(
+        stage_mechanics(&build, DATA.oracle()),
+        ["skills.support_effects"]
+    );
+}
+
+#[test]
+fn skill_setup_keeps_one_context_version_of_an_unsupported_gem() {
+    let gem =
+        r#"<Skill><Gem gemId="Metadata/Items/Gems/SupportGemCloudOfVipers" level="1"/></Skill>"#;
+    let (ids, main, _) = effects(gem);
+    assert_eq!(ids, ["CloudOfVipersAttackPlayer"]);
+    assert_eq!(main.as_deref(), Some("CloudOfVipersAttackPlayer"));
+}
+
+/// The envs after running the setup schedule of `build`.
+fn run_setup(build: &Build) -> Envs {
+    run_with(build, DATA.oracle())
+}
+
+/// The envs after running the setup schedule of `build`, parsing mod lines with `source`.
+fn run_with(build: &Build, source: &dyn ModSource) -> Envs {
+    let setup = setup(build);
+    let stages = SetupStages::new(build, &DATA, &setup, source);
+    let mut budget = RequestBudget::default();
+    let schedule = stages.schedule(&mut budget).unwrap();
+    let mut envs = Envs::new(new_state(&DATA, &mut budget).unwrap());
+    schedule.run(&mut envs, &mut budget).unwrap();
+    envs
+}
+
+#[test]
+fn skill_setup_stage_applies_the_trees_gem_properties_to_each_effect() {
+    let build = fixture(GRANTS_BARRIER, |xml| xml);
+    let envs = run_setup(&build);
+    let state = envs.get(PassEnv::Main);
+    let [barrier] = state.effects() else {
+        panic!("one effect: {:?}", state.effects());
+    };
+    assert_eq!(
+        (
+            barrier.effect,
+            barrier.level,
+            barrier.quality,
+            barrier.stat_set
+        ),
+        (0, 12.0, 4.0, 1.0)
+    );
+}
+
+#[test]
+fn skill_setup_stage_records_the_groups_supports_with_gem_properties() {
+    let groups = r#"<Skill><Gem skillId="FireballPlayer" level="3" quality="1"/>
+        <Gem gemId="Metadata/Items/Gem/SupportGemAbidingHex" level="1" quality="7"/></Skill>
+        <Skill><Gem skillId="ArcPlayer" level="1"/></Skill>"#;
+    let build = with_skills(GRANTS_BARRIER, groups, "1");
+    let envs = run_setup(&build);
+    let state = envs.get(PassEnv::Main);
+    let [fireball, arc] = state.effects() else {
+        panic!("two effects: {:?}", state.effects());
+    };
+    assert_eq!((fireball.level, fireball.quality), (3.0, 5.0));
+    let [support] = &*fireball.supports else {
+        panic!("one support: {:?}", fireball.supports);
+    };
+    assert_eq!(
+        (support.support, support.level, support.quality),
+        (0, 1.0, 11.0)
+    );
+    assert!(arc.supports.is_empty());
+}
+
+#[test]
+fn skill_setup_clamps_the_saved_main_group_before_the_tree_grants_one() {
+    let groups = r#"<Skill><Gem skillId="FireballPlayer" level="1"/></Skill>
+        <Skill><Gem skillId="ArcPlayer" level="1"/></Skill>"#;
+    for main in ["3", "1e999"] {
+        let setup = setup(&brinerot_with(groups, main));
+        let skills = setup.skills();
+        assert_eq!(
+            group_skills(&setup),
+            [
+                vec!["FireballPlayer"],
+                vec!["ArcPlayer"],
+                vec!["BrinerotConduitPlayer"]
+            ],
+            "main {main}"
+        );
+        assert_eq!(skills.main_socket_group(), 2.0, "main {main}");
+        let main_skill = skills.main_skill().map(|e| &*e.skill.id);
+        assert_eq!(main_skill, Some("ArcPlayer"), "main {main}");
+    }
+}
+
+#[test]
+fn skill_setup_merge_of_many_unresolved_gems_stays_fast() {
+    let level = granted_level("VirtuousBarrierPlayer");
+    let n = 40_000;
+    let named = |prefix: &str| -> String {
+        (0..n)
+            .map(|i| format!(r#"<Gem nameSpec="{prefix}{i}"/>"#))
+            .collect()
+    };
+    let (own, granted) = (named("a"), named("b"));
+    let saved = format!(
+        r#"<Skill><Gem skillId="VirtuousBarrierPlayer" level="{level}"/>{own}</Skill>
+        <Skill source="Tree:11641"><Gem skillId="VirtuousBarrierPlayer"/>{granted}</Skill>"#
+    );
+    let build = with_skills(GRANTS_BARRIER, &saved, "1");
+    let start = Instant::now();
+    let setup = setup(&build);
+    let elapsed = start.elapsed();
+    let groups = setup.skills().groups();
+    assert_eq!(groups.len(), 1);
+    let gems = &groups[0].gems;
+    assert_eq!(gems.len(), 2 * n + 1);
+    assert_eq!(&*gems[2 * n].name_spec, format!("b{}", n - 1));
+    assert!(elapsed < Duration::from_secs(3), "{elapsed:?}");
+}
+
+#[test]
+fn skill_setup_decodes_each_skill_record_once() {
+    let one = r#"<Gem skillId="FireballPlayer" level="1"/>"#;
+    let memory = |gems: usize| {
+        let build = witch(&format!("<Skill>{}</Skill>", one.repeat(gems)), "1", "");
+        let mut budget = RequestBudget::default();
+        let start = Instant::now();
+        let setup = resolve(&build, &DATA, &mut budget).unwrap();
+        assert_eq!(setup.skills().effects().len(), gems);
+        (budget.used(Counter::Memory), start.elapsed())
+    };
+    let (single, _) = memory(1);
+    let (many, elapsed) = memory(5_000);
+    assert_eq!(many, single);
+    assert!(elapsed < Duration::from_secs(3), "{elapsed:?}");
+}
+
+/// A mod source for custom mod lines: thorns damage, which PoB checks whatever the mod's tags,
+/// two mods that are not thorns damage, and the third weapon set.
+struct Lines;
+
+impl ModSource for Lines {
+    fn parse(
+        &self,
+        line: &str,
+        _: &mut RequestBudget,
+    ) -> Result<Option<ParseResult>, tc_core::Error> {
+        let json = match line {
+            "thorns" => {
+                r##"{"#1":{"type":"Condition","var":"Never"},"flags":32,"keywordFlags":0,"name":"PhysicalMax","type":"BASE","value":1}"##
+            }
+            "increased thorns" => {
+                r#"{"flags":32,"keywordFlags":0,"name":"PhysicalMax","type":"INC","value":1}"#
+            }
+            "chaos" => r#"{"flags":0,"keywordFlags":0,"name":"ChaosMin","type":"BASE","value":1}"#,
+            "third set" => {
+                r#"{"flags":0,"keywordFlags":0,"name":"AdditionalWeaponSet","type":"FLAG","value":true}"#
+            }
+            "disable skills" => {
+                r#"{"flags":0,"keywordFlags":0,"name":"DisableSkill","type":"FLAG","value":true}"#
+            }
+            "enable skills" => {
+                r#"{"flags":0,"keywordFlags":0,"name":"EnableSkill","type":"FLAG","value":true}"#
+            }
+            "gemling quality" => {
+                r#"{"flags":0,"keywordFlags":0,"name":"GemlingQuality","type":"FLAG","value":true}"#
+            }
+            "hollow palm" => {
+                r#"{"flags":0,"keywordFlags":0,"name":"Keystone","type":"LIST","value":"Hollow Palm Technique"}"#
+            }
+            _ => return Ok(None),
+        };
+        let modifier = Modifier::try_from(&canon::decode(json.as_bytes()).unwrap()).unwrap();
+        Ok(Some(ParseResult {
+            mods: Some(vec![modifier]),
+            extra: None,
+        }))
+    }
+}
+
+/// A Witch with the groups `skills`, main group 1, the custom mod lines `lines` and the items
+/// `items`.
+fn witch_with_lines(skills: &str, lines: &str, items: &str) -> Build {
+    let config = format!(
+        r#"<Config activeConfigSet="1"><ConfigSet id="1"><CustomModifierBlock enabled="true" title="T">{lines}</CustomModifierBlock></ConfigSet></Config>{items}"#
+    );
+    witch(skills, "1", &config)
+}
+
+#[test]
+fn skill_setup_stage_reports_thorns_damage_in_the_mod_db_whatever_its_tags() {
+    let fireball = r#"<Skill><Gem skillId="FireballPlayer" level="1" quality="0"/></Skill>"#;
+    for (lines, want) in [
+        ("thorns", &["skills.thorns"][..]),
+        ("increased thorns\nchaos", &[]),
+    ] {
+        let build = witch_with_lines(fireball, lines, "");
+        assert_eq!(stage_mechanics(&build, &Lines), want, "{lines}");
+    }
+}
+
+#[test]
+fn skill_setup_reports_a_saved_thorns_group_and_thorns_gems_of_dropped_groups() {
+    let thorns_group =
+        r#"<Skill source="Thorns"><Gem skillId="FireballPlayer" level="1"/></Skill>"#;
+    let dropped = r#"<Skill source="Tree:1" enabled="true"><Gem skillId="ScavengedPlatingPlayer" level="1"/></Skill>"#;
+    for groups in [thorns_group, dropped] {
+        let setup = setup(&brinerot_with(groups, "1"));
+        assert_eq!(group_skills(&setup), [["BrinerotConduitPlayer"]]);
+        assert!(
+            setup.skills().unsupported().contains(&"skills.thorns"),
+            "{groups}"
+        );
+    }
+}
+
+#[test]
+fn skill_setup_reports_a_third_set_group_only_when_the_player_has_a_third_set() {
+    let groups = r#"<Skill><Gem skillId="FireballPlayer" level="1" quality="0"/></Skill>
+        <Skill enabled="true" set1="false" set2="false" set3="true"><Gem skillId="ArcPlayer" level="1" quality="0"/></Skill>"#;
+    let contexts: &[&str] = &["skills.weapon_set_contexts"];
+    for (lines, want) in [("third set", contexts), ("", &[])] {
+        let build = witch_with_lines(groups, lines, "");
+        assert_eq!(stage_mechanics(&build, &Lines), want, "{lines:?}");
+    }
+    let active_third = r#"<Items activeItemSet="1"><ItemSet id="1" weaponSet="3"/></Items>"#;
+    let main_off_third = r#"<Skill set3="false"><Gem skillId="FireballPlayer" level="1" quality="0"/></Skill>
+        <Skill enabled="true" set1="false" set2="false" set3="true"><Gem skillId="ArcPlayer" level="1" quality="0"/></Skill>"#;
+    let build = witch_with_lines(main_off_third, "", active_third);
+    assert_eq!(setup(&build).skills().weapon_set(), 1.0);
+    assert_eq!(stage_mechanics(&build, &Lines), contexts);
+}
+
+/// The mote counts of `build`, as (strength, dexterity, intelligence).
+fn motes(build: &Build) -> (f64, f64, f64) {
+    let motes = setup(build).skills().motes();
+    (motes.strength, motes.dexterity, motes.intelligence)
+}
+
+#[test]
+fn skill_setup_counts_motes_per_gem_as_pob_does() {
+    let two_attributes = r#"<Skill><Gem skillId="ArcticCyclonePlayer" level="1"/></Skill>"#;
+    let multi_effect = format!(r#"<Skill><Gem {ANCESTRAL_CRY}/></Skill>"#);
+    let disabled_main =
+        r#"<Skill enabled="false"><Gem skillId="FireballPlayer" level="1"/></Skill>"#;
+    for (groups, want) in [
+        (two_attributes, (4.0, 4.0, 3.0)),
+        (&multi_effect, (5.0, 3.0, 3.0)),
+        (disabled_main, (3.0, 3.0, 5.0)),
+    ] {
+        assert_eq!(motes(&witch(groups, "1", "")), want, "{groups}");
+    }
+    let tree_group = r#"<Skill source="Tree:635"><Gem skillId="BrinerotConduitPlayer" level="1"/>
+        <Gem skillId="FireballPlayer" level="1"/></Skill>"#;
+    assert_eq!(motes(&brinerot_with(tree_group, "1")), (3.0, 3.0, 5.0));
+    let own_barrier = r#"<Skill><Gem skillId="VirtuousBarrierPlayer" level="1"/>
+        <Gem skillId="FireballPlayer" level="1"/></Skill>"#;
+    let build = with_skills(GRANTS_BARRIER, own_barrier, "1");
+    assert_eq!(
+        group_skills(&setup(&build)),
+        [
+            vec!["VirtuousBarrierPlayer", "FireballPlayer"],
+            vec!["VirtuousBarrierPlayer"]
+        ]
+    );
+    assert_eq!(motes(&build), (3.0, 3.0, 5.0));
+}
+
+const MANA_FLARE: &str = r#"<Gem gemId="Metadata/Items/Gems/SupportGemManaFlare" level="1"/>"#;
+
+#[test]
+fn skill_setup_context_versions_follow_the_skills_their_support_supports() {
+    let fireball = r#"<Gem skillId="FireballPlayer" level="1"/>"#;
+    let boneshatter = r#"<Gem skillId="BoneshatterPlayer" level="1"/>"#;
+    for (gems, want) in [
+        (
+            fireball,
+            &["FireballPlayer", "TriggeredManaFlarePlayer"][..],
+        ),
+        (
+            boneshatter,
+            &["BoneshatterPlayer", "TriggeredManaFlareAttackPlayer"],
+        ),
+        (
+            r#"<Gem skillId="FortifyingCryPlayer" level="1"/>"#,
+            &[
+                "FortifyingCryPlayer",
+                "FortifyingCryShockwavePlayer",
+                "TriggeredManaFlarePlayer",
+            ],
+        ),
+        (
+            &format!("{fireball}{boneshatter}"),
+            &[
+                "FireballPlayer",
+                "BoneshatterPlayer",
+                "TriggeredManaFlarePlayer",
+                "TriggeredManaFlareAttackPlayer",
+            ],
+        ),
+    ] {
+        let (ids, _, unsupported) = effects(&format!("<Skill>{gems}{MANA_FLARE}</Skill>"));
+        assert_eq!(ids, want, "{gems}");
+        assert_eq!(unsupported, ["skills.support_effects"], "{gems}");
+    }
+}
+
+#[test]
+fn skill_setup_stage_records_the_best_of_two_copies_of_a_support() {
+    let flare = |quality: &str| MANA_FLARE.replace("/>", &format!(r#" quality="{quality}"/>"#));
+    let group = format!(
+        r#"<Skill><Gem skillId="FireballPlayer" level="1"/>{}{}</Skill>"#,
+        flare("5"),
+        flare("10")
+    );
+    let build = with_skills(GRANTS_BARRIER, &group, "1");
+    let envs = run_setup(&build);
+    let state = envs.get(PassEnv::Main);
+    let fireball = &state.effects()[0];
+    let [best] = &*fireball.supports else {
+        panic!("one support: {:?}", fireball.supports);
+    };
+    assert_eq!((best.support, best.level, best.quality), (1, 1.0, 14.0));
+}
+
+#[test]
+fn skill_setup_stage_reports_tied_copies_of_a_support_without_quality_after_gem_properties() {
+    let flare = |quality: &str| MANA_FLARE.replace("/>", &format!("{quality}/>"));
+    for (second, want) in [(r#" quality="0""#, false), ("", true)] {
+        let group = format!(
+            r#"<Skill><Gem skillId="FireballPlayer" level="1"/>{}{}</Skill>"#,
+            flare(r#" quality="0""#),
+            flare(second)
+        );
+        let build = witch(&group, "1", "");
+        let resolved = setup(&build).skills().unsupported().to_vec();
+        assert!(!resolved.contains(&"skills.gem_quality"), "{second}");
+        let staged = stage_mechanics(&build, DATA.oracle());
+        assert_eq!(staged.contains(&"skills.gem_quality"), want, "{second}");
+    }
+    let group = format!(
+        r#"<Skill><Gem skillId="FireballPlayer" level="1"/>{}{}</Skill>"#,
+        flare(r#" quality="0""#),
+        flare("")
+    );
+    let build = witch_with_lines(&group, "+5% to Quality of all Skills", "");
+    let staged = stage_mechanics(&build, DATA.oracle());
+    assert!(!staged.contains(&"skills.gem_quality"), "{staged:?}");
+}
+
+#[test]
+fn skill_setup_stage_clamps_a_support_level_raised_by_gem_properties() {
+    let group = r#"<Skill><Gem skillId="FireballPlayer" level="1"/>
+        <Gem gemId="Metadata/Items/Gem/SupportGemAdmixture" level="1"/></Skill>"#;
+    let build = witch_with_lines(group, "+1 to Level of all Chaos Skills", "");
+    let envs = run_setup(&build);
+    let state = envs.get(PassEnv::Main);
+    let [support] = &*state.effects()[0].supports else {
+        panic!("one support: {:?}", state.effects());
+    };
+    assert_eq!((support.support, support.level), (0, 1.0));
+}
+
+/// The active skill of each effect of a Witch with the groups `skills`, main group 1 and the
+/// custom mod lines `lines`, and the default skill.
+fn active_skills(skills: &str, lines: &str) -> (Vec<ActiveSkill>, Option<ActiveSkill>) {
+    let envs = run_with(&witch_with_lines(skills, lines, ""), &Lines);
+    let state = envs.get(PassEnv::Main);
+    let effects = state.effects().iter().map(|e| e.skill.clone()).collect();
+    (effects, state.default_skill().cloned())
+}
+
+fn one_skill(gem: &str, lines: &str) -> ActiveSkill {
+    let group = format!(r#"<Skill><Gem skillId="{gem}" level="1" quality="0"/></Skill>"#);
+    let (skills, default) = active_skills(&group, lines);
+    assert!(default.is_none());
+    let [skill] = &*skills else {
+        panic!("one skill: {skills:?}");
+    };
+    skill.clone()
+}
+
+fn flag_names(skill: &ActiveSkill) -> Vec<&str> {
+    skill.flags.iter().collect()
+}
+
+#[test]
+fn active_skill_of_a_spell_has_cast_flags_and_no_weapon_flags() {
+    let fireball = one_skill("FireballPlayer", "");
+    assert_eq!(&*fireball.id, "FireballPlayer");
+    assert_eq!(fireball.disabled, None);
+    let flags = flag_names(&fireball);
+    assert!(
+        flags.contains(&"hit") && flags.contains(&"selfCast"),
+        "{flags:?}"
+    );
+    assert!(!flags.contains(&"weapon1Attack"), "{flags:?}");
+    assert_eq!(fireball.weapon_flags, [ModFlags::empty(); 2]);
+    let cast = ModFlags::HIT | ModFlags::CAST | ModFlags::SPELL;
+    assert!(
+        fireball.mod_flags.contains(cast),
+        "{:?}",
+        fireball.mod_flags
+    );
+    assert!(
+        fireball
+            .keyword_flags
+            .contains(KeywordFlags::SPELL | KeywordFlags::HIT)
+    );
+}
+
+#[test]
+fn active_skill_of_an_unarmed_attack_attacks_with_the_main_hand_or_both_with_hollow_palm() {
+    let palm = one_skill("CracklingPalmPlayer", "");
+    assert_eq!(palm.weapon_flags, [ModFlags::UNARMED, ModFlags::empty()]);
+    let flags = flag_names(&palm);
+    assert!(flags.contains(&"weapon1Attack") && !flags.contains(&"weapon2Attack"));
+    assert!(palm.mod_flags.contains(ModFlags::ATTACK | ModFlags::HIT));
+    let hollow = one_skill("CracklingPalmPlayer", "hollow palm");
+    assert_eq!(hollow.weapon_flags, [ModFlags::UNARMED; 2]);
+    let flags = flag_names(&hollow);
+    assert!(flags.contains(&"weapon2Attack") && flags.contains(&"bothWeaponAttack"));
+}
+
+#[test]
+fn active_skill_without_a_usable_weapon_or_shield_is_disabled_with_only_the_disable_flag() {
+    let boneshatter = one_skill("BoneshatterPlayer", "");
+    assert_eq!(boneshatter.disabled, Some(DisableReason::MainHand));
+    assert_eq!(flag_names(&boneshatter), ["disable"]);
+    let cry = r#"<Skill><Gem skillId="FortifyingCryPlayer" level="1" quality="0"/></Skill>"#;
+    let (skills, _) = active_skills(cry, "");
+    assert_eq!(skills.len(), 2);
+    for skill in &skills {
+        assert_eq!(
+            skill.disabled,
+            Some(DisableReason::RequiresShield),
+            "{}",
+            skill.id
+        );
+        assert_eq!(flag_names(skill), ["disable"]);
+    }
+}
+
+#[test]
+fn active_skill_is_disabled_by_disable_skill_unless_enable_skill() {
+    let disabled = one_skill("FireballPlayer", "disable skills");
+    assert_eq!(disabled.disabled, Some(DisableReason::Disabled));
+    assert_eq!(flag_names(&disabled), ["disable"]);
+    let enabled = one_skill("FireballPlayer", "disable skills\nenable skills");
+    assert_eq!(enabled.disabled, None);
+}
+
+#[test]
+fn active_skill_default_is_the_unarmed_melee_skill_when_there_is_no_main_skill() {
+    let (skills, default) = active_skills("", "");
+    assert!(skills.is_empty());
+    let default = default.expect("a default skill");
+    assert_eq!(&*default.id, "MeleeUnarmedPlayer");
+    assert_eq!(default.weapon_flags[0], ModFlags::UNARMED);
+    assert_eq!(default.disabled, None);
+}
+
+#[test]
+fn active_skill_of_a_gem_without_quality_is_reported() {
+    let group = r#"<Skill><Gem skillId="FireballPlayer" level="1"/></Skill>"#;
+    let build = witch(group, "1", "");
+    assert!(stage_mechanics(&build, DATA.oracle()).contains(&"skills.instance_stats"));
+}
+
+#[test]
+fn skill_setup_alt_quality_comes_from_an_allocated_gemling_quality_node() {
+    let without = run_setup(&fixture(GRANTS_BARRIER, |xml| xml));
+    assert_eq!(
+        without.get(PassEnv::Main).alt_quality(),
+        AltQuality::Without
+    );
+    let thaumaturgy = |xml: String| xml.replace(r#"60287""#, r#"60287,45248,14429""#);
+    let with = run_setup(&fixture(GRANTS_BARRIER, thaumaturgy));
+    assert_eq!(with.get(PassEnv::Main).alt_quality(), AltQuality::With);
+}
+
+#[test]
+fn skill_setup_alt_quality_ignores_a_gemling_quality_custom_mod() {
+    let fireball = r#"<Skill><Gem skillId="FireballPlayer" level="1" quality="0"/></Skill>"#;
+    let envs = run_with(&witch_with_lines(fireball, "gemling quality", ""), &Lines);
+    assert_eq!(envs.get(PassEnv::Main).alt_quality(), AltQuality::Without);
+}

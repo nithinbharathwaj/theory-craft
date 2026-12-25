@@ -348,7 +348,10 @@ fn setup_reports_config_options_items_skills_and_party_buffs_it_does_not_read() 
     );
     let envs = set_up(&witch("", used));
     let state = envs.get(PassEnv::Main);
-    assert_eq!(unsupported(state), ["items", "skills", "party"]);
+    assert_eq!(
+        unsupported(state),
+        ["items", "party", "skills.item_granted"]
+    );
     let ignored = concat!(
         r#"<Party><ImportedBuffs name="EnemyMods"></ImportedBuffs>"#,
         r#"<ImportedBuffs name="Unknown">Condition:Blinded</ImportedBuffs>"#,
@@ -401,12 +404,14 @@ fn setup_runs_identically_twice() {
 
 const LIFE: &str = r#"{"flags":0,"keywordFlags":0,"name":"Life","type":"BASE","value":1}"#;
 const MINION_LIFE: &str = r#"{"flags":0,"keywordFlags":0,"name":"MinionModifier","type":"LIST","value":{"mod":{"flags":0,"keywordFlags":0,"name":"Life","type":"MORE","value":10}}}"#;
+const EXTRA_SUPPORT: &str = r#"{"flags":0,"keywordFlags":0,"name":"ExtraSupport","type":"LIST","value":{"level":1,"skillId":"SupportManaFlarePlayer"}}"#;
+const GEM_CORRUPTION: &str = r#"{"flags":0,"keywordFlags":0,"name":"GemProperty","type":"LIST","value":{"key":"corruptLevel","keyword":"all","value":1}}"#;
 
 fn decode(json: &str) -> Modifier {
     Modifier::try_from(&canon::decode(json.as_bytes()).unwrap()).unwrap()
 }
 
-/// A mod source that knows four lines: two that parse, one PoB cannot parse, and one it parses
+/// A mod source that knows six lines: four that parse, one PoB cannot parse, and one it parses
 /// in part.
 struct Fake;
 
@@ -425,9 +430,26 @@ impl ModSource for Fake {
             "minion life" => Some(answer(Some(vec![decode(MINION_LIFE)]), None)),
             "nonsense" => Some(answer(None, Some("nonsense"))),
             "life and more" => Some(answer(Some(vec![decode(LIFE)]), Some("and more"))),
+            "extra support" => Some(answer(Some(vec![decode(EXTRA_SUPPORT)]), None)),
+            "gem corruption" => Some(answer(Some(vec![decode(GEM_CORRUPTION)]), None)),
             _ => None,
         })
     }
+}
+
+#[test]
+fn skills_report_item_supports_and_gem_properties_they_cannot_apply() {
+    let blocks = custom(concat!(
+        r#"<CustomModifierBlock enabled="true" title="A">extra support"#,
+        "\n",
+        r#"gem corruption</CustomModifierBlock>"#,
+    ));
+    let envs = run_with(&witch("", &blocks), BudgetLimits::default(), &Fake).unwrap();
+    let state = envs.get(PassEnv::Main);
+    assert_eq!(
+        unsupported(state),
+        ["skills.gem_property", "skills.item_granted"]
+    );
 }
 
 fn custom(blocks: &str) -> String {
@@ -583,6 +605,38 @@ fn tree_node_with_a_line_missing_from_the_source_is_dropped_and_diagnosed() {
     assert_eq!(player_mods(state, "Condition:ConnectedToWitchStart"), None);
 }
 
+/// A mod source that parses a node's line into a mod whose tag sits past an empty slot 1.
+struct Gapped;
+
+const GAPPED_ES: &str = r##"{"#2":{"type":"Condition","var":"X"},"flags":0,"keywordFlags":0,"name":"EnergyShield","type":"BASE","value":10}"##;
+
+impl ModSource for Gapped {
+    fn parse(
+        &self,
+        line: &str,
+        _: &mut RequestBudget,
+    ) -> Result<Option<ParseResult>, tc_core::Error> {
+        Ok(
+            (line == "+10 to maximum Energy Shield").then(|| ParseResult {
+                mods: Some(vec![decode(GAPPED_ES)]),
+                extra: None,
+            }),
+        )
+    }
+}
+
+#[test]
+fn tree_node_with_a_gapped_mod_keeps_its_slots_and_reports_weapon_set_tagging() {
+    let envs = run_with(&witch("44871", ""), BudgetLimits::default(), &Gapped).unwrap();
+    let state = envs.get(PassEnv::Main);
+    assert_eq!(unsupported(state), ["tree.gapped_tags"]);
+    let energy_shield = r##"[{"#2":{"type":"Condition","var":"X"},"flags":0,"keywordFlags":0,"name":"EnergyShield","source":"Tree:44871","type":"BASE","value":10}]"##;
+    assert_eq!(
+        player_mods(state, "EnergyShield").as_deref(),
+        Some(energy_shield)
+    );
+}
+
 #[test]
 fn tree_reports_cluster_nodes_and_node_effects_once() {
     let build = Xml {
@@ -592,10 +646,7 @@ fn tree_reports_cluster_nodes_and_node_effects_once() {
     .build();
     let envs = set_up(&build);
     let state = envs.get(PassEnv::Main);
-    assert_eq!(
-        unsupported(state),
-        ["tree.cluster_nodes", "tree.granted_skills"]
-    );
+    assert_eq!(unsupported(state), ["tree.cluster_nodes"]);
 }
 
 #[test]

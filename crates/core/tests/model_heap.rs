@@ -10,7 +10,10 @@ use std::alloc::{GlobalAlloc, Layout, System};
 use std::cell::Cell;
 
 use tc_core::canon::{self, CanonKey, CanonValue};
-use tc_core::model::Modifier;
+use tc_core::model::{
+    HiddenTags, JewelFunc, JewelFuncKind, JewelFuncStage, KeywordFlags, ModFlags, ModKind, ModName,
+    ModValue, Modifier,
+};
 
 const CORPUS: &str = include_str!("data/model_corpus.jsonl");
 
@@ -80,4 +83,38 @@ fn heap_bytes_covers_what_building_each_corpus_mod_keeps() {
         let bound = modifier.heap_bytes();
         assert!(kept <= bound, "line {}: kept {kept} over {bound}", at + 1);
     }
+}
+
+#[test]
+fn heap_bytes_covers_what_building_a_jewel_func_mod_keeps() {
+    let long = "2% increased damage ".repeat(20);
+    let build = || Modifier {
+        name: ModName::from_pob("JewelFunc"),
+        kind: ModKind::List,
+        value: ModValue::JewelFunc(Box::new(JewelFunc {
+            kind: JewelFuncKind::Other,
+            stage: JewelFuncStage::Called {
+                captures: [
+                    Some("small".into()),
+                    Some(long.as_str().into()),
+                    None,
+                    None,
+                    None,
+                ],
+            },
+            entry: "^(%w+) passive skills in radius also grant (.*)$".into(),
+            site: "Modules/ModParser.lua:7456".into(),
+        })),
+        flags: ModFlags::empty(),
+        keyword_flags: KeywordFlags::empty(),
+        source: None,
+        tags: Box::new([]),
+        hidden_tags: HiddenTags::default(),
+    };
+    drop(build());
+    let before = LIVE.with(Cell::get);
+    let modifier = build();
+    let kept = LIVE.with(Cell::get) - before;
+    let bound = modifier.heap_bytes();
+    assert!(kept <= bound, "kept {kept} over {bound}");
 }
