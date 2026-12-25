@@ -11,8 +11,7 @@ use tc_core::model::{ModKind, ModName, ModValue};
 use tc_data::GameData;
 
 use super::BuffMode;
-use super::mods::{Mods, lua_number};
-use super::mods::actor_number;
+use super::mods::{Mods, actor_number, lua_number};
 use super::speed::{enemy_of, names};
 use crate::stages::setup::tables::Tables;
 use crate::{

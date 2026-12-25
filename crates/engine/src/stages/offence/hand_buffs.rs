@@ -11,8 +11,7 @@ use tc_core::model::{ModFlags, ModKind, ModName, ModValue, SkillTypeId, VarId};
 use tc_data::GameData;
 
 use super::BuffMode;
-use super::mods::{Mods, lua_number};
-use super::mods::actor_number;
+use super::mods::{Mods, actor_number, lua_number};
 use super::speed::names;
 use crate::stages::setup::new_mod::NewMod;
 use crate::stages::setup::tables::Tables;

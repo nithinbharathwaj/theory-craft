@@ -3,7 +3,7 @@ use std::num::NonZeroU32;
 
 use tc_core::budget::RequestBudget;
 use tc_core::calc::conversion::{ConversionMatrix, ConversionSums};
-use tc_core::model::{Modifier, OutputName, VarId};
+use tc_core::model::{Modifier, VarId};
 use tc_core::stats::Hand;
 use tc_moddb::{Precision, QueryCfg};
 
@@ -91,7 +91,7 @@ impl Rig {
             budget,
             skill,
         };
-        rig.untyped("OffensiveWarcryEffect", 1.0);
+        rig.actor_stat(OutStat::OffensiveWarcryEffect, 1.0);
         rig.with_ctx(None, |ctx, _| {
             ctx.set_conversion(PLAYER, ConversionMatrix::default())
                 .unwrap();
@@ -127,11 +127,9 @@ impl Rig {
         }
     }
 
-    fn untyped(&mut self, name: &str, value: f64) {
-        let id = self.state.actor_id(PLAYER).unwrap();
-        let world = self.state.world_mut();
-        let name = OutputName::from_pob(name);
-        world.set_stat(id, name, value, &mut self.budget).unwrap();
+    fn actor_stat(&mut self, stat: OutStat, value: f64) {
+        let budget = &mut self.budget;
+        self.state.set_stat(PLAYER, stat, value, budget).unwrap();
     }
 
     fn skill_mod(&mut self, modifier: Modifier) -> &mut Self {
@@ -470,8 +468,8 @@ fn damage_effects_and_the_warcry_effect_scale_every_hit() {
     let mut rig = fire_spell();
     rig.pass_stat(None, HandStat::ScaledDamageEffect, 1.5)
         .pass_stat(None, HandStat::FistOfWarDamageEffect, 2.0);
-    rig.untyped("OffensiveWarcryEffect", 3.0);
-    rig.untyped("MaxOffensiveWarcryEffect", 5.0);
+    rig.actor_stat(OutStat::OffensiveWarcryEffect, 3.0);
+    rig.actor_stat(OutStat::MaxOffensiveWarcryEffect, 5.0);
     rig.run(None).unwrap();
     assert_eq!(rig.stat(HandStat::AllMult), Some(9.0));
     assert_eq!(rig.stat(HandStat::FireMin), Some(90.0));
