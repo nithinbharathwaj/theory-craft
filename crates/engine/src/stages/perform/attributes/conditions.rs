@@ -1,19 +1,25 @@
 //! The conditions `doActorAttribsConditions` sets before it evaluates the attributes, from the
 //! actor's loadout, its main skill and its ModDb (design note 0004 §3).
 
-// Behaviour reference: CalcPerform.lua doActorAttribsConditions (lines 273-486),
-// hasExposureSource (lines 188-199) @ 0ed218c5
+// Behaviour reference: CalcPerform.lua doActorAttribsConditions (lines 571-628),
+// hasExposureSource (lines 388-399) @ 868135ae
 
 use std::slice;
 
 use tc_core::budget::Counter;
-use tc_core::model::{ActorLink, ModKind, ModValue, Modifier, OneOrList, TagKind, VarId, VarSet};
+use tc_core::model::{
+    ActorLink, ModKind, ModValue, Modifier, OneOrList, SkillTypeId, TagKind, VarId, VarSet,
+};
 
-use super::{Db, NewMod};
-use crate::{CalcError, DiagnosticKind, StageCtx};
+use super::{Db, NewMod, loadout};
+use crate::stages::setup::new_mod::multiplier;
+use tc_data::GameData;
+
+use crate::stages::setup::tables::Tables;
+use crate::{CalcError, DiagnosticKind, SkillRef, StageCtx};
 
 /// The conditions PoB sets from the main skill's flags and types (`AttackedRecently` when it is
-/// an attack, and so on). Skill setup is not modelled yet, so none is set.
+/// an attack, and so on), which stay undecided when the actor has no main skill.
 const MAIN_SKILL_CONDITIONS: [&str; 18] = [
     "AttackedRecently",
     "CastSpellRecently",
@@ -82,17 +88,21 @@ pub(super) struct Undecided(Vec<VarId>);
 /// Sets the conditions that come before the attributes, and returns those that depend on the
 /// main skill: the loadout's, then, in combat, the main skill's and the ailments', then, in
 /// effective mode, the exposures'. A shrine flag is reported unsupported.
-pub(super) fn before_attributes(ctx: &mut StageCtx<'_>, db: Db) -> Result<Undecided, CalcError> {
+pub(super) fn before_attributes(
+    ctx: &mut StageCtx<'_>,
+    db: Db,
+    data: &GameData,
+    main: Option<&SkillRef>,
+) -> Result<Undecided, CalcError> {
     let mut undecided = Undecided::default();
-    for var in ["OffHandIsEmpty", "Unarmed", "Unencumbered"] {
-        ctx.set_condition(db.actor, VarId::from_pob(var), true)?;
-    }
+    loadout::set(ctx, db.actor, data)?;
     if db.condition(ctx, "Combat")? {
-        undecided
-            .0
-            .extend(MAIN_SKILL_CONDITIONS.map(VarId::from_pob));
+        match main {
+            Some(main) => main_skill(ctx, db, Tables::new(data), main)?,
+            None => (undecided.0).extend(MAIN_SKILL_CONDITIONS.map(VarId::from_pob)),
+        }
         for (condition, chance, flag) in AILMENTS {
-            ailment(ctx, db, &mut undecided, condition, chance, flag)?;
+            ailment(ctx, db, main, &mut undecided, condition, chance, flag)?;
         }
         for shrine in SHRINES {
             if db.flag(ctx, shrine)? {
@@ -111,10 +121,12 @@ pub(super) fn before_attributes(ctx: &mut StageCtx<'_>, db: Db) -> Result<Undeci
 }
 
 /// One ailment condition: `chance > 0 or (CritAlwaysAltAilments and not NeverCrit) or flag`,
-/// where `NeverCrit` is read with the main skill's cfg.
+/// where `NeverCrit` is read with the main skill's cfg. Without a main skill, an ailment that
+/// only `CritAlwaysAltAilments` could decide is undecided.
 fn ailment(
     ctx: &mut StageCtx<'_>,
     db: Db,
+    main: Option<&SkillRef>,
     undecided: &mut Undecided,
     condition: &str,
     chance: &str,
@@ -122,16 +134,137 @@ fn ailment(
 ) -> Result<(), CalcError> {
     let var = VarId::from_pob(condition);
     let mut holds = db.sum(ctx, ModKind::Base, chance)? > 0.0;
+    if let Some(main) = main
+        && !holds
+        && db.flag(ctx, "CritAlwaysAltAilments")?
+    {
+        let cfg = ctx.skill_calc(main)?.cfg().clone();
+        holds = !db.flag_cfg(ctx, &cfg, "NeverCrit")?;
+    }
     if !holds && let Some(flag) = flag {
         holds = db.flag(ctx, flag)?;
     }
     if holds {
         ctx.set_condition(db.actor, var, true)
     } else {
-        if db.flag(ctx, "CritAlwaysAltAilments")? {
+        if main.is_none() && db.flag(ctx, "CritAlwaysAltAilments")? {
             undecided.0.push(var);
         }
         Ok(())
+    }
+}
+
+/// The conditions the main skill's flags and types set, and the mods of the form it takes.
+fn main_skill(
+    ctx: &mut StageCtx<'_>,
+    db: Db,
+    tables: Tables<'_>,
+    main: &SkillRef,
+) -> Result<(), CalcError> {
+    let calc = ctx.skill_calc(main)?;
+    let flag = |name: &str| calc.flags.contains(name);
+    let types = &calc.cfg().skill.types;
+    let has_type = |name: &'static str| -> Result<bool, CalcError> {
+        let id = tables.optional_constant("SkillType", name)?;
+        Ok(id
+            .and_then(SkillTypeId::from_pob)
+            .is_some_and(|id| types.contains(&id)))
+    };
+    let placed = flag("trap") || flag("mine") || flag("totem");
+    let mut set: Vec<&str> = Vec::new();
+    if !calc.data.truthy("triggered") && !placed {
+        if flag("attack") {
+            set.push("AttackedRecently");
+        } else if flag("spell") {
+            set.push("CastSpellRecently");
+        }
+        for (name, var) in [
+            ("Movement", "UsedMovementSkillRecently"),
+            ("Vaal", "UsedVaalSkillRecently"),
+            ("Channel", "Channelling"),
+        ] {
+            if has_type(name)? {
+                set.push(var);
+            }
+        }
+        if flag("minion") && !flag("duration") {
+            set.push("UsedMinionSkillRecently");
+        }
+    }
+    let mut forms = Vec::new();
+    for (name, var) in [
+        ("Bear", "BearForm"),
+        ("Wolf", "WolfForm"),
+        ("Wyvern", "WyvernForm"),
+    ] {
+        if has_type(name)? {
+            set.extend(["Shapeshifted", var]);
+            forms.push(name);
+        }
+    }
+    if flag("hit") && !flag("fakeHit") && !placed {
+        set.push("HitRecently");
+        if flag("spell") {
+            set.push("HitSpellRecently");
+        }
+    }
+    if flag("totem") {
+        set.extend(["HaveTotem", "SummonedTotemRecently"]);
+        if flag("hit") {
+            set.push("TotemsHitRecently");
+            if flag("spell") {
+                set.push("TotemsSpellHitRecently");
+            }
+        }
+    }
+    if flag("mine") {
+        set.push("DetonatedMinesRecently");
+    }
+    if flag("trap") {
+        set.push("TriggeredTrapsRecently");
+    }
+    for var in set {
+        ctx.set_condition(db.actor, VarId::from_pob(var), true)?;
+    }
+    for form in forms {
+        for modifier in form_mods(form) {
+            ctx.add_mod(db.actor, modifier)?;
+        }
+    }
+    Ok(())
+}
+
+/// The mods a form adds to the actor.
+fn form_mods(form: &str) -> Vec<Modifier> {
+    let new = |name: &str, kind: ModKind, value: f64, source: &str| {
+        NewMod::new(name, kind, value).source(source)
+    };
+    match form {
+        "Bear" => {
+            let mut mods: Vec<Modifier> = ["Fire", "Cold", "Lightning"]
+                .iter()
+                .map(|kind| {
+                    let name = format!("ArmourAppliesTo{kind}DamageTaken");
+                    new(&name, ModKind::Base, 30.0, "Bear Form").build()
+                })
+                .collect();
+            let level = multiplier("Level").base(10.0);
+            mods.push(
+                new("Armour", ModKind::Base, 10.0, "Bear Form")
+                    .tag(level.into())
+                    .build(),
+            );
+            mods
+        }
+        "Wolf" => vec![new("MovementSpeed", ModKind::Inc, 30.0, "Wolf Form").build()],
+        _ => [
+            "EnergyShieldRechargeFaster",
+            "StunThreshold",
+            "AilmentThreshold",
+        ]
+        .iter()
+        .map(|name| new(name, ModKind::Inc, 50.0, "Wyvern Form").build())
+        .collect(),
     }
 }
 

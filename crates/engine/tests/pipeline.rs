@@ -234,3 +234,28 @@ fn calculate_of_a_warcry_writes_its_cast_time_and_reports_its_skill_type() {
         calculation.diagnostics()
     );
 }
+
+/// Fixture `id`'s `TotalDPS`: ours from `calculate`, then PoB's golden.
+fn total_dps(id: &str) -> (Option<f64>, Option<f64>) {
+    let budget = &mut RequestBudget::default();
+    let calculation = calculate(&fixture(id), &DATA, DATA.oracle(), budget).unwrap();
+    let CanonValue::Object(output) = calculation.output() else {
+        panic!("{:?}", calculation.output());
+    };
+    let ours = match output.get(&CanonKey::Str("TotalDPS".into())) {
+        Some(CanonValue::Number(dps)) => Some(*dps),
+        _ => None,
+    };
+    let golden = std::fs::read(common::traced::golden().join(id).join("golden.json")).unwrap();
+    let golden: serde_json::Value = serde_json::from_slice(&golden).unwrap();
+    (
+        ours,
+        golden["actors"]["player"]["output"]["/TotalDPS"].as_f64(),
+    )
+}
+
+#[test]
+fn calculate_matches_pob_total_dps_on_builds_whose_loadout_and_main_skill_set_conditions() {
+    let (ours, pob) = total_dps("pass-dual-wield-maces-warrior-l50");
+    assert_eq!(ours, pob);
+}

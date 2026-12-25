@@ -17,6 +17,7 @@ use tc_moddb::QueryCfg;
 use super::Setup;
 use super::new_mod::NewMod;
 use super::tree::{active_item_set, attr, key, lua_number};
+use crate::loadout::{Loadout, LoadoutItem};
 use crate::{
     ActorRef, CalcError, DiagnosticKind, InvocationId, LineOrigin, LineProblem, OutFamily, Stage,
     StageCtx, StageId,
@@ -154,6 +155,7 @@ impl Stage for Gear<'_> {
         match self.phase {
             Phase::Items => {
                 let equipped = self.equip(ctx, items, data, Report::Diagnose)?;
+                ctx.set_loadout(actor, loadout(&equipped))?;
                 self.add_items(ctx, actor, data, &equipped)
             }
             Phase::Bonuses => {
@@ -366,6 +368,15 @@ impl<'d> Gear<'d> {
         }
         set_counts(ctx, actor, data, equipped)
     }
+}
+
+fn loadout(equipped: &[Equipped<'_>]) -> Loadout {
+    let items = equipped.iter().map(|equipped| LoadoutItem {
+        slot: equipped.slot.base_name,
+        kind: equipped.base.kind.clone(),
+        weapon: equipped.base.weapon.is_some(),
+    });
+    Loadout::new(items.collect())
 }
 
 fn item_mechanics(setup: &Setup<'_>, equipped: &Equipped<'_>) -> Vec<&'static str> {

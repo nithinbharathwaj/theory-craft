@@ -6,19 +6,23 @@
 
 mod common;
 
+use std::collections::BTreeMap;
 use std::num::NonZeroU32;
 
 use tc_core::RequestBudget;
 use tc_core::budget::{BudgetLimits, Counter};
 use tc_core::canon::{self, CanonKey, CanonValue};
-use tc_core::model::{Modifier, VarId};
+use tc_core::model::{ModValue, Modifier, VarId};
 use tc_engine::perform::Attributes;
 use tc_engine::setup::new_state;
 use tc_engine::{
-    ActorRef, CalcError, DiagnosticKind, InvocationId, OutStat, PassKind, Stage, StageCtx, State,
+    ActorRef, CalcError, DiagnosticKind, InvocationId, OutStat, PassEnv, PassKind, SkillCalc,
+    SkillData, SkillFlags, SkillId, Stage, StageCtx, State,
 };
+use tc_moddb::QueryCfg;
 
 use common::DATA;
+use common::traced::{fixture_xml, player_entries, run_perform_xml, traced_fixtures};
 
 const PLAYER: ActorRef = ActorRef::Player;
 
@@ -779,4 +783,184 @@ fn attribute_mod_reading_a_step_before_the_defences_is_reported_once() {
             .count();
         assert_eq!(reported, times, "{name}");
     }
+}
+
+/// The conditions `doActorAttribsConditions` sets from the loadout and the main skill.
+const LOADOUT_AND_MAIN_SKILL: [&str; 38] = [
+    "UsingShield",
+    "UsingFocus",
+    "OffHandIsEmpty",
+    "Unarmed",
+    "Unencumbered",
+    "UsingAxe",
+    "UsingBow",
+    "UsingClaw",
+    "UsingCrossbow",
+    "UsingDagger",
+    "UsingFlail",
+    "UsingMace",
+    "UsingSceptre",
+    "UsingSpear",
+    "UsingStaff",
+    "UsingSword",
+    "UsingWand",
+    "UsingMeleeWeapon",
+    "UsingOneHandedWeapon",
+    "UsingTwoHandedWeapon",
+    "UsingMartialWeapon",
+    "UsingHelmet",
+    "UsingBody Armour",
+    "UsingGloves",
+    "UsingBoots",
+    "DualWielding",
+    "DualWieldingClaws",
+    "DualWieldingDaggers",
+    "WieldingDifferentWeaponTypes",
+    "AttackedRecently",
+    "CastSpellRecently",
+    "UsedMovementSkillRecently",
+    "Channelling",
+    "HitRecently",
+    "HitSpellRecently",
+    "HaveTotem",
+    "DetonatedMinesRecently",
+    "TriggeredTrapsRecently",
+];
+
+#[test]
+fn conditions_of_the_loadout_and_main_skill_match_every_traced_offence_entry() {
+    let mut failures = Vec::new();
+    for id in traced_fixtures() {
+        let envs = run_perform_xml(&fixture_xml(&id));
+        let state = envs.get(PassEnv::Main);
+        let Some(entry) = player_entries(&id).into_iter().next() else {
+            continue;
+        };
+        let player = entry.actors.iter().find(|actor| actor.actor == PLAYER);
+        let pob = &player.unwrap().layers[0].conditions;
+        for name in LOADOUT_AND_MAIN_SKILL {
+            let var = VarId::from_pob(name);
+            let want = pob.iter().any(|(held, value)| *held == var && *value);
+            let got = state.condition(PLAYER, &var).unwrap();
+            if got != want {
+                failures.push(format!("{id} {name}: ours {got}, PoB {want}"));
+            }
+        }
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+/// Runs the stage for the player, whose main skill has `flags` and `data`.
+fn run_with_main(flags: &[&str], data: &[(&str, ModValue)], given: Given) -> State {
+    let mut state = new_state(&DATA, &mut RequestBudget::default()).unwrap();
+    let stage = Attributes::new(&DATA);
+    let mut budget = RequestBudget::default();
+    let skill = state
+        .add_skill(PLAYER, SkillId::new("Strike").unwrap(), &mut budget)
+        .unwrap();
+    let mut invocation = invocation(&stage);
+    invocation.skill = Some(skill.clone());
+    let mut ctx = StageCtx::new(&mut state, &mut budget, &stage, &invocation);
+    let entries = data
+        .iter()
+        .map(|(key, value)| (Box::from(*key), value.clone()));
+    let skill_data = SkillData::try_from(entries.collect::<BTreeMap<_, _>>()).unwrap();
+    let calc = SkillCalc::new(
+        SkillFlags::from_iter(flags.iter().copied()),
+        skill_data,
+        QueryCfg::table(),
+        [None, None],
+    );
+    ctx.set_skill_calc(&skill, calc).unwrap();
+    for modifier in given.player {
+        ctx.add_mod(PLAYER, modifier).unwrap();
+    }
+    for var in given.conditions {
+        ctx.set_condition(PLAYER, VarId::from_pob(var), true)
+            .unwrap();
+    }
+    stage.run(&mut ctx, &invocation).unwrap();
+    state
+}
+
+/// A case's name, the main skill's flags and data, and the conditions it should set.
+type Case<'a> = (&'a str, &'a [&'a str], &'a [(&'a str, ModValue)], [bool; 7]);
+
+#[test]
+fn conditions_of_the_main_skill_follow_its_flags_unless_it_is_triggered_or_placed() {
+    let combat = || Given {
+        conditions: &["Combat"],
+        ..Given::default()
+    };
+    let names = [
+        "AttackedRecently",
+        "CastSpellRecently",
+        "HitRecently",
+        "HitSpellRecently",
+        "HaveTotem",
+        "TotemsSpellHitRecently",
+        "TriggeredTrapsRecently",
+    ];
+    let triggered = [("triggered", ModValue::Bool(true))];
+    let cases: [Case<'_>; 4] = [
+        (
+            "an attack that hits",
+            &["attack", "hit"],
+            &[],
+            [true, false, true, false, false, false, false],
+        ),
+        (
+            "a spell that hits",
+            &["spell", "hit"],
+            &[],
+            [false, true, true, true, false, false, false],
+        ),
+        (
+            "a triggered spell",
+            &["spell", "hit"],
+            &triggered,
+            [false, false, true, true, false, false, false],
+        ),
+        (
+            "a spell totem",
+            &["spell", "hit", "totem"],
+            &[],
+            [false, false, false, false, true, true, false],
+        ),
+    ];
+    for (case, flags, data, want) in cases {
+        let state = run_with_main(flags, data, combat());
+        let got = names.map(|name| condition(&state, name));
+        assert_eq!(got, want, "{case}");
+        assert_eq!(unsupported(&state), Vec::<&str>::new(), "{case}");
+    }
+    let out_of_combat = run_with_main(&["attack", "hit"], &[], Given::default());
+    assert!(!condition(&out_of_combat, "AttackedRecently"));
+}
+
+#[test]
+fn conditions_ailment_from_crit_always_alt_ailments_is_decided_by_the_main_skills_never_crit() {
+    let crit = || modifier("CritAlwaysAltAilments", "FLAG", "true", "");
+    let never_crit = modifier("NeverCrit", "FLAG", "true", "");
+    let can = run_with_main(
+        &[],
+        &[],
+        Given {
+            player: vec![crit()],
+            conditions: &["Combat"],
+            ..Given::default()
+        },
+    );
+    assert!(condition(&can, "CanInflictSap"));
+    let cannot = run_with_main(
+        &[],
+        &[],
+        Given {
+            player: vec![crit(), never_crit],
+            conditions: &["Combat"],
+            ..Given::default()
+        },
+    );
+    assert!(!condition(&cannot, "CanInflictSap"));
+    assert_eq!(unsupported(&cannot), Vec::<&str>::new());
 }

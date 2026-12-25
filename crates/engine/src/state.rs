@@ -14,6 +14,7 @@ use tc_data::AltQuality;
 use tc_moddb::{ActorId, ItemList, ModLookup, Precision, QueryCfg, StoreClass, StoreId, World};
 
 use crate::ids::{by_hand, by_hand_mut};
+use crate::loadout::Loadout;
 use crate::offence_call::OffenceCall;
 use crate::skill_calc::SkillCalc;
 use crate::weapon::WeaponSource;
@@ -28,6 +29,7 @@ struct Actor {
     stats: StatStore,
     weapons: [Option<WeaponSource>; 2],
     weapon_ranges: [Option<f64>; 2],
+    loadout: Loadout,
     offence: Option<Box<OffenceCall>>,
     main_skill: Option<SkillRef>,
 }
@@ -179,6 +181,7 @@ impl State {
             stats,
             weapons: [None, None],
             weapon_ranges: [None, None],
+            loadout: Loadout::default(),
             offence: None,
             main_skill: None,
         };
@@ -493,6 +496,22 @@ impl State {
         let entry = self.entry_mut(actor)?;
         budget.reserve_bytes(weapon.as_ref().map_or(0, WeaponSource::heap_bytes))?;
         *by_hand_mut(&mut entry.weapons, hand) = weapon;
+        Ok(())
+    }
+
+    pub(crate) fn loadout(&self, actor: ActorRef) -> Result<&Loadout, CalcError> {
+        Ok(&self.entry(actor)?.loadout)
+    }
+
+    pub(crate) fn set_loadout(
+        &mut self,
+        actor: ActorRef,
+        loadout: Loadout,
+        budget: &mut RequestBudget,
+    ) -> Result<(), CalcError> {
+        let entry = self.entry_mut(actor)?;
+        budget.reserve_bytes(loadout.heap_bytes())?;
+        entry.loadout = loadout;
         Ok(())
     }
 
