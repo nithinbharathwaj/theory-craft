@@ -277,3 +277,18 @@ fn calculate_matches_pob_total_dps_on_builds_whose_mods_change_the_enemy() {
         assert_eq!(ours, pob, "{id}");
     }
 }
+
+fn reports(id: &str, mechanic: &'static str) -> bool {
+    let budget = &mut RequestBudget::default();
+    let calculation = calculate(&fixture(id), &DATA, DATA.oracle(), budget).unwrap();
+    let kind = DiagnosticKind::Unsupported { mechanic };
+    calculation.diagnostics().iter().any(|d| d.kind == kind)
+}
+
+#[test]
+fn calculate_reports_the_unapplied_buffs_of_a_skill_that_grants_any() {
+    let buffs = "perform.charges_misc_buffs";
+    assert!(reports("port-skills-barrage-ice-shot-ranger-l50", buffs));
+    assert!(reports("offence-conversion-skill-global-ranger-l50", buffs));
+    assert!(!reports("pass-dual-wield-maces-warrior-l50", buffs));
+}

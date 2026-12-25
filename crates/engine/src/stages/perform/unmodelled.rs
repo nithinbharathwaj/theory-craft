@@ -5,7 +5,7 @@
 // Behaviour reference: CalcPerform.lua doActorMisc (lines 584-861), doActorCharges
 // (lines 862-1016), calcs.perform § banners, warcry power, brands, totems, minions, loot, flasks
 // and charms (lines 1193-1862), buffs, auras, curses and enemy ailments (lines 1863-3451)
-// @ 0ed218c5
+// @ 0ed218c5; the skill buff loop is CalcPerform.lua lines 2343-2360 @ 868135ae
 
 use std::slice;
 
@@ -16,7 +16,7 @@ use tc_core::model::{
 };
 
 use super::db::Db;
-use crate::{CalcError, DiagnosticKind, StageCtx};
+use crate::{ActorRef, CalcError, DiagnosticKind, StageCtx};
 
 /// The `Unsupported` mechanic a read of an unmodelled variable reports.
 const MECHANIC: &str = "perform.charges_misc_buffs";
@@ -344,6 +344,20 @@ pub(super) fn report_reads(
         output: &output,
     };
     if any_read(ctx, db, names, unmodelled)? {
+        ctx.diagnose(DiagnosticKind::Unsupported { mechanic: MECHANIC })?;
+    }
+    Ok(())
+}
+
+/// Reports [`MECHANIC`] unsupported when one of the player's active skills has a buff, an aura,
+/// a curse or another effect, which `calcs.perform` would apply.
+pub(super) fn report_skill_buffs(ctx: &mut StageCtx<'_>, db: Db) -> Result<(), CalcError> {
+    if db.actor != ActorRef::Player {
+        return Ok(());
+    }
+    let state = ctx.state();
+    let skills = (state.effects().iter().map(|effect| &effect.skill)).chain(state.default_skill());
+    if skills.into_iter().any(|skill| !skill.buffs.is_empty()) {
         ctx.diagnose(DiagnosticKind::Unsupported { mechanic: MECHANIC })?;
     }
     Ok(())
