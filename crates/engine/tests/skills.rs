@@ -741,7 +741,7 @@ fn skill_setup_reports_only_supports_an_effect_takes_and_other_weapon_set_groups
 
 /// The mechanics `setup.skills` reports for `build`, parsing mod lines with `source`.
 fn stage_mechanics(build: &Build, source: &dyn ModSource) -> Vec<&'static str> {
-    let setup = setup(build);
+    let setup = resolve(build, &DATA, source, &mut RequestBudget::default()).unwrap();
     let stages = SetupStages::new(build, &DATA, &setup, source);
     let mut budget = RequestBudget::default();
     let schedule = stages.schedule(&mut budget).unwrap();
@@ -920,6 +920,9 @@ impl ModSource for Lines {
                 r#"{"flags":32,"keywordFlags":0,"name":"PhysicalMax","type":"INC","value":1}"#
             }
             "chaos" => r#"{"flags":0,"keywordFlags":0,"name":"ChaosMin","type":"BASE","value":1}"#,
+            "grants spark" => {
+                r#"{"flags":0,"keywordFlags":0,"name":"ExtraSkill","type":"LIST","value":{"level":5,"skillId":"SparkPlayer"}}"#
+            }
             "third set" => {
                 r#"{"flags":0,"keywordFlags":0,"name":"AdditionalWeaponSet","type":"FLAG","value":true}"#
             }
@@ -996,6 +999,38 @@ fn skill_setup_reports_a_third_set_group_only_when_the_player_has_a_third_set() 
     let build = witch_with_lines(main_off_third, "", active_third);
     assert_eq!(setup(&build).skills().weapon_set(), 1.0);
     assert_eq!(stage_mechanics(&build, &Lines), contexts);
+}
+
+/// `xml` with a buckler granting Spark in the slot `slot`, as item 3. A buckler alone grants no
+/// default attack.
+fn spark_buckler_in(xml: &str, slot: &str) -> String {
+    let item = "<Item id=\"3\">Rarity: RARE\nA\nLeather Buckler\nImplicits: 0\ngrants spark</Item>";
+    let empty = format!(r#"itemId="0" itemPbURL="" name="{slot}""#);
+    let held = format!(r#"itemId="3" itemPbURL="" name="{slot}""#);
+    xml.replacen("<ItemSet ", &format!("{item}<ItemSet "), 1)
+        .replacen(&empty, &held, 1)
+}
+
+#[test]
+fn skill_setup_reports_items_granting_skills_in_other_weapon_sets_and_item_groups() {
+    let unsupported = |build: &Build| {
+        let setup = resolve(build, &DATA, &Lines, &mut RequestBudget::default()).unwrap();
+        setup.skills().unsupported().to_vec()
+    };
+    let swap = maces("", |xml| spark_buckler_in(&xml, "Weapon 2 Swap"));
+    assert_eq!(unsupported(&swap), ["skills.item_granted"]);
+    let third = maces("", |xml| spark_buckler_in(&xml, "Weapon 2 Set 3"));
+    assert!(unsupported(&third).is_empty());
+    let block = r#"<ConfigSet id="1"><CustomModifierBlock enabled="true" title="T">third set</CustomModifierBlock>"#;
+    let third_set = maces("", |xml| {
+        spark_buckler_in(&xml, "Weapon 2 Set 3").replacen(r#"<ConfigSet id="1">"#, block, 1)
+    });
+    assert_eq!(stage_mechanics(&third_set, &Lines), ["skills.item_granted"]);
+    let group = r#"<Skill source="Item:3:A, Leather Buckler" slot="Weapon 2 Swap"><Gem skillId="SparkPlayer" level="1"/></Skill>"#;
+    assert_eq!(
+        unsupported(&maces(group, |xml| xml)),
+        ["skills.item_granted"]
+    );
 }
 
 #[test]

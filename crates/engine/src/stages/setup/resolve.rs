@@ -16,7 +16,7 @@ use tc_core::model::{ModName, Modifier};
 use tc_core::{ModSource, RequestBudget};
 use tc_data::{Ascendancy, Class, EffectId, GameData, Node, NodeId, NodeKind, NodeOptions};
 
-use super::gear::melee_classes;
+use super::gear::read_weapons;
 use super::prune::{Allocated, BYTES_PER_NODE, prune};
 use super::skills::{SkillSetup, resolve_skills};
 use super::tables::{TREE_CLASSES, Tables};
@@ -270,7 +270,7 @@ fn skills<'d>(
     budget: &mut RequestBudget,
 ) -> Result<SkillSetup<'d>, CalcError> {
     let items = build.items.as_ref();
-    let weapons = melee_classes(items, data, source, budget)?;
+    let weapons = read_weapons(items, data, source, budget)?;
     resolve_skills(build, data, allocated, weapon_set(items), &weapons, budget)
 }
 

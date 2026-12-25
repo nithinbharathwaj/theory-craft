@@ -149,7 +149,7 @@ mechanic the build uses and M3-04 does not model:
 
 | Mechanic | When |
 |---|---|
-| `skills.item_granted` | an equipped item whose mods grant a skill (`ExtraSkill`, `ExtraSkillVariant`; reported by `setup.items`), or the ModDb has `ExtraSupport` or `LinkedSupport` mods (`setup.skills`) |
+| `skills.item_granted` | an item whose active mod lines grant a skill (`ExtraSkill`, `ExtraSkillVariant`): one equipped in the env's slots (reported by `setup.items`), or one in the weapon slots of another weapon set up to `GetWeaponSetCount`, whose granted skills PoB collects before it skips the slots of other sets (`:1238`, `:1282-1297`), a wand beside a bow excepted; a third set's such item is reported when the player's ModDb has `AdditionalWeaponSet`. Also a saved group whose source starts with `Item:`, and the ModDb having `ExtraSupport` or `LinkedSupport` mods (`setup.skills`) |
 | `skills.explode` | a node with `CanExplode` (the `Explode` group) |
 | `skills.thorns` | PoB adds the `Thorns` group (`:2094-2143`): the player's ModDb holds a `BASE` mod with the `Thorns` flag on a damage stat, whatever its tags (`modDBHasThornsDamage`, `:736-749`; checked by `setup.skills` on the ModDb it is given); or an enabled gem of an enabled group other than the `Thorns` group has a skill with `grants_thorns_damage`, counting the groups the grants drop or merge; or a saved group has `source="Thorns"` |
 | `skills.energy_blade` | an enabled Energy Blade (the restart with `AffectedByEnergyBlade`, `:2549-2560`) |

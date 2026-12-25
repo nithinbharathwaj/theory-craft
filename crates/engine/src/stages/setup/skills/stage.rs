@@ -77,7 +77,8 @@ impl Stage for SkillsStage<'_> {
             unsupported.add("skills.weapon_set_contexts");
         }
         let properties = self.properties(ctx, actor, &mut unsupported)?;
-        if item_supports(ctx, actor)? {
+        let third_set_items = skills.third_set_item_grants && has_third_set(ctx, actor)?;
+        if third_set_items || item_supports(ctx, actor)? {
             unsupported.add("skills.item_granted");
         }
         let class = self.setup.class().id;
