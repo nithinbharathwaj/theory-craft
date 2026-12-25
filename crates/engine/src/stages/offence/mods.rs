@@ -3,13 +3,25 @@
 
 // Behaviour reference: Modules/CalcTools.lua calcLib.mod, calcLib.mods, calcLib.val @ 868135ae
 
+use std::mem::size_of;
+use std::slice;
+
 use tc_core::calc::scaler::Scaler;
 use tc_core::model::{ModKind, ModName, ModValue, Numeral, OutputName, VarId};
 use tc_core::stats::OutStat;
 use tc_moddb::calc::calc_val;
 use tc_moddb::{ModLookup, StoreId};
 
-use crate::{ActorRef, CalcError, CfgSel, SkillRef, StageCtx};
+use crate::stages::perform::unmodelled::{MECHANIC, chain_reads};
+use crate::{ActorRef, CalcError, CfgSel, DiagnosticKind, SkillRef, StageCtx};
+
+/// The stores and names one invocation has queried, each scanned once for mods that read what an
+/// unmodelled perform step sets, and whether such a read has been reported.
+#[derive(Debug, Default)]
+pub(crate) struct Scanned {
+    names: Vec<(StoreId, ModName)>,
+    reported: bool,
+}
 
 /// One store an offence stage queries: a skill's mod list or an actor's ModDb.
 #[derive(Clone, Copy, Debug)]
@@ -18,6 +30,32 @@ pub(crate) struct Mods {
 }
 
 impl Mods {
+    /// Reports [`MECHANIC`] once per invocation, when a name of `names` this invocation has not
+    /// queried on this store before has a mod, along the store chain, that reads a variable an
+    /// unmodelled perform step sets (design note 0004 §6). A state captured from PoB holds those.
+    fn check(self, ctx: &mut StageCtx<'_>, names: &[ModName]) -> Result<(), CalcError> {
+        if ctx.state().is_captured() {
+            return Ok(());
+        }
+        for name in names {
+            let scanned = ctx.scanned_mut();
+            let seen = |(store, held): &(StoreId, ModName)| *store == self.store && held == name;
+            if scanned.reported {
+                return Ok(());
+            }
+            if scanned.names.iter().any(seen) {
+                continue;
+            }
+            ctx.reserve_bytes(size_of::<(StoreId, ModName)>())?;
+            ctx.scanned_mut().names.push((self.store, name.clone()));
+            if ctx.query(|world, budget| chain_reads(world, self.store, name, budget))? {
+                ctx.scanned_mut().reported = true;
+                ctx.diagnose(DiagnosticKind::Unsupported { mechanic: MECHANIC })?;
+            }
+        }
+        Ok(())
+    }
+
     /// `skill`'s mod list, `skillModList`.
     pub(crate) fn skill(ctx: &StageCtx<'_>, skill: &SkillRef) -> Result<Self, CalcError> {
         let store = ctx.state().skill(skill)?.mod_list();
@@ -38,6 +76,7 @@ impl Mods {
         cfg: CfgSel<'_>,
         names: &[ModName],
     ) -> Result<f64, CalcError> {
+        self.check(ctx, names)?;
         ctx.query_store(self.store, cfg, |world, store, cfg, budget| {
             world.sum(store, kind, cfg, names, budget)
         })
@@ -50,6 +89,7 @@ impl Mods {
         cfg: CfgSel<'_>,
         names: &[ModName],
     ) -> Result<f64, CalcError> {
+        self.check(ctx, names)?;
         ctx.query_store(self.store, cfg, |world, store, cfg, budget| {
             world.more(store, cfg, names, budget)
         })
@@ -62,6 +102,7 @@ impl Mods {
         cfg: CfgSel<'_>,
         names: &[ModName],
     ) -> Result<Scaler, CalcError> {
+        self.check(ctx, names)?;
         ctx.query_store(self.store, cfg, |world, store, cfg, budget| {
             let increased = world.sum(store, ModKind::Inc, cfg, names, budget)?;
             Ok(Scaler::new(
@@ -88,6 +129,7 @@ impl Mods {
         cfg: CfgSel<'_>,
         name: &ModName,
     ) -> Result<f64, CalcError> {
+        self.check(ctx, slice::from_ref(name))?;
         ctx.query_store(self.store, cfg, |world, store, cfg, budget| {
             calc_val(world, store, name, cfg, budget)
         })
@@ -100,6 +142,7 @@ impl Mods {
         cfg: CfgSel<'_>,
         names: &[ModName],
     ) -> Result<bool, CalcError> {
+        self.check(ctx, names)?;
         ctx.query_store(self.store, cfg, |world, store, cfg, budget| {
             world.flag(store, cfg, names, budget)
         })
@@ -112,6 +155,7 @@ impl Mods {
         cfg: CfgSel<'_>,
         names: &[ModName],
     ) -> Result<Option<f64>, CalcError> {
+        self.check(ctx, names)?;
         ctx.query_store(self.store, cfg, |world, store, cfg, budget| {
             world.max(store, cfg, names, budget)
         })
@@ -124,6 +168,7 @@ impl Mods {
         cfg: CfgSel<'_>,
         var: &VarId,
     ) -> Result<Option<bool>, CalcError> {
+        self.check(ctx, &[ModName::Condition(*var)])?;
         ctx.query_store(self.store, cfg, |world, store, cfg, budget| {
             world.condition(store, var, cfg, ModLookup::VarsAndMods, budget)
         })
@@ -136,6 +181,7 @@ impl Mods {
         cfg: CfgSel<'_>,
         names: &[ModName],
     ) -> Result<Option<ModValue>, CalcError> {
+        self.check(ctx, names)?;
         ctx.query_store(self.store, cfg, |world, store, cfg, budget| {
             let value = world.override_value(store, cfg, names, budget)?;
             Ok(value.map(std::borrow::Cow::into_owned))
@@ -149,6 +195,7 @@ impl Mods {
         cfg: CfgSel<'_>,
         names: &[ModName],
     ) -> Result<Vec<ModValue>, CalcError> {
+        self.check(ctx, names)?;
         ctx.query_store(self.store, cfg, |world, store, cfg, budget| {
             let values = world.list(store, cfg, names, budget)?;
             Ok(values
@@ -200,8 +247,8 @@ mod tests {
 
     use super::*;
     use crate::{
-        InvocationId, OutFamily, PassKind, SkillCalc, SkillData, SkillFlags, SkillId, Stage,
-        StageId, State,
+        DiagnosticKind, InvocationId, OutFamily, PassKind, SkillCalc, SkillData, SkillFlags,
+        SkillId, Stage, StageId, State,
     };
 
     struct Probe;
@@ -253,6 +300,15 @@ mod tests {
 
     fn with_ctx<T>(mods: &[Modifier], run: impl FnOnce(&mut StageCtx<'_>, &SkillRef) -> T) -> T {
         let (mut state, skill) = state(mods);
+        in_ctx(&mut state, &skill, run)
+    }
+
+    /// Runs `run` in a new invocation on `state`.
+    fn in_ctx<T>(
+        state: &mut State,
+        skill: &SkillRef,
+        run: impl FnOnce(&mut StageCtx<'_>, &SkillRef) -> T,
+    ) -> T {
         let mut budget = RequestBudget::default();
         let invocation = InvocationId {
             stage: Probe.id(),
@@ -262,8 +318,18 @@ mod tests {
             pass: PassKind::Main,
             occurrence: NonZeroU32::MIN,
         };
-        let mut ctx = StageCtx::new(&mut state, &mut budget, &Probe, &invocation);
-        run(&mut ctx, &skill)
+        let mut ctx = StageCtx::new(state, &mut budget, &Probe, &invocation);
+        run(&mut ctx, skill)
+    }
+
+    /// The `perform.charges_misc_buffs` reports.
+    fn unmodelled(state: &State) -> usize {
+        let kinds = state
+            .diagnostics()
+            .iter()
+            .map(|diagnostic| &diagnostic.kind);
+        let unmodelled = |kind: &&DiagnosticKind| matches!(kind, DiagnosticKind::Unsupported { mechanic } if *mechanic == MECHANIC);
+        kinds.filter(unmodelled).count()
     }
 
     const COND: &str = r##""#1":{"type":"Condition","var":"Cond"},"##;
@@ -355,5 +421,69 @@ mod tests {
         assert_eq!(lua_number(&ModValue::Str("100".into())), Some(100.0));
         assert_eq!(lua_number(&ModValue::Str("x".into())), None);
         assert_eq!(lua_number(&ModValue::Bool(true)), None);
+    }
+
+    const POWER_CHARGES: &str = r##""#1":{"type":"Multiplier","var":"PowerCharge"},"##;
+
+    #[test]
+    fn a_skill_mod_reading_power_charges_reports_once_per_invocation_unless_captured() {
+        let mods = [
+            modifier("Damage", "BASE", "1", POWER_CHARGES),
+            modifier("Speed", "INC", "1", POWER_CHARGES),
+        ];
+        let (mut state, skill) = state(&mods);
+        for invocation in 1..=2 {
+            in_ctx(&mut state, &skill, |ctx, skill| {
+                let mods = Mods::skill(ctx, skill).unwrap();
+                let cfg = CfgSel::Skill(skill);
+                mods.sum(ctx, ModKind::Base, cfg, &names("Damage")).unwrap();
+                mods.more(ctx, cfg, &names("Damage")).unwrap();
+                mods.scaler(ctx, cfg, &names("Speed")).unwrap();
+            });
+            assert_eq!(unmodelled(&state), invocation);
+        }
+        state.mark_captured();
+        in_ctx(&mut state, &skill, |ctx, skill| {
+            let mods = Mods::skill(ctx, skill).unwrap();
+            let damage = names("Damage");
+            mods.more(ctx, CfgSel::Nil, &damage).unwrap();
+        });
+        assert_eq!(unmodelled(&state), 2);
+    }
+
+    #[test]
+    fn a_skill_mod_reading_the_level_multiplier_reports_nothing() {
+        let level = r##""#1":{"type":"Multiplier","var":"Level"},"##;
+        let mods = [modifier("Damage", "BASE", "1", level)];
+        let (mut state, skill) = state(&mods);
+        in_ctx(&mut state, &skill, |ctx, skill| {
+            let mods = Mods::skill(ctx, skill).unwrap();
+            let damage = names("Damage");
+            mods.sum(ctx, ModKind::Base, CfgSel::Skill(skill), &damage)
+                .unwrap();
+        });
+        assert_eq!(unmodelled(&state), 0);
+    }
+
+    #[test]
+    fn an_enemy_mod_reading_shocked_reports_under_an_enemy_query_only() {
+        let (mut state, skill) = state(&[]);
+        state
+            .add_actor(ActorRef::Enemy, &mut RequestBudget::default())
+            .unwrap();
+        let shocked = r##""#1":{"type":"Condition","var":"Shocked"},"##;
+        in_ctx(&mut state, &skill, |ctx, skill| {
+            let resist = modifier("FireResist", "BASE", "10", shocked);
+            ctx.add_mod(ActorRef::Enemy, resist).unwrap();
+            let name = names("FireResist");
+            let skill_mods = Mods::skill(ctx, skill).unwrap();
+            skill_mods
+                .sum(ctx, ModKind::Base, CfgSel::Nil, &name)
+                .unwrap();
+            assert_eq!(unmodelled(ctx.state()), 0);
+            let enemy = Mods::actor(ctx, ActorRef::Enemy).unwrap();
+            enemy.sum(ctx, ModKind::Base, CfgSel::Nil, &name).unwrap();
+        });
+        assert_eq!(unmodelled(&state), 1);
     }
 }

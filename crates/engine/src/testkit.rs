@@ -317,6 +317,7 @@ pub fn ctx_from_checkpoint(
 ) -> Result<Injected, CheckpointError> {
     let mut budget = RequestBudget::default();
     let mut state = State::new(precision);
+    state.mark_captured();
     for actor in &checkpoint.actors {
         let parents = actor.layers.len().checked_sub(1);
         let parents = parents.ok_or(CheckpointError::NoModDb { actor: actor.actor })?;

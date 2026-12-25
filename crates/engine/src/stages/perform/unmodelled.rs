@@ -9,17 +9,19 @@
 
 use std::slice;
 
-use tc_core::budget::Counter;
+use tc_core::budget::{Counter, RequestBudget};
 use tc_core::model::{
     Amount, Limit, ModName, ModValue, Modifier, OneOrList, OutputName, StatAmount, StatSet,
     TagKind, VarId, VarSet,
 };
 
+use tc_moddb::{StoreId, World};
+
 use super::db::Db;
 use crate::{CalcError, DiagnosticKind, StageCtx};
 
 /// The `Unsupported` mechanic a read of an unmodelled variable reports.
-const MECHANIC: &str = "perform.charges_misc_buffs";
+pub(in crate::stages) const MECHANIC: &str = "perform.charges_misc_buffs";
 
 /// How a rule names variables: one name, or every name with a prefix or a suffix, for the names
 /// PoB builds from a buff's, aura's or curse's name.
@@ -319,6 +321,66 @@ pub(super) fn any_read<'r>(
     })
 }
 
+/// Whether a mod named `name` in `store` or a store it inherits from, or a mod nested in one,
+/// reads a condition, multiplier or output of [`CONDITIONS`], [`MULTIPLIERS`] or [`OUTPUTS`].
+/// Charges a `ModEvals` per mod of a mod list and per name and named mod of a ModDb it visits,
+/// before visiting it.
+pub(in crate::stages) fn chain_reads(
+    world: &World,
+    store: StoreId,
+    name: &ModName,
+    budget: &mut RequestBudget,
+) -> Result<bool, tc_moddb::Error> {
+    let (condition, multiplier) = (
+        |var: &str| matches(var, &CONDITIONS),
+        |var: &str| matches(var, &MULTIPLIERS),
+    );
+    let reads = Reads {
+        condition: &condition,
+        multiplier: &multiplier,
+        output: &is_output,
+    };
+    let mut next = Some(store);
+    while let Some(store) = next {
+        let found = match world.list_mods(store) {
+            Ok(list) => any_named(list.iter(), name, &reads, budget)?,
+            Err(tc_moddb::Error::NotAModList) => {
+                let mut named = None;
+                for (held, bucket) in world.buckets(store)? {
+                    budget.charge_iter(Counter::ModEvals, 1)?;
+                    if held == name {
+                        named = Some(bucket);
+                    }
+                }
+                any_named(named.into_iter().flatten(), name, &reads, budget)?
+            }
+            Err(err) => return Err(err),
+        };
+        if found {
+            return Ok(true);
+        }
+        next = world.parent_of(store)?;
+    }
+    Ok(false)
+}
+
+/// Whether a mod of `mods` named `name` reads a name that counts for `reads`. Charges a
+/// `ModEvals` per mod it visits, before visiting it.
+fn any_named<'m>(
+    mods: impl Iterator<Item = &'m Modifier>,
+    name: &ModName,
+    reads: &Reads<'_>,
+    budget: &mut RequestBudget,
+) -> Result<bool, tc_moddb::Error> {
+    for modifier in mods {
+        budget.charge_iter(Counter::ModEvals, 1)?;
+        if modifier.name == *name && reads.modifier(modifier) {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
 /// Reports [`MECHANIC`] unsupported, once, when a mod of the actor named one of `names` (the stat
 /// names a defence stage queries) reads a condition, multiplier or output of [`CONDITIONS`],
 /// [`MULTIPLIERS`] or [`OUTPUTS`].
@@ -366,4 +428,58 @@ fn any<T>(set: &OneOrList<T>, counts: &dyn Fn(&str) -> bool, name: fn(&T) -> &'s
 
 fn matches(name: &str, rules: &[Rule]) -> bool {
     rules.iter().any(|rule| rule.matches(name))
+}
+
+#[cfg(test)]
+mod tests {
+    use tc_core::canon;
+    use tc_moddb::{Precision, StoreClass};
+
+    use super::*;
+
+    fn modifier(name: &str, var: &str) -> Modifier {
+        let json = format!(
+            r##"{{"#1":{{"type":"Multiplier","var":"{var}"}},"flags":0,"keywordFlags":0,"name":"{name}","type":"BASE","value":1}}"##
+        );
+        Modifier::try_from(&canon::decode(json.as_bytes()).unwrap()).unwrap()
+    }
+
+    /// A mod list holding `list`, under a ModDb holding `db`.
+    fn chain(list: &[Modifier], db: &[Modifier]) -> (World, StoreId) {
+        let budget = &mut RequestBudget::default();
+        let mut world = World::new(Precision::new(2).unwrap());
+        let actor = world.add_actor(budget).unwrap();
+        let parent = world.add_store(actor, StoreClass::ModDb, budget).unwrap();
+        let child = world
+            .add_child_store(parent, StoreClass::ModList, budget)
+            .unwrap();
+        for (store, mods) in [(child, list), (parent, db)] {
+            for modifier in mods {
+                world.add_mod(store, modifier.clone(), budget).unwrap();
+            }
+        }
+        (world, child)
+    }
+
+    /// Whether the chain reads an unmodelled variable through `name`, and the `ModEvals` charged.
+    fn scan(world: &World, store: StoreId, name: &str) -> (bool, u64) {
+        let mut budget = RequestBudget::default();
+        let name = ModName::from_pob(name);
+        let found = chain_reads(world, store, &name, &mut budget).unwrap();
+        (found, budget.used(Counter::ModEvals))
+    }
+
+    #[test]
+    fn chain_reads_charges_every_list_mod_then_each_db_name_and_named_mod() {
+        let list = [modifier("Damage", "Level"), modifier("Life", "PowerCharge")];
+        let db = [
+            modifier("Damage", "Level"),
+            modifier("Damage", "PowerCharge"),
+            modifier("Mana", "Level"),
+        ];
+        let (world, store) = chain(&list, &db);
+        assert_eq!(scan(&world, store, "Damage"), (true, 2 + 2 + 2));
+        assert_eq!(scan(&world, store, "Mana"), (false, 2 + 2 + 1));
+        assert_eq!(scan(&world, store, "Life"), (true, 2));
+    }
 }

@@ -11,6 +11,7 @@ use tc_data::AltQuality;
 use tc_moddb::World;
 
 use crate::StageId;
+use crate::stages::offence::mods::Scanned;
 use tc_core::stats::{Hand, HandStat, OutFamily, OutStat, SkillDpsEntry, ValueKind};
 
 use crate::{
@@ -64,6 +65,7 @@ pub struct StageCtx<'a> {
     stage: StageId,
     writes: &'static [OutFamily],
     invocation: &'a InvocationId,
+    scanned: Scanned,
 }
 
 impl<'a> StageCtx<'a> {
@@ -80,7 +82,13 @@ impl<'a> StageCtx<'a> {
             stage: stage.id(),
             writes: stage.writes(),
             invocation,
+            scanned: Scanned::default(),
         }
+    }
+
+    /// What this invocation's offence queries have scanned for unmodelled reads.
+    pub(crate) fn scanned_mut(&mut self) -> &mut Scanned {
+        &mut self.scanned
     }
 
     /// The state, to read. It does not hand out the world: queries go through
