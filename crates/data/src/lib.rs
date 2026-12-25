@@ -55,8 +55,8 @@ pub use parser::{
 };
 pub use scalability::{ModScalability, Scalability};
 pub use skill::{
-    Colour, EmbeddedFunction, Gem, Interpolation, Levels, Skill, SkillLevel, StatSet, StatSetLevel,
-    StatValue, SupportContext,
+    AltQuality, Colour, EmbeddedFunction, Gem, Instance, InstanceError, Interpolation, Levels,
+    Skill, SkillLevel, StatSet, StatSetLevel, StatValue, SupportContext,
 };
 pub use stat_map::{MapPart, Scale, StatMap, StatMapping};
 pub use weapon::{UnarmedWeapon, WeaponType};

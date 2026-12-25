@@ -21,7 +21,7 @@ const OR: f64 = 73.0;
 const AND: f64 = 74.0;
 const NOT: f64 = 75.0;
 /// PoB's `SkillType.Attack` and `SkillType.Spell`.
-const ATTACK: f64 = 1.0;
+pub(super) const ATTACK: f64 = 1.0;
 const SPELL: f64 = 2.0;
 
 /// A support effect with the level and quality it competes with.
@@ -271,7 +271,7 @@ fn type_expression(
 }
 
 /// Whether `types` holds the skill type PoB numbers `value`.
-fn has_type(types: &[SkillTypeId], value: f64) -> bool {
+pub(super) fn has_type(types: &[SkillTypeId], value: f64) -> bool {
     types
         .iter()
         .any(|id| id.pob_value().total_cmp(&value).is_eq())
