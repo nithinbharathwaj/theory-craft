@@ -486,4 +486,68 @@ mod tests {
         });
         assert_eq!(unmodelled(&state), 1);
     }
+
+    struct Queries;
+
+    impl Stage for Queries {
+        fn id(&self) -> StageId {
+            StageId::new("offence.queries")
+        }
+
+        fn writes(&self) -> &'static [OutFamily] {
+            &[]
+        }
+
+        fn run(&self, ctx: &mut StageCtx<'_>, at: &InvocationId) -> Result<(), CalcError> {
+            let skill = at.skill.as_ref().unwrap();
+            let names =
+                ["Speed", "Damage", "CritChance", "DamageGainAsRandom"].map(ModName::from_pob);
+            for mods in [Mods::skill(ctx, skill)?, Mods::actor(ctx, ActorRef::Enemy)?] {
+                for kind in [ModKind::Base, ModKind::Inc] {
+                    mods.sum(ctx, kind, CfgSel::Nil, &names)?;
+                }
+            }
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn setup_alone_gives_no_reads_of_unmodelled_variables() {
+        let golden = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../tests/crosscheck/golden/L4");
+        let minimal = br#"<PathOfBuilding2><Build level="1" targetVersion="0_1"/><Tree activeSpec="1"><Spec treeVersion="1_0" classInternalId="1" ascendancyInternalId="" nodes=""/></Tree></PathOfBuilding2>"#;
+        let fixtures = [
+            "port-skills-flicker-strike-power-charges-monk-l50",
+            "pass-dual-wield-maces-warrior-l50",
+        ];
+        let xmls = fixtures.map(|name| std::fs::read(golden.join(name).join("build.xml")).unwrap());
+        for xml in xmls.iter().map(Vec::as_slice).chain([minimal.as_slice()]) {
+            let (data, budget) = (&*crate::test_data::DATA, &mut RequestBudget::default());
+            let build =
+                tc_build::Build::from_xml(xml, &tc_build::Limits::default(), budget).unwrap();
+            let setup = crate::setup::resolve(&build, data, budget).unwrap();
+            let env = crate::CalcEnv::new(&build, data, &setup).unwrap();
+            let stages = crate::setup::SetupStages::new(&build, data, &setup, &env, data.oracle());
+            let mut state = crate::setup::new_state(data, budget).unwrap();
+            let skill = state
+                .add_skill(ActorRef::Player, SkillId::new("Probe").unwrap(), budget)
+                .unwrap();
+            let mut schedule = crate::Schedule::new();
+            schedule
+                .begin_pass(PassKind::Main, crate::PassEnv::Main, budget)
+                .unwrap();
+            stages.push(&mut schedule, budget).unwrap();
+            schedule
+                .invoke(
+                    &Queries,
+                    crate::Scope::in_perform(ActorRef::Player, skill),
+                    budget,
+                )
+                .unwrap();
+            schedule.end_pass(budget).unwrap();
+            let mut envs = crate::Envs::new(state);
+            schedule.run(&mut envs, budget).unwrap();
+            assert_eq!(unmodelled(envs.get(crate::PassEnv::Main)), 0);
+        }
+    }
 }

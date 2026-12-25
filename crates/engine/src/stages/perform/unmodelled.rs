@@ -7,6 +7,7 @@
 // and charms (lines 1193-1862), buffs, auras, curses and enemy ailments (lines 1863-3451)
 // @ 0ed218c5
 
+use std::cell::Cell;
 use std::slice;
 
 use tc_core::budget::{Counter, RequestBudget};
@@ -207,6 +208,19 @@ const OUTPUTS: [Rule; 73] = [
     Rule::Prefix("IntRequirementsOn"),
 ];
 
+/// Multipliers that their step sets only when the actor's store chain holds a mod of one of the
+/// names given, as PoB checks first: Soul Eater (`CalcPerform.lua:1048-1050`),
+/// which setup's Base `Speed` mods read for every player.
+const GATES: [(&str, &[&str]); 1] = [("SoulEater", &["Condition:CanHaveSoulEater"])];
+
+/// Names the rules match that no step sets: the config sets the Faerie Fire stacks and Glorious
+/// Madness, and nothing sets `PoisonStack`. Setup's Base and config mods read all three.
+const NOT_SET: [&str; 3] = [
+    "FaerieFireStack",
+    "PoisonStack",
+    "AffectedByGloriousMadness",
+];
+
 /// What a tag may read, by the kind of name: each test says whether the name counts.
 pub(in crate::stages) struct Reads<'r> {
     /// Conditions, read by `Condition` and `ActorCondition` tags.
@@ -331,10 +345,28 @@ pub(in crate::stages) fn chain_reads(
     name: &ModName,
     budget: &mut RequestBudget,
 ) -> Result<bool, tc_moddb::Error> {
-    let (condition, multiplier) = (
-        |var: &str| matches(var, &CONDITIONS),
-        |var: &str| matches(var, &MULTIPLIERS),
+    let triggers = GATES.map(|(_, names)| names.iter().map(|name| ModName::from_pob(name)));
+    let triggers = triggers.map(Iterator::collect::<Vec<_>>);
+    let (pending, mut held) = (
+        [const { Cell::new(false) }; GATES.len()],
+        [false; GATES.len()],
     );
+    let mut hold = |name: &ModName| {
+        for (held, triggers) in held.iter_mut().zip(&triggers) {
+            *held |= triggers.contains(name);
+        }
+    };
+    let condition = |var: &str| !NOT_SET.contains(&var) && matches(var, &CONDITIONS);
+    let multiplier = |var: &str| {
+        let gate = GATES
+            .iter()
+            .zip(&pending)
+            .find(|((gated, _), _)| *gated == var);
+        if let Some((_, pending)) = gate {
+            pending.set(true);
+        }
+        gate.is_none() && !NOT_SET.contains(&var) && matches(var, &MULTIPLIERS)
+    };
     let reads = Reads {
         condition: &condition,
         multiplier: &multiplier,
@@ -343,11 +375,18 @@ pub(in crate::stages) fn chain_reads(
     let mut next = Some(store);
     while let Some(store) = next {
         let found = match world.list_mods(store) {
-            Ok(list) => any_named(list.iter(), name, &reads, budget)?,
+            Ok(list) => {
+                let mods = list.iter().inspect(|modifier| hold(&modifier.name));
+                any_named(mods, name, &reads, budget)?
+            }
             Err(tc_moddb::Error::NotAModList) => {
                 let mut named = None;
                 for (held, bucket) in world.buckets(store)? {
                     budget.charge_iter(Counter::ModEvals, 1)?;
+                    let mut bucket = bucket.peekable();
+                    if bucket.peek().is_some() {
+                        hold(held);
+                    }
                     if held == name {
                         named = Some(bucket);
                     }
@@ -361,7 +400,10 @@ pub(in crate::stages) fn chain_reads(
         }
         next = world.parent_of(store)?;
     }
-    Ok(false)
+    Ok(pending
+        .iter()
+        .zip(held)
+        .any(|(pending, held)| pending.get() && held))
 }
 
 /// Whether a mod of `mods` named `name` reads a name that counts for `reads`. Charges a
@@ -481,5 +523,33 @@ mod tests {
         assert_eq!(scan(&world, store, "Damage"), (true, 2 + 2 + 2));
         assert_eq!(scan(&world, store, "Mana"), (false, 2 + 2 + 1));
         assert_eq!(scan(&world, store, "Life"), (true, 2));
+    }
+
+    #[test]
+    fn chain_reads_soul_eater_only_with_can_have_soul_eater_along_the_chain() {
+        let speed = modifier("Speed", "SoulEater");
+        let can_have = modifier("Condition:CanHaveSoulEater", "Level");
+        let read = |list: &[Modifier], db: &[Modifier]| {
+            let (world, store) = chain(list, db);
+            scan(&world, store, "Speed").0
+        };
+        assert!(!read(slice::from_ref(&speed), &[]));
+        assert!(read(slice::from_ref(&speed), slice::from_ref(&can_have)));
+        assert!(read(&[speed, can_have], &[]));
+    }
+
+    #[test]
+    fn chain_reads_skips_the_stacks_no_step_sets() {
+        let list = [
+            modifier("DamageGainAsRandom", "FaerieFireStack"),
+            modifier("Condition:Poisoned", "PoisonStack"),
+            modifier("Damage", "WitheredStack"),
+            Modifier::try_from(&canon::decode(br##"{"#1":{"type":"Condition","var":"AffectedByGloriousMadness"},"flags":0,"keywordFlags":0,"name":"ActionSpeed","type":"INC","value":1}"##).unwrap()).unwrap(),
+        ];
+        let (world, store) = chain(&list, &[]);
+        assert!(!scan(&world, store, "DamageGainAsRandom").0);
+        assert!(!scan(&world, store, "Condition:Poisoned").0);
+        assert!(!scan(&world, store, "ActionSpeed").0);
+        assert!(scan(&world, store, "Damage").0);
     }
 }
