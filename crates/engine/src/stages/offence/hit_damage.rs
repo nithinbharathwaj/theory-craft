@@ -20,12 +20,13 @@ use tc_core::calc::hit_damage::{
     lucky_chance,
 };
 use tc_core::model::{ModKind, ModName, ModValue};
-use tc_data::GameData;
+use tc_data::{GameData, Skill};
 use tc_moddb::QueryCfg;
 
 use self::names::Names;
 use self::stats::{RangeStats, type_stats};
 use super::BuffMode;
+use super::costs::granted_effect;
 use super::mods::{Mods, actor_number, lua_number};
 use crate::stages::setup::new_mod::NewMod;
 use crate::stages::setup::tables::Tables;
@@ -70,7 +71,8 @@ struct Constants {
 
 /// The hit damage stage of one calculation.
 #[derive(Debug)]
-pub struct HitDamage {
+pub struct HitDamage<'d> {
+    data: &'d GameData,
     mode: BuffMode,
     config: HitDamageConfig,
     constants: Constants,
@@ -78,14 +80,14 @@ pub struct HitDamage {
     names: Names,
 }
 
-impl HitDamage {
+impl<'d> HitDamage<'d> {
     /// The stage in `mode` with the config's inputs, reading the game data's constants.
     ///
     /// # Errors
     ///
     /// [`CalcError::MissingData`] when the data lacks one of the constants.
     pub fn new(
-        data: &GameData,
+        data: &'d GameData,
         mode: BuffMode,
         config: HitDamageConfig,
     ) -> Result<Self, CalcError> {
@@ -104,6 +106,7 @@ impl HitDamage {
         let mut config_source = QueryCfg::table();
         config_source.source = Some("Config".to_owned());
         Ok(Self {
+            data,
             mode,
             config,
             constants,
@@ -113,7 +116,7 @@ impl HitDamage {
     }
 }
 
-impl Stage for HitDamage {
+impl Stage for HitDamage<'_> {
     fn id(&self) -> StageId {
         ID
     }
@@ -226,7 +229,7 @@ enum Strike {
     NonCrit,
 }
 
-impl HitDamage {
+impl HitDamage<'_> {
     /// PoB's `canDeal` with the pass's hit flag: whether each type can hit at all.
     fn can_hit(
         &self,
@@ -260,9 +263,12 @@ impl HitDamage {
     }
 
     /// `activeEffect.grantedEffectLevel.baseMultiplier or skillData.baseMultiplier or 1`.
-    fn base_multiplier(&self, ctx: &StageCtx<'_>, pass: &Pass) -> Result<f64, CalcError> {
+    fn base_multiplier(&self, ctx: &mut StageCtx<'_>, pass: &Pass) -> Result<f64, CalcError> {
+        let record = granted_effect(self.data, ctx, &pass.at)?;
         let calc = ctx.skill_calc(&pass.at.skill)?;
-        if let Some(multiplier) = calc.base_multiplier() {
+        if let Some(record) = record
+            && let Some(multiplier) = granted_base_multiplier(&record, calc.level)?
+        {
             return Ok(multiplier);
         }
         let key = self.names.base_multiplier;
@@ -541,6 +547,32 @@ fn config_flag(name: &str) -> tc_core::model::Modifier {
     NewMod::new(name, ModKind::Flag, true)
         .source("Config")
         .build()
+}
+
+/// The `baseMultiplier` of `skill`'s granted level `level`. With no level known, the one every
+/// level of the skill shares.
+fn granted_base_multiplier(skill: &Skill, level: Option<u32>) -> Result<Option<f64>, CalcError> {
+    match level {
+        Some(level) => skill
+            .levels
+            .get(level)
+            .map(|record| record.base_multiplier)
+            .ok_or(CalcError::NoSkillLevel),
+        None => {
+            let mut each = skill
+                .levels
+                .iter()
+                .map(|(_, record)| record.base_multiplier);
+            let first = each.next().flatten();
+            let same = |held: Option<f64>| match (held, first) {
+                (Some(held), Some(first)) => held.total_cmp(&first).is_eq(),
+                (held, first) => held.is_none() && first.is_none(),
+            };
+            each.all(same)
+                .then_some(first)
+                .ok_or(CalcError::NoSkillLevel)
+        }
+    }
 }
 
 /// The source's damage of one type, `nil` read as 0.

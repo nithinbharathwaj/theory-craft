@@ -49,14 +49,18 @@ const ENTRY: [(HandStat, f64); 7] = [
     (HandStat::AncestralEmpowermentCombinedDamageEffect, 1.0),
 ];
 
-fn new_state(flags: &[&str], data: &[(&str, ModValue)]) -> (State, RequestBudget, SkillRef) {
+fn new_state(
+    id: &str,
+    flags: &[&str],
+    data: &[(&str, ModValue)],
+) -> (State, RequestBudget, SkillRef) {
     let mut budget = RequestBudget::default();
     let mut state = State::new(Precision::new(2).unwrap());
     for actor in [PLAYER, ActorRef::Enemy] {
         state.add_actor(actor, &mut budget).unwrap();
     }
     let skill = state
-        .add_skill(PLAYER, SkillId::new("Probe").unwrap(), &mut budget)
+        .add_skill(PLAYER, SkillId::new(id).unwrap(), &mut budget)
         .unwrap();
     let entries: BTreeMap<Box<str>, ModValue> = data
         .iter()
@@ -76,7 +80,12 @@ fn new_state(flags: &[&str], data: &[(&str, ModValue)]) -> (State, RequestBudget
 impl Rig {
     /// A player skill with `flags` and `data`, the warcry effect set and no conversion.
     fn new(flags: &[&str], data: &[(&str, ModValue)]) -> Self {
-        let (state, budget, skill) = new_state(flags, data);
+        Self::of_skill("Probe", flags, data)
+    }
+
+    /// The rig of the skill `id`.
+    fn of_skill(id: &str, flags: &[&str], data: &[(&str, ModValue)]) -> Self {
+        let (state, budget, skill) = new_state(id, flags, data);
         let mut rig = Self {
             state,
             budget,
@@ -91,8 +100,8 @@ impl Rig {
     }
 
     /// The rig of an attack whose main hand holds `weapon`, its entry stats written.
-    fn attack(weapon: WeaponSource) -> Self {
-        let mut rig = Self::new(&ATTACK, &[]);
+    fn attack(weapon: WeaponSource, data: &[(&str, ModValue)]) -> Self {
+        let mut rig = Self::new(&ATTACK, data);
         let skill = rig.skill.clone();
         rig.with_ctx(None, |ctx, _| {
             for hand in Hand::ALL {
@@ -169,7 +178,7 @@ impl Rig {
         run(&mut ctx, &invocation)
     }
 
-    fn run_with(&mut self, stage: &HitDamage, hand: Option<Hand>) -> Result<(), CalcError> {
+    fn run_with(&mut self, stage: &HitDamage<'_>, hand: Option<Hand>) -> Result<(), CalcError> {
         let invocation = invocation(stage, &self.skill, hand);
         let mut ctx = StageCtx::new(&mut self.state, &mut self.budget, stage, &invocation);
         stage.run(&mut ctx, &invocation)
@@ -214,7 +223,7 @@ impl Rig {
     }
 }
 
-fn invocation(stage: &HitDamage, skill: &SkillRef, hand: Option<Hand>) -> InvocationId {
+fn invocation(stage: &HitDamage<'_>, skill: &SkillRef, hand: Option<Hand>) -> InvocationId {
     InvocationId {
         stage: stage.id(),
         actor: PLAYER,
@@ -225,7 +234,7 @@ fn invocation(stage: &HitDamage, skill: &SkillRef, hand: Option<Hand>) -> Invoca
     }
 }
 
-fn stage(mode: BuffMode, config: HitDamageConfig) -> HitDamage {
+fn stage(mode: BuffMode, config: HitDamageConfig) -> HitDamage<'static> {
     HitDamage::new(&DATA, mode, config).unwrap()
 }
 
@@ -295,15 +304,11 @@ fn an_attack_hand_adds_its_weapon_bonus_and_added_damage_times_the_base_multipli
     weapon
         .extra
         .insert("PhysicalBonusMin".into(), ModValue::Number(1.0));
-    let mut rig = Rig::attack(weapon);
+    let mut rig = Rig::attack(weapon, &[("baseMultiplier", ModValue::Number(1.5))]);
     rig.skill_mod(base("PhysicalMin", 2.0))
         .skill_mod(base("PhysicalMax", 3.0))
         .skill_mod(modifier("AddedDamage", ModKind::Inc, 50.0))
         .actor_mod(ActorRef::Enemy, base("SelfPhysicalMax", 1.0));
-    let calc = rig.state.skill_calc(&rig.skill).unwrap().clone();
-    let calc = calc.with_base_multiplier(Some(1.5));
-    let budget = &mut rig.budget;
-    rig.state.set_skill_calc(&rig.skill, calc, budget).unwrap();
     rig.run(Some(Hand::MainHand)).unwrap();
     let min = (4.0 + 1.0 + 2.0 * 1.5) * 1.5;
     let max = (8.0 + 0.0 + 4.0 * 1.5) * 1.5;
@@ -311,6 +316,27 @@ fn an_attack_hand_adds_its_weapon_bonus_and_added_damage_times_the_base_multipli
     assert_eq!(bits(rig.hand(HandStat::PhysicalMaxBase)), bits(Some(max)));
     assert_eq!(rig.crit_condition(Some(Hand::MainHand)), Some(false));
     assert_eq!(rig.crit_condition(None), None);
+}
+
+#[test]
+fn the_base_multiplier_is_the_granted_levels_and_needs_a_level_where_levels_differ() {
+    let data = [
+        ("ColdMin", ModValue::Number(10.0)),
+        ("baseMultiplier", ModValue::Number(3.0)),
+    ];
+    let mut outcomes = Vec::new();
+    for level in [Some(2), None, Some(999)] {
+        let mut rig = Rig::of_skill("AnchorDropPlayer", &SPELL, &data);
+        rig.entry(None);
+        let mut calc = rig.state.skill_calc(&rig.skill).unwrap().clone();
+        calc.level = level;
+        let budget = &mut rig.budget;
+        rig.state.set_skill_calc(&rig.skill, calc, budget).unwrap();
+        outcomes.push(rig.run(None).map(|()| rig.stat(HandStat::ColdMinBase)));
+    }
+    assert!(matches!(outcomes[0], Ok(Some(got)) if got.total_cmp(&(10.0 * 6.37)).is_eq()));
+    assert!(matches!(outcomes[1], Err(CalcError::NoSkillLevel)));
+    assert!(matches!(outcomes[2], Err(CalcError::NoSkillLevel)));
 }
 
 #[test]
@@ -594,7 +620,7 @@ fn a_pass_without_its_entry_state_or_conversion_table_is_an_error() {
         ),
         "{got:?}"
     );
-    let (state, budget, skill) = new_state(&SPELL, &[]);
+    let (state, budget, skill) = new_state("Probe", &SPELL, &[]);
     let mut rig = Rig {
         state,
         budget,
