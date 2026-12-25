@@ -15,7 +15,7 @@
     "tokens:build": "node scripts/build-tokens.ts",
     "tokens:contrast": "node ../../docs/design/ui/scripts/contrast.mjs --check ../../docs/design/ui/a11y-contrast.md",
     "dev": "pnpm generate && pnpm engine && vite",
-    "build": "pnpm generate && pnpm engine && pnpm fonts:fetch && tsc -b && vite build",
+    "build": "pnpm generate && pnpm engine && tsc -b && vite build",
     "preview": "vite preview",
     "typecheck": "tsc -b",
     "lint": "eslint --flag unstable_native_nodejs_ts_config . && prettier --check .",

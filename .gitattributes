@@ -17,3 +17,6 @@ pnpm-lock.yaml                  linguist-generated
 
 # Fuzz seeds are bytes, kept as they are (CRLF included).
 /fuzz/seeds/**                  -text
+
+# Vendored fonts and licences, pinned by sha256 in apps/web/fonts.lock.json, kept byte for byte.
+/apps/web/public/fonts/*/**     -text
