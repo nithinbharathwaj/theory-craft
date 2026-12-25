@@ -574,3 +574,25 @@ fn pool_total_or_conversion_to_a_pool_is_reported_as_readded_by_defence() {
         assert_eq!(reported(&state, "defence.pool_conversion"), times, "{name}");
     }
 }
+
+#[test]
+fn enemy_modifiers_of_the_enemy_reach_the_player_after_its_pools() {
+    let life = r#"{"flags":0,"keywordFlags":0,"name":"Life","type":"BASE","value":100}"#;
+    let json = format!(
+        r#"{{"flags":0,"keywordFlags":0,"name":"EnemyModifier","source":"Boss","type":"LIST","value":{{"mod":{life}}}}}"#
+    );
+    let enemy_modifier = Modifier::try_from(&canon::decode(json.as_bytes()).unwrap()).unwrap();
+    let setup = &mut RequestBudget::default();
+    let mut state = new_state(&DATA, setup).unwrap();
+    let stage = Pools::new(&DATA);
+    let invocation = invocation(&stage);
+    let mut ctx = StageCtx::new(&mut state, setup, &stage, &invocation);
+    ctx.add_mod(PLAYER, base("Life", 50.0)).unwrap();
+    ctx.add_mod(ActorRef::Enemy, enemy_modifier).unwrap();
+    stage.run(&mut ctx, &invocation).unwrap();
+    assert_eq!(stats(&state, [OutStat::Life]), [Some(50.0)]);
+    let snapshot = canon::encode(&state.mods_snapshot(PLAYER).unwrap());
+    let added =
+        r#"{"flags":0,"keywordFlags":0,"name":"Life","source":"Boss","type":"BASE","value":100}"#;
+    assert!(snapshot.contains(added), "{snapshot}");
+}

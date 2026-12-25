@@ -121,6 +121,7 @@ impl Stage for Attributes<'_> {
         let presence = buff_radius(ctx, db, &PRESENCE)?;
         let surrounded = buff_radius(ctx, db, &SURROUNDED)?;
         distance_conditions(ctx, db, presence, surrounded)?;
+        enemy_modifiers::apply_again(ctx, db.actor)?;
         conditions::report_read(ctx, db, &undecided)
     }
 }
