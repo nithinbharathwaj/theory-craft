@@ -321,6 +321,32 @@ describe("StartPage recent builds", () => {
     });
     expect(within(await recent()).queryByRole("link", { name: "Fire witch" })).toBeNull();
     expect(screen.queryByRole("dialog")).toBeNull();
+    await waitFor(() => {
+      expect(screen.getByRole("link", { name: "Imported build" })).toHaveFocus();
+    });
+  });
+
+  it("moves focus to the previous card after deleting the last one", async () => {
+    renderStart({ library: await libraryWith(SAVED, IMPORTED) });
+
+    await chooseAction("Imported build", "Delete…");
+    fireEvent.click(screen.getByRole("button", { name: "Delete" }));
+
+    await waitFor(() => {
+      expect(screen.getByRole("link", { name: "Fire witch" })).toHaveFocus();
+    });
+  });
+
+  it("moves focus to the New build card after deleting the only build", async () => {
+    renderStart({ library: await libraryWith(SAVED) });
+
+    await chooseAction("Fire witch", "Delete…");
+    fireEvent.click(screen.getByRole("button", { name: "Delete" }));
+
+    await waitFor(() => {
+      expect(screen.getByRole("link", { name: /^New build/ })).toHaveFocus();
+    });
+    expect(screen.queryByRole("region", { name: "Recent builds" })).toBeNull();
   });
 
   it("keeps a build when the deletion is cancelled", async () => {

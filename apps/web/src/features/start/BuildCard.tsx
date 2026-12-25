@@ -43,9 +43,10 @@ interface BuildCardProps {
   readonly classes: readonly ClassInfo[];
   readonly now: number;
   readonly onAction: (action: CardAction, build: SavedBuild) => void;
+  readonly linkRef: (link: HTMLAnchorElement | null) => void;
 }
 
-export function BuildCard({ build, classes, now, onAction }: BuildCardProps) {
+export function BuildCard({ build, classes, now, onAction, linkRef }: BuildCardProps) {
   const metaId = useId();
   const ageId = useId();
   const name = savedBuildName(build);
@@ -59,7 +60,12 @@ export function BuildCard({ build, classes, now, onAction }: BuildCardProps) {
         </span>
       )}
       <span className={styles.text}>
-        <Link to={`/b/${build.id}`} className={styles.open} aria-describedby={`${metaId} ${ageId}`}>
+        <Link
+          ref={linkRef}
+          to={`/b/${build.id}`}
+          className={styles.open}
+          aria-describedby={`${metaId} ${ageId}`}
+        >
           {name}
         </Link>
         <span className={styles.meta}>

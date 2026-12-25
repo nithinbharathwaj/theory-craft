@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import type { ClassInfo } from "../../engine/contract.ts";
 import type { SavedBuild } from "../../lib/library/savedBuild.ts";
@@ -20,13 +20,43 @@ function failed(title: string) {
   };
 }
 
-export function RecentBuilds({ classes }: { readonly classes: readonly ClassInfo[] }) {
+interface RecentBuildsProps {
+  readonly classes: readonly ClassInfo[];
+  readonly onEmptied: () => void;
+}
+
+export function RecentBuilds({ classes, onEmptied }: RecentBuildsProps) {
   const navigate = useTransitionNavigate();
   const builds = useLibraryStore((s) => s.builds);
   const duplicate = useLibraryStore((s) => s.duplicate);
   const remove = useLibraryStore((s) => s.remove);
   const [deleting, setDeleting] = useState<SavedBuild | undefined>(undefined);
   const [now] = useState(Date.now);
+  const links = useRef(new Map<string, HTMLAnchorElement>());
+  const heading = useRef<HTMLHeadingElement>(null);
+  const focusAt = useRef<number | undefined>(undefined);
+
+  useEffect(() => {
+    const index = focusAt.current;
+    if (index === undefined || builds === undefined) return;
+    focusAt.current = undefined;
+    if (builds.length === 0) {
+      onEmptied();
+      return;
+    }
+    const shown = builds.slice(0, RECENT);
+    const target = shown[index] ?? shown[index - 1];
+    const link = target === undefined ? undefined : links.current.get(target.id);
+    (link ?? heading.current)?.focus();
+  }, [builds, onEmptied]);
+
+  const confirmDelete = (build: SavedBuild) => {
+    focusAt.current = builds?.findIndex((saved) => saved.id === build.id);
+    remove(build.id).catch(() => {
+      focusAt.current = undefined;
+      failed("Couldn't delete the build")();
+    });
+  };
 
   const act = (action: CardAction, build: SavedBuild) => {
     switch (action) {
@@ -56,7 +86,7 @@ export function RecentBuilds({ classes }: { readonly classes: readonly ClassInfo
       aria-labelledby="recent-label"
       aria-busy={builds === undefined}
     >
-      <h2 id="recent-label" className={styles.label}>
+      <h2 id="recent-label" ref={heading} tabIndex={-1} className={styles.label}>
         Recent builds
       </h2>
       <ul className={styles.grid}>
@@ -66,17 +96,19 @@ export function RecentBuilds({ classes }: { readonly classes: readonly ClassInfo
                 <Skeleton shape="block" width="100%" height="72px" />
               </li>
             ))
-          : builds
-              .slice(0, RECENT)
-              .map((build) => (
-                <BuildCard
-                  key={build.id}
-                  build={build}
-                  classes={classes}
-                  now={now}
-                  onAction={act}
-                />
-              ))}
+          : builds.slice(0, RECENT).map((build) => (
+              <BuildCard
+                key={build.id}
+                build={build}
+                classes={classes}
+                now={now}
+                onAction={act}
+                linkRef={(link) => {
+                  if (link === null) links.current.delete(build.id);
+                  else links.current.set(build.id, link);
+                }}
+              />
+            ))}
       </ul>
       <ConfirmDialog
         open={deleting !== undefined}
@@ -84,8 +116,7 @@ export function RecentBuilds({ classes }: { readonly classes: readonly ClassInfo
         body="This can't be undone."
         confirmLabel="Delete"
         onConfirm={() => {
-          if (deleting !== undefined)
-            remove(deleting.id).catch(failed("Couldn't delete the build"));
+          if (deleting !== undefined) confirmDelete(deleting);
           setDeleting(undefined);
         }}
         onClose={() => {

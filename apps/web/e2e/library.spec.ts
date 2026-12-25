@@ -75,14 +75,26 @@ test.describe("build library", () => {
     await expect(page.getByText("This browser isn't letting us save builds")).toBeHidden();
     await expectAxeClean(page);
 
-    await recent.getByRole("button", { name: "Actions for Imported build" }).click();
-    await recent.getByRole("menuitem", { name: "Delete…" }).click();
+    const actions = recent.getByRole("button", { name: "Actions for Imported build" });
     const dialog = page.getByRole("dialog", { name: "Delete Imported build?" });
-    await expect(dialog.getByRole("button", { name: "Cancel" })).toBeFocused();
+    const askToDelete = async () => {
+      await actions.click();
+      await recent.getByRole("menuitem", { name: "Delete…" }).click();
+      await expect(dialog.getByRole("button", { name: "Cancel" })).toBeFocused();
+    };
+    await askToDelete();
     await expectAxeClean(page);
+    await dialog.getByRole("button", { name: "Cancel" }).click();
+    await expect(actions).toBeFocused();
+    await askToDelete();
+    await page.keyboard.press("Escape");
+    await expect(dialog).toBeHidden();
+    await expect(actions).toBeFocused();
+    await askToDelete();
     await dialog.getByRole("button", { name: "Delete" }).click();
 
     await expect(recent).toBeHidden();
+    await expect(page.getByRole("link", { name: /^New build/ })).toBeFocused();
     await page.reload();
     await expect(page.getByRole("heading", { level: 1, name: "Plan your build" })).toBeVisible();
     await expect(page.getByRole("region", { name: "Recent builds" })).toBeHidden();

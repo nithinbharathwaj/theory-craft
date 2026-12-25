@@ -1,5 +1,5 @@
 import { ClipboardPaste } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { EngineError } from "../../engine/EngineError.ts";
 import { useBuildStore } from "../../stores/build.tsx";
@@ -147,6 +147,7 @@ export function StartPage({ loadSamples = fetchSamples }: StartPageProps) {
   const saveData = useArtStore((s) => s.saveData);
   const classes = list.status === "ready" ? list.classes : undefined;
   const refreshLibrary = useLibraryStore((s) => s.refresh);
+  const choices = useRef<HTMLDivElement>(null);
   const returning = useLibraryStore((s) => (s.builds?.length ?? 0) > 0);
 
   useEffect(() => {
@@ -200,7 +201,7 @@ export function StartPage({ loadSamples = fetchSamples }: StartPageProps) {
           Start a new character from a class, or bring in a build from Path of Building.
         </p>
       </div>
-      <div className={styles.choices}>
+      <div ref={choices} className={styles.choices}>
         <ChoiceCard
           to="/new/class"
           primary
@@ -229,7 +230,12 @@ export function StartPage({ loadSamples = fetchSamples }: StartPageProps) {
         />
       </div>
       <SessionOnlyBanner />
-      <RecentBuilds classes={classes ?? []} />
+      <RecentBuilds
+        classes={classes ?? []}
+        onEmptied={() => {
+          choices.current?.querySelector("a")?.focus();
+        }}
+      />
       <Examples loadSamples={loadSamples} compact={returning} />
       <div className={styles.notice}>
         <Banner tone="info" title="Early version">
