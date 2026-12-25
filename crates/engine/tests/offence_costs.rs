@@ -17,14 +17,15 @@ use std::path::{Path, PathBuf};
 
 use tc_core::RequestBudget;
 use tc_core::canon::{self, CanonValue, TypedPath};
-use tc_core::model::OutputName;
+use tc_core::model::{ModValue, OutputName};
 use tc_crosscheck::Error;
 use tc_crosscheck::attribution::{Instance, InstanceKey, parse_trace_captures};
 use tc_crosscheck::compare::{Applicable, ClosedPrefixes, Scope, Verdict, compare};
 use tc_crosscheck::injected::checkpoint_with;
 use tc_crosscheck::tolerance::{Level, Tolerance};
+use tc_data::{Interpolation, Skill, StatSet};
 use tc_engine::offence::costs::Costs;
-use tc_engine::testkit::ctx_from_checkpoint;
+use tc_engine::testkit::{Checkpoint, ctx_from_checkpoint};
 use tc_engine::{ActorRef, CalcError, InvocationId, OutFamily, OutStat, PassKind, Stage};
 use tc_moddb::Precision;
 
@@ -52,8 +53,22 @@ const BLOCKED_BY_SOURCE_SLOT: [&str; 14] = [
     "port-offence-conversion-rounding-sorceress-l50",
 ];
 
-/// The instances whose skill's cost depends on its level, which trace v2 does not capture.
-const BLOCKED_BY_LEVEL: usize = 42;
+/// The instances whose skill's cost depends on its level, which trace v2 does not capture, and
+/// whose captured state does not confirm the gem level of the fixture's build.
+const BLOCKED_BY_LEVEL: usize = 17;
+
+/// Fixtures whose costs exercise cost efficiency, increases, life costs and life paying for
+/// mana, each of which must pass.
+const COSTED: [&str; 8] = [
+    "port-skills-contagion-cost-efficiency-witch-l50",
+    "port-skills-cost-efficiency-increased-cost-sorceress-l50",
+    "port-skills-cost-efficiency-stacked-sorceress-l50",
+    "port-skills-full-life-cost-added-sorceress-l50",
+    "port-skills-full-life-cost-reduced-sorceress-l50",
+    "port-skills-partial-life-cost-added-sorceress-l50",
+    "port-skills-partial-life-cost-reduced-sorceress-l50",
+    "port-skills-life-instead-of-mana-added-sorceress-l50",
+];
 
 fn root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/crosscheck")
@@ -131,7 +146,7 @@ enum Outcome {
 
 /// Runs the stage on the `offence.costs` instance `key` and compares its family with the exit's
 /// output.
-fn run(bytes: &[u8], captures: &[Instance], key: &InstanceKey) -> Outcome {
+fn run(id: &str, bytes: &[u8], captures: &[Instance], key: &InstanceKey) -> Outcome {
     let entry = at_point(key, "offence.entry");
     let mut checkpoint = match checkpoint_with(bytes, &entry, &DATA) {
         Ok(checkpoint) => checkpoint,
@@ -150,6 +165,7 @@ fn run(bytes: &[u8], captures: &[Instance], key: &InstanceKey) -> Outcome {
         .find(|entry| entry.actor == actor);
     state.unwrap().stats = numbers(output(captures, key));
     let mut injected = ctx_from_checkpoint(&checkpoint, Precision::new(2).unwrap()).unwrap();
+    let level = confirmed_level(id, &checkpoint);
     let stage = Costs::new(&DATA);
     let invocation = InvocationId {
         stage: stage.id(),
@@ -159,7 +175,13 @@ fn run(bytes: &[u8], captures: &[Instance], key: &InstanceKey) -> Outcome {
         pass: PassKind::Main,
         occurrence: NonZeroU32::MIN,
     };
-    match stage.run(&mut injected.ctx(&stage, &invocation), &invocation) {
+    let mut ctx = injected.ctx(&stage, &invocation);
+    if let (Some(level), Some(skill)) = (level, invocation.skill.as_ref()) {
+        let mut calc = ctx.skill_calc(skill).unwrap().clone();
+        calc.level = Some(level);
+        ctx.set_skill_calc(skill, calc).unwrap();
+    }
+    match stage.run(&mut ctx, &invocation) {
         Ok(()) => {}
         Err(CalcError::NoSkillLevel) => return Outcome::NoLevel,
         Err(err) => return Outcome::Fail(format!("{err}")),
@@ -172,6 +194,76 @@ fn run(bytes: &[u8], captures: &[Instance], key: &InstanceKey) -> Outcome {
     } else {
         Outcome::Fail(failures.join(", "))
     }
+}
+
+/// The level of the entry skill's gem in fixture `id`'s build, when the captured skill state
+/// confirms it: trace v2 does not capture the active effect's level, and an effect that adds
+/// levels makes it differ from the gem's.
+///
+/// The level is confirmed when, for a stat set of the skill at that level, every fixed stat value
+/// is among the captured skill data and skill mod values (as is, or divided by 60, 100 or 1000,
+/// as PoB's stat maps scale them), and those of each neighbouring level are not.
+fn confirmed_level(id: &str, checkpoint: &Checkpoint) -> Option<u32> {
+    let skill = checkpoint.skill.as_ref()?;
+    let level = gem_level(id, skill.id.as_str())?;
+    let data = DATA.skill(skill.id.as_str()).unwrap()?;
+    let mut captured: Vec<f64> = skill
+        .layers
+        .iter()
+        .flat_map(|layer| &layer.mods)
+        .filter_map(|modifier| match modifier.value {
+            ModValue::Number(value) => Some(value),
+            _ => None,
+        })
+        .collect();
+    let calc = skill.calc.as_ref()?;
+    captured.extend(calc.data.iter().filter_map(|(_, value)| match value {
+        ModValue::Number(value) => Some(*value),
+        _ => None,
+    }));
+    let seen = |value: f64| {
+        [1.0, 60.0, 100.0, 1000.0].iter().any(|scale| {
+            captured
+                .iter()
+                .any(|held| held.total_cmp(&(value / scale)).is_eq())
+        })
+    };
+    confirms(&data, level, seen).then_some(level)
+}
+
+/// Whether a stat set of `skill` has its fixed values at `level` all `seen`, and not at either
+/// neighbouring level.
+fn confirms(skill: &Skill, level: u32, seen: impl Fn(f64) -> bool) -> bool {
+    let all_seen = |set: &StatSet, level: u32| -> Option<bool> {
+        let at = set.levels.get(level)?;
+        let mut fixed = at.values.iter().enumerate().filter(|(index, _)| {
+            at.interpolation
+                .get(*index)
+                .is_none_or(|i| *i == Interpolation::Fixed)
+        });
+        let first = fixed.next()?;
+        Some(seen(*first.1) && fixed.all(|(_, value)| seen(*value)))
+    };
+    skill.stat_sets.iter().any(|set| {
+        let neighbours = [level.checked_sub(1), level.checked_add(1)];
+        all_seen(set, level) == Some(true)
+            && neighbours
+                .into_iter()
+                .flatten()
+                .all(|other| all_seen(set, other) != Some(true))
+    })
+}
+
+/// The `level` of the first gem of fixture `id`'s build whose `skillId` is `skill`.
+fn gem_level(id: &str, skill: &str) -> Option<u32> {
+    let xml = fs::read_to_string(root().join("golden/L4").join(id).join("build.xml")).ok()?;
+    let tag = format!("skillId=\"{skill}\"");
+    let gem = xml.split("<Gem ").skip(1).find(|gem| {
+        let attributes = gem.split('>').next().unwrap_or("");
+        attributes.contains(&tag)
+    })?;
+    let level = gem.split('>').next()?.split(" level=\"").nth(1)?;
+    level.split('"').next()?.parse().ok()
 }
 
 /// Every `OffenceCosts` path that fails the project's comparison rule: present and equal where
@@ -218,7 +310,7 @@ fn injected_costs_match_the_pass_list_entry_on_every_trace_v2_fixture() {
         let captures = parse_trace_captures(&bytes).unwrap();
         let keys = captures.iter().map(|capture| &capture.key);
         for key in keys.filter(|key| key.point.as_str() == ENTRY) {
-            match run(&bytes, &captures, key) {
+            match run(&id, &bytes, &captures, key) {
                 Outcome::Pass => *passed.entry(id.clone()).or_insert(0) += 1,
                 Outcome::NoLevel => *no_level.entry(id.clone()).or_insert(0) += 1,
                 Outcome::SourceSlot => *source_slot.entry(id.clone()).or_insert(0) += 1,
@@ -231,5 +323,8 @@ fn injected_costs_match_the_pass_list_entry_on_every_trace_v2_fixture() {
     assert_eq!(blocked, BLOCKED_BY_SOURCE_SLOT);
     let total = |counts: &BTreeMap<String, usize>| counts.values().sum::<usize>();
     assert_eq!(total(&no_level), BLOCKED_BY_LEVEL, "{no_level:#?}");
-    assert_eq!(total(&passed), 14, "{passed:#?}");
+    assert_eq!(total(&passed), 39, "{passed:#?}");
+    for costed in COSTED {
+        assert!(passed.contains_key(costed), "{costed}: {no_level:#?}");
+    }
 }
