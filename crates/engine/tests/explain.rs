@@ -14,7 +14,8 @@ use tc_engine::{Calculation, Contribution, ContributionKind, Term, calculate};
 
 use common::{DATA, WITCH, Xml};
 
-/// Reads `<name> <TYPE> <value>` as one sourceless mod, and any other line from the oracle.
+/// Reads `<name> <TYPE> <value>`, the value a number or `true`, as one sourceless mod, and any
+/// other line from the oracle.
 struct Lines;
 
 impl ModSource for Lines {
@@ -27,9 +28,9 @@ impl ModSource for Lines {
         let [name, kind, value] = parts[..] else {
             return DATA.oracle().parse(line, budget);
         };
-        let Ok(value) = value.parse::<f64>() else {
+        if value != "true" && value.parse::<f64>().is_err() {
             return DATA.oracle().parse(line, budget);
-        };
+        }
         let json = format!(
             r#"{{"flags":0,"keywordFlags":0,"name":"{name}","type":"{kind}","value":{value}}}"#
         );
@@ -142,9 +143,46 @@ fn explain_fire_resist_terms_reproduce_its_total_and_capped_value() {
     let factor = ((1.0 + sum(&rows, Term::Value, Inc) / 100.0) * more(&rows, Term::Value)).max(0.0);
     let total = (sum(&rows, Term::Value, Base) * factor).trunc();
     assert_eq!(total, output(&calculation, "FireResistTotal"));
-    let max = sum(&rows, Term::Maximum, Base).min(90.0).trunc();
-    assert_eq!(max, 80.0);
-    assert_eq!(total.min(max), output(&calculation, "FireResist"));
+    assert_eq!(sum(&rows, Term::Maximum, Base), used_maximum(&calculation));
+    assert_eq!(
+        total.min(used_maximum(&calculation)),
+        output(&calculation, "FireResist")
+    );
+}
+
+/// The maximum the stage used, as its outputs give it back: the resistance plus what is missing
+/// of it.
+fn used_maximum(calculation: &Calculation) -> f64 {
+    output(calculation, "FireResist") + output(calculation, "MissingFireResist")
+}
+
+#[test]
+fn explain_fire_resist_maximum_lists_mods_past_the_cap_the_stage_applies() {
+    let calculation = calculation(&["FireResist BASE 200", "FireResistMax BASE 20"]);
+    let rows = explain(&calculation, "FireResist").unwrap();
+    let listed = sum(&rows, Term::Maximum, ContributionKind::Base);
+    assert_eq!(listed, 95.0);
+    assert!(used_maximum(&calculation) < listed);
+    assert_eq!(
+        output(&calculation, "FireResist"),
+        used_maximum(&calculation)
+    );
+}
+
+#[test]
+fn explain_fire_resist_maximum_lists_the_block_bonus_only_under_its_flag() {
+    let block = custom(Term::Maximum, ContributionKind::Base, 3.0, &[]);
+    let plain = calculation(&["BlockChanceMax BASE 3"]);
+    assert!(!explain(&plain, "FireResist").unwrap().contains(&block));
+    let flagged = calculation(&[
+        "BlockChanceMax BASE 3",
+        "MaxBlockChanceModsApplyMaxResist FLAG true",
+    ]);
+    let rows = explain(&flagged, "FireResist").unwrap();
+    assert!(rows.contains(&block));
+    let listed = sum(&rows, Term::Maximum, ContributionKind::Base);
+    assert_eq!(listed, used_maximum(&flagged));
+    assert_eq!(used_maximum(&flagged), used_maximum(&plain) + 3.0);
 }
 
 #[test]
