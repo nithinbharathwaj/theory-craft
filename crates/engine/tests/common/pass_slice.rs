@@ -2,28 +2,20 @@
 
 use std::collections::BTreeMap;
 use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use tc_core::RequestBudget;
 use tc_core::canon::{self, CanonValue, TypedPath};
-use tc_core::model::OutputName;
-use tc_crosscheck::attribution::{Instance, InstanceKey, parse_trace_captures};
+use tc_crosscheck::attribution::{InstanceKey, Name, parse_trace_captures};
 use tc_crosscheck::compare::{Applicable, ClosedPrefixes, Scope, Verdict, compare};
-use tc_crosscheck::injected::checkpoint_with;
+use tc_crosscheck::injected::{InjectedPoints, checkpoint_with, instance_pairs};
 use tc_crosscheck::tolerance::{Level, Tolerance};
-use tc_engine::offence::PassList;
-use tc_engine::testkit::ctx_from_checkpoint;
-use tc_engine::{ActorRef, Hand, HandStat, InvocationId, OffenceAt, PassKind, Stage};
+use tc_engine::offence::BuffMode;
+use tc_engine::testkit::{EnvCheckpoint, ctx_from_checkpoint};
+use tc_engine::{ActorRef, Hand, InvocationId, PassKind, Stage};
 use tc_moddb::Precision;
 
 use super::DATA;
-
-pub struct PassSlice<'a> {
-    pub entry: &'a str,
-    pub exit: &'a str,
-    pub pass: &'a [&'a str],
-    pub actor: &'a [&'a str],
-}
 
 #[derive(Debug)]
 pub enum Outcome {
@@ -34,79 +26,118 @@ pub enum Outcome {
 
 #[derive(Debug)]
 pub struct Case {
+    pub slice: String,
     pub fixture: String,
-    pub label: String,
+    pub entry: InstanceKey,
     pub outcome: Outcome,
 }
 
-pub fn run(slice: &PassSlice<'_>, stage: &dyn Stage) -> Vec<Case> {
-    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/crosscheck/golden/L4");
-    let mut fixtures: Vec<_> = fs::read_dir(&root)
-        .unwrap()
-        .map(|entry| entry.unwrap().path())
-        .collect();
-    fixtures.sort();
-    let mut cases = Vec::new();
-    for dir in fixtures {
-        let Ok(bytes) = fs::read(dir.join("trace.json")) else {
+struct Slice {
+    name: String,
+    fixtures: Vec<String>,
+    actors: Vec<String>,
+    keys: Vec<String>,
+    exact_keys: Vec<String>,
+    absent_keys: Vec<String>,
+    points: InjectedPoints,
+}
+
+fn root() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/crosscheck")
+}
+
+fn name(text: &str) -> Name {
+    text.parse().unwrap()
+}
+
+fn strings(table: &toml::Table, key: &str) -> Vec<String> {
+    let items = table.get(key).and_then(toml::Value::as_array);
+    items
+        .into_iter()
+        .flatten()
+        .map(|item| item.as_str().unwrap().to_owned())
+        .collect()
+}
+
+fn slices(prefix: &str) -> Vec<Slice> {
+    let mut slices = Vec::new();
+    for entry in fs::read_dir(root().join("fixtures-inventory/slices")).unwrap() {
+        let text = fs::read_to_string(entry.unwrap().path()).unwrap();
+        let table: toml::Table = toml::from_str(&text).unwrap();
+        let slice_name = table["name"].as_str().unwrap();
+        let Some(injected) = table.get("injected").and_then(toml::Value::as_table) else {
             continue;
         };
-        let fixture = dir.file_name().unwrap().to_str().unwrap().to_owned();
-        let instances = parse_trace_captures(&bytes).unwrap();
-        for (entry, at) in captures(&bytes, &instances, slice) {
-            let (Some(at), Some(exit)) = (instances.get(at), instances.get(at + 1)) else {
-                continue;
-            };
-            let label = format!(
-                "{}|{}|{}|{}|{}",
-                at.key.actor,
-                at.key.skill.as_ref().map_or("-", |s| s.as_str()),
-                at.key.pass,
-                at.key.occurrence,
-                at.key.hand.as_ref().map_or("-", |h| h.as_str()),
-            );
-            let outcome = run_capture(&bytes, &entry, at, exit, slice, stage);
-            cases.push(Case {
-                fixture: fixture.clone(),
-                label,
-                outcome,
-            });
+        if !slice_name.starts_with(prefix) {
+            continue;
+        }
+        slices.push(Slice {
+            name: slice_name.to_owned(),
+            fixtures: strings(&table, "fixtures"),
+            actors: strings(&table, "actors"),
+            keys: strings(&table, "keys"),
+            exact_keys: strings(&table, "exact_keys"),
+            absent_keys: strings(&table, "absent_keys"),
+            points: InjectedPoints {
+                entry: name(injected["entry"].as_str().unwrap()),
+                exit: strings(injected, "exit").iter().map(|e| name(e)).collect(),
+                pass: name(injected["pass"].as_str().unwrap()),
+            },
+        });
+    }
+    slices.sort_by(|a, b| a.name.cmp(&b.name));
+    slices
+}
+
+pub fn buff_mode(env: Option<&EnvCheckpoint>) -> BuffMode {
+    match env {
+        Some(env) if env.mode_effective => BuffMode::Effective,
+        Some(env) if env.mode_combat => BuffMode::Combat,
+        Some(env) if env.mode_buffs => BuffMode::Buffed,
+        Some(_) => BuffMode::Unbuffed,
+        None => panic!("the entry state has no env"),
+    }
+}
+
+pub fn run<S: Stage>(prefix: &str, make: impl Fn(Option<&EnvCheckpoint>) -> S) -> Vec<Case> {
+    let mut cases = Vec::new();
+    let slices = slices(prefix);
+    assert!(!slices.is_empty(), "no slice {prefix}");
+    for slice in &slices {
+        for fixture in &slice.fixtures {
+            let path = root().join("golden/L4").join(fixture).join("trace.json");
+            let bytes = fs::read(&path).unwrap();
+            for actor in &slice.actors {
+                let pairs = instance_pairs(&bytes, &slice.points, &name(actor)).unwrap();
+                let own = pairs.into_iter().filter(|(entry, _)| {
+                    let hand = entry.hand.as_ref().map(Name::as_str);
+                    slice_hands(&slice.name).contains(&hand)
+                });
+                for (entry, exit) in own {
+                    let outcome = run_pair(&bytes, &entry, &exit, slice, &make);
+                    cases.push(Case {
+                        slice: slice.name.clone(),
+                        fixture: fixture.clone(),
+                        entry,
+                        outcome,
+                    });
+                }
+            }
         }
     }
     cases
 }
 
-fn same_call(a: &InstanceKey, b: &InstanceKey) -> bool {
-    (&a.actor, &a.skill, &a.pass, a.occurrence) == (&b.actor, &b.skill, &b.pass, b.occurrence)
-}
-
-fn captures(
-    bytes: &[u8],
-    instances: &[Instance],
-    slice: &PassSlice<'_>,
-) -> Vec<(InstanceKey, usize)> {
-    let doc: serde_json::Value = serde_json::from_slice(bytes).unwrap();
-    if doc["schema"] != "trace.v2" {
-        return Vec::new();
+fn slice_hands(name: &str) -> &'static [Option<&'static str>] {
+    if name.ends_with("-main-hand") {
+        &[Some("MainHand")]
+    } else if name.ends_with("-off-hand") {
+        &[Some("OffHand")]
+    } else if name.ends_with("-skill") {
+        &[None]
+    } else {
+        &[None, Some("MainHand"), Some("OffHand")]
     }
-    let raw = doc["captures"].as_array().unwrap();
-    let mut found = Vec::new();
-    let mut entry = None;
-    for (at, instance) in instances.iter().enumerate() {
-        let point = instance.key.point.as_str();
-        if point == "offence.entry" {
-            entry = raw[at].get("state").is_some().then(|| instance.key.clone());
-        } else if point == slice.entry
-            && let Some(entry) = entry.as_ref()
-            && same_call(entry, &instance.key)
-        {
-            let exit = &instances[at + 1];
-            assert_eq!(exit.key.point.as_str(), slice.exit, "{}", exit.key);
-            assert_eq!(exit.key.hand, instance.key.hand, "{}", exit.key);
-            found.push((entry.clone(), at));
-        }
-    }
-    found
 }
 
 fn actor_of(name: &str) -> ActorRef {
@@ -126,79 +157,51 @@ fn pass_kind(name: &str) -> PassKind {
     }
 }
 
-fn numbers(instance: &Instance, prefix: &str) -> Vec<(String, f64)> {
-    instance
-        .output
-        .iter()
-        .flatten()
-        .filter_map(|(path, value)| {
-            let path = path.to_string();
-            let name = path.strip_prefix(prefix)?;
-            match value {
-                CanonValue::Number(n) if !name.contains('/') => Some((name.to_owned(), *n)),
-                _ => None,
-            }
-        })
-        .collect()
-}
-
-fn run_capture(
+fn run_pair<S: Stage>(
     bytes: &[u8],
     entry: &InstanceKey,
-    at: &Instance,
-    exit: &Instance,
-    slice: &PassSlice<'_>,
-    stage: &dyn Stage,
+    exit: &InstanceKey,
+    slice: &Slice,
+    make: &impl Fn(Option<&EnvCheckpoint>) -> S,
 ) -> Outcome {
-    let actor = actor_of(at.key.actor.as_str());
-    let hand = at.key.hand.as_ref().map(|name| {
+    let checkpoint = match checkpoint_with(bytes, entry, &DATA) {
+        Ok(checkpoint) => checkpoint,
+        Err(err) => return Outcome::Undecodable(err.to_string()),
+    };
+    let stage = make(checkpoint.env.as_ref());
+    let mut injected = match ctx_from_checkpoint(&checkpoint, Precision::new(2).unwrap()) {
+        Ok(injected) => injected,
+        Err(err) => return Outcome::Undecodable(err.to_string()),
+    };
+    let actor = actor_of(entry.actor.as_str());
+    let hand = entry.hand.as_ref().map(|name| {
         Hand::ALL
             .into_iter()
             .find(|hand| hand.pob_name() == name.as_str())
             .unwrap()
     });
-    let mut checkpoint = match checkpoint_with(bytes, entry, &DATA) {
-        Ok(checkpoint) => checkpoint,
-        Err(err) => return Outcome::Undecodable(err.to_string()),
-    };
-    let held = checkpoint
-        .actors
-        .iter_mut()
-        .find(|held| held.actor == actor)
-        .unwrap();
-    held.stats = numbers(at, "/")
-        .into_iter()
-        .map(|(name, value)| (OutputName::from_pob(&name), value))
-        .collect();
-    let mut injected =
-        ctx_from_checkpoint(&checkpoint.canonical(), Precision::new(2).unwrap()).unwrap();
-    let skill = injected.skill().unwrap().clone();
     let invocation = InvocationId {
         stage: stage.id(),
         actor,
-        skill: Some(skill.clone()),
+        skill: injected.skill().cloned(),
         hand,
-        pass: pass_kind(at.key.pass.as_str()),
-        occurrence: at.key.occurrence,
+        pass: pass_kind(entry.pass.as_str()),
+        occurrence: entry.occurrence,
     };
-    let pass = OffenceAt::of(&invocation).unwrap();
-    let mut ctx = injected.ctx(stage, &invocation);
-    let passes = PassList::from(&ctx.skill_calc(&skill).unwrap().flags);
-    if let PassList::Attack(_) = passes {
-        let sources = Hand::ALL.map(|hand| ctx.weapon(actor, hand).unwrap().cloned());
-        ctx.set_passes(actor, &skill, passes, sources).unwrap();
-        for hand in Hand::ALL {
-            for (name, value) in numbers(at, &format!("/{}/", hand.pob_name())) {
-                if let Some(stat) = HandStat::from_pob(&name) {
-                    ctx.set_hand_stat(actor, hand, stat, value).unwrap();
-                }
-            }
-        }
-    }
+    let mut ctx = injected.ctx(&stage, &invocation);
     if let Err(err) = stage.run(&mut ctx, &invocation) {
         return Outcome::Failed(vec![format!("run: {err}")]);
     }
-    let failures = differences(injected.state(), &pass, exit, slice);
+    let mut budget = RequestBudget::default();
+    let stats = injected.state().stats(actor).unwrap();
+    let projected = stats.project(&mut budget).unwrap();
+    let ours = canon::flatten(&projected).unwrap();
+    let captures = parse_trace_captures(bytes).unwrap();
+    let theirs = captures
+        .iter()
+        .find(|capture| capture.key == *exit)
+        .unwrap();
+    let failures = differences(&ours, theirs.output.as_ref().unwrap(), slice);
     if failures.is_empty() {
         Outcome::Passed
     } else {
@@ -206,46 +209,26 @@ fn run_capture(
     }
 }
 
-fn differences(
-    state: &tc_engine::State,
-    pass: &OffenceAt,
-    exit: &Instance,
-    slice: &PassSlice<'_>,
+fn refs(list: &[String]) -> Vec<&str> {
+    list.iter().map(String::as_str).collect()
+}
+
+fn differences<'v>(
+    actual: &BTreeMap<TypedPath, &'v CanonValue>,
+    theirs: &'v BTreeMap<TypedPath, CanonValue>,
+    slice: &Slice,
 ) -> Vec<String> {
-    let mut budget = RequestBudget::default();
-    let ours = state
-        .stats(pass.actor)
-        .unwrap()
-        .project(&mut budget)
-        .unwrap();
-    let actual = canon::flatten(&ours).unwrap();
-    let expected: BTreeMap<TypedPath, &CanonValue> = exit
-        .output
-        .as_ref()
-        .unwrap()
+    let expected: BTreeMap<TypedPath, &CanonValue> = theirs
         .iter()
         .map(|(path, value)| (path.clone(), value))
         .collect();
-    let prefix = pass
-        .hand
-        .map_or("/".to_owned(), |hand| format!("/{}/", hand.pob_name()));
-    let owned = slice
-        .pass
-        .iter()
-        .map(|name| format!("{prefix}{name}"))
-        .chain(slice.actor.iter().map(|name| format!("/{name}")));
-    let (mut exact, mut absent) = (Vec::new(), Vec::new());
-    for path in owned {
-        let held = expected.keys().any(|key| key.to_string() == path);
-        if held { &mut exact } else { &mut absent }.push(path);
-    }
-    let exact: Vec<&str> = exact.iter().map(String::as_str).collect();
-    let absent: Vec<&str> = absent.iter().map(String::as_str).collect();
-    let applicable = Applicable::new(&[], &exact, &absent).unwrap();
-    let tolerance = fs::read_to_string(
-        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/crosscheck/tolerance.toml"),
+    let applicable = Applicable::new(
+        &refs(&slice.keys),
+        &refs(&slice.exact_keys),
+        &refs(&slice.absent_keys),
     )
     .unwrap();
+    let tolerance = fs::read_to_string(root().join("tolerance.toml")).unwrap();
     let tolerance = Tolerance::from_toml(&tolerance).unwrap();
     let closed = ClosedPrefixes::new(&[]).unwrap();
     let scope = Scope {
@@ -253,7 +236,7 @@ fn differences(
         applicable: &applicable,
         closed: &closed,
     };
-    let comparison = compare(&tolerance, &scope, &expected, &actual).unwrap();
+    let comparison = compare(&tolerance, &scope, &expected, actual).unwrap();
     comparison
         .gate
         .iter()
