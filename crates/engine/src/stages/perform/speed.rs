@@ -15,7 +15,7 @@ use super::db::Db;
 use super::unmodelled;
 use crate::stages::setup::tables::Tables;
 use crate::{
-    CalcError, DiagnosticKind, InvocationId, OutFamily, OutStat, Stage, StageCtx, StageId,
+    ActorRef, CalcError, DiagnosticKind, InvocationId, OutFamily, OutStat, Stage, StageCtx, StageId,
 };
 
 /// The stage's id, which `checkpoint_map.toml` names.
@@ -83,19 +83,52 @@ fn sum_positive(ctx: &mut StageCtx<'_>, db: Db, name: &str) -> Result<f64, CalcE
 /// `MovementSpeedMod`: the override, else `(1 + BASE) × calcLib.mod`, rounded to 3 places, at
 /// least 1 with `MovementSpeedCannotBeBelowBase`.
 fn movement_speed(ctx: &mut StageCtx<'_>, db: Db) -> Result<f64, CalcError> {
-    if let Some(speed) = db.override_number(ctx, "MovementSpeed")? {
-        return Ok(speed);
+    let speed = match db.override_number(ctx, "MovementSpeed")? {
+        Some(speed) => speed,
+        None => movement_formula(ctx, db)?,
+    };
+    if db.flag(ctx, "MovementSpeedCannotBeBelowBase")? {
+        return Ok(lua::max(speed, 1.0));
     }
+    Ok(speed)
+}
+
+/// `(1 + BASE) × calcLib.mod`, rounded to 3 places; a party's speed is not modelled.
+fn movement_formula(ctx: &mut StageCtx<'_>, db: Db) -> Result<f64, CalcError> {
     if db.flag(ctx, "MovementSpeedEqualHighestLinkedPlayers")? {
         ctx.diagnose(DiagnosticKind::Unsupported { mechanic: "party" })?;
     }
     let base = db.sum(ctx, ModKind::Base, "MovementSpeed")?;
     let factor = db.scaler(ctx, "MovementSpeed")?.factor();
-    let speed = round_to((1.0 + base) * factor, 3.0);
-    if db.flag(ctx, "MovementSpeedCannotBeBelowBase")? {
-        return Ok(lua::max(speed, 1.0));
+    Ok(round_to((1.0 + base) * factor, 3.0))
+}
+
+/// The flags whose `doActorMisc` buffs add action, attack, cast or movement speed, which the
+/// engine does not add yet: reported unsupported when the actor has any in combat, however it
+/// got it.
+const SPEED_BUFFS: [&str; 6] = [
+    "Onslaught",
+    "Adrenaline",
+    "HerEmbrace",
+    "Elusive",
+    "Chill",
+    "Freeze",
+];
+
+fn report_speed_buffs(ctx: &mut StageCtx<'_>, db: Db) -> Result<(), CalcError> {
+    if !db.condition(ctx, "Combat")? {
+        return Ok(());
     }
-    Ok(speed)
+    for name in SPEED_BUFFS {
+        if name == "Chill" && db.actor == ActorRef::Enemy {
+            continue;
+        }
+        if db.flag(ctx, name)? {
+            let mechanic = unmodelled::MECHANIC;
+            return ctx.diagnose(DiagnosticKind::Unsupported { mechanic });
+        }
+    }
+    Ok(())
 }
 
 impl Stage for SpeedMods<'_> {
@@ -110,6 +143,7 @@ impl Stage for SpeedMods<'_> {
     fn run(&self, ctx: &mut StageCtx<'_>, invocation: &InvocationId) -> Result<(), CalcError> {
         let db = Db::of(ctx, invocation)?;
         unmodelled::report_reads(ctx, db, &READS)?;
+        report_speed_buffs(ctx, db)?;
         let action = self.action_speed(ctx, db)?;
         ctx.set_stat(db.actor, OutStat::ActionSpeedMod, action)?;
         let movement = movement_speed(ctx, db)?;

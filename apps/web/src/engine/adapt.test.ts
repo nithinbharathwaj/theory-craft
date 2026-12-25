@@ -179,6 +179,20 @@ describe("toCalcResult", () => {
       },
     ],
     [
+      "a failed offence",
+      {
+        kind: "Failed",
+        mechanic: "offence.error",
+        message: "no skill level",
+        invocation: INVOCATION,
+      },
+      {
+        code: "unsupported-mechanic",
+        severity: "error",
+        message: "The skill's damage couldn't be calculated, so its offence results are left out.",
+      },
+    ],
+    [
       "a diagnostic this version does not know",
       { kind: "Other", invocation: INVOCATION },
       {

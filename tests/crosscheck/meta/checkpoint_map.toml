@@ -12,3 +12,13 @@ stages = [
   "defence.speed",
 ]
 boundary = "coupled"
+
+[[map]]
+pob = { point = "offence.exit", actor = "player", pass = "main" }
+ours = { checkpoint = "AfterOffence", actor = "player", pass = "main" }
+stages = [
+  "offence.skill_data", "offence.costs", "offence.conversion", "offence.pass_list",
+  "offence.hit_chance_speed", "offence.combine_speed", "offence.hand_buffs", "offence.crit",
+  "offence.damage_effects", "offence.hit_damage", "offence.average_dps", "offence.combine_dps",
+]
+boundary = "reliable"
