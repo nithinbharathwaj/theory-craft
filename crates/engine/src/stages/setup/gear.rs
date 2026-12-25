@@ -358,17 +358,11 @@ fn item_mechanics(setup: &Setup<'_>, equipped: &Equipped<'_>) -> Vec<&'static st
                 .any(|m| m.name == ModName::from_pob("CanExplode")),
         ),
         ("items.ties", !item.diagnostics.is_empty()),
-        ("skills.item_granted", mods.iter().any(grants_skill)),
+        ("skills.item_granted", item.grants_skill()),
     ]
     .into_iter()
     .filter_map(|(mechanic, used)| used.then_some(mechanic))
     .collect()
-}
-
-fn grants_skill(modifier: &Modifier) -> bool {
-    ["ExtraSkill", "ExtraSkillVariant"]
-        .iter()
-        .any(|name| modifier.name == ModName::from_pob(name))
 }
 
 fn disables_item(modifier: &Modifier) -> bool {
@@ -601,10 +595,7 @@ pub(super) fn read_weapons<'d>(
             let bow_wand =
                 &*base.kind == "Wand" && main_hand.is_some_and(|main| &*main.kind == "Bow");
             main_hand = main_hand.or(Some(base));
-            if !bow_wand {
-                let active = item.lines.iter().filter(|line| line.active);
-                *grants |= active.flat_map(|line| &line.mods).any(grants_skill);
-            }
+            *grants |= !bow_wand && item.grants_skill();
         }
     }
     Ok(weapons)

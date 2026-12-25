@@ -920,7 +920,7 @@ impl ModSource for Lines {
                 r#"{"flags":32,"keywordFlags":0,"name":"PhysicalMax","type":"INC","value":1}"#
             }
             "chaos" => r#"{"flags":0,"keywordFlags":0,"name":"ChaosMin","type":"BASE","value":1}"#,
-            "grants spark" => {
+            "grants spark" | "Adds 4 to 6 Fire Damage" => {
                 r#"{"flags":0,"keywordFlags":0,"name":"ExtraSkill","type":"LIST","value":{"level":5,"skillId":"SparkPlayer"}}"#
             }
             "third set" => {
@@ -1004,7 +1004,13 @@ fn skill_setup_reports_a_third_set_group_only_when_the_player_has_a_third_set() 
 /// `xml` with a buckler granting Spark in the slot `slot`, as item 3. A buckler alone grants no
 /// default attack.
 fn spark_buckler_in(xml: &str, slot: &str) -> String {
-    let item = "<Item id=\"3\">Rarity: RARE\nA\nLeather Buckler\nImplicits: 0\ngrants spark</Item>";
+    let buckler = "Rarity: RARE\nA\nLeather Buckler\nImplicits: 0\ngrants spark";
+    item_in(xml, buckler, slot)
+}
+
+/// `xml` with the item `text` in the slot `slot`, as item 3.
+fn item_in(xml: &str, text: &str, slot: &str) -> String {
+    let item = format!("<Item id=\"3\">{text}</Item>");
     let empty = format!(r#"itemId="0" itemPbURL="" name="{slot}""#);
     let held = format!(r#"itemId="3" itemPbURL="" name="{slot}""#);
     xml.replacen("<ItemSet ", &format!("{item}<ItemSet "), 1)
@@ -1031,6 +1037,24 @@ fn skill_setup_reports_items_granting_skills_in_other_weapon_sets_and_item_group
         unsupported(&maces(group, |xml| xml)),
         ["skills.item_granted"]
     );
+}
+
+#[test]
+fn skill_setup_reports_a_socketed_rune_granting_a_skill_in_another_weapon_set() {
+    let club = |rune_line: &str| {
+        format!(
+            "Rarity: RARE\nA\nWooden Club\nSockets: S\nRune: Lesser Desert Rune\nImplicits: 1\n{rune_line}"
+        )
+    };
+    let unsupported = |text: &str| {
+        let build = maces("", |xml| item_in(&xml, text, "Weapon 1 Swap"));
+        let setup = resolve(&build, &DATA, &Lines, &mut RequestBudget::default()).unwrap();
+        setup.skills().unsupported().to_vec()
+    };
+    let rune = club("{enchant}{rune}Adds 4 to 6 Fire Damage");
+    assert_eq!(unsupported(&rune), ["skills.item_granted"]);
+    let empty = "Rarity: RARE\nA\nWooden Club\nImplicits: 0";
+    assert!(unsupported(empty).is_empty());
 }
 
 #[test]
