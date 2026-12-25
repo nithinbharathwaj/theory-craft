@@ -3,7 +3,8 @@
 -- (crosscheck.md §3.3) written through lib/emit.lua under .cache/harness/dump_data/.
 --
 -- Files (each one canon document; a .jsonl file has one per line):
---   constants.json               data.misc and every table of Data/Misc.lua, under its data.* name
+--   constants.json               data.misc, every table of Data/Misc.lua, data.weaponTypeInfo and
+--                                data.unarmedWeaponData, each under its data.* name
 --   enums.json                   ModFlag, KeywordFlag, SkillType
 --   classes.json                 {"classes": tree.classes} after PoB's processing (by integerId)
 --   high_precision_mods.json     data.highPrecisionMods, data.defaultHighPrecision and
@@ -140,6 +141,9 @@ local constants = { misc = data.misc }
 for _, name in ipairs(sorted_keys(LoadModule("Data/Misc"))) do
 	constants[name] = data[name]
 end
+-- Behaviour reference: Modules/Data.lua (data.weaponTypeInfo, data.unarmedWeaponData) @ 868135ae
+constants.weaponTypeInfo = data.weaponTypeInfo
+constants.unarmedWeaponData = data.unarmedWeaponData
 write_json("constants.json", plain(constants, "constants"))
 
 -- Behaviour reference: Data/Global.lua ModFlag, KeywordFlag, SkillType @ 0ed218c5
