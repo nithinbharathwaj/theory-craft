@@ -94,11 +94,16 @@ fn condition(state: &State, var: &str) -> bool {
 
 /// The player's mods named `name`, in canon.
 fn mods(state: &State, name: &str) -> Option<String> {
+    actor_mods(state, PLAYER, name)
+}
+
+/// `actor`'s mods named `name`, in canon.
+fn actor_mods(state: &State, actor: ActorRef, name: &str) -> Option<String> {
     let field = |value: &CanonValue, key: &str| match value {
         CanonValue::Object(fields) => fields.get(&CanonKey::Str(key.into())).cloned(),
         _ => None,
     };
-    let snapshot = state.mods_snapshot(PLAYER).unwrap();
+    let snapshot = state.mods_snapshot(actor).unwrap();
     let CanonValue::Array(layers) = field(&snapshot, "layers").unwrap() else {
         panic!("{snapshot:?}");
     };
@@ -963,4 +968,51 @@ fn conditions_ailment_from_crit_always_alt_ailments_is_decided_by_the_main_skill
     );
     assert!(!condition(&cannot, "CanInflictSap"));
     assert_eq!(unsupported(&cannot), Vec::<&str>::new());
+}
+
+/// An `EnemyModifier` mod from `source` whose nested mod is `nested`, and `tags` on the outer mod.
+fn enemy_modifier(nested: &str, source: &str, tags: &str) -> Modifier {
+    let json = format!(
+        r#"{{{tags}"flags":0,"keywordFlags":0,"name":"EnemyModifier","source":"{source}","type":"LIST","value":{{"mod":{nested}}}}}"#
+    );
+    Modifier::try_from(&canon::decode(json.as_bytes()).unwrap()).unwrap()
+}
+
+#[test]
+fn enemy_modifiers_of_each_side_are_added_to_its_enemy_with_the_nested_or_outer_source() {
+    let less_evasion =
+        r#"{"flags":0,"keywordFlags":0,"name":"Evasion","type":"MORE","value":-100}"#;
+    let own_source =
+        r#"{"flags":0,"keywordFlags":0,"name":"Armour","source":"Own","type":"MORE","value":-50}"#;
+    let to_player = r#"{"flags":0,"keywordFlags":0,"name":"FireResist","type":"BASE","value":7}"#;
+    let unmet = r##""#1":{"type":"Condition","var":"Never"},"##;
+    let state = run(Given {
+        player: vec![
+            enemy_modifier(less_evasion, "Item:1:Bow", ""),
+            enemy_modifier(own_source, "Item:1:Bow", ""),
+            enemy_modifier(to_player, "Tree", unmet),
+        ],
+        enemy: vec![enemy_modifier(to_player, "Boss", "")],
+        ..Given::default()
+    });
+    let enemy = |name| actor_mods(&state, ActorRef::Enemy, name);
+    assert_eq!(
+        enemy("Evasion").as_deref(),
+        Some(
+            r#"[{"flags":0,"keywordFlags":0,"name":"Evasion","source":"Item:1:Bow","type":"MORE","value":-100}]"#
+        )
+    );
+    assert_eq!(
+        enemy("Armour").as_deref(),
+        Some(
+            r#"[{"flags":0,"keywordFlags":0,"name":"Armour","source":"Own","type":"MORE","value":-50}]"#
+        )
+    );
+    assert_eq!(enemy("FireResist"), None);
+    assert_eq!(
+        mods(&state, "FireResist").as_deref(),
+        Some(
+            r#"[{"flags":0,"keywordFlags":0,"name":"FireResist","source":"Boss","type":"BASE","value":7}]"#
+        )
+    );
 }

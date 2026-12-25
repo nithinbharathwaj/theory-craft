@@ -17,6 +17,7 @@ use tc_data::GameData;
 
 use super::charms;
 use super::db::Db;
+use super::enemy_modifiers;
 use super::unmodelled;
 use crate::stages::setup::new_mod::NewMod;
 use crate::stages::setup::tables::Tables;
@@ -98,6 +99,7 @@ impl Stage for Attributes<'_> {
 
     fn run(&self, ctx: &mut StageCtx<'_>, invocation: &InvocationId) -> Result<(), CalcError> {
         let db = Db::of(ctx, invocation)?;
+        enemy_modifiers::apply(ctx, db.actor)?;
         charms::empty_charms(ctx, db)?;
         unmodelled::report_reads(ctx, db, &READS)?;
         let main = invocation.skill.as_ref();

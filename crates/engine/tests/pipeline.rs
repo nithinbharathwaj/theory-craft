@@ -259,3 +259,21 @@ fn calculate_matches_pob_total_dps_on_builds_whose_loadout_and_main_skill_set_co
     let (ours, pob) = total_dps("pass-dual-wield-maces-warrior-l50");
     assert_eq!(ours, pob);
 }
+
+#[test]
+fn calculate_matches_pob_total_dps_on_builds_whose_mods_change_the_enemy() {
+    for id in [
+        "port-attacks-crit-damage-ranger-l50",
+        "port-attacks-crit-damage-static-ranger-l50",
+        "port-attacks-dual-wield-alternating-warrior-l50",
+        "port-attacks-dual-wield-double-warrior-l50",
+        "port-attacks-garukhan-bifurcated-monk-l50",
+        "port-attacks-garukhan-normal-monk-l50",
+        "port-attacks-inevitable-crit-bifurcated-ranger-l50",
+        "port-attacks-inevitable-crit-ranger-l50",
+        "port-attacks-inevitable-crit-zero-chance-ranger-l50",
+    ] {
+        let (ours, pob) = total_dps(id);
+        assert_eq!(ours, pob, "{id}");
+    }
+}
