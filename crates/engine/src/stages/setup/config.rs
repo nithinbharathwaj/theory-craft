@@ -11,9 +11,10 @@ use crate::{
 };
 
 /// The inputs the stages read (`setup.character`, offence), which the snapshot need not match.
-const READ_INPUTS: [&str; 4] = [
+const READ_INPUTS: [&str; 5] = [
     "resistancePenalty",
     "repeatMode",
+    "ruthlessSupportMode",
     "EEIgnoreHitDamage",
     "ChanceToIgnoreEnemyPhysicalDamageReductionMode",
 ];

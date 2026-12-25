@@ -1,0 +1,43 @@
+# Average damage and DPS (PLAN M3-15, design note 0010 §3): loop B's average DPS stage, per
+# pass; the last pass leaves after combine B.
+# The one-hand attacks: the main hand's keys and the skill-level keys; the main hand leaves after
+# combine B.
+# The keys are explicit; xtask/tests/fixture_slices.rs checks them against each listed golden
+# and each exit capture.
+schema = "slice.v1"
+name = "M3-15-main-hand"
+mode = ["injected"]
+fixtures = [
+  "offence-conversion-skill-global-ranger-l50", "port-attacks-accuracy-long-distance-warrior-l50",
+  "port-attacks-crit-damage-ranger-l50", "port-attacks-crit-damage-static-ranger-l50",
+  "port-attacks-drillneck-pierce-ranger-l50", "port-attacks-garukhan-bifurcated-monk-l50",
+  "port-attacks-garukhan-normal-monk-l50", "port-attacks-heavy-bow-crit-chance-ranger-l50",
+  "port-attacks-heavy-bow-crit-damage-ranger-l50",
+  "port-attacks-inevitable-crit-bifurcated-ranger-l50", "port-attacks-inevitable-crit-ranger-l50",
+  "port-attacks-inevitable-crit-zero-chance-ranger-l50",
+  "port-attacks-integrated-efficiency-crit-chance-mercenary-l50",
+  "port-attacks-integrated-efficiency-damage-mercenary-l50",
+  "port-attacks-integrated-efficiency-speed-mercenary-l50",
+  "port-attacks-life-added-chaos-warrior-l50", "port-attacks-spell-damage-to-attacks-witch-l50",
+  "port-skills-barrage-ice-shot-ranger-l50", "port-skills-barrage-spiral-volley-ranger-l50",
+  "port-skills-culmination-combo-cap-monk-l50", "port-skills-flame-breath-attack-speed-druid-l50",
+  "port-skills-flicker-strike-power-charges-monk-l50",
+]
+actors = ["player"]
+keys = [
+  "/AverageBurstDamage", "/AverageBurstHits", "/AverageDamage", "/ChaosStoredCombinedAvg",
+  "/ColdStoredCombinedAvg", "/CritChance", "/CritMultiplier", "/DpsMultiplier",
+  "/EnergyShieldOnHit", "/EnergyShieldOnHitRate", "/EnergyShieldOnKill", "/FireStoredCombinedAvg",
+  "/LifeOnHit", "/LifeOnHitRate", "/LifeOnKill", "/LightningStoredCombinedAvg",
+  "/MainHand/AverageDamage", "/MainHand/AverageHit", "/MainHand/TotalDPS", "/ManaOnHit",
+  "/ManaOnHitRate", "/ManaOnKill", "/PhysicalStoredCombinedAvg", "/PreEffectiveCritChance",
+  "/PreEffectiveCritMultiplier", "/TotalDPS",
+]
+exact_keys = ["/ShowBurst"]
+absent_keys = ["/Minion"]
+
+[injected]
+entry = "offence.average_dps"
+exit = ["offence.combine_leech"]
+pass = "main"
+hand = "main-hand"

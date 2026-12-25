@@ -1,0 +1,67 @@
+# Hit damage (PLAN M3-12, design note 0010 §3, §4): a coupled block. The conversion table
+# (M3-11) has no trace boundary, so the injected run builds it from the entry state and runs it
+# with the pass's gain table and hit damage, up to the leech point.
+# The attacks: the main hand's keys and the skill-level keys, on every attack.
+# The keys are explicit; xtask/tests/fixture_slices.rs checks them against each listed golden
+# and each exit capture.
+schema = "slice.v1"
+name = "M3-12-main-hand"
+mode = ["injected"]
+fixtures = [
+  "offence-conversion-skill-global-ranger-l50", "pass-dual-wield-maces-warrior-l50",
+  "port-attacks-accuracy-long-distance-warrior-l50", "port-attacks-crit-damage-ranger-l50",
+  "port-attacks-crit-damage-static-ranger-l50", "port-attacks-drillneck-pierce-ranger-l50",
+  "port-attacks-dual-wield-alternating-warrior-l50", "port-attacks-dual-wield-double-warrior-l50",
+  "port-attacks-garukhan-bifurcated-monk-l50", "port-attacks-garukhan-normal-monk-l50",
+  "port-attacks-heavy-bow-crit-chance-ranger-l50", "port-attacks-heavy-bow-crit-damage-ranger-l50",
+  "port-attacks-inevitable-crit-bifurcated-ranger-l50", "port-attacks-inevitable-crit-ranger-l50",
+  "port-attacks-inevitable-crit-zero-chance-ranger-l50",
+  "port-attacks-integrated-efficiency-crit-chance-mercenary-l50",
+  "port-attacks-integrated-efficiency-damage-mercenary-l50",
+  "port-attacks-integrated-efficiency-speed-mercenary-l50",
+  "port-attacks-life-added-chaos-warrior-l50", "port-attacks-spell-damage-to-attacks-witch-l50",
+  "port-skills-barrage-ice-shot-ranger-l50", "port-skills-barrage-spiral-volley-ranger-l50",
+  "port-skills-culmination-combo-cap-monk-l50", "port-skills-flame-breath-attack-speed-druid-l50",
+  "port-skills-flicker-strike-power-charges-monk-l50",
+]
+actors = ["player"]
+keys = [
+  "/MainHand/ChaosCritAverage", "/MainHand/ChaosCritMax", "/MainHand/ChaosCritMin",
+  "/MainHand/ChaosHitAverage", "/MainHand/ChaosMax", "/MainHand/ChaosMaxBase", "/MainHand/ChaosMin",
+  "/MainHand/ChaosMinBase", "/MainHand/ChaosStoredCombinedAvg", "/MainHand/ChaosStoredCritAvg",
+  "/MainHand/ChaosStoredCritMax", "/MainHand/ChaosStoredCritMin", "/MainHand/ChaosStoredHitAvg",
+  "/MainHand/ChaosStoredHitMax", "/MainHand/ChaosStoredHitMin", "/MainHand/ChaosSummedMaxBase",
+  "/MainHand/ChaosSummedMinBase", "/MainHand/ColdCritAverage", "/MainHand/ColdCritMax",
+  "/MainHand/ColdCritMin", "/MainHand/ColdHitAverage", "/MainHand/ColdMax", "/MainHand/ColdMaxBase",
+  "/MainHand/ColdMin", "/MainHand/ColdMinBase", "/MainHand/ColdStoredCombinedAvg",
+  "/MainHand/ColdStoredCritAvg", "/MainHand/ColdStoredCritMax", "/MainHand/ColdStoredCritMin",
+  "/MainHand/ColdStoredHitAvg", "/MainHand/ColdStoredHitMax", "/MainHand/ColdStoredHitMin",
+  "/MainHand/ColdSummedMaxBase", "/MainHand/ColdSummedMinBase", "/MainHand/FireCritAverage",
+  "/MainHand/FireCritMax", "/MainHand/FireCritMin", "/MainHand/FireHitAverage", "/MainHand/FireMax",
+  "/MainHand/FireMaxBase", "/MainHand/FireMin", "/MainHand/FireMinBase",
+  "/MainHand/FireStoredCombinedAvg", "/MainHand/FireStoredCritAvg", "/MainHand/FireStoredCritMax",
+  "/MainHand/FireStoredCritMin", "/MainHand/FireStoredHitAvg", "/MainHand/FireStoredHitMax",
+  "/MainHand/FireStoredHitMin", "/MainHand/FireSummedMaxBase", "/MainHand/FireSummedMinBase",
+  "/MainHand/LightningCritAverage", "/MainHand/LightningCritMax", "/MainHand/LightningCritMin",
+  "/MainHand/LightningHitAverage", "/MainHand/LightningMax", "/MainHand/LightningMaxBase",
+  "/MainHand/LightningMin", "/MainHand/LightningMinBase", "/MainHand/LightningStoredCombinedAvg",
+  "/MainHand/LightningStoredCritAvg", "/MainHand/LightningStoredCritMax",
+  "/MainHand/LightningStoredCritMin", "/MainHand/LightningStoredHitAvg",
+  "/MainHand/LightningStoredHitMax", "/MainHand/LightningStoredHitMin",
+  "/MainHand/LightningSummedMaxBase", "/MainHand/LightningSummedMinBase",
+  "/MainHand/PhysicalCritAverage", "/MainHand/PhysicalCritMax", "/MainHand/PhysicalCritMin",
+  "/MainHand/PhysicalHitAverage", "/MainHand/PhysicalMax", "/MainHand/PhysicalMaxBase",
+  "/MainHand/PhysicalMin", "/MainHand/PhysicalMinBase", "/MainHand/PhysicalStoredCombinedAvg",
+  "/MainHand/PhysicalStoredCritAvg", "/MainHand/PhysicalStoredCritMax",
+  "/MainHand/PhysicalStoredCritMin", "/MainHand/PhysicalStoredHitAvg",
+  "/MainHand/PhysicalStoredHitMax", "/MainHand/PhysicalStoredHitMin",
+  "/MainHand/PhysicalSummedMaxBase", "/MainHand/PhysicalSummedMinBase", "/MainHand/TotalMax",
+  "/MainHand/TotalMin", "/MainHand/allMult", "/ReservationDpsMultiplier",
+]
+absent_keys = ["/Minion"]
+
+[injected]
+entry = "offence.hit_damage"
+exit = ["offence.leech"]
+pass = "main"
+hand = "main-hand"

@@ -1,8 +1,11 @@
 //! Pure calculation blocks shared by every actor (ADR-0001 §4).
 
 pub mod conversion;
+pub mod cost;
 pub mod crit;
 pub mod damage;
+pub mod damage_effects;
+pub mod hand_buffs;
 pub mod hands;
 pub mod hit_chance;
 pub mod hit_damage;

@@ -11,6 +11,11 @@ element = ["Fire", "Cold", "Lightning", "Chaos"]
 pool = ["Life", "Mana", "Spirit"]
 damage = ["Physical", "Lightning", "Cold", "Fire", "Chaos"]
 leech = ["Life", "Mana", "EnergyShield"]
+cost = [
+  "Mana", "Life", "ES", "Ward", "Soul", "Rage", "ManaPercent", "LifePercent", "WardPercent",
+  "ManaPerSecond", "LifePerSecond", "WardPerSecond", "ManaPercentPerSecond",
+  "LifePercentPerSecond", "ESPerSecond", "ESPercentPerSecond",
+]
 
 # Mod stat names and condition or multiplier variables that engine code names as constants,
 # such as `StatId::LIFE` and `VarId::FULL_LIFE`. Templates expand as for stats. Every other name
@@ -202,7 +207,11 @@ numbers = ["AreaOfEffectMod", "ArmourBreakPerHit"]
 [[family]]
 name = "OffenceCosts"
 scope = "actor"
-numbers = ["ManaCostPayablePool"]
+numbers = [
+  "{cost}Cost", "ManaCostRaw", "ManaPercentCostRaw", "ManaPerSecondCostRaw",
+  "ManaPercentPerSecondCostRaw", "ManaCostPayablePool",
+]
+flags = ["{cost}HasCost"]
 
 # Behaviour reference: CalcOffence.lua calcs.offence § configure damage passes
 # (lines 2666-2750), speed and its combination (lines 2840-3492) @ 868135ae
@@ -221,6 +230,27 @@ flags = ["enemyHasSpellBlock", "PreciseTechnique"]
 name = "OffenceHitDamage"
 scope = "actor"
 numbers = ["ReservationDpsMultiplier"]
+
+# Behaviour reference: CalcOffence.lua calcs.offence § the warcry and exert defaults, Ruthless,
+# Ancestral Boost cooldowns and empowered and boosted attack uptime (lines 3581-3961) @ 868135ae
+[[family]]
+name = "OffenceHandBuffs"
+scope = "actor"
+numbers = [
+  "OffensiveWarcryEffect", "MaxOffensiveWarcryEffect", "TheoreticalOffensiveWarcryEffect",
+  "TheoreticalMaxOffensiveWarcryEffect", "RallyingHitEffect", "AilmentWarcryEffect",
+  "GlobalWarcryUptimeRatio", "FistOfWarCooldown", "AncestralCallCooldown",
+  "ExertedAttackUptimeRatio", "ExertedAttackAvgDmg", "ExertedAttackHitEffect",
+  "ExertedAttackMaxHitEffect", "BoostedAttackUptimeRatio",
+]
+flags = ["ExertedAttackUptimeRatioCalculated"]
+
+# Behaviour reference: CalcOffence.lua calcs.offence § double and triple damage, the DPS
+# multiplier and culling (lines 4199-4268) @ 868135ae
+[[family]]
+name = "OffenceDamageEffects"
+scope = "actor"
+numbers = ["TriggerOverlaps", "CullPercent", "CullMultiplier"]
 
 # Typed collections. A `list` is a PoB array, `/<pob>/#<n>/<field>`, whose entries keep PoB's
 # insertion order; `identity` names the fields that label an entry. Identity is a label, not a

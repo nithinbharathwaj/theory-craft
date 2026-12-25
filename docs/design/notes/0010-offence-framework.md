@@ -376,9 +376,37 @@ as the actor's weapon (it is `actor.weaponDataN`) and `weapons.<Hand>.cfg` as th
 `skillCond` object must inherit (`index`) the skill cfg's. Any other cfg field fails the decode.
 `ctx_from_checkpoint` installs them and `Injected::checkpoint` reads them back.
 
-Trace v2 captures weapon data only for a hand with a cfg, so a spell's `weaponData1` (read by crit
-and by Battlemage) is not in its entry state; an injected slice that reads it needs that capture
-added first.
+Trace v2 captures each hand's weapon data whenever the actor has it, with or without a hand cfg,
+so a spell's `weaponData1` (read by the prelude, by crit and by Battlemage) is in its entry state,
+and decodes as the actor's weapon without a hand cfg. Each hand also holds the actor's
+`weaponRangeN` once the prelude has set it (`:1662`, `:1665`), which loop B's area calculations
+read (`:716`, `:719`); `ActorCheckpoint::weapon_ranges` carries it. The skill's `supportList`
+is captured as each support's granted effect, gem, level and quality, and decodes as
+`SkillCalc::supports`, with each gem's colour from its first granted effect, which Integrated
+Efficiency counts (`:978–994`) (M3-24).
+
+A stage inside the pass loops starts from per-pass state, which the checkpoint carries without
+re-running the pass list (M3-24):
+
+- A hand cfg whose `skillStats` refers to `output:<actor>/<Hand>` (the minion's output is the
+  player's `output.Minion`, so its tables are `output:minion/Minion/<Hand>`) is attached
+  (`SkillCalcCheckpoint::attached`, `SkillCalc::attached`), as `:2677` and `:2707` leave it.
+  `ctx_from_checkpoint` attaches it and mirrors the hand table into it.
+- `ActorCheckpoint::hands` holds `output.MainHand` and `output.OffHand`, empty or not, and
+  `ActorCheckpoint::flags` the top-level flags (`ShowBurst`, the `HasCost` flags).
+- `ActorCheckpoint::offence` rebuilds the actor's `OffenceCall` from the `passList` local: the
+  pass list from its labels and the skill's `attack` flag, and each hand's `pass.source` as
+  PoB left it after its overrides (`:2678–2695`, `:2708–2733`). The current `pass` local must
+  name the capture's hand.
+- `SkillCalcCheckpoint::level` holds `activeEffect.level`.
+- `Checkpoint::env` holds the env inputs offence reads, which a stage takes when it is built,
+  among them the item ModDB's multipliers the flask scaling copies (`:911–915`), and
+  `Checkpoint::locals` the number locals, such as the hit damage totals average DPS reads
+  (`:4363–4364`, `:4801`, `:4903`).
+- The party members are excluded: `calcResistForType` reads `env.partyMembers.modDB` and its
+  output (`:835–836`, called at `:4480` and `:4491`), and the engine has no party model. Trace v2
+  captures only the party ModDB's mod count, and `checkpoint_with` refuses a capture whose count
+  is not 0, so no injected slice runs on a party.
 
 ### 7.9 Stage files
 
