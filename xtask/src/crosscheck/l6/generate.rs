@@ -1,15 +1,44 @@
 //! Seeded L6 generators (docs/design/crosscheck.md §12.1): each variant is a base and an op list
-//! drawn from data, every op valid for the build the earlier ops leave.
+//! drawn from data, every op valid for the build the earlier ops leave, and sometimes a last op
+//! that build refuses, which PoB must refuse too.
 
 use anyhow::{Context, Result};
-use tc_build::{Build, ConfigValue, Level, NodeId, Op, Tree};
+use tc_build::{Build, BuildError, ConfigValue, Level, NodeId, Op, OpFault, Tree};
 use tc_core::RequestBudget;
 use tc_data::GameData;
 
 use super::state;
 
-/// The most ops a variant has.
+/// The most mixed ops a variant has after its allocs.
 pub(crate) const MAX_OPS: usize = 8;
+
+/// The most allocs a variant starts with, so that later deallocs meet branches and loops.
+pub(crate) const MAX_GROW: usize = 6;
+
+/// One variant in every this many ends with a refused op.
+const REFUSED_EVERY: usize = 3;
+
+/// The item slots a refused `remove_item` names.
+const SLOTS: [&str; 10] = [
+    "Weapon 1",
+    "Weapon 2",
+    "Helmet",
+    "Body Armour",
+    "Gloves",
+    "Boots",
+    "Amulet",
+    "Ring 1",
+    "Ring 2",
+    "Belt",
+];
+
+/// A variant's ops: those that apply, in order, and possibly a last one the build they leave
+/// refuses.
+#[derive(Debug, PartialEq)]
+pub(crate) struct Variant {
+    pub(crate) ops: Vec<Op>,
+    pub(crate) refused: Option<Op>,
+}
 
 /// A SplitMix64 generator: small, seedable and the same on every platform.
 #[derive(Debug, Clone)]
@@ -105,13 +134,23 @@ enum Kind {
     RemoveItem,
 }
 
-/// A list of 1 to [`MAX_OPS`] ops for `base`, each applied before the next is drawn. A kind with
-/// no op valid for the build gives way to the next kind; the list ends early when none has one.
-pub(crate) fn variant(base: &Build, pools: &Pools<'_>, rng: &mut Rng) -> Result<Vec<Op>> {
-    let len = rng.below(MAX_OPS).unwrap_or(0) + 1;
+/// Up to [`MAX_GROW`] allocs, then 1 to [`MAX_OPS`] mixed ops for `base`, each applied before
+/// the next is drawn, and in one variant of [`REFUSED_EVERY`] a refused last op. A kind with no op
+/// valid for the build gives way to the next kind; the list ends early when none has one.
+pub(crate) fn variant(base: &Build, pools: &Pools<'_>, rng: &mut Rng) -> Result<Variant> {
+    let grow = rng.below(MAX_GROW + 1).unwrap_or(0);
+    let mixed = rng.below(MAX_OPS).unwrap_or(0) + 1;
     let total: usize = KINDS.iter().map(|(_, weight)| weight).sum();
     let mut build = base.clone();
-    let mut ops = Vec::with_capacity(len);
+    let mut ops = Vec::with_capacity(grow + mixed);
+    for _ in 0..grow {
+        let Some(op) = op(Kind::Alloc, &build, pools, rng) else {
+            break;
+        };
+        apply(&mut build, &op, pools)?;
+        ops.push(op);
+    }
+    let len = ops.len() + mixed;
     while ops.len() < len {
         let mut draw = rng.below(total).unwrap_or(0);
         let first = KINDS
@@ -131,12 +170,84 @@ pub(crate) fn variant(base: &Build, pools: &Pools<'_>, rng: &mut Rng) -> Result<
             }
         }
         let Some(op) = chosen else { break };
-        build
-            .apply(&op, &pools.tree, &mut RequestBudget::default())
-            .with_context(|| format!("a generated op does not apply: {op:?}"))?;
+        apply(&mut build, &op, pools)?;
         ops.push(op);
     }
-    Ok(ops)
+    let refused = if rng.below(REFUSED_EVERY) == Some(0) {
+        refused(&build, pools, rng)
+    } else {
+        None
+    };
+    Ok(Variant { ops, refused })
+}
+
+fn apply(build: &mut Build, op: &Op, pools: &Pools<'_>) -> Result<()> {
+    build
+        .apply(op, &pools.tree, &mut RequestBudget::default())
+        .with_context(|| format!("a generated op does not apply: {op:?}"))
+}
+
+/// Why `op` is refused for `build`, if it is.
+pub(crate) fn refusal(build: &Build, op: &Op, tree: &Tree) -> Option<OpFault> {
+    match build.clone().apply(op, tree, &mut RequestBudget::default()) {
+        Err(BuildError::InvalidOp(fault)) => Some(fault),
+        _ => None,
+    }
+}
+
+/// Whether PoB refuses an op `tc_build::ops` refuses with `fault`: the op names something PoB has
+/// but cannot do in one step, or there is nothing to do. The other faults are kinds of node or
+/// input `tc_build::ops` does not model, which PoB may well accept.
+pub(crate) fn pob_refuses(fault: OpFault) -> bool {
+    matches!(
+        fault,
+        OpFault::AlreadyAllocated
+            | OpFault::NotAdjacent
+            | OpFault::NotAllocated
+            | OpFault::HasDependents
+            | OpFault::NoItemSet
+            | OpFault::UnknownSlot
+            | OpFault::EmptySlot
+    )
+}
+
+/// An op `build` refuses with a fault PoB refuses too ([`pob_refuses`]): an alloc of an allocated
+/// node or one up to two links away, a dealloc of a node others depend on or of an unallocated
+/// neighbour, or a `remove_item` of an empty slot.
+fn refused(build: &Build, pools: &Pools<'_>, rng: &mut Rng) -> Option<Op> {
+    let allocated: Vec<NodeId> = build.passive_spec.nodes.clone();
+    let near = |from: &[NodeId]| -> Vec<NodeId> {
+        let mut out: Vec<NodeId> = from
+            .iter()
+            .filter_map(|node| pools.data.node(tc_data::NodeId::new(node.0)))
+            .flat_map(|node| node.linked.iter().map(|link| NodeId(link.get())))
+            .chain(from.iter().copied())
+            .collect();
+        out.sort_unstable();
+        out.dedup();
+        out
+    };
+    let one = near(&allocated);
+    let two = near(&one);
+    let groups: [Vec<Op>; 3] = [
+        two.iter().copied().map(Op::Alloc).collect(),
+        one.iter().copied().map(Op::Dealloc).collect(),
+        SLOTS
+            .iter()
+            .map(|slot| Op::RemoveItem((*slot).to_owned()))
+            .collect(),
+    ];
+    let groups: Vec<Vec<Op>> = groups
+        .into_iter()
+        .map(|ops| {
+            ops.into_iter()
+                .filter(|op| refusal(build, op, &pools.tree).is_some_and(pob_refuses))
+                .collect::<Vec<_>>()
+        })
+        .filter(|ops| !ops.is_empty())
+        .collect();
+    let group = rng.pick(&groups)?;
+    rng.pick(group).cloned()
 }
 
 /// An op of `kind` valid for `build`, if there is one.
