@@ -10,7 +10,7 @@ workspace = true
 
 [dependencies]
 bcdec_rs = "0.2"
-image = { version = "0.25", default-features = false }
+image = { version = "0.25", default-features = false, features = ["png"] }
 image-webp = "0.2"
 ruzstd = { version = "0.9", default-features = false, features = ["std"] }
 serde.workspace = true

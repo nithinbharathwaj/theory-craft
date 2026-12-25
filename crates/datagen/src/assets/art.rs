@@ -3,10 +3,23 @@
 
 use image::imageops::{self, FilterType};
 use image::{DynamicImage, GenericImageView, RgbaImage};
-use image_webp::{ColorType, EncoderParams, WebPEncoder};
+use image_webp::ColorType;
 
-use super::texture::LAYER_SIDE;
+use super::raster;
+use super::texture::{TextureFormat, TextureShape};
 use crate::Error;
+
+/// The side of every layer of the ascendancy background array, in pixels.
+pub const LAYER_SIDE: u32 = 1500;
+
+/// The pinned shape of the ascendancy background array the class art is cut from.
+pub const ASCENDANCY_ARRAY: TextureShape = TextureShape {
+    format: TextureFormat::Bc7,
+    width: LAYER_SIDE,
+    height: LAYER_SIDE,
+    mips: 11,
+    layers: 35,
+};
 
 const CARD_CROP: (u32, u32) = (900, 1080);
 const MEDALLION_CROP: u32 = 760;
@@ -205,16 +218,7 @@ fn mask_circle(image: &mut RgbaImage) {
 }
 
 fn webp(data: &[u8], variant: Variant, color: ColorType, quality: u8) -> Result<Vec<u8>, Error> {
-    let mut params = EncoderParams::default();
-    params.use_lossy = true;
-    params.lossy_quality = quality;
-    let mut out = Vec::new();
-    let mut encoder = WebPEncoder::new(&mut out);
-    encoder.set_params(params);
-    encoder
-        .encode(data, variant.width, variant.height(), color)
-        .map_err(Error::Encode)?;
-    Ok(out)
+    raster::lossy(data, variant.width, variant.height(), color, quality)
 }
 
 #[cfg(test)]
