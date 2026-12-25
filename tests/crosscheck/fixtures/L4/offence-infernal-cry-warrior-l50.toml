@@ -23,3 +23,10 @@ paste = "Infernal Cry 1/0  1"
 paste = "Boneshatter 1/0  1"
 main = true
 full_dps = true
+
+[[expect_collection.SkillDPS]]
+group = 2
+skill_id = "BoneshatterPlayer"
+
+[[expect_collection.Hand]]
+hand = "MainHand"

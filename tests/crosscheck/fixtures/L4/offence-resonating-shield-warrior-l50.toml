@@ -22,3 +22,10 @@ raw = "Rarity: NORMAL\nSplintered Tower Shield"
 paste = "Resonating Shield 1/0  1"
 main = true
 full_dps = true
+
+[[expect_collection.SkillDPS]]
+group = 1
+skill_id = "ResonatingShieldPlayer"
+
+[[expect_collection.Hand]]
+hand = "OffHand"
