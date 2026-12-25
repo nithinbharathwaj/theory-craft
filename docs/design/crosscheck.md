@@ -339,10 +339,14 @@ mixed array and hash tables, `-0`, and keys near 2^53.
   value, flags, keywordFlags, source and the full tag list. Sorting compares bytes of the encoded
   form.
 - A sequence whose order is semantically significant (the 1..n arrays of PoB, tag lists in a mod,
-  call sequences) is **never re-sorted**. The one exception is the writes of one trace segment,
-  whose order between keys is PoB's `pairs()` order and carries no meaning (§7.2).
+  call sequences) is **never re-sorted**. There are two exceptions. The first is the writes of one
+  trace segment, whose order between keys is PoB's `pairs()` order and carries no meaning (§7.2).
+  The second is the mods of a layer in a trace.v2 state capture. That state is an input to a
+  block, not a result, and §7.6 shows why sorting it can never make a slice pass on a value PoB
+  did not compute.
 - If such a sequence is unstable across runs, the reproducibility check (§10) reports it. It goes
-  to an investigation task and is never blessed by sorting.
+  to an investigation task and is never blessed by sorting. §7.6 is the result of one such
+  investigation. It sorts an input only. Every result stays unsorted and under `repro`.
 - Canon never makes `pairs()` order observable **in our encoding**. PoB's own *computation* can still
   depend on `pairs()` order (for example full parser ties). Such results are captured by the rule in
   §8.4, not hidden.
@@ -608,6 +612,8 @@ skill_id = "FireballPlayer"
   - **Known risk.** PoB adds rune-slot mods by `pairs()` over a table with string keys, so their
     insertion order, and with it the order inside a layer, can depend on the per-process string
     seed (§15). The reproducibility check (§10) is what detects it; nothing here re-sorts it.
+    If `repro` ever reports it, the canonical order of §7.6 extends to `mods.json` layers and to
+    the setup-mods record, as a schema version change.
 - **What a setup-mods record compares (§9.5).** For each actor of `actors`, the enemy included,
   the layer count and every layer's `mods`, byte for byte in canon: each name's list in insertion
   order, with no normalisation. Where PoB's order comes from `pairs()` over integer keys, as the
@@ -725,8 +731,9 @@ Schema `slice.v1`. Any field not listed here is an error.
     repeats;
   - optional `setup_mods` is a boolean;
   - `injected`, present exactly when `mode` lists `injected`, is a table of the capture points
-    the injected run enters and leaves at (§7.4): `entry` and `exit`, each a point id of
-    `meta/capture_points.toml`, and the `pass` both belong to.
+    the injected run enters and leaves at (§7.4): `entry`, a point id of
+    `meta/capture_points.toml`; `exit`, a non-empty list of such ids without repeats; and the
+    `pass` they belong to.
 - **Record slice:**
   - `level` is one of `L0` to `L3`;
   - `records` is a non-empty list of non-empty record ids.
@@ -1111,22 +1118,46 @@ The first row shows the form a trace v2 state capture allows; the committed v1 m
 - At **injection points**, the capture points whose `state` lists more than `output` (call or
   line points), `trace.v2` also captures the **state** the following block reads, per instance
   (schema `trace.v2`; encoding and object pool in design note 0011), on the fixtures opted into
-  state capture (§4.1). The committed injection point is `offence.entry`, with every kind. The
-  state is:
-  - modDB layers, with parent links and insertion order;
+  state capture (§4.1). The committed injection points are `offence.entry`, the offence line
+  points an injected slice enters at (`offence.costs`, `offence.pass_list`, `offence.hand_buffs`,
+  `offence.crit`, `offence.damage_effects`, `offence.hit_damage`, `offence.average_dps`) and
+  `offence.hit_chance_speed`, whose `pass.source` the pass list stage is checked against, each
+  with every kind. The state is:
+  - modDB layers, with parent links, each layer's mods in the canonical order of §7.6;
   - conditions, multipliers and stats;
-  - for the instance's skill: flags, cfg, data, skill-modList layers and weapon data per hand;
-  - the named locals listed by the point.
-- Each injected slice declares an **entry** point, an **exit** point and a pass (§6). On each
+  - for the instance's skill: flags, cfg, data, level (`activeEffect.level`), its supports
+    (`supportList`: each support's granted effect and gem by reference, level and quality) and
+    skill-modList layers (mods in the canonical order of §7.6), and per hand the
+    actor's weapon data (`weaponData1`, `weaponData2`), the skill's cfg for the hand and the
+    actor's weapon range (`weaponRange1`, `weaponRange2`, set by the offence prelude and read by
+    loop B's area calculations), each when it exists, so a spell's weapons are captured without
+    a hand cfg;
+  - the env inputs offence reads (`env`): the config inputs CalcOffence.lua reads from
+    `configInput`, `enemyLevel`, `classId`, `mode`, `mode_buffs`, `mode_combat`,
+    `mode_effective` and `keystonesAdded`;
+  - the named locals listed by the point, each without the display `breakdown` a pass holds: the
+    per-pass points list the current `pass` and the `passList`, and `offence.average_dps` the hit
+    damage totals (`totalHitMin`, `totalHitMax`, `totalHitAvg`, `totalCritAvg`).
+- Each injected slice declares an **entry** point, its **exit** points and a pass (§6). On each
   fixture and actor of the slice, `tc_crosscheck::injected::instance_pairs` pairs every entry
-  instance of the actor in the pass with the exit instance of the same skill, hand and
-  occurrence. The slice is invalid if its fixture's trace is not `trace.v2` (the fixture is not
-  opted into state capture, §4.1), if the entry point has no such instance or an entry instance
-  carries no state (a point whose `state` lists only `output`), if an entry or exit instance has
-  no partner, or if an exit instance is captured before its entry, on any of its
-  fixtures; `xtask/tests/fixture_slices.rs` checks every committed injected slice against the
-  goldens. The judge reads the points and skips the slice in oracle mode; eval kind `injected` is
-  in `kinds.toml` (§14.5).
+  instance of the actor in the pass with the next capture of the same actor, skill and pass at
+  the entry point or an exit point, which must be at an exit point. A stage's exit is the point
+  of the stage after it, and a skill-level stage and a per-pass stage meet across scopes, so an
+  exit need not share the entry's hand or occurrence: on a dual wield, `offence.pass_list`
+  leaves at the main hand's `offence.hand_buffs`, and the main hand's `offence.average_dps` at
+  the off hand's `offence.hand_buffs` while the off hand's leaves at `offence.combine_leech`.
+  The slice is invalid if its fixture's trace is not `trace.v2` (the fixture is not opted into
+  state capture, §4.1), if the entry point has no such instance or an entry instance carries no
+  state (a point whose `state` lists only `output`), or if the capture after an entry instance
+  is missing or at the entry point, on any of its fixtures. `xtask/tests/fixture_slices.rs`
+  checks every committed injected slice against the goldens: its entry and exit instances are
+  exactly the pinned ones (§7.5), they pair, each of its keys is in the output of an exit
+  instance, no absent key is in any, and each key is absent at its entry instance, or differs
+  from its entry value, at an exit instance that holds it in at least one pair of the slice.
+  `crates/crosscheck/tests/injected_slices.rs` decodes every entry instance of every committed
+  injected slice with its skill state and checks that it injects and reads back as itself. The
+  judge reads the points and skips the slice in oracle mode; eval kind `injected` is in
+  `kinds.toml` (§14.5).
 - `tc_engine::testkit::ctx_from_checkpoint` (feature `testkit`) builds the state a `StageCtx` runs
   on from the entry state; the block runs; its outputs and intermediate totals are compared with the
   exit capture. `tc_crosscheck::injected::checkpoint` reads the entry state from a `trace.v2`
@@ -1134,8 +1165,15 @@ The first row shows the form a trace v2 state capture allows; the committed v1 m
   what the engine state models: each env actor's ModDb and its parent ModDbs (a Full DPS pass layers
   one over the setup ModDb), with their conditions and multipliers, the top-level output numbers
   `GetStat` reads (the capture's `output` for its actor, its `stats` for the others), and the
-  capture's skill with its ModList layers down to the actor's ModDb. The skill's flags, cfg, data
-  and weapon data join it when a stage reads them. It fails closed: a capture without `data`, `refs`
+  capture's skill with its ModList layers down to the actor's ModDb. `checkpoint_with` adds
+  what the stages read: the skill's flags, cfg, data, level and supports, each hand's cfg
+  (attached when its `skillStats` is the hand's output table, as the pass list leaves it),
+  weapon data and range; each actor's output flags and hand tables (`output.MainHand`,
+  `output.OffHand`), whose numbers an attached cfg mirrors; the offence call the `passList`
+  local holds (the pass list, checked against the current `pass`, and each hand's source after
+  PoB's overrides); the env inputs; and the number locals. Top-level outputs the engine state
+  does not model (strings, other tables, booleans that are not flags) are left out. It fails
+  closed: a capture without `data`, `refs`
   or `stats`, without its actor's layers, another actor's stats or its skill's ModList, a layer
   without `mods` (a ModDb), `conditions` or `multipliers`, a cycle of layers, a layer of another
   class, or a mod the model does not decode, is refused. `Injected::checkpoint` reads the state back
@@ -1160,6 +1198,82 @@ only if it produces exactly those keys. The fixtures are:
 **Pass entry state and reset/restore rules** (what is rebuilt, reused or restored between skills,
 hands and actors) are derived from these traces and written into the design note of the pass
 construct. A pass abstraction is not treated as reusable until all three fixture kinds pass.
+
+### 7.6 Mod order in state captures
+
+- **Finding (2026-12-25).** PoB adds part of a skill's ModList inside
+  `for stat, statValue in pairs(stats)` (`CalcActiveSkill.lua:87`, `mergeStatSet`). It also adds
+  part of each actor's ModDb inside `pairs()` loops over tables keyed by name
+  (`CalcPerform.lua:1678` items, `:3366` buffs, `:3380` debuffs). These keys are strings, so the
+  insertion order of those mods follows the per-process string-hash seed (§15). The nightly
+  `repro` of 2026-12-25 found 69 differing paths: 34 of the 48 trace.v2 files, their installed
+  copies, and `MANIFEST.json`. In each file the `/skill/modList` object was pooled under a
+  different id in each run. Two fixtures also differed at a `/layers/player` object.
+- **Rule.** A trace.v2 state capture writes two kinds of mod sequence in **canonical order**:
+  each ModList layer's mods (its array part), and each ModDb layer's mods of one name. Canonical
+  order is ascending by the bytes of each mod's complete nested canon encoding (`canon.sort_mods`,
+  §3.5). Equal encodings are the same mod. Everything else in a capture keeps PoB's order. Only
+  state is sorted. Outputs, writes, calls, `golden.json` and `mods.json` (§5.2) are not.
+- **When order can change a result.** A ModList or ModDb query reads a name's mods in order
+  (`Classes/ModList.lua`, `Classes/ModDB.lua` `*Internal`). A different order can change a result
+  only in these cases:
+  - `Override` returns the first match, so two different `OVERRIDE` mods of one name depend on
+    order;
+  - the order of a `List` or `Tabulate` result matters when its consumer depends on it.
+    `SkillData` is last write per key (`CalcActiveSkill.lua:933-938`), so the case is two
+    different values for one key;
+  - floats are rounded left to right, so a `Sum` of three or more terms that are not all
+    integers, or a `More` of three or more factors, can change. `More` then rounds to two places,
+    or floors at high precision;
+  - first-match `ReplaceMod` and `ConvertMod`;
+  - a query made while the same loop is still filling the list.
+    `checkForScalarMultiplier` (`CalcActiveSkill.lua:54-66`) sums `Multiplier:<scalar>` inside
+    the stat loop.
+
+  `Flag`, `Max` and `Min` do not depend on order, and neither do sums and products of two terms.
+  Outside these cases every query result depends only on the multiset of mods, so the canonical
+  order computes what PoB's order computes.
+- **PoB itself is seed-dependent in some builds.** When one of these cases falls inside a
+  `pairs()` stretch, PoB's own result depends on the seed. Two examples at the pin:
+  - A Gemling (`GemlingQuality`, `CalcSetup.lua:1161`) with Spiral Volley or Lightning Spear gets
+    the alternate quality stat `chance_%_to_double_effect_of_removing_charges`
+    (`Data/Skills/act_dex.lua:8152`, `:4515`). It adds `Multiplier:ConsumedFrenzyChargeEffect`
+    BASE (`SkillStatMap.lua:3184-3188`). The skill's charge-consumption mods scale by that
+    multiplier only if `pairs()` reaches that stat before them.
+  - `CalcPerform.lua:3343` keeps the first non-Vaal guard skill that `pairs()` reaches.
+
+  Such a value is not a function of the build.
+- **How each side treats it.**
+  - *Goldens.* A golden holds only seed-independent values. `golden.json` and every capture's
+    `output` are never sorted and stay under `repro`, so a seed-dependent value shows up as an
+    instability there. The fixture is then changed to avoid the case. It is never blessed. At the
+    pin, `repro` keeps `golden.json` stable. A scan of the 48 committed trace.v2 documents
+    (135 distinct ModList layers) found no `OVERRIDE` pair, no `SkillData` key with two values,
+    and no `Sum` or `More` group of three or more non-integer or tagged mods.
+  - *Injected slices* run on the canonical order. If one of these cases applied to the layer, the
+    block would differ from the exit capture and the slice would fail. Sorting can make a slice
+    fail. It can never make one pass on a value PoB did not compute. If such a failure ever comes
+    from a deterministic stretch of PoB's order, this rule is revisited for that layer.
+  - *Engine.* The engine never models the seed. Where PoB's order is seed-dependent, it uses one
+    documented order. For the stat loop that order is stat ids ascending by bytes, each stat's
+    mods in its map's order (M3-07). Its result is one that PoB can produce.
+  - *Comparator.* `tc_engine::testkit::Checkpoint::canonical` puts both sides in this order:
+    ModList layers by canon bytes, and ModDb layers by PoB name and then canon bytes. "Skill-modList
+    layers equal trace v2" (M3-07) therefore compares the mods of each layer as a multiset.
+- **Enforcement.** `crosscheck install` refuses a trace.v2 that has a ModList layer, or a ModDb
+  list for one name, out of canonical order, such as a trace from an older harness. A unit test
+  checks the committed goldens in the same way. The trace.v2 schema and `harness_version` do not
+  change.
+- **Rejected.**
+  - *A LuaJIT build with a fixed seed.* `-DLUAJIT_SECURITY_PRNG=0` makes `lj_prng_seed_secure` use
+    `lj_prng_seed_fixed`, which fixes the string-hash seed and the string-id reseeds. It needs our
+    own image in place of the pinned PoB test image (§2). It hides PoB's seed dependence from
+    `repro`: the planted self-test of §10 would stop failing. Tables keyed by tables or functions
+    would still hash by address.
+  - *Excluding these paths from `repro`.* This makes a byte check semantic, and the committed
+    traces would change on every regeneration.
+  - *Recording PoB's order and its `pairs()` stretches.* This needs hooks inside `mergeStatSet`, a
+    local function. It shows nothing that the multiset argument above does not.
 
 ## 8. L0 to L3 oracle lines (JSONL, one object per line, sorted by `id`)
 
@@ -2282,7 +2396,8 @@ How a run works (`xtask/src/crosscheck/repro.rs`):
 **Instability.** Any byte difference produces `target/crosscheck/unstable.json` and a non-zero
 exit; a later run removes the file first. That artefact is **not committed**, and an investigation
 task is opened. LuaJIT may vary string-hash or table layout between processes, so do not assume
-otherwise. The file is JSON indented by two spaces:
+otherwise. The investigation of the trace.v2 mod order is in §7.6. The file is JSON indented by
+two spaces:
 
 ```json
 {
@@ -2926,6 +3041,12 @@ between runs of the same PoB:
   ties in the other pattern-scanned lists (`formList`, the pre-flag, tag, skill-name and flag
   lists) are found by the generators of M2-03 and M2-04 and scored by the tie rule of §8.4. Until
   then a `repro` difference in a node's `mods` is investigated as a possible tie.
+- `mergeStatSet` (`Modules/CalcActiveSkill.lua:87`) adds a skill's stat mods in `pairs()` order
+  over stat ids. `calcs.perform` adds items, buffs and debuffs to the actor ModDbs in `pairs()`
+  order over slot and buff names (`Modules/CalcPerform.lua:1678`, `:3366`, `:3380`). It also keeps
+  the first non-Vaal guard skill that `pairs()` reaches (`:3343`). Mod order inside those layers
+  therefore varies between processes, and a few builds get seed-dependent results. §7.6 gives the
+  canonical order of state captures and the treatment of such results.
 
 ## 16. Parser dump (`harness/lua/dump_parser.lua`)
 

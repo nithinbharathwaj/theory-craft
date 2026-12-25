@@ -8,6 +8,7 @@
 use std::collections::BTreeMap;
 
 use tc_core::model::{ModValue, OutputName, VarId};
+use tc_data::Colour;
 use tc_moddb::QueryCfg;
 
 use crate::ids::{by_hand, by_hand_mut};
@@ -135,8 +136,25 @@ pub struct SkillCalc {
     pub flags: SkillFlags,
     /// The skill's data, `skillData`.
     pub data: SkillData,
+    /// The level of the skill's active effect, `activeEffect.level`, once setup sets it.
+    pub level: Option<u32>,
+    /// The supports the skill takes, `activeSkill.supportList`, in its order.
+    pub supports: Box<[SupportGem]>,
     cfg: QueryCfg,
     hands: [Option<HandCfg>; 2],
+}
+
+/// A support an active skill takes, as offence reads it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct SupportGem {
+    /// The support's granted effect id, `grantedEffect.id`.
+    pub skill: Box<str>,
+    /// The colour of the support's gem, `gemData.grantedEffect.color`; none without gem data.
+    pub colour: Option<Colour>,
+    /// The support's level.
+    pub level: f64,
+    /// The support's quality, if it has one.
+    pub quality: Option<f64>,
 }
 
 impl SkillCalc {
@@ -167,6 +185,8 @@ impl SkillCalc {
         Self {
             flags,
             data,
+            level: None,
+            supports: Box::default(),
             cfg,
             hands,
         }
@@ -194,6 +214,12 @@ impl SkillCalc {
             let value = cfg.skill_conditions().find(|(held, _)| *held == var)?.1;
             Some((*var, value))
         })
+    }
+
+    /// Whether `hand`'s cfg is attached: its skill stats are the hand's output table.
+    #[must_use]
+    pub fn attached(&self, hand: Hand) -> bool {
+        self.hand(hand).is_some_and(|hand| hand.attached)
     }
 
     /// Sets condition `var` of the skill cfg (`hand` `None`), which every hand cfg without its

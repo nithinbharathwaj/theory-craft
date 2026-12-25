@@ -71,6 +71,10 @@ pub enum CalcError {
     /// Setup has not set the skill's calculation state.
     #[error("skill has no calculation state")]
     NoSkillCalc,
+    /// An offence stage reads the level record of the skill's active effect, and the skill has
+    /// no level or the game data no record for it.
+    #[error("skill has no level record")]
+    NoSkillLevel,
     /// An offence pass of a hand reads a source or a cfg the hand does not have.
     #[error("{} pass has no source", hand.pob_name())]
     NoPassSource {
