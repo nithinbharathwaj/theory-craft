@@ -8,10 +8,12 @@ mod common;
 
 use tc_build::{Build, Limits};
 use tc_core::RequestBudget;
+use tc_core::budget::{BudgetLimits, Counter};
 use tc_core::canon::{CanonKey, CanonValue};
 use tc_data::FileName;
+use tc_engine::perform::{Attributes, BaseDefences, PerformStages, Pools, Resistances, SpeedMods};
 use tc_engine::setup::resolve;
-use tc_engine::{CalcEnv, DiagnosticKind, Pipeline, Step, calculate};
+use tc_engine::{CalcEnv, CalcError, DiagnosticKind, Pipeline, Step, calculate, calculate_with};
 
 use common::traced::{fixture_xml, golden};
 use common::{DATA, WITCH, Xml, data_with};
@@ -349,5 +351,36 @@ fn calculate_adds_the_wolf_and_bear_form_mods_of_the_main_skill() {
         output("BearMaulPlayer"),
         (1.0, 20.0, false),
         "10 armour per level, plus 10"
+    );
+}
+
+#[test]
+fn calculate_fails_when_offence_exceeds_the_budget_rather_than_reporting_it() {
+    let build = fixture("port-offence-conversion-fractional-sorceress-l50");
+    let mut perform_only = RequestBudget::default();
+    let (attributes, pools) = (Attributes::new(&DATA), Pools::new(&DATA));
+    let (resistances, base_defences) = (Resistances::new(&DATA), BaseDefences::new());
+    let speed = SpeedMods::new(&DATA);
+    let perform = PerformStages {
+        attributes: &attributes,
+        pools: &pools,
+        resistances: &resistances,
+        base_defences: &base_defences,
+        speed: &speed,
+    };
+    calculate_with(&build, &DATA, DATA.oracle(), perform, &mut perform_only).unwrap();
+    let limit = perform_only.used(Counter::ModEvals) + 10;
+    let mut full = RequestBudget::default();
+    calculate(&build, &DATA, DATA.oracle(), &mut full).unwrap();
+    assert!(
+        full.used(Counter::ModEvals) > limit,
+        "offence evaluates mods"
+    );
+    let budget = &mut RequestBudget::new(BudgetLimits::default().with(Counter::ModEvals, limit));
+    let result = calculate(&build, &DATA, DATA.oracle(), budget);
+    assert!(
+        matches!(&result, Err(CalcError::BudgetExceeded(exceeded)) if exceeded.counter == Counter::ModEvals),
+        "{:?}",
+        result.map(|calculation| calculation.diagnostics().to_vec())
     );
 }
