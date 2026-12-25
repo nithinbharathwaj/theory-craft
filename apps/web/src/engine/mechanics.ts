@@ -17,6 +17,7 @@ export const MECHANIC_MESSAGES: ReadonlyMap<string, string> = new Map(
       "Breaking enemy armour below zero to its lowest value isn't calculated yet.",
     "offence.conversion_order":
       "Some combinations of damage conversion give results that change between Path of Building runs, so they aren't calculated yet.",
+    "offence.corpse_explosion": "Corpse and enemy explosion damage isn't calculated yet.",
     "perform.charges_misc_buffs": "Charges and some buffs aren't calculated yet.",
     "perform.main_skill_conditions":
       "Effects that depend on your main skill aren't calculated yet.",

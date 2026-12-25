@@ -14,8 +14,8 @@ use tc_core::model::{
     KeywordFlags, Limit, LimitMode, LimitTag, LuaTable, ModFlagOrTag, ModFlags, ModKind, ModName,
     ModTemplate, ModValue, Modifier, MultiplierTag, MultiplierThresholdTag, NameMatch, Number,
     Numeral, OneOrList, OutputName, PerStatTag, PercentStatTag, RampPoint, SkillIdTag,
-    SkillNameTag, SkillTypeId, SkillTypeTag, SocketedInTag, Sockets, Source, StatAmount, StatId,
-    StatThresholdTag, TableKey, TagKind, TemplateValue, VarId,
+    SkillNameTag, SkillTypeId, SkillTypeTag, SocketedInTag, Sockets, Source, SourceSlot,
+    StatAmount, StatId, StatThresholdTag, TableKey, TagKind, TemplateValue, VarId,
 };
 use tc_core::{Error, ModProblem, ModSource, ParseResult, RequestBudget};
 
@@ -323,6 +323,73 @@ fn table_shape_errors_are_reported_at_their_paths() {
 }
 
 #[test]
+fn source_slot_and_its_number_round_trip_each_alone_or_together() {
+    let slots = [
+        (Some("Ring 2"), None),
+        (None, Some(3.0)),
+        (Some("Weapon 1"), Some(1.0)),
+    ];
+    for (name, num) in slots {
+        let mut table = life();
+        if let Some(name) = name {
+            table.insert(key("sourceSlot"), CanonValue::Str(name.into()));
+        }
+        if let Some(num) = num {
+            table.insert(key("sourceSlotNum"), CanonValue::Number(num));
+        }
+        let modifier = decode(table.clone()).unwrap();
+        let want = SourceSlot {
+            name: name.map(Into::into),
+            num,
+        };
+        assert_eq!(modifier.source_slot.as_deref(), Some(&want));
+        assert_eq!(CanonValue::from(&modifier), CanonValue::Object(table));
+    }
+    assert_eq!(decode(life()).unwrap().source_slot, None);
+}
+
+#[test]
+fn source_slot_of_the_wrong_type_is_rejected_at_its_path() {
+    for (field, value) in [
+        ("sourceSlot", CanonValue::Number(1.0)),
+        ("sourceSlotNum", CanonValue::Str("1".into())),
+    ] {
+        let mut table = life();
+        table.insert(key(field), value);
+        assert_eq!(failure(table), (format!("/{field}"), ModProblem::WrongType));
+    }
+}
+
+#[test]
+fn a_stat_map_template_rejects_a_source_slot() {
+    let mut table = life();
+    table.insert(key("sourceSlot"), CanonValue::Str("Helmet".into()));
+    let template = ModTemplate::try_from(&CanonValue::Object(table));
+    assert!(matches!(
+        template,
+        Err(Error::InvalidMod {
+            problem: ModProblem::UnexpectedField,
+            ..
+        })
+    ));
+}
+
+#[test]
+fn set_source_sets_the_mod_and_its_nested_mod() {
+    let nested = CanonValue::Object(object(vec![(key("mod"), CanonValue::Object(life()))]));
+    let mut table = life();
+    table.insert(key("value"), nested);
+    let mut modifier = decode(table).unwrap();
+    modifier.set_source("Item:1:Ring");
+    assert_eq!(modifier.source, Some(Source::new("Item:1:Ring")));
+    let ModValue::Table(value) = &mut modifier.value else {
+        panic!("{:?}", modifier.value);
+    };
+    let inner = value.set_nested_mod(None).unwrap();
+    assert_eq!(inner.source, Some(Source::new("Item:1:Ring")));
+}
+
+#[test]
 fn a_nested_mod_is_decoded_strictly() {
     let mut inner = life();
     inner.insert(key("flags"), CanonValue::Number(-1.0));
@@ -570,7 +637,7 @@ fn mod_source_is_usable_as_a_shared_trait_object() {
 #[cfg(target_pointer_width = "64")]
 fn tag_and_modifier_sizes_are_pinned() {
     assert_eq!(size_of::<tc_core::model::Tag>(), 88);
-    assert_eq!(size_of::<Modifier>(), 120);
+    assert_eq!(size_of::<Modifier>(), 128);
 }
 
 #[test]

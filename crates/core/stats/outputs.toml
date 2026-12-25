@@ -11,6 +11,11 @@ element = ["Fire", "Cold", "Lightning", "Chaos"]
 pool = ["Life", "Mana", "Spirit"]
 damage = ["Physical", "Lightning", "Cold", "Fire", "Chaos"]
 leech = ["Life", "Mana", "EnergyShield"]
+cost = [
+  "Mana", "Life", "ES", "Ward", "Soul", "Rage", "ManaPercent", "LifePercent", "WardPercent",
+  "ManaPerSecond", "LifePerSecond", "WardPerSecond", "ManaPercentPerSecond",
+  "LifePercentPerSecond", "ESPerSecond", "ESPercentPerSecond",
+]
 
 # Mod stat names and condition or multiplier variables that engine code names as constants,
 # such as `StatId::LIFE` and `VarId::FULL_LIFE`. Templates expand as for stats. Every other name
@@ -202,7 +207,11 @@ numbers = ["AreaOfEffectMod", "ArmourBreakPerHit"]
 [[family]]
 name = "OffenceCosts"
 scope = "actor"
-numbers = ["ManaCostPayablePool"]
+numbers = [
+  "{cost}Cost", "ManaCostRaw", "ManaPercentCostRaw", "ManaPerSecondCostRaw",
+  "ManaPercentPerSecondCostRaw", "ManaCostPayablePool",
+]
+flags = ["{cost}HasCost"]
 
 # Behaviour reference: CalcOffence.lua calcs.offence § configure damage passes
 # (lines 2666-2750), speed and its combination (lines 2840-3492) @ 868135ae
