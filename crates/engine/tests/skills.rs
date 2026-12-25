@@ -1357,6 +1357,11 @@ fn calc_differences(ours: &SkillCalcCheckpoint, pob: &SkillCalcCheckpoint) -> Ve
         format!("{:?}", ours.attached),
         format!("{:?}", pob.attached),
     );
+    check(
+        "data",
+        format!("{:?}", ours.data),
+        format!("{:?}", pob.data),
+    );
     found
 }
 

@@ -13,10 +13,11 @@ use tc_moddb::{QueryCfg, StoreId};
 use super::Unsupported;
 use super::buffs::separate;
 use super::gem_property::Grade;
-use super::gems::level_of;
+use super::gems::{level_number, level_of};
 use super::instance_mods::{ModSink, Sets, SkillInstance, merge};
+use super::skill_data;
 use crate::stages::setup::new_mod::NewMod;
-use crate::{CalcError, SkillBuff, SkillRef, StageCtx, SupportGem};
+use crate::{CalcError, SkillBuff, SkillData, SkillRef, StageCtx, SupportGem};
 
 /// A skill's mod list in the state, as a [`ModSink`].
 pub(super) struct SkillModList<'c, 'a> {
@@ -106,11 +107,12 @@ impl Instancing<'_> {
     }
 }
 
-/// What filling a skill's mod list gives besides the list: the skill's buffs, and whether it
-/// has stages.
+/// What filling a skill's mod list gives besides the list: the skill's buffs, its
+/// `skillData`, and whether it has stages.
 #[derive(Debug)]
 pub(super) struct Filled {
     pub(super) buffs: Vec<SkillBuff>,
+    pub(super) data: SkillData,
     pub(super) multi_stage: bool,
 }
 
@@ -125,8 +127,9 @@ pub(super) fn build(
     unsupported: &mut Unsupported,
 ) -> Result<Filled, CalcError> {
     list.charge(supports.len())?;
+    let mut data = SkillData::default();
     for support in supports {
-        add_support(list, instancing, support, unsupported)?;
+        add_support(list, instancing, support, &mut data, unsupported)?;
     }
     if active
         .gem
@@ -143,6 +146,10 @@ pub(super) fn build(
     merge(of, sets, &extra, list, unsupported)?;
     if let Some(level) = level_of(active.skill, active.grade.level) {
         add_level_mods(list, active.skill, level)?;
+        let stat_set = (active.stat_set)
+            .and_then(|at| active.skill.stat_sets.get(at))
+            .and_then(|set| set.levels.get(level_number(active.grade.level)?));
+        skill_data::set_level(&mut data, level, stat_set);
     }
     for modifier in extra_skill_mods(list, cfg)? {
         list.add(modifier)?;
@@ -153,8 +160,14 @@ pub(super) fn build(
         unsupported.add("skills.empower");
     }
     let multi_stage = add_stages(list, active, cfg)?;
+    let listed = list_values(list, cfg, "SkillData")?;
+    skill_data::set_listed(&mut data, listed, unsupported);
     let buffs = separate(list, active.skill, cfg, unsupported)?;
-    Ok(Filled { buffs, multi_stage })
+    Ok(Filled {
+        buffs,
+        data,
+        multi_stage,
+    })
 }
 
 /// For a skill with stages, `Multiplier:<name>MaxStages` above 0, the active stage counts: the
@@ -207,6 +220,7 @@ fn add_support(
     list: &mut SkillModList<'_, '_>,
     instancing: &Instancing<'_>,
     support: &Taken<'_>,
+    data: &mut SkillData,
     unsupported: &mut Unsupported,
 ) -> Result<(), CalcError> {
     let skill = support.skill;
@@ -248,6 +262,7 @@ fn add_support(
         let pvp = NewMod::new("PvpDamageMultiplier", ModKind::More, value);
         list.add(pvp.source(&source).build())?;
     }
+    skill_data::set_support_level(data, level);
     Ok(())
 }
 

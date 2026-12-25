@@ -17,6 +17,7 @@ mod granted;
 mod instance_mods;
 mod mod_list;
 mod records;
+mod skill_data;
 mod stage;
 mod supports;
 mod weapons;

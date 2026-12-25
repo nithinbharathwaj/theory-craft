@@ -173,7 +173,7 @@ impl<'d> Builder<'d> {
         let mod_list = ctx.add_skill(self.actor, SkillId::new(&skill.id)?)?;
         let valid = valid_level(skill, effect.gem, effect.grade.level);
         let level = valid.unwrap_or(effect.grade.level);
-        let mut buffs = Vec::new();
+        let (mut buffs, mut data) = (Vec::new(), SkillData::default());
         if disabled.is_none() {
             if valid.is_none() {
                 unsupported.add("skills.gem_level");
@@ -185,9 +185,9 @@ impl<'d> Builder<'d> {
             };
             let active = (effect, stat_set_at, level);
             let skill_state = (&mut cfg, &mut flags);
-            buffs = self.fill_mod_list(list, active, &taken, skill_state, unsupported)?;
+            (buffs, data) = self.fill_mod_list(list, active, &taken, skill_state, unsupported)?;
         }
-        let mut calc = SkillCalc::new(flags.clone(), SkillData::default(), cfg, hand_cfgs);
+        let mut calc = SkillCalc::new(flags.clone(), data, cfg, hand_cfgs);
         (calc.level, calc.stat_set) = (whole(level), whole(effect.stat_set));
         calc.supports = supports.iter().map(Taken::support_gem).collect();
         ctx.set_skill_calc(&mod_list, calc)?;
@@ -262,7 +262,7 @@ impl<'d> Builder<'d> {
 
     /// Fills the mod list of the skill of `effect`, with its stat set index from 0 and its
     /// validated level, which takes the supports `taken`; sets `multiStage` and `haveMinion` in
-    /// its flags, and returns its buffs.
+    /// its flags, and returns its buffs and `skillData`.
     fn fill_mod_list(
         &self,
         mut list: SkillModList<'_, '_>,
@@ -270,7 +270,7 @@ impl<'d> Builder<'d> {
         taken: &[Taken<'_>],
         (cfg, flags): (&mut QueryCfg, &mut SkillFlags),
         unsupported: &mut Unsupported,
-    ) -> Result<Vec<SkillBuff>, CalcError> {
+    ) -> Result<(Vec<SkillBuff>, SkillData), CalcError> {
         let skill = effect.skill;
         let active = Active {
             skill,
@@ -291,7 +291,7 @@ impl<'d> Builder<'d> {
         if !skill.minion_list.is_empty() {
             flags.set("haveMinion");
         }
-        Ok(filled.buffs)
+        Ok((filled.buffs, filled.data))
     }
 
     /// What the skill instances of the player are built with.
