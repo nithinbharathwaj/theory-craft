@@ -3,7 +3,7 @@ use std::num::NonZeroU32;
 
 use tc_core::budget::RequestBudget;
 use tc_core::calc::conversion::{ConversionMatrix, ConversionSums};
-use tc_core::model::Modifier;
+use tc_core::model::{Modifier, OutputName, VarId};
 use tc_core::stats::Hand;
 use tc_moddb::{Precision, QueryCfg};
 
@@ -38,6 +38,17 @@ fn bits(value: Option<f64>) -> Option<u64> {
     value.map(f64::to_bits)
 }
 
+/// The pass stats offence writes before hit damage, as a plain pass leaves them.
+const ENTRY: [(HandStat, f64); 7] = [
+    (HandStat::CritChance, 25.0),
+    (HandStat::CritMultiplier, 2.0),
+    (HandStat::ScaledDamageEffect, 1.0),
+    (HandStat::FistOfWarDamageEffect, 1.0),
+    (HandStat::AncestralCallDamageEffect, 1.0),
+    (HandStat::AncestralEmpowermentDamageEffect, 1.0),
+    (HandStat::AncestralEmpowermentCombinedDamageEffect, 1.0),
+];
+
 fn new_state(flags: &[&str], data: &[(&str, ModValue)]) -> (State, RequestBudget, SkillRef) {
     let mut budget = RequestBudget::default();
     let mut state = State::new(Precision::new(2).unwrap());
@@ -63,7 +74,7 @@ fn new_state(flags: &[&str], data: &[(&str, ModValue)]) -> (State, RequestBudget
 }
 
 impl Rig {
-    /// A player skill with `flags` and `data`, and no conversion.
+    /// A player skill with `flags` and `data`, the warcry effect set and no conversion.
     fn new(flags: &[&str], data: &[(&str, ModValue)]) -> Self {
         let (state, budget, skill) = new_state(flags, data);
         let mut rig = Self {
@@ -71,6 +82,7 @@ impl Rig {
             budget,
             skill,
         };
+        rig.untyped("OffensiveWarcryEffect", 1.0);
         rig.with_ctx(None, |ctx, _| {
             ctx.set_conversion(PLAYER, ConversionMatrix::default())
                 .unwrap();
@@ -78,7 +90,7 @@ impl Rig {
         rig
     }
 
-    /// The rig of an attack whose main hand holds `weapon`.
+    /// The rig of an attack whose main hand holds `weapon`, its entry stats written.
     fn attack(weapon: WeaponSource) -> Self {
         let mut rig = Self::new(&ATTACK, &[]);
         let skill = rig.skill.clone();
@@ -90,11 +102,27 @@ impl Rig {
             let sources = [Some(weapon), None];
             ctx.set_passes(PLAYER, &skill, passes, sources).unwrap();
         });
+        rig.entry(Some(Hand::MainHand));
         rig
     }
 
     fn spell(data: &[(&str, ModValue)]) -> Self {
-        Self::new(&SPELL, data)
+        let mut rig = Self::new(&SPELL, data);
+        rig.entry(None);
+        rig
+    }
+
+    fn entry(&mut self, hand: Option<Hand>) {
+        for (stat, value) in ENTRY {
+            self.pass_stat(hand, stat, value);
+        }
+    }
+
+    fn untyped(&mut self, name: &str, value: f64) {
+        let id = self.state.actor_id(PLAYER).unwrap();
+        let world = self.state.world_mut();
+        let name = OutputName::from_pob(name);
+        world.set_stat(id, name, value, &mut self.budget).unwrap();
     }
 
     fn skill_mod(&mut self, modifier: Modifier) -> &mut Self {
@@ -108,6 +136,19 @@ impl Rig {
         let store = self.state.mod_db(actor).unwrap();
         let world = self.state.world_mut();
         world.add_mod(store, modifier, &mut self.budget).unwrap();
+        self
+    }
+
+    fn pass_stat(&mut self, hand: Option<Hand>, stat: HandStat, value: f64) -> &mut Self {
+        let skill = self.skill.clone();
+        self.with_ctx(hand, |ctx, _| {
+            let at = OffenceAt {
+                actor: PLAYER,
+                skill,
+                hand,
+            };
+            ctx.set_pass_stat(&at, stat, value).unwrap();
+        });
         self
     }
 
@@ -128,11 +169,14 @@ impl Rig {
         run(&mut ctx, &invocation)
     }
 
-    fn run(&mut self, hand: Option<Hand>) -> Result<(), CalcError> {
-        let stage = HitDamage::new();
-        let invocation = invocation(&stage, &self.skill, hand);
-        let mut ctx = StageCtx::new(&mut self.state, &mut self.budget, &stage, &invocation);
+    fn run_with(&mut self, stage: &HitDamage, hand: Option<Hand>) -> Result<(), CalcError> {
+        let invocation = invocation(stage, &self.skill, hand);
+        let mut ctx = StageCtx::new(&mut self.state, &mut self.budget, stage, &invocation);
         stage.run(&mut ctx, &invocation)
+    }
+
+    fn run(&mut self, hand: Option<Hand>) -> Result<(), CalcError> {
+        self.run_with(&HitDamage::new(), hand)
     }
 
     fn stat(&self, stat: HandStat) -> Option<f64> {
@@ -143,6 +187,27 @@ impl Rig {
     fn hand(&self, stat: HandStat) -> Option<f64> {
         let stats = self.state.stats(PLAYER).unwrap();
         stats.hand(Hand::MainHand, stat)
+    }
+
+    fn skill_flag(&mut self, name: &str) -> bool {
+        let skill = self.skill.clone();
+        self.with_ctx(None, |ctx, _| {
+            let mods = Mods::skill(ctx, &skill).unwrap();
+            let names = [ModName::from_pob(name)];
+            mods.flag(ctx, CfgSel::Nil, &names).unwrap()
+        })
+    }
+
+    fn crit_condition(&self, hand: Option<Hand>) -> Option<bool> {
+        let calc = self.state.skill_calc(&self.skill).unwrap();
+        let cfg = match hand {
+            Some(hand) => calc.hand_cfg(hand).unwrap(),
+            None => calc.cfg(),
+        };
+        let var = VarId::from_pob("CriticalStrike");
+        cfg.skill_conditions()
+            .find(|(held, _)| **held == var)
+            .map(|(_, value)| value)
     }
 }
 
@@ -157,31 +222,56 @@ fn invocation(stage: &HitDamage, skill: &SkillRef, hand: Option<Hand>) -> Invoca
     }
 }
 
-#[test]
-fn a_spell_writes_its_base_and_summed_damage_and_resets_the_combined_average() {
-    let mut rig = Rig::spell(&[
+fn fire_spell() -> Rig {
+    Rig::spell(&[
         ("FireMin", ModValue::Number(10.0)),
         ("FireMax", ModValue::Number(20.0)),
-    ]);
+    ])
+}
+
+#[test]
+fn a_spell_hits_with_its_crit_and_non_crit_rolls() {
+    let mut rig = fire_spell();
+    rig.skill_mod(modifier("Damage", ModKind::Inc, 50.0));
     rig.run(None).unwrap();
-    for (stat, value) in [
+    let want = [
         (HandStat::FireMinBase, 10.0),
         (HandStat::FireMaxBase, 20.0),
         (HandStat::FireSummedMinBase, 10.0),
         (HandStat::FireSummedMaxBase, 20.0),
-        (HandStat::FireStoredCombinedAvg, 0.0),
-        (HandStat::PhysicalMinBase, 0.0),
-        (HandStat::PhysicalSummedMaxBase, 0.0),
-    ] {
+        (HandStat::FireCritMin, 30.0),
+        (HandStat::FireCritMax, 60.0),
+        (HandStat::FireCritAverage, 45.0),
+        (HandStat::FireStoredCritAvg, 45.0),
+        (HandStat::FireMin, 15.0),
+        (HandStat::FireMax, 30.0),
+        (HandStat::FireHitAverage, 22.5),
+        (HandStat::FireStoredHitMin, 15.0),
+        (
+            HandStat::FireStoredCombinedAvg,
+            45.0 * 0.25 + 22.5 * (1.0 - 0.25),
+        ),
+        (HandStat::TotalMin, 15.0),
+        (HandStat::TotalMax, 30.0),
+        (HandStat::AllMult, 1.0),
+        (HandStat::PhysicalMin, 0.0),
+        (HandStat::PhysicalHitAverage, 0.0),
+        (HandStat::PhysicalStoredCombinedAvg, 0.0),
+    ];
+    for (stat, value) in want {
         assert_eq!(bits(rig.stat(stat)), bits(Some(value)), "{stat:?}");
     }
     let stats = rig.state.stats(PLAYER).unwrap();
     assert_eq!(stats.get(OutStat::ReservationDpsMultiplier), Some(1.0));
+    assert!(rig.skill_flag("Condition:FireHasDamage"));
+    assert!(!rig.skill_flag("Condition:PhysicalHasDamage"));
+    assert!(rig.skill_flag("Condition:FireIsHighestDamageType"));
+    assert_eq!(rig.crit_condition(None), Some(false));
 }
 
 #[test]
 fn the_reservation_multiplier_reads_the_enemys_life_reservation() {
-    let mut rig = Rig::spell(&[]);
+    let mut rig = fire_spell();
     rig.actor_mod(ActorRef::Enemy, base("LifeReservationPercent", 20.0));
     rig.run(None).unwrap();
     let stats = rig.state.stats(PLAYER).unwrap();
@@ -210,6 +300,8 @@ fn an_attack_hand_adds_its_weapon_bonus_and_added_damage_times_the_base_multipli
     let max = (8.0 + 0.0 + 4.0 * 1.5) * 1.5;
     assert_eq!(bits(rig.hand(HandStat::PhysicalMinBase)), bits(Some(min)));
     assert_eq!(bits(rig.hand(HandStat::PhysicalMaxBase)), bits(Some(max)));
+    assert_eq!(rig.crit_condition(Some(Hand::MainHand)), Some(false));
+    assert_eq!(rig.crit_condition(None), None);
 }
 
 #[test]
@@ -236,22 +328,6 @@ fn the_base_multiplier_falls_back_to_skill_data_then_one() {
 }
 
 #[test]
-fn a_source_value_that_is_not_a_number_is_an_error() {
-    let mut rig = Rig::spell(&[("LightningBonusMax", ModValue::Bool(true))]);
-    let got = rig.run(None);
-    assert!(
-        matches!(
-            got,
-            Err(CalcError::NotANumber {
-                stat: "source bonus damage",
-                ..
-            })
-        ),
-        "{got:?}"
-    );
-}
-
-#[test]
 fn summed_base_damage_converts_then_gains_from_the_pass_gain_table() {
     let mut rig = Rig::spell(&[
         ("PhysicalMin", ModValue::Number(10.0)),
@@ -269,7 +345,95 @@ fn summed_base_damage_converts_then_gains_from_the_pass_gain_table() {
 }
 
 #[test]
-fn a_pass_without_a_conversion_table_is_an_error() {
+fn a_type_that_cannot_deal_damage_or_a_skill_that_does_not_hit_writes_zero_hits() {
+    let mut rig = fire_spell();
+    rig.skill_mod(flag("DealNoFire"));
+    rig.run(None).unwrap();
+    assert_eq!(rig.stat(HandStat::FireSummedMinBase), Some(10.0));
+    assert_eq!(rig.stat(HandStat::FireMin), Some(0.0));
+    assert_eq!(rig.stat(HandStat::FireCritAverage), Some(0.0));
+    assert_eq!(rig.stat(HandStat::FireStoredHitAvg), None);
+    assert_eq!(rig.stat(HandStat::PhysicalStoredHitAvg), Some(0.0));
+    assert!(rig.skill_flag("Condition:PhysicalIsHighestDamageType"));
+    let mut rig = Rig::new(&["spell"], &[("FireMin", ModValue::Number(10.0))]);
+    rig.entry(None);
+    rig.run(None).unwrap();
+    assert_eq!(rig.stat(HandStat::FireMin), Some(0.0));
+    assert_eq!(rig.stat(HandStat::AllMult), None);
+}
+
+#[test]
+fn lucky_flags_apply_to_their_inner_pass_and_type_only() {
+    let lightning = [
+        ("LightningMin", ModValue::Number(10.0)),
+        ("LightningMax", ModValue::Number(40.0)),
+    ];
+    let lucky = 10.0 / 3.0 + 2.0 * 40.0 / 3.0;
+    let average = |is_lucky| if is_lucky { lucky } else { 25.0 };
+    for (flag_name, crit_lucky, hit_lucky) in [
+        ("LuckyHits", true, true),
+        ("LightningNoCritLucky", false, true),
+        ("CritLucky", true, false),
+        ("ElementalLuckHits", true, true),
+    ] {
+        let mut rig = Rig::spell(&lightning);
+        rig.skill_mod(flag(flag_name))
+            .pass_stat(None, HandStat::CritMultiplier, 1.0);
+        rig.run(None).unwrap();
+        let crit = rig.stat(HandStat::LightningCritAverage);
+        assert_eq!(bits(crit), bits(Some(average(crit_lucky))), "{flag_name}");
+        let hit = rig.stat(HandStat::LightningHitAverage);
+        assert_eq!(bits(hit), bits(Some(average(hit_lucky))), "{flag_name}");
+    }
+    let mut rig = Rig::spell(&lightning);
+    rig.skill_mod(base("LuckyHitsChance", 30.0))
+        .skill_mod(base("LightningLuckyHitsChance", 20.0));
+    rig.run(None).unwrap();
+    let want = 25.0 * (1.0 - 0.5) + lucky * 0.5;
+    assert_eq!(
+        bits(rig.stat(HandStat::LightningHitAverage)),
+        bits(Some(want))
+    );
+}
+
+#[test]
+fn damage_effects_and_the_warcry_effect_scale_every_hit() {
+    let mut rig = fire_spell();
+    rig.pass_stat(None, HandStat::ScaledDamageEffect, 1.5)
+        .pass_stat(None, HandStat::FistOfWarDamageEffect, 2.0);
+    rig.untyped("OffensiveWarcryEffect", 3.0);
+    rig.untyped("MaxOffensiveWarcryEffect", 5.0);
+    rig.run(None).unwrap();
+    assert_eq!(rig.stat(HandStat::AllMult), Some(9.0));
+    assert_eq!(rig.stat(HandStat::FireMin), Some(90.0));
+    rig.skill_mod(flag("Condition:WarcryMaxHit"));
+    rig.run(None).unwrap();
+    assert_eq!(rig.stat(HandStat::AllMult), Some(15.0));
+}
+
+#[test]
+fn the_highest_damage_type_flag_is_skipped_under_its_override() {
+    let mut rig = fire_spell();
+    rig.skill_mod(flag("IsHighestDamageTypeOVERRIDE"));
+    rig.run(None).unwrap();
+    assert!(rig.skill_flag("Condition:FireHasDamage"));
+    assert!(!rig.skill_flag("Condition:FireIsHighestDamageType"));
+}
+
+#[test]
+fn a_pass_without_its_entry_state_or_conversion_table_is_an_error() {
+    let mut rig = Rig::new(&SPELL, &[("FireMin", ModValue::Number(1.0))]);
+    let got = rig.run(None);
+    assert!(
+        matches!(
+            got,
+            Err(CalcError::NotANumber {
+                stat: "ScaledDamageEffect",
+                ..
+            })
+        ),
+        "{got:?}"
+    );
     let (state, budget, skill) = new_state(&SPELL, &[]);
     let mut rig = Rig {
         state,
@@ -278,4 +442,20 @@ fn a_pass_without_a_conversion_table_is_an_error() {
     };
     let got = rig.run(None);
     assert!(matches!(got, Err(CalcError::NoConversionTable)), "{got:?}");
+}
+
+#[test]
+fn a_source_value_that_is_not_a_number_is_an_error() {
+    let mut rig = Rig::spell(&[("LightningBonusMax", ModValue::Bool(true))]);
+    let got = rig.run(None);
+    assert!(
+        matches!(
+            got,
+            Err(CalcError::NotANumber {
+                stat: "source bonus damage",
+                ..
+            })
+        ),
+        "{got:?}"
+    );
 }
