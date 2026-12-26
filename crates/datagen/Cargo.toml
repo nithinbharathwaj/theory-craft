@@ -10,11 +10,12 @@ workspace = true
 
 [dependencies]
 bcdec_rs = "0.2"
-image = { version = "0.25", default-features = false }
+image = { version = "0.25", default-features = false, features = ["png"] }
 image-webp = "0.2"
 ruzstd = { version = "0.9", default-features = false, features = ["std"] }
 serde.workspace = true
 serde_json = { workspace = true, features = ["raw_value"] }
+sha2.workspace = true
 tc-core.workspace = true
 tc-data.workspace = true
 thiserror.workspace = true
