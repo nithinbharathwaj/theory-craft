@@ -198,6 +198,9 @@ pub(super) fn convert(
     Ok(Totals(bases))
 }
 
+/// The source of the pool mods [`add_pool_mods`] adds.
+pub(in crate::stages::perform) const POOL_MODS_SOURCE: &str = "Conversion";
+
 /// The `Extra…` and `…Total` `BASE` mods of life and mana, from `Conversion`, which PoB adds
 /// whatever their values. Returns whether any is not 0: the pool stage, which runs earlier, did
 /// not see them.
@@ -215,7 +218,7 @@ pub(super) fn add_pool_mods(
         let [extra, total] = &resource.pool_mods;
         for (stat, value) in [(extra, base.global), (total, base.total)] {
             nonzero |= value != 0.0;
-            let modifier = NewMod::new(stat, ModKind::Base, value).source("Conversion");
+            let modifier = NewMod::new(stat, ModKind::Base, value).source(POOL_MODS_SOURCE);
             ctx.add_mod(db.actor, modifier.build())?;
         }
     }

@@ -9,6 +9,8 @@
 mod code;
 mod limits;
 mod model;
+#[cfg(feature = "publish")]
+mod publish;
 mod xml;
 
 pub use code::{decode, encode};
@@ -18,6 +20,8 @@ pub use model::{
     InactiveSpecClass, LegacyId, Level, NodeId, PassiveSpec, RemovedKey, SavedGem, Skills,
     SocketGroup, TreeVersion, VariantOverride, WeaponSet,
 };
+#[cfg(feature = "publish")]
+pub use publish::{Allowlist, PublishFault};
 pub use xml::{Element, Node, parse};
 
 /// Why a build code or build XML was rejected.
@@ -130,6 +134,17 @@ pub enum BuildError {
     /// `import.xml` or `import.model`.
     #[error(transparent)]
     BudgetExceeded(#[from] tc_core::budget::BudgetExceeded),
+    /// The publication allowlist file is malformed.
+    #[cfg(feature = "publish")]
+    #[error("publication allowlist is invalid: {reason}")]
+    InvalidAllowlist {
+        /// What is wrong with it.
+        reason: String,
+    },
+    /// The build holds content the publication allowlist does not allow.
+    #[cfg(feature = "publish")]
+    #[error("build XML is not publishable")]
+    NotPublishable(#[from] PublishFault),
 }
 
 /// Why build XML is malformed, in PoB2's XML grammar.

@@ -208,7 +208,7 @@ pub enum Error {
     /// The texture array is not a valid zstd stream.
     #[error("decompressing the texture array")]
     Decompress(#[source] io::Error),
-    /// The texture array's DDS header is not the pinned 35 layers of 1500×1500 BC7.
+    /// A texture array's DDS header is not valid, or not the shape the caller pins.
     #[error("texture array field {field} is not as pinned")]
     TextureHeader {
         /// The header field, or `file length`.
@@ -239,6 +239,53 @@ pub enum Error {
     /// The WebP encoder failed.
     #[error("encoding WebP")]
     Encode(#[source] image_webp::EncodingError),
+    /// A WebP file does not decode.
+    #[error("decoding WebP")]
+    DecodeWebp(#[source] image_webp::DecodingError),
+    /// A PNG file does not decode.
+    #[error("decoding PNG")]
+    DecodePng(#[source] image::ImageError),
+    /// An image does not have the size its use needs.
+    #[error("an image has the wrong size")]
+    ImageSize,
+    /// A generated image table is not of the shape the asset package reads.
+    #[error("{file} is not of the shape the asset package reads")]
+    Tables {
+        /// The table file.
+        file: &'static str,
+        /// What does not match.
+        #[source]
+        source: serde_json::Error,
+    },
+    /// The tree's images are DDS texture arrays, which the asset package does not read.
+    #[error("the passive tree's images are DDS arrays; the asset package reads WebP atlases")]
+    DdsTree,
+    /// A tree connector asset names other than one image.
+    #[error("a tree connector asset names other than one image")]
+    ConnectorFiles,
+    /// An input of the asset package is absent.
+    #[error("asset input {path} is missing")]
+    MissingInput {
+        /// Its path in the Path of Building checkout.
+        path: String,
+    },
+    /// An input of the asset package does not decode, encode or fit its table.
+    #[error("asset input {path}")]
+    Input {
+        /// Its path in the Path of Building checkout.
+        path: String,
+        /// What is wrong with it.
+        #[source]
+        source: Box<Error>,
+    },
+    /// A generated Lua data file holds something other than literals.
+    #[error("Lua data line {line}: {problem}")]
+    Lua {
+        /// One-based line of the problem.
+        line: usize,
+        /// What is wrong there.
+        problem: &'static str,
+    },
 }
 
 /// The rule of the parser dump a record breaks.
