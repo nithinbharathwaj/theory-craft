@@ -13,6 +13,7 @@
 use std::cmp::Ordering;
 
 use tc_core::budget::RequestBudget;
+use tc_core::canon::{self, CanonValue};
 use tc_core::model::{ActorLink, Modifier, OutputName, VarId};
 use tc_moddb::{Precision, StoreClass, StoreId};
 
@@ -53,8 +54,8 @@ pub struct SkillCheckpoint {
 /// One mod store's own contents.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Layer {
-    /// The store's mods: a ModDb's by name, each name's in insertion order; a ModList's in
-    /// insertion order.
+    /// The store's mods, in the order the source gives them; [`Checkpoint::canonical`] sorts
+    /// them.
     pub mods: Vec<Modifier>,
     /// The conditions stored in it.
     pub conditions: Vec<(VarId, bool)>,
@@ -310,14 +311,17 @@ fn read_error(source: tc_moddb::Error) -> CalcError {
 
 impl Checkpoint {
     /// The checkpoint in a canonical order, which two equal states share: actors as
-    /// [`ActorRef`] orders them, a ModDb's mods by PoB name (each name's in insertion order),
-    /// and conditions, multipliers and stats by PoB name. A ModList keeps its order.
+    /// [`ActorRef`] orders them, a ModDb's mods by the bytes of their PoB name and then of their
+    /// canon encoding, a ModList's mods by the bytes of their canon encoding (the order of
+    /// docs/design/crosscheck.md §7.6), and conditions, multipliers and stats by PoB name.
     #[must_use]
     pub fn canonical(mut self) -> Self {
         self.actors.sort_by_key(|actor| actor.actor);
         for actor in &mut self.actors {
             for layer in &mut actor.layers {
-                layer.mods.sort_by_key(|modifier| modifier.name.to_pob());
+                layer
+                    .mods
+                    .sort_by_cached_key(|modifier| (modifier.name.to_pob(), canon_bytes(modifier)));
                 layer.sort_vars();
             }
             actor
@@ -325,7 +329,10 @@ impl Checkpoint {
                 .sort_by(|a, b| by_name(a.0.pob_name(), b.0.pob_name()));
         }
         if let Some(skill) = &mut self.skill {
-            skill.layers.iter_mut().for_each(Layer::sort_vars);
+            for layer in &mut skill.layers {
+                layer.mods.sort_by_cached_key(canon_bytes);
+                layer.sort_vars();
+            }
         }
         self
     }
@@ -340,14 +347,17 @@ impl Layer {
     }
 }
 
+/// The canon encoding of `modifier`, whose bytes order the mods of a canonical layer.
+fn canon_bytes(modifier: &Modifier) -> String {
+    canon::encode(&CanonValue::from(modifier))
+}
+
 fn by_name(a: &str, b: &str) -> Ordering {
     a.as_bytes().cmp(b.as_bytes())
 }
 
 #[cfg(test)]
 mod tests {
-    use tc_core::canon;
-
     use super::*;
 
     fn modifier(name: &str, value: u8) -> Modifier {
@@ -433,6 +443,63 @@ mod tests {
                 .condition(ActorRef::Player, &VarId::from_pob("Moving"))
                 .unwrap()
         );
+    }
+
+    fn decoded(json: &str) -> Modifier {
+        Modifier::try_from(&canon::decode(json.as_bytes()).unwrap()).unwrap()
+    }
+
+    const TAGGED: &str = r##"{"#1":{"type":"Condition","var":"Moving"},"flags":0,"keywordFlags":0,"name":"Mana","type":"BASE","value":1}"##;
+    const ARMOUR: &str = r#"{"flags":0,"keywordFlags":0,"name":"Armour","type":"BASE","value":3}"#;
+    const LIFE_10: &str = r#"{"flags":0,"keywordFlags":0,"name":"Life","type":"BASE","value":10}"#;
+    const LIFE_9: &str = r#"{"flags":0,"keywordFlags":0,"name":"Life","type":"BASE","value":9}"#;
+
+    fn mods_checkpoint(mods: &[&str]) -> Checkpoint {
+        let layer = || Layer {
+            mods: mods.iter().map(|json| decoded(json)).collect(),
+            conditions: Vec::new(),
+            multipliers: Vec::new(),
+        };
+        Checkpoint {
+            actors: vec![ActorCheckpoint {
+                actor: ActorRef::Player,
+                layers: vec![layer()],
+                stats: Vec::new(),
+            }],
+            skill: Some(SkillCheckpoint {
+                id: SkillId::new("BoneshatterPlayer").unwrap(),
+                actor: ActorRef::Player,
+                layers: vec![layer()],
+            }),
+        }
+        .canonical()
+    }
+
+    fn encoded(mods: &[Modifier]) -> Vec<String> {
+        mods.iter()
+            .map(|modifier| canon::encode(&CanonValue::from(modifier)))
+            .collect()
+    }
+
+    #[test]
+    fn canonical_sorts_mod_list_layers_by_canon_bytes_and_mod_db_layers_by_name_then_canon_bytes() {
+        let canonical = mods_checkpoint(&[LIFE_9, ARMOUR, LIFE_10, TAGGED]);
+        let skill = &canonical.skill.as_ref().unwrap().layers[0];
+        assert_eq!(encoded(&skill.mods), [TAGGED, ARMOUR, LIFE_10, LIFE_9]);
+        let mod_db = &canonical.actors[0].layers[0];
+        assert_eq!(encoded(&mod_db.mods), [ARMOUR, LIFE_10, LIFE_9, TAGGED]);
+    }
+
+    #[test]
+    fn canonical_is_the_same_for_every_mod_order() {
+        let want = mods_checkpoint(&[TAGGED, ARMOUR, LIFE_10, LIFE_9]);
+        for order in [
+            [LIFE_9, LIFE_10, ARMOUR, TAGGED],
+            [ARMOUR, TAGGED, LIFE_9, LIFE_10],
+            [LIFE_10, LIFE_9, TAGGED, ARMOUR],
+        ] {
+            assert_eq!(mods_checkpoint(&order), want);
+        }
     }
 
     #[test]

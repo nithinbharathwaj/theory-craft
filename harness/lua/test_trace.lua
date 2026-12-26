@@ -884,6 +884,75 @@ do
 	check("a mod keeps its gapped tags in place", gapped and gapped["#1"] == nil and gapped["#2"].var == "Gapped",
 		pool and pool:encode())
 
+	local function base_mod(name, value)
+		return { name = name, type = "BASE", value = value, flags = 0, keywordFlags = 0, source = "Tree" }
+	end
+	local function mod_list(mods)
+		local list = {}
+		for i, mod in ipairs(mods) do
+			list[i] = mod
+		end
+		return setmetatable(list, ModListClass)
+	end
+	local function mod_db(mods)
+		return setmetatable({ mods = mods, conditions = {}, multipliers = {}, parent = false }, ModDBClass)
+	end
+	local mod_kinds = { modDB = true }
+	local life, mana, armour = base_mod("Life", 5), base_mod("Mana", 2), base_mod("Armour", 1)
+	local sorted_names = {}
+	for i, mod in ipairs(canon.sort_mods({ life, mana, armour })) do
+		sorted_names[i] = mod.name
+	end
+	local captured = {}
+	for i, order in ipairs({ { life, mana, armour }, { armour, life, mana }, { mana, armour, life } }) do
+		local got_list, list_pool = members({ l = mod_list(order) }, mod_kinds)
+		captured[i] = { got_list, list_pool and list_pool:encode() }
+	end
+	local names = {}
+	local first_held = captured[1][2] and dkjson.decode(captured[1][2])
+	for _, held_object in pairs(first_held or {}) do
+		for i, mod in ipairs(held_object.data) do
+			names[i] = mod.name
+		end
+	end
+	check("permuted ModList mods pool as one object with identical bytes",
+		captured[1][1] ~= nil and captured[1][1] == captured[2][1] and captured[1][1] == captured[3][1]
+		and captured[1][2] == captured[2][2] and captured[1][2] == captured[3][2],
+		tostring(captured[1][2]) .. " / " .. tostring(captured[2][2]) .. " / " .. tostring(captured[3][2]))
+	check("ModList mods are written in canon.sort_mods order",
+		table.concat(names, ",") == table.concat(sorted_names, ","), table.concat(names, ","))
+
+	local db_a = members({ d = mod_db({ Life = { life, base_mod("Life", 9) }, Mana = { mana } }) }, mod_kinds)
+	local db_b = members({ d = mod_db({ Life = { base_mod("Life", 9), life }, Mana = { mana } }) }, mod_kinds)
+	local _, db_pool_a = members({ d = mod_db({ Life = { life, base_mod("Life", 9) } }) }, mod_kinds)
+	local _, db_pool_b = members({ d = mod_db({ Life = { base_mod("Life", 9), life } }) }, mod_kinds)
+	check("a ModDb name's permuted mods pool as one object with identical bytes",
+		db_a ~= nil and db_a == db_b and db_pool_a and db_pool_a:encode() == db_pool_b:encode(),
+		tostring(db_a) .. " / " .. tostring(db_b))
+
+	local gapped_mod = base_mod("Mana", 1)
+	gapped_mod[2] = { type = "Condition", var = "Gapped", owner = actor }
+	got, pool = members({ l = mod_list({ life, gapped_mod }) }, mod_kinds, named)
+	decoded = got and dkjson.decode(got)
+	held = pool and objects(pool)
+	local sorted_list = object(held, decoded and decoded.refs["/l"])
+	local moved = sorted_list and sorted_list.data[1]
+	check("a gapped mod keeps its #k slots and its references follow its sorted index",
+		moved and moved.name == "Mana" and moved["#1"] == nil and moved["#2"].var == "Gapped"
+		and sorted_list.refs["/#1/#2/owner"] == "actor:player" and sorted_list.data[2].name == "Life",
+		pool and pool:encode())
+
+	local function refused_mods(root, rule)
+		local _, err = members(root, mod_kinds)
+		check("state refuses " .. rule, err and tostring(err):find(rule, 1, true), err)
+	end
+	local bad = base_mod("Life", 1)
+	bad.value = { print }
+	refused_mods({ l = mod_list({ life, bad }) }, "a mod canon cannot encode")
+	refused_mods({ l = mod_list({ life, bad }) }, "at /l/#2")
+	refused_mods({ d = mod_db({ Life = { bad } }) }, "at /d/mods/Life/#1")
+	refused_mods({ d = mod_db({ Life = { [1] = life, [3] = life } }) }, "a mod list that is not an array at /d/mods/Life")
+
 	local shared = state.pool()
 	local opts = { kinds = { modDB = true, conditions = true, multipliers = true }, name = named }
 	state.capture(shared, { a = db }, opts)
