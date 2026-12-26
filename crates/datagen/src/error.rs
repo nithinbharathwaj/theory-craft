@@ -278,6 +278,12 @@ pub enum Error {
         #[source]
         source: Box<Error>,
     },
+    /// A path cannot be stored in the asset package's archive.
+    #[error("archive entry {name:?} is not a short, plain file name")]
+    ArchiveName {
+        /// The entry.
+        name: String,
+    },
     /// A generated Lua data file holds something other than literals.
     #[error("Lua data line {line}: {problem}")]
     Lua {
