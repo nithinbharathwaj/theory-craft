@@ -18,6 +18,7 @@ mod capture;
 mod diagnostics;
 mod embedded;
 mod error;
+mod explain;
 mod ids;
 #[allow(dead_code, reason = "the offence stage writes of m3-08g use it")]
 mod offence_call;
@@ -42,6 +43,7 @@ pub use capture::{Capture, instances_json};
 pub use diagnostics::{Diagnostic, DiagnosticKind, LineOrigin, LineProblem};
 pub use embedded::{EmbeddedHook, embedded_hook};
 pub use error::{CalcError, InvalidBuild, ScheduleProblem};
+pub use explain::{Contribution, ContributionKind, Term};
 pub use ids::{
     ActorRef, CheckpointId, CheckpointInstance, Hand, InvocationId, PassEnv, PassKind, SkillId,
     SkillRef, StageId,
