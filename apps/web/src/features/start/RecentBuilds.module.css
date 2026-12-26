@@ -1,0 +1,30 @@
+.recent {
+  display: grid;
+  gap: var(--tc-space-3);
+}
+
+.label {
+  margin: 0;
+  color: var(--tc-color-text-secondary);
+  font-size: var(--tc-font-size-md);
+  font-weight: var(--tc-font-weight-semibold);
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--tc-space-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+@media (max-width: 767px) {
+  .grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.label:focus {
+  outline: none;
+}

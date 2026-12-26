@@ -10,12 +10,13 @@ mod conditions;
 use std::f64::consts::PI;
 
 use tc_core::calc::pob_math::{helpers, lua};
-use tc_core::model::{ModKind, VarId};
+use tc_core::model::{ModKind, ModName, VarId};
 use tc_data::GameData;
 
 use super::charms;
 use super::db::Db;
 use super::unmodelled;
+use crate::explain::{Term, TermNames};
 use crate::stages::setup::new_mod::NewMod;
 use crate::stages::setup::tables::Tables;
 use crate::{CalcError, InvocationId, OutFamily, OutStat, Stage, StageCtx, StageId};
@@ -163,6 +164,16 @@ impl Values {
     }
 }
 
+/// The attributes whose `calcLib.val` [`evaluate`] reads.
+const ATTRIBUTES: [OutStat; 3] = [OutStat::Str, OutStat::Dex, OutStat::Int];
+
+/// The mod names behind attribute `stat`: its own, as [`evaluate`] reads it.
+pub(super) fn explained(stat: &str) -> Option<Vec<TermNames>> {
+    let attribute = ATTRIBUTES.iter().find(|a| a.pob_name() == stat)?;
+    let names = Box::new([ModName::from_pob(attribute.pob_name())]);
+    Some(vec![TermNames::new(Term::Value, names)])
+}
+
 /// One evaluation of `calculateAttributes`: each attribute is its `calcLib.val` rounded and at
 /// least 0, written to the output before the next is read, so a later attribute's `PerStat` tag
 /// reads it; then the lowest attribute and the attribute conditions.
@@ -171,10 +182,11 @@ fn evaluate(ctx: &mut StageCtx<'_>, db: Db) -> Result<Values, CalcError> {
         let value = lua::max(helpers::round(db.val(ctx, stat.pob_name())?), 0.0);
         ctx.set_stat(db.actor, stat, value).map(|()| value)
     };
+    let [str, dex, int] = ATTRIBUTES;
     let values = Values {
-        str: value(ctx, OutStat::Str)?,
-        dex: value(ctx, OutStat::Dex)?,
-        int: value(ctx, OutStat::Int)?,
+        str: value(ctx, str)?,
+        dex: value(ctx, dex)?,
+        int: value(ctx, int)?,
     };
     let [lowest, ..] = values.sorted();
     ctx.set_stat(db.actor, OutStat::LowestAttribute, lowest)?;

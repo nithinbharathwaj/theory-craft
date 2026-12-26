@@ -1,4 +1,5 @@
-//! The passive tree's ascendancy background texture array: zstd, a DX10 DDS header and BC7 layers.
+//! Texture arrays as Path of Building publishes them: zstd over a DX10 DDS file whose layers are
+//! BC1, BC7 or RGBA8, each with a full mip chain.
 
 use std::io::{self, Read};
 
@@ -6,18 +7,7 @@ use image::RgbaImage;
 
 use crate::Error;
 
-/// The side of every layer, in pixels.
-pub const LAYER_SIDE: u32 = 1500;
-
 const HEADER_BYTES: usize = 148;
-const LAYERS: u32 = 35;
-const MIPS: u32 = 11;
-/// The bytes of one layer's full mip chain, 1500 down to 1 pixel, 16 bytes per 4×4 block.
-const LAYER_BYTES: usize = 3_004_560;
-/// The bytes of a layer's mip 0: 375 × 375 blocks.
-const MIP0_BYTES: usize = 2_250_000;
-const BLOCK_BYTES: usize = 16;
-const DXGI_FORMAT_BC7_UNORM: u32 = 98;
 const RESOURCE_DIMENSION_TEXTURE2D: u32 = 3;
 
 /// Decompresses a zstd stream.
@@ -34,55 +24,142 @@ pub fn decompress(zst: &[u8]) -> Result<Vec<u8>, Error> {
     Ok(out)
 }
 
-/// A DDS file checked to hold 35 layers of 1500×1500 BC7 with 11 mips each.
+/// The pixel format of a texture array's layers.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TextureFormat {
+    /// `BC1_UNORM`: 8 bytes per 4×4 block.
+    Bc1,
+    /// `BC7_UNORM`: 16 bytes per 4×4 block.
+    Bc7,
+    /// `R8G8B8A8_UNORM`: 4 bytes per pixel.
+    Rgba8,
+}
+
+impl TextureFormat {
+    fn from_dxgi(code: u32) -> Option<Self> {
+        match code {
+            71 => Some(Self::Bc1),
+            98 => Some(Self::Bc7),
+            28 => Some(Self::Rgba8),
+            _ => None,
+        }
+    }
+
+    /// The bytes of one `width` × `height` image in this format.
+    fn image_bytes(self, width: usize, height: usize) -> Option<usize> {
+        let blocks = |side: usize| side.div_ceil(4).max(1);
+        match self {
+            Self::Bc1 => blocks(width).checked_mul(blocks(height))?.checked_mul(8),
+            Self::Bc7 => blocks(width).checked_mul(blocks(height))?.checked_mul(16),
+            Self::Rgba8 => width.checked_mul(height)?.checked_mul(4),
+        }
+    }
+}
+
+/// What a texture array's header declares.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct TextureShape {
+    /// The layers' pixel format.
+    pub format: TextureFormat,
+    /// The width of mip 0, in pixels.
+    pub width: u32,
+    /// The height of mip 0, in pixels.
+    pub height: u32,
+    /// The mips of each layer, mip 0 included.
+    pub mips: u32,
+    /// The layers.
+    pub layers: u32,
+}
+
+impl TextureShape {
+    /// The bytes of one layer's mip chain.
+    fn layer_bytes(&self) -> Option<usize> {
+        let (mut width, mut height) = (self.width as usize, self.height as usize);
+        let mut total = 0usize;
+        for _ in 0..self.mips {
+            total = total.checked_add(self.format.image_bytes(width, height)?)?;
+            width = (width / 2).max(1);
+            height = (height / 2).max(1);
+        }
+        Some(total)
+    }
+}
+
+/// A DDS texture array whose header and length are consistent.
 #[derive(Clone, Copy, Debug)]
 pub struct TextureArray<'a> {
     dds: &'a [u8],
+    shape: TextureShape,
+    layer_bytes: usize,
 }
 
 impl<'a> TextureArray<'a> {
-    /// Checks the header and length of `dds`.
+    /// Reads the header of `dds` and checks that its length is what the header declares.
     ///
     /// # Errors
     ///
-    /// [`Error::TextureHeader`] naming the first field that is not as pinned.
+    /// [`Error::TextureHeader`] naming the first field that is not valid.
     pub fn parse(dds: &'a [u8]) -> Result<Self, Error> {
-        let field = |offset: usize| {
-            dds.get(offset..offset + 4)
-                .and_then(|b| b.try_into().ok())
-                .map(u32::from_le_bytes)
-        };
-        let expected: [(&'static str, usize, u32); 8] = [
-            ("magic", 0, u32::from_le_bytes(*b"DDS ")),
-            ("fourCC", 84, u32::from_le_bytes(*b"DX10")),
-            ("dxgiFormat", 128, DXGI_FORMAT_BC7_UNORM),
-            ("resourceDimension", 132, RESOURCE_DIMENSION_TEXTURE2D),
-            ("height", 12, LAYER_SIDE),
-            ("width", 16, LAYER_SIDE),
-            ("mipMapCount", 28, MIPS),
-            ("arraySize", 140, LAYERS),
-        ];
-        for (name, offset, want) in expected {
-            if field(offset) != Some(want) {
-                return Err(Error::TextureHeader { field: name });
-            }
-        }
-        if dds.len() != HEADER_BYTES + LAYERS as usize * LAYER_BYTES {
-            return Err(Error::TextureHeader {
-                field: "file length",
-            });
-        }
-        Ok(Self { dds })
+        let shape = read_header(dds)?;
+        Self::with_shape(dds, shape)
     }
 
-    /// The BC7 blocks of mip 0 of the 0-based `layer`.
+    /// As [`parse`](Self::parse), and the header must declare exactly `want`.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::TextureHeader`] naming the first field that is not as wanted.
+    pub fn parse_exact(dds: &'a [u8], want: &TextureShape) -> Result<Self, Error> {
+        let got = read_header(dds)?;
+        let fields: [(&'static str, bool); 5] = [
+            ("dxgiFormat", got.format == want.format),
+            ("height", got.height == want.height),
+            ("width", got.width == want.width),
+            ("mipMapCount", got.mips == want.mips),
+            ("arraySize", got.layers == want.layers),
+        ];
+        if let Some((field, _)) = fields.into_iter().find(|(_, same)| !same) {
+            return Err(Error::TextureHeader { field });
+        }
+        Self::with_shape(dds, got)
+    }
+
+    fn with_shape(dds: &'a [u8], shape: TextureShape) -> Result<Self, Error> {
+        let length = || Error::TextureHeader {
+            field: "file length",
+        };
+        let layer_bytes = shape.layer_bytes().ok_or_else(length)?;
+        let total = layer_bytes
+            .checked_mul(shape.layers as usize)
+            .and_then(|bytes| bytes.checked_add(HEADER_BYTES))
+            .ok_or_else(length)?;
+        if dds.len() != total {
+            return Err(length());
+        }
+        Ok(Self {
+            dds,
+            shape,
+            layer_bytes,
+        })
+    }
+
+    /// What the header declares.
+    pub fn shape(&self) -> TextureShape {
+        self.shape
+    }
+
+    /// The bytes of mip 0 of the 0-based `layer`.
     fn mip0(&self, layer: u32) -> Result<&'a [u8], Error> {
-        let start = usize::try_from(layer)
-            .ok()
-            .filter(|_| layer < LAYERS)
-            .map(|layer| HEADER_BYTES + layer * LAYER_BYTES);
+        let TextureShape { width, height, .. } = self.shape;
+        let bytes = self
+            .shape
+            .format
+            .image_bytes(width as usize, height as usize);
+        let start =
+            (layer < self.shape.layers).then(|| HEADER_BYTES + layer as usize * self.layer_bytes);
         start
-            .and_then(|start| self.dds.get(start..start + MIP0_BYTES))
+            .zip(bytes)
+            .and_then(|(start, bytes)| self.dds.get(start..start + bytes))
             .ok_or(Error::Layer { layer })
     }
 
@@ -92,49 +169,120 @@ impl<'a> TextureArray<'a> {
     ///
     /// [`Error::Layer`] when the array has no such layer.
     pub fn decode(&self, layer: u32) -> Result<RgbaImage, Error> {
-        let side = LAYER_SIDE as usize;
-        let pitch = side * 4;
-        let mut rgba = vec![0; side * pitch];
-        let blocks_per_row = side / 4;
-        for (index, block) in self
-            .mip0(layer)?
-            .as_chunks::<BLOCK_BYTES>()
-            .0
-            .iter()
-            .enumerate()
-        {
-            let (row, column) = (index / blocks_per_row, index % blocks_per_row);
-            let offset = row * 4 * pitch + column * 16;
-            let out = rgba.get_mut(offset..).ok_or(Error::Layer { layer })?;
-            bcdec_rs::bc7(block, out, pitch);
-        }
-        RgbaImage::from_raw(LAYER_SIDE, LAYER_SIDE, rgba).ok_or(Error::Layer { layer })
+        let TextureShape {
+            format,
+            width,
+            height,
+            ..
+        } = self.shape;
+        let mip0 = self.mip0(layer)?;
+        let rgba = match format {
+            TextureFormat::Rgba8 => mip0.to_vec(),
+            TextureFormat::Bc1 => decode_blocks::<8>(mip0, width, height, bcdec_rs::bc1),
+            TextureFormat::Bc7 => decode_blocks::<16>(mip0, width, height, bcdec_rs::bc7),
+        };
+        RgbaImage::from_raw(width, height, rgba).ok_or(Error::Layer { layer })
     }
+}
+
+/// Decodes 4×4 blocks of `N` bytes into a `width` × `height` RGBA8 buffer, cropping the blocks
+/// that run past the right or bottom edge.
+fn decode_blocks<const N: usize>(
+    blocks: &[u8],
+    width: u32,
+    height: u32,
+    decode: fn(&[u8], &mut [u8], usize),
+) -> Vec<u8> {
+    let (width, height) = (width as usize, height as usize);
+    let (columns, rows) = (width.div_ceil(4), height.div_ceil(4));
+    let pitch = columns * 16;
+    let mut padded = vec![0; rows * 4 * pitch];
+    for (index, block) in blocks.as_chunks::<N>().0.iter().enumerate() {
+        let (row, column) = (index / columns, index % columns);
+        if let Some(out) = padded.get_mut(row * 4 * pitch + column * 16..) {
+            decode(block, out, pitch);
+        }
+    }
+    if pitch == width * 4 && rows * 4 == height {
+        return padded;
+    }
+    padded
+        .chunks_exact(pitch)
+        .take(height)
+        .flat_map(|line| line.iter().take(width * 4).copied())
+        .collect()
+}
+
+/// The shape a DX10 DDS header declares.
+fn read_header(dds: &[u8]) -> Result<TextureShape, Error> {
+    let field = |name: &'static str, offset: usize| {
+        dds.get(offset..offset + 4)
+            .and_then(|b| b.try_into().ok())
+            .map(u32::from_le_bytes)
+            .ok_or(Error::TextureHeader { field: name })
+    };
+    let expect = |name: &'static str, offset: usize, want: u32| {
+        if field(name, offset)? == want {
+            Ok(())
+        } else {
+            Err(Error::TextureHeader { field: name })
+        }
+    };
+    let nonzero = |name: &'static str, offset: usize| match field(name, offset)? {
+        0 => Err(Error::TextureHeader { field: name }),
+        value => Ok(value),
+    };
+    expect("magic", 0, u32::from_le_bytes(*b"DDS "))?;
+    expect("fourCC", 84, u32::from_le_bytes(*b"DX10"))?;
+    let format =
+        TextureFormat::from_dxgi(field("dxgiFormat", 128)?).ok_or(Error::TextureHeader {
+            field: "dxgiFormat",
+        })?;
+    expect("resourceDimension", 132, RESOURCE_DIMENSION_TEXTURE2D)?;
+    Ok(TextureShape {
+        format,
+        height: nonzero("height", 12)?,
+        width: nonzero("width", 16)?,
+        mips: nonzero("mipMapCount", 28)?,
+        layers: nonzero("arraySize", 140)?,
+    })
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    /// A header that passes every field check.
-    fn header() -> Vec<u8> {
+    const SHAPE: TextureShape = TextureShape {
+        format: TextureFormat::Bc7,
+        width: 1500,
+        height: 1500,
+        mips: 11,
+        layers: 35,
+    };
+
+    /// A header of `format` (its DXGI code), `side` × `side`, `mips` and `layers`.
+    fn header_of(format: u32, side: u32, mips: u32, layers: u32) -> Vec<u8> {
         let mut dds = vec![0; HEADER_BYTES];
         let mut put = |offset: usize, value: u32| {
             dds[offset..offset + 4].copy_from_slice(&value.to_le_bytes());
         };
         put(0, u32::from_le_bytes(*b"DDS "));
         put(84, u32::from_le_bytes(*b"DX10"));
-        put(128, 98);
+        put(128, format);
         put(132, 3);
-        put(12, 1500);
-        put(16, 1500);
-        put(28, 11);
-        put(140, 35);
+        put(12, side);
+        put(16, side);
+        put(28, mips);
+        put(140, layers);
         dds
     }
 
+    fn header() -> Vec<u8> {
+        header_of(98, 1500, 11, 35)
+    }
+
     #[test]
-    fn parse_header_with_a_wrong_field_names_it() {
+    fn parse_exact_with_a_wrong_field_names_it() {
         let cases = [
             (0, "magic"),
             (84, "fourCC"),
@@ -148,13 +296,13 @@ mod tests {
         for (offset, want) in cases {
             let mut dds = header();
             dds[offset] ^= 1;
-            let err = TextureArray::parse(&dds).unwrap_err();
+            let err = TextureArray::parse_exact(&dds, &SHAPE).unwrap_err();
             assert!(
                 matches!(err, Error::TextureHeader { field } if field == want),
                 "{want}: {err:?}"
             );
         }
-        let err = TextureArray::parse(&header()).unwrap_err();
+        let err = TextureArray::parse_exact(&header(), &SHAPE).unwrap_err();
         assert!(matches!(
             err,
             Error::TextureHeader {
@@ -165,22 +313,62 @@ mod tests {
     }
 
     #[test]
+    fn parse_accepts_each_format_at_the_length_its_mip_chain_needs() {
+        // 64×64 with 7 mips: 256 + 64 + 16 + 4 + 1 + 1 + 1 blocks; 108×108 RGBA: 15,524 pixels.
+        let cases = [
+            (71, 64, 7, 343 * 8),
+            (98, 64, 7, 343 * 16),
+            (28, 108, 7, 15_524 * 4),
+        ];
+        for (format, side, mips, layer) in cases {
+            let mut dds = header_of(format, side, mips, 3);
+            dds.resize(HEADER_BYTES + 3 * layer, 0);
+            let shape = TextureArray::parse(&dds).unwrap().shape();
+            assert_eq!((shape.width, shape.layers), (side, 3), "{format}");
+            dds.push(0);
+            assert!(TextureArray::parse(&dds).is_err(), "{format}");
+        }
+        for (format, side, want) in [(99, 64, "dxgiFormat"), (71, 0, "height")] {
+            let err = TextureArray::parse(&header_of(format, side, 1, 1)).unwrap_err();
+            assert!(matches!(err, Error::TextureHeader { field } if field == want));
+        }
+    }
+
+    #[test]
     fn decode_reads_mip0_of_the_requested_layer_only() {
+        let layer_bytes = SHAPE.layer_bytes().unwrap();
+        assert_eq!(layer_bytes, 3_004_560);
         let mut dds = header();
-        dds.resize(HEADER_BYTES + 35 * LAYER_BYTES, 0);
+        dds.resize(HEADER_BYTES + 35 * layer_bytes, 0);
         // BC7 mode 6 block with both endpoints white and opaque.
         let white = [
             0xc0, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0x03, 0, 0, 0, 0, 0, 0, 0,
         ];
-        let layer2 = HEADER_BYTES + 2 * LAYER_BYTES;
+        let layer2 = HEADER_BYTES + 2 * layer_bytes;
         dds[layer2..layer2 + 16].copy_from_slice(&white);
-        let array = TextureArray::parse(&dds).unwrap();
+        let array = TextureArray::parse_exact(&dds, &SHAPE).unwrap();
         let image = array.decode(2).unwrap();
         assert_eq!(image.dimensions(), (1500, 1500));
         assert_eq!(image.get_pixel(3, 3).0, [255, 255, 255, 255]);
         assert_eq!(image.get_pixel(4, 0).0[3], 0);
         assert_eq!(array.decode(1).unwrap().get_pixel(0, 0).0[3], 0);
         assert!(matches!(array.decode(35), Err(Error::Layer { layer: 35 })));
+    }
+
+    #[test]
+    fn decode_crops_blocks_past_the_edge_and_copies_rgba() {
+        // A 6×6 BC1 layer is 2×2 blocks with one mip; colour 0 is white and every index is 0.
+        let mut dds = header_of(71, 6, 1, 1);
+        for _ in 0..4 {
+            dds.extend_from_slice(&[0xff, 0xff, 0, 0, 0, 0, 0, 0]);
+        }
+        let image = TextureArray::parse(&dds).unwrap().decode(0).unwrap();
+        assert_eq!(image.dimensions(), (6, 6));
+        assert!(image.pixels().all(|p| p.0 == [255, 255, 255, 255]));
+        let mut rgba = header_of(28, 2, 1, 1);
+        rgba.extend(1..=16u8);
+        let image = TextureArray::parse(&rgba).unwrap().decode(0).unwrap();
+        assert_eq!(image.get_pixel(1, 1).0, [13, 14, 15, 16]);
     }
 
     #[test]

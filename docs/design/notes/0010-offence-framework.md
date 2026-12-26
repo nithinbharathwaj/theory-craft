@@ -28,8 +28,8 @@ Every line belongs to one stage of §3, or to a later task that inserts its stag
 | 3494–3579 | local functions only (`calcAncestralBoost`, `calcCombinedAncestralBoost`, `useThisResist`), run by loop B's stages | — | their callers | — |
 | 3581–3961 | **loop B** per pass, first: the exert and warcry members and their defaults (`:3590–3600`), warcry and exert uptimes and Infernal Cry (`env.mode_buffs`), Ruthless and the Ancestral Boost effects (`env.mode_combat`, `:3815–3868`), Empowered and Boosted uptime (`:3869–3955`), Explosive Arrow fuses | pass | `offence.hand_buffs` | M3-15; M5-19 the warcry, exert, Ruthless and Ancestral Boost branches |
 | 3962–4198 | crit chance, multiplier and effect | pass | `offence.crit` | M3-13 |
-| 4199–4271 | double and triple damage, `DpsMultiplier` and trigger overlaps, culling, `ReservationDpsMultiplier` | pass | `offence.damage_effects` | M3-15 |
-| 4272–4295 | the gain table (§5) | pass | `offence.hit_damage` | M3-12 |
+| 4199–4269 | double and triple damage, `DpsMultiplier` and trigger overlaps, culling | pass | `offence.damage_effects` | M3-15 |
+| 4270–4295 | `ReservationDpsMultiplier`, the gain table (§5) | pass | `offence.hit_damage` | M3-12 |
 | 4297–4619 | base damage with its converted and gained parts, hit damage with its crit and non-crit inner passes (`:4362`), damage type shares | pass | `offence.hit_damage` | M3-12 |
 | 4620–4799 | per-hand leech, gain on hit and on kill, enemy regeneration | pass | `offence.leech` | M5-09 |
 | 4800–4962 | average damage, DPS, PvP values | pass | `offence.average_dps` | M3-15 |
@@ -159,6 +159,33 @@ for the main hand, then the same five for the off hand. A loop never interleaves
    `SkillDPS`, `FullDPS` and the cost checks after them (`:513-540`). Whether `skillData`
    writes (rule 2) survive the in-place rebuild is not settled by a fixture; M3-16 decides it.
 
+**Line points** (M3-01, `meta/capture_points.toml`). Each stage after `offence.skill_data` opens
+at a `line` point of the same id, on the first line of the stage that can hold one (a one-line
+statement, no loop header) and before the stage's first output write, so a slice's entry is its
+stage's point and its exit the next stage's. `offence.skill_data` opens at the `offence.entry`
+call point. M5-09's `offence.leech` (`:4621`) and `offence.combine_leech` (`:5135`) close hit
+damage and combine B. Per-pass points take the hand from the pass; the two loop entries
+(`:2853`, `:3591`) sit after the pass's locals, which they list (`pass`, `source`, `cfg`).
+
+| Point | Line | Scope |
+|---|---|---|
+| `offence.costs` | 2366 | skill |
+| `offence.pass_list` | 2667 | skill |
+| `offence.hit_chance_speed` | 2853 | pass |
+| `offence.combine_speed` | 3314 | skill |
+| `offence.hand_buffs` | 3591 | pass |
+| `offence.crit` | 3963 | pass |
+| `offence.damage_effects` | 4200 | pass |
+| `offence.hit_damage` | 4270 | pass |
+| `offence.leech` | 4621 | pass |
+| `offence.average_dps` | 4801 | pass |
+| `offence.combine_dps` | 4962 | skill |
+| `offence.combine_leech` | 5135 | skill |
+
+No line between `:4270` and the base damage loop can hold a point, so `ReservationDpsMultiplier`,
+which reads only the enemy ModDb, belongs to `offence.hit_damage`. `offence.conversion` writes
+no output, so it has no point: `offence.pass_list` closes costs.
+
 ## 4. Coupled blocks
 
 | Block | Stays together | Why |
@@ -224,8 +251,9 @@ state (note 0011 §2: flags, cfg, data, ModList and weapons) holds neither table
   `offence.exit`. Trace v2 captures the skill at `offence.entry` (note 0011): the pass list
   built from its captured flags passes exactly the hands whose weapon data and cfg it holds, and
   no cfg has `skillStats` yet. Comparing each hand's source after the overrides needs the
-  per-pass line point of M3-01 (`:2846`, locals `source` and `cfg`); the test is extended when
-  that point lands, and M3-24 lists it as the entry point of the loop slices.
+  per-pass line point `offence.hit_chance_speed` (`:2853`, locals `pass`, `source` and `cfg`);
+  the test is extended when M3-24 gives that point state, and lists it as the entry point of the
+  loop slices.
 - **Crosscheck:** no slice here (M3-24 builds them from §3 and §4).
 
 ## 7. Offence state

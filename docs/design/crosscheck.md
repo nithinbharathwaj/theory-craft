@@ -824,17 +824,21 @@ does, then recalculates it once more under the trace: `wipeGlobalCache()` and on
     the line runs, guarded by a **fingerprint** (sha256 of the source lines `line-2..line+2`,
     each with its line feed). A fingerprint mismatch at a pin bump disables the point, and the
     `trace` script fails, naming the point and printing the new fingerprint. Line points read
-    named locals through `debug.getlocal`; a local that cannot be found is an error, never a
-    silent empty value. The point belongs to the innermost traced call and takes its actor,
-    skill and pass; it must run inside a call with an actor. Optional `hand` names a listed
+    the named locals they list, if any, through `debug.getlocal`; a local that cannot be found
+    is an error, never a silent empty value. The point belongs to the innermost traced call and
+    takes its actor, skill and pass; it must run inside a call with an actor. Optional `hand` names a listed
     local holding `calcs.offence`'s pass: `Main Hand` and `Off Hand` give the instance's hand,
     `Skill` (a skill with no weapon) none, and anything else fails the trace. LuaJIT's compiled
     code does not call the hook, so while a line point is enabled the trace turns the JIT off
     and flushes the code compiled before it. A point must be on a one-line statement that is no
     loop header (`for`, `while`, `repeat`, `until`) and defines no function, which `trace.new`
     checks against the pinned source and refuses otherwise: LuaJIT reports such lines more than
-    once per run of the statement. The trace fails if no function of a point's file ran, or if a
-    function holding the point's line ran and the hook never took the line. Introduced in
+    once per run of the statement. LuaJIT also reports a line again when a Lua function or
+    metamethod called on it (a proxied output read) returns before the line's last instruction,
+    so the hook takes a line once until its function reports another line. The trace fails if
+    no function of a point's file ran, or if a function holding the point's line returned from
+    a later line and the hook never took the line (a function returning before it, as
+    `calcs.offence` does for a disabled skill, does not count). Introduced in
     M3-01.
 
 <!-- example: id=capture-points schema=capture-points.v1 owner=M0-13 -->
@@ -875,7 +879,9 @@ state = ["output", "modDB", "conditions", "multipliers", "skill"]
     first capture that shows the written value. It is null if no later capture exists (the writes
     of `calcs.buildOutput` after `calcs.perform` returns).
   - The committed points are `initEnv.exit`, `perform.exit` and the entry and exit of `defence`,
-    `buildDefenceEstimations`, `triggers` and `offence`.
+    `buildDefenceEstimations`, `triggers` and `offence`, and the `line` points that open the
+    offence stages of design note 0010 §3, each named after its stage. Per-pass points carry the
+    pass's hand.
   - Under trace.v1, `initEnv.exit` yields no instance on a fresh env: `initEnv` has no actor,
     and no actor's output exists before `calcs.perform` creates it. Between Full DPS rounds in
     one weapon set, PoB rebuilds the env in place (`Modules/Calcs.lua:414-422`), so that
