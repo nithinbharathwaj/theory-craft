@@ -29,7 +29,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        target: [xml_parse, build_from_xml, build_code, luapat_find, item_parse]
+        target: [xml_parse, build_from_xml, build_code, luapat_find, item_parse, modparser_parse]
     # One output per target: a leg sets only its own, and the runner records no empty output.
     outputs:
       xml_parse: ${{ matrix.target == 'xml_parse' && steps.upload.outputs.artifact-id || '' }}
@@ -38,6 +38,8 @@ jobs:
       build_code: ${{ matrix.target == 'build_code' && steps.upload.outputs.artifact-id || '' }}
       luapat_find: ${{ matrix.target == 'luapat_find' && steps.upload.outputs.artifact-id || '' }}
       item_parse: ${{ matrix.target == 'item_parse' && steps.upload.outputs.artifact-id || '' }}
+      modparser_parse: >-
+        ${{ matrix.target == 'modparser_parse' && steps.upload.outputs.artifact-id || '' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -129,6 +131,11 @@ jobs:
         with:
           artifact-ids: ${{ needs.fuzz.outputs.item_parse }}
           path: ${{ runner.temp }}/crashes/crash-item_parse/
+      - if: ${{ needs.fuzz.outputs.modparser_parse != '' }}
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.fuzz.outputs.modparser_parse }}
+          path: ${{ runner.temp }}/crashes/crash-modparser_parse/
       - name: File one issue per new crash
         env:
           GH_TOKEN: ${{ github.token }}

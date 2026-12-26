@@ -16,7 +16,12 @@ import {
   WITCH,
   fakeEngine,
 } from "../test/fakeEngine.ts";
-import { type EngineStatus, createBuildStore } from "./build.tsx";
+import {
+  type BuildLibrary,
+  type SavedBuild,
+  createMemoryLibrary,
+} from "../lib/library/savedBuild.ts";
+import { BuildNotSavedError, type EngineStatus, createBuildStore } from "./build.tsx";
 
 const BUILD: BuildText = { format: "code", text: "eJw" };
 const CORRUPT = new EngineError({ source: "build", error: { kind: "Corrupt" } });
@@ -379,6 +384,166 @@ describe("createBuildStore updateBuild", () => {
     await expect(store.getState().updateBuild("missing", WITCH_L1)).rejects.toThrow(
       "build missing is not an open new build",
     );
+  });
+});
+
+describe("createBuildStore library", () => {
+  const WITCH_L1 = { classId: 1, ascendancy: null, level: 1, name: "Witch build" };
+  const SAVED_NEW: SavedBuild = {
+    id: "n9",
+    origin: "new",
+    name: "Saved witch",
+    character: { className: "Witch", ascendancyName: "Lich", level: 70 },
+    input: { format: "xml", text: "<PathOfBuilding2/>" },
+    createdAt: 5,
+    updatedAt: 6,
+  };
+
+  function clock(...times: number[]): () => number {
+    return () => times.shift() ?? -1;
+  }
+
+  it("importBuild saves the imported input with its creation and edit times", async () => {
+    const library = createMemoryLibrary();
+    const store = createBuildStore({
+      engine: fakeEngine(),
+      library,
+      newId: () => "b1",
+      now: clock(42, 43),
+    });
+
+    await store.getState().importBuild(BUILD);
+
+    expect(await library.get("b1")).toEqual({
+      id: "b1",
+      origin: "import",
+      input: BUILD,
+      createdAt: 42,
+      updatedAt: 43,
+    });
+  });
+
+  it("createBuild and updateBuild save the new build under one id with a fresh edit time", async () => {
+    const library = createMemoryLibrary();
+    const store = createBuildStore({
+      engine: fakeEngine(),
+      library,
+      newId: () => "n1",
+      now: clock(100, 101, 200),
+    });
+    await store.getState().createBuild(WITCH_L1);
+
+    await store.getState().updateBuild("n1", { ...WITCH_L1, level: 50, name: "Renamed" });
+
+    expect(await library.get("n1")).toEqual({
+      id: "n1",
+      origin: "new",
+      name: "Renamed",
+      character: { className: "Witch", ascendancyName: null, level: 50 },
+      input: {
+        format: "xml",
+        text: newBuildXml({ classId: 1, ascendancy: null, level: 50 }, [WITCH], "0_5"),
+      },
+      createdAt: 100,
+      updatedAt: 200,
+    });
+  });
+
+  it("does not save a failed import", async () => {
+    const library = createMemoryLibrary();
+    const engine = fakeEngine({ calculate: () => Promise.reject(CORRUPT) });
+    const store = createBuildStore({ engine, library, newId: () => "b1" });
+
+    await expect(store.getState().importBuild(BUILD)).rejects.toBe(CORRUPT);
+    expect(await library.get("b1")).toBeUndefined();
+  });
+
+  it("keeps the calculated build and reports the error when saving fails", async () => {
+    const full = new DOMException("quota", "QuotaExceededError");
+    const library: BuildLibrary = { ...createMemoryLibrary(), put: () => Promise.reject(full) };
+    const reported: unknown[] = [];
+    const store = createBuildStore({
+      engine: fakeEngine(),
+      library,
+      reportError: (error) => reported.push(error),
+      newId: () => "b1",
+    });
+
+    const build = await store.getState().importBuild(BUILD);
+
+    expect(build?.id).toBe("b1");
+    expect(store.getState().build).toBe(build);
+    expect(reported).toEqual([full]);
+  });
+
+  it("openBuild calculates a saved build's input and opens it without touching its record", async () => {
+    const library = createMemoryLibrary();
+    await library.put(SAVED_NEW);
+    const calculated: BuildText[] = [];
+    const engine = fakeEngine({
+      calculate: (input) => {
+        calculated.push(input);
+        return Promise.resolve(RESULT);
+      },
+    });
+    const store = createBuildStore({ engine, library, now: clock(999) });
+
+    const build = await store.getState().openBuild("n9");
+
+    expect(calculated).toEqual([SAVED_NEW.input]);
+    expect(build).toEqual({
+      id: "n9",
+      origin: "new",
+      name: "Saved witch",
+      character: SAVED_NEW.character,
+      input: SAVED_NEW.input,
+      result: RESULT,
+      createdAt: 5,
+    });
+    expect(store.getState()).toMatchObject({ build, engineStatus: "ready" });
+    expect(await library.get("n9")).toEqual(SAVED_NEW);
+  });
+
+  it("openBuild opens a saved import as an imported build", async () => {
+    const library = createMemoryLibrary();
+    await library.put({ id: "i9", origin: "import", input: BUILD, createdAt: 1, updatedAt: 2 });
+    const store = createBuildStore({ engine: fakeEngine(), library });
+
+    const build = await store.getState().openBuild("i9");
+
+    expect(build).toEqual({
+      id: "i9",
+      origin: "import",
+      input: BUILD,
+      result: RESULT,
+      createdAt: 1,
+    });
+  });
+
+  it("openBuild returns the open build without recalculating it", async () => {
+    let calls = 0;
+    const engine = fakeEngine({
+      calculate: () => {
+        calls++;
+        return Promise.resolve(RESULT);
+      },
+    });
+    const store = createBuildStore({ engine, newId: () => "b1" });
+    const imported = await store.getState().importBuild(BUILD);
+
+    await expect(store.getState().openBuild("b1")).resolves.toBe(imported);
+    expect(calls).toBe(1);
+  });
+
+  it("openBuild rejects an id the library does not have and keeps the open build", async () => {
+    const store = createBuildStore({ engine: fakeEngine(), newId: () => "b1" });
+    const imported = await store.getState().importBuild(BUILD);
+
+    const opening = store.getState().openBuild("gone");
+
+    await expect(opening).rejects.toBeInstanceOf(BuildNotSavedError);
+    await expect(opening).rejects.toMatchObject({ buildId: "gone" });
+    expect(store.getState().build).toBe(imported);
   });
 });
 
