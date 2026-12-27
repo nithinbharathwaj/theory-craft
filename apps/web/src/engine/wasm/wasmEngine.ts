@@ -12,8 +12,14 @@ import {
   type TreeEdit,
   type TreeOps,
   type TreePath,
+  type TreeSpec,
+  type TreeVariant,
+  type TreeXml,
   TreeOpsSchema,
   TreePathSchema,
+  TreeSpecSchema,
+  TreeVariantSchema,
+  TreeXmlSchema,
 } from "../contract.ts";
 import { DEFAULT_LOAD_TIMEOUT_MS } from "../client.ts";
 import { dataUrl } from "../dataUrl.ts";
@@ -32,6 +38,9 @@ export interface WasmCalculator {
   deallocPath(xml: string, node: number): unknown;
   setVariant(xml: string, node: number, effect: number): unknown;
   path(xml: string, node: number): unknown;
+  editXml(xml: string, edits: unknown[]): unknown;
+  variant(xml: string, node: number): unknown;
+  spec(xml: string): unknown;
 }
 
 export type DataFiles = ReadonlyMap<string, Uint8Array>;
@@ -334,5 +343,11 @@ export function createWasmEngine(deps: WasmEngineDeps): EngineImpl {
       pathing((engine) => edit(engine, xml, change), TreeOpsSchema, "tree edit"),
     treePath: (xml, node): Promise<Reply<TreePath>> =>
       pathing((engine) => engine.path(xml, node), TreePathSchema, "tree path"),
+    editXml: (xml, edits): Promise<Reply<TreeXml>> =>
+      pathing((engine) => engine.editXml(xml, [...edits]), TreeXmlSchema, "tree xml"),
+    treeVariant: (xml, node): Promise<Reply<TreeVariant>> =>
+      pathing((engine) => engine.variant(xml, node), TreeVariantSchema, "tree variant"),
+    treeSpec: (xml): Promise<Reply<TreeSpec>> =>
+      pathing((engine) => engine.spec(xml), TreeSpecSchema, "tree spec"),
   };
 }

@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { DEFAULT_LOAD_TIMEOUT_MS } from "../client.ts";
-import type { BuildText, Reply, TreeEdit } from "../contract.ts";
+import type { BuildText, Reply, TreeChange, TreeEdit } from "../contract.ts";
 import {
   type DataFiles,
   LOAD_FETCH_BUDGET_MS,
@@ -117,6 +117,21 @@ class FakeCalculator implements WasmCalculator {
 
   path(xml: string, node: number): unknown {
     this.calls.push(`path:${xml}:${String(node)}`);
+    return this.pathingAnswer();
+  }
+
+  editXml(xml: string, edits: unknown[]): unknown {
+    this.calls.push(`editXml:${xml}:${JSON.stringify(edits)}`);
+    return this.pathingAnswer();
+  }
+
+  variant(xml: string, node: number): unknown {
+    this.calls.push(`variant:${xml}:${String(node)}`);
+    return this.pathingAnswer();
+  }
+
+  spec(xml: string): unknown {
+    this.calls.push(`spec:${xml}`);
     return this.pathingAnswer();
   }
 }
@@ -543,6 +558,95 @@ describe("createWasmEngine", () => {
     calculator.answer = () => answer;
 
     expect(violation(await impl.calculate({ format: "code", text: "x" }))).toMatch(/^calculation/);
+  });
+
+  it.each<[TreeEdit, string]>([
+    [{ kind: "alloc", node: 4 }, "allocPath:<x/>:4"],
+    [{ kind: "dealloc", node: 5 }, "deallocPath:<x/>:5"],
+    [{ kind: "setVariant", node: 635, effect: 19007 }, "setVariant:<x/>:635:19007"],
+  ])("editTree sends %o to its entry point and returns the ops", async (edit, call) => {
+    const { impl, calculator } = setup();
+    const ops = [
+      { op: "dealloc", node_id: 55 },
+      { op: "set_variant", node_id: 635, effect_id: 19007 },
+      { op: "alloc", node_id: 4 },
+    ];
+    calculator.pathingAnswer = () => ({ ops });
+
+    await expect(impl.editTree("<x/>", edit)).resolves.toEqual({ ok: true, value: { ops } });
+    expect(calculator.calls).toEqual([call]);
+  });
+
+  it.each([[[4, 3]], [[]], [null]])("treePath returns the engine's path %j", async (path) => {
+    const { impl, calculator } = setup();
+    calculator.pathingAnswer = () => ({ path });
+
+    await expect(impl.treePath("<x/>", 4)).resolves.toEqual({ ok: true, value: { path } });
+    expect(calculator.calls).toEqual(["path:<x/>:4"]);
+  });
+
+  it("editXml sends the build and its edits to the engine and returns the edited XML", async () => {
+    const { impl, calculator } = setup();
+    calculator.pathingAnswer = () => ({ xml: "<edited/>" });
+    const edits: readonly TreeChange[] = [
+      { kind: "setAscendancy", ascendancy: null },
+      { kind: "setVariant", node: 635, effect: 19007 },
+    ];
+
+    await expect(impl.editXml("<x/>", edits)).resolves.toEqual({
+      ok: true,
+      value: { xml: "<edited/>" },
+    });
+    expect(calculator.calls).toEqual([`editXml:<x/>:${JSON.stringify(edits)}`]);
+  });
+
+  it("editXml returns the engine's thrown InvalidOp with its fault", async () => {
+    const { impl, calculator } = setup();
+    const refused = {
+      source: "build",
+      error: { kind: "InvalidOp", fault: "UnknownAscendancy" },
+    } as const;
+    calculator.pathingAnswer = () => throwPayload(refused);
+
+    await expect(
+      impl.editXml("<x/>", [{ kind: "setAscendancy", ascendancy: "Witch9" }]),
+    ).resolves.toEqual({ ok: false, error: refused });
+  });
+
+  it.each([[20051], [null]])("treeVariant returns the engine's variant %j", async (variant) => {
+    const { impl, calculator } = setup();
+    calculator.pathingAnswer = () => ({ variant });
+
+    await expect(impl.treeVariant("<x/>", 635)).resolves.toEqual({ ok: true, value: { variant } });
+    expect(calculator.calls).toEqual(["variant:<x/>:635"]);
+  });
+
+  it("treeSpec returns the engine's class and ascendancy", async () => {
+    const { impl, calculator } = setup();
+    calculator.pathingAnswer = () => ({ classId: 3, ascendancy: "Duelist1" });
+
+    await expect(impl.treeSpec("<x/>")).resolves.toEqual({
+      ok: true,
+      value: { classId: 3, ascendancy: "Duelist1" },
+    });
+    expect(calculator.calls).toEqual(["spec:<x/>"]);
+  });
+
+  it.each<
+    [string, () => unknown, (impl: ReturnType<typeof setup>["impl"]) => Promise<Reply<unknown>>]
+  >([
+    ["editXml without its XML", () => ({ xml: "" }), (impl) => impl.editXml("<x/>", [])],
+    [
+      "treeVariant with a fraction",
+      () => ({ variant: 1.5 }),
+      (impl) => impl.treeVariant("<x/>", 1),
+    ],
+    ["treeSpec without its class", () => ({ ascendancy: null }), (impl) => impl.treeSpec("<x/>")],
+  ])("%s is a violation", async (_, answer, ask) => {
+    const { impl, calculator } = setup();
+    calculator.pathingAnswer = answer;
+
+    expect(violation(await ask(impl))).toMatch(/^tree (xml|variant|spec): /);
   });
 
   it.each<[TreeEdit, string]>([

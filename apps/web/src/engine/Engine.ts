@@ -4,9 +4,13 @@ import type {
   CalcResult,
   ClassInfo,
   EngineInfo,
+  TreeChange,
   TreeEdit,
   TreeOps,
   TreePath,
+  TreeSpec,
+  TreeVariant,
+  TreeXml,
 } from "./contract.ts";
 
 export interface Engine {
@@ -16,6 +20,9 @@ export interface Engine {
   tree(): Promise<TreeModel>;
   editTree(xml: string, edit: TreeEdit): Promise<TreeOps>;
   treePath(xml: string, node: number): Promise<TreePath>;
+  editXml(xml: string, edits: readonly TreeChange[]): Promise<TreeXml>;
+  treeVariant(xml: string, node: number): Promise<TreeVariant>;
+  treeSpec(xml: string): Promise<TreeSpec>;
 }
 
 export interface EngineClient extends Engine {

@@ -34,7 +34,7 @@ pub use geometry::tree_geometry_json;
 #[cfg(target_arch = "wasm32")]
 pub use js::Engine;
 pub use json::calculation_json;
-pub use pathing::{TreeEdit, edit_json, edit_xml, path_json, variant_json};
+pub use pathing::{TreeEdit, edit_json, edit_xml, path_json, spec_json, variant_json};
 pub use tree::{TREE_VERSION, tree_json};
 
 // The parser edge ADR-0005 §1 allows; this crate wires `RustModParser` as a `ModSource` once

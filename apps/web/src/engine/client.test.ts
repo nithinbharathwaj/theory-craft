@@ -6,7 +6,15 @@ import type { EngineClient } from "./Engine.ts";
 import { EngineError } from "./EngineError.ts";
 import { type WorkerHandle, createEngineClient } from "./client.ts";
 import { TREE, WITCH } from "../test/fakeEngine.ts";
-import type { BuildText, CalcResult, EngineImpl, EngineInfo, Reply, TreeEdit } from "./contract.ts";
+import type {
+  BuildText,
+  CalcResult,
+  EngineImpl,
+  EngineInfo,
+  Reply,
+  TreeChange,
+  TreeEdit,
+} from "./contract.ts";
 
 const INFO: EngineInfo = { kind: "wasm", pobCommit: "0ed218c5", treeVersion: "0_5" };
 const RESULT: CalcResult = {
@@ -98,6 +106,11 @@ function harness(
         Promise.resolve(pathingReply(`edit:${xml}:${JSON.stringify(edit)}`)),
       treePath: (xml: string, node: number) =>
         Promise.resolve(pathingReply(`path:${xml}:${String(node)}`)),
+      editXml: (xml: string, edits: readonly TreeChange[]) =>
+        Promise.resolve(pathingReply(`editXml:${xml}:${JSON.stringify(edits)}`)),
+      treeVariant: (xml: string, node: number) =>
+        Promise.resolve(pathingReply(`variant:${xml}:${String(node)}`)),
+      treeSpec: (xml: string) => Promise.resolve(pathingReply(`spec:${xml}`)),
     };
     expose(impl, port1);
     workers.push(worker);
@@ -202,6 +215,52 @@ describe("createEngineClient", () => {
     await expect(client.editTree("<x/>", { kind: "alloc", node: 4 })).resolves.toEqual({ ops });
     await expect(client.treePath("<x/>", 4)).resolves.toEqual({ path: [4] });
     expect(calls).toEqual(['edit:<x/>:{"kind":"alloc","node":4}', "path:<x/>:4"]);
+  });
+
+  it("editXml, treeVariant and treeSpec send the XML to the worker and return its parsed answers", async () => {
+    const calls: string[] = [];
+    const answer = (call: string): unknown => {
+      if (call.startsWith("editXml")) return { xml: "<edited/>" };
+      if (call.startsWith("variant")) return { variant: 20051 };
+      return { classId: 3, ascendancy: "Duelist1" };
+    };
+    const { spawn } = harness(
+      [answers({ ok: true, value: RESULT })],
+      [loadsInfo],
+      undefined,
+      (call) => {
+        calls.push(call);
+        return { ok: true, value: answer(call) };
+      },
+    );
+    client = createEngineClient({ spawn, timeoutMs: TIMEOUT_MS });
+    const edits: readonly TreeChange[] = [
+      { kind: "setAscendancy", ascendancy: "Duelist2" },
+      { kind: "alloc", node: 4 },
+    ];
+
+    await expect(client.editXml("<x/>", edits)).resolves.toEqual({ xml: "<edited/>" });
+    await expect(client.treeVariant("<x/>", 635)).resolves.toEqual({ variant: 20051 });
+    await expect(client.treeSpec("<x/>")).resolves.toEqual({ classId: 3, ascendancy: "Duelist1" });
+    expect(calls).toEqual([
+      `editXml:<x/>:${JSON.stringify(edits)}`,
+      "variant:<x/>:635",
+      "spec:<x/>",
+    ]);
+  });
+
+  it("editXml rejects an answer without the edited XML as an invalid response", async () => {
+    const { spawn } = harness(
+      [answers({ ok: true, value: RESULT })],
+      [loadsInfo],
+      undefined,
+      () => ({ ok: true, value: { xml: "" } }),
+    );
+    client = createEngineClient({ spawn, timeoutMs: TIMEOUT_MS });
+
+    const err = await failure(client.editXml("<x/>", []));
+
+    expect(err.failure).toEqual({ source: "worker", kind: "invalid-response" });
   });
 
   it("editTree rejects with the typed InvalidOp error and keeps the worker", async () => {

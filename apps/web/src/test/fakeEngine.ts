@@ -47,7 +47,18 @@ export const TREE = buildTreeModel(
 
 export function fakeEngine(
   overrides: Partial<
-    Pick<EngineClient, "load" | "classes" | "calculate" | "tree" | "editTree" | "treePath">
+    Pick<
+      EngineClient,
+      | "load"
+      | "classes"
+      | "calculate"
+      | "tree"
+      | "editTree"
+      | "treePath"
+      | "editXml"
+      | "treeVariant"
+      | "treeSpec"
+    >
   > = {},
 ): EngineClient {
   return {
@@ -58,6 +69,9 @@ export function fakeEngine(
     tree: () => Promise.resolve(TREE),
     editTree: () => Promise.resolve({ ops: [] }),
     treePath: () => Promise.resolve({ path: null }),
+    editXml: (xml) => Promise.resolve({ xml }),
+    treeVariant: () => Promise.resolve({ variant: null }),
+    treeSpec: () => Promise.resolve({ classId: 1, ascendancy: null }),
     dispose: () => undefined,
     ...overrides,
   };

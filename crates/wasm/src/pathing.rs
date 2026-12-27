@@ -128,6 +128,23 @@ pub fn variant_json(
     Ok(format!("{{\"variant\":{variant}}}"))
 }
 
+/// The class and ascendancy of the build `input`'s active spec, as `{"classId":…,"ascendancy":…}`:
+/// the class's integer id and the ascendancy's internal id, or `null` for none.
+///
+/// # Errors
+///
+/// [`Error::Build`] when the build is rejected or the budget runs out.
+pub fn spec_json(input: BuildInput<'_>, budget: &mut RequestBudget) -> Result<String, Error> {
+    let spec = read_build(input, budget)?.passive_spec;
+    let ascendancy = spec
+        .ascendancy
+        .map_or_else(|| "null".to_owned(), |id| crate::json::text(&id.0));
+    Ok(format!(
+        "{{\"classId\":{},\"ascendancy\":{ascendancy}}}",
+        spec.class.0
+    ))
+}
+
 /// The nodes allocating `node` on the build `input` would allocate, `node` first, as
 /// `{"path":[…]}`; `[]` when it is already allocated, `{"path":null}` when no path reaches it.
 ///

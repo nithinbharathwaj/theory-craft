@@ -8,7 +8,7 @@ mod common;
 use serde_json::{Value, json};
 use tc_build::Tree;
 use tc_core::RequestBudget;
-use tc_wasm::{BuildInput, TreeEdit, edit_json, edit_xml, path_json, variant_json};
+use tc_wasm::{BuildInput, TreeEdit, edit_json, edit_xml, path_json, spec_json, variant_json};
 #[cfg(target_arch = "wasm32")]
 use wasm_bindgen_test::wasm_bindgen_test as test;
 
@@ -175,4 +175,22 @@ fn variant_json_gives_the_chosen_or_inferred_variant() {
     let chosen = build_xml("tree-variant-override-deadeye-l50");
     assert_eq!(variant(&chosen, 42416), json!({"variant": 41875}));
     assert_eq!(variant(&chosen, 4), json!({"variant": null}));
+}
+
+#[test]
+fn spec_json_gives_the_class_and_ascendancy() {
+    let budget = &mut RequestBudget::default();
+    let spec = |xml: &str, budget: &mut RequestBudget| {
+        serde_json::from_str::<Value>(&spec_json(BuildInput::Xml(xml), budget).unwrap()).unwrap()
+    };
+    let duelist = build_xml("tree-variant-inferred-duelist-l50");
+    assert_eq!(
+        spec(&duelist, budget),
+        json!({"classId": 3, "ascendancy": "Duelist1"})
+    );
+    let witch = build_xml("tree-life-witch-l90");
+    assert_eq!(
+        spec(&witch, budget),
+        json!({"classId": 1, "ascendancy": null})
+    );
 }

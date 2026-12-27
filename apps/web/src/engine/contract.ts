@@ -330,6 +330,26 @@ export const TreePathSchema = z
 
 export type TreePath = z.infer<typeof TreePathSchema>;
 
+export type TreeChange =
+  TreeEdit | { readonly kind: "setAscendancy"; readonly ascendancy: string | null };
+
+export const TreeXmlSchema = z.strictObject({ xml: z.string().min(1) }).readonly();
+
+export type TreeXml = z.infer<typeof TreeXmlSchema>;
+
+export const TreeVariantSchema = z.strictObject({ variant: nodeId.nullable() }).readonly();
+
+export type TreeVariant = z.infer<typeof TreeVariantSchema>;
+
+export const TreeSpecSchema = z
+  .strictObject({
+    classId: z.number().int().nonnegative(),
+    ascendancy: z.string().min(1).nullable(),
+  })
+  .readonly();
+
+export type TreeSpec = z.infer<typeof TreeSpecSchema>;
+
 const COUNTERS = [
   "ScheduleSteps",
   "ModEvals",
@@ -488,4 +508,7 @@ export interface EngineImpl {
   tree(): Promise<Reply<unknown>>;
   editTree(xml: string, edit: TreeEdit): Promise<Reply<TreeOps>>;
   treePath(xml: string, node: number): Promise<Reply<TreePath>>;
+  editXml(xml: string, edits: readonly TreeChange[]): Promise<Reply<TreeXml>>;
+  treeVariant(xml: string, node: number): Promise<Reply<TreeVariant>>;
+  treeSpec(xml: string): Promise<Reply<TreeSpec>>;
 }

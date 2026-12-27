@@ -11,7 +11,7 @@ use wasm_bindgen::prelude::*;
 
 use crate::{
     BuildInput, Error, TreeEdit, calculate, calculation_json, edit_json, edit_xml, path_json,
-    tree_geometry_json, tree_json, variant_json,
+    spec_json, tree_geometry_json, tree_json, variant_json,
 };
 
 #[wasm_bindgen]
@@ -169,6 +169,20 @@ impl Engine {
     pub fn path(&self, xml: &str, node: u32) -> Result<JsValue, JsValue> {
         let budget = &mut RequestBudget::default();
         match path_json(&self.tree, BuildInput::Xml(xml), node, budget) {
+            Ok(json) => JSON::parse(&json),
+            Err(error) => Err(payload(&error)),
+        }
+    }
+
+    /// The class and ascendancy of build XML's active spec: `{classId, ascendancy}`, the
+    /// ascendancy an internal id or `null`.
+    ///
+    /// # Errors
+    ///
+    /// As `allocPath`.
+    pub fn spec(&self, xml: &str) -> Result<JsValue, JsValue> {
+        let budget = &mut RequestBudget::default();
+        match spec_json(BuildInput::Xml(xml), budget) {
             Ok(json) => JSON::parse(&json),
             Err(error) => Err(payload(&error)),
         }
