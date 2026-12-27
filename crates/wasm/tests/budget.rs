@@ -152,7 +152,7 @@ static EVERY_NODE: LazyLock<String> = LazyLock::new(|| {
 /// `code` calculated within `limits`: the result and the budget it left.
 fn run(code: &str, limits: BudgetLimits) -> (Result<Calculation, Error>, RequestBudget) {
     let mut budget = RequestBudget::new(limits);
-    let result = calculate(&DATA, BuildInput::Code(code), &mut budget);
+    let result = calculate(&DATA, DATA.oracle(), BuildInput::Code(code), &mut budget);
     (result, budget)
 }
 
