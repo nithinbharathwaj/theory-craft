@@ -439,7 +439,7 @@ impl State {
 
 /// A store error from a state operation outside every stage; running out of budget stays
 /// [`CalcError::BudgetExceeded`].
-fn request<T>(result: Result<T, tc_moddb::Error>) -> Result<T, CalcError> {
+pub(crate) fn request<T>(result: Result<T, tc_moddb::Error>) -> Result<T, CalcError> {
     result.map_err(|source| match source {
         tc_moddb::Error::BudgetExceeded(exceeded) => CalcError::BudgetExceeded(exceeded),
         source => CalcError::ModDb {
