@@ -20,8 +20,12 @@ mod embedded;
 mod error;
 mod explain;
 mod ids;
+#[allow(dead_code, reason = "the offence stage writes of m3-08g use it")]
+mod offence_call;
 mod projection;
 mod schedule;
+#[allow(dead_code, reason = "the offence stage writes of m3-08g use it")]
+mod skill_calc;
 mod stage;
 mod stages;
 mod state;
@@ -30,8 +34,10 @@ mod stats;
 mod test_data;
 #[cfg(feature = "testkit")]
 pub mod testkit;
+#[allow(dead_code, reason = "the offence stage writes of m3-08g use it")]
+mod weapon;
 
-pub use active_skill::{ActiveSkill, DisableReason, SkillFlags};
+pub use active_skill::{ActiveSkill, DisableReason, SkillBuff, SkillFlags};
 pub use calculation::{Calculation, calculate, calculate_with};
 pub use capture::{Capture, instances_json};
 pub use diagnostics::{Diagnostic, DiagnosticKind, LineOrigin, LineProblem};
@@ -42,9 +48,12 @@ pub use ids::{
     ActorRef, CheckpointId, CheckpointInstance, Hand, InvocationId, PassEnv, PassKind, SkillId,
     SkillRef, StageId,
 };
+pub use offence_call::{OffenceCall, StoredAccuracy};
 pub use schedule::{Envs, Schedule, Scope, Step};
+pub use skill_calc::{CfgSel, SkillCalc, SkillData};
 pub use stage::{Stage, StageCtx};
 pub use stages::{offence, perform, setup};
 pub use state::{EffectState, SkillState, State, SupportState};
 pub use stats::StatStore;
 pub use tc_core::stats::{HandStat, OutFamily, OutStat, SkillDpsEntry, ValueKind};
+pub use weapon::{HitRange, PassSource, WeaponSource};
