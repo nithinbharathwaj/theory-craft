@@ -57,6 +57,8 @@ describe("effectArtAlpha", () => {
     art: { icon: null, overlay: null, effect: null },
     unlockConstraint: [],
     classes: [],
+    variants: [],
+    variantRequirement: null,
   });
 
   it("is full for an allocated node and faint otherwise", () => {

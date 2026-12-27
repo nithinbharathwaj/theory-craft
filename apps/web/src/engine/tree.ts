@@ -36,6 +36,8 @@ const RawNodeSchema = z.object({
   activeEffectImage: text.nullable(),
   unlockConstraint: z.array(id),
   classesStart: z.array(text),
+  variants: z.array(z.object({ effectId: id, stats: z.array(z.string()) })),
+  variantRequirement: z.object({ node: id, effect: id.nullable() }).nullable(),
 });
 
 type RawNode = z.infer<typeof RawNodeSchema>;
@@ -93,6 +95,8 @@ function toNode(raw: RawNode): TreeNode {
     art: { icon: raw.icon, overlay: raw.nodeOverlay, effect: raw.activeEffectImage },
     unlockConstraint: raw.unlockConstraint,
     classes: raw.classesStart,
+    variants: raw.variants,
+    variantRequirement: raw.variantRequirement,
   };
 }
 

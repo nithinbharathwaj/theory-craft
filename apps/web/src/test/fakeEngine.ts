@@ -37,13 +37,17 @@ export const TREE = buildTreeModel(
       art: { icon: null, overlay: null, effect: null },
       unlockConstraint: [],
       classes: ["Witch", "Sorceress"],
+      variants: [],
+      variantRequirement: null,
     },
   ],
   [],
 );
 
 export function fakeEngine(
-  overrides: Partial<Pick<EngineClient, "load" | "classes" | "calculate" | "tree">> = {},
+  overrides: Partial<
+    Pick<EngineClient, "load" | "classes" | "calculate" | "tree" | "editTree" | "treePath">
+  > = {},
 ): EngineClient {
   return {
     restarts: 0,
@@ -51,6 +55,8 @@ export function fakeEngine(
     classes: () => Promise.resolve([WITCH]),
     calculate: () => Promise.resolve(CALC_RESULT),
     tree: () => Promise.resolve(TREE),
+    editTree: () => Promise.resolve({ ops: [] }),
+    treePath: () => Promise.resolve({ path: null }),
     dispose: () => undefined,
     ...overrides,
   };

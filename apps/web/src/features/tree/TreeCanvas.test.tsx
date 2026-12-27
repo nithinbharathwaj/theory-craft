@@ -24,6 +24,8 @@ const model = buildTreeModel(
       art: { icon: null, overlay: null, effect: null },
       unlockConstraint: [],
       classes: [],
+      variants: [],
+      variantRequirement: null,
     },
   ],
   [],

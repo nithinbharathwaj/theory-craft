@@ -6,7 +6,7 @@ import type { EngineClient } from "./Engine.ts";
 import { EngineError } from "./EngineError.ts";
 import { type WorkerHandle, createEngineClient } from "./client.ts";
 import { TREE, WITCH } from "../test/fakeEngine.ts";
-import type { BuildText, CalcResult, EngineImpl, EngineInfo, Reply } from "./contract.ts";
+import type { BuildText, CalcResult, EngineImpl, EngineInfo, Reply, TreeEdit } from "./contract.ts";
 
 const INFO: EngineInfo = { kind: "wasm", pobCommit: "0ed218c5", treeVersion: "0_5" };
 const RESULT: CalcResult = {
@@ -49,6 +49,8 @@ const RAW_TREE = {
       activeEffectImage: null,
       unlockConstraint: [],
       classesStart: ["Witch", "Sorceress"],
+      variants: [],
+      variantRequirement: null,
     },
   ],
   groups: [],
@@ -59,6 +61,10 @@ function harness(
   behaviours: readonly Calculate[],
   loadBehaviours: readonly Load[] = [loadsInfo],
   treeReply: Record<string, unknown> = { ok: true, value: RAW_TREE },
+  pathingReply: (call: string) => Record<string, unknown> = () => ({
+    ok: true,
+    value: { ops: [] },
+  }),
 ) {
   const workers: FakeWorker[] = [];
   const spawn = (): WorkerHandle => {
@@ -87,6 +93,10 @@ function harness(
       calculate: (build: BuildText) => worker.calculate(build),
       classes: () => Promise.resolve({ ok: true, value: [WITCH] }),
       tree: () => Promise.resolve(treeReply),
+      editTree: (xml: string, edit: TreeEdit) =>
+        Promise.resolve(pathingReply(`edit:${xml}:${JSON.stringify(edit)}`)),
+      treePath: (xml: string, node: number) =>
+        Promise.resolve(pathingReply(`path:${xml}:${String(node)}`)),
     };
     expose(impl, port1);
     workers.push(worker);
@@ -172,6 +182,41 @@ describe("createEngineClient", () => {
     const err = await failure(client.tree());
 
     expect(err.failure).toEqual({ source: "worker", kind: "invalid-response" });
+  });
+
+  it("editTree and treePath send the XML to the worker and return its parsed answers", async () => {
+    const calls: string[] = [];
+    const ops = [{ op: "alloc", node_id: 4 }];
+    const { spawn } = harness(
+      [answers({ ok: true, value: RESULT })],
+      [loadsInfo],
+      undefined,
+      (call) => {
+        calls.push(call);
+        return { ok: true, value: call.startsWith("edit") ? { ops } : { path: [4] } };
+      },
+    );
+    client = createEngineClient({ spawn, timeoutMs: TIMEOUT_MS });
+
+    await expect(client.editTree("<x/>", { kind: "alloc", node: 4 })).resolves.toEqual({ ops });
+    await expect(client.treePath("<x/>", 4)).resolves.toEqual({ path: [4] });
+    expect(calls).toEqual(['edit:<x/>:{"kind":"alloc","node":4}', "path:<x/>:4"]);
+  });
+
+  it("editTree rejects with the typed InvalidOp error and keeps the worker", async () => {
+    const error = { source: "build", error: { kind: "InvalidOp", fault: "NoPath" } };
+    const { workers, spawn } = harness(
+      [answers({ ok: true, value: RESULT })],
+      [loadsInfo],
+      undefined,
+      () => ({ ok: false, error }),
+    );
+    client = createEngineClient({ spawn, timeoutMs: TIMEOUT_MS });
+
+    const err = await failure(client.editTree("<x/>", { kind: "alloc", node: 4 }));
+
+    expect(err.failure).toEqual(error);
+    expect(workers).toHaveLength(1);
   });
 
   it("calculate drops output keys outside the contract", async () => {

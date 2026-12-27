@@ -15,6 +15,11 @@ import {
   type EngineInfo,
   EngineInfoSchema,
   ErrorPayloadSchema,
+  type TreeEdit,
+  type TreeOps,
+  TreeOpsSchema,
+  type TreePath,
+  TreePathSchema,
 } from "./contract.ts";
 import { TreeSchema } from "./tree.ts";
 
@@ -153,6 +158,16 @@ export function createEngineClient({
       const gen = generation();
       await loaded(gen);
       return call(gen, (api) => api.tree(), TreeSchema);
+    },
+    async editTree(xml: string, edit: TreeEdit): Promise<TreeOps> {
+      const gen = generation();
+      await loaded(gen);
+      return call(gen, (api) => api.editTree(xml, edit), TreeOpsSchema);
+    },
+    async treePath(xml: string, node: number): Promise<TreePath> {
+      const gen = generation();
+      await loaded(gen);
+      return call(gen, (api) => api.treePath(xml, node), TreePathSchema);
     },
     dispose() {
       if (current === undefined) return;

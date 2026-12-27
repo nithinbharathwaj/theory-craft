@@ -307,6 +307,29 @@ export type ClassInfo = z.infer<typeof ClassInfoSchema>;
 
 export const ClassListSchema = z.array(ClassInfoSchema).readonly();
 
+export type TreeEdit =
+  | { readonly kind: "alloc"; readonly node: number }
+  | { readonly kind: "dealloc"; readonly node: number }
+  | { readonly kind: "setVariant"; readonly node: number; readonly effect: number };
+
+export const TreeOpSchema = z.discriminatedUnion("op", [
+  z.strictObject({ op: z.literal("alloc"), node_id: nodeId }).readonly(),
+  z.strictObject({ op: z.literal("dealloc"), node_id: nodeId }).readonly(),
+  z.strictObject({ op: z.literal("set_variant"), node_id: nodeId, effect_id: nodeId }).readonly(),
+]);
+
+export type TreeOp = z.infer<typeof TreeOpSchema>;
+
+export const TreeOpsSchema = z.strictObject({ ops: z.array(TreeOpSchema).readonly() }).readonly();
+
+export type TreeOps = z.infer<typeof TreeOpsSchema>;
+
+export const TreePathSchema = z
+  .strictObject({ path: z.array(nodeId).readonly().nullable() })
+  .readonly();
+
+export type TreePath = z.infer<typeof TreePathSchema>;
+
 const COUNTERS = [
   "ScheduleSteps",
   "ModEvals",
@@ -325,6 +348,28 @@ const budgetExceeded = z.strictObject({
   counter: z.enum(COUNTERS),
 });
 const other = z.strictObject({ kind: z.literal("Other"), message: z.string() });
+
+export const OP_FAULTS = [
+  "UnknownNode",
+  "NotAllocatable",
+  "Locked",
+  "AlreadyAllocated",
+  "Unsettled",
+  "NotAdjacent",
+  "NotAllocated",
+  "HasDependents",
+  "InvalidModLine",
+  "InvalidConfigKey",
+  "NoItemSet",
+  "UnknownSlot",
+  "EmptySlot",
+  "UnknownVariant",
+  "NoPath",
+  "WeaponSetBranch",
+  "Unmodelled",
+] as const;
+
+export type OpFault = (typeof OP_FAULTS)[number];
 
 export const BuildErrorSchema = z.discriminatedUnion("kind", [
   z.strictObject({ kind: z.literal("CodeTooLarge"), len: z.number(), max: z.number() }),
@@ -350,6 +395,7 @@ export const BuildErrorSchema = z.discriminatedUnion("kind", [
   z.strictObject({ kind: z.literal("UnsupportedTreeVersion") }),
   z.strictObject({ kind: z.literal("Unsupported"), feature: z.string() }),
   budgetExceeded,
+  z.strictObject({ kind: z.literal("InvalidOp"), fault: z.enum(OP_FAULTS) }),
   other,
 ]);
 
@@ -439,4 +485,6 @@ export interface EngineImpl {
   classes(): Promise<Reply<readonly ClassInfo[]>>;
   calculate(build: BuildText): Promise<Reply<CalcResult>>;
   tree(): Promise<Reply<unknown>>;
+  editTree(xml: string, edit: TreeEdit): Promise<Reply<TreeOps>>;
+  treePath(xml: string, node: number): Promise<Reply<TreePath>>;
 }

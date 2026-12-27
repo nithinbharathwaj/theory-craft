@@ -20,6 +20,8 @@ const node = (id: number, x: number, y: number, kind: TreeNode["kind"] = "small"
   art: { icon: null, overlay: null, effect: null },
   unlockConstraint: [],
   classes: [],
+  variants: [],
+  variantRequirement: null,
 });
 
 describe("tessellateArc", () => {

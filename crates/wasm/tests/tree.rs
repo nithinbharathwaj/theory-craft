@@ -59,6 +59,32 @@ fn list(value: &Value) -> Value {
     }
 }
 
+/// A multiple-choice variant node's options as the payload writes them: each tree option's
+/// `effectId` with the stat lines of the option at its position.
+fn variants(record: &Value) -> Value {
+    if record["tree"]["isMultipleChoiceVariant"] != json!(true) {
+        return json!([]);
+    }
+    let options = record["options"].as_array().unwrap();
+    let tree_options = record["tree"]["options"].as_array().unwrap();
+    let variants: Vec<Value> = options
+        .iter()
+        .zip(tree_options)
+        .map(|(option, tree_option)| {
+            json!({"effectId": tree_option["effectId"], "stats": list(&option["sd"])})
+        })
+        .collect();
+    json!(variants)
+}
+
+fn requirement(tree: &Value) -> Value {
+    let requirement = &tree["variantRequirement"];
+    if requirement.is_null() {
+        return Value::Null;
+    }
+    json!({"node": requirement["nodeId"], "effect": requirement["effectId"]})
+}
+
 #[test]
 fn tree_json_gives_every_node_its_trees_kind_names_and_art() {
     let pob: BTreeMap<u64, Value> = records(FileName::Nodes)
@@ -89,6 +115,8 @@ fn tree_json_gives_every_node_its_trees_kind_names_and_art() {
             "activeEffectImage": or_null(&tree["activeEffectImage"]),
             "unlockConstraint": list(&tree["unlockConstraint"]["nodes"]),
             "classesStart": list(&tree["classesStart"]),
+            "variants": variants(record),
+            "variantRequirement": requirement(tree),
         });
         assert_eq!(node, &want, "node {id}");
     }
@@ -153,6 +181,8 @@ fn tree_json_writes_its_version_then_nodes_groups_and_the_geometrys_edges_in_fie
         "activeEffectImage",
         "unlockConstraint",
         "classesStart",
+        "variants",
+        "variantRequirement",
     ];
     let node: Vec<String> = fields
         .iter()

@@ -2,13 +2,18 @@ import { z } from "zod";
 
 import { toCalcResult } from "../adapt.ts";
 import { parseClasses } from "../classes.ts";
-import type {
-  BuildText,
-  CalcResult,
-  ClassInfo,
-  EngineImpl,
-  EngineInfo,
-  Reply,
+import {
+  type BuildText,
+  type CalcResult,
+  type ClassInfo,
+  type EngineImpl,
+  type EngineInfo,
+  type Reply,
+  type TreeEdit,
+  type TreeOps,
+  type TreePath,
+  TreeOpsSchema,
+  TreePathSchema,
 } from "../contract.ts";
 import { DEFAULT_LOAD_TIMEOUT_MS } from "../client.ts";
 import { dataUrl } from "../dataUrl.ts";
@@ -23,6 +28,10 @@ export interface WasmCalculator {
   calculateXml(xml: string): unknown;
   calculateCode(code: string): unknown;
   tree(): unknown;
+  allocPath(xml: string, node: number): unknown;
+  deallocPath(xml: string, node: number): unknown;
+  setVariant(xml: string, node: number, effect: number): unknown;
+  path(xml: string, node: number): unknown;
 }
 
 export type DataFiles = ReadonlyMap<string, Uint8Array>;
@@ -251,6 +260,34 @@ export function createWasmEngine(deps: WasmEngineDeps): EngineImpl {
     }
   };
 
+  const pathing = async <T>(
+    ask: (engine: WasmCalculator) => unknown,
+    schema: z.ZodType<T>,
+    what: string,
+  ): Promise<Reply<T>> => {
+    const reply = await loaded();
+    if (!reply.ok) return reply;
+    let raw: unknown;
+    try {
+      raw = ask(reply.value.engine);
+    } catch (thrown: unknown) {
+      return fromThrown(thrown, `${what} error`);
+    }
+    const parsed = schema.safeParse(raw);
+    return parsed.success ? { ok: true, value: parsed.data } : violation(what, parsed.error);
+  };
+
+  const edit = (engine: WasmCalculator, xml: string, change: TreeEdit): unknown => {
+    switch (change.kind) {
+      case "alloc":
+        return engine.allocPath(xml, change.node);
+      case "dealloc":
+        return engine.deallocPath(xml, change.node);
+      case "setVariant":
+        return engine.setVariant(xml, change.node, change.effect);
+    }
+  };
+
   return {
     async load(): Promise<Reply<EngineInfo>> {
       const reply = await loaded();
@@ -293,5 +330,9 @@ export function createWasmEngine(deps: WasmEngineDeps): EngineImpl {
         return fromThrown(thrown, "tree error");
       }
     },
+    editTree: (xml, change): Promise<Reply<TreeOps>> =>
+      pathing((engine) => edit(engine, xml, change), TreeOpsSchema, "tree edit"),
+    treePath: (xml, node): Promise<Reply<TreePath>> =>
+      pathing((engine) => engine.path(xml, node), TreePathSchema, "tree path"),
   };
 }

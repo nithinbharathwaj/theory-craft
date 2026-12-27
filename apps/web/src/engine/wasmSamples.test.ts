@@ -4,12 +4,19 @@ import { describe, expect, it } from "vitest";
 
 import { describeImportFailure } from "../features/import/importErrors.ts";
 import { toCalcResult } from "./adapt.ts";
-import { CalcResultSchema, type NumericOutputKey } from "./contract.ts";
+import {
+  CalcResultSchema,
+  type NumericOutputKey,
+  OP_FAULTS,
+  TreeOpsSchema,
+  TreePathSchema,
+} from "./contract.ts";
 import { MECHANIC_MESSAGES } from "./mechanics.ts";
 import { RawCalculationSchema, RawEngineErrorSchema } from "./wasmPayload.ts";
 
 const SAMPLES = new URL("../../../../crates/wasm/tests/samples/", import.meta.url);
 const ENGINE_SOURCE = new URL("../../../../crates/engine/src/", import.meta.url);
+const OPS_SOURCE = new URL("../../../../crates/build/src/ops.rs", import.meta.url);
 const BARE_MECHANICS = ["skills", "party"];
 
 const IN_EVERY_BUILD: readonly NumericOutputKey[] = [
@@ -149,5 +156,25 @@ describe("engine contract samples", () => {
       [],
     );
     expect([...MECHANIC_MESSAGES.keys()].filter((id) => !mechanics.has(id))).toEqual([]);
+  });
+
+  it("pathing samples parse as the ops, the path and an InvalidOp with its fault", () => {
+    const { ops } = TreeOpsSchema.parse(sample("pathing/ops.json"));
+    const { path } = TreePathSchema.parse(sample("pathing/path.json"));
+    const refused = RawEngineErrorSchema.parse(sample("pathing/error-invalid-op.json"));
+
+    expect(ops.map((op) => op.node_id)).toEqual(path?.toReversed());
+    expect(refused).toEqual({
+      source: "build",
+      error: { kind: "InvalidOp", fault: "NotAllocated" },
+    });
+  });
+
+  it("names every OpFault the engine has, and no other", () => {
+    const source = readFileSync(OPS_SOURCE, "utf8");
+    const body = /pub enum OpFault \{([\s\S]*?)\n\}/.exec(source)?.[1] ?? "";
+    const variants = Array.from(body.matchAll(/^\s{4}([A-Z]\w*),$/gm), (m) => m[1]);
+
+    expect(variants).toEqual([...OP_FAULTS]);
   });
 });

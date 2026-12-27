@@ -34,6 +34,16 @@ export interface NodeArt {
   readonly effect: string | null;
 }
 
+export interface TreeVariant {
+  readonly effectId: number;
+  readonly stats: readonly string[];
+}
+
+export interface VariantRequirement {
+  readonly node: number;
+  readonly effect: number | null;
+}
+
 export interface TreeNode {
   readonly id: number;
   readonly position: Point;
@@ -45,6 +55,8 @@ export interface TreeNode {
   readonly art: NodeArt;
   readonly unlockConstraint: readonly number[];
   readonly classes: readonly string[];
+  readonly variants: readonly TreeVariant[];
+  readonly variantRequirement: VariantRequirement | null;
 }
 
 export interface TreeGroup {

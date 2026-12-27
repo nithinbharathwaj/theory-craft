@@ -16,6 +16,8 @@ const rawNode = (id: number, fields: Record<string, unknown> = {}) => ({
   activeEffectImage: null,
   unlockConstraint: [],
   classesStart: [],
+  variants: [],
+  variantRequirement: null,
   ...fields,
 });
 
@@ -35,7 +37,15 @@ describe("TreeSchema", () => {
         nodes: [
           rawNode(1, { x: -10, y: 20, angle: 1.5, group: 7, unlockConstraint: [2] }),
           rawNode(2, { x: 30, kind: "classStart", name: "SIX", classesStart: ["Shadow", "Monk"] }),
-          rawNode(3, { ascendancy: "Lich", nodeOverlay: overlay }),
+          rawNode(3, {
+            ascendancy: "Lich",
+            nodeOverlay: overlay,
+            variants: [
+              { effectId: 9, stats: ["+5 to Strength"] },
+              { effectId: 4, stats: [] },
+            ],
+            variantRequirement: { node: 1, effect: null },
+          }),
         ],
         groups: [{ id: 7, x: -10, y: 0 }],
         edges: [
@@ -65,9 +75,18 @@ describe("TreeSchema", () => {
       art: { icon: "Art/life.png", overlay: null, effect: null },
       unlockConstraint: [2],
       classes: [],
+      variants: [],
+      variantRequirement: null,
     });
     expect(model.nodes[1]?.classes).toEqual(["Shadow", "Monk"]);
-    expect(model.nodes[2]?.art.overlay).toEqual(overlay);
+    expect(model.nodes[2]).toMatchObject({
+      art: { overlay },
+      variants: [
+        { effectId: 9, stats: ["+5 to Strength"] },
+        { effectId: 4, stats: [] },
+      ],
+      variantRequirement: { node: 1, effect: null },
+    });
     expect(model.groups).toEqual([{ id: 7, centre: { x: -10, y: 0 } }]);
     expect(model.edges).toEqual([
       { shape: "line", from: 1, to: 2 },
@@ -135,6 +154,7 @@ describe("TreeSchema", () => {
     ["a kind outside the contract", raw({ nodes: [rawNode(1, { kind: "mastery" })] })],
     ["a coordinate that is not finite", raw({ nodes: [rawNode(1, { x: null })] })],
     ["an empty icon, which the engine writes as null", raw({ nodes: [rawNode(1, { icon: "" })] })],
+    ["a variant without an effect id", raw({ nodes: [rawNode(1, { variants: [{ stats: [] }] })] })],
     [
       "an arc without a centre",
       raw({ edges: [{ from: 1, to: 1, shape: "arc", radius: 1, start: 0, sweep: 1 }] }),

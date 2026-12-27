@@ -1,7 +1,9 @@
 //! The passive tree as the tree renderer draws it (design note 0016 §8): the geometry, each
 //! node's kind, names and art, and the group centres.
 
-use tc_data::{GameData, Group, Node, NodeKind, NodeOverlay, NodePosition};
+use tc_data::{
+    GameData, Group, Node, NodeKind, NodeOptions, NodeOverlay, NodePosition, VariantRequirement,
+};
 
 use crate::geometry::{number, push_edges, separator};
 use crate::json::{Object, text};
@@ -13,11 +15,16 @@ pub const TREE_VERSION: u32 = 1;
 /// The tree of `data` as `{"version","nodes":[…],"groups":[…],"edges":[…]}`.
 ///
 /// A node is `{"id","x","y","angle","group","kind","name","ascendancy","icon","nodeOverlay",
-/// "activeEffectImage","unlockConstraint","classesStart"}`, ascending by id. `kind` is `normal`,
+/// "activeEffectImage","unlockConstraint","classesStart","variants","variantRequirement"}`,
+/// ascending by id. `kind` is `normal`,
 /// `attribute`, `notable`, `keystone`, `jewelSocket`, `onlyImage`, `ascendancyStart` or
 /// `classStart`. `ascendancy`, `icon`, `activeEffectImage` and `nodeOverlay`
 /// (`{"alloc","path","unalloc"}`) are `null` when the tree gives none; an empty `icon` or
-/// `activeEffectImage` in the tree is `null` too, so a text that is present is never empty. A group is `{"id","x","y"}`, ascending by id, and edges are as
+/// `activeEffectImage` in the tree is `null` too, so a text that is present is never empty.
+/// `variants` are a multiple-choice variant node's options in the tree's order, each
+/// `{"effectId","stats"}`, and `[]` for any other node; `variantRequirement` is
+/// `{"node","effect"}`, with `effect` `null` for a requirement no choice meets, or `null`.
+/// A group is `{"id","x","y"}`, ascending by id, and edges are as
 /// [`tree_geometry_json`](crate::tree_geometry_json) writes them.
 #[must_use]
 pub fn tree_json(data: &GameData) -> String {
@@ -69,6 +76,42 @@ fn node_json(position: &NodePosition, node: &Node) -> String {
         )
         .raw("unlockConstraint", &format!("[{}]", ids.join(",")))
         .raw("classesStart", &format!("[{}]", classes.join(",")))
+        .raw("variants", &variants(&node.options))
+        .raw(
+            "variantRequirement",
+            &node
+                .variant_requirement
+                .map_or("null".to_owned(), requirement),
+        )
+        .finish()
+}
+
+fn variants(options: &NodeOptions) -> String {
+    let NodeOptions::Variants(variants) = options else {
+        return "[]".to_owned();
+    };
+    let variants: Vec<String> = variants
+        .iter()
+        .map(|(effect, option)| {
+            let stats: Vec<String> = option.stats.iter().map(|s| text(s)).collect();
+            Object::new()
+                .int("effectId", effect)
+                .raw("stats", &format!("[{}]", stats.join(",")))
+                .finish()
+        })
+        .collect();
+    format!("[{}]", variants.join(","))
+}
+
+fn requirement(requirement: VariantRequirement) -> String {
+    Object::new()
+        .int("node", requirement.node)
+        .raw(
+            "effect",
+            &requirement
+                .effect
+                .map_or("null".to_owned(), |effect| effect.to_string()),
+        )
         .finish()
 }
 
