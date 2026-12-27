@@ -153,7 +153,7 @@ describe("CalcsPage", () => {
     expect(calls).toBe(2);
   });
 
-  it("narrows the stat index to the search", async () => {
+  it("narrows the stat index, of the stats the sidebar shows, to the search", async () => {
     await renderCalcs("/b/b1/calcs?stat=Life", () => Promise.resolve(LIFE));
 
     fireEvent.change(screen.getByRole("searchbox", { name: "Find a stat" }), {
@@ -165,7 +165,7 @@ describe("CalcsPage", () => {
       within(index)
         .getAllByRole("link")
         .map((link) => link.textContent),
-    ).toEqual(["Total Mana67", "Unreserved Mana—", "Unreserved Mana—"]);
+    ).toEqual(["Total Mana67"]);
   });
 
   it("returns to the start page for a build that is not open", async () => {
