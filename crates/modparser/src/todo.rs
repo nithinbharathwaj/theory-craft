@@ -22,24 +22,7 @@ use crate::handlers::{
     Args, Bound, FragmentHandler, GemData, HandlerCx, HandlerError, Registry, SpecialHandler,
 };
 use crate::testing::{committed_files, load, same_answer};
-use crate::{Rules, bind};
-
-/// The handler tasks of §7.4, each with the index of its last `specialModList` section.
-const TASKS: [(&str, usize); 13] = [
-    ("M2-11 explode_keystones", 2),
-    ("M2-12 masteries", 7),
-    ("M2-13 ascendancy_a", 19),
-    ("M2-14 ascendancy_b", 36),
-    ("M2-15 ascendancy_c", 51),
-    ("M2-16 item_skill", 58),
-    ("M2-17 extra_skill_conversion_crit", 61),
-    ("M2-18 ailments", 63),
-    ("M2-19 bleed_poison_deflection", 68),
-    ("M2-20 buffs", 69),
-    ("M2-21 traps_minions", 74),
-    ("M2-22 projectiles_defences", 78),
-    ("M2-23 remaining", 91),
-];
+use crate::{Rules, bind, handler_group};
 
 /// The task of the `preFlagList` and `modTagList` functions.
 const FRAGMENTS: &str = "M2-10 fragments";
@@ -165,10 +148,7 @@ fn task(
     let index = sections
         .iter()
         .position(|&(first, last)| (first..=last).contains(&site));
-    let remaining = TASKS.last().unwrap().0;
-    index
-        .and_then(|index| TASKS.iter().find(|&&(_, last)| index <= last))
-        .map_or(remaining, |&(task, _)| task)
+    handler_group(index)
 }
 
 /// An answer of a record: `{mods, extra}`.
