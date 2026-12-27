@@ -47,10 +47,7 @@ impl SkillData {
     /// Sets `key` to `value`, returning `value` back when it is not a number, a boolean or a
     /// string.
     pub(crate) fn set(&mut self, key: &str, value: ModValue) -> Result<(), ModValue> {
-        if !matches!(
-            value,
-            ModValue::Number(_) | ModValue::Bool(_) | ModValue::Str(_)
-        ) {
+        if !scalar(&value) {
             return Err(value);
         }
         match self.0.get_mut(key) {
@@ -74,6 +71,30 @@ impl SkillData {
             .map(|(key, value)| entry_bytes(key, value))
             .sum()
     }
+}
+
+impl TryFrom<BTreeMap<Box<str>, ModValue>> for SkillData {
+    type Error = Box<str>;
+
+    /// The data holding `entries`.
+    ///
+    /// # Errors
+    ///
+    /// The first key whose value is not a number, a boolean or a string.
+    fn try_from(entries: BTreeMap<Box<str>, ModValue>) -> Result<Self, Box<str>> {
+        match entries.iter().find(|(_, value)| !scalar(value)) {
+            Some((key, _)) => Err(key.clone()),
+            None => Ok(Self(entries)),
+        }
+    }
+}
+
+/// Whether `value` may be skill data: a number, a boolean or a string.
+fn scalar(value: &ModValue) -> bool {
+    matches!(
+        value,
+        ModValue::Number(_) | ModValue::Bool(_) | ModValue::Str(_)
+    )
 }
 
 /// The heap bytes one `skillData` entry holds: its node, its key and a string value.
