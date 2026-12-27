@@ -188,7 +188,8 @@ pub fn run(root: &Path, args: &[&str]) -> Result<()> {
 }
 
 /// Makes one allocation and one deallocation on each committed build PoB changes when loading it,
-/// as committed, so the ops must first make PoB's load changes. Returns the number that differ.
+/// as committed, so the ops must first make PoB's load changes. Only the passive spec comes from
+/// the committed build: PoB's resave settles the rest. Returns the number that differ.
 fn load_states(
     oracle: &mut Oracle,
     data: &GameData,
@@ -205,6 +206,14 @@ fn load_states(
         if !allocs.iter().any(settles) {
             continue;
         }
+        let resaved = match resave(oracle, base) {
+            Ok(resaved) => resaved,
+            Err(verdict) => {
+                println!("load state ({}, base): {verdict}", base.id);
+                differing += 1;
+                continue;
+            }
+        };
         for candidates in [allocs, deallocs(&base.build, tree)] {
             let Some((edit, ops)) = rng
                 .below(candidates.len())
@@ -217,7 +226,9 @@ fn load_states(
                 ours.apply(op, tree, &mut RequestBudget::default())
                     .with_context(|| format!("{}: {edit}: applying {op:?}", base.id))?;
             }
-            let outcome = check(oracle, data, base, &[], edit, &ops, &ours)?;
+            let mut whole = resaved.build.clone();
+            whole.passive_spec = ours.passive_spec;
+            let outcome = check(oracle, data, base, &[], edit, &ops, &whole)?;
             println!("load state ({}, {edit}): {outcome}", base.id);
             tally.record(edit, &ops);
             if let Outcome::Mismatch(_) = outcome {

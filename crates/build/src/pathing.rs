@@ -249,11 +249,10 @@ pub fn dealloc(
             choices,
             mut ops,
         } = load(spec, tree, jewel_sockets, budget)?;
-        let depends = if modes.contains_key(&node) {
-            depends(tree, &modes, node, budget)?
-        } else {
-            BTreeSet::new()
-        };
+        if !modes.contains_key(&node) {
+            return Err(OpFault::NotAllocated.into());
+        }
+        let depends = depends(tree, &modes, node, budget)?;
         let (kept, _) = rebuild(spec, tree, modes, choices, &depends, budget)?;
         ops.extend(deallocs(spec, tree, node, &kept, budget)?);
         Ok(ops)
@@ -766,6 +765,19 @@ mod tests {
             ]
         );
         assert_eq!(applied(b, &ops, &tree), [1, 2, 4]);
+    }
+
+    #[test]
+    fn dealloc_of_a_node_pob_prunes_on_load_is_refused() {
+        let b = build("1,5", "");
+        let pruned = dealloc(
+            &b,
+            &tree(),
+            NodeId(5),
+            NO_JEWELS,
+            &mut RequestBudget::default(),
+        );
+        assert_eq!(fault(pruned), OpFault::NotAllocated);
     }
 
     #[test]

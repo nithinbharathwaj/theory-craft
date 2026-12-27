@@ -134,7 +134,9 @@ fn dealloc_of_each_allocated_node_applies() {
                     assert!(!shrunk.passive_spec.nodes.contains(&node), "{id}: {node:?}");
                     removed += ops.len();
                 }
-                Err(BuildError::InvalidOp(OpFault::NotAllocatable | OpFault::Unmodelled)) => {}
+                Err(BuildError::InvalidOp(
+                    OpFault::NotAllocatable | OpFault::Unmodelled | OpFault::NotAllocated,
+                )) => {}
                 Err(err) => panic!("{id}: {node:?}: {err:?}"),
             }
         }
