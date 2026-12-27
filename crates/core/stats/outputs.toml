@@ -59,6 +59,40 @@ numbers = [
   "SurroundedRadius", "SurroundedRadiusMetres", "SurroundedMod",
 ]
 
+# Behaviour reference: CalcPerform.lua calcs.perform § warcry power (lines 1458-1466) @ 868135ae
+[[family]]
+name = "Warcry"
+scope = "actor"
+numbers = ["WarcryPower"]
+
+# Behaviour reference: CalcPerform.lua doActorMisc @ 868135ae
+[[family]]
+name = "MiscBuffs"
+scope = "actor"
+numbers = [
+  "FortificationStacks", "ElusiveEffectMod", "RageEffect", "Rage", "MaximumRage",
+  "InherentRageLossDelay", "InherentRageLoss",
+]
+
+# Behaviour reference: CalcPerform.lua doActorCharges @ 868135ae
+[[family]]
+name = "Charges"
+scope = "actor"
+numbers = [
+  "PowerChargesMin", "PowerChargesMax", "PowerChargesDuration",
+  "FrenzyChargesMin", "FrenzyChargesMax", "FrenzyChargesDuration",
+  "EnduranceChargesMin", "EnduranceChargesMax", "EnduranceChargesDuration",
+  "SiphoningChargesMax", "ChallengerChargesMax", "BlitzChargesMax", "InspirationChargesMax",
+  "CrabBarriersMax", "BrutalChargesMin", "BrutalChargesMax", "AbsorptionChargesMin",
+  "AbsorptionChargesMax", "AfflictionChargesMin", "AfflictionChargesMax", "BloodChargesMax",
+  "SpiritChargesMax",
+  "PowerCharges", "FrenzyCharges", "EnduranceCharges", "SiphoningCharges", "ChallengerCharges",
+  "BlitzCharges", "InspirationCharges", "GhostShrouds", "BrutalCharges", "AbsorptionCharges",
+  "AfflictionCharges", "BloodCharges", "SpiritCharges", "CrabBarriers",
+  "RemovablePowerCharges", "RemovableFrenzyCharges", "RemovableEnduranceCharges",
+  "TotalCharges", "RemovableTotalCharges",
+]
+
 # Behaviour reference: CalcDefence.lua calcs.doActorLifeManaSpirit,
 # doActorLifeManaSpiritReservation @ 0ed218c5
 [[family]]
@@ -229,11 +263,26 @@ numbers = [
   "DetonationTime",
 ]
 
-# Behaviour reference: CalcOffence.lua calcs.offence § a disabled skill (lines 692-696) @ 868135ae
+# Behaviour reference: CalcOffence.lua calcs.offence § a disabled skill (lines 692-696), the
+# combined DPS (lines 6650-6675, 6802-6819) @ 868135ae
 [[family]]
 name = "CombinedDps"
 scope = "actor"
-numbers = ["CombinedDPS"]
+numbers = [
+  "CombinedDPS", "CombinedAvg", "WithDotDPS", "With{damaging}DPS", "TotalDotDPS", "CullingDPS",
+  "ReservationDPS",
+]
+flags = ["showTotalDotDPS"]
+
+# Behaviour reference: CalcOffence.lua calcs.offence § decay (lines 6334-6378), skill damage over
+# time (lines 6408-6567) @ 868135ae
+[[family]]
+name = "OffenceDot"
+scope = "actor"
+numbers = [
+  "{damage}Dot", "{damage}DotEffMult", "TotalDotInstance", "TotalDot", "TotalDotCalcSection",
+  "CorruptingBloodDPS", "DecayDPS",
+]
 
 # Behaviour reference: CalcOffence.lua calcs.offence § costs (lines 2344-2582) @ 868135ae
 [[family]]
@@ -310,6 +359,7 @@ numbers = [
   "{leech}LeechAmountTotal", "{leech}LeechRateTotal", "{leech}LeechAmountPerHit",
   "{leech}LeechGainRate", "{leech}LeechGainPerHit",
 ]
+
 # Behaviour reference: CalcOffence.lua calcs.offence § ailment thresholds (lines 5317-5319),
 # damaging ailments (lines 5546-5873) @ 868135ae
 [[family]]

@@ -15,15 +15,18 @@ use super::Unsupported;
 use super::construct::create;
 use super::flags::{Hand, Weapon, mod_flags, weapon_flags};
 use super::gem_property::Grade;
-use super::gems::valid_level;
-use super::mod_list::{self, Active, GemSource, Instancing, SkillModList, Taken};
+use super::gems::{level_of, valid_level};
+use super::mod_list::{
+    self, Active, GemSource, Instancing, SkillModList, Taken, store_list_values,
+};
 use super::skill_data;
 use super::supports::has_type;
 use super::weapons::Hands;
+use crate::skill_reservation::ReservationInputs;
 use crate::stages::setup::tables::{GAME, Tables};
 use crate::{
     ActiveSkill, ActorRef, CalcError, DisableReason, SkillBuff, SkillCalc, SkillData, SkillFlags,
-    SkillId, StageCtx,
+    SkillId, SkillRef, StageCtx,
 };
 
 /// PoB's `SkillType.RequiresShield`, `SkillType.Grenade`, `SkillType.DualWieldOnly` and
@@ -205,6 +208,8 @@ impl<'d> Builder<'d> {
             let skill_state = (&mut cfg, &mut flags);
             (buffs, data) = self.fill_mod_list(list, active, &taken, skill_state, unsupported)?;
         }
+        let reserving = (skill, level, disabled.as_ref());
+        set_reservation_inputs(ctx, &mod_list, reserving, &cfg, unsupported)?;
         let mut calc = SkillCalc::new(flags.clone(), data, cfg, hand_cfgs);
         (calc.level, calc.stat_set) = (whole(level), whole(effect.stat_set));
         calc.supports = supports.iter().map(Taken::support_gem).collect();
@@ -471,6 +476,27 @@ fn stat_set_index(index: f64) -> Option<usize> {
 }
 
 /// `value` when it is an integer in `[0, u32::MAX]`.
+/// Records the inputs of the reservation of the skill `mod_list` at `level`: its cfg, its level's
+/// spirit and costs, and its skill data unless the skill is disabled.
+fn set_reservation_inputs(
+    ctx: &mut StageCtx<'_>,
+    mod_list: &SkillRef,
+    (skill, level, disabled): (&Skill, f64, Option<&DisableReason>),
+    cfg: &QueryCfg,
+    unsupported: &mut Unsupported,
+) -> Result<(), CalcError> {
+    let data = match disabled {
+        Some(_) => Vec::new(),
+        None => {
+            let store = ctx.state().skill(mod_list)?.mod_list();
+            store_list_values(ctx, store, cfg, "SkillData")?
+        }
+    };
+    let mut report = |mechanic| unsupported.add(mechanic);
+    let inputs = ReservationInputs::new(cfg.clone(), level_of(skill, level), &data, &mut report);
+    ctx.set_reservation_inputs(mod_list, inputs)
+}
+
 fn whole(value: f64) -> Option<u32> {
     if value.fract() != 0.0 || !(0.0..=4_294_967_295.0).contains(&value) {
         return None;
