@@ -18,6 +18,24 @@
   margin-right: auto;
 }
 
+.setPicker {
+  display: flex;
+  align-items: center;
+  gap: var(--tc-space-2);
+  color: var(--tc-color-text-secondary);
+}
+
+.setPicker select,
+.count {
+  min-height: var(--tc-size-control-sm);
+  padding: 0 var(--tc-space-2);
+  border: var(--tc-borderWidth-hairline) solid var(--tc-color-border-control);
+  border-radius: var(--tc-radius-sm);
+  background: var(--tc-color-surface-sunken);
+  color: var(--tc-color-text-primary);
+  font: inherit;
+}
+
 .columns {
   display: grid;
   grid-template-columns: 360px minmax(0, 1fr);
@@ -155,6 +173,12 @@
   border-radius: var(--tc-radius-sm);
   background: var(--tc-color-surface-sunken);
   color: var(--tc-color-text-primary);
+  font: inherit;
+  cursor: pointer;
+}
+
+.chip:hover {
+  background: var(--tc-color-surface-hover);
 }
 
 .support {
@@ -170,6 +194,31 @@
   color: var(--tc-color-rarity-gem);
 }
 
+.options {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--tc-space-4);
+  padding-top: var(--tc-space-4);
+  border-top: var(--tc-borderWidth-hairline) solid var(--tc-color-border-subtle);
+}
+
+.option {
+  display: flex;
+  align-items: center;
+  gap: var(--tc-space-2);
+}
+
+.option input[type="checkbox"] {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--tc-color-border-accent);
+}
+
+.count {
+  width: 64px;
+}
+
 .summary {
   font-size: var(--tc-font-size-xs);
   color: var(--tc-color-text-secondary);
@@ -182,6 +231,24 @@
 }
 
 @media (max-width: 1279px) {
+  .setPicker {
+    display: flex;
+    align-items: center;
+    gap: var(--tc-space-2);
+    color: var(--tc-color-text-secondary);
+  }
+
+  .setPicker select,
+  .count {
+    min-height: var(--tc-size-control-sm);
+    padding: 0 var(--tc-space-2);
+    border: var(--tc-borderWidth-hairline) solid var(--tc-color-border-control);
+    border-radius: var(--tc-radius-sm);
+    background: var(--tc-color-surface-sunken);
+    color: var(--tc-color-text-primary);
+    font: inherit;
+  }
+
   .columns {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -199,7 +266,9 @@
 }
 
 @media (forced-colors: active) {
-  .chip {
+  .chip,
+  .setPicker select,
+  .count {
     border-color: CanvasText;
   }
 

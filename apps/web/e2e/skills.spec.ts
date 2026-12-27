@@ -2,7 +2,7 @@ import { type Page, expect, test } from "@playwright/test";
 
 import { readGolden } from "../scripts/fixtures.ts";
 import { expectAxeClean } from "./axe.ts";
-import { importCode } from "./importBuild.ts";
+import { expectEngineReady, importCode } from "./importBuild.ts";
 
 const FIXTURE = {
   id: "port-attacks-integrated-efficiency-damage-mercenary-l50",
@@ -33,10 +33,43 @@ test.describe("skills screen", () => {
       "true",
     );
     await expect(row(page, /^Falling Thunder 1\/0 3 supports/)).toBeVisible();
-    const gems = page.getByRole("list", { name: "Gems" }).getByRole("listitem");
+    const gems = page.getByRole("list", { name: "Gems" }).getByRole("button");
     await expect(gems).toHaveCount(4);
-    await expect(gems.nth(1)).toContainText("Armour Break");
+    await expect(gems.nth(1)).toHaveAccessibleName("Support Armour Break (level 1, quality 0)");
     await expectAxeClean(page);
+  });
+
+  test("M sets the main skill, which is recalculated and saved", async ({ page }) => {
+    await openSkills(page);
+
+    await row(page, /^Quarterstaff Strike/).focus();
+    await page.keyboard.press("ArrowDown");
+    await expect(row(page, /^Falling Thunder/)).toBeFocused();
+    await page.keyboard.press("m");
+
+    await expect(row(page, /^Falling Thunder \(main skill\)/)).toBeVisible();
+    await expectEngineReady(page);
+    await page.reload();
+    await expect(row(page, /^Falling Thunder \(main skill\)/)).toBeVisible();
+  });
+
+  test("Space turns a support off, and Undo turns it back on", async ({ page }) => {
+    await openSkills(page);
+    const shock = page.getByRole("button", { name: /^Support Shock \(/ });
+
+    await shock.focus();
+    await page.keyboard.press("Space");
+
+    await expect(shock).toHaveAttribute("aria-pressed", "false");
+    await expect(shock).toContainText("Off");
+    const notice = page
+      .getByRole("region", { name: "Notifications" })
+      .getByRole("listitem")
+      .filter({ hasText: "Shock turned off" });
+    await expect(notice).toBeVisible();
+    await expectAxeClean(page);
+    await notice.getByRole("button", { name: "Undo" }).click();
+    await expect(shock).toHaveAttribute("aria-pressed", "true");
   });
 
   test("at 390px the list and detail stack and pass axe", async ({ page }) => {

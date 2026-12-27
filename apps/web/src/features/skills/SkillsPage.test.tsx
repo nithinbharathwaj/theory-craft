@@ -1,24 +1,28 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router";
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 
+import type { EngineClient } from "../../engine/Engine.ts";
+import { EngineError } from "../../engine/EngineError.ts";
 import type { BuildText, CalcResult } from "../../engine/contract.ts";
 import { exportCode } from "../../lib/library/exportCode.ts";
 import { BuildStoreProvider, type LoadedBuild, createBuildStore } from "../../stores/build.tsx";
 import { CALC_RESULT, fakeEngine } from "../../test/fakeEngine.ts";
+import { toastStore } from "../../ui/toast/toastStore.ts";
 import { SkillsPage } from "./SkillsPage.tsx";
 
 function gem(name: string, id: string): string {
   return `<Gem nameSpec="${name}" gemId="Metadata/Items/Gems/${id}" level="20" quality="0" count="1" enabled="true"/>`;
 }
 
-function buildXml(main: string): string {
+function buildXml(main: string, sets = 1): string {
+  const extra = sets > 1 ? `<SkillSet id="2" title="Bossing"/>` : "";
   return (
     `<PathOfBuilding2><Build level="50" mainSocketGroup="${main}"/>` +
     `<Skills activeSkillSet="1"><SkillSet id="1" title="Mapping">` +
     `<Skill enabled="true" includeInFullDPS="true">${gem("Arc", "SkillGemArc")}${gem("Fork", "SupportGemFork")}${gem("Pierce", "SupportGemPierce")}</Skill>` +
     `<Skill enabled="true">${gem("Spark", "SkillGemSpark")}</Skill>` +
-    `</SkillSet></Skills></PathOfBuilding2>`
+    `</SkillSet>${extra}</Skills></PathOfBuilding2>`
   );
 }
 
@@ -29,8 +33,18 @@ function loaded(input: BuildText): LoadedBuild {
   return { id: "b1", origin: "import", input, result: RESULT, createdAt: 0 };
 }
 
-function renderSkills(input: BuildText = { format: "xml", text: XML }) {
-  const store = createBuildStore({ engine: fakeEngine() });
+function renderSkills(input: BuildText = { format: "xml", text: XML }, engine?: EngineClient) {
+  const calculated: BuildText[] = [];
+  const store = createBuildStore({
+    engine:
+      engine ??
+      fakeEngine({
+        calculate: (build) => {
+          calculated.push(build);
+          return Promise.resolve(RESULT);
+        },
+      }),
+  });
   store.setState({ build: loaded(input) });
   render(
     <BuildStoreProvider store={store}>
@@ -41,6 +55,11 @@ function renderSkills(input: BuildText = { format: "xml", text: XML }) {
       </MemoryRouter>
     </BuildStoreProvider>,
   );
+  return { store, calculated };
+}
+
+function lastXml(calculated: readonly BuildText[]) {
+  return expect.poll(() => (calculated.at(-1)?.format === "xml" ? calculated.at(-1)?.text : ""));
 }
 
 function rows() {
@@ -50,8 +69,13 @@ function rows() {
 }
 
 function chips() {
-  return within(screen.getByRole("list", { name: "Gems" })).getAllByRole("listitem");
+  return within(screen.getByRole("list", { name: "Gems" })).getAllByRole("button");
 }
+
+beforeEach(() => {
+  const toasts = toastStore().getState();
+  for (const item of toasts.items) toasts.dismiss(item.id);
+});
 
 describe("SkillsPage", () => {
   it("lists the skills with the main one marked and shows its gems and cost beside the stats", () => {
@@ -66,12 +90,13 @@ describe("SkillsPage", () => {
     expect(spark).toHaveAccessibleName("Spark 20/0 0 supports");
     expect(screen.getByRole("heading", { level: 2, name: "Arc" })).toBeVisible();
     expect(screen.getByText("Main skill")).toBeVisible();
-    expect(chips().map((chip) => chip.textContent.trim())).toEqual([
-      "Arc 20/0(level 20, quality 0)",
-      "Support Fork 20/0(level 20, quality 0)",
-      "Support Pierce 20/0(level 20, quality 0)",
-    ]);
+    const [arcChip, forkChip, pierceChip] = chips();
+    expect(arcChip).toHaveAccessibleName("Arc (level 20, quality 0)");
+    expect(forkChip).toHaveAccessibleName("Support Fork (level 20, quality 0)");
+    expect(pierceChip).toHaveAccessibleName("Support Pierce (level 20, quality 0)");
+    expect(forkChip).toHaveTextContent("20/0");
     expect(screen.getByText("Cost 12 Mana", { selector: "p" })).toBeVisible();
+    expect(screen.getByRole("combobox", { name: "Skill set" })).toHaveDisplayValue("Mapping");
     expect(screen.getByRole("button", { name: "Add skill" })).toHaveAttribute(
       "aria-disabled",
       "true",
@@ -88,7 +113,7 @@ describe("SkillsPage", () => {
     const heading = await screen.findByRole("heading", { level: 2, name: "Spark" });
     await expect.poll(() => document.activeElement).toBe(heading);
     expect(spark).toHaveAttribute("aria-current", "true");
-    expect(screen.queryByText("Main skill")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Set as main" })).toBeVisible();
   });
 
   it("arrow keys move focus along the list, which is one tab stop", () => {
@@ -105,14 +130,99 @@ describe("SkillsPage", () => {
     expect(arc).toHaveAttribute("tabindex", "-1");
   });
 
-  it("without a main skill, warns and marks no row as main", () => {
-    renderSkills({ format: "xml", text: buildXml("9") });
+  it("M on a focused row sets it as the main skill and recalculates", async () => {
+    const { calculated } = renderSkills();
+    const [, spark] = rows();
+    spark?.focus();
+
+    fireEvent.keyDown(spark ?? document.body, { key: "m" });
+
+    await lastXml(calculated).toContain('mainSocketGroup="2"');
+  });
+
+  it("turning a gem off recalculates, and Undo restores the previous build", async () => {
+    const { calculated } = renderSkills();
+    const fork = chips()[1];
+
+    fireEvent.click(fork ?? document.body);
+
+    await lastXml(calculated).toMatch(/nameSpec="Fork"[^>]*enabled="false"/);
+    await expect
+      .poll(() => toastStore().getState().items.at(-1))
+      .toMatchObject({ tone: "info", title: "Fork turned off" });
+    toastStore().getState().items.at(-1)?.action?.onAction();
+    await lastXml(calculated).toBe(XML);
+  });
+
+  it("Delete removes a support but not the active gem", async () => {
+    const { calculated } = renderSkills();
+    const [arc, fork] = chips();
+
+    fireEvent.keyDown(arc ?? document.body, { key: "Delete" });
+    expect(calculated).toEqual([]);
+    fireEvent.keyDown(fork ?? document.body, { key: "Delete" });
+
+    await lastXml(calculated).toMatch(/^(?!.*nameSpec="Fork")/s);
+    expect(calculated).toHaveLength(1);
+    await expect.poll(() => toastStore().getState().items.at(-1)?.title).toBe("Fork removed");
+  });
+
+  it("arrow keys move focus along the gem chips", () => {
+    renderSkills();
+    const [arc, fork] = chips();
+    arc?.focus();
+
+    fireEvent.keyDown(arc ?? document.body, { key: "ArrowRight" });
+
+    expect(fork).toHaveFocus();
+  });
+
+  it.each([
+    ["Enabled", /<Skill enabled="false" includeInFullDPS="true">/],
+    ["Include in Full DPS", /<Skill enabled="true" includeInFullDPS="false">/],
+  ])("the %s option saves the change and recalculates", async (name, saved) => {
+    const { calculated } = renderSkills();
+
+    fireEvent.click(screen.getByRole("checkbox", { name }));
+
+    await lastXml(calculated).toMatch(saved);
+  });
+
+  it("Count saves a whole number on blur and resets anything else", async () => {
+    const { calculated } = renderSkills();
+    const count = screen.getByRole("spinbutton", { name: "Count" });
+
+    fireEvent.change(count, { target: { value: "0" } });
+    fireEvent.blur(count);
+    expect(count).toHaveValue(1);
+    expect(calculated).toEqual([]);
+
+    fireEvent.change(count, { target: { value: "3" } });
+    fireEvent.blur(count);
+    await lastXml(calculated).toMatch(/nameSpec="Arc"[^>]*count="3"/);
+    expect(calculated).toHaveLength(1);
+  });
+
+  it("choosing another skill set saves it as the active set", async () => {
+    const { calculated } = renderSkills({ format: "xml", text: buildXml("1", 2) });
+
+    fireEvent.change(screen.getByRole("combobox", { name: "Skill set" }), {
+      target: { value: "2" },
+    });
+
+    await lastXml(calculated).toContain('activeSkillSet="2"');
+  });
+
+  it("without a main skill, warns and offers Set as main on every row", async () => {
+    const { calculated } = renderSkills({ format: "xml", text: buildXml("9") });
 
     expect(screen.getByRole("status")).toHaveTextContent(
       "Choose a main skill to calculate damage.",
     );
-    expect(rows().map((row) => row.textContent)).not.toContain(expect.stringContaining("main"));
-    expect(screen.queryByText("Main skill")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Set as main: Spark" }));
+
+    expect(screen.getByRole("button", { name: "Set as main: Arc" })).toBeVisible();
+    await lastXml(calculated).toContain('mainSocketGroup="2"');
   });
 
   it("a build without skills shows the empty state", () => {
@@ -135,5 +245,21 @@ describe("SkillsPage", () => {
 
     expect(await screen.findByText("This build's skills couldn't be read.")).toBeVisible();
     expect(screen.queryByText("Reading the skills…")).not.toBeInTheDocument();
+  });
+
+  it("an edit the engine rejects keeps the build and says so", async () => {
+    const engine = fakeEngine({
+      calculate: () =>
+        Promise.reject(new EngineError({ source: "build", error: { kind: "Corrupt" } })),
+    });
+    const { store } = renderSkills(undefined, engine);
+    const before = store.getState().build;
+
+    fireEvent.click(screen.getByRole("checkbox", { name: "Enabled" }));
+
+    await expect
+      .poll(() => toastStore().getState().items.at(-1))
+      .toMatchObject({ tone: "error", title: "That change couldn't be calculated." });
+    expect(store.getState().build).toBe(before);
   });
 });

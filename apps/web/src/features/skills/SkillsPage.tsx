@@ -18,6 +18,7 @@ import { SkillDetail } from "./SkillDetail.tsx";
 import { SkillList } from "./SkillList.tsx";
 import styles from "./Skills.module.css";
 import { useBuildXml } from "./useBuildXml.ts";
+import { type EditSkills, useSkillEditor } from "./useSkillEditor.ts";
 
 const LOADING_ROWS = 6;
 
@@ -47,10 +48,11 @@ function Loading() {
 interface SkillsBodyProps {
   readonly skills: BuildSkills;
   readonly build: LoadedBuild;
+  readonly edit: EditSkills;
   readonly unavailableId: string;
 }
 
-function SkillsBody({ skills, build, unavailableId }: SkillsBodyProps) {
+function SkillsBody({ skills, build, edit, unavailableId }: SkillsBodyProps) {
   const [chosen, setChosen] = useState(skills.main ?? 0);
   const heading = useRef<HTMLHeadingElement>(null);
   const { groups, main } = skills;
@@ -65,6 +67,9 @@ function SkillsBody({ skills, build, unavailableId }: SkillsBodyProps) {
     );
   }
   const mainCost = mainSkillCost(build.result.output);
+  const setMain = (index: number) => {
+    edit({ kind: "setMain", group: index });
+  };
   return (
     <>
       {main === undefined && (
@@ -82,14 +87,17 @@ function SkillsBody({ skills, build, unavailableId }: SkillsBodyProps) {
               heading.current?.focus();
             });
           }}
+          onSetMain={setMain}
         />
         <SkillDetail
           key={selected}
           group={group}
+          index={selected}
           isMain={selected === main}
           mainCost={mainCost}
           unavailableId={unavailableId}
           headingRef={heading}
+          edit={edit}
         />
       </div>
     </>
@@ -98,10 +106,12 @@ function SkillsBody({ skills, build, unavailableId }: SkillsBodyProps) {
 
 function SkillsScreen({ build }: { readonly build: LoadedBuild }) {
   const titleId = useId();
+  const setId = useId();
   const unavailableId = useId();
   const state = useBuildXml(build.input);
   const xml = state.kind === "ready" ? state.xml : "";
   const skills = useMemo(() => (xml === "" ? undefined : readable(xml)), [xml]);
+  const edit = useSkillEditor(build.id, xml);
 
   return (
     <section className={cx(styles.panel, glass.glass)} aria-labelledby={titleId}>
@@ -109,6 +119,24 @@ function SkillsScreen({ build }: { readonly build: LoadedBuild }) {
         <PageTitle id={titleId} className="display-small" documentTitle="Skills · theory-craft">
           Skills
         </PageTitle>
+        {skills !== undefined && skills.sets.length > 0 && (
+          <label className={styles.setPicker} htmlFor={setId}>
+            Skill set
+            <select
+              id={setId}
+              value={skills.activeSet}
+              onChange={(event) => {
+                edit({ kind: "setActiveSet", id: event.target.value });
+              }}
+            >
+              {skills.sets.map((set) => (
+                <option key={set.id} value={set.id}>
+                  {set.title ?? `Set ${set.id}`}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
         <Button
           variant="ghost"
           disabled
@@ -130,6 +158,7 @@ function SkillsScreen({ build }: { readonly build: LoadedBuild }) {
           key={skills.activeSet}
           skills={skills}
           build={build}
+          edit={edit}
           unavailableId={unavailableId}
         />
       )}

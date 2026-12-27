@@ -1,4 +1,5 @@
 import { Diamond, Hexagon } from "lucide-react";
+import type { KeyboardEventHandler, Ref } from "react";
 
 import type { SkillGem } from "../../lib/build/skills.ts";
 import { cx } from "../../ui/cx.ts";
@@ -34,10 +35,40 @@ export function GemChipContent({ gem }: { readonly gem: SkillGem }) {
   );
 }
 
-export function GemChip({ gem }: { readonly gem: SkillGem }) {
+interface GemChipProps {
+  readonly gem: SkillGem;
+  readonly ref?: Ref<HTMLButtonElement>;
+  readonly tabIndex: number;
+  readonly describedBy: string;
+  readonly onToggle: () => void;
+  readonly onKeyDown: KeyboardEventHandler<HTMLButtonElement>;
+  readonly onFocus: () => void;
+}
+
+export function GemChip({
+  gem,
+  ref,
+  tabIndex,
+  describedBy,
+  onToggle,
+  onKeyDown,
+  onFocus,
+}: GemChipProps) {
   return (
-    <li className={cx(styles.chip, gem.support && styles.support, !gem.enabled && styles.off)}>
-      <GemChipContent gem={gem} />
+    <li>
+      <button
+        ref={ref}
+        type="button"
+        tabIndex={tabIndex}
+        aria-pressed={gem.enabled}
+        aria-describedby={describedBy}
+        className={cx(styles.chip, gem.support && styles.support, !gem.enabled && styles.off)}
+        onClick={onToggle}
+        onKeyDown={onKeyDown}
+        onFocus={onFocus}
+      >
+        <GemChipContent gem={gem} />
+      </button>
     </li>
   );
 }
