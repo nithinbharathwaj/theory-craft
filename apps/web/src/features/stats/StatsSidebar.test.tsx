@@ -31,10 +31,10 @@ const BASE: Output = {
   MissingChaosResist: 75,
 };
 
-function renderSidebar(output: Partial<Output> = {}) {
+function renderSidebar(output: Partial<Output> = {}, diagnostics: CalcResult["diagnostics"] = []) {
   const result: CalcResult = {
     output: { ...BASE, ...output },
-    diagnostics: [],
+    diagnostics,
     timings: { totalMs: 4 },
   };
   render(<StatsSidebar result={result} history={{}} />);
@@ -99,10 +99,62 @@ describe("StatsSidebar", () => {
     );
   });
 
-  it("shows chaos resistance as immune under Chaos Inoculation", () => {
-    const sidebar = renderSidebar({ ChaosInoculation: true });
+  it("shows a stat row's over-cap figure after its value", () => {
+    const sidebar = renderSidebar({ EffectiveBlockChance: 75, BlockChanceOverCap: 12 });
 
-    expect(rowValue(sidebar, "Chaos Resistance")).toBe("Immune");
+    expect(rowValue(sidebar, "Block Chance")).toBe("75.000% (+12%)");
+  });
+
+  it("says in the footer that some stats aren't calculated when a mechanic is unsupported", () => {
+    const sidebar = renderSidebar({}, [
+      { code: "unsupported-mechanic", severity: "warning", message: "Keystones" },
+    ]);
+
+    expect(sidebar.querySelector("footer")).toHaveTextContent(
+      /^Calculated in 4 ms · Some stats aren't calculated yet$/,
+    );
+  });
+
+  it("keeps the footer to the timing when every mechanic is supported", () => {
+    const sidebar = renderSidebar({}, [
+      { code: "unparsed-mod", severity: "warning", message: "1 modifier isn't understood" },
+    ]);
+
+    expect(sidebar.querySelector("footer")).toHaveTextContent(/^Calculated in 4 ms$/);
+  });
+
+  it("shows chaos resistance with an immune note under Chaos Inoculation", () => {
+    const sidebar = renderSidebar({ ChaosInoculation: true, ChaosResist: -12.5 });
+
+    expect(rowValue(sidebar, "Chaos Resistance")).toBe("−12.5% (Immune)");
+  });
+
+  it("lists a stat the engine couldn't calculate with the requirement issues", () => {
+    const sidebar = renderSidebar({ ReqStr: 40 }, [
+      {
+        code: "non-finite-stat",
+        severity: "warning",
+        message: "Armour couldn't be calculated",
+        source: "Engine",
+      },
+      { code: "unparsed-mod", severity: "warning", message: "1 modifier isn't understood" },
+    ]);
+
+    expect(
+      within(within(sidebar).getByRole("status"))
+        .getAllByRole("listitem")
+        .map((item) => item.textContent),
+    ).toEqual(["Armour couldn't be calculated", "You do not meet the Strength requirement."]);
+  });
+
+  it("lists an engine error as an issue", () => {
+    const sidebar = renderSidebar({}, [
+      { code: "tree-version", severity: "error", message: "The tree version is unknown" },
+    ]);
+
+    expect(within(sidebar).getByRole("status")).toHaveTextContent(
+      "1 issueThe tree version is unknown",
+    );
   });
 
   it("shows a dash for a headline stat that is not a finite number", () => {
