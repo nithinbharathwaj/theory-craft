@@ -141,7 +141,7 @@ Button, Tabs (route), BuildIdentity, Drawer and Sheet, Panel, Badge, Kbd, Menu, 
 
 - Wordmark: `theory-craft` (always lower case, never "Theory Craft").
 - `<title>`: `{Build name} · theory-craft`, or `theory-craft · build planner for Path of Exile 2` on `/`.
-- Meta description: "A free, open-source build planner for Path of Exile 2. Fan-made; not affiliated
+- Meta description: "A free, source-available build planner for Path of Exile 2. Fan-made; not affiliated
   with or endorsed by Grinding Gear Games."
 - Status bar items:
   - engine status: "Engine ready", "Calculating…", "Engine restarted", "Engine unavailable";

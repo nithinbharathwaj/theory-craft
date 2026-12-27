@@ -8,7 +8,14 @@ schema = "checkpoint-map.v1"
 pob = { point = "defence.exit", actor = "player", pass = "main" }
 ours = { checkpoint = "AfterDefence", actor = "player", pass = "main" }
 stages = [
-  "perform.attributes", "defence.pools", "defence.resists", "defence.base_defences",
+  "perform.keystones",
+  "perform.attributes",
+  "perform.keystones_after_buffs",
+  "perform.charges",
+  "perform.misc_buffs",
+  "defence.pools",
+  "defence.resists",
+  "defence.base_defences",
   "defence.speed",
 ]
 boundary = "coupled"
