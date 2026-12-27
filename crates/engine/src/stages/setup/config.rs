@@ -10,8 +10,8 @@ use crate::{
     ActorRef, CalcError, DiagnosticKind, InvocationId, OutFamily, Stage, StageCtx, StageId,
 };
 
-/// The inputs `setup.character` reads, which the snapshot need not match.
-const READ_INPUTS: [&str; 1] = ["resistancePenalty"];
+/// The inputs the stages read (`setup.character`, offence), which the snapshot need not match.
+const READ_INPUTS: [&str; 2] = ["resistancePenalty", "repeatMode"];
 
 /// Adds the default config's mods to the actor, and reports `config.options` once, on the player,
 /// when the saved config differs from the default the snapshot was taken with.
