@@ -4,11 +4,13 @@ import { type StoreApi, createStore, useStore } from "zustand";
 import type { EngineClient } from "../engine/Engine.ts";
 import { EngineError } from "../engine/EngineError.ts";
 import type {
+  Breakdown,
   BuildText,
   CalcResult,
   ClassInfo,
   ConfigSection,
   EngineInfo,
+  NumericOutputKey,
 } from "../engine/contract.ts";
 import {
   type NewCharacter,
@@ -82,6 +84,7 @@ export interface BuildState {
   ) => Promise<LoadedBuild | undefined>;
   readonly classes: () => Promise<readonly ClassInfo[]>;
   readonly configOptions: () => Promise<readonly ConfigSection[]>;
+  readonly explain: (build: LoadedBuild, stat: NumericOutputKey) => Promise<Breakdown>;
 }
 
 interface Prepared<B extends LoadedBuild> {
@@ -122,6 +125,7 @@ export function createBuildStore({
 }: BuildStoreDeps): StoreApi<BuildState> {
   let latest = 0;
   let edits: Promise<unknown> = Promise.resolve();
+  const explained = new WeakMap<LoadedBuild, Map<NumericOutputKey, Promise<Breakdown>>>();
   const begin = (): (() => boolean) => {
     const request = ++latest;
     return () => request === latest;
@@ -242,6 +246,18 @@ export function createBuildStore({
       classes: () => engine.classes(),
       configOptions: () => engine.configOptions(),
       editBuild: (id, change) => enqueue(() => edit(id, change)),
+      explain: (build, stat) => {
+        const cache = explained.get(build) ?? new Map<NumericOutputKey, Promise<Breakdown>>();
+        explained.set(build, cache);
+        const cached = cache.get(stat);
+        if (cached !== undefined) return cached;
+        const breakdown = engine.explain(build.input, stat);
+        cache.set(stat, breakdown);
+        breakdown.catch(() => {
+          if (cache.get(stat) === breakdown) cache.delete(stat);
+        });
+        return breakdown;
+      },
       createBuild: (request) => calculateNew(request, { id: newId(), createdAt: now() }).then(save),
       updateBuild: (id, request) =>
         enqueue(() => {

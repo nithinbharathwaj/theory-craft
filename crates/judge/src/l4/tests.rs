@@ -98,7 +98,7 @@ fn slice_parse_record_slice_or_non_oracle_slice_does_not_apply() {
     assert_eq!(Slice::parse(&name("s"), parser).unwrap(), None);
     let injected = "schema = \"slice.v1\"\nname = \"s\"\nmode = [\"injected\"]\n\
                     fixtures = [\"a\"]\nactors = [\"player\"]\n\
-                    injected = { entry = \"offence.entry\", exit = \"offence.exit\", pass = \"main\" }\n";
+                    injected = { entry = \"offence.entry\", exit = [\"offence.exit\"], pass = \"main\" }\n";
     assert_eq!(Slice::parse(&name("s"), injected).unwrap(), None);
 }
 
@@ -140,7 +140,7 @@ fn slice_parse_malformed_slices_are_rejected() {
         (
             "slice injected",
             format!(
-                "{head}{fixture}injected = {{ entry = \"offence.entry\", exit = \"offence.exit\", pass = \"main\" }}\n"
+                "{head}{fixture}injected = {{ entry = \"offence.entry\", exit = [\"offence.exit\"], pass = \"main\" }}\n"
             ),
         ),
         (
