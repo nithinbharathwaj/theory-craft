@@ -5,8 +5,17 @@ import { ENGINE_DATA_FAILED, describeImportFailure } from "../features/import/im
 import type { EngineClient } from "./Engine.ts";
 import { EngineError } from "./EngineError.ts";
 import { type WorkerHandle, createEngineClient } from "./client.ts";
-import { TREE, WITCH } from "../test/fakeEngine.ts";
-import type { BuildText, CalcResult, EngineImpl, EngineInfo, Reply, TreeEdit } from "./contract.ts";
+import { CONFIG_SECTIONS, TREE, WITCH } from "../test/fakeEngine.ts";
+import type {
+  Breakdown,
+  BuildText,
+  CalcResult,
+  EngineImpl,
+  EngineInfo,
+  Reply,
+  TreeChange,
+  TreeEdit,
+} from "./contract.ts";
 
 const INFO: EngineInfo = { kind: "wasm", pobCommit: "0ed218c5", treeVersion: "0_5" };
 const RESULT: CalcResult = {
@@ -17,6 +26,9 @@ const RESULT: CalcResult = {
   timings: { totalMs: 3 },
 };
 const BUILD: BuildText = { format: "code", text: "eJw" };
+const BREAKDOWN: Breakdown = [
+  { term: "Value", kind: "Inc", value: 20, source: "Custom:A", sourceName: null, tags: [] },
+];
 const TIMEOUT_MS = 1_000;
 const LOAD_TIMEOUT_MS = 5_000;
 
@@ -98,6 +110,13 @@ function harness(
         Promise.resolve(pathingReply(`edit:${xml}:${JSON.stringify(edit)}`)),
       treePath: (xml: string, node: number) =>
         Promise.resolve(pathingReply(`path:${xml}:${String(node)}`)),
+      configOptions: () => Promise.resolve({ ok: true, value: CONFIG_SECTIONS }),
+      explain: () => Promise.resolve({ ok: true, value: BREAKDOWN }),
+      editXml: (xml: string, edits: readonly TreeChange[]) =>
+        Promise.resolve(pathingReply(`editXml:${xml}:${JSON.stringify(edits)}`)),
+      treeVariant: (xml: string, node: number) =>
+        Promise.resolve(pathingReply(`variant:${xml}:${String(node)}`)),
+      treeSpec: (xml: string) => Promise.resolve(pathingReply(`spec:${xml}`)),
     };
     expose(impl, port1);
     workers.push(worker);
@@ -204,6 +223,52 @@ describe("createEngineClient", () => {
     expect(calls).toEqual(['edit:<x/>:{"kind":"alloc","node":4}', "path:<x/>:4"]);
   });
 
+  it("editXml, treeVariant and treeSpec send the XML to the worker and return its parsed answers", async () => {
+    const calls: string[] = [];
+    const answer = (call: string): unknown => {
+      if (call.startsWith("editXml")) return { xml: "<edited/>" };
+      if (call.startsWith("variant")) return { variant: 20051 };
+      return { classId: 3, ascendancy: "Duelist1" };
+    };
+    const { spawn } = harness(
+      [answers({ ok: true, value: RESULT })],
+      [loadsInfo],
+      undefined,
+      (call) => {
+        calls.push(call);
+        return { ok: true, value: answer(call) };
+      },
+    );
+    client = createEngineClient({ spawn, timeoutMs: TIMEOUT_MS });
+    const edits: readonly TreeChange[] = [
+      { kind: "setAscendancy", ascendancy: "Duelist2" },
+      { kind: "alloc", node: 4 },
+    ];
+
+    await expect(client.editXml("<x/>", edits)).resolves.toEqual({ xml: "<edited/>" });
+    await expect(client.treeVariant("<x/>", 635)).resolves.toEqual({ variant: 20051 });
+    await expect(client.treeSpec("<x/>")).resolves.toEqual({ classId: 3, ascendancy: "Duelist1" });
+    expect(calls).toEqual([
+      `editXml:<x/>:${JSON.stringify(edits)}`,
+      "variant:<x/>:635",
+      "spec:<x/>",
+    ]);
+  });
+
+  it("editXml rejects an answer without the edited XML as an invalid response", async () => {
+    const { spawn } = harness(
+      [answers({ ok: true, value: RESULT })],
+      [loadsInfo],
+      undefined,
+      () => ({ ok: true, value: { xml: "" } }),
+    );
+    client = createEngineClient({ spawn, timeoutMs: TIMEOUT_MS });
+
+    const err = await failure(client.editXml("<x/>", []));
+
+    expect(err.failure).toEqual({ source: "worker", kind: "invalid-response" });
+  });
+
   it("editTree rejects with the typed InvalidOp error and keeps the worker", async () => {
     const error = { source: "build", error: { kind: "InvalidOp", fault: "NoPath" } };
     const { workers, spawn } = harness(
@@ -218,6 +283,20 @@ describe("createEngineClient", () => {
 
     expect(err.failure).toEqual(error);
     expect(workers).toHaveLength(1);
+  });
+
+  it("configOptions returns the parsed option sections", async () => {
+    const { spawn } = harness([answers({ ok: true, value: RESULT })]);
+    client = createEngineClient({ spawn, timeoutMs: TIMEOUT_MS });
+
+    await expect(client.configOptions()).resolves.toEqual(CONFIG_SECTIONS);
+  });
+
+  it("explain returns the parsed breakdown", async () => {
+    const { spawn } = harness([answers({ ok: true, value: RESULT })]);
+    client = createEngineClient({ spawn, timeoutMs: TIMEOUT_MS });
+
+    await expect(client.explain(BUILD, "Life")).resolves.toEqual(BREAKDOWN);
   });
 
   it("calculate drops output keys outside the contract", async () => {

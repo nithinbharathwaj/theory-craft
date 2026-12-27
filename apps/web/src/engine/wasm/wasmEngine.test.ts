@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { DEFAULT_LOAD_TIMEOUT_MS } from "../client.ts";
-import type { BuildText, Reply, TreeEdit } from "../contract.ts";
+import type { BuildText, Reply, TreeChange, TreeEdit } from "../contract.ts";
 import {
   type DataFiles,
   LOAD_FETCH_BUDGET_MS,
@@ -51,6 +51,17 @@ const RAW_CALCULATION = {
     { node: 54447, weaponSet: null },
   ],
 };
+const RAW_BREAKDOWN = [
+  { term: "Value", kind: "Base", value: 200, source: "Custom:A", sourceName: null, tags: [] },
+  {
+    term: "Maximum",
+    kind: "More",
+    value: 100,
+    source: "Tree:7",
+    sourceName: "Heart of the Warrior",
+    tags: ["Multiplier"],
+  },
+];
 const BUILD_ERROR = { source: "build", error: { kind: "Corrupt" } } as const;
 
 function throwPayload(payload: object): never {
@@ -83,6 +94,7 @@ class FakeCalculator implements WasmCalculator {
   readonly calls: string[] = [];
   answer: () => unknown = () => RAW_CALCULATION;
   treeAnswer: () => unknown = () => RAW_TREE;
+  explanation: () => unknown = () => RAW_BREAKDOWN;
 
   calculateXml(xml: string): unknown {
     this.calls.push(`xml:${xml}`);
@@ -118,6 +130,31 @@ class FakeCalculator implements WasmCalculator {
   path(xml: string, node: number): unknown {
     this.calls.push(`path:${xml}:${String(node)}`);
     return this.pathingAnswer();
+  }
+
+  editXml(xml: string, edits: unknown[]): unknown {
+    this.calls.push(`editXml:${xml}:${JSON.stringify(edits)}`);
+    return this.pathingAnswer();
+  }
+
+  variant(xml: string, node: number): unknown {
+    this.calls.push(`variant:${xml}:${String(node)}`);
+    return this.pathingAnswer();
+  }
+
+  spec(xml: string): unknown {
+    this.calls.push(`spec:${xml}`);
+    return this.pathingAnswer();
+  }
+
+  explainXml(xml: string, stat: string): unknown {
+    this.calls.push(`explain xml:${xml}:${stat}`);
+    return this.explanation();
+  }
+
+  explainCode(code: string, stat: string): unknown {
+    this.calls.push(`explain code:${code}:${stat}`);
+    return this.explanation();
   }
 }
 
@@ -468,6 +505,33 @@ describe("createWasmEngine", () => {
     });
   });
 
+  it("configOptions reads the option list from the data's config_options file", async () => {
+    const path = "config_options.0123456789abcdef.jsonl";
+    const manifest = { ...MANIFEST, files: [...MANIFEST.files, { name: "config_options", path }] };
+    const { impl } = setup({
+      files: {
+        "manifest.json": manifest,
+        "classes.ed5ac66f6d7774cf.json": CLASSES,
+        "oracle/parse.be9a3af43bc6f712.jsonl": "{}\n",
+        [path]: '{"col":2,"section":"Enemy Stats"}\n',
+      },
+      manifestSha256: await sha256(manifest),
+    });
+
+    await expect(impl.configOptions()).resolves.toEqual({
+      ok: true,
+      value: [{ title: "Enemy Stats", column: 2, entries: [] }],
+    });
+  });
+
+  it("configOptions reports data without a config_options file as a violation", async () => {
+    const { impl } = setup();
+
+    expect(violation(await impl.configOptions())).toBe(
+      "config_options: the manifest lists no config_options file",
+    );
+  });
+
   it.each<[BuildText, string]>([
     [{ format: "code", text: " eJyzCQ==\n" }, "code:eJyzCQ=="],
     [{ format: "xml", text: "\n<PathOfBuilding2/>  " }, "xml:<PathOfBuilding2/>"],
@@ -545,6 +609,70 @@ describe("createWasmEngine", () => {
     expect(violation(await impl.calculate({ format: "code", text: "x" }))).toMatch(/^calculation/);
   });
 
+  it("editXml sends the build and its edits to the engine and returns the edited XML", async () => {
+    const { impl, calculator } = setup();
+    calculator.pathingAnswer = () => ({ xml: "<edited/>" });
+    const edits: readonly TreeChange[] = [
+      { kind: "setAscendancy", ascendancy: null },
+      { kind: "setVariant", node: 635, effect: 19007 },
+    ];
+
+    await expect(impl.editXml("<x/>", edits)).resolves.toEqual({
+      ok: true,
+      value: { xml: "<edited/>" },
+    });
+    expect(calculator.calls).toEqual([`editXml:<x/>:${JSON.stringify(edits)}`]);
+  });
+
+  it("editXml returns the engine's thrown InvalidOp with its fault", async () => {
+    const { impl, calculator } = setup();
+    const refused = {
+      source: "build",
+      error: { kind: "InvalidOp", fault: "UnknownAscendancy" },
+    } as const;
+    calculator.pathingAnswer = () => throwPayload(refused);
+
+    await expect(
+      impl.editXml("<x/>", [{ kind: "setAscendancy", ascendancy: "Witch9" }]),
+    ).resolves.toEqual({ ok: false, error: refused });
+  });
+
+  it.each([[20051], [null]])("treeVariant returns the engine's variant %j", async (variant) => {
+    const { impl, calculator } = setup();
+    calculator.pathingAnswer = () => ({ variant });
+
+    await expect(impl.treeVariant("<x/>", 635)).resolves.toEqual({ ok: true, value: { variant } });
+    expect(calculator.calls).toEqual(["variant:<x/>:635"]);
+  });
+
+  it("treeSpec returns the engine's class and ascendancy", async () => {
+    const { impl, calculator } = setup();
+    calculator.pathingAnswer = () => ({ classId: 3, ascendancy: "Duelist1" });
+
+    await expect(impl.treeSpec("<x/>")).resolves.toEqual({
+      ok: true,
+      value: { classId: 3, ascendancy: "Duelist1" },
+    });
+    expect(calculator.calls).toEqual(["spec:<x/>"]);
+  });
+
+  it.each<
+    [string, () => unknown, (impl: ReturnType<typeof setup>["impl"]) => Promise<Reply<unknown>>]
+  >([
+    ["editXml without its XML", () => ({ xml: "" }), (impl) => impl.editXml("<x/>", [])],
+    [
+      "treeVariant with a fraction",
+      () => ({ variant: 1.5 }),
+      (impl) => impl.treeVariant("<x/>", 1),
+    ],
+    ["treeSpec without its class", () => ({ ascendancy: null }), (impl) => impl.treeSpec("<x/>")],
+  ])("%s is a violation", async (_, answer, ask) => {
+    const { impl, calculator } = setup();
+    calculator.pathingAnswer = answer;
+
+    expect(violation(await ask(impl))).toMatch(/^tree (xml|variant|spec): /);
+  });
+
   it.each<[TreeEdit, string]>([
     [{ kind: "alloc", node: 4 }, "allocPath:<x/>:4"],
     [{ kind: "dealloc", node: 5 }, "deallocPath:<x/>:5"],
@@ -602,6 +730,47 @@ describe("createWasmEngine", () => {
 
     expect(violation(await impl.editTree("<x/>", { kind: "alloc", node: 4 }))).toMatch(
       /^tree edit error: /,
+    );
+  });
+
+  it.each<[BuildText, string]>([
+    [{ format: "code", text: " eJyzCQ==\n" }, "explain code:eJyzCQ==:Life"],
+    [{ format: "xml", text: "\n<PathOfBuilding2/>  " }, "explain xml:<PathOfBuilding2/>:Life"],
+  ])("explain sends trimmed %o and the stat to its entry point", async (build, call) => {
+    const { impl, calculator } = setup();
+
+    await expect(impl.explain(build, "Life")).resolves.toEqual({ ok: true, value: RAW_BREAKDOWN });
+    expect(calculator.calls).toEqual([call]);
+  });
+
+  it("explain passes on a stat the engine cannot explain as null", async () => {
+    const { impl, calculator } = setup();
+    calculator.explanation = () => null;
+
+    await expect(impl.explain({ format: "code", text: "x" }, "Armour")).resolves.toEqual({
+      ok: true,
+      value: null,
+    });
+  });
+
+  it("explain returns the engine's thrown build error", async () => {
+    const { impl, calculator } = setup();
+    calculator.explanation = () => throwPayload(BUILD_ERROR);
+
+    await expect(impl.explain({ format: "code", text: "x" }, "Life")).resolves.toEqual({
+      ok: false,
+      error: BUILD_ERROR,
+    });
+  });
+
+  it("explain reports a contribution of an unknown kind as a violation", async () => {
+    const { impl, calculator } = setup();
+    calculator.explanation = () => [
+      { term: "Value", kind: "Flag", value: 1, source: null, sourceName: null, tags: [] },
+    ];
+
+    expect(violation(await impl.explain({ format: "code", text: "x" }, "Life"))).toMatch(
+      /^breakdown: /,
     );
   });
 });

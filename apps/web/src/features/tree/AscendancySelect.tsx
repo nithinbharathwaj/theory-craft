@@ -18,7 +18,7 @@ interface AscendancySelectProps {
 
 export function AscendancySelect({ build, onFailure }: AscendancySelectProps) {
   const selectId = useId();
-  const specClass = useBuildStore((s) => s.specClass);
+  const treeSpec = useBuildStore((s) => s.treeSpec);
   const classes = useBuildStore((s) => s.classes);
   const setAscendancy = useBuildStore((s) => s.setAscendancy);
   const open = useBuildStore((s) => s.build === build);
@@ -27,7 +27,7 @@ export function AscendancySelect({ build, onFailure }: AscendancySelectProps) {
   useEffect(() => {
     if (!open) return;
     let current = true;
-    Promise.all([specClass(build.id), classes()]).then(
+    Promise.all([treeSpec(build.id), classes()]).then(
       ([spec, all]) => {
         const chosen = all.find((c) => c.id === spec.classId);
         if (current && chosen !== undefined) {
@@ -41,7 +41,7 @@ export function AscendancySelect({ build, onFailure }: AscendancySelectProps) {
     return () => {
       current = false;
     };
-  }, [build, open, specClass, classes]);
+  }, [build, open, treeSpec, classes]);
 
   if (!open || character === undefined) return null;
   const { chosen, ascendancy } = character;

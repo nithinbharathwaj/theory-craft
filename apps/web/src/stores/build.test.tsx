@@ -2,10 +2,14 @@ import { describe, expect, it } from "vitest";
 
 import type { EngineClient } from "../engine/Engine.ts";
 import { EngineError } from "../engine/EngineError.ts";
-import type { BuildText, CalcResult, ClassInfo, EngineInfo } from "../engine/contract.ts";
+import type {
+  BuildText,
+  CalcResult,
+  ClassInfo,
+  EngineInfo,
+  TreeChange,
+} from "../engine/contract.ts";
 import { NewCharacterError, newBuildXml } from "../features/new-build/buildXml.ts";
-import { buildTreeModel } from "../features/tree/render/model.ts";
-import { exportCode } from "../lib/library/exportCode.ts";
 import {
   CALC_RESULT as RESULT,
   ENGINE_INFO as INFO,
@@ -13,7 +17,14 @@ import {
   WITCH,
   fakeEngine,
 } from "../test/fakeEngine.ts";
-import { type EngineStatus, createBuildStore } from "./build.tsx";
+import { replaceCharacter } from "../lib/library/characterXml.ts";
+import { exportCode } from "../lib/library/exportCode.ts";
+import {
+  type BuildLibrary,
+  type SavedBuild,
+  createMemoryLibrary,
+} from "../lib/library/savedBuild.ts";
+import { BuildNotSavedError, type EngineStatus, createBuildStore } from "./build.tsx";
 
 const BUILD: BuildText = { format: "code", text: "eJw" };
 const CORRUPT = new EngineError({ source: "build", error: { kind: "Corrupt" } });
@@ -202,7 +213,6 @@ describe("createBuildStore", () => {
       result: RESULT,
       createdAt: 42,
       character: { className: "Witch", ascendancyName: "Infernalist", level: 50 },
-      allocated: new Set([WITCH.startNode, 32699]),
     });
     expect(store.getState()).toMatchObject({ build, engineStatus: "ready" });
   });
@@ -218,7 +228,6 @@ describe("createBuildStore", () => {
     });
 
     expect(build?.character).toEqual({ className: "Witch", ascendancyName: null, level: 1 });
-    expect(build?.allocated).toEqual(new Set([WITCH.startNode]));
   });
 
   it("createBuild rethrows a class list failure and keeps the engine ready", async () => {
@@ -356,8 +365,12 @@ describe("createBuildStore updateBuild", () => {
 
     expect(calculated[1]).toEqual({
       format: "xml",
-      text: newBuildXml({ classId: 1, ascendancy: null, level: 50 }, [WITCH], "0_5"),
+      text: replaceCharacter(
+        newBuildXml({ classId: 1, ascendancy: null, level: 1 }, [WITCH], "0_5"),
+        newBuildXml({ classId: 1, ascendancy: null, level: 50 }, [WITCH], "0_5"),
+      ),
     });
+    expect(calculated[1]?.text).toContain('<Build level="50"');
     expect(updated).toMatchObject({
       id: "n1",
       name: "Renamed",
@@ -366,6 +379,35 @@ describe("createBuildStore updateBuild", () => {
     });
     expect(store.getState().build).toBe(updated);
     expect(store.getState().kpiHistory.get("n1")).toEqual({ Life: [65, 683] });
+  });
+
+  it("keeps the config and skills of the build it updates, after a queued edit", async () => {
+    const calculated: BuildText[] = [];
+    const engine = fakeEngine({
+      calculate: (input) => {
+        calculated.push(input);
+        return Promise.resolve(RESULT);
+      },
+    });
+    const store = createBuildStore({ engine, newId: () => "n1" });
+    await store.getState().createBuild(WITCH_L1);
+
+    const edited = store
+      .getState()
+      .editBuild("n1", (xml) =>
+        xml.replace(
+          '<ConfigSet id="1"/>',
+          '<ConfigSet id="1"><Input name="a" number="1"/></ConfigSet>',
+        ),
+      );
+    const updated = store.getState().updateBuild("n1", { ...WITCH_L1, level: 50 });
+    await Promise.all([edited, updated]);
+
+    const text = calculated.at(-1)?.text ?? "";
+    expect(calculated).toHaveLength(3);
+    expect(text).toContain('<Build level="50"');
+    expect(text).toContain('<ConfigSet id="1"><Input name="a" number="1"/></ConfigSet>');
+    expect(text).toContain('<SkillSet id="1"/>');
   });
 
   it("rejects an id that is not the open new build", async () => {
@@ -377,6 +419,249 @@ describe("createBuildStore updateBuild", () => {
     );
     await expect(store.getState().updateBuild("missing", WITCH_L1)).rejects.toThrow(
       "build missing is not an open new build",
+    );
+  });
+});
+
+describe("createBuildStore library", () => {
+  const WITCH_L1 = { classId: 1, ascendancy: null, level: 1, name: "Witch build" };
+  const SAVED_NEW: SavedBuild = {
+    id: "n9",
+    origin: "new",
+    name: "Saved witch",
+    character: { className: "Witch", ascendancyName: "Lich", level: 70 },
+    input: { format: "xml", text: "<PathOfBuilding2/>" },
+    createdAt: 5,
+    updatedAt: 6,
+  };
+
+  function clock(...times: number[]): () => number {
+    return () => times.shift() ?? -1;
+  }
+
+  it("importBuild saves the imported input with its creation and edit times", async () => {
+    const library = createMemoryLibrary();
+    const store = createBuildStore({
+      engine: fakeEngine(),
+      library,
+      newId: () => "b1",
+      now: clock(42, 43),
+    });
+
+    await store.getState().importBuild(BUILD);
+
+    expect(await library.get("b1")).toEqual({
+      id: "b1",
+      origin: "import",
+      input: BUILD,
+      createdAt: 42,
+      updatedAt: 43,
+    });
+  });
+
+  it("createBuild and updateBuild save the new build under one id with a fresh edit time", async () => {
+    const library = createMemoryLibrary();
+    const store = createBuildStore({
+      engine: fakeEngine(),
+      library,
+      newId: () => "n1",
+      now: clock(100, 101, 200),
+    });
+    await store.getState().createBuild(WITCH_L1);
+
+    await store.getState().updateBuild("n1", { ...WITCH_L1, level: 50, name: "Renamed" });
+
+    expect(await library.get("n1")).toEqual({
+      id: "n1",
+      origin: "new",
+      name: "Renamed",
+      character: { className: "Witch", ascendancyName: null, level: 50 },
+      input: {
+        format: "xml",
+        text: replaceCharacter(
+          newBuildXml({ classId: 1, ascendancy: null, level: 1 }, [WITCH], "0_5"),
+          newBuildXml({ classId: 1, ascendancy: null, level: 50 }, [WITCH], "0_5"),
+        ),
+      },
+      createdAt: 100,
+      updatedAt: 200,
+    });
+  });
+
+  it("does not save a failed import", async () => {
+    const library = createMemoryLibrary();
+    const engine = fakeEngine({ calculate: () => Promise.reject(CORRUPT) });
+    const store = createBuildStore({ engine, library, newId: () => "b1" });
+
+    await expect(store.getState().importBuild(BUILD)).rejects.toBe(CORRUPT);
+    expect(await library.get("b1")).toBeUndefined();
+  });
+
+  it("keeps the calculated build and reports the error when saving fails", async () => {
+    const full = new DOMException("quota", "QuotaExceededError");
+    const library: BuildLibrary = { ...createMemoryLibrary(), put: () => Promise.reject(full) };
+    const reported: unknown[] = [];
+    const store = createBuildStore({
+      engine: fakeEngine(),
+      library,
+      reportError: (error) => reported.push(error),
+      newId: () => "b1",
+    });
+
+    const build = await store.getState().importBuild(BUILD);
+
+    expect(build?.id).toBe("b1");
+    expect(store.getState().build).toBe(build);
+    expect(reported).toEqual([full]);
+  });
+
+  it("openBuild calculates a saved build's input and opens it without touching its record", async () => {
+    const library = createMemoryLibrary();
+    await library.put(SAVED_NEW);
+    const calculated: BuildText[] = [];
+    const engine = fakeEngine({
+      calculate: (input) => {
+        calculated.push(input);
+        return Promise.resolve(RESULT);
+      },
+    });
+    const store = createBuildStore({ engine, library, now: clock(999) });
+
+    const build = await store.getState().openBuild("n9");
+
+    expect(calculated).toEqual([SAVED_NEW.input]);
+    expect(build).toEqual({
+      id: "n9",
+      origin: "new",
+      name: "Saved witch",
+      character: SAVED_NEW.character,
+      input: SAVED_NEW.input,
+      result: RESULT,
+      createdAt: 5,
+    });
+    expect(store.getState()).toMatchObject({ build, engineStatus: "ready" });
+    expect(await library.get("n9")).toEqual(SAVED_NEW);
+  });
+
+  it("openBuild opens a saved import as an imported build", async () => {
+    const library = createMemoryLibrary();
+    await library.put({ id: "i9", origin: "import", input: BUILD, createdAt: 1, updatedAt: 2 });
+    const store = createBuildStore({ engine: fakeEngine(), library });
+
+    const build = await store.getState().openBuild("i9");
+
+    expect(build).toEqual({
+      id: "i9",
+      origin: "import",
+      input: BUILD,
+      result: RESULT,
+      createdAt: 1,
+    });
+  });
+
+  it("openBuild returns the open build without recalculating it", async () => {
+    let calls = 0;
+    const engine = fakeEngine({
+      calculate: () => {
+        calls++;
+        return Promise.resolve(RESULT);
+      },
+    });
+    const store = createBuildStore({ engine, newId: () => "b1" });
+    const imported = await store.getState().importBuild(BUILD);
+
+    await expect(store.getState().openBuild("b1")).resolves.toBe(imported);
+    expect(calls).toBe(1);
+  });
+
+  it("openBuild rejects an id the library does not have and keeps the open build", async () => {
+    const store = createBuildStore({ engine: fakeEngine(), newId: () => "b1" });
+    const imported = await store.getState().importBuild(BUILD);
+
+    const opening = store.getState().openBuild("gone");
+
+    await expect(opening).rejects.toBeInstanceOf(BuildNotSavedError);
+    await expect(opening).rejects.toMatchObject({ buildId: "gone" });
+    expect(store.getState().build).toBe(imported);
+  });
+});
+
+describe("createBuildStore editBuild", () => {
+  const XML = "<PathOfBuilding2><Build/></PathOfBuilding2>";
+
+  function recording(
+    reply: (input: BuildText) => Promise<CalcResult> = () => Promise.resolve(RESULT),
+  ) {
+    const calculated: BuildText[] = [];
+    const engine = fakeEngine({
+      calculate: (input) => {
+        calculated.push(input);
+        return reply(input);
+      },
+    });
+    return { calculated, engine };
+  }
+
+  it("edits the XML of an imported code, recalculates and saves it as XML", async () => {
+    const { calculated, engine } = recording();
+    const library = createMemoryLibrary();
+    const store = createBuildStore({ engine, library, newId: () => "b1", now: () => 7 });
+    await store
+      .getState()
+      .importBuild({ format: "code", text: await exportCode({ format: "xml", text: XML }) });
+
+    const edited = await store.getState().editBuild("b1", (xml) => `${xml}<!--edited-->`);
+
+    const input = { format: "xml", text: `${XML}<!--edited-->` };
+    expect(calculated.at(-1)).toEqual(input);
+    expect(edited).toMatchObject({ id: "b1", origin: "import", input, createdAt: 7 });
+    expect(store.getState().build).toBe(edited);
+    expect(await library.get("b1")).toMatchObject({ input, updatedAt: 7 });
+  });
+
+  it("applies overlapping edits in order, each to the result of the one before", async () => {
+    const first = deferred<CalcResult>();
+    const replies = [
+      () => Promise.resolve(RESULT),
+      () => first.promise,
+      () => Promise.resolve(RESULT),
+    ];
+    const { calculated, engine } = recording(() => replies.shift()?.() ?? Promise.reject(CORRUPT));
+    const store = createBuildStore({ engine, newId: () => "b1" });
+    await store.getState().importBuild({ format: "xml", text: XML });
+
+    const a = store.getState().editBuild("b1", (xml) => `${xml}a`);
+    const b = store.getState().editBuild("b1", (xml) => `${xml}b`);
+    await Promise.resolve();
+    first.resolve(RESULT);
+    await Promise.all([a, b]);
+
+    expect(calculated.map((input) => input.text)).toEqual([XML, `${XML}a`, `${XML}ab`]);
+    expect(store.getState().build?.input.text).toBe(`${XML}ab`);
+  });
+
+  it("keeps the build when an edit fails, and runs the next edit", async () => {
+    const replies = [
+      () => Promise.resolve(RESULT),
+      () => Promise.reject(CORRUPT),
+      () => Promise.resolve(RESULT),
+    ];
+    const { engine } = recording(() => replies.shift()?.() ?? Promise.reject(CORRUPT));
+    const store = createBuildStore({ engine, newId: () => "b1" });
+    const imported = await store.getState().importBuild({ format: "xml", text: XML });
+
+    await expect(store.getState().editBuild("b1", (xml) => `${xml}a`)).rejects.toBe(CORRUPT);
+    expect(store.getState().build).toBe(imported);
+    await store.getState().editBuild("b1", (xml) => `${xml}b`);
+
+    expect(store.getState().build?.input.text).toBe(`${XML}b`);
+  });
+
+  it("rejects an edit of a build that is not open", async () => {
+    const store = createBuildStore({ engine: fakeEngine() });
+
+    await expect(store.getState().editBuild("b1", (xml) => xml)).rejects.toThrow(
+      "build b1 is not open",
     );
   });
 });
@@ -414,116 +699,54 @@ describe("createBuildStore tree", () => {
 });
 
 describe("createBuildStore tree edits", () => {
-  const XML = [
-    "<PathOfBuilding2>",
-    '<Tree activeSpec="1"><Spec nodes="54447"><Overrides/></Spec></Tree>',
-    "</PathOfBuilding2>",
-  ].join("");
-  const MODEL = buildTreeModel(
-    [
-      ...TREE.nodes,
-      {
-        id: 2,
-        position: { x: 10, y: 0 },
-        kind: "small",
-        hasEffectArt: false,
-        group: 1,
-        name: "Life",
-        ascendancy: null,
-        art: { icon: null, overlay: null, effect: null },
-        unlockConstraint: [],
-        classes: [],
-        variants: [],
-        variantRequirement: null,
-        stats: [],
-      },
-    ],
-    [],
-  );
+  const XML =
+    '<PathOfBuilding2><Tree activeSpec="1"><Spec nodes="54447"/></Tree></PathOfBuilding2>';
   const INVALID_OP = new EngineError({
     source: "build",
     error: { kind: "InvalidOp", fault: "NoPath" },
   });
 
-  function nodesOf(xml: string): string | null {
-    return (
-      new DOMParser()
-        .parseFromString(xml, "application/xml")
-        .getElementsByTagName("Spec")
-        .item(0)
-        ?.getAttribute("nodes") ?? null
-    );
-  }
-
-  it("editTree applies the engine's ops to the build XML decoded from its code and recalculates", async () => {
-    const asked: string[] = [];
+  function editing(answer: (xml: string, edits: readonly TreeChange[]) => string) {
+    const asked: [string, readonly TreeChange[]][] = [];
     const calculated: BuildText[] = [];
     const engine = fakeEngine({
-      tree: () => Promise.resolve(MODEL),
-      editTree: (xml, edit) => {
-        asked.push(xml);
-        expect(edit).toEqual({ kind: "alloc", node: 2 });
-        return Promise.resolve({ ops: [{ op: "alloc", node_id: 2 }] });
+      editXml: (xml, edits) => {
+        asked.push([xml, edits]);
+        return Promise.resolve({ xml: answer(xml, edits) });
       },
       calculate: (input) => {
         calculated.push(input);
         return Promise.resolve(RESULT);
       },
     });
-    const store = createBuildStore({ engine, newId: () => "i1" });
+    return { asked, calculated, engine };
+  }
+
+  it("editTree sends the XML decoded from the code and every edit to the engine, then recalculates and saves its XML", async () => {
+    const { asked, calculated, engine } = editing(() => "<edited/>");
+    const library = createMemoryLibrary();
+    const store = createBuildStore({ engine, library, newId: () => "i1", now: () => 3 });
     await store
       .getState()
       .importBuild({ format: "code", text: await exportCode({ format: "xml", text: XML }) });
+    const edits: readonly TreeChange[] = [
+      { kind: "alloc", node: 2 },
+      { kind: "dealloc", node: 2 },
+    ];
 
-    const edited = await store.getState().editTree("i1", { kind: "alloc", node: 2 });
+    const edited = await store.getState().editTree("i1", ...edits);
 
-    expect(asked).toEqual([XML]);
-    expect(calculated[1]?.format).toBe("xml");
-    expect(nodesOf(calculated[1]?.text ?? "")).toBe("54447,2");
+    expect(asked).toEqual([[XML, edits]]);
+    expect(calculated[1]).toEqual({ format: "xml", text: "<edited/>" });
     expect(edited).toMatchObject({ id: "i1", origin: "import", input: calculated[1] });
     expect(store.getState().build).toBe(edited);
-  });
-
-  it("editTree asks for each edit on the XML the previous one left, in one recalculation", async () => {
-    const asked: string[] = [];
-    const calculated: string[] = [];
-    const engine = fakeEngine({
-      tree: () => Promise.resolve(MODEL),
-      editTree: (xml, edit) => {
-        asked.push(nodesOf(xml) ?? "");
-        return Promise.resolve({
-          ops: [{ op: edit.kind === "dealloc" ? "dealloc" : "alloc", node_id: edit.node }],
-        });
-      },
-      calculate: (input) => {
-        calculated.push(input.text);
-        return Promise.resolve(RESULT);
-      },
-    });
-    const store = createBuildStore({ engine, newId: () => "i1" });
-    await store.getState().importBuild({ format: "xml", text: XML });
-
-    await store.getState().editTree("i1", { kind: "alloc", node: 2 }, { kind: "dealloc", node: 2 });
-
-    expect(asked).toEqual(["54447", "54447,2"]);
-    expect(calculated.map(nodesOf)).toEqual(["54447", "54447"]);
-  });
-
-  it.each([
-    ['<VariantOverride effectId="19993" nodeId="7"/>', 19993],
-    ['<VariantOverride effectId="19993" nodeId="8"/>', null],
-  ])("variantOf reads the override %s of node 7", async (override, want) => {
-    const store = createBuildStore({ engine: fakeEngine(), newId: () => "i1" });
-    const xml = `<PathOfBuilding2><Tree><Spec nodes="54447"><Overrides>${override}</Overrides></Spec></Tree></PathOfBuilding2>`;
-    await store.getState().importBuild({ format: "xml", text: xml });
-
-    await expect(store.getState().variantOf("i1", 7)).resolves.toBe(want);
+    expect(await library.get("i1")).toMatchObject({ input: calculated[1] });
   });
 
   it("editTree rejects a refused edit and keeps the build without recalculating", async () => {
     let calculations = 0;
     const engine = fakeEngine({
-      editTree: () => Promise.reject(INVALID_OP),
+      editXml: () => Promise.reject(INVALID_OP),
       calculate: () => {
         calculations += 1;
         return Promise.resolve(RESULT);
@@ -540,15 +763,7 @@ describe("createBuildStore tree edits", () => {
   });
 
   it("overlapping tree edits run in order, each on the XML the one before left", async () => {
-    const asked: (string | null)[] = [];
-    const engine = fakeEngine({
-      tree: () => Promise.resolve(MODEL),
-      editTree: (xml, edit) => {
-        asked.push(nodesOf(xml));
-        const op = edit.kind === "alloc" ? "alloc" : "dealloc";
-        return Promise.resolve({ ops: [{ op, node_id: edit.node }] });
-      },
-    });
+    const { asked, engine } = editing((xml, edits) => `${xml}+${JSON.stringify(edits)}`);
     const store = createBuildStore({ engine, newId: () => "i1" });
     await store.getState().importBuild({ format: "xml", text: XML });
 
@@ -556,11 +771,14 @@ describe("createBuildStore tree edits", () => {
     const second = store.getState().editTree("i1", { kind: "dealloc", node: 2 });
     await Promise.all([first, second]);
 
-    expect(asked).toEqual(["54447", "54447,2"]);
-    expect(nodesOf(store.getState().build?.input.text ?? "")).toBe("54447");
+    const afterFirst = `${XML}+${JSON.stringify([{ kind: "alloc", node: 2 }])}`;
+    expect(asked.map(([xml]) => xml)).toEqual([XML, afterFirst]);
+    expect(store.getState().build?.input.text).toBe(
+      `${afterFirst}+${JSON.stringify([{ kind: "dealloc", node: 2 }])}`,
+    );
   });
 
-  it("previewTreeEdit and treePath answer for the open build's XML and change nothing", async () => {
+  it("previewTreeEdit, treePath, treeSpec and variantOf answer for the open build's XML and change nothing", async () => {
     const asked: string[] = [];
     const engine = fakeEngine({
       editTree: (xml) => {
@@ -571,23 +789,37 @@ describe("createBuildStore tree edits", () => {
         asked.push(xml);
         return Promise.resolve({ path: [node] });
       },
+      treeSpec: (xml) => {
+        asked.push(xml);
+        return Promise.resolve({ classId: 3, ascendancy: "Duelist1" });
+      },
+      treeVariant: (xml, node) => {
+        asked.push(xml);
+        return Promise.resolve({ variant: node === 635 ? 20051 : null });
+      },
     });
     const store = createBuildStore({ engine, newId: () => "i1" });
     const imported = await store.getState().importBuild({ format: "xml", text: XML });
 
     const removal = await store.getState().previewTreeEdit("i1", { kind: "dealloc", node: 2 });
     const path = await store.getState().treePath("i1", 2);
+    const spec = await store.getState().treeSpec("i1");
+    const chosen = await store.getState().variantOf("i1", 635);
+    const unchosen = await store.getState().variantOf("i1", 7);
 
     expect(removal).toEqual({ ops: [{ op: "dealloc", node_id: 2 }] });
     expect(path).toEqual({ path: [2] });
-    expect(asked).toEqual([XML, XML]);
+    expect(spec).toEqual({ classId: 3, ascendancy: "Duelist1" });
+    expect([chosen, unchosen]).toEqual([20051, null]);
+    expect(asked).toEqual([XML, XML, XML, XML, XML]);
     expect(store.getState().build).toBe(imported);
   });
 
-  it("rejects a tree edit or path of a build that is not open", async () => {
+  it("rejects a tree edit or read of a build that is not open", async () => {
     const store = createBuildStore({ engine: fakeEngine() });
 
     await expect(store.getState().treePath("gone", 2)).rejects.toThrow("build gone is not open");
+    await expect(store.getState().treeSpec("gone")).rejects.toThrow("build gone is not open");
     await expect(store.getState().editTree("gone", { kind: "alloc", node: 2 })).rejects.toThrow(
       "build gone is not open",
     );
@@ -597,9 +829,10 @@ describe("createBuildStore tree edits", () => {
 describe("createBuildStore ascendancy", () => {
   const WITCH_L1 = { classId: 1, ascendancy: "Witch1", level: 1, name: "Fire witch" };
 
-  async function openWitch() {
+  async function openWitch(editXml: EngineClient["editXml"]) {
     const calculated: string[] = [];
     const engine = fakeEngine({
+      editXml,
       calculate: (input) => {
         calculated.push(input.text);
         return Promise.resolve(RESULT);
@@ -610,35 +843,37 @@ describe("createBuildStore ascendancy", () => {
     return { store, calculated };
   }
 
-  it("specClass reads the open build's class and ascendancy", async () => {
-    const { store } = await openWitch();
-
-    await expect(store.getState().specClass("n1")).resolves.toEqual({
-      classId: 1,
-      ascendancy: "Witch1",
+  it("setAscendancy has the engine change the ascendancy, recalculates and renames the character", async () => {
+    const asked: (readonly TreeChange[])[] = [];
+    const { store, calculated } = await openWitch((_, edits) => {
+      asked.push(edits);
+      return Promise.resolve({ xml: "<blood-mage/>" });
     });
-  });
-
-  it("setAscendancy swaps the ascendancy start, recalculates and renames the character", async () => {
-    const { store, calculated } = await openWitch();
 
     const changed = await store.getState().setAscendancy("n1", "Witch2");
 
-    expect(calculated[1]).toContain('ascendancyInternalId="Witch2"');
-    expect(calculated[1]).toContain(`nodes="${String(WITCH.startNode)},59822"`);
+    expect(asked).toEqual([[{ kind: "setAscendancy", ascendancy: "Witch2" }]]);
+    expect(calculated[1]).toBe("<blood-mage/>");
     expect(changed).toMatchObject({ character: { ascendancyName: "Blood Mage" } });
-    await expect(store.getState().specClass("n1")).resolves.toEqual({
-      classId: 1,
-      ascendancy: "Witch2",
-    });
   });
 
-  it("setAscendancy rejects an ascendancy of another class without recalculating", async () => {
-    const { store, calculated } = await openWitch();
+  it("setAscendancy to none clears the character's ascendancy", async () => {
+    const { store } = await openWitch((xml) => Promise.resolve({ xml }));
 
-    await expect(store.getState().setAscendancy("n1", "Ranger1")).rejects.toThrow(
-      "Ranger1 is not one of the Witch's",
-    );
+    const changed = await store.getState().setAscendancy("n1", null);
+
+    expect(changed).toMatchObject({ character: { ascendancyName: null } });
+  });
+
+  it("setAscendancy rejects what the engine refuses without recalculating", async () => {
+    const refused = new EngineError({
+      source: "build",
+      error: { kind: "InvalidOp", fault: "UnknownAscendancy" },
+    });
+    const { store, calculated } = await openWitch(() => Promise.reject(refused));
+
+    await expect(store.getState().setAscendancy("n1", "Ranger1")).rejects.toBe(refused);
     expect(calculated).toHaveLength(1);
+    expect(store.getState().build).toMatchObject({ character: { ascendancyName: "Infernalist" } });
   });
 });

@@ -33,8 +33,8 @@ pub use error::Error;
 pub use geometry::tree_geometry_json;
 #[cfg(target_arch = "wasm32")]
 pub use js::Engine;
-pub use json::calculation_json;
-pub use pathing::{TreeEdit, edit_json, edit_xml, path_json, variant_json};
+pub use json::{calculation_json, explanation_json};
+pub use pathing::{TreeEdit, edit_json, edit_xml, path_json, spec_json, variant_json};
 pub use tree::{TREE_VERSION, tree_json};
 
 // The parser edge ADR-0005 §1 allows; this crate wires `RustModParser` as a `ModSource` once
@@ -44,7 +44,7 @@ use tc_modparser as _;
 use tc_build::{Build, Limits, decode};
 use tc_core::RequestBudget;
 use tc_data::GameData;
-use tc_engine::Calculation;
+use tc_engine::{Calculation, Contribution};
 
 /// A build as the user gives it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -81,4 +81,21 @@ fn read_build(input: BuildInput<'_>, budget: &mut RequestBudget) -> Result<Build
         }
     }
     .map_err(Error::Build)
+}
+
+/// Calculates the build `input` as [`calculate`] does, then explains the player's output stat
+/// `stat` with [`Calculation::explain`]: `None` when the stat cannot be explained yet.
+///
+/// # Errors
+///
+/// As [`calculate`]; [`Error::Calc`] when the breakdown's query stops.
+pub fn explain(
+    data: &GameData,
+    input: BuildInput<'_>,
+    stat: &str,
+    budget: &mut RequestBudget,
+) -> Result<Option<Vec<Contribution>>, Error> {
+    calculate(data, input, budget)?
+        .explain(stat, budget)
+        .map_err(Error::Calc)
 }

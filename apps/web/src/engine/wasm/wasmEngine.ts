@@ -2,18 +2,27 @@ import { z } from "zod";
 
 import { toCalcResult } from "../adapt.ts";
 import { parseClasses } from "../classes.ts";
+import { parseConfigOptions } from "../configOptions.ts";
 import {
+  type Breakdown,
+  BreakdownSchema,
   type BuildText,
   type CalcResult,
-  type ClassInfo,
   type EngineImpl,
   type EngineInfo,
+  type NumericOutputKey,
   type Reply,
   type TreeEdit,
   type TreeOps,
   type TreePath,
+  type TreeSpec,
+  type TreeVariant,
+  type TreeXml,
   TreeOpsSchema,
   TreePathSchema,
+  TreeSpecSchema,
+  TreeVariantSchema,
+  TreeXmlSchema,
 } from "../contract.ts";
 import { DEFAULT_LOAD_TIMEOUT_MS } from "../client.ts";
 import { dataUrl } from "../dataUrl.ts";
@@ -32,6 +41,11 @@ export interface WasmCalculator {
   deallocPath(xml: string, node: number): unknown;
   setVariant(xml: string, node: number, effect: number): unknown;
   path(xml: string, node: number): unknown;
+  editXml(xml: string, edits: unknown[]): unknown;
+  variant(xml: string, node: number): unknown;
+  spec(xml: string): unknown;
+  explainXml(xml: string, stat: string): unknown;
+  explainCode(code: string, stat: string): unknown;
 }
 
 export type DataFiles = ReadonlyMap<string, Uint8Array>;
@@ -141,7 +155,6 @@ function readManifest(bytes: Uint8Array): Manifest | undefined {
 
 export function createWasmEngine(deps: WasmEngineDeps): EngineImpl {
   let loading: Promise<Reply<Loaded>> | undefined;
-  let classes: readonly ClassInfo[] | undefined;
 
   const url = (path: string) => dataUrl(`data/${deps.dataDir}/${path}`);
 
@@ -238,23 +251,37 @@ export function createWasmEngine(deps: WasmEngineDeps): EngineImpl {
     }
   };
 
-  const readClasses = ({ files, manifest }: Loaded): Reply<readonly ClassInfo[]> => {
-    const path = manifest?.files.find((file) => file.name === "classes")?.path;
+  const readFile = <T>(
+    { files, manifest }: Loaded,
+    name: string,
+    parse: (text: string) => T,
+  ): Reply<T> => {
+    const path = manifest?.files.find((file) => file.name === name)?.path;
     const bytes = path === undefined ? undefined : files.get(path);
-    if (bytes === undefined) return violation("classes", "the manifest lists no classes file");
+    if (bytes === undefined) return violation(name, `the manifest lists no ${name} file`);
     try {
-      return { ok: true, value: parseClasses(JSON.parse(new TextDecoder().decode(bytes))) };
+      return { ok: true, value: parse(new TextDecoder().decode(bytes)) };
     } catch (err: unknown) {
-      if (err instanceof SyntaxError || err instanceof z.ZodError) return violation("classes", err);
+      if (err instanceof SyntaxError || err instanceof z.ZodError) return violation(name, err);
       throw err;
     }
   };
 
-  const run = (engine: WasmCalculator, build: BuildText): Reply<unknown> => {
-    const text = build.text.trim();
+  const cached = <T>(name: string, parse: (text: string) => T) => {
+    let value: T | undefined;
+    return async (): Promise<Reply<T>> => {
+      if (value !== undefined) return { ok: true, value };
+      const reply = await loaded();
+      if (!reply.ok) return reply;
+      const read = readFile(reply.value, name, parse);
+      if (read.ok) value = read.value;
+      return read;
+    };
+  };
+
+  const run = (invoke: () => unknown): Reply<unknown> => {
     try {
-      const raw = build.format === "code" ? engine.calculateCode(text) : engine.calculateXml(text);
-      return { ok: true, value: raw };
+      return { ok: true, value: invoke() };
     } catch (thrown: unknown) {
       return fromThrown(thrown, "calculation error");
     }
@@ -288,6 +315,13 @@ export function createWasmEngine(deps: WasmEngineDeps): EngineImpl {
     }
   };
 
+  const calculateBuild = (engine: WasmCalculator, build: BuildText): Reply<unknown> => {
+    const text = build.text.trim();
+    return run(() =>
+      build.format === "code" ? engine.calculateCode(text) : engine.calculateXml(text),
+    );
+  };
+
   return {
     async load(): Promise<Reply<EngineInfo>> {
       const reply = await loaded();
@@ -298,19 +332,13 @@ export function createWasmEngine(deps: WasmEngineDeps): EngineImpl {
         value: { kind: "wasm", pobCommit: engine.pobCommit, treeVersion: engine.treeVersion },
       };
     },
-    async classes(): Promise<Reply<readonly ClassInfo[]>> {
-      if (classes !== undefined) return { ok: true, value: classes };
-      const reply = await loaded();
-      if (!reply.ok) return reply;
-      const read = readClasses(reply.value);
-      if (read.ok) classes = read.value;
-      return read;
-    },
+    classes: cached("classes", (text) => parseClasses(JSON.parse(text))),
+    configOptions: cached("config_options", parseConfigOptions),
     async calculate(build: BuildText): Promise<Reply<CalcResult>> {
       const reply = await loaded();
       if (!reply.ok) return reply;
       const started = deps.now();
-      const ran = run(reply.value.engine, build);
+      const ran = calculateBuild(reply.value.engine, build);
       if (!ran.ok) return ran;
       const raw = RawCalculationSchema.safeParse(ran.value);
       if (!raw.success) return violation("calculation", raw.error);
@@ -334,5 +362,25 @@ export function createWasmEngine(deps: WasmEngineDeps): EngineImpl {
       pathing((engine) => edit(engine, xml, change), TreeOpsSchema, "tree edit"),
     treePath: (xml, node): Promise<Reply<TreePath>> =>
       pathing((engine) => engine.path(xml, node), TreePathSchema, "tree path"),
+    editXml: (xml, edits): Promise<Reply<TreeXml>> =>
+      pathing((engine) => engine.editXml(xml, [...edits]), TreeXmlSchema, "tree xml"),
+    treeVariant: (xml, node): Promise<Reply<TreeVariant>> =>
+      pathing((engine) => engine.variant(xml, node), TreeVariantSchema, "tree variant"),
+    treeSpec: (xml): Promise<Reply<TreeSpec>> =>
+      pathing((engine) => engine.spec(xml), TreeSpecSchema, "tree spec"),
+    async explain(build: BuildText, stat: NumericOutputKey): Promise<Reply<Breakdown>> {
+      const reply = await loaded();
+      if (!reply.ok) return reply;
+      const { engine } = reply.value;
+      const text = build.text.trim();
+      const ran = run(() =>
+        build.format === "code" ? engine.explainCode(text, stat) : engine.explainXml(text, stat),
+      );
+      if (!ran.ok) return ran;
+      const breakdown = BreakdownSchema.safeParse(ran.value);
+      return breakdown.success
+        ? { ok: true, value: breakdown.data }
+        : violation("breakdown", breakdown.error);
+    },
   };
 }

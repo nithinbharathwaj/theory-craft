@@ -9,6 +9,7 @@
   "scripts": {
     "generate": "node scripts/build-tokens.ts && node scripts/build-fixture-data.ts",
     "fonts:fetch": "node scripts/fetch-fonts.ts",
+    "icons": "node scripts/build-icons.ts",
     "engine": "node scripts/build-engine.ts",
     "art:fetch": "node scripts/fetch-art.ts",
     "assets:fetch": "node scripts/fetch-assets.ts",

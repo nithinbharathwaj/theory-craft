@@ -10,6 +10,7 @@ import {
 } from "../../lib/project.ts";
 import { SUPPORT_URL } from "../../lib/supportUrl.ts";
 import { type BuildState, useBuildStore } from "../../stores/build.tsx";
+import { usePreferencesStore } from "../../stores/preferencesContext.tsx";
 import { useClassArt } from "../../ui/art/artStore.tsx";
 import { Button } from "../../ui/Button.tsx";
 import { ExternalLink } from "../../ui/ExternalLink.tsx";
@@ -38,6 +39,8 @@ export function AboutPage() {
   const data = useBuildStore(dataText);
   const engine = useBuildStore(engineText);
   const art = useClassArt();
+  const gameArt = usePreferencesStore((s) => s.gameArt !== false);
+  const setPreference = usePreferencesStore((s) => s.setPreference);
   const versions = [
     ["App", `${__APP_VERSION__} (${__APP_COMMIT__})`],
     ["Data", data],
@@ -53,7 +56,7 @@ export function AboutPage() {
       <PageTitle className="display-title" documentTitle="About · theory-craft">
         About theory-craft
       </PageTitle>
-      <p>theory-craft is a free, open-source build planner for Path of Exile 2.</p>
+      <p>theory-craft is a free, source-available build planner for Path of Exile 2.</p>
       <p>{DISCLAIMER}</p>
       <p>
         Everything runs in your browser. There are no accounts, no ads and no tracking, and your
@@ -69,6 +72,17 @@ export function AboutPage() {
           </div>
         ))}
       </dl>
+      <label className={styles.toggle}>
+        <input
+          type="checkbox"
+          role="switch"
+          checked={gameArt}
+          onChange={(event) => {
+            setPreference("gameArt", event.target.checked);
+          }}
+        />
+        Use game art
+      </label>
       <div>
         <Button
           variant="ghost"
@@ -111,7 +125,10 @@ export function AboutPage() {
         <ExternalLink href={LUCIDE_LICENSE_URL}>Lucide</ExternalLink>, ISC licence.
       </p>
       <h3 className={styles.credit}>Licence</h3>
-      <p>theory-craft&apos;s code is MIT licensed. Game art is not covered by that licence.</p>
+      <p>
+        theory-craft&apos;s code is licensed under the Elastic License 2.0. Game art is not covered
+        by that licence.
+      </p>
 
       <div className={styles.links}>
         <ExternalLink href={ISSUES_URL} className={styles.buttonLink}>

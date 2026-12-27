@@ -6,20 +6,32 @@ import type { TreeModel } from "../features/tree/render/model.ts";
 import type { EngineClient } from "./Engine.ts";
 import { EngineError } from "./EngineError.ts";
 import {
+  type Breakdown,
+  BreakdownSchema,
   type BuildText,
   type CalcResult,
   CalcResultSchema,
   type ClassInfo,
   ClassListSchema,
+  type ConfigSection,
+  ConfigSectionListSchema,
   type EngineImpl,
   type EngineInfo,
   EngineInfoSchema,
   ErrorPayloadSchema,
+  type NumericOutputKey,
+  type TreeChange,
   type TreeEdit,
   type TreeOps,
   TreeOpsSchema,
   type TreePath,
   TreePathSchema,
+  type TreeSpec,
+  TreeSpecSchema,
+  type TreeVariant,
+  TreeVariantSchema,
+  type TreeXml,
+  TreeXmlSchema,
 } from "./contract.ts";
 import { TreeSchema } from "./tree.ts";
 
@@ -149,6 +161,11 @@ export function createEngineClient({
       await loaded(gen);
       return call(gen, (api) => api.classes(), ClassListSchema);
     },
+    async configOptions(): Promise<readonly ConfigSection[]> {
+      const gen = generation();
+      await loaded(gen);
+      return call(gen, (api) => api.configOptions(), ConfigSectionListSchema);
+    },
     async calculate(build: BuildText): Promise<CalcResult> {
       const gen = generation();
       await loaded(gen);
@@ -168,6 +185,26 @@ export function createEngineClient({
       const gen = generation();
       await loaded(gen);
       return call(gen, (api) => api.treePath(xml, node), TreePathSchema);
+    },
+    async editXml(xml: string, edits: readonly TreeChange[]): Promise<TreeXml> {
+      const gen = generation();
+      await loaded(gen);
+      return call(gen, (api) => api.editXml(xml, edits), TreeXmlSchema);
+    },
+    async treeVariant(xml: string, node: number): Promise<TreeVariant> {
+      const gen = generation();
+      await loaded(gen);
+      return call(gen, (api) => api.treeVariant(xml, node), TreeVariantSchema);
+    },
+    async treeSpec(xml: string): Promise<TreeSpec> {
+      const gen = generation();
+      await loaded(gen);
+      return call(gen, (api) => api.treeSpec(xml), TreeSpecSchema);
+    },
+    async explain(build: BuildText, stat: NumericOutputKey): Promise<Breakdown> {
+      const gen = generation();
+      await loaded(gen);
+      return call(gen, (api) => api.explain(build, stat), BreakdownSchema);
     },
     dispose() {
       if (current === undefined) return;

@@ -10,6 +10,9 @@ import {
   OP_FAULTS,
   TreeOpsSchema,
   TreePathSchema,
+  TreeSpecSchema,
+  TreeVariantSchema,
+  TreeXmlSchema,
 } from "./contract.ts";
 import { MECHANIC_MESSAGES } from "./mechanics.ts";
 import { RawCalculationSchema, RawEngineErrorSchema } from "./wasmPayload.ts";
@@ -48,6 +51,16 @@ const files = readdirSync(SAMPLES)
 
 function sample(name: string): unknown {
   return JSON.parse(readFileSync(new URL(name, SAMPLES), "utf8"));
+}
+
+function text(name: string): string {
+  return readFileSync(new URL(name, SAMPLES), "utf8");
+}
+
+function outsideSpec(xml: string): string {
+  return xml
+    .replace(/<Spec [^>]*>[\s\S]*?<\/Spec>/, "<Spec/>")
+    .replace(/ ascendClassName="[^"]*"/, "");
 }
 
 function withField(value: unknown, path: readonly (string | number)[]): unknown {
@@ -167,6 +180,29 @@ describe("engine contract samples", () => {
     expect(refused).toEqual({
       source: "build",
       error: { kind: "InvalidOp", fault: "NotAllocated" },
+    });
+  });
+
+  it("pathing/edit-xml rewrites only the active spec and the ascendancy name of pathing/edit-input", () => {
+    const input = text("pathing/edit-input.xml").replace(/\n$/, "");
+    const { xml } = TreeXmlSchema.parse(sample("pathing/edit-xml.json"));
+
+    expect(input).toContain('nodes="54447 44871,"');
+    expect(input.match(/<Overrides>/g)).toHaveLength(2);
+    expect(input.match(/<AttributeOverride /g)).toHaveLength(2);
+    expect(outsideSpec(xml)).toBe(outsideSpec(input));
+    expect(xml).toContain('ascendClassName="Blood Mage"');
+    expect(xml).toContain('ascendancyInternalId="Witch2"');
+    expect(xml).toContain('nodes="44871,54447,59822"');
+    expect(xml).not.toContain("VariantOverride");
+    expect(xml.match(/<AttributeOverride /g)).toHaveLength(1);
+  });
+
+  it("pathing/variant and pathing/spec parse as what the engine reads from a build", () => {
+    expect(TreeVariantSchema.parse(sample("pathing/variant.json"))).toEqual({ variant: 20051 });
+    expect(TreeSpecSchema.parse(sample("pathing/spec.json"))).toEqual({
+      classId: 3,
+      ascendancy: "Duelist1",
     });
   });
 

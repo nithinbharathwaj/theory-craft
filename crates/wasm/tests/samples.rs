@@ -14,7 +14,7 @@ use tc_core::budget::{BudgetLimits, Counter, RequestBudget};
 use tc_data::GameData;
 use tc_wasm::{
     BuildInput, Error, TreeEdit, calculate, calculation_json, edit_json, edit_xml, path_json,
-    variant_json,
+    spec_json, variant_json,
 };
 #[cfg(target_arch = "wasm32")]
 use wasm_bindgen_test::wasm_bindgen_test as test;
@@ -63,7 +63,7 @@ const EDIT_INPUT: &str = r#"<?xml version="1.0" encoding="UTF-8"?>
 	<!-- a comment the edit keeps -->
 	<Build level="1" targetVersion="0_1" className="Witch" ascendClassName="None"/>
 	<Tree activeSpec="1">
-		<Spec treeVersion="1_0" classInternalId="1" ascendClassId="0" ascendancyInternalId="" nodes="54447 ,">
+		<Spec treeVersion="1_0" classInternalId="1" ascendClassId="0" ascendancyInternalId="" nodes="54447 44871,">
 			<Overrides><VariantOverride nodeId="1" effectId="2"/></Overrides>
 			<Overrides><AttributeOverride strNodes="" dexNodes="" intNodes=""/><AttributeOverride strNodes="" dexNodes="" intNodes=""/></Overrides>
 		</Spec>
@@ -80,10 +80,15 @@ fn edit_samples(tree: &Tree) -> Vec<(&'static str, String)> {
             edit_xml(
                 tree,
                 EDIT_INPUT,
-                &[
-                    TreeEdit::SetAscendancy(Some("Witch2".to_owned())),
-                    TreeEdit::Alloc(44871),
-                ],
+                &[TreeEdit::SetAscendancy(Some("Witch2".to_owned()))],
+                &mut RequestBudget::default(),
+            )
+            .unwrap_or_else(|error| error.to_json()),
+        ),
+        (
+            "pathing/spec.json",
+            spec_json(
+                BuildInput::Xml(&build_xml("tree-variant-inferred-duelist-l50")),
                 &mut RequestBudget::default(),
             )
             .unwrap_or_else(|error| error.to_json()),
