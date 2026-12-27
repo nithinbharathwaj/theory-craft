@@ -14,6 +14,7 @@ pub mod harness;
 pub mod headline_keys;
 pub mod model_roundtrip;
 pub mod numerics;
+pub mod parser_handlers;
 pub mod parser_sections;
 pub mod pob;
 pub mod schema;
