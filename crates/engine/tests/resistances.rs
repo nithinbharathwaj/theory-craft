@@ -178,8 +178,8 @@ fn resistance_conversion_is_reported_once() {
 
 #[test]
 fn resistance_mod_reading_an_unmodelled_var_is_reported() {
-    let fortified = r##""#1":{"type":"Condition","var":"Fortified"},"##;
-    let state = run(vec![modifier("ColdResist", "BASE", "1", fortified)]);
+    let affected = r##""#1":{"type":"Condition","var":"AffectedByArcaneSurge"},"##;
+    let state = run(vec![modifier("ColdResist", "BASE", "1", affected)]);
     assert_eq!(unsupported(&state), ["perform.charges_misc_buffs"]);
 }
 
