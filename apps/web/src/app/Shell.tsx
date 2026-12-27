@@ -26,9 +26,10 @@ export function Shell({ status, children }: ShellProps) {
   const buildId = useMatch("/b/:buildId/*")?.params.buildId;
   const onBuild = buildId !== undefined;
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
-  useGlobalShortcuts({ buildId, inFlow }, () => {
+  const openShortcuts = () => {
     setShortcutsOpen(true);
-  });
+  };
+  useGlobalShortcuts({ buildId, inFlow }, openShortcuts);
   useEffect(installBrowserPointerFx, []);
   return (
     <div className={cx(styles.shell, inFlow && styles.flow)}>
@@ -44,7 +45,7 @@ export function Shell({ status, children }: ShellProps) {
           <span className={styles.wordmark}>theory-craft</span>
         </Link>
         {onBuild && <RouteTabs buildId={buildId} />}
-        <PaletteButton />
+        <PaletteButton onOpenShortcuts={openShortcuts} />
         {onBuild && <ExportButton />}
         {inFlow && (
           <Link to="/" className={styles.cancel}>
@@ -58,6 +59,9 @@ export function Shell({ status, children }: ShellProps) {
       <footer hidden={inFlow} className={cx(styles.statusbar, glass.glassChrome, "caption")}>
         <div className={styles.status}>{status}</div>
         <nav aria-label="Project" className={styles.links}>
+          <button type="button" className={styles.linkButton} onClick={openShortcuts}>
+            Keyboard shortcuts
+          </button>
           <Link to="/about">About</Link>
           {SUPPORT_URL !== undefined && (
             <ExternalLink href={SUPPORT_URL}>Support the project</ExternalLink>

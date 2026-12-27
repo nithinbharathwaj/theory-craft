@@ -94,7 +94,7 @@ export function ShortcutsDialog({ open, onClose }: ShortcutsDialogProps) {
       </label>
       <p className={cx(styles.note, "caption")}>
         Turn these off if they get in the way of a screen reader or voice control. The palette
-        shortcut and Esc always work.
+        shortcut, Esc, and Keyboard shortcuts in the status bar or the palette always work.
       </p>
       <div className={dialogStyles.footer}>
         <Button variant="secondary" onClick={onClose}>

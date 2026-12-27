@@ -158,4 +158,22 @@ describe("Shell", () => {
 
     expect(location()).toHaveTextContent("At /");
   });
+
+  it("reopens the dialog from the status bar once single-key shortcuts are off, to turn them on", () => {
+    renderShell("/");
+    key("?");
+    const toggle = () => screen.getByRole("checkbox", { name: "Single-key shortcuts" });
+    fireEvent.click(toggle());
+    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    key("?");
+    expect(screen.queryByRole("dialog", { name: "Keyboard shortcuts" })).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Keyboard shortcuts" }));
+    expect(toggle()).not.toBeChecked();
+    fireEvent.click(toggle());
+    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    key("n");
+
+    expect(location()).toHaveTextContent("At /new/class");
+  });
 });

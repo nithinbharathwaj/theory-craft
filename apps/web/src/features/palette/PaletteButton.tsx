@@ -32,7 +32,7 @@ function isSlash(event: KeyboardEvent): boolean {
   );
 }
 
-export function PaletteButton() {
+export function PaletteButton({ onOpenShortcuts }: { readonly onOpenShortcuts: () => void }) {
   const [open, setOpen] = useState(false);
   const navigate = useNavigate();
   const importBuild = useBuildStore((s) => s.importBuild);
@@ -79,6 +79,9 @@ export function PaletteButton() {
         break;
       case "example":
         void openExample(item.action.code);
+        break;
+      case "shortcuts":
+        onOpenShortcuts();
         break;
     }
   };
