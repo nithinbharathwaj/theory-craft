@@ -26,16 +26,6 @@
   color: var(--tc-color-text-muted);
 }
 
-.text {
-  display: grid;
-  gap: var(--tc-space-1);
-}
-
-.heading {
-  font-weight: var(--tc-font-weight-semibold);
-  color: var(--tc-color-text-primary);
-}
-
 .body {
   color: var(--tc-color-text-secondary);
 }

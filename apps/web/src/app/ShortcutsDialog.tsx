@@ -60,12 +60,6 @@ export function ShortcutsDialog({ open, onClose }: ShortcutsDialogProps) {
         Keyboard shortcuts
       </h2>
       <table className={styles.table}>
-        <thead className="visually-hidden">
-          <tr>
-            <th scope="col">Keys</th>
-            <th scope="col">Action</th>
-          </tr>
-        </thead>
         <tbody>
           {shortcuts().map(({ keys, action }) => (
             <tr key={keys.join(" ")}>

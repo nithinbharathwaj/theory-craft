@@ -96,18 +96,9 @@ describe("Shell", () => {
   it("puts the skip link first and the build sections before the actions", () => {
     renderShell("/b/b1");
 
-    const order = [
-      screen.getByRole("link", { name: "Skip to content" }),
-      screen.getByRole("link", { name: "theory-craft" }),
-      screen.getByRole("link", { name: "Tree" }),
-      screen.getByRole("button", { name: "Search" }),
-    ];
-    order.reduce((before, after) => {
-      expect(before.compareDocumentPosition(after) & Node.DOCUMENT_POSITION_FOLLOWING).toBe(
-        Node.DOCUMENT_POSITION_FOLLOWING,
-      );
-      return after;
-    });
+    const stops = [...document.querySelectorAll("a, button")].map((el) => el.textContent);
+    expect(stops.slice(0, 4)).toEqual(["Skip to content", "tctheory-craft", "Tree", "Skills"]);
+    expect(stops.indexOf("Config")).toBeLessThan(stops.indexOf("SearchCtrl K"));
   });
 
   it("goes to a build section with g then its key", () => {
