@@ -1,6 +1,14 @@
 import { describe, expect, it } from "vitest";
 
-import { BuildXmlError, type SkillEdit, applySkillEdit, groupName, readSkills } from "./skills.ts";
+import {
+  BuildXmlError,
+  type SkillEdit,
+  type UndoableEdit,
+  applySkillEdit,
+  groupName,
+  invertSkillEdit,
+  readSkills,
+} from "./skills.ts";
 
 function gem(name: string, id: string, enabled = true): string {
   return `<Gem nameSpec="${name}" gemId="Metadata/Items/Gems/${id}" level="20" quality="0" count="1" enabled="${String(enabled)}"/>`;
@@ -29,6 +37,7 @@ describe("readSkills", () => {
       groups: [
         {
           label: undefined,
+          source: undefined,
           enabled: true,
           includeInFullDps: true,
           gems: [
@@ -38,6 +47,7 @@ describe("readSkills", () => {
         },
         {
           label: "Spark set",
+          source: undefined,
           enabled: false,
           includeInFullDps: false,
           gems: [
@@ -93,12 +103,35 @@ describe("readSkills", () => {
   it.each([
     ["mainSkillIndex wins over mainSocketGroup", 'mainSkillIndex="2" mainSocketGroup="1"', 1],
     ["no saved main skill means the first group", "", 0],
-    ["a main group past the last group means none", 'mainSocketGroup="3"', undefined],
+    [
+      "a main group past the last group means the last, as the engine clamps it",
+      'mainSocketGroup="3"',
+      1,
+    ],
+    ["a fractional main group means none", 'mainSocketGroup="1.5"', undefined],
     ["a main group of zero means none", 'mainSocketGroup="0"', undefined],
   ])("%s", (_, attrs, main) => {
     const xml = build(`<Skills><Skill>${ARC}</Skill><Skill>${ARC}</Skill></Skills>`, attrs);
 
     expect(readSkills(xml).main).toBe(main);
+  });
+
+  it("clamps the main group to the active set after a skill set switch", () => {
+    const five = `<Skill>${ARC}</Skill>`.repeat(5);
+    const xml = build(
+      `<Skills activeSkillSet="2"><SkillSet id="1"><Skill>${ARC}</Skill><Skill>${ARC}</Skill></SkillSet>` +
+        `<SkillSet id="2">${five}</SkillSet></Skills>`,
+      'mainSocketGroup="4"',
+    );
+
+    expect(readSkills(xml).main).toBe(3);
+    expect(readSkills(applySkillEdit(xml, { kind: "setActiveSet", id: "1" })).main).toBe(1);
+  });
+
+  it("reads what granted a group", () => {
+    const xml = build(`<Skills><Skill source="Item:3:Ring 1">${ARC}</Skill></Skills>`);
+
+    expect(readSkills(xml).groups[0]?.source).toBe("Item:3:Ring 1");
   });
 
   it("reads a build without a Skills section as having no skills", () => {
@@ -197,8 +230,41 @@ describe("applySkillEdit", () => {
   });
 });
 
+describe("invertSkillEdit", () => {
+  it.each<[string, UndoableEdit]>([
+    ["turning a gem off", { kind: "setGemEnabled", group: 0, gem: 1, enabled: false }],
+    ["removing a support", { kind: "removeGem", group: 0, gem: 1 }],
+    ["removing the last gem of a group", { kind: "removeGem", group: 1, gem: 0 }],
+  ])("undoes %s exactly", (_, edit) => {
+    const inverse = invertSkillEdit(TWO_GROUPS, edit);
+
+    expect(applySkillEdit(applySkillEdit(TWO_GROUPS, edit), inverse)).toBe(TWO_GROUPS);
+  });
+
+  it("undoes only its own edit after a later one", () => {
+    const remove = { kind: "removeGem", group: 0, gem: 1 } as const;
+    const inverse = invertSkillEdit(TWO_GROUPS, remove);
+    const later = applySkillEdit(applySkillEdit(TWO_GROUPS, remove), {
+      kind: "setFullDps",
+      group: 1,
+      include: true,
+    });
+
+    const undone = readSkills(applySkillEdit(later, inverse));
+
+    expect(undone.groups[0]?.gems.map((g) => g.name)).toEqual(["Arc", "Fork"]);
+    expect(undone.groups[1]?.includeInFullDps).toBe(true);
+  });
+
+  it("rejects inserting past the end of a group", () => {
+    const inverse = invertSkillEdit(TWO_GROUPS, { kind: "removeGem", group: 0, gem: 1 });
+
+    expect(() => applySkillEdit(TWO_GROUPS, { ...inverse, gem: 3 })).toThrow(BuildXmlError);
+  });
+});
+
 describe("groupName", () => {
-  const base = { enabled: true, includeInFullDps: false };
+  const base = { source: undefined, enabled: true, includeInFullDps: false };
   const support = { name: "Fork", level: 1, quality: 0, enabled: true, count: 1, support: true };
 
   it.each([

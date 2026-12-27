@@ -425,6 +425,46 @@ describe("createBuildStore editBuild", () => {
     );
   });
 
+  it("an edit overtaken by a later one returns undefined and the later one wins", async () => {
+    const first = deferred<CalcResult>();
+    const results = [() => Promise.resolve(RESULT), () => first.promise];
+    const engine = fakeEngine({
+      calculate: () => (results.shift() ?? (() => Promise.resolve(RESULT)))(),
+    });
+    const store = createBuildStore({ engine, newId: () => "b1" });
+    await store.getState().importBuild(BUILD);
+    const later: BuildText = { format: "xml", text: "<PathOfBuilding2><Build/></PathOfBuilding2>" };
+
+    const overtaken = store.getState().editBuild("b1", EDITED);
+    const winner = await store.getState().editBuild("b1", later);
+    first.resolve(RESULT);
+
+    expect(await overtaken).toBeUndefined();
+    expect(winner?.input).toEqual(later);
+    expect(store.getState().build?.input).toEqual(later);
+  });
+
+  it("an overtaken edit whose successor is rejected leaves the build as it was", async () => {
+    const first = deferred<CalcResult>();
+    const results = [
+      () => Promise.resolve(RESULT),
+      () => first.promise,
+      () => Promise.reject(CORRUPT),
+    ];
+    const engine = fakeEngine({
+      calculate: () => (results.shift() ?? (() => Promise.resolve(RESULT)))(),
+    });
+    const store = createBuildStore({ engine, newId: () => "b1" });
+    const opened = await store.getState().importBuild(BUILD);
+
+    const overtaken = store.getState().editBuild("b1", EDITED);
+    await expect(store.getState().editBuild("b1", EDITED)).rejects.toBe(CORRUPT);
+    first.resolve(RESULT);
+
+    expect(await overtaken).toBeUndefined();
+    expect(store.getState().build).toBe(opened);
+  });
+
   it("keeps the previous build when the engine rejects the edit", async () => {
     let calls = 0;
     const engine = fakeEngine({
