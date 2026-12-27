@@ -104,7 +104,8 @@ class Engine {
   each support gem is then checked with `canGrantedEffectSupportActiveSkill`. The class
   reads the support gems' skills once, on its first call; each call reserves the records it
   reads and charges the passes over `linked` to a default budget, and running out throws the
-  `calc` payload `BudgetExceeded` with stage `supports`.
+  `calc` payload `BudgetExceeded` with stage `supports`. `tests/gems.rs` checks every case of
+  the support compatibility corpus (crosscheck §8.3), on native and `wasm32`.
 - **Errors** are thrown as plain objects `{source, error: {kind, …}}`, never strings: `source` is
   `data`, `build` or `calc`, `kind` is the variant name of `tc_data::Error`, `BuildError` or
   `CalcError`, and the variant's fields follow (`max` for each limit, `fault`, `element`,

@@ -17,6 +17,7 @@ pub mod l3_items;
 pub mod numerics;
 pub mod report;
 pub mod setup_mods;
+pub mod supports;
 pub mod todo;
 
 pub use tc_judge::{

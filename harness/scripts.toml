@@ -124,6 +124,11 @@ kind = "batch"
 args = []
 outputs = [".cache/harness/gen_geometry"]
 
+[scripts.gen_supports]
+kind = "batch"
+args = []
+outputs = [".cache/harness/gen_supports"]
+
 [scripts.gen_l1_synth]
 kind = "batch"
 args = []

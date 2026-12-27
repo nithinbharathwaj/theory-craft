@@ -11,6 +11,7 @@ mod producers;
 mod regen;
 pub mod repro;
 pub mod run;
+mod supports;
 
 pub(crate) use inventory::Inventory;
 
@@ -62,6 +63,10 @@ const HOST_PRODUCERS: &[HostProducer] = &[
     HostProducer {
         command: "geometry install",
         run: geometry::install,
+    },
+    HostProducer {
+        command: "supports install",
+        run: supports::install,
     },
     HostProducer {
         command: "numerics-scan",

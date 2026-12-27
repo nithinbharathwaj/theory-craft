@@ -173,6 +173,20 @@ outputs = ["tests/crosscheck/golden/geometry/"]
 since = "M4-02"
 
 [[producer]]
+name = "gen_supports"
+kind = "container"
+script = "gen_supports"
+outputs = [".cache/harness/gen_supports/"]
+since = "M5-25"
+
+[[producer]]
+name = "supports-install"
+kind = "host"
+command = "supports install"
+outputs = ["tests/crosscheck/golden/supports/"]
+since = "M5-25"
+
+[[producer]]
 name = "gen_l3"
 kind = "container"
 script = "gen_l3"

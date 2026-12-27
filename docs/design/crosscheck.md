@@ -59,6 +59,7 @@ harness/
   lua/oracle.lua                # live JSON-lines server (§11); client in xtask/src/harness/oracle.rs
   lua/golden.lua lua/scenario.lua lua/trace.lua
   lua/gen_numerics.lua gen_l0.lua gen_luapat.lua gen_l1.lua gen_l1_synth.lua gen_l2.lua gen_l3.lua
+  lua/gen_geometry.lua gen_supports.lua
   lua/dump_data.lua dump_parser.lua dump_meta.lua
 tests/crosscheck/
   fixtures/L4/<id>.toml                 # editable scenario inputs
@@ -75,6 +76,7 @@ tests/crosscheck/
   golden/L4/<id>/{build.xml,golden.json,mods.json,trace.json}
   golden/L5/<id>/{golden.json,mods.json,trace.json}
   golden/geometry/edges.jsonl           # tree connectors PoB draws (M4-02); `gen_geometry` → `geometry install`
+  golden/supports/compat.jsonl          # support gems PoB's gem selector offers (M5-25); `gen_supports` → `supports install`
   baseline/<mode>/<level>.tsv           # ratchet records (§9)
   meta/writers.toml                     # all observed writers per key, from traces (§7)
   meta/dispatch.toml                    # PoB dispatch contract, from traces (§7)
@@ -1609,6 +1611,7 @@ Its known limits:
 | `oracle/parse.<sha256-16>.jsonl` (committed data, ADR-0002 §5) | `{"extra":"…","line":"…","mods":[…],"origin":"tree|fixture|forms|bindings"}` for each `parse.jsonl` record of one of those origins, `mods` and `extra` left out when `null`; `origin` is the first of the record's origins in the order `tree`, `fixture`, `forms`, `bindings` |
 | `L1/synthetic.jsonl` | Same shape as `parse.jsonl` with `"origin":["synthetic"]`, plus `"case":"ambiguous|retry_order1|retry_order2|unmatched_suffix|no_match|tie_index|tie_end|tie_patlen|tie_full"` and `"candidates":[{"pattern":"…","start":1,"end":9}]` (§8.4) |
 | `L2/nodes.jsonl` | `{"id":"node:12345","stats":["…"],"mods":[…],"unparsed":["…"]}`; an option of a switchable, attribute or multiple-choice variant node is its own record, `node:12345/<option key>` |
+| `supports/compat.jsonl` | `{"id":"<skill>\|<linked joined by +>","skill":"…","linked":["…"],"added":["<gem id>"],"removed":["<gem id>"]}`: the support gems PoB offers are those of the skill's record with no linked supports, plus `added`, less `removed`; that record's `added` is the whole list |
 | `L3/items.jsonl` | `{"id":"unique:The Anvil, Bloodstone Amulet#v3","raw":"…","parsed":{…},"lines":[{"line":"…","section":"explicit","range":0.5,"mods":[…],"extra":null,…}],"armourData":{…}\|null,"weaponData":{…}\|null}` |
 
 **L1 and L2 v0** (`gen_l1.lua`, `gen_l2.lua`, PLAN M1-12). They write `parse.jsonl` and
@@ -1679,6 +1682,22 @@ Records match `l1-parse.v1` and `l2-nodes.v1`:
 ```json
 {"id":"node:10100/1","mods":[{"flags":0,"keywordFlags":0,"name":"Str","source":"Tree:10100","type":"BASE","value":5}],"stats":["+5 to Strength"],"unparsed":[]}
 ```
+
+**Support compatibility** (`gen_supports.lua`, PLAN M5-25 follow-ups). It writes
+`compat.jsonl`, sorted by `id`, and a `summary.json` of counts (records, skills alone, linked
+cases, type-adding supports, gem families with one) under `.cache/harness/gen_supports/`;
+`cargo xtask supports install` checks the order, the ids and the counts and copies the records
+to `golden/supports/`, and `crosscheck manifest` records them. Each case runs PoB's own
+functions as a calculation and the gem selector do: `addBestSupport` over the linked supports'
+effects, all at level 1 and quality 0, `calcs.createActiveSkill` for the skill's effect, then
+`calcLib.canGrantedEffectSupportActiveSkill` with the first granted effect of each support gem
+(`GemSelectControl` `canSupport`). The cases are, alone, Fireball, Ice Strike, Raise Zombie and
+Spark, every active skill a gem grants that has minion types or is `cannotBeSupported`,
+`fromItem` or `fromTree`, and every eighth other one by id; and on each of those four, every
+type-adding support, each one followed by the next, and every ordered pair of members of each
+gem family with a type-adding member. At the pin that is 2,322 records (266 alone, 2,056
+linked), 2.8 MB. `tc_crosscheck::supports::cases` resolves the records, and `tc-wasm`'s
+`tests/gems.rs` compares `SupportGems::supports_json` with every case.
 
 **L3 v1** (`gen_l3.lua`, PLAN M2-27). It writes `items.jsonl`, sorted by `id`, and a
 `summary.json` of counts (records by source, included lines by section, unparsed lines, pasted
@@ -2312,6 +2331,10 @@ since = "M0-10"
   or an `arc` with the arguments of its primary `BuildArc` call. The host producer
   `geometry-install` (`geometry install`) checks the cache against the summary and copies
   `edges.jsonl` to `tests/crosscheck/golden/geometry/`; `crosscheck manifest` then records it.
+- `gen_supports` (`harness/lua/gen_supports.lua`) writes `compat.jsonl` and `summary.json` under
+  `.cache/harness/gen_supports/` (§8.3). The host producer `supports-install`
+  (`supports install`) checks the cache against the summary and copies `compat.jsonl` to
+  `tests/crosscheck/golden/supports/`; `crosscheck manifest` then records it.
 - Producers of uncommitted cache data under `.cache/harness/` that a later stage reads (for
   example `dump_data` and `gen_numerics`) are listed too.
 - A container producer's `args` are its script's fixed arguments (default none). A script whose

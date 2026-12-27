@@ -1,5 +1,6 @@
 //! The gem list and support compatibility on native and on `wasm32` (Node): every gem's fields
-//! are its records' own, and support compatibility takes linked ids and the budget as it should.
+//! are its records' own, and the supports a skill takes are those PoB's gem selector offers in
+//! the support compatibility corpus.
 
 // Tests may unwrap and panic (docs/standards/rust.md); clippy does not see helpers, or
 // `wasm_bindgen_test` functions, as tests.
@@ -17,7 +18,7 @@ use tc_wasm::{GEMS_VERSION, SupportGems, gems_json};
 #[cfg(target_arch = "wasm32")]
 use wasm_bindgen_test::wasm_bindgen_test as test;
 
-use common::{DATA, data_dir, read};
+use common::{DATA, data_dir, read, text};
 
 static SUPPORT_GEMS: LazyLock<SupportGems> = LazyLock::new(|| SupportGems::new(&DATA).unwrap());
 
@@ -98,6 +99,21 @@ fn supports(skill: &str, linked: &[&str]) -> Value {
         .supports_json(&DATA, skill, linked, &mut RequestBudget::default())
         .unwrap();
     serde_json::from_str(&json).unwrap()
+}
+
+#[test]
+fn supports_json_offers_what_pobs_gem_selector_offers_on_every_corpus_case() {
+    let cases = tc_crosscheck::supports::cases(&text(tc_crosscheck::supports::CORPUS)).unwrap();
+    assert!(!cases.is_empty());
+    let stale: Vec<&str> = cases
+        .iter()
+        .filter(|case| {
+            let linked: Vec<&str> = case.linked.iter().map(String::as_str).collect();
+            supports(&case.skill, &linked) != json!(case.supports)
+        })
+        .map(|case| case.id.as_str())
+        .collect();
+    assert_eq!(stale, Vec::<&str>::new());
 }
 
 #[test]

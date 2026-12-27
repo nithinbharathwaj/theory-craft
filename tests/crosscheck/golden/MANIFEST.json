@@ -699,6 +699,7 @@
     "L4/tree-weapon-set-second-prune-witch-l50/golden.json": "3d601aecedbe2adcc26e0d2b28ac73b043dfafac57eb5b72a42cf50bb9389e6c",
     "L4/tree-weapon-set-second-prune-witch-l50/mods.json": "28460d459e3fd7dbe0174ac69f390c257fbb966b034defc611570ab5126a7cc5",
     "L4/tree-weapon-set-second-prune-witch-l50/trace.json": "7c5af8294a0fd012fa8df620f0b92d6a48a0253013add24942ac2b003a87fbc7",
-    "geometry/edges.jsonl": "1f91eee6c7337788b47945b588ccccb33c75a7556dfaba02dc8b3ce5365cb7bb"
+    "geometry/edges.jsonl": "1f91eee6c7337788b47945b588ccccb33c75a7556dfaba02dc8b3ce5365cb7bb",
+    "supports/compat.jsonl": "f560f76c7bef126b0495c700bcc013e4bd1a504d180fef8a13d4a4bed7464022"
   }
 }
