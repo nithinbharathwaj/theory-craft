@@ -1,0 +1,30 @@
+# Skill reservation (design note 0023): Berserk with Clarity II, which adds 20 spirit, and
+# Dialla's Desire, whose reservation multiplier is 90%, plus Attrition in a second group, with
+# spirit reservation efficiency and less reservation for persistent buffs. Each skill's flat
+# reservation rounds on its own before the totals add. Control: empty-witch-l50.
+schema = "fixture-l4.v1"
+id = "reservation-buff-supports-witch-l50"
+description = "Level 50 Witch reserving spirit with Berserk, two supports and Attrition"
+mechanics = []
+attribution = ""
+items = []
+character = { class = "Witch", ascendancy = "", level = 50 }
+tree = { nodes = [] }
+
+[config]
+custom_mods = """
+2% increased Spirit Reservation Efficiency of Skills
+Persistent Buffs have 50% less Reservation
+"""
+input = {}
+
+[[skills]]
+paste = """
+skillId:BerserkPlayer Berserk 1/0  1
+Clarity II 1/0  1
+Dialla's Desire 1/0  1
+"""
+main = true
+
+[[skills]]
+paste = "skillId:AttritionPlayer Attrition 1/0  1"
