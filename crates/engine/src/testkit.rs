@@ -3,9 +3,8 @@
 //! the same form read back from a state.
 //!
 //! A [`Checkpoint`] holds what the engine state models: each actor's ModDb with its conditions
-//! and multipliers, the output numbers `GetStat` reads, and the instance's skill with its
-//! ModList layers. The skill's flags, cfg, data and weapon data of a trace v2 capture are not
-//! part of it until a stage reads them.
+//! and multipliers, the output numbers `GetStat` reads and its weapons, and the instance's skill
+//! with its ModList layers and its flags, data and cfgs.
 
 // Behaviour reference: CalcSetup.lua calcs.initEnv § actor links (lines 904-907);
 // CalcActiveSkill.lua minion links (lines 983-984) @ 868135ae
@@ -13,10 +12,15 @@
 use std::cmp::Ordering;
 
 use tc_core::budget::RequestBudget;
-use tc_core::model::{ActorLink, Modifier, OutputName, VarId};
-use tc_moddb::{Precision, StoreClass, StoreId};
+use tc_core::canon::{self, CanonValue};
+use tc_core::model::{ActorLink, KeywordFlags, ModFlags, Modifier, OutputName, VarId};
+use tc_core::stats::ValueKind;
+use tc_moddb::{Precision, QueryCfg, SkillCfg, StoreClass, StoreId};
 
-use crate::{ActorRef, CalcError, InvocationId, SkillId, SkillRef, Stage, StageCtx, State};
+use crate::{
+    ActorRef, CalcError, Hand, InvocationId, SkillCalc, SkillData, SkillFlags, SkillId, SkillRef,
+    Stage, StageCtx, State, WeaponSource,
+};
 
 /// The state at one capture instance, in the form the engine state holds.
 #[derive(Clone, Debug, PartialEq)]
@@ -36,6 +40,8 @@ pub struct ActorCheckpoint {
     pub layers: Vec<Layer>,
     /// The actor's output numbers, which `GetStat` reads.
     pub stats: Vec<(OutputName, f64)>,
+    /// The actor's weapons, `weaponData1` and `weaponData2`.
+    pub weapons: [Option<WeaponSource>; 2],
 }
 
 /// The instance's skill at a checkpoint.
@@ -48,13 +54,103 @@ pub struct SkillCheckpoint {
     /// The skill's ModList (PoB's `skillModList`), then each parent ModList, up to the actor's
     /// ModDb, which is not listed.
     pub layers: Vec<Layer>,
+    /// The skill's flags, data and cfgs, if captured.
+    pub calc: Option<SkillCalcCheckpoint>,
+}
+
+/// A skill's flags, data and cfgs at a checkpoint.
+#[derive(Clone, Debug, PartialEq)]
+pub struct SkillCalcCheckpoint {
+    /// `skillFlags`.
+    pub flags: SkillFlags,
+    /// `skillData`.
+    pub data: SkillData,
+    /// `skillCfg`.
+    pub cfg: CfgCheckpoint,
+    /// `weapon1Cfg` and `weapon2Cfg`, each with only its own conditions.
+    pub hands: [Option<CfgCheckpoint>; 2],
+}
+
+/// A query cfg at a checkpoint.
+#[derive(Clone, Debug, PartialEq)]
+pub struct CfgCheckpoint {
+    /// `cfg.flags`.
+    pub flags: ModFlags,
+    /// `cfg.keywordFlags`.
+    pub keyword_flags: Option<KeywordFlags>,
+    /// The skill the cfg names.
+    pub skill: SkillCfg,
+    /// `cfg.skillCond`.
+    pub conditions: Vec<(VarId, bool)>,
+}
+
+impl From<&CfgCheckpoint> for QueryCfg {
+    fn from(checkpoint: &CfgCheckpoint) -> Self {
+        let mut cfg = Self::table();
+        cfg.flags = checkpoint.flags;
+        cfg.keyword_flags = checkpoint.keyword_flags;
+        cfg.skill = checkpoint.skill.clone();
+        for (var, value) in &checkpoint.conditions {
+            cfg.set_skill_condition(*var, *value);
+        }
+        cfg
+    }
+}
+
+impl CfgCheckpoint {
+    /// The checkpoint of `cfg` holding `conditions`.
+    fn read(cfg: &QueryCfg, conditions: impl Iterator<Item = (VarId, bool)>) -> Self {
+        Self {
+            flags: cfg.flags,
+            keyword_flags: cfg.keyword_flags,
+            skill: cfg.skill.clone(),
+            conditions: conditions.collect(),
+        }
+    }
+
+    fn sort(&mut self) {
+        self.conditions
+            .sort_by(|a, b| by_name(a.0.pob_name(), b.0.pob_name()));
+    }
+}
+
+impl From<&SkillCalcCheckpoint> for SkillCalc {
+    fn from(checkpoint: &SkillCalcCheckpoint) -> Self {
+        let hands = checkpoint
+            .hands
+            .each_ref()
+            .map(|hand| hand.as_ref().map(QueryCfg::from));
+        Self::new(
+            checkpoint.flags.clone(),
+            checkpoint.data.clone(),
+            QueryCfg::from(&checkpoint.cfg),
+            hands,
+        )
+    }
+}
+
+impl From<&SkillCalc> for SkillCalcCheckpoint {
+    fn from(calc: &SkillCalc) -> Self {
+        let cfg = calc.cfg();
+        let held = cfg.skill_conditions().map(|(var, value)| (*var, value));
+        let hands = Hand::ALL.map(|hand| {
+            let cfg = calc.hand_cfg(hand)?;
+            Some(CfgCheckpoint::read(cfg, calc.own_conditions(hand)))
+        });
+        Self {
+            flags: calc.flags.clone(),
+            data: calc.data.clone(),
+            cfg: CfgCheckpoint::read(cfg, held),
+            hands,
+        }
+    }
 }
 
 /// One mod store's own contents.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Layer {
-    /// The store's mods: a ModDb's by name, each name's in insertion order; a ModList's in
-    /// insertion order.
+    /// The store's mods, in the order the source gives them; [`Checkpoint::canonical`] sorts
+    /// them.
     pub mods: Vec<Modifier>,
     /// The conditions stored in it.
     pub conditions: Vec<(VarId, bool)>,
@@ -121,11 +217,20 @@ pub fn ctx_from_checkpoint(
         }
         let id = state.actor_id(actor.actor)?;
         for (name, value) in &actor.stats {
-            let set = state.world_mut().set_stat(id, *name, *value, &mut budget);
-            set.map_err(|source| CalcError::ModDb {
-                stage: None,
-                source,
-            })?;
+            match name.out_stat() {
+                Some(stat) if stat.kind() == ValueKind::Number => {
+                    state.set_stat(actor.actor, stat, *value, &mut budget)?;
+                }
+                _ => {
+                    let set = state.world_mut().set_stat(id, *name, *value, &mut budget);
+                    set.map_err(read_error)?;
+                }
+            }
+        }
+        for (hand, weapon) in Hand::ALL.into_iter().zip(&actor.weapons) {
+            if let Some(weapon) = weapon {
+                state.set_weapon(actor.actor, hand, Some(weapon.clone()), &mut budget)?;
+            }
         }
     }
     let present = |actor| checkpoint.actors.iter().any(|entry| entry.actor == actor);
@@ -180,7 +285,11 @@ fn add_skill(
     if skill.layers.is_empty() {
         return Err(CheckpointError::NoSkillLayer);
     }
-    Ok(state.push_skill(skill.actor, skill.id.clone(), store, budget)?)
+    let added = state.push_skill(skill.actor, skill.id.clone(), store, budget)?;
+    if let Some(calc) = &skill.calc {
+        state.set_skill_calc(&added, SkillCalc::from(calc), budget)?;
+    }
+    Ok(added)
 }
 
 /// Adds `layer`'s mods, conditions and multipliers to `store`.
@@ -259,10 +368,12 @@ impl Injected {
                 .map_err(read_error)?
                 .map(|(name, value)| (*name, value))
                 .collect();
+            let weapons = Hand::ALL.map(|hand| state.weapon(actor, hand).ok().flatten().cloned());
             actors.push(ActorCheckpoint {
                 actor,
                 layers,
                 stats,
+                weapons,
             });
         }
         let skill = match state.skills() {
@@ -277,10 +388,20 @@ impl Injected {
                     let parent = world.parent_of(store).map_err(read_error)?;
                     store = parent.ok_or(CheckpointError::NoSkillLayer)?;
                 }
+                let index = SkillRef {
+                    index: 0,
+                    id: skill.id().clone(),
+                };
+                let calc = match state.skill_calc(&index) {
+                    Ok(calc) => Some(SkillCalcCheckpoint::from(calc)),
+                    Err(CalcError::NoSkillCalc) => None,
+                    Err(err) => return Err(err.into()),
+                };
                 Some(SkillCheckpoint {
                     id: skill.id().clone(),
                     actor: skill.actor(),
                     layers,
+                    calc,
                 })
             }
             skills => return Err(CheckpointError::Skills(skills.len())),
@@ -310,14 +431,17 @@ fn read_error(source: tc_moddb::Error) -> CalcError {
 
 impl Checkpoint {
     /// The checkpoint in a canonical order, which two equal states share: actors as
-    /// [`ActorRef`] orders them, a ModDb's mods by PoB name (each name's in insertion order),
-    /// and conditions, multipliers and stats by PoB name. A ModList keeps its order.
+    /// [`ActorRef`] orders them, a ModDb's mods by the bytes of their PoB name and then of their
+    /// canon encoding, a ModList's mods by the bytes of their canon encoding (the order of
+    /// docs/design/crosscheck.md §7.6), and conditions, multipliers and stats by PoB name.
     #[must_use]
     pub fn canonical(mut self) -> Self {
         self.actors.sort_by_key(|actor| actor.actor);
         for actor in &mut self.actors {
             for layer in &mut actor.layers {
-                layer.mods.sort_by_key(|modifier| modifier.name.to_pob());
+                layer
+                    .mods
+                    .sort_by_cached_key(|modifier| (modifier.name.to_pob(), canon_bytes(modifier)));
                 layer.sort_vars();
             }
             actor
@@ -325,7 +449,17 @@ impl Checkpoint {
                 .sort_by(|a, b| by_name(a.0.pob_name(), b.0.pob_name()));
         }
         if let Some(skill) = &mut self.skill {
-            skill.layers.iter_mut().for_each(Layer::sort_vars);
+            for layer in &mut skill.layers {
+                layer.mods.sort_by_cached_key(canon_bytes);
+                layer.sort_vars();
+            }
+            if let Some(calc) = &mut skill.calc {
+                calc.cfg.sort();
+                calc.hands
+                    .iter_mut()
+                    .flatten()
+                    .for_each(CfgCheckpoint::sort);
+            }
         }
         self
     }
@@ -340,15 +474,19 @@ impl Layer {
     }
 }
 
+/// The canon encoding of `modifier`, whose bytes order the mods of a canonical layer.
+fn canon_bytes(modifier: &Modifier) -> String {
+    canon::encode(&CanonValue::from(modifier))
+}
+
 fn by_name(a: &str, b: &str) -> Ordering {
     a.as_bytes().cmp(b.as_bytes())
 }
 
 #[cfg(test)]
 mod tests {
-    use tc_core::canon;
-
     use super::*;
+    use crate::OutStat;
 
     fn modifier(name: &str, value: u8) -> Modifier {
         let json = format!(
@@ -373,11 +511,18 @@ mod tests {
             actor,
             layers,
             stats,
+            weapons: [None, None],
         };
         let player = layer(&[("Mana", 3), ("Life", 2), ("Life", 1)], "Moving", "Rage");
         let setup = layer(&[("Life", 9)], "Setup", "Setup");
         let life = (OutputName::from_pob("Life"), 82.0);
         let armour = (OutputName::from_pob("Armour"), 5.0);
+        let mut player = actor(ActorRef::Player, vec![player, setup], vec![life, armour]);
+        let mace = WeaponSource {
+            attack_rate: Some(1.45),
+            ..WeaponSource::default()
+        };
+        player.weapons = [Some(mace), None];
         Checkpoint {
             actors: vec![
                 actor(
@@ -385,7 +530,7 @@ mod tests {
                     vec![layer(&[], "Shocked", "Wither")],
                     vec![armour],
                 ),
-                actor(ActorRef::Player, vec![player, setup], vec![life, armour]),
+                player,
             ],
             skill: Some(SkillCheckpoint {
                 id: SkillId::new("BoneshatterPlayer").unwrap(),
@@ -394,7 +539,37 @@ mod tests {
                     layer(&[], "Skill", "Stages"),
                     layer(&[("Damage", 2), ("Life", 1)], "Parent", "Hits"),
                 ],
+                calc: Some(calc()),
             }),
+        }
+    }
+
+    fn cfg(conditions: &[(&str, bool)]) -> CfgCheckpoint {
+        let mut skill = SkillCfg::default();
+        skill.name = Some("Boneshatter".into());
+        CfgCheckpoint {
+            flags: ModFlags::from_bits_retain(5),
+            keyword_flags: Some(KeywordFlags::from_bits_retain(3)),
+            skill,
+            conditions: conditions
+                .iter()
+                .map(|(var, value)| (VarId::from_pob(var), *value))
+                .collect(),
+        }
+    }
+
+    fn calc() -> SkillCalcCheckpoint {
+        let mut data = SkillData::default();
+        data.set("CritChance", tc_core::model::ModValue::Str("100".into()))
+            .unwrap();
+        SkillCalcCheckpoint {
+            flags: SkillFlags::from_iter(["attack", "weapon1Attack"]),
+            data,
+            cfg: cfg(&[("Skill", true), ("Other", false)]),
+            hands: [
+                Some(cfg(&[("MainHandAttack", true), ("Skill", false)])),
+                None,
+            ],
         }
     }
 
@@ -433,6 +608,80 @@ mod tests {
                 .condition(ActorRef::Player, &VarId::from_pob("Moving"))
                 .unwrap()
         );
+        let stats = state.stats(ActorRef::Player).unwrap();
+        assert_eq!(stats.get(OutStat::Life), Some(82.0));
+        let mace = state.weapon(ActorRef::Player, Hand::MainHand).unwrap();
+        assert_eq!(mace.unwrap().attack_rate, Some(1.45));
+        let calc = state.skill_calc(injected.skill().unwrap()).unwrap();
+        let main = calc.hand_cfg(Hand::MainHand).unwrap();
+        let mut held: Vec<_> = main
+            .skill_conditions()
+            .map(|(var, value)| (var.pob_name(), value))
+            .collect();
+        held.sort_unstable();
+        assert_eq!(
+            held,
+            [("MainHandAttack", true), ("Other", false), ("Skill", false)]
+        );
+    }
+
+    fn decoded(json: &str) -> Modifier {
+        Modifier::try_from(&canon::decode(json.as_bytes()).unwrap()).unwrap()
+    }
+
+    const TAGGED: &str = r##"{"#1":{"type":"Condition","var":"Moving"},"flags":0,"keywordFlags":0,"name":"Mana","type":"BASE","value":1}"##;
+    const ARMOUR: &str = r#"{"flags":0,"keywordFlags":0,"name":"Armour","type":"BASE","value":3}"#;
+    const LIFE_10: &str = r#"{"flags":0,"keywordFlags":0,"name":"Life","type":"BASE","value":10}"#;
+    const LIFE_9: &str = r#"{"flags":0,"keywordFlags":0,"name":"Life","type":"BASE","value":9}"#;
+
+    fn mods_checkpoint(mods: &[&str]) -> Checkpoint {
+        let layer = || Layer {
+            mods: mods.iter().map(|json| decoded(json)).collect(),
+            conditions: Vec::new(),
+            multipliers: Vec::new(),
+        };
+        Checkpoint {
+            actors: vec![ActorCheckpoint {
+                actor: ActorRef::Player,
+                layers: vec![layer()],
+                stats: Vec::new(),
+                weapons: [None, None],
+            }],
+            skill: Some(SkillCheckpoint {
+                id: SkillId::new("BoneshatterPlayer").unwrap(),
+                actor: ActorRef::Player,
+                layers: vec![layer()],
+                calc: None,
+            }),
+        }
+        .canonical()
+    }
+
+    fn encoded(mods: &[Modifier]) -> Vec<String> {
+        mods.iter()
+            .map(|modifier| canon::encode(&CanonValue::from(modifier)))
+            .collect()
+    }
+
+    #[test]
+    fn canonical_sorts_mod_list_layers_by_canon_bytes_and_mod_db_layers_by_name_then_canon_bytes() {
+        let canonical = mods_checkpoint(&[LIFE_9, ARMOUR, LIFE_10, TAGGED]);
+        let skill = &canonical.skill.as_ref().unwrap().layers[0];
+        assert_eq!(encoded(&skill.mods), [TAGGED, ARMOUR, LIFE_10, LIFE_9]);
+        let mod_db = &canonical.actors[0].layers[0];
+        assert_eq!(encoded(&mod_db.mods), [ARMOUR, LIFE_10, LIFE_9, TAGGED]);
+    }
+
+    #[test]
+    fn canonical_is_the_same_for_every_mod_order() {
+        let want = mods_checkpoint(&[TAGGED, ARMOUR, LIFE_10, LIFE_9]);
+        for order in [
+            [LIFE_9, LIFE_10, ARMOUR, TAGGED],
+            [ARMOUR, TAGGED, LIFE_9, LIFE_10],
+            [LIFE_10, LIFE_9, TAGGED, ARMOUR],
+        ] {
+            assert_eq!(mods_checkpoint(&order), want);
+        }
     }
 
     #[test]
