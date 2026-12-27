@@ -115,7 +115,8 @@ impl Engine {
 
 #[wasm_bindgen]
 impl Engine {
-    /// The ops that allocate `node` on build XML along its path: `{ops}` in `l6-ops.v1` form.
+    /// The ops that allocate `node` on build XML along its path, nearest the tree first:
+    /// `{ops: [{op: "alloc", node_id}]}` (`l6-ops.v1`). Apply them in order; `xml` is unchanged.
     ///
     /// # Errors
     ///
@@ -126,34 +127,34 @@ impl Engine {
         self.edit(xml, TreeEdit::Alloc(node))
     }
 
-    /// The ops that deallocate `node` on build XML with every node that goes with it, as
-    /// [`alloc_path`](Self::alloc_path) writes them.
+    /// The ops that deallocate `node` on build XML with every node that goes with it:
+    /// `{ops: [{op: "dealloc", node_id}]}`, to apply in order.
     ///
     /// # Errors
     ///
-    /// As [`alloc_path`](Self::alloc_path).
+    /// As `allocPath`.
     #[wasm_bindgen(js_name = deallocPath)]
     pub fn dealloc_path(&self, xml: &str, node: u32) -> Result<JsValue, JsValue> {
         self.edit(xml, TreeEdit::Dealloc(node))
     }
 
-    /// The ops that give the variant node `node` the variant `effect` on build XML, as
-    /// [`alloc_path`](Self::alloc_path) writes them.
+    /// The ops that give the variant node `node` the variant `effect` on build XML: any
+    /// `dealloc` ops, then `{op: "set_variant", node_id, effect_id}`, as `{ops}`.
     ///
     /// # Errors
     ///
-    /// As [`alloc_path`](Self::alloc_path).
+    /// As `allocPath`.
     #[wasm_bindgen(js_name = setVariant)]
     pub fn set_variant(&self, xml: &str, node: u32, effect: u32) -> Result<JsValue, JsValue> {
         self.edit(xml, TreeEdit::SetVariant { node, effect })
     }
 
-    /// The nodes allocating `node` on build XML would allocate: `{path}`, `node` first, or
-    /// `{path: null}`.
+    /// The nodes allocating `node` would allocate, for a hover preview: `{path}`, `node` first;
+    /// `[]` if allocated, `null` if unreachable. A path does not mean `allocPath` accepts it.
     ///
     /// # Errors
     ///
-    /// As [`alloc_path`](Self::alloc_path).
+    /// As `allocPath`.
     pub fn path(&self, xml: &str, node: u32) -> Result<JsValue, JsValue> {
         let budget = &mut RequestBudget::default();
         match path_json(&self.tree, BuildInput::Xml(xml), node, budget) {

@@ -6,6 +6,10 @@
 //! the allocation, so no path is chosen, `dealloc` only a node no other allocated node
 //! depends on, and `set_variant` only a choice that deallocates nothing. [`crate::pathing`]
 //! turns PoB2's multi-step edits into lists of these ops.
+//!
+//! `alloc` and `dealloc` accept normal, notable, keystone and jewel socket nodes, in the main tree
+//! or an ascendancy, except multiple-choice options; all others are
+//! [`OpFault::NotAllocatable`] (design note 0019 §3).
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -44,7 +48,8 @@ pub enum Op {
     SetLevel(Level),
     /// Empties an item slot of the active item set.
     RemoveItem(String),
-    /// Picks the variant of a multiple-choice variant node.
+    /// Picks the variant of a multiple-choice variant node. Refused while an allocated node needs
+    /// the old choice; [`crate::pathing::set_variant`] deallocates those first.
     SetVariant {
         /// The variant node.
         node: NodeId,
@@ -64,7 +69,8 @@ pub enum OpFault {
     /// multiple-choice node.
     #[error("the node cannot be allocated or deallocated by an op")]
     NotAllocatable,
-    /// The node's unlock constraint or variant requirement is not met.
+    /// The node's unlock constraint or variant requirement is not met, so no path may enter it
+    /// until the nodes or the variant it names are allocated or chosen.
     #[error("the node is locked")]
     Locked,
     /// The node is already allocated.
@@ -94,16 +100,19 @@ pub enum OpFault {
     /// The slot holds no item.
     #[error("the slot holds no item")]
     EmptySlot,
-    /// The node is not a variant node with that variant.
+    /// The effect is not one of the node's variants, or the node has none.
     #[error("the node has no such variant")]
     UnknownVariant,
-    /// No path connects the node to the allocated tree.
+    /// No path connects the node to the allocated tree under PoB2's step rules (design note 0019
+    /// §1).
     #[error("no path connects the node to the allocated tree")]
     NoPath,
     /// The node's path starts in a weapon set, which PoB2 would move out of its set.
+    /// Weapon-set allocation is not modelled yet (design note 0019 §5).
     #[error("the node's path starts in a weapon set")]
     WeaponSetBranch,
-    /// An allocated node changes how PoB2 paths in a way pathing does not model.
+    /// An allocated node or chosen variant changes PoB2's path roots, which pathing does not model
+    /// (design note 0019 §5).
     #[error("an allocated node changes pathing in a way that is not modelled")]
     Unmodelled,
 }

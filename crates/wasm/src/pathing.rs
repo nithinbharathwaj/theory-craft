@@ -7,7 +7,7 @@ use tc_core::RequestBudget;
 
 use crate::{BuildInput, Error, read_build};
 
-/// A tree edit the tree screen asks for.
+/// A tree edit the tree screen asks for; node and effect ids are the passive tree's.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TreeEdit {
     /// Allocates the node along its path.
@@ -24,7 +24,7 @@ pub enum TreeEdit {
 }
 
 /// The ops that make `edit` to the build `input`, as `{"ops":[…]}` in `l6-ops.v1` form, within
-/// `budget`.
+/// `budget`. The build is not changed: the caller applies the ops in order (design note 0019 §6).
 ///
 /// # Errors
 ///
@@ -48,7 +48,7 @@ pub fn edit_json(
 }
 
 /// The nodes allocating `node` on the build `input` would allocate, `node` first, as
-/// `{"path":[…]}`; `{"path":null}` when no path reaches it.
+/// `{"path":[…]}`; `[]` when it is already allocated, `{"path":null}` when no path reaches it.
 ///
 /// # Errors
 ///
@@ -80,6 +80,7 @@ fn op_json(op: &Op) -> String {
             "{{\"op\":\"set_variant\",\"node_id\":{},\"effect_id\":{}}}",
             node.0, effect.0
         ),
+        // `Op` is non-exhaustive; pathing emits only the three ops above.
         _ => "{\"op\":\"other\"}".to_owned(),
     }
 }

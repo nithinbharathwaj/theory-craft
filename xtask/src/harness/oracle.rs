@@ -46,7 +46,8 @@ pub enum Request<'a> {
         /// The ops.
         ops: &'a Value,
     },
-    /// As [`Request::Build`], then makes PoB's own tree edit and answers with the build saved.
+    /// As [`Request::Build`], then makes PoB's own tree edit and answers with the build saved:
+    /// the reference side of `crosscheck pathing` (docs/design/crosscheck.md §11).
     Edit {
         /// The build XML.
         xml: &'a str,
@@ -179,7 +180,8 @@ impl Oracle {
     }
 
     /// Loads `xml`, applies `ops`, makes the tree edit `edit` as PoB's tree view does, and returns
-    /// the build PoB saved.
+    /// the build PoB saved. PoB chooses the path and dependents; a refused edit is
+    /// [`Answer::Refused`].
     pub fn edit(&mut self, xml: &str, ops: &Value, edit: &Value) -> Result<Answer<SavedBuild>> {
         self.call(&Request::Edit { xml, ops, edit })
     }
