@@ -130,6 +130,32 @@ impl<'d> Tables<'d> {
         Ok((scales_from, damage_type))
     }
 
+    /// `data.<table>[name][key]`, a damage type's name, or `None` when the table has no entry
+    /// `name` or the entry no `key`.
+    ///
+    /// # Errors
+    ///
+    /// [`CalcError::MissingData`] when there is no such table, or the value is not a damage
+    /// type's name.
+    pub(in crate::stages) fn member_type(
+        self,
+        table: &'static str,
+        name: &'static str,
+        key: &'static str,
+    ) -> Result<Option<DamageType>, CalcError> {
+        let missing = || CalcError::MissingData { table, key: name };
+        let entries = self.table(table).ok_or_else(missing)?;
+        match field(field(Some(entries), name), key) {
+            None => Ok(None),
+            Some(CanonValue::Str(text)) => DamageType::ALL
+                .into_iter()
+                .find(|kind| kind.name() == &**text)
+                .map(Some)
+                .ok_or_else(missing),
+            Some(_) => Err(missing()),
+        }
+    }
+
     fn table(self, table: &str) -> Option<&'d CanonValue> {
         let root = match table {
             "KeywordFlag" | "ModFlag" | "SkillType" => Some(self.enums),
@@ -242,6 +268,38 @@ mod tests {
                 matches!(tables.optional_constant(table, key), Err(CalcError::MissingData { table: t, key: k }) if t == table && k == key),
                 "{table}.{key}"
             );
+        }
+    }
+
+    /// The tables with `constants` as each of their roots.
+    fn ailments(constants: &CanonValue) -> Tables<'_> {
+        Tables {
+            constants,
+            enums: constants,
+            tree: constants,
+        }
+    }
+
+    const AILMENTS: &str = r#"{"ailments":{"Chill":{"duration":2,"associatedType":"Cold"},
+        "Bad":{"associatedType":"Wind","duration":"x"}}}"#;
+
+    #[test]
+    fn member_type_reads_the_damage_type_of_a_named_entry_or_none() {
+        let constants = decode(AILMENTS);
+        let tables = ailments(&constants);
+        let kind = |name, key| tables.member_type("ailments", name, key);
+        assert_eq!(
+            kind("Chill", "associatedType").unwrap(),
+            Some(DamageType::Cold)
+        );
+        assert_eq!(kind("Chill", "other").unwrap(), None);
+        assert_eq!(kind("Absent", "associatedType").unwrap(), None);
+        for result in [
+            kind("Bad", "associatedType"),
+            kind("Chill", "duration"),
+            tables.member_type("other", "Chill", "associatedType"),
+        ] {
+            assert!(matches!(result, Err(CalcError::MissingData { .. })));
         }
     }
 

@@ -195,10 +195,15 @@ pub struct OffenceStages<'s> {
     pub secondary_chances: &'s dyn Stage,
     /// The chance of each ailment, per pass (`offence.ailment_chances`).
     pub ailment_chances: &'s dyn Stage,
+    /// The chances of the non-damaging ailments, the buildups and exposure, per pass
+    /// (`offence.nondamaging_chances`).
+    pub nondamaging_chances: &'s dyn Stage,
     /// What each damaging ailment deals, per pass (`offence.damaging_ailments`).
     pub damaging_ailments: &'s dyn Stage,
     /// The ailments of both hands combined (`offence.combine_ailments`).
     pub combine_ailments: &'s dyn Stage,
+    /// The non-damaging ailments of both hands combined (`offence.combine_nondamaging`).
+    pub combine_nondamaging: &'s dyn Stage,
     /// The cost per second of each upfront cost (`offence.per_second_costs`).
     pub per_second_costs: &'s dyn Stage,
 }
@@ -247,12 +252,14 @@ impl<'s> OffenceStages<'s> {
             for stage in [
                 self.secondary_chances,
                 self.ailment_chances,
+                self.nondamaging_chances,
                 self.damaging_ailments,
             ] {
                 schedule.invoke(stage, in_pass(pass), budget)?;
             }
         }
         schedule.invoke(self.combine_ailments, scope.clone(), budget)?;
+        schedule.invoke(self.combine_nondamaging, scope.clone(), budget)?;
         schedule.invoke(self.per_second_costs, scope.clone(), budget)?;
         schedule.checkpoint(AFTER_OFFENCE, scope.clone(), budget)
     }
@@ -273,7 +280,7 @@ impl<'s> OffenceStages<'s> {
         schedule.checkpoint(AFTER_OFFENCE, scope.clone(), budget)
     }
 
-    pub(crate) fn in_order(&self) -> [&'s dyn Stage; 18] {
+    pub(crate) fn in_order(&self) -> [&'s dyn Stage; 20] {
         [
             self.skill_data,
             self.costs,
@@ -290,8 +297,10 @@ impl<'s> OffenceStages<'s> {
             self.ailment_threshold,
             self.secondary_chances,
             self.ailment_chances,
+            self.nondamaging_chances,
             self.damaging_ailments,
             self.combine_ailments,
+            self.combine_nondamaging,
             self.per_second_costs,
         ]
     }
@@ -315,8 +324,10 @@ pub struct Offence<'d> {
     ailment_threshold: ailments::AilmentThreshold,
     secondary_chances: ailments::SecondaryChances,
     ailment_chances: ailments::AilmentChances,
+    nondamaging_chances: ailments::NonDamagingChances,
     damaging_ailments: ailments::DamagingAilments,
     combine_ailments: ailments::CombineAilments,
+    combine_nondamaging: ailments::CombineNonDamaging,
     per_second_costs: per_second_costs::PerSecondCosts,
 }
 
@@ -344,12 +355,18 @@ impl<'d> Offence<'d> {
             ailment_threshold: ailments::AilmentThreshold::new(data, env.enemy_level),
             secondary_chances: ailments::SecondaryChances::new(),
             ailment_chances: ailments::AilmentChances::new(data, config.ailment_mode)?,
+            nondamaging_chances: ailments::NonDamagingChances::new(
+                data,
+                config.ailment_mode,
+                env.enemy_level,
+            )?,
             damaging_ailments: ailments::DamagingAilments::new(
                 data,
                 mode,
                 config.hit_damage.enemy_resists,
             )?,
             combine_ailments: ailments::CombineAilments,
+            combine_nondamaging: ailments::CombineNonDamaging,
             per_second_costs: per_second_costs::PerSecondCosts,
         })
     }
@@ -373,8 +390,10 @@ impl<'d> Offence<'d> {
             ailment_threshold: &self.ailment_threshold,
             secondary_chances: &self.secondary_chances,
             ailment_chances: &self.ailment_chances,
+            nondamaging_chances: &self.nondamaging_chances,
             damaging_ailments: &self.damaging_ailments,
             combine_ailments: &self.combine_ailments,
+            combine_nondamaging: &self.combine_nondamaging,
             per_second_costs: &self.per_second_costs,
         }
     }
@@ -394,7 +413,7 @@ mod tests {
     use crate::test_data::DATA;
 
     #[test]
-    fn offence_lends_the_eighteen_stages_in_schedule_order() {
+    fn offence_lends_the_twenty_stages_in_schedule_order() {
         let env = CalcEnv {
             buffs: BuffMode::Effective,
             class_id: 1,
@@ -419,8 +438,10 @@ mod tests {
             "offence.ailment_threshold",
             "offence.secondary_chances",
             "offence.ailment_chances",
+            "offence.nondamaging_chances",
             "offence.damaging_ailments",
             "offence.combine_ailments",
+            "offence.combine_nondamaging",
             "offence.per_second_costs",
         ];
         assert_eq!(ids, want);

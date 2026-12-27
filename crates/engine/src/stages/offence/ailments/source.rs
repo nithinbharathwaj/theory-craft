@@ -2,9 +2,10 @@
 //! damage before mitigation.
 
 // Behaviour reference: Modules/CalcOffence.lua calcs.offence § canDoAilment (lines 5348-5366),
-// calcMinMaxUnmitigatedAilmentSourceDamage (lines 5390-5416) @ 868135ae
+// calcAverageUnmitigatedSourceDamage (lines 5368-5383), calcMinMaxUnmitigatedAilmentSourceDamage
+// (lines 5390-5416), calcMinMaxPoiseSourceDamage (lines 5418-5452) @ 868135ae
 
-use tc_core::calc::ailment::SourceRange;
+use tc_core::calc::ailment::{SourceDamage, SourceRange};
 use tc_core::calc::damage::{DamageType, DamageTypeMap};
 use tc_core::calc::hit_damage::DamageRange;
 use tc_core::model::{ModName, ModValue};
@@ -33,6 +34,7 @@ pub(super) struct AilmentSource {
     scales_from: DamageTypeMap<bool>,
     types: DamageTypeMap<TypeNames>,
     never_from_crit: [ModName; 1],
+    mitigated: bool,
 }
 
 impl AilmentSource {
@@ -52,7 +54,15 @@ impl AilmentSource {
                 buildup: one(&format!("{kind}{ailment}Buildup")),
             }),
             never_from_crit: one("AilmentsAreNeverFromCrit"),
+            mitigated: false,
         }
+    }
+
+    /// The sources with each type's hit damage after the enemy's mitigation of it, its
+    /// `<Type>EffMult`, as shock's chance reads them.
+    pub(super) const fn after_mitigation(mut self) -> Self {
+        self.mitigated = true;
+        self
     }
 
     /// Whether hits of `kind` can inflict the ailment in the pass `at`: the skill can deal the
@@ -98,7 +108,12 @@ impl AilmentSource {
                 stage,
                 mods.override_value(ctx, at.cfg(), &names.hit_override)?,
             )?;
-            let more = mods.more(ctx, at.cfg(), &names.buildup)?;
+            let mitigation = if self.mitigated {
+                ctx.pass_stat(at, stored.eff_mult)?.unwrap_or(1.0)
+            } else {
+                1.0
+            };
+            let more = mods.more(ctx, at.cfg(), &names.buildup)? * mitigation;
             let hit_min = stored_or(ctx, at, hit_override, stored.stored_hit.min)?;
             let hit_max = stored_or(ctx, at, hit_override, stored.stored_hit.max)?;
             hit.min += hit_min * more;
@@ -120,6 +135,82 @@ impl AilmentSource {
         }
         Ok(SourceRange { hit, crit })
     }
+
+    /// The average non-crit and crit hit damage the ailment is inflicted from in the pass `at`,
+    /// before the enemy mitigates it.
+    pub(super) fn average(
+        &self,
+        ctx: &mut StageCtx<'_>,
+        at: &OffenceAt,
+    ) -> Result<SourceDamage, CalcError> {
+        let mods = Mods::skill(ctx, &at.skill)?;
+        let can_crit = !mods.flag(ctx, at.cfg(), &self.never_from_crit)?;
+        let mut source = SourceDamage::default();
+        for kind in DamageType::ALL {
+            if !self.can_inflict(ctx, at, kind)? {
+                continue;
+            }
+            let stored = type_stats(kind);
+            source.hit += required(ctx, at, stored.hit.average)?;
+            if can_crit {
+                source.crit += required(ctx, at, stored.crit.average)?;
+            }
+        }
+        Ok(source)
+    }
+
+    /// The average hit damage a buildup scales from in the pass `at`, non-crits and crits
+    /// weighted by the pass's crit chance unless ailments are never from crits, writing each
+    /// inflicting type's non-crit minimum and average to its `stats`.
+    pub(super) fn poise(
+        &self,
+        ctx: &mut StageCtx<'_>,
+        at: &OffenceAt,
+        stats: impl Fn(DamageType) -> Option<[HandStat; 2]>,
+    ) -> Result<f64, CalcError> {
+        let mods = Mods::skill(ctx, &at.skill)?;
+        let can_crit = !mods.flag(ctx, at.cfg(), &self.never_from_crit)?;
+        let stage = ctx.stage_id();
+        let mut source = SourceDamage::default();
+        for kind in DamageType::ALL {
+            if !self.can_inflict(ctx, at, kind)? {
+                continue;
+            }
+            let names = &self.types[kind];
+            let stored = type_stats(kind);
+            let hit_override = number(
+                stage,
+                mods.override_value(ctx, at.cfg(), &names.hit_override)?,
+            )?;
+            let more = mods.more(ctx, at.cfg(), &names.buildup)?;
+            let min = stored_or(ctx, at, hit_override, stored.stored_hit.min)?;
+            let average = stored_or(ctx, at, hit_override, stored.hit.average)?;
+            if let Some([min_stat, average_stat]) = stats(kind) {
+                ctx.set_pass_stat(at, min_stat, min * more)?;
+                ctx.set_pass_stat(at, average_stat, average * more)?;
+            }
+            source.hit += average * more;
+            if can_crit {
+                let crit_override = number(
+                    stage,
+                    mods.override_value(ctx, at.cfg(), &names.crit_override)?,
+                )?;
+                source.crit += stored_or(ctx, at, crit_override, stored.crit.average)? * more;
+            }
+        }
+        if !can_crit {
+            return Ok(source.hit);
+        }
+        Ok(source.crit_weighted(required(ctx, at, HandStat::CritChance)?))
+    }
+}
+
+/// A number of the pass output PoB does arithmetic on.
+fn required(ctx: &StageCtx<'_>, at: &OffenceAt, stat: HandStat) -> Result<f64, CalcError> {
+    ctx.pass_stat(at, stat)?.ok_or(CalcError::NotANumber {
+        stage: ctx.stage_id(),
+        stat: stat.pob_name(),
+    })
 }
 
 /// The override, else the stored damage `stat`, else 0.
