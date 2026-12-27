@@ -1,4 +1,4 @@
-import { Application, Container, Graphics, Sprite, type Texture } from "pixi.js";
+import { Application, Container, Sprite, type Texture } from "pixi.js";
 
 import { COLOR, NUMBER } from "../../../styles/tokens.ts";
 import {
@@ -11,38 +11,36 @@ import {
   visibleBox,
   zoomAbout,
   zoomLimits,
+  zoomWithin,
   type Camera,
   type Size,
   type ZoomLimits,
 } from "./camera.ts";
+import type { TreeViewStore } from "../treeViewStore.ts";
 import { CULL_CELL_SIZE, buildCullGrid, queryBox, type CullGrid } from "./cullGrid.ts";
+import { EdgeLayer } from "./EdgeLayer.ts";
+import { buildEdgeBuffers } from "./edgeMesh.ts";
 import { drawEffectGlow, drawNodeGlyph } from "./glyphs.ts";
 import { STILL, addSample, glideStep, releaseVelocity, type PointerSample } from "./inertia.ts";
 import { nextLod, type Lod } from "./lod.ts";
 import {
-  ARC_STEP_RADIANS,
   CLOSE_ARC_STEP_RADIANS,
   boxAround,
-  edgePoints,
   nodeBox,
   unionBox,
   type NodeKind,
   type Point,
   type TreeModel,
 } from "./model.ts";
-import {
-  edgeWidth,
-  effectArtAlpha,
-  isEdgeAllocated,
-  isEffectArtShownAt,
-  isNodeShownAt,
-} from "./sceneState.ts";
+import { edgeStates, effectArtAlpha, isEffectArtShownAt, isNodeShownAt } from "./sceneState.ts";
 
 export interface TreeControllerDeps {
   readonly host: HTMLElement;
   readonly model: TreeModel;
-  readonly allocated: ReadonlySet<number>;
+  readonly store: TreeViewStore;
   readonly reducedMotion: () => boolean;
+  readonly onContextLost: () => void;
+  readonly onContextRestored: () => void;
 }
 
 type Motion =
@@ -80,7 +78,10 @@ function progress(started: number, now: number, durationMs: number): number {
 }
 
 function isWebGl2Available(): boolean {
-  return document.createElement("canvas").getContext("webgl2") !== null;
+  const probe = document.createElement("canvas").getContext("webgl2");
+  if (probe === null) return false;
+  probe.getExtension("WEBGL_lose_context")?.loseContext();
+  return true;
 }
 
 export class TreeUnavailableError extends Error {
@@ -91,21 +92,21 @@ export class TreeController {
   readonly #app: Application;
   readonly #deps: TreeControllerDeps;
   readonly #world = new Container();
-  readonly #edges = new Graphics();
-  readonly #allocatedEdges = new Graphics();
+  readonly #edges: EdgeLayer;
   readonly #textures = new Map<string, Texture>();
   readonly #sprites: readonly NodeSprites[];
   readonly #grid: CullGrid;
   readonly #positions: ReadonlyMap<number, Point>;
   readonly #pointers = new Map<number, Point>();
   readonly #resize: ResizeObserver;
+  readonly #unsubscribe: () => void;
+  readonly #listeners = new AbortController();
   #allocated: ReadonlySet<number>;
   #viewport: Size;
   #limits: ZoomLimits;
   #camera: Camera;
   #raw: Camera;
   #lod: Lod;
-  #edgeScale = 0;
   #samples: readonly PointerSample[] = [];
   #motion: Motion = { kind: "still" };
   #visible: ReadonlySet<number> = new Set();
@@ -130,7 +131,7 @@ export class TreeController {
   private constructor(app: Application, deps: TreeControllerDeps) {
     this.#app = app;
     this.#deps = deps;
-    this.#allocated = deps.allocated;
+    this.#allocated = deps.store.getState().allocated;
     this.#positions = new Map(deps.model.nodes.map((n) => [n.id, n.position]));
     this.#grid = buildCullGrid(deps.model.nodes.map(nodeBox), CULL_CELL_SIZE);
     this.#viewport = { width: app.screen.width, height: app.screen.height };
@@ -141,10 +142,11 @@ export class TreeController {
 
     const effects = new Container();
     const nodes = new Container();
-    for (const layer of [this.#world, effects, nodes, this.#edges, this.#allocatedEdges]) {
-      layer.eventMode = "none";
-    }
-    this.#world.addChild(effects, this.#edges, this.#allocatedEdges, nodes);
+    for (const layer of [this.#world, effects, nodes]) layer.eventMode = "none";
+    this.#edges = new EdgeLayer(
+      buildEdgeBuffers(deps.model.edges, this.#positions, CLOSE_ARC_STEP_RADIANS),
+    );
+    this.#world.addChild(effects, this.#edges.mesh, nodes);
     app.stage.eventMode = "none";
     app.stage.addChild(this.#world);
 
@@ -170,21 +172,26 @@ export class TreeController {
     app.ticker.add(() => {
       this.#tick();
     });
-    this.#applyAllocation();
-    this.#frame();
-  }
-
-  setAllocated(allocated: ReadonlySet<number>): void {
-    if (allocated === this.#allocated) return;
-    this.#allocated = allocated;
+    this.#unsubscribe = deps.store.subscribe((state) => {
+      this.#setAllocated(state.allocated);
+    });
     this.#applyAllocation();
     this.#frame();
   }
 
   destroy(): void {
+    this.#listeners.abort();
+    this.#unsubscribe();
     this.#resize.disconnect();
     this.#app.destroy({ removeView: true }, { children: true, texture: true, textureSource: true });
     this.#textures.clear();
+  }
+
+  #setAllocated(allocated: ReadonlySet<number>): void {
+    if (allocated === this.#allocated) return;
+    this.#allocated = allocated;
+    this.#applyAllocation();
+    this.#frame();
   }
 
   #texture(kind: NodeKind, allocated: boolean): Texture {
@@ -221,7 +228,7 @@ export class TreeController {
   }
 
   #initialCamera(): Camera {
-    const chosen = this.#deps.model.nodes.filter((n) => this.#deps.allocated.has(n.id));
+    const chosen = this.#deps.model.nodes.filter((n) => this.#allocated.has(n.id));
     const box =
       chosen.length === 0
         ? this.#deps.model.bounds
@@ -236,63 +243,66 @@ export class TreeController {
       sprites.node.texture = this.#texture(n.kind, this.#allocated.has(n.id));
       if (sprites.effect !== undefined) sprites.effect.alpha = effectArtAlpha(n, this.#allocated);
     });
-    this.#buildEdges();
-  }
-
-  #buildEdges(): void {
-    const scale = this.#camera.scale;
-    this.#edgeScale = scale;
-    const arcStep = this.#lod === 3 ? CLOSE_ARC_STEP_RADIANS : ARC_STEP_RADIANS;
-    this.#edges.clear();
-    this.#allocatedEdges.clear();
-    for (const edge of this.#deps.model.edges) {
-      const target = isEdgeAllocated(edge, this.#allocated) ? this.#allocatedEdges : this.#edges;
-      const [first, ...rest] = edgePoints(edge, this.#positions, arcStep);
-      if (first === undefined) continue;
-      target.moveTo(first.x, first.y);
-      for (const p of rest) target.lineTo(p.x, p.y);
-    }
-    this.#edges.stroke({
-      width: edgeWidth(NUMBER["effect.tree.edgeWidthPx"], scale),
-      color: COLOR["tree.edge"],
-      cap: "round",
-      join: "round",
-    });
-    this.#allocatedEdges.stroke({
-      width: edgeWidth(NUMBER["effect.tree.edgeAllocatedWidthPx"], scale),
-      color: COLOR["tree.edgeAllocated"],
-      cap: "round",
-      join: "round",
-    });
+    this.#edges.setStates(edgeStates(this.#deps.model.edges, this.#allocated));
   }
 
   #listen(canvas: HTMLCanvasElement): void {
-    canvas.addEventListener("pointerdown", (event) => {
-      canvas.setPointerCapture(event.pointerId);
-      this.#pointers.set(event.pointerId, this.#local(event));
-      this.#motion = { kind: "still" };
-      this.#raw = this.#camera;
-      this.#samples = [{ time: event.timeStamp, x: event.clientX, y: event.clientY }];
-    });
-    canvas.addEventListener("pointermove", (event) => {
-      this.#onPointerMove(event);
-    });
+    const options = { signal: this.#listeners.signal };
+    canvas.addEventListener(
+      "pointerdown",
+      (event) => {
+        canvas.setPointerCapture(event.pointerId);
+        this.#pointers.set(event.pointerId, this.#local(event));
+        this.#motion = { kind: "still" };
+        this.#raw = this.#camera;
+        this.#samples = [{ time: event.timeStamp, x: event.clientX, y: event.clientY }];
+      },
+      options,
+    );
+    canvas.addEventListener(
+      "pointermove",
+      (event) => {
+        this.#onPointerMove(event);
+      },
+      options,
+    );
     const release = (event: PointerEvent) => {
       this.#onPointerUp(event);
     };
-    canvas.addEventListener("pointerup", release);
-    canvas.addEventListener("pointercancel", release);
+    canvas.addEventListener("pointerup", release, options);
+    canvas.addEventListener("pointercancel", release, options);
     canvas.addEventListener(
       "wheel",
       (event) => {
         event.preventDefault();
         this.#onWheel(event);
       },
-      { passive: false },
+      { passive: false, signal: this.#listeners.signal },
     );
-    canvas.addEventListener("dblclick", (event) => {
-      this.#startZoom(this.#local(event), DOUBLE_CLICK_ZOOM);
-    });
+    canvas.addEventListener(
+      "dblclick",
+      (event) => {
+        this.#startZoom(this.#local(event), DOUBLE_CLICK_ZOOM);
+      },
+      options,
+    );
+    canvas.addEventListener(
+      "webglcontextlost",
+      (event) => {
+        event.preventDefault();
+        this.#motion = { kind: "still" };
+        this.#app.ticker.stop();
+        this.#deps.onContextLost();
+      },
+      options,
+    );
+    canvas.addEventListener(
+      "webglcontextrestored",
+      () => {
+        this.#deps.onContextRestored();
+      },
+      options,
+    );
   }
 
   #local(event: MouseEvent): Point {
@@ -346,7 +356,7 @@ export class TreeController {
     if (event.ctrlKey) {
       this.#motion = { kind: "still" };
       const factor = Math.exp(-event.deltaY / PINCH_WHEEL_DIVISOR);
-      this.#setCamera(zoomAbout(this.#camera, this.#viewport, anchor, factor, this.#limits));
+      this.#setCamera(this.#zoomWithin(this.#camera, anchor, factor));
       return;
     }
     if (event.deltaY === 0) return;
@@ -357,7 +367,7 @@ export class TreeController {
   #startZoom(anchor: Point, factor: number): void {
     if (this.#deps.reducedMotion()) {
       this.#motion = { kind: "still" };
-      this.#setCamera(zoomAbout(this.#camera, this.#viewport, anchor, factor, this.#limits));
+      this.#setCamera(this.#zoomWithin(this.#camera, anchor, factor));
       return;
     }
     this.#motion = {
@@ -368,6 +378,10 @@ export class TreeController {
       started: performance.now(),
     };
     this.#frame();
+  }
+
+  #zoomWithin(from: Camera, anchor: Point, factor: number): Camera {
+    return zoomWithin(from, this.#viewport, anchor, factor, this.#limits, this.#deps.model.bounds);
   }
 
   #springBack(now: number): void {
@@ -394,7 +408,7 @@ export class TreeController {
     this.#viewport = { width, height };
     this.#limits = this.#zoomLimits();
     const scale = Math.min(this.#limits.max, Math.max(this.#limits.min, this.#camera.scale));
-    this.#setCamera({ centre: this.#camera.centre, scale });
+    this.#setCamera(clampCentre({ centre: this.#camera.centre, scale }, this.#deps.model.bounds));
   }
 
   #advance(now: number, dtMs: number): void {
@@ -418,7 +432,7 @@ export class TreeController {
       case "zoom": {
         const t = progress(motion.started, now, NUMBER["motion.tree.zoomAnimationMs"]);
         const factor = motion.factor ** easeOut(t);
-        this.#camera = zoomAbout(motion.from, this.#viewport, motion.anchor, factor, this.#limits);
+        this.#camera = this.#zoomWithin(motion.from, motion.anchor, factor);
         this.#raw = this.#camera;
         if (t >= 1) this.#motion = { kind: "still" };
         return;
@@ -451,7 +465,6 @@ export class TreeController {
     this.#advance(performance.now(), this.#app.ticker.deltaMS);
     this.#applyCamera();
     if (this.#motion.kind === "still" && this.#pointers.size === 0) {
-      if (this.#camera.scale !== this.#edgeScale) this.#buildEdges();
       this.#app.ticker.stop();
       this.#app.render();
     }
@@ -460,6 +473,7 @@ export class TreeController {
   #applyCamera(): void {
     const { centre, scale } = this.#camera;
     this.#world.scale.set(scale);
+    this.#edges.setScale(scale);
     this.#world.position.set(
       this.#viewport.width / 2 - centre.x * scale,
       this.#viewport.height / 2 - centre.y * scale,
