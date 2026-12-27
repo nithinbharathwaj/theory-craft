@@ -15,8 +15,8 @@ use tc_core::model::{ModKind, ModValue};
 use tc_data::GameData;
 use tc_moddb::QueryCfg;
 
-use self::names::{AilmentNames, Names};
-use super::stats::{range, stats};
+use self::names::{AilmentNames, Ground, Names};
+use super::stats::stats;
 use crate::stages::offence::BuffMode;
 use crate::stages::offence::mods::{Mods, lua_number};
 use crate::stages::offence::resist::EnemyResist;
@@ -24,14 +24,11 @@ use crate::stages::offence::speed::enemy_of;
 use crate::stages::setup::new_mod::NewMod;
 use crate::stages::setup::tables::Tables;
 use crate::{
-    ActorRef, CalcError, CfgSel, DiagnosticKind, HandStat, InvocationId, OffenceAt, OutFamily,
-    OutStat, Stage, StageCtx, StageId,
+    ActorRef, CalcError, CfgSel, HandStat, InvocationId, OffenceAt, OutFamily, OutStat, Stage,
+    StageCtx, StageId,
 };
 
 const ID: StageId = StageId::new("offence.damaging_ailments");
-
-/// The mechanic reported when poison would be calculated, until M5-12.
-pub const POISON: &str = "offence.poison";
 
 /// An ailment's game constants (`data.misc`).
 #[derive(Clone, Copy, Debug)]
@@ -197,14 +194,7 @@ impl DamagingAilments {
         if chance.on_hit + chance.on_crit <= 0.0 {
             return Ok(());
         }
-        match names.ailment {
-            DamagingAilment::Poison => {
-                ctx.diagnose(DiagnosticKind::Unsupported { mechanic: POISON })
-            }
-            DamagingAilment::Bleed | DamagingAilment::Ignite => {
-                self.calculate(ctx, pass, names, kind, chance)
-            }
-        }
+        self.calculate(ctx, pass, names, kind, chance)
     }
 
     fn calculate(
@@ -229,9 +219,7 @@ impl DamagingAilments {
         ctx.set_stat(pass.at.actor, stats.potential_percent, percent)?;
         let roll = stacking.roll_average();
         ctx.set_stat(pass.at.actor, stats.roll_average, roll)?;
-        let source = names
-            .source
-            .range(ctx, &pass.at, |kind| range(ailment, kind))?;
+        let source = names.source.range(ctx, &pass.at)?;
         let ailment_crit = stacking.crit_chance(crit_chance);
         let magnitude = pass
             .mods
@@ -438,8 +426,8 @@ impl DamagingAilments {
         ctx.set_stat(actor, stats.unmitigated, unmitigated)?;
         let total = dps.dps(stacked.stacking.active(), self.cap);
         ctx.set_pass_stat(&pass.at, stats.dps.0, total)?;
-        if ailment == DamagingAilment::Ignite {
-            self.burning_ground(ctx, pass, dps)?;
+        if let Some(ground) = &names.ground {
+            self.ground(ctx, pass, ground, dps)?;
         }
         let damage = total * stacked.duration;
         ctx.set_stat(actor, stats.damage.1, damage)?;
@@ -486,25 +474,22 @@ impl DamagingAilments {
         Ok(effective)
     }
 
-    /// The burning ground of an ignite that leaves its damage as ground.
-    fn burning_ground(
+    /// The ground an ailment leaves, dealing the larger percent of one application that the
+    /// skill or the enemy gives.
+    fn ground(
         &self,
         ctx: &mut StageCtx<'_>,
         pass: &Pass,
+        ground: &Ground,
         dps: AilmentDps,
     ) -> Result<(), CalcError> {
-        let names = &self.names.burning_ground;
-        let own = pass.mods.max(ctx, CfgSel::Nil, names)?.unwrap_or(0.0);
-        let enemy = pass.enemy.max(ctx, CfgSel::Nil, names)?.unwrap_or(0.0);
-        let percent = lua::max(own, enemy);
+        let own = pass.mods.max(ctx, CfgSel::Nil, &ground.percent)?;
+        let enemy = pass.enemy.max(ctx, CfgSel::Nil, &ground.percent)?;
+        let percent = lua::max(own.unwrap_or(0.0), enemy.unwrap_or(0.0));
         if percent > 0.0 {
             let actor = pass.at.actor;
-            ctx.set_stat(
-                actor,
-                OutStat::BurningGroundDPS,
-                dps.ground(percent, self.cap),
-            )?;
-            ctx.set_flag(actor, OutStat::BurningGroundFromIgnite, true)?;
+            ctx.set_stat(actor, ground.dps, dps.ground(percent, self.cap))?;
+            ctx.set_flag(actor, ground.from_ailment, true)?;
         }
         Ok(())
     }

@@ -1,7 +1,6 @@
 //! The output stats of each damaging ailment.
 
 use tc_core::calc::ailment::DamagingAilment;
-use tc_core::calc::damage::DamageType;
 use tc_core::stats::{HandStat, OutStat};
 
 /// One damaging ailment's stats: a pass stat with its actor twin, or an actor stat.
@@ -85,43 +84,4 @@ pub(super) const fn stats(ailment: DamagingAilment) -> &'static AilmentStats {
         DamagingAilment::Poison => &POISON,
         DamagingAilment::Ignite => &IGNITE,
     }
-}
-
-/// The pass stats holding the non-crit range of `kind` that `ailment` scales from, where the
-/// outputs declare them.
-pub(super) const fn range(ailment: DamagingAilment, kind: DamageType) -> Option<[HandStat; 2]> {
-    let stats = match (ailment, kind) {
-        (DamagingAilment::Bleed, DamageType::Physical) => {
-            [HandStat::BleedPhysicalMin, HandStat::BleedPhysicalMax]
-        }
-        (DamagingAilment::Bleed, DamageType::Lightning) => {
-            [HandStat::BleedLightningMin, HandStat::BleedLightningMax]
-        }
-        (DamagingAilment::Bleed, DamageType::Cold) => {
-            [HandStat::BleedColdMin, HandStat::BleedColdMax]
-        }
-        (DamagingAilment::Bleed, DamageType::Fire) => {
-            [HandStat::BleedFireMin, HandStat::BleedFireMax]
-        }
-        (DamagingAilment::Bleed, DamageType::Chaos) => {
-            [HandStat::BleedChaosMin, HandStat::BleedChaosMax]
-        }
-        (DamagingAilment::Ignite, DamageType::Physical) => {
-            [HandStat::IgnitePhysicalMin, HandStat::IgnitePhysicalMax]
-        }
-        (DamagingAilment::Ignite, DamageType::Lightning) => {
-            [HandStat::IgniteLightningMin, HandStat::IgniteLightningMax]
-        }
-        (DamagingAilment::Ignite, DamageType::Cold) => {
-            [HandStat::IgniteColdMin, HandStat::IgniteColdMax]
-        }
-        (DamagingAilment::Ignite, DamageType::Fire) => {
-            [HandStat::IgniteFireMin, HandStat::IgniteFireMax]
-        }
-        (DamagingAilment::Ignite, DamageType::Chaos) => {
-            [HandStat::IgniteChaosMin, HandStat::IgniteChaosMax]
-        }
-        (DamagingAilment::Poison, _) => return None,
-    };
-    Some(stats)
 }

@@ -1,7 +1,7 @@
 //! The chance each ailment is inflicted in one pass, `offence.ailment_chances`.
 
-// Behaviour reference: Modules/CalcOffence.lua calcs.offence § flat chance ailments (lines
-// 5883-5901), scaling threshold ailment chance (lines 5966-6002), user damage type config
+// Behaviour reference: Modules/CalcOffence.lua calcs.offence § legacy ailments (line 5338), flat
+// chance ailments (lines 5883-5901), scaling threshold ailment chance (lines 5966-6002), user damage type config
 // (lines 6011-6017) @ 868135ae
 
 use tc_core::calc::ailment::{ChanceMods, DamagingAilment, InflictChance};
@@ -10,7 +10,7 @@ use tc_core::model::{ModKind, ModName, VarId};
 use tc_data::GameData;
 
 use super::source::AilmentSource;
-use super::stats::{range, stats};
+use super::stats::stats;
 use super::{CRITICAL_STRIKE, one};
 use crate::stages::offence::mods::{Mods, lua_number};
 use crate::stages::offence::speed::enemy_of;
@@ -131,6 +131,7 @@ impl Stage for AilmentChances {
 
     fn run(&self, ctx: &mut StageCtx<'_>, invocation: &InvocationId) -> Result<(), CalcError> {
         let at = OffenceAt::of(invocation)?;
+        ctx.set_pass_stat(&at, HandStat::ChaosPoisonChance, 0.0)?;
         let hit = ctx.skill_calc(&at.skill)?.flags.contains("hit");
         for names in &self.flat {
             self.flat_chance(ctx, &at, hit, names)?;
@@ -191,8 +192,7 @@ impl AilmentChances {
         let mods = Mods::skill(ctx, &at.skill)?;
         let enemy = Mods::actor(ctx, enemy_of(ctx, at.actor)?)?;
         let names = &self.ignite;
-        let ailment = DamagingAilment::Ignite;
-        let source = self.source.range(ctx, at, |kind| range(ailment, kind))?;
+        let source = self.source.range(ctx, at)?;
         let damage = source.halfway();
         let cfg = at.cfg();
         let chance_mods = ChanceMods {
@@ -221,7 +221,7 @@ impl AilmentChances {
         } else {
             InflictChance::default()
         };
-        let stats = stats(ailment);
+        let stats = stats(DamagingAilment::Ignite);
         ctx.set_pass_stat(at, stats.on_hit, chance.on_hit)?;
         ctx.set_pass_stat(at, stats.on_crit, chance.on_crit)?;
         let on_crit = if mods.flag(ctx, cfg, &names.never_crit)? {

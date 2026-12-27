@@ -24,6 +24,7 @@ struct TypeNames {
     hit_override: [ModName; 1],
     crit_override: [ModName; 1],
     buildup: [ModName; 1],
+    range: Option<[HandStat; 2]>,
 }
 
 /// An ailment's sources: the damage types it scales from without a mod letting it, and the names
@@ -50,6 +51,9 @@ impl AilmentSource {
                 hit_override: one(&format!("{ailment}{kind}HitDamage")),
                 crit_override: one(&format!("{ailment}{kind}CritDamage")),
                 buildup: one(&format!("{kind}{ailment}Buildup")),
+                range: HandStat::from_pob(&format!("{ailment}{kind}Min"))
+                    .zip(HandStat::from_pob(&format!("{ailment}{kind}Max")))
+                    .map(|(min, max)| [min, max]),
             }),
             never_from_crit: one("AilmentsAreNeverFromCrit"),
         }
@@ -76,12 +80,12 @@ impl AilmentSource {
     }
 
     /// The non-crit and crit ranges the ailment scales from in the pass `at`, before the enemy
-    /// mitigates them, writing each inflicting type's non-crit range to its `stats`.
+    /// mitigates them, writing each inflicting type's non-crit range to its
+    /// `<Ailment><Type>Min` and `Max` where the outputs declare them.
     pub(super) fn range(
         &self,
         ctx: &mut StageCtx<'_>,
         at: &OffenceAt,
-        stats: impl Fn(DamageType) -> Option<[HandStat; 2]>,
     ) -> Result<SourceRange, CalcError> {
         let mods = Mods::skill(ctx, &at.skill)?;
         let can_crit = !mods.flag(ctx, at.cfg(), &self.never_from_crit)?;
@@ -103,7 +107,7 @@ impl AilmentSource {
             let hit_max = stored_or(ctx, at, hit_override, stored.stored_hit.max)?;
             hit.min += hit_min * more;
             hit.max += hit_max * more;
-            if let Some([min, max]) = stats(kind) {
+            if let Some([min, max]) = names.range {
                 ctx.set_pass_stat(at, min, hit_min * more)?;
                 ctx.set_pass_stat(at, max, hit_max * more)?;
             }
