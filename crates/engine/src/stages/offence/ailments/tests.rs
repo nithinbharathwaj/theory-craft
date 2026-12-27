@@ -410,3 +410,34 @@ fn bleed_and_poison_with_a_chance_report_their_mechanics_and_deal_nothing() {
     assert_eq!(rig.mechanics(), [damaging::BLEED, damaging::POISON]);
     assert_eq!(rig.stat(OutStat::BleedDPS), None);
 }
+
+#[test]
+fn an_attack_combines_its_hands_ignite_chance_by_mean_and_dps_by_the_stronger_stack() {
+    let mut rig = Rig::new(&["attack", "bothWeaponAttack"]);
+    for (hand, chance, dps) in [(Hand::MainHand, 20.0, 100.0), (Hand::OffHand, 40.0, 50.0)] {
+        rig.pass(
+            Some(hand),
+            &[
+                (HandStat::IgniteChance, chance),
+                (HandStat::IgniteDPS, dps),
+                (HandStat::HitChance, 100.0),
+            ],
+        );
+    }
+    rig.out(OutStat::IgniteStacksMax, 4.0);
+    rig.run_stage(&CombineAilments, None).unwrap();
+    assert_eq!(rig.stat(OutStat::IgniteChance), Some(30.0));
+    assert_eq!(
+        rig.stat(OutStat::IgniteDPS),
+        Some(100.0 * 0.25 + 50.0 * 0.75)
+    );
+    assert_eq!(rig.stat(OutStat::BleedChance), Some(0.0));
+    assert_eq!(rig.stat(OutStat::BleedDPS), None);
+}
+
+#[test]
+fn a_spell_combines_nothing() {
+    let mut rig = Rig::spell();
+    rig.run_stage(&CombineAilments, None).unwrap();
+    assert_eq!(rig.stat(OutStat::IgniteChance), None);
+}

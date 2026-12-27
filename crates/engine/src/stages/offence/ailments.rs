@@ -7,6 +7,7 @@
 // (lines 5311-5319) @ 868135ae
 
 mod chances;
+mod combine;
 mod damaging;
 mod source;
 mod stats;
@@ -17,6 +18,7 @@ use tc_core::model::ModName;
 use tc_data::GameData;
 
 pub use chances::{AilmentChances, AilmentMode};
+pub use combine::CombineAilments;
 pub use damaging::DamagingAilments;
 
 use super::mods::Mods;

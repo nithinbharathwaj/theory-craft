@@ -16,6 +16,7 @@ use tc_data::{ConfigInput, GameData};
 
 use crate::CalcError;
 use crate::offence::BuffMode;
+use crate::offence::ailments::AilmentMode;
 use crate::offence::average_dps::PvpScaling;
 use crate::offence::hit_damage::{Equilibrium, HitDamageConfig};
 use crate::offence::speed::RepeatMode;
@@ -83,7 +84,7 @@ pub enum InputUse {
 }
 
 /// The config inputs [`OffenceConfig::from_inputs`] reads, with how the config tab uses each.
-pub const OFFENCE_INPUTS: [(&str, InputUse); 9] = [
+pub const OFFENCE_INPUTS: [(&str, InputUse); 10] = [
     ("repeatMode", InputUse::Applied),
     ("ruthlessSupportMode", InputUse::Read),
     ("EEIgnoreHitDamage", InputUse::Read),
@@ -96,6 +97,7 @@ pub const OFFENCE_INPUTS: [(&str, InputUse); 9] = [
     ("enemyColdResist", InputUse::Applied),
     ("enemyFireResist", InputUse::Applied),
     ("enemyChaosResist", InputUse::Applied),
+    ("ailmentMode", InputUse::Read),
 ];
 
 /// The config each offence stage reads, typed.
@@ -111,6 +113,8 @@ pub struct OffenceConfig {
     pub pvp: PvpScaling,
     /// The inputs hit damage reads.
     pub hit_damage: HitDamageConfig,
+    /// `ailmentMode`.
+    pub ailment_mode: AilmentMode,
 }
 
 impl OffenceConfig {
@@ -141,6 +145,7 @@ impl OffenceConfig {
             speed_repeat: RepeatMode::from_input(repeat),
             ruthless,
             pvp: PvpScaling::from_input(input("PvpScaling")),
+            ailment_mode: AilmentMode::from_input(input("ailmentMode")),
             hit_damage: HitDamageConfig {
                 equilibrium,
                 ignore_chance_mode: IgnoreChanceMode::from_input(
@@ -284,6 +289,24 @@ mod tests {
         assert_eq!(got.ruthless, Some(RuthlessMode::Average));
         assert_eq!(got.pvp, PvpScaling::Off);
         assert_eq!(got.hit_damage, HitDamageConfig::default());
+        assert_eq!(got.ailment_mode, AilmentMode::Average);
+    }
+
+    #[test]
+    fn ailment_mode_is_crit_only_for_crit() {
+        let cases = [
+            (text("CRIT"), AilmentMode::Crit),
+            (text("AVERAGE"), AilmentMode::Average),
+            (text("crit"), AilmentMode::Average),
+            (InputValue::Number(1.0), AilmentMode::Average),
+        ];
+        for (input, want) in cases {
+            assert_eq!(
+                config(&[("ailmentMode", input)]).ailment_mode,
+                want,
+                "{input:?}"
+            );
+        }
     }
 
     #[test]

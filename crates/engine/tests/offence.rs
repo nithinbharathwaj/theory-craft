@@ -33,7 +33,7 @@ impl Stage for Stub {
     }
 }
 
-const STUBS: [Stub; 13] = [
+const STUBS: [Stub; 17] = [
     Stub("offence.skill_data"),
     Stub("offence.costs"),
     Stub("offence.conversion"),
@@ -46,10 +46,14 @@ const STUBS: [Stub; 13] = [
     Stub("offence.hit_damage"),
     Stub("offence.average_dps"),
     Stub("offence.combine_dps"),
+    Stub("offence.ailment_threshold"),
+    Stub("offence.ailment_chances"),
+    Stub("offence.damaging_ailments"),
+    Stub("offence.combine_ailments"),
     Stub("offence.per_second_costs"),
 ];
 
-fn stages(stubs: &[Stub; 13]) -> OffenceStages<'_> {
+fn stages(stubs: &[Stub; 17]) -> OffenceStages<'_> {
     OffenceStages {
         skill_data: &stubs[0],
         costs: &stubs[1],
@@ -63,7 +67,11 @@ fn stages(stubs: &[Stub; 13]) -> OffenceStages<'_> {
         hit_damage: &stubs[9],
         average_dps: &stubs[10],
         combine_dps: &stubs[11],
-        per_second_costs: &stubs[12],
+        ailment_threshold: &stubs[12],
+        ailment_chances: &stubs[13],
+        damaging_ailments: &stubs[14],
+        combine_ailments: &stubs[15],
+        per_second_costs: &stubs[16],
     }
 }
 
@@ -122,6 +130,12 @@ fn dual_wield_runs_each_loop_hand_by_hand_between_skill_level_stages() {
         "offence.hit_damage|player|BoneshatterPlayer|OffHand|main|1",
         "offence.average_dps|player|BoneshatterPlayer|OffHand|main|1",
         "offence.combine_dps|player|BoneshatterPlayer|-|main|1",
+        "offence.ailment_threshold|player|BoneshatterPlayer|-|main|1",
+        "offence.ailment_chances|player|BoneshatterPlayer|MainHand|main|1",
+        "offence.damaging_ailments|player|BoneshatterPlayer|MainHand|main|1",
+        "offence.ailment_chances|player|BoneshatterPlayer|OffHand|main|1",
+        "offence.damaging_ailments|player|BoneshatterPlayer|OffHand|main|1",
+        "offence.combine_ailments|player|BoneshatterPlayer|-|main|1",
         "offence.per_second_costs|player|BoneshatterPlayer|-|main|1",
         "AfterOffence|player|BoneshatterPlayer|-|main|1",
     ];
@@ -144,6 +158,10 @@ fn a_spell_runs_each_loop_once_with_no_hand() {
         "offence.hit_damage|player|FireballPlayer|-|main|1",
         "offence.average_dps|player|FireballPlayer|-|main|1",
         "offence.combine_dps|player|FireballPlayer|-|main|1",
+        "offence.ailment_threshold|player|FireballPlayer|-|main|1",
+        "offence.ailment_chances|player|FireballPlayer|-|main|1",
+        "offence.damaging_ailments|player|FireballPlayer|-|main|1",
+        "offence.combine_ailments|player|FireballPlayer|-|main|1",
         "offence.per_second_costs|player|FireballPlayer|-|main|1",
         "AfterOffence|player|FireballPlayer|-|main|1",
     ];
@@ -166,6 +184,8 @@ fn an_attack_no_hand_can_use_skips_the_loops() {
             "offence.pass_list",
             "offence.combine_speed",
             "offence.combine_dps",
+            "offence.ailment_threshold",
+            "offence.combine_ailments",
             "offence.per_second_costs",
             "AfterOffence",
         ]

@@ -189,6 +189,14 @@ pub struct OffenceStages<'s> {
     pub average_dps: &'s dyn Stage,
     /// The crit, damage and DPS of both hands combined (`offence.combine_dps`).
     pub combine_dps: &'s dyn Stage,
+    /// The enemy's ailment threshold (`offence.ailment_threshold`).
+    pub ailment_threshold: &'s dyn Stage,
+    /// The chance of each ailment, per pass (`offence.ailment_chances`).
+    pub ailment_chances: &'s dyn Stage,
+    /// What each damaging ailment deals, per pass (`offence.damaging_ailments`).
+    pub damaging_ailments: &'s dyn Stage,
+    /// The ailments of both hands combined (`offence.combine_ailments`).
+    pub combine_ailments: &'s dyn Stage,
     /// The cost per second of each upfront cost (`offence.per_second_costs`).
     pub per_second_costs: &'s dyn Stage,
 }
@@ -232,6 +240,13 @@ impl<'s> OffenceStages<'s> {
             }
         }
         schedule.invoke(self.combine_dps, scope.clone(), budget)?;
+        schedule.invoke(self.ailment_threshold, scope.clone(), budget)?;
+        for pass in passes.passes() {
+            for stage in [self.ailment_chances, self.damaging_ailments] {
+                schedule.invoke(stage, in_pass(pass), budget)?;
+            }
+        }
+        schedule.invoke(self.combine_ailments, scope.clone(), budget)?;
         schedule.invoke(self.per_second_costs, scope.clone(), budget)?;
         schedule.checkpoint(AFTER_OFFENCE, scope.clone(), budget)
     }
@@ -252,7 +267,7 @@ impl<'s> OffenceStages<'s> {
         schedule.checkpoint(AFTER_OFFENCE, scope.clone(), budget)
     }
 
-    pub(crate) fn in_order(&self) -> [&'s dyn Stage; 13] {
+    pub(crate) fn in_order(&self) -> [&'s dyn Stage; 17] {
         [
             self.skill_data,
             self.costs,
@@ -266,6 +281,10 @@ impl<'s> OffenceStages<'s> {
             self.hit_damage,
             self.average_dps,
             self.combine_dps,
+            self.ailment_threshold,
+            self.ailment_chances,
+            self.damaging_ailments,
+            self.combine_ailments,
             self.per_second_costs,
         ]
     }
@@ -286,6 +305,10 @@ pub struct Offence<'d> {
     hit_damage: hit_damage::HitDamage<'d>,
     average_dps: average_dps::AverageDps,
     combine_dps: average_dps::CombineDps<'d>,
+    ailment_threshold: ailments::AilmentThreshold,
+    ailment_chances: ailments::AilmentChances,
+    damaging_ailments: ailments::DamagingAilments,
+    combine_ailments: ailments::CombineAilments,
     per_second_costs: per_second_costs::PerSecondCosts,
 }
 
@@ -310,6 +333,14 @@ impl<'d> Offence<'d> {
             hit_damage: hit_damage::HitDamage::new(data, mode, config.hit_damage)?,
             average_dps: average_dps::AverageDps::new(config.pvp),
             combine_dps: average_dps::CombineDps::new(data),
+            ailment_threshold: ailments::AilmentThreshold::new(data, env.enemy_level),
+            ailment_chances: ailments::AilmentChances::new(data, config.ailment_mode)?,
+            damaging_ailments: ailments::DamagingAilments::new(
+                data,
+                mode,
+                config.hit_damage.enemy_resists,
+            )?,
+            combine_ailments: ailments::CombineAilments,
             per_second_costs: per_second_costs::PerSecondCosts,
         })
     }
@@ -330,6 +361,10 @@ impl<'d> Offence<'d> {
             hit_damage: &self.hit_damage,
             average_dps: &self.average_dps,
             combine_dps: &self.combine_dps,
+            ailment_threshold: &self.ailment_threshold,
+            ailment_chances: &self.ailment_chances,
+            damaging_ailments: &self.damaging_ailments,
+            combine_ailments: &self.combine_ailments,
             per_second_costs: &self.per_second_costs,
         }
     }
@@ -349,7 +384,7 @@ mod tests {
     use crate::test_data::DATA;
 
     #[test]
-    fn offence_lends_the_thirteen_stages_in_schedule_order() {
+    fn offence_lends_the_seventeen_stages_in_schedule_order() {
         let env = CalcEnv {
             buffs: BuffMode::Effective,
             class_id: 1,
@@ -371,6 +406,10 @@ mod tests {
             "offence.hit_damage",
             "offence.average_dps",
             "offence.combine_dps",
+            "offence.ailment_threshold",
+            "offence.ailment_chances",
+            "offence.damaging_ailments",
+            "offence.combine_ailments",
             "offence.per_second_costs",
         ];
         assert_eq!(ids, want);
