@@ -12,13 +12,16 @@
 //! (design note 0008), and the tree's node positions and edges are computed at load, as PoB
 //! computes them when it loads the tree, into [`TreeGeometry`]. Item bases, unique and rare item
 //! texts, item mods, runes and the functions the data embeds load as typed values that hold the
-//! identity of each record. The other tables stay canon values until a consumer needs them typed.
+//! identity of each record. The config tab's option list loads typed, its functions named by
+//! [`FnRef`](tc_core::model::FnRef). The other tables stay canon values until a consumer needs
+//! them typed.
 
 #![forbid(unsafe_code)]
 #![deny(clippy::indexing_slicing)]
 
 mod class;
 mod config;
+mod config_option;
 mod error;
 mod game_data;
 mod geometry;
@@ -35,6 +38,10 @@ mod weapon;
 
 pub use class::{Ascendancy, Attributes, Class};
 pub use config::{CONFIG_DEFAULTS_MOD_PATHS, ConfigDefaults, ConfigInput};
+pub use config_option::{
+    ConfigEntry, ConfigLabel, ConfigOption, ConfigSection, Control, Implied, ListItem, NameKind,
+    ShowRule, Tooltip,
+};
 pub use error::{Counted, Error, ManifestProblem, RecordProblem};
 pub use game_data::GameData;
 pub use geometry::{Edge, EdgeShape, NodePosition, OrbitArc, Point, TreeGeometry};

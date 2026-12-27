@@ -11,6 +11,8 @@ import {
   CalcResultSchema,
   type ClassInfo,
   ClassListSchema,
+  type ConfigSection,
+  ConfigSectionListSchema,
   type EngineImpl,
   type EngineInfo,
   EngineInfoSchema,
@@ -143,6 +145,11 @@ export function createEngineClient({
       const gen = generation();
       await loaded(gen);
       return call(gen, (api) => api.classes(), ClassListSchema);
+    },
+    async configOptions(): Promise<readonly ConfigSection[]> {
+      const gen = generation();
+      await loaded(gen);
+      return call(gen, (api) => api.configOptions(), ConfigSectionListSchema);
     },
     async calculate(build: BuildText): Promise<CalcResult> {
       const gen = generation();

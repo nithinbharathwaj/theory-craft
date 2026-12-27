@@ -214,7 +214,7 @@ describe("SkillsPage", () => {
   });
 
   it("without a main skill, warns and offers Set as main on every row", async () => {
-    const { calculated } = renderSkills({ format: "xml", text: buildXml("9") });
+    const { calculated } = renderSkills({ format: "xml", text: buildXml("0") });
 
     expect(screen.getByRole("status")).toHaveTextContent(
       "Choose a main skill to calculate damage.",
@@ -223,6 +223,15 @@ describe("SkillsPage", () => {
 
     expect(screen.getByRole("button", { name: "Set as main: Arc" })).toBeVisible();
     await lastXml(calculated).toContain('mainSocketGroup="2"');
+  });
+
+  it("notes that a granted main skill may be calculated as another", () => {
+    renderSkills({
+      format: "xml",
+      text: XML.replace("<Skill enabled", '<Skill source="Item:1" enabled'),
+    });
+
+    expect(screen.getByText(/granted by an item or passive/)).toBeVisible();
   });
 
   it("a build without skills shows the empty state", () => {

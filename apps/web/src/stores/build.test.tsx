@@ -10,6 +10,7 @@ import {
   WITCH,
   fakeEngine,
 } from "../test/fakeEngine.ts";
+import { exportCode } from "../lib/library/exportCode.ts";
 import {
   type BuildLibrary,
   type SavedBuild,
@@ -381,63 +382,6 @@ describe("createBuildStore updateBuild", () => {
   });
 });
 
-describe("createBuildStore editBuild", () => {
-  const EDITED: BuildText = { format: "xml", text: "<PathOfBuilding2/>" };
-
-  it("recalculates the open build with the new input and saves it", async () => {
-    const calculated: BuildText[] = [];
-    const engine = fakeEngine({
-      calculate: (input) => {
-        calculated.push(input);
-        return Promise.resolve({ ...RESULT, output: { Life: calculated.length } });
-      },
-    });
-    const library = createMemoryLibrary();
-    const times = [42, 43, 50];
-    const store = createBuildStore({
-      engine,
-      library,
-      newId: () => "b1",
-      now: () => times.shift() ?? -1,
-    });
-    await store.getState().importBuild(BUILD);
-
-    const edited = await store.getState().editBuild("b1", EDITED);
-
-    expect(calculated).toEqual([BUILD, EDITED]);
-    expect(edited).toEqual({
-      id: "b1",
-      origin: "import",
-      input: EDITED,
-      result: { ...RESULT, output: { Life: 2 } },
-      createdAt: 42,
-    });
-    expect(store.getState().build).toBe(edited);
-    expect(await library.get("b1")).toMatchObject({ input: EDITED, updatedAt: 50 });
-  });
-
-  it("rejects an id that is not the open build", async () => {
-    const store = createBuildStore({ engine: fakeEngine(), newId: () => "b1" });
-    await store.getState().importBuild(BUILD);
-
-    await expect(store.getState().editBuild("other", EDITED)).rejects.toThrow(
-      "build other is not open",
-    );
-  });
-
-  it("keeps the previous build when the engine rejects the edit", async () => {
-    let calls = 0;
-    const engine = fakeEngine({
-      calculate: () => (++calls === 1 ? Promise.resolve(RESULT) : Promise.reject(CORRUPT)),
-    });
-    const store = createBuildStore({ engine, newId: () => "b1" });
-    const opened = await store.getState().importBuild(BUILD);
-
-    await expect(store.getState().editBuild("b1", EDITED)).rejects.toBe(CORRUPT);
-    expect(store.getState()).toMatchObject({ build: opened, engineStatus: "ready" });
-  });
-});
-
 describe("createBuildStore library", () => {
   const WITCH_L1 = { classId: 1, ascendancy: null, level: 1, name: "Witch build" };
   const SAVED_NEW: SavedBuild = {
@@ -595,5 +539,102 @@ describe("createBuildStore library", () => {
     await expect(opening).rejects.toBeInstanceOf(BuildNotSavedError);
     await expect(opening).rejects.toMatchObject({ buildId: "gone" });
     expect(store.getState().build).toBe(imported);
+  });
+});
+
+describe("createBuildStore editBuild", () => {
+  const XML = "<PathOfBuilding2><Build/></PathOfBuilding2>";
+
+  function recording(
+    reply: (input: BuildText) => Promise<CalcResult> = () => Promise.resolve(RESULT),
+  ) {
+    const calculated: BuildText[] = [];
+    const engine = fakeEngine({
+      calculate: (input) => {
+        calculated.push(input);
+        return reply(input);
+      },
+    });
+    return { calculated, engine };
+  }
+
+  it("edits the XML of an imported code, recalculates and saves it as XML", async () => {
+    const { calculated, engine } = recording();
+    const library = createMemoryLibrary();
+    const store = createBuildStore({ engine, library, newId: () => "b1", now: () => 7 });
+    await store
+      .getState()
+      .importBuild({ format: "code", text: await exportCode({ format: "xml", text: XML }) });
+
+    const edited = await store.getState().editBuild("b1", (xml) => `${xml}<!--edited-->`);
+
+    const input = { format: "xml", text: `${XML}<!--edited-->` };
+    expect(calculated.at(-1)).toEqual(input);
+    expect(edited).toMatchObject({ id: "b1", origin: "import", input, createdAt: 7 });
+    expect(store.getState().build).toBe(edited);
+    expect(await library.get("b1")).toMatchObject({ input, updatedAt: 7 });
+  });
+
+  it("applies overlapping edits in order, each to the result of the one before", async () => {
+    const first = deferred<CalcResult>();
+    const replies = [
+      () => Promise.resolve(RESULT),
+      () => first.promise,
+      () => Promise.resolve(RESULT),
+    ];
+    const { calculated, engine } = recording(() => replies.shift()?.() ?? Promise.reject(CORRUPT));
+    const store = createBuildStore({ engine, newId: () => "b1" });
+    await store.getState().importBuild({ format: "xml", text: XML });
+
+    const a = store.getState().editBuild("b1", (xml) => `${xml}a`);
+    const b = store.getState().editBuild("b1", (xml) => `${xml}b`);
+    await Promise.resolve();
+    first.resolve(RESULT);
+    await Promise.all([a, b]);
+
+    expect(calculated.map((input) => input.text)).toEqual([XML, `${XML}a`, `${XML}ab`]);
+    expect(store.getState().build?.input.text).toBe(`${XML}ab`);
+  });
+
+  it("keeps the build when an edit fails, and runs the next edit", async () => {
+    const replies = [
+      () => Promise.resolve(RESULT),
+      () => Promise.reject(CORRUPT),
+      () => Promise.resolve(RESULT),
+    ];
+    const { engine } = recording(() => replies.shift()?.() ?? Promise.reject(CORRUPT));
+    const store = createBuildStore({ engine, newId: () => "b1" });
+    const imported = await store.getState().importBuild({ format: "xml", text: XML });
+
+    await expect(store.getState().editBuild("b1", (xml) => `${xml}a`)).rejects.toBe(CORRUPT);
+    expect(store.getState().build).toBe(imported);
+    await store.getState().editBuild("b1", (xml) => `${xml}b`);
+
+    expect(store.getState().build?.input.text).toBe(`${XML}b`);
+  });
+
+  it("returns undefined for an edit another calculation overtakes", async () => {
+    const first = deferred<CalcResult>();
+    const replies = [() => Promise.resolve(RESULT), () => first.promise];
+    const { engine } = recording(() => replies.shift()?.() ?? Promise.resolve(RESULT));
+    let ids = 0;
+    const store = createBuildStore({ engine, newId: () => `b${String(++ids)}` });
+    await store.getState().importBuild({ format: "xml", text: XML });
+
+    const edit = store.getState().editBuild("b1", (xml) => `${xml}a`);
+    await expect.poll(() => replies.length).toBe(0);
+    const other = await store.getState().importBuild({ format: "xml", text: XML });
+    first.resolve(RESULT);
+
+    expect(await edit).toBeUndefined();
+    expect(store.getState().build).toBe(other);
+  });
+
+  it("rejects an edit of a build that is not open", async () => {
+    const store = createBuildStore({ engine: fakeEngine() });
+
+    await expect(store.getState().editBuild("b1", (xml) => xml)).rejects.toThrow(
+      "build b1 is not open",
+    );
   });
 });

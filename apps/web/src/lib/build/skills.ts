@@ -9,6 +9,7 @@ export interface SkillGem {
 
 export interface SkillGroup {
   readonly label: string | undefined;
+  readonly source: string | undefined;
   readonly enabled: boolean;
   readonly includeInFullDps: boolean;
   readonly gems: readonly SkillGem[];
@@ -43,7 +44,17 @@ export type SkillEdit =
       readonly gem: number;
       readonly count: number;
     }
-  | { readonly kind: "removeGem"; readonly group: number; readonly gem: number };
+  | { readonly kind: "removeGem"; readonly group: number; readonly gem: number }
+  | {
+      readonly kind: "insertGem";
+      readonly group: number;
+      readonly gem: number;
+      readonly element: string;
+    };
+
+export type UndoableEdit = Extract<SkillEdit, { readonly kind: "setGemEnabled" | "removeGem" }>;
+
+export type InverseEdit = Extract<SkillEdit, { readonly kind: "setGemEnabled" | "insertGem" }>;
 
 export class BuildXmlError extends Error {
   override readonly name = "BuildXmlError";
@@ -121,6 +132,7 @@ function readGem(gem: Element): SkillGem {
 function readGroup(skill: Element): SkillGroup {
   return {
     label: text(skill, "label"),
+    source: text(skill, "source"),
     enabled: skill.getAttribute("enabled") === "true" || skill.getAttribute("active") === "true",
     includeInFullDps: skill.getAttribute("includeInFullDPS") === "true",
     gems: Array.from(skill.children).map(readGem),
@@ -133,7 +145,8 @@ function mainIndex(root: Element, groups: number): number | undefined {
     build === undefined
       ? 1
       : (number(build, "mainSkillIndex") ?? number(build, "mainSocketGroup") ?? 1);
-  return Number.isInteger(saved) && saved >= 1 && saved <= groups ? saved - 1 : undefined;
+  const clamped = Math.min(Math.max(groups, 1), saved);
+  return Number.isInteger(clamped) && clamped >= 1 && clamped <= groups ? clamped - 1 : undefined;
 }
 
 export function readSkills(xml: string): BuildSkills {
@@ -214,6 +227,17 @@ function apply(root: Element, edit: SkillEdit): void {
     case "removeGem":
       gemElement(root, edit.group, edit.gem).remove();
       return;
+    case "insertGem": {
+      const skill = groupElement(root, edit.group);
+      if (edit.gem > skill.children.length) {
+        throw new BuildXmlError(
+          `gem ${String(edit.gem)} is past the end of group ${String(edit.group)}`,
+        );
+      }
+      const gem = root.ownerDocument.importNode(parse(edit.element), true);
+      skill.insertBefore(gem, skill.children[edit.gem] ?? null);
+      return;
+    }
     default: {
       const unreachable: never = edit;
       throw new Error(`unknown skill edit ${JSON.stringify(unreachable)}`);
@@ -225,6 +249,20 @@ export function applySkillEdit(xml: string, edit: SkillEdit): string {
   const root = parse(xml);
   apply(root, edit);
   return new XMLSerializer().serializeToString(root.ownerDocument);
+}
+
+export function invertSkillEdit(xml: string, edit: UndoableEdit): InverseEdit {
+  const gem = gemElement(parse(xml), edit.group, edit.gem);
+  switch (edit.kind) {
+    case "setGemEnabled":
+      return { ...edit, enabled: gem.getAttribute("enabled") !== "false" };
+    case "removeGem":
+      return { ...edit, kind: "insertGem", element: new XMLSerializer().serializeToString(gem) };
+    default: {
+      const unreachable: never = edit;
+      throw new Error(`unknown undoable edit ${JSON.stringify(unreachable)}`);
+    }
+  }
 }
 
 export function groupName(group: SkillGroup): string {
