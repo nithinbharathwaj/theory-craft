@@ -11,7 +11,7 @@ mod common;
 
 use tc_core::budget::{BudgetLimits, Counter, RequestBudget};
 use tc_data::GameData;
-use tc_wasm::{BuildInput, Error, calculate, calculation_json};
+use tc_wasm::{BuildInput, Error, calculate, calculation_json, items_json, read_items};
 #[cfg(target_arch = "wasm32")]
 use wasm_bindgen_test::wasm_bindgen_test as test;
 
@@ -52,7 +52,17 @@ fn samples() -> Vec<(&'static str, String)> {
     let data_error = GameData::load(&manifest, |_| None).unwrap_err();
     let one_step = BudgetLimits::default().with(Counter::ScheduleSteps, 1);
     let one_node = BudgetLimits::default().with(Counter::XmlNodes, 1);
+    let ring = concat!(
+        "Item Class: Rings\nRarity: Rare\nDoom Spiral\nRuby Ring\n--------\nQuality: +5%\n",
+        "Item Level: 80\n--------\n{enchant}+10% to Fire Resistance\n",
+        "+8% to Fire Resistance (implicit)\n--------\n{crafted}+20 to maximum Life\n",
+        "Grants the wearer a sense of doom\n--------\nCorrupted",
+    );
     vec![
+        (
+            "items-read.json",
+            items_json(&read_items(&DATA, &[ring, "not an item"])),
+        ),
         ("result-clean.json", xml_reply(&build_xml("empty-witch-l1"))),
         (
             "result-pruned-nodes.json",

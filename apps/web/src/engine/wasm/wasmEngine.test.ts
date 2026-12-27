@@ -88,6 +88,7 @@ class FakeCalculator implements WasmCalculator {
   readonly calls: string[] = [];
   answer: () => unknown = () => RAW_CALCULATION;
   explanation: () => unknown = () => RAW_BREAKDOWN;
+  items: () => unknown = () => [{ kind: "Unreadable", reason: "NoBase" }];
 
   calculateXml(xml: string): unknown {
     this.calls.push(`xml:${xml}`);
@@ -107,6 +108,11 @@ class FakeCalculator implements WasmCalculator {
   explainCode(code: string, stat: string): unknown {
     this.calls.push(`explain code:${code}:${stat}`);
     return this.explanation();
+  }
+
+  readItems(texts: string[]): unknown {
+    this.calls.push(`items:${texts.join("|")}`);
+    return this.items();
   }
 }
 
@@ -562,5 +568,21 @@ describe("createWasmEngine", () => {
     expect(violation(await impl.explain({ format: "code", text: "x" }, "Life"))).toMatch(
       /^breakdown: /,
     );
+  });
+  it("readItems sends the texts to its entry point and returns each read", async () => {
+    const { impl, calculator } = setup();
+
+    await expect(impl.readItems(["a", "b"])).resolves.toEqual({
+      ok: true,
+      value: [{ kind: "Unreadable", reason: "NoBase" }],
+    });
+    expect(calculator.calls).toEqual(["items:a|b"]);
+  });
+
+  it("readItems reports an item of an unknown shape as a violation", async () => {
+    const { impl, calculator } = setup();
+    calculator.items = () => [{ kind: "Unreadable", reason: "Lost" }];
+
+    expect(violation(await impl.readItems(["a"]))).toMatch(/^items: /);
   });
 });

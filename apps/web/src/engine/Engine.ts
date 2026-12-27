@@ -5,6 +5,7 @@ import type {
   ClassInfo,
   ConfigSection,
   EngineInfo,
+  ItemRead,
   NumericOutputKey,
 } from "./contract.ts";
 
@@ -14,6 +15,7 @@ export interface Engine {
   configOptions(): Promise<readonly ConfigSection[]>;
   calculate(build: BuildText): Promise<CalcResult>;
   explain(build: BuildText, stat: NumericOutputKey): Promise<Breakdown>;
+  readItems(texts: readonly string[]): Promise<readonly ItemRead[]>;
 }
 
 export interface EngineClient extends Engine {
