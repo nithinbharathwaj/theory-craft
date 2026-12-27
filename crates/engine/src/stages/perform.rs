@@ -1,6 +1,6 @@
-//! The `perform` part of the schedule: the attribute, pool, resistance, base-defence and speed
-//! stages for the player, then the `AfterDefence` checkpoint (docs/design/notes/0002-engine-core.md
-//! §9).
+//! The `perform` part of the schedule: the attribute, charge, misc buff, pool, resistance,
+//! base-defence and speed stages for the player, then the `AfterDefence` checkpoint (design notes
+//! 0002 §9 and 0021).
 
 // Behaviour reference: CalcPerform.lua calcs.perform § doActorAttribsConditions (line 1863),
 // calcs.defence (line 3451); CalcSetup.lua calcs.initEnv § the default main skill
@@ -8,12 +8,17 @@
 
 mod attributes;
 mod base_defences;
+mod charges;
 mod charms;
 mod db;
+mod enemy_modifiers;
+mod keystones;
+mod misc;
 mod pools;
 mod resistances;
 mod speed;
 pub(in crate::stages) mod unmodelled;
+mod warcry;
 
 use std::fmt;
 
@@ -26,6 +31,9 @@ use crate::{ActorRef, CalcError, CheckpointId, Schedule, Scope, SkillRef, Stage}
 
 pub use self::attributes::Attributes;
 pub use self::base_defences::BaseDefences;
+pub use self::charges::Charges;
+pub use self::keystones::{KeystoneMerge, Keystones};
+pub use self::misc::MiscBuffs;
 pub use self::pools::Pools;
 pub use self::resistances::Resistances;
 pub use self::speed::SpeedMods;
@@ -60,8 +68,16 @@ pub const DEFAULT_MAIN_SKILL: &str = "MeleeUnarmedPlayer";
 /// checkpoint; each stage fills its slot.
 #[derive(Clone, Copy)]
 pub struct PerformStages<'s> {
+    /// The first keystone merge (`perform.keystones`).
+    pub keystones: &'s dyn Stage,
     /// Attributes and the conditions derived from them (`perform.attributes`).
     pub attributes: &'s dyn Stage,
+    /// The keystone merge after buffs (`perform.keystones_after_buffs`).
+    pub keystones_after_buffs: &'s dyn Stage,
+    /// Charges (`perform.charges`).
+    pub charges: &'s dyn Stage,
+    /// Misc buffs and debuffs (`perform.misc_buffs`).
+    pub misc_buffs: &'s dyn Stage,
     /// Life, mana and spirit (`defence.pools`).
     pub pools: &'s dyn Stage,
     /// Resistances (`defence.resists`).
@@ -93,9 +109,13 @@ impl<'s> PerformStages<'s> {
         schedule.checkpoint(AFTER_DEFENCE, scope, budget)
     }
 
-    pub(crate) fn in_order(&self) -> [&'s dyn Stage; 5] {
+    pub(crate) fn in_order(&self) -> [&'s dyn Stage; 9] {
         [
+            self.keystones,
             self.attributes,
+            self.keystones_after_buffs,
+            self.charges,
+            self.misc_buffs,
             self.pools,
             self.resistances,
             self.base_defences,
