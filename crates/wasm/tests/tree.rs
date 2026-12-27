@@ -30,6 +30,9 @@ fn records(file: FileName) -> String {
 /// The renderer's kind of a node record, from PoB's `type` and the tree's `isAttribute`.
 fn kind(record: &Value) -> &'static str {
     let attribute = record["tree"]["isAttribute"] == json!(true);
+    if record["tree"]["containJewelSocket"] == json!(true) {
+        return "jewelSocket";
+    }
     match record["type"].as_str().unwrap() {
         "Normal" if attribute => "attribute",
         "Normal" => "normal",
@@ -132,6 +135,29 @@ fn tree_json_writes_no_empty_text_in_any_field_that_may_be_null() {
             assert_ne!(text, "", "node {}", node["id"]);
         }
     }
+}
+
+#[test]
+fn tree_json_draws_the_lich_phylactery_notable_as_a_jewel_socket_in_its_own_frames() {
+    let exported = exported();
+    let node = exported["nodes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|node| node["id"] == json!(17788))
+        .unwrap();
+    assert_eq!(
+        (&node["name"], &node["kind"], &node["nodeOverlay"]),
+        (
+            &json!("Crystalline Phylactery"),
+            &json!("jewelSocket"),
+            &json!({
+                "alloc": "JewelSocketAltActive",
+                "path": "JewelSocketAltCanAllocate",
+                "unalloc": "JewelSocketAltNormal",
+            }),
+        )
+    );
 }
 
 #[test]

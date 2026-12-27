@@ -153,6 +153,13 @@ fn committed_nodes_have_a_frame_wherever_pob_draws_one() {
         assert!(!names.contains(&""), "node {}", node.id);
     }
     assert_eq!(by_type, 4276);
+    let sockets: Vec<(u32, NodeKind)> = data
+        .nodes()
+        .iter()
+        .filter(|node| node.contains_jewel_socket)
+        .map(|node| (node.id.get(), node.kind))
+        .collect();
+    assert_eq!(sockets, [(17788, NodeKind::Notable)]);
 }
 
 #[test]

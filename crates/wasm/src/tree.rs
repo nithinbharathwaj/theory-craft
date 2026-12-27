@@ -55,7 +55,7 @@ fn node_json(position: &NodePosition, node: &Node, frame: Option<NodeFrame<'_>>)
         .raw("y", &number(position.point.y))
         .raw("angle", &number(position.angle))
         .int("group", position.group)
-        .text("kind", kind(node.kind, node.is_attribute))
+        .text("kind", renderer_kind(node))
         .text("name", &node.name)
         .raw("ascendancy", &nullable(node.ascendancy.as_deref()))
         .raw("icon", &nullable(node.art.icon.as_deref()))
@@ -75,6 +75,14 @@ fn group_json(group: &Group) -> String {
         .raw("x", &number(group.centre.x))
         .raw("y", &number(group.centre.y))
         .finish()
+}
+
+fn renderer_kind(node: &Node) -> &'static str {
+    if node.contains_jewel_socket {
+        "jewelSocket"
+    } else {
+        kind(node.kind, node.is_attribute)
+    }
 }
 
 /// The renderer's kind of a node of PoB type `kind`, with an attribute node apart from the other

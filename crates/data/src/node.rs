@@ -139,6 +139,8 @@ pub struct Node {
     pub art: NodeArt,
     /// The classes that start at the node, the tree's `classesStart`, in the tree's order.
     pub starting_classes: Box<[Box<str>]>,
+    /// Whether the node holds a jewel socket, the tree's `containJewelSocket`.
+    pub contains_jewel_socket: bool,
 }
 
 /// The art of a node, as the tree names it.
@@ -268,6 +270,7 @@ impl Node {
                 Some(classes) => classes.list(At::text)?,
                 None => Box::default(),
             },
+            contains_jewel_socket: flag("containJewelSocket")?,
         })
     }
 
@@ -525,12 +528,18 @@ mod tests {
             variant_requirement: None,
             art: NodeArt::default(),
             starting_classes: Box::default(),
+            contains_jewel_socket: false,
         };
         assert_eq!(node, want);
         let tree = r#"{"isFreeAllocate":true,"name":"Iron Reflexes","unlockConstraint":{"ascendancy":"Oracle","nodes":[9,4]}}"#;
         let text = record("").replace(r#"{"name":"Iron Reflexes"}"#, tree);
         let node = read(&text).unwrap();
         assert!(node.free_allocate);
+        let socket = record("").replace(
+            r#"{"name":"Iron Reflexes"}"#,
+            r#"{"containJewelSocket":true,"name":"Iron Reflexes"}"#,
+        );
+        assert!(read(&socket).unwrap().contains_jewel_socket);
         assert_eq!(*node.unlock_constraint, [NodeId::new(9), NodeId::new(4)]);
     }
 
