@@ -307,10 +307,17 @@ impl NodeArt {
 
 impl NodeOverlay {
     pub(crate) fn read(overlay: &At<'_>) -> Result<Self, Problem> {
+        let name = |state| {
+            let field = overlay.field(state)?;
+            match field.text()? {
+                name if name.is_empty() => field.fail(RecordProblem::EmptyArtName),
+                name => Ok(name),
+            }
+        };
         Ok(Self {
-            allocated: overlay.field("alloc")?.text()?,
-            path: overlay.field("path")?.text()?,
-            unallocated: overlay.field("unalloc")?.text()?,
+            allocated: name("alloc")?,
+            path: name("path")?,
+            unallocated: name("unalloc")?,
         })
     }
 }
@@ -552,13 +559,22 @@ mod tests {
     }
 
     #[test]
-    fn read_overlay_without_a_state_is_a_problem() {
-        let tree = r#"{"name":"Iron Reflexes","nodeOverlay":{"alloc":"A","path":"P"}}"#;
-        let Problem { path, problem } = read(&with_tree("", tree)).unwrap_err();
-        assert_eq!(
-            format!("{path} {problem}"),
-            "/tree/nodeOverlay/unalloc missing field"
-        );
+    fn read_overlay_without_a_state_or_with_an_empty_one_is_a_problem() {
+        let cases = [
+            (
+                r#"{"alloc":"A","path":"P"}"#,
+                "/tree/nodeOverlay/unalloc missing field",
+            ),
+            (
+                r#"{"alloc":"A","path":"","unalloc":"U"}"#,
+                "/tree/nodeOverlay/path empty art name",
+            ),
+        ];
+        for (overlay, want) in cases {
+            let tree = format!(r#"{{"name":"Iron Reflexes","nodeOverlay":{overlay}}}"#);
+            let Problem { path, problem } = read(&with_tree("", &tree)).unwrap_err();
+            assert_eq!(format!("{path} {problem}"), want);
+        }
     }
 
     fn with_tree(fields: &str, tree: &str) -> String {
