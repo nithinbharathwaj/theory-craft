@@ -97,7 +97,7 @@ impl From<ModValue> for Value {
 }
 
 /// `modLib.setSource`: sets the mod's source, and that of the mod nested in its value, if any.
-pub(super) fn set_source(modifier: &mut Modifier, source: &str) {
+pub(in crate::stages) fn set_source(modifier: &mut Modifier, source: &str) {
     modifier.source = Some(Source::new(source));
     if let ModValue::Table(table) = &mut modifier.value
         && let Some(mut nested) = table.set_nested_mod(None)
@@ -148,7 +148,7 @@ pub(super) fn actor_condition(actor: ActorLink, names: &[&str]) -> TagKind {
 }
 
 /// `{ type = "Multiplier", var = name }`; its builder methods add the optional fields.
-pub(super) fn multiplier(name: &str) -> Multiplier {
+pub(in crate::stages) fn multiplier(name: &str) -> Multiplier {
     Multiplier(MultiplierTag {
         actor: None,
         limit_actor: None,
@@ -162,7 +162,7 @@ pub(super) fn multiplier(name: &str) -> Multiplier {
 }
 
 /// A `Multiplier` tag under construction.
-pub(super) struct Multiplier(MultiplierTag);
+pub(in crate::stages) struct Multiplier(MultiplierTag);
 
 impl Multiplier {
     pub(super) fn base(mut self, base: f64) -> Self {
@@ -170,7 +170,7 @@ impl Multiplier {
         self
     }
 
-    pub(super) fn limit(mut self, limit: f64) -> Self {
+    pub(in crate::stages) fn limit(mut self, limit: f64) -> Self {
         self.0.limit = Some(Limit {
             amount: Amount::Value(Number::Value(limit)),
             mode: LimitMode::Cap,
