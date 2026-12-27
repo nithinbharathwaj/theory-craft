@@ -12,21 +12,33 @@ use tc_core::canon::{self, CanonValue};
 use tc_data::{GameData, NodeId};
 use tc_engine::{
     CalcError, Calculation, Contribution, ContributionKind, Diagnostic, DiagnosticKind,
-    InvalidBuild, LineOrigin, StageId, Term,
+    InvalidBuild, LineOrigin, SkillFlags, StageId, Term,
 };
 
 use crate::Error;
 
-/// `calculation` as `{"output":…,"diagnostics":[…]}`: the player's output table in the nested
-/// canon form (`docs/design/crosscheck.md` §3.3) and each diagnostic as a typed object, in the
-/// order the stages reported them.
+/// `calculation` as `{"output":…,"diagnostics":[…],"skillFlags":[…]}`: the player's output
+/// table in the nested canon form (`docs/design/crosscheck.md` §3.3), each diagnostic as a typed
+/// object, in the order the stages reported them, and the main skill's flags, ascending, or
+/// `null` when there is no main skill.
 #[must_use]
 pub fn calculation_json(calculation: &Calculation) -> String {
     let diagnostics: Vec<String> = calculation.diagnostics().iter().map(diagnostic).collect();
     Object::new()
         .raw("output", &canon::encode(calculation.output()))
         .raw("diagnostics", &format!("[{}]", diagnostics.join(",")))
+        .raw(
+            "skillFlags",
+            &calculation
+                .main_skill()
+                .map_or_else(|| "null".to_owned(), |skill| skill_flags(&skill.flags)),
+        )
         .finish()
+}
+
+fn skill_flags(flags: &SkillFlags) -> String {
+    let names: Vec<String> = flags.iter().map(text).collect();
+    format!("[{}]", names.join(","))
 }
 
 /// A stat's breakdown, as [`Calculation::explain`] gives it: `null` when the stat cannot be
@@ -425,6 +437,18 @@ mod tests {
         ];
         for (kind, json) in rows {
             assert_eq!(reported(kind), json);
+        }
+    }
+
+    #[test]
+    fn skill_flags_writes_each_flag_as_a_string_in_ascending_order() {
+        let rows: [(&[&str], &str); 3] = [
+            (&[], "[]"),
+            (&["disable"], r#"["disable"]"#),
+            (&["selfCast", "hit", "area"], r#"["area","hit","selfCast"]"#),
+        ];
+        for (names, json) in rows {
+            assert_eq!(skill_flags(&names.iter().copied().collect()), json);
         }
     }
 }

@@ -63,6 +63,7 @@ export type RawDiagnostic = z.infer<typeof RawDiagnosticSchema>;
 export const RawCalculationSchema = z.strictObject({
   output: z.record(z.string(), CanonValueSchema),
   diagnostics: z.array(RawDiagnosticSchema),
+  skillFlags: z.array(z.string()).nullable(),
 });
 
 export type RawCalculation = z.infer<typeof RawCalculationSchema>;

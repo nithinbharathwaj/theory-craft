@@ -179,3 +179,42 @@ fn data_precision_floors_a_scaled_fractional_value_to_its_default_digit() {
     let stored = world.scale_add_mod(store, life, 1.5, Rounding::Truncate, budget);
     assert_eq!(stored.unwrap().value, ModValue::Number(0.4));
 }
+
+fn main_skill_of(skills: &str) -> (Box<str>, Vec<String>) {
+    let rest = format!(r#"<Skills><SkillSet id="1">{skills}</SkillSet></Skills>"#);
+    let mut build = witch(&rest);
+    build.main_socket_group = 1.0;
+    let result = calculate(&build, &DATA, DATA.oracle(), &mut RequestBudget::default()).unwrap();
+    let skill = result.main_skill().unwrap();
+    (
+        skill.id.clone(),
+        skill.flags.iter().map(str::to_owned).collect(),
+    )
+}
+
+#[test]
+fn calculation_main_skill_is_the_main_groups_chosen_effect() {
+    let cry = r#"<Skill mainActiveSkill="2"><Gem skillId="FortifyingCryPlayer" level="1" quality="0"/></Skill>"#;
+    let (first, _) = main_skill_of(&cry.replace(r#"mainActiveSkill="2""#, ""));
+    let (second, flags) = main_skill_of(cry);
+    assert_ne!(first, second);
+    assert_eq!(flags, ["disable"]);
+}
+
+#[test]
+fn calculation_main_skill_of_a_spell_has_its_flags() {
+    let (id, flags) =
+        main_skill_of(r#"<Skill><Gem skillId="FireballPlayer" level="1" quality="0"/></Skill>"#);
+    assert_eq!(&*id, "FireballPlayer");
+    assert!(flags.iter().any(|flag| flag == "selfCast"), "{flags:?}");
+}
+
+#[test]
+fn calculation_main_skill_without_skills_is_the_default_unarmed_skill() {
+    let (id, flags) = main_skill_of("");
+    assert_eq!(&*id, "MeleeUnarmedPlayer");
+    assert!(
+        flags.iter().any(|flag| flag == "weapon1Attack"),
+        "{flags:?}"
+    );
+}

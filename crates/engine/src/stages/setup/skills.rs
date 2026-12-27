@@ -93,6 +93,10 @@ impl<'d> SkillSetup<'d> {
         self.effects.get(self.main_skill?)
     }
 
+    pub(crate) fn main_index(&self) -> Option<usize> {
+        self.main_skill.filter(|&index| index < self.effects.len())
+    }
+
     /// The virtuous mote skill counts.
     #[must_use]
     pub fn motes(&self) -> MoteCounts {

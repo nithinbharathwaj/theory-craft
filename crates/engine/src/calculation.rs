@@ -12,7 +12,8 @@ use crate::perform::{
 };
 use crate::setup::{SetupStages, new_state, resolve};
 use crate::{
-    ActorRef, CalcError, Capture, Diagnostic, Envs, PassEnv, PassKind, Schedule, SkillId, State,
+    ActiveSkill, ActorRef, CalcError, Capture, Diagnostic, Envs, PassEnv, PassKind, Schedule,
+    SkillId, State,
 };
 
 /// A finished calculation: the player's output and the diagnostics the stages reported.
@@ -21,6 +22,7 @@ pub struct Calculation {
     output: CanonValue,
     captures: BudgetedVec<Capture>,
     envs: Envs,
+    main_effect: Option<usize>,
 }
 
 impl Calculation {
@@ -42,6 +44,21 @@ impl Calculation {
     #[must_use]
     pub fn diagnostics(&self) -> &[Diagnostic] {
         self.envs.get(PassEnv::Main).diagnostics()
+    }
+
+    /// The main skill's active skill: the main effect's, or PoB's default skill when the build
+    /// has no main skill. `None` when setup recorded neither.
+    #[must_use]
+    pub fn main_skill(&self) -> Option<&ActiveSkill> {
+        let state = self.state();
+        match self.main_effect {
+            Some(index) => state
+                .effects()
+                .iter()
+                .find(|effect| effect.effect == index)
+                .map(|effect| &effect.skill),
+            None => state.default_skill(),
+        }
     }
 
     pub(crate) fn state(&self) -> &State {
@@ -90,6 +107,7 @@ pub fn calculate_with(
     let resolved = resolve(build, data, budget)?;
     let setup = SetupStages::new(build, data, &resolved, source);
     let mut state = new_state(data, budget)?;
+    let main_effect = resolved.skills().main_index();
     let main_skill = resolved.skills().main_skill();
     let skill = SkillId::new(main_skill.map_or(DEFAULT_MAIN_SKILL, |effect| &effect.skill.id))?;
     let main = state.add_skill(ActorRef::Player, skill, budget)?;
@@ -108,5 +126,6 @@ pub fn calculate_with(
         output,
         captures,
         envs,
+        main_effect,
     })
 }

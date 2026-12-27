@@ -79,6 +79,16 @@ describe("engine contract samples", () => {
     expect(IN_EVERY_BUILD.filter((key) => typeof raw.output[key] !== "number")).toEqual([]);
   });
 
+  it("result-unsupported keeps each mechanic id and the main skill's flags", () => {
+    const result = toCalcResult(RawCalculationSchema.parse(sample("result-unsupported.json")), 1);
+
+    expect(result.diagnostics.map((d) => [d.code, d.mechanic])).toEqual([
+      ["unsupported-mechanic", "skills.instance_stats"],
+      ["unsupported-mechanic", "defence.skill_reservation"],
+    ]);
+    expect(result.skillFlags).toEqual(["chaining", "hit", "projectile", "selfCast", "spell"]);
+  });
+
   it.each<[string, string, readonly (string | number)[]]>([
     ["a calculation", "result-clean.json", []],
     ["a diagnostic", "result-mod-line.json", ["diagnostics", 0]],
