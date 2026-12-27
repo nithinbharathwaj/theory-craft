@@ -75,7 +75,11 @@ impl<'d> Tables<'d> {
     /// # Errors
     ///
     /// [`CalcError::MissingData`] when the list has no number at `index`.
-    pub(super) fn entry(self, table: &'static str, index: u32) -> Result<f64, CalcError> {
+    pub(in crate::stages) fn entry(
+        self,
+        table: &'static str,
+        index: u32,
+    ) -> Result<f64, CalcError> {
         let entry = match self.table(table) {
             Some(CanonValue::Array(list)) => usize::try_from(index)
                 .ok()
