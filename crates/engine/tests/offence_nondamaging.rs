@@ -22,24 +22,41 @@ const TYPES: [&str; 5] = ["Physical", "Lightning", "Cold", "Fire", "Chaos"];
 
 /// Fixtures whose inputs match PoB's but whose stage outputs differ for a mechanic offence does
 /// not model yet.
-const UPSTREAM: [(&str, &str); 2] = [
-    (
-        "port-skills-inverted-resist-penetration-sorceress-l50",
-        "enemyIsBoss None, an unmodelled config option: the enemy keeps the default boss's poise",
-    ),
-    (
-        "port-skills-thunderstorm-added-cooldown-sorceress-l50",
-        "Thunderstorm's EnemyShockChance buff, not applied before the buffs stage",
-    ),
-];
+const UPSTREAM: [(&str, &str); 1] = [(
+    "port-skills-inverted-resist-penetration-sorceress-l50",
+    "enemyIsBoss None, an unmodelled config option: the enemy keeps the default boss's poise",
+)];
 
 /// The fixtures whose inputs to the stages match PoB's, so every stage output must too.
-const COMPARED: [&str; 25] = [
+const COMPARED: [&str; 49] = [
+    "offence-bleed-base-duration-warrior-l50",
+    "offence-bleed-crit-magnitude-warrior-l50",
+    "offence-boneshatter-club-warrior-l50",
+    "offence-conversion-skill-global-ranger-l50",
+    "offence-leech-alternating-warrior-l50",
+    "offence-leech-crit-bow-ranger-l50",
+    "offence-leech-double-warrior-l50",
+    "offence-leech-spell-sorceress-l50",
+    "offence-poison-chaos-doubled-warrior-l50",
+    "offence-poison-single-chaos-warrior-l50",
+    "offence-poison-stack-warrior-l50",
+    "pass-dual-wield-maces-warrior-l50",
     "pass-fulldps-two-skills-sorceress-l50",
     "pass-minion-enemy-witch-l50",
     "pass-minion-fulldps-witch-l50",
+    "port-attacks-crit-damage-ranger-l50",
+    "port-attacks-crit-damage-static-ranger-l50",
+    "port-attacks-dual-wield-alternating-warrior-l50",
+    "port-attacks-dual-wield-double-warrior-l50",
+    "port-attacks-garukhan-bifurcated-monk-l50",
+    "port-attacks-garukhan-normal-monk-l50",
     "port-attacks-heavy-bow-crit-chance-ranger-l50",
     "port-attacks-heavy-bow-crit-damage-ranger-l50",
+    "port-attacks-inevitable-crit-bifurcated-ranger-l50",
+    "port-attacks-inevitable-crit-ranger-l50",
+    "port-attacks-inevitable-crit-zero-chance-ranger-l50",
+    "port-attacks-integrated-efficiency-crit-chance-mercenary-l50",
+    "port-attacks-integrated-efficiency-damage-mercenary-l50",
     "port-attacks-integrated-efficiency-speed-mercenary-l50",
     "port-attacks-life-added-chaos-warrior-l50",
     "port-attacks-local-crit-spell-base-monk-l50",
@@ -60,6 +77,7 @@ const COMPARED: [&str; 25] = [
     "port-skills-life-instead-of-mana-added-sorceress-l50",
     "port-skills-partial-life-cost-added-sorceress-l50",
     "port-skills-partial-life-cost-reduced-sorceress-l50",
+    "port-skills-thunderstorm-added-cooldown-sorceress-l50",
 ];
 
 /// The outputs PoB writes a value other than 0 and 1 for on a compared fixture.
@@ -229,7 +247,7 @@ fn positive(value: Option<&serde_json::Value>) -> bool {
 #[test]
 fn nondamaging_outputs_match_every_golden_whose_inputs_match() {
     let ids = traced_fixtures();
-    assert_eq!(ids.len(), 48);
+    assert_eq!(ids.len(), 58);
     let (mut compared, mut diverging, mut upstream) = (Vec::new(), 0, Vec::new());
     let mut positives: BTreeMap<String, usize> = BTreeMap::new();
     for id in &ids {
@@ -265,7 +283,7 @@ fn nondamaging_outputs_match_every_golden_whose_inputs_match() {
         }
     }
     assert_eq!(compared, COMPARED);
-    assert_eq!(diverging, 21);
+    assert_eq!(diverging, 8);
     assert_eq!(upstream, UPSTREAM.map(|(id, _)| id));
     let positive_keys: Vec<&str> = positives.keys().map(String::as_str).collect();
     assert_eq!(positive_keys, POSITIVE, "{positives:?}");

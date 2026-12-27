@@ -96,6 +96,7 @@ expression: stdout(&out)
 /FireStoredCombinedAvg = 0
 /FistOfWarCooldown = 0
 /FreezeBuildupAvg = 0
+/FreezeDurationMod = 1
 /FrenzyCharges = 0
 /FrenzyChargesDuration = 15
 /FrenzyChargesMax = 3
@@ -212,6 +213,8 @@ expression: stdout(&out)
 /MainHand/EnemyEnergyShieldRegen = 0
 /MainHand/EnemyLifeRegen = 0
 /MainHand/EnemyManaRegen = 0
+/MainHand/EnemyStunDuration = 0.34999999999999998
+/MainHand/EnemyStunThresholdMod = 1
 /MainHand/EnergyShieldLeechActiveInstances = 0
 /MainHand/EnergyShieldLeechAmountAvg = 0
 /MainHand/EnergyShieldLeechAmountCritAvg = 0
@@ -257,6 +260,7 @@ expression: stdout(&out)
 /MainHand/FreezeChanceOnHit = 0
 /MainHand/FreezeColdMax = 0
 /MainHand/FreezeColdMin = 0
+/MainHand/FreezeDurationMod = 1
 /MainHand/HeavyStunChaosMax = 0
 /MainHand/HeavyStunChaosMin = 0
 /MainHand/HeavyStunFireMax = 0
@@ -272,6 +276,7 @@ expression: stdout(&out)
 /MainHand/IgniteFireMin = 0
 /MainHand/ImpaleChance = 0
 /MainHand/ImpaleChanceOnCrit = 0
+/MainHand/KnockbackChance = 0
 /MainHand/KnockbackChanceOnCrit = 0
 /MainHand/KnockbackChanceOnHit = 0
 /MainHand/LifeLeechActiveInstances = 0
