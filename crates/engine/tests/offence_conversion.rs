@@ -187,14 +187,13 @@ fn mismatches(
 fn the_entry_states_table_gives_every_passs_summed_base_damage() {
     let mut compared = Vec::new();
     let mut failures = Vec::new();
-    let mut undecoded = Vec::new();
     for (id, bytes) in fixtures() {
         let mut exits = 0;
         for call in calls(&bytes) {
             let checkpoint = match checkpoint_with(&bytes, &call.entry, &DATA) {
                 Ok(checkpoint) => checkpoint,
                 Err(err) => {
-                    undecoded.push(format!("{id} {}: {err}", call.entry));
+                    failures.push(format!("{id} {}: {err}", call.entry));
                     continue;
                 }
             };
@@ -224,11 +223,6 @@ fn the_entry_states_table_gives_every_passs_summed_base_damage() {
         }
     }
     assert!(failures.is_empty(), "{failures:#?}");
-    assert!(
-        undecoded.iter().all(|err| err.contains("sourceSlot")),
-        "{undecoded:#?}"
-    );
-    assert_eq!(undecoded.len(), 14, "{undecoded:#?}");
     let total: usize = compared.iter().map(|(_, exits)| exits).sum();
-    assert_eq!((compared.len(), total), (34, 63), "{compared:#?}");
+    assert_eq!((compared.len(), total), (48, 77), "{compared:#?}");
 }
