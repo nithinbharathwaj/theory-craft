@@ -325,9 +325,9 @@ fn assert_unmodelled_reads(cases: &[(&str, &str, &str, bool)]) {
 fn unmodelled_condition_or_multiplier_read_by_a_pool_mod_is_reported_once() {
     assert_unmodelled_reads(&[
         (
-            "condition set by doActorMisc",
+            "condition set by a buff",
             "Life",
-            r##""#1":{"type":"Condition","var":"Fortified"},"##,
+            r##""#1":{"type":"Condition","var":"AffectedByArcaneSurge"},"##,
             true,
         ),
         (
@@ -357,7 +357,7 @@ fn unmodelled_condition_or_multiplier_read_by_a_pool_mod_is_reported_once() {
         (
             "condition in a variable list",
             "Life",
-            r##""#1":{"type":"Condition","varList":["Combat","Fortified"]},"##,
+            r##""#1":{"type":"Condition","varList":["Combat","AffectedByArcaneSurge"]},"##,
             true,
         ),
         (
@@ -393,7 +393,7 @@ fn unmodelled_condition_or_multiplier_read_by_a_pool_mod_is_reported_once() {
         (
             "mod the stage does not read",
             "Armour",
-            r##""#1":{"type":"Condition","var":"Fortified"},"##,
+            r##""#1":{"type":"Condition","var":"AffectedByArcaneSurge"},"##,
             false,
         ),
     ]);
@@ -401,12 +401,20 @@ fn unmodelled_condition_or_multiplier_read_by_a_pool_mod_is_reported_once() {
 
 #[test]
 fn modelled_condition_or_multiplier_read_by_a_pool_mod_is_not_reported() {
-    assert_unmodelled_reads(&[(
-        "multiplier the charge stage sets",
-        "ExtraLifeReserved",
-        r##""#1":{"type":"Multiplier","var":"PowerCharge"},"##,
-        false,
-    )]);
+    assert_unmodelled_reads(&[
+        (
+            "multiplier the charge stage sets",
+            "ExtraLifeReserved",
+            r##""#1":{"type":"Multiplier","var":"PowerCharge"},"##,
+            false,
+        ),
+        (
+            "condition the misc buff stage sets",
+            "Life",
+            r##""#1":{"type":"Condition","var":"Fortified"},"##,
+            false,
+        ),
+    ]);
 }
 
 #[test]
@@ -449,9 +457,9 @@ fn unmodelled_output_read_by_a_pool_mod_is_reported_once() {
             true,
         ),
         (
-            "multiplier set by doActorMisc as a percentage",
+            "multiplier set by a buff as a percentage",
             "Life",
-            r##""#1":{"type":"PercentStat","stat":"Str","percentVar":"Rage"},"##,
+            r##""#1":{"type":"PercentStat","stat":"Str","percentVar":"Herald"},"##,
             true,
         ),
         (
@@ -473,9 +481,9 @@ fn unmodelled_output_read_by_a_pool_mod_is_reported_once() {
             false,
         ),
         (
-            "output written by doActorMisc as a percentage",
+            "output written by the totem step as a percentage",
             "Life",
-            r##""#1":{"type":"PercentStat","stat":"Rage","percent":10},"##,
+            r##""#1":{"type":"PercentStat","stat":"TotemsSummoned","percent":10},"##,
             true,
         ),
         (
@@ -518,10 +526,10 @@ fn unmodelled_read_in_a_nested_mod_is_reported_once() {
             "",
         )
     };
-    let fortified = nested(r##""#1":{"type":"Condition","var":"Fortified"},"##);
+    let affected = nested(r##""#1":{"type":"Condition","var":"AffectedByArcaneSurge"},"##);
     let untagged = nested("");
     let mechanic = "perform.charges_misc_buffs";
-    assert_eq!(reported(&run(vec![fortified]), mechanic), 1);
+    assert_eq!(reported(&run(vec![affected]), mechanic), 1);
     assert_eq!(reported(&run(vec![untagged]), mechanic), 0);
 }
 

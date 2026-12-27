@@ -21,7 +21,9 @@ use tc_crosscheck::l4::{self, Applicability, Golden, Policy, Slice};
 use tc_crosscheck::records::{Actor, Assertion, ItemId, RecordKey, Status};
 use tc_crosscheck::tolerance::{Level, Tolerance};
 use tc_data::GameData;
-use tc_engine::perform::{Attributes, BaseDefences, Charges, PerformStages, Pools, Resistances};
+use tc_engine::perform::{
+    Attributes, BaseDefences, Charges, MiscBuffs, PerformStages, Pools, Resistances,
+};
 use tc_engine::{Stage, calculate_with, instances_json};
 
 use crate::calc::BuildInput;
@@ -302,6 +304,7 @@ fn perform_stages(
 ) -> (
     Attributes<'_>,
     Charges,
+    MiscBuffs,
     Pools<'_>,
     Resistances<'_>,
     BaseDefences,
@@ -309,6 +312,7 @@ fn perform_stages(
     (
         Attributes::new(data),
         Charges::new(),
+        MiscBuffs::new(),
         Pools::new(data),
         Resistances::new(data),
         BaseDefences::new(),
@@ -316,8 +320,15 @@ fn perform_stages(
 }
 
 fn stage_writes(data: &GameData) -> Result<StageWrites, CliError> {
-    let (attributes, charges, pools, resistances, base_defences) = perform_stages(data);
-    let stages: [&dyn Stage; 5] = [&attributes, &charges, &pools, &resistances, &base_defences];
+    let (attributes, charges, misc_buffs, pools, resistances, base_defences) = perform_stages(data);
+    let stages: [&dyn Stage; 6] = [
+        &attributes,
+        &charges,
+        &misc_buffs,
+        &pools,
+        &resistances,
+        &base_defences,
+    ];
     stages
         .iter()
         .map(|stage| {
@@ -339,10 +350,11 @@ fn our_instances(
         &workspace.path(&format!("{dir}/build.xml")),
         crate::l4::BUILD_CAP,
     )?;
-    let (attributes, charges, pools, resistances, base_defences) = perform_stages(data);
+    let (attributes, charges, misc_buffs, pools, resistances, base_defences) = perform_stages(data);
     let perform = PerformStages {
         attributes: &attributes,
         charges: &charges,
+        misc_buffs: &misc_buffs,
         pools: &pools,
         resistances: &resistances,
         base_defences: &base_defences,

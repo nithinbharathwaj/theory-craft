@@ -59,6 +59,15 @@ name = "Warcry"
 scope = "actor"
 numbers = ["WarcryPower"]
 
+# Behaviour reference: CalcPerform.lua doActorMisc @ 868135ae
+[[family]]
+name = "MiscBuffs"
+scope = "actor"
+numbers = [
+  "FortificationStacks", "ElusiveEffectMod", "RageEffect", "Rage", "MaximumRage",
+  "InherentRageLossDelay", "InherentRageLoss",
+]
+
 # Behaviour reference: CalcPerform.lua doActorCharges @ 868135ae
 [[family]]
 name = "Charges"
