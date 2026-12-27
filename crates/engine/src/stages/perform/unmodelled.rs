@@ -470,10 +470,10 @@ mod tests {
 
     #[test]
     fn chain_reads_charges_every_list_mod_then_each_db_name_and_named_mod() {
-        let list = [modifier("Damage", "Level"), modifier("Life", "PowerCharge")];
+        let list = [modifier("Damage", "Level"), modifier("Life", "Cruelty")];
         let db = [
             modifier("Damage", "Level"),
-            modifier("Damage", "PowerCharge"),
+            modifier("Damage", "Cruelty"),
             modifier("Mana", "Level"),
         ];
         let (world, store) = chain(&list, &db);

@@ -423,13 +423,13 @@ mod tests {
         assert_eq!(lua_number(&ModValue::Bool(true)), None);
     }
 
-    const POWER_CHARGES: &str = r##""#1":{"type":"Multiplier","var":"PowerCharge"},"##;
+    const CRUELTY: &str = r##""#1":{"type":"Multiplier","var":"Cruelty"},"##;
 
     #[test]
-    fn a_skill_mod_reading_power_charges_reports_once_per_invocation_unless_captured() {
+    fn a_skill_mod_reading_cruelty_reports_once_per_invocation_unless_captured() {
         let mods = [
-            modifier("Damage", "BASE", "1", POWER_CHARGES),
-            modifier("Speed", "INC", "1", POWER_CHARGES),
+            modifier("Damage", "BASE", "1", CRUELTY),
+            modifier("Speed", "INC", "1", CRUELTY),
         ];
         let (mut state, skill) = state(&mods);
         for invocation in 1..=2 {
