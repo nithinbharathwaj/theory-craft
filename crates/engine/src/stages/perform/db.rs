@@ -1,5 +1,6 @@
 //! The ModDb queries the perform stages make on one actor's main ModDb, with PoB's `nil` cfg.
 
+use tc_core::budget::Counter;
 use tc_core::calc::scaler::Scaler;
 use tc_core::model::{ModKind, ModName, ModValue, Numeral, Source, VarId};
 use tc_moddb::calc::calc_val;
@@ -22,6 +23,14 @@ impl Db {
             actor: invocation.actor,
             store,
             stage: invocation.stage,
+        })
+    }
+
+    pub(super) fn with_actor(self, ctx: &StageCtx<'_>, actor: ActorRef) -> Result<Self, CalcError> {
+        Ok(Self {
+            actor,
+            store: ctx.state().mod_db(actor)?,
+            stage: self.stage,
         })
     }
 
@@ -90,9 +99,39 @@ impl Db {
 
     /// `modDB:Max(nil, name)`: the largest value above 0, if any.
     pub(super) fn max(self, ctx: &mut StageCtx<'_>, name: &str) -> Result<Option<f64>, CalcError> {
+        self.max_cfg(ctx, &QueryCfg::default(), name)
+    }
+
+    pub(super) fn max_cfg(
+        self,
+        ctx: &mut StageCtx<'_>,
+        cfg: &QueryCfg,
+        name: &str,
+    ) -> Result<Option<f64>, CalcError> {
         let names = [ModName::from_pob(name)];
+        ctx.query(|world, budget| world.max(self.store, cfg, &names, budget))
+    }
+
+    pub(super) fn more_names(
+        self,
+        ctx: &mut StageCtx<'_>,
+        names: &[ModName],
+    ) -> Result<f64, CalcError> {
         let cfg = QueryCfg::default();
-        ctx.query(|world, budget| world.max(self.store, &cfg, &names, budget))
+        ctx.query(|world, budget| world.more(self.store, &cfg, names, budget))
+    }
+
+    pub(super) fn multiplier(self, ctx: &mut StageCtx<'_>, var: &str) -> Result<f64, CalcError> {
+        let var = VarId::from_pob(var);
+        ctx.query(|world, budget| {
+            for (held, value) in world.multipliers(self.store)? {
+                budget.charge_iter(Counter::ModEvals, 1)?;
+                if *held == var {
+                    return Ok(value);
+                }
+            }
+            Ok(0.0)
+        })
     }
 
     /// The source of the first mod `modDB:Tabulate(kind, nil, name)` lists, if it lists any.
@@ -108,6 +147,23 @@ impl Db {
         ctx.query(|world, budget| {
             let rows = world.tabulate(self.store, kinds, &cfg, &names, budget)?;
             Ok(rows.first().map(|row| row.modifier.source.clone()))
+        })
+    }
+
+    pub(super) fn first_mod_source(
+        self,
+        ctx: &mut StageCtx<'_>,
+        name: &str,
+    ) -> Result<Option<Source>, CalcError> {
+        let wanted = ModName::from_pob(name);
+        ctx.query(|world, budget| {
+            for (name, mut bucket) in world.buckets(self.store)? {
+                budget.charge_iter(Counter::ModEvals, 1)?;
+                if *name == wanted {
+                    return Ok(bucket.next().and_then(|modifier| modifier.source.clone()));
+                }
+            }
+            Ok(None)
         })
     }
 
@@ -141,9 +197,18 @@ impl Db {
         kind: ModKind,
         name: &str,
     ) -> Result<bool, CalcError> {
+        self.has_mod_cfg(ctx, kind, &QueryCfg::default(), name)
+    }
+
+    pub(super) fn has_mod_cfg(
+        self,
+        ctx: &mut StageCtx<'_>,
+        kind: ModKind,
+        cfg: &QueryCfg,
+        name: &str,
+    ) -> Result<bool, CalcError> {
         let names = [ModName::from_pob(name)];
-        let cfg = QueryCfg::default();
-        ctx.query(|world, budget| world.has_mod(self.store, kind, &cfg, &names, budget))
+        ctx.query(|world, budget| world.has_mod(self.store, kind, cfg, &names, budget))
     }
 
     /// `modDB.conditions[var]`, without the `Condition:<var>` mods.
