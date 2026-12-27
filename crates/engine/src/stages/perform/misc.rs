@@ -2,16 +2,70 @@
 // (lines 765-782) @ 868135ae
 
 use tc_core::calc::pob_math::lua;
-use tc_core::model::{ModFlags, ModKind, ModName, ModValue, Modifier, VarId};
-use tc_moddb::{KindFilter, QueryCfg};
+use tc_core::model::{ActorLink, ModFlags, ModKind, ModName, TagKind, VarId};
+use tc_moddb::QueryCfg;
 
 use super::db::Db;
+use super::unmodelled;
 use crate::stages::setup::new_mod::{NewMod, condition, multiplier};
 use crate::{
     ActorRef, CalcError, DiagnosticKind, InvocationId, OutFamily, OutStat, Stage, StageCtx, StageId,
 };
 
 const ID: StageId = StageId::new("perform.misc_buffs");
+
+const READS: [&str; 50] = [
+    "MinimumRage",
+    "MinimumFortification",
+    "Fortified",
+    "MaximumFortification",
+    "FortificationStacks",
+    "BuffEffectOnSelf",
+    "Onslaught",
+    "OnslaughtEffect",
+    "Fanaticism",
+    "UnholyMight",
+    "ChaoticMight",
+    "Adrenaline",
+    "Convergence",
+    "HerEmbrace",
+    "Elusive",
+    "ElusiveEffect",
+    "NightbladeSupportedElusiveEffect",
+    "ElusiveEffectMinThreshold",
+    "WitherEffectStack",
+    "WitherChaosHitEffectStack",
+    "IncisionEffect",
+    "WitherEffectOnSelf",
+    "FullyBrokenArmourEffect",
+    "FullyBrokenArmourIncreasesAllDamageFromHits",
+    "ArmourBreakColdDamageTaken",
+    "ArmourBreakFireDamageTaken",
+    "ArmourBreakLightningDamageTaken",
+    "Blind",
+    "CannotBeBlinded",
+    "Freeze",
+    "SelfChillEffect",
+    "Unravelling",
+    "CanLeechLifeOnFullLife",
+    "GhostReaver",
+    "CanLeechEnergyShieldOnFullEnergyShield",
+    "IgnoreBlindHitChance",
+    "BlindEffect",
+    "BlindEffectReversed",
+    "RageRegen",
+    "MaximumRage",
+    "RageEffect",
+    "InherentRageLossDelay",
+    "InherentRageLossIsPrevented",
+    "InherentRageLoss",
+    "CoveredInAshEffect",
+    "CoveredInFrostEffect",
+    "HasMalediction",
+    "HasMaddeningPresence",
+    "HasShapersPresence",
+    "SoulEaterMax",
+];
 
 const MAIN_SKILL: DiagnosticKind = DiagnosticKind::Unsupported {
     mechanic: "perform.main_skill_conditions",
@@ -40,7 +94,8 @@ impl Stage for MiscBuffs {
 
     fn run(&self, ctx: &mut StageCtx<'_>, invocation: &InvocationId) -> Result<(), CalcError> {
         let db = Db::of(ctx, invocation)?;
-        let enemy = db.with_actor(ctx, ActorRef::Enemy)?;
+        unmodelled::report_reads(ctx, db, &READS)?;
+        let enemy = db.linked(ctx, ActorLink::Enemy)?;
         if db.condition(ctx, "Combat")? {
             minimum_rage(ctx, db)?;
             fortification(ctx, db)?;
@@ -51,7 +106,7 @@ impl Stage for MiscBuffs {
             rage(ctx, db)?;
             presences(ctx, db, enemy)?;
         }
-        apply_enemy_modifiers(ctx, db, enemy)
+        Ok(())
     }
 }
 
@@ -251,27 +306,15 @@ fn elusive(ctx: &mut StageCtx<'_>, db: Db) -> Result<(), CalcError> {
     )
 }
 
-fn enemy_debuffs(ctx: &mut StageCtx<'_>, db: Db, enemy: Db) -> Result<(), CalcError> {
-    let withered = |limit: f64| multiplier("WitheredStack").limit(limit).into();
-    if let Some(effect) = db.max(ctx, "WitherEffectStack")? {
-        grant(db.actor, "Config").flag(ctx, "Condition:CanWither")?;
-        let wither = grant(enemy.actor, "Withered");
-        let taken = NewMod::new("DamageTakenOverTime", ModKind::Inc, effect);
-        wither.add_mod(ctx, taken.tag(withered(10.0)))?;
-        if let Some(effect) = db.max(ctx, "WitherChaosHitEffectStack")? {
-            let limit = enemy.override_number(ctx, "WitheredStacksFromYou")?;
-            let taken = NewMod::new("ChaosDamageTaken", ModKind::Inc, effect);
-            let taken = taken
-                .flags(ModFlags::HIT)
-                .tag(withered(limit.unwrap_or(10.0)));
-            wither.add_mod(ctx, taken)?;
+fn enemy_debuffs(ctx: &mut StageCtx<'_>, db: Db, enemy: Option<Db>) -> Result<(), CalcError> {
+    if let Some(enemy) = enemy {
+        wither(ctx, db, enemy)?;
+        if db.flag(ctx, "Condition:CanInflictIncision")? {
+            let effect = 10.0 * scale(ctx, db, &["IncisionEffect"])?;
+            let bleed = NewMod::new("SelfBleedChance", ModKind::Base, effect);
+            let incision = multiplier("IncisionStack").limit(10.0).into();
+            grant(enemy.actor, "Incision").add_mod(ctx, bleed.tag(incision))?;
         }
-    }
-    if db.flag(ctx, "Condition:CanInflictIncision")? {
-        let effect = 10.0 * scale(ctx, db, &["IncisionEffect"])?;
-        let bleed = NewMod::new("SelfBleedChance", ModKind::Base, effect);
-        let incision = multiplier("IncisionStack").limit(10.0).into();
-        grant(enemy.actor, "Incision").add_mod(ctx, bleed.tag(incision))?;
     }
     if db.flag(ctx, "Condition:CanBeWithered")? {
         let inc = db.sum(ctx, ModKind::Inc, "WitherEffectOnSelf")?;
@@ -280,8 +323,33 @@ fn enemy_debuffs(ctx: &mut StageCtx<'_>, db: Db, enemy: Db) -> Result<(), CalcEr
         let taken = NewMod::new("DamageTakenOverTime", ModKind::Inc, effect);
         grant(db.actor, "Withered").add_mod(ctx, taken.tag(withered(10.0)))?;
     }
-    if enemy.flag(ctx, "Condition:ArmourFullyBroken")? {
+    if let Some(enemy) = enemy
+        && enemy.flag(ctx, "Condition:ArmourFullyBroken")?
+    {
         broken_armour(ctx, db, enemy)?;
+    }
+    Ok(())
+}
+
+fn withered(limit: f64) -> TagKind {
+    multiplier("WitheredStack").limit(limit).into()
+}
+
+fn wither(ctx: &mut StageCtx<'_>, db: Db, enemy: Db) -> Result<(), CalcError> {
+    let Some(effect) = db.max(ctx, "WitherEffectStack")? else {
+        return Ok(());
+    };
+    grant(db.actor, "Config").flag(ctx, "Condition:CanWither")?;
+    let wither = grant(enemy.actor, "Withered");
+    let taken = NewMod::new("DamageTakenOverTime", ModKind::Inc, effect);
+    wither.add_mod(ctx, taken.tag(withered(10.0)))?;
+    if let Some(effect) = db.max(ctx, "WitherChaosHitEffectStack")? {
+        let limit = enemy.override_number(ctx, "WitheredStacksFromYou")?;
+        let taken = NewMod::new("ChaosDamageTaken", ModKind::Inc, effect);
+        let taken = taken
+            .flags(ModFlags::HIT)
+            .tag(withered(limit.unwrap_or(10.0)));
+        wither.add_mod(ctx, taken)?;
     }
     Ok(())
 }
@@ -431,7 +499,7 @@ const PRESENCES: [(&str, &str, &[FixedMod]); 3] = [
     ),
 ];
 
-fn presences(ctx: &mut StageCtx<'_>, db: Db, enemy: Db) -> Result<(), CalcError> {
+fn presences(ctx: &mut StageCtx<'_>, db: Db, enemy: Option<Db>) -> Result<(), CalcError> {
     for (name, taken, source) in [
         ("CoveredInAshEffect", "FireDamageTaken", "Covered in Ash"),
         (
@@ -441,7 +509,9 @@ fn presences(ctx: &mut StageCtx<'_>, db: Db, enemy: Db) -> Result<(), CalcError>
         ),
     ] {
         let effect = db.sum(ctx, ModKind::Base, name)?;
-        if effect > 0.0 {
+        if let Some(enemy) = enemy
+            && effect > 0.0
+        {
             grant(enemy.actor, source).add(ctx, taken, ModKind::Inc, lua::min(effect, 20.0))?;
         }
     }
@@ -458,41 +528,6 @@ fn presences(ctx: &mut StageCtx<'_>, db: Db, enemy: Db) -> Result<(), CalcError>
         let soul_eater = NewMod::new("Multiplier:SoulEater", ModKind::Base, 1.0);
         let stacks = multiplier("SoulEaterStack").limit(max).into();
         grant(db.actor, "Base").add_mod(ctx, soul_eater.tag(stacks))?;
-    }
-    Ok(())
-}
-
-fn apply_enemy_modifiers(ctx: &mut StageCtx<'_>, db: Db, enemy: Db) -> Result<(), CalcError> {
-    let store = ctx.state().mod_db(db.actor)?;
-    let names = [ModName::from_pob("EnemyModifier")];
-    let cfg = QueryCfg::default();
-    let count = ctx.query(|world, budget| {
-        Ok(world
-            .tabulate(store, KindFilter::Any, &cfg, &names, budget)?
-            .len())
-    })?;
-    ctx.charge_iter(count)?;
-    ctx.reserve_bytes(count.saturating_mul(size_of::<Modifier>()))?;
-    let mods = ctx.query(|world, budget| {
-        let rows = world.tabulate(store, KindFilter::Any, &cfg, &names, budget)?;
-        let nested = rows.iter().filter_map(|row| {
-            let ModValue::Table(table) = row.value.as_ref() else {
-                return None;
-            };
-            let mut nested = table.nested_mod()?.clone();
-            let source = nested
-                .source
-                .clone()
-                .or_else(|| row.modifier.source.clone());
-            if let Some(source) = source {
-                nested.set_source(source.as_str());
-            }
-            Some(nested)
-        });
-        Ok(nested.collect::<Vec<_>>())
-    })?;
-    for modifier in mods {
-        ctx.add_mod(enemy.actor, modifier)?;
     }
     Ok(())
 }
