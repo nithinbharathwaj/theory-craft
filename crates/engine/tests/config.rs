@@ -408,6 +408,150 @@ fn config_options_write_their_tags_as_pob_does() {
     assert!(armour.starts_with(&format!("[{corroded},")), "{armour}");
 }
 
+fn list_mod(name: &str, source: Option<&str>, tag: &str, value: &str) -> String {
+    let source = source.map_or(String::new(), |source| format!(r##""source":"{source}","##));
+    format!(
+        r##"{{{tag}"flags":0,"keywordFlags":0,"name":"{name}",{source}"type":"LIST","value":{value}}}"##
+    )
+}
+
+#[test]
+fn config_options_add_skill_data_and_nested_mods() {
+    let skill = |name: &str, transfigured: bool| {
+        let extra = if transfigured {
+            r##""includeTransfigured":true,"##
+        } else {
+            ""
+        };
+        format!(r##""#1":{{{extra}"skillName":"{name}","type":"SkillName"}},"##)
+    };
+    let nested = |body: &str| format!(r##"{{"mod":{{{body}}}}}"##);
+    let power = format!(
+        r##"{COMBAT}"flags":0,"keywordFlags":0,"name":"PowerCharges","source":"Config","type":"OVERRIDE","value":3"##
+    );
+    let onslaught = format!(
+        r##"{COMBAT}"flags":0,"keywordFlags":0,"name":"Condition:Onslaught","source":"Config","type":"FLAG","value":true"##
+    );
+    let web = r##""flags":0,"keywordFlags":0,"name":"Multiplier:SpiderWebApplyStack","type":"BASE","value":3"##;
+    let config = Some("Config");
+    for (input, name, want) in [
+        (
+            number_input("detonateDeadCorpseLife", "5000"),
+            "SkillData",
+            list_mod(
+                "SkillData",
+                config,
+                "",
+                r##"{"key":"corpseLife","value":5000}"##,
+            ),
+        ),
+        (
+            number_input("manabondMissingUnreservedManaPercentage", "150"),
+            "SkillData",
+            list_mod(
+                "SkillData",
+                config,
+                &skill("Manabond", false),
+                r##"{"key":"ManabondMissingUnreservedManaPercentage","value":100}"##,
+            ),
+        ),
+        (
+            r##"<Input name="raiseSpectreEnableSlashingHorrorEnrage" boolean="true"/>"##.to_owned(),
+            "SkillData",
+            list_mod(
+                "SkillData",
+                config,
+                r##""#1":{"skillId":"AzmeriDualStrikeDemonFireEnrage","type":"SkillId"},"##,
+                r##"{"key":"enable","value":false}"##,
+            ),
+        ),
+        (
+            number_input("minionsOverridePowerCharges", "3"),
+            "MinionModifier",
+            list_mod("MinionModifier", config, "", &nested(&power)),
+        ),
+        (
+            r##"<Input name="minionBuffOnslaught" boolean="true"/>"##.to_owned(),
+            "MinionModifier",
+            list_mod("MinionModifier", None, "", &nested(&onslaught)),
+        ),
+        (
+            number_input("aspectOfTheSpiderWebStacks", "3"),
+            "ExtraSkillMod",
+            list_mod(
+                "ExtraSkillMod",
+                config,
+                &skill("Aspect of the Spider", false),
+                &nested(web),
+            ),
+        ),
+    ] {
+        let envs = set_up(&input);
+        let state = envs.get(PassEnv::Main);
+        let got = mods(state, ActorRef::Player, name).unwrap();
+        assert!(got.contains(&want), "{input}: {got}");
+        assert_eq!(unsupported(state), Vec::<&str>::new(), "{input}");
+    }
+}
+
+#[test]
+fn config_list_options_add_the_mods_of_the_chosen_item() {
+    let text = |var: &str, value: &str| format!(r##"<Input name="{var}" string="{value}"/>"##);
+    let flag =
+        |name: &str, tag: Option<&str>| format!("[{}]", config_mod(name, "FLAG", "true", tag));
+    let combat = Some("Combat");
+    let player = ActorRef::Player;
+    for (input, present, absent) in [
+        (
+            text("buffConflux", "ALL"),
+            &[
+                "Condition:ChillingConflux",
+                "Condition:ShockingConflux",
+                "Condition:IgnitingConflux",
+            ][..],
+            &[][..],
+        ),
+        (
+            text("buffConflux", "CHILLING"),
+            &["Condition:ChillingConflux"][..],
+            &["Condition:ShockingConflux", "Condition:IgnitingConflux"][..],
+        ),
+    ] {
+        let envs = set_up(&input);
+        let state = envs.get(PassEnv::Main);
+        for name in present {
+            assert_eq!(
+                mods(state, player, name),
+                Some(flag(name, combat)),
+                "{input}"
+            );
+        }
+        for name in absent {
+            assert_eq!(mods(state, player, name), None, "{input}");
+        }
+    }
+    let envs = set_up(&text("highestDamageType", "Fire"));
+    let state = envs.get(PassEnv::Main);
+    for name in [
+        "Condition:FireIsHighestDamageType",
+        "IsHighestDamageTypeOVERRIDE",
+    ] {
+        assert_eq!(mods(state, player, name), Some(flag(name, None)), "{name}");
+    }
+    let envs = set_up(&text("highestDamageType", "NONE"));
+    let state = envs.get(PassEnv::Main);
+    assert_eq!(mods(state, player, "IsHighestDamageTypeOVERRIDE"), None);
+    assert_eq!(unsupported(state), Vec::<&str>::new());
+    let envs = set_up(&text("conditionUnravelling", "Cold"));
+    let unravel = mods(envs.get(PassEnv::Main), player, "Condition:ColdUnravel");
+    assert_eq!(unravel, Some(flag("Condition:ColdUnravel", None)));
+    let envs = set_up(&text("deliriousPercentage", "40Percent"));
+    let state = envs.get(PassEnv::Main);
+    let taken = r##"{"flags":0,"keywordFlags":0,"name":"DamageTaken","source":"40% Delirious","type":"MORE","value":-32}]"##;
+    let got = mods(state, ActorRef::Enemy, "DamageTaken").unwrap();
+    assert!(got.ends_with(taken), "{got}");
+}
+
 #[test]
 fn config_options_that_do_not_apply_add_nothing() {
     for (input, actor, name) in [
@@ -545,6 +689,7 @@ fn config_reports_options_and_inputs_it_cannot_apply() {
         r##"<Input name="elementalConfluxElement" number="7"/>"##,
         r##"<Input name="multiplierCombo" string="x"/>"##,
         r##"<Input name="multiplierRampage" string="x"/>"##,
+        r##"<Input name="highestDamageType" string="Arcane"/>"##,
         r##"<Input name="buffOnslaught" boolean="true"/>"##,
         r##"<Input name="noSuchOption" boolean="false"/>"##,
         r##"<Input name="conditionLowEnergyShield" boolean="true"/>"##,

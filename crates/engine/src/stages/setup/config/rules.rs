@@ -137,10 +137,10 @@ pub(super) enum Val {
     /// The value, scaled.
     Input(Scale),
     Compare(Compare, f64),
-    /// `{ key = "enable", value = true }`.
-    EnableSkill,
+    SkillData(&'static str, Datum),
     /// `{ mod = createMod(name, "FLAG", true, "Config") }`.
     MinionFlag(&'static str),
+    Nested(&'static Spec),
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -150,11 +150,21 @@ pub(super) enum Compare {
     AtMost,
 }
 
+#[derive(Clone, Copy, Debug)]
+pub(super) enum Datum {
+    Bool(bool),
+    Input(Scale),
+}
+
 impl Val {
     fn reads_number(self) -> bool {
         match self {
-            Self::Input(_) | Self::Compare(..) => true,
-            Self::True | Self::Number(_) | Self::EnableSkill | Self::MinionFlag(_) => false,
+            Self::Input(_) | Self::Compare(..) | Self::SkillData(_, Datum::Input(_)) => true,
+            Self::Nested(spec) => spec.value.reads_number(),
+            Self::True
+            | Self::Number(_)
+            | Self::SkillData(_, Datum::Bool(_))
+            | Self::MinionFlag(_) => false,
         }
     }
 }
@@ -334,12 +344,21 @@ impl Spec {
             Val::Number(value) => ModValue::Number(value),
             Val::Input(scale) => ModValue::Number(scale.apply(number)),
             Val::Compare(compare, than) => ModValue::Bool(compare.holds(number, than)),
-            Val::EnableSkill => {
+            Val::SkillData(key, datum) => {
+                let value = match datum {
+                    Datum::Bool(flag) => ModValue::Bool(flag),
+                    Datum::Input(scale) => ModValue::Number(scale.apply(number)),
+                };
                 let mut table = LuaTable::new();
-                for (key, value) in [("key", text("enable")), ("value", ModValue::Bool(true))] {
+                for (key, value) in [("key", text(key)), ("value", value)] {
                     let inserted = table.insert(TableKey::Str(key.into()), value);
                     debug_assert!(inserted.is_ok(), "only a nested mod is keyed `mod`");
                 }
+                ModValue::Table(table)
+            }
+            Val::Nested(spec) => {
+                let mut table = LuaTable::new();
+                table.set_nested_mod(Some(spec.build(number, tables)?));
                 ModValue::Table(table)
             }
             Val::MinionFlag(name) => {
@@ -364,8 +383,9 @@ impl Spec {
                     Val::True
                     | Val::Number(_)
                     | Val::Compare(..)
-                    | Val::EnableSkill
-                    | Val::MinionFlag(_) => number,
+                    | Val::SkillData(..)
+                    | Val::MinionFlag(_)
+                    | Val::Nested(_) => number,
                 };
                 modifier.source(&format!("{}{suffix}", tostring(clamped)))
             }

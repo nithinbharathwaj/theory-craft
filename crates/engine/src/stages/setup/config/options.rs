@@ -5,8 +5,8 @@
 use tc_core::model::{ActorLink, ModKind, NameMatch};
 
 use super::rules::{
-    Always, Choice, Compare, DirectRead, Group, Reacts, Rule, Scale, Spec, Src, T, Val, Values,
-    When,
+    Always, Choice, Compare, Datum, DirectRead, Group, Reacts, Rule, Scale, Spec, Src, T, Val,
+    Values, When,
 };
 use crate::ActorRef::{self, Enemy, Player};
 
@@ -843,6 +843,333 @@ pub(super) static RULES: &[Rule] = &[
             mods: &[player_flag("Condition:Stationary")],
         }],
     },
+    always("detonateDeadCorpseLife", &[skill_data("corpseLife", INPUT)]),
+    always(
+        "minionsConditionFullLife",
+        &[minion(&player_flag("Condition:FullLife"))],
+    ),
+    always(
+        "minionsConditionFullEnergyShield",
+        &[minion(&player_flag("Condition:FullEnergyShield"))],
+    ),
+    always(
+        "aspectOfTheSpiderWebStacks",
+        &[spec(
+            Player,
+            "ExtraSkillMod",
+            ModKind::List,
+            Val::Nested(&player_base("Multiplier:SpiderWebApplyStack").unsourced()),
+        )
+        .tags(&[T::SkillName(
+            "Aspect of the Spider",
+            NameMatch::Exact,
+            false,
+        )])],
+    ),
+    always(
+        "darkPactSkeletonLife",
+        &[skill_data("skeletonLife", INPUT).tags(&[T::SkillName(
+            "Dark Pact",
+            NameMatch::Exact,
+            false,
+        )])],
+    ),
+    always(
+        "hoaOverkill",
+        &[skill_data("hoaOverkill", INPUT).tags(&[T::SkillName(
+            "Herald of Ash",
+            NameMatch::Exact,
+            false,
+        )])],
+    ),
+    always(
+        "manabondMissingUnreservedManaPercentage",
+        &[skill_data(
+            "ManabondMissingUnreservedManaPercentage",
+            Datum::Input(clamp(100.0, 0.0)),
+        )
+        .tags(&[T::SkillName("Manabond", NameMatch::Exact, false)])],
+    ),
+    always(
+        "raiseSpectreBladeVortexBladeCount",
+        &[
+            skill_data("dpsMultiplier", INPUT)
+                .tags(&[T::SkillId("DemonModularBladeVortexSpectre")]),
+            skill_data("dpsMultiplier", INPUT).tags(&[T::SkillId("GhostPirateBladeVortexSpectre")]),
+        ],
+    ),
+    always(
+        "raiseSpectreEnableSummonedUrsaRallyingCry",
+        &[enable(true, &[T::SkillId("DropBearSummonedRallyingCry")])],
+    ),
+    always(
+        "raiseSpectreEnableSlashingHorrorEnrage",
+        &[enable(
+            false,
+            &[T::SkillId("AzmeriDualStrikeDemonFireEnrage")],
+        )],
+    ),
+    always(
+        "raiseSpectreEnableSanguimancerDemonLowLife",
+        &[enable(
+            false,
+            &[T::SkillId("ABTTAzmeriShepherdSpellDamage")],
+        )],
+    ),
+    always(
+        "ShrapnelBallistaProjectileOverlap",
+        &[
+            skill_data("ShrapnelBallistaProjectileOverlap", INPUT).tags(&[T::SkillName(
+                "Shrapnel Ballista",
+                NameMatch::Transfigured,
+                false,
+            )]),
+        ],
+    ),
+    always(
+        "stormRainBeamOverlap",
+        &[
+            skill_data("beamOverlapMultiplier", INPUT).tags(&[T::SkillName(
+                "Storm Rain",
+                NameMatch::Exact,
+                false,
+            )]),
+        ],
+    ),
+    always(
+        "stormRainActiveArrows",
+        &[
+            skill_data("activeArrowMultiplier", INPUT).tags(&[T::SkillName(
+                "Storm Rain of the Conduit",
+                NameMatch::Exact,
+                false,
+            )]),
+        ],
+    ),
+    always(
+        "summonLightningGolemEnableWrath",
+        &[enable(true, &[T::SkillId("LightningGolemWrath")])],
+    ),
+    always(
+        "summonReaperConsumeRecently",
+        &[enable(true, &[T::SkillId("ReaperConsumeMinionForBuff")])],
+    ),
+    always(
+        "tornadoShotSecondaryHitChance",
+        &[
+            skill_data("tornadoShotSecondaryHitChance", INPUT).tags(&[T::SkillName(
+                "Tornado Shot",
+                NameMatch::Exact,
+                false,
+            )]),
+        ],
+    ),
+    always(
+        "toxicRainPodOverlap",
+        &[
+            skill_data("podOverlapMultiplier", INPUT).tags(&[T::SkillName(
+                "Toxic Rain",
+                NameMatch::Transfigured,
+                false,
+            )]),
+        ],
+    ),
+    always(
+        "MoltenShellDamageMitigated",
+        &[skill_data("MoltenShellDamageMitigated", INPUT).tags(&[MOLTEN_SHELL])],
+    ),
+    always(
+        "VaalMoltenShellDamageMitigated",
+        &[skill_data("VaalMoltenShellDamageMitigated", INPUT).tags(&[MOLTEN_SHELL])],
+    ),
+    always(
+        "minionsUsePowerCharges",
+        &[minion(&player_flag("UsePowerCharges").tags(&[COMBAT]))],
+    ),
+    always(
+        "minionsUseFrenzyCharges",
+        &[minion(&player_flag("UseFrenzyCharges").tags(&[COMBAT]))],
+    ),
+    always(
+        "minionsUseEnduranceCharges",
+        &[minion(&player_flag("UseEnduranceCharges").tags(&[COMBAT]))],
+    ),
+    always(
+        "minionsOverridePowerCharges",
+        &[minion(&charges("PowerCharges"))],
+    ),
+    always(
+        "minionsOverrideFrenzyCharges",
+        &[minion(&charges("FrenzyCharges"))],
+    ),
+    always(
+        "minionsOverrideEnduranceCharges",
+        &[minion(&charges("EnduranceCharges"))],
+    ),
+    always(
+        "minionBuffOnslaught",
+        &[minion(&player_flag("Condition:Onslaught").tags(&[COMBAT])).unsourced()],
+    ),
+    always(
+        "minionbuffUnholyMight",
+        &[minion(&player_flag("Condition:UnholyMight").tags(&[COMBAT])).unsourced()],
+    ),
+    always(
+        "minionbuffChaoticMight",
+        &[minion(&player_flag("Condition:ChaoticMight").tags(&[COMBAT])).unsourced()],
+    ),
+    always(
+        "multiplierMinionRage",
+        &[minion(&player_base("Multiplier:RageStack").tags(&[
+            T::IgnoreCond,
+            COMBAT,
+            T::Cond("CanGainRage"),
+        ]))],
+    ),
+    always(
+        "minionsConditionLeechingEnergyShield",
+        &[
+            minion(&player_flag("Condition:LeechingEnergyShield")),
+            minion(&player_flag("Condition:Leeching")),
+        ],
+    ),
+    choices(
+        "lifeRegenMode",
+        &[
+            is("AVERAGE", &[player_flag("Condition:LifeRegenBurstAvg")]),
+            is("FULL", &[player_flag("Condition:LifeRegenBurstFull")]),
+        ],
+    ),
+    choices(
+        "armourCalculationMode",
+        &[
+            is("MAX", &[player_flag("Condition:ArmourMax")]),
+            is("AVERAGE", &[player_flag("Condition:ArmourAvg")]),
+        ],
+    ),
+    choices(
+        "warcryMode",
+        &[is("MAX", &[player_flag("Condition:WarcryMaxHit")])],
+    ),
+    choices(
+        "plagueBearerState",
+        &[
+            is("INC", &[player_flag("Condition:PlagueBearerIncubating")]),
+            is("INF", &[player_flag("Condition:PlagueBearerInfecting")]),
+        ],
+    ),
+    choices(
+        "prideEffect",
+        &[is("MAX", &[player_flag("Condition:PrideMaxEffect")])],
+    ),
+    choices(
+        "bloodSandStance",
+        &[is("SAND", &[player_flag("Condition:SandStance")])],
+    ),
+    choices(
+        "buffPendulum",
+        &[
+            is(
+                "AREA",
+                &[combat_flag("Condition:PendulumOfDestructionAreaOfEffect")],
+            ),
+            is(
+                "DAMAGE",
+                &[combat_flag(
+                    "Condition:PendulumOfDestructionElementalDamage",
+                )],
+            ),
+        ],
+    ),
+    choices(
+        "buffConflux",
+        &[
+            Group {
+                when: When::In(&[Choice::Text("CHILLING"), ALL]),
+                mods: &[combat_flag("Condition:ChillingConflux")],
+            },
+            Group {
+                when: When::In(&[Choice::Text("SHOCKING"), ALL]),
+                mods: &[combat_flag("Condition:ShockingConflux")],
+            },
+            Group {
+                when: When::In(&[Choice::Text("IGNITING"), ALL]),
+                mods: &[combat_flag("Condition:IgnitingConflux")],
+            },
+        ],
+    ),
+    choices(
+        "buffHeartstopper",
+        &[
+            is("HIT", &[combat_flag("Condition:HeartstopperHIT")]),
+            is("DOT", &[combat_flag("Condition:HeartstopperDOT")]),
+            is("AVERAGE", &[combat_flag("Condition:HeartstopperAVERAGE")]),
+        ],
+    ),
+    choices(
+        "deliriousPercentage",
+        &[
+            is("20Percent", &delirium(-16.0, 6.0, "20% Delirious")),
+            is("40Percent", &delirium(-32.0, 12.0, "40% Delirious")),
+            is("60Percent", &delirium(-48.0, 18.0, "60% Delirious")),
+            is("80Percent", &delirium(-64.0, 24.0, "80% Delirious")),
+            is("100Percent", &delirium(-80.0, 30.0, "100% Delirious")),
+        ],
+    ),
+    Rule {
+        var: "highestDamageType",
+        values: Values::Only(&[
+            Choice::Text("NONE"),
+            Choice::Text("Physical"),
+            Choice::Text("Lightning"),
+            Choice::Text("Cold"),
+            Choice::Text("Fire"),
+            Choice::Text("Chaos"),
+        ]),
+        always: Always::Mods(&[]),
+        groups: &[
+            is(
+                "Physical",
+                &[
+                    player_flag("Condition:PhysicalIsHighestDamageType"),
+                    HIGHEST,
+                ],
+            ),
+            is(
+                "Lightning",
+                &[
+                    player_flag("Condition:LightningIsHighestDamageType"),
+                    HIGHEST,
+                ],
+            ),
+            is(
+                "Cold",
+                &[player_flag("Condition:ColdIsHighestDamageType"), HIGHEST],
+            ),
+            is(
+                "Fire",
+                &[player_flag("Condition:FireIsHighestDamageType"), HIGHEST],
+            ),
+            is(
+                "Chaos",
+                &[player_flag("Condition:ChaosIsHighestDamageType"), HIGHEST],
+            ),
+        ],
+    },
+    Rule {
+        var: "conditionUnravelling",
+        values: Values::Only(&[
+            Choice::Text("Cold"),
+            Choice::Text("Fire"),
+            Choice::Text("Lightning"),
+        ]),
+        always: Always::Mods(&[]),
+        groups: &[
+            is("Cold", &[player_flag("Condition:ColdUnravel")]),
+            is("Fire", &[player_flag("Condition:FireUnravel")]),
+            is("Lightning", &[player_flag("Condition:LightningUnravel")]),
+        ],
+    },
 ];
 
 /// Every `configInput` read in src/Modules/Calc*.lua @ 868135ae, by variable.
@@ -1078,6 +1405,11 @@ impl Spec {
         self
     }
 
+    const fn unsourced(mut self) -> Self {
+        self.source = Src::None;
+        self
+    }
+
     pub(super) const fn source(mut self, source: &'static str) -> Self {
         self.source = Src::Fixed(source);
         self
@@ -1149,6 +1481,49 @@ const fn corrosion(name: &'static str, value: f64) -> Spec {
         ])
 }
 
+const MOLTEN_SHELL: T = T::SkillName("Molten Shell", NameMatch::Exact, false);
+const HIGHEST: Spec = player_flag("IsHighestDamageTypeOVERRIDE");
+const ALL: Choice = Choice::Text("ALL");
+const INPUT: Datum = Datum::Input(Scale {
+    cap: None,
+    floor: None,
+    offset: 0.0,
+    factor: 1.0,
+});
+
+const fn clamp(cap: f64, floor: f64) -> Scale {
+    Scale {
+        cap: Some(cap),
+        floor: Some(floor),
+        offset: 0.0,
+        factor: 1.0,
+    }
+}
+
+const fn skill_data(key: &'static str, datum: Datum) -> Spec {
+    spec(
+        Player,
+        "SkillData",
+        ModKind::List,
+        Val::SkillData(key, datum),
+    )
+}
+
+const fn enable(enabled: bool, skill: &'static [T]) -> Spec {
+    skill_data("enable", Datum::Bool(enabled)).tags(skill)
+}
+
+const fn minion(nested: &'static Spec) -> Spec {
+    spec(Player, "MinionModifier", ModKind::List, Val::Nested(nested))
+}
+
+const fn delirium(taken: f64, damage: f64, source: &'static str) -> [Spec; 2] {
+    [
+        fixed(Enemy, "DamageTaken", ModKind::More, taken).source(source),
+        fixed(Enemy, "Damage", ModKind::Inc, damage).source(source),
+    ]
+}
+
 const fn bypass_cooldown(skill: &'static [T]) -> Spec {
     fixed(Player, "CooldownRecovery", ModKind::Override, 0.0).tags(skill)
 }
@@ -1177,7 +1552,7 @@ const fn conflux_effect(name: &'static str, value: f64) -> Spec {
 }
 
 const fn enable_skill(tags: &'static [T]) -> Spec {
-    spec(Player, "SkillData", ModKind::List, Val::EnableSkill).tags(tags)
+    skill_data("enable", Datum::Bool(true)).tags(tags)
 }
 
 const fn enemy_radius(radius: f64) -> Spec {
