@@ -1,19 +1,67 @@
 //! The "Extra skill/support" to "Crit" sections of `specialModList`
 //! (design note 0007 §7.4, M2-17).
 
-// Behaviour reference: Modules/ModParser.lua extraSupport (lines 2254-2288) and specialModList
-// (lines 3675, 3676, 3678, 3679) @ 868135ae
+// Behaviour reference: Modules/ModParser.lua grantedExtraSkill (lines 2224-2231),
+// triggerExtraSkill (lines 2233-2246), triggeredSkillVariant (lines 2248-2253), extraSupport
+// (lines 2254-2288) and specialModList (lines 3671-3680, 3687, 3690, 3696, 3697, 3700, 3701,
+// 3708, 3709) @ 868135ae
 
 use tc_core::ParseResult;
 use tc_core::canon::CanonValue;
-use tc_core::model::ModValue;
+use tc_core::model::{
+    HiddenTags, KeywordFlags, LuaTable, ModFlags, ModKind, ModName, ModValue, Modifier,
+};
 
+use super::combinators::Field::{Str, Table};
 use super::combinators::Source::Cap;
-use super::combinators::{extra_skill, fields, list_mod, lit, num};
-use super::{Arg, Args, Binding, HandlerCx, HandlerError};
+use super::combinators::{
+    Mods, TagLit, extra_skill, field, fields, list_mod, lit, num, skill_type, stat, table,
+};
+use super::{Arg, Args, Binding, HandlerCx, HandlerError, SpecialHandler};
 use crate::tag::lua_tag;
 
+/// `{ type = "SkillId", skillId = "BloodbarrierPlayer" }`.
+const BLOOD_BARRIER: TagLit = table(&[
+    ("type", Str("SkillId")),
+    ("skillId", Str("BloodbarrierPlayer")),
+]);
+
+/// `{ mod("LinkedSupport", "LIST", { targetSlotName = "Weapon 1" }) }`.
+const LINKED_TO_WEAPON: Mods<1> =
+    Mods([stat("LinkedSupport").list(field(Table(&[("targetSlotName", Str("Weapon 1"))])))]);
+
+/// `{ mod("LinkedSupport", "LIST", { targetSlotName = "Body Armour" }) }`.
+const LINKED_TO_BODY_ARMOUR: Mods<1> =
+    Mods([stat("LinkedSupport").list(field(Table(&[("targetSlotName", Str("Body Armour"))])))]);
+
+/// `triggerExtraSkill(skill, nil, { onCrit = true })`.
+const TRIGGERED_ON_CRIT: TriggerExtraSkill = TriggerExtraSkill {
+    level: None,
+    no_supports: false,
+    on_crit: true,
+};
+
 pub(super) const BINDINGS: &[Binding] = &[
+    Binding::special(
+        "^trigger (.+) on melee critical hit$",
+        "c1f571b261202304",
+        &TRIGGERED_ON_CRIT,
+    ),
+    Binding::special(
+        "^trigger (.+) on critical hit with spells$",
+        "6a5da3f15df7c80b",
+        &TRIGGERED_ON_CRIT,
+    ),
+    Binding::special(
+        "^trigger (.+) skill on .+$",
+        "a694af59740dcc1d",
+        &triggered_variant,
+    ),
+    Binding::special(
+        "^trigger (.+) every [%d%.]+ metres travelled$",
+        "4c9df5ffe231dd8b",
+        &triggered_variant,
+    ),
     Binding::special(
         "^grants skill: (%D+)$",
         "4769eaddc92f0de6",
@@ -25,6 +73,15 @@ pub(super) const BINDINGS: &[Binding] = &[
         &extra_skill(Cap(2), num()),
     ),
     Binding::special(
+        "^curse enemies with (%D+) on %a+$",
+        "b8d006a97f9e8fc3",
+        &TriggerExtraSkill {
+            level: Some(1.0),
+            no_supports: true,
+            on_crit: false,
+        },
+    ),
+    Binding::special(
         "^socketed [%a+]* ?gems a?r?e? ?supported by level (%d+) (.+)$",
         "a7dc2dce81c96ef0",
         &socketed_supported,
@@ -33,6 +90,39 @@ pub(super) const BINDINGS: &[Binding] = &[
         "^skills from equipped (.+) are supported by level (%d+) (.+)$",
         "a88a71229d1110f1",
         &equipped_supported,
+    ),
+    Binding::special(
+        "^socketed support gems can also support skills from y?o?u?r? ?e?q?u?i?p?p?e?d? ?([%a%s]+)$",
+        "9076d32eee6a2ef8",
+        &linked_support_slot,
+    ),
+    Binding::special(
+        "^socketed projectile spells have %+([%d%.]+) seconds to cooldown$",
+        "2416010efa6f1c68",
+        &Mods([stat("CooldownRecovery").base(num()).tags(&[
+            table(&[("type", Str("SocketedIn")), ("slotName", Str("{SlotName}"))]),
+            skill_type("Projectile"),
+            skill_type("Spell"),
+        ])]),
+    ),
+    Binding::special(
+        "^inflict corrupted blood for ([%d%.]+) seconds on block, dealing ([%d%.]+)%% of your maximum life as physical damage per second$",
+        "3b78f4c7cfbc8be8",
+        &corrupted_blood,
+    ),
+    Binding::special(
+        "^your hits treat cold resistance as (%d+)%% higher than actual value$",
+        "d17af76853cfee01",
+        &Mods([stat("ColdPenetration")
+            .base(num().neg())
+            .keyword(KeywordFlags::HIT)]),
+    ),
+    Binding::special(
+        "^your hits can penetrate elemental resistances down to a minimum of %-(%d+)%%$",
+        "76071fa925cd4ff9",
+        &Mods([stat("ElementalPenetrationMinimum")
+            .base(num().neg())
+            .keyword(KeywordFlags::HIT)]),
     ),
 ];
 
@@ -141,6 +231,162 @@ fn capitalise_words(slot: &str) -> String {
 /// `text` as a string; a line that is not UTF-8 has no answer.
 fn utf8(text: &[u8]) -> Result<&str, HandlerError> {
     str::from_utf8(text).map_err(|_| HandlerError::Unrepresentable)
+}
+
+/// `triggerExtraSkill(skill, level, options)`, the skill named by the first capture: an
+/// `ExtraSkill` it triggers at `level`, or without a level a `triggered` `SkillData` mod of
+/// the skill the "Grants Skill" line grants; with `onCrit`, a `triggerOnCrit` one as well,
+/// whether or not PoB knows the skill.
+#[derive(Debug)]
+struct TriggerExtraSkill {
+    level: Option<f64>,
+    no_supports: bool,
+    on_crit: bool,
+}
+
+impl SpecialHandler for TriggerExtraSkill {
+    fn apply(&self, args: &Args<'_>, cx: &mut HandlerCx<'_>) -> Result<ParseResult, HandlerError> {
+        let Arg::Text(name) = args.cap(1) else {
+            return Err(HandlerError::Lua);
+        };
+        let name = utf8(name)?.replace(" skill", "");
+        let skill_id = cx.tables.gem_id_lookup.get(name.as_str());
+        let mut mods = Vec::with_capacity(2);
+        match (skill_id, self.level) {
+            (Some(skill_id), Some(level)) => {
+                let value = fields([
+                    ("skillId", Some(ModValue::Str(skill_id.clone()))),
+                    ("level", Some(ModValue::Number(level))),
+                    (
+                        "noSupports",
+                        self.no_supports.then_some(ModValue::Bool(true)),
+                    ),
+                    ("triggered", Some(ModValue::Bool(true))),
+                ])?;
+                mods.push(list_mod("ExtraSkill", value, Box::default(), cx)?);
+            }
+            (Some(skill_id), None) => mods.push(skill_data("triggered", Some(skill_id), cx)?),
+            (None, _) => {}
+        }
+        if self.on_crit {
+            let skill_id = skill_id.map(AsRef::as_ref);
+            mods.push(skill_data("triggerOnCrit", skill_id, cx)?);
+        }
+        Ok(ParseResult {
+            mods: Some(mods),
+            extra: None,
+        })
+    }
+}
+
+/// `mod("ExtraSkillMod", "LIST", { mod = mod("SkillData", "LIST", { key = key, value = true }) },
+/// { type = "SkillId", skillId = skill_id })`.
+fn skill_data(
+    key: &str,
+    skill_id: Option<&str>,
+    cx: &mut HandlerCx<'_>,
+) -> Result<Modifier, HandlerError> {
+    let data = fields([
+        ("key", Some(ModValue::Str(key.into()))),
+        ("value", Some(ModValue::Bool(true))),
+    ])?;
+    let mut value = LuaTable::new();
+    value.set_nested_mod(Some(Modifier {
+        name: ModName::from_pob("SkillData"),
+        kind: ModKind::List,
+        value: ModValue::Table(data),
+        flags: ModFlags::empty(),
+        keyword_flags: KeywordFlags::empty(),
+        source: None,
+        tags: Box::default(),
+        hidden_tags: HiddenTags::default(),
+    }));
+    let kind = ("type", CanonValue::Str("SkillId".into()));
+    let skill_id = skill_id.map(|id| ("skillId", CanonValue::Str(id.into())));
+    let tag = lua_tag([kind].into_iter().chain(skill_id)).ok_or(HandlerError::Unrepresentable)?;
+    list_mod("ExtraSkillMod", value, Box::from([tag]), cx)
+}
+
+/// `function(_, skill) return triggeredSkillVariant(skill) end`: an `ExtraSkillVariant` swapping
+/// the skill for the triggered version a unique grants; without one, no list and the skill's
+/// name left over.
+fn triggered_variant(args: &Args<'_>, cx: &mut HandlerCx<'_>) -> Result<ParseResult, HandlerError> {
+    let Arg::Text(name) = args.cap(1) else {
+        return Err(HandlerError::Unrepresentable);
+    };
+    let name = utf8(name)?;
+    let Some(variant) = cx.tables.triggered_gem_id_lookup.get(name) else {
+        return Ok(ParseResult {
+            mods: None,
+            extra: Some(name.into()),
+        });
+    };
+    let skill_id = cx.tables.gem_id_lookup.get(name);
+    let value = fields([
+        ("skillId", skill_id.map(|id| ModValue::Str(id.clone()))),
+        ("variantId", Some(ModValue::Str(variant.clone()))),
+    ])?;
+    Ok(ParseResult {
+        mods: Some(vec![list_mod(
+            "ExtraSkillVariant",
+            value,
+            Box::default(),
+            cx,
+        )?]),
+        extra: None,
+    })
+}
+
+/// `function(_, itemSlotName)`: support links to the main hand weapon for "main hand", to the
+/// body armour for any other slot.
+fn linked_support_slot(
+    args: &Args<'_>,
+    cx: &mut HandlerCx<'_>,
+) -> Result<ParseResult, HandlerError> {
+    if matches!(args.cap(1), Arg::Text(b"main hand")) {
+        LINKED_TO_WEAPON.apply(args, cx)
+    } else {
+        LINKED_TO_BODY_ARMOUR.apply(args, cx)
+    }
+}
+
+/// `function(_, duration, percent)`: the `Bloodbarrier` skill with its three stats, the duration
+/// `floor(tonumber(duration) * 1000 + 0.001)` milliseconds; a duration that is not a number
+/// raises, a percent that is not one leaves its value out.
+fn corrupted_blood(args: &Args<'_>, cx: &mut HandlerCx<'_>) -> Result<ParseResult, HandlerError> {
+    let duration = args.cap(1).to_number().ok_or(HandlerError::Lua)?;
+    let duration = (duration * 1000.0 + 0.001).floor();
+    let percent = args.cap(2).to_number();
+    let skill = fields([
+        ("skillId", Some(ModValue::Str("BloodbarrierPlayer".into()))),
+        ("level", Some(ModValue::Number(1.0))),
+        ("noSupports", Some(ModValue::Bool(true))),
+        ("name", Some(ModValue::Str("Bloodbarrier".into()))),
+    ])?;
+    let mut mods = vec![list_mod("ExtraSkill", skill, Box::default(), cx)?];
+    let stats = [
+        (
+            "unique_blood_barrier_applies_x_stacks_of_corrupted_blood_on_block",
+            Some(1.0),
+        ),
+        ("base_skill_effect_duration", Some(duration)),
+        (
+            "base_physical_damage_%_of_maximum_life_to_deal_per_minute",
+            percent,
+        ),
+    ];
+    for (key, value) in stats {
+        let value = fields([
+            ("key", Some(ModValue::Str(key.into()))),
+            ("value", value.map(ModValue::Number)),
+        ])?;
+        let tag = BLOOD_BARRIER.tag(args, cx.tables)?;
+        mods.push(list_mod("ExtraSkillStat", value, Box::from([tag]), cx)?);
+    }
+    Ok(ParseResult {
+        mods: Some(mods),
+        extra: None,
+    })
 }
 
 #[cfg(test)]
@@ -350,5 +596,159 @@ mod tests {
         for (slot, want) in cases {
             assert_eq!(capitalise_words(slot), want, "{slot}");
         }
+    }
+
+    /// The answer of the special bound to the pattern holding `part`, for `captures`, with the
+    /// lookups and enum tables of [`tables`].
+    fn answer(part: &str, captures: &[&str]) -> Result<ParseResult, HandlerError> {
+        answer_with(&tables(), part, captures)
+    }
+
+    fn answer_with(
+        tables: &ParserTables,
+        part: &str,
+        captures: &[&str],
+    ) -> Result<ParseResult, HandlerError> {
+        let mut cx = HandlerCx {
+            budget: &mut RequestBudget::default(),
+            tables,
+            gems: &GemData::default(),
+        };
+        let captures: Vec<_> = (captures.iter())
+            .map(|text| Captured::Text(text.as_bytes().into()))
+            .collect();
+        bound_special(BINDINGS, part).apply(&Args::special(&captures), &mut cx)
+    }
+
+    fn tables() -> ParserTables {
+        let mut tables = ParserTables::default();
+        let gems = [("spark", "SparkPlayer"), ("enfeeble", "EnfeeblePlayer")];
+        for (name, id) in gems {
+            tables.gem_id_lookup.insert(name.into(), id.into());
+        }
+        let variant = ("spark".into(), "UniqueSparkPlayer".into());
+        tables.triggered_gem_id_lookup.insert(variant.0, variant.1);
+        let flags = [("Attack".into(), 1), ("Spell".into(), 2)];
+        tables
+            .enums
+            .insert("ModFlag".into(), flags.into_iter().collect());
+        let skill_types = [("Attack".into(), 1)];
+        tables
+            .enums
+            .insert("SkillType".into(), skill_types.into_iter().collect());
+        tables
+    }
+
+    /// PoB's answer, in the corpus's JSON form, as mods.
+    fn pob(json: &str) -> Vec<Modifier> {
+        let CanonValue::Array(mods) = tc_core::canon::decode(json.as_bytes()).unwrap() else {
+            panic!("a list of mods");
+        };
+        mods.iter()
+            .map(|m| Modifier::try_from(m).unwrap())
+            .collect()
+    }
+
+    #[test]
+    fn trigger_on_crit_marks_a_known_skill_triggered_and_tags_crit_even_for_an_unknown_one() {
+        let got = answer("on melee critical hit", &["spark skill"]).unwrap();
+        let want = pob(r##"[
+            {"flags":0,"keywordFlags":0,"name":"ExtraSkillMod","type":"LIST",
+             "value":{"mod":{"flags":0,"keywordFlags":0,"name":"SkillData","type":"LIST",
+                             "value":{"key":"triggered","value":true}}},
+             "#1":{"type":"SkillId","skillId":"SparkPlayer"}},
+            {"flags":0,"keywordFlags":0,"name":"ExtraSkillMod","type":"LIST",
+             "value":{"mod":{"flags":0,"keywordFlags":0,"name":"SkillData","type":"LIST",
+                             "value":{"key":"triggerOnCrit","value":true}}},
+             "#1":{"type":"SkillId","skillId":"SparkPlayer"}}
+        ]"##);
+        assert_eq!((got.mods, got.extra), (Some(want), None));
+        let unknown = answer("with spells", &["arc"]).unwrap().mods.unwrap();
+        let want = pob(r##"[
+            {"flags":0,"keywordFlags":0,"name":"ExtraSkillMod","type":"LIST",
+             "value":{"mod":{"flags":0,"keywordFlags":0,"name":"SkillData","type":"LIST",
+                             "value":{"key":"triggerOnCrit","value":true}}},
+             "#1":{"type":"SkillId"}}
+        ]"##);
+        assert_eq!(unknown, want);
+    }
+
+    #[test]
+    fn curse_enemies_with_a_known_curse_triggers_it_at_level_one_and_an_unknown_is_empty() {
+        let got = answer("curse enemies", &["enfeeble"])
+            .unwrap()
+            .mods
+            .unwrap();
+        let want = pob(r#"[
+            {"flags":0,"keywordFlags":0,"name":"ExtraSkill","type":"LIST",
+             "value":{"skillId":"EnfeeblePlayer","level":1,"noSupports":true,"triggered":true}}
+        ]"#);
+        assert_eq!(got, want);
+        let unknown = answer("curse enemies", &["flammability"]).unwrap();
+        assert_eq!((unknown.mods, unknown.extra), (Some(vec![]), None));
+    }
+
+    #[test]
+    fn triggered_variant_swaps_a_unique_triggered_skill_or_leaves_the_name_over() {
+        let got = answer("skill on .+", &["spark"]).unwrap().mods.unwrap();
+        let want = pob(r#"[
+            {"flags":0,"keywordFlags":0,"name":"ExtraSkillVariant","type":"LIST",
+             "value":{"skillId":"SparkPlayer","variantId":"UniqueSparkPlayer"}}
+        ]"#);
+        assert_eq!(got, want);
+        let other = answer("metres travelled", &["a socketed warcry"]).unwrap();
+        assert_eq!(
+            (other.mods, other.extra),
+            (None, Some("a socketed warcry".into()))
+        );
+    }
+
+    #[test]
+    fn linked_support_targets_the_main_hand_weapon_or_else_the_body_armour() {
+        let slot = |capture| {
+            let mods = answer("also support skills", &[capture])
+                .unwrap()
+                .mods
+                .unwrap();
+            let ModValue::Table(value) = &mods[0].value else {
+                panic!("LinkedSupport holds a table");
+            };
+            value.get(&TableKey::Str("targetSlotName".into())).cloned()
+        };
+        assert_eq!(slot("main hand"), Some(ModValue::Str("Weapon 1".into())));
+        assert_eq!(
+            slot("body armour"),
+            Some(ModValue::Str("Body Armour".into()))
+        );
+        assert_eq!(
+            slot("main hands"),
+            Some(ModValue::Str("Body Armour".into()))
+        );
+    }
+
+    #[test]
+    fn corrupted_blood_rounds_the_duration_to_milliseconds_and_needs_a_number() {
+        let got = answer("corrupted blood", &["2.01", "x"])
+            .unwrap()
+            .mods
+            .unwrap();
+        let tag = r##""#1":{"type":"SkillId","skillId":"BloodbarrierPlayer"}"##;
+        let want = pob(&format!(
+            r#"[
+            {{"flags":0,"keywordFlags":0,"name":"ExtraSkill","type":"LIST",
+             "value":{{"skillId":"BloodbarrierPlayer","level":1,"noSupports":true,
+                      "name":"Bloodbarrier"}}}},
+            {{"flags":0,"keywordFlags":0,"name":"ExtraSkillStat","type":"LIST",{tag},
+             "value":{{"key":"unique_blood_barrier_applies_x_stacks_of_corrupted_blood_on_block",
+                      "value":1}}}},
+            {{"flags":0,"keywordFlags":0,"name":"ExtraSkillStat","type":"LIST",{tag},
+             "value":{{"key":"base_skill_effect_duration","value":2010}}}},
+            {{"flags":0,"keywordFlags":0,"name":"ExtraSkillStat","type":"LIST",{tag},
+             "value":{{"key":"base_physical_damage_%_of_maximum_life_to_deal_per_minute"}}}}
+        ]"#
+        ));
+        assert_eq!(got, want);
+        let raised = answer("corrupted blood", &["1.1.5", "2"]);
+        assert!(matches!(raised, Err(HandlerError::Lua)), "{raised:?}");
     }
 }

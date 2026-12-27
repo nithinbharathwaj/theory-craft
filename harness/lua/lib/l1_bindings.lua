@@ -387,6 +387,10 @@ return {
 	{ list = "specialModList", pattern = "^counterattacks have a (%d+)%% chance to debilitate on hit for (%d+) seconds?$", lines = {
 		"Counterattacks have a 50% chance to Debilitate on Hit for 1 second",
 	} },
+	{ list = "specialModList", pattern = "^curse enemies with (%D+) on %a+$", lines = {
+		"Curse Enemies with Enfeeble on Block", -- Data/ModCache.lua
+		"Curse Enemies with Flammability on Hit", -- Data/ModCache.lua
+	} },
 	{ list = "specialModList", pattern = "^cursed enemies you or your minions kill have a (%d+)%% chance to explode, dealing a (.+) of their maximum life as (.+) damage$", lines = {
 		"Cursed Enemies you or your Minions Kill have a 10% chance to Explode, dealing a quarter of their maximum Life as Chaos Damage",
 	} },
@@ -628,6 +632,9 @@ return {
 	} },
 	{ list = "specialModList", pattern = "^inflict (%w+) exposure on hit, applying %-(%d+)%% to (%w+) resistance$", lines = {
 		"Inflict Fire Exposure on Hit, applying -10% to Fire Resistance",
+	} },
+	{ list = "specialModList", pattern = "^inflict corrupted blood for ([%d%.]+) seconds on block, dealing ([%d%.]+)%% of your maximum life as physical damage per second$", lines = {
+		"Inflict Corrupted Blood for 2.01 seconds on Block, dealing 2.5% of your maximum Life as Physical Damage per second",
 	} },
 	{ list = "specialModList", pattern = "^inflict decay on enemies you curse with hex or mark skills, dealing (%d+) chaos damage per second for %d+ seconds$", lines = {
 		"Inflict Decay on Enemies you Curse with Hex or Mark Skills, dealing 700 Chaos Damage per Second for 8 Seconds",
@@ -886,6 +893,13 @@ return {
 		"Socketed Gems are Supported by Level 10 Knockback", -- Data/ModCache.lua
 		"Socketed Gems are Supported by Level 20 Mana Flare",
 	} },
+	{ list = "specialModList", pattern = "^socketed projectile spells have %+([%d%.]+) seconds to cooldown$", lines = {
+		"Socketed Projectile Spells have +0.5 seconds to Cooldown",
+	} },
+	{ list = "specialModList", pattern = "^socketed support gems can also support skills from y?o?u?r? ?e?q?u?i?p?p?e?d? ?([%a%s]+)$", lines = {
+		"Socketed Support Gems can also Support Skills from Equipped Body Armour", -- Data/ModScalability.lua
+		"Socketed Support Gems can also Support Skills from your Main Hand", -- Data/ModScalability.lua
+	} },
 	{ list = "specialModList", pattern = "^targets affected by abyssal wasting you inflict are (%a+)$", lines = {
 		"Targets affected by Abyssal Wasting you inflict are Blinded", -- Data/ModCache.lua
 	} },
@@ -897,6 +911,12 @@ return {
 	} },
 	{ list = "specialModList", pattern = "^totems fire (%d+) additional projectiles$", lines = {
 		"Totems fire 2 additional Projectiles", -- Data/ModItemExclusive.lua
+	} },
+	{ list = "specialModList", pattern = "^trigger (.+) every [%d%.]+ metres travelled$", lines = {
+		"Trigger Decompose every 1.2 metres travelled", -- Data/ModCache.lua
+	} },
+	{ list = "specialModList", pattern = "^trigger (.+) skill on .+$", lines = {
+		"Trigger Lightning Bolt Skill on Critical Hit", -- Data/ModCache.lua
 	} },
 	{ list = "specialModList", pattern = "^vaal skills used during effect have (%d+)%% reduced soul gain prevention duration$", lines = {
 		"Vaal Skills used during Effect have 40% reduced Soul Gain Prevention Duration",
@@ -973,8 +993,14 @@ return {
 	{ list = "specialModList", pattern = "^your curses have (%d+)%% increased magnitudes if (%d+)%% of curse duration expired$", lines = {
 		"Your Curses have 20% increased Magnitudes if 50% of Curse Duration expired",
 	} },
+	{ list = "specialModList", pattern = "^your hits can penetrate elemental resistances down to a minimum of %-(%d+)%%$", lines = {
+		"Your Hits can Penetrate Elemental Resistances down to a minimum of -50%", -- Data/ModCache.lua
+	} },
 	{ list = "specialModList", pattern = "^your hits inflict decay, dealing (%d+) chaos damage per second for %d+ seconds$", lines = {
 		"Your Hits inflict Decay, dealing 700 Chaos Damage per second for 8 seconds", -- Data/ModItem.lua
+	} },
+	{ list = "specialModList", pattern = "^your hits treat cold resistance as (%d+)%% higher than actual value$", lines = {
+		"Your Hits treat Cold Resistance as 10% higher than actual value",
 	} },
 	{ list = "specialModList", pattern = "^your maximum energy shield is equal to (%d+)%% of your strength$", lines = {
 		"Your maximum Energy Shield is equal to 300% of your Strength", -- Data/ModCache.lua
