@@ -18,8 +18,8 @@ use super::combinators::Field::{
 };
 use super::combinators::Source::{self, Cap, First};
 use super::combinators::{
-    Mods, Num, Stat, StatName, TagLit, TagTable, field, flag, global, lit, num, skill_type, stat,
-    stat_upper, table, while_,
+    Mods, Num, Stat, StatName, TagLit, TagTable, cap, convert, field, flag, global, lit, num,
+    skill_type, stat, stat_upper, table, while_,
 };
 use super::{Arg, Args, Binding, HandlerCx, HandlerError, SpecialHandler};
 use crate::pipeline::mod_bytes;
@@ -376,12 +376,14 @@ pub(super) const BINDINGS: &[Binding] = &[
     Binding::special(
         "^(%a+) skills convert (%d+)%% of (%a+) damage to (%a+) damage$",
         "3a4c4b796ede221f",
-        &Converts(&[NAMED_TYPE]),
+        &Mods([convert(Cap(3), Cap(4), cap(2)).tag(NAMED_TYPE)]),
     ),
     Binding::special(
         "^(%a+) spells convert (%d+)%% of (%a+) damage to (%a+) damage$",
         "c38bffbcf2a55177",
-        &Converts(&[skill_type("Spell"), NAMED_TYPE]),
+        &Mods([convert(Cap(3), Cap(4), cap(2))
+            .tag(skill_type("Spell"))
+            .tags(&[NAMED_TYPE])]),
     ),
     Binding::special(
         "^base (%a+) duration is (%d+) seconds?$",
@@ -468,23 +470,6 @@ impl SpecialHandler for Explode {
         cx.budget
             .reserve_bytes(mod_bytes(explode).saturating_sub(before))?;
         Ok(got)
-    }
-}
-
-/// `function(_, skillType, num, fromType, toType)`: `{ mod(firstToUpper(fromType) ..
-/// "DamageConvertTo" .. firstToUpper(toType), "BASE", num, …) }`, with these tags.
-#[derive(Debug)]
-struct Converts(&'static [TagLit]);
-
-impl SpecialHandler for Converts {
-    fn apply(&self, args: &Args<'_>, cx: &mut HandlerCx<'_>) -> Result<ParseResult, HandlerError> {
-        let from = first_to_upper(args.cap(3))?;
-        let to = first_to_upper(args.cap(4))?;
-        let tags = (self.0.iter())
-            .map(|tag| tag.tag(args, cx.tables))
-            .collect::<Result<_, _>>()?;
-        let name = format!("{from}DamageConvertTo{to}");
-        named(&name, ModKind::Base, args.cap(2), tags, cx)
     }
 }
 
