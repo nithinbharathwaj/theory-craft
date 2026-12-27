@@ -1,7 +1,5 @@
 import { TriangleAlert } from "lucide-react";
 
-import { luaToString } from "../../lib/format/formatStat.ts";
-import { typeset } from "../../lib/format/typography.ts";
 import { cx } from "../../ui/cx.ts";
 import styles from "./StatsSidebar.module.css";
 import type { ShownResistance } from "./statValues.ts";
@@ -68,14 +66,8 @@ export function ResistanceMeter({
   );
 }
 
-function shownValue(row: ShownResistance): { value: string; suffix: string | undefined } {
-  if (row.immune) return { value: typeset(`${luaToString(row.raw)}%`), suffix: "(Immune)" };
-  return { value: row.value, suffix: row.overCap };
-}
-
 export function ResistanceRow({ row }: { readonly row: ShownResistance }) {
   const issue = problem(row);
-  const { value, suffix } = shownValue(row);
   return (
     <div className={cx(styles.row, styles.resistance)}>
       <dt className={styles.label}>
@@ -89,8 +81,8 @@ export function ResistanceRow({ row }: { readonly row: ShownResistance }) {
         {issue !== undefined && (
           <TriangleAlert className={styles.alert} size={14} strokeWidth={1.5} aria-hidden="true" />
         )}
-        {value}
-        {suffix !== undefined && <span className={styles.overCap}> {suffix}</span>}
+        {row.value}
+        {row.suffix !== undefined && <span className={styles.overCap}> {row.suffix}</span>}
         {issue !== undefined && <span className="visually-hidden">, {issue}</span>}
       </dd>
     </div>
