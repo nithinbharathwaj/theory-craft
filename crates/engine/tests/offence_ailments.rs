@@ -179,7 +179,7 @@ fn ailment_outputs_match_every_golden_where_the_hit_damage_matches() {
         }
     }
     assert_eq!(mismatched, WRONG_HIT_DAMAGE);
-    assert_eq!(igniting, 10);
+    assert_eq!(igniting, 11);
     for (key, fixtures) in DEALING {
         assert_eq!(dealing.get(key).map(Vec::as_slice), Some(fixtures), "{key}");
     }
