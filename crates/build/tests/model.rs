@@ -123,18 +123,13 @@ fn from_xml_spec_errors() {
             BuildError::InvalidField { element: "Spec", field: "nodes" },
         ),
         (
-            "mastery effects",
-            spec(r#"masteryEffects="{1,2}""#, ""),
-            BuildError::Unsupported { feature: "mastery effects" },
-        ),
-        (
             "jewel socket",
             spec("", r#"<Sockets><Socket nodeId="1" itemId="3"/></Sockets>"#),
             BuildError::Unsupported { feature: "jewel sockets" },
         ),
         (
-            "third weapon set",
-            spec("", r#"<WeaponSet3 nodes="1"/>"#),
+            "fourth weapon set",
+            spec("", r#"<WeaponSet4 nodes="1"/>"#),
             BuildError::Unsupported { feature: "weapon set" },
         ),
         (
@@ -488,7 +483,7 @@ fn from_xml_inactive_spec_overrides_that_abort_pob_are_errors() {
 #[test]
 fn from_xml_reads_active_spec_ascendancy_and_weapon_sets() {
     let second = r#"<Spec treeVersion="0_5" classInternalId="3" ascendancyInternalId="Witch1" nodes="7,8,9">
-        <WeaponSet1 nodes="7"/><WeaponSet2 nodes="8,9"/>
+        <WeaponSet1 nodes="7"/><WeaponSet2 nodes="8"/><WeaponSet3 nodes="9"/>
         <Overrides><AttributeOverride strNodes="7" dexNodes="" intNodes="7"/></Overrides></Spec>"#;
     let tree = format!(r#"<Tree activeSpec="2">{SPEC}{second}</Tree>"#);
     let build = read(&format!(
@@ -502,7 +497,7 @@ fn from_xml_reads_active_spec_ascendancy_and_weapon_sets() {
     let sets: BTreeMap<_, _> = [
         (NodeId(7), WeaponSet::First),
         (NodeId(8), WeaponSet::Second),
-        (NodeId(9), WeaponSet::Second),
+        (NodeId(9), WeaponSet::Third),
     ]
     .into();
     assert_eq!(spec.weapon_sets, sets);
@@ -515,8 +510,8 @@ fn from_xml_reads_active_spec_ascendancy_and_weapon_sets() {
 #[test]
 fn weapon_set_number_is_the_sets_element_suffix() {
     assert_eq!(
-        [WeaponSet::First, WeaponSet::Second].map(WeaponSet::number),
-        [1, 2]
+        [WeaponSet::First, WeaponSet::Second, WeaponSet::Third].map(WeaponSet::number),
+        [1, 2, 3]
     );
 }
 
@@ -627,6 +622,13 @@ fn from_xml_variant_overrides_are_reserved_against_the_budget() {
         matches!(err, BuildError::BudgetExceeded(got) if got == want),
         "{err:?}"
     );
+}
+
+#[test]
+fn from_xml_spec_with_mastery_effects_reads_as_without() {
+    let with = with_tree(&spec(r#"masteryEffects="{1,2},{3,4}""#, ""), "").unwrap();
+    let without = with_tree(&spec("", ""), "").unwrap();
+    assert_eq!(with.passive_spec, without.passive_spec);
 }
 
 #[test]
