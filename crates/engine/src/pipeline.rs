@@ -13,7 +13,10 @@ use tc_core::{ModSource, RequestBudget};
 use tc_data::GameData;
 
 use crate::offence::{Offence, OffenceStages, PassList};
-use crate::perform::{Attributes, BaseDefences, PerformStages, Pools, Resistances, SpeedMods};
+use crate::perform::{
+    Attributes, BaseDefences, Charges, KeystoneMerge, Keystones, MiscBuffs, PerformStages, Pools,
+    Resistances, SpeedMods,
+};
 use crate::setup::{Setup, SetupStages, new_state};
 use crate::{
     ActorRef, CalcEnv, CalcError, Capture, Envs, PassEnv, PassKind, Progress, Schedule, Scope,
@@ -24,7 +27,11 @@ use crate::{
 pub struct Pipeline<'d> {
     data: &'d GameData,
     setup: SetupStages<'d>,
+    keystones: Keystones<'d>,
     attributes: Attributes<'d>,
+    keystones_after_buffs: Keystones<'d>,
+    charges: Charges,
+    misc_buffs: MiscBuffs,
     pools: Pools<'d>,
     resistances: Resistances<'d>,
     base_defences: BaseDefences,
@@ -60,7 +67,11 @@ impl<'d> Pipeline<'d> {
         Ok(Self {
             data,
             setup: SetupStages::new(build, data, setup, env, source),
+            keystones: Keystones::new(data, source, KeystoneMerge::Start),
             attributes: Attributes::new(data),
+            keystones_after_buffs: Keystones::new(data, source, KeystoneMerge::AfterBuffs),
+            charges: Charges::new(),
+            misc_buffs: MiscBuffs::new(),
             pools: Pools::new(data),
             resistances: Resistances::new(data),
             base_defences: BaseDefences::new(),
@@ -73,7 +84,11 @@ impl<'d> Pipeline<'d> {
     #[must_use]
     pub fn perform(&self) -> PerformStages<'_> {
         PerformStages {
+            keystones: &self.keystones,
             attributes: &self.attributes,
+            keystones_after_buffs: &self.keystones_after_buffs,
+            charges: &self.charges,
+            misc_buffs: &self.misc_buffs,
             pools: &self.pools,
             resistances: &self.resistances,
             base_defences: &self.base_defences,
