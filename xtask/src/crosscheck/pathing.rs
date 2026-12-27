@@ -29,6 +29,8 @@ const WALK: usize = 10;
 
 const SHORT: u32 = 3;
 
+const VARIANT_BASE_EVERY: usize = 4;
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Edit {
     Alloc(NodeId),
@@ -117,6 +119,9 @@ pub fn run(root: &Path, args: &[&str]) -> Result<()> {
     let data = load_data(root)?;
     let tree = Tree::new(&data);
     let committed = bases(root)?;
+    let variant_bases: Vec<usize> = (0..committed.len())
+        .filter(|&at| offers_variant(&committed[at].build, &tree, &data))
+        .collect();
     let mut oracle = Oracle::start(root)?;
     let mut loaded = BTreeMap::new();
     let mut tally = Tally::default();
@@ -125,8 +130,7 @@ pub fn run(root: &Path, args: &[&str]) -> Result<()> {
     while done < steps {
         let mut rng = Rng::new(seed, walk);
         walk += 1;
-        let at = rng
-            .below(committed.len())
+        let at = pick_base(committed.len(), &variant_bases, &mut rng)
             .context("there is no active L4 fixture")?;
         let base = match loaded.entry(at) {
             Entry::Occupied(entry) => entry.into_mut(),
@@ -211,13 +215,52 @@ fn draw(
         let candidates = match (first + step) % 3 {
             0 => allocs(build, tree, data, rng)?,
             1 => deallocs(build, tree),
-            _ => switches(build, tree, data),
+            _ => {
+                let switches = switches(build, tree, data);
+                if switches.is_empty() {
+                    let mut variant_allocs = allocs(build, tree, data, rng)?;
+                    variant_allocs.retain(|(edit, _)| is_variant_alloc(*edit, data));
+                    variant_allocs
+                } else {
+                    switches
+                }
+            }
         };
         if let Some(at) = rng.below(candidates.len()) {
             return Ok(candidates.into_iter().nth(at));
         }
     }
     Ok(None)
+}
+
+fn pick_base(count: usize, variant_bases: &[usize], rng: &mut Rng) -> Option<usize> {
+    if rng.below(VARIANT_BASE_EVERY) == Some(0)
+        && let Some(at) = rng.below(variant_bases.len())
+    {
+        return variant_bases.get(at).copied();
+    }
+    rng.below(count)
+}
+
+fn offers_variant(build: &Build, tree: &Tree, data: &GameData) -> bool {
+    let Ok(paths) = Paths::new(build, tree, &mut RequestBudget::default()) else {
+        return false;
+    };
+    data.nodes()
+        .iter()
+        .filter(|node| matches!(node.options, NodeOptions::Variants(_)))
+        .any(|node| {
+            let id = NodeId(node.id.get());
+            build.passive_spec.nodes.contains(&id) || paths.alloc(id).is_ok()
+        })
+}
+
+fn is_variant_alloc(edit: Edit, data: &GameData) -> bool {
+    let Edit::Alloc(node) = edit else {
+        return false;
+    };
+    data.node(tc_data::NodeId::new(node.0))
+        .is_some_and(|node| matches!(node.options, NodeOptions::Variants(_)))
 }
 
 fn allocs(
@@ -361,10 +404,14 @@ mod tests {
         let data = load_data(root()).unwrap();
         let tree = Tree::new(&data);
         let bases = bases(root()).unwrap();
+        let variant_bases: Vec<usize> = (0..bases.len())
+            .filter(|&at| offers_variant(&bases[at].build, &tree, &data))
+            .collect();
+        assert!(!variant_bases.is_empty());
         let mut seen = BTreeMap::new();
         for walk in 0..40 {
             let mut rng = Rng::new(7, walk);
-            let base = &bases[rng.below(bases.len()).unwrap()];
+            let base = &bases[pick_base(bases.len(), &variant_bases, &mut rng).unwrap()];
             let mut build = base.build.clone();
             for _ in 0..4 {
                 let Some((edit, ops)) = draw(&build, &tree, &data, &mut rng).unwrap() else {
