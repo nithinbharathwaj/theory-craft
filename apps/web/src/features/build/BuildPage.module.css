@@ -22,3 +22,8 @@
     padding: var(--tc-space-4);
   }
 }
+
+.opening {
+  display: grid;
+  padding: var(--tc-space-6);
+}

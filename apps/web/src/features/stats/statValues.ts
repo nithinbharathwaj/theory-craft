@@ -1,7 +1,7 @@
 import type { NumericOutputKey, Output } from "../../engine/contract.ts";
-import { formatStat } from "../../lib/format/formatStat.ts";
+import { formatStat, luaToString } from "../../lib/format/formatStat.ts";
 import { typeset } from "../../lib/format/typography.ts";
-import { type ResistanceRowDef, type StatRowDef, isShown } from "./displayStats.ts";
+import { type ResistanceRowDef, type StatRowDef, isShown, rowWarning } from "./displayStats.ts";
 
 export const NOT_CALCULATED = "—";
 
@@ -9,6 +9,8 @@ export interface ShownStat {
   readonly kind: "stat";
   readonly def: StatRowDef;
   readonly value: string;
+  readonly overCap: string | undefined;
+  readonly negative: boolean;
   readonly warning: string | undefined;
 }
 
@@ -16,12 +18,19 @@ export interface ShownStat {
 export function shownStat(def: StatRowDef, output: Output): ShownStat | undefined {
   const raw = output[def.stat];
   if (raw === undefined || !isShown(def, output)) return undefined;
-  const formatted = formatStat({ fmt: def.fmt }, raw);
+  const overCap = def.overCapStat === undefined ? undefined : output[def.overCapStat];
+  const formatted = formatStat(
+    { fmt: def.fmt, pc: def.scale === "pc", mod: def.scale === "mod" },
+    raw,
+    overCap,
+  );
   return {
     kind: "stat",
     def,
     value: formatted === undefined ? NOT_CALCULATED : typeset(formatted.value),
-    warning: def.warn?.(raw, output),
+    overCap: formatted?.overCap,
+    negative: raw < 0 || (def.zeroIsNegative === true && raw === 0),
+    warning: rowWarning(def, output),
   };
 }
 
@@ -31,12 +40,12 @@ export interface ShownResistance {
   readonly immune: boolean;
   readonly raw: number;
   readonly value: string;
-  readonly overCap: string | undefined;
+  readonly suffix: string | undefined;
   readonly overCapRaw: number;
   readonly cap: number | undefined;
 }
 
-/** Format a resistance row with its over-cap value and cap, or return `undefined` when the stat is absent. */
+/** Format a resistance row with its suffix (over-cap figure or immune note) and cap, or return `undefined` when the stat is absent. */
 export function shownResistance(
   def: ResistanceRowDef,
   output: Output,
@@ -52,8 +61,12 @@ export function shownResistance(
     def,
     immune,
     raw,
-    value: immune ? "Immune" : formatted === undefined ? NOT_CALCULATED : typeset(formatted.value),
-    overCap: formatted?.overCap,
+    value: immune
+      ? typeset(`${luaToString(raw)}%`)
+      : formatted === undefined
+        ? NOT_CALCULATED
+        : typeset(formatted.value),
+    suffix: immune ? "(Immune)" : formatted?.overCap,
     overCapRaw,
     cap: missing === undefined ? undefined : raw + missing,
   };
