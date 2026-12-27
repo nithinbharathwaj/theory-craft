@@ -1,7 +1,7 @@
 # 0025 · Leech, gain on hit and gain on kill (M5-09)
 
-- Status: proposed; implemented by M5-09 (`m5-09a` onwards).
-- Task: PLAN M5-09; gated by its slices (§7) until M5-27 adds the leech fixture wave
+- Status: implemented by M5-09 (`m5-09a` to `m5-09e`); the leech fixtures of §7 are committed.
+- Task: PLAN M5-09; gated by its injected tests and fixtures (§7) until M5-27 adds its slice
 - Requires: M3-16 (offence in production, design note 0015), M3-12 (hit damage), M3-15 (average
   DPS and combine B)
 - Binding: ADR-0001 §4 and §5, `docs/standards/{architecture,rust}.md`, design notes 0002, 0004
@@ -18,7 +18,7 @@
 | Once: both hands combined, `LeechAmount`, enemy leech resistance by `monsterLeechResistanceTable[enemyLevel]`, the recovery rate, instant and over-time rates, Immortal Ambition, `UnaffectedByNonInstantLifeLeech`, the `leech*` skill flags, `LeechGainRate` or `LeechGainPerHit` | `:5133-5316` |
 | `<Res>RecoveryRateMod`, read by the combination | `Modules/CalcDefence.lua:1669-1675` |
 
-"Done" is the slices of §7 at 100%, and, once fixtures with leech exist (§7), their goldens.
+"Done" is every injected run of §7 matching, on the M3-15 instances and the leech fixtures.
 
 ## 2. Stages, outputs and state
 
@@ -67,8 +67,9 @@ env's enemy level) are constructor inputs.
   `offence.leech` captures no state, but `offence.average_dps` captures the state and the totals
   (`totalHitAvg`, `totalCritAvg`) right after the leech section, which reads nothing that section
   writes; the stage's injected run enters there.
-- `<Res>RecoveryRateMod` is written by `calcs.defence`'s regeneration section (M5-04), which the
-  engine does not run yet. Until it does, the combination takes PoB's value from the actor's
+- `<Res>RecoveryRateMod` is written by `calcs.defence`'s recovery and regeneration section, which
+  the engine does not run yet and no PLAN task covered until M5-34 was added for it. Until it
+  runs, the combination takes PoB's value from the actor's
   ModDB as `calcs.defence` computes it (`calcLib.mod(modDB, nil, "<Res>RecoveryRate")`, Life 1
   under `CannotRecoverLifeOutsideLeech`); once the stat exists it reads the stat.
 
@@ -86,13 +87,18 @@ the offence query helper (note 0015 §5).
 - **Unit:** the pure block: each roll and share formula bit for bit against PoB's expression,
   the zero, cap, crit-only and instant-only edges, every `Wield` mode; each stage's branches on a
   hand-built state.
-- **Injected:** every `offence.average_dps` entry instance of the M3-15 slices runs
-  `offence.leech` and compares the per-pass leech outputs with the same capture; every last pass
-  runs average DPS, combine DPS and combine leech and compares the combined outputs with
-  `offence.exit`. No slice file is added: the M3-15 slices already list the instances.
-- **Fixtures:** L4 fixtures with physical life and mana leech, instant leech, faster leech and
-  increased leech amount, on an attack and a dual wield, each with a control; their headline
-  leech keys join the end-to-end slice.
+- **Injected:** every `offence.average_dps` entry instance of the M3-15 slices and of the leech
+  fixtures runs `offence.leech` on the captured state with the stage's outputs removed, and
+  compares them with the same capture; every last pass runs average DPS, combine DPS and combine
+  leech and compares the combined outputs with `offence.exit`. No slice file is added.
+- **Fixtures:** four L4 fixtures under the mechanic `offence.leech`, each with the fixture it
+  extends as control: `offence-leech-alternating-warrior-l50` (life and mana leech, faster life
+  leech, increased life leech amount, instant mana leech, alternating hands),
+  `offence-leech-double-warrior-l50` (life and energy shield leech, both hands hitting),
+  `offence-leech-crit-bow-ranger-l50` (crits, slower mana leech) and
+  `offence-leech-spell-sorceress-l50` (a spell's leech by damage type, mana leech recovering
+  energy shield). Their keys join the end-to-end slice with M5-27, once the parser covers the
+  leech lines.
 
 ## 8. Rejected
 

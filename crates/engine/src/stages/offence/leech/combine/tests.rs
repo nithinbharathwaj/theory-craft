@@ -232,28 +232,12 @@ fn immortal_ambition_moves_life_leech_totals_to_energy_shield() {
     assert!(rig.leeches(Resource::EnergyShield));
 }
 
-#[test]
-fn a_dual_wield_attack_alternates_its_hands_and_takes_the_longer_duration() {
+/// A dual wield attack of `data` whose main hand leeches over `main_duration` seconds with 0.25
+/// instances and whose off hand over 0.8 seconds with 0.5, run, and each hand's leech.
+fn dual_wield(data: &[(&str, ModValue)], main_duration: f64) -> (Rig, HandSide, HandSide) {
     let flags = ["attack", "hit", "bothWeaponAttack"];
-    let mut rig = Rig::new(&flags, &[]);
+    let mut rig = Rig::new(&flags, data);
     let pass = stats::pass(Resource::Life);
-    for (hand, duration, instances) in [(Hand::MainHand, 0.0, 0.25), (Hand::OffHand, 0.8, 0.5)] {
-        rig.hand_stats(
-            hand,
-            &[
-                (pass.instant, 0.0),
-                (pass.duration, duration),
-                (pass.instances, instances),
-                (pass.amount_average, 6.0),
-                (pass.hit.min, 4.0),
-                (pass.hit.max, 8.0),
-                (HandStat::CritChance, 0.0),
-            ],
-        );
-    }
-    rig.run().unwrap();
-    let life = stats::combined(Resource::Life);
-    assert_eq!(rig.get(life.duration), Some(0.8));
     let side = |duration, instances| HandSide {
         leech: HandLeech {
             hit: range(4.0, 8.0),
@@ -262,12 +246,86 @@ fn a_dual_wield_attack_alternates_its_hands_and_takes_the_longer_duration() {
             duration,
             instances,
         },
-        average_hit: 0.0,
+        average_hit: 50.0,
         amount_average: 6.0,
     };
-    let combined = Wield::Alternating.combine(&side(0.0, 0.25), &side(0.8, 0.5));
+    let (main, off) = (side(main_duration, 0.25), side(0.8, 0.5));
+    for (hand, held) in [(Hand::MainHand, &main), (Hand::OffHand, &off)] {
+        rig.hand_stats(
+            hand,
+            &[
+                (pass.instant, 0.0),
+                (pass.duration, held.leech.duration),
+                (pass.instances, held.leech.instances),
+                (pass.amount_average, held.amount_average),
+                (pass.hit.min, held.leech.hit.min),
+                (pass.hit.max, held.leech.hit.max),
+                (HandStat::CritChance, 0.0),
+                (HandStat::AverageHit, held.average_hit),
+            ],
+        );
+    }
+    rig.run().unwrap();
+    (rig, main, off)
+}
+
+/// Asserts the rig's life instances and over-time rate are `wield`'s combination of the hands.
+fn assert_combined_as(rig: &Rig, wield: Wield, main: &HandSide, off: &HandSide) {
+    let combined = wield.combine(main, off);
+    let life = stats::combined(Resource::Life);
     assert_eq!(rig.get(life.instances), Some(combined.active_instances));
+    let want = Recovery::new(&RecoveryInputs {
+        amount_average: rig.get(life.amount_average).unwrap(),
+        effective: combined.amount,
+        active_instances: combined.active_instances,
+        duration: rig.get(life.duration).unwrap(),
+        instant: rig.get(life.instant).unwrap(),
+        amount_mod: 1.0,
+        resistance: resistance(),
+        recovery_rate: 1.0,
+        hit_rate: 50.0 / 100.0 * 2.0,
+    });
+    assert_eq!(rig.get(life.rate_over_time), Some(want.rate_over_time));
+}
+
+#[test]
+fn a_dual_wield_attack_alternates_its_hands_and_takes_the_longer_duration() {
+    let (rig, main, off) = dual_wield(&[], 0.0);
+    let life = stats::combined(Resource::Life);
+    assert_eq!(rig.get(life.duration), Some(0.8));
+    assert_combined_as(&rig, Wield::Alternating, &main, &off);
     assert!(rig.leeches(Resource::Life));
+}
+
+#[test]
+fn a_dual_wield_attack_whose_hits_combine_adds_both_hands_under_the_cap() {
+    let (rig, main, off) = dual_wield(
+        &[("combinesHitsWhenDualWielding", ModValue::Bool(true))],
+        0.6,
+    );
+    let cap = Tables::new(&DATA).constant("misc", "LeechDmgCap").unwrap();
+    assert_combined_as(&rig, Wield::Combined { cap }, &main, &off);
+}
+
+#[test]
+fn a_dual_wield_attack_hitting_with_both_hands_takes_the_strongest_instance() {
+    let (rig, main, off) = dual_wield(&[("doubleHitsWhenDualWielding", ModValue::Bool(true))], 0.6);
+    assert_combined_as(&rig, Wield::Double, &main, &off);
+}
+
+#[test]
+fn life_recovering_only_from_leech_ignores_life_recovery_rate() {
+    let mut rig = Rig::spell(&[]);
+    let player = rig.state.mod_db(PLAYER).unwrap();
+    let recovery = NewMod::new("LifeRecoveryRate", ModKind::More, 100.0).build();
+    for modifier in [recovery, flag("CannotRecoverLifeOutsideLeech")] {
+        let world = rig.state.world_mut();
+        world.add_mod(player, modifier, &mut rig.budget).unwrap();
+    }
+    rig.run().unwrap();
+    let life = stats::combined(Resource::Life);
+    let want = spell_life().rate_over_time;
+    assert_eq!(rig.get(life.rate_over_time), Some(want));
 }
 
 #[test]

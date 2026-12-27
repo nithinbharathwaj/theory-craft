@@ -1,0 +1,30 @@
+# A Heavy Bow attack with +10% critical hit chance (as port-attacks-crit-damage-ranger-l50) with
+# physical attack damage leeched as life and mana and slower mana leech: crit and non-crit leech
+# and the effective instance of a single weapon (CalcOffence.lua:518-643, :4620-4798). Not a
+# port. Control: port-attacks-crit-damage-ranger-l50.
+schema = "fixture-l4.v1"
+id = "offence-leech-crit-bow-ranger-l50"
+description = "Level 50 Ranger with a Heavy Bow, +10% critical hit chance and life and mana leech"
+mechanics = ["offence.leech"]
+attribution = ""
+character = { class = "Ranger", ascendancy = "", level = 50 }
+tree = { nodes = [] }
+skills = []
+
+[config]
+custom_mods = """
+leeches 6% of physical attack damage as life
+leeches 2% of physical attack damage as mana
+leech mana 25% slower
++10% to critical hit chance
+"""
+input = {}
+
+[[items]]
+raw = """
+New Item
+Heavy Bow
+-100% increased critical hit chance
+nearby enemies have 100% less armour
+nearby enemies have 100% less evasion
+"""

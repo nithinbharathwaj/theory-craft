@@ -364,6 +364,30 @@ status = "active"
 trace_state = true
 
 [[fixture]]
+id = "offence-leech-alternating-warrior-l50"
+level = "L4"
+status = "active"
+trace_state = true
+
+[[fixture]]
+id = "offence-leech-crit-bow-ranger-l50"
+level = "L4"
+status = "active"
+trace_state = true
+
+[[fixture]]
+id = "offence-leech-double-warrior-l50"
+level = "L4"
+status = "active"
+trace_state = true
+
+[[fixture]]
+id = "offence-leech-spell-sorceress-l50"
+level = "L4"
+status = "active"
+trace_state = true
+
+[[fixture]]
 id = "pass-dual-wield-maces-warrior-l50"
 level = "L4"
 status = "active"

@@ -1,7 +1,8 @@
 //! PLAN M5-09: the leech stages on PoB's state (design note 0025 §7). `offence.leech` runs from
-//! every `offence.average_dps` entry instance of the committed M3-15 slices, where PoB's leech
-//! section has just written the pass's leech outputs from the same inputs; `offence.combine_leech`
-//! runs after average DPS and combine B from each last pass's entry, against `offence.exit`.
+//! every `offence.average_dps` entry instance of the committed M3-15 slices and the leech
+//! fixtures, where PoB's leech section has just written the pass's leech outputs from the same
+//! inputs, with those outputs removed first; `offence.combine_leech` runs after average DPS and
+//! combine B from each last pass's entry, against `offence.exit`.
 
 // Tests may unwrap and panic (docs/standards/rust.md); clippy does not see helpers as tests.
 #![allow(clippy::unwrap_used, clippy::panic, clippy::indexing_slicing)]
@@ -19,7 +20,7 @@ use tc_crosscheck::compare::ulp_distance;
 use tc_crosscheck::injected::{InjectedPoints, SliceHand, checkpoint_with, instance_pairs};
 use tc_engine::offence::average_dps::{AverageDps, CombineDps};
 use tc_engine::offence::leech::{CombineLeech, Leech};
-use tc_engine::testkit::ctx_from_checkpoint;
+use tc_engine::testkit::{Checkpoint, ctx_from_checkpoint};
 use tc_engine::{ActorRef, CalcEnv, Hand, InvocationId, PassKind, Stage};
 use tc_moddb::Precision;
 
@@ -77,7 +78,21 @@ fn name(text: &str) -> Name {
     text.parse().unwrap()
 }
 
-/// One average DPS slice of M3-15: its fixtures, actor and points.
+/// The leech fixtures and the hands of their passes.
+const LEECH_FIXTURES: [(&str, &[&str]); 4] = [
+    (
+        "offence-leech-alternating-warrior-l50",
+        &["main-hand", "off-hand"],
+    ),
+    ("offence-leech-crit-bow-ranger-l50", &["main-hand"]),
+    (
+        "offence-leech-double-warrior-l50",
+        &["main-hand", "off-hand"],
+    ),
+    ("offence-leech-spell-sorceress-l50", &["skill"]),
+];
+
+/// One average DPS slice of M3-15, or a leech fixture's pass: its fixtures, actor and points.
 struct Slice {
     fixtures: Vec<String>,
     actor: Name,
@@ -118,7 +133,39 @@ fn slices() -> Vec<Slice> {
             },
         });
     }
+    for (fixture, hands) in LEECH_FIXTURES {
+        for hand in hands {
+            slices.push(Slice {
+                fixtures: vec![fixture.to_owned()],
+                actor: name("player"),
+                points: InjectedPoints {
+                    entry: name("offence.average_dps"),
+                    exit: vec![name("offence.hand_buffs"), name("offence.combine_leech")],
+                    pass: name("main"),
+                    hand: Some(hand.parse::<SliceHand>().unwrap()),
+                },
+            });
+        }
+    }
     slices
+}
+
+/// `checkpoint` without the outputs named in `omit` in the actor's output and hand tables, so a
+/// stage that does not write one leaves it absent.
+fn without(mut checkpoint: Checkpoint, actor: ActorRef, omit: &BTreeSet<String>) -> Checkpoint {
+    let held = checkpoint
+        .actors
+        .iter_mut()
+        .find(|held| held.actor == actor);
+    let held = held.unwrap();
+    held.stats.retain(|(name, _)| {
+        let stat = name.out_stat();
+        !stat.is_some_and(|stat| omit.contains(stat.pob_name()))
+    });
+    for table in held.hands.iter_mut().flatten() {
+        table.retain(|(stat, _)| !omit.contains(stat.pob_name()));
+    }
+    checkpoint
 }
 
 fn actor(name: &Name) -> ActorRef {
@@ -182,8 +229,8 @@ enum Runs {
     AtSkill,
 }
 
-/// Runs `stages` from `entry`'s state; the keys of `keys` that differ from PoB's at `exit`, and
-/// every diagnostic.
+/// Runs `stages` from `entry`'s state without the outputs `omit` names; the keys of `keys` that
+/// differ from PoB's at `exit`, and every diagnostic.
 fn run(
     bytes: &[u8],
     slice: &Slice,
@@ -191,10 +238,11 @@ fn run(
     exit: &InstanceKey,
     stages: &[(&dyn Stage, Runs)],
     keys: &[String],
+    omit: &BTreeSet<String>,
 ) -> Vec<String> {
-    let checkpoint = checkpoint_with(bytes, entry, &DATA).unwrap();
-    let mut injected = ctx_from_checkpoint(&checkpoint, Precision::new(2).unwrap()).unwrap();
     let actor = actor(&slice.actor);
+    let checkpoint = without(checkpoint_with(bytes, entry, &DATA).unwrap(), actor, omit);
+    let mut injected = ctx_from_checkpoint(&checkpoint, Precision::new(2).unwrap()).unwrap();
     for &(stage, runs) in stages {
         let invocation = InvocationId {
             stage: stage.id(),
@@ -272,14 +320,18 @@ fn leech_matches_the_pass_outputs_at_every_average_dps_entry() {
             .hand
             .as_ref()
             .map_or_else(String::new, |h| format!("/{h}"));
-        let mut keys = Vec::new();
+        let mut names = BTreeSet::new();
         for resource in RESOURCES {
-            keys.extend(PASS_KEYS.map(|suffix| prefixed(&prefix, resource, suffix)));
-            keys.extend(TYPES.map(|kind| prefixed(&prefix, resource, &format!("LeechFrom{kind}"))));
-            keys.push(format!("{prefix}/Enemy{resource}Regen"));
+            names.extend(PASS_KEYS.map(|suffix| format!("{resource}{suffix}")));
+            names.extend(TYPES.map(|kind| format!("{resource}LeechFrom{kind}")));
+            names.insert(format!("Enemy{resource}Regen"));
         }
+        let keys: Vec<String> = names
+            .iter()
+            .map(|name| format!("{prefix}/{name}"))
+            .collect();
         let stages: [(&dyn Stage, Runs); 1] = [(&stage, Runs::InPass)];
-        let diffs = run(&bytes, &slices[at], &entry, &entry, &stages, &keys);
+        let diffs = run(&bytes, &slices[at], &entry, &entry, &stages, &keys, &names);
         if !diffs.is_empty() {
             failures.push(format!("{fixture} {entry}: {}", diffs.join("; ")));
         }
@@ -287,7 +339,7 @@ fn leech_matches_the_pass_outputs_at_every_average_dps_entry() {
     }
     println!("offence.leech: {ran} entry instances");
     assert!(failures.is_empty(), "{}", failures.join("\n"));
-    assert_eq!(ran, 52);
+    assert_eq!(ran, 58);
 }
 
 #[test]
@@ -315,7 +367,15 @@ fn combine_leech_matches_offence_exit_after_every_last_pass() {
             .flat_map(|resource| COMBINED_KEYS.map(|suffix| prefixed("", resource, suffix)))
             .collect();
         let exit = offence_exit(&bytes, &entry);
-        let diffs = run(&bytes, &slices[at], &entry, &exit, &stages, &keys);
+        let diffs = run(
+            &bytes,
+            &slices[at],
+            &entry,
+            &exit,
+            &stages,
+            &keys,
+            &BTreeSet::new(),
+        );
         if !diffs.is_empty() {
             failures.push(format!("{fixture} {entry}: {}", diffs.join("; ")));
         }
@@ -323,5 +383,5 @@ fn combine_leech_matches_offence_exit_after_every_last_pass() {
     }
     println!("offence.combine_leech: {ran} last passes");
     assert!(failures.is_empty(), "{}", failures.join("\n"));
-    assert_eq!(ran, 49);
+    assert_eq!(ran, 53);
 }

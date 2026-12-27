@@ -248,6 +248,34 @@ fn an_enemy_that_cannot_be_leeched_stops_that_resource() {
 }
 
 #[test]
+fn no_life_leech_from_a_type_gives_that_type_none() {
+    let mut rig = Rig::spell();
+    rig.skill_mod(base("PhysicalDamageLifeLeech", 10.0))
+        .skill_mod(base("DamageManaLeech", 5.0))
+        .skill_mod(flag("Condition:NoLifeLeechFromPhysicalDamage"));
+    rig.run().unwrap();
+    assert_eq!(rig.get(HandStat::LifeLeechFromPhysical), Some(0.0));
+    assert_eq!(rig.get(HandStat::LifeLeechAmountHitAvg), Some(0.0));
+    assert_eq!(rig.get(HandStat::ManaLeechFromPhysical), Some(5.0));
+}
+
+#[test]
+fn no_leech_from_elemental_damage_spares_physical() {
+    let mut rig = Rig::spell();
+    let fire = type_stats(DamageType::Fire);
+    for range in [fire.hit, fire.crit] {
+        rig.pass(range.average, 50.0)
+            .pass(range.min, 40.0)
+            .pass(range.max, 60.0);
+    }
+    rig.skill_mod(base("DamageLifeLeech", 10.0))
+        .skill_mod(flag("NoLifeLeechFromElementalDamage"));
+    rig.run().unwrap();
+    assert_eq!(rig.get(HandStat::LifeLeechFromFire), Some(0.0));
+    assert_eq!(rig.get(HandStat::LifeLeechFromPhysical), Some(10.0));
+}
+
+#[test]
 fn the_enemys_leech_on_itself_adds_a_hundredth() {
     let mut rig = Rig::spell();
     rig.enemy_mod(base("SelfDamageLifeLeech", 300.0));
