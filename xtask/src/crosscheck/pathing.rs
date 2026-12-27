@@ -1,6 +1,6 @@
 //! `cargo xtask crosscheck pathing`: tree pathing against PoB (PLAN M4-04, design note 0019 §7).
 //! Seeded walks from the active L4 fixtures' builds make tree edits: an allocation along a path,
-//! a deallocation with everything that goes with it, or a variant switch. `tc_build::pathing`
+//! a deallocation with everything that goes with it, a variant switch, or an ascendancy change. `tc_build::pathing`
 //! turns each into ops, which `tc_build::ops` applies; the live oracle makes the same edit as
 //! PoB's tree view does, and the states must be equal. An allocation may take another path only
 //! when it is as long and PoB applies our ops to the same state.
@@ -12,8 +12,8 @@ use std::path::Path;
 
 use anyhow::{Context, Result, bail, ensure};
 use serde_json::{Value, json};
-use tc_build::pathing::{Paths, dealloc, set_variant};
-use tc_build::{Build, EffectId, NodeId, Op, Tree};
+use tc_build::pathing::{Paths, dealloc, set_ascendancy, set_variant};
+use tc_build::{AscendancyId, Build, EffectId, NodeId, Op, Tree};
 use tc_core::RequestBudget;
 use tc_data::{GameData, NodeOptions};
 
@@ -33,21 +33,24 @@ const VARIANT_BASE_EVERY: usize = 4;
 
 const NO_JEWELS: &BTreeSet<NodeId> = &BTreeSet::new();
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 enum Edit {
     Alloc(NodeId),
     Dealloc(NodeId),
     SetVariant(NodeId, EffectId),
+    SetAscendancy(Option<AscendancyId>),
 }
 
 impl Edit {
-    fn json(self) -> Value {
+    fn json(&self) -> Value {
         match self {
             Self::Alloc(node) => json!({"op": "alloc", "node_id": node.0}),
             Self::Dealloc(node) => json!({"op": "dealloc", "node_id": node.0}),
             Self::SetVariant(node, effect) => {
                 json!({"op": "set_variant", "node_id": node.0, "effect_id": effect.0})
             }
+            Self::SetAscendancy(Some(id)) => json!({"op": "set_ascendancy", "ascendancy": id.0}),
+            Self::SetAscendancy(None) => json!({"op": "set_ascendancy"}),
         }
     }
 }
@@ -58,6 +61,10 @@ impl fmt::Display for Edit {
             Self::Alloc(node) => write!(f, "alloc {}", node.0),
             Self::Dealloc(node) => write!(f, "dealloc {}", node.0),
             Self::SetVariant(node, effect) => write!(f, "set_variant {} {}", node.0, effect.0),
+            Self::SetAscendancy(id) => match id {
+                Some(id) => write!(f, "set_ascendancy {}", id.0),
+                None => f.write_str("set_ascendancy none"),
+            },
         }
     }
 }
@@ -87,18 +94,19 @@ struct Tally {
 }
 
 impl Tally {
-    fn record(&mut self, edit: Edit, ops: &[Op]) {
+    fn record(&mut self, edit: &Edit, ops: &[Op]) {
         let kind = match edit {
             Edit::Alloc(_) => "alloc",
             Edit::Dealloc(_) => "dealloc",
             Edit::SetVariant(..) => "set_variant",
+            Edit::SetAscendancy(_) => "set_ascendancy",
         };
         *self.edits.entry(kind).or_default() += 1;
         let tree_ops = ops
             .iter()
             .filter(|op| matches!(op, Op::Alloc(_) | Op::Dealloc(_)))
             .count();
-        if tree_ops > 1 || (tree_ops > 0 && kind == "set_variant") {
+        if tree_ops > 1 || (tree_ops > 0 && matches!(kind, "set_variant" | "set_ascendancy")) {
             *self.multi_node.entry(kind).or_default() += 1;
         }
     }
@@ -162,9 +170,9 @@ pub fn run(root: &Path, args: &[&str]) -> Result<()> {
                 ours.apply(op, &tree, &mut RequestBudget::default())
                     .with_context(|| format!("{}: {edit}: applying {op:?}", base.id))?;
             }
-            let outcome = check(&mut oracle, &data, base, &prior, edit, &ops, &ours)?;
+            let outcome = check(&mut oracle, &data, base, &prior, &edit, &ops, &ours)?;
             println!("edit {done} ({}, walk {walk}, {edit}): {outcome}", base.id);
-            tally.record(edit, &ops);
+            tally.record(&edit, &ops);
             match outcome {
                 Outcome::Match => {}
                 Outcome::Tie => tally.ties += 1,
@@ -228,9 +236,9 @@ fn load_states(
             }
             let mut whole = resaved.build.clone();
             whole.passive_spec = ours.passive_spec;
-            let outcome = check(oracle, data, base, &[], edit, &ops, &whole)?;
+            let outcome = check(oracle, data, base, &[], &edit, &ops, &whole)?;
             println!("load state ({}, {edit}): {outcome}", base.id);
-            tally.record(edit, &ops);
+            tally.record(&edit, &ops);
             if let Outcome::Mismatch(_) = outcome {
                 println!("  our ops: {}", ops_to_json(&ops)?);
                 differing += 1;
@@ -265,17 +273,19 @@ fn draw(
     let first = match rng.below(10) {
         Some(0..5) => 0,
         Some(5..8) => 1,
-        _ => 2,
+        Some(8) => 2,
+        _ => 3,
     };
-    for step in 0..3 {
-        let candidates = match (first + step) % 3 {
+    for step in 0..4 {
+        let candidates = match (first + step) % 4 {
             0 => allocs(build, tree, data, rng)?,
             1 => deallocs(build, tree),
+            3 => ascendancies(build, tree, data),
             _ => {
                 let switches = switches(build, tree, data);
                 if switches.is_empty() {
                     let mut variant_allocs = allocs(build, tree, data, rng)?;
-                    variant_allocs.retain(|(edit, _)| is_variant_alloc(*edit, data));
+                    variant_allocs.retain(|(edit, _)| is_variant_alloc(edit, data));
                     variant_allocs
                 } else {
                     switches
@@ -311,7 +321,7 @@ fn offers_variant(build: &Build, tree: &Tree, data: &GameData) -> bool {
         })
 }
 
-fn is_variant_alloc(edit: Edit, data: &GameData) -> bool {
+fn is_variant_alloc(edit: &Edit, data: &GameData) -> bool {
     let Edit::Alloc(node) = edit else {
         return false;
     };
@@ -384,12 +394,35 @@ fn switches(build: &Build, tree: &Tree, data: &GameData) -> Vec<(Edit, Vec<Op>)>
     out
 }
 
+/// Every change of the build's ascendancy, to another of its class's or to none, that pathing
+/// turns into ops.
+fn ascendancies(build: &Build, tree: &Tree, data: &GameData) -> Vec<(Edit, Vec<Op>)> {
+    let spec = &build.passive_spec;
+    let Some(class) = data.classes().iter().find(|c| c.id == spec.class.0) else {
+        return Vec::new();
+    };
+    let choices = (class.ascendancies.iter())
+        .map(|a| {
+            a.internal_id
+                .as_deref()
+                .map(|id| AscendancyId(id.to_owned()))
+        })
+        .filter(|choice| choice != &spec.ascendancy);
+    choices
+        .filter_map(|choice| {
+            let budget = &mut RequestBudget::default();
+            let ops = set_ascendancy(build, tree, choice.as_ref(), NO_JEWELS, budget).ok()?;
+            Some((Edit::SetAscendancy(choice), ops))
+        })
+        .collect()
+}
+
 fn check(
     oracle: &mut Oracle,
     data: &GameData,
     base: &Base,
     prior: &[Op],
-    edit: Edit,
+    edit: &Edit,
     ops: &[Op],
     ours: &Build,
 ) -> Result<Outcome> {
@@ -443,6 +476,16 @@ mod tests {
 
     #[test]
     fn edits_name_the_oracle_request_fields() {
+        let switch = Edit::SetAscendancy(Some(AscendancyId("Duelist2".to_owned())));
+        assert_eq!(
+            switch.json(),
+            json!({"op": "set_ascendancy", "ascendancy": "Duelist2"})
+        );
+        assert_eq!(switch.to_string(), "set_ascendancy Duelist2");
+        assert_eq!(
+            Edit::SetAscendancy(None).json(),
+            json!({"op": "set_ascendancy"})
+        );
         let edit = Edit::SetVariant(NodeId(635), EffectId(20051));
         assert_eq!(
             edit.json(),
@@ -484,7 +527,7 @@ mod tests {
         }
         assert_eq!(
             seen.keys().map(String::as_str).collect::<Vec<_>>(),
-            ["alloc", "dealloc", "set_variant"],
+            ["alloc", "dealloc", "set_ascendancy", "set_variant"],
             "{seen:?}"
         );
     }

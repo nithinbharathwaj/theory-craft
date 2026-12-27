@@ -8,7 +8,8 @@
 --   build <xml> <ops>     loads the build XML, applies the l6-ops.v1 list and answers with the
 --                         build saved as XML: build_xml
 --   edit <xml> <ops> <edit>  as build, then makes PoB's own tree edit (alloc, dealloc or
---                         set_variant of a node) and answers with the build saved: build_xml
+--                         set_variant of a node, or set_ascendancy) and answers with the build
+--                         saved: build_xml
 
 require("boot")
 local canon = require("lib.canon")

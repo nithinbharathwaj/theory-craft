@@ -64,14 +64,27 @@
           }
         },
         "edit": {
-          "type": "object",
-          "additionalProperties": false,
-          "required": ["op", "node_id"],
-          "properties": {
-            "op": { "enum": ["alloc", "dealloc", "set_variant"] },
-            "node_id": { "type": "integer", "minimum": 0, "maximum": 4294967295 },
-            "effect_id": { "type": "integer", "minimum": 0, "maximum": 4294967295 }
-          }
+          "oneOf": [
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["op", "node_id"],
+              "properties": {
+                "op": { "enum": ["alloc", "dealloc", "set_variant"] },
+                "node_id": { "type": "integer", "minimum": 0, "maximum": 4294967295 },
+                "effect_id": { "type": "integer", "minimum": 0, "maximum": 4294967295 }
+              }
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["op"],
+              "properties": {
+                "op": { "const": "set_ascendancy" },
+                "ascendancy": { "type": "string", "minLength": 1 }
+              }
+            }
+          ]
         }
       }
     },

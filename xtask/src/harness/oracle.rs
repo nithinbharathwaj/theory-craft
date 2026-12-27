@@ -53,7 +53,8 @@ pub enum Request<'a> {
         xml: &'a str,
         /// The ops.
         ops: &'a Value,
-        /// The edit: `{op: "alloc" | "dealloc" | "set_variant", node_id, effect_id}`.
+        /// The edit: `{op: "alloc" | "dealloc" | "set_variant", node_id, effect_id}` or
+        /// `{op: "set_ascendancy", ascendancy}`.
         edit: &'a Value,
     },
 }

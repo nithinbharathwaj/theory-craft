@@ -2,7 +2,8 @@
 -- XML, applies an l6-ops.v1 list through PoB's own API, after `boot`, and returns the build
 -- saved as XML. An op PoB would carry out in more than one step raises an error, as tc_build::ops
 -- refuses it: `alloc` takes only a node next to the allocated tree, `dealloc` only a node no
--- other allocated node depends on, `set_variant` only a choice that deallocates nothing.
+-- other allocated node depends on, `set_variant` only a choice that deallocates nothing,
+-- `set_ascendancy` only a change that deallocates nothing but the old ascendancy's start.
 -- Requiring it creates no globals.
 
 local scenario = require("scenario")
@@ -71,6 +72,25 @@ local function check_same(before, after, id)
 	end
 end
 
+-- The index of the current class's ascendancy with internal id `id` (`nil`: none, index 0).
+local function ascend_class_id(id)
+	if id == nil then
+		return 0
+	end
+	local found = build.spec.tree.internalAscendNameMap[text(id, "ascendancy")]
+	if not found or found.classId ~= build.spec.curClassId then
+		error(format("the class has no ascendancy %q", id), 0)
+	end
+	return found.ascendClassId
+end
+
+-- The current ascendancy's start node id, or nil.
+local function ascendancy_start()
+	local spec = build.spec
+	local class = spec.curClass.classes[spec.curAscendClassId or 0] or spec.curClass.classes[0]
+	return class.startNodeId
+end
+
 local function changed()
 	build.spec:AddUndoState()
 	build.buildFlag = true
@@ -126,6 +146,34 @@ local function set_variant(op)
 	end
 	build.spec:BuildAllDependsAndPaths()
 	check_same(before, allocation(), id)
+	changed()
+end
+
+-- Behaviour reference: Modules/Build.lua buildMode:Init (ascendDrop) and
+-- Classes/PassiveSpec.lua PassiveSpecClass:SelectAscendClass @ 868135ae
+local function set_ascendancy(op)
+	local index = ascend_class_id(op.ascendancy)
+	local before = allocation()
+	local old = ascendancy_start()
+	build.spec:SelectAscendClass(index)
+	local new = ascendancy_start()
+	if old ~= nil then
+		before[old] = nil
+	end
+	if new ~= nil then
+		before[new] = 0
+	end
+	local after = allocation()
+	for id, mode in pairs(before) do
+		if after[id] ~= mode then
+			error(format("tree node %d changed with the ascendancy", id), 0)
+		end
+	end
+	for id in pairs(after) do
+		if before[id] == nil then
+			error(format("tree node %d was allocated with the ascendancy", id), 0)
+		end
+	end
 	changed()
 end
 
@@ -192,6 +240,7 @@ local APPLY = {
 	set_level = set_level,
 	remove_item = remove_item,
 	set_variant = set_variant,
+	set_ascendancy = set_ascendancy,
 }
 
 local function tree_node(edit, allocated)
@@ -209,8 +258,9 @@ end
 
 -- PoB's own edits of the tree, which tc_build::pathing turns into ops.
 -- Behaviour reference: Classes/PassiveTreeView.lua PassiveTreeViewClass:OnFrame (left click),
--- Classes/TreeTab.lua TreeTabClass:ModifyVariantPopup and Classes/PassiveSpec.lua
--- PassiveSpecClass:AllocNode, DeallocNode, SwitchVariantNode @ 868135ae
+-- Classes/TreeTab.lua TreeTabClass:ModifyVariantPopup, Modules/Build.lua buildMode:Init
+-- (ascendDrop) and Classes/PassiveSpec.lua PassiveSpecClass:AllocNode, DeallocNode,
+-- SwitchVariantNode, SelectAscendClass @ 868135ae
 local EDITS = {
 	alloc = function(edit)
 		local node = tree_node(edit, false)
@@ -233,6 +283,9 @@ local EDITS = {
 			error(format("tree node %d has no variant %d", node.id, effect), 0)
 		end
 		build.spec:BuildAllDependsAndPaths()
+	end,
+	set_ascendancy = function(edit)
+		build.spec:SelectAscendClass(ascend_class_id(edit.ascendancy))
 	end,
 }
 
@@ -266,7 +319,8 @@ function l6_ops.build(xml, ops)
 end
 
 -- As `build`, then makes the tree edit `edit` ({op = "alloc" | "dealloc" | "set_variant",
--- node_id, effect_id}) as PoB's tree view and variant popup make it, and returns the build saved.
+-- node_id, effect_id} or {op = "set_ascendancy", ascendancy}) as PoB's tree view, variant popup
+-- and ascendancy drop-down make it, and returns the build saved.
 function l6_ops.edit(xml, ops, edit)
 	load_with(xml, ops)
 	local make = type(edit) == "table" and EDITS[edit.op]

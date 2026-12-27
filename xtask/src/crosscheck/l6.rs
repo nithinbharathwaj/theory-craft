@@ -15,7 +15,9 @@ use std::path::Path;
 use anyhow::{Context, Result, bail, ensure};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use tc_build::{Build, ConfigValue, EffectId, Level, Limits, NodeId, Op, OpFault, Tree};
+use tc_build::{
+    AscendancyId, Build, ConfigValue, EffectId, Level, Limits, NodeId, Op, OpFault, Tree,
+};
 use tc_core::RequestBudget;
 use tc_crosscheck::data::load_dir;
 use tc_data::GameData;
@@ -393,13 +395,33 @@ pub(crate) fn compare(ours: &Build, theirs: &Build, data: &GameData) -> Verdict 
 #[derive(Debug, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "op", rename_all = "snake_case", deny_unknown_fields)]
 enum OpRecord {
-    Alloc { node_id: u32 },
-    Dealloc { node_id: u32 },
-    AddMod { line: String },
-    SetConfig { key: String, value: ConfigRecord },
-    SetLevel { level: u8 },
-    RemoveItem { slot: String },
-    SetVariant { node_id: u32, effect_id: u32 },
+    Alloc {
+        node_id: u32,
+    },
+    Dealloc {
+        node_id: u32,
+    },
+    AddMod {
+        line: String,
+    },
+    SetConfig {
+        key: String,
+        value: ConfigRecord,
+    },
+    SetLevel {
+        level: u8,
+    },
+    RemoveItem {
+        slot: String,
+    },
+    SetVariant {
+        node_id: u32,
+        effect_id: u32,
+    },
+    SetAscendancy {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        ascendancy: Option<String>,
+    },
 }
 
 /// A config value as JSON holds it.
@@ -445,6 +467,13 @@ fn op(record: OpRecord) -> Result<Op> {
             node: NodeId(node_id),
             effect: EffectId(effect_id),
         },
+        OpRecord::SetAscendancy { ascendancy } => {
+            ensure!(
+                ascendancy.as_deref() != Some(""),
+                "an ascendancy id is not empty"
+            );
+            Op::SetAscendancy(ascendancy.map(AscendancyId))
+        }
     })
 }
 
@@ -466,6 +495,9 @@ fn record(op: &Op) -> Result<OpRecord> {
         Op::SetVariant { node, effect } => OpRecord::SetVariant {
             node_id: node.0,
             effect_id: effect.0,
+        },
+        Op::SetAscendancy(ascendancy) => OpRecord::SetAscendancy {
+            ascendancy: ascendancy.as_ref().map(|id| id.0.clone()),
         },
         other => bail!("{other:?} has no l6-ops.v1 form"),
     })
@@ -700,6 +732,8 @@ mod tests {
             node: NodeId(635),
             effect: EffectId(20051),
         });
+        all.push(Op::SetAscendancy(Some(AscendancyId("Duelist2".into()))));
+        all.push(Op::SetAscendancy(None));
         let doc = ops_to_json(&all).unwrap();
         schema().validate(&doc).unwrap();
         assert_eq!(ops_from_json(&doc).unwrap(), all);
@@ -718,6 +752,8 @@ mod tests {
             json!([{"op": "set_config", "key": "k", "value": [1]}]),
             json!([{"op": "jump"}]),
             json!([{"op": "set_variant", "node_id": 635}]),
+            json!([{"op": "set_ascendancy", "ascendancy": ""}]),
+            json!([{"op": "set_ascendancy", "node_id": 635}]),
             json!({"op": "alloc", "node_id": 1}),
         ] {
             assert!(ops_from_json(&bad).is_err(), "{bad}");
