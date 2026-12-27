@@ -10,6 +10,8 @@ export const MECHANIC_MESSAGES: ReadonlyMap<string, string> = new Map(
     "defence.pool_feedback":
       "Effects that depend on your other life, mana or energy shield totals aren't calculated yet.",
     "defence.blasphemy_reservation": "Reservation of curses used as auras isn't calculated yet.",
+    "defence.blood_magic_forced_reservation":
+      "Fixed mana reservation on skills that reserve life instead of mana isn't calculated yet.",
     "defence.mine_reservation": "Reservation of mines isn't calculated yet.",
     "defence.minion_reservation": "Reservation of companions and spectres isn't calculated yet.",
     "defence.multiple_reservation":

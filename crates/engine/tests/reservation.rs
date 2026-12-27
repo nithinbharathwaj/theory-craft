@@ -1,5 +1,5 @@
 //! Skill reservation in the pool stage, on builds through `calculate` (design note 0023). The
-//! slice goldens check it against PoB (`tc-crosscheck`'s `m5_05_reservation` test).
+//! slice goldens check it against PoB (`tc-crosscheck`'s `m1_slices` test).
 
 // Tests may unwrap and panic (docs/standards/rust.md); clippy does not see helpers as tests.
 #![allow(clippy::unwrap_used, clippy::panic)]
@@ -7,7 +7,9 @@
 mod common;
 
 use tc_core::budget::{BudgetLimits, Counter, RequestBudget};
-use tc_core::canon::{CanonKey, CanonValue};
+use tc_core::canon::{self, CanonKey, CanonValue};
+use tc_core::model::Modifier;
+use tc_core::{ModSource, ParseResult};
 use tc_engine::{CalcError, Calculation, DiagnosticKind, calculate};
 
 use common::{DATA, WITCH, Xml};
@@ -50,6 +52,61 @@ fn run_in(
 
 fn run(groups: &[&[&str]], lines: &[&str]) -> Calculation {
     run_in(groups, lines, &mut RequestBudget::default()).unwrap()
+}
+
+/// Mod lines the oracle table does not hold, each with its one mod as canon JSON.
+const SYNTHETIC: [(&str, &str); 6] = [
+    (
+        "Skills reserve Life instead of Mana",
+        r#"{"flags":0,"keywordFlags":0,"name":"BloodMagicReserved","type":"FLAG","value":true}"#,
+    ),
+    (
+        "Mana Reservation of Persistent Skills is always 45%",
+        r##"{"#1":{"skillType":140,"type":"SkillType"},"flags":0,"keywordFlags":0,"name":"SkillData","type":"LIST","value":{"key":"ManaReservationPercentForced","value":45}}"##,
+    ),
+    (
+        "10% increased Reservation Efficiency of Skills in your Main Hand",
+        r##"{"#1":{"slotName":"Weapon 1","type":"SlotName"},"flags":0,"keywordFlags":0,"name":"ReservationEfficiency","type":"INC","value":10}"##,
+    ),
+    (
+        "10% increased Reservation Efficiency while Fortified",
+        r##"{"#1":{"type":"Condition","var":"Fortified"},"flags":0,"keywordFlags":0,"name":"ReservationEfficiency","type":"INC","value":10}"##,
+    ),
+    (
+        "Skills have 10% increased Reservation Efficiency while Fortified",
+        r##"{"flags":0,"keywordFlags":0,"name":"ExtraSkillMod","type":"LIST","value":{"mod":{"#1":{"type":"Condition","var":"Fortified"},"flags":0,"keywordFlags":0,"name":"ReservationEfficiency","type":"INC","value":10}}}"##,
+    ),
+    (
+        "Skills have 10% increased Reservation Efficiency on Low Life",
+        r##"{"flags":0,"keywordFlags":0,"name":"ExtraSkillMod","type":"LIST","value":{"mod":{"#1":{"type":"Condition","var":"LowLife"},"flags":0,"keywordFlags":0,"name":"ReservationEfficiency","type":"INC","value":10}}}"##,
+    ),
+];
+
+/// The oracle, with the [`SYNTHETIC`] lines added.
+struct Synthetic;
+
+impl ModSource for Synthetic {
+    fn parse(
+        &self,
+        line: &str,
+        budget: &mut RequestBudget,
+    ) -> Result<Option<ParseResult>, tc_core::Error> {
+        let Some((_, json)) = SYNTHETIC.iter().find(|(known, _)| *known == line) else {
+            return DATA.oracle().parse(line, budget);
+        };
+        let modifier = Modifier::try_from(&canon::decode(json.as_bytes()).unwrap()).unwrap();
+        Ok(Some(ParseResult {
+            mods: Some(vec![modifier]),
+            extra: None,
+        }))
+    }
+}
+
+/// [`run`] with the [`SYNTHETIC`] lines parsed too.
+fn run_synthetic(groups: &[&[&str]], lines: &[&str]) -> Calculation {
+    let groups: String = groups.iter().map(|ids| group(ids)).collect();
+    let budget = &mut RequestBudget::default();
+    calculate(&witch(&groups, lines), &DATA, &Synthetic, budget).unwrap()
 }
 
 fn stat(result: &Calculation, key: &str) -> Option<f64> {
@@ -228,4 +285,82 @@ fn skill_scan_is_charged_before_the_pools_are_written() {
     let limit = BudgetLimits::default().with(Counter::Iterations, used - 1);
     let err = run_in(groups, &[], &mut RequestBudget::new(limit)).unwrap_err();
     assert!(matches!(err, CalcError::BudgetExceeded(_)), "{err:?}");
+}
+
+#[test]
+fn forced_mana_reservation_under_blood_magic_is_reported() {
+    let lines = [
+        "Skills reserve Life instead of Mana",
+        "Mana Reservation of Persistent Skills is always 45%",
+    ];
+    let result = run_synthetic(&[&[BUFF]], &lines);
+    assert_eq!(
+        pool_unsupported(&result),
+        ["defence.blood_magic_forced_reservation"]
+    );
+}
+
+#[test]
+fn blood_magic_without_a_forced_mana_value_is_not_reported() {
+    let result = run_synthetic(&[&[BUFF]], &["Skills reserve Life instead of Mana"]);
+    assert_eq!(pool_unsupported(&result), Vec::<&str>::new());
+    assert_eq!(stat(&result, "SpiritReserved"), Some(30.0));
+}
+
+#[test]
+fn unmodelled_reservation_counts_and_bases_are_reported() {
+    let cases = [
+        (
+            "SummonSkeletalWarriorsPlayer",
+            "defence.multiple_reservation",
+        ),
+        ("SummonBeastPlayer", "defence.minion_reservation"),
+        ("BlasphemyPlayer", "defence.blasphemy_reservation"),
+    ];
+    for (skill, mechanic) in cases {
+        let result = run(&[&[skill]], &[]);
+        assert!(
+            pool_unsupported(&result).contains(&mechanic),
+            "{skill}: {:?}",
+            pool_unsupported(&result)
+        );
+    }
+}
+
+#[test]
+fn reservation_mod_reading_the_slot_name_is_reported() {
+    let lines = ["10% increased Reservation Efficiency of Skills in your Main Hand"];
+    let result = run_synthetic(&[&[BUFF]], &lines);
+    assert_eq!(pool_unsupported(&result), ["defence.reservation_cfg"]);
+}
+
+#[test]
+fn reservation_mod_reading_an_unmodelled_condition_is_reported() {
+    let cases = [
+        (
+            "on the actor",
+            "10% increased Reservation Efficiency while Fortified",
+        ),
+        (
+            "on the skill's mod list",
+            "Skills have 10% increased Reservation Efficiency while Fortified",
+        ),
+    ];
+    for (name, line) in cases {
+        let result = run_synthetic(&[&[BUFF]], &[line]);
+        assert_eq!(
+            pool_unsupported(&result),
+            ["perform.charges_misc_buffs"],
+            "{name}"
+        );
+        let unreserved = run_synthetic(&[&["FireballPlayer"]], &[line]);
+        assert_eq!(pool_unsupported(&unreserved), Vec::<&str>::new(), "{name}");
+    }
+}
+
+#[test]
+fn skill_reservation_mod_reading_a_condition_the_stage_sets_is_feedback() {
+    let lines = ["Skills have 10% increased Reservation Efficiency on Low Life"];
+    let result = run_synthetic(&[&[BUFF]], &lines);
+    assert_eq!(pool_unsupported(&result), ["defence.pool_feedback"]);
 }

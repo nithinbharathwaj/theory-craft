@@ -87,12 +87,16 @@ pub struct SkillBases {
 
 impl SkillBases {
     /// `BloodMagicReserved`: mana's bases move onto life's, and mana's forced values replace
-    /// life's.
-    pub fn reserve_life_instead_of_mana(&mut self) {
+    /// life's. Returns whether mana had a forced value: PoB moves it out of the skill's data, so
+    /// its next evaluation of the same skill finds none and reserves life from the bases.
+    #[must_use]
+    pub fn reserve_life_instead_of_mana(&mut self) -> bool {
         let mana = std::mem::take(&mut self.base.mana);
         self.base.life.flat += mana.flat;
         self.base.life.percent += mana.percent;
-        self.forced.life = std::mem::take(&mut self.forced.mana);
+        let forced = std::mem::take(&mut self.forced.mana);
+        self.forced.life = forced;
+        forced.flat.is_some() || forced.percent.is_some()
     }
 
     /// `LifeReservePercentPerSpirit` at `rate`: when `rate` is above 0, spirit's flat base and
@@ -273,24 +277,29 @@ mod tests {
     }
 
     #[test]
-    fn reserve_life_instead_of_mana_moves_bases_and_forced_values() {
+    fn reserve_life_instead_of_mana_moves_bases_and_reports_a_forced_mana_value() {
         let mut bases = SkillBases::default();
         bases.base.life = amounts(5.0, 1.0);
         bases.base.mana = amounts(20.0, 10.0);
         bases.forced.life.flat = Some(3.0);
         bases.forced.mana.percent = Some(45.0);
-        bases.reserve_life_instead_of_mana();
+        assert!(
+            bases.reserve_life_instead_of_mana(),
+            "a forced mana value is the case PoB evaluates differently the second time"
+        );
         assert_eq!(bases.base.life, amounts(25.0, 11.0));
         assert_eq!(bases.base.mana, Amounts::default());
-        assert_eq!(
-            bases.forced.life,
-            Forced {
-                flat: None,
-                percent: Some(45.0)
-            },
-            "mana's forced values replace life's, even where mana has none"
-        );
         assert_eq!(bases.forced.mana, Forced::default());
+    }
+
+    #[test]
+    fn reserve_life_instead_of_mana_without_forced_mana_clears_forced_life() {
+        let mut bases = SkillBases::default();
+        bases.base.mana = amounts(20.0, 0.0);
+        bases.forced.life.flat = Some(3.0);
+        assert!(!bases.reserve_life_instead_of_mana());
+        assert_eq!(bases.base.life, amounts(20.0, 0.0));
+        assert_eq!(bases.forced.life, Forced::default());
     }
 
     #[test]

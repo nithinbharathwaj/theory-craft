@@ -249,8 +249,8 @@ impl Query<'_> {
             let base = self.sum(ctx, ModKind::Base, ["LifeCostBase"])?;
             bases.base.life.flat = base + cost.life;
         }
-        if self.flag(ctx, "BloodMagicReserved")? {
-            bases.reserve_life_instead_of_mana();
+        if self.flag(ctx, "BloodMagicReserved")? && bases.reserve_life_instead_of_mana() {
+            diagnose(ctx, "defence.blood_magic_forced_reservation")?;
         }
         let per_spirit = self.sum(ctx, ModKind::Base, ["LifeReservePercentPerSpirit"])?;
         bases.reserve_life_per_spirit(per_spirit);
@@ -299,5 +299,103 @@ impl Query<'_> {
         let names = [ModName::from_pob(name)];
         let (store, cfg) = (self.store, &self.inputs.cfg);
         ctx.query(|world, budget| world.flag(store, cfg, &names, budget))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::num::NonZeroU32;
+
+    use tc_core::RequestBudget;
+    use tc_core::budget::{BudgetLimits, Counter};
+    use tc_core::model::KeywordFlags;
+    use tc_core::model::ModFlags;
+
+    use super::*;
+    use crate::setup::new_state;
+    use crate::stages::perform::Pools;
+    use crate::test_data::DATA;
+    use crate::{
+        ActiveSkill, ActorRef, EffectState, InvocationId, OutStat, PassKind, SkillFlags, SkillId,
+        Stage,
+    };
+
+    /// A state whose player has an effect per skill id in `ids`, each a skill of type
+    /// `HasReservation` that setup recorded no reservation inputs for.
+    fn state_with_effects(ids: &[&str]) -> State {
+        let budget = &mut RequestBudget::default();
+        let mut state = new_state(&DATA, budget).unwrap();
+        let has_reservation = Tables::new(&DATA)
+            .constant("SkillType", "HasReservation")
+            .unwrap();
+        for (index, id) in ids.iter().enumerate() {
+            let skill_id = SkillId::new(id).unwrap();
+            let mod_list = state.add_skill(ActorRef::Player, skill_id, budget).unwrap();
+            let skill = ActiveSkill {
+                id: (*id).into(),
+                types: [SkillTypeId::from_pob(has_reservation).unwrap()].into(),
+                flags: SkillFlags::default(),
+                supports: Box::new([]),
+                weapon_flags: [ModFlags::empty(); 2],
+                mod_flags: ModFlags::empty(),
+                keyword_flags: KeywordFlags::empty(),
+                disabled: None,
+                mod_list,
+                buffs: Box::new([]),
+            };
+            let effect = EffectState {
+                effect: index,
+                level: 1.0,
+                quality: 0.0,
+                stat_set: 1.0,
+                supports: Box::new([]),
+                skill,
+            };
+            state.push_effect(effect, budget).unwrap();
+        }
+        state
+    }
+
+    /// Runs the pool stage on `state` within `budget`.
+    fn run_pools(state: &mut State, budget: &mut RequestBudget) -> Result<(), CalcError> {
+        let stage = Pools::new(&DATA);
+        let invocation = InvocationId {
+            stage: stage.id(),
+            actor: ActorRef::Player,
+            skill: None,
+            hand: None,
+            pass: PassKind::Main,
+            occurrence: NonZeroU32::MIN,
+        };
+        let mut ctx = StageCtx::new(state, budget, &stage, &invocation);
+        stage.run(&mut ctx, &invocation)
+    }
+
+    #[test]
+    fn reserving_skill_without_recorded_inputs_is_reported() {
+        let mut state = state_with_effects(&["BerserkPlayer"]);
+        run_pools(&mut state, &mut RequestBudget::default()).unwrap();
+        let mechanics: Vec<_> = state
+            .diagnostics()
+            .iter()
+            .map(|diagnostic| &diagnostic.kind)
+            .collect();
+        let expected = DiagnosticKind::Unsupported {
+            mechanic: "defence.skill_reservation",
+        };
+        assert_eq!(mechanics, [&expected]);
+    }
+
+    #[test]
+    fn skill_scan_over_the_budget_writes_no_pool() {
+        let mut state = state_with_effects(&["BerserkPlayer", "AttritionPlayer"]);
+        let limits = BudgetLimits::default().with(Counter::Iterations, 1);
+        let result = run_pools(&mut state, &mut RequestBudget::new(limits));
+        assert!(
+            matches!(result, Err(CalcError::BudgetExceeded(_))),
+            "{result:?}"
+        );
+        let life = state.stats(ActorRef::Player).unwrap().get(OutStat::Life);
+        assert_eq!(life, None);
     }
 }

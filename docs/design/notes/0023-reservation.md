@@ -46,7 +46,11 @@ list in the main env, so it is not checked):
    `ExtraSpirit` sum; a `<pool>CostGainAsReservation` flag with a level cost replaces spirit's
    or life's flat base with `<pool>CostBase` plus the cost; `BloodMagicReserved` moves mana's
    bases and forced values to life; `LifeReservePercentPerSpirit` above 0 moves spirit's bases,
-   scaled by it, onto life's percentage;
+   scaled by it, onto life's percentage. PoB moves the forced values inside `skillData` itself,
+   and `calcs.defence` runs the function twice for the player (`:1000`, `:1650`): the second run
+   finds no forced mana value and reserves life from the bases, while `LowLife` may stay set
+   from the first. The engine evaluates once, so it reports a forced mana value under
+   `BloodMagicReserved` instead;
 2. `mult = floor(More(ReservationMultiplier), 4)`; per pool the `Reserved` more and increased
    sums, the efficiency increased sum (at least −100) and more;
 3. a forced value replaces the result; else, when more is above 0, increased above −100 and the
@@ -65,6 +69,7 @@ order and hands the sums over.
 | `defence.minion_reservation` | a `Companion:` or `Spectre:` skill, whose base is its minion's |
 | `defence.multiple_reservation` | a `MultipleReservation` skill, or a totem under `AncestralBond`: the gem count |
 | `defence.blasphemy_reservation` | an `IsBlasphemy` skill, per supported curse |
+| `defence.blood_magic_forced_reservation` | a forced mana value meets `BloodMagicReserved` (§3) |
 | `defence.mine_reservation` | a mine skill: its active mine count |
 | `defence.reservation_data` | a reservation `skillData` key holds no number |
 | `defence.reservation_cfg` | a reservation mod has a `SlotName` or `DistanceRamp` tag, which the recorded cfg does not carry |
