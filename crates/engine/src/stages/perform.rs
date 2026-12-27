@@ -1,6 +1,6 @@
-//! The `perform` part of the M1 schedule: the attribute, pool, resistance and base-defence
-//! stages for the player, then the `AfterDefence` checkpoint (docs/design/notes/0002-engine-core.md
-//! §9).
+//! The `perform` part of the schedule: the attribute, charge, misc buff, pool, resistance and
+//! base-defence stages for the player, then the `AfterDefence` checkpoint (design notes 0002 §9
+//! and 0021).
 
 // Behaviour reference: CalcPerform.lua calcs.perform § doActorAttribsConditions (line 1863),
 // calcs.defence (line 3451); CalcSetup.lua calcs.initEnv § the default main skill
