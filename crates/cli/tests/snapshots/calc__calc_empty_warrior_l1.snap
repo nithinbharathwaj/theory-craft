@@ -138,4 +138,5 @@ expression: stdout(&out)
 /TotemLightningResistOverCap = 0
 /TotemLightningResistTotal = 40
 /Tribute = 0
+/WarcryPower = 20
 /Ward = 0

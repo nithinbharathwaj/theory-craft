@@ -67,9 +67,8 @@ const CONDITIONS: [Rule; 21] = [
 ];
 
 /// The multipliers those steps set, on the actor or its enemy.
-const MULTIPLIERS: [Rule; 33] = [
+const MULTIPLIERS: [Rule; 32] = [
     Rule::Exact("BannerValour"),
-    Rule::Exact("WarcryPower"),
     Rule::Exact("ActiveBrand"),
     Rule::Exact("BrandsAttachedToEnemy"),
     Rule::Exact("BrandsAttached"),
@@ -109,8 +108,7 @@ const MULTIPLIERS: [Rule; 33] = [
 /// the chill and shock values, and the attribute requirements (`Req<attr>…`,
 /// `<attr>RequirementsOn<slot>`). `EmptyCharms` is modelled (`perform::charms`); the early
 /// `Spirit` is the pool stage's own output.
-const OUTPUTS: [Rule; 32] = [
-    Rule::Exact("WarcryPower"),
+const OUTPUTS: [Rule; 31] = [
     Rule::Exact("EffectiveLootRarityMod"),
     Rule::Exact("LootQuantityNormalEnemies"),
     Rule::Exact("LootRarityMagicEnemies"),

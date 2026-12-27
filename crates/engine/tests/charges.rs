@@ -8,13 +8,12 @@ mod common;
 use std::num::NonZeroU32;
 
 use tc_core::RequestBudget;
-use tc_core::canon::{self, CanonKey, CanonValue};
 use tc_core::model::{Modifier, Source, VarId};
 use tc_engine::OutStat::{self, *};
 use tc_engine::perform::Charges;
 use tc_engine::{CalcError, InvocationId, PassKind, Stage, StageCtx, State};
 
-use common::stage::{PLAYER, modifier, number, run_in, stats, unsupported};
+use common::stage::{PLAYER, modifier, mods, number, run_in, stats, unsupported};
 
 fn run(mods: Vec<Modifier>) -> State {
     common::stage::run(&[&Charges::new()], mods)
@@ -66,19 +65,6 @@ fn multipliers<const N: usize>(state: &mut State, vars: [&str; N]) -> [f64; N] {
             .map(|(_, value)| *value)
             .unwrap()
     })
-}
-
-fn mods(state: &State, name: &str) -> String {
-    let field = |value: &CanonValue, key: &str| match value {
-        CanonValue::Object(fields) => fields.get(&CanonKey::Str(key.into())).cloned(),
-        _ => None,
-    };
-    let snapshot = state.mods_snapshot(PLAYER).unwrap();
-    let CanonValue::Array(layers) = field(&snapshot, "layers").unwrap() else {
-        panic!("{snapshot:?}");
-    };
-    let mods = field(&layers[0], "mods").unwrap();
-    canon::encode(&field(&mods, name).unwrap())
 }
 
 fn got<const N: usize>(state: &State, wanted: [OutStat; N]) -> [f64; N] {
@@ -212,7 +198,11 @@ fn charges_linked_maxima_follow_the_power_maximum_through_an_added_override() {
     let maxima = got(&state, [FrenzyChargesMax, EnduranceChargesMax]);
     assert_eq!(maxima, [5.0, 5.0]);
     let added = r#"{"flags":0,"keywordFlags":0,"name":"EnduranceChargesMax","source":"Tree:1","type":"OVERRIDE","value":5}"#;
-    assert!(mods(&state, "EnduranceChargesMax").contains(added));
+    assert!(
+        mods(&state, PLAYER, "EnduranceChargesMax")
+            .unwrap()
+            .contains(added)
+    );
 }
 
 #[test]
@@ -225,7 +215,10 @@ fn charges_linked_maximum_keeps_an_override_from_the_flags_source_category() {
     given[4].source = Some(Source::new("Item:2:Amulet"));
     let state = run(given);
     assert_eq!(got(&state, [FrenzyChargesMax]), [1.0]);
-    let overrides = mods(&state, "FrenzyChargesMax").matches("OVERRIDE").count();
+    let overrides = mods(&state, PLAYER, "FrenzyChargesMax")
+        .unwrap()
+        .matches("OVERRIDE")
+        .count();
     assert_eq!(overrides, 1);
 }
 

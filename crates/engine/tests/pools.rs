@@ -343,12 +343,6 @@ fn unmodelled_condition_or_multiplier_read_by_a_pool_mod_is_reported_once() {
             true,
         ),
         (
-            "multiplier the charge stage sets",
-            "ExtraLifeReserved",
-            r##""#1":{"type":"Multiplier","var":"PowerCharge"},"##,
-            false,
-        ),
-        (
             "buff stack multiplier as a threshold",
             "Spirit",
             r##""#1":{"type":"MultiplierThreshold","var":"ArcaneSurgeStack","threshold":1},"##,
@@ -381,7 +375,7 @@ fn unmodelled_condition_or_multiplier_read_by_a_pool_mod_is_reported_once() {
         (
             "multiplier set before the attributes",
             "Mana",
-            r##""#1":{"type":"Multiplier","var":"WarcryPower"},"##,
+            r##""#1":{"type":"Multiplier","var":"BannerValour"},"##,
             true,
         ),
         (
@@ -403,6 +397,16 @@ fn unmodelled_condition_or_multiplier_read_by_a_pool_mod_is_reported_once() {
             false,
         ),
     ]);
+}
+
+#[test]
+fn modelled_condition_or_multiplier_read_by_a_pool_mod_is_not_reported() {
+    assert_unmodelled_reads(&[(
+        "multiplier the charge stage sets",
+        "ExtraLifeReserved",
+        r##""#1":{"type":"Multiplier","var":"PowerCharge"},"##,
+        false,
+    )]);
 }
 
 #[test]
