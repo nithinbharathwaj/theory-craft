@@ -358,7 +358,43 @@ level = "L4"
 status = "active"
 
 [[fixture]]
+id = "offence-bleed-base-duration-warrior-l50"
+level = "L4"
+status = "active"
+trace_state = true
+
+[[fixture]]
+id = "offence-bleed-crit-magnitude-warrior-l50"
+level = "L4"
+status = "active"
+trace_state = true
+
+[[fixture]]
+id = "offence-boneshatter-club-warrior-l50"
+level = "L4"
+status = "active"
+trace_state = true
+
+[[fixture]]
 id = "offence-conversion-skill-global-ranger-l50"
+level = "L4"
+status = "active"
+trace_state = true
+
+[[fixture]]
+id = "offence-poison-chaos-doubled-warrior-l50"
+level = "L4"
+status = "active"
+trace_state = true
+
+[[fixture]]
+id = "offence-poison-single-chaos-warrior-l50"
+level = "L4"
+status = "active"
+trace_state = true
+
+[[fixture]]
+id = "offence-poison-stack-warrior-l50"
 level = "L4"
 status = "active"
 trace_state = true

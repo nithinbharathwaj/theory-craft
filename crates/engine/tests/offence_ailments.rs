@@ -1,12 +1,14 @@
 //! The ailment stages in production `calculate`: every damaging ailment output of the player on
-//! the trace.v2 fixtures against its golden, both where PoB writes it and where it does not.
+//! the trace.v2 fixtures against its golden, both where PoB writes it and where it does not. The
+//! keys compared are the golden's and ours, so a write the engine omits fails as surely as one
+//! it adds; the fixtures where PoB deals each ailment are pinned by name.
 
 // Tests may unwrap and panic (docs/standards/rust.md); clippy does not see helpers as tests.
 #![allow(clippy::unwrap_used, clippy::panic)]
 
 mod common;
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 
 use tc_build::{Build, Limits};
@@ -21,6 +23,32 @@ use common::traced::{fixture_xml, golden, traced_fixtures};
 const WRONG_HIT_DAMAGE: [&str; 2] = [
     "port-skills-inverted-resist-frozen-sorceress-l50",
     "port-skills-pinnacle-of-power-sorceress-l50",
+];
+
+/// The fixtures on which PoB deals bleed or poison, by the golden key holding a DPS above 0.
+const DEALING: [(&str, &[&str]); 3] = [
+    (
+        "/BleedDPS",
+        &[
+            "offence-bleed-base-duration-warrior-l50",
+            "offence-bleed-crit-magnitude-warrior-l50",
+        ],
+    ),
+    (
+        "/PoisonDPS",
+        &[
+            "offence-poison-chaos-doubled-warrior-l50",
+            "offence-poison-single-chaos-warrior-l50",
+            "offence-poison-stack-warrior-l50",
+        ],
+    ),
+    (
+        "/TotalPoisonDPS",
+        &[
+            "offence-poison-chaos-doubled-warrior-l50",
+            "offence-poison-stack-warrior-l50",
+        ],
+    ),
 ];
 
 /// The outputs the ailment stages write whole, without a hand prefix.
@@ -103,9 +131,10 @@ fn same(got: Option<&CanonValue>, want: Option<&serde_json::Value>) -> bool {
 #[test]
 fn ailment_outputs_match_every_golden_where_the_hit_damage_matches() {
     let ids = traced_fixtures();
-    assert_eq!(ids.len(), 48);
+    assert_eq!(ids.len(), 54);
     let mut mismatched = Vec::new();
     let mut igniting = 0;
+    let mut dealing: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
     for id in &ids {
         let build = Build::from_xml(
             fixture_xml(id).as_bytes(),
@@ -133,6 +162,11 @@ fn ailment_outputs_match_every_golden_where_the_hit_damage_matches() {
         if keys.contains("/IgniteDPS") {
             igniting += 1;
         }
+        for (key, _) in DEALING {
+            if want.get(key).and_then(serde_json::Value::as_f64) > Some(0.0) {
+                dealing.entry(key).or_default().push(id.as_str());
+            }
+        }
         let value = |key: &str| got.iter().find(|(held, _)| held == key).map(|(_, v)| v);
         let diffs: Vec<String> = keys
             .iter()
@@ -146,4 +180,7 @@ fn ailment_outputs_match_every_golden_where_the_hit_damage_matches() {
     }
     assert_eq!(mismatched, WRONG_HIT_DAMAGE);
     assert_eq!(igniting, 10);
+    for (key, fixtures) in DEALING {
+        assert_eq!(dealing.get(key).map(Vec::as_slice), Some(fixtures), "{key}");
+    }
 }

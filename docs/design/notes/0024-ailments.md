@@ -111,8 +111,9 @@ them changes no key M5-10 writes, so they report nothing. `WithIgniteDPS`, `Tota
   `Condition:SingleIgnite` mod seen by the magnitude query; bleed's and poison's sources,
   stacking, resistances and caustic ground; `ailmentMode = CRIT`; combine C on two hands.
 - Production (`crates/engine/tests/offence_ailments.rs`): every damaging ailment key on the
-  trace.v2 fixtures whose hit damage matches, bit for bit. None of them bleeds or poisons yet,
-  so for bleed and poison it pins only that neither writes a key PoB does not.
+  trace.v2 fixtures whose hit damage matches, bit for bit, over the golden's keys and ours.
+  Five fixtures deal bleed or poison on Boneshatter (`offence-bleed-*`, `offence-poison-*`,
+  controlled by `offence-boneshatter-club-warrior-l50`); the test pins them by name.
 - Crosscheck: slice `M5-10`, the threshold and the ignite keys PoB writes on every igniting
   fixture, in parser mode like M3-16. The production test above compares the same goldens in
   oracle mode. Line points for injected slices are added with M5-27.

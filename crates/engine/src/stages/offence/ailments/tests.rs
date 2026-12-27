@@ -3,7 +3,7 @@ use std::num::NonZeroU32;
 
 use tc_core::budget::RequestBudget;
 use tc_core::calc::pob_math::lua;
-use tc_core::model::{ActorLink, ModKind, ModValue, Modifier, VarId};
+use tc_core::model::{ActorLink, KeywordFlags, ModKind, ModValue, Modifier, VarId};
 use tc_moddb::{Precision, QueryCfg};
 
 use super::*;
@@ -477,12 +477,37 @@ fn bleed_meets_physical_resistance_and_damage_taken_but_not_elemental() {
 #[test]
 fn bleed_scales_from_the_type_a_mod_allows_when_the_skill_deals_no_physical() {
     let mut rig = bleeding();
+    let dot_magnitude = |keyword, value| {
+        NewMod::new("AilmentMagnitude", ModKind::Inc, value)
+            .keyword_flags(keyword)
+            .build()
+    };
     rig.skill_mod(flag("DealNoPhysical"))
         .skill_mod(flag("FireCanBleed"))
+        .skill_mod(dot_magnitude(KeywordFlags::FIRE_DOT, 20.0))
+        .skill_mod(dot_magnitude(KeywordFlags::PHYSICAL_DOT, 100.0))
+        .skill_mod(modifier(
+            "EnemyElementalAilmentDuration",
+            ModKind::Inc,
+            50.0,
+        ))
+        .skill_mod(modifier(
+            "EnemyPhysicalAilmentDuration",
+            ModKind::Inc,
+            100.0,
+        ))
+        .enemy_mod(modifier("FireResist", ModKind::Base, 30.0))
+        .enemy_mod(modifier("ElementalDamageTaken", ModKind::More, 50.0))
+        .enemy_mod(modifier("PhysicalResist", ModKind::Base, 40.0))
         .damaging(BuffMode::Effective);
     assert_eq!(rig.stat(OutStat::BleedFireMin), Some(100.0));
     assert_eq!(rig.stat(OutStat::BleedFireMax), Some(200.0));
     assert_eq!(rig.stat(OutStat::BleedPhysicalMin), None);
+    let mult = (1.0 - 30.0 / 100.0) * (1.0 + 0.0 / 100.0) * 1.5;
+    assert_eq!(rig.stat(OutStat::BleedEffMult), Some(mult));
+    assert_eq!(rig.stat(OutStat::BleedMagnitudeEffect), Some(1.2));
+    let duration = misc("BleedDurationBase") * 1.5;
+    assert_eq!(rig.stat(OutStat::BleedDuration), Some(duration));
     assert!(rig.has_flag("bleed"));
 }
 
