@@ -54,8 +54,8 @@ impl DamagingAilments {
     ///
     /// # Errors
     ///
-    /// [`CalcError::MissingData`] when the data lacks an ailment's constants or a resistance
-    /// limit.
+    /// [`CalcError::MissingData`] when the data lacks an ailment's constants or default damage
+    /// types, or a resistance limit.
     pub fn new(
         data: &GameData,
         mode: BuffMode,
@@ -79,7 +79,7 @@ impl DamagingAilments {
                 constants("IgnitePercentBase", "IgniteDurationBase")?,
             ],
             resist: EnemyResist::new(data, enemy_resists)?,
-            names: Names::new(),
+            names: Names::new(tables)?,
         })
     }
 }
@@ -152,7 +152,7 @@ impl DamagingAilments {
         pass: &Pass,
         names: &AilmentNames,
     ) -> Result<Vec<DamageType>, CalcError> {
-        let own = names.ailment.damage_type();
+        let own = names.damage_type;
         if !pass
             .mods
             .flag(ctx, pass.skill_cfg(), &self.names.deal_no[own])?

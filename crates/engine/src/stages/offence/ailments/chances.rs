@@ -11,7 +11,7 @@ use tc_data::GameData;
 
 use super::source::AilmentSource;
 use super::stats::stats;
-use super::{CRITICAL_STRIKE, one};
+use super::{CRITICAL_STRIKE, default_types, one};
 use crate::stages::offence::mods::{Mods, lua_number};
 use crate::stages::offence::speed::enemy_of;
 use crate::stages::setup::tables::Tables;
@@ -96,11 +96,13 @@ impl AilmentChances {
     ///
     /// # Errors
     ///
-    /// [`CalcError::MissingData`] when the data lacks ignite's chance multiplier or
-    /// flammability duration.
+    /// [`CalcError::MissingData`] when the data lacks ignite's chance multiplier, flammability
+    /// duration or default damage types.
     pub fn new(data: &GameData, mode: AilmentMode) -> Result<Self, CalcError> {
-        let game = |key| Tables::new(data).constant("gameConstants", key);
+        let tables = Tables::new(data);
+        let game = |key| tables.constant("gameConstants", key);
         let ignite = DamagingAilment::Ignite;
+        let (scales_from, _) = default_types(tables, ignite)?;
         Ok(Self {
             mode,
             multiplier: game("IgniteChanceMultiplier")?,
@@ -115,7 +117,7 @@ impl AilmentChances {
                 cannot: one("CannotIgnite"),
                 never_crit: one("NeverCrit"),
             },
-            source: AilmentSource::new(ignite.name(), |kind| ignite.scales_from(kind)),
+            source: AilmentSource::new(ignite.name(), scales_from),
         })
     }
 }

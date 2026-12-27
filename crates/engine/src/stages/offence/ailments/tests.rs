@@ -597,6 +597,23 @@ fn an_attack_combines_its_hands_ignite_chance_by_mean_and_dps_by_the_stronger_st
 }
 
 #[test]
+fn an_attack_with_one_hands_ignite_takes_that_hands_dps_and_damage() {
+    let mut rig = Rig::new(&["attack", "bothWeaponAttack", "igniteCanStack"]);
+    let ignite = [
+        (HandStat::IgniteChance, 20.0),
+        (HandStat::IgniteDPS, 100.0),
+        (HandStat::IgniteDamage, 500.0),
+        (HandStat::HitChance, 100.0),
+    ];
+    rig.pass(Some(Hand::OffHand), &ignite)
+        .pass(Some(Hand::MainHand), &[(HandStat::HitChance, 100.0)]);
+    rig.run_stage(&CombineAilments, None).unwrap();
+    assert_eq!(rig.stat(OutStat::IgniteDPS), Some(100.0));
+    assert_eq!(rig.stat(OutStat::IgniteDamage), Some(500.0));
+    assert_eq!(rig.stat(OutStat::IgniteChance), Some(10.0));
+}
+
+#[test]
 fn a_spell_combines_nothing() {
     let mut rig = Rig::spell();
     rig.run_stage(&CombineAilments, None).unwrap();

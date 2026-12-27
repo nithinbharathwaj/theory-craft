@@ -1,5 +1,6 @@
 //! PoB's `data.*` tables and global enums, read from the game data by their PoB keys.
 
+use tc_core::calc::damage::{DamageType, DamageTypeMap};
 use tc_core::canon::{CanonKey, CanonValue};
 use tc_data::GameData;
 
@@ -93,6 +94,42 @@ impl<'d> Tables<'d> {
         })
     }
 
+    /// The damage types of `data.<table>[name]`, a table of PoB's `defaultAilmentDamageTypes`
+    /// or `buildupTypes` shape: the types in its `ScalesFrom` set, and its `DamageType`, if any.
+    ///
+    /// # Errors
+    ///
+    /// [`CalcError::MissingData`] when there is no such entry, or its `ScalesFrom` is not a set
+    /// of `true`s or its `DamageType` is not a damage type.
+    pub(in crate::stages) fn damage_types(
+        self,
+        table: &'static str,
+        name: &'static str,
+    ) -> Result<(DamageTypeMap<bool>, Option<DamageType>), CalcError> {
+        let missing = || CalcError::MissingData { table, key: name };
+        let entry = field(self.table(table), name).ok_or_else(missing)?;
+        let kind = |text: &str| DamageType::ALL.into_iter().find(|kind| kind.name() == text);
+        let mut scales_from = DamageTypeMap::from_fn(|_| false);
+        match field(Some(entry), "ScalesFrom") {
+            Some(CanonValue::Empty) => {}
+            Some(CanonValue::Object(set)) => {
+                for (key, value) in set {
+                    let (CanonKey::Str(key), CanonValue::Bool(true)) = (key, value) else {
+                        return Err(missing());
+                    };
+                    scales_from[kind(key).ok_or_else(missing)?] = true;
+                }
+            }
+            _ => return Err(missing()),
+        }
+        let damage_type = match field(Some(entry), "DamageType") {
+            None => None,
+            Some(CanonValue::Str(text)) => Some(kind(text).ok_or_else(missing)?),
+            Some(_) => return Err(missing()),
+        };
+        Ok((scales_from, damage_type))
+    }
+
     fn table(self, table: &str) -> Option<&'d CanonValue> {
         let root = match table {
             "KeywordFlag" | "ModFlag" | "SkillType" => Some(self.enums),
@@ -125,6 +162,34 @@ mod tests {
 
     fn decode(json: &str) -> CanonValue {
         canon::decode(json.as_bytes()).unwrap()
+    }
+
+    #[test]
+    fn damage_types_read_a_scales_from_set_and_an_optional_damage_type() {
+        let constants = decode(
+            r#"{"types":{"Ignite":{"ScalesFrom":{"Fire":true},"DamageType":"Fire"},
+            "Pin":{"ScalesFrom":{"$t":"empty"}},"Bad":{"ScalesFrom":{"Wind":true}}}}"#,
+        );
+        let tables = Tables {
+            constants: &constants,
+            enums: &constants,
+            tree: &constants,
+        };
+        let (scales, kind) = tables.damage_types("types", "Ignite").unwrap();
+        let scaling: Vec<_> = DamageType::ALL.into_iter().filter(|k| scales[*k]).collect();
+        assert_eq!(
+            (scaling, kind),
+            (vec![DamageType::Fire], Some(DamageType::Fire))
+        );
+        let (scales, kind) = tables.damage_types("types", "Pin").unwrap();
+        assert_eq!((scales, kind), (DamageTypeMap::from_fn(|_| false), None));
+        for name in ["Bad", "Absent"] {
+            let result = tables.damage_types("types", name);
+            assert!(
+                matches!(result, Err(CalcError::MissingData { .. })),
+                "{name}"
+            );
+        }
     }
 
     #[test]
