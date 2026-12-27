@@ -44,6 +44,7 @@ export const MECHANIC_MESSAGES: ReadonlyMap<string, string> = new Map(
       "Stats of traps, mines, totems, brands, warcries, corpses, remnants and hazards aren't calculated yet.",
     "offence.warcries": "Warcry and exert effects on your attacks aren't calculated yet.",
     "perform.charges_misc_buffs": "Charges and some buffs aren't calculated yet.",
+    "perform.keystones_legacy": "Keystones from legacy passive trees aren't calculated yet.",
     "perform.main_skill_conditions":
       "Effects that depend on your main skill aren't calculated yet.",
     "perform.shrines": "Shrine effects aren't calculated yet.",
@@ -91,7 +92,6 @@ export const MECHANIC_MESSAGES: ReadonlyMap<string, string> = new Map(
     "tree.explode": "Passives that make enemies explode aren't calculated yet.",
     "tree.gapped_tags": "Some passive modifiers aren't limited to their weapon set yet.",
     "tree.granted_nodes": "Passives allocated by items or other effects aren't calculated yet.",
-    "tree.keystones": "Keystone effects aren't calculated yet.",
     "tree.node_effects": "Passives that change other passives' effects aren't calculated yet.",
     "tree.small_passive_effect": "Increased effect of small passives isn't calculated yet.",
     "tree.unlock_constraint":

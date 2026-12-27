@@ -27,7 +27,10 @@ function StatRow({ row }: { readonly row: ShownStat }) {
         />
         {row.def.label}
       </dt>
-      <dd className={cx(styles.value, warning && styles.warning)} title={row.warning}>
+      <dd
+        className={cx(styles.value, warning ? styles.warning : row.negative && styles.negative)}
+        title={row.warning}
+      >
         {warning && (
           <TriangleAlert className={styles.alert} size={14} strokeWidth={1.5} aria-hidden="true" />
         )}

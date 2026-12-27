@@ -10,7 +10,7 @@ use tc_data::GameData;
 use crate::perform::PerformStages;
 use crate::pipeline::{main_skill, run_main_pass};
 use crate::setup::{SetupStages, resolve};
-use crate::{ActorRef, CalcEnv, CalcError, Capture, Diagnostic, Envs, PassEnv, Pipeline};
+use crate::{ActorRef, CalcEnv, CalcError, Capture, Diagnostic, Envs, PassEnv, Pipeline, State};
 
 /// A finished calculation: the player's output and the diagnostics the stages reported.
 #[derive(Debug)]
@@ -55,6 +55,10 @@ impl Calculation {
     #[must_use]
     pub fn diagnostics(&self) -> &[Diagnostic] {
         self.envs.get(PassEnv::Main).diagnostics()
+    }
+
+    pub(crate) fn state(&self) -> &State {
+        self.envs.get(PassEnv::Main)
     }
 }
 
