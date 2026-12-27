@@ -10,7 +10,38 @@ import type { SavedConfig } from "./configXml.ts";
 export type Relevance = "relevant" | "irrelevant" | "unknown";
 
 export const NOT_RELEVANT = "Doesn't affect this build";
-export const MAYBE_NOT_RELEVANT = "May not affect this build";
+
+export const PRESET_PLACEHOLDER_VARS: ReadonlySet<string> = new Set([
+  "enemyLevel",
+  "enemySpeed",
+  "enemyCritChance",
+  "enemyCritDamage",
+  "enemyLightningResist",
+  "enemyColdResist",
+  "enemyFireResist",
+  "enemyChaosResist",
+  "enemyPhysicalDamage",
+  "enemyLightningDamage",
+  "enemyColdDamage",
+  "enemyFireDamage",
+  "enemyChaosDamage",
+  "enemyPhysicalOverwhelm",
+  "enemyLightningPen",
+  "enemyColdPen",
+  "enemyFirePen",
+  "enemyArmour",
+  "enemyEvasion",
+  "enemyRadius",
+]);
+
+export type ConfigUsage = ReadonlyMap<ConfigGate["kind"], ReadonlySet<string>>;
+
+export interface BuildFacts {
+  readonly usage: ConfigUsage;
+  readonly placeholders: ReadonlyMap<string, number>;
+}
+
+export const NO_FACTS: BuildFacts = { usage: new Map(), placeholders: new Map() };
 
 interface VarDefault {
   readonly value: ConfigValue;
@@ -22,6 +53,7 @@ export type ConfigDefaults = ReadonlyMap<string, VarDefault>;
 export interface OptionState {
   readonly saved: ConfigValue | undefined;
   readonly defaultValue: ConfigValue;
+  readonly defaultKnown: boolean;
   readonly changed: boolean;
   readonly relevance: Relevance;
 }
@@ -70,21 +102,36 @@ function options(sections: readonly ConfigSection[]): ConfigOption[] {
   );
 }
 
-function defaultOf(name: string, defaults: ConfigDefaults, saved: SavedConfig): ConfigValue {
+function defaultOf(
+  name: string,
+  defaults: ConfigDefaults,
+  saved: SavedConfig,
+  facts: BuildFacts,
+): { readonly value: ConfigValue; readonly known: boolean } {
+  const live = facts.placeholders.get(name);
+  if (live !== undefined) return { value: live, known: true };
   const fallback = defaults.get(name);
-  return saved.placeholders.get(name) ?? fallback?.placeholder ?? fallback?.value ?? false;
+  const value = saved.placeholders.get(name) ?? fallback?.placeholder ?? fallback?.value ?? false;
+  return { value, known: !PRESET_PLACEHOLDER_VARS.has(name) };
 }
 
-function gateHolds(gate: ConfigGate, saved: SavedConfig): boolean | undefined {
-  if (gate.kind !== "Option") return undefined;
-  return gate.names.some((name) => {
-    const value = saved.inputs.get(name);
-    return value !== undefined && value !== false;
-  });
+function gateHolds(gate: ConfigGate, saved: SavedConfig, usage: ConfigUsage): boolean | undefined {
+  if (gate.kind === "Option") {
+    return gate.names.some((name) => {
+      const value = saved.inputs.get(name);
+      return value !== undefined && value !== false;
+    });
+  }
+  const used = usage.get(gate.kind);
+  return used === undefined ? undefined : gate.names.some((name) => used.has(name));
 }
 
-function relevance(gates: readonly ConfigGate[], saved: SavedConfig): Relevance {
-  const holds = gates.map((gate) => gateHolds(gate, saved));
+function relevance(
+  gates: readonly ConfigGate[],
+  saved: SavedConfig,
+  usage: ConfigUsage,
+): Relevance {
+  const holds = gates.map((gate) => gateHolds(gate, saved, usage));
   if (holds.includes(false)) return "irrelevant";
   return holds.includes(undefined) ? "unknown" : "relevant";
 }
@@ -93,14 +140,16 @@ export function optionState(
   option: ConfigOption,
   saved: SavedConfig,
   defaults: ConfigDefaults,
+  facts: BuildFacts = NO_FACTS,
 ): OptionState {
   const value = saved.inputs.get(option.var);
-  const defaultValue = defaultOf(option.var, defaults, saved);
+  const fallback = defaultOf(option.var, defaults, saved, facts);
   return {
     saved: value,
-    defaultValue,
-    changed: value !== undefined && value !== defaultValue,
-    relevance: relevance(option.gates, saved),
+    defaultValue: fallback.value,
+    defaultKnown: fallback.known,
+    changed: value !== undefined && (!fallback.known || value !== fallback.value),
+    relevance: relevance(option.gates, saved, facts.usage),
   };
 }
 
@@ -108,10 +157,11 @@ export function changedInputs(
   sections: readonly ConfigSection[],
   saved: SavedConfig,
   defaults: ConfigDefaults,
+  facts: BuildFacts = NO_FACTS,
 ): ReadonlySet<string> {
   return new Set(
     options(sections)
-      .filter((option) => optionState(option, saved, defaults).changed)
+      .filter((option) => optionState(option, saved, defaults, facts).changed)
       .map((option) => option.var),
   );
 }
@@ -122,16 +172,16 @@ function row(
   saved: SavedConfig,
   defaults: ConfigDefaults,
   filters: ConfigFilters,
+  facts: BuildFacts,
 ): RowView | undefined {
-  const state = optionState(option, saved, defaults);
+  const state = optionState(option, saved, defaults, facts);
   if (filters.changedOnly && !state.changed) return undefined;
   const query = filters.query.trim().toLowerCase();
   if (query !== "" && !option.label.toLowerCase().includes(query)) return undefined;
-  const shown = state.relevance === "relevant" || (state.changed && !option.hideIfInvalid);
+  const shown = state.relevance !== "irrelevant" || (state.changed && !option.hideIfInvalid);
   const parentGated = option.gates.some((gate) => gate.kind === "Option");
   if (!shown && (!filters.showAll || option.legacy || parentGated)) return undefined;
-  const note =
-    state.relevance === "irrelevant" ? NOT_RELEVANT : !shown ? MAYBE_NOT_RELEVANT : undefined;
+  const note = state.relevance === "irrelevant" ? NOT_RELEVANT : undefined;
   return { key, option, state, dimmed: !shown, note };
 }
 
@@ -146,6 +196,7 @@ function groups(
   saved: SavedConfig,
   defaults: ConfigDefaults,
   filters: ConfigFilters,
+  facts: BuildFacts,
 ): GroupView[] {
   let current: Group = { key: `${section.title}:start`, label: undefined, rows: [] };
   const all = [current];
@@ -156,7 +207,7 @@ function groups(
       all.push(current);
       return;
     }
-    const view = row(entry, key, saved, defaults, filters);
+    const view = row(entry, key, saved, defaults, filters, facts);
     if (view !== undefined) current.rows.push(view);
   });
   return all
@@ -169,12 +220,13 @@ export function viewSections(
   saved: SavedConfig,
   defaults: ConfigDefaults,
   filters: ConfigFilters,
+  facts: BuildFacts = NO_FACTS,
 ): readonly SectionView[] {
   return sections
     .map((section) => ({
       title: sentenceCase(section.title),
       column: section.column,
-      groups: groups(section, saved, defaults, filters),
+      groups: groups(section, saved, defaults, filters, facts),
     }))
     .filter((section) => section.groups.length > 0);
 }
@@ -234,7 +286,7 @@ export function inputToSave(
   value: ConfigValue | undefined,
   state: OptionState,
 ): ConfigValue | undefined {
-  return value === state.defaultValue ? undefined : value;
+  return state.defaultKnown && value === state.defaultValue ? undefined : value;
 }
 
 export function withInputs(
