@@ -22,6 +22,7 @@ fn set_up_with(inputs: &str, source: &dyn ModSource) -> Envs {
     set_up_skills("", inputs, source)
 }
 
+/// [`set_up_with`], with `skills` as the build's XML before the config.
 fn set_up_skills(skills: &str, inputs: &str, source: &dyn ModSource) -> Envs {
     let rest = format!(
         r##"{skills}<Config activeConfigSet="1"><ConfigSet id="1">{inputs}</ConfigSet></Config>"##

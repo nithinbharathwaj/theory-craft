@@ -16,6 +16,7 @@ use crate::harness::check_destination;
 
 const CACHE: &str = ".cache/harness/gen_config_applies";
 
+/// One line of `applies.jsonl`: the mods the apply of `key` adds for `value`.
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Record {
@@ -26,6 +27,7 @@ struct Record {
     enemy: Vec<Value>,
 }
 
+/// `summary.json`: the counts of records, of options and of records adding no mod.
 #[derive(Debug, PartialEq, Eq, Default, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Summary {
@@ -34,6 +36,9 @@ struct Summary {
     empty: usize,
 }
 
+/// Copies the cached `applies.jsonl` into the goldens once it matches `summary.json`.
+///
+/// Errors when a cache file is missing, a record is malformed or the counts differ.
 pub(super) fn install(root: &Path) -> Result<()> {
     let cache = root.join(CACHE);
     let read = |name: &str| {

@@ -75,6 +75,7 @@ tests/crosscheck/
   golden/L4/<id>/{build.xml,golden.json,mods.json,trace.json}
   golden/L5/<id>/{golden.json,mods.json,trace.json}
   golden/geometry/edges.jsonl           # tree connectors PoB draws (M4-02); `gen_geometry` → `geometry install`
+  golden/config/applies.jsonl           # mods PoB's config applies add (M5-23); `gen_config_applies` → `config-applies install`
   baseline/<mode>/<level>.tsv           # ratchet records (§9)
   meta/writers.toml                     # all observed writers per key, from traces (§7)
   meta/dispatch.toml                    # PoB dispatch contract, from traces (§7)
@@ -2276,6 +2277,12 @@ since = "M0-10"
   or an `arc` with the arguments of its primary `BuildArc` call. The host producer
   `geometry-install` (`geometry install`) checks the cache against the summary and copies
   `edges.jsonl` to `tests/crosscheck/golden/geometry/`; `crosscheck manifest` then records it.
+- `gen_config_applies` (`harness/lua/gen_config_applies.lua`) writes `applies.jsonl` and
+  `summary.json` under `.cache/harness/gen_config_applies/`: one record per config option and
+  sample value, the mods PoB's apply adds to the player and the enemy. The host producer
+  `config-applies-install` (`config-applies install`) checks each id, that no id repeats, that each
+  option's records are together and that the summary counts match, then copies `applies.jsonl` to
+  `tests/crosscheck/golden/config/`; `crosscheck manifest` then records it.
 - Producers of uncommitted cache data under `.cache/harness/` that a later stage reads (for
   example `dump_data` and `gen_numerics`) are listed too.
 - A container producer's `args` are its script's fixed arguments (default none). A script whose

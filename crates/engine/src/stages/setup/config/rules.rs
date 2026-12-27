@@ -95,6 +95,7 @@ pub(super) enum Values {
     Any,
     /// Only these; the others need data the engine lacks.
     Only(&'static [Choice]),
+    /// As `Any`, and a boolean saved before the option took a number reads as 1 or 0.
     OrBoolean,
 }
 
@@ -220,6 +221,7 @@ pub(in crate::stages) struct DirectRead {
 pub(in crate::stages) enum Reacts {
     /// Never: an engine stage reads it.
     Engine,
+    /// When [`reads_number`](Reacts::reads_number) does not hold: the input is `true` or text.
     Number,
     /// Never: PoB only shows it in a breakdown.
     Breakdown,
@@ -232,6 +234,8 @@ pub(in crate::stages) enum Reacts {
 }
 
 impl Reacts {
+    /// Whether a `Number` direct read takes `value`: a number, or `false`, which leaves the
+    /// placeholder.
     pub(in crate::stages) fn reads_number(value: &ConfigInput) -> bool {
         matches!(value, ConfigInput::Number(_) | ConfigInput::Boolean(false))
     }

@@ -1,7 +1,7 @@
 # 0020 · Config options to conditions and mods (M5-23)
 
 - Status: accepted. Replaces design note 0003 §5.3 and Q1's snapshot lists.
-- Code: `crates/engine/src/stages/setup/config.rs` and `config/{tab,rules,options}.rs`.
+- Code: `crates/engine/src/stages/setup/config.rs` and `config/{tab,rules,options,shapes,corpus}.rs`.
 - Behaviour reference (PoB @ 868135ae): `ConfigTab.lua` (`CreateConfigSet`, `Load`, `UpdateLevel`,
   `BuildModList`), `ConfigOptions.lua`, `CalcSetup.lua` `calcs.initEnv`.
 
@@ -37,11 +37,25 @@ rule types, and `options.rs` holds the data.
 
 ## Rules
 
-`RULES` has one `Rule` per modelled `var`: mods always added, then groups added when the value
+A modelled `var` has one `Rule`, in `RULES` or built from `shapes.rs`: mods always added, then groups added when the value
 is, is one of, or is below something. Each `Spec` names the side, mod name, type, value (constant,
 or the input clamped, offset and scaled), source and tags. A rule's mods keep PoB's `NewMod`
 order. `Values::Only` limits a rule to the values it can model; any other rule that reads a number
-accepts only numbers.
+accepts only numbers. `Values::OrBoolean` (`conditionStationary`) also reads a saved `true` as 1 and
+`false` as 0.
+
+`shapes.rs` holds the options whose mods differ only by name: 9 tables, one `Spec` shape each, of
+(option, mod names) rows. `Effect::of` searches `RULES` first, then the shapes; a unit test asserts
+no option is in both.
+
+| Variant | Meaning |
+|---|---|
+| `Always::Mods`, `Always::Each` | listed `Spec`s; one shape for each listed name |
+| `When::Above` | the value is a number above a limit |
+| `Val::Compare` | a flag: whether the input equals, is at least or is at most a number |
+| `Val::SkillData(key, Datum)` | a skill data entry, with a fixed boolean or the scaled input |
+| `Val::Nested` | a mod whose value is another mod |
+| `T::NotCond`, `T::Conds`, `T::Multiplier` | tags: negated condition, list of conditions, multiplier |
 
 Quest options have no rule. They are recognised by their `apply` site: a choice list parses the
 chosen lines through `ModSource` (source `Quest:<label>`, `None` adds nothing), and a fixed reward
@@ -68,10 +82,14 @@ with its PoB site. A listed `var` follows its `Reacts` case, whether or not an o
 | `Reacts` | Reported when the saved input | Variables |
 |---|---|---|
 | `Set` | is set and the default is not, or the reverse | `conditionLowEnergyShield`, `conditionLowLife`, `DisableEHPGainOnBlock`, `EEIgnoreHitDamage`, `ignoreItemDisablers`, `ignoreJewelLimits` |
-| `Differs` | differs from the default | `ailmentMode`, `ChanceToIgnoreEnemyPhysicalDamageReductionMode`, `cooldownMode`, `EHPUnluckyWorstOf`, `enemyCritChance`, `enemyCritDamage`, `enemyDamageType`, `enemy{Physical,Lightning,Cold,Fire,Chaos}Damage`, `enemy{Lightning,Cold,Fire}Pen`, `enemyPhysicalOverwhelm`, `enemyDistance`, `enemyMultiplierPvpDamage`, `enemySpeed`, `multiplierManaBurnStacks`, `multiplierPvpTvalueOverride`, `physMode`, `PvpScaling`, `repeatMode`, `ruthlessSupportMode`, `TotemsSummoned` |
+| `Differs` | differs from the default | `ailmentMode`, `ChanceToIgnoreEnemyPhysicalDamageReductionMode`, `cooldownMode`, `EHPUnluckyWorstOf`, `enemyCritChance`, `enemyCritDamage`, `enemyDamageType`, `enemy{Physical,Lightning,Cold,Fire,Chaos}Damage`, `enemy{Lightning,Cold,Fire}Pen`, `enemyPhysicalOverwhelm`, `enemyMultiplierPvpDamage`, `enemySpeed`, `multiplierManaBurnStacks`, `multiplierPvpTvalueOverride`, `physMode`, `PvpScaling`, `repeatMode`, `ruthlessSupportMode`, `TotemsSummoned` |
 | `Above` | is a number above `misc.EnemyMaxResist` | `enemy{Lightning,Cold,Fire,Chaos}Resist` |
+| `Number` | is `true` or text | `enemyDistance` |
 | `Engine` | never: a stage reads it | `resistancePenalty` |
 | `Breakdown` | never: PoB only shows it in a breakdown | `enemyIsBoss`, `enemyLevel` |
+
+`setup.skills` reads `enemyDistance` into `SkillCfg.distance`: the number input, or the placeholder
+when the input is `false` or missing.
 
 ## What still comes from the default-config snapshot
 
@@ -85,5 +103,17 @@ with its PoB site. A listed `var` follows its `Reacts` case, whether or not an o
 
 `crates/engine/tests/config.rs` covers the inputs, rules and reports.
 `crates/crosscheck/tests/setup_mods.rs` compares setup's ModDBs byte for byte on the six
-`CONFIG_FIXTURES`. `port-attacks-accuracy-long-distance-warrior-l50` is expected to report
-`config.options`: it saves `enemyDistance` 1005, a `Differs` direct read.
+`CONFIG_FIXTURES`, including `port-attacks-accuracy-long-distance-warrior-l50`, which saves
+`enemyDistance` 1005 and does not report `config.options`.
+
+`config/corpus.rs` checks each rule's mods against `tests/crosscheck/golden/config/applies.jsonl`,
+which `gen_config_applies` records from PoB's own applies, quest rewards excluded:
+
+- A check box is sampled with `true`, a list with each item's value.
+- A number option is sampled with numbers its input box may refuse, among them -5, 0.5 and 1000
+  (`count` has no 0). It is also sampled with the saved booleans `true` and `false`, kept when the
+  apply does not fail.
+- `presetBossSkills` lists are sorted, because PoB adds those mods in `pairs` order.
+
+The test pins the tally: 1596 records matched, 284 with a value the rule does not cover, and 96
+for the options with no rule (`STILL_REPORTED`).

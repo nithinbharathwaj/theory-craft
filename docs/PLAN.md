@@ -1209,6 +1209,18 @@ its slice, created by M5-27.
 `setup.config` stage that applies it (design note 0003 §5.3). M5-22 and M5-23 replace that
 snapshot with the declarative options.
 
+**Note (M5-23):** 33 options with an apply still have no rule, so a build that applies one is
+reported as `config.options` (design note 0020):
+
+- Banners and links: `bannerPlanted`, `bannerValour`, `linkedToMinion`.
+- Buffs: `buff{Onslaught,ArcaneSurge,UnholyMight,ChaoticMight,Adrenaline,AlchemistsGenius,Elusive,HerEmbrace,Fanaticism}`,
+  `overrideBuffElusive`.
+- Fortification and rage: `overrideFortification`, `multiplierRage`.
+- Player conditions: `condition{OnConsecratedGround,OnChilledGround,Blinded,Chilled,ChilledEffect,SelfChill,CanBeCurseImmune,Convergence}`,
+  `conditionHave{Arborix,Augyre,Vulconus}`.
+- Enemy: `multiplierArmourBreak`, `decayInflictedPerSecond`, `multiplierEnsnaredStackCount`,
+  `conditionEnemy{AlwaysDecayed,CoveredInAsh,CoveredInFrost}`, `enemyMaxResist`.
+
 ---
 
 ## M6: Optimiser and desktop
