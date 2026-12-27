@@ -1,6 +1,8 @@
 //! L4 fixtures (docs/design/crosscheck.md §4): TOML scenarios, validated against `fixture-l4.v1`
 //! and turned into their canonical form, input hash and staged file (§4.1).
 
+pub mod l5;
+
 use std::collections::BTreeMap;
 use std::io::Read;
 use std::path::Path;
