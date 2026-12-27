@@ -200,6 +200,9 @@ pub struct OffenceStages<'s> {
     pub nondamaging_chances: &'s dyn Stage,
     /// What each damaging ailment deals, per pass (`offence.damaging_ailments`).
     pub damaging_ailments: &'s dyn Stage,
+    /// What the non-damaging ailments, knockback and stun do, per pass
+    /// (`offence.nondamaging_ailments`).
+    pub nondamaging_ailments: &'s dyn Stage,
     /// The ailments of both hands combined (`offence.combine_ailments`).
     pub combine_ailments: &'s dyn Stage,
     /// The non-damaging ailments of both hands combined (`offence.combine_nondamaging`).
@@ -254,6 +257,7 @@ impl<'s> OffenceStages<'s> {
                 self.ailment_chances,
                 self.nondamaging_chances,
                 self.damaging_ailments,
+                self.nondamaging_ailments,
             ] {
                 schedule.invoke(stage, in_pass(pass), budget)?;
             }
@@ -280,7 +284,7 @@ impl<'s> OffenceStages<'s> {
         schedule.checkpoint(AFTER_OFFENCE, scope.clone(), budget)
     }
 
-    pub(crate) fn in_order(&self) -> [&'s dyn Stage; 20] {
+    pub(crate) fn in_order(&self) -> [&'s dyn Stage; 21] {
         [
             self.skill_data,
             self.costs,
@@ -299,6 +303,7 @@ impl<'s> OffenceStages<'s> {
             self.ailment_chances,
             self.nondamaging_chances,
             self.damaging_ailments,
+            self.nondamaging_ailments,
             self.combine_ailments,
             self.combine_nondamaging,
             self.per_second_costs,
@@ -326,6 +331,7 @@ pub struct Offence<'d> {
     ailment_chances: ailments::AilmentChances,
     nondamaging_chances: ailments::NonDamagingChances,
     damaging_ailments: ailments::DamagingAilments,
+    nondamaging_ailments: ailments::NonDamagingEffects<'d>,
     combine_ailments: ailments::CombineAilments,
     combine_nondamaging: ailments::CombineNonDamaging,
     per_second_costs: per_second_costs::PerSecondCosts,
@@ -365,6 +371,7 @@ impl<'d> Offence<'d> {
                 mode,
                 config.hit_damage.enemy_resists,
             )?,
+            nondamaging_ailments: ailments::NonDamagingEffects::new(data, mode)?,
             combine_ailments: ailments::CombineAilments,
             combine_nondamaging: ailments::CombineNonDamaging,
             per_second_costs: per_second_costs::PerSecondCosts,
@@ -392,6 +399,7 @@ impl<'d> Offence<'d> {
             ailment_chances: &self.ailment_chances,
             nondamaging_chances: &self.nondamaging_chances,
             damaging_ailments: &self.damaging_ailments,
+            nondamaging_ailments: &self.nondamaging_ailments,
             combine_ailments: &self.combine_ailments,
             combine_nondamaging: &self.combine_nondamaging,
             per_second_costs: &self.per_second_costs,
@@ -413,7 +421,7 @@ mod tests {
     use crate::test_data::DATA;
 
     #[test]
-    fn offence_lends_the_twenty_stages_in_schedule_order() {
+    fn offence_lends_the_twenty_one_stages_in_schedule_order() {
         let env = CalcEnv {
             buffs: BuffMode::Effective,
             class_id: 1,
@@ -440,6 +448,7 @@ mod tests {
             "offence.ailment_chances",
             "offence.nondamaging_chances",
             "offence.damaging_ailments",
+            "offence.nondamaging_ailments",
             "offence.combine_ailments",
             "offence.combine_nondamaging",
             "offence.per_second_costs",

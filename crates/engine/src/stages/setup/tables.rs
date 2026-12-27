@@ -130,6 +130,22 @@ impl<'d> Tables<'d> {
         Ok((scales_from, damage_type))
     }
 
+    /// `data.<table>[name][key]`, a number in a table of tables such as
+    /// `nonDamagingAilment`.
+    ///
+    /// # Errors
+    ///
+    /// [`CalcError::MissingData`] when there is no such number.
+    pub(in crate::stages) fn member(
+        self,
+        table: &'static str,
+        name: &'static str,
+        key: &'static str,
+    ) -> Result<f64, CalcError> {
+        number(field(field(self.table(table), name), key))
+            .ok_or(CalcError::MissingData { table, key: name })
+    }
+
     /// `data.<table>[name][key]`, a damage type's name, or `None` when the table has no entry
     /// `name` or the entry no `key`.
     ///
@@ -300,6 +316,26 @@ mod tests {
             tables.member_type("other", "Chill", "associatedType"),
         ] {
             assert!(matches!(result, Err(CalcError::MissingData { .. })));
+        }
+    }
+
+    #[test]
+    fn member_reads_a_number_of_a_named_entry() {
+        let constants = decode(AILMENTS);
+        let tables = ailments(&constants);
+        assert_eq!(tables.member("ailments", "Chill", "duration").unwrap(), 2.0);
+        for (name, key) in [
+            ("Bad", "duration"),
+            ("Chill", "max"),
+            ("Absent", "duration"),
+        ] {
+            assert!(
+                matches!(
+                    tables.member("ailments", name, key),
+                    Err(CalcError::MissingData { .. })
+                ),
+                "{name}.{key}"
+            );
         }
     }
 

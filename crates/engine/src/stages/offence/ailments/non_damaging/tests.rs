@@ -6,6 +6,7 @@ use tc_core::model::{ActorLink, ModKind, ModValue, Modifier, SkillTypeId};
 use tc_moddb::{Precision, QueryCfg};
 
 use super::*;
+use crate::stages::offence::BuffMode;
 use crate::stages::offence::ailments::AilmentMode;
 use crate::stages::setup::new_mod::NewMod;
 use crate::stages::setup::tables::Tables;
@@ -394,6 +395,168 @@ fn an_enemy_level_off_the_poise_table_is_missing_data() {
         ),
         "{result:?}"
     );
+}
+
+/// A spell critting 20% of the time with no chance to chill, shock or knock back, whose
+/// lightning hits average 100 and crits 300.
+fn affecting(flags: &[&str], types: &[&'static str], data: &[(&str, ModValue)]) -> Rig {
+    let mut rig = Rig::new(flags, types, data);
+    let mut stats = no_averages();
+    stats.extend([
+        (HandStat::CritChance, 20.0),
+        (HandStat::LightningHitAverage, 100.0),
+        (HandStat::LightningCritAverage, 300.0),
+        (HandStat::ChillChanceOnHit, 0.0),
+        (HandStat::ChillChanceOnCrit, 0.0),
+        (HandStat::ShockChanceOnHit, 0.0),
+        (HandStat::ShockChanceOnCrit, 0.0),
+        (HandStat::KnockbackChanceOnHit, 0.0),
+        (HandStat::KnockbackChanceOnCrit, 0.0),
+    ]);
+    rig.pass(None, &stats);
+    rig
+}
+
+fn effects(rig: &mut Rig, mode: BuffMode) {
+    let stage = NonDamagingEffects::new(&DATA, mode).unwrap();
+    rig.run(&stage, None).unwrap();
+}
+
+#[test]
+fn shock_lasts_its_modified_duration_with_its_magnitude_once_inflicted() {
+    for mode in [BuffMode::Effective, BuffMode::Unbuffed] {
+        let mut rig = affecting(&["hit"], &[], &[]);
+        rig.pass(
+            None,
+            &[
+                (HandStat::ShockChanceOnHit, 50.0),
+                (HandStat::ShockChanceOnCrit, 100.0),
+            ],
+        )
+        .skill_mod(modifier("EnemyShockDuration", ModKind::Inc, 50.0))
+        .skill_mod(modifier("EnemyShockMagnitude", ModKind::Inc, 20.0))
+        .enemy_mod(modifier("SelfShockDuration", ModKind::More, 100.0))
+        .enemy_mod(modifier("SelfShockMagnitude", ModKind::Inc, 50.0))
+        .enemy_mod(modifier("BuffExpireFaster", ModKind::Inc, -90.0));
+        effects(&mut rig, mode);
+        let slow_cap = Tables::new(&DATA)
+            .constant("misc", "BuffExpirationSlowCap")
+            .unwrap();
+        let debuff = if mode == BuffMode::Effective {
+            1.0 / slow_cap.max(0.1)
+        } else {
+            1.0
+        };
+        let base = Tables::new(&DATA)
+            .member(AILMENT_DATA, "Shock", "duration")
+            .unwrap();
+        assert_eq!(
+            rig.stat(OutStat::ShockChance),
+            Some(50.0 * 0.8 + 100.0 * 0.2)
+        );
+        let duration = base * 1.5 * 2.0 * debuff;
+        assert_eq!(rig.stat(OutStat::ShockDuration), Some(duration), "{mode:?}");
+        assert_eq!(rig.stat(OutStat::ShockEffectMod), Some(1.2 * 1.5));
+        assert!(rig.has_flag("shock"));
+        assert_eq!(rig.stat(OutStat::ChillChance), None);
+    }
+}
+
+#[test]
+fn an_ailment_with_no_application_writes_its_chance_and_nothing_else() {
+    let mut rig = affecting(&["hit"], &[], &[]);
+    rig.pass(
+        None,
+        &[
+            (HandStat::CritChance, 0.0),
+            (HandStat::ColdHitAverage, 500.0),
+            (HandStat::ChillChanceOnCrit, 100.0),
+        ],
+    );
+    effects(&mut rig, BuffMode::Effective);
+    assert_eq!(rig.stat(OutStat::ChillChance), Some(0.0));
+    assert_eq!(rig.stat(OutStat::ChillDuration), None);
+    assert_eq!(rig.stat(OutStat::ChillEffectMod), None);
+    assert!(!rig.has_flag("chill"));
+}
+
+#[test]
+fn a_chilling_area_chills_by_its_magnitude_floored_and_capped() {
+    for (max, want) in [(None, 50.0), (Some(70.0), 60.0)] {
+        let mut rig = affecting(&[], &["ChillingArea"], &[]);
+        rig.skill_mod(modifier("EnemyChillMagnitude", ModKind::Inc, 50.0))
+            .skill_mod(modifier("AilmentMagnitude", ModKind::Inc, 10.0))
+            .skill_mod(modifier("EnemyChillMagnitude", ModKind::More, 25.0))
+            .skill_mod(modifier("EnemyChillDuration", ModKind::Inc, 20.0));
+        if let Some(max) = max {
+            rig.skill_mod(modifier("ChillMax", ModKind::Override, max));
+        }
+        effects(&mut rig, BuffMode::Effective);
+        assert_eq!(rig.stat(OutStat::ChillEffectMod), Some(1.6 * 1.25));
+        assert_eq!(rig.stat(OutStat::ChillDurationMod), Some(1.2));
+        assert_eq!(rig.stat(OutStat::ChillSourceEffect), Some(want), "{max:?}");
+        assert!(rig.has_flag("chill"));
+    }
+    let mut plain = affecting(&[], &[], &[]);
+    effects(&mut plain, BuffMode::Effective);
+    assert_eq!(plain.stat(OutStat::ChillEffectMod), None);
+}
+
+#[test]
+fn knockback_distance_is_written_only_with_a_chance_to_knock_back() {
+    let cases = [
+        ("no chance", 0.0, 0.0, 0.0, None),
+        ("certain on hit and crit", 100.0, 0.0, 100.0, Some(5.0)),
+        ("the enemy's own chance", 0.0, 30.0, 30.0, Some(5.0)),
+    ];
+    for (case, on_hit, enemy, chance, distance) in cases {
+        let mut rig = affecting(&["hit"], &[], &[]);
+        rig.pass(
+            None,
+            &[
+                (HandStat::KnockbackChanceOnHit, on_hit),
+                (HandStat::KnockbackChanceOnCrit, on_hit),
+            ],
+        )
+        .skill_mod(modifier("EnemyKnockbackDistance", ModKind::Inc, 30.0))
+        .enemy_mod(modifier("SelfKnockbackChance", ModKind::Base, enemy));
+        effects(&mut rig, BuffMode::Effective);
+        assert_eq!(rig.stat(OutStat::KnockbackChance), Some(chance), "{case}");
+        assert_eq!(rig.stat(OutStat::KnockbackDistance), distance, "{case}");
+    }
+}
+
+#[test]
+fn stun_reads_the_skills_base_duration_and_the_threshold_reduction() {
+    let half = ModValue::Number(0.5);
+    for (data, base) in [(None, 0.35), (Some(half), 0.5)] {
+        let data: Vec<_> = data
+            .map(|value| ("baseStunDuration", value))
+            .into_iter()
+            .collect();
+        let mut rig = affecting(&["hit"], &[], &data);
+        rig.skill_mod(modifier("EnemyStunThreshold", ModKind::Inc, -100.0))
+            .skill_mod(modifier("EnemyStunDuration", ModKind::Inc, 50.0))
+            .skill_mod(modifier("EnemyStunDurationOnCrit", ModKind::Inc, 100.0))
+            .enemy_mod(modifier("StunRecovery", ModKind::Inc, 100.0));
+        effects(&mut rig, BuffMode::Effective);
+        assert_eq!(rig.stat(OutStat::EnemyStunThresholdMod), Some(0.125));
+        let want = base / 2.0 * (1.0 + (50.0 + 100.0 * 20.0 / 100.0) / 100.0);
+        assert_eq!(rig.stat(OutStat::EnemyStunDuration), Some(want), "{base}");
+    }
+}
+
+#[test]
+fn freeze_duration_mod_adds_the_skills_and_the_enemys_increases() {
+    let mut rig = affecting(&["hit"], &[], &[]);
+    rig.skill_mod(modifier(
+        "EnemyElementalAilmentDuration",
+        ModKind::Inc,
+        20.0,
+    ))
+    .enemy_mod(modifier("HoarfrostFreezeDuration", ModKind::Inc, 30.0));
+    effects(&mut rig, BuffMode::Effective);
+    assert_eq!(rig.stat(OutStat::FreezeDurationMod), Some(1.0 + 0.2 + 0.3));
 }
 
 #[test]

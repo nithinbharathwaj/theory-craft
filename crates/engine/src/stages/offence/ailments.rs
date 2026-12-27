@@ -24,7 +24,9 @@ use tc_data::GameData;
 pub use chances::{AilmentChances, AilmentMode};
 pub use combine::CombineAilments;
 pub use damaging::DamagingAilments;
-pub use non_damaging::{CombineNonDamaging, NonDamagingChances, SecondaryChances};
+pub use non_damaging::{
+    CombineNonDamaging, NonDamagingChances, NonDamagingEffects, SecondaryChances,
+};
 
 use super::mods::Mods;
 use super::speed::enemy_of;
