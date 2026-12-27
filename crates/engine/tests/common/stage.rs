@@ -3,7 +3,7 @@
 use std::num::NonZeroU32;
 
 use tc_core::RequestBudget;
-use tc_core::canon;
+use tc_core::canon::{self, CanonKey, CanonValue};
 use tc_core::model::Modifier;
 use tc_engine::setup::new_state;
 use tc_engine::{
@@ -86,4 +86,17 @@ pub fn unsupported(state: &State) -> Vec<&'static str> {
             other => panic!("{other:?}"),
         })
         .collect()
+}
+
+pub fn mods(state: &State, actor: ActorRef, name: &str) -> Option<String> {
+    let field = |value: &CanonValue, key: &str| match value {
+        CanonValue::Object(fields) => fields.get(&CanonKey::Str(key.into())).cloned(),
+        _ => None,
+    };
+    let snapshot = state.mods_snapshot(actor).unwrap();
+    let CanonValue::Array(layers) = field(&snapshot, "layers").unwrap() else {
+        panic!("{snapshot:?}");
+    };
+    let mods = field(&layers[0], "mods")?;
+    field(&mods, name).map(|list| canon::encode(&list))
 }
