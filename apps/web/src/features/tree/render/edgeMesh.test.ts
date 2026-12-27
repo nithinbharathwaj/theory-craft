@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { buildEdgeBuffers, writeEdgeStates, type EdgeState } from "./edgeMesh.ts";
+import { buildEdgeBuffers, mergeRanges, writeEdgeStates, type EdgeState } from "./edgeMesh.ts";
 import { ARC_STEP_RADIANS, type TreeEdge } from "./model.ts";
 
 const positions = new Map([
@@ -82,5 +82,36 @@ describe("writeEdgeStates", () => {
 
     expect(span).toEqual({ first: 4, count: 4 });
     expect([...buffers.states]).toEqual([0, 0, 0, 0, 3, 3, 3, 3, 0, 0, 0, 0]);
+  });
+});
+
+describe("mergeRanges", () => {
+  it.each([
+    ["nothing pending", undefined, { first: 4, count: 4 }, { first: 4, count: 4 }],
+    ["no new span", { first: 4, count: 4 }, undefined, { first: 4, count: 4 }],
+    ["neither", undefined, undefined, undefined],
+    ["disjoint spans", { first: 20, count: 4 }, { first: 0, count: 8 }, { first: 0, count: 24 }],
+    [
+      "a span inside the pending one",
+      { first: 0, count: 40 },
+      { first: 8, count: 4 },
+      { first: 0, count: 40 },
+    ],
+  ])("covers both with %s", (_, pending, span, expected) => {
+    expect(mergeRanges(pending, span)).toEqual(expected);
+  });
+
+  it("keeps the first of two writes when both are flushed together", () => {
+    const buffers = buildEdgeBuffers([line, line, line], positions, ARC_STEP_RADIANS);
+    const none: EdgeState[] = ["unallocated", "unallocated", "unallocated"];
+    const first: EdgeState[] = ["allocated", "unallocated", "unallocated"];
+    const second: EdgeState[] = ["allocated", "unallocated", "allocated"];
+
+    const pending = mergeRanges(
+      writeEdgeStates(buffers.states, buffers.ranges, none, first),
+      writeEdgeStates(buffers.states, buffers.ranges, first, second),
+    );
+
+    expect(pending).toEqual({ first: 0, count: 12 });
   });
 });
