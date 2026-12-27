@@ -116,3 +116,14 @@ export function constrainPan(raw: Camera, bounds: Box, resistance: number): Came
 export function clampCentre(camera: Camera, bounds: Box): Camera {
   return constrainPan(camera, bounds, 0);
 }
+
+export function zoomWithin(
+  camera: Camera,
+  viewport: Size,
+  anchor: Point,
+  factor: number,
+  limits: ZoomLimits,
+  bounds: Box,
+): Camera {
+  return clampCentre(zoomAbout(camera, viewport, anchor, factor, limits), bounds);
+}
