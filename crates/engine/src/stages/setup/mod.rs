@@ -85,16 +85,19 @@ pub fn config_state(
     let schedule = stages.schedule(budget)?;
     let mut envs = Envs::new(new_state(data, budget)?);
     schedule.run(&mut envs, budget)?;
-    let effects = envs.get(PassEnv::Main).effects();
-    let skill_types = effects
-        .iter()
-        .flat_map(|effect| effect.skill.types.iter().copied());
-    Ok(setup.config().state(
+    let state = envs.get(PassEnv::Main);
+    let skills = state.effects().iter().map(|effect| &effect.skill);
+    let skill_types = skills
+        .chain(state.default_skill())
+        .flat_map(|skill| skill.types.iter().copied());
+    setup.config().state(
         data.config_options(),
         &build.config,
         data.config_defaults(),
+        source,
+        budget,
         skill_types,
-    ))
+    )
 }
 
 /// The setup stages of one build, which its schedule borrows.

@@ -23,6 +23,12 @@ pub(super) const BOSS_OPTION: &str = "enemyIsBoss";
 
 pub(super) const BOSS_PRESETS: [&str; 3] = ["None", "Boss", "Pinnacle"];
 
+/// The option whose boss skill sets the enemy's damage placeholders from `data.bossSkills`.
+const BOSS_SKILLS_OPTION: &str = "presetBossSkills";
+
+/// The option that sets the enemy level.
+pub(super) const LEVEL_OPTION: &str = "enemyLevel";
+
 /// The level a Guardian/Pinnacle or Uber boss is at least at.
 const PINNACLE_LEVEL: u32 = 82;
 
@@ -47,6 +53,21 @@ fn walk<'d>(
         };
         if &*option.var == BOSS_OPTION {
             boss.set_placeholders(&value, set)?;
+        }
+        if &*option.var == BOSS_SKILLS_OPTION
+            && !matches!(&value, ConfigInput::Text(skill) if &**skill == "None")
+        {
+            set.unknown(
+                &[
+                    &DAMAGES[..],
+                    &["enemyChaosDamage", "enemyPhysicalOverwhelm"],
+                    &PENS,
+                    &["enemySpeed", "enemyCritChance"],
+                ]
+                .concat(),
+            );
+            set.unknown_inputs
+                .extend(set.vars.get("enemyDamageType").copied());
         }
         applied.push(Applied { option, value });
     }
@@ -134,6 +155,10 @@ impl<'d> ConfigTab<'d> {
     pub(super) fn unknown_placeholders(&self) -> &BTreeSet<&'d str> {
         &self.set.unknown
     }
+
+    pub(super) fn unknown_inputs(&self) -> &BTreeSet<&'d str> {
+        &self.set.unknown_inputs
+    }
 }
 
 /// A config set's inputs and placeholders, by option variable.
@@ -144,6 +169,7 @@ struct Set<'d> {
     inputs: BTreeMap<&'d str, ConfigInput>,
     placeholders: BTreeMap<&'d str, f64>,
     unknown: BTreeSet<&'d str>,
+    unknown_inputs: BTreeSet<&'d str>,
 }
 
 impl<'d> Set<'d> {
@@ -179,6 +205,7 @@ impl<'d> Set<'d> {
             inputs,
             placeholders,
             unknown: BTreeSet::new(),
+            unknown_inputs: BTreeSet::new(),
         }
     }
 
@@ -244,15 +271,19 @@ impl<'d> Set<'d> {
     /// placeholder, else the character's level, at most `max`; `None` when it is not a whole
     /// number, which indexes no monster table.
     fn enemy_level(&self, level: u8, max: f64) -> Option<u32> {
+        whole(self.level_value(level, max))
+    }
+
+    fn level_value(&self, level: u8, max: f64) -> f64 {
         let positive = |value: Option<f64>| value.filter(|value| *value > 0.0);
-        let input = match self.inputs.get("enemyLevel") {
+        let input = match self.inputs.get(LEVEL_OPTION) {
             Some(ConfigInput::Number(number)) => Some(*number),
             _ => None,
         };
         let chosen = positive(input)
-            .or_else(|| positive(self.placeholders.get("enemyLevel").copied()))
+            .or_else(|| positive(self.placeholders.get(LEVEL_OPTION).copied()))
             .unwrap_or(f64::from(level));
-        whole(lua::min(max, chosen))
+        lua::min(max, chosen)
     }
 
     /// `SetPlaceholder(value, true)`: a placeholder that is no number clears the set's.
@@ -357,7 +388,7 @@ impl Boss<'_> {
         } else {
             f64::from(self.level)
         };
-        set.set_placeholder("enemyLevel", Some(level));
+        set.set_placeholder(LEVEL_OPTION, Some(level));
         match preset.pen {
             Some(pen) => {
                 let pen = self.tables.constant("misc", pen)?;
@@ -371,15 +402,16 @@ impl Boss<'_> {
                 }
             }
         }
-        let Some(level) = set.enemy_level(self.level, self.max) else {
+        let level = set.level_value(self.level, self.max);
+        let level = if preset.pinnacle {
+            lua::max(level, f64::from(PINNACLE_LEVEL))
+        } else {
+            level
+        };
+        let Some(level) = whole(level) else {
             self.unsupported = true;
             set.unknown(&[&DAMAGES[..], &["enemyChaosDamage"], &DEFENCES].concat());
             return Ok(());
-        };
-        let level = if preset.pinnacle {
-            level.max(PINNACLE_LEVEL)
-        } else {
-            level
         };
         let mult = self.tables.constant("misc", preset.dps_mult)?;
         let damage = round(self.tables.entry("monsterDamageTable", level)? * 1.5 * mult);

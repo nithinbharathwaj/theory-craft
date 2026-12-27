@@ -123,11 +123,7 @@ impl Config<'_> {
         text: &str,
         source: &str,
     ) -> Result<bool, CalcError> {
-        let lines: Vec<String> = text
-            .split(['\r', '\n'])
-            .map(|line| strip_escapes(line).trim_matches(quest_trim).to_owned())
-            .filter(|line| !line.is_empty())
-            .collect();
+        let lines = quest_lines(text);
         ctx.charge_iter(lines.len())?;
         let mut known = true;
         for line in lines {
@@ -147,6 +143,14 @@ impl Config<'_> {
         }
         Ok(known)
     }
+}
+
+/// The lines of a quest choice as `questModsRewards` reads them.
+fn quest_lines(text: &str) -> Vec<String> {
+    text.split(['\r', '\n'])
+        .map(|line| strip_escapes(line).trim_matches(quest_trim).to_owned())
+        .filter(|line| !line.is_empty())
+        .collect()
 }
 
 /// What `questModsRewards` trims from a line: Lua's `%s` set and `?`.

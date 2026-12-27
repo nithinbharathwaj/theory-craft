@@ -10,8 +10,9 @@ use tc_build::{Build, Level};
 use tc_core::RequestBudget;
 use tc_core::canon::{CanonKey, CanonValue};
 use tc_core::model::SkillTypeId;
-use tc_data::ConfigInput;
-use tc_engine::setup::{ConfigState, Coverage, config_state};
+use tc_data::{ConfigInput, Control};
+use tc_engine::setup::{ConfigState, Coverage, SetupStages, config_state, new_state, resolve};
+use tc_engine::{DiagnosticKind, Envs, PassEnv};
 
 use common::{DATA, WITCH, Xml};
 
@@ -76,6 +77,17 @@ fn monster(name: &str, level: usize) -> f64 {
         panic!("{name} is a list");
     };
     number_of(&entries[level - 1])
+}
+
+/// `SkillType[name]`.
+fn skill_type(name: &str) -> f64 {
+    let CanonValue::Object(enums) = DATA.enums() else {
+        panic!("enums are a table");
+    };
+    let CanonValue::Object(names) = &enums[&CanonKey::Str("SkillType".into())] else {
+        panic!("SkillType is a table");
+    };
+    number_of(&names[&CanonKey::Str(name.into())])
 }
 
 #[test]
@@ -150,13 +162,63 @@ fn config_state_marks_placeholders_from_missing_boss_stats_unknown() {
     assert_eq!(unknown, ["enemyArmour", "enemyEvasion"]);
     assert_eq!(number(&state, "enemyArmour"), None);
     assert_eq!(number(&state, "enemyColdPen"), Some(misc("uberBossPen")));
-    let fractional = state_of(&build(1, "", r#"<Input name="enemyLevel" number="50.5"/>"#));
-    assert!(
-        fractional
-            .unknown_placeholders
-            .iter()
-            .any(|var| &**var == "enemyChaosDamage")
+}
+
+#[test]
+fn config_state_fractional_enemy_level_is_unknown_only_where_pob_reads_it() {
+    let level = r#"<Input name="enemyLevel" number="50.5"/>"#;
+    let pinnacle = state(1, level);
+    assert!(pinnacle.unknown_placeholders.is_empty());
+    assert_eq!(number(&pinnacle, "enemyFireDamage"), Some(965.0));
+    let boss = state(
+        1,
+        &format!(r#"<Input name="enemyIsBoss" string="Boss"/>{level}"#),
     );
+    let unknown: Vec<&str> = boss.unknown_placeholders.iter().map(|v| &**v).collect();
+    assert_eq!(
+        unknown,
+        [
+            "enemyArmour",
+            "enemyChaosDamage",
+            "enemyColdDamage",
+            "enemyEvasion",
+            "enemyFireDamage",
+            "enemyLightningDamage",
+            "enemyPhysicalDamage",
+        ]
+    );
+}
+
+#[test]
+fn config_state_boss_skill_preset_marks_what_its_data_sets_unknown() {
+    let state = state(
+        1,
+        r#"<Input name="presetBossSkills" string="Atziri Flameblast"/><Input name="enemyDamageType" string="Fire"/>"#,
+    );
+    let unknown: Vec<&str> = state.unknown_placeholders.iter().map(|v| &**v).collect();
+    assert_eq!(
+        unknown,
+        [
+            "enemyChaosDamage",
+            "enemyColdDamage",
+            "enemyColdPen",
+            "enemyCritChance",
+            "enemyFireDamage",
+            "enemyFirePen",
+            "enemyLightningDamage",
+            "enemyLightningPen",
+            "enemyPhysicalDamage",
+            "enemyPhysicalOverwhelm",
+            "enemySpeed",
+        ]
+    );
+    assert_eq!(number(&state, "enemyFireDamage"), None);
+    assert_eq!(number(&state, "enemyFireResist"), Some(50.0));
+    let inputs: Vec<&str> = state.unknown_inputs.iter().map(|v| &**v).collect();
+    assert_eq!(inputs, ["enemyDamageType"]);
+    assert_eq!(state.inputs.get("enemyDamageType"), None);
+    let none = self::state(1, r#"<Input name="presetBossSkills" string="None"/>"#);
+    assert!(none.unknown_inputs.is_empty() && none.unknown_placeholders.is_empty());
 }
 
 #[test]
@@ -199,6 +261,7 @@ fn config_state_modelled_says_which_values_the_engine_applies() {
         ("conditionLowLife", Coverage::Partial(None)),
         ("conditionStationary", Coverage::Missing),
         ("enemyDamageType", Coverage::Missing),
+        ("enemyLevel", Coverage::Partial(None)),
     ] {
         assert_eq!(state.modelled.get(var), Some(&want), "{var}");
     }
@@ -220,17 +283,78 @@ fn config_state_modelled_says_which_values_the_engine_applies() {
 fn config_state_lists_the_active_skills_types_once_each() {
     let fireball = r#"<Skill><Gem skillId="FireballPlayer"/></Skill>"#;
     let types = state_of(&build(1, &format!("{fireball}{fireball}"), "")).skill_types;
-    let CanonValue::Object(enums) = DATA.enums() else {
-        panic!("enums are a table");
-    };
-    let CanonValue::Object(names) = &enums[&CanonKey::Str("SkillType".into())] else {
-        panic!("SkillType is a table");
-    };
-    let CanonValue::Number(spell) = names[&CanonKey::Str("Spell".into())] else {
-        panic!("SkillType.Spell");
-    };
-    let spell = SkillTypeId::from_pob(spell).unwrap();
+    let spell = SkillTypeId::from_pob(skill_type("Spell")).unwrap();
     assert!(types.contains(&spell), "{types:?}");
     assert!(types.windows(2).all(|pair| pair[0] < pair[1]));
-    assert!(state(1, "").skill_types.is_empty());
+    let attack = SkillTypeId::from_pob(skill_type("Attack")).unwrap();
+    let unarmed = state(1, "").skill_types;
+    assert!(unarmed.contains(&attack), "{unarmed:?}");
+    assert!(!unarmed.contains(&spell), "{unarmed:?}");
+}
+
+/// Whether setup reports `config.options` for a build that saves `inputs`.
+fn reported(inputs: &str) -> bool {
+    let build = build(1, "", inputs);
+    let mut budget = RequestBudget::default();
+    let setup = resolve(&build, &DATA, &mut budget).unwrap();
+    let stages = SetupStages::new(&build, &DATA, &setup, DATA.oracle());
+    let schedule = stages.schedule(&mut budget).unwrap();
+    let mut envs = Envs::new(new_state(&DATA, &mut budget).unwrap());
+    schedule.run(&mut envs, &mut budget).unwrap();
+    envs.get(PassEnv::Main)
+        .diagnostics()
+        .iter()
+        .any(|diagnostic| {
+            matches!(
+                diagnostic.kind,
+                DiagnosticKind::Unsupported {
+                    mechanic: "config.options"
+                }
+            )
+        })
+}
+
+fn saved(var: &str, value: &ConfigInput) -> String {
+    let var = var
+        .replace('&', "&amp;")
+        .replace('"', "&quot;")
+        .replace('\'', "&apos;");
+    match value {
+        ConfigInput::Number(number) => format!(r#"<Input name="{var}" number="{number}"/>"#),
+        ConfigInput::Text(text) => format!(r#"<Input name="{var}" string="{text}"/>"#),
+        ConfigInput::Boolean(flag) => format!(r#"<Input name="{var}" boolean="{flag}"/>"#),
+    }
+}
+
+/// `modelled` agrees with `config.options` on a new build: a covered value is not reported, and
+/// any other value but the default is.
+#[test]
+fn config_state_modelled_agrees_with_what_setup_reports() {
+    let state = state(1, "");
+    let mut disagree = Vec::new();
+    for entry in DATA.config_options() {
+        let tc_data::ConfigEntry::Option(option) = entry else {
+            continue;
+        };
+        let values: Vec<ConfigInput> = match &option.control {
+            Control::Check => vec![ConfigInput::Boolean(true)],
+            Control::List { items, .. } => items.iter().map(|item| item.value.clone()).collect(),
+            Control::Text { .. } => Vec::new(),
+            _ => vec![ConfigInput::Number(1.0), ConfigInput::Number(83.0)],
+        };
+        let var = &*option.var;
+        let coverage = &state.modelled[var];
+        for value in values {
+            let covered = match coverage {
+                Coverage::Full => true,
+                Coverage::Partial(Some(values)) => values.contains(&value),
+                Coverage::Missing => state.inputs.get(var) == Some(&value),
+                _ => continue,
+            };
+            if covered == reported(&saved(var, &value)) {
+                disagree.push(format!("{var} = {value:?}: {coverage:?}"));
+            }
+        }
+    }
+    assert!(disagree.is_empty(), "{disagree:#?}");
 }
