@@ -4,7 +4,7 @@
 // Behaviour reference: CalcDefence.lua calcs.defence § the resistance-scaled defences
 // (lines 1136-1198), § Primary defences (lines 1199-1490) @ 868135ae
 
-mod conversion;
+pub(super) mod conversion;
 mod gear;
 
 use tc_core::calc::pob_math::{helpers, lua};

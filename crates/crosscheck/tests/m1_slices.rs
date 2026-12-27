@@ -17,10 +17,11 @@ use tc_crosscheck::data::{load_dir, mod_source};
 use tc_crosscheck::tolerance::{Level, Tolerance};
 use tc_data::GameData;
 use tc_engine::perform::{
-    AFTER_DEFENCE, ArmourItems, Attributes, BaseDefences, Block, PerformStages, Pools, Resistances,
+    AFTER_DEFENCE, ArmourItems, Attributes, BaseDefences, Block, Charges, KeystoneMerge, Keystones,
+    MiscBuffs, PerformStages, Pools, Resistances,
 };
 use tc_engine::{
-    ActorRef, CalcError, Calculation, InvocationId, OutFamily, Stage, StageCtx, StageId,
+    ActorRef, CalcError, Calculation, InvocationId, OutFamily, OutStat, Stage, StageCtx, StageId,
     calculate_with,
 };
 
@@ -75,8 +76,15 @@ fn run(id: &str, stages: impl FnOnce(&'static GameData) -> [Box<dyn Stage>; 6]) 
         block,
         base_defences,
     ] = stages(&DATA);
+    let keystones = Keystones::new(&DATA, mod_source(&DATA), KeystoneMerge::Start);
+    let after_buffs = Keystones::new(&DATA, mod_source(&DATA), KeystoneMerge::AfterBuffs);
+    let (charges, misc_buffs) = (Charges::new(), MiscBuffs::new());
     let perform = PerformStages {
+        keystones: &keystones,
         attributes: attributes.as_ref(),
+        keystones_after_buffs: &after_buffs,
+        charges: &charges,
+        misc_buffs: &misc_buffs,
         armour_items: armour_items.as_ref(),
         pools: pools.as_ref(),
         resistances: resistances.as_ref(),
@@ -178,6 +186,15 @@ fn failures_against(
 ) -> Vec<String> {
     let slice = slice(name);
     assert!(!slice.fixtures.is_empty(), "{name} has no fixtures");
+    failures_on(&slice, stages, expected, diagnostics)
+}
+
+fn failures_on(
+    slice: &Slice,
+    stages: impl Fn(&'static GameData) -> [Box<dyn Stage>; 6],
+    expected: impl Fn(&str) -> CanonValue,
+    diagnostics: Diagnostics,
+) -> Vec<String> {
     let tolerance =
         Tolerance::from_toml("schema = \"tolerance.v1\"\n[default]\nulps = 0\n").unwrap();
     let closed = ClosedPrefixes::new(&[]).unwrap();
@@ -314,4 +331,29 @@ fn after_defence_instance_matches_pob_defence_exit_on_every_m2_31_key() {
         let failures = failures_against(name, m1_20, pob_defence_exit, Diagnostics::Ignore);
         assert!(failures.is_empty(), "{name}: {failures:#?}");
     }
+}
+
+#[test]
+fn charge_warcry_and_misc_buff_keys_match_every_m1_golden_byte_for_byte() {
+    let keys = |families: &[OutFamily]| -> Vec<String> {
+        (OutStat::ALL.iter())
+            .filter(|stat| families.contains(&stat.family()))
+            .map(|stat| format!("/{}", stat.pob_name()))
+            .collect()
+    };
+    let present = keys(&[OutFamily::Charges, OutFamily::Warcry]);
+    let absent = keys(&[OutFamily::MiscBuffs]);
+    let applicable = Applicable::new(&[], &strs(&present), &strs(&absent)).unwrap();
+    let mut fixtures: Vec<String> = ["M1-18", "M1-19", "M1-20"]
+        .into_iter()
+        .flat_map(|name| slice(name).fixtures)
+        .collect();
+    fixtures.sort();
+    fixtures.dedup();
+    let perform = Slice {
+        fixtures,
+        applicable,
+    };
+    let failures = failures_on(&perform, m1_20, golden_output, Diagnostics::Fail);
+    assert!(failures.is_empty(), "{failures:#?}");
 }

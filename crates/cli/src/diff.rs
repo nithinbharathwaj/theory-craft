@@ -22,7 +22,8 @@ use tc_crosscheck::records::{Actor, Assertion, ItemId, RecordKey, Status};
 use tc_crosscheck::tolerance::{Level, Tolerance};
 use tc_data::GameData;
 use tc_engine::perform::{
-    ArmourItems, Attributes, BaseDefences, Block, PerformStages, Pools, Resistances,
+    ArmourItems, Attributes, BaseDefences, Block, Charges, KeystoneMerge, Keystones, MiscBuffs,
+    PerformStages, Pools, Resistances,
 };
 use tc_engine::{Stage, calculate_with, instances_json};
 
@@ -301,7 +302,11 @@ fn tolerance(workspace: &Workspace) -> Result<Tolerance, CliError> {
 /// The M1 perform stages, in schedule order.
 fn perform_stages(data: &GameData) -> PerformStageSet<'_> {
     PerformStageSet {
+        keystones: Keystones::new(data, mod_source(data), KeystoneMerge::Start),
         attributes: Attributes::new(data),
+        keystones_after_buffs: Keystones::new(data, mod_source(data), KeystoneMerge::AfterBuffs),
+        charges: Charges::new(),
+        misc_buffs: MiscBuffs::new(),
         armour_items: ArmourItems,
         pools: Pools::new(data),
         resistances: Resistances::new(data),
@@ -312,7 +317,11 @@ fn perform_stages(data: &GameData) -> PerformStageSet<'_> {
 
 /// The M1 perform stages of one calculation, which [`PerformStages`] borrows.
 struct PerformStageSet<'d> {
+    keystones: Keystones<'d>,
     attributes: Attributes<'d>,
+    keystones_after_buffs: Keystones<'d>,
+    charges: Charges,
+    misc_buffs: MiscBuffs,
     armour_items: ArmourItems,
     pools: Pools<'d>,
     resistances: Resistances<'d>,
@@ -323,7 +332,11 @@ struct PerformStageSet<'d> {
 impl PerformStageSet<'_> {
     fn slots(&self) -> PerformStages<'_> {
         PerformStages {
+            keystones: &self.keystones,
             attributes: &self.attributes,
+            keystones_after_buffs: &self.keystones_after_buffs,
+            charges: &self.charges,
+            misc_buffs: &self.misc_buffs,
             armour_items: &self.armour_items,
             pools: &self.pools,
             resistances: &self.resistances,
@@ -336,8 +349,10 @@ impl PerformStageSet<'_> {
 fn stage_writes(data: &GameData) -> Result<StageWrites, CliError> {
     let set = perform_stages(data);
     let perform = set.slots();
-    let stages: [&dyn Stage; 6] = [
+    let stages: [&dyn Stage; 8] = [
         perform.attributes,
+        perform.charges,
+        perform.misc_buffs,
         perform.armour_items,
         perform.pools,
         perform.resistances,

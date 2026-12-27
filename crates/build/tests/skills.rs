@@ -46,7 +46,7 @@ fn from_xml_reads_a_group_and_its_gem() {
         mainActiveSkill="2" set1="true" set2="false" slot="Weapon 1" source="Tree:635">
         <Gem gemId="Metadata/Arc" variantId="Arc" skillId="Ignored" nameSpec="Arc" level="20"
         quality="10" enabled="false" enableGlobal1="false" enableGlobal2="true" count="2"
-        corrupted="true" corruptLevel="1" skillPart="3" statSetIndex="9">
+        corrupted="true" corruptLevel="1" skillPart="3" skillStageCount="7" statSetIndex="9">
         <StatSetIndex grantedEffect="ArcPlayer" index="2"/>
         <StatSetIndex grantedEffect="Gone" index="1"/><StatSetIndex grantedEffect="Gone"/>
         </Gem></Skill></SkillSet></Skills>"#,
@@ -80,9 +80,10 @@ fn from_xml_reads_a_group_and_its_gem() {
             gem.quality,
             gem.count,
             gem.corrupt_level,
-            gem.skill_part
+            gem.skill_part,
+            gem.skill_stage_count
         ),
-        (Some(20.0), Some(10.0), 2.0, 1.0, Some(3.0))
+        (Some(20.0), Some(10.0), 2.0, 1.0, Some(3.0), Some(7.0))
     );
     assert!(!gem.enabled && gem.corrupted);
     assert_eq!(gem.enable_global, [false, true]);
@@ -108,6 +109,7 @@ fn from_xml_defaults_absent_group_and_gem_attributes_as_pob_does() {
     assert_eq!(first.skill_id.as_deref(), Some("ArcPlayer"));
     assert_eq!(first.skill_part, Some(4.0));
     assert_eq!(second.skill_part, None);
+    assert_eq!(first.skill_stage_count, None);
     assert!(first.enabled && first.enable_global == [true, false] && !first.corrupted);
     assert_eq!(
         (first.level, first.quality, first.count, first.corrupt_level),

@@ -743,14 +743,9 @@ fn conditions_read_scan_charges_a_mod_evaluation_per_mod() {
 
 #[test]
 fn attribute_mod_reading_a_step_before_the_defences_is_reported_once() {
-    let fortified = r##""#1":{"type":"Condition","var":"Fortified"},"##;
+    let affected = r##""#1":{"type":"Condition","var":"AffectedByArcaneSurge"},"##;
     let cases = [
-        (
-            "attribute mod reading a doActorMisc condition",
-            "Str",
-            fortified,
-            1,
-        ),
+        ("attribute mod reading a buff condition", "Str", affected, 1),
         (
             "attribute mod reading a flask condition",
             "Dex",
@@ -763,7 +758,7 @@ fn attribute_mod_reading_a_step_before_the_defences_is_reported_once() {
             r##""#1":{"type":"Condition","var":"StrHighestAttribute"},"##,
             0,
         ),
-        ("mod the stage does not read", "Armour", fortified, 0),
+        ("mod the stage does not read", "Armour", affected, 0),
     ];
     for (name, stat, tags, times) in cases {
         let state = run(Given {
@@ -778,5 +773,33 @@ fn attribute_mod_reading_a_step_before_the_defences_is_reported_once() {
             .filter(|mechanic| *mechanic == "perform.charges_misc_buffs")
             .count();
         assert_eq!(reported, times, "{name}");
+    }
+}
+
+#[test]
+fn warcry_power_is_written_before_the_attributes_read_it() {
+    let per_power = r##""#1":{"type":"Multiplier","var":"WarcryPower"},"##;
+    let cases = [
+        (vec![base("WarcryPower", 20.0)], 20.0),
+        (
+            vec![
+                base("WarcryPower", 5.0),
+                modifier("CryWolfMinimumPower", "FLAG", "true", ""),
+            ],
+            10.0,
+        ),
+        (
+            vec![modifier("WarcryInfinitePower", "FLAG", "true", "")],
+            999_999.0,
+        ),
+    ];
+    for (mut player, power) in cases {
+        player.push(modifier("Str", "BASE", "1", per_power));
+        let state = run(Given {
+            player,
+            ..Given::default()
+        });
+        assert_eq!(stat(&state, OutStat::WarcryPower), Some(power));
+        assert_eq!(stat(&state, OutStat::Str), Some(power));
     }
 }
