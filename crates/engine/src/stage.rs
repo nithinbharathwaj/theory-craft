@@ -143,6 +143,29 @@ impl<'a> StageCtx<'a> {
         self.in_stage(added)
     }
 
+    /// Appends `modifier` scaled by `scale` to `actor`'s main ModDb, as PoB's `ScaleAddMod`
+    /// does, reserving its heap first.
+    ///
+    /// # Errors
+    ///
+    /// [`CalcError::BudgetExceeded`]; [`CalcError::UnknownActor`]; [`CalcError::ModDb`] when a
+    /// scaled value table holds no number at its scaled key.
+    pub fn scale_add_mod(
+        &mut self,
+        actor: ActorRef,
+        modifier: Modifier,
+        scale: f64,
+    ) -> Result<(), CalcError> {
+        let store = self.state.mod_db(actor)?;
+        self.budget.reserve_bytes(modifier.heap_bytes())?;
+        let added = self
+            .state
+            .world_mut()
+            .scale_add_mod(store, modifier, scale, Rounding::Truncate, self.budget)
+            .map(|_| ());
+        self.in_stage(added)
+    }
+
     /// Adds a skill used by `actor`, with an empty mod list under the actor's ModDb.
     pub(crate) fn add_skill(
         &mut self,
@@ -174,29 +197,6 @@ impl<'a> StageCtx<'a> {
         let store = self.state.skill(skill)?.mod_list();
         let removed = self.state.world_mut().remove_mods(store, keep);
         self.in_stage(removed)
-    }
-
-    /// Appends `modifier` scaled by `scale` to `actor`'s main ModDb, as PoB's `ScaleAddMod`
-    /// does, reserving its heap first.
-    ///
-    /// # Errors
-    ///
-    /// [`CalcError::BudgetExceeded`]; [`CalcError::UnknownActor`]; [`CalcError::ModDb`] when a
-    /// scaled value table holds no number at its scaled key.
-    pub fn scale_add_mod(
-        &mut self,
-        actor: ActorRef,
-        modifier: Modifier,
-        scale: f64,
-    ) -> Result<(), CalcError> {
-        let store = self.state.mod_db(actor)?;
-        self.budget.reserve_bytes(modifier.heap_bytes())?;
-        let added = self
-            .state
-            .world_mut()
-            .scale_add_mod(store, modifier, scale, Rounding::Truncate, self.budget)
-            .map(|_| ());
-        self.in_stage(added)
     }
 
     /// `modifier` scaled by `scale` as PoB's `ScaleAddMod` scales it with `rounding`, without
