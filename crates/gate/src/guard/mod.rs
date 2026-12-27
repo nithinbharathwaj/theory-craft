@@ -34,6 +34,9 @@ pub const WARN_LINES: u64 = 600;
 /// Above this many changed lines the guard fails.
 pub const MAX_LINES: u64 = 1000;
 
+/// Where approved L5 builds live: only `<id>.xml` files may change there.
+const L5: &str = "tests/crosscheck/fixtures/L5/";
+
 /// The pin whose change makes a PR a pin bump.
 const PIN: &str = "harness/pob.lock.toml";
 
@@ -101,6 +104,7 @@ const GENERATED: &[Pattern] = &[
     Pattern::Exactly("tests/crosscheck/meta/stages.static.toml"),
     Pattern::Exactly("tests/crosscheck/meta/headline_keys.toml"),
     Pattern::Exactly("tests/crosscheck/meta/parser_sections.toml"),
+    Pattern::Exactly("tests/crosscheck/meta/mechanic_discovery.toml"),
     Pattern::Exactly("crates/core/src/stats/generated.rs"),
 ];
 
@@ -133,6 +137,8 @@ pub struct Assessment {
     pub lines: u64,
     /// Paths a pin bump changed outside its scope.
     pub outside_pin_bump: Vec<String>,
+    /// Paths under [`L5`] that are not `<id>.xml`.
+    pub not_l5_builds: Vec<String>,
 }
 
 impl Assessment {
@@ -163,6 +169,7 @@ impl Assessment {
                 })
                 .fold(0, u64::saturating_add),
             outside_pin_bump: paths(&|change| pin_bump && !any(PIN_BUMP_SCOPE, &change.path)),
+            not_l5_builds: paths(&|change| is_not_l5_build(&change.path)),
         }
     }
 
@@ -193,6 +200,11 @@ impl Assessment {
             Severity::Error,
             &self.binaries,
             "binary change outside screenshots, web fonts and data/",
+        );
+        each(
+            Severity::Error,
+            &self.not_l5_builds,
+            "only sanitised <id>.xml builds may change under tests/crosscheck/fixtures/L5/",
         );
         if inventory_approved {
             each(
@@ -235,6 +247,23 @@ fn is_protected(path: &str) -> bool {
     PROTECTED
         .iter()
         .any(|p| p.matches(path) || p.text().starts_with(&ancestor))
+}
+
+/// Whether `path` is under [`L5`] but not a fixture's `<id>.xml` directly in it.
+fn is_not_l5_build(path: &str) -> bool {
+    path.strip_prefix(L5)
+        .is_some_and(|rest| !rest.strip_suffix(".xml").is_some_and(is_fixture_id))
+}
+
+/// Whether `text` is a fixture id: up to 64 lowercase letters, digits, `.`, `_` and `-`, starting
+/// with a letter or digit.
+fn is_fixture_id(text: &str) -> bool {
+    let mut bytes = text.bytes();
+    bytes
+        .next()
+        .is_some_and(|b| b.is_ascii_lowercase() || b.is_ascii_digit())
+        && text.len() <= 64
+        && bytes.all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b"._-".contains(&b))
 }
 
 /// The last component of `path`.

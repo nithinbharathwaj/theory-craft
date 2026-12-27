@@ -139,14 +139,27 @@ pub(super) struct Grade {
 pub(super) struct Ambiguous;
 
 impl GemProperty {
+    /// `GemGlobalLevel` or `GemGlobalQuality`, the skill mod a matched property adds.
+    pub(super) fn global_name(&self) -> &'static str {
+        match self.key {
+            GemKey::Level => "GemGlobalLevel",
+            GemKey::Quality => "GemGlobalQuality",
+        }
+    }
+
+    /// The amount the property adds.
+    pub(super) fn value(&self) -> f64 {
+        self.value
+    }
+
     /// `applyGemMods` for one mod: adds the value to `grade` when every keyword matches
-    /// `target` and the gem exceeds every requirement.
+    /// `target` and the gem exceeds every requirement, and says whether it did.
     pub(super) fn apply(
         &self,
         target: Target<'_>,
         names: &BaseNames,
         grade: &mut Grade,
-    ) -> Result<(), Ambiguous> {
+    ) -> Result<bool, Ambiguous> {
         let matches = match &self.keywords {
             Keywords::One(keyword) => match keyword {
                 Some(keyword) => is_type(target, keyword, names)?,
@@ -180,7 +193,7 @@ impl GemProperty {
             let base = if field.is_nan() { 0.0 } else { *field };
             *field = base + self.value;
         }
-        Ok(())
+        Ok(matches && exceeds)
     }
 }
 
